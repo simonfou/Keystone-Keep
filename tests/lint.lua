@@ -214,8 +214,9 @@ function Lint.run(root)
 end
 
 -- In the Classic Era client, string.format raises an error when %d gets a
--- value above 2^31 - 1, where lua-5.1 prints it, so integers are formatted
--- with %.0f and the other integer conversions are held to the same rule.
+-- value outside the signed 32-bit range, where lua-5.1 prints it, so
+-- integers are formatted with %.0f, exact up to 2^53, and the other integer
+-- conversions are held to the same rule.
 -- Locale strings are checked whole; the space flag is left out of the
 -- match, so prose such as "20% off" is not taken for a conversion.
 -- Elsewhere only a literal template of a format call is checked, since a

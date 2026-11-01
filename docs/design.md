@@ -261,9 +261,10 @@ modified addon can send any score.
   order, no locale-dependent string comparison; every ordering ends on a
   unique integer id. A lint and the headless test loader enforce this.
 - **Integers are formatted with `%.0f`**: in the Classic Era client,
-  `string.format` raises an error when `%d` gets a value above 2^31 - 1,
-  where `lua-5.1` prints it. The lint keeps integer conversions out of
-  locale strings and literal format templates.
+  `string.format` raises an error when `%d` gets a value outside the signed
+  32-bit range, where `lua-5.1` prints it; `%.0f` prints integers exactly up
+  to 2^53. The lint keeps integer conversions out of locale strings and
+  literal format templates.
 - **Own random generator**: the simulation carries its own seeded PRNG, its
   state part of the run, and never calls `math.random`: the client's
   generator is not `lua-5.1`'s and addons cannot seed it (Classic Era has no
