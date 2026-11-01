@@ -76,30 +76,78 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 
 - **Class chosen at run start**: one of the nine classes of the client
   (Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid).
-  The class sets the tower's archetype, its card pool and its ultimates. The
-  Shaman's pool holds three build families, one per classic talent tree
-  (section 7).
-- **Spells follow Forever's kit first**; Retail spells fill in where it falls
-  short. An invented spell is allowed only to fill a gap or fix a major
-  calibration problem.
+  The class sets the tower's archetype, base attack, card pool, interrupt,
+  placeable and ultimates. Each class has three build families, one per
+  classic talent tree (section 7).
+- **Spells follow Forever's kit first.** Where it falls short, spell rows
+  that both clients hold but Forever does not teach (rune and NPC spells)
+  come next, then Retail spells. An invented spell is allowed only to fill
+  a gap or fix a major calibration problem.
 - **Card draft** at the end of every wave: pick one of three cards, or Skip
   for a small fixed reward. An open draft freezes the run until the player
   chooses, so an unattended run advances at most one wave.
+- **Slots**: 6 active slots per class, typed slots included (stance, Seal,
+  pet, Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane,
+  Form). The Shaman has 3 spell slots plus 4 element totem slots. The base
+  attack, the interrupt and the placeable take no slot.
+  - A card drafted for a full one-card slot (a stance, a Seal, a totem of
+    that element) replaces the card there and keeps its rank. A Druid form
+    stays for the whole run.
+  - Once every Spell slot is full, no new Spell card is offered.
+- **Ranks**: every spell has 4 ranks within a run. Its Spell card gives
+  rank 1; three Rank cards, generated from data, raise it.
 - **Ultimate, once per run**: a class spell with a large effect, chosen
   before the run among those unlocked. Each family's ultimate is the first
-  node of its class-tree branch (section 6). It never skips a boss: bosses
-  take reduced damage from it. Endless starts with a fresh charge.
-- **Other active interactions** (talent-gated):
-  - reroll and banish tokens for the card draft (The Keep);
-  - a placeable totem or ward with a long cooldown, which slows or taunts
-    enemies (class tree).
+  node of its class-tree branch (section 6). It scales from the build: it
+  reads the current rank of one owned spell (rank 1 when that spell is not
+  owned), and the global damage cards apply; no ultimate deals a flat
+  number. It never skips a boss (boss rule below). Endless starts with a
+  fresh charge.
+- **Interrupt**: every class has one built in, with no slot and a cooldown
+  of 12-20 s. It fires on its own, only at an enemy casting within its
+  range, aiming at the cast that ends soonest. Cards can add more.
+- **Placeable**: every class has one (section 7), dropped at a clicked
+  point within range, on a long cooldown. It sits in the class tree's root
+  node (section 6).
+- **Other active interactions**: reroll and banish tokens for the card draft
+  (The Keep).
   - Not in release 1: clicking an elite to make it the priority target, and
     a resource bar spent on a small cooldown spell.
+- **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
+  like are spent by the tower on its own. Any counter of 5 or less shows as
+  small read-only pips under the tower; Rage shows as 4 pips of 25.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
-  targeting rule (by default, the enemy closest to the tower). Enemies walk
-  at the tower and attack in melee, from range, or with interruptible casts;
-  elites and bosses add one or two mechanics. Damage reduction is shown as
-  Armor. The run is lost when the tower's health reaches 0.
+  targeting rule (by default, the enemy closest to the tower). Hits are
+  instant; the presentation draws the bolt in flight. Enemies walk at the
+  tower and attack in melee, from range, or with interruptible casts; elites
+  and bosses add one or two mechanics. Damage reduction is shown as Armor.
+  The run is lost when the tower's health reaches 0.
+
+Combat rules shared by every class:
+
+- **Who enemies attack**: the tower, or an ally that taunted them; a melee
+  pet's bite counts as a taunt. Other allies (totems, wards, pets) are never
+  attacked.
+- **Retaliation is support only**: damage dealt when enemies hit the tower
+  never carries a family. Each family must kill a lone boss mostly with its
+  own damage; a headless "boss alone" test checks every family. Effects that
+  turn Armor, max health or a shield into damage read the class's base
+  values only, never The Keep or Stat cards.
+- **Crits**: 5% base chance for x1.5 damage. Direct hits can crit;
+  damage-over-time ticks never do.
+- **Control**: when a root, stun or freeze ends, the enemy is immune to all
+  three for 2 s. Frozen is a stun with its own tag: no move, attack or cast.
+- **Bosses and control**: a boss is never stunned, frozen, rooted or pulled,
+  but each of these still interrupts its cast. A taunt holds a boss 3 s at
+  most, and a slow on a boss is halved. A card that breaks this rule says so
+  on its face.
+- **Bosses and ultimates**: screen-wide damage deals 25% to a boss. During
+  a buff ultimate, a hit on a boss gets a quarter of the bonus. Control from
+  an ultimate never stops a boss.
+- **Health costs** are small and guarded, so no spell can lose a run on its
+  own: Hellfire costs 10% of current health once, never below 1; Shadow
+  Word: Death's backlash is 5% of max health and never fires when it would
+  take the tower below 10%.
 
 ## 5. Run structure: the Mythic+ model
 
@@ -132,9 +180,10 @@ Two trees, bought with points from official runs:
 
 - **Class tree**: one per class, one branch per build family. Each branch
   opens with its family's ultimate, priced so that the first official run
-  pays for it; deeper nodes add advanced cards and mechanics, upgrade the
-  ultimate, and hold the class's placeable active. It mostly adds options
-  rather than raw power.
+  pays for it; deeper nodes add advanced cards and mechanics and upgrade the
+  ultimate. A shared root node holds the class's placeable: bought once, it
+  opens after any one ultimate node. The tree mostly adds options rather
+  than raw power.
 - **The Keep** (the account tree): nodes that work for every class — health,
   Armor (damage reduction), a fourth card per draft, reroll and banish
   tokens.
@@ -164,20 +213,80 @@ Reasons to keep playing besides talents:
    triggers, fade and combat pause, records and the friends leaderboard,
    codex, achievements and skins. There is no Shaman-only release.
 
-**The Shaman**: three families after its classic talent trees.
+**The nine classes**, three families each, after the classic talent trees:
 
-- **Elemental**. Ultimate: a Chain Lightning through every enemy on the
-  field.
-- **Enhancement**. Ultimate: Rage of the Farseer, Forever's own talent —
-  the tower and totems attack and cast 50% faster for 20 s.
-- **Restoration**: the totem family, not a healing or defense build; it
-  boosts totems such as Magma and Fire Nova. Ultimate: every totem at top
-  rank for 20 s, then each one bursts in a Fire Nova.
+| Class | Archetype | Families | Ultimates | Placeable | Interrupt |
+| --- | --- | --- | --- | --- | --- |
+| Warrior | Melee keep. Rage from hits dealt and taken. Pulls ranged enemies in. | Arms, Fury, Protection | Bladestorm, Recklessness, Challenging Shout | Mocking Banner (taunt) | Intercept (15 s) |
+| Paladin | Holy melee. One Seal changes every swing; Judgement throws it at range. | Holy, Protection, Retribution | Holy Wrath, Templar's Bulwark, Avenging Wrath | Light's Hammer (slow) | Hammer of Justice (15 s) |
+| Hunter | Damage far from the tower: longest reach, pet, hawks, traps. | Beast Mastery, Marksmanship, Survival | Bestial Wrath, Rapid Fire, Wildfire Bomb | Frost Trap (slow) | Scatter Shot (20 s) |
+| Rogue | Poison on every hit, a Stealth opener each wave, slotted finishers. | Assassination, Combat, Subtlety | Venom, Killing Spree, Shadow Dance | Distract (root and disarm) | Kick (12 s) |
+| Priest | Two schools that feed each other: channels, shields that burst, novas. | Discipline, Holy, Shadow | Ultimate Penitence, Halo, Mind Sear | Void Tendrils (root and taunt) | Silence (20 s) |
+| Shaman | Four element totems, bouncing lightning, melee hits turned into bolts. | Elemental, Enhancement, Restoration | Chain Lightning, Rage of the Farseer, Call of the Elements | Stoneclaw Totem (taunt) | Earth Shock (12 s) |
+| Mage | Sets up a state (Charges, Ignite, Frozen), then cashes it in. | Arcane, Fire, Frost | Arcane Power, Combustion, Blizzard | Ring of Frost (freeze) | Counterspell (20 s) |
+| Warlock | Kills become soul shards. DoTs jump on death. A demon to swap or sacrifice. | Affliction, Demonology, Destruction | Bane of Doom, Inferno, Hellfire | Exhaustion (slow, shard on death) | Death Coil (15 s) |
+| Druid | The shapeshifter: one form per run; Feral shifts Cat and Bear on its own. | Balance, Feral, Restoration | Hurricane, Berserk, Tranquility | Nature's Grasp (root field) | Feral Charge (12 s) |
+
+Each family has to win by killing; none is a healing or defense build.
+Class rules beyond the table:
+
+- **Warrior**: the only class that pulls the whole field (Challenging
+  Shout). Execute is an Arms card.
+- **Paladin**: the base attack is a melee Holy Strike (reach 24), and
+  Judgement, at range 60 every 8 s, is its reach. Exorcism hits any enemy
+  and always crits Undead and Demons.
+- **Hunter**: beasts are draft cards; a new beast replaces the pet. Survival
+  is traps first, melee counter-blows second.
+- **Rogue**: every family drafts the poisons; only Assassination gets the
+  poison boosters. Every Rogue starts each wave in Stealth, whose first
+  strike crits; an opener card can replace it. Combo points are one counter
+  on the tower, kept through kills (the Feral Druid's too).
+- **Priest**: Smite is every build's base attack. Cards built on Priest
+  racial spells are open to every Priest; their tooltips name the race that
+  has the spell in the game.
+- **Mage**: Shoot (a wand) is every build's base attack.
+- **Warlock**: one demon at a time. Demonic Sacrifice follows Forever's
+  rule: a new Summon cancels the buff, and with Demonic Pact owned only a
+  new Summon of the sacrificed demon does.
+- **Druid**: one form per run. Feral shifts on its own, Cat with 2 or fewer
+  enemies in melee and Bear with 4 or more; only Cat spends combo points.
+  Restoration kills with treants that hold enemies and blooms (heals over
+  time that burst into Nature damage), with Thorns as support.
+
+**The Shaman**, the MVP class. Lightning Bolt is the base attack, Earth
+Shock the interrupt, and Stoneclaw Totem, a taunting decoy, the placeable.
+
+- **Elemental**: Chain Lightning bounces through packs and Lightning
+  Overload casts it again; Flame Shock marks targets for Lava Burst.
+  Ultimate: a Chain Lightning through every enemy on the field.
+- **Enhancement**: Windfury Weapon swings at the contact ring, and Maelstrom
+  turns melee hits into free Lightning Bolts at ranged enemies. Ultimate:
+  Rage of the Farseer, Forever's own talent: every cooldown and swing timer
+  of the tower, its totems and its pets runs 50% faster for 20 s.
+- **Restoration**: the totem family, not a healing or defense build. Fire
+  totems and Fire Nova kill the waves, Earth and Air totems hold enemies in
+  the fire, and Water totems are tempo: Mana Spring makes every cooldown run
+  15% faster, Mana Tide gives short bursts of +100%. Ultimate: Call of the
+  Elements, every owned totem at top rank for 20 s, then each one bursts in
+  a Fire Nova.
 
 Classes, cards, enemies, affixes, talents and achievements are **data**:
 classes are built from shared effect, targeting and status primitives, and a
-class that needs a new primitive adds it for every class. All nine classes
-are designed before the effect system is built, so the primitives cover them.
+class that needs a new primitive adds it for every class. The class design
+maps all nine classes onto 46 primitives: 38 for the Shaman MVP, 8 more for
+release 1.
+
+**Release 1 content budget**, a starting point:
+
+- About 13 authored cards per family (a starter, 6 Spell cards, 4 Talent
+  cards, 2 tree-gated cards), plus 3 generated Rank cards per spell and 10
+  neutral cards any class can draw (world buffs and consumables).
+- Class tree: the root node plus 5 nodes per branch, 16 per class. The
+  Keep: about 12 nodes.
+- Enemies: 6 behaviours (swarmer, bruiser, runner, archer, caster,
+  healer-caster) in 3 dungeon themes, 6 elites and 3 mini-bosses; 4 bosses,
+  one per keystone band (1-3, 4-6, 7-9, 10+).
+- About 30 achievements and 13 skins.
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
 
@@ -194,9 +303,18 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   `SetModelByFileID`. Both clients document this API; which display IDs each
   client holds, and whether models follow the window's fade, are still to be
   checked in game. 2D textures are the fallback.
-- **Readability**: icon first; a card name of at most 2 words and one effect
-  line led by a number; Blizzard font objects above a size floor; no Unicode
-  symbols (they render blank).
+- **Cards carry their own text**: each card holds its face name, tooltip
+  and icon FileDataID, and uses an icon both clients have. A spell id is
+  only an optional reference for a tooltip link: many Forever ids are
+  missing from Classic Era, and one id can name different spells across
+  eras.
+- **Readability**: icon first; a card name of at most 18 characters, three
+  words only when it is the spell's own Forever name; one face line of
+  about 40 characters led by a number or a sign; one frame per card kind
+  (Spell, Rank, Talent, Stat); a draft never shows two cards with the same
+  icon. The name and icon of each ability the tower fires show above it for
+  1 s, and the tower art changes with each form or Seal. Blizzard font
+  objects above a size floor; no Unicode symbols (they render blank).
 - **Language**: English only.
 
 ## 9. Integrity and leaderboard
@@ -305,12 +423,17 @@ modified addon can send any score.
 
 1. Tuning: wave count and timing, the scaling per keystone level and per
    Endless wave, the Endless enrage wave, affix values and schedule, point
-   payouts and prices, the trees' power caps. The values above are starting
-   points for play and headless balance runs.
-2. The other eight classes: archetype, families, ultimates, signature
-   mechanics and placeable active, designed together before the effect
-   system.
-3. Release 1's content budget for nine classes: cards, enemies, bosses, tree
-   nodes, achievements and skins.
-4. To confirm in game: Forever's live interface number, addon messages
+   payouts and prices, the trees' power caps, every card's numbers. The
+   values above are starting points for play and headless balance runs.
+2. Release 1's content budget (section 7) is a starting point; each class
+   branch is trimmed to 5 nodes.
+3. To confirm in game: Forever's live interface number, addon messages
    across factions and rulesets, and 3D model support.
+4. To check in Forever's kit at launch: the ultimates taken from outside it
+   (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
+   Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose
+   place in the kit is unconfirmed (the Shaman's Rockbiter, Flametongue and
+   Frostbrand Weapon, the Hunter's Aspect of the Beast, Aspect of the Viper,
+   Aspect of the Falcon and Black Arrow, the Priest's Shadowfiend), which
+   get cards if they exist; how Call Pet, Tame Beast and Frost Blast are
+   learned.
