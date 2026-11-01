@@ -464,7 +464,7 @@ function Sim.compile(content)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
   spec.unit = need(content, "unit", 1, 100000)
   spec.offers = opt(rules, "offers", 1, World.OFFER_MAX, 3)
-  spec.skipHealBp = opt(rules, "skipHealBp", 0, 10000, 1000)
+  spec.skipHealBp = opt(rules, "skipHealBp", 0, 10000, 300)
   spec.familyWeight = opt(rules, "familyWeight", 1, 10, 3)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS

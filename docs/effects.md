@@ -377,7 +377,7 @@ then.
   rank 4; a Talent or Stat card below its pick limit whose `needs` tag
   the tower or an owned card has; never a card that an owned card
   excludes (exclusions go both ways).
-- Skip restores `skipHealBp` (10%) of the tower's health, never past its
+- Skip restores `skipHealBp` (3%) of the tower's health, never past its
   maximum.
 
 ## Random draws
