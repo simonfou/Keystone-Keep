@@ -22,3 +22,9 @@ inside the addon.
 - The run in progress is saved at logout and restored paused at login.
 - Slash commands `/kk`, `/kk new`, `/kk reset` and `/kk perf`.
 - MIT licence.
+- Effect system core (simulation rules 2, save format 2): abilities defined
+  as data, with cooldowns that haste shortens exactly; a damage pipeline with
+  ranks, modifiers, target bonuses, crits, the boss scale and armor; target
+  selectors, chains, areas and field-wide hits; statuses with damage over
+  time and marks; slows, roots and stuns with an immunity window and boss
+  rules; separate random streams for crits and procs.

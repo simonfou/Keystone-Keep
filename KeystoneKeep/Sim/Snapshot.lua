@@ -184,12 +184,54 @@ local function codec(w, sink)
   local orderN = count(sink, ent.orderN, top)
   ent.orderN = orderN
   for i = 1, orderN do ent.order[i] = count(sink, ent.order[i], top) end
+  -- A freed slot holds only zeros, so only live slots and the tower's are
+  -- written. Each written slot is followed by its used status entries.
   local fields = World.ENT_FIELDS
+  local st, sf = w.st, World.ST_FIELDS
+  local SLOTS = World.STATUS_SLOTS
   for slot = 1, top do
-    ent.alive[slot] = bool(sink, ent.alive[slot])
-    for f = 1, World.ENT_FIELD_COUNT do
-      local arr = ent[fields[f]]
-      arr[slot] = sink:int(arr[slot])
+    local alive = bool(sink, ent.alive[slot])
+    ent.alive[slot] = alive
+    if alive or slot == w.towerSlot then
+      for f = 1, World.ENT_FIELD_COUNT do
+        local arr = ent[fields[f]]
+        arr[slot] = sink:int(arr[slot])
+      end
+      local base = (slot - 1) * SLOTS
+      local used = 0
+      if not sink.reading then
+        for k = base + 1, base + SLOTS do
+          if st.spec[k] ~= 0 then used = used + 1 end
+        end
+      end
+      used = count(sink, used, SLOTS)
+      local k = base
+      for _ = 1, used do
+        local prev = k
+        if not sink.reading then
+          k = k + 1
+          while st.spec[k] == 0 do k = k + 1 end
+        end
+        k = base + count(sink, k - base, SLOTS)
+        if k <= prev then error("snapshot status entries out of order", 0) end
+        for f = 1, World.ST_FIELD_COUNT do
+          local arr = st[sf[f]]
+          arr[k] = sink:int(arr[k])
+        end
+      end
+    end
+  end
+
+  local abl, af = w.abl, World.ABL_FIELDS
+  abl.n = count(sink, abl.n, World.ABL_MAX)
+  for r = 1, abl.n do
+    local state = sink:int(abl.state[r])
+    abl.state[r] = state
+    if state ~= 0 then
+      for f = 2, World.ABL_FIELD_COUNT do
+        local arr = abl[af[f]]
+        arr[r] = sink:int(arr[r])
+      end
     end
   end
 
@@ -275,6 +317,20 @@ function Snapshot.validate(w)
   for i = 1, w.rng.n do
     local p = w.rng.purpose[i]
     if p < 1 or p > Rng.PURPOSES then return "snapshot stream out of range" end
+  end
+  local SLOTS = World.STATUS_SLOTS
+  for k = 1, ent.top * SLOTS do
+    local p = w.st.spec[k]
+    if p < 0 or p > spec.statusN then return "snapshot status out of range" end
+  end
+  local abl = w.abl
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 then
+      if abl.state[r] ~= World.ABL_ACTIVE then return "snapshot ability state out of range" end
+      if abl.spec[r] < 1 or abl.spec[r] > spec.abilityN then return "snapshot ability out of range" end
+      if abl.owner[r] < 1 or abl.owner[r] > ent.top then return "snapshot ability owner out of range" end
+      if abl.rank[r] < 1 or abl.rank[r] > 4 then return "snapshot ability rank out of range" end
+    end
   end
   return nil
 end

@@ -15,10 +15,17 @@ Compat\Api.lua
 Sim\Version.lua
 Sim\Int.lua
 Sim\Rng.lua
+Sim\Defs.lua
 Sim\World.lua
-Sim\Combat.lua
+Sim\Target.lua
+Sim\Mods.lua
+Sim\Effect.lua
+Sim\Status.lua
+Sim\Abil.lua
+Sim\Enemy.lua
 Sim\Step.lua
 Sim\Snapshot.lua
+Sim\Compile.lua
 Sim\Sim.lua
 Content\Fixture.lua
 

@@ -17,10 +17,13 @@ local A12, A13N = 1403580, 810728
 local A21, A23N = 527612, 1370589
 Rng.M1, Rng.M2 = M1, M2
 
--- Purposes. A run owns four consecutive RngStreams streams, one per purpose;
--- the index within a purpose selects a substream (2^76 draws apart).
+-- Purposes. A run owns eight consecutive RngStreams streams, one per purpose
+-- (the eighth is reserved); the index within a purpose selects a substream
+-- (2^76 draws apart). Crits and procs draw from their own streams, so a crit
+-- roll never shifts a proc roll.
 Rng.SPAWN, Rng.DRAFT, Rng.AFFIX, Rng.COMBAT = 1, 2, 3, 4
-Rng.PURPOSES = 4
+Rng.CRIT, Rng.PROC, Rng.PICK = 5, 6, 7
+Rng.PURPOSES = 8
 Rng.MAX_STREAMS = 256
 Rng.MAX_BELOW = 2097152
 
@@ -127,7 +130,7 @@ end
 
 local DEFAULT_SEED = { 12345, 12345, 12345, 12345, 12345, 12345 }
 
--- Run seed s owns RngStreams streams 4s .. 4s + 3 from the package default
+-- Run seed s owns RngStreams streams 8s .. 8s + 7 from the package default
 -- seed, so runs never share a stream and nearby seeds are unrelated.
 function Rng.streamWords(seed, purpose, index)
   return Rng.jump(DEFAULT_SEED, seed * Rng.PURPOSES + purpose - 1, index)
@@ -164,4 +167,13 @@ end
 function Rng.below(world, h, n)
   local z = nextZ(world.rng.s, (h - 1) * 6)
   return floorDiv((z - 1) * n, M1)
+end
+
+-- A roll that succeeds with chance bp out of 10000. Draws only when the
+-- outcome is uncertain, so a forced or impossible roll leaves the stream as
+-- it is.
+function Rng.roll(world, h, bp)
+  if bp <= 0 then return false end
+  if bp >= 10000 then return true end
+  return Rng.below(world, h, 10000) < bp
 end

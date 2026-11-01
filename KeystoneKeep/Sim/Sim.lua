@@ -9,132 +9,10 @@ local Rng = Sim.Rng
 local World = Sim.World
 local Step = Sim.Step
 local Snapshot = Sim.Snapshot
+local Mods = Sim.Mods
+local Abil = Sim.Abil
 
-local SUB = World.SUB
 local INPUT_LIMIT = 2147483648
-
--- Content --------------------------------------------------------------------
-
-local function hashValue(sink, v)
-  local tv = type(v)
-  if tv == "number" then
-    sink:int(1)
-    sink:int(v)
-  elseif tv == "string" then
-    sink:int(2)
-    local n = string.len(v)
-    sink:int(n)
-    for i = 1, n do sink:int(string.byte(v, i)) end
-  elseif tv == "table" then
-    local keys, n = Int.sortedKeys(v)
-    sink:int(3)
-    sink:int(n)
-    for i = 1, n do
-      local k = keys[i]
-      local item = v[k]
-      if type(item) == "string" then error("content values must be integers", 0) end
-      hashValue(sink, k)
-      hashValue(sink, item)
-    end
-  else
-    error("content holds a " .. tv, 0)
-  end
-end
-
--- Canonical hash of the simulation content: keys in byte order, integers
--- only. Presentation data (ns.Content.visual) is not part of it.
-function Sim.contentHash(content)
-  local sink = Snapshot.newHasher()
-  hashValue(sink, content)
-  return Snapshot.digest(sink)
-end
-
-local function need(t, key, lo, hi)
-  local v = t[key]
-  if not Int.isInt(v) or v < lo or v > hi then
-    error("content field " .. key .. " out of range", 0)
-  end
-  return v
-end
-
-local function listCount(t)
-  local n = 0
-  while t[n + 1] ~= nil do n = n + 1 end
-  return n
-end
-
--- Converts content (arena units) into a read-only spec (1/256 units).
-function Sim.compile(content)
-  local spec = { hash = Sim.contentHash(content) }
-  local rules = content.rules
-  spec.armorK = need(rules, "armorK", 1, 100000)
-  spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
-
-  local t = content.tower
-  spec.tower = {
-    kind = need(t, "kind", 1, 100000),
-    hp = need(t, "hp", 1, 1000000000),
-    armor = need(t, "armor", 0, 100000),
-    radius = need(t, "radius", 1, 50) * SUB,
-    range = need(t, "range", 1, 140) * SUB,
-    damage = need(t, "damage", 0, 1000000),
-    cooldown = need(t, "cooldown", 1, 100000),
-    x = need(t, "x", -100, 100) * SUB,
-    y = need(t, "y", -100, 100) * SUB,
-  }
-  if spec.tower.range >= spec.spawnDist then error("tower range must stay inside the spawn ring", 0) end
-
-  spec.enemies = {}
-  spec.enemyN = listCount(content.enemies)
-  for i = 1, spec.enemyN do
-    local e = content.enemies[i]
-    local es = {
-      kind = need(e, "kind", 1, 100000),
-      hp = need(e, "hp", 1, 1000000000),
-      armor = need(e, "armor", 0, 100000),
-      radius = need(e, "radius", 1, 50) * SUB,
-      speed = need(e, "speed", 1, 25600),
-      damage = need(e, "damage", 0, 1000000),
-      cooldown = need(e, "cooldown", 1, 100000),
-      range = need(e, "range", 0, 140) * SUB,
-    }
-    if es.range > spec.tower.range then error("an enemy outranges the tower", 0) end
-    if es.kind == spec.tower.kind then error("duplicate content kind", 0) end
-    for j = 1, i - 1 do
-      if spec.enemies[j].kind == es.kind then error("duplicate content kind", 0) end
-    end
-    spec.enemies[i] = es
-  end
-
-  spec.waveN = listCount(content.waves)
-  spec.waveAt = {}
-  spec.groupN = 0
-  spec.groupWave, spec.groupEnemy, spec.groupCount, spec.groupEvery, spec.groupAt = {}, {}, {}, {}, {}
-  local last = 0
-  for w = 1, spec.waveN do
-    local wave = content.waves[w]
-    local at = need(wave, "at", last, 10000000)
-    last = at
-    spec.waveAt[w] = at
-    for g = 1, listCount(wave.groups) do
-      local grp = wave.groups[g]
-      local kind = need(grp, "enemy", 1, 100000)
-      local e = 0
-      for i = 1, spec.enemyN do
-        if spec.enemies[i].kind == kind then e = i end
-      end
-      if e == 0 then error("wave group names an unknown enemy", 0) end
-      local n = spec.groupN + 1
-      spec.groupN = n
-      spec.groupWave[n] = w
-      spec.groupEnemy[n] = e
-      spec.groupCount[n] = need(grp, "count", 1, 1000)
-      spec.groupEvery[n] = need(grp, "every", 1, 100000)
-      spec.groupAt[n] = at + need(grp, "delay", 0, 100000)
-    end
-  end
-  return spec
-end
 
 -- Runs -----------------------------------------------------------------------
 
@@ -151,11 +29,29 @@ local function checkHeader(h)
   end
 end
 
--- header = { seed = 1 .. 2^31 - 2, keystone = 1, class = "TEST" }. The world
--- keeps a copy with fmt, sim and content added.
+-- The content set a class runs on.
+function Sim.contentFor(class)
+  local sets = ns.Content.sets
+  local c = sets and sets[class]
+  if not c then error("no content for class " .. class, 3) end
+  return c
+end
+
+-- Rebuilds the values a world derives from its saved state.
+local function rebuildCache(world)
+  local cache = world.cache
+  cache.hCrit = Rng.find(world, Rng.CRIT, 0)
+  cache.hProc = Rng.find(world, Rng.PROC, 0)
+  Mods.rebuild(world)
+  cache.dirty = true
+end
+
+-- header = { seed = 1 .. 2^31 - 2, keystone = 1, class = "TEST" }; class
+-- names a content set in ns.Content.sets. The world keeps a copy with fmt,
+-- sim and content added.
 function Sim.newRun(header)
   checkHeader(header)
-  local spec = Sim.compile(ns.Content.fixture)
+  local spec = Sim.compile(Sim.contentFor(header.class))
   local h = {
     seed = header.seed, keystone = header.keystone, class = header.class,
     fmt = Sim.FMT, sim = Sim.SIM_VERSION, content = spec.hash,
@@ -164,8 +60,13 @@ function Sim.newRun(header)
   Rng.addStream(world, Rng.COMBAT, 0)
   Rng.addStream(world, Rng.DRAFT, 0)
   Rng.addStream(world, Rng.AFFIX, 0)
+  Rng.addStream(world, Rng.CRIT, 0)
+  Rng.addStream(world, Rng.PROC, 0)
+  Rng.addStream(world, Rng.PICK, 0)
   for w = 1, spec.waveN do Rng.addStream(world, Rng.SPAWN, w) end
-  World.spawnTower(world)
+  local tower = World.spawnTower(world)
+  for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
+  rebuildCache(world)
   local sched = world.sched
   for g = 1, spec.groupN do
     sched.left[g] = spec.groupCount[g]
@@ -224,19 +125,27 @@ function Sim.snapshot(world)
   return Snapshot.write(world)
 end
 
+-- The snapshot names its content by hash; the set with that hash, if any,
+-- is the one it resumes on.
 function Sim.restore(s)
-  return Snapshot.read(s, function(h)
-    local spec = Sim.compile(ns.Content.fixture)
-    if spec.hash ~= h.content then return nil, "snapshot made with other content" end
-    return spec
+  local world, err = Snapshot.read(s, function(h)
+    local sets = ns.Content.sets
+    local keys, n = Int.sortedKeys(sets)
+    for i = 1, n do
+      local c = sets[keys[i]]
+      if Sim.contentHash(c) == h.content then return Sim.compile(c) end
+    end
+    return nil, "snapshot made with other content"
   end)
+  if world then rebuildCache(world) end
+  return world, err
 end
 
 function Sim.hash(world)
   return Snapshot.hash(world)
 end
 
--- Calls fn(kind, a, b, x, y) for each pending event, oldest first, then
+-- Calls fn(kind, a, b, x, y, v) for each pending event, oldest first, then
 -- empties the buffer. fn must not step the world.
 function Sim.drainEvents(world, fn)
   local ev = world.events
@@ -247,6 +156,6 @@ function Sim.drainEvents(world, fn)
   for k = 0, n - 1 do
     local i = head + k
     if i > cap then i = i - cap end
-    fn(ev.kind[i], ev.a[i], ev.b[i], ev.x[i], ev.y[i])
+    fn(ev.kind[i], ev.a[i], ev.b[i], ev.x[i], ev.y[i], ev.v[i])
   end
 end

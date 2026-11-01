@@ -1,0 +1,222 @@
+local addonName, ns = ...
+
+-- The damage pipeline and the statuses an ability puts on its targets.
+--
+-- An ability that fires first calls Effect.prepare, which computes once the
+-- parts of a hit that do not depend on the target into the cache's context.
+-- Effect.strike then applies them to each target. Stages, floored after
+-- each one: base (power of the class unit) x rank -> damage modifiers ->
+-- target bonuses -> crit -> boss scale -> armor.
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local Rng = Sim.Rng
+local World = Sim.World
+local Defs = Sim.Defs
+local Mods = Sim.Mods
+local Target = Sim.Target
+local floorDiv = Int.floorDiv
+local bp = Int.bp
+local hasBit = Int.hasBit
+
+local Effect = {}
+Sim.Effect = Effect
+
+local BP = Defs.BP
+
+-- Damage taken after reduction DR = A / (A + K), rounded in favour of the
+-- target, never below 1.
+function Effect.reduce(amount, armor, k)
+  if armor <= 0 then return amount end
+  local taken = amount - floorDiv(amount * armor + armor + k - 1, armor + k)
+  if taken < 1 then taken = 1 end
+  return taken
+end
+
+-- Applies amount from slot src to slot tgt after armor; crit is 0 or 1 and
+-- only travels to the presentation. Returns true if tgt died.
+function Effect.damage(world, src, tgt, amount, crit)
+  local ent = world.ent
+  local taken = Effect.reduce(amount, ent.armor[tgt], world.spec.armorK)
+  local hp = ent.hp[tgt] - taken
+  local tx, ty = ent.x[tgt], ent.y[tgt]
+  World.pushEvent(world, "hit", ent.id[src], ent.id[tgt], tx, ty, taken * 2 + crit)
+  if hp > 0 then
+    ent.hp[tgt] = hp
+    return false
+  end
+  ent.hp[tgt] = 0
+  ent.alive[tgt] = false
+  World.pushEvent(world, "death", ent.id[tgt], ent.kind[tgt], tx, ty)
+  if tgt == world.towerSlot then
+    world.status = "lost"
+  elseif ent.team[tgt] == World.TEAM_ENEMY then
+    world.enemyCount = world.enemyCount - 1
+  end
+  return true
+end
+
+-- The value of power (bp of the class unit) at a rank.
+function Effect.ranked(world, power, rank, rankBp)
+  local v = bp(world.spec.unit, power)
+  if rank > 1 then v = bp(v, BP + rankBp * (rank - 1)) end
+  return v
+end
+
+-- Fills the hit context for ability row r. power scales the ability's own
+-- power (10000: as written; an echo at half damage passes 5000).
+function Effect.prepare(world, r, power)
+  local abl = world.abl
+  local as = world.spec.abilities[abl.spec[r]]
+  local rank = abl.rank[r]
+  local ctx = world.cache.ctx
+  local tags, school = as.tags, as.school
+  ctx.row = r
+  ctx.src = abl.owner[r]
+  ctx.school = school
+  ctx.tags = tags
+  ctx.rank = rank
+  local base = Effect.ranked(world, as.power, rank, as.rankBp)
+  if power ~= BP then base = bp(base, power) end
+  local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, school)
+  if dmg ~= 0 then base = bp(base, BP + dmg) end
+  if base < 0 then base = 0 end
+  ctx.base = base
+  ctx.crit = Defs.BASE_CRIT + Mods.sum(world, Defs.M_CRIT, tags, school)
+  ctx.critMult = Defs.BASE_CRIT_MULT + Mods.sum(world, Defs.M_CRIT_MULT, tags, school)
+  ctx.vsMark = as.vsMark
+  ctx.vsBp = as.vsBp
+  ctx.vsElite = Mods.sum(world, Defs.M_VS_ELITE, tags, school)
+  ctx.status = as.status
+  ctx.durationBp = Mods.sum(world, Defs.M_DURATION, tags, school)
+  ctx.slowBp = as.slowBp
+  ctx.slowTicks = as.slowTicks
+  ctx.rootTicks = as.rootTicks
+  ctx.stunTicks = as.stunTicks
+  return ctx
+end
+
+-- The damage part of a hit on tgt, from the prepared context.
+local function hit(world, ctx, tgt)
+  local ent = world.ent
+  local amount = ctx.base
+  local amp = 0
+  if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then amp = amp + ctx.vsBp end
+  local flags = ent.flags[tgt]
+  if flags > 0 and ctx.vsElite ~= 0 then amp = amp + ctx.vsElite end
+  if amp ~= 0 then amount = bp(amount, BP + amp) end
+  local crit = 0
+  if Rng.roll(world, world.cache.hCrit, ctx.crit) then
+    crit = 1
+    amount = bp(amount, ctx.critMult)
+  end
+  if hasBit(flags, Defs.FLAG_BOSS) and hasBit(ctx.tags, Defs.TAG_FIELD) then
+    amount = bp(amount, Defs.BOSS_FIELD_SCALE)
+  end
+  if amount < 1 then amount = 1 end
+  return Effect.damage(world, ctx.src, tgt, amount, crit)
+end
+
+-- Puts status spec p on tgt for duration ticks, with value per tick. A
+-- status already there is refreshed in place; otherwise it takes an empty
+-- entry, or the one that ends first (ties: the lower entry).
+function Effect.applyStatus(world, tgt, p, value, duration)
+  local st, ent = world.st, world.ent
+  local sp = world.spec.statuses[p]
+  local SLOTS = World.STATUS_SLOTS
+  local base = (tgt - 1) * SLOTS
+  local stSpec, stUntil, stNext, stValue = st.spec, st.endAt, st.nextAt, st.value
+  local tick = world.tick
+  local untilT = tick + duration
+  local k = 0
+  for i = base + 1, base + SLOTS do
+    if stSpec[i] == p then k = i end
+  end
+  if k > 0 then
+    stUntil[k] = untilT
+    stValue[k] = value
+  else
+    for i = base + SLOTS, base + 1, -1 do
+      if stSpec[i] == 0 then k = i end
+    end
+    if k == 0 then
+      k = base + 1
+      for i = base + 2, base + SLOTS do
+        if stUntil[i] < stUntil[k] then k = i end
+      end
+    end
+    stSpec[k] = p
+    stUntil[k] = untilT
+    stValue[k] = value
+    if sp.period > 0 then stNext[k] = tick + sp.period else stNext[k] = 0 end
+    World.pushEvent(world, "status", ent.id[tgt], sp.id, ent.x[tgt], ent.y[tgt], untilT)
+  end
+  local due = untilT
+  if sp.period > 0 and stNext[k] < due then due = stNext[k] end
+  local cur = ent.stDue[tgt]
+  if cur == 0 or due < cur then ent.stDue[tgt] = due end
+end
+
+local CTL_SLOW, CTL_ROOT, CTL_STUN = 1, 2, 3
+Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
+
+-- A root or stun takes only on an enemy that is neither held nor immune;
+-- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A boss is
+-- never rooted or stunned, and slows on it are halved.
+function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks)
+  local ent = world.ent
+  local tick = world.tick
+  local boss = hasBit(ent.flags[tgt], Defs.FLAG_BOSS)
+  local id, x, y = ent.id[tgt], ent.x[tgt], ent.y[tgt]
+  if slowTicks > 0 and slowBp > 0 then
+    if boss then slowBp = bp(slowBp, Defs.BOSS_SLOW_SCALE) end
+    local untilT = tick + slowTicks
+    local active = ent.slowUntil[tgt] > tick
+    local cur = ent.slowBp[tgt]
+    if not active or slowBp > cur or (slowBp == cur and untilT > ent.slowUntil[tgt]) then
+      ent.slowBp[tgt] = slowBp
+      ent.slowUntil[tgt] = untilT
+      World.pushEvent(world, "control", id, CTL_SLOW, x, y, untilT)
+    end
+  end
+  if boss or (rootTicks <= 0 and stunTicks <= 0) then return end
+  if ent.immuneUntil[tgt] > tick or ent.rootUntil[tgt] > tick or ent.stunUntil[tgt] > tick then return end
+  if stunTicks > 0 then
+    local untilT = tick + stunTicks
+    ent.stunUntil[tgt] = untilT
+    ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
+    World.pushEvent(world, "control", id, CTL_STUN, x, y, untilT)
+  else
+    local untilT = tick + rootTicks
+    ent.rootUntil[tgt] = untilT
+    ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
+    World.pushEvent(world, "control", id, CTL_ROOT, x, y, untilT)
+  end
+end
+
+-- One prepared hit on tgt: damage, then the ability's status and control
+-- if the target survived. Returns true if tgt died.
+function Effect.strike(world, ctx, tgt)
+  if not world.ent.alive[tgt] then return false end
+  if ctx.base > 0 and hit(world, ctx, tgt) then return true end
+  local p = ctx.status
+  if p > 0 then
+    local sp = world.spec.statuses[p]
+    local value = 0
+    if sp.power > 0 then
+      value = Effect.ranked(world, sp.power, ctx.rank, sp.rankBp)
+      local tags = ctx.tags
+      if not hasBit(tags, Defs.TAG_PERIODIC) then tags = tags + Defs.TAG_PERIODIC end
+      local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, sp.school)
+      if dmg ~= 0 then value = bp(value, BP + dmg) end
+      if value < 1 then value = 1 end
+    end
+    local duration = sp.duration
+    if ctx.durationBp ~= 0 then duration = bp(duration, BP + ctx.durationBp) end
+    Effect.applyStatus(world, tgt, p, value, duration)
+  end
+  if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
+    Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks)
+  end
+  return false
+end

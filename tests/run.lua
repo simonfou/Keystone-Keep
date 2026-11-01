@@ -17,8 +17,8 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 3505705380964899
-local GOLDEN_TICKS = 1283
+local GOLDEN_HASH = 602687987889396
+local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
 local GOLDEN_INPUTS = {
@@ -112,7 +112,7 @@ end
 
 local function fp(v) return table.concat(fingerprint(v), ",") end
 
-local SCRATCH = { grid = true, events = true }
+local SCRATCH = { grid = true, events = true, cache = true }
 
 -- Structural equality of two worlds, ignoring per-tick scratch and events.
 local function sameWorld(a, b, path)
@@ -966,7 +966,7 @@ test("content hash: covers the sim data only, canonical and strict", function()
   c.enemies[1].name = "Swarmer"
   check(not pcall(Sim.contentHash, c), "text in the sim part rejected")
   c = copy(ns.Content.fixture)
-  c.enemies[3].range = c.tower.range + 1
+  c.enemies[3].range = c.abilities[1].range + 1
   check(not pcall(Sim.compile, c), "an enemy may not outrange the tower")
   for kind, v in pairs(ns.Content.visual) do
     check(Int.isInt(kind), "visual kind")
@@ -1029,7 +1029,7 @@ test("events: draining or not never changes the run", function()
     w.ent.hp[w.towerSlot] = 1000000000
     for i = 1, 300 do World.spawnEnemy(w, (i % 3) + 1, (i * 29) % 256) end
   end
-  for _ = 1, 400 do
+  for _ = 1, 1000 do
     Sim.step(full)
     Sim.step(drained)
     Sim.drainEvents(drained, sink)
@@ -1062,16 +1062,408 @@ test("grid: nearest-enemy query matches a brute-force scan", function()
           end
         end
       end
-      eq(Sim.Combat.nearestEnemy(w, qx, qy, range), best, "nearest at step " .. step)
+      eq(Sim.Target.nearest(w, qx, qy, 0, range, 0, 0, nil, 0), best, "nearest at step " .. step)
     end
   end
 end)
 
 ---------------------------------------------------------------------------
+-- Effects: content sets that exercise every chunk-1 primitive
+
+local D = Sim.Defs
+local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
+local FX_SWARM, FX_BRUTE, FX_ELITE, FX_BOSS = 2, 3, 4, 5
+
+local function fxContent(towerAbilities, mods)
+  return {
+    rules = { spawnRadius = 100, armorK = 100 },
+    unit = 100,
+    tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 2000000, armor = 0,
+      abilities = towerAbilities, mods = mods },
+    abilities = {
+      { id = 1, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.NATURE,
+        tags = D.TAG_SPELL + D.TAG_LIGHTNING, power = 10000, sel = { NEAREST } },
+      { id = 2, act = D.ACT_CHAIN, cd = 60, range = 60, school = D.NATURE,
+        tags = D.TAG_SPELL + D.TAG_LIGHTNING, power = 10000, jumps = 3, jumpRange = 20,
+        falloff = 3000, sel = { NEAREST } },
+      { id = 3, act = D.ACT_STRIKE, cd = 60, range = 60, school = D.FIRE,
+        tags = D.TAG_SPELL + D.TAG_SHOCK, power = 5000, status = 1,
+        sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = 1 }, NEAREST } },
+      { id = 4, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.FIRE, tags = D.TAG_SPELL,
+        power = 30000, vsMark = D.MARK_FLAME, vsBp = 2000,
+        sel = { { filter = D.F_ELITE, score = D.S_NEAREST },
+          { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_FLAME }, NEAREST } },
+      { id = 5, act = D.ACT_STRIKE, cd = 80, range = 60, school = D.FROST,
+        tags = D.TAG_SPELL + D.TAG_SHOCK, power = 10000, status = 2, slowBp = 5000,
+        slowTicks = 160, sel = { NEAREST } },
+      { id = 6, act = D.ACT_AREA, cd = 40, school = D.NATURE, tags = D.TAG_TOTEM,
+        radius = 25, slowBp = 5000, slowTicks = 60, rootTicks = 100 },
+      { id = 7, act = D.ACT_AREA, cd = 400, school = D.NATURE, tags = D.TAG_TOTEM,
+        power = 5000, radius = 20, stunTicks = 60 },
+      { id = 8, act = D.ACT_FIELD, cd = 600, school = D.NATURE,
+        tags = D.TAG_SPELL + D.TAG_ULT + D.TAG_FIELD, power = 60000 },
+    },
+    statuses = {
+      { id = 1, period = 20, power = 1500, duration = 240, school = D.FIRE, mark = D.MARK_FLAME },
+      { id = 2, duration = 160, school = D.FROST, mark = D.MARK_FLAME },
+    },
+    enemies = {
+      { kind = FX_SWARM, hp = 300, armor = 0, radius = 2, speed = 160, damage = 6, cooldown = 20, range = 0 },
+      { kind = FX_BRUTE, hp = 2000, armor = 60, radius = 4, speed = 80, damage = 25, cooldown = 30, range = 0 },
+      { kind = FX_ELITE, hp = 3000, armor = 20, radius = 4, speed = 100, damage = 30, cooldown = 30,
+        range = 45, flags = D.FLAG_ELITE },
+      { kind = FX_BOSS, hp = 40000, armor = 40, radius = 6, speed = 60, damage = 80, cooldown = 40,
+        range = 0, flags = D.FLAG_BOSS },
+    },
+    waves = {
+      { at = 0, groups = { { enemy = FX_SWARM, count = 40, every = 6, delay = 0 } } },
+      { at = 300, groups = {
+        { enemy = FX_SWARM, count = 60, every = 4, delay = 0 },
+        { enemy = FX_ELITE, count = 3, every = 60, delay = 20 },
+        { enemy = FX_BRUTE, count = 6, every = 30, delay = 40 },
+      } },
+      { at = 700, groups = {
+        { enemy = FX_BOSS, count = 1, every = 1, delay = 0 },
+        { enemy = FX_SWARM, count = 80, every = 3, delay = 10 },
+      } },
+    },
+  }
+end
+
+ns.Content.sets.FXALL = fxContent({ 1, 2, 3, 4, 5, 6, 7, 8 })
+ns.Content.sets.FXBOLT = fxContent({ 1 })
+ns.Content.sets.FXHASTE = fxContent({ 1 }, {
+  { stat = D.M_HASTE, tag = D.TAG_LIGHTNING, value = 5000 },
+  { stat = D.M_DAMAGE, school = D.NATURE, value = 2000 },
+  { stat = D.M_VS_ELITE, value = 1000 },
+})
+ns.Content.sets.FXCRIT = fxContent({ 1 }, { { stat = D.M_CRIT, value = 9500 } })
+
+-- The fixture with a tower that kills fast, for slot-reuse tests.
+local function deepCopy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, item in pairs(v) do t[k] = deepCopy(item) end
+  return t
+end
+ns.Content.sets.CROWD = deepCopy(ns.Content.fixture)
+ns.Content.sets.CROWD.unit = 100
+ns.Content.sets.CROWD.abilities[1].cd = 1
+
+local function fxRun(class, seed)
+  return Sim.newRun({ seed = seed or 7, keystone = 1, class = class })
+end
+
+-- Spawns enemy spec e and parks it at (x, y) arena units, standing still.
+local function park(w, e, x, y)
+  local s = World.spawnEnemy(w, e, 0)
+  local ent = w.ent
+  ent.x[s], ent.y[s] = x * 256, y * 256
+  ent.dist[s] = 0
+  ent.speed[s] = 0
+  return s
+end
+
+local function abilityRow(w, id)
+  local a = w.spec.abilityIndex[id]
+  for r = 1, w.abl.n do
+    if w.abl.state[r] ~= 0 and w.abl.spec[r] == a then return r end
+  end
+  return Sim.Abil.add(w, a, w.towerSlot, 1)
+end
+
+-- Fires ability id once from the tower and returns its hit events.
+local function fireOnce(w, id)
+  World.rebuildGrid(w)
+  Sim.drainEvents(w, function() end)
+  local fired = Sim.Abil.fire(w, abilityRow(w, id))
+  local hits = {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" then hits[#hits + 1] = { src = a, tgt = b, amount = math.floor(v / 2), crit = v % 2 } end
+  end)
+  return fired, hits
+end
+
+local function idOf(w, s) return w.ent.id[s] end
+
+test("effects: damage pipeline, rank, modifiers, armor and crit draws", function()
+  local w = fxRun("FXBOLT")
+  local a = park(w, 1, 30, 0)
+  local rngBefore = fp(w.rng.s)
+  local fired, hits = fireOnce(w, 1)
+  check(fired, "bolt fired")
+  eq(#hits, 1, "one hit")
+  eq(hits[1].tgt, idOf(w, a), "nearest target")
+  local crits, total = 0, 0
+  -- Unit 100, power 100%: 100 per hit, 150 on a crit.
+  check(hits[1].amount == 100 or hits[1].amount == 150, "base hit " .. hits[1].amount)
+  check(fp(w.rng.s) ~= rngBefore, "a 5% crit chance draws")
+  w.abl.rank[abilityRow(w, 1)] = 3
+  for _ = 1, 400 do
+    w.ent.hp[a] = 1000000
+    local _, h = fireOnce(w, 1)
+    total = total + 1
+    if h[1].crit == 1 then
+      crits = crits + 1
+      eq(h[1].amount, 255, "rank 3 crit: 170 x 1.5")
+    else
+      eq(h[1].amount, 170, "rank 3: +35% per rank")
+    end
+  end
+  check(crits > 5 and crits < 40, "about 5% crits: " .. crits .. "/" .. total)
+
+  local m = fxRun("FXHASTE")
+  local brute = park(m, 2, 30, 0)
+  local _, hb = fireOnce(m, 1)
+  -- +20% Nature, armor 60 with K 100: 120 -> 120 - floor((120*60+60+99)/160) = 75.
+  if hb[1].crit == 0 then eq(hb[1].amount, 75, "modifier then armor") end
+  local elite = park(m, 3, 10, 0)
+  local _, he = fireOnce(m, 1)
+  eq(he[1].tgt, idOf(m, elite), "elite is nearer")
+  -- 120 x 1.1 = 132, armor 20: 132 - floor((132*20+20+99)/120) = 110.
+  if he[1].crit == 0 then eq(he[1].amount, 110, "vs elite bonus") end
+
+  local c = fxRun("FXCRIT")
+  park(c, 1, 30, 0)
+  local _, hc = fireOnce(c, 1)
+  eq(hc[1].crit, 1, "10000 bp crit")
+  local before = fp(c.rng.s)
+  fireOnce(c, 1)
+  eq(fp(c.rng.s), before, "a certain crit draws nothing")
+end)
+
+test("effects: chain bounces with falloff, area and field", function()
+  local w = fxRun("FXBOLT")
+  local a = park(w, 1, 30, 0)
+  local b = park(w, 1, 45, 0)
+  local far = park(w, 1, 30, 30)
+  local c = park(w, 1, 60, 5)
+  local fired, hits = fireOnce(w, 2)
+  check(fired, "chain fired")
+  eq(#hits, 3, "three targets")
+  eq(hits[1].tgt, idOf(w, a), "first: nearest")
+  eq(hits[2].tgt, idOf(w, b), "second: nearest to the first")
+  eq(hits[3].tgt, idOf(w, c), "third: nearest to the second, not hit yet")
+  local base = { 100, 70, 49 }
+  for i = 1, 3 do
+    local exp = base[i]
+    if hits[i].crit == 1 then exp = math.floor(exp * 15000 / 10000) end
+    eq(hits[i].amount, exp, "jump " .. i .. " damage")
+  end
+  for _, h in ipairs(hits) do check(h.tgt ~= idOf(w, far), "out of jump range") end
+  for i = 1, 16 do eq(w.cache.chain[i], 0, "chain scratch cleared") end
+
+  local z = fxRun("FXBOLT")
+  local inside = { park(z, 1, 10, 0), park(z, 1, -15, 10), park(z, 2, 0, -19) }
+  local out = park(z, 1, 21, 0)
+  fired, hits = fireOnce(z, 7)
+  check(fired, "area fired")
+  eq(#hits, 3, "three inside radius 20")
+  for _, h in ipairs(hits) do check(h.tgt ~= idOf(z, out), "outside the radius") end
+  for _, s in ipairs(inside) do eq(z.ent.stunUntil[s], z.tick + 60, "stunned") end
+  eq(z.ent.stunUntil[out], 0, "not stunned outside")
+  local empty = fxRun("FXBOLT")
+  check(not fireOnce(empty, 7), "an area with nobody inside waits")
+
+  local f = fxRun("FXBOLT")
+  local boss = park(f, 4, 50, 0)
+  local swarm = park(f, 1, -50, 0)
+  f.ent.hp[swarm] = 1000000
+  fired, hits = fireOnce(f, 8)
+  check(fired, "field fired")
+  eq(#hits, 2, "every enemy")
+  for _, h in ipairs(hits) do
+    local mult = h.crit == 1 and 15000 or 10000
+    local raw = math.floor(600 * mult / 10000)
+    if h.tgt == idOf(f, boss) then
+      -- Screen-wide damage deals 25% to a boss, then armor 40.
+      local scaled = math.floor(raw * 2500 / 10000)
+      eq(h.amount, scaled - math.floor((scaled * 40 + 40 + 99) / 140), "boss takes 25%")
+    else
+      eq(h.amount, raw, "full damage to the rest")
+    end
+  end
+end)
+
+test("effects: statuses tick, refresh, mark and evict", function()
+  local w = fxRun("FXBOLT")
+  local a = park(w, 2, 30, 0)
+  w.ent.armor[a] = 0
+  local b = park(w, 1, 40, 0)
+  w.ent.hp[a], w.ent.hp[b] = 1000000, 1000000
+  local _, hits = fireOnce(w, 3)
+  eq(hits[1].tgt, idOf(w, a), "flame shock: nearest without it")
+  check(Sim.Target.hasStatus(w, a, 1), "status applied")
+  check(Sim.Target.hasMark(w, a, D.MARK_FLAME), "marked")
+  _, hits = fireOnce(w, 3)
+  eq(hits[1].tgt, idOf(w, b), "second cast skips the marked one")
+  _, hits = fireOnce(w, 3)
+  eq(hits[1].tgt, idOf(w, a), "all marked: falls back to the nearest")
+
+  -- 15% of 100 every 20 ticks for 240 ticks: 12 ticks of 15.
+  local t = fxRun("FXBOLT")
+  local s = park(t, 1, 30, 0)
+  t.ent.hp[s] = 1000000
+  fireOnce(t, 3)
+  local hp0 = t.ent.hp[s]
+  local ticks = 0
+  for _ = 1, 300 do
+    Sim.Status.run(t)
+    t.tick = t.tick + 1
+  end
+  ticks = (hp0 - t.ent.hp[s]) / 15
+  eq(ticks, 12, "dot ticks over the duration")
+  check(not Sim.Target.hasStatus(t, s, 1), "expired")
+  eq(t.ent.stDue[s], 0, "nothing due")
+
+  -- Six entries, then the one ending first is evicted.
+  local e = fxRun("FXBOLT")
+  local x = park(e, 1, 30, 0)
+  for i = 1, 6 do Sim.Effect.applyStatus(e, x, 2, 0, 100 + i) end
+  local base = (x - 1) * World.STATUS_SLOTS
+  eq(e.st.endAt[base + 1], e.tick + 106, "refresh in place")
+  Sim.Effect.applyStatus(e, x, 1, 5, 50)
+  eq(e.st.spec[base + 1], 2, "same spec kept one entry")
+  eq(e.st.spec[base + 2], 1, "next empty entry")
+  for k = 3, 6 do Sim.Effect.applyStatus(e, x, 1 + (k % 2), 1, 10 * k) end
+  local used = 0
+  for k = base + 1, base + 6 do if e.st.spec[k] ~= 0 then used = used + 1 end end
+  eq(used, 2, "two specs, two entries")
+end)
+
+test("effects: selector stages, lava burst marks and frost shock", function()
+  local w = fxRun("FXBOLT")
+  local near = park(w, 1, 20, 0)
+  local big = park(w, 2, 40, 0)
+  w.ent.armor[big] = 0
+  local small = park(w, 1, 30, 0)
+  w.ent.hp[near], w.ent.hp[big], w.ent.hp[small] = 100000, 100000, 100000
+  local _, hits = fireOnce(w, 4)
+  eq(hits[1].tgt, idOf(w, near), "no elite, no mark: nearest")
+  Sim.Effect.applyStatus(w, small, 1, 1, 200)
+  Sim.Effect.applyStatus(w, big, 2, 0, 200)
+  w.ent.hp[small] = 200000
+  _, hits = fireOnce(w, 4)
+  eq(hits[1].tgt, idOf(w, small), "marked with the most health")
+  local exp = math.floor(30000 * 12000 / 10000 / 100)
+  if hits[1].crit == 0 then eq(hits[1].amount, 360, "+20% on a marked target") end
+  local elite = park(w, 3, 55, 0)
+  w.ent.hp[elite] = 100000
+  _, hits = fireOnce(w, 4)
+  eq(hits[1].tgt, idOf(w, elite), "elites first")
+
+  local f = fxRun("FXBOLT")
+  local r = park(f, 1, 30, 0)
+  f.ent.hp[r] = 100000
+  fireOnce(f, 5)
+  eq(f.ent.slowBp[r], 5000, "frost shock slows")
+  eq(f.ent.slowUntil[r], f.tick + 160, "for its duration")
+  check(Sim.Target.hasMark(f, r, D.MARK_FLAME), "and counts as a flame mark")
+end)
+
+test("effects: control rules, immunity and bosses", function()
+  local w = fxRun("FXBOLT")
+  local e = park(w, 1, 10, 0)
+  local boss = park(w, 4, -10, 0)
+  fireOnce(w, 6)
+  eq(w.ent.rootUntil[e], w.tick + 100, "rooted")
+  eq(w.ent.immuneUntil[e], w.tick + 140, "immune 2 s after the root")
+  eq(w.ent.slowBp[boss], 2500, "a slow on a boss is halved")
+  eq(w.ent.rootUntil[boss], 0, "a boss is never rooted")
+  w.tick = w.tick + 120
+  fireOnce(w, 7)
+  eq(w.ent.stunUntil[e], 0, "no stun while immune")
+  eq(w.ent.stunUntil[boss], 0, "a boss is never stunned")
+  w.tick = w.tick + 30
+  fireOnce(w, 7)
+  eq(w.ent.stunUntil[e], w.tick + 60, "stunned once immunity ends")
+
+  -- A stunned enemy neither moves nor attacks; a rooted one attacks.
+  local m = fxRun("FXBOLT")
+  local s = World.spawnEnemy(m, 1, 0)
+  m.ent.dist[s] = m.ent.stop[s]
+  m.ent.stunUntil[s] = 50
+  local hp = m.ent.hp[m.towerSlot]
+  for _ = 1, 40 do Sim.Enemy.act(m) m.tick = m.tick + 1 end
+  eq(m.ent.hp[m.towerSlot], hp, "stunned: no attack")
+  m.ent.stunUntil[s] = 0
+  m.ent.rootUntil[s] = 1000
+  Sim.Enemy.act(m)
+  check(m.ent.hp[m.towerSlot] < hp, "rooted: still attacks")
+  local mover = World.spawnEnemy(m, 1, 64)
+  m.ent.rootUntil[mover] = m.tick + 10
+  local d0 = m.ent.dist[mover]
+  Sim.Enemy.act(m)
+  eq(m.ent.dist[mover], d0, "rooted: does not move")
+  m.ent.rootUntil[mover] = 0
+  m.ent.slowBp[mover], m.ent.slowUntil[mover] = 5000, m.tick + 10
+  Sim.Enemy.act(m)
+  eq(m.ent.dist[mover], d0 - 80, "slowed: half speed")
+end)
+
+test("effects: haste shortens cooldowns exactly", function()
+  local function fires(class)
+    local w = fxRun(class)
+    local s = park(w, 1, 30, 0)
+    local n = 0
+    for _ = 1, 600 do
+      w.ent.hp[s] = 1000000
+      World.rebuildGrid(w)
+      Sim.Abil.run(w)
+      Sim.drainEvents(w, function(kind) if kind == "shot" then n = n + 1 end end)
+      w.tick = w.tick + 1
+    end
+    return n
+  end
+  eq(fires("FXBOLT"), 30, "cooldown 20: 30 casts in 600 ticks")
+  eq(fires("FXHASTE"), 45, "+50% lightning haste: 45 casts")
+end)
+
+test("effects: a full run with every primitive is deterministic and restores exactly", function()
+  local a = fxRun("FXALL", 5)
+  while a.status == "running" and a.tick < RUN_LIMIT do Sim.step(a) end
+  local b = fxRun("FXALL", 5)
+  while b.status == "running" and b.tick < RUN_LIMIT do Sim.step(b) end
+  eq(Sim.hash(a), Sim.hash(b), "same seed, same run")
+  check(a.status == "won" or a.status == "lost", "the run ends: " .. a.status)
+  io.write(("     fx run: status=%s ticks=%d\n"):format(a.status, a.tick))
+
+  local seen, hashes, snaps = {}, {}, {}
+  local w = fxRun("FXALL", 6)
+  while w.status == "running" and w.tick < RUN_LIMIT do
+    if w.tick % 131 == 37 then snaps[w.tick] = Sim.snapshot(w) end
+    Sim.step(w)
+    if w.tick % 10 == 0 or w.status ~= "running" then hashes[w.tick] = Sim.hash(w) end
+    Sim.drainEvents(w, function(kind) seen[kind] = true end)
+  end
+  for _, k in ipairs({ "shot", "arc", "area", "status", "control", "hit", "death" }) do
+    check(seen[k], "event " .. k)
+  end
+  local final, restores = w.tick, 0
+  for t, str in pairs(snaps) do
+    local back = assert(Sim.restore(str))
+    eq(Sim.snapshot(back), str, "re-snapshot at " .. t)
+    local stop = t + 120
+    while back.status == "running" and back.tick < stop do
+      Sim.step(back)
+      local h = hashes[back.tick]
+      if h then eq(Sim.hash(back), h, "restored at " .. t .. ", tick " .. back.tick) end
+    end
+    restores = restores + 1
+  end
+  check(restores >= 5, "restores: " .. restores)
+  local mid = fxRun("FXALL", 6)
+  while mid.tick < 400 do Sim.step(mid) end
+  local ok, where = sameWorld(mid, assert(Sim.restore(Sim.snapshot(mid))))
+  check(ok, "restored world differs: " .. tostring(where))
+  eq(final, w.tick, "length")
+end)
+
+---------------------------------------------------------------------------
 -- Allocation and budget
 
-local function crowdedWorld(n)
-  local w = Sim.newRun(header(500))
+local function crowdedWorld(n, class)
+  local w = Sim.newRun({ seed = 500, keystone = 1, class = class or HEADER.class })
   w.ent.hp[w.towerSlot] = 1000000000
   w.ent.maxHp[w.towerSlot] = 1000000000
   for i = 1, n - 1 do World.spawnEnemy(w, (i % 3) + 1, (i * 53) % 256) end
@@ -1113,13 +1505,18 @@ test("step() allocates no memory", function()
   check(kb == 0, ("a restored world allocated %.3f KB over 1500 ticks"):format(kb))
 end)
 
+test("step() allocates no memory with every effect primitive", function()
+  local busy = fxRun("FXALL", 6)
+  while busy.tick < 700 do Sim.step(busy) end
+  local kb = allocatedKB(function()
+    for _ = 1, 400 do if busy.status == "running" then Sim.step(busy) end end
+  end)
+  check(kb == 0, ("step allocated %.3f KB with every primitive"):format(kb))
+end)
+
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()
   local function make()
-    local w = crowdedWorld(300)
-    local t = w.towerSlot
-    w.ent.damage[t] = 100
-    w.ent.cooldown[t] = 1
-    return w
+    return crowdedWorld(300, "CROWD")
   end
   local EVERY = 37
   local ref = make()

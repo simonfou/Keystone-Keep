@@ -4,7 +4,9 @@ local Sim = ns.Sim
 local Int = Sim.Int
 local Rng = Sim.Rng
 local World = Sim.World
-local Combat = Sim.Combat
+local Status = Sim.Status
+local Enemy = Sim.Enemy
+local Abil = Sim.Abil
 
 local Step = {}
 Sim.Step = Step
@@ -58,14 +60,17 @@ local function runSchedule(world)
   end
 end
 
+-- One tick: inputs, spawns, statuses, enemies, then the keep side's
+-- abilities against a grid rebuilt after the enemies moved.
 function Step.run(world)
   if world.status ~= "running" then return end
   applyQueue(world)
   runSchedule(world)
-  Combat.enemiesAct(world)
+  Status.run(world)
+  if world.status == "running" then Enemy.act(world) end
   if world.status == "running" then
     World.rebuildGrid(world)
-    Combat.towerAct(world)
+    Abil.run(world)
   end
   World.compact(world)
   if world.status == "running" and world.sched.remaining == 0 and world.enemyCount == 0 then

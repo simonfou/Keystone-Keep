@@ -56,6 +56,17 @@ function Int.clamp(v, lo, hi)
   return v
 end
 
+-- True when the power-of-two bit is set in mask (both non-negative).
+function Int.hasBit(mask, bit)
+  local q = floorDiv(mask, bit)
+  return q - floorDiv(q, 2) * 2 == 1
+end
+
+-- floor(a * bp / 10000): a value scaled by basis points.
+function Int.bp(a, bp)
+  return floorDiv(a * bp, 10000)
+end
+
 -- Byte-wise string order; the "<" operator on strings follows the locale.
 function Int.byteLess(a, b)
   local la, lb = len(a), len(b)

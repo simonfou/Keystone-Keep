@@ -1,25 +1,34 @@
 local addonName, ns = ...
 
--- Placeholder content: one tower, three enemies, a short schedule. Distances
--- are in arena units, speeds in 1/256 unit per tick, times in ticks (20 per
--- second). Everything in `fixture` is simulation data and is covered by the
--- content hash; `visual` is presentation only.
+-- Placeholder content: one tower with a single bolt, three enemies, a short
+-- schedule. Distances are in arena units, speeds in 1/256 unit per tick,
+-- times in ticks (20 per second), powers in basis points of the class unit.
+-- Everything in `fixture` is simulation data and is covered by the content
+-- hash; `visual` is presentation only.
 
 local Content = ns.Content or {}
 ns.Content = Content
+local D = ns.Sim.Defs
 
 local TOWER, SWARMER, BRUISER, ARCHER = 1, 2, 3, 4
+local BOLT = 1
 
 Content.fixture = {
   rules = {
     spawnRadius = 100,
     armorK = 100,
   },
+  unit = 30,
   tower = {
     kind = TOWER, x = 0, y = 0, radius = 8,
     hp = 800, armor = 40,
-    range = 60, damage = 30, cooldown = 7,
+    abilities = { BOLT },
   },
+  abilities = {
+    { id = BOLT, act = D.ACT_STRIKE, cd = 7, range = 60, school = D.NATURE, tags = D.TAG_SPELL,
+      power = 10000, sel = { { filter = D.F_ANY, score = D.S_NEAREST } } },
+  },
+  statuses = {},
   enemies = {
     { kind = SWARMER, hp = 40, armor = 0, radius = 2, speed = 160, damage = 6, cooldown = 20, range = 0 },
     { kind = BRUISER, hp = 240, armor = 60, radius = 4, speed = 80, damage = 25, cooldown = 30, range = 0 },
@@ -40,6 +49,9 @@ Content.fixture = {
     } },
   },
 }
+
+Content.sets = Content.sets or {}
+Content.sets.TEST = Content.fixture
 
 Content.visual = {
   [TOWER] = { r = 120, g = 160, b = 255, size = 8 },

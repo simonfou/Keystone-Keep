@@ -7,6 +7,7 @@ local addonName, ns = ...
 local Sim = ns.Sim
 local Int = Sim.Int
 local Rng = Sim.Rng
+local Defs = Sim.Defs
 local floorDiv = Int.floorDiv
 local UX, UY, UNIT = Int.UX, Int.UY, Int.UNIT
 
@@ -14,7 +15,10 @@ local World = {}
 Sim.World = World
 
 World.MAX_ENT = 1024
-World.EVENT_CAP = 1024
+World.EVENT_CAP = 4096
+World.STATUS_SLOTS = 6
+World.ABL_MAX = 64
+World.MOD_MAX = 128
 World.QUEUE_MAX = 32
 World.ARENA_HALF = 25600
 World.SUB = 256
@@ -34,12 +38,27 @@ local function filled(n, v)
 end
 
 -- Entity fields that the snapshot stores, in schema order. "alive" is
--- stored separately as 0/1.
+-- stored separately as 0/1. A freed slot has every field back at 0.
+--   role, flags: Defs.ROLE_*, sums of Defs.FLAG_*
+--   stDue: the next tick a status of the entity ticks or ends (0: none)
+--   slowBp/slowUntil, rootUntil, stunUntil, immuneUntil: control (Effect)
 World.ENT_FIELDS = {
   "id", "kind", "team", "x", "y", "radius", "hp", "maxHp", "armor",
   "dist", "dir", "speed", "stop", "cd", "cooldown", "damage", "range", "spec",
+  "role", "flags", "stDue", "slowBp", "slowUntil", "rootUntil", "stunUntil",
+  "immuneUntil",
 }
-World.ENT_FIELD_COUNT = 18
+World.ENT_FIELD_COUNT = 26
+
+-- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
+-- s * STATUS_SLOTS. spec 0 is an empty entry.
+World.ST_FIELDS = { "spec", "endAt", "nextAt", "value" }
+World.ST_FIELD_COUNT = 4
+
+-- Ability rows, fired in row order every tick. state 0 is a free row.
+World.ABL_FIELDS = { "state", "spec", "owner", "ownerId", "rank", "acc" }
+World.ABL_FIELD_COUNT = 6
+World.ABL_ACTIVE = 1
 
 function World.alloc(spec, header)
   local MAX = World.MAX_ENT
@@ -50,6 +69,10 @@ function World.alloc(spec, header)
   }
   local fields = World.ENT_FIELDS
   for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]] = filled(MAX, 0) end
+  local st = {}
+  for f = 1, World.ST_FIELD_COUNT do st[World.ST_FIELDS[f]] = filled(MAX * World.STATUS_SLOTS, 0) end
+  local abl = { n = 0 }
+  for f = 1, World.ABL_FIELD_COUNT do abl[World.ABL_FIELDS[f]] = filled(World.ABL_MAX, 0) end
 
   local cells = World.GRID_N * World.GRID_N
   local q = World.QUEUE_MAX
@@ -67,6 +90,8 @@ function World.alloc(spec, header)
     testSum = 0,
     testLast = 0,
     ent = ent,
+    st = st,
+    abl = abl,
     sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
     rng = Rng.newState(),
     queue = { n = 0, kind = filled(q, 0), a = filled(q, 0), b = filled(q, 0), mask = filled(q, 0) },
@@ -80,12 +105,36 @@ function World.alloc(spec, header)
     events = {
       head = 1, n = 0, dropped = 0,
       kind = filled(ecap, ""), a = filled(ecap, 0), b = filled(ecap, 0),
-      x = filled(ecap, 0), y = filled(ecap, 0),
+      x = filled(ecap, 0), y = filled(ecap, 0), v = filled(ecap, 0),
+    },
+    -- Values derived from the saved state, rebuilt by World.rebuildCache
+    -- after newRun and restore; never saved or hashed.
+    cache = World.newCache(spec),
+  }
+end
+
+-- Scratch lists for target queries and the per-hit context, sized once.
+function World.newCache(spec)
+  local MAX = World.MAX_ENT
+  return {
+    dirty = true,
+    hCrit = 0, hProc = 0,
+    haste = filled(World.ABL_MAX, 0),
+    sel = filled(MAX, 0),
+    chain = filled(16, 0),
+    mods = {
+      n = 0, stat = filled(World.MOD_MAX, 0), tag = filled(World.MOD_MAX, 0),
+      school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),
+    },
+    ctx = {
+      row = 0, src = 0, base = 0, school = 0, tags = 0, crit = 0, critMult = 0,
+      vsMark = 0, vsBp = 0, vsElite = 0, status = 0, rank = 1, durationBp = 0,
+      slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0,
     },
   }
 end
 
-function World.pushEvent(world, kind, a, b, x, y)
+function World.pushEvent(world, kind, a, b, x, y, v)
   local ev = world.events
   local cap = World.EVENT_CAP
   local n = ev.n
@@ -105,6 +154,7 @@ function World.pushEvent(world, kind, a, b, x, y)
   ev.b[i] = b
   ev.x[i] = x
   ev.y[i] = y
+  ev.v[i] = v or 0
 end
 
 -- Returns a free slot, or 0 when the world is full.
@@ -147,11 +197,7 @@ function World.spawnTower(world)
   ent.dir[slot] = 0
   ent.speed[slot] = 0
   ent.stop[slot] = 0
-  ent.cd[slot] = 0
-  ent.cooldown[slot] = t.cooldown
-  ent.damage[slot] = t.damage
-  ent.range[slot] = t.range
-  ent.spec[slot] = 0
+  ent.role[slot] = Defs.ROLE_TOWER
   world.towerSlot = slot
   World.pushEvent(world, "spawn", id, t.kind, t.x, t.y)
   return slot
@@ -194,13 +240,30 @@ function World.spawnEnemy(world, e, dir)
   ent.damage[slot] = es.damage
   ent.range[slot] = es.range
   ent.spec[slot] = e
+  ent.role[slot] = Defs.ROLE_ENEMY
+  ent.flags[slot] = es.flags
   world.enemyCount = world.enemyCount + 1
   World.pushEvent(world, "spawn", id, es.kind, x, y)
   return slot
 end
 
+-- Puts every field and status entry of a slot back to 0.
+local function clearSlot(world, slot)
+  local ent, st = world.ent, world.st
+  local fields = World.ENT_FIELDS
+  for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]][slot] = 0 end
+  local SLOTS = World.STATUS_SLOTS
+  local base = (slot - 1) * SLOTS
+  local sf = World.ST_FIELDS
+  for f = 1, World.ST_FIELD_COUNT do
+    local arr = st[sf[f]]
+    for k = base + 1, base + SLOTS do arr[k] = 0 end
+  end
+end
+
 -- Drops dead entities from the spawn-order list and frees their slots.
 -- Runs at the end of a tick, so a slot freed this tick is reused next tick.
+-- The tower's slot is never freed: a lost run keeps its tower.
 function World.compact(world)
   local ent = world.ent
   local order, alive = ent.order, ent.alive
@@ -210,7 +273,8 @@ function World.compact(world)
     if alive[slot] then
       kept = kept + 1
       order[kept] = slot
-    else
+    elseif slot ~= world.towerSlot then
+      clearSlot(world, slot)
       local f = ent.freeN + 1
       ent.freeN = f
       ent.free[f] = slot
