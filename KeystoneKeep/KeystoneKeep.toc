@@ -24,6 +24,7 @@ Sim\Trigger.lua
 Sim\Effect.lua
 Sim\Status.lua
 Sim\Abil.lua
+Sim\Ally.lua
 Sim\Enemy.lua
 Sim\Step.lua
 Sim\Snapshot.lua

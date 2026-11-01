@@ -264,7 +264,19 @@ local function codec(w, sink)
   end
 
   local ready = w.trigReady
-  for i = 1, w.spec.tower.triggerN do ready[i] = sink:int(ready[i]) end
+  for i = 1, w.spec.triggerN do ready[i] = sink:int(ready[i]) end
+
+  local elem = w.elem
+  for e = 1, Defs.ELEMENTS do
+    local sp = sink:int(elem.spec[e])
+    elem.spec[e] = sp
+    if sp ~= 0 then
+      elem.rank[e] = sink:int(elem.rank[e])
+      elem.slot[e] = sink:int(elem.slot[e])
+      elem.id[e] = sink:int(elem.id[e])
+      elem.nextAt[e] = sink:int(elem.nextAt[e])
+    end
+  end
 
   local sched = w.sched
   sched.remaining = sink:int(sched.remaining)
@@ -338,12 +350,22 @@ function Snapshot.validate(w)
   for i = 1, ent.orderN do
     local slot = ent.order[i]
     if slot < 1 or not ent.alive[slot] then return "snapshot order is inconsistent" end
+    local role, sp = ent.role[slot], ent.spec[slot]
     if ent.team[slot] == World.TEAM_ENEMY then
       if ent.dir[slot] < 0 or ent.dir[slot] > 255 then return "snapshot direction out of range" end
-      if ent.spec[slot] < 1 or ent.spec[slot] > spec.enemyN then return "snapshot enemy out of range" end
-    elseif slot ~= t then
+      if sp < 1 or sp > spec.enemyN then return "snapshot enemy out of range" end
+      if ent.seek[slot] ~= 0 and ent.seek[slot] ~= 1 then return "snapshot seek out of range" end
+    elseif slot == t then
+      if role ~= Defs.ROLE_TOWER then return "snapshot tower out of range" end
+    elseif role == Defs.ROLE_WARD then
+      if sp < 1 or sp > spec.wardN then return "snapshot ward out of range" end
+      if ent.elem[slot] ~= spec.wards[sp].elem then return "snapshot ward element out of range" end
+    elseif role == Defs.ROLE_PET then
+      if sp < 1 or sp > spec.petN then return "snapshot pet out of range" end
+    else
       return "snapshot team out of range"
     end
+    if ent.tgtSlot[slot] < 0 or ent.tgtSlot[slot] > ent.top then return "snapshot target out of range" end
   end
   for i = 1, w.rng.n do
     local p = w.rng.purpose[i]
@@ -357,7 +379,9 @@ function Snapshot.validate(w)
   local abl = w.abl
   for r = 1, abl.n do
     if abl.state[r] ~= 0 then
-      if abl.state[r] ~= World.ABL_ACTIVE then return "snapshot ability state out of range" end
+      if abl.state[r] ~= World.ABL_ACTIVE and abl.state[r] ~= World.ABL_SPENT then
+        return "snapshot ability state out of range"
+      end
       if abl.spec[r] < 1 or abl.spec[r] > spec.abilityN then return "snapshot ability out of range" end
       if abl.owner[r] < 1 or abl.owner[r] > ent.top then return "snapshot ability owner out of range" end
       if abl.rank[r] < 1 or abl.rank[r] > 4 then return "snapshot ability rank out of range" end
@@ -390,6 +414,19 @@ function Snapshot.validate(w)
     local s = ent.order[i]
     if ent.team[s] == World.TEAM_ENEMY and ent.castEnd[s] > 0 and spec.enemies[ent.spec[s]].castKind == 0 then
       return "snapshot cast out of range"
+    end
+  end
+  local elem = w.elem
+  for e = 1, Defs.ELEMENTS do
+    local sp = elem.spec[e]
+    if sp ~= 0 then
+      if sp < 1 or sp > spec.wardN or spec.wards[sp].elem ~= e then return "snapshot totem slot out of range" end
+      if elem.rank[e] < 1 or elem.rank[e] > 4 then return "snapshot totem rank out of range" end
+      local s = elem.slot[e]
+      if s < 0 or s > ent.top then return "snapshot totem out of range" end
+      if s > 0 and not (ent.alive[s] and ent.id[s] == elem.id[e] and ent.role[s] == Defs.ROLE_WARD) then
+        return "snapshot totem out of range"
+      end
     end
   end
   return nil

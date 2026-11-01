@@ -37,3 +37,12 @@ inside the addon.
   zaps that spend a counter; keep buffs with modifiers, charges and a boss
   share of their bonus. The enemy grid is rebuilt only when a query needs
   it.
+- Allies and the ultimate (simulation rules 4, save format 4): totems in
+  four element slots that the tower drops again after they expire or die,
+  with their own abilities, auras and triggers; a placeable ward dropped at
+  a point the player picks; taunts that pull enemies off their ray to the
+  ward or pet that taunted them; summoned pets that chase and bite; a
+  manual ultimate fired once per run. Abilities can burst from a totem,
+  start on a fuse, read another ability's rank or a fixed one, and buffs
+  can raise a tag's rank and fire an ability when they end. A boss takes a
+  quarter of what an ultimate adds, speed included.

@@ -27,30 +27,42 @@ Sim.Trigger = Trigger
 
 local BP = Defs.BP
 
--- Rebuilds cache.trig from the tower's triggers.
-function Trigger.rebuild(world)
-  local trig = world.cache.trig
-  local list = world.spec.tower.triggers
-  local n = world.spec.tower.triggerN
+local function addTriggers(trig, specs, list, n)
   for i = 1, n do
     local g = list[i]
-    trig.on[i] = g.on
-    trig.tag[i] = g.tag
-    trig.ability[i] = g.ability
-    trig.status[i] = g.status
-    trig.chance[i] = g.chance
-    trig.icd[i] = g.icd
-    trig.noEcho[i] = g.noEcho
-    trig.effect[i] = g.effect
-    trig.a[i] = g.a
-    trig.b[i] = g.b
-    trig.c[i] = g.c
+    local t = specs[g]
+    local k = trig.n + 1
+    trig.n = k
+    trig.g[k] = g
+    trig.on[k] = t.on
+    trig.tag[k] = t.tag
+    trig.ability[k] = t.ability
+    trig.status[k] = t.status
+    trig.noEcho[k] = t.noEcho
   end
-  for i = n + 1, trig.n do
+end
+
+-- Rebuilds cache.trig from the active sources: the tower's triggers, then
+-- each live totem's, by element. Trigger cooldowns (world.trigReady) are
+-- kept by trigger spec, so a rebuild never moves them.
+function Trigger.rebuild(world)
+  local trig = world.cache.trig
+  local spec = world.spec
+  local old = trig.n
+  trig.n = 0
+  addTriggers(trig, spec.triggers, spec.tower.triggers, spec.tower.triggerN)
+  local elem, ent = world.elem, world.ent
+  for e = 1, Defs.ELEMENTS do
+    local s = elem.slot[e]
+    if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
+      local w = spec.wards[elem.spec[e]]
+      addTriggers(trig, spec.triggers, w.triggers, w.triggerN)
+    end
+  end
+  for i = trig.n + 1, old do
+    trig.g[i] = 0
     trig.on[i] = 0
-    trig.effect[i] = 0
   end
-  trig.n = n
 end
 
 local function idOf(world, s)
@@ -84,7 +96,7 @@ function Trigger.emit(world, on, row, p, tgt)
       local k = q.head + q.n
       if k > World.TRQ_MAX then k = k - World.TRQ_MAX end
       q.n = q.n + 1
-      q.trig[k] = i
+      q.trig[k] = trig.g[i]
       q.row[k] = row
       q.tgt[k] = tgt
       q.tgtId[k] = idOf(world, tgt)
@@ -93,12 +105,13 @@ function Trigger.emit(world, on, row, p, tgt)
   end
 end
 
--- The tower's row for ability spec a, or 0.
+-- The first live row for ability spec a, or 0: the tower's, a totem's or
+-- a pet's.
 function Trigger.rowOf(world, a)
   local abl = world.abl
-  local tower = world.towerSlot
+  local state, spec = abl.state, abl.spec
   for r = 1, abl.n do
-    if abl.state[r] ~= 0 and abl.spec[r] == a and abl.owner[r] == tower then return r end
+    if state[r] ~= 0 and spec[r] == a then return r end
   end
   return 0
 end
@@ -126,11 +139,10 @@ local function aimable(world, s, id)
   return s == 0 or live(world, s, id)
 end
 
-local function runEffect(world, i, row, tgt, tgtId, depth)
-  local trig = world.cache.trig
+local function runEffect(world, t, row, tgt, tgtId, depth)
   local Abil = Sim.Abil
-  local e = trig.effect[i]
-  local a, b, c = trig.a[i], trig.b[i], trig.c[i]
+  local e = t.effect
+  local a, b, c = t.a, t.b, t.c
   if e == Defs.EFF_ECHO then
     if row > 0 and aimable(world, tgt, tgtId) then
       Trigger.delay(world, world.tick + a, row, tgt, b, depth)
@@ -171,19 +183,20 @@ function Trigger.drain(world)
   local q = cache.trq
   if q.n == 0 then return end
   cache.draining = true
-  local trig = cache.trig
+  local specs = world.spec.triggers
   local ready = world.trigReady
   local tick = world.tick
   while q.n > 0 do
     local k = q.head
-    local i, row, tgt, tgtId, depth = q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k]
+    local g, row, tgt, tgtId, depth = q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k]
     q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k] = 0, 0, 0, 0, 0
     q.head = k + 1
     if q.head > World.TRQ_MAX then q.head = 1 end
     q.n = q.n - 1
-    if ready[i] <= tick and Rng.roll(world, cache.hProc, trig.chance[i]) then
-      if trig.icd[i] > 0 then ready[i] = tick + trig.icd[i] end
-      runEffect(world, i, row, tgt, tgtId, depth)
+    local t = specs[g]
+    if ready[g] <= tick and Rng.roll(world, cache.hProc, t.chance) then
+      if t.icd > 0 then ready[g] = tick + t.icd end
+      runEffect(world, t, row, tgt, tgtId, depth)
     end
   end
   q.head = 1

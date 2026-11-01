@@ -48,6 +48,17 @@ Defs.ACT_AREA = 3       -- every enemy within a radius of the origin
 Defs.ACT_FIELD = 4      -- every enemy on the field
 Defs.ACT_INTERRUPT = 5  -- the casting enemy in range whose cast ends first
 Defs.ACT_BUFF = 6       -- a keep buff, while any enemy is alive
+Defs.ACT_PLACE = 7      -- the placeable: a ward at a point the player picks
+Defs.ACT_SUMMON = 8     -- pets at the owner
+Defs.ACT_TOTEMS = 9     -- a burst around every live totem, then every totem dropped fresh
+Defs.ACTS = 9
+
+-- Totem elements: one slot each.
+Defs.EARTH = 1
+Defs.FIRE_ELEM = 2
+Defs.WATER = 3
+Defs.AIR = 4
+Defs.ELEMENTS = 4
 
 -- Enemy cast kinds.
 Defs.CAST_BOLT = 1      -- damage to the tower
@@ -76,7 +87,8 @@ Defs.EFFECTS = 6
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
 
--- Where an area is centred.
+-- Where an area is centred: the owner, or the live totem of an element
+-- (1 .. ELEMENTS).
 Defs.ORIGIN_OWNER = 0
 
 -- Selector stages: a filter and a score. Stages run in order; the first
@@ -112,7 +124,13 @@ Defs.BASE_CRIT_MULT = 15000
 Defs.CC_IMMUNE_TICKS = 40
 Defs.BOSS_TAUNT_TICKS = 60
 Defs.BOSS_SLOW_SCALE = 5000
+-- Screen-wide and ultimate hits on a boss, and a boss's share of the boost
+-- of an ultimate buff.
 Defs.BOSS_FIELD_SCALE = 2500
+Defs.BOSS_ULT_SHARE = 2500
+
+-- Pets choose a new target at most this often.
+Defs.RETARGET_TICKS = 20
 
 Defs.BP = 10000
 

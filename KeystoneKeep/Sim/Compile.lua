@@ -116,10 +116,20 @@ end
 local function compileAbility(spec, t)
   local as = {
     id = t.id,
-    act = need(t, "act", Defs.ACT_STRIKE, Defs.ACT_BUFF),
+    act = need(t, "act", Defs.ACT_STRIKE, Defs.ACTS),
     passive = opt(t, "passive", 0, 1, 0),
+    manual = opt(t, "manual", 0, 1, 0),
     lockTicks = opt(t, "lockTicks", 0, 100000, 0),
     buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
+    ward = refIndex(spec.wardIndex, opt(t, "ward", 0, MAX_ID, 0), "ward"),
+    pet = refIndex(spec.petIndex, opt(t, "pet", 0, MAX_ID, 0), "pet"),
+    count = opt(t, "count", 1, 16, 1),
+    petCap = opt(t, "petCap", 1, 16, 16),
+    rankOf = refIndex(spec.abilityIndex, opt(t, "rankOf", 0, MAX_ID, 0), "ability"),
+    fixedRank = opt(t, "fixedRank", 0, 4, 0),
+    origin = opt(t, "origin", 0, Defs.ELEMENTS, Defs.ORIGIN_OWNER),
+    delay = opt(t, "delay", 0, 100000, 0),
+    tauntTicks = opt(t, "tauntTicks", 0, 100000, 0),
     cd = need(t, "cd", 1, 100000),
     range = opt(t, "range", 0, 140, 0) * SUB,
     minRange = opt(t, "minRange", 0, 140, 0) * SUB,
@@ -144,9 +154,14 @@ local function compileAbility(spec, t)
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
   local act = as.act
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
-  if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT) and as.range < 1 then
+  if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
+  if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
+  if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE)
+    and as.range < 1 then
     error("a targeted ability needs a range", 0)
   end
+  if act == Defs.ACT_TOTEMS and as.power > 0 and as.radius < 1 then error("a totem burst needs a radius", 0) end
+  if act == Defs.ACT_PLACE then as.manual = 1 end
   if act == Defs.ACT_AREA and as.radius < 1 then error("an area needs a radius", 0) end
   if as.jumps > 1 and as.jumpRange < 1 then error("a chain needs a jump range", 0) end
   -- Screen-wide damage is what the boss scale keys on.
@@ -191,14 +206,18 @@ local function compileMods(list)
   return mods, n
 end
 
-local function compileBuff(t)
+local function compileBuff(spec, t)
   local b = {
     id = t.id,
     duration = need(t, "duration", 1, 1000000),
     charges = opt(t, "charges", 0, 1000, 0),
     consumeTag = oneBit(opt(t, "consumeTag", 0, 1048576, 0), "consumeTag"),
-    bossBp = opt(t, "bossBp", 0, 10000, 0),
+    ultimate = opt(t, "ultimate", 0, 1, 0),
+    rankTo = opt(t, "rankTo", 0, 4, 0),
+    rankTag = oneBit(opt(t, "rankTag", 0, 1048576, 0), "rankTag"),
+    endAbility = refIndex(spec.abilityIndex, opt(t, "endAbility", 0, MAX_ID, 0), "ability"),
   }
+  if b.rankTo > 0 and b.rankTag == 0 then error("a rank boost needs a tag", 0) end
   b.mods, b.modN = compileMods(t.mods)
   return b
 end
@@ -251,6 +270,60 @@ local function compileTrigger(spec, t)
   return g
 end
 
+-- Appends the triggers of one owner to spec.triggers; returns their
+-- indices.
+local function compileTriggers(spec, list)
+  local out, n = {}, listCount(list)
+  for i = 1, n do
+    local g = spec.triggerN + 1
+    if g > World.TRIG_MAX then error("too many triggers", 0) end
+    spec.triggerN = g
+    spec.triggers[g] = compileTrigger(spec, list[i])
+    out[i] = g
+  end
+  return out, n
+end
+
+local function abilityList(spec, list, what)
+  local out, n = {}, listCount(list)
+  for i = 1, n do
+    local a = spec.abilityIndex[list[i]]
+    if not a then error(what .. " names an unknown ability", 0) end
+    out[i] = a
+  end
+  return out, n
+end
+
+local function compileWard(spec, t)
+  local w = {
+    id = t.id,
+    kind = need(t, "kind", 1, 100000),
+    hpBp = need(t, "hpBp", 1, 100000),
+    radius = opt(t, "radius", 1, 50, 2) * SUB,
+    life = opt(t, "life", 0, 1000000, 0),
+    elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
+    redrop = opt(t, "redrop", 1, 100000, 20),
+  }
+  w.abilities, w.abilityN = abilityList(spec, t.abilities, "a ward")
+  w.mods, w.modN = compileMods(t.mods)
+  w.triggers, w.triggerN = compileTriggers(spec, t.triggers)
+  return w
+end
+
+local function compilePet(spec, t)
+  local p = {
+    id = t.id,
+    kind = need(t, "kind", 1, 100000),
+    hp = need(t, "hp", 1, 1000000000),
+    radius = opt(t, "radius", 1, 50, 2) * SUB,
+    speed = need(t, "speed", 1, 25600),
+    reach = need(t, "reach", 1, 140) * SUB,
+    life = opt(t, "life", 0, 1000000, 0),
+  }
+  p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
+  return p
+end
+
 -- Converts content into a read-only spec.
 function Sim.compile(content)
   local spec = { hash = Sim.contentHash(content) }
@@ -259,24 +332,27 @@ function Sim.compile(content)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
   spec.unit = need(content, "unit", 1, 100000)
 
+  -- Every id map first: abilities, wards and pets name each other.
   spec.statusN = listCount(content.statuses)
   spec.statusIndex = indexById(content.statuses, spec.statusN, "status")
-  spec.statuses = {}
-  for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
-
   spec.buffN = listCount(content.buffs)
   spec.buffIndex = indexById(content.buffs, spec.buffN, "buff")
-  spec.buffs = {}
-  for i = 1, spec.buffN do spec.buffs[i] = compileBuff(content.buffs[i]) end
-
   spec.counterN = listCount(content.counters)
   if spec.counterN > World.CTR_MAX then error("too many counters", 0) end
   spec.counterIndex = indexById(content.counters, spec.counterN, "counter")
-  spec.counters = {}
-  for i = 1, spec.counterN do spec.counters[i] = compileCounter(content.counters[i]) end
-
   spec.abilityN = listCount(content.abilities)
   spec.abilityIndex = indexById(content.abilities, spec.abilityN, "ability")
+  spec.wardN = listCount(content.wards)
+  spec.wardIndex = indexById(content.wards, spec.wardN, "ward")
+  spec.petN = listCount(content.pets)
+  spec.petIndex = indexById(content.pets, spec.petN, "pet")
+
+  spec.statuses = {}
+  for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
+  spec.buffs = {}
+  for i = 1, spec.buffN do spec.buffs[i] = compileBuff(spec, content.buffs[i]) end
+  spec.counters = {}
+  for i = 1, spec.counterN do spec.counters[i] = compileCounter(content.counters[i]) end
   spec.abilities = {}
   for i = 1, spec.abilityN do spec.abilities[i] = compileAbility(spec, content.abilities[i]) end
 
@@ -291,16 +367,33 @@ function Sim.compile(content)
     abilityN = listCount(t.abilities),
     abilities = {},
   }
-  spec.tower.mods, spec.tower.modN = compileMods(t.mods)
-  if spec.tower.abilityN == 0 then error("the tower needs a base attack", 0) end
-  spec.tower.triggerN = listCount(t.triggers)
-  if spec.tower.triggerN > World.TRIG_MAX then error("too many triggers", 0) end
-  spec.tower.triggers = {}
-  for i = 1, spec.tower.triggerN do spec.tower.triggers[i] = compileTrigger(spec, t.triggers[i]) end
-  for i = 1, spec.tower.abilityN do
-    local a = spec.abilityIndex[t.abilities[i]]
-    if not a then error("the tower names an unknown ability", 0) end
-    spec.tower.abilities[i] = a
+  local tower = spec.tower
+  tower.mods, tower.modN = compileMods(t.mods)
+  if tower.abilityN == 0 then error("the tower needs a base attack", 0) end
+  tower.abilities = abilityList(spec, t.abilities, "the tower")
+  spec.triggerN = 0
+  spec.triggers = {}
+  tower.triggers, tower.triggerN = compileTriggers(spec, t.triggers)
+  spec.wards = {}
+  for i = 1, spec.wardN do spec.wards[i] = compileWard(spec, content.wards[i]) end
+  spec.pets = {}
+  for i = 1, spec.petN do spec.pets[i] = compilePet(spec, content.pets[i]) end
+  tower.placeable = refIndex(spec.abilityIndex, opt(t, "placeable", 0, MAX_ID, 0), "ability")
+  if tower.placeable > 0 and spec.abilities[tower.placeable].act ~= Defs.ACT_PLACE then
+    error("the placeable must be a place act", 0)
+  end
+  tower.ultimate = refIndex(spec.abilityIndex, opt(t, "ultimate", 0, MAX_ID, 0), "ability")
+  if tower.ultimate > 0 then spec.abilities[tower.ultimate].manual = 1 end
+  -- Totems the tower starts with: at most one per element.
+  tower.totems, tower.totemN = {}, listCount(t.totems)
+  for i = 1, tower.totemN do
+    local w = refIndex(spec.wardIndex, t.totems[i], "ward")
+    local e = spec.wards[w].elem
+    if e == 0 then error("a starting totem needs an element", 0) end
+    for j = 1, i - 1 do
+      if spec.wards[tower.totems[j]].elem == e then error("two starting totems share an element", 0) end
+    end
+    tower.totems[i] = w
   end
   -- The base attack's reach: no enemy may stand beyond it.
   local reach = spec.abilities[spec.tower.abilities[1]].range
@@ -331,6 +424,12 @@ function Sim.compile(content)
     if es.castKind == Defs.CAST_HEAL and es.castRange < 1 then error("a healer needs a cast range", 0) end
     if es.range > reach then error("an enemy outranges the tower", 0) end
     if es.kind == spec.tower.kind then error("duplicate content kind", 0) end
+    for j = 1, spec.wardN do
+      if spec.wards[j].kind == es.kind then error("duplicate content kind", 0) end
+    end
+    for j = 1, spec.petN do
+      if spec.pets[j].kind == es.kind then error("duplicate content kind", 0) end
+    end
     for j = 1, i - 1 do
       if spec.enemies[j].kind == es.kind then error("duplicate content kind", 0) end
     end

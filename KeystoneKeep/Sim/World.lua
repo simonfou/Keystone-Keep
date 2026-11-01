@@ -48,13 +48,21 @@ end
 --   stDue: the next tick a status of the entity ticks or ends (0: none)
 --   slowBp/slowUntil, rootUntil, stunUntil, immuneUntil: control (Effect)
 --   castEnd (0: not casting), castCd, lockUntil: enemy casts (Enemy)
+--   spec: the content index for the role (enemy, ward or pet spec)
+--   lifeEnd: the tick a ward or pet expires (0: never); elem: a totem's
+--   element
+--   tgtSlot, tgtId, tgtEnd: an enemy's taunt source and the first tick it
+--   no longer holds; a pet's target and its next retarget tick
+--   seek: 1 once an enemy has left its ray; it then walks straight at its
+--   target
 World.ENT_FIELDS = {
   "id", "kind", "team", "x", "y", "radius", "hp", "maxHp", "armor",
   "dist", "dir", "speed", "stop", "cd", "cooldown", "damage", "range", "spec",
   "role", "flags", "stDue", "slowBp", "slowUntil", "rootUntil", "stunUntil",
-  "immuneUntil", "castEnd", "castCd", "lockUntil",
+  "immuneUntil", "castEnd", "castCd", "lockUntil", "lifeEnd", "elem",
+  "tgtSlot", "tgtId", "tgtEnd", "seek",
 }
-World.ENT_FIELD_COUNT = 29
+World.ENT_FIELD_COUNT = 35
 
 -- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
 -- s * STATUS_SLOTS. spec 0 is an empty entry.
@@ -65,6 +73,7 @@ World.ST_FIELD_COUNT = 4
 World.ABL_FIELDS = { "state", "spec", "owner", "ownerId", "rank", "acc" }
 World.ABL_FIELD_COUNT = 6
 World.ABL_ACTIVE = 1
+World.ABL_SPENT = 2
 
 -- Keep buffs (state 0: free row), counters (one per counter spec), delayed
 -- actions (kept in insertion order) and each trigger's next ready tick.
@@ -113,6 +122,12 @@ function World.alloc(spec, header)
     ctr = { value = filled(World.CTR_MAX, 0), last = filled(World.CTR_MAX, 0) },
     delay = delay,
     trigReady = filled(World.TRIG_MAX, 0),
+    -- Totem slots, one per element: the ward spec (0: empty), its rank, the
+    -- live totem (slot and id, 0 when none) and the tick it drops again.
+    elem = {
+      spec = filled(Defs.ELEMENTS, 0), rank = filled(Defs.ELEMENTS, 0), slot = filled(Defs.ELEMENTS, 0),
+      id = filled(Defs.ELEMENTS, 0), nextAt = filled(Defs.ELEMENTS, 0),
+    },
     sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
     rng = Rng.newState(),
     queue = { n = 0, kind = filled(q, 0), a = filled(q, 0), b = filled(q, 0), mask = filled(q, 0) },
@@ -145,15 +160,19 @@ function World.newCache(spec)
     haste = filled(World.ABL_MAX, 0),
     sel = filled(MAX, 0),
     chain = filled(16, 0),
+    -- Wards and pets in spawn order (dead ones until compact).
+    allyN = 0, ally = filled(MAX, 0),
     -- The action being resolved: an echo or extra attack sets echo, and a
     -- trigger's actions carry its depth.
     echo = 0, depth = 0, draining = false,
+    -- From active buffs: whether an ultimate buff is up, and a rank boost
+    -- (abilities with rankTag act at rankTo).
+    limited = false, rankTo = 0, rankTag = 0,
+    -- The active triggers (g: index into spec.triggers) with their filters.
     trig = {
-      n = 0, on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),
+      n = 0, g = filled(World.TRIG_MAX, 0), on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),
       ability = filled(World.TRIG_MAX, 0), status = filled(World.TRIG_MAX, 0),
-      chance = filled(World.TRIG_MAX, 0), icd = filled(World.TRIG_MAX, 0),
-      noEcho = filled(World.TRIG_MAX, 0), effect = filled(World.TRIG_MAX, 0),
-      a = filled(World.TRIG_MAX, 0), b = filled(World.TRIG_MAX, 0), c = filled(World.TRIG_MAX, 0),
+      noEcho = filled(World.TRIG_MAX, 0),
     },
     trq = {
       head = 1, n = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),
@@ -162,12 +181,12 @@ function World.newCache(spec)
     mods = {
       n = 0, stat = filled(World.MOD_MAX, 0), tag = filled(World.MOD_MAX, 0),
       school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),
-      boss = filled(World.MOD_MAX, 0),
+      lim = filled(World.MOD_MAX, 0),
     },
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, status = 0, rank = 1, durationBp = 0,
-      slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0,
+      slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
     },
   }
 end
@@ -241,6 +260,58 @@ function World.spawnTower(world)
   return slot
 end
 
+-- Places a ward or a pet (role) of content kind at (x, y), on the keep's
+-- team. Returns the slot, or 0 when the world is full.
+function World.spawnAlly(world, role, kind, x, y, radius, hp)
+  local ent = world.ent
+  local slot = allocSlot(ent)
+  if slot == 0 then return 0 end
+  local id = world.nextId
+  world.nextId = id + 1
+  ent.id[slot] = id
+  ent.kind[slot] = kind
+  ent.team[slot] = World.TEAM_KEEP
+  ent.x[slot] = x
+  ent.y[slot] = y
+  ent.radius[slot] = radius
+  ent.hp[slot] = hp
+  ent.maxHp[slot] = hp
+  ent.role[slot] = role
+  local cache = world.cache
+  cache.allyN = cache.allyN + 1
+  cache.ally[cache.allyN] = slot
+  World.pushEvent(world, "spawn", id, kind, x, y)
+  return slot
+end
+
+-- Rebuilds the ally list from the spawn order.
+function World.rebuildAllies(world)
+  local ent, cache = world.ent, world.cache
+  local ally, n = cache.ally, 0
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == World.TEAM_KEEP and s ~= world.towerSlot then
+      n = n + 1
+      ally[n] = s
+    end
+  end
+  for i = n + 1, cache.allyN do ally[i] = 0 end
+  cache.allyN = n
+end
+
+-- Moves slot s straight toward (tx, ty) by at most sp, stopping stopD
+-- short of it. Returns its distance to the point after the move.
+function World.seek(ent, s, tx, ty, stopD, sp)
+  local dx, dy = tx - ent.x[s], ty - ent.y[s]
+  local d = Int.isqrt(dx * dx + dy * dy)
+  if d <= stopD then return d end
+  local step = d - stopD
+  if step > sp then step = sp end
+  ent.x[s] = ent.x[s] + floorDiv(dx * step, d)
+  ent.y[s] = ent.y[s] + floorDiv(dy * step, d)
+  return d - step
+end
+
 -- Places enemy spec e on the spawn ring in direction dir (0..255), walking
 -- straight at the tower. Returns the slot, or 0 when the world is full.
 function World.spawnEnemy(world, e, dir)
@@ -299,9 +370,22 @@ local function clearSlot(world, slot)
   end
 end
 
--- Drops dead entities from the spawn-order list and frees their slots.
--- Runs at the end of a tick, so a slot freed this tick is reused next tick.
--- The tower's slot is never freed: a lost run keeps its tower.
+-- Frees the ability rows owned by slot.
+local function freeRows(world, slot)
+  local abl = world.abl
+  local fields = World.ABL_FIELDS
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.owner[r] == slot then
+      for f = 1, World.ABL_FIELD_COUNT do abl[fields[f]][r] = 0 end
+      world.cache.dirty = true
+    end
+  end
+end
+
+-- Drops dead entities from the spawn-order list and frees their slots and
+-- the ability rows of keep-side ones. Runs at the end of a tick, so a slot
+-- freed this tick is reused next tick. The tower's slot is never freed: a
+-- lost run keeps its tower.
 function World.compact(world)
   local ent = world.ent
   local order, alive = ent.order, ent.alive
@@ -312,6 +396,7 @@ function World.compact(world)
       kept = kept + 1
       order[kept] = slot
     elseif slot ~= world.towerSlot then
+      if ent.team[slot] == World.TEAM_KEEP then freeRows(world, slot) end
       clearSlot(world, slot)
       local f = ent.freeN + 1
       ent.freeN = f
@@ -320,6 +405,19 @@ function World.compact(world)
   end
   for i = kept + 1, n do order[i] = 0 end
   ent.orderN = kept
+  local cache = world.cache
+  if cache.allyN > 0 then
+    local ally, k = cache.ally, 0
+    for i = 1, cache.allyN do
+      local s = ally[i]
+      if alive[s] then
+        k = k + 1
+        ally[k] = s
+      end
+    end
+    for i = k + 1, cache.allyN do ally[i] = 0 end
+    cache.allyN = k
+  end
   local c = ent.count
   while c > 0 and not alive[c] do c = c - 1 end
   ent.count = c

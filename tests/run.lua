@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 1352126056305715
+local GOLDEN_HASH = 3808130624877204
 local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
@@ -1168,7 +1168,7 @@ local function fxTrig(towerAbilities, triggers, mods)
     tags = D.TAG_SPELL + D.TAG_LIGHTNING, power = 5000, sel = { NEAREST } }
   ab[13] = { id = 13, act = D.ACT_BUFF, cd = 400, school = D.NATURE, tags = D.TAG_SPELL + D.TAG_ULT, buff = 1 }
   c.buffs = {
-    { id = 1, duration = 200, bossBp = 2500, mods = { { stat = D.M_DAMAGE, value = 10000 } } },
+    { id = 1, duration = 200, ultimate = 1, mods = { { stat = D.M_DAMAGE, value = 10000 } } },
     { id = 2, duration = 300, charges = 3, consumeTag = D.TAG_SWING,
       mods = { { stat = D.M_HASTE, tag = D.TAG_MELEE, value = 3000 } } },
   }
@@ -1204,6 +1204,68 @@ local function withChance(t, chance)
   c.chance = chance
   return c
 end
+
+-- The trigger content plus allies: four totems (101-104), the Stoneclaw
+-- placeable (105, ability 26), wolves (201, summoned by 28) and the three
+-- Shaman ultimates (29 Chain Lightning, 30 Rage of the Farseer, 31 Call of
+-- the Elements with its fresh drop 32 and final burst 33).
+local COTE_DROP = { on = D.ON_CAST, ability = 31, effect = D.EFF_EXTRA, a = 32, b = 1, c = 10000 }
+local function fxAlly(towerAbilities, totems, opts)
+  opts = opts or {}
+  local c = fxTrig(towerAbilities, opts.triggers, opts.mods or NOCRIT)
+  local ab = c.abilities
+  local function add(t) ab[#ab + 1] = t end
+  local TOTEM = D.TAG_TOTEM
+  add({ id = 20, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = D.TAG_SPELL + TOTEM,
+    power = 6000, sel = { NEAREST } })
+  add({ id = 22, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
+    slowBp = 5000, slowTicks = 40 })
+  add({ id = 23, act = D.ACT_AREA, cd = 1000, radius = 20, school = D.NATURE, tags = TOTEM,
+    power = 5000, stunTicks = 60, delay = 40 })
+  add({ id = 24, act = D.ACT_AREA, cd = 200, radius = 25, school = D.FIRE, tags = D.TAG_SPELL,
+    origin = D.FIRE_ELEM, power = 15000 })
+  add({ id = 25, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM, tauntTicks = 300 })
+  add({ id = 26, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, ward = 105 })
+  add({ id = 27, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = D.TAG_MELEE + D.TAG_PET,
+    power = 6000, tauntTicks = 60, sel = { NEAREST } })
+  add({ id = 28, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = D.TAG_SPELL, pet = 201, count = 2,
+    petCap = 2 })
+  add({ id = 29, act = D.ACT_FIELD, cd = 1, school = D.NATURE, tags = D.TAG_SPELL + D.TAG_ULT + D.TAG_FIELD,
+    power = 60000, rankOf = 2 })
+  add({ id = 30, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = D.TAG_SPELL + D.TAG_ULT, buff = 3 })
+  add({ id = 31, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = D.TAG_SPELL + D.TAG_ULT, buff = 4 })
+  add({ id = 32, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE, tags = TOTEM })
+  add({ id = 33, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = D.TAG_SPELL + D.TAG_ULT,
+    power = 15000, radius = 25, fixedRank = 4 })
+  c.buffs[3] = { id = 3, duration = 400, ultimate = 1, mods = { { stat = D.M_HASTE, value = 5000 } } }
+  c.buffs[4] = { id = 4, duration = 400, ultimate = 1, rankTo = 4, rankTag = TOTEM, endAbility = 33 }
+  c.wards = {
+    { id = 101, kind = 20, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { 20 } },
+    { id = 102, kind = 21, hpBp = 1000, life = 300, elem = D.EARTH, abilities = { 22 } },
+    { id = 103, kind = 22, hpBp = 1000, life = 600, elem = D.WATER, mods = { { stat = D.M_HASTE, value = 1500 } } },
+    { id = 104, kind = 23, hpBp = 1000, life = 41, elem = D.AIR, redrop = 400, abilities = { 23 } },
+    { id = 105, kind = 24, hpBp = 2500, life = 300, radius = 3, abilities = { 25 } },
+  }
+  c.pets = { { id = 201, kind = 30, hp = 400, speed = 200, reach = 3, life = 300, abilities = { 27 } } }
+  c.tower.totems = totems
+  c.tower.placeable = opts.placeable
+  c.tower.ultimate = opts.ultimate
+  if opts.quiet then c.waves = { { at = 100000, groups = { { enemy = FX_SWARM, count = 1, every = 1, delay = 0 } } } } end
+  return c
+end
+local TOTEMS = { 101, 102, 103, 104 }
+
+ns.Content.sets.FXTOTEM = fxAlly({ 1, 24 }, TOTEMS, { quiet = true })
+ns.Content.sets.FXPLACE = fxAlly({ 1 }, nil, { placeable = 26, quiet = true })
+ns.Content.sets.FXPET = fxAlly({ 1, 28 }, nil, { quiet = true })
+ns.Content.sets.FXULTCL = fxAlly({ 1, 2 }, nil, { ultimate = 29, quiet = true })
+ns.Content.sets.FXULTFS = fxAlly({ 1 }, nil, { ultimate = 30, quiet = true })
+ns.Content.sets.FXULTCE = fxAlly({ 1, 32, 33 }, TOTEMS, { ultimate = 31, triggers = { COTE_DROP }, quiet = true })
+ns.Content.sets.FXALLY = fxAlly({ 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 24, 28, 32, 33 }, TOTEMS, {
+  placeable = 26, ultimate = 31, mods = {},
+  triggers = { withChance(OVERLOAD, 4000), withChance(WINDFURY, 2500), MAELSTROM, withChance(SURGE, 3000),
+    FLURRY, SHIELD, COTE_DROP },
+})
 
 ns.Content.sets.FXSHORT = fxContent({ 3 }, { { stat = D.M_DURATION, value = -15000 } })
 ns.Content.sets.FXLONG = fxContent({ 3 }, { { stat = D.M_DURATION, value = 5000 },
@@ -1950,6 +2012,411 @@ test("triggers: a full run with every trigger is deterministic and restores exac
 end)
 
 ---------------------------------------------------------------------------
+-- Allies and ultimates
+
+-- The live slots of role, in spawn order.
+local function alliesOf(w, role)
+  local out = {}
+  local ent = w.ent
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.role[s] == role then out[#out + 1] = s end
+  end
+  return out
+end
+
+-- The row of ability id owned by slot s, or 0.
+local function ownedRow(w, id, s)
+  local a = w.spec.abilityIndex[id]
+  for r = 1, w.abl.n do
+    if w.abl.state[r] ~= 0 and w.abl.spec[r] == a and w.abl.owner[r] == s then return r end
+  end
+  return 0
+end
+
+local function rowCount(w, id)
+  local a, n = w.spec.abilityIndex[id], 0
+  for r = 1, w.abl.n do
+    if w.abl.state[r] ~= 0 and w.abl.spec[r] == a then n = n + 1 end
+  end
+  return n
+end
+
+-- Steps once and returns the events of kind pushed, as tables.
+local function stepFor(w, kind)
+  local out = {}
+  Sim.drainEvents(w, function() end)
+  Sim.step(w)
+  Sim.drainEvents(w, function(k, a, b, x, y, v)
+    if k == kind then out[#out + 1] = { a = a, b = b, x = x, y = y, v = v } end
+  end)
+  return out
+end
+
+local function stepTo(w, tick)
+  while w.tick < tick do Sim.step(w) end
+end
+
+local function tough(w, s)
+  w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
+  return s
+end
+
+local function distance(w, a, b)
+  local dx, dy = w.ent.x[a] - w.ent.x[b], w.ent.y[a] - w.ent.y[b]
+  return Int.isqrt(dx * dx + dy * dy)
+end
+
+test("allies: totems drop, act, expire and drop again", function()
+  local w = fxRun("FXTOTEM")
+  local ent, elem = w.ent, w.elem
+  eq(#alliesOf(w, D.ROLE_WARD), 4, "one totem per element")
+  eq(w.cache.allyN, 4, "the ally list")
+  for e = 1, D.ELEMENTS do
+    local s = elem.slot[e]
+    check(s > 0 and ent.alive[s] and ent.id[s] == elem.id[e], "element " .. e .. " holds its totem")
+    eq(ent.elem[s], e, "its element")
+    eq(ent.team[s], World.TEAM_KEEP, "on the keep's team")
+    eq(ent.x[s], ent.x[w.towerSlot], "at the tower")
+    eq(ent.hp[s], 200000, "10% of the tower's health")
+  end
+  local fire, earth, air = elem.slot[D.FIRE_ELEM], elem.slot[D.EARTH], elem.slot[D.AIR]
+  local fireId, earthId, airId = ent.id[fire], ent.id[earth], ent.id[air]
+  check(ownedRow(w, 20, fire) > 0, "Searing Totem owns its bolt")
+  check(ownedRow(w, 22, earth) > 0, "Earthbind owns its pulse")
+  eq(w.abl.acc[ownedRow(w, 23, air)], 40 * D.BP, "the Capacitor fuse")
+  eq(Sim.Mods.rate(w, D.TAG_SPELL, D.NATURE), 11500, "Mana Spring: every cooldown 15% faster")
+
+  local foe = tough(w, park(w, 1, 10, 0))
+  local seared, fused = 0, -1
+  while fused < 0 and w.tick < 100 do
+    local t = w.tick
+    Sim.drainEvents(w, function() end)
+    Sim.step(w)
+    Sim.drainEvents(w, function(k, a, b, x, y, v)
+      if k == "hit" and a == fireId then
+        seared = seared + 1
+        eq(math.floor(v / 2), 60, "Searing Totem: 60% U")
+      end
+      if k == "area" and b == 23 then fused = t end
+    end)
+    if t == 0 then eq(ent.slowBp[foe], 5000, "Earthbind slows at once") end
+  end
+  -- 40 x 10000 bp-ticks at 11500 per tick: ready on the 35th tick.
+  eq(fused, 34, "the fuse burns down with haste")
+  eq(seared, 2, "Searing Totem: ticks 0 and 27")
+  eq(ent.stunUntil[foe], 34 + 61, "a 60-phase stun")
+
+  stepTo(w, 42)
+  eq(elem.slot[D.AIR], 0, "the Capacitor expired")
+  eq(elem.nextAt[D.AIR], 41 + 400, "it returns 400 ticks later")
+  eq(rowCount(w, 23), 0, "its row is freed")
+  stepTo(w, 441)
+  eq(elem.slot[D.AIR], 0, "not before its redrop tick")
+  Sim.step(w)
+  local air2 = elem.slot[D.AIR]
+  check(air2 > 0 and ent.id[air2] ~= airId, "a fresh Capacitor")
+  eq(w.abl.acc[ownedRow(w, 23, air2)], 40 * D.BP, "with a fresh fuse")
+  local earth2 = elem.slot[D.EARTH]
+  check(ent.id[earth2] ~= earthId, "Earthbind expired at 300 and came back at 320")
+  eq(ent.lifeEnd[earth2], 320 + 300, "with a fresh life")
+
+  stepTo(w, 601)
+  eq(elem.slot[D.WATER], 0, "Mana Spring expired")
+  eq(Sim.Mods.rate(w, D.TAG_SPELL, D.NATURE), 10000, "and its haste with it")
+  stepTo(w, 621)
+  eq(Sim.Mods.rate(w, D.TAG_SPELL, D.NATURE), 11500, "back with the totem")
+  check(ent.id[elem.slot[D.FIRE_ELEM]] ~= fireId, "Searing Totem came back too")
+end)
+
+test("allies: Fire Nova bursts at the Fire totem; a dead totem frees its slot", function()
+  local w = fxRun("FXTOTEM")
+  local ent, elem = w.ent, w.elem
+  local fire = elem.slot[D.FIRE_ELEM]
+  ent.x[fire] = 50 * 256
+  local near = tough(w, park(w, 1, 60, 0))
+  tough(w, park(w, 1, -20, 0))
+  local fired, hits = fireOnce(w, 24)
+  check(fired, "Fire Nova fires")
+  eq(#hits, 1, "only around the Fire totem")
+  eq(hits[1].tgt, idOf(w, near), "the enemy next to it")
+  eq(hits[1].amount, 150, "150% U")
+  check(Sim.Effect.damage(w, near, fire, 1000000000, 0), "the totem dies")
+  eq(elem.slot[D.FIRE_ELEM], 0, "its slot empties")
+  eq(elem.nextAt[D.FIRE_ELEM], w.tick + 20, "it drops again 20 ticks later")
+  check(not fireOnce(w, 24), "Fire Nova waits for a Fire totem")
+  World.compact(w)
+  eq(rowCount(w, 20), 0, "the dead totem's row is freed")
+  eq(w.cache.allyN, 3, "and it leaves the ally list")
+end)
+
+test("allies: the placeable drops a taunting ward where the player points", function()
+  local w = fxRun("FXPLACE")
+  local ent = w.ent
+  local pr = Sim.Trigger.rowOf(w, w.spec.abilityIndex[26])
+  check(pr > 0, "the tower owns the placeable")
+  stepTo(w, 5)
+  eq(#alliesOf(w, D.ROLE_WARD), 0, "it never fires on its own")
+  local placedAt = w.tick
+  Sim.queueInput(w, "place", 100 * 256, 0)
+  local shots = stepFor(w, "shot")
+  local sc = alliesOf(w, D.ROLE_WARD)[1]
+  check(sc ~= nil, "dropped on input")
+  eq(#shots, 1, "one drop event")
+  eq(shots[1].v, 26, "from the placeable")
+  eq(ent.x[sc], 80 * 256, "clamped to its range of 80")
+  eq(ent.y[sc], 0, "on the line to the point")
+  eq(ent.hp[sc], 500000, "25% of the tower's health")
+  eq(ent.lifeEnd[sc], placedAt + 300, "for 300 ticks")
+  eq(w.abl.acc[pr], 899 * D.BP, "its cooldown starts and runs from the same tick")
+  Sim.queueInput(w, "place", -40 * 256, 0)
+  Sim.step(w)
+  eq(alliesOf(w, D.ROLE_WARD)[1], sc, "the cooldown holds a second drop")
+  eq(ent.x[sc], 80 * 256, "the ward stays")
+
+  -- A runner on its ray passes within 30 of the ward.
+  local hp = ent.hp[w.towerSlot]
+  local foe = World.spawnEnemy(w, 1, 0)
+  local taunts = stepFor(w, "taunt")
+  eq(#taunts, 1, "taunted on the first pulse in reach")
+  eq(ent.tgtSlot[foe], sc, "toward the ward")
+  eq(ent.seek[foe], 1, "off its ray")
+  for _ = 1, 40 do Sim.step(w) end
+  eq(distance(w, foe, sc), ent.radius[foe] + ent.radius[sc], "it walks to the ward")
+  check(ent.hp[sc] < 500000, "and attacks it")
+  eq(ent.hp[w.towerSlot], hp, "not the tower")
+
+  stepTo(w, placedAt + 301)
+  check(not ent.alive[sc] or ent.id[sc] ~= idOf(w, sc), "the ward expired")
+  eq(#alliesOf(w, D.ROLE_WARD), 0, "no ward left")
+  local d0 = distance(w, foe, w.towerSlot)
+  for _ = 1, 20 do Sim.step(w) end
+  eq(distance(w, foe, w.towerSlot), d0 - 20 * 160, "it walks straight back to the tower")
+
+  -- A boss is held 60 phases once per drop.
+  local b = fxRun("FXPLACE")
+  Sim.queueInput(b, "place", 80 * 256, 0)
+  Sim.step(b)
+  local bw = alliesOf(b, D.ROLE_WARD)[1]
+  local boss = World.spawnEnemy(b, 4, 0)
+  local t0 = b.tick
+  local n = #stepFor(b, "taunt")
+  eq(b.ent.tgtEnd[boss], t0 + 61, "a boss is held 60 phases")
+  for _ = 1, 100 do n = n + #stepFor(b, "taunt") end
+  eq(n, 1, "once per drop, though the ward pulses every 40 ticks")
+  check(b.ent.alive[bw], "the ward stands")
+  local d1 = distance(b, boss, b.towerSlot)
+  for _ = 1, 20 do Sim.step(b) end
+  eq(distance(b, boss, b.towerSlot), d1 - 20 * 60, "then it heads for the tower")
+end)
+
+test("allies: pets chase, bite, taunt and leave", function()
+  local w = fxRun("FXPET")
+  local ent = w.ent
+  stepTo(w, 3)
+  eq(#alliesOf(w, D.ROLE_PET), 0, "no pets with nobody to fight")
+  local foe = tough(w, park(w, 1, 40, 0))
+  local t0 = w.tick
+  Sim.step(w)
+  local wolves = alliesOf(w, D.ROLE_PET)
+  eq(#wolves, 2, "Feral Spirit: two wolves")
+  eq(ent.lifeEnd[wolves[1]], t0 + 300, "for 300 ticks")
+  eq(ent.x[wolves[1]], ent.x[w.towerSlot], "at the tower")
+  local wolfId = { [ent.id[wolves[1]]] = true, [ent.id[wolves[2]]] = true }
+  local bites, bitAt = 0, 0
+  while bites == 0 and w.tick < t0 + 100 do
+    Sim.drainEvents(w, function() end)
+    Sim.step(w)
+    Sim.drainEvents(w, function(k, a, b, x, y, v)
+      if k == "hit" and wolfId[a] then
+        bites = bites + 1
+        eq(math.floor(v / 2), 60, "a 60% U bite")
+      end
+    end)
+    bitAt = w.tick
+  end
+  -- 40 units at 200/256 a tick: within the 4-unit bite after 47 moves.
+  eq(bitAt - t0 - 1, 47, "they run to it, then bite")
+  check(wolfId[ent.tgtId[foe]], "a bite taunts")
+  local hp = ent.hp[w.towerSlot]
+  for _ = 1, 40 do Sim.step(w) end
+  eq(distance(w, wolves[1], foe), 3 * 256, "they stop at their reach")
+  eq(ent.hp[w.towerSlot], hp, "the bitten enemy leaves the tower")
+  check(ent.hp[wolves[1]] < 400 or ent.hp[wolves[2]] < 400, "and attacks a wolf")
+
+  local other = tough(w, park(w, 1, -30, 0))
+  Sim.Effect.damage(w, wolves[1], foe, 1000000000, 0)
+  Sim.step(w)
+  eq(ent.tgtSlot[wolves[1]], other, "a wolf retargets at once when its target dies")
+
+  w.abl.acc[ownedRow(w, 28, w.towerSlot)] = 0
+  local gone = stepFor(w, "expire")
+  eq(#gone, 2, "a new pack replaces the old one past the cap")
+  local pack = alliesOf(w, D.ROLE_PET)
+  eq(#pack, 2, "two wolves at most")
+  check(not wolfId[ent.id[pack[1]]] and not wolfId[ent.id[pack[2]]], "both new")
+  local t1 = w.tick - 1
+  stepTo(w, t1 + 301)
+  eq(#alliesOf(w, D.ROLE_PET), 0, "they leave when their time is up")
+  eq(rowCount(w, 27), 0, "with their bite rows")
+end)
+
+test("ultimates: once per run, the rank they read and the boss share", function()
+  local w = fxRun("FXULTCL")
+  local ent = w.ent
+  local ur = Sim.Trigger.rowOf(w, w.spec.abilityIndex[29])
+  check(ur > 0, "the tower owns its ultimate")
+  Sim.queueInput(w, "ult")
+  Sim.step(w)
+  eq(w.abl.state[ur], World.ABL_ACTIVE, "no enemy: not spent")
+  local a = tough(w, park(w, 1, 30, 0))
+  local boss = tough(w, park(w, 4, -30, 0))
+  w.abl.acc[abilityRow(w, 1)] = 1000000
+  w.abl.acc[abilityRow(w, 2)] = 1000000
+  w.abl.rank[abilityRow(w, 2)] = 3
+  local tower = idOf(w, w.towerSlot)
+  local function ultHits()
+    local hits = hitsOf(w, function()
+      Sim.queueInput(w, "ult")
+      Sim.step(w)
+    end)
+    local out = {}
+    for _, h in ipairs(hits) do if h.src == tower then out[h.tgt] = h.amount end end
+    return out
+  end
+  local hits = ultHits()
+  eq(hits[idOf(w, a)], 1020, "600% of Chain Lightning at its rank 3")
+  eq(hits[idOf(w, boss)], Sim.Effect.reduce(255, 40, 100), "a screen-wide hit deals 25% to a boss")
+  eq(w.abl.state[ur], World.ABL_SPENT, "spent")
+  eq(next(ultHits()), nil, "once per run")
+  local back = assert(Sim.restore(Sim.snapshot(w)))
+  eq(back.abl.state[ur], World.ABL_SPENT, "a snapshot keeps it spent")
+
+  local f = fxRun("FXULTFS")
+  local fs = tough(f, park(f, 1, 30, 0))
+  local fb = tough(f, park(f, 4, -30, 0))
+  Sim.queueInput(f, "ult")
+  Sim.step(f)
+  check(buffRow(f, 3) > 0, "Rage of the Farseer is up")
+  local bolt = D.TAG_SPELL + D.TAG_LIGHTNING
+  eq(Sim.Mods.rate(f, bolt, D.NATURE), 15000, "+50% haste")
+  eq(Sim.Mods.rateUnlimited(f, bolt, D.NATURE), 10000, "none of it outside the ultimate")
+  local hs = hitsOf(f, function() Sim.Abil.fireAt(f, abilityRow(f, 1), fs, D.BP, 0, 0) end)
+  eq(hs[1].amount, 100, "the bolt is unchanged")
+  local hb = hitsOf(f, function() Sim.Abil.fireAt(f, abilityRow(f, 1), fb, D.BP, 0, 0) end)
+  -- (1 + 0.25 x 0.5) / 1.5 of 100: a boss takes 25% of the extra damage per second.
+  eq(hb[1].amount, Sim.Effect.reduce(74, 40, 100), "a boss hit shrinks by the speed boost")
+end)
+
+test("ultimates: Call of the Elements drops, ranks up and bursts every totem", function()
+  local w = fxRun("FXULTCE")
+  local ent, elem = w.ent, w.elem
+  local before = {}
+  for e = 1, D.ELEMENTS do before[e] = elem.id[e] end
+  local foe = tough(w, park(w, 1, 10, 0))
+  local boss = tough(w, park(w, 4, -10, 0))
+  Sim.queueInput(w, "ult")
+  Sim.step(w)
+  local br = buffRow(w, 4)
+  check(br > 0, "the buff is up")
+  for e = 1, D.ELEMENTS do check(elem.id[e] ~= before[e], "element " .. e .. " dropped fresh") end
+  eq(w.cache.rankTo, 4, "totems act at rank 4")
+  local fire = elem.slot[D.FIRE_ELEM]
+  local sr = ownedRow(w, 20, fire)
+  eq(w.abl.rank[sr], 1, "their own rank is unchanged")
+  local hs = hitsOf(w, function() Sim.Abil.fireAt(w, sr, foe, D.BP, 0, 0) end)
+  eq(hs[1].amount, 123, "Searing Totem at rank 4: 60 x 2.05")
+  local hb = hitsOf(w, function() Sim.Abil.fireAt(w, sr, boss, D.BP, 0, 0) end)
+  eq(hb[1].amount, Sim.Effect.reduce(75, 40, 100), "a boss gets 25% of the rank bonus")
+  local hn = hitsOf(w, function() Sim.Abil.fireAt(w, abilityRow(w, 1), foe, D.BP, 0, 0) end)
+  eq(hn[1].amount, 100, "the tower's own bolt is not a totem")
+
+  for e = 1, D.ELEMENTS do before[e] = elem.id[e] end
+  w.tick = w.buf.endAt[br]
+  local bursts = hitsOf(w, function() Sim.Buff.run(w) end)
+  local onFoe, onBoss = 0, 0
+  for _, h in ipairs(bursts) do
+    if h.tgt == idOf(w, foe) then
+      onFoe = onFoe + 1
+      eq(h.amount, 307, "a rank-4 Fire Nova: 150 x 2.05")
+    elseif h.tgt == idOf(w, boss) then
+      onBoss = onBoss + 1
+      eq(h.amount, Sim.Effect.reduce(76, 40, 100), "a boss takes 25% of the novas")
+    end
+  end
+  eq(onFoe, 4, "one nova per totem")
+  eq(onBoss, 4, "on the boss too")
+  eq(buffRow(w, 4), 0, "the buff ended")
+  eq(w.cache.rankTo, 0, "totems back at their own rank")
+  for e = 1, D.ELEMENTS do check(elem.id[e] ~= before[e], "element " .. e .. " dropped fresh again") end
+  local h2 = hitsOf(w, function() Sim.Abil.fireAt(w, ownedRow(w, 20, elem.slot[D.FIRE_ELEM]), foe, D.BP, 0, 0) end)
+  eq(h2[1].amount, 60, "Searing Totem at rank 1")
+end)
+
+local ALLY_INPUTS = {
+  { 150, "place", 30 * 256, 20 * 256 },
+  { 420, "ult" },
+  { 1300, "place", -20 * 256, -60 * 256 },
+  { 1301, "ult" },
+}
+
+-- Steps w to its end or limit with ALLY_INPUTS, calling each(w) first.
+local function allyRun(w, limit, each)
+  local cursor = cursorFor(ALLY_INPUTS, w.tick)
+  while w.status == "running" and w.tick < limit do
+    if each then each(w) end
+    cursor = feed(w, ALLY_INPUTS, cursor)
+    Sim.step(w)
+  end
+  return w
+end
+
+test("allies: a full run with totems, pets, a placeable and an ultimate restores exactly", function()
+  local a = allyRun(fxRun("FXALLY", 5), RUN_LIMIT)
+  local b = allyRun(fxRun("FXALLY", 5), RUN_LIMIT)
+  eq(Sim.hash(a), Sim.hash(b), "same seed and inputs, same run")
+  check(a.status == "won" or a.status == "lost", "the run ends: " .. a.status)
+  io.write(("     ally run: status=%s ticks=%d\n"):format(a.status, a.tick))
+
+  local seen, hashes, snaps = {}, {}, {}
+  local cover = { ward = false, pet = false, taunt = false, spent = false, boost = false }
+  local w = fxRun("FXALLY", 6)
+  local ur = Sim.Trigger.rowOf(w, w.spec.abilityIndex[31])
+  allyRun(w, RUN_LIMIT, function(v)
+    if v.tick % 47 == 13 then
+      snaps[v.tick] = Sim.snapshot(v)
+      local ent = v.ent
+      for i = 1, ent.orderN do
+        local s = ent.order[i]
+        if ent.role[s] == D.ROLE_WARD and ent.elem[s] == 0 then cover.ward = true end
+        if ent.role[s] == D.ROLE_PET then cover.pet = true end
+        if ent.team[s] == World.TEAM_ENEMY and ent.tgtEnd[s] > v.tick then cover.taunt = true end
+      end
+      if v.abl.state[ur] == World.ABL_SPENT then cover.spent = true end
+      if v.cache.rankTo > 0 then cover.boost = true end
+    end
+    if v.tick % 10 == 0 then hashes[v.tick] = Sim.hash(v) end
+    Sim.drainEvents(v, function(kind) seen[kind] = true end)
+  end)
+  for _, k in ipairs({ "taunt", "expire", "area", "buff" }) do check(seen[k], "event " .. k) end
+  for k, v in pairs(cover) do check(v, "a snapshot with " .. k) end
+  local restores = 0
+  for t, str in pairs(snaps) do
+    local back = assert(Sim.restore(str))
+    eq(Sim.snapshot(back), str, "re-snapshot at " .. t)
+    allyRun(back, t + 120, function(v)
+      local h = hashes[v.tick]
+      if h then eq(Sim.hash(v), h, "restored at " .. t .. ", tick " .. v.tick) end
+    end)
+    restores = restores + 1
+  end
+  check(restores >= 10, "restores: " .. restores)
+  local mid = allyRun(fxRun("FXALLY", 6), 700)
+  local ok, where = sameWorld(mid, assert(Sim.restore(Sim.snapshot(mid))))
+  check(ok, "restored world differs: " .. tostring(where))
+end)
+
+---------------------------------------------------------------------------
 -- Allocation and budget
 
 local function crowdedWorld(n, class)
@@ -2011,6 +2478,26 @@ test("step() allocates no memory with every trigger", function()
     for _ = 1, 600 do if busy.status == "running" then Sim.step(busy) end end
   end)
   check(kb == 0, ("step allocated %.3f KB with every trigger"):format(kb))
+end)
+
+-- Queuing an input grows the input log, so each tick with an input is
+-- measured on its own, after its input is queued.
+test("step() allocates no memory with allies and inputs", function()
+  local w = allyRun(fxRun("FXALLY", 6), 400)
+  local kb = 0
+  local cursor = cursorFor(ALLY_INPUTS, w.tick)
+  local one = function() Sim.step(w) end
+  while w.status == "running" and w.tick < 1500 do
+    local nxt = ALLY_INPUTS[cursor] and ALLY_INPUTS[cursor][1] or 1500
+    if nxt == w.tick then
+      cursor = feed(w, ALLY_INPUTS, cursor)
+      kb = kb + allocatedKB(one)
+    else
+      local stop = math.min(nxt, 1500)
+      kb = kb + allocatedKB(function() while w.status == "running" and w.tick < stop do Sim.step(w) end end)
+    end
+  end
+  check(kb == 0, ("step allocated %.3f KB with allies"):format(kb))
 end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()

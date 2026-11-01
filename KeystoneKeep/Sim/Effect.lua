@@ -63,6 +63,8 @@ function Effect.damage(world, src, tgt, amount, crit)
     world.status = "lost"
   elseif ent.team[tgt] == World.TEAM_ENEMY then
     world.enemyCount = world.enemyCount - 1
+  else
+    Sim.Ally.died(world, tgt)
   end
   return true
 end
@@ -74,28 +76,56 @@ function Effect.ranked(world, power, rank, rankBp)
   return capped(v)
 end
 
+-- The rank row r acts at: its own, the rank of the ability it reads
+-- (rankOf; 1 when that one is not owned) or its fixed rank.
+local function rankOf(world, r, as)
+  if as.fixedRank > 0 then return as.fixedRank end
+  if as.rankOf > 0 then
+    local rr = Trigger.rowOf(world, as.rankOf)
+    if rr == 0 then return 1 end
+    return world.abl.rank[rr]
+  end
+  return world.abl.rank[r]
+end
+
+local function scaled(world, as, rank, power, dmg)
+  local v = Effect.ranked(world, as.power, rank, as.rankBp)
+  if power ~= BP then v = capped(bp(v, power)) end
+  if dmg ~= 0 then v = capped(bp(v, BP + dmg)) end
+  if v < 0 then v = 0 end
+  return v
+end
+
 -- Fills the hit context for ability row r. power scales the ability's own
 -- power (10000: as written; an echo at half damage passes 5000).
+--
+-- While an ultimate buff or a rank boost is up, a boss gets only
+-- BOSS_ULT_SHARE of the boost: with B = (damage boost) x (speed boost), a
+-- hit on a boss deals (1 + share x (B - 1)) / B of a boosted hit, so the
+-- boss takes that share of the extra damage per second.
 function Effect.prepare(world, r, power)
   local abl = world.abl
+  local cache = world.cache
   local as = world.spec.abilities[abl.spec[r]]
-  local rank = abl.rank[r]
-  local ctx = world.cache.ctx
+  local ctx = cache.ctx
   local tags, school = as.tags, as.school
+  local real = rankOf(world, r, as)
+  local rank = real
+  if cache.rankTo > rank and hasBit(tags, cache.rankTag) then rank = cache.rankTo end
   ctx.row = r
   ctx.src = abl.owner[r]
   ctx.school = school
   ctx.tags = tags
   ctx.rank = rank
-  local base = Effect.ranked(world, as.power, rank, as.rankBp)
-  if power ~= BP then base = capped(bp(base, power)) end
-  local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, school)
-  local bossDmg = Mods.sumBoss(world, Defs.M_DAMAGE, tags, school)
+  local base = scaled(world, as, rank, power, Mods.sum(world, Defs.M_DAMAGE, tags, school))
   local bossBase = base
-  if dmg ~= 0 then base = capped(bp(base, BP + dmg)) end
-  if bossDmg ~= 0 then bossBase = capped(bp(bossBase, BP + bossDmg)) end
-  if base < 0 then base = 0 end
-  if bossBase < 0 then bossBase = 0 end
+  if cache.limited or rank ~= real then
+    local plain = scaled(world, as, real, power, Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, school))
+    local speed = floorDiv(Mods.rate(world, tags, school) * BP, Mods.rateUnlimited(world, tags, school))
+    local boosted = bp(base, speed)
+    bossBase = floorDiv((plain + bp(boosted - plain, Defs.BOSS_ULT_SHARE)) * BP, speed)
+    if bossBase < 0 then bossBase = 0 end
+  end
   ctx.base = base
   ctx.bossBase = bossBase
   ctx.crit = Defs.BASE_CRIT + Mods.sum(world, Defs.M_CRIT, tags, school)
@@ -105,6 +135,7 @@ function Effect.prepare(world, r, power)
   ctx.vsElite = Mods.sum(world, Defs.M_VS_ELITE, tags, school)
   ctx.status = as.status
   ctx.durationBp = Mods.sum(world, Defs.M_DURATION, tags, school)
+  ctx.tauntTicks = as.tauntTicks
   ctx.slowBp = as.slowBp
   ctx.slowTicks = as.slowTicks
   ctx.rootTicks = as.rootTicks
@@ -129,7 +160,7 @@ local function hit(world, ctx, tgt)
     crit = 1
     amount = capped(bp(amount, ctx.critMult))
   end
-  if boss and hasBit(ctx.tags, Defs.TAG_FIELD) then
+  if boss and (hasBit(ctx.tags, Defs.TAG_FIELD) or hasBit(ctx.tags, Defs.TAG_ULT)) then
     amount = bp(amount, Defs.BOSS_FIELD_SCALE)
   end
   if amount < 1 then amount = 1 end
@@ -242,8 +273,26 @@ function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks
   end
 end
 
--- One prepared hit on tgt: damage, then the ability's status and control
--- if the target survived. Returns true if tgt died.
+-- Enemy tgt attacks src (an ally, or the tower) for the next ticks enemy
+-- phases, leaving its ray for good. The latest taunt wins; a boss is held
+-- BOSS_TAUNT_TICKS at most, once per source.
+function Effect.applyTaunt(world, tgt, src, ticks)
+  local ent = world.ent
+  local sid = ent.id[src]
+  local untilT = world.tick + 1 + ticks
+  if hasBit(ent.flags[tgt], Defs.FLAG_BOSS) then
+    if ent.tgtId[tgt] == sid then return end
+    if ticks > Defs.BOSS_TAUNT_TICKS then untilT = world.tick + 1 + Defs.BOSS_TAUNT_TICKS end
+  end
+  ent.tgtSlot[tgt] = src
+  ent.tgtId[tgt] = sid
+  ent.tgtEnd[tgt] = untilT
+  ent.seek[tgt] = 1
+  World.pushEvent(world, "taunt", ent.id[tgt], sid, ent.x[tgt], ent.y[tgt], untilT)
+end
+
+-- One prepared hit on tgt: damage, then the ability's status, control and
+-- taunt if the target survived. Returns true if tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
   if ctx.base > 0 and hit(world, ctx, tgt) then return true end
@@ -267,5 +316,6 @@ function Effect.strike(world, ctx, tgt)
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
     Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags)
   end
+  if ctx.tauntTicks > 0 then Effect.applyTaunt(world, tgt, ctx.src, ctx.tauntTicks) end
   return false
 end

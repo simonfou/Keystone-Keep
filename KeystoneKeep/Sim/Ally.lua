@@ -1,0 +1,238 @@
+local addonName, ns = ...
+
+-- Allies: wards (totems and the placeable) and pets. Both are keep-side
+-- entities with their own ability rows, freed with them. Enemies never
+-- target an ally unless it taunted them.
+--
+-- A totem stands at the tower. Each element slot holds one ward spec and a
+-- rank; its totem lives `life` ticks, and `redrop` ticks after it expired
+-- or died the slot drops it again. A live totem's modifiers and triggers
+-- count. The placeable drops its ward at a point within its range,
+-- replacing the live one of the same spec.
+--
+-- A pet walks straight at its target and stops at its reach, centre to
+-- centre; it picks the enemy nearest to it at most every RETARGET_TICKS,
+-- and at once when its target is gone.
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local World = Sim.World
+local Defs = Sim.Defs
+local Mods = Sim.Mods
+local Target = Sim.Target
+local Effect = Sim.Effect
+local Trigger = Sim.Trigger
+local floorDiv = Int.floorDiv
+local bp = Int.bp
+
+local Ally = {}
+Sim.Ally = Ally
+
+local BP = Defs.BP
+
+-- Totem modifiers and triggers changed.
+local function sourcesChanged(world)
+  Mods.rebuild(world)
+  Trigger.rebuild(world)
+end
+
+-- Removes slot s at once (expiry or replacement).
+local function remove(world, s)
+  local ent = world.ent
+  ent.alive[s] = false
+  World.pushEvent(world, "expire", ent.id[s], ent.kind[s], ent.x[s], ent.y[s])
+end
+
+local function addRows(world, s, list, n, rank)
+  local Abil = Sim.Abil
+  local abilities = world.spec.abilities
+  for i = 1, n do
+    local a = list[i]
+    local r = Abil.add(world, a, s, rank)
+    if r > 0 then world.abl.acc[r] = abilities[a].delay * BP end
+  end
+end
+
+-- Spawns ward spec w at (x, y) with its ability rows at rank. Returns the
+-- slot, or 0 when the world is full.
+local function spawnWard(world, w, rank, x, y)
+  local ws = world.spec.wards[w]
+  local hp = bp(world.spec.tower.hp, ws.hpBp)
+  if hp < 1 then hp = 1 end
+  local s = World.spawnAlly(world, Defs.ROLE_WARD, ws.kind, x, y, ws.radius, hp)
+  if s == 0 then return 0 end
+  local ent = world.ent
+  ent.spec[s] = w
+  ent.elem[s] = ws.elem
+  if ws.life > 0 then ent.lifeEnd[s] = world.tick + ws.life end
+  addRows(world, s, ws.abilities, ws.abilityN, rank)
+  return s
+end
+
+local function liveTotem(world, e)
+  local elem, ent = world.elem, world.ent
+  local s = elem.slot[e]
+  if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then return s end
+  return 0
+end
+Ally.liveTotem = liveTotem
+
+-- Drops the totem of element e fresh, replacing a live one.
+local function dropTotem(world, e)
+  local elem = world.elem
+  local old = liveTotem(world, e)
+  if old > 0 then remove(world, old) end
+  local t = world.towerSlot
+  local s = spawnWard(world, elem.spec[e], elem.rank[e], world.ent.x[t], world.ent.y[t])
+  elem.slot[e] = s
+  elem.id[e] = 0
+  if s > 0 then elem.id[e] = world.ent.id[s] end
+  elem.nextAt[e] = 0
+end
+
+-- Drops every totem the tower owns fresh.
+function Ally.dropAll(world)
+  local elem = world.elem
+  for e = 1, Defs.ELEMENTS do
+    if elem.spec[e] > 0 then dropTotem(world, e) end
+  end
+  sourcesChanged(world)
+end
+
+-- Ward or pet s died or was removed: an element slot drops it again later.
+local function lost(world, s)
+  local ent, elem = world.ent, world.elem
+  local e = ent.elem[s]
+  if e > 0 and elem.slot[e] == s and elem.id[e] == ent.id[s] then
+    elem.slot[e] = 0
+    elem.id[e] = 0
+    elem.nextAt[e] = world.tick + world.spec.wards[ent.spec[s]].redrop
+    return true
+  end
+  return false
+end
+
+-- Called when damage kills an ally.
+function Ally.died(world, s)
+  if lost(world, s) then sourcesChanged(world) end
+end
+
+-- The placeable row r drops its ward at (x, y), clamped to its range from
+-- the owner.
+function Ally.place(world, r, x, y)
+  local abl, ent = world.abl, world.ent
+  local as = world.spec.abilities[abl.spec[r]]
+  local o = abl.owner[r]
+  local ox, oy = ent.x[o], ent.y[o]
+  local dx, dy = x - ox, y - oy
+  local d = Int.isqrt(dx * dx + dy * dy)
+  if d > as.range then
+    x = ox + floorDiv(dx * as.range, d)
+    y = oy + floorDiv(dy * as.range, d)
+  end
+  local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_WARD and spec[s] == as.ward then remove(world, s) end
+  end
+  World.pushEvent(world, "shot", ent.id[o], 0, x, y, as.id)
+  spawnWard(world, as.ward, abl.rank[r], x, y)
+end
+
+-- Summons the pets of row r at (ox, oy); past the cap, the oldest of that
+-- spec leave first.
+function Ally.summon(world, r, as, ox, oy)
+  local ent = world.ent
+  local ps = world.spec.pets[as.pet]
+  local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
+  local live = 0
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_PET and spec[s] == as.pet then live = live + 1 end
+  end
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if live + as.count > as.petCap and alive[s] and role[s] == Defs.ROLE_PET and spec[s] == as.pet then
+      remove(world, s)
+      live = live - 1
+    end
+  end
+  local rank = world.abl.rank[r]
+  for _ = 1, as.count do
+    local s = World.spawnAlly(world, Defs.ROLE_PET, ps.kind, ox, oy, ps.radius, ps.hp)
+    if s == 0 then return end
+    ent.spec[s] = as.pet
+    ent.speed[s] = ps.speed
+    ent.stop[s] = ps.reach
+    if ps.life > 0 then ent.lifeEnd[s] = world.tick + ps.life end
+    addRows(world, s, ps.abilities, ps.abilityN, rank)
+  end
+end
+
+-- Row r bursts around every live totem (when it has power), then drops
+-- every totem fresh.
+function Ally.totems(world, r, as)
+  local ent = world.ent
+  if as.power > 0 then
+    local out = world.cache.sel
+    local ctx = Effect.prepare(world, r, BP)
+    for e = 1, Defs.ELEMENTS do
+      local s = liveTotem(world, e)
+      if s > 0 then
+        local x, y = ent.x[s], ent.y[s]
+        local n = Target.within(world, x, y, as.radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+        World.pushEvent(world, "area", ent.id[s], as.id, x, y, as.radius)
+        for i = 1, n do Effect.strike(world, ctx, out[i]) end
+      end
+    end
+  end
+  Ally.dropAll(world)
+end
+
+-- Pets: pick a target when due, then walk to it.
+function Ally.act(world)
+  local ent = world.ent
+  local ally, alive, role = world.cache.ally, ent.alive, ent.role
+  local tgtSlot, tgtId, tgtEnd = ent.tgtSlot, ent.tgtId, ent.tgtEnd
+  local tick = world.tick
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_PET then
+      local t = tgtSlot[s]
+      local valid = t > 0 and alive[t] and ent.id[t] == tgtId[s]
+      if not valid or tgtEnd[s] <= tick then
+        t = Target.nearest(world, ent.x[s], ent.y[s], 0, 4 * World.ARENA_HALF, Defs.F_ANY, 0, nil, 0)
+        tgtSlot[s] = t
+        tgtId[s] = 0
+        if t > 0 then tgtId[s] = ent.id[t] end
+        tgtEnd[s] = tick + Defs.RETARGET_TICKS
+      end
+      if t > 0 then World.seek(ent, s, ent.x[t], ent.y[t], ent.stop[s], ent.speed[s]) end
+    end
+  end
+end
+
+-- End of tick: wards and pets whose life is over leave; empty element slots
+-- drop their totem again when due.
+function Ally.run(world)
+  local ent = world.ent
+  local ally, alive, lifeEnd = world.cache.ally, ent.alive, ent.lifeEnd
+  local tick = world.tick
+  local changed = false
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    local e = lifeEnd[s]
+    if e > 0 and e <= tick and alive[s] then
+      remove(world, s)
+      if lost(world, s) then changed = true end
+    end
+  end
+  local elem = world.elem
+  for e = 1, Defs.ELEMENTS do
+    if elem.spec[e] > 0 and elem.slot[e] == 0 and elem.nextAt[e] <= tick then
+      dropTotem(world, e)
+      changed = true
+    end
+  end
+  if changed then sourcesChanged(world) end
+end

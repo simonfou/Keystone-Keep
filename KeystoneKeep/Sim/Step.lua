@@ -9,15 +9,18 @@ local Enemy = Sim.Enemy
 local Abil = Sim.Abil
 local Buff = Sim.Buff
 local Trigger = Sim.Trigger
+local Ally = Sim.Ally
 
 local Step = {}
 Sim.Step = Step
 
 -- Input kinds: the name is what the presentation passes, the code is what the
 -- snapshot stores. Codes are never reused.
-Step.INPUT_CODE = { test = 1 }
-Step.INPUT_NAME = { "test" }
-Step.INPUT_KINDS = 1
+--   place x y: drop the placeable at (x, y), in 1/256 arena units
+--   ult: fire the ultimate
+Step.INPUT_CODE = { test = 1, place = 2, ult = 3 }
+Step.INPUT_NAME = { "test", "place", "ult" }
+Step.INPUT_KINDS = 3
 
 local TEST_MOD = 2147483647
 
@@ -25,6 +28,16 @@ local function applyInput(world, code, a, b)
   if code == 1 then
     world.testSum = Int.floorMod(world.testSum * 31 + a + 7 * b, TEST_MOD)
     world.testLast = b
+  elseif code == 2 then
+    local p = world.spec.tower.placeable
+    local r = 0
+    if p > 0 then r = Trigger.rowOf(world, p) end
+    if r > 0 then Abil.place(world, r, a, b) end
+  elseif code == 3 then
+    local u = world.spec.tower.ultimate
+    local r = 0
+    if u > 0 then r = Trigger.rowOf(world, u) end
+    if r > 0 then Abil.ultimate(world, r) end
   end
 end
 
@@ -62,21 +75,24 @@ local function runSchedule(world)
   end
 end
 
--- One tick: inputs, spawns, statuses, enemies, then the keep side's
--- abilities, the delayed actions that are due, and buff and counter timers.
--- Spawns and enemy moves mark the grid stale; the next target query
--- rebuilds it.
+-- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
+-- abilities, the delayed actions that are due, buff and counter timers, and
+-- wards and pets whose life is over. The start of a tick, spawns and enemy
+-- moves mark the grid stale; the next target query rebuilds it.
 function Step.run(world)
   if world.status ~= "running" then return end
+  world.grid.stale = true
   applyQueue(world)
   runSchedule(world)
   world.grid.stale = true
   Status.run(world)
   if world.status == "running" then Enemy.act(world) end
   world.grid.stale = true
+  if world.status == "running" then Ally.act(world) end
   if world.status == "running" then Abil.run(world) end
   if world.status == "running" then Trigger.runDelays(world) end
   if world.status == "running" then Buff.run(world) end
+  if world.status == "running" then Ally.run(world) end
   World.compact(world)
   if world.status == "running" and world.sched.remaining == 0 and world.enemyCount == 0 then
     world.status = "won"

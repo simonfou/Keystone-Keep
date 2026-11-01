@@ -3,11 +3,12 @@ local addonName, ns = ...
 -- Keep buffs and counters.
 --
 -- A keep buff is a row with an end tick and optional charges; while it is
--- active its modifiers count (Mods.rebuild), and a buff whose spec sets
--- bossBp gives a boss only that share of its damage bonus. Applying a buff
--- that is already active refreshes it. A buff with a consumeTag spends a
--- charge each time an ability with that tag fires, and ends with its last
--- charge.
+-- active its modifiers and its rank boost count (Mods.rebuild). A buff
+-- marked ultimate gives a boss only a share of its boost (Effect.prepare).
+-- Applying a buff that is already active refreshes it. A buff with a
+-- consumeTag spends a charge each time an ability with that tag fires, and
+-- ends with its last charge. When a buff runs out of time, its end ability
+-- fires.
 --
 -- A counter is an integer from 0 to its cap. It empties decay ticks after
 -- its last gain, and refills to its cap refill ticks after it reached 0.
@@ -15,6 +16,7 @@ local addonName, ns = ...
 local Sim = ns.Sim
 local Int = Sim.Int
 local World = Sim.World
+local Defs = Sim.Defs
 local Mods = Sim.Mods
 
 local Buff = {}
@@ -111,14 +113,18 @@ end
 -- Once per tick: buffs that ended, counters that decay or refill.
 function Buff.run(world)
   local buf, tick = world.buf, world.tick
-  local changed = false
+  local buffs = world.spec.buffs
   for r = 1, World.BUF_MAX do
     if buf.state[r] ~= 0 and buf.endAt[r] <= tick then
+      local after = buffs[buf.spec[r]].endAbility
       expire(world, r)
-      changed = true
+      Mods.rebuild(world)
+      if after > 0 then
+        local row = Sim.Trigger.rowOf(world, after)
+        if row > 0 then Sim.Abil.fireAt(world, row, 0, Defs.BP, 0, 0) end
+      end
     end
   end
-  if changed then Mods.rebuild(world) end
   local ctr = world.ctr
   local counters = world.spec.counters
   for c = 1, world.spec.counterN do

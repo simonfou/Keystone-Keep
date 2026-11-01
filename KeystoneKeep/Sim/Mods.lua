@@ -1,10 +1,10 @@
 local addonName, ns = ...
 
 -- Modifiers: flat rows of (stat, tag, school, value) gathered from every
--- source the run owns. The list is derived state: rebuilt from the saved
--- state whenever a source changes, never saved itself. Each row also keeps
--- its boss share in bp: a buff whose spec sets bossBp counts for that share
--- of its value against a boss.
+-- source the run owns: the tower, live totems and active keep buffs. The
+-- list is derived state: rebuilt from the saved state whenever a source
+-- changes, never saved itself. A row from an ultimate buff is marked
+-- limited, so a boss can get only a share of its boost (Effect.prepare).
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -14,7 +14,7 @@ local hasBit = Int.hasBit
 local Mods = {}
 Sim.Mods = Mods
 
-local function add(list, m, boss)
+local function add(list, m, lim)
   local n = list.n + 1
   if n > Sim.World.MOD_MAX then error("too many modifiers", 0) end
   list.n = n
@@ -22,46 +22,59 @@ local function add(list, m, boss)
   list.tag[n] = m.tag
   list.school[n] = m.school
   list.value[n] = m.value
-  list.boss[n] = boss
+  list.lim[n] = lim
 end
 
--- Rebuilds cache.mods from the tower's own modifiers and those of every
--- active keep buff.
+-- Rebuilds cache.mods, and the ultimate and rank-boost state of active
+-- buffs.
 function Mods.rebuild(world)
   local cache = world.cache
   local list = cache.mods
-  local BP = Defs.BP
   for i = 1, list.n do
     list.stat[i] = 0
     list.tag[i] = 0
     list.school[i] = 0
     list.value[i] = 0
-    list.boss[i] = 0
+    list.lim[i] = 0
   end
   list.n = 0
-  local tower = world.spec.tower
-  for i = 1, tower.modN do add(list, tower.mods[i], BP) end
+  local spec = world.spec
+  local tower = spec.tower
+  for i = 1, tower.modN do add(list, tower.mods[i], 0) end
+  local elem, ent = world.elem, world.ent
+  for e = 1, Defs.ELEMENTS do
+    local s = elem.slot[e]
+    if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
+      local w = spec.wards[elem.spec[e]]
+      for i = 1, w.modN do add(list, w.mods[i], 0) end
+    end
+  end
   local buf = world.buf
-  local buffs = world.spec.buffs
+  local buffs = spec.buffs
+  local limited, rankTo, rankTag = false, 0, 0
   for r = 1, Sim.World.BUF_MAX do
     if buf.state[r] ~= 0 then
       local b = buffs[buf.spec[r]]
-      local boss = BP
-      if b.bossBp > 0 then boss = b.bossBp end
-      for i = 1, b.modN do add(list, b.mods[i], boss) end
+      local lim = b.ultimate
+      for i = 1, b.modN do add(list, b.mods[i], lim) end
+      if lim == 1 then limited = true end
+      if b.rankTo > rankTo then rankTo, rankTag = b.rankTo, b.rankTag end
     end
   end
+  cache.limited = limited
+  cache.rankTo = rankTo
+  cache.rankTag = rankTag
   cache.dirty = true
 end
 
 -- Sum of the stat over every modifier that applies to an ability with these
--- tags and school.
-function Mods.sum(world, stat, tags, school)
+-- tags and school; with unlimitedOnly, without the rows of ultimate buffs.
+local function sum(world, stat, tags, school, unlimitedOnly)
   local list = world.cache.mods
-  local st, tg, sc, val = list.stat, list.tag, list.school, list.value
+  local st, tg, sc, val, lim = list.stat, list.tag, list.school, list.value, list.lim
   local total = 0
   for i = 1, list.n do
-    if st[i] == stat then
+    if st[i] == stat and not (unlimitedOnly and lim[i] == 1) then
       local t, s = tg[i], sc[i]
       if (t == 0 or hasBit(tags, t)) and (s == 0 or s == school) then
         total = total + val[i]
@@ -71,25 +84,26 @@ function Mods.sum(world, stat, tags, school)
   return total
 end
 
--- The same sum against a boss: each value counts for its boss share.
-function Mods.sumBoss(world, stat, tags, school)
-  local list = world.cache.mods
-  local st, tg, sc, val, boss = list.stat, list.tag, list.school, list.value, list.boss
-  local total = 0
-  for i = 1, list.n do
-    if st[i] == stat then
-      local t, s = tg[i], sc[i]
-      if (t == 0 or hasBit(tags, t)) and (s == 0 or s == school) then
-        total = total + Int.bp(val[i], boss[i])
-      end
-    end
-  end
-  return total
+function Mods.sum(world, stat, tags, school)
+  return sum(world, stat, tags, school, false)
+end
+
+function Mods.sumUnlimited(world, stat, tags, school)
+  return sum(world, stat, tags, school, true)
+end
+
+local function rateOf(haste)
+  local rate = Defs.BP + haste
+  if rate < 1000 then rate = 1000 end
+  return rate
 end
 
 -- Cooldown speed of an ability, in bp per tick (10000 = normal speed).
 function Mods.rate(world, tags, school)
-  local rate = Defs.BP + Mods.sum(world, Defs.M_HASTE, tags, school)
-  if rate < 1000 then rate = 1000 end
-  return rate
+  return rateOf(sum(world, Defs.M_HASTE, tags, school, false))
+end
+
+-- The same without ultimate buffs.
+function Mods.rateUnlimited(world, tags, school)
+  return rateOf(sum(world, Defs.M_HASTE, tags, school, true))
 end

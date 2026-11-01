@@ -18,16 +18,21 @@ mechanics.
 
 ## Tick order
 
-1. Inputs queued for this tick.
+1. Inputs queued for this tick: the placeable, the ultimate.
 2. Spawns from the wave schedule.
 3. Statuses that are due: damage-over-time ticks and expiry, then the
    triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
    melee hit on the keep runs its hit-taken triggers at once.
-5. Ability rows fire, in row order.
-6. Delayed actions that are due fire, oldest first.
-7. Keep buffs that ended expire; counters decay or refill.
-8. Dead entities leave the spawn-order list and their slots are freed.
+5. Pets pick a target when due and move.
+6. Ability rows fire, in row order.
+7. Delayed actions that are due fire, oldest first.
+8. Keep buffs that ended expire (and fire their end ability); counters
+   decay or refill.
+9. Wards and pets whose life is over leave; empty element slots that are
+   due drop their totem again.
+10. Dead entities leave the spawn-order list and their slots are freed,
+    with the ability rows they owned.
 
 A death during a step only clears the entity's `alive` flag; its slot is
 freed at the end of the tick, so it can never be reused within that tick.
@@ -48,6 +53,12 @@ bp-ticks.
   nothing.
 - A passive row never fires on its own: only triggers fire it, and its
   cooldown does not apply.
+- A manual row (the placeable, the ultimate) counts its cooldown down but
+  fires only on the player's input.
+- `delay` starts a new row's accumulator at that many ticks (a totem's
+  fuse).
+- A row acts at its own rank, at the rank of the ability `rankOf` names
+  (1 when that ability is not owned), or at `fixedRank`.
 
 What an ability does when it fires (`act`):
 
@@ -55,10 +66,13 @@ What an ability does when it fires (`act`):
 | --- | --- |
 | Strike | One target from the selector. |
 | Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). |
-| Area | Every enemy within `radius` of the owner; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty. |
+| Area | Every enemy within `radius` of the owner, or of the live totem of the `origin` element; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty or that totem is missing. |
 | Field | Every live enemy, in spawn order. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
+| Place | Manual only: the `ward` at the point the player picks, pulled back within `range` of the owner. |
+| Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. |
+| Totems | A burst of `power` within `radius` of every live totem (when it has power), then every totem the tower owns dropped fresh. Waits while the tower owns none. |
 
 A trigger can fire a row with a forced target, at a power in bp of the
 ability's own, and as an echo (see Triggers).
@@ -98,13 +112,13 @@ target; `Effect.strike` applies it to each target. Each stage floors:
    rank by default), x the power of an echo or extra attack when it is not
    100%.
 2. Damage modifiers that match the ability's tags and school. Against a
-   boss, a buff whose spec sets `bossBp` counts for that share of its value
-   (an ultimate's buff gives a boss a quarter of its bonus).
+   boss, an ultimate's buff and rank boost count only in part (see
+   Ultimates).
 3. Target bonuses: `vsBp` against a target with the `vsMark` mark, the
    elite-and-boss bonus.
 4. Crit: 5% base chance plus modifiers, x1.5 plus modifiers.
 5. Boss scale: a screen-wide hit (the Field act, which always carries the
-   field tag) deals 25% to a boss.
+   field tag) or an ultimate's hit (the ultimate tag) deals 25% to a boss.
 6. Armor: damage reduction A / (A + K), rounded in the target's favour,
    minimum 1.
 
@@ -161,7 +175,8 @@ is not casting or stunned.
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
   its cast cooldown over.
-- **Bolt**: `castPower` damage to the keep, through the keep's armor.
+- **Bolt**: `castPower` damage to the caster's target (the tower, or the
+  ally that taunted it), through its armor.
 - **Heal**: restores `castPower` to the enemy with the lowest health share
   within `castRange` (the healer included; ties: lower id), up to its
   maximum. A healer starts a cast only while someone in range is hurt and
@@ -181,7 +196,7 @@ effect.
 | On kill | that hit killed |
 | On cast | a keep ability fired; aimed at its first target (none for an area, a field or a buff) |
 | On tick | a damage-over-time tick |
-| On hit taken | a melee enemy hit the keep; aimed at the attacker |
+| On hit taken | a melee enemy hit the tower; aimed at the attacker |
 
 | Effect | Does |
 | --- | --- |
@@ -212,6 +227,51 @@ effect.
   ends with its last charge.
 - A counter holds 0 to its cap. It empties `decay` ticks after its last
   gain, and refills to its cap `refill` ticks after it reached 0.
+- A buff marked `ultimate` is an ultimate's: its modifiers count in part
+  against a boss. A buff with `rankTo` makes every ability with its
+  `rankTag` act at that rank while it is up (never lower than its own). A
+  buff with an `endAbility` fires that ability when it runs out, not when
+  its last charge is spent.
+
+## Allies
+
+Wards and pets are keep-side entities with their own ability rows, freed
+with them. They are not in the enemy grid. Enemies never target an ally
+unless it taunted them.
+
+- **Totems.** The tower has one element slot per element (Earth, Fire,
+  Water, Air), each holding one ward spec and a rank. Its totem stands at
+  the tower and lives `life` ticks; `redrop` ticks after it expired or
+  died, the slot drops it again. A live totem's modifiers and triggers
+  count; they stop with it. A ward's health is `hpBp` of the tower's.
+- **The placeable** drops its ward at the point the player picks, within
+  its range, and replaces the live ward of the same spec.
+- **Pets** walk straight at their target and stop at `reach`, centre to
+  centre. A pet picks the enemy nearest to it at most every 20 ticks, and
+  at once when its target is gone. Its abilities fire from its position.
+- **Taunts.** A hit from an ability with `tauntTicks` taunts the target for
+  that many enemy phases, counted like control. A taunted enemy leaves its
+  ray for good: it walks straight at the source and attacks it, a ranged
+  one from its range; when the taunt ends or the source is gone it walks
+  straight at the tower. The latest taunt wins. A boss is held 60 phases
+  at most, and the source that taunted it last cannot taunt it again.
+- Only the tower's hits taken run the hit-taken triggers.
+
+## Ultimates
+
+The ultimate is a manual ability the player fires once per run; it waits
+(and stays unspent) while it has no target.
+
+- A boss takes a quarter of what an ultimate adds. With B the boost an
+  ultimate's buff or rank boost gives a hit (damage times speed), a boss
+  hit deals (1 + 0.25 x (B - 1)) / B of the boosted hit, so the boss
+  takes 25% of the extra damage per second. Example: +50% haste makes a
+  100 bolt hit a boss for 74.
+- An ultimate's own hits (the ultimate tag) deal 25% to a boss, like a
+  screen-wide hit.
+- Call of the Elements is built from parts: a buff with a rank boost on
+  totems and an end ability that bursts and drops every totem, plus an
+  on-cast trigger that drops every totem fresh.
 
 ## Modifiers
 
@@ -223,9 +283,10 @@ bosses, range, area radius, status duration.
 A modded range or radius stays between 0 and twice the arena's width.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
-modifiers and those of active keep buffs) whenever a source changes, never
-saved. Haste per
-ability row is cached the same way and recomputed when the list changes.
+modifiers, those of live totems and those of active keep buffs) whenever a
+source changes, never saved. Haste per ability row is cached the same way
+and recomputed when the list changes. The trigger table is built the same
+way from the tower's triggers and those of live totems.
 
 ## Content checks
 
@@ -238,6 +299,11 @@ invariants:
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
+- A Place act needs a ward and a range and is always manual; a Summon a
+  pet; a Totems burst with power a radius; a rank boost a tag. The tower's
+  placeable must be a Place act; its ultimate is made manual.
+- The tower's starting totems each need an element, one per element.
+- Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack.
 
@@ -270,12 +336,15 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | interrupt | source id, caster id | caster position | ability id |
 | heal | healer id, target id | target position | health restored |
 | buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
+| taunt | enemy id, source id | enemy position | first tick no longer held |
+| expire | ward or pet id, content kind | position | |
 
 ## Saved state
 
 A snapshot writes live slots (and the tower's) with their used status
 entries, every ability row, the keep buffs, counters, delayed actions and
-each trigger's next ready tick, the streams, the input queue and log. The
+each trigger's next ready tick, the element slots, the streams, the input
+queue and log. The
 trigger queue is always empty between ticks, so it is never saved. A freed
 slot holds only zeros, so it is not written. Derived values (the modifier
 list, cached haste, the trigger table, stream handles, the grid and scratch
@@ -285,10 +354,8 @@ lists) are rebuilt on restore and never hashed.
 
 In build order, for the Shaman first:
 
-1. Wards (totems in element slots), the placeable, taunts, pets, the
-   ultimate input and its boss rules.
-2. Cards and the draft: owned cards add ability rows, ranks, modifiers and
+1. Cards and the draft: owned cards add ability rows, ranks, modifiers and
    triggers.
-3. Release 1: cast bars and channels, shared gates (global cooldown,
+2. Release 1: cast bars and channels, shared gates (global cooldown,
    finishers), ground zones, shields, splash, knockback and pull, damage
    mirroring, creature types.

@@ -6,6 +6,8 @@ local addonName, ns = ...
 -- the ability is ready at 0 or below, and firing adds cooldown x 10000, so
 -- the overshoot carries over and haste stays exact. A ready ability with no
 -- target waits. A passive row never fires on its own: only triggers fire it.
+-- A manual row (the placeable, the ultimate) counts its cooldown down but
+-- fires only on the player's input.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -128,9 +130,15 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
   return true, first
 end
 
--- Every enemy within the radius of the owner; past the cap, the nearest
--- ones. Waits while nobody is in the area.
+-- Every enemy within the radius of the owner, or of the live totem of the
+-- ability's origin element; past the cap, the nearest ones. Waits while
+-- nobody is in the area or the totem is missing.
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
+  if as.origin > 0 then
+    local t = Sim.Ally.liveTotem(world, as.origin)
+    if t == 0 then return false, 0 end
+    o, ox, oy = t, world.ent.x[t], world.ent.y[t]
+  end
   local out = world.cache.sel
   local radius = radiusOf(world, as)
   local n = Target.within(world, ox, oy, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
@@ -198,6 +206,29 @@ local function fireBuff(world, r, as, o, ox, oy, tgt, power)
   return true, 0
 end
 
+-- The placeable fires only through Abil.place.
+local function firePlace()
+  return false, 0
+end
+
+-- Pets, only while an enemy is alive.
+local function fireSummon(world, r, as, o, ox, oy, tgt, power)
+  if world.enemyCount == 0 then return false, 0 end
+  Sim.Ally.summon(world, r, as, ox, oy)
+  return true, 0
+end
+
+-- Waits while the tower owns no totem.
+local function fireTotems(world, r, as, o, ox, oy, tgt, power)
+  local owned = false
+  for e = 1, Defs.ELEMENTS do
+    if world.elem.spec[e] > 0 then owned = true end
+  end
+  if not owned then return false, 0 end
+  Sim.Ally.totems(world, r, as)
+  return true, 0
+end
+
 local FIRE = {
   [Defs.ACT_STRIKE] = fireStrike,
   [Defs.ACT_CHAIN] = fireChain,
@@ -205,6 +236,9 @@ local FIRE = {
   [Defs.ACT_FIELD] = fireField,
   [Defs.ACT_INTERRUPT] = fireInterrupt,
   [Defs.ACT_BUFF] = fireBuff,
+  [Defs.ACT_PLACE] = firePlace,
+  [Defs.ACT_SUMMON] = fireSummon,
+  [Defs.ACT_TOTEMS] = fireTotems,
 }
 
 -- Fires row r with a forced target (0: the selector), power in bp, as an
@@ -235,6 +269,26 @@ function Abil.fire(world, r)
   return Abil.fireAt(world, r, 0, BP, 0, 0)
 end
 
+-- Player input: the placeable row r drops its ward at (x, y) if it is
+-- ready. Returns true if it did.
+function Abil.place(world, r, x, y)
+  local abl = world.abl
+  if abl.state[r] ~= World.ABL_ACTIVE or abl.acc[r] > 0 then return false end
+  Sim.Ally.place(world, r, x, y)
+  abl.acc[r] = abl.acc[r] + world.spec.abilities[abl.spec[r]].cd * BP
+  return true
+end
+
+-- Player input: fires the ultimate row r once per run. Returns true if it
+-- fired.
+function Abil.ultimate(world, r)
+  local abl = world.abl
+  if abl.state[r] ~= World.ABL_ACTIVE then return false end
+  if not Abil.fireAt(world, r, 0, BP, 0, 0) then return false end
+  abl.state[r] = World.ABL_SPENT
+  return true
+end
+
 -- Ticks every active row in row order and fires the ready ones.
 function Abil.run(world)
   local cache = world.cache
@@ -251,7 +305,7 @@ function Abil.run(world)
         local a = acc[r]
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
-        if a <= 0 and Abil.fire(world, r) then
+        if a <= 0 and as.manual == 0 and Abil.fire(world, r) then
           acc[r] = acc[r] + as.cd * BP
         end
         if world.status ~= "running" then return end
