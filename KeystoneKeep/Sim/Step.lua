@@ -7,6 +7,8 @@ local World = Sim.World
 local Status = Sim.Status
 local Enemy = Sim.Enemy
 local Abil = Sim.Abil
+local Buff = Sim.Buff
+local Trigger = Sim.Trigger
 
 local Step = {}
 Sim.Step = Step
@@ -61,17 +63,20 @@ local function runSchedule(world)
 end
 
 -- One tick: inputs, spawns, statuses, enemies, then the keep side's
--- abilities against a grid rebuilt after the enemies moved.
+-- abilities, the delayed actions that are due, and buff and counter timers.
+-- Spawns and enemy moves mark the grid stale; the next target query
+-- rebuilds it.
 function Step.run(world)
   if world.status ~= "running" then return end
   applyQueue(world)
   runSchedule(world)
+  world.grid.stale = true
   Status.run(world)
   if world.status == "running" then Enemy.act(world) end
-  if world.status == "running" then
-    World.rebuildGrid(world)
-    Abil.run(world)
-  end
+  world.grid.stale = true
+  if world.status == "running" then Abil.run(world) end
+  if world.status == "running" then Trigger.runDelays(world) end
+  if world.status == "running" then Buff.run(world) end
   World.compact(world)
   if world.status == "running" and world.sched.remaining == 0 and world.enemyCount == 0 then
     world.status = "won"

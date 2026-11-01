@@ -7,6 +7,9 @@ local addonName, ns = ...
 -- Effect.strike then applies them to each target. Stages, floored after
 -- each one: base (power of the class unit) x rank -> damage modifiers ->
 -- target bonuses -> crit -> boss scale -> armor.
+--
+-- A hit queues the on-hit, on-crit and on-kill triggers; they run after the
+-- firing that caused them (Trigger.drain).
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -15,6 +18,7 @@ local World = Sim.World
 local Defs = Sim.Defs
 local Mods = Sim.Mods
 local Target = Sim.Target
+local Trigger = Sim.Trigger
 local floorDiv = Int.floorDiv
 local bp = Int.bp
 local hasBit = Int.hasBit
@@ -79,9 +83,14 @@ function Effect.prepare(world, r, power)
   local base = Effect.ranked(world, as.power, rank, as.rankBp)
   if power ~= BP then base = bp(base, power) end
   local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, school)
+  local bossDmg = Mods.sumBoss(world, Defs.M_DAMAGE, tags, school)
+  local bossBase = base
   if dmg ~= 0 then base = bp(base, BP + dmg) end
+  if bossDmg ~= 0 then bossBase = bp(bossBase, BP + bossDmg) end
   if base < 0 then base = 0 end
+  if bossBase < 0 then bossBase = 0 end
   ctx.base = base
+  ctx.bossBase = bossBase
   ctx.crit = Defs.BASE_CRIT + Mods.sum(world, Defs.M_CRIT, tags, school)
   ctx.critMult = Defs.BASE_CRIT_MULT + Mods.sum(world, Defs.M_CRIT_MULT, tags, school)
   ctx.vsMark = as.vsMark
@@ -96,13 +105,16 @@ function Effect.prepare(world, r, power)
   return ctx
 end
 
--- The damage part of a hit on tgt, from the prepared context.
+-- The damage part of a hit on tgt, from the prepared context. A boss takes
+-- the base with buff bonuses cut to their boss share.
 local function hit(world, ctx, tgt)
   local ent = world.ent
+  local flags = ent.flags[tgt]
+  local boss = hasBit(flags, Defs.FLAG_BOSS)
   local amount = ctx.base
+  if boss then amount = ctx.bossBase end
   local amp = 0
   if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then amp = amp + ctx.vsBp end
-  local flags = ent.flags[tgt]
   if flags > 0 and ctx.vsElite ~= 0 then amp = amp + ctx.vsElite end
   if amp ~= 0 then amount = bp(amount, BP + amp) end
   local crit = 0
@@ -110,11 +122,16 @@ local function hit(world, ctx, tgt)
     crit = 1
     amount = bp(amount, ctx.critMult)
   end
-  if hasBit(flags, Defs.FLAG_BOSS) and hasBit(ctx.tags, Defs.TAG_FIELD) then
+  if boss and hasBit(ctx.tags, Defs.TAG_FIELD) then
     amount = bp(amount, Defs.BOSS_FIELD_SCALE)
   end
   if amount < 1 then amount = 1 end
-  return Effect.damage(world, ctx.src, tgt, amount, crit)
+  local died = Effect.damage(world, ctx.src, tgt, amount, crit)
+  local r = ctx.row
+  Trigger.emit(world, Defs.ON_HIT, r, 0, tgt)
+  if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt) end
+  if died then Trigger.emit(world, Defs.ON_KILL, r, 0, tgt) end
+  return died
 end
 
 -- Puts status spec p on tgt for duration ticks, with value per tick. A
@@ -157,13 +174,29 @@ function Effect.applyStatus(world, tgt, p, value, duration)
   if cur == 0 or due < cur then ent.stDue[tgt] = due end
 end
 
+-- Cancels the cast of enemy s, if it is casting: its cast cooldown starts
+-- over and, for lockTicks > 0, it cannot start another cast until then.
+-- Returns true if a cast was cancelled.
+function Effect.interruptCast(world, s, lockTicks)
+  local ent = world.ent
+  if ent.castEnd[s] == 0 then return false end
+  local tick = world.tick
+  ent.castEnd[s] = 0
+  ent.castCd[s] = world.spec.enemies[ent.spec[s]].castEvery
+  if lockTicks > 0 and tick + lockTicks > ent.lockUntil[s] then ent.lockUntil[s] = tick + lockTicks end
+  World.pushEvent(world, "castStop", ent.id[s], 0, ent.x[s], ent.y[s], ent.lockUntil[s])
+  return true
+end
+
 local CTL_SLOW, CTL_ROOT, CTL_STUN = 1, 2, 3
 Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
 
 -- A root or stun takes only on an enemy that is neither held nor immune;
--- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A boss is
--- never rooted or stunned, and slows on it are halved.
-function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks)
+-- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A stun
+-- cancels a cast. A boss is never rooted or stunned, but either one still
+-- cancels its cast unless it comes from an ultimate (tags), and slows on a
+-- boss are halved.
+function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags)
   local ent = world.ent
   local tick = world.tick
   local boss = hasBit(ent.flags[tgt], Defs.FLAG_BOSS)
@@ -179,9 +212,14 @@ function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks
       World.pushEvent(world, "control", id, CTL_SLOW, x, y, untilT)
     end
   end
-  if boss or (rootTicks <= 0 and stunTicks <= 0) then return end
+  if rootTicks <= 0 and stunTicks <= 0 then return end
+  if boss then
+    if not hasBit(tags, Defs.TAG_ULT) then Effect.interruptCast(world, tgt, 0) end
+    return
+  end
   if ent.immuneUntil[tgt] > tick or ent.rootUntil[tgt] > tick or ent.stunUntil[tgt] > tick then return end
   if stunTicks > 0 then
+    Effect.interruptCast(world, tgt, 0)
     local untilT = tick + stunTicks
     ent.stunUntil[tgt] = untilT
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
@@ -216,7 +254,7 @@ function Effect.strike(world, ctx, tgt)
     Effect.applyStatus(world, tgt, p, value, duration)
   end
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
-    Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks)
+    Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags)
   end
   return false
 end

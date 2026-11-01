@@ -39,12 +39,42 @@ Defs.TAG_PERIODIC = 64
 Defs.TAG_FIELD = 128
 Defs.TAG_SWING = 256
 Defs.TAG_PET = 512
+Defs.TAG_CHAIN = 1024
 
 -- What an ability does when it fires.
 Defs.ACT_STRIKE = 1     -- one target from the selector
 Defs.ACT_CHAIN = 2      -- a first target, then jumps
 Defs.ACT_AREA = 3       -- every enemy within a radius of the origin
 Defs.ACT_FIELD = 4      -- every enemy on the field
+Defs.ACT_INTERRUPT = 5  -- the casting enemy in range whose cast ends first
+Defs.ACT_BUFF = 6       -- a keep buff, while any enemy is alive
+
+-- Enemy cast kinds.
+Defs.CAST_BOLT = 1      -- damage to the tower
+Defs.CAST_HEAL = 2      -- heals the most hurt enemy within castRange
+
+-- Trigger events. A trigger listens to one of them, optionally filtered by
+-- the ability's tags, the ability itself or (for damage over time) the
+-- status, and runs one effect.
+Defs.ON_HIT = 1         -- a keep ability's hit landed
+Defs.ON_CRIT = 2        -- that hit was a crit
+Defs.ON_KILL = 3        -- that hit killed
+Defs.ON_CAST = 4        -- a keep ability fired
+Defs.ON_DOT = 5         -- a damage-over-time tick
+Defs.ON_HIT_TAKEN = 6   -- a melee enemy hit the tower
+Defs.ON_EVENTS = 6
+
+-- Trigger effects; a, b and c are the trigger's parameters.
+Defs.EFF_ECHO = 1       -- the same ability again on the same target, a ticks later, at b bp
+Defs.EFF_EXTRA = 2      -- ability a (0: the same) b times now on the same target, at c bp
+Defs.EFF_COUNTER = 3    -- counter a gains b; at its cap, ability c fires and the counter empties
+Defs.EFF_RESET = 4      -- ability a is ready at once
+Defs.EFF_BUFF = 5       -- keep buff a
+Defs.EFF_ZAP = 6        -- if counter a holds any, ability b hits the attacker and spends one
+Defs.EFFECTS = 6
+
+-- Triggers queued from a trigger's own actions stop at this depth.
+Defs.TRIGGER_DEPTH = 3
 
 -- Where an area is centred.
 Defs.ORIGIN_OWNER = 0

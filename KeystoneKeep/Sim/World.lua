@@ -19,6 +19,11 @@ World.EVENT_CAP = 4096
 World.STATUS_SLOTS = 6
 World.ABL_MAX = 64
 World.MOD_MAX = 128
+World.BUF_MAX = 16
+World.CTR_MAX = 8
+World.DELAY_MAX = 64
+World.TRIG_MAX = 64
+World.TRQ_MAX = 128
 World.QUEUE_MAX = 32
 World.ARENA_HALF = 25600
 World.SUB = 256
@@ -42,13 +47,14 @@ end
 --   role, flags: Defs.ROLE_*, sums of Defs.FLAG_*
 --   stDue: the next tick a status of the entity ticks or ends (0: none)
 --   slowBp/slowUntil, rootUntil, stunUntil, immuneUntil: control (Effect)
+--   castEnd (0: not casting), castCd, lockUntil: enemy casts (Enemy)
 World.ENT_FIELDS = {
   "id", "kind", "team", "x", "y", "radius", "hp", "maxHp", "armor",
   "dist", "dir", "speed", "stop", "cd", "cooldown", "damage", "range", "spec",
   "role", "flags", "stDue", "slowBp", "slowUntil", "rootUntil", "stunUntil",
-  "immuneUntil",
+  "immuneUntil", "castEnd", "castCd", "lockUntil",
 }
-World.ENT_FIELD_COUNT = 26
+World.ENT_FIELD_COUNT = 29
 
 -- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
 -- s * STATUS_SLOTS. spec 0 is an empty entry.
@@ -59,6 +65,13 @@ World.ST_FIELD_COUNT = 4
 World.ABL_FIELDS = { "state", "spec", "owner", "ownerId", "rank", "acc" }
 World.ABL_FIELD_COUNT = 6
 World.ABL_ACTIVE = 1
+
+-- Keep buffs (state 0: free row), counters (one per counter spec), delayed
+-- actions (kept in insertion order) and each trigger's next ready tick.
+World.BUF_FIELDS = { "state", "spec", "endAt", "charges" }
+World.BUF_FIELD_COUNT = 4
+World.DELAY_FIELDS = { "at", "row", "tgt", "tgtId", "power", "depth" }
+World.DELAY_FIELD_COUNT = 6
 
 function World.alloc(spec, header)
   local MAX = World.MAX_ENT
@@ -73,6 +86,10 @@ function World.alloc(spec, header)
   for f = 1, World.ST_FIELD_COUNT do st[World.ST_FIELDS[f]] = filled(MAX * World.STATUS_SLOTS, 0) end
   local abl = { n = 0 }
   for f = 1, World.ABL_FIELD_COUNT do abl[World.ABL_FIELDS[f]] = filled(World.ABL_MAX, 0) end
+  local buf = {}
+  for f = 1, World.BUF_FIELD_COUNT do buf[World.BUF_FIELDS[f]] = filled(World.BUF_MAX, 0) end
+  local delay = { n = 0 }
+  for f = 1, World.DELAY_FIELD_COUNT do delay[World.DELAY_FIELDS[f]] = filled(World.DELAY_MAX, 0) end
 
   local cells = World.GRID_N * World.GRID_N
   local q = World.QUEUE_MAX
@@ -92,12 +109,18 @@ function World.alloc(spec, header)
     ent = ent,
     st = st,
     abl = abl,
+    buf = buf,
+    ctr = { value = filled(World.CTR_MAX, 0), last = filled(World.CTR_MAX, 0) },
+    delay = delay,
+    trigReady = filled(World.TRIG_MAX, 0),
     sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
     rng = Rng.newState(),
     queue = { n = 0, kind = filled(q, 0), a = filled(q, 0), b = filled(q, 0), mask = filled(q, 0) },
     inputLog = { n = 0, tick = {}, kind = {}, mask = {}, a = {}, b = {} },
-    -- Scratch rebuilt every tick; never saved or hashed.
+    -- Scratch: the first query after a spawn or a move rebuilds it
+    -- (stale); never saved or hashed.
     grid = {
+      stale = true,
       count = filled(cells, 0), start = filled(cells + 1, 0), fill = filled(cells, 0),
       items = filled(MAX, 0), cellOf = filled(MAX, 0),
     },
@@ -122,12 +145,27 @@ function World.newCache(spec)
     haste = filled(World.ABL_MAX, 0),
     sel = filled(MAX, 0),
     chain = filled(16, 0),
+    -- The action being resolved: an echo or extra attack sets echo, and a
+    -- trigger's actions carry its depth.
+    echo = 0, depth = 0, draining = false,
+    trig = {
+      n = 0, on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),
+      ability = filled(World.TRIG_MAX, 0), status = filled(World.TRIG_MAX, 0),
+      chance = filled(World.TRIG_MAX, 0), icd = filled(World.TRIG_MAX, 0),
+      noEcho = filled(World.TRIG_MAX, 0), effect = filled(World.TRIG_MAX, 0),
+      a = filled(World.TRIG_MAX, 0), b = filled(World.TRIG_MAX, 0), c = filled(World.TRIG_MAX, 0),
+    },
+    trq = {
+      head = 1, n = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),
+      tgt = filled(World.TRQ_MAX, 0), tgtId = filled(World.TRQ_MAX, 0), depth = filled(World.TRQ_MAX, 0),
+    },
     mods = {
       n = 0, stat = filled(World.MOD_MAX, 0), tag = filled(World.MOD_MAX, 0),
       school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),
+      boss = filled(World.MOD_MAX, 0),
     },
     ctx = {
-      row = 0, src = 0, base = 0, school = 0, tags = 0, crit = 0, critMult = 0,
+      row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, status = 0, rank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0,
     },
@@ -291,6 +329,7 @@ end
 -- cell. Positions are clamped into the arena for indexing only.
 function World.rebuildGrid(world)
   local ent, grid = world.ent, world.grid
+  grid.stale = false
   local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
   local cells = N * N
   local count, start, fill, items, cellOf = grid.count, grid.start, grid.fill, grid.items, grid.cellOf

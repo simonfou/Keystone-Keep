@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 602687987889396
+local GOLDEN_HASH = 1352126056305715
 local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
@@ -1150,6 +1150,74 @@ ns.Content.sets.CROWD = deepCopy(ns.Content.fixture)
 ns.Content.sets.CROWD.unit = 100
 ns.Content.sets.CROWD.abilities[1].cd = 1
 
+-- The effect fixture plus casters, keep buffs, counters and abilities 9-13
+-- for the triggers: 9 interrupt, 10 melee swing, 11 and 12 passive bolts
+-- (Maelstrom, Lightning Shield), 13 a buff ultimate.
+local FX_CASTER, FX_MENDER, FX_LICH = 6, 7, 8
+local function fxTrig(towerAbilities, triggers, mods)
+  local c = fxContent(towerAbilities, mods)
+  c.tower.triggers = triggers
+  local ab = c.abilities
+  ab[9] = { id = 9, act = D.ACT_INTERRUPT, cd = 120, range = 60, school = D.NATURE, tags = D.TAG_SPELL,
+    power = 5000, lockTicks = 60 }
+  ab[10] = { id = 10, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.PHYSICAL,
+    tags = D.TAG_MELEE + D.TAG_SWING, power = 10000, sel = { NEAREST } }
+  ab[11] = { id = 11, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE,
+    tags = D.TAG_SPELL + D.TAG_LIGHTNING, power = 20000, sel = { NEAREST } }
+  ab[12] = { id = 12, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE,
+    tags = D.TAG_SPELL + D.TAG_LIGHTNING, power = 5000, sel = { NEAREST } }
+  ab[13] = { id = 13, act = D.ACT_BUFF, cd = 400, school = D.NATURE, tags = D.TAG_SPELL + D.TAG_ULT, buff = 1 }
+  c.buffs = {
+    { id = 1, duration = 200, bossBp = 2500, mods = { { stat = D.M_DAMAGE, value = 10000 } } },
+    { id = 2, duration = 300, charges = 3, consumeTag = D.TAG_SWING,
+      mods = { { stat = D.M_HASTE, tag = D.TAG_MELEE, value = 3000 } } },
+  }
+  c.counters = {
+    { id = 1, cap = 5, decay = 200 },
+    { id = 2, cap = 3, start = 3, refill = 100 },
+  }
+  local en = c.enemies
+  en[5] = { kind = FX_CASTER, hp = 2000, armor = 0, radius = 3, speed = 100, damage = 10, cooldown = 20,
+    range = 40, castKind = D.CAST_BOLT, castTicks = 30, castEvery = 60, castPower = 200 }
+  en[6] = { kind = FX_MENDER, hp = 1500, armor = 0, radius = 3, speed = 100, damage = 5, cooldown = 20,
+    range = 40, castKind = D.CAST_HEAL, castTicks = 30, castEvery = 60, castPower = 500, castRange = 30 }
+  en[7] = { kind = FX_LICH, hp = 30000, armor = 40, radius = 6, speed = 60, damage = 60, cooldown = 40,
+    range = 40, flags = D.FLAG_BOSS, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 80, castPower = 400 }
+  local w2, w3 = c.waves[2].groups, c.waves[3].groups
+  w2[#w2 + 1] = { enemy = FX_CASTER, count = 4, every = 50, delay = 30 }
+  w2[#w2 + 1] = { enemy = FX_MENDER, count = 3, every = 70, delay = 60 }
+  w3[#w3 + 1] = { enemy = FX_LICH, count = 1, every = 1, delay = 200 }
+  return c
+end
+
+local NOCRIT = { { stat = D.M_CRIT, value = -500 } }
+local OVERLOAD = { on = D.ON_CAST, ability = 1, noEcho = 1, effect = D.EFF_ECHO, a = 10, b = 5000 }
+local WINDFURY = { on = D.ON_HIT, ability = 10, icd = 60, noEcho = 1, effect = D.EFF_EXTRA, b = 2, c = 10000 }
+local MAELSTROM = { on = D.ON_HIT, tag = D.TAG_MELEE, effect = D.EFF_COUNTER, a = 1, b = 1, c = 11 }
+local SURGE = { on = D.ON_DOT, status = 1, effect = D.EFF_RESET, a = 4 }
+local FLURRY = { on = D.ON_CRIT, tag = D.TAG_MELEE, effect = D.EFF_BUFF, a = 2 }
+local SHIELD = { on = D.ON_HIT_TAKEN, effect = D.EFF_ZAP, a = 2, b = 12 }
+local RECURSE = { on = D.ON_HIT, ability = 1, effect = D.EFF_EXTRA, b = 1, c = 10000 }
+
+local function withChance(t, chance)
+  local c = deepCopy(t)
+  c.chance = chance
+  return c
+end
+
+ns.Content.sets.FXCAST = fxTrig({ 1 }, nil, NOCRIT)
+ns.Content.sets.FXECHO = fxTrig({ 1 }, { OVERLOAD }, NOCRIT)
+ns.Content.sets.FXWIND = fxTrig({ 10 }, { WINDFURY }, NOCRIT)
+ns.Content.sets.FXWINDHALF = fxTrig({ 10 }, { withChance(WINDFURY, 5000) }, NOCRIT)
+ns.Content.sets.FXDEPTH = fxTrig({ 1 }, { RECURSE }, NOCRIT)
+ns.Content.sets.FXMAEL = fxTrig({ 10, 11 }, { MAELSTROM }, NOCRIT)
+ns.Content.sets.FXSURGE = fxTrig({ 3, 4 }, { SURGE }, NOCRIT)
+ns.Content.sets.FXBUFF = fxTrig({ 10, 13 }, { FLURRY }, { { stat = D.M_CRIT, tag = D.TAG_MELEE, value = 9500 } })
+ns.Content.sets.FXSHIELD = fxTrig({ 1, 12 }, { SHIELD }, NOCRIT)
+ns.Content.sets.FXTRIG = fxTrig({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }, {
+  withChance(OVERLOAD, 4000), withChance(WINDFURY, 2500), MAELSTROM, withChance(SURGE, 3000), FLURRY, SHIELD,
+})
+
 local function fxRun(class, seed)
   return Sim.newRun({ seed = seed or 7, keystone = 1, class = class })
 end
@@ -1185,6 +1253,32 @@ local function fireOnce(w, id)
 end
 
 local function idOf(w, s) return w.ent.id[s] end
+
+-- Runs fn and returns the hit events it pushed.
+local function hitsOf(w, fn)
+  Sim.drainEvents(w, function() end)
+  fn()
+  local hits = {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" then hits[#hits + 1] = { src = a, tgt = b, amount = math.floor(v / 2), crit = v % 2 } end
+  end)
+  return hits
+end
+
+-- Runs the enemy phase for n ticks.
+local function act(w, n)
+  for _ = 1, n do
+    Sim.Enemy.act(w)
+    w.tick = w.tick + 1
+  end
+end
+
+local function buffRow(w, b)
+  for r = 1, World.BUF_MAX do
+    if w.buf.state[r] ~= 0 and w.buf.spec[r] == b then return r end
+  end
+  return 0
+end
 
 test("effects: damage pipeline, rank, modifiers, armor and crit draws", function()
   local w = fxRun("FXBOLT")
@@ -1459,6 +1553,273 @@ test("effects: a full run with every primitive is deterministic and restores exa
   eq(final, w.tick, "length")
 end)
 
+test("triggers: enemy casts, interrupts and heals", function()
+  local w = fxRun("FXCAST")
+  local t = w.towerSlot
+  local s = park(w, 5, 30, 0)
+  local hp = w.ent.hp[t]
+  local t0 = w.tick
+  act(w, 1)
+  eq(w.ent.castEnd[s], t0 + 30, "a caster in position starts its cast")
+  act(w, 29)
+  eq(w.ent.hp[t], hp, "no attack while casting")
+  act(w, 1)
+  eq(w.ent.hp[t], hp - 200, "the bolt lands")
+  eq(w.ent.castEnd[s], 0, "cast over")
+  eq(w.ent.castCd[s], 60, "cast cooldown")
+
+  w.ent.castCd[s] = 0
+  act(w, 1)
+  check(w.ent.castEnd[s] > 0, "casting again")
+  local fired, hits = fireOnce(w, 9)
+  check(fired, "interrupt fired")
+  eq(#hits, 1, "the interrupt hits")
+  eq(hits[1].tgt, idOf(w, s), "on the caster")
+  eq(w.ent.castEnd[s], 0, "cast cancelled")
+  eq(w.ent.lockUntil[s], w.tick + 60, "locked out")
+  eq(w.ent.castCd[s], 60, "cast cooldown starts over")
+  w.ent.castCd[s] = 0
+  act(w, 1)
+  eq(w.ent.castEnd[s], 0, "no cast while locked out")
+  check(not fireOnce(w, 9), "no interrupt without a cast")
+
+  -- The cast that ends first, ties by the lower id.
+  local a = park(w, 5, 20, 0)
+  local b = park(w, 5, 20, 5)
+  w.ent.castEnd[a], w.ent.castEnd[b] = w.tick + 20, w.tick + 5
+  local _, hb = fireOnce(w, 9)
+  eq(hb[1].tgt, idOf(w, b), "the cast that ends first")
+  w.ent.castEnd[a], w.ent.castEnd[b] = w.tick + 9, w.tick + 9
+  w.ent.lockUntil[b] = 0
+  local _, ha = fireOnce(w, 9)
+  eq(ha[1].tgt, idOf(w, a), "a tie goes to the lower id")
+
+  -- A stun cancels a cast, a root does not; on a boss either cancels it,
+  -- except from an ultimate.
+  local c = fxRun("FXCAST")
+  local c1 = park(c, 5, 20, 0)
+  local c2 = park(c, 5, -20, 0)
+  local lich = park(c, 7, 0, 20)
+  act(c, 1)
+  check(c.ent.castEnd[c1] > 0 and c.ent.castEnd[c2] > 0 and c.ent.castEnd[lich] > 0, "all three cast")
+  Sim.Effect.applyControl(c, c1, 0, 0, 0, 20, 0)
+  eq(c.ent.castEnd[c1], 0, "a stun cancels the cast")
+  Sim.Effect.applyControl(c, c2, 0, 0, 20, 0, 0)
+  check(c.ent.castEnd[c2] > 0, "a root does not")
+  Sim.Effect.applyControl(c, lich, 0, 0, 0, 20, D.TAG_SPELL + D.TAG_ULT)
+  check(c.ent.castEnd[lich] > 0, "an ultimate never stops a boss")
+  Sim.Effect.applyControl(c, lich, 0, 0, 20, 0, 0)
+  eq(c.ent.castEnd[lich], 0, "a root cancels a boss's cast")
+  eq(c.ent.rootUntil[lich], 0, "without rooting it")
+
+  -- A healer casts only when someone in range is hurt, and heals the most
+  -- hurt, up to its maximum.
+  local h = fxRun("FXCAST")
+  local mender = park(h, 6, 20, 0)
+  act(h, 1)
+  eq(h.ent.castEnd[mender], 0, "nobody hurt: no heal")
+  local x = park(h, 1, 30, 0)
+  local y = park(h, 1, 35, 0)
+  local far = park(h, 1, 20, 40)
+  h.ent.hp[x], h.ent.hp[y], h.ent.hp[far] = 200, 100, 10
+  act(h, 1)
+  check(h.ent.castEnd[mender] > 0, "heal cast started")
+  act(h, 30)
+  eq(h.ent.hp[y], 300, "the most hurt in range, capped at its maximum")
+  eq(h.ent.hp[x], 200, "one heal per cast")
+  eq(h.ent.hp[far], 10, "out of range")
+end)
+
+test("triggers: echoes, extra attacks, chance draws and the depth cap", function()
+  local w = fxRun("FXECHO")
+  local s = park(w, 1, 30, 0)
+  w.ent.hp[s] = 100000
+  local _, hits = fireOnce(w, 1)
+  eq(#hits, 1, "the cast hits once now")
+  eq(w.delay.n, 1, "one echo waits")
+  eq(w.delay.at[1], w.tick + 10, "ten ticks later")
+  w.tick = w.tick + 9
+  eq(#hitsOf(w, function() Sim.Trigger.runDelays(w) end), 0, "not before its tick")
+  w.tick = w.tick + 1
+  local echo = hitsOf(w, function() Sim.Trigger.runDelays(w) end)
+  eq(#echo, 1, "the echo hits")
+  eq(echo[1].amount, 50, "at half power")
+  eq(w.delay.n, 0, "an echo does not echo")
+  fireOnce(w, 1)
+  Sim.Effect.damage(w, w.towerSlot, s, 1000000, 0)
+  w.tick = w.tick + 10
+  eq(#hitsOf(w, function() Sim.Trigger.runDelays(w) end), 0, "an echo on a dead target fizzles")
+  eq(w.delay.n, 0, "and is gone")
+
+  local f = fxRun("FXWIND")
+  local e = park(f, 1, 30, 0)
+  f.ent.hp[e] = 100000
+  local rng = fp(f.rng.s)
+  local _, h1 = fireOnce(f, 10)
+  eq(#h1, 3, "a swing and two extra attacks")
+  for i = 1, 3 do eq(h1[i].amount, 100, "full power") end
+  eq(f.trigReady[1], f.tick + 60, "internal cooldown")
+  eq(#select(2, fireOnce(f, 10)), 1, "none during the internal cooldown")
+  f.tick = f.tick + 60
+  eq(#select(2, fireOnce(f, 10)), 3, "extra attacks again")
+  eq(fp(f.rng.s), rng, "certain triggers and no crit chance draw nothing")
+  local half = fxRun("FXWINDHALF")
+  park(half, 1, 30, 0)
+  rng = fp(half.rng.s)
+  fireOnce(half, 10)
+  check(fp(half.rng.s) ~= rng, "a 50% trigger draws")
+
+  local d = fxRun("FXDEPTH")
+  local de = park(d, 1, 30, 0)
+  d.ent.hp[de] = 100000
+  eq(#select(2, fireOnce(d, 1)), 1 + D.TRIGGER_DEPTH, "triggers stop at the depth cap")
+  eq(d.cache.trq.n, 0, "the queue is empty after a firing")
+end)
+
+test("triggers: counters, resets, keep buffs and zaps", function()
+  local m = fxRun("FXMAEL")
+  local s = park(m, 1, 30, 0)
+  World.rebuildGrid(m)
+  local passive = 0
+  for _ = 1, 200 do
+    m.ent.hp[s] = 100000
+    Sim.Abil.run(m)
+    Sim.drainEvents(m, function(kind, a, b, x, y, v) if kind == "shot" and v == 11 then passive = passive + 1 end end)
+    m.tick = m.tick + 1
+  end
+  eq(passive, 2, "ten swings fill Maelstrom twice; the passive fires only then")
+  eq(m.ctr.value[1], 0, "emptied at its cap")
+  Sim.Buff.gain(m, 1, 2)
+  m.tick = m.tick + 199
+  Sim.Buff.run(m)
+  eq(m.ctr.value[1], 2, "kept until it decays")
+  m.tick = m.tick + 1
+  Sim.Buff.run(m)
+  eq(m.ctr.value[1], 0, "decays 200 ticks after the last gain")
+
+  local r = fxRun("FXSURGE")
+  local rs = park(r, 1, 30, 0)
+  r.ent.hp[rs] = 100000
+  local lb = abilityRow(r, 4)
+  r.abl.acc[lb] = 500000
+  fireOnce(r, 3)
+  r.tick = r.tick + 19
+  Sim.Status.run(r)
+  eq(r.abl.acc[lb], 500000, "no tick yet")
+  r.tick = r.tick + 1
+  Sim.Status.run(r)
+  eq(r.abl.acc[lb], 0, "a Flame Shock tick resets Lava Burst")
+
+  local b = fxRun("FXBUFF")
+  check(not fireOnce(b, 13), "no buff with nobody to fight")
+  local bs = park(b, 1, 30, 0)
+  b.ent.hp[bs] = 100000
+  local swing = D.TAG_MELEE + D.TAG_SWING
+  local _, hb = fireOnce(b, 10)
+  eq(hb[1].crit, 1, "a certain melee crit")
+  local fr = buffRow(b, 2)
+  check(fr > 0, "a melee crit grants Flurry")
+  eq(b.buf.charges[fr], 3, "three charges, none spent by the swing that granted it")
+  eq(Sim.Mods.rate(b, swing, D.PHYSICAL), 13000, "Flurry: +30% melee haste")
+  Sim.Buff.consume(b, swing)
+  Sim.Buff.consume(b, D.TAG_SPELL)
+  eq(b.buf.charges[fr], 2, "a swing spends a charge, a spell does not")
+  Sim.Buff.consume(b, swing)
+  Sim.Buff.consume(b, swing)
+  eq(buffRow(b, 2), 0, "the last charge ends it")
+  eq(Sim.Mods.rate(b, swing, D.PHYSICAL), 10000, "and its haste")
+  local boss = park(b, 4, -30, 0)
+  b.ent.hp[boss] = 1000000
+  check(fireOnce(b, 13), "the buff ability fires")
+  local ar = buffRow(b, 1)
+  check(ar > 0, "Ascendance is up")
+  local _, hn = fireOnce(b, 10)
+  eq(hn[1].tgt, idOf(b, bs), "the swing hits the swarm")
+  eq(hn[1].amount, 300, "100 x 2 with the buff x 1.5 crit")
+  local hboss = hitsOf(b, function() Sim.Abil.fireAt(b, abilityRow(b, 10), boss, D.BP, 0, 0) end)
+  eq(hboss[1].amount, Sim.Effect.reduce(187, 40, 100), "a boss gets a quarter of the bonus: 125 x 1.5, armor 40")
+  b.tick = b.buf.endAt[ar]
+  Sim.Buff.run(b)
+  eq(buffRow(b, 1), 0, "the buff ends")
+
+  local z = fxRun("FXSHIELD")
+  eq(z.ctr.value[2], 3, "orbs start full")
+  local zs = park(z, 1, 10, 0)
+  local ranged = park(z, 3, 40, 0)
+  local t0 = z.tick
+  act(z, 1)
+  eq(z.ent.hp[zs], 250, "a melee hit taken zaps the attacker")
+  eq(z.ent.hp[ranged], 3000, "a ranged hit does not")
+  eq(z.ctr.value[2], 2, "one orb spent")
+  act(z, 40)
+  eq(z.ent.hp[zs], 150, "two more zaps")
+  eq(z.ctr.value[2], 0, "orbs used up")
+  act(z, 20)
+  eq(z.ent.hp[zs], 150, "no orb, no zap")
+  z.tick = t0 + 139
+  Sim.Buff.run(z)
+  eq(z.ctr.value[2], 0, "not refilled yet")
+  z.tick = t0 + 140
+  Sim.Buff.run(z)
+  eq(z.ctr.value[2], 3, "refilled 100 ticks after the last orb")
+end)
+
+test("triggers: a full run with every trigger is deterministic and restores exactly", function()
+  local a = fxRun("FXTRIG", 5)
+  while a.status == "running" and a.tick < RUN_LIMIT do Sim.step(a) end
+  local b = fxRun("FXTRIG", 5)
+  while b.status == "running" and b.tick < RUN_LIMIT do Sim.step(b) end
+  eq(Sim.hash(a), Sim.hash(b), "same seed, same run")
+  check(a.status == "won" or a.status == "lost", "the run ends: " .. a.status)
+  io.write(("     trigger run: status=%s ticks=%d\n"):format(a.status, a.tick))
+
+  local seen, hashes, snaps = {}, {}, {}
+  local cover = { delay = false, buff = false, cast = false }
+  local w = fxRun("FXTRIG", 6)
+  while w.status == "running" and w.tick < RUN_LIMIT do
+    if w.tick % 53 == 17 then
+      snaps[w.tick] = Sim.snapshot(w)
+      if w.delay.n > 0 then cover.delay = true end
+      for r = 1, World.BUF_MAX do if w.buf.state[r] ~= 0 then cover.buff = true end end
+      for i = 1, w.ent.orderN do if w.ent.castEnd[w.ent.order[i]] > 0 then cover.cast = true end end
+    end
+    Sim.step(w)
+    eq(w.cache.trq.n + w.cache.depth + w.cache.echo, 0, "trigger state between ticks")
+    if w.tick % 10 == 0 or w.status ~= "running" then hashes[w.tick] = Sim.hash(w) end
+    Sim.drainEvents(w, function(kind) seen[kind] = true end)
+  end
+  for _, k in ipairs({ "castStart", "cast", "castStop", "interrupt", "heal", "buff" }) do
+    check(seen[k], "event " .. k)
+  end
+  for k, v in pairs(cover) do check(v, "a snapshot with a pending " .. k) end
+  local restores = 0
+  for t, str in pairs(snaps) do
+    local back = assert(Sim.restore(str))
+    eq(Sim.snapshot(back), str, "re-snapshot at " .. t)
+    local stop = t + 120
+    while back.status == "running" and back.tick < stop do
+      Sim.step(back)
+      local h = hashes[back.tick]
+      if h then eq(Sim.hash(back), h, "restored at " .. t .. ", tick " .. back.tick) end
+    end
+    restores = restores + 1
+  end
+  check(restores >= 10, "restores: " .. restores)
+  local mid = fxRun("FXTRIG", 6)
+  while mid.tick < 900 do Sim.step(mid) end
+  local ok, where = sameWorld(mid, assert(Sim.restore(Sim.snapshot(mid))))
+  check(ok, "restored world differs: " .. tostring(where))
+
+  local v = fxRun("FXECHO")
+  v.delay.n, v.delay.row[1], v.delay.at[1] = 1, 40, 5
+  local _, err = Sim.restore(Sim.snapshot(v))
+  eq(err, "snapshot delayed ability out of range", "a delay on a missing row")
+  v.delay.n, v.delay.row[1], v.delay.at[1] = 0, 0, 0
+  v.ctr.value[1] = 9
+  _, err = Sim.restore(Sim.snapshot(v))
+  eq(err, "snapshot counter out of range", "a counter over its cap")
+end)
+
 ---------------------------------------------------------------------------
 -- Allocation and budget
 
@@ -1512,6 +1873,15 @@ test("step() allocates no memory with every effect primitive", function()
     for _ = 1, 400 do if busy.status == "running" then Sim.step(busy) end end
   end)
   check(kb == 0, ("step allocated %.3f KB with every primitive"):format(kb))
+end)
+
+test("step() allocates no memory with every trigger", function()
+  local busy = fxRun("FXTRIG", 6)
+  while busy.tick < 900 do Sim.step(busy) end
+  local kb = allocatedKB(function()
+    for _ = 1, 600 do if busy.status == "running" then Sim.step(busy) end end
+  end)
+  check(kb == 0, ("step allocated %.3f KB with every trigger"):format(kb))
 end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()

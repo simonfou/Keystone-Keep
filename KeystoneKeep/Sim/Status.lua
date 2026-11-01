@@ -2,11 +2,15 @@ local addonName, ns = ...
 
 -- Statuses on enemies over time: damage-over-time ticks and expiry. Each
 -- entity keeps stDue, the next tick one of its statuses ticks or ends, so an
--- entity with nothing due costs one compare. Ticks never crit.
+-- entity with nothing due costs one compare. Ticks never crit. Each tick
+-- queues the damage-over-time triggers, which run once the entity's due
+-- statuses are done.
 
 local Sim = ns.Sim
 local World = Sim.World
+local Defs = Sim.Defs
 local Effect = Sim.Effect
+local Trigger = Sim.Trigger
 
 local Status = {}
 Sim.Status = Status
@@ -27,7 +31,9 @@ local function runSlot(world, s, tick)
       local nextAt = stNext[k]
       if sp.period > 0 and nextAt <= tick and nextAt <= stEnd[k] then
         stNext[k] = nextAt + sp.period
-        if stValue[k] > 0 and Effect.damage(world, src, s, stValue[k], 0) then return false end
+        local died = stValue[k] > 0 and Effect.damage(world, src, s, stValue[k], 0)
+        Trigger.emit(world, Defs.ON_DOT, 0, p, s)
+        if died then return false end
       end
       if stEnd[k] <= tick then
         stSpec[k] = 0
@@ -55,6 +61,7 @@ function Status.run(world)
     local due = stDue[s]
     if due > 0 and due <= tick and alive[s] then
       runSlot(world, s, tick)
+      Trigger.drain(world)
       if world.status ~= "running" then return end
     end
   end

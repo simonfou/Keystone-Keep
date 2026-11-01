@@ -97,10 +97,20 @@ local function statusIndex(spec, id)
   return p
 end
 
+local function refIndex(index, id, what)
+  if id == 0 then return 0 end
+  local i = index[id]
+  if not i then error("content names an unknown " .. what, 0) end
+  return i
+end
+
 local function compileAbility(spec, t)
   local as = {
     id = t.id,
-    act = need(t, "act", Defs.ACT_STRIKE, Defs.ACT_FIELD),
+    act = need(t, "act", Defs.ACT_STRIKE, Defs.ACT_BUFF),
+    passive = opt(t, "passive", 0, 1, 0),
+    lockTicks = opt(t, "lockTicks", 0, 100000, 0),
+    buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
     cd = need(t, "cd", 1, 100000),
     range = opt(t, "range", 0, 140, 0) * SUB,
     minRange = opt(t, "minRange", 0, 140, 0) * SUB,
@@ -123,6 +133,7 @@ local function compileAbility(spec, t)
     selN = 0, selFilter = {}, selScore = {}, selParam = {},
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
+  if as.act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   local n = listCount(t.sel)
   if (as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN) and n == 0 then
     error("a targeted ability needs a selector", 0)
@@ -155,6 +166,66 @@ local function compileMods(list)
   return mods, n
 end
 
+local function compileBuff(t)
+  local b = {
+    id = t.id,
+    duration = need(t, "duration", 1, 1000000),
+    charges = opt(t, "charges", 0, 1000, 0),
+    consumeTag = opt(t, "consumeTag", 0, 1048576, 0),
+    bossBp = opt(t, "bossBp", 0, 10000, 0),
+  }
+  b.mods, b.modN = compileMods(t.mods)
+  return b
+end
+
+local function compileCounter(t)
+  local c = {
+    id = t.id,
+    cap = need(t, "cap", 1, 1000),
+    start = opt(t, "start", 0, 1000, 0),
+    decay = opt(t, "decay", 0, 100000, 0),
+    refill = opt(t, "refill", 0, 100000, 0),
+  }
+  if c.start > c.cap then error("a counter starts above its cap", 0) end
+  return c
+end
+
+local function compileTrigger(spec, t)
+  local g = {
+    on = need(t, "on", 1, Defs.ON_EVENTS),
+    tag = opt(t, "tag", 0, 1048576, 0),
+    ability = refIndex(spec.abilityIndex, opt(t, "ability", 0, MAX_ID, 0), "ability"),
+    status = refIndex(spec.statusIndex, opt(t, "status", 0, MAX_ID, 0), "status"),
+    chance = opt(t, "chance", 0, 10000, 10000),
+    icd = opt(t, "icd", 0, 100000, 0),
+    noEcho = opt(t, "noEcho", 0, 1, 0),
+    effect = need(t, "effect", 1, Defs.EFFECTS),
+    a = opt(t, "a", 0, MAX_ID, 0),
+    b = opt(t, "b", 0, MAX_ID, 0),
+    c = opt(t, "c", 0, MAX_ID, 0),
+  }
+  local e = g.effect
+  if e == Defs.EFF_EXTRA then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.b < 1 or g.b > 8 then error("extra attacks: 1 to 8", 0) end
+  elseif e == Defs.EFF_COUNTER then
+    g.a = refIndex(spec.counterIndex, g.a, "counter")
+    g.c = refIndex(spec.abilityIndex, g.c, "ability")
+    if g.a == 0 then error("a counter effect needs a counter", 0) end
+  elseif e == Defs.EFF_RESET then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.a == 0 then error("a reset needs an ability", 0) end
+  elseif e == Defs.EFF_BUFF then
+    g.a = refIndex(spec.buffIndex, g.a, "buff")
+    if g.a == 0 then error("a buff effect needs a buff", 0) end
+  elseif e == Defs.EFF_ZAP then
+    g.a = refIndex(spec.counterIndex, g.a, "counter")
+    g.b = refIndex(spec.abilityIndex, g.b, "ability")
+    if g.a == 0 or g.b == 0 then error("a zap needs a counter and an ability", 0) end
+  end
+  return g
+end
+
 -- Converts content into a read-only spec.
 function Sim.compile(content)
   local spec = { hash = Sim.contentHash(content) }
@@ -167,6 +238,17 @@ function Sim.compile(content)
   spec.statusIndex = indexById(content.statuses, spec.statusN, "status")
   spec.statuses = {}
   for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
+
+  spec.buffN = listCount(content.buffs)
+  spec.buffIndex = indexById(content.buffs, spec.buffN, "buff")
+  spec.buffs = {}
+  for i = 1, spec.buffN do spec.buffs[i] = compileBuff(content.buffs[i]) end
+
+  spec.counterN = listCount(content.counters)
+  if spec.counterN > World.CTR_MAX then error("too many counters", 0) end
+  spec.counterIndex = indexById(content.counters, spec.counterN, "counter")
+  spec.counters = {}
+  for i = 1, spec.counterN do spec.counters[i] = compileCounter(content.counters[i]) end
 
   spec.abilityN = listCount(content.abilities)
   spec.abilityIndex = indexById(content.abilities, spec.abilityN, "ability")
@@ -186,6 +268,10 @@ function Sim.compile(content)
   }
   spec.tower.mods, spec.tower.modN = compileMods(t.mods)
   if spec.tower.abilityN == 0 then error("the tower needs a base attack", 0) end
+  spec.tower.triggerN = listCount(t.triggers)
+  if spec.tower.triggerN > World.TRIG_MAX then error("too many triggers", 0) end
+  spec.tower.triggers = {}
+  for i = 1, spec.tower.triggerN do spec.tower.triggers[i] = compileTrigger(spec, t.triggers[i]) end
   for i = 1, spec.tower.abilityN do
     local a = spec.abilityIndex[t.abilities[i]]
     if not a then error("the tower names an unknown ability", 0) end
@@ -208,7 +294,16 @@ function Sim.compile(content)
       cooldown = need(e, "cooldown", 1, 100000),
       range = need(e, "range", 0, 140) * SUB,
       flags = opt(e, "flags", 0, Defs.FLAG_ELITE + Defs.FLAG_BOSS, 0),
+      castKind = opt(e, "castKind", 0, Defs.CAST_HEAL, 0),
+      castTicks = opt(e, "castTicks", 0, 100000, 0),
+      castEvery = opt(e, "castEvery", 0, 100000, 0),
+      castPower = opt(e, "castPower", 0, 1000000, 0),
+      castRange = opt(e, "castRange", 0, 140, 0) * SUB,
     }
+    if es.castKind > 0 and (es.castTicks < 1 or es.castEvery < 1 or es.castPower < 1) then
+      error("a caster needs a cast time, a cast cooldown and a power", 0)
+    end
+    if es.castKind == Defs.CAST_HEAL and es.castRange < 1 then error("a healer needs a cast range", 0) end
     if es.range > reach then error("an enemy outranges the tower", 0) end
     if es.kind == spec.tower.kind then error("duplicate content kind", 0) end
     for j = 1, i - 1 do

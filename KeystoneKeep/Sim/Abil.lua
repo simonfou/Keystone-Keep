@@ -5,7 +5,7 @@ local addonName, ns = ...
 -- Each tick the accumulator drops by the owner's rate (10000 plus haste);
 -- the ability is ready at 0 or below, and firing adds cooldown x 10000, so
 -- the overshoot carries over and haste stays exact. A ready ability with no
--- target waits.
+-- target waits. A passive row never fires on its own: only triggers fire it.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -14,6 +14,8 @@ local Defs = Sim.Defs
 local Mods = Sim.Mods
 local Target = Sim.Target
 local Effect = Sim.Effect
+local Buff = Sim.Buff
+local Trigger = Sim.Trigger
 local bp = Int.bp
 
 local Abil = {}
@@ -72,24 +74,29 @@ local function radiusOf(world, as)
   return bp(as.radius, BP + add)
 end
 
-local function fireStrike(world, r, as, o, ox, oy)
-  local tgt = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as))
-  if tgt == 0 then return false end
+-- Each act below fires row r of spec as, owned by slot o at (ox, oy).
+-- tgt is a forced first target (0: use the selector) and power scales the
+-- ability's damage. Each returns whether it fired, then its first target
+-- (0 for an area, a field or a buff).
+
+local function fireStrike(world, r, as, o, ox, oy, tgt, power)
+  if tgt == 0 then tgt = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
+  if tgt == 0 then return false, 0 end
   local ent = world.ent
-  local ctx = Effect.prepare(world, r, BP)
+  local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "shot", ent.id[o], ent.id[tgt], ox, oy, as.id)
   Effect.strike(world, ctx, tgt)
-  return true
+  return true, tgt
 end
 
--- A first target from the selector, then up to jumps - 1 bounces, each to
--- the nearest enemy not hit yet within jumpRange of the last target, each
--- falloff bp weaker than the hit before it.
-local function fireChain(world, r, as, o, ox, oy)
-  local first = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as))
-  if first == 0 then return false end
+-- A first target, then up to jumps - 1 bounces, each to the nearest enemy
+-- not hit yet within jumpRange of the last target, each falloff bp weaker
+-- than the hit before it.
+local function fireChain(world, r, as, o, ox, oy, first, power)
+  if first == 0 then first = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
+  if first == 0 then return false, 0 end
   local ent = world.ent
-  local ctx = Effect.prepare(world, r, BP)
+  local ctx = Effect.prepare(world, r, power)
   local chain = world.cache.chain
   World.pushEvent(world, "shot", ent.id[o], ent.id[first], ox, oy, as.id)
   Effect.strike(world, ctx, first)
@@ -100,39 +107,82 @@ local function fireChain(world, r, as, o, ox, oy)
     if nxt == 0 then break end
     World.pushEvent(world, "arc", ent.id[last], ent.id[nxt], ent.x[last], ent.y[last], as.id)
     ctx.base = bp(ctx.base, BP - as.falloff)
+    ctx.bossBase = bp(ctx.bossBase, BP - as.falloff)
     Effect.strike(world, ctx, nxt)
     chain[j] = nxt
     last = nxt
   end
   for j = 1, as.jumps do chain[j] = 0 end
-  return true
+  return true, first
 end
 
 -- Every enemy within the radius of the owner, up to the cap. Waits while
 -- nobody is in the area.
-local function fireArea(world, r, as, o, ox, oy)
+local function fireArea(world, r, as, o, ox, oy, tgt, power)
   local out = world.cache.sel
   local radius = radiusOf(world, as)
   local n = Target.within(world, ox, oy, radius, as.cap, Defs.F_ANY, 0, out)
-  if n == 0 then return false end
-  local ctx = Effect.prepare(world, r, BP)
+  if n == 0 then return false, 0 end
+  local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", world.ent.id[o], as.id, ox, oy, radius)
   for i = 1, n do Effect.strike(world, ctx, out[i]) end
-  return true
+  return true, 0
 end
 
 -- Every live enemy, in spawn order.
-local function fireField(world, r, as, o, ox, oy)
-  if world.enemyCount == 0 then return false end
+local function fireField(world, r, as, o, ox, oy, tgt, power)
+  if world.enemyCount == 0 then return false, 0 end
   local ent = world.ent
-  local ctx = Effect.prepare(world, r, BP)
+  local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", ent.id[o], as.id, ox, oy, 0)
   local order, alive, team = ent.order, ent.alive, ent.team
   for i = 1, ent.orderN do
     local s = order[i]
     if alive[s] and team[s] == World.TEAM_ENEMY then Effect.strike(world, ctx, s) end
   end
-  return true
+  return true, 0
+end
+
+-- The casting enemy within range of (x, y) whose cast ends first, ties by
+-- lower id; 0 when nobody in range casts.
+local function castingTarget(world, x, y, range)
+  local ent = world.ent
+  local order, alive, castEnd, id = ent.order, ent.alive, ent.castEnd, ent.id
+  local r2 = range * range
+  local best, bestEnd, bestId = 0, 0, 0
+  for i = 1, ent.orderN do
+    local s = order[i]
+    local e = castEnd[s]
+    if e > 0 and alive[s] then
+      local dx, dy = ent.x[s] - x, ent.y[s] - y
+      if dx * dx + dy * dy <= r2 and (best == 0 or e < bestEnd or (e == bestEnd and id[s] < bestId)) then
+        best, bestEnd, bestId = s, e, id[s]
+      end
+    end
+  end
+  return best
+end
+
+-- Cancels the cast that ends first, locks the caster out, then hits it.
+local function fireInterrupt(world, r, as, o, ox, oy, tgt, power)
+  if tgt == 0 then tgt = castingTarget(world, ox, oy, rangeOf(world, as)) end
+  if tgt == 0 then return false, 0 end
+  local ent = world.ent
+  local ctx = Effect.prepare(world, r, power)
+  World.pushEvent(world, "shot", ent.id[o], ent.id[tgt], ox, oy, as.id)
+  if Effect.interruptCast(world, tgt, as.lockTicks) then
+    World.pushEvent(world, "interrupt", ent.id[o], ent.id[tgt], ent.x[tgt], ent.y[tgt], as.id)
+  end
+  Effect.strike(world, ctx, tgt)
+  return true, tgt
+end
+
+-- A keep buff, only while an enemy is alive.
+local function fireBuff(world, r, as, o, ox, oy, tgt, power)
+  if world.enemyCount == 0 then return false, 0 end
+  World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
+  Buff.apply(world, as.buff)
+  return true, 0
 end
 
 local FIRE = {
@@ -140,35 +190,57 @@ local FIRE = {
   [Defs.ACT_CHAIN] = fireChain,
   [Defs.ACT_AREA] = fireArea,
   [Defs.ACT_FIELD] = fireField,
+  [Defs.ACT_INTERRUPT] = fireInterrupt,
+  [Defs.ACT_BUFF] = fireBuff,
 }
 
--- Fires row r now if it has a target. Returns true if it fired.
-function Abil.fire(world, r)
+-- Fires row r with a forced target (0: the selector), power in bp, as an
+-- echo or not, at a trigger depth. Then queues the cast triggers aimed at
+-- its first target, spends buff charges and drains the trigger queue.
+-- Returns true if it fired.
+function Abil.fireAt(world, r, tgt, power, echo, depth)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
   local o = abl.owner[r]
   local ent = world.ent
-  return FIRE[as.act](world, r, as, o, ent.x[o], ent.y[o])
+  local cache = world.cache
+  cache.echo = echo
+  cache.depth = depth
+  local fired, first = FIRE[as.act](world, r, as, o, ent.x[o], ent.y[o], tgt, power)
+  if fired then
+    Trigger.emit(world, Defs.ON_CAST, r, 0, first)
+    Buff.consume(world, as.tags)
+  end
+  cache.echo = 0
+  cache.depth = 0
+  Trigger.drain(world)
+  return fired
+end
+
+-- Fires row r now if it has a target. Returns true if it fired.
+function Abil.fire(world, r)
+  return Abil.fireAt(world, r, 0, BP, 0, 0)
 end
 
 -- Ticks every active row in row order and fires the ready ones.
 function Abil.run(world)
-  if world.cache.dirty then Abil.refresh(world) end
+  local cache = world.cache
   local abl, ent = world.abl, world.ent
   local state, owner, ownerId, acc = abl.state, abl.owner, abl.ownerId, abl.acc
-  local haste = world.cache.haste
   local specs = world.spec.abilities
   local alive, id = ent.alive, ent.id
   for r = 1, abl.n do
+    if cache.dirty then Abil.refresh(world) end
     if state[r] == World.ABL_ACTIVE then
       local o = owner[r]
-      if alive[o] and id[o] == ownerId[r] then
+      local as = specs[abl.spec[r]]
+      if as.passive == 0 and alive[o] and id[o] == ownerId[r] then
         local a = acc[r]
-        if a > 0 then a = a - haste[r] end
-        if a <= 0 and Abil.fire(world, r) then
-          a = a + specs[abl.spec[r]].cd * BP
-        end
+        if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
+        if a <= 0 and Abil.fire(world, r) then
+          acc[r] = acc[r] + as.cd * BP
+        end
         if world.status ~= "running" then return end
       end
     end

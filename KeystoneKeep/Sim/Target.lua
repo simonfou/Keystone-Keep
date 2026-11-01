@@ -57,6 +57,7 @@ Target.passes = passes
 -- Returns the slot, or 0.
 function Target.nearest(world, x, y, rMin, rMax, filter, param, skip, skipN)
   local ent, grid = world.ent, world.grid
+  if grid.stale then World.rebuildGrid(world) end
   local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
   local start, items = grid.start, grid.items
   local ex, ey, eid, alive = ent.x, ent.y, ent.id, ent.alive
@@ -112,6 +113,7 @@ end
 -- within a cell. Returns n.
 function Target.within(world, x, y, radius, cap, filter, param, out)
   local ent, grid = world.ent, world.grid
+  if grid.stale then World.rebuildGrid(world) end
   local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
   local start, items = grid.start, grid.items
   local ex, ey, alive = ent.x, ent.y, ent.alive

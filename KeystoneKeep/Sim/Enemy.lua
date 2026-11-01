@@ -4,23 +4,87 @@ local addonName, ns = ...
 -- distance and attacks the tower on its cooldown. A stunned enemy does
 -- nothing; a rooted one cannot move but still attacks once in place; a slow
 -- scales its speed.
+--
+-- A caster in position starts a cast instead of attacking when its cast
+-- cooldown is over and it is not locked out. While it casts it neither
+-- moves nor attacks; the cast resolves castTicks later unless something
+-- cancels it (Effect.interruptCast). A bolt hits the tower; a heal restores
+-- the most hurt enemy within castRange, and a healer with nobody hurt in
+-- range attacks instead. Enemy actions never read the grid.
 
 local Sim = ns.Sim
 local Int = Sim.Int
 local World = Sim.World
+local Defs = Sim.Defs
 local Effect = Sim.Effect
+local Trigger = Sim.Trigger
 local floorDiv = Int.floorDiv
 local bp = Int.bp
 
 local Enemy = {}
 Sim.Enemy = Enemy
 
--- Walks every live enemy in spawn order: move toward the tower, then attack
--- once in position. Stops as soon as the tower dies.
+-- The enemy within range of slot s with the lowest health share, ties by
+-- spawn order, s included; 0 when nobody in range is hurt.
+local function mostHurt(world, s, range)
+  local ent = world.ent
+  local order, alive, team, hp, maxHp = ent.order, ent.alive, ent.team, ent.hp, ent.maxHp
+  local x, y = ent.x[s], ent.y[s]
+  local r2 = range * range
+  local best, bestShare = 0, Defs.BP
+  for i = 1, ent.orderN do
+    local o = order[i]
+    if alive[o] and team[o] == World.TEAM_ENEMY and hp[o] < maxHp[o] then
+      local dx, dy = ent.x[o] - x, ent.y[o] - y
+      if dx * dx + dy * dy <= r2 then
+        local share = floorDiv(hp[o] * Defs.BP, maxHp[o])
+        if share < bestShare then best, bestShare = o, share end
+      end
+    end
+  end
+  return best
+end
+
+-- Resolves the cast of slot s. Returns true if the tower died.
+local function resolveCast(world, s, es)
+  local ent = world.ent
+  ent.castEnd[s] = 0
+  ent.castCd[s] = es.castEvery
+  if es.castKind == Defs.CAST_BOLT then
+    local t = world.towerSlot
+    World.pushEvent(world, "cast", ent.id[s], ent.id[t], ent.x[s], ent.y[s], es.castKind)
+    return Effect.damage(world, s, t, es.castPower, 0)
+  end
+  local h = mostHurt(world, s, es.castRange)
+  if h > 0 then
+    World.pushEvent(world, "cast", ent.id[s], ent.id[h], ent.x[s], ent.y[s], es.castKind)
+    local before = ent.hp[h]
+    local hp = before + es.castPower
+    if hp > ent.maxHp[h] then hp = ent.maxHp[h] end
+    ent.hp[h] = hp
+    World.pushEvent(world, "heal", ent.id[s], ent.id[h], ent.x[h], ent.y[h], hp - before)
+  end
+  return false
+end
+
+-- Whether slot s, in position, starts a cast now.
+local function startsCast(world, s, es, tick)
+  local ent = world.ent
+  if es.castKind == 0 or ent.castCd[s] > 0 or ent.lockUntil[s] > tick then return false end
+  if es.castKind == Defs.CAST_HEAL and mostHurt(world, s, es.castRange) == 0 then return false end
+  return true
+end
+
+-- Walks every live enemy in spawn order: finish or hold a cast, else move
+-- toward the tower, then cast or attack once in position. A melee hit on
+-- the tower runs the hit-taken triggers at once. Stops as soon as the tower
+-- dies.
 function Enemy.act(world)
   local ent = world.ent
+  local specs = world.spec.enemies
   local order, alive, team = ent.order, ent.alive, ent.team
   local dist, stop, speed, dir, cd = ent.dist, ent.stop, ent.speed, ent.dir, ent.cd
+  local castEnd, castCd = ent.castEnd, ent.castCd
   local ex, ey = ent.x, ent.y
   local stunUntil, rootUntil, slowUntil, slowBp = ent.stunUntil, ent.rootUntil, ent.slowUntil, ent.slowBp
   local UX, UY, UNIT = Int.UX, Int.UY, Int.UNIT
@@ -30,27 +94,44 @@ function Enemy.act(world)
   for i = 1, ent.orderN do
     local slot = order[i]
     if alive[slot] and team[slot] == World.TEAM_ENEMY and stunUntil[slot] <= tick then
-      local d = dist[slot]
-      if d > stop[slot] and rootUntil[slot] <= tick then
-        local sp = speed[slot]
-        if slowUntil[slot] > tick then sp = bp(sp, 10000 - slowBp[slot]) end
-        d = d - sp
-        if d < stop[slot] then d = stop[slot] end
-        dist[slot] = d
-        local k = dir[slot] + 1
-        ex[slot] = tx + floorDiv(UX[k] * d, UNIT)
-        ey[slot] = ty + floorDiv(UY[k] * d, UNIT)
-      end
-      if d <= stop[slot] then
-        local c = cd[slot]
-        if c > 0 then
-          cd[slot] = c - 1
-        else
-          if ent.range[slot] > 0 then
-            World.pushEvent(world, "shot", ent.id[slot], ent.id[t], ex[slot], ey[slot], 0)
+      local ce = castEnd[slot]
+      if ce > 0 then
+        if ce <= tick and resolveCast(world, slot, specs[ent.spec[slot]]) then return end
+      else
+        if castCd[slot] > 0 then castCd[slot] = castCd[slot] - 1 end
+        local d = dist[slot]
+        if d > stop[slot] and rootUntil[slot] <= tick then
+          local sp = speed[slot]
+          if slowUntil[slot] > tick then sp = bp(sp, Defs.BP - slowBp[slot]) end
+          d = d - sp
+          if d < stop[slot] then d = stop[slot] end
+          dist[slot] = d
+          local k = dir[slot] + 1
+          ex[slot] = tx + floorDiv(UX[k] * d, UNIT)
+          ey[slot] = ty + floorDiv(UY[k] * d, UNIT)
+        end
+        if d <= stop[slot] then
+          local es = specs[ent.spec[slot]]
+          if startsCast(world, slot, es, tick) then
+            castEnd[slot] = tick + es.castTicks
+            World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
+          else
+            local c = cd[slot]
+            if c > 0 then
+              cd[slot] = c - 1
+            else
+              local melee = ent.range[slot] == 0
+              if not melee then
+                World.pushEvent(world, "shot", ent.id[slot], ent.id[t], ex[slot], ey[slot], 0)
+              end
+              cd[slot] = ent.cooldown[slot] - 1
+              if Effect.damage(world, slot, t, ent.damage[slot], 0) then return end
+              if melee then
+                Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot)
+                Trigger.drain(world)
+              end
+            end
           end
-          cd[slot] = ent.cooldown[slot] - 1
-          if Effect.damage(world, slot, t, ent.damage[slot], 0) then return end
         end
       end
     end

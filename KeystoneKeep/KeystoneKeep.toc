@@ -19,6 +19,8 @@ Sim\Defs.lua
 Sim\World.lua
 Sim\Target.lua
 Sim\Mods.lua
+Sim\Buff.lua
+Sim\Trigger.lua
 Sim\Effect.lua
 Sim\Status.lua
 Sim\Abil.lua

@@ -28,3 +28,12 @@ inside the addon.
   selectors, chains, areas and field-wide hits; statuses with damage over
   time and marks; slows, roots and stuns with an immunity window and boss
   rules; separate random streams for crits and procs.
+- Triggers and enemy casts (simulation rules 3, save format 3): enemies that
+  cast bolts at the keep or heal each other, and a built-in interrupt that
+  locks the caster out; triggers on hit, crit, kill, cast, damage-over-time
+  tick and hit taken, run in order after the action that caused them, with
+  chances, internal cooldowns and a depth cap; delayed echoes, extra
+  attacks, cooldown resets, counters that fire an ability at their cap, and
+  zaps that spend a counter; keep buffs with modifiers, charges and a boss
+  share of their bonus. The enemy grid is rebuilt only when a query needs
+  it.

@@ -16,6 +16,7 @@ local Int = Sim.Int
 local Rng = Sim.Rng
 local World = Sim.World
 local Step = Sim.Step
+local Defs = Sim.Defs
 local floorDiv = Int.floorDiv
 local byte, char, len, sub = string.byte, string.char, string.len, string.sub
 local concat = table.concat
@@ -235,6 +236,36 @@ local function codec(w, sink)
     end
   end
 
+  local buf, bf = w.buf, World.BUF_FIELDS
+  for r = 1, World.BUF_MAX do
+    local state = sink:int(buf.state[r])
+    buf.state[r] = state
+    if state ~= 0 then
+      for f = 2, World.BUF_FIELD_COUNT do
+        local arr = buf[bf[f]]
+        arr[r] = sink:int(arr[r])
+      end
+    end
+  end
+
+  local ctr = w.ctr
+  for c = 1, w.spec.counterN do
+    ctr.value[c] = sink:int(ctr.value[c])
+    ctr.last[c] = sink:int(ctr.last[c])
+  end
+
+  local delay, df = w.delay, World.DELAY_FIELDS
+  delay.n = count(sink, delay.n, World.DELAY_MAX)
+  for i = 1, delay.n do
+    for f = 1, World.DELAY_FIELD_COUNT do
+      local arr = delay[df[f]]
+      arr[i] = sink:int(arr[i])
+    end
+  end
+
+  local ready = w.trigReady
+  for i = 1, w.spec.tower.triggerN do ready[i] = sink:int(ready[i]) end
+
   local sched = w.sched
   sched.remaining = sink:int(sched.remaining)
   for g = 1, w.spec.groupN do
@@ -330,6 +361,35 @@ function Snapshot.validate(w)
       if abl.spec[r] < 1 or abl.spec[r] > spec.abilityN then return "snapshot ability out of range" end
       if abl.owner[r] < 1 or abl.owner[r] > ent.top then return "snapshot ability owner out of range" end
       if abl.rank[r] < 1 or abl.rank[r] > 4 then return "snapshot ability rank out of range" end
+    end
+  end
+  local buf = w.buf
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 then
+      if buf.state[r] ~= 1 then return "snapshot buff state out of range" end
+      if buf.spec[r] < 1 or buf.spec[r] > spec.buffN then return "snapshot buff out of range" end
+      if buf.charges[r] < 0 then return "snapshot buff charges out of range" end
+      for q = 1, r - 1 do
+        if buf.state[q] ~= 0 and buf.spec[q] == buf.spec[r] then return "snapshot buff appears twice" end
+      end
+    end
+  end
+  for c = 1, spec.counterN do
+    local v = w.ctr.value[c]
+    if v < 0 or v > spec.counters[c].cap then return "snapshot counter out of range" end
+  end
+  local d = w.delay
+  for i = 1, d.n do
+    local r = d.row[i]
+    if r < 1 or r > abl.n or abl.state[r] == 0 then return "snapshot delayed ability out of range" end
+    if d.tgt[i] < 0 or d.tgt[i] > ent.top then return "snapshot delayed target out of range" end
+    if d.power[i] < 0 then return "snapshot delayed power out of range" end
+    if d.depth[i] < 0 or d.depth[i] > Defs.TRIGGER_DEPTH then return "snapshot delayed depth out of range" end
+  end
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.team[s] == World.TEAM_ENEMY and ent.castEnd[s] > 0 and spec.enemies[ent.spec[s]].castKind == 0 then
+      return "snapshot cast out of range"
     end
   end
   return nil

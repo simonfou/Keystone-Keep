@@ -11,6 +11,7 @@ local Step = Sim.Step
 local Snapshot = Sim.Snapshot
 local Mods = Sim.Mods
 local Abil = Sim.Abil
+local Trigger = Sim.Trigger
 
 local INPUT_LIMIT = 2147483648
 
@@ -43,6 +44,7 @@ local function rebuildCache(world)
   cache.hCrit = Rng.find(world, Rng.CRIT, 0)
   cache.hProc = Rng.find(world, Rng.PROC, 0)
   Mods.rebuild(world)
+  Trigger.rebuild(world)
   cache.dirty = true
 end
 
@@ -66,6 +68,7 @@ function Sim.newRun(header)
   for w = 1, spec.waveN do Rng.addStream(world, Rng.SPAWN, w) end
   local tower = World.spawnTower(world)
   for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
+  for c = 1, spec.counterN do world.ctr.value[c] = spec.counters[c].start end
   rebuildCache(world)
   local sched = world.sched
   for g = 1, spec.groupN do

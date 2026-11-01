@@ -1,0 +1,135 @@
+local addonName, ns = ...
+
+-- Keep buffs and counters.
+--
+-- A keep buff is a row with an end tick and optional charges; while it is
+-- active its modifiers count (Mods.rebuild), and a buff whose spec sets
+-- bossBp gives a boss only that share of its damage bonus. Applying a buff
+-- that is already active refreshes it. A buff with a consumeTag spends a
+-- charge each time an ability with that tag fires, and ends with its last
+-- charge.
+--
+-- A counter is an integer from 0 to its cap. It empties decay ticks after
+-- its last gain, and refills to its cap refill ticks after it reached 0.
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local World = Sim.World
+local Mods = Sim.Mods
+
+local Buff = {}
+Sim.Buff = Buff
+
+local function clearRow(buf, r)
+  buf.state[r] = 0
+  buf.spec[r] = 0
+  buf.endAt[r] = 0
+  buf.charges[r] = 0
+end
+
+-- Applies buff spec b; returns its row, or 0 when every row is taken.
+function Buff.apply(world, b)
+  local buf = world.buf
+  local spec = world.spec.buffs[b]
+  local r = 0
+  for i = World.BUF_MAX, 1, -1 do
+    if buf.state[i] ~= 0 and buf.spec[i] == b then r = i end
+  end
+  local fresh = r == 0
+  if fresh then
+    for i = World.BUF_MAX, 1, -1 do
+      if buf.state[i] == 0 then r = i end
+    end
+    if r == 0 then return 0 end
+  end
+  buf.state[r] = 1
+  buf.spec[r] = b
+  buf.endAt[r] = world.tick + spec.duration
+  buf.charges[r] = spec.charges
+  World.pushEvent(world, "buff", spec.id, 1, 0, 0, buf.endAt[r])
+  if fresh then Mods.rebuild(world) end
+  return r
+end
+
+local function expire(world, r)
+  local buf = world.buf
+  World.pushEvent(world, "buff", world.spec.buffs[buf.spec[r]].id, 0, 0, 0, world.tick)
+  clearRow(buf, r)
+end
+
+-- True while buff spec b is active.
+function Buff.active(world, b)
+  local buf = world.buf
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buf.spec[r] == b then return true end
+  end
+  return false
+end
+
+-- An ability with these tags fired: buffs that consume on one of them spend
+-- a charge.
+function Buff.consume(world, tags)
+  local buf = world.buf
+  local buffs = world.spec.buffs
+  local changed = false
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 then
+      local t = buffs[buf.spec[r]].consumeTag
+      if t > 0 and Int.hasBit(tags, t) then
+        local c = buf.charges[r] - 1
+        buf.charges[r] = c
+        if c <= 0 then
+          expire(world, r)
+          changed = true
+        end
+      end
+    end
+  end
+  if changed then Mods.rebuild(world) end
+end
+
+-- Counter c gains n, up to its cap. Returns true when it reached the cap.
+function Buff.gain(world, c, n)
+  local ctr = world.ctr
+  local cap = world.spec.counters[c].cap
+  local v = ctr.value[c] + n
+  if v > cap then v = cap end
+  ctr.value[c] = v
+  ctr.last[c] = world.tick
+  return v >= cap
+end
+
+-- Counter c drops by n, never below 0.
+function Buff.spend(world, c, n)
+  local ctr = world.ctr
+  local v = ctr.value[c] - n
+  if v < 0 then v = 0 end
+  if v == 0 and ctr.value[c] > 0 then ctr.last[c] = world.tick end
+  ctr.value[c] = v
+end
+
+-- Once per tick: buffs that ended, counters that decay or refill.
+function Buff.run(world)
+  local buf, tick = world.buf, world.tick
+  local changed = false
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buf.endAt[r] <= tick then
+      expire(world, r)
+      changed = true
+    end
+  end
+  if changed then Mods.rebuild(world) end
+  local ctr = world.ctr
+  local counters = world.spec.counters
+  for c = 1, world.spec.counterN do
+    local spec = counters[c]
+    local v = ctr.value[c]
+    if v > 0 and spec.decay > 0 and tick - ctr.last[c] >= spec.decay then
+      ctr.value[c] = 0
+      ctr.last[c] = tick
+    elseif v == 0 and spec.refill > 0 and tick - ctr.last[c] >= spec.refill then
+      ctr.value[c] = spec.cap
+      ctr.last[c] = tick
+    end
+  end
+end
