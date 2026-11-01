@@ -47,13 +47,19 @@ local function mostHurt(world, s, range)
   return best
 end
 
--- Resolves the cast of slot s at its target tg. Returns true if the tower
--- died.
-local function resolveCast(world, s, es, tg)
+-- Resolves the cast of slot s at its target tg, which it reaches from
+-- stopD. A bolt whose target is now out of reach (a broken taunt, a new
+-- one) fizzles. Returns true if the tower died.
+local function resolveCast(world, s, es, tg, stopD)
   local ent = world.ent
   ent.castEnd[s] = 0
   ent.castCd[s] = es.castEvery
   if es.castKind == Defs.CAST_BOLT then
+    local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
+    if Int.isqrt(dx * dx + dy * dy) > stopD + World.SUB then
+      World.pushEvent(world, "castStop", ent.id[s], 0, ent.x[s], ent.y[s], ent.lockUntil[s])
+      return false
+    end
     World.pushEvent(world, "cast", ent.id[s], ent.id[tg], ent.x[s], ent.y[s], es.castKind)
     return Effect.damage(world, s, tg, es.castPower, 0) and tg == world.towerSlot
   end
@@ -113,7 +119,7 @@ function Enemy.act(world)
         end
         local ce = castEnd[slot]
         if ce > 0 then
-          if ce <= tick and resolveCast(world, slot, specs[ent.spec[slot]], tg) then return end
+          if ce <= tick and resolveCast(world, slot, specs[ent.spec[slot]], tg, stopD) then return end
         else
           if castCd[slot] > 0 then castCd[slot] = castCd[slot] - 1 end
           local sp = 0

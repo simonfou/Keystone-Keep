@@ -28,7 +28,6 @@ local bp = Int.bp
 local Ally = {}
 Sim.Ally = Ally
 
-local BP = Defs.BP
 
 -- Totem modifiers and triggers changed.
 local function sourcesChanged(world)
@@ -45,12 +44,7 @@ end
 
 local function addRows(world, s, list, n, rank)
   local Abil = Sim.Abil
-  local abilities = world.spec.abilities
-  for i = 1, n do
-    local a = list[i]
-    local r = Abil.add(world, a, s, rank)
-    if r > 0 then world.abl.acc[r] = abilities[a].delay * BP end
-  end
+  for i = 1, n do Abil.add(world, list[i], s, rank) end
 end
 
 -- Spawns ward spec w at (x, y) with its ability rows at rank. Returns the
@@ -117,25 +111,27 @@ function Ally.died(world, s)
   if lost(world, s) then sourcesChanged(world) end
 end
 
--- The placeable row r drops its ward at (x, y), clamped to its range from
+-- The placeable row r drops its ward at (x, y), clamped to range from
 -- the owner.
-function Ally.place(world, r, x, y)
+function Ally.place(world, r, x, y, range)
   local abl, ent = world.abl, world.ent
   local as = world.spec.abilities[abl.spec[r]]
   local o = abl.owner[r]
   local ox, oy = ent.x[o], ent.y[o]
-  local dx, dy = x - ox, y - oy
+  local reach = World.REACH
+  local dx, dy = Int.clamp(x, -reach, reach) - ox, Int.clamp(y, -reach, reach) - oy
   local d = Int.isqrt(dx * dx + dy * dy)
-  if d > as.range then
-    x = ox + floorDiv(dx * as.range, d)
-    y = oy + floorDiv(dy * as.range, d)
+  x, y = ox + dx, oy + dy
+  if d > range then
+    x = ox + floorDiv(dx * range, d)
+    y = oy + floorDiv(dy * range, d)
   end
   local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
   for i = 1, world.cache.allyN do
     local s = ally[i]
     if alive[s] and role[s] == Defs.ROLE_WARD and spec[s] == as.ward then remove(world, s) end
   end
-  World.pushEvent(world, "shot", ent.id[o], 0, x, y, as.id)
+  World.pushEvent(world, "shot", ent.id[o], 0, ox, oy, as.id)
   spawnWard(world, as.ward, abl.rank[r], x, y)
 end
 
@@ -169,19 +165,21 @@ function Ally.summon(world, r, as, ox, oy)
   end
 end
 
--- Row r bursts around every live totem (when it has power), then drops
--- every totem fresh.
-function Ally.totems(world, r, as)
+-- Row r bursts at power (bp of its own) within radius of every live totem
+-- (when it has power; past its cap, the nearest), then drops every totem
+-- fresh.
+function Ally.totems(world, r, as, power, radius)
   local ent = world.ent
   if as.power > 0 then
     local out = world.cache.sel
-    local ctx = Effect.prepare(world, r, BP)
+    local ctx = Effect.prepare(world, r, power)
     for e = 1, Defs.ELEMENTS do
       local s = liveTotem(world, e)
       if s > 0 then
         local x, y = ent.x[s], ent.y[s]
-        local n = Target.within(world, x, y, as.radius, World.MAX_ENT, Defs.F_ANY, 0, out)
-        World.pushEvent(world, "area", ent.id[s], as.id, x, y, as.radius)
+        local n = Target.within(world, x, y, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+        if n > as.cap then n = Target.keepNearest(world, out, n, x, y, as.cap) end
+        World.pushEvent(world, "area", ent.id[s], as.id, x, y, radius)
         for i = 1, n do Effect.strike(world, ctx, out[i]) end
       end
     end
@@ -201,7 +199,7 @@ function Ally.act(world)
       local t = tgtSlot[s]
       local valid = t > 0 and alive[t] and ent.id[t] == tgtId[s]
       if not valid or tgtEnd[s] <= tick then
-        t = Target.nearest(world, ent.x[s], ent.y[s], 0, 4 * World.ARENA_HALF, Defs.F_ANY, 0, nil, 0)
+        t = Target.nearest(world, ent.x[s], ent.y[s], 0, World.REACH, Defs.F_ANY, 0, nil, 0)
         tgtSlot[s] = t
         tgtId[s] = 0
         if t > 0 then tgtId[s] = ent.id[t] end

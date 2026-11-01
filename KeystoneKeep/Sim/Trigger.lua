@@ -105,13 +105,14 @@ function Trigger.emit(world, on, row, p, tgt)
   end
 end
 
--- The first live row for ability spec a, or 0: the tower's, a totem's or
--- a pet's.
+-- The first row for ability spec a whose owner is alive, or 0: the
+-- tower's, a totem's or a pet's.
 function Trigger.rowOf(world, a)
-  local abl = world.abl
-  local state, spec = abl.state, abl.spec
+  local abl, ent = world.abl, world.ent
+  local state, spec, owner, ownerId = abl.state, abl.spec, abl.owner, abl.ownerId
+  local alive, id = ent.alive, ent.id
   for r = 1, abl.n do
-    if state[r] ~= 0 and spec[r] == a then return r end
+    if state[r] ~= 0 and spec[r] == a and alive[owner[r]] and id[owner[r]] == ownerId[r] then return r end
   end
   return 0
 end

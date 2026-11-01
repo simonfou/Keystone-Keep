@@ -27,11 +27,11 @@ Sim.Abil = Abil
 local BP = Defs.BP
 local SUB = World.SUB
 -- Modded ranges and radii stay between 0 and twice the arena's width.
-local REACH_MAX = 4 * World.ARENA_HALF
+local REACH_MAX = World.REACH
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
--- rank. Takes the first free row. Returns the row, or 0 when every row is
--- taken.
+-- rank, with its start delay. Takes the first free row. Returns the row,
+-- or 0 when every row is taken.
 function Abil.add(world, a, owner, rank)
   local abl = world.abl
   local r = 0
@@ -48,7 +48,7 @@ function Abil.add(world, a, owner, rank)
   abl.owner[r] = owner
   abl.ownerId[r] = world.ent.id[owner]
   abl.rank[r] = rank
-  abl.acc[r] = 0
+  abl.acc[r] = world.spec.abilities[a].delay * BP
   world.cache.dirty = true
   return r
 end
@@ -226,7 +226,7 @@ local function fireTotems(world, r, as, o, ox, oy, tgt, power)
     if world.elem.spec[e] > 0 then owned = true end
   end
   if not owned then return false, 0 end
-  Sim.Ally.totems(world, r, as)
+  Sim.Ally.totems(world, r, as, power, radiusOf(world, as))
   return true, 0
 end
 
@@ -244,13 +244,14 @@ local FIRE = {
 
 -- Fires row r with a forced target (0: the selector), power in bp, as an
 -- echo or not, at a trigger depth. Then queues the cast triggers aimed at
--- its first target, spends buff charges and drains the trigger queue.
--- Returns true if it fired.
+-- its first target, spends buff charges and drains the trigger queue. A
+-- row whose owner died does nothing. Returns true if it fired.
 function Abil.fireAt(world, r, tgt, power, echo, depth)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
   local o = abl.owner[r]
   local ent = world.ent
+  if not ent.alive[o] or ent.id[o] ~= abl.ownerId[r] then return false end
   local cache = world.cache
   cache.echo = echo
   cache.depth = depth
@@ -275,8 +276,9 @@ end
 function Abil.place(world, r, x, y)
   local abl = world.abl
   if abl.state[r] ~= World.ABL_ACTIVE or abl.acc[r] > 0 then return false end
-  Sim.Ally.place(world, r, x, y)
-  abl.acc[r] = abl.acc[r] + world.spec.abilities[abl.spec[r]].cd * BP
+  local as = world.spec.abilities[abl.spec[r]]
+  Sim.Ally.place(world, r, x, y, rangeOf(world, as))
+  abl.acc[r] = abl.acc[r] + as.cd * BP
   return true
 end
 

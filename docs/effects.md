@@ -50,7 +50,8 @@ bp-ticks.
   exact: a 20-tick cooldown at +50% haste fires 45 times in 600 ticks.
 - A ready ability with no target waits; it fires as soon as one appears.
 - A row whose owner died (or whose slot now holds another entity) does
-  nothing.
+  nothing, from that moment: triggers and inputs that look up an ability
+  skip it, before compaction frees it.
 - A passive row never fires on its own: only triggers fire it, and its
   cooldown does not apply.
 - A manual row (the placeable, the ultimate) counts its cooldown down but
@@ -70,9 +71,9 @@ What an ability does when it fires (`act`):
 | Field | Every live enemy, in spawn order. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
-| Place | Manual only: the `ward` at the point the player picks, pulled back within `range` of the owner. |
+| Place | Manual only: the `ward` at the point the player picks (any 32-bit point), pulled back within `range` of the owner. |
 | Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. |
-| Totems | A burst of `power` within `radius` of every live totem (when it has power), then every totem the tower owns dropped fresh. Waits while the tower owns none. |
+| Totems | A burst of `power` within `radius` of every live totem (when it has power; past `cap`, the nearest ones), then every totem the tower owns dropped fresh. Waits while the tower owns none. |
 
 A trigger can fire a row with a forced target, at a power in bp of the
 ability's own, and as an echo (see Triggers).
@@ -180,7 +181,9 @@ is not casting or stunned.
   later unless an interrupt or a stun cancels it; a cancelled cast starts
   its cast cooldown over.
 - **Bolt**: `castPower` damage to the caster's target (the tower, or the
-  ally that taunted it), through its armor.
+  ally that taunted it), through its armor. A bolt whose target is out of
+  reach when it resolves (a taunt began or broke during the cast) fizzles
+  with a `castStop` event, and its cast cooldown starts over.
 - **Heal**: restores `castPower` to the enemy with the lowest health share
   within `castRange` (the healer included; ties: lower id), up to its
   maximum. A healer starts a cast only while someone in range is hurt and
@@ -222,6 +225,8 @@ effect.
   swing never Windfuries, an overload never overloads.
 - An effect aimed at a target that died, or whose slot now holds another
   entity, does nothing.
+- A delayed action goes with its ability row: when the row is freed, the
+  action is dropped, so a slot's next row never fires it.
 - A row's cooldown is added before it fires, so a reset its own hit
   triggers makes it ready again.
 - A counter at its cap whose ability finds no target stays full and fires
@@ -239,9 +244,10 @@ effect.
   gain, and refills to its cap `refill` ticks after it reached 0.
 - A buff marked `ultimate` is an ultimate's: its modifiers count in part
   against a boss. A buff with `rankTo` makes every ability with its
-  `rankTag` act at that rank while it is up (never lower than its own). A
-  buff with an `endAbility` fires that ability when it runs out, not when
-  its last charge is spent.
+  `rankTag` act at that rank while it is up (never lower than its own).
+  One rank boost applies at a time: the highest, with its own tag (ties:
+  the earlier buff row). A buff with an `endAbility` fires that ability
+  when it runs out, not when its last charge is spent.
 
 ## Allies
 
@@ -276,7 +282,7 @@ The ultimate is a manual ability the player fires once per run; it waits
   ultimate's buff or rank boost gives a hit (damage times speed), a boss
   hit deals (1 + 0.25 x (B - 1)) / B of the boosted hit, so the boss
   takes 25% of the extra damage per second. Example: +50% haste makes a
-  100 bolt hit a boss for 74.
+  100 bolt hit a boss for 75.
 - Crit chance, crit damage and the elite bonus from an ultimate's buff
   count for a quarter against a boss.
 - A damage-over-time value on a boss takes a quarter of the damage part
@@ -314,9 +320,13 @@ invariants:
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
 - A Place act needs a ward and a range and is always manual; a Summon a
-  pet; a Totems burst with power a radius; a rank boost a tag. The tower's
-  placeable must be a Place act; its ultimate is made manual.
-- The tower's starting totems each need an element, one per element.
+  pet, and summons at most `petCap`; a Totems burst with power a radius;
+  a rank boost a tag. Only an Area has an `origin`. The tower's placeable
+  must be a Place act; its ultimate is made manual.
+- The tower's starting totems each need an element, one per element. A
+  placed ward has no element. Only a totem (a ward with an element) has
+  modifiers and triggers. A ward's health is at most the tower's.
+- A pet's `reach` is within the range of each of its ranged abilities.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%.
 - Every modifier that can be active at once fits the list of 128: the
@@ -362,11 +372,16 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 A snapshot writes live slots (and the tower's) with their used status
 entries, every ability row, the keep buffs, counters, delayed actions and
 each trigger's next ready tick, the element slots, the streams, the input
-queue and log. The
-trigger queue is always empty between ticks, so it is never saved. A freed
-slot holds only zeros, so it is not written. Derived values (the modifier
-list, cached haste, the trigger table, stream handles, the grid and scratch
-lists) are rebuilt on restore and never hashed.
+queue and log. The trigger queue is always empty between ticks, so it is
+never saved. A freed slot holds only zeros, so it is not written. Derived
+values (the modifier list, cached haste, the trigger table, stream handles,
+the grid and scratch lists) are rebuilt on restore and never hashed.
+
+Restore rejects a snapshot holding a value the step cannot run on: a role
+that does not match its team, a position or distance outside twice the
+arena's width, a target on the wrong side, a spent row other than the
+ultimate, an element slot that does not hold its own totem, an input
+argument outside 32 bits, and the like.
 
 ## Not built yet
 

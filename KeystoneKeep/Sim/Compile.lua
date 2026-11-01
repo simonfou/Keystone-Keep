@@ -156,6 +156,8 @@ local function compileAbility(spec, t)
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
+  if as.count > as.petCap then error("a summon outnumbers its cap", 0) end
+  if as.origin > 0 and act ~= Defs.ACT_AREA then error("only an area has an origin", 0) end
   if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE)
     and as.range < 1 then
     error("a targeted ability needs a range", 0)
@@ -302,7 +304,7 @@ local function compileWard(spec, t)
   local w = {
     id = t.id,
     kind = need(t, "kind", 1, 100000),
-    hpBp = need(t, "hpBp", 1, 100000),
+    hpBp = need(t, "hpBp", 1, 10000),
     radius = opt(t, "radius", 1, 50, 2) * SUB,
     life = opt(t, "life", 0, 1000000, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
@@ -311,6 +313,9 @@ local function compileWard(spec, t)
   w.abilities, w.abilityN = abilityList(spec, t.abilities, "a ward")
   w.mods, w.modN = compileMods(t.mods)
   w.triggers, w.triggerN = compileTriggers(spec, t.triggers)
+  if w.elem == 0 and (w.modN > 0 or w.triggerN > 0) then
+    error("only a totem's modifiers and triggers count", 0)
+  end
   return w
 end
 
@@ -325,6 +330,10 @@ local function compilePet(spec, t)
     life = opt(t, "life", 0, 1000000, 0),
   }
   p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
+  for i = 1, p.abilityN do
+    local as = spec.abilities[p.abilities[i]]
+    if as.range > 0 and as.range < p.reach then error("a pet stops beyond its ability's range", 0) end
+  end
   return p
 end
 
@@ -382,6 +391,12 @@ function Sim.compile(content)
   for i = 1, spec.wardN do spec.wards[i] = compileWard(spec, content.wards[i]) end
   spec.pets = {}
   for i = 1, spec.petN do spec.pets[i] = compilePet(spec, content.pets[i]) end
+  for i = 1, spec.abilityN do
+    local as = spec.abilities[i]
+    if as.act == Defs.ACT_PLACE and spec.wards[as.ward].elem > 0 then
+      error("a placed ward has no element", 0)
+    end
+  end
   tower.placeable = refIndex(spec.abilityIndex, opt(t, "placeable", 0, MAX_ID, 0), "ability")
   if tower.placeable > 0 and spec.abilities[tower.placeable].act ~= Defs.ACT_PLACE then
     error("the placeable must be a place act", 0)
@@ -451,17 +466,21 @@ function Sim.compile(content)
     end
     if es.castKind == Defs.CAST_HEAL and es.castRange < 1 then error("a healer needs a cast range", 0) end
     if es.range > reach then error("an enemy outranges the tower", 0) end
-    if es.kind == spec.tower.kind then error("duplicate content kind", 0) end
-    for j = 1, spec.wardN do
-      if spec.wards[j].kind == es.kind then error("duplicate content kind", 0) end
-    end
-    for j = 1, spec.petN do
-      if spec.pets[j].kind == es.kind then error("duplicate content kind", 0) end
-    end
-    for j = 1, i - 1 do
-      if spec.enemies[j].kind == es.kind then error("duplicate content kind", 0) end
-    end
     spec.enemies[i] = es
+  end
+  -- Every content kind names one look: tower, wards, pets and enemies.
+  local kinds, kindN = { spec.tower.kind }, 1
+  local function addKind(k)
+    kindN = kindN + 1
+    kinds[kindN] = k
+  end
+  for i = 1, spec.wardN do addKind(spec.wards[i].kind) end
+  for i = 1, spec.petN do addKind(spec.pets[i].kind) end
+  for i = 1, spec.enemyN do addKind(spec.enemies[i].kind) end
+  for i = 2, kindN do
+    for j = 1, i - 1 do
+      if kinds[i] == kinds[j] then error("duplicate content kind", 0) end
+    end
   end
 
   spec.waveN = listCount(content.waves)

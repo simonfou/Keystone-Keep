@@ -129,10 +129,11 @@ function Effect.prepare(world, r, power)
   local base = scaled(world, as, rank, power, Mods.sum(world, Defs.M_DAMAGE, tags, school))
   local bossBase = base
   if cache.limited or rank ~= real then
+    -- With S the speed boost and s the share: (plain + s (base S - plain)) / S
+    -- = plain (1 - s) / S + s base, floored term by term.
     local plain = scaled(world, as, real, power, Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, school))
     local speed = floorDiv(Mods.rate(world, tags, school) * BP, Mods.rateUnlimited(world, tags, school))
-    local boosted = bp(base, speed)
-    bossBase = floorDiv(share(boosted, plain) * BP, speed)
+    bossBase = floorDiv(plain * (BP - Defs.BOSS_ULT_SHARE), speed) + bp(base, Defs.BOSS_ULT_SHARE)
     if bossBase < 0 then bossBase = 0 end
   end
   ctx.base = base

@@ -14,7 +14,7 @@ local Abil = Sim.Abil
 local Trigger = Sim.Trigger
 local Ally = Sim.Ally
 
-local INPUT_LIMIT = 2147483648
+local INPUT_LIMIT = World.INPUT_LIMIT
 
 -- Runs -----------------------------------------------------------------------
 

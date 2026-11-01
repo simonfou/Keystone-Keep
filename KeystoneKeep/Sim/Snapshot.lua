@@ -27,6 +27,7 @@ Sim.Snapshot = Snapshot
 local LOWER_A, UPPER_A = 97, 65
 local MAX_LOG = 1000000
 local MAX_CLASS = 32
+local REACH = World.REACH
 
 -- Sinks ----------------------------------------------------------------------
 
@@ -353,6 +354,10 @@ local function hasStreams(w)
   return true
 end
 
+local function inputArg(v)
+  return v > -World.INPUT_LIMIT and v < World.INPUT_LIMIT
+end
+
 -- Rejects decoded values that step() could not run on.
 function Snapshot.validate(w)
   local ent, spec = w.ent, w.spec
@@ -363,9 +368,12 @@ function Snapshot.validate(w)
     if slot < 1 or not ent.alive[slot] then return "snapshot order is inconsistent" end
     local role, sp = ent.role[slot], ent.spec[slot]
     if ent.team[slot] == World.TEAM_ENEMY then
+      if role ~= Defs.ROLE_ENEMY then return "snapshot enemy out of range" end
       if ent.dir[slot] < 0 or ent.dir[slot] > 255 then return "snapshot direction out of range" end
       if sp < 1 or sp > spec.enemyN then return "snapshot enemy out of range" end
       if ent.seek[slot] ~= 0 and ent.seek[slot] ~= 1 then return "snapshot seek out of range" end
+    elseif ent.team[slot] ~= World.TEAM_KEEP then
+      return "snapshot team out of range"
     elseif slot == t then
       if role ~= Defs.ROLE_TOWER then return "snapshot tower out of range" end
     elseif role == Defs.ROLE_WARD then
@@ -373,16 +381,35 @@ function Snapshot.validate(w)
       if ent.elem[slot] ~= spec.wards[sp].elem then return "snapshot ward element out of range" end
     elseif role == Defs.ROLE_PET then
       if sp < 1 or sp > spec.petN then return "snapshot pet out of range" end
+      if ent.elem[slot] ~= 0 then return "snapshot pet out of range" end
     else
       return "snapshot team out of range"
     end
     if ent.tgtSlot[slot] < 0 or ent.tgtSlot[slot] > ent.top then return "snapshot target out of range" end
+    if ent.lifeEnd[slot] < 0 then return "snapshot life out of range" end
+    -- Moves and distances stay inside the arena's integer range.
+    if ent.radius[slot] < 1 or ent.stop[slot] < 0 or ent.range[slot] < 0 or ent.speed[slot] < 0
+      or ent.radius[slot] > REACH or ent.stop[slot] > REACH or ent.range[slot] > REACH or ent.speed[slot] > REACH
+      or ent.x[slot] < -REACH or ent.x[slot] > REACH or ent.y[slot] < -REACH or ent.y[slot] > REACH then
+      return "snapshot position out of range"
+    end
   end
   for i = 1, w.rng.n do
     local p = w.rng.purpose[i]
     if p < 1 or p > Rng.PURPOSES then return "snapshot stream out of range" end
   end
   if not hasStreams(w) then return "snapshot stream missing" end
+  local q = w.queue
+  for i = 1, q.n do
+    if q.kind[i] < 1 or q.kind[i] > Step.INPUT_KINDS or q.mask[i] < 0 or q.mask[i] > 3
+      or not inputArg(q.a[i]) or not inputArg(q.b[i]) then
+      return "snapshot input out of range"
+    end
+  end
+  local log = w.inputLog
+  for i = 1, log.n do
+    if not inputArg(log.a[i] or 0) or not inputArg(log.b[i] or 0) then return "snapshot input out of range" end
+  end
   local SLOTS = World.STATUS_SLOTS
   for k = 1, ent.top * SLOTS do
     local p = w.st.spec[k]
@@ -391,7 +418,8 @@ function Snapshot.validate(w)
   local abl = w.abl
   for r = 1, abl.n do
     if abl.state[r] ~= 0 then
-      if abl.state[r] ~= World.ABL_ACTIVE and abl.state[r] ~= World.ABL_SPENT then
+      if abl.state[r] ~= World.ABL_ACTIVE
+        and not (abl.state[r] == World.ABL_SPENT and abl.spec[r] == spec.tower.ultimate) then
         return "snapshot ability state out of range"
       end
       if abl.spec[r] < 1 or abl.spec[r] > spec.abilityN then return "snapshot ability out of range" end
@@ -449,7 +477,8 @@ function Snapshot.validate(w)
       if elem.rank[e] < 1 or elem.rank[e] > 4 then return "snapshot totem rank out of range" end
       local s = elem.slot[e]
       if s < 0 or s > ent.top then return "snapshot totem out of range" end
-      if s > 0 and not (ent.alive[s] and ent.id[s] == elem.id[e] and ent.role[s] == Defs.ROLE_WARD) then
+      if s > 0 and not (ent.alive[s] and ent.id[s] == elem.id[e] and ent.role[s] == Defs.ROLE_WARD
+        and ent.elem[s] == e and ent.spec[s] == sp) then
         return "snapshot totem out of range"
       end
     end

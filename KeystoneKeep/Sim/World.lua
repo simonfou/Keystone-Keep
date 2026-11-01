@@ -27,6 +27,10 @@ World.TRIG_MAX = 64
 World.TRQ_MAX = 2048
 World.QUEUE_MAX = 32
 World.ARENA_HALF = 25600
+-- Positions and distances stay within REACH, so their squares stay exact.
+World.REACH = 4 * World.ARENA_HALF
+-- Input arguments are signed 32-bit integers.
+World.INPUT_LIMIT = 2147483648
 World.SUB = 256
 World.GRID_N = 16
 World.GRID_CELL = 3200
@@ -309,7 +313,7 @@ end
 function World.seek(ent, s, tx, ty, stopD, sp)
   local dx, dy = tx - ent.x[s], ty - ent.y[s]
   local d = Int.isqrt(dx * dx + dy * dy)
-  if d <= stopD then return d end
+  if d <= stopD or d == 0 then return d end
   local step = d - stopD
   if step > sp then step = sp end
   ent.x[s] = ent.x[s] + floorDiv(dx * step, d)
@@ -375,16 +379,41 @@ local function clearSlot(world, slot)
   end
 end
 
--- Frees the ability rows owned by slot.
+-- Frees the ability rows owned by slot. Returns true if it freed any.
 local function freeRows(world, slot)
   local abl = world.abl
   local fields = World.ABL_FIELDS
+  local freed = false
   for r = 1, abl.n do
     if abl.state[r] ~= 0 and abl.owner[r] == slot then
       for f = 1, World.ABL_FIELD_COUNT do abl[fields[f]][r] = 0 end
       world.cache.dirty = true
+      freed = true
     end
   end
+  return freed
+end
+
+-- Drops the delayed actions of freed rows, keeping the others in order, so
+-- a recycled row never fires an action meant for its old owner.
+local function dropDelays(world)
+  local d, state = world.delay, world.abl.state
+  local fields, n, kept = World.DELAY_FIELDS, d.n, 0
+  for i = 1, n do
+    if state[d.row[i]] ~= 0 then
+      kept = kept + 1
+      if kept ~= i then
+        for f = 1, World.DELAY_FIELD_COUNT do
+          local arr = d[fields[f]]
+          arr[kept] = arr[i]
+        end
+      end
+    end
+  end
+  for i = kept + 1, n do
+    for f = 1, World.DELAY_FIELD_COUNT do d[fields[f]][i] = 0 end
+  end
+  d.n = kept
 end
 
 -- Drops dead entities from the spawn-order list and frees their slots and
@@ -395,13 +424,14 @@ function World.compact(world)
   local ent = world.ent
   local order, alive = ent.order, ent.alive
   local n, kept = ent.orderN, 0
+  local freed = false
   for i = 1, n do
     local slot = order[i]
     if alive[slot] then
       kept = kept + 1
       order[kept] = slot
     elseif slot ~= world.towerSlot then
-      if ent.team[slot] == World.TEAM_KEEP then freeRows(world, slot) end
+      if ent.team[slot] == World.TEAM_KEEP and freeRows(world, slot) then freed = true end
       clearSlot(world, slot)
       local f = ent.freeN + 1
       ent.freeN = f
@@ -410,6 +440,7 @@ function World.compact(world)
   end
   for i = kept + 1, n do order[i] = 0 end
   ent.orderN = kept
+  if freed and world.delay.n > 0 then dropDelays(world) end
   local cache = world.cache
   if cache.allyN > 0 then
     local ally, k = cache.ally, 0

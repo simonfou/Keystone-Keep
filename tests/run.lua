@@ -1282,6 +1282,41 @@ ns.Content.sets.FXALLY = fxAlly({ 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 24, 28, 3
     FLURRY, SHIELD, COTE_DROP },
 })
 
+local function abilityById(c, id)
+  for _, a in ipairs(c.abilities) do
+    if a.id == id then return a end
+  end
+end
+
+-- FXALLY, heavier: a fragile taunting Earth totem that dies and drops
+-- again, an echo on a Searing totem row (delays on rows that get freed), a
+-- kill trigger on Mana Spring, wolves past their cap and a placeable on a
+-- short cooldown that replaces its live ward.
+do
+  local c = fxAlly({ 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 24, 28, 32, 33 }, TOTEMS, {
+    placeable = 26, ultimate = 31, mods = {},
+    triggers = { withChance(OVERLOAD, 4000), withChance(WINDFURY, 2500), MAELSTROM, withChance(SURGE, 3000),
+      FLURRY, SHIELD, COTE_DROP },
+  })
+  abilityById(c, 28).cd, abilityById(c, 28).petCap = 120, 3
+  abilityById(c, 26).cd = 100
+  c.wards[2].abilities, c.wards[2].hpBp = { 22, 25 }, 20
+  c.wards[1].triggers = { { on = D.ON_CAST, ability = 20, noEcho = 1, effect = D.EFF_ECHO, a = 15, b = 5000 } }
+  c.wards[3].triggers = { { on = D.ON_KILL, effect = D.EFF_BUFF, a = 2, icd = 30 } }
+  c.pets[1].hp = 150
+  ns.Content.sets.FXALLY2 = c
+end
+
+-- The totem burst (33) alone, with a doubled radius or a cap of one.
+ns.Content.sets.FXBURST = fxAlly({ 1, 33 }, TOTEMS, { quiet = true })
+ns.Content.sets.FXBURSTWIDE = fxAlly({ 1, 33 }, TOTEMS, { quiet = true,
+  mods = { NOCRIT[1], { stat = D.M_RADIUS, tag = D.TAG_ULT, value = 10000 } } })
+do
+  local c = fxAlly({ 1, 33 }, TOTEMS, { quiet = true })
+  abilityById(c, 33).cap = 1
+  ns.Content.sets.FXBURSTONE = c
+end
+
 ns.Content.sets.FXSHORT = fxContent({ 3 }, { { stat = D.M_DURATION, value = -15000 } })
 ns.Content.sets.FXLONG = fxContent({ 3 }, { { stat = D.M_DURATION, value = 5000 },
   { stat = D.M_DAMAGE, tag = D.TAG_PERIODIC, value = 10000 } })
@@ -1778,6 +1813,31 @@ test("content: compile rejects abilities that cannot work", function()
   local c = fxContent({ 1 })
   c.abilities[8].tags = D.TAG_SPELL
   check(Int.hasBit(Sim.compile(c).abilities[8].tags, D.TAG_FIELD), "a field act gets the field tag")
+end)
+
+test("content: compile rejects allies that cannot work", function()
+  local function base() return fxAlly({ 1, 28 }, TOTEMS, { placeable = 26, quiet = true }) end
+  local function rejects(edit, msg)
+    local c = base()
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, msg .. ": accepted")
+    eq(err, msg, "the rule that fires")
+  end
+  check(pcall(Sim.compile, base()), "the base content compiles")
+  rejects(function(c) abilityById(c, 28).count = 3 end, "a summon outnumbers its cap")
+  rejects(function(c) abilityById(c, 28).pet = nil end, "a summon needs a pet")
+  rejects(function(c) abilityById(c, 26).ward = nil end, "a placeable needs a ward")
+  rejects(function(c) abilityById(c, 20).origin = D.FIRE_ELEM end, "only an area has an origin")
+  rejects(function(c) c.wards[1].hpBp = 10001 end, "content field hpBp out of range")
+  rejects(function(c) c.wards[5].mods = { { stat = D.M_HASTE, value = 100 } } end,
+    "only a totem's modifiers and triggers count")
+  rejects(function(c) c.wards[5].elem = D.AIR end, "a placed ward has no element")
+  rejects(function(c) c.pets[1].reach = 5 end, "a pet stops beyond its ability's range")
+  rejects(function(c) c.tower.placeable = 20 end, "the placeable must be a place act")
+  rejects(function(c) c.tower.totems = { 105 } end, "a starting totem needs an element")
+  rejects(function(c) c.tower.totems = { 101, 101 } end, "two starting totems share an element")
+  rejects(function(c) c.wards[1].kind = c.pets[1].kind end, "duplicate content kind")
 end)
 
 test("triggers: enemy casts, interrupts and heals", function()
@@ -2341,7 +2401,7 @@ test("ultimates: once per run, the rank they read and the boss share", function(
   eq(hs[1].amount, 100, "the bolt is unchanged")
   local hb = hitsOf(f, function() Sim.Abil.fireAt(f, abilityRow(f, 1), fb, D.BP, 0, 0) end)
   -- (1 + 0.25 x 0.5) / 1.5 of 100: a boss takes 25% of the extra damage per second.
-  eq(hb[1].amount, Sim.Effect.reduce(74, 40, 100), "a boss hit shrinks by the speed boost")
+  eq(hb[1].amount, Sim.Effect.reduce(75, 40, 100), "a boss hit shrinks by the speed boost")
 end)
 
 test("ultimates: Call of the Elements drops, ranks up and bursts every totem", function()
@@ -2557,6 +2617,106 @@ test("limits: self resets, wide fields, counters without a target", function()
   eq(m.ctr.value[1], 0, "and fires on the next gain")
 end)
 
+test("owners: rows, delays, casts and taunts follow their live source", function()
+  -- A dead totem's rows stop at once, before compaction frees them.
+  local w = fxRun("FXTOTEM")
+  local a20 = w.spec.abilityIndex[20]
+  local sear = w.elem.slot[D.FIRE_ELEM]
+  local r = ownedRow(w, 20, sear)
+  eq(Sim.Trigger.rowOf(w, a20), r, "the Searing totem's row")
+  local foe = tough(w, park(w, 1, 20, 0))
+  check(Sim.Effect.damage(w, foe, sear, 100000000, 0), "the totem dies")
+  eq(Sim.Trigger.rowOf(w, a20), 0, "its row has no live owner")
+  check(not Sim.Abil.fireAt(w, r, 0, D.BP, 0, 0), "and does not fire")
+
+  -- A delay goes with its row, so a recycled row never fires it.
+  local d = fxRun("FXTOTEM")
+  stepTo(d, 3)
+  local s = d.elem.slot[D.FIRE_ELEM]
+  local tr = abilityRow(d, 1)
+  Sim.Trigger.delay(d, d.tick + 50, ownedRow(d, 20, s), 0, 5000, 1)
+  Sim.Trigger.delay(d, d.tick + 50, tr, 0, 5000, 1)
+  d.ent.lifeEnd[s] = d.tick
+  Sim.step(d)
+  check(not d.ent.alive[s], "the totem expired")
+  eq(d.delay.n, 1, "its delay went with its row")
+  eq(d.delay.row[1], tr, "the tower's stays")
+
+  -- A bolt whose target is out of reach when it resolves fizzles.
+  local c = fxRun("FXCAST")
+  stepTo(c, 1)
+  local far, near = park(c, 5, 80, 0), park(c, 5, 0, 30)
+  c.ent.castEnd[far], c.ent.castEnd[near] = c.tick, c.tick
+  local hp = c.ent.hp[c.towerSlot]
+  local how = {}
+  Sim.drainEvents(c, function() end)
+  act(c, 1)
+  Sim.drainEvents(c, function(k, a)
+    if k == "castStop" or k == "cast" then how[a] = k end
+  end)
+  eq(how[idOf(c, far)], "castStop", "the far bolt fizzles")
+  eq(how[idOf(c, near)], "cast", "the near one lands")
+  eq(c.ent.hp[c.towerSlot], hp - 200, "one bolt's damage")
+
+  -- A taunt holds its ticks from the target's next phase.
+  local t = fxRun("FXPLACE")
+  Sim.queueInput(t, "place", 40 * 256, 0)
+  Sim.step(t)
+  local ward = alliesOf(t, D.ROLE_WARD)[1]
+  local e1, e2 = park(t, 1, 60, 0), park(t, 1, -60, 0)
+  t.cache.acted[e2] = t.tick + 1
+  Sim.Effect.applyTaunt(t, e1, ward, 3)
+  Sim.Effect.applyTaunt(t, e2, ward, 3)
+  eq(t.ent.tgtEnd[e1], t.tick + 3, "before its phase: this phase and two more")
+  eq(t.ent.tgtEnd[e2], t.tick + 4, "after its phase: the next three")
+
+  -- Any 32-bit point clamps to the placeable's range.
+  local p = fxRun("FXPLACE")
+  Sim.queueInput(p, "place", 2147483647, -2147483647)
+  Sim.step(p)
+  local pw = alliesOf(p, D.ROLE_WARD)[1]
+  check(pw ~= nil, "dropped")
+  check(distance(p, pw, p.towerSlot) <= 80 * 256, "within range")
+  check(p.ent.x[pw] > 0 and p.ent.y[pw] < 0, "toward the point")
+end)
+
+test("ultimates: a totem burst reads its radius, power and cap", function()
+  -- Returns the hits per enemy of one burst at power, enemies at x = spots.
+  local function burst(set, power, spots)
+    local w = fxRun(set)
+    local foes = {}
+    for i, x in ipairs(spots) do foes[i] = tough(w, park(w, 1, x, 0)) end
+    afterEnemies(w)
+    World.rebuildGrid(w)
+    local r = abilityRow(w, 33)
+    Sim.drainEvents(w, function() end)
+    Sim.Abil.fireAt(w, r, 0, power, 0, 0)
+    local count, amount, radius = {}, {}, nil
+    for i = 1, #foes do count[i] = 0 end
+    Sim.drainEvents(w, function(k, a, b, x, y, v)
+      if k == "area" then radius = v end
+      if k == "hit" then
+        for i, f in ipairs(foes) do
+          if b == idOf(w, f) then count[i], amount[i] = count[i] + 1, math.floor(v / 2) end
+        end
+      end
+    end)
+    return count, amount, radius
+  end
+  local n, full, radius = burst("FXBURST", D.BP, { 10, 40 })
+  eq(n[1], 4, "one hit from each totem in reach")
+  eq(n[2], 0, "out of the 25 radius")
+  eq(radius, 25 * 256, "the burst radius")
+  n, _, radius = burst("FXBURSTWIDE", D.BP, { 10, 40 })
+  eq(n[2], 4, "a radius modifier reaches 50")
+  eq(radius, 50 * 256, "and shows it")
+  local _, half = burst("FXBURST", 5000, { 10 })
+  check(half[1] < full[1] and math.abs(2 * half[1] - full[1]) <= 1, "half power, half damage")
+  n = burst("FXBURSTONE", D.BP, { 10, 20 })
+  eq(n[1], 4, "a cap of one keeps the nearest")
+  eq(n[2], 0, "and no other")
+end)
+
 test("snapshot: states step cannot run on are rejected", function()
   local function reason(w)
     local _, err = Sim.restore(Sim.snapshot(w))
@@ -2600,6 +2760,90 @@ test("snapshot: states step cannot run on are rejected", function()
   local wolf = alliesOf(p, D.ROLE_PET)[1]
   p.ent.tgtSlot[wolf], p.ent.tgtId[wolf] = p.towerSlot, idOf(p, p.towerSlot)
   eq(reason(p), "snapshot target out of range", "a pet chasing the tower")
+  p.ent.tgtSlot[wolf], p.ent.tgtId[wolf] = 0, 0
+  check(reason(p) == nil, "the pet world restores")
+
+  -- One field at a time, put back after each check.
+  local function bad(w, arr, s, v, msg, what)
+    local keep = arr[s]
+    arr[s] = v
+    eq(reason(w), msg, what)
+    arr[s] = keep
+  end
+  local pe = p.ent
+  bad(p, pe.elem, wolf, D.FIRE_ELEM, "snapshot pet out of range", "a pet with an element")
+  bad(p, pe.role, wolf, D.ROLE_ENEMY, "snapshot team out of range", "an ally with the enemy role")
+  bad(p, pe.lifeEnd, wolf, -1, "snapshot life out of range", "a negative life")
+  bad(p, pe.radius, wolf, 0, "snapshot position out of range", "no radius")
+  bad(p, pe.speed, wolf, -1, "snapshot position out of range", "a negative speed")
+  bad(p, pe.x, wolf, World.REACH + 1, "snapshot position out of range", "out of the arena")
+  bad(v, v.ent.role, e1, D.ROLE_WARD, "snapshot enemy out of range", "an enemy with a ward role")
+  bad(v, v.abl.state, abilityRow(v, 1), World.ABL_SPENT, "snapshot ability state out of range",
+    "a spent row that is not the ultimate")
+  local q = v.queue
+  q.n, q.kind[1], q.mask[1] = 1, 2, 3
+  bad(v, q.a, 1, World.INPUT_LIMIT, "snapshot input out of range", "an input past 32 bits")
+  bad(v, q.kind, 1, Sim.Step.INPUT_KINDS + 1, "snapshot input out of range", "an unknown input")
+  check(reason(v) == nil, "a sound input restores")
+  q.n, q.kind[1], q.mask[1] = 0, 0, 0
+
+  local w = fxRun("FXTOTEM")
+  local fire = D.FIRE_ELEM
+  bad(w, w.elem.spec, fire, w.spec.wardIndex[102], "snapshot totem slot out of range", "an Earth totem as Fire")
+  bad(w, w.elem.rank, fire, 5, "snapshot totem rank out of range", "rank 5")
+  bad(w, w.elem.slot, fire, w.towerSlot, "snapshot totem out of range", "the tower as a totem")
+  check(reason(w) == nil, "the totem world restores")
+end)
+
+test("allies: a heavier run replays the same events after any restore", function()
+  -- Per tick, the events as one string.
+  local function record(w, out)
+    local parts, n = {}, 0
+    Sim.drainEvents(w, function(k, a, b, x, y, v)
+      n = n + 1
+      parts[n] = k .. " " .. a .. " " .. b .. " " .. x .. " " .. y .. " " .. v
+    end)
+    out[w.tick] = table.concat(parts, ";")
+  end
+  -- The inputs, plus the Earth totem killed every 600 ticks: the tower
+  -- clears the field before taunted enemies wear it down.
+  local function step(w, cursor)
+    cursor = feed(w, ALLY_INPUTS, cursor)
+    local e = w.elem.slot[D.EARTH]
+    if w.tick % 600 == 500 and e > 0 and w.ent.alive[e] then
+      Sim.Effect.damage(w, w.towerSlot, e, 100000000, 0)
+    end
+    Sim.step(w)
+    return cursor
+  end
+  local events, snaps = {}, {}
+  local cover = { delay = false, death = false, cap = false }
+  local w = fxRun("FXALLY2", 6)
+  local cursor = cursorFor(ALLY_INPUTS, 0)
+  while w.status == "running" and w.tick < RUN_LIMIT do
+    if w.tick % 97 == 40 then snaps[w.tick] = Sim.snapshot(w) end
+    for i = 1, w.delay.n do
+      if w.abl.owner[w.delay.row[i]] ~= w.towerSlot then cover.delay = true end
+    end
+    if #alliesOf(w, D.ROLE_PET) == 3 then cover.cap = true end
+    cursor = step(w, cursor)
+    record(w, events)
+    if events[w.tick]:find("death %d+ 21 ") then cover.death = true end
+  end
+  for k, v in pairs(cover) do check(v, "the run covers " .. k) end
+  local restores = 0
+  for t, str in pairs(snaps) do
+    local back = assert(Sim.restore(str))
+    local c = cursorFor(ALLY_INPUTS, back.tick)
+    local got = {}
+    while back.status == "running" and back.tick < t + 150 do
+      c = step(back, c)
+      record(back, got)
+      eq(got[back.tick], events[back.tick], "events restored at " .. t .. ", tick " .. back.tick)
+    end
+    restores = restores + 1
+  end
+  check(restores >= 20, "restores: " .. restores)
 end)
 
 ---------------------------------------------------------------------------
@@ -2793,10 +3037,16 @@ end)
 ---------------------------------------------------------------------------
 -- Runner
 
+-- KK_ONLY=<text> runs only the tests whose name contains it.
 local function runAll()
   local baseline = fp({ Sim = ns.Sim, Content = ns.Content })
+  local only = os.getenv("KK_ONLY")
   local passed, failed = 0, 0
+  local selected = {}
   for _, t in ipairs(tests) do
+    if not only or t.name:find(only, 1, true) then selected[#selected + 1] = t end
+  end
+  for _, t in ipairs(selected) do
     local t0 = os.clock()
     local ok, err = xpcall(t.fn, debug.traceback)
     if ok then
@@ -2816,7 +3066,7 @@ local function runAll()
       io.write("     " .. tostring(err):gsub("\n", "\n     ") .. "\n")
     end
   end
-  io.write(("%d passed, %d failed, %d total\n"):format(passed, failed, #tests))
+  io.write(("%d passed, %d failed, %d total\n"):format(passed, failed, #selected))
   return failed == 0
 end
 
