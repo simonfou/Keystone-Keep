@@ -26,6 +26,8 @@ World.TRIG_MAX = 64
 -- A field over every enemy fits two triggers per hit.
 World.TRQ_MAX = 2048
 World.QUEUE_MAX = 32
+World.CARD_MAX = 128
+World.OFFER_MAX = 4
 World.ARENA_HALF = 25600
 -- Positions and distances stay within REACH, so their squares stay exact.
 World.REACH = 4 * World.ARENA_HALF
@@ -134,6 +136,12 @@ function World.alloc(spec, header)
       id = filled(Defs.ELEMENTS, 0), nextAt = filled(Defs.ELEMENTS, 0),
     },
     sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
+    -- Times each card was picked.
+    card = { picks = filled(spec.cardN, 0) },
+    -- The draft: open (1 while it freezes the run), its number n (0: the
+    -- opening draft, k: after wave k) and the offers, each a card index
+    -- and the rank it raises the card to (0: the card itself).
+    draft = { open = 0, n = 0, offerN = 0, card = filled(World.OFFER_MAX, 0), rank = filled(World.OFFER_MAX, 0) },
     rng = Rng.newState(),
     queue = { n = 0, kind = filled(q, 0), a = filled(q, 0), b = filled(q, 0), mask = filled(q, 0) },
     inputLog = { n = 0, tick = {}, kind = {}, mask = {}, a = {}, b = {} },
@@ -176,6 +184,13 @@ function World.newCache(spec)
     -- From active buffs: whether an ultimate buff is up, and a rank boost
     -- (abilities with rankTag act at rankTo).
     limited = false, rankTo = 0, rankTag = 0,
+    -- Each trigger's chance, from its spec and, for a card's, its picks.
+    chance = filled(World.TRIG_MAX, 0),
+    -- Draft candidates: card index, rank (0: the card itself) and weight.
+    cand = {
+      n = 0, card = filled(2 * spec.cardN, 0), rank = filled(2 * spec.cardN, 0),
+      weight = filled(2 * spec.cardN, 0),
+    },
     -- The active triggers (g: index into spec.triggers) with their filters.
     trig = {
       n = 0, g = filled(World.TRIG_MAX, 0), on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),

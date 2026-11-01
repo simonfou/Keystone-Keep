@@ -46,3 +46,10 @@ inside the addon.
   start on a fuse, read another ability's rank or a fixed one, and buffs
   can raise a tag's rank and fire an ability when they end. A boss takes a
   quarter of what an ultimate adds, speed included.
+- Cards and the draft (simulation rules 5, save format 5): Spell, Rank,
+  Talent and Stat cards defined as data; a starter draft, then a draft at
+  each wave end that freezes the run until a pick or Skip; offers weighted
+  by rarity and owned families, never two with the same icon; spell slots,
+  pick limits, tag needs and exclusions; Rank cards for owned spells; totem
+  cards that replace the totem of their element and keep its rank; card
+  modifiers and trigger chances that stack per pick.

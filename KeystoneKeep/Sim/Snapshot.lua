@@ -279,6 +279,17 @@ local function codec(w, sink)
     end
   end
 
+  local picks = w.card.picks
+  for c = 1, w.spec.cardN do picks[c] = sink:int(picks[c]) end
+  local d = w.draft
+  d.open = sink:int(d.open)
+  d.n = sink:int(d.n)
+  d.offerN = count(sink, d.offerN, World.OFFER_MAX)
+  for i = 1, d.offerN do
+    d.card[i] = sink:int(d.card[i])
+    d.rank[i] = sink:int(d.rank[i])
+  end
+
   local sched = w.sched
   sched.remaining = sink:int(sched.remaining)
   for g = 1, w.spec.groupN do
@@ -350,6 +361,7 @@ local function hasStreams(w)
   end
   for wave = 1, w.spec.waveN do
     if Rng.find(w, Rng.SPAWN, wave) == 0 then return false end
+    if w.spec.cardN > 0 and wave < w.spec.waveN and Rng.find(w, Rng.DRAFT, wave) == 0 then return false end
   end
   return true
 end
@@ -481,6 +493,23 @@ function Snapshot.validate(w)
         and ent.elem[s] == e and ent.spec[s] == sp) then
         return "snapshot totem out of range"
       end
+    end
+  end
+  for c = 1, spec.cardN do
+    local card, k = spec.cards[c], w.card.picks[c]
+    if k < 0 or k > card.maxPicks then return "snapshot card out of range" end
+    if k > 0 and card.ward > 0 and elem.spec[card.elem] ~= card.ward then return "snapshot card out of range" end
+  end
+  local d = w.draft
+  if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end
+  if d.n < 0 or (d.n > 0 and d.n >= spec.waveN) or (d.open == 1) ~= (d.offerN > 0) then
+    return "snapshot draft out of range"
+  end
+  for i = 1, d.offerN do
+    local c, rank = d.card[i], d.rank[i]
+    if c < 1 or c > spec.cardN then return "snapshot offer out of range" end
+    if rank ~= 0 and (spec.cards[c].kind ~= Defs.CARD_SPELL or rank < 2 or rank > Defs.MAX_RANK) then
+      return "snapshot offer out of range"
     end
   end
   return nil

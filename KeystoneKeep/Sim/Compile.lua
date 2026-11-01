@@ -9,9 +9,14 @@ local Int = Sim.Int
 local World = Sim.World
 local Defs = Sim.Defs
 local Snapshot = Sim.Snapshot
+local Rng = Sim.Rng
 
 local SUB = World.SUB
 local MAX_ID = 1000000
+-- Card ids and icons are spell ids and file ids, larger than other ids.
+local MAX_CARD_ID = 2147483646
+-- Offer weights per rarity, Common to Epic.
+local RARITY_WEIGHTS = { 60, 28, 10, 2 }
 
 local function hashValue(sink, v)
   local tv = type(v)
@@ -68,10 +73,10 @@ local function listCount(t)
 end
 
 -- Maps each entry's id to its index; ids must be unique.
-local function indexById(list, n, what)
+local function indexById(list, n, what, maxId)
   local index = {}
   for i = 1, n do
-    local id = need(list[i], "id", 1, MAX_ID)
+    local id = need(list[i], "id", 1, maxId or MAX_ID)
     if index[id] then error("duplicate " .. what .. " id", 0) end
     index[id] = i
   end
@@ -290,6 +295,16 @@ local function compileTriggers(spec, list)
   return out, n
 end
 
+-- Bitwise or of two tag masks.
+local function orBits(a, b)
+  local out, bit = 0, 1
+  while bit <= 524288 do
+    if Int.hasBit(a, bit) or Int.hasBit(b, bit) then out = out + bit end
+    bit = bit * 2
+  end
+  return out
+end
+
 local function abilityList(spec, list, what)
   local out, n = {}, listCount(list)
   for i = 1, n do
@@ -337,6 +352,110 @@ local function compilePet(spec, t)
   return p
 end
 
+local function compileCard(spec, t)
+  local c = {
+    id = t.id,
+    kind = need(t, "kind", 1, Defs.CARD_KINDS),
+    family = opt(t, "family", 0, Defs.FAMILIES, 0),
+    rarity = opt(t, "rarity", 1, Defs.RARITIES, 1),
+    icon = need(t, "icon", 1, MAX_CARD_ID),
+    maxPicks = opt(t, "maxPicks", 1, 16, 1),
+    starter = opt(t, "starter", 0, 1, 0),
+    needs = oneBit(opt(t, "needs", 0, 1048576, 0), "a card's need"),
+    ward = refIndex(spec.wardIndex, opt(t, "ward", 0, MAX_ID, 0), "ward"),
+    elem = 0,
+  }
+  c.abilities, c.abilityN = abilityList(spec, t.abilities, "a card")
+  c.mods, c.modN = compileMods(t.mods)
+  c.triggers, c.triggerN = compileTriggers(spec, t.triggers)
+  local spell = c.kind == Defs.CARD_SPELL
+  if spell and (c.abilityN > 0) == (c.ward > 0) then error("a spell card adds abilities or a totem", 0) end
+  if c.ward > 0 then
+    if not spell then error("only a spell card adds a totem", 0) end
+    c.elem = spec.wards[c.ward].elem
+    if c.elem == 0 then error("a card's totem needs an element", 0) end
+  end
+  if (spell or c.abilityN > 0) and c.maxPicks > 1 then error("a card that adds abilities is picked once", 0) end
+  if c.starter == 1 and not spell then error("only a spell card starts a run", 0) end
+  -- Tags, for the draft's needs: given, or those of what the card adds.
+  if t.tags ~= nil then
+    c.tags = need(t, "tags", 0, 1048575)
+  else
+    local tags = 0
+    for i = 1, c.abilityN do tags = orBits(tags, spec.abilities[c.abilities[i]].tags) end
+    if c.ward > 0 then
+      local w = spec.wards[c.ward]
+      for i = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[i]].tags) end
+    end
+    c.tags = tags
+  end
+  return c
+end
+
+-- Compiles the cards and checks that each ability and totem has one owner.
+local function compileCards(spec, content)
+  local tower = spec.tower
+  local owned = {}
+  local function own(a)
+    if owned[a] then error("two owners for one ability", 0) end
+    owned[a] = true
+  end
+  for i = 1, tower.abilityN do own(tower.abilities[i]) end
+  if tower.placeable > 0 then own(tower.placeable) end
+  if tower.ultimate > 0 then own(tower.ultimate) end
+  local tags = 0
+  for a = 1, spec.abilityN do
+    if owned[a] then tags = orBits(tags, spec.abilities[a].tags) end
+  end
+  tower.tags = tags
+  spec.wardCard = {}
+  for w = 1, spec.wardN do spec.wardCard[w] = 0 end
+  for i = 1, tower.totemN do spec.wardCard[tower.totems[i]] = -1 end
+  spec.cards = {}
+  local starters, most = 0, 0
+  for i = 1, spec.cardN do
+    local c = compileCard(spec, content.cards[i])
+    for k = 1, c.abilityN do own(c.abilities[k]) end
+    if c.ward > 0 then
+      if spec.wardCard[c.ward] ~= 0 then error("two owners for one totem", 0) end
+      spec.wardCard[c.ward] = i
+    end
+    starters = starters + c.starter
+    spec.cards[i] = c
+  end
+  for w = 1, spec.wardN do
+    if spec.wardCard[w] < 0 then spec.wardCard[w] = 0 end
+  end
+  if starters > World.OFFER_MAX then error("more starters than an offer holds", 0) end
+  -- Exclusions go both ways.
+  local excl = {}
+  for i = 1, spec.cardN do excl[i] = {} end
+  for i = 1, spec.cardN do
+    local list = content.cards[i].excludes
+    for k = 1, listCount(list) do
+      local x = refIndex(spec.cardIndex, need(list, k, 1, MAX_CARD_ID), "card")
+      if x == i then error("a card excludes itself", 0) end
+      excl[i][x] = true
+      excl[x][i] = true
+    end
+  end
+  for i = 1, spec.cardN do
+    local out, n = {}, 0
+    for x = 1, spec.cardN do
+      if excl[i][x] then
+        n = n + 1
+        out[n] = x
+      end
+    end
+    spec.cards[i].excludes, spec.cards[i].excludeN = out, n
+  end
+  for r = 1, Defs.RARITIES do
+    if spec.rarityWeight[r] > most then most = spec.rarityWeight[r] end
+  end
+  -- Every card and its rank card at the top weight stay in one draw.
+  if 2 * spec.cardN * most * spec.familyWeight > Rng.MAX_BELOW then error("card weights too large", 0) end
+end
+
 -- Converts content into a read-only spec.
 function Sim.compile(content)
   local spec = { hash = Sim.contentHash(content) }
@@ -344,6 +463,12 @@ function Sim.compile(content)
   spec.armorK = need(rules, "armorK", 1, 100000)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
   spec.unit = need(content, "unit", 1, 100000)
+  spec.offers = opt(rules, "offers", 1, World.OFFER_MAX, 3)
+  spec.skipHealBp = opt(rules, "skipHealBp", 0, 10000, 1000)
+  spec.familyWeight = opt(rules, "familyWeight", 1, 10, 3)
+  spec.rarityWeight = {}
+  local weights = rules.rarityWeights or RARITY_WEIGHTS
+  for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end
 
   -- Every id map first: abilities, wards and pets name each other.
   spec.statusN = listCount(content.statuses)
@@ -359,6 +484,9 @@ function Sim.compile(content)
   spec.wardIndex = indexById(content.wards, spec.wardN, "ward")
   spec.petN = listCount(content.pets)
   spec.petIndex = indexById(content.pets, spec.petN, "pet")
+  spec.cardN = listCount(content.cards)
+  if spec.cardN > World.CARD_MAX then error("too many cards", 0) end
+  spec.cardIndex = indexById(content.cards, spec.cardN, "card", MAX_CARD_ID)
 
   spec.statuses = {}
   for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
@@ -379,6 +507,7 @@ function Sim.compile(content)
     y = need(t, "y", -100, 100) * SUB,
     abilityN = listCount(t.abilities),
     abilities = {},
+    spellSlots = opt(t, "spellSlots", 0, 8, 3),
   }
   local tower = spec.tower
   tower.mods, tower.modN = compileMods(t.mods)
@@ -414,10 +543,12 @@ function Sim.compile(content)
     end
     tower.totems[i] = w
   end
+  compileCards(spec, content)
   -- Every modifier that can be active at once must fit the list: the
-  -- tower's, the largest totem of each element and the largest BUF_MAX
-  -- buffs (a buff is active once at most).
+  -- tower's, every card's, the largest totem of each element and the
+  -- largest BUF_MAX buffs (a buff is active once at most).
   local most = tower.modN
+  for i = 1, spec.cardN do most = most + spec.cards[i].modN end
   for e = 1, Defs.ELEMENTS do
     local m = 0
     for i = 1, spec.wardN do

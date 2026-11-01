@@ -118,6 +118,18 @@ Defs.M_RADIUS = 7       -- bp added to area radius
 Defs.M_DURATION = 8     -- bp added to status duration
 Defs.MOD_STATS = 8
 
+-- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
+-- a Talent or Stat card adds its modifiers and triggers once per pick.
+-- Rank cards are not content: the draft makes them for owned spells.
+Defs.CARD_SPELL = 1
+Defs.CARD_TALENT = 2
+Defs.CARD_STAT = 3
+Defs.CARD_KINDS = 3
+-- Rarities, Common to Epic, and build families (0: neutral).
+Defs.RARITIES = 4
+Defs.FAMILIES = 3
+Defs.MAX_RANK = 4
+
 -- Base crit: 5% for x1.5.
 Defs.BASE_CRIT = 500
 Defs.BASE_CRIT_MULT = 15000

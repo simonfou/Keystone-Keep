@@ -27,10 +27,15 @@ Sim.Trigger = Trigger
 
 local BP = Defs.BP
 
-local function addTriggers(trig, specs, list, n)
+-- A card's trigger rolls once, at its chance times the card's picks.
+local function addTriggers(cache, specs, list, n, picks)
+  local trig, chance = cache.trig, cache.chance
   for i = 1, n do
     local g = list[i]
     local t = specs[g]
+    local p = t.chance * picks
+    if p > BP then p = BP end
+    chance[g] = p
     local k = trig.n + 1
     trig.n = k
     trig.g[k] = g
@@ -42,21 +47,30 @@ local function addTriggers(trig, specs, list, n)
   end
 end
 
--- Rebuilds cache.trig from the active sources: the tower's triggers, then
--- each live totem's, by element. Trigger cooldowns (world.trigReady) are
--- kept by trigger spec, so a rebuild never moves them.
+-- Rebuilds cache.trig from the active sources: the tower's triggers, its
+-- cards' in card order, then each live totem's, by element. Trigger
+-- cooldowns (world.trigReady) are kept by trigger spec, so a rebuild never
+-- moves them.
 function Trigger.rebuild(world)
-  local trig = world.cache.trig
+  local cache = world.cache
+  local trig = cache.trig
   local spec = world.spec
   local old = trig.n
   trig.n = 0
-  addTriggers(trig, spec.triggers, spec.tower.triggers, spec.tower.triggerN)
+  addTriggers(cache, spec.triggers, spec.tower.triggers, spec.tower.triggerN, 1)
+  local picks = world.card.picks
+  for c = 1, spec.cardN do
+    if picks[c] > 0 then
+      local card = spec.cards[c]
+      addTriggers(cache, spec.triggers, card.triggers, card.triggerN, picks[c])
+    end
+  end
   local elem, ent = world.elem, world.ent
   for e = 1, Defs.ELEMENTS do
     local s = elem.slot[e]
     if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
       local w = spec.wards[elem.spec[e]]
-      addTriggers(trig, spec.triggers, w.triggers, w.triggerN)
+      addTriggers(cache, spec.triggers, w.triggers, w.triggerN, 1)
     end
   end
   for i = trig.n + 1, old do
@@ -198,7 +212,7 @@ function Trigger.drain(world)
     if q.head > World.TRQ_MAX then q.head = 1 end
     q.n = q.n - 1
     local t = specs[g]
-    if ready[g] <= tick and Rng.roll(world, cache.hProc, t.chance) then
+    if ready[g] <= tick and Rng.roll(world, cache.hProc, cache.chance[g]) then
       if t.icd > 0 then ready[g] = tick + t.icd end
       runEffect(world, t, row, tgt, tgtId, depth)
     end

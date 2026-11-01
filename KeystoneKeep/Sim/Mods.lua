@@ -1,7 +1,8 @@
 local addonName, ns = ...
 
 -- Modifiers: flat rows of (stat, tag, school, value) gathered from every
--- source the run owns: the tower, live totems and active keep buffs. The
+-- source the run owns: the tower, its cards (a card's value counts once
+-- per pick), live totems and active keep buffs. The
 -- list is derived state: rebuilt from the saved state whenever a source
 -- changes, never saved itself. A row from an ultimate buff is marked
 -- limited, so a boss can get only a share of its boost (Effect.prepare).
@@ -14,14 +15,14 @@ local hasBit = Int.hasBit
 local Mods = {}
 Sim.Mods = Mods
 
-local function add(list, m, lim)
+local function add(list, m, value, lim)
   local n = list.n + 1
   if n > Sim.World.MOD_MAX then error("too many modifiers", 0) end
   list.n = n
   list.stat[n] = m.stat
   list.tag[n] = m.tag
   list.school[n] = m.school
-  list.value[n] = m.value
+  list.value[n] = value
   list.lim[n] = lim
 end
 
@@ -40,13 +41,21 @@ function Mods.rebuild(world)
   list.n = 0
   local spec = world.spec
   local tower = spec.tower
-  for i = 1, tower.modN do add(list, tower.mods[i], 0) end
+  for i = 1, tower.modN do add(list, tower.mods[i], tower.mods[i].value, 0) end
+  local picks = world.card.picks
+  for c = 1, spec.cardN do
+    local k = picks[c]
+    if k > 0 then
+      local card = spec.cards[c]
+      for i = 1, card.modN do add(list, card.mods[i], card.mods[i].value * k, 0) end
+    end
+  end
   local elem, ent = world.elem, world.ent
   for e = 1, Defs.ELEMENTS do
     local s = elem.slot[e]
     if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
       local w = spec.wards[elem.spec[e]]
-      for i = 1, w.modN do add(list, w.mods[i], 0) end
+      for i = 1, w.modN do add(list, w.mods[i], w.mods[i].value, 0) end
     end
   end
   local buf = world.buf
@@ -56,7 +65,7 @@ function Mods.rebuild(world)
     if buf.state[r] ~= 0 then
       local b = buffs[buf.spec[r]]
       local lim = b.ultimate
-      for i = 1, b.modN do add(list, b.mods[i], lim) end
+      for i = 1, b.modN do add(list, b.mods[i], b.mods[i].value, lim) end
       if lim == 1 then limited = true end
       if b.rankTo > rankTo then rankTo, rankTag = b.rankTo, b.rankTag end
     end

@@ -1,0 +1,270 @@
+local addonName, ns = ...
+
+-- Cards and the draft.
+--
+-- A run that has cards opens on the starter draft: every starter card, in
+-- card order, and no Skip. After that a draft opens at the end of every
+-- wave but the last. An open draft freezes the run: step() only applies
+-- the pick, so an unattended run advances at most one wave.
+--
+-- An offer is up to rules.offers cards, drawn by weight without
+-- replacement from the DRAFT substream of that draft, never two with the
+-- same icon. A card's weight is its rarity's, times familyWeight when the
+-- run owns a card of its family. Eligible cards:
+--   - a Spell card not owned: a totem card always (it replaces the totem
+--     of its element and keeps the slot's rank), any other only while a
+--     spell slot is free;
+--   - the Rank card of an owned spell below rank 4 (Common, the spell's
+--     family and icon);
+--   - a Talent or Stat card below its pick limit, whose need (a tag) the
+--     run owns;
+--   - and no card excluded by an owned one.
+-- Skip restores rules.skipHealBp of the tower's health.
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local Rng = Sim.Rng
+local World = Sim.World
+local Defs = Sim.Defs
+local Mods = Sim.Mods
+local Trigger = Sim.Trigger
+local Abil = Sim.Abil
+local Ally = Sim.Ally
+local hasBit = Int.hasBit
+local bp = Int.bp
+
+local Draft = {}
+Sim.Draft = Draft
+
+-- The tower's row of ability spec a, or 0.
+local function towerRow(world, a)
+  local abl, t = world.abl, world.towerSlot
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.spec[r] == a and abl.owner[r] == t then return r end
+  end
+  return 0
+end
+
+-- The rank of spell card c, or 0 when the run does not own it.
+function Draft.rank(world, c)
+  if world.card.picks[c] == 0 then return 0 end
+  local card = world.spec.cards[c]
+  if card.ward > 0 then return world.elem.rank[card.elem] end
+  local r = towerRow(world, card.abilities[1])
+  if r == 0 then return 0 end
+  return world.abl.rank[r]
+end
+
+local function spellsOwned(world)
+  local spec, picks = world.spec, world.card.picks
+  local n = 0
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] > 0 and card.kind == Defs.CARD_SPELL and card.ward == 0 then n = n + 1 end
+  end
+  return n
+end
+
+local function familyOwned(world, f)
+  local spec, picks = world.spec, world.card.picks
+  for c = 1, spec.cardN do
+    if picks[c] > 0 and spec.cards[c].family == f then return true end
+  end
+  return false
+end
+
+local function tagOwned(world, tag)
+  local spec, picks = world.spec, world.card.picks
+  if hasBit(spec.tower.tags, tag) then return true end
+  for c = 1, spec.cardN do
+    if picks[c] > 0 and hasBit(spec.cards[c].tags, tag) then return true end
+  end
+  return false
+end
+
+local function excluded(world, card)
+  local picks = world.card.picks
+  for i = 1, card.excludeN do
+    if picks[card.excludes[i]] > 0 then return true end
+  end
+  return false
+end
+
+local function weightOf(world, card)
+  local w = world.spec.rarityWeight[card.rarity]
+  if card.family > 0 and familyOwned(world, card.family) then w = w * world.spec.familyWeight end
+  return w
+end
+
+local function addCand(cand, c, rank, weight)
+  local n = cand.n + 1
+  cand.n = n
+  cand.card[n] = c
+  cand.rank[n] = rank
+  cand.weight[n] = weight
+end
+
+-- Fills cache.cand with the eligible cards, in card order, each card
+-- before its Rank card.
+local function candidates(world)
+  local spec, picks = world.spec, world.card.picks
+  local cand = world.cache.cand
+  cand.n = 0
+  local slotFree = spellsOwned(world) < spec.tower.spellSlots
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] < card.maxPicks and not excluded(world, card)
+      and (card.needs == 0 or tagOwned(world, card.needs))
+      and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree) then
+      addCand(cand, c, 0, weightOf(world, card))
+    end
+    if card.kind == Defs.CARD_SPELL and picks[c] > 0 then
+      local rank = Draft.rank(world, c)
+      if rank > 0 and rank < Defs.MAX_RANK then
+        local w = spec.rarityWeight[1]
+        if card.family > 0 then w = w * spec.familyWeight end
+        addCand(cand, c, rank + 1, w)
+      end
+    end
+  end
+  return cand.n
+end
+
+local function clearOffers(d)
+  for i = 1, World.OFFER_MAX do
+    d.card[i] = 0
+    d.rank[i] = 0
+  end
+  d.offerN = 0
+end
+
+-- Draws the offers from stream h.
+local function deal(world, h)
+  local spec, d, cand = world.spec, world.draft, world.cache.cand
+  local weight = cand.weight
+  local n = 0
+  for _ = 1, spec.offers do
+    local total = 0
+    for k = 1, cand.n do total = total + weight[k] end
+    if total == 0 then break end
+    local r = Rng.below(world, h, total)
+    local k = 1
+    while r >= weight[k] do
+      r = r - weight[k]
+      k = k + 1
+    end
+    n = n + 1
+    d.card[n] = cand.card[k]
+    d.rank[n] = cand.rank[k]
+    local icon = spec.cards[cand.card[k]].icon
+    for j = 1, cand.n do
+      if spec.cards[cand.card[j]].icon == icon then weight[j] = 0 end
+    end
+  end
+  d.offerN = n
+end
+
+local function opened(world, k)
+  local d = world.draft
+  d.open = 1
+  d.n = k
+  World.pushEvent(world, "draft", k, d.offerN, 0, 0, 0)
+end
+
+-- Opens the starter draft of a new run. Returns true if it opened.
+function Draft.start(world)
+  local spec, d = world.spec, world.draft
+  clearOffers(d)
+  for c = 1, spec.cardN do
+    if spec.cards[c].starter == 1 then
+      d.offerN = d.offerN + 1
+      d.card[d.offerN] = c
+    end
+  end
+  if d.offerN == 0 then return false end
+  opened(world, 0)
+  return true
+end
+
+-- Opens the draft after wave k. Returns true if any card was offered.
+function Draft.open(world, k)
+  local d = world.draft
+  clearOffers(d)
+  if candidates(world) == 0 then return false end
+  deal(world, Rng.find(world, Rng.DRAFT, k))
+  opened(world, k)
+  return true
+end
+
+-- At the end of a step: opens a draft when the next tick starts a wave.
+function Draft.waveEnd(world)
+  local spec = world.spec
+  local k = world.wave
+  if spec.cardN == 0 or k < 1 or k >= spec.waveN or spec.waveAt[k + 1] ~= world.tick then return end
+  Draft.open(world, k)
+end
+
+-- Whether offer i can be taken now (0: Skip, never in the starter draft).
+function Draft.canPick(world, i)
+  local d = world.draft
+  return d.open == 1 and Int.isInt(i) and i >= 0 and i <= d.offerN and (i > 0 or d.n > 0)
+end
+
+local function take(world, c)
+  local spec, picks = world.spec, world.card.picks
+  local card = spec.cards[c]
+  picks[c] = picks[c] + 1
+  if card.ward > 0 then
+    local elem, e = world.elem, card.elem
+    local old = elem.spec[e]
+    if old > 0 and spec.wardCard[old] > 0 then picks[spec.wardCard[old]] = 0 end
+    if elem.rank[e] == 0 then elem.rank[e] = 1 end
+    elem.spec[e] = card.ward
+    Ally.dropOne(world, e)
+  else
+    for i = 1, card.abilityN do Abil.add(world, card.abilities[i], world.towerSlot, 1) end
+  end
+  Mods.rebuild(world)
+  Trigger.rebuild(world)
+end
+
+local function rankUp(world, c)
+  local card = world.spec.cards[c]
+  if card.ward > 0 then
+    local e = card.elem
+    if world.elem.rank[e] < Defs.MAX_RANK then world.elem.rank[e] = world.elem.rank[e] + 1 end
+    Ally.rankTotem(world, e)
+    return
+  end
+  local abl = world.abl
+  for i = 1, card.abilityN do
+    local r = towerRow(world, card.abilities[i])
+    if r > 0 and abl.rank[r] < Defs.MAX_RANK then abl.rank[r] = abl.rank[r] + 1 end
+  end
+end
+
+local function skip(world)
+  local ent, t = world.ent, world.towerSlot
+  local before = ent.hp[t]
+  local hp = before + bp(ent.maxHp[t], world.spec.skipHealBp)
+  if hp > ent.maxHp[t] then hp = ent.maxHp[t] end
+  ent.hp[t] = hp
+  World.pushEvent(world, "heal", 0, ent.id[t], ent.x[t], ent.y[t], hp - before)
+end
+
+-- Takes offer i (0: Skip) and closes the draft. Returns true if it did.
+function Draft.pick(world, i)
+  if not Draft.canPick(world, i) then return false end
+  local d = world.draft
+  if i == 0 then
+    skip(world)
+    World.pushEvent(world, "pick", 0, 0, 0, 0, 0)
+  else
+    local c, rank = d.card[i], d.rank[i]
+    if rank > 0 then rankUp(world, c) else take(world, c) end
+    World.pushEvent(world, "pick", world.spec.cards[c].id, rank, 0, 0, 0)
+  end
+  d.open = 0
+  clearOffers(d)
+  return true
+end

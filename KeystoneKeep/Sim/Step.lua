@@ -10,6 +10,7 @@ local Abil = Sim.Abil
 local Buff = Sim.Buff
 local Trigger = Sim.Trigger
 local Ally = Sim.Ally
+local Draft = Sim.Draft
 
 local Step = {}
 Sim.Step = Step
@@ -18,9 +19,10 @@ Sim.Step = Step
 -- snapshot stores. Codes are never reused.
 --   place x y: drop the placeable at (x, y), in 1/256 arena units
 --   ult: fire the ultimate
-Step.INPUT_CODE = { test = 1, place = 2, ult = 3 }
-Step.INPUT_NAME = { "test", "place", "ult" }
-Step.INPUT_KINDS = 3
+--   pick i: take offer i of the open draft (0: Skip)
+Step.INPUT_CODE = { test = 1, place = 2, ult = 3, pick = 4 }
+Step.INPUT_NAME = { "test", "place", "ult", "pick" }
+Step.INPUT_KINDS = 4
 
 local TEST_MOD = 2147483647
 
@@ -38,6 +40,8 @@ local function applyInput(world, code, a, b)
     local r = 0
     if u > 0 then r = Trigger.rowOf(world, u) end
     if r > 0 then Abil.ultimate(world, r) end
+  elseif code == 4 then
+    Draft.pick(world, a)
   end
 end
 
@@ -77,12 +81,15 @@ end
 
 -- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
 -- abilities, the delayed actions that are due, buff and counter timers, and
--- wards and pets whose life is over. The start of a tick, spawns and enemy
--- moves mark the grid stale; the next target query rebuilds it.
+-- wards and pets whose life is over; then a draft opens if the next tick
+-- starts a wave. While a draft is open, a step only applies the inputs and
+-- the tick does not advance. The start of a tick, spawns and enemy moves
+-- mark the grid stale; the next target query rebuilds it.
 function Step.run(world)
   if world.status ~= "running" then return end
   world.grid.stale = true
   applyQueue(world)
+  if world.draft.open == 1 then return end
   runSchedule(world)
   world.grid.stale = true
   Status.run(world)
@@ -98,4 +105,5 @@ function Step.run(world)
     world.status = "won"
   end
   world.tick = world.tick + 1
+  if world.status == "running" then Draft.waveEnd(world) end
 end

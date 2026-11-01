@@ -13,6 +13,7 @@ local Mods = Sim.Mods
 local Abil = Sim.Abil
 local Trigger = Sim.Trigger
 local Ally = Sim.Ally
+local Draft = Sim.Draft
 
 local INPUT_LIMIT = World.INPUT_LIMIT
 
@@ -68,6 +69,9 @@ function Sim.newRun(header)
   Rng.addStream(world, Rng.PROC, 0)
   Rng.addStream(world, Rng.PICK, 0)
   for w = 1, spec.waveN do Rng.addStream(world, Rng.SPAWN, w) end
+  if spec.cardN > 0 then
+    for w = 1, spec.waveN - 1 do Rng.addStream(world, Rng.DRAFT, w) end
+  end
   local tower = World.spawnTower(world)
   for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
   if spec.tower.placeable > 0 then Abil.add(world, spec.tower.placeable, tower, 1) end
@@ -88,6 +92,7 @@ function Sim.newRun(header)
     sched.nextAt[g] = spec.groupAt[g]
     sched.remaining = sched.remaining + spec.groupCount[g]
   end
+  Draft.start(world)
   return world
 end
 
@@ -102,12 +107,19 @@ local function checkArg(v)
 end
 
 -- Queues an input for the start of the next tick and logs it with that tick.
--- Returns false when the run is over or the queue is full.
+-- Returns false when the run is over, the queue is full, or the input does
+-- not fit the draft: while a draft is open only a valid pick is taken, and
+-- a pick only then.
 function Sim.queueInput(world, kind, a, b)
   local code = Step.INPUT_CODE[kind]
   if not code then error("unknown input kind", 2) end
   if not checkArg(a) or not checkArg(b) then error("input arguments must be integers or nil", 2) end
   if world.status ~= "running" then return false end
+  if kind == "pick" then
+    if not Draft.canPick(world, a) then return false end
+  elseif world.draft.open == 1 then
+    return false
+  end
   local q = world.queue
   if q.n >= World.QUEUE_MAX then return false end
   local mask = 0

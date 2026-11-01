@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 3808130624877204
+local GOLDEN_HASH = 1409322013570799
 local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
@@ -1317,6 +1317,54 @@ do
   ns.Content.sets.FXBURSTONE = c
 end
 
+-- Cards over the ally content: the three starters (Chain Lightning,
+-- Windfury Weapon, Searing Totem), spells, totems (Magma shares the Fire
+-- slot with Searing), talents and stats, and eight waves 200 ticks apart.
+-- Lava Surge shares Lava Burst's icon; Windfury Weapon excludes Windfury
+-- Totem.
+local CARD = { CL = 421, WF = 8232, SEAR = 3599, FS = 8050, LB = 408490, FRS = 8056, NOVA = 408341,
+  EB = 2484, MS = 5675, CAP = 192058, MAGMA = 8190, LO = 408438, SURGE = 77756, FURY = 16089,
+  FENGUS = 22817, JUJU = 16322, WFT = 8512, MAEL = 408498 }
+local function fxCards()
+  local c = fxAlly({ 1, 9 }, nil, { placeable = 26, ultimate = 29 })
+  local S, T, ST = D.CARD_SPELL, D.CARD_TALENT, D.CARD_STAT
+  c.abilities[#c.abilities + 1] = { id = 37, act = D.ACT_AREA, cd = 40, radius = 20, school = D.FIRE,
+    tags = D.TAG_TOTEM, power = 4000 }
+  c.wards[#c.wards + 1] = { id = 106, kind = 25, hpBp = 1000, life = 400, elem = D.FIRE_ELEM, abilities = { 37 } }
+  c.cards = {
+    { id = CARD.CL, kind = S, family = 1, starter = 1, icon = 136015, abilities = { 2 } },
+    { id = CARD.WF, kind = S, family = 2, starter = 1, icon = 136018, abilities = { 10 }, triggers = { WINDFURY } },
+    { id = CARD.SEAR, kind = S, family = 3, starter = 1, icon = 135825, ward = 101 },
+    { id = CARD.FS, kind = S, family = 1, icon = 135813, abilities = { 3 } },
+    { id = CARD.LB, kind = S, family = 1, icon = 237582, abilities = { 4 } },
+    { id = CARD.FRS, kind = S, family = 1, icon = 135849, abilities = { 5 } },
+    { id = CARD.NOVA, kind = S, family = 3, icon = 135824, abilities = { 24 } },
+    { id = CARD.EB, kind = S, family = 3, icon = 136102, ward = 102 },
+    { id = CARD.MS, kind = S, family = 3, icon = 136053, ward = 103 },
+    { id = CARD.CAP, kind = S, family = 3, icon = 136013, ward = 104 },
+    { id = CARD.MAGMA, kind = S, family = 3, icon = 135826, ward = 106 },
+    { id = CARD.LO, kind = T, family = 1, rarity = 2, icon = 136050, maxPicks = 3, needs = D.TAG_LIGHTNING,
+      triggers = { withChance(OVERLOAD, 1000) } },
+    { id = CARD.SURGE, kind = T, family = 1, rarity = 3, icon = 237582, needs = D.TAG_SHOCK,
+      triggers = { withChance(SURGE, 800) } },
+    { id = CARD.FURY, kind = T, family = 1, rarity = 4, icon = 135830,
+      mods = { { stat = D.M_CRIT_MULT, value = 5000 } } },
+    { id = CARD.FENGUS, kind = ST, icon = 136109, maxPicks = 5, mods = { { stat = D.M_DAMAGE, value = 600 } } },
+    { id = CARD.JUJU, kind = ST, icon = 134319, maxPicks = 5, mods = { { stat = D.M_HASTE, value = 600 } } },
+    { id = CARD.WFT, kind = T, family = 2, icon = 136114, excludes = { CARD.WF },
+      mods = { { stat = D.M_HASTE, tag = D.TAG_MELEE, value = 1000 } } },
+    { id = CARD.MAEL, kind = T, family = 2, rarity = 2, icon = 237584, needs = D.TAG_MELEE, abilities = { 11 },
+      triggers = { MAELSTROM } },
+  }
+  c.waves = {}
+  for w = 1, 8 do
+    c.waves[w] = { at = (w - 1) * 200, groups = { { enemy = FX_SWARM, count = 8 + 2 * w, every = 8, delay = 0 } } }
+  end
+  c.waves[8].groups[2] = { enemy = FX_ELITE, count = 2, every = 40, delay = 30 }
+  return c
+end
+ns.Content.sets.FXCARDS = fxCards()
+
 ns.Content.sets.FXSHORT = fxContent({ 3 }, { { stat = D.M_DURATION, value = -15000 } })
 ns.Content.sets.FXLONG = fxContent({ 3 }, { { stat = D.M_DURATION, value = 5000 },
   { stat = D.M_DAMAGE, tag = D.TAG_PERIODIC, value = 10000 } })
@@ -2513,6 +2561,386 @@ test("allies: a full run with totems, pets, a placeable and an ultimate restores
 end)
 
 ---------------------------------------------------------------------------
+-- Cards and the draft
+
+-- Takes card id, or its Rank card when rank is given, through a draft of
+-- one offer.
+local function own(w, id, rank)
+  local d = w.draft
+  d.open, d.offerN, d.card[1], d.rank[1] = 1, 1, w.spec.cardIndex[id], rank or 0
+  check(Sim.Draft.pick(w, 1), "picked " .. id)
+end
+
+-- The open draft's offers: card id and rank (0 for the card itself).
+local function offers(w)
+  local out = {}
+  for i = 1, w.draft.offerN do
+    out[i] = { id = w.spec.cards[w.draft.card[i]].id, rank = w.draft.rank[i], icon = w.spec.cards[w.draft.card[i]].icon }
+  end
+  return out
+end
+
+-- Deals n offers on draft k's stream, calling fn with each.
+local function deals(w, k, n, fn)
+  for _ = 1, n do
+    if Sim.Draft.open(w, k) then fn(offers(w)) end
+    w.draft.open = 0
+  end
+  Sim.drainEvents(w, function() end)
+end
+
+local function hasOffer(list, id, rank)
+  for _, o in ipairs(list) do
+    if o.id == id and (rank == nil or o.rank == rank) then return true end
+  end
+  return false
+end
+
+-- The expected draft candidates, worked out from the rules: key "id:rank"
+-- to weight.
+local function expectedCandidates(w)
+  local spec, picks = w.spec, w.card.picks
+  local spells, fams = 0, {}
+  local function tagOwned(t)
+    if Int.hasBit(spec.tower.tags, t) then return true end
+    for c = 1, spec.cardN do
+      if picks[c] > 0 and Int.hasBit(spec.cards[c].tags, t) then return true end
+    end
+    return false
+  end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] > 0 then
+      fams[card.family] = true
+      if card.kind == D.CARD_SPELL and card.ward == 0 then spells = spells + 1 end
+    end
+  end
+  local out = {}
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    local blocked = false
+    for i = 1, card.excludeN do
+      if picks[card.excludes[i]] > 0 then blocked = true end
+    end
+    local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
+    if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
+      and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
+      out[card.id .. ":0"] = spec.rarityWeight[card.rarity] * fw
+    end
+    local rank = Sim.Draft.rank(w, c)
+    if card.kind == D.CARD_SPELL and rank > 0 and rank < 4 then
+      out[card.id .. ":" .. (rank + 1)] = spec.rarityWeight[1] * fw
+    end
+  end
+  return out
+end
+
+-- Every offer is a candidate, with no repeat and no shared icon.
+local function checkOffers(w, list, what)
+  local cand = expectedCandidates(w)
+  local icons = {}
+  for _, o in ipairs(list) do
+    check(cand[o.id .. ":" .. o.rank], what .. ": " .. o.id .. ":" .. o.rank .. " is not a candidate")
+    check(not icons[o.icon], what .. ": two offers share icon " .. o.icon)
+    icons[o.icon] = true
+  end
+end
+
+test("draft: a run opens on the starters and waits for its pick", function()
+  local w = fxRun("FXCARDS")
+  local d = w.draft
+  eq(d.open, 1, "open at once")
+  eq(d.n, 0, "the starter draft")
+  local o = offers(w)
+  eq(#o, 3, "three starters")
+  eq(o[1].id, CARD.CL, "in card order")
+  eq(o[3].id, CARD.SEAR, "the totem starter")
+  local drafts = {}
+  Sim.drainEvents(w, function(k, a, b) if k == "draft" then drafts[#drafts + 1] = { a, b } end end)
+  eq(#drafts, 1, "one draft event")
+  eq(drafts[1][2], 3, "with its offer count")
+  local h = Sim.hash(w)
+  for _ = 1, 5 do Sim.step(w) end
+  eq(w.tick, 0, "frozen")
+  eq(Sim.hash(w), h, "nothing moves")
+  eq(w.enemyCount, 0, "no wave yet")
+  check(not Sim.queueInput(w, "place", 0, 0), "no other input while drafting")
+  check(not Sim.queueInput(w, "pick", 0), "no Skip in the starter draft")
+  check(not Sim.queueInput(w, "pick", 4), "no fourth offer")
+  check(not Sim.queueInput(w, "pick"), "a pick names its offer")
+  check(Sim.queueInput(w, "pick", 1), "a starter")
+  local picks = {}
+  Sim.drainEvents(w, function() end)
+  Sim.step(w)
+  Sim.drainEvents(w, function(k, a, b) if k == "pick" then picks[#picks + 1] = { a, b } end end)
+  eq(#picks, 1, "one pick event")
+  eq(picks[1][1], CARD.CL, "naming the card")
+  eq(w.tick, 1, "the run starts")
+  eq(d.open, 0, "closed")
+  check(ownedRow(w, 2, w.towerSlot) > 0, "Chain Lightning joined the tower")
+  check(w.enemyCount > 0, "the first wave comes")
+  check(not Sim.queueInput(w, "pick", 1), "no pick without a draft")
+end)
+
+test("draft: each wave end opens a draft that freezes the run", function()
+  local w = fxRun("FXCARDS")
+  Sim.queueInput(w, "pick", 3)
+  stepTo(w, 200)
+  local d = w.draft
+  eq(w.tick, 200, "the first wave ran its 200 ticks")
+  eq(d.open, 1, "a draft opens before the second wave")
+  eq(d.n, 1, "after wave 1")
+  eq(w.wave, 1, "the second wave has not started")
+  local h, n = Sim.hash(w), w.enemyCount
+  for _ = 1, 5 do Sim.step(w) end
+  eq(Sim.hash(w), h, "frozen")
+  local ent, t = w.ent, w.towerSlot
+  ent.hp[t] = ent.maxHp[t] - 300000
+  check(not Sim.queueInput(w, "ult"), "no ultimate while drafting")
+  check(Sim.queueInput(w, "pick", 0), "Skip")
+  Sim.step(w)
+  eq(ent.hp[t], ent.maxHp[t] - 100000, "Skip restores 10% of the tower's health")
+  eq(w.wave, 2, "the second wave starts")
+  eq(w.tick, 201, "and time runs again")
+  check(w.enemyCount >= n, "survivors carry over")
+  ent.hp[t] = ent.maxHp[t] - 1000
+  stepTo(w, 400)
+  Sim.queueInput(w, "pick", 0)
+  Sim.step(w)
+  eq(ent.hp[t], ent.maxHp[t], "never past the maximum")
+
+  -- One draft per wave end, none after the last wave.
+  local r = fxRun("FXCARDS", 3)
+  local opened = 0
+  while r.status == "running" and r.tick < RUN_LIMIT do
+    if r.draft.open == 1 then
+      opened = opened + 1
+      Sim.queueInput(r, "pick", 1)
+    end
+    Sim.step(r)
+  end
+  eq(opened, 8, "the starter draft and seven wave ends")
+  eq(r.status, "won", "the run ends")
+end)
+
+test("draft: offers follow the slot, rank, pick, need, exclusion and icon rules", function()
+  local w = fxRun("FXCARDS", 11)
+  own(w, CARD.CL)
+  local seen = {}
+  deals(w, 1, 300, function(o)
+    checkOffers(w, o, "after Chain Lightning")
+    for _, x in ipairs(o) do seen[x.id .. ":" .. x.rank] = true end
+  end)
+  check(seen[CARD.CL .. ":2"], "the owned spell comes back as its rank 2")
+  check(not seen[CARD.CL .. ":0"], "never as itself")
+  check(seen[CARD.WFT .. ":0"], "Windfury Totem while Windfury Weapon is not owned")
+  check(not seen[CARD.SURGE .. ":0"], "Lava Surge needs a Shock")
+  check(not seen[CARD.MAEL .. ":0"], "Maelstrom needs a melee ability")
+
+  own(w, CARD.WF)
+  own(w, CARD.FS)
+  own(w, CARD.LO)
+  own(w, CARD.LO)
+  own(w, CARD.LO)
+  own(w, CARD.CL, 2)
+  own(w, CARD.CL, 3)
+  own(w, CARD.CL, 4)
+  seen = {}
+  local together = false
+  deals(w, 2, 400, function(o)
+    checkOffers(w, o, "three spells owned")
+    for _, x in ipairs(o) do seen[x.id .. ":" .. x.rank] = true end
+    if hasOffer(o, CARD.LB) and hasOffer(o, CARD.SURGE) then together = true end
+  end)
+  for _, id in ipairs({ CARD.LB, CARD.FRS, CARD.NOVA }) do
+    check(not seen[id .. ":0"], "spell slots full: no " .. id)
+  end
+  check(seen[CARD.EB .. ":0"] and seen[CARD.MAGMA .. ":0"], "totems still come")
+  check(not seen[CARD.WFT .. ":0"], "excluded by Windfury Weapon")
+  check(not seen[CARD.LO .. ":0"], "Overload picked three times")
+  check(seen[CARD.SURGE .. ":0"], "Lava Surge once a Shock is owned")
+  check(seen[CARD.MAEL .. ":0"], "Maelstrom once a melee ability is owned")
+  check(not seen[CARD.CL .. ":5"] and not seen[CARD.CL .. ":0"], "Chain Lightning at rank 4 leaves the pool")
+  check(seen[CARD.WF .. ":2"] and seen[CARD.FS .. ":2"], "other spells rank up")
+
+  -- Lava Burst and Lava Surge share an icon: both eligible, never together.
+  local v = fxRun("FXCARDS", 13)
+  own(v, CARD.CL)
+  own(v, CARD.FS)
+  local burst, surge = false, false
+  deals(v, 1, 400, function(o)
+    checkOffers(v, o, "Lava Burst and Lava Surge eligible")
+    if hasOffer(o, CARD.LB) then burst = true end
+    if hasOffer(o, CARD.SURGE) then surge = true end
+    if hasOffer(o, CARD.LB) and hasOffer(o, CARD.SURGE) then together = true end
+  end)
+  check(burst and surge, "both are offered")
+  check(not together, "never in one offer")
+
+  -- A random run's drafts all follow the rules.
+  local r = fxRun("FXCARDS", 12)
+  local checked = 0
+  while r.status == "running" and r.tick < RUN_LIMIT do
+    if r.draft.open == 1 then
+      checkOffers(r, offers(r), "draft " .. r.draft.n)
+      checked = checked + 1
+      Sim.queueInput(r, "pick", 1 + (r.tick + r.draft.n) % r.draft.offerN)
+    end
+    Sim.step(r)
+  end
+  eq(checked, 8, "every draft checked")
+end)
+
+test("draft: offer weights follow rarity and owned families", function()
+  local w = fxRun("FXCARDS", 21)
+  own(w, CARD.CL)
+  local cand = expectedCandidates(w)
+  local total = 0
+  for _, v in pairs(cand) do total = total + v end
+  check(cand[CARD.FS .. ":0"] == 180 and cand[CARD.NOVA .. ":0"] == 60, "an owned family weighs three times more")
+  eq(cand[CARD.FURY .. ":0"], 6, "an Epic card of the family")
+  local N = 3000
+  local first = {}
+  deals(w, 1, N, function(o)
+    local k = o[1].id .. ":" .. o[1].rank
+    first[k] = (first[k] or 0) + 1
+  end)
+  for k, v in pairs(cand) do
+    local p = v / total
+    local got = first[k] or 0
+    local sd = math.sqrt(N * p * (1 - p))
+    check(math.abs(got - N * p) <= 4 * sd + 2, ("first offer %s: %d, expected %.1f"):format(k, got, N * p))
+  end
+  for k in pairs(first) do check(cand[k], "first offer " .. k .. " is a candidate") end
+end)
+
+test("draft: picks add rows, ranks, stacked modifiers and chances; totems keep their slot's rank", function()
+  local w = fxRun("FXCARDS")
+  own(w, CARD.CL)
+  local cl = ownedRow(w, 2, w.towerSlot)
+  eq(w.abl.rank[cl], 1, "a spell starts at rank 1")
+  own(w, CARD.CL, 2)
+  eq(w.abl.rank[cl], 2, "its Rank card raises it")
+  eq(Sim.Draft.rank(w, w.spec.cardIndex[CARD.CL]), 2, "and the card's rank")
+
+  local lo = w.spec.cardIndex[CARD.LO]
+  local g = w.spec.cards[lo].triggers[1]
+  own(w, CARD.LO)
+  eq(w.cache.chance[g], 1000, "Overload: 10% for one pick")
+  own(w, CARD.LO)
+  eq(w.cache.chance[g], 2000, "20% for two, one roll")
+  own(w, CARD.FENGUS)
+  own(w, CARD.FENGUS)
+  eq(Sim.Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.NATURE), 1200, "a stat counts once per pick")
+  local back = assert(Sim.restore(Sim.snapshot(w)))
+  eq(back.cache.chance[g], 2000, "chances rebuilt on restore")
+  eq(Sim.Mods.sum(back, D.M_DAMAGE, D.TAG_SPELL, D.NATURE), 1200, "modifiers rebuilt on restore")
+
+  local fire = D.FIRE_ELEM
+  own(w, CARD.SEAR)
+  eq(w.elem.spec[fire], w.spec.wardIndex[101], "Searing takes the Fire slot")
+  own(w, CARD.SEAR, 2)
+  own(w, CARD.SEAR, 3)
+  local s = w.elem.slot[fire]
+  eq(w.abl.rank[ownedRow(w, 20, s)], 3, "the live totem acts at the slot's rank")
+  own(w, CARD.MAGMA)
+  local m = w.elem.slot[fire]
+  check(m ~= s and not w.ent.alive[s], "Magma replaces the live Searing totem")
+  eq(w.ent.spec[m], w.spec.wardIndex[106], "a Magma totem")
+  eq(w.elem.rank[fire], 3, "the slot keeps its rank")
+  eq(w.abl.rank[ownedRow(w, 37, m)], 3, "Magma acts at it")
+  eq(w.card.picks[w.spec.cardIndex[CARD.SEAR]], 0, "Searing is no longer owned")
+  eq(Sim.Draft.rank(w, w.spec.cardIndex[CARD.MAGMA]), 3, "Magma's rank is the slot's")
+  local cand = expectedCandidates(w)
+  check(cand[CARD.SEAR .. ":0"] and cand[CARD.MAGMA .. ":4"], "Searing can come back; Magma ranks on")
+end)
+
+test("draft: a drafted run is deterministic and restores exactly, drafts open or closed", function()
+  local function pickOf(w) return 1 + (w.draft.n * 7 + w.tick) % w.draft.offerN end
+  local function draftRun(w, limit, each)
+    while w.status == "running" and w.tick < limit do
+      if each then each(w) end
+      if w.draft.open == 1 then Sim.queueInput(w, "pick", pickOf(w)) end
+      Sim.step(w)
+    end
+    return w
+  end
+  local a, b = draftRun(fxRun("FXCARDS", 5), RUN_LIMIT), draftRun(fxRun("FXCARDS", 5), RUN_LIMIT)
+  eq(Sim.hash(a), Sim.hash(b), "same seed, same run")
+  io.write(("     draft run: status=%s ticks=%d\n"):format(a.status, a.tick))
+
+  local hashes, snaps, ranks, frozen = {}, {}, 0, 0
+  local w = fxRun("FXCARDS", 6)
+  draftRun(w, RUN_LIMIT, function(v)
+    if v.draft.open == 1 or v.tick % 61 == 7 then snaps[v.tick] = Sim.snapshot(v) end
+    if v.draft.open == 1 then
+      frozen = frozen + 1
+      if v.draft.rank[pickOf(v)] > 0 then ranks = ranks + 1 end
+    end
+    hashes[v.tick] = Sim.hash(v)
+  end)
+  eq(frozen, 8, "every draft seen")
+  check(ranks > 0, "a Rank card was taken")
+  local restores = 0
+  for t, str in pairs(snaps) do
+    local back = assert(Sim.restore(str))
+    eq(Sim.snapshot(back), str, "re-snapshot at " .. t)
+    draftRun(back, t + 150, function(v)
+      eq(Sim.hash(v), hashes[v.tick], "restored at " .. t .. ", tick " .. v.tick)
+    end)
+    restores = restores + 1
+  end
+  check(restores >= 20, "restores: " .. restores)
+  local open = fxRun("FXCARDS", 6)
+  Sim.queueInput(open, "pick", 2)
+  stepTo(open, 200)
+  eq(open.draft.open, 1, "a wave draft is open")
+  local ok, where = sameWorld(open, assert(Sim.restore(Sim.snapshot(open))))
+  check(ok, "restored world differs: " .. tostring(where))
+end)
+
+test("content: compile rejects cards that cannot work", function()
+  local function rejects(edit, msg)
+    local c = fxCards()
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, msg .. ": accepted")
+    eq(err, msg, "the rule that fires")
+  end
+  local function card(c, id)
+    for _, x in ipairs(c.cards) do
+      if x.id == id then return x end
+    end
+  end
+  check(pcall(Sim.compile, fxCards()), "the base content compiles")
+  rejects(function(c) card(c, CARD.CL).ward = 102 end, "a spell card adds abilities or a totem")
+  rejects(function(c) card(c, CARD.SEAR).ward = nil end, "a spell card adds abilities or a totem")
+  rejects(function(c) card(c, CARD.LO).ward = 102 end, "only a spell card adds a totem")
+  rejects(function(c) card(c, CARD.SEAR).ward = 105 end, "a card's totem needs an element")
+  rejects(function(c) card(c, CARD.MAEL).maxPicks = 2 end, "a card that adds abilities is picked once")
+  rejects(function(c) card(c, CARD.LO).starter = 1 end, "only a spell card starts a run")
+  rejects(function(c) card(c, CARD.FS).abilities = { 1 } end, "two owners for one ability")
+  rejects(function(c) card(c, CARD.FS).abilities = { 2 } end, "two owners for one ability")
+  rejects(function(c) card(c, CARD.EB).ward = 101 end, "two owners for one totem")
+  rejects(function(c) c.tower.totems = { 102 } end, "two owners for one totem")
+  rejects(function(c) card(c, CARD.FS).starter, card(c, CARD.LB).starter = 1, 1 end,
+    "more starters than an offer holds")
+  rejects(function(c) card(c, CARD.WFT).excludes = { CARD.WFT } end, "a card excludes itself")
+  rejects(function(c) card(c, CARD.WFT).excludes = { 1 } end, "content names an unknown card")
+  rejects(function(c) card(c, CARD.LO).needs = D.TAG_LIGHTNING + D.TAG_SHOCK end, "a card's need must be a single bit")
+  rejects(function(c) card(c, CARD.FS).id = CARD.CL end, "duplicate card id")
+  rejects(function(c)
+    c.rules.rarityWeights, c.rules.familyWeight = { 1000, 1000, 1000, 1000 }, 10
+    for i = 1, 90 do c.cards[#c.cards + 1] = { id = 9000 + i, kind = D.CARD_STAT, icon = 9000 + i,
+      mods = { { stat = D.M_DAMAGE, value = 1 } } } end
+  end, "card weights too large")
+  local spec = Sim.compile(fxCards())
+  local wfc = spec.cards[spec.cardIndex[CARD.WF]]
+  eq(wfc.excludeN, 1, "an exclusion goes both ways")
+  check(Int.hasBit(spec.cards[spec.cardIndex[CARD.SEAR]].tags, D.TAG_TOTEM), "a totem card has its totem's tags")
+end)
+
+---------------------------------------------------------------------------
 -- Phases, queries and limits
 
 test("phases: control lands on the target's next phase, whichever step applies it", function()
@@ -2793,6 +3221,27 @@ test("snapshot: states step cannot run on are rejected", function()
   bad(w, w.elem.rank, fire, 5, "snapshot totem rank out of range", "rank 5")
   bad(w, w.elem.slot, fire, w.towerSlot, "snapshot totem out of range", "the tower as a totem")
   check(reason(w) == nil, "the totem world restores")
+
+  local c = fxRun("FXCARDS")
+  bad(c, c.draft.card, 1, 0, "snapshot offer out of range", "an offer of no card")
+  bad(c, c.draft.rank, 1, 1, "snapshot offer out of range", "a Rank card to rank 1")
+  c.draft.open = 2
+  eq(reason(c), "snapshot draft out of range", "a draft neither open nor closed")
+  c.draft.open = 1
+  bad(c, c.draft, "offerN", 0, "snapshot draft out of range", "an open draft with no offer")
+  Sim.queueInput(c, "pick", 3)
+  Sim.step(c)
+  local sear = c.spec.cardIndex[CARD.SEAR]
+  bad(c, c.card.picks, sear, 2, "snapshot card out of range", "a spell picked twice")
+  local fire = D.FIRE_ELEM
+  local slot, id = c.elem.slot[fire], c.elem.id[fire]
+  c.elem.slot[fire], c.elem.id[fire] = 0, 0
+  bad(c, c.elem.spec, fire, c.spec.wardIndex[106], "snapshot card out of range", "an owned totem not in its slot")
+  c.elem.slot[fire], c.elem.id[fire] = slot, id
+  local lo = c.spec.cardIndex[CARD.LO]
+  bad(c, c.card.picks, lo, 4, "snapshot card out of range", "a talent past its pick limit")
+  bad(c, c.draft, "n", 8, "snapshot draft out of range", "a draft after the last wave")
+  check(reason(c) == nil, "the card world restores")
 end)
 
 test("allies: a heavier run replays the same events after any restore", function()
@@ -2928,6 +3377,18 @@ test("step() allocates no memory with allies and inputs", function()
     end
   end
   check(kb == 0, ("step allocated %.3f KB with allies"):format(kb))
+end)
+
+test("step() allocates no memory with drafts and picks", function()
+  local w = fxRun("FXCARDS", 8)
+  local kb = 0
+  local one = function() Sim.step(w) end
+  while w.status == "running" and w.tick < 1500 do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 1 + w.tick % w.draft.offerN) end
+    kb = kb + allocatedKB(one)
+  end
+  check(w.draft.n == 7, "drafts ran: " .. w.draft.n)
+  check(kb == 0, ("step allocated %.3f KB with drafts"):format(kb))
 end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()

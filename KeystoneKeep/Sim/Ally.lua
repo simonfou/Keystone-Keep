@@ -84,6 +84,24 @@ local function dropTotem(world, e)
   elem.nextAt[e] = 0
 end
 
+-- Drops the totem of element e fresh, for a new totem card.
+function Ally.dropOne(world, e)
+  dropTotem(world, e)
+  sourcesChanged(world)
+end
+
+-- The live totem of element e takes the slot's rank.
+function Ally.rankTotem(world, e)
+  local s = liveTotem(world, e)
+  if s == 0 then return end
+  local abl = world.abl
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.owner[r] == s and abl.ownerId[r] == world.ent.id[s] then
+      abl.rank[r] = world.elem.rank[e]
+    end
+  end
+end
+
 -- Drops every totem the tower owns fresh.
 function Ally.dropAll(world)
   local elem = world.elem

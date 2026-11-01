@@ -18,7 +18,9 @@ mechanics.
 
 ## Tick order
 
-1. Inputs queued for this tick: the placeable, the ultimate.
+1. Inputs queued for this tick: the placeable, the ultimate, a draft pick.
+   While a draft is open, the step ends here and the tick does not
+   advance.
 2. Spawns from the wave schedule.
 3. Statuses that are due: damage-over-time ticks and expiry, then the
    triggers those ticks queued.
@@ -33,6 +35,8 @@ mechanics.
    due drop their totem again.
 10. Dead entities leave the spawn-order list and their slots are freed,
     with the ability rows they owned.
+11. The tick advances; when the new tick starts a wave, the draft for the
+    wave that just ended opens.
 
 A death during a step only clears the entity's `alive` flag; its slot is
 freed at the end of the tick, so it can never be reused within that tick.
@@ -303,10 +307,11 @@ bosses, range, area radius, status duration.
 A modded range or radius stays between 0 and twice the arena's width.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
-modifiers, those of live totems and those of active keep buffs) whenever a
-source changes, never saved. Haste per ability row is cached the same way
-and recomputed when the list changes. The trigger table is built the same
-way from the tower's triggers and those of live totems.
+modifiers, those of its cards, of live totems and of active keep buffs)
+whenever a source changes, never saved. Haste per ability row is cached the
+same way and recomputed when the list changes. The trigger table and each
+trigger's chance are built the same way from the tower's triggers, its
+cards' and those of live totems.
 
 ## Content checks
 
@@ -327,6 +332,12 @@ invariants:
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
 - A pet's `reach` is within the range of each of its ranged abilities.
+- A Spell card adds abilities or a totem, not both; only a Spell card
+  adds a totem or starts a run, and a card that adds abilities is picked
+  once. Each ability and totem has one owner: the tower's kit, a starting
+  totem or one card. A card's `needs` names one tag; it cannot exclude
+  itself. Starters fit one offer, and the draft's total weight stays
+  within one exact draw.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%.
 - Every modifier that can be active at once fits the list of 128: the
@@ -335,11 +346,47 @@ invariants:
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack.
 
+## Cards and the draft
+
+A run that has cards opens on the starter draft: every starter card, in
+card order, with no Skip. Then a draft opens at the end of every wave but
+the last. An open draft freezes the run: a step applies only the pick and
+the tick does not advance, so an unattended run advances at most one wave.
+While a draft is open only a pick is accepted as input, and a pick only
+then.
+
+| Kind | Adds, at each pick |
+| --- | --- |
+| Spell | tower ability rows at rank 1, or the totem of an element slot; picked once, raised by Rank cards |
+| Rank | (generated) the next rank of an owned spell: every row it added, or its element slot |
+| Talent | its modifiers and triggers, up to `maxPicks` times; may add passive abilities when picked once only |
+| Stat | its modifiers, up to `maxPicks` times |
+
+- A card's modifier counts once per pick (value times picks); a card's
+  trigger rolls once, at its chance times its picks (at most 100%).
+- A totem card replaces the totem of its element at once: the new totem
+  drops fresh, the slot keeps its rank, and the card it replaces is no
+  longer owned (it can be drafted again).
+- An offer holds `offers` cards (3), drawn by weight without replacement,
+  never two with the same icon. A card's weight is its rarity's (60, 28,
+  10, 2 for Common to Epic) times `familyWeight` (3) when the run owns a
+  card of its family. A Rank card weighs as a Common card of its spell's
+  family.
+- Eligible: a Spell card not owned (a totem card always, any other while
+  one of `spellSlots` (3) is free); the Rank card of an owned spell below
+  rank 4; a Talent or Stat card below its pick limit whose `needs` tag
+  the tower or an owned card has; never a card that an owned card
+  excludes (exclusions go both ways).
+- Skip restores `skipHealBp` (10%) of the tower's health, never past its
+  maximum.
+
 ## Random draws
 
-Crits and trigger chances draw from their own streams (CRIT, PROC; PICK
-for card offers), separate from the spawn streams, so the build never changes which
-enemies a wave sends, and a crit never shifts a proc. A roll draws only when
+Crits and trigger chances draw from their own streams (CRIT, PROC),
+separate from the spawn streams, so the build never changes which enemies
+a wave sends, and a crit never shifts a proc. Card offers draw from DRAFT,
+one substream per draft, so the offers of a draft do not depend on how
+many draws earlier drafts made. PICK is reserved. A roll draws only when
 its chance is strictly between 0 and 100%: a forced or impossible roll
 leaves its stream untouched.
 
@@ -362,17 +409,19 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | cast | caster id, target id | caster position | cast kind |
 | castStop | caster id, 0 | caster position | locked until |
 | interrupt | source id, caster id | caster position | ability id |
-| heal | healer id, target id | target position | health restored |
+| heal | healer id (0: Skip), target id | target position | health restored |
 | buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
 | taunt | enemy id, source id | enemy position | first tick no longer held |
 | expire | ward or pet id, content kind | position | |
+| draft | draft number (0: starter), offer count | 0, 0 | |
+| pick | card id (0: Skip), rank (0: the card itself) | 0, 0 | |
 
 ## Saved state
 
 A snapshot writes live slots (and the tower's) with their used status
 entries, every ability row, the keep buffs, counters, delayed actions and
-each trigger's next ready tick, the element slots, the streams, the input
-queue and log. The trigger queue is always empty between ticks, so it is
+each trigger's next ready tick, the element slots, each card's picks, the
+draft and its offers, the streams, the input queue and log. The trigger queue is always empty between ticks, so it is
 never saved. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
 the grid and scratch lists) are rebuilt on restore and never hashed.
@@ -387,8 +436,7 @@ argument outside 32 bits, and the like.
 
 In build order, for the Shaman first:
 
-1. Cards and the draft: owned cards add ability rows, ranks, modifiers and
-   triggers.
+1. Reroll and banish tokens, and the fourth offer, with The Keep.
 2. Release 1: cast bars and channels, shared gates (global cooldown,
    finishers), ground zones, shields, splash, knockback and pull, damage
    mirroring, creature types.
