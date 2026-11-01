@@ -86,6 +86,8 @@ Defs.EFFECTS = 6
 
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
+-- The most an echo or extra attack can scale its ability, in bp.
+Defs.TRIGGER_POWER_MAX = 100000
 
 -- Where an area is centred: the owner, or the live totem of an element
 -- (1 .. ELEMENTS).

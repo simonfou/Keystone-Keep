@@ -342,6 +342,17 @@ function Snapshot.write(w)
   return concat(sink.parts, "", 1, sink.np)
 end
 
+-- Whether every stream a run draws from is there.
+local function hasStreams(w)
+  for p = Rng.DRAFT, Rng.PICK do
+    if Rng.find(w, p, 0) == 0 then return false end
+  end
+  for wave = 1, w.spec.waveN do
+    if Rng.find(w, Rng.SPAWN, wave) == 0 then return false end
+  end
+  return true
+end
+
 -- Rejects decoded values that step() could not run on.
 function Snapshot.validate(w)
   local ent, spec = w.ent, w.spec
@@ -371,6 +382,7 @@ function Snapshot.validate(w)
     local p = w.rng.purpose[i]
     if p < 1 or p > Rng.PURPOSES then return "snapshot stream out of range" end
   end
+  if not hasStreams(w) then return "snapshot stream missing" end
   local SLOTS = World.STATUS_SLOTS
   for k = 1, ent.top * SLOTS do
     local p = w.st.spec[k]
@@ -406,14 +418,27 @@ function Snapshot.validate(w)
   for i = 1, d.n do
     local r = d.row[i]
     if r < 1 or r > abl.n or abl.state[r] == 0 then return "snapshot delayed ability out of range" end
-    if d.tgt[i] < 0 or d.tgt[i] > ent.top then return "snapshot delayed target out of range" end
-    if d.power[i] < 0 then return "snapshot delayed power out of range" end
+    local dt = d.tgt[i]
+    if dt < 0 or dt > ent.top then return "snapshot delayed target out of range" end
+    if dt > 0 and ent.alive[dt] and ent.id[dt] == d.tgtId[i] and ent.team[dt] ~= World.TEAM_ENEMY then
+      return "snapshot delayed target out of range"
+    end
+    if d.power[i] < 1 or d.power[i] > Defs.TRIGGER_POWER_MAX then return "snapshot delayed power out of range" end
     if d.depth[i] < 0 or d.depth[i] > Defs.TRIGGER_DEPTH then return "snapshot delayed depth out of range" end
   end
   for i = 1, ent.orderN do
     local s = ent.order[i]
-    if ent.team[s] == World.TEAM_ENEMY and ent.castEnd[s] > 0 and spec.enemies[ent.spec[s]].castKind == 0 then
+    local enemy = ent.team[s] == World.TEAM_ENEMY
+    if ent.castEnd[s] > 0 and (not enemy or spec.enemies[ent.spec[s]].castKind == 0) then
       return "snapshot cast out of range"
+    end
+    -- A live target must be on the other side: an enemy's taunt source is an
+    -- ally, a pet's target an enemy.
+    local g = ent.tgtSlot[s]
+    if g > 0 and ent.alive[g] and ent.id[g] == ent.tgtId[s] then
+      local other = ent.team[g] == World.TEAM_ENEMY
+      if enemy and (other or g == t) then return "snapshot target out of range" end
+      if not enemy and not other then return "snapshot target out of range" end
     end
   end
   local elem = w.elem

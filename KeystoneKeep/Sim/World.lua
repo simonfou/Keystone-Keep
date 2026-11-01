@@ -23,7 +23,8 @@ World.BUF_MAX = 16
 World.CTR_MAX = 8
 World.DELAY_MAX = 64
 World.TRIG_MAX = 64
-World.TRQ_MAX = 128
+-- A field over every enemy fits two triggers per hit.
+World.TRQ_MAX = 2048
 World.QUEUE_MAX = 32
 World.ARENA_HALF = 25600
 World.SUB = 256
@@ -162,6 +163,9 @@ function World.newCache(spec)
     chain = filled(16, 0),
     -- Wards and pets in spawn order (dead ones until compact).
     allyN = 0, ally = filled(MAX, 0),
+    -- Per slot, tick + 1 of the last tick whose enemy phase it ran: control
+    -- applied before an enemy's phase holds that phase.
+    acted = filled(MAX, 0),
     -- The action being resolved: an echo or extra attack sets echo, and a
     -- trigger's actions carry its depth.
     echo = 0, depth = 0, draining = false,
@@ -185,7 +189,8 @@ function World.newCache(spec)
     },
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
-      vsMark = 0, vsBp = 0, vsElite = 0, status = 0, rank = 1, durationBp = 0,
+      vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
+      status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
     },
   }

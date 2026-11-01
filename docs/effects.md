@@ -130,7 +130,8 @@ Each hit queues the on-hit triggers, then on-crit for a crit and on-kill for
 a kill.
 Damage-over-time ticks never crit and skip stages 1-4: their per-tick value
 is fixed when the status is applied (rank and the damage modifiers for the
-status's school, with the periodic tag).
+status's school, with the periodic tag). On a boss that value also takes
+the boss's share of an ultimate's boost and the boss scale of stage 5.
 
 ## Statuses
 
@@ -151,9 +152,12 @@ Each entity has 6 status entries: spec, end tick, next tick, value.
 ## Control
 
 Control lives in fixed fields on each entity. It counts enemy phases: N
-ticks of control applied during tick T hold the enemy phases of ticks
-T + 1 to T + N, and each end field holds the first tick it no longer holds.
-The cast lockout of an interrupt counts the same way.
+ticks of control hold the target's next N phases, and each end field holds
+the first tick it no longer holds. The next phase is this tick's when the
+target has not acted yet (control from an input, a status tick or an
+earlier enemy's hit), else the next tick's (control from abilities and
+delayed actions). The cast lockout of an interrupt and a taunt count the
+same way.
 
 - **Slow**: the strongest slow wins; at equal strength the longer one. It
   scales movement speed.
@@ -218,6 +222,12 @@ effect.
   swing never Windfuries, an overload never overloads.
 - An effect aimed at a target that died, or whose slot now holds another
   entity, does nothing.
+- A row's cooldown is added before it fires, so a reset its own hit
+  triggers makes it ready again.
+- A counter at its cap whose ability finds no target stays full and fires
+  on the next gain.
+- The queue holds 2048 entries, two per hit of a field over every enemy;
+  past that a trigger is dropped.
 
 ## Keep buffs and counters
 
@@ -267,6 +277,10 @@ The ultimate is a manual ability the player fires once per run; it waits
   hit deals (1 + 0.25 x (B - 1)) / B of the boosted hit, so the boss
   takes 25% of the extra damage per second. Example: +50% haste makes a
   100 bolt hit a boss for 74.
+- Crit chance, crit damage and the elite bonus from an ultimate's buff
+  count for a quarter against a boss.
+- A damage-over-time value on a boss takes a quarter of the damage part
+  only: haste does not speed up its ticks.
 - An ultimate's own hits (the ultimate tag) deal 25% to a boss, like a
   screen-wide hit.
 - Call of the Elements is built from parts: a buff with a rank boost on
@@ -303,6 +317,10 @@ invariants:
   pet; a Totems burst with power a radius; a rank boost a tag. The tower's
   placeable must be a Place act; its ultimate is made manual.
 - The tower's starting totems each need an element, one per element.
+- An echo needs a delay of at least 1 tick and a power; an extra attack
+  a power. Both powers are at most 1000%.
+- Every modifier that can be active at once fits the list of 128: the
+  tower's, the largest totem of each element and the 16 largest buffs.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack.

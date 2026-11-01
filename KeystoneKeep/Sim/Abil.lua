@@ -4,7 +4,8 @@ local addonName, ns = ...
 -- owner (slot and id), its rank and a cooldown accumulator in bp-ticks.
 -- Each tick the accumulator drops by the owner's rate (10000 plus haste);
 -- the ability is ready at 0 or below, and firing adds cooldown x 10000, so
--- the overshoot carries over and haste stays exact. A ready ability with no
+-- the overshoot carries over and haste stays exact. The cooldown is added
+-- before the row fires, so a reset its own hit triggers makes it ready. A ready ability with no
 -- target waits. A passive row never fires on its own: only triggers fire it.
 -- A manual row (the placeable, the ultimate) counts its cooldown down but
 -- fires only on the player's input.
@@ -305,8 +306,9 @@ function Abil.run(world)
         local a = acc[r]
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
-        if a <= 0 and as.manual == 0 and Abil.fire(world, r) then
-          acc[r] = acc[r] + as.cd * BP
+        if a <= 0 and as.manual == 0 then
+          acc[r] = a + as.cd * BP
+          if not Abil.fire(world, r) then acc[r] = a end
         end
         if world.status ~= "running" then return end
       end

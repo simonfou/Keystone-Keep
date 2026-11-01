@@ -249,9 +249,13 @@ local function compileTrigger(spec, t)
     c = opt(t, "c", 0, MAX_ID, 0),
   }
   local e = g.effect
-  if e == Defs.EFF_EXTRA then
+  if e == Defs.EFF_ECHO then
+    if g.a < 1 or g.a > 100000 then error("an echo needs a delay of 1 to 100000 ticks", 0) end
+    if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("an echo needs a power", 0) end
+  elseif e == Defs.EFF_EXTRA then
     g.a = refIndex(spec.abilityIndex, g.a, "ability")
     if g.b < 1 or g.b > 8 then error("extra attacks: 1 to 8", 0) end
+    if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("extra attacks need a power", 0) end
   elseif e == Defs.EFF_COUNTER then
     g.a = refIndex(spec.counterIndex, g.a, "counter")
     g.c = refIndex(spec.abilityIndex, g.c, "ability")
@@ -395,6 +399,30 @@ function Sim.compile(content)
     end
     tower.totems[i] = w
   end
+  -- Every modifier that can be active at once must fit the list: the
+  -- tower's, the largest totem of each element and the largest BUF_MAX
+  -- buffs (a buff is active once at most).
+  local most = tower.modN
+  for e = 1, Defs.ELEMENTS do
+    local m = 0
+    for i = 1, spec.wardN do
+      local w = spec.wards[i]
+      if w.elem == e and w.modN > m then m = w.modN end
+    end
+    most = most + m
+  end
+  local taken = {}
+  for _ = 1, World.BUF_MAX do
+    local pick = 0
+    for i = 1, spec.buffN do
+      if not taken[i] and (pick == 0 or spec.buffs[i].modN > spec.buffs[pick].modN) then pick = i end
+    end
+    if pick == 0 then break end
+    taken[pick] = true
+    most = most + spec.buffs[pick].modN
+  end
+  if most > World.MOD_MAX then error("too many modifiers", 0) end
+
   -- The base attack's reach: no enemy may stand beyond it.
   local reach = spec.abilities[spec.tower.abilities[1]].range
 

@@ -1208,7 +1208,9 @@ end
 -- The trigger content plus allies: four totems (101-104), the Stoneclaw
 -- placeable (105, ability 26), wolves (201, summoned by 28) and the three
 -- Shaman ultimates (29 Chain Lightning, 30 Rage of the Farseer, 31 Call of
--- the Elements with its fresh drop 32 and final burst 33).
+-- the Elements with its fresh drop 32 and final burst 33). Also passive
+-- zap areas (34 stuns, 35 hits), a screen-wide damage over time (36), an
+-- ultimate buff of crits and elite damage (5) and a large counter (3).
 local COTE_DROP = { on = D.ON_CAST, ability = 31, effect = D.EFF_EXTRA, a = 32, b = 1, c = 10000 }
 local function fxAlly(towerAbilities, totems, opts)
   opts = opts or {}
@@ -1237,8 +1239,14 @@ local function fxAlly(towerAbilities, totems, opts)
   add({ id = 32, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE, tags = TOTEM })
   add({ id = 33, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = D.TAG_SPELL + D.TAG_ULT,
     power = 15000, radius = 25, fixedRank = 4 })
+  add({ id = 34, act = D.ACT_AREA, passive = 1, cd = 1, radius = 30, school = D.NATURE, stunTicks = 1 })
+  add({ id = 35, act = D.ACT_AREA, passive = 1, cd = 1, radius = 12, school = D.NATURE, power = 1000 })
+  add({ id = 36, act = D.ACT_FIELD, cd = 600, school = D.FIRE, tags = D.TAG_SPELL, status = 1 })
   c.buffs[3] = { id = 3, duration = 400, ultimate = 1, mods = { { stat = D.M_HASTE, value = 5000 } } }
   c.buffs[4] = { id = 4, duration = 400, ultimate = 1, rankTo = 4, rankTag = TOTEM, endAbility = 33 }
+  c.buffs[5] = { id = 5, duration = 400, ultimate = 1, mods = { { stat = D.M_CRIT, value = 10000 },
+    { stat = D.M_CRIT_MULT, value = 5000 }, { stat = D.M_VS_ELITE, value = 10000 } } }
+  c.counters[3] = { id = 3, cap = 1000 }
   c.wards = {
     { id = 101, kind = 20, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { 20 } },
     { id = 102, kind = 21, hpBp = 1000, life = 300, elem = D.EARTH, abilities = { 22 } },
@@ -1261,6 +1269,13 @@ ns.Content.sets.FXPET = fxAlly({ 1, 28 }, nil, { quiet = true })
 ns.Content.sets.FXULTCL = fxAlly({ 1, 2 }, nil, { ultimate = 29, quiet = true })
 ns.Content.sets.FXULTFS = fxAlly({ 1 }, nil, { ultimate = 30, quiet = true })
 ns.Content.sets.FXULTCE = fxAlly({ 1, 32, 33 }, TOTEMS, { ultimate = 31, triggers = { COTE_DROP }, quiet = true })
+local function zap(b) return { { on = D.ON_HIT_TAKEN, effect = D.EFF_ZAP, a = 2, b = b } } end
+ns.Content.sets.FXZAPSTUN = fxAlly({ 1, 34 }, nil, { triggers = zap(34), quiet = true })
+ns.Content.sets.FXZAPGRID = fxAlly({ 1, 35 }, nil, { triggers = zap(35), quiet = true })
+ns.Content.sets.FXDOTBOSS = fxAlly({ 1, 3, 36 }, nil, { quiet = true })
+ns.Content.sets.FXFIELDCOUNT = fxAlly({ 1, 8 }, nil, {
+  triggers = { { on = D.ON_HIT, ability = 8, effect = D.EFF_COUNTER, a = 3, b = 1 } }, quiet = true })
+ns.Content.sets.FXSELFRESET = fxTrig({ 1 }, { { on = D.ON_HIT, ability = 1, effect = D.EFF_RESET, a = 1 } }, NOCRIT)
 ns.Content.sets.FXALLY = fxAlly({ 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 24, 28, 32, 33 }, TOTEMS, {
   placeable = 26, ultimate = 31, mods = {},
   triggers = { withChance(OVERLOAD, 4000), withChance(WINDFURY, 2500), MAELSTROM, withChance(SURGE, 3000),
@@ -1319,8 +1334,17 @@ local function abilityRow(w, id)
   return Sim.Abil.add(w, a, w.towerSlot, 1)
 end
 
--- Fires ability id once from the tower and returns its hit events.
+-- Marks every live enemy's phase of this tick as run, as when abilities
+-- fire in a step.
+local function afterEnemies(w)
+  local ent = w.ent
+  for i = 1, ent.orderN do w.cache.acted[ent.order[i]] = w.tick + 1 end
+end
+
+-- Fires ability id once from the tower, after the enemy phase, and returns
+-- its hit events.
 local function fireOnce(w, id)
+  afterEnemies(w)
   World.rebuildGrid(w)
   Sim.drainEvents(w, function() end)
   local fired = Sim.Abil.fire(w, abilityRow(w, id))
@@ -1636,6 +1660,7 @@ test("effects: control holds exactly its ticks; slow precedence", function()
   local w = fxRun("FXBOLT")
   local E = Sim.Effect
   local s = World.spawnEnemy(w, 1, 0)
+  afterEnemies(w)
   E.applyControl(w, s, 0, 0, 0, 3, 0)
   w.tick = w.tick + 1
   local d0 = w.ent.dist[s]
@@ -1644,6 +1669,7 @@ test("effects: control holds exactly its ticks; slow precedence", function()
   act(w, 1)
   eq(w.ent.dist[s], d0 - 160, "then the enemy moves")
   local s2 = World.spawnEnemy(w, 1, 64)
+  afterEnemies(w)
   E.applyControl(w, s2, 5000, 1, 0, 0, 0)
   w.tick = w.tick + 1
   local d2 = w.ent.dist[s2]
@@ -1653,6 +1679,7 @@ test("effects: control holds exactly its ticks; slow precedence", function()
   eq(w.ent.dist[s2], d2 - 240, "then full speed")
 
   local s3 = World.spawnEnemy(w, 1, 128)
+  afterEnemies(w)
   E.applyControl(w, s3, 3000, 50, 0, 0, 0)
   E.applyControl(w, s3, 5000, 10, 0, 0, 0)
   eq(w.ent.slowBp[s3], 5000, "the stronger slow wins")
@@ -1739,6 +1766,15 @@ test("content: compile rejects abilities that cannot work", function()
   rejects(function(c) c.abilities[6].radius = nil end, "an area without radius")
   rejects(function(c) c.abilities[2].jumpRange = nil end, "a chain without jump range")
   rejects(function(c) c.abilities[1].tags = D.TAG_SPELL + D.TAG_FIELD end, "a field tag on a strike")
+  local function trig(t) return function(c) c.tower.triggers = { t } end end
+  rejects(trig({ on = D.ON_CAST, effect = D.EFF_ECHO, a = 0, b = 5000 }), "an echo without delay")
+  rejects(trig({ on = D.ON_CAST, effect = D.EFF_ECHO, a = 10, b = 0 }), "an echo without power")
+  rejects(trig({ on = D.ON_HIT, effect = D.EFF_EXTRA, b = 1, c = 0 }), "an extra attack without power")
+  rejects(function(c)
+    local mods = {}
+    for i = 1, World.MOD_MAX + 1 do mods[i] = { stat = D.M_DAMAGE, value = i } end
+    c.buffs = { { id = 1, duration = 10, mods = mods } }
+  end, "more modifiers than the list holds")
   local c = fxContent({ 1 })
   c.abilities[8].tags = D.TAG_SPELL
   check(Int.hasBit(Sim.compile(c).abilities[8].tags, D.TAG_FIELD), "a field act gets the field tag")
@@ -2414,6 +2450,156 @@ test("allies: a full run with totems, pets, a placeable and an ultimate restores
   local mid = allyRun(fxRun("FXALLY", 6), 700)
   local ok, where = sameWorld(mid, assert(Sim.restore(Sim.snapshot(mid))))
   check(ok, "restored world differs: " .. tostring(where))
+end)
+
+---------------------------------------------------------------------------
+-- Phases, queries and limits
+
+test("phases: control lands on the target's next phase, whichever step applies it", function()
+  -- Before any enemy phase (as from a damage-over-time trigger).
+  local w = fxRun("FXBOLT")
+  local s = World.spawnEnemy(w, 1, 0)
+  Sim.Effect.applyControl(w, s, 0, 0, 0, 1, 0)
+  eq(w.ent.stunUntil[s], w.tick + 1, "a 1-tick stun holds this tick's phase")
+  local d0 = w.ent.dist[s]
+  act(w, 1)
+  eq(w.ent.dist[s], d0, "held")
+  act(w, 1)
+  eq(w.ent.dist[s], d0 - 160, "then it moves")
+
+  -- A zap from an earlier enemy's hit, on an enemy that has not acted yet.
+  local z = fxRun("FXZAPSTUN")
+  local a = park(z, 1, 10, 0)
+  local b = park(z, 1, -10, 0)
+  local t0, hp = z.tick, z.ent.hp[z.towerSlot]
+  act(z, 1)
+  eq(z.ent.stunUntil[a], t0 + 2, "the attacker had acted: its next phase is held")
+  eq(z.ent.stunUntil[b], t0 + 1, "the later enemy loses this phase only")
+  eq(z.ent.hp[z.towerSlot], hp - 6, "only the first enemy attacked")
+  act(z, 1)
+  eq(z.ent.hp[z.towerSlot], hp - 12, "the later one attacks on its next phase")
+
+  -- A query in the enemy phase sees the enemies that moved before it.
+  local g = fxRun("FXZAPGRID")
+  park(g, 1, 10, 0)
+  local runner = tough(g, World.spawnEnemy(g, 1, 0))
+  g.ent.dist[runner], g.ent.x[runner], g.ent.y[runner] = 3200, 3200, 0
+  park(g, 1, -10, 0)
+  local onRunner = 0
+  for _, h in ipairs(hitsOf(g, function() act(g, 1) end)) do
+    if h.tgt == idOf(g, runner) then onRunner = onRunner + 1 end
+  end
+  eq(onRunner, 1, "the second zap hits the runner that walked into it")
+end)
+
+test("bosses: an ultimate's boost reaches damage over time, crits and the elite bonus in part", function()
+  local function dotOf(w, s)
+    for k = (s - 1) * World.STATUS_SLOTS + 1, s * World.STATUS_SLOTS do
+      if w.st.spec[k] == 1 then return w.st.value[k] end
+    end
+    return 0
+  end
+  local w = fxRun("FXDOTBOSS")
+  local boss = tough(w, park(w, 4, -30, 0))
+  local foe = tough(w, park(w, 1, 30, 0))
+  Sim.Buff.apply(w, 1)
+  Sim.Abil.fireAt(w, abilityRow(w, 3), foe, D.BP, 0, 0)
+  Sim.Abil.fireAt(w, abilityRow(w, 3), boss, D.BP, 0, 0)
+  eq(dotOf(w, foe), 30, "Flame Shock under +100% damage: 15 x 2 a tick")
+  eq(dotOf(w, boss), 18, "a boss gets a quarter of the bonus: 15 + 3")
+
+  local f = fxRun("FXDOTBOSS")
+  local fb = tough(f, park(f, 4, -30, 0))
+  local fs = tough(f, park(f, 1, 30, 0))
+  fireOnce(f, 36)
+  eq(dotOf(f, fs), 15, "a screen-wide Flame Shock")
+  eq(dotOf(f, fb), 3, "deals 25% to a boss")
+
+  local c = fxRun("FXDOTBOSS")
+  local cs = tough(c, park(c, 1, 30, 0))
+  Sim.Buff.apply(c, 5)
+  local ctx = Sim.Effect.prepare(c, abilityRow(c, 1), D.BP)
+  eq(ctx.crit, 10000, "a certain crit")
+  eq(ctx.bossCrit, 2500, "a quarter of it against a boss")
+  eq(ctx.bossCritMult, 16250, "crit damage: 1.5 plus a quarter of 0.5")
+  eq(ctx.bossVsElite, 2500, "elite bonus: a quarter of 100%")
+  local _, hits = fireOnce(c, 1)
+  eq(hits[1].tgt, idOf(c, cs), "the bolt")
+  eq(hits[1].amount, 200, "crits for x2 on others")
+end)
+
+test("limits: self resets, wide fields, counters without a target", function()
+  local r = fxRun("FXSELFRESET")
+  tough(r, park(r, 1, 30, 0))
+  World.rebuildGrid(r)
+  local shots = 0
+  for _ = 1, 10 do
+    Sim.Abil.run(r)
+    Sim.drainEvents(r, function(kind, a, b, x, y, v) if kind == "shot" and v == 1 then shots = shots + 1 end end)
+    r.tick = r.tick + 1
+  end
+  eq(shots, 10, "a bolt whose own hit resets it is ready every tick")
+
+  local q = fxRun("FXFIELDCOUNT")
+  for i = 1, 300 do World.spawnEnemy(q, 1, i % 256) end
+  fireOnce(q, 8)
+  eq(q.ctr.value[3], 300, "every hit of a field over 300 enemies counts")
+
+  local m = fxRun("FXMAEL")
+  local last = park(m, 1, 30, 0)
+  m.ent.hp[last] = 1
+  m.ctr.value[1] = 4
+  fireOnce(m, 10)
+  check(not m.ent.alive[last], "the swing kills the last enemy")
+  eq(m.ctr.value[1], 5, "a full counter stays full when its bolt has no target")
+  tough(m, park(m, 1, 30, 0))
+  fireOnce(m, 10)
+  eq(m.ctr.value[1], 0, "and fires on the next gain")
+end)
+
+test("snapshot: states step cannot run on are rejected", function()
+  local function reason(w)
+    local _, err = Sim.restore(Sim.snapshot(w))
+    return err
+  end
+  local v = fxRun("FXTRIG")
+  local t = v.towerSlot
+  v.ent.castEnd[t] = 5
+  eq(reason(v), "snapshot cast out of range", "a casting tower")
+  v.ent.castEnd[t] = 0
+
+  local d = v.delay
+  d.n, d.row[1], d.at[1], d.tgt[1], d.tgtId[1], d.power[1], d.depth[1] = 1, 1, 5, t, idOf(v, t), 5000, 1
+  eq(reason(v), "snapshot delayed target out of range", "a delay aimed at the tower")
+  d.tgt[1], d.tgtId[1] = 0, 0
+  d.power[1] = 0
+  eq(reason(v), "snapshot delayed power out of range", "a delay with no power")
+  d.power[1] = D.TRIGGER_POWER_MAX + 1
+  eq(reason(v), "snapshot delayed power out of range", "a delay with too much power")
+  d.power[1] = 5000
+  check(reason(v) == nil, "a sound delay restores")
+  d.n, d.row[1], d.at[1], d.power[1], d.depth[1] = 0, 0, 0, 0, 0
+
+  local h = Rng.find(v, Rng.PROC, 0)
+  v.rng.purpose[h] = Rng.PURPOSES
+  eq(reason(v), "snapshot stream missing", "no PROC stream")
+  v.rng.purpose[h] = Rng.PROC
+
+  local e1, e2 = park(v, 1, 10, 0), park(v, 1, 20, 0)
+  v.ent.tgtSlot[e1], v.ent.tgtId[e1] = e2, idOf(v, e2)
+  eq(reason(v), "snapshot target out of range", "an enemy taunted by an enemy")
+  v.ent.tgtSlot[e1], v.ent.tgtId[e1] = t, idOf(v, t)
+  eq(reason(v), "snapshot target out of range", "an enemy taunted by the tower")
+  v.ent.tgtSlot[e1], v.ent.tgtId[e1] = 0, 0
+  check(reason(v) == nil, "the world restores again")
+
+  local p = fxRun("FXPET")
+  park(p, 1, 40, 0)
+  Sim.step(p)
+  Sim.step(p)
+  local wolf = alliesOf(p, D.ROLE_PET)[1]
+  p.ent.tgtSlot[wolf], p.ent.tgtId[wolf] = p.towerSlot, idOf(p, p.towerSlot)
+  eq(reason(p), "snapshot target out of range", "a pet chasing the tower")
 end)
 
 ---------------------------------------------------------------------------

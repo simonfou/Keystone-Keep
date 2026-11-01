@@ -96,13 +96,21 @@ local function scaled(world, as, rank, power, dmg)
   return v
 end
 
+-- The boss's part of a boosted value: its plain value plus BOSS_ULT_SHARE
+-- of the boost.
+local function share(boosted, plain)
+  return plain + bp(boosted - plain, Defs.BOSS_ULT_SHARE)
+end
+
 -- Fills the hit context for ability row r. power scales the ability's own
 -- power (10000: as written; an echo at half damage passes 5000).
 --
 -- While an ultimate buff or a rank boost is up, a boss gets only
 -- BOSS_ULT_SHARE of the boost: with B = (damage boost) x (speed boost), a
 -- hit on a boss deals (1 + share x (B - 1)) / B of a boosted hit, so the
--- boss takes that share of the extra damage per second.
+-- boss takes that share of the extra damage per second. Crit chance, crit
+-- damage and the elite bonus from an ultimate's buff count for that share
+-- against a boss.
 function Effect.prepare(world, r, power)
   local abl = world.abl
   local cache = world.cache
@@ -117,13 +125,14 @@ function Effect.prepare(world, r, power)
   ctx.school = school
   ctx.tags = tags
   ctx.rank = rank
+  ctx.realRank = real
   local base = scaled(world, as, rank, power, Mods.sum(world, Defs.M_DAMAGE, tags, school))
   local bossBase = base
   if cache.limited or rank ~= real then
     local plain = scaled(world, as, real, power, Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, school))
     local speed = floorDiv(Mods.rate(world, tags, school) * BP, Mods.rateUnlimited(world, tags, school))
     local boosted = bp(base, speed)
-    bossBase = floorDiv((plain + bp(boosted - plain, Defs.BOSS_ULT_SHARE)) * BP, speed)
+    bossBase = floorDiv(share(boosted, plain) * BP, speed)
     if bossBase < 0 then bossBase = 0 end
   end
   ctx.base = base
@@ -133,6 +142,13 @@ function Effect.prepare(world, r, power)
   ctx.vsMark = as.vsMark
   ctx.vsBp = as.vsBp
   ctx.vsElite = Mods.sum(world, Defs.M_VS_ELITE, tags, school)
+  ctx.bossCrit, ctx.bossCritMult, ctx.bossVsElite = ctx.crit, ctx.critMult, ctx.vsElite
+  if cache.limited then
+    ctx.bossCrit = share(ctx.crit, Defs.BASE_CRIT + Mods.sumUnlimited(world, Defs.M_CRIT, tags, school))
+    ctx.bossCritMult = share(ctx.critMult,
+      Defs.BASE_CRIT_MULT + Mods.sumUnlimited(world, Defs.M_CRIT_MULT, tags, school))
+    ctx.bossVsElite = share(ctx.vsElite, Mods.sumUnlimited(world, Defs.M_VS_ELITE, tags, school))
+  end
   ctx.status = as.status
   ctx.durationBp = Mods.sum(world, Defs.M_DURATION, tags, school)
   ctx.tauntTicks = as.tauntTicks
@@ -143,26 +159,32 @@ function Effect.prepare(world, r, power)
   return ctx
 end
 
+-- Whether a hit with these tags takes the boss scale: screen-wide or an
+-- ultimate's own.
+local function wide(tags)
+  return hasBit(tags, Defs.TAG_FIELD) or hasBit(tags, Defs.TAG_ULT)
+end
+
 -- The damage part of a hit on tgt, from the prepared context. A boss takes
--- the base with buff bonuses cut to their boss share.
+-- its own share of the context's boosts.
 local function hit(world, ctx, tgt)
   local ent = world.ent
   local flags = ent.flags[tgt]
   local boss = hasBit(flags, Defs.FLAG_BOSS)
-  local amount = ctx.base
-  if boss then amount = ctx.bossBase end
+  local amount, critChance, critMult, vsElite = ctx.base, ctx.crit, ctx.critMult, ctx.vsElite
+  if boss then
+    amount, critChance, critMult, vsElite = ctx.bossBase, ctx.bossCrit, ctx.bossCritMult, ctx.bossVsElite
+  end
   local amp = 0
   if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then amp = amp + ctx.vsBp end
-  if flags > 0 and ctx.vsElite ~= 0 then amp = amp + ctx.vsElite end
+  if flags > 0 and vsElite ~= 0 then amp = amp + vsElite end
   if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end
   local crit = 0
-  if Rng.roll(world, world.cache.hCrit, ctx.crit) then
+  if Rng.roll(world, world.cache.hCrit, critChance) then
     crit = 1
-    amount = capped(bp(amount, ctx.critMult))
+    amount = capped(bp(amount, critMult))
   end
-  if boss and (hasBit(ctx.tags, Defs.TAG_FIELD) or hasBit(ctx.tags, Defs.TAG_ULT)) then
-    amount = bp(amount, Defs.BOSS_FIELD_SCALE)
-  end
+  if boss and wide(ctx.tags) then amount = bp(amount, Defs.BOSS_FIELD_SCALE) end
   if amount < 1 then amount = 1 end
   local died = Effect.damage(world, ctx.src, tgt, amount, crit)
   local r = ctx.row
@@ -212,13 +234,21 @@ function Effect.applyStatus(world, tgt, p, value, duration)
   if cur == 0 or due < cur then ent.stDue[tgt] = due end
 end
 
+-- The first enemy phase that control applied now holds: this tick's if
+-- enemy s has not acted yet this tick, else the next tick's.
+local function nextPhase(world, s)
+  local tick = world.tick
+  if world.cache.acted[s] == tick + 1 then return tick + 1 end
+  return tick
+end
+
 -- Cancels the cast of enemy s, if it is casting: its cast cooldown starts
--- over and, for lockTicks > 0, it cannot start another cast until then.
--- Returns true if a cast was cancelled.
+-- over and, for lockTicks > 0, it cannot start another cast for that many
+-- of its phases. Returns true if a cast was cancelled.
 function Effect.interruptCast(world, s, lockTicks)
   local ent = world.ent
   if ent.castEnd[s] == 0 then return false end
-  local untilT = world.tick + 1 + lockTicks
+  local untilT = nextPhase(world, s) + lockTicks
   ent.castEnd[s] = 0
   ent.castCd[s] = world.spec.enemies[ent.spec[s]].castEvery
   if lockTicks > 0 and untilT > ent.lockUntil[s] then ent.lockUntil[s] = untilT end
@@ -229,9 +259,10 @@ end
 local CTL_SLOW, CTL_ROOT, CTL_STUN = 1, 2, 3
 Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
 
--- Control holds enemy phases: N ticks of it applied during tick T hold the
--- enemy phases of T + 1 .. T + N, and its end tick (slowUntil, rootUntil,
--- stunUntil, immuneUntil, lockUntil) is the first phase it no longer holds.
+-- Control holds enemy phases: N ticks of it hold the target's next N
+-- phases (from this tick's if it has not acted yet), and its end tick
+-- (slowUntil, rootUntil, stunUntil, immuneUntil, lockUntil) is the first
+-- phase it no longer holds.
 -- A root or stun takes only on an enemy that is neither held nor immune;
 -- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A stun
 -- cancels a cast. A boss is never rooted or stunned, but either one still
@@ -239,7 +270,7 @@ Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
 -- boss are halved.
 function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags)
   local ent = world.ent
-  local nextT = world.tick + 1
+  local nextT = nextPhase(world, tgt)
   local boss = hasBit(ent.flags[tgt], Defs.FLAG_BOSS)
   local id, x, y = ent.id[tgt], ent.x[tgt], ent.y[tgt]
   if slowTicks > 0 and slowBp > 0 then
@@ -275,14 +306,16 @@ end
 
 -- Enemy tgt attacks src (an ally, or the tower) for the next ticks enemy
 -- phases, leaving its ray for good. The latest taunt wins; a boss is held
--- BOSS_TAUNT_TICKS at most, once per source.
+-- BOSS_TAUNT_TICKS at most, and the source that taunted it last cannot
+-- taunt it again.
 function Effect.applyTaunt(world, tgt, src, ticks)
   local ent = world.ent
   local sid = ent.id[src]
-  local untilT = world.tick + 1 + ticks
+  local nextT = nextPhase(world, tgt)
+  local untilT = nextT + ticks
   if hasBit(ent.flags[tgt], Defs.FLAG_BOSS) then
     if ent.tgtId[tgt] == sid then return end
-    if ticks > Defs.BOSS_TAUNT_TICKS then untilT = world.tick + 1 + Defs.BOSS_TAUNT_TICKS end
+    if ticks > Defs.BOSS_TAUNT_TICKS then untilT = nextT + Defs.BOSS_TAUNT_TICKS end
   end
   ent.tgtSlot[tgt] = src
   ent.tgtId[tgt] = sid
@@ -291,8 +324,18 @@ function Effect.applyTaunt(world, tgt, src, ticks)
   World.pushEvent(world, "taunt", ent.id[tgt], sid, ent.x[tgt], ent.y[tgt], untilT)
 end
 
+-- A damage-over-time value per tick: the status's power at rank, with the
+-- damage modifiers dmg.
+local function dotValue(world, sp, rank, dmg)
+  local v = Effect.ranked(world, sp.power, rank, sp.rankBp)
+  if dmg ~= 0 then v = capped(bp(v, BP + dmg)) end
+  return v
+end
+
 -- One prepared hit on tgt: damage, then the ability's status, control and
--- taunt if the target survived. Returns true if tgt died.
+-- taunt if the target survived. Against a boss, a damage-over-time value
+-- takes the boss's share of an ultimate's boost (no speed part: haste does
+-- not speed up its ticks) and the boss scale. Returns true if tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
   if ctx.base > 0 and hit(world, ctx, tgt) then return true end
@@ -301,11 +344,16 @@ function Effect.strike(world, ctx, tgt)
     local sp = world.spec.statuses[p]
     local value = 0
     if sp.power > 0 then
-      value = Effect.ranked(world, sp.power, ctx.rank, sp.rankBp)
       local tags = ctx.tags
       if not hasBit(tags, Defs.TAG_PERIODIC) then tags = tags + Defs.TAG_PERIODIC end
-      local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, sp.school)
-      if dmg ~= 0 then value = capped(bp(value, BP + dmg)) end
+      value = dotValue(world, sp, ctx.rank, Mods.sum(world, Defs.M_DAMAGE, tags, sp.school))
+      if hasBit(world.ent.flags[tgt], Defs.FLAG_BOSS) then
+        if world.cache.limited or ctx.rank ~= ctx.realRank then
+          value = share(value, dotValue(world, sp, ctx.realRank,
+            Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, sp.school)))
+        end
+        if wide(ctx.tags) then value = bp(value, Defs.BOSS_FIELD_SCALE) end
+      end
       if value < 1 then value = 1 end
     end
     local duration = sp.duration

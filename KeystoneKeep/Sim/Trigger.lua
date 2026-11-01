@@ -157,8 +157,11 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
     if Buff.gain(world, a, b) and c > 0 then
       local r = Trigger.rowOf(world, c)
       if r > 0 then
+        -- Emptied first so gains from the firing count; kept full when
+        -- the ability finds no target.
+        local held = world.ctr.value[a]
         world.ctr.value[a] = 0
-        Abil.fireAt(world, r, 0, BP, 0, depth)
+        if not Abil.fireAt(world, r, 0, BP, 0, depth) then world.ctr.value[a] = held end
       end
     end
   elseif e == Defs.EFF_RESET then
