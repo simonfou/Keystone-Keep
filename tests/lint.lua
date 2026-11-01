@@ -1,6 +1,7 @@
 -- Determinism lint for Sim/ and Content/: a bytecode scan of every global
 -- access, plus source greps for idioms that behave differently across runs,
--- locales or clients. Returns a list of problems; empty means clean.
+-- locales or clients. A format check covers every Lua file in the TOC.
+-- Each check returns a list of problems; empty means clean.
 
 local Loader = dofile((...) .. "/tests/loader.lua")
 
@@ -18,9 +19,10 @@ local function readFile(path)
 end
 
 -- Replaces comments and string literals with spaces, keeping newlines so
--- line numbers still match.
+-- line numbers still match. Also returns every string literal as
+-- { pos = position of its opening quote or bracket, text = source text }.
 function Lint.strip(src)
-  local out, i, n = {}, 1, #src
+  local out, literals, i, n = {}, {}, 1, #src
   local function blank(a, b)
     out[#out + 1] = (src:sub(a, b):gsub("[^\n]", " "))
   end
@@ -45,6 +47,7 @@ function Lint.strip(src)
         elseif d == c then break
         else j = j + 1 end
       end
+      literals[#literals + 1] = { pos = i, text = src:sub(i + 1, j - 1) }
       out[#out + 1] = c .. c
       blank(i + 2, j)
       i = j + 1
@@ -52,6 +55,7 @@ function Lint.strip(src)
       local eq = src:match("^%[(=*)%[", i)
       local _, e = src:find("]" .. eq .. "]", i, true)
       e = e or n
+      literals[#literals + 1] = { pos = i, text = src:sub(i + #eq + 2, e - #eq - 2) }
       out[#out + 1] = '""'
       blank(i + 2, e)
       i = e + 1
@@ -60,7 +64,7 @@ function Lint.strip(src)
       i = i + 1
     end
   end
-  return table.concat(out)
+  return table.concat(out), literals
 end
 
 local FORBIDDEN_WORDS = {
@@ -205,6 +209,77 @@ function Lint.run(root)
   end
   for _, p in ipairs(Lint.tocPlacement(readFile(root .. "/KeystoneKeep/KeystoneKeep.toc"), files)) do
     problems[#problems + 1] = p
+  end
+  return problems, #files
+end
+
+-- In the Classic Era client, string.format raises an error when %d gets a
+-- value above 2^31 - 1, where lua-5.1 prints it, so integers are formatted
+-- with %.0f and the other integer conversions are held to the same rule.
+-- Locale strings are checked whole; the space flag is left out of the
+-- match, so prose such as "20% off" is not taken for a conversion.
+-- Elsewhere only a literal template of a format call is checked, since a
+-- literal passed to find, match or gsub is a pattern, where %d is a digit
+-- class. Templates built by concatenation or passed in a variable are not
+-- seen.
+local function integerConversion(text)
+  return text:gsub("%%%%", ""):match("%%[-+#0]*%d*%.?%d*[cdiouxX]")
+end
+
+-- An opening parenthesis right after a name, ')', ']' or a string starts a
+-- call's arguments; after a keyword or an operator it groups an expression.
+local GROUPING_KEYWORDS = {}
+for _, w in ipairs({ "and", "or", "not", "return", "in", "then", "do", "else", "elseif", "until", "if", "while" }) do
+  GROUPING_KEYWORDS[w] = true
+end
+
+local function isCallParen(code, open)
+  local before = code:sub(1, open - 1)
+  local word = before:match("([%w_]+)%s*$")
+  if word then return not GROUPING_KEYWORDS[word] end
+  return before:match("[%)%]\"']%s*$") ~= nil
+end
+
+function Lint.formatChecks(rel, src, problems)
+  local code, literals = Lint.strip(src)
+  local function check(lit)
+    local conv = lit and integerConversion(lit.text)
+    if conv then
+      local where = ("%s:%d: "):format(rel, lineOf(code, lit.pos))
+      problems[#problems + 1] = where .. "integer conversion '" .. conv .. "' in a format string (use %.0f)"
+    end
+  end
+  if rel:match("^Locales/") then
+    for _, lit in ipairs(literals) do check(lit) end
+    return
+  end
+  local byPos = {}
+  for _, lit in ipairs(literals) do byPos[lit.pos] = lit end
+  -- In x:format("..."), x is the template and the literal an argument.
+  for start, pos in code:gmatch("()%f[%w_]format%s*%(%s*()[\"']") do
+    if not code:sub(1, start - 1):match(":%s*$") then check(byPos[pos]) end
+  end
+  for open, pos in code:gmatch("()%(%s*()[\"'][\"']%s*%)%s*:%s*format%f[^%w_]") do
+    if not isCallParen(code, open) then check(byPos[pos]) end
+  end
+end
+
+-- Every Lua file a TOC lists, in load order.
+function Lint.addonFiles(text)
+  local files = {}
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    local rel = line:gsub("\r$", ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("\\", "/")
+    if not rel:match("^#") and rel:match("%.lua$") then files[#files + 1] = rel end
+  end
+  return files
+end
+
+-- root: repository root. Returns problems, filesChecked.
+function Lint.runFormats(root)
+  local problems = {}
+  local files = Lint.addonFiles(readFile(root .. "/KeystoneKeep/KeystoneKeep.toc"))
+  for _, rel in ipairs(files) do
+    Lint.formatChecks(rel, readFile(root .. "/KeystoneKeep/" .. rel), problems)
   end
   return problems, #files
 end

@@ -260,11 +260,16 @@ modified addon can send any score.
   math and no `^`, no number formatting or parsing, no `pairs()`/`next`
   order, no locale-dependent string comparison; every ordering ends on a
   unique integer id. A lint and the headless test loader enforce this.
+- **Integers are formatted with `%.0f`**: in the Classic Era client,
+  `string.format` raises an error when `%d` gets a value above 2^31 - 1,
+  where `lua-5.1` prints it. The lint keeps integer conversions out of
+  locale strings and literal format templates.
 - **Own random generator**: the simulation carries its own seeded PRNG, its
   state part of the run, and never calls `math.random`: the client's
-  generator is not `lua-5.1`'s and is documented as unseedable by addons, so
-  headless tests would pass and the game would diverge. Separate streams per purpose keep the build from changing
-  which enemies a wave sends.
+  generator is not `lua-5.1`'s and addons cannot seed it (Classic Era has no
+  `math.randomseed`), so headless tests would pass and the game would
+  diverge. Separate streams per purpose keep the build from changing which
+  enemies a wave sends.
 - **Fixed tick**: the simulation advances on a fixed tick, independent of
   frame rate, never reads a clock, and applies inputs at tick boundaries.
   Catch-up after a stutter is capped, so a run never fast-forwards; a hidden

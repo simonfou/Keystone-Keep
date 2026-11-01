@@ -349,6 +349,41 @@ test("lint: each rule fires on a bad sample", function()
   check(sets and reads, "bytecode scan missed: " .. table.concat(problems, "; "))
 end)
 
+test("lint: no integer conversion in a format string", function()
+  local problems, n = Lint.runFormats(root)
+  check(n > #Loader.tocFiles(root), "the scan covers only " .. n .. " files")
+  if #problems > 0 then fail(#problems .. " lint problems:\n  " .. table.concat(problems, "\n  ")) end
+end)
+
+test("lint: the format rule fires on templates and spares patterns", function()
+  local bad = {
+    { "Locales/enUS.lua", 'L.A = "Tick %d"' },
+    { "Locales/enUS.lua", "L.B = [[%5i left]]" },
+    { "UI/Sample.lua", 'local s = string.format("%d ms", n)' },
+    { "UI/Sample.lua", "local s = format('%x', h)" },
+    { "UI/Sample.lua", 'local s = ("%-3u"):format(n)' },
+    { "UI/Sample.lua", 'return ("%d"):format(n)' },
+    { "UI/Sample.lua", 'local s = a .. ("%i"):format(n)' },
+  }
+  for _, s in ipairs(bad) do
+    local problems = {}
+    Lint.formatChecks(s[1], "local addonName, ns = ...\n" .. s[2] .. "\n", problems)
+    check(#problems == 1 and problems[1]:find("integer conversion", 1, true),
+      "expected one report for: " .. s[2] .. " (got: " .. table.concat(problems, "; ") .. ")")
+  end
+  local clean = {}
+  Lint.formatChecks("Locales/enUS.lua", 'local addonName, ns = ...\nL.A = "%.0f / %.0f"\nL.B = "100%% done"\nL.C = "%%d"\n'
+    .. 'L.D = "20% off, 50% chance, 5% damage"\n', clean)
+  Lint.formatChecks("UI/Sample.lua", 'local addonName, ns = ...\nlocal a = s:match("(%d+)%.(%d+)")\n'
+    .. 'local b = string.format(L.A, n)\nlocal c = string.format("%.2f ms", t)\n-- string.format("%d", n)\n'
+    .. 'local d = tmpl:format("%d")\nlocal e = v:match("(%d+)"):format(x)\n', clean)
+  eq(#clean, 0, "safe templates, escapes, patterns and comments are ignored; problems: " .. table.concat(clean, "; "))
+
+  local files = Lint.addonFiles("## Interface: 1\n# Core\nCore\\A.lua\n\nUI\\B.lua\r\nUI\\C.xml\n")
+  eq(#files, 2, "Lua files listed in a TOC")
+  eq(files[2], "UI/B.lua", "second TOC file")
+end)
+
 ---------------------------------------------------------------------------
 -- Integer helpers
 

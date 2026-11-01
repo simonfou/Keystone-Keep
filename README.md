@@ -54,6 +54,13 @@ The install root can also be written once to `tools/local.conf` as
 real folder. If the client does not follow the link, copy the folder instead
 before each `/reload`.
 
+Steam installed as a Flatpak runs the game in a sandbox with its own home
+directory, so a link to a folder in the real home directory leads nowhere.
+Grant the addon folder once, read-only, from the repository root, then quit
+and restart Steam:
+
+    flatpak override --user --filesystem="$PWD/KeystoneKeep:ro" com.valvesoftware.Steam
+
 Lua errors show in game after `/console scriptErrors 1`.
 
 In game: `/kk` toggles the window, `/kk new` starts a run, `/kk reset`
