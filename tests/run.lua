@@ -1,0 +1,1219 @@
+-- Headless test runner for the simulation. Plain lua-5.1, no dependencies.
+-- Usage: lua-5.1 tests/run.lua   (from any directory)
+-- Exit code 0 when every test passes.
+
+local root = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$")
+if not root then root = "." end
+
+local Loader = dofile(root .. "/tests/loader.lua")
+local Lint = loadfile(root .. "/tests/lint.lua")(root)
+
+local ns = Loader.load(root)
+local Sim = ns.Sim
+local Int, Rng, World = Sim.Int, Sim.Rng, Sim.World
+
+local HEADER = { seed = 20261031, keystone = 1, class = "TEST" }
+local RUN_LIMIT = 20000
+
+-- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
+-- together with a SIM_VERSION bump or a fixture change.
+local GOLDEN_HASH = 3505705380964899
+local GOLDEN_TICKS = 1283
+local GOLDEN_STATUS = "won"
+
+local GOLDEN_INPUTS = {
+  { 5, "test", 3, 4 },
+  { 120, "test", -7, nil },
+  { 120, "test", 11, 12 },
+  { 400, "test", nil, 9 },
+  { 801, "test", nil, nil },
+}
+
+---------------------------------------------------------------------------
+-- Helpers
+
+local function fail(msg, level)
+  error(msg, (level or 1) + 1)
+end
+
+local function eq(actual, expected, what)
+  if actual ~= expected then
+    fail(("%s: expected %s, got %s"):format(what or "value", tostring(expected), tostring(actual)), 2)
+  end
+end
+
+local function check(cond, what)
+  if not cond then fail(what or "check failed", 2) end
+end
+
+local function header(seed)
+  return { seed = seed or HEADER.seed, keystone = HEADER.keystone, class = HEADER.class }
+end
+
+-- Queues every scripted input whose tick is the world's current tick.
+local function feed(world, inputs, cursor)
+  while cursor <= #inputs and inputs[cursor][1] <= world.tick do
+    local inp = inputs[cursor]
+    if inp[1] == world.tick then Sim.queueInput(world, inp[2], inp[3], inp[4]) end
+    cursor = cursor + 1
+  end
+  return cursor
+end
+
+local function cursorFor(inputs, tick)
+  local c = 1
+  while c <= #inputs and inputs[c][1] < tick do c = c + 1 end
+  return c
+end
+
+local function runToEnd(world, inputs, limit)
+  inputs = inputs or {}
+  local cursor = cursorFor(inputs, world.tick)
+  while world.status == "running" and world.tick < (limit or RUN_LIMIT) do
+    cursor = feed(world, inputs, cursor)
+    Sim.step(world)
+  end
+  return world
+end
+
+local function sortedKeysAny(t)
+  local keys = {}
+  for k in pairs(t) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then return ta < tb end
+    if ta == "number" or ta == "string" then return a < b end
+    return tostring(a) < tostring(b)
+  end)
+  return keys
+end
+
+-- Deterministic fingerprint of a value graph, for "nothing changed" checks.
+local function fingerprint(v, seen, out)
+  seen, out = seen or {}, out or {}
+  local tv = type(v)
+  if tv == "table" then
+    if seen[v] then out[#out + 1] = "<cycle>" return out end
+    seen[v] = true
+    out[#out + 1] = "{"
+    for _, k in ipairs(sortedKeysAny(v)) do
+      out[#out + 1] = tostring(k) .. "="
+      fingerprint(v[k], seen, out)
+    end
+    out[#out + 1] = "}"
+    seen[v] = nil
+  elseif tv == "number" then
+    out[#out + 1] = string.format("%.17g", v)
+  else
+    out[#out + 1] = tv .. ":" .. tostring(v)
+  end
+  return out
+end
+
+local function fp(v) return table.concat(fingerprint(v), ",") end
+
+local SCRATCH = { grid = true, events = true }
+
+-- Structural equality of two worlds, ignoring per-tick scratch and events.
+local function sameWorld(a, b, path)
+  path = path or "world"
+  if type(a) ~= type(b) then return false, path .. ": type " .. type(a) .. " vs " .. type(b) end
+  if type(a) ~= "table" then
+    if a ~= b then return false, path .. ": " .. tostring(a) .. " vs " .. tostring(b) end
+    return true
+  end
+  for _, k in ipairs(sortedKeysAny(a)) do
+    if not (path == "world" and SCRATCH[k]) then
+      local ok, where = sameWorld(a[k], b[k], path .. "." .. tostring(k))
+      if not ok then return false, where end
+    end
+  end
+  for k in pairs(b) do
+    if a[k] == nil and not (path == "world" and SCRATCH[k]) then
+      return false, path .. "." .. tostring(k) .. ": missing on the left"
+    end
+  end
+  return true
+end
+
+-- Every number reachable from v must be an integer that survives %.16g.
+local function assertIntegers(v, path, seen)
+  seen = seen or {}
+  local tv = type(v)
+  if tv == "number" then
+    if v ~= v or v == math.huge or v == -math.huge or math.floor(v) ~= v then
+      fail(path .. " holds the non-integer " .. tostring(v), 2)
+    end
+    if tonumber(string.format("%.16g", v)) ~= v then
+      fail(path .. " does not survive %.16g: " .. string.format("%.17g", v), 2)
+    end
+  elseif tv == "table" then
+    if seen[v] then return end
+    seen[v] = true
+    for k, item in pairs(v) do
+      assertIntegers(k, path .. "[key]", seen)
+      assertIntegers(item, path .. "." .. tostring(k), seen)
+    end
+  elseif tv == "function" or tv == "userdata" or tv == "thread" then
+    fail(path .. " holds a " .. tv, 2)
+  end
+end
+
+-- Stored values stay inside 32-bit signed range. The two exceptions are the
+-- MRG32k3a words (below 2^32) and the content hash (below 2^52).
+local INT32 = 2147483648
+
+local function assertStoredRange(w)
+  local function walk(v, path)
+    if type(v) == "number" then
+      if v <= -INT32 or v >= INT32 then
+        fail(("%s = %.0f is outside 32 bits"):format(path, v), 4)
+      end
+    elseif type(v) == "table" then
+      for k, item in pairs(v) do walk(item, path .. "." .. tostring(k)) end
+    end
+  end
+  for k, v in pairs(w) do
+    local path = "world." .. tostring(k)
+    if k == "rng" then
+      walk(v.n, path .. ".n")
+      walk(v.purpose, path .. ".purpose")
+      walk(v.index, path .. ".index")
+      for i = 1, v.n * 6 do
+        if v.s[i] < 0 or v.s[i] >= 2 * INT32 then fail(path .. ".s[" .. i .. "] is outside 32 bits", 3) end
+      end
+    elseif k == "header" or k == "spec" then
+      for hk, hv in pairs(v) do
+        if hk ~= "content" and hk ~= "hash" then walk(hv, path .. "." .. tostring(hk)) end
+      end
+    else
+      walk(v, path)
+    end
+  end
+end
+
+-- Mimic of the client's SavedVariables writer: numbers with %.16g.
+local function svWrite(v, out)
+  out = out or {}
+  local tv = type(v)
+  if tv == "number" then
+    out[#out + 1] = string.format("%.16g", v)
+  elseif tv == "string" then
+    out[#out + 1] = string.format("%q", v)
+  elseif tv == "boolean" then
+    out[#out + 1] = tostring(v)
+  elseif tv == "table" then
+    out[#out + 1] = "{\n"
+    for _, k in ipairs(sortedKeysAny(v)) do
+      out[#out + 1] = "["
+      svWrite(k, out)
+      out[#out + 1] = "] = "
+      svWrite(v[k], out)
+      out[#out + 1] = ",\n"
+    end
+    out[#out + 1] = "}"
+  else
+    fail("cannot save a " .. tv)
+  end
+  return out
+end
+
+local function svRoundTrip(v)
+  local text = "return " .. table.concat(svWrite(v))
+  local chunk = assert(loadstring(text))
+  setfenv(chunk, {})
+  return chunk()
+end
+
+local function rngState(words)
+  local s = {}
+  for i = 1, 6 do s[i] = words[i] end
+  return s
+end
+
+local function sameWords(s, expected, what)
+  for i = 1, 6 do eq(s[i], expected[i], what .. " word " .. i) end
+end
+
+local function u01(z) return z / (Rng.M1 + 1) end
+
+local function near(a, b, tol, what)
+  if math.abs(a - b) > tol then
+    fail(("%s: expected %.15g, got %.15g"):format(what, b, a), 2)
+  end
+end
+
+---------------------------------------------------------------------------
+-- Test registry
+
+local tests = {}
+local function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
+
+---------------------------------------------------------------------------
+-- Loader and lints
+
+test("loader reads the Sim and Content list from the TOC", function()
+  local files = Loader.tocFiles(root)
+  check(#files >= 2, "too few files")
+  for _, f in ipairs(files) do
+    check(f:match("^Sim/") or f:match("^Content/"), "unexpected file " .. f)
+    check(not f:find("\\", 1, true), "backslash left in " .. f)
+  end
+  eq(files[1], "Sim/Version.lua", "first file")
+  eq(files[#files], "Content/Fixture.lua", "last file")
+end)
+
+test("strict environment rejects forbidden builtins", function()
+  local probes = {
+    "return math.random()", "return math.randomseed(1)", "return os.time()",
+    "return io.write('x')", "return tostring(1)", "return tonumber('1')",
+    "return string.format('%d', 1)", "return math.fmod(3, 2)", "return math.sin(1)",
+    "leaked = 1", "return collectgarbage('count')", "return require('x')",
+    "return next({})", "return ipairs({})", "return table.insert({}, 1)",
+    "return ('%d'):format(1)", "return ('x'):rep(2)", "return ('x'):upper()",
+    "local f = ('').format return f('%d', 1)", "return ('a'):find('a')",
+  }
+  for _, src in ipairs(probes) do
+    local chunk = assert(loadstring(src))
+    setfenv(chunk, Loader.makeEnv())
+    local ok = pcall(chunk)
+    check(not ok, "allowed: " .. src)
+  end
+  local okChunk = assert(loadstring("return math.floor(2.5) + string.len('ab') + ('ab'):byte(2) + ('abc'):len()"))
+  setfenv(okChunk, Loader.makeEnv())
+  eq(okChunk(), 105, "allowed builtins")
+  eq(("%d"):format(7), "7", "the harness keeps the full string library")
+end)
+
+test("lint: Sim and Content are clean", function()
+  local problems, n = Lint.run(root)
+  check(n > 0, "no files linted")
+  if #problems > 0 then fail(#problems .. " lint problems:\n  " .. table.concat(problems, "\n  ")) end
+end)
+
+test("lint: each rule fires on a bad sample", function()
+  local samples = {
+    { "local n = #t", "length" },
+    { "local x = 2 ^ 3", "'^'" },
+    { "local x = a / b", "'/'" },
+    { "local x = a % b", "'%'" },
+    { "local x = 0.5", "literal" },
+    { "local x = 1e3", "literal" },
+    { "local s = tostring(1)", "tostring" },
+    { "local x = math.random(3)", "math.random" },
+    { "local x = math.sin(3)", "math.sin" },
+    { "local m = math", "aliasing" },
+    { "local s = string.format('%d', 1)", "string.format" },
+    { "local s = x:format(1)", ":format" },
+    { "for k in pairs(t) do end", "pairs outside" },
+    { "local f = next", "next" },
+    { "local x = os.time()", "'os'" },
+    { "local x = 2 * .5", "literal" },
+    { "local s = y..0.5", "literal" },
+    { "local s = x:gfind('a')", ":gfind" },
+    { "table.sort(t)", "comparator" },
+    { "table.sort(f(a, b))", "comparator" },
+    { "local sort = table.sort", "comparator" },
+    { "if a < 'b' then end", "string comparison" },
+    { "if \"b\" >= a then end", "string comparison" },
+  }
+  for _, s in ipairs(samples) do
+    local problems = {}
+    Lint.sourceChecks("Sim/Sample.lua", "local addonName, ns = ...\n" .. s[1] .. "\n", problems)
+    local hit = false
+    for _, p in ipairs(problems) do if p:find(s[2], 1, true) then hit = true end end
+    check(hit, "no '" .. s[2] .. "' report for: " .. s[1] .. " (got: " .. table.concat(problems, "; ") .. ")")
+  end
+  local clean = {}
+  Lint.sourceChecks("Sim/Sample.lua", "local addonName, ns = ...\n-- 0.5 # ^ / tostring\nlocal s = \"a/b#c\"\n"
+    .. "local m = \"a\"..5 .. t.x\nlocal function f(...) return ... end\ntable.sort(keys, less)\n"
+    .. "if a < b and s == \"x\" and 'y' ~= s then end\n", clean)
+  eq(#clean, 0, "comments, strings and clean idioms are ignored; problems: " .. table.concat(clean, "; "))
+
+  local toc = "## Title: X\n\n# Sim and Content\nSim\\A.lua\n\n# UI\nUI\\B.lua\nSim\\Late.lua\ncontent\\Extra.lua\n"
+  local misplaced = Lint.tocPlacement(toc, { "Sim/A.lua" })
+  eq(#misplaced, 2, "Sim and Content files outside the TOC section; problems")
+
+  local path = os.tmpname()
+  local f = assert(io.open(path, "wb"))
+  f:write("local addonName, ns = ...\nleaked = 1\nlocal t = tostring\n")
+  f:close()
+  local problems = {}
+  Lint.bytecodeGlobals(path, Loader.ALLOWED_GLOBALS, problems, "Sim/Sample.lua")
+  os.remove(path)
+  local sets, reads = false, false
+  for _, p in ipairs(problems) do
+    if p:find("sets global 'leaked'", 1, true) then sets = true end
+    if p:find("reads global 'tostring'", 1, true) then reads = true end
+  end
+  check(sets and reads, "bytecode scan missed: " .. table.concat(problems, "; "))
+end)
+
+---------------------------------------------------------------------------
+-- Integer helpers
+
+test("integer helpers: floor division, modulo, isqrt", function()
+  local cases = {
+    { 7, 2, 3, 1 }, { -7, 2, -4, 1 }, { 7, -2, -4, -1 }, { -7, -2, 3, -1 },
+    { -8, 2, -4, 0 }, { 0, 5, 0, 0 }, { -1, 256, -1, 255 }, { -256, 256, -1, 0 },
+    { -257, 256, -2, 255 }, { 4503599627370495, 3, 1501199875790165, 0 },
+    { -4503599627370497, 7, -643371375338643, 4 },
+  }
+  for _, c in ipairs(cases) do
+    eq(Int.floorDiv(c[1], c[2]), c[3], ("floorDiv(%d, %d)"):format(c[1], c[2]))
+    eq(Int.floorMod(c[1], c[2]), c[4], ("floorMod(%d, %d)"):format(c[1], c[2]))
+  end
+  check(not pcall(Int.floorDiv, 1, 0), "division by zero must raise")
+
+  local x = 12345
+  for _ = 1, 20000 do
+    x = (x * 48271) % 2147483647
+    local a = (x - 1073741823) * 2048 + (x % 977)
+    local b = (x % 65521) - 32760
+    if b == 0 then b = 1 end
+    local q = Int.floorDiv(a, b)
+    local r = a - q * b
+    if b > 0 then check(r >= 0 and r < b, "floorDiv remainder") else check(r <= 0 and r > b, "floorDiv remainder") end
+  end
+
+  for _, n in ipairs({ 0, 1, 2, 3, 4, 15, 16, 17, 99, 100, 101, 65535, 65536, 4294967295,
+                       4294967296, 2 ^ 52 - 1, 2 ^ 52, 2 ^ 53 - 1 }) do
+    local r = Int.isqrt(n)
+    check(r * r <= n and (r + 1) * (r + 1) > n, "isqrt(" .. string.format("%.0f", n) .. ")")
+  end
+  for k = 0, 3000 do
+    local sq = (k * 1000003) * (k * 1000003)
+    if sq < 2 ^ 53 then
+      eq(Int.isqrt(sq), k * 1000003, "isqrt of a square")
+      if sq > 0 then eq(Int.isqrt(sq - 1), k * 1000003 - 1, "isqrt below a square") end
+    end
+  end
+end)
+
+test("integer helpers: byte order and sorted keys", function()
+  check(Int.byteLess("A", "a"), "A < a")
+  check(Int.byteLess("Z", "a"), "Z < a")
+  check(Int.byteLess("ab", "abc"), "prefix first")
+  check(not Int.byteLess("abc", "abc"), "irreflexive")
+  check(Int.byteLess("\195\169", "\195\170"), "bytes above 127")
+  local keys, n = Int.sortedKeys({ b = 1, [3] = 1, a = 1, [1] = 1, B = 1, [-2] = 1 })
+  eq(n, 6, "key count")
+  local got = {}
+  for i = 1, n do got[i] = tostring(keys[i]) end
+  eq(table.concat(got, " "), "-2 1 3 B a b", "key order")
+  check(not pcall(Int.sortedKeys, { [0.5] = 1 }), "fractional key must raise")
+  check(not pcall(Int.sortedKeys, { [true] = 1 }), "boolean key must raise")
+end)
+
+test("unit-vector table: committed literals match the generator and are exact", function()
+  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && luac-5.1 -v >/dev/null 2>&1 && lua-5.1 tools/gen_unitvec.lua")
+  local generated = p:read("*a")
+  p:close()
+  check(#generated > 1000, "generator produced nothing")
+  local f = assert(io.open(root .. "/KeystoneKeep/Sim/Int.lua", "rb"))
+  local src = f:read("*a")
+  f:close()
+  check(src:find(generated, 1, true), "Int.lua does not contain the generator output verbatim")
+
+  local UX, UY, U = Int.UX, Int.UY, Int.UNIT
+  eq(U, 65536, "UNIT")
+  local count = 0
+  for _ in pairs(UX) do count = count + 1 end
+  eq(count, 256, "UX entries")
+  eq(UX[1], U, "direction 0 x")
+  eq(UY[1], 0, "direction 0 y")
+  for k = 0, 255 do
+    local x, y = UX[k + 1], UY[k + 1]
+    check(math.floor(x) == x and math.floor(y) == y, "integer entries")
+    local j = (k + 64) % 256
+    eq(UX[j + 1], -y, "quarter turn x at " .. k)
+    eq(UY[j + 1], x, "quarter turn y at " .. k)
+    local a = 2 * math.pi * k / 256
+    check(math.abs(x - math.cos(a) * U) <= 0.5 + 1e-6, "x rounding at " .. k)
+    check(math.abs(y - math.sin(a) * U) <= 0.5 + 1e-6, "y rounding at " .. k)
+    local n = (k + 1) % 256
+    check(x * UY[n + 1] - y * UX[n + 1] > 0, "counter-clockwise order at " .. k)
+  end
+end)
+
+---------------------------------------------------------------------------
+-- MRG32k3a
+
+-- Exact-integer reference: only additions, comparisons and halving, so no
+-- intermediate leaves the integers below 2^34.
+local function addMod(x, y, m)
+  local s = x + y
+  if s >= m then s = s - m end
+  return s
+end
+
+local function refMulMod(a, b, m)
+  local r, x = 0, b % m
+  a = a % m
+  while a > 0 do
+    local half = math.floor(a / 2)
+    if a - half * 2 == 1 then r = addMod(r, x, m) end
+    x = addMod(x, x, m)
+    a = half
+  end
+  return r
+end
+
+local REF_M1, REF_M2 = 4294967087, 4294944443
+
+local function refNext(s)
+  local p1 = addMod(refMulMod(1403580, s[2], REF_M1), refMulMod(REF_M1 - 810728, s[1], REF_M1), REF_M1)
+  local p2 = addMod(refMulMod(527612, s[6], REF_M2), refMulMod(REF_M2 - 1370589, s[4], REF_M2), REF_M2)
+  s[1], s[2], s[3] = s[2], s[3], p1
+  s[4], s[5], s[6] = s[5], s[6], p2
+  if p1 > p2 then return p1 - p2 end
+  return p1 - p2 + REF_M1
+end
+
+local function refMatMul(a, b, m)
+  local c = {}
+  for i = 0, 2 do
+    for j = 1, 3 do
+      local v = 0
+      for k = 1, 3 do v = addMod(v, refMulMod(a[i * 3 + k], b[(k - 1) * 3 + j], m), m) end
+      c[i * 3 + j] = v
+    end
+  end
+  return c
+end
+
+local function refTwoPow(a, e, m)
+  local b = a
+  for _ = 1, e do b = refMatMul(b, b, m) end
+  return b
+end
+
+local SEED12345 = { 12345, 12345, 12345, 12345, 12345, 12345 }
+local SEED1 = { 1, 1, 1, 1, 1, 1 }
+
+test("MRG32k3a matches an exact-integer reference", function()
+  local s, r = rngState(SEED12345), rngState(SEED12345)
+  for i = 1, 20000 do
+    local z = Rng.nextZ(s, 0)
+    eq(z, refNext(r), "draw " .. i)
+  end
+  sameWords(s, r, "state after 20000 draws")
+  local w = rngState({ 4294967086, 4294967086, 4294967086, 4294944442, 4294944442, 4294944442 })
+  local wr = rngState(w)
+  for i = 1, 2000 do eq(Rng.nextZ(w, 0), refNext(wr), "extreme-state draw " .. i) end
+end)
+
+test("MRG32k3a jump matrices equal the transition matrix squared", function()
+  local M1, M2 = Rng.M1, Rng.M2
+  local a1p76 = refTwoPow(Rng.A1, 76, M1)
+  local a2p76 = refTwoPow(Rng.A2, 76, M2)
+  local a1p127 = refTwoPow(a1p76, 51, M1)
+  local a2p127 = refTwoPow(a2p76, 51, M2)
+  for i = 1, 9 do
+    eq(Rng.A1P76[i], a1p76[i], "A1p76[" .. i .. "]")
+    eq(Rng.A2P76[i], a2p76[i], "A2p76[" .. i .. "]")
+    eq(Rng.A1P127[i], a1p127[i], "A1p127[" .. i .. "]")
+    eq(Rng.A2P127[i], a2p127[i], "A2p127[" .. i .. "]")
+  end
+  local p = Rng.matPow(Rng.A1, 1000003, M1)
+  local q = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
+  local base, n = Rng.A1, 1000003
+  while n > 0 do
+    if n % 2 == 1 then q = refMatMul(q, base, M1) end
+    base = refMatMul(base, base, M1)
+    n = math.floor(n / 2)
+  end
+  for i = 1, 9 do eq(p[i], q[i], "A1^1000003[" .. i .. "]") end
+end)
+
+-- Published output of L'Ecuyer's RngStreams test program (test2RngStream.res).
+test("MRG32k3a matches the published RngStreams results", function()
+  sameWords(Rng.jump(SEED12345, 1, 0),
+    { 3692455944, 1366884236, 2968912127, 335948734, 4161675175, 475798818 }, "g2 initial state")
+  local g3 = Rng.jump(SEED12345, 2, 0)
+  sameWords(g3, { 1015873554, 1310354410, 2249465273, 994084013, 2912484720, 3876682925 }, "g3 initial state")
+
+  local g1 = rngState(SEED12345)
+  for _ = 1, 35 do Rng.nextZ(g1, 0) end
+  sameWords(g1, { 1040577685, 3747037609, 277208355, 1712706441, 627445683, 2408037141 }, "g1 after 35 steps")
+  near(u01(Rng.nextZ(g1, 0)), 0.07941673614985, 5e-14, "g1 draw 36")
+
+  g1 = rngState(SEED12345)
+  local sumi = 0
+  for _ = 1, 35 do sumi = sumi + 1 + math.floor(10 * u01(Rng.nextZ(g1, 0))) end
+  eq(sumi, 186, "sum of 35 RandInt(1, 10) from g1")
+
+  -- The reference program draws once from g3 before this sum.
+  local s = rngState(g3)
+  Rng.nextZ(s, 0)
+  local sum = 0
+  for _ = 1, 100 do sum = sum + u01(Rng.nextZ(s, 0)) end
+  near(sum, 53.98590159232, 5e-11, "sum of 100 draws of g3 after its first")
+
+  s = rngState(g3)
+  local first = { 0.7285097861965, 0.9655872822837, 0.9961841304801, 0.1149884161813, 0.9731454191297 }
+  for i = 1, 5 do near(u01(Rng.nextZ(s, 0)), first[i], 5e-14, "g3 draw " .. i) end
+
+  s = rngState(Rng.jump(g3, 0, 4))
+  local fourth = { 0.1734545396358, 0.03286351608942, 0.2643169129682, 0.3059403602117, 0.5476303035177 }
+  for i = 1, 5 do near(u01(Rng.nextZ(s, 0)), fourth[i], 5e-14, "g3 fourth substream draw " .. i) end
+
+  s = rngState(Rng.jump(SEED12345, 1, 0))
+  sum = 0
+  for _ = 1, 100000 do
+    -- RngStreams' increased precision: two draws per value.
+    local u = u01(Rng.nextZ(s, 0)) + u01(Rng.nextZ(s, 0)) * 2 ^ -24
+    if u >= 1 then u = u - 1 end
+    sum = sum + u
+  end
+  near(sum, 50098.22414959, 5e-8, "sum of 100000 double-precision values from the start of g2")
+
+  sameWords(Rng.jump(SEED1, 1, 0),
+    { 2662865579, 741857976, 4206142246, 3352832365, 2519202871, 655500294 }, "Laplace stream")
+  sameWords(Rng.jump(SEED1, 2, 0),
+    { 3784663252, 802042081, 160569404, 3391851556, 2150317468, 54240022 }, "Galois stream")
+  sameWords(Rng.jump(SEED1, 3, 0),
+    { 3276123839, 3170955788, 1470482105, 884064067, 1017894425, 16401881 }, "Cantor stream")
+end)
+
+test("MRG32k3a below(n) is exact and in range", function()
+  local w = Sim.newRun(header(7))
+  local h = Rng.find(w, Rng.COMBAT, 0)
+  check(h > 0, "COMBAT stream exists")
+  local s = w.rng.s
+  local off = (h - 1) * 6
+  for i = 1, 5000 do
+    local n = (i % 7 == 0) and Rng.MAX_BELOW or (i % 1000) + 1
+    local copy = { s[off + 1], s[off + 2], s[off + 3], s[off + 4], s[off + 5], s[off + 6] }
+    local z = refNext(copy)
+    local v = Rng.below(w, h, n)
+    check(v >= 0 and v < n, "below in range")
+    local p = (z - 1) * n
+    check(p < 2 ^ 53, "product exact")
+    check(v * Rng.M1 <= p and (v + 1) * Rng.M1 > p, "below is floor((z - 1) * n / m1)")
+  end
+  local streams = {}
+  for i = 1, w.rng.n do
+    local key = w.rng.purpose[i] .. ":" .. w.rng.index[i]
+    check(not streams[key], "duplicate stream " .. key)
+    streams[key] = true
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Runs, determinism, snapshots
+
+test("contract: newRun header, world fields and API", function()
+  local w = Sim.newRun(header())
+  eq(w.header.seed, HEADER.seed, "seed")
+  eq(w.header.fmt, Sim.FMT, "fmt")
+  eq(w.header.sim, Sim.SIM_VERSION, "sim")
+  eq(w.header.content, Sim.contentHash(ns.Content.fixture), "content")
+  eq(Sim.TICK_RATE, 20, "TICK_RATE")
+  eq(w.arenaHalf, 25600, "arenaHalf")
+  eq(w.status, "running", "status")
+  eq(w.tick, 0, "tick")
+  local e, t = w.ent, w.towerSlot
+  check(e.alive[t] and e.team[t] == 1, "tower is a live keep entity")
+  eq(e.x[t], 0, "tower x")
+  eq(e.count, 1, "count")
+  for _, f in ipairs({ "alive", "id", "kind", "team", "x", "y", "radius", "hp", "maxHp" }) do
+    check(type(e[f]) == "table", "ent." .. f)
+  end
+  for _, bad in ipairs({
+    { seed = 0, keystone = 1, class = "TEST" }, { seed = 2147483647, keystone = 1, class = "TEST" },
+    { seed = 1.5, keystone = 1, class = "TEST" }, { seed = 1, keystone = 0, class = "TEST" },
+    { seed = 1, keystone = 1, class = "" }, { seed = 1, keystone = 1 },
+  }) do
+    check(not pcall(Sim.newRun, bad), "bad header accepted")
+  end
+  check(Sim.newRun({ seed = 2147483646, keystone = 1, class = "TEST" }), "max seed")
+  local input = header()
+  Sim.newRun(input)
+  eq(input.fmt, nil, "caller's header is not modified")
+end)
+
+test("inputs: queue, apply at next tick, log", function()
+  local w = Sim.newRun(header())
+  for _ = 1, 3 do Sim.step(w) end
+  local before = w.testSum
+  check(Sim.queueInput(w, "test", 5, nil), "queued")
+  eq(w.testSum, before, "not applied before the tick")
+  eq(w.inputLog.n, 1, "logged")
+  eq(w.inputLog.tick[1], 3, "logged with the tick that applies it")
+  eq(w.inputLog.kind[1], "test", "log kind")
+  eq(w.inputLog.a[1], 5, "log a")
+  eq(w.inputLog.b[1], nil, "log b")
+  Sim.step(w)
+  check(w.testSum ~= before, "applied")
+  eq(w.queue.n, 0, "queue drained")
+  check(not pcall(Sim.queueInput, w, "nope", 1, 2), "unknown kind")
+  check(not pcall(Sim.queueInput, w, "test", 0.5, 2), "fractional argument")
+  check(not pcall(Sim.queueInput, w, "test", 2 ^ 31, 2), "argument out of range")
+  for _ = 1, World.QUEUE_MAX do Sim.queueInput(w, "test", 1, 1) end
+  check(not Sim.queueInput(w, "test", 1, 1), "full queue refuses")
+  Sim.fault(w)
+  local tick = w.tick
+  Sim.step(w)
+  eq(w.tick, tick, "a faulted run does not step")
+  check(not Sim.queueInput(w, "test", 1, 1), "no input after the run ends")
+
+  -- A restore between two inputs of the same tick changes nothing.
+  local ref, split = Sim.newRun(header(14)), Sim.newRun(header(14))
+  for _ = 1, 30 do Sim.step(ref) Sim.step(split) end
+  Sim.queueInput(ref, "test", 1, nil)
+  Sim.queueInput(ref, "test", nil, 2)
+  Sim.queueInput(split, "test", 1, nil)
+  split = assert(Sim.restore(Sim.snapshot(split)))
+  Sim.queueInput(split, "test", nil, 2)
+  eq(Sim.snapshot(split), Sim.snapshot(ref), "queue and log after a mid-tick restore")
+  for _ = 1, 100 do Sim.step(ref) Sim.step(split) end
+  eq(Sim.hash(split), Sim.hash(ref), "hash after a mid-tick restore")
+end)
+
+test("golden replay: fixed seed and inputs", function()
+  local w = runToEnd(Sim.newRun(header()), GOLDEN_INPUTS)
+  local h = Sim.hash(w)
+  io.write(("     golden: status=%s ticks=%d hash=%d tower hp=%d\n"):format(w.status, w.tick, h, w.ent.hp[w.towerSlot]))
+  eq(w.status, GOLDEN_STATUS, "status")
+  eq(w.tick, GOLDEN_TICKS, "ticks")
+  eq(h, GOLDEN_HASH, "hash")
+  eq(w.inputLog.n, #GOLDEN_INPUTS, "inputs logged")
+end)
+
+test("determinism: same seed and inputs agree, other seeds differ", function()
+  local a = runToEnd(Sim.newRun(header(99)), GOLDEN_INPUTS)
+  local b = runToEnd(Sim.newRun(header(99)), GOLDEN_INPUTS)
+  eq(Sim.hash(a), Sim.hash(b), "same seed")
+  eq(a.tick, b.tick, "same length")
+  local hashes = {}
+  for _, seed in ipairs({ 1, 2, 3, 99, 100, 2147483646 }) do
+    local w = Sim.newRun(header(seed))
+    for _ = 1, 300 do Sim.step(w) end
+    local h = Sim.hash(w)
+    check(not hashes[h], "seeds " .. seed .. " and " .. tostring(hashes[h]) .. " collide")
+    hashes[h] = seed
+  end
+  local c = runToEnd(Sim.newRun(header(99)), { { 5, "test", 3, 5 } })
+  local d = runToEnd(Sim.newRun(header(99)), { { 5, "test", 3, 4 } })
+  check(Sim.hash(c) ~= Sim.hash(d), "inputs change the hash")
+end)
+
+test("determinism: interleaved worlds match their solo runs", function()
+  local soloA = Sim.hash(runToEnd(Sim.newRun(header(11)), GOLDEN_INPUTS))
+  local soloB = Sim.hash(runToEnd(Sim.newRun(header(12)), {}))
+  local a, b = Sim.newRun(header(11)), Sim.newRun(header(12))
+  local ca = 1
+  while a.status == "running" or b.status == "running" do
+    ca = feed(a, GOLDEN_INPUTS, ca)
+    Sim.step(a)
+    Sim.step(b)
+    Sim.step(b)
+  end
+  eq(Sim.hash(a), soloA, "world A")
+  eq(Sim.hash(b), soloB, "world B")
+end)
+
+test("outcomes: a weak tower loses, a win ends with no enemy left", function()
+  local w = Sim.newRun(header(5))
+  w.ent.hp[w.towerSlot] = 60
+  runToEnd(w)
+  eq(w.status, "lost", "status")
+  eq(w.ent.hp[w.towerSlot], 0, "tower hp")
+  local tick = w.tick
+  Sim.step(w)
+  eq(w.tick, tick, "no step after the end")
+  local lost = assert(Sim.restore(Sim.snapshot(w)))
+  eq(lost.status, "lost", "a lost run restores as lost")
+  eq(Sim.hash(lost), Sim.hash(w), "lost run hash after restore")
+  Sim.step(lost)
+  eq(lost.tick, tick, "a restored lost run does not step")
+  local f = Sim.newRun(header(6))
+  for _ = 1, 40 do Sim.step(f) end
+  Sim.queueInput(f, "test", 1, 2)
+  Sim.fault(f)
+  local faulted = assert(Sim.restore(Sim.snapshot(f)))
+  eq(faulted.status, "faulted", "a faulted run restores as faulted")
+  Sim.step(faulted)
+  eq(faulted.tick, 40, "a restored faulted run does not step")
+  local g = runToEnd(Sim.newRun(header()), GOLDEN_INPUTS)
+  if g.status == "won" then
+    eq(g.enemyCount, 0, "enemies left")
+    eq(g.sched.remaining, 0, "schedule left")
+    local alive = 0
+    for i = 1, g.ent.count do if g.ent.alive[i] and g.ent.team[i] == 2 then alive = alive + 1 end end
+    eq(alive, 0, "live enemy slots")
+  end
+end)
+
+test("snapshot: restore at many ticks continues bit-identically", function()
+  local inputs = {
+    { 10, "test", 1, 2 }, { 50, "test", 3, nil }, { 50, "test", nil, 4 }, { 51, "test", -5, -6 },
+    { 333, "test", 7, 8 }, { 900, "test", 9, nil },
+  }
+  local horizon = 120
+  local restores = 0
+  for _, seed in ipairs({ 1, 42, 777, 2147483646 }) do
+    local w = Sim.newRun(header(seed))
+    local hashes, snaps, queued = {}, {}, {}
+    hashes[0] = Sim.hash(w)
+    local cursor = 1
+    while w.status == "running" do
+      local t = w.tick
+      if t % 53 == 0 then snaps[t] = Sim.snapshot(w) end
+      cursor = feed(w, inputs, cursor)
+      if w.queue.n > 0 then queued[t] = Sim.snapshot(w) end
+      Sim.step(w)
+      hashes[w.tick] = Sim.hash(w)
+    end
+    local final, finalTick = hashes[w.tick], w.tick
+    snaps[finalTick] = Sim.snapshot(w)
+
+    local function continueFrom(str, t, alreadyQueued, toEnd)
+      local r, err = Sim.restore(str)
+      check(r, "restore failed: " .. tostring(err))
+      eq(r.tick, t, "restored tick")
+      if not alreadyQueued then eq(Sim.hash(r), hashes[t], "hash right after restore at " .. t) end
+      local c = cursorFor(inputs, t)
+      if alreadyQueued then
+        while c <= #inputs and inputs[c][1] == t do c = c + 1 end
+      end
+      local stop = toEnd and RUN_LIMIT or t + horizon
+      while r.status == "running" and r.tick < stop do
+        if not (alreadyQueued and r.tick == t) then c = feed(r, inputs, c) end
+        Sim.step(r)
+        eq(Sim.hash(r), hashes[r.tick], ("seed %d, restored at %d, tick %d"):format(seed, t, r.tick))
+      end
+      restores = restores + 1
+      return r
+    end
+
+    for t, str in pairs(snaps) do continueFrom(str, t, false, false) end
+    for t, str in pairs(queued) do continueFrom(str, t, true, false) end
+    local mid = continueFrom(snaps[53 * 3], 53 * 3, false, true)
+    eq(mid.tick, finalTick, "full continuation length")
+    eq(Sim.hash(mid), final, "full continuation hash")
+    local ended = assert(Sim.restore(snaps[finalTick]))
+    eq(ended.status, w.status, "terminal status survives")
+    eq(Sim.hash(ended), final, "terminal hash")
+
+    -- Chained restores every 25 ticks.
+    local chain = Sim.newRun(header(seed))
+    local c = 1
+    while chain.status == "running" do
+      if chain.tick % 25 == 0 then
+        chain = assert(Sim.restore(Sim.snapshot(chain)))
+        c = cursorFor(inputs, chain.tick)
+      end
+      c = feed(chain, inputs, c)
+      if chain.queue.n > 0 then
+        chain = assert(Sim.restore(Sim.snapshot(chain)))
+      end
+      Sim.step(chain)
+    end
+    eq(chain.tick, finalTick, "chained restore length, seed " .. seed)
+    eq(Sim.hash(chain), final, "chained restore hash, seed " .. seed)
+  end
+  check(restores > 100, "restores exercised")
+end)
+
+test("snapshot: restore rebuilds the exact world and the same string", function()
+  local w = Sim.newRun(header(31337))
+  local cursor = 1
+  for t = 1, 1400 do
+    cursor = feed(w, GOLDEN_INPUTS, cursor)
+    if t % 97 == 0 or w.status ~= "running" then
+      local s = Sim.snapshot(w)
+      local r = assert(Sim.restore(s))
+      local ok, where = sameWorld(w, r)
+      check(ok, "restored world differs at tick " .. w.tick .. ": " .. tostring(where))
+      eq(Sim.snapshot(r), s, "re-snapshot at tick " .. w.tick)
+      check(s:match("^[%w]+$"), "snapshot is alphanumeric")
+    end
+    if w.status ~= "running" then break end
+    Sim.step(w)
+  end
+end)
+
+test("snapshot: no fractional number anywhere, %.16g round trip", function()
+  local w = Sim.newRun(header(4242))
+  local cursor = 1
+  local checked = 0
+  while w.status == "running" do
+    cursor = feed(w, GOLDEN_INPUTS, cursor)
+    Sim.step(w)
+    if w.tick % 150 == 0 or w.status ~= "running" then
+      assertIntegers(w, "world")
+      assertStoredRange(w)
+      local saved = {
+        run = { snapshot = Sim.snapshot(w), hash = Sim.hash(w), tick = w.tick },
+        header = w.header,
+      }
+      assertIntegers(saved, "saved")
+      local back = svRoundTrip(saved)
+      eq(fp(back), fp(saved), "SavedVariables round trip")
+      local r = assert(Sim.restore(back.run.snapshot))
+      eq(Sim.hash(r), back.run.hash, "hash after a %.16g round trip")
+      checked = checked + 1
+    end
+  end
+  check(checked > 5, "checkpoints")
+  -- The mimic does change fractional values, so the check above has teeth.
+  local frac = svRoundTrip({ 12346533 / 8192, 0.1 + 0.2 })
+  check(frac[1] ~= 12346533 / 8192 or frac[2] ~= 0.1 + 0.2, "mimic alters fractions")
+end)
+
+test("snapshot: corrupt or foreign input is rejected", function()
+  local w = Sim.newRun(header())
+  for _ = 1, 200 do Sim.step(w) end
+  local s = Sim.snapshot(w)
+  local function rejects(str, what)
+    local r, err = Sim.restore(str)
+    check(r == nil and type(err) == "string", what .. " was accepted")
+  end
+  rejects(nil, "nil")
+  rejects(42, "a number")
+  rejects("", "empty")
+  rejects("XX" .. s:sub(3), "wrong prefix")
+  rejects(s:sub(1, #s - 1), "truncated")
+  rejects(s .. "A", "trailing data")
+  rejects(s:sub(1, 40) .. "!" .. s:sub(42), "bad character")
+  local tampered = 0
+  for pos = 10, #s - 5, 13 do
+    local c = s:sub(pos, pos)
+    local swap = c:match("%l") and (c == "a" and "b" or "a") or (c == "A" and "B" or "A")
+    local r = Sim.restore(s:sub(1, pos - 1) .. swap .. s:sub(pos + 1))
+    check(r == nil, "tampered byte " .. pos .. " accepted")
+    tampered = tampered + 1
+  end
+  check(tampered > 10, "tamper positions")
+
+  local h = w.header
+  h.fmt = Sim.FMT + 1
+  local otherFmt = Sim.snapshot(w)
+  h.fmt = Sim.FMT
+  local _, err = Sim.restore(otherFmt)
+  check(err and err:find("format"), "format error: " .. tostring(err))
+  h.sim = Sim.SIM_VERSION + 1
+  local otherSim = Sim.snapshot(w)
+  h.sim = Sim.SIM_VERSION
+  _, err = Sim.restore(otherSim)
+  check(err and err:find("version"), "sim version error: " .. tostring(err))
+  h.content = h.content + 1
+  local otherContent = Sim.snapshot(w)
+  h.content = h.content - 1
+  _, err = Sim.restore(otherContent)
+  check(err and err:find("content"), "content error: " .. tostring(err))
+  check(Sim.restore(s), "the original still restores")
+end)
+
+---------------------------------------------------------------------------
+-- Content, events, grid
+
+test("content hash: covers the sim data only, canonical and strict", function()
+  local fresh = Loader.load(root)
+  eq(fresh.Sim.contentHash(fresh.Content.fixture), Sim.contentHash(ns.Content.fixture), "two loads agree")
+  local base = Sim.contentHash(ns.Content.fixture)
+  local function copy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, item in pairs(v) do t[k] = copy(item) end
+    return t
+  end
+  local c = copy(ns.Content.fixture)
+  eq(Sim.contentHash(c), base, "a copy hashes the same")
+  c.tower.hp = c.tower.hp + 1
+  check(Sim.contentHash(c) ~= base, "a sim change changes the hash")
+  c = copy(ns.Content.fixture)
+  c.enemies[1].hp = 1.5
+  check(not pcall(Sim.contentHash, c), "fractional content rejected")
+  c = copy(ns.Content.fixture)
+  c.enemies[1].name = "Swarmer"
+  check(not pcall(Sim.contentHash, c), "text in the sim part rejected")
+  c = copy(ns.Content.fixture)
+  c.enemies[3].range = c.tower.range + 1
+  check(not pcall(Sim.compile, c), "an enemy may not outrange the tower")
+  for kind, v in pairs(ns.Content.visual) do
+    check(Int.isInt(kind), "visual kind")
+    for _, f in ipairs({ "r", "g", "b", "size" }) do check(Int.isInt(v[f]), "visual " .. f) end
+  end
+end)
+
+test("events: kinds, order, fixed capacity", function()
+  local w = Sim.newRun(header())
+  local seen = { spawn = 0, hit = 0, death = 0, shot = 0 }
+  local first
+  local cursor = 1
+  while w.status == "running" do
+    cursor = feed(w, GOLDEN_INPUTS, cursor)
+    Sim.step(w)
+    Sim.drainEvents(w, function(kind, a, b, x, y)
+      check(seen[kind], "unknown event kind " .. tostring(kind))
+      seen[kind] = seen[kind] + 1
+      first = first or { kind, a }
+      check(Int.isInt(a) and Int.isInt(b) and Int.isInt(x) and Int.isInt(y), "integer payload")
+    end)
+    eq(w.events.n, 0, "drained")
+  end
+  eq(first[1], "spawn", "first event")
+  eq(first[2], 1, "tower id")
+  for k, n in pairs(seen) do check(n > 0, "no " .. k .. " event") end
+
+  local hashBefore = Sim.hash(w)
+  for i = 1, World.EVENT_CAP + 10 do World.pushEvent(w, "hit", i, 0, 0, 0) end
+  eq(w.events.n, World.EVENT_CAP, "capacity")
+  local firstA, count = nil, 0
+  Sim.drainEvents(w, function(_, a) firstA = firstA or a; count = count + 1 end)
+  eq(count, World.EVENT_CAP, "drained count")
+  eq(firstA, 11, "oldest dropped")
+  eq(Sim.hash(w), hashBefore, "events never reach the state")
+end)
+
+test("events: draining or not never changes the run", function()
+  local never, every, sometimes = Sim.newRun(header(321)), Sim.newRun(header(321)), Sim.newRun(header(321))
+  local ca, cb, cc, x = 1, 1, 1, 1
+  local function sink() end
+  while never.status == "running" do
+    ca = feed(never, GOLDEN_INPUTS, ca)
+    cb = feed(every, GOLDEN_INPUTS, cb)
+    cc = feed(sometimes, GOLDEN_INPUTS, cc)
+    Sim.step(never)
+    Sim.step(every)
+    Sim.step(sometimes)
+    Sim.drainEvents(every, sink)
+    x = (x * 48271) % 2147483647
+    if x % 5 == 0 then Sim.drainEvents(sometimes, sink) end
+    local h = Sim.hash(never)
+    eq(Sim.hash(every), h, "drained every tick, tick " .. never.tick)
+    eq(Sim.hash(sometimes), h, "drained now and then, tick " .. never.tick)
+  end
+  eq(every.status, never.status, "status")
+  -- A crowded world overflows the undrained buffer.
+  local full, drained = Sim.newRun(header(322)), Sim.newRun(header(322))
+  for _, w in ipairs({ full, drained }) do
+    w.ent.hp[w.towerSlot] = 1000000000
+    for i = 1, 300 do World.spawnEnemy(w, (i % 3) + 1, (i * 29) % 256) end
+  end
+  for _ = 1, 400 do
+    Sim.step(full)
+    Sim.step(drained)
+    Sim.drainEvents(drained, sink)
+  end
+  check(full.events.dropped > 0, "the undrained buffer overflowed")
+  eq(Sim.hash(full), Sim.hash(drained), "overflowing buffer")
+end)
+
+test("grid: nearest-enemy query matches a brute-force scan", function()
+  local w = Sim.newRun(header(77))
+  w.ent.hp[w.towerSlot] = 1000000000
+  for i = 0, 400 do World.spawnEnemy(w, (i % 3) + 1, (i * 37) % 256) end
+  local x = 1
+  for step = 1, 300 do
+    Sim.step(w)
+    World.rebuildGrid(w)
+    for _ = 1, 4 do
+      x = (x * 48271) % 2147483647
+      local qx = (x % 40000) - 20000
+      local qy = (math.floor(x / 40000) % 40000) - 20000
+      local range = (x % 70) * 256 + 256
+      local best, bd, bid = 0, 0, 0
+      local e = w.ent
+      for s = 1, e.count do
+        if e.alive[s] and e.team[s] == 2 then
+          local dx, dy = e.x[s] - qx, e.y[s] - qy
+          local d = dx * dx + dy * dy
+          if d <= range * range and (best == 0 or d < bd or (d == bd and e.id[s] < bid)) then
+            best, bd, bid = s, d, e.id[s]
+          end
+        end
+      end
+      eq(Sim.Combat.nearestEnemy(w, qx, qy, range), best, "nearest at step " .. step)
+    end
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Allocation and budget
+
+local function crowdedWorld(n)
+  local w = Sim.newRun(header(500))
+  w.ent.hp[w.towerSlot] = 1000000000
+  w.ent.maxHp[w.towerSlot] = 1000000000
+  for i = 1, n - 1 do World.spawnEnemy(w, (i % 3) + 1, (i * 53) % 256) end
+  return w
+end
+
+-- collectgarbage("collect") can shrink the Lua stack, and growing it back
+-- later counts as an allocation; a deep call first keeps it large.
+local function growStack(n)
+  if n > 0 then return 1 + growStack(n - 1) end
+  return 0
+end
+
+local function allocatedKB(fn)
+  collectgarbage("collect")
+  collectgarbage("stop")
+  growStack(200)
+  local before = collectgarbage("count")
+  fn()
+  local after = collectgarbage("count")
+  collectgarbage("restart")
+  return after - before
+end
+
+test("step() allocates no memory", function()
+  local w = crowdedWorld(500)
+  for _ = 1, 20 do Sim.step(w) end
+  local kb = allocatedKB(function() for _ = 1, 1500 do Sim.step(w) end end)
+  eq(w.status, "running", "still running")
+  check(kb == 0, ("step allocated %.3f KB over 1500 ticks"):format(kb))
+  local g = Sim.newRun(header())
+  kb = allocatedKB(function() while g.status == "running" do Sim.step(g) end end)
+  check(kb == 0, ("a full fixture run allocated %.3f KB"):format(kb))
+  local r = assert(Sim.restore(Sim.snapshot(crowdedWorld(400))))
+  Sim.queueInput(r, "test", 1, 2)
+  kb = allocatedKB(function() Sim.step(r) end)
+  check(kb == 0, ("the first step after a restore allocated %.3f KB"):format(kb))
+  kb = allocatedKB(function() for _ = 1, 1500 do Sim.step(r) end end)
+  check(kb == 0, ("a restored world allocated %.3f KB over 1500 ticks"):format(kb))
+end)
+
+test("snapshot: a crowded world with slot reuse restores bit-identically", function()
+  local function make()
+    local w = crowdedWorld(300)
+    local t = w.towerSlot
+    w.ent.damage[t] = 100
+    w.ent.cooldown[t] = 1
+    return w
+  end
+  local EVERY = 37
+  local ref = make()
+  local hashes, maxFree = {}, 0
+  while ref.status == "running" and ref.tick < RUN_LIMIT do
+    Sim.step(ref)
+    if ref.tick % EVERY == 0 then hashes[ref.tick] = Sim.hash(ref) end
+    if ref.ent.freeN > maxFree then maxFree = ref.ent.freeN end
+  end
+  check(maxFree > 100, "free list depth " .. maxFree)
+  local w, restores = make(), 0
+  while w.status == "running" and w.tick < RUN_LIMIT do
+    if w.tick % EVERY == 0 then
+      if hashes[w.tick] then eq(Sim.hash(w), hashes[w.tick], "hash before restore at " .. w.tick) end
+      w = assert(Sim.restore(Sim.snapshot(w)))
+      restores = restores + 1
+    end
+    Sim.step(w)
+  end
+  check(restores > 20, "restores")
+  eq(w.tick, ref.tick, "length")
+  eq(w.nextId, ref.nextId, "ids")
+  eq(Sim.hash(w), Sim.hash(ref), "final hash")
+end)
+
+test("budget: 500 live entities", function()
+  local w = crowdedWorld(500)
+  local live = 0
+  for i = 1, w.ent.count do if w.ent.alive[i] then live = live + 1 end end
+  eq(live, 500, "live entities at start")
+  local ticks = 400
+  local t0 = os.clock()
+  for _ = 1, ticks do Sim.step(w) end
+  local per = (os.clock() - t0) * 1000 / ticks
+  live = 0
+  for i = 1, w.ent.count do if w.ent.alive[i] then live = live + 1 end end
+  local h0 = os.clock()
+  for _ = 1, 20 do Sim.hash(w) end
+  local hashMs = (os.clock() - h0) * 1000 / 20
+  local snap = Sim.snapshot(w)
+  io.write(("     %.3f ms per tick, %d live at the end; hash %.2f ms, snapshot %d bytes\n")
+    :format(per, live, hashMs, #snap))
+  check(live >= 400, "most entities still alive")
+  check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))
+end)
+
+-- Every value a Sim function closes over, found through the module tables
+-- and the upvalues of their functions. Module-level locals do not show up in
+-- the ns tables, so this is the only place where hidden state would appear.
+local function closedOverState()
+  local seenT, seenF, rows = {}, {}, {}
+  local function visit(v, path)
+    if type(v) == "table" then
+      if seenT[v] then return end
+      seenT[v] = true
+      for _, k in ipairs(sortedKeysAny(v)) do visit(v[k], path .. "." .. tostring(k)) end
+    elseif type(v) == "function" then
+      if seenF[v] then return end
+      seenF[v] = true
+      local i = 1
+      while true do
+        local name, uv = debug.getupvalue(v, i)
+        if not name then break end
+        local where = path .. "^" .. name
+        if type(uv) == "table" then
+          if not seenT[uv] then rows[#rows + 1] = where .. "=" .. fp(uv) end
+        elseif type(uv) ~= "function" then
+          rows[#rows + 1] = where .. "=" .. fp(uv)
+        end
+        visit(uv, where)
+        i = i + 1
+      end
+    end
+  end
+  visit(ns.Sim, "Sim")
+  visit(ns.Content, "Content")
+  return rows
+end
+
+test("no module-level state: runs leave every closed-over value unchanged", function()
+  local before = closedOverState()
+  check(#before > 20, "upvalues found: " .. #before)
+  local a = Sim.newRun(header(8))
+  local b = Sim.newRun(header(9))
+  local c = 1
+  while a.status == "running" do
+    c = feed(a, GOLDEN_INPUTS, c)
+    Sim.step(a)
+    Sim.step(b)
+    if a.tick % 200 == 0 then
+      b = assert(Sim.restore(Sim.snapshot(b)))
+      Sim.hash(a)
+    end
+    Sim.drainEvents(a, function() end)
+  end
+  Sim.compile(ns.Content.fixture)
+  local after = closedOverState()
+  eq(#after, #before, "upvalue count")
+  for i = 1, #before do eq(after[i], before[i], "closed-over value") end
+end)
+
+---------------------------------------------------------------------------
+-- Runner
+
+local function runAll()
+  local baseline = fp({ Sim = ns.Sim, Content = ns.Content })
+  local passed, failed = 0, 0
+  for _, t in ipairs(tests) do
+    local t0 = os.clock()
+    local ok, err = xpcall(t.fn, debug.traceback)
+    if ok then
+      local now = fp({ Sim = ns.Sim, Content = ns.Content })
+      if now ~= baseline then
+        ok, err = false, "module state changed (Sim or Content tables were written)"
+        baseline = now
+      end
+    end
+    local dt = os.clock() - t0
+    if ok then
+      passed = passed + 1
+      io.write(("ok   %s (%.2fs)\n"):format(t.name, dt))
+    else
+      failed = failed + 1
+      io.write(("FAIL %s (%.2fs)\n"):format(t.name, dt))
+      io.write("     " .. tostring(err):gsub("\n", "\n     ") .. "\n")
+    end
+  end
+  io.write(("%d passed, %d failed, %d total\n"):format(passed, failed, #tests))
+  return failed == 0
+end
+
+os.exit(runAll() and 0 or 1)

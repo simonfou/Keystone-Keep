@@ -1,0 +1,305 @@
+local addonName, ns = ...
+
+-- One schema serves three purposes: writing a snapshot, reading it back, and
+-- hashing the world. codec() walks the world in a fixed order and passes
+-- every stored value through sink:int(), which emits it (write, hash) or
+-- returns the next decoded value (read).
+--
+-- Text format: "KK" followed by one token per integer. A value is zigzag
+-- mapped to n >= 0 and written in base 26, most significant digit first:
+-- lowercase letters for leading digits, an uppercase letter for the last.
+-- Token order: fmt, sim, content, the world, then the checksum of all
+-- previous integers, which equals Sim.hash(world).
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local Rng = Sim.Rng
+local World = Sim.World
+local Step = Sim.Step
+local floorDiv = Int.floorDiv
+local byte, char, len, sub = string.byte, string.char, string.len, string.sub
+local concat = table.concat
+
+local Snapshot = {}
+Sim.Snapshot = Snapshot
+
+local LOWER_A, UPPER_A = 97, 65
+local MAX_LOG = 1000000
+local MAX_CLASS = 32
+
+-- Sinks ----------------------------------------------------------------------
+
+local function checkInt(v)
+  if not Int.isInt(v) then error("non-integer value in world state", 3) end
+end
+
+local function hashInt(sink, v)
+  checkInt(v)
+  sink.h1 = Int.hashStep1(sink.h1, v)
+  sink.h2 = Int.hashStep2(sink.h2, v)
+  sink.count = sink.count + 1
+  return v
+end
+
+local function newHasher()
+  return { int = hashInt, h1 = 0, h2 = 0, count = 0 }
+end
+
+local function digest(sink)
+  return Int.hashJoin(Int.hashStep1(sink.h1, sink.count), Int.hashStep2(sink.h2, sink.count))
+end
+
+Snapshot.newHasher = newHasher
+Snapshot.digest = digest
+
+local function encodeInt(sink, v)
+  hashInt(sink, v)
+  local u
+  if v >= 0 then u = v * 2 else u = -v * 2 - 1 end
+  local digits, n = sink.digits, 0
+  repeat
+    local q = floorDiv(u, 26)
+    n = n + 1
+    digits[n] = u - q * 26
+    u = q
+  until u == 0
+  local parts = sink.parts
+  for i = n, 1, -1 do
+    local d = digits[i]
+    local p = sink.np + 1
+    sink.np = p
+    if i == 1 then parts[p] = char(UPPER_A + d) else parts[p] = char(LOWER_A + d) end
+  end
+  return v
+end
+
+local function newWriter()
+  local sink = newHasher()
+  sink.int = encodeInt
+  sink.parts = { "KK" }
+  sink.np = 1
+  sink.digits = {}
+  return sink
+end
+
+local function readInt(sink)
+  local pos, s, stop = sink.pos, sink.s, sink.len
+  local u = 0
+  while true do
+    if pos > stop then error("snapshot truncated", 0) end
+    local c = byte(s, pos)
+    pos = pos + 1
+    if c >= LOWER_A and c < LOWER_A + 26 then
+      u = u * 26 + (c - LOWER_A)
+    elseif c >= UPPER_A and c < UPPER_A + 26 then
+      u = u * 26 + (c - UPPER_A)
+      break
+    else
+      error("snapshot has an invalid character", 0)
+    end
+    if u > Int.MAX_SAFE then error("snapshot value out of range", 0) end
+  end
+  sink.pos = pos
+  local q = floorDiv(u, 2)
+  local v
+  if u - q * 2 == 0 then v = q else v = -q - 1 end
+  hashInt(sink, v)
+  return v
+end
+
+local function newReader(s)
+  local sink = newHasher()
+  sink.int = readInt
+  sink.s = s
+  sink.pos = 3
+  sink.len = len(s)
+  sink.reading = true
+  return sink
+end
+
+-- Schema helpers -------------------------------------------------------------
+
+local function count(sink, v, max)
+  v = sink:int(v)
+  if v < 0 or v > max then error("snapshot count out of range", 0) end
+  return v
+end
+
+local function bool(sink, v)
+  local n = 0
+  if v then n = 1 end
+  n = sink:int(n)
+  if n ~= 0 and n ~= 1 then error("snapshot flag out of range", 0) end
+  return n == 1
+end
+
+local function str(sink, s, max)
+  local n = 0
+  if not sink.reading then n = len(s) end
+  n = count(sink, n, max)
+  local out = {}
+  for i = 1, n do
+    local c
+    if not sink.reading then c = byte(s, i) end
+    c = sink:int(c)
+    if c < 32 or c > 126 then error("snapshot string out of range", 0) end
+    out[i] = char(c)
+  end
+  return concat(out)
+end
+
+local function enum(sink, name, codes, names, n)
+  local code = 0
+  if not sink.reading then code = codes[name] end
+  code = sink:int(code)
+  if code < 1 or code > n then error("snapshot code out of range", 0) end
+  return names[code]
+end
+
+-- Everything after the fmt, sim and content tokens. The order here is the
+-- save format: changing it requires a new FMT.
+local function codec(w, sink)
+  local h = w.header
+  h.seed = sink:int(h.seed)
+  h.keystone = sink:int(h.keystone)
+  h.class = str(sink, h.class, MAX_CLASS)
+
+  w.tick = sink:int(w.tick)
+  w.status = enum(sink, w.status, World.STATUS_CODE, World.STATUS_NAME, 4)
+  w.wave = sink:int(w.wave)
+  w.nextId = sink:int(w.nextId)
+  w.towerSlot = sink:int(w.towerSlot)
+  w.enemyCount = sink:int(w.enemyCount)
+  w.testSum = sink:int(w.testSum)
+  w.testLast = sink:int(w.testLast)
+
+  local MAX = World.MAX_ENT
+  local ent = w.ent
+  ent.count = count(sink, ent.count, MAX)
+  local top = count(sink, ent.top, MAX)
+  ent.top = top
+  local freeN = count(sink, ent.freeN, top)
+  ent.freeN = freeN
+  for i = 1, freeN do ent.free[i] = count(sink, ent.free[i], top) end
+  local orderN = count(sink, ent.orderN, top)
+  ent.orderN = orderN
+  for i = 1, orderN do ent.order[i] = count(sink, ent.order[i], top) end
+  local fields = World.ENT_FIELDS
+  for slot = 1, top do
+    ent.alive[slot] = bool(sink, ent.alive[slot])
+    for f = 1, World.ENT_FIELD_COUNT do
+      local arr = ent[fields[f]]
+      arr[slot] = sink:int(arr[slot])
+    end
+  end
+
+  local sched = w.sched
+  sched.remaining = sink:int(sched.remaining)
+  for g = 1, w.spec.groupN do
+    sched.left[g] = sink:int(sched.left[g])
+    sched.nextAt[g] = sink:int(sched.nextAt[g])
+  end
+
+  local r = w.rng
+  r.n = count(sink, r.n, Rng.MAX_STREAMS)
+  for i = 1, r.n do
+    r.purpose[i] = sink:int(r.purpose[i])
+    r.index[i] = sink:int(r.index[i])
+  end
+  for i = 1, r.n * 6 do r.s[i] = sink:int(r.s[i]) end
+
+  local q = w.queue
+  q.n = count(sink, q.n, World.QUEUE_MAX)
+  for i = 1, q.n do
+    q.kind[i] = sink:int(q.kind[i])
+    q.mask[i] = sink:int(q.mask[i])
+    q.a[i] = sink:int(q.a[i])
+    q.b[i] = sink:int(q.b[i])
+  end
+
+  local log = w.inputLog
+  log.n = count(sink, log.n, MAX_LOG)
+  for i = 1, log.n do
+    log.tick[i] = sink:int(log.tick[i])
+    log.kind[i] = enum(sink, log.kind[i], Step.INPUT_CODE, Step.INPUT_NAME, Step.INPUT_KINDS)
+    local m = sink:int(log.mask[i])
+    log.mask[i] = m
+    local a, b = log.a[i], log.b[i]
+    if m == 1 or m == 3 then a = sink:int(a) else a = nil end
+    if m >= 2 then b = sink:int(b) else b = nil end
+    log.a[i] = a
+    log.b[i] = b
+  end
+end
+
+-- Public entry points --------------------------------------------------------
+
+local function header3(w, sink)
+  local h = w.header
+  h.fmt = sink:int(h.fmt)
+  h.sim = sink:int(h.sim)
+  h.content = sink:int(h.content)
+end
+
+function Snapshot.hash(w)
+  local sink = newHasher()
+  header3(w, sink)
+  codec(w, sink)
+  return digest(sink)
+end
+
+function Snapshot.write(w)
+  local sink = newWriter()
+  header3(w, sink)
+  codec(w, sink)
+  local sum = digest(sink)
+  sink:int(sum)
+  return concat(sink.parts, "", 1, sink.np)
+end
+
+-- Rejects decoded values that step() could not run on.
+function Snapshot.validate(w)
+  local ent, spec = w.ent, w.spec
+  local t = w.towerSlot
+  if t < 1 or t > ent.top or ent.team[t] ~= World.TEAM_KEEP then return "snapshot has no tower" end
+  for i = 1, ent.orderN do
+    local slot = ent.order[i]
+    if slot < 1 or not ent.alive[slot] then return "snapshot order is inconsistent" end
+    if ent.team[slot] == World.TEAM_ENEMY then
+      if ent.dir[slot] < 0 or ent.dir[slot] > 255 then return "snapshot direction out of range" end
+      if ent.spec[slot] < 1 or ent.spec[slot] > spec.enemyN then return "snapshot enemy out of range" end
+    elseif slot ~= t then
+      return "snapshot team out of range"
+    end
+  end
+  for i = 1, w.rng.n do
+    local p = w.rng.purpose[i]
+    if p < 1 or p > Rng.PURPOSES then return "snapshot stream out of range" end
+  end
+  return nil
+end
+
+-- compile(h) returns the compiled content for a header, or nil, err.
+function Snapshot.read(s, compile)
+  if type(s) ~= "string" then return nil, "snapshot is not a string" end
+  if len(s) < 3 or sub(s, 1, 2) ~= "KK" then return nil, "not a snapshot" end
+  local sink = newReader(s)
+  local ok, res, err = pcall(function()
+    local h = { fmt = sink:int(), sim = sink:int(), content = sink:int() }
+    if h.fmt ~= Sim.FMT then return nil, "unsupported snapshot format" end
+    if h.sim ~= Sim.SIM_VERSION then return nil, "snapshot from another simulation version" end
+    local spec, cerr = compile(h)
+    if not spec then return nil, cerr end
+    local w = World.alloc(spec, h)
+    codec(w, sink)
+    local sum = digest(sink)
+    local stored = sink:int()
+    local bad = Snapshot.validate(w)
+    if bad then return nil, bad end
+    if stored ~= sum then return nil, "snapshot checksum mismatch" end
+    if sink.pos ~= sink.len + 1 then return nil, "snapshot has trailing data" end
+    return w
+  end)
+  if not ok then return nil, res end
+  return res, err
+end

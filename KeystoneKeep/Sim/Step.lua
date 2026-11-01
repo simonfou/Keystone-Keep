@@ -1,0 +1,75 @@
+local addonName, ns = ...
+
+local Sim = ns.Sim
+local Int = Sim.Int
+local Rng = Sim.Rng
+local World = Sim.World
+local Combat = Sim.Combat
+
+local Step = {}
+Sim.Step = Step
+
+-- Input kinds: the name is what the presentation passes, the code is what the
+-- snapshot stores. Codes are never reused.
+Step.INPUT_CODE = { test = 1 }
+Step.INPUT_NAME = { "test" }
+Step.INPUT_KINDS = 1
+
+local TEST_MOD = 2147483647
+
+local function applyInput(world, code, a, b)
+  if code == 1 then
+    world.testSum = Int.floorMod(world.testSum * 31 + a + 7 * b, TEST_MOD)
+    world.testLast = b
+  end
+end
+
+local function applyQueue(world)
+  local q = world.queue
+  for i = 1, q.n do
+    applyInput(world, q.kind[i], q.a[i], q.b[i])
+    q.kind[i] = 0
+    q.a[i] = 0
+    q.b[i] = 0
+    q.mask[i] = 0
+  end
+  q.n = 0
+end
+
+-- Each wave draws from its own SPAWN substream, one draw per enemy, so
+-- nothing the build does can change which enemies a wave sends or where.
+local function runSchedule(world)
+  local spec, sched = world.spec, world.sched
+  local tick = world.tick
+  while world.wave < spec.waveN and spec.waveAt[world.wave + 1] <= tick do
+    world.wave = world.wave + 1
+  end
+  if sched.remaining == 0 then return end
+  local left, nextAt = sched.left, sched.nextAt
+  for g = 1, spec.groupN do
+    while left[g] > 0 and nextAt[g] <= tick do
+      local h = Rng.find(world, Rng.SPAWN, spec.groupWave[g])
+      local dir = Rng.below(world, h, 256)
+      World.spawnEnemy(world, spec.groupEnemy[g], dir)
+      left[g] = left[g] - 1
+      nextAt[g] = nextAt[g] + spec.groupEvery[g]
+      sched.remaining = sched.remaining - 1
+    end
+  end
+end
+
+function Step.run(world)
+  if world.status ~= "running" then return end
+  applyQueue(world)
+  runSchedule(world)
+  Combat.enemiesAct(world)
+  if world.status == "running" then
+    World.rebuildGrid(world)
+    Combat.towerAct(world)
+  end
+  World.compact(world)
+  if world.status == "running" and world.sched.remaining == 0 and world.enemyCount == 0 then
+    world.status = "won"
+  end
+  world.tick = world.tick + 1
+end

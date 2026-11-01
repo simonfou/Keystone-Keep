@@ -1,0 +1,128 @@
+local addonName, ns = ...
+
+-- Loaded first: everything here that touches another module does so inside
+-- a handler, which runs after every file of the addon has loaded.
+
+ns.name = addonName
+ns.SCHEMA = 1
+ns.state = {
+	inCombat = false,
+	reopenAfterCombat = false,
+}
+
+local migrations = {
+	-- [2] = function(db) end,
+}
+
+function ns.initDB(saved)
+	local db = saved
+	if type(db) ~= "table" then
+		db = {}
+	end
+	if type(db.schema) ~= "number" then
+		db.schema = ns.SCHEMA
+	end
+	if db.schema > ns.SCHEMA then
+		ns.state.dbNewer = true
+	else
+		for v = db.schema + 1, ns.SCHEMA do
+			local migrate = migrations[v]
+			if migrate then
+				migrate(db)
+			end
+			db.schema = v
+		end
+	end
+	if type(db.settings) ~= "table" then
+		db.settings = {}
+	end
+	if type(db.window) ~= "table" then
+		db.window = nil
+	end
+	if type(db.run) ~= "string" then
+		db.run = nil
+	end
+	if type(db.fault) ~= "table" then
+		db.fault = nil
+	end
+	return db
+end
+
+local function enterCombat()
+	ns.state.inCombat = true
+	ns.Driver.pause("combat")
+	ns.Driver.pause("user")
+	if ns.Window.isShown() then
+		ns.state.reopenAfterCombat = true
+		ns.Window.hide()
+	end
+end
+
+local handlers = {}
+ns.events = handlers
+
+handlers.ADDON_LOADED = function(name)
+	if name ~= addonName then
+		return
+	end
+	ns.db = ns.initDB(ns.Api.getSaved("KeystoneKeepDB"))
+	ns.Api.setSaved("KeystoneKeepDB", ns.db)
+	ns.version = ns.Api.addonMetadata("Version") or "unknown"
+	ns.Api.selfCheck()
+	ns.Api.registerSlash("KEYSTONEKEEP", { "/kk", "/keystonekeep" }, ns.onSlash)
+	ns.Api.setGlobal("KeystoneKeep_OnAddonCompartmentClick", function()
+		ns.Main.toggle()
+	end)
+end
+
+handlers.PLAYER_LOGIN = function()
+	ns.Client.reportWarnings()
+	if ns.state.dbNewer then
+		ns.Api.print(ns.L.DB_NEWER)
+	end
+	ns.Main.onLogin()
+end
+
+handlers.PLAYER_LOGOUT = function()
+	ns.Main.onLogout()
+end
+
+handlers.PLAYER_REGEN_DISABLED = enterCombat
+
+handlers.PLAYER_REGEN_ENABLED = function()
+	ns.state.inCombat = false
+	ns.Driver.unpause("combat")
+	if ns.state.reopenAfterCombat then
+		ns.state.reopenAfterCombat = false
+		ns.Window.show()
+	end
+end
+
+-- PLAYER_REGEN_DISABLED does not fire after a /reload or reconnect in combat.
+handlers.PLAYER_ENTERING_WORLD = function()
+	if ns.Api.inCombat() then
+		enterCombat()
+	end
+end
+
+function ns.dispatch(event, ...)
+	local handler = handlers[event]
+	if handler then
+		handler(...)
+	end
+end
+
+function ns.onSlash(msg)
+	local cmd = string.lower(string.match(msg or "", "^%s*(%S*)") or "")
+	if cmd == "" then
+		ns.Main.toggle()
+	elseif cmd == "new" then
+		ns.Main.newRun()
+	elseif cmd == "reset" then
+		ns.Window.resetGeometry()
+	elseif cmd == "perf" then
+		ns.Main.printPerf()
+	else
+		ns.Api.print(ns.L.SLASH_USAGE)
+	end
+end

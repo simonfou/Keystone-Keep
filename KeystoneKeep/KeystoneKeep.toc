@@ -1,0 +1,30 @@
+## Interface: 11509, 16001
+## Title: Keystone Keep
+## Notes: A survivor-style tower defense mini-game for flights and other downtime.
+## Version: 0.1.0-dev
+## SavedVariables: KeystoneKeepDB
+## IconTexture: Interface\Icons\Spell_Nature_BloodLust
+## AddonCompartmentFunc: KeystoneKeep_OnAddonCompartmentClick
+
+# Core and Compat: the addon shell and every client-specific API call.
+Core\Namespace.lua
+Compat\Client.lua
+Compat\Api.lua
+
+# Sim and Content: pure Lua 5.1, also loaded headless by tests/run.lua in this order.
+Sim\Version.lua
+Sim\Int.lua
+Sim\Rng.lua
+Sim\World.lua
+Sim\Combat.lua
+Sim\Step.lua
+Sim\Snapshot.lua
+Sim\Sim.lua
+Content\Fixture.lua
+
+# Locales and UI: presentation.
+Locales\enUS.lua
+UI\Board.lua
+UI\Driver.lua
+UI\Window.lua
+UI\Main.lua

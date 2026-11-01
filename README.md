@@ -1,0 +1,65 @@
+# Keystone Keep
+
+A World of Warcraft addon: a Warcraft-themed, survivor-style tower defense
+mini-game for downtime such as flights, waiting for a group or fishing. One
+tower stands in the middle of the arena, enemies come from every edge, and
+upgrades come from a card draft at the end of each wave.
+
+## Status
+
+Early development. The addon shell, the window and a deterministic
+simulation core exist; gameplay content does not yet. Not ready to play.
+
+Target clients:
+
+- WoW Forever (1.60.x)
+- Classic Era (1.15.x)
+
+One `KeystoneKeep.toc` lists both interface numbers; the client is identified
+at runtime.
+
+The design brief is in [docs/design.md](docs/design.md).
+
+## Layout
+
+- `KeystoneKeep/` is the addon folder that goes into `Interface/AddOns/`.
+  - `Core/`, `Compat/`: the addon shell, and the only code that calls the
+    game's API.
+  - `Sim/`, `Content/`: the simulation, pure Lua 5.1 with no game API.
+  - `Locales/`, `UI/`: strings and presentation.
+- `tests/`: headless tests for the simulation.
+- `tools/`: development scripts.
+
+## Tests
+
+The simulation runs outside the game with a stock Lua 5.1 interpreter (the
+language version the game client embeds):
+
+    lua-5.1 tests/run.lua
+
+The interpreter is named `lua5.1` on some systems. A newer
+Lua (5.2 and later) is not a substitute: code that only runs there can break
+in game.
+
+## Development
+
+`tools/link.sh` links `KeystoneKeep/` into a client's AddOns folder, so that
+a `/reload` in game picks up edits:
+
+    KK_WOW_DIR=/path/to/World\ of\ Warcraft tools/link.sh            # Classic Era
+    KK_WOW_DIR=/path/to/World\ of\ Warcraft tools/link.sh _forever_  # Forever
+
+The install root can also be written once to `tools/local.conf` as
+`KK_WOW_DIR=<path>`; git ignores that file. The script refuses to replace a
+real folder. If the client does not follow the link, copy the folder instead
+before each `/reload`.
+
+Lua errors show in game after `/console scriptErrors 1`.
+
+In game: `/kk` toggles the window, `/kk new` starts a run, `/kk reset`
+restores the window's size and position, `/kk perf` prints the addon's
+frame cost.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

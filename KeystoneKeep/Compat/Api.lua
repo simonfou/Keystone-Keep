@@ -1,0 +1,216 @@
+local addonName, ns = ...
+
+-- Thin wrappers over every game global, C_ namespace, event and frame of the
+-- client that the addon uses outside its own frames. UI/ calls these instead
+-- of the globals, so this file is the one place to change per client.
+
+local Api = {}
+ns.Api = Api
+
+local _G = _G
+local Client = ns.Client
+local floor = math.floor
+
+-- Feature -> the paths it needs. A missing path disables only its feature.
+local REQUIREMENTS = {
+	{ feature = "core", path = "CreateFrame" },
+	{ feature = "core", path = "UIParent" },
+	{ feature = "core", path = "GetTime" },
+	{ feature = "core", path = "InCombatLockdown" },
+	{ feature = "slash", path = "SlashCmdList" },
+	{ feature = "timer", path = "C_Timer.After" },
+	{ feature = "budget", path = "debugprofilestop" },
+	{ feature = "profiler", path = "C_AddOnProfiler.GetAddOnMetric" },
+	{ feature = "profiler", path = "Enum.AddOnProfilerMetric" },
+	{ feature = "gamemenu", path = "GameMenuFrame" },
+	{ feature = "errorstack", path = "debugstack" },
+}
+
+local features = {}
+Api.features = features
+
+function Api.selfCheck()
+	for i = 1, #REQUIREMENTS do
+		local r = REQUIREMENTS[i]
+		if features[r.feature] == nil then
+			features[r.feature] = true
+		end
+		if not Client.has(r.path) then
+			features[r.feature] = false
+			Client.warn("MISSING_API", r.path, r.feature)
+		end
+	end
+	if not Client.getFunction("C_AddOns.GetAddOnMetadata")
+		and not Client.getFunction("GetAddOnMetadata") then
+		Client.warn("MISSING_API", "C_AddOns.GetAddOnMetadata", "metadata")
+	end
+end
+
+function Api.has(feature)
+	return features[feature] ~= false
+end
+
+-- Saved variables and the few globals the addon defines on purpose.
+function Api.getSaved(name)
+	return _G[name]
+end
+
+function Api.setSaved(name, value)
+	_G[name] = value
+end
+
+function Api.setGlobal(name, value)
+	_G[name] = value
+end
+
+function Api.print(msg)
+	local out = _G.print
+	if out then
+		out("|cff66bbffKeystone Keep|r: " .. tostring(msg))
+	end
+end
+
+function Api.time()
+	return _G.GetTime()
+end
+
+function Api.inCombat()
+	local fn = _G.InCombatLockdown
+	if not fn then
+		return false
+	end
+	return Client.unsecret(fn()) == true
+end
+
+-- Milliseconds from an arbitrary origin, for budgets only. Never reaches the
+-- simulation.
+local debugprofilestop = _G.debugprofilestop
+function Api.profileMs()
+	if debugprofilestop then
+		return debugprofilestop()
+	end
+	return 0
+end
+
+function Api.addonMetadata(field)
+	local fn = Client.getFunction("C_AddOns.GetAddOnMetadata")
+		or Client.getFunction("GetAddOnMetadata")
+	if not fn then
+		return nil
+	end
+	local ok, value = pcall(fn, addonName, field)
+	if ok then
+		return Client.unsecret(value)
+	end
+	return nil
+end
+
+-- AddOn profiler readout, in milliseconds or counts; nil when unavailable.
+function Api.addonMetric(metricName)
+	local get = Client.getFunction("C_AddOnProfiler.GetAddOnMetric")
+	local metric = Client.lookup("Enum.AddOnProfilerMetric." .. metricName)
+	if not get or metric == nil then
+		return nil
+	end
+	local ok, value = pcall(get, addonName, metric)
+	if ok then
+		return Client.unsecret(value)
+	end
+	return nil
+end
+
+local timerFrame
+local pending = {}
+function Api.after(seconds, fn)
+	local after = Client.getFunction("C_Timer.After")
+	if after then
+		after(seconds, fn)
+		return
+	end
+	-- Fallback: run on the next frame regardless of the delay.
+	pending[#pending + 1] = fn
+	if not timerFrame then
+		timerFrame = _G.CreateFrame("Frame")
+		timerFrame:SetScript("OnUpdate", function(self)
+			self:Hide()
+			local n = #pending
+			for i = 1, n do
+				local f = pending[i]
+				pending[i] = nil
+				f()
+			end
+		end)
+	end
+	timerFrame:Show()
+end
+
+function Api.stack()
+	local fn = _G.debugstack
+	if fn then
+		return fn(3)
+	end
+	return nil
+end
+
+-- Event registration. Each event is registered on its own pcall so that one
+-- unknown event name disables only that event.
+local eventFrame
+function Api.registerEvents(handlers, dispatch)
+	if not eventFrame then
+		eventFrame = _G.CreateFrame("Frame")
+		eventFrame:SetScript("OnEvent", function(_, event, ...)
+			dispatch(event, ...)
+		end)
+	end
+	local names = {}
+	for event in pairs(handlers) do
+		names[#names + 1] = event
+	end
+	table.sort(names)
+	for i = 1, #names do
+		local ok = pcall(eventFrame.RegisterEvent, eventFrame, names[i])
+		if not ok then
+			Client.warn("MISSING_EVENT", names[i])
+		end
+	end
+end
+
+function Api.registerSlash(key, aliases, fn)
+	local list = _G.SlashCmdList
+	if type(list) ~= "table" then
+		return false
+	end
+	for i = 1, #aliases do
+		_G["SLASH_" .. key .. i] = aliases[i]
+	end
+	list[key] = fn
+	return true
+end
+
+-- Hooks only: Blizzard's game menu keeps its own scripts.
+function Api.hookGameMenu(onShow, onHide)
+	local menu = _G.GameMenuFrame
+	if type(menu) ~= "table" or type(menu.HookScript) ~= "function" then
+		return false
+	end
+	menu:HookScript("OnShow", onShow)
+	menu:HookScript("OnHide", onHide)
+	return true
+end
+
+-- A fresh run seed in 1 .. 2^31 - 2. Draws stay at 16 bits each: stock
+-- Lua 5.1 overflows on ranges of 2^31, and the client's generator cannot be
+-- seeded, so the seed is the only randomness that leaves this layer.
+function Api.freshSeed()
+	local random = math.random
+	local hi, lo
+	if random then
+		hi = random(0, 32767)
+		lo = random(0, 65535)
+	else
+		local t = floor(Api.profileMs() * 1000)
+		hi = floor(t / 65536) % 32768
+		lo = t % 65536
+	end
+	return (hi * 65536 + lo) % 2147483646 + 1
+end

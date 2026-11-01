@@ -1,0 +1,215 @@
+local addonName, ns = ...
+
+-- Fixed tick driver. Runs on the board frame's OnUpdate, so a hidden window
+-- stops the run by construction. The simulation never sees frame time: the
+-- driver turns elapsed time into whole ticks and the renderer interpolates.
+
+local Driver = {}
+ns.Driver = Driver
+
+local MAX_FRAME_SECONDS = 0.25
+local MAX_TICKS_PER_FRAME = 3
+local TICK_BUDGET_MS = 4
+local RENDER_BUDGET_MS = 1
+local GOOD_SNAPSHOT_TICKS = 600
+local HUD_SECONDS = 0.2
+
+local pauses = {}
+Driver.pauses = pauses
+
+local world
+local tickSeconds = 0.05
+local accumulator = 0
+local alpha = 1
+local dirty = true
+local skipRender = false
+local goodTick = -1
+local hudTimer = 0
+local faultMessage, faultStack
+
+Driver.lastCostMs = 0
+
+local function stepWorld()
+	ns.Sim.step(world)
+end
+
+local function onStepError(err)
+	faultMessage = tostring(err)
+	faultStack = ns.Api.stack()
+	return err
+end
+
+local function takeGoodSnapshot()
+	if not world or Driver.fault or world.status ~= "running" then
+		return
+	end
+	local ok, snap = pcall(ns.Sim.snapshot, world)
+	if ok and type(snap) == "string" then
+		Driver.lastGood = snap
+		goodTick = world.tick
+	end
+end
+
+function Driver.isPaused()
+	return next(pauses) ~= nil
+end
+
+function Driver.alpha()
+	return alpha
+end
+
+function Driver.getWorld()
+	return world
+end
+
+function Driver.markDirty()
+	dirty = true
+end
+
+local function changed()
+	dirty = true
+	if ns.Window then
+		ns.Window.refresh()
+	end
+end
+
+function Driver.pause(reason)
+	pauses[reason] = true
+	changed()
+end
+
+-- Resuming realigns interpolation and records a known-good state, because
+-- the world is known to be consistent at this point.
+function Driver.unpause(reason)
+	if not pauses[reason] then
+		return
+	end
+	pauses[reason] = nil
+	if not Driver.isPaused() and world then
+		accumulator = 0
+		ns.Board.capture(world)
+		takeGoodSnapshot()
+	end
+	changed()
+end
+
+-- snapshot: the string the world came from, if any; kept as the fallback
+-- for a fault before the first good snapshot since the world was loaded.
+function Driver.setWorld(newWorld, snapshot)
+	world = newWorld
+	Driver.fault = nil
+	Driver.lastGood = snapshot
+	goodTick = -1
+	accumulator = 0
+	alpha = 1
+	tickSeconds = 1 / (ns.Sim.TICK_RATE or 20)
+	ns.Board.reset()
+	if world then
+		ns.Board.capture(world)
+		if not snapshot then
+			takeGoodSnapshot()
+		end
+	end
+	changed()
+end
+
+function Driver.markFaulted(message, tick, stack)
+	Driver.fault = {
+		message = message,
+		tick = tick,
+		stack = stack,
+		version = ns.version,
+	}
+	if world then
+		if ns.Sim and ns.Sim.fault then
+			ns.Sim.fault(world)
+		else
+			world.status = "faulted"
+		end
+	end
+	changed()
+end
+
+local function render(w, a)
+	if skipRender and not dirty then
+		skipRender = false
+		return
+	end
+	local t0 = ns.Api.profileMs()
+	ns.Board.render(w, a)
+	local renderCost = ns.Api.profileMs() - t0
+	skipRender = renderCost > RENDER_BUDGET_MS
+	dirty = false
+end
+
+local function onUpdate(_, elapsed)
+	if not world then
+		return
+	end
+	local now = ns.Api.time()
+	ns.Board.setTime(now)
+
+	-- The pause set is checked before any time is accounted.
+	if next(pauses) ~= nil or world.status ~= "running" then
+		accumulator = 0
+		if dirty then
+			render(world, 1)
+		end
+		return
+	end
+
+	local t0 = ns.Api.profileMs()
+	if elapsed > MAX_FRAME_SECONDS then
+		-- A stutter or a long hitch: drop the frame rather than catch up.
+		accumulator = 0
+	else
+		accumulator = accumulator + elapsed
+	end
+
+	local ticks = 0
+	while accumulator >= tickSeconds and ticks < MAX_TICKS_PER_FRAME do
+		if ticks > 0 and ns.Api.profileMs() - t0 > TICK_BUDGET_MS then
+			break
+		end
+		ns.Board.capture(world)
+		local tick = world.tick
+		faultMessage, faultStack = nil, nil
+		local ok = xpcall(stepWorld, onStepError)
+		accumulator = accumulator - tickSeconds
+		ticks = ticks + 1
+		if not ok then
+			Driver.markFaulted(faultMessage, tick, faultStack)
+			ns.Api.print(string.format(ns.L.FAULT_REPORT, tick, faultMessage or "?"))
+			return
+		end
+		if world.status ~= "running" then
+			changed()
+			break
+		end
+	end
+	if accumulator >= tickSeconds then
+		-- The backlog is discarded: the run slows down, it never fast-forwards.
+		accumulator = accumulator % tickSeconds
+	end
+
+	if ticks > 0 then
+		ns.Sim.drainEvents(world, ns.Board.onEvent)
+		if world.tick - goodTick >= GOOD_SNAPSHOT_TICKS then
+			takeGoodSnapshot()
+		end
+	end
+
+	alpha = accumulator / tickSeconds
+	render(world, alpha)
+	Driver.lastCostMs = ns.Api.profileMs() - t0
+
+	hudTimer = hudTimer + elapsed
+	if hudTimer >= HUD_SECONDS then
+		hudTimer = 0
+		ns.Window.updateHud()
+	end
+end
+
+function Driver.attach(frame)
+	frame:SetScript("OnUpdate", onUpdate)
+end

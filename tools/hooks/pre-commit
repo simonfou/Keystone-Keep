@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the headless simulation tests before every commit.
+# Enable once per clone: git config core.hooksPath tools/hooks
+root=$(git rev-parse --show-toplevel) || exit 1
+if ! command -v lua-5.1 >/dev/null 2>&1; then
+  echo "pre-commit: lua-5.1 is required to run tests/run.lua" >&2
+  exit 1
+fi
+if ! command -v luac-5.1 >/dev/null 2>&1; then
+  echo "pre-commit: luac-5.1 is required for the lint" >&2
+  exit 1
+fi
+lua-5.1 "$root/tests/run.lua" || {
+  echo "pre-commit: tests failed, commit aborted" >&2
+  exit 1
+}
