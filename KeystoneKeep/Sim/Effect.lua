@@ -27,6 +27,13 @@ local Effect = {}
 Sim.Effect = Effect
 
 local BP = Defs.BP
+local CAP = Defs.DAMAGE_CAP
+
+local function capped(v)
+  if v > CAP then return CAP end
+  return v
+end
+Effect.capped = capped
 
 -- Damage taken after reduction DR = A / (A + K), rounded in favour of the
 -- target, never below 1.
@@ -64,7 +71,7 @@ end
 function Effect.ranked(world, power, rank, rankBp)
   local v = bp(world.spec.unit, power)
   if rank > 1 then v = bp(v, BP + rankBp * (rank - 1)) end
-  return v
+  return capped(v)
 end
 
 -- Fills the hit context for ability row r. power scales the ability's own
@@ -81,12 +88,12 @@ function Effect.prepare(world, r, power)
   ctx.tags = tags
   ctx.rank = rank
   local base = Effect.ranked(world, as.power, rank, as.rankBp)
-  if power ~= BP then base = bp(base, power) end
+  if power ~= BP then base = capped(bp(base, power)) end
   local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, school)
   local bossDmg = Mods.sumBoss(world, Defs.M_DAMAGE, tags, school)
   local bossBase = base
-  if dmg ~= 0 then base = bp(base, BP + dmg) end
-  if bossDmg ~= 0 then bossBase = bp(bossBase, BP + bossDmg) end
+  if dmg ~= 0 then base = capped(bp(base, BP + dmg)) end
+  if bossDmg ~= 0 then bossBase = capped(bp(bossBase, BP + bossDmg)) end
   if base < 0 then base = 0 end
   if bossBase < 0 then bossBase = 0 end
   ctx.base = base
@@ -116,11 +123,11 @@ local function hit(world, ctx, tgt)
   local amp = 0
   if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then amp = amp + ctx.vsBp end
   if flags > 0 and ctx.vsElite ~= 0 then amp = amp + ctx.vsElite end
-  if amp ~= 0 then amount = bp(amount, BP + amp) end
+  if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end
   local crit = 0
   if Rng.roll(world, world.cache.hCrit, ctx.crit) then
     crit = 1
-    amount = bp(amount, ctx.critMult)
+    amount = capped(bp(amount, ctx.critMult))
   end
   if boss and hasBit(ctx.tags, Defs.TAG_FIELD) then
     amount = bp(amount, Defs.BOSS_FIELD_SCALE)
@@ -180,10 +187,10 @@ end
 function Effect.interruptCast(world, s, lockTicks)
   local ent = world.ent
   if ent.castEnd[s] == 0 then return false end
-  local tick = world.tick
+  local untilT = world.tick + 1 + lockTicks
   ent.castEnd[s] = 0
   ent.castCd[s] = world.spec.enemies[ent.spec[s]].castEvery
-  if lockTicks > 0 and tick + lockTicks > ent.lockUntil[s] then ent.lockUntil[s] = tick + lockTicks end
+  if lockTicks > 0 and untilT > ent.lockUntil[s] then ent.lockUntil[s] = untilT end
   World.pushEvent(world, "castStop", ent.id[s], 0, ent.x[s], ent.y[s], ent.lockUntil[s])
   return true
 end
@@ -191,6 +198,9 @@ end
 local CTL_SLOW, CTL_ROOT, CTL_STUN = 1, 2, 3
 Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
 
+-- Control holds enemy phases: N ticks of it applied during tick T hold the
+-- enemy phases of T + 1 .. T + N, and its end tick (slowUntil, rootUntil,
+-- stunUntil, immuneUntil, lockUntil) is the first phase it no longer holds.
 -- A root or stun takes only on an enemy that is neither held nor immune;
 -- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A stun
 -- cancels a cast. A boss is never rooted or stunned, but either one still
@@ -198,13 +208,13 @@ Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
 -- boss are halved.
 function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags)
   local ent = world.ent
-  local tick = world.tick
+  local nextT = world.tick + 1
   local boss = hasBit(ent.flags[tgt], Defs.FLAG_BOSS)
   local id, x, y = ent.id[tgt], ent.x[tgt], ent.y[tgt]
   if slowTicks > 0 and slowBp > 0 then
     if boss then slowBp = bp(slowBp, Defs.BOSS_SLOW_SCALE) end
-    local untilT = tick + slowTicks
-    local active = ent.slowUntil[tgt] > tick
+    local untilT = nextT + slowTicks
+    local active = ent.slowUntil[tgt] > nextT
     local cur = ent.slowBp[tgt]
     if not active or slowBp > cur or (slowBp == cur and untilT > ent.slowUntil[tgt]) then
       ent.slowBp[tgt] = slowBp
@@ -217,15 +227,15 @@ function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks
     if not hasBit(tags, Defs.TAG_ULT) then Effect.interruptCast(world, tgt, 0) end
     return
   end
-  if ent.immuneUntil[tgt] > tick or ent.rootUntil[tgt] > tick or ent.stunUntil[tgt] > tick then return end
+  if ent.immuneUntil[tgt] > nextT or ent.rootUntil[tgt] > nextT or ent.stunUntil[tgt] > nextT then return end
   if stunTicks > 0 then
     Effect.interruptCast(world, tgt, 0)
-    local untilT = tick + stunTicks
+    local untilT = nextT + stunTicks
     ent.stunUntil[tgt] = untilT
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
     World.pushEvent(world, "control", id, CTL_STUN, x, y, untilT)
   else
-    local untilT = tick + rootTicks
+    local untilT = nextT + rootTicks
     ent.rootUntil[tgt] = untilT
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
     World.pushEvent(world, "control", id, CTL_ROOT, x, y, untilT)
@@ -246,11 +256,12 @@ function Effect.strike(world, ctx, tgt)
       local tags = ctx.tags
       if not hasBit(tags, Defs.TAG_PERIODIC) then tags = tags + Defs.TAG_PERIODIC end
       local dmg = Mods.sum(world, Defs.M_DAMAGE, tags, sp.school)
-      if dmg ~= 0 then value = bp(value, BP + dmg) end
+      if dmg ~= 0 then value = capped(bp(value, BP + dmg)) end
       if value < 1 then value = 1 end
     end
     local duration = sp.duration
     if ctx.durationBp ~= 0 then duration = bp(duration, BP + ctx.durationBp) end
+    if duration < 1 then duration = 1 end
     Effect.applyStatus(world, tgt, p, value, duration)
   end
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then

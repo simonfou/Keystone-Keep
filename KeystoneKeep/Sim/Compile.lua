@@ -97,6 +97,15 @@ local function statusIndex(spec, id)
   return p
 end
 
+-- A filter on tags or marks names one bit (0: no filter).
+local function oneBit(v, what)
+  if v == 0 then return 0 end
+  local b = 1
+  while b < v do b = b * 2 end
+  if b ~= v then error(what .. " must be a single bit", 0) end
+  return v
+end
+
 local function refIndex(index, id, what)
   if id == 0 then return 0 end
   local i = index[id]
@@ -128,12 +137,22 @@ local function compileAbility(spec, t)
     falloff = opt(t, "falloff", 0, 10000, 0),
     radius = opt(t, "radius", 0, 140, 0) * SUB,
     cap = opt(t, "cap", 1, World.MAX_ENT, World.MAX_ENT),
-    vsMark = opt(t, "vsMark", 0, 1048576, 0),
+    vsMark = oneBit(opt(t, "vsMark", 0, 1048576, 0), "vsMark"),
     vsBp = opt(t, "vsBp", -10000, 100000, 0),
     selN = 0, selFilter = {}, selScore = {}, selParam = {},
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
-  if as.act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
+  local act = as.act
+  if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
+  if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT) and as.range < 1 then
+    error("a targeted ability needs a range", 0)
+  end
+  if act == Defs.ACT_AREA and as.radius < 1 then error("an area needs a radius", 0) end
+  if as.jumps > 1 and as.jumpRange < 1 then error("a chain needs a jump range", 0) end
+  -- Screen-wide damage is what the boss scale keys on.
+  local field = Int.hasBit(as.tags, Defs.TAG_FIELD)
+  if act == Defs.ACT_FIELD and not field then as.tags = as.tags + Defs.TAG_FIELD end
+  if act ~= Defs.ACT_FIELD and field then error("only a field act carries the field tag", 0) end
   local n = listCount(t.sel)
   if (as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN) and n == 0 then
     error("a targeted ability needs a selector", 0)
@@ -143,7 +162,13 @@ local function compileAbility(spec, t)
     local stage = t.sel[k]
     local filter = need(stage, "filter", Defs.F_ANY, Defs.F_MARK)
     local param = opt(stage, "param", 0, MAX_ID, 0)
-    if filter == Defs.F_LACKS then param = statusIndex(spec, param) end
+    if filter == Defs.F_LACKS then
+      if param == 0 then error("a lacks stage needs a status", 0) end
+      param = statusIndex(spec, param)
+    elseif filter == Defs.F_MARK then
+      if param == 0 then error("a mark stage needs a mark", 0) end
+      oneBit(param, "a mark stage's mark")
+    end
     as.selFilter[k] = filter
     as.selScore[k] = need(stage, "score", Defs.S_NEAREST, Defs.S_HPMAX)
     as.selParam[k] = param
@@ -158,7 +183,7 @@ local function compileMods(list)
     local m = list[i]
     mods[i] = {
       stat = need(m, "stat", 1, Defs.MOD_STATS),
-      tag = opt(m, "tag", 0, 1048576, 0),
+      tag = oneBit(opt(m, "tag", 0, 1048576, 0), "a modifier tag"),
       school = opt(m, "school", 0, 7, 0),
       value = need(m, "value", -100000, 100000),
     }
@@ -171,7 +196,7 @@ local function compileBuff(t)
     id = t.id,
     duration = need(t, "duration", 1, 1000000),
     charges = opt(t, "charges", 0, 1000, 0),
-    consumeTag = opt(t, "consumeTag", 0, 1048576, 0),
+    consumeTag = oneBit(opt(t, "consumeTag", 0, 1048576, 0), "consumeTag"),
     bossBp = opt(t, "bossBp", 0, 10000, 0),
   }
   b.mods, b.modN = compileMods(t.mods)
@@ -193,7 +218,7 @@ end
 local function compileTrigger(spec, t)
   local g = {
     on = need(t, "on", 1, Defs.ON_EVENTS),
-    tag = opt(t, "tag", 0, 1048576, 0),
+    tag = oneBit(opt(t, "tag", 0, 1048576, 0), "a trigger tag"),
     ability = refIndex(spec.abilityIndex, opt(t, "ability", 0, MAX_ID, 0), "ability"),
     status = refIndex(spec.statusIndex, opt(t, "status", 0, MAX_ID, 0), "status"),
     chance = opt(t, "chance", 0, 10000, 10000),

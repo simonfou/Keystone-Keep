@@ -115,3 +115,7 @@ Defs.BOSS_SLOW_SCALE = 5000
 Defs.BOSS_FIELD_SCALE = 2500
 
 Defs.BP = 10000
+
+-- Every damage value is clamped here, so no product in the pipeline
+-- reaches 2^53 and every stored value fits 32 bits.
+Defs.DAMAGE_CAP = 268435456

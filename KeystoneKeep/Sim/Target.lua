@@ -142,6 +142,28 @@ function Target.within(world, x, y, radius, cap, filter, param, out)
   return n
 end
 
+-- Reorders list[1 .. n] so its first cap entries are the cap nearest to
+-- (x, y), nearest first, ties by lower id. Returns cap.
+function Target.keepNearest(world, list, n, x, y, cap)
+  local ent = world.ent
+  local ex, ey, id = ent.x, ent.y, ent.id
+  for i = 1, cap do
+    local best = i
+    local bs = list[i]
+    local bdx, bdy = ex[bs] - x, ey[bs] - y
+    local bd = bdx * bdx + bdy * bdy
+    for j = i + 1, n do
+      local s = list[j]
+      local dx, dy = ex[s] - x, ey[s] - y
+      local d = dx * dx + dy * dy
+      if d < bd or (d == bd and id[s] < id[bs]) then best, bs, bd = j, s, d end
+    end
+    list[best] = list[i]
+    list[i] = bs
+  end
+  return cap
+end
+
 -- One selector stage that scores by most health: highest hp, ties by
 -- lower id. Returns the slot, or 0.
 local function hpMax(world, x, y, rMin, rMax, filter, param)

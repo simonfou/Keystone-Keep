@@ -23,6 +23,8 @@ Sim.Abil = Abil
 
 local BP = Defs.BP
 local SUB = World.SUB
+-- Modded ranges and radii stay between 0 and twice the arena's width.
+local REACH_MAX = 4 * World.ARENA_HALF
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
 -- rank. Takes the first free row. Returns the row, or 0 when every row is
@@ -65,13 +67,23 @@ end
 
 local function rangeOf(world, as)
   local add = Mods.sum(world, Defs.M_RANGE, as.tags, as.school)
-  return as.range + add * SUB
+  if add == 0 then return as.range end
+  return Int.clamp(as.range + add * SUB, 0, REACH_MAX)
 end
 
 local function radiusOf(world, as)
   local add = Mods.sum(world, Defs.M_RADIUS, as.tags, as.school)
   if add == 0 then return as.radius end
-  return bp(as.radius, BP + add)
+  return Int.clamp(bp(as.radius, BP + add), 0, REACH_MAX)
+end
+
+-- Falloff for the next chain hit: a hit that dealt damage never decays
+-- below 1.
+local function decay(v, falloff)
+  if v <= 0 then return v end
+  v = bp(v, BP - falloff)
+  if v < 1 then v = 1 end
+  return v
 end
 
 -- Each act below fires row r of spec as, owned by slot o at (ox, oy).
@@ -106,8 +118,8 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
     local nxt = Target.nearest(world, ent.x[last], ent.y[last], 0, as.jumpRange, Defs.F_ANY, 0, chain, j - 1)
     if nxt == 0 then break end
     World.pushEvent(world, "arc", ent.id[last], ent.id[nxt], ent.x[last], ent.y[last], as.id)
-    ctx.base = bp(ctx.base, BP - as.falloff)
-    ctx.bossBase = bp(ctx.bossBase, BP - as.falloff)
+    ctx.base = decay(ctx.base, as.falloff)
+    ctx.bossBase = decay(ctx.bossBase, as.falloff)
     Effect.strike(world, ctx, nxt)
     chain[j] = nxt
     last = nxt
@@ -116,13 +128,14 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
   return true, first
 end
 
--- Every enemy within the radius of the owner, up to the cap. Waits while
--- nobody is in the area.
+-- Every enemy within the radius of the owner; past the cap, the nearest
+-- ones. Waits while nobody is in the area.
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
   local out = world.cache.sel
   local radius = radiusOf(world, as)
-  local n = Target.within(world, ox, oy, radius, as.cap, Defs.F_ANY, 0, out)
+  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
   if n == 0 then return false, 0 end
+  if n > as.cap then n = Target.keepNearest(world, out, n, ox, oy, as.cap) end
   local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", world.ent.id[o], as.id, ox, oy, radius)
   for i = 1, n do Effect.strike(world, ctx, out[i]) end

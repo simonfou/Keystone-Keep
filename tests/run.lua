@@ -1205,6 +1205,23 @@ local function withChance(t, chance)
   return c
 end
 
+ns.Content.sets.FXSHORT = fxContent({ 3 }, { { stat = D.M_DURATION, value = -15000 } })
+ns.Content.sets.FXLONG = fxContent({ 3 }, { { stat = D.M_DURATION, value = 5000 },
+  { stat = D.M_DAMAGE, tag = D.TAG_PERIODIC, value = 10000 } })
+ns.Content.sets.FXRANGE = fxContent({ 1, 6 }, { { stat = D.M_RANGE, value = 10 },
+  { stat = D.M_RADIUS, value = 2000 } })
+ns.Content.sets.FXCRITX = fxContent({ 1 }, { { stat = D.M_CRIT, value = 9500 },
+  { stat = D.M_CRIT_MULT, value = 5000 } })
+local capped = fxContent({ 1, 7 })
+capped.abilities[7].cap = 1
+ns.Content.sets.FXCAP = capped
+local floor = fxContent({ 2 })
+floor.abilities[2].power, floor.abilities[2].falloff, floor.abilities[2].jumps = 100, 6000, 4
+ns.Content.sets.FXFLOOR = floor
+local seven = fxContent({ 1 })
+for i = 3, 7 do seven.statuses[i] = { id = i, duration = 100 } end
+ns.Content.sets.FXSEVEN = seven
+
 ns.Content.sets.FXCAST = fxTrig({ 1 }, nil, NOCRIT)
 ns.Content.sets.FXECHO = fxTrig({ 1 }, { OVERLOAD }, NOCRIT)
 ns.Content.sets.FXWIND = fxTrig({ 10 }, { WINDFURY }, NOCRIT)
@@ -1354,7 +1371,7 @@ test("effects: chain bounces with falloff, area and field", function()
   check(fired, "area fired")
   eq(#hits, 3, "three inside radius 20")
   for _, h in ipairs(hits) do check(h.tgt ~= idOf(z, out), "outside the radius") end
-  for _, s in ipairs(inside) do eq(z.ent.stunUntil[s], z.tick + 60, "stunned") end
+  for _, s in ipairs(inside) do eq(z.ent.stunUntil[s], z.tick + 61, "stunned from the next enemy phase") end
   eq(z.ent.stunUntil[out], 0, "not stunned outside")
   local empty = fxRun("FXBOLT")
   check(not fireOnce(empty, 7), "an area with nobody inside waits")
@@ -1451,7 +1468,7 @@ test("effects: selector stages, lava burst marks and frost shock", function()
   f.ent.hp[r] = 100000
   fireOnce(f, 5)
   eq(f.ent.slowBp[r], 5000, "frost shock slows")
-  eq(f.ent.slowUntil[r], f.tick + 160, "for its duration")
+  eq(f.ent.slowUntil[r], f.tick + 161, "for its duration")
   check(Sim.Target.hasMark(f, r, D.MARK_FLAME), "and counts as a flame mark")
 end)
 
@@ -1460,8 +1477,8 @@ test("effects: control rules, immunity and bosses", function()
   local e = park(w, 1, 10, 0)
   local boss = park(w, 4, -10, 0)
   fireOnce(w, 6)
-  eq(w.ent.rootUntil[e], w.tick + 100, "rooted")
-  eq(w.ent.immuneUntil[e], w.tick + 140, "immune 2 s after the root")
+  eq(w.ent.rootUntil[e], w.tick + 101, "rooted for the next 100 enemy phases")
+  eq(w.ent.immuneUntil[e], w.tick + 141, "immune 2 s after the root")
   eq(w.ent.slowBp[boss], 2500, "a slow on a boss is halved")
   eq(w.ent.rootUntil[boss], 0, "a boss is never rooted")
   w.tick = w.tick + 120
@@ -1470,7 +1487,7 @@ test("effects: control rules, immunity and bosses", function()
   eq(w.ent.stunUntil[boss], 0, "a boss is never stunned")
   w.tick = w.tick + 30
   fireOnce(w, 7)
-  eq(w.ent.stunUntil[e], w.tick + 60, "stunned once immunity ends")
+  eq(w.ent.stunUntil[e], w.tick + 61, "stunned once immunity ends")
 
   -- A stunned enemy neither moves nor attacks; a rooted one attacks.
   local m = fxRun("FXBOLT")
@@ -1553,6 +1570,118 @@ test("effects: a full run with every primitive is deterministic and restores exa
   eq(final, w.tick, "length")
 end)
 
+test("effects: control holds exactly its ticks; slow precedence", function()
+  local w = fxRun("FXBOLT")
+  local E = Sim.Effect
+  local s = World.spawnEnemy(w, 1, 0)
+  E.applyControl(w, s, 0, 0, 0, 3, 0)
+  w.tick = w.tick + 1
+  local d0 = w.ent.dist[s]
+  act(w, 3)
+  eq(w.ent.dist[s], d0, "a 3-tick stun holds the next three enemy phases")
+  act(w, 1)
+  eq(w.ent.dist[s], d0 - 160, "then the enemy moves")
+  local s2 = World.spawnEnemy(w, 1, 64)
+  E.applyControl(w, s2, 5000, 1, 0, 0, 0)
+  w.tick = w.tick + 1
+  local d2 = w.ent.dist[s2]
+  act(w, 1)
+  eq(w.ent.dist[s2], d2 - 80, "a 1-tick slow holds one phase")
+  act(w, 1)
+  eq(w.ent.dist[s2], d2 - 240, "then full speed")
+
+  local s3 = World.spawnEnemy(w, 1, 128)
+  E.applyControl(w, s3, 3000, 50, 0, 0, 0)
+  E.applyControl(w, s3, 5000, 10, 0, 0, 0)
+  eq(w.ent.slowBp[s3], 5000, "the stronger slow wins")
+  eq(w.ent.slowUntil[s3], w.tick + 11, "with its own end")
+  E.applyControl(w, s3, 5000, 40, 0, 0, 0)
+  eq(w.ent.slowUntil[s3], w.tick + 41, "equal strength: the longer")
+  E.applyControl(w, s3, 2000, 100, 0, 0, 0)
+  eq(w.ent.slowBp[s3], 5000, "a weaker slow is ignored while one holds")
+end)
+
+test("effects: modifier stats, caps, the chain floor, durations and eviction", function()
+  local r = fxRun("FXRANGE")
+  local e = park(r, 1, 65, 0)
+  check(fireOnce(r, 1), "+10 range reaches 70")
+  check(not fireOnce(fxRun("FXBOLT"), 1), "no target in range without it")
+  local e2 = park(r, 1, -28, 0)
+  fireOnce(r, 6)
+  check(r.ent.rootUntil[e2] > r.tick, "+20% radius: 25 -> 30")
+  eq(r.ent.rootUntil[e], 0, "still outside the radius")
+
+  local c = fxRun("FXCRITX")
+  park(c, 1, 30, 0)
+  local _, hc = fireOnce(c, 1)
+  eq(hc[1].amount, 200, "a certain crit at x2")
+
+  local l = fxRun("FXLONG")
+  local le = park(l, 1, 30, 0)
+  local _, hl = fireOnce(l, 3)
+  eq(hl[1].amount, 50, "a periodic modifier leaves the direct hit alone")
+  local base = (le - 1) * World.STATUS_SLOTS + 1
+  eq(l.st.value[base], 30, "and doubles the tick: 15 x 2")
+  eq(l.st.endAt[base], l.tick + 360, "+50% duration")
+  local t0 = l.tick
+  l.tick = t0 + 5
+  fireOnce(l, 3)
+  eq(l.st.nextAt[base], t0 + 20, "a refresh keeps the tick phase")
+  eq(l.st.endAt[base], l.tick + 360, "and sets a new end")
+
+  local sh = fxRun("FXSHORT")
+  local se = park(sh, 1, 30, 0)
+  fireOnce(sh, 3)
+  check(Sim.Target.hasStatus(sh, se, 1), "a duration cut to nothing still applies")
+  sh.tick = sh.tick + 1
+  Sim.Status.run(sh)
+  check(not Sim.Target.hasStatus(sh, se, 1), "and lasts one tick")
+  eq(sh.ent.stDue[se], 0, "nothing left due")
+
+  local cw = fxRun("FXCAP")
+  park(cw, 1, 0, -18)
+  local near = park(cw, 1, 0, 5)
+  local _, hcap = fireOnce(cw, 7)
+  eq(#hcap, 1, "the cap holds")
+  eq(hcap[1].tgt, idOf(cw, near), "the nearest inside the area, wherever the grid lists it")
+
+  local f = fxRun("FXFLOOR")
+  for i = 0, 3 do park(f, 1, 30 + i * 10, 0) end
+  local _, hf = fireOnce(f, 2)
+  eq(#hf, 4, "every jump of a weak chain hits")
+  for i = 1, 4 do eq(hf[i].amount, 1, "for at least 1") end
+
+  local v = fxRun("FXSEVEN")
+  local ve = park(v, 1, 30, 0)
+  local vb = (ve - 1) * World.STATUS_SLOTS
+  local ends = { 50, 40, 60, 40, 70, 80 }
+  for p = 1, 6 do Sim.Effect.applyStatus(v, ve, p, 0, ends[p]) end
+  Sim.Effect.applyStatus(v, ve, 7, 0, 10)
+  eq(v.st.spec[vb + 2], 7, "the entry that ends first goes, ties to the lower entry")
+  eq(v.st.spec[vb + 4], 4, "the other one that ends at 40 stays")
+end)
+
+test("content: compile rejects abilities that cannot work", function()
+  local function rejects(edit, what)
+    local c = fxContent({ 1 })
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, what .. " was accepted")
+    return err
+  end
+  rejects(function(c) c.abilities[4].sel[2].param = nil end, "a mark stage without a mark")
+  rejects(function(c) c.abilities[4].sel[2].param = 3 end, "a mark stage with two marks")
+  rejects(function(c) c.abilities[3].sel[1].param = nil end, "a lacks stage without a status")
+  rejects(function(c) c.tower.mods = { { stat = D.M_DAMAGE, tag = 6, value = 100 } } end, "a two-bit modifier tag")
+  rejects(function(c) c.abilities[1].range = nil end, "a strike without range")
+  rejects(function(c) c.abilities[6].radius = nil end, "an area without radius")
+  rejects(function(c) c.abilities[2].jumpRange = nil end, "a chain without jump range")
+  rejects(function(c) c.abilities[1].tags = D.TAG_SPELL + D.TAG_FIELD end, "a field tag on a strike")
+  local c = fxContent({ 1 })
+  c.abilities[8].tags = D.TAG_SPELL
+  check(Int.hasBit(Sim.compile(c).abilities[8].tags, D.TAG_FIELD), "a field act gets the field tag")
+end)
+
 test("triggers: enemy casts, interrupts and heals", function()
   local w = fxRun("FXCAST")
   local t = w.towerSlot
@@ -1576,7 +1705,7 @@ test("triggers: enemy casts, interrupts and heals", function()
   eq(#hits, 1, "the interrupt hits")
   eq(hits[1].tgt, idOf(w, s), "on the caster")
   eq(w.ent.castEnd[s], 0, "cast cancelled")
-  eq(w.ent.lockUntil[s], w.tick + 60, "locked out")
+  eq(w.ent.lockUntil[s], w.tick + 61, "locked out for 60 enemy phases")
   eq(w.ent.castCd[s], 60, "cast cooldown starts over")
   w.ent.castCd[s] = 0
   act(w, 1)

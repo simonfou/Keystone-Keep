@@ -54,8 +54,8 @@ What an ability does when it fires (`act`):
 | Act | Effect |
 | --- | --- |
 | Strike | One target from the selector. |
-| Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before. |
-| Area | Every enemy within `radius` of the owner, up to `cap`. Waits while the area is empty. |
+| Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). |
+| Area | Every enemy within `radius` of the owner; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty. |
 | Field | Every live enemy, in spawn order. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
@@ -103,9 +103,13 @@ target; `Effect.strike` applies it to each target. Each stage floors:
 3. Target bonuses: `vsBp` against a target with the `vsMark` mark, the
    elite-and-boss bonus.
 4. Crit: 5% base chance plus modifiers, x1.5 plus modifiers.
-5. Boss scale: a screen-wide (Field) hit deals 25% to a boss.
+5. Boss scale: a screen-wide hit (the Field act, which always carries the
+   field tag) deals 25% to a boss.
 6. Armor: damage reduction A / (A + K), rounded in the target's favour,
    minimum 1.
+
+Every damage value is clamped at 2^28, so no product reaches 2^53 and every
+stored value fits 32 bits.
 
 Then the status and the control of the ability, if the target survived.
 Each hit queues the on-hit triggers, then on-crit for a crit and on-kill for
@@ -128,10 +132,14 @@ Each entity has 6 status entries: spec, end tick, next tick, value.
   ends; an entity with nothing due costs one compare per tick.
 - A damage-over-time status ticks every `period` ticks from its application
   while the tick is not past its end.
+- A duration modifier never cuts a status below 1 tick.
 
 ## Control
 
-Control lives in fixed fields on each entity.
+Control lives in fixed fields on each entity. It counts enemy phases: N
+ticks of control applied during tick T hold the enemy phases of ticks
+T + 1 to T + N, and each end field holds the first tick it no longer holds.
+The cast lockout of an interrupt counts the same way.
 
 - **Slow**: the strongest slow wins; at equal strength the longer one. It
   scales movement speed.
@@ -212,10 +220,26 @@ include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range, area radius, status duration.
 
+A modded range or radius stays between 0 and twice the arena's width.
+
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers and those of active keep buffs) whenever a source changes, never
 saved. Haste per
 ability row is cached the same way and recomputed when the list changes.
+
+## Content checks
+
+The compiler rejects content that could never work or would break the
+invariants:
+
+- A tag filter (modifier tag, trigger tag, `consumeTag`), a Mark stage's
+  parameter and `vsMark` each name a single bit. A Lacks stage names a
+  status and a Mark stage names a mark.
+- Strike, Chain and Interrupt need a range, an Area a radius, a chain with
+  more than one jump a jump range.
+- Only the Field act carries the field tag; a Field act without it gets it.
+- A caster needs a cast time, a cast cooldown and a power; a healer a cast
+  range. No enemy may outrange the tower's base attack.
 
 ## Random draws
 
