@@ -9,10 +9,12 @@ local addonName, ns = ...
 -- buff's cooldown override shortens it while the buff is up. A ready
 -- ability with no target, or whose gates fail, waits, unless its fallback
 -- fires in its place. A passive row never fires on its own: only triggers
--- fire it. A manual row (the placeable, the ultimate) counts its cooldown
--- down but fires only on the player's input. Rows tick in three passes:
--- the early ones (prio below normal), every normal one in row order, then
--- the late ones; early and late by prio, then row.
+-- fire it. Nor does a timed fallback while its owner holds the row naming
+-- it: it fires in that row's place. A manual row (the placeable, the
+-- ultimate) counts its cooldown down but fires only on the player's
+-- input. Rows tick in three passes: the early ones (prio below normal),
+-- every normal one in row order, then the late ones; early and late by
+-- prio, then row.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -70,17 +72,17 @@ function Abil.add(world, a, owner, rank)
 end
 
 -- Whether n enemies, those of list[1 .. n], meet the crowd gates of as: a
--- count from minTargets to maxTargets, and an elite or boss among them.
+-- count from minTargets to maxTargets. With crowdElite, an elite or boss
+-- among them passes too, and is needed when no count is set.
 local function crowdIn(world, as, list, n)
-  if n < as.minTargets or (as.maxTargets >= 0 and n > as.maxTargets) then return false end
   if as.crowdElite == 1 then
     local flags = world.ent.flags
     for i = 1, n do
       if flags[list[i]] > 0 then return true end
     end
-    return false
+    if as.minTargets == 0 and as.maxTargets < 0 then return false end
   end
-  return true
+  return n >= as.minTargets and (as.maxTargets < 0 or n <= as.maxTargets)
 end
 
 -- Whether the gates of as let it fire now from (x, y): its buffs, the
@@ -104,16 +106,41 @@ local function gatesPass(world, as, x, y)
   return true
 end
 
--- Recomputes each row's haste after a modifier source changed.
+-- The row of ability spec a held by slot o (the same entity), or 0.
+local function rowOn(world, a, o)
+  local abl = world.abl
+  local state, spec, owner, ownerId = abl.state, abl.spec, abl.owner, abl.ownerId
+  local id = world.ent.id[o]
+  for r = 1, abl.n do
+    if state[r] ~= 0 and spec[r] == a and owner[r] == o and ownerId[r] == id then return r end
+  end
+  return 0
+end
+
+-- Recomputes each row's haste after a modifier source or the rows
+-- changed, and which timed rows stand in for another row of their owner.
 function Abil.refresh(world)
   local abl, cache = world.abl, world.cache
   local specs = world.spec.abilities
+  local standIn = cache.standIn
   for r = 1, abl.n do
+    standIn[r] = 0
     if abl.state[r] ~= 0 then
       local as = specs[abl.spec[r]]
       cache.haste[r] = Mods.rate(world, as.tags, as.school)
     else
       cache.haste[r] = 0
+    end
+  end
+  if world.spec.anyStandIn == 1 then
+    for r = 1, abl.n do
+      if abl.state[r] ~= 0 then
+        local e = specs[abl.spec[r]].orElse
+        if e > 0 and specs[e].passive == 0 then
+          local f = rowOn(world, e, abl.owner[r])
+          if f > 0 then standIn[f] = 1 end
+        end
+      end
     end
   end
   cache.dirty = false
@@ -380,24 +407,15 @@ function Abil.ultimate(world, r)
   return true
 end
 
--- The row of ability spec a held by slot o (the same entity), or 0.
-local function rowOn(world, a, o)
-  local abl = world.abl
-  local state, spec, owner, ownerId = abl.state, abl.spec, abl.owner, abl.ownerId
-  local id = world.ent.id[o]
-  for r = 1, abl.n do
-    if state[r] ~= 0 and spec[r] == a and owner[r] == o and ownerId[r] == id then return r end
-  end
-  return 0
-end
-
 -- Row r of spec as is ready, its accumulator at a: adds its cooldown and
 -- fires it. When it does not fire, its fallback (orElse) fires in its
 -- place at depth 0 and the row keeps the cooldown; when neither fires,
--- the row keeps a and waits. A firing on an ultimate buff's cooldown
--- override whose first target is a boss gives the row back what the
--- override cut, unless the firing reset the row: a boss sees the ability
--- at its own pace.
+-- the row keeps a and waits. A passive fallback fires at once; a timed
+-- one only once its own row is ready, and then as a ready row of its own,
+-- adding its own cooldown, so the pair keeps one tempo. A firing on an
+-- ultimate buff's cooldown override whose first target is a boss gives
+-- the row back what the override cut, unless the firing reset the row: a
+-- boss sees the ability at its own pace. Returns whether a row fired.
 local function fireReady(world, r, as, a)
   local cache = world.cache
   local acc = world.abl.acc
@@ -408,17 +426,26 @@ local function fireReady(world, r, as, a)
   local fired, first = Abil.fire(world, r)
   if not fired and as.orElse > 0 then
     local e = rowOn(world, as.orElse, world.abl.owner[r])
-    if e > 0 then fired, first = Abil.fire(world, e) end
+    if e > 0 then
+      local fs = world.spec.abilities[as.orElse]
+      if fs.passive == 1 then
+        fired, first = Abil.fire(world, e)
+      elseif acc[e] <= 0 and world.abl.state[e] == World.ABL_ACTIVE then
+        fired, first = fireReady(world, e, fs, acc[e])
+      end
+    end
   end
   if not fired then
     acc[r] = a
   elseif ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
     acc[r] = set + (as.cd - cd) * BP
   end
+  return fired, first
 end
 
 -- Ticks row r: an active, timed row whose owner stands and is no waiting
--- mine counts its cooldown down, and fires when it is ready.
+-- mine counts its cooldown down, and fires when it is ready, unless it
+-- stands in for another row.
 local function tickRow(world, r)
   local cache, abl, ent = world.cache, world.abl, world.ent
   if cache.dirty then Abil.refresh(world) end
@@ -429,7 +456,7 @@ local function tickRow(world, r)
     local a = abl.acc[r]
     if a > 0 then a = a - cache.haste[r] end
     abl.acc[r] = a
-    if a <= 0 and as.manual == 0 then fireReady(world, r, as, a) end
+    if a <= 0 and as.manual == 0 and cache.standIn[r] == 0 then fireReady(world, r, as, a) end
   end
 end
 
@@ -499,7 +526,7 @@ function Abil.run(world)
         local a = acc[r]
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
-        if a <= 0 and as.manual == 0 then fireReady(world, r, as, a) end
+        if a <= 0 and as.manual == 0 and cache.standIn[r] == 0 then fireReady(world, r, as, a) end
         if world.status ~= "running" then return end
       end
     end

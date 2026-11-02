@@ -179,9 +179,12 @@ function World.newCache(spec)
     enemyBp = 10000, bossN = 0,
     haste = filled(World.ABL_MAX, 0),
     -- The rows of the early (prio below normal) and late (above) passes,
-    -- by priority then row; stale once a row is added.
+    -- by priority then row; stale once a row is added or freed.
     early = filled(World.ABL_MAX, 0), earlyN = 0, late = filled(World.ABL_MAX, 0), lateN = 0,
     passStale = true,
+    -- 1 for a timed row that stands in for another row of its owner (that
+    -- row's fallback): it fires only in that row's place.
+    standIn = filled(World.ABL_MAX, 0),
     sel = filled(MAX, 0),
     chain = filled(16, 0),
     -- Wards and pets in spawn order (dead ones until compact).
@@ -425,7 +428,9 @@ local function clearSlot(world, slot)
   end
 end
 
--- Frees the ability rows owned by slot. Returns true if it freed any.
+-- Frees the ability rows owned by slot. Returns true if it freed any. The
+-- pass lists are rebuilt before they are next walked, so a row added in a
+-- pass never takes a freed index that pass still holds.
 local function freeRows(world, slot)
   local abl = world.abl
   local fields = World.ABL_FIELDS
@@ -434,6 +439,7 @@ local function freeRows(world, slot)
     if abl.state[r] ~= 0 and abl.owner[r] == slot then
       for f = 1, World.ABL_FIELD_COUNT do abl[fields[f]][r] = 0 end
       world.cache.dirty = true
+      world.cache.passStale = true
       freed = true
     end
   end

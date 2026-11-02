@@ -214,9 +214,13 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
     Buff.apply(world, a)
   elseif e == Defs.EFF_ZAP then
     local r = Trigger.rowOf(world, b)
-    if r > 0 and world.ctr.value[a] > 0 and live(world, tgt, tgtId) then
+    local ctr = world.ctr
+    if r > 0 and ctr.value[a] > 0 and live(world, tgt, tgtId) then
+      -- Spent first so a release the firing chains reads the counter
+      -- after it; given back when the ability does not fire.
+      local held, last = ctr.value[a], ctr.last[a]
       Buff.spend(world, a, 1)
-      Abil.fireAt(world, r, tgt, BP, 0, depth)
+      if not Abil.fireAt(world, r, tgt, BP, 0, depth) then ctr.value[a], ctr.last[a] = held, last end
     end
   elseif e == Defs.EFF_LATER then
     local r = Trigger.rowOf(world, a)

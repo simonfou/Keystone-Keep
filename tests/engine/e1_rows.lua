@@ -454,10 +454,14 @@ test("fallbacks: the reach check and compile checks", function()
     edit(c)
     return c
   end
-  rejects(far(function(c) c.abilities[2].passive = nil end),
-    "a fallback is passive, not manual, with no fallback of its own")
+  check(pcall(Sim.compile, far(function(c) c.abilities[2].passive = nil end)), "a timed fallback")
   rejects(far(function(c) c.abilities[2].orElse = 3 end),
-    "a fallback is passive, not manual, with no fallback of its own")
+    "a fallback is not manual and has no fallback of its own")
+  rejects(far(function(c)
+    c.abilities[2] = { id = 2, act = D.ACT_PLACE, cd = 10, range = 30, school = D.NATURE, ward = 101 }
+    c.tower.abilities, c.tower.placeable = { 1, 3 }, 2
+    c.wards = { { id = 101, kind = 20, hpBp = 1000, life = 100 } }
+  end), "a fallback is not manual and has no fallback of its own")
   rejects(far(function(c) c.abilities[1].passive = 1 end), "only a timed ability has a fallback")
   rejects(far(function(c)
     c.abilities[2] = { id = 2, act = D.ACT_AREA, cd = 1, radius = 10, school = D.NATURE, passive = 1,
@@ -682,4 +686,343 @@ test("rows: step() allocates nothing with 124 rows in three passes", function()
   eq(w.status, "running", "the run stands")
   check(drops > 5, "the pass lists rebuilt: " .. drops)
   check(kb == 0, ("step allocated %.3f KB over 400 ticks"):format(kb))
+end)
+
+---------------------------------------------------------------------------
+-- Pass lists across compaction
+
+-- A slot ward that lives 20 ticks holds a prio-3 row; a summon at tick 29,
+-- in the early (prio 1) or the late (prio 12) pass, adds a pet whose
+-- normal row takes the ward row's freed index.
+local function freedSet(prio)
+  local c = base({
+    quietBase(1),
+    { id = 6, act = D.ACT_SUMMON, cd = 1000, delay = 30, school = D.NATURE, pet = 201, prio = prio },
+    with(strike(21, 1000, { prio = 3, delay = 100000 }), { notOnTower = true }),
+    with(strike(31, 10), { notOnTower = true }),
+  })
+  c.wards = { { id = 101, kind = 20, hpBp = 1000, elem = D.EARTH, life = 20, redrop = 1000, abilities = { 21 } } }
+  c.tower.totems = { 101 }
+  c.pets = { { id = 201, kind = 30, hp = 100000, speed = 1, reach = 3, abilities = { 31 } } }
+  return c
+end
+sets.ROWS_FREED_EARLY = freedSet(1)
+sets.ROWS_FREED_LATE = freedSet(12)
+
+test("rows: a row freed at compaction leaves the pass lists, so the row taking its index ticks once", function()
+  local cases = { { "ROWS_FREED_EARLY", "29,39,49,59,69,79" }, { "ROWS_FREED_LATE", "30,40,50,60,70" } }
+  for _, case in ipairs(cases) do
+    local set = case[1]
+    local function play(w, hashes)
+      local strikes = {}
+      while w.tick < 80 do
+        local t = w.tick
+        for _, id in ipairs(step(w)) do
+          if id == 31 then strikes[#strikes + 1] = t end
+        end
+        if hashes then eq(Sim.hash(w), hashes[w.tick], set .. ": restored, tick " .. w.tick) end
+      end
+      return table.concat(strikes, ",")
+    end
+    local w = run(set)
+    park(w, GRUNT, 30, 0)
+    local wardRow = T.ownedRow(w, 21, w.elem.slot[D.EARTH])
+    local snap, hashes = nil, {}
+    while w.tick < 29 do step(w) end
+    snap = Sim.snapshot(w)
+    local strikes = {}
+    while w.tick < 80 do
+      local t = w.tick
+      for _, id in ipairs(step(w)) do
+        if id == 31 then strikes[#strikes + 1] = t end
+      end
+      hashes[w.tick] = Sim.hash(w)
+    end
+    local petRow = 0
+    for r = 1, w.abl.n do
+      if w.abl.state[r] ~= 0 and w.spec.abilities[w.abl.spec[r]].id == 31 then petRow = r end
+    end
+    eq(petRow, wardRow, set .. ": the pet's row takes the freed index")
+    eq(table.concat(strikes, ","), case[2], set .. ": the pet strikes on its cooldown")
+    eq(play(assert(Sim.restore(snap)), hashes), case[2], set .. ": restored before the summon")
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Elite gates, area counts, zaps
+
+-- Adrenaline Rush (row 2) when three enemies or an elite or boss stand
+-- within 20; row 3 with an elite gate alone.
+sets.ROWS_ELITE = base({
+  quietBase(1),
+  { id = 2, act = D.ACT_BUFF, cd = 5, school = D.NATURE, buff = 2, minTargets = 3, crowdRadius = 20, crowdElite = 1 },
+  strike(3, 5, { crowdElite = 1, crowdRadius = 20 }),
+})
+
+test("gates: an elite gate passes on an elite or a boss, or else on its count when it has one", function()
+  local function fired(parks)
+    local w = run("ROWS_ELITE")
+    for _, p in ipairs(parks) do park(w, p[1], p[2], p[3]) end
+    local ticks = fireTicks(w, 5)
+    return count(ticks[2]) .. "," .. count(ticks[3])
+  end
+  eq(fired({ { BOSS, 10, 0 } }), "1,1", "a lone boss")
+  eq(fired({ { ELITE, 10, 0 } }), "1,1", "a lone elite")
+  eq(fired({ { GRUNT, 10, 0 }, { GRUNT, -10, 0 }, { GRUNT, 0, 10 } }), "1,0", "three grunts")
+  eq(fired({ { GRUNT, 10, 0 }, { GRUNT, -10, 0 } }), "0,0", "two grunts")
+  eq(fired({ { GRUNT, 10, 0 }, { GRUNT, -10, 0 }, { BOSS, 30, 0 } }), "0,0", "two grunts and a boss at 30")
+end)
+
+-- An Area of radius 30 that hits the 2 nearest and needs at most 3 enemies
+-- in its area.
+sets.ROWS_AREACAP = base({
+  quietBase(1),
+  { id = 2, act = D.ACT_AREA, cd = 5, radius = 30, cap = 2, school = D.NATURE, maxTargets = 3 },
+})
+
+test("gates: an Area counts every enemy in its area, not only those its cap hits", function()
+  local spots = { { 10, 0 }, { -10, 0 }, { 0, 10 }, { 0, -10 } }
+  local function fired(n)
+    local w = run("ROWS_AREACAP")
+    for i = 1, n do park(w, GRUNT, spots[i][1], spots[i][2]) end
+    return count(fireTicks(w, 5)[2])
+  end
+  eq(fired(3), 1, "three in the area")
+  eq(fired(4), 0, "four in the area: past the maximum")
+end)
+
+-- The base attack's hits zap row 3, gated on buff 2, while counter 1 (cap
+-- 3, starting at 1) holds a charge.
+sets.ROWS_ZAP = (function()
+  local c = base({ strike(1, 10, { power = 100 }), strike(3, 1, { passive = 1, needBuff = 2, power = 100 }) })
+  c.counters = { { id = 1, cap = 3, start = 1 } }
+  c.tower.triggers = { { on = D.ON_HIT, ability = 1, effect = D.EFF_ZAP, a = 1, b = 3 } }
+  return c
+end)()
+
+test("gates: a zap whose row's gate fails keeps its charge", function()
+  local w = run("ROWS_ZAP")
+  park(w, GRUNT, 30, 0)
+  local last = w.ctr.last[1]
+  local ticks = fireTicks(w, 35)
+  eq(count(ticks[1]), 4, "the base attack hits")
+  eq(count(ticks[3]), 0, "no zap outside the window")
+  eq(w.ctr.value[1], 1, "the counter keeps its charge")
+  eq(w.ctr.last[1], last, "and its last change")
+  T.Sim.Buff.apply(w, buffIndex(w, 2))
+  ticks = fireTicks(w, 65)
+  eq(table.concat(ticks[3], ","), "40", "a zap in the window spends it")
+  eq(w.ctr.value[1] .. "," .. w.ctr.last[1], "0,40", "spent on that tick")
+end)
+
+---------------------------------------------------------------------------
+-- Timed fallbacks
+
+-- Multi-Shot (an Area of radius 60 on the 3 nearest, needing 3 in it)
+-- falls back to Aimed Shot, a timed row of its own; both on 120 ticks.
+-- Variants: Multi-Shot's row first with Aimed Shot early (prio 6), Aimed
+-- Shot's row first at the normal prio, Multi-Shot's first at the normal
+-- prio, and Aimed Shot alone.
+local function shots(order, aimedPrio, withMulti)
+  local multi = { id = 3, act = D.ACT_AREA, cd = 120, radius = 60, cap = 3, school = D.NATURE, minTargets = 3,
+    orElse = 4 }
+  local aimed = strike(4, 120, { prio = aimedPrio })
+  if not withMulti then return base({ quietBase(1), aimed }) end
+  if order == "multi" then return base({ quietBase(1), multi, aimed }) end
+  return base({ quietBase(1), aimed, multi })
+end
+sets.ROWS_SHOTS = shots("multi", 6, true)
+sets.ROWS_SHOTS_AIMED_ROW = shots("aimed", nil, true)
+sets.ROWS_SHOTS_MULTI_ROW = shots("multi", nil, true)
+sets.ROWS_SHOTS_ALONE = shots("aimed", 6, false)
+
+test("fallbacks: a timed fallback fires only in its row's place, and the pair keeps one tempo", function()
+  for _, set in ipairs({ "ROWS_SHOTS", "ROWS_SHOTS_AIMED_ROW", "ROWS_SHOTS_MULTI_ROW" }) do
+    local w = run(set)
+    park(w, GRUNT, 10, 0)
+    park(w, GRUNT, 40, 0)
+    local ticks = fireTicks(w, 400)
+    eq(table.concat(ticks[4], ","), "0,120,240,360", set .. ": Aimed Shot once a period with two")
+    eq(count(ticks[3]), 0, set .. ": no Multi-Shot")
+    park(w, GRUNT, 0, 50)
+    ticks = fireTicks(w, 800)
+    eq(table.concat(ticks[3], ","), "480,600,720", set .. ": Multi-Shot with three")
+    eq(count(ticks[4]), 0, set .. ": no Aimed Shot")
+  end
+  local w = run("ROWS_SHOTS_ALONE")
+  park(w, GRUNT, 10, 0)
+  eq(table.concat(fireTicks(w, 400)[4], ","), "0,120,240,360", "Aimed Shot alone on its own row")
+end)
+
+-- Aimed Shot starts 50 ticks late.
+sets.ROWS_SHOTS_LATE = (function()
+  local c = shots("multi", 6, true)
+  c.abilities[3].delay = 50
+  return c
+end)()
+
+test("fallbacks: a timed fallback that is not ready holds its row, which then waits", function()
+  local w = run("ROWS_SHOTS_LATE")
+  park(w, GRUNT, 10, 0)
+  park(w, GRUNT, 40, 0)
+  local ticks = fireTicks(w, 30)
+  eq(count(ticks[3]) + count(ticks[4]), 0, "nothing fires before Aimed Shot is ready")
+  check(w.abl.acc[rowOf(w, 3)] <= 0, "Multi-Shot waits, ready")
+  ticks = fireTicks(w, 200)
+  eq(table.concat(ticks[4], ","), "49,169", "Aimed Shot once its own cooldown ran out, then on the pair's")
+  eq(count(ticks[3]), 0, "no Multi-Shot")
+end)
+
+test("fallbacks: runs with a timed fallback replay and restore bit-identically", function()
+  local function play(w, limit, each)
+    while w.status == "running" and w.tick < limit do
+      if w.tick == 200 then park(w, GRUNT, 0, 50) end
+      Sim.step(w)
+      if each then each(w) end
+    end
+    return w
+  end
+  local function start()
+    local w = run("ROWS_SHOTS")
+    park(w, GRUNT, 10, 0)
+    park(w, GRUNT, 40, 0)
+    return w
+  end
+  local hashes, snaps = {}, {}
+  play(start(), 400, function(w)
+    hashes[w.tick] = Sim.hash(w)
+    if w.tick % 61 == 5 then snaps[#snaps + 1] = Sim.snapshot(w) end
+  end)
+  eq(Sim.hash(play(start(), 400)), hashes[400], "same run twice")
+  check(#snaps >= 6, "snapshots: " .. #snaps)
+  for _, s in ipairs(snaps) do
+    local w = assert(Sim.restore(s))
+    play(w, 400, function(x) eq(Sim.hash(x), hashes[x.tick], "restored, tick " .. x.tick) end)
+  end
+  local seen = T.firedIds(start(), 400, function(w) if w.tick == 200 then park(w, GRUNT, 0, 50) end end)
+  check(seen[3] and seen[4], "both shots fire")
+  -- Two enemies: Aimed Shot stands in every period.
+  local w = start()
+  for _ = 1, 10 do Sim.step(w) end
+  local kb = T.allocatedKB(function()
+    for _ = 1, 400 do Sim.step(w) end
+  end)
+  check(kb == 0, ("step allocated %.3f KB over 400 ticks"):format(kb))
+end)
+
+-- Two pets of one spec, whose Bite (gated on buff 1, never up) falls back
+-- to their own Throw.
+sets.ROWS_PETS = (function()
+  local c = base({
+    quietBase(1),
+    { id = 6, act = D.ACT_SUMMON, cd = 100000, school = D.NATURE, pet = 201, count = 2 },
+    with(strike(31, 10, { needBuff = 1, orElse = 32 }), { notOnTower = true }),
+    with(strike(32, 1, { passive = 1 }), { notOnTower = true }),
+  })
+  c.pets = { { id = 201, kind = 30, hp = 100000, speed = 1, reach = 3, abilities = { 31, 32 } } }
+  return c
+end)()
+
+test("fallbacks: each pet falls back to its own row", function()
+  local w = run("ROWS_PETS")
+  park(w, GRUNT, 30, 0)
+  Sim.drainEvents(w, function() end)
+  local by, owners = {}, {}
+  while w.tick < 50 do
+    Sim.step(w)
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      if kind == "shot" and v == 32 then
+        if not by[a] then
+          by[a] = 0
+          owners[#owners + 1] = a
+        end
+        by[a] = by[a] + 1
+      end
+    end)
+  end
+  eq(#owners, 2, "throws from two pets")
+  check(by[owners[1]] >= 4 and by[owners[1]] == by[owners[2]], "as often each: " .. by[owners[1]])
+end)
+
+---------------------------------------------------------------------------
+-- Ultimate overrides with fallbacks, resets and other overrides
+
+-- The base attack (cooldown 40, range 16, the local tag) falls back to a
+-- throw (range 60); a boss stands at 30.
+sets.ROWS_CDTO_FALLBACK = base({
+  strike(1, 40, { tags = D.TAG_SPELL + LOCAL, range = 16, orElse = 2 }),
+  strike(2, 1, { passive = 1 }),
+})
+-- The base attack resets itself on its first hit during buff 3.
+sets.ROWS_CDTO_RESET = (function()
+  local c = base({ strike(1, 40, { tags = D.TAG_SPELL + LOCAL, power = 100 }) })
+  c.tower.triggers = { { on = D.ON_HIT, ability = 1, effect = D.EFF_RESET, a = 1, buff = 3, icd = 100000 } }
+  return c
+end)()
+-- Buff 6 takes the local tag to 5 and is no ultimate's.
+sets.ROWS_CDTO_TWO = (function()
+  local c = base({ strike(1, 40, { tags = D.TAG_SPELL + LOCAL }) })
+  c.buffs[#c.buffs + 1] = { id = 6, duration = 100000, cdTo = 5, cdTag = LOCAL }
+  return c
+end)()
+
+test("ultimates: the boss rule covers a fallback, skips a reset row and follows the override in force", function()
+  local function ticksAfter(set, id, buffs)
+    local w = run(set)
+    park(w, BOSS, 30, 0)
+    for _ = 1, 5 do step(w) end
+    for _, b in ipairs(buffs) do T.Sim.Buff.apply(w, buffIndex(w, b)) end
+    return table.concat(fireTicks(w, 100)[id], ",")
+  end
+  eq(ticksAfter("ROWS_CDTO_FALLBACK", 2, { 3 }), "5,45,85", "a fallback at a boss: the row's own pace")
+  eq(ticksAfter("ROWS_CDTO_RESET", 1, { 3 }), "5,6,46,86", "a firing that reset its row keeps the reset")
+  eq(ticksAfter("ROWS_CDTO_TWO", 1, { 3, 6 }), "5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95",
+    "a shorter override that is no ultimate's: no boss rule")
+end)
+
+---------------------------------------------------------------------------
+-- Compile checks on every holder
+
+test("rows: priority and fallback checks read every holder of a shared ability", function()
+  local PRIO = "only the tower's and its slot wards' abilities take a priority"
+  local OWNER = "a fallback belongs to the ability's own owner"
+  -- Ability 2 (prio 3) on a placed ward and a slot ward, in both orders.
+  local function wards(placedFirst)
+    local c = base({ strike(1, 10), with(strike(2, 10, { prio = 3 }), { notOnTower = true }),
+      { id = 5, act = D.ACT_PLACE, cd = 10, range = 30, school = D.NATURE, ward = 101 } })
+    c.tower.abilities, c.tower.placeable = { 1 }, 5
+    local placed = { id = 101, kind = 20, hpBp = 1000, life = 100, abilities = { 2 } }
+    local slot = { id = 102, kind = 21, hpBp = 1000, elem = D.EARTH, abilities = { 2 } }
+    c.wards = placedFirst and { placed, slot } or { slot, placed }
+    c.tower.totems = { 102 }
+    return c
+  end
+  rejects(wards(true), PRIO)
+  rejects(wards(false), PRIO)
+  -- Ability 2 (fallback 3) on wards A and B, the fallback on A only, in
+  -- both orders; then on both.
+  local function fallback(aFirst, both)
+    local c = base({ strike(1, 10),
+      with(strike(2, 10, { orElse = 3, range = 10 }), { notOnTower = true }),
+      with(strike(3, 1, { passive = 1 }), { notOnTower = true }) })
+    local a = { id = 101, kind = 20, hpBp = 1000, elem = D.EARTH, abilities = { 2, 3 } }
+    local b = { id = 102, kind = 21, hpBp = 1000, elem = D.FIRE_ELEM, abilities = { 2 } }
+    if both then b.abilities[2] = 3 end
+    c.wards = aFirst and { a, b } or { b, a }
+    c.tower.totems = { 101, 102 }
+    return c
+  end
+  rejects(fallback(true), OWNER)
+  rejects(fallback(false), OWNER)
+  check(pcall(Sim.compile, fallback(true, true)), "both wards hold the fallback")
+  -- The fallback on another ward than its row.
+  local other = fallback(true, true)
+  other.wards[1].abilities, other.wards[2].abilities = { 2 }, { 3 }
+  rejects(other, OWNER)
+end)
+
+test("rows: a manual Area has no crowd count of its own", function()
+  local c = base({ strike(1, 10), { id = 2, act = D.ACT_AREA, cd = 1, radius = 20, school = D.NATURE, minTargets = 2 } })
+  c.tower.abilities, c.tower.ultimate = { 1 }, 2
+  rejects(c, "a manual ability has no gate and no fallback")
 end)

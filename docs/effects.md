@@ -107,10 +107,11 @@ tick in, in step 6:
   charge before a normal row can.
 - With every row at 8 there is a single pass, in row order.
 - The early and late lists are derived, never saved: built at the start
-  of step 6 once a row was added since the last build, and built again
-  before the late pass when a row was added during the step. A row added
-  during the step (a summon, a fresh totem) ticks the same tick only when
-  its pass is still to come: a late row added before the late pass, a
+  of step 6 once a row was added or freed since the last build, and built
+  again before the late pass when a row was added during the step. So a
+  row added during a pass never takes the index of a freed row that pass
+  still lists. A row added during the step (a summon, a fresh totem)
+  ticks the same tick only when its pass is still to come: a late row added before the late pass, a
   normal row that takes a free row past the one being ticked and within
   the rows the normal pass started with; any other from the next tick.
 - Only the tower's abilities (its kit, placeable, ultimates and cards,
@@ -128,7 +129,7 @@ Conditions a firing must meet. Content sets any of:
 | `needBuff` | that keep buff up |
 | `noBuff`, `buffLeft` | that keep buff not up, or ending within `buffLeft` ticks (0 by default) |
 | `minTargets`, `maxTargets` | from `minTargets` to `maxTargets` live enemies (0 to 64 each) within `crowdRadius` of the owner |
-| `crowdElite` | an elite or a boss within `crowdRadius` of the owner |
+| `crowdElite` | an elite or a boss within `crowdRadius` of the owner; with a count set, either that or the count |
 | `hpBelow` | the tower's health at most that share (bp) of its maximum |
 
 - A buff is **up** from the tick it starts to the tick before its end
@@ -141,30 +142,46 @@ Conditions a firing must meet. Content sets any of:
 - An Area without a `crowdRadius` counts the enemies its own area holds:
   within its modded radius of its own centre, those it would hit. Any
   other act needs a `crowdRadius` for a count or an elite.
+- With `crowdElite` and a count, the crowd gate passes on an elite or a
+  boss within the radius, or else on the count (Adrenaline Rush: 3
+  enemies or an elite within 20, so a lone boss passes). Without a count
+  it needs the elite or boss.
 - Gates are checked when the row fires, on every path: the row loop, an
   extra attack, an echo, a later firing, a full counter, a zap and a
   buff's end ability. A failing gate is no target: the row keeps its
-  accumulator and adds no cooldown, a full counter stays full, and the
-  firing draws nothing (a trigger's own chance roll comes before it).
+  accumulator and adds no cooldown, a full counter stays full, a zap
+  keeps its charge, and the firing draws nothing (a trigger's own chance
+  roll comes before it).
 - No gate on a manual ability (the placeable, an ultimate).
 - No boss rule beyond the elite gate, which a boss passes.
 
 ### Fallbacks
 
-`orElse` names a passive ability of the same owner (Throw for Heroic
-Strike, Aimed Shot for Multi-Shot).
+`orElse` names another ability of the same owner: a passive one (Throw
+for Heroic Strike), or a timed one with its own row (Aimed Shot for
+Multi-Shot).
 
 - In the row loop only, when a ready row does not fire, for any reason
   (no target, a gate), its fallback fires in its place, at depth 0 and
   with no forced target.
+- A passive fallback fires at once. A timed fallback fires only when its
+  own row is ready, and then as that row's own ready firing: it adds its
+  own cooldown, under the same override and boss rule.
+- While its owner holds a row naming it, a timed fallback's row counts
+  its cooldown down but never fires on its own: it fires in that row's
+  place only, so the pair keeps one tempo (one shot per period, Multi-Shot
+  when it can, Aimed Shot otherwise), whatever their passes and rows.
+  Triggers still fire it as any row.
 - If the fallback fires, the row keeps the cooldown it added; otherwise
-  the row waits as before.
+  the row waits as before (a timed fallback not ready yet holds it).
 - Triggers that fire the row (extra attacks, echoes, counters) never
   fall back.
 - The base attack's reach (no enemy may outrange it) is the farther of
   its own range and its fallback's when the kit holds the fallback.
-- A fallback is passive, not manual, has no fallback of its own and is no
-  Area centred on a target; the row that names it is timed, not manual.
+- A fallback is not manual, has no fallback of its own and is no Area
+  centred on a target; the row that names it is timed, not manual. Every
+  holder of that row (the tower, or each ward or pet that lists it) holds
+  the fallback too.
 
 ## Targeting
 
@@ -577,15 +594,15 @@ invariants:
   tower, not both. Keep nodes have distinct ids, 1 to 10 ranks and a
   cost of 1 to 100, and add modifiers only. A card's `node` names a tree
   node; a starter or kit card names none. `pointsPerLevel` is at most 100.
-- `prio` is 1 to 15, and other than 8 only on the tower's abilities and
-  its slot wards'. A gate names known buffs; `buffLeft` needs a
+- `prio` is 1 to 15, and other than 8 only on abilities that the tower or
+  slot wards alone hold (every ward or pet listing it is a slot ward). A gate names known buffs; `buffLeft` needs a
   `noBuff`; `minTargets` and `maxTargets` are 0 to 64, the minimum at
   most the maximum; a count or an elite gate needs a `crowdRadius`
   (0 to 140) unless the act is an Area, and a `crowdRadius` needs one of
   them; `hpBelow` is 0 to 10000. A manual ability has no gate and no
-  fallback. A fallback is passive, not manual, without a fallback of its
-  own, not an Area centred on a target, and held by the same owner (the
-  tower, or the same ward or pet) as the timed ability naming it.
+  fallback. A fallback is not manual, without a fallback of its own, not
+  an Area centred on a target, and held by every owner (the tower, or
+  each ward or pet) of the timed ability naming it.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
