@@ -1,22 +1,35 @@
 local addonName, ns = ...
 
--- Target queries over the enemy grid. Queries only read the world; ties
--- always go to the lower spawn id, and lists come back in a fixed order
--- (cells row by row, spawn order within a cell), so every caller is
--- deterministic. Distances are centre to centre.
+-- Target queries over the enemy grid. Queries only read the world, but a
+-- Random stage draws from the PICK stream; ties always go to the lower
+-- spawn id, and lists come back in a fixed order (cells row by row, spawn
+-- order within a cell), so every caller is deterministic. Distances are
+-- centre to centre.
 
 local Sim = ns.Sim
 local Int = Sim.Int
 local World = Sim.World
 local Defs = Sim.Defs
+local Rng = Sim.Rng
 local floorDiv = Int.floorDiv
 local hasBit = Int.hasBit
 
 local Target = {}
 Sim.Target = Target
 
-local F_ANY, F_ELITE, F_LACKS, F_MARK = Defs.F_ANY, Defs.F_ELITE, Defs.F_LACKS, Defs.F_MARK
-local S_NEAREST, S_HPMAX = Defs.S_NEAREST, Defs.S_HPMAX
+local BP = Defs.BP
+local F_ANY, F_ELITE, F_LACKS, F_MARK, F_NOMARK = Defs.F_ANY, Defs.F_ELITE, Defs.F_LACKS, Defs.F_MARK, Defs.F_NOMARK
+local S_NEAREST, S_HPMAX, S_FARTHEST, S_HPMIN = Defs.S_NEAREST, Defs.S_HPMAX, Defs.S_FARTHEST, Defs.S_HPMIN
+local S_HPLOW, S_RANDOM, S_DENSE = Defs.S_HPLOW, Defs.S_RANDOM, Defs.S_DENSE
+local MARK_LOCAL_MAX = Defs.MARK_LOCAL_MAX
+local MARK_HELD, MARK_STUNNED, MARK_LOW = Defs.MARK_HELD, Defs.MARK_STUNNED, Defs.MARK_LOW
+local MARK_CASTING, MARK_MELEE, MARK_BOSS, MARK_WALKING = Defs.MARK_CASTING, Defs.MARK_MELEE, Defs.MARK_BOSS, Defs.MARK_WALKING
+local FLAG_BOSS = Defs.FLAG_BOSS
+-- Health shares compare in 1/2^20 of the maximum: below 2^53 for any
+-- health up to Defs.MAX_HP.
+local SHARE = 1048576
+-- S_MARKS ranks by entries first, then health (below 2^30).
+local MARKS_WEIGHT = 1073741824
 
 -- True when slot s carries status spec index p.
 function Target.hasStatus(world, s, p)
@@ -29,17 +42,67 @@ function Target.hasStatus(world, s, p)
   return false
 end
 
--- True when slot s carries a status with any of the mark bits.
-function Target.hasMark(world, s, bits)
+-- Whether enemy slot s is on the move: not held or casting, with speed
+-- left after its slow, and short of where it stops (on its ray, or from
+-- the source of a taunt that holds it).
+local function walking(world, s, tick)
+  local ent = world.ent
+  if ent.rootUntil[s] > tick or ent.stunUntil[s] > tick or ent.castEnd[s] > 0 then return false end
+  local sp = ent.speed[s]
+  if ent.slowUntil[s] > tick then sp = Int.bp(sp, BP - ent.slowBp[s]) end
+  if sp <= 0 then return false end
+  local stopD = ent.stop[s]
+  if ent.seek[s] == 1 then
+    local src = ent.tgtSlot[s]
+    if src > 0 and ent.tgtEnd[s] > tick and ent.alive[src] and ent.id[src] == ent.tgtId[s] then
+      if ent.range[s] > 0 then stopD = ent.range[s] else stopD = ent.radius[src] + ent.radius[s] end
+    end
+  end
+  return ent.dist[s] > stopD
+end
+
+-- Whether enemy slot s carries the shared mark bit: its state now, or the
+-- marks its spec was compiled with (creature type, a cast). FROZEN is in
+-- no spec and no state reads it, so no enemy carries it.
+local function sharedMark(world, s, bit)
+  local ent, tick = world.ent, world.tick
+  if bit == MARK_HELD then return ent.rootUntil[s] > tick or ent.stunUntil[s] > tick end
+  if bit == MARK_STUNNED then return ent.stunUntil[s] > tick end
+  if bit == MARK_LOW then return ent.hp[s] * BP <= ent.maxHp[s] * world.spec.lowHpBp end
+  if bit == MARK_CASTING then return ent.castEnd[s] > 0 end
+  if bit == MARK_MELEE then return ent.range[s] == 0 end
+  if bit == MARK_BOSS then return hasBit(ent.flags[s], FLAG_BOSS) end
+  if bit == MARK_WALKING then return walking(world, s, tick) end
+  return hasBit(world.spec.enemies[ent.spec[s]].marks, bit)
+end
+
+-- True when enemy slot s carries the mark bit: a shared one from its
+-- state or spec, a class-local one from a status entry.
+function Target.hasMark(world, s, bit)
+  if bit > MARK_LOCAL_MAX then return sharedMark(world, s, bit) end
   local stSpec = world.st.spec
   local specs = world.spec.statuses
   local SLOTS = World.STATUS_SLOTS
   local base = (s - 1) * SLOTS
   for k = base + 1, base + SLOTS do
     local p = stSpec[k]
-    if p > 0 and Int.hasBit(specs[p].mark, bits) then return true end
+    if p > 0 and hasBit(specs[p].mark, bit) then return true end
   end
   return false
+end
+
+-- The status entries of slot s that carry the class-local mark bit.
+function Target.markCount(world, s, bit)
+  local stSpec = world.st.spec
+  local specs = world.spec.statuses
+  local SLOTS = World.STATUS_SLOTS
+  local base = (s - 1) * SLOTS
+  local n = 0
+  for k = base + 1, base + SLOTS do
+    local p = stSpec[k]
+    if p > 0 and hasBit(specs[p].mark, bit) then n = n + 1 end
+  end
+  return n
 end
 
 local function passes(world, s, filter, param)
@@ -47,6 +110,7 @@ local function passes(world, s, filter, param)
   if filter == F_ELITE then return world.ent.flags[s] > 0 end
   if filter == F_LACKS then return not Target.hasStatus(world, s, param) end
   if filter == F_MARK then return Target.hasMark(world, s, param) end
+  if filter == F_NOMARK then return not Target.hasMark(world, s, param) end
   return false
 end
 Target.passes = passes
@@ -164,22 +228,88 @@ function Target.keepNearest(world, list, n, x, y, cap)
   return cap
 end
 
--- One selector stage that scores by most health: highest hp, ties by
--- lower id. Returns the slot, or 0.
-local function hpMax(world, x, y, rMin, rMax, filter, param)
+-- Keeps the entries of list[1 .. n] at least rMin from (x, y), in order.
+-- Returns the new length.
+function Target.dropNear(world, list, n, x, y, rMin)
+  local ent = world.ent
+  local ex, ey = ent.x, ent.y
+  local min2 = rMin * rMin
+  local k = 0
+  for i = 1, n do
+    local s = list[i]
+    local dx, dy = ex[s] - x, ey[s] - y
+    if dx * dx + dy * dy >= min2 then
+      k = k + 1
+      list[k] = s
+    end
+  end
+  return k
+end
+
+-- The enemy of list[1 .. n] nearest the centre of the grid cell that
+-- holds the most of them (ties: the lower cell), ties by lower id.
+local function dense(world, list, n)
+  local count, cellOf = world.cache.cellN, world.grid.cellOf
+  local cell, most = 0, 0
+  for i = 1, n do
+    local c = cellOf[list[i]]
+    local k = count[c] + 1
+    count[c] = k
+    if k > most or (k == most and c < cell) then cell, most = c, k end
+  end
+  for i = 1, n do count[cellOf[list[i]]] = 0 end
+  local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
+  local gy = floorDiv(cell - 1, N)
+  local cx = (cell - 1 - gy * N) * CELL - HALF + floorDiv(CELL, 2)
+  local cy = gy * CELL - HALF + floorDiv(CELL, 2)
+  local ent = world.ent
+  local best, bestD, bestId = 0, 0, 0
+  for i = 1, n do
+    local s = list[i]
+    if cellOf[s] == cell then
+      local dx, dy = ent.x[s] - cx, ent.y[s] - cy
+      local d = dx * dx + dy * dy
+      if best == 0 or d < bestD or (d == bestD and ent.id[s] < bestId) then best, bestD, bestId = s, d, ent.id[s] end
+    end
+  end
+  return best
+end
+
+-- One selector stage with any score but Nearest, over the enemies within
+-- [rMin, rMax] of (x, y) that pass the filter. Random draws once from the
+-- PICK stream when two or more pass; Dense takes the fullest grid cell;
+-- every other score keeps the highest key, ties by lower id. Returns the
+-- slot, or 0.
+local function scored(world, x, y, rMin, rMax, filter, param, score)
   local out = world.cache.sel
   local n = Target.within(world, x, y, rMax, World.MAX_ENT, filter, param, out)
+  if rMin > 0 then n = Target.dropNear(world, out, n, x, y, rMin) end
+  if n == 0 then return 0 end
+  if score == S_RANDOM then
+    if n == 1 then return out[1] end
+    return out[Rng.below(world, world.cache.hPick, n) + 1]
+  end
+  if score == S_DENSE then return dense(world, out, n) end
   local ent = world.ent
-  local min2 = rMin * rMin
-  local best, bestHp, bestId = 0, 0, 0
+  local hp, id = ent.hp, ent.id
+  local best, bestKey, bestId = 0, 0, 0
   for i = 1, n do
     local s = out[i]
-    local dx, dy = ent.x[s] - x, ent.y[s] - y
-    if dx * dx + dy * dy >= min2 then
-      local hp, id = ent.hp[s], ent.id[s]
-      if best == 0 or hp > bestHp or (hp == bestHp and id < bestId) then
-        best, bestHp, bestId = s, hp, id
-      end
+    local key
+    if score == S_HPMAX then
+      key = hp[s]
+    elseif score == S_FARTHEST then
+      local dx, dy = ent.x[s] - x, ent.y[s] - y
+      key = dx * dx + dy * dy
+    elseif score == S_HPMIN then
+      key = -hp[s]
+    elseif score == S_HPLOW then
+      key = -floorDiv(hp[s] * SHARE, ent.maxHp[s])
+    else
+      key = Target.markCount(world, s, param) * MARKS_WEIGHT + hp[s]
+    end
+    if best == 0 or key > bestKey or (key == bestKey and id[s] < bestId) then
+      best, bestKey, bestId = s, key, id[s]
     end
   end
   return best
@@ -187,17 +317,21 @@ end
 
 -- Runs an ability's selector stages from (x, y) within [rMin, rMax].
 -- as = the compiled ability spec, with selN stages in selFilter,
--- selScore and selParam.
+-- selScore, selParam and selBuff; a stage whose buff is not up is
+-- skipped.
 function Target.pick(world, as, x, y, rMin, rMax)
   for k = 1, as.selN do
-    local filter, score, param = as.selFilter[k], as.selScore[k], as.selParam[k]
-    local s = 0
-    if score == S_NEAREST then
-      s = Target.nearest(world, x, y, rMin, rMax, filter, param, nil, 0)
-    elseif score == S_HPMAX then
-      s = hpMax(world, x, y, rMin, rMax, filter, param)
+    local b = as.selBuff[k]
+    if b == 0 or Sim.Buff.up(world, b) then
+      local filter, score, param = as.selFilter[k], as.selScore[k], as.selParam[k]
+      local s
+      if score == S_NEAREST then
+        s = Target.nearest(world, x, y, rMin, rMax, filter, param, nil, 0)
+      else
+        s = scored(world, x, y, rMin, rMax, filter, param, score)
+      end
+      if s ~= 0 then return s end
     end
-    if s ~= 0 then return s end
   end
   return 0
 end

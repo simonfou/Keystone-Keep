@@ -100,8 +100,8 @@ Defs.CAST_HEAL = 2      -- heals the most hurt enemy within castRange
 Defs.CAST_SUMMON = 3    -- calls castCount enemies of kind castEnemy beside it
 
 -- Trigger events. A trigger listens to one of them, optionally filtered by
--- the ability's tags, the ability itself or (for damage over time) the
--- status, and runs one effect.
+-- the ability's tags, the ability itself, (for damage over time) the
+-- status, the target's mark or the school, and runs one effect.
 Defs.ON_HIT = 1         -- a keep ability's hit landed
 Defs.ON_CRIT = 2        -- that hit was a crit
 Defs.ON_KILL = 3        -- that hit killed
@@ -128,14 +128,24 @@ Defs.TRIGGER_DEPTH = 3
 Defs.TRIGGER_POWER_MAX = 100000
 
 -- Selector stages: a filter and a score. Stages run in order; the first
--- stage that finds a target wins.
+-- stage that finds a target wins. An Area's or a Field's one stage is a
+-- filter only.
 Defs.F_ANY = 0
 Defs.F_ELITE = 1        -- elite or boss
 Defs.F_LACKS = 2        -- lacks the status named by the stage parameter
-Defs.F_MARK = 3         -- carries a status with one of the parameter's mark bits
+Defs.F_MARK = 3         -- carries the mark bit named by the stage parameter
+Defs.F_NOMARK = 4       -- does not carry that mark bit
+Defs.FILTERS = 4
 
-Defs.S_NEAREST = 1
-Defs.S_HPMAX = 2
+Defs.S_NEAREST = 1      -- the closest to the owner
+Defs.S_HPMAX = 2        -- the most health
+Defs.S_FARTHEST = 3     -- the farthest from the owner
+Defs.S_HPMIN = 4        -- the least health
+Defs.S_HPLOW = 5        -- the lowest share of its maximum health
+Defs.S_RANDOM = 6       -- one at random (the PICK stream)
+Defs.S_DENSE = 7        -- the one nearest the centre of the fullest grid cell
+Defs.S_MARKS = 8        -- the most status entries carrying the Mark stage's mark
+Defs.SCORES = 8
 
 -- Statuses on enemies: mark bits a status can carry. Bits 2^0 .. 2^17
 -- are class-local (MARK_LOCAL_MAX is all of them): each class names its
@@ -144,9 +154,13 @@ Defs.S_HPMAX = 2
 Defs.MARK_FLAME = 1
 Defs.MARK_STORM = 2
 Defs.MARK_LOCAL_MAX = 262143
--- Bits 2^18 .. 2^29 are shared marks, reserved for marks the engine will
--- read from an enemy's state or creature type. No status carries them and
--- no step reads them yet, so a filter on one matches no enemy.
+-- Bits 2^18 .. 2^29 are shared marks: the engine reads them from an
+-- enemy's state or its spec (Target.hasMark), never from a status, so no
+-- status carries them and no hit spends them. HELD: rooted or stunned.
+-- FROZEN: no enemy carries it yet. LOW: health at or below rules.lowHpBp
+-- of its maximum. MELEE: an attack range of 0. WALKING: on the move, not
+-- held, casting or slowed to a stop. CASTER: its spec has a cast. UNHOLY:
+-- Undead or Demon.
 Defs.MARK_HELD = 536870912
 Defs.MARK_STUNNED = 268435456
 Defs.MARK_FROZEN = 134217728

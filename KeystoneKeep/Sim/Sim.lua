@@ -60,6 +60,7 @@ local function rebuildCache(world)
   local cache = world.cache
   cache.hCrit = Rng.find(world, Rng.CRIT, 0)
   cache.hProc = Rng.find(world, Rng.PROC, 0)
+  cache.hPick = Rng.find(world, Rng.PICK, 0)
   cache.enemyBp = enemyScale(world.spec, world.header.keystone)
   cache.ultimate = Sim.ultimateOf(world.spec, world.header)
   local ent = world.ent

@@ -82,8 +82,8 @@ What an ability does when it fires (`act`):
 | --- | --- |
 | Strike | One target from the selector. With a `splash` radius, then every other enemy within it of where the target stood, dead or alive (past `cap`, the nearest ones), at `splashBp` of the hit; area radius modifiers apply to the splash. |
 | Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). |
-| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty, that totem is missing or no target was given. |
-| Field | Every live enemy, in spawn order. |
+| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at, that passes its filter and stands at least `minRange` from that centre; past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
+| Field | Every live enemy that passes its filter, in spawn order. A filtered Field waits while none passes. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
 | Place | Manual only: the `ward` at the point the player picks (any 32-bit point), pulled back within `range` of the owner. |
@@ -128,8 +128,8 @@ Conditions a firing must meet. Content sets any of:
 | --- | --- |
 | `needBuff` | that keep buff up |
 | `noBuff`, `buffLeft` | that keep buff not up, or ending within `buffLeft` ticks (0 by default) |
-| `minTargets`, `maxTargets` | from `minTargets` to `maxTargets` live enemies (0 to 64 each) within `crowdRadius` of the owner |
-| `crowdElite` | an elite or a boss within `crowdRadius` of the owner; with a count set, either that or the count |
+| `minTargets`, `maxTargets` | from `minTargets` to `maxTargets` live enemies (0 to 64 each) within `crowdRadius` of the owner that pass the row's area filter |
+| `crowdElite` | an elite or a boss within `crowdRadius` of the owner that passes the area filter; with a count set, either that or the count |
 | `hpBelow` | the tower's health at most that share (bp) of its maximum |
 
 - A buff is **up** from the tick it starts to the tick before its end
@@ -140,8 +140,13 @@ Conditions a firing must meet. Content sets any of:
   `buffLeft` ticks before it ends; without it, on its end tick, before
   it expires.
 - An Area without a `crowdRadius` counts the enemies its own area holds:
-  within its modded radius of its own centre, those it would hit. Any
-  other act needs a `crowdRadius` for a count or an elite.
+  within its modded radius of its own centre, through its filter and
+  `minRange`, those it would hit before `cap`. Any other act needs a
+  `crowdRadius` for a count or an elite.
+- A `crowdRadius` count goes through the row's area filter: an Area's or
+  a Field's one stage. Every other act counts every enemy: a Strike's or a
+  Chain's stages are preferences tried in order, not a restriction, so
+  Multi-Shot counts the whole pack whatever it aims at first.
 - With `crowdElite` and a count, the crowd gate passes on an elite or a
   boss within the radius, or else on the count (Adrenaline Rush: 3
   enemies or an elite within 20, so a lone boss passes). Without a count
@@ -192,22 +197,86 @@ lists come back cells row by row, spawn order within a cell, so every query
 is deterministic.
 
 A selector is up to three stages, tried in order; the first stage that finds
-a target wins. Each stage is a filter and a score:
+a target wins. Each stage is a filter and a score, and may name a keep
+`buff`: such a stage is skipped while that buff is not up (Hammer of
+Wrath anywhere in range while Avenging Wrath is up, the nearest enemy
+otherwise). A buff is up as for a gate (see Gates).
 
 | Filter | Keeps |
 | --- | --- |
 | Any | every enemy |
 | Elite | elites and bosses |
 | Lacks | enemies without the named status |
-| Mark | enemies carrying a status with the named mark bit |
+| Mark | enemies carrying the named mark bit (see Marks) |
+| No mark | enemies without it |
 
 | Score | Picks |
 | --- | --- |
 | Nearest | the closest to the owner (a ring walk over the grid that stops early) |
-| Most health | the highest current health in range |
+| Most health | the highest current health |
+| Farthest | the farthest from the owner |
+| Least health | the lowest current health |
+| Lowest share | the lowest health as a share of its maximum, in 1/2^20 |
+| Random | one of those that pass, uniformly, in query order: one draw from the PICK stream when two or more pass, none otherwise |
+| Dense | the grid cell holding the most of those that pass (ties: the lower cell, row by row), then the one nearest that cell's centre |
+| Marks | the most status entries carrying the Mark filter's class-local mark, then the most health |
+
+- Every score looks only at the enemies within [`minRange`, range] of the
+  owner that pass the filter; ties go to the lower id.
+- Dense counts per 12.5-unit grid cell, so a pack astride a cell edge
+  counts as two. Marks needs a Mark filter on a class-local mark (2^0 to
+  2^17); it counts entries, and reads stacks once statuses have them.
+- No boss rule: a boss is scored like any enemy. A filter keeps it out
+  (No mark Boss).
 
 Example, Lava Burst: an elite or boss first, else the marked enemy with the
 most health, else the nearest enemy.
+
+### Marks
+
+A mark is one bit, 2^0 to 2^29, that a filter, `vsMark` or a trigger
+names (see [classes.md](classes.md#tags-and-marks)).
+
+- **Class-local marks** (2^0 to 2^17) come from status entries: an enemy
+  carries one while a status carrying it is on it.
+- **Shared marks** (2^18 to 2^29) come from the enemy itself, read when
+  the query runs, never stored and never saved:
+
+| Mark | Carried while |
+| --- | --- |
+| HELD | rooted or stunned (`rootUntil` or `stunUntil` past the current tick) |
+| STUNNED | stunned |
+| FROZEN | never yet: no step freezes |
+| LOW | health at or below `rules.lowHpBp` (2000: 20%) of its maximum; `hp x 10000 <= maxHp x lowHpBp`, below 2^53 at any health |
+| CASTING | casting |
+| MELEE | its attack range is 0 |
+| BOSS | it is a boss |
+| WALKING | moving: not held, not casting, with speed left after its slow, and short of where it stops (its stop distance, or its reach of the source of a taunt that holds it) |
+| CASTER | its spec has a cast |
+| UNDEAD, DEMON | its spec's creature type |
+| UNHOLY | Undead or Demon |
+
+- CASTER, UNDEAD, DEMON and UNHOLY are compiled into each enemy spec's
+  `marks`; the other creature types give none.
+- A status never carries a shared mark, so a hit with a shared `vsMark`
+  spends no charge.
+- Boss rule: none of its own, but a boss is never rooted or stunned, so it
+  is never HELD or STUNNED, and a slow on it is halved, so it keeps
+  WALKING.
+
+### Area filters
+
+An Area or a Field may carry one `sel` stage. Its filter and parameter
+choose who the act hits; its score is not read, and it names no buff.
+
+- An Area waits while no enemy in its area passes. A filtered Field waits
+  while no live enemy passes; an unfiltered one fires while any enemy
+  lives.
+- An Area's `minRange` drops the enemies closer than that to its centre.
+- The crowd gates count through the same filter (see Gates).
+- Ring of Frost (Lacks its freeze) catches each enemy once; Void
+  Tendrils (No mark Boss) never roots the boss.
+- No boss rule beyond the filter.
 
 ## Damage pipeline
 
@@ -220,8 +289,9 @@ target; `Effect.strike` applies it to each target. Each stage floors:
 2. Damage modifiers that match the ability's tags and school. Against a
    boss, an ultimate's buff and rank boost count only in part (see
    Ultimates).
-3. Target bonuses: `vsBp` against a target with the `vsMark` mark, the
-   elite-and-boss bonus.
+3. Target bonuses: `vsBp` against a target with the `vsMark` mark (a
+   shared mark counts: `vsMark` LOW is an execute), the elite-and-boss
+   bonus.
 4. Crit: 5% base chance plus modifiers, x1.5 plus modifiers.
 5. Boss scale: a screen-wide hit (the Field act, which always carries the
    field tag) or an ultimate's hit (the ultimate tag) deals 25% to a boss.
@@ -247,8 +317,8 @@ Each entity has 6 status entries: spec, end tick, next tick, value.
   new value, same tick phase. No event.
 - Otherwise it takes the first empty entry, or evicts the entry that ends
   first (ties: the lower entry).
-- A status can carry mark bits (Flame Shock and Frost Shock both carry the
-  flame mark that Lava Burst reads).
+- A status can carry class-local mark bits (Flame Shock and Frost Shock
+  both carry the flame mark that Lava Burst reads).
 - `stDue` on each entity is the next tick one of its statuses ticks or
   ends; an entity with nothing due costs one compare per tick.
 - A damage-over-time status ticks every `period` ticks from its application
@@ -342,8 +412,8 @@ healer and the elite caster Humanoids.
 ## Triggers
 
 A trigger listens to one event, optionally only for abilities with a tag,
-one ability, or (for damage-over-time ticks) one status, and runs one
-effect.
+one ability, (for damage-over-time ticks) one status, a target's mark or
+a school, and runs one effect.
 
 | Event | When |
 | --- | --- |
@@ -381,6 +451,18 @@ effect.
   totem runs it (Totemic Recall, on a Fire totem).
 - A trigger can name a keep buff (`buff`): it runs only while that buff
   is up (Maelstrom Rage, during Rage of the Farseer).
+- A trigger can name a mark (`mark`, one bit, shared marks included): it
+  is queued only when the event aims at an enemy carrying that mark when
+  the event happens (Overpower on a Rended target). The kill's target is
+  read as it died. Hit, crit, kill, cast, tick and hit-taken events take
+  one; a wave start and an expiry, which aim at no enemy, do not. A cast
+  aimed at nobody (an area, a field, a buff) never matches.
+- A trigger can name a school (`school`, 1 to 7): it hears only events of
+  that school, the causing ability's, or for a tick the ticking status's
+  (Shadow Weaving on Shadow hits). Hit, crit, kill, cast and tick events
+  take one.
+- Both are filters on the event, checked when it is queued: a failed one
+  draws nothing. No boss rule.
 - A later firing joins the delayed actions, like an echo, and goes with
   its ability row the same way. It fires as an echo: a `noEcho` trigger
   ignores it and an `onlyEcho` one hears it.
@@ -526,11 +608,18 @@ cards' and those of live totems.
 The compiler rejects content that could never work or would break the
 invariants:
 
-- A tag filter (modifier tag, trigger tag, `consumeTag`), a Mark stage's
-  parameter and `vsMark` each name a single bit, 2^0 to 2^29; a `tags`
-  field is below 2^30. A status carries class-local marks only (below
-  2^18). A Lacks stage names a status and a Mark stage names a mark (see
+- A tag filter (modifier tag, trigger tag, `consumeTag`), a Mark or No
+  mark stage's parameter, a trigger's `mark` and `vsMark` each name a
+  single bit, 2^0 to 2^29; a `tags` field is below 2^30. A status carries
+  class-local marks only (below 2^18). A Lacks stage names a status and a
+  Mark or No mark stage names a mark (see
   [classes.md](classes.md#tags-and-marks)).
+- A stage's filter is 0 to 4 and its score 1 to 8; a stage's `buff` is a
+  known buff. A Marks score needs a Mark filter on a class-local mark. An
+  Area or a Field has one stage at most, with no buff, and needs no score.
+- A trigger's `mark` needs an event aimed at an enemy (not a wave start or
+  an expiry); its `school` (0 to 7) an event with an ability or a status
+  (not a hit taken, a wave start or an expiry).
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
@@ -733,7 +822,8 @@ Crits and trigger chances draw from their own streams (CRIT, PROC),
 separate from the spawn streams, so the build never changes which enemies
 a wave sends, and a crit never shifts a proc. Card offers draw from DRAFT,
 one substream per draft, so the offers of a draft do not depend on how
-many draws earlier drafts made. PICK is reserved. A roll draws only when
+many draws earlier drafts made. A Random selector stage draws from PICK,
+once per pick among two or more enemies. A roll draws only when
 its chance is strictly between 0 and 100%: a forced or impossible roll
 leaves its stream untouched.
 
@@ -800,6 +890,5 @@ In build order, for the Shaman first:
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: cast bars and channels, shared gates (global cooldown,
    finishers), ground zones, shields, knockback and pull, damage
-   mirroring, creature-type rules, the shared marks (`Defs.MARK_HELD`
-   down to `Defs.MARK_UNHOLY`), and the low-health and block shares
-   (`rules.lowHpBp`, `rules.blockBp`).
+   mirroring, the frozen mark (`Defs.MARK_FROZEN`), and the block share
+   (`rules.blockBp`).

@@ -183,7 +183,10 @@ local function compileAbility(spec, t)
     -- fires only in this row's place.
     orElse = refIndex(spec.abilityIndex, opt(t, "orElse", 0, MAX_ID, 0), "ability"),
     gated = 0, areaCrowd = 0,
-    selN = 0, selFilter = {}, selScore = {}, selParam = {},
+    selN = 0, selFilter = {}, selScore = {}, selParam = {}, selBuff = {},
+    -- An Area's or a Field's one stage: the filter its targets and its
+    -- crowd count pass (Any for every other act).
+    areaFilter = Defs.F_ANY, areaParam = 0,
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
   if as.buffLeft > 0 and as.noBuff == 0 then error("a buff window needs a buff to wait on", 0) end
@@ -223,21 +226,40 @@ local function compileAbility(spec, t)
     error("a targeted ability needs a selector", 0)
   end
   if n > 3 then error("at most three selector stages", 0) end
+  -- An Area or a Field takes one stage, as a filter: no score is read and
+  -- no buff skips it.
+  local area = as.act == Defs.ACT_AREA or as.act == Defs.ACT_FIELD
+  if area and n > 1 then error("an area has one filter stage at most", 0) end
   for k = 1, n do
     local stage = t.sel[k]
-    local filter = need(stage, "filter", Defs.F_ANY, Defs.F_MARK)
+    local filter = need(stage, "filter", Defs.F_ANY, Defs.FILTERS)
+    local marked = filter == Defs.F_MARK or filter == Defs.F_NOMARK
     -- A status id, or a mark bit.
-    local param = opt(stage, "param", 0, filter == Defs.F_MARK and Defs.BIT_TOP or MAX_ID, 0)
+    local param = opt(stage, "param", 0, marked and Defs.BIT_TOP or MAX_ID, 0)
     if filter == Defs.F_LACKS then
       if param == 0 then error("a lacks stage needs a status", 0) end
       param = statusIndex(spec, param)
-    elseif filter == Defs.F_MARK then
+    elseif marked then
       if param == 0 then error("a mark stage needs a mark", 0) end
       oneBit(param, "a mark stage's mark")
     end
+    local score
+    if area then
+      score = opt(stage, "score", Defs.S_NEAREST, Defs.SCORES, Defs.S_NEAREST)
+    else
+      score = need(stage, "score", Defs.S_NEAREST, Defs.SCORES)
+    end
+    -- Marks counts the status entries that carry a class-local mark.
+    if score == Defs.S_MARKS and (filter ~= Defs.F_MARK or param > Defs.MARK_LOCAL_MAX) then
+      error("a marks score needs a mark stage on a class-local mark", 0)
+    end
+    local buff = refIndex(spec.buffIndex, opt(stage, "buff", 0, MAX_ID, 0), "buff")
+    if area and buff > 0 then error("an area's filter stage names no buff", 0) end
     as.selFilter[k] = filter
-    as.selScore[k] = need(stage, "score", Defs.S_NEAREST, Defs.S_HPMAX)
+    as.selScore[k] = score
     as.selParam[k] = param
+    as.selBuff[k] = buff
+    if area then as.areaFilter, as.areaParam = filter, param end
   end
   as.selN = n
   return as
@@ -324,6 +346,10 @@ local function compileTrigger(spec, t)
     onlyEcho = opt(t, "onlyEcho", 0, 1, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
     buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
+    -- An enemy target that carries this mark bit; the causing ability's
+    -- school, or the ticking status's (0: any).
+    mark = oneBit(opt(t, "mark", 0, Defs.BIT_TOP, 0), "a trigger mark"),
+    school = opt(t, "school", 0, 7, 0),
     effect = need(t, "effect", 1, Defs.EFFECTS),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
@@ -332,6 +358,12 @@ local function compileTrigger(spec, t)
   if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e, on = g.effect, g.on
+  if g.mark > 0 and (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
+    error("a mark filter needs an enemy target", 0)
+  end
+  if g.school > 0 and (on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
+    error("a school filter needs an ability or a status", 0)
+  end
   -- A status tick, a hit taken, a wave start and an expiry come from no
   -- ability row: never an echo, and nothing to echo or repeat.
   local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
@@ -923,8 +955,9 @@ function Sim.compile(content)
   spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)
   -- Tree points a run may spend per keystone level (0: no cap).
   spec.pointsPerLevel = opt(rules, "pointsPerLevel", 0, 100, 0)
-  -- The health share (bp) at or below which an enemy counts as low, and
-  -- the share (bp) of a blocked hit that lands. No step reads them yet.
+  -- The health share (bp) at or below which an enemy carries the low
+  -- mark, and the share (bp) of a blocked hit that lands (nothing reads
+  -- this one yet).
   spec.lowHpBp = opt(rules, "lowHpBp", 0, 10000, 2000)
   spec.blockBp = opt(rules, "blockBp", 0, 10000, 5000)
   spec.rarityWeight = {}
@@ -1109,6 +1142,13 @@ function Sim.compile(content)
       error("a summoner and only a summoner names an enemy and a count", 0)
     end
     if es.range > reach then error("an enemy outranges the tower", 0) end
+    -- The shared marks its spec gives it: Undead or Demon (both Unholy),
+    -- and Caster for any cast.
+    local marks = 0
+    if es.creature == Defs.CREATURE_UNDEAD then marks = Defs.MARK_UNDEAD + Defs.MARK_UNHOLY end
+    if es.creature == Defs.CREATURE_DEMON then marks = Defs.MARK_DEMON + Defs.MARK_UNHOLY end
+    if es.castKind > 0 then marks = marks + Defs.MARK_CASTER end
+    es.marks = marks
     spec.enemies[i] = es
   end
   -- A summoner calls an enemy that neither summons nor is a boss.

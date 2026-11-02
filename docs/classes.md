@@ -162,10 +162,10 @@ Both tools take a class key and read the class's test options.
 
 - the rules (`Content.shared.rules`), including `pointsPerLevel`, which
   the Keep reads from whichever class runs, and the thresholds every
-  class is to share: `lowHpBp` (2000, the health share at or below which
-  an enemy counts as low) and `blockBp` (5000, the share of a blocked hit
-  that still lands). Compile checks both are 0 to 10000; no step reads
-  them yet;
+  class shares: `lowHpBp` (2000, the health share at or below which an
+  enemy carries the LOW mark, for every class's executes) and `blockBp`
+  (5000, the share of a blocked hit that still lands; nothing reads it
+  yet). Compile checks both are 0 to 10000;
 - the enemy roster (kinds 40-49), each enemy with its creature type (see
   [effects.md](effects.md#enemy-casts)), and its waves;
 - the ten neutral cards and the buff one of them grants (buff id 6);
@@ -231,8 +231,9 @@ set twice.
 ## Tags and marks
 
 Tags and marks are bits 2^0 to 2^29. A `tags` field is a sum of them
-(below 2^30); a filter (a modifier's tag, a trigger's tag, `consumeTag`,
-`rankTag`, `cdTag`, a card's `needs`, `vsMark`, a Mark stage) names one.
+(below 2^30); a filter (a modifier's tag, a trigger's tag or mark,
+`consumeTag`, `rankTag`, `cdTag`, a card's `needs`, `vsMark`, a Mark or
+No mark stage) names one.
 
 - **Shared tags**, bits 2^0 to 2^11, mean the same in every class: SPELL,
   MELEE, TOTEM, ULT, PERIODIC, FIELD, SWING, PET and PLACE. The engine,
@@ -245,10 +246,12 @@ Tags and marks are bits 2^0 to 2^29. A `tags` field is a sum of them
 - **Class-local marks**, bits 2^0 to 2^17: a status carries only these
   (`Defs.MARK_LOCAL_MAX`). Each class numbers its own from 2^0; the
   Shaman's are FLAME and STORM.
-- **Shared marks**, bits 2^18 to 2^29, are reserved for marks the engine
-  will read from an enemy's state or creature type (`Defs.MARK_HELD` down
-  to `Defs.MARK_UNHOLY`). No status may carry them, and no step reads
-  them yet: a filter on one matches no enemy.
+- **Shared marks**, bits 2^18 to 2^29 (`Defs.MARK_HELD` down to
+  `Defs.MARK_UNHOLY`), mean the same in every class: the engine reads
+  them from an enemy's state (held, stunned, low, casting, walking), its
+  attack range (melee), its flags (boss) and its spec (caster, Undead,
+  Demon, Unholy); see [effects.md](effects.md#marks). No status may carry
+  them. FROZEN is reserved: no enemy carries it yet.
 
 ## Capacity
 

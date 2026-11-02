@@ -5,7 +5,8 @@ local addonName, ns = ...
 -- A combat event never runs a trigger inline: each matching trigger is
 -- queued, and the queue is drained first in, first out after the action
 -- that caused it. A trigger with a buff listens only while that keep buff
--- is active. Chance rolls draw on the PROC stream at drain time, in
+-- is active, one with a mark only to events aimed at an enemy carrying
+-- it, one with a school only to that school's events. Chance rolls draw on the PROC stream at drain time, in
 -- queue order, only when the chance is uncertain. Actions a trigger causes
 -- carry its depth; triggers stop at Defs.TRIGGER_DEPTH. A trigger marked
 -- noEcho ignores echoes and extra attacks, so a Windfury swing cannot
@@ -22,6 +23,7 @@ local Rng = Sim.Rng
 local World = Sim.World
 local Defs = Sim.Defs
 local Buff = Sim.Buff
+local Target = Sim.Target
 local hasBit = Int.hasBit
 
 local Trigger = {}
@@ -50,6 +52,8 @@ local function addTriggers(cache, specs, list, n, picks, extra)
     trig.onlyEcho[k] = t.onlyEcho
     trig.elem[k] = t.elem
     trig.buff[k] = t.buff
+    trig.mark[k] = t.mark
+    trig.school[k] = t.school
   end
 end
 
@@ -99,7 +103,9 @@ end
 -- Queues every trigger listening to event on. row is the ability row that
 -- caused it (0 for a status tick, a hit taken, a wave start or an expiry);
 -- p is the status spec for a damage-over-time tick; tgt is the entity the
--- effect aims at (0: none): for an expiry, the ally whose life ran out.
+-- effect aims at (0: none): for an expiry, the ally whose life ran out. A
+-- trigger's school is the causing row's, or the ticking status's; its mark
+-- needs an enemy target that carries it.
 function Trigger.emit(world, on, row, p, tgt)
   local cache = world.cache
   local trig = cache.trig
@@ -107,10 +113,13 @@ function Trigger.emit(world, on, row, p, tgt)
   local depth = cache.depth
   if depth >= Defs.TRIGGER_DEPTH then return end
   local echo = cache.echo
-  local tags, a = 0, 0
+  local tags, a, school = 0, 0, 0
   if row > 0 then
     a = world.abl.spec[row]
-    tags = world.spec.abilities[a].tags
+    local as = world.spec.abilities[a]
+    tags, school = as.tags, as.school
+  elseif p > 0 then
+    school = world.spec.statuses[p].school
   end
   local q = cache.trq
   local elem = 0
@@ -123,7 +132,10 @@ function Trigger.emit(world, on, row, p, tgt)
       and (trig.noEcho[i] == 0 or echo == 0)
       and (trig.onlyEcho[i] == 0 or echo ~= 0)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
+      and (trig.school[i] == 0 or trig.school[i] == school)
       and (trig.buff[i] == 0 or Buff.active(world, trig.buff[i]))
+      and (trig.mark[i] == 0 or (tgt > 0 and world.ent.team[tgt] == World.TEAM_ENEMY
+        and Target.hasMark(world, tgt, trig.mark[i])))
       and q.n < World.TRQ_MAX then
       local k = q.head + q.n
       if k > World.TRQ_MAX then k = k - World.TRQ_MAX end

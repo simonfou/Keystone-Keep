@@ -86,8 +86,9 @@ local function crowdIn(world, as, list, n)
 end
 
 -- Whether the gates of as let it fire now from (x, y): its buffs, the
--- tower's health and the crowd within crowdRadius. Without an elite gate
--- the count stops at one past what the gates can tell apart.
+-- tower's health and the crowd within crowdRadius, counted through the
+-- row's area filter (every enemy for a row without one). Without an elite
+-- gate the count stops at one past what the gates can tell apart.
 local function gatesPass(world, as, x, y)
   if as.needBuff > 0 and not Buff.up(world, as.needBuff) then return false end
   if as.noBuff > 0 and Buff.left(world, as.noBuff) > as.buffLeft then return false end
@@ -100,7 +101,7 @@ local function gatesPass(world, as, x, y)
     if as.maxTargets + 1 > cap then cap = as.maxTargets + 1 end
     if as.crowdElite == 1 then cap = World.MAX_ENT end
     local out = world.cache.sel
-    local n = Target.within(world, x, y, as.crowdRadius, cap, Defs.F_ANY, 0, out)
+    local n = Target.within(world, x, y, as.crowdRadius, cap, as.areaFilter, as.areaParam, out)
     return crowdIn(world, as, out, n)
   end
   return true
@@ -237,9 +238,10 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
 end
 
 -- Every enemy within the radius of the owner, of the live totem of the
--- ability's origin element, or of the entity a trigger aimed it at; past
--- the cap, the nearest ones. Waits while nobody is in the area or the
--- totem or target is missing.
+-- ability's origin element, or of the entity a trigger aimed it at, that
+-- passes the area filter and stands at least minRange from the centre;
+-- past the cap, the nearest ones. Waits while nobody in the area passes,
+-- or the totem or target is missing.
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
   if as.origin == Defs.ORIGIN_TARGET then
     if tgt == 0 then return false, 0 end
@@ -251,7 +253,8 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   end
   local out = world.cache.sel
   local radius = radiusOf(world, as, as.radius)
-  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, as.areaFilter, as.areaParam, out)
+  if as.minRange > 0 then n = Target.dropNear(world, out, n, ox, oy, as.minRange) end
   if n == 0 then return false, 0 end
   if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
   if n > as.cap then n = Target.keepNearest(world, out, n, ox, oy, as.cap) end
@@ -261,13 +264,30 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   return true, 0
 end
 
--- Every live enemy, in spawn order.
+-- Every live enemy, in spawn order. With an area filter, those that pass
+-- it, and the field waits while none does.
 local function fireField(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
   local ent = world.ent
+  local order, alive, team = ent.order, ent.alive, ent.team
+  if as.areaFilter ~= Defs.F_ANY then
+    local out, n = world.cache.sel, 0
+    local filter, param = as.areaFilter, as.areaParam
+    for i = 1, ent.orderN do
+      local s = order[i]
+      if alive[s] and team[s] == World.TEAM_ENEMY and Target.passes(world, s, filter, param) then
+        n = n + 1
+        out[n] = s
+      end
+    end
+    if n == 0 then return false, 0 end
+    local ctx = Effect.prepare(world, r, power)
+    World.pushEvent(world, "area", ent.id[o], as.id, ox, oy, 0)
+    for i = 1, n do Effect.strike(world, ctx, out[i]) end
+    return true, 0
+  end
   local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", ent.id[o], as.id, ox, oy, 0)
-  local order, alive, team = ent.order, ent.alive, ent.team
   for i = 1, ent.orderN do
     local s = order[i]
     if alive[s] and team[s] == World.TEAM_ENEMY then Effect.strike(world, ctx, s) end

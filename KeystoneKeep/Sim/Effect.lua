@@ -28,6 +28,7 @@ Sim.Effect = Effect
 
 local BP = Defs.BP
 local CAP = Defs.DAMAGE_CAP
+local MARK_LOCAL_MAX = Defs.MARK_LOCAL_MAX
 
 local function capped(v)
   if v > CAP then return CAP end
@@ -161,9 +162,10 @@ function Effect.prepare(world, r, power)
   return ctx
 end
 
--- A hit that got the bonus of mark bits spends one charge of the first
--- status entry carrying them that has charges; the entry ends with its
--- last charge (a status event with the current tick as its end).
+-- A hit that got the bonus of a class-local mark bit spends one charge of
+-- the first status entry carrying it that has charges; the entry ends with
+-- its last charge (a status event with the current tick as its end). A
+-- shared mark is no status, so nothing spends it.
 local function spendMark(world, tgt, bits)
   local st = world.st
   local stSpec, stValue = st.spec, st.value
@@ -208,9 +210,10 @@ local function hit(world, ctx, tgt)
     amount, critChance, critMult, vsElite = ctx.bossBase, ctx.bossCrit, ctx.bossCritMult, ctx.bossVsElite
   end
   local amp = 0
-  if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then
+  local vsMark = ctx.vsMark
+  if vsMark > 0 and Target.hasMark(world, tgt, vsMark) then
     amp = amp + ctx.vsBp
-    spendMark(world, tgt, ctx.vsMark)
+    if vsMark <= MARK_LOCAL_MAX then spendMark(world, tgt, vsMark) end
   end
   if flags > 0 and vsElite ~= 0 then amp = amp + vsElite end
   if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end

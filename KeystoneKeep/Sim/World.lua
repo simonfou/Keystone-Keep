@@ -173,7 +173,7 @@ function World.newCache(spec)
   local MAX = World.MAX_ENT
   return {
     dirty = true,
-    hCrit = 0, hProc = 0,
+    hCrit = 0, hProc = 0, hPick = 0,
     -- Enemy health and damage at the run's keystone level, in bp, and the
     -- live bosses.
     enemyBp = 10000, bossN = 0,
@@ -187,6 +187,8 @@ function World.newCache(spec)
     standIn = filled(World.ABL_MAX, 0),
     sel = filled(MAX, 0),
     chain = filled(16, 0),
+    -- Per grid cell, a count a Dense stage fills and clears again.
+    cellN = filled(World.GRID_N * World.GRID_N, 0),
     -- Wards and pets in spawn order (dead ones until compact).
     allyN = 0, ally = filled(MAX, 0),
     -- Per slot, tick + 1 of the last tick whose enemy phase it ran: control
@@ -214,7 +216,7 @@ function World.newCache(spec)
       n = 0, g = filled(World.TRIG_MAX, 0), on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),
       ability = filled(World.TRIG_MAX, 0), status = filled(World.TRIG_MAX, 0),
       noEcho = filled(World.TRIG_MAX, 0), onlyEcho = filled(World.TRIG_MAX, 0), elem = filled(World.TRIG_MAX, 0),
-      buff = filled(World.TRIG_MAX, 0),
+      buff = filled(World.TRIG_MAX, 0), mark = filled(World.TRIG_MAX, 0), school = filled(World.TRIG_MAX, 0),
     },
     trq = {
       head = 1, n = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),
