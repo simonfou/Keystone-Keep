@@ -54,3 +54,19 @@ inside the addon.
   pick limits, tag needs and exclusions; Rank cards for owned spells; totem
   cards that replace the totem of their element and keep its rank; card
   modifiers and trigger chances that stack per pick.
+- The Shaman: its kit (Lightning Bolt and Earth Shock), 34 class cards
+  across Elemental, Enhancement and Restoration, 10 neutral cards, three
+  ultimates (Chain Lightning, Rage of the Farseer, Call of the Elements) and
+  Stoneclaw Totem as the placeable, with their names and card faces in the
+  locale table. New primitives for them: splash hits, marks
+  with charges, timed talents, cooldown overrides, buff and totem duration
+  modifiers, max health and range-share modifiers, totem expiry triggers and
+  wave-start triggers.
+- Enemies, waves and keystone levels (simulation rules 6): a roster of
+  swarmers, runners, bruisers, archers, casters, healers, elites, an elite
+  caster, a mini-boss and a boss, the last two calling adds as they walk;
+  20 waves of 30 s with a scale per wave; keystone levels that add 10% enemy
+  health, damage and cast power each, compounding; the boss wave won once
+  the boss dies; a draft after the mini-boss wave that opens on a Rare or
+  better card. `tools/balance.lua` plays scripted pickers headless and
+  reports win rates per keystone level.

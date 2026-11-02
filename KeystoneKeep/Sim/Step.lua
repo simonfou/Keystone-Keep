@@ -77,12 +77,24 @@ local function runSchedule(world)
     while left[g] > 0 and nextAt[g] <= tick do
       local h = Rng.find(world, Rng.SPAWN, spec.groupWave[g])
       local dir = Rng.below(world, h, 256)
-      World.spawnEnemy(world, spec.groupEnemy[g], dir)
+      World.spawnEnemy(world, spec.groupEnemy[g], dir, nil, spec.waveScale[spec.groupWave[g]])
       left[g] = left[g] - 1
       nextAt[g] = nextAt[g] + spec.groupEvery[g]
       sched.remaining = sched.remaining - 1
     end
   end
+end
+
+-- Whether the run is won: every enemy spawned and dead, or, with a boss in
+-- the last wave, that wave's bosses all spawned and dead.
+local function won(world)
+  local spec, sched = world.spec, world.sched
+  if sched.remaining == 0 and world.enemyCount == 0 then return true end
+  if spec.bossGroupN == 0 or world.cache.bossN > 0 then return false end
+  for i = 1, spec.bossGroupN do
+    if sched.left[spec.bossGroups[i]] > 0 then return false end
+  end
+  return true
 end
 
 -- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
@@ -107,9 +119,7 @@ function Step.run(world)
   if world.status == "running" then Buff.run(world) end
   if world.status == "running" then Ally.run(world) end
   World.compact(world)
-  if world.status == "running" and world.sched.remaining == 0 and world.enemyCount == 0 then
-    world.status = "won"
-  end
+  if world.status == "running" and won(world) then world.status = "won" end
   world.tick = world.tick + 1
   if world.status == "running" then Draft.waveEnd(world) end
 end

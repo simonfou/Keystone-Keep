@@ -186,9 +186,10 @@ same way.
 
 ## Enemy casts
 
-An enemy with a cast kind casts once in position, when its cast cooldown is
-over and it is not locked out; its cast cooldown counts down every tick it
-is not casting or stunned.
+An enemy with a cast kind starts a cast when its cast cooldown is over and
+it is not locked out: a summoner wherever it stands, instead of moving, any
+other caster once in position, instead of attacking. Its cast cooldown
+counts down every tick it is not casting or stunned, from 0 at its spawn.
 
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
@@ -201,7 +202,29 @@ is not casting or stunned.
   within `castRange` (the healer included; ties: lower id), up to its
   maximum. A healer starts a cast only while someone in range is hurt and
   attacks otherwise.
+- **Summon**: calls `castCount` enemies of the `castEnemy` kind on the
+  rays 4, -4, 8, -8 ... steps (of 256 around the tower) beside the
+  caster's, at the caster's distance from the tower (at most the spawn
+  distance), with the current wave's scale. A summoner calls neither a
+  summoner nor a boss.
+- Bolts and heals scale with the keystone level like enemy damage.
 - Enemy actions walk the spawn-order list and never read the grid.
+
+## Waves, keystone levels and the end of a run
+
+- A wave starts at its `at` tick; each group spawns `count` enemies every
+  `every` ticks from `delay` after the start, on rays drawn from the spawn
+  stream. Survivors carry over into the next wave.
+- Keystone level k multiplies enemy health, damage and cast power by
+  (1 + `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
+  product rounded down at each level, and capped at x100. A wave's `scale`
+  (bp, 100% by default) multiplies its own enemies and the adds summoned
+  during it on top of that, under the same cap. Health is at least 1 and
+  at most 1,000,000,000; damage rounds down.
+- The run is lost when the tower dies. It is won when every scheduled
+  enemy has spawned and none is left, or, when the last wave has boss
+  groups, once those have all spawned and no boss stands: the adds left
+  standing then do not count.
 
 ## Triggers
 
@@ -389,6 +412,11 @@ invariants:
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
 - A pet's `reach` is within the range of each of its ranged abilities.
+- A summoner, and only a summoner, names an enemy kind and a count (at
+  most 10); it needs a cast time and a cast cooldown but no power. The
+  enemy it calls exists and is neither a summoner nor a boss. A wave's
+  scale is 1 to 100000 bp; `keystoneBp` at most 10000.
+- The rare draft comes after a wave other than the last.
 - A Spell card adds abilities or a totem, not both, and is picked once;
   only a Spell card adds a totem or starts a run. A Talent's own
   abilities are passive or timed (a Buff or Summon act on its own
@@ -451,6 +479,10 @@ then.
   whose `needs` tag the tower or an owned card has; any card only once the
   card its `needsCard` names is owned; never a card that an owned card
   excludes (exclusions go both ways).
+- The draft after wave `rareDraft` (none by default) draws its first
+  offer among the Rare and Epic candidates while any is eligible; a Rank
+  card counts as Common. Its other offers, and every other draft, draw as
+  above.
 - Skip restores `skipHealBp` (3%) of the tower's health, never past its
   maximum.
 

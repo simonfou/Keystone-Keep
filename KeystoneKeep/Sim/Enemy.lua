@@ -5,13 +5,17 @@ local addonName, ns = ...
 -- that taunted it. A stunned enemy does nothing; a rooted one cannot move
 -- but still attacks once in place; a slow scales its speed.
 --
--- A caster in position starts a cast instead of attacking when its cast
--- cooldown is over and it is not locked out. While it casts it neither
+-- A caster starts a cast when its cast cooldown is over and it is not
+-- locked out: a summoner wherever it stands, instead of moving, any other
+-- caster once in position, instead of attacking. While it casts it neither
 -- moves nor attacks; the cast resolves castTicks later unless something
 -- cancels it (Effect.interruptCast). A bolt hits the caster's target; a
 -- heal restores the most hurt enemy within castRange, and a healer with
--- nobody hurt in range attacks instead. Enemy actions never read the grid;
--- a move marks it stale for the keep's queries in the same phase.
+-- nobody hurt in range attacks instead; a summon calls castCount enemies
+-- of its castEnemy kind on the rays beside the caster's, at its distance
+-- from the tower and at the current wave's scale. Bolts and heals scale
+-- with the keystone level like enemy damage. Enemy actions never read the
+-- grid; a move marks it stale for the keep's queries in the same phase.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -54,6 +58,20 @@ local function resolveCast(world, s, es, tg, stopD)
   local ent = world.ent
   ent.castEnd[s] = 0
   ent.castCd[s] = es.castEvery
+  if es.castKind == Defs.CAST_SUMMON then
+    World.pushEvent(world, "cast", ent.id[s], 0, ent.x[s], ent.y[s], es.castKind)
+    local t = world.towerSlot
+    local dx, dy = ent.x[s] - ent.x[t], ent.y[s] - ent.y[t]
+    local d = Int.clamp(Int.isqrt(dx * dx + dy * dy), 0, world.spec.spawnDist)
+    -- Rays 4, -4, 8, -8 ... away from the caster's.
+    for k = 1, es.castCount do
+      local off = 4 * floorDiv(k + 1, 2)
+      if Int.floorMod(k, 2) == 0 then off = -off end
+      World.spawnEnemy(world, es.castEnemy, Int.floorMod(ent.dir[s] + off, 256), d, world.spec.waveScale[world.wave])
+    end
+    return false
+  end
+  local power = bp(es.castPower, world.cache.enemyBp)
   if es.castKind == Defs.CAST_BOLT then
     local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
     if Int.isqrt(dx * dx + dy * dy) > stopD + World.SUB then
@@ -61,13 +79,13 @@ local function resolveCast(world, s, es, tg, stopD)
       return false
     end
     World.pushEvent(world, "cast", ent.id[s], ent.id[tg], ent.x[s], ent.y[s], es.castKind)
-    return Effect.damage(world, s, tg, es.castPower, 0) and tg == world.towerSlot
+    return Effect.damage(world, s, tg, power, 0) and tg == world.towerSlot
   end
   local h = mostHurt(world, s, es.castRange)
   if h > 0 then
     World.pushEvent(world, "cast", ent.id[s], ent.id[h], ent.x[s], ent.y[s], es.castKind)
     local before = ent.hp[h]
-    local hp = before + es.castPower
+    local hp = before + power
     if hp > ent.maxHp[h] then hp = ent.maxHp[h] end
     ent.hp[h] = hp
     World.pushEvent(world, "heal", ent.id[s], ent.id[h], ent.x[h], ent.y[h], hp - before)
@@ -118,47 +136,52 @@ function Enemy.act(world)
           end
         end
         local ce = castEnd[slot]
+        local es = specs[ent.spec[slot]]
         if ce > 0 then
-          if ce <= tick and resolveCast(world, slot, specs[ent.spec[slot]], tg, stopD) then return end
+          if ce <= tick and resolveCast(world, slot, es, tg, stopD) then return end
         else
           if castCd[slot] > 0 then castCd[slot] = castCd[slot] - 1 end
-          local sp = 0
-          if rootUntil[slot] <= tick then
-            sp = speed[slot]
-            if slowUntil[slot] > tick then sp = bp(sp, Defs.BP - slowBp[slot]) end
-          end
-          local d = dist[slot]
-          if sp > 0 then grid.stale = true end
-          if seek[slot] == 1 then
-            d = World.seek(ent, slot, ex[tg], ey[tg], stopD, sp)
-            dist[slot] = d
-          elseif d > stopD and sp > 0 then
-            d = d - sp
-            if d < stopD then d = stopD end
-            dist[slot] = d
-            local k = dir[slot] + 1
-            ex[slot] = tx + floorDiv(UX[k] * d, UNIT)
-            ey[slot] = ty + floorDiv(UY[k] * d, UNIT)
-          end
-          if d <= stopD then
-            local es = specs[ent.spec[slot]]
-            if startsCast(world, slot, es, tick) then
-              castEnd[slot] = tick + es.castTicks
-              World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
-            else
-              local c = cd[slot]
-              if c > 0 then
-                cd[slot] = c - 1
+          if es.castKind == Defs.CAST_SUMMON and startsCast(world, slot, es, tick) then
+            castEnd[slot] = tick + es.castTicks
+            World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
+          else
+            local sp = 0
+            if rootUntil[slot] <= tick then
+              sp = speed[slot]
+              if slowUntil[slot] > tick then sp = bp(sp, Defs.BP - slowBp[slot]) end
+            end
+            local d = dist[slot]
+            if sp > 0 then grid.stale = true end
+            if seek[slot] == 1 then
+              d = World.seek(ent, slot, ex[tg], ey[tg], stopD, sp)
+              dist[slot] = d
+            elseif d > stopD and sp > 0 then
+              d = d - sp
+              if d < stopD then d = stopD end
+              dist[slot] = d
+              local k = dir[slot] + 1
+              ex[slot] = tx + floorDiv(UX[k] * d, UNIT)
+              ey[slot] = ty + floorDiv(UY[k] * d, UNIT)
+            end
+            if d <= stopD then
+              if startsCast(world, slot, es, tick) then
+                castEnd[slot] = tick + es.castTicks
+                World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
               else
-                local melee = ent.range[slot] == 0
-                if not melee then
-                  World.pushEvent(world, "shot", ent.id[slot], ent.id[tg], ex[slot], ey[slot], 0)
-                end
-                cd[slot] = ent.cooldown[slot] - 1
-                if Effect.damage(world, slot, tg, ent.damage[slot], 0) and tg == t then return end
-                if melee and tg == t then
-                  Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot)
-                  Trigger.drain(world)
+                local c = cd[slot]
+                if c > 0 then
+                  cd[slot] = c - 1
+                else
+                  local melee = ent.range[slot] == 0
+                  if not melee then
+                    World.pushEvent(world, "shot", ent.id[slot], ent.id[tg], ex[slot], ey[slot], 0)
+                  end
+                  cd[slot] = ent.cooldown[slot] - 1
+                  if Effect.damage(world, slot, tg, ent.damage[slot], 0) and tg == t then return end
+                  if melee and tg == t then
+                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot)
+                    Trigger.drain(world)
+                  end
                 end
               end
             end

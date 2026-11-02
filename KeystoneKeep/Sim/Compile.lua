@@ -601,6 +601,11 @@ function Sim.compile(content)
   spec.offers = opt(rules, "offers", 1, World.OFFER_MAX, 3)
   spec.skipHealBp = opt(rules, "skipHealBp", 0, 10000, 300)
   spec.familyWeight = opt(rules, "familyWeight", 1, 10, 3)
+  -- Enemy health and damage per keystone level above 1, compounding.
+  spec.keystoneBp = opt(rules, "keystoneBp", 0, 10000, 1000)
+  -- The draft (after that wave; 0: none) whose first offer is Rare or
+  -- better when the pool has one.
+  spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
   for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end
@@ -721,18 +726,40 @@ function Sim.compile(content)
       cooldown = need(e, "cooldown", 1, 100000),
       range = need(e, "range", 0, 140) * SUB,
       flags = opt(e, "flags", 0, Defs.FLAG_ELITE + Defs.FLAG_BOSS, 0),
-      castKind = opt(e, "castKind", 0, Defs.CAST_HEAL, 0),
+      castKind = opt(e, "castKind", 0, Defs.CAST_SUMMON, 0),
       castTicks = opt(e, "castTicks", 0, 100000, 0),
       castEvery = opt(e, "castEvery", 0, 100000, 0),
       castPower = opt(e, "castPower", 0, 1000000, 0),
       castRange = opt(e, "castRange", 0, 140, 0) * SUB,
+      castEnemy = opt(e, "castEnemy", 0, 100000, 0),
+      castCount = opt(e, "castCount", 0, 10, 0),
     }
-    if es.castKind > 0 and (es.castTicks < 1 or es.castEvery < 1 or es.castPower < 1) then
+    local summon = es.castKind == Defs.CAST_SUMMON
+    if es.castKind > 0 and (es.castTicks < 1 or es.castEvery < 1 or (es.castPower < 1 and not summon)) then
       error("a caster needs a cast time, a cast cooldown and a power", 0)
     end
     if es.castKind == Defs.CAST_HEAL and es.castRange < 1 then error("a healer needs a cast range", 0) end
+    if summon ~= (es.castEnemy > 0) or summon ~= (es.castCount > 0) then
+      error("a summoner and only a summoner names an enemy and a count", 0)
+    end
     if es.range > reach then error("an enemy outranges the tower", 0) end
     spec.enemies[i] = es
+  end
+  -- A summoner calls an enemy that neither summons nor is a boss.
+  for i = 1, spec.enemyN do
+    local es = spec.enemies[i]
+    if es.castEnemy > 0 then
+      local k = es.castEnemy
+      es.castEnemy = 0
+      for j = 1, spec.enemyN do
+        if spec.enemies[j].kind == k then es.castEnemy = j end
+      end
+      if es.castEnemy == 0 then error("a summoner names an unknown enemy", 0) end
+      local add = spec.enemies[es.castEnemy]
+      if add.castKind == Defs.CAST_SUMMON or Int.hasBit(add.flags, Defs.FLAG_BOSS) then
+        error("a summoner calls a summoner or a boss", 0)
+      end
+    end
   end
   -- Every content kind names one look: tower, wards, pets and enemies.
   local kinds, kindN = { spec.tower.kind }, 1
@@ -752,7 +779,7 @@ function Sim.compile(content)
   spec.waveN = listCount(content.waves)
   -- One spawn stream per wave and, with cards, one draft stream per wave end.
   if 2 * spec.waveN + 5 > Rng.MAX_STREAMS then error("too many waves", 0) end
-  spec.waveAt = {}
+  spec.waveAt, spec.waveScale = {}, {}
   spec.groupN = 0
   spec.groupWave, spec.groupEnemy, spec.groupCount, spec.groupEvery, spec.groupAt = {}, {}, {}, {}, {}
   local last = 0
@@ -762,6 +789,8 @@ function Sim.compile(content)
     if spec.cardN > 0 and w > 1 and at == last then error("with cards, waves start one at a time", 0) end
     last = at
     spec.waveAt[w] = at
+    -- The wave's enemy health and damage, in bp.
+    spec.waveScale[w] = opt(wave, "scale", 1, 100000, 10000)
     for g = 1, listCount(wave.groups) do
       local grp = wave.groups[g]
       local kind = need(grp, "enemy", 1, 100000)
@@ -779,5 +808,15 @@ function Sim.compile(content)
       spec.groupAt[n] = at + need(grp, "delay", 0, 100000)
     end
   end
+  -- With a boss in the last wave, the run is won when the last wave's
+  -- bosses are dead, whatever else stands.
+  spec.bossGroupN, spec.bossGroups = 0, {}
+  for g = 1, spec.groupN do
+    if spec.groupWave[g] == spec.waveN and Int.hasBit(spec.enemies[spec.groupEnemy[g]].flags, Defs.FLAG_BOSS) then
+      spec.bossGroupN = spec.bossGroupN + 1
+      spec.bossGroups[spec.bossGroupN] = g
+    end
+  end
+  if spec.rareDraft >= spec.waveN and spec.rareDraft > 0 then error("the rare draft comes after no wave", 0) end
   return spec
 end

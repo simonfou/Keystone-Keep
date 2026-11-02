@@ -14,6 +14,7 @@ local Abil = Sim.Abil
 local Trigger = Sim.Trigger
 local Ally = Sim.Ally
 local Draft = Sim.Draft
+local Defs = Sim.Defs
 
 local INPUT_LIMIT = World.INPUT_LIMIT
 
@@ -40,11 +41,31 @@ function Sim.contentFor(class)
   return c
 end
 
+-- Enemy health and damage at keystone level k: keystoneBp more per level
+-- above 1, compounding, at most Defs.SCALE_MAX.
+local function enemyScale(spec, k)
+  local f = Defs.BP
+  for _ = 2, k do
+    f = Int.bp(f, Defs.BP + spec.keystoneBp)
+    if f >= Defs.SCALE_MAX then return Defs.SCALE_MAX end
+  end
+  return f
+end
+
 -- Rebuilds the values a world derives from its saved state.
 local function rebuildCache(world)
   local cache = world.cache
   cache.hCrit = Rng.find(world, Rng.CRIT, 0)
   cache.hProc = Rng.find(world, Rng.PROC, 0)
+  cache.enemyBp = enemyScale(world.spec, world.header.keystone)
+  local ent = world.ent
+  cache.bossN = 0
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY and Int.hasBit(ent.flags[s], Defs.FLAG_BOSS) then
+      cache.bossN = cache.bossN + 1
+    end
+  end
   World.rebuildAllies(world)
   Mods.rebuild(world)
   Trigger.rebuild(world)

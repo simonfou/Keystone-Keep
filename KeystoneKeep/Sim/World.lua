@@ -170,6 +170,9 @@ function World.newCache(spec)
   return {
     dirty = true,
     hCrit = 0, hProc = 0,
+    -- Enemy health and damage at the run's keystone level, in bp, and the
+    -- live bosses.
+    enemyBp = 10000, bossN = 0,
     haste = filled(World.ABL_MAX, 0),
     sel = filled(MAX, 0),
     chain = filled(16, 0),
@@ -337,9 +340,12 @@ function World.seek(ent, s, tx, ty, stopD, sp)
   return d - step
 end
 
--- Places enemy spec e on the spawn ring in direction dir (0..255), walking
--- straight at the tower. Returns the slot, or 0 when the world is full.
-function World.spawnEnemy(world, e, dir)
+-- Places enemy spec e in direction dir (0..255) at dist from the tower
+-- (default: on the spawn ring), walking straight at the tower, with its
+-- health and damage at the run's keystone level times waveBp (default
+-- 10000), at most Defs.SCALE_MAX. Returns the slot, or 0 when the world is
+-- full.
+function World.spawnEnemy(world, e, dir, dist, waveBp)
   local ent = world.ent
   local slot = allocSlot(ent)
   if slot == 0 then return 0 end
@@ -347,7 +353,10 @@ function World.spawnEnemy(world, e, dir)
   local es = spec.enemies[e]
   local tower = world.towerSlot
   local tx, ty = ent.x[tower], ent.y[tower]
-  local dist = spec.spawnDist
+  dist = dist or spec.spawnDist
+  local scale = world.cache.enemyBp
+  if waveBp then scale = Int.clamp(Int.bp(scale, waveBp), 1, Defs.SCALE_MAX) end
+  local hp = Int.clamp(Int.bp(es.hp, scale), 1, Defs.MAX_HP)
   local id = world.nextId
   world.nextId = id + 1
   local x = tx + floorDiv(UX[dir + 1] * dist, UNIT)
@@ -358,8 +367,8 @@ function World.spawnEnemy(world, e, dir)
   ent.x[slot] = x
   ent.y[slot] = y
   ent.radius[slot] = es.radius
-  ent.hp[slot] = es.hp
-  ent.maxHp[slot] = es.hp
+  ent.hp[slot] = hp
+  ent.maxHp[slot] = hp
   ent.armor[slot] = es.armor
   ent.dist[slot] = dist
   ent.dir[slot] = dir
@@ -371,12 +380,13 @@ function World.spawnEnemy(world, e, dir)
   end
   ent.cd[slot] = 0
   ent.cooldown[slot] = es.cooldown
-  ent.damage[slot] = es.damage
+  ent.damage[slot] = Int.bp(es.damage, scale)
   ent.range[slot] = es.range
   ent.spec[slot] = e
   ent.role[slot] = Defs.ROLE_ENEMY
   ent.flags[slot] = es.flags
   world.enemyCount = world.enemyCount + 1
+  if Int.hasBit(es.flags, Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN + 1 end
   World.pushEvent(world, "spawn", id, es.kind, x, y)
   return slot
 end

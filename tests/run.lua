@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 1409322013570799
+local GOLDEN_HASH = 997298469760245
 local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
@@ -2200,8 +2200,16 @@ local function stepFor(w, kind)
   return out
 end
 
+-- Steps to tick; a step that leaves the tick where it was (a run that
+-- ended, a draft waiting for its pick) fails the test.
 local function stepTo(w, tick)
-  while w.tick < tick do Sim.step(w) end
+  while w.tick < tick do
+    local before = w.tick
+    Sim.step(w)
+    if w.tick == before then
+      fail(("stepTo %d: stuck at tick %d, run %s, draft open %d"):format(tick, w.tick, w.status, w.draft.open))
+    end
+  end
 end
 
 local function tough(w, s)
@@ -3736,10 +3744,55 @@ end)
 -- their health, so the fight crowds the tower. The run owns every card at
 -- its pick limit; its totems change every 1000 ticks, so each one expires
 -- at least once.
+-- Eight short waves that bring every enemy role to the tower early, apart
+-- from the Shaman's own waves, so that card tests do not move with the
+-- balance of the real ones.
+local SHAMAN_SWARMER, SHAMAN_BRUISER, SHAMAN_ARCHER, SHAMAN_CASTER = 40, 41, 42, 43
+local SHAMAN_HEALER, SHAMAN_ELITE, SHAMAN_BOSS = 44, 45, 46
+local TOUGH_WAVES = {
+  { at = 0, groups = { { enemy = SHAMAN_SWARMER, count = 10, every = 10, delay = 0 } } },
+  { at = 300, groups = {
+    { enemy = SHAMAN_SWARMER, count = 14, every = 8, delay = 0 },
+    { enemy = SHAMAN_ARCHER, count = 3, every = 40, delay = 20 },
+  } },
+  { at = 600, groups = {
+    { enemy = SHAMAN_BRUISER, count = 3, every = 50, delay = 0 },
+    { enemy = SHAMAN_SWARMER, count = 16, every = 6, delay = 30 },
+  } },
+  { at = 900, groups = {
+    { enemy = SHAMAN_CASTER, count = 3, every = 40, delay = 0 },
+    { enemy = SHAMAN_SWARMER, count = 18, every = 6, delay = 20 },
+    { enemy = SHAMAN_ARCHER, count = 4, every = 30, delay = 40 },
+  } },
+  { at = 1200, groups = {
+    { enemy = SHAMAN_ELITE, count = 1, every = 1, delay = 0 },
+    { enemy = SHAMAN_SWARMER, count = 20, every = 5, delay = 10 },
+    { enemy = SHAMAN_HEALER, count = 2, every = 60, delay = 40 },
+  } },
+  { at = 1500, groups = {
+    { enemy = SHAMAN_BRUISER, count = 5, every = 30, delay = 0 },
+    { enemy = SHAMAN_CASTER, count = 4, every = 40, delay = 20 },
+    { enemy = SHAMAN_SWARMER, count = 24, every = 4, delay = 40 },
+  } },
+  { at = 1800, groups = {
+    { enemy = SHAMAN_ELITE, count = 2, every = 60, delay = 0 },
+    { enemy = SHAMAN_ARCHER, count = 6, every = 20, delay = 10 },
+    { enemy = SHAMAN_HEALER, count = 2, every = 60, delay = 30 },
+    { enemy = SHAMAN_SWARMER, count = 26, every = 4, delay = 40 },
+  } },
+  { at = 2100, groups = {
+    { enemy = SHAMAN_BOSS, count = 1, every = 1, delay = 0 },
+    { enemy = SHAMAN_SWARMER, count = 30, every = 4, delay = 20 },
+    { enemy = SHAMAN_CASTER, count = 3, every = 60, delay = 60 },
+  } },
+}
+
 local function shamanTough(ultimate)
   local c = deepCopy(ns.Content.shaman)
   c.tower.hp = 2000000
-  for _, e in ipairs(c.enemies) do e.hp = e.hp * 10 end
+  c.rules.rareDraft = nil
+  c.waves = deepCopy(TOUGH_WAVES)
+  for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
   if ultimate then c.tower.ultimate = ultimate end
   return c
 end
@@ -3889,6 +3942,289 @@ end)
 
 ---------------------------------------------------------------------------
 -- Phases, queries and limits
+
+-- A boss that calls swarmers, a doubled second wave and a last wave of
+-- two bosses, one every 100 ticks, among swarmers.
+local FX_CALLER = 9
+local FXI_SWARM, FXI_CASTER, FXI_MENDER, FXI_BOSS, FXI_CALLER = 1, 5, 6, 4, 8
+local function fxBoss()
+  local c = fxTrig({ 1, 9 }, nil, NOCRIT)
+  c.enemies[FXI_CALLER] = { kind = FX_CALLER, hp = 30000, armor = 0, radius = 6, speed = 60, damage = 10,
+    cooldown = 40, range = 0, flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 200,
+    castEnemy = FX_SWARM, castCount = 4 }
+  c.waves[2].scale = 20000
+  c.waves[3].groups = {
+    { enemy = FX_BOSS, count = 2, every = 100, delay = 0 },
+    { enemy = FX_SWARM, count = 80, every = 3, delay = 10 },
+  }
+  return c
+end
+ns.Content.sets.FXBOSS = fxBoss()
+local steep = fxBoss()
+steep.rules.keystoneBp = 10000
+ns.Content.sets.FXSTEEP = steep
+local rare = fxCards()
+rare.rules.rareDraft = 1
+-- A Rare spell: its Rank card still counts as Common.
+rare.cards[4].rarity = 3
+ns.Content.sets.FXRARE = rare
+
+-- The live enemies of spec index e, in spawn order.
+local function enemiesOf(w, e)
+  local ent, out = w.ent, {}
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY and ent.spec[s] == e then out[#out + 1] = s end
+  end
+  return out
+end
+
+local function kill(w, s)
+  check(Sim.Effect.damage(w, w.towerSlot, s, 1000000000, 0), "the enemy dies")
+end
+
+test("keystones: each level adds 10% enemy health, damage and cast power, compounding, up to a cap", function()
+  eq(Sim.newRun({ seed = 7, keystone = 1, class = "FXBOSS" }).cache.enemyBp, 10000, "level 1: the content's numbers")
+  local w = Sim.newRun({ seed = 7, keystone = 3, class = "FXBOSS" })
+  eq(w.cache.enemyBp, 12100, "level 3: 1.1 x 1.1")
+  local t = w.towerSlot
+  local s = park(w, FXI_SWARM, 30, 0)
+  eq(w.ent.hp[s], 363, "health")
+  eq(w.ent.maxHp[s], 363, "max health")
+  eq(w.ent.damage[s], 7, "damage, rounded down")
+  kill(w, s)
+
+  local c = park(w, FXI_CASTER, 30, 0)
+  local hp = w.ent.hp[t]
+  act(w, 31)
+  eq(w.ent.hp[t], hp - 242, "a bolt")
+  local m = park(w, FXI_MENDER, 30, 0)
+  local brute = park(w, 2, 35, 0)
+  eq(w.ent.maxHp[brute], 2420, "a brute's health")
+  w.ent.hp[brute] = 1000
+  kill(w, c)
+  act(w, 31)
+  eq(w.ent.hp[brute], 1605, "a heal")
+  check(w.ent.alive[m], "the mender stands")
+
+  Sim.step(w)
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.cache.enemyBp, 12100, "a restore keeps the level's scale")
+  eq(Sim.snapshot(r), Sim.snapshot(w), "and the same world")
+
+  eq(Sim.newRun({ seed = 7, keystone = 7, class = "FXSTEEP" }).cache.enemyBp, 640000, "+100% a level: x64 at 7")
+  local top = Sim.newRun({ seed = 7, keystone = 1000, class = "FXSTEEP" })
+  eq(top.cache.enemyBp, D.SCALE_MAX, "the cap")
+  eq(top.ent.maxHp[World.spawnEnemy(top, FXI_BOSS, 0, nil, 20000)], 40000 * 100, "a wave's scale stays under the cap")
+end)
+
+test("waves: a wave's scale multiplies its enemies, on top of the keystone level", function()
+  for _, k in ipairs({ { 1, 600 }, { 3, 726 } }) do
+    local w = Sim.newRun({ seed = 7, keystone = k[1], class = "FXBOSS" })
+    stepTo(w, 300)
+    eq(w.wave, 1, "wave 1")
+    local before = enemiesOf(w, FXI_SWARM)
+    eq(w.ent.maxHp[before[#before]], k[2] / 2, "a wave 1 swarmer at level " .. k[1])
+    stepTo(w, 301)
+    eq(w.wave, 2, "wave 2")
+    local after = enemiesOf(w, FXI_SWARM)
+    local s = after[#after]
+    eq(w.ent.maxHp[s], k[2], "a wave 2 swarmer at level " .. k[1])
+    eq(w.ent.damage[s], Int.bp(6, Int.bp(w.cache.enemyBp, 20000)), "and its damage")
+  end
+end)
+
+test("summons: a summoner calls its adds beside it wherever it stands; an interrupt stops the call", function()
+  local w = fxRun("FXBOSS")
+  stepTo(w, 1)
+  local t = w.towerSlot
+  local s = World.spawnEnemy(w, FXI_CALLER, 2)
+  local d0 = w.ent.dist[s]
+  eq(d0, w.spec.spawnDist, "the caller stands at the spawn distance")
+  Sim.drainEvents(w, function() end)
+  local t0 = w.tick
+  act(w, 1)
+  eq(w.ent.castEnd[s], t0 + 40, "it starts its call at once, far from the tower")
+  act(w, 39)
+  eq(w.ent.dist[s], d0, "and does not move while it calls")
+  local before = #enemiesOf(w, FXI_SWARM)
+  act(w, 1)
+  local calls, spawned = 0, {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "cast" then
+      calls = calls + 1
+      eq(a, idOf(w, s), "the call is the caller's")
+      eq(v, D.CAST_SUMMON, "a summon")
+    end
+    if kind == "spawn" then spawned[#spawned + 1] = a end
+  end)
+  eq(calls, 1, "one call")
+  eq(#spawned, 4, "four adds")
+  eq(#enemiesOf(w, FXI_SWARM), before + 4, "four swarmers more")
+  local d = distance(w, s, t)
+  local adds = enemiesOf(w, FXI_SWARM)
+  local dirs = {}
+  for i = #adds - 3, #adds do
+    local a = adds[i]
+    dirs[#dirs + 1] = w.ent.dir[a]
+    eq(w.ent.dist[a], d, "an add at the caller's distance")
+    eq(w.ent.x[a], w.ent.x[t] + Int.floorDiv(Int.UX[w.ent.dir[a] + 1] * d, Int.UNIT), "on its ray")
+    eq(w.ent.maxHp[a], 300, "at wave 1's scale")
+  end
+  eq(table.concat(dirs, " "), "6 254 10 250", "rays 4, -4, 8, -8 from the caller's")
+  eq(w.ent.castCd[s], 200, "the call's cooldown")
+  act(w, 1)
+  eq(w.ent.dist[s], d0 - 60, "then it walks on")
+
+  -- In wave 2 the adds come at that wave's scale.
+  stepTo(w, 301)
+  eq(w.wave, 2, "wave 2")
+  check(w.ent.alive[s], "the caller stands")
+  w.ent.castEnd[s], w.ent.castCd[s], w.ent.lockUntil[s] = 0, 0, 0
+  local n0 = #enemiesOf(w, FXI_SWARM)
+  act(w, 41)
+  local late = enemiesOf(w, FXI_SWARM)
+  eq(#late, n0 + 4, "four adds")
+  for i = #late - 3, #late do eq(w.ent.maxHp[late[i]], 600, "at wave 2's scale") end
+
+  local near = World.spawnEnemy(w, FXI_CALLER, 100, 50 * 256)
+  act(w, 1)
+  check(w.ent.castEnd[near] > 0, "a call within the interrupt's range")
+  local n = #enemiesOf(w, FXI_SWARM)
+  check(fireOnce(w, 9), "the interrupt fires")
+  eq(w.ent.castEnd[near], 0, "and stops the call")
+  act(w, 41)
+  eq(#enemiesOf(w, FXI_SWARM), n, "no add after the interrupt")
+end)
+
+test("bosses: the boss wave ends when its last boss dies, adds or not", function()
+  local early = fxRun("FXBOSS")
+  stepTo(early, 301)
+  local b = park(early, FXI_BOSS, 30, 0)
+  eq(early.cache.bossN, 1, "a boss stands")
+  kill(early, b)
+  eq(early.cache.bossN, 0, "and falls")
+  Sim.step(early)
+  eq(early.status, "running", "a boss killed before the last wave ends nothing")
+
+  local w = fxRun("FXBOSS")
+  stepTo(w, 701)
+  eq(w.wave, 3, "the last wave")
+  local bosses = enemiesOf(w, FXI_BOSS)
+  eq(#bosses, 1, "its first boss")
+  eq(w.cache.bossN, 1, "counted")
+  kill(w, bosses[1])
+  Sim.step(w)
+  eq(w.status, "running", "a boss still to come")
+  stepTo(w, 801)
+  bosses = enemiesOf(w, FXI_BOSS)
+  eq(#bosses, 1, "the second boss")
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.cache.bossN, 1, "a restore counts the live bosses")
+  kill(w, bosses[1])
+  Sim.step(w)
+  eq(w.status, "won", "the last boss's death wins the run")
+  check(w.enemyCount > 0, "with adds still standing")
+  kill(r, enemiesOf(r, FXI_BOSS)[1])
+  Sim.step(r)
+  eq(r.status, "won", "the restored run too")
+  eq(Sim.snapshot(r), Sim.snapshot(w), "the same world")
+end)
+
+test("draft: the rare draft opens on a Rare or better card while one is eligible", function()
+  local w = fxRun("FXRARE", 21)
+  local plain = fxRun("FXCARDS", 21)
+  for _, v in ipairs({ w, plain }) do
+    own(v, CARD.CL)
+    own(v, CARD.FS)
+  end
+  local cand = expectedCandidates(w)
+  local surge, fury = cand[CARD.SURGE .. ":0"], cand[CARD.FURY .. ":0"]
+  check(surge and fury, "two Rare or better candidates")
+  check(cand[CARD.FS .. ":2"], "and the Rank card of a Rare spell")
+  local function low(o)
+    return o.rank > 0 or w.spec.cards[w.spec.cardIndex[o.id]].rarity < D.RARE
+  end
+  local N, nSurge, second = 2000, 0, 0
+  deals(w, 1, N, function(o)
+    check((o[1].id == CARD.SURGE or o[1].id == CARD.FURY) and o[1].rank == 0,
+      "the first offer is Rare or better: " .. o[1].id .. ":" .. o[1].rank)
+    if o[1].id == CARD.SURGE then nSurge = nSurge + 1 end
+    if low(o[2]) then second = second + 1 end
+  end)
+  local p = surge / (surge + fury)
+  local sd = math.sqrt(N * p * (1 - p))
+  check(math.abs(nSurge - N * p) <= 4 * sd + 2, ("Surge first: %d, expected %.1f"):format(nSurge, N * p))
+  check(second > N / 2, "the second offer draws from every card: " .. second)
+  local a, b = {}, {}
+  local function key(list)
+    return function(o)
+      for i = 1, #o do list[#list + 1] = o[i].id .. ":" .. o[i].rank end
+      list[#list + 1] = "|"
+    end
+  end
+  local lowFirst = 0
+  deals(w, 2, 300, function(o)
+    key(a)(o)
+    if low(o[1]) then lowFirst = lowFirst + 1 end
+  end)
+  check(lowFirst > 150, "another draft's first offer draws from every card: " .. lowFirst)
+  deals(plain, 2, 300, key(b))
+  eq(table.concat(a, " "), table.concat(b, " "), "the other drafts deal as without a rare draft")
+
+  own(w, CARD.SURGE)
+  own(w, CARD.FURY)
+  local dealt = 0
+  deals(w, 1, 300, function(o)
+    dealt = dealt + 1
+    check(low(o[1]), "with no Rare card left the rare draft deals as any other: " .. o[1].id)
+  end)
+  eq(dealt, 300, "every deal offers a card")
+end)
+
+test("content: compile rejects summons, wave scales, levels and rare drafts that cannot work", function()
+  local function rejects(make, edit, msg)
+    local c = make()
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, msg .. ": accepted")
+    eq(err, msg, "the rule that fires")
+  end
+  check(pcall(Sim.compile, fxBoss()), "the base content compiles")
+  local ONLY = "a summoner and only a summoner names an enemy and a count"
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castEnemy = nil end, ONLY)
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castCount = nil end, ONLY)
+  rejects(fxBoss, function(c) c.enemies[FXI_CASTER].castEnemy = FX_SWARM end, ONLY)
+  rejects(fxBoss, function(c) c.enemies[FXI_CASTER].castCount = 2 end, ONLY)
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castTicks = nil end,
+    "a caster needs a cast time, a cast cooldown and a power")
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castCount = 11 end, "content field castCount out of range")
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castEnemy = 99 end, "a summoner names an unknown enemy")
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castEnemy = FX_CALLER end, "a summoner calls a summoner or a boss")
+  rejects(fxBoss, function(c) c.enemies[FXI_CALLER].castEnemy = FX_BOSS end, "a summoner calls a summoner or a boss")
+  rejects(fxBoss, function(c)
+    local caster = c.enemies[FXI_CASTER]
+    caster.castKind, caster.castPower, caster.castEnemy, caster.castCount = D.CAST_SUMMON, nil, FX_SWARM, 2
+    c.enemies[FXI_CALLER].castEnemy = FX_CASTER
+  end, "a summoner calls a summoner or a boss")
+  rejects(fxBoss, function(c) c.waves[2].scale = 0 end, "content field scale out of range")
+  rejects(fxBoss, function(c) c.rules.keystoneBp = 10001 end, "content field keystoneBp out of range")
+  rejects(fxCards, function(c) c.rules.rareDraft = 8 end, "the rare draft comes after no wave")
+  local last = fxCards()
+  last.rules.rareDraft = 7
+  check(pcall(Sim.compile, last), "the draft after the second-to-last wave can be the rare one")
+end)
+
+test("balance: an always-Skip run loses at keystone level 1, a greedy one wins", function()
+  local Balance = dofile(root .. "/tests/balance.lua")
+  for i = 1, 3 do
+    local seed = 1000 + 7919 * i
+    local skip = Balance.play(Sim, "SHAMAN", "skip", 1, seed)
+    eq(skip.status, "lost", "Skip, seed " .. seed)
+    local greedy = Balance.play(Sim, "SHAMAN", "greedy", 1, seed)
+    eq(greedy.status, "won", "greedy, seed " .. seed)
+  end
+end)
 
 test("phases: control lands on the target's next phase, whichever step applies it", function()
   -- Before any enemy phase (as from a damage-over-time trigger).

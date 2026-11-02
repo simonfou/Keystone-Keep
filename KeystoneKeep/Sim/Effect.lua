@@ -63,6 +63,7 @@ function Effect.damage(world, src, tgt, amount, crit)
     world.status = "lost"
   elseif ent.team[tgt] == World.TEAM_ENEMY then
     world.enemyCount = world.enemyCount - 1
+    if hasBit(ent.flags[tgt], Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN - 1 end
   else
     Sim.Ally.died(world, tgt)
   end

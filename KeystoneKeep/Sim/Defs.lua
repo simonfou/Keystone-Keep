@@ -68,6 +68,7 @@ Defs.ELEMENTS = 4
 -- Enemy cast kinds.
 Defs.CAST_BOLT = 1      -- damage to the tower
 Defs.CAST_HEAL = 2      -- heals the most hurt enemy within castRange
+Defs.CAST_SUMMON = 3    -- calls castCount enemies of kind castEnemy beside it
 
 -- Trigger events. A trigger listens to one of them, optionally filtered by
 -- the ability's tags, the ability itself or (for damage over time) the
@@ -144,6 +145,10 @@ Defs.MAX_RANK = 4
 -- after modifiers.
 Defs.MAX_HP = 1000000000
 Defs.MAX_TICKS = 1000000
+-- The largest keystone scaling of enemy health and damage, in bp (x100).
+Defs.SCALE_MAX = 1000000
+-- The rarity a guaranteed draft offer has at least.
+Defs.RARE = 3
 
 -- Base crit: 5% for x1.5.
 Defs.BASE_CRIT = 500

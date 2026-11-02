@@ -5,7 +5,7 @@ local addonName, ns = ...
 -- basis points of the class unit (90, one rank-1 Lightning Bolt). Card ids
 -- are spell ids and icons are file ids; card names and faces live in the
 -- locale table under CARD_<id> and CARD_<id>_FACE, outside the hashed
--- content. The enemies and waves are placeholders.
+-- content.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -35,6 +35,7 @@ local P_WOLF = 201
 -- Content kinds, one look each.
 local K_TOWER = 1
 local K_SWARMER, K_BRUISER, K_ARCHER, K_CASTER, K_HEALER, K_ELITE, K_BOSS = 40, 41, 42, 43, 44, 45, 46
+local K_RUNNER, K_ELITE_CASTER, K_MINIBOSS = 47, 48, 49
 
 -- Cards, by spell id.
 local C_CHAIN, C_FLAME, C_WINDFURY, C_STORMSTRIKE, C_EARTHBIND = 421, 8050, 8232, 17364, 2484
@@ -47,6 +48,8 @@ Content.shaman = {
   rules = {
     spawnRadius = 100,
     armorK = 100,
+    -- The draft after the mini-boss wave opens on a Rare or better card.
+    rareDraft = 10,
   },
   unit = 90,
   tower = {
@@ -96,8 +99,8 @@ Content.shaman = {
     { id = MASTERY, act = D.ACT_BUFF, cd = 900, school = D.NATURE, buff = MASTERY_BUFF },
 
     -- Enhancement.
-    { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 50, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
-      power = 12000, sel = { NEAREST } },
+    { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 40, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
+      power = 14000, sel = { NEAREST } },
     { id = STORMSTRIKE, act = D.ACT_STRIKE, cd = 160, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 20000, status = STORM_MARK, sel = { ELITE_FIRST, NEAREST } },
     { id = LAVA_LASH, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.FIRE, tags = MELEE,
@@ -105,7 +108,7 @@ Content.shaman = {
     { id = SHIELD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
       power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
-      school = D.NATURE, tags = SPELL + LIGHTNING, power = 15000, rankOf = LIGHTNING_BOLT,
+      school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
       count = 2, petCap = 2 },
@@ -116,8 +119,8 @@ Content.shaman = {
 
     -- Restoration.
     { id = SEARING, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = SPELL + TOTEM,
-      power = 6000, sel = { NEAREST } },
-    { id = MAGMA, act = D.ACT_AREA, cd = 40, radius = 20, school = D.FIRE, tags = TOTEM, power = 4000 },
+      power = 7000, sel = { NEAREST } },
+    { id = MAGMA, act = D.ACT_AREA, cd = 40, radius = 24, school = D.FIRE, tags = TOTEM, power = 4000 },
     { id = FIRE_NOVA, act = D.ACT_AREA, cd = 200, radius = 25, origin = D.FIRE_ELEM, school = D.FIRE,
       tags = SPELL, power = 15000 },
     { id = EARTHBIND, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
@@ -148,7 +151,7 @@ Content.shaman = {
     { id = SAYGE_BUFF, duration = 200, mods = { { stat = D.M_DAMAGE, value = 2000 } } },
   },
   counters = {
-    { id = MAELSTROM, cap = 5, decay = 600 },
+    { id = MAELSTROM, cap = 3, decay = 600 },
     { id = ORBS, cap = 3, start = 3, refill = 100 },
   },
   wards = {
@@ -206,7 +209,7 @@ Content.shaman = {
       triggers = { { on = D.ON_HIT_TAKEN, icd = 40, effect = D.EFF_ZAP, a = ORBS, b = SHIELD_ZAP } } },
     { id = 408498, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 237584, maxPicks = 5, needs = MELEE,
       abilities = { MAELSTROM_BOLT },
-      triggers = { { on = D.ON_HIT, tag = MELEE, chance = 1000, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
+      triggers = { { on = D.ON_HIT, tag = MELEE, chance = 2000, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
         c = MAELSTROM_BOLT } } },
     { id = 16256, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 132152, needs = MELEE,
       triggers = { { on = D.ON_CRIT, tag = MELEE, effect = D.EFF_BUFF, a = FLURRY_BUFF } } },
@@ -262,56 +265,74 @@ Content.shaman = {
       mods = { { stat = D.M_DAMAGE, tag = ULT, value = 3000 }, { stat = D.M_BUFF_DURATION, tag = ULT, value = 3000 } } },
   },
   enemies = {
-    { kind = K_SWARMER, hp = 60, armor = 0, radius = 2, speed = 160, damage = 6, cooldown = 20, range = 0 },
-    { kind = K_BRUISER, hp = 400, armor = 60, radius = 4, speed = 80, damage = 25, cooldown = 30, range = 0 },
-    { kind = K_ARCHER, hp = 80, armor = 0, radius = 3, speed = 120, damage = 9, cooldown = 30, range = 45 },
-    { kind = K_CASTER, hp = 150, armor = 0, radius = 3, speed = 100, damage = 6, cooldown = 30, range = 45,
-      castKind = D.CAST_BOLT, castTicks = 30, castEvery = 120, castPower = 60 },
-    { kind = K_HEALER, hp = 150, armor = 0, radius = 3, speed = 100, damage = 4, cooldown = 30, range = 40,
-      castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 100, castRange = 30 },
-    { kind = K_ELITE, hp = 900, armor = 30, radius = 4, speed = 100, damage = 30, cooldown = 30, range = 0,
+    -- Packs for chains and novas; runners reach the ring first; bruisers
+    -- carry Armor; archers and casters stop at 45, outside melee reach.
+    { kind = K_SWARMER, hp = 40, armor = 0, radius = 2, speed = 160, damage = 3, cooldown = 20, range = 0 },
+    { kind = K_RUNNER, hp = 45, armor = 0, radius = 2, speed = 320, damage = 3, cooldown = 20, range = 0 },
+    { kind = K_BRUISER, hp = 240, armor = 60, radius = 4, speed = 80, damage = 10, cooldown = 30, range = 0 },
+    { kind = K_ARCHER, hp = 60, armor = 0, radius = 3, speed = 120, damage = 2, cooldown = 30, range = 45 },
+    { kind = K_CASTER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 45,
+      castKind = D.CAST_BOLT, castTicks = 30, castEvery = 180, castPower = 12 },
+    { kind = K_HEALER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 40,
+      castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 60, castRange = 30 },
+    { kind = K_ELITE, hp = 400, armor = 60, radius = 4, speed = 90, damage = 14, cooldown = 30, range = 0,
       flags = D.FLAG_ELITE },
-    { kind = K_BOSS, hp = 6000, armor = 40, radius = 6, speed = 60, damage = 60, cooldown = 40, range = 0,
-      flags = D.FLAG_BOSS, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200, castPower = 150 },
+    -- Its bolt costs the tower about 6% of its health when it lands.
+    { kind = K_ELITE_CASTER, hp = 350, armor = 30, radius = 3, speed = 100, damage = 4, cooldown = 30, range = 45,
+      flags = D.FLAG_ELITE, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200, castPower = 80 },
+    { kind = K_MINIBOSS, hp = 1200, armor = 60, radius = 6, speed = 70, damage = 24, cooldown = 40, range = 0,
+      flags = D.FLAG_ELITE, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 240, castEnemy = K_SWARMER,
+      castCount = 4 },
+    { kind = K_BOSS, hp = 5000, armor = 60, radius = 6, speed = 60, damage = 12, cooldown = 40, range = 0,
+      flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 300, castEnemy = K_RUNNER,
+      castCount = 4 },
   },
-  waves = {
-    { at = 0, groups = { { enemy = K_SWARMER, count = 10, every = 10, delay = 0 } } },
-    { at = 300, groups = {
-      { enemy = K_SWARMER, count = 14, every = 8, delay = 0 },
-      { enemy = K_ARCHER, count = 3, every = 40, delay = 20 },
-    } },
-    { at = 600, groups = {
-      { enemy = K_BRUISER, count = 3, every = 50, delay = 0 },
-      { enemy = K_SWARMER, count = 16, every = 6, delay = 30 },
-    } },
-    { at = 900, groups = {
-      { enemy = K_CASTER, count = 3, every = 40, delay = 0 },
-      { enemy = K_SWARMER, count = 18, every = 6, delay = 20 },
-      { enemy = K_ARCHER, count = 4, every = 30, delay = 40 },
-    } },
-    { at = 1200, groups = {
-      { enemy = K_ELITE, count = 1, every = 1, delay = 0 },
-      { enemy = K_SWARMER, count = 20, every = 5, delay = 10 },
-      { enemy = K_HEALER, count = 2, every = 60, delay = 40 },
-    } },
-    { at = 1500, groups = {
-      { enemy = K_BRUISER, count = 5, every = 30, delay = 0 },
-      { enemy = K_CASTER, count = 4, every = 40, delay = 20 },
-      { enemy = K_SWARMER, count = 24, every = 4, delay = 40 },
-    } },
-    { at = 1800, groups = {
-      { enemy = K_ELITE, count = 2, every = 60, delay = 0 },
-      { enemy = K_ARCHER, count = 6, every = 20, delay = 10 },
-      { enemy = K_HEALER, count = 2, every = 60, delay = 30 },
-      { enemy = K_SWARMER, count = 26, every = 4, delay = 40 },
-    } },
-    { at = 2100, groups = {
-      { enemy = K_BOSS, count = 1, every = 1, delay = 0 },
-      { enemy = K_SWARMER, count = 30, every = 4, delay = 20 },
-      { enemy = K_CASTER, count = 3, every = 60, delay = 60 },
-    } },
-  },
+  waves = {},
 }
+
+-- 19 waves of 30 s, then the boss's. A row is the wave's enemy health and
+-- damage scale (bp), then its groups { kind, count }. Each group spreads
+-- its spawns over the first 20 s of the wave, each one a second after the
+-- one before it. Wave health (health x (Armor + 100) / 100, times the
+-- scale) starts at 900 and grows 5% a wave, in a cycle of swarms, ranged
+-- waves, Armor and casters; elites come on waves 5, 15 and 19, the
+-- mini-boss on 10.
+local WAVE_TICKS, SPREAD = 600, 400
+local WAVES = {
+  { 10000, { K_SWARMER, 16 }, { K_RUNNER, 3 }, { K_ARCHER, 2 } },
+  { 10300, { K_SWARMER, 10 }, { K_ARCHER, 5 }, { K_CASTER, 2 } },
+  { 10600, { K_SWARMER, 16 }, { K_RUNNER, 3 }, { K_ARCHER, 2 } },
+  { 10900, { K_SWARMER, 10 }, { K_RUNNER, 4 }, { K_BRUISER, 1 } },
+  { 11200, { K_ELITE, 1 }, { K_SWARMER, 7 }, { K_HEALER, 1 } },
+  { 11500, { K_SWARMER, 10 }, { K_CASTER, 3 }, { K_HEALER, 1 }, { K_ARCHER, 2 } },
+  { 11800, { K_SWARMER, 18 }, { K_RUNNER, 3 }, { K_ARCHER, 3 } },
+  { 12100, { K_SWARMER, 10 }, { K_RUNNER, 5 }, { K_BRUISER, 1 } },
+  { 12400, { K_SWARMER, 12 }, { K_ARCHER, 5 }, { K_CASTER, 3 } },
+  { 12700, { K_MINIBOSS, 1 }, { K_SWARMER, 4 }, { K_ELITE_CASTER, 1 } },
+  { 13000, { K_SWARMER, 11 }, { K_CASTER, 3 }, { K_HEALER, 2 }, { K_ARCHER, 3 } },
+  { 13300, { K_SWARMER, 20 }, { K_RUNNER, 4 }, { K_ARCHER, 3 } },
+  { 13600, { K_SWARMER, 12 }, { K_RUNNER, 5 }, { K_BRUISER, 1 } },
+  { 13900, { K_SWARMER, 14 }, { K_ARCHER, 6 }, { K_CASTER, 3 } },
+  { 14200, { K_ELITE, 1 }, { K_ELITE_CASTER, 1 }, { K_SWARMER, 8 }, { K_HEALER, 1 } },
+  { 14500, { K_SWARMER, 13 }, { K_RUNNER, 6 }, { K_BRUISER, 1 } },
+  { 14800, { K_SWARMER, 13 }, { K_CASTER, 4 }, { K_HEALER, 2 }, { K_ARCHER, 3 } },
+  { 15100, { K_SWARMER, 24 }, { K_RUNNER, 5 }, { K_ARCHER, 3 } },
+  { 15400, { K_ELITE, 1 }, { K_SWARMER, 11 }, { K_HEALER, 1 } },
+  { 15700, { K_BOSS, 1 }, { K_SWARMER, 16 }, { K_ARCHER, 4 }, { K_CASTER, 2 } },
+}
+local floorDiv = ns.Sim.Int.floorDiv
+local w = 1
+while WAVES[w] do
+  local row = WAVES[w]
+  local groups, g = {}, 2
+  while row[g] do
+    local kind, count = row[g][1], row[g][2]
+    groups[g - 1] = { enemy = kind, count = count, every = floorDiv(SPREAD, count), delay = 20 * (g - 2) }
+    g = g + 1
+  end
+  Content.shaman.waves[w] = { at = (w - 1) * WAVE_TICKS, scale = row[1], groups = groups }
+  w = w + 1
+end
 
 Content.sets = Content.sets or {}
 Content.sets.SHAMAN = Content.shaman

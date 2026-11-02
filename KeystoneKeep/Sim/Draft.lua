@@ -11,7 +11,9 @@ local addonName, ns = ...
 -- An offer is up to rules.offers cards, drawn by weight without
 -- replacement from the DRAFT substream of that draft, never two with the
 -- same icon. A card's weight is its rarity's, times familyWeight when the
--- run owns a card of its family (kit cards aside). Eligible cards:
+-- run owns a card of its family (kit cards aside). The draft after wave
+-- rules.rareDraft draws its first offer among the Rare or better cards
+-- (a Rank card counts as Common) when any is eligible. Eligible cards:
 --   - a Spell card not owned: a totem card always (it replaces the totem
 --     of its element and keeps the slot's rank, up to its own top rank),
 --     any other only while a spell slot is free;
@@ -179,27 +181,44 @@ local function clearOffers(d)
   d.offerN = 0
 end
 
--- Draws the offers from stream h.
-local function deal(world, h)
+-- Candidate j's rarity: a Rank card is Common.
+local function rarityOf(spec, cand, j)
+  if cand.rank[j] > 0 then return 1 end
+  return spec.cards[cand.card[j]].rarity
+end
+
+-- The weight left on candidates of rarity minR or more.
+local function weightFrom(spec, cand, minR)
+  local total = 0
+  for j = 1, cand.n do
+    if rarityOf(spec, cand, j) >= minR then total = total + cand.weight[j] end
+  end
+  return total
+end
+
+-- Draws the offers of draft k from stream h. The rare draft's first offer
+-- comes from the Rare or better candidates when any is left.
+local function deal(world, h, k)
   local spec, d, cand = world.spec, world.draft, world.cache.cand
   local weight = cand.weight
   local n = 0
   for _ = 1, spec.offers do
-    local total = 0
-    for k = 1, cand.n do total = total + weight[k] end
+    local minR = 1
+    if n == 0 and k == spec.rareDraft and weightFrom(spec, cand, Defs.RARE) > 0 then minR = Defs.RARE end
+    local total = weightFrom(spec, cand, minR)
     if total == 0 then break end
     local r = Rng.below(world, h, total)
-    local k = 1
-    while r >= weight[k] do
-      r = r - weight[k]
-      k = k + 1
+    local j = 1
+    while rarityOf(spec, cand, j) < minR or r >= weight[j] do
+      if rarityOf(spec, cand, j) >= minR then r = r - weight[j] end
+      j = j + 1
     end
     n = n + 1
-    d.card[n] = cand.card[k]
-    d.rank[n] = cand.rank[k]
-    local icon = spec.cards[cand.card[k]].icon
-    for j = 1, cand.n do
-      if spec.cards[cand.card[j]].icon == icon then weight[j] = 0 end
+    d.card[n] = cand.card[j]
+    d.rank[n] = cand.rank[j]
+    local icon = spec.cards[cand.card[j]].icon
+    for i = 1, cand.n do
+      if spec.cards[cand.card[i]].icon == icon then weight[i] = 0 end
     end
   end
   d.offerN = n
@@ -232,7 +251,7 @@ end
 function Draft.open(world, k)
   local d = world.draft
   clearOffers(d)
-  if candidates(world) > 0 then deal(world, Rng.find(world, Rng.DRAFT, k)) end
+  if candidates(world) > 0 then deal(world, Rng.find(world, Rng.DRAFT, k), k) end
   opened(world, k)
   return d.offerN > 0
 end
