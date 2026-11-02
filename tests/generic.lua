@@ -336,7 +336,7 @@ local function register(class, options)
     local keys, L = T.localeKeys()
     local file = "Locales/enUS_" .. name .. ".lua"
     local spec = Sim.compile(content)
-    local neutral, mineIds = {}, {}
+    local neutral = {}
     for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
     local function has(key, where)
       check(keys[key], key .. " is missing")
@@ -348,7 +348,6 @@ local function register(class, options)
       if card.hidden == 0 then
         local id = card.id
         local where = neutral[id] and "Locales/enUS.lua" or file
-        if not neutral[id] then mineIds[id] = true end
         local nm, face = has("CARD_" .. id, where), has("CARD_" .. id .. "_FACE", where)
         local tip = keys["CARD_" .. id .. "_TIP"]
         check(#nm <= NAME_MAX, ("%.0f: name %q is over %d characters"):format(id, nm, NAME_MAX))
@@ -373,21 +372,8 @@ local function register(class, options)
       if node.branch then branches[node.branch] = true end
     end
     for b in pairs(branches) do has("BRANCH_" .. class .. "_" .. b, file) end
-    -- The class's file sets only its own keys.
-    for _, key in ipairs(list(keys)) do
-      if keys[key].file == file then
-        local id = tonumber(key:match("^CARD_(%d+)") or "")
-        local ok
-        if id then
-          ok = mineIds[id] and (key:match("^CARD_%d+$") or key:match("^CARD_%d+_FACE$")
-            or key:match("^CARD_%d+_TIP$"))
-        else
-          ok = key == "CLASS_" .. class or key == "PLACE_" .. class or key:match("^BRANCH_" .. class .. "_%d+$")
-            or key:match("^NODE_" .. class .. "_%d+$") or key:match("^NODE_" .. class .. "_%d+_FACE$")
-        end
-        check(ok, file .. " sets " .. key .. ", not a key of the class's")
-      end
-    end
+    local stray = T.strayLocaleKeys(class, content, keys, file)
+    check(#stray == 0, file .. " sets keys not of the class's: " .. table.concat(stray, ", "))
   end)
 
   test("tough runs, one per ultimate, fire every ability and touch every status, buff and counter", function()

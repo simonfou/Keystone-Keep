@@ -32,12 +32,13 @@ local class = (arg[4] or "SHAMAN"):upper()
 local nodes = 0
 for _, id in ipairs(list(arg[5], {})) do nodes = nodes + 2 ^ (id - 1) end
 local loadout = { nodes = nodes, ult = tonumber(arg[6]) or 0, keep = list(arg[7], {}) }
-local file = T.classFile(class)
-local opts = { place = arg[8] == "1", names = file and file.options and file.options.families }
 if not T.ns.Content.sets[class] then
   print("no class set named " .. class)
   os.exit(1)
 end
+local file = T.classFile(class)
+if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it names the families", 0) end
+local opts = { place = arg[8] == "1", names = file.options and file.options.families }
 local names = {}
 for f = 1, 3 do names[f] = "family" .. f .. "=" .. (opts.names and opts.names[f] or "?") end
 print(("%s, families %s, auto-placer %s"):format(class, table.concat(names, " "), opts.place and "on" or "off"))

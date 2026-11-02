@@ -4584,6 +4584,44 @@ test("classes: each class has its content, locale, test and doc files, listed in
   eq(#Lint.unlisted(root, toc), 0, "every file listed")
 end)
 
+test("classes: a class test file that does not load stops the load with its error", function()
+  local path = os.tmpname()
+  local function write(text)
+    local f = assert(io.open(path, "wb"))
+    f:write(text)
+    f:close()
+  end
+  write("return { options = { support = { 1 } } }\n")
+  eq(T.loadClassFile(path).options.support[1], 1, "a file that loads")
+  write("return { options = { support = { 1 } families = {} } }\n")
+  local ok, err = pcall(T.loadClassFile, path, "x.lua")
+  check(not ok, "a syntax error is reported")
+  check(tostring(err):find(path .. ":1:", 1, true), "the file and line: " .. tostring(err))
+  write("return 1\n")
+  ok, err = pcall(T.loadClassFile, path, "x.lua")
+  check(not ok and tostring(err):find("x.lua returns no table", 1, true), "no table: " .. tostring(err))
+  os.remove(path)
+  check(T.loadClassFile(path) == nil, "no file there")
+  check(T.classFile("SHAMAN").options.families, "the Shaman's file")
+end)
+
+test("classes: a class's locale file sets only its cards', nodes' and branches' keys", function()
+  local keys = T.localeKeys()
+  local file = "Locales/enUS_Shaman.lua"
+  eq(#T.strayLocaleKeys("SHAMAN", ns.Content.shaman, keys, file), 0, "the Shaman's file")
+  local copy = {}
+  for k, v in pairs(keys) do copy[k] = v end
+  check(copy.NODE_SHAMAN_16 and copy.BRANCH_SHAMAN_3, "the Shaman's tree keys")
+  for _, k in ipairs({ "NODE_SHAMAN_99", "NODE_SHAMAN_99_FACE", "NODE_SHAMAN_17", "BRANCH_SHAMAN_7", "BRANCH_SHAMAN_0",
+    "NODE_WARRIOR_1", "CARD_403_NAME", "CARD_99999", "CARD_" .. ns.Content.shared.cards[1].id }) do
+    copy[k] = { text = "x", file = file }
+  end
+  copy.NODE_SHAMAN_98 = { text = "x", file = "Locales/enUS.lua" }
+  local stray = T.strayLocaleKeys("SHAMAN", ns.Content.shaman, copy, file)
+  eq(table.concat(stray, " "), "BRANCH_SHAMAN_0 BRANCH_SHAMAN_7 CARD_" .. ns.Content.shared.cards[1].id
+    .. " CARD_403_NAME CARD_99999 NODE_SHAMAN_17 NODE_SHAMAN_99 NODE_SHAMAN_99_FACE NODE_WARRIOR_1", "the strays")
+end)
+
 test("classes: addVisuals adds a set's looks and refuses a key that has one", function()
   -- A fresh load, so the shared tables of this run stay untouched.
   local fresh = Loader.load(root)
@@ -4609,6 +4647,7 @@ test("classes: addVisuals adds a set's looks and refuses a key that has one", fu
   refused({ [1801] = { size = 1 }, [1800] = { size = 1 } }, nil, "WARRIOR: kind 1800 already has a look")
   refused(nil, { [1002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
   refused({ [46] = { size = 1 } }, nil, "kind 46")
+  refused({ [1801] = { size = 1 } }, { [1002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
   check(Content.visual[1801] == nil and Content.areaVisual[1002] == nil, "nothing added from a refused call")
   eq(count(Content.visual), kinds + 1, "kinds")
   eq(count(Content.areaVisual), areas + 1, "areas")
@@ -5197,7 +5236,7 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   eq(#c.waves[1].groups, 1, "one group")
   eq(c.waves[1].groups[1].enemy, ns.Content.shared.kinds.BOSS, "the boss")
   eq(c.waves[1].groups[1].count, 1, "alone")
-  eq(c.waves[1].scale, 13000, "Tyrannical: 30% more health")
+  eq(c.waves[1].scale, 20410, "the boss wave's scale (15700) and Tyrannical's 30% more")
   local ults = {}
   for f = 1, 3 do ults[f] = ns.Content.sets["SHAMAN_BOSS" .. f].tower.ultimate end
   eq(table.concat(ults, " "), "6 7 8", "each family's ultimate")
@@ -5227,6 +5266,24 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   eq(v.card.picks[spec.cardIndex[17364]], 0, "Stormstrike left out as support")
   eq(v.card.picks[spec.cardIndex[324]], 1, "Lightning Shield in its slot")
   eq(picks[spec.cardIndex[408498]], 5, "a talent at its pick limit")
+  -- A card is taken only as the draft would offer it: a talent that needs
+  -- a tag nothing carries stays out; one that needs the tag of a card
+  -- later in card order (the Searing totem's) joins on a later pass.
+  local function needing(tag)
+    local copy = Balance.bossContent(ns.Content.shaman, ns.Content.shared, 2)
+    for _, card in ipairs(copy.cards) do
+      if card.id == 408498 then card.needs = tag end
+    end
+    ns.Content.sets.SHAMAN_BOSS_NEEDS = copy
+    local x = fxRun("SHAMAN_BOSS_NEEDS", 101)
+    Balance.bossBuild(Sim, x, 2, support)
+    ns.Content.sets.SHAMAN_BOSS_NEEDS = nil
+    return x.card.picks[spec.cardIndex[408498]], x
+  end
+  eq((needing(2 ^ 20)), 0, "a talent whose tag nothing carries")
+  local n, x = needing(16)
+  eq(n, 5, "a talent whose tag a later card brings")
+  eq(x.card.picks[spec.cardIndex[8075]], 1, "the card that brings it")
   eq(Sim.Draft.rank(w, spec.cardIndex[17364]), 4, "Stormstrike at rank IV")
   eq(Sim.Draft.rank(w, spec.cardIndex[403]), 4, "the base attack at rank IV")
   local medians = {}

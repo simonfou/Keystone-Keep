@@ -295,6 +295,39 @@ function T.cardText()
   return out, L
 end
 
+-- The keys file sets (keys as T.localeKeys returns them) that are not the
+-- class's own, sorted: the class's own are CLASS_ and PLACE_<class>, the
+-- three card keys of each of its shown cards (neutral cards aside), and
+-- NODE_<class>_<n>[_FACE] and BRANCH_<class>_<b> for the nodes and
+-- branches of its tree.
+function T.strayLocaleKeys(class, content, keys, file)
+  local spec = Sim.compile(content)
+  local neutral, cards, nodes, branches = {}, {}, {}, {}
+  for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.hidden == 0 and not neutral[card.id] then cards[card.id] = true end
+  end
+  for _, node in ipairs(content.tree or {}) do
+    nodes[node.id] = true
+    if node.branch then branches[node.branch] = true end
+  end
+  local out = {}
+  for _, key in ipairs(sortedKeysAny(keys)) do
+    if keys[key].file == file then
+      local id = tonumber(key:match("^CARD_(%d+)$") or key:match("^CARD_(%d+)_FACE$")
+        or key:match("^CARD_(%d+)_TIP$") or "")
+      local node = tonumber(key:match("^NODE_" .. class .. "_(%d+)$")
+        or key:match("^NODE_" .. class .. "_(%d+)_FACE$") or "")
+      local branch = tonumber(key:match("^BRANCH_" .. class .. "_(%d+)$") or "")
+      local ok = key == "CLASS_" .. class or key == "PLACE_" .. class
+        or (id and cards[id]) or (node and nodes[node]) or (branch and branches[branch])
+      if not ok then out[#out + 1] = key end
+    end
+  end
+  return out
+end
+
 -- Each class but the Shaman numbers its ids in its own block of 1000:
 -- class k's ids lie in k * 1000 + 1 .. k * 1000 + 999 (docs/classes.md).
 T.CLASS_BLOCK = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, MAGE = 7, WARLOCK = 8, DRUID = 9 }
@@ -415,15 +448,28 @@ end
 T.classOptions = {}
 T.skippedClasses = {}
 
+-- What the class test file at path returns, called with T; nil when there
+-- is no file there. A file that does not load raises its load error, and
+-- one that returns no table raises too.
+function T.loadClassFile(path, name)
+  local chunk, err = loadfile(path)
+  if not chunk then
+    local f = io.open(path, "r")
+    if not f then return nil end
+    f:close()
+    error(err, 0)
+  end
+  local file = chunk(T)
+  if type(file) ~= "table" then error((name or path) .. " returns no table", 0) end
+  return file
+end
+
 -- What tests/classes/<class>.lua returns, loaded once; nil without one.
 local classFiles = {}
 function T.classFile(class)
   if classFiles[class] == nil then
-    local name = class:lower() .. ".lua"
-    local chunk = loadfile(root .. "/tests/classes/" .. name)
-    local file = chunk and chunk(T)
-    if chunk and type(file) ~= "table" then error("tests/classes/" .. name .. " returns no table", 0) end
-    classFiles[class] = file or false
+    local name = "tests/classes/" .. class:lower() .. ".lua"
+    classFiles[class] = T.loadClassFile(root .. "/" .. name, name) or false
   end
   return classFiles[class] or nil
 end

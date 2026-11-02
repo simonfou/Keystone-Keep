@@ -1,11 +1,13 @@
 -- Boss alone: for each family of a class, the ticks the boss takes to die
--- on its own at keystone 7 (Tyrannical as 30% more boss health) against
--- that family's build: its starter and cards, spells and the base attack
--- at rank IV, its ultimate fired as soon as the boss stands, the
--- placeable dropped at the boss whenever it is ready. The class's support
--- cards (its test options) stay out. Prints each seed's time, the median,
--- and the ratio to the pinned reference (tests/balance.lua), flagging a
--- family outside its spread. The same arguments print the same numbers.
+-- on its own at keystone 7, at its own wave's scale times Tyrannical's
+-- 130% (health and damage), against that family's build: its starter and
+-- cards, spells and the base attack at rank IV, its ultimate fired as
+-- soon as the boss stands, the placeable dropped at the boss whenever it
+-- is ready. The class's support cards (its test options) stay out. Each
+-- card is taken only when the draft could offer it to the build so far.
+-- Prints each seed's time, the median, and the ratio to the pinned
+-- reference (tests/balance.lua), flagging a family outside its spread.
+-- The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds]
 --   class: a class key (default SHAMAN), or all for every class with a
@@ -28,10 +30,11 @@ end
 
 local ref = Balance.BOSS_MEDIAN
 io.write(("keystone %d, boss wave scale %d bp, reference %d ticks (%.1f s), spread x%.1f\n")
-  :format(Balance.BOSS_KEYSTONE, Balance.BOSS_SCALE, ref, ref / 20, Balance.BOSS_SPREAD))
+  :format(Balance.BOSS_KEYSTONE, Balance.bossScale(Content.shared), ref, ref / 20, Balance.BOSS_SPREAD))
 for _, class in ipairs(classes) do
   local file = T.classFile(class)
-  local options = file and file.options or {}
+  if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it lists the support cards", 0) end
+  local options = file.options or {}
   local names = options.families or {}
   local medians = {}
   io.write(("\n%s\n"):format(class))

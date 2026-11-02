@@ -179,16 +179,29 @@ end
 ---------------------------------------------------------------------------
 -- Boss alone: how long each family takes to kill the boss on its own.
 
--- Keystone level and wave scale of the boss-alone run: the wave scale
--- (health and damage) stands for Tyrannical's 30% more boss health.
+-- Keystone level of the boss-alone run, and Tyrannical's 30% more boss
+-- health in bp: the boss stands at its own wave's scale times
+-- TYRANNICAL_BP (a wave scale raises damage too, which a tower that does
+-- not fall never feels).
 Balance.BOSS_KEYSTONE = 7
-Balance.BOSS_SCALE = 13000
+Balance.TYRANNICAL_BP = 13000
 Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
 -- The reference every family is held to: the median of the Shaman's
 -- three families' times, in ticks, fixed so that one class's tuning never
 -- moves another's gate. A family within BOSS_SPREAD times it passes.
-Balance.BOSS_MEDIAN = 995
+Balance.BOSS_MEDIAN = 1450
 Balance.BOSS_SPREAD = 1.5
+
+-- The boss-alone wave scale, in bp: the scale of the shared wave that
+-- holds the boss, times TYRANNICAL_BP.
+function Balance.bossScale(shared)
+  for _, wave in ipairs(shared.waves) do
+    for _, g in ipairs(wave.groups) do
+      if g.enemy == shared.kinds.BOSS then return math.floor(wave.scale * Balance.TYRANNICAL_BP / 10000) end
+    end
+  end
+  error("no wave holds the boss")
+end
 
 local function copy(v)
   if type(v) ~= "table" then return v end
@@ -211,7 +224,7 @@ function Balance.bossContent(content, shared, f)
   c.tower.ultimate = ult
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = { { at = 0, scale = Balance.BOSS_SCALE,
+  c.waves = { { at = 0, scale = Balance.bossScale(shared),
     groups = { { enemy = shared.kinds.BOSS, count = 1, every = 1, delay = 0 } } } }
   return c
 end
@@ -224,45 +237,50 @@ end
 
 -- Gives w family f's build: its starter, then its cards in card order
 -- (spells up to the spell slots, one card per slot, talents at their pick
--- limit; none that needs a card it lacks or that an owned card
--- excludes), every spell and the base attack at their top rank (at most
--- IV). support: card ids left out.
+-- limit), every spell and the base attack at their top rank (at most
+-- IV). A card is taken only when the draft could offer it to the build so
+-- far (Draft.valid: its needs, gate and excludes); card order is passed
+-- over again until a pass takes nothing, so a card whose tag a later card
+-- brings still joins. support: card ids left out.
 function Balance.bossBuild(Sim, w, f, support)
-  local spec, picks = w.spec, w.card.picks
+  local spec, picks, d = w.spec, w.card.picks, w.draft
   local skip = {}
   for _, id in ipairs(support or {}) do skip[id] = true end
   local D = Sim.Defs
-  local spells, slots = 0, {}
-  local function fits(card)
-    if card.needsCard > 0 and picks[card.needsCard] == 0 then return false end
-    for i = 1, card.excludeN do
-      if picks[card.excludes[i]] > 0 then return false end
-    end
-    return true
-  end
+  local slots = {}
   local order = {}
   for c = 1, spec.cardN do
     local card = spec.cards[c]
     if card.starter == 1 and card.family == f then table.insert(order, 1, c) else order[#order + 1] = c end
   end
-  for _, c in ipairs(order) do
-    local card = spec.cards[c]
-    if card.hidden == 0 and card.kit == 0 and card.family == f and not skip[card.id] and fits(card) then
-      if card.kind == D.CARD_SPELL and card.ward > 0 then
-        if not slots[card.elem] then
-          slots[card.elem] = true
+  -- Past the starter draft, so Draft.valid judges a card as a later
+  -- draft would.
+  local draftN = d.n
+  local function valid(c)
+    if d.n == 0 and spec.cards[c].starter == 0 then d.n = 1 end
+    return Sim.Draft.valid(w, c, 0)
+  end
+  local taken = true
+  while taken do
+    taken = false
+    for _, c in ipairs(order) do
+      local card = spec.cards[c]
+      if card.hidden == 0 and card.kit == 0 and card.family == f and not skip[card.id] and valid(c) then
+        if card.kind == D.CARD_SPELL and card.ward > 0 then
+          if not slots[card.elem] then
+            slots[card.elem] = true
+            ownCard(Sim, w, c)
+            taken = true
+          end
+        else
           ownCard(Sim, w, c)
+          taken = true
+          while valid(c) do ownCard(Sim, w, c) end
         end
-      elseif card.kind == D.CARD_SPELL then
-        if spells < spec.tower.spellSlots then
-          spells = spells + 1
-          ownCard(Sim, w, c)
-        end
-      else
-        while picks[c] < card.maxPicks do ownCard(Sim, w, c) end
       end
     end
   end
+  d.n = draftN
   for c = 1, spec.cardN do
     local card = spec.cards[c]
     if card.kind == D.CARD_SPELL and picks[c] > 0 then

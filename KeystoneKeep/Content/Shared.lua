@@ -176,7 +176,8 @@ Content.visual = visual
 local areaVisual = Content.areaVisual or {}
 Content.areaVisual = areaVisual
 
-local function addInto(into, from, what, classKey)
+-- Raises if a key of from already has a look in into.
+local function checkFree(into, from, what, classKey)
   local keys, n = ns.Sim.Int.sortedKeys(from)
   local i = 1
   while i <= n do
@@ -184,7 +185,11 @@ local function addInto(into, from, what, classKey)
     if into[k] ~= nil then error(classKey .. ": " .. what .. " " .. k .. " already has a look", 3) end
     i = i + 1
   end
-  i = 1
+end
+
+local function addInto(into, from)
+  local keys, n = ns.Sim.Int.sortedKeys(from)
+  local i = 1
   while i <= n do
     into[keys[i]] = from[keys[i]]
     i = i + 1
@@ -192,11 +197,14 @@ local function addInto(into, from, what, classKey)
 end
 
 -- classKey names the set in the error; visuals is keyed by kind,
--- areaVisuals by ability id; either may be nil. Nothing is added when a
--- key is taken.
+-- areaVisuals by ability id; either may be nil. Every key of both tables
+-- is checked before either is added to, so nothing is added when a key
+-- is taken.
 function Content.addVisuals(classKey, visuals, areaVisuals)
-  if visuals then addInto(visual, visuals, "kind", classKey) end
-  if areaVisuals then addInto(areaVisual, areaVisuals, "ability", classKey) end
+  if visuals then checkFree(visual, visuals, "kind", classKey) end
+  if areaVisuals then checkFree(areaVisual, areaVisuals, "ability", classKey) end
+  if visuals then addInto(visual, visuals) end
+  if areaVisuals then addInto(areaVisual, areaVisuals) end
 end
 
 Content.addVisuals("SHARED", {
