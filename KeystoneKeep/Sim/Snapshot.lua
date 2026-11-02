@@ -585,7 +585,16 @@ function Snapshot.validate(w)
   return nil
 end
 
--- compile(h) returns the compiled content for a header, or nil, err.
+-- The class a snapshot names: the string after fmt, sim, content, seed and
+-- keystone, decoded by a reader of its own so the checksum is untouched.
+local function peekClass(s)
+  local pre = newReader(s)
+  for _ = 1, 5 do pre:int() end
+  return str(pre, nil, MAX_CLASS)
+end
+
+-- compile(h, class) returns the compiled content for a header and the
+-- class it names, or nil, err.
 function Snapshot.read(s, compile)
   if type(s) ~= "string" then return nil, "snapshot is not a string" end
   if len(s) < 3 or sub(s, 1, 2) ~= "KK" then return nil, "not a snapshot" end
@@ -594,7 +603,7 @@ function Snapshot.read(s, compile)
     local h = { fmt = sink:int(), sim = sink:int(), content = sink:int() }
     if h.fmt ~= Sim.FMT then return nil, "unsupported snapshot format" end
     if h.sim ~= Sim.SIM_VERSION then return nil, "snapshot from another simulation version" end
-    local spec, cerr = compile(h)
+    local spec, cerr = compile(h, peekClass(s))
     if not spec then return nil, cerr end
     local w = World.alloc(spec, h)
     codec(w, sink)

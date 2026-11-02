@@ -942,6 +942,76 @@ test("snapshot: corrupt or foreign input is rejected", function()
   check(Sim.restore(s), "the original still restores")
 end)
 
+test("snapshot: restore compiles only the set its class names", function()
+  local w = Sim.newRun(header())
+  for _ = 1, 120 do Sim.step(w) end
+  local s = Sim.snapshot(w)
+  -- Counts what restore compiles and hashes; the originals come back before
+  -- any check can fail.
+  local compile, contentHash = Sim.compile, Sim.contentHash
+  local compiled, hashed = {}, 0
+  Sim.compile = function(c)
+    compiled[#compiled + 1] = c
+    return compile(c)
+  end
+  Sim.contentHash = function(c)
+    hashed = hashed + 1
+    return contentHash(c)
+  end
+  local ok, r = pcall(Sim.restore, s)
+  Sim.compile, Sim.contentHash = compile, contentHash
+  check(ok and r, "restores: " .. tostring(r))
+  eq(#compiled, 1, "sets compiled")
+  check(compiled[1] == ns.Content.sets.TEST, "the set the class names")
+  eq(hashed, 1, "sets hashed")
+  eq(Sim.snapshot(r), s, "same snapshot")
+
+  -- A caller's own compiled specs: no compile at all.
+  local spec, asked = Sim.compile(ns.Content.sets.TEST), {}
+  local cached = assert(Sim.restore(s, function(class)
+    asked[#asked + 1] = class
+    return spec
+  end))
+  eq(#asked, 1, "specOf calls")
+  eq(asked[1], "TEST", "specOf class")
+  check(cached.spec == spec, "the caller's spec")
+  eq(Sim.snapshot(cached), s, "same snapshot from the caller's spec")
+  local r2, err = Sim.restore(s, function() return nil end)
+  check(r2 == nil and err and err:find("no content"), "specOf without a spec: " .. tostring(err))
+  r2, err = Sim.restore(s, function() return Sim.compile(ns.Content.sets.FXBOLT) end)
+  check(r2 == nil and err and err:find("other content"), "specOf with another spec: " .. tostring(err))
+
+  -- A class with no set, and a class naming another set, with a valid
+  -- checksum both times.
+  local h = w.header
+  h.class = "NOSUCHCLASS"
+  local unknown = Sim.snapshot(w)
+  h.class = "FXBOLT"
+  local other = Sim.snapshot(w)
+  h.class = "TEST"
+  r2, err = Sim.restore(unknown)
+  check(r2 == nil and err and err:find("no content"), "unknown class: " .. tostring(err))
+  r2, err = Sim.restore(other)
+  check(r2 == nil and err and err:find("other content"), "another class: " .. tostring(err))
+  -- A set that does not compile fails the restore, not the caller.
+  ok, r2, err = pcall(Sim.restore, s, function() error("broken content", 0) end)
+  check(ok and r2 == nil and err == "broken content", "a broken set: " .. tostring(err))
+end)
+
+test("snapshot: every registered set restores under its own class", function()
+  local keys = sortedKeysAny(ns.Content.sets)
+  check(#keys > 10, "sets registered: " .. #keys)
+  for _, class in ipairs(keys) do
+    local w = Sim.newRun({ seed = 5, keystone = 1, class = class })
+    for _ = 1, 40 do Sim.step(w) end
+    local s = Sim.snapshot(w)
+    local r, err = Sim.restore(s)
+    check(r, class .. ": " .. tostring(err))
+    eq(r.header.class, class, class .. " class")
+    eq(Sim.snapshot(r), s, class .. " snapshot")
+  end
+end)
+
 ---------------------------------------------------------------------------
 -- Content, events, grid
 
@@ -5959,6 +6029,7 @@ local function runAll()
   local baseline = fp({ Sim = ns.Sim, Content = ns.Content })
   local only = os.getenv("KK_ONLY")
   local passed, failed = 0, 0
+  local started = os.clock()
   local selected = {}
   for _, t in ipairs(tests) do
     if not only or t.name:find(only, 1, true) then selected[#selected + 1] = t end
@@ -5983,7 +6054,7 @@ local function runAll()
       io.write("     " .. tostring(err):gsub("\n", "\n     ") .. "\n")
     end
   end
-  io.write(("%d passed, %d failed, %d total\n"):format(passed, failed, #selected))
+  io.write(("%d passed, %d failed, %d total (%.1fs)\n"):format(passed, failed, #selected, os.clock() - started))
   return failed == 0
 end
 

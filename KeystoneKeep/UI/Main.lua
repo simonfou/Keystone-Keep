@@ -279,7 +279,7 @@ local function restoreRun()
 		Main.restoreFailed = true
 		return
 	end
-	local ok, world, err = pcall(ns.Sim.restore, saved)
+	local ok, world, err = pcall(ns.Sim.restore, saved, Main.spec)
 	if not ok or type(world) ~= "table" then
 		Main.restoreFailed = true
 		ns.Api.print(string.format(ns.L.RESTORE_FAILED, tostring(ok and err or world)))

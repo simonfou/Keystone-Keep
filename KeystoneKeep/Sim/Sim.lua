@@ -220,17 +220,24 @@ function Sim.snapshot(world)
   return Snapshot.write(world)
 end
 
--- The snapshot names its content by hash; the set with that hash, if any,
--- is the one it resumes on.
-function Sim.restore(s)
-  local world, err = Snapshot.read(s, function(h)
-    local sets = ns.Content.sets
-    local keys, n = Int.sortedKeys(sets)
-    for i = 1, n do
-      local c = sets[keys[i]]
-      if Sim.contentHash(c) == h.content then return Sim.compile(c) end
+-- The snapshot names its class and the hash of that class's content; it
+-- resumes on the class's set only while the set still has that hash.
+-- specOf(class), optional, returns the class's compiled content or nil: a
+-- caller that keeps its compiled specs passes it to skip the compile.
+-- Without it the class's set is compiled once.
+function Sim.restore(s, specOf)
+  local world, err = Snapshot.read(s, function(h, class)
+    local spec
+    if specOf then
+      spec = specOf(class)
+    else
+      local sets = ns.Content.sets
+      local c = sets and sets[class]
+      if c then spec = Sim.compile(c) end
     end
-    return nil, "snapshot made with other content"
+    if not spec then return nil, "snapshot names a class with no content" end
+    if spec.hash ~= h.content then return nil, "snapshot made with other content" end
+    return spec
   end)
   if world then
     rebuildCache(world)
