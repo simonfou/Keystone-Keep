@@ -37,7 +37,7 @@ local function applyInput(world, code, a, b)
     if p > 0 then r = Trigger.rowOf(world, p) end
     if r > 0 then Abil.place(world, r, a, b) end
   elseif code == 3 then
-    local u = world.spec.tower.ultimate
+    local u = world.cache.ultimate
     local r = 0
     if u > 0 then r = Trigger.rowOf(world, u) end
     if r > 0 then Abil.ultimate(world, r) end

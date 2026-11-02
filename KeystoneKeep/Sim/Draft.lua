@@ -23,9 +23,11 @@ local addonName, ns = ...
 --     take no slot;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
 --     card) the run owns (a Talent's own abilities join on its first pick);
+--   - only once the run owns the tree node a card names;
 --   - and no card excluded by an owned one.
+-- The hidden cards of tree and Keep nodes are never offered.
 -- A pick that changes the tower's max health changes its health by as
--- much. Skip restores rules.skipHealBp of the tower's health.
+-- much; its Armor follows its modifiers too. Skip restores rules.skipHealBp of the tower's health.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -111,8 +113,10 @@ local function addCand(cand, c, rank, weight)
 end
 
 local function eligible(world, c, slotFree)
-  local card = world.spec.cards[c]
-  return world.card.picks[c] < card.maxPicks and not excluded(world, card)
+  local spec = world.spec
+  local card = spec.cards[c]
+  return card.hidden == 0 and world.card.picks[c] < card.maxPicks and not excluded(world, card)
+    and (card.gate == 0 or world.card.picks[spec.nodes[card.gate].card] > 0)
     and (card.needs == 0 or tagOwned(world, card.needs))
     and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree)
@@ -132,10 +136,16 @@ function Draft.maxHealth(world)
   return Int.clamp(Int.bp(world.spec.tower.hp, Defs.BP + Mods.sum(world, Defs.M_MAX_HP, 0, 0)), 1, Defs.MAX_HP)
 end
 
--- Sets the tower's max health from its modifiers; its health moves by as
--- much as the maximum did, never below 1.
+-- The tower's Armor from its modifiers, from 0 to 100000.
+function Draft.armor(world)
+  return Int.clamp(world.spec.tower.armor + Mods.sum(world, Defs.M_ARMOR, 0, 0), 0, 100000)
+end
+
+-- Sets the tower's max health and Armor from its modifiers; its health
+-- moves by as much as the maximum did, never below 1.
 function Draft.towerHealth(world)
   local ent, t = world.ent, world.towerSlot
+  ent.armor[t] = Draft.armor(world)
   local max = Draft.maxHealth(world)
   local hp = ent.hp[t] + max - ent.maxHp[t]
   if hp < 1 then hp = 1 end

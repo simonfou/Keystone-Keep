@@ -4,7 +4,8 @@ local addonName, ns = ...
 --
 -- A combat event never runs a trigger inline: each matching trigger is
 -- queued, and the queue is drained first in, first out after the action
--- that caused it. Chance rolls draw on the PROC stream at drain time, in
+-- that caused it. A trigger with a buff listens only while that keep buff
+-- is active. Chance rolls draw on the PROC stream at drain time, in
 -- queue order, only when the chance is uncertain. Actions a trigger causes
 -- carry its depth; triggers stop at Defs.TRIGGER_DEPTH. A trigger marked
 -- noEcho ignores echoes and extra attacks, so a Windfury swing cannot
@@ -48,6 +49,7 @@ local function addTriggers(cache, specs, list, n, picks, extra)
     trig.noEcho[k] = t.noEcho
     trig.onlyEcho[k] = t.onlyEcho
     trig.elem[k] = t.elem
+    trig.buff[k] = t.buff
   end
 end
 
@@ -85,6 +87,7 @@ function Trigger.rebuild(world)
   for i = trig.n + 1, old do
     trig.g[i] = 0
     trig.on[i] = 0
+    trig.buff[i] = 0
   end
 end
 
@@ -120,6 +123,7 @@ function Trigger.emit(world, on, row, p, tgt)
       and (trig.noEcho[i] == 0 or echo == 0)
       and (trig.onlyEcho[i] == 0 or echo ~= 0)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
+      and (trig.buff[i] == 0 or Buff.active(world, trig.buff[i]))
       and q.n < World.TRQ_MAX then
       local k = q.head + q.n
       if k > World.TRQ_MAX then k = k - World.TRQ_MAX end
@@ -204,6 +208,9 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
       Buff.spend(world, a, 1)
       Abil.fireAt(world, r, tgt, BP, 0, depth)
     end
+  elseif e == Defs.EFF_LATER then
+    local r = Trigger.rowOf(world, a)
+    if r > 0 then Trigger.delay(world, world.tick + b, r, 0, c, depth) end
   end
 end
 

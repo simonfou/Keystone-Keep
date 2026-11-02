@@ -40,6 +40,7 @@ Defs.TAG_FIELD = 128
 Defs.TAG_SWING = 256
 Defs.TAG_PET = 512
 Defs.TAG_CHAIN = 1024
+Defs.TAG_PLACE = 2048
 
 -- What an ability does when it fires.
 Defs.ACT_STRIKE = 1     -- one target from the selector
@@ -90,7 +91,8 @@ Defs.EFF_COUNTER = 3    -- counter a gains b; at its cap, ability c fires and th
 Defs.EFF_RESET = 4      -- ability a is ready at once
 Defs.EFF_BUFF = 5       -- keep buff a
 Defs.EFF_ZAP = 6        -- if counter a holds any, ability b hits the attacker and spends one
-Defs.EFFECTS = 6
+Defs.EFF_LATER = 7      -- ability a fires b ticks later at c bp, choosing its own target
+Defs.EFFECTS = 7
 
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
@@ -125,7 +127,8 @@ Defs.M_LIFE = 9         -- bp added to the life of wards and pets (by the ally's
 Defs.M_MAX_HP = 10      -- bp added to the tower's max health (tag and school 0)
 Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
 Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
-Defs.MOD_STATS = 12
+Defs.M_ARMOR = 13       -- Armor added to the tower's (tag and school 0)
+Defs.MOD_STATS = 13
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.
@@ -140,6 +143,9 @@ Defs.CARD_KINDS = 3
 Defs.RARITIES = 4
 Defs.FAMILIES = 3
 Defs.MAX_RANK = 4
+-- Class tree and Keep node ids: 1 .. NODE_MAX, one bit each in a run's
+-- header.
+Defs.NODE_MAX = 30
 
 -- Bounds of health and of lives and durations in ticks, in content and
 -- after modifiers.

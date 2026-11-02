@@ -89,10 +89,13 @@ local function makePicker(name)
 end
 Balance.makePicker = makePicker
 
--- Plays one run to its end. Returns { status, wave, tick, hp, picks },
--- picks being the card ids taken (Rank cards as "id:rank").
-function Balance.play(Sim, class, pickerName, keystone, seed)
-  local w = Sim.newRun({ seed = seed, keystone = keystone, class = class })
+-- Plays one run to its end, with loadout's nodes, ult and keep if given.
+-- Returns { status, wave, tick, hp, picks }, picks being the card ids
+-- taken (Rank cards as "id:rank").
+function Balance.play(Sim, class, pickerName, keystone, seed, loadout)
+  local h = { seed = seed, keystone = keystone, class = class }
+  if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
+  local w = Sim.newRun(h)
   local picker = makePicker(pickerName)
   local state = { r = 1 + seed % 2147483646 }
   local picks = {}

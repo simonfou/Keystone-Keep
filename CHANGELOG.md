@@ -70,3 +70,13 @@ inside the addon.
   the boss dies; a draft after the mini-boss wave that opens on a Rare or
   better card. `tools/balance.lua` plays scripted pickers headless and
   reports win rates per keystone level.
+- The Shaman's class tree and The Keep (simulation rules 7, save format 6):
+  16 tree nodes across Elemental, Enhancement and Restoration, each branch
+  opening with its ultimate, five nodes that open cards for the draft and
+  one that unlocks Stoneclaw Totem; two Keep nodes shared by every class
+  (+4% health and +3 Armor per rank, five ranks each). A run's header
+  carries its loadout, checked against the content and the keystone level.
+  Milestones (waves 5, 10 and 15 survived, and the win) pay class and Keep
+  points once per class and level, a win opens the next level, and respec
+  is free. New primitives: Armor modifiers, triggers that wait for a keep
+  buff, and later firings. `tools/balance.lua` takes a loadout.

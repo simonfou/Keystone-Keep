@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 997298469760245
+local GOLDEN_HASH = 4396261020377813
 local GOLDEN_TICKS = 1262
 local GOLDEN_STATUS = "won"
 
@@ -2635,6 +2635,8 @@ local function expectedCandidates(w)
       if picks[card.excludes[i]] > 0 then blocked = true end
     end
     local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
+    -- Tree and Keep cards are never offered; a card a node opens waits for it.
+    if card.hidden == 1 or (card.gate > 0 and picks[spec.nodes[card.gate].card] == 0) then blocked = true end
     if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
       and (card.needsCard == 0 or picks[card.needsCard] > 0)
       and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
@@ -3718,10 +3720,10 @@ end
 
 test("content: the Shaman compiles and every card has its name and face", function()
   local spec = Sim.compile(ns.Content.shaman)
-  eq(spec.cardN, 44, "44 cards")
+  eq(spec.cardN, 44 + 16 + 2, "44 cards, then 16 tree and 2 Keep nodes")
   local text, L = cardText()
   local ids = {}
-  for c = 1, spec.cardN do
+  for c = 1, 44 do
     local id = spec.cards[c].id
     ids[id] = true
     local name, face, tip = rawget(L, "CARD_" .. id), rawget(L, "CARD_" .. id .. "_FACE"), rawget(L, "CARD_" .. id .. "_TIP")
@@ -3787,13 +3789,23 @@ local TOUGH_WAVES = {
   } },
 }
 
-local function shamanTough(ultimate)
+-- The Shaman on the tough waves, its tree and Keep kept, with no point cap.
+local function shamanTree()
   local c = deepCopy(ns.Content.shaman)
   c.tower.hp = 2000000
-  c.rules.rareDraft = nil
+  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   c.waves = deepCopy(TOUGH_WAVES)
   for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
-  if ultimate then c.tower.ultimate = ultimate end
+  return c
+end
+ns.Content.sets.SHAMANTREE = shamanTree()
+
+local function shamanTough(ultimate)
+  local c = shamanTree()
+  -- The tree's gates, ultimates and placeable aside: everything at once.
+  c.tree, c.keep = nil, nil
+  for _, card in ipairs(c.cards) do card.node = nil end
+  c.tower.ultimate = ultimate or 6
   return c
 end
 ns.Content.sets.SHAMANALL = shamanTough()
@@ -3812,7 +3824,7 @@ local function shamanStep(w)
     own(w, 421)
     for c = 1, spec.cardN do
       local card = spec.cards[c]
-      if card.ward == 0 then
+      if card.ward == 0 and card.hidden == 0 then
         while picks[c] < card.maxPicks do own(w, card.id) end
       end
     end
@@ -3862,7 +3874,7 @@ test("shaman: a tough run with every card fires every ability, the three ultimat
   for _, a in ipairs(c.tower.abilities) do
     if a ~= 3 and a ~= 4 then need(a, "kit ability") end
   end
-  need(c.tower.ultimate, "ultimate")
+  need(6, "ultimate")
   for _, card in ipairs(c.cards) do
     for _, a in ipairs(card.abilities or {}) do need(a, "ability of card " .. card.id) end
   end
@@ -3914,12 +3926,20 @@ test("shaman: the kit meets no need for a totem; Mana Tide bursts every 900 tick
   eq(w.ent.lifeEnd[w.elem.slot[D.AIR]], w.tick + 41, "Capacitor's fuse ignores Totemic Focus")
 end)
 
-test("shaman: a tough run is deterministic and restores exactly, Call of the Elements included", function()
-  for _, class in ipairs({ "SHAMANALL", "SHAMANCOTE" }) do
-    local a, b = shamanRun(fxRun(class, 5), 2600), shamanRun(fxRun(class, 5), 2600)
+test("shaman: a tough run is deterministic and restores exactly, Call of the Elements and the tree included", function()
+  -- The whole tree with Call of the Elements: its later burst and the
+  -- wave-start drops.
+  local function make(class, seed)
+    if class == "SHAMANTREE" then
+      return Sim.newRun({ seed = seed, keystone = 1, class = class, nodes = 2 ^ 16 - 1, ult = 12, keep = { 5, 5 } })
+    end
+    return fxRun(class, seed)
+  end
+  for _, class in ipairs({ "SHAMANALL", "SHAMANCOTE", "SHAMANTREE" }) do
+    local a, b = shamanRun(make(class, 5), 2600), shamanRun(make(class, 5), 2600)
     eq(Sim.hash(a), Sim.hash(b), class .. ": same seed, same run")
     local hashes, snaps = {}, {}
-    shamanRun(fxRun(class, 6), 2600, function(v)
+    shamanRun(make(class, 6), 2600, function(v)
       if v.draft.open == 1 or v.tick % 97 == 13 or (v.tick >= 400 and v.tick <= 820 and v.tick % 41 == 0) then
         snaps[v.tick] = Sim.snapshot(v)
       end
@@ -4223,6 +4243,492 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
     eq(skip.status, "lost", "Skip, seed " .. seed)
     local greedy = Balance.play(Sim, "SHAMAN", "greedy", 1, seed)
     eq(greedy.status, "won", "greedy, seed " .. seed)
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Trees, the Keep and progress
+
+local Progress = Sim.Progress
+
+-- The sum of the nodes' bits.
+local function nodeBits(...)
+  local v = 0
+  for _, id in ipairs({ ... }) do v = v + 2 ^ (id - 1) end
+  return v
+end
+local ALL_NODES = 2 ^ 16 - 1
+
+local function loadout(h)
+  h.seed, h.keystone, h.class = h.seed or 7, h.keystone or 1, h.class or "SHAMAN"
+  return Sim.newRun(h)
+end
+
+-- The message fn raises, without its position.
+local function why(fn, ...)
+  local ok, err = pcall(fn, ...)
+  check(not ok, "accepted")
+  return (tostring(err):gsub("^[^:]*:%d+: ", ""))
+end
+
+local SHAMAN_SPEC = loadout({}).spec
+
+test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad loadout is rejected", function()
+  local bare = loadout({})
+  local spec, t = bare.spec, bare.towerSlot
+  eq(spec.nodeN, 16, "class nodes")
+  eq(spec.keepN, 2, "Keep nodes")
+  eq(bare.cache.ultimate, 0, "no ultimate before the tree")
+  for _, id in ipairs({ 5, 6, 7, 8 }) do eq(rowCount(bare, id), 0, "no row for ability " .. id) end
+  eq(bare.ent.maxHp[t], 1000, "the tower's health")
+  eq(bare.ent.armor[t], 40, "the tower's Armor")
+  for i = 1, spec.nodeN do eq(bare.card.picks[spec.nodes[i].card], 0, "node " .. i .. " not owned") end
+
+  local w = loadout({ nodes = nodeBits(1, 16), ult = 1, keep = { 5, 5 } })
+  t = w.towerSlot
+  eq(w.cache.ultimate, spec.abilityIndex[6], "Chain Lightning, from node 1")
+  eq(rowCount(w, 6), 1, "its row")
+  eq(rowCount(w, 5), 1, "the Stoneclaw, from node 16")
+  eq(rowCount(w, 7) + rowCount(w, 8), 0, "no other ultimate")
+  eq(w.ent.maxHp[t], 1200, "five ranks of +4% health")
+  eq(w.ent.hp[t], 1200, "at full health")
+  eq(w.ent.armor[t], 55, "five ranks of +3 Armor")
+  eq(w.card.picks[spec.nodes[1].card], 1, "node 1 owned once")
+  eq(w.card.picks[spec.nodes[2].card], 0, "node 2 not owned")
+  eq(w.card.picks[spec.keep[1].card], 5, "a Keep node owned once per rank")
+  local f = loadout({ nodes = nodeBits(7), ult = 7, keep = { [2] = 1 } })
+  eq(f.cache.ultimate, spec.abilityIndex[7], "Rage of the Farseer, from node 7")
+  eq(rowCount(f, 6), 0, "no Chain Lightning")
+  eq(rowCount(f, 5), 0, "no Stoneclaw without node 16")
+  eq(f.header.keep[1], 0, "a Keep node left out has no rank")
+  eq(f.ent.armor[f.towerSlot], 43, "one rank of Armor")
+  eq(loadout({ nodes = nodeBits(1, 7) }).cache.ultimate, 0, "owned ultimates wait for a choice")
+  -- A node's ability joins the tower; a ward node's joins its ward.
+  eq(rowCount(loadout({ nodes = nodeBits(1, 2, 3, 4, 5), keystone = 3 }), 15), 1, "Overcharge on the tower")
+  eq(rowCount(loadout({ nodes = nodeBits(7, 8), keystone = 3 }), 39), 0, "Earth's Grasp waits for the Stoneclaw")
+  -- Elemental Reach: spell range, and the placeable's haste.
+  local reach = loadout({ nodes = nodeBits(1, 2, 3, 4), keystone = 2 })
+  eq(Sim.Mods.sum(reach, D.M_RANGE, D.TAG_SPELL, D.NATURE), 10, "+10 spell range")
+  eq(Sim.Mods.rate(reach, D.TAG_PLACE, D.NATURE), 12858, "the placeable 28.58% faster")
+
+  eq(why(loadout, { nodes = nodeBits(2) }), "header node bought out of order", "node 2 alone")
+  eq(why(loadout, { nodes = nodeBits(16) }), "header node bought out of order", "the Stoneclaw alone")
+  eq(why(loadout, { nodes = nodeBits(1, 2, 3) }), "header nodes cost too much", "5 points at level 1")
+  check(loadout({ nodes = nodeBits(1, 2, 3), keystone = 2 }), "5 points at level 2")
+  eq(why(loadout, { nodes = nodeBits(17) }), "header names an unknown node", "node 17")
+  eq(why(loadout, { nodes = 2 ^ 30 }), "header nodes out of range", "past the last node")
+  eq(why(loadout, { nodes = -1 }), "header nodes out of range", "negative")
+  eq(why(loadout, { nodes = 0.5 }), "header nodes out of range", "a fraction")
+  eq(why(loadout, { nodes = nodeBits(1), ult = 7 }), "header ultimate out of range", "an ultimate not owned")
+  eq(why(loadout, { nodes = nodeBits(1, 2), ult = 2 }), "header ultimate out of range", "a node with no ultimate")
+  eq(why(loadout, { ult = 40 }), "header ultimate out of range", "an unknown node")
+  eq(why(loadout, { ult = -1 }), "header ultimate out of range", "negative")
+  eq(why(loadout, { keep = { 6 } }), "header keep out of range", "six ranks of five")
+  eq(why(loadout, { keep = { -1 } }), "header keep out of range", "a negative rank")
+  eq(why(loadout, { keep = { 1.5 } }), "header keep out of range", "half a rank")
+  eq(why(loadout, { keep = { [3] = 1 } }), "header keep out of range", "a third Keep node")
+  eq(why(loadout, { keep = { x = 1 } }), "header keep out of range", "a string key")
+  eq(why(loadout, { keep = 5 }), "header keep must be a table", "not a table")
+end)
+
+test("tree: a loadout survives a restore, and a snapshot that breaks it is rejected", function()
+  local w = loadout({ nodes = nodeBits(1, 7, 16), ult = 7, keep = { 2, 3 }, keystone = 2 })
+  for _ = 1, 40 do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    Sim.step(w)
+  end
+  local str = Sim.snapshot(w)
+  local back = assert(Sim.restore(str))
+  eq(Sim.snapshot(back), str, "re-snapshot")
+  eq(back.header.nodes, nodeBits(1, 7, 16), "nodes")
+  eq(back.header.ult, 7, "ultimate")
+  eq(back.header.keep[1] * 10 + back.header.keep[2], 23, "Keep ranks")
+  eq(back.cache.ultimate, w.spec.abilityIndex[7], "the run's ultimate")
+  local function reason(edit, undo)
+    edit()
+    local _, err = Sim.restore(Sim.snapshot(w))
+    undo()
+    return err
+  end
+  local spec, h, picks = w.spec, w.header, w.card.picks
+  eq(reason(function() h.nodes = nodeBits(1, 2, 7, 16) end, function() h.nodes = nodeBits(1, 7, 16) end),
+    "snapshot card out of range", "a node the cards do not own")
+  eq(reason(function() picks[spec.nodes[2].card] = 1 end, function() picks[spec.nodes[2].card] = 0 end),
+    "snapshot card out of range", "a node card the header does not own")
+  eq(reason(function() h.nodes = nodeBits(2, 7, 16) end, function() h.nodes = nodeBits(1, 7, 16) end),
+    "snapshot node bought out of order", "a node out of order")
+  eq(reason(function() h.nodes = 2 ^ 20 + nodeBits(1, 7, 16) end, function() h.nodes = nodeBits(1, 7, 16) end),
+    "snapshot names an unknown node", "an unknown node")
+  eq(reason(function() h.ult = 12 end, function() h.ult = 7 end), "snapshot ultimate out of range",
+    "an ultimate not owned")
+  eq(reason(function() h.keep[1] = 3 end, function() h.keep[1] = 2 end), "snapshot card out of range",
+    "a Keep rank its card does not own")
+  eq(reason(function() h.keep[2] = 6 end, function() h.keep[2] = 3 end), "snapshot keep out of range",
+    "a Keep rank past the maximum")
+  local t = w.towerSlot
+  eq(reason(function() w.ent.armor[t] = 50 end, function() w.ent.armor[t] = 49 end), "snapshot armor out of range",
+    "Armor the cards do not give")
+  check(Sim.restore(Sim.snapshot(w)), "the run restores again")
+end)
+
+test("tree: a card a node opens is offered only once the node is owned", function()
+  local spec = SHAMAN_SPEC
+  local gated = { [16166] = 3, [77756] = 2, [51533] = 9, [1223031] = 10, [16190] = 13 }
+  local n = 0
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.gate > 0 then
+      n = n + 1
+      eq(spec.nodes[card.gate].id, gated[card.id], "card " .. card.id .. "'s node")
+    end
+  end
+  eq(n, 5, "gated cards")
+  -- Each gated card's need met: Chain Lightning and Flame Shock, or
+  -- Stormstrike, leaving a spell slot free.
+  local function seen(nodes, cards, ids)
+    local w = loadout({ nodes = nodes, keystone = 4 })
+    for _, id in ipairs(cards) do own(w, id) end
+    deals(w, 1, 400, function(list)
+      checkOffers(w, list, "deal")
+      for _, o in ipairs(list) do
+        ids[o.id] = true
+        check(spec.cards[spec.cardIndex[o.id]].hidden == 0, "a tree card offered")
+      end
+    end)
+    return ids
+  end
+  local closed, open = {}, {}
+  local all = nodeBits(1, 2, 3, 7, 8, 9, 10, 12, 13)
+  for _, cards in ipairs({ { 421, 8050 }, { 17364 } }) do
+    seen(0, cards, closed)
+    seen(all, cards, open)
+  end
+  for id in pairs(gated) do
+    check(not closed[id], id .. " offered without its node")
+    check(open[id], id .. " never offered with its node")
+  end
+end)
+
+test("tree: every node's ability fires in a tough run that owns the whole tree", function()
+  local function run(ult, limit, each)
+    return firedIds(Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = ult }),
+      limit, each)
+  end
+  -- The ultimate's hits need survivors.
+  local function hardy(v)
+    if v.tick == 400 then
+      for i = 1, v.ent.orderN do
+        local s = v.ent.order[i]
+        if v.ent.alive[s] and v.ent.team[s] == World.TEAM_ENEMY then tough(v, s) end
+      end
+    end
+  end
+  local elemental = run(1, 1000, hardy)
+  check(elemental[6], "Chain Lightning fires")
+  check(elemental[15], "Overcharged Storm adds Overcharge")
+  check(elemental[16], "Eye of the Storm adds its bolt")
+  local enh = run(7, 1000)
+  check(enh[7], "Rage of the Farseer fires")
+  check(enh[39], "Earth's Grasp slows around the Stoneclaw")
+  -- Call of the Spirits bursts the totems 200 ticks after the cast, before
+  -- the ultimate's end (400 ticks, +30% from 24425). Nature's Swiftness
+  -- drops every totem fresh and readies Fire Nova as each wave starts.
+  local function resto(nodes)
+    local bursts, drops, ids, nova = {}, {}, {}, {}
+    local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = nodes, ult = 12 })
+    shamanRun(w, 1300, function(v)
+      local t = v.tick - 1
+      Sim.drainEvents(v, function(kind, a, b)
+        if kind == "area" and b == 4 and bursts[#bursts] ~= t then bursts[#bursts + 1] = t end
+      end)
+      local fresh = true
+      for e = 1, D.ELEMENTS do
+        if v.elem.id[e] == 0 or v.elem.id[e] == ids[e] then fresh = false end
+        ids[e] = v.elem.id[e]
+      end
+      if fresh and t % 300 == 0 then drops[#drops + 1] = t end
+      local fn = ownedRow(v, 32, v.towerSlot)
+      if v.tick % 300 == 290 then v.abl.acc[fn] = 1000000000 end
+      if v.tick % 300 == 1 and v.tick > 1 then nova[#nova + 1] = v.abl.acc[fn] < 100000000 and "ready" or "waits" end
+    end)
+    return table.concat(bursts, " "), table.concat(drops, " "), table.concat(nova, " ")
+  end
+  local b, d, n = resto(ALL_NODES)
+  eq(b, "600 920", "Call of the Spirits, then the ultimate's end")
+  eq(d, "0 300 600 900 1200", "a fresh drop as each wave starts")
+  eq(n, "ready ready ready ready", "Fire Nova ready as each wave starts")
+  b, d, n = resto(nodeBits(12, 13))
+  eq(b, "920", "the ultimate's end alone")
+  eq(d, "0", "the totems drop at the start alone")
+  eq(n, "waits waits waits waits", "Fire Nova waits for its cooldown")
+end)
+
+local RAGE = { on = D.ON_HIT, tag = D.TAG_MELEE, buff = 1, effect = D.EFF_COUNTER, a = 1, b = 1, c = 11 }
+ns.Content.sets.FXRAGE = fxTrig({ 10, 11 }, { RAGE }, NOCRIT)
+local LATER = { on = D.ON_CAST, ability = 1, effect = D.EFF_LATER, a = 12, b = 30, c = 5000 }
+ns.Content.sets.FXLATER = fxTrig({ 1, 12 }, { LATER }, NOCRIT)
+
+test("triggers: a trigger that names a buff fires only while the buff is up", function()
+  local m = fxRun("FXRAGE")
+  local s = park(m, 1, 30, 0)
+  World.rebuildGrid(m)
+  local function swings(n)
+    local passive = 0
+    for _ = 1, n do
+      m.ent.hp[s] = 100000
+      Sim.Buff.run(m)
+      Sim.Abil.run(m)
+      Sim.drainEvents(m, function(kind, a, b, x, y, v) if kind == "shot" and v == 11 then passive = passive + 1 end end)
+      m.tick = m.tick + 1
+    end
+    return passive
+  end
+  eq(swings(200), 0, "no stacks without the buff")
+  eq(m.ctr.value[1], 0, "an empty counter")
+  check(Sim.Buff.apply(m, 1) > 0, "the buff is up")
+  eq(swings(200), 2, "ten swings fill the counter twice while it lasts")
+  Sim.Buff.run(m)
+  check(not Sim.Buff.active(m, 1), "the buff has ended")
+  local held = m.ctr.value[1]
+  eq(swings(100), 0, "no stacks once it ends")
+  eq(m.ctr.value[1], held, "the counter holds")
+end)
+
+test("triggers: a later firing comes its delay after the event, at its power, choosing its own target", function()
+  local w = fxRun("FXLATER")
+  local s = park(w, 1, 30, 0)
+  local casts, later, last, dmg = {}, {}, 0, {}
+  for _ = 1, 260 do
+    w.ent.hp[s] = 100000
+    local t = w.tick
+    Sim.step(w)
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      if kind == "shot" then
+        last = v
+        if v == 1 then casts[#casts + 1] = t else later[#later + 1] = t end
+      end
+      if kind == "hit" and not dmg[last] then dmg[last] = v end
+    end)
+  end
+  eq(table.concat(casts, " "), "0 20 40 60 80 100 120 140 160 180 200 220 240", "Lightning every 20 ticks")
+  eq(table.concat(later, " "), "30 50 70 90 110 130 150 170 190 210 230 250", "each fires a bolt 30 ticks on")
+  -- Half its power: 5000 of the bolt's 10000, against Lightning's 10000.
+  eq(dmg[1], 200, "Lightning's hit")
+  eq(dmg[12], 50, "the later bolt's hit")
+end)
+
+test("content: compile rejects trees, Keep nodes, Armor and later firings that cannot work", function()
+  local function rejects(edit, msg)
+    local c = deepCopy(ns.Content.shaman)
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, msg .. ": accepted")
+    eq(err, msg, "the rule that fires")
+  end
+  local function with(t, k, v)
+    local c = deepCopy(t)
+    c[k] = v
+    return c
+  end
+  check(pcall(Sim.compile, deepCopy(ns.Content.shaman)), "the Shaman compiles")
+  rejects(function(c) c.tree[2].after = { 3 } end, "a node comes after an earlier node")
+  rejects(function(c) c.tree[2].after = { 2 } end, "a node comes after an earlier node")
+  rejects(function(c) c.tree[2].after = { 31 } end, "content field 1 out of range")
+  rejects(function(c) c.tree[2].id = 1 end, "duplicate node id")
+  rejects(function(c) c.tree[2].id = 31 end, "content field id out of range")
+  rejects(function(c) c.tree[2].cost = 0 end, "content field cost out of range")
+  rejects(function(c) c.tree[1].ultimate = 99 end, "content names an unknown ability")
+  rejects(function(c) c.tree[16].placeable = 2 end, "content field placeable out of range")
+  rejects(function(c) c.tower.ultimate = 6 end, "the ultimates come from the tree")
+  rejects(function(c) c.tower.placeable = nil end, "a node unlocks the tower's placeable")
+  rejects(function(c) c.keep[1].ranks = 11 end, "content field ranks out of range")
+  rejects(function(c) c.keep[1].cost = 0 end, "content field cost out of range")
+  rejects(function(c) c.keep[2].id = 1 end, "duplicate node id")
+  rejects(function(c) c.keep[1].abilities = { 1 } end, "a Keep node adds modifiers only")
+  rejects(function(c) c.keep[1].triggers = { { on = D.ON_WAVE, effect = D.EFF_BUFF, a = 1 } } end,
+    "a Keep node adds modifiers only")
+  rejects(function(c) c.cards[1].node = 17 end, "a card names an unknown node")
+  rejects(function(c) c.cards[1].node = 31 end, "content field node out of range")
+  rejects(function(c) c.rules.pointsPerLevel = 101 end, "content field pointsPerLevel out of range")
+  local ARMOR = { stat = D.M_ARMOR, value = 3 }
+  rejects(function(c) c.keep[2].mods = { with(ARMOR, "tag", D.TAG_SPELL) } end, "Armor has no tag or school")
+  rejects(function(c) c.keep[2].mods = { with(ARMOR, "school", D.FIRE) } end, "Armor has no tag or school")
+  rejects(function(c) c.buffs[1].mods = { ARMOR } end, "Armor comes from the tower and its cards")
+  rejects(function(c) c.wards[1].mods = { ARMOR } end, "Armor comes from the tower and its cards")
+  local L = { on = D.ON_CAST, ability = 8, effect = D.EFF_LATER, a = 4, b = 200, c = 10000 }
+  local function later(t) return function(c) c.tree[15].triggers = { t } end end
+  rejects(later(with(L, "a", 0)), "a later firing needs an ability")
+  rejects(later(with(L, "a", 99)), "content names an unknown ability")
+  rejects(later(with(L, "b", 0)), "a later firing needs a delay of 1 to 100000 ticks")
+  rejects(later(with(L, "b", 100001)), "a later firing needs a delay of 1 to 100000 ticks")
+  rejects(later(with(L, "c", 0)), "a later firing needs a power")
+  rejects(later(with(L, "c", D.TRIGGER_POWER_MAX + 1)), "a later firing needs a power")
+  rejects(later(with(L, "buff", 99)), "content names an unknown buff")
+  local edge = deepCopy(ns.Content.shaman)
+  edge.tree[15].triggers = { with(with(L, "b", 100000), "c", D.TRIGGER_POWER_MAX) }
+  edge.keep[1].ranks, edge.tree[16].cost = 10, 100
+  check(pcall(Sim.compile, edge), "the longest delay, the strongest power, ten ranks, a 100-point node")
+end)
+
+test("progress: milestones pay once per class and level; a win opens the next level", function()
+  local spec = SHAMAN_SPEC
+  local p = Progress.load(nil)
+  eq(Progress.claim(p, "SHAMAN", 1, 5, false), 0, "wave 5 in progress: nothing survived yet")
+  eq(Progress.claim(p, "SHAMAN", 1, 6, false), 1, "wave 5 survived")
+  eq(Progress.claim(p, "SHAMAN", 1, 11, false), 1, "wave 10 survived, wave 5 paid already")
+  eq(Progress.claim(p, "SHAMAN", 1, 11, false), 0, "nothing twice")
+  eq(p.classes.SHAMAN.unlocked, 1, "a loss opens nothing")
+  eq(p.classes.SHAMAN.best, 0, "no win yet")
+  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 2, "wave 15 and the win")
+  eq(p.classes.SHAMAN.unlocked, 2, "level 2 opens")
+  eq(p.classes.SHAMAN.best, 1, "the best win")
+  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 0, "a second win at level 1 pays nothing")
+  eq(p.classes.SHAMAN.unlocked, 2, "and opens nothing more")
+  eq(Progress.claim(p, "SHAMAN", 2, 16, false), 3, "level 2 pays again")
+  eq(Progress.claim(p, "SHAMAN", 3, 1, true), 4, "a win pays every milestone")
+  eq(p.classes.SHAMAN.unlocked, 4, "level 4 opens")
+  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 0, "an older level stays paid")
+  eq(p.classes.SHAMAN.unlocked, 4, "and opens nothing")
+  eq(p.classes.SHAMAN.best, 3, "the best win stays")
+  local earned, spent = Progress.points(spec, p, "SHAMAN")
+  eq(earned, 11, "class points")
+  eq(spent, 0, "none spent")
+  local kEarned, kSpent, top = Progress.keepPoints(spec, p)
+  eq(kEarned, 11, "as many Keep points")
+  eq(kSpent, 0, "none spent")
+  eq(top, 3, "the highest level with a milestone")
+  eq(Progress.claim(p, "MAGE", 5, 6, false), 1, "another class")
+  eq(Progress.points(spec, p, "MAGE"), 1, "has its own class points")
+  eq(Progress.points(spec, p, "SHAMAN"), 11, "and leaves the others'")
+  kEarned, kSpent, top = Progress.keepPoints(spec, p)
+  eq(kEarned, 12, "the Keep counts every class")
+  eq(top, 5, "and every class's levels")
+  Progress.grant(p, "SHAMAN", 3)
+  eq(Progress.points(spec, p, "SHAMAN"), 14, "granted class points")
+  eq(Progress.keepPoints(spec, p), 15, "granted Keep points")
+end)
+
+test("progress: nodes are bought in order with points; respec refunds them; a run takes what its level allows", function()
+  local spec = SHAMAN_SPEC
+  local p = Progress.load(nil)
+  eq(Progress.whyNot(spec, p, "SHAMAN", 1), "points", "no points")
+  Progress.grant(p, "SHAMAN", 7)
+  eq(Progress.whyNot(spec, p, "SHAMAN", 2), "after", "node 2 comes after node 1")
+  check(not Progress.buy(spec, p, "SHAMAN", 2), "not bought")
+  check(Progress.buy(spec, p, "SHAMAN", 1), "node 1")
+  eq(p.classes.SHAMAN.ult, 1, "the first ultimate is the choice")
+  eq(Progress.whyNot(spec, p, "SHAMAN", 1), "owned", "node 1 again")
+  check(Progress.buy(spec, p, "SHAMAN", 7), "node 7")
+  eq(p.classes.SHAMAN.ult, 1, "a second ultimate leaves the choice")
+  check(Progress.buy(spec, p, "SHAMAN", 2), "node 2")
+  check(Progress.buy(spec, p, "SHAMAN", 16), "node 16")
+  eq(Progress.whyNot(spec, p, "SHAMAN", 3), "points", "one point left for a 2-point node")
+  check(Progress.buy(spec, p, "SHAMAN", 12) and not Progress.buy(spec, p, "SHAMAN", 13), "the last point")
+  local earned, spent = Progress.points(spec, p, "SHAMAN")
+  eq(spent, 7, "every point spent")
+  eq(earned, 7, "of seven")
+  -- Level 1 takes 4 points in tree order: nodes 1, 2 and 7; 12 and 16 wait.
+  local h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  eq(h.nodes, nodeBits(1, 2, 7), "level 1's nodes")
+  eq(h.ult, 1, "the chosen ultimate")
+  eq(h.seed * 1000 + h.keystone, 5001, "seed and level")
+  eq(h.class, "SHAMAN", "class")
+  check(Sim.newRun(h), "the header runs")
+  eq(Progress.header(spec, p, "SHAMAN", 2, 5).nodes, nodeBits(1, 2, 7, 12, 16), "level 2 takes every node")
+  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 2), "a node with no ultimate")
+  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 40), "an unknown node")
+  check(Progress.chooseUltimate(spec, p, "SHAMAN", 12), "Call of the Elements")
+  eq(Progress.header(spec, p, "SHAMAN", 1, 5).ult, 0, "an ultimate left out at level 1 is none")
+  eq(Progress.header(spec, p, "SHAMAN", 2, 5).ult, 12, "and the choice at level 2")
+  Progress.respec(p, "SHAMAN")
+  eq(p.classes.SHAMAN.nodes, 0, "respec refunds every node")
+  eq(p.classes.SHAMAN.ult, 0, "and the choice")
+  eq(select(2, Progress.points(spec, p, "SHAMAN")), 0, "nothing spent")
+  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 12), "an ultimate no longer owned")
+  -- A node whose prerequisite the level leaves out stays out, cheap or not.
+  local c = deepCopy(ns.Content.shaman)
+  c.tree[3].cost, c.tree[4].cost = 10, 1
+  local cheap = Sim.compile(c)
+  local q = Progress.load(nil)
+  Progress.grant(q, "SHAMAN", 20)
+  for i = 1, 4 do check(Progress.buy(cheap, q, "SHAMAN", i), "node " .. i) end
+  eq(Progress.header(cheap, q, "SHAMAN", 1, 5).nodes, nodeBits(1, 2), "node 4 waits for node 3")
+  eq(Progress.header(cheap, q, "SHAMAN", 4, 5).nodes, nodeBits(1, 2, 3, 4), "level 4 takes all four")
+end)
+
+test("progress: the Keep spends every class's points within a cap set by the levels reached", function()
+  local spec = SHAMAN_SPEC
+  local p = Progress.load(nil)
+  eq(Progress.whyNotKeep(spec, p, 1), "points", "no points")
+  Progress.claim(p, "SHAMAN", 1, 20, true)
+  Progress.claim(p, "MAGE", 1, 6, false)
+  for r = 1, 5 do check(Progress.buyKeep(spec, p, 1), "health rank " .. r) end
+  eq(Progress.whyNotKeep(spec, p, 1), "max", "five ranks at most")
+  eq(Progress.whyNotKeep(spec, p, 2), "points", "five points spent")
+  check(not Progress.buyKeep(spec, p, 2), "not bought")
+  local h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  eq(h.keep[1], 4, "level 1 takes 4 ranks")
+  eq(h.keep[2], 0, "and none of Armor")
+  eq(Progress.header(spec, p, "SHAMAN", 2, 5).keep[1], 5, "level 2 takes all five")
+  Progress.claim(p, "MAGE", 2, 6, false)
+  eq(Progress.header(spec, p, "SHAMAN", 1, 5).keep[1], 5, "a milestone at level 2 raises the cap at level 1")
+  check(Progress.buyKeep(spec, p, 2), "an Armor rank with the new point")
+  eq(Progress.header(spec, p, "SHAMAN", 1, 5).keep[2], 1, "taken")
+  check(Sim.newRun(Progress.header(spec, p, "SHAMAN", 1, 5)), "the header runs")
+  Progress.respecKeep(p)
+  h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  eq(h.keep[1] + h.keep[2], 0, "respec refunds every rank")
+  eq(Progress.keepPoints(spec, p) - select(2, Progress.keepPoints(spec, p)), 6, "every point back")
+end)
+
+test("progress: a damaged or foreign profile loads whole and still makes a valid header", function()
+  local spec = SHAMAN_SPEC
+  local p = Progress.load({
+    classes = {
+      SHAMAN = { unlocked = -3, best = "x", claimed = { [1] = 99, [2] = 3, [0] = 1, x = 1 },
+        nodes = 1.5, ult = 31, bonus = -1 },
+      MAGE = 5, [3] = {},
+    },
+    keep = { ranks = { 2, 11, [40] = 1, y = 1 }, bonus = 0.5 },
+  })
+  local c = p.classes.SHAMAN
+  eq(c.unlocked, 1, "unlocked")
+  eq(c.best, 0, "best")
+  eq(c.nodes, 0, "nodes")
+  eq(c.ult, 0, "ultimate")
+  eq(c.bonus, 0, "bonus")
+  eq(c.claimed[2], 3, "a sound milestone kept")
+  check(c.claimed[1] == nil and c.claimed[0] == nil and c.claimed.x == nil, "bad milestones dropped")
+  -- A key that cannot be sorted: the table starts over.
+  eq(next(Progress.load({ classes = { SHAMAN = { claimed = { [2] = 3, [1.5] = 1 } } } }).classes.SHAMAN.claimed), nil,
+    "a fractional key")
+  check(p.classes.MAGE == nil and p.classes[3] == nil, "bad classes dropped")
+  eq(p.keep.ranks[1], 2, "a sound rank kept")
+  check(p.keep.ranks[2] == nil and p.keep.ranks[40] == nil and p.keep.ranks.y == nil, "bad ranks dropped")
+  eq(p.keep.bonus, 0, "Keep bonus")
+  local fresh = Progress.load("garbage")
+  check(type(fresh.classes) == "table" and type(fresh.keep.ranks) == "table", "a fresh profile")
+  eq(next(Progress.load({ classes = { [{}] = {} } }).classes), nil, "a key that cannot be sorted")
+  -- Nodes from other content, or bought out of order: the header skips them.
+  local q = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(2, 20, 30), ult = 7 } } })
+  local h = Progress.header(spec, q, "SHAMAN", 1, 9)
+  eq(h.nodes, 0, "no node kept")
+  eq(h.ult, 0, "no ultimate")
+  check(Sim.newRun(h), "the header runs")
+  -- Any profile's header fits the content.
+  local r = 12345
+  local function rand(n)
+    r = (r * 16807) % 2147483647
+    return r % n
+  end
+  for _ = 1, 300 do
+    local pr = Progress.load({
+      classes = { SHAMAN = { nodes = rand(65536), ult = rand(17), claimed = { [1 + rand(5)] = rand(16) } } },
+      keep = { ranks = { rand(6), rand(6) } },
+    })
+    local level = 1 + rand(6)
+    local hh = Progress.header(spec, pr, "SHAMAN", level, 1 + rand(1000))
+    eq(Sim.checkLoadout(spec, hh), nil, "header from nodes " .. pr.classes.SHAMAN.nodes .. " at level " .. level)
   end
 end)
 
@@ -4668,6 +5174,15 @@ test("step() allocates no memory with every trigger", function()
     for _ = 1, 600 do if busy.status == "running" then Sim.step(busy) end end
   end)
   check(kb == 0, ("step allocated %.3f KB with every trigger"):format(kb))
+  for _, class in ipairs({ "FXLATER", "FXRAGE" }) do
+    local w = fxRun(class, 6)
+    if class == "FXRAGE" then Sim.Buff.apply(w, 1) end
+    while w.tick < 50 do Sim.step(w) end
+    kb = allocatedKB(function()
+      for _ = 1, 300 do if w.status == "running" then Sim.step(w) end end
+    end)
+    check(kb == 0, ("step allocated %.3f KB with %s"):format(kb, class))
+  end
 end)
 
 -- Queuing an input grows the input log, so each tick with an input is
@@ -4711,6 +5226,17 @@ test("step() allocates no memory with the Shaman's cards", function()
   end)
   check(w.tick >= 2900, "the run went past the Fire totem's expiry: " .. w.tick)
   check(kb == 0, ("step allocated %.3f KB with the Shaman's cards"):format(kb))
+  -- The whole tree, from just after Call of the Elements: its later burst,
+  -- and two waves of Nature's Swiftness.
+  local t = shamanRun(Sim.newRun({ seed = 8, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = 12 }), 401)
+  kb = 0
+  local one = function() Sim.step(t) end
+  while t.status == "running" and t.tick < 1000 do
+    if t.draft.open == 1 then Sim.queueInput(t, "pick", 0) end
+    kb = kb + allocatedKB(one)
+  end
+  eq(t.tick, 1000, "the tree run stands")
+  check(kb == 0, ("step allocated %.3f KB with the whole tree"):format(kb))
 end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()

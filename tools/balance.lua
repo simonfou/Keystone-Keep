@@ -2,10 +2,12 @@
 -- scripted pickers (tests/balance.lua) and prints win rates, waves
 -- reached, run length and, per card, how often it is picked and won with.
 -- Usage, from the repo root:
---   lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class]
+--   lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes] [ult] [keep]
 --   pickers: comma list (default: all), levels: comma list (default
 --   1,5,10), seeds: runs per picker and level (default 20), class:
---   content set (default SHAMAN)
+--   content set (default SHAMAN), nodes: comma list of the tree nodes
+--   owned (default none), ult: the node whose ultimate the runs take
+--   (default none), keep: comma list of Keep ranks (default none)
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local Loader = dofile(root .. "/tests/loader.lua")
@@ -24,6 +26,9 @@ local pickers = list(arg[1], Balance.PICKERS)
 local levels = list(arg[2], { 1, 5, 10 })
 local seeds = tonumber(arg[3]) or 20
 local class = arg[4] or "SHAMAN"
+local nodes = 0
+for _, id in ipairs(list(arg[5], {})) do nodes = nodes + 2 ^ (id - 1) end
+local loadout = { nodes = nodes, ult = tonumber(arg[6]) or 0, keep = list(arg[7], {}) }
 
 local cardStats = {}
 for _, name in ipairs(pickers) do
@@ -32,7 +37,7 @@ for _, name in ipairs(pickers) do
     local reached = {}
     for i = 1, seeds do
       local t0 = os.clock()
-      local r = Balance.play(Sim, class, name, k, 1000 + 7919 * i)
+      local r = Balance.play(Sim, class, name, k, 1000 + 7919 * i, loadout)
       seconds = seconds + os.clock() - t0
       local win = r.status == "won"
       if win then wins = wins + 1 end

@@ -13,6 +13,7 @@ local D = ns.Sim.Defs
 
 local SPELL, MELEE, LIGHTNING, SHOCK = D.TAG_SPELL, D.TAG_MELEE, D.TAG_LIGHTNING, D.TAG_SHOCK
 local TOTEM, ULT, FIELD, SWING, PET, CHAIN = D.TAG_TOTEM, D.TAG_ULT, D.TAG_FIELD, D.TAG_SWING, D.TAG_PET, D.TAG_CHAIN
+local PLACE = D.TAG_PLACE
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 
@@ -24,6 +25,8 @@ local WEAPON_SWING, STORMSTRIKE, LAVA_LASH, SHIELD_ZAP, MAELSTROM_BOLT = 20, 21,
 local FERAL_SPIRIT, WOLF_BITE, FLAMETONGUE = 25, 26, 27
 local SEARING, MAGMA, FIRE_NOVA, EARTHBIND, CAPACITOR = 30, 31, 32, 33, 34
 local RECALL_NOVA, EARTHBOUND_ROOT, MANA_TIDE, STONECLAW_TAUNT = 35, 36, 37, 38
+-- Abilities of tree nodes.
+local OVERCHARGE, EYE_BOLT, GRASP_SLOW = 15, 16, 39
 -- Statuses, buffs, counters.
 local FLAME_DOT, FROST_MARK, STORM_MARK = 1, 2, 3
 local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, SAYGE_BUFF = 1, 2, 3, 4, 5, 6
@@ -50,6 +53,8 @@ Content.shaman = {
     armorK = 100,
     -- The draft after the mini-boss wave opens on a Rare or better card.
     rareDraft = 10,
+    -- A milestone pays one point, four per keystone level.
+    pointsPerLevel = 4,
   },
   unit = 90,
   tower = {
@@ -57,8 +62,8 @@ Content.shaman = {
     hp = 1000, armor = 40,
     -- The base attack first: no enemy may outrange it.
     abilities = { LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST },
+    -- The placeable and the ultimates come from the tree.
     placeable = STONECLAW,
-    ultimate = ULT_CHAIN,
     spellSlots = 3,
     -- Call of the Elements drops every totem fresh when it is cast.
     triggers = {
@@ -76,9 +81,12 @@ Content.shaman = {
     { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
       power = 15000, radius = 25, fixedRank = 4 },
-    { id = STONECLAW, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, ward = W_STONECLAW },
+    { id = STONECLAW, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
     { id = STONECLAW_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
       tauntTicks = 300 },
+    -- Earth's Grasp: the Stoneclaw also slows what it taunts.
+    { id = GRASP_SLOW, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
+      slowBp = 3000, slowTicks = 40 },
     { id = ULT_CHAIN, act = D.ACT_FIELD, cd = 1, school = D.NATURE, tags = SPELL + ULT + FIELD,
       power = 60000, rankOf = CHAIN_LIGHTNING },
     { id = ULT_FARSEER, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = SPELL + ULT, buff = FARSEER_BUFF },
@@ -97,6 +105,12 @@ Content.shaman = {
     { id = FROST_SHOCK, act = D.ACT_STRIKE, cd = 80, range = 60, school = D.FROST, tags = SPELL + SHOCK,
       power = 10000, status = FROST_MARK, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
     { id = MASTERY, act = D.ACT_BUFF, cd = 900, school = D.NATURE, buff = MASTERY_BUFF },
+    -- Tree upgrades of the Chain Lightning ultimate: a Flame Shock on each
+    -- enemy it hits, and a half-strength second bolt on some.
+    { id = OVERCHARGE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FIRE, tags = SPELL,
+      power = 5000, status = FLAME_DOT, rankOf = FLAME_SHOCK, sel = { NEAREST } },
+    { id = EYE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE,
+      tags = SPELL + LIGHTNING + ULT, power = 30000, rankOf = CHAIN_LIGHTNING, sel = { NEAREST } },
 
     -- Enhancement.
     { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 40, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
@@ -194,9 +208,9 @@ Content.shaman = {
     { id = 16089, kind = T, family = ELEMENTAL, rarity = RARE, icon = 135830,
       mods = { { stat = D.M_CRIT_MULT, value = 5000 } } },
     -- Tree-gated: Elemental Mastery, Lava Surge.
-    { id = 16166, kind = T, family = ELEMENTAL, rarity = EPIC, icon = 136115, needsCard = C_CHAIN,
+    { id = 16166, kind = T, family = ELEMENTAL, rarity = EPIC, icon = 136115, needsCard = C_CHAIN, node = 3,
       abilities = { MASTERY } },
-    { id = 77756, kind = T, family = ELEMENTAL, rarity = RARE, icon = 237582, needsCard = C_FLAME,
+    { id = 77756, kind = T, family = ELEMENTAL, rarity = RARE, icon = 237582, needsCard = C_FLAME, node = 2,
       triggers = { { on = D.ON_DOT, status = FLAME_DOT, chance = 800, effect = D.EFF_RESET, a = LAVA_BURST } } },
 
     -- Enhancement.
@@ -221,8 +235,10 @@ Content.shaman = {
     { id = 8227, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 136040, ward = W_FLAMETONGUE },
     -- Tree-gated: Feral Spirit, Stormstrike Reset. Each of the two extra
     -- swings of a Windfury proc rolls, about 20% per proc.
-    { id = 51533, kind = S, family = ENHANCEMENT, rarity = RARE, icon = 237577, abilities = { FERAL_SPIRIT } },
+    { id = 51533, kind = S, family = ENHANCEMENT, rarity = RARE, icon = 237577, node = 9,
+      abilities = { FERAL_SPIRIT } },
     { id = 1223031, kind = T, family = ENHANCEMENT, rarity = RARE, icon = 237581, needsCard = C_STORMSTRIKE,
+      node = 10,
       triggers = { { on = D.ON_CAST, ability = WEAPON_SWING, onlyEcho = 1, chance = 1000, effect = D.EFF_RESET,
         a = STORMSTRIKE } } },
 
@@ -244,7 +260,8 @@ Content.shaman = {
     { id = 1222988, kind = T, family = RESTORATION, rarity = UNCOMMON, icon = 136100, needsCard = C_EARTHBIND,
       onWard = W_EARTHBIND, abilities = { EARTHBOUND_ROOT } },
     -- Tree-gated: Mana Tide Totem.
-    { id = 16190, kind = S, family = RESTORATION, rarity = EPIC, icon = 135861, ward = W_TIDE, maxRank = 1 },
+    { id = 16190, kind = S, family = RESTORATION, rarity = EPIC, icon = 135861, ward = W_TIDE, maxRank = 1,
+      node = 13 },
 
     -- Neutral: world buffs and consumables.
     { id = 22817, kind = ST, icon = 136109, maxPicks = 5, mods = { { stat = D.M_DAMAGE, value = 600 } } },
@@ -264,6 +281,46 @@ Content.shaman = {
     { id = 24425, kind = T, rarity = EPIC, icon = 132107,
       mods = { { stat = D.M_DAMAGE, tag = ULT, value = 3000 }, { stat = D.M_BUFF_DURATION, tag = ULT, value = 3000 } } },
   },
+  -- The class tree: a branch per family, each opening with its ultimate,
+  -- every node after the one before it; the Stoneclaw after any ultimate.
+  -- Nodes 2, 3, 9, 10 and 13 open their cards for the draft.
+  tree = {
+    { id = 1, branch = ELEMENTAL, cost = 1, icon = 136015, ultimate = ULT_CHAIN },
+    { id = 2, branch = ELEMENTAL, cost = 2, icon = 237582, after = { 1 } },
+    { id = 3, branch = ELEMENTAL, cost = 2, icon = 136115, after = { 2 } },
+    -- Elemental Reach: +10 spell range, the placeable 10 s sooner.
+    { id = 4, branch = ELEMENTAL, cost = 3, icon = 136099, after = { 3 },
+      mods = { { stat = D.M_RANGE, tag = SPELL, value = 10 }, { stat = D.M_HASTE, tag = PLACE, value = 2858 } } },
+    { id = 5, branch = ELEMENTAL, cost = 3, icon = 135813, after = { 4 }, abilities = { OVERCHARGE },
+      triggers = { { on = D.ON_HIT, ability = ULT_CHAIN, noEcho = 1, effect = D.EFF_EXTRA, a = OVERCHARGE, b = 1,
+        c = 10000 } } },
+    { id = 6, branch = ELEMENTAL, cost = 3, icon = 136032, after = { 5 }, abilities = { EYE_BOLT },
+      triggers = { { on = D.ON_HIT, ability = ULT_CHAIN, noEcho = 1, chance = 3000, effect = D.EFF_EXTRA,
+        a = EYE_BOLT, b = 1, c = 10000 } } },
+    { id = 7, branch = ENHANCEMENT, cost = 1, icon = 136012, ultimate = ULT_FARSEER },
+    { id = 8, branch = ENHANCEMENT, cost = 2, icon = 136097, after = { 7 }, onWard = W_STONECLAW,
+      abilities = { GRASP_SLOW } },
+    { id = 9, branch = ENHANCEMENT, cost = 2, icon = 237577, after = { 8 } },
+    { id = 10, branch = ENHANCEMENT, cost = 3, icon = 132314, after = { 9 } },
+    -- Maelstrom Rage: during Rage of the Farseer every melee hit stacks.
+    { id = 11, branch = ENHANCEMENT, cost = 3, icon = 237584, after = { 10 },
+      triggers = { { on = D.ON_HIT, tag = MELEE, buff = FARSEER_BUFF, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
+        c = MAELSTROM_BOLT } } },
+    { id = 12, branch = RESTORATION, cost = 1, icon = 310730, ultimate = ULT_COTE },
+    { id = 13, branch = RESTORATION, cost = 2, icon = 135861, after = { 12 } },
+    -- Nature's Swiftness: each wave starts with fresh totems and Fire Nova.
+    { id = 14, branch = RESTORATION, cost = 3, icon = 136076, after = { 13 },
+      triggers = {
+        { on = D.ON_WAVE, effect = D.EFF_EXTRA, a = COTE_DROP, b = 1, c = 10000 },
+        { on = D.ON_WAVE, effect = D.EFF_RESET, a = FIRE_NOVA },
+      } },
+    -- Call of the Spirits: the totems also burst halfway through the ultimate.
+    { id = 15, branch = RESTORATION, cost = 3, icon = 310732, after = { 14 },
+      triggers = { { on = D.ON_CAST, ability = ULT_COTE, effect = D.EFF_LATER, a = COTE_BURST, b = 200,
+        c = 10000 } } },
+    { id = 16, cost = 2, icon = 136097, placeable = 1, after = { 1, 7, 12 } },
+  },
+  keep = Content.keepNodes,
   enemies = {
     -- Packs for chains and novas; runners reach the ring first; bruisers
     -- carry Armor; archers and casters stop at 45, outside melee reach.

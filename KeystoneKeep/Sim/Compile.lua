@@ -225,6 +225,9 @@ local function compileMods(list)
     if mod.stat == Defs.M_MAX_HP and (mod.tag ~= 0 or mod.school ~= 0) then
       error("max health has no tag or school", 0)
     end
+    if mod.stat == Defs.M_ARMOR and (mod.tag ~= 0 or mod.school ~= 0) then
+      error("Armor has no tag or school", 0)
+    end
     if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
       error("life and buff duration have no school", 0)
     end
@@ -233,11 +236,12 @@ local function compileMods(list)
   return mods, n
 end
 
--- Max health is set at the start of a run and after each pick, so only
--- the tower and its cards may change it.
+-- Max health and Armor are set at the start of a run and after each pick,
+-- so only the tower and its cards may change them.
 local function noMaxHp(mods, n)
   for i = 1, n do
     if mods[i].stat == Defs.M_MAX_HP then error("max health comes from the tower and its cards", 0) end
+    if mods[i].stat == Defs.M_ARMOR then error("Armor comes from the tower and its cards", 0) end
   end
 end
 
@@ -288,6 +292,7 @@ local function compileTrigger(spec, t)
     noEcho = opt(t, "noEcho", 0, 1, 0),
     onlyEcho = opt(t, "onlyEcho", 0, 1, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
+    buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
     effect = need(t, "effect", 1, Defs.EFFECTS),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
@@ -324,6 +329,11 @@ local function compileTrigger(spec, t)
     g.a = refIndex(spec.counterIndex, g.a, "counter")
     g.b = refIndex(spec.abilityIndex, g.b, "ability")
     if g.a == 0 or g.b == 0 then error("a zap needs a counter and an ability", 0) end
+  elseif e == Defs.EFF_LATER then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.a == 0 then error("a later firing needs an ability", 0) end
+    if g.b < 1 or g.b > 100000 then error("a later firing needs a delay of 1 to 100000 ticks", 0) end
+    if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a later firing needs a power", 0) end
   end
   -- A wave start aims at nobody and an expiry at the ally leaving: only an
   -- area centred on that ally fits it.
@@ -438,6 +448,10 @@ local function compileCard(spec, t)
     chanceOf = refIndex(spec.cardIndex, opt(t, "chanceOf", 0, MAX_CARD_ID, 0), "card"),
     chanceBp = opt(t, "chanceBp", 0, 10000, 0),
     onWard = refIndex(spec.wardIndex, opt(t, "onWard", 0, MAX_ID, 0), "ward"),
+    -- The tree node that opens the card for the draft (an id until
+    -- compileTree), and the node a hidden card stands for.
+    gate = opt(t, "node", 0, Defs.NODE_MAX, 0),
+    treeNode = 0, keepNode = 0, hidden = 0,
     boosts = {}, boostN = 0,
   }
   c.abilities, c.abilityN = abilityList(spec, t.abilities, "a card")
@@ -483,8 +497,9 @@ local function compileCard(spec, t)
   return c
 end
 
--- Compiles the cards and checks that each ability and totem has one owner.
-local function compileCards(spec, content)
+-- Compiles the cards (the content's, then those of the tree) and checks
+-- that each ability and totem has one owner.
+local function compileCards(spec, list)
   local tower = spec.tower
   -- Ward and pet abilities belong to their allies.
   local owned = {}
@@ -501,6 +516,9 @@ local function compileCards(spec, content)
   for i = 1, tower.abilityN do own(tower.abilities[i]) end
   if tower.placeable > 0 then own(tower.placeable) end
   if tower.ultimate > 0 then own(tower.ultimate) end
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].ultimate > 0 then own(spec.nodes[i].ultimate) end
+  end
   local tags = 0
   for i = 1, tower.abilityN do tags = orBits(tags, spec.abilities[tower.abilities[i]].tags) end
   if tower.placeable > 0 then tags = orBits(tags, spec.abilities[tower.placeable].tags) end
@@ -517,11 +535,12 @@ local function compileCards(spec, content)
   local starters, most = 0, 0
   local rows = tower.abilityN
   if tower.placeable > 0 then rows = rows + 1 end
-  if tower.ultimate > 0 then rows = rows + 1 end
+  -- One ultimate per run.
+  if tower.ultimate > 0 or spec.ultimateN > 0 then rows = rows + 1 end
   local kit = {}
   for i = 1, tower.abilityN do kit[tower.abilities[i]] = true end
   for i = 1, spec.cardN do
-    local c = compileCard(spec, content.cards[i])
+    local c = compileCard(spec, list[i])
     if c.needsCard == i or c.chanceOf == i then error("a card names itself", 0) end
     if c.kit == 1 then
       -- The kit's abilities belong to the tower; the card only ranks them.
@@ -566,9 +585,9 @@ local function compileCards(spec, content)
   local excl = {}
   for i = 1, spec.cardN do excl[i] = {} end
   for i = 1, spec.cardN do
-    local list = content.cards[i].excludes
-    for k = 1, listCount(list) do
-      local x = refIndex(spec.cardIndex, need(list, k, 1, MAX_CARD_ID), "card")
+    local ex = list[i].excludes
+    for k = 1, listCount(ex) do
+      local x = refIndex(spec.cardIndex, need(ex, k, 1, MAX_CARD_ID), "card")
       if x == i then error("a card excludes itself", 0) end
       excl[i][x] = true
       excl[x][i] = true
@@ -591,6 +610,140 @@ local function compileCards(spec, content)
   if 2 * spec.cardN * most * spec.familyWeight > Rng.MAX_BELOW then error("card weights too large", 0) end
 end
 
+-- The class tree and the Keep. A node the run owns acts as a talent card
+-- picked once (a Keep node: once per rank), so its modifiers, triggers and
+-- abilities join the run; these hidden cards follow the content's own and
+-- are never offered. A tree node may also unlock an ultimate or the
+-- tower's placeable, and open cards for the draft (a card's node). Returns
+-- the card list compileCards reads.
+local function compileTree(spec, content)
+  local list = {}
+  for i = 1, spec.cardN do list[i] = content.cards[i] end
+  local n = spec.cardN
+  local function hidden(t, maxPicks)
+    n = n + 1
+    if n > World.CARD_MAX then error("too many cards", 0) end
+    list[n] = {
+      id = -n, kind = Defs.CARD_TALENT, icon = need(t, "icon", 1, MAX_CARD_ID), maxPicks = maxPicks,
+      abilities = t.abilities, mods = t.mods, triggers = t.triggers, onWard = t.onWard, tags = 0,
+    }
+    spec.cardIndex[-n] = n
+    return n
+  end
+  local function bitOf(id)
+    local bit = 1
+    for _ = 2, id do bit = bit * 2 end
+    return bit
+  end
+  spec.nodeN = listCount(content.tree)
+  spec.nodes, spec.nodeIndex = {}, {}
+  spec.ultimateN, spec.placeGated = 0, 0
+  for i = 1, spec.nodeN do
+    local t = content.tree[i]
+    local id = need(t, "id", 1, Defs.NODE_MAX)
+    if spec.nodeIndex[id] then error("duplicate node id", 0) end
+    local node = {
+      id = id,
+      bit = bitOf(id),
+      branch = opt(t, "branch", 0, Defs.FAMILIES, 0),
+      cost = need(t, "cost", 1, 100),
+      ultimate = refIndex(spec.abilityIndex, opt(t, "ultimate", 0, MAX_ID, 0), "ability"),
+      placeable = opt(t, "placeable", 0, 1, 0),
+      after = {}, afterN = listCount(t.after),
+    }
+    -- Bought after any one of these, all earlier in the tree.
+    for k = 1, node.afterN do
+      local j = spec.nodeIndex[need(t.after, k, 1, Defs.NODE_MAX)]
+      if not j then error("a node comes after an earlier node", 0) end
+      node.after[k] = j
+    end
+    if node.ultimate > 0 then
+      spec.abilities[node.ultimate].manual = 1
+      spec.ultimateN = spec.ultimateN + 1
+    end
+    if node.placeable == 1 then
+      if spec.tower.placeable == 0 then error("a node unlocks the tower's placeable", 0) end
+      spec.placeGated = 1
+    end
+    node.card = hidden(t, 1)
+    spec.nodeIndex[id] = i
+    spec.nodes[i] = node
+  end
+  if spec.ultimateN > 0 and spec.tower.ultimate > 0 then error("the ultimates come from the tree", 0) end
+  spec.keepN = listCount(content.keep)
+  spec.keep = {}
+  for i = 1, spec.keepN do
+    local t = content.keep[i]
+    local k = {
+      id = need(t, "id", 1, Defs.NODE_MAX),
+      ranks = need(t, "ranks", 1, 10),
+      cost = need(t, "cost", 1, 100),
+    }
+    for j = 1, i - 1 do
+      if spec.keep[j].id == k.id then error("duplicate node id", 0) end
+    end
+    if listCount(t.abilities) > 0 or listCount(t.triggers) > 0 then error("a Keep node adds modifiers only", 0) end
+    k.card = hidden(t, k.ranks)
+    spec.keep[i] = k
+  end
+  spec.cardN = n
+  return list
+end
+
+-- The run's ultimate ability from its header: the chosen node's, else the
+-- tower's own; 0 for none.
+function Sim.ultimateOf(spec, h)
+  if h.ult > 0 then
+    local i = spec.nodeIndex[h.ult]
+    if i then return spec.nodes[i].ultimate end
+    return 0
+  end
+  return spec.tower.ultimate
+end
+
+-- Whether header h owns node i.
+function Sim.ownsNode(spec, h, i)
+  return Int.hasBit(h.nodes, spec.nodes[i].bit)
+end
+
+-- Why a header's tree and Keep do not fit the content, or nil: only nodes
+-- the content has, each after one of its earlier nodes, costing at most
+-- rules.pointsPerLevel points per keystone level (when set); Keep ranks
+-- within their maximum; an ultimate from an owned node.
+function Sim.checkLoadout(spec, h)
+  if not Int.isInt(h.nodes) or h.nodes < 0 or h.nodes >= 1073741824 then return "header nodes out of range" end
+  local known, cost = 0, 0
+  for i = 1, spec.nodeN do
+    local node = spec.nodes[i]
+    if Sim.ownsNode(spec, h, i) then
+      known = known + node.bit
+      cost = cost + node.cost
+      if node.afterN > 0 then
+        local ok = false
+        for k = 1, node.afterN do
+          if Sim.ownsNode(spec, h, node.after[k]) then ok = true end
+        end
+        if not ok then return "header node bought out of order" end
+      end
+    end
+  end
+  if known ~= h.nodes then return "header names an unknown node" end
+  if spec.pointsPerLevel > 0 and cost > spec.pointsPerLevel * h.keystone then return "header nodes cost too much" end
+  if type(h.keep) ~= "table" then return "header keep out of range" end
+  for i = 1, spec.keepN do
+    local r = h.keep[i]
+    if not Int.isInt(r) or r < 0 or r > spec.keep[i].ranks then return "header keep out of range" end
+  end
+  if not Int.isInt(h.ult) or h.ult < 0 then return "header ultimate out of range" end
+  if h.ult > 0 then
+    local i = spec.nodeIndex[h.ult]
+    if not i or spec.nodes[i].ultimate == 0 or not Sim.ownsNode(spec, h, i) then
+      return "header ultimate out of range"
+    end
+  end
+  return nil
+end
+
 -- Converts content into a read-only spec.
 function Sim.compile(content)
   local spec = { hash = Sim.contentHash(content) }
@@ -606,6 +759,8 @@ function Sim.compile(content)
   -- The draft (after that wave; 0: none) whose first offer is Rare or
   -- better when the pool has one.
   spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)
+  -- Tree points a run may spend per keystone level (0: no cap).
+  spec.pointsPerLevel = opt(rules, "pointsPerLevel", 0, 100, 0)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
   for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end
@@ -683,7 +838,25 @@ function Sim.compile(content)
     end
     tower.totems[i] = w
   end
-  compileCards(spec, content)
+  local cards = compileTree(spec, content)
+  compileCards(spec, cards)
+  -- The tree's gates: a node id becomes its index.
+  for i = 1, spec.cardN do
+    local c = spec.cards[i]
+    if c.gate > 0 then
+      local j = spec.nodeIndex[c.gate]
+      if not j then error("a card names an unknown node", 0) end
+      c.gate = j
+    end
+  end
+  for i = 1, spec.nodeN do
+    local c = spec.cards[spec.nodes[i].card]
+    c.treeNode, c.hidden = i, 1
+  end
+  for i = 1, spec.keepN do
+    local c = spec.cards[spec.keep[i].card]
+    c.keepNode, c.hidden = i, 1
+  end
   -- Every modifier that can be active at once must fit the list: the
   -- tower's, every card's, the largest totem of each element and the
   -- largest BUF_MAX buffs (a buff is active once at most).

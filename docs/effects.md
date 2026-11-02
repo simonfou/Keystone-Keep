@@ -251,6 +251,7 @@ effect.
 | Reset | ability `a` is ready at once (Lava Surge) |
 | Buff | keep buff `a` (Flurry) |
 | Zap | if counter `a` holds any, ability `b` hits the target and spends one (Lightning Shield) |
+| Later | ability `a` fires `b` ticks later at `c` bp, choosing its own target (Call of the Spirits) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
   which runs first in, first out once the action that caused them is done.
@@ -265,6 +266,10 @@ effect.
   swing, not on every swing.
 - An expiry trigger can name an element (`elem`): only that element's
   totem runs it (Totemic Recall, on a Fire totem).
+- A trigger can name a keep buff (`buff`): it runs only while that buff
+  is up (Maelstrom Rage, during Rage of the Farseer).
+- A later firing joins the delayed actions, like an echo, and goes with
+  its ability row the same way.
 - An effect aimed at a target that died, or whose slot now holds another
   entity, does nothing.
 - A delayed action goes with its ability row: when the row is freed, the
@@ -360,19 +365,20 @@ A modifier is (stat, tag, school, value): it applies to abilities whose tags
 include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range in arena units, range as a share (applied after the arena
-units), area radius, status duration. Three stats apply to something other
+units), area radius, status duration. Four stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
-buff's tags), neither with a school, and the tower's max health (no tag
-or school). Max health sits only on the tower and its cards, the sources
-that change when it is set. A modded life or buff duration stays between
-1 and 1,000,000 ticks.
+buff's tags), neither with a school, and the tower's max health and Armor
+(no tag or school). Max health and Armor sit only on the tower and its
+cards, the sources that change when they are set. A modded life or buff
+duration stays between 1 and 1,000,000 ticks.
 
 A modded range stays between 0 and 1 arena unit inside the spawn ring; a
 modded radius between 0 and twice the arena's width.
 
 The tower's max health is set at the start of a run and after every pick,
 between 1 and 1,000,000,000; its health moves by as much as the maximum,
-between 1 and the maximum.
+between 1 and the maximum. Its Armor is set at the same times, between 0
+and 100,000.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -396,10 +402,11 @@ invariants:
   pet, and summons at most `petCap`; a Totems burst with power a radius;
   a rank boost a tag. Only an Area has an `origin`; one centred on a
   trigger's target is passive. A splash needs a Strike and a share. The tower's placeable must be a Place act; its
-  ultimate is made manual.
+  ultimate, and every tree node's, is made manual.
 - A status with charges deals no damage. A cooldown override needs a
-  single-bit tag. A max health modifier has no tag or school and sits on
-  the tower or a card; a life or buff duration modifier has no school.
+  single-bit tag. A max health or Armor modifier has no tag or school and
+  sits on the tower or a card; a life or buff duration modifier has no
+  school.
 - Health is at most 1,000,000,000; a life or duration at most 1,000,000
   ticks.
 - A trigger cannot be both `noEcho` and `onlyEcho`; only an expiry
@@ -434,7 +441,14 @@ invariants:
 - With cards, each wave starts after the one before (a draft sits between
   them). At most 125 waves, so every wave has its random streams.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
-  a power. Both powers are at most 1000%.
+  a power. Both powers are at most 1000%. A later firing needs an
+  ability, a delay of 1 to 100,000 ticks and a power of at most 1000%.
+- Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
+  come after earlier nodes only. A node that unlocks the placeable needs
+  the tower to have one. The ultimates come from the tree or from the
+  tower, not both. Keep nodes have distinct ids, 1 to 10 ranks and a
+  cost of 1 to 100, and add modifiers only. A card's `node` names a tree
+  node. `pointsPerLevel` is at most 100.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
@@ -486,6 +500,59 @@ then.
 - Skip restores `skipHealBp` (3%) of the tower's health, never past its
   maximum.
 
+## The class tree and The Keep
+
+Content can define a class tree (`tree`) and The Keep (`keep`), a tree
+shared by every class. Their nodes are bought between runs (see Progress
+below); a run only reads which nodes it owns.
+
+- A tree node has an id (1-30), a branch, a cost and the nodes it comes
+  after (`after`: any one of them, each earlier in the tree). It can carry
+  an ultimate, unlock the tower's placeable (`placeable`), and add
+  abilities, modifiers and triggers like a Talent card, to the tower or to
+  the ward it names (`onWard`).
+- A Keep node has an id, up to 10 ranks and a cost per rank, and adds
+  modifiers only, once per rank.
+- Each node compiles to a hidden Talent card that the run owns from its
+  start (a tree node once, a Keep node once per rank) and the draft never
+  offers, so its modifiers, triggers and ward abilities work as any
+  card's do.
+- A card can name a node (`node`): the draft offers it only in a run that
+  owns that node.
+- When a node unlocks the placeable, the tower has it only in a run that
+  owns such a node. When the tree carries the ultimates, the run takes
+  the ultimate of the node its header names, or none.
+
+### Loadout
+
+A run's header carries its loadout: `nodes`, the sum of 2^(id - 1) over the
+nodes it owns; `keep`, each Keep node's rank in content order; `ult`, the
+node whose ultimate it takes (0: none). A new run and a restore both
+reject a loadout that names a node the content lacks, owns a node without
+one it comes after, costs more than `pointsPerLevel` points per keystone
+level (when set), ranks a Keep node past its maximum, or takes the
+ultimate of a node it does not own or that has none.
+
+### Progress
+
+`Sim.Progress` reads and writes the saved profile and makes a new run's
+header; no step depends on it.
+
+- Milestones are waves 5, 10 and 15 survived, and the win. Each pays one
+  class point and one Keep point, once per class and keystone level. A
+  win opens the next level.
+- A class buys its tree nodes with its own points, each after one it
+  comes after; the Keep buys ranks with the points of every class.
+  Respec refunds every point, at no cost.
+- A run takes the nodes bought, in tree order, while they fit
+  `pointsPerLevel` x its level and come after a node it takes; the Keep
+  ranks, in content order, while they fit `pointsPerLevel` x its level
+  or, when higher, the highest level any class has claimed a milestone
+  at; and the chosen ultimate if its node is taken. Points past the cap
+  stay banked.
+- A damaged profile loads whole: a field out of range starts over, and a
+  table holding a key that cannot be sorted starts empty.
+
 ## Random draws
 
 Crits and trigger chances draw from their own streams (CRIT, PROC),
@@ -524,7 +591,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 
 ## Saved state
 
-A snapshot writes live slots (and the tower's) with their used status
+A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
 entries, every ability row, the keep buffs, counters, delayed actions and
 each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
@@ -537,9 +604,11 @@ that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
 ultimate, an element slot that does not hold its own totem, an input
 argument outside 32 bits, health above its maximum or a maximum below 1,
-a tower maximum its modifiers do not give, a status with charges holding
-none or more than it has, a totem card whose slot ranks above its
-`maxRank`, a kit card not owned exactly once, an offer the
+a tower maximum or Armor its modifiers do not give, a loadout that does
+not fit the content, a tree or Keep card not owned as the loadout says,
+a status with charges holding none or more than it has, a totem card
+whose slot ranks above its `maxRank`, a kit card not owned exactly once,
+an offer the
 draft could not have dealt, a queued input that does not match the draft
 (only picks while one is open, no pick otherwise), and the like.
 
@@ -547,7 +616,7 @@ draft could not have dealt, a queued input that does not match the draft
 
 In build order, for the Shaman first:
 
-1. Reroll and banish tokens, and the fourth offer, with The Keep.
+1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: cast bars and channels, shared gates (global cooldown,
    finishers), ground zones, shields, knockback and pull, damage
    mirroring, creature types.

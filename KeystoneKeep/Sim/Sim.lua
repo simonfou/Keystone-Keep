@@ -31,6 +31,7 @@ local function checkHeader(h)
     local c = string.byte(h.class, i)
     if c < 32 or c > 126 then error("header class must be printable ASCII", 3) end
   end
+  if h.keep ~= nil and type(h.keep) ~= "table" then error("header keep must be a table", 3) end
 end
 
 -- The content set a class runs on.
@@ -58,6 +59,7 @@ local function rebuildCache(world)
   cache.hCrit = Rng.find(world, Rng.CRIT, 0)
   cache.hProc = Rng.find(world, Rng.PROC, 0)
   cache.enemyBp = enemyScale(world.spec, world.header.keystone)
+  cache.ultimate = Sim.ultimateOf(world.spec, world.header)
   local ent = world.ent
   cache.bossN = 0
   for i = 1, ent.orderN do
@@ -72,16 +74,31 @@ local function rebuildCache(world)
   cache.dirty = true
 end
 
--- header = { seed = 1 .. 2^31 - 2, keystone = 1, class = "TEST" }; class
--- names a content set in ns.Content.sets. The world keeps a copy with fmt,
--- sim and content added.
+-- header = { seed = 1 .. 2^31 - 2, keystone = 1, class = "TEST", nodes,
+-- keep, ult }; class names a content set in ns.Content.sets. The loadout
+-- is optional: nodes, the class tree nodes owned (the sum of 2^(id - 1));
+-- keep, each Keep node's rank in content order; ult, the id of the owned
+-- node whose ultimate the run takes (0: the tower's own, if any). The
+-- world keeps a copy with fmt, sim and content added.
 function Sim.newRun(header)
   checkHeader(header)
   local spec = Sim.compile(Sim.contentFor(header.class))
+  local keep = {}
+  if header.keep then
+    local keys, n = Int.sortedKeys(header.keep)
+    for i = 1, n do
+      local k = keys[i]
+      if not Int.isInt(k) or k < 1 or k > spec.keepN then error("header keep out of range", 2) end
+    end
+  end
+  for i = 1, spec.keepN do keep[i] = header.keep and header.keep[i] or 0 end
   local h = {
     seed = header.seed, keystone = header.keystone, class = header.class,
+    nodes = header.nodes or 0, keep = keep, ult = header.ult or 0,
     fmt = Sim.FMT, sim = Sim.SIM_VERSION, content = spec.hash,
   }
+  local bad = Sim.checkLoadout(spec, h)
+  if bad then error(bad, 2) end
   local world = World.alloc(spec, h)
   Rng.addStream(world, Rng.COMBAT, 0)
   Rng.addStream(world, Rng.DRAFT, 0)
@@ -95,13 +112,33 @@ function Sim.newRun(header)
   end
   local tower = World.spawnTower(world)
   for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
-  if spec.tower.placeable > 0 then Abil.add(world, spec.tower.placeable, tower, 1) end
-  if spec.tower.ultimate > 0 then Abil.add(world, spec.tower.ultimate, tower, 1) end
+  -- The placeable may wait for a tree node.
+  local placeable = spec.tower.placeable > 0 and spec.placeGated == 0
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].placeable == 1 and Sim.ownsNode(spec, h, i) then placeable = true end
+  end
+  if placeable then Abil.add(world, spec.tower.placeable, tower, 1) end
+  local u = Sim.ultimateOf(spec, h)
+  if u > 0 then Abil.add(world, u, tower, 1) end
   for c = 1, spec.counterN do world.ctr.value[c] = spec.counters[c].start end
   -- Kit cards are owned from the start; their abilities are the tower's.
+  local picks = world.card.picks
   for c = 1, spec.cardN do
-    if spec.cards[c].kit == 1 then world.card.picks[c] = 1 end
+    if spec.cards[c].kit == 1 then picks[c] = 1 end
   end
+  -- So are tree nodes, once each, and Keep nodes, once per rank: their
+  -- abilities join the tower, or the ward they name.
+  for i = 1, spec.nodeN do
+    if Sim.ownsNode(spec, h, i) then
+      local c = spec.nodes[i].card
+      picks[c] = 1
+      local card = spec.cards[c]
+      if card.onWard == 0 then
+        for k = 1, card.abilityN do Abil.add(world, card.abilities[k], tower, 1) end
+      end
+    end
+  end
+  for i = 1, spec.keepN do picks[spec.keep[i].card] = h.keep[i] end
   local elem = world.elem
   for i = 1, spec.tower.totemN do
     local w = spec.tower.totems[i]
@@ -194,6 +231,7 @@ function Sim.restore(s)
     rebuildCache(world)
     -- Checked once the modifiers are rebuilt.
     if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
+    if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end
   end
   return world, err
 end

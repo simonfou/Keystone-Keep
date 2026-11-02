@@ -188,6 +188,8 @@ function World.newCache(spec)
     -- (abilities with rankTag act at rankTo) and a cooldown override
     -- (abilities with cdTag fire on at most cdTo ticks).
     limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0,
+    -- The run's ultimate ability, from its header.
+    ultimate = 0,
     -- Each trigger's chance, from its spec and, for a card's, its picks.
     chance = filled(World.TRIG_MAX, 0),
     -- Draft candidates: card index, rank (0: the card itself) and weight.
@@ -200,6 +202,7 @@ function World.newCache(spec)
       n = 0, g = filled(World.TRIG_MAX, 0), on = filled(World.TRIG_MAX, 0), tag = filled(World.TRIG_MAX, 0),
       ability = filled(World.TRIG_MAX, 0), status = filled(World.TRIG_MAX, 0),
       noEcho = filled(World.TRIG_MAX, 0), onlyEcho = filled(World.TRIG_MAX, 0), elem = filled(World.TRIG_MAX, 0),
+      buff = filled(World.TRIG_MAX, 0),
     },
     trq = {
       head = 1, n = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),

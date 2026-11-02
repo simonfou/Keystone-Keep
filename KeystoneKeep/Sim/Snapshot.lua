@@ -165,6 +165,12 @@ local function codec(w, sink)
   h.seed = sink:int(h.seed)
   h.keystone = sink:int(h.keystone)
   h.class = str(sink, h.class, MAX_CLASS)
+  h.nodes = sink:int(h.nodes)
+  h.ult = sink:int(h.ult)
+  local keepN = w.spec.keepN
+  if sink:int(keepN) ~= keepN then error("snapshot keep out of range", 0) end
+  h.keep = h.keep or {}
+  for i = 1, keepN do h.keep[i] = sink:int(h.keep[i]) end
 
   w.tick = sink:int(w.tick)
   w.status = enum(sink, w.status, World.STATUS_CODE, World.STATUS_NAME, 4)
@@ -440,7 +446,7 @@ function Snapshot.validate(w)
   for r = 1, abl.n do
     if abl.state[r] ~= 0 then
       if abl.state[r] ~= World.ABL_ACTIVE
-        and not (abl.state[r] == World.ABL_SPENT and abl.spec[r] == spec.tower.ultimate) then
+        and not (abl.state[r] == World.ABL_SPENT and abl.spec[r] == Sim.ultimateOf(spec, w.header)) then
         return "snapshot ability state out of range"
       end
       if abl.spec[r] < 1 or abl.spec[r] > spec.abilityN then return "snapshot ability out of range" end
@@ -504,9 +510,16 @@ function Snapshot.validate(w)
       end
     end
   end
+  local load = Sim.checkLoadout(spec, w.header)
+  if load then return "snapshot " .. string.sub(load, 8) end
   for c = 1, spec.cardN do
     local card, k = spec.cards[c], w.card.picks[c]
     if k < 0 or k > card.maxPicks or (card.kit == 1 and k ~= 1) then return "snapshot card out of range" end
+    -- Tree and Keep cards are the header's loadout.
+    if card.treeNode > 0 and k ~= (Sim.ownsNode(spec, w.header, card.treeNode) and 1 or 0) then
+      return "snapshot card out of range"
+    end
+    if card.keepNode > 0 and k ~= w.header.keep[card.keepNode] then return "snapshot card out of range" end
     if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward or elem.rank[card.elem] > card.maxRank) then
       return "snapshot card out of range"
     end

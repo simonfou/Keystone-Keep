@@ -1,0 +1,288 @@
+local addonName, ns = ...
+
+-- Progress between runs: milestone points, the class trees and the Keep,
+-- unlocked keystone levels, and the header a new run starts from. It reads
+-- and writes the saved profile only; no step of a run depends on it.
+--
+-- profile = {
+--   classes = { [class] = { unlocked, best, claimed = { [level] = bits },
+--                           nodes, ult, bonus } },
+--   keep = { ranks = { [i] = rank }, bonus },
+-- }
+-- unlocked is the highest keystone level open to the class, best its
+-- highest win (0: none), nodes the tree nodes bought (the sum of
+-- 2^(id - 1)), ult the node whose ultimate the next run takes, bonus
+-- points granted outside runs.
+--
+-- A milestone (waves 5, 10 and 15 survived, and the win) pays one class
+-- point and one Keep point, once per class and keystone level. A win opens
+-- the next level. A run spends at most rules.pointsPerLevel class points
+-- per keystone level, and Keep points up to as many per level of the run's
+-- level or, when higher, of the highest level at which any class has
+-- claimed a milestone; points beyond either cap stay banked. Respec is
+-- free.
+
+local Sim = ns.Sim
+local Int = Sim.Int
+
+local Progress = {}
+Sim.Progress = Progress
+
+-- Milestone bits: waves 5, 10 and 15 survived, then the win.
+Progress.MILESTONES = { 5, 10, 15 }
+Progress.MILESTONE_N = 3
+Progress.WIN = 8
+local BITS = { 1, 2, 4, 8 }
+local LEVEL_MAX = 1000
+
+local function natural(v, max)
+  return Int.isInt(v) and v >= 0 and v <= max
+end
+
+-- The table's keys in order, or nil when one cannot be sorted.
+local function keysOf(t)
+  local ok, keys, n = pcall(Int.sortedKeys, t)
+  if not ok then return nil, 0 end
+  return keys, n
+end
+
+local function loadClass(c)
+  if not natural(c.unlocked, LEVEL_MAX) or c.unlocked < 1 then c.unlocked = 1 end
+  if not natural(c.best, LEVEL_MAX) then c.best = 0 end
+  if not natural(c.nodes, 1073741823) then c.nodes = 0 end
+  if not natural(c.ult, 30) then c.ult = 0 end
+  if not natural(c.bonus, 100000) then c.bonus = 0 end
+  local claimed = {}
+  if type(c.claimed) == "table" then
+    local keys, n = keysOf(c.claimed)
+    for i = 1, n do
+      local k = keys[i]
+      if natural(k, LEVEL_MAX) and k >= 1 and natural(c.claimed[k], 15) then claimed[k] = c.claimed[k] end
+    end
+  end
+  c.claimed = claimed
+end
+
+-- The saved profile, made whole: a missing or malformed part starts over.
+function Progress.load(p)
+  if type(p) ~= "table" then p = {} end
+  if type(p.classes) ~= "table" or not keysOf(p.classes) then p.classes = {} end
+  local keys, n = keysOf(p.classes)
+  for i = 1, n do
+    local k = keys[i]
+    local c = p.classes[k]
+    if type(k) ~= "string" or type(c) ~= "table" then
+      p.classes[k] = nil
+    else
+      loadClass(c)
+    end
+  end
+  if type(p.keep) ~= "table" then p.keep = {} end
+  local ranks = {}
+  if type(p.keep.ranks) == "table" then
+    local rk, rn = keysOf(p.keep.ranks)
+    for i = 1, rn do
+      local k = rk[i]
+      if natural(k, 30) and k >= 1 and natural(p.keep.ranks[k], 10) then ranks[k] = p.keep.ranks[k] end
+    end
+  end
+  p.keep.ranks = ranks
+  if not natural(p.keep.bonus, 100000) then p.keep.bonus = 0 end
+  return p
+end
+
+-- The class's state, created on first use.
+function Progress.class(p, class)
+  local c = p.classes[class]
+  if not c then
+    c = { unlocked = 1, best = 0, claimed = {}, nodes = 0, ult = 0, bonus = 0 }
+    p.classes[class] = c
+  end
+  return c
+end
+
+local function bitCount(v)
+  local n = 0
+  for i = 1, 4 do
+    if Int.hasBit(v, BITS[i]) then n = n + 1 end
+  end
+  return n
+end
+
+-- Class points a class has earned, and the highest level it claimed a
+-- milestone at.
+local function classEarned(c)
+  local keys, n = keysOf(c.claimed)
+  local total, top = c.bonus, 0
+  for i = 1, n do
+    local bits = c.claimed[keys[i]]
+    total = total + bitCount(bits)
+    if bits > 0 and keys[i] > top then top = keys[i] end
+  end
+  return total, top
+end
+
+-- Class points the class has earned and spent.
+function Progress.points(spec, p, class)
+  local c = Progress.class(p, class)
+  local earned = classEarned(c)
+  local spent = 0
+  for i = 1, spec.nodeN do
+    if Int.hasBit(c.nodes, spec.nodes[i].bit) then spent = spent + spec.nodes[i].cost end
+  end
+  return earned, spent
+end
+
+-- Keep points earned (every class's milestones) and spent, and the
+-- highest level any class claimed a milestone at.
+function Progress.keepPoints(spec, p)
+  local earned, top = p.keep.bonus, 0
+  local keys, n = keysOf(p.classes)
+  for i = 1, n do
+    local e, t = classEarned(p.classes[keys[i]])
+    earned = earned + e - p.classes[keys[i]].bonus
+    if t > top then top = t end
+  end
+  local spent = 0
+  for i = 1, spec.keepN do spent = spent + (p.keep.ranks[i] or 0) * spec.keep[i].cost end
+  return earned, spent, top
+end
+
+-- Claims the milestones a run at keystone level has reached: wave is the
+-- wave in progress, won whether the run is won. Returns the class points
+-- it paid (the Keep is paid as many).
+function Progress.claim(p, class, level, wave, won)
+  local c = Progress.class(p, class)
+  local bits = c.claimed[level] or 0
+  local paid = 0
+  for i = 1, Progress.MILESTONE_N do
+    local b = BITS[i]
+    if (wave > Progress.MILESTONES[i] or won) and not Int.hasBit(bits, b) then
+      bits = bits + b
+      paid = paid + 1
+    end
+  end
+  if won and not Int.hasBit(bits, Progress.WIN) then
+    bits = bits + Progress.WIN
+    paid = paid + 1
+  end
+  c.claimed[level] = bits
+  if won then
+    if level >= c.unlocked and level < LEVEL_MAX then c.unlocked = level + 1 end
+    if level > c.best then c.best = level end
+  end
+  return paid
+end
+
+-- Whether the class owns tree node i (an index into spec.nodes).
+function Progress.owns(spec, c, i)
+  return Int.hasBit(c.nodes, spec.nodes[i].bit)
+end
+
+local function afterMet(spec, nodes, i)
+  local node = spec.nodes[i]
+  if node.afterN == 0 then return true end
+  for k = 1, node.afterN do
+    if Int.hasBit(nodes, spec.nodes[node.after[k]].bit) then return true end
+  end
+  return false
+end
+
+-- Why node i cannot be bought now, or nil.
+function Progress.whyNot(spec, p, class, i)
+  local c = Progress.class(p, class)
+  if Progress.owns(spec, c, i) then return "owned" end
+  if not afterMet(spec, c.nodes, i) then return "after" end
+  local earned, spent = Progress.points(spec, p, class)
+  if earned - spent < spec.nodes[i].cost then return "points" end
+  return nil
+end
+
+-- Buys node i. Returns true if it did. A first ultimate becomes the
+-- class's choice.
+function Progress.buy(spec, p, class, i)
+  if Progress.whyNot(spec, p, class, i) then return false end
+  local c = Progress.class(p, class)
+  c.nodes = c.nodes + spec.nodes[i].bit
+  if c.ult == 0 and spec.nodes[i].ultimate > 0 then c.ult = spec.nodes[i].id end
+  return true
+end
+
+-- Chooses the owned ultimate node with this id for the next runs.
+function Progress.chooseUltimate(spec, p, class, id)
+  local c = Progress.class(p, class)
+  local i = spec.nodeIndex[id]
+  if not i or spec.nodes[i].ultimate == 0 or not Progress.owns(spec, c, i) then return false end
+  c.ult = id
+  return true
+end
+
+-- Refunds every node of the class tree.
+function Progress.respec(p, class)
+  local c = Progress.class(p, class)
+  c.nodes = 0
+  c.ult = 0
+end
+
+-- Why Keep node i cannot take another rank, or nil.
+function Progress.whyNotKeep(spec, p, i)
+  local rank = p.keep.ranks[i] or 0
+  if rank >= spec.keep[i].ranks then return "max" end
+  local earned, spent = Progress.keepPoints(spec, p)
+  if earned - spent < spec.keep[i].cost then return "points" end
+  return nil
+end
+
+function Progress.buyKeep(spec, p, i)
+  if Progress.whyNotKeep(spec, p, i) then return false end
+  p.keep.ranks[i] = (p.keep.ranks[i] or 0) + 1
+  return true
+end
+
+function Progress.respecKeep(p)
+  p.keep.ranks = {}
+end
+
+-- Points granted outside runs, for testing: as many class and Keep points.
+function Progress.grant(p, class, n)
+  local c = Progress.class(p, class)
+  c.bonus = Int.clamp(c.bonus + n, 0, 100000)
+  p.keep.bonus = Int.clamp(p.keep.bonus + n, 0, 100000)
+end
+
+-- The header of a new run at keystone level: the nodes bought, in tree
+-- order, while they fit the level's class-point cap and follow a node
+-- kept; the Keep ranks, in order, while they fit the Keep cap; the chosen
+-- ultimate if its node is kept.
+function Progress.header(spec, p, class, level, seed)
+  local c = Progress.class(p, class)
+  local nodes, cost = 0, 0
+  local cap = spec.pointsPerLevel * level
+  for i = 1, spec.nodeN do
+    local node = spec.nodes[i]
+    if Progress.owns(spec, c, i) and afterMet(spec, nodes, i)
+      and (spec.pointsPerLevel == 0 or cost + node.cost <= cap) then
+      nodes = nodes + node.bit
+      cost = cost + node.cost
+    end
+  end
+  local ult = 0
+  local u = spec.nodeIndex[c.ult]
+  if u and spec.nodes[u].ultimate > 0 and Int.hasBit(nodes, spec.nodes[u].bit) then ult = c.ult end
+  local _, _, top = Progress.keepPoints(spec, p)
+  local keepCap = spec.pointsPerLevel * (top > level and top or level)
+  local keep, used = {}, 0
+  for i = 1, spec.keepN do
+    local r = 0
+    local want = p.keep.ranks[i] or 0
+    while r < want and r < spec.keep[i].ranks
+      and (spec.pointsPerLevel == 0 or used + spec.keep[i].cost <= keepCap) do
+      r = r + 1
+      used = used + spec.keep[i].cost
+    end
+    keep[i] = r
+  end
+  return { seed = seed, keystone = level, class = class, nodes = nodes, keep = keep, ult = ult }
+end
+
+return Progress
