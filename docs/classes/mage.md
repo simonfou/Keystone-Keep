@@ -45,6 +45,11 @@ The Mage's class content (`Content/Mage.lua`, strings in
 - A chill is a slow from an ability with the class's chill tag
   (Frostbolt, Frost Blast, Frostfire Bolt, Cone of Cold, the Blizzard
   storm and the Frozen Orb). Frostbite rolls on each chill hit.
+- Frost Nova and Blast Wave are ring clears around the tower, radius 24.
+  Frost Nova also waits for an enemy its freeze can take, which a boss
+  is not. At low keystones few enemies live long enough to come that
+  close, so both fire rarely there; they earn their place when packs
+  reach the tower.
 - Frostfire Bolt is a Fire spell by school, a Fire card with Frost as its
   second family; its chill and Frost tags give it to Frostbite and Cold
   Snap.
@@ -75,6 +80,8 @@ costs.
   Winter's Chill, Ice Barrier.
 - The Ward slot (Mana Shield, Fire Ward, Ice Barrier).
 - Nodes 3 and 7 open cards not built yet; node 15 holds nothing yet.
+  Their faces state what they are to give, so buying one gives nothing
+  for now; node 3 still gates nodes 4 and 5, and node 7 nodes 8 to 10.
 - Arcane Charges add no damage yet (+15% Arcane damage each), do not fade
   15 s after the first charge, and Arcane Power does not hold them.
 - `tests/classes/mage.lua` lists each with the feature it waits for.

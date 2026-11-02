@@ -12,8 +12,13 @@ local SUB = World.SUB
 local SHOOT, COUNTERSPELL, RING_PULSE = 7001, 7002, 7004
 local STORM_PULSE, BLIZZ_FREEZE, CS_STUN = 7008, 7009, 7010
 local MISSILES, ARCANE_BLAST = 7020, 7021
-local FIREBALL, FROSTBOLT, ICE_LANCE, FROST_NOVA, ARMOR_CHILL, COLD_SNAP = 7040, 7060, 7062, 7063, 7066, 7069
+local FIREBALL, PYROBLAST, FIRE_BLAST = 7040, 7041, 7042
+local FROSTBOLT, FROST_BLAST, ICE_LANCE, FROST_NOVA = 7060, 7061, 7062, 7063
+local FROSTBITE, ARMOR_CHILL, COLD_SNAP = 7065, 7066, 7069
 local CHARGES = 7501
+local K_RING = 7802
+-- Pyroblast's tags.
+local PYRO_TAGS = D.TAG_SPELL + 262144 + 32768
 -- Roster spec indices, in the shared roster's order.
 local SWARMER, BRUISER, CASTER = 1, 3, 5
 
@@ -105,6 +110,49 @@ local function firings(w, limit, id)
 end
 
 local function card(w, id) return w.spec.cardIndex[id] end
+
+-- The ticks at which the ultimate's buff starts and ends, cast at tick 0.
+local function buffSpan(nodes, ult)
+  local w = run(nodes, ult)
+  own(w, 5143)
+  park(w, SWARMER, 0, 40)
+  Sim.queueInput(w, "ult")
+  local from, to
+  playTo(w, 600, function(kind, a, b, x, y, v, t)
+    if kind == "buff" and b == 1 and not from then from = t end
+    if kind == "buff" and b == 0 and not to then to = t end
+  end)
+  return from .. "-" .. to
+end
+
+-- Over 4000 ticks against one parked enemy with the cards ids: the shots
+-- of ability lead and of ability extra.
+local function shotCounts(class, ids, lead, extra)
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = class })
+  own(w, 5143)
+  for _, id in ipairs(ids) do own(w, id) end
+  park(w, SWARMER, 0, 40)
+  local n, m = 0, 0
+  playTo(w, 4000, function(kind, a, b, x, y, v)
+    if kind == "shot" and v == lead then n = n + 1 end
+    if kind == "shot" and v == extra then m = m + 1 end
+  end)
+  return n, m
+end
+
+-- The Mage with Arcane Missiles as a single missile that never cools
+-- down on its own: each cast after the first is a reset.
+local function barrage()
+  local c = quiet()
+  for _, a in ipairs(c.abilities) do
+    if a.id == MISSILES then a.cd = 100000 end
+  end
+  for _, k in ipairs(c.cards) do
+    if k.id == 5143 then k.triggers = nil end
+  end
+  return c
+end
+ns.Content.sets.MAGE_BARRAGE = barrage()
 
 local tests = {
   { "Arcane Missiles fires five missiles 10 ticks apart, each on its own target", function()
@@ -216,14 +264,28 @@ local tests = {
     own(w, 116)
     local s = park(w, SWARMER, 0, 50)
     Sim.queueInput(w, "ult")
-    local pulses, freeze = {}, {}
+    local id = w.ent.id[s]
+    local pulses, freeze, hits = {}, {}, {}
+    local storm = false
     playTo(w, 200, function(kind, a, b, x, y, v, t)
+      if kind == "shot" or kind == "area" then storm = kind == "area" and b == STORM_PULSE end
       if kind == "area" and b == STORM_PULSE then pulses[#pulses + 1] = t end
       if kind == "area" and b == BLIZZ_FREEZE then freeze[#freeze + 1] = t end
+      if kind == "hit" and b == id and storm then hits[#hits + 1] = (v - v % 2) / 2 end
     end)
     eq(table.concat(pulses, " "), "0 20 40 60 80 100 120 140", "8 pulses while the storm lasts")
+    -- 85% of Frostbolt's rank-1 power (150% of 30) is 38.
+    eq(table.concat(hits, " "), "38 38 38 38 38 38 38 38", "each pulse at 85% of Frostbolt")
     eq(table.concat(freeze, " "), "160", "the freeze when it ends")
-    check(w.ent.stunUntil[s] > 160, "the field is frozen")
+    eq(w.ent.stunUntil[s], 241, "the field frozen 80 ticks from the next phase")
+  end },
+
+  { "the ultimates' buffs: 15 s, 12 s and 8 s; nodes 5 and 10 lengthen theirs to 20 s and 16 s", function()
+    eq(buffSpan(1, 1), "0-300", "Arcane Power")
+    eq(buffSpan(1 + 2 + 4 + 8 + 16, 1), "0-400", "Arcane Power+")
+    eq(buffSpan(2 ^ 5, 6), "0-240", "Combustion")
+    eq(buffSpan(2 ^ 5 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, 6), "0-320", "Combustion+")
+    eq(buffSpan(2 ^ 10, 11), "0-160", "Blizzard")
   end },
 
   { "Combustion: every Fire hit crits while it lasts", function()
@@ -243,7 +305,90 @@ local tests = {
     end)
     eq(table.concat(during, ""), "1111111", "every Fireball crits for 12 s")
     eq(table.concat(after, ""), "000", "none after, with no crit chance")
+
+    local p = run(2 ^ 5, 6)
+    own(p, 133)
+    park(p, SWARMER, 0, 40)
+    eq(Mods.rate(p, PYRO_TAGS, D.FIRE), 10000, "Pyroblast at its own pace")
+    Sim.queueInput(p, "ult")
+    playTo(p, 2)
+    eq(Mods.rate(p, PYRO_TAGS, D.FIRE), 40000, "Pyroblast cools down 4 times as fast")
+    eq(Mods.rate(p, D.TAG_SPELL, D.FIRE), 10000, "other Fire spells unchanged")
   end },
+
+  { "Pyroblast: 920% and a burn of 25% every second for 6 s", function()
+    local w = run()
+    own(w, 11366)
+    local s = park(w, SWARMER, 0, 40)
+    local id = w.ent.id[s]
+    -- A hit right after a shot is the shot's; any other is a burn tick.
+    local shot, pyro, burns = nil, {}, {}
+    playTo(w, 200, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then shot = v end
+      if kind == "hit" and b == id then
+        if shot == PYROBLAST then pyro[#pyro + 1] = (v - v % 2) / 2
+        elseif not shot then burns[#burns + 1] = t .. ":" .. (v - v % 2) / 2 end
+        shot = nil
+      end
+    end)
+    eq(table.concat(pyro, " "), "276", "920% of 30")
+    -- 25% of 30 is 7.
+    eq(table.concat(burns, " "), "20:7 40:7 60:7 80:7 100:7 120:7", "six burn ticks")
+  end },
+
+  { "Improved Fire Blast: range 65, every 5 s", function()
+    local function fireBlasts(nodes)
+      local w = run(nodes, 6)
+      own(w, 2136)
+      park(w, SWARMER, 0, 62)
+      return firings(w, 400, FIRE_BLAST)
+    end
+    eq(fireBlasts(2 ^ 5), "", "out of reach at 62")
+    eq(fireBlasts(2 ^ 5 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8), "0 100 200 300", "reaches 62, every 100 ticks")
+  end },
+
+  { "Ring of Frost+: every 45 s, radius 18", function()
+    local function ring(nodes)
+      local w = run(nodes, 11)
+      own(w, 5143)
+      local dist = {}
+      for _, d in ipairs({ 13, 15, 17, 19 }) do dist[w.ent.id[park(w, SWARMER, 30, 30 + d)]] = d end
+      Sim.queueInput(w, "place", 30 * SUB, 30 * SUB)
+      local caught = {}
+      playTo(w, 300, function(kind, a, b)
+        if kind == "control" and b == 3 and dist[a] then caught[#caught + 1] = dist[a] end
+      end)
+      table.sort(caught)
+      -- Asked to place every tick: the rings that start.
+      local p = run(nodes, 11)
+      own(p, 5143)
+      local rings = {}
+      while p.status == "running" and p.tick < 2000 do
+        local t = p.tick
+        if p.draft.open == 1 then Sim.queueInput(p, "pick", 0) end
+        Sim.queueInput(p, "place", 30 * SUB, 30 * SUB)
+        Sim.step(p)
+        Sim.drainEvents(p, function(kind, a, b) if kind == "spawn" and b == K_RING then rings[#rings + 1] = t end end)
+      end
+      return table.concat(caught, " "), table.concat(rings, " ")
+    end
+    local caught, rings = ring(2 ^ 15 + 2 ^ 10)
+    eq(caught, "13", "radius 14")
+    eq(rings, "0 1200", "every 60 s")
+    caught, rings = ring(2 ^ 15 + 2 ^ 10 + 2 ^ 11)
+    eq(caught, "13 15 17", "radius 18")
+    eq(rings, "0 900 1800", "every 45 s")
+  end },
+
+  { "Frostbite stuns on about 15% of chill hits; Missile Barrage resets Missiles on about 40% of Arcane Blasts",
+    function()
+      local n, m = shotCounts("MAGE_QUIET", { 1326053, 11071 }, FROST_BLAST, FROSTBITE)
+      eq(n, 250, "250 Frost Blasts")
+      check(m > 25 and m < 50, "Frostbite on 10-20% of them: " .. m)
+      n, m = shotCounts("MAGE_BARRAGE", { 400574, 400588 }, ARCANE_BLAST, MISSILES)
+      eq(n, 100, "100 Arcane Blasts")
+      check(m - 1 > 28 and m - 1 < 52, "Missiles reset on 28-52% of them: " .. (m - 1))
+    end },
 
   { "Cold Snap makes every Frost spell on cooldown ready", function()
     local w = run(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13, 11)
@@ -270,6 +415,22 @@ local tests = {
     check(#counters >= 2, "Counterspell counters the caster")
     eq(table.concat(stuns, " "), table.concat(counters, " "), "a stun with every counter")
     for i = 2, #counters do check(counters[i] - counters[i - 1] >= 300, "at most every 300 ticks") end
+  end },
+
+  { "Counterspell: a 10 s lockout, every 20 s", function()
+    local w = run()
+    own(w, 5143)
+    park(w, CASTER, 0, 45)
+    local counters, stops = {}, {}
+    playTo(w, 1000, function(kind, a, b, x, y, v, t)
+      if kind == "interrupt" and v == COUNTERSPELL then counters[#counters + 1] = t end
+      if kind == "castStop" then stops[t] = v end
+    end)
+    local out = {}
+    for _, t in ipairs(counters) do out[#out + 1] = t .. ":" .. tostring(stops[t]) end
+    -- Locked from the next phase for 200 ticks; the next cast comes
+    -- after the cooldown.
+    eq(table.concat(out, " "), "0:201 411:612 822:1023", "locked 200 ticks after each counter")
   end },
 
   { "the pending cards are not in the set yet and have no strings; the stub nodes hold nothing", function()

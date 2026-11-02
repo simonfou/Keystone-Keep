@@ -246,7 +246,9 @@ Content.mage = {
   }, Shared.cards),
   -- The class tree: a branch per family, each opening with its ultimate,
   -- every node after the one before it; Ring of Frost after any ultimate.
-  -- Nodes 2, 3, 7, 8, 13 and 14 open their cards for the draft.
+  -- Nodes 2, 8, 13 and 14 open their cards for the draft. Nodes 3 and 7
+  -- name cards not in the set yet and node 15 holds nothing yet: the three
+  -- keep their cost and place, and give nothing until their content exists.
   tree = {
     -- Arcane Power fills the Arcane Charges.
     { id = 1, branch = ARCANE, cost = 1, icon = 136048, ultimate = ULT_AP,
