@@ -178,6 +178,10 @@ function World.newCache(spec)
     -- live bosses.
     enemyBp = 10000, bossN = 0,
     haste = filled(World.ABL_MAX, 0),
+    -- The rows of the early (prio below normal) and late (above) passes,
+    -- by priority then row; stale once a row is added.
+    early = filled(World.ABL_MAX, 0), earlyN = 0, late = filled(World.ABL_MAX, 0), lateN = 0,
+    passStale = true,
     sel = filled(MAX, 0),
     chain = filled(16, 0),
     -- Wards and pets in spawn order (dead ones until compact).
@@ -190,8 +194,9 @@ function World.newCache(spec)
     echo = 0, depth = 0, draining = false,
     -- From active buffs: whether an ultimate buff is up, a rank boost
     -- (abilities with rankTag act at rankTo) and a cooldown override
-    -- (abilities with cdTag fire on at most cdTo ticks).
-    limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0,
+    -- (abilities with cdTag fire on at most cdTo ticks; cdUlt when an
+    -- ultimate buff gives it).
+    limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0, cdUlt = false,
     -- The run's ultimate ability, from its header.
     ultimate = 0,
     -- Each trigger's chance, from its spec and, for a card's, its picks.

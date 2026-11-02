@@ -28,7 +28,8 @@ mechanics.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
    melee hit on the keep runs its hit-taken triggers at once.
 5. Pets pick a target when due and move.
-6. Ability rows fire, in row order.
+6. Ability rows fire: the early rows, the normal rows in row order, then
+   the late rows (see Priority passes).
 7. Delayed actions that are due fire, oldest first.
 8. Keep buffs that ended expire (and fire their end ability); counters
    decay or refill.
@@ -59,6 +60,8 @@ bp-ticks.
   keep buff's cooldown override can shorten the cooldown added (see Keep
   buffs).
 - A ready ability with no target waits; it fires as soon as one appears.
+  A ready row whose gates fail waits the same way, and one with a
+  fallback fires that instead (see Gates and Fallbacks).
 - A row whose owner died (or whose slot now holds another entity) does
   nothing, from that moment: triggers and inputs that look up an ability
   skip it, before compaction frees it.
@@ -89,6 +92,79 @@ What an ability does when it fires (`act`):
 
 A trigger can fire a row with a forced target, at a power in bp of the
 ability's own, and as an echo (see Triggers).
+
+### Priority passes
+
+An ability's `prio` (1 to 15, 8 by default) sets the pass its timed rows
+tick in, in step 6:
+
+1. **Early**: the rows below 8, by prio, then by row.
+2. **Normal**: the rows at 8, in row order, as if there were no others.
+3. **Late**: the rows above 8, by prio, then by row.
+
+- Each row ticks once per tick, in its own pass; the passes only order
+  them. So an early row takes a target, a buff charge or a counter's
+  charge before a normal row can.
+- With every row at 8 there is a single pass, in row order.
+- The early and late lists are derived, never saved: built at the start
+  of step 6 once a row was added since the last build, and built again
+  before the late pass when a row was added during the step. A row added
+  during the step (a summon, a fresh totem) ticks the same tick only when
+  its pass is still to come: a late row added before the late pass, a
+  normal row that takes a free row past the one being ticked and within
+  the rows the normal pass started with; any other from the next tick.
+- Only the tower's abilities (its kit, placeable, ultimates and cards,
+  tree nodes included) and those of its slot wards (wards with an
+  element) take a prio other than 8: a pet's or a placed ward's rows
+  always tick in the normal pass.
+- No boss rule: a prio changes when a row fires, never what it does.
+
+### Gates
+
+Conditions a firing must meet. Content sets any of:
+
+| Field | The firing needs |
+| --- | --- |
+| `needBuff` | that keep buff up |
+| `noBuff`, `buffLeft` | that keep buff not up, or ending within `buffLeft` ticks (0 by default) |
+| `minTargets`, `maxTargets` | from `minTargets` to `maxTargets` live enemies (0 to 64 each) within `crowdRadius` of the owner |
+| `crowdElite` | an elite or a boss within `crowdRadius` of the owner |
+| `hpBelow` | the tower's health at most that share (bp) of its maximum |
+
+- A buff is **up** from the tick it starts to the tick before its end
+  tick. It still counts as active for a trigger's `buff` through step 8
+  of its end tick, but a gate stops a tick earlier, so a buff of d ticks
+  gates a row of cooldown c exactly d / c times (200 and 20: 10 times).
+- With `buffLeft`, a row that keeps its own buff up refreshes it
+  `buffLeft` ticks before it ends; without it, on its end tick, before
+  it expires.
+- An Area without a `crowdRadius` counts the enemies its own area holds:
+  within its modded radius of its own centre, those it would hit. Any
+  other act needs a `crowdRadius` for a count or an elite.
+- Gates are checked when the row fires, on every path: the row loop, an
+  extra attack, an echo, a later firing, a full counter, a zap and a
+  buff's end ability. A failing gate is no target: the row keeps its
+  accumulator and adds no cooldown, a full counter stays full, and the
+  firing draws nothing (a trigger's own chance roll comes before it).
+- No gate on a manual ability (the placeable, an ultimate).
+- No boss rule beyond the elite gate, which a boss passes.
+
+### Fallbacks
+
+`orElse` names a passive ability of the same owner (Throw for Heroic
+Strike, Aimed Shot for Multi-Shot).
+
+- In the row loop only, when a ready row does not fire, for any reason
+  (no target, a gate), its fallback fires in its place, at depth 0 and
+  with no forced target.
+- If the fallback fires, the row keeps the cooldown it added; otherwise
+  the row waits as before.
+- Triggers that fire the row (extra attacks, echoes, counters) never
+  fall back.
+- The base attack's reach (no enemy may outrange it) is the farther of
+  its own range and its fallback's when the kit holds the fallback.
+- A fallback is passive, not manual, has no fallback of its own and is no
+  Area centred on a target; the row that names it is timed, not manual.
 
 ## Targeting
 
@@ -315,6 +391,7 @@ effect.
   with that tag fire again after at most `cdTo` ticks while it is up, and
   when it starts makes those still on cooldown ready at once. One override
   applies at a time: the shortest, with its own tag (Elemental Mastery).
+  An ultimate's override does not reach a boss (see Ultimates).
 - A counter holds 0 to its cap. It empties `decay` ticks after its last
   gain, and refills to its cap `refill` ticks after it reached 0.
 - A buff marked `ultimate` is an ultimate's: its modifiers count in part
@@ -388,6 +465,12 @@ The ultimate is a manual ability the player fires once per run; it waits
   only: haste does not speed up its ticks.
 - An ultimate's own hits (the ultimate tag) deal 25% to a boss, like a
   screen-wide hit.
+- A row loop firing on the cooldown override of an ultimate's buff whose
+  first target is a boss gets back what the override cut (its cooldown
+  less `cdTo`), unless that firing reset the row: a boss sees the ability
+  at its own pace while other enemies see it at the override's (Avenging
+  Wrath). A firing with no first target (an area, a field, a buff) keeps
+  the override.
 - Call of the Elements is built from parts: a buff with a rank boost on
   totems and an end ability that bursts and drops every totem, plus an
   on-cast trigger that drops every totem fresh.
@@ -416,7 +499,8 @@ and 100,000.
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
 whenever a source changes, never saved. Haste per ability row is cached the
-same way and recomputed when the list changes. The trigger table and each
+same way and recomputed when the list changes, and the early and late
+pass lists when a row is added. The trigger table and each
 trigger's chance are built the same way from the tower's triggers, its
 cards' and those of live totems.
 
@@ -466,8 +550,9 @@ invariants:
 - A Spell card adds abilities or a totem, not both, and is picked once;
   only a Spell card adds a totem or starts a run. A Talent's own
   abilities are passive or timed (a Buff or Summon act on its own
-  cooldown), unless it adds them to a ward; only a Talent with abilities
-  adds to a ward. A Stat card adds modifiers only. Each ability and totem
+  cooldown), unless it adds them to a ward or is picked once (`maxPicks`
+  1, a tree node's card among them), when any act but Place may own a
+  timed row; only a Talent with abilities adds to a ward. A Stat card adds modifiers only. Each ability and totem
   has one owner: the tower's kit, a ward, a pet or one card. A card's
   `needs` names one tag; it cannot exclude itself. Starters fit one
   offer, and the draft's total weight stays within one exact draw.
@@ -492,6 +577,15 @@ invariants:
   tower, not both. Keep nodes have distinct ids, 1 to 10 ranks and a
   cost of 1 to 100, and add modifiers only. A card's `node` names a tree
   node; a starter or kit card names none. `pointsPerLevel` is at most 100.
+- `prio` is 1 to 15, and other than 8 only on the tower's abilities and
+  its slot wards'. A gate names known buffs; `buffLeft` needs a
+  `noBuff`; `minTargets` and `maxTargets` are 0 to 64, the minimum at
+  most the maximum; a count or an elite gate needs a `crowdRadius`
+  (0 to 140) unless the act is an Area, and a `crowdRadius` needs one of
+  them; `hpBelow` is 0 to 10000. A manual ability has no gate and no
+  fallback. A fallback is passive, not manual, without a fallback of its
+  own, not an Area centred on a target, and held by the same owner (the
+  tower, or the same ward or pet) as the timed ability naming it.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
@@ -514,7 +608,7 @@ then.
 | --- | --- |
 | Spell | tower ability rows at rank 1, or the ward of a slot; picked once, raised by Rank cards |
 | Rank | (generated) the next rank of an owned spell: every row it added, or its slot |
-| Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward |
+| Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward. A Talent picked once (`maxPicks` 1, every tree node) may own a timed row of any act but Place: a node's gated pulse for its ultimate's buff |
 | Stat | its modifiers, up to `maxPicks` times |
 
 - A kit card (`kit`) is owned from the start, for the Rank cards of the

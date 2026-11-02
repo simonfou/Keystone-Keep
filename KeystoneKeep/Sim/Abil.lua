@@ -7,9 +7,12 @@ local addonName, ns = ...
 -- the overshoot carries over and haste stays exact. The cooldown is added
 -- before the row fires, so a reset its own hit triggers makes it ready; a
 -- buff's cooldown override shortens it while the buff is up. A ready
--- ability with no target waits. A passive row never fires on its own: only
--- triggers fire it. A manual row (the placeable, the ultimate) counts its
--- cooldown down but fires only on the player's input.
+-- ability with no target, or whose gates fail, waits, unless its fallback
+-- fires in its place. A passive row never fires on its own: only triggers
+-- fire it. A manual row (the placeable, the ultimate) counts its cooldown
+-- down but fires only on the player's input. Rows tick in three passes:
+-- the early ones (prio below normal), every normal one in row order, then
+-- the late ones; early and late by prio, then row.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -31,6 +34,7 @@ local SUB = World.SUB
 -- stay below the spawn ring.
 local REACH_MAX = World.REACH
 local hasBit = Int.hasBit
+local PRIO_NORMAL = Defs.PRIO_NORMAL
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
 -- rank, with its start delay. Takes the first free row; an ally never
@@ -61,7 +65,43 @@ function Abil.add(world, a, owner, rank)
   abl.rank[r] = rank
   abl.acc[r] = world.spec.abilities[a].delay * BP
   world.cache.dirty = true
+  world.cache.passStale = true
   return r
+end
+
+-- Whether n enemies, those of list[1 .. n], meet the crowd gates of as: a
+-- count from minTargets to maxTargets, and an elite or boss among them.
+local function crowdIn(world, as, list, n)
+  if n < as.minTargets or (as.maxTargets >= 0 and n > as.maxTargets) then return false end
+  if as.crowdElite == 1 then
+    local flags = world.ent.flags
+    for i = 1, n do
+      if flags[list[i]] > 0 then return true end
+    end
+    return false
+  end
+  return true
+end
+
+-- Whether the gates of as let it fire now from (x, y): its buffs, the
+-- tower's health and the crowd within crowdRadius. Without an elite gate
+-- the count stops at one past what the gates can tell apart.
+local function gatesPass(world, as, x, y)
+  if as.needBuff > 0 and not Buff.up(world, as.needBuff) then return false end
+  if as.noBuff > 0 and Buff.left(world, as.noBuff) > as.buffLeft then return false end
+  if as.hpBelow > 0 then
+    local ent, t = world.ent, world.towerSlot
+    if ent.hp[t] * BP > as.hpBelow * ent.maxHp[t] then return false end
+  end
+  if as.crowdRadius > 0 then
+    local cap = as.minTargets
+    if as.maxTargets + 1 > cap then cap = as.maxTargets + 1 end
+    if as.crowdElite == 1 then cap = World.MAX_ENT end
+    local out = world.cache.sel
+    local n = Target.within(world, x, y, as.crowdRadius, cap, Defs.F_ANY, 0, out)
+    return crowdIn(world, as, out, n)
+  end
+  return true
 end
 
 -- Recomputes each row's haste after a modifier source changed.
@@ -186,6 +226,7 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   local radius = radiusOf(world, as, as.radius)
   local n = Target.within(world, ox, oy, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
   if n == 0 then return false, 0 end
+  if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
   if n > as.cap then n = Target.keepNearest(world, out, n, ox, oy, as.cap) end
   local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", world.ent.id[o], as.id, ox, oy, radius)
@@ -288,13 +329,16 @@ local FIRE = {
 -- Fires row r with a forced target (0: the selector), power in bp, as an
 -- echo or not, at a trigger depth. Then queues the cast triggers aimed at
 -- its first target, spends buff charges and drains the trigger queue. A
--- row whose owner died does nothing. Returns true if it fired.
+-- row whose owner died does nothing, and so does one whose gates fail, as
+-- with no target. Returns true if it fired, then its first target (0 for
+-- none, an area, a field or a buff).
 function Abil.fireAt(world, r, tgt, power, echo, depth)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
   local o = abl.owner[r]
   local ent = world.ent
-  if not ent.alive[o] or ent.id[o] ~= abl.ownerId[r] then return false end
+  if not ent.alive[o] or ent.id[o] ~= abl.ownerId[r] then return false, 0 end
+  if as.gated == 1 and not gatesPass(world, as, ent.x[o], ent.y[o]) then return false, 0 end
   local cache = world.cache
   cache.echo = echo
   cache.depth = depth
@@ -306,10 +350,11 @@ function Abil.fireAt(world, r, tgt, power, echo, depth)
   cache.echo = 0
   cache.depth = 0
   Trigger.drain(world)
-  return fired
+  return fired, first
 end
 
--- Fires row r now if it has a target. Returns true if it fired.
+-- Fires row r now if it has a target. Returns true if it fired, then its
+-- first target.
 function Abil.fire(world, r)
   return Abil.fireAt(world, r, 0, BP, 0, 0)
 end
@@ -335,10 +380,111 @@ function Abil.ultimate(world, r)
   return true
 end
 
--- Ticks every active row in row order and fires the ready ones; the rows
--- of a mine that waits hold.
+-- The row of ability spec a held by slot o (the same entity), or 0.
+local function rowOn(world, a, o)
+  local abl = world.abl
+  local state, spec, owner, ownerId = abl.state, abl.spec, abl.owner, abl.ownerId
+  local id = world.ent.id[o]
+  for r = 1, abl.n do
+    if state[r] ~= 0 and spec[r] == a and owner[r] == o and ownerId[r] == id then return r end
+  end
+  return 0
+end
+
+-- Row r of spec as is ready, its accumulator at a: adds its cooldown and
+-- fires it. When it does not fire, its fallback (orElse) fires in its
+-- place at depth 0 and the row keeps the cooldown; when neither fires,
+-- the row keeps a and waits. A firing on an ultimate buff's cooldown
+-- override whose first target is a boss gives the row back what the
+-- override cut, unless the firing reset the row: a boss sees the ability
+-- at its own pace.
+local function fireReady(world, r, as, a)
+  local cache = world.cache
+  local acc = world.abl.acc
+  local cd, ult = as.cd, false
+  if cache.cdTo > 0 and cache.cdTo < cd and hasBit(as.tags, cache.cdTag) then cd, ult = cache.cdTo, cache.cdUlt end
+  local set = a + cd * BP
+  acc[r] = set
+  local fired, first = Abil.fire(world, r)
+  if not fired and as.orElse > 0 then
+    local e = rowOn(world, as.orElse, world.abl.owner[r])
+    if e > 0 then fired, first = Abil.fire(world, e) end
+  end
+  if not fired then
+    acc[r] = a
+  elseif ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
+    acc[r] = set + (as.cd - cd) * BP
+  end
+end
+
+-- Ticks row r: an active, timed row whose owner stands and is no waiting
+-- mine counts its cooldown down, and fires when it is ready.
+local function tickRow(world, r)
+  local cache, abl, ent = world.cache, world.abl, world.ent
+  if cache.dirty then Abil.refresh(world) end
+  if abl.state[r] ~= World.ABL_ACTIVE then return end
+  local o = abl.owner[r]
+  local as = world.spec.abilities[abl.spec[r]]
+  if as.passive == 0 and ent.alive[o] and ent.id[o] == abl.ownerId[r] and ent.wait[o] == 0 then
+    local a = abl.acc[r]
+    if a > 0 then a = a - cache.haste[r] end
+    abl.acc[r] = a
+    if a <= 0 and as.manual == 0 then fireReady(world, r, as, a) end
+  end
+end
+
+-- Inserts row r of priority p into list[1 .. n], after every row of the
+-- same or a lower priority. Returns the new length.
+local function insertRow(world, list, n, r, p)
+  local abl, specs = world.abl, world.spec.abilities
+  local i = n
+  while i > 0 and specs[abl.spec[list[i]]].prio > p do
+    list[i + 1] = list[i]
+    i = i - 1
+  end
+  list[i + 1] = r
+  return n + 1
+end
+
+-- Rebuilds the early and late pass lists from the rows in use, each by
+-- priority then row.
+local function buildPasses(world)
+  local abl, cache = world.abl, world.cache
+  local specs = world.spec.abilities
+  local early, late = cache.early, cache.late
+  local ne, nl = 0, 0
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 then
+      local p = specs[abl.spec[r]].prio
+      if p < PRIO_NORMAL then
+        ne = insertRow(world, early, ne, r, p)
+      elseif p > PRIO_NORMAL then
+        nl = insertRow(world, late, nl, r, p)
+      end
+    end
+  end
+  for i = ne + 1, cache.earlyN do early[i] = 0 end
+  for i = nl + 1, cache.lateN do late[i] = 0 end
+  cache.earlyN, cache.lateN = ne, nl
+  cache.passStale = false
+end
+
+-- Ticks every active row and fires the ready ones: the early pass, then
+-- the normal rows in row order, then the late pass; the rows of a mine
+-- that waits hold. A row added during a pass joins the pass lists when
+-- they are next rebuilt: before the late pass, else at the next tick's
+-- start.
 function Abil.run(world)
   local cache = world.cache
+  local passes = world.spec.anyPrio == 1
+  if passes then
+    if cache.passStale then buildPasses(world) end
+    local early = cache.early
+    for i = 1, cache.earlyN do
+      tickRow(world, early[i])
+      if world.status ~= "running" then return end
+    end
+  end
   local abl, ent = world.abl, world.ent
   local state, owner, ownerId, acc = abl.state, abl.owner, abl.ownerId, abl.acc
   local specs = world.spec.abilities
@@ -348,18 +494,22 @@ function Abil.run(world)
     if state[r] == World.ABL_ACTIVE then
       local o = owner[r]
       local as = specs[abl.spec[r]]
-      if as.passive == 0 and alive[o] and id[o] == ownerId[r] and wait[o] == 0 then
+      if as.passive == 0 and alive[o] and id[o] == ownerId[r] and wait[o] == 0
+        and (not passes or as.prio == PRIO_NORMAL) then
         local a = acc[r]
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
-        if a <= 0 and as.manual == 0 then
-          local cd = as.cd
-          if cache.cdTo > 0 and cache.cdTo < cd and hasBit(as.tags, cache.cdTag) then cd = cache.cdTo end
-          acc[r] = a + cd * BP
-          if not Abil.fire(world, r) then acc[r] = a end
-        end
+        if a <= 0 and as.manual == 0 then fireReady(world, r, as, a) end
         if world.status ~= "running" then return end
       end
+    end
+  end
+  if passes then
+    if cache.passStale then buildPasses(world) end
+    local late = cache.late
+    for i = 1, cache.lateN do
+      tickRow(world, late[i])
+      if world.status ~= "running" then return end
     end
   end
 end

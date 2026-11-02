@@ -16,9 +16,12 @@ local Int, Rng, World = Sim.Int, Sim.Rng, Sim.World
 local HEADER = { seed = 20261031, keystone = 1, class = "TEST" }
 local RUN_LIMIT = T.RUN_LIMIT
 
--- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
--- together with a SIM_VERSION bump or a fixture change.
+-- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. It pins the
+-- run, not the version number: its hash is taken with the header's sim
+-- field at GOLDEN_SIM, so a SIM_VERSION bump that leaves the fixture's run
+-- as it was keeps it. Update both only when the fixture's run changes.
 local GOLDEN_HASH = 346698842184007
+local GOLDEN_SIM = 11
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
@@ -688,7 +691,10 @@ end)
 
 test("golden replay: fixed seed and inputs", function()
   local w = runToEnd(Sim.newRun(header()), GOLDEN_INPUTS)
+  local sim = w.header.sim
+  w.header.sim = GOLDEN_SIM
   local h = Sim.hash(w)
+  w.header.sim = sim
   io.write(("     golden: status=%s ticks=%d hash=%d tower hp=%d\n"):format(w.status, w.tick, h, w.ent.hp[w.towerSlot]))
   eq(w.status, GOLDEN_STATUS, "status")
   eq(w.tick, GOLDEN_TICKS, "ticks")
@@ -3844,7 +3850,8 @@ test("content: compile rejects kit cards, boosts, ward talents and fields that c
   rejects(function(c) card(c, CARD.ELW).needsCard = 1 end, "content names an unknown card")
   rejects(function(c) card(c, CARD.BOUND).kind = D.CARD_STAT end, "a talent adds abilities to a ward")
   rejects(function(c) card(c, CARD.BOUND).abilities = nil end, "a talent adds abilities to a ward")
-  rejects(function(c) card(c, CARD.BOUND).onWard = nil end, "a talent's abilities are passive or timed")
+  rejects(function(c) card(c, CARD.BOUND).onWard, card(c, CARD.BOUND).maxPicks = nil, 2 end,
+    "a talent's abilities are passive or timed")
   rejects(function(c) card(c, CARD.BOUND).onWard = 999 end, "content names an unknown ward")
   rejects(function(c) card(c, CARD.EB).maxRank = 5 end, "content field maxRank out of range")
   rejects(function(c) card(c, CARD.EB).maxRank = 0 end, "content field maxRank out of range")

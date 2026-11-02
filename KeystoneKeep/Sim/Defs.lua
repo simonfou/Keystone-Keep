@@ -70,6 +70,10 @@ Defs.ACTS = 9
 Defs.ORIGIN_OWNER = 0
 Defs.ORIGIN_TARGET = 5
 
+-- An ability's priority (prio, 1 .. 15): the row loop fires the rows
+-- below this one first and those above it last.
+Defs.PRIO_NORMAL = 8
+
 -- Totem elements: one slot each.
 Defs.EARTH = 1
 Defs.FIRE_ELEM = 2

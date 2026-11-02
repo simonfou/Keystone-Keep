@@ -161,9 +161,37 @@ local function compileAbility(spec, t)
     vsBp = opt(t, "vsBp", -10000, 100000, 0),
     splash = opt(t, "splash", 0, 140, 0) * SUB,
     splashBp = opt(t, "splashBp", 0, 10000, 0),
+    -- The pass a timed row fires in each tick: below 8 before the others,
+    -- above 8 after them.
+    prio = opt(t, "prio", 1, 15, Defs.PRIO_NORMAL),
+    -- Gates: a firing needs this buff up, or waits while that one is up
+    -- until it ends within buffLeft ticks; a count of enemies within
+    -- crowdRadius (an Area's own area without one) from minTargets to
+    -- maxTargets (-1: no maximum), an elite or boss among them; the
+    -- tower's health at most hpBelow bp of its maximum (0: no gate).
+    needBuff = refIndex(spec.buffIndex, opt(t, "needBuff", 0, MAX_ID, 0), "buff"),
+    noBuff = refIndex(spec.buffIndex, opt(t, "noBuff", 0, MAX_ID, 0), "buff"),
+    buffLeft = opt(t, "buffLeft", 0, Defs.MAX_TICKS, 0),
+    minTargets = opt(t, "minTargets", 0, 64, 0),
+    maxTargets = opt(t, "maxTargets", 0, 64, -1),
+    crowdRadius = opt(t, "crowdRadius", 0, 140, 0) * SUB,
+    crowdElite = opt(t, "crowdElite", 0, 1, 0),
+    hpBelow = opt(t, "hpBelow", 0, 10000, 0),
+    -- The passive ability of the same owner that the row loop fires when
+    -- this row is ready and does not fire.
+    orElse = refIndex(spec.abilityIndex, opt(t, "orElse", 0, MAX_ID, 0), "ability"),
+    gated = 0, areaCrowd = 0,
     selN = 0, selFilter = {}, selScore = {}, selParam = {},
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
+  if as.buffLeft > 0 and as.noBuff == 0 then error("a buff window needs a buff to wait on", 0) end
+  if as.maxTargets >= 0 and as.minTargets > as.maxTargets then error("a crowd's minimum is above its maximum", 0) end
+  local crowd = as.minTargets > 0 or as.maxTargets >= 0 or as.crowdElite == 1
+  if crowd and as.crowdRadius == 0 and as.act ~= Defs.ACT_AREA then error("a crowd count needs a radius", 0) end
+  if as.crowdRadius > 0 and not crowd then error("a crowd radius needs a count", 0) end
+  -- An Area with no crowd radius counts the enemies its own area holds.
+  if crowd and as.crowdRadius == 0 then as.areaCrowd = 1 end
+  if as.needBuff > 0 or as.noBuff > 0 or as.hpBelow > 0 or as.crowdRadius > 0 then as.gated = 1 end
   local act = as.act
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
@@ -489,12 +517,16 @@ local function compileCard(spec, t)
   if spell and c.maxPicks > 1 then error("a spell card is picked once", 0) end
   if c.kind == Defs.CARD_STAT and (c.abilityN > 0 or c.triggerN > 0) then error("a stat card adds modifiers only", 0) end
   -- A talent's own abilities join the tower: passive ones, or timed ones
-  -- (a buff or a summon on its own cooldown). Those it adds to a ward act
-  -- on that ward.
+  -- (a buff or a summon on its own cooldown). A talent picked once, a
+  -- tree node among them, may own a timed row of any act but Place. Those
+  -- a talent adds to a ward act on that ward.
   if not spell and c.onWard == 0 then
+    local once = c.kind == Defs.CARD_TALENT and c.maxPicks == 1
     for i = 1, c.abilityN do
       local as = spec.abilities[c.abilities[i]]
-      if as.passive == 0 and as.act ~= Defs.ACT_BUFF and as.act ~= Defs.ACT_SUMMON then
+      if once then
+        if as.act == Defs.ACT_PLACE then error("a talent owns no placeable", 0) end
+      elseif as.passive == 0 and as.act ~= Defs.ACT_BUFF and as.act ~= Defs.ACT_SUMMON then
         error("a talent's abilities are passive or timed", 0)
       end
     end
@@ -711,6 +743,78 @@ local function compileTree(spec, content)
   return list
 end
 
+-- Who owns each ability's rows: kind 1 the tower (its kit, placeable and
+-- ultimates, and the cards that add to it), 2 a ward (with the talents
+-- that add to it) and 3 a pet, each with the ward or pet index (0 for the
+-- tower); kind 0 for an ability nothing owns.
+local function abilityOwners(spec)
+  local kind, idx = {}, {}
+  for a = 1, spec.abilityN do kind[a], idx[a] = 0, 0 end
+  local tower = spec.tower
+  for i = 1, tower.abilityN do kind[tower.abilities[i]] = 1 end
+  if tower.placeable > 0 then kind[tower.placeable] = 1 end
+  if tower.ultimate > 0 then kind[tower.ultimate] = 1 end
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].ultimate > 0 then kind[spec.nodes[i].ultimate] = 1 end
+  end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.kit == 0 then
+      for k = 1, card.abilityN do
+        local a = card.abilities[k]
+        if card.onWard > 0 then
+          kind[a], idx[a] = 2, card.onWard
+        else
+          kind[a] = 1
+        end
+      end
+    end
+  end
+  for w = 1, spec.wardN do
+    local ward = spec.wards[w]
+    for k = 1, ward.abilityN do kind[ward.abilities[k]], idx[ward.abilities[k]] = 2, w end
+  end
+  for p = 1, spec.petN do
+    local pet = spec.pets[p]
+    for k = 1, pet.abilityN do kind[pet.abilities[k]], idx[pet.abilities[k]] = 3, p end
+  end
+  return kind, idx
+end
+
+-- The row pipeline's checks, once every owner and manual flag is known: a
+-- priority only on the tower's abilities and its slot wards'; no gate and
+-- no fallback on a manual ability; a fallback is a passive, non-manual
+-- ability of the same owner with no fallback of its own, fired without a
+-- target, for a timed row.
+local function checkRows(spec)
+  local kind, idx = abilityOwners(spec)
+  spec.anyPrio = 0
+  for a = 1, spec.abilityN do
+    local as = spec.abilities[a]
+    if as.prio ~= Defs.PRIO_NORMAL then
+      spec.anyPrio = 1
+      if not (kind[a] == 1 or (kind[a] == 2 and spec.wards[idx[a]].elem > 0)) then
+        error("only the tower's and its slot wards' abilities take a priority", 0)
+      end
+    end
+    if as.manual == 1 and (as.gated == 1 or as.areaCrowd == 1 or as.orElse > 0) then
+      error("a manual ability has no gate and no fallback", 0)
+    end
+    local e = as.orElse
+    if e > 0 then
+      local fb = spec.abilities[e]
+      if as.passive == 1 then error("only a timed ability has a fallback", 0) end
+      if fb.passive == 0 or fb.manual == 1 or fb.orElse > 0 then
+        error("a fallback is passive, not manual, with no fallback of its own", 0)
+      end
+      if fb.origin == Defs.ORIGIN_TARGET then error("a fallback has no target to aim at", 0) end
+      if kind[a] == 0 or kind[e] ~= kind[a] or idx[e] ~= idx[a] then
+        error("a fallback belongs to the ability's own owner", 0)
+      end
+    end
+  end
+end
+
 -- The run's ultimate ability from its header: the chosen node's, else the
 -- tower's own; 0 for none.
 function Sim.ultimateOf(spec, h)
@@ -911,6 +1015,7 @@ function Sim.compile(content)
     local c = spec.cards[spec.keep[i].card]
     c.keepNode, c.hidden = i, 1
   end
+  checkRows(spec)
   -- Every modifier that can be active at once must fit the list: the
   -- tower's, every card's, the largest totem of each element and the
   -- largest BUF_MAX buffs (a buff is active once at most).
@@ -936,8 +1041,15 @@ function Sim.compile(content)
   end
   if most > World.MOD_MAX then error("too many modifiers", 0) end
 
-  -- The base attack's reach: no enemy may stand beyond it.
-  local reach = spec.abilities[spec.tower.abilities[1]].range
+  -- The base attack's reach, or its fallback's when the kit holds that
+  -- and it reaches farther: no enemy may stand beyond it.
+  local base = spec.abilities[spec.tower.abilities[1]]
+  local reach = base.range
+  if base.orElse > 0 and spec.abilities[base.orElse].range > reach then
+    for i = 1, spec.tower.abilityN do
+      if spec.tower.abilities[i] == base.orElse then reach = spec.abilities[base.orElse].range end
+    end
+  end
 
   spec.enemies = {}
   spec.enemyN = listCount(content.enemies)

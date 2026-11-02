@@ -84,6 +84,27 @@ function Buff.active(world, b)
   return false
 end
 
+-- Ticks left before buff spec b ends, 0 when it is not up. A buff is up
+-- from its start until the tick before its end tick: Buff.active still
+-- holds through step 8 of the end tick, but an ability gate stops there, so
+-- a buff of d ticks opens exactly d ticks of a gate.
+function Buff.left(world, b)
+  local buf = world.buf
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buf.spec[r] == b then
+      local d = buf.endAt[r] - world.tick
+      if d > 0 then return d end
+      return 0
+    end
+  end
+  return 0
+end
+
+-- True while buff spec b is up (see Buff.left).
+function Buff.up(world, b)
+  return Buff.left(world, b) > 0
+end
+
 -- An ability with these tags fired: buffs that consume on one of them spend
 -- a charge.
 function Buff.consume(world, tags)
