@@ -415,6 +415,19 @@ end
 T.classOptions = {}
 T.skippedClasses = {}
 
+-- What tests/classes/<class>.lua returns, loaded once; nil without one.
+local classFiles = {}
+function T.classFile(class)
+  if classFiles[class] == nil then
+    local name = class:lower() .. ".lua"
+    local chunk = loadfile(root .. "/tests/classes/" .. name)
+    local file = chunk and chunk(T)
+    if chunk and type(file) ~= "table" then error("tests/classes/" .. name .. " returns no table", 0) end
+    classFiles[class] = file or false
+  end
+  return classFiles[class] or nil
+end
+
 -- Loads tests/classes/<class>.lua for every class in Content.classes
 -- order. A file returns { options, tests = { { name, fn }, ... } }; a class
 -- with a set gets the generic class tests (tests/generic.lua) with its
@@ -428,8 +441,7 @@ function T.loadClassTests()
     local name = class:lower() .. ".lua"
     if not byName[name] then error("tests/classes/" .. name .. " is missing", 0) end
     byName[name] = nil
-    local file = assert(loadfile(root .. "/tests/classes/" .. name))(T)
-    if type(file) ~= "table" then error("tests/classes/" .. name .. " returns no table", 0) end
+    local file = T.classFile(class)
     local options = file.options or {}
     T.classOptions[class] = options
     if ns.Content.sets[class] then

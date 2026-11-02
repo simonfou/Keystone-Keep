@@ -132,6 +132,28 @@ Filters, as environment variables of `lua-5.1 tests/run.lua`:
 `tools/test.sh` runs the suite in parallel shards; the pre-commit hook
 uses it.
 
+## Balance tools
+
+Both tools take a class key and read the class's test options.
+
+- `lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes]
+  [ult] [keep] [place]` plays seeds of runs with scripted pickers and
+  prints win rates, waves and the cards picked. The pickers are `skip`,
+  `random`, `greedy` and `family1` to `family3`; the class's family
+  names (`families` in its options) stand for the same. With `place` 1,
+  the auto-placer drops the placeable at the enemy nearest the tower
+  whenever it is ready, so a placeable that carries a family counts.
+- `lua-5.1 tools/bossalone.lua [class|all] [seeds]` measures each family
+  alone against the boss at keystone 7, the boss wave at 130% health and
+  damage (Tyrannical's 30% more boss health). The build is the family's starter and cards in card
+  order (spells up to the spell slots, one card per slot, talents at
+  their pick limit), spells and the base attack at rank IV, the family's
+  ultimate fired as soon as the boss stands, and the auto-placer on;
+  the class's `support` cards (defence and retaliation) stay out. It
+  prints each seed's ticks to kill and their median, and the ratio to a
+  fixed reference: the median of the Shaman's three families (995 ticks).
+  A family more than 1.5 times away from it, either way, is flagged.
+
 ## Shared content
 
 `Content/Shared.lua` holds what every class set uses as is:

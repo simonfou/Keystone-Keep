@@ -5132,6 +5132,121 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
   eq(full.nodes .. " " .. full.keep[1] .. " " .. full.keep[2], "7 5 5", "the whole loadout at level 5")
 end)
 
+-- The Shaman's boss-alone sets, one per family.
+for f = 1, 3 do
+  ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, ns.Content.shared, f)
+end
+
+test("balance: family pickers by index or name; the auto-placer drops the placeable at the nearest enemy", function()
+  local Balance = T.Balance
+  local names = T.classFile("SHAMAN").options.families
+  eq(table.concat(names, " "), "elemental enhancement restoration", "the Shaman's family names")
+  for f = 1, 3 do
+    eq(Balance.familyOf("family" .. f), f, "family" .. f)
+    eq(Balance.familyOf(names[f], names), f, names[f])
+  end
+  check(Balance.familyOf("elemental") == nil and Balance.familyOf("family4") == nil, "no such family")
+  check(not pcall(Balance.play, Sim, "SHAMAN", "elemental", 1, 1), "a name needs the class's names")
+  -- A picker by name plays the same run as by index.
+  local a = Balance.play(Sim, "SHAMAN", "family2", 1, 4242)
+  local b = Balance.play(Sim, "SHAMAN", "enhancement", 1, 4242, nil, { names = names })
+  eq(table.concat(a.picks, " "), table.concat(b.picks, " "), "picks")
+  eq(Sim.hash(a.world), Sim.hash(b.world), "the same run")
+  for _, p in ipairs(Balance.PICKERS) do check(pcall(Balance.makePicker, p), p .. " is a picker") end
+
+  -- The auto-placer: the nearest enemy, ties to the earlier spawn.
+  local w = fxRun("SHAMAN_BOSS2", 3)
+  Balance.bossBuild(Sim, w, 2, { 324 })
+  Sim.step(w)
+  local function park(e, x, y)
+    local s = World.spawnEnemy(w, e, 0)
+    w.ent.x[s], w.ent.y[s], w.ent.speed[s] = x * 256, y * 256, 0
+    return s
+  end
+  park(1, 50, 0)
+  local near = park(1, 0, -30)
+  park(1, 30, 0)
+  check(Balance.autoPlace(Sim, w), "queued")
+  local q = w.queue
+  eq(q.kind[q.n], Sim.Step.INPUT_CODE.place, "a place input")
+  eq(q.a[q.n] .. " " .. q.b[q.n], w.ent.x[near] .. " " .. w.ent.y[near], "at the nearest enemy")
+  Sim.step(w)
+  check(not Balance.autoPlace(Sim, w), "nothing while the placeable cools down")
+  local placed = 0
+  for i = 1, w.inputLog.n do if w.inputLog.kind[i] == "place" then placed = placed + 1 end end
+  eq(placed, 1, "one place input")
+  -- Off by default; on, a run drops its placeable.
+  local h = { nodes = 2 ^ 15 + 1, ult = 1 }
+  local off = Balance.play(Sim, "SHAMAN", "greedy", 1, 99, h)
+  local on = Balance.play(Sim, "SHAMAN", "greedy", 1, 99, h, { place = true })
+  local function places(r)
+    local n = 0
+    for i = 1, r.world.inputLog.n do if r.world.inputLog.kind[i] == "place" then n = n + 1 end end
+    return n
+  end
+  eq(places(off), 0, "no placeable without the auto-placer")
+  check(places(on) >= 3, "the auto-placer drops it again and again: " .. places(on))
+end)
+
+test("balance: the boss alone dies to each Shaman family, and the reference is the Shaman's median", function()
+  local Balance = T.Balance
+  local support = T.classFile("SHAMAN").options.support
+  local c = ns.Content.sets.SHAMAN_BOSS1
+  check(c.tree == nil and c.keep == nil, "no tree or Keep")
+  eq(#c.waves, 1, "one wave")
+  eq(#c.waves[1].groups, 1, "one group")
+  eq(c.waves[1].groups[1].enemy, ns.Content.shared.kinds.BOSS, "the boss")
+  eq(c.waves[1].groups[1].count, 1, "alone")
+  eq(c.waves[1].scale, 13000, "Tyrannical: 30% more health")
+  local ults = {}
+  for f = 1, 3 do ults[f] = ns.Content.sets["SHAMAN_BOSS" .. f].tower.ultimate end
+  eq(table.concat(ults, " "), "6 7 8", "each family's ultimate")
+  -- The build: the starter first, spells up to the slots, one card per
+  -- slot, the support cards out, spells at rank IV.
+  local w = fxRun("SHAMAN_BOSS2", 101)
+  Balance.bossBuild(Sim, w, 2, support)
+  local spec, picks = w.spec, w.card.picks
+  local spells, kinds = 0, {}
+  for i = 1, spec.cardN do
+    local card = spec.cards[i]
+    if picks[i] > 0 and card.kit == 0 then
+      eq(card.family, 2, card.id .. "'s family")
+      if card.kind == D.CARD_SPELL and card.ward == 0 then spells = spells + 1 end
+      if card.ward > 0 then
+        check(not kinds[card.elem], "one card in slot " .. card.elem)
+        kinds[card.elem] = true
+      end
+    end
+  end
+  eq(spells, spec.tower.spellSlots, "the spell slots filled")
+  eq(picks[spec.cardIndex[8232]], 1, "the starter")
+  eq(picks[spec.cardIndex[324]], 0, "Lightning Shield, past the spell slots")
+  -- A support card stays out, and the next spell takes its slot.
+  local v = fxRun("SHAMAN_BOSS2", 101)
+  Balance.bossBuild(Sim, v, 2, { 17364 })
+  eq(v.card.picks[spec.cardIndex[17364]], 0, "Stormstrike left out as support")
+  eq(v.card.picks[spec.cardIndex[324]], 1, "Lightning Shield in its slot")
+  eq(picks[spec.cardIndex[408498]], 5, "a talent at its pick limit")
+  eq(Sim.Draft.rank(w, spec.cardIndex[17364]), 4, "Stormstrike at rank IV")
+  eq(Sim.Draft.rank(w, spec.cardIndex[403]), 4, "the base attack at rank IV")
+  local medians = {}
+  for f = 1, 3 do
+    local times = {}
+    for i, seed in ipairs(Balance.BOSS_SEEDS) do
+      times[i] = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
+      check(times[i], "family " .. f .. " kills the boss, seed " .. seed)
+    end
+    medians[f] = Balance.median(times, #Balance.BOSS_SEEDS)
+    io.write(("     family %d: %s, median %d ticks\n"):format(f, table.concat(times, " "), medians[f]))
+  end
+  eq(Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support), Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support),
+    "the same run twice")
+  eq(Balance.median(medians, 3), Balance.BOSS_MEDIAN, "the pinned reference")
+  eq(Balance.median({ 3, 1, 2 }, 3), 2, "median of three")
+  eq(Balance.median({ 4, 1, 3, 2 }, 4), 2, "the lower middle of four")
+  check(Balance.median({ 1, nil, 3 }, 3) == nil, "no median with a missing time")
+end)
+
 ---------------------------------------------------------------------------
 -- Trees, the Keep and progress
 

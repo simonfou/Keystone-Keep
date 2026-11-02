@@ -1,22 +1,36 @@
 -- Scripted players for headless balance runs: a picker chooses a draft
--- offer, and a run fires the ultimate once a boss stands and uses no other
--- active. Shared by tests/run.lua and tools/balance.lua.
+-- offer, and a run fires the ultimate once a boss stands and, with the
+-- auto-placer, drops the placeable at the enemy nearest the tower each
+-- time it is ready. Shared by tests/run.lua, tools/balance.lua and
+-- tools/bossalone.lua.
 --
 -- Pickers:
 --   skip         the first starter, then always Skip
 --   random       any card offer, uniformly (its own generator, by seed)
 --   greedy       the card that fits the run best: Rank cards and cards of
 --                the families it owns, then rarity
---   elemental, enhancement, restoration
+--   family1, family2, family3
 --                that family's starter, then the Rank cards of its spells
 --                and of the base attack, its cards, neutral cards, another
---                family only when nothing else is offered
+--                family only when nothing else is offered. A class's
+--                family names (its test options' families) work as well:
+--                elemental, enhancement and restoration for the Shaman.
 
 local Balance = {}
 
 Balance.LIMIT = 40000
-Balance.FAMILIES = { elemental = 1, enhancement = 2, restoration = 3 }
-Balance.PICKERS = { "skip", "random", "greedy", "elemental", "enhancement", "restoration" }
+Balance.PICKERS = { "skip", "random", "greedy", "family1", "family2", "family3" }
+
+-- The family index a picker name stands for, or nil: familyN, or a name
+-- in names (a class's family names, in family order).
+function Balance.familyOf(name, names)
+  local n = tonumber(name:match("^family(%d)$") or "")
+  if n and n >= 1 and n <= 3 then return n end
+  for i, other in ipairs(names or {}) do
+    if other == name then return i end
+  end
+  return nil
+end
 
 local function familyCounts(w)
   local spec, picks = w.spec, w.card.picks
@@ -49,8 +63,8 @@ local function starter(w, family)
 end
 
 -- A picker is function(w, state) -> offer index (0: Skip); state is the
--- run's own table.
-local function makePicker(name)
+-- run's own table. names: the class's family names, if any.
+local function makePicker(name, names)
   if name == "skip" then
     return function(w)
       if w.draft.n == 0 then return 1 end
@@ -74,7 +88,7 @@ local function makePicker(name)
       end)
     end
   end
-  local family = Balance.FAMILIES[name]
+  local family = Balance.familyOf(name, names)
   if not family then error("unknown picker " .. name) end
   return function(w)
     if w.draft.n == 0 then return starter(w, family) end
@@ -103,14 +117,43 @@ function Balance.loadoutAt(Sim, class, loadout, level)
   return { nodes = h.nodes, ult = h.ult, keep = h.keep }
 end
 
+-- The enemy nearest the tower (ties: the earlier in spawn order), or 0.
+local function nearestEnemy(Sim, w)
+  local ent, t = w.ent, w.towerSlot
+  local best, bestD = 0, 0
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == Sim.World.TEAM_ENEMY then
+      local dx, dy = ent.x[s] - ent.x[t], ent.y[s] - ent.y[t]
+      local d = dx * dx + dy * dy
+      if best == 0 or d < bestD then best, bestD = s, d end
+    end
+  end
+  return best
+end
+
+-- The auto-placer: queues the placeable at the nearest enemy when its row
+-- is ready. Returns true if it queued.
+function Balance.autoPlace(Sim, w)
+  local p = w.spec.tower.placeable
+  if p == 0 then return false end
+  local r = Sim.Trigger.rowOf(w, p)
+  if r == 0 or w.abl.state[r] ~= Sim.World.ABL_ACTIVE or w.abl.acc[r] > 0 then return false end
+  local s = nearestEnemy(Sim, w)
+  if s == 0 then return false end
+  return Sim.queueInput(w, "place", w.ent.x[s], w.ent.y[s])
+end
+
 -- Plays one run to its end, with loadout's nodes, ult and keep if given.
--- Returns { status, wave, tick, hp, picks }, picks being the card ids
--- taken (Rank cards as "id:rank").
-function Balance.play(Sim, class, pickerName, keystone, seed, loadout)
+-- opts: place (true: the auto-placer drops the placeable), names (the
+-- class's family names). Returns { status, wave, tick, hp, picks }, picks
+-- being the card ids taken (Rank cards as "id:rank").
+function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
+  opts = opts or {}
   local h = { seed = seed, keystone = keystone, class = class }
   if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
   local w = Sim.newRun(h)
-  local picker = makePicker(pickerName)
+  local picker = makePicker(pickerName, opts.names)
   local state = { r = 1 + seed % 2147483646 }
   local picks = {}
   local ult = false
@@ -123,13 +166,140 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout)
         picks[#picks + 1] = rank > 0 and (card.id .. ":" .. rank) or tostring(card.id)
       end
       Sim.queueInput(w, "pick", i)
-    elseif not ult and w.cache.bossN > 0 then
-      ult = Sim.queueInput(w, "ult")
+    else
+      if not ult and w.cache.bossN > 0 then ult = Sim.queueInput(w, "ult") end
+      if opts.place then Balance.autoPlace(Sim, w) end
     end
     Sim.step(w)
     Sim.drainEvents(w, noop)
   end
   return { status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks, world = w }
+end
+
+---------------------------------------------------------------------------
+-- Boss alone: how long each family takes to kill the boss on its own.
+
+-- Keystone level and wave scale of the boss-alone run: the wave scale
+-- (health and damage) stands for Tyrannical's 30% more boss health.
+Balance.BOSS_KEYSTONE = 7
+Balance.BOSS_SCALE = 13000
+Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
+-- The reference every family is held to: the median of the Shaman's
+-- three families' times, in ticks, fixed so that one class's tuning never
+-- moves another's gate. A family within BOSS_SPREAD times it passes.
+Balance.BOSS_MEDIAN = 995
+Balance.BOSS_SPREAD = 1.5
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, item in pairs(v) do t[k] = copy(item) end
+  return t
+end
+
+-- The boss-alone content of a class's set for family f: the tree and the
+-- Keep gone, every card open, the family's ultimate the tower's own, a
+-- tower that does not fall, and one wave of the shared boss alone.
+function Balance.bossContent(content, shared, f)
+  local c = copy(content)
+  local ult
+  for _, node in ipairs(content.tree or {}) do
+    if node.branch == f and node.ultimate and not ult then ult = node.ultimate end
+  end
+  c.tree, c.keep = nil, nil
+  for _, card in ipairs(c.cards) do card.node = nil end
+  c.tower.ultimate = ult
+  c.tower.hp = 2000000
+  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
+  c.waves = { { at = 0, scale = Balance.BOSS_SCALE,
+    groups = { { enemy = shared.kinds.BOSS, count = 1, every = 1, delay = 0 } } } }
+  return c
+end
+
+local function ownCard(Sim, w, c, rank)
+  local d = w.draft
+  d.open, d.offerN, d.card[1], d.rank[1] = 1, 1, c, rank or 0
+  if not Sim.Draft.pick(w, 1) then error("could not take card " .. w.spec.cards[c].id) end
+end
+
+-- Gives w family f's build: its starter, then its cards in card order
+-- (spells up to the spell slots, one card per slot, talents at their pick
+-- limit; none that needs a card it lacks or that an owned card
+-- excludes), every spell and the base attack at their top rank (at most
+-- IV). support: card ids left out.
+function Balance.bossBuild(Sim, w, f, support)
+  local spec, picks = w.spec, w.card.picks
+  local skip = {}
+  for _, id in ipairs(support or {}) do skip[id] = true end
+  local D = Sim.Defs
+  local spells, slots = 0, {}
+  local function fits(card)
+    if card.needsCard > 0 and picks[card.needsCard] == 0 then return false end
+    for i = 1, card.excludeN do
+      if picks[card.excludes[i]] > 0 then return false end
+    end
+    return true
+  end
+  local order = {}
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.starter == 1 and card.family == f then table.insert(order, 1, c) else order[#order + 1] = c end
+  end
+  for _, c in ipairs(order) do
+    local card = spec.cards[c]
+    if card.hidden == 0 and card.kit == 0 and card.family == f and not skip[card.id] and fits(card) then
+      if card.kind == D.CARD_SPELL and card.ward > 0 then
+        if not slots[card.elem] then
+          slots[card.elem] = true
+          ownCard(Sim, w, c)
+        end
+      elseif card.kind == D.CARD_SPELL then
+        if spells < spec.tower.spellSlots then
+          spells = spells + 1
+          ownCard(Sim, w, c)
+        end
+      else
+        while picks[c] < card.maxPicks do ownCard(Sim, w, c) end
+      end
+    end
+  end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.kind == D.CARD_SPELL and picks[c] > 0 then
+      for r = 2, math.min(card.maxRank, 4) do ownCard(Sim, w, c, r) end
+    end
+  end
+end
+
+-- Ticks the boss takes to die on its own against family f of the set
+-- named class (made by bossContent), with the ultimate fired as soon as
+-- the boss stands and the auto-placer on; nil if it outlives LIMIT.
+function Balance.bossAlone(Sim, class, f, seed, support)
+  local w = Sim.newRun({ seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class })
+  Balance.bossBuild(Sim, w, f, support)
+  local ult = false
+  local noop = function() end
+  while w.status == "running" and w.tick < Balance.LIMIT do
+    if not ult and w.cache.bossN > 0 then ult = Sim.queueInput(w, "ult") end
+    Balance.autoPlace(Sim, w)
+    Sim.step(w)
+    Sim.drainEvents(w, noop)
+  end
+  if w.status ~= "won" then return nil end
+  return w.tick
+end
+
+-- The median of a list of numbers (the lower middle one for an even
+-- count); nil when a value is nil or the list is empty.
+function Balance.median(values, n)
+  local t = {}
+  for i = 1, n do
+    if values[i] == nil then return nil end
+    t[i] = values[i]
+  end
+  if n == 0 then return nil end
+  table.sort(t, function(a, b) return a < b end)
+  return t[math.floor((n + 1) / 2)]
 end
 
 return Balance
