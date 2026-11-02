@@ -299,11 +299,18 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   references icons and any other client file by FileDataID, with the path as
   a comment: Forever's file index drops the names of files outside
   `Interface\`, so loading those by path is expected to fail there.
-- **Tower skins** as 3D models: `PlayerModel:SetDisplayInfo(displayID)`, or
-  a `ModelScene` actor with `SetModelByCreatureDisplayID` or
-  `SetModelByFileID`. Both clients document this API; which display IDs each
-  client holds, and whether models follow the window's fade, are still to be
-  checked in game. 2D textures are the fallback.
+- **Tower skins** as 3D models in a `ModelScene`, one actor per model, set
+  with `SetModelByCreatureDisplayID` (a display ID from the content data) or
+  `SetModelByFileID`. Both binaries carry this API. On Classic Era 1.15.9
+  both loads work, the scene clips its models to its rectangle and fades
+  with its parent's alpha. A bare scene needs its own camera, framed from
+  the actor's bounding box (`GetActiveBoundingBox`): a fixed camera crops
+  a large model and blurs a world doodad. A `PlayerModel`
+  (`SetDisplayInfo`, `SetUnit`) frames itself but ignores its parent's
+  alpha, so a fading window would have to set `SetModelAlpha` itself.
+  Display IDs come from CreatureDisplayInfo, checked against both builds
+  (the Shaman totems 4587-4590 share their model file in both). Forever is
+  still to be checked in game; 2D textures are the fallback.
 - **Cards carry their own text**: each card holds its face name, tooltip
   and icon FileDataID, and uses an icon both clients have. A spell id is
   only an optional reference for a tooltip link: many Forever ids are
