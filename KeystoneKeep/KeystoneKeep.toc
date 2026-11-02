@@ -34,6 +34,7 @@ Sim\Sim.lua
 Sim\Progress.lua
 Content\Fixture.lua
 Content\Keep.lua
+Content\Shared.lua
 Content\Shaman.lua
 
 # Locales and UI: presentation.

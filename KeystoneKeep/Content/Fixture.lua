@@ -53,9 +53,10 @@ Content.fixture = {
 Content.sets = Content.sets or {}
 Content.sets.TEST = Content.fixture
 
-Content.visual = {
-  [TOWER] = { r = 120, g = 160, b = 255, size = 8 },
-  [SWARMER] = { r = 200, g = 70, b = 60, size = 2 },
-  [BRUISER] = { r = 150, g = 40, b = 30, size = 4 },
-  [ARCHER] = { r = 230, g = 170, b = 60, size = 3 },
-}
+-- Merged into the shared table; the tower's look comes from
+-- Content/Shared.lua.
+local visual = Content.visual or {}
+Content.visual = visual
+visual[SWARMER] = { r = 200, g = 70, b = 60, size = 2 }
+visual[BRUISER] = { r = 150, g = 40, b = 30, size = 4 }
+visual[ARCHER] = { r = 230, g = 170, b = 60, size = 3 }

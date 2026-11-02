@@ -1,15 +1,16 @@
 local addonName, ns = ...
 
--- The Shaman: its kit, its three families' cards and the neutral cards.
--- Distances are in arena units, times in ticks (20 per second), powers in
--- basis points of the class unit (90, one rank-1 Lightning Bolt). Card ids
--- are spell ids and icons are file ids; card names and faces live in the
--- locale table under CARD_<id> and CARD_<id>_FACE, outside the hashed
--- content.
+-- The Shaman: its kit and its three families' cards, on the shared rules,
+-- roster, waves and neutral cards (Content/Shared.lua). Distances are in
+-- arena units, times in ticks (20 per second), powers in basis points of
+-- the class unit (90, one rank-1 Lightning Bolt). Card ids are spell ids
+-- and icons are file ids; card names and faces live in the locale table
+-- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 
 local Content = ns.Content or {}
 ns.Content = Content
 local D = ns.Sim.Defs
+local Shared = Content.shared
 
 local SPELL, MELEE, LIGHTNING, SHOCK = D.TAG_SPELL, D.TAG_MELEE, D.TAG_LIGHTNING, D.TAG_SHOCK
 local TOTEM, ULT, FIELD, SWING, PET, CHAIN = D.TAG_TOTEM, D.TAG_ULT, D.TAG_FIELD, D.TAG_SWING, D.TAG_PET, D.TAG_CHAIN
@@ -29,33 +30,25 @@ local RECALL_NOVA, EARTHBOUND_ROOT, MANA_TIDE, STONECLAW_TAUNT = 35, 36, 37, 38
 local OVERCHARGE, EYE_BOLT, RAGE_BOLT, GRASP_SLOW = 15, 16, 17, 39
 -- Statuses, buffs, counters.
 local FLAME_DOT, FROST_MARK, STORM_MARK = 1, 2, 3
-local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, SAYGE_BUFF = 1, 2, 3, 4, 5, 6
+local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF = 1, 2, 3, 4, 5
 local MAELSTROM, ORBS = 1, 2
 -- Wards and pets.
 local W_SEARING, W_MAGMA, W_FLAMETONGUE, W_EARTHBIND, W_STRENGTH = 101, 102, 103, 104, 105
 local W_SPRING, W_TIDE, W_CAPACITOR, W_STONECLAW = 106, 107, 108, 109
 local P_WOLF = 201
--- Content kinds, one look each.
+-- Content kinds, one look each: the shared tower's, then the Shaman's
+-- totems (20-28) and wolf (30).
 local K_TOWER = 1
-local K_SWARMER, K_BRUISER, K_ARCHER, K_CASTER, K_HEALER, K_ELITE, K_BOSS = 40, 41, 42, 43, 44, 45, 46
-local K_RUNNER, K_ELITE_CASTER, K_MINIBOSS = 47, 48, 49
 
 -- Cards, by spell id.
 local C_CHAIN, C_FLAME, C_WINDFURY, C_STORMSTRIKE, C_EARTHBIND = 421, 8050, 8232, 17364, 2484
 
-local S, T, ST = D.CARD_SPELL, D.CARD_TALENT, D.CARD_STAT
+local S, T = D.CARD_SPELL, D.CARD_TALENT
 local COMMON, UNCOMMON, RARE, EPIC = 1, 2, 3, 4
 local ELEMENTAL, ENHANCEMENT, RESTORATION = 1, 2, 3
 
 Content.shaman = {
-  rules = {
-    spawnRadius = 100,
-    armorK = 100,
-    -- The draft after the mini-boss wave opens on a Rare or better card.
-    rareDraft = 10,
-    -- A milestone pays one point, four per keystone level.
-    pointsPerLevel = 4,
-  },
+  rules = Shared.rules,
   unit = 90,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
@@ -160,15 +153,15 @@ Content.shaman = {
     { id = FROST_MARK, duration = 160, school = D.FROST, mark = D.MARK_FLAME },
     { id = STORM_MARK, duration = 240, school = D.NATURE, mark = D.MARK_STORM, charges = 2 },
   },
-  buffs = {
+  -- Then the shared buffs.
+  buffs = Shared.join({
     { id = FARSEER_BUFF, duration = 400, ultimate = 1, mods = { { stat = D.M_HASTE, value = 5000 } } },
     { id = COTE_BUFF, duration = 400, ultimate = 1, rankTo = 4, rankTag = TOTEM, endAbility = COTE_BURST },
     { id = FLURRY_BUFF, duration = 300, charges = 3, consumeTag = SWING,
       mods = { { stat = D.M_HASTE, tag = SWING, value = 3000 } } },
     { id = MASTERY_BUFF, duration = 200, cdTag = CHAIN, cdTo = 30 },
     { id = TIDE_BUFF, duration = 240, mods = { { stat = D.M_HASTE, value = 10000 } } },
-    { id = SAYGE_BUFF, duration = 200, mods = { { stat = D.M_DAMAGE, value = 2000 } } },
-  },
+  }, Shared.buffs),
   counters = {
     { id = MAELSTROM, cap = 3, decay = 600 },
     { id = ORBS, cap = 3, start = 3, refill = 100 },
@@ -195,7 +188,8 @@ Content.shaman = {
   pets = {
     { id = P_WOLF, kind = 30, hp = 300, speed = 200, reach = 3, life = 300, abilities = { WOLF_BITE } },
   },
-  cards = {
+  -- Then the neutral cards.
+  cards = Shared.join({
     -- Elemental. Lightning Bolt is the tower's own attack: the run owns its
     -- card from the start, for its Rank cards.
     { id = 403, kind = S, kit = 1, family = ELEMENTAL, icon = 136048, abilities = { LIGHTNING_BOLT } },
@@ -268,25 +262,7 @@ Content.shaman = {
     -- Tree-gated: Mana Tide Totem.
     { id = 16190, kind = S, family = RESTORATION, rarity = EPIC, icon = 135861, ward = W_TIDE, maxRank = 1,
       node = 13 },
-
-    -- Neutral: world buffs and consumables.
-    { id = 22817, kind = ST, icon = 136109, maxPicks = 5, mods = { { stat = D.M_DAMAGE, value = 600 } } },
-    { id = 16322, kind = ST, icon = 134319, maxPicks = 5, mods = { { stat = D.M_HASTE, value = 600 } } },
-    { id = 22820, kind = ST, icon = 135930, maxPicks = 5, mods = { { stat = D.M_CRIT, value = 300 } } },
-    { id = 22818, kind = ST, icon = 136054, maxPicks = 5, mods = { { stat = D.M_MAX_HP, value = 1000 } } },
-    { id = 22888, kind = ST, rarity = UNCOMMON, icon = 134153, maxPicks = 3,
-      mods = { { stat = D.M_CRIT_MULT, value = 2500 } } },
-    { id = 16323, kind = ST, rarity = UNCOMMON, icon = 134313, maxPicks = 3,
-      mods = { { stat = D.M_VS_ELITE, value = 1500 } } },
-    { id = 15366, kind = ST, rarity = UNCOMMON, icon = 135934, maxPicks = 3,
-      mods = { { stat = D.M_RANGE_BP, value = 1000 }, { stat = D.M_RADIUS, value = 1000 } } },
-    { id = 17538, kind = ST, rarity = UNCOMMON, icon = 134812, maxPicks = 3,
-      mods = { { stat = D.M_CRIT, value = 200 }, { stat = D.M_HASTE, value = 300 } } },
-    { id = 23768, kind = T, rarity = RARE, icon = 134334,
-      triggers = { { on = D.ON_WAVE, effect = D.EFF_BUFF, a = SAYGE_BUFF } } },
-    { id = 24425, kind = T, rarity = EPIC, icon = 132107, needs = ULT,
-      mods = { { stat = D.M_DAMAGE, tag = ULT, value = 3000 }, { stat = D.M_BUFF_DURATION, tag = ULT, value = 3000 } } },
-  },
+  }, Shared.cards),
   -- The class tree: a branch per family, each opening with its ultimate,
   -- every node after the one before it; the Stoneclaw after any ultimate.
   -- Nodes 2, 3, 9, 10 and 13 open their cards for the draft.
@@ -327,75 +303,9 @@ Content.shaman = {
     { id = 16, cost = 2, icon = 136097, placeable = 1, after = { 1, 7, 12 } },
   },
   keep = Content.keepNodes,
-  enemies = {
-    -- Packs for chains and novas; runners reach the ring first; bruisers
-    -- carry Armor; archers and casters stop at 45, outside melee reach.
-    { kind = K_SWARMER, hp = 40, armor = 0, radius = 2, speed = 160, damage = 3, cooldown = 20, range = 0 },
-    { kind = K_RUNNER, hp = 45, armor = 0, radius = 2, speed = 320, damage = 3, cooldown = 20, range = 0 },
-    { kind = K_BRUISER, hp = 240, armor = 60, radius = 4, speed = 80, damage = 10, cooldown = 30, range = 0 },
-    { kind = K_ARCHER, hp = 60, armor = 0, radius = 3, speed = 120, damage = 2, cooldown = 30, range = 45 },
-    { kind = K_CASTER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 45,
-      castKind = D.CAST_BOLT, castTicks = 30, castEvery = 180, castPower = 12 },
-    { kind = K_HEALER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 40,
-      castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 60, castRange = 30 },
-    { kind = K_ELITE, hp = 400, armor = 60, radius = 4, speed = 90, damage = 14, cooldown = 30, range = 0,
-      flags = D.FLAG_ELITE },
-    -- Its bolt costs the tower about 6% of its health when it lands.
-    { kind = K_ELITE_CASTER, hp = 350, armor = 30, radius = 3, speed = 100, damage = 4, cooldown = 30, range = 45,
-      flags = D.FLAG_ELITE, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200, castPower = 80 },
-    { kind = K_MINIBOSS, hp = 1200, armor = 60, radius = 6, speed = 70, damage = 24, cooldown = 40, range = 0,
-      flags = D.FLAG_ELITE, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 240, castEnemy = K_SWARMER,
-      castCount = 4 },
-    { kind = K_BOSS, hp = 5000, armor = 60, radius = 6, speed = 60, damage = 12, cooldown = 40, range = 0,
-      flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 300, castEnemy = K_RUNNER,
-      castCount = 4 },
-  },
-  waves = {},
+  enemies = Shared.enemies,
+  waves = Shared.waves,
 }
-
--- 19 waves of 30 s, then the boss's. A row is the wave's enemy health and
--- damage scale (bp), then its groups { kind, count }. Each group spreads
--- its spawns over the first 20 s of the wave, each one a second after the
--- one before it. Wave health (health x (Armor + 100) / 100, times the
--- scale) starts at 900 and grows 5% a wave, in a cycle of swarms, ranged
--- waves, Armor and casters; elites come on waves 5, 15 and 19, the
--- mini-boss on 10.
-local WAVE_TICKS, SPREAD = 600, 400
-local WAVES = {
-  { 10000, { K_SWARMER, 16 }, { K_RUNNER, 3 }, { K_ARCHER, 2 } },
-  { 10300, { K_SWARMER, 10 }, { K_ARCHER, 5 }, { K_CASTER, 2 } },
-  { 10600, { K_SWARMER, 16 }, { K_RUNNER, 3 }, { K_ARCHER, 2 } },
-  { 10900, { K_SWARMER, 10 }, { K_RUNNER, 4 }, { K_BRUISER, 1 } },
-  { 11200, { K_ELITE, 1 }, { K_SWARMER, 7 }, { K_HEALER, 1 } },
-  { 11500, { K_SWARMER, 10 }, { K_CASTER, 3 }, { K_HEALER, 1 }, { K_ARCHER, 2 } },
-  { 11800, { K_SWARMER, 18 }, { K_RUNNER, 3 }, { K_ARCHER, 3 } },
-  { 12100, { K_SWARMER, 10 }, { K_RUNNER, 5 }, { K_BRUISER, 1 } },
-  { 12400, { K_SWARMER, 12 }, { K_ARCHER, 5 }, { K_CASTER, 3 } },
-  { 12700, { K_MINIBOSS, 1 }, { K_SWARMER, 4 }, { K_ELITE_CASTER, 1 } },
-  { 13000, { K_SWARMER, 11 }, { K_CASTER, 3 }, { K_HEALER, 2 }, { K_ARCHER, 3 } },
-  { 13300, { K_SWARMER, 20 }, { K_RUNNER, 4 }, { K_ARCHER, 3 } },
-  { 13600, { K_SWARMER, 12 }, { K_RUNNER, 5 }, { K_BRUISER, 1 } },
-  { 13900, { K_SWARMER, 14 }, { K_ARCHER, 6 }, { K_CASTER, 3 } },
-  { 14200, { K_ELITE, 1 }, { K_ELITE_CASTER, 1 }, { K_SWARMER, 8 }, { K_HEALER, 1 } },
-  { 14500, { K_SWARMER, 13 }, { K_RUNNER, 6 }, { K_BRUISER, 1 } },
-  { 14800, { K_SWARMER, 13 }, { K_CASTER, 4 }, { K_HEALER, 2 }, { K_ARCHER, 3 } },
-  { 15100, { K_SWARMER, 24 }, { K_RUNNER, 5 }, { K_ARCHER, 3 } },
-  { 15400, { K_ELITE, 1 }, { K_SWARMER, 11 }, { K_HEALER, 1 } },
-  { 15700, { K_BOSS, 1 }, { K_SWARMER, 16 }, { K_ARCHER, 4 }, { K_CASTER, 2 } },
-}
-local floorDiv = ns.Sim.Int.floorDiv
-local w = 1
-while WAVES[w] do
-  local row = WAVES[w]
-  local groups, g = {}, 2
-  while row[g] do
-    local kind, count = row[g][1], row[g][2]
-    groups[g - 1] = { enemy = kind, count = count, every = floorDiv(SPREAD, count), delay = 20 * (g - 2) }
-    g = g + 1
-  end
-  Content.shaman.waves[w] = { at = (w - 1) * WAVE_TICKS, scale = row[1], groups = groups }
-  w = w + 1
-end
 
 Content.sets = Content.sets or {}
 Content.sets.SHAMAN = Content.shaman
@@ -405,16 +315,6 @@ Content.sets.SHAMAN = Content.shaman
 -- element at one corner of its base.
 local visual = Content.visual or {}
 Content.visual = visual
-visual[K_SWARMER] = { r = 200, g = 70, b = 60, size = 2 }
-visual[K_RUNNER] = { r = 240, g = 130, b = 50, size = 2 }
-visual[K_BRUISER] = { r = 150, g = 40, b = 30, size = 4 }
-visual[K_ARCHER] = { r = 230, g = 170, b = 60, size = 3 }
-visual[K_CASTER] = { r = 230, g = 110, b = 170, size = 3 }
-visual[K_HEALER] = { r = 120, g = 220, b = 110, size = 3 }
-visual[K_ELITE] = { r = 210, g = 30, b = 90, size = 4 }
-visual[K_ELITE_CASTER] = { r = 200, g = 60, b = 130, size = 3 }
-visual[K_MINIBOSS] = { r = 255, g = 100, b = 0, size = 6 }
-visual[K_BOSS] = { r = 255, g = 30, b = 30, size = 6 }
 visual[20] = { r = 255, g = 120, b = 40, size = 2, fanX = 10, fanY = -10 }
 visual[21] = { r = 220, g = 60, b = 20, size = 2, fanX = 10, fanY = -10 }
 visual[22] = { r = 255, g = 170, b = 70, size = 2, fanX = 10, fanY = -10 }

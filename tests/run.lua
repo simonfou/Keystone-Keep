@@ -21,6 +21,10 @@ local GOLDEN_HASH = 346698842184007
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
+-- The Shaman's content hash. Update only with a deliberate change to the
+-- Shaman's or the shared content.
+local SHAMAN_CONTENT_HASH = 3690640946819627
+
 local GOLDEN_INPUTS = {
   { 5, "test", 3, 4 },
   { 120, "test", -7, nil },
@@ -3870,6 +3874,49 @@ test("content: the Shaman compiles and every card has its name and face", functi
     check(ids[t.id], k .. " names no Shaman card")
     check(t.part == "" or t.part == "_FACE" or t.part == "_TIP", k .. " is not a card key")
   end
+end)
+
+test("content: the shared rules, roster, waves, neutral cards and buff", function()
+  local Content = ns.Content
+  local shared, shaman = Content.shared, Content.shaman
+  eq(Sim.contentHash(shaman), SHAMAN_CONTENT_HASH, "the Shaman's content hash")
+  check(shaman.rules == shared.rules, "the Shaman's rules are the shared table")
+  check(shaman.enemies == shared.enemies, "the shared roster")
+  check(shaman.waves == shared.waves, "the shared waves")
+  eq(#shared.waves, 20, "waves")
+  eq(#shared.enemies, 10, "roster")
+  for name, kind in pairs(shared.kinds) do
+    check(kind >= 40 and kind <= 49, name .. " is a roster kind")
+    local found = false
+    for _, e in ipairs(shared.enemies) do found = found or e.kind == kind end
+    check(found, name .. " is in the roster")
+    check(Content.visual[kind], name .. " has a look")
+  end
+  check(Content.visual[shaman.tower.kind], "the tower has a look")
+  -- The neutral cards and the shared buff close the Shaman's lists, the
+  -- same tables.
+  local nc, nb, sc, sb = #shared.cards, #shared.buffs, #shaman.cards, #shaman.buffs
+  eq(nc, 10, "neutral cards")
+  for i = 1, nc do check(shaman.cards[sc - nc + i] == shared.cards[i], "neutral card " .. i) end
+  for i = 1, nb do check(shaman.buffs[sb - nb + i] == shared.buffs[i], "shared buff " .. i) end
+  eq(shared.buffs[1].id, 6, "the Sayge buff keeps its id")
+  eq(#Content.classes, 9, "class keys")
+  local seen = {}
+  for _, class in ipairs(Content.classes) do
+    check(not seen[class], class .. " listed twice")
+    seen[class] = true
+  end
+  check(seen.SHAMAN and Content.sets.SHAMAN == shaman, "the Shaman is a listed class")
+
+  -- join makes a new list and leaves both of its own untouched.
+  local a, b = { 1, 2 }, { 3 }
+  local before = fp({ a, b })
+  local j = shared.join(a, b)
+  eq(fp(j), fp({ 1, 2, 3 }), "joined")
+  check(j ~= a and j ~= b, "a new list")
+  eq(fp({ a, b }), before, "inputs unchanged")
+  eq(fp(shared.join({}, {})), fp({}), "two empty lists")
+  eq(fp(shared.join({ 7 }, {})), fp({ 7 }), "an empty second list")
 end)
 
 -- The Shaman, tough: a tower that does not fall and enemies with ten times
