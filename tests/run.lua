@@ -3089,6 +3089,31 @@ do
 end
 ns.Content.sets.FXRANGEBP = fxContent({ 1 }, { { stat = D.M_RANGE, value = 10 }, { stat = D.M_RANGE_BP, value = 1000 } })
 ns.Content.sets.FXRANGEFAR = fxContent({ 1 }, { { stat = D.M_RANGE_BP, value = 10000 } })
+do
+  local function ward(c, id)
+    for _, x in ipairs(c.wards) do
+      if x.id == id then return x end
+    end
+  end
+  -- The largest tower, longest totem life and longest buff, all raised.
+  local huge = fxNew()
+  huge.tower.hp = D.MAX_HP
+  huge.tower.mods = { NOCRIT[1], { stat = D.M_MAX_HP, value = 5000 } }
+  ward(huge, 101).life = D.MAX_TICKS
+  huge.buffs[3].duration = D.MAX_TICKS
+  ns.Content.sets.FXHUGE = huge
+  local earth = fxNew()
+  ward(earth, 102).mods = { { stat = D.M_DAMAGE, value = 10000 } }
+  ns.Content.sets.FXEARTHDMG = earth
+  local fixed = fxNew()
+  ward(fixed, 104).fixedLife = 1
+  ns.Content.sets.FXFIXED = fixed
+  local magma = fxNew()
+  for _, x in ipairs(magma.cards) do
+    if x.id == CARD.MAGMA then x.maxRank = 2 end
+  end
+  ns.Content.sets.FXMAGMA2 = magma
+end
 
 -- The status entry of spec id on slot s, or 0.
 local function statusEntry(w, s, id)
@@ -3299,7 +3324,14 @@ test("effects: a mark with charges ends with the last hit that reads it", functi
   fireOnce(w, 41)
   fireOnce(w, 1)
   fireOnce(w, 41)
-  eq(w.st.value[statusEntry(w, e, 3)], 2, "a refresh restores both charges")
+  k = statusEntry(w, e, 3)
+  eq(w.st.value[k], 2, "a refresh restores both charges")
+  for _, v in ipairs({ 0, 3 }) do
+    w.st.value[k] = v
+    eq(reason(w), "snapshot status out of range", v .. " charges left of 2")
+  end
+  w.st.value[k] = 1
+  check(reason(w) == nil, "one left is sound")
 end)
 
 test("buffs: a timed talent, a cooldown override and buff duration modifiers", function()
@@ -3376,6 +3408,41 @@ test("allies: an expiry runs its triggers while the ally stands; the nova centre
   eq(recalls, 0, "a totem that dies does not recall")
 end)
 
+test("allies: an ally that left earlier in an expiry pass no longer counts for the next", function()
+  -- Earthbind gives +100% damage here. Both totems expire on one tick, the
+  -- first owned first; returns the nova's hits.
+  local function novaHits(first, second)
+    local w = fxRun("FXEARTHDMG")
+    own(w, CARD.CL)
+    own(w, first)
+    own(w, second)
+    own(w, CARD.RECALL)
+    local ent, elem = w.ent, w.elem
+    local fire = elem.slot[D.FIRE_ELEM]
+    ent.x[fire] = 50 * 256
+    tough(w, park(w, 1, 60, 0))
+    ent.lifeEnd[fire] = w.tick + 1
+    ent.lifeEnd[elem.slot[D.EARTH]] = w.tick + 1
+    local hits, nova = {}, false
+    for _ = 1, 3 do
+      Sim.drainEvents(w, function() end)
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, b, x, y, v)
+        if kind == "area" then
+          nova = b == 43
+        elseif kind == "hit" then
+          if nova then hits[#hits + 1] = math.floor(v / 2) end
+        else
+          nova = false
+        end
+      end)
+    end
+    return table.concat(hits, " ")
+  end
+  eq(novaHits(CARD.EB, CARD.SEAR), "75", "Earthbind left first: 75% U")
+  eq(novaHits(CARD.SEAR, CARD.EB), "150", "Earthbind still stands: doubled")
+end)
+
 test("modifiers: totem life, the tower's max health and range as a share", function()
   local w = fxRun("FXNEW")
   own(w, CARD.CL)
@@ -3404,6 +3471,12 @@ test("modifiers: totem life, the tower's max health and range as a share", funct
   local none = fxRun("FXNOHP")
   eq(none.ent.maxHp[none.towerSlot], 1, "max health never drops below 1")
   eq(none.ent.hp[none.towerSlot], 1, "nor health")
+  local fixed = fxRun("FXFIXED")
+  own(fixed, CARD.FOCUS)
+  own(fixed, CARD.CAP)
+  eq(fixed.ent.lifeEnd[fixed.elem.slot[D.AIR]], fixed.tick + 41, "a fixed life ignores Totemic Focus")
+  own(fixed, CARD.SEAR)
+  eq(fixed.ent.lifeEnd[fixed.elem.slot[D.FIRE_ELEM]], fixed.tick + 750, "another totem's does not")
 
   local r = fxRun("FXNEW")
   park(r, 1, 64, 0)
@@ -3420,6 +3493,63 @@ test("modifiers: totem life, the tower's max health and range as a share", funct
   check(not reaches("FXRANGEBP", 77 * 256 + 1), "not past 77")
   check(reaches("FXRANGEFAR", 99 * 256), "+100% stops below the spawn ring: 99")
   check(not reaches("FXRANGEFAR", 99 * 256 + 1), "not 120")
+end)
+
+test("modifiers: max health, ally life and buff duration stop at their limits", function()
+  local w = fxRun("FXHUGE")
+  local ent, t = w.ent, w.towerSlot
+  eq(ent.maxHp[t], D.MAX_HP, "+50% on the largest tower stops at the limit")
+  eq(ent.hp[t], D.MAX_HP, "at full health")
+  own(w, CARD.MOXIE)
+  eq(ent.maxHp[t], D.MAX_HP, "and stays there")
+  check(reason(w) == nil, "a sound snapshot")
+  own(w, CARD.FOCUS)
+  own(w, CARD.SEAR)
+  eq(ent.lifeEnd[w.elem.slot[D.FIRE_ELEM]], w.tick + D.MAX_TICKS, "+25% on the longest life stops at the limit")
+  own(w, CARD.ZAND)
+  local r = Sim.Buff.apply(w, w.spec.buffIndex[3])
+  eq(w.buf.endAt[r], w.tick + D.MAX_TICKS, "and +30% on the longest buff")
+end)
+
+test("snapshots: restore rejects health out of range and a max health its modifiers do not give", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.MOXIE)
+  local ent, t = w.ent, w.towerSlot
+  local e = park(w, 1, 30, 0)
+  check(reason(w) == nil, "sound")
+  local max, hp = ent.maxHp[t], ent.hp[t]
+  ent.hp[t] = max + 1
+  eq(reason(w), "snapshot health out of range", "health above the maximum")
+  ent.hp[t] = hp
+  ent.maxHp[e], ent.hp[e] = 0, 0
+  eq(reason(w), "snapshot health out of range", "no maximum")
+  ent.maxHp[e], ent.hp[e] = 100, 100
+  check(reason(w) == nil, "sound again")
+  ent.maxHp[t], ent.hp[t] = max - 1, max - 1
+  eq(reason(w), "snapshot health out of range", "a maximum the modifiers do not give")
+end)
+
+test("cards: a totem that replaces another keeps the slot's rank up to its own top rank", function()
+  local w = fxRun("FXMAGMA2")
+  local elem, F = w.elem, D.FIRE_ELEM
+  own(w, CARD.SEAR)
+  own(w, CARD.SEAR, 2)
+  own(w, CARD.SEAR, 3)
+  eq(elem.rank[F], 3, "Searing at rank 3")
+  own(w, CARD.MAGMA)
+  eq(elem.rank[F], 2, "Magma, top rank 2, takes the slot at rank 2")
+  eq(w.abl.rank[ownedRow(w, 37, elem.slot[F])], 2, "and its totem acts at rank 2")
+  check(not expectedCandidates(w)[CARD.MAGMA .. ":3"], "with no Rank card past it")
+  checkCandidates(w, "Magma at its top rank")
+  own(w, CARD.SEAR)
+  eq(elem.rank[F], 2, "Searing back keeps rank 2")
+  -- A step clears the replaced totems out of the entity order.
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  own(w, CARD.MAGMA)
+  Sim.step(w)
+  elem.rank[F] = 3
+  eq(reason(w), "snapshot card out of range", "a slot above its card's top rank")
 end)
 
 test("triggers: one marked onlyEcho hears only echoes and extra attacks", function()
@@ -3520,6 +3650,32 @@ test("content: compile rejects kit cards, boosts, ward talents and fields that c
   rejects(function(c) card(c, CARD.BOUND).onWard = 999 end, "content names an unknown ward")
   rejects(function(c) card(c, CARD.EB).maxRank = 5 end, "content field maxRank out of range")
   rejects(function(c) card(c, CARD.EB).maxRank = 0 end, "content field maxRank out of range")
+  rejects(function(c) abilityById(c, 43).passive = nil end, "an area centred on a trigger's target is passive")
+  local function onWave(t)
+    return function(c) card(c, CARD.SAYGE).triggers[1] = t end
+  end
+  local ROWLESS = "this event has no ability to repeat"
+  rejects(onWave({ on = D.ON_WAVE, onlyEcho = 1, effect = D.EFF_BUFF, a = 7 }), "only an ability's events have echoes")
+  rejects(onWave({ on = D.ON_WAVE, effect = D.EFF_EXTRA, b = 1, c = 10000 }), ROWLESS)
+  rejects(onWave({ on = D.ON_WAVE, effect = D.EFF_ECHO, a = 20, b = 5000 }), ROWLESS)
+  rejects(onWave({ on = D.ON_EXPIRE, effect = D.EFF_EXTRA, b = 1, c = 10000 }), ROWLESS)
+  rejects(onWave({ on = D.ON_DOT, effect = D.EFF_EXTRA, b = 1, c = 10000 }), ROWLESS)
+  rejects(onWave({ on = D.ON_HIT_TAKEN, effect = D.EFF_ECHO, a = 20, b = 5000 }), ROWLESS)
+  rejects(onWave({ on = D.ON_WAVE, effect = D.EFF_ZAP, a = 2, b = 12 }), "a zap needs an enemy target")
+  rejects(onWave({ on = D.ON_EXPIRE, effect = D.EFF_ZAP, a = 2, b = 12 }), "a zap needs an enemy target")
+  local EXPIRY = "an expiry fires only an area centred on the ally"
+  rejects(function(c) card(c, CARD.RECALL).triggers[1].a = 44 end, EXPIRY)
+  rejects(function(c) card(c, CARD.RECALL).triggers[1].a = 40 end, EXPIRY)
+  local NOSCHOOL = "life and buff duration have no school"
+  rejects(function(c) card(c, CARD.FOCUS).mods[1].school = D.FIRE end, NOSCHOOL)
+  rejects(function(c) card(c, CARD.ZAND).mods[1].school = D.NATURE end, NOSCHOOL)
+  local MAXHP = "max health comes from the tower and its cards"
+  rejects(function(c) c.buffs[7].mods = { { stat = D.M_MAX_HP, value = 1000 } } end, MAXHP)
+  rejects(function(c) c.wards[3].mods = { { stat = D.M_MAX_HP, value = 1000 } } end, MAXHP)
+  rejects(function(c) c.tower.hp = D.MAX_HP + 1 end, "content field hp out of range")
+  rejects(function(c) c.wards[1].life = D.MAX_TICKS + 1 end, "content field life out of range")
+  rejects(function(c) c.buffs[7].duration = D.MAX_TICKS + 1 end, "content field duration out of range")
+  rejects(function(c) c.wards[4].fixedLife = 2 end, "content field fixedLife out of range")
 
   local spec = Sim.compile(fxNew())
   local wf = spec.cards[spec.cardIndex[CARD.WF]]
@@ -3676,6 +3832,33 @@ test("shaman: a tough run with every card fires every ability, the three ultimat
   check(cote[8], "Call of the Elements fires")
   eq(fresh, D.ELEMENTS, "and drops every totem fresh")
   check(cote[4], "then bursts at its end")
+end)
+
+test("shaman: the kit meets no need for a totem; Mana Tide bursts every 900 ticks, twice per drop", function()
+  local w = fxRun("SHAMANALL", 3)
+  check(not Int.hasBit(w.spec.tower.tags, D.TAG_TOTEM), "the tower has no Totem tag")
+  own(w, 421)
+  local cand = expectedCandidates(w)
+  check(not cand["36936:0"] and not cand["16173:0"], "no Totemic Recall or Focus without a totem")
+  checkCandidates(w, "Chain Lightning alone")
+  own(w, 16190)
+  cand = expectedCandidates(w)
+  check(cand["36936:0"] and cand["16173:0"], "a totem card meets their need")
+  local bursts = {}
+  while w.status == "running" and w.tick < 2000 do
+    local t = w.tick
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    for _, b in ipairs(stepFor(w, "buff")) do
+      if b.a == 5 and b.b == 1 then bursts[#bursts + 1] = t end
+    end
+  end
+  eq(w.tick, 2000, "the tower stands")
+  -- The totem lives 1780 ticks; its slot drops the next one at the end of
+  -- tick 1800, which bursts on the tick after.
+  eq(table.concat(bursts, " "), "0 900 1801", "two bursts per drop")
+  own(w, 16173)
+  own(w, 192058)
+  eq(w.ent.lifeEnd[w.elem.slot[D.AIR]], w.tick + 41, "Capacitor's fuse ignores Totemic Focus")
 end)
 
 test("shaman: a tough run is deterministic and restores exactly, Call of the Elements included", function()
@@ -4085,10 +4268,15 @@ end)
 ---------------------------------------------------------------------------
 -- Allocation and budget
 
+-- The fixture and CROWD with a tower that does not fall.
+for name, c in pairs({ TOUGH = ns.Content.fixture, CROWDTOUGH = ns.Content.sets.CROWD }) do
+  local t = deepCopy(c)
+  t.tower.hp = 1000000000
+  ns.Content.sets[name] = t
+end
+
 local function crowdedWorld(n, class)
-  local w = Sim.newRun({ seed = 500, keystone = 1, class = class or HEADER.class })
-  w.ent.hp[w.towerSlot] = 1000000000
-  w.ent.maxHp[w.towerSlot] = 1000000000
+  local w = Sim.newRun({ seed = 500, keystone = 1, class = class or "TOUGH" })
   for i = 1, n - 1 do World.spawnEnemy(w, (i % 3) + 1, (i * 53) % 256) end
   return w
 end
@@ -4191,7 +4379,7 @@ end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()
   local function make()
-    return crowdedWorld(300, "CROWD")
+    return crowdedWorld(300, "CROWDTOUGH")
   end
   local EVERY = 37
   local ref = make()

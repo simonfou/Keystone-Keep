@@ -13,8 +13,8 @@ local addonName, ns = ...
 -- same icon. A card's weight is its rarity's, times familyWeight when the
 -- run owns a card of its family (kit cards aside). Eligible cards:
 --   - a Spell card not owned: a totem card always (it replaces the totem
---     of its element and keeps the slot's rank), any other only while a
---     spell slot is free;
+--     of its element and keeps the slot's rank, up to its own top rank),
+--     any other only while a spell slot is free;
 --   - the Rank card of an owned spell below its top rank (Common, the
 --     spell's family and icon), kit cards included: a run owns them from
 --     the start, for the Rank cards of the tower's own abilities, and they
@@ -125,12 +125,16 @@ local function nextRank(world, c)
   return 0
 end
 
+-- The tower's max health from its modifiers, from 1 to Defs.MAX_HP.
+function Draft.maxHealth(world)
+  return Int.clamp(Int.bp(world.spec.tower.hp, Defs.BP + Mods.sum(world, Defs.M_MAX_HP, 0, 0)), 1, Defs.MAX_HP)
+end
+
 -- Sets the tower's max health from its modifiers; its health moves by as
 -- much as the maximum did, never below 1.
 function Draft.towerHealth(world)
   local ent, t = world.ent, world.towerSlot
-  local max = Int.bp(world.spec.tower.hp, Defs.BP + Mods.sum(world, Defs.M_MAX_HP, 0, 0))
-  if max < 1 then max = 1 end
+  local max = Draft.maxHealth(world)
   local hp = ent.hp[t] + max - ent.maxHp[t]
   if hp < 1 then hp = 1 end
   if hp > max then hp = max end
@@ -263,6 +267,7 @@ local function take(world, c)
     local old = elem.spec[e]
     if old > 0 and spec.wardCard[old] > 0 then picks[spec.wardCard[old]] = 0 end
     if elem.rank[e] == 0 then elem.rank[e] = 1 end
+    if elem.rank[e] > card.maxRank then elem.rank[e] = card.maxRank end
     elem.spec[e] = card.ward
     Ally.dropOne(world, e)
   elseif card.onWard == 0 then

@@ -69,7 +69,8 @@ Content.shaman = {
       power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 50, lockTicks = 40, school = D.NATURE,
       tags = SPELL + SHOCK, power = 12000, vsMark = D.MARK_STORM, vsBp = 2000 },
-    { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE, tags = TOTEM },
+    -- Untagged: the kit alone meets no card's need for a totem.
+    { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
       power = 15000, radius = 25, fixedRank = 4 },
     { id = STONECLAW, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, ward = W_STONECLAW },
@@ -128,7 +129,9 @@ Content.shaman = {
     -- Once per drop: the cooldown outlasts the totem.
     { id = EARTHBOUND_ROOT, act = D.ACT_AREA, cd = 10000, radius = 25, school = D.NATURE, tags = TOTEM,
       rootTicks = 100 },
-    { id = MANA_TIDE, act = D.ACT_BUFF, cd = 900, school = D.NATURE, tags = TOTEM, buff = TIDE_BUFF },
+    -- Its own burst runs this cooldown at double speed too: 240 ticks
+    -- count 480, so 1140 brings it back every 900 ticks.
+    { id = MANA_TIDE, act = D.ACT_BUFF, cd = 1140, school = D.NATURE, tags = TOTEM, buff = TIDE_BUFF },
   },
   statuses = {
     { id = FLAME_DOT, period = 20, power = 1500, duration = 240, school = D.FIRE, mark = D.MARK_FLAME },
@@ -159,9 +162,11 @@ Content.shaman = {
     { id = W_SPRING, kind = 25, hpBp = 1000, life = 600, elem = D.WATER,
       mods = { { stat = D.M_HASTE, value = 1500 } } },
     -- One +100% burst every 900 ticks, twice per drop.
-    { id = W_TIDE, kind = 26, hpBp = 1000, life = 1800, elem = D.WATER, abilities = { MANA_TIDE } },
-    -- A 40-tick fuse, one pulse, back 400 ticks after the drop.
-    { id = W_CAPACITOR, kind = 27, hpBp = 1000, life = 41, redrop = 359, elem = D.AIR, abilities = { CAPACITOR } },
+    { id = W_TIDE, kind = 26, hpBp = 1000, life = 1780, elem = D.WATER, abilities = { MANA_TIDE } },
+    -- A 40-tick fuse, one pulse, back 400 ticks after the drop, whatever
+    -- the totem life modifiers.
+    { id = W_CAPACITOR, kind = 27, hpBp = 1000, life = 41, fixedLife = 1, redrop = 359, elem = D.AIR,
+      abilities = { CAPACITOR } },
     { id = W_STONECLAW, kind = 28, hpBp = 2500, life = 300, radius = 3, tags = TOTEM, abilities = { STONECLAW_TAUNT } },
   },
   pets = {

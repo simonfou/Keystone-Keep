@@ -33,8 +33,8 @@ mechanics.
 8. Keep buffs that ended expire (and fire their end ability); counters
    decay or refill.
 9. Wards and pets whose life is over run their expiry triggers while they
-   still stand, then leave; empty element slots that are due drop their
-   totem again.
+   still stand, then leave, one at a time in ally order; empty element
+   slots that are due drop their totem again.
 10. Dead entities leave the spawn-order list and their slots are freed,
     with the ability rows they owned.
 11. The tick advances; when the new tick starts a wave, the draft for the
@@ -289,12 +289,15 @@ unless it taunted them.
   count; they stop with it. A ward's health is `hpBp` of the tower's.
 - A ward's or pet's life takes the life modifiers that match its tags: a
   ward's own, those of its abilities and the totem tag for a totem; a
-  pet's, its abilities' and the pet tag. Never below 1 tick.
+  pet's, its abilities' and the pet tag. Between 1 and 1,000,000 ticks. A
+  ward with `fixedLife` ignores them (Totem of the Capacitor's fuse).
 - Each drop of a ward also carries the abilities of the owned talents that
   add to it (`onWard`), at the ward's rank: a talent picked while the ward
   stands joins its next drop (Earthbound).
 - When a ward's or pet's life runs out, its expiry triggers run while it
-  still stands, then it leaves. A ward or pet that dies does not run them.
+  still stands, then it leaves. Its modifiers and triggers stop at once:
+  a later expiry on the same tick no longer counts them. A ward or pet
+  that dies or is replaced does not run them.
 - **The placeable** drops its ward at the point the player picks, within
   its range, and replaces the live ward of the same spec.
 - **Pets** walk straight at their target and stop at `reach`, centre to
@@ -336,13 +339,17 @@ damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range in arena units, range as a share (applied after the arena
 units), area radius, status duration. Three stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
-buff's tags) and the tower's max health (no tag or school).
+buff's tags), neither with a school, and the tower's max health (no tag
+or school). Max health sits only on the tower and its cards, the sources
+that change when it is set. A modded life or buff duration stays between
+1 and 1,000,000 ticks.
 
 A modded range stays between 0 and 1 arena unit inside the spawn ring; a
 modded radius between 0 and twice the arena's width.
 
-The tower's max health is set at the start of a run and after every pick;
-its health moves by as much as the maximum, between 1 and the maximum.
+The tower's max health is set at the start of a run and after every pick,
+between 1 and 1,000,000,000; its health moves by as much as the maximum,
+between 1 and the maximum.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -364,13 +371,20 @@ invariants:
 - Only the Field act carries the field tag; a Field act without it gets it.
 - A Place act needs a ward and a range and is always manual; a Summon a
   pet, and summons at most `petCap`; a Totems burst with power a radius;
-  a rank boost a tag. Only an Area has an `origin`. A splash needs a
-  Strike and a share. The tower's placeable must be a Place act; its
+  a rank boost a tag. Only an Area has an `origin`; one centred on a
+  trigger's target is passive. A splash needs a Strike and a share. The tower's placeable must be a Place act; its
   ultimate is made manual.
 - A status with charges deals no damage. A cooldown override needs a
-  single-bit tag. A max health modifier has no tag or school.
+  single-bit tag. A max health modifier has no tag or school and sits on
+  the tower or a card; a life or buff duration modifier has no school.
+- Health is at most 1,000,000,000; a life or duration at most 1,000,000
+  ticks.
 - A trigger cannot be both `noEcho` and `onlyEcho`; only an expiry
   trigger names an element.
+- A status tick, a hit taken, a wave start and an expiry come from no
+  ability: their triggers are not `onlyEcho`, and neither Echo nor Extra
+  of the same ability. A wave start and an expiry have no enemy target:
+  no Zap, and an expiry's Extra fires an Area centred on the ally.
 - The tower's starting totems each need an element, one per element. A
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
@@ -424,8 +438,8 @@ then.
   trigger rolls once, at its chance times its picks, plus `chanceBp` times
   the picks of each card whose `chanceOf` names it (at most 100%).
 - A totem card replaces the totem of its element at once: the new totem
-  drops fresh, the slot keeps its rank, and the card it replaces is no
-  longer owned (it can be drafted again).
+  drops fresh, the slot keeps its rank up to the new card's `maxRank`, and
+  the card it replaces is no longer owned (it can be drafted again).
 - An offer holds `offers` cards (3), drawn by weight without replacement,
   never two with the same icon. A card's weight is its rarity's (60, 28,
   10, 2 for Common to Epic) times `familyWeight` (3) when the run owns a
@@ -490,7 +504,10 @@ Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
 ultimate, an element slot that does not hold its own totem, an input
-argument outside 32 bits, a kit card not owned exactly once, an offer the
+argument outside 32 bits, health above its maximum or a maximum below 1,
+a tower maximum its modifiers do not give, a status with charges holding
+none or more than it has, a totem card whose slot ranks above its
+`maxRank`, a kit card not owned exactly once, an offer the
 draft could not have dealt, a queued input that does not match the draft
 (only picks while one is open, no pick otherwise), and the like.
 

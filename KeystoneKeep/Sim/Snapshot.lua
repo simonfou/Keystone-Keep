@@ -399,6 +399,7 @@ function Snapshot.validate(w)
     end
     if ent.tgtSlot[slot] < 0 or ent.tgtSlot[slot] > ent.top then return "snapshot target out of range" end
     if ent.lifeEnd[slot] < 0 then return "snapshot life out of range" end
+    if ent.maxHp[slot] < 1 or ent.hp[slot] > ent.maxHp[slot] then return "snapshot health out of range" end
     -- Moves and distances stay inside the arena's integer range.
     if ent.radius[slot] < 1 or ent.stop[slot] < 0 or ent.range[slot] < 0 or ent.speed[slot] < 0
       or ent.radius[slot] > REACH or ent.stop[slot] > REACH or ent.range[slot] > REACH or ent.speed[slot] > REACH
@@ -431,6 +432,9 @@ function Snapshot.validate(w)
   for k = 1, ent.top * SLOTS do
     local p = w.st.spec[k]
     if p < 0 or p > spec.statusN then return "snapshot status out of range" end
+    -- A status with charges holds the charges left.
+    local charges = p > 0 and spec.statuses[p].charges or 0
+    if charges > 0 and (w.st.value[k] < 1 or w.st.value[k] > charges) then return "snapshot status out of range" end
   end
   local abl = w.abl
   for r = 1, abl.n do
@@ -503,7 +507,9 @@ function Snapshot.validate(w)
   for c = 1, spec.cardN do
     local card, k = spec.cards[c], w.card.picks[c]
     if k < 0 or k > card.maxPicks or (card.kit == 1 and k ~= 1) then return "snapshot card out of range" end
-    if k > 0 and card.ward > 0 and elem.spec[card.elem] ~= card.ward then return "snapshot card out of range" end
+    if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward or elem.rank[card.elem] > card.maxRank) then
+      return "snapshot card out of range"
+    end
   end
   local d = w.draft
   if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end

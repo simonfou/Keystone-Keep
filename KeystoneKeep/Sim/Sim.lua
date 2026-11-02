@@ -169,7 +169,11 @@ function Sim.restore(s)
     end
     return nil, "snapshot made with other content"
   end)
-  if world then rebuildCache(world) end
+  if world then
+    rebuildCache(world)
+    -- Checked once the modifiers are rebuilt.
+    if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
+  end
   return world, err
 end
 

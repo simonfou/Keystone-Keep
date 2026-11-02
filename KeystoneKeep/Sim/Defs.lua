@@ -140,6 +140,11 @@ Defs.RARITIES = 4
 Defs.FAMILIES = 3
 Defs.MAX_RANK = 4
 
+-- Bounds of health and of lives and durations in ticks, in content and
+-- after modifiers.
+Defs.MAX_HP = 1000000000
+Defs.MAX_TICKS = 1000000
+
 -- Base crit: 5% for x1.5.
 Defs.BASE_CRIT = 500
 Defs.BASE_CRIT_MULT = 15000

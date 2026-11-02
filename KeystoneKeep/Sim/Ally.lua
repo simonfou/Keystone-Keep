@@ -6,12 +6,13 @@ local addonName, ns = ...
 --
 -- A totem stands at the tower. Each element slot holds one ward spec and a
 -- rank; its totem lives `life` ticks (plus the life modifiers that match
--- its tags), and `redrop` ticks after it expired or died the slot drops it
--- again. A live totem's modifiers and triggers count. Each drop of a ward
--- also carries the abilities of the owned talents that add to it. When a
--- ward's or pet's life runs out, the expiry triggers run while it still
--- stands, then it leaves. The placeable drops its ward at a point within
--- its range, replacing the live one of the same spec.
+-- its tags, unless its life is fixed), and `redrop` ticks after it expired
+-- or died the slot drops it again. A live totem's modifiers and triggers
+-- count. Each drop of a ward also carries the abilities of the owned
+-- talents that add to it. When a ward's or pet's life runs out, the expiry
+-- triggers run while it still stands, then it leaves; one that dies or is
+-- replaced runs none. The placeable drops its ward at a point within its
+-- range, replacing the live one of the same spec.
 --
 -- A pet walks straight at its target and stops at its reach, centre to
 -- centre; it picks the enemy nearest to it at most every RETARGET_TICKS,
@@ -51,13 +52,11 @@ local function addRows(world, s, list, n, rank)
 end
 
 -- A life of ticks with the life modifiers for an ally with these tags,
--- never below 1.
+-- from 1 to Defs.MAX_TICKS.
 local function lifeOf(world, life, tags)
   local add = Mods.sum(world, Defs.M_LIFE, tags, 0)
   if add == 0 then return life end
-  life = bp(life, Defs.BP + add)
-  if life < 1 then life = 1 end
-  return life
+  return Int.clamp(bp(life, Defs.BP + add), 1, Defs.MAX_TICKS)
 end
 
 -- Spawns ward spec w at (x, y) with its ability rows at rank, and those of
@@ -73,7 +72,11 @@ local function spawnWard(world, w, rank, x, y)
   local ent = world.ent
   ent.spec[s] = w
   ent.elem[s] = ws.elem
-  if ws.life > 0 then ent.lifeEnd[s] = world.tick + lifeOf(world, ws.life, ws.tags) end
+  if ws.life > 0 then
+    local life = ws.life
+    if ws.fixedLife == 0 then life = lifeOf(world, life, ws.tags) end
+    ent.lifeEnd[s] = world.tick + life
+  end
   addRows(world, s, ws.abilities, ws.abilityN, rank)
   local picks = world.card.picks
   for i = 1, ws.cardN do
@@ -265,9 +268,11 @@ function Ally.run(world)
     if e > 0 and e <= tick and alive[s] then
       Trigger.emit(world, Defs.ON_EXPIRE, 0, 0, s)
       Trigger.drain(world)
+      -- Rebuilt at once, so the next expiry in this pass no longer counts
+      -- this totem.
       if alive[s] then
         remove(world, s)
-        if lost(world, s) then changed = true end
+        if lost(world, s) then sourcesChanged(world) end
       end
     end
   end

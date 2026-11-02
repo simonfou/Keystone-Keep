@@ -48,10 +48,7 @@ function Buff.apply(world, b)
   end
   local duration = spec.duration
   local add = Mods.sum(world, Defs.M_BUFF_DURATION, spec.tags, 0)
-  if add ~= 0 then
-    duration = Int.bp(duration, Defs.BP + add)
-    if duration < 1 then duration = 1 end
-  end
+  if add ~= 0 then duration = Int.clamp(Int.bp(duration, Defs.BP + add), 1, Defs.MAX_TICKS) end
   buf.state[r] = 1
   buf.spec[r] = b
   buf.endAt[r] = world.tick + duration

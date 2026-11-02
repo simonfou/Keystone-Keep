@@ -91,7 +91,7 @@ local function compileStatus(t)
     period = opt(t, "period", 0, 100000, 0),
     power = opt(t, "power", 0, 1000000, 0),
     rankBp = opt(t, "rankBp", 0, 100000, 3500),
-    duration = need(t, "duration", 1, 1000000),
+    duration = need(t, "duration", 1, Defs.MAX_TICKS),
     school = opt(t, "school", 0, 7, 0),
     mark = opt(t, "mark", 0, 1048576, 0),
     charges = opt(t, "charges", 0, 100, 0),
@@ -170,6 +170,9 @@ local function compileAbility(spec, t)
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
   if as.count > as.petCap then error("a summon outnumbers its cap", 0) end
   if as.origin > 0 and act ~= Defs.ACT_AREA then error("only an area has an origin", 0) end
+  if as.origin == Defs.ORIGIN_TARGET and as.passive == 0 then
+    error("an area centred on a trigger's target is passive", 0)
+  end
   if as.splash > 0 and (act ~= Defs.ACT_STRIKE or as.splashBp < 1) then
     error("a splash needs a strike and a power", 0)
   end
@@ -222,15 +225,26 @@ local function compileMods(list)
     if mod.stat == Defs.M_MAX_HP and (mod.tag ~= 0 or mod.school ~= 0) then
       error("max health has no tag or school", 0)
     end
+    if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
+      error("life and buff duration have no school", 0)
+    end
     mods[i] = mod
   end
   return mods, n
 end
 
+-- Max health is set at the start of a run and after each pick, so only
+-- the tower and its cards may change it.
+local function noMaxHp(mods, n)
+  for i = 1, n do
+    if mods[i].stat == Defs.M_MAX_HP then error("max health comes from the tower and its cards", 0) end
+  end
+end
+
 local function compileBuff(spec, t)
   local b = {
     id = t.id,
-    duration = need(t, "duration", 1, 1000000),
+    duration = need(t, "duration", 1, Defs.MAX_TICKS),
     charges = opt(t, "charges", 0, 1000, 0),
     consumeTag = oneBit(opt(t, "consumeTag", 0, 1048576, 0), "consumeTag"),
     ultimate = opt(t, "ultimate", 0, 1, 0),
@@ -247,6 +261,7 @@ local function compileBuff(spec, t)
   -- carries the ultimate tag.
   if b.ultimate == 1 and not Int.hasBit(b.tags, Defs.TAG_ULT) then b.tags = b.tags + Defs.TAG_ULT end
   b.mods, b.modN = compileMods(t.mods)
+  noMaxHp(b.mods, b.modN)
   return b
 end
 
@@ -280,7 +295,14 @@ local function compileTrigger(spec, t)
   }
   if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
-  local e = g.effect
+  local e, on = g.effect, g.on
+  -- A status tick, a hit taken, a wave start and an expiry come from no
+  -- ability row: never an echo, and nothing to echo or repeat.
+  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
+  if rowless and g.onlyEcho == 1 then error("only an ability's events have echoes", 0) end
+  if rowless and (e == Defs.EFF_ECHO or (e == Defs.EFF_EXTRA and g.a == 0)) then
+    error("this event has no ability to repeat", 0)
+  end
   if e == Defs.EFF_ECHO then
     if g.a < 1 or g.a > 100000 then error("an echo needs a delay of 1 to 100000 ticks", 0) end
     if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("an echo needs a power", 0) end
@@ -302,6 +324,14 @@ local function compileTrigger(spec, t)
     g.a = refIndex(spec.counterIndex, g.a, "counter")
     g.b = refIndex(spec.abilityIndex, g.b, "ability")
     if g.a == 0 or g.b == 0 then error("a zap needs a counter and an ability", 0) end
+  end
+  -- A wave start aims at nobody and an expiry at the ally leaving: only an
+  -- area centred on that ally fits it.
+  if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) and e == Defs.EFF_ZAP then
+    error("a zap needs an enemy target", 0)
+  end
+  if on == Defs.ON_EXPIRE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET then
+    error("an expiry fires only an area centred on the ally", 0)
   end
   return g
 end
@@ -346,12 +376,14 @@ local function compileWard(spec, t)
     kind = need(t, "kind", 1, 100000),
     hpBp = need(t, "hpBp", 1, 10000),
     radius = opt(t, "radius", 1, 50, 2) * SUB,
-    life = opt(t, "life", 0, 1000000, 0),
+    life = opt(t, "life", 0, Defs.MAX_TICKS, 0),
+    fixedLife = opt(t, "fixedLife", 0, 1, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
     redrop = opt(t, "redrop", 1, 100000, 20),
   }
   w.abilities, w.abilityN = abilityList(spec, t.abilities, "a ward")
   w.mods, w.modN = compileMods(t.mods)
+  noMaxHp(w.mods, w.modN)
   w.triggers, w.triggerN = compileTriggers(spec, t.triggers)
   if w.elem == 0 and (w.modN > 0 or w.triggerN > 0) then
     error("only a totem's modifiers and triggers count", 0)
@@ -371,11 +403,11 @@ local function compilePet(spec, t)
   local p = {
     id = t.id,
     kind = need(t, "kind", 1, 100000),
-    hp = need(t, "hp", 1, 1000000000),
+    hp = need(t, "hp", 1, Defs.MAX_HP),
     radius = opt(t, "radius", 1, 50, 2) * SUB,
     speed = need(t, "speed", 1, 25600),
     reach = need(t, "reach", 1, 140) * SUB,
-    life = opt(t, "life", 0, 1000000, 0),
+    life = opt(t, "life", 0, Defs.MAX_TICKS, 0),
   }
   p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
   local tags = Defs.TAG_PET
@@ -603,7 +635,7 @@ function Sim.compile(content)
   local t = content.tower
   spec.tower = {
     kind = need(t, "kind", 1, 100000),
-    hp = need(t, "hp", 1, 1000000000),
+    hp = need(t, "hp", 1, Defs.MAX_HP),
     armor = need(t, "armor", 0, 100000),
     radius = need(t, "radius", 1, 50) * SUB,
     x = need(t, "x", -100, 100) * SUB,
@@ -681,7 +713,7 @@ function Sim.compile(content)
     local e = content.enemies[i]
     local es = {
       kind = need(e, "kind", 1, 100000),
-      hp = need(e, "hp", 1, 1000000000),
+      hp = need(e, "hp", 1, Defs.MAX_HP),
       armor = need(e, "armor", 0, 100000),
       radius = need(e, "radius", 1, 50) * SUB,
       speed = need(e, "speed", 1, 25600),
