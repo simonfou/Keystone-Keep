@@ -23,7 +23,8 @@ local addonName, ns = ...
 --     take no slot;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
 --     card) the run owns (a Talent's own abilities join on its first pick;
---     the run's ultimate counts for a tag);
+--     the run's ultimate, and a placeable a node unlocks, count for a tag
+--     only in a run that has them);
 --   - only once the run owns the tree node a card names;
 --   - and no card excluded by an owned one.
 -- The hidden cards of tree and Keep nodes are never offered.
@@ -85,8 +86,15 @@ end
 local function tagOwned(world, tag)
   local spec, picks = world.spec, world.card.picks
   if hasBit(spec.tower.tags, tag) then return true end
-  local u = world.cache.ultimate
+  -- From the header, not the cache: a restore checks offers before it
+  -- builds the cache.
+  local u = Sim.ultimateOf(spec, world.header)
   if u > 0 and hasBit(spec.abilities[u].tags, tag) then return true end
+  local p = spec.tower.placeable
+  if p > 0 and spec.placeGated == 1 and hasBit(spec.abilities[p].tags, tag)
+    and Sim.ownsPlaceable(spec, world.header) then
+    return true
+  end
   for c = 1, spec.cardN do
     if picks[c] > 0 and hasBit(spec.cards[c].tags, tag) then return true end
   end

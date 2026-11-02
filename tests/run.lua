@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 2727175527954769
+local GOLDEN_HASH = 346698842184007
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
@@ -1898,6 +1898,10 @@ test("content: compile rejects allies that cannot work", function()
   rejects(function(c) c.wards[1].tripLife = 10 end, "a mine needs both a trip radius and a life once tripped")
   rejects(function(c) c.wards[1].trip, c.wards[1].tripLife, c.wards[1].abilities = 10, 5, nil end,
     "a mine needs an ability to hold")
+  rejects(function(c) c.wards[4].trip, c.wards[4].tripLife = 20, 40 end, "a mine leaves before its fuse ends")
+  local mine = base()
+  mine.wards[4].trip, mine.wards[4].tripLife = 20, 41
+  check(pcall(Sim.compile, mine), "a fuse one tick shorter than the life")
 end)
 
 test("triggers: enemy casts, interrupts and heals", function()
@@ -2472,6 +2476,35 @@ test("ultimates: once per run, the rank they read and the boss share", function(
   eq(hb[1].amount, Sim.Effect.reduce(75, 40, 100), "a boss hit shrinks by the speed boost")
 end)
 
+-- Chain Lightning with an echo and an extra firing of the ability cast.
+ns.Content.sets.FXULTREPEAT = fxAlly({ 1, 2 }, nil, { ultimate = 29, quiet = true, triggers = {
+  { on = D.ON_CAST, ability = 29, effect = D.EFF_ECHO, a = 10, b = 5000 },
+  { on = D.ON_CAST, ability = 29, effect = D.EFF_EXTRA, b = 1, c = 10000 },
+} })
+
+test("ultimates: no trigger fires one again, now or later", function()
+  local w = fxRun("FXULTREPEAT")
+  local ur = Sim.Trigger.rowOf(w, w.spec.abilityIndex[29])
+  local a = tough(w, park(w, 1, 30, 0))
+  w.abl.acc[abilityRow(w, 1)] = 1000000
+  w.abl.acc[abilityRow(w, 2)] = 1000000
+  local tower = idOf(w, w.towerSlot)
+  local function onA(hits)
+    local n = 0
+    for _, h in ipairs(hits) do if h.src == tower and h.tgt == idOf(w, a) then n = n + 1 end end
+    return n
+  end
+  eq(onA(hitsOf(w, function()
+    Sim.queueInput(w, "ult")
+    Sim.step(w)
+    eq(w.delay.n, 0, "no echo queued")
+    for _ = 1, 30 do Sim.step(w) end
+  end)), 1, "one hit: no extra firing, no echo")
+  eq(w.abl.state[ur], World.ABL_SPENT, "spent")
+  Sim.Trigger.delay(w, w.tick + 1, ur, 0, D.BP, 0)
+  eq(onA(hitsOf(w, function() for _ = 1, 3 do Sim.step(w) end end)), 0, "a firing queued on it is dropped")
+end)
+
 test("ultimates: Call of the Elements drops, ranks up and bursts every totem", function()
   local w = fxRun("FXULTCE")
   local ent, elem = w.ent, w.elem
@@ -2625,6 +2658,8 @@ local function expectedCandidates(w)
     if Int.hasBit(spec.tower.tags, t) then return true end
     local u = w.cache.ultimate
     if u > 0 and Int.hasBit(spec.abilities[u].tags, t) then return true end
+    local p = spec.tower.placeable
+    if p > 0 and Sim.Trigger.rowOf(w, p) > 0 and Int.hasBit(spec.abilities[p].tags, t) then return true end
     for c = 1, spec.cardN do
       if picks[c] > 0 and Int.hasBit(spec.cards[c].tags, t) then return true end
     end
@@ -4052,6 +4087,79 @@ test("allies: a mine waits for an enemy within its trip radius, pulses after its
   check(reason(v) == nil, "the fixed world restores")
 end)
 
+-- A mine (106, its pulse 37) as the only totem, its pulse wider than its
+-- trip radius, and triggers on the bolt that name the pulse: an extra
+-- firing, a later one, a reset, a counter that fires it when full, a zap,
+-- and a cooldown override for totems.
+local function fxMine()
+  local c = fxAlly({ 1 }, { 106 }, { quiet = true, triggers = {
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_EXTRA, a = 37, b = 1, c = 10000 },
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_LATER, a = 37, b = 5, c = 10000 },
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_RESET, a = 37 },
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 5, c = 37 },
+    { on = D.ON_HIT_TAKEN, effect = D.EFF_ZAP, a = 2, b = 37 },
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_BUFF, a = 6 },
+  } })
+  c.abilities[#c.abilities + 1] = { id = 37, act = D.ACT_AREA, cd = 1000, delay = 40, radius = 60,
+    school = D.NATURE, tags = D.TAG_TOTEM, power = 5000 }
+  c.wards[#c.wards + 1] = { id = 106, kind = 25, hpBp = 1000, life = 600, trip = 40, tripLife = 41,
+    elem = D.AIR, abilities = { 37 } }
+  c.buffs[6] = { id = 6, duration = 100, cdTag = D.TAG_TOTEM, cdTo = 1 }
+  return c
+end
+ns.Content.sets.FXMINE = fxMine()
+
+test("allies: no trigger fires, resets or hastens a mine that waits", function()
+  local w = fxRun("FXMINE")
+  local ent, abl = w.ent, w.abl
+  local s = w.elem.slot[D.AIR]
+  check(s > 0 and ent.wait[s] == 1, "the mine waits")
+  local row = 0
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.owner[r] == s then row = r end
+  end
+  local fuse = abl.acc[row]
+  eq(fuse, 40 * D.BP, "its fuse is set")
+  local function pulses(fn)
+    local n = 0
+    Sim.drainEvents(w, function() end)
+    fn()
+    Sim.drainEvents(w, function(k, a, b) if k == "area" and b == 37 then n = n + 1 end end)
+    return n
+  end
+  -- A totem drops on the tower: an enemy at 55 is in the reach of the bolt
+  -- and the pulse, out of the trip radius.
+  local foe = tough(w, park(w, 1, 55, 0))
+  eq(distance(w, foe, s), 55 * 256, "out of the trip radius")
+  local bolts = 0
+  eq(pulses(function()
+    for _ = 1, 60 do
+      for _, h in ipairs(hitsOf(w, function() Sim.step(w) end)) do
+        if h.tgt == idOf(w, foe) then bolts = bolts + 1 end
+      end
+    end
+  end), 0, "the triggers leave it alone")
+  check(bolts >= 3, "while the bolt fires and casts")
+  check(buffRow(w, 6) > 0, "the override is up")
+  eq(w.ctr.value[1], 5, "the full counter keeps its charge")
+  eq(ent.wait[s] .. " " .. abl.acc[row], "1 " .. fuse, "it still waits, on its whole fuse")
+  eq(pulses(function()
+    Sim.Trigger.emit(w, D.ON_HIT_TAKEN, 0, 0, foe)
+    Sim.Trigger.drain(w)
+  end), 0, "a zap leaves it alone")
+  eq(w.ctr.value[2], 3, "and spends no charge")
+  eq(pulses(function()
+    Sim.Trigger.delay(w, w.tick + 1, row, 0, D.BP, 0)
+    for _ = 1, 3 do Sim.step(w) end
+  end), 0, "a firing queued on its row is dropped")
+  -- Tripped, the triggers reach it.
+  ent.x[foe] = 20 * 256
+  w.grid.stale = true
+  Sim.step(w)
+  eq(ent.wait[s], 0, "tripped")
+  check(pulses(function() for _ = 1, 20 do Sim.step(w) end end) > 0, "the bolt's triggers fire it")
+end)
+
 test("shaman: a tough run is deterministic and restores exactly, Call of the Elements and the tree included", function()
   -- The whole tree with Call of the Elements: its later burst and the
   -- wave-start drops.
@@ -4606,6 +4714,32 @@ test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad 
   eq(why(loadout, { keep = 5 }), "header keep must be a table", "not a table")
 end)
 
+ns.Content.sets.SHAMANPLACE = deepCopy(ns.Content.shaman)
+for _, t in ipairs(ns.Content.sets.SHAMANPLACE.cards) do
+  if t.id == 24425 then t.needs = D.TAG_PLACE end
+end
+
+test("draft: a need met by the ultimate or an unlocked placeable holds live and after a restore", function()
+  local function offering(w, id)
+    own(w, 421)
+    local d = w.draft
+    d.open, d.n, d.offerN, d.card[1], d.rank[1] = 1, 1, 1, w.spec.cardIndex[id], 0
+    return Sim.Draft.valid(w, d.card[1], 0)
+  end
+  local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN", nodes = nodeBits(1), ult = 1 })
+  check(offering(w, 24425), "an ultimate: offered")
+  eq(reason(w), nil, "a draft offering it restores")
+  local v = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN" })
+  check(not offering(v, 24425), "no ultimate: not offered")
+  eq(reason(v), "snapshot offer out of range", "nor restored")
+  local p = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANPLACE", nodes = nodeBits(1, 16) })
+  check(offering(p, 24425), "the Stoneclaw unlocked: a card that needs its tag is offered")
+  eq(reason(p), nil, "and restores")
+  local q = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANPLACE", nodes = nodeBits(1) })
+  check(not offering(q, 24425), "not before")
+  eq(reason(q), "snapshot offer out of range", "nor restored")
+end)
+
 test("tree: a restore rejects tower abilities its loadout and picks do not give", function()
   local function make()
     local w = loadout({ nodes = nodeBits(1, 2, 3, 4, 5, 7, 16), ult = 1, keystone = 9 })
@@ -4926,6 +5060,14 @@ test("content: compile rejects trees, Keep nodes, Armor and later firings that c
   rejects(later(with(L, "a", 35)), "a later firing has no target to aim at")
   rejects(later({ on = D.ON_CAST, ability = 8, effect = D.EFF_EXTRA, a = 6, b = 1, c = 10000 }),
     "a trigger fires a manual ability")
+  rejects(later({ on = D.ON_CAST, ability = 8, effect = D.EFF_COUNTER, a = 1, b = 1, c = 6 }),
+    "a trigger fires a manual ability")
+  rejects(later({ on = D.ON_HIT_TAKEN, effect = D.EFF_ZAP, a = 2, b = 5 }), "a trigger fires a manual ability")
+  rejects(later({ on = D.ON_WAVE, effect = D.EFF_EXTRA, a = 35, b = 1, c = 10000 }),
+    "a wave start has no target to aim at")
+  local wave = deepCopy(ns.Content.shaman)
+  wave.tree[15].triggers = { { on = D.ON_WAVE, effect = D.EFF_EXTRA, a = 4, b = 1, c = 10000 } }
+  check(pcall(Sim.compile, wave), "a wave start fires an area centred on its owner")
   local edge = deepCopy(ns.Content.shaman)
   edge.tree[15].triggers = { with(with(L, "b", 100000), "c", D.TRIGGER_POWER_MAX) }
   edge.keep[1].ranks, edge.tree[16].cost = 10, 100
@@ -5185,6 +5327,13 @@ test("progress: Keep ranks follow their node's id; a repair fits a profile to it
   eq(rich.classes.SHAMAN.nodes .. " " .. rich.classes.SHAMAN.ult, nodeBits(1, 2, 7) .. " 1", "the nodes stay")
   local onlyUlt = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(1, 7), ult = 2, bonus = 50 } } })
   check(Progress.repair(spec, onlyUlt, "SHAMAN"), "an ultimate alone counts as a change")
+  -- Nodes owned without one they come after go, down the chain.
+  local orphan = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(1, 3, 4, 16), ult = 1, bonus = 50 } } })
+  check(Progress.repair(spec, orphan, "SHAMAN"), "repaired")
+  eq(orphan.classes.SHAMAN.nodes, nodeBits(1, 16), "3 lacks 2, 4 lacks 3; 16 comes after 1")
+  local lone = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(16), bonus = 50 } } })
+  check(Progress.repair(spec, lone, "SHAMAN"), "repaired")
+  eq(lone.classes.SHAMAN.nodes, 0, "16 with none of 1, 7, 12")
   -- An ultimate whose node is gone, with no other: none.
   local u = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(2), ult = 1, bonus = 0 } } })
   check(Progress.repair(spec, u, "SHAMAN"), "repaired")

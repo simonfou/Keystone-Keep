@@ -335,10 +335,13 @@ local function compileTrigger(spec, t)
     if g.b < 1 or g.b > 100000 then error("a later firing needs a delay of 1 to 100000 ticks", 0) end
     if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a later firing needs a power", 0) end
   end
-  -- A wave start aims at nobody and an expiry at the ally leaving: only an
-  -- area centred on that ally fits it.
+  -- A wave start aims at nobody, so no area centred on a target, and an
+  -- expiry at the ally leaving: only an area centred on that ally fits it.
   if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) and e == Defs.EFF_ZAP then
     error("a zap needs an enemy target", 0)
+  end
+  if on == Defs.ON_WAVE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin == Defs.ORIGIN_TARGET then
+    error("a wave start has no target to aim at", 0)
   end
   if on == Defs.ON_EXPIRE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET then
     error("an expiry fires only an area centred on the ally", 0)
@@ -398,6 +401,11 @@ local function compileWard(spec, t)
     error("a mine needs both a trip radius and a life once tripped", 0)
   end
   if w.trip > 0 and w.abilityN == 0 then error("a mine needs an ability to hold", 0) end
+  for i = 1, w.abilityN do
+    if w.trip > 0 and spec.abilities[w.abilities[i]].delay >= w.tripLife then
+      error("a mine leaves before its fuse ends", 0)
+    end
+  end
   w.mods, w.modN = compileMods(t.mods)
   noMaxHp(w.mods, w.modN)
   w.triggers, w.triggerN = compileTriggers(spec, t.triggers)
@@ -529,7 +537,7 @@ local function compileCards(spec, list)
   end
   local tags = 0
   for i = 1, tower.abilityN do tags = orBits(tags, spec.abilities[tower.abilities[i]].tags) end
-  if tower.placeable > 0 then tags = orBits(tags, spec.abilities[tower.placeable].tags) end
+  if tower.placeable > 0 and spec.placeGated == 0 then tags = orBits(tags, spec.abilities[tower.placeable].tags) end
   if tower.ultimate > 0 then tags = orBits(tags, spec.abilities[tower.ultimate].tags) end
   for i = 1, tower.totemN do
     local w = spec.wards[tower.totems[i]]
@@ -882,8 +890,12 @@ function Sim.compile(content)
   for g = 1, spec.triggerN do
     local tr = spec.triggers[g]
     local e = tr.effect
-    if (e == Defs.EFF_EXTRA or e == Defs.EFF_LATER) and tr.a > 0 then
-      local as = spec.abilities[tr.a]
+    local fired = 0
+    if e == Defs.EFF_EXTRA or e == Defs.EFF_LATER then fired = tr.a end
+    if e == Defs.EFF_COUNTER then fired = tr.c end
+    if e == Defs.EFF_ZAP then fired = tr.b end
+    if fired > 0 then
+      local as = spec.abilities[fired]
       if as.manual == 1 then error("a trigger fires a manual ability", 0) end
       if e == Defs.EFF_LATER and as.origin == Defs.ORIGIN_TARGET then
         error("a later firing has no target to aim at", 0)

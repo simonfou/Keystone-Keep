@@ -260,9 +260,10 @@ end
 
 -- Fits the class and the Keep to the content and to the points they
 -- earned, for a profile edited by hand or content whose costs went up:
--- drops node bits the tree lacks and Keep ranks of nodes it lacks or
--- past their maximum, then the last nodes in tree order while the class
--- spent more than it earned, and the last Keep ranks while the Keep did.
+-- drops node bits the tree lacks, nodes owned without one they come after,
+-- and Keep ranks of nodes it lacks or past their maximum, then the last
+-- nodes in tree order while the class spent more than it earned, and the
+-- last Keep ranks while the Keep did.
 -- An ultimate that is no longer owned falls back to the first owned one.
 -- Returns true if it changed anything.
 function Progress.repair(spec, p, class)
@@ -275,6 +276,11 @@ function Progress.repair(spec, p, class)
     if Progress.owns(spec, c, i) then known = known + spec.nodes[i].bit end
   end
   c.nodes = known
+  -- A node owned without one it comes after (content that moved it): a
+  -- run never takes it, so its points come back.
+  for i = 1, spec.nodeN do
+    if Progress.owns(spec, c, i) and not afterMet(spec, c.nodes, i) then c.nodes = c.nodes - spec.nodes[i].bit end
+  end
   local earned, spent = Progress.points(spec, p, class)
   for i = spec.nodeN, 1, -1 do
     if spent <= earned then break end

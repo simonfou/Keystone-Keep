@@ -117,3 +117,16 @@ inside the addon.
   Maelstrom Rage fires its own bolt without Maelstrom Weapon.
 - `tools/balance.lua` trims a loadout to each keystone level's point caps,
   as the game does, instead of stopping.
+- Triggers, mines and saved drafts (simulation rules 11):
+  - a run saved while its draft offers a card that needs the ultimate
+    restores;
+  - no trigger fires the ultimate or the placeable again, by an echo, an
+    extra firing of the cast or a firing already queued;
+  - a waiting mine is out of every trigger's reach, and a cooldown
+    override leaves its fuse alone;
+  - when a tree node unlocks the placeable, a card that needs its tag
+    waits for that node;
+  - a profile drops a node it holds without one it comes after;
+  - content is rejected when a full counter or a zap names a manual
+    ability, a mine leaves before its fuse ends, or a wave start fires an
+    area centred on a target.

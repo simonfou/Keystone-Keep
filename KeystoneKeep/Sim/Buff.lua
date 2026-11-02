@@ -59,7 +59,8 @@ function Buff.apply(world, b)
     if spec.cdTo > 0 then
       local abl, specs = world.abl, world.spec.abilities
       for i = 1, abl.n do
-        if abl.state[i] ~= 0 and abl.acc[i] > 0 and Int.hasBit(specs[abl.spec[i]].tags, spec.cdTag) then
+        if abl.state[i] ~= 0 and abl.acc[i] > 0 and Int.hasBit(specs[abl.spec[i]].tags, spec.cdTag)
+          and world.ent.wait[abl.owner[i]] == 0 then
           abl.acc[i] = 0
         end
       end

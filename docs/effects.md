@@ -33,12 +33,14 @@ mechanics.
 8. Keep buffs that ended expire (and fire their end ability); counters
    decay or refill.
 9. Wards and pets whose life is over run their expiry triggers while they
-   still stand, then leave, one at a time in ally order; empty element
-   slots that are due drop their totem again.
+   still stand, then leave, one at a time in ally order, and a waiting
+   mine with an enemy within its trip radius trips; empty element slots
+   that are due drop their totem again.
 10. Dead entities leave the spawn-order list and their slots are freed,
     with the ability rows they owned.
-11. The tick advances; when the new tick starts a wave, the draft for the
-    wave that just ended opens.
+11. The tick advances; a wave cleared early brings the next wave to the
+    new tick (see Waves); when the new tick starts a wave, the draft for
+    the wave that just ended opens.
 
 A death during a step only clears the entity's `alive` flag; its slot is
 freed at the end of the tick, so it can never be reused within that tick.
@@ -63,7 +65,9 @@ bp-ticks.
 - A passive row never fires on its own: only triggers fire it, and its
   cooldown does not apply.
 - A manual row (the placeable, the ultimate) counts its cooldown down but
-  fires only on the player's input.
+  fires only on the player's input: no trigger fires it, now or later.
+- A waiting mine's rows are out of reach: they hold, no trigger fires or
+  resets them, and a cooldown override leaves their fuse alone.
 - `delay` starts a new row's accumulator at that many ticks (a totem's
   fuse).
 - A row acts at its own rank, at the rank of the ability `rankOf` names
@@ -415,10 +419,11 @@ invariants:
 - A Place act needs a ward and a range and is always manual; a Summon a
   pet, and summons at most `petCap`; a Totems burst with power a radius;
   a rank boost a tag. Only an Area has an `origin`; one centred on a
-  trigger's target is passive. A splash needs a Strike and a share. The tower's placeable must be a Place act; its
-  ultimate, and every tree node's, is made manual.
+  trigger's target is passive. A splash needs a Strike and a share. The
+  tower's placeable must be a Place act; its ultimate, and every tree
+  node's, is made manual.
 - A mine has both a trip radius and a life once tripped, and at least one
-  ability.
+  ability; each ability's `delay` (its fuse) ends before that life.
 - A status with charges deals no damage. A cooldown override needs a
   single-bit tag. A max health or Armor modifier has no tag or school and
   sits on the tower or a card; a life or buff duration modifier has no
@@ -430,7 +435,8 @@ invariants:
 - A status tick, a hit taken, a wave start and an expiry come from no
   ability: their triggers are not `onlyEcho`, and neither Echo nor Extra
   of the same ability. A wave start and an expiry have no enemy target:
-  no Zap, and an expiry's Extra fires an Area centred on the ally.
+  no Zap, a wave start's Extra fires no Area centred on a target, and an
+  expiry's Extra fires an Area centred on the ally.
 - The tower's starting totems each need an element, one per element. A
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
@@ -459,9 +465,10 @@ invariants:
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%. A later firing needs an
   ability, a delay of 1 to 100,000 ticks and a power of at most 1000%.
-- No trigger fires a manual ability by an extra attack or a later firing
-  (the ultimate stays once per run, a drop stays the player's), and a
-  later firing, which has no target, never names an area centred on one.
+- No trigger names a manual ability for an extra attack, a later firing,
+  a full counter or a zap (the ultimate stays once per run, a drop stays
+  the player's), and a later firing, which has no target, never names an
+  area centred on one.
 - Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the
@@ -511,9 +518,10 @@ then.
   its `maxRank` (4 by default); a Talent or Stat card below its pick limit
   whose `needs` tag the tower, the run's ultimate or an owned card has
   (the Ultimate tag counts only through the run's ultimate, since the kit
-  can hold an ability only an ultimate fires); any card only once the
-  card its `needsCard` names is owned; never a card that an owned card
-  excludes (exclusions go both ways).
+  can hold an ability only an ultimate fires, and when a tree node
+  unlocks the placeable, its tags count only in a run that has it); any
+  card only once the card its `needsCard` names is owned; never a card
+  that an owned card excludes (exclusions go both ways).
 - The draft after wave `rareDraft` (none by default) draws its first
   offer among the Rare and Epic candidates while any is eligible; a Rank
   card counts as Common. Its other offers, and every other draft, draw as
@@ -581,9 +589,10 @@ header; no step depends on it.
 - Keep ranks are saved by Keep node id, so they stay on their node when
   the content adds or moves one.
 - `Progress.repair` fits a profile to the content and to its points: it
-  drops node bits and Keep nodes the content lacks and ranks past their
-  maximum, then the last nodes in tree order while the class spent more
-  than it earned, and the last Keep ranks while the Keep did. An ultimate
+  drops node bits and Keep nodes the content lacks, nodes owned without
+  one they come after, and ranks past their maximum, then the last nodes
+  in tree order while the class spent more than it earned, and the last
+  Keep ranks while the Keep did. An ultimate
   no longer owned falls back to the first owned one. The addon runs it
   on the first use of each profile.
 

@@ -137,16 +137,26 @@ function Trigger.emit(world, on, row, p, tgt)
   end
 end
 
--- The first row for ability spec a whose owner is alive, or 0: the
--- tower's, a totem's or a pet's.
+-- The first row for ability spec a whose owner is alive and is no waiting
+-- mine, or 0: the tower's, a totem's or a pet's.
 function Trigger.rowOf(world, a)
   local abl, ent = world.abl, world.ent
   local state, spec, owner, ownerId = abl.state, abl.spec, abl.owner, abl.ownerId
-  local alive, id = ent.alive, ent.id
+  local alive, id, wait = ent.alive, ent.id, ent.wait
   for r = 1, abl.n do
-    if state[r] ~= 0 and spec[r] == a and alive[owner[r]] and id[owner[r]] == ownerId[r] then return r end
+    local o = owner[r]
+    if state[r] ~= 0 and spec[r] == a and alive[o] and id[o] == ownerId[r] and wait[o] == 0 then return r end
   end
   return 0
+end
+
+-- Whether a trigger may fire row r, the row that cast or a queued one: never
+-- a manual ability (the player's input alone fires it, the ultimate once
+-- per run), never a waiting mine. The compile keeps manual abilities out
+-- of the triggers that name one, and rowOf skips waiting mines.
+local function firable(world, r)
+  local abl = world.abl
+  return r > 0 and world.spec.abilities[abl.spec[r]].manual == 0 and world.ent.wait[abl.owner[r]] == 0
 end
 
 -- Queues a delayed firing of row r at tgt. Dropped when the list is full.
@@ -177,14 +187,14 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
   local e = t.effect
   local a, b, c = t.a, t.b, t.c
   if e == Defs.EFF_ECHO then
-    if row > 0 and aimable(world, tgt, tgtId) then
+    if firable(world, row) and aimable(world, tgt, tgtId) then
       Trigger.delay(world, world.tick + a, row, tgt, b, depth)
     end
   elseif e == Defs.EFF_EXTRA then
     local r = row
     if a > 0 then r = Trigger.rowOf(world, a) end
     for _ = 1, b do
-      if r > 0 and aimable(world, tgt, tgtId) then Abil.fireAt(world, r, tgt, c, 1, depth) end
+      if firable(world, r) and aimable(world, tgt, tgtId) then Abil.fireAt(world, r, tgt, c, 1, depth) end
     end
   elseif e == Defs.EFF_COUNTER then
     if Buff.gain(world, a, b) and c > 0 then
@@ -263,7 +273,7 @@ function Trigger.runDelays(world)
     if d.at[i] <= tick then
       local r, tgt, tgtId = d.row[i], d.tgt[i], d.tgtId[i]
       d.at[i] = 0
-      if world.abl.state[r] ~= 0 and aimable(world, tgt, tgtId) and world.status == "running" then
+      if world.abl.state[r] ~= 0 and firable(world, r) and aimable(world, tgt, tgtId) and world.status == "running" then
         Abil.fireAt(world, r, tgt, d.power[i], 1, d.depth[i])
       end
     else

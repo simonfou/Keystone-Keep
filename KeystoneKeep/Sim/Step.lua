@@ -121,9 +121,10 @@ end
 
 -- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
 -- abilities, the delayed actions that are due, buff and counter timers, and
--- wards and pets whose life is over; then a cleared wave pulls the next one
--- to the next tick, and a draft opens if the next tick starts a wave. While a draft is open, a step only applies the inputs and
--- the tick does not advance. The start of a tick, spawns and enemy moves
+-- wards and pets whose life is over and mines that trip; then a cleared
+-- wave pulls the next one to the next tick, and a draft opens if the next
+-- tick starts a wave. While a draft is open, a step only applies the inputs
+-- and the tick does not advance. The start of a tick, spawns and enemy moves
 -- mark the grid stale; the next target query rebuilds it.
 function Step.run(world)
   if world.status ~= "running" then return end

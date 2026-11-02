@@ -7,9 +7,9 @@
 --   1,5,10), seeds: runs per picker and level (default 20), class:
 --   content set (default SHAMAN), nodes: comma list of the tree nodes
 --   owned (default none), ult: the node whose ultimate the runs take
---   (default none), keep: comma list of Keep ranks (default none). At
---   each level the run takes what of the loadout the level's point caps
---   allow, as the game does.
+--   (default: the first owned ultimate node, as the game picks), keep:
+--   comma list of Keep ranks (default none). At each level the run takes
+--   what of the loadout the level's point caps allow, as the game does.
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local Loader = dofile(root .. "/tests/loader.lua")
