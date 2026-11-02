@@ -323,11 +323,18 @@ with them; they never take a row the tower's kit and cards may still
 need. They are not in the enemy grid. Enemies never target an ally
 unless it taunted them.
 
-- **Totems.** The tower has one element slot per element (Earth, Fire,
-  Water, Air), each holding one ward spec and a rank. Its totem stands at
-  the tower and lives `life` ticks; `redrop` ticks after it expired or
-  died, the slot drops it again. A live totem's modifiers and triggers
-  count; they stop with it. A ward's health is `hpBp` of the tower's.
+- **Slots.** The tower has four one-card slots, numbered by the element
+  codes (Earth, Fire, Water, Air: the Shaman's totems are one use of
+  them). Each holds one ward spec and a rank. The slot's ward stands at
+  the tower, so its abilities fire from there, and lives `life` ticks (0:
+  until replaced); `redrop` ticks after it expired or died, the slot drops
+  it again. A live slot ward's modifiers and triggers count; they stop
+  with it. A ward's health is `hpBp` of the tower's. Enemies never attack
+  it unless it taunts. A slot ward meant as a state rather than an object
+  on the board (a seal, a stance, an aura) has `life` 0, no taunt and a
+  `hidden` look, which the board does not draw. To the engine every slot
+  ward is a totem: it carries the Totem tag, and the Totems act and an
+  expiry trigger's element see it.
 - A ward's or pet's life takes the life modifiers that match its tags: a
   ward's own, those of its abilities and the totem tag for a totem; a
   pet's, its abilities' and the pet tag. Between 1 and 1,000,000 ticks. A
@@ -496,8 +503,8 @@ then.
 
 | Kind | Adds, at each pick |
 | --- | --- |
-| Spell | tower ability rows at rank 1, or the totem of an element slot; picked once, raised by Rank cards |
-| Rank | (generated) the next rank of an owned spell: every row it added, or its element slot |
+| Spell | tower ability rows at rank 1, or the ward of a slot; picked once, raised by Rank cards |
+| Rank | (generated) the next rank of an owned spell: every row it added, or its slot |
 | Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward |
 | Stat | its modifiers, up to `maxPicks` times |
 
@@ -507,15 +514,17 @@ then.
 - A card's modifier counts once per pick (value times picks); a card's
   trigger rolls once, at its chance times its picks, plus `chanceBp` times
   the picks of each card whose `chanceOf` names it (at most 100%).
-- A totem card replaces the totem of its element at once: the new totem
-  drops fresh, the slot keeps its rank up to the new card's `maxRank`, and
-  the card it replaces is no longer owned (it can be drafted again).
+- A slot card (a Spell card whose ward has an element; a totem card for
+  the Shaman) takes no spell slot and replaces the ward of its slot at
+  once: the new ward drops fresh, the slot keeps its rank up to the new
+  card's `maxRank`, and the card it replaces is no longer owned (it can
+  be drafted again).
 - An offer holds `offers` cards (3), drawn by weight without replacement,
   never two with the same icon. A card's weight is its rarity's (60, 28,
   10, 2 for Common to Epic) times `familyWeight` (3) when the run owns a
   card of its family, kit cards aside. A Rank card weighs as a Common card
   of its spell's family.
-- Eligible: a Spell card not owned (a totem card always, any other while
+- Eligible: a Spell card not owned (a slot card always, any other while
   one of `spellSlots` (3) is free); the Rank card of an owned spell below
   its `maxRank` (4 by default); a Talent or Stat card below its pick limit
   whose `needs` tag the tower, the run's ultimate or an owned card has

@@ -1046,6 +1046,7 @@ test("content hash: covers the sim data only, canonical and strict", function()
     check(Int.isInt(kind), "visual kind")
     for _, f in ipairs({ "r", "g", "b", "size" }) do check(Int.isInt(v[f]), "visual " .. f) end
     for _, f in ipairs({ "fanX", "fanY" }) do check(v[f] == nil or Int.isInt(v[f]), "visual " .. f) end
+    check(v.hidden == nil or v.hidden == true, "visual hidden")
   end
   for id, v in pairs(ns.Content.areaVisual) do
     check(Int.isInt(id), "area visual id")
@@ -6444,6 +6445,73 @@ local function closedOverState()
   visit(ns.Content, "Content")
   return rows
 end
+
+-- The board on a minimal client: frames, and textures that record whether
+-- they show and where they were put.
+local function boardOnMockClient(visual)
+  local textures = {}
+  local function texture()
+    local t = { shown = true }
+    function t.Show(self) self.shown = true end
+    function t.Hide(self) self.shown = false end
+    function t.IsShown(self) return self.shown end
+    function t.SetPoint(self, _, _, _, x, y) self.placed = true end
+    local noop = function() end
+    t.SetSnapToPixelGrid, t.SetTexelSnappingBias, t.SetColorTexture, t.SetDrawLayer = noop, noop, noop, noop
+    t.SetSize, t.SetAlpha, t.SetAllPoints = noop, noop, noop
+    textures[#textures + 1] = t
+    return t
+  end
+  local function frame()
+    local noop = function() end
+    return { SetClipsChildren = noop, SetAllPoints = noop, CreateTexture = function() return texture() end,
+      GetWidth = function() return 500 end }
+  end
+  local chunk = assert(loadfile(root .. "/KeystoneKeep/UI/Board.lua"))
+  setfenv(chunk, setmetatable({ CreateFrame = function() return frame() end }, { __index = _G }))
+  local uns = { Content = { visual = visual } }
+  chunk(Loader.ADDON, uns)
+  uns.Board.create(frame())
+  -- Textures drawn for entities: placed, and showing.
+  local function drawn()
+    local n = 0
+    for _, t in ipairs(textures) do
+      if t.placed and t.shown then n = n + 1 end
+    end
+    return n
+  end
+  return uns.Board, drawn
+end
+
+test("board: a kind whose look is hidden is not drawn", function()
+  local w = fxRun("FXTOTEM")
+  for _ = 1, 60 do Sim.step(w) end
+  local ent, totemKind, live, totems = w.ent, 0, 0, 0
+  for i = 1, ent.count do
+    if ent.alive[i] then
+      live = live + 1
+      if ent.role[i] == D.ROLE_WARD and ent.elem[i] > 0 then
+        if totemKind == 0 then totemKind = ent.kind[i] end
+        if ent.kind[i] == totemKind then totems = totems + 1 end
+      end
+    end
+  end
+  check(totems > 0 and live > totems, "a totem among other entities")
+  local visual = {}
+  local Board, drawn = boardOnMockClient(visual)
+  Board.render(w, 1)
+  eq(drawn(), live, "every live entity drawn")
+  visual[totemKind] = { r = 1, g = 2, b = 3, size = 2, hidden = true }
+  Board.render(w, 1)
+  eq(drawn(), live - totems, "the hidden kind no longer drawn")
+  -- A fresh board never draws it.
+  local Fresh, drawnFresh = boardOnMockClient(visual)
+  Fresh.render(w, 1)
+  eq(drawnFresh(), live - totems, "a fresh board skips it")
+  visual[totemKind] = nil
+  Board.render(w, 1)
+  eq(drawn(), live, "shown again with its look back")
+end)
 
 test("no module-level state: runs leave every closed-over value unchanged", function()
   local before = closedOverState()

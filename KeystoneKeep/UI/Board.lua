@@ -4,7 +4,8 @@ local addonName, ns = ...
 -- Interpolation is keyed by entity id, so a slot reused by a new entity jumps
 -- to its position instead of sliding from the previous one. Totems stand on
 -- the tower in the simulation; a kind's visual fan offset spreads them
--- around its base.
+-- around its base. A kind whose visual is hidden (a slot ward that stands
+-- for a state, such as a seal or a stance) is not drawn.
 
 local Board = {}
 ns.Board = Board
@@ -291,7 +292,7 @@ function Board.render(world, alpha)
 
 	for i = 1, count do
 		local t = slotTex[i]
-		if alive[i] then
+		if alive[i] and not visualFor(kinds[i]).hidden then
 			local id = ids[i]
 			if not t then
 				t = acquire()
