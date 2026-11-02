@@ -24,6 +24,8 @@ local REQUIREMENTS = {
 	{ feature = "profiler", path = "Enum.AddOnProfilerMetric" },
 	{ feature = "gamemenu", path = "GameMenuFrame" },
 	{ feature = "errorstack", path = "debugstack" },
+	{ feature = "tooltip", path = "GameTooltip" },
+	{ feature = "cursor", path = "GetCursorPosition" },
 }
 
 local features = {}
@@ -196,6 +198,42 @@ function Api.hookGameMenu(onShow, onHide)
 	menu:HookScript("OnShow", onShow)
 	menu:HookScript("OnHide", onHide)
 	return true
+end
+
+-- The cursor in frame's coordinates, or nil.
+function Api.cursor(frame)
+	local fn = _G.GetCursorPosition
+	if not fn then
+		return nil
+	end
+	local x, y = fn()
+	local scale = frame:GetEffectiveScale()
+	if not x or not y or not scale or scale <= 0 then
+		return nil
+	end
+	return x / scale, y / scale
+end
+
+-- lines: { text, r, g, b } each, wrapped to the tooltip's width.
+function Api.showTooltip(owner, title, lines)
+	local tip = _G.GameTooltip
+	if not tip then
+		return
+	end
+	tip:SetOwner(owner, "ANCHOR_RIGHT")
+	tip:SetText(title, 1, 0.82, 0)
+	for i = 1, #lines do
+		local l = lines[i]
+		tip:AddLine(l.text, l.r, l.g, l.b, true)
+	end
+	tip:Show()
+end
+
+function Api.hideTooltip(owner)
+	local tip = _G.GameTooltip
+	if tip and tip:GetOwner() == owner then
+		tip:Hide()
+	end
 end
 
 -- A fresh run seed in 1 .. 2^31 - 2. Draws stay at 16 bits each: stock

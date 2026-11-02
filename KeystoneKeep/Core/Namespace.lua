@@ -45,6 +45,18 @@ function ns.initDB(saved)
 	if type(db.fault) ~= "table" then
 		db.fault = nil
 	end
+	-- Progress between runs: repaired in place, or started over when the
+	-- simulation that reads it did not load.
+	local Progress = ns.Sim and ns.Sim.Progress
+	if Progress then
+		local ok, profile = pcall(Progress.load, db.profile)
+		if ok then
+			db.profile = profile
+		else
+			db.profileBroken = db.profile
+			db.profile = Progress.load(nil)
+		end
+	end
 	return db
 end
 
@@ -112,8 +124,18 @@ function ns.dispatch(event, ...)
 	end
 end
 
+-- A whole number from -1000 to 1000, or nil.
+local function smallInt(arg)
+	local n = tonumber(arg)
+	if n and n == math.floor(n) and n >= -1000 and n <= 1000 then
+		return n
+	end
+	return nil
+end
+
 function ns.onSlash(msg)
-	local cmd = string.lower(string.match(msg or "", "^%s*(%S*)") or "")
+	local cmd, arg = string.match(msg or "", "^%s*(%S*)%s*(.-)%s*$")
+	cmd = string.lower(cmd or "")
 	if cmd == "" then
 		ns.Main.toggle()
 	elseif cmd == "new" then
@@ -122,6 +144,10 @@ function ns.onSlash(msg)
 		ns.Window.resetGeometry()
 	elseif cmd == "perf" then
 		ns.Main.printPerf()
+	elseif cmd == "grant" and smallInt(arg) then
+		ns.Main.grant(smallInt(arg))
+	elseif cmd == "unlock" and smallInt(arg) then
+		ns.Main.unlock(smallInt(arg))
 	else
 		ns.Api.print(ns.L.SLASH_USAGE)
 	end

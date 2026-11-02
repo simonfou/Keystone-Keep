@@ -393,3 +393,43 @@ end
 
 Content.sets = Content.sets or {}
 Content.sets.SHAMAN = Content.shaman
+
+-- Presentation only, outside the hashed content. Sizes are radii in arena
+-- units. The element totems stand on the tower; fanX and fanY place each
+-- element at one corner of its base.
+local visual = Content.visual or {}
+Content.visual = visual
+visual[K_SWARMER] = { r = 200, g = 70, b = 60, size = 2 }
+visual[K_RUNNER] = { r = 240, g = 130, b = 50, size = 2 }
+visual[K_BRUISER] = { r = 150, g = 40, b = 30, size = 4 }
+visual[K_ARCHER] = { r = 230, g = 170, b = 60, size = 3 }
+visual[K_CASTER] = { r = 230, g = 110, b = 170, size = 3 }
+visual[K_HEALER] = { r = 120, g = 220, b = 110, size = 3 }
+visual[K_ELITE] = { r = 210, g = 30, b = 90, size = 4 }
+visual[K_ELITE_CASTER] = { r = 200, g = 60, b = 130, size = 3 }
+visual[K_MINIBOSS] = { r = 255, g = 100, b = 0, size = 6 }
+visual[K_BOSS] = { r = 255, g = 30, b = 30, size = 6 }
+visual[20] = { r = 255, g = 120, b = 40, size = 2, fanX = 10, fanY = -10 }
+visual[21] = { r = 220, g = 60, b = 20, size = 2, fanX = 10, fanY = -10 }
+visual[22] = { r = 255, g = 170, b = 70, size = 2, fanX = 10, fanY = -10 }
+visual[23] = { r = 150, g = 110, b = 60, size = 2, fanX = -10, fanY = -10 }
+visual[24] = { r = 190, g = 150, b = 80, size = 2, fanX = -10, fanY = -10 }
+visual[25] = { r = 80, g = 160, b = 255, size = 2, fanX = -10, fanY = 10 }
+visual[26] = { r = 40, g = 110, b = 230, size = 2, fanX = -10, fanY = 10 }
+visual[27] = { r = 240, g = 240, b = 130, size = 2, fanX = 10, fanY = 10 }
+visual[28] = { r = 165, g = 150, b = 125, size = 3 }
+visual[30] = { r = 170, g = 195, b = 215, size = 2 }
+
+-- Area flashes by ability id.
+local areaVisual = Content.areaVisual or {}
+Content.areaVisual = areaVisual
+areaVisual[COTE_BURST] = { r = 255, g = 120, b = 30 }
+areaVisual[STONECLAW_TAUNT] = { r = 170, g = 160, b = 130 }
+areaVisual[GRASP_SLOW] = { r = 120, g = 170, b = 70 }
+areaVisual[ULT_CHAIN] = { r = 140, g = 190, b = 255 }
+areaVisual[MAGMA] = { r = 230, g = 70, b = 20 }
+areaVisual[FIRE_NOVA] = { r = 255, g = 130, b = 30 }
+areaVisual[EARTHBIND] = { r = 150, g = 110, b = 60 }
+areaVisual[CAPACITOR] = { r = 240, g = 240, b = 130 }
+areaVisual[RECALL_NOVA] = { r = 255, g = 130, b = 30 }
+areaVisual[EARTHBOUND_ROOT] = { r = 120, g = 90, b = 50 }

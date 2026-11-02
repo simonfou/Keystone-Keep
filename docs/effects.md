@@ -547,12 +547,15 @@ header; no step depends on it.
 - A class buys its tree nodes with its own points, each after one it
   comes after; the Keep buys ranks with the points of every class.
   Respec refunds every point, at no cost.
-- A run takes the nodes bought, in tree order, while they fit
-  `pointsPerLevel` x its level and come after a node it takes; the Keep
-  ranks, in content order, while they fit `pointsPerLevel` x its level
-  or, when higher, the highest level any class has claimed a milestone
-  at; and the chosen ultimate if its node is taken. Points past the cap
-  stay banked.
+- A run takes the nodes bought while they fit `pointsPerLevel` x its
+  level: the chosen ultimate's node first, then the placeable's, then the
+  rest in tree order, each with the cheapest bought chain to a node it
+  comes after. Its ultimate is the chosen one when that node is taken,
+  else the first taken node's. The Keep ranks, in content order, fit
+  `pointsPerLevel` x its level or, when higher, the highest level any
+  class has claimed a milestone at. Points past either cap stay banked.
+- A claim counts the wave in progress, or the next one while the draft
+  after a wave is open (`Progress.waveOf`).
 - A damaged profile loads whole: a field out of range starts over, and a
   table holding a key that cannot be sorted starts empty.
 

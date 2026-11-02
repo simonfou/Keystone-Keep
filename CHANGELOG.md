@@ -80,3 +80,13 @@ inside the addon.
   points once per class and level, a win opens the next level, and respec
   is free. New primitives: Armor modifiers, triggers that wait for a keep
   buff, and later firings. `tools/balance.lua` takes a loadout.
+- Playable Shaman runs in the window: a setup screen (class, keystone level
+  picker, ultimate, free points), the class tree and The Keep with tooltips,
+  buy and respec; the draft screen (starter spells, rank cards, rarity
+  colours, Skip); a HUD with wave, keystone level, the placeable's cooldown
+  and the ultimate button; a click on the board drops Stoneclaw Totem. Area
+  flashes, hit sparks, casting enemies tinted, totems fanned around the
+  tower. Milestones are claimed as the run reaches them; a win offers the
+  next level. Test commands `/kk grant <n>` and `/kk unlock <n>`.
+- A run's nodes: the chosen ultimate's first, then the placeable's, then
+  the rest in tree order, so a capped level keeps both.

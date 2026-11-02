@@ -26,6 +26,9 @@ local skipRender = false
 local goodTick = -1
 local hudTimer = 0
 local faultMessage, faultStack
+-- What the window last showed: a change of wave, draft or status refreshes
+-- it and claims the run's milestones.
+local seenWave, seenDraft, seenStatus
 
 Driver.lastCostMs = 0
 
@@ -73,6 +76,22 @@ local function changed()
 	end
 end
 
+local function remember(w)
+	seenWave, seenDraft, seenStatus = w.wave, w.draft.open, w.status
+end
+
+-- Refreshes the window and claims milestones when the run moved on.
+local function progressed()
+	if world.wave == seenWave and world.draft.open == seenDraft and world.status == seenStatus then
+		return
+	end
+	remember(world)
+	if ns.Main then
+		ns.Main.onProgress(world)
+	end
+	changed()
+end
+
 function Driver.pause(reason)
 	pauses[reason] = true
 	changed()
@@ -105,6 +124,7 @@ function Driver.setWorld(newWorld, snapshot)
 	tickSeconds = 1 / (ns.Sim.TICK_RATE or 20)
 	ns.Board.reset()
 	if world then
+		remember(world)
 		ns.Board.capture(world)
 		if not snapshot then
 			takeGoodSnapshot()
@@ -182,8 +202,7 @@ local function onUpdate(_, elapsed)
 			ns.Api.print(string.format(ns.L.FAULT_REPORT, tick, faultMessage or "?"))
 			return
 		end
-		if world.status ~= "running" then
-			changed()
+		if world.status ~= "running" or world.draft.open ~= seenDraft then
 			break
 		end
 	end
@@ -197,6 +216,7 @@ local function onUpdate(_, elapsed)
 		if world.tick - goodTick >= GOOD_SNAPSHOT_TICKS then
 			takeGoodSnapshot()
 		end
+		progressed()
 	end
 
 	alpha = accumulator / tickSeconds

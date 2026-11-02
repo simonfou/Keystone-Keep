@@ -19,8 +19,9 @@ local addonName, ns = ...
 -- the next level. A run spends at most rules.pointsPerLevel class points
 -- per keystone level, and Keep points up to as many per level of the run's
 -- level or, when higher, of the highest level at which any class has
--- claimed a milestone; points beyond either cap stay banked. Respec is
--- free.
+-- claimed a milestone; points beyond either cap stay banked. Under the
+-- class cap a run takes the chosen ultimate's node first, then the
+-- placeable's, then the rest in tree order. Respec is free.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -148,9 +149,17 @@ function Progress.keepPoints(spec, p)
   return earned, spent, top
 end
 
+-- The wave a claim on world counts as in progress: its wave, or the next
+-- one while the draft after a wave is open, since that wave is survived.
+function Progress.waveOf(world)
+  local d = world.draft
+  if d.open == 1 and d.n > 0 then return world.wave + 1 end
+  return world.wave
+end
+
 -- Claims the milestones a run at keystone level has reached: wave is the
--- wave in progress, won whether the run is won. Returns the class points
--- it paid (the Keep is paid as many).
+-- wave in progress (Progress.waveOf), won whether the run is won. Returns
+-- the class points it paid (the Keep is paid as many).
 function Progress.claim(p, class, level, wave, won)
   local c = Progress.class(p, class)
   local bits = c.claimed[level] or 0
@@ -250,25 +259,59 @@ function Progress.grant(p, class, n)
   p.keep.bonus = Int.clamp(p.keep.bonus + n, 0, 100000)
 end
 
--- The header of a new run at keystone level: the nodes bought, in tree
--- order, while they fit the level's class-point cap and follow a node
--- kept; the Keep ranks, in order, while they fit the Keep cap; the chosen
--- ultimate if its node is kept.
+-- Opens the class's keystone levels up to level, for testing.
+function Progress.unlock(p, class, level)
+  local c = Progress.class(p, class)
+  level = Int.clamp(level, 1, LEVEL_MAX)
+  if level > c.unlocked then c.unlocked = level end
+end
+
+-- The bits and cost of taking owned node i on top of nodes: i itself and,
+-- when no node it follows is taken, the cheapest owned chain to one (the
+-- first on a tie). nil when no owned chain leads to it. A node follows
+-- only earlier nodes, so a chain never repeats one.
+local function chain(spec, c, nodes, i)
+  local node = spec.nodes[i]
+  if Int.hasBit(nodes, node.bit) then return 0, 0 end
+  if not Progress.owns(spec, c, i) then return nil end
+  if afterMet(spec, nodes, i) then return node.bit, node.cost end
+  local bits, cost
+  for k = 1, node.afterN do
+    local b, n = chain(spec, c, nodes, node.after[k])
+    if b and (not cost or n < cost) then bits, cost = b, n end
+  end
+  if not bits then return nil end
+  return bits + node.bit, cost + node.cost
+end
+
+-- The header of a new run at keystone level. Nodes: the chosen ultimate's
+-- node, then the placeable's, then the rest in tree order, each with the
+-- chain it needs while the whole fits the level's class-point cap. The
+-- ultimate: the chosen one when its node is taken, else the first taken
+-- node's. Keep ranks, in order, while they fit the Keep cap.
 function Progress.header(spec, p, class, level, seed)
   local c = Progress.class(p, class)
   local nodes, cost = 0, 0
   local cap = spec.pointsPerLevel * level
-  for i = 1, spec.nodeN do
-    local node = spec.nodes[i]
-    if Progress.owns(spec, c, i) and afterMet(spec, nodes, i)
-      and (spec.pointsPerLevel == 0 or cost + node.cost <= cap) then
-      nodes = nodes + node.bit
-      cost = cost + node.cost
+  local function take(i)
+    local bits, n = chain(spec, c, nodes, i)
+    if bits and bits > 0 and (spec.pointsPerLevel == 0 or cost + n <= cap) then
+      nodes = nodes + bits
+      cost = cost + n
     end
   end
-  local ult = 0
   local u = spec.nodeIndex[c.ult]
+  if u and spec.nodes[u].ultimate > 0 then take(u) end
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].placeable == 1 then take(i) end
+  end
+  for i = 1, spec.nodeN do take(i) end
+  local ult = 0
   if u and spec.nodes[u].ultimate > 0 and Int.hasBit(nodes, spec.nodes[u].bit) then ult = c.ult end
+  for i = 1, spec.nodeN do
+    local node = spec.nodes[i]
+    if ult == 0 and node.ultimate > 0 and Int.hasBit(nodes, node.bit) then ult = node.id end
+  end
   local _, _, top = Progress.keepPoints(spec, p)
   local keepCap = spec.pointsPerLevel * (top > level and top or level)
   local keep, used = {}, 0

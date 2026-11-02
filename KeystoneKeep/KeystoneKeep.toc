@@ -40,5 +40,6 @@ Content\Shaman.lua
 Locales\enUS.lua
 UI\Board.lua
 UI\Driver.lua
+UI\Panels.lua
 UI\Window.lua
 UI\Main.lua

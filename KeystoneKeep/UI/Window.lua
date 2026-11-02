@@ -1,14 +1,16 @@
 local addonName, ns = ...
 
 -- The game window: title bar, letterboxed arena, HUD line and the overlay
--- that holds the pause menu, the end screen and the main menu. Strata LOW so
--- Blizzard's panels and dialogs draw above it; keyboard input is never
--- enabled, so typing, casting and Escape keep their usual jobs.
+-- that holds the pause menu, the end screen and the panels (run setup, the
+-- class tree, The Keep, the draft). Strata LOW so Blizzard's panels and
+-- dialogs draw above it; keyboard input is never enabled, so typing,
+-- casting and Escape keep their usual jobs. A left click on the board drops
+-- the placeable.
 
 local Window = {}
 ns.Window = Window
 
-local floor, min, max = math.floor, math.min, math.max
+local floor, min, max, ceil = math.floor, math.min, math.max, math.ceil
 
 local TITLE_H = 22
 local HUD_H = 30
@@ -29,9 +31,12 @@ local frame, area, board, overlay
 local titleText, pauseButton
 local overlayTitle, overlayHint
 local overlayButtons = {}
-local hpBack, hpFill, hpText, statusText
+local hpBack, hpFill, hpText, statusText, ultButton
 
 Window.mainMenu = false
+-- The menu panel shown while the main menu is open: "setup", "tree" or
+-- "keep"; nil means "setup".
+Window.screen = nil
 
 local function round(v)
 	return floor(v + 0.5)
@@ -125,6 +130,8 @@ local function layoutBoard()
 	local w, h = area:GetWidth(), area:GetHeight()
 	local side = max(1, min(w, h))
 	board:SetSize(side, side)
+	ns.Panels.layout(w, h)
+	hpBack:SetWidth(max(50, min(110, floor(frame:GetWidth() * 0.3))))
 	ns.Driver.markDirty()
 end
 
@@ -179,9 +186,20 @@ local function buildHud()
 	hpText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	hpText:SetPoint("CENTER", hpBack, "CENTER", 0, 0)
 
+	ultButton = makeButton(frame, 112)
+	ultButton:SetHeight(HUD_H - 10)
+	ultButton:SetNormalFontObject("GameFontNormalSmall")
+	ultButton:SetHighlightFontObject("GameFontHighlightSmall")
+	ultButton:SetDisabledFontObject("GameFontDisableSmall")
+	ultButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, PAD + 1)
+	ultButton:SetScript("OnClick", function()
+		Window.fireUltimate()
+	end)
+	ultButton:Hide()
+
 	statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	statusText:SetPoint("LEFT", hpBack, "RIGHT", 8, 0)
-	statusText:SetPoint("RIGHT", frame, "RIGHT", -22, 0)
+	statusText:SetPoint("RIGHT", ultButton, "LEFT", -4, 0)
 	statusText:SetJustifyH("LEFT")
 	statusText:SetWordWrap(false)
 
@@ -226,6 +244,7 @@ local function buildOverlay()
 		end)
 		overlayButtons[i] = b
 	end
+	ns.Panels.create(overlay)
 end
 
 local function setButton(i, text, action, enabled)
@@ -248,18 +267,71 @@ local function restart()
 	ns.Main.restart()
 end
 
+local function nextLevel()
+	ns.Main.nextLevel()
+end
+
 local function showMainMenu()
 	Window.mainMenu = true
+	Window.screen = nil
 	ns.Driver.pause("user")
-end
-
-local function newRun()
-	ns.Main.newRun()
-end
-
-local function back()
-	Window.mainMenu = false
 	Window.refresh()
+end
+
+local function showTree()
+	Window.mainMenu = true
+	Window.screen = "tree"
+	ns.Driver.pause("user")
+	Window.refresh()
+end
+
+-- Leaves the main menu for the run in progress.
+function Window.back()
+	Window.mainMenu = false
+	Window.screen = nil
+	Window.refresh()
+end
+
+-- The tower's row of ability spec a, or 0 when the run does not own it.
+local function rowOf(world, a)
+	if a == 0 then
+		return 0
+	end
+	return ns.Sim.Trigger.rowOf(world, a)
+end
+
+-- Whether the run takes input now: running, unpaused and no draft open.
+local function live(world)
+	return world ~= nil and world.status == "running" and not ns.Driver.isPaused() and world.draft.open == 0
+end
+
+function Window.fireUltimate()
+	local world = ns.Driver.getWorld()
+	if not live(world) then
+		return
+	end
+	local r = rowOf(world, world.cache.ultimate)
+	if r > 0 and world.abl.state[r] == ns.Sim.World.ABL_ACTIVE then
+		ns.Sim.queueInput(world, "ult")
+	end
+end
+
+local function onBoardClick(_, mouseButton)
+	if mouseButton ~= "LeftButton" then
+		return
+	end
+	local world = ns.Driver.getWorld()
+	if not live(world) then
+		return
+	end
+	local r = rowOf(world, world.spec.tower.placeable)
+	if r == 0 or world.abl.acc[r] > 0 then
+		return
+	end
+	local x, y = ns.Board.cursorToArena(world)
+	if x then
+		ns.Sim.queueInput(world, "place", x, y)
+	end
 end
 
 function Window.create()
@@ -286,6 +358,8 @@ function Window.create()
 	area:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, HUD_H)
 	board = ns.Board.create(area)
 	board:SetPoint("CENTER", area, "CENTER", 0, 0)
+	board:EnableMouse(true)
+	board:SetScript("OnMouseDown", onBoardClick)
 	area:SetScript("OnSizeChanged", layoutBoard)
 
 	buildHud()
@@ -307,12 +381,30 @@ function Window.create()
 	return frame
 end
 
+local function showMenu(title, hint)
+	ns.Panels.hide()
+	overlayTitle:SetText(title)
+	overlayHint:SetText(hint)
+	overlayTitle:Show()
+	overlayHint:Show()
+	overlay:Show()
+end
+
+local function showPanel(name)
+	overlayTitle:Hide()
+	overlayHint:Hide()
+	for i = 1, #overlayButtons do
+		overlayButtons[i]:Hide()
+	end
+	overlay:Show()
+	ns.Panels.show(name)
+end
+
 function Window.refresh()
 	if not frame then
 		return
 	end
 	local L = ns.L
-	titleText:SetText(L.TITLE)
 	local world = ns.Driver.getWorld()
 	local Driver = ns.Driver
 	local running = world and world.status == "running"
@@ -321,40 +413,70 @@ function Window.refresh()
 	pauseButton:SetText(L.PAUSE)
 	pauseButton:SetEnabled((running and not Driver.isPaused() and not Window.mainMenu) and true or false)
 
-	local title, hint
 	if Window.mainMenu or not world then
-		title = L.TITLE
-		hint = world and "" or L.NO_RUN
-		setButton(1, L.NEW_RUN, newRun, ns.Main.simReady())
-		setButton(2, world and L.BACK, back)
-		setButton(3, nil)
+		showPanel(Window.screen or "setup")
 	elseif world.status == "faulted" then
-		title, hint = L.FAULTED, L.FAULT_HINT
 		setButton(1, L.RESTART, restart)
 		setButton(2, L.MAIN_MENU, showMainMenu)
 		setButton(3, nil)
+		showMenu(L.FAULTED, L.FAULT_HINT)
 	elseif world.status ~= "running" then
-		title = world.status == "won" and L.VICTORY or L.DEFEAT
-		hint = ""
-		setButton(1, L.RESTART, restart)
-		setButton(2, L.MAIN_MENU, showMainMenu)
-		setButton(3, nil)
+		if ns.Main.canAdvance(world) then
+			setButton(1, string.format(L.NEXT_LEVEL_FMT, world.header.keystone + 1), nextLevel)
+			setButton(2, L.RESTART, restart)
+		else
+			setButton(1, L.RESTART, restart)
+			setButton(2, L.TALENTS, showTree)
+		end
+		setButton(3, L.MAIN_MENU, showMainMenu)
+		showMenu(world.status == "won" and L.VICTORY or L.DEFEAT, ns.Main.endHint(world))
 	elseif Driver.pauses.user then
-		title = L.PAUSED
-		hint = inCombat and L.COMBAT_HINT or L.PAUSED_HINT
 		setButton(1, L.RESUME, resume, not inCombat)
 		setButton(2, L.RESTART, restart)
 		setButton(3, L.MAIN_MENU, showMainMenu)
-	end
-
-	if title then
-		overlayTitle:SetText(title)
-		overlayHint:SetText(hint)
-		overlay:Show()
+		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)
+	elseif world.draft.open == 1 then
+		showPanel("draft")
 	else
+		ns.Panels.hide()
 		overlay:Hide()
 	end
 	Window.updateHud()
+end
+
+-- The placeable's line: ready, or the seconds until it is; nil when the
+-- run does not own it.
+local function placeText(L, world)
+	local r = rowOf(world, world.spec.tower.placeable)
+	if r == 0 then
+		return nil
+	end
+	local name = L["PLACE_" .. world.header.class]
+	local acc = world.abl.acc[r]
+	if acc <= 0 then
+		return string.format(L.PLACE_READY_FMT, name)
+	end
+	local haste = max(1, world.cache.haste[r])
+	return string.format(L.PLACE_WAIT_FMT, name, ceil(acc / haste / (ns.Sim.TICK_RATE or 20)))
+end
+
+local function updateUltimate(L, world)
+	local u = world.cache.ultimate
+	if u == 0 then
+		ultButton:Hide()
+		return
+	end
+	local h = world.header
+	local name = h.ult > 0 and L["NODE_" .. h.class .. "_" .. h.ult] or L.ULTIMATE
+	local r = rowOf(world, u)
+	if r > 0 and world.abl.state[r] == ns.Sim.World.ABL_ACTIVE then
+		ultButton:SetText(name)
+		ultButton:SetEnabled(live(world))
+	else
+		ultButton:SetText(L.ULT_SPENT)
+		ultButton:Disable()
+	end
+	ultButton:Show()
 end
 
 function Window.updateHud()
@@ -364,10 +486,12 @@ function Window.updateHud()
 	local L = ns.L
 	local world = ns.Driver.getWorld()
 	if not world then
+		titleText:SetText(L.TITLE)
 		hpBack:Hide()
 		hpFill:Hide()
 		hpText:SetText("")
 		statusText:SetText("")
+		ultButton:Hide()
 		return
 	end
 	local ent, slot = world.ent, world.towerSlot
@@ -383,11 +507,14 @@ function Window.updateHud()
 	end
 	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
 
+	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, max(1, world.wave), world.spec.waveN))
+	updateUltimate(L, world)
+
 	local key = world.status
 	if key == "running" and ns.Driver.isPaused() then
 		key = "paused"
 	end
-	local text = string.format(L.STATUS_FMT, world.tick, L["STATUS_" .. key])
+	local text = key == "running" and placeText(L, world) or L["STATUS_" .. key]
 	if ns.Main.unranked then
 		text = text .. "   " .. L.UNRANKED
 	end

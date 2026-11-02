@@ -971,6 +971,11 @@ test("content hash: covers the sim data only, canonical and strict", function()
   for kind, v in pairs(ns.Content.visual) do
     check(Int.isInt(kind), "visual kind")
     for _, f in ipairs({ "r", "g", "b", "size" }) do check(Int.isInt(v[f]), "visual " .. f) end
+    for _, f in ipairs({ "fanX", "fanY" }) do check(v[f] == nil or Int.isInt(v[f]), "visual " .. f) end
+  end
+  for id, v in pairs(ns.Content.areaVisual) do
+    check(Int.isInt(id), "area visual id")
+    for _, f in ipairs({ "r", "g", "b" }) do check(Int.isInt(v[f]), "area visual " .. f) end
   end
 end)
 
@@ -4699,9 +4704,10 @@ test("progress: nodes are bought in order with points; respec refunds them; a ru
   local earned, spent = Progress.points(spec, p, "SHAMAN")
   eq(spent, 7, "every point spent")
   eq(earned, 7, "of seven")
-  -- Level 1 takes 4 points in tree order: nodes 1, 2 and 7; 12 and 16 wait.
+  -- Level 1 takes 4 points: the chosen ultimate's node 1, the placeable's
+  -- node 16, then node 7 in tree order; 2 and 12 wait.
   local h = Progress.header(spec, p, "SHAMAN", 1, 5)
-  eq(h.nodes, nodeBits(1, 2, 7), "level 1's nodes")
+  eq(h.nodes, nodeBits(1, 7, 16), "level 1's nodes")
   eq(h.ult, 1, "the chosen ultimate")
   eq(h.seed * 1000 + h.keystone, 5001, "seed and level")
   eq(h.class, "SHAMAN", "class")
@@ -4710,7 +4716,10 @@ test("progress: nodes are bought in order with points; respec refunds them; a ru
   check(not Progress.chooseUltimate(spec, p, "SHAMAN", 2), "a node with no ultimate")
   check(not Progress.chooseUltimate(spec, p, "SHAMAN", 40), "an unknown node")
   check(Progress.chooseUltimate(spec, p, "SHAMAN", 12), "Call of the Elements")
-  eq(Progress.header(spec, p, "SHAMAN", 1, 5).ult, 0, "an ultimate left out at level 1 is none")
+  h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  eq(h.ult, 12, "the chosen ultimate goes first at level 1")
+  eq(h.nodes, nodeBits(1, 12, 16), "with the placeable, then node 1")
+  check(Sim.newRun(h), "that header runs")
   eq(Progress.header(spec, p, "SHAMAN", 2, 5).ult, 12, "and the choice at level 2")
   Progress.respec(p, "SHAMAN")
   eq(p.classes.SHAMAN.nodes, 0, "respec refunds every node")
@@ -4726,6 +4735,45 @@ test("progress: nodes are bought in order with points; respec refunds them; a ru
   for i = 1, 4 do check(Progress.buy(cheap, q, "SHAMAN", i), "node " .. i) end
   eq(Progress.header(cheap, q, "SHAMAN", 1, 5).nodes, nodeBits(1, 2), "node 4 waits for node 3")
   eq(Progress.header(cheap, q, "SHAMAN", 4, 5).nodes, nodeBits(1, 2, 3, 4), "level 4 takes all four")
+  -- A chosen ultimate the level cannot afford gives way to one it takes.
+  c = deepCopy(ns.Content.shaman)
+  c.tree[12].cost = 10
+  local dear = Sim.compile(c)
+  q = Progress.load(nil)
+  Progress.grant(q, "SHAMAN", 11)
+  check(Progress.buy(dear, q, "SHAMAN", 12) and Progress.buy(dear, q, "SHAMAN", 1), "nodes 12 and 1")
+  eq(q.classes.SHAMAN.ult, 12, "12 is the choice")
+  h = Progress.header(dear, q, "SHAMAN", 1, 5)
+  eq(h.nodes * 100 + h.ult, nodeBits(1) * 100 + 1, "level 1 takes node 1 and its ultimate")
+  h = Progress.header(dear, q, "SHAMAN", 3, 5)
+  eq(h.nodes * 100 + h.ult, nodeBits(1, 12) * 100 + 12, "level 3 takes the choice")
+  -- A taken node brings the chain it follows: with no choice, the
+  -- placeable comes first with node 1 before it, so node 2 waits.
+  q = Progress.load(nil)
+  Progress.grant(q, "SHAMAN", 6)
+  for _, i in ipairs({ 1, 2, 7, 16 }) do check(Progress.buy(spec, q, "SHAMAN", i), "node " .. i) end
+  q.classes.SHAMAN.ult = 0
+  h = Progress.header(spec, q, "SHAMAN", 1, 5)
+  eq(h.nodes * 100 + h.ult, nodeBits(1, 7, 16) * 100 + 1, "the placeable's chain first, then node 7")
+end)
+
+test("progress: a claim during the draft after a wave counts that wave survived", function()
+  local w = Sim.newRun({ seed = 9, keystone = 1, class = "SHAMAN" })
+  eq(Progress.waveOf(w), 0, "the starter draft: wave 0")
+  check(Sim.queueInput(w, "pick", 1), "starter")
+  local guard = 0
+  while not (w.draft.open == 1 and w.draft.n == 5) and w.status == "running" and guard < 20000 do
+    if w.draft.open == 1 then check(Sim.queueInput(w, "pick", 1), "pick") end
+    Sim.step(w)
+    guard = guard + 1
+  end
+  eq(w.draft.n * 100 + w.wave, 505, "the draft after wave 5, wave 5 in progress")
+  eq(Progress.waveOf(w), 6, "counts as wave 6")
+  local p = Progress.load(nil)
+  eq(Progress.claim(p, "SHAMAN", 1, Progress.waveOf(w), false), 1, "pays the wave-5 milestone")
+  check(Sim.queueInput(w, "pick", 1), "pick")
+  Sim.step(w)
+  eq(w.draft.open * 100 + Progress.waveOf(w), 6, "after the pick, wave 6 in progress")
 end)
 
 test("progress: the Keep spends every class's points within a cap set by the levels reached", function()
