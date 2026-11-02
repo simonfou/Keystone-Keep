@@ -17,7 +17,8 @@ Sim.World = World
 World.MAX_ENT = 1024
 World.EVENT_CAP = 4096
 World.STATUS_SLOTS = 6
-World.ABL_MAX = 64
+-- Ability rows; the tower's kit and cards take at most half of them.
+World.ABL_MAX = 128
 World.MOD_MAX = 128
 World.BUF_MAX = 16
 World.CTR_MAX = 8

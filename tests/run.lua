@@ -3070,6 +3070,97 @@ test("draft: a drafted run is deterministic and restores exactly, drafts open or
   check(ok, "restored world differs: " .. tostring(where))
 end)
 
+test("content: the tower takes up to 64 of 128 rows; tags and marks run to bit 2^29", function()
+  eq(World.ABL_MAX, 128, "ability rows")
+  -- fxCards plus n passive talents of one ability each.
+  local function withRows(n)
+    local c = fxCards()
+    for i = 1, n do
+      c.abilities[#c.abilities + 1] = { id = 200 + i, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
+        school = D.NATURE, power = 100, sel = { NEAREST } }
+      c.cards[#c.cards + 1] = { id = 9100 + i, kind = D.CARD_TALENT, icon = 9100 + i, abilities = { 200 + i } }
+    end
+    return c
+  end
+  local base = Sim.compile(fxCards()).towerRows
+  check(base > 0 and base < 64, "base rows: " .. base)
+  eq(Sim.compile(withRows(64 - base)).towerRows, 64, "64 tower rows compile")
+  local ok, err = pcall(Sim.compile, withRows(65 - base))
+  check(not ok and err == "too many tower abilities", "65 tower rows: " .. tostring(err))
+  -- With 64 tower rows taken, allies still get the other 64.
+  local full = withRows(64 - base)
+  full.cards[1].starter, full.tower.hp = 1, 100000
+  ns.Content.sets.FXROWS = full
+  local okRun, w = pcall(Sim.newRun, { seed = 3, keystone = 1, class = "FXROWS" })
+  ns.Content.sets.FXROWS = nil
+  check(okRun, tostring(w))
+  eq(w.spec.towerRows, 64, "tower rows")
+  local used, mine = 0, 0
+  for r = 1, w.abl.n do
+    if w.abl.state[r] ~= 0 then
+      used = used + 1
+      if w.abl.owner[r] == w.towerSlot then mine = mine + 1 end
+    end
+  end
+  local s = World.spawnAlly(w, D.ROLE_WARD, 25, 0, 0, World.SUB, 100)
+  local n = 0
+  while Sim.Abil.add(w, w.spec.abilityIndex[37], s, 1) > 0 do n = n + 1 end
+  -- Every row but those the tower's kit and cards may still need.
+  eq(n, World.ABL_MAX - used - (64 - mine), "ally rows")
+  check(n > 32, "allies get more than the old half: " .. n)
+
+  local TOP, ALL = D.BIT_TOP, D.BITS_MAX
+  eq(TOP, 2 ^ 29, "the top bit")
+  eq(ALL, 2 ^ 30 - 1, "every bit")
+  eq(D.TAG_LOCAL, 2 ^ 12, "the first class-local tag")
+  eq(D.MARK_LOCAL_MAX, 2 ^ 18 - 1, "class-local marks")
+  local shared = { "HELD", "STUNNED", "FROZEN", "LOW", "CASTING", "MELEE", "BOSS", "WALKING", "CASTER",
+    "UNDEAD", "DEMON", "UNHOLY" }
+  for i, name in ipairs(shared) do eq(D["MARK_" .. name], 2 ^ (30 - i), "MARK_" .. name) end
+  local function compiles(edit)
+    local c = fxCards()
+    edit(c)
+    return pcall(Sim.compile, c)
+  end
+  local function rejected(edit, what)
+    local okc, e = compiles(edit)
+    check(not okc, what .. ": accepted")
+    return e
+  end
+  -- The top bit, as a tag and as every kind of filter.
+  local okc, spec = compiles(function(c)
+    c.abilities[1].tags = D.TAG_SPELL + TOP
+    c.abilities[1].vsMark = TOP
+    c.tower.mods = { { stat = D.M_DAMAGE, tag = TOP, value = 100 } }
+    c.statuses[1].mark = D.MARK_LOCAL_MAX
+    c.cards[1].needs = TOP
+  end)
+  check(okc, "bit 2^29 accepted: " .. tostring(spec))
+  eq(spec.abilities[1].tags, D.TAG_SPELL + TOP, "ability tags")
+  eq(spec.abilities[1].vsMark, TOP, "vsMark")
+  eq(spec.tower.mods[1].tag, TOP, "modifier tag")
+  check(Int.hasBit(spec.tower.tags, TOP), "the kit's tags keep bit 2^29")
+  -- A card's tags are those of its abilities, the top bit included.
+  okc, spec = compiles(function(c) c.abilities[2].tags = D.TAG_SPELL + TOP end)
+  check(okc, tostring(spec))
+  check(Int.hasBit(spec.cards[spec.cardIndex[CARD.CL]].tags, TOP), "a card's tags keep bit 2^29")
+  okc = compiles(function(c)
+    c.abilities[2].sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = TOP } }
+  end)
+  check(okc, "a mark stage on bit 2^29")
+  rejected(function(c) c.abilities[1].tags = ALL + 1 end, "tags of 2^30")
+  rejected(function(c) c.abilities[1].vsMark = 2 * TOP end, "vsMark of 2^30")
+  rejected(function(c) c.tower.mods = { { stat = D.M_DAMAGE, tag = 2 * TOP, value = 100 } } end, "a tag of 2^30")
+  rejected(function(c) c.cards[1].needs = 2 * TOP end, "a need of 2^30")
+  rejected(function(c)
+    c.abilities[2].sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = 2 * TOP } }
+  end, "a mark stage of 2^30")
+  eq(rejected(function(c) c.statuses[1].mark = D.MARK_UNHOLY end, "a status with a shared mark"),
+    "content field mark out of range", "statuses carry class-local marks only")
+  eq(rejected(function(c) c.abilities[1].vsMark = D.MARK_STUNNED + 1 end, "two bits"), "vsMark must be a single bit",
+    "a filter names one bit")
+end)
+
 test("content: compile rejects cards that cannot work", function()
   local function rejects(edit, msg)
     local c = fxCards()
@@ -3097,7 +3188,7 @@ test("content: compile rejects cards that cannot work", function()
     for w = 9, 126 do c.waves[w] = { at = w * 200, groups = {} } end
   end, "too many waves")
   rejects(function(c)
-    for i = 1, 22 do
+    for i = 1, World.ABL_MAX / 2 do
       c.abilities[#c.abilities + 1] = { id = 200 + i, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
         school = D.NATURE, power = 100, sel = { NEAREST } }
       c.cards[#c.cards + 1] = { id = 9100 + i, kind = D.CARD_TALENT, icon = 9100 + i, abilities = { 200 + i } }
@@ -4309,6 +4400,314 @@ test("shaman: a tough run is deterministic and restores exactly, Call of the Ele
     end
     check(restores >= 30, class .. ": restores: " .. restores)
   end
+end)
+
+-- The Shaman tree set with every id but the cards' moved into the block of
+-- a class numbered 9, the way a class numbers its own ids: abilities
+-- +1..399, statuses +400, buffs +450 (the shared buff keeps its id),
+-- counters +500, wards +600, pets +700, kinds +800 (the roster keeps its
+-- kinds). Returns the set and the map from its ability ids back to the
+-- Shaman's.
+local SPARSE = 9000
+local function sparseShaman()
+  local c = shamanTree()
+  local shared = ns.Content.shared
+  local back = {}
+  local function ab(id)
+    if not id or id == 0 then return id end
+    back[SPARSE + id] = id
+    return SPARSE + id
+  end
+  local function st(id) if id and id ~= 0 then return SPARSE + 400 + id end return id end
+  local function bf(id)
+    if not id or id == 0 or id == shared.buffs[1].id then return id end
+    return SPARSE + 450 + id
+  end
+  local function ct(id) if id and id ~= 0 then return SPARSE + 500 + id end return id end
+  local function wd(id) if id and id ~= 0 then return SPARSE + 600 + id - 100 end return id end
+  local function pt(id) if id and id ~= 0 then return SPARSE + 700 + id - 200 end return id end
+  local function kd(k) if k < 40 then return SPARSE + 800 + k end return k end
+  local function list(t, f) for i = 1, #(t or {}) do t[i] = f(t[i]) end end
+  local function trig(g)
+    g.ability, g.status, g.buff = ab(g.ability), st(g.status), bf(g.buff)
+    local e = g.effect
+    if e == D.EFF_EXTRA or e == D.EFF_RESET or e == D.EFF_LATER then g.a = ab(g.a)
+    elseif e == D.EFF_COUNTER then g.a, g.c = ct(g.a), ab(g.c)
+    elseif e == D.EFF_BUFF then g.a = bf(g.a)
+    elseif e == D.EFF_ZAP then g.a, g.b = ct(g.a), ab(g.b) end
+  end
+  local function trigs(t) for _, g in ipairs(t or {}) do trig(g) end end
+  for _, a in ipairs(c.abilities) do
+    a.id, a.buff, a.ward, a.pet, a.rankOf, a.status = ab(a.id), bf(a.buff), wd(a.ward), pt(a.pet), ab(a.rankOf),
+      st(a.status)
+    for _, stage in ipairs(a.sel or {}) do
+      if stage.filter == D.F_LACKS then stage.param = st(stage.param) end
+    end
+  end
+  for _, x in ipairs(c.statuses) do x.id = st(x.id) end
+  for _, x in ipairs(c.buffs) do x.id, x.endAbility = bf(x.id), ab(x.endAbility) end
+  for _, x in ipairs(c.counters) do x.id = ct(x.id) end
+  for _, x in ipairs(c.wards) do
+    x.id, x.kind = wd(x.id), kd(x.kind)
+    list(x.abilities, ab)
+    trigs(x.triggers)
+  end
+  for _, x in ipairs(c.pets) do
+    x.id, x.kind = pt(x.id), kd(x.kind)
+    list(x.abilities, ab)
+  end
+  local t = c.tower
+  t.kind, t.placeable, t.ultimate = kd(t.kind), ab(t.placeable), ab(t.ultimate)
+  list(t.abilities, ab)
+  list(t.totems, wd)
+  trigs(t.triggers)
+  for _, x in ipairs(c.cards) do
+    x.ward, x.onWard = wd(x.ward), wd(x.onWard)
+    list(x.abilities, ab)
+    trigs(x.triggers)
+  end
+  for _, x in ipairs(c.tree) do
+    x.ultimate, x.onWard = ab(x.ultimate), wd(x.onWard)
+    list(x.abilities, ab)
+    trigs(x.triggers)
+  end
+  return c, back
+end
+local SPARSE_BACK
+ns.Content.sets.SHAMANSPARSE, SPARSE_BACK = sparseShaman()
+
+test("ids: a class's ids anywhere in its block run the same as small ones", function()
+  local c = ns.Content.sets.SHAMANSPARSE
+  check(c.abilities[1].id > SPARSE and c.wards[1].kind > SPARSE + 800, "the ids moved")
+  check(Sim.contentHash(c) ~= Sim.contentHash(ns.Content.sets.SHAMANTREE), "another content")
+  local function make(class)
+    return Sim.newRun({ seed = 5, keystone = 1, class = class, nodes = 2 ^ 16 - 1, ult = 12, keep = { 5, 5 } })
+  end
+  -- What a run does, with the sparse ability and kind ids read back as
+  -- the small ones.
+  local function trace(class, snapAt)
+    local out, snap = {}, nil
+    local w = shamanRun(make(class), 2600, function(v)
+      local function from(id, lo, hi)
+        if id and id > SPARSE + lo and id < SPARSE + hi then return id - SPARSE - lo end
+        return id
+      end
+      Sim.drainEvents(v, function(kind, a, b, x, y, val)
+        if kind == "shot" or kind == "arc" or kind == "interrupt" then val = SPARSE_BACK[val] or val end
+        if kind == "area" then b = SPARSE_BACK[b] or b end
+        if kind == "death" or kind == "spawn" or kind == "expire" then b = from(b, 800, 1000) end
+        if kind == "status" then b = from(b, 400, 450) end
+        if kind == "buff" then a = from(a, 450, 500) end
+        out[#out + 1] = table.concat({ kind, tostring(a), tostring(b), tostring(x), tostring(y), tostring(val) }, ":")
+      end)
+      if v.tick == snapAt then snap = Sim.snapshot(v) end
+    end)
+    local e = w.ent
+    out[#out + 1] = table.concat({ w.status, w.tick, e.hp[w.towerSlot], w.enemyCount, w.abl.n }, ":")
+    for i = 1, w.rng.n * 6 do out[#out + 1] = tostring(w.rng.s[i]) end
+    return out, w, snap
+  end
+  local dense = trace("SHAMANTREE")
+  local sparse, w, snap = trace("SHAMANSPARSE", 1300)
+  check(#dense > 2000, "events: " .. #dense)
+  eq(#sparse, #dense, "event count")
+  for i = 1, #dense do eq(sparse[i], dense[i], "event " .. i) end
+  -- A snapshot of the sparse run restores and continues to the same end.
+  local back = assert(Sim.restore(snap))
+  eq(Sim.snapshot(back), snap, "re-snapshot")
+  shamanRun(back, 2600, function(v) Sim.drainEvents(v, function() end) end)
+  eq(Sim.hash(back), Sim.hash(w), "the restored run ends the same")
+end)
+
+-- Each class but the Shaman numbers its ids in its own block of 1000:
+-- class k's ids lie in k * 1000 + 1 .. k * 1000 + 999 (docs/classes.md).
+local CLASS_BLOCK = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, MAGE = 7, WARLOCK = 8, DRUID = 9 }
+local BLOCK_RANGES = {
+  ability = { 1, 399 }, status = { 400, 449 }, buff = { 450, 499 }, counter = { 500, 549 },
+  ward = { 600, 699 }, pet = { 700, 799 }, kind = { 800, 999 },
+}
+local ROSTER_KINDS = { 40, 99 }
+
+-- What breaks the rules that let class sets live side by side, for
+-- entries { class, content, block } (block nil: the Shaman's own ids). A
+-- card id, an ability id or a tower, ward or pet kind belongs to one class
+-- (kind 1, the shared tower, excepted; the neutral cards and the shared
+-- buffs are the shared tables themselves); no class kind is in the
+-- roster's range; every set runs on the shared roster; a class's own ids
+-- stay in its block.
+local function classSetProblems(entries)
+  local shared = ns.Content.shared
+  local problems = {}
+  local function bad(msg) problems[#problems + 1] = msg end
+  local sharedTable, neutralId = {}, {}
+  for _, c in ipairs(shared.cards) do
+    sharedTable[c] = true
+    neutralId[c.id] = true
+  end
+  for _, b in ipairs(shared.buffs) do sharedTable[b] = true end
+  local cardOf, abilityOf, kindOf = {}, {}, {}
+  for _, e in ipairs(entries) do
+    local c, class, k = e.content, e.class, e.block
+    local function inBlock(id, what)
+      local r = BLOCK_RANGES[what]
+      if k and (id < k * 1000 + r[1] or id > k * 1000 + r[2]) then
+        bad(("%s: %s %.0f outside its block"):format(class, what, id))
+      end
+    end
+    local function once(map, id, what)
+      if map[id] and map[id] ~= class then bad(("%s %.0f in %s and %s"):format(what, id, map[id], class)) end
+      map[id] = class
+    end
+    if c.enemies ~= shared.enemies then bad(class .. ": a roster of its own") end
+    for _, card in ipairs(c.cards or {}) do
+      if not sharedTable[card] then
+        if neutralId[card.id] then bad(("%s: card %.0f is a neutral card's id"):format(class, card.id)) end
+        once(cardOf, card.id, "card")
+      end
+    end
+    for _, a in ipairs(c.abilities or {}) do
+      once(abilityOf, a.id, "ability")
+      inBlock(a.id, "ability")
+    end
+    for _, x in ipairs(c.statuses or {}) do inBlock(x.id, "status") end
+    for _, x in ipairs(c.buffs or {}) do
+      if not sharedTable[x] then inBlock(x.id, "buff") end
+    end
+    for _, x in ipairs(c.counters or {}) do inBlock(x.id, "counter") end
+    local kinds = {}
+    if c.tower.kind ~= 1 then kinds[#kinds + 1] = c.tower.kind end
+    for _, x in ipairs(c.wards or {}) do
+      inBlock(x.id, "ward")
+      kinds[#kinds + 1] = x.kind
+    end
+    for _, x in ipairs(c.pets or {}) do
+      inBlock(x.id, "pet")
+      kinds[#kinds + 1] = x.kind
+    end
+    for _, kind in ipairs(kinds) do
+      if kind >= ROSTER_KINDS[1] and kind <= ROSTER_KINDS[2] then
+        bad(("%s: kind %.0f in the roster's range"):format(class, kind))
+      end
+      once(kindOf, kind, "kind")
+      inBlock(kind, "kind")
+    end
+  end
+  return problems
+end
+
+-- Locale keys assigned more than once, across the locale files the TOC
+-- lists or within one; sources is a list of { name, text }.
+local function localeDuplicates(sources)
+  local seen, dups = {}, {}
+  for _, src in ipairs(sources) do
+    for line in (src.text .. "\n"):gmatch("([^\n]*)\n") do
+      local key = line:match("^%s*L%.([%w_]+)%s*=") or line:match("^%s*L%[%s*[\"']([^\"']+)[\"']%s*%]%s*=")
+      if key then
+        if seen[key] then dups[#dups + 1] = key .. " in " .. seen[key] .. " and " .. src.name end
+        seen[key] = src.name
+      end
+    end
+  end
+  return dups
+end
+
+local function localeSources()
+  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
+  local toc = f:read("*a")
+  f:close()
+  local out = {}
+  for _, rel in ipairs(Lint.addonFiles(toc)) do
+    if rel:match("^Locales/") then
+      local lf = assert(io.open(root .. "/KeystoneKeep/" .. rel, "rb"))
+      out[#out + 1] = { name = rel, text = lf:read("*a") }
+      lf:close()
+    end
+  end
+  return out
+end
+
+test("ids: card ids, ability ids, kinds and locale keys belong to one class", function()
+  local Content = ns.Content
+  -- The block map covers every class but the Shaman, once each.
+  local listed, blocks, n = {}, {}, 0
+  for _, class in ipairs(Content.classes) do listed[class] = true end
+  for class, k in pairs(CLASS_BLOCK) do
+    check(listed[class], class .. " is a class")
+    check(not blocks[k], "block " .. k .. " taken twice")
+    blocks[k] = true
+    n = n + 1
+  end
+  eq(n, #Content.classes - 1, "every class but the Shaman has a block")
+  check(not CLASS_BLOCK.SHAMAN, "the Shaman keeps its ids")
+
+  local real = {}
+  for _, class in ipairs(Content.classes) do
+    if Content.sets[class] then real[#real + 1] = { class = class, content = Content.sets[class], block = CLASS_BLOCK[class] } end
+  end
+  check(#real >= 1, "class sets")
+  local problems = classSetProblems(real)
+  check(#problems == 0, table.concat(problems, "; "))
+  local sources = localeSources()
+  check(#sources >= 1, "locale files")
+  local dups = localeDuplicates(sources)
+  check(#dups == 0, "locale keys set twice: " .. table.concat(dups, ", "))
+
+  -- The checks themselves, on the Shaman moved into block 9, with the
+  -- shared roster, neutral cards and buff its copy lost.
+  local shared = Content.shared
+  local function asClass(c)
+    c = deepCopy(c)
+    c.enemies = shared.enemies
+    local nc, nb = #shared.cards, #shared.buffs
+    for i = 1, nc do c.cards[#c.cards - nc + i] = shared.cards[i] end
+    for i = 1, nb do c.buffs[#c.buffs - nb + i] = shared.buffs[i] end
+    return c
+  end
+  local sparse = asClass(ns.Content.sets.SHAMANSPARSE)
+  local function has(list, text)
+    for _, p in ipairs(list) do
+      if p:find(text, 1, true) then return true end
+    end
+    return false
+  end
+  eq(#classSetProblems({ { class = "DRUID", content = sparse, block = 9 } }), 0, "the moved set fits block 9")
+  local wrong = classSetProblems({ { class = "WARRIOR", content = sparse, block = 1 } })
+  for _, what in ipairs({ "ability 9001", "status 9401", "buff 9451", "counter 9501", "ward 9601", "pet 9701",
+    "kind 9801" }) do
+    check(has(wrong, "WARRIOR: " .. what .. " outside its block"), what .. " outside block 1")
+  end
+  check(not has(wrong, "buff 6 "), "the shared buff is no class's")
+  local both = classSetProblems({ { class = "SHAMAN", content = ns.Content.shaman },
+    { class = "DRUID", content = sparse, block = 9 } })
+  check(has(both, "card 421 in SHAMAN and DRUID"), "a card id in two classes")
+  check(not has(both, "card 22817"), "the neutral cards are everyone's")
+  check(not has(both, "ability "), "the moved abilities are the Druid's own")
+  local twin = asClass(sparse)
+  twin.cards = {}
+  local twins = classSetProblems({ { class = "DRUID", content = sparse, block = 9 },
+    { class = "MAGE", content = twin, block = 9 } })
+  check(has(twins, "ability 9001 in DRUID and MAGE"), "an ability id in two classes")
+  check(has(twins, "kind 9820 in DRUID and MAGE"), "a ward kind in two classes")
+  -- Kind 1, the shared tower, is everyone's.
+  local t1, t2 = asClass(sparse), asClass(sparse)
+  t2.cards, t2.abilities, t2.wards, t2.pets = {}, {}, {}, {}
+  t1.tower.kind, t2.tower.kind = 1, 1
+  eq(#classSetProblems({ { class = "DRUID", content = t1, block = 9 }, { class = "MAGE", content = t2, block = 9 } }),
+    0, "two classes on the shared tower")
+  twin = asClass(sparse)
+  twin.wards[1].kind = 45
+  twin.cards[#twin.cards + 1] = { id = 22817, kind = D.CARD_STAT, icon = 1 }
+  local own = deepCopy(sparse)
+  local odd = classSetProblems({ { class = "DRUID", content = twin, block = 9 },
+    { class = "MAGE", content = own, block = 7 } })
+  check(has(odd, "DRUID: kind 45 in the roster's range"), "a kind in the roster's range")
+  check(has(odd, "DRUID: card 22817 is a neutral card's id"), "a neutral card's id")
+  check(has(odd, "MAGE: a roster of its own"), "a roster of its own")
+  local d = localeDuplicates({ { name = "a", text = "L.CARD_1 = \"x\"\nL.CARD_2 = \"y\"" },
+    { name = "b", text = "L[\"CARD_2\"] = \"z\"\n  L.CARD_3 = \"w\"\nL.CARD_3 = \"v\"" } })
+  eq(#d, 2, "duplicates found: " .. table.concat(d, ", "))
+  eq(d[1], "CARD_2 in a and b", "across files")
+  eq(d[2], "CARD_3 in b and b", "within a file")
 end)
 
 ---------------------------------------------------------------------------

@@ -411,8 +411,10 @@ The compiler rejects content that could never work or would break the
 invariants:
 
 - A tag filter (modifier tag, trigger tag, `consumeTag`), a Mark stage's
-  parameter and `vsMark` each name a single bit. A Lacks stage names a
-  status and a Mark stage names a mark.
+  parameter and `vsMark` each name a single bit, 2^0 to 2^29; a `tags`
+  field is below 2^30. A status carries class-local marks only (below
+  2^18). A Lacks stage names a status and a Mark stage names a mark (see
+  [classes.md](classes.md#tags-and-marks)).
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
@@ -459,7 +461,7 @@ invariants:
 - `needsCard` and `chanceOf` name another card. A chance boost needs a
   value and a card with triggers. `maxRank` is 1 to 4.
 - The tower's kit and every card's abilities but those added to a ward
-  fill at most half the 64 ability rows.
+  fill at most half the 128 ability rows.
 - With cards, each wave starts after the one before (a draft sits between
   them). At most 125 waves, so every wave has its random streams.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
@@ -641,6 +643,11 @@ draft and its offers, the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
 the grid and scratch lists) are rebuilt on restore and never hashed.
+
+The header names the run's class and the hash of its content. Restore
+reads the class first and compiles that class's set only; the snapshot
+resumes on it while the set's hash still matches, and is rejected when
+the class has no set or its content changed.
 
 Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the

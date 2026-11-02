@@ -93,7 +93,7 @@ local function compileStatus(t)
     rankBp = opt(t, "rankBp", 0, 100000, 3500),
     duration = need(t, "duration", 1, Defs.MAX_TICKS),
     school = opt(t, "school", 0, 7, 0),
-    mark = opt(t, "mark", 0, 1048576, 0),
+    mark = opt(t, "mark", 0, Defs.MARK_LOCAL_MAX, 0),
     charges = opt(t, "charges", 0, 100, 0),
   }
   if p.charges > 0 and (p.period > 0 or p.power > 0) then error("a status with charges deals no damage", 0) end
@@ -144,7 +144,7 @@ local function compileAbility(spec, t)
     range = opt(t, "range", 0, 140, 0) * SUB,
     minRange = opt(t, "minRange", 0, 140, 0) * SUB,
     school = need(t, "school", 1, 7),
-    tags = opt(t, "tags", 0, 1048575, 0),
+    tags = opt(t, "tags", 0, Defs.BITS_MAX, 0),
     power = opt(t, "power", 0, 1000000, 0),
     rankBp = opt(t, "rankBp", 0, 100000, 3500),
     status = statusIndex(spec, opt(t, "status", 0, MAX_ID, 0)),
@@ -157,7 +157,7 @@ local function compileAbility(spec, t)
     falloff = opt(t, "falloff", 0, 10000, 0),
     radius = opt(t, "radius", 0, 140, 0) * SUB,
     cap = opt(t, "cap", 1, World.MAX_ENT, World.MAX_ENT),
-    vsMark = oneBit(opt(t, "vsMark", 0, 1048576, 0), "vsMark"),
+    vsMark = oneBit(opt(t, "vsMark", 0, Defs.BIT_TOP, 0), "vsMark"),
     vsBp = opt(t, "vsBp", -10000, 100000, 0),
     splash = opt(t, "splash", 0, 140, 0) * SUB,
     splashBp = opt(t, "splashBp", 0, 10000, 0),
@@ -196,7 +196,8 @@ local function compileAbility(spec, t)
   for k = 1, n do
     local stage = t.sel[k]
     local filter = need(stage, "filter", Defs.F_ANY, Defs.F_MARK)
-    local param = opt(stage, "param", 0, MAX_ID, 0)
+    -- A status id, or a mark bit.
+    local param = opt(stage, "param", 0, filter == Defs.F_MARK and Defs.BIT_TOP or MAX_ID, 0)
     if filter == Defs.F_LACKS then
       if param == 0 then error("a lacks stage needs a status", 0) end
       param = statusIndex(spec, param)
@@ -218,7 +219,7 @@ local function compileMods(list)
     local m = list[i]
     local mod = {
       stat = need(m, "stat", 1, Defs.MOD_STATS),
-      tag = oneBit(opt(m, "tag", 0, 1048576, 0), "a modifier tag"),
+      tag = oneBit(opt(m, "tag", 0, Defs.BIT_TOP, 0), "a modifier tag"),
       school = opt(m, "school", 0, 7, 0),
       value = need(m, "value", -100000, 100000),
     }
@@ -250,14 +251,14 @@ local function compileBuff(spec, t)
     id = t.id,
     duration = need(t, "duration", 1, Defs.MAX_TICKS),
     charges = opt(t, "charges", 0, 1000, 0),
-    consumeTag = oneBit(opt(t, "consumeTag", 0, 1048576, 0), "consumeTag"),
+    consumeTag = oneBit(opt(t, "consumeTag", 0, Defs.BIT_TOP, 0), "consumeTag"),
     ultimate = opt(t, "ultimate", 0, 1, 0),
     rankTo = opt(t, "rankTo", 0, 4, 0),
-    rankTag = oneBit(opt(t, "rankTag", 0, 1048576, 0), "rankTag"),
+    rankTag = oneBit(opt(t, "rankTag", 0, Defs.BIT_TOP, 0), "rankTag"),
     endAbility = refIndex(spec.abilityIndex, opt(t, "endAbility", 0, MAX_ID, 0), "ability"),
     cdTo = opt(t, "cdTo", 0, 100000, 0),
-    cdTag = oneBit(opt(t, "cdTag", 0, 1048576, 0), "cdTag"),
-    tags = opt(t, "tags", 0, 1048575, 0),
+    cdTag = oneBit(opt(t, "cdTag", 0, Defs.BIT_TOP, 0), "cdTag"),
+    tags = opt(t, "tags", 0, Defs.BITS_MAX, 0),
   }
   if b.rankTo > 0 and b.rankTag == 0 then error("a rank boost needs a tag", 0) end
   if b.cdTo > 0 and b.cdTag == 0 then error("a cooldown override needs a tag", 0) end
@@ -284,7 +285,7 @@ end
 local function compileTrigger(spec, t)
   local g = {
     on = need(t, "on", 1, Defs.ON_EVENTS),
-    tag = oneBit(opt(t, "tag", 0, 1048576, 0), "a trigger tag"),
+    tag = oneBit(opt(t, "tag", 0, Defs.BIT_TOP, 0), "a trigger tag"),
     ability = refIndex(spec.abilityIndex, opt(t, "ability", 0, MAX_ID, 0), "ability"),
     status = refIndex(spec.statusIndex, opt(t, "status", 0, MAX_ID, 0), "status"),
     chance = opt(t, "chance", 0, 10000, 10000),
@@ -366,7 +367,7 @@ end
 -- Bitwise or of two tag masks.
 local function orBits(a, b)
   local out, bit = 0, 1
-  while bit <= 524288 do
+  while bit <= Defs.BIT_TOP do
     if Int.hasBit(a, bit) or Int.hasBit(b, bit) then out = out + bit end
     bit = bit * 2
   end
@@ -414,7 +415,7 @@ local function compileWard(spec, t)
   end
   -- Its tags, for life modifiers and card needs: given, those of its
   -- abilities, and the totem tag for a totem.
-  local tags = opt(t, "tags", 0, 1048575, 0)
+  local tags = opt(t, "tags", 0, Defs.BITS_MAX, 0)
   for i = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[i]].tags) end
   if w.elem > 0 then tags = orBits(tags, Defs.TAG_TOTEM) end
   w.tags = tags
@@ -453,7 +454,7 @@ local function compileCard(spec, t)
     icon = need(t, "icon", 1, MAX_CARD_ID),
     maxPicks = opt(t, "maxPicks", 1, 16, 1),
     starter = opt(t, "starter", 0, 1, 0),
-    needs = oneBit(opt(t, "needs", 0, 1048576, 0), "a card's need"),
+    needs = oneBit(opt(t, "needs", 0, Defs.BIT_TOP, 0), "a card's need"),
     needsCard = refIndex(spec.cardIndex, opt(t, "needsCard", 0, MAX_CARD_ID, 0), "card"),
     ward = refIndex(spec.wardIndex, opt(t, "ward", 0, MAX_ID, 0), "ward"),
     elem = 0,
@@ -503,7 +504,7 @@ local function compileCard(spec, t)
   if c.gate > 0 and (c.starter == 1 or c.kit == 1) then error("a starter or kit card is never gated", 0) end
   -- Tags, for the draft's needs: given, or those of what the card adds.
   if t.tags ~= nil then
-    c.tags = need(t, "tags", 0, 1048575)
+    c.tags = need(t, "tags", 0, Defs.BITS_MAX)
   else
     local tags = 0
     for i = 1, c.abilityN do tags = orBits(tags, spec.abilities[c.abilities[i]].tags) end

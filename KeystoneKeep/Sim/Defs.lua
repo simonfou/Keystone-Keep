@@ -28,7 +28,17 @@ Defs.HOLY = 5
 Defs.SHADOW = 6
 Defs.ARCANE = 7
 
--- Ability tags, one bit each; an ability's tags field is their sum.
+-- Tags and marks are bits 2^0 .. 2^29: a tags or marks field is a sum of
+-- them below 2^30, and a filter names one of them.
+Defs.BIT_TOP = 536870912
+Defs.BITS_MAX = 1073741823
+
+-- Ability tags, one bit each; an ability's tags field is their sum. Bits
+-- 2^0 .. 2^11 are shared: the engine, the neutral cards and the Keep read
+-- them, and they mean the same in every class. LIGHTNING, SHOCK and CHAIN
+-- mean something only to the Shaman's content; other classes leave those
+-- bits unused. Bits 2^12 .. 2^29 (TAG_LOCAL and up) are class-local: each
+-- class names its own, and a run only ever sees one class's content.
 Defs.TAG_SPELL = 1
 Defs.TAG_MELEE = 2
 Defs.TAG_LIGHTNING = 4
@@ -41,6 +51,7 @@ Defs.TAG_SWING = 256
 Defs.TAG_PET = 512
 Defs.TAG_CHAIN = 1024
 Defs.TAG_PLACE = 2048
+Defs.TAG_LOCAL = 4096
 
 -- What an ability does when it fires.
 Defs.ACT_STRIKE = 1     -- one target from the selector
@@ -109,9 +120,27 @@ Defs.F_MARK = 3         -- carries a status with one of the parameter's mark bit
 Defs.S_NEAREST = 1
 Defs.S_HPMAX = 2
 
--- Statuses on enemies: mark bits a status can carry.
+-- Statuses on enemies: mark bits a status can carry. Bits 2^0 .. 2^17
+-- are class-local (MARK_LOCAL_MAX is all of them): each class names its
+-- own, and the Shaman's are FLAME and STORM. A status carries class-local
+-- marks only.
 Defs.MARK_FLAME = 1
 Defs.MARK_STORM = 2
+Defs.MARK_LOCAL_MAX = 262143
+-- Bits 2^18 .. 2^29 are shared marks, reserved for marks the engine reads
+-- from an enemy's state or creature type: no status carries them.
+Defs.MARK_HELD = 536870912
+Defs.MARK_STUNNED = 268435456
+Defs.MARK_FROZEN = 134217728
+Defs.MARK_LOW = 67108864
+Defs.MARK_CASTING = 33554432
+Defs.MARK_MELEE = 16777216
+Defs.MARK_BOSS = 8388608
+Defs.MARK_WALKING = 4194304
+Defs.MARK_CASTER = 2097152
+Defs.MARK_UNDEAD = 1048576
+Defs.MARK_DEMON = 524288
+Defs.MARK_UNHOLY = 262144
 
 -- Modifier stats. A modifier applies to abilities whose tags include its
 -- tag (0: every ability) and whose school is its school (0: any school).
