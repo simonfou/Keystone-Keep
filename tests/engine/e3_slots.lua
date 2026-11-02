@@ -1,7 +1,7 @@
--- Cards and slots: a starting slot card owned from the start, pets that
--- leave with their slot ward, capacity groups, second families and family
--- gates. Built on small content of its own, registered at load as
--- Content.sets.SLOT_*.
+-- Cards and slots: a starting slot card owned from the start and drafted
+-- back once replaced, pets that leave with their slot ward, capacity
+-- groups, second families and family gates. Built on small content of its
+-- own, registered at load as Content.sets.SLOT_*.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -197,7 +197,7 @@ test("slots: a starting slot card is owned from the start and has Rank cards", f
   continues(w, 40, "the starting seal")
 end)
 
-test("slots: a new slot card replaces the starting one, which is never offered again", function()
+test("slots: a new slot card replaces the starting one, which can be drafted back", function()
   local w = run()
   local seal, light, crus = idx(w, SEAL_R), idx(w, SEAL_L), idx(w, SEAL_C)
   own(w, SEAL_R, 2)
@@ -207,24 +207,24 @@ test("slots: a new slot card replaces the starting one, which is never offered a
   eq(w.elem.spec[D.EARTH], w.spec.wardIndex[W_SEAL_L], "the new seal holds the slot")
   check(not w.ent.alive[old], "the old ward left")
   eq(w.elem.rank[D.EARTH], 2, "the rank kept, up to the new card's top")
-  eq(w.card.picks[seal], 1, "the kit card stays owned")
-  eq(Draft.rank(w, seal), 0, "with no rank while its ward is out")
+  eq(w.card.picks[seal], 0, "the starting card is no longer owned")
+  eq(Draft.rank(w, seal), 0, "and has no rank")
   local c = cands(w)
-  check(not c[SEAL_R .. ":0"] and not c[SEAL_R .. ":4"], "neither it nor its Rank card is offered")
+  eq(c[SEAL_R .. ":0"], 60 * 3, "it is offered as a Common of its family, owned through the new seal")
+  check(not c[SEAL_R .. ":3"] and not c[SEAL_R .. ":4"], "but not its Rank card")
   check(not c[SEAL_L .. ":3"], "the new seal at its top rank")
   check(c[SEAL_C .. ":0"], "another seal replaces it")
   check(c[BOOST .. ":0"], "a non-kit card of its family opens the gate")
   -- A step clears the replaced ward out of the entity order.
   Sim.step(w)
-  check(reason(w) == nil, "a kit card whose ward was replaced restores")
-  continues(w, 40, "the replaced kit seal")
+  check(reason(w) == nil, "a starting slot card out of its slot restores")
+  continues(w, 40, "the replaced starting seal")
   own(w, SEAL_C)
   eq(w.elem.rank[D.EARTH], 2, "the third seal keeps rank 2")
   eq(w.card.picks[light], 0, "the replaced card is no longer owned")
-  eq(w.card.picks[seal], 1, "the kit card still is")
   c = cands(w)
-  check(c[SEAL_L .. ":0"], "the replaced card can come back")
-  check(not c[SEAL_R .. ":0"], "the kit card never")
+  check(c[SEAL_L .. ":0"] and c[SEAL_R .. ":0"], "both replaced cards can come back")
+  eq(c[SEAL_R .. ":0"], 60, "no card of its family owned now")
   check(c[SEAL_C .. ":3"], "the new seal ranks up past 2")
   check(not c[BOOST .. ":0"], "the gate shuts with the family's last card")
   own(w, SEAL_C, 3)
@@ -232,18 +232,88 @@ test("slots: a new slot card replaces the starting one, which is never offered a
   Sim.step(w)
   check(reason(w) == nil, "a sound snapshot")
   continues(w, 40, "the third seal")
+  -- The starting seal drafted back: its ward drops fresh at the slot's
+  -- rank, the card it replaces leaves, and its Rank cards come back.
+  -- An open draft offering it restores, and its pick applies in a step.
+  local before = Ally.liveTotem(w, D.EARTH)
+  local d = w.draft
+  d.open, d.n, d.offerN, d.card[1], d.rank[1] = 1, 1, 1, seal, 0
+  check(Draft.valid(w, seal, 0), "a valid offer")
+  check(reason(w) == nil, "an open draft offering the starting seal")
+  continues(w, 3, "the draft open")
+  check(Sim.queueInput(w, "pick", 1), "pick queued")
+  check(reason(w) == nil, "its pick queued")
+  Sim.step(w)
+  eq(d.open, 0, "the draft closed")
+  local back = Ally.liveTotem(w, D.EARTH)
+  eq(w.elem.spec[D.EARTH], w.spec.wardIndex[W_SEAL_R], "the starting seal holds the slot again")
+  check(back > 0 and not w.ent.alive[before], "its ward dropped fresh")
+  eq(w.card.picks[seal], 1, "owned again")
+  eq(w.card.picks[crus], 0, "the seal it replaced is not")
+  eq(Draft.rank(w, seal), 3, "at the slot's rank")
+  eq(slotRank(w, back), 3, "and so are its ward's rows")
+  c = cands(w)
+  check(not c[SEAL_R .. ":0"], "no longer offered itself")
+  check(c[SEAL_R .. ":4"], "its Rank card is offered again")
+  check(not c[SEAL_C .. ":4"], "the replaced seal's is not")
+  check(c[SEAL_C .. ":0"] and c[SEAL_L .. ":0"], "the other seals can replace it")
+  own(w, SEAL_R, 4)
+  eq(slotRank(w, back), 4, "and raises the slot")
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 40, "the starting seal back")
   -- What restore refuses.
   w.card.picks[seal] = 0
-  eq(reason(w), "snapshot card out of range", "a kit card not owned")
+  eq(reason(w), "snapshot totem slot out of range", "a starting ward holding its slot with its card not owned")
   w.card.picks[seal] = 1
+  w.card.picks[crus] = 1
+  eq(reason(w), "snapshot card out of range", "two owned cards of one slot")
+  w.card.picks[crus] = 0
   w.card.picks[light] = 1
-  eq(reason(w), "snapshot card out of range", "a non-kit slot card whose ward is out")
+  eq(reason(w), "snapshot card out of range", "a slot card whose ward is out")
   w.card.picks[light] = 0
+  w.card.picks[seal] = 2
+  eq(reason(w), "snapshot card out of range", "a starting slot card picked twice")
+  w.card.picks[seal] = 1
   local s = Ally.liveTotem(w, D.EARTH)
   w.ent.lifeEnd[s] = w.tick + 5
   eq(reason(w), "snapshot life out of range", "a slot ward that would expire")
   w.ent.lifeEnd[s] = 0
   check(reason(w) == nil, "sound again")
+  -- Out of its slot, the starting card owned while another ward holds it.
+  own(w, SEAL_C)
+  Sim.step(w)
+  check(reason(w) == nil, "sound with the third seal back")
+  w.card.picks[seal] = 1
+  eq(reason(w), "snapshot card out of range", "a starting slot card owned while another ward holds the slot")
+  w.card.picks[seal] = 0
+  w.card.picks[crus] = 0
+  eq(reason(w), "snapshot totem slot out of range", "a slot whose ward no owned card names")
+  w.card.picks[crus] = 1
+  check(reason(w) == nil, "sound again")
+  -- A tower kit card stays owned.
+  w.card.picks[idx(w, KIT)] = 0
+  eq(reason(w), "snapshot card out of range", "a kit card of the tower's abilities not owned")
+  w.card.picks[idx(w, KIT)] = 1
+  check(reason(w) == nil, "sound again")
+end)
+
+test("slots: a starting slot card drafted back keeps the slot's rank up to its own top", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITRANK" })
+  local seal = idx(w, SEAL_R)
+  own(w, SEAL_R, 2)
+  check(not cands(w)[SEAL_R .. ":3"], "rank 2 is its top")
+  own(w, SEAL_C)
+  own(w, SEAL_C, 3)
+  own(w, SEAL_C, 4)
+  eq(w.elem.rank[D.EARTH], 4, "the second seal ranked to 4")
+  own(w, SEAL_R)
+  eq(w.elem.rank[D.EARTH], 2, "back at its own top")
+  eq(Draft.rank(w, seal), 2, "its rank")
+  eq(slotRank(w, Ally.liveTotem(w, D.EARTH)), 2, "its rows")
+  check(not cands(w)[SEAL_R .. ":3"], "with no Rank card past it")
+  Sim.step(w)
+  continues(w, 20, "the capped starting seal")
 end)
 
 test("slots: a replaced pet slot takes its pets, and the new beast summons its own", function()
@@ -297,6 +367,68 @@ test("slots: a replaced pet slot takes its pets, and the new beast summons its o
   local kb = T.allocatedKB(function() Sim.step(w) end)
   eq(pets(w, K_A), 0, "the pick in a step dismissed the pet")
   check(kb == 0, ("the step allocated %.3f KB"):format(kb))
+end)
+
+-- A starting seal whose card carries a modifier.
+sets.SLOT_KITMOD = base()
+cardOf(sets.SLOT_KITMOD, SEAL_R).mods = { { stat = D.M_CRIT, value = 700 } }
+
+test("slots: a starting slot card's modifiers count while its ward holds the slot", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITMOD" })
+  local crit = function() return Sim.Mods.sum(w, D.M_CRIT, 0, 0) end
+  eq(crit(), 700, "from the start")
+  own(w, SEAL_C)
+  eq(crit(), 0, "gone with its ward")
+  own(w, SEAL_R)
+  eq(crit(), 700, "back with it")
+  Sim.step(w)
+  continues(w, 20, "the starting seal's modifier")
+end)
+
+-- A pet slot that starts with the first beast, a kit card.
+local function kitBeast()
+  local c = base()
+  c.tower.totems = { W_SEAL_R, W_BEAST_A }
+  cardOf(c, BEAST_A).kit = 1
+  return c
+end
+sets.SLOT_KITBEAST = kitBeast()
+
+test("slots: a starting beast replaced takes its pets, and drafted back brings them again", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITBEAST" })
+  local a, b = idx(w, BEAST_A), idx(w, BEAST_B)
+  park(w, 90, 0)
+  eq(w.card.picks[a], 1, "the starting beast is owned")
+  own(w, BEAST_A, 2)
+  for _ = 1, 30 do Sim.step(w) end
+  eq(pets(w, K_A), 1, "its pet")
+  own(w, HAWKS)
+  for _ = 1, 30 do Sim.step(w) end
+  eq(pets(w, K_HAWK), 1, "and its talent's, picked while it stands")
+  continues(w, 20, "the starting beast")
+  own(w, BEAST_B)
+  eq(pets(w, K_A) + pets(w, K_HAWK), 0, "its pets left with it")
+  eq(w.card.picks[a], 0, "the starting beast is no longer owned")
+  eq(w.elem.rank[D.FIRE_ELEM], 2, "the rank kept")
+  check(cands(w)[BEAST_A .. ":0"], "it can be drafted back")
+  check(not cands(w)[HAWKS .. ":0"], "its talent stays owned")
+  for _ = 1, 30 do Sim.step(w) end
+  eq(T.rowCount(w, 21) + T.rowCount(w, 23), 0, "its rows left with it")
+  eq(pets(w, K_B), 2, "the new beast's pets")
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 20, "the second beast")
+  own(w, BEAST_A)
+  eq(pets(w, K_B), 0, "the second beast's pets left")
+  eq(w.card.picks[a] * 10 + w.card.picks[b], 10, "the starting beast owned, the second not")
+  local beast = Ally.liveTotem(w, D.FIRE_ELEM)
+  check(T.ownedRow(w, 21, beast) > 0 and T.ownedRow(w, 23, beast) > 0, "its drop carries its summon and its talent's")
+  eq(slotRank(w, beast), 2, "at the slot's rank")
+  for _ = 1, 30 do Sim.step(w) end
+  eq(pets(w, K_A), 1, "its pet is back")
+  eq(pets(w, K_HAWK), 1, "and its talent's")
+  check(cands(w)[BEAST_A .. ":3"], "its Rank card is offered again")
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 40, "the starting beast back")
 end)
 
 -- Cards of the starting seal: a talent that adds to its ward, two tag
@@ -354,16 +486,48 @@ test("slots: a starting slot card counts for needs and exclusions only while its
   check(not c[IMPROVED .. ":0"] and not c[TAGGED .. ":0"] and c[EXCL .. ":0"],
     "a third seal changes nothing for the kit seal's cards")
   check(c[SEAL_C .. ":0"], "the replaced second seal can come back")
+  check(c[SEAL_R .. ":0"], "and so can the starting seal")
+  -- Drafted back, the starting seal's cards come back with it.
+  own(w, SEAL_R)
+  c = cands(w)
+  check(c[IMPROVED .. ":0"], "its talent is offered again")
+  check(c[TAGGED .. ":0"] and c[ABTAG .. ":0"], "and its tags' talents")
+  check(not c[EXCL .. ":0"], "the card it excludes waits again")
+  check(not c[IMPROVED_C .. ":0"], "the replaced seal's talent leaves the draft")
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  local d2 = w.draft
+  d2.open, d2.n, d2.offerN, d2.card[1], d2.rank[1] = 1, 1, 1, idx(w, IMPROVED), 0
+  check(reason(w) == nil, "an offer of its talent again")
+  d2.card[1] = idx(w, EXCL)
+  eq(reason(w), "snapshot offer out of range", "an offer of the card it excludes")
+  d2.open, d2.n, d2.offerN, d2.card[1] = 0, 0, 0, 0
+  -- A card the starting seal excludes, owned while the seal is out, keeps
+  -- it from coming back: exclusions go both ways.
+  w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITNEEDS" })
+  own(w, SEAL_C)
+  check(cands(w)[SEAL_R .. ":0"], "the starting seal can come back")
+  own(w, EXCL)
+  check(not cands(w)[SEAL_R .. ":0"], "until a card it excludes is owned")
   -- Owned before the swap, the talent stays owned, with no row once its
-  -- ward is out.
+  -- ward is out, and comes back with its ward's next drop.
   w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITNEEDS" })
   own(w, IMPROVED)
+  eq(T.rowCount(w, 51), 1, "its row joins the standing seal")
   own(w, SEAL_C)
+  Sim.step(w)
   eq(T.rowCount(w, 51), 0, "gone with the ward")
   eq(w.card.picks[idx(w, IMPROVED)], 1, "the talent stays owned")
   Sim.step(w)
   check(reason(w) == nil, "a sound snapshot")
   continues(w, 20, "the replaced seal's talent")
+  own(w, SEAL_R)
+  local seal = Ally.liveTotem(w, D.EARTH)
+  eq(T.rowCount(w, 51), 1, "back with the starting seal's drop")
+  check(T.ownedRow(w, 51, seal) > 0, "on its ward")
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 20, "the starting seal and its talent back")
 end)
 
 test("slots: restore checks what holds each slot and its rank", function()
@@ -560,8 +724,6 @@ test("cards and slots: compile checks", function()
   rejects(function(c)
     c.cards[#c.cards + 1] = { id = 9999, kind = D.CARD_SPELL, kit = 1, icon = 99, ward = W_SEAL_R }
   end, "two owners for one totem")
-  rejects(function(c) cardOf(c, SEAL_R).mods = { { stat = D.M_CRIT, value = 1 } } end,
-    "a kit card's slot ward holds its modifiers")
   rejects(function(c) c.abilities[2].tauntTicks = 10 end, "a slot ward never taunts")
   check(pcall(Sim.compile, (function()
     local c = base()

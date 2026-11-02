@@ -922,6 +922,15 @@ test("trigger filters: compile checks marks and schools against the event", func
     { strike(1, NEAR) }, shadow), "a school filter differs from its status's")
   check(pcall(Sim.compile, on({ on = D.ON_DOT, school = D.SHADOW, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
     { strike(1, NEAR) }, shadow)), "the status's own school")
+  -- A status tick comes from no ability row.
+  rejects(on({ on = D.ON_DOT, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }),
+    "a status tick has no ability to match")
+  rejects(on({ on = D.ON_DOT, ability = 1, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) }, shadow), "a status tick has no ability to match")
+  rejects(on({ on = D.ON_DOT, ability = 1, school = D.HOLY, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) }), "a status tick has no ability to match")
+  check(pcall(Sim.compile, on({ on = D.ON_HIT, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) })), "a hit names its ability")
   rejects(with({ on = D.ON_HIT, school = 8, effect = D.EFF_COUNTER, a = 1, b = 1 }),
     "content field school out of range")
 end)

@@ -396,7 +396,10 @@ local function compileTrigger(spec, t)
       error("a mark filter needs a cast with a target", 0)
     end
   end
-  if g.school > 0 and on ~= Defs.ON_DOT and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
+  -- A status tick comes from no ability row, so a named ability never
+  -- matches it.
+  if on == Defs.ON_DOT and g.ability > 0 then error("a status tick has no ability to match", 0) end
+  if g.school > 0 and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
     error("a school filter differs from its ability's", 0)
   end
   if g.school > 0 and on == Defs.ON_DOT and g.status > 0 and spec.statuses[g.status].school ~= g.school then
@@ -593,9 +596,6 @@ local function compileCard(spec, t)
   if c.kit == 1 and (not spell or c.starter == 1 or c.triggerN > 0) then
     error("a kit card is a spell card of the tower's own abilities", 0)
   end
-  -- A kit card stays owned once its slot ward is replaced: the slot's
-  -- modifiers belong to the ward, which leaves with the slot.
-  if c.kit == 1 and c.ward > 0 and c.modN > 0 then error("a kit card's slot ward holds its modifiers", 0) end
   if (c.chanceOf > 0) ~= (c.chanceBp > 0) then error("a chance boost needs a card and a value", 0) end
   if c.onWard > 0 and (c.kind ~= Defs.CARD_TALENT or c.abilityN == 0) then
     error("a talent adds abilities to a ward", 0)

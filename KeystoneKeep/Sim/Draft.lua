@@ -17,13 +17,13 @@ local addonName, ns = ...
 -- (a Rank card counts as Common) when any is eligible. Eligible cards:
 --   - a Spell card not owned: a slot card always (it replaces the ward
 --     of its slot and keeps the slot's rank, up to its own top rank), a
+--     starting slot card included once another card replaced it, a
 --     grouped card while its group has a free place, any other only while
 --     a spell slot is free;
 --   - the Rank card of an owned spell below its top rank (Common, the
 --     spell's family and icon), kit cards included: a run owns them from
 --     the start, for the Rank cards of the tower's own abilities or of a
---     starting slot ward (only while that ward holds its slot), and they
---     take no slot;
+--     starting slot ward, and they take no slot;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
 --     card) the run owns (a Talent's own abilities join on its first pick;
 --     the run's ultimate, and a placeable a node unlocks, count for a tag
@@ -32,8 +32,9 @@ local addonName, ns = ...
 --   - only once the run owns the tree node a card names, and a non-kit
 --     card of the family its needsFamily names;
 --   - and no card excluded by an owned one.
--- A kit card whose slot ward was replaced stays owned but no longer
--- counts for needs and exclusions: its ward never comes back.
+-- An owned slot card always holds its slot: the card a new one replaces,
+-- a starting slot card included, is no longer owned, so it offers no Rank
+-- card and counts for no needs or exclusions until it is drafted back.
 -- A grouped card never takes a spell slot, and nothing replaces it: a
 -- full group offers no more of its cards.
 -- The hidden cards of tree and Keep nodes are never offered.
@@ -64,16 +65,12 @@ local function towerRow(world, a)
   return 0
 end
 
--- The rank of spell card c, or 0 when the run does not own it. A slot
--- card has its slot's rank while its ward holds the slot: a kit card
--- stays owned once its ward is replaced.
+-- The rank of spell card c, or 0 when the run does not own it. An owned
+-- slot card holds its slot and has the slot's rank.
 function Draft.rank(world, c)
   if world.card.picks[c] == 0 then return 0 end
   local card = world.spec.cards[c]
-  if card.ward > 0 then
-    if world.elem.spec[card.elem] ~= card.ward then return 0 end
-    return world.elem.rank[card.elem]
-  end
+  if card.ward > 0 then return world.elem.rank[card.elem] end
   local r = towerRow(world, card.abilities[1])
   if r == 0 then return 0 end
   return world.abl.rank[r]
@@ -121,15 +118,6 @@ local function familyWeighted(world, card, weight)
   return weight
 end
 
--- Whether owned card c counts for other cards' needs and exclusions: a
--- slot card only while its ward holds its slot. Only a kit card is owned
--- while another ward holds it.
-local function stands(world, c)
-  if world.card.picks[c] == 0 then return false end
-  local card = world.spec.cards[c]
-  return card.ward == 0 or world.elem.spec[card.elem] == card.ward
-end
-
 local function tagOwned(world, tag)
   local spec = world.spec
   if hasBit(spec.tower.tags, tag) then return true end
@@ -143,14 +131,14 @@ local function tagOwned(world, tag)
     return true
   end
   for c = 1, spec.cardN do
-    if hasBit(spec.cards[c].tags, tag) and stands(world, c) then return true end
+    if hasBit(spec.cards[c].tags, tag) and world.card.picks[c] > 0 then return true end
   end
   return false
 end
 
 local function excluded(world, card)
   for i = 1, card.excludeN do
-    if stands(world, card.excludes[i]) then return true end
+    if world.card.picks[card.excludes[i]] > 0 then return true end
   end
   return false
 end
@@ -173,7 +161,7 @@ local function eligible(world, c, slotFree)
   return card.hidden == 0 and world.card.picks[c] < card.maxPicks and not excluded(world, card)
     and (card.gate == 0 or world.card.picks[spec.nodes[card.gate].card] > 0)
     and (card.needs == 0 or tagOwned(world, card.needs))
-    and (card.needsCard == 0 or stands(world, card.needsCard))
+    and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
     and (card.needsFamily == 0 or familyOwned(world, card.needsFamily))
     and (card.group == 0 or groupFree(world, card.group))
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or card.group > 0 or slotFree)
@@ -348,9 +336,9 @@ local function take(world, c)
     local elem, e = world.elem, card.elem
     local old = elem.spec[e]
     if old > 0 then
-      -- The replaced card can be drafted again, unless it is the kit's.
+      -- The replaced card, a starting slot card too, can be drafted again.
       local oc = spec.wardCard[old]
-      if oc > 0 and spec.cards[oc].kit == 0 then picks[oc] = 0 end
+      if oc > 0 then picks[oc] = 0 end
       Ally.dismiss(world, old)
     end
     if elem.rank[e] == 0 then elem.rank[e] = 1 end
@@ -359,6 +347,8 @@ local function take(world, c)
     Ally.dropOne(world, e)
   elseif card.onWard == 0 then
     for i = 1, card.abilityN do Abil.add(world, card.abilities[i], world.towerSlot, 1) end
+  else
+    Ally.joinTalent(world, card)
   end
   Mods.rebuild(world)
   Trigger.rebuild(world)

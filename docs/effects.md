@@ -18,9 +18,10 @@ mechanics.
 
 ## Tick order
 
-1. Inputs queued for this tick: the placeable, the ultimate, a draft pick.
-   While a draft is open, the step ends here and the tick does not
-   advance.
+1. Inputs queued for this tick: the placeable, the ultimate, a draft pick
+   (applied at once: a slot card's ward drops, a talent's rows join a
+   standing slot ward). While a draft is open, the step ends here and
+   the tick does not advance.
 2. A wave that starts runs its wave-start triggers, then the wave
    schedule spawns.
 3. Statuses that are due: damage-over-time ticks and expiry, then the
@@ -557,7 +558,9 @@ unless it taunted them.
   root trap that spares the boss waits for another enemy).
 - Each drop of a ward also carries the abilities of the owned talents that
   add to it (`onWard`), at the ward's rank: a talent picked while the ward
-  stands joins its next drop (Earthbound).
+  stands joins its next drop (Earthbound). A slot ward with no life and
+  no trip drops only when a card puts it in its slot, so its talents
+  join it at the pick instead (see Slot cards).
 - When a ward's or pet's life runs out, its expiry triggers run while it
   still stands, then it leaves. Its modifiers and triggers stop at once:
   a later expiry on the same tick no longer counts them. A ward or pet
@@ -657,6 +660,8 @@ invariants:
 - A cast trigger's `mark` with an `ability` needs a Strike, a Chain or an
   Interrupt, whose cast has a target. A trigger's `school` equals the
   school of the `ability` it names, and on a tick that of its `status`.
+  A tick trigger names no `ability`: a status tick comes from no ability
+  row, so it could never match.
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
@@ -701,8 +706,7 @@ invariants:
   offer, and the draft's total weight stays within one exact draw.
 - A kit card is a Spell card of the tower's own abilities, or of one of
   its starting totems, with no trigger and no starter flag; it owns
-  nothing. A kit card that names a totem carries no modifier, and no
-  other card names a starting totem.
+  nothing. No other card names a starting totem.
 - A slot ward with `life` 0 never taunts, through its own abilities or
   those its talents add.
 - A tower has at most 8 card groups of 1 to 8 places. A card's `group`
@@ -760,13 +764,14 @@ then.
 | --- | --- |
 | Spell | tower ability rows at rank 1, or the ward of a slot; picked once, raised by Rank cards |
 | Rank | (generated) the next rank of an owned spell: every row it added, or its slot |
-| Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward. A Talent picked once (`maxPicks` 1, every tree node) may own a timed row of any act but Place: a node's gated pulse for its ultimate's buff |
+| Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward (and, for a slot ward that stands until replaced, that ward at once). A Talent picked once (`maxPicks` 1, every tree node) may own a timed row of any act but Place: a node's gated pulse for its ultimate's buff |
 | Stat | its modifiers, up to `maxPicks` times |
 
 - A kit card (`kit`) is owned from the start, for the Rank cards of the
   tower's own abilities (Lightning Bolt) or of a starting slot ward (see
   Slot cards). It takes no spell slot and does not count as owning its
-  family.
+  family. A kit card of the tower's abilities stays owned for the whole
+  run; a starting slot card is owned while its ward holds the slot.
 - A card's modifier counts once per pick (value times picks); a card's
   trigger rolls once, at its chance times its picks, plus `chanceBp` times
   the picks of each card whose `chanceOf` names it (at most 100%).
@@ -774,7 +779,7 @@ then.
   the Shaman) takes no spell slot and replaces the ward of its slot at
   once: the new ward drops fresh, the slot keeps its rank up to the new
   card's `maxRank`, and the card it replaces is no longer owned (it can
-  be drafted again), unless it is a kit card.
+  be drafted again), a starting slot card included.
 - An offer holds `offers` cards (3), drawn by weight without replacement,
   never two with the same icon. A card's weight is its rarity's (60, 28,
   10, 2 for Common to Epic) times `familyWeight` (3) when the run owns a
@@ -807,21 +812,32 @@ then.
 
 A one-card typed slot (a Seal, a stance, a pet, an Opener) is an element
 slot whose ward has `life` 0 and a `hidden` look; its cards are Spell
-cards that name that ward. Two rules make it a slot rather than a totem:
+cards that name that ward. These rules make it a slot rather than a totem:
 
 - **A starting slot card.** A kit card may name a ward among the tower's
   starting `totems`, instead of abilities. The run owns it from the start
-  and its ward holds the slot; it offers the slot's Rank cards while that
-  ward holds the slot (Seal of Righteousness to rank 4). A slot card that
-  replaces it keeps the rank as any other, up to its own `maxRank`, and
-  the kit card stays owned: it is never offered again and offers no Rank
-  card once its ward is out. Its tags (its ward's, those of the ward's
-  abilities included) and the card itself count for other cards' `needs`,
-  `needsCard` and exclusions only while its ward holds the slot, so the
-  talents of a replaced Seal or stance leave the draft and a card it
-  excluded can be drafted. It carries no modifier (the ward's count while
-  it stands). Unlike every other slot card it never comes back: a class
-  cannot go back to its starting Seal or stance once it is replaced.
+  and its ward holds the slot; it offers the slot's Rank cards (Seal of
+  Righteousness to rank 4). From then on it is a slot card like the
+  others: a slot card that replaces it keeps the rank, up to its own
+  `maxRank`, and the starting card is no longer owned, so it offers no
+  Rank card and the draft can offer it again (a Warrior goes back to
+  Battle Stance). Drafted back, its ward drops fresh, with the rows of
+  the owned talents that add to it, and the slot keeps its rank up to
+  the starting card's `maxRank`; its Rank cards are offered again.
+- **What an offer of it reads.** Its own `rarity` (Common by default),
+  `family` (none by default) and `icon`, as any card: no field is
+  required beyond those every card has. Like every kit card it never
+  counts as owning its family, so drafting it back weighs no other card
+  up. A starter or kit card is never gated (`node`, `needsFamily`).
+- **What follows its ward.** Its tags (its ward's, those of the ward's
+  abilities included), its modifiers and the card itself count for other
+  cards' `needs`, `needsCard` and exclusions only while it is owned,
+  that is while its ward holds the slot: the talents of a replaced Seal
+  or stance leave the draft, a card it excluded can be drafted, and both
+  turn back when it returns. Exclusions go both ways, so a card it
+  excludes, owned while it is out, keeps it from coming back. Rank
+  cards are not picks of their own: they raise the slot's rank, which
+  stays with the slot whichever of its cards holds it.
 - **Pets leave with their slot ward.** When a slot card replaces the ward
   of its slot, the live pets of every pet spec that the old ward's Summon
   abilities name, its own and those of the talents that add to it
@@ -833,6 +849,24 @@ cards that name that ward. Two rules make it a slot rather than a totem:
   redrop, the Totems act) sends pets off.
 - A slot ward with `life` 0 never taunts, so enemies never attack it; it
   holds its slot until a card replaces it.
+- **Talents of a standing slot ward.** A slot ward with no `life` and no
+  `trip` drops only when a card puts it in its slot. A talent that adds
+  to such a ward (`onWard`) and is picked while the ward holds its slot
+  adds its abilities to the live ward at once, when the pick is applied
+  in step 1: in the talent's order, at the slot's rank, each with its
+  start delay, as a drop of the ward would give them (Improved Seal, a
+  beast's extra summon). They take the first free rows, as any row
+  added during a run, so with two talents of one ward the row order
+  follows the picks, while a drop lays them out in card order. They run
+  in step 6 of the same tick: a row with no `delay` fires on the pick's
+  tick, one with a `delay` of d ticks on the d-th tick counting the
+  pick's. Rank cards of the slot raise them with the ward's own rows.
+  When a card later replaces the ward they leave with it, its talent's
+  pets with them; the new ward takes only the rows of talents that name
+  it, and the old ward, drafted back, takes them again at its drop. A
+  talent picked while another ward holds the slot waits for its ward's
+  drop, and a ward that drops again (a totem with a life, a slot mine)
+  takes it at its next drop. A talent picked again adds no second row.
 - No boss rule. At most four slots (the element codes); the Shaman's
   totems use them all.
 
@@ -986,16 +1020,20 @@ Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
 ultimate, an element slot that does not hold its own totem, a slot
-holding a ward that is neither its starting totem nor an owned card's,
+holding a ward that is neither an owned card's nor a starting totem no
+card names,
 an empty slot that starts filled, an input
 argument outside 32 bits, health above its maximum or a maximum below 1,
 a tower maximum or Armor its modifiers do not give, a loadout that does
 not fit the content, a tree or Keep card not owned as the loadout says,
 tower ability rows other than those its kit, placeable (when owned),
-ultimate and owned cards give, once each,
+ultimate and owned cards give, once each, a live ward holding a row
+other than its own abilities and those of the owned talents that add to
+it, or one more often than they list it,
 a status with charges holding none or more than it has, a slot card
-owned while another ward holds its slot (a kit card aside) or whose slot
-ranks above its `maxRank`, a kit card not owned exactly once, a group
+owned while another ward holds its slot (so never two owned cards of one
+slot) or whose slot ranks above its `maxRank`, a kit card of the
+tower's abilities not owned exactly once, a group
 holding more owned cards than its places, a ward with neither a life nor
 a trip that has an end of life,
 an offer the

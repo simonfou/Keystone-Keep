@@ -9,9 +9,11 @@ local addonName, ns = ...
 -- its tags, unless its life is fixed), and `redrop` ticks after it expired
 -- or died the slot drops it again. A live totem's modifiers and triggers
 -- count. Each drop of a ward also carries the abilities of the owned
--- talents that add to it. When a ward's or pet's life runs out, the expiry
--- triggers run while it still stands, then it leaves; one that dies or is
--- replaced runs none. A slot ward a card replaces takes its pets with it.
+-- talents that add to it; a slot ward with no life and no trip drops only
+-- when a card puts it in its slot, so a talent picked while it stands adds
+-- its abilities to it at once. When a ward's or pet's life runs out, the
+-- expiry triggers run while it still stands, then it leaves; one that dies
+-- or is replaced runs none. A slot ward a card replaces takes its pets with it.
 -- The placeable drops its ward at a point within its range, replacing the
 -- live one of the same spec.
 --
@@ -133,6 +135,21 @@ function Ally.rankTotem(world, e)
       abl.rank[r] = world.elem.rank[e]
     end
   end
+end
+
+-- Talent card picked for the first time: when the ward it adds to holds
+-- its slot until replaced (an element, no life and no trip) and stands,
+-- the talent's abilities join that ward now, in the talent's order, at
+-- the slot's rank and with their start delay, as a drop would add them;
+-- they take the first free rows, as any row added during a run. A ward
+-- that drops again, or one out of its slot, takes them at its next drop.
+function Ally.joinTalent(world, card)
+  local w = card.onWard
+  local ws = world.spec.wards[w]
+  if ws.elem == 0 or ws.life > 0 or ws.trip > 0 or world.elem.spec[ws.elem] ~= w then return end
+  local s = liveTotem(world, ws.elem)
+  if s == 0 then return end
+  addRows(world, s, card.abilities, card.abilityN, world.elem.rank[ws.elem])
 end
 
 -- A card replaces slot ward spec w: the live pets of every pet spec its

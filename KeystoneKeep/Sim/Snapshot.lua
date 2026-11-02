@@ -405,6 +405,40 @@ local function towerRowsMatch(w)
   return true
 end
 
+-- Whether every live ward holds only rows its drops can give it: its own
+-- abilities and those of the owned talents that add to it, each no more
+-- often than they list it (a full row table can leave some out).
+local function wardRowsFit(w)
+  local spec, picks, ent, abl = w.spec, w.card.picks, w.ent, w.abl
+  local left = {}
+  for a = 1, spec.abilityN do left[a] = 0 end
+  local function give(list, n)
+    for k = 1, n do left[list[k]] = left[list[k]] + 1 end
+  end
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.role[s] == Defs.ROLE_WARD then
+      local ws = spec.wards[ent.spec[s]]
+      give(ws.abilities, ws.abilityN)
+      for k = 1, ws.cardN do
+        local c = ws.cards[k]
+        if picks[c] > 0 then give(spec.cards[c].abilities, spec.cards[c].abilityN) end
+      end
+      local fits = true
+      for r = 1, abl.n do
+        if abl.state[r] ~= 0 and abl.owner[r] == s and abl.ownerId[r] == ent.id[s] then
+          local a = abl.spec[r]
+          left[a] = left[a] - 1
+          if left[a] < 0 then fits = false end
+        end
+      end
+      if not fits then return false end
+      for a = 1, spec.abilityN do left[a] = 0 end
+    end
+  end
+  return true
+end
+
 local function inputArg(v)
   return v > -World.INPUT_LIMIT and v < World.INPUT_LIMIT
 end
@@ -545,8 +579,8 @@ function Snapshot.validate(w)
   local elem = w.elem
   for e = 1, Defs.ELEMENTS do
     local sp = elem.spec[e]
-    -- A slot holds its starting totem or the ward of an owned card, and a
-    -- slot that starts filled is never empty.
+    -- A slot holds the ward of an owned card, or a starting totem no card
+    -- names, and a slot that starts filled is never empty.
     local first = 0
     for i = 1, spec.tower.totemN do
       if spec.wards[spec.tower.totems[i]].elem == e then first = spec.tower.totems[i] end
@@ -554,7 +588,8 @@ function Snapshot.validate(w)
     if sp == 0 and first > 0 then return "snapshot totem slot out of range" end
     if sp ~= 0 then
       if sp < 1 or sp > spec.wardN or spec.wards[sp].elem ~= e then return "snapshot totem slot out of range" end
-      if sp ~= first and (spec.wardCard[sp] == 0 or w.card.picks[spec.wardCard[sp]] == 0) then
+      local owner = spec.wardCard[sp]
+      if (owner == 0 and sp ~= first) or (owner > 0 and w.card.picks[owner] == 0) then
         return "snapshot totem slot out of range"
       end
       if elem.rank[e] < 1 or elem.rank[e] > 4 then return "snapshot totem rank out of range" end
@@ -570,16 +605,18 @@ function Snapshot.validate(w)
   if load then return "snapshot " .. string.sub(load, 8) end
   for c = 1, spec.cardN do
     local card, k = spec.cards[c], w.card.picks[c]
-    if k < 0 or k > card.maxPicks or (card.kit == 1 and k ~= 1) then return "snapshot card out of range" end
+    -- A kit card of the tower's abilities stays owned; a starting slot
+    -- card is owned while its ward holds the slot, as any slot card.
+    if k < 0 or k > card.maxPicks or (card.kit == 1 and card.ward == 0 and k ~= 1) then
+      return "snapshot card out of range"
+    end
     -- Tree and Keep cards are the header's loadout.
     if card.treeNode > 0 and k ~= (Sim.ownsNode(spec, w.header, card.treeNode) and 1 or 0) then
       return "snapshot card out of range"
     end
     if card.keepNode > 0 and k ~= w.header.keep[card.keepNode] then return "snapshot card out of range" end
-    -- An owned slot card holds its slot, but a kit card's ward may have
-    -- been replaced.
-    if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward and card.kit == 0
-      or elem.spec[card.elem] == card.ward and elem.rank[card.elem] > card.maxRank) then
+    -- An owned slot card holds its slot, at no more than its top rank.
+    if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward or elem.rank[card.elem] > card.maxRank) then
       return "snapshot card out of range"
     end
   end
@@ -591,6 +628,7 @@ function Snapshot.validate(w)
     if n > spec.tower.groups[g] then return "snapshot card group out of range" end
   end
   if not towerRowsMatch(w) then return "snapshot tower abilities out of range" end
+  if not wardRowsFit(w) then return "snapshot ward abilities out of range" end
   local d = w.draft
   if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end
   -- Only Skip is offered when no card is eligible, never in the starter draft.
