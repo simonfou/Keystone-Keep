@@ -4,6 +4,80 @@ How the nine class sets share one engine and one set of presentation
 tables. The mechanics are in [effects.md](effects.md); the design is in
 [design.md](design.md).
 
+## Files of a class
+
+Each class owns four files, and touches no other:
+
+| File | Holds |
+| --- | --- |
+| `KeystoneKeep/Content/<Class>.lua` | the class set, registered as `Content.sets.<CLASS>`, and its looks |
+| `KeystoneKeep/Locales/enUS_<Class>.lua` | the class's strings |
+| `tests/classes/<class>.lua` | the options of the generic class tests and the class's own tests |
+| `docs/classes/<class>.md` | the class content: kit, families, tree, departures from the design |
+
+The TOC lists every class's content and locale file, in
+`Content.classes` order, so adding content never edits it. A class whose
+file registers no set is skipped: the game offers only the classes whose
+set compiles, and the tests skip the rest with one line each. The
+engine (`Sim/`), the shared content and the TOC stay as they are; a class
+that needs a primitive the engine lacks approximates it in content and
+says so in its doc.
+
+## Content file rules
+
+A content file is data, loaded by the client and by the headless tests
+under the same lint as the simulation, with stricter globals:
+
+- no global at all: no `error`, `pairs`, `ipairs`, `type`, `math` or
+  `string`. Everything comes through `ns` (`ns.Sim.Defs`,
+  `ns.Sim.Int`, `ns.Content.shared`);
+- no `#`, `/`, `%` or `^`: arithmetic goes through `ns.Sim.Int`
+  (`floorDiv`, `floorMod`), loops run on `while t[i]`, bits are written
+  out (`2 ^ n` is fine in tests, not in content);
+- integers only.
+
+A Sim, Content or Locales file the TOC does not list fails the lint.
+
+## Looks
+
+`Content.visual` (by kind) and `Content.areaVisual` (by ability id) are
+shared by every class. A class adds its looks with
+
+```lua
+Content.addVisuals("WARRIOR", { [1800] = { r = 200, g = 150, b = 90, size = 3 } },
+  { [1012] = { r = 255, g = 200, b = 120 } })
+```
+
+which raises at load when a key already has a look, so two classes never
+overwrite each other. A look with `hidden = true` is not drawn (a slot
+ward such as a Seal or an Aura).
+
+## Strings
+
+`Locales/enUS_<Class>.lua` sets, on `ns.L`:
+
+- `CLASS_<CLASS>`, the class name, and `PLACE_<CLASS>`, the placeable's
+  short name;
+- `BRANCH_<CLASS>_1` to `_3`, the family names;
+- `NODE_<CLASS>_<id>` and `NODE_<CLASS>_<id>_FACE` for every tree node;
+- `CARD_<id>`, the name, at most 18 characters; `CARD_<id>_FACE`, at most
+  42 characters, starting with a digit or a sign; `CARD_<id>_TIP`, the
+  game's full name, only where the card shortens it. Rank cards add II,
+  III or IV to their spell's name, which must still fit.
+
+A missing string shows as its key. `Locales/enUS.lua` keeps the interface
+strings and the neutral cards'.
+
+## Tree
+
+- The root node 16 opens the placeable, after any ultimate node
+  (`after = { 1, 6, 11 }`).
+- Branch b takes nodes `5(b - 1) + 1` to `5b`, the first being its
+  ultimate: ultimates at 1, 6 and 11.
+- Costs 1, 2, 2, 3 and 3 down a branch; 2 for the root.
+- A node that raises an ultimate names a tag of that ultimate alone, since
+  a node's card is owned whichever ultimate the run takes.
+
 ## Shared content
 
 `Content/Shared.lua` holds what every class set uses as is:

@@ -35,10 +35,27 @@ Sim\Progress.lua
 Content\Fixture.lua
 Content\Keep.lua
 Content\Shared.lua
+Content\Warrior.lua
+Content\Paladin.lua
+Content\Hunter.lua
+Content\Rogue.lua
+Content\Priest.lua
 Content\Shaman.lua
+Content\Mage.lua
+Content\Warlock.lua
+Content\Druid.lua
 
 # Locales and UI: presentation.
 Locales\enUS.lua
+Locales\enUS_Warrior.lua
+Locales\enUS_Paladin.lua
+Locales\enUS_Hunter.lua
+Locales\enUS_Rogue.lua
+Locales\enUS_Priest.lua
+Locales\enUS_Shaman.lua
+Locales\enUS_Mage.lua
+Locales\enUS_Warlock.lua
+Locales\enUS_Druid.lua
 UI\Board.lua
 UI\Driver.lua
 UI\Panels.lua

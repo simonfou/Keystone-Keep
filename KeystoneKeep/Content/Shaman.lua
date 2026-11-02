@@ -312,30 +312,27 @@ Content.sets.SHAMAN = Content.shaman
 
 -- Presentation only, outside the hashed content. Sizes are radii in arena
 -- units. The element totems stand on the tower; fanX and fanY place each
--- element at one corner of its base.
-local visual = Content.visual or {}
-Content.visual = visual
-visual[20] = { r = 255, g = 120, b = 40, size = 2, fanX = 10, fanY = -10 }
-visual[21] = { r = 220, g = 60, b = 20, size = 2, fanX = 10, fanY = -10 }
-visual[22] = { r = 255, g = 170, b = 70, size = 2, fanX = 10, fanY = -10 }
-visual[23] = { r = 150, g = 110, b = 60, size = 2, fanX = -10, fanY = -10 }
-visual[24] = { r = 190, g = 150, b = 80, size = 2, fanX = -10, fanY = -10 }
-visual[25] = { r = 80, g = 160, b = 255, size = 2, fanX = -10, fanY = 10 }
-visual[26] = { r = 40, g = 110, b = 230, size = 2, fanX = -10, fanY = 10 }
-visual[27] = { r = 240, g = 240, b = 130, size = 2, fanX = 10, fanY = 10 }
-visual[28] = { r = 165, g = 150, b = 125, size = 3 }
-visual[30] = { r = 170, g = 195, b = 215, size = 2 }
-
--- Area flashes by ability id.
-local areaVisual = Content.areaVisual or {}
-Content.areaVisual = areaVisual
-areaVisual[COTE_BURST] = { r = 255, g = 120, b = 30 }
-areaVisual[STONECLAW_TAUNT] = { r = 170, g = 160, b = 130 }
-areaVisual[GRASP_SLOW] = { r = 120, g = 170, b = 70 }
-areaVisual[ULT_CHAIN] = { r = 140, g = 190, b = 255 }
-areaVisual[MAGMA] = { r = 230, g = 70, b = 20 }
-areaVisual[FIRE_NOVA] = { r = 255, g = 130, b = 30 }
-areaVisual[EARTHBIND] = { r = 150, g = 110, b = 60 }
-areaVisual[CAPACITOR] = { r = 240, g = 240, b = 130 }
-areaVisual[RECALL_NOVA] = { r = 255, g = 130, b = 30 }
-areaVisual[EARTHBOUND_ROOT] = { r = 120, g = 90, b = 50 }
+-- element at one corner of its base. Area flashes are keyed by ability id.
+Content.addVisuals("SHAMAN", {
+  [20] = { r = 255, g = 120, b = 40, size = 2, fanX = 10, fanY = -10 },
+  [21] = { r = 220, g = 60, b = 20, size = 2, fanX = 10, fanY = -10 },
+  [22] = { r = 255, g = 170, b = 70, size = 2, fanX = 10, fanY = -10 },
+  [23] = { r = 150, g = 110, b = 60, size = 2, fanX = -10, fanY = -10 },
+  [24] = { r = 190, g = 150, b = 80, size = 2, fanX = -10, fanY = -10 },
+  [25] = { r = 80, g = 160, b = 255, size = 2, fanX = -10, fanY = 10 },
+  [26] = { r = 40, g = 110, b = 230, size = 2, fanX = -10, fanY = 10 },
+  [27] = { r = 240, g = 240, b = 130, size = 2, fanX = 10, fanY = 10 },
+  [28] = { r = 165, g = 150, b = 125, size = 3 },
+  [30] = { r = 170, g = 195, b = 215, size = 2 },
+}, {
+  [COTE_BURST] = { r = 255, g = 120, b = 30 },
+  [STONECLAW_TAUNT] = { r = 170, g = 160, b = 130 },
+  [GRASP_SLOW] = { r = 120, g = 170, b = 70 },
+  [ULT_CHAIN] = { r = 140, g = 190, b = 255 },
+  [MAGMA] = { r = 230, g = 70, b = 20 },
+  [FIRE_NOVA] = { r = 255, g = 130, b = 30 },
+  [EARTHBIND] = { r = 150, g = 110, b = 60 },
+  [CAPACITOR] = { r = 240, g = 240, b = 130 },
+  [RECALL_NOVA] = { r = 255, g = 130, b = 30 },
+  [EARTHBOUND_ROOT] = { r = 120, g = 90, b = 50 },
+})

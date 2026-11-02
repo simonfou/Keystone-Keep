@@ -264,7 +264,7 @@ test("loader reads the Sim and Content list from the TOC", function()
     check(not f:find("\\", 1, true), "backslash left in " .. f)
   end
   eq(files[1], "Sim/Version.lua", "first file")
-  eq(files[#files], "Content/Shaman.lua", "last file")
+  eq(files[#files], "Content/Druid.lua", "last file")
 end)
 
 test("strict environment rejects forbidden builtins", function()
@@ -3964,16 +3964,25 @@ end)
 ---------------------------------------------------------------------------
 -- The Shaman
 
--- The card text, from the locale file: CARD_<id>, CARD_<id>_FACE and
--- CARD_<id>_TIP.
+-- The card text, from every locale file the TOC lists, loaded in its
+-- order: CARD_<id>, CARD_<id>_FACE and CARD_<id>_TIP, each with the file
+-- that sets it.
 local function cardText()
-  local lns = {}
-  assert(loadfile(root .. "/KeystoneKeep/Locales/enUS.lua"))(Loader.ADDON, lns)
-  local out = {}
-  for k, v in pairs(lns.L) do
-    local id, part = k:match("^CARD_(%d+)(.*)$")
-    if id then
-      out[k] = { id = tonumber(id), part = part, text = v }
+  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
+  local toc = f:read("*a")
+  f:close()
+  local lns, out = {}, {}
+  for _, rel in ipairs(Lint.addonFiles(toc)) do
+    if rel:match("^Locales/") then
+      local before = {}
+      for k in pairs(lns.L or {}) do before[k] = true end
+      assert(loadfile(root .. "/KeystoneKeep/" .. rel))(Loader.ADDON, lns)
+      for k, v in pairs(lns.L) do
+        local id, part = k:match("^CARD_(%d+)(.*)$")
+        if id and not before[k] then
+          out[k] = { id = tonumber(id), part = part, text = v, file = rel }
+        end
+      end
     end
   end
   return out, lns.L
@@ -3997,9 +4006,18 @@ test("content: the Shaman compiles and every card has its name and face", functi
     end
     if tip then check(tip ~= name, id .. ": a tip only where the name shortens it") end
   end
+  -- The Shaman's card keys live in its own locale file, the neutral
+  -- cards' in the shared one.
+  local neutral = {}
+  for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
   for k, t in pairs(text) do
-    check(ids[t.id], k .. " names no Shaman card")
     check(t.part == "" or t.part == "_FACE" or t.part == "_TIP", k .. " is not a card key")
+    if t.file == "Locales/enUS_Shaman.lua" then
+      check(ids[t.id] and not neutral[t.id], k .. " names no Shaman card")
+    end
+    if ids[t.id] and not neutral[t.id] then eq(t.file, "Locales/enUS_Shaman.lua", k .. "'s file") end
+    if neutral[t.id] then eq(t.file, "Locales/enUS.lua", k .. "'s file") end
+    if t.file == "Locales/enUS.lua" then check(neutral[t.id], k .. " names no neutral card") end
   end
 end)
 
@@ -4744,6 +4762,116 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
   eq(#d, 2, "duplicates found: " .. table.concat(d, ", "))
   eq(d[1], "CARD_2 in a and b", "across files")
   eq(d[2], "CARD_3 in b and b", "within a file")
+end)
+
+---------------------------------------------------------------------------
+-- Class files
+
+-- "WARRIOR" -> "Warrior", the class's file name.
+local function className(class)
+  return class:sub(1, 1) .. class:sub(2):lower()
+end
+
+local function fileExists(path)
+  local f = io.open(path, "rb")
+  if f then f:close() end
+  return f ~= nil
+end
+
+test("classes: each class has its content, locale, test and doc files, listed in class order", function()
+  local Content = ns.Content
+  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
+  local toc = f:read("*a")
+  f:close()
+  local listed = Lint.addonFiles(toc)
+  local function positions(fmt)
+    local at, out = {}, {}
+    for i, rel in ipairs(listed) do at[rel] = i end
+    for _, class in ipairs(Content.classes) do out[#out + 1] = at[fmt:format(className(class))] or 0 end
+    return out
+  end
+  local sim = Loader.tocFiles(root)
+  for _, fmt in ipairs({ "Content/%s.lua", "Locales/enUS_%s.lua" }) do
+    local at = positions(fmt)
+    for i, class in ipairs(Content.classes) do
+      check(at[i] > 0, fmt:format(className(class)) .. " is listed")
+      if i > 1 then eq(at[i], at[i - 1] + 1, fmt:format(className(class)) .. " follows the class before it") end
+    end
+  end
+  local inSim = {}
+  for _, rel in ipairs(sim) do inSim[rel] = true end
+  for _, class in ipairs(Content.classes) do
+    local name, lower = className(class), class:lower()
+    check(inSim["Content/" .. name .. ".lua"], name .. "'s content loads with the simulation and is linted")
+    check(Lint.CONTENT_GLOBALS["Content/" .. name .. ".lua"] == nil, name .. "'s content reads no global")
+    check(fileExists(root .. "/tests/classes/" .. lower .. ".lua"), lower .. "'s test file")
+    check(fileExists(root .. "/docs/classes/" .. lower .. ".md"), lower .. "'s doc")
+    if Content.sets[class] then
+      check(Content.visual[Content.sets[class].tower.kind], name .. "'s tower has a look")
+    end
+  end
+  -- A file left out of the TOC is reported.
+  local missing = Lint.unlisted(root, (toc:gsub("Content\\Warrior%.lua\r?\n", "")))
+  eq(#missing, 1, "unlisted files: " .. table.concat(missing, ", "))
+  eq(missing[1], "Content/Warrior.lua is not listed in the TOC", "the report")
+  eq(#Lint.unlisted(root, toc), 0, "every file listed")
+end)
+
+test("classes: addVisuals adds a set's looks and refuses a key that has one", function()
+  -- A fresh load, so the shared tables of this run stay untouched.
+  local fresh = Loader.load(root)
+  local Content = fresh.Content
+  local function count(t)
+    local n = 0
+    for _ in pairs(t) do n = n + 1 end
+    return n
+  end
+  for _, kind in ipairs({ 1, 2, 3, 4, 20, 28, 30, 40, 46, 49 }) do check(Content.visual[kind], "kind " .. kind) end
+  check(Content.areaVisual[4] and Content.areaVisual[36], "the Shaman's area looks")
+  local kinds, areas = count(Content.visual), count(Content.areaVisual)
+  Content.addVisuals("WARRIOR", { [1800] = { r = 1, g = 2, b = 3, size = 2 } }, { [1001] = { r = 4, g = 5, b = 6 } })
+  eq(Content.visual[1800].r, 1, "a new kind")
+  eq(Content.areaVisual[1001].b, 6, "a new area")
+  Content.addVisuals("WARRIOR", nil, nil)
+  local function refused(visuals, areas2, text)
+    local ok, err = pcall(Content.addVisuals, "WARRIOR", visuals, areas2)
+    check(not ok, "accepted: " .. text)
+    check(tostring(err):find(text, 1, true), "message: " .. tostring(err))
+  end
+  refused({ [1801] = { size = 1 }, [20] = { size = 1 } }, nil, "WARRIOR: kind 20 already has a look")
+  refused({ [1801] = { size = 1 }, [1800] = { size = 1 } }, nil, "WARRIOR: kind 1800 already has a look")
+  refused(nil, { [1002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
+  refused({ [46] = { size = 1 } }, nil, "kind 46")
+  check(Content.visual[1801] == nil and Content.areaVisual[1002] == nil, "nothing added from a refused call")
+  eq(count(Content.visual), kinds + 1, "kinds")
+  eq(count(Content.areaVisual), areas + 1, "areas")
+end)
+
+-- UI/Main.lua on a stub addon table: the class list it offers.
+local function mainOn(content)
+  local uns = {
+    Content = content, Sim = ns.Sim, events = {}, dispatch = function() end,
+    Api = { registerEvents = function() end },
+  }
+  assert(loadfile(root .. "/KeystoneKeep/UI/Main.lua"))(Loader.ADDON, uns)
+  return uns.Main
+end
+
+test("classes: the game offers only the classes whose set compiles", function()
+  local broken = deepCopy(ns.Content.fixture)
+  broken.tower.abilities = { 99 }
+  local Main = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN", "MAGE" },
+    sets = { PALADIN = broken, MAGE = ns.Content.fixture } })
+  eq(table.concat(Main.classes(), " "), "MAGE", "no set, or a set that fails to compile, is left out")
+  eq(Main.class(), "MAGE", "the first class that can run")
+  check(Main.spec("WARRIOR") == nil and Main.spec("PALADIN") == nil, "no spec for either")
+  Main = mainOn({ classes = ns.Content.classes, sets = ns.Content.sets })
+  local live = {}
+  for _, class in ipairs(ns.Content.classes) do
+    if ns.Content.sets[class] then live[#live + 1] = class end
+  end
+  eq(table.concat(Main.classes(), " "), table.concat(live, " "), "the classes with a set, in class order")
+  eq(Main.class(), "SHAMAN", "the Shaman while it can run")
 end)
 
 ---------------------------------------------------------------------------

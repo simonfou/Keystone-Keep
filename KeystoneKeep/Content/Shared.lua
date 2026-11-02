@@ -165,18 +165,50 @@ Content.shared = shared
 -- in Content.sets once that class has content.
 Content.classes = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 
--- Presentation only, outside the hashed content. Sizes are radii in arena
+-- Presentation only, outside the hashed content: Content.visual, a look
+-- per content kind, and Content.areaVisual, an area flash colour per
+-- ability id. Every class's keys share these two tables, so each set adds
+-- its looks with addVisuals, which raises on a key that already has one
+-- rather than let a later file overwrite it. Sizes are radii in arena
 -- units.
 local visual = Content.visual or {}
 Content.visual = visual
-visual[K_TOWER] = { r = 120, g = 160, b = 255, size = 8 }
-visual[K_SWARMER] = { r = 200, g = 70, b = 60, size = 2 }
-visual[K_RUNNER] = { r = 240, g = 130, b = 50, size = 2 }
-visual[K_BRUISER] = { r = 150, g = 40, b = 30, size = 4 }
-visual[K_ARCHER] = { r = 230, g = 170, b = 60, size = 3 }
-visual[K_CASTER] = { r = 230, g = 110, b = 170, size = 3 }
-visual[K_HEALER] = { r = 120, g = 220, b = 110, size = 3 }
-visual[K_ELITE] = { r = 210, g = 30, b = 90, size = 4 }
-visual[K_ELITE_CASTER] = { r = 200, g = 60, b = 130, size = 3 }
-visual[K_MINIBOSS] = { r = 255, g = 100, b = 0, size = 6 }
-visual[K_BOSS] = { r = 255, g = 30, b = 30, size = 6 }
+local areaVisual = Content.areaVisual or {}
+Content.areaVisual = areaVisual
+
+local function addInto(into, from, what, classKey)
+  local keys, n = ns.Sim.Int.sortedKeys(from)
+  local i = 1
+  while i <= n do
+    local k = keys[i]
+    if into[k] ~= nil then error(classKey .. ": " .. what .. " " .. k .. " already has a look", 3) end
+    i = i + 1
+  end
+  i = 1
+  while i <= n do
+    into[keys[i]] = from[keys[i]]
+    i = i + 1
+  end
+end
+
+-- classKey names the set in the error; visuals is keyed by kind,
+-- areaVisuals by ability id; either may be nil. Nothing is added when a
+-- key is taken.
+function Content.addVisuals(classKey, visuals, areaVisuals)
+  if visuals then addInto(visual, visuals, "kind", classKey) end
+  if areaVisuals then addInto(areaVisual, areaVisuals, "ability", classKey) end
+end
+
+Content.addVisuals("SHARED", {
+  [K_TOWER] = { r = 120, g = 160, b = 255, size = 8 },
+  [K_SWARMER] = { r = 200, g = 70, b = 60, size = 2 },
+  [K_RUNNER] = { r = 240, g = 130, b = 50, size = 2 },
+  [K_BRUISER] = { r = 150, g = 40, b = 30, size = 4 },
+  [K_ARCHER] = { r = 230, g = 170, b = 60, size = 3 },
+  [K_CASTER] = { r = 230, g = 110, b = 170, size = 3 },
+  [K_HEALER] = { r = 120, g = 220, b = 110, size = 3 },
+  [K_ELITE] = { r = 210, g = 30, b = 90, size = 4 },
+  [K_ELITE_CASTER] = { r = 200, g = 60, b = 130, size = 3 },
+  [K_MINIBOSS] = { r = 255, g = 100, b = 0, size = 6 },
+  [K_BOSS] = { r = 255, g = 30, b = 30, size = 6 },
+})

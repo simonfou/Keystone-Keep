@@ -32,14 +32,31 @@ function Main.simReady()
 		and type(Sim.drainEvents) == "function"
 end
 
--- The class the next run plays.
+-- The classes a run can play, in Content.classes order: a class with no
+-- set, or whose set does not compile, is left out.
+function Main.classes()
+	local out = {}
+	local classes = ns.Content and ns.Content.classes or {}
+	for _, class in ipairs(classes) do
+		if Main.spec(class) then
+			out[#out + 1] = class
+		end
+	end
+	return out
+end
+
+-- The class the next run plays: the Shaman while it can, otherwise the
+-- first class that can.
 function Main.class()
-	return CLASS
+	if Main.spec(CLASS) then
+		return CLASS
+	end
+	return Main.classes()[1] or CLASS
 end
 
 -- The class's compiled content, or nil when it does not compile.
 function Main.spec(class)
-	class = class or CLASS
+	class = class or Main.class()
 	local spec = specs[class]
 	if spec == nil then
 		local sets = ns.Content and ns.Content.sets
@@ -58,11 +75,12 @@ local repaired = {}
 
 function Main.profile()
 	local p = ns.db and ns.db.profile
-	if p and repaired[CLASS] ~= p then
-		repaired[CLASS] = p
-		local spec = Main.spec(CLASS)
+	local class = Main.class()
+	if p and repaired[class] ~= p then
+		repaired[class] = p
+		local spec = Main.spec(class)
 		if spec then
-			ns.Sim.Progress.repair(spec, p, CLASS)
+			ns.Sim.Progress.repair(spec, p, class)
 		end
 	end
 	return p
@@ -79,7 +97,7 @@ end
 -- The keystone level the next run of the class starts at: the one last
 -- chosen, within the levels the class has unlocked.
 function Main.level(class)
-	class = class or CLASS
+	class = class or Main.class()
 	local profile = Main.profile()
 	if not profile then
 		return 1
@@ -93,7 +111,7 @@ function Main.level(class)
 end
 
 function Main.setLevel(level, class)
-	class = class or CLASS
+	class = class or Main.class()
 	local profile = Main.profile()
 	if not profile then
 		return
@@ -149,7 +167,7 @@ end
 -- A run of the class at the chosen level, with the tree and Keep ranks it
 -- can afford.
 function Main.newRun()
-	startRun(headerFor(CLASS, Main.level()))
+	startRun(headerFor(Main.class(), Main.level()))
 end
 
 -- Same class and keystone level, fresh seed, the loadout as it is now.
@@ -231,7 +249,7 @@ function Main.grant(n)
 		ns.Api.print(ns.L.NO_SIM)
 		return
 	end
-	ns.Sim.Progress.grant(profile, CLASS, n)
+	ns.Sim.Progress.grant(profile, Main.class(), n)
 	ns.Api.print(string.format(ns.L.GRANTED_FMT, n))
 	ns.Window.refresh()
 end
@@ -243,8 +261,9 @@ function Main.unlock(level)
 		return
 	end
 	local P = ns.Sim.Progress
-	P.unlock(profile, CLASS, level)
-	ns.Api.print(string.format(ns.L.UNLOCKED_FMT, P.class(profile, CLASS).unlocked))
+	local class = Main.class()
+	P.unlock(profile, class, level)
+	ns.Api.print(string.format(ns.L.UNLOCKED_FMT, P.class(profile, class).unlocked))
 	ns.Window.refresh()
 end
 

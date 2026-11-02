@@ -190,6 +190,36 @@ function Lint.tocPlacement(text, files)
   return problems
 end
 
+-- Content files read no global at all: a class set is data, with its
+-- arithmetic through ns.Sim.Int and its loops on while t[i]. The shared
+-- content alone raises errors, from Content.addVisuals.
+Lint.CONTENT_GLOBALS = { ["Content/Shared.lua"] = { error = true } }
+
+-- The Lua files of a directory under the addon folder, sorted by name.
+function Lint.listDir(root, dir)
+  local p = io.popen("ls -1 " .. shellQuote(root .. "/KeystoneKeep/" .. dir) .. " 2>/dev/null")
+  local out = {}
+  for name in p:read("*a"):gmatch("[^\n]+") do
+    if name:match("%.lua$") then out[#out + 1] = dir .. "/" .. name end
+  end
+  p:close()
+  table.sort(out, function(a, b) return a < b end)
+  return out
+end
+
+-- A Sim, Content or Locales file on disk that the TOC does not list never
+-- loads in the client, and a class file missing there escapes this lint.
+function Lint.unlisted(root, tocText)
+  local listed, problems = {}, {}
+  for _, rel in ipairs(Lint.addonFiles(tocText)) do listed[rel] = true end
+  for _, dir in ipairs({ "Sim", "Content", "Locales" }) do
+    for _, rel in ipairs(Lint.listDir(root, dir)) do
+      if not listed[rel] then problems[#problems + 1] = rel .. " is not listed in the TOC" end
+    end
+  end
+  return problems
+end
+
 -- root: repository root. Returns problems, filesChecked.
 function Lint.run(root)
   local problems, pairsTotal = {}, 0
@@ -197,7 +227,7 @@ function Lint.run(root)
   for _, rel in ipairs(files) do
     local path = root .. "/KeystoneKeep/" .. rel
     local allowed = Loader.ALLOWED_GLOBALS
-    if rel:match("^Content/") then allowed = {} end
+    if rel:match("^Content/") then allowed = Lint.CONTENT_GLOBALS[rel] or {} end
     bytecodeGlobals(path, allowed, problems, rel)
     pairsTotal = pairsTotal + sourceChecks(rel, readFile(path), problems)
     if not rel:match("^Sim/") and not rel:match("^Content/") then
@@ -207,9 +237,9 @@ function Lint.run(root)
   if pairsTotal ~= 1 then
     problems[#problems + 1] = ("expected exactly one pairs call (Int.sortedKeys), found %d"):format(pairsTotal)
   end
-  for _, p in ipairs(Lint.tocPlacement(readFile(root .. "/KeystoneKeep/KeystoneKeep.toc"), files)) do
-    problems[#problems + 1] = p
-  end
+  local toc = readFile(root .. "/KeystoneKeep/KeystoneKeep.toc")
+  for _, p in ipairs(Lint.tocPlacement(toc, files)) do problems[#problems + 1] = p end
+  for _, p in ipairs(Lint.unlisted(root, toc)) do problems[#problems + 1] = p end
   return problems, #files
 end
 
