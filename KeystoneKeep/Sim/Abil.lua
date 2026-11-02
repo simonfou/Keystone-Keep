@@ -101,7 +101,8 @@ local function gatesPass(world, as, x, y)
     if as.maxTargets + 1 > cap then cap = as.maxTargets + 1 end
     if as.crowdElite == 1 then cap = World.MAX_ENT end
     local out = world.cache.sel
-    local n = Target.within(world, x, y, as.crowdRadius, cap, as.areaFilter, as.areaParam, out)
+    local n = Target.within(world, x, y, as.crowdRadius, cap, as.areaFilter, as.areaParam, as.areaNomark,
+      as.areaHold, out)
     return crowdIn(world, as, out, n)
   end
   return true
@@ -190,7 +191,7 @@ local function fireStrike(world, r, as, o, ox, oy, tgt, power)
   if as.splash > 0 then
     local out = world.cache.sel
     local radius = radiusOf(world, as, as.splash)
-    local n = Target.within(world, px, py, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+    local n = Target.within(world, px, py, radius, World.MAX_ENT, Defs.F_ANY, 0, 0, 0, out)
     -- The first target is out of the list, whether it died or not.
     local k = 0
     for i = 1, n do
@@ -224,7 +225,7 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
   chain[1] = first
   local last = first
   for j = 2, as.jumps do
-    local nxt = Target.nearest(world, ent.x[last], ent.y[last], 0, as.jumpRange, Defs.F_ANY, 0, chain, j - 1)
+    local nxt = Target.nearest(world, ent.x[last], ent.y[last], 0, as.jumpRange, Defs.F_ANY, 0, 0, 0, chain, j - 1)
     if nxt == 0 then break end
     World.pushEvent(world, "arc", ent.id[last], ent.id[nxt], ent.x[last], ent.y[last], as.id)
     ctx.base = decay(ctx.base, as.falloff)
@@ -253,7 +254,8 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   end
   local out = world.cache.sel
   local radius = radiusOf(world, as, as.radius)
-  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, as.areaFilter, as.areaParam, out)
+  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, as.areaFilter, as.areaParam, as.areaNomark,
+    as.areaHold, out)
   if as.minRange > 0 then n = Target.dropNear(world, out, n, ox, oy, as.minRange) end
   if n == 0 then return false, 0 end
   if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
@@ -270,12 +272,12 @@ local function fireField(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
   local ent = world.ent
   local order, alive, team = ent.order, ent.alive, ent.team
-  if as.areaFilter ~= Defs.F_ANY then
+  if as.areaAll == 0 then
     local out, n = world.cache.sel, 0
-    local filter, param = as.areaFilter, as.areaParam
+    local filter, param, nomark, hold = as.areaFilter, as.areaParam, as.areaNomark, as.areaHold
     for i = 1, ent.orderN do
       local s = order[i]
-      if alive[s] and team[s] == World.TEAM_ENEMY and Target.passes(world, s, filter, param) then
+      if alive[s] and team[s] == World.TEAM_ENEMY and Target.passes(world, s, filter, param, nomark, hold) then
         n = n + 1
         out[n] = s
       end

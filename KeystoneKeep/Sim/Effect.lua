@@ -211,10 +211,8 @@ local function hit(world, ctx, tgt)
   end
   local amp = 0
   local vsMark = ctx.vsMark
-  if vsMark > 0 and Target.hasMark(world, tgt, vsMark) then
-    amp = amp + ctx.vsBp
-    if vsMark <= MARK_LOCAL_MAX then spendMark(world, tgt, vsMark) end
-  end
+  local marked = vsMark > 0 and Target.hasMark(world, tgt, vsMark)
+  if marked then amp = amp + ctx.vsBp end
   if flags > 0 and vsElite ~= 0 then amp = amp + vsElite end
   if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end
   local crit = 0
@@ -229,6 +227,9 @@ local function hit(world, ctx, tgt)
   Trigger.emit(world, Defs.ON_HIT, r, 0, tgt)
   if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt) end
   if died then Trigger.emit(world, Defs.ON_KILL, r, 0, tgt) end
+  -- The charge goes once the hit's triggers are queued: they read the
+  -- target as the hit found it.
+  if marked and vsMark <= MARK_LOCAL_MAX then spendMark(world, tgt, vsMark) end
   return died
 end
 
@@ -273,13 +274,8 @@ function Effect.applyStatus(world, tgt, p, value, duration)
   if cur == 0 or due < cur then ent.stDue[tgt] = due end
 end
 
--- The first enemy phase that control applied now holds: this tick's if
--- enemy s has not acted yet this tick, else the next tick's.
-local function nextPhase(world, s)
-  local tick = world.tick
-  if world.cache.acted[s] == tick + 1 then return tick + 1 end
-  return tick
-end
+-- The first enemy phase that control applied now holds (Target.nextPhase).
+local nextPhase = Target.nextPhase
 
 -- Cancels the cast of enemy s, if it is casting: its cast cooldown starts
 -- over and, for lockTicks > 0, it cannot start another cast for that many

@@ -105,7 +105,29 @@ function Target.markCount(world, s, bit)
   return n
 end
 
-local function passes(world, s, filter, param)
+-- The first enemy phase that control applied now holds: this tick's if
+-- enemy s has not acted yet this tick, else the next tick's.
+function Target.nextPhase(world, s)
+  local tick = world.tick
+  if world.cache.acted[s] == tick + 1 then return tick + 1 end
+  return tick
+end
+
+-- Whether a root or stun applied to enemy s now would take: no boss, and
+-- neither held nor immune at its next phase (as Effect.applyControl).
+function Target.holdable(world, s)
+  local ent = world.ent
+  if hasBit(ent.flags[s], FLAG_BOSS) then return false end
+  local t = Target.nextPhase(world, s)
+  return ent.immuneUntil[s] <= t and ent.rootUntil[s] <= t and ent.stunUntil[s] <= t
+end
+
+-- Whether enemy slot s passes a stage's condition: its filter and param,
+-- and with them, when set, the lack of the nomark bit and (hold 1) that
+-- control would take on it.
+local function passes(world, s, filter, param, nomark, hold)
+  if nomark > 0 and Target.hasMark(world, s, nomark) then return false end
+  if hold == 1 and not Target.holdable(world, s) then return false end
   if filter == F_ANY then return true end
   if filter == F_ELITE then return world.ent.flags[s] > 0 end
   if filter == F_LACKS then return not Target.hasStatus(world, s, param) end
@@ -116,10 +138,10 @@ end
 Target.passes = passes
 
 -- Closest live enemy to (x, y) with rMin <= distance <= rMax that passes
--- the filter and is not in skip[1 .. skipN] (slots). Walks grid rings
--- outward and stops once no unseen cell can hold a closer enemy.
--- Returns the slot, or 0.
-function Target.nearest(world, x, y, rMin, rMax, filter, param, skip, skipN)
+-- the condition (filter, param, nomark, hold) and is not in
+-- skip[1 .. skipN] (slots). Walks grid rings outward and stops once no
+-- unseen cell can hold a closer enemy. Returns the slot, or 0.
+function Target.nearest(world, x, y, rMin, rMax, filter, param, nomark, hold, skip, skipN)
   local ent, grid = world.ent, world.grid
   if grid.stale then World.rebuildGrid(world) end
   local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
@@ -128,6 +150,7 @@ function Target.nearest(world, x, y, rMin, rMax, filter, param, skip, skipN)
   local cx = Int.clamp(floorDiv(x + HALF, CELL), 0, N - 1)
   local cy = Int.clamp(floorDiv(y + HALF, CELL), 0, N - 1)
   local max2, min2 = rMax * rMax, rMin * rMin
+  local all = filter == F_ANY and nomark == 0 and hold == 0
   local best, bestD, bestId = 0, 0, 0
   local maxR = floorDiv(rMax + CELL - 1, CELL) + 1
   for r = 0, maxR do
@@ -145,7 +168,7 @@ function Target.nearest(world, x, y, rMin, rMax, filter, param, skip, skipN)
                 local dx, dy = ex[slot] - x, ey[slot] - y
                 local d = dx * dx + dy * dy
                 if d <= max2 and d >= min2 and (best == 0 or d < bestD or (d == bestD and eid[slot] < bestId)) then
-                  local ok = filter == F_ANY or passes(world, slot, filter, param)
+                  local ok = all or passes(world, slot, filter, param, nomark, hold)
                   if ok and skipN > 0 then
                     for j = 1, skipN do
                       if skip[j] == slot then ok = false end
@@ -173,9 +196,9 @@ function Target.nearest(world, x, y, rMin, rMax, filter, param, skip, skipN)
 end
 
 -- Writes into out[1 .. n] every live enemy within radius of (x, y) that
--- passes the filter, at most cap of them, cells row by row and spawn order
--- within a cell. Returns n.
-function Target.within(world, x, y, radius, cap, filter, param, out)
+-- passes the condition (filter, param, nomark, hold), at most cap of them,
+-- cells row by row and spawn order within a cell. Returns n.
+function Target.within(world, x, y, radius, cap, filter, param, nomark, hold, out)
   local ent, grid = world.ent, world.grid
   if grid.stale then World.rebuildGrid(world) end
   local N, CELL, HALF = World.GRID_N, World.GRID_CELL, World.ARENA_HALF
@@ -186,6 +209,7 @@ function Target.within(world, x, y, radius, cap, filter, param, out)
   local gy0 = Int.clamp(floorDiv(y - radius + HALF, CELL), 0, N - 1)
   local gy1 = Int.clamp(floorDiv(y + radius + HALF, CELL), 0, N - 1)
   local r2 = radius * radius
+  local all = filter == F_ANY and nomark == 0 and hold == 0
   local n = 0
   for gy = gy0, gy1 do
     for gx = gx0, gx1 do
@@ -194,7 +218,7 @@ function Target.within(world, x, y, radius, cap, filter, param, out)
         local slot = items[k]
         if alive[slot] then
           local dx, dy = ex[slot] - x, ey[slot] - y
-          if dx * dx + dy * dy <= r2 and (filter == F_ANY or passes(world, slot, filter, param)) then
+          if dx * dx + dy * dy <= r2 and (all or passes(world, slot, filter, param, nomark, hold)) then
             n = n + 1
             out[n] = slot
             if n >= cap then return n end
@@ -276,13 +300,13 @@ local function dense(world, list, n)
 end
 
 -- One selector stage with any score but Nearest, over the enemies within
--- [rMin, rMax] of (x, y) that pass the filter. Random draws once from the
--- PICK stream when two or more pass; Dense takes the fullest grid cell;
--- every other score keeps the highest key, ties by lower id. Returns the
--- slot, or 0.
-local function scored(world, x, y, rMin, rMax, filter, param, score)
+-- [rMin, rMax] of (x, y) that pass its condition. Random draws once from
+-- the PICK stream when two or more pass; Dense takes the fullest grid
+-- cell; every other score keeps the highest key, ties by lower id.
+-- Returns the slot, or 0.
+local function scored(world, x, y, rMin, rMax, filter, param, nomark, hold, score)
   local out = world.cache.sel
-  local n = Target.within(world, x, y, rMax, World.MAX_ENT, filter, param, out)
+  local n = Target.within(world, x, y, rMax, World.MAX_ENT, filter, param, nomark, hold, out)
   if rMin > 0 then n = Target.dropNear(world, out, n, x, y, rMin) end
   if n == 0 then return 0 end
   if score == S_RANDOM then
@@ -317,18 +341,19 @@ end
 
 -- Runs an ability's selector stages from (x, y) within [rMin, rMax].
 -- as = the compiled ability spec, with selN stages in selFilter,
--- selScore, selParam and selBuff; a stage whose buff is not up is
--- skipped.
+-- selScore, selParam, selNomark, selHold and selBuff; a stage whose buff
+-- is not up is skipped.
 function Target.pick(world, as, x, y, rMin, rMax)
   for k = 1, as.selN do
     local b = as.selBuff[k]
     if b == 0 or Sim.Buff.up(world, b) then
       local filter, score, param = as.selFilter[k], as.selScore[k], as.selParam[k]
+      local nomark, hold = as.selNomark[k], as.selHold[k]
       local s
       if score == S_NEAREST then
-        s = Target.nearest(world, x, y, rMin, rMax, filter, param, nil, 0)
+        s = Target.nearest(world, x, y, rMin, rMax, filter, param, nomark, hold, nil, 0)
       else
-        s = scored(world, x, y, rMin, rMax, filter, param, score)
+        s = scored(world, x, y, rMin, rMax, filter, param, nomark, hold, score)
       end
       if s ~= 0 then return s end
     end

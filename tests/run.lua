@@ -1124,7 +1124,7 @@ test("grid: nearest-enemy query matches a brute-force scan", function()
           end
         end
       end
-      eq(Sim.Target.nearest(w, qx, qy, 0, range, 0, 0, nil, 0), best, "nearest at step " .. step)
+      eq(Sim.Target.nearest(w, qx, qy, 0, range, 0, 0, 0, 0, nil, 0), best, "nearest at step " .. step)
     end
   end
 end)

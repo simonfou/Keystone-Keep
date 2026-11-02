@@ -143,10 +143,12 @@ Conditions a firing must meet. Content sets any of:
   within its modded radius of its own centre, through its filter and
   `minRange`, those it would hit before `cap`. Any other act needs a
   `crowdRadius` for a count or an elite.
-- A `crowdRadius` count goes through the row's area filter: an Area's or
-  a Field's one stage. Every other act counts every enemy: a Strike's or a
-  Chain's stages are preferences tried in order, not a restriction, so
-  Multi-Shot counts the whole pack whatever it aims at first.
+- A `crowdRadius` count goes through the row's area filter: an Area's, a
+  Field's or a Buff's one stage. Every other act counts every enemy: a
+  Strike's or a Chain's stages are preferences tried in order, not a
+  restriction, so Multi-Shot counts the whole pack whatever it aims at
+  first. A Buff's stage filters its count alone (Bear form while two
+  melee enemies other than a boss stand near).
 - With `crowdElite` and a count, the crowd gate passes on an elite or a
   boss within the radius, or else on the count (Adrenaline Rush: 3
   enemies or an elite within 20, so a lone boss passes). Without a count
@@ -202,6 +204,16 @@ a target wins. Each stage is a filter and a score, and may name a keep
 Wrath anywhere in range while Avenging Wrath is up, the nearest enemy
 otherwise). A buff is up as for a gate (see Gates).
 
+A stage's filter may carry two more conditions, each of which must hold
+as well:
+
+- `nomark` (one mark bit): the enemy does not carry it (Mark Melee with
+  `nomark` Boss: a melee enemy that is no boss).
+- `hold = 1`: a root or a stun applied now would take on the enemy: it
+  is no boss, and neither held nor immune at its next phase (see
+  Control). Roots aims at Mark Walking with `hold`, so it never spends
+  its cooldown on a boss or on a walker just freed from a root.
+
 | Filter | Keeps |
 | --- | --- |
 | Any | every enemy |
@@ -227,7 +239,7 @@ otherwise). A buff is up as for a gate (see Gates).
   counts as two. Marks needs a Mark filter on a class-local mark (2^0 to
   2^17); it counts entries, and reads stacks once statuses have them.
 - No boss rule: a boss is scored like any enemy. A filter keeps it out
-  (No mark Boss).
+  (No mark Boss, `nomark` Boss or `hold`).
 
 Example, Lava Burst: an elite or boss first, else the marked enemy with the
 most health, else the nearest enemy.
@@ -263,17 +275,24 @@ names (see [classes.md](classes.md#tags-and-marks)).
 - Boss rule: none of its own, but a boss is never rooted or stunned, so it
   is never HELD or STUNNED, and a slow on it is halved, so it keeps
   WALKING.
+- WALKING reads movement alone: a boss and an enemy immune to control
+  walk too. A root or stun aimed at walkers adds `hold` to its stage.
 
 ### Area filters
 
-An Area or a Field may carry one `sel` stage. Its filter and parameter
-choose who the act hits; its score is not read, and it names no buff.
+An Area or a Field may carry one `sel` stage. Its filter and parameter,
+with its `nomark` and `hold`, choose who the act hits; its score is not
+read, and it names no buff. A Buff may carry one such stage too, read only
+by its crowd gate.
 
 - An Area waits while no enemy in its area passes. A filtered Field waits
   while no live enemy passes; an unfiltered one fires while any enemy
   lives.
-- An Area's `minRange` drops the enemies closer than that to its centre.
+- An Area's `minRange` drops the enemies closer than that to its centre,
+  for its hits and its own crowd count alike.
 - The crowd gates count through the same filter (see Gates).
+- A mine trips only on an enemy that passes its abilities' filter (see
+  Allies).
 - Ring of Frost (Lacks its freeze) catches each enemy once; Void
   Tendrils (No mark Boss) never roots the boss.
 - No boss rule beyond the filter.
@@ -329,6 +348,9 @@ Each entity has 6 status entries: spec, end tick, next tick, value.
   mark with charges, and the status ends with its last charge (a status
   event whose end is the current tick). It deals no damage; a refresh
   restores every charge (Stormstrike).
+- The charge goes after the hit's own hit, crit and kill triggers are
+  queued, so a trigger `mark` hears the hit that spent the last charge,
+  as its damage got the bonus.
 
 ## Control
 
@@ -528,6 +550,10 @@ unless it taunted them.
   stands within `trip` of it, it trips: its rows start, and it leaves
   `tripLife` ticks later, whatever was left of its life. Capacitor Totem
   trips at 40 and pulses at the end of its 40-tick fuse.
+- A mine's abilities share one area filter (a strike's stages and an
+  unfiltered Area let every enemy through), and the trip takes it: an
+  enemy the filter refuses walks over the mine without tripping it (a
+  root trap that spares the boss waits for another enemy).
 - Each drop of a ward also carries the abilities of the owned talents that
   add to it (`onWard`), at the ward's rank: a talent picked while the ward
   stands joins its next drop (Earthbound).
@@ -617,9 +643,19 @@ invariants:
 - A stage's filter is 0 to 4 and its score 1 to 8; a stage's `buff` is a
   known buff. A Marks score needs a Mark filter on a class-local mark. An
   Area or a Field has one stage at most, with no buff, and needs no score.
+- A stage's `nomark` names one bit, not the bit its Mark filter needs;
+  `hold` is 0 or 1 and never joins a Mark filter on HELD, STUNNED or
+  BOSS.
+- Only a Strike, a Chain, an Area, a Field and a Buff read a stage; a
+  Buff's one stage needs a `crowdRadius`. An Area's `minRange` is below
+  its radius.
+- A mine's abilities share one area filter.
 - A trigger's `mark` needs an event aimed at an enemy (not a wave start or
   an expiry); its `school` (0 to 7) an event with an ability or a status
   (not a hit taken, a wave start or an expiry).
+- A cast trigger's `mark` with an `ability` needs a Strike, a Chain or an
+  Interrupt, whose cast has a target. A trigger's `school` equals the
+  school of the `ability` it names, and on a tick that of its `status`.
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.

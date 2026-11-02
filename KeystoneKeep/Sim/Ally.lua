@@ -227,7 +227,7 @@ function Ally.totems(world, r, as, power, radius)
       local s = liveTotem(world, e)
       if s > 0 then
         local x, y = ent.x[s], ent.y[s]
-        local n = Target.within(world, x, y, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+        local n = Target.within(world, x, y, radius, World.MAX_ENT, Defs.F_ANY, 0, 0, 0, out)
         if n > as.cap then n = Target.keepNearest(world, out, n, x, y, as.cap) end
         World.pushEvent(world, "area", ent.id[s], as.id, x, y, radius)
         for i = 1, n do Effect.strike(world, ctx, out[i]) end
@@ -249,7 +249,7 @@ function Ally.act(world)
       local t = tgtSlot[s]
       local valid = t > 0 and alive[t] and ent.id[t] == tgtId[s]
       if not valid or tgtEnd[s] <= tick then
-        t = Target.nearest(world, ent.x[s], ent.y[s], 0, World.REACH, Defs.F_ANY, 0, nil, 0)
+        t = Target.nearest(world, ent.x[s], ent.y[s], 0, World.REACH, Defs.F_ANY, 0, 0, 0, nil, 0)
         tgtSlot[s] = t
         tgtId[s] = 0
         if t > 0 then tgtId[s] = ent.id[t] end
@@ -260,11 +260,13 @@ function Ally.act(world)
   end
 end
 
--- Whether an enemy stands within mine s's trip radius.
+-- Whether an enemy that passes the filter of mine s's abilities stands
+-- within its trip radius.
 local function tripped(world, s)
   local ent = world.ent
-  local trip = world.spec.wards[ent.spec[s]].trip
-  return Target.within(world, ent.x[s], ent.y[s], trip, 1, Defs.F_ANY, 0, world.cache.sel) > 0
+  local w = world.spec.wards[ent.spec[s]]
+  return Target.within(world, ent.x[s], ent.y[s], w.trip, 1, w.tripFilter, w.tripParam, w.tripNomark, w.tripHold,
+    world.cache.sel) > 0
 end
 
 -- End of tick: wards and pets whose life is over run their expiry

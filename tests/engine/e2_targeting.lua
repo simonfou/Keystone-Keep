@@ -68,6 +68,11 @@ local function stage(filter, score, param, buff)
   return { filter = filter, score = score, param = param, buff = buff }
 end
 
+-- A stage with its second condition: a nomark bit and hold.
+local function both(filter, score, param, nomark, hold)
+  return { filter = filter, score = score, param = param, nomark = nomark, hold = hold }
+end
+
 local sets = ns.Content.sets
 
 local function run(class, seed)
@@ -183,6 +188,10 @@ test("marks: walking means moving, free, not casting and short of where it stops
   ent.rootUntil[s] = w.tick + 1
   check(not has(), "rooted")
   ent.rootUntil[s] = 0
+  ent.stunUntil[s] = w.tick + 1
+  check(not has(), "stunned")
+  ent.stunUntil[s] = w.tick
+  check(has(), "a stun that ends this tick")
   ent.castEnd[s] = w.tick + 1
   check(not has(), "casting")
   ent.castEnd[s] = 0
@@ -209,6 +218,26 @@ test("marks: walking means moving, free, not casting and short of where it stops
   check(has(), "short of its taunt source, inside its stop distance from the tower")
   ent.tgtEnd[s] = w.tick
   check(not has(), "the taunt over: its own stop distance again")
+  -- A taunt whose source died, or whose source slot holds another entity,
+  -- leaves the enemy its own stop distance.
+  ent.tgtEnd[s] = w.tick + 100
+  check(has(), "taunted again")
+  ent.alive[src] = false
+  check(not has(), "its source died")
+  ent.alive[src] = true
+  ent.tgtId[s] = ent.id[src] + 1000
+  check(not has(), "its source slot holds another entity")
+  ent.tgtId[s] = ent.id[src]
+  check(has(), "the same source")
+  -- A ranged enemy stops at its range from its source, not at touch.
+  local a = World.spawnEnemy(w, ARCHER, 64)
+  Sim.Effect.applyTaunt(w, a, src, 100)
+  ent.dist[a] = ent.range[a] + 1
+  check(Target.hasMark(w, a, D.MARK_WALKING), "a taunted archer short of its range")
+  ent.dist[a] = ent.range[a]
+  check(not Target.hasMark(w, a, D.MARK_WALKING), "a taunted archer at its range")
+  ent.dist[a] = ent.radius[a] + ent.radius[src] + 1
+  check(not Target.hasMark(w, a, D.MARK_WALKING), "well inside its range")
 end)
 
 -- Hits worth 100, doubled against a low target; one more with Boss as its
@@ -235,6 +264,21 @@ test("marks: vsMark LOW adds its bonus only at or under 20%; shared marks spend 
   fire(b, 2)
   eq(hits(b)[boss], 200, "the boss bonus")
   eq(b.st.value[(boss - 1) * World.STATUS_SLOTS + 1], 3, "the charges are untouched")
+end)
+
+-- LOW at a rules threshold of 30%.
+sets.AIM_LOW30 = base({ strike(1, NEAR) }, { rules = { spawnRadius = 100, armorK = 100, lowHpBp = 3000 } })
+
+test("marks: LOW reads rules.lowHpBp", function()
+  local w = run("AIM_LOW30")
+  eq(w.spec.lowHpBp, 3000, "compiled")
+  local g = park(w, GRUNT, 20, 0)
+  w.ent.hp[g] = 250000
+  check(Target.hasMark(w, g, D.MARK_LOW), "25% is low at 30%")
+  w.ent.hp[g] = 300000
+  check(Target.hasMark(w, g, D.MARK_LOW), "30% is low at 30%")
+  w.ent.hp[g] = 310000
+  check(not Target.hasMark(w, g, D.MARK_LOW), "31% is not")
 end)
 
 -- Two strikes that prefer Unholy and anything but a boss, and the
@@ -576,6 +620,183 @@ test("areas: compile allows one filter stage and no buff on it", function()
   eq(spec.abilities[1].areaFilter, D.F_ANY, "a strike's stages filter no crowd")
 end)
 
+sets.AIM_AREA_RING = base({ strike(1, NEAR), { id = 2, act = D.ACT_AREA, cd = 20, radius = 30, minRange = 10,
+  school = D.NATURE, power = 10000, minTargets = 2 } })
+
+test("areas: an Area's own crowd counts only the enemies past its minRange", function()
+  local w = run("AIM_AREA_RING")
+  local near = park(w, GRUNT, 5, 0)
+  park(w, GRUNT, 20, 0)
+  check(not fire(w, 2), "two in the area, one past minRange: it waits")
+  local far = park(w, GRUNT, 0, 20)
+  check(fire(w, 2), "two past minRange")
+  local h = hits(w)
+  check(h[far] and not h[near], "the near one is not hit")
+end)
+
+---------------------------------------------------------------------------
+-- Stage conditions: nomark and hold
+
+-- Roots: a 40-tick root on the nearest walker that a root would take; a
+-- strike on the nearest melee enemy that is no boss; a Buff kept while two
+-- such enemies are within 40; a Field that spares the boss with no other
+-- filter.
+sets.AIM_HOLD = base({
+  strike(1, { both(D.F_MARK, D.S_NEAREST, D.MARK_WALKING, 0, 1) }, { rootTicks = 40 }),
+  strike(2, { both(D.F_MARK, D.S_NEAREST, D.MARK_MELEE, D.MARK_BOSS) }),
+  { id = 3, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1, crowdRadius = 40, minTargets = 2,
+    sel = { both(D.F_MARK, nil, D.MARK_MELEE, D.MARK_BOSS) } },
+  { id = 4, act = D.ACT_FIELD, cd = 20, school = D.NATURE, power = 10000, sel = { both(D.F_ANY, nil, 0, D.MARK_BOSS) } },
+  strike(5, { both(D.F_ANY, D.S_FARTHEST, 0, 0, 1) }, { stunTicks = 10 }),
+})
+
+test("stage conditions: a root on walkers skips a nearer boss and an immune walker", function()
+  local w = run("AIM_HOLD")
+  local ent = w.ent
+  local boss = World.spawnEnemy(w, BOSS, 0, 40 * SUB)
+  local g = World.spawnEnemy(w, GRUNT, 128, 55 * SUB)
+  local stopped = World.spawnEnemy(w, GRUNT, 64, 30 * SUB)
+  ent.dist[stopped] = ent.stop[stopped]
+  w.grid.stale = true
+  check(Target.hasMark(w, boss, D.MARK_WALKING), "the boss walks")
+  local fired, first = fire(w, 1)
+  check(fired, "fires")
+  eq(first, g, "the walking grunt, not the nearer boss or the stopped grunt")
+  check(ent.rootUntil[g] > w.tick, "and roots it")
+  while ent.rootUntil[g] > w.tick do Sim.step(w) end
+  check(Target.hasMark(w, g, D.MARK_WALKING), "freed, it walks")
+  check(ent.immuneUntil[g] > w.tick, "and is immune")
+  fired = fire(w, 1)
+  check(not fired, "an immune walker and a boss: the root waits")
+  while ent.immuneUntil[g] > w.tick + 1 do Sim.step(w) end
+  check(not fire(w, 1), "immune through its next phase")
+  Sim.step(w)
+  fired, first = fire(w, 1)
+  check(fired and first == g, "immunity over: rooted again")
+  check(ent.rootUntil[g] > w.tick, "held")
+end)
+
+test("stage conditions: hold skips held enemies and bosses for a stun", function()
+  local w = run("AIM_HOLD")
+  local ent = w.ent
+  local far = park(w, GRUNT, 50, 0)
+  local mid = park(w, GRUNT, 30, 0)
+  park(w, BOSS, 0, 55)
+  local _, first = fire(w, 5)
+  eq(first, far, "the farthest that a stun takes, not the boss")
+  check(ent.stunUntil[far] > w.tick, "stunned")
+  _, first = fire(w, 5)
+  eq(first, mid, "the stunned one is held: the next")
+  check(Target.holdable(w, park(w, ELITE, 10, 0)), "an elite can be held")
+end)
+
+test("stage conditions: nomark refuses a mark on top of the filter", function()
+  local w = run("AIM_HOLD")
+  local boss = park(w, BOSS, 10, 0)
+  park(w, ARCHER, 15, 0)
+  local _, first = fire(w, 2)
+  eq(first, 0, "a melee boss and an archer: nobody")
+  local g = park(w, GRUNT, 30, 0)
+  _, first = fire(w, 2)
+  eq(first, g, "the melee grunt behind them")
+  -- A Buff's crowd gate counts through its stage.
+  check(not fire(w, 3), "one melee non-boss within 40")
+  park(w, GRUNT, 0, 20)
+  check(fire(w, 3), "two")
+  -- A Field with only a nomark spares the boss.
+  fire(w, 4)
+  local h = hits(w)
+  check(h[boss] == nil and h[g] ~= nil, "the field spares the boss")
+  eq(w.spec.abilities[w.spec.abilityIndex[4]].areaAll, 0, "a nomark alone is a filter")
+end)
+
+-- A mine (trip 10, life 30 once tripped) whose root pulse spares the boss.
+sets.AIM_MINE = (function()
+  local c = base({ strike(1, NEAR) })
+  c.abilities[2] = { id = 2, act = D.ACT_PLACE, cd = 20, range = 60, school = D.NATURE, ward = 1 }
+  c.abilities[3] = { id = 3, act = D.ACT_AREA, cd = 5, radius = 12, school = D.NATURE, power = 10000,
+    rootTicks = 20, sel = { stage(D.F_NOMARK, nil, D.MARK_BOSS) } }
+  c.wards = { { id = 1, kind = 60, hpBp = 1000, trip = 10, tripLife = 30, abilities = { 3 } } }
+  c.tower.placeable = 2
+  return c
+end)()
+
+test("mines: a mine trips only on an enemy its filter passes", function()
+  local w = run("AIM_MINE")
+  local ent = w.ent
+  check(Abil.place(w, T.ownedRow(w, 2, w.towerSlot), 40 * SUB, 0), "placed")
+  local mine = 0
+  for i = 1, w.cache.allyN do
+    local s = w.cache.ally[i]
+    if ent.alive[s] and ent.role[s] == D.ROLE_WARD then mine = s end
+  end
+  check(mine > 0, "the mine stands")
+  eq(w.spec.wards[1].tripFilter, D.F_NOMARK, "the trip takes its Area's filter")
+  local boss = park(w, BOSS, 45, 0)
+  local bossHit = false
+  for _ = 1, 40 do
+    Sim.step(w)
+    if hits(w)[boss] then bossHit = true end
+  end
+  check(ent.alive[mine] and ent.wait[mine] == 1, "the boss on it: still waiting")
+  check(not bossHit, "and the boss untouched")
+  local g = park(w, GRUNT, 40, 3)
+  Sim.step(w)
+  eq(ent.wait[mine], 0, "a grunt trips it")
+  local gHit = false
+  for _ = 1, 10 do
+    Sim.step(w)
+    local h = hits(w)
+    if h[boss] then bossHit = true end
+    if h[g] then gHit = true end
+  end
+  check(gHit and not bossHit, "its pulse hits the grunt alone")
+end)
+
+test("stage conditions: compile checks", function()
+  local function with(sel, more)
+    return base({ strike(1, sel, more) })
+  end
+  local spec = Sim.compile(with({ both(D.F_MARK, D.S_NEAREST, D.MARK_WALKING, D.MARK_BOSS, 1) }))
+  eq(spec.abilities[1].selNomark[1], D.MARK_BOSS, "nomark")
+  eq(spec.abilities[1].selHold[1], 1, "hold")
+  eq(spec.abilities[1].areaAll, 1, "a strike's stages filter no crowd")
+  rejects(with({ both(D.F_ANY, D.S_NEAREST, 0, 3) }), "a stage's nomark must be a single bit")
+  rejects(with({ both(D.F_ANY, D.S_NEAREST, 0, 0, 2) }), "content field hold out of range")
+  rejects(with({ both(D.F_MARK, D.S_NEAREST, D.MARK_BOSS, D.MARK_BOSS) }), "a stage needs and refuses one mark")
+  for _, m in ipairs({ D.MARK_HELD, D.MARK_STUNNED, D.MARK_BOSS }) do
+    rejects(with({ both(D.F_MARK, D.S_NEAREST, m, 0, 1) }), "a hold stage takes no held enemy and no boss")
+  end
+  -- Acts that read no stage.
+  local function act(a)
+    local c = base({ strike(1, NEAR), a })
+    return c
+  end
+  local one = { stage(D.F_ELITE) }
+  rejects(act({ id = 2, act = D.ACT_INTERRUPT, cd = 20, range = 40, school = D.NATURE, sel = one }),
+    "this act reads no selector")
+  rejects(act({ id = 2, act = D.ACT_TOTEMS, cd = 20, school = D.NATURE, sel = one }), "this act reads no selector")
+  rejects(act({ id = 2, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1, sel = one }),
+    "a buff's filter stage needs a crowd radius")
+  rejects(act({ id = 2, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1, crowdRadius = 20, minTargets = 1,
+    sel = { stage(D.F_ELITE), stage(D.F_ANY) } }), "an area has one filter stage at most")
+  spec = Sim.compile(act({ id = 2, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1, crowdRadius = 20,
+    minTargets = 1, sel = one }))
+  eq(spec.abilities[2].areaFilter, D.F_ELITE, "a buff's stage filters its crowd")
+  -- An Area whose minRange covers its radius.
+  rejects(act({ id = 2, act = D.ACT_AREA, cd = 20, radius = 20, minRange = 20, school = D.NATURE }),
+    "an area's minRange leaves it no room")
+  check(pcall(Sim.compile, act({ id = 2, act = D.ACT_AREA, cd = 20, radius = 20, minRange = 19, school = D.NATURE })),
+    "a ring")
+  -- A mine's abilities share one filter.
+  local c = T.deepCopy(sets.AIM_MINE)
+  c.abilities[4] = { id = 4, act = D.ACT_AREA, cd = 5, radius = 12, school = D.NATURE, power = 10000 }
+  c.wards[1].abilities = { 3, 4 }
+  rejects(c, "a mine's abilities share one filter")
+  c.abilities[4].sel = { stage(D.F_NOMARK, nil, D.MARK_BOSS) }
+  check(pcall(Sim.compile, c), "the same filter twice")
+end)
+
 ---------------------------------------------------------------------------
 -- Trigger filters
 
@@ -630,6 +851,27 @@ test("trigger filters: a school trigger hears its school's hits and ticks", func
   eq(ctr[3], 201, "two Fire ticks")
 end)
 
+-- A hit worth 100, doubled on a flame target; a trigger on hits at a
+-- flame target.
+sets.AIM_SPENT = (function()
+  local c = base({ strike(1, NEAR, { power = 10000, vsMark = FLAME, vsBp = 10000 }) })
+  c.tower.triggers = { { on = D.ON_HIT, mark = FLAME, effect = D.EFF_COUNTER, a = 1, b = 1 } }
+  return c
+end)()
+
+test("trigger filters: the hit that spends a mark's last charge still counts as marked", function()
+  local w = run("AIM_SPENT")
+  local g = park(w, GRUNT, 10, 0)
+  Sim.Effect.applyStatus(w, g, w.spec.statusIndex[3], 1, 100)
+  fire(w, 1)
+  eq(hits(w)[g], 200, "the mark bonus")
+  eq(w.ctr.value[1], 1, "and the trigger heard a marked hit")
+  check(not Target.hasMark(w, g, FLAME), "the charge is spent")
+  fire(w, 1)
+  eq(hits(w)[g], 100, "no mark left")
+  eq(w.ctr.value[1], 1, "no trigger")
+end)
+
 test("trigger filters: compile checks marks and schools against the event", function()
   local function with(t)
     local c = base({ strike(1, NEAR) })
@@ -653,6 +895,33 @@ test("trigger filters: compile checks marks and schools against the event", func
       "a school filter needs an ability or a status")
   end
   rejects(with({ on = D.ON_HIT, mark = 3, effect = D.EFF_COUNTER, a = 1, b = 1 }), "a trigger mark must be a single bit")
+  -- Filters that could never match together.
+  local function on(t, abilities, statuses)
+    local c = base(abilities)
+    for k, v in pairs(statuses or {}) do c.statuses[k] = v end
+    c.tower.triggers = { t }
+    return c
+  end
+  local area = { id = 2, act = D.ACT_AREA, cd = 20, radius = 20, school = D.NATURE }
+  local buff = { id = 3, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1 }
+  local fire2 = strike(4, NEAR, { school = D.FIRE })
+  rejects(on({ on = D.ON_CAST, mark = D.MARK_HELD, ability = 2, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR), area }), "a mark filter needs a cast with a target")
+  rejects(on({ on = D.ON_CAST, mark = D.MARK_HELD, ability = 3, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR), buff }), "a mark filter needs a cast with a target")
+  check(pcall(Sim.compile, on({ on = D.ON_CAST, mark = D.MARK_HELD, ability = 1, effect = D.EFF_COUNTER, a = 1,
+    b = 1 }, { strike(1, NEAR) })), "a strike's cast has a target")
+  check(pcall(Sim.compile, on({ on = D.ON_HIT, mark = D.MARK_HELD, ability = 2, effect = D.EFF_COUNTER, a = 1,
+    b = 1 }, { strike(1, NEAR), area })), "an area's hits do")
+  rejects(on({ on = D.ON_HIT, school = D.FIRE, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) }), "a school filter differs from its ability's")
+  check(pcall(Sim.compile, on({ on = D.ON_HIT, school = D.FIRE, ability = 4, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR), fire2 })), "the ability's own school")
+  local shadow = { [5] = { id = 5, duration = 100, period = 10, power = 100, school = D.SHADOW } }
+  rejects(on({ on = D.ON_DOT, school = D.FIRE, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) }, shadow), "a school filter differs from its status's")
+  check(pcall(Sim.compile, on({ on = D.ON_DOT, school = D.SHADOW, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { strike(1, NEAR) }, shadow)), "the status's own school")
   rejects(with({ on = D.ON_HIT, school = 8, effect = D.EFF_COUNTER, a = 1, b = 1 }),
     "content field school out of range")
 end)
@@ -679,9 +948,9 @@ sets.AIM_MIX = (function()
     s(1, 9, { stage(D.F_ANY, D.S_RANDOM) }),
     s(2, 13, { stage(D.F_ANY, D.S_FARTHEST, nil, 1), stage(D.F_ANY, D.S_HPMIN) }, { school = D.FIRE, status = 1 }),
     s(3, 17, { stage(D.F_MARK, D.S_MARKS, FLAME), stage(D.F_NOMARK, D.S_HPLOW, D.MARK_WALKING) }),
-    s(4, 21, { stage(D.F_ANY, D.S_DENSE) }, { minRange = 10 }),
+    s(4, 21, { both(D.F_ANY, D.S_DENSE, 0, 0, 1), stage(D.F_ANY, D.S_DENSE) }, { minRange = 10, rootTicks = 20 }),
     { id = 5, act = D.ACT_AREA, cd = 15, radius = 30, school = D.NATURE, power = 3000, minTargets = 2,
-      sel = { stage(D.F_MARK, nil, D.MARK_WALKING) } },
+      sel = { both(D.F_MARK, nil, D.MARK_WALKING, D.MARK_BOSS) } },
     { id = 6, act = D.ACT_FIELD, cd = 40, school = D.NATURE, power = 1000, sel = { stage(D.F_LACKS, nil, 1) } },
     s(7, 11, { stage(D.F_MARK, D.S_RANDOM, D.MARK_LOW), stage(D.F_ANY, D.S_RANDOM) }, { power = 2000 }),
   }

@@ -183,10 +183,11 @@ local function compileAbility(spec, t)
     -- fires only in this row's place.
     orElse = refIndex(spec.abilityIndex, opt(t, "orElse", 0, MAX_ID, 0), "ability"),
     gated = 0, areaCrowd = 0,
-    selN = 0, selFilter = {}, selScore = {}, selParam = {}, selBuff = {},
-    -- An Area's or a Field's one stage: the filter its targets and its
-    -- crowd count pass (Any for every other act).
-    areaFilter = Defs.F_ANY, areaParam = 0,
+    selN = 0, selFilter = {}, selScore = {}, selParam = {}, selNomark = {}, selHold = {}, selBuff = {},
+    -- The one stage of an Area, a Field or a Buff: the condition its
+    -- targets and its crowd count pass (every enemy for any other act);
+    -- areaAll 1 while it lets every enemy through.
+    areaFilter = Defs.F_ANY, areaParam = 0, areaNomark = 0, areaHold = 0, areaAll = 1,
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
   if as.buffLeft > 0 and as.noBuff == 0 then error("a buff window needs a buff to wait on", 0) end
@@ -216,6 +217,7 @@ local function compileAbility(spec, t)
   if act == Defs.ACT_TOTEMS and as.power > 0 and as.radius < 1 then error("a totem burst needs a radius", 0) end
   if act == Defs.ACT_PLACE then as.manual = 1 end
   if act == Defs.ACT_AREA and as.radius < 1 then error("an area needs a radius", 0) end
+  if act == Defs.ACT_AREA and as.minRange >= as.radius then error("an area's minRange leaves it no room", 0) end
   if as.jumps > 1 and as.jumpRange < 1 then error("a chain needs a jump range", 0) end
   -- Screen-wide damage is what the boss scale keys on.
   local field = Int.hasBit(as.tags, Defs.TAG_FIELD)
@@ -226,9 +228,15 @@ local function compileAbility(spec, t)
     error("a targeted ability needs a selector", 0)
   end
   if n > 3 then error("at most three selector stages", 0) end
-  -- An Area or a Field takes one stage, as a filter: no score is read and
-  -- no buff skips it.
+  -- An Area or a Field takes one stage, as a filter on whom it hits and
+  -- counts; a Buff one, as the filter of its crowd count. No score is read
+  -- and no buff skips it. No other act reads a stage.
   local area = as.act == Defs.ACT_AREA or as.act == Defs.ACT_FIELD
+  if n > 0 and not area and as.act ~= Defs.ACT_STRIKE and as.act ~= Defs.ACT_CHAIN then
+    if as.act ~= Defs.ACT_BUFF then error("this act reads no selector", 0) end
+    if as.crowdRadius == 0 then error("a buff's filter stage needs a crowd radius", 0) end
+    area = true
+  end
   if area and n > 1 then error("an area has one filter stage at most", 0) end
   for k = 1, n do
     local stage = t.sel[k]
@@ -255,11 +263,27 @@ local function compileAbility(spec, t)
     end
     local buff = refIndex(spec.buffIndex, opt(stage, "buff", 0, MAX_ID, 0), "buff")
     if area and buff > 0 then error("an area's filter stage names no buff", 0) end
+    -- A second condition, both of which must hold: the enemy lacks the
+    -- nomark bit, and with hold 1 a root or stun would take on it now.
+    local nomark = oneBit(opt(stage, "nomark", 0, Defs.BIT_TOP, 0), "a stage's nomark")
+    local hold = opt(stage, "hold", 0, 1, 0)
+    if nomark > 0 and filter == Defs.F_MARK and nomark == param then
+      error("a stage needs and refuses one mark", 0)
+    end
+    if hold == 1 and filter == Defs.F_MARK
+      and (param == Defs.MARK_HELD or param == Defs.MARK_STUNNED or param == Defs.MARK_BOSS) then
+      error("a hold stage takes no held enemy and no boss", 0)
+    end
     as.selFilter[k] = filter
     as.selScore[k] = score
     as.selParam[k] = param
+    as.selNomark[k] = nomark
+    as.selHold[k] = hold
     as.selBuff[k] = buff
-    if area then as.areaFilter, as.areaParam = filter, param end
+    if area then
+      as.areaFilter, as.areaParam, as.areaNomark, as.areaHold = filter, param, nomark, hold
+      if filter ~= Defs.F_ANY or nomark > 0 or hold == 1 then as.areaAll = 0 end
+    end
   end
   as.selN = n
   return as
@@ -364,6 +388,20 @@ local function compileTrigger(spec, t)
   if g.school > 0 and (on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
     error("a school filter needs an ability or a status", 0)
   end
+  -- Filters that could never match together: a cast that aims at nobody
+  -- carries no mark, and a named ability or status has its own school.
+  if g.mark > 0 and on == Defs.ON_CAST and g.ability > 0 then
+    local act = spec.abilities[g.ability].act
+    if act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT then
+      error("a mark filter needs a cast with a target", 0)
+    end
+  end
+  if g.school > 0 and on ~= Defs.ON_DOT and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
+    error("a school filter differs from its ability's", 0)
+  end
+  if g.school > 0 and on == Defs.ON_DOT and g.status > 0 and spec.statuses[g.status].school ~= g.school then
+    error("a school filter differs from its status's", 0)
+  end
   -- A status tick, a hit taken, a wave start and an expiry come from no
   -- ability row: never an echo, and nothing to echo or repeat.
   local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
@@ -464,9 +502,22 @@ local function compileWard(spec, t)
     error("a mine needs both a trip radius and a life once tripped", 0)
   end
   if w.trip > 0 and w.abilityN == 0 then error("a mine needs an ability to hold", 0) end
+  -- A mine trips only on an enemy its abilities could take: they share one
+  -- area condition (every enemy for an unfiltered one or a strike), and it
+  -- is the trip's.
+  w.tripFilter, w.tripParam, w.tripNomark, w.tripHold = Defs.F_ANY, 0, 0, 0
   for i = 1, w.abilityN do
-    if w.trip > 0 and spec.abilities[w.abilities[i]].delay >= w.tripLife then
+    local as = spec.abilities[w.abilities[i]]
+    if w.trip > 0 and as.delay >= w.tripLife then
       error("a mine leaves before its fuse ends", 0)
+    end
+    if w.trip > 0 then
+      if i == 1 then
+        w.tripFilter, w.tripParam, w.tripNomark, w.tripHold = as.areaFilter, as.areaParam, as.areaNomark, as.areaHold
+      elseif as.areaFilter ~= w.tripFilter or as.areaParam ~= w.tripParam or as.areaNomark ~= w.tripNomark
+        or as.areaHold ~= w.tripHold then
+        error("a mine's abilities share one filter", 0)
+      end
     end
   end
   w.mods, w.modN = compileMods(t.mods)

@@ -233,7 +233,7 @@ set twice.
 Tags and marks are bits 2^0 to 2^29. A `tags` field is a sum of them
 (below 2^30); a filter (a modifier's tag, a trigger's tag or mark,
 `consumeTag`, `rankTag`, `cdTag`, a card's `needs`, `vsMark`, a Mark or
-No mark stage) names one.
+No mark stage, a stage's `nomark`) names one.
 
 - **Shared tags**, bits 2^0 to 2^11, mean the same in every class: SPELL,
   MELEE, TOTEM, ULT, PERIODIC, FIELD, SWING, PET and PLACE. The engine,
