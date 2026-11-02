@@ -793,7 +793,9 @@ then.
   unlocks the placeable, its tags count only in a run that has it); any
   card only once the card its `needsCard` names is owned, and the run owns
   a non-kit card of the family its `needsFamily` names; never a card
-  that an owned card excludes (exclusions go both ways).
+  that an owned card excludes (exclusions go both ways). A slot card
+  counts for tags, `needsCard` and exclusions only while its ward holds
+  its slot (see Slot cards).
 - The draft after wave `rareDraft` (none by default) draws its first
   offer among the Rare and Epic candidates while any is eligible; a Rank
   card counts as Common. Its other offers, and every other draft, draw as
@@ -813,9 +815,13 @@ cards that name that ward. Two rules make it a slot rather than a totem:
   ward holds the slot (Seal of Righteousness to rank 4). A slot card that
   replaces it keeps the rank as any other, up to its own `maxRank`, and
   the kit card stays owned: it is never offered again and offers no Rank
-  card once its ward is out. Its tags still count for a card's `needs`,
-  as the starting totem's abilities do; it carries no modifier (the
-  ward's count while it stands).
+  card once its ward is out. Its tags (its ward's, those of the ward's
+  abilities included) and the card itself count for other cards' `needs`,
+  `needsCard` and exclusions only while its ward holds the slot, so the
+  talents of a replaced Seal or stance leave the draft and a card it
+  excluded can be drafted. It carries no modifier (the ward's count while
+  it stands). Unlike every other slot card it never comes back: a class
+  cannot go back to its starting Seal or stance once it is replaced.
 - **Pets leave with their slot ward.** When a slot card replaces the ward
   of its slot, the live pets of every pet spec that the old ward's Summon
   abilities name, its own and those of the talents that add to it
@@ -979,7 +985,9 @@ the class has no set or its content changed.
 Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
-ultimate, an element slot that does not hold its own totem, an input
+ultimate, an element slot that does not hold its own totem, a slot
+holding a ward that is neither its starting totem nor an owned card's,
+an empty slot that starts filled, an input
 argument outside 32 bits, health above its maximum or a maximum below 1,
 a tower maximum or Armor its modifiers do not give, a loadout that does
 not fit the content, a tree or Keep card not owned as the loadout says,

@@ -104,9 +104,11 @@ with its options, then its own tests:
   their strings in the class's locale file, within the limits above,
   Rank card names included; the file sets no other key;
 - **tough runs**, one per ultimate: a tower that does not fall owns every
-  card (a group's first cards up to its places), takes each slot's cards
-  in turn (a kit card's ward only at the start), uses its ultimate and
-  placeable;
+  card (a group's places taken in turn: the run of the i-th ultimate
+  starts at the group's card (i - 1) times its places, in card order and
+  wrapping, so the runs together own up to places times ultimates
+  cards of a group), takes each slot's cards in turn (a kit card's ward
+  only at the start), uses its ultimate and placeable;
   every ability fires, every status, buff and counter is reached, and the
   status evictions are reported;
 - **determinism**, per ultimate: the same seed gives the same run, and a
@@ -264,9 +266,11 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
   Each is a ward with `elem`, `life` 0, no taunt and a hidden look; its
   cards are Spell cards naming that ward. A slot that starts filled lists
   its ward in `tower.totems` and owns it through a kit card (`kit = 1`,
-  `ward`), whose Rank cards rank the slot. A beast or demon slot's ward
-  owns a refilling Summon of a pet spec of its own: its pets leave when a
-  card replaces it.
+  `ward`), whose Rank cards rank the slot. Once replaced, the starting
+  card never comes back, and the cards that need it or its tags leave
+  the draft: design its talents knowing a swap ends them. A beast or
+  demon slot's ward owns a refilling Summon of a pet spec of its own: its
+  pets leave when a card replaces it.
 - **Groups.** `tower.groups = { places, ... }` and a card's `group`, for
   places that are neither spell slots nor one-card slots (the Priest's two
   Auras).

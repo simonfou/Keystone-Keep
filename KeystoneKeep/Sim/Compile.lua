@@ -678,15 +678,6 @@ local function compileCards(spec, list)
   for i = 1, tower.abilityN do tags = orBits(tags, spec.abilities[tower.abilities[i]].tags) end
   if tower.placeable > 0 and spec.placeGated == 0 then tags = orBits(tags, spec.abilities[tower.placeable].tags) end
   if tower.ultimate > 0 then tags = orBits(tags, spec.abilities[tower.ultimate].tags) end
-  for i = 1, tower.totemN do
-    local w = spec.wards[tower.totems[i]]
-    for k = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[k]].tags) end
-  end
-  -- The ultimate tag counts only through the run's ultimate, which the
-  -- draft reads from the run: the kit can hold an ability that only an
-  -- ultimate fires.
-  if Int.hasBit(tags, Defs.TAG_ULT) then tags = tags - Defs.TAG_ULT end
-  tower.tags = tags
   spec.wardCard = {}
   for w = 1, spec.wardN do spec.wardCard[w] = 0 end
   for i = 1, tower.totemN do spec.wardCard[tower.totems[i]] = -1 end
@@ -726,6 +717,19 @@ local function compileCards(spec, list)
     starters = starters + c.starter
     spec.cards[i] = c
   end
+  -- A starting totem's tags count for good, but those of one a kit card
+  -- names count through that card, only while its ward holds the slot.
+  for i = 1, tower.totemN do
+    if spec.wardCard[tower.totems[i]] < 0 then
+      local w = spec.wards[tower.totems[i]]
+      for k = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[k]].tags) end
+    end
+  end
+  -- The ultimate tag counts only through the run's ultimate, which the
+  -- draft reads from the run: the kit can hold an ability that only an
+  -- ultimate fires.
+  if Int.hasBit(tags, Defs.TAG_ULT) then tags = tags - Defs.TAG_ULT end
+  tower.tags = tags
   for w = 1, spec.wardN do
     if spec.wardCard[w] < 0 then spec.wardCard[w] = 0 end
   end

@@ -1,7 +1,8 @@
 -- The generic class tests: what every class set must pass, driven by the
 -- options its tests/classes/<class>.lua returns. Called with T; returns
 -- register(class, options), which adds the class's tests and the content
--- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD).
+-- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
+-- and the tough runs' driver(spec, options, variant).
 --
 -- Options (all optional):
 --   ticks     the tough run's length (default 3000; at least one rotation
@@ -101,12 +102,16 @@ local function inventory(content)
 end
 
 -- A tough run's driver, called before every step: at tick 0 the first
--- starter, then every card that is not a slot card at its pick limit (a
--- grouped card while its group has a free place);
--- every rotate ticks the next card of each slot; the scripted inputs;
--- Skip on a draft; then the class's own step.
-local function driver(spec, options)
+-- starter, then every card that is not a slot card at its pick limit,
+-- with a group's places filled in turn from its cards (in card order,
+-- wrapping) starting at the one at (variant - 1) * places, so that the
+-- variants together own every grouped card when they have places
+-- enough; every rotate ticks the next card of each slot; the scripted
+-- inputs; Skip on a draft; then the class's own step. variant counts
+-- from 1 (the default).
+local function driver(spec, options, variant)
   local rotate = options.rotate or 1000
+  variant = variant or 1
   local inputs = options.inputs or {
     [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 },
   }
@@ -128,21 +133,41 @@ local function driver(spec, options)
       end
     end
   end
+  -- Each group's draftable cards, in card order.
+  local grouped = {}
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.group > 0 and card.ward == 0 and card.hidden == 0 then
+      local l = grouped[card.group] or {}
+      grouped[card.group] = l
+      l[#l + 1] = c
+    end
+  end
   local drive = function(w)
     local picks = w.card.picks
     if w.tick == 0 and w.draft.open == 1 and w.draft.n == 0 then
       if starter then own(w, starter) end
-      local held = {}
-      for c = 1, w.spec.cardN do
-        local g = w.spec.cards[c].group
-        if g > 0 and picks[c] > 0 then held[g] = (held[g] or 0) + 1 end
+      -- The grouped cards this variant owns, on top of those already owned.
+      local take = {}
+      for g = 1, w.spec.tower.groupN do
+        local l, places = grouped[g] or {}, w.spec.tower.groups[g]
+        local held = 0
+        for c = 1, w.spec.cardN do
+          if picks[c] > 0 and w.spec.cards[c].group == g then held = held + 1 end
+        end
+        local k = 0
+        while held < places and k < #l do
+          local c = l[1 + ((variant - 1) * places + k) % #l]
+          if picks[c] == 0 then
+            take[c] = true
+            held = held + 1
+          end
+          k = k + 1
+        end
       end
       for c = 1, w.spec.cardN do
         local card = w.spec.cards[c]
-        local g = card.group
-        local room = g == 0 or picks[c] > 0 or (held[g] or 0) < w.spec.tower.groups[g]
-        if card.ward == 0 and card.hidden == 0 and room then
-          if g > 0 and picks[c] == 0 then held[g] = (held[g] or 0) + 1 end
+        if card.ward == 0 and card.hidden == 0 and (card.group == 0 or picks[c] > 0 or take[c]) then
           while picks[c] < card.maxPicks do own(w, card.id) end
         end
       end
@@ -398,7 +423,7 @@ local function register(class, options)
     local report
     for i, v in ipairs(variants) do
       local w = Sim.newRun({ seed = 3, keystone = 1, class = v.set })
-      local drive, ticks = driver(w.spec, options)
+      local drive, ticks = driver(w.spec, options, i)
       local seen, observe = observer(w.spec)
       local pr = i == 1 and pressure() or nil
       play(w, ticks, drive, function(x)
@@ -431,12 +456,12 @@ local function register(class, options)
       :format(report.evictions, report.fullTicks))
   end)
 
-  for _, v in ipairs(variants) do
+  for vi, v in ipairs(variants) do
     test("a tough run is deterministic and restores exactly (" .. v.set .. ")", function()
       local LIMIT = 2600
       local function make(seed) return Sim.newRun({ seed = seed, keystone = 1, class = v.set }) end
       local drain = function(w) Sim.drainEvents(w, function() end) end
-      local drive = driver(make(5).spec, options)
+      local drive = driver(make(5).spec, options, vi)
       local a, b = play(make(5), LIMIT, drive, drain), play(make(5), LIMIT, drive, drain)
       eq(Sim.hash(a), Sim.hash(b), "same seed, same run")
       local hashes, snaps = {}, {}
@@ -516,9 +541,9 @@ local function register(class, options)
     for _, node in ipairs(nodes) do all = all + 2 ^ (node.id - 1) end
     local runs = {}
     local any = {}
-    for _, u in ipairs(#ults > 0 and ults or { { node = 0 } }) do
+    for i, u in ipairs(#ults > 0 and ults or { { node = 0 } }) do
       local w = Sim.newRun({ seed = 3, keystone = 1, class = treeSet, nodes = all, ult = u.node })
-      local drive, ticks = driver(w.spec, options)
+      local drive, ticks = driver(w.spec, options, i)
       local seen, observe = observer(w.spec)
       play(w, ticks, drive, observe)
       runs[u.node] = seen.fired
@@ -540,4 +565,4 @@ local function register(class, options)
   end)
 end
 
-return register
+return register, driver

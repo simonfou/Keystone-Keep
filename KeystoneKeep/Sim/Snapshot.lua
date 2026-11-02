@@ -545,8 +545,18 @@ function Snapshot.validate(w)
   local elem = w.elem
   for e = 1, Defs.ELEMENTS do
     local sp = elem.spec[e]
+    -- A slot holds its starting totem or the ward of an owned card, and a
+    -- slot that starts filled is never empty.
+    local first = 0
+    for i = 1, spec.tower.totemN do
+      if spec.wards[spec.tower.totems[i]].elem == e then first = spec.tower.totems[i] end
+    end
+    if sp == 0 and first > 0 then return "snapshot totem slot out of range" end
     if sp ~= 0 then
       if sp < 1 or sp > spec.wardN or spec.wards[sp].elem ~= e then return "snapshot totem slot out of range" end
+      if sp ~= first and (spec.wardCard[sp] == 0 or w.card.picks[spec.wardCard[sp]] == 0) then
+        return "snapshot totem slot out of range"
+      end
       if elem.rank[e] < 1 or elem.rank[e] > 4 then return "snapshot totem rank out of range" end
       local s = elem.slot[e]
       if s < 0 or s > ent.top then return "snapshot totem out of range" end

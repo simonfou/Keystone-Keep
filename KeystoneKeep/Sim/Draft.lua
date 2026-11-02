@@ -32,6 +32,8 @@ local addonName, ns = ...
 --   - only once the run owns the tree node a card names, and a non-kit
 --     card of the family its needsFamily names;
 --   - and no card excluded by an owned one.
+-- A kit card whose slot ward was replaced stays owned but no longer
+-- counts for needs and exclusions: its ward never comes back.
 -- A grouped card never takes a spell slot, and nothing replaces it: a
 -- full group offers no more of its cards.
 -- The hidden cards of tree and Keep nodes are never offered.
@@ -119,8 +121,17 @@ local function familyWeighted(world, card, weight)
   return weight
 end
 
+-- Whether owned card c counts for other cards' needs and exclusions: a
+-- slot card only while its ward holds its slot. Only a kit card is owned
+-- while another ward holds it.
+local function stands(world, c)
+  if world.card.picks[c] == 0 then return false end
+  local card = world.spec.cards[c]
+  return card.ward == 0 or world.elem.spec[card.elem] == card.ward
+end
+
 local function tagOwned(world, tag)
-  local spec, picks = world.spec, world.card.picks
+  local spec = world.spec
   if hasBit(spec.tower.tags, tag) then return true end
   -- From the header, not the cache: a restore checks offers before it
   -- builds the cache.
@@ -132,15 +143,14 @@ local function tagOwned(world, tag)
     return true
   end
   for c = 1, spec.cardN do
-    if picks[c] > 0 and hasBit(spec.cards[c].tags, tag) then return true end
+    if hasBit(spec.cards[c].tags, tag) and stands(world, c) then return true end
   end
   return false
 end
 
 local function excluded(world, card)
-  local picks = world.card.picks
   for i = 1, card.excludeN do
-    if picks[card.excludes[i]] > 0 then return true end
+    if stands(world, card.excludes[i]) then return true end
   end
   return false
 end
@@ -163,7 +173,7 @@ local function eligible(world, c, slotFree)
   return card.hidden == 0 and world.card.picks[c] < card.maxPicks and not excluded(world, card)
     and (card.gate == 0 or world.card.picks[spec.nodes[card.gate].card] > 0)
     and (card.needs == 0 or tagOwned(world, card.needs))
-    and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
+    and (card.needsCard == 0 or stands(world, card.needsCard))
     and (card.needsFamily == 0 or familyOwned(world, card.needsFamily))
     and (card.group == 0 or groupFree(world, card.group))
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or card.group > 0 or slotFree)

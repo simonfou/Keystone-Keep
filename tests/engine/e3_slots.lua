@@ -96,8 +96,16 @@ local function base()
   }
 end
 
+local function cardOf(c, id)
+  for _, x in ipairs(c.cards) do
+    if x.id == id then return x end
+  end
+end
+
 local sets = ns.Content.sets
 sets.SLOT_BASE = base()
+sets.SLOT_KIT2 = base()
+cardOf(sets.SLOT_KIT2, KIT).family2 = 2
 
 local function run(seed)
   return Sim.newRun({ seed = seed or 7, keystone = 1, class = "SLOT_BASE" })
@@ -291,6 +299,136 @@ test("slots: a replaced pet slot takes its pets, and the new beast summons its o
   check(kb == 0, ("the step allocated %.3f KB"):format(kb))
 end)
 
+-- Cards of the starting seal: a talent that adds to its ward, two tag
+-- gates (the ward's own tag and its ability's), a card it excludes, and a
+-- talent of the second seal.
+local IMPROVED, TAGGED, ABTAG, EXCL, IMPROVED_C = 1601, 1602, 1603, 1604, 1605
+local SEAL_TAG, SEAL_ABTAG = D.TAG_LOCAL, D.TAG_LOCAL * 2
+
+local function kitNeeds()
+  local c = base()
+  c.abilities[#c.abilities + 1] = strike(51)
+  c.abilities[#c.abilities + 1] = strike(52)
+  c.abilities[2].tags = SEAL_ABTAG
+  c.wards[1].tags = SEAL_TAG
+  local crit = { { stat = D.M_CRIT, value = 100 } }
+  local cards = c.cards
+  cards[#cards + 1] = { id = IMPROVED, kind = D.CARD_TALENT, icon = 61, needsCard = SEAL_R, onWard = W_SEAL_R,
+    abilities = { 51 } }
+  cards[#cards + 1] = { id = TAGGED, kind = D.CARD_TALENT, icon = 62, needs = SEAL_TAG, mods = crit }
+  cards[#cards + 1] = { id = ABTAG, kind = D.CARD_TALENT, icon = 63, needs = SEAL_ABTAG, mods = crit }
+  cards[#cards + 1] = { id = EXCL, kind = D.CARD_TALENT, icon = 64, excludes = { SEAL_R }, mods = crit }
+  cards[#cards + 1] = { id = IMPROVED_C, kind = D.CARD_TALENT, icon = 65, needsCard = SEAL_C, onWard = W_SEAL_C,
+    abilities = { 52 } }
+  return c
+end
+sets.SLOT_KITNEEDS = kitNeeds()
+sets.SLOT_KITRANK = base()
+cardOf(sets.SLOT_KITRANK, SEAL_R).maxRank = 2
+
+test("slots: a starting slot card counts for needs and exclusions only while its ward holds the slot", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITNEEDS" })
+  check(not Sim.Int.hasBit(w.spec.tower.tags, SEAL_ABTAG), "the kit seal's tags are its card's, not the tower's")
+  local c = cands(w)
+  check(c[IMPROVED .. ":0"], "a talent of the starting seal")
+  check(c[TAGGED .. ":0"] and c[ABTAG .. ":0"], "its ward's tags meet needs")
+  check(not c[EXCL .. ":0"], "a card it excludes waits")
+  check(not c[IMPROVED_C .. ":0"], "another seal's talent waits for its card")
+  own(w, SEAL_C)
+  c = cands(w)
+  check(not c[IMPROVED .. ":0"], "its talent is no longer offered once its ward is out")
+  check(not c[TAGGED .. ":0"] and not c[ABTAG .. ":0"], "nor its tags' talents")
+  check(c[EXCL .. ":0"], "and the card it excluded opens")
+  check(c[IMPROVED_C .. ":0"], "the new seal's talent opens")
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  local d = w.draft
+  d.open, d.n, d.offerN, d.card[1], d.rank[1] = 1, 1, 1, idx(w, IMPROVED), 0
+  eq(reason(w), "snapshot offer out of range", "an offer of the replaced seal's talent")
+  d.card[1] = idx(w, IMPROVED_C)
+  check(reason(w) == nil, "an offer of the new seal's talent")
+  d.open, d.n, d.offerN, d.card[1] = 0, 0, 0, 0
+  own(w, IMPROVED_C)
+  own(w, SEAL_L)
+  c = cands(w)
+  check(not c[IMPROVED .. ":0"] and not c[TAGGED .. ":0"] and c[EXCL .. ":0"],
+    "a third seal changes nothing for the kit seal's cards")
+  check(c[SEAL_C .. ":0"], "the replaced second seal can come back")
+  -- Owned before the swap, the talent stays owned, with no row once its
+  -- ward is out.
+  w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITNEEDS" })
+  own(w, IMPROVED)
+  own(w, SEAL_C)
+  eq(T.rowCount(w, 51), 0, "gone with the ward")
+  eq(w.card.picks[idx(w, IMPROVED)], 1, "the talent stays owned")
+  Sim.step(w)
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 20, "the replaced seal's talent")
+end)
+
+test("slots: restore checks what holds each slot and its rank", function()
+  local w = run(3)
+  for _ = 1, 3 do Sim.step(w) end
+  check(reason(w) == nil, "a sound snapshot")
+  local elem, earth, fire = w.elem, D.EARTH, D.FIRE_ELEM
+  local sp, slot, id, rank = elem.spec[earth], elem.slot[earth], elem.id[earth], elem.rank[earth]
+  elem.spec[earth], elem.slot[earth], elem.id[earth], elem.rank[earth] = 0, 0, 0, 0
+  eq(reason(w), "snapshot totem slot out of range", "a slot that starts filled left empty")
+  elem.spec[earth], elem.slot[earth], elem.id[earth], elem.rank[earth] = w.spec.wardIndex[W_SEAL_C], 0, 0, 1
+  eq(reason(w), "snapshot totem slot out of range", "a seal no owned card names")
+  elem.spec[earth], elem.slot[earth], elem.id[earth], elem.rank[earth] = sp, slot, id, rank
+  check(reason(w) == nil, "sound again")
+  elem.spec[fire], elem.rank[fire] = w.spec.wardIndex[W_BEAST_A], 1
+  eq(reason(w), "snapshot totem slot out of range", "an empty slot given a beast no owned card names")
+  elem.spec[fire], elem.rank[fire] = 0, 0
+  check(reason(w) == nil, "sound again")
+  -- A starting slot card ranks no higher than its maxRank.
+  w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KITRANK" })
+  elem = w.elem
+  elem.rank[earth] = 2
+  check(reason(w) == nil, "a starting slot card at its top rank")
+  elem.rank[earth] = 3
+  eq(reason(w), "snapshot card out of range", "a starting slot card ranked past its top")
+end)
+
+-- A placed mine that has no life of its own: it waits until tripped, and
+-- a trip gives it one.
+local function mines()
+  local c = base()
+  c.abilities[#c.abilities + 1] = { id = 71, act = D.ACT_AREA, cd = 20, radius = 10, school = D.FIRE, power = 50 }
+  c.abilities[#c.abilities + 1] = { id = 72, act = D.ACT_PLACE, ward = 650, range = 60, cd = 100, school = D.FIRE }
+  c.wards[#c.wards + 1] = { id = 650, kind = 850, hpBp = 1000, trip = 10, tripLife = 40, abilities = { 71 } }
+  c.tower.placeable = 72
+  return c
+end
+sets.SLOT_MINE = mines()
+
+test("slots: a placed mine with no life restores at every tick, before and after its trip", function()
+  local w = Sim.newRun({ seed = 4, keystone = 1, class = "SLOT_MINE" })
+  local e = park(w, 50, 0)
+  Sim.step(w)
+  check(Sim.queueInput(w, "place", 30 * SUB, 0), "placed")
+  local mine = w.spec.wardIndex[650]
+  local waiting, tripped = 0, 0
+  for i = 1, 80 do
+    -- The enemy walks onto the mine.
+    if i == 30 then
+      w.ent.x[e] = 30 * SUB
+      w.grid.stale = true
+    end
+    Sim.step(w)
+    Sim.drainEvents(w, function() end)
+    for s = 1, w.ent.count do
+      if w.ent.alive[s] and w.ent.role[s] == D.ROLE_WARD and w.ent.spec[s] == mine then
+        if w.ent.lifeEnd[s] > 0 then tripped = tripped + 1 else waiting = waiting + 1 end
+      end
+    end
+    eq(reason(w), nil, "restores at tick " .. w.tick)
+  end
+  check(waiting > 0, "the mine waited")
+  check(tripped > 0, "and tripped, with an end of life")
+end)
+
 ---------------------------------------------------------------------------
 -- Card groups
 
@@ -327,6 +465,39 @@ test("groups: a group holds its places without a spell slot, and a full group of
   check(reason(w) == nil, "sound again")
 end)
 
+-- The class tests' tough-run driver on a run with a starter: each variant
+-- fills the group from its own offset, so the variants own every aura.
+local _, driver = assert(loadfile(T.root .. "/tests/generic.lua"))(T)
+local function driven(places)
+  local c = base()
+  cardOf(c, SPELL_1).starter = 1
+  c.tower.groups = { places }
+  return c
+end
+sets.SLOT_DRIVE2, sets.SLOT_DRIVE1 = driven(2), driven(1)
+
+test("groups: the tough runs' variants take turns at a group's places", function()
+  local function auras(set, variant)
+    local w = Sim.newRun({ seed = 7, keystone = 1, class = set })
+    local drive = driver(w.spec, {}, variant)
+    drive(w)
+    local out = {}
+    for _, id in ipairs({ AURA_1, AURA_2, AURA_3 }) do
+      if w.card.picks[idx(w, id)] > 0 then out[#out + 1] = id end
+    end
+    eq(w.card.picks[idx(w, SPELL_1)], 1, set .. ": the starter")
+    eq(w.card.picks[idx(w, DUAL)], 3, set .. ": an ungrouped card to its pick limit")
+    return table.concat(out, " ")
+  end
+  eq(auras("SLOT_DRIVE2", 1), AURA_1 .. " " .. AURA_2, "two places, the first variant")
+  eq(auras("SLOT_DRIVE2", 2), AURA_1 .. " " .. AURA_3, "the second wraps around")
+  eq(auras("SLOT_DRIVE2", nil), AURA_1 .. " " .. AURA_2, "the first by default")
+  eq(auras("SLOT_DRIVE1", 1), tostring(AURA_1), "one place, the first variant")
+  eq(auras("SLOT_DRIVE1", 2), tostring(AURA_2), "the second")
+  eq(auras("SLOT_DRIVE1", 3), tostring(AURA_3), "the third")
+  eq(auras("SLOT_DRIVE1", 4), tostring(AURA_1), "the fourth wraps around")
+end)
+
 ---------------------------------------------------------------------------
 -- Second families and family gates
 
@@ -359,6 +530,11 @@ test("families: a second family weighs and counts for both; a family gate waits 
   own(w, SPELL_3)
   check(cands(w)[BOOST .. ":0"], "a card of family 3 opens the gate")
   check(reason(w) == nil, "a sound snapshot")
+  -- A kit card's Rank card weighs by its second family too.
+  w = Sim.newRun({ seed = 7, keystone = 1, class = "SLOT_KIT2" })
+  eq(cands(w)[KIT .. ":2"], 60, "a two-family kit, no family owned")
+  own(w, SPELL_2)
+  eq(cands(w)[KIT .. ":2"], 180, "its second family owned")
 end)
 
 ---------------------------------------------------------------------------
@@ -370,12 +546,6 @@ local function rejects(edit, msg)
   local ok, err = pcall(Sim.compile, c)
   check(not ok, msg .. ": accepted")
   eq(err, msg, "the rule that fires")
-end
-
-local function cardOf(c, id)
-  for _, x in ipairs(c.cards) do
-    if x.id == id then return x end
-  end
 end
 
 test("cards and slots: compile checks", function()
@@ -399,6 +569,17 @@ test("cards and slots: compile checks", function()
     c.wards[1].life = 100
     return c
   end)()), "a slot ward with a life may taunt")
+  local function taunting(c)
+    c.abilities[#c.abilities + 1] = strike(61, { tauntTicks = 40 })
+  end
+  rejects(function(c)
+    taunting(c)
+    c.cards[#c.cards + 1] = { id = 1701, kind = D.CARD_TALENT, icon = 71, onWard = W_SEAL_C, abilities = { 61 } }
+  end, "a slot ward never taunts")
+  rejects(function(c)
+    taunting(c)
+    c.tree = { { id = 1, cost = 1, icon = 72, onWard = W_SEAL_C, abilities = { 61 } } }
+  end, "a slot ward never taunts")
   rejects(function(c) cardOf(c, AURA_1).group = 2 end, "a card names an unknown group")
   rejects(function(c) cardOf(c, AURA_1).group = D.GROUP_MAX + 1 end, "content field group out of range")
   rejects(function(c) cardOf(c, AURA_2).maxPicks = 2 end, "a grouped card is a spell or a talent picked once")

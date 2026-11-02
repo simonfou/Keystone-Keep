@@ -2662,6 +2662,12 @@ end
 local function expectedCandidates(w)
   local spec, picks = w.spec, w.card.picks
   local spells, fams = 0, {}
+  -- An owned slot card counts for needs and exclusions while its ward
+  -- holds its slot.
+  local function stands(c)
+    local card = spec.cards[c]
+    return picks[c] > 0 and (card.ward == 0 or w.elem.spec[card.elem] == card.ward)
+  end
   local function tagOwned(t)
     if Int.hasBit(spec.tower.tags, t) then return true end
     local u = w.cache.ultimate
@@ -2669,7 +2675,7 @@ local function expectedCandidates(w)
     local p = spec.tower.placeable
     if p > 0 and Sim.Trigger.rowOf(w, p) > 0 and Int.hasBit(spec.abilities[p].tags, t) then return true end
     for c = 1, spec.cardN do
-      if picks[c] > 0 and Int.hasBit(spec.cards[c].tags, t) then return true end
+      if stands(c) and Int.hasBit(spec.cards[c].tags, t) then return true end
     end
     return false
   end
@@ -2686,13 +2692,13 @@ local function expectedCandidates(w)
     local card = spec.cards[c]
     local blocked = false
     for i = 1, card.excludeN do
-      if picks[card.excludes[i]] > 0 then blocked = true end
+      if stands(card.excludes[i]) then blocked = true end
     end
     local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
     -- Tree and Keep cards are never offered; a card a node opens waits for it.
     if card.hidden == 1 or (card.gate > 0 and picks[spec.nodes[card.gate].card] == 0) then blocked = true end
     if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
-      and (card.needsCard == 0 or picks[card.needsCard] > 0)
+      and (card.needsCard == 0 or stands(card.needsCard))
       and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
       out[card.id .. ":0"] = spec.rarityWeight[card.rarity] * fw
     end
@@ -6342,7 +6348,8 @@ test("snapshot: states step cannot run on are rejected", function()
   local fire = D.FIRE_ELEM
   local slot, id = c.elem.slot[fire], c.elem.id[fire]
   c.elem.slot[fire], c.elem.id[fire] = 0, 0
-  bad(c, c.elem.spec, fire, c.spec.wardIndex[106], "snapshot card out of range", "an owned totem not in its slot")
+  bad(c, c.elem.spec, fire, 0, "snapshot card out of range", "an owned totem not in its slot")
+  bad(c, c.elem.spec, fire, c.spec.wardIndex[106], "snapshot totem slot out of range", "a totem no owned card names")
   c.elem.slot[fire], c.elem.id[fire] = slot, id
   local lo = c.spec.cardIndex[CARD.LO]
   bad(c, c.card.picks, lo, 4, "snapshot card out of range", "a talent past its pick limit")
