@@ -5,10 +5,13 @@ local addonName, ns = ...
 -- target an ally unless it taunted them.
 --
 -- A totem stands at the tower. Each element slot holds one ward spec and a
--- rank; its totem lives `life` ticks, and `redrop` ticks after it expired
--- or died the slot drops it again. A live totem's modifiers and triggers
--- count. The placeable drops its ward at a point within its range,
--- replacing the live one of the same spec.
+-- rank; its totem lives `life` ticks (plus the life modifiers that match
+-- its tags), and `redrop` ticks after it expired or died the slot drops it
+-- again. A live totem's modifiers and triggers count. Each drop of a ward
+-- also carries the abilities of the owned talents that add to it. When a
+-- ward's or pet's life runs out, the expiry triggers run while it still
+-- stands, then it leaves. The placeable drops its ward at a point within
+-- its range, replacing the live one of the same spec.
 --
 -- A pet walks straight at its target and stops at its reach, centre to
 -- centre; it picks the enemy nearest to it at most every RETARGET_TICKS,
@@ -47,19 +50,39 @@ local function addRows(world, s, list, n, rank)
   for i = 1, n do Abil.add(world, list[i], s, rank) end
 end
 
--- Spawns ward spec w at (x, y) with its ability rows at rank. Returns the
--- slot, or 0 when the world is full.
+-- A life of ticks with the life modifiers for an ally with these tags,
+-- never below 1.
+local function lifeOf(world, life, tags)
+  local add = Mods.sum(world, Defs.M_LIFE, tags, 0)
+  if add == 0 then return life end
+  life = bp(life, Defs.BP + add)
+  if life < 1 then life = 1 end
+  return life
+end
+
+-- Spawns ward spec w at (x, y) with its ability rows at rank, and those of
+-- the owned talents that add to it. Returns the slot, or 0 when the world
+-- is full.
 local function spawnWard(world, w, rank, x, y)
-  local ws = world.spec.wards[w]
-  local hp = bp(world.spec.tower.hp, ws.hpBp)
+  local spec = world.spec
+  local ws = spec.wards[w]
+  local hp = bp(spec.tower.hp, ws.hpBp)
   if hp < 1 then hp = 1 end
   local s = World.spawnAlly(world, Defs.ROLE_WARD, ws.kind, x, y, ws.radius, hp)
   if s == 0 then return 0 end
   local ent = world.ent
   ent.spec[s] = w
   ent.elem[s] = ws.elem
-  if ws.life > 0 then ent.lifeEnd[s] = world.tick + ws.life end
+  if ws.life > 0 then ent.lifeEnd[s] = world.tick + lifeOf(world, ws.life, ws.tags) end
   addRows(world, s, ws.abilities, ws.abilityN, rank)
+  local picks = world.card.picks
+  for i = 1, ws.cardN do
+    local c = ws.cards[i]
+    if picks[c] > 0 then
+      local card = spec.cards[c]
+      addRows(world, s, card.abilities, card.abilityN, rank)
+    end
+  end
   return s
 end
 
@@ -178,7 +201,7 @@ function Ally.summon(world, r, as, ox, oy)
     ent.spec[s] = as.pet
     ent.speed[s] = ps.speed
     ent.stop[s] = ps.reach
-    if ps.life > 0 then ent.lifeEnd[s] = world.tick + ps.life end
+    if ps.life > 0 then ent.lifeEnd[s] = world.tick + lifeOf(world, ps.life, ps.tags) end
     addRows(world, s, ps.abilities, ps.abilityN, rank)
   end
 end
@@ -228,8 +251,9 @@ function Ally.act(world)
   end
 end
 
--- End of tick: wards and pets whose life is over leave; empty element slots
--- drop their totem again when due.
+-- End of tick: wards and pets whose life is over run their expiry
+-- triggers, then leave; empty element slots drop their totem again when
+-- due. Allies those triggers add wait for the next tick.
 function Ally.run(world)
   local ent = world.ent
   local ally, alive, lifeEnd = world.cache.ally, ent.alive, ent.lifeEnd
@@ -239,8 +263,12 @@ function Ally.run(world)
     local s = ally[i]
     local e = lifeEnd[s]
     if e > 0 and e <= tick and alive[s] then
-      remove(world, s)
-      if lost(world, s) then changed = true end
+      Trigger.emit(world, Defs.ON_EXPIRE, 0, 0, s)
+      Trigger.drain(world)
+      if alive[s] then
+        remove(world, s)
+        if lost(world, s) then changed = true end
+      end
     end
   end
   local elem = world.elem

@@ -3,12 +3,14 @@ local addonName, ns = ...
 -- Keep buffs and counters.
 --
 -- A keep buff is a row with an end tick and optional charges; while it is
--- active its modifiers and its rank boost count (Mods.rebuild). A buff
--- marked ultimate gives a boss only a share of its boost (Effect.prepare).
--- Applying a buff that is already active refreshes it. A buff with a
--- consumeTag spends a charge each time an ability with that tag fires, and
--- ends with its last charge. When a buff runs out of time, its end ability
--- fires.
+-- active its modifiers, its rank boost and its cooldown override count
+-- (Mods.rebuild). A buff marked ultimate gives a boss only a share of its
+-- boost (Effect.prepare). Applying a buff that is already active refreshes
+-- it. Its duration takes the buff duration modifiers that match its tags.
+-- A buff with a consumeTag spends a charge each time an ability with that
+-- tag fires, and ends with its last charge. When a buff runs out of time,
+-- its end ability fires. A buff with a cooldown override makes the
+-- abilities it covers ready when it starts.
 --
 -- A counter is an integer from 0 to its cap. It empties decay ticks after
 -- its last gain, and refills to its cap refill ticks after it reached 0.
@@ -44,12 +46,28 @@ function Buff.apply(world, b)
     end
     if r == 0 then return 0 end
   end
+  local duration = spec.duration
+  local add = Mods.sum(world, Defs.M_BUFF_DURATION, spec.tags, 0)
+  if add ~= 0 then
+    duration = Int.bp(duration, Defs.BP + add)
+    if duration < 1 then duration = 1 end
+  end
   buf.state[r] = 1
   buf.spec[r] = b
-  buf.endAt[r] = world.tick + spec.duration
+  buf.endAt[r] = world.tick + duration
   buf.charges[r] = spec.charges
   World.pushEvent(world, "buff", spec.id, 1, 0, 0, buf.endAt[r])
-  if fresh then Mods.rebuild(world) end
+  if fresh then
+    Mods.rebuild(world)
+    if spec.cdTo > 0 then
+      local abl, specs = world.abl, world.spec.abilities
+      for i = 1, abl.n do
+        if abl.state[i] ~= 0 and abl.acc[i] > 0 and Int.hasBit(specs[abl.spec[i]].tags, spec.cdTag) then
+          abl.acc[i] = 0
+        end
+      end
+    end
+  end
   return r
 end
 

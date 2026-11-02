@@ -160,6 +160,36 @@ function Effect.prepare(world, r, power)
   return ctx
 end
 
+-- A hit that got the bonus of mark bits spends one charge of the first
+-- status entry carrying them that has charges; the entry ends with its
+-- last charge (a status event with the current tick as its end).
+local function spendMark(world, tgt, bits)
+  local st = world.st
+  local stSpec, stValue = st.spec, st.value
+  local specs = world.spec.statuses
+  local SLOTS = World.STATUS_SLOTS
+  local base = (tgt - 1) * SLOTS
+  for k = base + 1, base + SLOTS do
+    local p = stSpec[k]
+    if p > 0 then
+      local sp = specs[p]
+      if sp.charges > 0 and hasBit(sp.mark, bits) then
+        local left = stValue[k] - 1
+        stValue[k] = left
+        if left <= 0 then
+          stSpec[k] = 0
+          st.endAt[k] = 0
+          st.nextAt[k] = 0
+          stValue[k] = 0
+          local ent = world.ent
+          World.pushEvent(world, "status", ent.id[tgt], sp.id, ent.x[tgt], ent.y[tgt], world.tick)
+        end
+        return
+      end
+    end
+  end
+end
+
 -- Whether a hit with these tags takes the boss scale: screen-wide or an
 -- ultimate's own.
 local function wide(tags)
@@ -177,7 +207,10 @@ local function hit(world, ctx, tgt)
     amount, critChance, critMult, vsElite = ctx.bossBase, ctx.bossCrit, ctx.bossCritMult, ctx.bossVsElite
   end
   local amp = 0
-  if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then amp = amp + ctx.vsBp end
+  if ctx.vsMark > 0 and Target.hasMark(world, tgt, ctx.vsMark) then
+    amp = amp + ctx.vsBp
+    spendMark(world, tgt, ctx.vsMark)
+  end
   if flags > 0 and vsElite ~= 0 then amp = amp + vsElite end
   if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end
   local crit = 0
@@ -195,9 +228,10 @@ local function hit(world, ctx, tgt)
   return died
 end
 
--- Puts status spec p on tgt for duration ticks, with value per tick. A
--- status already there is refreshed in place; otherwise it takes an empty
--- entry, or the one that ends first (ties: the lower entry).
+-- Puts status spec p on tgt for duration ticks, with value per tick (for
+-- a status with charges, the charges left). A status already there is
+-- refreshed in place; otherwise it takes an empty entry, or the one that
+-- ends first (ties: the lower entry).
 function Effect.applyStatus(world, tgt, p, value, duration)
   local st, ent = world.st, world.ent
   local sp = world.spec.statuses[p]
@@ -357,6 +391,7 @@ function Effect.strike(world, ctx, tgt)
       end
       if value < 1 then value = 1 end
     end
+    if sp.charges > 0 then value = sp.charges end
     local duration = sp.duration
     if ctx.durationBp ~= 0 then duration = bp(duration, BP + ctx.durationBp) end
     if duration < 1 then duration = 1 end

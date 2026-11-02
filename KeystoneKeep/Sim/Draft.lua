@@ -11,16 +11,19 @@ local addonName, ns = ...
 -- An offer is up to rules.offers cards, drawn by weight without
 -- replacement from the DRAFT substream of that draft, never two with the
 -- same icon. A card's weight is its rarity's, times familyWeight when the
--- run owns a card of its family. Eligible cards:
+-- run owns a card of its family (kit cards aside). Eligible cards:
 --   - a Spell card not owned: a totem card always (it replaces the totem
 --     of its element and keeps the slot's rank), any other only while a
 --     spell slot is free;
---   - the Rank card of an owned spell below rank 4 (Common, the spell's
---     family and icon);
---   - a Talent or Stat card below its pick limit, whose need (a tag) the
---     run owns (a Talent's passive abilities join on its first pick);
+--   - the Rank card of an owned spell below its top rank (Common, the
+--     spell's family and icon), kit cards included: a run owns them from
+--     the start, for the Rank cards of the tower's own abilities, and they
+--     take no slot;
+--   - a Talent or Stat card below its pick limit, whose needs (a tag, a
+--     card) the run owns (a Talent's own abilities join on its first pick);
 --   - and no card excluded by an owned one.
--- Skip restores rules.skipHealBp of the tower's health.
+-- A pick that changes the tower's max health changes its health by as
+-- much. Skip restores rules.skipHealBp of the tower's health.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -61,7 +64,7 @@ local function spellsOwned(world)
   local n = 0
   for c = 1, spec.cardN do
     local card = spec.cards[c]
-    if picks[c] > 0 and card.kind == Defs.CARD_SPELL and card.ward == 0 then n = n + 1 end
+    if picks[c] > 0 and card.kind == Defs.CARD_SPELL and card.ward == 0 and card.kit == 0 then n = n + 1 end
   end
   return n
 end
@@ -69,7 +72,7 @@ end
 local function familyOwned(world, f)
   local spec, picks = world.spec, world.card.picks
   for c = 1, spec.cardN do
-    if picks[c] > 0 and spec.cards[c].family == f then return true end
+    if picks[c] > 0 and spec.cards[c].family == f and spec.cards[c].kit == 0 then return true end
   end
   return false
 end
@@ -109,15 +112,30 @@ local function eligible(world, c, slotFree)
   local card = world.spec.cards[c]
   return world.card.picks[c] < card.maxPicks and not excluded(world, card)
     and (card.needs == 0 or tagOwned(world, card.needs))
+    and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree)
 end
 
 -- The rank spell card c's Rank card raises it to, or 0 when it has none.
 local function nextRank(world, c)
-  if world.spec.cards[c].kind ~= Defs.CARD_SPELL then return 0 end
+  local card = world.spec.cards[c]
+  if card.kind ~= Defs.CARD_SPELL then return 0 end
   local rank = Draft.rank(world, c)
-  if rank > 0 and rank < Defs.MAX_RANK then return rank + 1 end
+  if rank > 0 and rank < card.maxRank then return rank + 1 end
   return 0
+end
+
+-- Sets the tower's max health from its modifiers; its health moves by as
+-- much as the maximum did, never below 1.
+function Draft.towerHealth(world)
+  local ent, t = world.ent, world.towerSlot
+  local max = Int.bp(world.spec.tower.hp, Defs.BP + Mods.sum(world, Defs.M_MAX_HP, 0, 0))
+  if max < 1 then max = 1 end
+  local hp = ent.hp[t] + max - ent.maxHp[t]
+  if hp < 1 then hp = 1 end
+  if hp > max then hp = max end
+  ent.maxHp[t] = max
+  ent.hp[t] = hp
 end
 
 -- Whether card c (rank 0) or its Rank card to rank can be offered now. The
@@ -142,7 +160,7 @@ local function candidates(world)
     local rank = nextRank(world, c)
     if rank > 0 then
       local w = spec.rarityWeight[1]
-      if card.family > 0 then w = w * spec.familyWeight end
+      if card.family > 0 and familyOwned(world, card.family) then w = w * spec.familyWeight end
       addCand(cand, c, rank, w)
     end
   end
@@ -237,6 +255,7 @@ local function take(world, c)
   if picks[c] > 1 then
     Mods.rebuild(world)
     Trigger.rebuild(world)
+    Draft.towerHealth(world)
     return
   end
   if card.ward > 0 then
@@ -246,11 +265,12 @@ local function take(world, c)
     if elem.rank[e] == 0 then elem.rank[e] = 1 end
     elem.spec[e] = card.ward
     Ally.dropOne(world, e)
-  else
+  elseif card.onWard == 0 then
     for i = 1, card.abilityN do Abil.add(world, card.abilities[i], world.towerSlot, 1) end
   end
   Mods.rebuild(world)
   Trigger.rebuild(world)
+  Draft.towerHealth(world)
 end
 
 local function rankUp(world, c)

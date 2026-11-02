@@ -77,6 +77,10 @@ function Sim.newRun(header)
   if spec.tower.placeable > 0 then Abil.add(world, spec.tower.placeable, tower, 1) end
   if spec.tower.ultimate > 0 then Abil.add(world, spec.tower.ultimate, tower, 1) end
   for c = 1, spec.counterN do world.ctr.value[c] = spec.counters[c].start end
+  -- Kit cards are owned from the start; their abilities are the tower's.
+  for c = 1, spec.cardN do
+    if spec.cards[c].kit == 1 then world.card.picks[c] = 1 end
+  end
   local elem = world.elem
   for i = 1, spec.tower.totemN do
     local w = spec.tower.totems[i]
@@ -85,6 +89,7 @@ function Sim.newRun(header)
     elem.rank[e] = 1
   end
   rebuildCache(world)
+  Draft.towerHealth(world)
   Ally.dropAll(world)
   local sched = world.sched
   for g = 1, spec.groupN do

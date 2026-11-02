@@ -8,7 +8,8 @@ local addonName, ns = ...
 -- queue order, only when the chance is uncertain. Actions a trigger causes
 -- carry its depth; triggers stop at Defs.TRIGGER_DEPTH. A trigger marked
 -- noEcho ignores echoes and extra attacks, so a Windfury swing cannot
--- Windfury and an overload never overloads.
+-- Windfury and an overload never overloads; one marked onlyEcho listens to
+-- them alone (a Windfury proc, not every swing).
 --
 -- A delayed action (an echo) waits in world.delay until its tick, then
 -- fires its ability at its target if that target is still the same live
@@ -27,13 +28,14 @@ Sim.Trigger = Trigger
 
 local BP = Defs.BP
 
--- A card's trigger rolls once, at its chance times the card's picks.
-local function addTriggers(cache, specs, list, n, picks)
+-- A card's trigger rolls once, at its chance times the card's picks, plus
+-- what cards that boost it add.
+local function addTriggers(cache, specs, list, n, picks, extra)
   local trig, chance = cache.trig, cache.chance
   for i = 1, n do
     local g = list[i]
     local t = specs[g]
-    local p = t.chance * picks
+    local p = t.chance * picks + extra
     if p > BP then p = BP end
     chance[g] = p
     local k = trig.n + 1
@@ -44,6 +46,8 @@ local function addTriggers(cache, specs, list, n, picks)
     trig.ability[k] = t.ability
     trig.status[k] = t.status
     trig.noEcho[k] = t.noEcho
+    trig.onlyEcho[k] = t.onlyEcho
+    trig.elem[k] = t.elem
   end
 end
 
@@ -57,12 +61,17 @@ function Trigger.rebuild(world)
   local spec = world.spec
   local old = trig.n
   trig.n = 0
-  addTriggers(cache, spec.triggers, spec.tower.triggers, spec.tower.triggerN, 1)
+  addTriggers(cache, spec.triggers, spec.tower.triggers, spec.tower.triggerN, 1, 0)
   local picks = world.card.picks
   for c = 1, spec.cardN do
     if picks[c] > 0 then
       local card = spec.cards[c]
-      addTriggers(cache, spec.triggers, card.triggers, card.triggerN, picks[c])
+      local extra = 0
+      for i = 1, card.boostN do
+        local k = card.boosts[i]
+        extra = extra + spec.cards[k].chanceBp * picks[k]
+      end
+      addTriggers(cache, spec.triggers, card.triggers, card.triggerN, picks[c], extra)
     end
   end
   local elem, ent = world.elem, world.ent
@@ -70,7 +79,7 @@ function Trigger.rebuild(world)
     local s = elem.slot[e]
     if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
       local w = spec.wards[elem.spec[e]]
-      addTriggers(cache, spec.triggers, w.triggers, w.triggerN, 1)
+      addTriggers(cache, spec.triggers, w.triggers, w.triggerN, 1, 0)
     end
   end
   for i = trig.n + 1, old do
@@ -85,8 +94,9 @@ local function idOf(world, s)
 end
 
 -- Queues every trigger listening to event on. row is the ability row that
--- caused it (0 for a status tick or a hit taken); p is the status spec for
--- a damage-over-time tick; tgt is the entity the effect aims at (0: none).
+-- caused it (0 for a status tick, a hit taken, a wave start or an expiry);
+-- p is the status spec for a damage-over-time tick; tgt is the entity the
+-- effect aims at (0: none): for an expiry, the ally whose life ran out.
 function Trigger.emit(world, on, row, p, tgt)
   local cache = world.cache
   local trig = cache.trig
@@ -100,12 +110,16 @@ function Trigger.emit(world, on, row, p, tgt)
     tags = world.spec.abilities[a].tags
   end
   local q = cache.trq
+  local elem = 0
+  if tgt > 0 then elem = world.ent.elem[tgt] end
   for i = 1, trig.n do
     if trig.on[i] == on
       and (trig.tag[i] == 0 or hasBit(tags, trig.tag[i]))
       and (trig.ability[i] == 0 or trig.ability[i] == a)
       and (trig.status[i] == 0 or trig.status[i] == p)
       and (trig.noEcho[i] == 0 or echo == 0)
+      and (trig.onlyEcho[i] == 0 or echo ~= 0)
+      and (trig.elem[i] == 0 or trig.elem[i] == elem)
       and q.n < World.TRQ_MAX then
       local k = q.head + q.n
       if k > World.TRQ_MAX then k = k - World.TRQ_MAX end

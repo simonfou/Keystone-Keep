@@ -260,7 +260,7 @@ test("loader reads the Sim and Content list from the TOC", function()
     check(not f:find("\\", 1, true), "backslash left in " .. f)
   end
   eq(files[1], "Sim/Version.lua", "first file")
-  eq(files[#files], "Content/Fixture.lua", "last file")
+  eq(files[#files], "Content/Shaman.lua", "last file")
 end)
 
 test("strict environment rejects forbidden builtins", function()
@@ -2611,9 +2611,10 @@ local function expectedCandidates(w)
     end
     return false
   end
+  -- Kit cards neither take a slot nor weigh their family.
   for c = 1, spec.cardN do
     local card = spec.cards[c]
-    if picks[c] > 0 then
+    if picks[c] > 0 and card.kit == 0 then
       fams[card.family] = true
       if card.kind == D.CARD_SPELL and card.ward == 0 then spells = spells + 1 end
     end
@@ -2627,11 +2628,12 @@ local function expectedCandidates(w)
     end
     local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
     if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
+      and (card.needsCard == 0 or picks[card.needsCard] > 0)
       and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
       out[card.id .. ":0"] = spec.rarityWeight[card.rarity] * fw
     end
     local rank = Sim.Draft.rank(w, c)
-    if card.kind == D.CARD_SPELL and rank > 0 and rank < 4 then
+    if card.kind == D.CARD_SPELL and rank > 0 and rank < card.maxRank then
       out[card.id .. ":" .. (rank + 1)] = spec.rarityWeight[1] * fw
     end
   end
@@ -2958,7 +2960,7 @@ test("content: compile rejects cards that cannot work", function()
   rejects(function(c) card(c, CARD.SEAR).ward = 105 end, "a card's totem needs an element")
   rejects(function(c) card(c, CARD.CL).maxPicks = 2 end, "a spell card is picked once")
   rejects(function(c) card(c, CARD.FENGUS).triggers = { OVERLOAD } end, "a stat card adds modifiers only")
-  rejects(function(c) card(c, CARD.LO).abilities = { 3 } end, "a talent's abilities are passive")
+  rejects(function(c) card(c, CARD.LO).abilities = { 3 } end, "a talent's abilities are passive or timed")
   rejects(function(c) card(c, CARD.FS).abilities = { 37 } end, "two owners for one ability")
   rejects(function(c) c.waves[3].at = c.waves[2].at end, "with cards, waves start one at a time")
   rejects(function(c)
@@ -2998,6 +3000,708 @@ test("content: compile rejects cards that cannot work", function()
   kit.wards[#kit.wards + 1] = { id = 107, kind = 27, hpBp = 1000, life = 400, elem = D.WATER, abilities = { 38 } }
   kit.tower.totems = { 107 }
   check(Int.hasBit(Sim.compile(kit).tower.tags, D.TAG_SHOCK), "a starting totem's tags meet needs")
+end)
+
+---------------------------------------------------------------------------
+-- Kit cards, timed and ward talents, and the primitives they need
+
+-- The card content plus: a kit card for the tower's bolt (1, which reads
+-- the storm mark), a splash strike (40), a strike leaving a two-charge
+-- storm mark (41, status 3), a timed cooldown override for Chain
+-- Lightning (42, buff 6), a nova at an expiring Fire totem (43), a
+-- once-per-drop root added to Earthbind (44), a wave-start buff (7), a
+-- boost to Windfury Weapon's chance, a reset on Windfury swings only, and
+-- cards for totem life, max health, ultimate buff duration and range.
+-- Earthbind has one rank. The second wave is far off, so the run drafts
+-- only when a test opens one.
+CARD.KIT, CARD.SS, CARD.LASH, CARD.EM, CARD.ELW, CARD.SSR = 403, 17364, 60103, 16166, 16266, 1223031
+CARD.RECALL, CARD.BOUND, CARD.SAYGE, CARD.FOCUS = 36936, 1222988, 23768, 16173
+CARD.MOXIE, CARD.ZAND, CARD.SONG = 22818, 24425, 15366
+local function fxNew()
+  local c = fxCards()
+  local S, T, ST = D.CARD_SPELL, D.CARD_TALENT, D.CARD_STAT
+  local ab = c.abilities
+  abilityById(c, 1).vsMark, abilityById(c, 1).vsBp = D.MARK_STORM, 2000
+  abilityById(c, 2).tags = D.TAG_SPELL + D.TAG_LIGHTNING + D.TAG_CHAIN
+  ab[#ab + 1] = { id = 40, act = D.ACT_STRIKE, cd = 60, range = 20, school = D.FIRE, tags = D.TAG_MELEE,
+    power = 20000, splash = 12, splashBp = 5000, sel = { NEAREST } }
+  ab[#ab + 1] = { id = 41, act = D.ACT_STRIKE, cd = 160, range = 20, school = D.PHYSICAL, tags = D.TAG_MELEE,
+    power = 20000, status = 3, sel = { NEAREST } }
+  ab[#ab + 1] = { id = 42, act = D.ACT_BUFF, cd = 900, school = D.NATURE, buff = 6 }
+  ab[#ab + 1] = { id = 43, act = D.ACT_AREA, passive = 1, cd = 1, radius = 25, origin = D.ORIGIN_TARGET,
+    school = D.FIRE, tags = D.TAG_SPELL, power = 7500 }
+  ab[#ab + 1] = { id = 44, act = D.ACT_AREA, cd = 10000, radius = 25, school = D.NATURE, tags = D.TAG_TOTEM,
+    rootTicks = 100 }
+  c.statuses[3] = { id = 3, duration = 240, school = D.NATURE, mark = D.MARK_STORM, charges = 2 }
+  c.buffs[6] = { id = 6, duration = 200, cdTag = D.TAG_CHAIN, cdTo = 30 }
+  c.buffs[7] = { id = 7, duration = 200, mods = { { stat = D.M_DAMAGE, value = 2000 } } }
+  local cards = c.cards
+  for _, x in ipairs(cards) do
+    if x.id == CARD.WF then x.triggers = { withChance(WINDFURY, 2000) } end
+    if x.id == CARD.EB then x.maxRank = 1 end
+  end
+  local function add(t) cards[#cards + 1] = t end
+  add({ id = CARD.KIT, kind = S, kit = 1, family = 1, icon = 136048, abilities = { 1 } })
+  add({ id = CARD.SS, kind = S, family = 2, icon = 132314, abilities = { 41 } })
+  add({ id = CARD.LASH, kind = S, family = 2, icon = 236289, abilities = { 40 } })
+  add({ id = CARD.EM, kind = T, family = 1, rarity = 4, icon = 136115, needsCard = CARD.CL, abilities = { 42 } })
+  add({ id = CARD.ELW, kind = T, family = 2, icon = 135814, maxPicks = 3, needsCard = CARD.WF,
+    chanceOf = CARD.WF, chanceBp = 500 })
+  add({ id = CARD.SSR, kind = T, family = 2, icon = 237581, needsCard = CARD.SS,
+    triggers = { { on = D.ON_CAST, ability = 10, onlyEcho = 1, effect = D.EFF_RESET, a = 41 } } })
+  add({ id = CARD.RECALL, kind = T, family = 3, icon = 310733, needs = D.TAG_TOTEM, abilities = { 43 },
+    triggers = { { on = D.ON_EXPIRE, elem = D.FIRE_ELEM, effect = D.EFF_EXTRA, a = 43, b = 1, c = 10000 } } })
+  add({ id = CARD.BOUND, kind = T, family = 3, icon = 136100, needsCard = CARD.EB, onWard = 102,
+    abilities = { 44 } })
+  add({ id = CARD.SAYGE, kind = T, icon = 134334, triggers = { { on = D.ON_WAVE, effect = D.EFF_BUFF, a = 7 } } })
+  add({ id = CARD.FOCUS, kind = T, family = 3, icon = 136057, maxPicks = 2, needs = D.TAG_TOTEM,
+    mods = { { stat = D.M_LIFE, tag = D.TAG_TOTEM, value = 2500 } } })
+  add({ id = CARD.MOXIE, kind = ST, icon = 136054, maxPicks = 5, mods = { { stat = D.M_MAX_HP, value = 1000 } } })
+  add({ id = CARD.ZAND, kind = T, icon = 132107,
+    mods = { { stat = D.M_BUFF_DURATION, tag = D.TAG_ULT, value = 3000 } } })
+  add({ id = CARD.SONG, kind = ST, icon = 135934, maxPicks = 3, mods = { { stat = D.M_RANGE_BP, value = 1000 } } })
+  c.waves = {
+    { at = 0, groups = { { enemy = FX_SWARM, count = 1, every = 1, delay = 0 } } },
+    { at = 100000, groups = { { enemy = FX_SWARM, count = 1, every = 1, delay = 0 } } },
+  }
+  return c
+end
+ns.Content.sets.FXNEW = fxNew()
+do
+  local function withMods(mods)
+    local c = fxNew()
+    c.tower.mods = { NOCRIT[1], mods[1] }
+    return c
+  end
+  local one = fxNew()
+  abilityById(one, 40).cap = 1
+  ns.Content.sets.FXSPLASHONE = one
+  ns.Content.sets.FXSPLASHWIDE = withMods({ { stat = D.M_RADIUS, tag = D.TAG_MELEE, value = 5000 } })
+  ns.Content.sets.FXBUFFCUT = withMods({ { stat = D.M_BUFF_DURATION, value = -20000 } })
+  ns.Content.sets.FXFRAIL = withMods({ { stat = D.M_MAX_HP, value = -5000 } })
+  ns.Content.sets.FXNOHP = withMods({ { stat = D.M_MAX_HP, value = -20000 } })
+  local waves = fxNew()
+  waves.waves = {}
+  for w = 1, 3 do
+    waves.waves[w] = { at = (w - 1) * 300, groups = { { enemy = FX_SWARM, count = 4, every = 10, delay = 0 } } }
+  end
+  ns.Content.sets.FXWAVES = waves
+end
+ns.Content.sets.FXRANGEBP = fxContent({ 1 }, { { stat = D.M_RANGE, value = 10 }, { stat = D.M_RANGE_BP, value = 1000 } })
+ns.Content.sets.FXRANGEFAR = fxContent({ 1 }, { { stat = D.M_RANGE_BP, value = 10000 } })
+
+-- The status entry of spec id on slot s, or 0.
+local function statusEntry(w, s, id)
+  local p = w.spec.statusIndex[id]
+  local base = (s - 1) * World.STATUS_SLOTS
+  for k = base + 1, base + World.STATUS_SLOTS do
+    if w.st.spec[k] == p then return k end
+  end
+  return 0
+end
+
+-- Fires ability id once from the tower, after the enemy phase, and returns
+-- whether it fired, its hit events and its area events.
+local function fireEvents(w, id)
+  afterEnemies(w)
+  World.rebuildGrid(w)
+  Sim.drainEvents(w, function() end)
+  local fired = Sim.Abil.fire(w, abilityRow(w, id))
+  local hits, areas = {}, {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" then hits[#hits + 1] = { tgt = b, amount = math.floor(v / 2) } end
+    if kind == "area" then areas[#areas + 1] = { id = b, x = x, y = y, radius = v } end
+  end)
+  return fired, hits, areas
+end
+
+-- The engine's candidates for a draft agree with the rules: the same
+-- cards and ranks, and every weight the deal left alone.
+local function checkCandidates(w, what)
+  local cand = expectedCandidates(w)
+  local n = 0
+  for _ in pairs(cand) do n = n + 1 end
+  local d = w.draft
+  local k = d.n
+  Sim.Draft.open(w, 1)
+  for i = 1, World.OFFER_MAX do d.card[i], d.rank[i] = 0, 0 end
+  d.open, d.n, d.offerN = 0, k, 0
+  Sim.drainEvents(w, function() end)
+  local got = w.cache.cand
+  eq(got.n, n, what .. ": candidates")
+  for i = 1, got.n do
+    local key = w.spec.cards[got.card[i]].id .. ":" .. got.rank[i]
+    check(cand[key], what .. ": " .. key .. " is not a candidate")
+    if got.weight[i] > 0 then eq(got.weight[i], cand[key], what .. ": the weight of " .. key) end
+  end
+end
+
+local function reason(w)
+  local _, err = Sim.restore(Sim.snapshot(w))
+  return err
+end
+
+test("cards: the kit card ranks the tower's attack, takes no slot and weighs no family", function()
+  local w = fxRun("FXNEW")
+  local kit = w.spec.cardIndex[CARD.KIT]
+  eq(w.card.picks[kit], 1, "owned from the start")
+  eq(Sim.Draft.rank(w, kit), 1, "at the bolt's rank")
+  eq(#offers(w), 3, "the starter draft holds the starters only")
+  own(w, CARD.WF)
+  local cand = expectedCandidates(w)
+  eq(cand[CARD.KIT .. ":2"], 60, "its Rank card, a Common while no other Elemental card is owned")
+  eq(cand[CARD.FS .. ":0"], 60, "the kit card does not weigh its family")
+  check(not cand[CARD.KIT .. ":0"], "never the card itself")
+  checkCandidates(w, "Windfury Weapon owned")
+  own(w, CARD.CL)
+  cand = expectedCandidates(w)
+  eq(cand[CARD.KIT .. ":2"], 180, "an Elemental card triples it")
+  check(cand[CARD.FS .. ":0"], "two spells and the kit card leave a slot free")
+  checkCandidates(w, "two spells owned")
+  local bolt = ownedRow(w, 1, w.towerSlot)
+  for rank = 2, 4 do own(w, CARD.KIT, rank) end
+  eq(w.abl.rank[bolt], 4, "Rank cards raise the bolt")
+  check(not expectedCandidates(w)[CARD.KIT .. ":5"], "up to rank 4")
+  own(w, CARD.EB)
+  own(w, CARD.SEAR)
+  cand = expectedCandidates(w)
+  check(not cand[CARD.EB .. ":2"], "a totem with one rank has no Rank card")
+  check(cand[CARD.SEAR .. ":2"], "others rank up")
+  checkCandidates(w, "top ranks")
+  local back = assert(Sim.restore(Sim.snapshot(w)))
+  eq(back.card.picks[kit], 1, "restored")
+  eq(back.abl.rank[bolt], 4, "with its rank")
+  for _, k in ipairs({ 0, 2 }) do
+    w.card.picks[kit] = k
+    eq(reason(w), "snapshot card out of range", "a kit card owned " .. k .. " times")
+  end
+  w.card.picks[kit] = 1
+  check(reason(w) == nil, "sound again")
+end)
+
+test("cards: needed cards, chance boosts and talents that add to a ward", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.WF)
+  local cand = expectedCandidates(w)
+  check(cand[CARD.ELW .. ":0"], "Elemental Weapons once Windfury Weapon is owned")
+  for _, id in ipairs({ CARD.EM, CARD.SSR, CARD.BOUND }) do check(not cand[id .. ":0"], id .. " waits for its card") end
+  checkCandidates(w, "needs not met")
+  own(w, CARD.CL)
+  own(w, CARD.SS)
+  own(w, CARD.EB)
+  cand = expectedCandidates(w)
+  for _, id in ipairs({ CARD.EM, CARD.SSR, CARD.BOUND }) do check(cand[id .. ":0"], id .. " once its card is owned") end
+  checkCandidates(w, "needs met")
+
+  local g = w.spec.cards[w.spec.cardIndex[CARD.WF]].triggers[1]
+  eq(w.cache.chance[g], 2000, "Windfury Weapon: 20%")
+  own(w, CARD.ELW)
+  eq(w.cache.chance[g], 2500, "+5% for Elemental Weapons")
+  own(w, CARD.ELW)
+  own(w, CARD.ELW)
+  eq(w.cache.chance[g], 3500, "+15% for three picks")
+  eq(assert(Sim.restore(Sim.snapshot(w))).cache.chance[g], 3500, "rebuilt on restore")
+
+  local earth = w.elem.slot[D.EARTH]
+  own(w, CARD.BOUND)
+  eq(rowCount(w, 44), 0, "Earthbound waits for the next Earthbind")
+  local foe = tough(w, park(w, 1, 10, 0))
+  check(Sim.Effect.damage(w, foe, earth, 1000000000, 0), "the totem dies")
+  local roots, earth2 = 0, 0
+  -- It drops again at 20 and lives until 320.
+  while w.tick < 330 do
+    for _, a in ipairs(stepFor(w, "area")) do
+      if a.b == 44 then roots = roots + 1 end
+    end
+    if earth2 == 0 and w.elem.slot[D.EARTH] > 0 then
+      earth2 = w.elem.slot[D.EARTH]
+      check(ownedRow(w, 44, earth2) > 0 and ownedRow(w, 22, earth2) > 0, "the next Earthbind pulses and roots")
+      eq(ownedRow(w, 44, w.towerSlot), 0, "the root never joins the tower")
+    end
+  end
+  check(earth2 > 0, "Earthbind dropped again")
+  eq(roots, 1, "one root per drop")
+  check(w.ent.rootUntil[foe] > 0, "the enemy beside it was rooted")
+end)
+
+test("effects: a splash strikes around its target at a share; the cap keeps the nearest", function()
+  local w = fxRun("FXNEW")
+  local p = park(w, 1, 15, 0)
+  local near = park(w, 1, 20, 8)
+  park(w, 1, 28, 0)
+  local fired, hits, areas = fireEvents(w, 40)
+  check(fired, "Lava Lash fires")
+  eq(#hits, 2, "its target and the enemy within 12 of it")
+  eq(hits[1].tgt, idOf(w, p), "the target first")
+  eq(hits[1].amount, 200, "200% U")
+  eq(hits[2].tgt, idOf(w, near), "then the splash")
+  eq(hits[2].amount, 100, "at half")
+  eq(#areas, 1, "one area event")
+  eq(areas[1].x, 15 * 256, "at the target")
+  eq(areas[1].radius, 12 * 256, "of radius 12")
+  w.ent.hp[p] = 1
+  fired, hits = fireEvents(w, 40)
+  check(not w.ent.alive[p], "a target that dies")
+  eq(#hits, 2, "still splashes")
+  eq(hits[2].tgt, idOf(w, near), "around where it stood")
+
+  local solo = fxRun("FXNEW")
+  park(solo, 1, 15, 0)
+  fired, hits, areas = fireEvents(solo, 40)
+  eq(#hits, 1, "alone, the target only")
+  eq(#areas, 0, "and no area")
+
+  local one = fxRun("FXSPLASHONE")
+  park(one, 1, 15, 0)
+  park(one, 1, 20, 8)
+  local closest = park(one, 1, 15, -5)
+  fired, hits = fireEvents(one, 40)
+  eq(#hits, 2, "a cap of one splashes one enemy")
+  eq(hits[2].tgt, idOf(one, closest), "the nearest to the target")
+
+  local wide = fxRun("FXSPLASHWIDE")
+  park(wide, 1, 15, 0)
+  park(wide, 1, 20, 8)
+  park(wide, 1, 28, 0)
+  fired, hits, areas = fireEvents(wide, 40)
+  eq(#hits, 3, "+50% radius reaches 18")
+  eq(areas[1].radius, 18 * 256, "and the area shows it")
+end)
+
+test("effects: a mark with charges ends with the last hit that reads it", function()
+  local w = fxRun("FXNEW")
+  local e = tough(w, park(w, 1, 15, 0))
+  fireOnce(w, 41)
+  check(Sim.Target.hasMark(w, e, D.MARK_STORM), "Stormstrike marks")
+  local k = statusEntry(w, e, 3)
+  check(k > 0, "with its status")
+  eq(w.st.value[k], 2, "of two charges")
+  local _, hits = fireOnce(w, 1)
+  eq(hits[1].amount, 120, "a bolt reads the mark: +20%")
+  eq(w.st.value[k], 1, "and spends a charge")
+  _, hits = fireOnce(w, 2)
+  eq(hits[1].amount, 100, "Chain Lightning does not read it")
+  eq(w.st.value[k], 1, "and spends nothing")
+  afterEnemies(w)
+  Sim.drainEvents(w, function() end)
+  Sim.Abil.fire(w, abilityRow(w, 1))
+  local ended, amount = -1, 0
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "status" and b == 3 then ended = v end
+    if kind == "hit" then amount = math.floor(v / 2) end
+  end)
+  eq(amount, 120, "the second bolt reads it too")
+  eq(ended, w.tick, "and ends it at once")
+  check(not Sim.Target.hasMark(w, e, D.MARK_STORM), "the mark is gone")
+  eq(statusEntry(w, e, 3), 0, "and its entry")
+  _, hits = fireOnce(w, 1)
+  eq(hits[1].amount, 100, "a third bolt gets nothing")
+  fireOnce(w, 41)
+  fireOnce(w, 1)
+  fireOnce(w, 41)
+  eq(w.st.value[statusEntry(w, e, 3)], 2, "a refresh restores both charges")
+end)
+
+test("buffs: a timed talent, a cooldown override and buff duration modifiers", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.CL)
+  own(w, CARD.EM)
+  check(ownedRow(w, 42, w.towerSlot) > 0, "Elemental Mastery joins the tower on its own cooldown")
+  tough(w, park(w, 1, 30, 0))
+  local shots = {}
+  while w.tick < 1000 do
+    local t = w.tick
+    for _, s in ipairs(stepFor(w, "shot")) do
+      if s.v == 2 then shots[#shots + 1] = t end
+    end
+  end
+  -- Tick 0: Chain Lightning fires, then the buff makes it ready again.
+  eq(table.concat(shots, " "),
+    "0 1 31 61 91 121 151 181 211 271 331 391 451 511 571 631 691 751 811 871 901 931 961 991",
+    "every 30 ticks while the buff lasts, every 60 after; ready when it starts")
+
+  own(w, CARD.ZAND)
+  local r = Sim.Buff.apply(w, w.spec.buffIndex[3])
+  eq(w.buf.endAt[r], w.tick + 520, "Zandalar: +30% for an ultimate's buff")
+  r = Sim.Buff.apply(w, w.spec.buffIndex[7])
+  eq(w.buf.endAt[r], w.tick + 200, "not for another")
+  local cut = fxRun("FXBUFFCUT")
+  r = Sim.Buff.apply(cut, cut.spec.buffIndex[7])
+  eq(cut.buf.endAt[r], cut.tick + 1, "a buff cut to nothing lasts a tick")
+end)
+
+test("allies: an expiry runs its triggers while the ally stands; the nova centres on it", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.CL)
+  own(w, CARD.SEAR)
+  own(w, CARD.EB)
+  own(w, CARD.RECALL)
+  check(ownedRow(w, 43, w.towerSlot) > 0, "the nova is a tower row")
+  check(not fireOnce(w, 43), "with no target it waits")
+  local ent, elem = w.ent, w.elem
+  local fire, earth = elem.slot[D.FIRE_ELEM], elem.slot[D.EARTH]
+  ent.x[fire] = 50 * 256
+  local near = tough(w, park(w, 1, 60, 0))
+  tough(w, park(w, 1, 10, 0))
+  -- Steps three ticks after s's life is set to end at the next one; returns
+  -- the novas and the targets of 75-damage hits.
+  local function expire(s)
+    local novas, hits = {}, {}
+    ent.lifeEnd[s] = w.tick + 1
+    for _ = 1, 3 do
+      Sim.drainEvents(w, function() end)
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, b, x, y, v)
+        if kind == "area" and b == 43 then novas[#novas + 1] = { x = x, y = y } end
+        if kind == "hit" and math.floor(v / 2) == 75 then hits[#hits + 1] = b end
+      end)
+    end
+    return novas, hits
+  end
+  eq(#expire(earth), 0, "an Earth totem's expiry does not recall")
+  local novas, hits = expire(fire)
+  eq(#novas, 1, "a Fire totem's does")
+  eq(novas[1].x, 50 * 256, "at the totem")
+  eq(#hits, 1, "75% U to one enemy")
+  eq(hits[1], idOf(w, near), "the one beside it")
+  eq(elem.slot[D.FIRE_ELEM], 0, "then the totem leaves")
+  while elem.slot[D.FIRE_ELEM] == 0 and w.tick < 100 do Sim.step(w) end
+  check(Sim.Effect.damage(w, near, elem.slot[D.FIRE_ELEM], 1000000000, 0), "the next one dies")
+  local recalls = 0
+  for _ = 1, 3 do
+    for _, a in ipairs(stepFor(w, "area")) do
+      if a.b == 43 then recalls = recalls + 1 end
+    end
+  end
+  eq(recalls, 0, "a totem that dies does not recall")
+end)
+
+test("modifiers: totem life, the tower's max health and range as a share", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.CL)
+  own(w, CARD.FOCUS)
+  own(w, CARD.SEAR)
+  local ent, elem = w.ent, w.elem
+  local fire = elem.slot[D.FIRE_ELEM]
+  eq(ent.lifeEnd[fire], w.tick + 750, "Totemic Focus: +25% life")
+  own(w, CARD.FOCUS)
+  eq(ent.lifeEnd[fire], w.tick + 750, "a standing totem keeps its life")
+  own(w, CARD.EB)
+  eq(ent.lifeEnd[elem.slot[D.EARTH]], w.tick + 450, "two picks: +50%")
+
+  local t = w.towerSlot
+  ent.hp[t] = ent.maxHp[t] - 500000
+  own(w, CARD.MOXIE)
+  eq(ent.maxHp[t], 2200000, "+10% max health")
+  eq(ent.hp[t], 1700000, "health moves with the maximum")
+  own(w, CARD.MOXIE)
+  eq(ent.maxHp[t], 2400000, "+20% for two picks")
+  eq(ent.hp[t], 1900000, "health follows again")
+  eq(assert(Sim.restore(Sim.snapshot(w))).ent.maxHp[t], 2400000, "kept on restore")
+  local frail = fxRun("FXFRAIL")
+  eq(frail.ent.maxHp[frail.towerSlot], 1000000, "a run starts with its max health modifiers")
+  eq(frail.ent.hp[frail.towerSlot], 1000000, "at full health")
+  local none = fxRun("FXNOHP")
+  eq(none.ent.maxHp[none.towerSlot], 1, "max health never drops below 1")
+  eq(none.ent.hp[none.towerSlot], 1, "nor health")
+
+  local r = fxRun("FXNEW")
+  park(r, 1, 64, 0)
+  check(not fireOnce(r, 1), "a 60 range misses at 64")
+  own(r, CARD.SONG)
+  check(fireOnce(r, 1), "Songflower: +10% range reaches 66")
+  local function reaches(class, x)
+    local v = fxRun(class)
+    local e = park(v, 1, 0, 0)
+    v.ent.x[e] = x
+    return fireOnce(v, 1)
+  end
+  check(reaches("FXRANGEBP", 77 * 256), "+10, then +10%: 77")
+  check(not reaches("FXRANGEBP", 77 * 256 + 1), "not past 77")
+  check(reaches("FXRANGEFAR", 99 * 256), "+100% stops below the spawn ring: 99")
+  check(not reaches("FXRANGEFAR", 99 * 256 + 1), "not 120")
+end)
+
+test("triggers: one marked onlyEcho hears only echoes and extra attacks", function()
+  local w = fxRun("FXNEW")
+  own(w, CARD.WF)
+  own(w, CARD.SS)
+  own(w, CARD.SSR)
+  local wf = w.spec.cards[w.spec.cardIndex[CARD.WF]].triggers[1]
+  local e = tough(w, park(w, 1, 10, 0))
+  local ss, swing = ownedRow(w, 41, w.towerSlot), ownedRow(w, 10, w.towerSlot)
+  afterEnemies(w)
+  World.rebuildGrid(w)
+  w.cache.chance[wf] = 0
+  w.abl.acc[ss] = 100 * D.BP
+  Sim.Abil.fireAt(w, swing, e, D.BP, 0, 0)
+  eq(w.abl.acc[ss], 100 * D.BP, "a plain swing leaves Stormstrike alone")
+  Sim.Abil.fireAt(w, swing, e, D.BP, 1, 0)
+  eq(w.abl.acc[ss], 0, "an extra swing resets it")
+  w.abl.acc[ss] = 100 * D.BP
+  w.cache.chance[wf] = D.BP
+  Sim.Abil.fireAt(w, swing, e, D.BP, 0, 0)
+  eq(w.abl.acc[ss], 0, "so does a Windfury proc")
+end)
+
+test("triggers: a wave start runs its triggers before the wave spawns", function()
+  local w = fxRun("FXWAVES")
+  own(w, CARD.CL)
+  own(w, CARD.SAYGE)
+  local sayge = w.spec.buffIndex[7]
+  local order = {}
+  Sim.drainEvents(w, function() end)
+  Sim.step(w)
+  Sim.drainEvents(w, function(kind, a) order[#order + 1] = kind == "buff" and kind .. a or kind end)
+  local buffAt, spawnAt = 0, 0
+  for i, k in ipairs(order) do
+    if k == "buff7" and buffAt == 0 then buffAt = i end
+    if k == "spawn" and spawnAt == 0 then spawnAt = i end
+  end
+  check(buffAt > 0 and spawnAt > buffAt, "Sayge's Fortune comes before the first spawn")
+  eq(w.buf.endAt[buffRow(w, sayge)], 200, "for 200 ticks from the wave's start")
+  stepTo(w, 250)
+  eq(buffRow(w, sayge), 0, "then it ends")
+  stepTo(w, 300)
+  eq(w.draft.open, 1, "the draft after wave 1")
+  Sim.queueInput(w, "pick", 0)
+  Sim.step(w)
+  eq(w.wave, 2, "wave 2 starts")
+  local r = buffRow(w, sayge)
+  check(r > 0, "and the buff with it")
+  eq(w.buf.endAt[r], 500, "for its own 200 ticks")
+end)
+
+test("content: compile rejects kit cards, boosts, ward talents and fields that cannot work", function()
+  local function rejects(edit, msg)
+    local c = fxNew()
+    edit(c)
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok, msg .. ": accepted")
+    eq(err, msg, "the rule that fires")
+  end
+  local function card(c, id)
+    for _, x in ipairs(c.cards) do
+      if x.id == id then return x end
+    end
+  end
+  check(pcall(Sim.compile, fxNew()), "the base content compiles")
+  rejects(function(c) c.statuses[3].power = 100 end, "a status with charges deals no damage")
+  rejects(function(c) c.statuses[3].period = 20 end, "a status with charges deals no damage")
+  rejects(function(c) c.statuses[3].charges = 101 end, "content field charges out of range")
+  rejects(function(c) abilityById(c, 40).splashBp = nil end, "a splash needs a strike and a power")
+  rejects(function(c) abilityById(c, 44).splash, abilityById(c, 44).splashBp = 10, 5000 end,
+    "a splash needs a strike and a power")
+  rejects(function(c) abilityById(c, 40).origin = D.ORIGIN_TARGET end, "only an area has an origin")
+  rejects(function(c) abilityById(c, 43).origin = D.ORIGIN_TARGET + 1 end, "content field origin out of range")
+  rejects(function(c) c.tower.mods = { { stat = D.M_MAX_HP, tag = D.TAG_SPELL, value = 1000 } } end,
+    "max health has no tag or school")
+  rejects(function(c) c.tower.mods = { { stat = D.M_MAX_HP, school = D.FIRE, value = 1000 } } end,
+    "max health has no tag or school")
+  rejects(function(c) c.buffs[6].cdTag = nil end, "a cooldown override needs a tag")
+  rejects(function(c) c.buffs[6].cdTag = D.TAG_CHAIN + D.TAG_SPELL end, "cdTag must be a single bit")
+  rejects(function(c) card(c, CARD.SSR).triggers[1].noEcho = 1 end, "a trigger takes echoes or not")
+  rejects(function(c) card(c, CARD.SAYGE).triggers[1].elem = D.FIRE_ELEM end, "only an expiry filters on an element")
+  local KIT = "a kit card is a spell card of the tower's own abilities"
+  rejects(function(c) card(c, CARD.KIT).kind = D.CARD_TALENT end, KIT)
+  rejects(function(c) card(c, CARD.KIT).starter = 1 end, KIT)
+  rejects(function(c) card(c, CARD.KIT).triggers = { OVERLOAD } end, KIT)
+  rejects(function(c) card(c, CARD.KIT).abilities, card(c, CARD.KIT).ward = nil, 103 end, KIT)
+  rejects(function(c) card(c, CARD.KIT).abilities = { 37 } end, "a kit card ranks the tower's abilities")
+  rejects(function(c) card(c, CARD.ELW).chanceBp = nil end, "a chance boost needs a card and a value")
+  rejects(function(c) card(c, CARD.ELW).chanceOf = nil end, "a chance boost needs a card and a value")
+  rejects(function(c) card(c, CARD.ELW).chanceOf = CARD.FS end, "a chance boost needs a card with triggers")
+  rejects(function(c) card(c, CARD.ELW).chanceOf = CARD.ELW end, "a card names itself")
+  rejects(function(c) card(c, CARD.ELW).needsCard = CARD.ELW end, "a card names itself")
+  rejects(function(c) card(c, CARD.ELW).needsCard = 1 end, "content names an unknown card")
+  rejects(function(c) card(c, CARD.BOUND).kind = D.CARD_STAT end, "a talent adds abilities to a ward")
+  rejects(function(c) card(c, CARD.BOUND).abilities = nil end, "a talent adds abilities to a ward")
+  rejects(function(c) card(c, CARD.BOUND).onWard = nil end, "a talent's abilities are passive or timed")
+  rejects(function(c) card(c, CARD.BOUND).onWard = 999 end, "content names an unknown ward")
+  rejects(function(c) card(c, CARD.EB).maxRank = 5 end, "content field maxRank out of range")
+  rejects(function(c) card(c, CARD.EB).maxRank = 0 end, "content field maxRank out of range")
+
+  local spec = Sim.compile(fxNew())
+  local wf = spec.cards[spec.cardIndex[CARD.WF]]
+  eq(wf.boostN, 1, "Windfury Weapon lists its boost")
+  eq(wf.boosts[1], spec.cardIndex[CARD.ELW], "Elemental Weapons")
+  local eb = spec.wards[spec.wardIndex[102]]
+  eq(eb.cardN, 1, "Earthbind lists the talent that adds to it")
+  eq(eb.cards[1], spec.cardIndex[CARD.BOUND], "Earthbound")
+  check(Int.hasBit(eb.tags, D.TAG_TOTEM), "a totem has the Totem tag")
+  check(Int.hasBit(spec.buffs[spec.buffIndex[3]].tags, D.TAG_ULT), "an ultimate's buff has the Ultimate tag")
+  check(not Int.hasBit(spec.buffs[spec.buffIndex[6]].tags, D.TAG_ULT), "another buff does not")
+  check(Int.hasBit(spec.pets[1].tags, D.TAG_PET), "a pet has the Pet tag")
+end)
+
+---------------------------------------------------------------------------
+-- The Shaman
+
+-- The card text, from the locale file: CARD_<id>, CARD_<id>_FACE and
+-- CARD_<id>_TIP.
+local function cardText()
+  local lns = {}
+  assert(loadfile(root .. "/KeystoneKeep/Locales/enUS.lua"))(Loader.ADDON, lns)
+  local out = {}
+  for k, v in pairs(lns.L) do
+    local id, part = k:match("^CARD_(%d+)(.*)$")
+    if id then
+      out[k] = { id = tonumber(id), part = part, text = v }
+    end
+  end
+  return out, lns.L
+end
+
+test("content: the Shaman compiles and every card has its name and face", function()
+  local spec = Sim.compile(ns.Content.shaman)
+  eq(spec.cardN, 44, "44 cards")
+  local text, L = cardText()
+  local ids = {}
+  for c = 1, spec.cardN do
+    local id = spec.cards[c].id
+    ids[id] = true
+    local name, face, tip = rawget(L, "CARD_" .. id), rawget(L, "CARD_" .. id .. "_FACE"), rawget(L, "CARD_" .. id .. "_TIP")
+    check(type(name) == "string" and #name > 0, id .. " has a name")
+    check(type(face) == "string" and #face > 0, id .. " has a face")
+    if name then check(#name <= 18, ("%d: name %q is over 18 characters"):format(id, name)) end
+    if face then
+      check(#face <= 42, ("%d: face %q is over 42 characters"):format(id, face))
+      check(face:match("^[%d%+%-]"), ("%d: face %q starts with a number or a sign"):format(id, face))
+    end
+    if tip then check(tip ~= name, id .. ": a tip only where the name shortens it") end
+  end
+  for k, t in pairs(text) do
+    check(ids[t.id], k .. " names no Shaman card")
+    check(t.part == "" or t.part == "_FACE" or t.part == "_TIP", k .. " is not a card key")
+  end
+end)
+
+-- The Shaman, tough: a tower that does not fall and enemies with ten times
+-- their health, so the fight crowds the tower. The run owns every card at
+-- its pick limit; its totems change every 1000 ticks, so each one expires
+-- at least once.
+local function shamanTough(ultimate)
+  local c = deepCopy(ns.Content.shaman)
+  c.tower.hp = 2000000
+  for _, e in ipairs(c.enemies) do e.hp = e.hp * 10 end
+  if ultimate then c.tower.ultimate = ultimate end
+  return c
+end
+ns.Content.sets.SHAMANALL = shamanTough()
+ns.Content.sets.SHAMANFARSEER = shamanTough(7)
+ns.Content.sets.SHAMANCOTE = shamanTough(8)
+-- By element: Earthbind and Strength; Searing, Magma and Flametongue; Mana
+-- Spring and Mana Tide; Capacitor.
+local SHAMAN_TOTEMS = { { 2484, 8075 }, { 3599, 8190, 8227 }, { 5675, 16190 }, { 192058 } }
+local SHAMAN_INPUTS = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } }
+
+-- Before tick t's step: the cards, the totems and inputs due, Skip on a
+-- draft.
+local function shamanStep(w)
+  local spec, picks = w.spec, w.card.picks
+  if w.tick == 0 and w.draft.open == 1 and w.draft.n == 0 then
+    own(w, 421)
+    for c = 1, spec.cardN do
+      local card = spec.cards[c]
+      if card.ward == 0 then
+        while picks[c] < card.maxPicks do own(w, card.id) end
+      end
+    end
+  end
+  if w.tick % 1000 == 0 then
+    local k = w.tick / 1000
+    for _, list in ipairs(SHAMAN_TOTEMS) do
+      local id = list[1 + k % #list]
+      if picks[spec.cardIndex[id]] == 0 then own(w, id) end
+    end
+  end
+  local input = SHAMAN_INPUTS[w.tick]
+  if input then Sim.queueInput(w, input[1], input[2], input[3]) end
+  if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+end
+
+local function shamanRun(w, limit, each)
+  while w.status == "running" and w.tick < limit do
+    if each then each(w) end
+    shamanStep(w)
+    Sim.step(w)
+  end
+  return w
+end
+
+-- The ability ids a run's events show firing; each(w), if given, runs
+-- before every step.
+local function firedIds(w, limit, each)
+  local seen = {}
+  shamanRun(w, limit, function(v)
+    Sim.drainEvents(v, function(kind, a, b, x, y, val)
+      if kind == "shot" or kind == "arc" then seen[val] = true end
+      if kind == "area" then seen[b] = true end
+    end)
+    if each then each(v) end
+  end)
+  return seen
+end
+
+test("shaman: a tough run with every card fires every ability, the three ultimates included", function()
+  local c = ns.Content.shaman
+  local seen = firedIds(fxRun("SHAMANALL", 3), 3000)
+  local missing = {}
+  local function need(id, what)
+    if not seen[id] then missing[#missing + 1] = what .. " " .. id end
+  end
+  for _, a in ipairs(c.tower.abilities) do
+    if a ~= 3 and a ~= 4 then need(a, "kit ability") end
+  end
+  need(c.tower.ultimate, "ultimate")
+  for _, card in ipairs(c.cards) do
+    for _, a in ipairs(card.abilities or {}) do need(a, "ability of card " .. card.id) end
+  end
+  for _, wd in ipairs(c.wards) do
+    for _, a in ipairs(wd.abilities or {}) do need(a, "ability of ward " .. wd.id) end
+  end
+  for _, p in ipairs(c.pets) do
+    for _, a in ipairs(p.abilities or {}) do need(a, "ability of pet " .. p.id) end
+  end
+  check(#missing == 0, "never fired: " .. table.concat(missing, ", "))
+  check(firedIds(fxRun("SHAMANFARSEER", 3), 1000)[7], "Rage of the Farseer fires")
+  -- The fresh drop shows no event of its own: every totem changes id.
+  local ids, fresh = {}, 0
+  local cote = firedIds(fxRun("SHAMANCOTE", 3), 1000, function(v)
+    for e = 1, D.ELEMENTS do
+      if v.tick == 400 then ids[e] = v.elem.id[e] end
+      if v.tick == 401 and v.elem.id[e] > 0 and v.elem.id[e] ~= ids[e] then fresh = fresh + 1 end
+    end
+  end)
+  check(cote[8], "Call of the Elements fires")
+  eq(fresh, D.ELEMENTS, "and drops every totem fresh")
+  check(cote[4], "then bursts at its end")
+end)
+
+test("shaman: a tough run is deterministic and restores exactly, Call of the Elements included", function()
+  for _, class in ipairs({ "SHAMANALL", "SHAMANCOTE" }) do
+    local a, b = shamanRun(fxRun(class, 5), 2600), shamanRun(fxRun(class, 5), 2600)
+    eq(Sim.hash(a), Sim.hash(b), class .. ": same seed, same run")
+    local hashes, snaps = {}, {}
+    shamanRun(fxRun(class, 6), 2600, function(v)
+      if v.draft.open == 1 or v.tick % 97 == 13 or (v.tick >= 400 and v.tick <= 820 and v.tick % 41 == 0) then
+        snaps[v.tick] = Sim.snapshot(v)
+      end
+      if v.tick % 5 == 0 then hashes[v.tick] = Sim.hash(v) end
+      Sim.drainEvents(v, function() end)
+    end)
+    local restores = 0
+    for t, str in pairs(snaps) do
+      local back = assert(Sim.restore(str))
+      eq(Sim.snapshot(back), str, class .. ": re-snapshot at " .. t)
+      shamanRun(back, math.min(t + 150, 2600), function(v)
+        if v.tick % 5 == 0 then eq(Sim.hash(v), hashes[v.tick], class .. ": restored at " .. t .. ", tick " .. v.tick) end
+        Sim.drainEvents(v, function() end)
+      end)
+      restores = restores + 1
+    end
+    check(restores >= 30, class .. ": restores: " .. restores)
+  end
 end)
 
 ---------------------------------------------------------------------------
@@ -3472,6 +4176,17 @@ test("step() allocates no memory with drafts and picks", function()
   end
   check(w.draft.n == 7, "drafts ran: " .. w.draft.n)
   check(kb == 0, ("step allocated %.3f KB with drafts"):format(kb))
+end)
+
+-- From the last wave on: expiries, drops with ward talents, pets, timed
+-- buffs and every card's triggers, with no input or draft.
+test("step() allocates no memory with the Shaman's cards", function()
+  local w = shamanRun(fxRun("SHAMANALL", 8), 2150)
+  local kb = allocatedKB(function()
+    for _ = 1, 800 do if w.status == "running" then Sim.step(w) end end
+  end)
+  check(w.tick >= 2900, "the run went past the Fire totem's expiry: " .. w.tick)
+  check(kb == 0, ("step allocated %.3f KB with the Shaman's cards"):format(kb))
 end)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()

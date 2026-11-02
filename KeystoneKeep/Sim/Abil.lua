@@ -5,10 +5,11 @@ local addonName, ns = ...
 -- Each tick the accumulator drops by the owner's rate (10000 plus haste);
 -- the ability is ready at 0 or below, and firing adds cooldown x 10000, so
 -- the overshoot carries over and haste stays exact. The cooldown is added
--- before the row fires, so a reset its own hit triggers makes it ready. A ready ability with no
--- target waits. A passive row never fires on its own: only triggers fire it.
--- A manual row (the placeable, the ultimate) counts its cooldown down but
--- fires only on the player's input.
+-- before the row fires, so a reset its own hit triggers makes it ready; a
+-- buff's cooldown override shortens it while the buff is up. A ready
+-- ability with no target waits. A passive row never fires on its own: only
+-- triggers fire it. A manual row (the placeable, the ultimate) counts its
+-- cooldown down but fires only on the player's input.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -26,8 +27,10 @@ Sim.Abil = Abil
 
 local BP = Defs.BP
 local SUB = World.SUB
--- Modded ranges and radii stay between 0 and twice the arena's width.
+-- Modded radii stay between 0 and twice the arena's width; modded ranges
+-- stay below the spawn ring.
 local REACH_MAX = World.REACH
+local hasBit = Int.hasBit
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
 -- rank, with its start delay. Takes the first free row; an ally never
@@ -76,16 +79,20 @@ function Abil.refresh(world)
   cache.dirty = false
 end
 
+-- Range: arena units added, then a share added.
 local function rangeOf(world, as)
   local add = Mods.sum(world, Defs.M_RANGE, as.tags, as.school)
-  if add == 0 then return as.range end
-  return Int.clamp(as.range + add * SUB, 0, REACH_MAX)
+  local pct = Mods.sum(world, Defs.M_RANGE_BP, as.tags, as.school)
+  if add == 0 and pct == 0 then return as.range end
+  local range = as.range + add * SUB
+  if pct ~= 0 then range = bp(range, BP + pct) end
+  return Int.clamp(range, 0, world.spec.spawnDist - SUB)
 end
 
-local function radiusOf(world, as)
+local function radiusOf(world, as, radius)
   local add = Mods.sum(world, Defs.M_RADIUS, as.tags, as.school)
-  if add == 0 then return as.radius end
-  return Int.clamp(bp(as.radius, BP + add), 0, REACH_MAX)
+  if add == 0 then return radius end
+  return Int.clamp(bp(radius, BP + add), 0, REACH_MAX)
 end
 
 -- Falloff for the next chain hit: a hit that dealt damage never decays
@@ -102,13 +109,36 @@ end
 -- ability's damage. Each returns whether it fired, then its first target
 -- (0 for an area, a field or a buff).
 
+-- One target; with a splash, then every other enemy within the splash
+-- radius of it (past the cap, the nearest) at splashBp of the hit.
 local function fireStrike(world, r, as, o, ox, oy, tgt, power)
   if tgt == 0 then tgt = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
   if tgt == 0 then return false, 0 end
   local ent = world.ent
   local ctx = Effect.prepare(world, r, power)
+  local px, py = ent.x[tgt], ent.y[tgt]
   World.pushEvent(world, "shot", ent.id[o], ent.id[tgt], ox, oy, as.id)
   Effect.strike(world, ctx, tgt)
+  if as.splash > 0 then
+    local out = world.cache.sel
+    local radius = radiusOf(world, as, as.splash)
+    local n = Target.within(world, px, py, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
+    -- The first target is out of the list, whether it died or not.
+    local k = 0
+    for i = 1, n do
+      if out[i] ~= tgt then
+        k = k + 1
+        out[k] = out[i]
+      end
+    end
+    if k > as.cap then k = Target.keepNearest(world, out, k, px, py, as.cap) end
+    if k > 0 then
+      World.pushEvent(world, "area", ent.id[o], as.id, px, py, radius)
+      ctx.base = bp(ctx.base, as.splashBp)
+      ctx.bossBase = bp(ctx.bossBase, as.splashBp)
+      for i = 1, k do Effect.strike(world, ctx, out[i]) end
+    end
+  end
   return true, tgt
 end
 
@@ -139,17 +169,21 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
   return true, first
 end
 
--- Every enemy within the radius of the owner, or of the live totem of the
--- ability's origin element; past the cap, the nearest ones. Waits while
--- nobody is in the area or the totem is missing.
+-- Every enemy within the radius of the owner, of the live totem of the
+-- ability's origin element, or of the entity a trigger aimed it at; past
+-- the cap, the nearest ones. Waits while nobody is in the area or the
+-- totem or target is missing.
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
-  if as.origin > 0 then
+  if as.origin == Defs.ORIGIN_TARGET then
+    if tgt == 0 then return false, 0 end
+    ox, oy = world.ent.x[tgt], world.ent.y[tgt]
+  elseif as.origin > 0 then
     local t = Sim.Ally.liveTotem(world, as.origin)
     if t == 0 then return false, 0 end
     o, ox, oy = t, world.ent.x[t], world.ent.y[t]
   end
   local out = world.cache.sel
-  local radius = radiusOf(world, as)
+  local radius = radiusOf(world, as, as.radius)
   local n = Target.within(world, ox, oy, radius, World.MAX_ENT, Defs.F_ANY, 0, out)
   if n == 0 then return false, 0 end
   if n > as.cap then n = Target.keepNearest(world, out, n, ox, oy, as.cap) end
@@ -223,6 +257,7 @@ end
 -- Pets, only while an enemy is alive.
 local function fireSummon(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
+  World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
   Sim.Ally.summon(world, r, as, ox, oy)
   return true, 0
 end
@@ -234,7 +269,7 @@ local function fireTotems(world, r, as, o, ox, oy, tgt, power)
     if world.elem.spec[e] > 0 then owned = true end
   end
   if not owned then return false, 0 end
-  Sim.Ally.totems(world, r, as, power, radiusOf(world, as))
+  Sim.Ally.totems(world, r, as, power, radiusOf(world, as, as.radius))
   return true, 0
 end
 
@@ -317,7 +352,9 @@ function Abil.run(world)
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a
         if a <= 0 and as.manual == 0 then
-          acc[r] = a + as.cd * BP
+          local cd = as.cd
+          if cache.cdTo > 0 and cache.cdTo < cd and hasBit(as.tags, cache.cdTag) then cd = cache.cdTo end
+          acc[r] = a + cd * BP
           if not Abil.fire(world, r) then acc[r] = a end
         end
         if world.status ~= "running" then return end

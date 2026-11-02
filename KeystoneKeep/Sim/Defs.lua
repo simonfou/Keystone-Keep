@@ -53,6 +53,11 @@ Defs.ACT_SUMMON = 8     -- pets at the owner
 Defs.ACT_TOTEMS = 9     -- a burst around every live totem, then every totem dropped fresh
 Defs.ACTS = 9
 
+-- Where an area is centred (origin): the owner, the live totem of an
+-- element (1 .. ELEMENTS), or the entity a trigger aimed it at.
+Defs.ORIGIN_OWNER = 0
+Defs.ORIGIN_TARGET = 5
+
 -- Totem elements: one slot each.
 Defs.EARTH = 1
 Defs.FIRE_ELEM = 2
@@ -73,7 +78,9 @@ Defs.ON_KILL = 3        -- that hit killed
 Defs.ON_CAST = 4        -- a keep ability fired
 Defs.ON_DOT = 5         -- a damage-over-time tick
 Defs.ON_HIT_TAKEN = 6   -- a melee enemy hit the tower
-Defs.ON_EVENTS = 6
+Defs.ON_WAVE = 7        -- a wave started
+Defs.ON_EXPIRE = 8      -- a ward's or pet's life ran out
+Defs.ON_EVENTS = 8
 
 -- Trigger effects; a, b and c are the trigger's parameters.
 Defs.EFF_ECHO = 1       -- the same ability again on the same target, a ticks later, at b bp
@@ -89,10 +96,6 @@ Defs.TRIGGER_DEPTH = 3
 -- The most an echo or extra attack can scale its ability, in bp.
 Defs.TRIGGER_POWER_MAX = 100000
 
--- Where an area is centred: the owner, or the live totem of an element
--- (1 .. ELEMENTS).
-Defs.ORIGIN_OWNER = 0
-
 -- Selector stages: a filter and a score. Stages run in order; the first
 -- stage that finds a target wins.
 Defs.F_ANY = 0
@@ -105,6 +108,7 @@ Defs.S_HPMAX = 2
 
 -- Statuses on enemies: mark bits a status can carry.
 Defs.MARK_FLAME = 1
+Defs.MARK_STORM = 2
 
 -- Modifier stats. A modifier applies to abilities whose tags include its
 -- tag (0: every ability) and whose school is its school (0: any school).
@@ -116,11 +120,17 @@ Defs.M_VS_ELITE = 5     -- bp added to damage against elites and bosses
 Defs.M_RANGE = 6        -- arena units added to range
 Defs.M_RADIUS = 7       -- bp added to area radius
 Defs.M_DURATION = 8     -- bp added to status duration
-Defs.MOD_STATS = 8
+Defs.M_LIFE = 9         -- bp added to the life of wards and pets (by the ally's tags)
+Defs.M_MAX_HP = 10      -- bp added to the tower's max health (tag and school 0)
+Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
+Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
+Defs.MOD_STATS = 12
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.
--- Rank cards are not content: the draft makes them for owned spells.
+-- Rank cards are not content: the draft makes them for owned spells. A
+-- kit card is a Spell card the run owns from the start, for the Rank cards
+-- of the tower's own abilities.
 Defs.CARD_SPELL = 1
 Defs.CARD_TALENT = 2
 Defs.CARD_STAT = 3

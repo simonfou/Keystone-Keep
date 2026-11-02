@@ -21,7 +21,8 @@ mechanics.
 1. Inputs queued for this tick: the placeable, the ultimate, a draft pick.
    While a draft is open, the step ends here and the tick does not
    advance.
-2. Spawns from the wave schedule.
+2. A wave that starts runs its wave-start triggers, then the wave
+   schedule spawns.
 3. Statuses that are due: damage-over-time ticks and expiry, then the
    triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
@@ -31,8 +32,9 @@ mechanics.
 7. Delayed actions that are due fire, oldest first.
 8. Keep buffs that ended expire (and fire their end ability); counters
    decay or refill.
-9. Wards and pets whose life is over leave; empty element slots that are
-   due drop their totem again.
+9. Wards and pets whose life is over run their expiry triggers while they
+   still stand, then leave; empty element slots that are due drop their
+   totem again.
 10. Dead entities leave the spawn-order list and their slots are freed,
     with the ability rows they owned.
 11. The tick advances; when the new tick starts a wave, the draft for the
@@ -51,7 +53,9 @@ bp-ticks.
   10000 plus the haste modifiers that match its tags and school (never below
   1000). At 0 or below the ability is ready.
 - Firing adds the cooldown x 10000. The overshoot carries over, so haste is
-  exact: a 20-tick cooldown at +50% haste fires 45 times in 600 ticks.
+  exact: a 20-tick cooldown at +50% haste fires 45 times in 600 ticks. A
+  keep buff's cooldown override can shorten the cooldown added (see Keep
+  buffs).
 - A ready ability with no target waits; it fires as soon as one appears.
 - A row whose owner died (or whose slot now holds another entity) does
   nothing, from that moment: triggers and inputs that look up an ability
@@ -69,9 +73,9 @@ What an ability does when it fires (`act`):
 
 | Act | Effect |
 | --- | --- |
-| Strike | One target from the selector. |
+| Strike | One target from the selector. With a `splash` radius, then every other enemy within it of where the target stood, dead or alive (past `cap`, the nearest ones), at `splashBp` of the hit; area radius modifiers apply to the splash. |
 | Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). |
-| Area | Every enemy within `radius` of the owner, or of the live totem of the `origin` element; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty or that totem is missing. |
+| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at; past `cap`, the nearest ones (ties: lower id). Waits while the area is empty, that totem is missing or no target was given. |
 | Field | Every live enemy, in spawn order. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
@@ -153,6 +157,11 @@ Each entity has 6 status entries: spec, end tick, next tick, value.
 - A damage-over-time status ticks every `period` ticks from its application
   while the tick is not past its end.
 - A duration modifier never cuts a status below 1 tick.
+- A status with `charges` is a mark that hits spend: a hit that gets its
+  mark's `vsBp` bonus spends one charge of the first entry carrying that
+  mark with charges, and the status ends with its last charge (a status
+  event whose end is the current tick). It deals no damage; a refresh
+  restores every charge (Stormstrike).
 
 ## Control
 
@@ -208,6 +217,8 @@ effect.
 | On cast | a keep ability fired; aimed at its first target (none for an area, a field or a buff) |
 | On tick | a damage-over-time tick |
 | On hit taken | a melee enemy hit the tower; aimed at the attacker |
+| On wave start | a wave started, before its spawns |
+| On expiry | a ward's or pet's life ran out, before it leaves; aimed at it |
 
 | Effect | Does |
 | --- | --- |
@@ -226,7 +237,11 @@ effect.
 - Actions a trigger causes carry its depth plus one; at depth 3 they queue
   nothing more, so no loop of triggers can run away.
 - A trigger marked `noEcho` ignores echoes and extra attacks: a Windfury
-  swing never Windfuries, an overload never overloads.
+  swing never Windfuries, an overload never overloads. One marked
+  `onlyEcho` hears them alone: Stormstrike Reset rolls on each Windfury
+  swing, not on every swing.
+- An expiry trigger can name an element (`elem`): only that element's
+  totem runs it (Totemic Recall, on a Fire totem).
 - An effect aimed at a target that died, or whose slot now holds another
   entity, does nothing.
 - A delayed action goes with its ability row: when the row is freed, the
@@ -244,6 +259,13 @@ effect.
   and optional charges. Applying it again refreshes it. A buff with a
   `consumeTag` spends a charge each time an ability with that tag fires and
   ends with its last charge.
+- A buff lasts its duration plus the buff duration modifiers that match
+  its tags (an ultimate's buff has the ultimate tag), never less than 1
+  tick.
+- A buff with a cooldown override (`cdTo`, `cdTag`) makes every ability
+  with that tag fire again after at most `cdTo` ticks while it is up, and
+  when it starts makes those still on cooldown ready at once. One override
+  applies at a time: the shortest, with its own tag (Elemental Mastery).
 - A counter holds 0 to its cap. It empties `decay` ticks after its last
   gain, and refills to its cap `refill` ticks after it reached 0.
 - A buff marked `ultimate` is an ultimate's: its modifiers count in part
@@ -265,6 +287,14 @@ unless it taunted them.
   the tower and lives `life` ticks; `redrop` ticks after it expired or
   died, the slot drops it again. A live totem's modifiers and triggers
   count; they stop with it. A ward's health is `hpBp` of the tower's.
+- A ward's or pet's life takes the life modifiers that match its tags: a
+  ward's own, those of its abilities and the totem tag for a totem; a
+  pet's, its abilities' and the pet tag. Never below 1 tick.
+- Each drop of a ward also carries the abilities of the owned talents that
+  add to it (`onWard`), at the ward's rank: a talent picked while the ward
+  stands joins its next drop (Earthbound).
+- When a ward's or pet's life runs out, its expiry triggers run while it
+  still stands, then it leaves. A ward or pet that dies does not run them.
 - **The placeable** drops its ward at the point the player picks, within
   its range, and replaces the live ward of the same spec.
 - **Pets** walk straight at their target and stop at `reach`, centre to
@@ -303,9 +333,16 @@ The ultimate is a manual ability the player fires once per run; it waits
 A modifier is (stat, tag, school, value): it applies to abilities whose tags
 include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
-bosses, range, area radius, status duration.
+bosses, range in arena units, range as a share (applied after the arena
+units), area radius, status duration. Three stats apply to something other
+than an ability: ally life (by the ally's tags), keep buff duration (by the
+buff's tags) and the tower's max health (no tag or school).
 
-A modded range or radius stays between 0 and twice the arena's width.
+A modded range stays between 0 and 1 arena unit inside the spawn ring; a
+modded radius between 0 and twice the arena's width.
+
+The tower's max health is set at the start of a run and after every pick;
+its health moves by as much as the maximum, between 1 and the maximum.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -327,20 +364,31 @@ invariants:
 - Only the Field act carries the field tag; a Field act without it gets it.
 - A Place act needs a ward and a range and is always manual; a Summon a
   pet, and summons at most `petCap`; a Totems burst with power a radius;
-  a rank boost a tag. Only an Area has an `origin`. The tower's placeable
-  must be a Place act; its ultimate is made manual.
+  a rank boost a tag. Only an Area has an `origin`. A splash needs a
+  Strike and a share. The tower's placeable must be a Place act; its
+  ultimate is made manual.
+- A status with charges deals no damage. A cooldown override needs a
+  single-bit tag. A max health modifier has no tag or school.
+- A trigger cannot be both `noEcho` and `onlyEcho`; only an expiry
+  trigger names an element.
 - The tower's starting totems each need an element, one per element. A
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
 - A pet's `reach` is within the range of each of its ranged abilities.
 - A Spell card adds abilities or a totem, not both, and is picked once;
-  only a Spell card adds a totem or starts a run. A Talent adds passive
-  abilities only; a Stat card adds modifiers only. Each ability and totem
+  only a Spell card adds a totem or starts a run. A Talent's own
+  abilities are passive or timed (a Buff or Summon act on its own
+  cooldown), unless it adds them to a ward; only a Talent with abilities
+  adds to a ward. A Stat card adds modifiers only. Each ability and totem
   has one owner: the tower's kit, a ward, a pet or one card. A card's
   `needs` names one tag; it cannot exclude itself. Starters fit one
   offer, and the draft's total weight stays within one exact draw.
-- The tower's kit and every card's abilities fill at most half the 64
-  ability rows.
+- A kit card is a Spell card of the tower's own abilities, with no totem,
+  no trigger and no starter flag; it owns nothing.
+- `needsCard` and `chanceOf` name another card. A chance boost needs a
+  value and a card with triggers. `maxRank` is 1 to 4.
+- The tower's kit and every card's abilities but those added to a ward
+  fill at most half the 64 ability rows.
 - With cards, each wave starts after the one before (a draft sits between
   them). At most 125 waves, so every wave has its random streams.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
@@ -366,23 +414,28 @@ then.
 | --- | --- |
 | Spell | tower ability rows at rank 1, or the totem of an element slot; picked once, raised by Rank cards |
 | Rank | (generated) the next rank of an owned spell: every row it added, or its element slot |
-| Talent | its modifiers and triggers, up to `maxPicks` times; its passive abilities join on the first pick |
+| Talent | its modifiers and triggers, up to `maxPicks` times; its passive and timed abilities join on the first pick, or every later drop of its ward |
 | Stat | its modifiers, up to `maxPicks` times |
 
+- A kit card (`kit`) is owned from the start, for the Rank cards of the
+  tower's own abilities (Lightning Bolt). It takes no spell slot and does
+  not count as owning its family.
 - A card's modifier counts once per pick (value times picks); a card's
-  trigger rolls once, at its chance times its picks (at most 100%).
+  trigger rolls once, at its chance times its picks, plus `chanceBp` times
+  the picks of each card whose `chanceOf` names it (at most 100%).
 - A totem card replaces the totem of its element at once: the new totem
   drops fresh, the slot keeps its rank, and the card it replaces is no
   longer owned (it can be drafted again).
 - An offer holds `offers` cards (3), drawn by weight without replacement,
   never two with the same icon. A card's weight is its rarity's (60, 28,
   10, 2 for Common to Epic) times `familyWeight` (3) when the run owns a
-  card of its family. A Rank card weighs as a Common card of its spell's
-  family.
+  card of its family, kit cards aside. A Rank card weighs as a Common card
+  of its spell's family.
 - Eligible: a Spell card not owned (a totem card always, any other while
   one of `spellSlots` (3) is free); the Rank card of an owned spell below
-  rank 4; a Talent or Stat card below its pick limit whose `needs` tag
-  the tower or an owned card has; never a card that an owned card
+  its `maxRank` (4 by default); a Talent or Stat card below its pick limit
+  whose `needs` tag the tower or an owned card has; any card only once the
+  card its `needsCard` names is owned; never a card that an owned card
   excludes (exclusions go both ways).
 - Skip restores `skipHealBp` (3%) of the tower's health, never past its
   maximum.
@@ -405,7 +458,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | Kind | a, b | x, y | v |
 | --- | --- | --- | --- |
 | spawn | id, content kind | position | |
-| shot | source id, target id | source position | ability id |
+| shot | source id, target id (0: a buff, a summon or a placed ward) | source position | ability id |
 | arc | from id, to id | from position | ability id |
 | area | source id, ability id | centre | radius |
 | hit | source id, target id | target position | damage x 2 + crit bit |
@@ -437,9 +490,9 @@ Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
 ultimate, an element slot that does not hold its own totem, an input
-argument outside 32 bits, an offer the draft could not have dealt, a
-queued input that does not match the draft (only picks while one is open,
-no pick otherwise), and the like.
+argument outside 32 bits, a kit card not owned exactly once, an offer the
+draft could not have dealt, a queued input that does not match the draft
+(only picks while one is open, no pick otherwise), and the like.
 
 ## Not built yet
 
@@ -447,5 +500,5 @@ In build order, for the Shaman first:
 
 1. Reroll and banish tokens, and the fourth offer, with The Keep.
 2. Release 1: cast bars and channels, shared gates (global cooldown,
-   finishers), ground zones, shields, splash, knockback and pull, damage
+   finishers), ground zones, shields, knockback and pull, damage
    mirroring, creature types.

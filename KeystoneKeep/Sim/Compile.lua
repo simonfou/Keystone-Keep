@@ -83,8 +83,10 @@ local function indexById(list, n, what, maxId)
   return index
 end
 
+-- A status with charges is a mark that hits spend (see Effect.hit), so it
+-- carries no damage over time.
 local function compileStatus(t)
-  return {
+  local p = {
     id = t.id,
     period = opt(t, "period", 0, 100000, 0),
     power = opt(t, "power", 0, 1000000, 0),
@@ -92,7 +94,10 @@ local function compileStatus(t)
     duration = need(t, "duration", 1, 1000000),
     school = opt(t, "school", 0, 7, 0),
     mark = opt(t, "mark", 0, 1048576, 0),
+    charges = opt(t, "charges", 0, 100, 0),
   }
+  if p.charges > 0 and (p.period > 0 or p.power > 0) then error("a status with charges deals no damage", 0) end
+  return p
 end
 
 local function statusIndex(spec, id)
@@ -132,7 +137,7 @@ local function compileAbility(spec, t)
     petCap = opt(t, "petCap", 1, 16, 16),
     rankOf = refIndex(spec.abilityIndex, opt(t, "rankOf", 0, MAX_ID, 0), "ability"),
     fixedRank = opt(t, "fixedRank", 0, 4, 0),
-    origin = opt(t, "origin", 0, Defs.ELEMENTS, Defs.ORIGIN_OWNER),
+    origin = opt(t, "origin", 0, Defs.ORIGIN_TARGET, Defs.ORIGIN_OWNER),
     delay = opt(t, "delay", 0, 100000, 0),
     tauntTicks = opt(t, "tauntTicks", 0, 100000, 0),
     cd = need(t, "cd", 1, 100000),
@@ -154,6 +159,8 @@ local function compileAbility(spec, t)
     cap = opt(t, "cap", 1, World.MAX_ENT, World.MAX_ENT),
     vsMark = oneBit(opt(t, "vsMark", 0, 1048576, 0), "vsMark"),
     vsBp = opt(t, "vsBp", -10000, 100000, 0),
+    splash = opt(t, "splash", 0, 140, 0) * SUB,
+    splashBp = opt(t, "splashBp", 0, 10000, 0),
     selN = 0, selFilter = {}, selScore = {}, selParam = {},
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
@@ -163,6 +170,9 @@ local function compileAbility(spec, t)
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
   if as.count > as.petCap then error("a summon outnumbers its cap", 0) end
   if as.origin > 0 and act ~= Defs.ACT_AREA then error("only an area has an origin", 0) end
+  if as.splash > 0 and (act ~= Defs.ACT_STRIKE or as.splashBp < 1) then
+    error("a splash needs a strike and a power", 0)
+  end
   if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE)
     and as.range < 1 then
     error("a targeted ability needs a range", 0)
@@ -203,12 +213,16 @@ local function compileMods(list)
   local mods, n = {}, listCount(list)
   for i = 1, n do
     local m = list[i]
-    mods[i] = {
+    local mod = {
       stat = need(m, "stat", 1, Defs.MOD_STATS),
       tag = oneBit(opt(m, "tag", 0, 1048576, 0), "a modifier tag"),
       school = opt(m, "school", 0, 7, 0),
       value = need(m, "value", -100000, 100000),
     }
+    if mod.stat == Defs.M_MAX_HP and (mod.tag ~= 0 or mod.school ~= 0) then
+      error("max health has no tag or school", 0)
+    end
+    mods[i] = mod
   end
   return mods, n
 end
@@ -223,8 +237,15 @@ local function compileBuff(spec, t)
     rankTo = opt(t, "rankTo", 0, 4, 0),
     rankTag = oneBit(opt(t, "rankTag", 0, 1048576, 0), "rankTag"),
     endAbility = refIndex(spec.abilityIndex, opt(t, "endAbility", 0, MAX_ID, 0), "ability"),
+    cdTo = opt(t, "cdTo", 0, 100000, 0),
+    cdTag = oneBit(opt(t, "cdTag", 0, 1048576, 0), "cdTag"),
+    tags = opt(t, "tags", 0, 1048575, 0),
   }
   if b.rankTo > 0 and b.rankTag == 0 then error("a rank boost needs a tag", 0) end
+  if b.cdTo > 0 and b.cdTag == 0 then error("a cooldown override needs a tag", 0) end
+  -- Buff duration modifiers read the buff's tags; an ultimate's buff
+  -- carries the ultimate tag.
+  if b.ultimate == 1 and not Int.hasBit(b.tags, Defs.TAG_ULT) then b.tags = b.tags + Defs.TAG_ULT end
   b.mods, b.modN = compileMods(t.mods)
   return b
 end
@@ -250,11 +271,15 @@ local function compileTrigger(spec, t)
     chance = opt(t, "chance", 0, 10000, 10000),
     icd = opt(t, "icd", 0, 100000, 0),
     noEcho = opt(t, "noEcho", 0, 1, 0),
+    onlyEcho = opt(t, "onlyEcho", 0, 1, 0),
+    elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
     effect = need(t, "effect", 1, Defs.EFFECTS),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
     c = opt(t, "c", 0, MAX_ID, 0),
   }
+  if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
+  if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e = g.effect
   if e == Defs.EFF_ECHO then
     if g.a < 1 or g.a > 100000 then error("an echo needs a delay of 1 to 100000 ticks", 0) end
@@ -331,6 +356,14 @@ local function compileWard(spec, t)
   if w.elem == 0 and (w.modN > 0 or w.triggerN > 0) then
     error("only a totem's modifiers and triggers count", 0)
   end
+  -- Its tags, for life modifiers and card needs: given, those of its
+  -- abilities, and the totem tag for a totem.
+  local tags = opt(t, "tags", 0, 1048575, 0)
+  for i = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[i]].tags) end
+  if w.elem > 0 then tags = orBits(tags, Defs.TAG_TOTEM) end
+  w.tags = tags
+  -- Talents that add abilities to each drop (compileCards).
+  w.cards, w.cardN = {}, 0
   return w
 end
 
@@ -345,10 +378,13 @@ local function compilePet(spec, t)
     life = opt(t, "life", 0, 1000000, 0),
   }
   p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
+  local tags = Defs.TAG_PET
   for i = 1, p.abilityN do
     local as = spec.abilities[p.abilities[i]]
     if as.range > 0 and as.range < p.reach then error("a pet stops beyond its ability's range", 0) end
+    tags = orBits(tags, as.tags)
   end
+  p.tags = tags
   return p
 end
 
@@ -362,14 +398,28 @@ local function compileCard(spec, t)
     maxPicks = opt(t, "maxPicks", 1, 16, 1),
     starter = opt(t, "starter", 0, 1, 0),
     needs = oneBit(opt(t, "needs", 0, 1048576, 0), "a card's need"),
+    needsCard = refIndex(spec.cardIndex, opt(t, "needsCard", 0, MAX_CARD_ID, 0), "card"),
     ward = refIndex(spec.wardIndex, opt(t, "ward", 0, MAX_ID, 0), "ward"),
     elem = 0,
+    kit = opt(t, "kit", 0, 1, 0),
+    maxRank = opt(t, "maxRank", 1, Defs.MAX_RANK, Defs.MAX_RANK),
+    chanceOf = refIndex(spec.cardIndex, opt(t, "chanceOf", 0, MAX_CARD_ID, 0), "card"),
+    chanceBp = opt(t, "chanceBp", 0, 10000, 0),
+    onWard = refIndex(spec.wardIndex, opt(t, "onWard", 0, MAX_ID, 0), "ward"),
+    boosts = {}, boostN = 0,
   }
   c.abilities, c.abilityN = abilityList(spec, t.abilities, "a card")
   c.mods, c.modN = compileMods(t.mods)
   c.triggers, c.triggerN = compileTriggers(spec, t.triggers)
   local spell = c.kind == Defs.CARD_SPELL
   if spell and (c.abilityN > 0) == (c.ward > 0) then error("a spell card adds abilities or a totem", 0) end
+  if c.kit == 1 and (not spell or c.ward > 0 or c.starter == 1 or c.triggerN > 0) then
+    error("a kit card is a spell card of the tower's own abilities", 0)
+  end
+  if (c.chanceOf > 0) ~= (c.chanceBp > 0) then error("a chance boost needs a card and a value", 0) end
+  if c.onWard > 0 and (c.kind ~= Defs.CARD_TALENT or c.abilityN == 0) then
+    error("a talent adds abilities to a ward", 0)
+  end
   if c.ward > 0 then
     if not spell then error("only a spell card adds a totem", 0) end
     c.elem = spec.wards[c.ward].elem
@@ -377,9 +427,15 @@ local function compileCard(spec, t)
   end
   if spell and c.maxPicks > 1 then error("a spell card is picked once", 0) end
   if c.kind == Defs.CARD_STAT and (c.abilityN > 0 or c.triggerN > 0) then error("a stat card adds modifiers only", 0) end
-  if not spell then
+  -- A talent's own abilities join the tower: passive ones, or timed ones
+  -- (a buff or a summon on its own cooldown). Those it adds to a ward act
+  -- on that ward.
+  if not spell and c.onWard == 0 then
     for i = 1, c.abilityN do
-      if spec.abilities[c.abilities[i]].passive == 0 then error("a talent's abilities are passive", 0) end
+      local as = spec.abilities[c.abilities[i]]
+      if as.passive == 0 and as.act ~= Defs.ACT_BUFF and as.act ~= Defs.ACT_SUMMON then
+        error("a talent's abilities are passive or timed", 0)
+      end
     end
   end
   if c.starter == 1 and not spell then error("only a spell card starts a run", 0) end
@@ -389,10 +445,7 @@ local function compileCard(spec, t)
   else
     local tags = 0
     for i = 1, c.abilityN do tags = orBits(tags, spec.abilities[c.abilities[i]].tags) end
-    if c.ward > 0 then
-      local w = spec.wards[c.ward]
-      for i = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[i]].tags) end
-    end
+    if c.ward > 0 then tags = orBits(tags, spec.wards[c.ward].tags) end
     c.tags = tags
   end
   return c
@@ -433,10 +486,26 @@ local function compileCards(spec, content)
   local rows = tower.abilityN
   if tower.placeable > 0 then rows = rows + 1 end
   if tower.ultimate > 0 then rows = rows + 1 end
+  local kit = {}
+  for i = 1, tower.abilityN do kit[tower.abilities[i]] = true end
   for i = 1, spec.cardN do
     local c = compileCard(spec, content.cards[i])
-    rows = rows + c.abilityN
-    for k = 1, c.abilityN do own(c.abilities[k]) end
+    if c.needsCard == i or c.chanceOf == i then error("a card names itself", 0) end
+    if c.kit == 1 then
+      -- The kit's abilities belong to the tower; the card only ranks them.
+      for k = 1, c.abilityN do
+        if not kit[c.abilities[k]] then error("a kit card ranks the tower's abilities", 0) end
+      end
+    else
+      for k = 1, c.abilityN do own(c.abilities[k]) end
+      -- Abilities a talent adds to a ward take ally rows.
+      if c.onWard == 0 then rows = rows + c.abilityN end
+    end
+    if c.onWard > 0 then
+      local w = spec.wards[c.onWard]
+      w.cardN = w.cardN + 1
+      w.cards[w.cardN] = i
+    end
     if c.ward > 0 then
       if spec.wardCard[c.ward] ~= 0 then error("two owners for one totem", 0) end
       spec.wardCard[c.ward] = i
@@ -446,6 +515,16 @@ local function compileCards(spec, content)
   end
   for w = 1, spec.wardN do
     if spec.wardCard[w] < 0 then spec.wardCard[w] = 0 end
+  end
+  -- Cards that add to another card's trigger chance.
+  for i = 1, spec.cardN do
+    local x = spec.cards[i].chanceOf
+    if x > 0 then
+      local target = spec.cards[x]
+      if target.triggerN == 0 then error("a chance boost needs a card with triggers", 0) end
+      target.boostN = target.boostN + 1
+      target.boosts[target.boostN] = i
+    end
   end
   if starters > World.OFFER_MAX then error("more starters than an offer holds", 0) end
   -- Rows the tower may need at once; allies share the rest.

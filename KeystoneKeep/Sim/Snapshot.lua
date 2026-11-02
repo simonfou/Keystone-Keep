@@ -502,7 +502,7 @@ function Snapshot.validate(w)
   end
   for c = 1, spec.cardN do
     local card, k = spec.cards[c], w.card.picks[c]
-    if k < 0 or k > card.maxPicks then return "snapshot card out of range" end
+    if k < 0 or k > card.maxPicks or (card.kit == 1 and k ~= 1) then return "snapshot card out of range" end
     if k > 0 and card.ward > 0 and elem.spec[card.elem] ~= card.ward then return "snapshot card out of range" end
   end
   local d = w.draft

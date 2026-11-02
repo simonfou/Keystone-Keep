@@ -32,6 +32,7 @@ Sim\Snapshot.lua
 Sim\Compile.lua
 Sim\Sim.lua
 Content\Fixture.lua
+Content\Shaman.lua
 
 # Locales and UI: presentation.
 Locales\enUS.lua

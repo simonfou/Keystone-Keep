@@ -26,8 +26,8 @@ local function add(list, m, value, lim)
   list.lim[n] = lim
 end
 
--- Rebuilds cache.mods, and the ultimate and rank-boost state of active
--- buffs.
+-- Rebuilds cache.mods, and the ultimate, rank-boost and cooldown-override
+-- state of active buffs.
 function Mods.rebuild(world)
   local cache = world.cache
   local list = cache.mods
@@ -60,7 +60,7 @@ function Mods.rebuild(world)
   end
   local buf = world.buf
   local buffs = spec.buffs
-  local limited, rankTo, rankTag = false, 0, 0
+  local limited, rankTo, rankTag, cdTo, cdTag = false, 0, 0, 0, 0
   for r = 1, Sim.World.BUF_MAX do
     if buf.state[r] ~= 0 then
       local b = buffs[buf.spec[r]]
@@ -68,11 +68,15 @@ function Mods.rebuild(world)
       for i = 1, b.modN do add(list, b.mods[i], b.mods[i].value, lim) end
       if lim == 1 then limited = true end
       if b.rankTo > rankTo then rankTo, rankTag = b.rankTo, b.rankTag end
+      -- One override at a time: the shortest, with its own tag.
+      if b.cdTo > 0 and (cdTo == 0 or b.cdTo < cdTo) then cdTo, cdTag = b.cdTo, b.cdTag end
     end
   end
   cache.limited = limited
   cache.rankTo = rankTo
   cache.rankTag = rankTag
+  cache.cdTo = cdTo
+  cache.cdTag = cdTag
   cache.dirty = true
 end
 

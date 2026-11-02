@@ -1,0 +1,312 @@
+local addonName, ns = ...
+
+-- The Shaman: its kit, its three families' cards and the neutral cards.
+-- Distances are in arena units, times in ticks (20 per second), powers in
+-- basis points of the class unit (90, one rank-1 Lightning Bolt). Card ids
+-- are spell ids and icons are file ids; card names and faces live in the
+-- locale table under CARD_<id> and CARD_<id>_FACE, outside the hashed
+-- content. The enemies and waves are placeholders.
+
+local Content = ns.Content or {}
+ns.Content = Content
+local D = ns.Sim.Defs
+
+local SPELL, MELEE, LIGHTNING, SHOCK = D.TAG_SPELL, D.TAG_MELEE, D.TAG_LIGHTNING, D.TAG_SHOCK
+local TOTEM, ULT, FIELD, SWING, PET, CHAIN = D.TAG_TOTEM, D.TAG_ULT, D.TAG_FIELD, D.TAG_SWING, D.TAG_PET, D.TAG_CHAIN
+local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
+local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
+
+-- Abilities.
+local LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST = 1, 2, 3, 4
+local STONECLAW, ULT_CHAIN, ULT_FARSEER, ULT_COTE = 5, 6, 7, 8
+local CHAIN_LIGHTNING, FLAME_SHOCK, LAVA_BURST, FROST_SHOCK, MASTERY = 10, 11, 12, 13, 14
+local WEAPON_SWING, STORMSTRIKE, LAVA_LASH, SHIELD_ZAP, MAELSTROM_BOLT = 20, 21, 22, 23, 24
+local FERAL_SPIRIT, WOLF_BITE, FLAMETONGUE = 25, 26, 27
+local SEARING, MAGMA, FIRE_NOVA, EARTHBIND, CAPACITOR = 30, 31, 32, 33, 34
+local RECALL_NOVA, EARTHBOUND_ROOT, MANA_TIDE, STONECLAW_TAUNT = 35, 36, 37, 38
+-- Statuses, buffs, counters.
+local FLAME_DOT, FROST_MARK, STORM_MARK = 1, 2, 3
+local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, SAYGE_BUFF = 1, 2, 3, 4, 5, 6
+local MAELSTROM, ORBS = 1, 2
+-- Wards and pets.
+local W_SEARING, W_MAGMA, W_FLAMETONGUE, W_EARTHBIND, W_STRENGTH = 101, 102, 103, 104, 105
+local W_SPRING, W_TIDE, W_CAPACITOR, W_STONECLAW = 106, 107, 108, 109
+local P_WOLF = 201
+-- Content kinds, one look each.
+local K_TOWER = 1
+local K_SWARMER, K_BRUISER, K_ARCHER, K_CASTER, K_HEALER, K_ELITE, K_BOSS = 40, 41, 42, 43, 44, 45, 46
+
+-- Cards, by spell id.
+local C_CHAIN, C_FLAME, C_WINDFURY, C_STORMSTRIKE, C_EARTHBIND = 421, 8050, 8232, 17364, 2484
+
+local S, T, ST = D.CARD_SPELL, D.CARD_TALENT, D.CARD_STAT
+local COMMON, UNCOMMON, RARE, EPIC = 1, 2, 3, 4
+local ELEMENTAL, ENHANCEMENT, RESTORATION = 1, 2, 3
+
+Content.shaman = {
+  rules = {
+    spawnRadius = 100,
+    armorK = 100,
+  },
+  unit = 90,
+  tower = {
+    kind = K_TOWER, x = 0, y = 0, radius = 8,
+    hp = 1000, armor = 40,
+    -- The base attack first: no enemy may outrange it.
+    abilities = { LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST },
+    placeable = STONECLAW,
+    ultimate = ULT_CHAIN,
+    spellSlots = 3,
+    -- Call of the Elements drops every totem fresh when it is cast.
+    triggers = {
+      { on = D.ON_CAST, ability = ULT_COTE, effect = D.EFF_EXTRA, a = COTE_DROP, b = 1, c = 10000 },
+    },
+  },
+  abilities = {
+    -- The kit: Lightning Bolt, Earth Shock, Stoneclaw Totem and the parts
+    -- of the ultimates.
+    { id = LIGHTNING_BOLT, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.NATURE, tags = SPELL + LIGHTNING,
+      power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+    { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 50, lockTicks = 40, school = D.NATURE,
+      tags = SPELL + SHOCK, power = 12000, vsMark = D.MARK_STORM, vsBp = 2000 },
+    { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE, tags = TOTEM },
+    { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
+      power = 15000, radius = 25, fixedRank = 4 },
+    { id = STONECLAW, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, ward = W_STONECLAW },
+    { id = STONECLAW_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
+      tauntTicks = 300 },
+    { id = ULT_CHAIN, act = D.ACT_FIELD, cd = 1, school = D.NATURE, tags = SPELL + ULT + FIELD,
+      power = 60000, rankOf = CHAIN_LIGHTNING },
+    { id = ULT_FARSEER, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = SPELL + ULT, buff = FARSEER_BUFF },
+    { id = ULT_COTE, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = SPELL + ULT, buff = COTE_BUFF },
+
+    -- Elemental.
+    { id = CHAIN_LIGHTNING, act = D.ACT_CHAIN, cd = 120, range = 60, school = D.NATURE,
+      tags = SPELL + LIGHTNING + CHAIN, power = 10000, jumps = 3, jumpRange = 20, falloff = 3000,
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+    { id = FLAME_SHOCK, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.FIRE, tags = SPELL + SHOCK,
+      power = 5000, status = FLAME_DOT,
+      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = FLAME_DOT }, NEAREST } },
+    { id = LAVA_BURST, act = D.ACT_STRIKE, cd = 200, range = 60, school = D.FIRE, tags = SPELL,
+      power = 30000, vsMark = D.MARK_FLAME, vsBp = 2000,
+      sel = { ELITE_FIRST, { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_FLAME }, NEAREST } },
+    { id = FROST_SHOCK, act = D.ACT_STRIKE, cd = 80, range = 60, school = D.FROST, tags = SPELL + SHOCK,
+      power = 10000, status = FROST_MARK, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
+    { id = MASTERY, act = D.ACT_BUFF, cd = 900, school = D.NATURE, buff = MASTERY_BUFF },
+
+    -- Enhancement.
+    { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 50, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
+      power = 12000, sel = { NEAREST } },
+    { id = STORMSTRIKE, act = D.ACT_STRIKE, cd = 160, range = 20, school = D.PHYSICAL, tags = MELEE,
+      power = 20000, status = STORM_MARK, sel = { ELITE_FIRST, NEAREST } },
+    { id = LAVA_LASH, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.FIRE, tags = MELEE,
+      power = 25000, splash = 12, splashBp = 5000, sel = { NEAREST } },
+    { id = SHIELD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
+      power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+    { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
+      school = D.NATURE, tags = SPELL + LIGHTNING, power = 15000, rankOf = LIGHTNING_BOLT,
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+    { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
+      count = 2, petCap = 2 },
+    { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
+      power = 6000, tauntTicks = 60, sel = { NEAREST } },
+    { id = FLAMETONGUE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FIRE, tags = TOTEM,
+      power = 2500, sel = { NEAREST } },
+
+    -- Restoration.
+    { id = SEARING, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = SPELL + TOTEM,
+      power = 6000, sel = { NEAREST } },
+    { id = MAGMA, act = D.ACT_AREA, cd = 40, radius = 20, school = D.FIRE, tags = TOTEM, power = 4000 },
+    { id = FIRE_NOVA, act = D.ACT_AREA, cd = 200, radius = 25, origin = D.FIRE_ELEM, school = D.FIRE,
+      tags = SPELL, power = 15000 },
+    { id = EARTHBIND, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
+      slowBp = 5000, slowTicks = 40 },
+    { id = CAPACITOR, act = D.ACT_AREA, cd = 1000, delay = 40, radius = 20, school = D.NATURE, tags = TOTEM,
+      power = 5000, stunTicks = 60 },
+    { id = RECALL_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 25, origin = D.ORIGIN_TARGET,
+      school = D.FIRE, tags = SPELL, power = 7500, rankOf = FIRE_NOVA },
+    -- Once per drop: the cooldown outlasts the totem.
+    { id = EARTHBOUND_ROOT, act = D.ACT_AREA, cd = 10000, radius = 25, school = D.NATURE, tags = TOTEM,
+      rootTicks = 100 },
+    { id = MANA_TIDE, act = D.ACT_BUFF, cd = 900, school = D.NATURE, tags = TOTEM, buff = TIDE_BUFF },
+  },
+  statuses = {
+    { id = FLAME_DOT, period = 20, power = 1500, duration = 240, school = D.FIRE, mark = D.MARK_FLAME },
+    { id = FROST_MARK, duration = 160, school = D.FROST, mark = D.MARK_FLAME },
+    { id = STORM_MARK, duration = 240, school = D.NATURE, mark = D.MARK_STORM, charges = 2 },
+  },
+  buffs = {
+    { id = FARSEER_BUFF, duration = 400, ultimate = 1, mods = { { stat = D.M_HASTE, value = 5000 } } },
+    { id = COTE_BUFF, duration = 400, ultimate = 1, rankTo = 4, rankTag = TOTEM, endAbility = COTE_BURST },
+    { id = FLURRY_BUFF, duration = 300, charges = 3, consumeTag = SWING,
+      mods = { { stat = D.M_HASTE, tag = SWING, value = 3000 } } },
+    { id = MASTERY_BUFF, duration = 200, cdTag = CHAIN, cdTo = 30 },
+    { id = TIDE_BUFF, duration = 240, mods = { { stat = D.M_HASTE, value = 10000 } } },
+    { id = SAYGE_BUFF, duration = 200, mods = { { stat = D.M_DAMAGE, value = 2000 } } },
+  },
+  counters = {
+    { id = MAELSTROM, cap = 5, decay = 600 },
+    { id = ORBS, cap = 3, start = 3, refill = 100 },
+  },
+  wards = {
+    { id = W_SEARING, kind = 20, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { SEARING } },
+    { id = W_MAGMA, kind = 21, hpBp = 1000, life = 400, elem = D.FIRE_ELEM, abilities = { MAGMA } },
+    { id = W_FLAMETONGUE, kind = 22, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { FLAMETONGUE },
+      triggers = { { on = D.ON_HIT, tag = MELEE, effect = D.EFF_EXTRA, a = FLAMETONGUE, b = 1, c = 10000 } } },
+    { id = W_EARTHBIND, kind = 23, hpBp = 1000, life = 300, elem = D.EARTH, abilities = { EARTHBIND } },
+    { id = W_STRENGTH, kind = 24, hpBp = 1000, life = 600, elem = D.EARTH,
+      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 1500 } } },
+    { id = W_SPRING, kind = 25, hpBp = 1000, life = 600, elem = D.WATER,
+      mods = { { stat = D.M_HASTE, value = 1500 } } },
+    -- One +100% burst every 900 ticks, twice per drop.
+    { id = W_TIDE, kind = 26, hpBp = 1000, life = 1800, elem = D.WATER, abilities = { MANA_TIDE } },
+    -- A 40-tick fuse, one pulse, back 400 ticks after the drop.
+    { id = W_CAPACITOR, kind = 27, hpBp = 1000, life = 41, redrop = 359, elem = D.AIR, abilities = { CAPACITOR } },
+    { id = W_STONECLAW, kind = 28, hpBp = 2500, life = 300, radius = 3, tags = TOTEM, abilities = { STONECLAW_TAUNT } },
+  },
+  pets = {
+    { id = P_WOLF, kind = 30, hp = 300, speed = 200, reach = 3, life = 300, abilities = { WOLF_BITE } },
+  },
+  cards = {
+    -- Elemental. Lightning Bolt is the tower's own attack: the run owns its
+    -- card from the start, for its Rank cards.
+    { id = 403, kind = S, kit = 1, family = ELEMENTAL, icon = 136048, abilities = { LIGHTNING_BOLT } },
+    { id = C_CHAIN, kind = S, family = ELEMENTAL, starter = 1, icon = 136015, abilities = { CHAIN_LIGHTNING } },
+    { id = C_FLAME, kind = S, family = ELEMENTAL, icon = 135813, abilities = { FLAME_SHOCK } },
+    { id = 408490, kind = S, family = ELEMENTAL, rarity = UNCOMMON, icon = 237582, abilities = { LAVA_BURST } },
+    { id = 8056, kind = S, family = ELEMENTAL, icon = 135849, abilities = { FROST_SHOCK } },
+    { id = 408438, kind = T, family = ELEMENTAL, rarity = UNCOMMON, icon = 136050, maxPicks = 3,
+      triggers = { { on = D.ON_CAST, tag = LIGHTNING, noEcho = 1, chance = 1000, effect = D.EFF_ECHO,
+        a = 4, b = 5000 } } },
+    { id = 16578, kind = T, family = ELEMENTAL, icon = 135990, maxPicks = 3,
+      mods = { { stat = D.M_HASTE, tag = LIGHTNING, value = 1000 } } },
+    { id = 16038, kind = T, family = ELEMENTAL, icon = 135817, maxPicks = 3,
+      mods = { { stat = D.M_DAMAGE, school = D.FIRE, value = 1500 },
+        { stat = D.M_DURATION, tag = SHOCK, school = D.FIRE, value = 2500 } } },
+    { id = 16089, kind = T, family = ELEMENTAL, rarity = RARE, icon = 135830,
+      mods = { { stat = D.M_CRIT_MULT, value = 5000 } } },
+    -- Tree-gated: Elemental Mastery, Lava Surge.
+    { id = 16166, kind = T, family = ELEMENTAL, rarity = EPIC, icon = 136115, needsCard = C_CHAIN,
+      abilities = { MASTERY } },
+    { id = 77756, kind = T, family = ELEMENTAL, rarity = RARE, icon = 237582, needsCard = C_FLAME,
+      triggers = { { on = D.ON_DOT, status = FLAME_DOT, chance = 800, effect = D.EFF_RESET, a = LAVA_BURST } } },
+
+    -- Enhancement.
+    { id = C_WINDFURY, kind = S, family = ENHANCEMENT, starter = 1, icon = 136018, abilities = { WEAPON_SWING },
+      triggers = { { on = D.ON_HIT, ability = WEAPON_SWING, noEcho = 1, chance = 2000, effect = D.EFF_EXTRA,
+        b = 2, c = 12000 } } },
+    { id = C_STORMSTRIKE, kind = S, family = ENHANCEMENT, icon = 132314, abilities = { STORMSTRIKE } },
+    { id = 60103, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 236289, abilities = { LAVA_LASH } },
+    { id = 324, kind = S, family = ENHANCEMENT, icon = 136051, abilities = { SHIELD_ZAP },
+      triggers = { { on = D.ON_HIT_TAKEN, icd = 40, effect = D.EFF_ZAP, a = ORBS, b = SHIELD_ZAP } } },
+    { id = 408498, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 237584, maxPicks = 5, needs = MELEE,
+      abilities = { MAELSTROM_BOLT },
+      triggers = { { on = D.ON_HIT, tag = MELEE, chance = 1000, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
+        c = MAELSTROM_BOLT } } },
+    { id = 16256, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 132152, needs = MELEE,
+      triggers = { { on = D.ON_CRIT, tag = MELEE, effect = D.EFF_BUFF, a = FLURRY_BUFF } } },
+    { id = 16266, kind = T, family = ENHANCEMENT, icon = 135814, maxPicks = 3, needsCard = C_WINDFURY,
+      chanceOf = C_WINDFURY, chanceBp = 500 },
+    { id = 16255, kind = T, family = ENHANCEMENT, icon = 132325, maxPicks = 3,
+      mods = { { stat = D.M_CRIT, value = 200 } } },
+    { id = 8075, kind = S, family = ENHANCEMENT, icon = 136023, ward = W_STRENGTH, maxRank = 1 },
+    { id = 8227, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 136040, ward = W_FLAMETONGUE },
+    -- Tree-gated: Feral Spirit, Stormstrike Reset. Each of the two extra
+    -- swings of a Windfury proc rolls, about 20% per proc.
+    { id = 51533, kind = S, family = ENHANCEMENT, rarity = RARE, icon = 237577, abilities = { FERAL_SPIRIT } },
+    { id = 1223031, kind = T, family = ENHANCEMENT, rarity = RARE, icon = 237581, needsCard = C_STORMSTRIKE,
+      triggers = { { on = D.ON_CAST, ability = WEAPON_SWING, onlyEcho = 1, chance = 1000, effect = D.EFF_RESET,
+        a = STORMSTRIKE } } },
+
+    -- Restoration.
+    { id = 3599, kind = S, family = RESTORATION, starter = 1, icon = 135825, ward = W_SEARING },
+    { id = 8190, kind = S, family = RESTORATION, icon = 135826, ward = W_MAGMA },
+    { id = 408341, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 135824, abilities = { FIRE_NOVA } },
+    { id = C_EARTHBIND, kind = S, family = RESTORATION, icon = 136102, ward = W_EARTHBIND, maxRank = 1 },
+    { id = 192058, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136013, ward = W_CAPACITOR },
+    { id = 5675, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136053, ward = W_SPRING, maxRank = 1 },
+    { id = 16173, kind = T, family = RESTORATION, icon = 136057, maxPicks = 2, needs = TOTEM,
+      mods = { { stat = D.M_LIFE, tag = TOTEM, value = 2500 } } },
+    { id = 16189, kind = T, family = RESTORATION, icon = 136069, maxPicks = 2, needs = TOTEM,
+      mods = { { stat = D.M_RADIUS, tag = TOTEM, value = 2500 } } },
+    { id = 36936, kind = T, family = RESTORATION, rarity = RARE, icon = 310733, needs = TOTEM,
+      abilities = { RECALL_NOVA },
+      triggers = { { on = D.ON_EXPIRE, elem = D.FIRE_ELEM, effect = D.EFF_EXTRA, a = RECALL_NOVA, b = 1,
+        c = 10000 } } },
+    { id = 1222988, kind = T, family = RESTORATION, rarity = UNCOMMON, icon = 136100, needsCard = C_EARTHBIND,
+      onWard = W_EARTHBIND, abilities = { EARTHBOUND_ROOT } },
+    -- Tree-gated: Mana Tide Totem.
+    { id = 16190, kind = S, family = RESTORATION, rarity = EPIC, icon = 135861, ward = W_TIDE, maxRank = 1 },
+
+    -- Neutral: world buffs and consumables.
+    { id = 22817, kind = ST, icon = 136109, maxPicks = 5, mods = { { stat = D.M_DAMAGE, value = 600 } } },
+    { id = 16322, kind = ST, icon = 134319, maxPicks = 5, mods = { { stat = D.M_HASTE, value = 600 } } },
+    { id = 22820, kind = ST, icon = 135930, maxPicks = 5, mods = { { stat = D.M_CRIT, value = 300 } } },
+    { id = 22818, kind = ST, icon = 136054, maxPicks = 5, mods = { { stat = D.M_MAX_HP, value = 1000 } } },
+    { id = 22888, kind = ST, rarity = UNCOMMON, icon = 134153, maxPicks = 3,
+      mods = { { stat = D.M_CRIT_MULT, value = 2500 } } },
+    { id = 16323, kind = ST, rarity = UNCOMMON, icon = 134313, maxPicks = 3,
+      mods = { { stat = D.M_VS_ELITE, value = 1500 } } },
+    { id = 15366, kind = ST, rarity = UNCOMMON, icon = 135934, maxPicks = 3,
+      mods = { { stat = D.M_RANGE_BP, value = 1000 }, { stat = D.M_RADIUS, value = 1000 } } },
+    { id = 17538, kind = ST, rarity = UNCOMMON, icon = 134812, maxPicks = 3,
+      mods = { { stat = D.M_CRIT, value = 200 }, { stat = D.M_HASTE, value = 300 } } },
+    { id = 23768, kind = T, rarity = RARE, icon = 134334,
+      triggers = { { on = D.ON_WAVE, effect = D.EFF_BUFF, a = SAYGE_BUFF } } },
+    { id = 24425, kind = T, rarity = EPIC, icon = 132107,
+      mods = { { stat = D.M_DAMAGE, tag = ULT, value = 3000 }, { stat = D.M_BUFF_DURATION, tag = ULT, value = 3000 } } },
+  },
+  enemies = {
+    { kind = K_SWARMER, hp = 60, armor = 0, radius = 2, speed = 160, damage = 6, cooldown = 20, range = 0 },
+    { kind = K_BRUISER, hp = 400, armor = 60, radius = 4, speed = 80, damage = 25, cooldown = 30, range = 0 },
+    { kind = K_ARCHER, hp = 80, armor = 0, radius = 3, speed = 120, damage = 9, cooldown = 30, range = 45 },
+    { kind = K_CASTER, hp = 150, armor = 0, radius = 3, speed = 100, damage = 6, cooldown = 30, range = 45,
+      castKind = D.CAST_BOLT, castTicks = 30, castEvery = 120, castPower = 60 },
+    { kind = K_HEALER, hp = 150, armor = 0, radius = 3, speed = 100, damage = 4, cooldown = 30, range = 40,
+      castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 100, castRange = 30 },
+    { kind = K_ELITE, hp = 900, armor = 30, radius = 4, speed = 100, damage = 30, cooldown = 30, range = 0,
+      flags = D.FLAG_ELITE },
+    { kind = K_BOSS, hp = 6000, armor = 40, radius = 6, speed = 60, damage = 60, cooldown = 40, range = 0,
+      flags = D.FLAG_BOSS, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200, castPower = 150 },
+  },
+  waves = {
+    { at = 0, groups = { { enemy = K_SWARMER, count = 10, every = 10, delay = 0 } } },
+    { at = 300, groups = {
+      { enemy = K_SWARMER, count = 14, every = 8, delay = 0 },
+      { enemy = K_ARCHER, count = 3, every = 40, delay = 20 },
+    } },
+    { at = 600, groups = {
+      { enemy = K_BRUISER, count = 3, every = 50, delay = 0 },
+      { enemy = K_SWARMER, count = 16, every = 6, delay = 30 },
+    } },
+    { at = 900, groups = {
+      { enemy = K_CASTER, count = 3, every = 40, delay = 0 },
+      { enemy = K_SWARMER, count = 18, every = 6, delay = 20 },
+      { enemy = K_ARCHER, count = 4, every = 30, delay = 40 },
+    } },
+    { at = 1200, groups = {
+      { enemy = K_ELITE, count = 1, every = 1, delay = 0 },
+      { enemy = K_SWARMER, count = 20, every = 5, delay = 10 },
+      { enemy = K_HEALER, count = 2, every = 60, delay = 40 },
+    } },
+    { at = 1500, groups = {
+      { enemy = K_BRUISER, count = 5, every = 30, delay = 0 },
+      { enemy = K_CASTER, count = 4, every = 40, delay = 20 },
+      { enemy = K_SWARMER, count = 24, every = 4, delay = 40 },
+    } },
+    { at = 1800, groups = {
+      { enemy = K_ELITE, count = 2, every = 60, delay = 0 },
+      { enemy = K_ARCHER, count = 6, every = 20, delay = 10 },
+      { enemy = K_HEALER, count = 2, every = 60, delay = 30 },
+      { enemy = K_SWARMER, count = 26, every = 4, delay = 40 },
+    } },
+    { at = 2100, groups = {
+      { enemy = K_BOSS, count = 1, every = 1, delay = 0 },
+      { enemy = K_SWARMER, count = 30, every = 4, delay = 20 },
+      { enemy = K_CASTER, count = 3, every = 60, delay = 60 },
+    } },
+  },
+}
+
+Content.sets = Content.sets or {}
+Content.sets.SHAMAN = Content.shaman
