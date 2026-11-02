@@ -335,19 +335,20 @@ function Abil.ultimate(world, r)
   return true
 end
 
--- Ticks every active row in row order and fires the ready ones.
+-- Ticks every active row in row order and fires the ready ones; the rows
+-- of a mine that waits hold.
 function Abil.run(world)
   local cache = world.cache
   local abl, ent = world.abl, world.ent
   local state, owner, ownerId, acc = abl.state, abl.owner, abl.ownerId, abl.acc
   local specs = world.spec.abilities
-  local alive, id = ent.alive, ent.id
+  local alive, id, wait = ent.alive, ent.id, ent.wait
   for r = 1, abl.n do
     if cache.dirty then Abil.refresh(world) end
     if state[r] == World.ABL_ACTIVE then
       local o = owner[r]
       local as = specs[abl.spec[r]]
-      if as.passive == 0 and alive[o] and id[o] == ownerId[r] then
+      if as.passive == 0 and alive[o] and id[o] == ownerId[r] and wait[o] == 0 then
         local a = acc[r]
         if a > 0 then a = a - cache.haste[r] end
         acc[r] = a

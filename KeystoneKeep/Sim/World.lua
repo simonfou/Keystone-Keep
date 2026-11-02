@@ -62,14 +62,15 @@ end
 --   no longer holds; a pet's target and its next retarget tick
 --   seek: 1 once an enemy has left its ray; it then walks straight at its
 --   target
+--   wait: 1 while a mine ward waits for an enemy within its trip radius
 World.ENT_FIELDS = {
   "id", "kind", "team", "x", "y", "radius", "hp", "maxHp", "armor",
   "dist", "dir", "speed", "stop", "cd", "cooldown", "damage", "range", "spec",
   "role", "flags", "stDue", "slowBp", "slowUntil", "rootUntil", "stunUntil",
   "immuneUntil", "castEnd", "castCd", "lockUntil", "lifeEnd", "elem",
-  "tgtSlot", "tgtId", "tgtEnd", "seek",
+  "tgtSlot", "tgtId", "tgtEnd", "seek", "wait",
 }
-World.ENT_FIELD_COUNT = 35
+World.ENT_FIELD_COUNT = 36
 
 -- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
 -- s * STATUS_SLOTS. spec 0 is an empty entry.

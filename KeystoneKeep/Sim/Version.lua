@@ -4,7 +4,7 @@ local Sim = {}
 ns.Sim = Sim
 
 -- Bumped by hand whenever a rule change can alter the outcome of a run.
-Sim.SIM_VERSION = 8
+Sim.SIM_VERSION = 9
 -- Snapshot schema version.
-Sim.FMT = 7
+Sim.FMT = 8
 Sim.TICK_RATE = 20

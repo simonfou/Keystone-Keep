@@ -139,7 +139,7 @@ Content.shaman = {
       tags = SPELL, power = 15000 },
     { id = EARTHBIND, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
       slowBp = 5000, slowTicks = 40 },
-    { id = CAPACITOR, act = D.ACT_AREA, cd = 1000, delay = 40, radius = 20, school = D.NATURE, tags = TOTEM,
+    { id = CAPACITOR, act = D.ACT_AREA, cd = 1000, delay = 40, radius = 40, school = D.NATURE, tags = TOTEM,
       power = 5000, stunTicks = 60 },
     { id = RECALL_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 25, origin = D.ORIGIN_TARGET,
       school = D.FIRE, tags = SPELL, power = 7500, rankOf = FIRE_NOVA },
@@ -180,10 +180,11 @@ Content.shaman = {
       mods = { { stat = D.M_HASTE, value = 1500 } } },
     -- One +100% burst every 900 ticks, twice per drop.
     { id = W_TIDE, kind = 26, hpBp = 1000, life = 1780, elem = D.WATER, abilities = { MANA_TIDE } },
-    -- A 40-tick fuse, one pulse, back 400 ticks after the drop, whatever
+    -- A mine: it waits up to 600 ticks for an enemy within 40, then a
+    -- 40-tick fuse and one pulse; back 400 ticks after it tripped, whatever
     -- the totem life modifiers.
-    { id = W_CAPACITOR, kind = 27, hpBp = 1000, life = 41, fixedLife = 1, redrop = 359, elem = D.AIR,
-      abilities = { CAPACITOR } },
+    { id = W_CAPACITOR, kind = 27, hpBp = 1000, life = 600, fixedLife = 1, trip = 40, tripLife = 41, redrop = 359,
+      elem = D.AIR, abilities = { CAPACITOR } },
     { id = W_STONECLAW, kind = 28, hpBp = 2500, life = 300, radius = 3, tags = TOTEM, abilities = { STONECLAW_TAUNT } },
   },
   pets = {

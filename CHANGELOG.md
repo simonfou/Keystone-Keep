@@ -97,3 +97,8 @@ inside the addon.
 - The menus hide the board behind them, their buttons sit under the hint
   however many lines it takes, and the end screen counts a run's points
   across a reload.
+- Mines (simulation rules 9, save format 8): a ward that waits for an
+  enemy within its trip radius, its abilities on hold, then starts them
+  and leaves a set time later. Capacitor Totem is one: it trips when an
+  enemy comes within 40, stuns within 40 at the end of its 2 s fuse, and
+  comes back 20 s after it tripped.

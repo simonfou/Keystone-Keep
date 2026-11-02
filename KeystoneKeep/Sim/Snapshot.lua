@@ -411,6 +411,9 @@ function Snapshot.validate(w)
     else
       return "snapshot team out of range"
     end
+    if ent.wait[slot] ~= 0 and (ent.wait[slot] ~= 1 or role ~= Defs.ROLE_WARD or spec.wards[sp].trip == 0) then
+      return "snapshot mine out of range"
+    end
     if ent.tgtSlot[slot] < 0 or ent.tgtSlot[slot] > ent.top then return "snapshot target out of range" end
     if ent.lifeEnd[slot] < 0 then return "snapshot life out of range" end
     if ent.maxHp[slot] < 1 or ent.hp[slot] > ent.maxHp[slot] then return "snapshot health out of range" end

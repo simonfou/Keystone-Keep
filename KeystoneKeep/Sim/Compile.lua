@@ -390,8 +390,14 @@ local function compileWard(spec, t)
     fixedLife = opt(t, "fixedLife", 0, 1, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
     redrop = opt(t, "redrop", 1, 100000, 20),
+    trip = opt(t, "trip", 0, 140, 0) * SUB,
+    tripLife = opt(t, "tripLife", 0, Defs.MAX_TICKS, 0),
   }
   w.abilities, w.abilityN = abilityList(spec, t.abilities, "a ward")
+  if (w.trip > 0) ~= (w.tripLife > 0) then
+    error("a mine needs both a trip radius and a life once tripped", 0)
+  end
+  if w.trip > 0 and w.abilityN == 0 then error("a mine needs an ability to hold", 0) end
   w.mods, w.modN = compileMods(t.mods)
   noMaxHp(w.mods, w.modN)
   w.triggers, w.triggerN = compileTriggers(spec, t.triggers)

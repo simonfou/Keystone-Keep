@@ -14,6 +14,11 @@ local addonName, ns = ...
 -- replaced runs none. The placeable drops its ward at a point within its
 -- range, replacing the live one of the same spec.
 --
+-- A mine ward (`trip` > 0) waits: its ability rows hold, and its life runs.
+-- At the end of a tick on which an enemy stands within its trip radius it
+-- trips: its rows start, and it leaves `tripLife` ticks later, whatever
+-- was left of its life.
+--
 -- A pet walks straight at its target and stops at its reach, centre to
 -- centre; it picks the enemy nearest to it at most every RETARGET_TICKS,
 -- and at once when its target is gone.
@@ -77,6 +82,7 @@ local function spawnWard(world, w, rank, x, y)
     if ws.fixedLife == 0 then life = lifeOf(world, life, ws.tags) end
     ent.lifeEnd[s] = world.tick + life
   end
+  if ws.trip > 0 then ent.wait[s] = 1 end
   addRows(world, s, ws.abilities, ws.abilityN, rank)
   local picks = world.card.picks
   for i = 1, ws.cardN do
@@ -254,12 +260,19 @@ function Ally.act(world)
   end
 end
 
+-- Whether an enemy stands within mine s's trip radius.
+local function tripped(world, s)
+  local ent = world.ent
+  local trip = world.spec.wards[ent.spec[s]].trip
+  return Target.within(world, ent.x[s], ent.y[s], trip, 1, Defs.F_ANY, 0, world.cache.sel) > 0
+end
+
 -- End of tick: wards and pets whose life is over run their expiry
--- triggers, then leave; empty element slots drop their totem again when
--- due. Allies those triggers add wait for the next tick.
+-- triggers, then leave; mines trip; empty element slots drop their totem
+-- again when due. Allies those triggers add wait for the next tick.
 function Ally.run(world)
   local ent = world.ent
-  local ally, alive, lifeEnd = world.cache.ally, ent.alive, ent.lifeEnd
+  local ally, alive, lifeEnd, wait = world.cache.ally, ent.alive, ent.lifeEnd, ent.wait
   local tick = world.tick
   local changed = false
   for i = 1, world.cache.allyN do
@@ -274,6 +287,9 @@ function Ally.run(world)
         remove(world, s)
         if lost(world, s) then sourcesChanged(world) end
       end
+    elseif wait[s] == 1 and alive[s] and tripped(world, s) then
+      wait[s] = 0
+      lifeEnd[s] = tick + world.spec.wards[ent.spec[s]].tripLife
     end
   end
   local elem = world.elem

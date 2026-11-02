@@ -326,7 +326,12 @@ unless it taunted them.
 - A ward's or pet's life takes the life modifiers that match its tags: a
   ward's own, those of its abilities and the totem tag for a totem; a
   pet's, its abilities' and the pet tag. Between 1 and 1,000,000 ticks. A
-  ward with `fixedLife` ignores them (Totem of the Capacitor's fuse).
+  ward with `fixedLife` ignores them (Capacitor Totem's cycle).
+- **Mines.** A ward with a `trip` radius waits from its drop: its ability
+  rows hold while its life runs. At the end of a tick on which an enemy
+  stands within `trip` of it, it trips: its rows start, and it leaves
+  `tripLife` ticks later, whatever was left of its life. Capacitor Totem
+  trips at 40 and pulses at the end of its 40-tick fuse.
 - Each drop of a ward also carries the abilities of the owned talents that
   add to it (`onWard`), at the ward's rank: a talent picked while the ward
   stands joins its next drop (Earthbound).
@@ -411,6 +416,8 @@ invariants:
   a rank boost a tag. Only an Area has an `origin`; one centred on a
   trigger's target is passive. A splash needs a Strike and a share. The tower's placeable must be a Place act; its
   ultimate, and every tree node's, is made manual.
+- A mine has both a trip radius and a life once tripped, and at least one
+  ability.
 - A status with charges deals no damage. A cooldown override needs a
   single-bit tag. A max health or Armor modifier has no tag or school and
   sits on the tower or a card; a life or buff duration modifier has no

@@ -17,7 +17,7 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 4016947575407405
+local GOLDEN_HASH = 604052588452187
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
@@ -1894,6 +1894,10 @@ test("content: compile rejects allies that cannot work", function()
   rejects(function(c) c.tower.totems = { 105 } end, "a starting totem needs an element")
   rejects(function(c) c.tower.totems = { 101, 101 } end, "two starting totems share an element")
   rejects(function(c) c.wards[1].kind = c.pets[1].kind end, "duplicate content kind")
+  rejects(function(c) c.wards[1].trip = 10 end, "a mine needs both a trip radius and a life once tripped")
+  rejects(function(c) c.wards[1].tripLife = 10 end, "a mine needs both a trip radius and a life once tripped")
+  rejects(function(c) c.wards[1].trip, c.wards[1].tripLife, c.wards[1].abilities = 10, 5, nil end,
+    "a mine needs an ability to hold")
 end)
 
 test("triggers: enemy casts, interrupts and heals", function()
@@ -3934,7 +3938,108 @@ test("shaman: the kit meets no need for a totem; Mana Tide bursts every 900 tick
   eq(table.concat(bursts, " "), "0 900 1801", "two bursts per drop")
   own(w, 16173)
   own(w, 192058)
-  eq(w.ent.lifeEnd[w.elem.slot[D.AIR]], w.tick + 41, "Capacitor's fuse ignores Totemic Focus")
+  eq(w.ent.lifeEnd[w.elem.slot[D.AIR]], w.tick + 600, "Capacitor's wait ignores Totemic Focus")
+end)
+
+-- The Shaman with one far-off spawn: the board holds only the enemies a
+-- test parks.
+local function shamanQuiet()
+  local c = shamanTough()
+  c.waves = { { at = 0, groups = { { enemy = SHAMAN_SWARMER, count = 1, every = 1, delay = 100000 } } } }
+  return c
+end
+ns.Content.sets.SHAMANQUIET = shamanQuiet()
+
+test("allies: a mine waits for an enemy within its trip radius, pulses after its fuse and comes back", function()
+  local w = fxRun("SHAMANQUIET")
+  local ent, abl = w.ent, w.abl
+  own(w, 421)
+  own(w, 192058)
+  local s = w.elem.slot[D.AIR]
+  check(s > 0, "Capacitor Totem dropped")
+  local dropped = w.tick
+  eq(ent.wait[s], 1, "it waits")
+  eq(ent.lifeEnd[s], dropped + 600, "up to 600 ticks")
+  local row = 0
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.owner[r] == s then row = r end
+  end
+  check(row > 0, "it owns its pulse")
+  local acc = abl.acc[row]
+  local swarmer = 0
+  for i = 1, w.spec.enemyN do
+    if w.spec.enemies[i].kind == SHAMAN_SWARMER then swarmer = i end
+  end
+  local foe = park(w, swarmer, 41, 0)
+  ent.maxHp[foe], ent.hp[foe] = 100000000, 100000000
+  for _ = 1, 50 do Sim.step(w) end
+  eq(ent.wait[s], 1, "an enemy at 41 does not trip it")
+  eq(abl.acc[row], acc, "its rows hold")
+  ent.x[foe] = 40 * 256
+  w.grid.stale = true
+  Sim.step(w)
+  local tripped = w.tick - 1
+  eq(ent.wait[s], 0, "an enemy at 40 trips it")
+  eq(ent.lifeEnd[s], tripped + 41, "it leaves 41 ticks after the trip")
+  local pulses = {}
+  while w.tick <= tripped + 41 do
+    for _, a in ipairs(stepFor(w, "area")) do
+      if a.b == 34 then pulses[#pulses + 1] = w.tick - 1 end
+    end
+    if w.tick == tripped + 20 then
+      local snap = Sim.snapshot(w)
+      local copy = assert(Sim.restore(snap))
+      for _ = 1, 30 do Sim.step(copy) end
+      local probe = assert(Sim.restore(snap))
+      for _ = 1, 30 do Sim.step(probe) end
+      eq(Sim.hash(copy), Sim.hash(probe), "a restore mid-fuse continues the same way")
+    end
+  end
+  eq(table.concat(pulses, " "), tostring(tripped + 40), "one pulse at the end of the fuse")
+  check(ent.stunUntil[foe] > w.tick, "it stuns the enemy")
+  check(not ent.alive[s], "then the totem leaves")
+  eq(w.elem.nextAt[D.AIR], tripped + 41 + 359, "back 400 ticks after the trip")
+
+  -- Nobody near: it stands out its life and leaves without a pulse.
+  ent.x[foe] = 90 * 256
+  w.grid.stale = true
+  stepTo(w, tripped + 401)
+  local s2 = w.elem.slot[D.AIR]
+  check(s2 > 0 and ent.alive[s2], "dropped again")
+  eq(ent.wait[s2], 1, "waiting again")
+  local snap = Sim.snapshot(w)
+  local copy = assert(Sim.restore(snap))
+  eq(copy.ent.wait[s2], 1, "a restore keeps it waiting")
+  local again = ent.lifeEnd[s2]
+  local n = 0
+  while w.tick <= again do
+    for _, a in ipairs(stepFor(w, "area")) do
+      if a.b == 34 then n = n + 1 end
+    end
+  end
+  eq(n, 0, "no pulse with nobody in reach")
+  check(not ent.alive[s2], "it left at the end of its life")
+  eq(w.elem.nextAt[D.AIR], again + 359, "and comes back as after a trip")
+  while copy.tick < w.tick do Sim.step(copy) end
+  eq(Sim.hash(copy), Sim.hash(w), "the restored run matches")
+
+  -- Restore bounds.
+  local v = fxRun("SHAMANQUIET")
+  own(v, 421)
+  own(v, 192058)
+  local m = v.elem.slot[D.AIR]
+  v.ent.wait[m] = 2
+  eq(reason(v), "snapshot mine out of range", "a wait flag other than 0 or 1")
+  v.ent.wait[m] = 1
+  v.ent.wait[v.towerSlot] = 1
+  eq(reason(v), "snapshot mine out of range", "the tower never waits")
+  v.ent.wait[v.towerSlot] = 0
+  own(v, 2484)
+  local eb = v.elem.slot[D.EARTH]
+  v.ent.wait[eb] = 1
+  eq(reason(v), "snapshot mine out of range", "a ward with no trip radius never waits")
+  v.ent.wait[eb] = 0
+  check(reason(v) == nil, "the fixed world restores")
 end)
 
 test("shaman: a tough run is deterministic and restores exactly, Call of the Elements and the tree included", function()

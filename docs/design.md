@@ -316,6 +316,8 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   icon. The name and icon of each ability the tower fires show above it for
   1 s, and the tower art changes with each form or Seal. Blizzard font
   objects above a size floor; no Unicode symbols (they render blank).
+- **Health bars** over elites, the mini-boss and the boss, and the boss's
+  bar in the HUD. Regular enemies have none: a wave can hold hundreds.
 - **Language**: English only.
 
 ## 9. Integrity and leaderboard
