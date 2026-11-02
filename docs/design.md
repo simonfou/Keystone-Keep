@@ -318,6 +318,9 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   objects above a size floor; no Unicode symbols (they render blank).
 - **Health bars** over elites, the mini-boss and the boss, and the boss's
   bar in the HUD. Regular enemies have none: a wave can hold hundreds.
+- **States at a glance**: a stunned, rooted or slowed enemy looks it for
+  as long as the state lasts, and a mine shows whether it waits or burns
+  its fuse. A short area flash alone is easy to miss.
 - **Language**: English only.
 
 ## 9. Integrity and leaderboard
