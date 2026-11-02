@@ -7,20 +7,26 @@ local check, eq, own = T.check, T.eq, T.own
 
 -- Ids the tests read, from Content/Priest.lua.
 local SMITE, PENANCE_BOLT, PENITENCE_VOLLEY, SEAR_PULSE = 5001, 5020, 5006, 5010
-local HOLY_NOVA, CHASTISE, TENDRIL_GRIP = 5040, 5042, 5004
-local FOCUS_BUFF = 5450
+local ULT_HALO, HALO_RETURN = 5007, 5008
+local PAIN, HOLY_NOVA, HOLY_FIRE, CHASTISE, TENDRIL_GRIP, DOMINATE = 5021, 5040, 5041, 5042, 5004, 5064
+local FOCUS_BUFF, PENITENCE_BUFF = 5450, 5452
 local C_PENANCE, C_PAIN, C_STARSHARDS, C_NOVA, C_CHASTISE, C_MIND_BLAST = 402174, 589, 10797, 15237, 1277331, 8092
 local C_SHADOWGUARD, C_FEEDBACK, C_MENDING, C_SHADOWFORM, C_INNER_FOCUS = 18137, 13896, 401859, 15473, 14751
+local C_HOLY_FIRE, C_SEARING, C_REACH, C_MIND_CONTROL, C_FLASH = 14914, 14909, 27789, 605, 1277455
+local FLASH = 5045
+local World, Abil, Buff = Sim.World, Sim.Abil, Sim.Buff
 
 -- What the set does not hold yet, and the engine feature each part waits
 -- for. A card listed with `now` is in the set, with that part only.
 local pending = {
-  { card = 1309969, name = "Power in Light", waits = "mark modifiers (damage against marked targets)" },
+  { card = 1309969, name = "Power in Light",
+    waits = "mark modifiers (damage against marked targets), on the PENANCE tag and on Ultimate Penitence's "
+      .. "volleys (PENITENCE tag): two modifiers" },
   { card = 17, name = "Power Word: Shield", waits = "shields" },
   { card = 431622, name = "Divine Aegis", waits = "shields and their break event" },
   { card = 402000, name = "Soul Warding", waits = "shields" },
   { card = 14531, name = "Martyrdom", waits = "shields and their break event" },
-  { card = 1277455, name = "Confounding Flash", waits = "status debuffs (+25% Holy damage taken)" },
+  { card = 1277455, name = "Confounding Flash", now = "the stun", waits = "status debuffs (+25% Holy damage taken)" },
   { card = 1309950, name = "Contagion", waits = "the death event and status spread" },
   { card = 15257, name = "Shadow Weaving", waits = "status stacks, trigger-applied statuses, damage-taken debuffs" },
   { card = 1309595, name = "Shadow Word: Death", waits = "health costs" },
@@ -37,6 +43,13 @@ local pending = {
   { card = 15407, name = "Mind Flay", now = "its own tempo", waits = "the action lane, as Penance" },
   { node = 1, name = "Ultimate Penitence", now = "the volleys", waits = "shields: a full shield on cast" },
   { node = 3, name = "Crystalline Reflection", waits = "shields" },
+  -- The racial spells' tooltips are to name the race.
+  { card = 1277331, name = "Chastise's race note", now = "the card", waits = "a locale key for a tooltip note" },
+  { card = 10797, name = "Starshards' race note", now = "the card", waits = "a locale key for a tooltip note" },
+  { card = 18137, name = "Shadowguard's race note", now = "the card", waits = "a locale key for a tooltip note" },
+  { card = 13896, name = "Feedback's race note", now = "the card", waits = "a locale key for a tooltip note" },
+  { card = 1277455, name = "Confounding Flash's race note", now = "the card",
+    waits = "a locale key for a tooltip note" },
 }
 
 -- The Priest on a tower that does not fall, with the given waves (the
@@ -94,6 +107,50 @@ local function firings(w, limit, id, each)
     end
   end, each)
   return out
+end
+
+-- The Priest on a tower that does not fall and never crits, with no wave
+-- before tick 100000: the tests park the enemies they need and fire rows
+-- by hand.
+local AIM = content({ { at = 100000, groups = { { enemy = K.SWARMER, count = 1, every = 1, delay = 0 } } } }, 1000)
+AIM.tower.mods = { { stat = D.M_CRIT, value = -10000 } }
+ns.Content.sets.PRIEST_AIM = AIM
+
+local function aimRun(nodes, ult)
+  return Sim.newRun({ seed = 11, keystone = 1, class = "PRIEST_AIM", nodes = bits(nodes or {}), ult = ult or 0 })
+end
+
+-- Spawns an enemy of content kind standing still at (x, y) arena units.
+local function park(w, kind, x, y)
+  local e = 0
+  for i = 1, w.spec.enemyN do
+    if w.spec.enemies[i].kind == kind then e = i end
+  end
+  local s = World.spawnEnemy(w, e, 0)
+  w.ent.x[s], w.ent.y[s] = x * World.SUB, y * World.SUB
+  w.ent.dist[s], w.ent.speed[s] = 0, 0
+  w.grid.stale = true
+  return s
+end
+
+-- Fires the tower's row of ability id by hand. Returns whether it fired,
+-- its first target, and by enemy slot the hits it dealt and their damage.
+local function fire(w, id)
+  Sim.drainEvents(w, function() end)
+  local fired, first = Abil.fire(w, T.ownedRow(w, id, w.towerSlot))
+  local byId, n, dmg = {}, {}, {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" then
+      local h = byId[b] or { 0, 0 }
+      h[1], h[2] = h[1] + 1, h[2] + math.floor(v / 2)
+      byId[b] = h
+    end
+  end)
+  for s = 1, w.ent.count do
+    local h = byId[w.ent.id[s]]
+    if w.ent.team[s] == World.TEAM_ENEMY and h then n[s], dmg[s] = h[1], h[2] end
+  end
+  return fired, first, n, dmg
 end
 
 local function valid(w, id, rank)
@@ -239,6 +296,117 @@ return {
         eq(fired[HOLY_NOVA] == true, case.ready, "Holy Nova at the wave's start, nodes " .. table.concat(case.nodes, ","))
       end
       ns.Content.sets.PRIEST_HYMN = nil
+    end },
+
+    { "Penance seeks the pain mark over a nearer unmarked enemy", function()
+      local w = aimRun()
+      own(w, C_PENANCE)
+      own(w, C_PAIN)
+      local far = park(w, K.SWARMER, 50, 0)
+      local _, first = fire(w, PAIN)
+      eq(first, far, "Shadow Word: Pain on the only enemy")
+      local near = park(w, K.SWARMER, 20, 0)
+      _, first = fire(w, PENANCE_BOLT)
+      eq(first, far, "the marked enemy, not the nearer one")
+      w.ent.x[far] = 80 * World.SUB
+      w.grid.stale = true
+      _, first = fire(w, PENANCE_BOLT)
+      eq(first, near, "the marked one out of range: the nearest")
+    end },
+
+    { "Ultimate Penitence's volley deals three Penance bolts", function()
+      local w = aimRun({ 1 }, 1)
+      own(w, C_PENANCE)
+      local s = park(w, K.SWARMER, 30, 0)
+      local _, _, _, bolt = fire(w, PENANCE_BOLT)
+      Buff.apply(w, w.spec.buffIndex[PENITENCE_BUFF])
+      local fired, _, n, volley = fire(w, PENITENCE_VOLLEY)
+      check(fired and n[s] == 1, "one volley hit")
+      check(bolt[s] > 0 and math.abs(volley[s] - 3 * bolt[s]) <= 2,
+        ("a volley of %.0f against a bolt of %.0f"):format(volley[s] or 0, bolt[s] or 0))
+    end },
+
+    { "Holy Reach's nova spares an enemy inside Holy Nova's ring", function()
+      local w = aimRun()
+      own(w, C_NOVA)
+      own(w, C_HOLY_FIRE)
+      own(w, C_REACH)
+      local near, far = park(w, K.SWARMER, 10, 0), park(w, K.SWARMER, 50, 0)
+      local _, a = fire(w, HOLY_FIRE)
+      local _, b = fire(w, HOLY_FIRE)
+      check(a == near and b == far, "both burn")
+      local _, _, n = fire(w, HOLY_NOVA)
+      eq(n[near], 1, "the burning enemy within 20: Holy Nova alone")
+      eq(n[far], 1, "the burning enemy beyond: Holy Reach's nova")
+    end },
+
+    { "Searing Light casts at most one free nova per tick", function()
+      local w = aimRun({ 6 }, 6)
+      own(w, C_NOVA)
+      own(w, C_HOLY_FIRE)
+      for _ = 1, 3 do own(w, C_SEARING) end
+      for i = 1, 24 do park(w, K.SWARMER, 6 + i % 12, i - 12) end
+      check(Abil.ultimate(w, T.ownedRow(w, ULT_HALO, w.towerSlot)), "Halo burns every enemy at once")
+      local nova = T.ownedRow(w, HOLY_NOVA, w.towerSlot)
+      local perTick, total, most = {}, 0, 0
+      run(w, w.tick + 400, function(kind, a, b, x, y, v, tick)
+        if kind == "area" and b == HOLY_NOVA then
+          perTick[tick] = (perTick[tick] or 0) + 1
+          total = total + 1
+          if perTick[tick] > most then most = perTick[tick] end
+        end
+      end, function(x)
+        -- Holy Nova's own casts kept out: every nova counted is free.
+        x.abl.acc[nova] = 300 * 10000
+      end)
+      check(total > 0, "the burn casts free novas")
+      eq(most, 1, "free novas in one tick at most")
+    end },
+
+    { "Confounding Flash stuns the 8 nearest within 30 that a stun takes", function()
+      local w = aimRun()
+      own(w, C_FLASH)
+      local boss = park(w, K.BOSS, 5, 0)
+      local pack = {}
+      for i = 1, 10 do pack[i] = park(w, K.SWARMER, 0, 8 + 2 * i) end
+      local out = park(w, K.SWARMER, -32, 0)
+      check(fire(w, FLASH), "fires")
+      local held = 0
+      for i = 1, 10 do
+        if w.ent.stunUntil[pack[i]] >= w.tick + 60 then held = held + 1 end
+      end
+      eq(held, 8, "swarmers stunned")
+      check(w.ent.stunUntil[pack[9]] <= w.tick and w.ent.stunUntil[pack[10]] <= w.tick, "the nearest 8")
+      check(w.ent.stunUntil[boss] <= w.tick, "the boss is skipped")
+      check(w.ent.stunUntil[out] <= w.tick, "beyond 30: untouched")
+    end },
+
+    { "Mind Control holds the healthiest enemy but never a boss", function()
+      local w = aimRun({ 11, 12, 13 }, 11)
+      own(w, C_MIND_CONTROL)
+      local boss = park(w, K.BOSS, 20, 0)
+      local fired, first = fire(w, DOMINATE)
+      check(not fired and first == 0, "a boss alone: it waits")
+      local g = park(w, K.SWARMER, 30, 0)
+      check(w.ent.hp[boss] > w.ent.hp[g], "the boss has the most health")
+      fired, first = fire(w, DOMINATE)
+      check(fired and first == g, "the swarmer, not the boss")
+      check(w.ent.stunUntil[g] >= w.tick + 200, "held 10 s")
+    end },
+
+    { "Returning Light hits every enemy again 20 ticks after Halo", function()
+      local w = newRun({ 6, 7, 8, 9, 10 }, 6)
+      own(w, C_NOVA)
+      local halo, back = {}, {}
+      run(w, 400, function(kind, a, b, x, y, v, tick)
+        if kind == "area" and b == ULT_HALO then halo[#halo + 1] = tick end
+        if kind == "area" and b == HALO_RETURN then back[#back + 1] = tick end
+      end, function(x)
+        if x.tick == 100 then Sim.queueInput(x, "ult") end
+      end)
+      eq(#halo, 1, "Halo once")
+      eq(#back, 1, "and back once")
+      eq(back[1], halo[1] + 20, "20 ticks later")
     end },
 
     { "the pending list names what the set lacks", function()

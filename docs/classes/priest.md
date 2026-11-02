@@ -74,8 +74,11 @@ Mind Flay. Its hits deal 25% to a boss.
   Nova, at most one per tick.
 - **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
   health within 60, every 600 ticks.
+- **Confounding Flash**: every 400 ticks, the 8 nearest enemies within 30
+  that a stun would take on (bosses aside) are stunned for 60 ticks.
+  Nothing in it scales with rank, so it has no Rank cards.
 - **Holy Reach**: +10% Holy range, and each Holy Nova also hits every
-  enemy burning with Holy Fire beyond its ring (within 100).
+  enemy burning with Holy Fire beyond 20, its ring (within 100).
 - **Specialization**: +2% Holy crit chance per pick.
 - **Divine Fury**: Smite and Holy Fire 10% faster.
 - Tree-gated: **Prayer of Mending** (Aura, node 7), when a melee enemy hits
@@ -109,7 +112,7 @@ Mind Flay. Its hits deal 25% to a boss.
 | --- | --- | --- | --- | --- |
 | 1 | Discipline | 1 | Ultimate Penitence | the ultimate |
 | 2 | Discipline | 2 | Feedback | opens the card |
-| 3 | Discipline | 2 | Crystalline Reflection | none yet (waits for shields) |
+| 3 | Discipline | 2 | Crystalline Reflection | none yet (waits for shields); its face says so |
 | 4 | Discipline | 3 | Power Infusion | opens the card |
 | 5 | Discipline | 3 | Lasting Penitence | 2 more volleys (+40% to the ultimate's window) |
 | 6 | Holy | 1 | Halo | the ultimate |
@@ -132,9 +135,17 @@ so buff duration cards stretch them too.
 ## Departures and approximations
 
 - **Penance** deals 3 bolts of 100% every 200 ticks, against the design's
-  65% every 240: with the design's numbers the class loses its boss wave
-  too often for the draft gate (an always-Skip run loses, a greedy one
-  wins). Ultimate Penitence's volley follows it: three bolts, 300%.
+  65% every 240: with the design's numbers the greedy picker loses all
+  three of the draft gate's seeds at keystone 1 and wins 3 of seeds 1-30.
+  Ultimate Penitence's volley follows it: three bolts, 300%.
+- **The class is not sized yet.** At keystone 1 an always-Skip run loses
+  every seed, and the greedy picker wins all three of the gate's seeds but
+  only 10 of `tools/balance.lua`'s 30 (and 14 of seeds 1-30); the Shaman's
+  greedy picker wins about 97%. The gate result rests on its seeds: a
+  change to any random draw can flip it. At keystone 5 the greedy picker
+  reaches wave 11.2 on average, against the Shaman's 17.6, and each
+  family's boss-alone median (`tools/bossalone.lua`) is 1.55 to 1.88
+  times the reference.
 - **Channels**: Penance and Mind Flay each run on their own cooldown. The
   design's shared channel, where a ready Penance goes first and Mind Flay
   waits for it, changes only a run that holds both.
@@ -166,11 +177,21 @@ so buff duration cards stretch them too.
   reads Holy Nova's rank.
 - **Void Tendrils**: a root already taken can last up to 40 ticks after the
   ward is gone.
-- **Starshards**, **Feedback** and **Psychic Scream** cooldowns and
-  **Mind Control**'s range are set here (300, 40, 600 ticks; 40); the
-  design leaves them open.
-- Chastise, Starshards, Shadowguard and Feedback come from racial spells
-  in the game. Every Priest drafts them.
+- **Holy Reach**'s nova keeps out the enemies within 20, Holy Nova's base
+  ring. A radius card (such as the neutral +10% radius one) widens Holy
+  Nova but not that bound, so a burning enemy between 20 and the wider
+  ring takes both novas of one cast.
+- **Confounding Flash** stuns only: its +25% Holy damage taken waits for
+  the engine.
+- **Starshards**, **Feedback**, **Psychic Scream** and **Confounding
+  Flash** cooldowns, **Mind Control**'s range and Confounding Flash's
+  radius are set here (300, 40, 600, 400 ticks; 40; 30); the design
+  leaves them open.
+- Chastise, Confounding Flash, Starshards, Shadowguard and Feedback come
+  from racial spells in the game. Every Priest drafts them; their
+  tooltips are to name the race, which waits for a locale key.
+- **Shadow Word: Death** waits whole: its execute aim can be built, but
+  without its health cost it would be stronger than designed.
 
 ## Statuses on one enemy
 
@@ -181,12 +202,12 @@ on one enemy: four of its six status entries, so nothing is evicted.
 
 | Part | Waits for |
 | --- | --- |
-| Power in Light | damage modifiers against marked targets |
+| Power in Light, on Penance and on Ultimate Penitence's volleys (a modifier on each tag) | damage modifiers against marked targets |
 | Power Word: Shield, Soul Warding | shields |
 | Divine Aegis, Martyrdom | shields and their break event |
 | Crystalline Reflection (node 3) | shields |
 | Ultimate Penitence's shield on cast | shields |
-| Confounding Flash | damage-taken debuffs |
+| Confounding Flash's +25% Holy damage taken | damage-taken debuffs |
 | Contagion | the death event and status spread |
 | Shadow Weaving | status stacks, trigger-applied statuses, damage-taken debuffs |
 | Shadow Word: Death, Early Demise | health costs |
@@ -194,3 +215,5 @@ on one enemy: four of its six status entries, so nothing is evicted.
 | Chastise's Holy Words (cooldown cuts per Smite and Holy Nova) | cooldown cuts |
 | Shadowguard and Prayer of Mending on ranged attacks and bolts | ranged tower hits |
 | The shared channel of Penance and Mind Flay | the action lane |
+| The racial cards' tooltip note naming the race | a locale key for a card note |
+| Holy Reach's bound following Holy Nova's widened ring | an area bound read from another ability's radius |

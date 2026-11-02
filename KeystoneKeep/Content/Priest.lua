@@ -33,7 +33,7 @@ local ULT_SEAR, SEAR_PULSE = 5009, 5010
 local PENANCE_BOLT, PAIN, STARSHARDS, FOCUS, SHADOWGUARD_ZAP = 5020, 5021, 5022, 5023, 5024
 local FEEDBACK, POWER_INFUSION = 5025, 5026
 -- Holy.
-local HOLY_NOVA, HOLY_FIRE, CHASTISE, NOVA_REACH, MENDING_BOLT = 5040, 5041, 5042, 5043, 5044
+local HOLY_NOVA, HOLY_FIRE, CHASTISE, NOVA_REACH, MENDING_BOLT, FLASH = 5040, 5041, 5042, 5043, 5044, 5045
 -- Shadow.
 local MIND_FLAY, PLAGUE, MIND_BLAST, BLACKOUT_STUN, DOMINATE, SCREAM = 5060, 5061, 5062, 5063, 5064, 5065
 -- Statuses, buffs, counters.
@@ -118,11 +118,15 @@ Content.priest = {
       sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
     { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 29000,
       stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
-    -- Holy Reach's nova: every enemy burning with Holy Fire beyond the
-    -- nova's own ring.
+    -- Holy Reach's nova: every enemy burning with Holy Fire beyond 20,
+    -- Holy Nova's ring before any radius card.
     { id = NOVA_REACH, act = D.ACT_AREA, passive = 1, cd = 1, radius = 100, minRange = 20, school = D.HOLY,
       tags = SPELL + NOVA, power = 5000, rankOf = HOLY_NOVA,
       sel = { { filter = D.F_MARK, param = MARK_FIRE } } },
+    -- Confounding Flash stuns the 8 nearest within 30 that a stun would
+    -- take on.
+    { id = FLASH, act = D.ACT_AREA, cd = 400, radius = 30, cap = 8, school = D.HOLY, tags = SPELL,
+      stunTicks = 60, sel = { { filter = D.F_ANY, hold = 1 } } },
     { id = MENDING_BOLT, act = D.ACT_CHAIN, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL,
       power = 11500, jumps = 5, jumpRange = 30, sel = { NEAREST } },
 
@@ -207,6 +211,7 @@ Content.priest = {
       triggers = { { on = D.ON_DOT, status = ST_FIRE, chance = 1000, icd = 1, effect = D.EFF_EXTRA, a = HOLY_NOVA,
         b = 1, c = 10000 } } },
     { id = 1277331, kind = S, family = HOLY, rarity = UNCOMMON, icon = 135886, abilities = { CHASTISE } },
+    { id = 1277455, kind = S, family = HOLY, rarity = UNCOMMON, icon = 135907, maxRank = 1, abilities = { FLASH } },
     { id = 27789, kind = T, family = HOLY, rarity = UNCOMMON, icon = 135949, needs = NOVA, abilities = { NOVA_REACH },
       mods = { { stat = D.M_RANGE_BP, school = D.HOLY, value = 1000 } },
       triggers = { { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_EXTRA, a = NOVA_REACH, b = 1,
@@ -304,5 +309,6 @@ Content.addVisuals("PRIEST", {
   [SEAR_PULSE] = { r = 150, g = 70, b = 200 },
   [HOLY_NOVA] = { r = 255, g = 235, b = 160 },
   [NOVA_REACH] = { r = 255, g = 235, b = 160 },
+  [FLASH] = { r = 255, g = 250, b = 220 },
   [SCREAM] = { r = 120, g = 60, b = 160 },
 })
