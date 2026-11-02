@@ -7,12 +7,14 @@ local addonName, ns = ...
 -- profile = {
 --   classes = { [class] = { unlocked, best, claimed = { [level] = bits },
 --                           nodes, ult, bonus } },
---   keep = { ranks = { [i] = rank }, bonus },
+--   keep = { ranks = { [id] = rank }, bonus },
 -- }
 -- unlocked is the highest keystone level open to the class, best its
 -- highest win (0: none), nodes the tree nodes bought (the sum of
 -- 2^(id - 1)), ult the node whose ultimate the next run takes, bonus
--- points granted outside runs.
+-- points granted outside runs. Keep ranks are keyed by Keep node id, so
+-- they stay on their node when the content adds or moves one. Functions
+-- that take a Keep node take its index into spec.keep.
 --
 -- A milestone (waves 5, 10 and 15 survived, and the win) pays one class
 -- point and one Keep point, once per class and keystone level. A win opens
@@ -84,7 +86,7 @@ function Progress.load(p)
     local rk, rn = keysOf(p.keep.ranks)
     for i = 1, rn do
       local k = rk[i]
-      if natural(k, 30) and k >= 1 and natural(p.keep.ranks[k], 10) then ranks[k] = p.keep.ranks[k] end
+      if natural(k, Sim.Defs.NODE_MAX) and k >= 1 and natural(p.keep.ranks[k], 10) then ranks[k] = p.keep.ranks[k] end
     end
   end
   p.keep.ranks = ranks
@@ -134,6 +136,11 @@ function Progress.points(spec, p, class)
   return earned, spent
 end
 
+-- The rank bought of Keep node i.
+function Progress.keepRank(spec, p, i)
+  return p.keep.ranks[spec.keep[i].id] or 0
+end
+
 -- Keep points earned (every class's milestones) and spent, and the
 -- highest level any class claimed a milestone at.
 function Progress.keepPoints(spec, p)
@@ -145,7 +152,7 @@ function Progress.keepPoints(spec, p)
     if t > top then top = t end
   end
   local spent = 0
-  for i = 1, spec.keepN do spent = spent + (p.keep.ranks[i] or 0) * spec.keep[i].cost end
+  for i = 1, spec.keepN do spent = spent + Progress.keepRank(spec, p, i) * spec.keep[i].cost end
   return earned, spent, top
 end
 
@@ -235,8 +242,7 @@ end
 
 -- Why Keep node i cannot take another rank, or nil.
 function Progress.whyNotKeep(spec, p, i)
-  local rank = p.keep.ranks[i] or 0
-  if rank >= spec.keep[i].ranks then return "max" end
+  if Progress.keepRank(spec, p, i) >= spec.keep[i].ranks then return "max" end
   local earned, spent = Progress.keepPoints(spec, p)
   if earned - spent < spec.keep[i].cost then return "points" end
   return nil
@@ -244,12 +250,66 @@ end
 
 function Progress.buyKeep(spec, p, i)
   if Progress.whyNotKeep(spec, p, i) then return false end
-  p.keep.ranks[i] = (p.keep.ranks[i] or 0) + 1
+  p.keep.ranks[spec.keep[i].id] = Progress.keepRank(spec, p, i) + 1
   return true
 end
 
 function Progress.respecKeep(p)
   p.keep.ranks = {}
+end
+
+-- Fits the class and the Keep to the content and to the points they
+-- earned, for a profile edited by hand or content whose costs went up:
+-- drops node bits the tree lacks and Keep ranks of nodes it lacks or
+-- past their maximum, then the last nodes in tree order while the class
+-- spent more than it earned, and the last Keep ranks while the Keep did.
+-- An ultimate that is no longer owned falls back to the first owned one.
+-- Returns true if it changed anything.
+function Progress.repair(spec, p, class)
+  local c = Progress.class(p, class)
+  local before, ultBefore, ranksBefore = c.nodes, c.ult, {}
+  local keys, n = keysOf(p.keep.ranks)
+  for i = 1, n do ranksBefore[keys[i]] = p.keep.ranks[keys[i]] end
+  local known = 0
+  for i = 1, spec.nodeN do
+    if Progress.owns(spec, c, i) then known = known + spec.nodes[i].bit end
+  end
+  c.nodes = known
+  local earned, spent = Progress.points(spec, p, class)
+  for i = spec.nodeN, 1, -1 do
+    if spent <= earned then break end
+    if Progress.owns(spec, c, i) then
+      c.nodes = c.nodes - spec.nodes[i].bit
+      spent = spent - spec.nodes[i].cost
+    end
+  end
+  local u = spec.nodeIndex[c.ult]
+  if c.ult ~= 0 and not (u and spec.nodes[u].ultimate > 0 and Progress.owns(spec, c, u)) then
+    c.ult = 0
+    for i = 1, spec.nodeN do
+      if c.ult == 0 and spec.nodes[i].ultimate > 0 and Progress.owns(spec, c, i) then c.ult = spec.nodes[i].id end
+    end
+  end
+  local ranks = {}
+  for i = 1, spec.keepN do
+    local k = spec.keep[i]
+    local r = p.keep.ranks[k.id]
+    if r then ranks[k.id] = r > k.ranks and k.ranks or r end
+  end
+  p.keep.ranks = ranks
+  local kEarned, kSpent = Progress.keepPoints(spec, p)
+  for i = spec.keepN, 1, -1 do
+    local k = spec.keep[i]
+    while kSpent > kEarned and (ranks[k.id] or 0) > 0 do
+      ranks[k.id] = ranks[k.id] - 1
+      kSpent = kSpent - k.cost
+    end
+  end
+  local changed = c.nodes ~= before or c.ult ~= ultBefore
+  for i = 1, n do
+    if ranks[keys[i]] ~= ranksBefore[keys[i]] then changed = true end
+  end
+  return changed
 end
 
 -- Points granted outside runs, for testing: as many class and Keep points.
@@ -317,7 +377,7 @@ function Progress.header(spec, p, class, level, seed)
   local keep, used = {}, 0
   for i = 1, spec.keepN do
     local r = 0
-    local want = p.keep.ranks[i] or 0
+    local want = Progress.keepRank(spec, p, i)
     while r < want and r < spec.keep[i].ranks
       and (spec.pointsPerLevel == 0 or used + spec.keep[i].cost <= keepCap) do
       r = r + 1

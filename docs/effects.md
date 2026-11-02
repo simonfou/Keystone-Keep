@@ -277,7 +277,8 @@ effect.
 - A trigger can name a keep buff (`buff`): it runs only while that buff
   is up (Maelstrom Rage, during Rage of the Farseer).
 - A later firing joins the delayed actions, like an echo, and goes with
-  its ability row the same way.
+  its ability row the same way. It fires as an echo: a `noEcho` trigger
+  ignores it and an `onlyEcho` one hears it.
 - An effect aimed at a target that died, or whose slot now holds another
   entity, does nothing.
 - A delayed action goes with its ability row: when the row is freed, the
@@ -458,12 +459,15 @@ invariants:
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%. A later firing needs an
   ability, a delay of 1 to 100,000 ticks and a power of at most 1000%.
+- No trigger fires a manual ability by an extra attack or a later firing
+  (the ultimate stays once per run, a drop stays the player's), and a
+  later firing, which has no target, never names an area centred on one.
 - Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the
   tower, not both. Keep nodes have distinct ids, 1 to 10 ranks and a
   cost of 1 to 100, and add modifiers only. A card's `node` names a tree
-  node. `pointsPerLevel` is at most 100.
+  node; a starter or kit card names none. `pointsPerLevel` is at most 100.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
@@ -505,7 +509,9 @@ then.
 - Eligible: a Spell card not owned (a totem card always, any other while
   one of `spellSlots` (3) is free); the Rank card of an owned spell below
   its `maxRank` (4 by default); a Talent or Stat card below its pick limit
-  whose `needs` tag the tower or an owned card has; any card only once the
+  whose `needs` tag the tower, the run's ultimate or an owned card has
+  (the Ultimate tag counts only through the run's ultimate, since the kit
+  can hold an ability only an ultimate fires); any card only once the
   card its `needsCard` names is owned; never a card that an owned card
   excludes (exclusions go both ways).
 - The draft after wave `rareDraft` (none by default) draws its first
@@ -542,11 +548,13 @@ below); a run only reads which nodes it owns.
 
 A run's header carries its loadout: `nodes`, the sum of 2^(id - 1) over the
 nodes it owns; `keep`, each Keep node's rank in content order; `ult`, the
-node whose ultimate it takes (0: none). A new run and a restore both
-reject a loadout that names a node the content lacks, owns a node without
-one it comes after, costs more than `pointsPerLevel` points per keystone
-level (when set), ranks a Keep node past its maximum, or takes the
-ultimate of a node it does not own or that has none.
+node whose ultimate it takes (0: the tower's own, if any). Only a missing
+field counts as 0. A new run and a restore both reject a loadout that
+names a node the content lacks, owns a node without one it comes after,
+costs more than `pointsPerLevel` points per keystone level (when set),
+ranks a Keep node past its maximum, or takes the ultimate of a node it
+does not own or that has none. The Keep's point cap is Progress's alone:
+a header's Keep ranks are checked against their maximum only.
 
 ### Progress
 
@@ -570,6 +578,14 @@ header; no step depends on it.
   after a wave is open (`Progress.waveOf`).
 - A damaged profile loads whole: a field out of range starts over, and a
   table holding a key that cannot be sorted starts empty.
+- Keep ranks are saved by Keep node id, so they stay on their node when
+  the content adds or moves one.
+- `Progress.repair` fits a profile to the content and to its points: it
+  drops node bits and Keep nodes the content lacks and ranks past their
+  maximum, then the last nodes in tree order while the class spent more
+  than it earned, and the last Keep ranks while the Keep did. An ultimate
+  no longer owned falls back to the first owned one. The addon runs it
+  on the first use of each profile.
 
 ## Random draws
 
@@ -624,6 +640,8 @@ ultimate, an element slot that does not hold its own totem, an input
 argument outside 32 bits, health above its maximum or a maximum below 1,
 a tower maximum or Armor its modifiers do not give, a loadout that does
 not fit the content, a tree or Keep card not owned as the loadout says,
+tower ability rows other than those its kit, placeable (when owned),
+ultimate and owned cards give, once each,
 a status with charges holding none or more than it has, a totem card
 whose slot ranks above its `maxRank`, a kit card not owned exactly once,
 an offer the

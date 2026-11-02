@@ -373,6 +373,38 @@ local function hasStreams(w)
   return true
 end
 
+-- Whether the tower's rows are those a new run and its picks give it: its
+-- kit, the placeable when owned, the run's ultimate, and the abilities of
+-- every owned card that adds its own to the tower, once each.
+local function towerRowsMatch(w)
+  local spec, h, picks = w.spec, w.header, w.card.picks
+  local want = {}
+  for a = 1, spec.abilityN do want[a] = 0 end
+  local tower = spec.tower
+  for i = 1, tower.abilityN do want[tower.abilities[i]] = want[tower.abilities[i]] + 1 end
+  if Sim.ownsPlaceable(spec, h) then want[tower.placeable] = want[tower.placeable] + 1 end
+  local u = Sim.ultimateOf(spec, h)
+  if u > 0 then want[u] = want[u] + 1 end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] > 0 and card.kit == 0 and card.ward == 0 and card.onWard == 0 then
+      for k = 1, card.abilityN do want[card.abilities[k]] = want[card.abilities[k]] + 1 end
+    end
+  end
+  local abl, t = w.abl, w.towerSlot
+  for r = 1, abl.n do
+    if abl.state[r] ~= 0 and abl.owner[r] == t then
+      local a = abl.spec[r]
+      if abl.ownerId[r] ~= w.ent.id[t] then return false end
+      want[a] = want[a] - 1
+    end
+  end
+  for a = 1, spec.abilityN do
+    if want[a] ~= 0 then return false end
+  end
+  return true
+end
+
 local function inputArg(v)
   return v > -World.INPUT_LIMIT and v < World.INPUT_LIMIT
 end
@@ -535,6 +567,7 @@ function Snapshot.validate(w)
       return "snapshot card out of range"
     end
   end
+  if not towerRowsMatch(w) then return "snapshot tower abilities out of range" end
   local d = w.draft
   if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end
   -- Only Skip is offered when no card is eligible, never in the starter draft.

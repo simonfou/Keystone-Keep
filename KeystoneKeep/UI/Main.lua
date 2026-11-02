@@ -53,8 +53,19 @@ function Main.spec(class)
 	return spec or nil
 end
 
+-- The profile, fitted to each class's content once per profile loaded.
+local repaired = {}
+
 function Main.profile()
-	return ns.db and ns.db.profile
+	local p = ns.db and ns.db.profile
+	if p and repaired[CLASS] ~= p then
+		repaired[CLASS] = p
+		local spec = Main.spec(CLASS)
+		if spec then
+			ns.Sim.Progress.repair(spec, p, CLASS)
+		end
+	end
+	return p
 end
 
 local function levels()

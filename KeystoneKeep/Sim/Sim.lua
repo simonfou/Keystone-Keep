@@ -93,10 +93,18 @@ function Sim.newRun(header)
       if not Int.isInt(k) or k < 1 or k > spec.keepN then error("header keep out of range", 2) end
     end
   end
-  for i = 1, spec.keepN do keep[i] = header.keep and header.keep[i] or 0 end
+  -- Only a missing field means 0; any other value must pass the checks.
+  for i = 1, spec.keepN do
+    local r = header.keep and header.keep[i]
+    if r == nil then r = 0 end
+    keep[i] = r
+  end
+  local nodes, ult = header.nodes, header.ult
+  if nodes == nil then nodes = 0 end
+  if ult == nil then ult = 0 end
   local h = {
     seed = header.seed, keystone = header.keystone, class = header.class,
-    nodes = header.nodes or 0, keep = keep, ult = header.ult or 0,
+    nodes = nodes, keep = keep, ult = ult,
     fmt = Sim.FMT, sim = Sim.SIM_VERSION, content = spec.hash,
   }
   local bad = Sim.checkLoadout(spec, h)
@@ -114,12 +122,7 @@ function Sim.newRun(header)
   end
   local tower = World.spawnTower(world)
   for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
-  -- The placeable may wait for a tree node.
-  local placeable = spec.tower.placeable > 0 and spec.placeGated == 0
-  for i = 1, spec.nodeN do
-    if spec.nodes[i].placeable == 1 and Sim.ownsNode(spec, h, i) then placeable = true end
-  end
-  if placeable then Abil.add(world, spec.tower.placeable, tower, 1) end
+  if Sim.ownsPlaceable(spec, h) then Abil.add(world, spec.tower.placeable, tower, 1) end
   local u = Sim.ultimateOf(spec, h)
   if u > 0 then Abil.add(world, u, tower, 1) end
   for c = 1, spec.counterN do world.ctr.value[c] = spec.counters[c].start end

@@ -89,6 +89,20 @@ local function makePicker(name)
 end
 Balance.makePicker = makePicker
 
+-- The part of a loadout { nodes, ult, keep } a run at keystone level
+-- takes, trimmed as the game trims a profile's (Sim.Progress.header).
+-- keep holds ranks in content order.
+function Balance.loadoutAt(Sim, class, loadout, level)
+  local spec = Sim.compile(Sim.contentFor(class))
+  local P = Sim.Progress
+  local p = P.load(nil)
+  local c = P.class(p, class)
+  c.nodes, c.ult = loadout.nodes or 0, loadout.ult or 0
+  for i = 1, spec.keepN do p.keep.ranks[spec.keep[i].id] = (loadout.keep or {})[i] end
+  local h = P.header(spec, p, class, level, 1)
+  return { nodes = h.nodes, ult = h.ult, keep = h.keep }
+end
+
 -- Plays one run to its end, with loadout's nodes, ult and keep if given.
 -- Returns { status, wave, tick, hp, picks }, picks being the card ids
 -- taken (Rank cards as "id:rank").

@@ -26,7 +26,7 @@ local FERAL_SPIRIT, WOLF_BITE, FLAMETONGUE = 25, 26, 27
 local SEARING, MAGMA, FIRE_NOVA, EARTHBIND, CAPACITOR = 30, 31, 32, 33, 34
 local RECALL_NOVA, EARTHBOUND_ROOT, MANA_TIDE, STONECLAW_TAUNT = 35, 36, 37, 38
 -- Abilities of tree nodes.
-local OVERCHARGE, EYE_BOLT, GRASP_SLOW = 15, 16, 39
+local OVERCHARGE, EYE_BOLT, RAGE_BOLT, GRASP_SLOW = 15, 16, 17, 39
 -- Statuses, buffs, counters.
 local FLAME_DOT, FROST_MARK, STORM_MARK = 1, 2, 3
 local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, SAYGE_BUFF = 1, 2, 3, 4, 5, 6
@@ -122,6 +122,11 @@ Content.shaman = {
     { id = SHIELD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
       power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
+      school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+    -- Maelstrom Rage's own bolt, the same as Maelstrom Weapon's: the node
+    -- works without the card.
+    { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
@@ -279,7 +284,7 @@ Content.shaman = {
       mods = { { stat = D.M_CRIT, value = 200 }, { stat = D.M_HASTE, value = 300 } } },
     { id = 23768, kind = T, rarity = RARE, icon = 134334,
       triggers = { { on = D.ON_WAVE, effect = D.EFF_BUFF, a = SAYGE_BUFF } } },
-    { id = 24425, kind = T, rarity = EPIC, icon = 132107,
+    { id = 24425, kind = T, rarity = EPIC, icon = 132107, needs = ULT,
       mods = { { stat = D.M_DAMAGE, tag = ULT, value = 3000 }, { stat = D.M_BUFF_DURATION, tag = ULT, value = 3000 } } },
   },
   -- The class tree: a branch per family, each opening with its ultimate,
@@ -304,9 +309,9 @@ Content.shaman = {
     { id = 9, branch = ENHANCEMENT, cost = 2, icon = 237577, after = { 8 } },
     { id = 10, branch = ENHANCEMENT, cost = 3, icon = 132314, after = { 9 } },
     -- Maelstrom Rage: during Rage of the Farseer every melee hit stacks.
-    { id = 11, branch = ENHANCEMENT, cost = 3, icon = 237584, after = { 10 },
+    { id = 11, branch = ENHANCEMENT, cost = 3, icon = 237584, after = { 10 }, abilities = { RAGE_BOLT },
       triggers = { { on = D.ON_HIT, tag = MELEE, buff = FARSEER_BUFF, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
-        c = MAELSTROM_BOLT } } },
+        c = RAGE_BOLT } } },
     { id = 12, branch = RESTORATION, cost = 1, icon = 310730, ultimate = ULT_COTE },
     { id = 13, branch = RESTORATION, cost = 2, icon = 135861, after = { 12 } },
     -- Nature's Swiftness: each wave starts with fresh totems and Fire Nova.

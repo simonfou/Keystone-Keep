@@ -22,7 +22,8 @@ local addonName, ns = ...
 --     the start, for the Rank cards of the tower's own abilities, and they
 --     take no slot;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
---     card) the run owns (a Talent's own abilities join on its first pick);
+--     card) the run owns (a Talent's own abilities join on its first pick;
+--     the run's ultimate counts for a tag);
 --   - only once the run owns the tree node a card names;
 --   - and no card excluded by an owned one.
 -- The hidden cards of tree and Keep nodes are never offered.
@@ -84,6 +85,8 @@ end
 local function tagOwned(world, tag)
   local spec, picks = world.spec, world.card.picks
   if hasBit(spec.tower.tags, tag) then return true end
+  local u = world.cache.ultimate
+  if u > 0 and hasBit(spec.abilities[u].tags, tag) then return true end
   for c = 1, spec.cardN do
     if picks[c] > 0 and hasBit(spec.cards[c].tags, tag) then return true end
   end

@@ -102,3 +102,18 @@ inside the addon.
   and leaves a set time later. Capacitor Totem is one: it trips when an
   enemy comes within 40, stuns within 40 at the end of its 2 s fuse, and
   comes back 20 s after it tripped.
+- Sturdier progress and content checks (simulation rules 10):
+  - a restore rejects tower abilities that the run's loadout and picks do
+    not give;
+  - Keep ranks are saved by node id, so they stay on their node when the
+    Keep gains or reorders nodes;
+  - a profile spent past its points, or holding nodes the content lacks,
+    is fitted back to its content and points on first use;
+  - content is rejected when a starter or kit card waits for a tree node,
+    a trigger fires a manual ability, or a later firing names an area
+    centred on a target;
+  - a header field set to false is rejected rather than read as 0.
+- Spirit of Zandalar is offered only to a run that has an ultimate, and
+  Maelstrom Rage fires its own bolt without Maelstrom Weapon.
+- `tools/balance.lua` trims a loadout to each keystone level's point caps,
+  as the game does, instead of stopping.

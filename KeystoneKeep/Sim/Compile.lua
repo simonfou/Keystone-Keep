@@ -491,6 +491,8 @@ local function compileCard(spec, t)
     end
   end
   if c.starter == 1 and not spell then error("only a spell card starts a run", 0) end
+  -- The starter draft and the kit come before any node could count.
+  if c.gate > 0 and (c.starter == 1 or c.kit == 1) then error("a starter or kit card is never gated", 0) end
   -- Tags, for the draft's needs: given, or those of what the card adds.
   if t.tags ~= nil then
     c.tags = need(t, "tags", 0, 1048575)
@@ -533,6 +535,10 @@ local function compileCards(spec, list)
     local w = spec.wards[tower.totems[i]]
     for k = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[k]].tags) end
   end
+  -- The ultimate tag counts only through the run's ultimate, which the
+  -- draft reads from the run: the kit can hold an ability that only an
+  -- ultimate fires.
+  if Int.hasBit(tags, Defs.TAG_ULT) then tags = tags - Defs.TAG_ULT end
   tower.tags = tags
   spec.wardCard = {}
   for w = 1, spec.wardN do spec.wardCard[w] = 0 end
@@ -712,6 +718,17 @@ function Sim.ownsNode(spec, h, i)
   return Int.hasBit(h.nodes, spec.nodes[i].bit)
 end
 
+-- Whether a run of header h has the tower's placeable: always, unless a
+-- tree node unlocks it, then only with such a node.
+function Sim.ownsPlaceable(spec, h)
+  if spec.tower.placeable == 0 then return false end
+  if spec.placeGated == 0 then return true end
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].placeable == 1 and Sim.ownsNode(spec, h, i) then return true end
+  end
+  return false
+end
+
 -- Why a header's tree and Keep do not fit the content, or nil: only nodes
 -- the content has, each after one of its earlier nodes, costing at most
 -- rules.pointsPerLevel points per keystone level (when set); Keep ranks
@@ -858,6 +875,20 @@ function Sim.compile(content)
   for i = 1, spec.nodeN do
     local c = spec.cards[spec.nodes[i].card]
     c.treeNode, c.hidden = i, 1
+  end
+  -- A trigger never fires a manual ability (the player's alone, the
+  -- ultimate once per run; a drop at a point is one), and a later firing
+  -- has no target for an area centred on one.
+  for g = 1, spec.triggerN do
+    local tr = spec.triggers[g]
+    local e = tr.effect
+    if (e == Defs.EFF_EXTRA or e == Defs.EFF_LATER) and tr.a > 0 then
+      local as = spec.abilities[tr.a]
+      if as.manual == 1 then error("a trigger fires a manual ability", 0) end
+      if e == Defs.EFF_LATER and as.origin == Defs.ORIGIN_TARGET then
+        error("a later firing has no target to aim at", 0)
+      end
+    end
   end
   for i = 1, spec.keepN do
     local c = spec.cards[spec.keep[i].card]

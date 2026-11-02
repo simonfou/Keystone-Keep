@@ -7,7 +7,9 @@
 --   1,5,10), seeds: runs per picker and level (default 20), class:
 --   content set (default SHAMAN), nodes: comma list of the tree nodes
 --   owned (default none), ult: the node whose ultimate the runs take
---   (default none), keep: comma list of Keep ranks (default none)
+--   (default none), keep: comma list of Keep ranks (default none). At
+--   each level the run takes what of the loadout the level's point caps
+--   allow, as the game does.
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local Loader = dofile(root .. "/tests/loader.lua")
@@ -35,9 +37,13 @@ for _, name in ipairs(pickers) do
   for _, k in ipairs(levels) do
     local wins, waves, ticks, seconds = 0, 0, 0, 0
     local reached = {}
+    local at = Balance.loadoutAt(Sim, class, loadout, k)
+    if at.nodes ~= loadout.nodes or at.ult ~= loadout.ult then
+      print(("%-12s L%-3d takes nodes %.0f, ultimate %.0f of the loadout"):format(name, k, at.nodes, at.ult))
+    end
     for i = 1, seeds do
       local t0 = os.clock()
-      local r = Balance.play(Sim, class, name, k, 1000 + 7919 * i, loadout)
+      local r = Balance.play(Sim, class, name, k, 1000 + 7919 * i, at)
       seconds = seconds + os.clock() - t0
       local win = r.status == "won"
       if win then wins = wins + 1 end

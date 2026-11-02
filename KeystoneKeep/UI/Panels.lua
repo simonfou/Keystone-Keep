@@ -459,7 +459,7 @@ local function refreshKeep(p)
 			p.rows[i] = row
 		end
 		local k = spec.keep[i]
-		local rank = profile.keep.ranks[i] or 0
+		local rank = P.keepRank(spec, profile, i)
 		row.kkNode = i
 		row.icon:SetTexture(spec.cards[k.card].icon)
 		row.icon:SetDesaturated(rank == 0)
