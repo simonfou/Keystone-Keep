@@ -563,6 +563,9 @@ local function compileCard(spec, t)
     id = t.id,
     kind = need(t, "kind", 1, Defs.CARD_KINDS),
     family = opt(t, "family", 0, Defs.FAMILIES, 0),
+    family2 = opt(t, "family2", 0, Defs.FAMILIES, 0),
+    needsFamily = opt(t, "needsFamily", 0, Defs.FAMILIES, 0),
+    group = opt(t, "group", 0, Defs.GROUP_MAX, 0),
     rarity = opt(t, "rarity", 1, Defs.RARITIES, 1),
     icon = need(t, "icon", 1, MAX_CARD_ID),
     maxPicks = opt(t, "maxPicks", 1, 16, 1),
@@ -587,9 +590,12 @@ local function compileCard(spec, t)
   c.triggers, c.triggerN = compileTriggers(spec, t.triggers)
   local spell = c.kind == Defs.CARD_SPELL
   if spell and (c.abilityN > 0) == (c.ward > 0) then error("a spell card adds abilities or a totem", 0) end
-  if c.kit == 1 and (not spell or c.ward > 0 or c.starter == 1 or c.triggerN > 0) then
+  if c.kit == 1 and (not spell or c.starter == 1 or c.triggerN > 0) then
     error("a kit card is a spell card of the tower's own abilities", 0)
   end
+  -- A kit card stays owned once its slot ward is replaced: the slot's
+  -- modifiers belong to the ward, which leaves with the slot.
+  if c.kit == 1 and c.ward > 0 and c.modN > 0 then error("a kit card's slot ward holds its modifiers", 0) end
   if (c.chanceOf > 0) ~= (c.chanceBp > 0) then error("a chance boost needs a card and a value", 0) end
   if c.onWard > 0 and (c.kind ~= Defs.CARD_TALENT or c.abilityN == 0) then
     error("a talent adds abilities to a ward", 0)
@@ -617,8 +623,23 @@ local function compileCard(spec, t)
     end
   end
   if c.starter == 1 and not spell then error("only a spell card starts a run", 0) end
-  -- The starter draft and the kit come before any node could count.
-  if c.gate > 0 and (c.starter == 1 or c.kit == 1) then error("a starter or kit card is never gated", 0) end
+  -- The starter draft and the kit come before any node or family could
+  -- count.
+  if (c.gate > 0 or c.needsFamily > 0) and (c.starter == 1 or c.kit == 1) then
+    error("a starter or kit card is never gated", 0)
+  end
+  if c.family2 > 0 and (c.family == 0 or c.family2 == c.family) then
+    error("a second family needs a first one and differs from it", 0)
+  end
+  -- A grouped card takes a place of its group instead of a spell slot,
+  -- and is never replaced.
+  if c.group > 0 then
+    if c.group > spec.tower.groupN then error("a card names an unknown group", 0) end
+    if not (spell or (c.kind == Defs.CARD_TALENT and c.maxPicks == 1)) then
+      error("a grouped card is a spell or a talent picked once", 0)
+    end
+    if c.kit == 1 or c.starter == 1 or c.ward > 0 then error("a grouped card is no kit, starter or slot card", 0) end
+  end
   -- Tags, for the draft's needs: given, or those of what the card adds.
   if t.tags ~= nil then
     c.tags = need(t, "tags", 0, Defs.BITS_MAX)
@@ -696,7 +717,10 @@ local function compileCards(spec, list)
       w.cards[w.cardN] = i
     end
     if c.ward > 0 then
-      if spec.wardCard[c.ward] ~= 0 then error("two owners for one totem", 0) end
+      local owner = spec.wardCard[c.ward]
+      -- A kit card takes a starting totem, which no other card may name.
+      if c.kit == 1 and owner == 0 then error("a kit card's totem is a starting totem", 0) end
+      if owner > 0 or (owner < 0 and c.kit == 0) then error("two owners for one totem", 0) end
       spec.wardCard[c.ward] = i
     end
     starters = starters + c.starter
@@ -746,6 +770,37 @@ local function compileCards(spec, list)
   end
   -- Every card and its rank card at the top weight stay in one draw.
   if 2 * spec.cardN * most * spec.familyWeight > Rng.MAX_BELOW then error("card weights too large", 0) end
+end
+
+-- A ward's pets: every pet spec that its own Summon abilities, or those
+-- of the talents that add to it, name, in spec order, distinct. They leave
+-- with it when a card replaces it in its slot. A slot ward that stays
+-- until replaced (an element and no life) never taunts: enemies would
+-- attack a ward that holds a slot for good.
+local function slotWards(spec)
+  for w = 1, spec.wardN do
+    local ws = spec.wards[w]
+    local summons = {}
+    local function scan(list, n)
+      for i = 1, n do
+        local as = spec.abilities[list[i]]
+        if as.act == Defs.ACT_SUMMON then summons[as.pet] = true end
+        if ws.elem > 0 and ws.life == 0 and as.tauntTicks > 0 then error("a slot ward never taunts", 0) end
+      end
+    end
+    scan(ws.abilities, ws.abilityN)
+    for i = 1, ws.cardN do
+      local card = spec.cards[ws.cards[i]]
+      scan(card.abilities, card.abilityN)
+    end
+    ws.pets, ws.petN = {}, 0
+    for p = 1, spec.petN do
+      if summons[p] then
+        ws.petN = ws.petN + 1
+        ws.pets[ws.petN] = p
+      end
+    end
+  end
 end
 
 -- The class tree and the Keep. A node the run owns acts as a talent card
@@ -1088,8 +1143,13 @@ function Sim.compile(content)
     end
     tower.totems[i] = w
   end
+  -- Card groups: the places of each.
+  tower.groups, tower.groupN = {}, listCount(t.groups)
+  if tower.groupN > Defs.GROUP_MAX then error("too many card groups", 0) end
+  for i = 1, tower.groupN do tower.groups[i] = need(t.groups, i, 1, Defs.GROUP_MAX) end
   local cards = compileTree(spec, content)
   compileCards(spec, cards)
+  slotWards(spec)
   -- The tree's gates: a node id becomes its index.
   for i = 1, spec.cardN do
     local c = spec.cards[i]

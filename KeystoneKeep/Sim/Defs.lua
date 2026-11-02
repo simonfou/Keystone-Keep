@@ -195,7 +195,7 @@ Defs.MOD_STATS = 13
 -- a Talent or Stat card adds its modifiers and triggers once per pick.
 -- Rank cards are not content: the draft makes them for owned spells. A
 -- kit card is a Spell card the run owns from the start, for the Rank cards
--- of the tower's own abilities.
+-- of the tower's own abilities or of a starting slot ward.
 Defs.CARD_SPELL = 1
 Defs.CARD_TALENT = 2
 Defs.CARD_STAT = 3
@@ -203,6 +203,9 @@ Defs.CARD_KINDS = 3
 -- Rarities, Common to Epic, and build families (0: neutral).
 Defs.RARITIES = 4
 Defs.FAMILIES = 3
+-- Card groups: a tower names at most GROUP_MAX, each of 1 .. GROUP_MAX
+-- places.
+Defs.GROUP_MAX = 8
 Defs.MAX_RANK = 4
 -- Class tree and Keep node ids: 1 .. NODE_MAX, one bit each in a run's
 -- header.

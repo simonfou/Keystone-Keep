@@ -49,8 +49,9 @@ Content.addVisuals("WARRIOR", { [1800] = { r = 200, g = 150, b = 90, size = 3 } 
 ```
 
 which raises at load when a key already has a look, so two classes never
-overwrite each other. A look with `hidden = true` is not drawn (a slot
-ward such as a Seal or an Aura).
+overwrite each other. A look with `hidden = true` is not drawn: every
+slot ward with an element and `life` 0 (a Seal, a stance, a pet slot)
+needs one, and the generic compile test checks it.
 
 ## Strings
 
@@ -97,13 +98,15 @@ with its options, then its own tests:
 
 - **compile**: the set compiles within the budgets (64 tower rows, 64
   triggers, 128 modifiers in force, 8 counters, 16 buffs, 128 cards with
-  the tree and the Keep), which it prints, and its ids stay in its block
-  and apart from every other class's;
+  the tree and the Keep), which it prints, its ids stay in its block
+  and apart from every other class's, and its slot wards look hidden;
 - **strings**: every card, node, branch, the class and its placeable have
   their strings in the class's locale file, within the limits above,
   Rank card names included; the file sets no other key;
 - **tough runs**, one per ultimate: a tower that does not fall owns every
-  card, takes each slot's cards in turn, uses its ultimate and placeable;
+  card (a group's first cards up to its places), takes each slot's cards
+  in turn (a kit card's ward only at the start), uses its ultimate and
+  placeable;
   every ability fires, every status, buff and counter is reached, and the
   status evictions are reported;
 - **determinism**, per ultimate: the same seed gives the same run, and a
@@ -252,6 +255,23 @@ No mark stage, a stage's `nomark`) names one.
   attack range (melee), its flags (boss) and its spec (caster, Undead,
   Demon, Unholy); see [effects.md](effects.md#marks). No status may carry
   them. FROZEN is reserved: no enemy carries it yet.
+
+## Slots, groups and families
+
+What a class's cards may use, from [effects.md](effects.md#slot-cards):
+
+- **Slots.** At most four one-card slots (the element codes 1 to 4).
+  Each is a ward with `elem`, `life` 0, no taunt and a hidden look; its
+  cards are Spell cards naming that ward. A slot that starts filled lists
+  its ward in `tower.totems` and owns it through a kit card (`kit = 1`,
+  `ward`), whose Rank cards rank the slot. A beast or demon slot's ward
+  owns a refilling Summon of a pet spec of its own: its pets leave when a
+  card replaces it.
+- **Groups.** `tower.groups = { places, ... }` and a card's `group`, for
+  places that are neither spell slots nor one-card slots (the Priest's two
+  Auras).
+- **Families.** `family2` for a card of two families; `needsFamily` for a
+  card only one family's builds may draft.
 
 ## Capacity
 

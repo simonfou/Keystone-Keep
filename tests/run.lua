@@ -3840,7 +3840,8 @@ test("content: compile rejects kit cards, boosts, ward talents and fields that c
   rejects(function(c) card(c, CARD.KIT).kind = D.CARD_TALENT end, KIT)
   rejects(function(c) card(c, CARD.KIT).starter = 1 end, KIT)
   rejects(function(c) card(c, CARD.KIT).triggers = { OVERLOAD } end, KIT)
-  rejects(function(c) card(c, CARD.KIT).abilities, card(c, CARD.KIT).ward = nil, 103 end, KIT)
+  -- A kit card names a starting totem only, which no other card owns.
+  rejects(function(c) card(c, CARD.KIT).abilities, card(c, CARD.KIT).ward = nil, 103 end, "two owners for one totem")
   rejects(function(c) card(c, CARD.KIT).abilities = { 37 } end, "a kit card ranks the tower's abilities")
   rejects(function(c) card(c, CARD.ELW).chanceBp = nil end, "a chance boost needs a card and a value")
   rejects(function(c) card(c, CARD.ELW).chanceOf = nil end, "a chance boost needs a card and a value")

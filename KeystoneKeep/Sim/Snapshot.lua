@@ -437,6 +437,9 @@ function Snapshot.validate(w)
     elseif role == Defs.ROLE_WARD then
       if sp < 1 or sp > spec.wardN then return "snapshot ward out of range" end
       if ent.elem[slot] ~= spec.wards[sp].elem then return "snapshot ward element out of range" end
+      -- A ward with neither a life nor a trip stands until replaced.
+      local ws = spec.wards[sp]
+      if ws.life == 0 and ws.trip == 0 and ent.lifeEnd[slot] ~= 0 then return "snapshot life out of range" end
     elseif role == Defs.ROLE_PET then
       if sp < 1 or sp > spec.petN then return "snapshot pet out of range" end
       if ent.elem[slot] ~= 0 then return "snapshot pet out of range" end
@@ -563,9 +566,19 @@ function Snapshot.validate(w)
       return "snapshot card out of range"
     end
     if card.keepNode > 0 and k ~= w.header.keep[card.keepNode] then return "snapshot card out of range" end
-    if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward or elem.rank[card.elem] > card.maxRank) then
+    -- An owned slot card holds its slot, but a kit card's ward may have
+    -- been replaced.
+    if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward and card.kit == 0
+      or elem.spec[card.elem] == card.ward and elem.rank[card.elem] > card.maxRank) then
       return "snapshot card out of range"
     end
+  end
+  for g = 1, spec.tower.groupN do
+    local n = 0
+    for c = 1, spec.cardN do
+      if w.card.picks[c] > 0 and spec.cards[c].group == g then n = n + 1 end
+    end
+    if n > spec.tower.groups[g] then return "snapshot card group out of range" end
   end
   if not towerRowsMatch(w) then return "snapshot tower abilities out of range" end
   local d = w.draft

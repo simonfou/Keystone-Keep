@@ -11,8 +11,9 @@ local addonName, ns = ...
 -- count. Each drop of a ward also carries the abilities of the owned
 -- talents that add to it. When a ward's or pet's life runs out, the expiry
 -- triggers run while it still stands, then it leaves; one that dies or is
--- replaced runs none. The placeable drops its ward at a point within its
--- range, replacing the live one of the same spec.
+-- replaced runs none. A slot ward a card replaces takes its pets with it.
+-- The placeable drops its ward at a point within its range, replacing the
+-- live one of the same spec.
 --
 -- A mine ward (`trip` > 0) waits: its ability rows hold, and its life runs.
 -- At the end of a tick on which an enemy stands within its trip radius it
@@ -130,6 +131,27 @@ function Ally.rankTotem(world, e)
   for r = 1, abl.n do
     if abl.state[r] ~= 0 and abl.owner[r] == s and abl.ownerId[r] == world.ent.id[s] then
       abl.rank[r] = world.elem.rank[e]
+    end
+  end
+end
+
+-- A card replaces slot ward spec w: the live pets of every pet spec its
+-- Summon abilities name (its own and its talents') leave at once, in ally
+-- order, with no expiry triggers.
+function Ally.dismiss(world, w)
+  local ws = world.spec.wards[w]
+  if ws.petN == 0 then return end
+  local ent = world.ent
+  local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_PET then
+      for k = 1, ws.petN do
+        if spec[s] == ws.pets[k] then
+          remove(world, s)
+          break
+        end
+      end
     end
   end
 end

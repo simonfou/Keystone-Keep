@@ -101,7 +101,8 @@ local function inventory(content)
 end
 
 -- A tough run's driver, called before every step: at tick 0 the first
--- starter, then every card that is not a slot card at its pick limit;
+-- starter, then every card that is not a slot card at its pick limit (a
+-- grouped card while its group has a free place);
 -- every rotate ticks the next card of each slot; the scripted inputs;
 -- Skip on a draft; then the class's own step.
 local function driver(spec, options)
@@ -131,9 +132,17 @@ local function driver(spec, options)
     local picks = w.card.picks
     if w.tick == 0 and w.draft.open == 1 and w.draft.n == 0 then
       if starter then own(w, starter) end
+      local held = {}
+      for c = 1, w.spec.cardN do
+        local g = w.spec.cards[c].group
+        if g > 0 and picks[c] > 0 then held[g] = (held[g] or 0) + 1 end
+      end
       for c = 1, w.spec.cardN do
         local card = w.spec.cards[c]
-        if card.ward == 0 and card.hidden == 0 then
+        local g = card.group
+        local room = g == 0 or picks[c] > 0 or (held[g] or 0) < w.spec.tower.groups[g]
+        if card.ward == 0 and card.hidden == 0 and room then
+          if g > 0 and picks[c] == 0 then held[g] = (held[g] or 0) + 1 end
           while picks[c] < card.maxPicks do own(w, card.id) end
         end
       end
@@ -326,6 +335,13 @@ local function register(class, options)
       check(b[k] <= BUDGET[k], ("%s: %d over the budget of %d"):format(k, b[k], BUDGET[k]))
     end
     io.write("     " .. table.concat(parts, ", ") .. "\n")
+    -- A slot ward that stays until replaced is a state, not a token.
+    for _, wd in ipairs(content.wards or {}) do
+      if (wd.elem or 0) > 0 and (wd.life or 0) == 0 then
+        local look = ns.Content.visual[wd.kind]
+        check(look and look.hidden == true, ("ward %.0f: a slot ward's look is hidden"):format(wd.id))
+      end
+    end
     local mine = T.classSetProblems({ { class = class, content = content, block = T.CLASS_BLOCK[class] } })
     check(#mine == 0, table.concat(mine, "; "))
     local all = T.classSetProblems(T.realSets())

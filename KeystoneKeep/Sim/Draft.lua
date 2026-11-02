@@ -11,22 +11,29 @@ local addonName, ns = ...
 -- An offer is up to rules.offers cards, drawn by weight without
 -- replacement from the DRAFT substream of that draft, never two with the
 -- same icon. A card's weight is its rarity's, times familyWeight when the
--- run owns a card of its family (kit cards aside). The draft after wave
+-- run owns a card of its family or of its second family (kit cards aside;
+-- a card with two families counts for both). The draft after wave
 -- rules.rareDraft draws its first offer among the Rare or better cards
 -- (a Rank card counts as Common) when any is eligible. Eligible cards:
---   - a Spell card not owned: a totem card always (it replaces the totem
---     of its element and keeps the slot's rank, up to its own top rank),
---     any other only while a spell slot is free;
+--   - a Spell card not owned: a slot card always (it replaces the ward
+--     of its slot and keeps the slot's rank, up to its own top rank), a
+--     grouped card while its group has a free place, any other only while
+--     a spell slot is free;
 --   - the Rank card of an owned spell below its top rank (Common, the
 --     spell's family and icon), kit cards included: a run owns them from
---     the start, for the Rank cards of the tower's own abilities, and they
+--     the start, for the Rank cards of the tower's own abilities or of a
+--     starting slot ward (only while that ward holds its slot), and they
 --     take no slot;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
 --     card) the run owns (a Talent's own abilities join on its first pick;
 --     the run's ultimate, and a placeable a node unlocks, count for a tag
---     only in a run that has them);
---   - only once the run owns the tree node a card names;
+--     only in a run that has them); a grouped Talent while its group has
+--     a free place;
+--   - only once the run owns the tree node a card names, and a non-kit
+--     card of the family its needsFamily names;
 --   - and no card excluded by an owned one.
+-- A grouped card never takes a spell slot, and nothing replaces it: a
+-- full group offers no more of its cards.
 -- The hidden cards of tree and Keep nodes are never offered.
 -- A pick that changes the tower's max health changes its health by as
 -- much; its Armor follows its modifiers too. Skip restores rules.skipHealBp of the tower's health.
@@ -55,11 +62,16 @@ local function towerRow(world, a)
   return 0
 end
 
--- The rank of spell card c, or 0 when the run does not own it.
+-- The rank of spell card c, or 0 when the run does not own it. A slot
+-- card has its slot's rank while its ward holds the slot: a kit card
+-- stays owned once its ward is replaced.
 function Draft.rank(world, c)
   if world.card.picks[c] == 0 then return 0 end
   local card = world.spec.cards[c]
-  if card.ward > 0 then return world.elem.rank[card.elem] end
+  if card.ward > 0 then
+    if world.elem.spec[card.elem] ~= card.ward then return 0 end
+    return world.elem.rank[card.elem]
+  end
   local r = towerRow(world, card.abilities[1])
   if r == 0 then return 0 end
   return world.abl.rank[r]
@@ -70,17 +82,41 @@ local function spellsOwned(world)
   local n = 0
   for c = 1, spec.cardN do
     local card = spec.cards[c]
-    if picks[c] > 0 and card.kind == Defs.CARD_SPELL and card.ward == 0 and card.kit == 0 then n = n + 1 end
+    if picks[c] > 0 and card.kind == Defs.CARD_SPELL and card.ward == 0 and card.kit == 0 and card.group == 0 then
+      n = n + 1
+    end
   end
   return n
 end
 
+-- Whether the run owns a non-kit card of family f, as its first or second.
 local function familyOwned(world, f)
   local spec, picks = world.spec, world.card.picks
   for c = 1, spec.cardN do
-    if picks[c] > 0 and spec.cards[c].family == f and spec.cards[c].kit == 0 then return true end
+    local card = spec.cards[c]
+    if picks[c] > 0 and card.kit == 0 and (card.family == f or card.family2 == f) then return true end
   end
   return false
+end
+
+-- Whether group g holds fewer owned cards than its places.
+local function groupFree(world, g)
+  local spec, picks = world.spec, world.card.picks
+  local n = 0
+  for c = 1, spec.cardN do
+    if picks[c] > 0 and spec.cards[c].group == g then n = n + 1 end
+  end
+  return n < spec.tower.groups[g]
+end
+
+-- weight times familyWeight when the run owns either of the card's
+-- families.
+local function familyWeighted(world, card, weight)
+  if (card.family > 0 and familyOwned(world, card.family))
+    or (card.family2 > 0 and familyOwned(world, card.family2)) then
+    return weight * world.spec.familyWeight
+  end
+  return weight
 end
 
 local function tagOwned(world, tag)
@@ -110,9 +146,7 @@ local function excluded(world, card)
 end
 
 local function weightOf(world, card)
-  local w = world.spec.rarityWeight[card.rarity]
-  if card.family > 0 and familyOwned(world, card.family) then w = w * world.spec.familyWeight end
-  return w
+  return familyWeighted(world, card, world.spec.rarityWeight[card.rarity])
 end
 
 local function addCand(cand, c, rank, weight)
@@ -130,7 +164,9 @@ local function eligible(world, c, slotFree)
     and (card.gate == 0 or world.card.picks[spec.nodes[card.gate].card] > 0)
     and (card.needs == 0 or tagOwned(world, card.needs))
     and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
-    and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree)
+    and (card.needsFamily == 0 or familyOwned(world, card.needsFamily))
+    and (card.group == 0 or groupFree(world, card.group))
+    and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or card.group > 0 or slotFree)
 end
 
 -- The rank spell card c's Rank card raises it to, or 0 when it has none.
@@ -185,11 +221,7 @@ local function candidates(world)
     local card = spec.cards[c]
     if eligible(world, c, slotFree) then addCand(cand, c, 0, weightOf(world, card)) end
     local rank = nextRank(world, c)
-    if rank > 0 then
-      local w = spec.rarityWeight[1]
-      if card.family > 0 and familyOwned(world, card.family) then w = w * spec.familyWeight end
-      addCand(cand, c, rank, w)
-    end
+    if rank > 0 then addCand(cand, c, rank, familyWeighted(world, card, spec.rarityWeight[1])) end
   end
   return cand.n
 end
@@ -305,7 +337,12 @@ local function take(world, c)
   if card.ward > 0 then
     local elem, e = world.elem, card.elem
     local old = elem.spec[e]
-    if old > 0 and spec.wardCard[old] > 0 then picks[spec.wardCard[old]] = 0 end
+    if old > 0 then
+      -- The replaced card can be drafted again, unless it is the kit's.
+      local oc = spec.wardCard[old]
+      if oc > 0 and spec.cards[oc].kit == 0 then picks[oc] = 0 end
+      Ally.dismiss(world, old)
+    end
     if elem.rank[e] == 0 then elem.rank[e] = 1 end
     if elem.rank[e] > card.maxRank then elem.rank[e] = card.maxRank end
     elem.spec[e] = card.ward
