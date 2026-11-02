@@ -63,11 +63,16 @@ local function resolveCast(world, s, es, tg, stopD)
     local t = world.towerSlot
     local dx, dy = ent.x[s] - ent.x[t], ent.y[s] - ent.y[t]
     local d = Int.clamp(Int.isqrt(dx * dx + dy * dy), 0, world.spec.spawnDist)
-    -- Rays 4, -4, 8, -8 ... away from the caster's.
+    -- Rays 4, -4, 8, -8 ... away from the caster's: its spawn ray, or the
+    -- ray nearest where it stands once it has left it.
+    local dir = ent.dir[s]
+    if ent.seek[s] == 1 then dir = Int.rayOf(dx, dy) end
     for k = 1, es.castCount do
       local off = 4 * floorDiv(k + 1, 2)
       if Int.floorMod(k, 2) == 0 then off = -off end
-      World.spawnEnemy(world, es.castEnemy, Int.floorMod(ent.dir[s] + off, 256), d, world.spec.waveScale[world.wave])
+      local a = World.spawnEnemy(world, es.castEnemy, Int.floorMod(dir + off, 256), d, world.spec.waveScale[world.wave])
+      -- Called mid-phase, an add runs its first phase next tick.
+      if a > 0 then world.cache.acted[a] = world.tick + 1 end
     end
     return false
   end
@@ -93,7 +98,8 @@ local function resolveCast(world, s, es, tg, stopD)
   return false
 end
 
--- Whether slot s, in position, starts a cast now.
+-- Whether slot s starts a cast now: a summoner wherever it stands, any
+-- other caster once in position.
 local function startsCast(world, s, es, tick)
   local ent = world.ent
   if es.castKind == 0 or ent.castCd[s] > 0 or ent.lockUntil[s] > tick then return false end

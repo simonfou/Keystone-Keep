@@ -343,6 +343,12 @@ function World.seek(ent, s, tx, ty, stopD, sp)
   return d - step
 end
 
+-- Whether a slot is free for a new entity.
+function World.hasRoom(world)
+  local ent = world.ent
+  return ent.freeN > 0 or ent.top < World.MAX_ENT
+end
+
 -- Places enemy spec e in direction dir (0..255) at dist from the tower
 -- (default: on the spawn ring), walking straight at the tower, with its
 -- health and damage at the run's keystone level times waveBp (default
@@ -390,6 +396,8 @@ function World.spawnEnemy(world, e, dir, dist, waveBp)
   ent.flags[slot] = es.flags
   world.enemyCount = world.enemyCount + 1
   if Int.hasBit(es.flags, Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN + 1 end
+  -- A spawn inside a phase (a summon) must reach later queries.
+  world.grid.stale = true
   World.pushEvent(world, "spawn", id, es.kind, x, y)
   return slot
 end

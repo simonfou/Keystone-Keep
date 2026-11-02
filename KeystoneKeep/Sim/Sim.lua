@@ -22,8 +22,10 @@ local INPUT_LIMIT = World.INPUT_LIMIT
 
 local function checkHeader(h)
   if type(h) ~= "table" then error("header must be a table", 3) end
-  if not Int.isInt(h.seed) or h.seed < 1 or h.seed > 2147483646 then error("header seed out of range", 3) end
-  if not Int.isInt(h.keystone) or h.keystone < 1 or h.keystone > 1000 then error("header keystone out of range", 3) end
+  if not Int.isInt(h.seed) or h.seed < 1 or h.seed > Defs.SEED_MAX then error("header seed out of range", 3) end
+  if not Int.isInt(h.keystone) or h.keystone < 1 or h.keystone > Defs.KEYSTONE_MAX then
+    error("header keystone out of range", 3)
+  end
   if type(h.class) ~= "string" or string.len(h.class) < 1 or string.len(h.class) > 32 then
     error("header class must be a short string", 3)
   end

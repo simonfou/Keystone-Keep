@@ -75,6 +75,8 @@ local function runSchedule(world)
   local left, nextAt = sched.left, sched.nextAt
   for g = 1, spec.groupN do
     while left[g] > 0 and nextAt[g] <= tick do
+      -- A full world holds the spawn, and its draw, until a slot frees.
+      if not World.hasRoom(world) then return end
       local h = Rng.find(world, Rng.SPAWN, spec.groupWave[g])
       local dir = Rng.below(world, h, 256)
       World.spawnEnemy(world, spec.groupEnemy[g], dir, nil, spec.waveScale[spec.groupWave[g]])

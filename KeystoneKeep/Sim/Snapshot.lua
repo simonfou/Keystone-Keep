@@ -379,6 +379,9 @@ end
 -- Rejects decoded values that step() could not run on.
 function Snapshot.validate(w)
   local ent, spec = w.ent, w.spec
+  local h = w.header
+  if h.seed < 1 or h.seed > Defs.SEED_MAX then return "snapshot seed out of range" end
+  if h.keystone < 1 or h.keystone > Defs.KEYSTONE_MAX then return "snapshot keystone out of range" end
   local t = w.towerSlot
   if t < 1 or t > ent.top or ent.team[t] ~= World.TEAM_KEEP then return "snapshot has no tower" end
   for i = 1, ent.orderN do

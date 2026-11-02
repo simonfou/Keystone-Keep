@@ -204,9 +204,10 @@ counts down every tick it is not casting or stunned, from 0 at its spawn.
   attacks otherwise.
 - **Summon**: calls `castCount` enemies of the `castEnemy` kind on the
   rays 4, -4, 8, -8 ... steps (of 256 around the tower) beside the
-  caster's, at the caster's distance from the tower (at most the spawn
-  distance), with the current wave's scale. A summoner calls neither a
-  summoner nor a boss.
+  caster's (its spawn ray, or the ray nearest where it stands once it has
+  left it), at the caster's distance from the tower (at most the spawn
+  distance), with the current wave's scale. An add runs its first phase
+  on the next tick. A summoner calls neither a summoner nor a boss.
 - Bolts and heals scale with the keystone level like enemy damage.
 - Enemy actions walk the spawn-order list and never read the grid.
 
@@ -218,8 +219,10 @@ counts down every tick it is not casting or stunned, from 0 at its spawn.
 - Keystone level k multiplies enemy health, damage and cast power by
   (1 + `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
   product rounded down at each level, and capped at x100. A wave's `scale`
-  (bp, 100% by default) multiplies its own enemies and the adds summoned
-  during it on top of that, under the same cap. Health is at least 1 and
+  (bp, 100% by default) multiplies the health and melee damage of its own
+  enemies and of the adds summoned during it on top of that, under the
+  same cap; bolts and heals take the keystone level only. A full world
+  holds a wave's spawns (and their draws) until a slot frees. Health is at least 1 and
   at most 1,000,000,000; damage rounds down.
 - The run is lost when the tower dies. It is won when every scheduled
   enemy has spawned and none is left, or, when the last wave has boss

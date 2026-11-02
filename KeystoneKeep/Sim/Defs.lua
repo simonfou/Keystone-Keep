@@ -146,6 +146,9 @@ Defs.MAX_RANK = 4
 -- Class tree and Keep node ids: 1 .. NODE_MAX, one bit each in a run's
 -- header.
 Defs.NODE_MAX = 30
+-- A run header's seed and keystone level: 1 .. these.
+Defs.SEED_MAX = 2147483646
+Defs.KEYSTONE_MAX = 1000
 
 -- Bounds of health and of lives and durations in ticks, in content and
 -- after modifiers.

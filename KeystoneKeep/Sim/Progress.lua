@@ -33,7 +33,7 @@ Progress.MILESTONES = { 5, 10, 15 }
 Progress.MILESTONE_N = 3
 Progress.WIN = 8
 local BITS = { 1, 2, 4, 8 }
-local LEVEL_MAX = 1000
+local LEVEL_MAX = Sim.Defs.KEYSTONE_MAX
 
 local function natural(v, max)
   return Int.isInt(v) and v >= 0 and v <= max

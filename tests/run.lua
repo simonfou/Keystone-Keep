@@ -4036,6 +4036,17 @@ test("keystones: each level adds 10% enemy health, damage and cast power, compou
   local top = Sim.newRun({ seed = 7, keystone = 1000, class = "FXSTEEP" })
   eq(top.cache.enemyBp, D.SCALE_MAX, "the cap")
   eq(top.ent.maxHp[World.spawnEnemy(top, FXI_BOSS, 0, nil, 20000)], 40000 * 100, "a wave's scale stays under the cap")
+
+  -- A restore holds the header to the bounds a new run has.
+  for _, bad in ipairs({ { "keystone", 0 }, { "keystone", D.KEYSTONE_MAX + 1 }, { "seed", 0 },
+    { "seed", D.SEED_MAX + 1 } }) do
+    local v = Sim.newRun({ seed = 7, keystone = 3, class = "FXBOSS" })
+    v.header[bad[1]] = bad[2]
+    local _, err = Sim.restore(Sim.snapshot(v))
+    eq(err, "snapshot " .. bad[1] .. " out of range", bad[1] .. " " .. bad[2])
+  end
+  local edge = Sim.newRun({ seed = D.SEED_MAX, keystone = D.KEYSTONE_MAX, class = "FXBOSS" })
+  check(Sim.restore(Sim.snapshot(edge)), "the largest seed and level restore")
 end)
 
 test("waves: a wave's scale multiplies its enemies, on top of the keystone level", function()
@@ -4086,6 +4097,7 @@ test("summons: a summoner calls its adds beside it wherever it stands; an interr
   local dirs = {}
   for i = #adds - 3, #adds do
     local a = adds[i]
+    eq(w.cache.acted[a], w.tick, "an add sits out the phase that called it")
     dirs[#dirs + 1] = w.ent.dir[a]
     eq(w.ent.dist[a], d, "an add at the caller's distance")
     eq(w.ent.x[a], w.ent.x[t] + Int.floorDiv(Int.UX[w.ent.dir[a] + 1] * d, Int.UNIT), "on its ray")
@@ -4115,6 +4127,66 @@ test("summons: a summoner calls its adds beside it wherever it stands; an interr
   eq(w.ent.castEnd[near], 0, "and stops the call")
   act(w, 41)
   eq(#enemiesOf(w, FXI_SWARM), n, "no add after the interrupt")
+
+  -- A caller off its ray (a taunt pulled it) calls beside where it stands.
+  eq(Int.rayOf(1, 0) .. " " .. Int.rayOf(0, 1) .. " " .. Int.rayOf(-1, 0) .. " " .. Int.rayOf(0, -1), "0 64 128 192",
+    "the rays of the four axes")
+  eq(Int.rayOf(0, 0), 0, "and of the centre")
+  kill(w, s)
+  kill(w, near)
+  Sim.step(w)
+  local off = World.spawnEnemy(w, FXI_CALLER, 0, 60 * 256)
+  w.ent.x[off], w.ent.y[off] = w.ent.x[t], w.ent.y[t] + 60 * 256
+  w.ent.seek[off] = 1
+  local m0 = #enemiesOf(w, FXI_SWARM)
+  act(w, 41)
+  local called = enemiesOf(w, FXI_SWARM)
+  eq(#called, m0 + 4, "four adds")
+  local rays = {}
+  for i = #called - 3, #called do
+    rays[#rays + 1] = w.ent.dir[called[i]]
+    check(distance(w, called[i], off) < 12 * 256, "an add beside the caller")
+  end
+  eq(table.concat(rays, " "), "68 60 72 56", "beside ray 64, where it stands")
+  -- A spawn inside a phase reaches later target queries.
+  World.rebuildGrid(w)
+  World.spawnEnemy(w, FXI_SWARM, 0)
+  check(w.grid.stale, "a spawn marks the grid stale")
+end)
+
+-- A first wave that fills the world with enemies that never die, then a
+-- boss.
+local full = fxBoss()
+full.enemies[FXI_SWARM].hp, full.enemies[FXI_SWARM].damage = 100000000, 0
+full.waves = {
+  { at = 0, groups = {
+    { enemy = FX_SWARM, count = 1000, every = 1, delay = 0 },
+    { enemy = FX_SWARM, count = World.MAX_ENT - 1001, every = 1, delay = 0 },
+  } },
+  { at = 1100, groups = { { enemy = FX_BOSS, count = 1, every = 1, delay = 0 } } },
+}
+ns.Content.sets.FXFULL = full
+
+test("waves: a full world holds a wave's spawns, so a boss that cannot spawn yet wins nothing", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "FXFULL" })
+  stepTo(w, 1100)
+  check(not World.hasRoom(w), "the world is full")
+  stepTo(w, 1110)
+  eq(w.status, "running", "no win while the boss waits")
+  eq(w.sched.left[3], 1, "the boss still to spawn")
+  eq(w.sched.remaining, 1, "counted as to come")
+  eq(w.cache.bossN, 0, "no boss yet")
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  for _, v in ipairs({ w, r }) do
+    kill(v, enemiesOf(v, FXI_SWARM)[1])
+    -- The step frees the slot; the next one spawns into it.
+    Sim.step(v)
+    eq(v.cache.bossN, 0, "the slot frees at the end of the step")
+    Sim.step(v)
+    eq(v.cache.bossN, 1, "a freed slot lets the boss in")
+    eq(v.sched.left[3], 0, "spawned")
+  end
+  eq(Sim.snapshot(r), Sim.snapshot(w), "the restored run spawns it the same way")
 end)
 
 test("bosses: the boss wave ends when its last boss dies, adds or not", function()
