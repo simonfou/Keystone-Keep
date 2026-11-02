@@ -30,14 +30,22 @@ local SUB = World.SUB
 local REACH_MAX = World.REACH
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
--- rank, with its start delay. Takes the first free row. Returns the row,
--- or 0 when every row is taken.
+-- rank, with its start delay. Takes the first free row; an ally never
+-- takes one of the rows the tower may still need (spec.towerRows).
+-- Returns the row, or 0 when no row is left for that owner.
 function Abil.add(world, a, owner, rank)
   local abl = world.abl
-  local r = 0
+  local t = world.towerSlot
+  local r, used, mine = 0, 0, 0
   for i = abl.n, 1, -1 do
-    if abl.state[i] == 0 then r = i end
+    if abl.state[i] == 0 then
+      r = i
+    else
+      used = used + 1
+      if abl.owner[i] == t then mine = mine + 1 end
+    end
   end
+  if owner ~= t and World.ABL_MAX - used <= world.spec.towerRows - mine then return 0 end
   if r == 0 then
     if abl.n >= World.ABL_MAX then return 0 end
     r = abl.n + 1

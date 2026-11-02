@@ -2,10 +2,11 @@ local addonName, ns = ...
 
 -- Cards and the draft.
 --
--- A run that has cards opens on the starter draft: every starter card, in
--- card order, and no Skip. After that a draft opens at the end of every
--- wave but the last. An open draft freezes the run: step() only applies
--- the pick, so an unattended run advances at most one wave.
+-- A run whose content has starter cards opens on the starter draft: every
+-- starter card, in card order, and no Skip. After that a draft opens at
+-- the end of every wave but the last, with only Skip when no card is
+-- eligible. An open draft freezes the run: step() only applies the pick,
+-- so an unattended run advances at most one wave.
 --
 -- An offer is up to rules.offers cards, drawn by weight without
 -- replacement from the DRAFT substream of that draft, never two with the
@@ -17,7 +18,7 @@ local addonName, ns = ...
 --   - the Rank card of an owned spell below rank 4 (Common, the spell's
 --     family and icon);
 --   - a Talent or Stat card below its pick limit, whose need (a tag) the
---     run owns;
+--     run owns (a Talent's passive abilities join on its first pick);
 --   - and no card excluded by an owned one.
 -- Skip restores rules.skipHealBp of the tower's health.
 
@@ -104,27 +105,45 @@ local function addCand(cand, c, rank, weight)
   cand.weight[n] = weight
 end
 
+local function eligible(world, c, slotFree)
+  local card = world.spec.cards[c]
+  return world.card.picks[c] < card.maxPicks and not excluded(world, card)
+    and (card.needs == 0 or tagOwned(world, card.needs))
+    and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree)
+end
+
+-- The rank spell card c's Rank card raises it to, or 0 when it has none.
+local function nextRank(world, c)
+  if world.spec.cards[c].kind ~= Defs.CARD_SPELL then return 0 end
+  local rank = Draft.rank(world, c)
+  if rank > 0 and rank < Defs.MAX_RANK then return rank + 1 end
+  return 0
+end
+
+-- Whether card c (rank 0) or its Rank card to rank can be offered now. The
+-- starter draft offers the starter cards only.
+function Draft.valid(world, c, rank)
+  local spec = world.spec
+  if world.draft.n == 0 then return rank == 0 and spec.cards[c].starter == 1 and world.card.picks[c] == 0 end
+  if rank > 0 then return rank == nextRank(world, c) end
+  return eligible(world, c, spellsOwned(world) < spec.tower.spellSlots)
+end
+
 -- Fills cache.cand with the eligible cards, in card order, each card
 -- before its Rank card.
 local function candidates(world)
-  local spec, picks = world.spec, world.card.picks
+  local spec = world.spec
   local cand = world.cache.cand
   cand.n = 0
   local slotFree = spellsOwned(world) < spec.tower.spellSlots
   for c = 1, spec.cardN do
     local card = spec.cards[c]
-    if picks[c] < card.maxPicks and not excluded(world, card)
-      and (card.needs == 0 or tagOwned(world, card.needs))
-      and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or slotFree) then
-      addCand(cand, c, 0, weightOf(world, card))
-    end
-    if card.kind == Defs.CARD_SPELL and picks[c] > 0 then
-      local rank = Draft.rank(world, c)
-      if rank > 0 and rank < Defs.MAX_RANK then
-        local w = spec.rarityWeight[1]
-        if card.family > 0 then w = w * spec.familyWeight end
-        addCand(cand, c, rank + 1, w)
-      end
+    if eligible(world, c, slotFree) then addCand(cand, c, 0, weightOf(world, card)) end
+    local rank = nextRank(world, c)
+    if rank > 0 then
+      local w = spec.rarityWeight[1]
+      if card.family > 0 then w = w * spec.familyWeight end
+      addCand(cand, c, rank, w)
     end
   end
   return cand.n
@@ -186,14 +205,14 @@ function Draft.start(world)
   return true
 end
 
--- Opens the draft after wave k. Returns true if any card was offered.
+-- Opens the draft after wave k; with no eligible card it offers only Skip.
+-- Returns true if any card was offered.
 function Draft.open(world, k)
   local d = world.draft
   clearOffers(d)
-  if candidates(world) == 0 then return false end
-  deal(world, Rng.find(world, Rng.DRAFT, k))
+  if candidates(world) > 0 then deal(world, Rng.find(world, Rng.DRAFT, k)) end
   opened(world, k)
-  return true
+  return d.offerN > 0
 end
 
 -- At the end of a step: opens a draft when the next tick starts a wave.
@@ -205,6 +224,7 @@ function Draft.waveEnd(world)
 end
 
 -- Whether offer i can be taken now (0: Skip, never in the starter draft).
+-- A snapshot holds only offers that are still eligible (Snapshot.validate).
 function Draft.canPick(world, i)
   local d = world.draft
   return d.open == 1 and Int.isInt(i) and i >= 0 and i <= d.offerN and (i > 0 or d.n > 0)
@@ -214,6 +234,11 @@ local function take(world, c)
   local spec, picks = world.spec, world.card.picks
   local card = spec.cards[c]
   picks[c] = picks[c] + 1
+  if picks[c] > 1 then
+    Mods.rebuild(world)
+    Trigger.rebuild(world)
+    return
+  end
   if card.ward > 0 then
     local elem, e = world.elem, card.elem
     local old = elem.spec[e]
@@ -232,6 +257,7 @@ local function rankUp(world, c)
   local card = world.spec.cards[c]
   if card.ward > 0 then
     local e = card.elem
+    if world.elem.spec[e] ~= card.ward then return end
     if world.elem.rank[e] < Defs.MAX_RANK then world.elem.rank[e] = world.elem.rank[e] + 1 end
     Ally.rankTotem(world, e)
     return

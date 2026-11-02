@@ -256,7 +256,8 @@ effect.
 ## Allies
 
 Wards and pets are keep-side entities with their own ability rows, freed
-with them. They are not in the enemy grid. Enemies never target an ally
+with them; they never take a row the tower's kit and cards may still
+need. They are not in the enemy grid. Enemies never target an ally
 unless it taunted them.
 
 - **Totems.** The tower has one element slot per element (Earth, Fire,
@@ -332,25 +333,31 @@ invariants:
   placed ward has no element. Only a totem (a ward with an element) has
   modifiers and triggers. A ward's health is at most the tower's.
 - A pet's `reach` is within the range of each of its ranged abilities.
-- A Spell card adds abilities or a totem, not both; only a Spell card
-  adds a totem or starts a run, and a card that adds abilities is picked
-  once. Each ability and totem has one owner: the tower's kit, a starting
-  totem or one card. A card's `needs` names one tag; it cannot exclude
-  itself. Starters fit one offer, and the draft's total weight stays
-  within one exact draw.
+- A Spell card adds abilities or a totem, not both, and is picked once;
+  only a Spell card adds a totem or starts a run. A Talent adds passive
+  abilities only; a Stat card adds modifiers only. Each ability and totem
+  has one owner: the tower's kit, a ward, a pet or one card. A card's
+  `needs` names one tag; it cannot exclude itself. Starters fit one
+  offer, and the draft's total weight stays within one exact draw.
+- The tower's kit and every card's abilities fill at most half the 64
+  ability rows.
+- With cards, each wave starts after the one before (a draft sits between
+  them). At most 125 waves, so every wave has its random streams.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%.
 - Every modifier that can be active at once fits the list of 128: the
-  tower's, the largest totem of each element and the 16 largest buffs.
+  tower's, every card's, the largest totem of each element and the 16
+  largest buffs.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack.
 
 ## Cards and the draft
 
-A run that has cards opens on the starter draft: every starter card, in
-card order, with no Skip. Then a draft opens at the end of every wave but
-the last. An open draft freezes the run: a step applies only the pick and
+A run whose content has starter cards opens on the starter draft: every
+starter card, in card order, with no Skip. With any cards, a draft opens
+at the end of every wave but the last, offering only Skip when no card is
+eligible. An open draft freezes the run: a step applies only the pick and
 the tick does not advance, so an unattended run advances at most one wave.
 While a draft is open only a pick is accepted as input, and a pick only
 then.
@@ -359,7 +366,7 @@ then.
 | --- | --- |
 | Spell | tower ability rows at rank 1, or the totem of an element slot; picked once, raised by Rank cards |
 | Rank | (generated) the next rank of an owned spell: every row it added, or its element slot |
-| Talent | its modifiers and triggers, up to `maxPicks` times; may add passive abilities when picked once only |
+| Talent | its modifiers and triggers, up to `maxPicks` times; its passive abilities join on the first pick |
 | Stat | its modifiers, up to `maxPicks` times |
 
 - A card's modifier counts once per pick (value times picks); a card's
@@ -421,8 +428,8 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 A snapshot writes live slots (and the tower's) with their used status
 entries, every ability row, the keep buffs, counters, delayed actions and
 each trigger's next ready tick, the element slots, each card's picks, the
-draft and its offers, the streams, the input queue and log. The trigger queue is always empty between ticks, so it is
-never saved. A freed slot holds only zeros, so it is not written. Derived
+draft and its offers, the streams, the input queue and log. The trigger
+queue is always empty between ticks, so it is never saved. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
 the grid and scratch lists) are rebuilt on restore and never hashed.
 
@@ -430,7 +437,9 @@ Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
 ultimate, an element slot that does not hold its own totem, an input
-argument outside 32 bits, and the like.
+argument outside 32 bits, an offer the draft could not have dealt, a
+queued input that does not match the draft (only picks while one is open,
+no pick otherwise), and the like.
 
 ## Not built yet
 

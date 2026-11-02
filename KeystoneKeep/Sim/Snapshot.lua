@@ -418,6 +418,11 @@ function Snapshot.validate(w)
       return "snapshot input out of range"
     end
   end
+  -- While a draft is open only picks wait in the queue, and only then.
+  local pick = Step.INPUT_CODE.pick
+  for i = 1, q.n do
+    if (q.kind[i] == pick) ~= (w.draft.open == 1) then return "snapshot input out of range" end
+  end
   local log = w.inputLog
   for i = 1, log.n do
     if not inputArg(log.a[i] or 0) or not inputArg(log.b[i] or 0) then return "snapshot input out of range" end
@@ -502,14 +507,16 @@ function Snapshot.validate(w)
   end
   local d = w.draft
   if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end
-  if d.n < 0 or (d.n > 0 and d.n >= spec.waveN) or (d.open == 1) ~= (d.offerN > 0) then
+  -- Only Skip is offered when no card is eligible, never in the starter draft.
+  if d.n < 0 or (d.n > 0 and d.n >= spec.waveN) or (d.open == 0 and d.offerN > 0)
+    or (d.open == 1 and d.n == 0 and d.offerN == 0) then
     return "snapshot draft out of range"
   end
   for i = 1, d.offerN do
     local c, rank = d.card[i], d.rank[i]
-    if c < 1 or c > spec.cardN then return "snapshot offer out of range" end
-    if rank ~= 0 and (spec.cards[c].kind ~= Defs.CARD_SPELL or rank < 2 or rank > Defs.MAX_RANK) then
-      return "snapshot offer out of range"
+    if c < 1 or c > spec.cardN or not Sim.Draft.valid(w, c, rank) then return "snapshot offer out of range" end
+    for j = 1, i - 1 do
+      if spec.cards[d.card[j]].icon == spec.cards[c].icon then return "snapshot offer out of range" end
     end
   end
   return nil

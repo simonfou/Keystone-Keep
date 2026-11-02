@@ -375,7 +375,13 @@ local function compileCard(spec, t)
     c.elem = spec.wards[c.ward].elem
     if c.elem == 0 then error("a card's totem needs an element", 0) end
   end
-  if (spell or c.abilityN > 0) and c.maxPicks > 1 then error("a card that adds abilities is picked once", 0) end
+  if spell and c.maxPicks > 1 then error("a spell card is picked once", 0) end
+  if c.kind == Defs.CARD_STAT and (c.abilityN > 0 or c.triggerN > 0) then error("a stat card adds modifiers only", 0) end
+  if not spell then
+    for i = 1, c.abilityN do
+      if spec.abilities[c.abilities[i]].passive == 0 then error("a talent's abilities are passive", 0) end
+    end
+  end
   if c.starter == 1 and not spell then error("only a spell card starts a run", 0) end
   -- Tags, for the draft's needs: given, or those of what the card adds.
   if t.tags ~= nil then
@@ -395,7 +401,14 @@ end
 -- Compiles the cards and checks that each ability and totem has one owner.
 local function compileCards(spec, content)
   local tower = spec.tower
+  -- Ward and pet abilities belong to their allies.
   local owned = {}
+  for w = 1, spec.wardN do
+    for k = 1, spec.wards[w].abilityN do owned[spec.wards[w].abilities[k]] = true end
+  end
+  for p = 1, spec.petN do
+    for k = 1, spec.pets[p].abilityN do owned[spec.pets[p].abilities[k]] = true end
+  end
   local function own(a)
     if owned[a] then error("two owners for one ability", 0) end
     owned[a] = true
@@ -404,8 +417,12 @@ local function compileCards(spec, content)
   if tower.placeable > 0 then own(tower.placeable) end
   if tower.ultimate > 0 then own(tower.ultimate) end
   local tags = 0
-  for a = 1, spec.abilityN do
-    if owned[a] then tags = orBits(tags, spec.abilities[a].tags) end
+  for i = 1, tower.abilityN do tags = orBits(tags, spec.abilities[tower.abilities[i]].tags) end
+  if tower.placeable > 0 then tags = orBits(tags, spec.abilities[tower.placeable].tags) end
+  if tower.ultimate > 0 then tags = orBits(tags, spec.abilities[tower.ultimate].tags) end
+  for i = 1, tower.totemN do
+    local w = spec.wards[tower.totems[i]]
+    for k = 1, w.abilityN do tags = orBits(tags, spec.abilities[w.abilities[k]].tags) end
   end
   tower.tags = tags
   spec.wardCard = {}
@@ -413,8 +430,12 @@ local function compileCards(spec, content)
   for i = 1, tower.totemN do spec.wardCard[tower.totems[i]] = -1 end
   spec.cards = {}
   local starters, most = 0, 0
+  local rows = tower.abilityN
+  if tower.placeable > 0 then rows = rows + 1 end
+  if tower.ultimate > 0 then rows = rows + 1 end
   for i = 1, spec.cardN do
     local c = compileCard(spec, content.cards[i])
+    rows = rows + c.abilityN
     for k = 1, c.abilityN do own(c.abilities[k]) end
     if c.ward > 0 then
       if spec.wardCard[c.ward] ~= 0 then error("two owners for one totem", 0) end
@@ -427,6 +448,9 @@ local function compileCards(spec, content)
     if spec.wardCard[w] < 0 then spec.wardCard[w] = 0 end
   end
   if starters > World.OFFER_MAX then error("more starters than an offer holds", 0) end
+  -- Rows the tower may need at once; allies share the rest.
+  if 2 * rows > World.ABL_MAX then error("too many tower abilities", 0) end
+  spec.towerRows = rows
   -- Exclusions go both ways.
   local excl = {}
   for i = 1, spec.cardN do excl[i] = {} end
@@ -615,6 +639,8 @@ function Sim.compile(content)
   end
 
   spec.waveN = listCount(content.waves)
+  -- One spawn stream per wave and, with cards, one draft stream per wave end.
+  if 2 * spec.waveN + 5 > Rng.MAX_STREAMS then error("too many waves", 0) end
   spec.waveAt = {}
   spec.groupN = 0
   spec.groupWave, spec.groupEnemy, spec.groupCount, spec.groupEvery, spec.groupAt = {}, {}, {}, {}, {}
@@ -622,6 +648,7 @@ function Sim.compile(content)
   for w = 1, spec.waveN do
     local wave = content.waves[w]
     local at = need(wave, "at", last, 10000000)
+    if spec.cardN > 0 and w > 1 and at == last then error("with cards, waves start one at a time", 0) end
     last = at
     spec.waveAt[w] = at
     for g = 1, listCount(wave.groups) do

@@ -1364,6 +1364,9 @@ local function fxCards()
   return c
 end
 ns.Content.sets.FXCARDS = fxCards()
+local dry = fxCards()
+dry.cards = { { id = CARD.FENGUS, kind = D.CARD_STAT, icon = 136109, mods = { { stat = D.M_DAMAGE, value = 600 } } } }
+ns.Content.sets.FXDRY = dry
 
 ns.Content.sets.FXSHORT = fxContent({ 3 }, { { stat = D.M_DURATION, value = -15000 } })
 ns.Content.sets.FXLONG = fxContent({ 3 }, { { stat = D.M_DURATION, value = 5000 },
@@ -2723,8 +2726,44 @@ test("draft: each wave end opens a draft that freezes the run", function()
   eq(r.status, "won", "the run ends")
 end)
 
+test("draft: with no card left a wave end offers only Skip", function()
+  local w = fxRun("FXDRY")
+  eq(w.draft.open, 0, "no starter draft without starter cards")
+  stepTo(w, 200)
+  eq(w.draft.offerN, 1, "the one card")
+  Sim.queueInput(w, "pick", 1)
+  while w.tick < 400 and w.status == "running" do Sim.step(w) end
+  local d = w.draft
+  eq(w.tick, 400, "two waves ran")
+  eq(d.open, 1, "a draft opens after wave 2")
+  eq(d.offerN, 0, "with no card")
+  local h = Sim.hash(w)
+  Sim.step(w)
+  eq(Sim.hash(w), h, "frozen")
+  check(not Sim.queueInput(w, "pick", 1), "no card to take")
+  local back = assert(Sim.restore(Sim.snapshot(w)))
+  check(Sim.queueInput(back, "pick", 0), "Skip")
+  Sim.step(back)
+  eq(back.draft.open, 0, "closed")
+  eq(back.wave, 3, "the third wave starts")
+end)
+
+test("draft: allies leave the tower the rows its cards need", function()
+  local w = fxRun("FXCARDS")
+  local s = World.spawnAlly(w, D.ROLE_WARD, 25, 0, 0, World.SUB, 100)
+  local n = 0
+  while Sim.Abil.add(w, w.spec.abilityIndex[37], s, 1) > 0 do n = n + 1 end
+  check(n > 40, "the ally took the spare rows: " .. n)
+  for _, id in ipairs({ CARD.CL, CARD.WF, CARD.FS, CARD.LB, CARD.FRS, CARD.NOVA, CARD.MAEL }) do own(w, id) end
+  for _, a in ipairs({ 2, 10, 3, 4, 5, 24, 11 }) do
+    check(ownedRow(w, a, w.towerSlot) > 0, "ability " .. a .. " has its row")
+  end
+end)
+
 test("draft: offers follow the slot, rank, pick, need, exclusion and icon rules", function()
   local w = fxRun("FXCARDS", 11)
+  own(w, CARD.EB, 2)
+  eq(w.elem.rank[D.EARTH], 0, "no rank for a totem not owned")
   own(w, CARD.CL)
   local seen = {}
   deals(w, 1, 300, function(o)
@@ -2917,7 +2956,21 @@ test("content: compile rejects cards that cannot work", function()
   rejects(function(c) card(c, CARD.SEAR).ward = nil end, "a spell card adds abilities or a totem")
   rejects(function(c) card(c, CARD.LO).ward = 102 end, "only a spell card adds a totem")
   rejects(function(c) card(c, CARD.SEAR).ward = 105 end, "a card's totem needs an element")
-  rejects(function(c) card(c, CARD.MAEL).maxPicks = 2 end, "a card that adds abilities is picked once")
+  rejects(function(c) card(c, CARD.CL).maxPicks = 2 end, "a spell card is picked once")
+  rejects(function(c) card(c, CARD.FENGUS).triggers = { OVERLOAD } end, "a stat card adds modifiers only")
+  rejects(function(c) card(c, CARD.LO).abilities = { 3 } end, "a talent's abilities are passive")
+  rejects(function(c) card(c, CARD.FS).abilities = { 37 } end, "two owners for one ability")
+  rejects(function(c) c.waves[3].at = c.waves[2].at end, "with cards, waves start one at a time")
+  rejects(function(c)
+    for w = 9, 126 do c.waves[w] = { at = w * 200, groups = {} } end
+  end, "too many waves")
+  rejects(function(c)
+    for i = 1, 22 do
+      c.abilities[#c.abilities + 1] = { id = 200 + i, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
+        school = D.NATURE, power = 100, sel = { NEAREST } }
+      c.cards[#c.cards + 1] = { id = 9100 + i, kind = D.CARD_TALENT, icon = 9100 + i, abilities = { 200 + i } }
+    end
+  end, "too many tower abilities")
   rejects(function(c) card(c, CARD.LO).starter = 1 end, "only a spell card starts a run")
   rejects(function(c) card(c, CARD.FS).abilities = { 1 } end, "two owners for one ability")
   rejects(function(c) card(c, CARD.FS).abilities = { 2 } end, "two owners for one ability")
@@ -2938,6 +2991,13 @@ test("content: compile rejects cards that cannot work", function()
   local wfc = spec.cards[spec.cardIndex[CARD.WF]]
   eq(wfc.excludeN, 1, "an exclusion goes both ways")
   check(Int.hasBit(spec.cards[spec.cardIndex[CARD.SEAR]].tags, D.TAG_TOTEM), "a totem card has its totem's tags")
+  check(not Int.hasBit(spec.tower.tags, D.TAG_SHOCK), "no Shock in the kit")
+  local kit = fxCards()
+  kit.abilities[#kit.abilities + 1] = { id = 38, act = D.ACT_AREA, cd = 40, radius = 20, school = D.FROST,
+    tags = D.TAG_SHOCK, power = 4000 }
+  kit.wards[#kit.wards + 1] = { id = 107, kind = 27, hpBp = 1000, life = 400, elem = D.WATER, abilities = { 38 } }
+  kit.tower.totems = { 107 }
+  check(Int.hasBit(Sim.compile(kit).tower.tags, D.TAG_SHOCK), "a starting totem's tags meet needs")
 end)
 
 ---------------------------------------------------------------------------
@@ -3229,8 +3289,31 @@ test("snapshot: states step cannot run on are rejected", function()
   eq(reason(c), "snapshot draft out of range", "a draft neither open nor closed")
   c.draft.open = 1
   bad(c, c.draft, "offerN", 0, "snapshot draft out of range", "an open draft with no offer")
+  bad(c, c.draft.card, 1, c.spec.cardIndex[CARD.FS], "snapshot offer out of range", "a starter draft's non-starter")
+  bad(c, c.draft.card, 2, c.draft.card[1], "snapshot offer out of range", "one card offered twice")
+  local cq = c.queue
+  cq.n, cq.kind[1], cq.mask[1] = 1, 2, 3
+  eq(reason(c), "snapshot input out of range", "a placement waiting on a draft")
+  cq.n, cq.kind[1], cq.mask[1] = 0, 0, 0
   Sim.queueInput(c, "pick", 3)
   Sim.step(c)
+  cq.n, cq.kind[1], cq.mask[1] = 1, 4, 1
+  eq(reason(c), "snapshot input out of range", "a pick with no draft")
+  cq.n, cq.kind[1], cq.mask[1] = 0, 0, 0
+  local d = c.draft
+  d.open, d.n, d.offerN, d.card[1], d.rank[1] = 1, 1, 1, c.spec.cardIndex[CARD.EB], 2
+  eq(reason(c), "snapshot offer out of range", "the Rank card of a totem not owned")
+  d.card[1], d.rank[1] = c.spec.cardIndex[CARD.SEAR], 3
+  eq(reason(c), "snapshot offer out of range", "a Rank card that skips a rank")
+  d.rank[1] = 2
+  check(reason(c) == nil, "the owned totem's next rank")
+  c.card.picks[c.spec.cardIndex[CARD.FENGUS]] = 5
+  d.card[1], d.rank[1] = c.spec.cardIndex[CARD.FENGUS], 0
+  eq(reason(c), "snapshot offer out of range", "a stat card at its pick limit")
+  c.card.picks[c.spec.cardIndex[CARD.FENGUS]] = 0
+  d.offerN, d.card[1], d.rank[1] = 0, 0, 0
+  check(reason(c) == nil, "a draft of only Skip")
+  d.open, d.n = 0, 0
   local sear = c.spec.cardIndex[CARD.SEAR]
   bad(c, c.card.picks, sear, 2, "snapshot card out of range", "a spell picked twice")
   local fire = D.FIRE_ELEM

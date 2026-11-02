@@ -48,7 +48,8 @@ inside the addon.
   quarter of what an ultimate adds, speed included.
 - Cards and the draft (simulation rules 5, save format 5): Spell, Rank,
   Talent and Stat cards defined as data; a starter draft, then a draft at
-  each wave end that freezes the run until a pick or Skip; offers weighted
+  each wave end that freezes the run until a pick or Skip (only Skip when
+  no card is eligible); offers weighted
   by rarity and owned families, never two with the same icon; spell slots,
   pick limits, tag needs and exclusions; Rank cards for owned spells; totem
   cards that replace the totem of their element and keep its rank; card
