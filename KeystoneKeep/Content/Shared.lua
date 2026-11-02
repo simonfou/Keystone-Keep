@@ -20,6 +20,7 @@ local SAYGE_BUFF = 6
 
 local ST, T = D.CARD_STAT, D.CARD_TALENT
 local UNCOMMON, RARE, EPIC = 2, 3, 4
+local BEAST, DEMON, UNDEAD, HUMANOID = D.CREATURE_BEAST, D.CREATURE_DEMON, D.CREATURE_UNDEAD, D.CREATURE_HUMANOID
 
 local shared = {
   kinds = {
@@ -34,29 +35,42 @@ local shared = {
     -- A milestone pays one point, four per keystone level. The Keep and its
     -- cap read it from whichever class runs, so every class shares it.
     pointsPerLevel = 4,
+    -- An enemy at or below this share of its health (bp) counts as low,
+    -- for every class's executes.
+    lowHpBp = 2000,
+    -- A blocked hit deals this share of its damage (bp).
+    blockBp = 5000,
   },
   enemies = {
     -- Packs for chains and novas; runners reach the ring first; bruisers
     -- carry Armor; archers and casters stop at 45, outside melee reach.
-    { kind = K_SWARMER, hp = 40, armor = 0, radius = 2, speed = 160, damage = 3, cooldown = 20, range = 0 },
-    { kind = K_RUNNER, hp = 45, armor = 0, radius = 2, speed = 320, damage = 3, cooldown = 20, range = 0 },
-    { kind = K_BRUISER, hp = 240, armor = 60, radius = 4, speed = 80, damage = 10, cooldown = 30, range = 0 },
-    { kind = K_ARCHER, hp = 60, armor = 0, radius = 3, speed = 120, damage = 2, cooldown = 30, range = 45 },
+    -- Creature types: Undead and Demons hold about half the scheduled
+    -- health but under a fifth of the spawns, since the swarmers that make
+    -- up most spawns are Beasts.
+    { kind = K_SWARMER, hp = 40, armor = 0, radius = 2, speed = 160, damage = 3, cooldown = 20, range = 0,
+      creature = BEAST },
+    { kind = K_RUNNER, hp = 45, armor = 0, radius = 2, speed = 320, damage = 3, cooldown = 20, range = 0,
+      creature = BEAST },
+    { kind = K_BRUISER, hp = 240, armor = 60, radius = 4, speed = 80, damage = 10, cooldown = 30, range = 0,
+      creature = HUMANOID },
+    { kind = K_ARCHER, hp = 60, armor = 0, radius = 3, speed = 120, damage = 2, cooldown = 30, range = 45,
+      creature = UNDEAD },
     { kind = K_CASTER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 45,
-      castKind = D.CAST_BOLT, castTicks = 30, castEvery = 180, castPower = 12 },
+      creature = DEMON, castKind = D.CAST_BOLT, castTicks = 30, castEvery = 180, castPower = 12 },
     { kind = K_HEALER, hp = 100, armor = 0, radius = 3, speed = 100, damage = 3, cooldown = 30, range = 40,
-      castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 60, castRange = 30 },
+      creature = HUMANOID, castKind = D.CAST_HEAL, castTicks = 30, castEvery = 100, castPower = 60, castRange = 30 },
     { kind = K_ELITE, hp = 400, armor = 60, radius = 4, speed = 90, damage = 14, cooldown = 30, range = 0,
-      flags = D.FLAG_ELITE },
+      creature = DEMON, flags = D.FLAG_ELITE },
     -- Its bolt costs the tower about 6% of its health when it lands.
     { kind = K_ELITE_CASTER, hp = 350, armor = 30, radius = 3, speed = 100, damage = 4, cooldown = 30, range = 45,
-      flags = D.FLAG_ELITE, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200, castPower = 80 },
+      creature = HUMANOID, flags = D.FLAG_ELITE, castKind = D.CAST_BOLT, castTicks = 40, castEvery = 200,
+      castPower = 80 },
     { kind = K_MINIBOSS, hp = 1200, armor = 60, radius = 6, speed = 70, damage = 24, cooldown = 40, range = 0,
-      flags = D.FLAG_ELITE, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 240, castEnemy = K_SWARMER,
-      castCount = 4 },
+      creature = UNDEAD, flags = D.FLAG_ELITE, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 240,
+      castEnemy = K_SWARMER, castCount = 4 },
     { kind = K_BOSS, hp = 5000, armor = 60, radius = 6, speed = 60, damage = 12, cooldown = 40, range = 0,
-      flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 300, castEnemy = K_RUNNER,
-      castCount = 4 },
+      creature = DEMON, flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 40, castEvery = 300,
+      castEnemy = K_RUNNER, castCount = 4 },
   },
   waves = {},
   -- Neutral: world buffs and consumables, offered to every class after its

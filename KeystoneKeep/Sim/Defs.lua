@@ -77,6 +77,19 @@ Defs.WATER = 3
 Defs.AIR = 4
 Defs.ELEMENTS = 4
 
+-- Enemy creature types, the client's CreatureType ids (0: none). Content
+-- data only: the board and the codex may show them.
+Defs.CREATURE_BEAST = 1
+Defs.CREATURE_DRAGONKIN = 2
+Defs.CREATURE_DEMON = 3
+Defs.CREATURE_ELEMENTAL = 4
+Defs.CREATURE_GIANT = 5
+Defs.CREATURE_UNDEAD = 6
+Defs.CREATURE_HUMANOID = 7
+Defs.CREATURE_CRITTER = 8
+Defs.CREATURE_MECHANICAL = 9
+Defs.CREATURE_MAX = 9
+
 -- Enemy cast kinds.
 Defs.CAST_BOLT = 1      -- damage to the tower
 Defs.CAST_HEAL = 2      -- heals the most hurt enemy within castRange

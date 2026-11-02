@@ -215,6 +215,14 @@ counts down every tick it is not casting or stunned, from 0 at its spawn.
 - Bolts and heals scale with the keystone level like enemy damage.
 - Enemy actions walk the spawn-order list and never read the grid.
 
+An enemy's `creature` is its creature type, the client's CreatureType id
+(`Defs.CREATURE_*`: Beast 1, Dragonkin 2, Demon 3, Elemental 4, Giant 5,
+Undead 6, Humanoid 7, Critter 8, Mechanical 9; 0 for none). The compiled
+spec keeps it; no step reads it, so it changes no run. The shared roster:
+the swarmer and the runner are Beasts, the archer and the mini-boss
+Undead, the caster, the elite and the boss Demons, and the bruiser, the
+healer and the elite caster Humanoids.
+
 ## Waves, keystone levels and the end of a run
 
 - A wave starts at its `at` tick; each group spawns `count` enemies every
@@ -489,7 +497,8 @@ invariants:
   largest buffs.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
-  range. No enemy may outrange the tower's base attack.
+  range. No enemy may outrange the tower's base attack. A creature type is
+  0 to 9.
 
 ## Cards and the draft
 

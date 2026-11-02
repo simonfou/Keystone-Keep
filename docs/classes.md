@@ -9,8 +9,12 @@ tables. The mechanics are in [effects.md](effects.md); the design is in
 `Content/Shared.lua` holds what every class set uses as is:
 
 - the rules (`Content.shared.rules`), including `pointsPerLevel`, which
-  the Keep reads from whichever class runs;
-- the enemy roster (kinds 40-49) and its waves;
+  the Keep reads from whichever class runs, and the thresholds every
+  class shares: `lowHpBp` (2000, the health share at or below which an
+  enemy counts as low) and `blockBp` (5000, the share of a blocked hit
+  that still lands);
+- the enemy roster (kinds 40-49), each enemy with its creature type (see
+  [effects.md](effects.md#enemy-casts)), and its waves;
 - the ten neutral cards and the buff one of them grants (buff id 6);
 - the looks of the roster and of the default tower (kind 1);
 - `Content.classes`, the nine class keys in the game's order.

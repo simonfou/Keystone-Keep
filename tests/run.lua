@@ -23,7 +23,7 @@ local GOLDEN_STATUS = "won"
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 3690640946819627
+local SHAMAN_CONTENT_HASH = 3776883002060309
 
 local GOLDEN_INPUTS = {
   { 5, "test", 3, 4 },
@@ -5090,6 +5090,45 @@ test("draft: the rare draft opens on a Rare or better card while one is eligible
     check(low(o[1]), "with no Rare card left the rare draft deals as any other: " .. o[1].id)
   end)
   eq(dealt, 300, "every deal offers a card")
+end)
+
+test("content: an enemy's creature type is a client CreatureType id; the roster's are set", function()
+  eq(D.CREATURE_BEAST, 1, "Beast")
+  eq(D.CREATURE_DEMON, 3, "Demon")
+  eq(D.CREATURE_UNDEAD, 6, "Undead")
+  eq(D.CREATURE_HUMANOID, 7, "Humanoid")
+  eq(D.CREATURE_MAX, 9, "Mechanical, the last")
+  local spec = Sim.compile(fxBoss())
+  for i = 1, spec.enemyN do eq(spec.enemies[i].creature, 0, "none by default") end
+  for _, v in ipairs({ 0, 1, D.CREATURE_MAX }) do
+    local c = fxBoss()
+    c.enemies[1].creature = v
+    eq(Sim.compile(c).enemies[1].creature, v, "creature " .. v .. " kept")
+  end
+  for _, v in ipairs({ -1, D.CREATURE_MAX + 1 }) do
+    local c = fxBoss()
+    c.enemies[1].creature = v
+    local ok, err = pcall(Sim.compile, c)
+    check(not ok and err == "content field creature out of range", "creature " .. v .. ": " .. tostring(err))
+  end
+  -- Undead: archer and mini-boss; Demon: caster, elite and boss; Beast:
+  -- swarmer and runner; Humanoid: bruiser, healer and elite caster.
+  local K = ns.Content.shared.kinds
+  local want = {
+    [K.ARCHER] = D.CREATURE_UNDEAD, [K.MINIBOSS] = D.CREATURE_UNDEAD,
+    [K.CASTER] = D.CREATURE_DEMON, [K.ELITE] = D.CREATURE_DEMON, [K.BOSS] = D.CREATURE_DEMON,
+    [K.SWARMER] = D.CREATURE_BEAST, [K.RUNNER] = D.CREATURE_BEAST,
+    [K.BRUISER] = D.CREATURE_HUMANOID, [K.HEALER] = D.CREATURE_HUMANOID, [K.ELITE_CASTER] = D.CREATURE_HUMANOID,
+  }
+  spec = Sim.compile(ns.Content.shaman)
+  eq(spec.enemyN, 10, "roster")
+  for i = 1, spec.enemyN do
+    local es = spec.enemies[i]
+    eq(es.creature, want[es.kind], "kind " .. es.kind)
+  end
+  local rules = ns.Content.shared.rules
+  eq(rules.lowHpBp, 2000, "low health share")
+  eq(rules.blockBp, 5000, "blocked share")
 end)
 
 test("content: compile rejects summons, wave scales, levels and rare drafts that cannot work", function()

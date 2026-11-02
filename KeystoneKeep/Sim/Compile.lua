@@ -949,6 +949,7 @@ function Sim.compile(content)
       cooldown = need(e, "cooldown", 1, 100000),
       range = need(e, "range", 0, 140) * SUB,
       flags = opt(e, "flags", 0, Defs.FLAG_ELITE + Defs.FLAG_BOSS, 0),
+      creature = opt(e, "creature", 0, Defs.CREATURE_MAX, 0),
       castKind = opt(e, "castKind", 0, Defs.CAST_SUMMON, 0),
       castTicks = opt(e, "castTicks", 0, 100000, 0),
       castEvery = opt(e, "castEvery", 0, 100000, 0),
