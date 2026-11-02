@@ -689,4 +689,6 @@ In build order, for the Shaman first:
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: cast bars and channels, shared gates (global cooldown,
    finishers), ground zones, shields, knockback and pull, damage
-   mirroring, creature types.
+   mirroring, creature-type rules, the shared marks (`Defs.MARK_HELD`
+   down to `Defs.MARK_UNHOLY`), and the low-health and block shares
+   (`rules.lowHpBp`, `rules.blockBp`).

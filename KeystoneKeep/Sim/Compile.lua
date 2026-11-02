@@ -793,6 +793,10 @@ function Sim.compile(content)
   spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)
   -- Tree points a run may spend per keystone level (0: no cap).
   spec.pointsPerLevel = opt(rules, "pointsPerLevel", 0, 100, 0)
+  -- The health share (bp) at or below which an enemy counts as low, and
+  -- the share (bp) of a blocked hit that lands. No step reads them yet.
+  spec.lowHpBp = opt(rules, "lowHpBp", 0, 10000, 2000)
+  spec.blockBp = opt(rules, "blockBp", 0, 10000, 5000)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
   for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end

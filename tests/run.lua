@@ -3108,7 +3108,7 @@ test("content: the tower takes up to 64 of 128 rows; tags and marks run to bit 2
   while Sim.Abil.add(w, w.spec.abilityIndex[37], s, 1) > 0 do n = n + 1 end
   -- Every row but those the tower's kit and cards may still need.
   eq(n, World.ABL_MAX - used - (64 - mine), "ally rows")
-  check(n > 32, "allies get more than the old half: " .. n)
+  check(n > 32, "allies get more than half the rows: " .. n)
 
   local TOP, ALL = D.BIT_TOP, D.BITS_MAX
   eq(TOP, 2 ^ 29, "the top bit")
@@ -3118,6 +3118,41 @@ test("content: the tower takes up to 64 of 128 rows; tags and marks run to bit 2
   local shared = { "HELD", "STUNNED", "FROZEN", "LOW", "CASTING", "MELEE", "BOSS", "WALKING", "CASTER",
     "UNDEAD", "DEMON", "UNHOLY" }
   for i, name in ipairs(shared) do eq(D["MARK_" .. name], 2 ^ (30 - i), "MARK_" .. name) end
+  -- Every shared tag is one bit below the class-local ones, and so is every
+  -- tag the shared cards, the shared buffs and the Keep name: no class's
+  -- local tag can stand for a shared one.
+  local function belowLocal(v) return v >= 1 and v < D.TAG_LOCAL end
+  local function oneBit(v)
+    local b = 1
+    while b < v do b = b * 2 end
+    return b == v
+  end
+  local named = 0
+  for name, v in pairs(D) do
+    if name:match("^TAG_") and name ~= "TAG_LOCAL" then
+      named = named + 1
+      check(belowLocal(v) and oneBit(v), name .. " is one shared bit: " .. tostring(v))
+    end
+  end
+  eq(named, 12, "shared tags")
+  local TAG_FIELDS = { tags = true, tag = true, needs = true, consumeTag = true, rankTag = true, cdTag = true }
+  local seen, found = {}, 0
+  local function scan(t, where)
+    if seen[t] then return end
+    seen[t] = true
+    for k, v in pairs(t) do
+      if type(v) == "table" then
+        scan(v, where .. "." .. tostring(k))
+      elseif TAG_FIELDS[k] and v ~= 0 then
+        found = found + 1
+        check(belowLocal(v), where .. "." .. k .. " names a class-local bit: " .. tostring(v))
+      end
+    end
+  end
+  scan(ns.Content.shared.cards, "cards")
+  scan(ns.Content.shared.buffs, "buffs")
+  scan(ns.Content.keepNodes, "keep")
+  check(found >= 3, "shared content names tags: " .. found)
   local function compiles(edit)
     local c = fxCards()
     edit(c)
@@ -3991,7 +4026,7 @@ test("content: the shared rules, roster, waves, neutral cards and buff", functio
   eq(nc, 10, "neutral cards")
   for i = 1, nc do check(shaman.cards[sc - nc + i] == shared.cards[i], "neutral card " .. i) end
   for i = 1, nb do check(shaman.buffs[sb - nb + i] == shared.buffs[i], "shared buff " .. i) end
-  eq(shared.buffs[1].id, 6, "the Sayge buff keeps its id")
+  eq(shared.buffs[1].id, 6, "the Sayge buff is id 6")
   eq(#Content.classes, 9, "class keys")
   local seen = {}
   for _, class in ipairs(Content.classes) do
@@ -5092,7 +5127,7 @@ test("draft: the rare draft opens on a Rare or better card while one is eligible
   eq(dealt, 300, "every deal offers a card")
 end)
 
-test("content: an enemy's creature type is a client CreatureType id; the roster's are set", function()
+test("content: an enemy's creature type is a client CreatureType id; the roster's are set; the shared shares are bp", function()
   eq(D.CREATURE_BEAST, 1, "Beast")
   eq(D.CREATURE_DEMON, 3, "Demon")
   eq(D.CREATURE_UNDEAD, 6, "Undead")
@@ -5129,6 +5164,26 @@ test("content: an enemy's creature type is a client CreatureType id; the roster'
   local rules = ns.Content.shared.rules
   eq(rules.lowHpBp, 2000, "low health share")
   eq(rules.blockBp, 5000, "blocked share")
+  eq(spec.lowHpBp, 2000, "the Shaman's low health share")
+  eq(spec.blockBp, 5000, "the Shaman's blocked share")
+  -- Compile checks both shares are bp, and gives content without them the
+  -- shared values.
+  spec = Sim.compile(fxBoss())
+  eq(spec.lowHpBp, 2000, "low health share by default")
+  eq(spec.blockBp, 5000, "blocked share by default")
+  for _, field in ipairs({ "lowHpBp", "blockBp" }) do
+    for _, v in ipairs({ 0, 3500, 10000 }) do
+      local c = fxBoss()
+      c.rules[field] = v
+      eq(Sim.compile(c)[field], v, field .. " " .. v .. " kept")
+    end
+    for _, v in ipairs({ -1, 10001 }) do
+      local c = fxBoss()
+      c.rules[field] = v
+      local ok, err = pcall(Sim.compile, c)
+      check(not ok and err == "content field " .. field .. " out of range", field .. " " .. v .. ": " .. tostring(err))
+    end
+  end
 end)
 
 test("content: compile rejects summons, wave scales, levels and rare drafts that cannot work", function()

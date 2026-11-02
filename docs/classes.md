@@ -10,9 +10,10 @@ tables. The mechanics are in [effects.md](effects.md); the design is in
 
 - the rules (`Content.shared.rules`), including `pointsPerLevel`, which
   the Keep reads from whichever class runs, and the thresholds every
-  class shares: `lowHpBp` (2000, the health share at or below which an
-  enemy counts as low) and `blockBp` (5000, the share of a blocked hit
-  that still lands);
+  class is to share: `lowHpBp` (2000, the health share at or below which
+  an enemy counts as low) and `blockBp` (5000, the share of a blocked hit
+  that still lands). Compile checks both are 0 to 10000; no step reads
+  them yet;
 - the enemy roster (kinds 40-49), each enemy with its creature type (see
   [effects.md](effects.md#enemy-casts)), and its waves;
 - the ten neutral cards and the buff one of them grants (buff id 6);
@@ -93,8 +94,9 @@ Tags and marks are bits 2^0 to 2^29. A `tags` field is a sum of them
   (`Defs.MARK_LOCAL_MAX`). Each class numbers its own from 2^0; the
   Shaman's are FLAME and STORM.
 - **Shared marks**, bits 2^18 to 2^29, are reserved for marks the engine
-  reads from an enemy's state or creature type (`Defs.MARK_HELD` down to
-  `Defs.MARK_UNHOLY`). No status may carry them.
+  will read from an enemy's state or creature type (`Defs.MARK_HELD` down
+  to `Defs.MARK_UNHOLY`). No status may carry them, and no step reads
+  them yet: a filter on one matches no enemy.
 
 ## Capacity
 

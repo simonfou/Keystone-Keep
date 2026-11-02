@@ -35,10 +35,10 @@ local shared = {
     -- A milestone pays one point, four per keystone level. The Keep and its
     -- cap read it from whichever class runs, so every class shares it.
     pointsPerLevel = 4,
-    -- An enemy at or below this share of its health (bp) counts as low,
-    -- for every class's executes.
+    -- An enemy at or below this share of its health (bp) is to count as
+    -- low, for every class's executes; a blocked hit is to deal this share
+    -- of its damage (bp). Compile checks both; no step reads them yet.
     lowHpBp = 2000,
-    -- A blocked hit deals this share of its damage (bp).
     blockBp = 5000,
   },
   enemies = {

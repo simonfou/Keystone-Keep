@@ -140,8 +140,9 @@ Defs.S_HPMAX = 2
 Defs.MARK_FLAME = 1
 Defs.MARK_STORM = 2
 Defs.MARK_LOCAL_MAX = 262143
--- Bits 2^18 .. 2^29 are shared marks, reserved for marks the engine reads
--- from an enemy's state or creature type: no status carries them.
+-- Bits 2^18 .. 2^29 are shared marks, reserved for marks the engine will
+-- read from an enemy's state or creature type. No status carries them and
+-- no step reads them yet, so a filter on one matches no enemy.
 Defs.MARK_HELD = 536870912
 Defs.MARK_STUNNED = 268435456
 Defs.MARK_FROZEN = 134217728
