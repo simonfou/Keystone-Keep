@@ -78,6 +78,60 @@ strings and the neutral cards'.
 - A node that raises an ultimate names a tag of that ultimate alone, since
   a node's card is owned whichever ultimate the run takes.
 
+## Tests
+
+`tests/classes/<class>.lua` is called with the test library `T`
+(`tests/lib.lua`: checks, run helpers, the tough waves, the locale and id
+checks) and returns
+
+```lua
+local T = ...
+return {
+  options = { quiet = { [1007] = "why no event shows it" }, support = { 12345 } },
+  tests = { { "what it checks", function() ... end } },
+}
+```
+
+Every class with a set runs the generic class tests (`tests/generic.lua`)
+with its options, then its own tests:
+
+- **compile**: the set compiles within the budgets (64 tower rows, 64
+  triggers, 128 modifiers in force, 8 counters, 16 buffs, 128 cards with
+  the tree and the Keep), which it prints, and its ids stay in its block
+  and apart from every other class's;
+- **strings**: every card, node, branch, the class and its placeable have
+  their strings in the class's locale file, within the limits above,
+  Rank card names included; the file sets no other key;
+- **tough runs**, one per ultimate: a tower that does not fall owns every
+  card, takes each slot's cards in turn, uses its ultimate and placeable;
+  every ability fires, every status, buff and counter is reached, and the
+  status evictions are reported;
+- **determinism**, per ultimate: the same seed gives the same run, and a
+  snapshot at many ticks restores to the same run;
+- **zero allocation** and the **tick time** with every card at 500
+  entities, against the Shaman's (at most 3 times);
+- **the gate**: an always-Skip run loses and a greedy one wins at
+  keystone 1;
+- **the tree**: every node's ability fires in a run that owns the tree.
+
+The options (`tests/generic.lua` lists them) name what a class's content
+needs: abilities no event shows (`quiet`), a driver step (`step`), the
+inputs, the run length, the support cards the boss-alone build leaves out
+(`support`) and the families' names (`families`).
+
+Filters, as environment variables of `lua-5.1 tests/run.lua`:
+
+| Variable | Selects |
+| --- | --- |
+| `KK_CLASS=WARRIOR` | that class's tests (a comma list works) and the core tests |
+| `KK_CORE=0` | no core tests |
+| `KK_ONLY=<text>` | the tests whose name contains the text |
+| `KK_SHARD=i/n` | every n-th selected test from the i-th |
+| `KK_STRICT=1` | checks the whole of `Content` for writes after every test |
+
+`tools/test.sh` runs the suite in parallel shards; the pre-commit hook
+uses it.
+
 ## Shared content
 
 `Content/Shared.lua` holds what every class set uses as is:

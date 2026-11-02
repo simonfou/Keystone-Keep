@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs the headless simulation tests before every commit.
+# Runs the headless simulation tests before every commit, in parallel
+# shards (tools/test.sh), with every test selected.
 # Enable once per clone: git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
 if ! command -v lua-5.1 >/dev/null 2>&1; then
@@ -10,7 +11,8 @@ if ! command -v luac-5.1 >/dev/null 2>&1; then
   echo "pre-commit: luac-5.1 is required for the lint" >&2
   exit 1
 fi
-lua-5.1 "$root/tests/run.lua" || {
+unset KK_ONLY KK_CLASS KK_CORE KK_SHARD KK_STRICT
+"$root/tools/test.sh" || {
   echo "pre-commit: tests failed, commit aborted" >&2
   exit 1
 }

@@ -1,19 +1,20 @@
 -- Headless test runner for the simulation. Plain lua-5.1, no dependencies.
 -- Usage: lua-5.1 tests/run.lua   (from any directory)
--- Exit code 0 when every test passes.
+-- Exit code 0 when every test passes. The core tests are here and in
+-- tests/engine/*.lua, the class tests in tests/generic.lua and
+-- tests/classes/*.lua; tests/lib.lua holds the shared helpers and the
+-- runner, and docs/classes.md lists the KK_* filters.
 
 local root = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$")
 if not root then root = "." end
 
-local Loader = dofile(root .. "/tests/loader.lua")
-local Lint = loadfile(root .. "/tests/lint.lua")(root)
-
-local ns = Loader.load(root)
+local T = loadfile(root .. "/tests/lib.lua")(root)
+local Loader, Lint, ns = T.Loader, T.Lint, T.ns
 local Sim = ns.Sim
 local Int, Rng, World = Sim.Int, Sim.Rng, Sim.World
 
 local HEADER = { seed = 20261031, keystone = 1, class = "TEST" }
-local RUN_LIMIT = 20000
+local RUN_LIMIT = T.RUN_LIMIT
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
@@ -36,85 +37,17 @@ local GOLDEN_INPUTS = {
 ---------------------------------------------------------------------------
 -- Helpers
 
-local function fail(msg, level)
-  error(msg, (level or 1) + 1)
-end
-
-local function eq(actual, expected, what)
-  if actual ~= expected then
-    fail(("%s: expected %s, got %s"):format(what or "value", tostring(expected), tostring(actual)), 2)
-  end
-end
-
-local function check(cond, what)
-  if not cond then fail(what or "check failed", 2) end
-end
+local fail, eq, check = T.fail, T.eq, T.check
+local feed, cursorFor, runToEnd = T.feed, T.cursorFor, T.runToEnd
+local sortedKeysAny, fp, deepCopy = T.sortedKeysAny, T.fp, T.deepCopy
+local own, offers, ownedRow, rowCount, stepFor = T.own, T.offers, T.ownedRow, T.rowCount, T.stepFor
+local growStack, allocatedKB = T.growStack, T.allocatedKB
+local cardText, classSetProblems, localeSources = T.cardText, T.classSetProblems, T.localeSources
+local CLASS_BLOCK = T.CLASS_BLOCK
 
 local function header(seed)
   return { seed = seed or HEADER.seed, keystone = HEADER.keystone, class = HEADER.class }
 end
-
--- Queues every scripted input whose tick is the world's current tick.
-local function feed(world, inputs, cursor)
-  while cursor <= #inputs and inputs[cursor][1] <= world.tick do
-    local inp = inputs[cursor]
-    if inp[1] == world.tick then Sim.queueInput(world, inp[2], inp[3], inp[4]) end
-    cursor = cursor + 1
-  end
-  return cursor
-end
-
-local function cursorFor(inputs, tick)
-  local c = 1
-  while c <= #inputs and inputs[c][1] < tick do c = c + 1 end
-  return c
-end
-
-local function runToEnd(world, inputs, limit)
-  inputs = inputs or {}
-  local cursor = cursorFor(inputs, world.tick)
-  while world.status == "running" and world.tick < (limit or RUN_LIMIT) do
-    cursor = feed(world, inputs, cursor)
-    Sim.step(world)
-  end
-  return world
-end
-
-local function sortedKeysAny(t)
-  local keys = {}
-  for k in pairs(t) do keys[#keys + 1] = k end
-  table.sort(keys, function(a, b)
-    local ta, tb = type(a), type(b)
-    if ta ~= tb then return ta < tb end
-    if ta == "number" or ta == "string" then return a < b end
-    return tostring(a) < tostring(b)
-  end)
-  return keys
-end
-
--- Deterministic fingerprint of a value graph, for "nothing changed" checks.
-local function fingerprint(v, seen, out)
-  seen, out = seen or {}, out or {}
-  local tv = type(v)
-  if tv == "table" then
-    if seen[v] then out[#out + 1] = "<cycle>" return out end
-    seen[v] = true
-    out[#out + 1] = "{"
-    for _, k in ipairs(sortedKeysAny(v)) do
-      out[#out + 1] = tostring(k) .. "="
-      fingerprint(v[k], seen, out)
-    end
-    out[#out + 1] = "}"
-    seen[v] = nil
-  elseif tv == "number" then
-    out[#out + 1] = string.format("%.17g", v)
-  else
-    out[#out + 1] = tv .. ":" .. tostring(v)
-  end
-  return out
-end
-
-local function fp(v) return table.concat(fingerprint(v), ",") end
 
 local SCRATCH = { grid = true, events = true, cache = true }
 
@@ -250,8 +183,7 @@ end
 ---------------------------------------------------------------------------
 -- Test registry
 
-local tests = {}
-local function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
+local test = T.test
 
 ---------------------------------------------------------------------------
 -- Loader and lints
@@ -265,6 +197,50 @@ test("loader reads the Sim and Content list from the TOC", function()
   end
   eq(files[1], "Sim/Version.lua", "first file")
   eq(files[#files], "Content/Druid.lua", "last file")
+end)
+
+test("runner: the filters select by name, class, core and shard; the test files load in a fixed order", function()
+  local all = { { name = "a" }, { name = "b", class = "SHAMAN" }, { name = "c", class = "WARRIOR" }, { name = "ab" },
+    { name = "d", class = "SHAMAN" } }
+  local function names(f)
+    local out = {}
+    for _, t in ipairs(T.select(all, f)) do out[#out + 1] = t.name end
+    return table.concat(out, " ")
+  end
+  eq(names({}), "a b c ab d", "no filter")
+  eq(names({ core = "0" }), "b c d", "KK_CORE=0")
+  eq(names({ class = "shaman" }), "a b ab d", "KK_CLASS")
+  eq(names({ class = "WARRIOR,SHAMAN", core = "0" }), "b c d", "two classes, no core")
+  eq(names({ only = "a" }), "a ab", "KK_ONLY")
+  eq(names({ only = "b", class = "WARRIOR" }), "ab", "KK_ONLY with KK_CLASS")
+  eq(names({ shard = "1/2" }), "a c d", "shard 1 of 2")
+  eq(names({ shard = "2/2" }), "b ab", "shard 2 of 2")
+  eq(names({ shard = "3/3", only = "a" }), "", "a shard past the selection")
+  eq(names({ shard = "1/1" }), "a b c ab d", "one shard")
+  for _, bad in ipairs({ "0/2", "3/2", "1/0", "x", "1/" }) do
+    check(not pcall(T.select, all, { shard = bad }), "shard " .. bad .. " accepted")
+  end
+  local want = {}
+  for _, class in ipairs(ns.Content.classes) do want[#want + 1] = class:lower() .. ".lua" end
+  table.sort(want, function(x, y) return x < y end)
+  eq(table.concat(T.testFiles("classes"), " "), table.concat(want, " "), "one test file per class, sorted")
+  eq(#T.testFiles("no-such-directory"), 0, "a missing directory lists nothing")
+  -- Every class with a set has the generic tests, and only those.
+  local per = {}
+  for _, t in ipairs(T.tests) do
+    if t.class then per[t.class] = (per[t.class] or 0) + 1 end
+  end
+  local skipped = {}
+  for _, class in ipairs(T.skippedClasses) do skipped[class] = true end
+  for _, class in ipairs(ns.Content.classes) do
+    if ns.Content.sets[class] then
+      check((per[class] or 0) >= 8, class .. " has the generic tests")
+      check(not skipped[class], class .. " is not skipped")
+    else
+      eq(per[class], nil, class .. "'s tests")
+      check(skipped[class], class .. " is skipped")
+    end
+  end
 end)
 
 test("strict environment rejects forbidden builtins", function()
@@ -1220,12 +1196,6 @@ ns.Content.sets.FXHASTE = fxContent({ 1 }, {
 ns.Content.sets.FXCRIT = fxContent({ 1 }, { { stat = D.M_CRIT, value = 9500 } })
 
 -- The fixture with a tower that kills fast, for slot-reuse tests.
-local function deepCopy(v)
-  if type(v) ~= "table" then return v end
-  local t = {}
-  for k, item in pairs(v) do t[k] = deepCopy(item) end
-  return t
-end
 ns.Content.sets.CROWD = deepCopy(ns.Content.fixture)
 ns.Content.sets.CROWD.unit = 100
 ns.Content.sets.CROWD.abilities[1].cd = 1
@@ -2260,33 +2230,6 @@ local function alliesOf(w, role)
   return out
 end
 
--- The row of ability id owned by slot s, or 0.
-local function ownedRow(w, id, s)
-  local a = w.spec.abilityIndex[id]
-  for r = 1, w.abl.n do
-    if w.abl.state[r] ~= 0 and w.abl.spec[r] == a and w.abl.owner[r] == s then return r end
-  end
-  return 0
-end
-
-local function rowCount(w, id)
-  local a, n = w.spec.abilityIndex[id], 0
-  for r = 1, w.abl.n do
-    if w.abl.state[r] ~= 0 and w.abl.spec[r] == a then n = n + 1 end
-  end
-  return n
-end
-
--- Steps once and returns the events of kind pushed, as tables.
-local function stepFor(w, kind)
-  local out = {}
-  Sim.drainEvents(w, function() end)
-  Sim.step(w)
-  Sim.drainEvents(w, function(k, a, b, x, y, v)
-    if k == kind then out[#out + 1] = { a = a, b = b, x = x, y = y, v = v } end
-  end)
-  return out
-end
 
 -- Steps to tick; a step that leaves the tick where it was (a run that
 -- ended, a draft waiting for its pick) fails the test.
@@ -2691,22 +2634,6 @@ end)
 ---------------------------------------------------------------------------
 -- Cards and the draft
 
--- Takes card id, or its Rank card when rank is given, through a draft of
--- one offer.
-local function own(w, id, rank)
-  local d = w.draft
-  d.open, d.offerN, d.card[1], d.rank[1] = 1, 1, w.spec.cardIndex[id], rank or 0
-  check(Sim.Draft.pick(w, 1), "picked " .. id)
-end
-
--- The open draft's offers: card id and rank (0 for the card itself).
-local function offers(w)
-  local out = {}
-  for i = 1, w.draft.offerN do
-    out[i] = { id = w.spec.cards[w.draft.card[i]].id, rank = w.draft.rank[i], icon = w.spec.cards[w.draft.card[i]].icon }
-  end
-  return out
-end
 
 -- Deals n offers on draft k's stream, calling fn with each.
 local function deals(w, k, n, fn)
@@ -3964,29 +3891,6 @@ end)
 ---------------------------------------------------------------------------
 -- The Shaman
 
--- The card text, from every locale file the TOC lists, loaded in its
--- order: CARD_<id>, CARD_<id>_FACE and CARD_<id>_TIP, each with the file
--- that sets it.
-local function cardText()
-  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
-  local toc = f:read("*a")
-  f:close()
-  local lns, out = {}, {}
-  for _, rel in ipairs(Lint.addonFiles(toc)) do
-    if rel:match("^Locales/") then
-      local before = {}
-      for k in pairs(lns.L or {}) do before[k] = true end
-      assert(loadfile(root .. "/KeystoneKeep/" .. rel))(Loader.ADDON, lns)
-      for k, v in pairs(lns.L) do
-        local id, part = k:match("^CARD_(%d+)(.*)$")
-        if id and not before[k] then
-          out[k] = { id = tonumber(id), part = part, text = v, file = rel }
-        end
-      end
-    end
-  end
-  return out, lns.L
-end
 
 test("content: the Shaman compiles and every card has its name and face", function()
   local spec = Sim.compile(ns.Content.shaman)
@@ -4067,49 +3971,9 @@ end)
 -- The Shaman, tough: a tower that does not fall and enemies with ten times
 -- their health, so the fight crowds the tower. The run owns every card at
 -- its pick limit; its totems change every 1000 ticks, so each one expires
--- at least once.
--- Eight short waves that bring every enemy role to the tower early, apart
--- from the Shaman's own waves, so that card tests do not move with the
--- balance of the real ones.
-local SHAMAN_SWARMER, SHAMAN_BRUISER, SHAMAN_ARCHER, SHAMAN_CASTER = 40, 41, 42, 43
-local SHAMAN_HEALER, SHAMAN_ELITE, SHAMAN_BOSS = 44, 45, 46
-local TOUGH_WAVES = {
-  { at = 0, groups = { { enemy = SHAMAN_SWARMER, count = 10, every = 10, delay = 0 } } },
-  { at = 300, groups = {
-    { enemy = SHAMAN_SWARMER, count = 14, every = 8, delay = 0 },
-    { enemy = SHAMAN_ARCHER, count = 3, every = 40, delay = 20 },
-  } },
-  { at = 600, groups = {
-    { enemy = SHAMAN_BRUISER, count = 3, every = 50, delay = 0 },
-    { enemy = SHAMAN_SWARMER, count = 16, every = 6, delay = 30 },
-  } },
-  { at = 900, groups = {
-    { enemy = SHAMAN_CASTER, count = 3, every = 40, delay = 0 },
-    { enemy = SHAMAN_SWARMER, count = 18, every = 6, delay = 20 },
-    { enemy = SHAMAN_ARCHER, count = 4, every = 30, delay = 40 },
-  } },
-  { at = 1200, groups = {
-    { enemy = SHAMAN_ELITE, count = 1, every = 1, delay = 0 },
-    { enemy = SHAMAN_SWARMER, count = 20, every = 5, delay = 10 },
-    { enemy = SHAMAN_HEALER, count = 2, every = 60, delay = 40 },
-  } },
-  { at = 1500, groups = {
-    { enemy = SHAMAN_BRUISER, count = 5, every = 30, delay = 0 },
-    { enemy = SHAMAN_CASTER, count = 4, every = 40, delay = 20 },
-    { enemy = SHAMAN_SWARMER, count = 24, every = 4, delay = 40 },
-  } },
-  { at = 1800, groups = {
-    { enemy = SHAMAN_ELITE, count = 2, every = 60, delay = 0 },
-    { enemy = SHAMAN_ARCHER, count = 6, every = 20, delay = 10 },
-    { enemy = SHAMAN_HEALER, count = 2, every = 60, delay = 30 },
-    { enemy = SHAMAN_SWARMER, count = 26, every = 4, delay = 40 },
-  } },
-  { at = 2100, groups = {
-    { enemy = SHAMAN_BOSS, count = 1, every = 1, delay = 0 },
-    { enemy = SHAMAN_SWARMER, count = 30, every = 4, delay = 20 },
-    { enemy = SHAMAN_CASTER, count = 3, every = 60, delay = 60 },
-  } },
-}
+-- at least once. The waves are the eight short ones of T.TOUGH_WAVES.
+local SHAMAN_SWARMER = ns.Content.shared.kinds.SWARMER
+local TOUGH_WAVES = T.TOUGH_WAVES
 
 -- The Shaman on the tough waves, its tree and Keep kept, with no point cap.
 local function shamanTree()
@@ -4573,81 +4437,7 @@ test("ids: a class's ids anywhere in its block run the same as small ones", func
   eq(Sim.hash(back), Sim.hash(w), "the restored run ends the same")
 end)
 
--- Each class but the Shaman numbers its ids in its own block of 1000:
--- class k's ids lie in k * 1000 + 1 .. k * 1000 + 999 (docs/classes.md).
-local CLASS_BLOCK = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, MAGE = 7, WARLOCK = 8, DRUID = 9 }
-local BLOCK_RANGES = {
-  ability = { 1, 399 }, status = { 400, 449 }, buff = { 450, 499 }, counter = { 500, 549 },
-  ward = { 600, 699 }, pet = { 700, 799 }, kind = { 800, 999 },
-}
-local ROSTER_KINDS = { 40, 99 }
 
--- What breaks the rules that let class sets live side by side, for
--- entries { class, content, block } (block nil: the Shaman's own ids). A
--- card id, an ability id or a tower, ward or pet kind belongs to one class
--- (kind 1, the shared tower, excepted; the neutral cards and the shared
--- buffs are the shared tables themselves); no class kind is in the
--- roster's range; every set runs on the shared roster; a class's own ids
--- stay in its block.
-local function classSetProblems(entries)
-  local shared = ns.Content.shared
-  local problems = {}
-  local function bad(msg) problems[#problems + 1] = msg end
-  local sharedTable, neutralId = {}, {}
-  for _, c in ipairs(shared.cards) do
-    sharedTable[c] = true
-    neutralId[c.id] = true
-  end
-  for _, b in ipairs(shared.buffs) do sharedTable[b] = true end
-  local cardOf, abilityOf, kindOf = {}, {}, {}
-  for _, e in ipairs(entries) do
-    local c, class, k = e.content, e.class, e.block
-    local function inBlock(id, what)
-      local r = BLOCK_RANGES[what]
-      if k and (id < k * 1000 + r[1] or id > k * 1000 + r[2]) then
-        bad(("%s: %s %.0f outside its block"):format(class, what, id))
-      end
-    end
-    local function once(map, id, what)
-      if map[id] and map[id] ~= class then bad(("%s %.0f in %s and %s"):format(what, id, map[id], class)) end
-      map[id] = class
-    end
-    if c.enemies ~= shared.enemies then bad(class .. ": a roster of its own") end
-    for _, card in ipairs(c.cards or {}) do
-      if not sharedTable[card] then
-        if neutralId[card.id] then bad(("%s: card %.0f is a neutral card's id"):format(class, card.id)) end
-        once(cardOf, card.id, "card")
-      end
-    end
-    for _, a in ipairs(c.abilities or {}) do
-      once(abilityOf, a.id, "ability")
-      inBlock(a.id, "ability")
-    end
-    for _, x in ipairs(c.statuses or {}) do inBlock(x.id, "status") end
-    for _, x in ipairs(c.buffs or {}) do
-      if not sharedTable[x] then inBlock(x.id, "buff") end
-    end
-    for _, x in ipairs(c.counters or {}) do inBlock(x.id, "counter") end
-    local kinds = {}
-    if c.tower.kind ~= 1 then kinds[#kinds + 1] = c.tower.kind end
-    for _, x in ipairs(c.wards or {}) do
-      inBlock(x.id, "ward")
-      kinds[#kinds + 1] = x.kind
-    end
-    for _, x in ipairs(c.pets or {}) do
-      inBlock(x.id, "pet")
-      kinds[#kinds + 1] = x.kind
-    end
-    for _, kind in ipairs(kinds) do
-      if kind >= ROSTER_KINDS[1] and kind <= ROSTER_KINDS[2] then
-        bad(("%s: kind %.0f in the roster's range"):format(class, kind))
-      end
-      once(kindOf, kind, "kind")
-      inBlock(kind, "kind")
-    end
-  end
-  return problems
-end
 
 -- Locale keys assigned more than once, across the locale files the TOC
 -- lists or within one; sources is a list of { name, text }.
@@ -4665,20 +4455,6 @@ local function localeDuplicates(sources)
   return dups
 end
 
-local function localeSources()
-  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
-  local toc = f:read("*a")
-  f:close()
-  local out = {}
-  for _, rel in ipairs(Lint.addonFiles(toc)) do
-    if rel:match("^Locales/") then
-      local lf = assert(io.open(root .. "/KeystoneKeep/" .. rel, "rb"))
-      out[#out + 1] = { name = rel, text = lf:read("*a") }
-      lf:close()
-    end
-  end
-  return out
-end
 
 test("ids: card ids, ability ids, kinds and locale keys belong to one class", function()
   local Content = ns.Content
@@ -4767,16 +4543,7 @@ end)
 ---------------------------------------------------------------------------
 -- Class files
 
--- "WARRIOR" -> "Warrior", the class's file name.
-local function className(class)
-  return class:sub(1, 1) .. class:sub(2):lower()
-end
-
-local function fileExists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
+local className, fileExists = T.className, T.fileExists
 
 test("classes: each class has its content, locale, test and doc files, listed in class order", function()
   local Content = ns.Content
@@ -6470,23 +6237,6 @@ local function crowdedWorld(n, class)
   return w
 end
 
--- collectgarbage("collect") can shrink the Lua stack, and growing it back
--- later counts as an allocation; a deep call first keeps it large.
-local function growStack(n)
-  if n > 0 then return 1 + growStack(n - 1) end
-  return 0
-end
-
-local function allocatedKB(fn)
-  collectgarbage("collect")
-  collectgarbage("stop")
-  growStack(200)
-  local before = collectgarbage("count")
-  fn()
-  local after = collectgarbage("count")
-  collectgarbage("restart")
-  return after - before
-end
 
 test("step() allocates no memory", function()
   local w = crowdedWorld(500)
@@ -6760,38 +6510,6 @@ end)
 ---------------------------------------------------------------------------
 -- Runner
 
--- KK_ONLY=<text> runs only the tests whose name contains it.
-local function runAll()
-  local baseline = fp({ Sim = ns.Sim, Content = ns.Content })
-  local only = os.getenv("KK_ONLY")
-  local passed, failed = 0, 0
-  local started = os.clock()
-  local selected = {}
-  for _, t in ipairs(tests) do
-    if not only or t.name:find(only, 1, true) then selected[#selected + 1] = t end
-  end
-  for _, t in ipairs(selected) do
-    local t0 = os.clock()
-    local ok, err = xpcall(t.fn, debug.traceback)
-    if ok then
-      local now = fp({ Sim = ns.Sim, Content = ns.Content })
-      if now ~= baseline then
-        ok, err = false, "module state changed (Sim or Content tables were written)"
-        baseline = now
-      end
-    end
-    local dt = os.clock() - t0
-    if ok then
-      passed = passed + 1
-      io.write(("ok   %s (%.2fs)\n"):format(t.name, dt))
-    else
-      failed = failed + 1
-      io.write(("FAIL %s (%.2fs)\n"):format(t.name, dt))
-      io.write("     " .. tostring(err):gsub("\n", "\n     ") .. "\n")
-    end
-  end
-  io.write(("%d passed, %d failed, %d total (%.1fs)\n"):format(passed, failed, #selected, os.clock() - started))
-  return failed == 0
-end
-
-os.exit(runAll() and 0 or 1)
+T.loadEngineTests()
+T.loadClassTests()
+os.exit(T.run() and 0 or 1)
