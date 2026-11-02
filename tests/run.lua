@@ -17,8 +17,8 @@ local RUN_LIMIT = 20000
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. Update only
 -- together with a SIM_VERSION bump or a fixture change.
-local GOLDEN_HASH = 4396261020377813
-local GOLDEN_TICKS = 1262
+local GOLDEN_HASH = 4016947575407405
+local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
 local GOLDEN_INPUTS = {
@@ -3605,16 +3605,22 @@ test("triggers: a wave start runs its triggers before the wave spawns", function
   end
   check(buffAt > 0 and spawnAt > buffAt, "Sayge's Fortune comes before the first spawn")
   eq(w.buf.endAt[buffRow(w, sayge)], 200, "for 200 ticks from the wave's start")
-  stepTo(w, 250)
-  eq(buffRow(w, sayge), 0, "then it ends")
-  stepTo(w, 300)
+  -- Wave 1 is cleared after its buff ends, so the draft comes early.
+  local guard = 0
+  while w.draft.open == 0 and guard < 400 do
+    Sim.step(w)
+    guard = guard + 1
+  end
   eq(w.draft.open, 1, "the draft after wave 1")
+  local start = w.tick
+  check(start > 200 and start < 300, "wave 1 cleared after the buff, before its 300 ticks: " .. start)
+  eq(buffRow(w, sayge), 0, "the buff ended")
   Sim.queueInput(w, "pick", 0)
   Sim.step(w)
   eq(w.wave, 2, "wave 2 starts")
   local r = buffRow(w, sayge)
   check(r > 0, "and the buff with it")
-  eq(w.buf.endAt[r], 500, "for its own 200 ticks")
+  eq(w.buf.endAt[r], start + 200, "for its own 200 ticks")
 end)
 
 test("content: compile rejects kit cards, boosts, ward talents and fields that cannot work", function()
@@ -4194,6 +4200,73 @@ test("waves: a full world holds a wave's spawns, so a boss that cannot spawn yet
   eq(Sim.snapshot(r), Sim.snapshot(w), "the restored run spawns it the same way")
 end)
 
+test("waves: a wave cleared early brings the next wave and its draft at once", function()
+  local w = fxRun("FXWAVES")
+  own(w, CARD.CL)
+  local guard = 0
+  while w.draft.open == 0 and guard < 400 do
+    Sim.step(w)
+    guard = guard + 1
+  end
+  local cleared = w.tick
+  check(cleared < 300, "the draft after wave 1 opens before its 300 ticks: " .. cleared)
+  eq(w.enemyCount, 0, "wave 1 is dead")
+  eq(w.shift, 300 - cleared, "the schedule moved by the time saved")
+  eq(w.sched.nextAt[2] * 1000 + w.sched.nextAt[3], cleared * 1000 + 600 - w.shift, "the spawns to come with it")
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.shift, w.shift, "a snapshot keeps the shift")
+  for _, v in ipairs({ w, r }) do
+    check(Sim.queueInput(v, "pick", 0), "skip")
+    Sim.step(v)
+    eq(v.wave * 100000 + v.tick, 200000 + cleared + 1, "wave 2 starts on the pick's tick")
+    eq(v.enemyCount, 1, "with its first spawn")
+  end
+  eq(Sim.snapshot(r), Sim.snapshot(w), "the restored run goes on the same way")
+  -- The last wave cleared wins; nothing comes after it to pull forward.
+  while w.status == "running" and guard < 4000 do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    Sim.step(w)
+    guard = guard + 1
+  end
+  eq(w.status, "won", "won")
+  eq(w.wave, 3, "on the last wave")
+
+  -- A survivor keeps the wave's time.
+  local s = fxRun("FXWAVES")
+  own(s, CARD.CL)
+  stepTo(s, 2)
+  tough(s, enemiesOf(s, FXI_SWARM)[1])
+  guard = 0
+  while s.draft.open == 0 and guard < 400 do
+    Sim.step(s)
+    guard = guard + 1
+  end
+  eq(s.tick * 10 + s.shift, 3000, "the draft at 300, nothing moved")
+  -- An enemy still to spawn keeps it too, even with none left alive.
+  local p = fxRun("FXWAVES")
+  own(p, CARD.CL)
+  p.sched.nextAt[1] = 280
+  guard = 0
+  while p.draft.open == 0 and guard < 400 do
+    Sim.step(p)
+    guard = guard + 1
+  end
+  eq(p.tick * 10 + p.shift, 3000, "a spawn to come holds the schedule")
+
+  -- Restore bounds.
+  local v = fxRun("FXWAVES")
+  v.shift = -1
+  eq(reason(v), "snapshot wave shift out of range", "a negative shift")
+  v.shift = 601
+  eq(reason(v), "snapshot wave shift out of range", "past the last wave's start")
+  v.shift = 600
+  check(Sim.restore(Sim.snapshot(v)), "the last wave's start")
+  v.shift, v.wave = 0, 4
+  eq(reason(v), "snapshot wave out of range", "a wave the content lacks")
+  v.wave = -1
+  eq(reason(v), "snapshot wave out of range", "a negative wave")
+end)
+
 test("bosses: the boss wave ends when its last boss dies, adds or not", function()
   local early = fxRun("FXBOSS")
   stepTo(early, 301)
@@ -4386,7 +4459,7 @@ test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad 
   -- Elemental Reach: spell range, and the placeable's haste.
   local reach = loadout({ nodes = nodeBits(1, 2, 3, 4), keystone = 2 })
   eq(Sim.Mods.sum(reach, D.M_RANGE, D.TAG_SPELL, D.NATURE), 10, "+10 spell range")
-  eq(Sim.Mods.rate(reach, D.TAG_PLACE, D.NATURE), 12858, "the placeable 28.58% faster")
+  eq(Sim.Mods.rate(reach, D.TAG_PLACE, D.NATURE), 15000, "the placeable 50% faster")
 
   eq(why(loadout, { nodes = nodeBits(2) }), "header node bought out of order", "node 2 alone")
   eq(why(loadout, { nodes = nodeBits(16) }), "header node bought out of order", "the Stoneclaw alone")
@@ -4510,8 +4583,12 @@ test("tree: every node's ability fires in a tough run that owns the whole tree",
   -- Call of the Spirits bursts the totems 200 ticks after the cast, before
   -- the ultimate's end (400 ticks, +30% from 24425). Nature's Swiftness
   -- drops every totem fresh and readies Fire Nova as each wave starts.
+  -- Waves cleared early start sooner, so the checks follow each wave's
+  -- start: every totem fresh on it, and Fire Nova, held back between
+  -- starts, ready on it.
   local function resto(nodes)
-    local bursts, drops, ids, nova = {}, {}, {}, {}
+    local bursts, ids, nova = {}, {}, {}
+    local starts, drops, wave = 0, 0, 0
     local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = nodes, ult = 12 })
     shamanRun(w, 1300, function(v)
       local t = v.tick - 1
@@ -4523,21 +4600,31 @@ test("tree: every node's ability fires in a tough run that owns the whole tree",
         if v.elem.id[e] == 0 or v.elem.id[e] == ids[e] then fresh = false end
         ids[e] = v.elem.id[e]
       end
-      if fresh and t % 300 == 0 then drops[#drops + 1] = t end
       local fn = ownedRow(v, 32, v.towerSlot)
-      if v.tick % 300 == 290 then v.abl.acc[fn] = 1000000000 end
-      if v.tick % 300 == 1 and v.tick > 1 then nova[#nova + 1] = v.abl.acc[fn] < 100000000 and "ready" or "waits" end
+      if v.wave ~= wave then
+        wave = v.wave
+        starts = starts + 1
+        if fresh then drops = drops + 1 end
+        if wave > 1 then nova[#nova + 1] = v.abl.acc[fn] < 100000000 and "ready" or "waits" end
+      end
+      v.abl.acc[fn] = 1000000000
     end)
-    return table.concat(bursts, " "), table.concat(drops, " "), table.concat(nova, " ")
+    return table.concat(bursts, " "), drops, starts, table.concat(nova, " ")
   end
-  local b, d, n = resto(ALL_NODES)
+  local function times(word, n)
+    local t = {}
+    for i = 1, n do t[i] = word end
+    return table.concat(t, " ")
+  end
+  local b, drops, starts, n = resto(ALL_NODES)
   eq(b, "600 920", "Call of the Spirits, then the ultimate's end")
-  eq(d, "0 300 600 900 1200", "a fresh drop as each wave starts")
-  eq(n, "ready ready ready ready", "Fire Nova ready as each wave starts")
-  b, d, n = resto(nodeBits(12, 13))
+  check(starts >= 5, "waves started: " .. starts)
+  eq(drops, starts, "a fresh drop as each wave starts")
+  eq(n, times("ready", starts - 1), "Fire Nova ready as each wave starts")
+  b, drops, starts, n = resto(nodeBits(12, 13))
   eq(b, "920", "the ultimate's end alone")
-  eq(d, "0", "the totems drop at the start alone")
-  eq(n, "waits waits waits waits", "Fire Nova waits for its cooldown")
+  eq(drops, 1, "the totems drop at the start alone")
+  eq(n, times("waits", starts - 1), "Fire Nova waits for its cooldown")
 end)
 
 local RAGE = { on = D.ON_HIT, tag = D.TAG_MELEE, buff = 1, effect = D.EFF_COUNTER, a = 1, b = 1, c = 11 }

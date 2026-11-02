@@ -216,6 +216,11 @@ counts down every tick it is not casting or stunned, from 0 at its spawn.
 - A wave starts at its `at` tick; each group spawns `count` enemies every
   `every` ticks from `delay` after the start, on rays drawn from the spawn
   stream. Survivors carry over into the next wave.
+- A wave cleared early pulls the schedule forward: once every enemy of
+  the waves so far has spawned and none is left, the next wave (and the
+  draft before it) starts with the next tick, and every spawn still to
+  come moves as much earlier. The run keeps the total shift; a snapshot's
+  shift is at most the last wave's `at`.
 - Keystone level k multiplies enemy health, damage and cast power by
   (1 + `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
   product rounded down at each level, and capped at x100. A wave's `scale`

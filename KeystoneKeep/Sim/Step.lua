@@ -65,7 +65,7 @@ local function runSchedule(world)
   local spec, sched = world.spec, world.sched
   local tick = world.tick
   local started = false
-  while world.wave < spec.waveN and spec.waveAt[world.wave + 1] <= tick do
+  while world.wave < spec.waveN and spec.waveAt[world.wave + 1] - world.shift <= tick do
     world.wave = world.wave + 1
     Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0)
     started = true
@@ -87,6 +87,26 @@ local function runSchedule(world)
   end
 end
 
+-- A wave cleared early pulls the schedule forward: once every enemy of the
+-- waves so far has spawned and none is left, the next wave starts with the
+-- next tick, and every spawn still to come moves as much earlier.
+local function clearEarly(world)
+  local spec, sched = world.spec, world.sched
+  local k = world.wave
+  if k < 1 or k >= spec.waveN or world.enemyCount > 0 then return end
+  local d = spec.waveAt[k + 1] - world.shift - world.tick
+  if d <= 0 then return end
+  local left = sched.left
+  for g = 1, spec.groupN do
+    if left[g] > 0 and spec.groupWave[g] <= k then return end
+  end
+  world.shift = world.shift + d
+  local nextAt = sched.nextAt
+  for g = 1, spec.groupN do
+    if left[g] > 0 then nextAt[g] = nextAt[g] - d end
+  end
+end
+
 -- Whether the run is won: every enemy spawned and dead, or, with a boss in
 -- the last wave, that wave's bosses all spawned and dead.
 local function won(world)
@@ -101,8 +121,8 @@ end
 
 -- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
 -- abilities, the delayed actions that are due, buff and counter timers, and
--- wards and pets whose life is over; then a draft opens if the next tick
--- starts a wave. While a draft is open, a step only applies the inputs and
+-- wards and pets whose life is over; then a cleared wave pulls the next one
+-- to the next tick, and a draft opens if the next tick starts a wave. While a draft is open, a step only applies the inputs and
 -- the tick does not advance. The start of a tick, spawns and enemy moves
 -- mark the grid stale; the next target query rebuilds it.
 function Step.run(world)
@@ -123,5 +143,6 @@ function Step.run(world)
   World.compact(world)
   if world.status == "running" and won(world) then world.status = "won" end
   world.tick = world.tick + 1
+  if world.status == "running" then clearEarly(world) end
   if world.status == "running" then Draft.waveEnd(world) end
 end

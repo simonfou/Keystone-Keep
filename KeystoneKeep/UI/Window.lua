@@ -131,7 +131,12 @@ local function layoutBoard()
 	local side = max(1, min(w, h))
 	board:SetSize(side, side)
 	ns.Panels.layout(w, h)
-	hpBack:SetWidth(max(50, min(110, floor(frame:GetWidth() * 0.3))))
+	if overlayHint then
+		overlayHint:SetWidth(max(160, min(320, w - 40)))
+	end
+	if hpBack then
+		hpBack:SetWidth(max(50, min(110, floor(frame:GetWidth() * 0.3))))
+	end
 	ns.Driver.markDirty()
 end
 
@@ -225,18 +230,23 @@ local function buildOverlay()
 	overlay:EnableMouse(true)
 	local bg = overlay:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(overlay)
-	bg:SetColorTexture(0, 0, 0, 0.6)
+	bg:SetColorTexture(0, 0, 0, 0.85)
 
 	overlayTitle = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	overlayTitle:SetPoint("BOTTOM", overlay, "CENTER", 0, 48)
+	overlayTitle:SetPoint("BOTTOM", overlay, "CENTER", 0, 40)
 
 	overlayHint = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	overlayHint:SetPoint("TOP", overlayTitle, "BOTTOM", 0, -6)
-	overlayHint:SetWidth(200)
+	overlayHint:SetWidth(240)
 
 	for i = 1, 3 do
 		local b = makeButton(overlay, 130)
-		b:SetPoint("TOP", overlay, "CENTER", 0, 16 - (i - 1) * 28)
+		-- The buttons follow the hint, however many lines it wraps to.
+		if i == 1 then
+			b:SetPoint("TOP", overlayHint, "BOTTOM", 0, -12)
+		else
+			b:SetPoint("TOP", overlayButtons[i - 1], "BOTTOM", 0, -6)
+		end
 		b:SetScript("OnClick", function(self)
 			if self.kkAction then
 				self.kkAction()

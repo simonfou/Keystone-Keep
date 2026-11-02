@@ -11,9 +11,14 @@ local CLASS = "SHAMAN"
 
 Main.unranked = false
 Main.restoreFailed = false
--- Points the current run has claimed, and the level its win unlocked.
+-- Points the current run has claimed, and the level its win unlocked; kept
+-- in the saved data with the run, so a reload keeps them.
 Main.runPaid = 0
 Main.runUnlocked = 0
+
+local function saveRunPoints()
+	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
+end
 
 local specs = {}
 
@@ -120,6 +125,7 @@ local function startRun(header)
 	Main.unranked = false
 	Main.runPaid = 0
 	Main.runUnlocked = 0
+	saveRunPoints()
 	ns.db.fault = nil
 	ns.Window.mainMenu = false
 	ns.Window.screen = nil
@@ -180,10 +186,12 @@ function Main.onProgress(world)
 	local paid = P.claim(profile, h.class, h.keystone, P.waveOf(world), won)
 	if paid > 0 then
 		Main.runPaid = Main.runPaid + paid
+		saveRunPoints()
 		ns.Api.print(string.format(ns.L.MILESTONE_FMT, paid, ns.L["CLASS_" .. h.class]))
 	end
 	if c.unlocked > unlocked then
 		Main.runUnlocked = c.unlocked
+		saveRunPoints()
 		levels()[h.class] = c.unlocked
 		ns.Api.print(string.format(ns.L.UNLOCKED_FMT, c.unlocked))
 	end
@@ -265,6 +273,10 @@ local function restoreRun()
 		Main.restoreFailed = true
 		ns.Api.print(string.format(ns.L.RESTORE_FAILED, tostring(ok and err or world)))
 		return
+	end
+	local points = ns.db.runPoints
+	if points then
+		Main.runPaid, Main.runUnlocked = points.paid, points.unlocked
 	end
 	-- A restored run is always paused: resuming is the player's action.
 	ns.Driver.pause("user")

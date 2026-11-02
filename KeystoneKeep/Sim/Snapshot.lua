@@ -175,6 +175,7 @@ local function codec(w, sink)
   w.tick = sink:int(w.tick)
   w.status = enum(sink, w.status, World.STATUS_CODE, World.STATUS_NAME, 4)
   w.wave = sink:int(w.wave)
+  w.shift = sink:int(w.shift)
   w.nextId = sink:int(w.nextId)
   w.towerSlot = sink:int(w.towerSlot)
   w.enemyCount = sink:int(w.enemyCount)
@@ -382,6 +383,10 @@ function Snapshot.validate(w)
   local h = w.header
   if h.seed < 1 or h.seed > Defs.SEED_MAX then return "snapshot seed out of range" end
   if h.keystone < 1 or h.keystone > Defs.KEYSTONE_MAX then return "snapshot keystone out of range" end
+  if w.wave < 0 or w.wave > spec.waveN then return "snapshot wave out of range" end
+  if w.shift < 0 or (spec.waveN > 0 and w.shift > spec.waveAt[spec.waveN]) or (spec.waveN == 0 and w.shift > 0) then
+    return "snapshot wave shift out of range"
+  end
   local t = w.towerSlot
   if t < 1 or t > ent.top or ent.team[t] ~= World.TEAM_KEEP then return "snapshot has no tower" end
   for i = 1, ent.orderN do

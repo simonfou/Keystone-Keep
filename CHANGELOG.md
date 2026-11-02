@@ -90,3 +90,10 @@ inside the addon.
   next level. Test commands `/kk grant <n>` and `/kk unlock <n>`.
 - A run's nodes: the chosen ultimate's first, then the placeable's, then
   the rest in tree order, so a capped level keeps both.
+- A wave cleared before its 30 s are up brings the draft and the next wave
+  at once, and the spawns still to come move as much earlier (simulation
+  rules 8, save format 7). Stoneclaw Totem comes back every 30 s, 20 s
+  with Elemental Reach.
+- The menus hide the board behind them, their buttons sit under the hint
+  however many lines it takes, and the end screen counts a run's points
+  across a reload.

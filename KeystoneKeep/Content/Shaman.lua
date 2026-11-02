@@ -81,7 +81,7 @@ Content.shaman = {
     { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
       power = 15000, radius = 25, fixedRank = 4 },
-    { id = STONECLAW, act = D.ACT_PLACE, cd = 900, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
+    { id = STONECLAW, act = D.ACT_PLACE, cd = 600, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
     { id = STONECLAW_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
       tauntTicks = 300 },
     -- Earth's Grasp: the Stoneclaw also slows what it taunts.
@@ -290,7 +290,7 @@ Content.shaman = {
     { id = 3, branch = ELEMENTAL, cost = 2, icon = 136115, after = { 2 } },
     -- Elemental Reach: +10 spell range, the placeable 10 s sooner.
     { id = 4, branch = ELEMENTAL, cost = 3, icon = 136099, after = { 3 },
-      mods = { { stat = D.M_RANGE, tag = SPELL, value = 10 }, { stat = D.M_HASTE, tag = PLACE, value = 2858 } } },
+      mods = { { stat = D.M_RANGE, tag = SPELL, value = 10 }, { stat = D.M_HASTE, tag = PLACE, value = 5000 } } },
     { id = 5, branch = ELEMENTAL, cost = 3, icon = 135813, after = { 4 }, abilities = { OVERCHARGE },
       triggers = { { on = D.ON_HIT, ability = ULT_CHAIN, noEcho = 1, effect = D.EFF_EXTRA, a = OVERCHARGE, b = 1,
         c = 10000 } } },

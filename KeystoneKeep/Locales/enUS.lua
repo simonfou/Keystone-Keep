@@ -132,7 +132,7 @@ L.NODE_SHAMAN_14_FACE = "Each wave starts with fresh totems and Fire Nova ready.
 L.NODE_SHAMAN_15 = "Call of the Spirits"
 L.NODE_SHAMAN_15_FACE = "Call of the Elements also bursts the totems 10 s after it is cast."
 L.NODE_SHAMAN_16 = "Stoneclaw Totem"
-L.NODE_SHAMAN_16_FACE = "Click the board to drop a totem that taunts nearby enemies. Every 45 s."
+L.NODE_SHAMAN_16_FACE = "Click the board to drop a totem that taunts nearby enemies. Every 30 s."
 
 -- The draft.
 L.DRAFT_STARTER = "Choose a starting spell"

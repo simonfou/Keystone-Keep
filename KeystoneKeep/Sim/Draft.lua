@@ -270,7 +270,7 @@ end
 function Draft.waveEnd(world)
   local spec = world.spec
   local k = world.wave
-  if spec.cardN == 0 or k < 1 or k >= spec.waveN or spec.waveAt[k + 1] ~= world.tick then return end
+  if spec.cardN == 0 or k < 1 or k >= spec.waveN or spec.waveAt[k + 1] - world.shift ~= world.tick then return end
   Draft.open(world, k)
 end
 

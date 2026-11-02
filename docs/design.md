@@ -152,7 +152,8 @@ Combat rules shared by every class:
 ## 5. Run structure: the Mythic+ model
 
 - **Official run**: about 20 waves ending on a boss. Waves are timed (about
-  30 s) and survivors carry over, so pressure builds on a weak build; elite
+  30 s, and a wave cleared early brings the next one at once) and survivors
+  carry over, so pressure builds on a weak build; elite
   packs and a mini-boss come along the way. The boss wave ends only when the
   boss or the tower dies. A run lasts about 11 minutes, two or three flights.
 - **Keystone levels**: one ladder per class. A win unlocks the next level,

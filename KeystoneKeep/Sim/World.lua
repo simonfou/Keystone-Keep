@@ -116,6 +116,8 @@ function World.alloc(spec, header)
     tick = 0,
     status = "running",
     wave = 0,
+    -- Ticks the wave schedule has moved earlier for waves cleared early.
+    shift = 0,
     arenaHalf = World.ARENA_HALF,
     nextId = 1,
     towerSlot = 0,

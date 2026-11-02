@@ -45,6 +45,10 @@ function ns.initDB(saved)
 	if type(db.fault) ~= "table" then
 		db.fault = nil
 	end
+	local points = db.runPoints
+	if type(points) ~= "table" or type(points.paid) ~= "number" or type(points.unlocked) ~= "number" then
+		db.runPoints = nil
+	end
 	-- Progress between runs: repaired in place, or started over when the
 	-- simulation that reads it did not load.
 	local Progress = ns.Sim and ns.Sim.Progress
