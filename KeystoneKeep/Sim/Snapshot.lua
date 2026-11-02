@@ -620,6 +620,15 @@ function Snapshot.validate(w)
       return "snapshot card out of range"
     end
   end
+  -- A live ward of an element is the one its slot holds: a drop replaces
+  -- the slot's last one.
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    local e = ent.elem[s]
+    if ent.role[s] == Defs.ROLE_WARD and e > 0 and (elem.slot[e] ~= s or elem.id[e] ~= ent.id[s]) then
+      return "snapshot totem out of range"
+    end
+  end
   for g = 1, spec.tower.groupN do
     local n = 0
     for c = 1, spec.cardN do

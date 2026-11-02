@@ -660,8 +660,6 @@ invariants:
 - A cast trigger's `mark` with an `ability` needs a Strike, a Chain or an
   Interrupt, whose cast has a target. A trigger's `school` equals the
   school of the `ability` it names, and on a tick that of its `status`.
-  A tick trigger names no `ability`: a status tick comes from no ability
-  row, so it could never match.
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
@@ -682,8 +680,10 @@ invariants:
 - A trigger cannot be both `noEcho` and `onlyEcho`; only an expiry
   trigger names an element.
 - A status tick, a hit taken, a wave start and an expiry come from no
-  ability: their triggers are not `onlyEcho`, and neither Echo nor Extra
-  of the same ability. A wave start and an expiry have no enemy target:
+  ability row: their triggers name no `ability` and no `tag`, which could
+  never match, are not `onlyEcho`, and are neither Echo nor Extra of the
+  same ability. An event that carries no ability row follows the same
+  rules. A wave start and an expiry have no enemy target:
   no Zap, a wave start's Extra fires no Area centred on a target, and an
   expiry's Extra fires an Area centred on the ally.
 - The tower's starting totems each need an element, one per element. A
@@ -855,9 +855,12 @@ cards that name that ward. These rules make it a slot rather than a totem:
   adds its abilities to the live ward at once, when the pick is applied
   in step 1: in the talent's order, at the slot's rank, each with its
   start delay, as a drop of the ward would give them (Improved Seal, a
-  beast's extra summon). They take the first free rows, as any row
-  added during a run, so with two talents of one ward the row order
-  follows the picks, while a drop lays them out in card order. They run
+  beast's extra summon). They take the lowest free rows, as any row
+  added during a run, while a drop lays out the ward's own rows first and
+  then its talents' in card order. A joined row can so sit below the
+  ward's own rows and, in a pass, fire before them on the same tick; with
+  two talents of one ward the order follows the picks. A talent row that
+  must fire after the ward's own rows takes a later `prio`. They run
   in step 6 of the same tick: a row with no `delay` fires on the pick's
   tick, one with a `delay` of d ticks on the d-th tick counting the
   pick's. Rank cards of the slot raise them with the ward's own rows.
@@ -867,6 +870,17 @@ cards that name that ward. These rules make it a slot rather than a totem:
   talent picked while another ward holds the slot waits for its ward's
   drop, and a ward that drops again (a totem with a life, a slot mine)
   takes it at its next drop. A talent picked again adds no second row.
+- **What stays with a talent.** Only a talent's rows follow its ward. Its
+  own modifiers and triggers count while the talent is owned, whichever
+  ward holds the slot. A bonus meant for one Seal or stance only is
+  scoped to it: a modifier `tag` (or a trigger `ability` or `tag`) that
+  only that ward's rows carry, or modifiers and triggers on the ward
+  spec, which count only while it stands.
+- **The slot's rank across a change.** A card that takes the slot cuts
+  its rank to its own `maxRank`, and the ranks above are lost: a round
+  trip through a card with a lower `maxRank` comes back at that rank. The
+  cards of a slot a run is meant to switch back and forth (stances,
+  Seals) share one `maxRank`, so a change costs no rank.
 - No boss rule. At most four slots (the element codes); the Shaman's
   totems use them all.
 
@@ -1019,7 +1033,8 @@ the class has no set or its content changed.
 Restore rejects a snapshot holding a value the step cannot run on: a role
 that does not match its team, a position or distance outside twice the
 arena's width, a target on the wrong side, a spent row other than the
-ultimate, an element slot that does not hold its own totem, a slot
+ultimate, an element slot that does not hold its own totem, a live
+ward of an element other than the one its slot holds, a slot
 holding a ward that is neither an owned card's nor a starting totem no
 card names,
 an empty slot that starts filled, an input

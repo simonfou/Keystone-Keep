@@ -922,13 +922,24 @@ test("trigger filters: compile checks marks and schools against the event", func
     { strike(1, NEAR) }, shadow), "a school filter differs from its status's")
   check(pcall(Sim.compile, on({ on = D.ON_DOT, school = D.SHADOW, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
     { strike(1, NEAR) }, shadow)), "the status's own school")
-  -- A status tick comes from no ability row.
-  rejects(on({ on = D.ON_DOT, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }),
-    "a status tick has no ability to match")
+  -- A status tick, a hit taken, a wave start and an expiry come from no
+  -- ability row: neither an ability nor an ability tag can match them.
+  local ROWLESS = "this event has no ability to match"
+  for _, ev in ipairs({ D.ON_DOT, D.ON_HIT_TAKEN, D.ON_WAVE, D.ON_EXPIRE }) do
+    rejects(on({ on = ev, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }), ROWLESS)
+    rejects(on({ on = ev, tag = D.TAG_SPELL, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }),
+      ROWLESS)
+    check(pcall(Sim.compile, on({ on = ev, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) })),
+      "event " .. ev .. " with no ability filter")
+  end
   rejects(on({ on = D.ON_DOT, ability = 1, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
-    { strike(1, NEAR) }, shadow), "a status tick has no ability to match")
+    { strike(1, NEAR) }, shadow), ROWLESS)
   rejects(on({ on = D.ON_DOT, ability = 1, school = D.HOLY, effect = D.EFF_COUNTER, a = 1, b = 1 },
-    { strike(1, NEAR) }), "a status tick has no ability to match")
+    { strike(1, NEAR) }), ROWLESS)
+  for _, ev in ipairs({ D.ON_HIT, D.ON_CRIT, D.ON_KILL, D.ON_CAST }) do
+    check(pcall(Sim.compile, on({ on = ev, ability = 1, tag = D.TAG_SPELL, effect = D.EFF_COUNTER, a = 1, b = 1 },
+      { strike(1, NEAR) })), "event " .. ev .. " names an ability and a tag")
+  end
   check(pcall(Sim.compile, on({ on = D.ON_HIT, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 },
     { strike(1, NEAR) })), "a hit names its ability")
   rejects(with({ on = D.ON_HIT, school = 8, effect = D.EFF_COUNTER, a = 1, b = 1 }),

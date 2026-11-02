@@ -593,6 +593,27 @@ test("slots: a placed mine with no life restores at every tick, before and after
   check(tripped > 0, "and tripped, with an end of life")
 end)
 
+test("slots: restore refuses a placed ward holding a row its drop does not give", function()
+  local w = Sim.newRun({ seed = 4, keystone = 1, class = "SLOT_MINE" })
+  park(w, 50, 0)
+  Sim.step(w)
+  check(Sim.queueInput(w, "place", 30 * SUB, 0), "placed")
+  Sim.step(w)
+  local placed = 0
+  for s = 1, w.ent.count do
+    if w.ent.alive[s] and w.ent.role[s] == D.ROLE_WARD and w.ent.spec[s] == w.spec.wardIndex[650] then placed = s end
+  end
+  check(placed > 0 and w.ent.elem[placed] == 0, "a placed ward, with no element")
+  check(reason(w) == nil, "sound")
+  local r = Sim.Abil.add(w, w.spec.abilityIndex[11], placed, 1)
+  check(r > 0, "the seal's ability added to it")
+  eq(reason(w), "snapshot ward abilities out of range", "a row of another ward on the placed one")
+  w.abl.spec[r] = w.spec.abilityIndex[71]
+  eq(reason(w), "snapshot ward abilities out of range", "its own ability twice")
+  w.abl.state[r] = 0
+  check(reason(w) == nil, "sound again")
+end)
+
 ---------------------------------------------------------------------------
 -- Card groups
 

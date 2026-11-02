@@ -94,6 +94,12 @@ local function base()
 end
 
 ns.Content.sets.WARDTAL_BASE = base()
+-- The starting seal's talent picked up to twice.
+local twice = base()
+for _, card in ipairs(twice.cards) do
+  if card.id == IMPROVED then card.maxPicks = 2 end
+end
+ns.Content.sets.WARDTAL_TWICE = twice
 
 local function run(seed)
   return Sim.newRun({ seed = seed or 7, keystone = 1, class = "WARDTAL_BASE" })
@@ -287,6 +293,27 @@ test("ward talents: a replaced slot ward takes the talent's rows, which join onl
   eq(rowsOn(w, A_HAWKS, Ally.liveTotem(w, D.FIRE_ELEM)), 1, "the first beast's drop carries its talent")
 end)
 
+test("ward talents: a talent picked twice while its slot ward stands adds its rows once", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARDTAL_TWICE" })
+  park(w, 30, 0)
+  Sim.step(w)
+  local seal = Ally.liveTotem(w, D.EARTH)
+  own(w, IMPROVED)
+  own(w, IMPROVED)
+  eq(w.card.picks[idx(w, IMPROVED)], 2, "picked twice")
+  eq(rowsOn(w, A_IMPROVED, seal), 1, "one row on the seal")
+  eq(T.rowCount(w, A_IMPROVED), 1, "and none elsewhere")
+  check(reason(w) == nil, "a sound snapshot")
+  continues(w, 30, "the talent picked twice")
+  -- Replaced and drafted back: the drop carries it once too.
+  own(w, SEAL_C)
+  Sim.step(w)
+  own(w, SEAL_R)
+  Sim.step(w)
+  eq(rowsOn(w, A_IMPROVED, Ally.liveTotem(w, D.EARTH)), 1, "one row on the seal drafted back")
+  check(reason(w) == nil, "a sound snapshot after the round trip")
+end)
+
 ---------------------------------------------------------------------------
 -- Wards that drop again
 
@@ -367,6 +394,53 @@ test("ward talents: restore continues at every tick around a pick, and refuses r
   abl.spec[r] = w.spec.abilityIndex[A_SEAL_R]
   eq(reason(w), "snapshot ward abilities out of range", "the talent's row turned into the seal's own twice")
   abl.spec[r] = talent
+  check(reason(w) == nil, "sound again")
+  -- Each ward's rows are checked against its own drops alone: a totem
+  -- whose owned talent is not on it yet leaves that talent unused, and a
+  -- ward after it in ally order may not take the talent's row.
+  local totem, mine = Ally.liveTotem(w, D.WATER), Ally.liveTotem(w, D.AIR)
+  local function at(s)
+    for i = 1, w.ent.orderN do
+      if w.ent.order[i] == s then return i end
+    end
+  end
+  check(at(seal) < at(totem) and at(totem) < at(mine), "the seal, then the totem, then the mine in ally order")
+  own(w, TOTEM_T)
+  eq(rowsOn(w, A_TOTEM_T, totem), 0, "the standing totem takes no row")
+  check(reason(w) == nil, "sound with the totem's talent owned")
+  for _, s in ipairs({ seal, mine }) do
+    local stray = Sim.Abil.add(w, w.spec.abilityIndex[A_TOTEM_T], s, 1)
+    check(stray > 0, "a row added")
+    eq(reason(w), "snapshot ward abilities out of range", "the totem's talent on another ward")
+    abl.state[stray] = 0
+    check(reason(w) == nil, "sound again")
+  end
+end)
+
+test("ward talents: restore refuses a live ward of an element its slot does not hold", function()
+  local w = run()
+  park(w, 30, 0)
+  Sim.step(w)
+  check(reason(w) == nil, "sound")
+  -- A second live seal, of the other card (not owned) or of the slot's
+  -- own ward, beside the one the slot holds.
+  for _, id in ipairs({ W_SEAL_C, W_SEAL_R }) do
+    local t = w.towerSlot
+    local s = World.spawnAlly(w, D.ROLE_WARD, 802, w.ent.x[t], w.ent.y[t], 2 * SUB, 100)
+    w.ent.spec[s] = w.spec.wardIndex[id]
+    w.ent.elem[s] = D.EARTH
+    Sim.step(w)
+    eq(reason(w), "snapshot totem out of range", "a stray seal " .. id)
+    w.ent.alive[s] = false
+    Sim.step(w)
+    check(reason(w) == nil, "sound again")
+  end
+  -- The slot pointing at another live ward than its own.
+  local elem, seal = w.elem, Ally.liveTotem(w, D.EARTH)
+  local totem = Ally.liveTotem(w, D.WATER)
+  elem.slot[D.EARTH], elem.id[D.EARTH] = totem, w.ent.id[totem]
+  check(reason(w) ~= nil, "a slot holding another element's totem")
+  elem.slot[D.EARTH], elem.id[D.EARTH] = seal, w.ent.id[seal]
   check(reason(w) == nil, "sound again")
 end)
 

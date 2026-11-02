@@ -273,8 +273,13 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
   with it. A beast or demon slot's ward owns a refilling Summon of a pet
   spec of its own: its pets leave when a card replaces it. A talent that
   adds to a slot ward (`onWard`) joins it at the pick when that ward
-  stands, and leaves with it; picked while another ward holds the slot,
-  it waits for its ward.
+  stands, and its rows leave with it; picked while another ward holds
+  the slot, it waits for its ward. The talent's own modifiers and
+  triggers stay with the talent in every ward: scope them with a `tag`
+  only that ward's rows carry, or put them on the ward spec. A card that
+  takes a slot cuts its rank to the card's `maxRank`, so the cards of a
+  slot meant to be switched back and forth (stances, Seals) share one
+  `maxRank`.
 - **Groups.** `tower.groups = { places, ... }` and a card's `group`, for
   places that are neither spell slots nor one-card slots (the Priest's two
   Auras).

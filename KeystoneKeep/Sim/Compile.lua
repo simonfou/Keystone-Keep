@@ -396,18 +396,17 @@ local function compileTrigger(spec, t)
       error("a mark filter needs a cast with a target", 0)
     end
   end
-  -- A status tick comes from no ability row, so a named ability never
-  -- matches it.
-  if on == Defs.ON_DOT and g.ability > 0 then error("a status tick has no ability to match", 0) end
+  -- A status tick, a hit taken, a wave start and an expiry come from no
+  -- ability row: no ability or ability tag to match, never an echo, and
+  -- nothing to echo or repeat.
+  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
+  if rowless and (g.ability > 0 or g.tag > 0) then error("this event has no ability to match", 0) end
   if g.school > 0 and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
     error("a school filter differs from its ability's", 0)
   end
   if g.school > 0 and on == Defs.ON_DOT and g.status > 0 and spec.statuses[g.status].school ~= g.school then
     error("a school filter differs from its status's", 0)
   end
-  -- A status tick, a hit taken, a wave start and an expiry come from no
-  -- ability row: never an echo, and nothing to echo or repeat.
-  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
   if rowless and g.onlyEcho == 1 then error("only an ability's events have echoes", 0) end
   if rowless and (e == Defs.EFF_ECHO or (e == Defs.EFF_EXTRA and g.a == 0)) then
     error("this event has no ability to repeat", 0)
