@@ -462,19 +462,45 @@ return {
       end
     end },
 
-    { "Righteous Fury judges the 2 nearest unjudged enemies within 20 of the one judged", function()
+    { "Righteous Fury judges Judgement's target and the 2 nearest unjudged within 20, under any Seal", function()
+      for _, seal in ipairs({ C_FURY, C_RIGHT }) do
+        local w = aimRun()
+        own(w, C_FURY)
+        own(w, C_RF)
+        if seal ~= C_FURY then own(w, seal) end
+        local target = park(w, K.SWARMER, 55, 0)
+        local a, b, c = park(w, K.SWARMER, 50, 0), park(w, K.SWARMER, 52, 6), park(w, K.SWARMER, 45, 0)
+        local _, first, _, _, _, shots = fire(w, JUDGEMENT)
+        eq(first, target, "Judgement on the farthest")
+        eq(shots[RF_MARK], 1, "Righteous Fury once")
+        eq(statusOf(w, target, JUDGED), 1, "the target")
+        eq(statusOf(w, a, JUDGED), 1, "the nearest")
+        eq(statusOf(w, b, JUDGED), 1, "the second nearest")
+        eq(statusOf(w, c, JUDGED), 0, "not a third")
+        eq(w.ent.slowBp[a], 5000, "slowed 50%")
+        local _, ends = statusOf(w, a, JUDGED)
+        eq(ends - w.tick, 160, "for 8 s")
+      end
+      -- An enemy judged already is passed over for the next one.
+      local p = aimRun()
+      own(p, C_FURY)
+      own(p, C_RF)
+      local t2 = park(p, K.SWARMER, 55, 0)
+      local a2, b2, c2 = park(p, K.SWARMER, 50, 0), park(p, K.SWARMER, 52, 6), park(p, K.SWARMER, 45, 0)
+      fire(p, JUDGEMENT)
+      eq(statusOf(p, c2, JUDGED), 0, "not yet")
+      fire(p, JUDGEMENT)
+      eq(statusOf(p, c2, JUDGED), 1, "the third nearest, as the first two are judged")
+      -- A target the judgement kills still had its neighbours judged.
       local w = aimRun()
       own(w, C_FURY)
       own(w, C_RF)
       local target = park(w, K.SWARMER, 55, 0)
-      local a, b, c = park(w, K.SWARMER, 50, 0), park(w, K.SWARMER, 52, 6), park(w, K.SWARMER, 45, 0)
-      local _, first, _, _, _, shots = fire(w, JUDGEMENT)
-      eq(first, target, "Judgement on the farthest")
-      eq(shots[RF_MARK], 1, "Righteous Fury once")
-      eq(statusOf(w, target, JUDGED), 1, "the target")
-      eq(statusOf(w, a, JUDGED), 1, "the nearest")
-      eq(statusOf(w, b, JUDGED), 1, "the second nearest")
-      eq(statusOf(w, c, JUDGED), 0, "not a third")
+      w.ent.hp[target] = 1
+      local a = park(w, K.SWARMER, 50, 0)
+      fire(w, JUDGEMENT)
+      check(not w.ent.alive[target], "the judgement killed its target")
+      eq(statusOf(w, a, JUDGED), 1, "its neighbour judged")
     end },
 
     { "Fury Burst: the Fury shield's break deals 400% within 28", function()
@@ -1043,6 +1069,163 @@ return {
       end
     end },
 
+    { "every card's kind, family, rarity, gate and icon, and every node's place in the tree", function()
+      local c = ns.Content.sets.PALADIN
+      local S, Tl = D.CARD_SPELL, D.CARD_TALENT
+      -- id, kind, family, rarity, starter, needsCard, node, maxPicks, maxRank, icon.
+      local CARDS = {
+        { C_STRIKE, S, 0, 1, 0, 0, 0, 1, 0, 626003 },
+        { C_RIGHT, S, 0, 1, 0, 0, 0, 1, 4, 132325 },
+        { C_SHOCK, S, 1, 1, 1, 0, 0, 1, 0, 135972 },
+        { C_VIGIL, S, 1, 2, 0, C_SHOCK, 0, 1, 0, 236256 },
+        { C_EXORCISM, S, 1, 1, 0, 0, 0, 1, 0, 135903 },
+        { C_WISDOM, S, 0, 1, 0, 0, 0, 1, 4, 135960 },
+        { C_HOLY_POWER, Tl, 1, 1, 0, 0, 0, 2, 0, 135938 },
+        { C_ILLUMINATION, Tl, 1, 2, 0, C_SHOCK, 0, 1, 0, 135913 },
+        { C_FAVOR, Tl, 1, 3, 0, C_SHOCK, 0, 1, 0, 135915 },
+        { C_INFUSION, Tl, 1, 2, 0, C_EXORCISM, 0, 1, 0, 236254 },
+        { C_PURIFYING, Tl, 1, 2, 0, C_EXORCISM, 0, 1, 0, 135950 },
+        { C_PRECISION, Tl, 1, 1, 0, 0, 0, 1, 0, 135918 },
+        { C_GLIMMER, Tl, 1, 3, 0, C_SHOCK, 2, 1, 0, 1360764 },
+        { C_FURY, S, 2, 1, 1, 0, 0, 1, 4, 135957 },
+        { C_CONSEC, S, 2, 1, 0, 0, 0, 1, 0, 135926 },
+        { C_HSHIELD, S, 2, 2, 0, 0, 0, 1, 0, 135880 },
+        { C_RET_AURA, S, 2, 1, 0, 0, 0, 1, 0, 135873 },
+        { C_HOTR, S, 2, 2, 0, 0, 0, 1, 0, 236253 },
+        { C_FURY_BURST, Tl, 2, 2, 0, C_FURY, 0, 1, 0, 135960 },
+        { C_RF, Tl, 2, 1, 0, C_FURY, 0, 1, 0, 135962 },
+        { C_RECKONING, Tl, 2, 2, 0, 0, 0, 1, 0, 135882 },
+        { C_SACRED_DUTY, Tl, 2, 1, 0, C_FURY, 0, 2, 0, 135896 },
+        { C_REFLECTED, Tl, 2, 1, 0, 0, 0, 1, 0, 135904 },
+        { C_AVENGERS, S, 2, 3, 0, 0, 7, 1, 0, 135874 },
+        { C_COMMAND, S, 3, 1, 1, 0, 0, 1, 4, 132347 },
+        { C_CRUSADER, S, 0, 1, 0, 0, 0, 1, 4, 135924 },
+        { C_JUSTICE, S, 0, 1, 0, 0, 0, 1, 4, 135971 },
+        { C_HOW, S, 3, 2, 0, 0, 0, 1, 0, 132326 },
+        { C_STORM, S, 3, 2, 0, 0, 0, 1, 0, 236250 },
+        { C_IMP_JUDGE, Tl, 3, 1, 0, 0, 0, 2, 0, 135959 },
+        { C_SWIFT, Tl, 3, 1, 0, 0, 0, 1, 0, 236258 },
+        { C_ARBITER, Tl, 3, 1, 0, 0, 0, 1, 0, 135278 },
+        { C_VENGEANCE, Tl, 3, 2, 0, 0, 0, 1, 0, 132275 },
+        { C_CONVICTION, Tl, 3, 1, 0, 0, 0, 3, 0, 135957 },
+        { C_TWIST, Tl, 3, 3, 0, 0, 12, 1, 0, 135878 },
+      }
+      eq(#c.cards - #ns.Content.shared.cards, #CARDS, "every Paladin card is in the table")
+      for _, row in ipairs(CARDS) do
+        local e
+        for _, x in ipairs(c.cards) do
+          if x.id == row[1] then e = x end
+        end
+        local got = { e.id, e.kind, e.family or 0, e.rarity or 1, e.starter or 0, e.needsCard or 0, e.node or 0,
+          e.maxPicks or 1, e.maxRank or 0, e.icon }
+        for k = 2, #row do eq(got[k], row[k], "card " .. row[1] .. " field " .. k) end
+      end
+      -- id, branch, cost, after, icon; the ultimates and the placeable.
+      local TREE = {
+        { 1, 1, 1, {}, 135902 }, { 2, 1, 2, { 1 }, 1360764 }, { 3, 1, 2, { 2 }, 236256 },
+        { 4, 1, 3, { 3 }, 135902 }, { 5, 1, 3, { 4 }, 135127 },
+        { 6, 2, 1, {}, 236264 }, { 7, 2, 2, { 6 }, 135874 }, { 8, 2, 2, { 7 }, 236264 },
+        { 9, 2, 3, { 8 }, 135926 }, { 10, 2, 3, { 9 }, 135880 },
+        { 11, 3, 1, {}, 135875 }, { 12, 3, 2, { 11 }, 135878 }, { 13, 3, 2, { 12 }, 236246 },
+        { 14, 3, 3, { 13 }, 135959 }, { 15, 3, 3, { 14 }, 135875 },
+        { 16, 0, 2, { 1, 6, 11 }, 135127 },
+      }
+      eq(#c.tree, #TREE, "16 nodes")
+      for i, row in ipairs(TREE) do
+        local nd = c.tree[i]
+        eq(nd.id, row[1], "node order")
+        eq(nd.branch or 0, row[2], "node " .. row[1] .. " branch")
+        eq(nd.cost, row[3], "node " .. row[1] .. " cost")
+        eq(#(nd.after or {}), #row[4], "node " .. row[1] .. " parents")
+        for k, a in ipairs(row[4]) do eq(nd.after[k], a, "node " .. row[1] .. " after") end
+        eq(nd.icon, row[5], "node " .. row[1] .. " icon")
+      end
+      eq(c.tree[1].ultimate, ULT_WRATH, "Holy Wrath")
+      eq(c.tree[6].ultimate, ULT_BULWARK, "Templar's Bulwark")
+      eq(c.tree[11].ultimate, ULT_AW, "Avenging Wrath")
+      eq(c.tree[16].placeable, 1, "Light's Hammer")
+    end },
+
+    { "the numbers and rules no face shows", function()
+      local c = ns.Content.sets.PALADIN
+      local function find(list, id)
+        for _, e in ipairs(list) do
+          if e.id == id then return e end
+        end
+        error("no entry " .. id)
+      end
+      local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function has(tags, bit) return math.floor((tags or 0) / bit) % 2 == 1 end
+      eq(c.tower.spellSlots, 5, "five spell slots")
+      eq(ab(2004).range, 80, "Light's Hammer drops within 80")
+      eq(find(c.wards, W_HAMMER).hpBp, 1000, "the hammer has 10% of the tower's health")
+      eq(ab(HOJ).range, ab(JUDGEMENT).range, "Hammer of Justice reaches as far as Judgement")
+      eq(find(c.counters, BULWARK_STORE).cap, c.tower.hp, "the Bulwark stores the base health at most")
+      eq(st(VIGIL_MARK).duration, 600, "Light's Vigil lasts 30 s")
+      eq(st(VIGIL2).duration, st(VIGIL_MARK).duration, "Twin Vigil's mark as long")
+      eq(st(GLIMMER).duration, 300, "a Glimmer lasts 15 s")
+      eq(st(HALLOWED_AMP).duration, ab(HAMMER_PULSE).cd + 1, "Hallowed Hammer's mark lasts to the next pulse")
+      eq(ab(HS_CAST).cd, bf(HS_BUFF).duration, "Holy Shield is raised again as it ends")
+      eq(bf(HS_BUFF).spendOn, D.ON_BLOCK, "a block spends a Holy Shield charge")
+      eq(bf(FAVOR_BUFF).duration, ab(FAVOR).cd, "Divine Favor waits until the next")
+      eq(bf(ART_BUFF).duration, 400, "the Art of War waits 20 s")
+      eq(bf(TWIST_BUFF).duration, 160, "Twist of Light waits 8 s")
+      eq(bf(FURY_SHIELD).duration, 600, "the Fury shield lasts 30 s from its last gain")
+      eq(bf(BULWARK_SHIELD).ultimate, 1, "the Bulwark is an ultimate")
+      eq(bf(AW_BUFF).ultimate, 1, "Avenging Wrath is an ultimate")
+      local as = ab(AVENGERS_SHIELD)
+      eq(as.jumpRange, 25, "Avenger's Shield jumps 25")
+      eq(as.vsMark, ab(RIGHTEOUS_HAMMER).vsMark, "both hammers favour the Judged")
+      eq(as.vsBp, ab(RIGHTEOUS_HAMMER).vsBp, "by as much")
+      eq(ab(ULT_WRATH).rankOf, HOLY_SHOCK, "Holy Wrath at Holy Shock's rank")
+      eq(ab(GLIMMER_BURST).rankOf, HOLY_SHOCK, "Glimmer at Holy Shock's rank")
+      eq(ab(BULWARK_BURST).rankOf, HOLY_STRIKE, "the Bulwark's burst at Holy Strike's rank")
+      eq(ab(EXORCISM).critMark, D.MARK_UNHOLY, "Exorcism: Undead and Demons")
+      eq(ab(DIVINE_STORM).tags, D.TAG_MELEE, "Divine Storm is a weapon blow")
+      local prec = card(C_PRECISION).mods[1]
+      eq(prec.tag, D.TAG_SPELL, "Divine Precision: spells only")
+      eq(prec.school, D.HOLY, "Holy ones")
+      local crus = find(c.wards, W_CRUSADER).mods
+      eq(crus[1].tag, D.TAG_SWING, "the Crusader hastes the swing")
+      eq(crus[2].tag, D.TAG_SWING, "and weakens the swing")
+      local veng = card(C_VENGEANCE).triggers[1]
+      eq(veng.on, D.ON_CRIT, "Vengeance on a crit")
+      eq(veng.ability or 0, 0, "of anything")
+      local inf = card(C_INFUSION).triggers[1]
+      eq(inf.on, D.ON_CRIT, "Infusion of Light on a crit")
+      eq(inf.ability, HOLY_SHOCK, "of Holy Shock")
+      eq(inf.tag or 0, 0, "only")
+      eq(card(C_FURY_BURST).triggers[1].buff, FURY_SHIELD, "Fury Burst: the Fury shield's break only")
+      eq(c.tree[14].mods[1].tag, ab(JUDGEMENT).tags, "Long Arm of the Law: Judgement's reach")
+      eq(c.tree[15].mods[1].tag, bf(AW_BUFF).tags, "Crusade: Avenging Wrath's duration")
+      -- The light tag that Illumination hears and Seal of Wisdom cuts is on
+      -- Holy Shock and Exorcism alone.
+      local light = card(C_ILLUMINATION).triggers[1].tag
+      local wisdom = find(c.wards, W_WISDOM).triggers
+      eq(wisdom[2].c, light, "Seal of Wisdom cuts the light tag")
+      for _, a in ipairs(c.abilities) do
+        eq(has(a.tags, light), a.id == HOLY_SHOCK or a.id == EXORCISM, "the light tag on " .. a.id)
+      end
+      -- Under Twist of Light each Seal's strike repeats as it is.
+      for _, seal in ipairs(SEALS) do
+        local base, twin = {}, {}
+        for _, t in ipairs(find(c.wards, seal.ward).triggers) do
+          if t.ability == HOLY_STRIKE then
+            if (t.buff or 0) == TWIST_BUFF then twin[#twin + 1] = t else base[#base + 1] = t end
+          end
+        end
+        eq(#twin, #base, "a twin per strike of " .. seal.card)
+        for k, t in ipairs(base) do
+          local u = twin[k]
+          check(u.effect == t.effect and u.a == t.a and u.b == t.b and u.c == t.c and u.chance == t.chance,
+            "the twin repeats strike " .. k .. " of " .. seal.card)
+        end
+      end
+    end },
+
     { "every card and node face reads its numbers from the data", function()
       local c = ns.Content.sets.PALADIN
       local function find(list, id)
@@ -1108,7 +1291,7 @@ return {
           .. pct(ab(I.RIGHTEOUS_HAMMER).vsBp) .. "% vs judged, " .. sec(ab(I.RIGHTEOUS_HAMMER).cd) .. " s",
         CARD_1314103 = pct(ab(I.FURY_NOVA).power) .. "% Holy within " .. n(ab(I.FURY_NOVA).radius)
           .. " as Fury shield breaks",
-        CARD_20468 = "+" .. n(ab(I.RF_MARK).cap) .. " foes judged near Fury's Judgement",
+        CARD_20468 = "+" .. n(ab(I.RF_MARK).cap - 1) .. " foes near Judgement's target judged",
         CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% of hits taken store a swing, max " .. n(ctr(I.RECKONING).cap),
         CARD_1224697 = "+" .. pct(mod(I.C_SACRED_DUTY)) .. "% Seal of Fury shield size",
         CARD_9799 = pct(trig(I.C_REFLECTED).b) .. "% of damage taken hits back",

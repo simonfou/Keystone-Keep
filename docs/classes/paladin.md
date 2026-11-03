@@ -26,7 +26,10 @@ heavier Judgement and execute (Retribution).
   holds it from the start and offers its Rank cards. Each Seal adds its
   effect to every Holy Strike hit and answers Judgement with its
   judgement. The six Seals share `maxRank` 4, so a change of Seal keeps
-  the slot's rank. A Seal's judgement and strike take the slot's rank.
+  the slot's rank, and a Seal's judgement and strike take that rank.
+  Every ability works under every Seal: a Seal only changes what the
+  swings and the judgements add. The draft is the only way to change
+  Seal, and a replaced Seal, Righteousness included, can be drafted back.
 - **Hammer of Justice**, the interrupt: every 300 ticks, a casting enemy
   within 60 loses its cast and is stunned for 40 ticks. A boss is never
   stunned; its cast is still cancelled.
@@ -57,9 +60,7 @@ power per rank.
 
 Three Seals belong to no family: Seal of Wisdom, Seal of the Crusader and
 Seal of Justice. Like Seal of Righteousness, they are baseline Seals every
-build can take; the family pickers of the balance tool swap Seals whenever
-one is offered, and a family Seal on another family's run would cost that
-run its own.
+build can take; each is listed below with the family it serves best.
 
 ### Holy
 
@@ -105,8 +106,10 @@ run its own.
   it; +30% on Judged enemies.
 - **Fury Burst** (Uncommon, needs Seal of Fury): when the Fury shield
   breaks, 400% Holy to every enemy within 28.
-- **Righteous Fury** (needs Seal of Fury): Fury's judgement also judges
-  and slows the 2 nearest unjudged enemies within 20 of its target.
+- **Righteous Fury** (needs Seal of Fury): as Judgement fires, before the
+  Seal's judgement lands, its target and the 2 nearest unjudged enemies
+  within 20 of it take the Judged mark and a 50% slow for 160 ticks. It
+  works under every Seal.
 - **Reckoning** (Uncommon): each hit taken has 10% to store a swing, 4 at
   most. A Holy Strike hit releases one stored swing, whose hit releases
   the next, down to the trigger depth: 3 per swing.
@@ -118,6 +121,11 @@ run its own.
   ticks at a casting enemy within 60, else a Judged one, else the nearest,
   bouncing to 2 more within 25 of each; +30% on Judged enemies, and every
   enemy hit is silenced for 60 ticks.
+
+Holy Shield, Retribution Aura, Reckoning and Reflected Light answer hits
+on the tower; Fury Burst and Sacred Duty grow the Fury shield. They are
+the class's retaliation and defence cards: the boss-alone measure leaves
+them out.
 
 ### Retribution
 
@@ -166,75 +174,131 @@ The root and 5 nodes per branch.
 | 15 | Retribution | 3 | Crusade | Avenging Wrath lasts 100 ticks longer |
 | 16 | root | 2 | Light's Hammer | the placeable, after any ultimate |
 
-## Sizing
+Improved Hammer of Justice is no node of its own: its shorter cooldown
+comes with node 7, so the Protection branch keeps five nodes.
 
-- **Powers**: the kit and the family cards at the default rank step,
-  sized for the plate tower against the shared roster: Holy Strike 100%
-  every 16 ticks, the Seals' strikes 25-30% on every hit (Command 70% on
-  35%), the judgements 300% (Command 500%) every 120 ticks, Holy Shock
-  250% every 160, Exorcism 400% every 300, Hammer of the Righteous 150%
-  on up to 4, Hammer of Wrath 300%, Divine Storm 120%.
-- **Measured** (`tools/balance.lua`, 30 seeds, keystone 1;
-  `tools/bossalone.lua`): the greedy picker wins 90% of seeds, Holy 93%,
-  Protection 83% and Retribution 73%, while an always-Skip run falls at
-  wave 13. Alone against the boss, each family's margin is 1.84 (Holy),
-  2.47 (Protection) and 1.67 (Retribution), and its median time 1.12,
-  1.91 and 1.18 times the reference: Protection kills slowly behind the
-  most durable tower. The boss-alone build drops the tree, so the
+## Balance
+
+Measured with `tools/balance.lua` (no tree nodes; 60 seeds at keystone
+1, 40 at keystone 5) and `tools/bossalone.lua` (5 seeds):
+
+| Picker | Keystone 1 | Keystone 5 (40 seeds) |
+| --- | --- | --- |
+| greedy | 95% | 3%, wave 12.8 |
+| holy | 97% | 0%, wave 13.0 |
+| protection | 85% | 23%, wave 16.4 |
+| retribution | 82% | 0%, wave 13.5 |
+| always Skip | 0%, dies at wave 13.1 | 0%, wave 10.1 |
+
+- The greedy picker takes the first starter in card order, Holy Shock, so
+  its runs are Holy runs with a wider mix of cards. Each family picker
+  wins 82% or more on its own, so the greedy win does not rest on that
+  order.
+- The always-Skip run gets further than the mail towers' (wave 13 of 20):
+  the kit alone, Holy Strike with Seal of Righteousness and Judgement on
+  the plate tower, holds the early waves, and it falls well before the
+  boss. Weakening the kit costs the drafted families more than it costs
+  the always-Skip run.
+- Boss alone, against the real tower: margins 1.84 (Holy), 2.47
+  (Protection) and 1.67 (Retribution), median 1.84; times x1.12, x1.91
+  and x1.18 the reference. Protection kills slowly behind the most
+  durable tower: its damage is Consecration, Hammer of the Righteous and
+  the Fury judgement, and its retaliation cards stay out of the measure.
+  No family needed a scaler, so the prepared ones (Protection: the Judged
+  bonus extends to Holy Strike; Retribution: the Art of War as a family
+  card) are not applied. The boss-alone build drops the tree, so the
   ultimates, Light's Hammer and the tree-gated cards are not in those
   figures.
-- The always-Skip run gets further than the mail towers' (wave 13): the
-  kit alone, Holy Strike with Seal of Righteousness and Judgement on the
-  plate tower, holds the early waves. Weakening it costs the drafted
-  families more than it costs the always-Skip run.
 - The tower's health and Armor carry the class: most of its damage lands
   at the ring, so it takes the melee pack's hits that a ranged tower
   kills on the way in.
+- The tick at 500 entities takes 0.71 to 0.75 ms headless, 1.7 times the
+  Shaman's.
 
-## Departures and approximations
+## Simplifications
 
-- **Judgement** fires every 120 ticks (6 s) rather than 8 s, and aims at a
-  casting enemy, then an enemy at range, then the farthest: Holy Strike
-  covers the ring, so Judgement is the answer to what stays out of it.
-- **Holy Shock** fires every 160 ticks (8 s), and seeks an enemy at range
-  before a nearer one.
-- **Seals** follow the slot-card rule: one at a time, sharing `maxRank` 4.
-  Seal of Wisdom, Seal of the Crusader and Seal of Justice have no family.
-- **Seal of Command**: 35% of hits, with a 500% judgement; **Seal of the
-  Crusader**: -20% swing damage; **Improved Judgement**: +25% speed per
-  pick; **Swift Judgement**: every third swing; **Vengeance**: 600 ticks
-  (the Forever text).
-- **Hammer of Justice** is the class's interrupt: it takes a casting
-  enemy, any kind, and stuns it 40 ticks.
-- **Holy Wrath** stuns every enemy for 40 ticks, not only Undead and
-  Demons, and deals double to Undead and Demons.
-- **Wrath of the Light** makes Holy Shock ready instead of marking
-  enemies: Holy Wrath kills most of what it hits, so marks put after it
-  found no target.
-- **Templar's Bulwark**: Templar's Oath scales the shield and the 300%,
-  not the absorbed part, which the burst adds as flat damage before Armor.
-- **Holy Bastion**: +50% Holy Shield damage.
-- **Blessed Ground**: +20% Light's Hammer radius, and Consecration within
-  34.
+- **Hammer of Justice** stuns any casting enemy, an elite too, for 40
+  ticks: control has no per-kind duration.
+- **Holy Wrath** hits and stuns every enemy for 40 ticks, and deals double
+  to Undead and Demons, which are stunned no longer than the rest.
+- **Wrath of the Light** makes Holy Shock ready instead of putting Light's
+  Vigil on the 3 strongest survivors: Holy Wrath kills most of what it
+  hits, and the boss already carries a mark, so the marks found no target.
+- **Templar's Bulwark**: damage cards and Templar's Oath scale the 300% of
+  Holy Strike, not the absorbed part, which the burst adds as flat damage
+  before Armor. Defence never feeds damage from outside the class.
+- **Holy Bastion**: +50% Holy Shield damage, not 6 charges.
+- **Blessed Ground**: Consecration within 34 and Light's Hammer 20% wider.
 - **Sacred Arbiter** doubles the durations of Judgement's statuses, slows
-  and stuns.
+  and stuns instead of renewing them on each Holy Strike.
 - **Twist of Light** applies the Seal's strike twice on one swing after
-  each Judgement; Seal of the Crusader has no strike, so it gains nothing.
+  each Judgement; there is no book of past Seals to twist between. Seal of
+  the Crusader has no strike, so it gains nothing.
 - **Reckoning** releases 3 stored swings per Holy Strike hit (the trigger
   depth), the rest on the next.
+- **Consecration** is a pulse around the tower, and its "first 4 enemies
+  take double" a second pulse on the 4 nearest every 160 ticks.
+- **Divine Storm** deals damage only, with no heal.
+- **Righteous Fury** takes the 2 unjudged enemies nearest the judged one.
+- **Glimmer of Light**'s "3 Glimmered enemies" is the burst's cap of the
+  3 nearest Glimmered ones; Glimmers last 300 ticks.
 - **Retribution Aura** answers melee hits only; **Reflected Light** every
-  hit.
-- Implementation defaults: **Consecration** as two areas (every 20 ticks
-  around the tower, every 160 on the 4 nearest), **Holy Shield** raised
-  once an enemy stands within 20, **Divine Favor** every 400 ticks,
-  **Light's Hammer**'s 1200-tick cooldown and range 80, Glimmer of Light's
-  300-tick Glimmer and 100 radius, Hammer of the Righteous's splash of 12.
-- **Light's Hammer**, **Glimmer of Light**, **Avenger's Shield**, the **Art
-  of War**, **Avenging Wrath**, **Divine Storm**, **Hammer of the
-  Righteous**, **Templar's Bulwark** and **Light's Vigil** have no 1.x
-  counterpart and come from later expansions or Season of Discovery runes.
-  **Exorcism** hitting any enemy, **Infusion of Light** and **Purifying
-  Power** follow the rune versions.
+  hit, melee and ranged, at 15% of its damage.
+
+## Departures from the design's numbers
+
+Each one is measured (see Balance); the design's number comes first.
+
+- **Judgement** every 160 ticks at a casting enemy, else the farthest;
+  here every 120, and it seeks an enemy at range before the farthest:
+  Holy Strike covers the ring, so Judgement is the answer to what stays
+  out of it. As designed, the Protection and Retribution pickers won 27%
+  and 0% of 30 seeds, falling to the archers; seeking ranged enemies at
+  160 raised them to 53% and 43%.
+- **Holy Shock** every 100 ticks, here 160, with Light's Vigil's reset on
+  top, and closer to the 1.x spell's long cooldown: at 100 the Holy picker
+  won every seed and its boss-alone margin rose to 2.06, while the other
+  families stayed where they were.
+- **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
+  500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
+  Judgement** every fifth swing, here every third. At the design's numbers
+  the Retribution picker won 50% of 60 seeds and its boss-alone margin was
+  1.16.
+- **Improved Judgement** -20 ticks per pick, here +25% speed per pick (96
+  and 80 ticks): no modifier cuts a cooldown by a fixed amount.
+- **Vengeance** lasts 600 ticks, Forever's duration, where the design
+  gave none.
+
+## Implementation defaults
+
+Numbers the design leaves open: Exorcism every 300 ticks; Hammer of the
+Righteous every 120 ticks within 60, its splash 12; Avenger's Shield
+every 300 ticks, 3 targets, jumps of 25; Divine Storm every 200 ticks
+within 24; Holy Shield every 200 ticks once an enemy stands within 20;
+Divine Favor every 400 ticks; Light's Hammer within 80; the Wisdom,
+Crusader and Justice judgements 300%. Seal of Wisdom's "Holy cooldowns"
+are Holy Shock and Exorcism.
+
+## Sources
+
+- **Forever's own kit**: Holy Strike, Seal of Fury and its Improved Seal
+  of Fury (Fury Burst), Light's Vigil, Templar's Bulwark, Hammer of the
+  Righteous, Divine Precision, Infusion of Light, Purifying Power, Sacred
+  Duty, Swift Judgement, Sacred Arbiter and Twist of Light are Forever
+  spells and talents, beside the
+  1.x Seals, Judgement, Hammer of Justice, Holy Shock, Exorcism,
+  Consecration, Holy Shield, Retribution Aura, Reckoning, Vengeance,
+  Conviction, Holy Power, Illumination, Divine Favor, Holy Wrath and
+  Hammer of Wrath. Many of them take a new effect here: the 1.x spell
+  heals, restores mana or raises threat, where a tower needs damage.
+- **Rune rows in the client data**: Avenging Wrath and Divine Storm, and
+  the rune version of Exorcism, which hits any enemy and always crits
+  Undead and Demons (the learned 1.x Exorcism hits only those).
+- **From later expansions**: Light's Hammer (the placeable), Glimmer of
+  Light, Avenger's Shield and the Art of War have no 1.x or Forever
+  counterpart. Each fills a part the 1.x kit has no spell for: a ground
+  spell to place, a Holy echo, a bouncing ranged interrupt for the
+  Protection branch, and Retribution's free execute.
 
 ## Statuses on one enemy
 

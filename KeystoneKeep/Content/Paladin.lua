@@ -192,8 +192,9 @@ Content.paladin = {
       sel = { CASTING_FIRST, JUDGED_FIRST, NEAREST } },
     { id = FURY_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 28, school = D.HOLY, tags = SPELL,
       power = 40000 },
-    -- Righteous Fury: the 2 nearest unjudged enemies around the one judged.
-    { id = RF_MARK, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 2, origin = D.ORIGIN_TARGET,
+    -- Righteous Fury: Judgement's target and the 2 nearest unjudged
+    -- enemies around it, before the Seal's judgement lands.
+    { id = RF_MARK, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 3, origin = D.ORIGIN_TARGET,
       school = D.HOLY, tags = JUDGE, power = 0, status = JUDGED, slowBp = 5000, slowTicks = 160,
       sel = { { filter = D.F_LACKS, param = JUDGED } } },
 
@@ -314,7 +315,7 @@ Content.paladin = {
       abilities = { FURY_NOVA },
       triggers = { { on = D.ON_BREAK, buff = FURY_SHIELD, effect = D.EFF_EXTRA, a = FURY_NOVA, b = 1, c = 10000 } } },
     { id = 20468, kind = T, family = PROTECTION, icon = 135962, needsCard = C_FURY, abilities = { RF_MARK },
-      triggers = { { on = D.ON_CAST, ability = JUDGE_FURY, effect = D.EFF_EXTRA, a = RF_MARK, b = 1, c = 10000 } } },
+      triggers = { { on = D.ON_CAST, ability = JUDGEMENT, effect = D.EFF_EXTRA, a = RF_MARK, b = 1, c = 10000 } } },
     -- Up to 4 stored swings. A Holy Strike hit releases one, whose hit
     -- releases the next, down to the trigger depth: 3 per swing.
     { id = 20177, kind = T, family = PROTECTION, rarity = UNCOMMON, icon = 135882,
