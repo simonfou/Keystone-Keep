@@ -1,9 +1,1183 @@
 -- The Paladin's tests: options for the generic class tests, and its own
--- tests. See docs/classes.md.
+-- tests. See docs/classes.md and docs/classes/paladin.md.
 
 local T = ...
+local ns, Sim, D = T.ns, T.Sim, T.D
+local check, eq, own = T.check, T.eq, T.own
+local World, Abil, Buff = Sim.World, Sim.Abil, Sim.Buff
+local BP = D.BP
+
+-- Ids the tests read, from Content/Paladin.lua.
+local JUDGEMENT, HOLY_STRIKE, HOJ, HAMMER_PULSE = 2001, 2002, 2003, 2005
+local ULT_WRATH, ULT_BULWARK, BULWARK_BURST, ULT_AW, TWIN_VIGIL, HALLOWED_PULSE = 2006, 2007, 2008, 2009, 2010, 2012
+local JUDGE_RIGHT, RIGHT_HIT, JUDGE_FURY, FURY_HIT, JUDGE_COMMAND = 2020, 2021, 2022, 2023, 2024
+local COMMAND_HIT, JUDGE_CRUSADER, JUDGE_JUSTICE, JUSTICE_STUN, JUDGE_WISDOM = 2025, 2026, 2027, 2028, 2029
+local HOLY_SHOCK, LIGHTS_VIGIL, EXORCISM, FAVOR, GLIMMER_BURST = 2040, 2041, 2042, 2043, 2044
+local CONSECRATION, CONSEC_FIRST, HS_CAST, HS_HIT, RET_AURA_HIT = 2060, 2061, 2062, 2063, 2064
+local RIGHTEOUS_HAMMER, AVENGERS_SHIELD, FURY_NOVA, RF_MARK = 2065, 2066, 2067, 2068
+local HAMMER_OF_WRATH, DIVINE_STORM = 2080, 2081
+local VIGIL_MARK, VIGIL2, GLIMMER, JUDGED, CRUSADER_AMP, HALLOWED_AMP = 2400, 2401, 2403, 2404, 2405, 2406
+local FURY_SHIELD, FAVOR_BUFF, HS_BUFF, BULWARK_SHIELD, AW_BUFF = 2450, 2451, 2452, 2453, 2454
+local ART_BUFF, VENGEANCE_BUFF, TWIST_BUFF = 2455, 2456, 2457
+local SWIFT, RECKONING, BULWARK_STORE = 2500, 2501, 2502
+local W_HAMMER, W_RIGHT, W_FURY, W_COMMAND, W_CRUSADER, W_JUSTICE, W_WISDOM = 2600, 2601, 2602, 2603, 2604, 2605, 2606
+local C_STRIKE, C_RIGHT, C_SHOCK, C_VIGIL, C_EXORCISM, C_WISDOM = 679, 21084, 1311606, 1310911, 879, 20166
+local C_HOLY_POWER, C_ILLUMINATION, C_FAVOR, C_INFUSION, C_PURIFYING, C_PRECISION, C_GLIMMER =
+  5923, 20210, 20216, 426065, 429144, 1310904, 287268
+local C_FURY, C_CONSEC, C_HSHIELD, C_RET_AURA, C_HOTR, C_FURY_BURST, C_RF = 1311649, 26573, 20925, 7294, 407632,
+  1314103, 20468
+local C_RECKONING, C_SACRED_DUTY, C_REFLECTED, C_AVENGERS = 20177, 1224697, 9799, 31935
+local C_COMMAND, C_CRUSADER, C_JUSTICE, C_HOW, C_STORM, C_IMP_JUDGE = 20375, 21082, 20164, 24275, 407778, 25956
+local C_SWIFT, C_ARBITER, C_VENGEANCE, C_CONVICTION, C_TWIST = 1310994, 1311087, 20049, 20117, 1310735
+
+-- The same ids, for the faces test.
+local I = {
+  JUDGEMENT = JUDGEMENT,
+  HOLY_STRIKE = HOLY_STRIKE,
+  HOJ = HOJ,
+  HAMMER_PULSE = HAMMER_PULSE,
+  ULT_WRATH = ULT_WRATH,
+  BULWARK_BURST = BULWARK_BURST,
+  JUDGE_RIGHT = JUDGE_RIGHT,
+  RIGHT_HIT = RIGHT_HIT,
+  JUDGE_FURY = JUDGE_FURY,
+  FURY_HIT = FURY_HIT,
+  JUDGE_COMMAND = JUDGE_COMMAND,
+  COMMAND_HIT = COMMAND_HIT,
+  JUDGE_CRUSADER = JUDGE_CRUSADER,
+  JUDGE_JUSTICE = JUDGE_JUSTICE,
+  JUSTICE_STUN = JUSTICE_STUN,
+  JUDGE_WISDOM = JUDGE_WISDOM,
+  HOLY_SHOCK = HOLY_SHOCK,
+  LIGHTS_VIGIL = LIGHTS_VIGIL,
+  EXORCISM = EXORCISM,
+  FAVOR = FAVOR,
+  GLIMMER_BURST = GLIMMER_BURST,
+  CONSECRATION = CONSECRATION,
+  CONSEC_FIRST = CONSEC_FIRST,
+  HS_HIT = HS_HIT,
+  RET_AURA_HIT = RET_AURA_HIT,
+  RIGHTEOUS_HAMMER = RIGHTEOUS_HAMMER,
+  AVENGERS_SHIELD = AVENGERS_SHIELD,
+  FURY_NOVA = FURY_NOVA,
+  RF_MARK = RF_MARK,
+  HAMMER_OF_WRATH = HAMMER_OF_WRATH,
+  DIVINE_STORM = DIVINE_STORM,
+  JUDGED = JUDGED,
+  CRUSADER_AMP = CRUSADER_AMP,
+  HALLOWED_AMP = HALLOWED_AMP,
+  FURY_SHIELD = FURY_SHIELD,
+  FAVOR_BUFF = FAVOR_BUFF,
+  HS_BUFF = HS_BUFF,
+  BULWARK_SHIELD = BULWARK_SHIELD,
+  AW_BUFF = AW_BUFF,
+  VENGEANCE_BUFF = VENGEANCE_BUFF,
+  SWIFT = SWIFT,
+  RECKONING = RECKONING,
+  W_HAMMER = W_HAMMER,
+  W_COMMAND = W_COMMAND,
+  W_CRUSADER = W_CRUSADER,
+  W_JUSTICE = W_JUSTICE,
+  W_WISDOM = W_WISDOM,
+  C_HOLY_POWER = C_HOLY_POWER,
+  C_ILLUMINATION = C_ILLUMINATION,
+  C_INFUSION = C_INFUSION,
+  C_PURIFYING = C_PURIFYING,
+  C_PRECISION = C_PRECISION,
+  C_RECKONING = C_RECKONING,
+  C_SACRED_DUTY = C_SACRED_DUTY,
+  C_REFLECTED = C_REFLECTED,
+  C_IMP_JUDGE = C_IMP_JUDGE,
+  C_ARBITER = C_ARBITER,
+  C_CONVICTION = C_CONVICTION,
+}
+
+-- The six Seals: card, ward and judgement.
+local SEALS = {
+  { card = C_RIGHT, ward = W_RIGHT, judge = JUDGE_RIGHT },
+  { card = C_FURY, ward = W_FURY, judge = JUDGE_FURY },
+  { card = C_COMMAND, ward = W_COMMAND, judge = JUDGE_COMMAND },
+  { card = C_CRUSADER, ward = W_CRUSADER, judge = JUDGE_CRUSADER },
+  { card = C_JUSTICE, ward = W_JUSTICE, judge = JUDGE_JUSTICE },
+  { card = C_WISDOM, ward = W_WISDOM, judge = JUDGE_WISDOM },
+}
+
+-- The Paladin on a tower that does not fall, with the given waves (the
+-- tough waves by default) and every enemy's health times hpX.
+local function content(waves, hpX)
+  local c = T.deepCopy(ns.Content.sets.PALADIN)
+  c.tower.hp = 2000000
+  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
+  c.waves = T.deepCopy(waves or T.TOUGH_WAVES)
+  for _, e in ipairs(c.enemies) do e.hp = e.hp * (hpX or 1) end
+  return c
+end
+
+local K = ns.Content.shared.kinds
+-- A steady pack of hardy swarmers and two casters, then the boss's wave.
+local PACK = {
+  { at = 0, groups = {
+    { enemy = K.SWARMER, count = 12, every = 10, delay = 0 },
+    { enemy = K.CASTER, count = 2, every = 40, delay = 20 },
+  } },
+  { at = 1500, groups = { { enemy = K.BOSS, count = 1, every = 1, delay = 0 } } },
+}
+ns.Content.sets.PALADIN_CASE = content(PACK, 1000)
+
+local function bits(ids)
+  local n = 0
+  for _, id in ipairs(ids) do n = n + 2 ^ (id - 1) end
+  return n
+end
+
+local function newRun(nodes, ult)
+  return Sim.newRun({ seed = 11, keystone = 1, class = "PALADIN_CASE", nodes = bits(nodes or {}), ult = ult or 0 })
+end
+
+-- Steps w until tick limit, skipping every draft and calling each(w)
+-- before every step; on(kind, a, b, x, y, v, tick) hears every event.
+local function run(w, limit, on, each)
+  while w.status == "running" and w.tick < limit do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    if each then each(w) end
+    local tick = w.tick
+    Sim.step(w)
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      if on then on(kind, a, b, x, y, v, tick) end
+    end)
+  end
+end
+
+-- The ticks at which ability id fired (shot and area events), in order.
+local function firings(w, limit, id, each)
+  local out = {}
+  run(w, limit, function(kind, a, b, x, y, v, tick)
+    if (kind == "shot" and v == id) or (kind == "area" and b == id) then
+      if out[#out] ~= tick then out[#out + 1] = tick end
+    end
+  end, each)
+  return out
+end
+
+-- The Paladin on a tower that does not fall, never dodges and has no
+-- crit chance, with no wave before tick 100000: the tests park the enemies they
+-- need and fire rows by hand.
+local AIM = content({ { at = 100000, groups = { { enemy = K.SWARMER, count = 1, every = 1, delay = 0 } } } }, 1000)
+AIM.tower.mods = { { stat = D.M_CRIT, value = -D.BASE_CRIT } }
+ns.Content.sets.PALADIN_AIM = AIM
+-- The same with every hit a crit, and on the plate tower's health.
+local SURE = T.deepCopy(AIM)
+SURE.tower.mods = { { stat = D.M_CRIT, value = 9500 } }
+ns.Content.sets.PALADIN_SURE = SURE
+local PLATE = T.deepCopy(AIM)
+PLATE.tower.hp = ns.Content.sets.PALADIN.tower.hp
+ns.Content.sets.PALADIN_PLATE = PLATE
+
+local function aimRun(nodes, ult, class)
+  return Sim.newRun({ seed = 11, keystone = 1, class = class or "PALADIN_AIM", nodes = bits(nodes or {}), ult = ult or 0 })
+end
+
+-- Spawns an enemy of content kind standing still at (x, y) arena units.
+local function park(w, kind, x, y)
+  local e = 0
+  for i = 1, w.spec.enemyN do
+    if w.spec.enemies[i].kind == kind then e = i end
+  end
+  local s = World.spawnEnemy(w, e, 0)
+  w.ent.x[s], w.ent.y[s] = x * World.SUB, y * World.SUB
+  w.ent.dist[s], w.ent.speed[s] = 0, 0
+  w.grid.stale = true
+  return s
+end
+
+-- The live row of ability id, whoever owns it (the tower or the Seal).
+local function rowOf(w, id)
+  return Sim.Trigger.rowOf(w, w.spec.abilityIndex[id])
+end
+
+-- Fires the live row of ability id by hand. Returns whether it fired,
+-- its first target, by enemy slot the hits it dealt, their damage and
+-- their crits, and by ability id the shots and areas it and its triggers
+-- fired.
+local function fire(w, id)
+  Sim.drainEvents(w, function() end)
+  local fired, first = Abil.fire(w, rowOf(w, id))
+  local byId, n, dmg, crit, shots = {}, {}, {}, {}, {}
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" then
+      local h = byId[b] or { 0, 0, 0 }
+      h[1], h[2], h[3] = h[1] + 1, h[2] + math.floor(v / 2), h[3] + v % 2
+      byId[b] = h
+    elseif kind == "shot" then
+      shots[v] = (shots[v] or 0) + 1
+    elseif kind == "area" then
+      shots[b] = (shots[b] or 0) + 1
+    end
+  end)
+  for s = 1, w.ent.count do
+    local h = byId[w.ent.id[s]]
+    if w.ent.team[s] == World.TEAM_ENEMY and h then n[s], dmg[s], crit[s] = h[1], h[2], h[3] end
+  end
+  return fired, first, n, dmg, crit, shots
+end
+
+-- Puts the row of ability id on a long cooldown.
+local function hold(w, id)
+  local r = rowOf(w, id)
+  if r > 0 then w.abl.acc[r] = 1000 * BP end
+end
+
+local function cooldown(w, id) return w.abl.acc[rowOf(w, id)] end
+
+local function valid(w, id, rank)
+  local n = w.draft.n
+  if n == 0 then w.draft.n = 1 end
+  local ok = Sim.Draft.valid(w, w.spec.cardIndex[id], rank or 0)
+  w.draft.n = n
+  return ok
+end
+
+-- The row of buff id, or 0 when it is not up.
+local function bufRow(w, id)
+  local b = w.spec.buffIndex[id]
+  for r = 1, World.BUF_MAX do
+    if w.buf.state[r] ~= 0 and w.buf.spec[r] == b then return r end
+  end
+  return 0
+end
+
+-- The stacks of status id on slot s (1 for a status that does not stack),
+-- 0 when it lacks it; and the tick it ends.
+local function statusOf(w, s, id)
+  local base = (s - 1) * World.STATUS_SLOTS
+  for k = base + 1, base + World.STATUS_SLOTS do
+    local p = w.st.spec[k]
+    if p > 0 and w.spec.statuses[p].id == id then
+      if w.spec.statuses[p].stackCap > 1 then return w.st.stacks[k], w.st.endAt[k] end
+      return 1, w.st.endAt[k]
+    end
+  end
+  return 0, 0
+end
+
+-- The id of the ward that holds the Seal slot, 0 when it is empty.
+local function sealOf(w)
+  local p = w.elem.spec[D.EARTH]
+  if p == 0 then return 0 end
+  return w.spec.wards[p].id
+end
+
+local function counter(w, id) return w.ctr.value[w.spec.counterIndex[id]] end
+
+local ALL = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
 
 return {
-  options = {},
-  tests = {},
+  options = {
+    -- The enemies on the board at tick 300 live through the rest of the
+    -- run, so that it stands to its end with every card.
+    step = function(w)
+      if w.tick == 300 then
+        local ent = w.ent
+        for i = 1, ent.orderN do
+          local s = ent.order[i]
+          if ent.alive[s] and ent.team[s] == T.Sim.World.TEAM_ENEMY then ent.hp[s], ent.maxHp[s] = 1000000, 1000000 end
+        end
+      end
+    end,
+    -- Node-owned: the tough runs own only their ultimate's node. The
+    -- class tests cover them.
+    untouched = {
+      ["status:2401"] = "Twin Vigil's mark (node 3)",
+      ["status:2406"] = "Hallowed Hammer's mark (node 5)",
+      ["buff:2455"] = "the Art of War (node 13)",
+    },
+    -- Holy Shield, Retribution Aura, Reckoning, Reflected Light, Fury
+    -- Burst and Sacred Duty answer hits on the tower (retaliation) or
+    -- keep it standing (defence).
+    support = { C_HSHIELD, C_RET_AURA, C_RECKONING, C_REFLECTED, C_FURY_BURST, C_SACRED_DUTY },
+    families = { "holy", "protection", "retribution" },
+  },
+  tests = {
+    { "the plate tower: 1300 health, Armor 60, 5% dodge; Seal of Righteousness holds the Seal slot", function()
+      local c = ns.Content.sets.PALADIN
+      eq(c.tower.hp, 1300, "health")
+      eq(c.tower.armor, 60, "Armor")
+      eq(#c.tower.mods, 1, "one tower modifier")
+      eq(c.tower.mods[1].stat, D.M_DODGE, "dodge")
+      eq(c.tower.mods[1].value, 500, "5%")
+      local w = newRun()
+      eq(sealOf(w), W_RIGHT, "the starting Seal")
+      check(T.ownedRow(w, JUDGEMENT, w.towerSlot) > 0 and T.ownedRow(w, HOLY_STRIKE, w.towerSlot) > 0
+        and T.ownedRow(w, HOJ, w.towerSlot) > 0, "the kit")
+    end },
+
+    { "the six Seals share the Seal slot and rank 4; a new Seal keeps the rank", function()
+      local c = ns.Content.sets.PALADIN
+      for _, seal in ipairs(SEALS) do
+        local card
+        for _, e in ipairs(c.cards) do
+          if e.id == seal.card then card = e end
+        end
+        eq(card.ward, seal.ward, "the ward of " .. seal.card)
+        eq(card.maxRank, 4, "the rank cap of " .. seal.card)
+        eq(card.family == nil and card.starter == nil, seal.card ~= C_FURY and seal.card ~= C_COMMAND,
+          "a baseline Seal has no family: " .. seal.card)
+        for _, wd in ipairs(c.wards) do
+          if wd.id == seal.ward then eq(wd.elem, D.EARTH, "the Seal slot of " .. seal.card) end
+        end
+      end
+      local w = newRun()
+      own(w, C_RIGHT, 2)
+      own(w, C_RIGHT, 3)
+      own(w, C_FURY)
+      eq(sealOf(w), W_FURY, "Seal of Fury took the slot")
+      eq(w.elem.rank[D.EARTH], 3, "at rank 3")
+      own(w, C_CRUSADER)
+      eq(sealOf(w), W_CRUSADER, "then the Crusader")
+      eq(w.elem.rank[D.EARTH], 3, "still rank 3")
+      check(valid(w, C_RIGHT), "Righteousness can come back")
+    end },
+
+    { "each Seal answers Judgement with its own judgement, at Judgement's target", function()
+      for _, seal in ipairs(SEALS) do
+        local w = aimRun()
+        if seal.card ~= C_RIGHT then own(w, seal.card) end
+        local near, far = park(w, K.SWARMER, 10, 0), park(w, K.SWARMER, 50, 0)
+        local fired, first, n, _, _, shots = fire(w, JUDGEMENT)
+        check(fired, "Judgement fires under " .. seal.card)
+        eq(first, far, "the farthest of the walkers")
+        for _, other in ipairs(SEALS) do
+          eq(shots[other.judge], other == seal and 1 or nil, "judgement " .. other.judge .. " under " .. seal.card)
+        end
+        eq(n[far], 1, "the judgement lands on Judgement's target")
+        eq(n[near], nil, "and nowhere else")
+      end
+    end },
+
+    { "Judgement takes a casting enemy first, then a ranged one, then the farthest", function()
+      local w = aimRun()
+      park(w, K.SWARMER, 10, 0)
+      local far = park(w, K.SWARMER, 55, 0)
+      local _, first = fire(w, JUDGEMENT)
+      eq(first, far, "the farthest walker")
+      local archer = park(w, K.ARCHER, 30, 0)
+      _, first = fire(w, JUDGEMENT)
+      eq(first, archer, "an enemy that attacks at range")
+      local caster = park(w, K.CASTER, 0, 40)
+      w.ent.castEnd[caster] = w.tick + 20
+      _, first = fire(w, JUDGEMENT)
+      eq(first, caster, "a casting enemy")
+    end },
+
+    { "Judgement every 6 s, 4.8 s with Improved Judgement, at most every 3rd swing with Swift Judgement", function()
+      for _, case in ipairs({ { cards = {}, gap = 120 }, { cards = { C_IMP_JUDGE }, gap = 96 } }) do
+        local w = newRun()
+        own(w, C_STORM)
+        for _, id in ipairs(case.cards) do own(w, id) end
+        local t = firings(w, 900, JUDGEMENT)
+        check(#t >= 5, "Judgements: " .. #t)
+        for k = 2, #t do eq(t[k] - t[k - 1], case.gap, "gap " .. k) end
+      end
+      local w = aimRun()
+      own(w, C_SWIFT)
+      park(w, K.SWARMER, 10, 0)
+      for k = 1, 6 do
+        hold(w, JUDGEMENT)
+        fire(w, HOLY_STRIKE)
+        eq(cooldown(w, JUDGEMENT) == 0, k % 3 == 0, "Judgement ready after swing " .. k)
+      end
+    end },
+
+    { "Holy Strike: 100% at the nearest within 24; Righteousness adds 25% to every hit", function()
+      local w = aimRun()
+      own(w, C_STORM)
+      local out = park(w, K.SWARMER, 30, 0)
+      check(not fire(w, HOLY_STRIKE), "nothing within 24")
+      local s = park(w, K.SWARMER, 15, 0)
+      local fired, first, n, dmg, _, shots = fire(w, HOLY_STRIKE)
+      check(fired and first == s, "the enemy within reach")
+      eq(shots[RIGHT_HIT], 1, "a Righteousness strike")
+      eq(n[s], 2, "two hits")
+      eq(dmg[s], 40 + 10, "100% and 25% of U")
+      eq(n[out], nil, "the far one untouched")
+      local t = firings(w, w.tick + 200, HOLY_STRIKE)
+      for k = 2, #t do eq(t[k] - t[k - 1], 16, "a swing every 16 ticks") end
+    end },
+
+    { "Seal of Command: a 70% strike on about 35% of hits; its judgement deals 500%, double on a stunned enemy", function()
+      local w = newRun()
+      own(w, C_COMMAND)
+      local swings, procs = 0, 0
+      run(w, 1500, function(kind, a, b, x, y, v)
+        if kind == "shot" and v == HOLY_STRIKE then swings = swings + 1 end
+        if kind == "shot" and v == COMMAND_HIT then procs = procs + 1 end
+      end)
+      check(swings >= 60, "swings: " .. swings)
+      check(procs * 100 >= swings * 25 and procs * 100 <= swings * 45, ("%.0f procs in %.0f swings"):format(procs, swings))
+      local a = aimRun()
+      own(a, C_COMMAND)
+      local s = park(a, K.SWARMER, 15, 0)
+      local _, _, _, dmg = fire(a, JUDGE_COMMAND)
+      eq(dmg[s], 200, "500% of U")
+      a.ent.stunUntil[s] = a.tick + 40
+      _, _, _, dmg = fire(a, JUDGE_COMMAND)
+      eq(dmg[s], 400, "double on a stunned enemy")
+      _, _, _, dmg = fire(a, COMMAND_HIT)
+      eq(dmg[s], 28, "the strike: 70% of U")
+    end },
+
+    { "Seal of Fury: each hit adds 30%, and 15% of U to a shield of 10% of the tower's health", function()
+      local w = aimRun(nil, nil, "PALADIN_PLATE")
+      own(w, C_FURY)
+      local s = park(w, K.SWARMER, 15, 0)
+      local _, _, _, dmg, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[FURY_HIT], 1, "a Fury strike")
+      eq(dmg[s], 40 + 12, "100% and 30% of U")
+      local r = bufRow(w, FURY_SHIELD)
+      check(r > 0, "the shield is up")
+      eq(w.buf.absorb[r], 6, "15% of U")
+      fire(w, HOLY_STRIKE)
+      eq(w.buf.absorb[r], 12, "it builds")
+      local cap = Sim.Effect.shieldCap(w, 0, w.spec.buffIndex[FURY_SHIELD])
+      eq(cap, 130, "10% of 1300")
+      w.buf.absorb[r] = cap - 2
+      fire(w, HOLY_STRIKE)
+      eq(w.buf.absorb[r], cap, "held at its cap")
+      own(w, C_SACRED_DUTY)
+      eq(Sim.Effect.shieldCap(w, 0, w.spec.buffIndex[FURY_SHIELD]), 195, "Sacred Duty: 50% more")
+    end },
+
+    { "Judgement of Fury slows 50% and judges 8 s, 16 s with Sacred Arbiter", function()
+      for _, case in ipairs({ { cards = {}, span = 160 }, { cards = { C_ARBITER }, span = 320 } }) do
+        local w = aimRun()
+        own(w, C_FURY)
+        for _, id in ipairs(case.cards) do own(w, id) end
+        local s = park(w, K.SWARMER, 40, 0)
+        fire(w, JUDGEMENT)
+        local on, ends = statusOf(w, s, JUDGED)
+        eq(on, 1, "judged")
+        eq(ends - w.tick, case.span, "for " .. case.span .. " ticks")
+        check(w.ent.slowUntil[s] - w.tick >= case.span - 1, "slowed as long")
+        eq(w.ent.slowBp[s], 5000, "by 50%")
+      end
+    end },
+
+    { "Righteous Fury judges the 2 nearest unjudged enemies within 20 of the one judged", function()
+      local w = aimRun()
+      own(w, C_FURY)
+      own(w, C_RF)
+      local target = park(w, K.SWARMER, 55, 0)
+      local a, b, c = park(w, K.SWARMER, 50, 0), park(w, K.SWARMER, 52, 6), park(w, K.SWARMER, 45, 0)
+      local _, first, _, _, _, shots = fire(w, JUDGEMENT)
+      eq(first, target, "Judgement on the farthest")
+      eq(shots[RF_MARK], 1, "Righteous Fury once")
+      eq(statusOf(w, target, JUDGED), 1, "the target")
+      eq(statusOf(w, a, JUDGED), 1, "the nearest")
+      eq(statusOf(w, b, JUDGED), 1, "the second nearest")
+      eq(statusOf(w, c, JUDGED), 0, "not a third")
+    end },
+
+    { "Fury Burst: the Fury shield's break deals 400% within 28", function()
+      local w = aimRun()
+      own(w, C_FURY)
+      own(w, C_FURY_BURST)
+      local near = park(w, K.SWARMER, 12, 0)
+      local mid = park(w, K.SWARMER, 0, 26)
+      local far = park(w, K.SWARMER, 0, -32)
+      fire(w, HOLY_STRIKE)
+      local r = bufRow(w, FURY_SHIELD)
+      w.buf.absorb[r] = 1
+      local bursts, hit = 0, {}
+      run(w, w.tick + 100, function(kind, a, b, x, y, v)
+        if kind == "area" and b == FURY_NOVA then bursts = bursts + 1 end
+        if kind == "hit" and bursts > 0 and v >= 2 * 160 then hit[b] = true end
+      end, function(x)
+        hold(x, HOLY_STRIKE)
+        hold(x, JUDGEMENT)
+      end)
+      eq(bursts, 1, "one burst")
+      check(hit[w.ent.id[near]] and hit[w.ent.id[mid]], "both enemies within 28")
+      eq(hit[w.ent.id[far]], nil, "none beyond")
+    end },
+
+    { "Seal of the Crusader: swings 40% faster for 20% less; its judgement adds 20% Holy taken for 40 s", function()
+      local w = newRun()
+      own(w, C_CRUSADER)
+      local t = firings(w, 900, HOLY_STRIKE)
+      check(#t >= 30, "swings: " .. #t)
+      local span = t[#t] - t[1]
+      check(span * 10 >= (#t - 1) * 114 and span * 10 <= (#t - 1) * 115, ("%.0f swings over %.0f ticks"):format(#t, span))
+      local a = aimRun()
+      own(a, C_CRUSADER)
+      local s = park(a, K.SWARMER, 15, 0)
+      local _, _, n, dmg = fire(a, HOLY_STRIKE)
+      eq(n[s], 1, "no strike of its own")
+      eq(dmg[s], 32, "80% of U")
+      fire(a, JUDGEMENT)
+      local on, ends = statusOf(a, s, CRUSADER_AMP)
+      eq(on, 1, "the target takes more Holy")
+      eq(ends - a.tick, 800, "for 40 s")
+      _, _, _, dmg = fire(a, HOLY_STRIKE)
+      eq(dmg[s], 38, "20% more")
+    end },
+
+    { "Seal of Justice: about 10% of hits stun 2 s; its judgement stuns 2 s", function()
+      local w = newRun()
+      own(w, C_JUSTICE)
+      local swings, procs = 0, 0
+      run(w, 1500, function(kind, a, b, x, y, v)
+        if kind == "shot" and v == HOLY_STRIKE then swings = swings + 1 end
+        if kind == "shot" and v == JUSTICE_STUN then procs = procs + 1 end
+      end)
+      check(procs * 100 >= swings * 4 and procs * 100 <= swings * 18, ("%.0f procs in %.0f swings"):format(procs, swings))
+      local a = aimRun()
+      own(a, C_JUSTICE)
+      local s = park(a, K.CASTER, 30, 0)
+      a.ent.castEnd[s] = a.tick + 20
+      fire(a, JUDGEMENT)
+      eq(a.ent.stunUntil[s] - a.tick, 40, "stunned 2 s")
+      eq(a.ent.castEnd[s], 0, "its cast stopped")
+      local b = park(a, K.SWARMER, 15, 0)
+      fire(a, JUSTICE_STUN)
+      eq(a.ent.stunUntil[b] - a.tick, 40, "the swing's stun: 2 s")
+    end },
+
+    { "Seal of Wisdom: a proc takes 1 s off Holy Shock and Exorcism", function()
+      local c = T.deepCopy(AIM)
+      for _, wd in ipairs(c.wards) do
+        if wd.id == W_WISDOM then
+          for _, t in ipairs(wd.triggers) do t.chance = nil end
+        end
+      end
+      ns.Content.sets.PALADIN_WISDOM = c
+      local w = aimRun(nil, nil, "PALADIN_WISDOM")
+      own(w, C_SHOCK)
+      own(w, C_EXORCISM)
+      own(w, C_WISDOM)
+      park(w, K.SWARMER, 15, 0)
+      for _, id in ipairs({ HOLY_SHOCK, EXORCISM }) do w.abl.acc[rowOf(w, id)] = 100 * BP end
+      fire(w, HOLY_STRIKE)
+      eq(cooldown(w, HOLY_SHOCK), 80 * BP, "Holy Shock")
+      eq(cooldown(w, EXORCISM), 80 * BP, "Exorcism")
+      ns.Content.sets.PALADIN_WISDOM = nil
+      local chance
+      for _, wd in ipairs(ns.Content.sets.PALADIN.wards) do
+        if wd.id == W_WISDOM then chance = wd.triggers[2].chance end
+      end
+      eq(chance, 2000, "on 20% of hits")
+    end },
+
+    { "Twist of Light: the swing after a Judgement applies the Seal's strike twice", function()
+      local w = aimRun({ 11, 12 }, 11)
+      check(valid(w, C_TWIST), "node 12 opens it")
+      own(w, C_TWIST)
+      local s = park(w, K.SWARMER, 15, 0)
+      local _, _, _, _, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[RIGHT_HIT], 1, "one strike before a Judgement")
+      fire(w, JUDGEMENT)
+      check(bufRow(w, TWIST_BUFF) > 0, "Judgement twists")
+      local _, _, n
+      _, _, n, _, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[RIGHT_HIT], 2, "two strikes on the next swing")
+      eq(n[s], 3, "three hits")
+      eq(bufRow(w, TWIST_BUFF), 0, "spent")
+      _, _, _, _, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[RIGHT_HIT], 1, "one again after")
+      local a = aimRun({ 11 }, 11)
+      check(not valid(a, C_TWIST), "closed without node 12")
+    end },
+
+    { "Reckoning: 10% of hits taken store a swing, 4 at most, released by the next Holy Strike hits", function()
+      local w = aimRun()
+      own(w, C_RECKONING)
+      park(w, K.SWARMER, 10, 0)
+      local most = 0
+      run(w, 1200, nil, function(x)
+        hold(x, HOLY_STRIKE)
+        hold(x, JUDGEMENT)
+        if counter(x, RECKONING) > most then most = counter(x, RECKONING) end
+      end)
+      eq(most, 4, "it fills to 4")
+      -- Each stored swing's hit releases the next, down to the trigger
+      -- depth: 3 per swing.
+      local _, _, _, _, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[HOLY_STRIKE], 1 + 3, "the swing and 3 stored")
+      eq(counter(w, RECKONING), 1, "one left")
+      _, _, _, _, _, shots = fire(w, HOLY_STRIKE)
+      eq(shots[HOLY_STRIKE], 2, "the next swing and the last")
+      eq(counter(w, RECKONING), 0, "all spent")
+      local chance
+      for _, c in ipairs(ns.Content.sets.PALADIN.cards) do
+        if c.id == C_RECKONING then chance = c.triggers[1].chance end
+      end
+      eq(chance, 1000, "10% of hits taken")
+    end },
+
+    { "Holy Shield: raised with an enemy at the ring, 4 blocks for 10 s, each striking for 150%", function()
+      local w = aimRun()
+      own(w, C_HSHIELD)
+      local s = park(w, K.SWARMER, 30, 0)
+      check(not fire(w, HS_CAST), "no enemy at the ring")
+      w.ent.x[s] = 10 * World.SUB
+      w.grid.stale = true
+      check(fire(w, HS_CAST), "raised")
+      local r = bufRow(w, HS_BUFF)
+      eq(w.buf.charges[r], 4, "4 blocks")
+      eq(w.buf.endAt[r] - w.tick, 200, "for 10 s")
+      local blocks, strikes = 0, 0
+      run(w, w.tick + 199, function(kind, a, b, x, y, v)
+        if kind == "avoid" and b == 1 then blocks = blocks + 1 end
+        if kind == "shot" and v == HS_HIT then strikes = strikes + 1 end
+      end, function(x)
+        hold(x, HOLY_STRIKE)
+        hold(x, JUDGEMENT)
+        hold(x, HS_CAST)
+      end)
+      check(strikes >= 1 and strikes <= 4, "strikes: " .. strikes)
+      eq(strikes, math.min(blocks, 4), "one per block while it holds")
+      for _, case in ipairs({ { nodes = {}, dmg = 60 }, { nodes = { 6, 7, 8, 9, 10 }, dmg = 90 } }) do
+        local a = aimRun(case.nodes, #case.nodes > 0 and 6 or 0)
+        own(a, C_HSHIELD)
+        local t = park(a, K.SWARMER, 10, 0)
+        local _, _, _, dmg = fire(a, HS_HIT)
+        eq(dmg[t], case.dmg, "Holy Bastion: " .. #case.nodes)
+      end
+    end },
+
+    { "Retribution Aura answers each melee hit, Reflected Light every hit", function()
+      local w = aimRun()
+      own(w, C_RET_AURA)
+      own(w, C_REFLECTED)
+      local mel, arc = park(w, K.SWARMER, 10, 0), park(w, K.ARCHER, 0, 40)
+      local melId, arcId, tower = w.ent.id[mel], w.ent.id[arc], w.ent.id[w.towerSlot]
+      local taken, aura, back = { [melId] = 0, [arcId] = 0 }, { [melId] = 0, [arcId] = 0 }, 0
+      local auraNext = false
+      run(w, 300, function(kind, a, b, x, y, v)
+        if kind == "hit" and b == tower and taken[a] then taken[a] = taken[a] + 1 end
+        if kind == "shot" and v == RET_AURA_HIT then auraNext = true end
+        if kind == "hit" and a == tower and auraNext then
+          aura[b] = aura[b] + 1
+          auraNext = false
+        end
+        if kind == "reflect" then back = back + 1 end
+      end, function(x)
+        hold(x, HOLY_STRIKE)
+        hold(x, JUDGEMENT)
+      end)
+      check(taken[melId] > 0 and taken[arcId] > 0, "both attack")
+      eq(aura[melId], taken[melId], "Retribution Aura per melee hit")
+      eq(aura[arcId], 0, "none at the archer")
+      -- Reflected Light on a boss's heavier blows, melee or not.
+      for _, case in ipairs({ { cards = {}, back = false }, { cards = { C_REFLECTED }, back = true } }) do
+        local a = aimRun()
+        own(a, C_STORM)
+        for _, id in ipairs(case.cards) do own(a, id) end
+        local s = park(a, K.BOSS, 12, 0)
+        local hp = a.ent.hp[s]
+        run(a, 200, nil, function(x)
+          hold(x, JUDGEMENT)
+          hold(x, HOLY_STRIKE)
+          hold(x, DIVINE_STORM)
+        end)
+        eq(a.ent.hp[s] < hp, case.back, "the boss takes its hits back, cards " .. #case.cards)
+      end
+    end },
+
+    { "Light's Vigil marks the strongest; Holy Shock seeks it for 150% more and is ready again", function()
+      local w = aimRun()
+      own(w, C_SHOCK)
+      own(w, C_VIGIL)
+      local near = park(w, K.SWARMER, 20, 0)
+      local strong = park(w, K.SWARMER, 45, 0)
+      w.ent.maxHp[strong], w.ent.hp[strong] = 2 * w.ent.maxHp[near], 2 * w.ent.maxHp[near]
+      local _, first, _, dmg = fire(w, HOLY_SHOCK)
+      eq(first, near, "unmarked: the nearest walker")
+      eq(dmg[near], 100, "250% of U")
+      w.abl.acc[rowOf(w, HOLY_SHOCK)] = 100 * BP
+      fire(w, HOLY_SHOCK)
+      eq(cooldown(w, HOLY_SHOCK), 100 * BP, "an unmarked hit leaves the cooldown")
+      _, first = fire(w, LIGHTS_VIGIL)
+      eq(first, strong, "the mark on the strongest")
+      eq(statusOf(w, strong, VIGIL_MARK), 1, "marked")
+      _, first, _, dmg = fire(w, HOLY_SHOCK)
+      eq(first, strong, "Holy Shock seeks the mark")
+      eq(dmg[strong], 250, "150% more")
+      eq(statusOf(w, strong, VIGIL_MARK), 0, "the mark spent")
+      eq(cooldown(w, HOLY_SHOCK), 0, "ready again")
+      local archer = park(w, K.ARCHER, 0, 50)
+      _, first = fire(w, HOLY_SHOCK)
+      eq(first, archer, "unmarked: an enemy at range before a nearer walker")
+    end },
+
+    { "Twin Vigil marks the next strongest a tick after Light's Vigil", function()
+      for _, case in ipairs({ { nodes = { 1, 2 }, second = 0 }, { nodes = { 1, 2, 3 }, second = 1 } }) do
+        local w = aimRun(case.nodes, 1)
+        own(w, C_SHOCK)
+        own(w, C_VIGIL)
+        local ss = {}
+        for i = 1, 3 do
+          ss[i] = park(w, K.SWARMER, 20 + 5 * i, 0)
+          w.ent.maxHp[ss[i]], w.ent.hp[ss[i]] = 1000 * i, 1000 * i
+        end
+        fire(w, LIGHTS_VIGIL)
+        run(w, w.tick + 3, nil, function(x)
+          hold(x, HOLY_SHOCK)
+          hold(x, LIGHTS_VIGIL)
+        end)
+        eq(statusOf(w, ss[3], VIGIL_MARK), 1, "the strongest, nodes " .. #case.nodes)
+        eq(statusOf(w, ss[2], VIGIL2), case.second, "the next strongest, nodes " .. #case.nodes)
+        eq(statusOf(w, ss[1], VIGIL2) + statusOf(w, ss[1], VIGIL_MARK), 0, "never a third")
+      end
+    end },
+
+    { "Glimmer of Light: each Shock leaves a Glimmer and bursts 125% on the 3 nearest Glimmered", function()
+      local w = aimRun({ 1, 2 }, 1)
+      check(valid(w, C_GLIMMER) == false, "Holy Shock first")
+      own(w, C_SHOCK)
+      check(valid(w, C_GLIMMER), "node 2 opens it")
+      own(w, C_GLIMMER)
+      local ss = {}
+      for i = 1, 4 do ss[i] = park(w, K.SWARMER, 15 + i, 0) end
+      for i = 1, 4 do
+        local _, first, n, dmg, _, shots = fire(w, HOLY_SHOCK)
+        eq(first, ss[i], "Shock " .. i)
+        eq(statusOf(w, ss[i], GLIMMER), 1, "Glimmered " .. i)
+        eq(shots[GLIMMER_BURST], 1, "a burst with Shock " .. i)
+        local hits = 0
+        for j = 1, i do
+          if n[ss[j]] then hits = hits + 1 end
+        end
+        eq(hits, math.min(i, 3), "the target and the nearest Glimmered, Shock " .. i)
+        if i == 1 then eq(dmg[ss[1]], 100 + 50, "250% and 125% of U") end
+        -- Moved out of Holy Shock's reach, inside the burst's.
+        w.ent.x[ss[i]] = (65 + i) * World.SUB
+        w.grid.stale = true
+        if i == 4 then eq(n[ss[3]], nil, "Shock 4: the farthest Glimmered left out") end
+      end
+    end },
+
+    { "Exorcism: 400% at the strongest, a sure crit on Undead and Demons", function()
+      local w = aimRun()
+      own(w, C_EXORCISM)
+      local beast = park(w, K.SWARMER, 20, 0)
+      local _, first, _, dmg, crit = fire(w, EXORCISM)
+      eq(first, beast, "the only enemy")
+      eq(dmg[beast], 160, "400% of U")
+      eq(crit[beast], 0, "no crit on a Beast")
+      local undead = park(w, K.ARCHER, 40, 0)
+      _, first, _, _, crit = fire(w, EXORCISM)
+      eq(first, undead, "the strongest")
+      eq(crit[undead], 1, "a sure crit on Undead")
+    end },
+
+    { "Divine Favor: one sure Holy Shock crit; Illumination and Infusion of Light cut on crits", function()
+      local w = aimRun()
+      own(w, C_SHOCK)
+      own(w, C_FAVOR)
+      local s = park(w, K.SWARMER, 20, 0)
+      fire(w, FAVOR)
+      check(bufRow(w, FAVOR_BUFF) > 0, "up")
+      local _, _, _, _, crit = fire(w, HOLY_SHOCK)
+      eq(crit[s], 1, "a sure crit")
+      eq(bufRow(w, FAVOR_BUFF), 0, "spent")
+      _, _, _, _, crit = fire(w, HOLY_SHOCK)
+      eq(crit[s], 0, "then none")
+      local a = aimRun(nil, nil, "PALADIN_SURE")
+      own(a, C_SHOCK)
+      own(a, C_EXORCISM)
+      own(a, C_ILLUMINATION)
+      own(a, C_INFUSION)
+      park(a, K.SWARMER, 20, 0)
+      a.abl.acc[rowOf(a, HOLY_SHOCK)] = 100 * BP
+      fire(a, EXORCISM)
+      eq(cooldown(a, HOLY_SHOCK), 80 * BP, "Illumination: an Exorcism crit takes 1 s off Holy Shock")
+      a.abl.acc[rowOf(a, EXORCISM)] = 100 * BP
+      fire(a, HOLY_SHOCK)
+      eq(cooldown(a, EXORCISM), 40 * BP, "Infusion of Light: a Shock crit takes 3 s off Exorcism")
+    end },
+
+    { "Holy Wrath hits every enemy for 600%, double on Undead and Demons, stunning all but a boss", function()
+      local w = aimRun({ 1 }, 1)
+      local beast, undead, boss = park(w, K.SWARMER, 30, 0), park(w, K.ARCHER, 0, 50), park(w, K.BOSS, -40, 0)
+      local _, _, n, dmg = fire(w, ULT_WRATH)
+      eq(n[beast], 1, "the Beast")
+      eq(dmg[beast], 240, "600% of U")
+      eq(dmg[undead], 480, "double on Undead")
+      check(n[boss] == 1, "the boss too")
+      eq(w.ent.stunUntil[beast] - w.tick, 40, "the Beast stunned 2 s")
+      eq(w.ent.stunUntil[undead] - w.tick, 40, "the Undead stunned 2 s")
+      check(w.ent.stunUntil[boss] <= w.tick, "the boss never")
+      local a = aimRun({ 1, 2, 3, 4 }, 1)
+      own(a, C_SHOCK)
+      local s = park(a, K.SWARMER, 30, 0)
+      a.abl.acc[rowOf(a, HOLY_SHOCK)] = 100 * BP
+      local _, _, _, more = fire(a, ULT_WRATH)
+      eq(more[s], 360, "Wrath of the Light: 50% more")
+      eq(cooldown(a, HOLY_SHOCK), 0, "and Holy Shock ready")
+    end },
+
+    { "Templar's Bulwark: a shield of the base health, bursting 300% of Holy Strike plus all it absorbed", function()
+      for _, case in ipairs({ { nodes = { 6 }, shield = 1300, burst = 120 }, { nodes = { 6, 7, 8 }, shield = 1950, burst = 180 } }) do
+        local w = aimRun(case.nodes, 6, "PALADIN_PLATE")
+        own(w, C_STORM)
+        local far = park(w, K.SWARMER, 50, 0)
+        local pack = {}
+        for i = 1, 6 do pack[i] = park(w, K.BRUISER, 10 * math.cos(i), 10 * math.sin(i)) end
+        check(Abil.ultimate(w, T.ownedRow(w, ULT_BULWARK, w.towerSlot)), "the ultimate fires")
+        local r = bufRow(w, BULWARK_SHIELD)
+        eq(w.buf.absorb[r], case.shield, "the shield, nodes " .. #case.nodes)
+        local left, burst, dmg = 0, 0, 0
+        run(w, w.tick + 200, function(kind, a, b, x, y, v)
+          if kind == "area" and b == BULWARK_BURST then burst = burst + 1 end
+          if kind == "hit" and b == w.ent.id[far] and burst > 0 then dmg = dmg + math.floor(v / 2) end
+        end, function(x)
+          hold(x, HOLY_STRIKE)
+          hold(x, JUDGEMENT)
+          hold(x, DIVINE_STORM)
+          local br = bufRow(x, BULWARK_SHIELD)
+          if br > 0 then
+            -- Every enemy stunned before the end, so nothing hits the
+            -- shield in its last ticks.
+            if x.tick == x.buf.endAt[br] - 5 then
+              for i = 1, 6 do x.ent.stunUntil[pack[i]] = x.tick + 100 end
+              x.ent.stunUntil[far] = x.tick + 100
+            end
+            left = x.buf.absorb[br]
+            if x.tick == x.buf.endAt[br] - 1 then eq(counter(x, BULWARK_STORE), case.shield - left, "the store") end
+          end
+        end)
+        eq(burst, 1, "one burst")
+        check(left < case.shield, "the shield took hits")
+        eq(dmg, case.burst + case.shield - left, "the burst on an enemy far away, nodes " .. #case.nodes)
+      end
+    end },
+
+    { "Avenging Wrath: Judgement every second and Hammer of Wrath on any enemy for 20 s, 25 s with Crusade", function()
+      for _, case in ipairs({ { nodes = { 11 }, span = 400 }, { nodes = { 11, 12, 13, 14, 15 }, span = 500 } }) do
+        local w = aimRun(case.nodes, 11)
+        own(w, C_HOW)
+        local s = park(w, K.SWARMER, 40, 0)
+        check(not fire(w, HAMMER_OF_WRATH), "a healthy enemy: no Hammer of Wrath")
+        check(Abil.ultimate(w, T.ownedRow(w, ULT_AW, w.towerSlot)), "the ultimate fires")
+        local r = bufRow(w, AW_BUFF)
+        eq(w.buf.endAt[r] - w.tick, case.span, "lasts, nodes " .. #case.nodes)
+        local t = firings(w, w.tick + 100, JUDGEMENT)
+        check(#t >= 4, "Judgements: " .. #t)
+        for k = 2, #t do eq(t[k] - t[k - 1], 20, "a second apart") end
+        local fired, first = fire(w, HAMMER_OF_WRATH)
+        check(fired and first == s, "Hammer of Wrath on a healthy enemy")
+      end
+    end },
+
+    { "Hammer of Wrath: 300% at an enemy under 20%; the Art of War frees one on a Holy Strike crit", function()
+      local w = aimRun()
+      own(w, C_HOW)
+      local s = park(w, K.SWARMER, 30, 0)
+      check(not fire(w, HAMMER_OF_WRATH), "a healthy enemy")
+      w.ent.hp[s] = math.floor(w.ent.maxHp[s] * 19 / 100)
+      local fired, first, _, dmg = fire(w, HAMMER_OF_WRATH)
+      check(fired and first == s, "an enemy under 20%")
+      eq(dmg[s], 120, "300% of U")
+      local a = aimRun({ 11, 12, 13 }, 11, "PALADIN_SURE")
+      own(a, C_HOW)
+      local t = park(a, K.SWARMER, 15, 0)
+      check(not fire(a, HAMMER_OF_WRATH), "a healthy enemy")
+      fire(a, HOLY_STRIKE)
+      check(bufRow(a, ART_BUFF) > 0, "a crit grants the Art of War")
+      fired, first = fire(a, HAMMER_OF_WRATH)
+      check(fired and first == t, "Hammer of Wrath on a healthy enemy")
+      eq(bufRow(a, ART_BUFF), 0, "spent")
+      a.abl.acc[rowOf(a, HAMMER_OF_WRATH)] = 0
+      check(not fire(a, HAMMER_OF_WRATH), "only once")
+    end },
+
+    { "Hammer of Justice interrupts a cast and stuns 2 s, every 15 s, 10 s with node 7", function()
+      local w = aimRun()
+      local s = park(w, K.CASTER, 40, 0)
+      check(not fire(w, HOJ), "no cast")
+      w.ent.castEnd[s] = w.tick + 20
+      local fired, first = fire(w, HOJ)
+      check(fired and first == s, "the caster")
+      eq(w.ent.castEnd[s], 0, "the cast stopped")
+      eq(w.ent.stunUntil[s] - w.tick, 40, "stunned 2 s")
+      for _, case in ipairs({ { nodes = {}, cd = 300 }, { nodes = { 6, 7 }, cd = 200 } }) do
+        local a = aimRun(case.nodes, #case.nodes > 0 and 6 or 0)
+        own(a, C_STORM)
+        local c = park(a, K.CASTER, 40, 0)
+        local t = firings(a, 1000, HOJ, function(x)
+          if x.ent.castEnd[c] == 0 then x.ent.castEnd[c] = x.tick + 30 end
+        end)
+        check(#t >= 3, "interrupts: " .. #t)
+        for k = 2, #t do eq(t[k] - t[k - 1], case.cd, "gap, nodes " .. #case.nodes) end
+      end
+    end },
+
+    { "Light's Hammer pulses 30% and a 50% slow within 20 every 2 s for 14 s; Hallowed Hammer: 18 s, 20% Holy taken", function()
+      for _, case in ipairs({ { nodes = { 1, 16 }, pulses = 8, amp = 0 }, { nodes = { 1, 2, 3, 4, 5, 16 }, pulses = 10, amp = 1 } }) do
+        local w = aimRun(case.nodes, 1)
+        own(w, C_STORM)
+        local inside, outside = park(w, K.SWARMER, 40, 0), park(w, K.SWARMER, 40, 22)
+        check(Sim.queueInput(w, "place", 40 * World.SUB, 0), "placed")
+        local pulses, ins, outs, slowed, amp, ampOut = 0, 0, 0, false, 0, false
+        run(w, 500, function(kind, a, b, x, y, v)
+          if kind == "area" and b == HAMMER_PULSE then pulses = pulses + 1 end
+          if kind == "hit" and b == w.ent.id[inside] then
+            ins = ins + 1
+            if ins == 1 then eq(math.floor(v / 2), 12, "30% of U") end
+          end
+          if kind == "hit" and b == w.ent.id[outside] then outs = outs + 1 end
+        end, function(x)
+          hold(x, JUDGEMENT)
+          if x.ent.slowBp[inside] == 5000 and x.ent.slowUntil[inside] > x.tick then slowed = true end
+          if statusOf(x, inside, HALLOWED_AMP) > 0 then amp = 1 end
+          if statusOf(x, outside, HALLOWED_AMP) > 0 then ampOut = true end
+        end)
+        eq(pulses, case.pulses, "pulses, nodes " .. #case.nodes)
+        eq(ins, case.pulses, "each hits within 20")
+        eq(outs, 0, "none beyond")
+        check(slowed, "and slows 50%")
+        eq(amp, case.amp, "Holy taken, nodes " .. #case.nodes)
+        eq(ampOut, false, "never beyond")
+      end
+    end },
+
+    { "Consecration: 25% within 28 every second, and every 8 s on the 4 nearest; 34 with Blessed Ground", function()
+      for _, case in ipairs({ { nodes = {}, hit = 2 }, { nodes = { 6, 7, 8, 9 }, hit = 3 } }) do
+        local w = aimRun(case.nodes, #case.nodes > 0 and 6 or 0)
+        own(w, C_CONSEC)
+        local ss = { park(w, K.SWARMER, 12, 0), park(w, K.SWARMER, 0, 27), park(w, K.SWARMER, -33, 0),
+          park(w, K.SWARMER, 0, -40) }
+        local _, _, n, dmg = fire(w, CONSECRATION)
+        local hit = 0
+        for _, s in ipairs(ss) do
+          if n[s] then hit = hit + 1 end
+        end
+        eq(hit, case.hit, "enemies within reach, nodes " .. #case.nodes)
+        eq(dmg[ss[1]], 10, "25% of U")
+        local t = firings(w, w.tick + 200, CONSECRATION)
+        for k = 2, #t do eq(t[k] - t[k - 1], 20, "every second") end
+      end
+      local w = aimRun()
+      own(w, C_CONSEC)
+      local ss = {}
+      for i = 1, 6 do ss[i] = park(w, K.SWARMER, 9 + 3 * i, 0) end
+      local _, _, n = fire(w, CONSEC_FIRST)
+      local hit = 0
+      for i = 1, 6 do
+        if n[ss[i]] then hit = hit + 1 end
+      end
+      eq(hit, 4, "the second pulse: 4 enemies")
+      check(n[ss[1]] and n[ss[4]] and not n[ss[5]], "the nearest")
+    end },
+
+    { "Hammer of the Righteous: 150% to a Judged enemy first and 3 within 12, +30% on Judged ones", function()
+      local w = aimRun()
+      own(w, C_FURY)
+      own(w, C_HOTR)
+      local near = park(w, K.SWARMER, 15, 0)
+      local judged = park(w, K.SWARMER, 58, 0)
+      local around = { park(w, K.SWARMER, 52, 0), park(w, K.SWARMER, 56, 5), park(w, K.SWARMER, 54, -8) }
+      local fourth = park(w, K.SWARMER, 47, 3)
+      fire(w, JUDGEMENT)
+      eq(statusOf(w, judged, JUDGED), 1, "judged")
+      local _, first, n, dmg = fire(w, RIGHTEOUS_HAMMER)
+      eq(first, judged, "the Judged enemy before a nearer one")
+      eq(dmg[judged], 78, "150% of U and 30%")
+      local hit = 0
+      for _, s in ipairs(around) do
+        if n[s] then
+          hit = hit + 1
+          eq(dmg[s], 60, "150% on an unjudged neighbour")
+        end
+      end
+      eq(hit, 3, "3 around it")
+      eq(n[fourth], nil, "the nearest 3 only")
+      eq(n[near], nil, "not the far one")
+    end },
+
+    { "Avenger's Shield: 200% on a caster first, 3 enemies in all within 25 of each, each silenced 3 s", function()
+      local w = aimRun({ 6, 7 }, 6)
+      check(valid(w, C_AVENGERS), "node 7 opens it")
+      own(w, C_AVENGERS)
+      local near = park(w, K.SWARMER, 15, 0)
+      local caster = park(w, K.CASTER, 0, 45)
+      w.ent.castEnd[caster] = w.tick + 20
+      local chain = { park(w, K.SWARMER, 0, 25), park(w, K.SWARMER, 0, 5), park(w, K.SWARMER, 0, -15) }
+      local fired, first, n, dmg = fire(w, AVENGERS_SHIELD)
+      check(fired and first == caster, "the caster")
+      eq(dmg[caster], 80, "200% of U")
+      eq(w.ent.lockUntil[caster] - w.tick, 60, "silenced 3 s")
+      local hit = 0
+      for _, s in ipairs(chain) do
+        if n[s] then hit = hit + 1 end
+      end
+      eq(hit, 2, "then 2 bounces within 25")
+      check(n[chain[1]] and n[chain[2]], "to the nearest unhit")
+      eq(n[near], nil, "3 enemies in all")
+      local a = aimRun({ 6 }, 6)
+      check(not valid(a, C_AVENGERS), "closed without node 7")
+    end },
+
+    { "Divine Storm: 120% within 24 every 10 s", function()
+      local w = aimRun()
+      own(w, C_STORM)
+      local s, out = park(w, K.SWARMER, 20, 0), park(w, K.SWARMER, 0, 30)
+      local _, _, n, dmg = fire(w, DIVINE_STORM)
+      eq(dmg[s], 48, "120% of U")
+      eq(n[out], nil, "none beyond 24")
+      local t = firings(w, w.tick + 700, DIVINE_STORM)
+      for k = 2, #t do eq(t[k] - t[k - 1], 200, "every 10 s") end
+    end },
+
+    { "Vengeance: +5% damage per crit for 30 s, 3 stacks", function()
+      local w = aimRun(nil, nil, "PALADIN_SURE")
+      -- The Crusader adds no strike: one crit per swing.
+      own(w, C_CRUSADER)
+      own(w, C_VENGEANCE)
+      park(w, K.SWARMER, 15, 0)
+      for k = 1, 4 do
+        fire(w, HOLY_STRIKE)
+        local r = bufRow(w, VENGEANCE_BUFF)
+        eq(w.buf.stacks[r], math.min(k, 3), "stacks after crit " .. k)
+        eq(w.buf.endAt[r] - w.tick, 600, "30 s")
+      end
+    end },
+
+    { "every card and node face reads its numbers from the data", function()
+      local c = ns.Content.sets.PALADIN
+      local function find(list, id)
+        for _, e in ipairs(list) do
+          if e.id == id then return e end
+        end
+        error("no entry " .. id)
+      end
+      local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function node(id) return find(c.tree, id) end
+      local function ctr(id) return find(c.counters, id) end
+      local function ward(id) return find(c.wards, id) end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      local function sec(t) return n(t / 20) end
+      local function sec1(t) return ("%.1f"):format(t / 20) end
+      local function trig(cardId, k) return card(cardId).triggers[k or 1] end
+      local function mod(cardId, k) return card(cardId).mods[k or 1].value end
+      local function wtrig(id, k) return ward(id).triggers[k] end
+      -- A haste's cooldown cut, in percent of the cooldown.
+      local function cut(bp) return n((BP - BP * BP / (BP + bp)) / 100 + 0.5) end
+      local judge, strike = ab(I.JUDGEMENT), ab(I.HOLY_STRIKE)
+      local fury = card(I.C_HOLY_POWER).mods
+      eq(fury[2].value, fury[1].value, "Holy Power: Shock and Strike alike")
+      for _, seal in ipairs(SEALS) do
+        if seal.judge ~= I.JUDGE_COMMAND then eq(ab(seal.judge).power, 30000, "the base judgement of " .. seal.card) end
+      end
+      eq(ab(I.ULT_WRATH).vsBp, BP, "Holy Wrath: double on Undead and Demons")
+      eq(ab(I.JUDGE_COMMAND).vsMark, D.MARK_STUNNED, "Judgement of Command: on a stunned enemy")
+      local hsDur = bf(I.HS_BUFF).duration
+      local lifeBp = node(5).mods[1].value
+      local life = ward(I.W_HAMMER).life
+      local radius = node(9).mods[1].value
+      local faces = {
+        CARD_679 = pct(strike.power) .. "% Holy swing every " .. sec1(strike.cd) .. " s, reach " .. n(strike.range),
+        CARD_21084 = "+" .. pct(ab(I.RIGHT_HIT).power) .. "% Holy per swing",
+        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, ranged foes first",
+        CARD_1310911 = "1 mark per " .. sec(ab(I.LIGHTS_VIGIL).cd) .. " s: +" .. pct(ab(I.HOLY_SHOCK).vsBp)
+          .. "% Shock, no cooldown",
+        CARD_879 = pct(ab(I.EXORCISM).power) .. "% Holy every " .. sec(ab(I.EXORCISM).cd) .. " s, Unholy sure crit",
+        CARD_20166 = pct(wtrig(I.W_WISDOM, 2).chance) .. "% of swings: -" .. sec(wtrig(I.W_WISDOM, 2).b)
+          .. " s Shock and Exorcism",
+        CARD_5923 = "+" .. pct(fury[1].value) .. "% Holy Shock and Strike crit chance",
+        CARD_20210 = "-" .. sec(trig(I.C_ILLUMINATION).b) .. " s Holy Shock cooldown per Holy crit",
+        CARD_20216 = n(bf(I.FAVOR_BUFF).charges) .. " sure Holy Shock crit every " .. sec(ab(I.FAVOR).cd) .. " s",
+        CARD_426065 = "-" .. sec(trig(I.C_INFUSION).b) .. " s Exorcism cooldown per Shock crit",
+        CARD_429144 = "-" .. cut(mod(I.C_PURIFYING)) .. "% Exorcism cooldown",
+        CARD_1310904 = pct(mod(I.C_PRECISION)) .. "% of Armor ignored by Holy spells",
+        CARD_287268 = pct(ab(I.GLIMMER_BURST).power) .. "% Holy to " .. n(ab(I.GLIMMER_BURST).cap)
+          .. " Glimmered foes per Shock",
+        CARD_1311649 = "+" .. pct(ab(I.FURY_HIT).power) .. "% Holy per swing, builds a " .. pct(bf(I.FURY_SHIELD).shieldBp)
+          .. "% shield",
+        CARD_26573 = pct(ab(I.CONSECRATION).power) .. "% Holy within " .. n(ab(I.CONSECRATION).radius) .. " each "
+          .. sec(ab(I.CONSECRATION).cd) .. " s, " .. n(ab(I.CONSEC_FIRST).cap) .. " x2 per " .. sec(ab(I.CONSEC_FIRST).cd)
+          .. " s",
+        CARD_20925 = "+" .. pct(bf(I.HS_BUFF).mods[1].value) .. "% block, " .. pct(ab(I.HS_HIT).power) .. "% Holy on "
+          .. n(bf(I.HS_BUFF).charges) .. " blocks, " .. sec(hsDur) .. " s",
+        CARD_7294 = pct(ab(I.RET_AURA_HIT).power) .. "% Holy back at every melee attacker",
+        CARD_407632 = pct(ab(I.RIGHTEOUS_HAMMER).power) .. "% Holy to " .. n(ab(I.RIGHTEOUS_HAMMER).cap) .. " foes, +"
+          .. pct(ab(I.RIGHTEOUS_HAMMER).vsBp) .. "% vs judged, " .. sec(ab(I.RIGHTEOUS_HAMMER).cd) .. " s",
+        CARD_1314103 = pct(ab(I.FURY_NOVA).power) .. "% Holy within " .. n(ab(I.FURY_NOVA).radius)
+          .. " as Fury shield breaks",
+        CARD_20468 = "+" .. n(ab(I.RF_MARK).cap) .. " foes judged near Fury's Judgement",
+        CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% of hits taken store a swing, max " .. n(ctr(I.RECKONING).cap),
+        CARD_1224697 = "+" .. pct(mod(I.C_SACRED_DUTY)) .. "% Seal of Fury shield size",
+        CARD_9799 = pct(trig(I.C_REFLECTED).b) .. "% of damage taken hits back",
+        CARD_31935 = pct(ab(I.AVENGERS_SHIELD).power) .. "% Holy to " .. n(ab(I.AVENGERS_SHIELD).jumps) .. " foes, "
+          .. sec(ab(I.AVENGERS_SHIELD).lockTicks) .. " s silence, " .. sec(ab(I.AVENGERS_SHIELD).cd) .. " s",
+        CARD_20375 = pct(wtrig(I.W_COMMAND, 2).chance) .. "% of swings add " .. pct(ab(I.COMMAND_HIT).power) .. "% Holy",
+        CARD_21082 = "+" .. pct(ward(I.W_CRUSADER).mods[1].value) .. "% swing speed, " .. pct(ward(I.W_CRUSADER).mods[2].value)
+          .. "% swing damage",
+        CARD_20164 = pct(wtrig(I.W_JUSTICE, 2).chance) .. "% of swings stun " .. sec(ab(I.JUSTICE_STUN).stunTicks) .. " s",
+        CARD_24275 = pct(ab(I.HAMMER_OF_WRATH).power) .. "% Holy to a foe under " .. pct(c.rules.lowHpBp) .. "%, every "
+          .. sec(ab(I.HAMMER_OF_WRATH).cd) .. " s",
+        CARD_407778 = pct(ab(I.DIVINE_STORM).power) .. "% Holy within " .. n(ab(I.DIVINE_STORM).radius) .. ", every "
+          .. sec(ab(I.DIVINE_STORM).cd) .. " s",
+        CARD_25956 = "+" .. pct(mod(I.C_IMP_JUDGE)) .. "% Judgement speed",
+        CARD_1310994 = n(ctr(I.SWIFT).cap) .. "rd swing readies Judgement",
+        CARD_1311087 = "+" .. pct(mod(I.C_ARBITER)) .. "% swing damage, Judgement debuffs x"
+          .. n((BP + mod(I.C_ARBITER, 2)) / BP),
+        CARD_20049 = "+" .. pct(bf(I.VENGEANCE_BUFF).mods[1].value) .. "% damage for " .. sec(bf(I.VENGEANCE_BUFF).duration)
+          .. " s per crit, " .. n(bf(I.VENGEANCE_BUFF).stackCap) .. " stacks",
+        CARD_20117 = "+" .. pct(mod(I.C_CONVICTION)) .. "% Holy Strike crit chance",
+        CARD_1310735 = "2x Seal on the next swing after Judgement",
+        CARD_21084_NOTE = "Judgement: " .. pct(ab(I.JUDGE_RIGHT).power) .. "% Holy",
+        CARD_20166_NOTE = "Judgement: " .. pct(ab(I.JUDGE_WISDOM).power) .. "% Holy",
+        CARD_1311649_NOTE = "Judgement: " .. pct(ab(I.JUDGE_FURY).power) .. "%, " .. pct(ab(I.JUDGE_FURY).slowBp)
+          .. "% slow and mark " .. sec(st(I.JUDGED).duration) .. " s",
+        CARD_20375_NOTE = "Judgement: " .. pct(ab(I.JUDGE_COMMAND).power) .. "%, x" .. n((BP + ab(I.JUDGE_COMMAND).vsBp) / BP)
+          .. " on a stunned foe",
+        CARD_21082_NOTE = "Judgement: " .. pct(ab(I.JUDGE_CRUSADER).power) .. "%, +" .. pct(st(I.CRUSADER_AMP).takenBp)
+          .. "% Holy taken " .. sec(st(I.CRUSADER_AMP).duration) .. " s",
+        CARD_20164_NOTE = "Judgement: " .. pct(ab(I.JUDGE_JUSTICE).power) .. "% and a " .. sec(ab(I.JUDGE_JUSTICE).stunTicks)
+          .. " s stun",
+        NODE_PALADIN_1_FACE = "Ultimate: " .. pct(ab(I.ULT_WRATH).power) .. "% Holy to every enemy, "
+          .. "double on Undead and Demons, and a "
+          .. sec(ab(I.ULT_WRATH).stunTicks) .. " s stun (bosses: 25%, no stun).",
+        NODE_PALADIN_2_FACE = "The draft can offer Glimmer of Light: each Holy Shock also hits up to "
+          .. n(ab(I.GLIMMER_BURST).cap) .. " Glimmered enemies.",
+        NODE_PALADIN_4_FACE = "Holy Wrath deals " .. pct(node(4).mods[1].value) .. "% more and readies Holy Shock.",
+        NODE_PALADIN_5_FACE = "Light's Hammer lasts " .. sec(life * lifeBp / BP) .. " s longer, and enemies under it take "
+          .. pct(st(I.HALLOWED_AMP).takenBp) .. "% more Holy damage.",
+        NODE_PALADIN_6_FACE = "Ultimate: for " .. sec(bf(I.BULWARK_SHIELD).duration) .. " s a shield of "
+          .. pct(bf(I.BULWARK_SHIELD).shieldBp) .. "% of base health; broken or run out, it hits every enemy for "
+          .. pct(ab(I.BULWARK_BURST).power) .. "% of Holy Strike plus all it absorbed (bosses 25% of the "
+          .. pct(ab(I.BULWARK_BURST).power) .. "%).",
+        NODE_PALADIN_7_FACE = "The draft can offer Avenger's Shield; Hammer of Justice every "
+          .. sec(ab(I.HOJ).cd * BP / (BP + node(7).mods[1].value)) .. " s instead of " .. sec(ab(I.HOJ).cd) .. ".",
+        NODE_PALADIN_8_FACE = "Templar's Bulwark's shield is " .. pct(node(8).mods[1].value)
+          .. "% bigger, and its burst deals " .. pct(node(8).mods[2].value) .. "% more.",
+        NODE_PALADIN_9_FACE = "Consecration reaches " .. n(ab(I.CONSECRATION).radius * (BP + radius) / BP + 0.5)
+          .. " instead of " .. n(ab(I.CONSECRATION).radius) .. ", and Light's Hammer " .. pct(node(9).mods[2].value)
+          .. "% farther.",
+        NODE_PALADIN_10_FACE = "Holy Shield deals " .. pct(node(10).mods[1].value) .. "% more damage.",
+        NODE_PALADIN_11_FACE = "Ultimate: for " .. sec(bf(I.AW_BUFF).duration) .. " s, +" .. pct(bf(I.AW_BUFF).mods[1].value)
+          .. "% damage, Judgement every " .. sec(bf(I.AW_BUFF).cdTo) .. " s and Hammer of Wrath on any enemy "
+          .. "(bosses: +" .. ("%.1f"):format(bf(I.AW_BUFF).mods[1].value / 400) .. "%, Judgement every "
+          .. sec(judge.cd) .. " s).",
+        NODE_PALADIN_14_FACE = "Judgement reaches " .. n(judge.range + node(14).mods[1].value) .. " instead of "
+          .. n(judge.range) .. ".",
+        NODE_PALADIN_15_FACE = "Avenging Wrath lasts " .. sec(bf(I.AW_BUFF).duration * node(15).mods[1].value / BP)
+          .. " s longer.",
+        NODE_PALADIN_16_FACE = "Click the board to drop a hammer for " .. sec(life) .. " s: enemies within "
+          .. n(ab(I.HAMMER_PULSE).radius) .. " are slowed " .. pct(ab(I.HAMMER_PULSE).slowBp) .. "% and take "
+          .. pct(ab(I.HAMMER_PULSE).power) .. "% Holy every " .. sec(ab(I.HAMMER_PULSE).cd) .. " s. Every "
+          .. sec(find(c.abilities, 2004).cd) .. " s.",
+      }
+      local keys = T.localeKeys()
+      for _, k in ipairs(T.sortedKeysAny(faces)) do
+        local key = (k:match("^CARD_%d+$") and k .. "_FACE") or k
+        eq(keys[key] and keys[key].text, faces[k], key)
+      end
+    end },
+  },
 }
