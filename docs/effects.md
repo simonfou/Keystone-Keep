@@ -404,9 +404,7 @@ target; `Effect.strike` applies it to each target. Each stage floors:
    100%.
 2. Damage modifiers that match the ability's tags and school. Against a
    boss, an ultimate's buff and rank boost count only in part (see
-   Ultimates). Then stored power: an ability's `addCounter` adds what
-   that counter holds, as flat damage, and the firing empties it (see
-   Tower defence).
+   Ultimates).
 3. Target bonuses: `vsBp` against a target with the `vsMark` mark (a
    shared mark counts: `vsMark` LOW is an execute), the elite-and-boss
    bonus with the ability's `eliteBp`, the damage modifiers against a
@@ -418,7 +416,10 @@ target; `Effect.strike` applies it to each target. Each stage floors:
    sure and draws nothing.
 5. Boss scale: a screen-wide hit (the Field act, which always carries the
    field tag) or an ultimate's hit (the ultimate tag) deals 25% to a boss.
-6. Armor: damage reduction A / (A + K), rounded in the target's favour,
+6. Stored power: an ability's `addCounter` adds what that counter holds,
+   as it is, and the firing empties it (see Tower defence). An ability of
+   no power hits only when the counter holds something.
+7. Armor: damage reduction A / (A + K), rounded in the target's favour,
    minimum 1. A hit ignores a share of the Armor: the Armor penetration
    modifiers, the ability's `pierceBp` and the target's `armorDown`
    debuffs, summed and at most all of it. A is then A - floor(A x
@@ -634,7 +635,7 @@ effect.
 | Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
 | Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
 | Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward); on a hit taken, a block or a dodge |
-| Shield | shield buff `a` gains `b` bp of U, up to the cap of its base share; applied holding that much when it is not up (Divine Aegis on a heal) |
+| Shield | shield buff `a` gains `b` bp of U, up to its own cap; applied holding that much when it is not up (Seal of Fury: each strike builds its shield) |
 | Pool | `b` bp of the hit's damage before Armor goes into pool status `a` on the live enemy target; `c` 1 adds (at most 2^28), 0 keeps the larger (Ignite, Deep Wounds) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
@@ -656,7 +657,9 @@ effect.
   totem runs it (Totemic Recall, on a Fire totem).
 - A trigger can name a keep buff (`buff`): it runs only while that buff
   is up (Maelstrom Rage, during Rage of the Farseer). A break trigger's
-  buff names a shield: it runs only on that shield's break.
+  buff names a shield: it runs only on that shield's break. A hit-taken
+  or block trigger's buff also matches a shield that the same hit broke,
+  so a reflect while shielded hears the hit that breaks the shield.
 - A trigger can name a mark (`mark`, one bit, shared marks included): it
   is queued only when the event aims at an enemy carrying that mark when
   the event happens (Overpower on a Rended target). The kill's and the
@@ -877,30 +880,41 @@ A melee hit on the tower, in order:
    at the attacker, while it still stands; then it ends and its end
    ability fires. Several break in buff-row order.
 5. The hit-taken triggers, and on a block the block triggers, are
-   queued, and the queue runs.
+   queued, and the queue runs. Their buff filter still matches a shield
+   this hit broke.
 
 A ranged attack or a bolt is never avoided; it goes through steps 2 to
 4 the same way, and its hit-taken triggers are only those marked
 `ranged`, run at once.
 
 - **Shields.** A keep buff with `shield` 1 holds an absorb. Its cap is
-  `shieldBp` of the tower's base health (`tower.hp`), plus, when an
-  ability row applies it, that row's power at its rank (a rank boost
-  included), scaled by the shield modifiers (`M_SHIELD`, 21) on the
-  buff's tags; 0 to 2^28. Applied, it holds at least `shieldFill` of
-  that cap (100% by default) and never loses a larger absorb. A trigger's
-  Buff effect uses the base share alone. A shield has no charges, no
-  `consumeTag` and no stacks. Its end ability fires on its break as on
-  its end.
+  `shieldBp` of the tower's base health (`tower.hp`), plus a power at a
+  rank, scaled by the shield modifiers (`M_SHIELD`, 21) on the buff's
+  tags; 0 to 2^28. The power is the shield's own `shieldPower` (bp of
+  U) at the rank of the ability `shieldRank` names (rank 1 with none, or
+  while that ability is not owned), whoever applies it; for a shield
+  without one, the power of the Buff act's row that applies it, at that
+  row's rank (none from a trigger). A rank boost counts either way. Its
+  own cap (the base share and its own power) is what a trigger's Buff
+  effect and a Shield effect give it, so it is the same from its act, a
+  trigger or a Shield effect: the route for a shield on an ultimate's
+  cast is a cast trigger's Buff effect on a shield with its own power.
+  Applied, it holds at least `shieldFill` of that cap (100% by default)
+  and never loses a larger absorb: applied again while up, it refills.
+  A shield has no charges, no `consumeTag` and no stacks. Its end
+  ability fires on its break as on its end.
 - **Shield effect.** `EFF_SHIELD` (18) adds `b` bp of U to shield `a`,
-  up to the cap of its base share, keeping its end; a shield holding
-  more keeps it, one not up is applied holding that much. It needs a
-  shield with a base share.
+  up to its own cap, keeping its end; a shield holding more keeps it,
+  one not up is applied holding that much. It needs a shield with a cap
+  of its own.
 - **Stored power.** An ability's `addCounter` names a counter (a
   `store`, usually a shield's): each of its hits deals what the counter
-  holds as flat damage, after the damage modifiers and before the
-  target bonuses, and the firing empties it, held or not (Divine Aegis:
-  the shield's absorbed damage released by its break).
+  holds as flat damage, added after the boss scale and before Armor, so
+  no damage modifier, target bonus, crit or boss scale changes it, and
+  the firing empties it, held or not. A splash or a chain's bounce adds
+  all of it too; the firing's echoes, extra attacks and cleaves run once
+  it is empty (Divine Aegis: the shield's absorbed damage released by its
+  break).
 - **Block and dodge.** `M_BLOCK` (16) and `M_DODGE` (17), no tag or
   school, cached with the modifier list: dodge 0 to 75%, block 0 to what
   dodge leaves of 100%.
@@ -1262,9 +1276,14 @@ invariants:
   largest buffs.
 - Tower defence: a damage taken, block or dodge modifier has no tag or
   school, a shield modifier no school. A shield has no charges, no
-  `consumeTag` and no `stackCap`; `shieldBp`, `shieldFill` (1 to 10,000)
-  and `store` need a shield. A Shield effect names a shield with a base
-  share and an amount. A buff's `stackCap` is 1 to 10, its modifiers
+  `consumeTag` and no `stackCap`; `shieldBp`, `shieldPower`,
+  `shieldRank`, `shieldFill` (1 to 10,000) and `store` need a shield,
+  and `shieldRank` needs a `shieldPower`. Every shield gets a cap: a
+  trigger's Buff effect and a Shield effect (with an amount) name one
+  with a cap of its own (a base share or its own power); a Buff act of
+  a shield without one has a power, and of a shield with its own power
+  none. Its fill share of the smallest cap it can get (rank 1, no
+  modifier) is at least 1. A buff's `stackCap` is 1 to 10, its modifiers
   within 100,000 at the cap; `spendOn` is a block or a dodge, with
   charges. Break, block and dodge triggers are rowless like a hit taken
   and take no school; a break trigger's `buff` is a shield; only a hit

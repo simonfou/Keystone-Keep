@@ -20,7 +20,9 @@ local addonName, ns = ...
 -- after Armor drain the active shields in buff-row order; what they absorb
 -- goes to the buff's store counter. A shield a hit empties breaks: its
 -- break triggers are queued, aimed at the attacker, while it still stands,
--- then it ends and its end ability fires.
+-- then it ends and its end ability fires. Until the next hit on the
+-- tower it counts as broken by that hit, so the hit's own hit-taken and
+-- block triggers still hear it (Buff.brokeBy).
 --
 -- A counter is an integer from 0 to its cap. It empties decay ticks after
 -- its last gain (with fade, after the gain that lifted it from 0), and
@@ -49,7 +51,7 @@ end
 
 -- Applies buff spec b; returns its row, or 0 when every row is taken. A
 -- shield holds at least absorb afterwards (by default its fill share of
--- the cap from its base share alone, as a trigger applies it).
+-- its own cap, as a trigger applies it).
 function Buff.apply(world, b, absorb)
   local buf = world.buf
   local spec = world.spec.buffs[b]
@@ -219,25 +221,39 @@ end
 -- order: each queues its break triggers aimed at src (with the hit's
 -- amount, as it reached the shields) while it still stands, then ends
 -- and fires its end ability. A hit that killed the tower (died) breaks
--- none: the run is over.
+-- none: the run is over. Each is listed as broken by this hit.
 function Buff.breaks(world, src, amount, died)
-  local broken = world.cache.broken
+  local cache = world.cache
+  local broken, brokeSpec = cache.broken, cache.brokeSpec
   for r = 1, World.BUF_MAX do
     if broken[r] == 1 then
       broken[r] = 0
       if not died and world.buf.state[r] ~= 0 then
-        world.cache.breaking = world.buf.spec[r]
+        local b = world.buf.spec[r]
+        cache.brokeN = cache.brokeN + 1
+        brokeSpec[cache.brokeN] = b
+        cache.breaking = b
         Sim.Trigger.emit(world, Defs.ON_BREAK, 0, 0, src, amount)
-        world.cache.breaking = 0
+        cache.breaking = 0
         finish(world, r)
       end
     end
   end
 end
 
--- Shield buff b gains amount, up to the cap of its base share; one that
--- holds more already keeps it, and its end stays. A shield that is not up
--- is applied holding that much.
+-- True when the last hit on the tower broke shield spec b.
+function Buff.brokeBy(world, b)
+  local cache = world.cache
+  local brokeSpec = cache.brokeSpec
+  for i = 1, cache.brokeN do
+    if brokeSpec[i] == b then return true end
+  end
+  return false
+end
+
+-- Shield buff b gains amount, up to its own cap; one that holds more
+-- already keeps it, and its end stays. A shield that is not up is applied
+-- holding that much.
 function Buff.fill(world, b, amount)
   local cap = Sim.Effect.shieldCap(world, 0, b)
   if amount > cap then amount = cap end

@@ -391,15 +391,23 @@ Every field is opt-in: content that leaves them out pays nothing for
 them.
 
 - **Shields.** A keep buff's `shield`, `shieldBp` (a share of the
-  tower's base health), `shieldFill` and `store`; the applying row's
-  power at its rank adds to the cap, `M_SHIELD` modifiers on the buff's
-  tags scale it. `ON_BREAK` triggers (with `buff` naming the shield)
-  run while it stands, then its `endAbility` fires. `EFF_SHIELD` tops
-  one up from a trigger (Divine Aegis on a heal). An ability's
-  `addCounter` deals a store's points as flat damage and empties it.
-  A lockout buff applied by an `ON_CAST` Buff trigger and read by the
-  ability's `noBuff2` gate keeps the shield from being recast at once
-  (Weakened Soul).
+  tower's base health), `shieldPower` (bp of U) with `shieldRank` (the
+  ability whose rank scales it), `shieldFill` and `store`; for a shield
+  without `shieldPower`, the applying Buff act's power at its rank adds
+  to the cap instead. `M_SHIELD` modifiers on the buff's tags scale it.
+  A shield that a trigger applies or tops up needs a cap of its own
+  (`shieldBp` or `shieldPower`): a kit shield that an ultimate's cast
+  also gives (Ultimate Penitence) takes `shieldPower`, ranked by its
+  Buff act, and the cast's `ON_CAST` Buff trigger applies it full.
+  `ON_BREAK` triggers (with `buff` naming the shield) run while it
+  stands, then its `endAbility` fires; hit-taken and block triggers
+  with that `buff` still hear the hit that broke it (a reflect while
+  shielded). `EFF_SHIELD` tops one up from a trigger (Seal of Fury's
+  strikes). An ability's `addCounter` deals a store's points as flat
+  damage, which nothing scales, and empties it (Divine Aegis's burst on
+  the break). A lockout buff applied by an `ON_CAST` Buff trigger and
+  read by the ability's `noBuff2` gate keeps the shield from being
+  recast at once (Weakened Soul).
 - **Block and dodge.** `M_BLOCK` and `M_DODGE` modifiers, `ON_BLOCK`
   and `ON_DODGE` triggers (`EFF_REFLECT` included), a buff's `spendOn`
   with charges (a block that spends a charge of Shield Block).

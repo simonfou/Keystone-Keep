@@ -230,8 +230,10 @@ function World.newCache(spec)
     -- block chances against melee hits.
     towerTaken = 10000, towerDodge = 0, towerBlock = 0,
     -- 1 while a hit taken from range is being queued; per buff row, 1 for
-    -- a shield the hit being resolved emptied.
+    -- a shield the hit being resolved emptied; the shield breaking; the
+    -- shield specs the last hit on the tower broke.
     rangedHit = 0, breaking = 0, broken = filled(World.BUF_MAX, 0),
+    brokeN = 0, brokeSpec = filled(World.BUF_MAX, 0),
     -- The run's ultimate ability, from its header.
     ultimate = 0,
     -- Each trigger's chance, from its spec and, for a card's, its picks
@@ -284,9 +286,9 @@ function World.newCache(spec)
     -- stacks: the stacks its status gains; stPower, stTicks: what the
     -- points spent add to that status's power and duration; extra: 1 when
     -- a hit reads any of these; leech: the bp of the health its hits
-    -- remove that heals the tower.
+    -- remove that heals the tower; flat: the stored power each hit adds.
     ctx = {
-      row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
+      row = 0, src = 0, base = 0, bossBase = 0, flat = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
       status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,

@@ -383,7 +383,7 @@ local function fireInterrupt(world, r, as, o, ox, oy, tgt, power)
 end
 
 -- A keep buff, only while an enemy is alive. A shield holds at least its
--- fill share of the cap this row gives it.
+-- fill share of the cap it gets from this row (Effect.shieldCap).
 local function fireBuff(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
   World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)

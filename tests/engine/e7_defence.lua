@@ -383,7 +383,7 @@ test("shields: a shield effect tops up to the base cap, applies an absent shield
   eq(absorbOf(w, 1), 900, "one holding more keeps it")
 end)
 
-test("stored power: each hit adds the counter after the damage modifiers, then the firing empties it", function()
+test("stored power: each hit adds the counter as it is, then the firing empties it", function()
   local w = run("DEF_FILL")
   local a = idle(w, DUMMY, 10, 0)
   local b = idle(w, DUMMY, 14, 0)
@@ -409,6 +409,197 @@ test("stored power: the damage modifiers do not scale it", function()
   local a = idle(w, DUMMY, 10, 0)
   w.ctr.value[STORE] = 50
   eq(damageTo(press(w, 2), a, w), 250, "200 + 50")
+end)
+
+-- Releases of the store: a strike of no power, one of 100% and a field of
+-- no power, from a tower whose hits crit surely (+50%) and deal +100%
+-- against elites and bosses and +100% against the boss mark.
+sets.DEF_FLAT = base({
+  button(1, { power = 0, addCounter = STORE }),
+  button(2, { addCounter = STORE }),
+  { id = 3, act = D.ACT_FIELD, cd = 1000, delay = 100000, school = D.HOLY, addCounter = STORE },
+}, function(c)
+  c.tower.mods = { { stat = D.M_CRIT, value = 9500 }, { stat = D.M_VS_ELITE, value = 10000 },
+    { stat = D.M_DAMAGE, mark = D.MARK_BOSS, value = 10000 } }
+  c.statuses[2] = { id = 2, duration = 1000, takenBp = 10000 }
+end)
+
+test("stored power: no target bonus, mark modifier, damage taken, crit or boss scale changes it", function()
+  local w = run("DEF_FLAT")
+  local a = idle(w, DUMMY, 10, 0)
+  w.ent.flags[a] = D.FLAG_BOSS
+  w.cache.bossN = w.cache.bossN + 1
+  Effect.applyStatus(w, a, w.spec.statusIndex[2], 0, 1000, 1)
+  w.ctr.value[STORE] = 100
+  local evs = press(w, 1)
+  eq(damageTo(evs, a, w), 100, "a strike of no power deals the store as it is")
+  local crits = 0
+  for _, e in ipairs(only(evs, "hit")) do crits = crits + e.v % 2 end
+  eq(crits, 1, "on a crit")
+  eq(w.ctr.value[STORE], 0, "emptied")
+  w.ctr.value[STORE] = 100
+  eq(damageTo(press(w, 2), a, w), 100 * 4 * 3 / 2 + 100, "100% x (1 + elite + mark + taken) x crit, then 100")
+  w.ctr.value[STORE] = 100
+  eq(damageTo(press(w, 3), a, w), 100, "a field on a boss: no boss scale on it")
+  eq(damageTo(press(w, 1), a, w), 0, "nothing stored: a strike of no power deals nothing")
+end)
+
+-- A shield with a cap of its own, 150% of U at the rank of its own Buff
+-- act (tagged BOOSTED); a shield whose cap is its act's power (BOOSTED
+-- too); a rank boost to 3 on BOOSTED. A strike's hit applies the first
+-- shield; another's tops it up by 50% of U.
+local BOOSTED = LOCAL * 4
+sets.DEF_OWN = base({
+  button(1),
+  cast(2, 1, { tags = BOOSTED }),
+  cast(3, 2, { power = 15000, tags = BOOSTED }),
+  button(4),
+  button(5),
+}, function(c)
+  c.buffs = {
+    { id = 1, duration = 1000, shield = 1, shieldPower = 15000, shieldRank = 2 },
+    { id = 2, duration = 1000, shield = 1 },
+    { id = 3, duration = 1000, rankTo = 3, rankTag = BOOSTED },
+  }
+  c.tower.triggers = {
+    { on = D.ON_HIT, ability = 4, effect = D.EFF_BUFF, a = 1 },
+    { on = D.ON_HIT, ability = 5, effect = D.EFF_SHIELD, a = 1, b = 5000 },
+  }
+end)
+
+test("shields: a cap of its own is the same from its act, a trigger or a shield effect, at its act's rank", function()
+  local w = run("DEF_OWN")
+  idle(w, DUMMY, 30, 0)
+  press(w, 4)
+  eq(absorbOf(w, 1), 150, "a trigger applies it full: 150% of U")
+  w.buf.absorb[bufRow(w, 1)] = 10
+  press(w, 4)
+  eq(absorbOf(w, 1), 150, "and refills it")
+  w.buf.absorb[bufRow(w, 1)] = 10
+  press(w, 2)
+  eq(absorbOf(w, 1), 150, "its act gives the same cap")
+  w.abl.rank[rowOf(w, 2)] = 2
+  w.buf.absorb[bufRow(w, 1)] = 10
+  press(w, 4)
+  eq(absorbOf(w, 1), 202, "x1.35 at its act's rank 2, from a trigger")
+  w.buf.absorb[bufRow(w, 1)] = 150
+  press(w, 5)
+  eq(absorbOf(w, 1), 200, "a shield effect adds 50, up to the same cap")
+  press(w, 5)
+  eq(absorbOf(w, 1), 202, "capped there")
+  Buff.apply(w, buffOf(w, 3))
+  w.buf.absorb[bufRow(w, 1)] = 10
+  press(w, 4)
+  eq(absorbOf(w, 1), 255, "a rank boost to 3 on its act's tag counts")
+  press(w, 3)
+  eq(absorbOf(w, 2), 255, "and on an act's power: 150% at rank 3")
+end)
+
+-- A shield of 60 absorb. A melee hit taken while it is up sends half of
+-- the hit back; a block (all hits are blocked in the second content)
+-- tallies 1 while it is up; a strike's hit tallies 100 while it is up.
+local function heard(more)
+  return base({ button(1) }, function(c)
+    c.buffs = { { id = 1, duration = 1000, shield = 1, shieldBp = 60 } }
+    c.tower.triggers = {
+      { on = D.ON_HIT_TAKEN, buff = 1, effect = D.EFF_REFLECT, b = 5000 },
+      { on = D.ON_BLOCK, buff = 1, effect = D.EFF_COUNTER, a = TALLY, b = 1 },
+      { on = D.ON_HIT, ability = 1, buff = 1, effect = D.EFF_COUNTER, a = TALLY, b = 100 },
+    }
+    if more then more(c) end
+  end)
+end
+sets.DEF_HEARD = heard()
+sets.DEF_HEARD_BLOCK = heard(function(c) c.tower.mods[2] = { stat = D.M_BLOCK, value = 10000 } end)
+
+test("shields: the hit that breaks a shield is still heard by its hit-taken and block triggers", function()
+  local w = run("DEF_HEARD")
+  local probe = idle(w, DUMMY, 30, 0)
+  Buff.apply(w, buffOf(w, 1))
+  local g = park(w, GRUNT, 10, 0)
+  local evs = step(w)
+  eq(damageTo(evs, g, w), 20, "a hit on the shield: half of 40 back")
+  untilAttack(w, g)
+  evs = step(w)
+  eq(bufRow(w, 1), 0, "the second hit broke it")
+  eq(lost(w), 20, "20 absorbed, 20 landed")
+  eq(damageTo(evs, g, w), 20, "the breaking hit is heard")
+  press(w, 1)
+  eq(w.ctr.value[TALLY], 0, "no other event after the break hears it")
+  untilAttack(w, g)
+  evs = step(w)
+  eq(damageTo(evs, g, w), 0, "nor the next hit")
+  check(w.ent.alive[probe], "the probe stands")
+  -- Blocks: 20 of each hit lands on the shield, the third breaks it.
+  w = run("DEF_HEARD_BLOCK")
+  Buff.apply(w, buffOf(w, 1))
+  g = park(w, GRUNT, 10, 0)
+  for n = 1, 4 do
+    if n > 1 then untilAttack(w, g) end
+    step(w)
+    eq(w.ctr.value[TALLY], math.min(n, 3), "block " .. n)
+  end
+  eq(bufRow(w, 1), 0, "broken by the third block")
+end)
+
+-- An arrow and a bolt that break a shield of 10, whose break gives the
+-- tower a second shield of 100 before a grunt behind them hits for 40.
+-- No trigger hears ranged hits.
+sets.DEF_RANGED_BREAK = base({ button(1) }, function(c)
+  c.buffs = {
+    { id = 1, duration = 1000, shield = 1, shieldBp = 10 },
+    { id = 2, duration = 1000, shield = 1, shieldBp = 1000 },
+  }
+  c.tower.triggers = { { on = D.ON_BREAK, buff = 1, effect = D.EFF_SHIELD, a = 2, b = 10000 } }
+end)
+
+test("shields: a shot or a bolt that breaks a shield runs its break triggers before the next enemy acts", function()
+  local w = run("DEF_RANGED_BREAK")
+  eq(w.spec.anyRanged, 0, "no ranged hit-taken trigger")
+  Buff.apply(w, buffOf(w, 1))
+  park(w, ARCHER, 25, 0)
+  park(w, GRUNT, 10, 0)
+  step(w)
+  eq(lost(w), 20, "the shot: 10 absorbed, 20 landed; the grunt's 40 on the new shield")
+  eq(absorbOf(w, 2), 60, "the new shield took the grunt's hit")
+  w = run("DEF_RANGED_BREAK")
+  Buff.apply(w, buffOf(w, 1))
+  park(w, CASTER, 25, 0)
+  for _ = 1, 10 do step(w) end
+  eq(lost(w), 0, "the bolt is on its way")
+  park(w, GRUNT, 10, 0)
+  step(w)
+  eq(lost(w), 40, "the bolt: 10 absorbed, 40 landed; the grunt's 40 on the new shield")
+  eq(absorbOf(w, 2), 60, "the new shield took the grunt's hit")
+end)
+
+-- Strike 1 fires Extra 2, which fires Extra 3, which fires Extra 4: the
+-- last kills at the depth limit. A death gives a shield of 10; a kill
+-- tallies.
+sets.DEF_DEATH_SHIELD = base({
+  button(1, { power = 100 }),
+  button(2, { passive = 1, power = 100 }),
+  button(3, { passive = 1, power = 100 }),
+  button(4, { passive = 1, power = 100000 }),
+}, function(c)
+  c.buffs = { { id = 1, duration = 1000, shield = 1, shieldBp = 1000 } }
+  c.tower.triggers = {
+    { on = D.ON_HIT, ability = 1, effect = D.EFF_EXTRA, a = 2, b = 1, c = 10000 },
+    { on = D.ON_HIT, ability = 2, effect = D.EFF_EXTRA, a = 3, b = 1, c = 10000 },
+    { on = D.ON_HIT, ability = 3, effect = D.EFF_EXTRA, a = 4, b = 1, c = 10000 },
+    { on = D.ON_DEATH, effect = D.EFF_SHIELD, a = 1, b = 1000 },
+    { on = D.ON_KILL, effect = D.EFF_COUNTER, a = TALLY, b = 1 },
+  }
+end)
+
+test("shields: a death's shield effect still lands at the depth limit", function()
+  local w = run("DEF_DEATH_SHIELD")
+  local s = idle(w, DUMMY, 20, 0)
+  w.ent.hp[s] = 1000
+  press(w, 1)
+  check(not w.ent.alive[s], "the kill")
+  eq(w.ctr.value[TALLY], 0, "at the depth limit: no kill trigger")
+  eq(absorbOf(w, 1), 10, "but the death's shield")
 end)
 
 ---------------------------------------------------------------------------
@@ -523,6 +714,46 @@ test("avoid: with some chance short of sure, a miss lands in full", function()
     if lost(w) == before then dodged = dodged + 1 else full = full + 1 eq(lost(w) - before, 40, "in full") end
   end
   check(dodged > 0 and full > dodged, dodged .. " dodged, " .. full .. " landed")
+end)
+
+-- Dodge 75% and no block: a buff that spends on blocks, one that spends
+-- on dodges.
+sets.DEF_SPEND = base({ button(1) }, function(c)
+  c.tower.mods[2] = { stat = D.M_DODGE, value = 7500 }
+  c.buffs = {
+    { id = 1, duration = 100000, charges = 2, spendOn = D.ON_BLOCK },
+    { id = 2, duration = 100000, charges = 9, spendOn = D.ON_DODGE },
+  }
+end)
+
+test("avoid: a dodge spends only the buffs that spend on a dodge; a hit that lands spends none", function()
+  local w = run("DEF_SPEND")
+  Buff.apply(w, buffOf(w, 1))
+  Buff.apply(w, buffOf(w, 2))
+  local s = park(w, GRUNT, 10, 0)
+  local dodges, landed = 0, 0
+  for _ = 1, 8 do
+    untilAttack(w, s)
+    local evs = step(w)
+    if #only(evs, "avoid") > 0 then dodges = dodges + 1 else landed = landed + 1 end
+  end
+  check(dodges > 0 and landed > 0, dodges .. " dodges, " .. landed .. " landed")
+  eq(w.buf.charges[bufRow(w, 1)], 2, "the block buff keeps its charges")
+  eq(w.buf.charges[bufRow(w, 2)], 9 - dodges, "the dodge buff spends one per dodge")
+end)
+
+-- Every melee hit blocked; a hit taken sends all of it back.
+sets.DEF_BLOCK_BACK = base({ button(1) }, function(c)
+  c.tower.mods[2] = { stat = D.M_BLOCK, value = 10000 }
+  c.tower.triggers = { { on = D.ON_HIT_TAKEN, effect = D.EFF_REFLECT, b = 10000 } }
+end)
+
+test("block: a blocked hit's hit-taken amount is the half that landed", function()
+  local w = run("DEF_BLOCK_BACK")
+  local s = park(w, GRUNT, 10, 0)
+  local evs = step(w)
+  eq(lost(w), 20, "half of 40")
+  eq(damageTo(evs, s, w), 20, "the reflect reads the 20 that landed")
 end)
 
 ---------------------------------------------------------------------------
@@ -683,6 +914,21 @@ test("leech: a hit or a tick heals the tower its share of the health removed, ne
   press(w, 2)
   for _ = 1, 10 do step(w) end
   eq(w.ent.hp[t], 9050, "a tick of 100: 20% + 30%")
+end)
+
+-- A strike costing 5% of maximum health whose hits cleave to the nearest
+-- other enemy within 20.
+sets.DEF_COST_CLEAVE = base({ button(1, { hpCostBp = 500 }) }, function(c)
+  c.tower.triggers = { { on = D.ON_HIT, ability = 1, noEcho = 1, effect = D.EFF_CLEAVE, b = 20, c = 10000 } }
+end)
+
+test("health costs: a cleave of a row with a cost pays nothing", function()
+  local w = run("DEF_COST_CLEAVE")
+  local a = idle(w, DUMMY, 20, 0)
+  local b = idle(w, DUMMY, 26, 0)
+  local evs = press(w, 1)
+  eq(damageTo(evs, a, w) .. "," .. damageTo(evs, b, w), "100,100", "the strike and its cleave")
+  eq(lost(w), 500, "one cost: the strike's")
 end)
 
 ---------------------------------------------------------------------------
@@ -1079,11 +1325,41 @@ test("tower defence: compile checks", function()
   rejects(with(function(c)
     c.buffs[2] = { id = 2, duration = 10, shield = 1 }
     c.tower.triggers = { { on = D.ON_HIT, effect = D.EFF_SHIELD, a = 2, b = 1 } }
-  end), "a shield effect needs a shield with a base share")
+  end), "a shield effect needs a shield with a cap of its own")
   rejects(with(function(c)
     c.buffs[2] = { id = 2, duration = 10 }
     c.tower.triggers = { { on = D.ON_HIT, effect = D.EFF_SHIELD, a = 2, b = 1 } }
-  end), "a shield effect needs a shield with a base share")
+  end), "a shield effect needs a shield with a cap of its own")
+  accepts(with(function(c)
+    c.buffs[2] = { id = 2, duration = 10, shield = 1, shieldPower = 100 }
+    c.tower.triggers = { { on = D.ON_HIT, effect = D.EFF_SHIELD, a = 2, b = 1 } }
+  end), "a shield effect on a shield with its own power")
+  -- Caps: every way of applying a shield gives it one.
+  local function cap(b2, a3, trig)
+    return with(function(c)
+      b2.id, b2.duration, b2.shield = 2, 10, 1
+      c.buffs[2] = b2
+      if a3 then
+        c.abilities[3] = cast(3, 2, a3)
+        c.tower.abilities[3] = 3
+      end
+      if trig then c.tower.triggers = { { on = D.ON_HIT, effect = D.EFF_BUFF, a = 2 } } end
+    end)
+  end
+  accepts(cap({}, { power = 100 }), "a cap from the act's power")
+  accepts(cap({ shieldBp = 1 }, {}, true), "a base share, from an act of no power or a trigger")
+  accepts(cap({ shieldPower = 100, shieldRank = 3 }, {}, true), "its own power, ranked by an act")
+  rejects(cap({}, {}), "a shield needs a base share, its own power or the act's")
+  rejects(cap({}, { power = 100 }, true), "a trigger's shield needs a cap of its own")
+  rejects(cap({ shieldPower = 100 }, { power = 100 }), "a shield with its own power takes none from the act")
+  rejects(cap({ shieldBp = 1, shieldFill = 9999 }), "a shield's fill share of its cap is nothing")
+  rejects(cap({ shieldPower = 1, shieldFill = 9999 }), "a shield's fill share of its cap is nothing")
+  rejects(cap({ shieldFill = 99 }, { power = 10000 }), "a shield's fill share of its cap is nothing")
+  accepts(cap({ shieldFill = 100 }, { power = 10000 }), "a fill share of 1")
+  rejects(cap({ shieldRank = 3 }, { power = 100 }), "a shield's rank needs its own power")
+  rejects(cap({ shieldPower = 100, shieldRank = 9 }), "content names an unknown ability")
+  rejects(buff({ shieldPower = 100 }), "shield fields need a shield")
+  rejects(buff({ shieldRank = 1 }), "shield fields need a shield")
   -- Flags: content without any of it takes none of the new paths.
   local plain = Sim.compile(base({ button(1) }))
   for _, f in ipairs({ "anyShield", "anyBuffStacks", "anyTowerTaken", "anyAvoid", "anyRanged", "anyHpCost",

@@ -597,6 +597,12 @@ local function noMaxHp(mods, n)
   end
 end
 
+-- Whether shield b has a cap whoever applies it: a base share or its own
+-- power.
+local function ownCap(b)
+  return b.shieldBp > 0 or b.shieldPower > 0
+end
+
 local function compileBuff(spec, t)
   local b = {
     id = t.id,
@@ -615,10 +621,13 @@ local function compileBuff(spec, t)
     -- Stacks one more each time it is applied while up, up to stackCap.
     stackCap = opt(t, "stackCap", 1, BUFF_STACK_MAX, 1),
     -- A shield on the tower: its cap's share of the tower's base health,
-    -- the share of its cap it holds when applied, and the counter that
-    -- receives what it absorbs.
+    -- its own power (bp of the class unit) at the rank of the ability
+    -- shieldRank names, the share of its cap it holds when applied, and
+    -- the counter that receives what it absorbs.
     shield = opt(t, "shield", 0, 1, 0),
     shieldBp = opt(t, "shieldBp", 0, Defs.BP, 0),
+    shieldPower = opt(t, "shieldPower", 0, 1000000, 0),
+    shieldRank = refIndex(spec.abilityIndex, opt(t, "shieldRank", 0, MAX_ID, 0), "ability"),
     shieldFill = opt(t, "shieldFill", 1, Defs.BP, Defs.BP),
     store = refIndex(spec.counterIndex, opt(t, "store", 0, MAX_ID, 0), "counter"),
   }
@@ -628,8 +637,9 @@ local function compileBuff(spec, t)
   if b.spendOn > 0 and b.charges == 0 then error("a buff that spends on an event needs charges", 0) end
   if b.shield == 1 then
     if b.charges > 0 or b.consumeTag > 0 or b.stackCap > 1 then error("a shield has no charges and no stacks", 0) end
+    if b.shieldRank > 0 and b.shieldPower == 0 then error("a shield's rank needs its own power", 0) end
     spec.anyShield = 1
-  elseif b.shieldBp > 0 or t.shieldFill ~= nil or b.store > 0 then
+  elseif b.shieldBp > 0 or b.shieldPower > 0 or b.shieldRank > 0 or t.shieldFill ~= nil or b.store > 0 then
     error("shield fields need a shield", 0)
   end
   if b.stackCap > 1 then spec.anyBuffStacks = 1 end
@@ -792,6 +802,10 @@ local function compileTrigger(spec, t)
   elseif e == Defs.EFF_BUFF then
     g.a = refIndex(spec.buffIndex, g.a, "buff")
     if g.a == 0 then error("a buff effect needs a buff", 0) end
+    -- No row gives a trigger's shield a cap: it needs one of its own.
+    if spec.buffs[g.a].shield == 1 and not ownCap(spec.buffs[g.a]) then
+      error("a trigger's shield needs a cap of its own", 0)
+    end
   elseif e == Defs.EFF_ZAP then
     g.a = refIndex(spec.counterIndex, g.a, "counter")
     g.b = refIndex(spec.abilityIndex, g.b, "ability")
@@ -865,8 +879,8 @@ local function compileTrigger(spec, t)
     end
   elseif e == Defs.EFF_SHIELD then
     g.a = refIndex(spec.buffIndex, g.a, "buff")
-    if g.a == 0 or spec.buffs[g.a].shield == 0 or spec.buffs[g.a].shieldBp == 0 then
-      error("a shield effect needs a shield with a base share", 0)
+    if g.a == 0 or spec.buffs[g.a].shield == 0 or not ownCap(spec.buffs[g.a]) then
+      error("a shield effect needs a shield with a cap of its own", 0)
     end
     if g.b < 1 then error("a shield effect needs an amount", 0) end
   end
@@ -1405,6 +1419,32 @@ local function towerSide(spec, list)
   return ok
 end
 
+-- Every shield holds something once applied: the fill share of the
+-- smallest cap it can get (rank 1, no shield modifier) is at least 1. A
+-- shield applied by a Buff act takes its cap from the act's power unless
+-- it has its own power, and then the act has none.
+local function checkShields(spec)
+  local hp, unit, bp = spec.tower.hp, spec.unit, Int.bp
+  for i = 1, spec.buffN do
+    local b = spec.buffs[i]
+    if b.shield == 1 and ownCap(b) and bp(bp(hp, b.shieldBp) + bp(unit, b.shieldPower), b.shieldFill) == 0 then
+      error("a shield's fill share of its cap is nothing", 0)
+    end
+  end
+  for i = 1, spec.abilityN do
+    local as = spec.abilities[i]
+    local b = as.act == Defs.ACT_BUFF and spec.buffs[as.buff]
+    if b and b.shield == 1 then
+      if b.shieldPower > 0 and as.power > 0 then
+        error("a shield with its own power takes none from the act", 0)
+      elseif not ownCap(b) then
+        if as.power == 0 then error("a shield needs a base share, its own power or the act's", 0) end
+        if bp(bp(unit, as.power), b.shieldFill) == 0 then error("a shield's fill share of its cap is nothing", 0) end
+      end
+    end
+  end
+end
+
 -- The row pipeline's checks, once every holder and manual flag is known:
 -- a priority and the action lane only on abilities that the tower or its
 -- slot wards alone hold; no gate, cost or fallback on a manual ability; a
@@ -1712,6 +1752,7 @@ function Sim.compile(content)
     c.keepNode, c.hidden = i, 1
   end
   checkRows(spec)
+  checkShields(spec)
   -- A hit on the tower takes the long path only with damage taken
   -- modifiers or shields.
   spec.anyGuard = 0

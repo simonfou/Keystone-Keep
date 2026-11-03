@@ -6,7 +6,7 @@ local addonName, ns = ...
 -- parts of a hit that do not depend on the target into the cache's context.
 -- Effect.strike then applies them to each target. Stages, floored after
 -- each one: base (power of the class unit) x rank -> damage modifiers ->
--- target bonuses -> crit -> boss scale -> armor.
+-- target bonuses -> crit -> boss scale -> stored power -> armor.
 --
 -- A hit queues the on-hit, on-crit and on-kill triggers, then the death
 -- triggers of an enemy it killed; they run after the firing that caused
@@ -99,9 +99,11 @@ end
 -- An enemy's hit of amount from slot src on the tower: its damage taken,
 -- its Armor, then its shields. A hit they absorb whole removes no health
 -- and has no hit event. The shields it empties break once the rest has
--- landed, unless it killed the tower.
+-- landed, unless it killed the tower; they stay listed as this hit's
+-- breaks until the next one (Buff.brokeBy).
 local function towerHit(world, src, amount)
   local cache, ent, t = world.cache, world.ent, world.towerSlot
+  cache.brokeN = 0
   local taken = cache.towerTaken
   if taken ~= BP then amount = capped(bp(amount, taken)) end
   amount = Effect.reduce(amount, ent.armor[t], world.spec.armorK)
@@ -137,14 +139,27 @@ function Effect.healTower(world, amount)
 end
 
 -- The absorb cap shield buff b gets from ability row r (0: none, as a
--- trigger applies it): shieldBp of the tower's base health, plus the
--- row's power at its rank (a rank boost included), scaled by the shield
--- modifiers on the buff's tags; 0 to DAMAGE_CAP.
+-- trigger or a shield effect applies it): shieldBp of the tower's base
+-- health, plus its own shieldPower at the rank of its shieldRank ability
+-- or, for a shield without one, the row's power at its rank (a rank boost
+-- included either way), scaled by the shield modifiers on the buff's
+-- tags; 0 to DAMAGE_CAP.
 function Effect.shieldCap(world, r, b)
   local spec = world.spec
   local bs = spec.buffs[b]
   local v = bp(spec.tower.hp, bs.shieldBp)
-  if r > 0 then
+  if bs.shieldPower > 0 then
+    -- Rank 1 when it names no ability, or that ability is not owned.
+    local rank, rankBp = 1, 0
+    if bs.shieldRank > 0 then
+      local rr = Trigger.rowOf(world, bs.shieldRank)
+      if rr > 0 then
+        local as = spec.abilities[bs.shieldRank]
+        rank, rankBp = Effect.rankAt(world, rr, as), as.rankBp
+      end
+    end
+    v = v + Effect.ranked(world, bs.shieldPower, rank, rankBp)
+  elseif r > 0 then
     local as = spec.abilities[world.abl.spec[r]]
     if as.power > 0 then
       local rank = Effect.rankAt(world, r, as)
@@ -327,15 +342,11 @@ function Effect.prepare(world, r, power)
     bossBase = floorDiv(plain * (BP - Defs.BOSS_ULT_SHARE), speed) + bp(base, Defs.BOSS_ULT_SHARE)
     if bossBase < 0 then bossBase = 0 end
   end
-  -- Stored power: the counter's points as flat damage after the damage
-  -- modifiers, emptied once the firing is done (Abil.fireAt).
-  if as.addCounter > 0 then
-    local add = world.ctr.value[as.addCounter]
-    if add > 0 then
-      base = capped(base + add)
-      bossBase = capped(bossBase + add)
-    end
-  end
+  -- Stored power: the counter's points, added to each hit as they are
+  -- once every scaling step is done (hit), emptied once the firing is
+  -- done (Abil.fireAt).
+  ctx.flat = 0
+  if as.addCounter > 0 then ctx.flat = world.ctr.value[as.addCounter] end
   ctx.base = base
   ctx.bossBase = bossBase
   local critBp, eliteBp = as.critBp, as.eliteBp
@@ -457,7 +468,9 @@ local function wide(tags)
 end
 
 -- The damage part of a hit on tgt, from the prepared context. A boss takes
--- its own share of the context's boosts.
+-- its own share of the context's boosts. Stored power joins after the
+-- boss scale: no modifier, target bonus, crit or boss scale changes it
+-- (absorbed damage never feeds damage modifiers).
 local function hit(world, ctx, tgt)
   local ent = world.ent
   local flags = ent.flags[tgt]
@@ -486,6 +499,7 @@ local function hit(world, ctx, tgt)
     amount = capped(bp(amount, critMult))
   end
   if boss and wide(ctx.tags) then amount = bp(amount, Defs.BOSS_FIELD_SCALE) end
+  if ctx.flat > 0 then amount = capped(amount + ctx.flat) end
   if amount < 1 then amount = 1 end
   local armor = nil
   if extra and spec.anyPen == 1 then
@@ -746,7 +760,7 @@ end
 -- land. Returns true if tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
-  if ctx.base > 0 and hit(world, ctx, tgt) then return true end
+  if (ctx.base > 0 or ctx.flat > 0) and hit(world, ctx, tgt) then return true end
   if ctx.consume > 0 then Effect.removeStatus(world, tgt, ctx.consume) end
   local p = ctx.status
   if p > 0 then

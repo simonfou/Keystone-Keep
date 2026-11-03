@@ -27,7 +27,8 @@ local addonName, ns = ...
 -- read it while its slot still holds it, until the end of the tick.
 -- A hit taken from range (an arrow, a bolt) reaches only the hit-taken
 -- triggers marked ranged. A break trigger with a buff listens only to
--- that shield's break.
+-- that shield's break; a hit-taken or block trigger's buff also matches a
+-- shield the same hit broke.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -45,6 +46,8 @@ local BP = Defs.BP
 local bp = Int.bp
 local ON_DEATH = Defs.ON_DEATH
 local ON_BREAK = Defs.ON_BREAK
+local ON_HIT_TAKEN = Defs.ON_HIT_TAKEN
+local ON_BLOCK = Defs.ON_BLOCK
 
 -- A card's trigger rolls once, at its chance times the card's picks, plus
 -- what cards that boost it add.
@@ -171,6 +174,9 @@ function Trigger.emit(world, on, row, p, tgt, amount)
   local ranged = cache.rangedHit == 1
   local brk = 0
   if on == ON_BREAK then brk = cache.breaking end
+  -- The hit that a hit-taken or block event follows may have broken a
+  -- shield its triggers listen to.
+  local broke = (on == ON_HIT_TAKEN or on == ON_BLOCK) and cache.brokeN > 0
   for i = 1, trig.n do
     if trig.on[i] == on
       and (not ranged or trig.ranged[i] == 1)
@@ -184,7 +190,7 @@ function Trigger.emit(world, on, row, p, tgt, amount)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
       and (trig.school[i] == 0 or trig.school[i] == school)
       and (trig.buff[i] == 0 or (brk > 0 and trig.buff[i] == brk)
-        or (brk == 0 and Buff.active(world, trig.buff[i])))
+        or (brk == 0 and (Buff.active(world, trig.buff[i]) or (broke and Buff.brokeBy(world, trig.buff[i])))))
       and (trig.mark[i] == 0 or (tgt > 0 and world.ent.team[tgt] == World.TEAM_ENEMY
         and Target.hasMark(world, tgt, trig.mark[i]))) then
       if q.n < World.TRQ_MAX then
