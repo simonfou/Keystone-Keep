@@ -17,13 +17,13 @@ local BLADE_FLURRY, SND, RIPOSTE_HIT, BTE, EXPOSE, CHEAP_SHOT = 4040, 4041, 4042
 local KICK_LOCK, ADRENALINE, GOUGE = 4046, 4047, 4048
 local AMBUSH, BACKSTAB, HEMO, SHURIKEN, VANISH, RUPTURE, SAP = 4060, 4061, 4062, 4063, 4064, 4065, 4066
 local DEADLY, OCCULT, CRIPPLED, NUMBED, GARROTE_DOT, RUPTURE_DOT = 4401, 4402, 4403, 4404, 4405, 4406
-local HEMO_ST, EXPOSE_ST, DISTRACTED, SAPPED = 4407, 4408, 4409, 4411
+local HEMO_ST, EXPOSE_ST, DISTRACTED, SPREE_MARK, SAPPED = 4407, 4408, 4409, 4410, 4411
 local STEALTH, COLD_BLOOD, ENVENOM_BUFF, VENOM_BUFF, SND_BUFF = 4451, 4452, 4453, 4454, 4455
 local BF_BUFF, WE_BUFF, AR_BUFF, SPREE_BUFF, DANCE_BUFF = 4456, 4457, 4458, 4459, 4460
 local COMBO = 4501
 local W_DECOY, W_ENVENOM, W_DEADLY, W_INSTANT, W_CRIPPLING, W_NUMBING, W_OCCULT = 4601, 4604, 4610, 4611, 4612,
   4613, 4614
-local W_GARROTE, W_CHEAP = 4620, 4621
+local W_SND, W_GARROTE, W_CHEAP = 4602, 4620, 4621
 -- Class-local tags: the poisons.
 local POISON = 16384
 -- Cards.
@@ -118,6 +118,13 @@ local function setCombo(w, v) w.ctr.value[w.spec.counterIndex[COMBO]] = v end
 local function up(w, id) return Buff.up(w, w.spec.buffIndex[id]) end
 local function left(w, id) return Buff.left(w, w.spec.buffIndex[id]) end
 local function give(w, id) Buff.apply(w, w.spec.buffIndex[id]) end
+-- Sets buff id, which is up, to end t ticks from now.
+local function setLeft(w, id, t)
+  local buf = w.buf
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buf.spec[r] == w.spec.buffIndex[id] then buf.endAt[r] = w.tick + t end
+  end
+end
 
 -- The stacks of status id on slot s (1 for a status that does not stack),
 -- 0 when it lacks it; then the ticks it has left.
@@ -208,6 +215,7 @@ end
 -- The ids the face test reads, in one table.
 local I = {
   ADRENALINE = ADRENALINE, AMBUSH = AMBUSH, AR_BUFF = AR_BUFF, BACKSTAB = BACKSTAB, BF_BUFF = BF_BUFF, BTE = BTE,
+  BLADE_FLURRY = BLADE_FLURRY,
   CHEAP_SHOT = CHEAP_SHOT, COLD_BLOOD_CAST = COLD_BLOOD_CAST, CRIPPLED = CRIPPLED, CRIPPLE_APPLY = CRIPPLE_APPLY,
   C_CUTTHROAT = C_CUTTHROAT, C_ENVENOM = C_ENVENOM, C_FAN = C_FAN, C_FLAWLESS = C_FLAWLESS, C_GOUGE = C_GOUGE,
   C_IMP_KICK = C_IMP_KICK, C_INITIATIVE = C_INITIATIVE, C_MUTILATE = C_MUTILATE, C_PRECISION = C_PRECISION,
@@ -266,7 +274,7 @@ return {
       eq(w.ent.maxHp[w.towerSlot], 1000, "leather health")
       eq(w.ent.armor[w.towerSlot], 30, "leather Armor")
       Sim.step(w)
-      eq(w.cache.towerDodge, 1000, "a rogue's 10% dodge")
+      eq(w.cache.towerDodge, 500, "a rogue's 5% dodge")
       w = run({ C_DEADLY })
       for _, id in ipairs({ SINISTER, THROW, EVISCERATE, KICK }) do eq(rows(w, id), 1, "kit row " .. id) end
       for _, id in ipairs({ ENVENOM, GARROTE, CRIPPLE_APPLY, DISTRACT }) do eq(rows(w, id), 0, "no row " .. id) end
@@ -346,18 +354,31 @@ return {
       fired, _, _, _, dmg = fire(w, EVISCERATE)
       eq(dmg, hit(87500), "one point above the cost")
       eq(combo(w), 0, "every point spent")
+      -- The per-point parts of the others: Rupture 2 s, Between the Eyes'
+      -- stun 1 s a point above the cost.
+      own(w, C_RUPTURE)
+      local elite = park(w, ELITE, 12, 8)
+      setCombo(w, 5)
+      check(fire(w, RUPTURE, elite), "Rupture")
+      local _, bleed = statusOf(w, elite, RUPTURE_DOT)
+      eq(bleed, 360, "18 s at five points")
+      own(w, C_BTE)
+      setCombo(w, 5)
+      fire(w, BTE, elite)
+      local stun = w.ent.stunUntil[elite] - w.tick
+      check(stun >= 120 and stun <= 121, "a 6 s stun at five points: " .. stun)
     end },
 
     { "the Throw: beyond reach, at the weakest enemy at range, 115%, with no poison", function()
       local w = run({ C_DEADLY }, "ROGUE_POISON")
-      local archer = park(w, ARCHER, 40, 0, 300)
-      local caster = park(w, CASTER, 40, 16, 200)
+      local archer = park(w, ARCHER, 30, 0, 300)
+      local caster = park(w, CASTER, 50, 16, 200)
       w.ent.castCd[caster] = 100000
       local n = watch(w, 40)
       check((n.fired[THROW] or 0) >= 2, "it throws")
       eq(n.fired[SINISTER], nil, "no strike out of reach")
       eq(n.top[THROW], hit(11500), "115% a Throw")
-      eq(n.on[THROW][w.ent.id[archer]], nil, "never at the healthier one")
+      eq(n.on[THROW][w.ent.id[archer]], nil, "never at the healthier one, though nearer")
       eq(statusOf(w, caster, DEADLY), 0, "no poison")
       eq(combo(w), 0, "no point")
       park(w, SWARMER, 22, 24)
@@ -365,12 +386,12 @@ return {
       eq(n.fired[SINISTER], nil, "22 away is beyond the strike's reach of 20")
     end },
 
-    { "Deadly Poison doses up to five, each 25% Nature a second, and Envenom cashes them in", function()
+    { "Deadly Poison doses up to five, each 40% Nature a second, and Envenom cashes them in", function()
       local w = run({ C_DEADLY }, "ROGUE_POISON")
       local s = park(w, SWARMER, 10)
       local n = watch(w, 120)
       eq(statusOf(w, s, DEADLY), 5, "five doses at most")
-      eq(n.top.tick, 5 * hit(2500), "a tick at five doses")
+      eq(n.top.tick, 5 * hit(4000), "a tick at five doses")
       w = run({ C_DEADLY, C_ENVENOM })
       local a, b = park(w, SWARMER, 30), park(w, SWARMER, 40, 8)
       for _ = 1, 2 do fire(w, DEADLY_APPLY, a) end
@@ -379,7 +400,7 @@ return {
       local fired, first, on = fire(w, ENVENOM)
       check(fired, "Envenom fires")
       eq(first, b, "at the most-dosed")
-      eq(on[b], math.floor(hit(50000) * (BP + 4 * 2500) / BP), "500% and 25% more per dose")
+      eq(on[b], math.floor(hit(60000) * (BP + 4 * 2500) / BP), "600% and 25% more per dose")
       eq(statusOf(w, b, DEADLY), 0, "its doses spent")
       eq(statusOf(w, a, DEADLY), 2, "the other keeps its own")
       eq(left(w, ENVENOM_BUFF), 120, "poisons proc more for 6 s")
@@ -413,8 +434,12 @@ return {
       w = run({ C_OCCULT, C_NUMBING }, "ROGUE_POISON")
       s = park(w, CASTER, 10)
       stepUntil(w, SINISTER, 40)
-      eq(statusOf(w, s, OCCULT), 1, "a dose of Occult Poison")
-      eq(statusOf(w, s, NUMBED), 1, "Mind-numbing")
+      local doses, occultLeft = statusOf(w, s, OCCULT)
+      eq(doses, 1, "a dose of Occult Poison")
+      check(occultLeft > 230 and occultLeft <= 240, "Occult Poison for 12 s: " .. occultLeft)
+      local numbed, numbLeft = statusOf(w, s, NUMBED)
+      eq(numbed, 1, "Mind-numbing")
+      check(numbLeft > 230 and numbLeft <= 240, "Mind-numbed for 12 s: " .. numbLeft)
     end },
 
     { "Kick: the casting enemy within 60, its cast stopped and none for 5 s; Improved Kick for 7 s", function()
@@ -432,13 +457,13 @@ return {
       end
     end },
 
-    { "Riposte: a dodged melee hit answers with 150% and a disarm, every 2 s at most", function()
+    { "Riposte: a dodged melee hit answers with 200% and a disarm, every 2 s at most", function()
       local w = run({ C_RIPOSTE }, "ROGUE_DODGE")
       for i = 1, 6 do park(w, SWARMER, 10, i * 6, 1000000) end
       local n = watch(w, 120)
       local ripostes = n.fired[RIPOSTE_HIT] or 0
       check(ripostes >= 2 and ripostes <= 3, "six attackers, Ripostes in 6 s: " .. ripostes)
-      eq(n.top[RIPOSTE_HIT], hit(15000), "150%")
+      eq(n.top[RIPOSTE_HIT], hit(20000), "200%")
       eq(rows(w, RIPOSTE_HIT), 1, "its row")
     end },
 
@@ -463,12 +488,16 @@ return {
       eq(left(w, SND_BUFF), find(ns.Content.sets.ROGUE.buffs, SND_BUFF).duration, "21 s")
       setCombo(w, 5)
       check(not fire(w, SND), "not while it holds")
+      setLeft(w, SND_BUFF, 61)
+      check(not fire(w, SND), "not with more than 3 s left")
+      setLeft(w, SND_BUFF, 60)
+      check(fire(w, SND), "again in its last 3 s")
       w = run({ C_BTE })
       local near, far = park(w, SWARMER, 10), park(w, SWARMER, 50, 8)
       setCombo(w, 5)
       local fired, first, on = fire(w, BTE)
       check(fired and first == far, "Between the Eyes at the farthest")
-      eq(on[far], hit(81000), "810%")
+      eq(on[far], hit(100000), "1000%")
       local stun = w.ent.stunUntil[far] - w.tick
       check(stun >= 100 and stun <= 101, "a 5 s stun: " .. stun)
       local caster = park(w, CASTER, 30, 16)
@@ -536,7 +565,7 @@ return {
       give(w, STEALTH)
       local _, at, on = fire(w, AMBUSH)
       eq(at, big, "Ambush at the healthiest within 60")
-      eq(on[big], hit(35000), "350%")
+      eq(on[big], hit(50000), "500%")
       eq(combo(w), 1, "a point")
 
       w = run({ C_SAP })
@@ -549,7 +578,8 @@ return {
       local sap = w.ent.stunUntil[a] - w.tick
       check(sap >= 500 and sap <= 501, "a 25 s stun: " .. sap)
       check(up(w, STEALTH), "Sap keeps Stealth")
-      check(not fire(w, SAP), "one Sap at a time")
+      park(w, SWARMER, 30, 20, 150000)
+      check(not fire(w, SAP), "one Sap at a time, another enemy free")
       fire(w, SINISTER, a)
       eq(w.ent.stunUntil[a] <= w.tick + 1, true, "a hit frees it")
     end },
@@ -562,18 +592,22 @@ return {
       w.ent.stunUntil[held] = w.tick + 100
       local _, first, on = fire(w, BACKSTAB)
       eq(first, held, "a held enemy first")
-      eq(on[held], hit(30000), "x2 on a held enemy")
+      eq(on[held], hit(45000), "x2 on a held enemy")
       putStatus(w, a, DISTRACTED)
       w.ent.stunUntil[held] = 0
       _, first, on = fire(w, BACKSTAB)
       eq(first, a, "then a distracted one")
-      eq(on[a], hit(30000), "x2 behind")
+      eq(on[a], hit(45000), "x2 behind")
       eq(combo(w), 3, "a point each")
 
       w = run({ C_HEMO })
-      local s = park(w, SWARMER, 10)
-      _, _, on = fire(w, HEMO)
-      eq(on[s], hit(11000), "110%")
+      local s = park(w, SWARMER, 10, 0, 100000)
+      local big = park(w, SWARMER, 16, 8, 200000)
+      _, first = fire(w, HEMO)
+      eq(first, big, "Hemorrhage at the healthiest in reach")
+      _, first, on = fire(w, HEMO)
+      eq(first, s, "then at one without it")
+      eq(on[s], hit(14000), "140%")
       _, _, on = fire(w, SINISTER)
       eq(on[s], math.floor(hit(12500) * 11500 / BP), "15% more from melee hits")
 
@@ -581,11 +615,14 @@ return {
       for i = 1, 6 do park(w, SWARMER, 20 + 6 * i, i * 4) end
       local _, _, _, n, dmg = fire(w, SHURIKEN)
       eq(n, 5, "five enemies")
-      eq(dmg, 5 * hit(8000), "80% each")
+      eq(dmg, 5 * hit(10000), "100% each")
       eq(combo(w), 5, "a point per enemy")
 
       w = run({ C_VANISH })
       park(w, SWARMER, 10)
+      give(w, STEALTH)
+      check(not fire(w, VANISH), "no Vanish in Stealth")
+      fire(w, SINISTER)
       local seen = stepUntil(w, VANISH, 40)
       check(seen ~= nil, "Vanish while out of Stealth")
       check(up(w, STEALTH) or combo(w) > 0, "Stealth back")
@@ -596,18 +633,18 @@ return {
       local s = park(w, SWARMER, 10)
       local _, _, on, n = fire(w, MUTILATE)
       eq(n, 2, "two hits")
-      eq(on[s], 2 * hit(10000), "100% each")
+      eq(on[s], 2 * hit(12500), "125% each")
       eq(combo(w), 2, "two points")
       putStatus(w, s, CRIPPLED)
       _, _, on = fire(w, MUTILATE)
-      eq(on[s], 2 * math.floor(hit(10000) * (BP + 2000 + 1000) / BP), "20% more on a poisoned enemy (and Crippled)")
+      eq(on[s], 2 * math.floor(hit(12500) * (BP + 2000 + 1000) / BP), "20% more on a poisoned enemy (and Crippled)")
 
       w = run({ C_FAN })
       eq(w.spec.cards[w.spec.cardIndex[C_FAN]].rarity, 1, "a common card: the family's reach")
       for i = 1, 3 do park(w, SWARMER, 18 * i, i * 4) end
       local _, _, _, hits, dmg = fire(w, FAN)
       eq(hits, 2, "the enemies within 48")
-      eq(dmg, 2 * hit(8000), "80% each")
+      eq(dmg, 2 * hit(10000), "100% each")
       eq(combo(w), 1, "one point in all")
     end },
 
@@ -659,6 +696,10 @@ return {
       check(Abil.ultimate(w, rowOf(w, ULT_VENOM)), "Venom")
       eq(statusOf(w, a, DEADLY) + statusOf(w, b, DEADLY), 10, "five doses on every enemy")
       eq(left(w, VENOM_BUFF), 400, "20 s")
+      own(w, C_INSTANT)
+      local procs = 0
+      for _ = 1, 40 do procs = procs + (select(4, fire(w, SINISTER, a)) - 1) end
+      eq(procs, 40, "every melee hit poisons: Instant Poison on each strike")
 
       for _, case in ipairs({ { nodes = { 6 }, n = 25 }, { nodes = { 6, 7, 8, 9, 10 }, n = 35 } }) do
         w = run(nil, nil, case.nodes, 6)
@@ -669,16 +710,17 @@ return {
         eq(n.top[SPREE_HIT], math.floor(hit(12500) * 15000 / BP), "150% of Sinister Strike")
       end
 
-      for _, case in ipairs({ { nodes = { 11 }, t = 300, stealth = false },
-        { nodes = { 11, 12, 13, 14, 15 }, t = 400, stealth = true } }) do
+      -- Stealth as the dance starts, and with Endless Dance as it ends.
+      for _, case in ipairs({ { nodes = { 11 }, t = 300, stealth = 1 },
+        { nodes = { 11, 12, 13, 14, 15 }, t = 400, stealth = 2 } }) do
         w = run(nil, nil, case.nodes, 11)
         park(w, SWARMER, 10)
         check(Abil.ultimate(w, rowOf(w, ULT_DANCE)), "Shadow Dance")
         eq(left(w, DANCE_BUFF), case.t, "its length")
         local n = watch(w, case.t + 2)
         check(math.abs(n.fired[DANCE_HIT] - n.fired[SINISTER]) <= 1, "an Ambush beside each strike")
-        eq(n.top[DANCE_HIT], hit(35000 - 12500), "Ambush's part above a strike")
-        eq(n.buffs[STEALTH] == 1, case.stealth, "Stealth as it ends")
+        eq(n.top[DANCE_HIT], hit(50000 - 12500), "Ambush's part above a strike")
+        eq(n.buffs[STEALTH], case.stealth, "Stealth as it starts, and as it ends")
       end
     end },
 
@@ -713,8 +755,9 @@ return {
 
       w = run({ C_ADRENALINE })
       park(w, SWARMER, 10)
+      park(w, SWARMER, 14, 8)
       local n = watch(w, 40)
-      eq(n.fired[ADRENALINE], nil, "not for one swarmer")
+      eq(n.fired[ADRENALINE], nil, "not for two swarmers")
       park(w, ELITE, 12, 8)
       n = stepUntil(w, ADRENALINE, 40)
       check(n ~= nil, "for an elite")
@@ -723,7 +766,7 @@ return {
       w = run({ C_PRECISION })
       local archer = park(w, ARCHER, 40)
       _, _, on = fire(w, THROW)
-      eq(on[archer], math.floor(hit(11500) * (BP + 2500) / BP), "25% more")
+      eq(on[archer], math.floor(hit(11500) * (BP + 5000) / BP), "50% more")
       eq(combo(w), 1, "a point per Throw")
 
       w = run({ C_FLURRY, 30919 })
@@ -844,6 +887,179 @@ return {
       end
     end },
 
+    { "Stealth lasts 30 s; every melee strike leaves it but an ultimate's, Riposte and Sap", function()
+      local w = run()
+      give(w, STEALTH)
+      eq(left(w, STEALTH), 600, "30 s")
+      -- Each card's strike, with the combo points and the enemy it needs.
+      local cases = {
+        { cards = {}, id = SINISTER }, { cards = {}, id = EVISCERATE, combo = 5 },
+        { cards = { C_MUTILATE }, id = MUTILATE }, { cards = { C_FAN }, id = FAN },
+        { cards = { C_GOUGE }, id = GOUGE }, { cards = { C_BACKSTAB }, id = BACKSTAB },
+        { cards = { C_HEMO }, id = HEMO }, { cards = { C_KIDNEY }, id = KIDNEY, combo = 5 },
+        { cards = { C_EXPOSE }, id = EXPOSE, combo = 5 }, { cards = { C_RUPTURE }, id = RUPTURE, combo = 5 },
+        { cards = { C_GARROTE }, id = GARROTE }, { cards = { C_CHEAP }, id = CHEAP_SHOT },
+        { cards = { C_AMBUSH }, id = AMBUSH },
+      }
+      for _, case in ipairs(cases) do
+        w = run(case.cards)
+        park(w, ELITE, 10)
+        give(w, STEALTH)
+        setCombo(w, case.combo or 0)
+        check(fire(w, case.id), "fires: " .. case.id)
+        check(not up(w, STEALTH), "it leaves Stealth: " .. case.id)
+      end
+      w = run({ C_RIPOSTE, C_SAP }, nil, { 6, 11 }, 6)
+      local s = park(w, SWARMER, 10)
+      give(w, STEALTH)
+      give(w, SPREE_BUFF)
+      give(w, DANCE_BUFF)
+      for _, id in ipairs({ SPREE_HIT, DANCE_HIT, RIPOSTE_HIT, THROW }) do
+        check(fire(w, id, s), "fires: " .. id)
+        check(up(w, STEALTH), "Stealth kept: " .. id)
+      end
+      check(fire(w, SAP, s), "Sap")
+      check(up(w, STEALTH), "Sap keeps Stealth")
+    end },
+
+    { "Fan of Knives is a builder: a sure crit from Stealth, and Seal Fate hears it", function()
+      local w = run({ C_FAN, C_SEAL_FATE }, "ROGUE_BASE")
+      for i = 1, 3 do park(w, SWARMER, 10 + 8 * i, i * 6) end
+      give(w, STEALTH)
+      local _, _, _, hits, _, crit = fire(w, FAN)
+      eq(hits, 3, "three enemies")
+      eq(crit, 3, "each a crit from Stealth")
+      eq(combo(w), 2, "its point and one from Seal Fate, once a cast")
+    end },
+
+    { "Seal Fate gives one point a strike, though Blade Flurry crits twice", function()
+      local w = run({ C_FLURRY, C_SEAL_FATE }, "ROGUE_SURE")
+      park(w, SWARMER, 10)
+      park(w, SWARMER, 14, 8)
+      fire(w, BLADE_FLURRY)
+      local _, _, _, hits, _, crit = fire(w, SINISTER)
+      eq(hits, 2, "a strike hits two")
+      eq(crit, 2, "both crit")
+      eq(combo(w), 2, "its point and one from Seal Fate")
+    end },
+
+    { "Blade Flurry and Weapon Expertise add no Fan of Knives target", function()
+      local w = run({ C_FAN, C_FLURRY, 30919 })
+      for i = 1, 18 do park(w, SWARMER, 12 + 2 * i, i * 7) end
+      fire(w, BLADE_FLURRY)
+      check(up(w, WE_BUFF), "Weapon Expertise")
+      local _, _, _, hits = fire(w, FAN)
+      eq(hits, 16, "16 enemies at most")
+      local _, _, _, strike = fire(w, SINISTER)
+      eq(strike, 3, "a strike hits two more")
+    end },
+
+    { "Shadow Dance: Stealth as it starts brings the slotted opener; its strikes keep Stealth", function()
+      local w = run({ C_AMBUSH }, nil, { 11 }, 11)
+      park(w, SWARMER, 10)
+      check(Abil.ultimate(w, rowOf(w, ULT_DANCE)), "Shadow Dance")
+      local n = stepUntil(w, AMBUSH, 2)
+      check(n ~= nil, "Ambush as the dance starts")
+      check(not up(w, STEALTH), "Ambush spends it")
+      -- The dance's strike: Ambush's 30% crit chance.
+      w = run(nil, "ROGUE_BASE", { 11 }, 11)
+      park(w, SWARMER, 10)
+      give(w, DANCE_BUFF)
+      local crits = { 0, 0 }
+      for _ = 1, 400 do
+        crits[1] = crits[1] + select(6, fire(w, DANCE_HIT))
+        crits[2] = crits[2] + select(6, fire(w, SINISTER))
+      end
+      local more = crits[1] - crits[2]
+      check(more >= 80 and more <= 160, "30% more crits than a strike: " .. more .. " in 400")
+    end },
+
+    { "Cold Blood: the next finisher that hits crits; Slice and Dice and Kidney Shot leave it", function()
+      local w = run({ C_COLD_BLOOD, C_SND }, "ROGUE_BASE")
+      park(w, ELITE, 10)
+      fire(w, COLD_BLOOD_CAST)
+      eq(left(w, COLD_BLOOD), 300, "for 15 s")
+      setCombo(w, 5)
+      check(fire(w, SND), "Slice and Dice")
+      check(up(w, COLD_BLOOD), "kept through Slice and Dice")
+      own(w, C_KIDNEY)
+      setCombo(w, 5)
+      check(fire(w, KIDNEY), "Kidney Shot")
+      check(up(w, COLD_BLOOD), "kept through Kidney Shot")
+      own(w, C_BTE)
+      setCombo(w, 5)
+      local fired, _, _, _, _, crit = fire(w, BTE)
+      check(fired and crit == 1, "Between the Eyes crits")
+      check(not up(w, COLD_BLOOD), "spent")
+      w = run({ C_COLD_BLOOD, C_DEADLY, C_ENVENOM }, "ROGUE_BASE")
+      local s = park(w, SWARMER, 10)
+      fire(w, DEADLY_APPLY, s)
+      fire(w, COLD_BLOOD_CAST)
+      setCombo(w, 5)
+      fired, _, _, _, _, crit = fire(w, ENVENOM)
+      check(fired and crit == 1, "Envenom crits")
+      check(not up(w, COLD_BLOOD), "spent on Envenom")
+    end },
+
+    { "Sap is no opener: no point, nothing from Premeditation or Initiative", function()
+      local w = run({ C_SAP, C_PREMEDITATION, C_INITIATIVE })
+      park(w, SWARMER, 10)
+      give(w, STEALTH)
+      check(fire(w, SAP), "Sap")
+      eq(combo(w), 0, "no point")
+      local spec = w.spec.cards[w.spec.cardIndex[C_PREMEDITATION]]
+      local sap = find(ns.Content.sets.ROGUE.abilities, SAP)
+      eq(math.floor((sap.tags or 0) / spec.needs) % 2, 0, "Sap does not open Premeditation for the draft")
+    end },
+
+    { "the order in a tick: an opener before the strike, the slot's finisher before Eviscerate", function()
+      local w = run({ C_AMBUSH })
+      park(w, SWARMER, 10)
+      give(w, STEALTH)
+      local n = watch(w, 1)
+      eq(n.fired[AMBUSH], 1, "Ambush takes the Stealth")
+      eq(n.fired[SINISTER], 1, "the strike in the same tick")
+      w = run({ C_DEADLY, C_ENVENOM })
+      local s = park(w, SWARMER, 10)
+      fire(w, DEADLY_APPLY, s)
+      setCombo(w, 5)
+      n = watch(w, 1)
+      eq(n.fired[ENVENOM], 1, "Envenom first")
+      eq(n.fired[EVISCERATE], nil, "Eviscerate finds no point")
+    end },
+
+    { "Killing Spree strikes an enemy the last four did not; its poisons reach any distance", function()
+      local w = run(nil, nil, { 6 }, 6)
+      local ids = {}
+      for i = 1, 5 do ids[i] = w.ent.id[park(w, SWARMER, 10 + 6 * i, i * 6)] end
+      check(Abil.ultimate(w, rowOf(w, ULT_SPREE)), "Killing Spree")
+      local n = watch(w, 110)
+      for i = 1, 4 do
+        local k = n.on[SPREE_HIT][ids[i]] or 0
+        check(k >= 6 and k <= 7, "the four nearest in turn: " .. k)
+      end
+      eq(n.on[SPREE_HIT][ids[5]], nil, "the fifth never needed")
+      w = run({ C_DEADLY }, "ROGUE_POISON", { 6 }, 6)
+      local far = park(w, SWARMER, 80)
+      give(w, SPREE_BUFF)
+      check(fire(w, SPREE_HIT, far), "a strike 80 away")
+      eq(statusOf(w, far, DEADLY), 1, "poisoned there")
+    end },
+
+    { "Thousand Cuts: Rupture ticks within 4 ticks of one another cut the cooldowns once", function()
+      local w = run({ C_RUPTURE, C_BACKSTAB, C_THOUSAND_CUTS })
+      local a, b = park(w, ELITE, 10), park(w, ELITE, 12, 8)
+      setCombo(w, 5)
+      fire(w, RUPTURE, a)
+      watch(w, 2)
+      setCombo(w, 5)
+      fire(w, RUPTURE, b)
+      local r = rowOf(w, BACKSTAB)
+      w.abl.acc[r] = 200 * BP
+      watch(w, 21)
+      eq(w.abl.acc[r], (200 - 21 - 2) * BP, "2 ticks off for two bleed ticks 2 ticks apart")
+    end },
+
     { "every card and node face reads its numbers from the data", function()
       local c = ns.Content.sets.ROGUE
       local function ab(id) return find(c.abilities, id) end
@@ -886,7 +1102,7 @@ return {
           .. pct(st(I.CRIPPLED).takenBp) .. "% damage taken",
         CARD_5763 = chance(I.W_NUMBING) .. "% per hit: casts take " .. pct(st(I.NUMBED).castSlowBp) .. "% longer",
         CARD_1310707 = "2x " .. pct(ab(I.MUTILATE).power) .. "%, +" .. pct(ab(I.MUTILATE).vsBp) .. "% if poisoned, +"
-          .. pts(I.C_MUTILATE, 2) .. " points",
+          .. pts(I.C_MUTILATE, 2) .. " points, " .. sec(ab(I.MUTILATE).cd) .. " s",
         CARD_409240 = pct(ab(I.FAN).power) .. "% to " .. n(ab(I.FAN).cap) .. " within " .. n(ab(I.FAN).radius) .. " every "
           .. sec(ab(I.FAN).cd) .. " s, +1 point",
         CARD_32645 = pct(ab(I.ENVENOM).power) .. "% +" .. pct(mod(I.C_ENVENOM)) .. "% per dose; +"
@@ -904,8 +1120,8 @@ return {
         CARD_14174 = "+" .. pct(mod(14174)) .. "% damage to stunned enemies",
         CARD_14156 = pct(trig(I.C_RUTHLESSNESS).chance) .. "% of finishers leave " .. pts(I.C_RUTHLESSNESS) .. " point",
         CARD_14128 = "+" .. pct(mod(14128)) .. "% builder crit damage",
-        CARD_13877 = "+" .. n(bf(I.BF_BUFF).mods[2].value) .. " target per strike, +"
-          .. pct(bf(I.BF_BUFF).mods[1].value) .. "% speed, " .. sec(bf(I.BF_BUFF).duration) .. " s",
+        CARD_13877 = "+" .. n(bf(I.BF_BUFF).mods[2].value) .. " target, +" .. pct(bf(I.BF_BUFF).mods[1].value)
+          .. "% speed for " .. sec(bf(I.BF_BUFF).duration) .. " s, every " .. sec(ab(I.BLADE_FLURRY).cd) .. " s",
         CARD_5171 = "+" .. pct(bf(I.SND_BUFF).mods[1].value) .. "% swing speed for " .. sec(bf(I.SND_BUFF).duration)
           .. " s, finisher",
         CARD_14251 = "+" .. pct(mod(I.C_RIPOSTE)) .. "% dodge; a dodge: " .. pct(ab(I.RIPOSTE_HIT).power) .. "%, "
@@ -929,12 +1145,13 @@ return {
         CARD_1310711 = n(5 + mod(I.C_FLAWLESS)) .. "-point finishers with 5-point power",
         CARD_14179 = "-" .. sec(trig(I.C_RELENTLESS).b) .. " s off builder cooldowns per finisher",
         CARD_8676 = pct(ab(I.AMBUSH).power) .. "% from Stealth, +" .. pct(ab(I.AMBUSH).critBp) .. "% crit, +1 point",
-        CARD_53 = pct(ab(I.BACKSTAB).power) .. "%, x" .. n((BP + ab(I.BACKSTAB).vsBp) / BP)
-          .. " on a held or distracted enemy",
-        CARD_16511 = pct(ab(I.HEMO).power) .. "%, +" .. pct(st(I.HEMO_ST).takenBp) .. "% melee damage taken for "
-          .. sec(st(I.HEMO_ST).duration) .. " s",
+        CARD_53 = pct(ab(I.BACKSTAB).power) .. "% every " .. sec(ab(I.BACKSTAB).cd) .. " s, x"
+          .. n((BP + ab(I.BACKSTAB).vsBp) / BP) .. " on held or distracted",
+        CARD_16511 = pct(ab(I.HEMO).power) .. "% every " .. sec(ab(I.HEMO).cd) .. " s, +" .. pct(st(I.HEMO_ST).takenBp)
+          .. "% melee taken for " .. sec(st(I.HEMO_ST).duration) .. " s",
         CARD_399986 = pct(ab(I.SHURIKEN).power) .. "% to " .. n(ab(I.SHURIKEN).cap) .. " within "
-          .. n(ab(I.SHURIKEN).radius) .. ", +" .. pts(I.C_SHURIKEN) .. " point per hit",
+          .. n(ab(I.SHURIKEN).radius) .. " every " .. sec(ab(I.SHURIKEN).cd) .. " s, +" .. pts(I.C_SHURIKEN)
+          .. " per hit",
         CARD_1856 = "1 new Stealth opener every " .. sec(ab(I.VANISH).cd) .. " s",
         CARD_1943 = perSec(rupture) .. "%/s bleed " .. sec(rupture.duration) .. " s on an elite, finisher",
         CARD_6770 = sec(ab(I.SAP).stunTicks) .. " s stun from Stealth until hit",
@@ -961,8 +1178,9 @@ return {
           .. sec(trig(I.C_RELENTLESS).b) .. " s sooner.",
         NODE_ROGUE_10_FACE = "Killing Spree lasts " .. sec(spreeLong) .. " s: " .. n(spreeLong / ab(I.SPREE_HIT).cd)
           .. " strikes instead of " .. n(spree / ab(I.SPREE_HIT).cd) .. ".",
-        NODE_ROGUE_11_FACE = "Ultimate: for " .. sec(dance) .. " s, each Sinister Strike comes with an Ambush at the"
-          .. " healthiest enemy within " .. n(ab(I.DANCE_HIT).range) .. " (bosses 25% of its extra).",
+        NODE_ROGUE_11_FACE = "Ultimate: Stealth at once, then for " .. sec(dance) .. " s each Sinister Strike comes"
+          .. " with an Ambush at the healthiest enemy within " .. n(ab(I.DANCE_HIT).range)
+          .. " (bosses 25% of its extra).",
         NODE_ROGUE_12_FACE = "Distract reaches " .. n(radius * (BP + node(12).mods[1].value) / BP) .. " instead of "
           .. n(radius) .. ", and distracted enemies take " .. pct(node(12).mods[2].value)
           .. "% more from the tower's hits.",
@@ -986,8 +1204,12 @@ return {
       check(Abil.place(w, rowOf(w, DISTRACT), w.ent.x[s], w.ent.y[s]), "the decoy drops")
       watch(w, 2)
       eq(w.ent.slowBp[s], 10000, "held in place")
-      eq(statusOf(w, s, DISTRACTED), 1, "behind")
+      eq(w.ent.atkSlowBp[s], 10000, "disarmed")
+      local behind, t = statusOf(w, s, DISTRACTED)
+      eq(behind, 1, "behind")
+      check(t >= 9 and t <= 11, "behind 11 ticks, past the next pulse: " .. t)
       eq(w.ent.slowBp[boss], 5000, "a boss slowed by half")
+      eq(w.ent.atkSlowBp[boss], 5000, "a boss half disarmed")
       eq(statusOf(w, boss, DISTRACTED), 0, "a boss never behind")
       watch(w, 140)
       eq(rows(w, find(ns.Content.sets.ROGUE.wards, W_DECOY).abilities[1]), 0, "gone after 6 s")
