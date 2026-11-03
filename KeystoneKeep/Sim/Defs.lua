@@ -229,9 +229,10 @@ Defs.M_LEECH = 22       -- bp of the health a hit or tick removes that heals the
 Defs.M_LEASH = 23       -- arena units added to a pet's leash (by the pet's tags, no school)
 Defs.M_MOVE = 24        -- bp added to a pet's speed (by the pet's tags, no school)
 Defs.M_PET_HP = 25      -- bp added to a pet's max health (by the pet's tags, no school)
+Defs.M_PET_ARMOR = 26   -- Armor added to a pet's (by the pet's tags, no school)
 -- A damage or crit chance modifier with a mark applies only to hits on
 -- targets carrying that mark.
-Defs.MOD_STATS = 25
+Defs.MOD_STATS = 26
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.

@@ -221,32 +221,37 @@ function Sim.snapshot(world)
   return Snapshot.write(world)
 end
 
--- The live pets' speed and max health as a snapshot holds them, in
--- content with pet modifiers (nil otherwise): the modifier rebuild of a
--- restore rewrites them from the modifiers.
+-- The live pets' speed, max health and Armor as a snapshot holds them
+-- (nil without pets): checked against what their modifiers give once
+-- the modifiers are rebuilt, since the rebuild rewrites them.
 local function savedPets(world)
-  if world.spec.anyPetMods == 0 then return nil end
+  if world.spec.petN == 0 then return nil end
   local ent, out, n = world.ent, {}, 0
   for i = 1, ent.orderN do
     local s = ent.order[i]
     if ent.role[s] == Defs.ROLE_PET then
       out[n + 1] = ent.speed[s]
       out[n + 2] = ent.maxHp[s]
-      n = n + 2
+      out[n + 3] = ent.armor[s]
+      n = n + 3
     end
   end
   return out
 end
 
--- Whether the rebuild left every live pet's speed and max health as the
--- snapshot held them.
+-- Whether every live pet's speed, max health and Armor in the snapshot
+-- are those its spec and modifiers give.
 local function samePets(world, saved)
-  local ent, k = world.ent, 0
+  local ent, pets, k = world.ent, world.spec.pets, 0
   for i = 1, ent.orderN do
     local s = ent.order[i]
     if ent.role[s] == Defs.ROLE_PET then
-      if ent.speed[s] ~= saved[k + 1] or ent.maxHp[s] ~= saved[k + 2] then return false end
-      k = k + 2
+      local ps = pets[ent.spec[s]]
+      if saved[k + 1] ~= Ally.petSpeed(world, ps) or saved[k + 2] ~= Ally.petHp(world, ps)
+        or saved[k + 3] ~= Ally.petArmor(world, ps) then
+        return false
+      end
+      k = k + 3
     end
   end
   return true

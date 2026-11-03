@@ -307,14 +307,25 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
 - **Pet slots.** A pet slot's wards set `rankReset = 1` (a new beast
   starts at rank 1, the starting one drafted back too) and `growWaves`
   (3 for the Hunter: rank 2 at wave 4, rank 3 at wave 7, up to the
-  card's `maxRank`); their cards then offer no Rank cards. Training
+  card's `maxRank`); their cards then offer no Rank cards. A slot
+  without growth (a Warlock's demons) keeps its Rank cards, and each
+  one reaches the standing pet at once. Training
   cards carry `bound` = the slot's element: owned for the current
-  occupant only, offered again for the next one, with the cards gated
-  on them. A training card's abilities go on the slot's pets
+  occupant only, offered again for the next one. A card gated on a
+  training card (`needsCard`) carries the same `bound`, which compile
+  requires. A training card's abilities go on the slot's pets
   (`onPets`, a tag only that slot's pets carry) or its ward (`onWard`).
-  Pets take a `leash`, a `sel` (a Felhunter's caster first) and the
-  `M_LEASH`, `M_MOVE` and `M_PET_HP` modifiers on their tags; pets have
-  no Armor.
+  Pets take a `leash`, a `sel` (a Felhunter's caster first), an
+  `armorBp` (their share of the tower's base Armor) and the `M_LEASH`,
+  `M_MOVE`, `M_PET_HP` and `M_PET_ARMOR` (Armor added: Natural Armor)
+  modifiers on their tags; each modifier must reach some pet.
+- **What a pet's selector does.** `sel` steers only where the pet walks:
+  it reconsiders its target every 20 ticks while that target lives, and
+  its abilities pick their own targets within their range of the pet. A
+  pet ability meant for one kind of enemy (an interrupt on casters) so
+  needs a range that covers them from where the pet fights: a melee
+  reach catches few casts, since a cast often ends before the pet has
+  retargeted and walked to the caster.
 - **Groups.** `tower.groups = { places, ... }` and a card's `group`, for
   places that are neither spell slots nor one-card slots (the Priest's two
   Auras).

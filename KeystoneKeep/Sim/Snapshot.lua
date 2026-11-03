@@ -515,7 +515,9 @@ function Snapshot.validate(w)
       if ent.armor[slot] ~= Int.bp(spec.tower.armor, ws.armorBp) then return "snapshot ward armor out of range" end
     elseif role == Defs.ROLE_PET then
       if sp < 1 or sp > spec.petN then return "snapshot pet out of range" end
-      if ent.elem[slot] ~= 0 or ent.armor[slot] ~= 0 then return "snapshot pet out of range" end
+      -- Its speed, max health and Armor are checked against its spec and
+      -- modifiers once they are rebuilt (Sim.restore).
+      if ent.elem[slot] ~= 0 then return "snapshot pet out of range" end
     else
       return "snapshot team out of range"
     end

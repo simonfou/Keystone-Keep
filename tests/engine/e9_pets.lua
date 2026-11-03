@@ -45,7 +45,8 @@ local function base(starting)
       { id = STAMINA, kind = D.CARD_STAT, icon = 4, bound = BEAST, maxPicks = 2,
         mods = { { stat = D.M_PET_HP, tag = PETTAG, value = 1000 } } },
       { id = BITE, kind = D.CARD_TALENT, icon = 5, bound = BEAST, onPets = PETTAG, abilities = { 52 } },
-      { id = CLAW, kind = D.CARD_TALENT, icon = 6, needsCard = BITE, mods = { { stat = D.M_CRIT, value = 100 } } },
+      { id = CLAW, kind = D.CARD_TALENT, icon = 6, bound = BEAST, needsCard = BITE,
+        mods = { { stat = D.M_CRIT, value = 100 } } },
     },
     enemies = {
       { kind = 2, hp = 1000000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0 },
@@ -56,9 +57,29 @@ local function base(starting)
   return c
 end
 
+-- A pet of the tower's own, beside the slot's: it shares the slot pets'
+-- ability but not their tag.
+local P_C, K_C = 703, 823
+local function towerPet(c)
+  c.abilities[#c.abilities + 1] = { id = 23, act = D.ACT_SUMMON, cd = 50, school = D.NATURE, pet = P_C, count = 1,
+    petCap = 1, refill = 1 }
+  c.tower.abilities = { 1, 23 }
+  c.pets[#c.pets + 1] = { id = P_C, kind = K_C, hp = 1000, speed = 100, reach = 3, abilities = { 51 } }
+  return c
+end
+
+-- A demon slot: no rank reset nor growth, so its cards offer Rank cards.
+local function demon()
+  local c = towerPet(base(true))
+  for _, ws in ipairs(c.wards) do ws.rankReset, ws.growWaves = nil, nil end
+  return c
+end
+
 local sets = ns.Content.sets
 sets.PETSLOT = base(true)
 sets.PETSLOT_EMPTY = base(false)
+sets.PETSLOT_MIXED = towerPet(base(true))
+sets.PETSLOT_DEMON = demon()
 
 local function run(class)
   return Sim.newRun({ seed = 7, keystone = 1, class = class or "PETSLOT" })
@@ -182,17 +203,19 @@ test("pet slot: a new beast resets the rank to 1 and takes the training away, of
   own(w, BITE)
   local old = pet(w, K_A)
   eq(w.ent.maxHp[old], 1200, "two Stamina: +20% health")
-  check(T.ownedRow(w, 52, old) > 0, "Bite joined the pet")
+  eq(rowRank(w, 52, old), 2, "Bite joined the pet at its grown rank")
   c = cands(w)
   check(not c[STAMINA .. ":0"] and not c[BITE .. ":0"], "both at their pick limit")
   check(c[CLAW .. ":0"], "the gated card opens")
+  own(w, CLAW)
   continues(w, 30, "trained")
   draftAfter(w, 5)
   own(w, BEAST_B)
   eq(w.elem.rank[BEAST], 1, "a new beast starts at rank 1")
   eq(w.elem.since[BEAST], 5, "from the wave it was drafted after")
   eq(w.card.picks[idx(w, BEAST_A)], 0, "the replaced beast is not owned")
-  eq(w.card.picks[stam] .. " " .. w.card.picks[bite], "0 0", "nor is its training")
+  eq(w.card.picks[stam] .. " " .. w.card.picks[bite] .. " " .. w.card.picks[claw], "0 0 0",
+    "nor is its training, the card gated on it included")
   check(not w.ent.alive[old], "the old pet left")
   c = cands(w)
   check(c[STAMINA .. ":0"] and c[BITE .. ":0"], "the training is offered again")
@@ -243,6 +266,37 @@ test("pet slot: a beast drafted into an empty slot grows from its pick; training
   end
   eq(table.concat(seen, ",", 3, 9), "1,1,1,2,2,2,3", "rank 2 at wave 6, 3 at wave 9")
   continues(w, 40, "grown")
+end)
+
+test("pet slot: a growth re-ranks the slot's pets alone", function()
+  local w = run("PETSLOT_MIXED")
+  toWave(w, 1)
+  Sim.step(w)
+  local p, c = pet(w, K_A), pet(w, K_C)
+  check(p > 0 and c > 0, "both pets stand")
+  toWave(w, 4)
+  eq(w.elem.rank[BEAST], 2, "rank 2 at wave 4")
+  eq(pet(w, K_A) .. " " .. pet(w, K_C), p .. " " .. c, "the same pets")
+  eq(rowRank(w, 51, p), 2, "the slot's pet grew")
+  eq(rowRank(w, 51, c), 1, "the tower's own pet did not")
+end)
+
+test("pet slot: a Rank card reaches the pet the slot keeps standing at once, not another pet", function()
+  local w = run("PETSLOT_DEMON")
+  draftAfter(w, 1)
+  local p, c = pet(w, K_A), pet(w, K_C)
+  check(p > 0 and c > 0, "both pets stand")
+  own(w, BITE)
+  eq(rowRank(w, 51, p) .. " " .. rowRank(w, 52, p) .. " " .. rowRank(w, 51, c), "1 1 1", "all at rank 1")
+  check(cands(w)[BEAST_A .. ":2"], "the slot's card offers its Rank card")
+  own(w, BEAST_A, 2)
+  eq(w.elem.rank[BEAST], 2, "the slot at rank 2")
+  eq(rowRank(w, 51, p) .. " " .. rowRank(w, 52, p), "2 2", "the standing pet's rows, its training's too")
+  eq(rowRank(w, 21, Ally.liveTotem(w, BEAST)), 2, "the slot ward's")
+  eq(rowRank(w, 51, c), 1, "the tower's own pet keeps its rank")
+  continues(w, 150, "after the Rank card")
+  eq(pet(w, K_A), p, "the same pet stands")
+  eq(rowRank(w, 51, p), 2, "still at rank 2")
 end)
 
 test("pet slot: crafted saves are refused", function()
@@ -296,6 +350,7 @@ test("pet slot: compile checks", function()
   rejects(function(c) c.cards[4].bound = D.EARTH end, "a bound card's slot has no ward")
   rejects(function(c) c.cards[2].bound = BEAST end, "a bound card is a talent or a stat card of the draft")
   rejects(function(c) c.cards[5].onPets = nil end, "a bound card's abilities join its slot's ward or pets")
+  rejects(function(c) c.cards[6].bound = nil end, "a card gated on a bound card is bound to its slot")
   rejects(function(c)
     c.pets[3] = { id = 703, kind = 823, hp = 10, speed = 10, reach = 3, tags = PETTAG }
     c.abilities[6] = { id = 23, act = D.ACT_SUMMON, cd = 50, school = D.NATURE, pet = 703 }

@@ -1088,20 +1088,24 @@ unless it taunted them.
   none walks back to its reach plus the tower's radius from the tower.
   A pet's `tags` (with the pet tag and its abilities' tags) are what its
   modifiers, a card's `onPets` and an undying buff read.
-- **Pet modifiers.** Movement (`M_MOVE`, bp) and pet health (`M_PET_HP`,
-  bp) apply to the pets whose tags match, at the summon and again after
-  every modifier rebuild: a live pet's health moves by as much as its
-  maximum did, between 1 and the maximum. Speed stays 1 to 25,600, health
-  1 to the health cap. Pets have no Armor.
+- **Pet modifiers.** Movement (`M_MOVE`, bp), pet health (`M_PET_HP`,
+  bp) and pet Armor (`M_PET_ARMOR`, Armor added) apply to the pets whose
+  tags match, at the summon and again after every modifier rebuild: a
+  live pet's health moves by as much as its maximum did, between 1 and
+  the maximum. Speed stays 1 to 25,600, health 1 to the health cap.
+- **Pet Armor.** A pet's Armor is `armorBp` (0 to 100,000, 0 by default)
+  of the tower's base Armor plus its pet Armor modifiers, 0 to 100,000;
+  its hits taken go through it (Natural Armor on a taunting pet).
 - **Drops.** A Drop act puts its `ward` at the target its selector picks,
   within `range` (`minRange` excluded): at the target's position, or,
   with a `lead` (1 to 200 ticks) and a target walking its ray, ahead of
   it on that ray, at its distance minus `lead` ticks of its walk at its
   current (slowed) speed, never closer than its stop distance nor
-  `minRange`. Then, while `wardCap` (1 to 8, 1 by default) or more wards
-  of that spec stand, the oldest leaves, with an `expire` event and no
-  expiry trigger. The drop emits a `shot` at its target, and its cast
-  triggers aim at that target. A mine dropped under a standing enemy
+  `minRange`. Before it lands, while `wardCap` (1 to 8, 1 by default) or
+  more wards of that spec stand, the oldest leaves, with an `expire`
+  event and no expiry trigger, so `wardCap` stand after it. The drop
+  emits a `shot` at its target, and its cast triggers aim at that
+  target. A mine dropped under a standing enemy
   trips at the end of that tick. Only the tower and its slot wards hold
   a Drop, and it is never manual (Freezing Trap, Explosive Trap).
 - **Areas on the allies.** An Area with origin Allies scores each
@@ -1181,10 +1185,10 @@ cards, the sources that change when they are set. The tower's damage
 taken (15), block (16) and dodge (17) take no tag or school and come
 from any source; a shield modifier (21) takes the shield buff's tags and
 no school; a leech modifier (22) matches like a damage modifier (see
-Tower defence). A pet's leash (23, arena units), movement (24, bp) and
-max health (25, bp) match the pet's tags and take no school (see
-Allies). A modded life or buff
-duration stays between 1 and 1,000,000 ticks.
+Tower defence). A pet's leash (23, arena units), movement (24, bp), max
+health (25, bp) and Armor (26, Armor added) match the pet's tags and
+take no school, and each reaches some pet (see Allies). A modded life
+or buff duration stays between 1 and 1,000,000 ticks.
 
 A modded range stays between 0 and 1 arena unit inside the spawn ring; a
 modded radius between 0 and twice the arena's width.
@@ -1459,19 +1463,22 @@ invariants:
   (1 to 8) only on a Drop. `allies` (1 to 16) and `withTower` only on an
   Area with origin Allies. `refill` only on a Summon. A pet's `leash` is
   0 to 140, its `burst` 0 or 1; its `sel` has at most three stages, with
-  no score but Nearest and no buff. A leash, movement or pet health modifier has no
-  school. A buff's `undyingTag` and a card's `onPets` are one bit; an
-  `onPets` card is a talent with abilities and no `onWard`, its bit some
-  pet's tag, and none of its abilities reaches less far than such a pet's
-  `reach`. A ward's `armorBp` is 0 to 100,000. An expiry trigger's tag is
-  some ward's or pet's.
+  no score but Nearest and no buff. A leash, movement, pet health or pet
+  Armor modifier has no school and reaches some pet: one whose tags
+  carry its tag (0: every pet), with a leash for a leash modifier. A
+  buff's `undyingTag` and a card's `onPets` are one bit; the undying tag
+  is some ward's or pet's; an `onPets` card is a talent with abilities
+  and no `onWard`, its bit some pet's tag, and none of its abilities
+  reaches less far than such a pet's `reach`. A ward's or pet's
+  `armorBp` is 0 to 100,000. An expiry trigger's tag is some ward's or
+  pet's.
 - Slot growth: `rankReset` and `growWaves` (0 to 100) sit only on a slot
   ward that stands until replaced (an element, no life, no trip), and
   `growWaves` needs `rankReset`. A bound card (`bound`, an element) is a
   talent or stat card of the draft (not a spell, kit, starter or grouped
   card) whose slot some ward holds; its abilities join that slot's ward
   (`onWard`) or its pets (`onPets`, on pets that slot's wards summon
-  alone).
+  alone). A card whose `needsCard` is bound is bound to the same slot.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack. A creature type is
@@ -1597,6 +1604,12 @@ cards that name that ward. These rules make it a slot rather than a totem:
   talent picked while another ward holds the slot waits for its ward's
   drop, and a ward that drops again (a totem with a life, a slot mine)
   takes it at its next drop. A talent picked again adds no second row.
+- **The slot's rank reaches its pets.** A Rank card of the slot, like a
+  growth, raises at once the rows of the live ward and those of the live
+  pets of the pet specs its ward's Summons name (its own and its
+  talents'), the rows talents added to them included: a pet a refill keeps standing (a Warlock's demon)
+  takes the rank without being summoned again. A pet of another spec
+  keeps its rank.
 - **What stays with a talent.** Only a talent's rows follow its ward. Its
   own modifiers and triggers count while the talent is owned, whichever
   ward holds the slot. A bonus meant for one Seal or stance only is
@@ -1624,7 +1637,8 @@ cards that name that ward. These rules make it a slot rather than a totem:
   ward, every card bound to the slot is no longer owned: its modifiers
   and triggers stop, its rows leave with the old ward and its pets, the
   draft can offer it again (up to its `maxPicks` anew), and the cards
-  gated on it close (a pet's training).
+  gated on it close (a pet's training). A card gated on a bound card
+  (`needsCard`) is bound to the same slot, so it leaves with it.
 - No boss rule. At most four slots (the element codes); the Shaman's
   totems use them all.
 
@@ -1820,7 +1834,7 @@ slot) or whose slot ranks above its `maxRank`, a kit card of the
 tower's abilities not owned exactly once, a group
 holding more owned cards than its places, a ward with neither a life nor
 a trip that has an end of life, a ward whose Armor is not its share of
-the tower's, a pet whose Armor is not 0 or whose speed or max health its
+the tower's, a pet whose speed, max health or Armor its spec and
 modifiers do not give, a slot's start wave below 0 or past the current
 wave, a growing slot whose rank is not the one its waves give, a bound
 card owned while no ward holds its slot,

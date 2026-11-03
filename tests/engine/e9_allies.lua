@@ -293,6 +293,7 @@ sets.ALLY_AREA = base({
   button(22, { act = D.ACT_AREA, origin = D.ORIGIN_ALLY, radius = 15, power = 10000, allies = 3, sel = false }),
   button(23, { act = D.ACT_AREA, origin = D.ORIGIN_ALLY, radius = 15, power = 10000, allies = 2, withTower = 1,
     minTargets = 3, sel = false }),
+  button(24, { act = D.ACT_AREA, origin = D.ORIGIN_ALLY, radius = 15, power = 10000, cap = 2, sel = false }),
   button(31, { act = D.ACT_SUMMON, pet = P_TREE, count = 1, petCap = 8, sel = false, range = false }),
 }, function(c)
   c.pets = { { id = P_TREE, kind = K_TREE, hp = 1000, speed = 100, reach = 5 } }
@@ -336,6 +337,18 @@ test("ally area: the pet with five enemies near it beats the tower with two", fu
   park(x, GRUNT, 60, 3)
   eq(centres(press(x, 21), 21)[1], x.ent.id[x.towerSlot], "the tower on a tie")
   check(q > 0, "the pet stands")
+end)
+
+test("ally area: past its cap the area takes the enemies nearest its centre", function()
+  local w = run("ALLY_AREA")
+  local pack = {}
+  for i = 1, 5 do pack[i] = park(w, GRUNT, 60, i * 2) end
+  local p = tree(w, 60, 0)
+  local evs = press(w, 24)
+  eq(centres(evs, 24)[1], w.ent.id[p], "on the pet")
+  local hit = damageBy(w, evs)
+  eq(count(hit), 2, "two hit")
+  check(hit[pack[1]] and hit[pack[2]], "the two nearest the pet")
 end)
 
 test("ally area: allies 3 takes three centres, best first, ties by ally order", function()
@@ -390,7 +403,7 @@ local function petContent(extra)
   }, function(c)
     c.pets = {
       { id = P_HOUND, kind = K_HOUND, hp = 1000, speed = 200, reach = 3, leash = 80, abilities = { 41 } },
-      { id = P_FEL, kind = K_FEL, hp = 1000, speed = 200, reach = 3,
+      { id = P_FEL, kind = K_FEL, hp = 1000, speed = 200, reach = 3, armorBp = 5000,
         sel = { { filter = D.F_MARK, param = D.MARK_CASTER }, { filter = D.F_ANY } } },
       { id = P_HOUNDS, kind = K_HOUNDS, hp = 1000, speed = 200, reach = 3 },
     }
@@ -399,12 +412,18 @@ local function petContent(extra)
       { id = 901, kind = D.CARD_TALENT, icon = 1, mods = { { stat = D.M_PET_HP, tag = D.TAG_PET, value = 4000 } } },
       { id = 902, kind = D.CARD_TALENT, icon = 2, mods = { { stat = D.M_MOVE, tag = D.TAG_PET, value = 5000 } } },
       { id = 903, kind = D.CARD_TALENT, icon = 3, mods = { { stat = D.M_LEASH, tag = D.TAG_PET, value = 20 } } },
+      { id = 904, kind = D.CARD_TALENT, icon = 4, mods = { { stat = D.M_PET_ARMOR, tag = D.TAG_PET, value = 15 } } },
     }
     if extra then extra(c) end
   end)
 end
 
 sets.ALLY_PET = petContent()
+-- The undying buff names the pack's tag alone.
+sets.ALLY_PET_TAGGED = petContent(function(c)
+  c.pets[3].tags = TREANT
+  c.buffs[1].undyingTag = TREANT
+end)
 
 local function hound(w)
   return allies(w, D.ROLE_PET, K_HOUND)[1]
@@ -442,9 +461,13 @@ test("refill: only the missing pets come back", function()
   press(w, 34)
   local pack = allies(w, D.ROLE_PET, K_HOUNDS)
   eq(#pack, 3, "three")
+  local id1, id3 = w.ent.id[pack[1]], w.ent.id[pack[3]]
   Effect.damage(w, g, pack[2], 1000000, 0)
   for _ = 1, 101 do step(w) end
-  eq(#allies(w, D.ROLE_PET, K_HOUNDS), 3, "three again")
+  local after = allies(w, D.ROLE_PET, K_HOUNDS)
+  eq(#after, 3, "three again")
+  eq(w.ent.id[after[1]] .. " " .. w.ent.id[after[2]], id1 .. " " .. id3, "the two that stood are the same pets")
+  check(w.ent.id[after[3]] > id3, "and one new")
   local n = 0
   for s = 1, w.ent.count do
     if w.ent.kind[s] == K_HOUNDS and w.ent.alive[s] then n = n + 1 end
@@ -517,6 +540,35 @@ test("pet modifiers: health and speed at the summon and on live pets, health mov
   eq(w.ent.hp[f] .. "/" .. w.ent.maxHp[f] .. " " .. w.ent.speed[f], "1400/1400 300", "at the summon")
 end)
 
+test("pet Armor: a share of the tower's base Armor plus the pet Armor modifiers, checked on restore", function()
+  local w = run("ALLY_PET")
+  local g = park(w, GRUNT, 60, 60)
+  w.ent.damage[g] = 0
+  step(w)
+  press(w, 33)
+  local h, f = hound(w), allies(w, D.ROLE_PET, K_FEL)[1]
+  eq(w.ent.armor[h] .. " " .. w.ent.armor[f], "0 20", "none, and half of 40")
+  own(w, 904)
+  eq(w.ent.armor[h] .. " " .. w.ent.armor[f], "15 35", "+15 on live pets")
+  local _, removed = Effect.damage(w, g, f, 100, 0)
+  eq(removed, Effect.reduce(100, 35, 100), "Armor reduces its damage")
+  eq(reason(w), nil, "a sound snapshot")
+  local back = assert(Sim.restore(Sim.snapshot(w)))
+  eq(Sim.hash(back), Sim.hash(w), "restored as it was")
+  w.ent.armor[f] = 36
+  eq(reason(w), "snapshot pet out of range", "an Armor its modifiers do not give")
+  w.ent.armor[f] = -1
+  eq(reason(w), "snapshot pet out of range", "a negative Armor")
+  w.ent.armor[f] = 35
+  w.ent.armor[h] = 0
+  eq(reason(w), "snapshot pet out of range", "a pet without its modifier")
+  w.ent.armor[h] = 15
+  eq(reason(w), nil, "sound again")
+  -- A new pet starts with it.
+  press(w, 33)
+  eq(w.ent.armor[allies(w, D.ROLE_PET, K_FEL)[1]], 35, "at the summon")
+end)
+
 test("undying: a buff keeps the pets it names at 1 health while it is up", function()
   local w = run("ALLY_PET")
   local g = park(w, GRUNT, 60, 60)
@@ -530,6 +582,19 @@ test("undying: a buff keeps the pets it names at 1 health while it is up", funct
   for _ = 1, 100 do step(w) end
   check(not Buff.up(w, 1), "the buff is over")
   check(Effect.damage(w, g, h, 10, 0), "then it dies")
+end)
+
+test("undying: a pet without the buff's tag dies under it", function()
+  local w = run("ALLY_PET_TAGGED")
+  local g = park(w, GRUNT, 60, 60)
+  w.ent.damage[g] = 0
+  step(w)
+  press(w, 34)
+  local h, p = hound(w), allies(w, D.ROLE_PET, K_HOUNDS)[1]
+  Buff.apply(w, 1)
+  check(not Effect.damage(w, g, p, 1000000, 0), "the tagged pet lives")
+  eq(w.ent.hp[p], 1, "at 1 health")
+  check(Effect.damage(w, g, h, 1000000, 0), "the hound dies")
 end)
 
 ---------------------------------------------------------------------------
@@ -564,6 +629,7 @@ sets.ALLY_EVENTS = base({
     { on = D.ON_ALLY_HIT, effect = D.EFF_REFLECT, b = 5000 },
   }
   c.cards = { { id = 911, kind = D.CARD_TALENT, icon = 1, onPets = TREANT, abilities = { 62 } } }
+  c.buffs = { { id = 1, duration = 100, undyingTag = TREANT } }
 end)
 
 local function summon(w, id, k, x, y)
@@ -621,6 +687,37 @@ test("burst: a treant whose life runs out blooms too; the tag filter reads its t
   eq(w.ctr.value[1], 2, "both expiries ran")
 end)
 
+test("burst: an undying treant takes the lethal hit at 1 health and runs no expiry trigger", function()
+  local w = run("ALLY_EVENTS")
+  local g = park(w, GRUNT, 40, 0)
+  w.ent.damage[g] = 0
+  local tr = summon(w, 35, K_TREANT, 40, 3)
+  Buff.apply(w, 1)
+  Sim.drainEvents(w, function() end)
+  check(not Effect.damage(w, g, tr, 1000000, 0), "it does not die")
+  eq(w.ent.hp[tr], 1, "at 1 health")
+  eq(w.ctr.value[1], 0, "no expiry trigger ran")
+  Sim.drainEvents(w, function(kind) check(kind ~= "area", "no bloom") end)
+end)
+
+test("pet stats: a pet's speed, max health and Armor are checked on restore without pet modifiers", function()
+  local w = run("ALLY_EVENTS")
+  park(w, GRUNT, 60, 60)
+  press(w, 38)
+  local p = allies(w, D.ROLE_PET, K_PLAIN)[1]
+  eq(reason(w), nil, "a sound snapshot")
+  w.ent.speed[p] = 101
+  eq(reason(w), "snapshot pet out of range", "a speed its spec does not give")
+  w.ent.speed[p] = 100
+  w.ent.maxHp[p] = 501
+  eq(reason(w), "snapshot pet out of range", "a max health its spec does not give")
+  w.ent.maxHp[p] = 500
+  w.ent.armor[p] = 1
+  eq(reason(w), "snapshot pet out of range", "an Armor its spec does not give")
+  w.ent.armor[p] = 0
+  eq(reason(w), nil, "sound again")
+end)
+
 test("ally hit: a melee hit on a taunting pet reflects half its damage", function()
   local w = run("ALLY_EVENTS")
   local g = park(w, GRUNT, 30, 4)
@@ -654,6 +751,8 @@ test("onPets: a talent's abilities join lifeless pets at once, and pets with a l
   eq(T.ownedRow(w, 62, w.towerSlot), 0, "nor the tower")
   local fresh = summon(w, 35, K_TREANT, 20, 3)
   check(T.ownedRow(w, 62, fresh) > 0, "a new treant has it")
+  -- Held still above; a snapshot holds the speed their spec gives.
+  for _, s in ipairs({ tr, bear, pl, fresh }) do w.ent.speed[s] = 100 end
   eq(reason(w), nil, "a sound snapshot")
   local back = assert(Sim.restore(Sim.snapshot(w)))
   eq(Sim.hash(back), Sim.hash(w), "restored as it was")
@@ -847,13 +946,35 @@ test("allies: compile checks", function()
   rejects(pet({ sel = { { filter = D.F_MARK } } }), "a mark stage needs a mark")
   rejects(pet({}, function(c) c.abilities[1].refill = 1 end), "a refill needs a summon")
   accepts(pet({}, function(c) c.abilities[2].refill = 1 end), "a refilling summon")
-  for _, stat in ipairs({ D.M_LEASH, D.M_MOVE, D.M_PET_HP }) do
-    accepts(pet({}, function(c) c.tower.mods = { { stat = stat, tag = D.TAG_PET, value = 100 } } end), "stat " .. stat)
-    rejects(pet({}, function(c) c.tower.mods = { { stat = stat, school = D.FIRE, value = 100 } } end),
+  for _, stat in ipairs({ D.M_LEASH, D.M_MOVE, D.M_PET_HP, D.M_PET_ARMOR }) do
+    accepts(pet({ leash = 50 }, function(c) c.tower.mods = { { stat = stat, tag = D.TAG_PET, value = 100 } } end),
+      "stat " .. stat)
+    accepts(pet({ leash = 50 }, function(c) c.tower.mods = { { stat = stat, value = 100 } } end),
+      "stat " .. stat .. " on every pet")
+    rejects(pet({ leash = 50 }, function(c) c.tower.mods = { { stat = stat, school = D.FIRE, value = 100 } } end),
       "a pet modifier has no school")
+    -- It reaches some pet: one carrying its tag, with a leash for a leash
+    -- modifier.
+    rejects(pet({ leash = 50 }, function(c) c.tower.mods = { { stat = stat, tag = TREANT, value = 100 } } end),
+      "a pet modifier reaches no pet")
+    rejects(base({ button(2) }, function(c)
+      c.cards = { { id = 901, kind = D.CARD_TALENT, icon = 1, mods = { { stat = stat, value = 100 } } } }
+    end), "a pet modifier reaches no pet")
   end
+  rejects(pet({}, function(c) c.tower.mods = { { stat = D.M_LEASH, value = 10 } } end),
+    "a pet modifier reaches no pet")
+  accepts(pet({ armorBp = 100000 }), "a pet's whole share of the tower's Armor")
+  rejects(pet({ armorBp = 100001 }), "content field armorBp out of range")
   rejects(pet({}, function(c) c.buffs = { { id = 1, duration = 10, undyingTag = 3 } } end),
     "undyingTag must be a single bit")
+  accepts(pet({ tags = TREANT }, function(c) c.buffs = { { id = 1, duration = 10, undyingTag = TREANT } } end),
+    "an undying tag a pet carries")
+  accepts(pet({}, function(c)
+    c.wards = { { id = W_POST, kind = K_POST, hpBp = 1000, life = 100, tags = TREANT } }
+    c.buffs = { { id = 1, duration = 10, undyingTag = TREANT } }
+  end), "an undying tag a ward carries")
+  rejects(pet({}, function(c) c.buffs = { { id = 1, duration = 10, undyingTag = TREANT } } end),
+    "no ward or pet carries the undying tag")
   -- Ward fields.
   local function ward(more)
     return base({ button(2) }, function(c)

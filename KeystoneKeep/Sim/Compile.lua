@@ -645,11 +645,14 @@ local function compileMods(spec, list)
     if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
       error("life and buff duration have no school", 0)
     end
-    -- A pet's leash, speed and max health read its tags alone; the last
-    -- two are rewritten on every live pet when a source changes.
-    if stat == Defs.M_LEASH or stat == Defs.M_MOVE or stat == Defs.M_PET_HP then
+    -- A pet's leash, speed, max health and Armor read its tags alone; the
+    -- last three are rewritten on every live pet when a source changes.
+    -- Each must reach some pet, checked once the pets are compiled.
+    if stat == Defs.M_LEASH or stat == Defs.M_MOVE or stat == Defs.M_PET_HP or stat == Defs.M_PET_ARMOR then
       if mod.school ~= 0 then error("a pet modifier has no school", 0) end
       if stat ~= Defs.M_LEASH then spec.anyPetMods = 1 end
+      spec.petModN = spec.petModN + 1
+      spec.petMods[spec.petModN] = mod
     end
     mods[i] = mod
   end
@@ -1118,6 +1121,9 @@ local function compilePet(spec, t)
     -- With a leash, it takes only enemies within that many units of the
     -- tower (0: any), and with none walks back to the tower.
     leash = opt(t, "leash", 0, 140, 0) * SUB,
+    -- Its Armor's share of the tower's base Armor, before the pet Armor
+    -- modifiers.
+    armorBp = opt(t, "armorBp", 0, 100000, 0),
   }
   if p.burst == 1 then spec.anyAllyDeath = 1 end
   p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
@@ -1432,8 +1438,9 @@ end
 -- order: those whose pet tag the pet's tags carry. Such a card reaches a
 -- pet, from whose reach its abilities can act; a bound card reaches only
 -- pets of its slot's wards, which leave with the ward that held it. A
--- bound card's slot has a ward. The cards of a slot ward that grows have
--- no Rank cards.
+-- bound card's slot has a ward, and a card gated on a bound card is bound
+-- to that slot too, so it leaves with the card it needs. The cards of a
+-- slot ward that grows have no Rank cards.
 local function bindCards(spec)
   local function slotPet(e, p)
     for w = 1, spec.wardN do
@@ -1471,6 +1478,10 @@ local function bindCards(spec)
         if spec.wards[w].elem == card.bound then held = true end
       end
       if not held then error("a bound card's slot has no ward", 0) end
+    end
+    local gating = card.needsCard
+    if gating > 0 and spec.cards[gating].bound > 0 and card.bound ~= spec.cards[gating].bound then
+      error("a card gated on a bound card is bound to its slot", 0)
     end
     if card.ward > 0 and spec.wards[card.ward].growWaves > 0 then card.noRanks = 1 end
   end
@@ -1811,6 +1822,8 @@ function Sim.compile(content)
   -- and the cap modifiers that raise a cap, checked against the abilities.
   spec.chanceTags, spec.chanceTagN = {}, 0
   spec.capMods, spec.capModN = {}, 0
+  -- The pet modifiers, checked against the pets they reach.
+  spec.petMods, spec.petModN = {}, 0
   local rules = content.rules
   spec.armorK = need(rules, "armorK", 1, 100000)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
@@ -1990,6 +2003,32 @@ function Sim.compile(content)
     end
   end
   spec.capMods, spec.capModN = nil, nil
+  -- A pet modifier reaches some pet: one whose tags carry its tag (0: any
+  -- pet), and with a leash for a leash modifier. An undying buff's tag is
+  -- some ward's or pet's.
+  for i = 1, spec.petModN do
+    local m, reached = spec.petMods[i], false
+    for p = 1, spec.petN do
+      local ps = spec.pets[p]
+      if (m.tag == 0 or Int.hasBit(ps.tags, m.tag)) and (m.stat ~= Defs.M_LEASH or ps.leash > 0) then
+        reached = true
+      end
+    end
+    if not reached then error("a pet modifier reaches no pet", 0) end
+  end
+  spec.petMods, spec.petModN = nil, nil
+  for i = 1, spec.buffN do
+    local u, carried = spec.buffs[i].undyingTag, false
+    if u > 0 then
+      for w = 1, spec.wardN do
+        if Int.hasBit(spec.wards[w].tags, u) then carried = true end
+      end
+      for p = 1, spec.petN do
+        if Int.hasBit(spec.pets[p].tags, u) then carried = true end
+      end
+      if not carried then error("no ward or pet carries the undying tag", 0) end
+    end
+  end
   for i = 1, spec.keepN do
     local c = spec.cards[spec.keep[i].card]
     c.keepNode, c.hidden = i, 1

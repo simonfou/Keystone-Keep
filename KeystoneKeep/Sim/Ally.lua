@@ -22,7 +22,8 @@ local addonName, ns = ...
 --
 -- A slot whose ward grows takes rank 1 when that ward takes it, then one
 -- rank more every growWaves waves the ward holds it, up to its card's top
--- rank; the ward's rows and its live pets' rows follow.
+-- rank; the ward's rows and its live pets' rows follow, as they follow
+-- the slot's Rank cards.
 --
 -- A mine ward (`trip` > 0) waits: its ability rows hold, and its life runs.
 -- At the end of a tick on which an enemy stands within its trip radius it
@@ -34,8 +35,9 @@ local addonName, ns = ...
 -- and at once when its target is gone: the nearest that passes the first
 -- of its selector stages any enemy passes. A leashed pet takes only
 -- enemies within its leash of the tower, drops a target that leaves it,
--- and with none walks back to the tower. Its speed and max health follow
--- the move and pet health modifiers on its tags.
+-- and with none walks back to the tower. Its speed, max health and Armor
+-- follow the move, pet health and pet Armor modifiers on its tags; its
+-- Armor starts from its share of the tower's base Armor.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -107,11 +109,17 @@ local function petHp(world, ps)
   if add == 0 then return ps.hp end
   return Int.clamp(bp(ps.hp, BP + add), 1, Defs.MAX_HP)
 end
-Ally.petSpeed, Ally.petHp = petSpeed, petHp
+-- Pet spec ps's Armor: its share of the tower's base Armor plus the pet
+-- Armor modifiers on its tags, from 0 to 100000.
+local function petArmor(world, ps)
+  local armor = bp(world.spec.tower.armor, ps.armorBp) + Mods.sum(world, Defs.M_PET_ARMOR, ps.tags, 0)
+  return Int.clamp(armor, 0, 100000)
+end
+Ally.petSpeed, Ally.petHp, Ally.petArmor = petSpeed, petHp, petArmor
 
--- After a modifier source changed: every live pet takes its speed and max
--- health from the modifiers, its health moving by as much as its maximum
--- did, between 1 and the maximum.
+-- After a modifier source changed: every live pet takes its speed, max
+-- health and Armor from the modifiers, its health moving by as much as
+-- its maximum did, between 1 and the maximum.
 function Ally.petStats(world)
   local ent, pets = world.ent, world.spec.pets
   local ally, alive, role = world.cache.ally, ent.alive, ent.role
@@ -120,6 +128,7 @@ function Ally.petStats(world)
     if alive[s] and role[s] == ROLE_PET then
       local ps = pets[ent.spec[s]]
       ent.speed[s] = petSpeed(world, ps)
+      ent.armor[s] = petArmor(world, ps)
       local max = petHp(world, ps)
       local hp = ent.hp[s] + max - ent.maxHp[s]
       if hp < 1 then hp = 1 end
@@ -206,14 +215,27 @@ function Ally.dropOne(world, e)
   sourcesChanged(world)
 end
 
--- The live totem of element e takes the slot's rank.
+-- Slot e's rank reaches the rows of its live ward and those of the live
+-- pets of that ward's pet specs, the rows their talents added included:
+-- a pet that stands (one a refill keeps) takes a Rank card or a growth
+-- at once.
 function Ally.rankTotem(world, e)
+  local ent, abl = world.ent, world.abl
+  local rank = world.elem.rank[e]
   local s = liveTotem(world, e)
-  if s == 0 then return end
-  local abl = world.abl
+  if s > 0 then
+    for r = 1, abl.n do
+      if abl.state[r] ~= 0 and abl.owner[r] == s and abl.ownerId[r] == ent.id[s] then abl.rank[r] = rank end
+    end
+  end
+  local ws = world.spec.wards[world.elem.spec[e]]
+  if ws.petN == 0 then return end
   for r = 1, abl.n do
-    if abl.state[r] ~= 0 and abl.owner[r] == s and abl.ownerId[r] == world.ent.id[s] then
-      abl.rank[r] = world.elem.rank[e]
+    local o = abl.owner[r]
+    if abl.state[r] ~= 0 and ent.alive[o] and ent.role[o] == ROLE_PET and abl.ownerId[r] == ent.id[o] then
+      for k = 1, ws.petN do
+        if ent.spec[o] == ws.pets[k] then abl.rank[r] = rank end
+      end
     end
   end
 end
@@ -237,7 +259,7 @@ end
 -- its live ward's rows and the rows of the live pets of that ward's pet
 -- specs.
 function Ally.grow(world)
-  local spec, elem, ent, abl = world.spec, world.elem, world.ent, world.abl
+  local spec, elem = world.spec, world.elem
   for e = 1, Defs.ELEMENTS do
     local w = elem.spec[e]
     if w > 0 and spec.wards[w].growWaves > 0 then
@@ -245,15 +267,6 @@ function Ally.grow(world)
       if rank ~= elem.rank[e] then
         elem.rank[e] = rank
         Ally.rankTotem(world, e)
-        local ws = spec.wards[w]
-        for r = 1, abl.n do
-          local o = abl.owner[r]
-          if abl.state[r] ~= 0 and ent.alive[o] and ent.role[o] == ROLE_PET and abl.ownerId[r] == ent.id[o] then
-            for k = 1, ws.petN do
-              if ent.spec[o] == ws.pets[k] then abl.rank[r] = rank end
-            end
-          end
-        end
       end
     end
   end
@@ -424,6 +437,7 @@ function Ally.summon(world, r, as, ox, oy, count)
     if s == 0 then return end
     ent.spec[s] = as.pet
     ent.speed[s] = petSpeed(world, ps)
+    ent.armor[s] = petArmor(world, ps)
     ent.stop[s] = ps.reach
     if ps.life > 0 then ent.lifeEnd[s] = world.tick + lifeOf(world, ps.life, ps.tags) end
     addRows(world, s, ps.abilities, ps.abilityN, rank)
