@@ -1,19 +1,33 @@
--- The Warrior's tests: options for the generic class tests, its own tests,
--- and the cards and nodes still waiting for an engine feature. See
--- docs/classes.md.
+-- The Warrior's tests: options for the generic class tests, and its own
+-- tests. See docs/classes.md.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
-local World, Draft, Ally, Buff, Mods = Sim.World, Sim.Draft, Sim.Ally, Sim.Buff, Sim.Mods
+local World, Draft, Ally, Buff, Mods, Effect = Sim.World, Sim.Draft, Sim.Ally, Sim.Buff, Sim.Mods, Sim.Effect
 local eq, check, own = T.eq, T.check, T.own
 
 local SUB = World.SUB
 
--- Ability, buff, counter and ward ids from Content/Warrior.lua.
+-- Ability, status, buff, counter, ward and kind ids from
+-- Content/Warrior.lua.
 local HEROIC, THROW, INTERCEPT, BS_PULSE = 1001, 1002, 1003, 1007
-local OVERPOWER, EXECUTE, SD_EXECUTE, BS_REND = 1013, 1014, 1017, 1019
-local WHIRLWIND, LEAP_STRIKE, RAGING_BLOW = 1021, 1027, 1028
-local ENRAGE_BUFF, DW_BUFF, RAGE, W_BATTLE = 1454, 1456, 1501, 1602
+local SHOUT_COUNTER, SHOUT_PULL = 1010, 1043
+local OVERPOWER, EXECUTE, CHARGE, SD_EXECUTE, BS_REND = 1013, 1014, 1016, 1017, 1019
+local WHIRLWIND, LEAP_STRIKE, RAGING_BLOW, CLEAVE_HIT = 1021, 1027, 1028, 1041
+local REVENGE, THUNDER_CLAP, TAUNT, SHIELD_BLOCK, SHIELD_BASH, LAST_STAND = 1031, 1033, 1035, 1037, 1038, 1039
+local SUNDER = 1404
+local ENRAGE_BUFF, DW_BUFF = 1454, 1456
+local BLOCK_BUFF, UNCHAINED_BUFF = 1460, 1461
+local RAGE, W_BATTLE, W_BERSERKER, W_DEFENSIVE = 1501, 1602, 1603, 1604
+local K_BANNER = 1802
+-- Class-local tags: the stances' favours.
+local BATTLE_T, BERSERK_T, DEFENSE_T = 65536, 131072, 262144
+-- Tree nodes as header bits.
+local function nodes(...)
+  local n = 0
+  for _, id in ipairs({ ... }) do n = n + 2 ^ (id - 1) end
+  return n
+end
 -- Shared enemies: a swarmer (melee), an archer and a caster.
 local SWARMER, ARCHER, CASTER = 1, 4, 5
 
@@ -55,28 +69,39 @@ local function park(w, e, dist, a)
   return s
 end
 
+local function rage(w) return w.ctr.value[w.spec.counterIndex[RAGE]] end
+local function setRage(w, v) w.ctr.value[w.spec.counterIndex[RAGE]] = v end
+
 -- Steps w ticks times and counts what fired, by ability id (shots and
 -- areas; an interrupt shows as a shot), the hits the tower took (key
--- "taken"), the casts interrupts stopped ("stopped"), and the shots of
--- ability id at each target id (key "at", when given).
-local function watch(w, ticks, at)
-  local n, tower = { on = {} }, w.ent.id[w.towerSlot]
+-- "taken"), the casts interrupts stopped ("stopped"), blocks and dodges,
+-- pulls, heals (and "healed", their sum), buff starts ("buff" .. id) and
+-- the shots of ability id at each target id (key "at", when given).
+-- hold, when given, is the Rage set before every step.
+local function watch(w, ticks, at, hold)
+  local n, tower = { on = {}, healed = 0 }, w.ent.id[w.towerSlot]
   for _ = 1, ticks do
+    if hold then setRage(w, hold) end
     Sim.step(w)
     Sim.drainEvents(w, function(kind, a, b, x, y, v)
       local k
       if kind == "shot" then k = v end
       if kind == "shot" and v == at then n.on[b] = (n.on[b] or 0) + 1 end
       if kind == "area" then k = b end
-      if kind == "hit" and b == tower then k = "taken" end
+      if kind == "hit" and b == tower and a ~= tower then k = "taken" end
       if kind == "interrupt" then k = "stopped" end
+      if kind == "avoid" then k = b == 1 and "block" or "dodge" end
+      if kind == "pull" then k = "pull" end
+      if kind == "heal" and b == tower then
+        k = "heal"
+        n.healed = n.healed + v
+      end
+      if kind == "buff" and b > 0 then k = "buff" .. a end
       if k then n[k] = (n[k] or 0) + 1 end
     end)
   end
   return n
 end
-
-local function rage(w) return w.ctr.value[w.spec.counterIndex[RAGE]] end
 
 -- The draft's eligible candidates now, as { ["id:rank"] = weight }, read
 -- without drawing an offer; the draft is left as it was.
@@ -101,7 +126,126 @@ local function offered(c, id)
   return false
 end
 
+-- The content row of id in list (abilities, statuses, buffs, cards).
+local function row(list, id)
+  for _, x in ipairs(ns.Content.sets.WARRIOR[list]) do
+    if x.id == id then return x end
+  end
+  error("no " .. list .. " row " .. id)
+end
+
 local tests = {
+  { "the faces' numbers are the data's", function()
+    local U = 10000
+    local function ab(id) return row("abilities", id) end
+    local tower = ns.Content.sets.WARRIOR.tower
+    eq(tower.hp, 1300, "tower health")
+    eq(tower.armor, 60, "tower Armor")
+    eq(tower.gcd, 20, "one lane ability a second")
+    -- Heroic Strike 78: 100% every 1 s, else a 70% Throw.
+    eq(ab(HEROIC).power, U, "Heroic Strike 100%")
+    eq(ab(HEROIC).cd, 20, "every 1 s")
+    eq(ab(THROW).power, 7000, "Throw 70%")
+    -- Rend 772: 105% over 21 s, 10 Rage.
+    local rend = row("statuses", 1401)
+    eq(rend.power * rend.duration / rend.period, 10500, "Rend 105%")
+    eq(rend.duration, 420, "over 21 s")
+    eq(ab(1011).cost, 10, "Rend 10 Rage")
+    -- Mortal Strike 21553: 250%, bleeds +30% for 10 s.
+    eq(ab(1012).power, 25000, "Mortal Strike 250%")
+    eq(row("statuses", 1402).takenBp, 3000, "bleeds +30%")
+    eq(row("statuses", 1402).duration, 200, "for 10 s")
+    -- Overpower 11585: 150%, +25% crit, 15% on Rended; Bloodthrill +5%.
+    eq(ab(OVERPOWER).power, 15000, "Overpower 150%")
+    eq(ab(OVERPOWER).critBp, 2500, "+25% crit")
+    eq(row("cards", 11585).triggers[1].chance, 1500, "15% on a Rended enemy")
+    eq(row("cards", 1289682).chanceBp, 500, "Bloodthrill +5%")
+    -- Execute 20662: 250%, +3% a Rage point above 15.
+    eq(ab(EXECUTE).power, 25000, "Execute 250%")
+    eq(ab(EXECUTE).perPoint, 300, "+3% a point")
+    eq(ab(EXECUTE).cost, 15, "above 15")
+    -- Spearing Strike 1310222: 150%, x3 on elites.
+    eq(ab(1015).power, 15000, "Spearing Strike 150%")
+    eq(ab(1015).eliteBp, 20000, "x3 on elites")
+    -- Charge 11578: +15 Rage, 1 s stun, under 20 Rage.
+    eq(ab(CHARGE).stunTicks, 20, "a 1 s stun")
+    eq(ab(CHARGE).below, 20, "under 20 Rage")
+    eq(row("cards", 11578).triggers[1].b, 15, "+15 Rage")
+    -- Sweeping Strikes 12292: 5 hits, every 5 s.
+    eq(row("buffs", 1457).charges, 5, "Sweeping 5 hits")
+    eq(ab(1020).cd, 100, "every 5 s")
+    -- Deep Wounds 12834: 60% of a crit over 12 s.
+    eq(row("cards", 12834).triggers[1].b, 6000, "Deep Wounds 60%")
+    eq(row("statuses", 1403).duration, 240, "over 12 s")
+    -- Victory Rush 402927: 150% and a 2% heal.
+    eq(ab(1018).power, 15000, "Victory Rush 150%")
+    eq(row("cards", 402927).triggers[2].a, 200, "a 2% heal")
+    -- Whirlwind 1680: 100% to 8, 25 Rage.
+    eq(ab(WHIRLWIND).power, U, "Whirlwind 100%")
+    eq(ab(WHIRLWIND).cap, 8, "8 foes")
+    eq(ab(WHIRLWIND).cost, 25, "25 Rage")
+    -- Bloodthirst 23894: 150% every 6 s, 20 Rage.
+    eq(ab(1022).power, 15000, "Bloodthirst 150%")
+    eq(ab(1022).cd, 120, "every 6 s")
+    eq(ab(1022).cost, 20, "20 Rage")
+    -- Death Wish 12328: +20% for 30 s.
+    eq(row("buffs", DW_BUFF).duration, 600, "Death Wish 30 s")
+    eq(row("buffs", DW_BUFF).mods[1].value, 2000, "+20%")
+    -- Heroic Throw 57755: 150% every 6 s.
+    eq(ab(1024).power, 15000, "Heroic Throw 150%")
+    eq(ab(1024).cd, 120, "every 6 s")
+    -- Cleave 20569: one more target, 10 Rage.
+    eq(ab(CLEAVE_HIT).cap, 1, "Cleave's one target")
+    eq(ab(CLEAVE_HIT).cost, 10, "10 Rage")
+    -- Raging Blow 402911: 115%, each cast cuts 1 s.
+    eq(ab(RAGING_BLOW).power, 11500, "Raging Blow 115%")
+    eq(row("cards", 402911).triggers[1].b, 20, "1 s cut")
+    -- Gore Drinker 1323967: +10%, a 0.4% heal, 3 hits.
+    eq(row("buffs", 1458).mods[1].value, 1000, "Gore Drinker +10%")
+    eq(row("buffs", 1458).charges, 3, "3 hits")
+    eq(row("cards", 1323967).triggers[3].a, 40, "a 0.4% heal")
+    -- Revenge 6572: +15% block, 120% to 3.
+    eq(ab(REVENGE).power, 12000, "Revenge 120%")
+    eq(ab(REVENGE).cap, 2, "the attacker and 2 more")
+    eq(row("cards", 6572).mods[1].value, 1500, "+15% block")
+    -- Shield Slam 23925: 200% plus half the base Armor, 20 Rage.
+    eq(ab(1032).power, 20000 + math.floor(30 * U / 72 + 0.5), "Shield Slam 200% + 30")
+    eq(ab(1032).cost, 20, "20 Rage")
+    -- Thunder Clap 11581: 60% within 20, attacks 20% slower 10 s.
+    eq(ab(THUNDER_CLAP).power, 6000, "Thunder Clap 60%")
+    eq(ab(THUNDER_CLAP).radius, 20, "within 20")
+    eq(ab(THUNDER_CLAP).atkSlowBp, 2000, "20% slower")
+    eq(ab(THUNDER_CLAP).atkSlowTicks, 200, "10 s")
+    -- Concussion Blow 12809: 150% and a 5 s stun.
+    eq(ab(1034).power, 15000, "Concussion Blow 150%")
+    eq(ab(1034).stunTicks, 100, "5 s stun")
+    -- Shield Block 2565: 1 sure block every 5 s, 10 Rage.
+    eq(row("buffs", BLOCK_BUFF).charges, 1, "1 sure block")
+    eq(ab(SHIELD_BLOCK).cd, 100, "every 5 s")
+    eq(ab(SHIELD_BLOCK).cost, 10, "10 Rage")
+    -- Taunt 355: every 8 s. Shield Bash 1672: 3 s lockout, 12 s.
+    eq(ab(TAUNT).cd, 160, "Taunt every 8 s")
+    eq(ab(SHIELD_BASH).lockTicks, 60, "Shield Bash 3 s lockout")
+    eq(ab(SHIELD_BASH).cd, 240, "every 12 s")
+    -- Improved Revenge +60%, Shield Spec +5% and 5 Rage, Bastion +10%,
+    -- Improved Clap -2 s, Sunder -10% a stack, five.
+    eq(row("cards", 12797).mods[1].value, 6000, "Improved Revenge +60%")
+    eq(row("cards", 12298).mods[1].value, 500, "Shield Spec +5% block")
+    eq(row("cards", 12298).triggers[1].b, 5, "+5 Rage a block")
+    eq(row("cards", 16538).mods[1].value, 1000, "Bastion +10%")
+    eq(row("statuses", SUNDER).armorDown, 1000, "Sunder -10% Armor")
+    eq(row("statuses", SUNDER).stackCap, 5, "5 stacks")
+    -- Last Stand 12975: a 30% heal under 25%.
+    eq(ab(LAST_STAND).hpBelow, 2500, "under 25%")
+    eq(row("cards", 12975).triggers[1].a, 3000, "a 30% heal")
+    -- Unbridled Wrath 12322: +3 Rage on 20% of hits.
+    eq(row("cards", 12322).triggers[1].chance, 2000, "Unbridled Wrath 20%")
+    eq(row("cards", 12322).triggers[1].b, 3, "+3 Rage")
+    -- Berserker Rage 18499: 2x Rage from hits for 10 s, at 3 foes.
+    eq(ab(1042).minTargets, 3, "Berserker Rage at 3 foes")
+    eq(row("buffs", 1459).duration, 200, "for 10 s")
+  end },
+
   { "the stance slot starts in Battle Stance, a kit card with no Rank cards", function()
     local w = run()
     eq(w.card.picks[w.spec.cardIndex[2457]], 1, "Battle Stance owned from the start")
@@ -113,11 +257,42 @@ local tests = {
     check(err == nil, "a sound snapshot (" .. tostring(err) .. ")")
   end },
 
+  { "each stance favours its own abilities: +20% damage, 20% faster", function()
+    local M, P = D.TAG_MELEE, D.PHYSICAL
+    local function favour(w, tag)
+      return Mods.sum(w, D.M_DAMAGE, M + tag, P) - Mods.sum(w, D.M_DAMAGE, M, P),
+        Mods.sum(w, D.M_HASTE, M + tag, P) - Mods.sum(w, D.M_HASTE, M, P)
+    end
+    local w = run()
+    local dmg, haste = favour(w, BATTLE_T)
+    eq(dmg, 2000, "Battle: +20% damage")
+    eq(haste, 2000, "Battle: 20% faster")
+    eq(favour(w, BERSERK_T), 0, "nothing for Berserker abilities")
+    eq(Mods.sum(w, D.M_COST, BATTLE_T, P), -5, "Battle: 5 Rage off its abilities")
+    eq(Mods.sum(w, D.M_CRIT, M, P), 500, "Battle: +5% crit")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 0, "Battle: no damage taken change")
+    own(w, 2458)
+    Sim.step(w)
+    eq(w.elem.spec[D.EARTH], w.spec.wardIndex[W_BERSERKER], "Berserker Stance takes the slot")
+    eq(favour(w, BERSERK_T), 2000, "Berserker: +20% damage")
+    eq(favour(w, BATTLE_T), 0, "Battle's favour gone")
+    eq(Mods.sum(w, D.M_CRIT, M, P), 500, "Berserker: +5% crit")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 1000, "Berserker: 10% more damage taken")
+    own(w, 71)
+    Sim.step(w)
+    eq(w.elem.spec[D.EARTH], w.spec.wardIndex[W_DEFENSIVE], "Defensive Stance takes the slot")
+    local _, h = favour(w, DEFENSE_T)
+    eq(h, 2000, "Defensive: 20% faster")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), -1000, "Defensive: 10% less damage taken")
+    eq(Mods.sum(w, D.M_BLOCK, 0, 0), 1000, "Defensive: +10% block")
+    eq(Mods.sum(w, D.M_CRIT, M, P), 0, "no crit")
+  end },
+
   { "Rage: 4 per Heroic Strike, 2 per Throw, capped at 100", function()
     local w = run()
     park(w, SWARMER, 14)
     local n = watch(w, 200)
-    check((n[HEROIC] or 0) >= 6, "Heroic Strike swings at an enemy in reach")
+    check((n[HEROIC] or 0) >= 8, "Heroic Strike swings at an enemy in reach")
     eq(n[THROW], nil, "and the Throw waits")
     eq(n.taken, nil, "an enemy short of the ring deals nothing")
     eq(rage(w), 4 * n[HEROIC], "4 Rage a swing")
@@ -125,7 +300,7 @@ local tests = {
     park(w, SWARMER, 40)
     n = watch(w, 200)
     eq(n[HEROIC], nil, "no swing out of reach")
-    check((n[THROW] or 0) >= 6, "the Throw instead")
+    check((n[THROW] or 0) >= 8, "the Throw instead")
     eq(rage(w), 2 * n[THROW], "2 Rage a Throw")
     watch(w, 2000)
     eq(rage(w), 100, "capped")
@@ -145,14 +320,99 @@ local tests = {
     eq(rage(w), 2 * (n[THROW] or 0) + 10 * n[INTERCEPT], "10 Rage an Intercept, none from its hits")
   end },
 
+  { "Rage halves at each wave start", function()
+    local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR_WAVES" })
+    own(w, 1680)
+    local wave = w.wave
+    while w.wave == wave and w.tick < 1000 do
+      setRage(w, 80)
+      Sim.step(w)
+    end
+    check(w.wave ~= wave, "a wave starts")
+    eq(rage(w), 40, "80 Rage becomes 40")
+  end },
+
+  { "Throw takes an enemy at range first", function()
+    local w = run()
+    local near = w.ent.id[park(w, SWARMER, 30)]
+    local far = w.ent.id[park(w, ARCHER, 50, 64)]
+    local n = watch(w, 200, THROW)
+    check((n.on[far] or 0) >= 8, "the archer takes the Throws")
+    eq(n.on[near], nil, "not the nearer swarmer")
+  end },
+
+  { "a spender waits for its Rage and spends it: Mortal Strike 20", function()
+    local w = run(772)
+    own(w, 21553)
+    park(w, SWARMER, 14)
+    -- 15 Rage and a swing's 4 stay under the cost.
+    local n = watch(w, 200, nil, 15)
+    eq(n[1012], nil, "no Mortal Strike under 20 Rage")
+    setRage(w, 20)
+    for _ = 1, 40 do
+      Sim.step(w)
+      local fired = false
+      Sim.drainEvents(w, function(kind, a, b, x, y, v) if kind == "shot" and v == 1012 then fired = true end end)
+      if fired then break end
+    end
+    check(rage(w) < 20 - 20 + 8, "20 Rage spent (" .. rage(w) .. " left)")
+  end },
+
+  { "Execute waits for an enemy at 20% health or less and spends all Rage", function()
+    local w = run(772)
+    own(w, 20662)
+    local s = park(w, SWARMER, 14)
+    local n = watch(w, 200)
+    eq(n[EXECUTE], nil, "not on a healthy enemy")
+    w.ent.hp[s] = 150000
+    setRage(w, 60)
+    local before
+    for _ = 1, 20 do
+      before = w.ent.hp[s]
+      Sim.step(w)
+      local fired = false
+      Sim.drainEvents(w, function(kind, a, b, x, y, v) if kind == "shot" and v == EXECUTE then fired = true end end)
+      if fired then break end
+    end
+    check(rage(w) <= 4, "all Rage spent (" .. rage(w) .. " left)")
+    check(before - w.ent.hp[s] > 0, "the Execute lands")
+  end },
+
+  { "Charge fires only under 20 Rage, and gives 15", function()
+    local w = run(772)
+    own(w, 11578)
+    park(w, ARCHER, 40)
+    local n = watch(w, 300, nil, 50)
+    eq(n[CHARGE], nil, "no Charge at 50 Rage")
+    setRage(w, 0)
+    n = watch(w, 40)
+    eq(n[CHARGE], 1, "a Charge at 0")
+    eq(rage(w), 15 + 2 * (n[THROW] or 0), "15 Rage from it")
+  end },
+
   { "Whirlwind waits for a second enemy in its circle", function()
     local w = run(1680)
     park(w, SWARMER, 14)
-    local n = watch(w, 300)
+    local n = watch(w, 300, nil, 50)
     eq(n[WHIRLWIND], nil, "one enemy: no Whirlwind")
     park(w, SWARMER, 18)
-    n = watch(w, 200)
+    n = watch(w, 200, nil, 50)
     check((n[WHIRLWIND] or 0) >= 1, "two: it spins")
+  end },
+
+  { "Cleave hits a second enemy and costs Rage only then", function()
+    local w = run(6572)
+    own(w, 20569)
+    park(w, SWARMER, 14)
+    local n = watch(w, 100)
+    check((n[HEROIC] or 0) >= 4, "swings")
+    eq(n[CLEAVE_HIT], nil, "no Cleave alone")
+    eq(rage(w), 4 * n[HEROIC], "and no Rage spent")
+    park(w, SWARMER, 14, 8)
+    setRage(w, 50)
+    n = watch(w, 100)
+    check((n[CLEAVE_HIT] or 0) >= 4, "a Cleave on swings with a neighbour")
+    eq(rage(w), 50 + 4 * n[HEROIC] - 10 * n[CLEAVE_HIT], "10 Rage each")
   end },
 
   { "Raging Blow strikes only while Enraged", function()
@@ -167,62 +427,59 @@ local tests = {
     eq(n[RAGING_BLOW], 1, "at once with it")
   end },
 
-  { "Execute waits for an enemy at 20% health or less", function()
-    local w = run(772)
-    own(w, 20662)
-    local s = park(w, SWARMER, 14)
-    local n = watch(w, 200)
-    eq(n[EXECUTE], nil, "not on a healthy enemy")
-    w.ent.hp[s] = 150000
-    n = watch(w, 20)
-    eq(n[EXECUTE], 1, "at once on a low one")
-  end },
-
-  { "Overpower is drafted only with Rend, has +25% crit chance, and opens only on Rended enemies", function()
+  { "Overpower opens on Rended enemies and on the tower's dodges", function()
     local w = run(1680)
-    check(not offered(cands(w), 11585), "no Overpower without Rend")
-    own(w, 772)
-    check(cands(w)["11585:0"], "Overpower on offer with Rend")
-    local tags = w.spec.abilities[w.spec.abilityIndex[OVERPOWER]].tags
-    local base = Mods.sum(w, D.M_CRIT, tags, D.PHYSICAL)
+    check(cands(w)["11585:0"], "Overpower on offer without Rend")
     own(w, 11585)
-    eq(Mods.sum(w, D.M_CRIT, tags, D.PHYSICAL) - base, 2500, "+25% crit chance on Overpower")
-    eq(Mods.sum(w, D.M_CRIT, D.TAG_MELEE, D.PHYSICAL), base, "and on Overpower alone")
+    eq(w.spec.abilities[w.spec.abilityIndex[OVERPOWER]].critBp, 2500, "+25% crit chance on Overpower")
+    -- Out of the enemy's reach and with no Rend: no Overpower.
     park(w, SWARMER, 14)
-    local n = watch(w, 1200)
-    check((n[OVERPOWER] or 0) >= 3, "Overpower opens on the Rended enemy")
-    -- Owned without Rend (the draft never allows it), it never opens.
+    local n = watch(w, 2000, nil, 50)
+    check((n[HEROIC] or 0) >= 90, "Heroic Strike swings")
+    eq(n[OVERPOWER], nil, "no Overpower on an enemy without Rend")
+    -- At the ring, the tower's dodges open it.
     w = run(1680)
     own(w, 11585)
+    park(w, SWARMER, 10)
+    n = watch(w, 4000, nil, 50)
+    check((n.dodge or 0) >= 1, "the tower dodges")
+    eq(n[OVERPOWER], n.dodge, "an Overpower a dodge")
+    -- With Rend, it opens on the Rended enemy.
+    w = run(772)
+    own(w, 11585)
     park(w, SWARMER, 14)
-    n = watch(w, 2000)
-    check((n[HEROIC] or 0) >= 60, "Heroic Strike swings")
-    eq(n[OVERPOWER], nil, "no Overpower on an enemy without Rend")
+    n = watch(w, 1200, nil, 50)
+    check((n[OVERPOWER] or 0) >= 3, "Overpower opens on the Rended enemy")
   end },
 
-  { "Weaponmaster is one weapon per run: the axe and the sword exclude each other", function()
-    local w = run(772, { nodes = 3 })
+  { "Weaponmaster is one weapon per run", function()
+    local w = run(772, { nodes = nodes(1, 2) })
     local c = cands(w)
-    check(c["12700:0"] and c["12281:0"], "both on offer with the node")
+    check(c["12700:0"] and c["12284:0"] and c["12281:0"], "the three on offer with the node")
     own(w, 12700)
     c = cands(w)
     check(c["12700:0"], "the axe again, up to its picks")
-    check(not offered(c, 12281), "no sword with the axe")
-    w = run(772, { nodes = 3 })
+    check(not offered(c, 12281) and not offered(c, 12284), "no other weapon with the axe")
+    w = run(772, { nodes = nodes(1, 2) })
+    own(w, 12284)
+    c = cands(w)
+    check(not offered(c, 12281) and not offered(c, 12700), "no other weapon with the mace")
+    eq(Mods.sum(w, D.M_ARMOR_PEN, D.TAG_MELEE, D.PHYSICAL), 1500, "the mace: 15% of Armor ignored")
+    w = run(772, { nodes = nodes(1, 2) })
     own(w, 12281)
     c = cands(w)
-    check(c["12281:0"], "the sword again, up to its picks")
-    check(not offered(c, 12700), "no axe with the sword")
-    check(not offered(cands(run(772)), 12700), "neither without the node")
+    check(not offered(c, 12700) and not offered(c, 12284), "no other weapon with the sword")
+    check(not offered(cands(run(772)), 12700), "none without the node")
   end },
 
-  { "Death Wish fires once per wave, at the wave's start", function()
+  { "Death Wish is ready again at each wave start", function()
     local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR_WAVES" })
     own(w, 1680)
     own(w, 12328)
     local starts, wishes, wave = {}, {}, w.wave
     while w.status == "running" and w.tick < 4000 do
       if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+      setRage(w, 30)
       Sim.step(w)
       if w.wave ~= wave then starts[#starts + 1], wave = w.tick, w.wave end
       Sim.drainEvents(w, function(kind, a, b)
@@ -232,7 +489,23 @@ local tests = {
     eq(w.status, "won", "the three waves cleared")
     eq(#starts, 3, "three wave starts")
     eq(#wishes, 3, "one Death Wish a wave")
-    for i = 1, 3 do eq(wishes[i], starts[i], "Death Wish at wave " .. i .. "'s start") end
+    for i = 1, 3 do
+      check(wishes[i] >= starts[i] and (i == 3 or wishes[i] < starts[i + 1]), "Death Wish in wave " .. i)
+    end
+  end },
+
+  { "Gore Drinker: Bloodthirst's next 3 hits heal 0.4% each", function()
+    local w = run(1680, { nodes = nodes(6, 7, 8) })
+    own(w, 23894)
+    own(w, 1323967)
+    local t = w.towerSlot
+    w.ent.hp[t] = 500
+    park(w, SWARMER, 14)
+    local n = watch(w, 300, nil, 50)
+    check((n[1022] or 0) >= 2, "Bloodthirst strikes")
+    -- The last Bloodthirst's hits may still be to come.
+    check(n.heal > 3 * (n[1022] - 1) and n.heal <= 3 * n[1022], "three heals a Bloodthirst")
+    eq(n.healed, n.heal * math.floor(w.ent.maxHp[t] * 40 / 10000), "0.4% each")
   end },
 
   { "Improved Intercept leaps on a timer of its own, and Intercept keeps its cooldown for casts", function()
@@ -250,15 +523,164 @@ local tests = {
     check((imp.stopped or 0) >= plain.stopped, "as many casts stopped with the card")
   end },
 
+  { "Revenge answers blocks; Shield Block makes the next hit a block", function()
+    local w = run(6572)
+    own(w, 2565)
+    park(w, SWARMER, 10)
+    local n = watch(w, 1000, nil, 50)
+    check((n["buff" .. BLOCK_BUFF] or 0) >= 5, "Shield Block every 5 s")
+    check((n.block or 0) >= n["buff" .. BLOCK_BUFF], "a block for each")
+    check((n[REVENGE] or 0) >= 5, "Revenge answers them")
+    check(n[REVENGE] <= n.block + (n.dodge or 0), "and only them")
+    -- Shield Block's one charge goes on the first hit.
+    w = run(6572)
+    park(w, SWARMER, 10)
+    local b = w.spec.buffIndex[BLOCK_BUFF]
+    Buff.apply(w, b)
+    local blocked, still = 0, true
+    for _ = 1, 60 do
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, bb)
+        if kind == "avoid" and bb == 1 then blocked = blocked + 1 end
+        if kind == "buff" and a == BLOCK_BUFF and bb == 0 then still = false end
+      end)
+      if not still then break end
+    end
+    eq(blocked, 1, "one block")
+    check(not still, "spends the buff")
+  end },
+
+  { "Sunder Armor stacks five times, 10% of the Armor each", function()
+    local w = run(6572)
+    own(w, 7386)
+    local s = park(w, SWARMER, 14)
+    watch(w, 60)
+    local d = Effect.armorDown(w, s)
+    check(d >= 1000 and d < 5000, "stacks build (" .. d .. ")")
+    watch(w, 300)
+    eq(Effect.armorDown(w, s), 5000, "five at most")
+  end },
+
+  { "Mortal Strike's wound makes bleeds deal 30% more, not hits", function()
+    local w = run(772)
+    own(w, 21553)
+    local s = park(w, SWARMER, 14)
+    local n = watch(w, 300, nil, 50)
+    check((n[1012] or 0) >= 1, "Mortal Strike strikes")
+    eq(Effect.taken(w, s, D.PHYSICAL, 0, D.TAKEN_HITS), 3000, "bleed ticks +30%")
+    eq(Effect.taken(w, s, D.PHYSICAL, 0, D.TAKEN_TICKS), 0, "hits as they were")
+  end },
+
+  { "Thunder Clap slows attacks by 20% for 10 s", function()
+    local w = run(6572)
+    own(w, 11581)
+    local s = park(w, SWARMER, 14)
+    local n = watch(w, 20, nil, 50)
+    eq(n[THUNDER_CLAP], 1, "a clap")
+    eq(w.ent.atkSlowBp[s], 2000, "20% slower")
+    check(w.ent.atkSlowUntil[s] >= w.tick + 180, "for 10 s")
+  end },
+
+  { "Taunt pulls a ranged enemy into the ring", function()
+    local w = run(6572)
+    own(w, 355)
+    local s = park(w, ARCHER, 40)
+    w.ent.speed[s] = w.spec.enemies[ARCHER].speed
+    local n = watch(w, 200)
+    eq(n[TAUNT], 1, "one Taunt")
+    check((n.pull or 0) >= 1, "a pull")
+    local x, y = w.ent.x[s] / SUB, w.ent.y[s] / SUB
+    check(x * x + y * y <= 20 * 20, "the archer at the ring")
+  end },
+
+  { "Shield Bash stops a cast at the ring and locks out that cast", function()
+    local w = run(6572, { nodes = nodes(11, 12) })
+    own(w, 1672)
+    local s = park(w, CASTER, 12)
+    local id, stopped, locked = w.ent.id[s], 0, 0
+    for _ = 1, 600 do
+      setRage(w, 50)
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, b, x, y, v)
+        if kind == "interrupt" and v == SHIELD_BASH then stopped = stopped + 1 end
+        if kind == "castStop" and a == id and v >= w.tick + 59 then locked = locked + 1 end
+      end)
+    end
+    check(stopped >= 1, "Shield Bash stops a cast")
+    check(locked >= 1, "with a 3 s lockout")
+  end },
+
+  { "Last Stand: under 25% health, a 30% heal and a Thunder Clap, once a wave", function()
+    local w = run(6572, { nodes = nodes(11, 12, 13, 14) })
+    own(w, 12975)
+    local t = w.towerSlot
+    park(w, SWARMER, 14)
+    local n = watch(w, 40)
+    eq(n[LAST_STAND], nil, "not at full health")
+    local max = w.ent.maxHp[t]
+    w.ent.hp[t] = math.floor(max / 5)
+    n = watch(w, 20)
+    eq(n[LAST_STAND], 1, "under 25%: it fires")
+    eq(n.healed, math.floor(max * 3000 / 10000), "a 30% heal")
+    w.ent.hp[t] = math.floor(max / 5)
+    n = watch(w, 400)
+    eq(n[LAST_STAND], nil, "once a wave")
+  end },
+
+  { "Challenging Shout pulls the ranged enemies, silences them, and answers melee hits", function()
+    local w = run(6572, { nodes = nodes(11), ult = 11 })
+    local a = park(w, ARCHER, 40)
+    local c = park(w, CASTER, 44, 64)
+    w.ent.speed[a], w.ent.speed[c] = 120, 100
+    park(w, SWARMER, 10, 128)
+    Sim.queueInput(w, "ult")
+    local n = watch(w, 100)
+    eq(n[SHOUT_PULL], 1, "one shout")
+    check((n.pull or 0) >= 2, "both pulled")
+    check(w.ent.lockUntil[a] > w.tick + 50 and w.ent.lockUntil[c] > w.tick + 50, "silenced for 10 s")
+    check((n[SHOUT_COUNTER] or 0) >= 1, "a counter-strike on a melee hit")
+  end },
+
+  { "Recklessness: every hit a crit, 20% more damage taken; Unchained Fury undoes the second", function()
+    local w = run(1680, { nodes = nodes(6), ult = 6 })
+    park(w, SWARMER, 30)
+    Sim.queueInput(w, "ult")
+    watch(w, 2)
+    check(Mods.sum(w, D.M_CRIT, D.TAG_MELEE, D.PHYSICAL) >= 10000, "every hit a crit")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 2000, "20% more damage taken")
+    w = run(1680, { nodes = nodes(6, 7, 8, 9, 10), ult = 6 })
+    park(w, SWARMER, 30)
+    Sim.queueInput(w, "ult")
+    local n = watch(w, 2)
+    eq(n["buff" .. UNCHAINED_BUFF], 1, "Unchained Fury's buff")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 0, "no more damage taken")
+    watch(w, 330)
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 0, "nor once both end")
+  end },
+
+  { "Mocking Banner has the tower's Armor", function()
+    local w = run(1680, { nodes = nodes(1, 16), ult = 1 })
+    park(w, SWARMER, 40)
+    Sim.queueInput(w, "place", 20 * SUB, 30 * SUB)
+    watch(w, 5)
+    local found
+    for i = 1, w.ent.orderN do
+      local s = w.ent.order[i]
+      if w.ent.alive[s] and w.ent.kind[s] == K_BANNER then found = s end
+    end
+    check(found, "a banner stands")
+    eq(w.ent.armor[found], 60, "Armor 60")
+  end },
+
   { "Sudden Death answers melee hits, never a Bladestorm pulse", function()
-    local w = run(772, { nodes = 7, ult = 1 })
+    local w = run(772, { nodes = nodes(1, 2, 3), ult = 1 })
     own(w, 29725)
     -- One enemy in reach takes the swings, so no Throw flies; the others
     -- stand out of reach, where only the pulses hit them.
     local near = w.ent.id[park(w, SWARMER, 14)]
     for k = 0, 7 do park(w, SWARMER, 50, k * 32) end
     Sim.queueInput(w, "ult")
-    local n = watch(w, 2000, SD_EXECUTE)
+    local n = watch(w, 2000, SD_EXECUTE, 50)
     check((n[BS_PULSE] or 0) == 6, "six pulses over the far enemies")
     local far = 0
     for id, k in pairs(n.on) do if id ~= near then far = far + k end end
@@ -267,14 +689,14 @@ local tests = {
   end },
 
   { "Bladestorm pulses six times, eight and Rending with Unending Storm", function()
-    local w = run(1680, { nodes = 1, ult = 1 })
+    local w = run(1680, { nodes = nodes(1), ult = 1 })
     park(w, SWARMER, 30)
     park(w, SWARMER, 50)
     Sim.queueInput(w, "ult")
     local n = watch(w, 300)
     eq(n[BS_PULSE], 6, "six pulses")
     eq(n[BS_REND], nil, "no Rend without the node")
-    w = run(1680, { nodes = 31, ult = 1 })
+    w = run(1680, { nodes = nodes(1, 2, 3, 4, 5), ult = 1 })
     park(w, SWARMER, 30)
     Sim.queueInput(w, "ult")
     n = watch(w, 300)
@@ -287,52 +709,24 @@ return {
   options = {
     -- The enemies standing when the ultimate is cast stay standing, so
     -- the ring stays full for Challenging Shout's counter-strikes and the
-    -- runs last their length.
+    -- runs last their length; at 2000 the tower drops to 20% health, for
+    -- Last Stand.
     step = function(w)
+      local ent = w.ent
       if w.tick == 400 then
-        local ent = w.ent
         for i = 1, ent.orderN do
           local s = ent.order[i]
           if ent.alive[s] and ent.team[s] == T.Sim.World.TEAM_ENEMY then ent.hp[s], ent.maxHp[s] = 1000000, 1000000 end
         end
       end
+      if w.tick == 2000 then ent.hp[w.towerSlot] = math.floor(ent.maxHp[w.towerSlot] / 5) end
     end,
+    untouched = {
+      ["buff:" .. UNCHAINED_BUFF] = "Unchained Fury's buff comes from node 10, which no tough run owns",
+    },
     -- Revenge and Improved Revenge answer hits on the tower: retaliation.
     support = { 6572, 12797 },
     families = { "arms", "fury", "protection" },
   },
   tests = tests,
-  -- The cards and nodes the class design holds that wait for an engine
-  -- feature, and what the built cards leave out until then.
-  pending = {
-    { item = "Rage costs on every spender, Rage lost at a wave's end, Execute spending all Rage",
-      waitsFor = "counter costs and wave-end counter loss" },
-    { item = "Execute: +3% of the unit per extra Rage point spent", waitsFor = "counter costs (per point)" },
-    { item = "Charge only while Rage is below 20", waitsFor = "counter costs (below)" },
-    { item = "One ability per 20-tick global cooldown, proc windows first (Overpower, Revenge, Victory Rush), "
-      .. "then slot order; Overpower's 100-tick window", waitsFor = "action lane (tower gcd)" },
-    { item = "Anger Management 12296, Unbridled Wrath 12322, Raging Blows 1310315",
-      waitsFor = "counter costs (Rage only matters once spenders cost it)" },
-    { item = "node 9: Berserker Rage 18499", waitsFor = "counter costs" },
-    { item = "Battle Stance: 5 Rage off Overpower and Execute", waitsFor = "counter costs" },
-    { item = "Sweeping Strikes 12292, Cleave 20569", waitsFor = "cleave effect" },
-    { item = "node 8: Gore Drinker 1323967", waitsFor = "heal effect" },
-    { item = "Victory Rush: its heal", waitsFor = "heal effect" },
-    { item = "Raging Blow: its cooldown cut", waitsFor = "cooldown cut effect" },
-    { item = "node 14: Last Stand 12975", waitsFor = "heal effect, attack slow" },
-    { item = "Deep Wounds 12834", waitsFor = "damage pool" },
-    { item = "Weaponmaster Mace 12284", waitsFor = "armor penetration" },
-    { item = "Sunder Armor 7386", waitsFor = "status stacks, armor reduction" },
-    { item = "Mortal Strike: bleeds deal more on its target", waitsFor = "mark modifiers" },
-    { item = "Defensive Stance 71, Shield Block 2565, Shield Specialization 12298", waitsFor = "block, damage taken" },
-    { item = "Revenge after a block (now 15% of hits taken)", waitsFor = "block" },
-    { item = "Berserker Stance 2458 (+5% crit, 10% more damage taken: no difference from Battle Stance without it)",
-      waitsFor = "damage taken modifier" },
-    { item = "Recklessness, Unchained Fury: damage taken", waitsFor = "damage taken modifier" },
-    { item = "Taunt 355", waitsFor = "pull" },
-    { item = "node 12: Shield Bash 1672 (an interrupt at the ring: casters stop at 45 until pulled)", waitsFor = "pull" },
-    { item = "Challenging Shout: pull and silence", waitsFor = "pull, silence" },
-    { item = "Thunder Clap: attack slow", waitsFor = "attack slow" },
-    { item = "Mocking Banner: Armor", waitsFor = "ward armor" },
-  },
 }
