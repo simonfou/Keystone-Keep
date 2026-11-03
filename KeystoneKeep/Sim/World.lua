@@ -128,8 +128,11 @@ function World.alloc(spec, header)
     enemyCount = 0,
     testSum = 0,
     testLast = 0,
-    -- The first tick the tower's action lane is open again.
+    -- The first tick the tower's action lane is open again, and the slot
+    -- and id of the target a channel holds it on (0: none).
     laneAt = 0,
+    laneTgt = 0,
+    laneTgtId = 0,
     ent = ent,
     st = st,
     abl = abl,

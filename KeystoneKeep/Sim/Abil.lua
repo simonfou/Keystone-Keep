@@ -17,7 +17,8 @@ local addonName, ns = ...
 -- prio, then row. A row with a cost fires only when its counter can pay,
 -- and spends once its act is done. The tower's action lane lets one of
 -- its members fire at a time: a ready member waits while the lane is
--- closed, and its firing closes the lane for its busy time.
+-- closed, and its firing closes the lane for its busy time, or until its
+-- target dies for a channel.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -396,13 +397,15 @@ local FIRE = {
 -- What a firing of as spends from its counter now, or -1 when it cannot
 -- pay: the counter is under the cost or, with below, at or over that.
 -- The cost modifiers shift cost and costMax alike (never below 0); above
--- the cost it spends whole costStep steps, up to costMax. Leaves the
--- spend in cache.spent and the points above the cost in cache.over.
+-- the cost it spends whole costStep steps, up to costMax, or with
+-- spendAll up to the counter's value, which no modifier shifts. Leaves
+-- the spend in cache.spent and the points above the cost in cache.over.
 local function costOf(world, as)
   local v = world.ctr.value[as.ctr]
   if as.below > 0 and v >= as.below then return -1 end
   local m = Mods.sum(world, Defs.M_COST, as.tags, as.school)
   local c, top = as.cost + m, as.costMax + m
+  if as.spendAll == 1 then top = v end
   if c < 0 then c = 0 end
   if v < c then return -1 end
   if top > v then top = v end
@@ -476,15 +479,36 @@ function Abil.ultimate(world, r)
 end
 
 -- A lane member's firing closes the lane for busy ticks, hasted as row r
--- (at least 1), and tells the presentation which ability holds it.
-local function closeLane(world, r, busy, id)
+-- (at least 1), and tells the presentation which ability holds it. A
+-- channel's target tgt (0: none) is kept by slot and id: its death ends
+-- the channel at the next tick's start.
+local function closeLane(world, r, busy, id, tgt)
   local tick = world.tick
   local at = tick + Int.floorDiv(busy * BP, world.cache.haste[r])
   if at <= tick then at = tick + 1 end
   world.laneAt = at
-  local o = world.abl.owner[r]
   local ent = world.ent
+  world.laneTgt = tgt
+  world.laneTgtId = tgt > 0 and ent.id[tgt] or 0
+  local o = world.abl.owner[r]
   World.pushEvent(world, "lane", ent.id[o], id, ent.x[o], ent.y[o], at)
+end
+
+-- At a tick's start: a channel ends when its time is up, or early, with
+-- a lane event for ability 0 opening the lane now, once its target is
+-- dead or its slot holds another entity.
+local function endChannel(world)
+  local t = world.laneTgt
+  local tick = world.tick
+  if tick < world.laneAt then
+    local ent = world.ent
+    if ent.alive[t] and ent.id[t] == world.laneTgtId then return end
+    world.laneAt = tick
+    local o = world.towerSlot
+    World.pushEvent(world, "lane", ent.id[o], 0, ent.x[o], ent.y[o], tick)
+  end
+  world.laneTgt = 0
+  world.laneTgtId = 0
 end
 
 -- Row r of spec as is ready, its accumulator at a: adds its cooldown and
@@ -499,7 +523,8 @@ end
 -- lane is closed, its fallback with it; its firing, or its fallback's,
 -- closes the lane: for the fallback's own busy time when the fallback is
 -- a lane member itself (it closes the lane as it fires), else for the
--- member's. Returns whether a row fired.
+-- member's. A channel's own firing holds the lane on its first target.
+-- Returns whether a row fired.
 local function fireReady(world, r, as, a)
   if as.lane == 1 and world.tick < world.laneAt then return false, 0 end
   local cache = world.cache
@@ -510,6 +535,8 @@ local function fireReady(world, r, as, a)
   acc[r] = set
   local fired, first = Abil.fire(world, r)
   local by, id = r, as.id
+  local tgt = 0
+  if fired and as.channel == 1 then tgt = first end
   if not fired and as.orElse > 0 then
     local e = rowOn(world, as.orElse, world.abl.owner[r])
     if e > 0 then
@@ -530,7 +557,7 @@ local function fireReady(world, r, as, a)
   if ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
     acc[r] = set + (as.cd - cd) * BP
   end
-  if as.lane == 1 and by > 0 then closeLane(world, by, as.busy, id) end
+  if as.lane == 1 and by > 0 then closeLane(world, by, as.busy, id, tgt) end
   return fired, first
 end
 
@@ -594,6 +621,7 @@ end
 -- start.
 function Abil.run(world)
   local cache = world.cache
+  if world.laneTgt > 0 then endChannel(world) end
   local passes = world.spec.anyPrio == 1
   if passes then
     if cache.passStale then buildPasses(world) end

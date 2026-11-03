@@ -244,7 +244,11 @@ local function codec(w, sink)
     end
   end
   -- The action lane, only in content that has one.
-  if w.spec.anyLane == 1 then w.laneAt = sink:int(w.laneAt) end
+  if w.spec.anyLane == 1 then
+    w.laneAt = sink:int(w.laneAt)
+    w.laneTgt = sink:int(w.laneTgt)
+    w.laneTgtId = sink:int(w.laneTgtId)
+  end
 
   local buf, bf = w.buf, World.BUF_FIELDS
   for r = 1, World.BUF_MAX do
@@ -537,6 +541,9 @@ function Snapshot.validate(w)
     end
   end
   if w.laneAt < 0 or w.laneAt > w.tick + World.LANE_MAX then return "snapshot lane out of range" end
+  if w.laneTgt < 0 or w.laneTgt > ent.top or w.laneTgtId < 0 or (w.laneTgt == 0) ~= (w.laneTgtId == 0) then
+    return "snapshot lane target out of range"
+  end
   local buf = w.buf
   for r = 1, World.BUF_MAX do
     if buf.state[r] ~= 0 then

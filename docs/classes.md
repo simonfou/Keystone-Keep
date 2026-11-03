@@ -295,14 +295,16 @@ What the engine reads, from [effects.md](effects.md#costs):
   (`waveBp`, Rage at 5000), fade from its first gain (`fade`) and stop
   decaying and spending while a buff is up (`hold`). Triggers gain
   (Counter), spend (Spend) or ready an ability at the cap (Ready).
-- **Costs.** An ability's `ctr` and `cost` (with `costMax`, `costStep`,
-  `perPoint`, `perUnit` and `below`) make it a spender or a capped
-  builder; `M_COST` modifiers shift the cost. Damage, crit and elite
+- **Costs.** An ability's `ctr` and `cost` (with `costMax` or
+  `spendAll`, `costStep`, `perPoint`, `perUnit` and `below`) make it a
+  spender or a capped builder; `M_COST` modifiers shift the cost, and
+  a `spendAll` spender still spends everything. Damage, crit and elite
   modifiers with a `ctr` scale with that counter, and a Chain's
   `jumpCtr` bounces once more per point.
 - **The lane.** `tower.gcd` and `lane` (with `busy`, a cast or a
-  channel) on abilities the tower or its slot wards alone hold. Its
-  order is the priority passes' order; trigger firings stay outside it.
+  channel, and `channel` for one its target's death ends) on abilities
+  the tower or its slot wards alone hold. Its order is the priority
+  passes' order; trigger firings stay outside it.
 
 ## Capacity
 

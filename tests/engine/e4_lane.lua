@@ -176,6 +176,32 @@ test("lane: a member's busy time keeps the others out, and haste shortens it", f
   eq(w.laneAt, 300, "busy x 10")
 end)
 
+-- Two busy-1 members (cd 5) under +100% haste: half a tick of busy time.
+sets.LANE_TICK = (function()
+  local c = base({ quietBase(1), strike(2, 5, { lane = 1, busy = 1 }), strike(3, 5, { lane = 1, busy = 1 }) })
+  c.tower.mods[2] = { stat = D.M_HASTE, value = 10000 }
+  return c
+end)()
+
+test("lane: a firing closes the lane for one tick at least, so one member fires a tick", function()
+  local w = run("LANE_TICK")
+  park(w, GRUNT, 30, 0)
+  local members = 0
+  for _ = 1, 100 do
+    local tick = w.tick
+    local fired, lanes = step(w)
+    local n = 0
+    for _, id in ipairs(fired) do
+      if id == 2 or id == 3 then n = n + 1 end
+    end
+    check(n <= 1, "tick " .. tick .. ": " .. n .. " members fired")
+    members = members + n
+    if n == 1 then eq(lanes[1].v, tick + 1, "tick " .. tick .. ": closed to the next tick") end
+  end
+  -- Each is ready every 2.5 ticks hasted: together 0.8 a tick, all fired.
+  eq(members, 80, "every ready member, one a tick")
+end)
+
 ---------------------------------------------------------------------------
 -- Triggers and members that cannot fire
 
@@ -284,6 +310,116 @@ test("lane: while the lane is closed a member waits, and its fallback with it", 
 end)
 
 ---------------------------------------------------------------------------
+-- Channels
+
+-- gcd 20: Mind Flay (2) channels 60 ticks on the nearest enemy within 40,
+-- its hit echoed 20 and 40 ticks later; Penance (3, prio 6) is ready from
+-- tick 5 and reaches 72. Enemy 2 takes 150 to kill: Flay's hit and its
+-- first echo.
+local function channel(on)
+  local c = base({
+    quietBase(1),
+    strike(2, 60, { lane = 1, busy = 60, channel = on, range = 40, power = 10000 }),
+    strike(3, 240, { lane = 1, busy = 60, range = 72, prio = 6, delay = 5, power = 100 }),
+  }, 20)
+  c.enemies[2] = { kind = 3, hp = 150, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0 }
+  c.tower.triggers = {
+    { on = D.ON_CAST, ability = 2, noEcho = 1, effect = D.EFF_ECHO, a = 20, b = 10000 },
+    { on = D.ON_CAST, ability = 2, noEcho = 1, effect = D.EFF_ECHO, a = 40, b = 10000 },
+  }
+  return c
+end
+sets.LANE_CHANNEL = channel(1)
+sets.LANE_CAST = channel(0)
+
+-- Steps to tick limit; returns Penance's first firing tick and every lane
+-- event as "tick:ability:open".
+local function channelRun(class, target)
+  local w = run(class)
+  park(w, target, 30, 0)
+  park(w, GRUNT, 70, 0)
+  local penance, log = nil, {}
+  while w.tick < 70 do
+    local t = w.tick
+    local fired, lanes = step(w)
+    if has(fired, 3) and not penance then penance = t end
+    for _, l in ipairs(lanes) do log[#log + 1] = t .. ":" .. l.b .. ":" .. l.v end
+  end
+  return penance, table.concat(log, ","), w
+end
+
+test("lane: a channel's target dying opens the lane at the next tick", function()
+  local p, log, w = channelRun("LANE_CHANNEL", 2)
+  -- The echo at 20 kills it; at 21 the channel ends and Penance fires.
+  eq(log, "0:2:60,21:0:21,21:3:81", "Flay, its early end, then Penance")
+  eq(p, 21, "Penance takes the lane the tick after the death")
+  eq(w.laneTgt, 0, "no channel left")
+  -- A target that lives holds the lane the whole channel; so does a cast.
+  p, log = channelRun("LANE_CHANNEL", GRUNT)
+  eq(log, "0:2:60,60:3:120", "the full channel")
+  eq(p, 60, "Penance after it")
+  p, log = channelRun("LANE_CAST", 2)
+  eq(log, "0:2:60,60:3:120", "not a channel: the death ends nothing")
+  eq(p, 60, "Penance after the cast")
+  -- A new enemy in the dead target's slot is not the channel's target.
+  w = run("LANE_CHANNEL")
+  local slot = park(w, 2, 30, 0)
+  park(w, GRUNT, 70, 0)
+  for _ = 1, 21 do Sim.step(w) end
+  eq(w.laneTgt, slot, "the channel still names the slot")
+  check(not w.ent.alive[slot], "its target died at 20")
+  eq(park(w, GRUNT, 30, 0), slot, "a grunt takes the slot")
+  local fired = step(w)
+  check(has(fired, 3), "Penance at 21 all the same")
+end)
+
+test("lane: restore continues mid-channel and refuses a channel target out of range", function()
+  local w = run("LANE_CHANNEL")
+  park(w, 2, 30, 0)
+  park(w, GRUNT, 70, 0)
+  for _ = 1, 10 do Sim.step(w) end
+  check(w.laneTgt > 0 and w.laneTgtId > 0, "mid-channel")
+  local s = Sim.snapshot(w)
+  local back = assert(Sim.restore(s))
+  eq(back.laneTgt, w.laneTgt, "the target slot restored")
+  eq(back.laneTgtId, w.laneTgtId, "and its id")
+  eq(Sim.snapshot(back), s, "re-snapshot")
+  local opened
+  for _ = 1, 60 do
+    local t = w.tick
+    Sim.step(w)
+    Sim.step(back)
+    eq(Sim.hash(back), Sim.hash(w), "tick " .. t)
+    eq(back.laneAt, w.laneAt, "lane at tick " .. t)
+    if not opened and w.laneTgt == 0 then opened = t end
+  end
+  eq(opened, 21, "both end the channel early")
+  -- The target is saved and hashed.
+  w = run("LANE_CHANNEL")
+  park(w, 2, 30, 0)
+  for _ = 1, 3 do Sim.step(w) end
+  local h, keep, keepId = Sim.hash(w), w.laneTgt, w.laneTgtId
+  w.laneTgtId = keepId + 1
+  check(Sim.hash(w) ~= h, "the id is hashed")
+  w.laneTgtId = keepId
+  w.laneTgt = keep - 1
+  check(Sim.hash(w) ~= h, "the slot is hashed")
+  w.laneTgt = w.ent.top
+  eq(reason(w), nil, "the top slot")
+  w.laneTgt = w.ent.top + 1
+  eq(reason(w), "snapshot lane target out of range", "past the top slot")
+  w.laneTgt = -1
+  eq(reason(w), "snapshot lane target out of range", "below 0")
+  w.laneTgt = keep
+  w.laneTgtId = 0
+  eq(reason(w), "snapshot lane target out of range", "a slot with no id")
+  w.laneTgt, w.laneTgtId = 0, keepId
+  eq(reason(w), "snapshot lane target out of range", "an id with no slot")
+  w.laneTgtId = -1
+  eq(reason(w), "snapshot lane target out of range", "a negative id")
+end)
+
+---------------------------------------------------------------------------
 -- Saved state
 
 -- A cast of 30 ticks every 50 (first in its pass), and a gcd member, on a
@@ -334,6 +470,7 @@ test("lane: a slot ward's member shares the tower's lane; restore continues mid-
   eq(none.spec.anyLane, 0, "no lane")
   local h = Sim.hash(none)
   none.laneAt = 5
+  none.laneTgt, none.laneTgtId = 1, 1
   eq(Sim.hash(none), h, "not hashed without a lane")
 end)
 
@@ -349,6 +486,11 @@ test("lane: compile checks", function()
   rejects(base({ strike(1, 10), strike(2, 10, { lane = 1, passive = 1 }) }, 20), "a lane member is timed")
   rejects(base({ strike(1, 10, { lane = 2 }) }, 20), "content field lane out of range")
   rejects(base({ strike(1, 10, { lane = 1, busy = 10001 }) }), "content field busy out of range")
+  check(pcall(Sim.compile, base({ strike(1, 10, { lane = 1, channel = 1 }) }, 20)), "a channel")
+  rejects(base({ strike(1, 10), strike(2, 10, { channel = 1 }) }, 20), "a channel needs a lane")
+  rejects(base({ strike(1, 10, { lane = 1 }), { id = 2, act = D.ACT_AREA, cd = 10, range = 30, radius = 10,
+    school = D.NATURE, lane = 1, channel = 1 } }, 20), "a channel needs a target")
+  rejects(base({ strike(1, 10, { lane = 1, channel = 2 }) }, 20), "content field channel out of range")
   local ult = base({ strike(1, 10), strike(2, 10, { lane = 1 }) }, 20)
   ult.tower.abilities, ult.tower.ultimate = { 1 }, 2
   rejects(ult, "a lane member is timed")
@@ -376,11 +518,11 @@ end)
 ---------------------------------------------------------------------------
 -- A mixed run
 
--- The fixture's waves and enemies with a lane (gcd 10), a 25-tick cast, a
--- builder whose hits gain combo points and rage (waveBp, fade), a
--- finisher that spends them all for more power, an Execute-like row with
--- a cost modifier, a counter-scaled modifier, a chain that bounces per
--- point, Ready and Spend effects, and a hold buff.
+-- The fixture's waves and enemies with a lane (gcd 10), a 25-tick
+-- channel, a builder whose hits gain combo points and rage (waveBp,
+-- fade), a finisher that spends them all for more power, an Execute-like
+-- row with a cost modifier, a counter-scaled modifier, a chain that
+-- bounces per point, Ready and Spend effects, and a hold buff.
 sets.LANE_MIX = (function()
   local c = T.deepCopy(ns.Content.fixture)
   local tags = D.TAG_SPELL
@@ -390,7 +532,7 @@ sets.LANE_MIX = (function()
     { id = 1, act = D.ACT_STRIKE, cd = 9, range = 40, school = D.NATURE, tags = tags, power = 6000, sel = NEAR,
       lane = 1, orElse = 6 },
     { id = 2, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = tags + LOCAL, power = 9000, sel = NEAR,
-      lane = 1, busy = 25, prio = 3 },
+      lane = 1, busy = 25, prio = 3, channel = 1 },
     { id = 3, act = D.ACT_STRIKE, cd = 12, range = 50, school = D.NATURE, tags = tags, power = 4000, sel = NEAR,
       ctr = 1, cost = 3, costMax = 5, perPoint = 2000, lane = 1, prio = 5 },
     { id = 4, act = D.ACT_CHAIN, cd = 21, range = 50, school = D.NATURE, tags = tags, power = 3000, sel = NEAR,
@@ -431,14 +573,16 @@ test("resources and lane: replays agree, restores continue bit-identically, step
   local seen = T.firedIds(run("LANE_MIX", 5), LIMIT)
   for id = 1, 6 do check(seen[id], "ability " .. id .. " fires") end
   local hashes, snaps = {}, {}
-  local lanes, full = 0, 0
+  local lanes, full, early = 0, 0, 0
   play(run("LANE_MIX", 6), LIMIT, function(w)
     hashes[w.tick] = Sim.hash(w)
+    Sim.drainEvents(w, function(kind, a, b) if kind == "lane" and b == 0 then early = early + 1 end end)
     if w.laneAt > w.tick then lanes = lanes + 1 end
     if w.ctr.value[1] == 5 then full = full + 1 end
     if w.tick % 89 == 13 then snaps[#snaps + 1] = Sim.snapshot(w) end
   end)
   check(lanes > 100, "the lane is closed often: " .. lanes)
+  check(early > 0, "channels end early: " .. early)
   check(full > 0, "the combo points fill")
   check(#snaps >= 10, "snapshots: " .. #snaps)
   for _, s in ipairs(snaps) do

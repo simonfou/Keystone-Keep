@@ -191,10 +191,12 @@ local function compileAbility(spec, t)
     orElse = refIndex(spec.abilityIndex, opt(t, "orElse", 0, MAX_ID, 0), "ability"),
     -- A cost on a counter: a firing needs the counter at cost or more (and
     -- under below, when set), and spends cost plus whole costStep steps up
-    -- to costMax; perPoint adds power per point spent above the cost, and
-    -- perUnit makes a Summon's count one per whole cost spent.
+    -- to costMax, or with spendAll up to all the counter holds; perPoint
+    -- adds power per point spent above the cost, and perUnit makes a
+    -- Summon's count one per whole cost spent.
     ctr = refIndex(spec.counterIndex, opt(t, "ctr", 0, MAX_ID, 0), "counter"),
     cost = opt(t, "cost", 0, Defs.MAX_HP, 0),
+    spendAll = opt(t, "spendAll", 0, 1, 0),
     costStep = opt(t, "costStep", 1, Defs.MAX_HP, 1),
     perPoint = opt(t, "perPoint", 0, 100000, 0),
     perUnit = opt(t, "perUnit", 0, 1, 0),
@@ -207,6 +209,8 @@ local function compileAbility(spec, t)
     -- after it fires (0: the tower's gcd, resolved in checkRows).
     lane = opt(t, "lane", 0, 1, 0),
     busy = opt(t, "busy", 0, LANE_BUSY_MAX, 0),
+    -- A channelling member: its target's death ends the busy time early.
+    channel = opt(t, "channel", 0, 1, 0),
     gated = 0, areaCrowd = 0,
     selN = 0, selFilter = {}, selScore = {}, selParam = {}, selNomark = {}, selHold = {}, selBuff = {},
     -- The one stage of an Area, a Field or a Buff: the condition its
@@ -216,17 +220,33 @@ local function compileAbility(spec, t)
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
   as.costMax = opt(t, "costMax", as.cost, Defs.MAX_HP, as.cost)
-  local cost = as.cost > 0 or as.costMax > 0 or as.below > 0
+  local cost = as.cost > 0 or as.costMax > 0 or as.below > 0 or as.spendAll == 1
   if as.ctr == 0 and (cost or t.costStep ~= nil or as.perPoint > 0 or as.perUnit == 1) then
     error("a cost needs a counter", 0)
   end
   if as.ctr > 0 then
     local cap = spec.counters[as.ctr].cap
     if not cost then error("an ability's counter needs a cost or a bound", 0) end
+    -- Spending all reaches the cap at most, which bounds the checks below.
+    if as.spendAll == 1 then
+      if t.costMax ~= nil then error("a cost that spends all takes no costMax", 0) end
+      if as.cost > cap then error("a cost is above its counter's cap", 0) end
+      as.costMax = cap
+    end
     if as.costMax > cap or as.below > cap then error("a cost is above its counter's cap", 0) end
     if as.below > 0 and as.below <= as.cost then error("a cost leaves its bound no room", 0) end
-    if as.perPoint > 0 and as.costMax == as.cost then error("power per point needs a cost range", 0) end
-    if as.power + as.perPoint * (as.costMax - as.cost) > POWER_MAX then error("power per point too large", 0) end
+    if as.perPoint > 0 and as.costMax == as.cost and as.spendAll == 0 then
+      error("power per point needs a cost range", 0)
+    end
+    -- A cost modifier may lower the cost to 0, so with spendAll every
+    -- point up to the cap can count.
+    local points = as.costMax - as.cost
+    if as.spendAll == 1 then points = cap end
+    if as.power + as.perPoint * points > POWER_MAX then error("power per point too large", 0) end
+    if as.perPoint > 0 and as.act ~= Defs.ACT_STRIKE and as.act ~= Defs.ACT_CHAIN and as.act ~= Defs.ACT_AREA
+      and as.act ~= Defs.ACT_FIELD and as.act ~= Defs.ACT_INTERRUPT and as.act ~= Defs.ACT_TOTEMS then
+      error("power per point needs an ability that hits", 0)
+    end
     if as.perUnit == 1 then
       if as.act ~= Defs.ACT_SUMMON or as.cost < 1 then error("a count per unit needs a summon and a cost", 0) end
       if as.count * Int.floorDiv(as.costMax, as.cost) > as.petCap then error("a summon outnumbers its cap", 0) end
@@ -237,6 +257,10 @@ local function compileAbility(spec, t)
   end
   if as.jumpCtr == 0 and t.jumpsPer ~= nil then error("jumps per point need a counter", 0) end
   if as.busy > 0 and as.lane == 0 then error("a busy time needs a lane", 0) end
+  if as.channel == 1 and as.lane == 0 then error("a channel needs a lane", 0) end
+  if as.channel == 1 and as.act ~= Defs.ACT_STRIKE and as.act ~= Defs.ACT_CHAIN and as.act ~= Defs.ACT_INTERRUPT then
+    error("a channel needs a target", 0)
+  end
   if as.lane == 1 and (as.passive == 1 or as.manual == 1) then error("a lane member is timed", 0) end
   if as.buffLeft > 0 and as.noBuff == 0 then error("a buff window needs a buff to wait on", 0) end
   if as.maxTargets >= 0 and as.minTargets > as.maxTargets then error("a crowd's minimum is above its maximum", 0) end
@@ -518,6 +542,7 @@ local function compileTrigger(spec, t)
     g.a = refIndex(spec.counterIndex, g.a, "counter")
     g.c = refIndex(spec.abilityIndex, g.c, "ability")
     if g.a == 0 or g.b < 1 or g.c == 0 then error("a ready effect needs a counter, a gain and an ability", 0) end
+    if spec.abilities[g.c].passive == 1 then error("a ready effect needs a timed ability", 0) end
   end
   -- A wave start aims at nobody, so no area centred on a target, and an
   -- expiry at the ally leaving: only an area centred on that ally fits it.

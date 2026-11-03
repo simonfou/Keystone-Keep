@@ -282,6 +282,57 @@ test("costs: a cost modifier shifts the cost and its range, never below 0", func
   eq(w.ctr.value[RAGE], 50, "nor does row 4: 1 to 3, less 10, is 0 to 0")
 end)
 
+-- Spending all: a finisher of 5 on a cap-5 counter, and an Execute of 15
+-- (10% of U) with +3% of U per point above it, each under a cost
+-- modifier m on its local tag; and a shard spender of 10 in whole steps
+-- of 10.
+local function spendAll(m)
+  local c = base({
+    quietBase(1),
+    strike(2, 10, { ctr = COMBO, cost = 5, spendAll = 1, tags = D.TAG_SPELL + LOCAL }),
+    strike(3, 10, { ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300, power = 1000, tags = D.TAG_SPELL + LOCAL }),
+  })
+  if m ~= 0 then c.tower.mods[2] = { stat = D.M_COST, tag = LOCAL, value = m } end
+  return c
+end
+sets.COST_ALL = spendAll(0)
+sets.COST_ALL_LESS = spendAll(-5)
+sets.COST_ALL_MORE = spendAll(10)
+sets.COST_ALL_STEP = base({ quietBase(1), strike(2, 10, { ctr = RAGE, cost = 10, costStep = 10, spendAll = 1 }) })
+
+test("costs: spendAll spends everything the counter holds, under any cost modifier", function()
+  -- With v the value and c the shifted cost: spends v; perPoint counts v - c.
+  for _, case in ipairs({
+    { "COST_ALL", 5, 100, 0, 0, 10 + 85 * 3, "unmodified" },
+    { "COST_ALL_LESS", 5, 100, 0, 0, 10 + 90 * 3, "a reduction: the finisher costs 0, Execute 10" },
+    { "COST_ALL_MORE", 5, 100, 5, 0, 10 + 75 * 3, "an increase: the finisher costs 15, Execute 25" },
+  }) do
+    local w = run(case[1])
+    park(w, GRUNT, 30, 0)
+    w.ctr.value[COMBO], w.ctr.value[RAGE] = case[2], case[3]
+    local fired, hits = step(w)
+    check(has(fired, 3), case[7] .. ": Execute fires")
+    eq(w.ctr.value[COMBO], case[4], case[7] .. ": combo points left")
+    eq(w.ctr.value[RAGE], case[5], case[7] .. ": rage left")
+    eq(hits[#hits], case[6], case[7] .. ": Execute's hit")
+  end
+  -- Under the reduction the finisher fires at 4 and spends 4.
+  local w = run("COST_ALL_LESS")
+  park(w, GRUNT, 30, 0)
+  w.ctr.value[COMBO], w.ctr.value[RAGE] = 4, 20
+  local fired, hits = step(w)
+  check(has(fired, 2) and has(fired, 3), "both fire")
+  eq(w.ctr.value[COMBO], 0, "the finisher spent 4 of 4")
+  eq(w.ctr.value[RAGE], 0, "Execute spent 20")
+  eq(hits[#hits], 10 + 10 * 3, "10 above its cost of 10")
+  -- In whole steps: 37 spends 30.
+  w = run("COST_ALL_STEP")
+  park(w, GRUNT, 30, 0)
+  w.ctr.value[RAGE] = 37
+  step(w)
+  eq(w.ctr.value[RAGE], 7, "three whole steps of 10")
+end)
+
 -- A builder that fires only while the combo points are under 3.
 sets.COST_BELOW = (function()
   local c = base({ quietBase(1), strike(2, 10, { ctr = COMBO, below = 3 }) })
@@ -307,6 +358,9 @@ sets.COST_UNITS = base({
     ctr = RAGE, cost = 10, costMax = 30, costStep = 10, perUnit = 1 },
 })
 
+sets.COST_UNITS_MORE = T.deepCopy(sets.COST_UNITS)
+sets.COST_UNITS_MORE.tower.mods[2] = { stat = D.M_COST, value = 30 }
+
 test("costs: a summon per unit makes one pet per whole cost spent, up to its cap", function()
   local w = run("COST_UNITS")
   park(w, GRUNT, 30, 0)
@@ -329,6 +383,36 @@ test("costs: a summon per unit makes one pet per whole cost spent, up to its cap
   step(w)
   eq(pets(), 3, "30 spent: three pets, the oldest gone past the cap")
   eq(w.ctr.value[RAGE], 70, "thirty spent")
+  -- A cost increase widens the range past the compile bound: 40 to 60
+  -- spends 60, six units of the base cost, still at most petCap.
+  w = run("COST_UNITS_MORE")
+  park(w, GRUNT, 30, 0)
+  w.ctr.value[RAGE] = 100
+  local fired = step(w)
+  check(has(fired, 2), "the summon fires")
+  eq(w.ctr.value[RAGE], 40, "sixty spent")
+  eq(pets(), 3, "six units, three pets")
+end)
+
+-- Execute against a boss while an ultimate buff (+50% damage) is up: the
+-- boss gets BOSS_ULT_SHARE of the boost on the hit with its points.
+sets.COST_BOSS = (function()
+  local c = base({ quietBase(1), strike(2, 10, { ctr = RAGE, cost = 0, costMax = 100, perPoint = 300, power = 1000 }) })
+  c.buffs = { { id = 1, duration = 2000, ultimate = 1, mods = { { stat = D.M_DAMAGE, value = 5000 } } } }
+  c.enemies[2] = { kind = 3, hp = 100000000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0,
+    flags = D.FLAG_BOSS }
+  return c
+end)()
+
+test("costs: perPoint power counts in a boss's share of an ultimate buff", function()
+  local w = run("COST_BOSS")
+  park(w, 2, 30, 0)
+  Sim.Buff.apply(w, 1)
+  w.ctr.value[RAGE] = 100
+  local fired, hits = step(w)
+  check(has(fired, 2), "fires")
+  -- Plain 10 + 100 x 3 = 310, boosted 465: 310 x 0.75 + 465 x 0.25.
+  eq(hits[1], 232 + 116, "plain and boosted both carry the points")
 end)
 
 ---------------------------------------------------------------------------
@@ -396,4 +480,19 @@ test("costs: compile checks", function()
     "a manual ability has no cost")
   check(pcall(Sim.compile, one({ ctr = COMBO, cost = 0, costMax = 5, perPoint = 100 })), "spends up to 5 from 0")
   check(pcall(Sim.compile, one({ ctr = COMBO, below = 5 })), "a bound alone")
+  check(pcall(Sim.compile, one({ ctr = COMBO, spendAll = 1 })), "spend all from 0")
+  check(pcall(Sim.compile, one({ ctr = COMBO, cost = 5, spendAll = 1, perPoint = 100 })), "spend all at the cap")
+  rejects(one({ spendAll = 1 }), "a cost needs a counter")
+  rejects(one({ ctr = COMBO, cost = 3, costMax = 4, spendAll = 1 }), "a cost that spends all takes no costMax")
+  rejects(one({ ctr = COMBO, cost = 6, spendAll = 1 }), "a cost is above its counter's cap")
+  -- With spendAll a reduction can count every point of the cap.
+  rejects(one({ ctr = RAGE, cost = 50, spendAll = 1, perPoint = 100000, power = 1 }), "power per point too large")
+  check(pcall(Sim.compile, one({ ctr = RAGE, cost = 50, spendAll = 1, perPoint = 100000 })), "a cap's worth at most")
+  local all = summon({ spendAll = 1 })
+  all.abilities[2].costMax = nil
+  rejects(all, "a summon outnumbers its cap")
+  -- perPoint scales a hit, so only an ability that hits takes it.
+  rejects(summon({ perUnit = 0, perPoint = 100 }), "power per point needs an ability that hits")
+  rejects(base({ strike(1, 10), { id = 2, act = D.ACT_BUFF, cd = 10, school = D.ARCANE, buff = 1, ctr = COMBO,
+    cost = 1, costMax = 5, perPoint = 100 } }), "power per point needs an ability that hits")
 end)

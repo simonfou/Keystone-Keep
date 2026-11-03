@@ -339,6 +339,12 @@ test("counters: compile checks", function()
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_READY, a = 1, b = 1 }),
     "a ready effect needs a counter, a gain and an ability")
   check(pcall(Sim.compile, trig({ on = D.ON_WAVE, effect = D.EFF_READY, a = 1, b = 1, c = 1 })), "a ready effect")
+  -- A passive row's accumulator is never read: readying it would only
+  -- empty the counter.
+  local passive = trig({ on = D.ON_WAVE, effect = D.EFF_READY, a = 1, b = 1, c = 2 })
+  passive.abilities[2] = strike(2, 1, { passive = 1 })
+  passive.tower.abilities[2] = 2
+  rejects(passive, "a ready effect needs a timed ability")
   local function chain(more)
     local a = { id = 2, act = D.ACT_CHAIN, cd = 10, range = 60, school = D.ARCANE, sel = NEAR, jumpRange = 15 }
     for k, v in pairs(more) do a[k] = v end

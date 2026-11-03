@@ -175,6 +175,7 @@ shards in tenths, Arcane Charges.
 | --- | --- |
 | `cost` | the least the counter must hold, and what a firing spends |
 | `costMax` | spends up to this much when the counter holds it (`cost` by default) |
+| `spendAll` | 1: spends everything the counter holds, from `cost` up (an Execute, a finisher); no `costMax` with it |
 | `costStep` | above `cost`, the spend goes in whole steps of this (1 by default): `cost` 10 and `costStep` 10 spend whole shards |
 | `perPoint` | bp of U added to the ability's power per point spent above `cost` (Execute) |
 | `perUnit` | 1 on a Summon: one `count` per whole `cost` spent |
@@ -183,8 +184,10 @@ shards in tenths, Arcane Charges.
 - With v the counter's value and m the cost modifiers that match the
   ability's tags and school (`M_COST`), the cost is c = `cost` + m and
   the top `costMax` + m, both at least 0, so a modifier moves the whole
-  range. A firing needs v >= c, and v < `below` when it is set; it then
-  spends c + floor((min(v, top) - c) / `costStep`) x `costStep`.
+  range. With `spendAll` the top is v itself, which no modifier moves: a
+  cost reduction lets it fire sooner and still spend everything. A
+  firing needs v >= c, and v < `below` when it is set; it then spends
+  c + floor((min(v, top) - c) / `costStep`) x `costStep`.
 - The check comes with the gates, on every firing path: the row loop, an
   extra attack, an echo, a later firing, a full counter, a zap and a
   buff's end ability. A row that cannot pay is no target: it waits ready
@@ -195,7 +198,8 @@ shards in tenths, Arcane Charges.
   read during the act (a counter-scaled modifier, `jumpCtr`) reads it
   before the spend, and the gains the firing causes (a builder's own
   hit) land after it.
-- `perPoint` scales the hit, not the status the ability applies.
+- `perPoint` scales the hit, not the status the ability applies, and
+  counts the points above the shifted cost c.
 - A held counter (see Keep buffs and counters) is paid but keeps what
   it holds.
 - No cost on a manual ability. No boss rule.
@@ -209,7 +213,12 @@ or a channel.
 - A member is an ability with `lane` 1, held only by the tower or its
   slot wards (a stance's or a Seal's rows join the tower's lane), timed
   (neither passive nor manual). Its `busy` (ticks; the tower's `gcd` by
-  default) is how long the lane stays closed after it fires.
+  default) is how long the lane stays closed after it fires. A member
+  with `channel` 1 (a Strike, a Chain or an Interrupt) channels on its
+  first target: when that target is dead, or its slot holds another
+  entity, at the start of a tick's row loop, the lane opens on that
+  tick. A fallback off the lane that fires in a channel's place holds
+  the lane for the whole busy time.
 - In the row loop only: a ready member fires only when the tick is at or
   past the lane's open tick, and its firing closes the lane until
   tick + max(1, floor(`busy` x 10000 / rate)), with the row's haste rate
@@ -232,7 +241,8 @@ or a channel.
   whether the lane is open or not, and leaves it as it was.
 - A firing's hit lands as it fires: the busy time after it is the cast
   bar. Each closing pushes a `lane` event (owner, ability, the tick the
-  lane opens); `world.laneAt` holds that tick.
+  lane opens); `world.laneAt` holds that tick. A channel that ends early
+  pushes one for the tower with ability 0 and the tick it ends.
 - No boss rule.
 
 ### Fallbacks
@@ -842,24 +852,30 @@ invariants:
   fallback. A fallback is not manual, without a fallback of its own, not
   an Area centred on a target, and held by every owner (the tower, or
   each ward or pet) of the timed ability naming it.
-- A cost names a counter: `ctr` with `cost`, `costMax` or `below`, and
-  `costMax` from `cost` to the counter's cap; `below` at most the cap
-  and above `cost`; `costStep` and `perPoint` only with a counter;
-  `perPoint` needs `costMax` above `cost`, with `power` plus `perPoint`
-  x (`costMax` - `cost`) at most 10,000,000 bp; `perUnit` only on a
-  Summon with a `cost` of 1 or more, `count` x floor(`costMax` / `cost`)
-  within `petCap`. No cost on a manual ability. `jumpCtr` only on a
-  Chain with a jump range; `jumpsPer` (1 to 16) only with it.
+- A cost names a counter: `ctr` with `cost`, `costMax`, `spendAll` or
+  `below`, and `costMax` from `cost` to the counter's cap; `below` at
+  most the cap and above `cost`; `costStep` and `perPoint` only with a
+  counter;
+  `spendAll` is 0 or 1, with `cost` at most the cap and no `costMax`,
+  and counts as a `costMax` at the cap below; `perPoint` only on a
+  Strike, Chain, Area, Field, Interrupt or Totems, and it needs
+  `costMax` above `cost` or `spendAll`, with `power` plus `perPoint` x
+  (`costMax` - `cost`, or the cap with `spendAll`) at most 10,000,000 bp;
+  `perUnit` only on a Summon with a `cost` of 1 or more, `count` x
+  floor(`costMax` / `cost`) within `petCap`. No cost on a manual
+  ability. `jumpCtr` only on a Chain with a jump range; `jumpsPer` (1
+  to 16) only with it.
 - A counter's cap is 1 to 1000, or to 1,000,000,000 for a `store`;
   `waveBp` is 0 to 10000; `fade` needs a `decay`; `hold` names a buff.
   A counter-scaled modifier is a damage, crit chance, crit multiplier or
   elite modifier whose value times its counter's cap is within 100,000
   either way. Effect codes 8 to 12 are not used yet; Spend needs a
-  counter, Ready a counter, a gain and an ability.
+  counter, Ready a counter, a gain and a timed (not passive) ability.
 - `lane` is 0 or 1, on a timed ability that the tower or slot wards
   alone hold; a member needs a `busy` time (1 to 10,000 ticks) or a
   tower `gcd` (0 to 10,000); a `busy` needs `lane`, and a `gcd` a
-  member.
+  member. `channel` is 0 or 1, on a lane member that is a Strike, a
+  Chain or an Interrupt.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
@@ -1128,7 +1144,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | interrupt | source id, caster id | caster position | ability id |
 | heal | healer id (0: Skip), target id | target position | health restored |
 | buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
-| lane | owner id, ability id | owner position | first tick the lane is open |
+| lane | owner id, ability id (0: a channel ended early) | owner position | first tick the lane is open |
 | taunt | enemy id, source id | enemy position | first tick no longer held |
 | expire | ward or pet id, content kind | position | |
 | draft | draft number (0: starter), offer count | 0, 0 | |
@@ -1137,9 +1153,9 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 ## Saved state
 
 A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
-entries, every ability row, the action lane's open tick (only for content
-with a lane), the keep buffs, counters, delayed actions and
-each trigger's next ready tick, the element slots, each card's picks, the
+entries, every ability row, the action lane's open tick and its channel
+target's slot and id (only for content with a lane), the keep buffs,
+counters, delayed actions and each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
@@ -1166,7 +1182,9 @@ ultimate and owned cards give, once each, a live ward holding a row
 other than its own abilities and those of the owned talents that add to
 it, or one more often than they list it,
 a status with charges holding none or more than it has, a lane that
-opens before tick 0 or more than 100,000 ticks ahead, a slot card
+opens before tick 0 or more than 100,000 ticks ahead, a channel target
+slot outside the live range, a negative channel target id, or a slot
+without an id or an id without a slot, a slot card
 owned while another ward holds its slot (so never two owned cards of one
 slot) or whose slot ranks above its `maxRank`, a kit card of the
 tower's abilities not owned exactly once, a group
