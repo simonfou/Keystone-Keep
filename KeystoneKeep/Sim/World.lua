@@ -262,6 +262,7 @@ function World.newCache(spec)
       n = 0, stat = filled(World.MARK_MOD_MAX, 0), tag = filled(World.MARK_MOD_MAX, 0),
       school = filled(World.MARK_MOD_MAX, 0), value = filled(World.MARK_MOD_MAX, 0),
       mark = filled(World.MARK_MOD_MAX, 0), each = filled(World.MARK_MOD_MAX, 0),
+      perStack = filled(World.MARK_MOD_MAX, 0),
     },
     -- The firing's hit context. mm*: the modifiers against marked targets
     -- that match its ability; pen: the Armor share its hits ignore before
@@ -277,6 +278,7 @@ function World.newCache(spec)
       critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0,
       mmN = 0, mmStat = filled(World.MARK_MOD_MAX, 0), mmMark = filled(World.MARK_MOD_MAX, 0),
       mmEach = filled(World.MARK_MOD_MAX, 0), mmValue = filled(World.MARK_MOD_MAX, 0),
+      mmPerStack = filled(World.MARK_MOD_MAX, 0),
     },
   }
 end

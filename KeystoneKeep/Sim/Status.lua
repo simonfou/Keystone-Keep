@@ -6,9 +6,10 @@ local addonName, ns = ...
 -- queues the damage-over-time triggers, then the death triggers of an
 -- enemy it killed, which run once the entity's due statuses are done.
 --
--- A tick deals the entry's value once per stack (at most DAMAGE_CAP); a
--- pool's tick deals its share of what is left, floor(left / ticks left),
--- and its last tick the rest. The carrier's damage taken scales it, and
+-- A tick deals the entry's value once per stack (at most DAMAGE_CAP), and
+-- a status that builds up then gains its growStacks; a pool's tick deals
+-- its share of what is left, floor(left / ticks left), and its last tick
+-- the rest. The carrier's damage taken scales it, and
 -- the Armor its statuses take away is gone for it.
 
 local Sim = ns.Sim
@@ -47,8 +48,16 @@ local function runSlot(world, s, tick)
           if n > 1 then v = Int.floorDiv(v, n) end
           stValue[k] = stValue[k] - v
         elseif sp.stackCap > 1 then
-          v = v * stStacks[k]
+          local n = stStacks[k]
+          v = v * n
           if v > CAP then v = CAP end
+          -- A status that builds up gains its stacks after the tick.
+          local grow = sp.growStacks
+          if grow > 0 and n < sp.stackCap then
+            n = n + grow
+            if n > sp.stackCap then n = sp.stackCap end
+            stStacks[k] = n
+          end
         end
         local armor = nil
         if v > 0 then

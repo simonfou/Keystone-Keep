@@ -156,7 +156,7 @@ Defs.S_HPMIN = 4        -- the least health
 Defs.S_HPLOW = 5        -- the lowest share of its maximum health
 Defs.S_RANDOM = 6       -- one at random (the PICK stream)
 Defs.S_DENSE = 7        -- the one nearest the centre of the fullest grid cell
-Defs.S_MARKS = 8        -- the most status entries carrying the Mark stage's mark
+Defs.S_MARKS = 8        -- the most entries carrying the Mark stage's mark, then stacks
 Defs.SCORES = 8
 
 -- A status entry stacks at most this many times.

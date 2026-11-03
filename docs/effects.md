@@ -323,13 +323,13 @@ as well:
 | Lowest share | the lowest health as a share of its maximum, in 1/2^20 |
 | Random | one of those that pass, uniformly, in query order: one draw from the PICK stream when two or more pass, none otherwise |
 | Dense | the grid cell holding the most of those that pass (ties: the lower cell, row by row), then the one nearest that cell's centre |
-| Marks | the most status entries carrying the Mark filter's class-local mark, then the most health |
+| Marks | the most status entries carrying the Mark filter's class-local mark, then the most stacks among them, then the most health |
 
 - Every score looks only at the enemies within [`minRange`, range] of the
   owner that pass the filter; ties go to the lower id.
 - Dense counts per 12.5-unit grid cell, so a pack astride a cell edge
   counts as two. Marks needs a Mark filter on a class-local mark (2^0 to
-  2^17); it counts entries, and reads stacks once statuses have them.
+  2^17); an entry of a status that does not stack counts one stack.
 - No boss rule: a boss is scored like any enemy. A filter keeps it out
   (No mark Boss, `nomark` Boss or `hold`).
 
@@ -440,7 +440,8 @@ stacks.
 
 - Applying a status the target already has refreshes it in place: new end,
   new value, same tick phase, and the stacks applied added up to its
-  `stackCap`. No event.
+  `stackCap` (for one that builds up, its stacks set to those applied).
+  No event.
 - Otherwise it takes the first empty entry, or evicts the entry that ends
   first (ties: the lower entry) among those that are not `keep`. With
   every entry `keep`, the new status is dropped.
@@ -449,6 +450,13 @@ stacks.
   effect and a spread add 1 and copy the dead enemy's, respectively. A
   stacking damage-over-time tick deals its value once per stack; a
   status with charges never stacks.
+- A status with `growStacks` (0 to 100; it needs a period and a
+  `stackCap` of 2 or more) builds up: after each of its ticks its entry
+  gains that many stacks, up to its cap, with its end and per-stack value
+  kept, so it still ends at its duration (Bane of Agony: 1, 2, 3 ...
+  stacks). Applied again, it starts over from the stacks applied. A
+  Status effect never puts a status from that status's own tick, which
+  would refresh its end on every tick.
 - An ability's `consume` names a status that the hit removes from a
   target that survived, after the hit's damage counted its stacks and
   before the ability's own status is applied; the entry ends with a
@@ -460,8 +468,10 @@ stacks.
   modifier. A fill resets the end and keeps the phase; one that adds
   (Ignite) adds to what is left, one that does not keeps the larger
   amount (Deep Wounds).
-- A `unique` status is on one enemy at most: a Strike that applies it
-  waits while any live enemy carries it (Hunter's Mark).
+- A `unique` status is on one enemy at most: a Strike without a splash
+  that applies it waits while any live enemy carries it, whether its
+  selector or a trigger (an Extra, a Cleave, a Later at) aims it
+  (Hunter's Mark).
 - Debuffs a status gives its carrier, while it lasts:
   - `takenBp`: damage taken from the keep, per stack (-10,000 to
     100,000 bp, at most 1000% either way at the cap of stacks), only of
@@ -487,8 +497,9 @@ stacks.
 - A status with `charges` is a mark that hits spend: a hit that gets its
   mark's `vsBp` bonus spends one charge of the first entry carrying that
   mark with charges, and the status ends with its last charge (a status
-  event whose end is the current tick). It deals no damage; a refresh
-  restores every charge (Stormstrike).
+  event whose end is the current tick). It deals no damage, changes no
+  damage taken and no Armor (no hit would spend a charge for those); a
+  refresh restores every charge (Stormstrike).
 - The charge goes after the hit's own hit, crit and kill triggers are
   queued, so a trigger `mark` hears the hit that spent the last charge,
   as its damage got the bonus.
@@ -943,18 +954,23 @@ follows them: a buff's counts while it is up.
 An Armor penetration modifier (`M_ARMOR_PEN`, 18) adds its bp to the
 share of a target's Armor the ability's hits ignore (see Damage
 pipeline). A cap modifier (`M_CAP`, 20) adds targets to the cap of an
-Area or a splash, which stays 0 to 64; a cap of 0 is allowed there, so
-the ability hits nobody, and an Area waits, until a modifier raises it.
+Area or a splash, which stays 0 to 1024 (World.MAX_ENT); a cap of 0 is
+allowed there, so the ability hits nobody, and an Area waits, until a
+modifier raises it. Such a cap needs a cap modifier with a positive value
+somewhere in the content (the tower, a card, a buff, a ward) whose tag
+and school match the ability.
 Codes 15 to 17 are not used.
 
 A damage or crit chance modifier may name a mark (`mark`, one bit,
 shared marks included): it applies only to hits on a target that
 carries it, at stage 3 or 4 (+20% against a bleeding target). With
-`each` it counts once per stack of a class-local mark the target
-carries, up to `each` (+5% per stack of Deadly Poison). These rows sit
-in their own list of at most 8 per class, which no other sum reads, so
-they cannot scale with a counter and stay off keep buffs; a
-damage-over-time tick never reads them.
+`each` it counts once per status entry carrying a class-local mark, up
+to `each` (Fire Power: +3% per Fire effect, at most 4); with `perStack
+= 1` as well, once per stack of those entries (+5% per stack of Deadly
+Poison), where an entry of a status that does not stack counts one.
+These rows sit in their own list of at most 8 per class, which no other
+sum reads, so they cannot scale with a counter and stay off keep buffs;
+a damage-over-time tick never reads them.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -1080,23 +1096,29 @@ invariants:
   100,000 bp and only a hit taken reflects. A Pool names a pool status,
   takes 1 to 100,000 bp of the hit, keeps the larger or adds (`c` 0 or
   1), and listens to a hit or a crit. A Status and a spread put no pool
-  and no unique status.
+  and no unique status, and a tick's Status effect never puts the
+  ticking status itself.
 - A chance modifier names a tag and no school, never scales with a
   counter, and matches some trigger's chance tag; a trigger's
   `chanceTag` is one bit. Modifier codes 15 to 17 are not used.
 - A mark modifier is a damage or crit chance modifier with one mark bit,
   no counter and |`value`| x max(`each`, 1) within 100,000; at most 8
-  per class, none on a keep buff. `each` (0 to 600) needs a mark.
-- A status's `stackCap` is 1 to 100, never with charges; `armorDown`,
+  per class, none on a keep buff. `each` (0 to 600) needs a mark, and
+  `perStack` (0 or 1) needs `each`.
+- A status's `stackCap` is 1 to 100, never with charges; `growStacks`
+  is 0 to 100 and needs a period and a `stackCap` above 1; a status with
+  charges has no `takenBp` and no `armorDown`; `armorDown`,
   `weakenBp` are 0 to 10,000, `castSlowBp` 0 to 100,000 and `takenDot`
   0 to 2; a taken school or tag needs a share; its `tags` never hold the
   field tag. A pool has a period, a duration of at least one period, and
   no power, charges or stacks; it comes only from a Pool effect.
 - An ability's `stacks` (1 to 100) needs a stacking status; `consume`
   names a status and needs an act that hits (not a Buff, a Place or a
-  Summon); a unique status comes from a Strike. `pierceBp` is 0 to
-  10,000, `critBp` -10,000 to 10,000, `eliteBp` -10,000 to 100,000 and
-  `critMark` one bit. A `cap` of 0 needs an Area or a splash.
+  Summon); a unique status comes from a Strike without a splash.
+  `pierceBp` is 0 to 10,000, `critBp` -10,000 to 10,000, `eliteBp`
+  -10,000 to 100,000 and `critMark` one bit. A `cap` of 0 needs an Area
+  or a splash, and a cap modifier with a positive value that matches its
+  tags and school.
 - A tick trigger's `tag` is one some status's ticks carry (the periodic
   tag, or the `tags` of a status with a period).
 - `statusPerPoint` needs a damage-over-time status, `durationPerPoint`

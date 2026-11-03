@@ -116,6 +116,9 @@ local function compileStatus(spec, t)
     mark = opt(t, "mark", 0, Defs.MARK_LOCAL_MAX, 0),
     charges = opt(t, "charges", 0, 100, 0),
     stackCap = opt(t, "stackCap", 1, Defs.STACK_MAX, 1),
+    -- Stacks an entry gains after each of its own ticks, up to its cap,
+    -- with its end and value kept (a damage-over-time that builds up).
+    growStacks = opt(t, "growStacks", 0, Defs.STACK_MAX, 0),
     pool = opt(t, "pool", 0, 1, 0),
     -- Damage taken per stack by the carrier's hits or ticks of a school
     -- and a tag (0: any).
@@ -139,6 +142,14 @@ local function compileStatus(spec, t)
   }
   if p.charges > 0 and (p.period > 0 or p.power > 0) then error("a status with charges deals no damage", 0) end
   if p.charges > 0 and p.stackCap > 1 then error("a status with charges has no stacks", 0) end
+  -- Only a hit's mark spends a charge: a charged status changes no damage
+  -- taken and no Armor, which every hit would read without spending.
+  if p.charges > 0 and (p.takenBp ~= 0 or p.armorDown > 0) then
+    error("a status with charges changes no damage taken or Armor", 0)
+  end
+  if p.growStacks > 0 and (p.stackCap < 2 or p.period == 0) then
+    error("a status that builds up stacks and ticks", 0)
+  end
   if p.pool == 1 then
     if p.period == 0 then error("a pool needs a period", 0) end
     if p.power > 0 or p.charges > 0 or p.stackCap > 1 then error("a pool has no power, charges or stacks", 0) end
@@ -368,7 +379,9 @@ local function compileAbility(spec, t)
   if as.cap == 0 and act ~= Defs.ACT_AREA and as.splash == 0 then error("a cap of 0 needs an area or a splash", 0) end
   if as.stacks > 1 and not (st and st.stackCap > 1) then error("stacks need a stacking status", 0) end
   if st and st.pool == 1 then error("a pool status fills from a pool effect", 0) end
-  if st and st.unique == 1 and act ~= Defs.ACT_STRIKE then error("a unique status comes from a strike", 0) end
+  if st and st.unique == 1 and (act ~= Defs.ACT_STRIKE or as.splash > 0) then
+    error("a unique status comes from a strike without a splash", 0)
+  end
   if as.consume > 0 and (act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON) then
     error("a consume needs an ability that hits", 0)
   end
@@ -471,9 +484,11 @@ local function compileMods(spec, list)
       value = need(m, "value", -100000, 100000),
       ctr = refIndex(spec.counterIndex, opt(m, "ctr", 0, MAX_ID, 0), "counter"),
       -- Against targets carrying this mark only; with each, once per entry
-      -- or stack carrying it, at most each times.
+      -- carrying it (perStack: once per stack of those entries), at most
+      -- each times.
       mark = oneBit(opt(m, "mark", 0, Defs.BIT_TOP, 0), "a modifier mark"),
       each = opt(m, "each", 0, Defs.STACK_MAX * World.STATUS_SLOTS, 0),
+      perStack = opt(m, "perStack", 0, 1, 0),
     }
     if mod.stat > Defs.M_COST and mod.stat < Defs.M_ARMOR_PEN then error("content names an unknown modifier stat", 0) end
     if mod.mark > 0 then
@@ -491,8 +506,15 @@ local function compileMods(spec, list)
     elseif mod.each > 0 then
       error("a count per entry needs a mark", 0)
     end
+    if mod.perStack == 1 and mod.each == 0 then error("a count per stack needs each", 0) end
     if mod.stat == Defs.M_ARMOR_PEN then spec.anyPen = 1 end
-    if mod.stat == Defs.M_CAP then spec.anyCap = 1 end
+    if mod.stat == Defs.M_CAP then
+      spec.anyCap = 1
+      if mod.value > 0 then
+        spec.capModN = spec.capModN + 1
+        spec.capMods[spec.capModN] = mod
+      end
+    end
     if mod.stat == Defs.M_CHANCE then
       -- A trigger's chance is read by its chance tag alone.
       if mod.tag == 0 or mod.school ~= 0 then error("a chance modifier needs a tag and no school", 0) end
@@ -728,6 +750,9 @@ local function compileTrigger(spec, t)
     if spec.statuses[g.a].pool == 1 or spec.statuses[g.a].unique == 1 then
       error("a status effect puts no pool and no unique status", 0)
     end
+    -- Put again by its own tick, a status would refresh its end forever
+    -- (growStacks builds one up instead).
+    if on == Defs.ON_DOT and g.status == g.a then error("a status's own tick does not put it again", 0) end
     -- The ability whose row gives the status its rank and tags (0: the
     -- causing row's).
     g.b = refIndex(spec.abilityIndex, g.b, "ability")
@@ -1419,8 +1444,10 @@ function Sim.compile(content)
   -- content that uses it, so the others pay nothing.
   spec.anyStacks, spec.anyTaken, spec.anyArmorDown, spec.anyWeaken, spec.anyCastSlow = 0, 0, 0, 0, 0
   spec.anyKeep, spec.anyPen, spec.anyCap, spec.anyMarkMod, spec.markModN = 0, 0, 0, 0, 0
-  -- The chance modifiers' tags, checked against the triggers at the end.
+  -- The chance modifiers' tags, checked against the triggers at the end,
+  -- and the cap modifiers that raise a cap, checked against the abilities.
   spec.chanceTags, spec.chanceTagN = {}, 0
+  spec.capMods, spec.capModN = {}, 0
   local rules = content.rules
   spec.armorK = need(rules, "armorK", 1, 100000)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
@@ -1574,6 +1601,20 @@ function Sim.compile(content)
     if not hit then error("a chance modifier matches no trigger", 0) end
   end
   spec.chanceTags, spec.chanceTagN = nil, nil
+  -- A cap of 0 needs a cap modifier that can raise it: one that matches
+  -- the ability's tags and school.
+  for i = 1, spec.abilityN do
+    local as = spec.abilities[i]
+    if as.cap == 0 then
+      local raised = false
+      for j = 1, spec.capModN do
+        local m = spec.capMods[j]
+        if (m.tag == 0 or Int.hasBit(as.tags, m.tag)) and (m.school == 0 or m.school == as.school) then raised = true end
+      end
+      if not raised then error("a cap of 0 needs a cap modifier that raises it", 0) end
+    end
+  end
+  spec.capMods, spec.capModN = nil, nil
   for i = 1, spec.keepN do
     local c = spec.cards[spec.keep[i].card]
     c.keepNode, c.hidden = i, 1

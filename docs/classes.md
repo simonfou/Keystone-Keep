@@ -351,24 +351,33 @@ What the engine reads, from [effects.md](effects.md#statuses) and
 that leaves them out pays nothing for them.
 
 - **Stacks.** A status's `stackCap` and an ability's `stacks` (Sunder
-  Armor, Deadly Poison); a stacking DoT ticks once per stack. An
+  Armor, Deadly Poison); a stacking DoT ticks once per stack. A status's
+  `growStacks` builds it up by itself after each tick, keeping its end
+  (Bane of Agony); never put a status again from its own tick. An
   ability's `consume` removes a status after its hit counted the stacks
   (Envenom).
 - **Pools.** A `pool` status filled by `EFF_POOL` from a hit or a crit:
   `c` 1 adds (Ignite), 0 keeps the larger (Deep Wounds). The ticks share
   what is left and go through Armor.
 - **Against marks.** A damage or crit chance modifier's `mark` (local
-  or shared: LOW, HELD, STUNNED, UNHOLY), with `each` per stack of a
-  local one; at most 8 per class, none on a keep buff, none on a tick.
-  An ability's `critMark` is a sure crit against its mark.
+  or shared: LOW, HELD, STUNNED, UNHOLY), with `each` per status entry
+  carrying a local one (Fire Power: per Fire effect) or, with
+  `perStack = 1`, per stack of those entries (Winter's Chill); at most 8
+  per class, none on a keep buff, none on a tick. An ability's
+  `critMark` is a sure crit against its mark. The Marks score ranks by
+  entries, then stacks (the most DoTs, then the most-dosed).
 - **On the hit.** An ability's `pierceBp`, `critBp` and `eliteBp`;
   `M_ARMOR_PEN` (18) and `M_CAP` (20), which can raise a `cap` of 0 on
-  an Area or a splash.
+  an Area or a splash; a `cap` of 0 compiles only with a cap modifier in
+  the content (a card's counts) that matches the ability.
 - **Debuffs.** A status's `takenBp` (with `takenSchool`, `takenTag`,
   `takenDot`), `armorDown`, `weakenBp` and `castSlowBp`; `unique` for a
-  mark on one enemy (Hunter's Mark), `keep` for a status that newer ones
-  never evict (Doom); `tags` its ticks carry for tick triggers and
-  modifiers.
+  mark on one enemy (Hunter's Mark, from a Strike without a splash),
+  `keep` for a status that newer ones never evict (Doom); `tags` its
+  ticks carry for tick triggers and modifiers. A status with charges
+  takes no `takenBp` or `armorDown`: only a hit's `vsMark` spends a
+  charge, so a "next N hits" bonus is a charged mark that the consumers'
+  `vsMark` and `vsBp` read.
 - **Finishers.** `statusPerPoint`, `durationPerPoint` and
   `controlPerPoint` scale the status and the control by the points spent
   above the cost (Rupture, Kidney Shot).

@@ -29,6 +29,7 @@ local function addMark(cache, m, value)
   list.value[n] = value
   list.mark[n] = m.mark
   list.each[n] = m.each
+  list.perStack[n] = m.perStack
 end
 
 local function add(cache, m, value, lim)
@@ -63,6 +64,7 @@ function Mods.rebuild(world)
   local marks = cache.mmods
   for i = 1, marks.n do
     marks.stat[i], marks.tag[i], marks.school[i], marks.value[i], marks.mark[i], marks.each[i] = 0, 0, 0, 0, 0, 0
+    marks.perStack[i] = 0
   end
   marks.n = 0
   local spec = world.spec

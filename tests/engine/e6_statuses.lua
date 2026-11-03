@@ -111,6 +111,16 @@ local function damageTo(hits, s, w)
   return total
 end
 
+-- The damage over the next n steps to s, tick by tick.
+local function ticksTo(w, s, n)
+  local out = {}
+  for _ = 1, n do
+    local d = damageTo(step(w), s, w)
+    if d > 0 then out[#out + 1] = d end
+  end
+  return out
+end
+
 -- The entry of status id on slot s, or 0.
 local function entryOf(w, s, id)
   local p = w.spec.statusIndex[id]
@@ -154,13 +164,16 @@ end
 
 -- Button 1 puts 2 stacks of the stacking DoT; button 2 is a hit with no
 -- status; button 3 consumes the stacks after a hit whose bonus counts
--- them (+10% per bleed stack, at most 5).
+-- them (+10% per bleed stack, at most 5). Button 4 picks the enemy with
+-- the most bleed entries, then stacks.
 sets.ST_STACKS = base({
   button(1, { power = 0, status = STACKED, stacks = 2 }),
   button(2),
   button(3, { consume = STACKED }),
+  button(4, { sel = { { filter = D.F_MARK, param = BLEED, score = D.S_MARKS } } }),
 }, function(c)
-  c.tower.mods[2] = { stat = D.M_DAMAGE, mark = BLEED, each = 5, value = 1000 }
+  c.tower.mods[2] = { stat = D.M_DAMAGE, mark = BLEED, each = 5, perStack = 1, value = 1000 }
+  c.statuses[4] = { id = 11, duration = 200, mark = BLEED }
 end)
 
 test("stacks: an entry stacks to its cap, keeps its phase and ticks once per stack", function()
@@ -221,15 +234,26 @@ test("stacks: consume removes the entry after a hit whose bonus counted its stac
   eq(#after, 0, "no status event for the dead target")
 end)
 
-test("stacks: the marks score reads stacks", function()
+test("stacks: the marks score ranks by entries, then stacks, then health", function()
   local w = run("ST_STACKS")
-  local a = park(w, GRUNT, 30, 0)
-  local b = park(w, GRUNT, -30, 0)
-  local p = w.spec.statusIndex[STACKED]
-  Effect.applyStatus(w, a, p, 10, 100, 1)
-  Effect.applyStatus(w, b, p, 10, 100, 4)
-  eq(Sim.Target.markCount(w, a, BLEED), 1, "one stack")
-  eq(Sim.Target.markCount(w, b, BLEED), 4, "four stacks")
+  local a = park(w, GRUNT, 30, 0, 2000)
+  local b = park(w, GRUNT, -30, 0, 1000)
+  local p, q = w.spec.statusIndex[STACKED], w.spec.statusIndex[11]
+  Effect.applyStatus(w, a, p, 0, 100, 1)
+  Effect.applyStatus(w, b, p, 0, 100, 4)
+  local n, m = Sim.Target.markCount(w, b, BLEED)
+  eq(n, 1, "one entry")
+  eq(m, 4, "four stacks")
+  local function picked() return press(w, 4)[1][1] end
+  eq(picked(), w.ent.id[b], "the same entries: the most stacks")
+  Effect.applyStatus(w, a, q, 0, 100)
+  n, m = Sim.Target.markCount(w, a, BLEED)
+  eq(n * 10 + m, 22, "two entries, two stacks")
+  eq(picked(), w.ent.id[a], "more entries before more stacks")
+  Effect.applyStatus(w, b, q, 0, 100)
+  eq(picked(), w.ent.id[b], "two entries each: the most stacks")
+  Effect.applyStatus(w, a, p, 0, 100, 3)
+  eq(picked(), w.ent.id[a], "the same entries and stacks: the most health")
 end)
 
 -- A death spreads the stacking DoT to the two nearest within 20.
@@ -247,6 +271,47 @@ test("stacks: a spread copies them", function()
   local k = entryOf(w, b, STACKED)
   check(k > 0, "spread")
   eq(w.st.stacks[k], 4, "with its stacks")
+end)
+
+-- A damage-over-time that builds up: 10 per stack every 20 ticks for
+-- 120 ticks, a stack more after each tick, at most 12 (a Bane of Agony);
+-- another gains 2 a tick up to 4.
+sets.ST_GROW = base({
+  button(1, { power = 0, status = 12 }),
+  button(2, { power = 0, status = 13 }),
+}, function(c)
+  c.statuses[4] = { id = 12, duration = 120, period = 20, power = 1000, school = D.SHADOW, stackCap = 12,
+    growStacks = 1 }
+  c.statuses[5] = { id = 13, duration = 120, period = 20, power = 1000, school = D.SHADOW, stackCap = 4,
+    growStacks = 2 }
+end)
+
+test("build-up: a stack more after each tick, the end kept; applied again, it starts over", function()
+  local w = run("ST_GROW")
+  local s = park(w, GRUNT, 30, 0)
+  local t0 = w.tick
+  press(w, 1)
+  local k = entryOf(w, s, 12)
+  eq(w.st.stacks[k], 1, "one stack to start")
+  eq(table.concat(ticksTo(w, s, 125), ","), "10,20,30,40,50,60", "it builds up over its duration")
+  eq(entryOf(w, s, 12), 0, "and ends at its own end")
+  -- Applied again mid-way: the build-up starts over, phase kept.
+  t0 = w.tick
+  press(w, 1)
+  k = entryOf(w, s, 12)
+  ticksTo(w, s, 60)
+  eq(w.st.stacks[k], 4, "three ticks later")
+  local t1 = w.tick
+  press(w, 1)
+  eq(w.st.stacks[k], 1, "applied again: one stack")
+  eq(w.st.endAt[k], t1 + 120, "a new end")
+  eq(w.st.nextAt[k], t0 + 80, "the same phase")
+  eq(table.concat(ticksTo(w, s, 30), ","), "10", "the next tick at one stack")
+  continues(w, 100, "building up")
+  -- A cap it reaches between two ticks.
+  local v = park(w, GRUNT, 20, 0)
+  press(w, 2)
+  eq(table.concat(ticksTo(w, v, 125), ","), "10,30,40,40,40,40", "1, 3, then 4 at most")
 end)
 
 test("stacks: saved, hashed and bounded on restore; content without stacks saves none", function()
@@ -316,16 +381,6 @@ sets.ST_POOL = base({ button(1), button(2, { power = 20000 }), button(3, { power
   }
 end)
 
--- The damage over the next n steps to s, tick by tick.
-local function ticksTo(w, s, n)
-  local out = {}
-  for _ = 1, n do
-    local d = damageTo(step(w), s, w)
-    if d > 0 then out[#out + 1] = d end
-  end
-  return out
-end
-
 test("pool: ticks share what is left, the last the rest, and an added pool rolls over", function()
   local w = run("ST_POOL")
   local s = park(w, GRUNT, 30, 0)
@@ -353,6 +408,16 @@ test("pool: ticks share what is left, the last the rest, and an added pool rolls
   for _, v in ipairs(rest) do sum = sum + v end
   eq(sum, 100, "every point pooled is dealt")
   eq(#rest, 4, "over the new duration")
+end)
+
+test("pool: an added pool holds at most the damage cap", function()
+  local w = run("ST_POOL")
+  local s = park(w, GRUNT, 30, 0, D.MAX_HP)
+  local p = w.spec.statusIndex[POOL]
+  Effect.fillPool(w, s, p, D.DAMAGE_CAP - 10, 1)
+  Effect.fillPool(w, s, p, 100, 1)
+  eq(w.st.value[entryOf(w, s, POOL)], D.DAMAGE_CAP, "capped")
+  eq(reason(w), nil, "a save that restores")
 end)
 
 test("pool: a keep-the-larger pool, through Armor", function()
@@ -396,6 +461,8 @@ local function debuffs(taken)
     c.statuses[5] = { id = SUNDER, duration = 400, armorDown = 2000, stackCap = 5 }
     c.statuses[6] = { id = WEAKEN, duration = 400, weakenBp = 4000 }
     c.statuses[7] = { id = SLOW_CAST, duration = 400, castSlowBp = 5000 }
+    c.statuses[8] = { id = 14, duration = 400, weakenBp = 2500 }
+    c.statuses[9] = { id = 15, duration = 400, castSlowBp = 2000 }
   end)
 end
 sets.ST_TAKEN = debuffs(0)
@@ -454,7 +521,10 @@ test("debuffs: a weakened archer's arrows and a caster's bolts deal less; a slow
   local hp = w.ent.hp[t]
   for _ = 1, 3 do step(w) end
   eq(hp - w.ent.hp[t], 50, "a plain arrow")
+  -- Two weakens: the strongest counts, not their sum.
+  Effect.applyStatus(w, a, w.spec.statusIndex[14], 0, 400)
   Effect.applyStatus(w, a, w.spec.statusIndex[WEAKEN], 0, 400)
+  eq(Effect.strongest(w, a, "weakenBp"), 4000, "the strongest of 40% and 25%")
   hp = w.ent.hp[t]
   for _ = 1, 21 do step(w) end
   eq(hp - w.ent.hp[t], 30, "a weakened arrow: 40% less")
@@ -462,18 +532,46 @@ test("debuffs: a weakened archer's arrows and a caster's bolts deal less; a slow
   w.enemyCount = w.enemyCount - 1
   -- A caster: its cast takes 50% longer, and its bolt deals 40% less.
   local c = park(w, CASTER, 25, 0)
+  Effect.applyStatus(w, c, w.spec.statusIndex[15], 0, 400)
   Effect.applyStatus(w, c, w.spec.statusIndex[SLOW_CAST], 0, 400)
   Effect.applyStatus(w, c, w.spec.statusIndex[WEAKEN], 0, 400)
+  eq(Effect.strongest(w, c, "castSlowBp"), 5000, "the strongest of 50% and 20%")
   local start
   for _ = 1, 3 do
     step(w)
     if not start and w.ent.castEnd[c] > 0 then start = w.tick - 1 end
   end
   check(start, "the cast started")
-  eq(w.ent.castEnd[c] - start, 30, "20 ticks, 50% longer")
+  eq(w.ent.castEnd[c] - start, 30, "20 ticks, 50% longer, not 70%")
   hp = w.ent.hp[t]
   for _ = 1, 30 do step(w) end
   eq(hp - w.ent.hp[t], 48, "a weakened bolt")
+end)
+
+-- +50% damage taken from hits and ticks with the local tag: a plain and
+-- a tagged strike, a plain and a tagged DoT.
+sets.ST_TAKEN_TAG = base({
+  button(1, { power = 0, status = 16 }),
+  button(2),
+  button(3, { tags = D.TAG_SPELL + LOCAL }),
+  button(4, { power = 0, status = DOT }),
+  button(5, { power = 0, status = 17 }),
+}, function(c)
+  c.statuses[4] = { id = 16, duration = 1000, takenBp = 5000, takenTag = LOCAL }
+  c.statuses[5] = { id = 17, duration = 200, period = 10, power = 1000, school = D.FIRE, tags = LOCAL }
+end)
+
+test("debuffs: damage taken by tag, on hits and on ticks", function()
+  local w = run("ST_TAKEN_TAG")
+  local s = park(w, GRUNT, 30, 0)
+  press(w, 1)
+  eq(damageTo(press(w, 2), s, w), 100, "a hit without the tag")
+  eq(damageTo(press(w, 3), s, w), 150, "a hit with it")
+  press(w, 4)
+  eq(ticksTo(w, s, 12)[1], 10, "a tick without the tag")
+  Effect.removeStatus(w, s, w.spec.statusIndex[DOT])
+  press(w, 5)
+  eq(ticksTo(w, s, 12)[1], 15, "a tick of a status carrying it")
 end)
 
 -- Enemies that hit for 100 in melee, a 25% weaken and a full reflect.
@@ -528,6 +626,39 @@ test("unique: a strike applying it waits while any live enemy carries it", funct
     end
   end
   check(again, "the other enemy is marked once the carrier is dead")
+end)
+
+-- Button 1's hit fires the unique strike 2 at its target (an Extra);
+-- button 3 applies the unique status itself and cleaves to the nearest
+-- other enemy within 20.
+sets.ST_UNIQUE_FORCED = base({
+  button(1),
+  strike(2, 1, { power = 0, status = MARK, passive = 1 }),
+  button(3, { status = MARK }),
+}, function(c)
+  c.statuses[4] = { id = MARK, duration = 500, unique = 1 }
+  c.tower.triggers = {
+    { on = D.ON_HIT, ability = 1, effect = D.EFF_EXTRA, a = 2, b = 1, c = 10000 },
+    { on = D.ON_HIT, ability = 3, effect = D.EFF_CLEAVE, b = 20, c = 10000 },
+  }
+end)
+
+test("unique: an Extra or a Cleave aimed at another enemy waits while one carries it", function()
+  local w = run("ST_UNIQUE_FORCED")
+  local a = park(w, GRUNT, 30, 0)
+  local b = park(w, GRUNT, 20, 0)
+  local p = w.spec.statusIndex[MARK]
+  Effect.applyStatus(w, a, p, 0, 500)
+  press(w, 1)
+  eq(entryOf(w, b, MARK), 0, "the Extra on the nearest waits")
+  Effect.removeStatus(w, a, p)
+  press(w, 1)
+  check(entryOf(w, b, MARK) > 0, "with no carrier, the Extra marks it")
+  Effect.removeStatus(w, b, p)
+  local hits = press(w, 3)
+  check(entryOf(w, b, MARK) > 0, "the strike marks the nearest")
+  eq(entryOf(w, a, MARK), 0, "the cleave waits")
+  eq(#hits, 1, "and hits nothing")
 end)
 
 sets.ST_KEEP = base({ button(1) }, function(c)
@@ -589,12 +720,17 @@ end)
 -- A status and control scaled by the points spent
 
 -- Combo points cap 5. A Rupture spends all from 1: +40 ticks and +5% U
--- per point above 1. A Kidney Shot: a stun of 20 ticks, +20 per point.
+-- per point above 1. A Kidney Shot: a stun of 20 ticks, +20 per point. A
+-- slow of 20 ticks, +20 per point. Button 4 is a Rupture whose tag a
+-- +50% duration modifier reads.
 sets.ST_POINTS = base({
   button(1, { power = 0, status = 42, ctr = 1, cost = 1, spendAll = 1, durationPerPoint = 40, statusPerPoint = 500 }),
   button(2, { power = 0, stunTicks = 20, ctr = 1, cost = 1, spendAll = 1, controlPerPoint = 20 }),
+  button(3, { power = 0, slowBp = 5000, slowTicks = 20, ctr = 1, cost = 1, spendAll = 1, controlPerPoint = 20 }),
+  button(4, { power = 0, status = 42, ctr = 1, cost = 1, spendAll = 1, durationPerPoint = 40, tags = D.TAG_SPELL + LOCAL }),
 }, function(c)
   c.statuses[4] = { id = 42, duration = 120, period = 20, power = 1000, school = D.PHYSICAL }
+  c.tower.mods[2] = { stat = D.M_DURATION, tag = LOCAL, value = 5000 }
 end)
 
 test("per point: a finisher's status and stun grow with the points it spends", function()
@@ -622,6 +758,21 @@ test("per point: a finisher's status and stun grow with the points it spends", f
   t0 = w.tick
   press(w, 2)
   eq(w.ent.stunUntil[u], t0 + 1 + 20, "at the cost only, the base stun")
+  eq(w.ent.slowUntil[v] + w.ent.rootUntil[v], 0, "a stun only: no slow, no root")
+end)
+
+test("per point: a slow grows alone, and the points' ticks join the duration before its modifiers", function()
+  local w = run("ST_POINTS")
+  local s = park(w, GRUNT, 30, 0)
+  w.ctr.value[1] = 5
+  local t0 = w.tick
+  press(w, 3)
+  eq(w.ent.slowUntil[s], t0 + 1 + 20 + 4 * 20, "the slow: 20 ticks and 20 per point above the cost")
+  eq(w.ent.rootUntil[s] + w.ent.stunUntil[s], 0, "a slow only: no root, no stun")
+  w.ctr.value[1] = 5
+  t0 = w.tick
+  press(w, 4)
+  eq(w.st.endAt[entryOf(w, s, 42)], t0 + (120 + 4 * 40) * 3 / 2, "(120 + 160) x 150%")
 end)
 
 ---------------------------------------------------------------------------
@@ -649,8 +800,9 @@ end)
 ---------------------------------------------------------------------------
 -- Replays, restores and allocation
 
--- The fixture's waves with stacking, pooled, debuffing, kept, unique and
--- tagged statuses, consumes and a finisher scaled by its points.
+-- The fixture's waves with stacking, building, pooled, debuffing, kept,
+-- unique and tagged statuses, consumes, mark modifiers per entry and per
+-- stack, the marks score and a finisher scaled by its points.
 sets.ST_MIX = (function()
   local c = T.deepCopy(ns.Content.fixture)
   c.tower.hp = 100000
@@ -660,11 +812,17 @@ sets.ST_MIX = (function()
     { id = 2, duration = 40, period = 10, pool = 1, school = D.PHYSICAL },
     { id = 3, duration = 60, armorDown = 2500, stackCap = 3, weakenBp = 3000, castSlowBp = 4000, keep = 1 },
     { id = 4, duration = 30, unique = 1, takenBp = 2000, tags = LOCAL },
-    { id = 5, duration = 100, period = 20, power = 800, school = D.PHYSICAL, tags = LOCAL },
+    { id = 5, duration = 100, period = 20, power = 800, school = D.PHYSICAL, tags = LOCAL, stackCap = 6,
+      growStacks = 1, mark = 2 * BLEED },
+  }
+  c.tower.mods = {
+    { stat = D.M_DAMAGE, mark = BLEED, each = 3, perStack = 1, value = 500 },
+    { stat = D.M_DAMAGE, mark = 2 * BLEED, each = 2, value = 300 },
   }
   c.counters = { { id = 1, cap = 5 } }
   c.abilities = {
-    { id = 1, act = D.ACT_STRIKE, cd = 9, range = 60, school = D.FIRE, tags = D.TAG_SPELL, power = 5000, sel = NEAR,
+    { id = 1, act = D.ACT_STRIKE, cd = 9, range = 60, school = D.FIRE, tags = D.TAG_SPELL, power = 5000,
+      sel = { { filter = D.F_MARK, param = BLEED, score = D.S_MARKS }, { filter = D.F_ANY, score = D.S_NEAREST } },
       status = 1, stacks = 2 },
     { id = 2, act = D.ACT_STRIKE, cd = 17, range = 60, school = D.PHYSICAL, tags = D.TAG_MELEE, power = 7000,
       sel = NEAR, status = 3, consume = 1 },
@@ -739,6 +897,13 @@ test("statuses: compile checks", function()
     end)
   end
   rejects(st({ charges = 2, stackCap = 2 }), "a status with charges has no stacks")
+  rejects(st({ charges = 2, mark = 1, takenBp = 100 }), "a status with charges changes no damage taken or Armor")
+  rejects(st({ charges = 2, mark = 1, armorDown = 100 }), "a status with charges changes no damage taken or Armor")
+  accepts(st({ charges = 2, mark = 1, weakenBp = 100 }), "a charged weaken")
+  accepts(st({ period = 10, power = 100, stackCap = 5, growStacks = 1 }), "a status that builds up")
+  rejects(st({ period = 10, power = 100, growStacks = 1 }), "a status that builds up stacks and ticks")
+  rejects(st({ stackCap = 5, growStacks = 1 }), "a status that builds up stacks and ticks")
+  rejects(st({ period = 10, stackCap = 5, growStacks = 101 }), "content field growStacks out of range")
   rejects(st({ stackCap = 101 }), "content field stackCap out of range")
   rejects(st({ pool = 1 }), "a pool needs a period")
   rejects(st({ pool = 1, period = 10, power = 100 }), "a pool has no power, charges or stacks")
@@ -765,7 +930,10 @@ test("statuses: compile checks", function()
   rejects(ab({ stacks = 2 }, { period = 10, power = 100 }), "stacks need a stacking status")
   rejects(ab({ stacks = 2, status = 0 }), "stacks need a stacking status")
   rejects(ab({}, { pool = 1, period = 10 }), "a pool status fills from a pool effect")
-  rejects(ab({ act = D.ACT_AREA, radius = 10, sel = nil }, { unique = 1 }), "a unique status comes from a strike")
+  rejects(ab({ act = D.ACT_AREA, radius = 10, sel = nil }, { unique = 1 }),
+    "a unique status comes from a strike without a splash")
+  rejects(ab({ splash = 10, splashBp = 5000 }, { unique = 1 }), "a unique status comes from a strike without a splash")
+  accepts(ab({}, { unique = 1 }), "a unique status from a strike")
   rejects(st({ period = 10, power = 100 }, function(c)
     c.buffs = { { id = 1, duration = 50 } }
     c.abilities[2] = { id = 2, act = D.ACT_BUFF, cd = 100, school = D.NATURE, buff = 1, consume = 50 }
@@ -800,6 +968,9 @@ test("statuses: compile checks", function()
   rejects(tr({ on = D.ON_HIT, effect = D.EFF_STATUS, a = 50 }), "a status effect puts no pool and no unique status")
   rejects(tr({ on = D.ON_HIT, effect = D.EFF_STATUS, a = 50 }, { unique = 1 }),
     "a status effect puts no pool and no unique status")
+  local dot = { period = 10, power = 1, stackCap = 3 }
+  rejects(tr({ on = D.ON_DOT, status = 50, effect = D.EFF_STATUS, a = 50 }, dot), "a status's own tick does not put it again")
+  accepts(tr({ on = D.ON_DOT, status = 50, effect = D.EFF_STATUS, a = 1 }, dot), "another status on a tick")
   rejects(tr({ on = D.ON_DEATH, effect = D.EFF_SPREAD, a = 50, b = 1, c = 10 }),
     "a spread copies no pool and no unique status")
   accepts(tr({ on = D.ON_DOT, tag = LOCAL, effect = D.EFF_COUNTER, a = 1, b = 1 }, { period = 10, power = 1, tags = LOCAL }),

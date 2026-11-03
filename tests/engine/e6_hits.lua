@@ -122,7 +122,7 @@ end
 -- Modifiers against marked targets
 
 -- One button per school, each with its own marked modifier: Nature +20%
--- against a bleed and +5% per poison stack (at most 6); Fire +10% against
+-- against a bleed and +5% per poison stack (at most 6, perStack); Fire +10% against
 -- a low-health target; Frost +30% against a held one; Holy +50% against
 -- the unholy; Arcane +100% crit chance against a stunned one. A talent
 -- card adds +10% Shadow against a bleed per pick.
@@ -137,7 +137,7 @@ sets.HIT_MARKS = base({
 }, function(c)
   local m = c.tower.mods
   m[2] = { stat = D.M_DAMAGE, school = D.NATURE, mark = BLEED, value = 2000 }
-  m[3] = { stat = D.M_DAMAGE, school = D.NATURE, mark = POISON, each = 6, value = 500 }
+  m[3] = { stat = D.M_DAMAGE, school = D.NATURE, mark = POISON, each = 6, perStack = 1, value = 500 }
   m[4] = { stat = D.M_DAMAGE, school = D.FIRE, mark = D.MARK_LOW, value = 1000 }
   m[5] = { stat = D.M_DAMAGE, school = D.FROST, mark = D.MARK_HELD, value = 3000 }
   m[6] = { stat = D.M_DAMAGE, school = D.HOLY, mark = D.MARK_UNHOLY, value = 5000 }
@@ -172,6 +172,39 @@ test("mark modifiers: counted per stack up to each", function()
   eq(hitOn(w, 1, s), 130, "at most six counted")
   put(w, s, BLEEDING)
   eq(hitOn(w, 1, s), 150, "with the bleed's")
+end)
+
+-- Fire Power: +3% Fire damage per Fire effect on the target, at most
+-- +12%, counted per entry; Winter's Chill: +10% Frost per stack of its
+-- status, at most 5, counted per stack. Vulnerability stacks to 5 and
+-- carries the Fire mark, as do three burns; Chill stacks to 5.
+local FIREM, CHILLM = 16, 32
+sets.HIT_ENTRIES = base({
+  button(1, { school = D.FIRE }),
+  button(2, { school = D.FROST }),
+}, function(c)
+  c.statuses[5] = { id = 5, duration = 400, stackCap = 5, mark = FIREM }
+  for i = 1, 3 do c.statuses[5 + i] = { id = 5 + i, duration = 400, period = 100, power = 100, mark = FIREM } end
+  c.statuses[9] = { id = 9, duration = 400, stackCap = 5, mark = CHILLM }
+  c.tower.mods[2] = { stat = D.M_DAMAGE, school = D.FIRE, mark = FIREM, each = 4, value = 300 }
+  c.tower.mods[3] = { stat = D.M_DAMAGE, school = D.FROST, mark = CHILLM, each = 5, perStack = 1, value = 1000 }
+end)
+
+test("mark modifiers: each counts entries; perStack counts their stacks", function()
+  local w = run("HIT_ENTRIES")
+  local s = park(w, GRUNT, 30, 0)
+  put(w, s, 5, 0, 5)
+  eq(hitOn(w, 1, s), 103, "a vulnerability at five stacks is one Fire effect")
+  put(w, s, 6)
+  eq(hitOn(w, 1, s), 106, "two Fire effects")
+  put(w, s, 7)
+  put(w, s, 8)
+  eq(hitOn(w, 1, s), 112, "four: the most counted")
+  eq(select(2, Sim.Target.markCount(w, s, FIREM)), 8, "eight stacks among those four entries")
+  put(w, s, 9, 0, 3)
+  eq(hitOn(w, 2, s), 130, "Chill: three stacks")
+  put(w, s, 9, 0, 4)
+  eq(hitOn(w, 2, s), 150, "at most five")
 end)
 
 test("mark modifiers: against low health, held, unholy, and crit chance against stunned", function()
@@ -286,6 +319,38 @@ test("crit bonuses: an ability's crit chance and elite damage", function()
   eq(hitOn(w, 5, e), 100, "only on that ability")
 end)
 
+-- The same buttons against a boss while an ultimate buff gives +20%
+-- Arcane crit chance and +40% elite damage. Button 6 is an Arcane button
+-- 1.
+sets.HIT_CRIT_BOSS = base({
+  button(1, { critBp = 10000 }),
+  button(2, { eliteBp = 5000 }),
+  button(6, { critBp = 10000, school = D.ARCANE }),
+}, function(c)
+  c.buffs = { { id = 1, duration = 2000, ultimate = 1, mods = {
+    { stat = D.M_CRIT, school = D.ARCANE, value = 2000 }, { stat = D.M_VS_ELITE, value = 4000 } } } }
+  c.enemies[5] = { kind = 6, hp = 100000000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20,
+    range = 0, flags = D.FLAG_BOSS }
+end)
+
+test("crit bonuses: a boss gets the ability's crit and elite bonuses whole, and a share of an ultimate's", function()
+  local w = run("HIT_CRIT_BOSS")
+  local b = park(w, 5, 30, 0)
+  Sim.Buff.apply(w, 1)
+  check(w.cache.limited, "an ultimate buff is up")
+  local ctx = Effect.prepare(w, T.ownedRow(w, 6, w.towerSlot), D.BP)
+  eq(ctx.crit, 12000, "the ability's 100% and the buff's 20%")
+  eq(ctx.bossCrit, 10000 + 500, "a boss: the ability's whole, a quarter of the buff's")
+  ctx = Effect.prepare(w, T.ownedRow(w, 2, w.towerSlot), D.BP)
+  eq(ctx.vsElite, 9000, "50% and 40% against elites")
+  eq(ctx.bossVsElite, 5000 + 1000, "a boss: the ability's whole, a quarter of the buff's")
+  for _ = 1, 6 do
+    local hits = press(w, 6)
+    eq(hits[1][3], 1, "every hit on the boss crits")
+  end
+  eq(hitOn(w, 2, b), 160, "+60% on the boss")
+end)
+
 test("crit bonuses: a sure crit against a mark draws nothing", function()
   local w = run("HIT_CRIT")
   local s = park(w, GRUNT, 30, 0)
@@ -322,14 +387,19 @@ end)
 -- Target caps
 
 -- A strike that splashes nobody unless a modifier raises its cap, an
--- Area that hits nobody without it, and an Area the modifier skips.
+-- Area that hits nobody without it, an Area the tower's modifier skips
+-- (a card not picked raises it), and an Area of cap 1 that a modifier
+-- takes below 0.
 sets.HIT_CAP = base({
   button(1, { splash = 30, splashBp = 5000, cap = 0 }),
   button(2, { act = D.ACT_AREA, radius = 50, cap = 0, sel = nil }),
   button(3, { act = D.ACT_AREA, radius = 50, cap = 0, sel = nil, school = D.FIRE }),
   button(4, { splash = 30, splashBp = 5000 }),
+  button(5, { act = D.ACT_AREA, radius = 50, cap = 1, sel = nil, school = D.ARCANE }),
 }, function(c)
   c.tower.mods[2] = { stat = D.M_CAP, school = D.NATURE, value = 2 }
+  c.tower.mods[3] = { stat = D.M_CAP, school = D.ARCANE, value = -2 }
+  c.cards = { { id = 9001, kind = D.CARD_TALENT, icon = 1, mods = { { stat = D.M_CAP, school = D.FIRE, value = 1 } } } }
 end)
 
 test("caps: a cap of 0 and a +2 cap modifier hit 2, on a splash and on an area", function()
@@ -344,6 +414,12 @@ test("caps: a cap of 0 and a +2 cap modifier hit 2, on a splash and on an area",
   local r = T.ownedRow(w, 3, w.towerSlot)
   eq(#press(w, 3), 0, "an area whose cap stays 0 hits nobody")
   eq(w.abl.acc[r], 0, "and waits, ready")
+  r = T.ownedRow(w, 5, w.towerSlot)
+  eq(#press(w, 5), 0, "a cap taken below 0 is 0")
+  eq(w.abl.acc[r], 0, "and the area waits")
+  w.card.picks[1] = 1
+  Mods.rebuild(w)
+  eq(#press(w, 3), 1, "the card raises the Fire area's cap to 1")
 end)
 
 ---------------------------------------------------------------------------
@@ -374,6 +450,10 @@ test("hit modifiers: compile checks", function()
   rejects(mods({ { stat = D.M_HASTE, mark = BLEED, value = 100 } }), "a mark modifier is a damage or crit chance modifier")
   rejects(mods({ { stat = D.M_DAMAGE, mark = 3, value = 100 } }), "a modifier mark must be a single bit")
   rejects(mods({ { stat = D.M_DAMAGE, each = 2, value = 100 } }), "a count per entry needs a mark")
+  rejects(mods({ { stat = D.M_DAMAGE, mark = BLEED, perStack = 1, value = 100 } }), "a count per stack needs each")
+  rejects(mods({ { stat = D.M_DAMAGE, mark = BLEED, each = 2, perStack = 2, value = 100 } }),
+    "content field perStack out of range")
+  accepts(mods({ { stat = D.M_DAMAGE, mark = BLEED, each = 2, perStack = 1, value = 100 } }), "a count per stack")
   rejects(mods({ { stat = D.M_DAMAGE, mark = BLEED, each = 601, value = 100 } }), "content field each out of range")
   accepts(mods({ { stat = D.M_DAMAGE, mark = BLEED, each = 10, value = 10000 } }), "100% x 10")
   rejects(mods({ { stat = D.M_DAMAGE, mark = BLEED, each = 11, value = 10000 } }), "a mark modifier too large")
@@ -397,6 +477,25 @@ test("hit modifiers: compile checks", function()
   rejects(ab({ eliteBp = -10001 }), "content field eliteBp out of range")
   rejects(ab({ critMark = 12 }), "critMark must be a single bit")
   rejects(ab({ cap = 0 }), "a cap of 0 needs an area or a splash")
-  accepts(ab({ cap = 0, splash = 10, splashBp = 5000 }), "a splash's cap of 0")
-  accepts(ab({ cap = 0, act = D.ACT_AREA, radius = 10, sel = nil }), "an area's cap of 0")
+  -- A cap of 0 needs a cap modifier that can raise it.
+  local function cap0(capMods, more)
+    return mods(capMods, function(c)
+      for k, v in pairs(more) do c.abilities[1][k] = v end
+    end)
+  end
+  local splash = { cap = 0, splash = 10, splashBp = 5000 }
+  local area = { cap = 0, act = D.ACT_AREA, radius = 10, sel = nil }
+  local raise = "a cap of 0 needs a cap modifier that raises it"
+  accepts(cap0({ { stat = D.M_CAP, value = 1 } }, splash), "a splash's cap of 0")
+  accepts(cap0({ { stat = D.M_CAP, school = D.NATURE, tag = D.TAG_SPELL, value = 1 } }, area), "an area's cap of 0")
+  rejects(cap0({}, splash), raise)
+  rejects(cap0({}, area), raise)
+  rejects(cap0({ { stat = D.M_CAP, school = D.FIRE, value = 1 } }, area), raise)
+  rejects(cap0({ { stat = D.M_CAP, tag = D.TAG_MELEE, value = 1 } }, splash), raise)
+  rejects(cap0({ { stat = D.M_CAP, value = -1 } }, area), raise)
+  local function byCard(c)
+    c.abilities[1].cap, c.abilities[1].act, c.abilities[1].radius, c.abilities[1].sel = 0, D.ACT_AREA, 10, nil
+    c.cards = { { id = 9001, kind = D.CARD_TALENT, icon = 1, mods = { { stat = D.M_CAP, value = 2 } } } }
+  end
+  accepts(mods({}, byCard), "a card's cap modifier")
 end)

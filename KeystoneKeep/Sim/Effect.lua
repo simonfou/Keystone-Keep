@@ -306,6 +306,7 @@ function Effect.prepare(world, r, power)
       if (t == 0 or hasBit(tags, t)) and (sc == 0 or sc == school) then
         n = n + 1
         ctx.mmStat[n], ctx.mmMark[n], ctx.mmEach[n], ctx.mmValue[n] = mm.stat[i], mm.mark[i], mm.each[i], mm.value[i]
+        ctx.mmPerStack[n] = mm.perStack[i]
       end
     end
   end
@@ -318,14 +319,16 @@ end
 
 -- Adds the bonuses of the marked-target modifiers to a hit on tgt: amp
 -- (damage bp) and chance (crit bp). A modifier with each counts once per
--- entry or stack carrying its class-local mark, at most each times; a
--- shared mark counts once.
+-- entry carrying its class-local mark (with perStack, once per stack of
+-- those entries), at most each times; a shared mark counts once.
 local function markBonus(world, ctx, tgt, amp, chance)
   for i = 1, ctx.mmN do
     local m, each = ctx.mmMark[i], ctx.mmEach[i]
     local n = 0
     if each > 0 and m <= MARK_LOCAL_MAX then
-      n = Target.markCount(world, tgt, m)
+      local entries, stacks = Target.markCount(world, tgt, m)
+      n = entries
+      if ctx.mmPerStack[i] == 1 then n = stacks end
       if n > each then n = each end
     elseif Target.hasMark(world, tgt, m) then
       n = 1
@@ -426,7 +429,8 @@ end
 -- per stack (for a status with charges, the charges left; for a pool,
 -- what it holds), adding stacks (1 by default) up to its stackCap. A
 -- status already there is refreshed in place: the new value and end, its
--- stacks added, the same tick phase. Otherwise it takes an empty entry,
+-- stacks added (for one that builds up, its stacks set to those applied),
+-- the same tick phase. Otherwise it takes an empty entry,
 -- or evicts the one that ends first (ties: the lower entry) among those
 -- that are not keep; with every entry keep, nothing is applied. Returns
 -- the entry, or 0 when nothing was applied.
@@ -449,7 +453,8 @@ function Effect.applyStatus(world, tgt, p, value, duration, stacks)
     stUntil[k] = untilT
     stValue[k] = value
     if cap > 1 then
-      n = stStacks[k] + n
+      -- A status that builds up starts over from the stacks applied.
+      if sp.growStacks == 0 then n = stStacks[k] + n end
       if n > cap then n = cap end
       stStacks[k] = n
     end

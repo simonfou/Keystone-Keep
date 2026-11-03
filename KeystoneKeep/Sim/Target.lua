@@ -28,8 +28,10 @@ local FLAG_BOSS = Defs.FLAG_BOSS
 -- Health shares compare in 1/2^20 of the maximum: below 2^53 for any
 -- health up to Defs.MAX_HP.
 local SHARE = 1048576
--- S_MARKS ranks by entries first, then health (below 2^30).
+-- S_MARKS ranks by entries first, then stacks (at most 600, below
+-- MARKS_STACKS), then health (below 2^30).
 local MARKS_WEIGHT = 1073741824
+local MARKS_STACKS = 1024
 
 -- True when slot s carries status spec index p.
 function Target.hasStatus(world, s, p)
@@ -91,21 +93,22 @@ function Target.hasMark(world, s, bit)
   return false
 end
 
--- The status entries of slot s that carry the class-local mark bit, an
--- entry of a stacking status once per stack.
+-- The status entries of slot s that carry the class-local mark bit, then
+-- their stacks (an entry of a status that does not stack counts one).
 function Target.markCount(world, s, bit)
   local stSpec, stacks = world.st.spec, world.st.stacks
   local specs = world.spec.statuses
   local SLOTS = World.STATUS_SLOTS
   local base = (s - 1) * SLOTS
-  local n = 0
+  local n, m = 0, 0
   for k = base + 1, base + SLOTS do
     local p = stSpec[k]
     if p > 0 and hasBit(specs[p].mark, bit) then
-      if specs[p].stackCap > 1 then n = n + stacks[k] else n = n + 1 end
+      n = n + 1
+      if specs[p].stackCap > 1 then m = m + stacks[k] else m = m + 1 end
     end
   end
-  return n
+  return n, m
 end
 
 -- The first enemy phase that control applied now holds: this tick's if
@@ -333,7 +336,8 @@ local function scored(world, x, y, rMin, rMax, filter, param, nomark, hold, scor
     elseif score == S_HPLOW then
       key = -floorDiv(hp[s] * SHARE, ent.maxHp[s])
     else
-      key = Target.markCount(world, s, param) * MARKS_WEIGHT + hp[s]
+      local entries, stacks = Target.markCount(world, s, param)
+      key = (entries * MARKS_STACKS + stacks) * MARKS_WEIGHT + hp[s]
     end
     if best == 0 or key > bestKey or (key == bestKey and id[s] < bestId) then
       best, bestKey, bestId = s, key, id[s]
