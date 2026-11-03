@@ -24,9 +24,6 @@ local SMITE_TAG, PENITENCE, SEAR, SOUL, EXECUTE = 65536, 131072, 262144, 524288,
 -- the one Penance seeks and Power in Light punishes; FIRE on a target of
 -- Holy Fire alone.
 local MARK_PAIN, MARK_FIRE = 1, 2
--- Every Priest spell that deals damage gains 60% of its rank-1 power per
--- rank.
-local RANK = 6000
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 
@@ -67,8 +64,8 @@ Content.priest = {
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Cloth, under its kit shield: less health and Armor than the mail
-    -- tower, more damage.
-    hp = 700, armor = 10,
+    -- tower.
+    hp = 800, armor = 20,
     -- The base attack first: no enemy may outrange it.
     abilities = { SMITE, SILENCE, SHIELD_CAST },
     -- The placeable and the ultimates come from the tree.
@@ -76,16 +73,18 @@ Content.priest = {
     spellSlots = 4,
     -- Two Aura places, apart from the spell slots.
     groups = { 2 },
-    -- Each Power Word: Shield leaves Weakened Soul.
+    -- Each Power Word: Shield leaves Weakened Soul and starts Divine
+    -- Aegis's store empty.
     triggers = {
       { on = D.ON_CAST, ability = SHIELD_CAST, effect = D.EFF_BUFF, a = WEAKENED_SOUL },
+      { on = D.ON_CAST, ability = SHIELD_CAST, effect = D.EFF_SPEND, a = AEGIS, b = 0 },
     },
   },
   abilities = {
     -- The kit: Smite, Silence, Power Word: Shield, Void Tendrils and the
     -- ultimates' parts.
     { id = SMITE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SMITE_TAG,
-      power = 10000, rankBp = RANK, sel = { NEAREST } },
+      power = 10000, sel = { NEAREST } },
     { id = SILENCE, act = D.ACT_INTERRUPT, cd = 400, range = 60, lockTicks = 100, school = D.SHADOW, tags = SPELL },
     -- Cast whenever the tower has neither the shield nor Weakened Soul;
     -- the shield's own power sets its absorb.
@@ -100,42 +99,42 @@ Content.priest = {
     -- tower ascends; each volley is three Penance bolts.
     { id = ULT_PENITENCE, act = D.ACT_BUFF, cd = 1, school = D.HOLY, tags = SPELL + ULT, buff = PENITENCE_BUFF },
     { id = PENITENCE_VOLLEY, act = D.ACT_FIELD, cd = 20, school = D.HOLY, tags = SPELL + ULT + PENITENCE,
-      power = 30000, rankBp = RANK, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
+      power = 19500, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
     -- Crystalline Reflection: a strike back at a melee attacker while
     -- the shield holds.
     { id = REFLECTION, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL,
-      power = 4000, rankBp = RANK, sel = { NEAREST } },
+      power = 4000, sel = { NEAREST } },
     -- Halo: ten Holy Novas on every enemy at once, then Holy Fire's burn
     -- on every enemy but a boss, at Holy Fire's rank.
     { id = ULT_HALO, act = D.ACT_FIELD, cd = 1, school = D.HOLY, tags = SPELL + ULT, power = 50000,
-      rankBp = RANK, rankOf = HOLY_NOVA },
+      rankOf = HOLY_NOVA },
     { id = HALO_BURN, act = D.ACT_FIELD, passive = 1, cd = 1, school = D.HOLY, tags = SPELL + ULT, status = ST_FIRE,
-      rankBp = RANK, rankOf = HOLY_FIRE, sel = { { filter = D.F_NOMARK, param = D.MARK_BOSS } } },
+      rankOf = HOLY_FIRE, sel = { { filter = D.F_NOMARK, param = D.MARK_BOSS } } },
     { id = HALO_RETURN, act = D.ACT_FIELD, passive = 1, cd = 1, school = D.HOLY, tags = SPELL + ULT, power = 50000,
-      rankBp = RANK, rankOf = HOLY_NOVA },
+      rankOf = HOLY_NOVA },
     -- Mind Sear: a Mind Flay tick on every enemy each second while it
     -- lasts.
     { id = ULT_SEAR, act = D.ACT_BUFF, cd = 1, school = D.SHADOW, tags = SPELL + ULT, buff = SEAR_BUFF },
-    { id = SEAR_PULSE, act = D.ACT_FIELD, cd = 20, school = D.SHADOW, tags = SPELL + ULT + SEAR, power = 4500,
-      rankBp = RANK, rankOf = MIND_FLAY, slowBp = 5000, slowTicks = 25, needBuff = SEAR_BUFF },
+    { id = SEAR_PULSE, act = D.ACT_FIELD, cd = 20, school = D.SHADOW, tags = SPELL + ULT + SEAR, power = 4000,
+      rankOf = MIND_FLAY, slowBp = 5000, slowTicks = 25, needBuff = SEAR_BUFF },
 
     -- Discipline. Penance's three bolts: the cast, then two later
     -- firings, each at the nearest enemy that carries the pain mark. The
     -- channel holds the action lane, ahead of Mind Flay.
-    { id = PENANCE_BOLT, act = D.ACT_STRIKE, cd = 200, range = 72, school = D.HOLY, tags = SPELL + PENANCE,
-      power = 10000, rankBp = RANK, lane = 1, busy = 60, channel = 1, prio = 6,
+    { id = PENANCE_BOLT, act = D.ACT_STRIKE, cd = 240, range = 72, school = D.HOLY, tags = SPELL + PENANCE,
+      power = 6500, lane = 1, busy = 60, channel = 1, prio = 6,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_PAIN }, NEAREST } },
     -- One new target per cast, so about three live at once.
     { id = PAIN, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.SHADOW, tags = SPELL, status = ST_PAIN,
-      rankBp = RANK, sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PAIN } } },
+      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PAIN } } },
     { id = STARSHARDS, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.ARCANE, tags = SPELL, status = ST_STAR,
-      rankBp = RANK, sel = { { filter = D.F_ANY, score = D.S_FARTHEST } } },
+      sel = { { filter = D.F_ANY, score = D.S_FARTHEST } } },
     { id = FOCUS, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.HOLY, buff = FOCUS_BUFF },
     { id = SHADOWGUARD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW, tags = SPELL,
-      power = 5500, rankBp = RANK, sel = { NEAREST } },
+      power = 5500, sel = { NEAREST } },
     -- A ready Feedback waits for a cast to start.
-    { id = FEEDBACK, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.SHADOW, tags = SPELL, power = 11000,
-      rankBp = RANK, sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING } } },
+    { id = FEEDBACK, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.SHADOW, tags = SPELL, power = 8500,
+      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING } } },
     { id = POWER_INFUSION, act = D.ACT_BUFF, cd = 900, school = D.HOLY, buff = INFUSION_BUFF },
     -- Divine Aegis: what the broken shield absorbed, to every enemy near
     -- the tower.
@@ -143,38 +142,36 @@ Content.priest = {
       addCounter = AEGIS },
 
     -- Holy.
-    { id = HOLY_NOVA, act = D.ACT_AREA, cd = 80, radius = 20, school = D.HOLY, tags = SPELL + NOVA, power = 5000,
-      rankBp = RANK },
-    { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT, power = 22000,
-      status = ST_FIRE, rankBp = RANK,
-      sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
-    { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 38000,
-      rankBp = RANK, stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
+    { id = HOLY_NOVA, act = D.ACT_AREA, cd = 80, radius = 20, school = D.HOLY, tags = SPELL + NOVA, power = 5000 },
+    { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT, power = 17000,
+      status = ST_FIRE, sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
+    { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 29000,
+      stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
     -- Holy Reach's nova: every enemy burning with Holy Fire beyond Holy
     -- Nova's ring, as wide as radius cards make it.
     { id = NOVA_REACH, act = D.ACT_AREA, passive = 1, cd = 1, radius = 100, minRangeOf = HOLY_NOVA, school = D.HOLY,
-      tags = SPELL + NOVA, power = 5000, rankBp = RANK, rankOf = HOLY_NOVA,
+      tags = SPELL + NOVA, power = 5000, rankOf = HOLY_NOVA,
       sel = { { filter = D.F_MARK, param = MARK_FIRE } } },
     -- Confounding Flash stuns the 8 nearest within 30 that a stun would
     -- take on, and leaves them taking more Holy damage.
     { id = FLASH, act = D.ACT_AREA, cd = 400, radius = 30, cap = 8, school = D.HOLY, tags = SPELL,
       stunTicks = 60, status = ST_FLASH, sel = { { filter = D.F_ANY, hold = 1 } } },
     { id = MENDING_BOLT, act = D.ACT_CHAIN, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL,
-      power = 11500, rankBp = RANK, jumps = 5, jumpRange = 30, sel = { NEAREST } },
+      power = 11500, jumps = 5, jumpRange = 30, sel = { NEAREST } },
 
     -- Shadow. Mind Flay's three ticks: the cast, then two later firings,
     -- each at the nearest enemy. The channel holds the action lane.
-    { id = MIND_FLAY, act = D.ACT_STRIKE, cd = 60, range = 40, school = D.SHADOW, tags = SPELL + FLAY, power = 4500,
-      rankBp = RANK, slowBp = 5000, slowTicks = 25, lane = 1, busy = 60, channel = 1, sel = { NEAREST } },
+    { id = MIND_FLAY, act = D.ACT_STRIKE, cd = 60, range = 40, school = D.SHADOW, tags = SPELL + FLAY, power = 4000,
+      slowBp = 5000, slowTicks = 25, lane = 1, busy = 60, channel = 1, sel = { NEAREST } },
     { id = PLAGUE, act = D.ACT_STRIKE, cd = 480, range = 60, school = D.SHADOW, tags = SPELL, status = ST_PLAGUE,
-      rankBp = RANK, sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PLAGUE } } },
-    { id = MIND_BLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL, power = 27000,
-      rankBp = RANK, sel = { ELITE_FIRST, NEAREST } },
+      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PLAGUE } } },
+    { id = MIND_BLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL, power = 21000,
+      sel = { ELITE_FIRST, NEAREST } },
     -- Shadow Word: Death aims only at an enemy at or under 20% health,
     -- the one with the least first. A target that lives costs the tower
     -- 5% of its health, never taking it under 10%.
     { id = SW_DEATH, act = D.ACT_STRIKE, cd = 360, range = 60, school = D.SHADOW, tags = SPELL + EXECUTE,
-      power = 48000, rankBp = RANK, hpCostBp = 500, hpCostKill = 1, hpFloorBp = 1000,
+      power = 37000, hpCostBp = 500, hpCostKill = 1, hpFloorBp = 1000,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
     { id = BLACKOUT_STUN, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW, tags = SPELL,
       stunTicks = 60, sel = { NEAREST } },
@@ -186,10 +183,10 @@ Content.priest = {
       stunTicks = 80, sel = { { filter = D.F_ANY, hold = 1 } } },
   },
   statuses = {
-    { id = ST_PAIN, period = 60, power = 4000, duration = 360, school = D.SHADOW, mark = MARK_PAIN },
-    { id = ST_FIRE, period = 40, power = 2700, duration = 200, school = D.HOLY, mark = MARK_PAIN + MARK_FIRE },
-    { id = ST_PLAGUE, period = 60, power = 5500, duration = 480, school = D.SHADOW },
-    { id = ST_STAR, period = 40, power = 18667, duration = 120, school = D.ARCANE },
+    { id = ST_PAIN, period = 60, power = 3000, duration = 360, school = D.SHADOW, mark = MARK_PAIN },
+    { id = ST_FIRE, period = 40, power = 2100, duration = 200, school = D.HOLY, mark = MARK_PAIN + MARK_FIRE },
+    { id = ST_PLAGUE, period = 60, power = 4250, duration = 480, school = D.SHADOW },
+    { id = ST_STAR, period = 40, power = 14334, duration = 120, school = D.ARCANE },
     { id = ST_FLASH, duration = 120, school = D.HOLY, takenBp = 2500, takenSchool = D.HOLY },
     -- +3% Shadow damage taken per stack, 5 at most.
     { id = ST_WEAVE, duration = 300, school = D.SHADOW, stackCap = 5, takenBp = 300, takenSchool = D.SHADOW },
@@ -214,8 +211,8 @@ Content.priest = {
     { id = AEGIS, cap = 1000000, store = 1 },
   },
   wards = {
-    -- About 300 health at the tower's 700, with the tower's Armor.
-    { id = W_TENDRILS, kind = K_TENDRILS, hpBp = 4300, armorBp = 10000, life = 300, radius = 3,
+    -- 300 health at the tower's 800, with the tower's Armor.
+    { id = W_TENDRILS, kind = K_TENDRILS, hpBp = 3750, armorBp = 10000, life = 300, radius = 3,
       abilities = { TENDRIL_GRIP } },
   },
   -- Then the neutral cards.
@@ -250,10 +247,7 @@ Content.priest = {
     -- The shield's upgrades: a burst of all it absorbed when it breaks, a
     -- shorter Weakened Soul, a free Penance when it breaks.
     { id = 431622, kind = T, family = DISCIPLINE, rarity = RARE, icon = 237539, abilities = { AEGIS_BURST },
-      triggers = {
-        { on = D.ON_BREAK, buff = SHIELD, effect = D.EFF_EXTRA, a = AEGIS_BURST, b = 1, c = 10000 },
-        { on = D.ON_CAST, ability = SHIELD_CAST, effect = D.EFF_SPEND, a = AEGIS, b = 0 },
-      } },
+      triggers = { { on = D.ON_BREAK, buff = SHIELD, effect = D.EFF_EXTRA, a = AEGIS_BURST, b = 1, c = 10000 } } },
     -- 300 ticks to 220.
     { id = 402000, kind = T, family = DISCIPLINE, rarity = UNCOMMON, icon = 135948,
       mods = { { stat = D.M_BUFF_DURATION, tag = SOUL, value = -2666 } } },
@@ -288,7 +282,7 @@ Content.priest = {
       } },
     { id = 1277455, kind = S, family = HOLY, rarity = UNCOMMON, icon = 135907, maxRank = 1, abilities = { FLASH } },
     { id = 27789, kind = T, family = HOLY, rarity = UNCOMMON, icon = 135949, needs = NOVA, abilities = { NOVA_REACH },
-      mods = { { stat = D.M_RANGE_BP, school = D.HOLY, value = 1000 } },
+      mods = { { stat = D.M_RANGE_BP, tag = LIGHT, value = 1000 }, { stat = D.M_RADIUS, tag = NOVA, value = 1000 } },
       triggers = { { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_EXTRA, a = NOVA_REACH, b = 1,
         c = 10000 } } },
     { id = 14889, kind = T, family = HOLY, icon = 135967, maxPicks = 3,
@@ -348,9 +342,12 @@ Content.priest = {
   -- Nodes 2, 4, 7, 8, 12, 13 and 14 open their cards for the draft.
   tree = {
     -- Ultimate Penitence's cast also puts up a full Power Word: Shield,
-    -- Weakened Soul or not.
+    -- Weakened Soul or not, its store started empty.
     { id = 1, branch = DISCIPLINE, cost = 1, icon = 237545, ultimate = ULT_PENITENCE, abilities = { PENITENCE_VOLLEY },
-      triggers = { { on = D.ON_CAST, ability = ULT_PENITENCE, effect = D.EFF_BUFF, a = SHIELD } } },
+      triggers = {
+        { on = D.ON_CAST, ability = ULT_PENITENCE, effect = D.EFF_SPEND, a = AEGIS, b = 0 },
+        { on = D.ON_CAST, ability = ULT_PENITENCE, effect = D.EFF_BUFF, a = SHIELD },
+      } },
     { id = 2, branch = DISCIPLINE, cost = 2, icon = 136189, after = { 1 } },
     -- Crystalline Reflection: the shield strikes back at melee attackers.
     { id = 3, branch = DISCIPLINE, cost = 2, icon = 135940, after = { 2 }, abilities = { REFLECTION },

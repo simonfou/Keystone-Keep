@@ -19,9 +19,23 @@ local C_MIND_FLAY = 15407
 local FLASH, MIND_FLAY, MIND_BLAST, SW_DEATH, PLAGUE = 5045, 5060, 5062, 5066, 5061
 local ULT_PENITENCE, REFLECTION, AEGIS_BURST, SHADOWGUARD_ZAP, MENDING_BOLT = 5005, 5012, 5027, 5024, 5044
 local ST_FIRE, ST_PLAGUE, ST_WEAVE = 5401, 5402, 5405
-local SHIELD, WEAKENED_SOUL = 5454, 5455
+local SHIELD, WEAKENED_SOUL, SEAR_BUFF, AEGIS = 5454, 5455, 5453, 5502
+local BLACKOUT_STUN, SCREAM, FEEDBACK, POWER_INFUSION, INFUSION_BUFF = 5063, 5065, 5025, 5026, 5451
+local C_BLACKOUT, C_EARLY_DEMISE, C_SCREAM = 15326, 1310076, 8122
+local ST_PAIN, ST_STAR, ST_FLASH = 5400, 5403, 5404
+local INNER_FOCUS, SHADOWGUARD = 5500, 5501
 local World, Abil, Buff = Sim.World, Sim.Abil, Sim.Buff
 local BP = D.BP
+
+-- The power of the Priest's ability id, in bp of U.
+local function powerOf(id)
+  for _, a in ipairs(ns.Content.sets.PRIEST.abilities) do
+    if a.id == id then return a.power end
+  end
+end
+
+-- What a rank-1 hit of ability id deals, before any modifier.
+local function hitOf(id) return math.floor(60 * powerOf(id) / BP) end
 
 -- The Priest on a tower that does not fall, with the given waves (the
 -- tough waves by default) and every enemy's health times hpX.
@@ -87,9 +101,18 @@ local AIM = content({ { at = 100000, groups = { { enemy = K.SWARMER, count = 1, 
 AIM.tower.mods = { { stat = D.M_CRIT, value = -10000 } }
 ns.Content.sets.PRIEST_AIM = AIM
 
-local function aimRun(nodes, ult)
-  return Sim.newRun({ seed = 11, keystone = 1, class = "PRIEST_AIM", nodes = bits(nodes or {}), ult = ult or 0 })
+local function aimRun(nodes, ult, class)
+  return Sim.newRun({ seed = 11, keystone = 1, class = class or "PRIEST_AIM", nodes = bits(nodes or {}), ult = ult or 0 })
 end
+
+-- The same with the base crit chance (PRIEST_CRIT), and with every hit a
+-- crit (PRIEST_SURE).
+local CRIT = T.deepCopy(AIM)
+CRIT.tower.mods = nil
+ns.Content.sets.PRIEST_CRIT = CRIT
+local SURE = T.deepCopy(AIM)
+SURE.tower.mods = { { stat = D.M_CRIT, value = 9500 } }
+ns.Content.sets.PRIEST_SURE = SURE
 
 -- Spawns an enemy of content kind standing still at (x, y) arena units.
 local function park(w, kind, x, y)
@@ -105,23 +128,26 @@ local function park(w, kind, x, y)
 end
 
 -- Fires the tower's row of ability id by hand. Returns whether it fired,
--- its first target, and by enemy slot the hits it dealt and their damage.
+-- its first target, by enemy slot the hits it dealt, their damage and
+-- their crits, and by ability id the shots its triggers fired.
 local function fire(w, id)
   Sim.drainEvents(w, function() end)
   local fired, first = Abil.fire(w, T.ownedRow(w, id, w.towerSlot))
-  local byId, n, dmg = {}, {}, {}
+  local byId, n, dmg, crit, shots = {}, {}, {}, {}, {}
   Sim.drainEvents(w, function(kind, a, b, x, y, v)
     if kind == "hit" then
-      local h = byId[b] or { 0, 0 }
-      h[1], h[2] = h[1] + 1, h[2] + math.floor(v / 2)
+      local h = byId[b] or { 0, 0, 0 }
+      h[1], h[2], h[3] = h[1] + 1, h[2] + math.floor(v / 2), h[3] + v % 2
       byId[b] = h
+    elseif kind == "shot" then
+      shots[v] = (shots[v] or 0) + 1
     end
   end)
   for s = 1, w.ent.count do
     local h = byId[w.ent.id[s]]
-    if w.ent.team[s] == World.TEAM_ENEMY and h then n[s], dmg[s] = h[1], h[2] end
+    if w.ent.team[s] == World.TEAM_ENEMY and h then n[s], dmg[s], crit[s] = h[1], h[2], h[3] end
   end
-  return fired, first, n, dmg
+  return fired, first, n, dmg, crit, shots
 end
 
 local function valid(w, id, rank)
@@ -183,7 +209,7 @@ return {
       check(valid(w, C_SHADOWGUARD, 2), "an Aura spell still ranks up")
     end },
 
-    { "Penance fires its three bolts 20 ticks apart, every 10 s", function()
+    { "Penance fires its three bolts 20 ticks apart, every 12 s", function()
       local w = newRun()
       own(w, C_PENANCE)
       local t = firings(w, 640, PENANCE_BOLT)
@@ -192,7 +218,7 @@ return {
         local c = t[1 + 3 * k]
         eq(t[2 + 3 * k], c + 20, "cast " .. k .. ": second bolt")
         eq(t[3 + 3 * k], c + 40, "cast " .. k .. ": third bolt")
-        if k > 0 then eq(c, t[1 + 3 * (k - 1)] + 200, "cast " .. k .. " ten seconds after the one before") end
+        if k > 0 then eq(c, t[1 + 3 * (k - 1)] + 240, "cast " .. k .. " twelve seconds after the one before") end
       end
     end },
 
@@ -408,20 +434,13 @@ return {
       eq(back[1], halo[1] + 20, "20 ticks later")
     end },
 
-    { "the cloth tower: 700 health, Armor 10; each damaging spell gains 60% per rank", function()
+    { "the cloth tower: 800 health, Armor 20; every spell takes the default rank step", function()
       local c = ns.Content.sets.PRIEST
-      eq(c.tower.hp, 700, "health")
-      eq(c.tower.armor, 10, "Armor")
-      local dot = {}
-      for _, s in ipairs(c.statuses) do dot[s.id] = (s.power or 0) > 0 end
-      local n = 0
+      eq(c.tower.hp, 800, "health")
+      eq(c.tower.armor, 20, "Armor")
       for _, a in ipairs(c.abilities) do
-        if (a.power or 0) > 0 or (a.status and dot[a.status]) then
-          eq(a.rankBp, 6000, "rank step of " .. a.id)
-          n = n + 1
-        end
+        eq(a.rankBp, nil, "rank step of " .. a.id)
       end
-      eq(n, 21, "damaging abilities")
     end },
 
     { "Power Word: Shield holds 150; Weakened Soul locks it out 300 ticks, 220 with Soul Warding", function()
@@ -558,7 +577,7 @@ return {
       own(w, C_POWER_IN_LIGHT)
       own(w, C_POWER_IN_LIGHT)
       local _, _, _, c = fire(w, PENANCE_BOLT)
-      eq(c[s], 87, "Penance, three picks")
+      eq(c[s], math.floor(hitOf(PENANCE_BOLT) * 145 / 100), "Penance, three picks")
     end },
 
     { "Shadow Weaving: each Shadow hit adds a stack of +3% Shadow taken, 5 at most", function()
@@ -571,10 +590,11 @@ return {
         local _, _, _, d = fire(w, MIND_BLAST)
         dmg[i] = d[s]
       end
-      eq(dmg[1], 162, "no stack: 270% of U")
-      eq(dmg[2], 166, "one stack")
-      eq(dmg[6], 186, "five stacks")
-      eq(dmg[7], 186, "still five")
+      local blast = hitOf(MIND_BLAST)
+      eq(dmg[1], blast, "no stack")
+      eq(dmg[2], math.floor(blast * 103 / 100), "one stack")
+      eq(dmg[6], math.floor(blast * 115 / 100), "five stacks")
+      eq(dmg[7], dmg[6], "still five")
       eq(statusOf(w, s, ST_WEAVE), 5, "stacks")
     end },
 
@@ -604,7 +624,7 @@ return {
       local hp = w.ent.hp[w.towerSlot]
       local fired, first, _, dmg = fire(w, SW_DEATH)
       check(fired and first == s, "the low foe")
-      eq(dmg[s], 288, "480% of U")
+      eq(dmg[s], hitOf(SW_DEATH), "a rank-1 hit")
       eq(hp - w.ent.hp[w.towerSlot], max * 500 / BP, "it lived: 5%")
       w.ent.hp[s] = 100
       hp = w.ent.hp[w.towerSlot]
@@ -629,7 +649,7 @@ return {
       setHp(w, 5000)
       local before = w.ent.hp[w.towerSlot]
       fire(w, MIND_BLAST)
-      eq(w.ent.hp[w.towerSlot] - before, 16, "a tenth of 162")
+      eq(w.ent.hp[w.towerSlot] - before, math.floor(hitOf(MIND_BLAST) / 10), "a tenth of the hit")
       before = w.ent.hp[w.towerSlot]
       fire(w, SMITE)
       eq(w.ent.hp[w.towerSlot], before, "Holy damage heals nothing")
@@ -685,6 +705,295 @@ return {
         park(w, K.ARCHER, 40, 0)
         local t = firings(w, 300, case.id)
         check(#t > 0, "an archer's shot answered: " .. case.id)
+      end
+    end },
+
+    { "Divine Aegis drafted with a shield up bursts only that shield's absorb", function()
+      local w = aimRun()
+      own(w, C_PENANCE)
+      for _, p in ipairs({ { 10, 0 }, { -10, 0 }, { 0, 10 }, { 0, -10 } }) do park(w, K.SWARMER, p[1], p[2]) end
+      local ci = w.spec.counterIndex[AEGIS]
+      local most, shields, drafted, burst = 0, 0, false, 0
+      -- Shields absorb, break and run out without the card; the card comes
+      -- while the fourth holds.
+      run(w, 4000, function(kind, a, b, x, y, v)
+        if kind == "buff" and a == SHIELD and b == 1 then shields = shields + 1 end
+        if kind == "area" and b == AEGIS_BURST then burst = burst + 1 end
+      end, function(x)
+        if x.ctr.value[ci] > most then most = x.ctr.value[ci] end
+        if shields == 4 and not drafted and bufRow(x, SHIELD) > 0 then
+          drafted = true
+          own(x, C_AEGIS)
+        end
+        if burst > 0 then x.status = "done" end
+      end)
+      check(drafted, "four shields: " .. shields)
+      check(most <= 150, ("the store never holds more than one shield: %.0f"):format(most))
+      eq(burst, 1, "the card's first break bursts")
+    end },
+
+    { "Ultimate Penitence's shield starts Divine Aegis's store empty", function()
+      local w = aimRun({ 1 }, 1)
+      own(w, C_PENANCE)
+      own(w, C_AEGIS)
+      park(w, K.SWARMER, 30, 0)
+      run(w, 2)
+      local ci = w.spec.counterIndex[AEGIS]
+      w.buf.absorb[bufRow(w, SHIELD)] = 10
+      w.ctr.value[ci] = 140
+      check(Abil.ultimate(w, T.ownedRow(w, ULT_PENITENCE, w.towerSlot)), "the ultimate fires")
+      eq(w.ctr.value[ci], 0, "the store")
+      eq(w.buf.absorb[bufRow(w, SHIELD)], 150, "the shield")
+    end },
+
+    { "Inner Focus makes the Penance bolts it arms sure crits", function()
+      local w = aimRun(nil, nil, "PRIEST_CRIT")
+      own(w, C_PENANCE)
+      local s = park(w, K.SWARMER, 30, 0)
+      local bolt = hitOf(PENANCE_BOLT)
+      local crits, plain = 0, 0
+      for _ = 1, 40 do
+        local _, _, _, _, crit = fire(w, PENANCE_BOLT)
+        plain = plain + crit[s]
+      end
+      check(plain < 10, "without the card, bolts crit at the base chance: " .. plain)
+      own(w, C_INNER_FOCUS)
+      for _ = 1, 12 do
+        Buff.apply(w, w.spec.buffIndex[FOCUS_BUFF])
+        local _, _, _, dmg, crit = fire(w, PENANCE_BOLT)
+        crits = crits + crit[s]
+        eq(dmg[s], math.floor(bolt * 3 / 2), "a crit: 150% of a bolt")
+      end
+      eq(crits, 12, "every armed bolt crits")
+    end },
+
+    { "Shadowform: +15% Shadow and Smite damage, Shadow crits at x2", function()
+      local blast = hitOf(MIND_BLAST)
+      local formed = math.floor(blast * 115 / 100)
+      for _, case in ipairs({ { form = false, blast = math.floor(blast * 3 / 2), smite = 90 },
+        { form = true, blast = formed * 2, smite = math.floor(69 * 3 / 2) } }) do
+        local w = aimRun({ 11, 12 }, 11, "PRIEST_SURE")
+        own(w, C_MIND_BLAST)
+        if case.form then own(w, C_SHADOWFORM) end
+        local s = park(w, K.SWARMER, 30, 0)
+        local _, _, _, a, ca = fire(w, MIND_BLAST)
+        local _, _, _, b, cb = fire(w, SMITE)
+        check(ca[s] == 1 and cb[s] == 1, "both crit")
+        eq(a[s], case.blast, "Mind Blast crit, Shadowform " .. tostring(case.form))
+        eq(b[s], case.smite, "Smite crit, Shadowform " .. tostring(case.form))
+      end
+    end },
+
+    { "Blackout stuns on 4% of Shadow hits per pick", function()
+      local w = aimRun()
+      own(w, C_MIND_BLAST)
+      own(w, C_BLACKOUT)
+      local s = park(w, K.SWARMER, 30, 0)
+      local function stuns(n)
+        local out = 0
+        for _ = 1, n do
+          w.ent.hp[s] = w.ent.maxHp[s]
+          local _, _, _, _, _, shots = fire(w, MIND_BLAST)
+          out = out + (shots[BLACKOUT_STUN] or 0)
+        end
+        return out
+      end
+      local one = stuns(1000)
+      check(one >= 25 and one <= 55, "one pick, about 40 in 1000: " .. one)
+      own(w, C_BLACKOUT)
+      own(w, C_BLACKOUT)
+      local three = stuns(1000)
+      check(three >= 95 and three <= 145, "three picks, about 120 in 1000: " .. three)
+      local _, _, _, _, _, shots = fire(w, SMITE)
+      eq(shots[BLACKOUT_STUN] or 0, 0, "a Holy hit never stuns")
+    end },
+
+    { "Psychic Scream stuns at most 5 enemies within 20 for 4 s", function()
+      local w = aimRun({ 11, 12, 13, 14 }, 11)
+      own(w, C_SCREAM)
+      local pack = {}
+      for i = 1, 8 do pack[i] = park(w, K.SWARMER, 6 + i, 0) end
+      local out = park(w, K.SWARMER, -25, 0)
+      check(fire(w, SCREAM), "fires")
+      local held = 0
+      for i = 1, 8 do
+        if w.ent.stunUntil[pack[i]] >= w.tick + 80 then held = held + 1 end
+      end
+      eq(held, 5, "stunned")
+      check(w.ent.stunUntil[pack[1]] >= w.tick + 80 and w.ent.stunUntil[pack[8]] <= w.tick, "the nearest 5")
+      check(w.ent.stunUntil[out] <= w.tick, "beyond 20: untouched")
+    end },
+
+    { "Prayer of Mending's bolt hits 5 enemies for 115% each", function()
+      local w = aimRun({ 6, 7 }, 6)
+      own(w, C_MENDING)
+      local line = {}
+      for i = 1, 7 do line[i] = park(w, K.SWARMER, 15 * i, 0) end
+      local _, _, n, dmg = fire(w, MENDING_BOLT)
+      local hit = 0
+      for i = 1, 7 do
+        if n[line[i]] then
+          hit = hit + 1
+          eq(dmg[line[i]], 69, "115% of U")
+        end
+      end
+      eq(hit, 5, "enemies hit")
+    end },
+
+    { "Mind Sear's pulse slows by 50%, a boss by 25%", function()
+      local w = aimRun({ 11 }, 11)
+      own(w, C_MIND_FLAY)
+      local s, boss = park(w, K.SWARMER, 30, 0), park(w, K.BOSS, -30, 0)
+      Buff.apply(w, w.spec.buffIndex[SEAR_BUFF])
+      check(fire(w, SEAR_PULSE), "pulses")
+      eq(w.ent.slowBp[s], 5000, "the swarmer")
+      eq(w.ent.slowBp[boss], 2500, "the boss")
+      check(w.ent.slowUntil[s] >= w.tick + 25, "for 25 ticks")
+    end },
+
+    { "Power in Light raises Ultimate Penitence's volley on a marked target", function()
+      local w = aimRun({ 1 }, 1)
+      own(w, C_PENANCE)
+      own(w, C_PAIN)
+      own(w, C_POWER_IN_LIGHT)
+      local s = park(w, K.SWARMER, 30, 0)
+      local volley = hitOf(PENITENCE_VOLLEY)
+      Buff.apply(w, w.spec.buffIndex[PENITENCE_BUFF])
+      local _, _, _, a = fire(w, PENITENCE_VOLLEY)
+      fire(w, PAIN)
+      local _, _, _, b = fire(w, PENITENCE_VOLLEY)
+      eq(a[s], volley, "unmarked")
+      eq(b[s], math.floor(volley * 115 / 100), "marked: +15%")
+    end },
+
+    { "Early Demise gives Shadow Word: Death +30% crit chance", function()
+      for _, case in ipairs({ { demise = false, lo = 2, hi = 40 }, { demise = true, lo = 115, hi = 165 } }) do
+        local w = aimRun(nil, nil, "PRIEST_CRIT")
+        own(w, C_SW_DEATH)
+        if case.demise then own(w, C_EARLY_DEMISE) end
+        local s = park(w, K.SWARMER, 30, 0)
+        local crits = 0
+        for _ = 1, 400 do
+          w.ent.hp[s] = math.floor(w.ent.maxHp[s] * 15 / 100)
+          setHp(w, BP)
+          local _, _, _, _, crit = fire(w, SW_DEATH)
+          crits = crits + crit[s]
+        end
+        check(crits >= case.lo and crits <= case.hi,
+          ("crits in 400, Early Demise %s: %.0f"):format(tostring(case.demise), crits))
+      end
+    end },
+
+    { "every card and node face reads its numbers from the data", function()
+      local c = ns.Content.sets.PRIEST
+      local function find(list, id)
+        for _, e in ipairs(list) do
+          if e.id == id then return e end
+        end
+        error("no entry " .. id)
+      end
+      local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function node(id) return find(c.tree, id) end
+      local function ctr(id) return find(c.counters, id) end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      local function sec(t) return n(t / 20) end
+      -- A status's damage over its whole duration.
+      local function total(s) return pct(s.power * s.duration / s.period) end
+      local function trig(cardId, k) return card(cardId).triggers[k or 1] end
+      local function mod(cardId, k) return card(cardId).mods[k or 1].value end
+      local pain, burn, plague, star = st(ST_PAIN), st(ST_FIRE), st(ST_PLAGUE), st(ST_STAR)
+      local flash, weave = st(ST_FLASH), st(ST_WEAVE)
+      local soul = bf(WEAKENED_SOUL).duration
+      local soulCut = soul - math.floor(soul * (BP + mod(C_WARDING)) / BP)
+      local fury = BP - math.floor(BP * BP / (BP + mod(18530)) + 0.5)
+      local reach, pil, form = card(C_REACH).mods, card(C_POWER_IN_LIGHT).mods, card(C_SHADOWFORM).mods
+      for k = 2, 3 do eq(pil[k].value, pil[1].value, "Power in Light, row " .. k) end
+      eq(reach[2].value, reach[1].value, "Holy Reach's range and radius")
+      eq(form[3].value, form[1].value, "Shadowform's Smite and Shadow")
+      local bolts, flays = #card(C_PENANCE).triggers + 1, #card(C_MIND_FLAY).triggers + 1
+      eq(bf(FOCUS_BUFF).charges, bolts, "Inner Focus: a charge per bolt of a cast")
+      eq(ab(PENITENCE_VOLLEY).power, bolts * ab(PENANCE_BOLT).power, "a volley is a cast's bolts")
+      eq(ab(SEAR_PULSE).power, ab(MIND_FLAY).power, "a pulse is a Mind Flay tick")
+      local ult, sear = bf(PENITENCE_BUFF).duration, bf(SEAR_BUFF).duration
+      local longer, longerSear = ult * node(5).mods[1].value / BP, sear * node(15).mods[1].value / BP
+      local faces = {
+        CARD_585 = pct(ab(SMITE).power) .. "% Holy bolt every " .. sec(ab(SMITE).cd) .. " s",
+        CARD_402174 = n(bolts) .. " bolts of " .. pct(ab(PENANCE_BOLT).power) .. "% Holy, every "
+          .. sec(ab(PENANCE_BOLT).cd) .. " s",
+        CARD_589 = pct(pain.power) .. "% Shadow every " .. sec(pain.period) .. " s for " .. sec(pain.duration) .. " s",
+        CARD_1309969 = "+" .. pct(pil[1].value) .. "% Smite and Penance on marked foes",
+        CARD_1225132 = "+" .. pct(mod(1225132)) .. "% spell damage",
+        CARD_10797 = total(star) .. "% Arcane over " .. sec(star.duration) .. " s, farthest foe",
+        CARD_14751 = n(bf(FOCUS_BUFF).charges) .. " sure Penance crits per " .. n(ctr(INNER_FOCUS).cap) .. " casts",
+        CARD_431622 = "100% of absorb bursts within " .. n(ab(AEGIS_BURST).radius) .. " on break",
+        CARD_402000 = "-" .. sec(soulCut) .. " s Weakened Soul lockout",
+        CARD_18137 = pct(ab(SHADOWGUARD_ZAP).power) .. "% Shadow at attackers, " .. n(ctr(SHADOWGUARD).cap)
+          .. " charges",
+        CARD_13896 = pct(ab(FEEDBACK).power) .. "% Shadow to a caster, every " .. sec(ab(FEEDBACK).cd) .. " s",
+        CARD_10060 = "+" .. pct(bf(INFUSION_BUFF).mods[1].value) .. "% spell damage " .. sec(bf(INFUSION_BUFF).duration)
+          .. " s, every " .. sec(ab(POWER_INFUSION).cd) .. " s",
+        CARD_15237 = pct(ab(HOLY_NOVA).power) .. "% Holy within " .. n(ab(HOLY_NOVA).radius) .. ", heals "
+          .. ("%.1f"):format(trig(C_NOVA).a / 100) .. "%, every " .. sec(ab(HOLY_NOVA).cd) .. " s",
+        CARD_14914 = pct(ab(HOLY_FIRE).power) .. "% Holy plus " .. total(burn) .. "% burn, every "
+          .. sec(ab(HOLY_FIRE).cd) .. " s",
+        CARD_14909 = pct(trig(C_SEARING).chance) .. "% of Fire ticks cast a free Nova",
+        CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. sec(ab(CHASTISE).stunTicks) .. " s stun; Smite: -"
+          .. sec(trig(C_CHASTISE).b) .. " s",
+        CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, +" .. pct(flash.takenBp) .. "% Holy taken on "
+          .. n(ab(FLASH).cap),
+        CARD_27789 = "+" .. pct(reach[1].value) .. "% range and radius; Nova hits Fire foes",
+        CARD_14889 = "+" .. pct(mod(14889)) .. "% Holy crit chance",
+        CARD_18530 = "-" .. pct(fury) .. "% Smite and Holy Fire cooldown",
+        CARD_401859 = pct(ab(MENDING_BOLT).power) .. "% Holy, " .. n(ab(MENDING_BOLT).jumps) .. " targets, when hit, "
+          .. sec(trig(C_MENDING).icd) .. " s",
+        CARD_431664 = "1 Smite reset per Holy crit, at most " .. n(20 / trig(431664).icd) .. "/s",
+        CARD_15407 = n(flays) .. " ticks of " .. pct(ab(MIND_FLAY).power) .. "% Shadow, " .. pct(ab(MIND_FLAY).slowBp)
+          .. "% slow",
+        CARD_1225139 = "+" .. pct(mod(1225139)) .. "% Mind Flay damage",
+        CARD_2944 = total(plague) .. "% Shadow over " .. sec(plague.duration) .. " s, every " .. sec(ab(PLAGUE).cd)
+          .. " s",
+        CARD_1309950 = n(trig(C_CONTAGION).b) .. " jumps of the Plague on death",
+        CARD_15257 = "+" .. pct(weave.takenBp) .. "% Shadow taken per stack, max " .. n(weave.stackCap),
+        CARD_8092 = pct(ab(MIND_BLAST).power) .. "% Shadow, every " .. sec(ab(MIND_BLAST).cd) .. " s",
+        CARD_1309595 = pct(ab(SW_DEATH).power) .. "% Shadow to a foe under " .. pct(c.rules.lowHpBp) .. "%, every "
+          .. sec(ab(SW_DEATH).cd) .. " s",
+        CARD_1310076 = "+" .. pct(mod(C_EARLY_DEMISE)) .. "% Shadow Word: Death crit chance",
+        CARD_17322 = "+" .. pct(mod(17322)) .. "% Shadow spell range",
+        CARD_15326 = pct(trig(C_BLACKOUT).chance) .. "% of Shadow hits stun " .. sec(ab(BLACKOUT_STUN).stunTicks) .. " s",
+        CARD_15286 = pct(mod(C_EMBRACE)) .. "% of Shadow damage heals the tower",
+        CARD_15473 = "+" .. pct(form[1].value) .. "% Shadow and Smite, " .. n((15000 + form[2].value) / BP)
+          .. "x Shadow crits",
+        CARD_605 = sec(ab(DOMINATE).stunTicks) .. " s stun, healthiest non-boss, every " .. sec(ab(DOMINATE).cd) .. " s",
+        CARD_8122 = sec(ab(SCREAM).stunTicks) .. " s stun on " .. n(ab(SCREAM).cap) .. " foes within "
+          .. n(ab(SCREAM).radius) .. ", every " .. sec(ab(SCREAM).cd) .. " s",
+        NODE_PRIEST_1_FACE = "Ultimate: a full Power Word: Shield, then for " .. sec(ult) .. " s a volley of "
+          .. n(bolts) .. " Penance bolts hits every enemy each second (bosses 25%).",
+        NODE_PRIEST_3_FACE = "While Power Word: Shield holds, each melee hit on the tower answers with "
+          .. pct(ab(REFLECTION).power) .. "% Holy at the attacker.",
+        NODE_PRIEST_4_FACE = "The draft can offer Power Infusion: +" .. pct(bf(INFUSION_BUFF).mods[1].value)
+          .. "% spell damage for " .. sec(bf(INFUSION_BUFF).duration) .. " s, every " .. sec(ab(POWER_INFUSION).cd)
+          .. " s.",
+        NODE_PRIEST_5_FACE = "Ultimate Penitence lasts " .. sec(longer) .. " s longer: " .. sec(longer)
+          .. " more volleys.",
+        NODE_PRIEST_6_FACE = "Ultimate: one hit on every enemy for " .. n(ab(ULT_HALO).power / ab(HOLY_NOVA).power)
+          .. " Holy Novas (bosses 25%), and Holy Fire's burn on all but a boss.",
+        NODE_PRIEST_11_FACE = "Ultimate: for " .. sec(sear) .. " s, every enemy takes a Mind Flay tick each second"
+          .. " and is slowed " .. pct(ab(SEAR_PULSE).slowBp) .. "% (bosses 25%).",
+        NODE_PRIEST_13_FACE = "The draft can offer Mind Control: the strongest enemy but a boss is held "
+          .. sec(ab(DOMINATE).stunTicks) .. " s.",
+        NODE_PRIEST_14_FACE = "The draft can offer Psychic Scream: up to " .. n(ab(SCREAM).cap)
+          .. " enemies near the tower are stunned " .. sec(ab(SCREAM).stunTicks) .. " s.",
+        NODE_PRIEST_15_FACE = "Mind Sear lasts " .. sec(longerSear) .. " s longer: " .. sec(longerSear)
+          .. " more pulses.",
+      }
+      local keys = T.localeKeys()
+      for _, k in ipairs(T.sortedKeysAny(faces)) do
+        local key = k:match("^CARD_") and k .. "_FACE" or k
+        eq(keys[key] and keys[key].text, faces[k], key)
       end
     end },
 
