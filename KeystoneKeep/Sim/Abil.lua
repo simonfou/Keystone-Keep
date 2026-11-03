@@ -422,27 +422,33 @@ end
 -- its first target, spends buff charges and its cost, and drains the
 -- trigger queue, so gains the firing causes come after its spend. A row
 -- whose owner died does nothing, and so does one whose gates fail or
--- that cannot pay, as with no target. Returns true if it fired, then its
--- first target (0 for none, an area, a field or a buff).
-function Abil.fireAt(world, r, tgt, power, echo, depth)
+-- that cannot pay, as with no target. A free firing (free 1: a cleave,
+-- the same swing on a second target) keeps its gates but pays no cost,
+-- spends no points above it and no buff charge. Returns true if it
+-- fired, then its first target (0 for none, an area, a field or a buff).
+function Abil.fireAt(world, r, tgt, power, echo, depth, free)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
   local o = abl.owner[r]
   local ent = world.ent
   if not ent.alive[o] or ent.id[o] ~= abl.ownerId[r] then return false, 0 end
   if as.gated == 1 and not gatesPass(world, as, ent.x[o], ent.y[o]) then return false, 0 end
+  local cache = world.cache
   local spent = 0
   if as.ctr > 0 then
-    spent = costOf(world, as)
-    if spent < 0 then return false, 0 end
+    if free == 1 then
+      cache.spent, cache.over = 0, 0
+    else
+      spent = costOf(world, as)
+      if spent < 0 then return false, 0 end
+    end
   end
-  local cache = world.cache
   cache.echo = echo
   cache.depth = depth
   local fired, first = FIRE[as.act](world, r, as, o, ent.x[o], ent.y[o], tgt, power)
   if fired then
     Trigger.emit(world, Defs.ON_CAST, r, 0, first, 0)
-    Buff.consume(world, as.tags)
+    if free ~= 1 then Buff.consume(world, as.tags) end
     if spent > 0 then Buff.spend(world, as.ctr, spent) end
   end
   cache.echo = 0
@@ -518,8 +524,9 @@ end
 -- one only once its own row is ready, and then as a ready row of its own,
 -- adding its own cooldown, so the pair keeps one tempo. A firing on an
 -- ultimate buff's cooldown override whose first target is a boss gives
--- the row back what the override cut, unless the firing reset the row: a
--- boss sees the ability at its own pace. A lane member waits while the
+-- the row back what the override cut, unless the firing made the row
+-- ready (a reset); a cut the firing caused still counts: a boss sees the
+-- ability at its own pace. A lane member waits while the
 -- lane is closed, its fallback with it; its firing, or its fallback's,
 -- closes the lane: for the fallback's own busy time when the fallback is
 -- a lane member itself (it closes the lane as it fires), else for the
@@ -554,8 +561,8 @@ local function fireReady(world, r, as, a)
     acc[r] = a
     return false, 0
   end
-  if ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
-    acc[r] = set + (as.cd - cd) * BP
+  if ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] > 0 then
+    acc[r] = acc[r] + (as.cd - cd) * BP
   end
   if as.lane == 1 and by > 0 then closeLane(world, by, as.busy, id, tgt) end
   return fired, first

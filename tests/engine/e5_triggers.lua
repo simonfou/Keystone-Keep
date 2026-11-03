@@ -389,10 +389,9 @@ test("cut: one ability's row, with a counter that caps the cuts", function()
   eq(w.abl.acc[r], (500 - 20 - 3) * BP, "no cut at the cap")
   w.ctr.value[2] = 0
   w.abl.acc[r] = 0
-  w.ent.x[w.ent.order[2]] = 90 * 256
-  w.grid.stale = true
-  press(w, 1)
-  eq(w.abl.acc[r], 0, "a ready row is untouched")
+  local fired = press(w, 1)
+  eq(table.concat(fired, ","), "1,2", "the button, then the ready row")
+  eq(w.abl.acc[r], 1000 * BP, "a ready row is not cut: it fires with its whole cooldown")
   eq(w.ctr.value[2], 0, "and nothing is counted")
 end)
 
@@ -639,6 +638,305 @@ test("chance: a card's chance modifier raises a 15% proc to 25%, and a buff's co
 end)
 
 ---------------------------------------------------------------------------
+-- Free cleaves, depth, ranks and the rows a reset sees
+
+-- Row 1 costs 4 of counter 2 and spends up to 8, at +25% of U per point
+-- above 4, and spends a charge of buff 1 as it fires; its hits cleave at
+-- full power.
+sets.TRG_CLEAVE_FREE = (function()
+  local c = base({ button(1, { power = 10000, tags = D.TAG_SPELL + LOCAL, ctr = 2, cost = 4, costMax = 8,
+    perPoint = 2500 }) })
+  c.counters[2].cap = 100
+  c.buffs = { { id = 1, duration = 1000, charges = 3, consumeTag = LOCAL } }
+  c.tower.triggers = { { on = D.ON_HIT, ability = 1, noEcho = 1, effect = D.EFF_CLEAVE, b = 10, c = 10000 } }
+  return c
+end)()
+
+test("cleave: the second target costs nothing, spends no buff charge and adds no points above the cost", function()
+  local w = run("TRG_CLEAVE_FREE")
+  local a, b = park(w, GRUNT, 30, 0), park(w, GRUNT, 36, 0)
+  Sim.Buff.apply(w, 1)
+  w.ctr.value[2] = 10
+  local _, hits = press(w, 1)
+  eq(damageTo(hits, a, w), 200, "the swing spends 8: 4 points above the cost")
+  eq(damageTo(hits, b, w), 100, "the cleave at the base power")
+  eq(w.ctr.value[2], 2, "the swing's spend alone")
+  eq(w.buf.charges[1], 2, "one charge, for the swing")
+  w.ctr.value[2] = 4
+  _, hits = press(w, 1)
+  eq(damageTo(hits, b, w), 100, "a swing that spends all it has still cleaves")
+  eq(w.ctr.value[2], 0, "and pays once")
+  eq(w.buf.charges[1], 1, "one charge again")
+  _, hits = press(w, 1)
+  eq(#hits, 0, "short of the cost: no swing, no cleave")
+end)
+
+-- Row 1 (cd 100, tagged LOCAL) under an ultimate's override to 20, at a
+-- boss; its hit cuts its own row by 1 tick, or resets it.
+local function bossRefund(effect)
+  local c = base({ strike(1, 100, { tags = D.TAG_SPELL + LOCAL, power = 100 }) })
+  c.enemies[2] = { kind = 3, hp = 1000000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0,
+    flags = D.FLAG_BOSS }
+  c.waves = { { at = 100000, groups = { { enemy = 2, count = 1, every = 1, delay = 0 },
+    { enemy = 3, count = 1, every = 1, delay = 0 } } } }
+  c.buffs = { { id = 1, duration = 5000, ultimate = 1, cdTo = 20, cdTag = LOCAL } }
+  if effect then c.tower.triggers = { effect } end
+  return c
+end
+sets.TRG_ULT_BOSS = bossRefund()
+sets.TRG_ULT_BOSS_CUT = bossRefund({ on = D.ON_HIT, ability = 1, effect = D.EFF_CUT, a = 1, b = 1 })
+sets.TRG_ULT_BOSS_RESET = bossRefund({ on = D.ON_HIT, ability = 1, effect = D.EFF_RESET })
+
+test("cut: a cut of the firing row at a boss keeps the ultimate's refund, less the cut", function()
+  local function acc(set)
+    local w = run(set)
+    park(w, 2, 30, 0)
+    Sim.Buff.apply(w, 1)
+    local r = rowOf(w, 1)
+    w.abl.acc[r] = 0
+    step(w)
+    return w.abl.acc[r]
+  end
+  eq(acc("TRG_ULT_BOSS"), 100 * BP, "the boss sees the whole cooldown")
+  eq(acc("TRG_ULT_BOSS_CUT"), 99 * BP, "less the 1-tick cut")
+  eq(acc("TRG_ULT_BOSS_RESET"), 0, "a reset still gives nothing back")
+end)
+
+-- Button 1 fires Extra 2, which fires Extra 3, which fires Extra 4, all
+-- on its target; the one that kills is set per run. A death counts in
+-- counter 1 (quiet) and fires a target-centred area (not quiet); a kill
+-- counts in counter 2.
+local function deathDepth(depth)
+  local ab = { button(1, { power = 100 }) }
+  for i = 2, 4 do ab[i] = strike(i, 1, { passive = 1, power = 100 }) end
+  ab[depth + 1].power = 100000
+  ab[5] = { id = 5, act = D.ACT_AREA, passive = 1, origin = D.ORIGIN_TARGET, radius = 10, school = D.FIRE,
+    power = 5000, cd = 1 }
+  local c = base(ab)
+  c.tower.triggers = {
+    { on = D.ON_HIT, ability = 1, effect = D.EFF_EXTRA, a = 2, b = 1, c = 10000 },
+    { on = D.ON_HIT, ability = 2, effect = D.EFF_EXTRA, a = 3, b = 1, c = 10000 },
+    { on = D.ON_HIT, ability = 3, effect = D.EFF_EXTRA, a = 4, b = 1, c = 10000 },
+    { on = D.ON_DEATH, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { on = D.ON_DEATH, effect = D.EFF_EXTRA, a = 5, b = 1, c = 10000 },
+    { on = D.ON_KILL, effect = D.EFF_COUNTER, a = 2, b = 1 },
+  }
+  return c
+end
+for d = 2, 3 do sets["TRG_DEPTH_" .. d] = deathDepth(d) end
+
+test("death: a death at the depth limit still queues the death triggers that fire nothing", function()
+  local function go(d)
+    local w = run("TRG_DEPTH_" .. d)
+    local s = idle(w, park(w, GRUNT, 30, 0, 1000))
+    local near = idle(w, park(w, GRUNT, 36, 0))
+    local _, hits = press(w, 1)
+    check(not w.ent.alive[s], "depth " .. d .. ": the kill")
+    return w.ctr.value[1], w.ctr.value[2], damageTo(hits, near, w)
+  end
+  local deaths, kills, burst = go(2)
+  eq(deaths .. "," .. kills, "1,1", "below the limit: the death and the kill")
+  eq(burst, 50, "and the death's area")
+  deaths, kills, burst = go(3)
+  eq(deaths, 1, "at the limit: the death still counts")
+  eq(kills, 0, "a kill trigger does not")
+  eq(burst, 0, "nor a death trigger that fires an ability")
+end)
+
+test("reflect: a death it causes queues its triggers at the reflect's depth", function()
+  local w = run("TRG_REFLECT")
+  local s = park(w, GRUNT, 10, 0, 10)
+  local seen = {}
+  local emit = Trigger.emit
+  Trigger.emit = function(world, on, row, p, tgt, amount)
+    if on == D.ON_DEATH then seen[#seen + 1] = world.cache.depth end
+    return emit(world, on, row, p, tgt, amount)
+  end
+  local ok, err = pcall(function() for _ = 1, 20 do step(w) end end)
+  Trigger.emit = emit
+  check(ok, tostring(err))
+  check(not w.ent.alive[s], "the reflect killed")
+  eq(table.concat(seen, ","), "1", "one death, at the hit taken's trigger depth")
+end)
+
+-- A death of an enemy carrying status 1 summons a pet and gives buff 1.
+sets.TRG_DEATH_ACTS = (function()
+  local c = base({ button(1, { power = 10000 }),
+    { id = 2, act = D.ACT_SUMMON, passive = 1, cd = 1, school = D.NATURE, pet = 201, count = 1, petCap = 1 },
+    { id = 3, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.NATURE, buff = 1 } })
+  c.pets = { { id = 201, kind = 30, hp = 100, speed = 1, reach = 10 } }
+  c.buffs = { { id = 1, duration = 50 } }
+  c.tower.triggers = {
+    { on = D.ON_DEATH, status = 1, effect = D.EFF_EXTRA, a = 2, b = 1, c = 10000 },
+    { on = D.ON_DEATH, status = 1, effect = D.EFF_EXTRA, a = 3, b = 1, c = 10000 },
+  }
+  return c
+end)()
+
+test("death: an Extra may summon or give a buff, which aim at no enemy", function()
+  local w = run("TRG_DEATH_ACTS")
+  local dead = park(w, GRUNT, 30, 0, 50)
+  idle(w, park(w, GRUNT, 0, 40))
+  Effect.applyStatus(w, dead, 1, 1, 100)
+  local pets = 0
+  for i = 1, w.ent.count do if w.ent.alive[i] and w.ent.kind[i] == 30 then pets = pets + 1 end end
+  eq(pets, 0, "no pet yet")
+  press(w, 1)
+  check(not w.ent.alive[dead], "died")
+  for i = 1, w.ent.count do if w.ent.alive[i] and w.ent.kind[i] == 30 then pets = pets + 1 end end
+  eq(pets, 1, "the death summoned the pet")
+  check(Sim.Buff.active(w, 1), "and gave the buff")
+end)
+
+-- A spread from a dead enemy: a boss beside it lacks the status too.
+sets.TRG_SPREAD_BOSS = (function()
+  local c = T.deepCopy(sets.TRG_SPREAD)
+  c.enemies[2] = { kind = 3, hp = 1000000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0,
+    flags = D.FLAG_BOSS }
+  c.waves = { { at = 100000, groups = { { enemy = 2, count = 1, every = 1, delay = 0 },
+    { enemy = 3, count = 1, every = 1, delay = 0 } } } }
+  return c
+end)()
+
+test("death: a spread never lands on a boss", function()
+  local w = run("TRG_SPREAD_BOSS")
+  local dead = park(w, GRUNT, 30, 0, 50)
+  local boss = park(w, 2, 33, 0)
+  local n2, n3 = park(w, GRUNT, 38, 0), park(w, GRUNT, 42, 0)
+  Effect.applyStatus(w, dead, 1, 500, 200)
+  press(w, 1)
+  check(not w.ent.alive[dead], "the carrier died")
+  local function has(s)
+    local SLOTS = World.STATUS_SLOTS
+    for k = (s - 1) * SLOTS + 1, s * SLOTS do
+      if w.st.spec[k] == 1 then return true end
+    end
+    return false
+  end
+  check(not has(boss), "the nearest, a boss, is passed over")
+  check(has(n2) and has(n3), "the next two get it")
+end)
+
+-- Row 1 (rank 2) puts status 3 on what it hits at its own rank; buff 1
+-- lifts spells to rank 4. Ward 601's row 11 ranks a status of its own,
+-- which the tower's hits put through trigger b; button 2's names an
+-- ability nobody owns.
+sets.TRG_STATUS_RANK = (function()
+  local c = base({ button(1, { power = 0, rankBp = 10000 }), button(2, { power = 0 }),
+    strike(11, 1, { passive = 1, power = 0, notOnTower = true }), strike(12, 1, { passive = 1, notOnTower = true }) })
+  c.statuses[3] = { id = 3, duration = 50, period = 10, power = 1000, rankBp = 10000, school = D.FIRE }
+  c.buffs = { { id = 1, duration = 1000, rankTo = 4, rankTag = D.TAG_SPELL } }
+  c.tower.totems = { 601 }
+  c.wards = { { id = 601, kind = 801, hpBp = 1000, elem = D.EARTH, abilities = { 11 } } }
+  c.tower.triggers = {
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_STATUS, a = 3 },
+    { on = D.ON_CAST, ability = 2, effect = D.EFF_STATUS, a = 3, b = 11 },
+    { on = D.ON_CAST, ability = 2, effect = D.EFF_STATUS, a = 1, b = 12 },
+  }
+  return c
+end)()
+
+test("status: a trigger's status takes a rank boost, and with b another ability's rank", function()
+  local w = run("TRG_STATUS_RANK")
+  local s = idle(w, park(w, GRUNT, 30, 0))
+  step(w)
+  local function entry(x, p)
+    local SLOTS = World.STATUS_SLOTS
+    for k = (x - 1) * SLOTS + 1, x * SLOTS do
+      if w.st.spec[k] == p then return w.st.value[k] end
+    end
+  end
+  w.abl.rank[rowOf(w, 1)] = 2
+  press(w, 1)
+  eq(entry(s, 3), 20, "the causing row's rank 2")
+  Sim.Buff.apply(w, 1)
+  press(w, 1)
+  eq(entry(s, 3), 40, "rank 4 under the rank boost")
+  w.buf.endAt[1] = w.tick
+  step(w)
+  check(not Sim.Buff.active(w, 1), "the boost ended")
+  w.abl.rank[T.ownedRow(w, 11, w.elem.slot[D.EARTH])] = 3
+  press(w, 2)
+  eq(entry(s, 3), 30, "b: the ward row's rank 3, not the button's 1")
+  check(entry(s, 1) == nil, "b names an ability nobody owns: nothing")
+end)
+
+-- Button 1 resets by mode 1 and button 2 by mode 2 among rows tagged
+-- LOCAL; button 3 cuts them all by 50. Row 4 is the tower's, row 11 the
+-- Earth slot ward's, row 12 a pet's.
+sets.TRG_RESET_SIDE = (function()
+  local tagged = D.TAG_SPELL + LOCAL
+  local c = base({ button(1), button(2), button(3),
+    strike(4, 300, { tags = tagged, delay = 100000 }),
+    { id = 5, act = D.ACT_SUMMON, cd = 100000, school = D.NATURE, pet = 201, count = 1, petCap = 1 },
+    strike(11, 900, { tags = tagged, delay = 100000, notOnTower = true }),
+    strike(12, 5000, { tags = tagged, delay = 100000, notOnTower = true }) })
+  c.pets = { { id = 201, kind = 30, hp = 100, speed = 1, reach = 10, abilities = { 12 } } }
+  c.tower.totems = { 601 }
+  c.wards = { { id = 601, kind = 801, hpBp = 1000, elem = D.EARTH, abilities = { 11 } } }
+  c.tower.triggers = {
+    { on = D.ON_CAST, ability = 1, effect = D.EFF_RESET, b = 1, c = LOCAL },
+    { on = D.ON_CAST, ability = 2, effect = D.EFF_RESET, b = 2, c = LOCAL },
+    { on = D.ON_CAST, ability = 3, effect = D.EFF_CUT, b = 50, c = LOCAL },
+  }
+  return c
+end)()
+
+test("reset: the modes pick among the tower's and its element wards' rows, not a pet's; a cut reaches all", function()
+  local w = run("TRG_RESET_SIDE")
+  idle(w, park(w, GRUNT, 30, 0))
+  step(w)
+  local pet = 0
+  for i = 1, w.ent.count do if w.ent.alive[i] and w.ent.kind[i] == 30 then pet = i end end
+  check(pet > 0, "the pet stands")
+  local r4, r11, r12 = rowOf(w, 4), T.ownedRow(w, 11, w.elem.slot[D.EARTH]), T.ownedRow(w, 12, pet)
+  check(r11 > 0 and r12 > 0, "the ward's and the pet's rows")
+  local function set(a4, a11, a12)
+    w.abl.acc[r4], w.abl.acc[r11], w.abl.acc[r12] = a4 * BP, a11 * BP, a12 * BP
+  end
+  set(100, 800, 2000)
+  press(w, 1)
+  eq(w.abl.acc[r11], 900 * BP, "mode 1: the slot ward's row, the most left, reset and fired")
+  eq(w.abl.acc[r12], 1999 * BP, "a pet's row is no candidate")
+  eq(w.abl.acc[r4], 99 * BP, "the tower's row keeps its cooldown")
+  set(100, 800, 2000)
+  press(w, 2)
+  eq(w.abl.acc[r11], 900 * BP, "mode 2: the slot ward's row, the longest base cooldown")
+  eq(w.abl.acc[r12], 1999 * BP, "a pet's row is no candidate")
+  set(100, 800, 2000)
+  press(w, 3)
+  eq(w.abl.acc[r4] .. "," .. w.abl.acc[r11] .. "," .. w.abl.acc[r12],
+    (49 * BP) .. "," .. (749 * BP) .. "," .. (1949 * BP), "a tag cut reaches the tower's, the ward's and the pet's rows")
+end)
+
+-- A trigger listens to MELEE casts and reads its chance by POISON; a
+-- death trigger reads it by POISON as well.
+sets.TRG_CHANCE_TAG = (function()
+  local MELEE, POISON = LOCAL, 2 * LOCAL
+  local c = base({ strike(1, 1, { tags = D.TAG_SPELL + MELEE, power = 0 }) })
+  c.tower.triggers = {
+    { on = D.ON_CAST, tag = MELEE, chanceTag = POISON, chance = 3000, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { on = D.ON_CAST, tag = MELEE, chance = 500, effect = D.EFF_COUNTER, a = 2, b = 1 },
+    { on = D.ON_DEATH, chanceTag = POISON, chance = 1000, effect = D.EFF_COUNTER, a = 2, b = 1 },
+  }
+  c.cards = {
+    { id = 9101, kind = D.CARD_STAT, icon = 1, mods = { { stat = D.M_CHANCE, tag = POISON, value = 3300 } } },
+    { id = 9102, kind = D.CARD_STAT, icon = 1, mods = { { stat = D.M_CHANCE, tag = MELEE, value = 1000 } } },
+  }
+  return c
+end)()
+
+test("chance: a trigger's chance tag, apart from its tag filter, takes the chance modifiers", function()
+  local w = run("TRG_CHANCE_TAG")
+  local ch = w.cache.chance
+  eq(ch[1] .. "," .. ch[2] .. "," .. ch[3], "3000,500,1000", "base chances")
+  T.own(w, 9101)
+  eq(ch[1] .. "," .. ch[2] .. "," .. ch[3], "6300,500,4300", "POISON lifts the chance-tagged ones, the death's too")
+  T.own(w, 9102)
+  eq(ch[1] .. "," .. ch[2] .. "," .. ch[3], "6300,1500,4300", "MELEE lifts only the one that reads its tag filter")
+end)
+
+---------------------------------------------------------------------------
 -- Replays, restores and allocation
 
 -- The fixture's waves with every new event and effect: deaths spread a
@@ -749,13 +1047,33 @@ test("triggers: compile checks for the death event and the new effects", functio
   rejects(trig({ on = DEATH, effect = D.EFF_CLEAVE, b = 1, c = 1 }), "this event has no ability to repeat")
   rejects(trig({ on = DEATH, school = D.FIRE, effect = D.EFF_HEAL, a = 1 }), "a school filter needs an ability or a status")
   rejects(trig({ on = DEATH, effect = D.EFF_EXTRA, a = 1, b = 1, c = 1 }),
-    "a death fires only an area centred on the enemy")
+    "a death fires only an area centred on the enemy, a summon or a buff")
   accepts({ on = DEATH, effect = D.EFF_EXTRA, a = 2, b = 1, c = 10000 }, "a death's area at the enemy")
+  local function acts(c)
+    c.abilities[5] = { id = 5, act = D.ACT_SUMMON, cd = 100, school = D.NATURE, pet = 201, count = 1, petCap = 1 }
+    c.abilities[6] = { id = 6, act = D.ACT_BUFF, cd = 100, school = D.NATURE, buff = 1 }
+    c.pets = { { id = 201, kind = 30, hp = 100, speed = 1, reach = 10 } }
+    c.tower.abilities[#c.tower.abilities + 1] = 5
+    c.tower.abilities[#c.tower.abilities + 1] = 6
+  end
+  accepts({ on = DEATH, effect = D.EFF_EXTRA, a = 5, b = 1, c = 10000 }, "a death's summon", acts)
+  accepts({ on = DEATH, effect = D.EFF_EXTRA, a = 6, b = 1, c = 10000 }, "a death's buff", acts)
   rejects(trig({ on = DEATH, effect = D.EFF_ZAP, a = 1, b = 3 }), "a zap needs an enemy target")
   rejects(trig({ on = DEATH, effect = D.EFF_STATUS, a = 1 }), "this effect needs a live enemy target")
   rejects(trig({ on = DEATH, effect = D.EFF_LATER_AT, a = 3, b = 1, c = 1 }), "this effect needs a live enemy target")
   accepts({ on = DEATH, status = 1, mark = 1, effect = D.EFF_CLEAVE, a = 3, b = 10, c = 10000 }, "a death's cleave")
   rejects(trig({ on = D.ON_HIT, status = 1, effect = D.EFF_HEAL, a = 1 }), "a status filter needs a tick or a death")
+  -- A cast aimed at nobody (here an area's) has no enemy for the effects
+  -- that need one.
+  for _, t in ipairs({ { effect = D.EFF_STATUS, a = 1 }, { effect = D.EFF_LATER_AT, a = 3, b = 1, c = 1 },
+    { effect = D.EFF_CLEAVE, a = 3, b = 1, c = 1 }, { effect = D.EFF_ZAP, a = 1, b = 3 } }) do
+    t.on, t.ability = D.ON_CAST, 2
+    rejects(trig(t), "this effect needs a cast with a target")
+    t.ability = 1
+    accepts(t, "effect " .. t.effect .. " on a strike's cast")
+  end
+  rejects(trig({ on = D.ON_CAST, ability = 2, mark = 1, effect = D.EFF_STATUS, a = 1 }),
+    "a mark filter needs a cast with a target")
   -- Spread.
   rejects(trig({ on = D.ON_KILL, effect = D.EFF_SPREAD, a = 1, b = 1, c = 10 }), "only a death spreads a status")
   rejects(trig({ on = DEATH, effect = D.EFF_SPREAD, b = 1, c = 10 }), "a spread needs a status")
@@ -789,6 +1107,8 @@ test("triggers: compile checks for the death event and the new effects", functio
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_CLEAVE, a = 3, b = 1, c = 1 }), "a cleave needs an enemy target")
   rejects(trig({ on = D.ON_EXPIRE, effect = D.EFF_CLEAVE, a = 3, b = 1, c = 1 }), "a cleave needs an enemy target")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_STATUS }), "a status effect needs a status")
+  rejects(trig({ on = D.ON_HIT, effect = D.EFF_STATUS, a = 1, b = 99 }), "content names an unknown ability")
+  accepts({ on = D.ON_HIT_TAKEN, effect = D.EFF_STATUS, a = 1, b = 3 }, "a status ranked by another ability's row")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_STATUS, a = 1 }), "this effect needs a live enemy target")
   accepts({ on = D.ON_HIT_TAKEN, effect = D.EFF_STATUS, a = 1 }, "a hit taken's status on the attacker")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_LATER_AT, b = 1, c = 1 }), "a later firing needs an ability")
@@ -804,8 +1124,8 @@ test("triggers: compile checks for the death event and the new effects", functio
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_REFLECT, b = 1 }), "only a hit taken reflects")
   rejects(trig({ on = D.ON_HIT, effect = 16, b = 1 }), "content names an unknown effect")
   -- Chance modifiers.
-  local function mod(m)
-    return trig({ on = D.ON_HIT, effect = D.EFF_HEAL, a = 1 }, function(c) c.tower.mods[2] = m end)
+  local function mod(m, t)
+    return trig(t or { on = D.ON_HIT, tag = LOCAL, effect = D.EFF_HEAL, a = 1 }, function(c) c.tower.mods[2] = m end)
   end
   rejects(mod({ stat = D.M_CHANCE, value = 100 }), "a chance modifier needs a tag and no school")
   rejects(mod({ stat = D.M_CHANCE, tag = LOCAL, school = D.FIRE, value = 100 }),
@@ -815,4 +1135,14 @@ test("triggers: compile checks for the death event and the new effects", functio
   for stat = 15, 18 do rejects(mod({ stat = stat, value = 1 }), "content names an unknown modifier stat") end
   rejects(mod({ stat = 20, value = 1 }), "content field stat out of range")
   check(pcall(Sim.compile, mod({ stat = D.M_CHANCE, tag = LOCAL, value = -100 })), "a negative chance modifier")
+  -- It must reach a trigger by its chance tag: the tag filter's, or the
+  -- trigger's own chance tag, which a rowless event may take too.
+  rejects(mod({ stat = D.M_CHANCE, tag = 2 * LOCAL, value = 100 }), "a chance modifier matches no trigger")
+  rejects(mod({ stat = D.M_CHANCE, tag = 2 * LOCAL, value = 100 },
+    { on = D.ON_HIT, tag = 2 * LOCAL, chanceTag = LOCAL, effect = D.EFF_HEAL, a = 1 }),
+    "a chance modifier matches no trigger")
+  accepts({ on = DEATH, chanceTag = 2 * LOCAL, chance = 100, effect = D.EFF_HEAL, a = 1 }, "a death's chance tag",
+    function(c) c.tower.mods[2] = { stat = D.M_CHANCE, tag = 2 * LOCAL, value = 100 } end)
+  rejects(trig({ on = D.ON_HIT, chanceTag = 3, effect = D.EFF_HEAL, a = 1 }),
+    "a trigger chance tag must be a single bit")
 end)

@@ -110,13 +110,14 @@ with its options, then its own tests:
   cards of a group), takes each slot's cards in turn (the starting one
   included), uses its ultimate and placeable;
   every ability fires, every status, buff and counter is reached, no
-  presentation event and no trigger queue entry is dropped (a field kill
-  whose per-hit or death triggers overflow the 2048 entries fails here),
-  and the status evictions are reported;
+  presentation event and no trigger queue entry is dropped, and the
+  status evictions are reported;
 - **determinism**, per ultimate: the same seed gives the same run, and a
   snapshot at many ticks restores to the same run;
 - **zero allocation** and the **tick time** with every card at 500
-  entities, against the Shaman's (at most 3 times);
+  entities, against the Shaman's (at most 3 times), with no trigger
+  queue entry dropped there either (a field kill whose per-hit or death
+  triggers overflow the 2048 entries fails here);
 - **the gate**: an always-Skip run loses and a greedy one wins at
   keystone 1;
 - **the tree**: every node's ability fires in a run that owns the tree.
@@ -314,23 +315,33 @@ What the engine reads, from [effects.md](effects.md#deaths):
 
 - **Deaths.** `ON_DEATH` hears every enemy death; its `status` filter
   names a status the dead enemy carried. From where it fell: a Spread
-  (`EFF_SPREAD`, Contagion, Corruption jumps), an Area centred on its
-  target through an Extra, a Cleave; counters, buffs, heals, cuts and
-  resets as on any event.
+  (`EFF_SPREAD`, Contagion, Corruption jumps; never onto a boss), an
+  Area centred on its target through an Extra, a Cleave; an Extra of a
+  Summon or a Buff (a Doomguard); counters, buffs, heals, cuts and
+  resets as on any event. At the trigger depth limit only the death
+  triggers that fire no ability still run (a shard on every death).
 - **Cooldowns.** `EFF_CUT` takes ticks off one ability's row (with a
-  counter that caps the cuts) or every row with a tag; `EFF_RESET` with
-  no ability resets the causing row or the tower's row with a tag that
-  has the most cooldown left or the longest base cooldown.
+  counter that caps the cuts) or every row with a tag (wards' and pets'
+  included); `EFF_RESET` with no ability resets the causing row or the
+  row with a tag, the tower's or an element ward's (a slot ward's
+  included, not a pet's), that has the most cooldown left or the longest
+  base cooldown.
 - **Effects at the target.** `EFF_HEAL` (a share of the tower's
-  maximum), `EFF_CLEAVE` (the ability again beside the target),
-  `EFF_STATUS` (a status at the causing row's rank), `EFF_LATER_AT` (an
+  maximum), `EFF_CLEAVE` (the ability again beside the target, free:
+  no cost, no buff charge), `EFF_STATUS` (a status at the causing row's
+  rank, or with `b` at that ability's row's rank: a poison proc ranked
+  by the poison's own card), `EFF_LATER_AT` (an
   ability at the target after a delay), `EFF_REFLECT` (a share of a hit
   taken back at the attacker).
 - **Chances.** `M_CHANCE` modifiers raise or lower the chance of the
-  triggers with their tag; give each proc family a class-local tag for
-  them.
-- **The queue.** 2048 entries at a time; the tough runs fail on a
-  dropped one, so a field pulse should carry its effect in its own
+  triggers whose chance tag is theirs: a trigger's `chanceTag`, else its
+  `tag` filter. Give each proc family a class-local tag and put it in
+  `chanceTag` on its triggers, apart from what they listen to: the
+  poison procs listen to `tag` MELEE with `chanceTag` POISON, so Venom
+  (`M_CHANCE` POISON) lifts them alone, and a death trigger can take
+  one. A chance modifier that reaches no trigger is refused.
+- **The queue.** 2048 entries at a time; the tough runs and the
+  500-entity crowd tests fail on a dropped one, so a field pulse should carry its effect in its own
   fields (`status`, `slowBp`) rather than in one trigger per hit.
 
 ## Capacity

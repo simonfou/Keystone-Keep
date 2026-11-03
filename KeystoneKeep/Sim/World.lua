@@ -230,6 +230,7 @@ function World.newCache(spec)
       ability = filled(World.TRIG_MAX, 0), status = filled(World.TRIG_MAX, 0),
       noEcho = filled(World.TRIG_MAX, 0), onlyEcho = filled(World.TRIG_MAX, 0), elem = filled(World.TRIG_MAX, 0),
       buff = filled(World.TRIG_MAX, 0), mark = filled(World.TRIG_MAX, 0), school = filled(World.TRIG_MAX, 0),
+      chanceTag = filled(World.TRIG_MAX, 0), quiet = filled(World.TRIG_MAX, 0),
     },
     -- The trigger queue, with each entry's event amount. dropped counts
     -- the entries refused while it was full since the world was made or

@@ -380,9 +380,11 @@ local function compileMods(spec, list)
     }
     if mod.stat > Defs.M_COST and mod.stat < Defs.M_CHANCE then error("content names an unknown modifier stat", 0) end
     if mod.stat == Defs.M_CHANCE then
-      -- A trigger's chance is read by its tag alone.
+      -- A trigger's chance is read by its chance tag alone.
       if mod.tag == 0 or mod.school ~= 0 then error("a chance modifier needs a tag and no school", 0) end
       spec.anyChance = 1
+      spec.chanceTagN = spec.chanceTagN + 1
+      spec.chanceTags[spec.chanceTagN] = mod.tag
     end
     if mod.ctr > 0 then
       if not CTR_STATS[mod.stat] then error("only a damage, crit or elite modifier scales with a counter", 0) end
@@ -477,6 +479,9 @@ local function compileTrigger(spec, t)
     -- school, or the ticking status's (0: any).
     mark = oneBit(opt(t, "mark", 0, Defs.BIT_TOP, 0), "a trigger mark"),
     school = opt(t, "school", 0, 7, 0),
+    -- The tag bit the chance modifiers read (0: the tag filter's), on any
+    -- event: a proc family's own tag, apart from what it listens to.
+    chanceTag = oneBit(opt(t, "chanceTag", 0, Defs.BIT_TOP, 0), "a trigger chance tag"),
     effect = need(t, "effect", 1, Defs.EFFECTS),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
@@ -484,6 +489,7 @@ local function compileTrigger(spec, t)
     c = opt(t, "c", 0, Defs.BIT_TOP, 0),
   }
   if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
+  if g.chanceTag == 0 then g.chanceTag = g.tag end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e, on = g.effect, g.on
   if e > Defs.EFF_LATER_AT and e < Defs.EFF_REFLECT then error("content names an unknown effect", 0) end
@@ -504,10 +510,14 @@ local function compileTrigger(spec, t)
   if g.status > 0 and on ~= Defs.ON_DOT and not death then error("a status filter needs a tick or a death", 0) end
   -- Filters that could never match together: a cast that aims at nobody
   -- carries no mark, and a named ability or status has its own school.
-  if g.mark > 0 and on == Defs.ON_CAST and g.ability > 0 then
+  -- The effects that need the enemy the event aims at never act on such
+  -- a cast either.
+  local aimed = e == Defs.EFF_ZAP or e == Defs.EFF_STATUS or e == Defs.EFF_LATER_AT or e == Defs.EFF_CLEAVE
+  if (g.mark > 0 or aimed) and on == Defs.ON_CAST and g.ability > 0 then
     local act = spec.abilities[g.ability].act
     if act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT then
-      error("a mark filter needs a cast with a target", 0)
+      if g.mark > 0 then error("a mark filter needs a cast with a target", 0) end
+      error("this effect needs a cast with a target", 0)
     end
   end
   -- A status tick, a hit taken, a wave start, an expiry and a death come
@@ -586,6 +596,9 @@ local function compileTrigger(spec, t)
   elseif e == Defs.EFF_STATUS then
     g.a = refIndex(spec.statusIndex, g.a, "status")
     if g.a == 0 then error("a status effect needs a status", 0) end
+    -- The ability whose row gives the status its rank and tags (0: the
+    -- causing row's).
+    g.b = refIndex(spec.abilityIndex, g.b, "ability")
   elseif e == Defs.EFF_SPREAD then
     g.a = refIndex(spec.statusIndex, g.a, "status")
     if g.a == 0 then error("a spread needs a status", 0) end
@@ -615,14 +628,22 @@ local function compileTrigger(spec, t)
   if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) and (e == Defs.EFF_STATUS or e == Defs.EFF_LATER_AT) then
     error("this effect needs a live enemy target", 0)
   end
-  if death and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET then
-    error("a death fires only an area centred on the enemy", 0)
+  if death and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET
+    and spec.abilities[g.a].act ~= Defs.ACT_SUMMON and spec.abilities[g.a].act ~= Defs.ACT_BUFF then
+    error("a death fires only an area centred on the enemy, a summon or a buff", 0)
   end
   if on == Defs.ON_WAVE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin == Defs.ORIGIN_TARGET then
     error("a wave start has no target to aim at", 0)
   end
   if on == Defs.ON_EXPIRE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET then
     error("an expiry fires only an area centred on the ally", 0)
+  end
+  -- Quiet: fires no ability, so a death at the depth limit may still
+  -- queue it.
+  g.quiet = 0
+  if e == Defs.EFF_BUFF or e == Defs.EFF_SPEND or e == Defs.EFF_READY or e == Defs.EFF_CUT
+    or e == Defs.EFF_RESET or e == Defs.EFF_HEAL or e == Defs.EFF_SPREAD or (e == Defs.EFF_COUNTER and g.c == 0) then
+    g.quiet = 1
   end
   return g
 end
@@ -1251,6 +1272,8 @@ function Sim.compile(content)
   -- listens to a death: without them, neither costs anything.
   spec.anyChance = 0
   spec.anyDeath = 0
+  -- The chance modifiers' tags, checked against the triggers at the end.
+  spec.chanceTags, spec.chanceTagN = {}, 0
   local rules = content.rules
   spec.armorK = need(rules, "armorK", 1, 100000)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
@@ -1394,6 +1417,16 @@ function Sim.compile(content)
       end
     end
   end
+  -- A chance modifier must reach a trigger: one whose chance tag is its
+  -- tag.
+  for i = 1, spec.chanceTagN do
+    local tag, hit = spec.chanceTags[i], false
+    for g = 1, spec.triggerN do
+      if spec.triggers[g].chanceTag == tag then hit = true end
+    end
+    if not hit then error("a chance modifier matches no trigger", 0) end
+  end
+  spec.chanceTags, spec.chanceTagN = nil, nil
   for i = 1, spec.keepN do
     local c = spec.cards[spec.keep[i].card]
     c.keepNode, c.hidden = i, 1

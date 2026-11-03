@@ -158,8 +158,8 @@ Conditions a firing must meet. Content sets any of:
   enemies or an elite within 20, so a lone boss passes). Without a count
   it needs the elite or boss.
 - Gates are checked when the row fires, on every path: the row loop, an
-  extra attack, an echo, a later firing, a full counter, a zap and a
-  buff's end ability. A failing gate is no target: the row keeps its
+  extra attack, an echo, a later firing (at its own target or at the
+  trigger's), a cleave, a full counter, a zap and a buff's end ability. A failing gate is no target: the row keeps its
   accumulator and adds no cooldown, a full counter stays full, a zap
   keeps its charge, and the firing draws nothing (a trigger's own chance
   roll comes before it).
@@ -189,10 +189,14 @@ shards in tenths, Arcane Charges.
   firing needs v >= c, and v < `below` when it is set; it then spends
   c + floor((min(v, top) - c) / `costStep`) x `costStep`.
 - The check comes with the gates, on every firing path: the row loop, an
-  extra attack, an echo, a later firing, a full counter, a zap and a
-  buff's end ability. A row that cannot pay is no target: it waits ready
-  and fires on the first tick it can, a trigger's firing of it does
-  nothing, and it draws nothing.
+  extra attack, an echo, a later firing (at its own target or at the
+  trigger's), a full counter, a zap and a buff's end ability. A row that
+  cannot pay is no target: it waits ready and fires on the first tick it
+  can, a trigger's firing of it does nothing, and it draws nothing.
+- A cleave is the one exception: the same swing landing on a second
+  target, it pays no cost, spends no buff charge and counts no points
+  above the cost (`perPoint` adds nothing, a `perUnit` Summon makes one
+  `count`); its gates still hold.
 - The spend lands once the act is done, after its cast triggers and buff
   charges are queued and before the trigger queue runs. So a counter
   read during the act (a counter-scaled modifier, `jumpCtr`) reads it
@@ -548,7 +552,7 @@ effect.
 | Cut | ability `a`'s row loses `b` ticks of cooldown; with `a` 0, every row with tag `c` (see Cooldown effects) |
 | Heal | the tower heals `a` bp of its maximum health (Victory Rush) |
 | Cleave | ability `a` (0: the same) fires now, as an echo at `c` bp, at the nearest other live enemy within `b` of the target (Sweeping Strikes) |
-| Status | status `a` on the live enemy target (Shadow Weaving) |
+| Status | status `a` on the live enemy target, ranked by the causing row or by ability `b`'s (Shadow Weaving) |
 | Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
 | Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
 | Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward) |
@@ -559,7 +563,11 @@ effect.
 - A trigger with a chance below 100% draws from the PROC stream when it
   runs; a trigger on its internal cooldown is skipped without a draw.
 - Actions a trigger causes carry its depth plus one; at depth 3 they queue
-  nothing more, so no loop of triggers can run away.
+  nothing more, so no loop of triggers can run away. A death at depth 3
+  still queues the death triggers that fire no ability (a Counter with no
+  ability, a Buff, a Spend, a Ready, a Cut, a Reset, a Heal, a Spread):
+  each enemy dies once, so they cannot run away, and every death counts
+  (a shard on every kill of a burst chain).
 - A trigger marked `noEcho` ignores echoes and extra attacks: a Windfury
   swing never Windfuries, an overload never overloads. One marked
   `onlyEcho` hears them alone: Stormstrike Reset rolls on each Windfury
@@ -574,7 +582,9 @@ effect.
   death's target is read as it died. Hit, crit, kill, cast, tick,
   hit-taken and death events take one; a wave start and an expiry, which
   aim at no enemy, do not. A cast aimed at nobody (an area, a field, a
-  buff) never matches.
+  buff) never matches, so the compile refuses a mark on the cast of a
+  named ability that aims at nobody, and so too a Zap, a Status, a Later
+  at or a Cleave there.
 - A trigger can name a school (`school`, 1 to 7): it hears only events of
   that school, the causing ability's, or for a tick the ticking status's
   (Shadow Weaving on Shadow hits). Hit, crit, kill, cast and tick events
@@ -603,14 +613,17 @@ effect.
 - The queue holds 2048 entries, two per hit of a field over every enemy;
   past that an entry is dropped, and `cache.trq.dropped` counts it (it
   is derived state: never saved, 0 again on restore). The generic tough
-  runs require it to stay 0, so content whose field kill floods the
-  queue fails there. A field kill of 500 enemies with one death trigger
+  runs and the 500-entity crowd tests (zero allocation, tick time)
+  require it to stay 0, so content whose field kill floods the queue
+  fails there. A field kill of 500 enemies with one death trigger
   queues 500 entries.
 
 ### Deaths
 
 - Every enemy death queues the death triggers, whatever caused it: a
-  hit, a status tick, a reflect, an echo or a later firing. A death
+  hit, a status tick, a reflect, an echo or a later firing. At the
+  trigger depth limit only those that fire no ability queue (see
+  Triggers). A death
   carries no ability row, so its triggers take no `ability`, `tag` or
   `school` and no echo effect; a death caused by an echo or an extra
   attack is one for `noEcho`.
@@ -619,15 +632,19 @@ effect.
 - The death is aimed at the enemy that died. Its slot keeps the enemy's
   position and statuses until the end of the tick, so the effects that
   work from where it fell read them there: a Spread, an Extra of an Area
-  centred on its target (a burst where it fell) and a Cleave. Effects
-  that need a live target (Zap, Status, Later at) and an Extra of any
-  other ability never fit a death.
+  centred on its target (a burst where it fell) and a Cleave. An Extra
+  of a Summon or a Buff, which aim at no enemy, fits it too (a
+  Doomguard on a kill). Effects that need a live target (Zap, Status,
+  Later at) and an Extra of any other ability never fit a death.
 - A Spread copies the dead enemy's entry of status `a`, its value and its
   time left (1 tick at least), to the `b` (1 to 16) nearest live enemies
   within `c` arena units of where it fell that lack the status, nearest
   first (ties: the lower spawn id). An enemy that has the status keeps
   its own entry; a full set of entries evicts as any application does.
-  Only a death spreads. No boss rule: the copy keeps the value it had.
+  Only a death spreads.
+- Boss rule: a Spread never lands on a boss (a boss is passed over, the
+  next nearest takes it), since the copy keeps the value it had and
+  would skip the boss scale.
 
 ### Event amounts
 
@@ -659,15 +676,21 @@ still to come, else on the next.
     its cap, and then `c` gains 1: at most cap cuts until something
     spends it (Heating Up's three per Pyroblast).
   - `a` 0: every timed row whose tags include tag `c` (0: every timed
-    row), the tower's and its allies' (Shifting Power).
+    row), the tower's and its allies' (wards and pets: Shifting Power).
 - **Reset** with `a` 0 picks a row by its mode `b`, and makes it ready:
   - `b` 0: the row that caused the event (a hit, crit, kill or cast);
-  - `b` 1: among the tower's timed rows whose tags include tag `c` (0:
-    all of them) still cooling, the one with the most cooldown left (its
-    accumulator, in bp-ticks);
+  - `b` 1: among the timed rows of the tower and of its element wards
+    (totems and slot wards, which stand at the tower and share its lane)
+    whose tags include tag `c` (0: all of them) still cooling, the one
+    with the most cooldown left (its accumulator, in bp-ticks); a pet's
+    or a placed ward's rows are never candidates;
   - `b` 2: among the same, the one with the longest base cooldown;
   - ties go to the lower row.
-- No boss rule.
+- A Cut of a row firing under an ultimate buff's cooldown override at a
+  boss leaves its boss refund (see Ultimates) in place: the row gets the
+  override's cut back, less the Cut. A Reset there makes the row ready
+  and gets nothing back.
+- No other boss rule.
 
 ### Heal, cleave, status and later at the target
 
@@ -678,14 +701,18 @@ still to come, else on the next.
   an echo at `c` bp (at most 1000%), at the nearest live enemy other than
   the target within `b` arena units (1 to 140) of it; it works from a
   target that died on that hit (a kill's, a death's). A `noEcho` cleave
-  trigger does not hear the cleave's own hits. Not on a wave start or an
-  expiry.
+  trigger does not hear the cleave's own hits. It is the same swing on a
+  second target: no cost, no buff charge, no points above the cost (see
+  Costs); its gates hold. Not on a wave start or an expiry.
 - **Status** puts status `a` on the live enemy target as the causing row
   would: at its rank (and an active rank boost), with its tags for the
   damage and duration modifiers and their boss rule (see Damage
   pipeline). With no causing row (a tick, a hit taken), at rank 1 with
-  the periodic tag and the status's school. Not on a wave start, an
-  expiry or a death.
+  the periodic tag and the status's school. With `b`, ability `b`'s
+  first live row (the tower's, a ward's or a pet's) stands in for the
+  causing row, on any event, so a status ranks with its own card (a
+  poison proc on a weapon hit); none owned, nothing is applied. Not on a
+  wave start, an expiry or a death.
 - **Later at** queues ability `a` `b` ticks later (1 to 100,000) at the
   live enemy target, at `c` bp (at most 1000%), as an echo, with the
   trigger's depth; it is dropped when the target died or its slot holds
@@ -802,7 +829,8 @@ The ultimate is a manual ability the player fires once per run; it waits
   screen-wide hit.
 - A row loop firing on the cooldown override of an ultimate's buff whose
   first target is a boss gets back what the override cut (its cooldown
-  less `cdTo`), unless that firing reset the row: a boss sees the ability
+  less `cdTo`), unless that firing made the row ready (a reset); a Cut
+  the firing causes is taken off what it gets back: a boss sees the ability
   at its own pace while other enemies see it at the override's (Avenging
   Wrath). A firing with no first target (an area, a field, a buff) keeps
   the override.
@@ -839,9 +867,14 @@ Charge). A gain or a spend needs no rebuild of the list, and only these
 stats, which nothing caches, may scale so.
 
 A chance modifier (`M_CHANCE`, 19) names a tag and no school: it adds
-its bp to the chance of every active trigger whose `tag` filter is that
+its bp to the chance of every active trigger whose chance tag is that
 tag (Venom on the poison procs), with the trigger's own chance, picks
-and boosts, clamped to 0 to 10,000. A trigger without a tag takes none.
+and boosts, clamped to 0 to 10,000. A trigger's chance tag is its
+`chanceTag` (one bit), or its `tag` filter when it names none: a proc
+that listens to weapon hits reads its chance by its own family's tag,
+and a rowless trigger (a death, a hit taken) can take one. A trigger
+with neither takes none. A chance modifier that matches no trigger's
+chance tag is refused.
 It applies from the tower, cards, live totems and keep buffs alike, and
 follows them: a buff's counts while it is up. Codes 15 to 18 are not
 used yet.
@@ -953,7 +986,7 @@ invariants:
 - A death is rowless as above. Its `status` filter names a status the
   dead enemy carried; a `status` filter needs a tick or a death. It has
   no `school`, no Zap, Status or Later at, and its Extra fires only an
-  Area centred on its target. Only a death spreads; a Spread names a
+  Area centred on its target, a Summon or a Buff. Only a death spreads; a Spread names a
   status, reaches 1 to 16 enemies and has a radius of 1 to 140.
 - A Cut has 1 to 100,000 ticks; with an ability, a timed one (not
   passive) and optionally a counter `c`, else a single-bit tag `c` (0:
@@ -963,12 +996,15 @@ invariants:
   effect's `c` is at most 1,000,000.
 - A Heal is 1 to 10,000 bp. A Cleave has a radius of 1 to 140 and a
   power of at most 1000%, and is not on a wave start or an expiry. A
-  Status names a status, and a Status or a Later at at the target is not
-  on a wave start, an expiry or a death. A Reflect has a share of 1 to
+  Status names a status and optionally an ability `b`, and a Status or
+  a Later at at the target is not on a wave start, an expiry or a death.
+  On the cast of a named ability that aims at nobody (not a Strike, a
+  Chain or an Interrupt), no mark, Zap, Status, Later at or Cleave. A Reflect has a share of 1 to
   100,000 bp and only a hit taken reflects. Effect code 16 is not used
   yet.
-- A chance modifier names a tag and no school and never scales with a
-  counter; modifier codes 15 to 18 are not used yet.
+- A chance modifier names a tag and no school, never scales with a
+  counter, and matches some trigger's chance tag; a trigger's
+  `chanceTag` is one bit. Modifier codes 15 to 18 are not used yet.
 - Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the

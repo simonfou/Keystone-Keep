@@ -496,6 +496,7 @@ local function register(class, options)
     end)
     eq(w.status, "running", "the crowd stands")
     check(kb == 0, ("step allocated %.3f KB over 1000 ticks"):format(kb))
+    eq(w.cache.trq.dropped, 0, "trigger queue entries dropped")
   end)
 
   test("the tick at " .. CROWD .. " entities stays within " .. PERF_FAIL .. " times the Shaman's", function()
@@ -513,6 +514,7 @@ local function register(class, options)
       end
     end
     local per = t * 1000 / 400
+    eq(mine.cache.trq.dropped, 0, "trigger queue entries dropped")
     if not ref then
       io.write(("     %.3f ms per tick, %d live at the end\n"):format(per, liveCount(mine)))
       check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))

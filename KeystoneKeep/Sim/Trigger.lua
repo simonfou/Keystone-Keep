@@ -8,7 +8,10 @@ local addonName, ns = ...
 -- is active, one with a mark only to events aimed at an enemy carrying
 -- it, one with a school only to that school's events. Chance rolls draw on the PROC stream at drain time, in
 -- queue order, only when the chance is uncertain. Actions a trigger causes
--- carry its depth; triggers stop at Defs.TRIGGER_DEPTH. A trigger marked
+-- carry its depth; triggers stop at Defs.TRIGGER_DEPTH, except that a
+-- death there still queues the death triggers that fire nothing (a
+-- counter gain, a heal, a spread): each enemy dies once, so they cannot
+-- run away. A trigger marked
 -- noEcho ignores echoes and extra attacks, so a Windfury swing cannot
 -- Windfury and an overload never overloads; one marked onlyEcho listens to
 -- them alone (a Windfury proc, not every swing).
@@ -63,6 +66,8 @@ local function addTriggers(cache, specs, list, n, picks, extra)
     trig.buff[k] = t.buff
     trig.mark[k] = t.mark
     trig.school[k] = t.school
+    trig.chanceTag[k] = t.chanceTag
+    trig.quiet[k] = t.quiet
   end
 end
 
@@ -106,8 +111,9 @@ function Trigger.rebuild(world)
 end
 
 -- Adds the chance modifiers to each active trigger's chance: those whose
--- tag is the trigger's tag, clamped to 0 .. 10000. Runs after a rebuild
--- of the trigger table and of the modifier list.
+-- tag is the trigger's chance tag (its tag filter unless it names one),
+-- clamped to 0 .. 10000. Runs after a rebuild of the trigger table and of
+-- the modifier list.
 function Trigger.rechance(world)
   local cache = world.cache
   local trig, chance, base = cache.trig, cache.chance, cache.chanceBase
@@ -115,7 +121,7 @@ function Trigger.rechance(world)
   for i = 1, trig.n do
     local g = trig.g[i]
     local p = base[g]
-    local tag = trig.tag[i]
+    local tag = trig.chanceTag[i]
     if tag > 0 then p = p + Mods.sum(world, Defs.M_CHANCE, tag, 0) end
     chance[g] = Int.clamp(p, 0, BP)
   end
@@ -134,12 +140,14 @@ end
 -- A trigger's school is the causing row's, or the ticking status's; its
 -- mark needs an enemy target that carries it; its status, on a death, a
 -- dead enemy that carried it. A full queue drops the entry and counts it.
+-- At the depth limit only a death queues, and only its quiet triggers.
 function Trigger.emit(world, on, row, p, tgt, amount)
   local cache = world.cache
   local trig = cache.trig
   if trig.n == 0 then return end
   local depth = cache.depth
-  if depth >= Defs.TRIGGER_DEPTH then return end
+  local deep = depth >= Defs.TRIGGER_DEPTH
+  if deep and on ~= ON_DEATH then return end
   local echo = cache.echo
   local tags, a, school = 0, 0, 0
   if row > 0 then
@@ -154,6 +162,7 @@ function Trigger.emit(world, on, row, p, tgt, amount)
   if tgt > 0 then elem = world.ent.elem[tgt] end
   for i = 1, trig.n do
     if trig.on[i] == on
+      and (not deep or trig.quiet[i] == 1)
       and (trig.tag[i] == 0 or hasBit(tags, trig.tag[i]))
       and (trig.ability[i] == 0 or trig.ability[i] == a)
       and (trig.status[i] == 0 or trig.status[i] == p
@@ -257,17 +266,18 @@ local function cutTagged(world, tag, cut)
   end
 end
 
--- Among the tower's timed rows whose tags include tag (0: all of them)
--- that are still cooling, the one with the most cooldown left (mode 1:
--- its accumulator) or the longest base cooldown (mode 2); ties to the
--- lower row. 0 when none cools.
+-- Among the timed rows of the tower and of its element wards (totems and
+-- slot wards, which stand at the tower) whose tags include tag (0: all of
+-- them) that are still cooling, the one with the most cooldown left
+-- (mode 1: its accumulator) or the longest base cooldown (mode 2); ties
+-- to the lower row. 0 when none cools.
 local function coolingRow(world, mode, tag)
   local abl = world.abl
   local acc, specs, owner = abl.acc, world.spec.abilities, abl.owner
-  local t = world.towerSlot
+  local t, elem = world.towerSlot, world.ent.elem
   local best, bestV = 0, 0
   for r = 1, abl.n do
-    if acc[r] > 0 and owner[r] == t then
+    if acc[r] > 0 and (owner[r] == t or elem[owner[r]] > 0) then
       local as = specs[abl.spec[r]]
       if (tag == 0 or hasBit(as.tags, tag)) and timed(world, r) then
         local v = acc[r]
@@ -293,7 +303,8 @@ end
 
 -- Copies the entry of status p on the dead enemy s (its value and its
 -- time left, 1 tick at least) to the n nearest live enemies within
--- radius of where it fell that lack the status.
+-- radius of where it fell that lack the status, bosses aside: a copy
+-- would skip the boss scale.
 local function spread(world, s, p, n, radius)
   local st = world.st
   local SLOTS = World.STATUS_SLOTS
@@ -310,7 +321,7 @@ local function spread(world, s, p, n, radius)
   local x, y = ent.x[s], ent.y[s]
   local skip = world.cache.skip
   for _ = 1, n do
-    local to = Target.nearest(world, x, y, 0, radius, Defs.F_LACKS, p, 0, 0, skip, 0)
+    local to = Target.nearest(world, x, y, 0, radius, Defs.F_LACKS, p, Defs.MARK_BOSS, 0, skip, 0)
     if to == 0 then return end
     Sim.Effect.applyStatus(world, to, p, value, left)
   end
@@ -409,11 +420,15 @@ local function runEffect(world, t, row, tgt, tgtId, depth, amount)
       skip[1] = tgt
       local to = Target.nearest(world, ent.x[tgt], ent.y[tgt], 0, b, Defs.F_ANY, 0, 0, 0, skip, 1)
       skip[1] = 0
-      if to > 0 then Abil.fireAt(world, r, to, c, 1, depth) end
+      -- The same swing on a second target: no cost, no buff charge.
+      if to > 0 then Abil.fireAt(world, r, to, c, 1, depth, 1) end
     end
   elseif e == Defs.EFF_STATUS then
-    if live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
-      Sim.Effect.statusFrom(world, row, tgt, a)
+    -- With b, ability b's row gives the rank and tags; none owned, none.
+    local r = row
+    if b > 0 then r = Trigger.rowOf(world, b) end
+    if (b == 0 or r > 0) and live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
+      Sim.Effect.statusFrom(world, r, tgt, a)
     end
   elseif e == Defs.EFF_SPREAD then
     if same(world, tgt, tgtId) then spread(world, tgt, a, b, c) end
