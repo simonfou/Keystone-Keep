@@ -8,6 +8,7 @@ local check, eq, own = T.check, T.eq, T.own
 
 local SUB = World.SUB
 local BP = D.BP
+local MELEE, PET = D.TAG_MELEE, D.TAG_PET
 -- Ids of Content/Hunter.lua.
 local AUTO_SHOT, SCATTER, FROST_SLICK, ULT_WRATH, ULT_RF, ULT_WILD = 3001, 3002, 3004, 3005, 3006, 3007
 local WRATH_HAWKS, WRATH_TALON, FROST_ROOT = 3008, 3009, 3010
@@ -15,27 +16,45 @@ local CALL_WOLF, WOLF_BITE, BOAR_GORE, BOAR_CHARGE, GORILLA_SMASH, GORILLA_STOMP
   3027
 local SERPENT_BREATH, HOUND_BITE, LAVA_BREATH = 3029, 3031, 3032
 local PET_BITE, PET_CLAW, PET_GROWL = 3035, 3036, 3037
-local SUMMON_HAWK, HAWK_DIVE, HAWK_TALON, KILL_COMMAND, INTIMIDATION = 3040, 3041, 3042, 3043, 3044
+local SUMMON_HAWK, HAWK_DIVE, HAWK_TALON, KILL_COMMAND, INTIMIDATION, INTIM_BITE = 3040, 3041, 3042, 3043, 3044, 3045
 local AIMED, MULTI, ARCANE, HUNTERS_MARK, SNIPER, VOLLEY, VOLLEY_PULSE, SERPENT_STING = 3050, 3051, 3052, 3053,
   3054, 3055, 3056, 3057
+local CONCUSSIVE = 3058
 local EXPLOSIVE, EXPLO_BURST, IMMOLATION, IMMO_HIT, FREEZING, FREEZE = 3060, 3061, 3062, 3063, 3064, 3065
-local RAPTOR, MONGOOSE, LACERATE, STRIDER = 3066, 3067, 3068, 3069
+local RAPTOR, MONGOOSE, LACERATE, STRIDER, ENTRAP_ROOT = 3066, 3067, 3068, 3069, 3070
 local MARK, SERPENT_DOT, EXPLO_BURN, IMMO_DOT, LACERATE_DOT, LAVA_BURN, WILD_BURN = 3400, 3401, 3402, 3403, 3404,
   3406, 3407
 local WRATH_BUFF, RF_BUFF, TRUESHOT_BUFF, KC_BUFF, FRENZY_BUFF, SNIPER_BUFF, RK_BUFF = 3450, 3451, 3452, 3453, 3454,
   3455, 3456
+local LACERATING = 3405
 local MONGOOSE_C = 3500
-local W_WOLF, W_FROST = 3601, 3609
-local P_WOLF, P_HAWK, P_WRATH_HAWK = 3701, 3706, 3707
-local K_EXPLOSIVE, K_WRATH_HAWK = 3803, 3826
+local W_WOLF, W_BOAR, W_LONE_WOLF, W_HAWK, W_MONKEY, W_FROST = 3601, 3602, 3606, 3607, 3608, 3609
+local W_EXPLOSIVE, W_IMMOLATION, W_FREEZING, W_VOLLEY = 3610, 3611, 3612, 3613
+local P_WOLF, P_BOAR, P_GORILLA, P_SERPENT, P_HOUND, P_HAWK, P_WRATH_HAWK = 3701, 3702, 3703, 3704, 3705, 3706, 3707
+local K_EXPLOSIVE, K_IMMOLATION, K_VOLLEY, K_WRATH_HAWK = 3803, 3804, 3806, 3826
+-- Class-local tags and mark.
+local RANGED, SHOT, TRAP, FIRETRAP, FROSTTRAP, BEAST = 4096, 8192, 16384, 32768, 65536, 131072
+local BARR, SCATTER_T, WRATH_T, RF_T, WILD_T = 262144, 524288, 1048576, 2097152, 4194304
+local HUNT = 1
 -- Cards.
 local C_AUTO, C_CALL_PET, C_HAWK, C_KILL_COMMAND, C_BOAR, C_GORILLA = 75, 883, 1293241, 409379, 27685, 1264455
 local C_STAMINA, C_ARMOR, C_GROWL, C_BITE, C_CLAW, C_DASH = 4187, 24545, 2649, 17253, 16827, 23099
 local C_AIMED, C_MULTI, C_ARCANE, C_STING, C_MARK, C_LONE_WOLF = 19434, 2643, 3044, 1978, 1130, 415370
 local C_RAPID_KILLING = 415405
+local C_INTIMIDATION, C_SERPENT, C_HOUND, C_FRENZY = 19577, 25012, 444681, 19621
+local C_CONCUSSIVE, C_VOLLEY, C_SNIPER = 5116, 1510, 1310687
 local C_EXPLOSIVE, C_IMMOLATION, C_FREEZING, C_MONGOOSE, C_ENTRAPMENT = 13813, 13795, 1499, 1495, 19184
+local C_RAPTOR, C_STRIDER, C_LACERATING, C_DISCIPLINE = 2973, 1317257, 1310533, 1310496
 -- Roster spec indices, in the shared roster's order.
-local SWARMER, ARCHER, CASTER, BOSS = 1, 4, 5, 10
+local SWARMER, BRUISER, ARCHER, CASTER, BOSS = 1, 3, 4, 5, 10
+
+-- The entry of id in list kind of the Hunter's content.
+local function row(kind, id)
+  for _, e in ipairs(ns.Content.sets.HUNTER[kind]) do
+    if e.id == id then return e end
+  end
+  error("no " .. kind .. " entry " .. id)
+end
 
 -- The Hunter with a tower that does not fall, no crits, no point cap and
 -- one far-off spawn: the board holds only the enemies a test parks.
@@ -474,6 +493,472 @@ local tests = {
     check(stunEnd, "the caster was disoriented")
   end },
 
+  { "the kit, the pet slot and the beasts hold the numbers the class is sized on", function()
+    local tower = ns.Content.sets.HUNTER.tower
+    eq(tower.hp, 1000, "the mail tower's health")
+    eq(tower.armor, 40, "and Armor")
+    eq(tower.spellSlots, 5, "five spell slots")
+    eq(tower.placeable, 3003, "Frost Trap is the placeable")
+    eq(tower.totems[1], W_WOLF, "the wolf holds the pet slot from the start")
+    local auto = row("abilities", AUTO_SHOT)
+    eq(auto.tags, RANGED, "Auto Shot is a ranged attack, no melee hit")
+    eq(auto.lane, 1, "Auto Shot sits on the lane")
+    eq(auto.busy, 1, "and holds it one tick")
+    eq(auto.sel[1].filter, D.F_NOMARK, "it spares a stunned enemy")
+    eq(auto.sel[1].param, D.MARK_STUNNED, "it spares a stunned enemy")
+    local scatter = row("abilities", SCATTER)
+    eq(scatter.cd, 240, "Scatter Shot every 12 s")
+    eq(scatter.range, 70, "as far as Auto Shot")
+    eq(scatter.stunTicks, 80, "a 4 s disorient")
+    eq(scatter.breakable, 1, "that damage breaks")
+    eq(scatter.tags, SCATTER_T, "its own tag, for node 9")
+    eq(row("abilities", 3003).range, 90, "Frost Trap set within 90")
+    eq(row("abilities", FROST_SLICK).slowTicks, 5, "the slick's slow ends 5 ticks after leaving it")
+    eq(row("abilities", FROST_SLICK).radius, row("wards", W_FROST).radius, "the slick covers the trap's radius")
+    -- The pet slot: each beast's ward refills its one pet 10 s after it
+    -- falls, resets the rank and grows it every 3 waves.
+    for _, id in ipairs({ W_WOLF, W_BOAR, 3603, 3604, 3605 }) do
+      local ward = row("wards", id)
+      eq(ward.elem, D.EARTH, "the pet slot is Earth")
+      eq(ward.rankReset, 1, "a new beast starts at rank I")
+      eq(ward.growWaves, 3, "a rank every 3 waves")
+      eq(ward.tags, BEAST + PET, "the beast's ward carries the beast tag")
+      local call = row("abilities", ward.abilities[1])
+      eq(call.act, D.ACT_SUMMON, "the ward calls its beast")
+      eq(call.cd, 200, "10 s after it falls")
+      eq(call.refill, 1, "only when it is missing")
+      eq(call.petCap, 1, "one beast")
+    end
+    eq(row("wards", W_LONE_WOLF).rankReset, 1, "Lone Wolf resets the slot as a beast does")
+    eq(row("wards", W_LONE_WOLF).tags, nil, "Lone Wolf carries no beast tag")
+    -- Health, speed, leash and Armor share per beast.
+    local beasts = {
+      { P_WOLF, 300, 384, 30, 10000 }, { P_BOAR, 330, 448, 50, 15000 }, { P_GORILLA, 400, 352, 50, 12500 },
+      { P_SERPENT, 260, 384, 50, 5000 }, { P_HOUND, 360, 384, 50, 10000 },
+    }
+    for _, b in ipairs(beasts) do
+      local p = row("pets", b[1])
+      eq(p.hp, b[2], "pet " .. b[1] .. " health")
+      eq(p.speed, b[3], "pet " .. b[1] .. " speed")
+      eq(p.leash, b[4], "pet " .. b[1] .. " leash")
+      eq(p.armorBp, b[5], "pet " .. b[1] .. " Armor share")
+      eq(p.reach, 3, "pet " .. b[1] .. " reach")
+      if b[1] == P_WOLF then
+        eq(p.sel, nil, "the wolf takes the enemy nearest to it")
+      else
+        eq(p.sel[1].filter, D.F_NOMARK, "a drafted beast hunts the ranged enemies first")
+        eq(p.sel[1].param, D.MARK_MELEE, "a drafted beast hunts the ranged enemies first")
+      end
+    end
+    eq(row("abilities", WOLF_BITE).tauntTicks, nil, "the wolf holds nobody")
+    eq(row("abilities", BOAR_GORE).power, 10500, "the boar's gore 105%")
+    eq(row("abilities", BOAR_GORE).tauntTicks, 40, "and its hold")
+    eq(row("abilities", GORILLA_SMASH).power, 7500, "the gorilla's smash 75%")
+    eq(row("abilities", HOUND_BITE).power, 7500, "the hound's bite 75%")
+    eq(row("abilities", HOUND_BITE).tauntTicks, 40, "and its hold")
+    eq(row("abilities", BOAR_CHARGE).range, 30, "the charge from 30")
+    eq(row("abilities", BOAR_CHARGE).sel[1].param, D.MARK_CASTING, "a caster first")
+    eq(row("abilities", GORILLA_STOMP).radius, 10, "the stomp within 10")
+    eq(row("abilities", LAVA_BREATH).jumpRange, 15, "the breath jumps 15")
+    eq(row("statuses", LAVA_BURN).castSlowBp, 2500, "and slows casts 25%")
+    eq(row("cards", C_CALL_PET).rarity, 3, "the wolf comes back as seldom as a beast")
+    eq(row("cards", C_CALL_PET).maxRank, 2, "the wolf grows to rank II")
+    for _, id in ipairs({ C_BOAR, C_GORILLA, C_SERPENT }) do eq(row("cards", id).rarity, 3, "beast " .. id .. " is Rare") end
+    eq(row("cards", C_HOUND).rarity, 4, "the Core Hound is Epic")
+    -- The hawks: one at a time, never struck, within 30 of the tower.
+    eq(row("abilities", SUMMON_HAWK).petCap, 1, "one hawk")
+    eq(row("pets", P_HAWK).leash, 30, "within 30")
+    eq(row("pets", P_HAWK).hp, 1, "a hawk")
+    eq(row("abilities", HAWK_DIVE).sel[1], row("abilities", AIMED).sel[1], "the dive takes the mark first")
+    eq(row("abilities", HAWK_DIVE).sel[2].nomark, D.MARK_MELEE, "then an enemy stopped at range")
+    eq(row("abilities", HAWK_TALON).power, 3500, "talons 35%")
+    eq(row("cards", 1293241).triggers[1].b, 1, "each summon dives once")
+    eq(row("abilities", HAWK_TALON).cd, 15, "every 15 ticks")
+  end },
+
+  { "the Beast Mastery and Marksmanship cards hold the numbers and rules the class relies on", function()
+    local kc = row("buffs", KC_BUFF)
+    eq(kc.consumeTag, BEAST, "Kill Command is spent by the beast's hits")
+    eq(kc.duration, 120, "within 6 s")
+    eq(row("cards", C_KILL_COMMAND).needs, BEAST, "offered while a beast holds the slot")
+    local intim = row("abilities", INTIMIDATION)
+    eq(intim.range, 40, "Intimidation reaches the casters from the beast")
+    eq(intim.orElse, INTIM_BITE, "else the beast's own target")
+    eq(intim.critBp, 10000, "a sure crit")
+    eq(intim.tags, PET, "no beast tag, so the card never opens the beast's cards on its own")
+    eq(row("abilities", INTIM_BITE).stunTicks, intim.stunTicks, "the fallback stuns as long")
+    eq(row("cards", C_INTIMIDATION).onPets, BEAST, "on the beast")
+    for _, id in ipairs({ C_STAMINA, C_ARMOR, C_GROWL, C_BITE, C_CLAW, C_DASH }) do
+      local card = row("cards", id)
+      eq(card.bound, D.EARTH, "training " .. id .. " is bound to the pet slot")
+      eq(card.needs, BEAST, "training " .. id .. " needs a beast")
+      eq(card.family, 1, "training " .. id .. " is Beast Mastery")
+    end
+    eq(row("cards", C_STAMINA).maxPicks, 3, "Great Stamina 3 picks")
+    eq(row("cards", C_ARMOR).maxPicks, 3, "Natural Armor 3 picks")
+    eq(row("cards", C_ARMOR).mods[1].stat, D.M_PET_ARMOR, "Natural Armor is pet Armor")
+    eq(row("cards", C_STAMINA).mods[1].tag, BEAST, "Great Stamina reaches the beast only")
+    eq(row("cards", C_DASH).mods[1].stat, D.M_MOVE, "Dash is speed")
+    eq(row("abilities", PET_GROWL).radius, 12, "Growl within 12 of the beast")
+    eq(row("cards", C_FRENZY).triggers[1].tag, BEAST, "Frenzy hears the beast's crits")
+    eq(row("buffs", FRENZY_BUFF).mods[1].tag, BEAST, "and quickens the beast")
+    eq(row("cards", 19616).maxPicks, 3, "Unleashed Fury 3 picks")
+    eq(row("cards", 19598).maxPicks, 2, "Ferocity 2 picks")
+    eq(row("cards", 1223755).maxPicks, 2, "Focused Fire 2 picks")
+    eq(row("cards", 19616).mods[1].tag, PET, "Unleashed Fury raises the hawks too")
+    -- Marksmanship.
+    local aimed = row("abilities", AIMED)
+    eq(aimed.busy, 30, "Aimed Shot casts 1.5 s")
+    eq(aimed.prio, 6, "ahead of Sniper Shot")
+    eq(aimed.sel[1].param, HUNT, "at the mark first")
+    eq(row("abilities", SNIPER).prio, 7, "Sniper Shot after Aimed Shot")
+    eq(row("abilities", SNIPER).sel[1].score, D.S_FARTHEST, "at the farthest")
+    local multi = row("abilities", MULTI)
+    eq(multi.minTargets, 3, "Multi-Shot with 3 enemies in reach")
+    eq(multi.orElse, AIMED, "else Aimed Shot")
+    eq(row("abilities", ARCANE).pierceBp, 10000, "Arcane Shot ignores all Armor")
+    eq(row("abilities", ARCANE).sel[1].param, HUNT, "at the mark first")
+    local mark = row("statuses", MARK)
+    eq(mark.unique, 1, "one mark at a time")
+    eq(mark.keep, 1, "never evicted")
+    eq(mark.mark, HUNT, "the Hunter's mark bit")
+    eq(row("abilities", HUNTERS_MARK).cd, 20, "checked every second")
+    eq(row("abilities", SERPENT_STING).sel[1].filter, D.F_LACKS, "one sting per enemy")
+    eq(row("abilities", CONCUSSIVE).power, nil, "Concussive Shot deals no damage")
+    eq(row("abilities", CONCUSSIVE).sel[1].param, D.MARK_WALKING, "at an enemy walking in")
+    eq(row("abilities", VOLLEY).sel[1].score, D.S_DENSE, "Volley on the thickest pack")
+    eq(row("abilities", VOLLEY_PULSE).radius, 12, "within 12")
+    eq(row("wards", W_VOLLEY).life, 121, "six pulses")
+    eq(row("buffs", SNIPER_BUFF).charges, 3, "Sniper Shot's next 3 shots")
+    eq(row("buffs", SNIPER_BUFF).mods[1].value, 15, "+15 range")
+    eq(row("buffs", RK_BUFF).charges, 1, "Rapid Killing's next shot")
+    eq(row("buffs", RK_BUFF).consumeTag, SHOT, "a shot spends it")
+    eq(row("cards", 415405).triggers[2].status, 3401, "or by a death under Serpent Sting")
+    eq(row("wards", W_HAWK).elem, D.AIR, "the Aspects share the Air slot")
+    eq(row("wards", W_MONKEY).elem, D.AIR, "the Aspects share the Air slot")
+    eq(row("cards", 19461).maxPicks, 2, "Barrage 2 picks")
+    eq(row("cards", 19498).maxPicks, 3, "Hawk Eye 3 picks")
+    eq(row("cards", C_LONE_WOLF).node, 7, "Lone Wolf behind node 7")
+    eq(row("cards", C_SNIPER).node, 8, "Sniper Shot behind node 8")
+  end },
+
+  { "the Survival cards hold the numbers and rules the class relies on", function()
+    for _, id in ipairs({ EXPLOSIVE, IMMOLATION, FREEZING }) do
+      local a = row("abilities", id)
+      eq(a.lead, 20, "trap " .. id .. " thrown 1 s ahead")
+      eq(a.range, 70, "trap " .. id .. " within 70")
+    end
+    eq(row("abilities", EXPLOSIVE).sel[3].param, D.MARK_BOSS, "Explosive Trap falls back to a boss")
+    eq(row("abilities", IMMOLATION).sel[1].score, D.S_HPMAX, "Immolation Trap at the toughest")
+    eq(row("abilities", FREEZING).sel[1].param, D.MARK_CASTING, "Freezing Trap under a caster first")
+    for _, id in ipairs({ W_EXPLOSIVE, W_IMMOLATION, W_FREEZING }) do
+      local ward = row("wards", id)
+      eq(ward.life, 400, "trap " .. id .. " waits 20 s")
+      eq(ward.trip, 4, "for an enemy within 4")
+      eq(ward.fixedLife, 1, "whatever the life modifiers")
+    end
+    eq(row("abilities", EXPLO_BURST).radius, 12, "the burst within 12")
+    eq(row("abilities", IMMO_HIT).cap, 1, "the burn on one enemy")
+    eq(row("abilities", FREEZE).freeze, 1, "Freezing Trap freezes")
+    eq(row("abilities", FREEZE).breakable, 1, "and damage breaks the ice")
+    for _, id in ipairs({ RAPTOR, MONGOOSE, LACERATE, STRIDER }) do
+      eq(row("abilities", id).tags, MELEE, id .. " is a melee hit")
+      eq(row("abilities", id).range, 20, id .. " at the wall")
+    end
+    eq(row("abilities", STRIDER).sel[1].score, D.S_HPMAX, "Strider Kick at the toughest")
+    eq(row("abilities", LACERATE).sel[1].filter, D.F_LACKS, "Lacerate on an enemy that lacks it")
+    eq(row("counters", MONGOOSE_C).decay, 200, "Mongoose charges kept 10 s")
+    eq(row("cards", C_MONGOOSE).triggers[1].on, D.ON_DODGE, "a dodge gives a charge")
+    eq(row("cards", C_ENTRAPMENT).triggers[1].tag, TRAP, "Entrapment hears every trap")
+    eq(row("cards", 19239).mods[1].tag, FIRETRAP, "Clever Traps: the fire traps' damage")
+    eq(row("cards", 19239).mods[2].tag, FROSTTRAP, "and the frost traps' durations")
+    eq(row("cards", C_DISCIPLINE).mods[1].tag, TRAP, "Survivalist's Discipline: every trap")
+    eq(row("cards", C_DISCIPLINE).maxPicks, nil, "one pick")
+    eq(row("cards", C_LACERATING).triggers[2].ability, MONGOOSE, "Lacerating Strikes hears Mongoose Bite")
+    eq(row("cards", C_LACERATING).triggers[2].b, row("cards", C_LACERATING).triggers[1].b, "as much as Raptor Strike")
+    eq(row("cards", C_STRIDER).node, 12, "Strider Kick behind node 12")
+    eq(row("cards", C_LACERATING).node, 13, "Lacerating Strikes behind node 13")
+    eq(row("cards", 13163).ward, W_MONKEY, "Aspect of the Monkey holds the Aspect slot")
+  end },
+
+  { "the tree: costs, gates, ultimates and their parts", function()
+    local costs = { 1, 2, 2, 3, 3 }
+    for b = 1, 3 do
+      for k = 1, 5 do
+        local node = row("tree", (b - 1) * 5 + k)
+        eq(node.branch, b, "node " .. node.id .. " branch")
+        eq(node.cost, costs[k], "node " .. node.id .. " cost")
+        if k > 1 then eq(node.after[1], node.id - 1, "node " .. node.id .. " after the one before") end
+      end
+    end
+    local root = row("tree", 16)
+    eq(root.cost, 2, "the root costs 2")
+    eq(root.placeable, 1, "and opens Frost Trap")
+    eq(#root.after, 3, "after any ultimate")
+    eq(row("tree", 1).ultimate, ULT_WRATH, "Bestial Wrath at 1")
+    eq(row("tree", 6).ultimate, ULT_RF, "Rapid Fire at 6")
+    eq(row("tree", 11).ultimate, ULT_WILD, "Wildfire Bomb at 11")
+    for _, id in ipairs({ ULT_WRATH, WRATH_HAWKS, WRATH_TALON }) do
+      check(math.floor(row("abilities", id).tags / WRATH_T) % 2 == 1, id .. " carries Bestial Wrath's tag")
+      check(math.floor(row("abilities", id).tags / D.TAG_ULT) % 2 == 1, id .. " carries the ultimate tag")
+    end
+    eq(row("abilities", ULT_RF).tags, D.TAG_ULT + RF_T, "Rapid Fire's own tags")
+    eq(row("abilities", ULT_WILD).tags, D.TAG_ULT + WILD_T, "Wildfire Bomb's own tags")
+    eq(row("abilities", ULT_WILD).rankOf, EXPLOSIVE, "the bomb at Explosive Trap's rank")
+    eq(row("abilities", WRATH_TALON).rankOf, SUMMON_HAWK, "the Wrath hawks at Summon Hawk's rank")
+    eq(row("abilities", WRATH_HAWKS).petCap, 4, "up to 4 Wrath hawks")
+    eq(row("buffs", WRATH_BUFF).undyingTag, BEAST, "the beast cannot die under Bestial Wrath")
+    eq(row("buffs", WRATH_BUFF).mods[1].tag, PET, "the pets and hawks deal more")
+    eq(row("buffs", RF_BUFF).mods[1].tag, RANGED, "Rapid Fire hastes the ranged attacks")
+    eq(row("buffs", TRUESHOT_BUFF).tags, RF_T, "Trueshot Aura lengthens with Rapid Fire")
+    local resets = {}
+    for _, t in ipairs(row("tree", 11).triggers) do resets[#resets + 1] = t.a end
+    eq(table.concat(resets, " "), EXPLOSIVE .. " " .. IMMOLATION .. " " .. FREEZING, "Wildfire readies every trap")
+    eq(row("tree", 4).mods[2].tag, BEAST, "Bestial Swiftness: the beast's leash")
+    eq(row("tree", 5).mods[1].tag, WRATH_T, "Improved Wrath: Bestial Wrath only")
+    eq(row("tree", 5).mods[2].tag, WRATH_T, "and its hawks' life only")
+    eq(row("tree", 9).mods[1].tag, SCATTER_T, "Improved Scatter Shot: Scatter Shot only")
+    eq(row("tree", 10).mods[1].tag, RF_T, "Trueshot Aura: Rapid Fire only")
+    eq(row("tree", 14).onWard, W_FROST, "Entrapment Frost on the Frost Trap")
+    eq(row("abilities", FROST_ROOT).cd, 10000, "once per trap")
+    eq(row("tree", 15).mods[1].tag, WILD_T, "Improved Wildfire: the bomb's burn only")
+  end },
+
+  { "Lone Wolf closes the training and Kill Command even with Intimidation owned; a beast opens them", function()
+    local w = run()
+    own(w, C_INTIMIDATION)
+    own(w, C_LONE_WOLF)
+    playTo(w, 5)
+    eq(picks(w, C_INTIMIDATION), 1, "Intimidation stays owned")
+    for _, id in ipairs({ C_STAMINA, C_ARMOR, C_GROWL, C_BITE, C_CLAW, C_DASH, C_KILL_COMMAND, 1223755 }) do
+      check(not valid(w, id), "card " .. id .. " is closed under Lone Wolf")
+    end
+    own(w, C_BOAR)
+    eq(picks(w, C_LONE_WOLF), 0, "the boar ends Lone Wolf")
+    check(valid(w, C_STAMINA) and valid(w, C_KILL_COMMAND), "the training and Kill Command come back")
+  end },
+
+  { "a drafted beast hunts an archer before a nearer swarmer; the wolf takes the nearer", function()
+    for _, case in ipairs({ { id = WOLF_BITE, archer = false }, { card = C_GORILLA, id = GORILLA_SMASH, archer = true } }) do
+      local w = run()
+      own(w, case.card or C_MARK)
+      local swarmer = park(w, SWARMER, 0, 24)
+      local archer = park(w, ARCHER, 20, 20)
+      local first
+      playTo(w, 400, function(kind, a, b, x, y, v)
+        if kind == "shot" and v == case.id and not first then first = b end
+      end)
+      check(first, "ability " .. case.id .. " struck")
+      eq(first == w.ent.id[archer], case.archer, "ability " .. case.id .. " first on the archer")
+      check(first == w.ent.id[archer] or first == w.ent.id[swarmer], "on one of the two")
+    end
+  end },
+
+  { "Concussive Shot slows the toughest walking enemy 50% for 4 s and deals no damage", function()
+    local w = run()
+    own(w, C_CONCUSSIVE)
+    park(w, SWARMER, 0, 30, 5000000)
+    local weak = World.spawnEnemy(w, SWARMER, 0)
+    local tough = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[weak], w.ent.maxHp[weak] = 1000000, 1000000
+    w.ent.hp[tough], w.ent.maxHp[tough] = 2000000, 2000000
+    local slows, at = {}, {}
+    local hits = 0
+    local cur
+    playTo(w, 300, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then cur = v end
+      if kind == "shot" and v == CONCUSSIVE then at[#at + 1] = { t, b } end
+      if kind == "control" and b == 1 and cur == CONCUSSIVE then slows[#slows + 1] = { a, v - t - 1 } end
+      if kind == "hit" and cur == CONCUSSIVE then hits = hits + 1 end
+    end)
+    check(#at >= 1, "Concussive Shot fired")
+    eq(at[1][2], w.ent.id[tough], "at the toughest walker, not the standing one")
+    if at[2] then eq(at[2][1] - at[1][1], 240, "every 12 s") end
+    eq(hits, 0, "no damage")
+    check(#slows >= 1, "a slow")
+    eq(slows[1][2], 80, "for 4 s")
+  end },
+
+  { "Immolation Trap is thrown at the toughest enemy: under a boss at the wall before a walker", function()
+    local w = run()
+    own(w, C_IMMOLATION)
+    local boss = park(w, BOSS, 0, 14, 3000000)
+    local s = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
+    local drops, burnt = 0, {}
+    playTo(w, 400, function(kind, a, b, x, y, v)
+      if kind == "spawn" and b == K_IMMOLATION then
+        drops = drops + 1
+        local dx, dy = x / SUB, y / SUB - 14
+        check(dx * dx + dy * dy <= 16, "the trap lies under the boss")
+      end
+      if kind == "status" and b == IMMO_DOT then burnt[a] = true end
+    end)
+    check(drops >= 1, "a trap thrown")
+    check(burnt[w.ent.id[boss]], "the boss burns")
+  end },
+
+  { "Freezing Trap freezes a caster that stopped at range; Auto Shot spares it while frozen", function()
+    local w = run()
+    own(w, C_MARK)
+    local caster = park(w, CASTER, 0, 45)
+    local other = park(w, SWARMER, 30, 30)
+    -- Past the disorient of the Scatter Shot that met its first cast.
+    playTo(w, 100)
+    own(w, C_FREEZING)
+    local cid = w.ent.id[caster]
+    local frozenUntil, frozenAt, spared, hitFrozen = nil, nil, 0, 0
+    local cur
+    playTo(w, 600, function(kind, a, b, x, y, v, t)
+      if kind == "shot" or kind == "area" or kind == "interrupt" then cur = kind == "area" and b or v end
+      if kind == "control" and a == cid and b == 3 and cur == FREEZE and not frozenAt then frozenAt, frozenUntil = t + 1, v end
+      if kind == "shot" and v == AUTO_SHOT and frozenAt and t > frozenAt and t < frozenUntil then
+        if b == cid then hitFrozen = hitFrozen + 1 else spared = spared + 1 end
+      end
+    end)
+    check(frozenAt, "the caster froze")
+    eq(frozenUntil - frozenAt, row("abilities", FREEZE).stunTicks, "for 10 s")
+    eq(hitFrozen, 0, "no Auto Shot at the frozen caster")
+    check(spared > 0, "Auto Shot shot the other enemy")
+    check(w.ent.alive[other], "the swarmer stands")
+  end },
+
+  { "Frost Trap: its slick slows what stands on it; Entrapment Frost roots once per trap", function()
+    for _, case in ipairs({ { nodes = { 11, 16 }, roots = 0 }, { nodes = { 11, 12, 13, 14, 16 }, roots = 1 } }) do
+      local w = run(case.nodes, 11)
+      own(w, C_MARK)
+      local s = park(w, SWARMER, 0, 40)
+      local id = w.ent.id[s]
+      playTo(w, 2)
+      Sim.queueInput(w, "place", 0, 40 * SUB)
+      local slows, roots, rootLen = 0, 0, nil
+      playTo(w, 400, function(kind, a, b, x, y, v, t)
+        if kind == "control" and a == id and b == 1 then slows = slows + 1 end
+        if kind == "control" and a == id and b == 2 then
+          roots = roots + 1
+          rootLen = v - t - 1
+        end
+      end)
+      check(slows >= 10, #case.nodes .. " nodes: the slick slows, " .. slows)
+      eq(roots, case.roots, #case.nodes .. " nodes: roots")
+      if rootLen then eq(rootLen, row("abilities", FROST_ROOT).rootTicks, "a 3 s root") end
+    end
+  end },
+
+  { "Explosive Trap's victims are rooted with Entrapment; Survivalist's Discipline throws every 4.8 s", function()
+    local w = run()
+    own(w, C_EXPLOSIVE)
+    own(w, C_ENTRAPMENT)
+    own(w, C_DISCIPLINE)
+    local archer = park(w, ARCHER, 0, 45)
+    local roots, throws = 0, {}
+    playTo(w, 500, function(kind, a, b, x, y, v, t)
+      if kind == "control" and b == 2 then roots = roots + 1 end
+      if kind == "shot" and v == EXPLOSIVE then throws[#throws + 1] = t end
+    end)
+    check(#throws >= 3, "throws: " .. #throws)
+    for k = 2, #throws do eq(throws[k] - throws[k - 1], 96, "one throw every 96 ticks") end
+    check(roots >= 1, "the trap's victim is rooted")
+    check(w.ent.alive[archer], "the archer stands")
+  end },
+
+  { "Strider Kick knocks back the toughest enemy at the wall", function()
+    local w = run({ 11, 12 }, 11)
+    own(w, C_STRIDER)
+    park(w, SWARMER, 6, 13)
+    local bruiser = park(w, BRUISER, 0, 14, 2000000)
+    local knocks = {}
+    playTo(w, 250, function(kind, a, b, x, y, v)
+      if kind == "knock" then knocks[#knocks + 1] = { a, v } end
+    end)
+    check(#knocks >= 1, "a kick")
+    eq(knocks[1][1], w.ent.id[bruiser], "the toughest")
+  end },
+
+  { "Lacerating Strikes: a Raptor Strike hit bleeds 40% of itself again over 21 s", function()
+    local w = run({ 11, 12, 13 }, 11)
+    own(w, C_RAPTOR)
+    own(w, C_LACERATING)
+    local s = park(w, SWARMER, 0, 14)
+    local id = w.ent.id[s]
+    local raptor, bleed = nil, nil
+    local cur
+    playTo(w, 140, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then cur = v end
+      if kind == "hit" and b == id and cur == RAPTOR and not raptor then raptor = (v - v % 2) / 2 end
+      if kind == "status" and b == LACERATING and a == id then bleed = v - t end
+    end)
+    check(raptor, "Raptor Strike hit")
+    eq(bleed, 420, "the bleed runs 21 s")
+  end },
+
+  { "Sniper Shot strikes the farthest enemy, and the next 3 shots reach 15 farther", function()
+    local w = run({ 6, 7, 8 }, 6)
+    own(w, C_SNIPER)
+    park(w, SWARMER, 0, 30)
+    local far = park(w, SWARMER, 0, 95)
+    local first, shotAt, buffAt
+    playTo(w, 400, function(kind, a, b, x, y, v, t)
+      if kind == "shot" and v == SNIPER and not first then first, shotAt = b, t end
+      if kind == "buff" and a == SNIPER_BUFF and b > 0 and not buffAt then buffAt = t end
+    end)
+    eq(first, w.ent.id[far], "the farthest")
+    eq(buffAt, shotAt, "its cast readies the longer shots")
+  end },
+
+  { "Volley drops on the thickest pack and pulses 6 times", function()
+    local w = run()
+    own(w, C_VOLLEY)
+    for k = -1, 1 do park(w, SWARMER, 30 + 3 * k, 40) end
+    park(w, SWARMER, -40, 30)
+    local drops, pulses = {}, 0
+    playTo(w, 260, function(kind, a, b, x, y, v)
+      if kind == "spawn" and b == K_VOLLEY then drops[#drops + 1] = { x / SUB, y / SUB } end
+      if kind == "area" and b == VOLLEY_PULSE then pulses = pulses + 1 end
+    end)
+    eq(#drops, 1, "one Volley")
+    check(drops[1][1] > 20, "on the pack: " .. drops[1][1])
+    eq(pulses, 6, "six pulses")
+  end },
+
+  { "Arcane Shot ignores Armor: it hits a bruiser as hard as a swarmer", function()
+    local dealt = {}
+    for _, e in ipairs({ SWARMER, BRUISER }) do
+      local w = run()
+      own(w, C_ARCANE)
+      local s = park(w, e, 0, 50)
+      local h = hitsBy(w, 120, s, ARCANE)
+      check(#h >= 1, "Arcane Shot hit enemy " .. e)
+      dealt[#dealt + 1] = h[1][2]
+    end
+    eq(dealt[2], dealt[1], "the same damage through 60 Armor")
+  end },
+
+  { "the boar charges a caster within 30 of it and stuns it 1 s", function()
+    local w = run()
+    own(w, C_BOAR)
+    local caster = park(w, CASTER, 0, 45)
+    local id = w.ent.id[caster]
+    local stun = false
+    local cur
+    playTo(w, 400, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then cur = v end
+      if kind == "control" and a == id and b == 3 and cur == BOAR_CHARGE and v - t - 1 == 20 then stun = true end
+    end)
+    check(stun, "a 1 s stun from the charge")
+  end },
+
+  { "Growl taunts the enemies near the beast onto it", function()
+    local w = run()
+    own(w, C_GROWL)
+    local s = park(w, BRUISER, 0, 24)
+    local taunts = 0
+    playTo(w, 300, function(kind, a, b)
+      if kind == "taunt" and a == w.ent.id[s] then taunts = taunts + 1 end
+    end)
+    check(taunts >= 1, "the bruiser is taunted")
+  end },
+
   { "every card and node face reads its numbers from the data", function()
     local c = ns.Content.sets.HUNTER
     local function find(list, id)
@@ -542,6 +1027,8 @@ local tests = {
       CARD_1978 = total(st(SERPENT_DOT)) .. "% Nature over " .. sec(st(SERPENT_DOT).duration) .. " s, every "
         .. sec(ab(SERPENT_STING).cd) .. " s",
       CARD_1130 = "+" .. pct(st(MARK).takenBp) .. "% damage taken by the toughest foe",
+      CARD_5116 = sec(ab(3058).slowTicks) .. " s " .. pct(ab(3058).slowBp) .. "% slow on the toughest, every "
+        .. sec(ab(3058).cd) .. " s",
       CARD_1510 = n(pulses) .. " pulses of " .. pct(ab(VOLLEY_PULSE).power) .. "% Arcane, every "
         .. sec(ab(VOLLEY).cd) .. " s",
       CARD_13165 = "+" .. pct(ward(3607).mods[1].value) .. "% ranged damage",
@@ -570,6 +1057,12 @@ local tests = {
       NODE_HUNTER_1_FACE = "Ultimate: for " .. sec(wrath.duration) .. " s, pets and hawks deal "
         .. pct(wrath.mods[1].value) .. "% more and act " .. pct(wrath.mods[2].value)
         .. "% faster, the beast cannot die, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
+      NODE_HUNTER_2_FACE = "The draft can offer Frenzy: the beast's crits can quicken it by "
+        .. pct(bf(FRENZY_BUFF).mods[1].value) .. "% for " .. sec(bf(FRENZY_BUFF).duration) .. " s.",
+      NODE_HUNTER_3_FACE = "The draft can offer the Core Hound: a beast whose Lava Breath burns "
+        .. n(ab(LAVA_BREATH).jumps) .. " enemies and slows their casts.",
+      NODE_HUNTER_7_FACE = "The draft can offer Lone Wolf: no pet, and " .. pct(ward(3606).mods[1].value)
+        .. "% more damage for everything else.",
       NODE_HUNTER_4_FACE = "The beast runs " .. pct(node(4).mods[1].value) .. "% faster and hunts "
         .. n(node(4).mods[2].value) .. " farther from the tower.",
       NODE_HUNTER_5_FACE = "Bestial Wrath lasts " .. sec(wrath.duration * node(5).mods[1].value / BP)

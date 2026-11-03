@@ -43,6 +43,9 @@ local TOUGH_WALKER = { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALK
 local STOPPED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_MELEE }
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 local BOSS = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_BOSS }
+-- A hunting beast's walk: the archers and casters first, else the
+-- enemy nearest to it.
+local HUNTING = { { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }, NEAREST }
 
 -- Abilities: the kit and the parts of the ultimates.
 local AUTO_SHOT, SCATTER, FROST_TRAP, FROST_SLICK = 3001, 3002, 3003, 3004
@@ -61,7 +64,7 @@ local PET_BITE, PET_CLAW, PET_GROWL = 3035, 3036, 3037
 local SUMMON_HAWK, HAWK_DIVE, HAWK_TALON, KILL_COMMAND, INTIMIDATION, INTIM_BITE = 3040, 3041, 3042, 3043, 3044, 3045
 -- Marksmanship.
 local AIMED, MULTI, ARCANE, HUNTERS_MARK, SNIPER, VOLLEY, VOLLEY_PULSE = 3050, 3051, 3052, 3053, 3054, 3055, 3056
-local SERPENT_STING = 3057
+local SERPENT_STING, CONCUSSIVE = 3057, 3058
 -- Survival.
 local EXPLOSIVE, EXPLO_BURST, IMMOLATION, IMMO_HIT, FREEZING, FREEZE = 3060, 3061, 3062, 3063, 3064, 3065
 local RAPTOR, MONGOOSE, LACERATE, STRIDER, ENTRAP_ROOT = 3066, 3067, 3068, 3069, 3070
@@ -107,9 +110,9 @@ local function callBeast(id, pet)
   return { id = id, act = D.ACT_SUMMON, cd = 200, refill = 1, school = D.NATURE, pet = pet, count = 1, petCap = 1 }
 end
 -- A beast fights the enemy nearest to it within leash of the tower.
-local function beast(id, kind, hp, speed, leash, armorBp, abilities)
+local function beast(id, kind, hp, speed, leash, armorBp, abilities, sel)
   return { id = id, kind = kind, hp = hp, speed = speed, reach = 3, leash = leash, armorBp = armorBp,
-    abilities = abilities }
+    abilities = abilities, sel = sel }
 end
 
 Content.hunter = {
@@ -163,7 +166,7 @@ Content.hunter = {
       power = 6000, sel = { NEAREST } },
     callBeast(CALL_BOAR, P_BOAR),
     { id = BOAR_GORE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 9000, tauntTicks = 40, sel = { NEAREST } },
+      power = 10500, tauntTicks = 40, sel = { NEAREST } },
     -- Charge: from 30 away, a 1 s stun that also stops a cast.
     { id = BOAR_CHARGE, act = D.ACT_STRIKE, cd = 100, range = 30, school = D.PHYSICAL, tags = PET + BEAST,
       power = 5000, stunTicks = 20, sel = { CASTING, NEAREST } },
@@ -200,9 +203,9 @@ Content.hunter = {
     { id = KILL_COMMAND, act = D.ACT_BUFF, cd = 120, school = D.PHYSICAL, buff = KC_BUFF },
     -- Intimidation: the pet's sure crit that stuns a caster within 40 of
     -- it, else the enemy it fights.
-    { id = INTIMIDATION, act = D.ACT_INTERRUPT, cd = 400, range = 40, school = D.PHYSICAL, tags = PET + BEAST,
+    { id = INTIMIDATION, act = D.ACT_INTERRUPT, cd = 400, range = 40, school = D.PHYSICAL, tags = PET,
       power = 8000, critBp = 10000, stunTicks = 60, orElse = INTIM_BITE },
-    { id = INTIM_BITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
+    { id = INTIM_BITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 4, school = D.PHYSICAL, tags = PET,
       power = 8000, critBp = 10000, stunTicks = 60, sel = { NEAREST } },
 
     -- Marksmanship. Aimed Shot casts 1.5 s; Multi-Shot fires in its place
@@ -224,17 +227,21 @@ Content.hunter = {
     -- One sting per enemy: the toughest one without it.
     { id = SERPENT_STING, act = D.ACT_STRIKE, cd = 80, range = 70, school = D.NATURE, tags = RANGED,
       status = SERPENT_DOT, sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = SERPENT_DOT } } },
+    -- A daze with no damage, on the toughest enemy still walking in.
+    { id = CONCUSSIVE, act = D.ACT_STRIKE, cd = 240, range = 70, school = D.PHYSICAL, tags = RANGED, slowBp = 5000,
+      slowTicks = 80, sel = { TOUGH_WALKER } },
 
-    -- Survival. Each trap is thrown where a walking enemy will be in 1 s,
-    -- else under an enemy that stopped at range, else under a boss at the
-    -- wall; two of a kind may wait at once, each 20 s for an enemy within
+    -- Survival. Explosive Trap is thrown where a walking enemy will be in
+    -- 1 s, else under an enemy that stopped at range, else under a boss at
+    -- the wall; Immolation Trap at the toughest enemy, ahead of it while it
+    -- walks. Two of a kind may wait at once, each 20 s for an enemy within
     -- 4.
     { id = EXPLOSIVE, act = D.ACT_DROP, cd = 160, range = 70, lead = 20, wardCap = 2, school = D.FIRE,
       tags = TRAP + FIRETRAP, ward = W_EXPLOSIVE, sel = { WALKER, STOPPED, BOSS } },
     { id = EXPLO_BURST, act = D.ACT_AREA, cd = 10000, radius = 12, school = D.FIRE, tags = TRAP + FIRETRAP,
-      power = 25000, status = EXPLO_BURN },
+      power = 30000, status = EXPLO_BURN },
     { id = IMMOLATION, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, wardCap = 2, school = D.FIRE,
-      tags = TRAP + FIRETRAP, ward = W_IMMOLATION, sel = { WALKER, STOPPED, BOSS } },
+      tags = TRAP + FIRETRAP, ward = W_IMMOLATION, sel = { TOUGHEST } },
     -- A hit of no power that lays the burn, for Entrapment to hear.
     { id = IMMO_HIT, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FIRE, tags = TRAP + FIRETRAP,
       status = IMMO_DOT },
@@ -245,7 +252,7 @@ Content.hunter = {
         nomark = D.MARK_MELEE } } },
     { id = FREEZE, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FROST, tags = TRAP + FROSTTRAP,
       stunTicks = 200, breakable = 1, freeze = 1 },
-    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE, power = 45000,
+    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE, power = 55000,
       sel = { NEAREST } },
     -- Mongoose Bite spends a charge a dodge gave.
     { id = MONGOOSE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE, power = 40000,
@@ -263,8 +270,7 @@ Content.hunter = {
     { id = MARK, duration = 1000000, school = D.ARCANE, mark = HUNT, unique = 1, keep = 1, takenBp = 2000 },
     { id = SERPENT_DOT, period = 60, power = 5000, duration = 300, school = D.NATURE },
     { id = EXPLO_BURN, period = 20, power = 1800, duration = 200, school = D.FIRE },
-    -- 14 ticks: 1000% in all.
-    { id = IMMO_DOT, period = 20, power = 7143, duration = 280, school = D.FIRE },
+    { id = IMMO_DOT, period = 20, power = 6667, duration = 300, school = D.FIRE },
     { id = LACERATE_DOT, period = 20, power = 3190, duration = 420, school = D.PHYSICAL },
     -- Lacerating Strikes: a share of each strike bleeds over 21 s.
     { id = LACERATING, period = 20, duration = 420, school = D.PHYSICAL, pool = 1 },
@@ -323,10 +329,10 @@ Content.hunter = {
     -- The wolf guards the tower; a drafted beast hunts as far as the
     -- casters and archers stand.
     beast(P_WOLF, K_WOLF, 300, 384, 30, 10000, { WOLF_BITE }),
-    beast(P_BOAR, K_BOAR, 330, 448, 50, 15000, { BOAR_GORE, BOAR_CHARGE }),
-    beast(P_GORILLA, K_GORILLA, 400, 352, 50, 12500, { GORILLA_SMASH, GORILLA_STOMP }),
-    beast(P_SERPENT, K_SERPENT, 260, 384, 50, 5000, { SERPENT_BREATH }),
-    beast(P_HOUND, K_HOUND, 360, 384, 50, 10000, { HOUND_BITE, LAVA_BREATH }),
+    beast(P_BOAR, K_BOAR, 330, 448, 50, 15000, { BOAR_GORE, BOAR_CHARGE }, HUNTING),
+    beast(P_GORILLA, K_GORILLA, 400, 352, 50, 12500, { GORILLA_SMASH, GORILLA_STOMP }, HUNTING),
+    beast(P_SERPENT, K_SERPENT, 260, 384, 50, 5000, { SERPENT_BREATH }, HUNTING),
+    beast(P_HOUND, K_HOUND, 360, 384, 50, 10000, { HOUND_BITE, LAVA_BREATH }, HUNTING),
     -- Hawks are never struck: they hold nobody. They circle within 30 of
     -- the tower.
     { id = P_HAWK, kind = K_HAWK, hp = 1, speed = 600, reach = 4, leash = 30, life = 120,
@@ -340,7 +346,7 @@ Content.hunter = {
     -- start, for its Rank cards. The wolf holds the pet slot from the
     -- start and grows to rank II; replaced, its card can be drafted back.
     { id = 75, kind = S, kit = 1, icon = 132369, abilities = { AUTO_SHOT } },
-    { id = 883, kind = S, kit = 1, family = BEAST_MASTERY, icon = 132161, ward = W_WOLF, maxRank = 2 },
+    { id = 883, kind = S, kit = 1, family = BEAST_MASTERY, rarity = RARE, icon = 132161, ward = W_WOLF, maxRank = 2 },
 
     -- Beast Mastery.
     { id = 1293241, kind = S, family = BEAST_MASTERY, starter = 1, icon = 132158,
@@ -387,6 +393,7 @@ Content.hunter = {
     { id = 1130, kind = S, family = MARKSMANSHIP, rarity = UNCOMMON, icon = 132212, maxRank = 1,
       abilities = { HUNTERS_MARK } },
     { id = 1510, kind = S, family = MARKSMANSHIP, rarity = UNCOMMON, icon = 132222, abilities = { VOLLEY } },
+    { id = 5116, kind = S, family = MARKSMANSHIP, icon = 135860, maxRank = 1, abilities = { CONCUSSIVE } },
     { id = 13165, kind = S, family = MARKSMANSHIP, icon = 136076, ward = W_HAWK, maxRank = 1 },
     { id = 19485, kind = T, family = MARKSMANSHIP, rarity = UNCOMMON, icon = 132271, needs = RANGED,
       mods = { { stat = D.M_CRIT_MULT, tag = RANGED, value = 3000 } } },
@@ -426,9 +433,9 @@ Content.hunter = {
     { id = 19239, kind = T, family = SURVIVAL, icon = 136106, maxPicks = 2, needs = TRAP,
       mods = { { stat = D.M_DAMAGE, tag = FIRETRAP, value = 1500 },
         { stat = D.M_DURATION, tag = FROSTTRAP, value = 1500 } } },
-    -- -20% cooldown: 25% more speed.
-    { id = 1310496, kind = T, family = SURVIVAL, rarity = UNCOMMON, icon = 132178, maxPicks = 2, needs = TRAP,
-      mods = { { stat = D.M_HASTE, tag = TRAP, value = 2500 } } },
+    -- -40% cooldown: 66.67% more speed.
+    { id = 1310496, kind = T, family = SURVIVAL, rarity = UNCOMMON, icon = 132178, needs = TRAP,
+      mods = { { stat = D.M_HASTE, tag = TRAP, value = 6667 } } },
     -- Tree-gated: Strider Kick, Lacerating Strikes.
     { id = 1317257, kind = S, family = SURVIVAL, rarity = RARE, icon = 132198, node = 12, abilities = { STRIDER } },
     { id = 1310533, kind = T, family = SURVIVAL, rarity = RARE, icon = 132155, needs = MELEE, node = 13,
