@@ -137,9 +137,10 @@ end
 -- a death); p is the status spec for a damage-over-time tick; tgt is the
 -- entity the effect aims at (0: none): for an expiry, the ally whose life
 -- ran out, for a death the enemy that died; amount is the event's amount.
--- A trigger's school is the causing row's, or the ticking status's; its
--- mark needs an enemy target that carries it; its status, on a death, a
--- dead enemy that carried it. A full queue drops the entry and counts it.
+-- A trigger's tag and school are the causing row's, or the ticking
+-- status's (its tags with the periodic tag); its mark needs an enemy
+-- target that carries it; its status, on a death, a dead enemy that
+-- carried it. A full queue drops the entry and counts it.
 -- At the depth limit only a death queues, and only its quiet triggers.
 function Trigger.emit(world, on, row, p, tgt, amount)
   local cache = world.cache
@@ -155,7 +156,9 @@ function Trigger.emit(world, on, row, p, tgt, amount)
     local as = world.spec.abilities[a]
     tags, school = as.tags, as.school
   elseif p > 0 then
-    school = world.spec.statuses[p].school
+    -- A tick carries the periodic tag and its status's tags.
+    local sp = world.spec.statuses[p]
+    tags, school = sp.tickTags, sp.school
   end
   local q = cache.trq
   local elem = 0
@@ -213,10 +216,14 @@ local function firable(world, r)
   return r > 0 and world.spec.abilities[abl.spec[r]].manual == 0 and world.ent.wait[abl.owner[r]] == 0
 end
 
--- Queues a delayed firing of row r at tgt. Dropped when the list is full.
+-- Queues a delayed firing of row r at tgt. Dropped when the list is
+-- full, and counted (cache.delayDropped).
 function Trigger.delay(world, at, r, tgt, power, depth)
   local d = world.delay
-  if d.n >= World.DELAY_MAX then return end
+  if d.n >= World.DELAY_MAX then
+    world.cache.delayDropped = world.cache.delayDropped + 1
+    return
+  end
   local n = d.n + 1
   d.n = n
   d.at[n] = at
@@ -301,8 +308,8 @@ local function heal(world, pct)
   World.pushEvent(world, "heal", ent.id[t], ent.id[t], ent.x[t], ent.y[t], hp - before)
 end
 
--- Copies the entry of status p on the dead enemy s (its value and its
--- time left, 1 tick at least) to the n nearest live enemies within
+-- Copies the entry of status p on the dead enemy s (its value, its stacks
+-- and its time left, 1 tick at least) to the n nearest live enemies within
 -- radius of where it fell that lack the status, bosses aside: a copy
 -- would skip the boss scale.
 local function spread(world, s, p, n, radius)
@@ -316,14 +323,14 @@ local function spread(world, s, p, n, radius)
   if k == 0 then return end
   local left = st.endAt[k] - world.tick
   if left < 1 then left = 1 end
-  local value = st.value[k]
+  local value, stacks = st.value[k], st.stacks[k]
   local ent = world.ent
   local x, y = ent.x[s], ent.y[s]
   local skip = world.cache.skip
   for _ = 1, n do
     local to = Target.nearest(world, x, y, 0, radius, Defs.F_LACKS, p, Defs.MARK_BOSS, 0, skip, 0)
     if to == 0 then return end
-    Sim.Effect.applyStatus(world, to, p, value, left)
+    Sim.Effect.applyStatus(world, to, p, value, left, stacks)
   end
 end
 
@@ -435,6 +442,12 @@ local function runEffect(world, t, row, tgt, tgtId, depth, amount)
   elseif e == Defs.EFF_LATER_AT then
     local r = Trigger.rowOf(world, a)
     if r > 0 and live(world, tgt, tgtId) then Trigger.delay(world, world.tick + b, r, tgt, c, depth) end
+  elseif e == Defs.EFF_POOL then
+    -- b bp of the hit's damage before Armor, into pool status a.
+    if amount > 0 and live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
+      local v = Sim.Effect.capped(bp(amount, b))
+      if v > 0 then Sim.Effect.fillPool(world, tgt, a, v, c) end
+    end
   elseif e == Defs.EFF_REFLECT then
     if amount > 0 and live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
       local v = Sim.Effect.capped(bp(amount, b))

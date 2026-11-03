@@ -22,10 +22,13 @@ World.ABL_MAX = 128
 World.MOD_MAX = 128
 World.BUF_MAX = 16
 World.CTR_MAX = 8
+-- Past it, a delayed action is dropped and counted (cache.delayDropped).
 World.DELAY_MAX = 64
 -- The action lane opens at most this many ticks ahead.
 World.LANE_MAX = 100000
 World.TRIG_MAX = 64
+-- Modifiers against marked targets that one content set may hold.
+World.MARK_MOD_MAX = 8
 -- A field over every enemy fits two triggers per hit; past it, entries
 -- are dropped and counted (cache.trq.dropped).
 World.TRQ_MAX = 2048
@@ -77,9 +80,12 @@ World.ENT_FIELDS = {
 World.ENT_FIELD_COUNT = 36
 
 -- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
--- s * STATUS_SLOTS. spec 0 is an empty entry.
-World.ST_FIELDS = { "spec", "endAt", "nextAt", "value" }
-World.ST_FIELD_COUNT = 4
+-- s * STATUS_SLOTS. spec 0 is an empty entry. value is the damage per
+-- tick (per stack), the charges left, or what is left of a pool; stacks is
+-- 1 on a used entry of a status that does not stack and 0 on an empty
+-- one. The snapshot writes stacks only for content with a stacking status.
+World.ST_FIELDS = { "spec", "endAt", "nextAt", "value", "stacks" }
+World.ST_FIELD_COUNT = 5
 
 -- Ability rows, fired in row order every tick. state 0 is a free row.
 World.ABL_FIELDS = { "state", "spec", "owner", "ownerId", "rank", "acc" }
@@ -240,6 +246,9 @@ function World.newCache(spec)
       tgt = filled(World.TRQ_MAX, 0), tgtId = filled(World.TRQ_MAX, 0), depth = filled(World.TRQ_MAX, 0),
       amount = filled(World.TRQ_MAX, 0),
     },
+    -- Delayed actions refused while the list was full since the world was
+    -- made or restored.
+    delayDropped = 0,
     -- A one-slot skip list for target queries.
     skip = filled(1, 0),
     mods = {
@@ -247,11 +256,27 @@ function World.newCache(spec)
       school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),
       lim = filled(World.MOD_MAX, 0), ctr = filled(World.MOD_MAX, 0),
     },
+    -- The modifiers against marked targets the run's sources give, apart
+    -- from cache.mods: no sum over abilities reads them.
+    mmods = {
+      n = 0, stat = filled(World.MARK_MOD_MAX, 0), tag = filled(World.MARK_MOD_MAX, 0),
+      school = filled(World.MARK_MOD_MAX, 0), value = filled(World.MARK_MOD_MAX, 0),
+      mark = filled(World.MARK_MOD_MAX, 0), each = filled(World.MARK_MOD_MAX, 0),
+    },
+    -- The firing's hit context. mm*: the modifiers against marked targets
+    -- that match its ability; pen: the Armor share its hits ignore before
+    -- the target's own reduction; consume: the status a hit removes;
+    -- stacks: the stacks its status gains; stPower, stTicks: what the
+    -- points spent add to that status's power and duration; extra: 1 when
+    -- a hit reads any of these.
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
       status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
+      critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0,
+      mmN = 0, mmStat = filled(World.MARK_MOD_MAX, 0), mmMark = filled(World.MARK_MOD_MAX, 0),
+      mmEach = filled(World.MARK_MOD_MAX, 0), mmValue = filled(World.MARK_MOD_MAX, 0),
     },
   }
 end

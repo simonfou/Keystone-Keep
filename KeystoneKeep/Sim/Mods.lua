@@ -7,7 +7,9 @@ local addonName, ns = ...
 -- changes, never saved itself. A row from an ultimate buff is marked
 -- limited, so a boss can get only a share of its boost (Effect.prepare).
 -- A row with a counter counts its value once per point the counter holds
--- when the sum is read, so a gain or a spend needs no rebuild.
+-- when the sum is read, so a gain or a spend needs no rebuild. A modifier
+-- against marked targets goes to its own short list (cache.mmods), which
+-- Effect.prepare reads for each firing: no sum here sees it.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -17,7 +19,21 @@ local hasBit = Int.hasBit
 local Mods = {}
 Sim.Mods = Mods
 
-local function add(list, m, value, lim)
+local function addMark(cache, m, value)
+  local list = cache.mmods
+  local n = list.n + 1
+  list.n = n
+  list.stat[n] = m.stat
+  list.tag[n] = m.tag
+  list.school[n] = m.school
+  list.value[n] = value
+  list.mark[n] = m.mark
+  list.each[n] = m.each
+end
+
+local function add(cache, m, value, lim)
+  if m.mark > 0 then return addMark(cache, m, value) end
+  local list = cache.mods
   local n = list.n + 1
   if n > Sim.World.MOD_MAX then error("too many modifiers", 0) end
   list.n = n
@@ -44,15 +60,20 @@ function Mods.rebuild(world)
     list.ctr[i] = 0
   end
   list.n = 0
+  local marks = cache.mmods
+  for i = 1, marks.n do
+    marks.stat[i], marks.tag[i], marks.school[i], marks.value[i], marks.mark[i], marks.each[i] = 0, 0, 0, 0, 0, 0
+  end
+  marks.n = 0
   local spec = world.spec
   local tower = spec.tower
-  for i = 1, tower.modN do add(list, tower.mods[i], tower.mods[i].value, 0) end
+  for i = 1, tower.modN do add(cache, tower.mods[i], tower.mods[i].value, 0) end
   local picks = world.card.picks
   for c = 1, spec.cardN do
     local k = picks[c]
     if k > 0 then
       local card = spec.cards[c]
-      for i = 1, card.modN do add(list, card.mods[i], card.mods[i].value * k, 0) end
+      for i = 1, card.modN do add(cache, card.mods[i], card.mods[i].value * k, 0) end
     end
   end
   local elem, ent = world.elem, world.ent
@@ -60,7 +81,7 @@ function Mods.rebuild(world)
     local s = elem.slot[e]
     if s > 0 and ent.alive[s] and ent.id[s] == elem.id[e] then
       local w = spec.wards[elem.spec[e]]
-      for i = 1, w.modN do add(list, w.mods[i], w.mods[i].value, 0) end
+      for i = 1, w.modN do add(cache, w.mods[i], w.mods[i].value, 0) end
     end
   end
   local buf = world.buf
@@ -70,7 +91,7 @@ function Mods.rebuild(world)
     if buf.state[r] ~= 0 then
       local b = buffs[buf.spec[r]]
       local lim = b.ultimate
-      for i = 1, b.modN do add(list, b.mods[i], b.mods[i].value, lim) end
+      for i = 1, b.modN do add(cache, b.mods[i], b.mods[i].value, lim) end
       if lim == 1 then limited = true end
       if b.rankTo > rankTo then rankTo, rankTag = b.rankTo, b.rankTag end
       -- One override at a time: the shortest, with its own tag.

@@ -5,12 +5,20 @@ local addonName, ns = ...
 -- entity with nothing due costs one compare. Ticks never crit. Each tick
 -- queues the damage-over-time triggers, then the death triggers of an
 -- enemy it killed, which run once the entity's due statuses are done.
+--
+-- A tick deals the entry's value once per stack (at most DAMAGE_CAP); a
+-- pool's tick deals its share of what is left, floor(left / ticks left),
+-- and its last tick the rest. The carrier's damage taken scales it, and
+-- the Armor its statuses take away is gone for it.
 
 local Sim = ns.Sim
 local World = Sim.World
 local Defs = Sim.Defs
 local Effect = Sim.Effect
 local Trigger = Sim.Trigger
+local Int = Sim.Int
+local CAP = Defs.DAMAGE_CAP
+local TAKEN_HITS = Defs.TAKEN_HITS
 
 local Status = {}
 Sim.Status = Status
@@ -19,7 +27,8 @@ Sim.Status = Status
 local function runSlot(world, s, tick)
   local st = world.st
   local specs = world.spec.statuses
-  local stSpec, stEnd, stNext, stValue = st.spec, st.endAt, st.nextAt, st.value
+  local stSpec, stEnd, stNext, stValue, stStacks = st.spec, st.endAt, st.nextAt, st.value, st.stacks
+  local spec = world.spec
   local SLOTS = World.STATUS_SLOTS
   local base = (s - 1) * SLOTS
   local src = world.towerSlot
@@ -31,7 +40,28 @@ local function runSlot(world, s, tick)
       local nextAt = stNext[k]
       if sp.period > 0 and nextAt <= tick and nextAt <= stEnd[k] then
         stNext[k] = nextAt + sp.period
-        local died = stValue[k] > 0 and Effect.hurt(world, src, s, stValue[k], 0)
+        local v = stValue[k]
+        if sp.pool == 1 then
+          -- Ticks left, this one included.
+          local n = Int.floorDiv(stEnd[k] - nextAt, sp.period) + 1
+          if n > 1 then v = Int.floorDiv(v, n) end
+          stValue[k] = stValue[k] - v
+        elseif sp.stackCap > 1 then
+          v = v * stStacks[k]
+          if v > CAP then v = CAP end
+        end
+        local armor = nil
+        if v > 0 then
+          if spec.anyTaken == 1 then
+            local taken = Effect.taken(world, s, sp.school, sp.tickTags, TAKEN_HITS)
+            if taken ~= 0 then
+              v = Int.bp(v, Defs.BP + taken)
+              if v > CAP then v = CAP end
+            end
+          end
+          if spec.anyArmorDown == 1 then armor = Effect.armorAfter(world, s, Effect.armorDown(world, s)) end
+        end
+        local died = v > 0 and Effect.hurt(world, src, s, v, 0, armor)
         Trigger.emit(world, Defs.ON_DOT, 0, p, s, 0)
         if died then
           Effect.died(world, s)
@@ -43,6 +73,7 @@ local function runSlot(world, s, tick)
         stEnd[k] = 0
         stNext[k] = 0
         stValue[k] = 0
+        stStacks[k] = 0
       else
         local d = stEnd[k]
         if sp.period > 0 and stNext[k] <= d then d = stNext[k] end

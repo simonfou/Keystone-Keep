@@ -923,12 +923,14 @@ test("trigger filters: compile checks marks and schools against the event", func
   check(pcall(Sim.compile, on({ on = D.ON_DOT, school = D.SHADOW, status = 5, effect = D.EFF_COUNTER, a = 1, b = 1 },
     { strike(1, NEAR) }, shadow)), "the status's own school")
   -- A status tick, a hit taken, a wave start and an expiry come from no
-  -- ability row: neither an ability nor an ability tag can match them.
+  -- ability row: neither an ability nor an ability tag can match them. A
+  -- tick's tags are its status's: a tag no ticking status carries is
+  -- refused.
   local ROWLESS = "this event has no ability to match"
   for _, ev in ipairs({ D.ON_DOT, D.ON_HIT_TAKEN, D.ON_WAVE, D.ON_EXPIRE }) do
     rejects(on({ on = ev, ability = 1, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }), ROWLESS)
     rejects(on({ on = ev, tag = D.TAG_SPELL, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) }),
-      ROWLESS)
+      ev == D.ON_DOT and "no status tick carries this tag" or ROWLESS)
     check(pcall(Sim.compile, on({ on = ev, effect = D.EFF_COUNTER, a = 1, b = 1 }, { strike(1, NEAR) })),
       "event " .. ev .. " with no ability filter")
   end

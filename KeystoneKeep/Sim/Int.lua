@@ -62,6 +62,22 @@ function Int.hasBit(mask, bit)
   return q - floorDiv(q, 2) * 2 == 1
 end
 
+-- Bitwise or of two masks below 2^30.
+function Int.bitOr(a, b)
+  local out, bit = 0, 1
+  while bit <= a or bit <= b do
+    local q = floorDiv(a, bit)
+    if q - floorDiv(q, 2) * 2 == 1 then
+      out = out + bit
+    else
+      q = floorDiv(b, bit)
+      if q - floorDiv(q, 2) * 2 == 1 then out = out + bit end
+    end
+    bit = bit * 2
+  end
+  return out
+end
+
 -- floor(a * bp / 10000): a value scaled by basis points.
 function Int.bp(a, bp)
   return floorDiv(a * bp, 10000)

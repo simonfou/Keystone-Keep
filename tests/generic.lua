@@ -433,6 +433,7 @@ local function register(class, options)
       eq(w.status, "running", v.set .. ": the run stands to the end")
       eq(w.events.dropped, 0, v.set .. ": events dropped")
       eq(w.cache.trq.dropped, 0, v.set .. ": trigger queue entries dropped")
+      eq(w.cache.delayDropped, 0, v.set .. ": delayed actions dropped")
       for id in pairs(seen.fired) do fired[id] = true end
       for k in pairs(touched) do
         for id in pairs(seen[k]) do touched[k][id] = true end
@@ -497,6 +498,7 @@ local function register(class, options)
     eq(w.status, "running", "the crowd stands")
     check(kb == 0, ("step allocated %.3f KB over 1000 ticks"):format(kb))
     eq(w.cache.trq.dropped, 0, "trigger queue entries dropped")
+    eq(w.cache.delayDropped, 0, "delayed actions dropped")
   end)
 
   test("the tick at " .. CROWD .. " entities stays within " .. PERF_FAIL .. " times the Shaman's", function()
@@ -515,6 +517,7 @@ local function register(class, options)
     end
     local per = t * 1000 / 400
     eq(mine.cache.trq.dropped, 0, "trigger queue entries dropped")
+    eq(mine.cache.delayDropped, 0, "delayed actions dropped")
     if not ref then
       io.write(("     %.3f ms per tick, %d live at the end\n"):format(per, liveCount(mine)))
       check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))

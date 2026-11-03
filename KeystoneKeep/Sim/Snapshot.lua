@@ -194,10 +194,14 @@ local function codec(w, sink)
   ent.orderN = orderN
   for i = 1, orderN do ent.order[i] = count(sink, ent.order[i], top) end
   -- A freed slot holds only zeros, so only live slots and the tower's are
-  -- written. Each written slot is followed by its used status entries.
+  -- written. Each written slot is followed by its used status entries:
+  -- spec, end, next tick, value and, only in content with a stacking
+  -- status, stacks (1 on every used entry otherwise).
   local fields = World.ENT_FIELDS
   local st, sf = w.st, World.ST_FIELDS
   local SLOTS = World.STATUS_SLOTS
+  local stacked = w.spec.anyStacks == 1
+  local stacks = st.stacks
   for slot = 1, top do
     local alive = bool(sink, ent.alive[slot])
     ent.alive[slot] = alive
@@ -223,9 +227,14 @@ local function codec(w, sink)
         end
         k = base + count(sink, k - base, SLOTS)
         if k <= prev then error("snapshot status entries out of order", 0) end
-        for f = 1, World.ST_FIELD_COUNT do
+        for f = 1, 4 do
           local arr = st[sf[f]]
           arr[k] = sink:int(arr[k])
+        end
+        if stacked then
+          stacks[k] = sink:int(stacks[k])
+        elseif sink.reading then
+          stacks[k] = 1
         end
       end
     end
@@ -524,9 +533,17 @@ function Snapshot.validate(w)
   for k = 1, ent.top * SLOTS do
     local p = w.st.spec[k]
     if p < 0 or p > spec.statusN then return "snapshot status out of range" end
-    -- A status with charges holds the charges left.
-    local charges = p > 0 and spec.statuses[p].charges or 0
-    if charges > 0 and (w.st.value[k] < 1 or w.st.value[k] > charges) then return "snapshot status out of range" end
+    -- A status with charges holds the charges left; any other a value
+    -- within the damage cap, and every used entry 1 to its cap of stacks.
+    local sp = p > 0 and spec.statuses[p] or nil
+    local value, stacks = w.st.value[k], w.st.stacks[k]
+    if not sp then
+      if stacks ~= 0 then return "snapshot status stacks out of range" end
+    else
+      if sp.charges > 0 and (value < 1 or value > sp.charges) then return "snapshot status out of range" end
+      if value < 0 or value > Defs.DAMAGE_CAP then return "snapshot status value out of range" end
+      if stacks < 1 or stacks > sp.stackCap then return "snapshot status stacks out of range" end
+    end
   end
   local abl = w.abl
   for r = 1, abl.n do

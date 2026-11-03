@@ -178,14 +178,34 @@ local function decay(v, falloff)
   return v
 end
 
+-- An Area's or a splash's cap with the cap modifiers that match it, 0 to
+-- the world's size.
+local function capOf(world, as)
+  if world.spec.anyCap == 0 then return as.cap end
+  return Int.clamp(as.cap + Mods.sum(world, Defs.M_CAP, as.tags, as.school), 0, World.MAX_ENT)
+end
+
+-- Whether a live enemy carries status p.
+local function carried(world, p)
+  local ent = world.ent
+  local order, alive, team = ent.order, ent.alive, ent.team
+  for i = 1, ent.orderN do
+    local s = order[i]
+    if alive[s] and team[s] == World.TEAM_ENEMY and Target.hasStatus(world, s, p) then return true end
+  end
+  return false
+end
+
 -- Each act below fires row r of spec as, owned by slot o at (ox, oy).
 -- tgt is a forced first target (0: use the selector) and power scales the
 -- ability's damage. Each returns whether it fired, then its first target
 -- (0 for an area, a field or a buff).
 
 -- One target; with a splash, then every other enemy within the splash
--- radius of it (past the cap, the nearest) at splashBp of the hit.
+-- radius of it (past the cap, the nearest) at splashBp of the hit. A
+-- strike whose status is unique waits while a live enemy carries it.
 local function fireStrike(world, r, as, o, ox, oy, tgt, power)
+  if as.unique == 1 and carried(world, as.status) then return false, 0 end
   if tgt == 0 then tgt = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
   if tgt == 0 then return false, 0 end
   local ent = world.ent
@@ -205,7 +225,8 @@ local function fireStrike(world, r, as, o, ox, oy, tgt, power)
         out[k] = out[i]
       end
     end
-    if k > as.cap then k = Target.keepNearest(world, out, k, px, py, as.cap) end
+    local cap = capOf(world, as)
+    if k > cap then k = Target.keepNearest(world, out, k, px, py, cap) end
     if k > 0 then
       World.pushEvent(world, "area", ent.id[o], as.id, px, py, radius)
       ctx.base = bp(ctx.base, as.splashBp)
@@ -271,7 +292,10 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   if as.minRange > 0 then n = Target.dropNear(world, out, n, ox, oy, as.minRange) end
   if n == 0 then return false, 0 end
   if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
-  if n > as.cap then n = Target.keepNearest(world, out, n, ox, oy, as.cap) end
+  -- A cap of 0 hits nobody: the area waits.
+  local cap = capOf(world, as)
+  if cap == 0 then return false, 0 end
+  if n > cap then n = Target.keepNearest(world, out, n, ox, oy, cap) end
   local ctx = Effect.prepare(world, r, power)
   World.pushEvent(world, "area", world.ent.id[o], as.id, ox, oy, radius)
   for i = 1, n do Effect.strike(world, ctx, out[i]) end

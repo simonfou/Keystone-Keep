@@ -130,8 +130,8 @@ Defs.EFF_SPREAD = 12    -- the dead target's status a to the b nearest enemies w
 Defs.EFF_SPEND = 13     -- counter a loses b (0: all it holds)
 Defs.EFF_READY = 14     -- counter a gains b; at its cap, ability c is ready at once and the counter empties
 Defs.EFF_LATER_AT = 15  -- ability a fires b ticks later at the target, at c bp
+Defs.EFF_POOL = 16      -- pool status a on the target gains b bp of the event's amount (c: keep or add)
 Defs.EFF_REFLECT = 17   -- the target takes b bp of the event's amount
--- Code 16 is reserved: no effect has it yet, and compile rejects it.
 Defs.EFFECTS = 17
 
 -- Triggers queued from a trigger's own actions stop at this depth.
@@ -158,6 +158,14 @@ Defs.S_RANDOM = 6       -- one at random (the PICK stream)
 Defs.S_DENSE = 7        -- the one nearest the centre of the fullest grid cell
 Defs.S_MARKS = 8        -- the most status entries carrying the Mark stage's mark
 Defs.SCORES = 8
+
+-- A status entry stacks at most this many times.
+Defs.STACK_MAX = 100
+-- A status's damage taken applies to: hits and ticks, ticks only, hits
+-- only.
+Defs.TAKEN_ALL = 0
+Defs.TAKEN_TICKS = 1
+Defs.TAKEN_HITS = 2
 
 -- Statuses on enemies: mark bits a status can carry. Bits 2^0 .. 2^17
 -- are class-local (MARK_LOCAL_MAX is all of them): each class names its
@@ -202,10 +210,13 @@ Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
 Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
 Defs.M_ARMOR = 13       -- Armor added to the tower's (tag and school 0)
 Defs.M_COST = 14        -- points added to an ability's counter cost (never below 0)
+Defs.M_ARMOR_PEN = 18   -- bp of the target's Armor a hit ignores
 Defs.M_CHANCE = 19      -- bp added to the chance of the triggers whose tag is the modifier's
--- Codes 15 .. 18 are reserved: no stat has them yet, and compile rejects
--- them.
-Defs.MOD_STATS = 19
+Defs.M_CAP = 20         -- targets added to the cap of an Area or a splash
+-- Codes 15 .. 17 are reserved: no stat has them yet, and compile rejects
+-- them. A damage or crit chance modifier with a mark applies only to hits
+-- on targets carrying that mark.
+Defs.MOD_STATS = 20
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.

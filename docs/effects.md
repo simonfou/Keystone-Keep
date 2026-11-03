@@ -25,8 +25,8 @@ mechanics.
 2. A wave that starts scales the counters that keep a share of what
    they hold (`waveBp`), runs its wave-start triggers, then the wave
    schedule spawns.
-3. Statuses that are due: damage-over-time ticks and expiry, then the
-   triggers those ticks queued.
+3. Statuses that are due: damage-over-time and pool ticks and expiry,
+   then the triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
    melee hit on the keep runs its hit-taken triggers at once.
 5. Pets pick a target when due and move.
@@ -178,6 +178,9 @@ shards in tenths, Arcane Charges.
 | `spendAll` | 1: spends everything the counter holds, from `cost` up (an Execute, a finisher); no `costMax` with it |
 | `costStep` | above `cost`, the spend goes in whole steps of this (1 by default): `cost` 10 and `costStep` 10 spend whole shards |
 | `perPoint` | bp of U added to the ability's power per point spent above `cost` (Execute) |
+| `statusPerPoint` | bp of U added to the power of the ability's damage-over-time status per point spent above `cost` (Rupture) |
+| `durationPerPoint` | ticks added to the base duration of the ability's status per point spent above `cost`, before duration modifiers |
+| `controlPerPoint` | ticks added to each slow, root and stun the ability sets, per point spent above `cost` (Kidney Shot) |
 | `perUnit` | 1 on a Summon: one `count` per whole `cost` spent |
 | `below` | fires only while the counter holds less than this (a builder that stops at 5) |
 
@@ -202,8 +205,9 @@ shards in tenths, Arcane Charges.
   read during the act (a counter-scaled modifier, `jumpCtr`) reads it
   before the spend, and the gains the firing causes (a builder's own
   hit) land after it.
-- `perPoint` scales the hit, not the status the ability applies, and
-  counts the points above the shifted cost c.
+- `perPoint` scales the hit, not the status the ability applies; the
+  three status and control fields scale those instead. All of them count
+  the points above the shifted cost c, and a cleave counts none.
 - A held counter (see Keep buffs and counters) is paid but keeps what
   it holds.
 - No cost on a manual ability. No boss rule.
@@ -398,12 +402,20 @@ target; `Effect.strike` applies it to each target. Each stage floors:
    Ultimates).
 3. Target bonuses: `vsBp` against a target with the `vsMark` mark (a
    shared mark counts: `vsMark` LOW is an execute), the elite-and-boss
-   bonus.
-4. Crit: 5% base chance plus modifiers, x1.5 plus modifiers.
+   bonus with the ability's `eliteBp`, the damage modifiers against a
+   mark the target carries (see Modifiers), and the damage its statuses
+   make it take from hits (`takenBp`).
+4. Crit: 5% base chance plus modifiers and the ability's `critBp`, plus
+   the crit chance modifiers against a mark the target carries; x1.5 plus
+   modifiers. Against a target with the ability's `critMark` the crit is
+   sure and draws nothing.
 5. Boss scale: a screen-wide hit (the Field act, which always carries the
    field tag) or an ultimate's hit (the ultimate tag) deals 25% to a boss.
 6. Armor: damage reduction A / (A + K), rounded in the target's favour,
-   minimum 1.
+   minimum 1. A hit ignores a share of the Armor: the Armor penetration
+   modifiers, the ability's `pierceBp` and the target's `armorDown`
+   debuffs, summed and at most all of it. A is then A - floor(A x
+   share / 10000).
 
 Every damage value is clamped at 2^28, so no product reaches 2^53 and every
 stored value fits 32 bits.
@@ -413,17 +425,58 @@ Each hit queues the on-hit triggers, then on-crit for a crit and on-kill for
 a kill.
 Damage-over-time ticks never crit and skip stages 1-4: their per-tick value
 is fixed when the status is applied (rank and the damage modifiers for the
-status's school, with the periodic tag). On a boss that value also takes
-the boss's share of an ultimate's boost and the boss scale of stage 5.
+status's school, with the periodic tag and the status's own tags). On a
+boss that value also takes the boss's share of an ultimate's boost and
+the boss scale of stage 5. A tick deals that value once per stack, then
+takes the damage its target's statuses make it take from ticks
+(`takenBp`), each step clamped at 2^28. Its Armor loses only the
+target's `armorDown` share: modifiers against a mark and penetration do
+not reach a tick.
 
 ## Statuses
 
-Each entity has 6 status entries: spec, end tick, next tick, value.
+Each entity has 6 status entries: spec, end tick, next tick, value,
+stacks.
 
 - Applying a status the target already has refreshes it in place: new end,
-  new value, same tick phase. No event.
+  new value, same tick phase, and the stacks applied added up to its
+  `stackCap`. No event.
 - Otherwise it takes the first empty entry, or evicts the entry that ends
-  first (ties: the lower entry).
+  first (ties: the lower entry) among those that are not `keep`. With
+  every entry `keep`, the new status is dropped.
+- `stackCap` (1 to 100, 1 by default) is how many stacks an entry holds.
+  An ability's `stacks` (1 by default) is how many a hit adds; a Status
+  effect and a spread add 1 and copy the dead enemy's, respectively. A
+  stacking damage-over-time tick deals its value once per stack; a
+  status with charges never stacks.
+- An ability's `consume` names a status that the hit removes from a
+  target that survived, after the hit's damage counted its stacks and
+  before the ability's own status is applied; the entry ends with a
+  status event whose end is the current tick (Envenom, Ferocious Bite).
+- A `pool` status holds damage instead of a value per tick: each tick
+  deals floor(what is left / ticks left, this one included), so the last
+  tick deals the rest, through the target's Armor. Only the Pool effect
+  fills it (see Triggers), for the status's own duration with no
+  modifier. A fill resets the end and keeps the phase; one that adds
+  (Ignite) adds to what is left, one that does not keeps the larger
+  amount (Deep Wounds).
+- A `unique` status is on one enemy at most: a Strike that applies it
+  waits while any live enemy carries it (Hunter's Mark).
+- Debuffs a status gives its carrier, while it lasts:
+  - `takenBp`: damage taken from the keep, per stack (-10,000 to
+    100,000 bp, at most 1000% either way at the cap of stacks), only of
+    `takenSchool` and with `takenTag` when they are set; `takenDot` 0
+    for hits and ticks, 1 for ticks only, 2 for hits only.
+  - `armorDown`: a share of its Armor that hits and ticks ignore, per
+    stack (Sunder Armor).
+  - `weakenBp`: its attacks and bolts deal that much less; the strongest
+    entry counts, not its stacks (Demoralizing Shout).
+  - `castSlowBp`: a cast it starts takes that much longer; the strongest
+    entry counts (Curse of Tongues).
+  Each scan runs only in content that has the debuff.
+- A status's `tags` join the periodic tag on its ticks: the tick
+  triggers' `tag` filter and the damage-taken `takenTag` read them, and
+  its value reads the damage modifiers of those tags too.
 - A status can carry class-local mark bits (Flame Shock and Frost Shock
   both carry the flame mark that Lava Burst reads).
 - `stDue` on each entity is the next tick one of its statuses ticks or
@@ -486,6 +539,9 @@ counts down every tick it is not casting or stunned, from 0 at its spawn.
   distance), with the current wave's scale. An add runs its first phase
   on the next tick. A summoner calls neither a summoner nor a boss.
 - Bolts and heals scale with the keystone level like enemy damage.
+- A `weakenBp` debuff cuts an enemy's attacks and bolts (not its heals),
+  and a hit taken carries the weakened amount; a `castSlowBp` debuff
+  lengthens a cast as it starts (see Statuses).
 - Enemy actions walk the spawn-order list and never read the grid.
 
 An enemy's `creature` is its creature type, the client's CreatureType id
@@ -556,6 +612,7 @@ effect.
 | Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
 | Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
 | Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward) |
+| Pool | `b` bp of the hit's damage before Armor goes into pool status `a` on the live enemy target; `c` 1 adds (at most 2^28), 0 keeps the larger (Ignite, Deep Wounds) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
   which runs first in, first out once the action that caused them is done.
@@ -585,6 +642,8 @@ effect.
   buff) never matches, so the compile refuses a mark on the cast of a
   named ability that aims at nobody, and so too a Zap, a Status, a Later
   at or a Cleave there.
+- A tick carries the periodic tag and its status's `tags`, and the
+  status's school: a tick trigger's `tag` filter reads those tags.
 - A trigger can name a school (`school`, 1 to 7): it hears only events of
   that school, the causing ability's, or for a tick the ticking status's
   (Shadow Weaving on Shadow hits). Hit, crit, kill, cast and tick events
@@ -617,6 +676,9 @@ effect.
   require it to stay 0, so content whose field kill floods the queue
   fails there. A field kill of 500 enemies with one death trigger
   queues 500 entries.
+- The delayed actions hold 64 entries; past that a new one is dropped,
+  and `cache.delayDropped` counts it (derived state too: never saved, 0
+  again on restore). The same runs and tests require it to stay 0.
 
 ### Deaths
 
@@ -876,8 +938,23 @@ and a rowless trigger (a death, a hit taken) can take one. A trigger
 with neither takes none. A chance modifier that matches no trigger's
 chance tag is refused.
 It applies from the tower, cards, live totems and keep buffs alike, and
-follows them: a buff's counts while it is up. Codes 15 to 18 are not
-used yet.
+follows them: a buff's counts while it is up.
+
+An Armor penetration modifier (`M_ARMOR_PEN`, 18) adds its bp to the
+share of a target's Armor the ability's hits ignore (see Damage
+pipeline). A cap modifier (`M_CAP`, 20) adds targets to the cap of an
+Area or a splash, which stays 0 to 64; a cap of 0 is allowed there, so
+the ability hits nobody, and an Area waits, until a modifier raises it.
+Codes 15 to 17 are not used.
+
+A damage or crit chance modifier may name a mark (`mark`, one bit,
+shared marks included): it applies only to hits on a target that
+carries it, at stage 3 or 4 (+20% against a bleeding target). With
+`each` it counts once per stack of a class-local mark the target
+carries, up to `each` (+5% per stack of Deadly Poison). These rows sit
+in their own list of at most 8 per class, which no other sum reads, so
+they cannot scale with a counter and stay off keep buffs; a
+damage-over-time tick never reads them.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -1000,11 +1077,33 @@ invariants:
   a Later at at the target is not on a wave start, an expiry or a death.
   On the cast of a named ability that aims at nobody (not a Strike, a
   Chain or an Interrupt), no mark, Zap, Status, Later at or Cleave. A Reflect has a share of 1 to
-  100,000 bp and only a hit taken reflects. Effect code 16 is not used
-  yet.
+  100,000 bp and only a hit taken reflects. A Pool names a pool status,
+  takes 1 to 100,000 bp of the hit, keeps the larger or adds (`c` 0 or
+  1), and listens to a hit or a crit. A Status and a spread put no pool
+  and no unique status.
 - A chance modifier names a tag and no school, never scales with a
   counter, and matches some trigger's chance tag; a trigger's
-  `chanceTag` is one bit. Modifier codes 15 to 18 are not used yet.
+  `chanceTag` is one bit. Modifier codes 15 to 17 are not used.
+- A mark modifier is a damage or crit chance modifier with one mark bit,
+  no counter and |`value`| x max(`each`, 1) within 100,000; at most 8
+  per class, none on a keep buff. `each` (0 to 600) needs a mark.
+- A status's `stackCap` is 1 to 100, never with charges; `armorDown`,
+  `weakenBp` are 0 to 10,000, `castSlowBp` 0 to 100,000 and `takenDot`
+  0 to 2; a taken school or tag needs a share; its `tags` never hold the
+  field tag. A pool has a period, a duration of at least one period, and
+  no power, charges or stacks; it comes only from a Pool effect.
+- An ability's `stacks` (1 to 100) needs a stacking status; `consume`
+  names a status and needs an act that hits (not a Buff, a Place or a
+  Summon); a unique status comes from a Strike. `pierceBp` is 0 to
+  10,000, `critBp` -10,000 to 10,000, `eliteBp` -10,000 to 100,000 and
+  `critMark` one bit. A `cap` of 0 needs an Area or a splash.
+- A tick trigger's `tag` is one some status's ticks carry (the periodic
+  tag, or the `tags` of a status with a period).
+- `statusPerPoint` needs a damage-over-time status, `durationPerPoint`
+  a status and `controlPerPoint` a slow, root or stun; each needs a cost
+  with `costMax` above `cost` or `spendAll`, and keeps the status's
+  power within 1,000,000 bp, its duration within 1,000,000 ticks and the
+  control within 100,000 ticks at the most points.
 - Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the
@@ -1323,7 +1422,8 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 ## Saved state
 
 A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
-entries, every ability row, the action lane's open tick and its channel
+entries (their stacks only for content with a stacking status; restore
+gives every used entry 1 otherwise), every ability row, the action lane's open tick and its channel
 target's slot and id (only for content with a lane), the keep buffs,
 counters, delayed actions and each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
@@ -1352,7 +1452,9 @@ tower ability rows other than those its kit, placeable (when owned),
 ultimate and owned cards give, once each, a live ward holding a row
 other than its own abilities and those of the owned talents that add to
 it, or one more often than they list it,
-a status with charges holding none or more than it has, a lane that
+a status with charges holding none or more than it has, a status value
+outside 0 to 2^28, a used entry with stacks outside 1 to its `stackCap`
+or an empty one with any, a lane that
 opens before tick 0 or more than 100,000 ticks ahead, a channel target
 slot outside the live range, a negative channel target id, or a slot
 without an id or an id without a slot, a slot card

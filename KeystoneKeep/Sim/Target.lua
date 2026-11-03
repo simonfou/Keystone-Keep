@@ -91,16 +91,19 @@ function Target.hasMark(world, s, bit)
   return false
 end
 
--- The status entries of slot s that carry the class-local mark bit.
+-- The status entries of slot s that carry the class-local mark bit, an
+-- entry of a stacking status once per stack.
 function Target.markCount(world, s, bit)
-  local stSpec = world.st.spec
+  local stSpec, stacks = world.st.spec, world.st.stacks
   local specs = world.spec.statuses
   local SLOTS = World.STATUS_SLOTS
   local base = (s - 1) * SLOTS
   local n = 0
   for k = base + 1, base + SLOTS do
     local p = stSpec[k]
-    if p > 0 and hasBit(specs[p].mark, bit) then n = n + 1 end
+    if p > 0 and hasBit(specs[p].mark, bit) then
+      if specs[p].stackCap > 1 then n = n + stacks[k] else n = n + 1 end
+    end
   end
   return n
 end

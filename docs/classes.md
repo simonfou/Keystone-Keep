@@ -344,6 +344,37 @@ What the engine reads, from [effects.md](effects.md#deaths):
   500-entity crowd tests fail on a dropped one, so a field pulse should carry its effect in its own
   fields (`status`, `slowBp`) rather than in one trigger per hit.
 
+## Statuses and damage modifiers
+
+What the engine reads, from [effects.md](effects.md#statuses) and
+[effects.md](effects.md#damage-pipeline). Every field is opt-in: content
+that leaves them out pays nothing for them.
+
+- **Stacks.** A status's `stackCap` and an ability's `stacks` (Sunder
+  Armor, Deadly Poison); a stacking DoT ticks once per stack. An
+  ability's `consume` removes a status after its hit counted the stacks
+  (Envenom).
+- **Pools.** A `pool` status filled by `EFF_POOL` from a hit or a crit:
+  `c` 1 adds (Ignite), 0 keeps the larger (Deep Wounds). The ticks share
+  what is left and go through Armor.
+- **Against marks.** A damage or crit chance modifier's `mark` (local
+  or shared: LOW, HELD, STUNNED, UNHOLY), with `each` per stack of a
+  local one; at most 8 per class, none on a keep buff, none on a tick.
+  An ability's `critMark` is a sure crit against its mark.
+- **On the hit.** An ability's `pierceBp`, `critBp` and `eliteBp`;
+  `M_ARMOR_PEN` (18) and `M_CAP` (20), which can raise a `cap` of 0 on
+  an Area or a splash.
+- **Debuffs.** A status's `takenBp` (with `takenSchool`, `takenTag`,
+  `takenDot`), `armorDown`, `weakenBp` and `castSlowBp`; `unique` for a
+  mark on one enemy (Hunter's Mark), `keep` for a status that newer ones
+  never evict (Doom); `tags` its ticks carry for tick triggers and
+  modifiers.
+- **Finishers.** `statusPerPoint`, `durationPerPoint` and
+  `controlPerPoint` scale the status and the control by the points spent
+  above the cost (Rupture, Kidney Shot).
+- **Delayed actions.** 64 at a time; like the queue, the tough runs and
+  the crowd tests fail on a dropped one.
+
 ## Capacity
 
 - A world has 128 ability rows. The tower's kit, its placeable, one

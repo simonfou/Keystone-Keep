@@ -90,9 +90,22 @@ local function indexById(list, n, what, maxId)
   return index
 end
 
+-- A filter on tags or marks names one bit (0: no filter).
+local function oneBit(v, what)
+  if v == 0 then return 0 end
+  local b = 1
+  while b < v do b = b * 2 end
+  if b ~= v then error(what .. " must be a single bit", 0) end
+  return v
+end
+
 -- A status with charges is a mark that hits spend (see Effect.hit), so it
--- carries no damage over time.
-local function compileStatus(t)
+-- carries no damage over time and no stacks. A pool status holds an
+-- amount its ticks share out (EFF_POOL fills it), so it has a period, a
+-- duration that holds a tick, and no power, charges or stacks. The
+-- debuff fields (damage taken, Armor, weaken, cast slow) are read only
+-- in content that has one, behind the spec's any* flags.
+local function compileStatus(spec, t)
   local p = {
     id = t.id,
     period = opt(t, "period", 0, 100000, 0),
@@ -102,8 +115,53 @@ local function compileStatus(t)
     school = opt(t, "school", 0, 7, 0),
     mark = opt(t, "mark", 0, Defs.MARK_LOCAL_MAX, 0),
     charges = opt(t, "charges", 0, 100, 0),
+    stackCap = opt(t, "stackCap", 1, Defs.STACK_MAX, 1),
+    pool = opt(t, "pool", 0, 1, 0),
+    -- Damage taken per stack by the carrier's hits or ticks of a school
+    -- and a tag (0: any).
+    takenBp = opt(t, "takenBp", -10000, 100000, 0),
+    takenSchool = opt(t, "takenSchool", 0, 7, 0),
+    takenTag = oneBit(opt(t, "takenTag", 0, Defs.BIT_TOP, 0), "a status's taken tag"),
+    takenDot = opt(t, "takenDot", Defs.TAKEN_ALL, Defs.TAKEN_HITS, Defs.TAKEN_ALL),
+    -- The share of the carrier's Armor gone, per stack; the share its
+    -- attacks and bolts lose, and the share its casts take longer (the
+    -- strongest entry of each counts).
+    armorDown = opt(t, "armorDown", 0, Defs.BP, 0),
+    weakenBp = opt(t, "weakenBp", 0, Defs.BP, 0),
+    castSlowBp = opt(t, "castSlowBp", 0, 100000, 0),
+    -- Tags its ticks carry with the periodic tag, for modifiers and
+    -- triggers.
+    tags = opt(t, "tags", 0, Defs.BITS_MAX, 0),
+    -- unique: one carrier at a time (a Strike applying it waits); keep:
+    -- never evicted.
+    unique = opt(t, "unique", 0, 1, 0),
+    keep = opt(t, "keep", 0, 1, 0),
   }
   if p.charges > 0 and (p.period > 0 or p.power > 0) then error("a status with charges deals no damage", 0) end
+  if p.charges > 0 and p.stackCap > 1 then error("a status with charges has no stacks", 0) end
+  if p.pool == 1 then
+    if p.period == 0 then error("a pool needs a period", 0) end
+    if p.power > 0 or p.charges > 0 or p.stackCap > 1 then error("a pool has no power, charges or stacks", 0) end
+    if p.duration < p.period then error("a pool's duration holds no tick", 0) end
+  end
+  if p.takenBp == 0 and (p.takenSchool > 0 or p.takenTag > 0 or p.takenDot > 0) then
+    error("a damage taken filter needs a share", 0)
+  end
+  -- At its cap of stacks, a share stays within 1000% either way, so the
+  -- shares of six entries keep every damage product below 2^53.
+  local taken = p.takenBp * p.stackCap
+  if taken > 100000 or taken < -100000 then error("a damage taken share too large", 0) end
+  if Int.hasBit(p.tags, Defs.TAG_FIELD) then error("only a field act carries the field tag", 0) end
+  p.tickTags = Int.bitOr(p.tags, Defs.TAG_PERIODIC)
+  if p.stackCap > 1 then spec.anyStacks = 1 end
+  if p.takenBp ~= 0 then spec.anyTaken = 1 end
+  if p.armorDown > 0 then
+    spec.anyArmorDown = 1
+    spec.anyPen = 1
+  end
+  if p.weakenBp > 0 then spec.anyWeaken = 1 end
+  if p.castSlowBp > 0 then spec.anyCastSlow = 1 end
+  if p.keep == 1 then spec.anyKeep = 1 end
   return p
 end
 
@@ -112,15 +170,6 @@ local function statusIndex(spec, id)
   local p = spec.statusIndex[id]
   if not p then error("content names an unknown status", 0) end
   return p
-end
-
--- A filter on tags or marks names one bit (0: no filter).
-local function oneBit(v, what)
-  if v == 0 then return 0 end
-  local b = 1
-  while b < v do b = b * 2 end
-  if b ~= v then error(what .. " must be a single bit", 0) end
-  return v
 end
 
 local function refIndex(index, id, what)
@@ -163,11 +212,27 @@ local function compileAbility(spec, t)
     jumpRange = opt(t, "jumpRange", 0, 140, 0) * SUB,
     falloff = opt(t, "falloff", 0, 10000, 0),
     radius = opt(t, "radius", 0, 140, 0) * SUB,
-    cap = opt(t, "cap", 1, World.MAX_ENT, World.MAX_ENT),
+    cap = opt(t, "cap", 0, World.MAX_ENT, World.MAX_ENT),
     vsMark = oneBit(opt(t, "vsMark", 0, Defs.BIT_TOP, 0), "vsMark"),
     vsBp = opt(t, "vsBp", -10000, 100000, 0),
     splash = opt(t, "splash", 0, 140, 0) * SUB,
     splashBp = opt(t, "splashBp", 0, 10000, 0),
+    -- Stacks its status gains per application; a status a hit removes
+    -- from a target that survives, before its own status lands.
+    stacks = opt(t, "stacks", 1, Defs.STACK_MAX, 1),
+    consume = statusIndex(spec, opt(t, "consume", 0, MAX_ID, 0)),
+    -- Hit bonuses: a share of the target's Armor ignored, crit chance, an
+    -- elite bonus, and a sure crit against a target with the critMark mark.
+    pierceBp = opt(t, "pierceBp", 0, Defs.BP, 0),
+    critBp = opt(t, "critBp", -10000, 10000, 0),
+    eliteBp = opt(t, "eliteBp", -10000, 100000, 0),
+    critMark = oneBit(opt(t, "critMark", 0, Defs.BIT_TOP, 0), "critMark"),
+    -- Per point a firing spends above its cost: bp of the class unit added
+    -- to its status's power, ticks added to that status's duration, and
+    -- ticks added to each control duration it sets.
+    statusPerPoint = opt(t, "statusPerPoint", 0, 1000000, 0),
+    durationPerPoint = opt(t, "durationPerPoint", 0, 100000, 0),
+    controlPerPoint = opt(t, "controlPerPoint", 0, 100000, 0),
     -- The pass a timed row fires in each tick: below 8 before the others,
     -- above 8 after them.
     prio = opt(t, "prio", 1, 15, Defs.PRIO_NORMAL),
@@ -221,9 +286,21 @@ local function compileAbility(spec, t)
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
   as.costMax = opt(t, "costMax", as.cost, Defs.MAX_HP, as.cost)
   local cost = as.cost > 0 or as.costMax > 0 or as.below > 0 or as.spendAll == 1
-  if as.ctr == 0 and (cost or t.costStep ~= nil or as.perPoint > 0 or as.perUnit == 1) then
+  local perPoint = as.perPoint > 0 or as.statusPerPoint > 0 or as.durationPerPoint > 0 or as.controlPerPoint > 0
+  if as.ctr == 0 and (cost or t.costStep ~= nil or perPoint or as.perUnit == 1) then
     error("a cost needs a counter", 0)
   end
+  local st = as.status > 0 and spec.statuses[as.status] or nil
+  if as.statusPerPoint > 0 and not (st and st.power > 0) then
+    error("status power per point needs a damage-over-time status", 0)
+  end
+  if as.durationPerPoint > 0 and not st then error("status ticks per point need a status", 0) end
+  local ctl = as.slowTicks
+  if as.rootTicks > ctl then ctl = as.rootTicks end
+  if as.stunTicks > ctl then ctl = as.stunTicks end
+  if as.controlPerPoint > 0 and ctl == 0 then error("control per point needs control", 0) end
+  as.pointStatus = 0
+  if as.statusPerPoint > 0 or as.durationPerPoint > 0 or as.controlPerPoint > 0 then as.pointStatus = 1 end
   if as.ctr > 0 then
     local cap = spec.counters[as.ctr].cap
     if not cost then error("an ability's counter needs a cost or a bound", 0) end
@@ -235,7 +312,7 @@ local function compileAbility(spec, t)
     end
     if as.costMax > cap or as.below > cap then error("a cost is above its counter's cap", 0) end
     if as.below > 0 and as.below <= as.cost then error("a cost leaves its bound no room", 0) end
-    if as.perPoint > 0 and as.costMax == as.cost and as.spendAll == 0 then
+    if perPoint and as.costMax == as.cost and as.spendAll == 0 then
       error("power per point needs a cost range", 0)
     end
     -- A cost modifier may lower the cost to 0, so with spendAll every
@@ -243,6 +320,11 @@ local function compileAbility(spec, t)
     local points = as.costMax - as.cost
     if as.spendAll == 1 then points = cap end
     if as.power + as.perPoint * points > POWER_MAX then error("power per point too large", 0) end
+    if st and st.power + as.statusPerPoint * points > 1000000 then error("status power per point too large", 0) end
+    if st and st.duration + as.durationPerPoint * points > Defs.MAX_TICKS then
+      error("status ticks per point too large", 0)
+    end
+    if ctl + as.controlPerPoint * points > 100000 then error("control per point too large", 0) end
     if as.perPoint > 0 and as.act ~= Defs.ACT_STRIKE and as.act ~= Defs.ACT_CHAIN and as.act ~= Defs.ACT_AREA
       and as.act ~= Defs.ACT_FIELD and as.act ~= Defs.ACT_INTERRUPT and as.act ~= Defs.ACT_TOTEMS then
       error("power per point needs an ability that hits", 0)
@@ -282,6 +364,17 @@ local function compileAbility(spec, t)
   if as.splash > 0 and (act ~= Defs.ACT_STRIKE or as.splashBp < 1) then
     error("a splash needs a strike and a power", 0)
   end
+  -- A cap of 0 waits for the targets M_CAP adds.
+  if as.cap == 0 and act ~= Defs.ACT_AREA and as.splash == 0 then error("a cap of 0 needs an area or a splash", 0) end
+  if as.stacks > 1 and not (st and st.stackCap > 1) then error("stacks need a stacking status", 0) end
+  if st and st.pool == 1 then error("a pool status fills from a pool effect", 0) end
+  if st and st.unique == 1 and act ~= Defs.ACT_STRIKE then error("a unique status comes from a strike", 0) end
+  if as.consume > 0 and (act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON) then
+    error("a consume needs an ability that hits", 0)
+  end
+  if as.pierceBp > 0 then spec.anyPen = 1 end
+  as.unique = 0
+  if st and st.unique == 1 then as.unique = 1 end
   if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE)
     and as.range < 1 then
     error("a targeted ability needs a range", 0)
@@ -377,8 +470,29 @@ local function compileMods(spec, list)
       school = opt(m, "school", 0, 7, 0),
       value = need(m, "value", -100000, 100000),
       ctr = refIndex(spec.counterIndex, opt(m, "ctr", 0, MAX_ID, 0), "counter"),
+      -- Against targets carrying this mark only; with each, once per entry
+      -- or stack carrying it, at most each times.
+      mark = oneBit(opt(m, "mark", 0, Defs.BIT_TOP, 0), "a modifier mark"),
+      each = opt(m, "each", 0, Defs.STACK_MAX * World.STATUS_SLOTS, 0),
     }
-    if mod.stat > Defs.M_COST and mod.stat < Defs.M_CHANCE then error("content names an unknown modifier stat", 0) end
+    if mod.stat > Defs.M_COST and mod.stat < Defs.M_ARMOR_PEN then error("content names an unknown modifier stat", 0) end
+    if mod.mark > 0 then
+      if mod.stat ~= Defs.M_DAMAGE and mod.stat ~= Defs.M_CRIT then
+        error("a mark modifier is a damage or crit chance modifier", 0)
+      end
+      if mod.ctr > 0 then error("a mark modifier does not scale with a counter", 0) end
+      local v = mod.value
+      if v < 0 then v = -v end
+      if mod.each > 1 then v = v * mod.each end
+      if v > 100000 then error("a mark modifier too large", 0) end
+      spec.markModN = spec.markModN + 1
+      if spec.markModN > World.MARK_MOD_MAX then error("too many mark modifiers", 0) end
+      spec.anyMarkMod = 1
+    elseif mod.each > 0 then
+      error("a count per entry needs a mark", 0)
+    end
+    if mod.stat == Defs.M_ARMOR_PEN then spec.anyPen = 1 end
+    if mod.stat == Defs.M_CAP then spec.anyCap = 1 end
     if mod.stat == Defs.M_CHANCE then
       -- A trigger's chance is read by its chance tag alone.
       if mod.tag == 0 or mod.school ~= 0 then error("a chance modifier needs a tag and no school", 0) end
@@ -436,6 +550,11 @@ local function compileBuff(spec, t)
   if b.ultimate == 1 and not Int.hasBit(b.tags, Defs.TAG_ULT) then b.tags = b.tags + Defs.TAG_ULT end
   b.mods, b.modN = compileMods(spec, t.mods)
   noMaxHp(b.mods, b.modN)
+  -- An ultimate buff's rows count in part against a boss; a mark row
+  -- would need that share in every hit.
+  for i = 1, b.modN do
+    if b.mods[i].mark > 0 then error("a keep buff has no mark modifier", 0) end
+  end
   return b
 end
 
@@ -492,7 +611,6 @@ local function compileTrigger(spec, t)
   if g.chanceTag == 0 then g.chanceTag = g.tag end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e, on = g.effect, g.on
-  if e > Defs.EFF_LATER_AT and e < Defs.EFF_REFLECT then error("content names an unknown effect", 0) end
   local cTag = g.a == 0 and (e == Defs.EFF_CUT or (e == Defs.EFF_RESET and g.b > 0))
   if cTag then
     g.c = oneBit(g.c, "a cut or reset tag")
@@ -524,7 +642,18 @@ local function compileTrigger(spec, t)
   -- from no ability row: no ability or ability tag to match, never an
   -- echo, and nothing to echo or repeat.
   local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death
-  if rowless and (g.ability > 0 or g.tag > 0) then error("this event has no ability to match", 0) end
+  if rowless and (g.ability > 0 or (g.tag > 0 and on ~= Defs.ON_DOT)) then
+    error("this event has no ability to match", 0)
+  end
+  -- A tick carries the periodic tag and its status's tags.
+  if g.tag > 0 and on == Defs.ON_DOT then
+    local carried = false
+    for i = 1, spec.statusN do
+      local sp = spec.statuses[i]
+      if sp.period > 0 and Int.hasBit(sp.tickTags, g.tag) and (g.status == 0 or g.status == i) then carried = true end
+    end
+    if not carried then error("no status tick carries this tag", 0) end
+  end
   if g.school > 0 and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
     error("a school filter differs from its ability's", 0)
   end
@@ -596,12 +725,18 @@ local function compileTrigger(spec, t)
   elseif e == Defs.EFF_STATUS then
     g.a = refIndex(spec.statusIndex, g.a, "status")
     if g.a == 0 then error("a status effect needs a status", 0) end
+    if spec.statuses[g.a].pool == 1 or spec.statuses[g.a].unique == 1 then
+      error("a status effect puts no pool and no unique status", 0)
+    end
     -- The ability whose row gives the status its rank and tags (0: the
     -- causing row's).
     g.b = refIndex(spec.abilityIndex, g.b, "ability")
   elseif e == Defs.EFF_SPREAD then
     g.a = refIndex(spec.statusIndex, g.a, "status")
     if g.a == 0 then error("a spread needs a status", 0) end
+    if spec.statuses[g.a].pool == 1 or spec.statuses[g.a].unique == 1 then
+      error("a spread copies no pool and no unique status", 0)
+    end
     if g.b < 1 or g.b > CHAIN_MAX then error("a spread reaches 1 to 16 enemies", 0) end
     if g.c < 1 or g.c > 140 then error("a spread needs a radius of 1 to 140", 0) end
     g.c = g.c * SUB
@@ -611,6 +746,14 @@ local function compileTrigger(spec, t)
     if g.a == 0 then error("a later firing needs an ability", 0) end
     if g.b < 1 or g.b > 100000 then error("a later firing needs a delay of 1 to 100000 ticks", 0) end
     if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a later firing needs a power", 0) end
+  elseif e == Defs.EFF_POOL then
+    g.a = refIndex(spec.statusIndex, g.a, "status")
+    if g.a == 0 or spec.statuses[g.a].pool == 0 then error("a pool effect needs a pool status", 0) end
+    if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("a pool effect needs a share", 0) end
+    -- c 0 keeps the larger of what is left and the new amount, c 1 adds.
+    if g.c > 1 then error("a pool effect keeps the larger or adds", 0) end
+    -- A hit's amount, on a target the hit left standing.
+    if on ~= Defs.ON_HIT and on ~= Defs.ON_CRIT then error("a pool fills from a hit or a crit", 0) end
   elseif e == Defs.EFF_REFLECT then
     if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("a reflect needs a share", 0) end
     if on ~= Defs.ON_HIT_TAKEN then error("only a hit taken reflects", 0) end
@@ -1272,6 +1415,10 @@ function Sim.compile(content)
   -- listens to a death: without them, neither costs anything.
   spec.anyChance = 0
   spec.anyDeath = 0
+  -- Statuses and damage modifiers: each scan or column runs only in
+  -- content that uses it, so the others pay nothing.
+  spec.anyStacks, spec.anyTaken, spec.anyArmorDown, spec.anyWeaken, spec.anyCastSlow = 0, 0, 0, 0, 0
+  spec.anyKeep, spec.anyPen, spec.anyCap, spec.anyMarkMod, spec.markModN = 0, 0, 0, 0, 0
   -- The chance modifiers' tags, checked against the triggers at the end.
   spec.chanceTags, spec.chanceTagN = {}, 0
   local rules = content.rules
@@ -1316,7 +1463,7 @@ function Sim.compile(content)
   spec.cardIndex = indexById(content.cards, spec.cardN, "card", MAX_CARD_ID)
 
   spec.statuses = {}
-  for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
+  for i = 1, spec.statusN do spec.statuses[i] = compileStatus(spec, content.statuses[i]) end
   -- Counters first: a buff's counter-scaled modifiers read their caps.
   spec.counters = {}
   for i = 1, spec.counterN do spec.counters[i] = compileCounter(spec, content.counters[i]) end

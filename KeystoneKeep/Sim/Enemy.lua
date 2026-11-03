@@ -16,6 +16,10 @@ local addonName, ns = ...
 -- from the tower and at the current wave's scale. Bolts and heals scale
 -- with the keystone level like enemy damage. Enemy actions never read the
 -- grid; a move marks it stale for the keep's queries in the same phase.
+--
+-- A weakened enemy's attacks and bolts deal less (its strongest weakenBp
+-- status), and a cast slowed when it starts takes longer (its strongest
+-- castSlowBp status).
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -28,6 +32,23 @@ local bp = Int.bp
 
 local Enemy = {}
 Sim.Enemy = Enemy
+
+-- Enemy s's damage after its weaken.
+local function weakened(world, s, dmg)
+  local w = Effect.strongest(world, s, "weakenBp")
+  if w > 0 then dmg = bp(dmg, Defs.BP - w) end
+  return dmg
+end
+
+-- The tick a cast of es that enemy s starts now ends.
+local function castEndOf(world, s, es, tick)
+  local t = es.castTicks
+  if world.spec.anyCastSlow == 1 then
+    local slow = Effect.strongest(world, s, "castSlowBp")
+    if slow > 0 then t = bp(t, Defs.BP + slow) end
+  end
+  return tick + t
+end
 
 -- The enemy within range of slot s with the lowest health share (in
 -- 1/2^20), ties by spawn order, s included; 0 when nobody in range is hurt.
@@ -78,6 +99,7 @@ local function resolveCast(world, s, es, tg, stopD)
   end
   local power = bp(es.castPower, world.cache.enemyBp)
   if es.castKind == Defs.CAST_BOLT then
+    if world.spec.anyWeaken == 1 then power = weakened(world, s, power) end
     local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
     if Int.isqrt(dx * dx + dy * dy) > stopD + World.SUB then
       World.pushEvent(world, "castStop", ent.id[s], 0, ent.x[s], ent.y[s], ent.lockUntil[s])
@@ -126,6 +148,7 @@ function Enemy.act(world)
   local acted, grid = world.cache.acted, world.grid
   local tick = world.tick
   local phase = tick + 1
+  local weaken = world.spec.anyWeaken == 1
   local t = world.towerSlot
   local tx, ty = ex[t], ey[t]
   for i = 1, ent.orderN do
@@ -148,7 +171,7 @@ function Enemy.act(world)
         else
           if castCd[slot] > 0 then castCd[slot] = castCd[slot] - 1 end
           if es.castKind == Defs.CAST_SUMMON and startsCast(world, slot, es, tick) then
-            castEnd[slot] = tick + es.castTicks
+            castEnd[slot] = castEndOf(world, slot, es, tick)
             World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
           else
             local sp = 0
@@ -171,7 +194,7 @@ function Enemy.act(world)
             end
             if d <= stopD then
               if startsCast(world, slot, es, tick) then
-                castEnd[slot] = tick + es.castTicks
+                castEnd[slot] = castEndOf(world, slot, es, tick)
                 World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
               else
                 local c = cd[slot]
@@ -183,9 +206,11 @@ function Enemy.act(world)
                     World.pushEvent(world, "shot", ent.id[slot], ent.id[tg], ex[slot], ey[slot], 0)
                   end
                   cd[slot] = ent.cooldown[slot] - 1
-                  if Effect.damage(world, slot, tg, ent.damage[slot], 0) and tg == t then return end
+                  local dmg = ent.damage[slot]
+                  if weaken then dmg = weakened(world, slot, dmg) end
+                  if Effect.damage(world, slot, tg, dmg, 0) and tg == t then return end
                   if melee and tg == t then
-                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, ent.damage[slot])
+                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, dmg)
                     Trigger.drain(world)
                   end
                 end
