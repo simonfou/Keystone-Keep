@@ -14,7 +14,7 @@ local JUDGE_RIGHT, RIGHT_HIT, JUDGE_FURY, FURY_HIT, JUDGE_COMMAND = 2020, 2021, 
 local COMMAND_HIT, JUDGE_CRUSADER, JUDGE_JUSTICE, JUSTICE_STUN, JUDGE_WISDOM = 2025, 2026, 2027, 2028, 2029
 local HOLY_SHOCK, LIGHTS_VIGIL, EXORCISM, FAVOR, GLIMMER_BURST = 2040, 2041, 2042, 2043, 2044
 local CONSECRATION, CONSEC_FIRST, HS_CAST, HS_HIT, RET_AURA_HIT = 2060, 2061, 2062, 2063, 2064
-local RIGHTEOUS_HAMMER, AVENGERS_SHIELD, FURY_NOVA, RF_MARK = 2065, 2066, 2067, 2068
+local RIGHTEOUS_HAMMER, AVENGERS_SHIELD, FURY_NOVA, RF_MARK, RF_TARGET = 2065, 2066, 2067, 2068, 2069
 local HAMMER_OF_WRATH, DIVINE_STORM = 2080, 2081
 local VIGIL_MARK, VIGIL2, GLIMMER, JUDGED, CRUSADER_AMP, HALLOWED_AMP = 2400, 2401, 2403, 2404, 2405, 2406
 local FURY_SHIELD, FAVOR_BUFF, HS_BUFF, BULWARK_SHIELD, AW_BUFF = 2450, 2451, 2452, 2453, 2454
@@ -491,6 +491,21 @@ return {
       eq(statusOf(p, c2, JUDGED), 0, "not yet")
       fire(p, JUDGEMENT)
       eq(statusOf(p, c2, JUDGED), 1, "the third nearest, as the first two are judged")
+      -- A target judged already still takes only 2 more.
+      local q = aimRun()
+      own(q, C_FURY)
+      own(q, C_RF)
+      own(q, C_COMMAND)
+      local t3 = park(q, K.SWARMER, 55, 0)
+      fire(q, JUDGEMENT)
+      eq(statusOf(q, t3, JUDGED), 1, "the lone target")
+      local near3 = { park(q, K.SWARMER, 50, 0), park(q, K.SWARMER, 52, 6), park(q, K.SWARMER, 45, 0) }
+      local _, again = fire(q, JUDGEMENT)
+      eq(again, t3, "Judgement on it again")
+      eq(statusOf(q, near3[1], JUDGED) + statusOf(q, near3[2], JUDGED), 2, "the 2 nearest")
+      eq(statusOf(q, near3[3], JUDGED), 0, "not a third")
+      local _, ends3 = statusOf(q, t3, JUDGED)
+      eq(ends3 - q.tick, 160, "the target's mark renewed")
       -- A target the judgement kills still had its neighbours judged.
       local w = aimRun()
       own(w, C_FURY)
@@ -713,12 +728,13 @@ return {
       local w = aimRun()
       own(w, C_SHOCK)
       own(w, C_VIGIL)
-      local near = park(w, K.SWARMER, 20, 0)
-      local strong = park(w, K.SWARMER, 45, 0)
-      w.ent.maxHp[strong], w.ent.hp[strong] = 2 * w.ent.maxHp[near], 2 * w.ent.maxHp[near]
+      local far = park(w, K.SWARMER, 45, 0)
+      local strong = park(w, K.SWARMER, 20, 0)
+      park(w, K.SWARMER, 0, 70)
+      w.ent.maxHp[strong], w.ent.hp[strong] = 2 * w.ent.maxHp[far], 2 * w.ent.maxHp[far]
       local _, first, _, dmg = fire(w, HOLY_SHOCK)
-      eq(first, near, "unmarked: the nearest walker")
-      eq(dmg[near], 100, "250% of U")
+      eq(first, far, "unmarked: the farthest within 60")
+      eq(dmg[far], 100, "250% of U")
       w.abl.acc[rowOf(w, HOLY_SHOCK)] = 100 * BP
       fire(w, HOLY_SHOCK)
       eq(cooldown(w, HOLY_SHOCK), 100 * BP, "an unmarked hit leaves the cooldown")
@@ -730,9 +746,9 @@ return {
       eq(dmg[strong], 250, "150% more")
       eq(statusOf(w, strong, VIGIL_MARK), 0, "the mark spent")
       eq(cooldown(w, HOLY_SHOCK), 0, "ready again")
-      local archer = park(w, K.ARCHER, 0, 50)
+      local archer = park(w, K.ARCHER, 0, 55)
       _, first = fire(w, HOLY_SHOCK)
-      eq(first, archer, "unmarked: an enemy at range before a nearer walker")
+      eq(first, archer, "unmarked: the farthest again")
     end },
 
     { "Twin Vigil marks the next strongest a tick after Light's Vigil", function()
@@ -763,7 +779,8 @@ return {
       check(valid(w, C_GLIMMER), "node 2 opens it")
       own(w, C_GLIMMER)
       local ss = {}
-      for i = 1, 4 do ss[i] = park(w, K.SWARMER, 15 + i, 0) end
+      -- Each Shock takes the farthest left in reach.
+      for i = 1, 4 do ss[i] = park(w, K.SWARMER, 20 - i, 0) end
       for i = 1, 4 do
         local _, first, n, dmg, _, shots = fire(w, HOLY_SHOCK)
         eq(first, ss[i], "Shock " .. i)
@@ -1168,6 +1185,42 @@ return {
       eq(st(VIGIL2).duration, st(VIGIL_MARK).duration, "Twin Vigil's mark as long")
       eq(st(GLIMMER).duration, 300, "a Glimmer lasts 15 s")
       eq(st(HALLOWED_AMP).duration, ab(HAMMER_PULSE).cd + 1, "Hallowed Hammer's mark lasts to the next pulse")
+      eq(ab(HAMMER_PULSE).slowTicks, ab(HAMMER_PULSE).cd, "Light's Hammer slows until its next pulse")
+      eq(ab(HAMMER_PULSE).slowTicks, 40, "for 2 s")
+      eq(ab(HALLOWED_PULSE).cd, ab(HAMMER_PULSE).cd, "Hallowed Hammer pulses with the hammer")
+      eq(ab(HALLOWED_PULSE).radius, ab(HAMMER_PULSE).radius, "over the same ground")
+      eq(ab(HALLOWED_PULSE).tags, ab(HAMMER_PULSE).tags, "which Blessed Ground widens alike")
+      eq(st(HALLOWED_AMP).takenSchool, D.HOLY, "Hallowed Hammer: Holy damage taken")
+      eq(st(CRUSADER_AMP).takenSchool, D.HOLY, "the Crusader's judgement: Holy damage taken")
+      for _, id in ipairs({ TWIN_VIGIL, LIGHTS_VIGIL, HOLY_SHOCK, EXORCISM, AVENGERS_SHIELD, HAMMER_OF_WRATH,
+        RIGHTEOUS_HAMMER, RF_TARGET }) do
+        eq(ab(id).range, 60, "a reach of 60: " .. id)
+      end
+      eq(ab(RF_MARK).radius, 20, "Righteous Fury judges within 20 of the target")
+      eq(ab(RF_MARK).sel[1].filter, D.F_LACKS, "the unjudged only")
+      eq(ab(RF_MARK).sel[1].param, JUDGED, "lacking the Judged mark")
+      for _, id in ipairs({ RF_TARGET, RF_MARK }) do
+        local r, j = ab(id), ab(JUDGE_FURY)
+        eq(r.status, JUDGED, "Righteous Fury judges: " .. id)
+        eq(r.slowBp, j.slowBp, "and slows as Seal of Fury's judgement does: " .. id)
+        eq(r.slowTicks, j.slowTicks, "as long: " .. id)
+        eq(r.tags, ab(JUDGEMENT).tags, "a judgement's reach and duration: " .. id)
+      end
+      eq(ab(RIGHTEOUS_HAMMER).splash, 12, "Hammer of the Righteous splashes 12")
+      local asSel = ab(AVENGERS_SHIELD).sel
+      eq(asSel[1].param, D.MARK_CASTING, "Avenger's Shield: a casting enemy first")
+      eq(asSel[2].param, ab(AVENGERS_SHIELD).vsMark, "then a Judged one")
+      eq(ab(HS_CAST).crowdRadius, 20, "Holy Shield waits for an enemy within 20")
+      eq(ab(HAMMER_OF_WRATH).sel[1].score, D.S_HPLOW, "Hammer of Wrath: the lowest share of health")
+      eq(ab(HAMMER_OF_WRATH).sel[1].param, D.MARK_LOW, "under 20%")
+      eq(st(VIGIL_MARK).unique, 1, "one Light's Vigil at a time")
+      eq(st(VIGIL2).unique, 1, "and one Twin Vigil mark")
+      eq(bf(FAVOR_BUFF).consumeTag, bf(FAVOR_BUFF).mods[1].tag, "Divine Favor spent by the Shock it makes crit")
+      eq(bf(TWIST_BUFF).consumeTag, D.TAG_SWING, "Twist of Light spent by the swing")
+      eq(card(C_REFLECTED).triggers[1].ranged, 1, "Reflected Light answers ranged hits too")
+      local rf = card(C_RF).triggers
+      eq(rf[1].a, RF_TARGET, "the target first")
+      eq(rf[2].a, RF_MARK, "then the 2 around it")
       eq(ab(HS_CAST).cd, bf(HS_BUFF).duration, "Holy Shield is raised again as it ends")
       eq(bf(HS_BUFF).spendOn, D.ON_BLOCK, "a block spends a Holy Shield charge")
       eq(bf(FAVOR_BUFF).duration, ab(FAVOR).cd, "Divine Favor waits until the next")
@@ -1191,9 +1244,29 @@ return {
       local crus = find(c.wards, W_CRUSADER).mods
       eq(crus[1].tag, D.TAG_SWING, "the Crusader hastes the swing")
       eq(crus[2].tag, D.TAG_SWING, "and weakens the swing")
+      -- Each trigger hears what it names and nothing more.
+      local function heard(t)
+        return (t.ability or 0) .. "/" .. (t.tag or 0) .. "/" .. (t.school or 0) .. "/" .. (t.mark or 0)
+      end
       local veng = card(C_VENGEANCE).triggers[1]
       eq(veng.on, D.ON_CRIT, "Vengeance on a crit")
-      eq(veng.ability or 0, 0, "of anything")
+      eq(heard(veng), "0/0/0/0", "of anything")
+      local glim = card(C_GLIMMER).triggers
+      eq(glim[1].on, D.ON_HIT, "a Glimmer on a hit")
+      eq(heard(glim[1]), HOLY_SHOCK .. "/0/0/0", "of Holy Shock only")
+      eq(heard(glim[2]), HOLY_SHOCK .. "/0/0/0", "the Glimmer burst at each Holy Shock only")
+      local reck = card(C_RECKONING).triggers
+      eq(heard(reck[1]), "0/0/0/0", "Reckoning stores on any hit taken")
+      eq(reck[1].ranged or 0, 0, "a melee hit")
+      eq(reck[2].on, D.ON_HIT, "a stored swing goes on a hit")
+      eq(heard(reck[2]), HOLY_STRIKE .. "/0/0/0", "of Holy Strike only")
+      eq(heard(card(C_RET_AURA).triggers[1]), "0/0/0/0", "Retribution Aura on every melee hit")
+      eq(heard(c.tree[13].triggers[1]), HOLY_STRIKE .. "/0/0/0", "the Art of War on a Holy Strike crit")
+      eq(heard(card(C_SWIFT).triggers[1]), HOLY_STRIKE .. "/0/0/0", "Swift Judgement counts Holy Strike casts")
+      eq(heard(card(C_TWIST).triggers[1]), JUDGEMENT .. "/0/0/0", "Twist of Light on Judgement")
+      eq(heard(card(C_HSHIELD).triggers[1]), "0/0/0/0", "Holy Shield on every block")
+      eq(card(C_HSHIELD).triggers[1].buff, HS_BUFF, "while it is up")
+      eq(heard(card(C_FURY_BURST).triggers[1]), "0/0/0/0", "Fury Burst on the break")
       local inf = card(C_INFUSION).triggers[1]
       eq(inf.on, D.ON_CRIT, "Infusion of Light on a crit")
       eq(inf.ability, HOLY_SHOCK, "of Holy Shock")
@@ -1265,7 +1338,7 @@ return {
       local faces = {
         CARD_679 = pct(strike.power) .. "% Holy swing every " .. sec1(strike.cd) .. " s, reach " .. n(strike.range),
         CARD_21084 = "+" .. pct(ab(I.RIGHT_HIT).power) .. "% Holy per swing",
-        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, ranged foes first",
+        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, farthest foe first",
         CARD_1310911 = "1 mark per " .. sec(ab(I.LIGHTS_VIGIL).cd) .. " s: +" .. pct(ab(I.HOLY_SHOCK).vsBp)
           .. "% Shock, no cooldown",
         CARD_879 = pct(ab(I.EXORCISM).power) .. "% Holy every " .. sec(ab(I.EXORCISM).cd) .. " s, Unholy sure crit",
@@ -1287,11 +1360,11 @@ return {
         CARD_20925 = "+" .. pct(bf(I.HS_BUFF).mods[1].value) .. "% block, " .. pct(ab(I.HS_HIT).power) .. "% Holy on "
           .. n(bf(I.HS_BUFF).charges) .. " blocks, " .. sec(hsDur) .. " s",
         CARD_7294 = pct(ab(I.RET_AURA_HIT).power) .. "% Holy back at every melee attacker",
-        CARD_407632 = pct(ab(I.RIGHTEOUS_HAMMER).power) .. "% Holy to " .. n(ab(I.RIGHTEOUS_HAMMER).cap) .. " foes, +"
+        CARD_407632 = pct(ab(I.RIGHTEOUS_HAMMER).power) .. "% Holy to " .. n(ab(I.RIGHTEOUS_HAMMER).cap + 1) .. " foes, +"
           .. pct(ab(I.RIGHTEOUS_HAMMER).vsBp) .. "% vs judged, " .. sec(ab(I.RIGHTEOUS_HAMMER).cd) .. " s",
         CARD_1314103 = pct(ab(I.FURY_NOVA).power) .. "% Holy within " .. n(ab(I.FURY_NOVA).radius)
           .. " as Fury shield breaks",
-        CARD_20468 = "+" .. n(ab(I.RF_MARK).cap - 1) .. " foes near Judgement's target judged",
+        CARD_20468 = "+" .. n(ab(I.RF_MARK).cap) .. " foes near Judgement's target judged",
         CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% of hits taken store a swing, max " .. n(ctr(I.RECKONING).cap),
         CARD_1224697 = "+" .. pct(mod(I.C_SACRED_DUTY)) .. "% Seal of Fury shield size",
         CARD_9799 = pct(trig(I.C_REFLECTED).b) .. "% of damage taken hits back",
@@ -1339,7 +1412,7 @@ return {
           .. sec(ab(I.HOJ).cd * BP / (BP + node(7).mods[1].value)) .. " s instead of " .. sec(ab(I.HOJ).cd) .. ".",
         NODE_PALADIN_8_FACE = "Templar's Bulwark's shield is " .. pct(node(8).mods[1].value)
           .. "% bigger, and its burst deals " .. pct(node(8).mods[2].value) .. "% more.",
-        NODE_PALADIN_9_FACE = "Consecration reaches " .. n(ab(I.CONSECRATION).radius * (BP + radius) / BP + 0.5)
+        NODE_PALADIN_9_FACE = "Consecration reaches " .. n(ab(I.CONSECRATION).radius * (BP + radius) / BP)
           .. " instead of " .. n(ab(I.CONSECRATION).radius) .. ", and Light's Hammer " .. pct(node(9).mods[2].value)
           .. "% farther.",
         NODE_PALADIN_10_FACE = "Holy Shield deals " .. pct(node(10).mods[1].value) .. "% more damage.",

@@ -30,6 +30,7 @@ local AVENGING, FURY_T, HSHIELD, LIGHT = 1048576, 2097152, 4194304, 8388608
 local MARK_VIGIL, MARK_GLIMMER, MARK_JUDGED = 1, 2, 4
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local STRONGEST = { filter = D.F_ANY, score = D.S_HPMAX }
+local FARTHEST = { filter = D.F_ANY, score = D.S_FARTHEST }
 -- An enemy that stands at range.
 local RANGED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }
 local JUDGED_FIRST = { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_JUDGED }
@@ -46,7 +47,7 @@ local COMMAND_HIT, JUDGE_CRUSADER, JUDGE_JUSTICE, JUSTICE_STUN, JUDGE_WISDOM = 2
 local HOLY_SHOCK, LIGHTS_VIGIL, EXORCISM, FAVOR, GLIMMER_BURST = 2040, 2041, 2042, 2043, 2044
 -- Protection.
 local CONSECRATION, CONSEC_FIRST, HS_CAST, HS_HIT, RET_AURA_HIT = 2060, 2061, 2062, 2063, 2064
-local RIGHTEOUS_HAMMER, AVENGERS_SHIELD, FURY_NOVA, RF_MARK = 2065, 2066, 2067, 2068
+local RIGHTEOUS_HAMMER, AVENGERS_SHIELD, FURY_NOVA, RF_MARK, RF_TARGET = 2065, 2066, 2067, 2068, 2069
 -- Retribution.
 local HAMMER_OF_WRATH, DIVINE_STORM = 2080, 2081
 -- Statuses, buffs, counters.
@@ -102,9 +103,9 @@ Content.paladin = {
     -- The kit: Judgement, Holy Strike, Hammer of Justice, Light's Hammer
     -- and the ultimates' parts. Judgement deals nothing itself: each Seal
     -- answers its cast with a judgement of its own. A casting enemy
-    -- first, else the farthest.
+    -- first, then one standing at range, else the farthest.
     { id = JUDGEMENT, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
-      sel = { CASTING_FIRST, RANGED, { filter = D.F_ANY, score = D.S_FARTHEST } } },
+      sel = { CASTING_FIRST, RANGED, FARTHEST } },
     { id = HOLY_STRIKE, act = D.ACT_STRIKE, cd = 16, range = 24, school = D.HOLY, tags = MELEE + SWING,
       power = 10000, sel = { NEAREST } },
     { id = HOJ, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.HOLY, tags = HOJ_T, stunTicks = 40 },
@@ -154,11 +155,11 @@ Content.paladin = {
     { id = JUDGE_WISDOM, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,
       tags = SPELL + JUDGE, power = 30000, sel = { NEAREST } },
 
-    -- Holy. Holy Shock takes a Vigil-marked enemy first, then one standing
-    -- at range.
+    -- Holy. Holy Shock takes a Vigil-marked enemy first, else the
+    -- farthest in reach.
     { id = HOLY_SHOCK, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SHOCK_T,
       power = 25000, vsMark = MARK_VIGIL, vsBp = 15000,
-      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_VIGIL }, RANGED, NEAREST } },
+      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_VIGIL }, FARTHEST } },
     -- One mark at a time, on the strongest enemy in range.
     { id = LIGHTS_VIGIL, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, power = 0, status = VIGIL_MARK,
       sel = { STRONGEST } },
@@ -192,9 +193,12 @@ Content.paladin = {
       sel = { CASTING_FIRST, JUDGED_FIRST, NEAREST } },
     { id = FURY_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 28, school = D.HOLY, tags = SPELL,
       power = 40000 },
-    -- Righteous Fury: Judgement's target and the 2 nearest unjudged
-    -- enemies around it, before the Seal's judgement lands.
-    { id = RF_MARK, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 3, origin = D.ORIGIN_TARGET,
+    -- Righteous Fury: Judgement's target, then the 2 nearest unjudged
+    -- enemies around it, before the Seal's judgement lands. The target is
+    -- judged first, so the area never counts it.
+    { id = RF_TARGET, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
+      status = JUDGED, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
+    { id = RF_MARK, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 2, origin = D.ORIGIN_TARGET,
       school = D.HOLY, tags = JUDGE, power = 0, status = JUDGED, slowBp = 5000, slowTicks = 160,
       sel = { { filter = D.F_LACKS, param = JUDGED } } },
 
@@ -314,8 +318,11 @@ Content.paladin = {
     { id = 1314103, kind = T, family = PROTECTION, rarity = UNCOMMON, icon = 135960, needsCard = C_FURY,
       abilities = { FURY_NOVA },
       triggers = { { on = D.ON_BREAK, buff = FURY_SHIELD, effect = D.EFF_EXTRA, a = FURY_NOVA, b = 1, c = 10000 } } },
-    { id = 20468, kind = T, family = PROTECTION, icon = 135962, needsCard = C_FURY, abilities = { RF_MARK },
-      triggers = { { on = D.ON_CAST, ability = JUDGEMENT, effect = D.EFF_EXTRA, a = RF_MARK, b = 1, c = 10000 } } },
+    { id = 20468, kind = T, family = PROTECTION, icon = 135962, needsCard = C_FURY, abilities = { RF_TARGET, RF_MARK },
+      triggers = {
+        { on = D.ON_CAST, ability = JUDGEMENT, effect = D.EFF_EXTRA, a = RF_TARGET, b = 1, c = 10000 },
+        { on = D.ON_CAST, ability = JUDGEMENT, effect = D.EFF_EXTRA, a = RF_MARK, b = 1, c = 10000 },
+      } },
     -- Up to 4 stored swings. A Holy Strike hit releases one, whose hit
     -- releases the next, down to the trigger depth: 3 per swing.
     { id = 20177, kind = T, family = PROTECTION, rarity = UNCOMMON, icon = 135882,

@@ -60,13 +60,13 @@ power per rank.
 
 Three Seals belong to no family: Seal of Wisdom, Seal of the Crusader and
 Seal of Justice. Like Seal of Righteousness, they are baseline Seals every
-build can take; each is listed below with the family it serves best.
+build can take (see Departures); each is listed below with the family it
+serves best.
 
 ### Holy
 
 - **Holy Shock** (starter): 250% Holy every 160 ticks within 60, at the
-  nearest enemy carrying Light's Vigil, else the nearest that attacks at
-  range, else the nearest.
+  nearest enemy carrying Light's Vigil, else the farthest.
 - **Light's Vigil** (Uncommon, needs Holy Shock): every 160 ticks, a mark
   on the enemy with the most health within 60, one at a time, for 600
   ticks. Holy Shock spends it for +150% and is ready again at once.
@@ -107,9 +107,9 @@ build can take; each is listed below with the family it serves best.
 - **Fury Burst** (Uncommon, needs Seal of Fury): when the Fury shield
   breaks, 400% Holy to every enemy within 28.
 - **Righteous Fury** (needs Seal of Fury): as Judgement fires, before the
-  Seal's judgement lands, its target and the 2 nearest unjudged enemies
-  within 20 of it take the Judged mark and a 50% slow for 160 ticks. It
-  works under every Seal.
+  Seal's judgement lands, its target takes the Judged mark and a 50% slow
+  for 160 ticks (renewed when it carries them already), then so do the 2
+  nearest unjudged enemies within 20 of it. It works under every Seal.
 - **Reckoning** (Uncommon): each hit taken has 10% to store a swing, 4 at
   most. A Holy Strike hit releases one stored swing, whose hit releases
   the next, down to the trigger depth: 3 per swing.
@@ -179,21 +179,24 @@ comes with node 7, so the Protection branch keeps five nodes.
 
 ## Balance
 
-Measured with `tools/balance.lua` (no tree nodes; 60 seeds at keystone
-1, 40 at keystone 5) and `tools/bossalone.lua` (5 seeds):
+Measured with `tools/balance.lua` (no tree nodes; 40 seeds at keystone
+1, 30 at keystone 5) and `tools/bossalone.lua` (5 seeds):
 
-| Picker | Keystone 1 | Keystone 5 (40 seeds) |
+| Picker | Keystone 1 | Keystone 5 |
 | --- | --- | --- |
-| greedy | 95% | 3%, wave 12.8 |
-| holy | 97% | 0%, wave 13.0 |
-| protection | 85% | 23%, wave 16.4 |
-| retribution | 82% | 0%, wave 13.5 |
-| always Skip | 0%, dies at wave 13.1 | 0%, wave 10.1 |
+| greedy | 90% | 3%, wave 12.4 |
+| holy | 85% | 0%, wave 12.3 |
+| protection | 88% | 20%, wave 16.0 |
+| retribution | 78% | 0%, wave 13.1 |
+| always Skip | 0%, dies at wave 12.7 | 0%, wave 10.2 |
 
 - The greedy picker takes the first starter in card order, Holy Shock, so
   its runs are Holy runs with a wider mix of cards. Each family picker
-  wins 82% or more on its own, so the greedy win does not rest on that
+  wins 78% or more on its own, so the greedy win does not rest on that
   order.
+- Holy Shock aims at the farthest enemy in reach. Aimed at the nearest
+  enemy that attacks at range instead, the Holy picker won 95% of the
+  same 40 seeds; the farthest keeps the three families closer together.
 - The always-Skip run gets further than the mail towers' (wave 13 of 20):
   the kit alone, Holy Strike with Seal of Righteousness and Judgement on
   the plate tower, holds the early waves, and it falls well before the
@@ -212,8 +215,8 @@ Measured with `tools/balance.lua` (no tree nodes; 60 seeds at keystone
 - The tower's health and Armor carry the class: most of its damage lands
   at the ring, so it takes the melee pack's hits that a ranged tower
   kills on the way in.
-- The tick at 500 entities takes 0.71 to 0.75 ms headless, 1.7 times the
-  Shaman's.
+- The tick at 500 entities takes 0.70 to 0.77 ms headless, 1.7 to 1.8
+  times the Shaman's.
 
 ## Simplifications
 
@@ -244,6 +247,18 @@ Measured with `tools/balance.lua` (no tree nodes; 60 seeds at keystone
   3 nearest Glimmered ones; Glimmers last 300 ticks.
 - **Retribution Aura** answers melee hits only; **Reflected Light** every
   hit, melee and ranged, at 15% of its damage.
+- **Templar's Bulwark** on a boss: the 300% of Holy Strike deals 25%, as
+  every ultimate's hit, but the absorbed part is stored power, which a
+  hit adds after the boss scale, so the boss takes all of it. It is
+  damage the boss dealt into the shield, at most the tower's base health.
+
+## Not in the card set
+
+The Blessings, the Auras other than Retribution Aura, and Repentance are
+not cards. The Blessings and the other Auras strengthen a party, and the
+tower fights alone; Repentance, a long incapacitate on one humanoid,
+would add a third single-target stun beside Hammer of Justice and Seal of
+Justice.
 
 ## Departures from the design's numbers
 
@@ -268,6 +283,24 @@ Each one is measured (see Balance); the design's number comes first.
   and 80 ticks): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 600 ticks, Forever's duration, where the design
   gave none.
+
+Departures from the design's rules, each for the reason given:
+
+- **Avenger's Shield** aims at a casting enemy before a Judged one, where
+  the design says Judged first: the design also counts it among the
+  Paladin's extra interrupts, and under Seal of Fury a Judged enemy is
+  almost always in reach, so Judged first would leave casts to finish.
+- **Holy Shield** is the 1.x spell: +30% block chance for 200 ticks or 4
+  blocks, each block striking the attacker for 150%. The design deals
+  the 150% to the next 4 melee attackers, blocked or not.
+- **Seal of Wisdom, Seal of the Crusader and Seal of Justice** carry no
+  family, where the design files Wisdom under Holy and the other two
+  under Retribution. In 1.x they are spells every Paladin learns, as
+  Righteousness is, while Seal of Command is a Retribution talent and
+  Seal of Fury the Protection starter. A family card weighs three times
+  as much in the draft once its family is owned, so filed under
+  Retribution the two would be offered three times as often to a build
+  that already holds Seal of Command, the family's own Seal.
 
 ## Implementation defaults
 
