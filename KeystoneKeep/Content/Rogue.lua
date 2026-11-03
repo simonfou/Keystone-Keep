@@ -3,7 +3,7 @@ local addonName, ns = ...
 -- The Rogue: its kit and its three families' cards, on the shared rules,
 -- roster, waves and neutral cards (Content/Shared.lua). Distances are in
 -- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (60, one rank-1 Sinister Strike). Card ids are spell ids
+-- the class unit (40). Card ids are spell ids
 -- and icons are file ids; card names and faces live in the locale table
 -- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 -- Ids come from block 4 (4001-4999, docs/classes.md): abilities
@@ -28,8 +28,8 @@ local THROW_T, KICK_T, AMBUSH_T, SUBTLE_T = 65536, 131072, 262144, 524288
 local BACKSTAB_T, ENVENOM_T, RUPTURE_T = 1048576, 2097152, 4194304
 local SPREE_T, DANCE_T = 8388608, 16777216
 -- Class-local marks: poisoned (any poison), Deadly Poison's doses,
--- distracted (behind, for Backstab), exposed.
-local POISONED, DOSE, BEHIND, EXPOSED = 1, 2, 4, 8
+-- distracted (behind, for Backstab), exposed, ruptured.
+local POISONED, DOSE, BEHIND, EXPOSED, RUPTURED = 1, 2, 4, 8, 16
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local TOUGHEST = { filter = D.F_ANY, score = D.S_HPMAX }
 -- The weakest enemy that stands at range.
@@ -62,7 +62,7 @@ local STEALTH, COLD_BLOOD, ENVENOM_BUFF, VENOM_BUFF, SND_BUFF = 4451, 4452, 4453
 local BF_BUFF, WE_BUFF, AR_BUFF, SPREE_BUFF, DANCE_BUFF = 4456, 4457, 4458, 4459, 4460
 local COMBO = 4501
 -- Wards: the decoy; the Finisher slot's six; the two Poison slots' five
--- (three in the main hand, two in the off hand); the Opener slot's four.
+-- (two in the main hand, three in the off hand); the Opener slot's four.
 local W_DECOY = 4601
 local W_SND, W_RUPTURE, W_ENVENOM, W_BTE, W_EXPOSE, W_KIDNEY = 4602, 4603, 4604, 4605, 4606, 4607
 local W_DEADLY, W_INSTANT, W_CRIPPLING, W_NUMBING, W_OCCULT = 4610, 4611, 4612, 4613, 4614
@@ -73,8 +73,8 @@ local K_TOWER, K_DECOY = 4801, 4802
 local K_SND, K_RUPTURE, K_ENVENOM, K_BTE, K_EXPOSE, K_KIDNEY = 4803, 4804, 4805, 4806, 4807, 4808
 local K_DEADLY, K_INSTANT, K_CRIPPLING, K_NUMBING, K_OCCULT = 4809, 4810, 4811, 4812, 4813
 local K_GARROTE, K_CHEAP, K_AMBUSH, K_SAP = 4814, 4815, 4816, 4817
--- The Finisher slot, the two Poison slots (the main hand's damage
--- poisons, the off hand's crippling ones) and the Opener slot.
+-- The Finisher slot, the two Poison slots (the main hand's stacking
+-- poisons, the off hand's others) and the Opener slot.
 local FINISH_SLOT, POISON_SLOT, OPENER_SLOT, OFFHAND_SLOT = D.EARTH, D.FIRE_ELEM, D.WATER, D.AIR
 
 -- Cards, by spell id.
@@ -109,11 +109,11 @@ end
 
 Content.rogue = {
   rules = Shared.rules,
-  unit = 60,
+  unit = 40,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Leather: the mail towers' health (1000) and less Armor (30 against
-    -- 40); a rogue's Agility doubles the 5% dodge every character has.
+    -- 40); a rogue's Agility gives it 10% dodge.
     hp = 1000, armor = 30,
     mods = { { stat = D.M_DODGE, value = 1000 } },
     -- The base attack first, with its Throw: no enemy may outrange them.
@@ -131,16 +131,16 @@ Content.rogue = {
     -- The kit: Sinister Strike and its Throw, Eviscerate, Kick, Distract and
     -- the parts of the ultimates.
     { id = SINISTER, act = D.ACT_STRIKE, cd = 16, range = 20, school = D.PHYSICAL, tags = MELEE + SWING + BUILDER,
-      power = 10000, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0, orElse = THROW, sel = { NEAREST } },
+      power = 12500, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0, orElse = THROW, sel = { NEAREST } },
     -- The Throw is a ranged attack: no point, no poison, no Stealth spent.
     { id = THROW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.PHYSICAL, tags = THROW_T,
-      power = 6000, sel = { RANGED_WEAK, NEAREST } },
-    -- The fallback finisher: 600% at 5 points and 100% per point above
+      power = 11500, sel = { RANGED_WEAK, NEAREST } },
+    -- The fallback finisher: 750% at 5 points and 125% per point above
     -- the cost, after the slot's, at the healthiest enemy in reach.
     { id = EVISCERATE, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL,
-      tags = MELEE + SWING + FINISHER, power = 60000, perPoint = 10000, ctr = COMBO, cost = 5, spendAll = 1,
+      tags = MELEE + SWING + FINISHER, power = 75000, perPoint = 12500, ctr = COMBO, cost = 5, spendAll = 1,
       prio = EVISC_PRIO, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0, sel = { TOUGHEST } },
-    { id = KICK, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 100, school = D.PHYSICAL, tags = KICK_T,
+    { id = KICK, act = D.ACT_INTERRUPT, cd = 200, range = 60, lockTicks = 100, school = D.PHYSICAL, tags = KICK_T,
       power = 2500 },
     { id = DISTRACT, act = D.ACT_PLACE, cd = 800, range = 60, school = D.PHYSICAL, tags = PLACE, ward = W_DECOY },
     -- The decoy holds every enemy within 24 in place and disarms it (a
@@ -156,15 +156,17 @@ Content.rogue = {
     { id = VENOM_FIELD, act = D.ACT_FIELD, passive = 1, cd = 1, school = D.NATURE, tags = ULT + POISON,
       status = DEADLY, stacks = 5, rankOf = DEADLY_APPLY },
     -- Killing Spree: a strike every 4 ticks while it lasts, at any range,
-    -- each at an enemy the last four did not strike.
+    -- each at an enemy the last four did not strike: 150% of Sinister
+    -- Strike's power.
     { id = SPREE_HIT, act = D.ACT_STRIKE, cd = 4, range = 99, school = D.PHYSICAL, tags = MELEE + ULT,
-      power = 15000, rankOf = SINISTER, needBuff = SPREE_BUFF, status = SPREE_MARK, splash = FLURRY_RADIUS,
+      power = 18750, rankOf = SINISTER, needBuff = SPREE_BUFF, status = SPREE_MARK, splash = FLURRY_RADIUS,
       splashBp = 10000, cap = 0,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = SPREE_MARK }, NEAREST } },
     -- Shadow Dance: an Ambush strike beside each Sinister Strike, at
-    -- Ambush's rank: the opener's part above a strike.
+    -- Ambush's rank: the opener's part above a strike. No opener tag, so
+    -- the cards that answer an opener do not hear it.
     { id = DANCE_HIT, act = D.ACT_STRIKE, cd = 16, range = 60, school = D.PHYSICAL,
-      tags = MELEE + OPENER + AMBUSH_T + ULT, power = 25000, critBp = 3000, rankOf = AMBUSH, needBuff = DANCE_BUFF,
+      tags = MELEE + AMBUSH_T + ULT, power = 22500, critBp = 3000, rankOf = AMBUSH, needBuff = DANCE_BUFF,
       sel = { TOUGHEST } },
     -- Endless Dance's Vanish, as the dance ends.
     { id = DANCE_VANISH, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.PHYSICAL, buff = STEALTH },
@@ -191,7 +193,7 @@ Content.rogue = {
     -- Envenom: the most-dosed enemy within 60; each dose on it adds a
     -- quarter of the base (a mark modifier), then the doses are gone.
     { id = ENVENOM, act = D.ACT_STRIKE, cd = 1, range = 60, school = D.NATURE, tags = FINISHER + POISON + ENVENOM_T,
-      power = 30000, consume = DEADLY, ctr = COMBO, cost = 5, spendAll = 1, prio = FIN_PRIO,
+      power = 50000, consume = DEADLY, ctr = COMBO, cost = 5, spendAll = 1, prio = FIN_PRIO,
       sel = { { filter = D.F_MARK, score = D.S_MARKS, param = DOSE } } },
     -- Garrote: a caster mid-cast first, else the healthiest within 60.
     { id = GARROTE, act = D.ACT_STRIKE, cd = 16, range = 60, school = D.PHYSICAL, tags = MELEE + OPENER,
@@ -249,10 +251,11 @@ Content.rogue = {
     -- Shuriken Toss: thrown at the 5 nearest within 60.
     { id = SHURIKEN, act = D.ACT_AREA, cd = 120, radius = 60, cap = 5, school = D.PHYSICAL, power = 8000 },
     { id = VANISH, act = D.ACT_BUFF, cd = 400, school = D.PHYSICAL, buff = STEALTH, noBuff = STEALTH },
-    -- Rupture: 6 s and 2 s per point, on the healthiest in reach without it.
+    -- Rupture: 6 s and 2 s per point, on the healthiest elite or boss in
+    -- reach without it; a lesser enemy is left to Eviscerate.
     { id = RUPTURE, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER,
       status = RUPTURE_DOT, durationPerPoint = 40, ctr = COMBO, cost = 5, spendAll = 1, prio = FIN_PRIO,
-      sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = RUPTURE_DOT } } },
+      sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RUPTURED } } },
     -- Sap does not break Stealth: one enemy at a time, the healthiest
     -- within 60 that carries no poison and that a stun would take on.
     { id = SAP, act = D.ACT_STRIKE, cd = 16, range = 60, school = D.PHYSICAL, tags = OPENER, stunTicks = 500,
@@ -262,7 +265,7 @@ Content.rogue = {
   statuses = {
     -- Deadly Poison: 20% a second per dose, up to five, each dose
     -- refreshing it.
-    { id = DEADLY, period = 20, power = 2000, duration = 240, school = D.NATURE, stackCap = 5,
+    { id = DEADLY, period = 20, power = 2500, duration = 240, school = D.NATURE, stackCap = 5,
       mark = POISONED + DOSE, tags = POISON },
     -- Occult Poison: 10% a second per dose, and 4% more Nature damage
     -- taken per dose.
@@ -271,7 +274,8 @@ Content.rogue = {
     { id = CRIPPLED, duration = 240, school = D.NATURE, mark = POISONED, takenBp = 1000 },
     { id = NUMBED, duration = 240, school = D.NATURE, mark = POISONED, castSlowBp = 4000 },
     { id = GARROTE_DOT, period = 20, power = 4000, duration = 360, school = D.PHYSICAL },
-    { id = RUPTURE_DOT, period = 20, power = 4000, duration = 320, school = D.PHYSICAL, tags = RUPTURE_T },
+    { id = RUPTURE_DOT, period = 20, power = 4000, duration = 320, school = D.PHYSICAL, tags = RUPTURE_T,
+      mark = RUPTURED },
     -- Hemorrhage: melee hits deal 15% more to its carrier.
     { id = HEMO_ST, duration = 300, school = D.PHYSICAL, takenBp = 1500, takenTag = MELEE,
       takenDot = D.TAKEN_HITS },
@@ -322,7 +326,7 @@ Content.rogue = {
     -- The main hand's Poison slot (Fire).
     { id = W_DEADLY, kind = K_DEADLY, hpBp = 1000, elem = POISON_SLOT, abilities = { DEADLY_APPLY },
       triggers = poison(DEADLY_APPLY, 4000) },
-    { id = W_INSTANT, kind = K_INSTANT, hpBp = 1000, elem = POISON_SLOT, abilities = { INSTANT_HIT },
+    { id = W_INSTANT, kind = K_INSTANT, hpBp = 1000, elem = OFFHAND_SLOT, abilities = { INSTANT_HIT },
       triggers = poison(INSTANT_HIT, 3000) },
     { id = W_OCCULT, kind = K_OCCULT, hpBp = 1000, elem = POISON_SLOT, abilities = { OCCULT_APPLY },
       triggers = poison(OCCULT_APPLY, 3000) },
@@ -357,7 +361,7 @@ Content.rogue = {
         { on = D.ON_CAST, ability = MUTILATE, noEcho = 1, effect = D.EFF_EXTRA, a = MUTILATE, b = 1, c = 10000 },
         points(MUTILATE, 2),
       } },
-    { id = 409240, kind = S, family = ASSASSINATION, rarity = UNCOMMON, icon = 236273, abilities = { FAN },
+    { id = 409240, kind = S, family = ASSASSINATION, icon = 236273, abilities = { FAN },
       triggers = { points(FAN, 1) } },
     { id = 32645, kind = S, family = ASSASSINATION, rarity = UNCOMMON, icon = 132287, ward = W_ENVENOM,
       mods = { { stat = D.M_DAMAGE, tag = ENVENOM_T, mark = DOSE, each = 5, perStack = 1, value = 2500 } } },
@@ -401,7 +405,7 @@ Content.rogue = {
     { id = 30919, kind = T, family = COMBAT, rarity = UNCOMMON, icon = 135882, needsCard = C_BLADE_FLURRY,
       triggers = { { on = D.ON_CAST, ability = BLADE_FLURRY, effect = D.EFF_BUFF, a = WE_BUFF } } },
     { id = 13754, kind = T, family = COMBAT, icon = 132219, abilities = { KICK_LOCK },
-      mods = { { stat = D.M_HASTE, tag = KICK_T, value = 2000 } },
+      mods = { { stat = D.M_HASTE, tag = KICK_T, value = 2500 } },
       triggers = { { on = D.ON_CAST, ability = KICK, effect = D.EFF_EXTRA, a = KICK_LOCK, b = 1, c = 10000 } } },
     { id = 13705, kind = T, family = COMBAT, icon = 132222, mods = { { stat = D.M_DAMAGE, tag = THROW_T, value = 2500 } },
       triggers = { points(THROW, 1) } },
@@ -444,7 +448,7 @@ Content.rogue = {
     { id = 13976, kind = T, family = SUBTLETY, rarity = RARE, icon = 136159, node = 14, needs = OPENER,
       triggers = {
         { on = D.ON_CAST, tag = OPENER, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
-        { on = D.ON_CRIT, tag = AMBUSH_T, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
+        { on = D.ON_CRIT, ability = AMBUSH, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
       } },
   }, Shared.cards),
   -- The class tree: a branch per family, each opening with its ultimate,
