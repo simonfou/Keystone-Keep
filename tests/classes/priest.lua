@@ -13,44 +13,15 @@ local FOCUS_BUFF, PENITENCE_BUFF = 5450, 5452
 local C_PENANCE, C_PAIN, C_STARSHARDS, C_NOVA, C_CHASTISE, C_MIND_BLAST = 402174, 589, 10797, 15237, 1277331, 8092
 local C_SHADOWGUARD, C_FEEDBACK, C_MENDING, C_SHADOWFORM, C_INNER_FOCUS = 18137, 13896, 401859, 15473, 14751
 local C_HOLY_FIRE, C_SEARING, C_REACH, C_MIND_CONTROL, C_FLASH = 14914, 14909, 27789, 605, 1277455
-local FLASH = 5045
+local C_AEGIS, C_MARTYRDOM, C_WARDING, C_EMBRACE = 431622, 14531, 402000, 15286
+local C_POWER_IN_LIGHT, C_WEAVING, C_PLAGUE, C_CONTAGION, C_SW_DEATH = 1309969, 15257, 2944, 1309950, 1309595
+local C_MIND_FLAY = 15407
+local FLASH, MIND_FLAY, MIND_BLAST, SW_DEATH, PLAGUE = 5045, 5060, 5062, 5066, 5061
+local ULT_PENITENCE, REFLECTION, AEGIS_BURST, SHADOWGUARD_ZAP, MENDING_BOLT = 5005, 5012, 5027, 5024, 5044
+local ST_FIRE, ST_PLAGUE, ST_WEAVE = 5401, 5402, 5405
+local SHIELD, WEAKENED_SOUL = 5454, 5455
 local World, Abil, Buff = Sim.World, Sim.Abil, Sim.Buff
-
--- What the set does not hold yet, and the engine feature each part waits
--- for. A card listed with `now` is in the set, with that part only.
-local pending = {
-  { card = 1309969, name = "Power in Light",
-    waits = "mark modifiers (damage against marked targets), on the PENANCE tag and on Ultimate Penitence's "
-      .. "volleys (PENITENCE tag): two modifiers" },
-  { card = 17, name = "Power Word: Shield", waits = "shields" },
-  { card = 431622, name = "Divine Aegis", waits = "shields and their break event" },
-  { card = 402000, name = "Soul Warding", waits = "shields" },
-  { card = 14531, name = "Martyrdom", waits = "shields and their break event" },
-  { card = 1277455, name = "Confounding Flash", now = "the stun", waits = "status debuffs (+25% Holy damage taken)" },
-  { card = 1309950, name = "Contagion", waits = "the death event and status spread" },
-  { card = 15257, name = "Shadow Weaving", waits = "status stacks, trigger-applied statuses, damage-taken debuffs" },
-  { card = 1309595, name = "Shadow Word: Death", waits = "health costs" },
-  { card = 1310076, name = "Early Demise", waits = "Shadow Word: Death (health costs)" },
-  { card = 15286, name = "Vampiric Embrace", waits = "leech" },
-  { card = 1277331, name = "Chastise", now = "the strike and stun",
-    waits = "cooldown cuts: Holy Words, -2 s per Smite and -1 s per Holy Nova" },
-  { card = 18137, name = "Shadowguard", now = "melee attackers only",
-    waits = "tower hits from ranged attacks and bolts" },
-  { card = 401859, name = "Prayer of Mending", now = "melee attackers only",
-    waits = "tower hits from ranged attacks and bolts" },
-  { card = 402174, name = "Penance", now = "its own tempo",
-    waits = "the action lane: Penance and Mind Flay share one channel, Penance first" },
-  { card = 15407, name = "Mind Flay", now = "its own tempo", waits = "the action lane, as Penance" },
-  { node = 1, name = "Ultimate Penitence", now = "the volleys", waits = "shields: a full shield on cast" },
-  { node = 3, name = "Crystalline Reflection", waits = "shields" },
-  -- The racial spells' tooltips are to name the race.
-  { card = 1277331, name = "Chastise's race note", now = "the card", waits = "a locale key for a tooltip note" },
-  { card = 10797, name = "Starshards' race note", now = "the card", waits = "a locale key for a tooltip note" },
-  { card = 18137, name = "Shadowguard's race note", now = "the card", waits = "a locale key for a tooltip note" },
-  { card = 13896, name = "Feedback's race note", now = "the card", waits = "a locale key for a tooltip note" },
-  { card = 1277455, name = "Confounding Flash's race note", now = "the card",
-    waits = "a locale key for a tooltip note" },
-}
+local BP = D.BP
 
 -- The Priest on a tower that does not fall, with the given waves (the
 -- tough waves by default) and every enemy's health times hpX.
@@ -161,16 +132,44 @@ local function valid(w, id, rank)
   return ok
 end
 
+-- The row of buff id, or 0 when it is not up.
+local function bufRow(w, id)
+  local b = w.spec.buffIndex[id]
+  for r = 1, World.BUF_MAX do
+    if w.buf.state[r] ~= 0 and w.buf.spec[r] == b then return r end
+  end
+  return 0
+end
+
+-- The stacks of status id on slot s (1 for a status that does not stack),
+-- 0 when it lacks it.
+local function statusOf(w, s, id)
+  local base = (s - 1) * World.STATUS_SLOTS
+  for k = base + 1, base + World.STATUS_SLOTS do
+    local p = w.st.spec[k]
+    if p > 0 and w.spec.statuses[p].id == id then
+      if w.spec.statuses[p].stackCap > 1 then return w.st.stacks[k] end
+      return 1
+    end
+  end
+  return 0
+end
+
+local function setHp(w, bp)
+  local t = w.towerSlot
+  w.ent.hp[t] = math.floor(w.ent.maxHp[t] * bp / BP)
+end
+
 local ALL = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
 
 return {
   options = {
-    -- Shadowguard and Prayer of Mending answer hits on the tower:
-    -- retaliation.
-    support = { C_SHADOWGUARD, C_MENDING },
+    -- Shadowguard, Prayer of Mending, Divine Aegis and Martyrdom answer
+    -- hits on the tower (retaliation); Soul Warding and Vampiric Embrace
+    -- keep it standing (defence).
+    support = { C_SHADOWGUARD, C_MENDING, C_AEGIS, C_MARTYRDOM, C_WARDING, C_EMBRACE },
     families = { "discipline", "holy", "shadow" },
   },
-  pending = pending,
   tests = {
     { "two Aura places stand beside the four spell slots", function()
       local w = newRun(ALL, 1)
@@ -409,24 +408,285 @@ return {
       eq(back[1], halo[1] + 20, "20 ticks later")
     end },
 
-    { "the pending list names what the set lacks", function()
-      local set = ns.Content.sets.PRIEST
-      local cards, nodes = {}, {}
-      for _, c in ipairs(set.cards) do cards[c.id] = true end
-      for _, n in ipairs(set.tree) do nodes[n.id] = n end
-      for _, p in ipairs(pending) do
-        check(p.waits and p.name, "a pending entry says what it waits for")
-        if p.card then
-          eq(cards[p.card] == true, p.now ~= nil, p.name .. " is in the set only in part")
-        else
-          local n = nodes[p.node]
-          check(n, p.name .. " has its node")
-          if not p.now then
-            check(not n.abilities and not n.mods and not n.triggers and not n.ultimate,
-              p.name .. " is a stub: its cost and place only")
+    { "the cloth tower: 700 health, Armor 10; each damaging spell gains 60% per rank", function()
+      local c = ns.Content.sets.PRIEST
+      eq(c.tower.hp, 700, "health")
+      eq(c.tower.armor, 10, "Armor")
+      local dot = {}
+      for _, s in ipairs(c.statuses) do dot[s.id] = (s.power or 0) > 0 end
+      local n = 0
+      for _, a in ipairs(c.abilities) do
+        if (a.power or 0) > 0 or (a.status and dot[a.status]) then
+          eq(a.rankBp, 6000, "rank step of " .. a.id)
+          n = n + 1
+        end
+      end
+      eq(n, 21, "damaging abilities")
+    end },
+
+    { "Power Word: Shield holds 150; Weakened Soul locks it out 300 ticks, 220 with Soul Warding", function()
+      for _, case in ipairs({ { warding = false, lock = 300 }, { warding = true, lock = 220 } }) do
+        local w = aimRun()
+        own(w, C_PENANCE)
+        if case.warding then own(w, C_WARDING) end
+        park(w, K.SWARMER, 50, 0)
+        run(w, 2)
+        local r, ws = bufRow(w, SHIELD), bufRow(w, WEAKENED_SOUL)
+        check(r > 0 and ws > 0, "the shield and its lockout")
+        eq(w.buf.absorb[r], 150, "absorb")
+        local at = w.buf.endAt[r] - 600
+        eq(w.buf.endAt[ws] - at, case.lock, "lockout")
+        -- The shield runs out; the next comes as the lockout ends.
+        w.buf.endAt[r] = w.tick + 1
+        local lockEnd = w.buf.endAt[ws]
+        run(w, lockEnd + 5)
+        r = bufRow(w, SHIELD)
+        check(r > 0, "recast")
+        eq(w.buf.endAt[r] - 600, lockEnd, "on the tick the lockout ends")
+      end
+    end },
+
+    { "Divine Aegis bursts what the shield absorbed; Martyrdom frees a Penance on the break", function()
+      local w = aimRun()
+      own(w, C_PENANCE)
+      own(w, C_AEGIS)
+      own(w, C_MARTYRDOM)
+      local ring = { { 10, 0 }, { -10, 0 }, { 0, 10 }, { 0, -10 }, { 7, 7 }, { -7, 7 }, { 7, -7 }, { -7, -7 } }
+      for _, p in ipairs(ring) do
+        park(w, K.SWARMER, p[1], p[2])
+      end
+      local near, far = park(w, K.SWARMER, 0, 22), park(w, K.SWARMER, 0, -27)
+      local pen = T.ownedRow(w, PENANCE_BOLT, w.towerSlot)
+      local broke, burst, nearDmg, farDmg, bolt = false, 0, 0, 0, false
+      Sim.drainEvents(w, function() end)
+      while not broke and w.tick < 600 do
+        -- Penance cooling until the break.
+        if bufRow(w, SHIELD) > 0 then w.abl.acc[pen] = 100 * BP end
+        Sim.step(w)
+        local evs = {}
+        Sim.drainEvents(w, function(kind, a, b, x, y, v)
+          evs[#evs + 1] = { kind, a, b, v }
+          if kind == "area" and b == AEGIS_BURST then broke = true end
+        end)
+        if broke then
+          for _, e in ipairs(evs) do
+            local kind, b, v = e[1], e[3], e[4]
+            if kind == "area" and b == AEGIS_BURST then burst = burst + 1 end
+            if kind == "shot" and v == PENANCE_BOLT then bolt = true end
+            if kind == "hit" and b == w.ent.id[near] then nearDmg = nearDmg + math.floor(v / 2) end
+            if kind == "hit" and b == w.ent.id[far] then farDmg = farDmg + math.floor(v / 2) end
           end
         end
       end
+      check(broke, "the shield broke")
+      eq(bufRow(w, SHIELD), 0, "and is gone")
+      eq(burst, 1, "one burst")
+      eq(nearDmg, 150, "all it absorbed, to an enemy within 24")
+      eq(farDmg, 0, "nothing beyond 24")
+      check(bolt, "a free Penance in the break's tick")
     end },
+
+    { "Ultimate Penitence puts up a full shield through Weakened Soul", function()
+      local w = aimRun({ 1 }, 1)
+      own(w, C_PENANCE)
+      park(w, K.SWARMER, 30, 0)
+      run(w, 2)
+      local r = bufRow(w, SHIELD)
+      w.buf.absorb[r] = 10
+      check(bufRow(w, WEAKENED_SOUL) > 0, "the lockout holds")
+      check(Abil.ultimate(w, T.ownedRow(w, ULT_PENITENCE, w.towerSlot)), "the ultimate fires")
+      eq(w.buf.absorb[bufRow(w, SHIELD)], 150, "the shield full again")
+    end },
+
+    { "Crystalline Reflection answers melee hits only while the shield holds", function()
+      local w = aimRun({ 1, 2, 3 }, 1)
+      own(w, C_PENANCE)
+      park(w, K.SWARMER, 10, 0)
+      local shielded, bare = 0, 0
+      run(w, 280, function(kind, a, b, x, y, v, tick)
+        if kind == "shot" and v == REFLECTION then
+          if tick > 200 then bare = bare + 1 elseif tick < 200 then shielded = shielded + 1 end
+        end
+      end, function(x)
+        -- The shield runs out on tick 200.
+        if x.tick == 199 then x.buf.endAt[bufRow(x, SHIELD)] = 200 end
+      end)
+      check(shielded >= 5, "reflections under the shield: " .. shielded)
+      eq(bare, 0, "none without it, under Weakened Soul")
+      local w2 = aimRun({ 1, 2, 3 }, 1)
+      own(w2, C_PENANCE)
+      local s = park(w2, K.SWARMER, 10, 0)
+      run(w2, 2)
+      local _, _, _, dmg = fire(w2, REFLECTION)
+      eq(dmg[s], 24, "40% of U")
+    end },
+
+    { "every Holy Nova heals the tower 0.5% of its health", function()
+      local w = aimRun()
+      own(w, C_NOVA)
+      park(w, K.SWARMER, 10, 0)
+      setHp(w, 5000)
+      local before = w.ent.hp[w.towerSlot]
+      check(fire(w, HOLY_NOVA), "fires")
+      eq(w.ent.hp[w.towerSlot] - before, w.ent.maxHp[w.towerSlot] * 50 / BP, "healed")
+    end },
+
+    { "Holy Words: each Smite takes 2 s off Chastise, each Holy Nova 1 s", function()
+      local w = aimRun()
+      own(w, C_CHASTISE)
+      own(w, C_NOVA)
+      park(w, K.SWARMER, 10, 0)
+      local row = T.ownedRow(w, CHASTISE, w.towerSlot)
+      w.abl.acc[row] = 500 * BP
+      fire(w, SMITE)
+      eq(w.abl.acc[row], 460 * BP, "after a Smite")
+      fire(w, HOLY_NOVA)
+      eq(w.abl.acc[row], 440 * BP, "after a Holy Nova")
+    end },
+
+    { "Power in Light: +15% per pick to Smite and Penance on a target of the pain mark", function()
+      local w = aimRun()
+      own(w, C_PENANCE)
+      own(w, C_PAIN)
+      own(w, C_POWER_IN_LIGHT)
+      local s = park(w, K.SWARMER, 30, 0)
+      local _, _, _, a = fire(w, SMITE)
+      eq(a[s], 60, "unmarked")
+      fire(w, PAIN)
+      local _, _, _, b = fire(w, SMITE)
+      eq(b[s], 69, "marked")
+      own(w, C_POWER_IN_LIGHT)
+      own(w, C_POWER_IN_LIGHT)
+      local _, _, _, c = fire(w, PENANCE_BOLT)
+      eq(c[s], 87, "Penance, three picks")
+    end },
+
+    { "Shadow Weaving: each Shadow hit adds a stack of +3% Shadow taken, 5 at most", function()
+      local w = aimRun()
+      own(w, C_MIND_BLAST)
+      own(w, C_WEAVING)
+      local s = park(w, K.SWARMER, 30, 0)
+      local dmg = {}
+      for i = 1, 7 do
+        local _, _, _, d = fire(w, MIND_BLAST)
+        dmg[i] = d[s]
+      end
+      eq(dmg[1], 162, "no stack: 270% of U")
+      eq(dmg[2], 166, "one stack")
+      eq(dmg[6], 186, "five stacks")
+      eq(dmg[7], 186, "still five")
+      eq(statusOf(w, s, ST_WEAVE), 5, "stacks")
+    end },
+
+    { "Contagion: a dying Plague host passes it to the 2 nearest within 20", function()
+      local w = aimRun()
+      own(w, C_PLAGUE)
+      own(w, C_CONTAGION)
+      local host = park(w, K.SWARMER, 10, 0)
+      local a, b = park(w, K.SWARMER, 20, 0), park(w, K.SWARMER, 10, 12)
+      local c, far = park(w, K.SWARMER, 10, -15), park(w, K.SWARMER, 60, 0)
+      local _, first = fire(w, PLAGUE)
+      eq(first, host, "the Plague on the nearest")
+      w.ent.hp[host] = 1
+      fire(w, SMITE)
+      check(not w.ent.alive[host], "the host died")
+      eq(statusOf(w, a, ST_PLAGUE) + statusOf(w, b, ST_PLAGUE), 2, "the two nearest carry it")
+      eq(statusOf(w, c, ST_PLAGUE) + statusOf(w, far, ST_PLAGUE), 0, "no one else")
+    end },
+
+    { "Shadow Word: Death: a foe under 20% only; a survivor costs 5% of the tower's health, never under 10%", function()
+      local w = aimRun()
+      own(w, C_SW_DEATH)
+      local s = park(w, K.SWARMER, 30, 0)
+      local max = w.ent.maxHp[w.towerSlot]
+      check(not fire(w, SW_DEATH), "no foe low enough: it waits")
+      w.ent.hp[s] = math.floor(w.ent.maxHp[s] * 15 / 100)
+      local hp = w.ent.hp[w.towerSlot]
+      local fired, first, _, dmg = fire(w, SW_DEATH)
+      check(fired and first == s, "the low foe")
+      eq(dmg[s], 288, "480% of U")
+      eq(hp - w.ent.hp[w.towerSlot], max * 500 / BP, "it lived: 5%")
+      w.ent.hp[s] = 100
+      hp = w.ent.hp[w.towerSlot]
+      fire(w, SW_DEATH)
+      check(not w.ent.alive[s], "killed")
+      eq(w.ent.hp[w.towerSlot], hp, "a kill costs nothing")
+      local s2 = park(w, K.SWARMER, 30, 0)
+      w.ent.hp[s2] = math.floor(w.ent.maxHp[s2] * 15 / 100)
+      setHp(w, 1400)
+      check(not fire(w, SW_DEATH), "held while paying would leave the tower under 10%")
+      eq(w.ent.hp[w.towerSlot], max * 1400 / BP, "nothing paid")
+      setHp(w, 1500)
+      check(fire(w, SW_DEATH), "fires at 15%")
+      eq(w.ent.hp[w.towerSlot], max * 1000 / BP, "down to exactly 10%")
+    end },
+
+    { "Vampiric Embrace heals the tower 10% of Shadow damage", function()
+      local w = aimRun()
+      own(w, C_MIND_BLAST)
+      own(w, C_EMBRACE)
+      park(w, K.SWARMER, 30, 0)
+      setHp(w, 5000)
+      local before = w.ent.hp[w.towerSlot]
+      fire(w, MIND_BLAST)
+      eq(w.ent.hp[w.towerSlot] - before, 16, "a tenth of 162")
+      before = w.ent.hp[w.towerSlot]
+      fire(w, SMITE)
+      eq(w.ent.hp[w.towerSlot], before, "Holy damage heals nothing")
+    end },
+
+    { "Confounding Flash leaves its targets taking 25% more Holy damage", function()
+      local w = aimRun()
+      own(w, C_FLASH)
+      local s = park(w, K.SWARMER, 10, 0)
+      local _, _, _, a = fire(w, SMITE)
+      fire(w, FLASH)
+      local _, _, _, b = fire(w, SMITE)
+      eq(a[s], 60, "before")
+      eq(b[s], 75, "after")
+    end },
+
+    { "Penance holds the action lane ahead of Mind Flay", function()
+      local w = newRun()
+      own(w, C_PENANCE)
+      own(w, C_MIND_FLAY)
+      local casts, flays = {}, {}
+      local last = -1000
+      run(w, 1500, function(kind, a, b, x, y, v, tick)
+        if kind == "shot" and v == PENANCE_BOLT and tick > last + 100 then
+          casts[#casts + 1] = tick
+          last = tick
+        elseif kind == "shot" and v == MIND_FLAY then
+          flays[#flays + 1] = tick
+        end
+      end)
+      check(#casts >= 5 and #flays > 20, ("both fire: %d casts, %d flays"):format(#casts, #flays))
+      for _, c in ipairs(casts) do
+        for _, f in ipairs(flays) do
+          check(f < c or f >= c + 60, ("a Mind Flay at %d inside Penance's %d"):format(f, c))
+        end
+      end
+    end },
+
+    { "Halo burns every enemy with Holy Fire but a boss", function()
+      local w = aimRun({ 6 }, 6)
+      own(w, C_HOLY_FIRE)
+      local boss, g = park(w, K.BOSS, 30, 0), park(w, K.SWARMER, 20, 0)
+      check(Abil.ultimate(w, T.ownedRow(w, ULT_HALO, w.towerSlot)), "Halo")
+      eq(statusOf(w, g, ST_FIRE), 1, "the swarmer burns")
+      eq(statusOf(w, boss, ST_FIRE), 0, "the boss does not")
+    end },
+
+    { "Shadowguard and Prayer of Mending answer ranged hits too", function()
+      for _, case in ipairs({ { card = C_SHADOWGUARD, id = SHADOWGUARD_ZAP, nodes = {} },
+        { card = C_MENDING, id = MENDING_BOLT, nodes = { 6, 7 } } }) do
+        local w = aimRun(case.nodes, #case.nodes > 0 and 6 or 0)
+        own(w, case.card)
+        park(w, K.ARCHER, 40, 0)
+        local t = firings(w, 300, case.id)
+        check(#t > 0, "an archer's shot answered: " .. case.id)
+      end
+    end },
+
   },
 }
