@@ -139,7 +139,7 @@ function Sim.newRun(header)
       local c = spec.nodes[i].card
       picks[c] = 1
       local card = spec.cards[c]
-      if card.onWard == 0 then
+      if card.onWard == 0 and card.onPets == 0 then
         for k = 1, card.abilityN do Abil.add(world, card.abilities[k], tower, 1) end
       end
     end
@@ -221,6 +221,37 @@ function Sim.snapshot(world)
   return Snapshot.write(world)
 end
 
+-- The live pets' speed and max health as a snapshot holds them, in
+-- content with pet modifiers (nil otherwise): the modifier rebuild of a
+-- restore rewrites them from the modifiers.
+local function savedPets(world)
+  if world.spec.anyPetMods == 0 then return nil end
+  local ent, out, n = world.ent, {}, 0
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.role[s] == Defs.ROLE_PET then
+      out[n + 1] = ent.speed[s]
+      out[n + 2] = ent.maxHp[s]
+      n = n + 2
+    end
+  end
+  return out
+end
+
+-- Whether the rebuild left every live pet's speed and max health as the
+-- snapshot held them.
+local function samePets(world, saved)
+  local ent, k = world.ent, 0
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.role[s] == Defs.ROLE_PET then
+      if ent.speed[s] ~= saved[k + 1] or ent.maxHp[s] ~= saved[k + 2] then return false end
+      k = k + 2
+    end
+  end
+  return true
+end
+
 -- The snapshot names its class and the hash of that class's content; it
 -- resumes on the class's set only while the set still has that hash.
 -- specOf(class), optional, returns the class's compiled content or nil: a
@@ -241,10 +272,12 @@ function Sim.restore(s, specOf)
     return spec
   end)
   if world then
+    local pets = savedPets(world)
     rebuildCache(world)
     -- Checked once the modifiers are rebuilt.
     if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
     if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end
+    if pets and not samePets(world, pets) then return nil, "snapshot pet out of range" end
   end
   return world, err
 end

@@ -162,10 +162,12 @@ function World.alloc(spec, header)
     delay = delay,
     trigReady = filled(World.TRIG_MAX, 0),
     -- Totem slots, one per element: the ward spec (0: empty), its rank, the
-    -- live totem (slot and id, 0 when none) and the tick it drops again.
+    -- live totem (slot and id, 0 when none), the tick it drops again and
+    -- the wave its ward took the slot (saved only for content with a slot
+    -- that grows).
     elem = {
       spec = filled(Defs.ELEMENTS, 0), rank = filled(Defs.ELEMENTS, 0), slot = filled(Defs.ELEMENTS, 0),
-      id = filled(Defs.ELEMENTS, 0), nextAt = filled(Defs.ELEMENTS, 0),
+      id = filled(Defs.ELEMENTS, 0), nextAt = filled(Defs.ELEMENTS, 0), since = filled(Defs.ELEMENTS, 0),
     },
     sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
     -- Times each card was picked.
@@ -219,6 +221,9 @@ function World.newCache(spec)
     cellN = filled(World.GRID_N * World.GRID_N, 0),
     -- Wards and pets in spawn order (dead ones until compact).
     allyN = 0, ally = filled(MAX, 0),
+    -- An Area on the allies: its candidate centres, their scores and the
+    -- centres it takes.
+    allyCand = filled(MAX + 1, 0), allyScore = filled(MAX + 1, 0), allyPick = filled(MAX + 1, 0),
     -- Per slot, tick + 1 of the last tick whose enemy phase it ran: control
     -- applied before an enemy's phase holds that phase.
     acted = filled(MAX, 0),

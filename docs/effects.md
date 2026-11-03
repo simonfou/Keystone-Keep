@@ -23,8 +23,8 @@ mechanics.
    standing slot ward). While a draft is open, the step ends here and
    the tick does not advance.
 2. A wave that starts scales the counters that keep a share of what
-   they hold (`waveBp`), runs its wave-start triggers, then the wave
-   schedule spawns.
+   they hold (`waveBp`), raises the slots that grow (see Slot cards),
+   runs its wave-start triggers, then the wave schedule spawns.
 3. Statuses that are due: damage-over-time and pool ticks and expiry,
    then the triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack
@@ -32,8 +32,10 @@ mechanics.
    melee hit on the keep may be dodged or blocked, and runs its hit-taken,
    block or dodge triggers at once, with the break triggers of the
    shields it emptied; a hit from range runs only its ranged hit-taken
-   triggers (see Tower defence).
-5. Pets pick a target when due and move.
+   triggers (see Tower defence). A melee hit on a ward or pet runs its
+   ally-hit triggers at once.
+5. Pets pick a target when due, within their leash, and move; a leashed
+   pet with no target walks back to the tower.
 6. Ability rows fire: the early rows, the normal rows in row order, then
    the late rows (see Priority passes); a ready member of the action lane
    fires only while the lane is open (see The action lane).
@@ -52,6 +54,8 @@ mechanics.
 
 A death during a step only clears the entity's `alive` flag; its slot is
 freed at the end of the tick, so it can never be reused within that tick.
+Damage that kills a ward or pet first checks the undying buffs, then runs
+a bursting ally's expiry triggers while it still stands (see Allies).
 
 ## Ability rows
 
@@ -90,12 +94,13 @@ What an ability does when it fires (`act`):
 | --- | --- |
 | Strike | One target from the selector. With a `splash` radius, then every other enemy within it of where the target stood, dead or alive (past `cap`, the nearest ones), at `splashBp` of the hit; area radius modifiers apply to the splash. |
 | Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). With `jumpCtr`, `jumpsPer` (1 by default) more bounces per point that counter holds as it fires, before the firing spends; 16 hits at most (Arcane Barrage). |
-| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at, that passes its filter and stands at least `minRange` from that centre (with `minRangeOf`, the radius of that ability as its radius modifiers leave it); past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
+| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, (origin Target) of the entity a trigger aimed it at, or (origin Allies) of the allies with the most enemies in it (see Allies), that passes its filter and stands at least `minRange` from that centre (with `minRangeOf`, the radius of that ability as its radius modifiers leave it); past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
 | Field | Every live enemy that passes its filter, in spawn order. A filtered Field waits while none passes. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
 | Place | Manual only: the `ward` at the point the player picks (any 32-bit point), pulled back within `range` of the owner. |
-| Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. With `perUnit` 1, `count` per whole `cost` the firing spends (one at least), at most `petCap` (Hand of Gul'dan). |
+| Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. With `perUnit` 1, `count` per whole `cost` the firing spends (one at least), at most `petCap` (Hand of Gul'dan). With `refill` 1, its cooldown counts down only while fewer than `petCap` of its pets stand, and it summons only the missing ones (a Hunter's pet, a Felguard). |
+| Drop | The `ward` at the target the selector picks (see Allies), its oldest live wards of that spec leaving past `wardCap`. Never manual. |
 | Totems | A burst of `power` within `radius` of every live totem (when it has power; past `cap`, the nearest ones), then every totem the tower owns dropped fresh. Waits while the tower owns none. |
 
 A trigger can fire a row with a forced target, at a power in bp of the
@@ -699,7 +704,8 @@ effect.
 | On block | the tower blocked a melee hit; aimed at the attacker |
 | On dodge | the tower dodged a melee hit; aimed at the attacker |
 | On wave start | a wave started, before its spawns |
-| On expiry | a ward's or pet's life ran out, before it leaves; aimed at it |
+| On expiry | a ward's or pet's life ran out, before it leaves, or damage killed a bursting one; aimed at it |
+| On ally hit | a melee enemy's hit landed on a ward or pet; aimed at the attacker, with the damage as its amount |
 | On death | an enemy died, from any source (a hit, a status tick, a reflect); aimed at it |
 
 | Effect | Does |
@@ -719,7 +725,7 @@ effect.
 | Status | status `a` on the live enemy target, ranked by the causing row or by ability `b`'s (Shadow Weaving) |
 | Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
 | Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
-| Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward); on a hit taken, a block or a dodge |
+| Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward); on a hit taken, a block, a dodge or an ally hit |
 | Shield | shield buff `a` gains `b` bp of U, up to its own cap; applied holding that much when it is not up (Seal of Fury: each strike builds its shield) |
 | Pool | `b` bp of the hit's damage before Armor goes into pool status `a` on the live enemy target; `c` 1 adds (at most 2^28), 0 keeps the larger (Ignite, Deep Wounds) |
 
@@ -739,7 +745,10 @@ effect.
   `onlyEcho` hears them alone: Stormstrike Reset rolls on each Windfury
   swing, not on every swing.
 - An expiry trigger can name an element (`elem`): only that element's
-  totem runs it (Totemic Recall, on a Fire totem).
+  totem runs it (Totemic Recall, on a Fire totem). Its `tag` filter
+  reads the expiring ally's tags; some ward or pet must carry that tag.
+- An ally-hit trigger is rowless like a hit taken: no ability, tag or
+  school filter, no Echo.
 - A trigger can name a keep buff (`buff`): it runs only while that buff
   is up (Maelstrom Rage, during Rage of the Farseer). A break trigger's
   buff names a shield: it runs only on that shield's break. A hit-taken
@@ -1070,13 +1079,65 @@ unless it taunted them.
 - **Pets** walk straight at their target and stop at `reach`, centre to
   centre. A pet picks the enemy nearest to it at most every 20 ticks, and
   at once when its target is gone. Its abilities fire from its position.
+- **Pet control.** A pet's `sel` (up to three stages: filter, `param`,
+  `nomark`, `hold`; no score but Nearest and no buff) picks its target: the nearest
+  enemy that passes the first stage any enemy passes (a Felhunter takes
+  a caster first). With a `leash` (0 to 140 units, plus the leash
+  modifiers on its tags), it takes only enemies within that distance of
+  the tower, ties by lower id, drops a target that leaves it, and with
+  none walks back to its reach plus the tower's radius from the tower.
+  A pet's `tags` (with the pet tag and its abilities' tags) are what its
+  modifiers, a card's `onPets` and an undying buff read.
+- **Pet modifiers.** Movement (`M_MOVE`, bp) and pet health (`M_PET_HP`,
+  bp) apply to the pets whose tags match, at the summon and again after
+  every modifier rebuild: a live pet's health moves by as much as its
+  maximum did, between 1 and the maximum. Speed stays 1 to 25,600, health
+  1 to the health cap. Pets have no Armor.
+- **Drops.** A Drop act puts its `ward` at the target its selector picks,
+  within `range` (`minRange` excluded): at the target's position, or,
+  with a `lead` (1 to 200 ticks) and a target walking its ray, ahead of
+  it on that ray, at its distance minus `lead` ticks of its walk at its
+  current (slowed) speed, never closer than its stop distance nor
+  `minRange`. Then, while `wardCap` (1 to 8, 1 by default) or more wards
+  of that spec stand, the oldest leaves, with an `expire` event and no
+  expiry trigger. The drop emits a `shot` at its target, and its cast
+  triggers aim at that target. A mine dropped under a standing enemy
+  trips at the end of that tick. Only the tower and its slot wards hold
+  a Drop, and it is never manual (Freezing Trap, Explosive Trap).
+- **Areas on the allies.** An Area with origin Allies scores each
+  candidate, the tower first with `withTower` 1, then the live pets in
+  ally order, by the enemies its area takes there (0 when they fail the
+  crowd gates). The `allies` (1 to 16, 1 by default) best scores above 0,
+  ties by candidate order, each get the area, past `cap` its nearest, with
+  one prepared hit and one `area` event each. It waits while no candidate
+  scores.
+- **Undying.** A keep buff with an `undyingTag` (one bit) keeps the wards
+  and pets whose tags carry it at 1 health while it is up: damage that
+  would kill them leaves them at 1 (Bestial Wrath: the pet cannot die).
+- **Burst.** A ward or pet with `burst` 1 runs its expiry triggers when
+  damage kills it, too: they run and drain while it still stands, then
+  it dies. An expiry trigger's `tag` filter reads the ally's tags (a
+  ward's own and its abilities', with the totem tag on a slot ward; a
+  pet's as above), so a bloom can name the treants alone.
+- **Ward Armor.** A ward with `armorBp` (0 to 100,000) has that share of
+  the tower's base Armor, set at its drop; its hits taken go through it.
+- **Cards on pets.** A talent with `onPets` (one bit) adds its abilities
+  to the pets whose tags carry the bit: every pet with no life that
+  stands when it is first picked takes them at once, at its rank, and
+  every pet summoned while it is owned takes them at its summon. A pet
+  with a life that already stands does not (Grove Guardians on new
+  treants only). A pet stands within its reach of its targets, so each
+  of those abilities reaches at least as far as the pets' `reach`.
 - **Taunts.** A hit from an ability with `tauntTicks` taunts the target for
   that many enemy phases, counted like control. A taunted enemy leaves its
   ray for good: it walks straight at the source and attacks it, a ranged
   one from its range; when the taunt ends or the source is gone it walks
   straight at the tower. The latest taunt wins. A boss is held 60 phases
   at most, and the source that taunted it last cannot taunt it again.
-- Only the tower's hits taken run the hit-taken triggers.
+- Only the tower's hits taken run the hit-taken triggers. A melee hit
+  that lands on a ward or pet runs the ally-hit triggers instead, aimed
+  at the attacker and carrying the damage dealt (Thorns on a taunting
+  pet).
 
 ## Ultimates
 
@@ -1120,7 +1181,9 @@ cards, the sources that change when they are set. The tower's damage
 taken (15), block (16) and dodge (17) take no tag or school and come
 from any source; a shield modifier (21) takes the shield buff's tags and
 no school; a leech modifier (22) matches like a damage modifier (see
-Tower defence). A modded life or buff
+Tower defence). A pet's leash (23, arena units), movement (24, bp) and
+max health (25, bp) match the pet's tags and take no school (see
+Allies). A modded life or buff
 duration stays between 1 and 1,000,000 ticks.
 
 A modded range stays between 0 and 1 arena unit inside the spawn ring; a
@@ -1390,6 +1453,25 @@ invariants:
   `hpCostBp`; `hpCostKill` a Strike, a Chain or an Interrupt; an
   ability's `leechBp` and `addCounter` an act that hits, a status's
   `leechBp` damage.
+- Allies: a Drop needs a ward without an element, a range and a
+  selector, is never manual nor the ultimate, consumes nothing and sits
+  only on the tower or its slot wards; `lead` (0 to 200) and `wardCap`
+  (1 to 8) only on a Drop. `allies` (1 to 16) and `withTower` only on an
+  Area with origin Allies. `refill` only on a Summon. A pet's `leash` is
+  0 to 140, its `burst` 0 or 1; its `sel` has at most three stages, with
+  no score but Nearest and no buff. A leash, movement or pet health modifier has no
+  school. A buff's `undyingTag` and a card's `onPets` are one bit; an
+  `onPets` card is a talent with abilities and no `onWard`, its bit some
+  pet's tag, and none of its abilities reaches less far than such a pet's
+  `reach`. A ward's `armorBp` is 0 to 100,000. An expiry trigger's tag is
+  some ward's or pet's.
+- Slot growth: `rankReset` and `growWaves` (0 to 100) sit only on a slot
+  ward that stands until replaced (an element, no life, no trip), and
+  `growWaves` needs `rankReset`. A bound card (`bound`, an element) is a
+  talent or stat card of the draft (not a spell, kit, starter or grouped
+  card) whose slot some ward holds; its abilities join that slot's ward
+  (`onWard`) or its pets (`onPets`, on pets that slot's wards summon
+  alone).
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack. A creature type is
@@ -1526,6 +1608,23 @@ cards that name that ward. These rules make it a slot rather than a totem:
   trip through a card with a lower `maxRank` comes back at that rank. The
   cards of a slot a run is meant to switch back and forth (stances,
   Seals) share one `maxRank`, so a change costs no rank.
+- **A rank that resets and grows.** A slot ward with `rankReset` 1 puts
+  the slot back at rank 1 when its card takes the slot, a starting card
+  drafted back included (a new pet starts untrained). With `growWaves`
+  n as well, the slot gains a rank at the start of every n-th wave its
+  occupant held to its end, up to its card's `maxRank`: from the wave
+  `since` it took the slot (0 for a starting card, the wave just ended
+  for a pick), the rank is 1 + floor((wave - 1 - since) / n). A Hunter's
+  starting beast (n 3) reaches rank 2 at the start of wave 4 and rank 3
+  at wave 7. The slot ward's rows and those of its live pets take the
+  new rank. The cards of such a ward offer no Rank card.
+- **Cards bound to a slot.** A talent or stat card with `bound` (an
+  element) is owned for the slot's occupant only. The draft offers it
+  only while a ward holds that slot. When a slot card replaces that
+  ward, every card bound to the slot is no longer owned: its modifiers
+  and triggers stop, its rows leave with the old ward and its pets, the
+  draft can offer it again (up to its `maxPicks` anew), and the cards
+  gated on it close (a pet's training).
 - No boss rule. At most four slots (the element codes); the Shaman's
   totems use them all.
 
@@ -1677,7 +1776,8 @@ gives every used entry 1 otherwise), every ability row, the action lane's open t
 target's slot and id (only for content with a lane), the keep buffs
 (each used row's absorb only for content with a shield, its stacks only
 for content with a stacking buff; restore gives every used row 1),
-counters, delayed actions and each trigger's next ready tick, the element slots, each card's picks, the
+counters, delayed actions and each trigger's next ready tick, the element slots (each filled slot's
+start wave only for content with a slot that grows), each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved, nor are its
 event amounts. A freed slot holds only zeros, so it is not written. Derived
@@ -1719,7 +1819,11 @@ owned while another ward holds its slot (so never two owned cards of one
 slot) or whose slot ranks above its `maxRank`, a kit card of the
 tower's abilities not owned exactly once, a group
 holding more owned cards than its places, a ward with neither a life nor
-a trip that has an end of life,
+a trip that has an end of life, a ward whose Armor is not its share of
+the tower's, a pet whose Armor is not 0 or whose speed or max health its
+modifiers do not give, a slot's start wave below 0 or past the current
+wave, a growing slot whose rank is not the one its waves give, a bound
+card owned while no ward holds its slot,
 an offer the
 draft could not have dealt, a queued input that does not match the draft
 (only picks while one is open, no pick otherwise), and the like.
@@ -1730,5 +1834,4 @@ In build order, for the Shaman first:
 
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: the board's cast bar (the simulation gives it the `lane`
-   event and `world.laneAt`), ground zones and reflects on allies'
-   hits.
+   event and `world.laneAt`) and ground zones.

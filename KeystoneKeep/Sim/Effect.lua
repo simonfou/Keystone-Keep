@@ -68,7 +68,8 @@ end
 -- Applies amount from slot src to slot tgt after armor (tgt's own, or
 -- the armor given); crit is 0 or 1 and only travels to the presentation.
 -- Returns true if tgt died, then the health it removed. Queues no
--- trigger: see Effect.damage.
+-- trigger: see Effect.damage. A ward or pet an undying buff spares keeps
+-- 1 health; one that bursts runs its expiry triggers before it falls.
 function Effect.hurt(world, src, tgt, amount, crit, armor)
   local ent = world.ent
   local taken = Effect.reduce(amount, armor or ent.armor[tgt], world.spec.armorK)
@@ -82,6 +83,13 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
       Effect.breakStun(world, tgt)
     end
     return false, taken
+  end
+  if world.spec.anyAllyDeath == 1 and ent.team[tgt] == World.TEAM_KEEP and tgt ~= world.towerSlot then
+    if Sim.Ally.undying(world, tgt) then
+      ent.hp[tgt] = 1
+      return false, before - 1
+    end
+    Sim.Ally.burst(world, tgt)
   end
   ent.hp[tgt] = 0
   ent.alive[tgt] = false

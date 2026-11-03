@@ -12,7 +12,8 @@ local addonName, ns = ...
 -- fire it. Nor does a timed fallback while its owner holds the row naming
 -- it: it fires in that row's place. A manual row (the placeable, the
 -- ultimate) counts its cooldown down but fires only on the player's
--- input. Rows tick in three passes: the early ones (prio below normal),
+-- input. A refilling summon's cooldown runs only while its pets are
+-- fewer than its cap. Rows tick in three passes: the early ones (prio below normal),
 -- every normal one in row order, then the late ones; early and late by
 -- prio, then row. A row with a cost fires only when its counter can pay,
 -- and spends once its act is done; one with a health cost pays it from
@@ -286,13 +287,93 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
   return true, first
 end
 
+-- The enemies an Area of as centred on (x, y) with this radius takes,
+-- in out[1 .. n]: those within it that pass its filter and stand at
+-- least minRange from the centre (with minRangeOf, the radius of that
+-- ability as its modifiers leave it). Returns n.
+local function areaList(world, as, x, y, radius, out)
+  local n = Target.within(world, x, y, radius, World.MAX_ENT, as.areaFilter, as.areaParam, as.areaNomark,
+    as.areaHold, out)
+  local inner = as.minRange
+  if as.minRangeOf > 0 then
+    local of = world.spec.abilities[as.minRangeOf]
+    inner = radiusOf(world, of, of.radius)
+  end
+  if inner > 0 then n = Target.dropNear(world, out, n, x, y, inner) end
+  return n
+end
+
+-- An Area on the allies: the tower (withTower) and the live pets, in
+-- ally order, each scored by the enemies its area takes (0 when they
+-- fail the Area's crowd gates). The allies best scores above 0, ties by
+-- candidate order, each get the area, past the cap its nearest, with one
+-- prepared hit and one area event each. Waits while none scores.
+local function fireAllies(world, r, as, power)
+  local ent, cache = world.ent, world.cache
+  local cand, score, pick = cache.allyCand, cache.allyScore, cache.allyPick
+  local n = 0
+  if as.withTower == 1 then
+    n = 1
+    cand[1] = world.towerSlot
+  end
+  local ally, alive, role = cache.ally, ent.alive, ent.role
+  for i = 1, cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_PET then
+      n = n + 1
+      cand[n] = s
+    end
+  end
+  local cap = capOf(world, as)
+  if n == 0 or cap == 0 then return false, 0 end
+  local out = cache.sel
+  local radius = radiusOf(world, as, as.radius)
+  for i = 1, n do
+    local s = cand[i]
+    local k = areaList(world, as, ent.x[s], ent.y[s], radius, out)
+    if as.areaCrowd == 1 and k > 0 and not crowdIn(world, as, out, k) then k = 0 end
+    score[i] = k
+  end
+  local m = 0
+  for _ = 1, as.allies do
+    local best = 0
+    for i = 1, n do
+      if score[i] > 0 and (best == 0 or score[i] > score[best]) then best = i end
+    end
+    if best == 0 then break end
+    m = m + 1
+    pick[m] = cand[best]
+    score[best] = 0
+  end
+  for i = 1, n do
+    cand[i] = 0
+    score[i] = 0
+  end
+  if m == 0 then return false, 0 end
+  for j = 1, m do
+    local c = pick[j]
+    pick[j] = 0
+    local x, y = ent.x[c], ent.y[c]
+    local k = areaList(world, as, x, y, radius, out)
+    if k > cap then k = Target.keepNearest(world, out, k, x, y, cap) end
+    if k > 0 then
+      local ctx = Effect.prepare(world, r, power)
+      World.pushEvent(world, "area", ent.id[c], as.id, x, y, radius)
+      for i = 1, k do Effect.strike(world, ctx, out[i]) end
+    end
+  end
+  return true, 0
+end
+
 -- Every enemy within the radius of the owner, of the live totem of the
 -- ability's origin element, or of the entity a trigger aimed it at, that
 -- passes the area filter and stands at least minRange from the centre
 -- (with minRangeOf, the radius of that ability as its modifiers leave it);
 -- past the cap, the nearest ones. Waits while nobody in the area passes,
--- or the totem or target is missing.
+-- or the totem or target is missing. An Area on the allies picks its
+-- centres (fireAllies).
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
+  if as.origin == Defs.ORIGIN_ALLY then return fireAllies(world, r, as, power) end
   if as.origin == Defs.ORIGIN_TARGET then
     if tgt == 0 then return false, 0 end
     ox, oy = world.ent.x[tgt], world.ent.y[tgt]
@@ -303,14 +384,7 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   end
   local out = world.cache.sel
   local radius = radiusOf(world, as, as.radius)
-  local n = Target.within(world, ox, oy, radius, World.MAX_ENT, as.areaFilter, as.areaParam, as.areaNomark,
-    as.areaHold, out)
-  local inner = as.minRange
-  if as.minRangeOf > 0 then
-    local of = world.spec.abilities[as.minRangeOf]
-    inner = radiusOf(world, of, of.radius)
-  end
-  if inner > 0 then n = Target.dropNear(world, out, n, ox, oy, inner) end
+  local n = areaList(world, as, ox, oy, radius, out)
   if n == 0 then return false, 0 end
   if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
   -- A cap of 0 hits nobody: the area waits.
@@ -408,16 +482,22 @@ local function firePlace()
 end
 
 -- Pets, only while an enemy is alive. With perUnit, count pets per whole
--- cost spent (one at least), up to petCap.
+-- cost spent (one at least), up to petCap. A refill summons only the pets
+-- its cap misses, at most count, and waits while none is missing.
 local function fireSummon(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
-  World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
   local count = as.count
   if as.perUnit == 1 then
     local units = Int.floorDiv(world.cache.spent, as.cost)
     if units > 1 then count = count * units end
     if count > as.petCap then count = as.petCap end
   end
+  if as.refill == 1 then
+    local missing = as.petCap - Sim.Ally.petCount(world, as.pet)
+    if missing <= 0 then return false, 0 end
+    if count > missing then count = missing end
+  end
+  World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
   Sim.Ally.summon(world, r, as, ox, oy, count)
   return true, 0
 end
@@ -433,6 +513,17 @@ local function fireTotems(world, r, as, o, ox, oy, tgt, power)
   return true, 0
 end
 
+-- A ward at the enemy the selector picks (or the forced target), or
+-- ahead of it (Ally.drop). Its first target is that enemy.
+local function fireDrop(world, r, as, o, ox, oy, tgt, power)
+  if tgt == 0 then tgt = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
+  if tgt == 0 then return false, 0 end
+  local ent = world.ent
+  World.pushEvent(world, "shot", ent.id[o], ent.id[tgt], ox, oy, as.id)
+  Sim.Ally.drop(world, r, as, tgt)
+  return true, tgt
+end
+
 local FIRE = {
   [Defs.ACT_STRIKE] = fireStrike,
   [Defs.ACT_CHAIN] = fireChain,
@@ -443,6 +534,7 @@ local FIRE = {
   [Defs.ACT_PLACE] = firePlace,
   [Defs.ACT_SUMMON] = fireSummon,
   [Defs.ACT_TOTEMS] = fireTotems,
+  [Defs.ACT_DROP] = fireDrop,
 }
 
 -- What a firing of as spends from its counter now, or -1 when it cannot
@@ -642,6 +734,12 @@ local function fireReady(world, r, as, a)
   return fired, first
 end
 
+-- Whether a timed row of spec as counts its cooldown down: always, but a
+-- refilling summon only while its pets are fewer than its cap.
+local function cools(world, as)
+  return as.refill == 0 or Sim.Ally.petCount(world, as.pet) < as.petCap
+end
+
 -- Ticks row r: an active, timed row whose owner stands and is no waiting
 -- mine counts its cooldown down, and fires when it is ready, unless it
 -- stands in for another row.
@@ -653,7 +751,7 @@ local function tickRow(world, r)
   local as = world.spec.abilities[abl.spec[r]]
   if as.passive == 0 and ent.alive[o] and ent.id[o] == abl.ownerId[r] and ent.wait[o] == 0 then
     local a = abl.acc[r]
-    if a > 0 then a = a - cache.haste[r] end
+    if a > 0 and cools(world, as) then a = a - cache.haste[r] end
     abl.acc[r] = a
     if a <= 0 and as.manual == 0 and cache.standIn[r] == 0 then fireReady(world, r, as, a) end
   end
@@ -724,7 +822,7 @@ function Abil.run(world)
       if as.passive == 0 and alive[o] and id[o] == ownerId[r] and wait[o] == 0
         and (not passes or as.prio == PRIO_NORMAL) then
         local a = acc[r]
-        if a > 0 then a = a - cache.haste[r] end
+        if a > 0 and (as.refill == 0 or cools(world, as)) then a = a - cache.haste[r] end
         acc[r] = a
         if a <= 0 and as.manual == 0 and cache.standIn[r] == 0 then fireReady(world, r, as, a) end
         if world.status ~= "running" then return end

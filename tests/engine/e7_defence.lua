@@ -1309,7 +1309,8 @@ test("tower defence: compile checks", function()
   end
   accepts(tr({ on = D.ON_BLOCK, effect = D.EFF_REFLECT, b = 100 }), "a block reflects")
   accepts(tr({ on = D.ON_DODGE, effect = D.EFF_REFLECT, b = 100 }), "a dodge reflects")
-  rejects(tr({ on = D.ON_BREAK, effect = D.EFF_REFLECT, b = 100 }), "only a hit taken, a block or a dodge reflects")
+  rejects(tr({ on = D.ON_BREAK, effect = D.EFF_REFLECT, b = 100 }),
+    "only a hit taken, a block, a dodge or a hit on an ally reflects")
   rejects(with(function(c)
     c.buffs[2] = { id = 2, duration = 10 }
     c.tower.triggers = { { on = D.ON_BREAK, buff = 2, effect = D.EFF_COUNTER, a = TALLY, b = 1 } }

@@ -3835,7 +3835,7 @@ test("content: compile rejects kit cards, boosts, ward talents and fields that c
   rejects(function(c) abilityById(c, 44).splash, abilityById(c, 44).splashBp = 10, 5000 end,
     "a splash needs a strike and a power")
   rejects(function(c) abilityById(c, 40).origin = D.ORIGIN_TARGET end, "only an area has an origin")
-  rejects(function(c) abilityById(c, 43).origin = D.ORIGIN_TARGET + 1 end, "content field origin out of range")
+  rejects(function(c) abilityById(c, 43).origin = D.ORIGIN_ALLY + 1 end, "content field origin out of range")
   rejects(function(c) c.tower.mods = { { stat = D.M_MAX_HP, tag = D.TAG_SPELL, value = 1000 } } end,
     "max health has no tag or school")
   rejects(function(c) c.tower.mods = { { stat = D.M_MAX_HP, school = D.FIRE, value = 1000 } } end,

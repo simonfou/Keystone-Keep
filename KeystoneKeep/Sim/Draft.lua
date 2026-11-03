@@ -23,18 +23,23 @@ local addonName, ns = ...
 --   - the Rank card of an owned spell below its top rank (Common, the
 --     spell's family and icon), kit cards included: a run owns them from
 --     the start, for the Rank cards of the tower's own abilities or of a
---     starting slot ward, and they take no slot;
+--     starting slot ward, and they take no slot; never for the card of a
+--     slot ward that grows instead;
 --   - a Talent or Stat card below its pick limit, whose needs (a tag, a
 --     card) the run owns (a Talent's own abilities join on its first pick;
 --     the run's ultimate, and a placeable a node unlocks, count for a tag
 --     only in a run that has them); a grouped Talent while its group has
 --     a free place;
 --   - only once the run owns the tree node a card names, and a non-kit
---     card of the family its needsFamily names;
+--     card of the family its needsFamily names; a card bound to a slot
+--     only while a ward holds that slot;
 --   - and no card excluded by an owned one.
 -- An owned slot card always holds its slot: the card a new one replaces,
 -- a starting slot card included, is no longer owned, so it offers no Rank
--- card and counts for no needs or exclusions until it is drafted back.
+-- card and counts for no needs or exclusions until it is drafted back. So
+-- are the cards bound to that slot: their effects leave with the old ward
+-- and its pets, and the draft can offer them again for the new one. A
+-- card whose ward resets the slot's rank starts it at 1.
 -- A grouped card never takes a spell slot, and nothing replaces it: a
 -- full group offers no more of its cards.
 -- The hidden cards of tree and Keep nodes are never offered.
@@ -164,13 +169,14 @@ local function eligible(world, c, slotFree)
     and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
     and (card.needsFamily == 0 or familyOwned(world, card.needsFamily))
     and (card.group == 0 or groupFree(world, card.group))
+    and (card.bound == 0 or world.elem.spec[card.bound] > 0)
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or card.group > 0 or slotFree)
 end
 
 -- The rank spell card c's Rank card raises it to, or 0 when it has none.
 local function nextRank(world, c)
   local card = world.spec.cards[c]
-  if card.kind ~= Defs.CARD_SPELL then return 0 end
+  if card.kind ~= Defs.CARD_SPELL or card.noRanks == 1 then return 0 end
   local rank = Draft.rank(world, c)
   if rank > 0 and rank < card.maxRank then return rank + 1 end
   return 0
@@ -341,10 +347,19 @@ local function take(world, c)
       if oc > 0 then picks[oc] = 0 end
       Ally.dismiss(world, old)
     end
-    if elem.rank[e] == 0 then elem.rank[e] = 1 end
+    -- The cards bound to the slot leave with its old ward.
+    if spec.anyBound == 1 then
+      for k = 1, spec.cardN do
+        if spec.cards[k].bound == e then picks[k] = 0 end
+      end
+    end
+    if elem.rank[e] == 0 or spec.wards[card.ward].rankReset == 1 then elem.rank[e] = 1 end
     if elem.rank[e] > card.maxRank then elem.rank[e] = card.maxRank end
     elem.spec[e] = card.ward
+    elem.since[e] = world.wave
     Ally.dropOne(world, e)
+  elseif card.onPets > 0 then
+    Ally.joinPets(world, card)
   elseif card.onWard == 0 then
     for i = 1, card.abilityN do Abil.add(world, card.abilities[i], world.towerSlot, 1) end
   else

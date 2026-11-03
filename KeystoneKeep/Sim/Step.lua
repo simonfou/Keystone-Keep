@@ -60,8 +60,9 @@ end
 
 -- Each wave draws from its own SPAWN substream, one draw per enemy, so
 -- nothing the build does can change which enemies a wave sends or where.
--- A wave start scales the counters that keep a share across waves, then
--- runs the wave-start triggers, before the wave's spawns.
+-- A wave start scales the counters that keep a share across waves and
+-- grows the slots whose ward grows, then runs the wave-start triggers,
+-- before the wave's spawns.
 local function runSchedule(world)
   local spec, sched = world.spec, world.sched
   local tick = world.tick
@@ -69,6 +70,7 @@ local function runSchedule(world)
   while world.wave < spec.waveN and spec.waveAt[world.wave + 1] - world.shift <= tick do
     world.wave = world.wave + 1
     if spec.anyWaveBp == 1 then Buff.waveStart(world) end
+    if spec.anyGrow == 1 then Ally.grow(world) end
     Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0, 0)
     started = true
   end

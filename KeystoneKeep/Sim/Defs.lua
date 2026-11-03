@@ -63,12 +63,15 @@ Defs.ACT_BUFF = 6       -- a keep buff, while any enemy is alive
 Defs.ACT_PLACE = 7      -- the placeable: a ward at a point the player picks
 Defs.ACT_SUMMON = 8     -- pets at the owner
 Defs.ACT_TOTEMS = 9     -- a burst around every live totem, then every totem dropped fresh
-Defs.ACTS = 9
+Defs.ACT_DROP = 10      -- a ward at a selected enemy, or ahead of it on its path
+Defs.ACTS = 10
 
 -- Where an area is centred (origin): the owner, the live totem of an
--- element (1 .. ELEMENTS), or the entity a trigger aimed it at.
+-- element (1 .. ELEMENTS), the entity a trigger aimed it at, or the keep
+-- allies (the tower and the live pets) with the most enemies around them.
 Defs.ORIGIN_OWNER = 0
 Defs.ORIGIN_TARGET = 5
+Defs.ORIGIN_ALLY = 6
 
 -- An ability's priority (prio, 1 .. 15): the row loop fires the rows
 -- below this one first and those above it last.
@@ -115,7 +118,8 @@ Defs.ON_DEATH = 9       -- an enemy died, from any source
 Defs.ON_BREAK = 10      -- a hit emptied a shield buff on the tower
 Defs.ON_BLOCK = 11      -- the tower blocked a melee hit
 Defs.ON_DODGE = 12      -- the tower dodged a melee hit
-Defs.ON_EVENTS = 12
+Defs.ON_ALLY_HIT = 13   -- a melee enemy hit a ward or a pet
+Defs.ON_EVENTS = 13
 
 -- Trigger effects; a, b and c are the trigger's parameters.
 Defs.EFF_ECHO = 1       -- the same ability again on the same target, a ticks later, at b bp
@@ -222,9 +226,12 @@ Defs.M_CHANCE = 19      -- bp added to the chance of the triggers whose tag is t
 Defs.M_CAP = 20         -- targets added to the cap of an Area or a splash
 Defs.M_SHIELD = 21      -- bp added to the absorb cap of shield buffs (by the buff's tags, no school)
 Defs.M_LEECH = 22       -- bp of the health a hit or tick removes that heals the tower
+Defs.M_LEASH = 23       -- arena units added to a pet's leash (by the pet's tags, no school)
+Defs.M_MOVE = 24        -- bp added to a pet's speed (by the pet's tags, no school)
+Defs.M_PET_HP = 25      -- bp added to a pet's max health (by the pet's tags, no school)
 -- A damage or crit chance modifier with a mark applies only to hits on
 -- targets carrying that mark.
-Defs.MOD_STATS = 22
+Defs.MOD_STATS = 25
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.

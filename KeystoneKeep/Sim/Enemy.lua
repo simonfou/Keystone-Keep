@@ -26,7 +26,8 @@ local addonName, ns = ...
 -- A melee hit on the tower may be dodged (no damage) or blocked (blockBp
 -- of it lands): one PROC draw in spawn order, only when the outcome is
 -- uncertain. Ranged attacks and bolts are never avoided; in content with
--- ranged hit-taken triggers they run those triggers at once.
+-- ranged hit-taken triggers they run those triggers at once. A melee hit
+-- on a ward or a pet runs the ally-hit triggers at once.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -199,6 +200,7 @@ function Enemy.act(world)
   local ranged = world.spec.anyRanged == 1
   local ctl = world.spec.anyCtl == 1
   local atkSlow = world.spec.anyAtkSlow == 1
+  local allyHit = world.spec.anyAllyHit == 1
   local ctlBits, atkSlowBp, atkSlowUntil = ent.ctlBits, ent.atkSlowBp, ent.atkSlowUntil
   local BP = Defs.BP
   local trq = world.cache.trq
@@ -292,6 +294,9 @@ function Enemy.act(world)
                       elseif trq.n > 0 then
                         Trigger.drain(world)
                       end
+                    elseif melee and allyHit then
+                      Trigger.emit(world, Defs.ON_ALLY_HIT, 0, 0, slot, landed)
+                      Trigger.drain(world)
                     end
                   end
                 end

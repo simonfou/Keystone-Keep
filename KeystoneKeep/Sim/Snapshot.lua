@@ -306,7 +306,9 @@ local function codec(w, sink)
   local ready = w.trigReady
   for i = 1, w.spec.triggerN do ready[i] = sink:int(ready[i]) end
 
-  local elem = w.elem
+  -- A filled slot's wave of taking it only in content with a slot that
+  -- grows.
+  local elem, grow = w.elem, w.spec.anyGrow == 1
   for e = 1, Defs.ELEMENTS do
     local sp = sink:int(elem.spec[e])
     elem.spec[e] = sp
@@ -315,6 +317,7 @@ local function codec(w, sink)
       elem.slot[e] = sink:int(elem.slot[e])
       elem.id[e] = sink:int(elem.id[e])
       elem.nextAt[e] = sink:int(elem.nextAt[e])
+      if grow then elem.since[e] = sink:int(elem.since[e]) end
     end
   end
 
@@ -419,7 +422,7 @@ local function towerRowsMatch(w)
   if u > 0 then want[u] = want[u] + 1 end
   for c = 1, spec.cardN do
     local card = spec.cards[c]
-    if picks[c] > 0 and card.kit == 0 and card.ward == 0 and card.onWard == 0 then
+    if picks[c] > 0 and card.kit == 0 and card.ward == 0 and card.onWard == 0 and card.onPets == 0 then
       for k = 1, card.abilityN do want[card.abilities[k]] = want[card.abilities[k]] + 1 end
     end
   end
@@ -437,9 +440,10 @@ local function towerRowsMatch(w)
   return true
 end
 
--- Whether every live ward holds only rows its drops can give it: its own
--- abilities and those of the owned talents that add to it, each no more
--- often than they list it (a full row table can leave some out).
+-- Whether every live ward and pet holds only rows its drops or summons
+-- can give it: its own abilities and those of the owned talents that add
+-- to it, each no more often than they list it (a full row table can leave
+-- some out).
 local function wardRowsFit(w)
   local spec, picks, ent, abl = w.spec, w.card.picks, w.ent, w.abl
   local left = {}
@@ -449,11 +453,12 @@ local function wardRowsFit(w)
   end
   for i = 1, ent.orderN do
     local s = ent.order[i]
-    if ent.role[s] == Defs.ROLE_WARD then
-      local ws = spec.wards[ent.spec[s]]
-      give(ws.abilities, ws.abilityN)
-      for k = 1, ws.cardN do
-        local c = ws.cards[k]
+    local role = ent.role[s]
+    if role == Defs.ROLE_WARD or role == Defs.ROLE_PET then
+      local as = role == Defs.ROLE_WARD and spec.wards[ent.spec[s]] or spec.pets[ent.spec[s]]
+      give(as.abilities, as.abilityN)
+      for k = 1, as.cardN do
+        local c = as.cards[k]
         if picks[c] > 0 then give(spec.cards[c].abilities, spec.cards[c].abilityN) end
       end
       local fits = true
@@ -506,9 +511,11 @@ function Snapshot.validate(w)
       -- A ward with neither a life nor a trip stands until replaced.
       local ws = spec.wards[sp]
       if ws.life == 0 and ws.trip == 0 and ent.lifeEnd[slot] ~= 0 then return "snapshot life out of range" end
+      -- Its Armor is its share of the tower's base Armor.
+      if ent.armor[slot] ~= Int.bp(spec.tower.armor, ws.armorBp) then return "snapshot ward armor out of range" end
     elseif role == Defs.ROLE_PET then
       if sp < 1 or sp > spec.petN then return "snapshot pet out of range" end
-      if ent.elem[slot] ~= 0 then return "snapshot pet out of range" end
+      if ent.elem[slot] ~= 0 or ent.armor[slot] ~= 0 then return "snapshot pet out of range" end
     else
       return "snapshot team out of range"
     end
@@ -656,6 +663,12 @@ function Snapshot.validate(w)
         return "snapshot totem slot out of range"
       end
       if elem.rank[e] < 1 or elem.rank[e] > 4 then return "snapshot totem rank out of range" end
+      -- The wave its ward took it: none to come; a ward that grows has
+      -- the rank the waves since give it.
+      if elem.since[e] < 0 or elem.since[e] > w.wave then return "snapshot totem wave out of range" end
+      if spec.wards[sp].growWaves > 0 and elem.rank[e] ~= Sim.Ally.grownRank(w, e) then
+        return "snapshot totem rank out of range"
+      end
       local s = elem.slot[e]
       if s < 0 or s > ent.top then return "snapshot totem out of range" end
       if s > 0 and not (ent.alive[s] and ent.id[s] == elem.id[e] and ent.role[s] == Defs.ROLE_WARD
@@ -678,10 +691,12 @@ function Snapshot.validate(w)
       return "snapshot card out of range"
     end
     if card.keepNode > 0 and k ~= w.header.keep[card.keepNode] then return "snapshot card out of range" end
-    -- An owned slot card holds its slot, at no more than its top rank.
+    -- An owned slot card holds its slot, at no more than its top rank; a
+    -- card bound to a slot is owned only while a ward holds it.
     if k > 0 and card.ward > 0 and (elem.spec[card.elem] ~= card.ward or elem.rank[card.elem] > card.maxRank) then
       return "snapshot card out of range"
     end
+    if k > 0 and card.bound > 0 and elem.spec[card.bound] == 0 then return "snapshot card out of range" end
   end
   -- A live ward of an element is the one its slot holds: a drop replaces
   -- the slot's last one.

@@ -130,6 +130,8 @@ function Mods.rebuild(world)
   end
   -- A buff's chance modifiers reach the triggers while it is up.
   if spec.anyChance == 1 then Sim.Trigger.rechance(world) end
+  -- Live pets take their speed and max health from the modifiers.
+  if spec.anyPetMods == 1 then Sim.Ally.petStats(world) end
 end
 
 -- Sum of the stat over every modifier that applies to an ability with these

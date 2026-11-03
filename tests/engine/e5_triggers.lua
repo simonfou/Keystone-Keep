@@ -1121,7 +1121,8 @@ test("triggers: compile checks for the death event and the new effects", functio
   accepts({ on = D.ON_HIT, effect = D.EFF_LATER_AT, a = 2, b = 1, c = 1 }, "a later area centred on the target")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_LATER, a = 2, b = 1, c = 1 }), "a later firing has no target to aim at")
   rejects(trig({ on = D.ON_HIT_TAKEN, effect = D.EFF_REFLECT }), "a reflect needs a share")
-  rejects(trig({ on = D.ON_HIT, effect = D.EFF_REFLECT, b = 1 }), "only a hit taken, a block or a dodge reflects")
+  rejects(trig({ on = D.ON_HIT, effect = D.EFF_REFLECT, b = 1 }),
+    "only a hit taken, a block, a dodge or a hit on an ally reflects")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_POOL, b = 1 }), "a pool effect needs a pool status")
   -- Chance modifiers.
   local function mod(m, t)

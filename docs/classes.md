@@ -294,16 +294,27 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
   card is unowned like any slot card and the draft can offer it again
   (its own `rarity`, Common by default, and `family`); the cards that
   need it or its tags leave the draft while it is out and come back
-  with it. A beast or demon slot's ward owns a refilling Summon of a pet
-  spec of its own: its pets leave when a card replaces it. A talent that
-  adds to a slot ward (`onWard`) joins it at the pick when that ward
-  stands, and its rows leave with it; picked while another ward holds
-  the slot, it waits for its ward. The talent's own modifiers and
+  with it. A beast or demon slot's ward owns a refilling Summon
+  (`refill = 1`) of a pet spec of its own: its pets leave when a card
+  replaces it. A talent that adds to a slot ward (`onWard`) joins it at
+  the pick when that ward stands, and its rows leave with it; picked
+  while another ward holds the slot, it waits for its ward. The talent's own modifiers and
   triggers stay with the talent in every ward: scope them with a `tag`
   only that ward's rows carry, or put them on the ward spec. A card that
   takes a slot cuts its rank to the card's `maxRank`, so the cards of a
   slot meant to be switched back and forth (stances, Seals) share one
   `maxRank`.
+- **Pet slots.** A pet slot's wards set `rankReset = 1` (a new beast
+  starts at rank 1, the starting one drafted back too) and `growWaves`
+  (3 for the Hunter: rank 2 at wave 4, rank 3 at wave 7, up to the
+  card's `maxRank`); their cards then offer no Rank cards. Training
+  cards carry `bound` = the slot's element: owned for the current
+  occupant only, offered again for the next one, with the cards gated
+  on them. A training card's abilities go on the slot's pets
+  (`onPets`, a tag only that slot's pets carry) or its ward (`onWard`).
+  Pets take a `leash`, a `sel` (a Felhunter's caster first) and the
+  `M_LEASH`, `M_MOVE` and `M_PET_HP` modifiers on their tags; pets have
+  no Armor.
 - **Groups.** `tower.groups = { places, ... }` and a card's `group`, for
   places that are neither spell slots nor one-card slots (the Priest's two
   Auras).
@@ -479,7 +490,10 @@ saves no column for them.
 - A world has 128 ability rows. The tower's kit, its placeable, one
   ultimate and every card's own abilities (tree nodes included) take at
   most 64; wards and pets share the rest, and never take a row the tower
-  may still need.
+  may still need. A talent's `onPets` abilities sit on the pets, not in
+  the tower's 64.
+- A Drop keeps at most `wardCap` (8) wards of its spec; an Area on the
+  allies takes at most 16 centres.
 - Tags and marks, ids and kinds have the ranges above; the other limits
   (triggers, modifiers, counters, buffs, cards) are in
   [effects.md](effects.md#content-checks).

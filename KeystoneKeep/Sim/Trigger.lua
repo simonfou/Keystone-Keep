@@ -26,7 +26,7 @@ local addonName, ns = ...
 -- work from where it fell (a spread, an area centred on it, a cleave)
 -- read it while its slot still holds it, until the end of the tick.
 -- A hit taken from range (an arrow, a bolt) reaches only the hit-taken
--- triggers marked ranged. A break trigger with a buff listens only to
+-- triggers marked ranged. An expiry's tags are the ally's own. A break trigger with a buff listens only to
 -- that shield's break; a hit-taken or block trigger's buff also matches a
 -- shield the same hit broke.
 
@@ -167,6 +167,8 @@ function Trigger.emit(world, on, row, p, tgt, amount)
     -- A tick carries the periodic tag and its status's tags.
     local sp = world.spec.statuses[p]
     tags, school = sp.tickTags, sp.school
+  elseif on == Defs.ON_EXPIRE and tgt > 0 then
+    tags = Sim.Ally.tagsOf(world, tgt)
   end
   local q = cache.trq
   local elem = 0

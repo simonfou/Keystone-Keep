@@ -26,6 +26,11 @@ local CHAIN_MAX = 16
 local LANE_BUSY_MAX = 10000
 -- A keep buff's stacks.
 local BUFF_STACK_MAX = 10
+-- A drop's lead in ticks, the live wards of one drop's spec, and the
+-- centres of an Area on the allies.
+local LEAD_MAX = 200
+local WARD_CAP_MAX = 8
+local ALLIES_MAX = 16
 
 local function hashValue(sink, v)
   local tv = type(v)
@@ -210,7 +215,18 @@ local function compileAbility(spec, t)
     petCap = opt(t, "petCap", 1, 16, 16),
     rankOf = refIndex(spec.abilityIndex, opt(t, "rankOf", 0, MAX_ID, 0), "ability"),
     fixedRank = opt(t, "fixedRank", 0, 4, 0),
-    origin = opt(t, "origin", 0, Defs.ORIGIN_TARGET, Defs.ORIGIN_OWNER),
+    origin = opt(t, "origin", 0, Defs.ORIGIN_ALLY, Defs.ORIGIN_OWNER),
+    -- An Area on the allies: how many of them get it, and whether the
+    -- tower is one of the candidates.
+    allies = opt(t, "allies", 1, ALLIES_MAX, 1),
+    withTower = opt(t, "withTower", 0, 1, 0),
+    -- A drop: ticks of its target's walk it lands ahead of it, and the
+    -- live wards of its spec it keeps.
+    lead = opt(t, "lead", 0, LEAD_MAX, 0),
+    wardCap = opt(t, "wardCap", 1, WARD_CAP_MAX, 1),
+    -- A summon that only tops its pets up to petCap, its cooldown running
+    -- only while they are fewer.
+    refill = opt(t, "refill", 0, 1, 0),
     delay = opt(t, "delay", 0, 100000, 0),
     tauntTicks = opt(t, "tauntTicks", 0, 100000, 0),
     cd = need(t, "cd", 1, 100000),
@@ -444,6 +460,13 @@ local function compileAbility(spec, t)
   end
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
+  if act == Defs.ACT_DROP and as.ward == 0 then error("a drop needs a ward", 0) end
+  if act ~= Defs.ACT_DROP and (t.lead ~= nil or t.wardCap ~= nil) then error("a lead and a ward cap need a drop", 0) end
+  if act == Defs.ACT_DROP and t.manual == 1 then error("a drop is never manual", 0) end
+  if as.origin ~= Defs.ORIGIN_ALLY and (t.allies ~= nil or t.withTower ~= nil) then
+    error("allies and the tower need an area on the allies", 0)
+  end
+  if as.refill == 1 and act ~= Defs.ACT_SUMMON then error("a refill needs a summon", 0) end
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
   if as.count > as.petCap then error("a summon outnumbers its cap", 0) end
   if as.origin > 0 and act ~= Defs.ACT_AREA then error("only an area has an origin", 0) end
@@ -460,14 +483,15 @@ local function compileAbility(spec, t)
   if st and st.unique == 1 and (act ~= Defs.ACT_STRIKE or as.splash > 0) then
     error("a unique status comes from a strike without a splash", 0)
   end
-  if as.consume > 0 and (act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON) then
+  if as.consume > 0 and (act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON
+    or act == Defs.ACT_DROP) then
     error("a consume needs an ability that hits", 0)
   end
   if as.pierceBp > 0 then spec.anyPen = 1 end
   as.unique = 0
   if st and st.unique == 1 then as.unique = 1 end
-  if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE)
-    and as.range < 1 then
+  if (act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_INTERRUPT or act == Defs.ACT_PLACE
+    or act == Defs.ACT_DROP) and as.range < 1 then
     error("a targeted ability needs a range", 0)
   end
   if act == Defs.ACT_TOTEMS and as.power > 0 and as.radius < 1 then error("a totem burst needs a radius", 0) end
@@ -480,15 +504,14 @@ local function compileAbility(spec, t)
   if act == Defs.ACT_FIELD and not field then as.tags = as.tags + Defs.TAG_FIELD end
   if act ~= Defs.ACT_FIELD and field then error("only a field act carries the field tag", 0) end
   local n = listCount(t.sel)
-  if (as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN) and n == 0 then
-    error("a targeted ability needs a selector", 0)
-  end
+  local picks = as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN or as.act == Defs.ACT_DROP
+  if picks and n == 0 then error("a targeted ability needs a selector", 0) end
   if n > 3 then error("at most three selector stages", 0) end
   -- An Area or a Field takes one stage, as a filter on whom it hits and
   -- counts; a Buff one, as the filter of its crowd count. No score is read
   -- and no buff skips it. No other act reads a stage.
   local area = as.act == Defs.ACT_AREA or as.act == Defs.ACT_FIELD
-  if n > 0 and not area and as.act ~= Defs.ACT_STRIKE and as.act ~= Defs.ACT_CHAIN then
+  if n > 0 and not area and not picks then
     if as.act ~= Defs.ACT_BUFF then error("this act reads no selector", 0) end
     if as.crowdRadius == 0 then error("a buff's filter stage needs a crowd radius", 0) end
     area = true
@@ -622,6 +645,12 @@ local function compileMods(spec, list)
     if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
       error("life and buff duration have no school", 0)
     end
+    -- A pet's leash, speed and max health read its tags alone; the last
+    -- two are rewritten on every live pet when a source changes.
+    if stat == Defs.M_LEASH or stat == Defs.M_MOVE or stat == Defs.M_PET_HP then
+      if mod.school ~= 0 then error("a pet modifier has no school", 0) end
+      if stat ~= Defs.M_LEASH then spec.anyPetMods = 1 end
+    end
     mods[i] = mod
   end
   return mods, n
@@ -672,7 +701,10 @@ local function compileBuff(spec, t)
     -- Marks the abilities that spend its charges count as their targets
     -- carrying ("treat as frozen").
     marks = opt(t, "marks", 0, Defs.BITS_MAX, 0),
+    -- Wards and pets whose tags carry this bit keep 1 health while it is up.
+    undyingTag = oneBit(opt(t, "undyingTag", 0, Defs.BIT_TOP, 0), "undyingTag"),
   }
+  if b.undyingTag > 0 then spec.anyAllyDeath = 1 end
   if b.marks > 0 then
     if b.consumeTag == 0 then error("buff marks need a consume tag", 0) end
     spec.anyBuffMarks = 1
@@ -773,8 +805,11 @@ local function compileTrigger(spec, t)
   if on == Defs.ON_BREAK and g.buff > 0 and spec.buffs[g.buff].shield == 0 then
     error("a break trigger's buff is a shield", 0)
   end
-  -- A hit taken, a block, a dodge and a break are aimed at the attacker.
+  -- A hit taken, a block, a dodge, a break and a hit on an ally are aimed
+  -- at the attacker.
   local taken = on == Defs.ON_HIT_TAKEN or on == Defs.ON_BREAK or on == Defs.ON_BLOCK or on == Defs.ON_DODGE
+    or on == Defs.ON_ALLY_HIT
+  if on == Defs.ON_ALLY_HIT then spec.anyAllyHit = 1 end
   if g.mark > 0 and (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
     error("a mark filter needs an enemy target", 0)
   end
@@ -790,16 +825,18 @@ local function compileTrigger(spec, t)
   local aimed = e == Defs.EFF_ZAP or e == Defs.EFF_STATUS or e == Defs.EFF_LATER_AT or e == Defs.EFF_CLEAVE
   if (g.mark > 0 or aimed) and on == Defs.ON_CAST and g.ability > 0 then
     local act = spec.abilities[g.ability].act
-    if act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT then
+    if act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT and act ~= Defs.ACT_DROP then
       if g.mark > 0 then error("a mark filter needs a cast with a target", 0) end
       error("this effect needs a cast with a target", 0)
     end
   end
   -- A status tick, a hit taken, a wave start, an expiry and a death come
   -- from no ability row: no ability or ability tag to match, never an
-  -- echo, and nothing to echo or repeat.
+  -- echo, and nothing to echo or repeat. A tick's tag filter reads its
+  -- status's tags, an expiry's the ally's own (checked once every ward
+  -- and pet is known).
   local rowless = on == Defs.ON_DOT or taken or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death
-  if rowless and (g.ability > 0 or (g.tag > 0 and on ~= Defs.ON_DOT)) then
+  if rowless and (g.ability > 0 or (g.tag > 0 and on ~= Defs.ON_DOT and on ~= Defs.ON_EXPIRE)) then
     error("this event has no ability to match", 0)
   end
   -- A tick carries the periodic tag and its status's tags.
@@ -920,8 +957,8 @@ local function compileTrigger(spec, t)
     if on ~= Defs.ON_HIT and on ~= Defs.ON_CRIT then error("a pool fills from a hit or a crit", 0) end
   elseif e == Defs.EFF_REFLECT then
     if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("a reflect needs a share", 0) end
-    if on ~= Defs.ON_HIT_TAKEN and on ~= Defs.ON_BLOCK and on ~= Defs.ON_DODGE then
-      error("only a hit taken, a block or a dodge reflects", 0)
+    if on ~= Defs.ON_HIT_TAKEN and on ~= Defs.ON_BLOCK and on ~= Defs.ON_DODGE and on ~= Defs.ON_ALLY_HIT then
+      error("only a hit taken, a block, a dodge or a hit on an ally reflects", 0)
     end
   elseif e == Defs.EFF_SHIELD then
     g.a = refIndex(spec.buffIndex, g.a, "buff")
@@ -1011,7 +1048,22 @@ local function compileWard(spec, t)
     redrop = opt(t, "redrop", 1, 100000, 20),
     trip = opt(t, "trip", 0, 140, 0) * SUB,
     tripLife = opt(t, "tripLife", 0, Defs.MAX_TICKS, 0),
+    -- Its Armor, in bp of the tower's base Armor.
+    armorBp = opt(t, "armorBp", 0, 100000, 0),
+    -- 1: killed, it runs its expiry triggers while it still stands.
+    burst = opt(t, "burst", 0, 1, 0),
+    -- For a slot ward: 1 when a card that puts it in its slot sets the
+    -- slot's rank to 1; with growWaves, the slot's rank then grows by 1
+    -- every growWaves waves it holds the slot.
+    rankReset = opt(t, "rankReset", 0, 1, 0),
+    growWaves = opt(t, "growWaves", 0, 100, 0),
   }
+  if (w.rankReset == 1 or w.growWaves > 0) and (w.elem == 0 or w.life > 0 or w.trip > 0) then
+    error("a rank reset or growth needs a slot ward that stands until replaced", 0)
+  end
+  if w.growWaves > 0 and w.rankReset == 0 then error("a slot's growth starts from a rank reset", 0) end
+  if w.growWaves > 0 then spec.anyGrow = 1 end
+  if w.burst == 1 then spec.anyAllyDeath = 1 end
   w.abilities, w.abilityN = abilityList(spec, t.abilities, "a ward")
   if (w.trip > 0) ~= (w.tripLife > 0) then
     error("a mine needs both a trip radius and a life once tripped", 0)
@@ -1061,15 +1113,53 @@ local function compilePet(spec, t)
     speed = need(t, "speed", 1, 25600),
     reach = need(t, "reach", 1, 140) * SUB,
     life = opt(t, "life", 0, Defs.MAX_TICKS, 0),
+    -- 1: killed, it runs its expiry triggers while it still stands.
+    burst = opt(t, "burst", 0, 1, 0),
+    -- With a leash, it takes only enemies within that many units of the
+    -- tower (0: any), and with none walks back to the tower.
+    leash = opt(t, "leash", 0, 140, 0) * SUB,
   }
+  if p.burst == 1 then spec.anyAllyDeath = 1 end
   p.abilities, p.abilityN = abilityList(spec, t.abilities, "a pet")
-  local tags = Defs.TAG_PET
+  -- Its tags, for modifiers, card needs and the cards that add to pets:
+  -- given, those of its abilities and the pet tag.
+  local tags = orBits(opt(t, "tags", 0, Defs.BITS_MAX, 0), Defs.TAG_PET)
   for i = 1, p.abilityN do
     local as = spec.abilities[p.abilities[i]]
     if as.range > 0 and as.range < p.reach then error("a pet stops beyond its ability's range", 0) end
     tags = orBits(tags, as.tags)
   end
   p.tags = tags
+  -- Its selector: up to three stages of a condition each (filter, param,
+  -- nomark, hold), the first that any enemy passes winning; it takes the
+  -- nearest of those. Without one, every enemy passes.
+  local n = listCount(t.sel)
+  if n > 3 then error("at most three selector stages", 0) end
+  p.selFilter, p.selParam, p.selNomark, p.selHold = { Defs.F_ANY }, { 0 }, { 0 }, { 0 }
+  for k = 1, n do
+    local stage = t.sel[k]
+    local filter = need(stage, "filter", Defs.F_ANY, Defs.FILTERS)
+    local marked = filter == Defs.F_MARK or filter == Defs.F_NOMARK
+    local param = opt(stage, "param", 0, marked and Defs.BIT_TOP or MAX_ID, 0)
+    if filter == Defs.F_LACKS then
+      if param == 0 then error("a lacks stage needs a status", 0) end
+      param = statusIndex(spec, param)
+    elseif marked then
+      if param == 0 then error("a mark stage needs a mark", 0) end
+      oneBit(param, "a mark stage's mark")
+    end
+    if (stage.score ~= nil and stage.score ~= Defs.S_NEAREST) or stage.buff ~= nil then
+      error("a pet takes the nearest enemy and no buff skips its stages", 0)
+    end
+    p.selFilter[k] = filter
+    p.selParam[k] = param
+    p.selNomark[k] = oneBit(opt(stage, "nomark", 0, Defs.BIT_TOP, 0), "a stage's nomark")
+    p.selHold[k] = opt(stage, "hold", 0, 1, 0)
+  end
+  if n == 0 then n = 1 end
+  p.selN = n
+  -- The cards whose abilities join it (compileCards).
+  p.cards, p.cardN = {}, 0
   return p
 end
 
@@ -1094,10 +1184,15 @@ local function compileCard(spec, t)
     chanceOf = refIndex(spec.cardIndex, opt(t, "chanceOf", 0, MAX_CARD_ID, 0), "card"),
     chanceBp = opt(t, "chanceBp", 0, 10000, 0),
     onWard = refIndex(spec.wardIndex, opt(t, "onWard", 0, MAX_ID, 0), "ward"),
+    -- A tag bit: its abilities join the pets whose tags carry it.
+    onPets = oneBit(opt(t, "onPets", 0, Defs.BIT_TOP, 0), "a card's pet tag"),
+    -- A slot (an element code): the card is owned only while the ward that
+    -- held that slot when it was picked still holds it.
+    bound = opt(t, "bound", 0, Defs.ELEMENTS, 0),
     -- The tree node that opens the card for the draft (an id until
     -- compileTree), and the node a hidden card stands for.
     gate = opt(t, "node", 0, Defs.NODE_MAX, 0),
-    treeNode = 0, keepNode = 0, hidden = 0,
+    treeNode = 0, keepNode = 0, hidden = 0, noRanks = 0,
     boosts = {}, boostN = 0,
   }
   c.abilities, c.abilityN = abilityList(spec, t.abilities, "a card")
@@ -1112,6 +1207,20 @@ local function compileCard(spec, t)
   if c.onWard > 0 and (c.kind ~= Defs.CARD_TALENT or c.abilityN == 0) then
     error("a talent adds abilities to a ward", 0)
   end
+  if c.onPets > 0 and (c.kind ~= Defs.CARD_TALENT or c.abilityN == 0 or c.onWard > 0) then
+    error("a talent adds abilities to pets", 0)
+  end
+  -- What a bound card adds leaves with its slot's ward: rows on that
+  -- ward or on its pets, never on the tower.
+  if c.bound > 0 then
+    if spell or c.kit == 1 or c.starter == 1 or c.group > 0 then
+      error("a bound card is a talent or a stat card of the draft", 0)
+    end
+    if c.abilityN > 0 and c.onPets == 0 and (c.onWard == 0 or spec.wards[c.onWard].elem ~= c.bound) then
+      error("a bound card's abilities join its slot's ward or pets", 0)
+    end
+    spec.anyBound = 1
+  end
   if c.ward > 0 then
     if not spell then error("only a spell card adds a totem", 0) end
     c.elem = spec.wards[c.ward].elem
@@ -1123,7 +1232,7 @@ local function compileCard(spec, t)
   -- (a buff or a summon on its own cooldown). A talent picked once, a
   -- tree node among them, may own a timed row of any act but Place. Those
   -- a talent adds to a ward act on that ward.
-  if not spell and c.onWard == 0 then
+  if not spell and c.onWard == 0 and c.onPets == 0 then
     local once = c.kind == Defs.CARD_TALENT and c.maxPicks == 1
     for i = 1, c.abilityN do
       local as = spec.abilities[c.abilities[i]]
@@ -1211,8 +1320,8 @@ local function compileCards(spec, list)
       end
     else
       for k = 1, c.abilityN do own(c.abilities[k]) end
-      -- Abilities a talent adds to a ward take ally rows.
-      if c.onWard == 0 then rows = rows + c.abilityN end
+      -- Abilities a talent adds to a ward or to pets take ally rows.
+      if c.onWard == 0 and c.onPets == 0 then rows = rows + c.abilityN end
     end
     if c.onWard > 0 then
       local w = spec.wards[c.onWard]
@@ -1319,6 +1428,54 @@ local function slotWards(spec)
   end
 end
 
+-- The cards that add abilities to pets, listed on each pet spec in card
+-- order: those whose pet tag the pet's tags carry. Such a card reaches a
+-- pet, from whose reach its abilities can act; a bound card reaches only
+-- pets of its slot's wards, which leave with the ward that held it. A
+-- bound card's slot has a ward. The cards of a slot ward that grows have
+-- no Rank cards.
+local function bindCards(spec)
+  local function slotPet(e, p)
+    for w = 1, spec.wardN do
+      local ws = spec.wards[w]
+      if ws.elem == e then
+        for i = 1, ws.petN do
+          if ws.pets[i] == p then return true end
+        end
+      end
+    end
+    return false
+  end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.onPets > 0 then
+      local reached = false
+      for p = 1, spec.petN do
+        local ps = spec.pets[p]
+        if Int.hasBit(ps.tags, card.onPets) then
+          reached = true
+          for k = 1, card.abilityN do
+            local as = spec.abilities[card.abilities[k]]
+            if as.range > 0 and as.range < ps.reach then error("a pet stops beyond its ability's range", 0) end
+          end
+          if card.bound > 0 and not slotPet(card.bound, p) then error("a bound card's pets are its slot's", 0) end
+          ps.cardN = ps.cardN + 1
+          ps.cards[ps.cardN] = c
+        end
+      end
+      if not reached then error("a card's pet tag no pet carries", 0) end
+    end
+    if card.bound > 0 then
+      local held = false
+      for w = 1, spec.wardN do
+        if spec.wards[w].elem == card.bound then held = true end
+      end
+      if not held then error("a bound card's slot has no ward", 0) end
+    end
+    if card.ward > 0 and spec.wards[card.ward].growWaves > 0 then card.noRanks = 1 end
+  end
+end
+
 -- The class tree and the Keep. A node the run owns acts as a talent card
 -- picked once (a Keep node: once per rank), so its modifiers, triggers and
 -- abilities join the run; these hidden cards follow the content's own and
@@ -1334,7 +1491,7 @@ local function compileTree(spec, content)
     if n > World.CARD_MAX then error("too many cards", 0) end
     list[n] = {
       id = -n, kind = Defs.CARD_TALENT, icon = need(t, "icon", 1, MAX_CARD_ID), maxPicks = maxPicks,
-      abilities = t.abilities, mods = t.mods, triggers = t.triggers, onWard = t.onWard, tags = 0,
+      abilities = t.abilities, mods = t.mods, triggers = t.triggers, onWard = t.onWard, onPets = t.onPets, tags = 0,
     }
     spec.cardIndex[-n] = n
     return n
@@ -1430,6 +1587,10 @@ local function abilityHolders(spec)
       for k = 1, card.abilityN do
         if card.onWard > 0 then
           hold(card.abilities[k], 2, card.onWard)
+        elseif card.onPets > 0 then
+          for p = 1, spec.petN do
+            if Int.hasBit(spec.pets[p].tags, card.onPets) then hold(card.abilities[k], 3, p) end
+          end
         else
           hold(card.abilities[k], 1, 0)
         end
@@ -1496,7 +1657,9 @@ end
 -- slot wards alone hold; no gate, cost or fallback on a manual ability; a
 -- fallback is a non-manual ability with no fallback of its own, fired
 -- without a target, for a timed row, and every holder of the row holds it
--- too. A lane member's busy time defaults to the tower's gcd.
+-- too. A lane member's busy time defaults to the tower's gcd. A drop is
+-- timed and held by the tower or its slot wards alone: its lead runs
+-- along a ray from the tower.
 local function checkRows(spec)
   local holders = abilityHolders(spec)
   spec.anyPrio = 0
@@ -1515,6 +1678,10 @@ local function checkRows(spec)
       if not towerSide(spec, list) then error("only the tower's and its slot wards' abilities join the lane", 0) end
       if as.busy == 0 then as.busy = gcd end
       if as.busy == 0 then error("a lane member needs a busy time or a gcd", 0) end
+    end
+    if as.act == Defs.ACT_DROP then
+      if as.manual == 1 then error("a drop is never manual", 0) end
+      if not towerSide(spec, list) then error("only the tower and its slot wards drop wards", 0) end
     end
     if as.manual == 1 and (as.gated == 1 or as.areaCrowd == 1 or as.orElse > 0) then
       error("a manual ability has no gate and no fallback", 0)
@@ -1636,6 +1803,10 @@ function Sim.compile(content)
   -- Control: attack slows, breakable stuns and freezes (with the saved
   -- columns they need), and marks keep buffs grant.
   spec.anyCtl, spec.anyAtkSlow, spec.anyBreak, spec.anyBuffMarks = 0, 0, 0, 0
+  -- Allies: hits on them, deaths that burst or spare them, pet speed and
+  -- health modifiers, slots that grow (with the saved column they need)
+  -- and cards bound to a slot.
+  spec.anyAllyHit, spec.anyAllyDeath, spec.anyPetMods, spec.anyGrow, spec.anyBound = 0, 0, 0, 0, 0
   -- The chance modifiers' tags, checked against the triggers at the end,
   -- and the cap modifiers that raise a cap, checked against the abilities.
   spec.chanceTags, spec.chanceTagN = {}, 0
@@ -1718,7 +1889,7 @@ function Sim.compile(content)
   for i = 1, spec.petN do spec.pets[i] = compilePet(spec, content.pets[i]) end
   for i = 1, spec.abilityN do
     local as = spec.abilities[i]
-    if as.act == Defs.ACT_PLACE and spec.wards[as.ward].elem > 0 then
+    if (as.act == Defs.ACT_PLACE or as.act == Defs.ACT_DROP) and spec.wards[as.ward].elem > 0 then
       error("a placed ward has no element", 0)
     end
   end
@@ -1746,6 +1917,7 @@ function Sim.compile(content)
   local cards = compileTree(spec, content)
   compileCards(spec, cards)
   slotWards(spec)
+  bindCards(spec)
   -- The tree's gates: a node id becomes its index.
   for i = 1, spec.cardN do
     local c = spec.cards[i]
@@ -1774,6 +1946,18 @@ function Sim.compile(content)
     if e == Defs.EFF_COUNTER then fired = tr.c end
     if e == Defs.EFF_ZAP then fired = tr.b end
     if tr.on == Defs.ON_DEATH then spec.anyDeath = 1 end
+    -- An expiry's tag filter reads the ally's tags: some ward or pet
+    -- carries it.
+    if tr.on == Defs.ON_EXPIRE and tr.tag > 0 then
+      local carried = false
+      for i = 1, spec.wardN do
+        if Int.hasBit(spec.wards[i].tags, tr.tag) then carried = true end
+      end
+      for i = 1, spec.petN do
+        if Int.hasBit(spec.pets[i].tags, tr.tag) then carried = true end
+      end
+      if not carried then error("no ward or pet carries this tag", 0) end
+    end
     if fired > 0 then
       local as = spec.abilities[fired]
       if as.manual == 1 then error("a trigger fires a manual ability", 0) end
