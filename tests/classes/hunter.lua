@@ -340,33 +340,30 @@ local tests = {
     end
   end },
 
-  { "a trap is thrown under a boss at the wall and bursts on it; two of a kind may wait", function()
+  { "Explosive Trap is thrown under an enemy that stopped at range, never a boss at the wall; one waits", function()
     for _, id in ipairs({ EXPLOSIVE, IMMOLATION, FREEZING }) do
-      local a
-      for _, x in ipairs(ns.Content.sets.HUNTER.abilities) do
-        if x.id == id then a = x end
-      end
-      eq(a.wardCap, 2, "trap " .. id .. ": two may wait")
+      eq(row("abilities", id).wardCap, nil, "trap " .. id .. ": one waits at a time")
     end
     local w = run()
     own(w, C_EXPLOSIVE)
-    local boss = park(w, BOSS, 0, 14)
-    local drops, bursts, onBoss = 0, 0, 0
-    local id = w.ent.id[boss]
+    park(w, BOSS, 0, 14)
+    local archer = park(w, ARCHER, 0, 45)
+    local drops, bursts, onArcher = 0, 0, 0
+    local id = w.ent.id[archer]
     local cur
     playTo(w, 400, function(kind, a, b, x, y, v, t)
       if kind == "spawn" and b == K_EXPLOSIVE then
         drops = drops + 1
-        local dx, dy = x / SUB, y / SUB - 14
-        check(dx * dx + dy * dy <= 16, "the trap lies under the boss")
+        local dx, dy = x / SUB, y / SUB - 45
+        check(dx * dx + dy * dy <= 16, "the trap lies under the archer, not the boss")
       end
       if kind == "shot" or kind == "area" then cur = kind == "area" and b or v end
       if kind == "area" and b == EXPLO_BURST then bursts = bursts + 1 end
-      if kind == "hit" and cur == EXPLO_BURST and b == id then onBoss = onBoss + 1 end
+      if kind == "hit" and cur == EXPLO_BURST and b == id then onArcher = onArcher + 1 end
     end)
     check(drops >= 2, "traps thrown: " .. drops)
     eq(bursts, drops, "each trap bursts")
-    eq(onBoss, drops, "each burst hits the boss")
+    eq(onArcher, drops, "each burst hits the archer")
   end },
 
   { "a trap is thrown where a walking enemy will be in 1 s", function()
@@ -559,6 +556,8 @@ local tests = {
     eq(row("abilities", BOAR_CHARGE).range, 30, "the charge from 30")
     eq(row("abilities", BOAR_CHARGE).sel[1].param, D.MARK_CASTING, "a caster first")
     eq(row("abilities", GORILLA_STOMP).radius, 10, "the stomp within 10")
+    eq(row("abilities", GORILLA_STOMP).cd, 100, "every 100 ticks")
+    eq(row("abilities", LAVA_BREATH).cd, 60, "Lava Breath every 60 ticks")
     eq(row("abilities", LAVA_BREATH).jumpRange, 15, "the breath jumps 15")
     eq(row("statuses", LAVA_BURN).castSlowBp, 2500, "and slows casts 25%")
     eq(row("cards", C_CALL_PET).rarity, 3, "the wolf comes back as seldom as a beast")
@@ -569,6 +568,9 @@ local tests = {
     eq(row("abilities", SUMMON_HAWK).petCap, 1, "one hawk")
     eq(row("pets", P_HAWK).leash, 30, "within 30")
     eq(row("pets", P_HAWK).hp, 1, "a hawk")
+    eq(row("pets", P_HAWK).speed, 600, "flies faster than any beast runs")
+    eq(row("pets", P_WRATH_HAWK).speed, row("pets", P_HAWK).speed, "Bestial Wrath's hawks as fast")
+    eq(row("pets", P_WRATH_HAWK).life, row("buffs", WRATH_BUFF).duration, "and they stay while Bestial Wrath lasts")
     eq(row("abilities", HAWK_DIVE).sel[1], row("abilities", AIMED).sel[1], "the dive takes the mark first")
     eq(row("abilities", HAWK_DIVE).sel[2].nomark, D.MARK_MELEE, "then an enemy stopped at range")
     eq(row("abilities", HAWK_TALON).power, 3500, "talons 35%")
@@ -587,6 +589,8 @@ local tests = {
     eq(intim.critBp, 10000, "a sure crit")
     eq(intim.tags, PET, "no beast tag, so the card never opens the beast's cards on its own")
     eq(row("abilities", INTIM_BITE).stunTicks, intim.stunTicks, "the fallback stuns as long")
+    eq(row("abilities", INTIM_BITE).power, intim.power, "and bites as hard")
+    eq(row("abilities", INTIM_BITE).critBp, intim.critBp, "with the same sure crit")
     eq(row("cards", C_INTIMIDATION).onPets, BEAST, "on the beast")
     for _, id in ipairs({ C_STAMINA, C_ARMOR, C_GROWL, C_BITE, C_CLAW, C_DASH }) do
       local card = row("cards", id)
@@ -631,7 +635,9 @@ local tests = {
     eq(row("wards", W_VOLLEY).life, 121, "six pulses")
     eq(row("buffs", SNIPER_BUFF).charges, 3, "Sniper Shot's next 3 shots")
     eq(row("buffs", SNIPER_BUFF).mods[1].value, 15, "+15 range")
+    eq(row("buffs", SNIPER_BUFF).duration, 200, "within 200 ticks")
     eq(row("buffs", RK_BUFF).charges, 1, "Rapid Killing's next shot")
+    eq(row("buffs", RK_BUFF).duration, 400, "within 400 ticks")
     eq(row("buffs", RK_BUFF).consumeTag, SHOT, "a shot spends it")
     eq(row("cards", 415405).triggers[2].status, 3401, "or by a death under Serpent Sting")
     eq(row("wards", W_HAWK).elem, D.AIR, "the Aspects share the Air slot")
@@ -648,8 +654,14 @@ local tests = {
       eq(a.lead, 20, "trap " .. id .. " thrown 1 s ahead")
       eq(a.range, 70, "trap " .. id .. " within 70")
     end
-    eq(row("abilities", EXPLOSIVE).sel[3].param, D.MARK_BOSS, "Explosive Trap falls back to a boss")
+    local explosive = row("abilities", EXPLOSIVE)
+    eq(#explosive.sel, 2, "Explosive Trap: a walker, else one that stopped at range")
+    eq(explosive.sel[2].nomark, D.MARK_MELEE, "never an enemy at the wall")
     eq(row("abilities", IMMOLATION).sel[1].score, D.S_HPMAX, "Immolation Trap at the toughest")
+    -- The burn's first tick is the trap's hit, for Entrapment to hear.
+    eq(row("abilities", IMMO_HIT).power, row("statuses", IMMO_DOT).power, "Immolation's hit is a burn tick")
+    eq(row("abilities", IMMO_HIT).status, IMMO_DOT, "and lays the rest")
+    eq(row("abilities", MONGOOSE).cd, 20, "one Mongoose Bite every 20 ticks")
     eq(row("abilities", FREEZING).sel[1].param, D.MARK_CASTING, "Freezing Trap under a caster first")
     for _, id in ipairs({ W_EXPLOSIVE, W_IMMOLATION, W_FREEZING }) do
       local ward = row("wards", id)
@@ -862,6 +874,27 @@ local tests = {
     check(w.ent.alive[archer], "the archer stands")
   end },
 
+  { "Entrapment roots the enemy that sets off an Immolation Trap, for 5 s", function()
+    local w = run()
+    own(w, C_IMMOLATION)
+    own(w, C_ENTRAPMENT)
+    local archer = park(w, ARCHER, 0, 45)
+    local id = w.ent.id[archer]
+    local roots, burns, rootLen = 0, 0, nil
+    local cur
+    playTo(w, 700, function(kind, a, b, x, y, v, t)
+      if kind == "shot" or kind == "interrupt" then cur = v elseif kind == "area" then cur = b end
+      if kind == "control" and a == id and b == 2 and cur == ENTRAP_ROOT then
+        roots = roots + 1
+        rootLen = v - t - 1
+      end
+      if kind == "status" and a == id and b == IMMO_DOT then burns = burns + 1 end
+    end)
+    check(burns >= 2, "the archer burns: " .. burns)
+    eq(roots, burns, "a root with each trap")
+    eq(rootLen, row("abilities", ENTRAP_ROOT).rootTicks, "for 5 s")
+  end },
+
   { "Strider Kick knocks back the toughest enemy at the wall", function()
     local w = run({ 11, 12 }, 11)
     own(w, C_STRIDER)
@@ -980,6 +1013,9 @@ local tests = {
     local function sec(t) return n(t / 20) end
     local function sec1(t) return ("%.1f"):format(t / 20) end
     local function total(s) return pct(s.power * s.duration / s.period) end
+    local schools = { [D.PHYSICAL] = "Physical", [D.NATURE] = "Nature", [D.FIRE] = "Fire", [D.FROST] = "Frost",
+      [D.ARCANE] = "Arcane" }
+    local function school(r) return schools[r.school] end
     local function mod(cardId, k) return card(cardId).mods[k or 1].value end
     -- A cooldown haste of bp as the cooldown it cuts, in percent.
     local function cut(bp) return pct(BP - math.floor(BP * BP / (BP + bp) + 0.5)) end
@@ -1006,13 +1042,15 @@ local tests = {
       CARD_19577 = sec(ab(INTIMIDATION).stunTicks) .. " s beast stun on a caster, every "
         .. sec(ab(INTIMIDATION).cd) .. " s",
       CARD_27685 = "1 boar, holds foes, charges: " .. sec(ab(BOAR_CHARGE).stunTicks) .. " s stun",
-      CARD_1264455 = "1 gorilla, holds foes, " .. pct(ab(GORILLA_STOMP).power) .. "% Nature stomp",
-      CARD_25012 = "1 serpent, " .. pct(ab(SERPENT_BREATH).power) .. "% Nature breath, range "
+      CARD_1264455 = "1 gorilla, holds foes, " .. pct(ab(GORILLA_STOMP).power) .. "% " .. school(ab(GORILLA_STOMP))
+        .. " stomp",
+      CARD_25012 = "1 serpent, " .. pct(ab(SERPENT_BREATH).power) .. "% " .. school(ab(SERPENT_BREATH))
+        .. " breath, range "
         .. n(ab(SERPENT_BREATH).range),
       CARD_444681 = "1 hound, holds foes, Lava Breath on " .. n(ab(LAVA_BREATH).jumps),
       CARD_19616 = "+" .. pct(mod(19616)) .. "% pet damage",
       CARD_19598 = "+" .. pct(mod(19598)) .. "% pet crit chance",
-      CARD_1223755 = "+" .. pct(mod(1223755)) .. "% damage while a beast hunts",
+      CARD_1223755 = "+" .. pct(mod(1223755)) .. "% damage",
       CARD_4187 = "+" .. pct(mod(C_STAMINA)) .. "% beast health",
       CARD_24545 = "+" .. n(mod(C_ARMOR)) .. " beast Armor",
       CARD_2649 = sec(ab(PET_GROWL).tauntTicks) .. " s taunt near the beast, every " .. sec(ab(PET_GROWL).cd) .. " s",
@@ -1023,13 +1061,16 @@ local tests = {
         .. "% haste for " .. sec(bf(FRENZY_BUFF).duration) .. " s",
       CARD_19434 = pct(ab(AIMED).power) .. "% at the marked or toughest, every " .. sec(ab(AIMED).cd) .. " s",
       CARD_2643 = pct(ab(MULTI).power) .. "% on " .. n(ab(MULTI).cap) .. " foes, every " .. sec(ab(MULTI).cd) .. " s",
-      CARD_3044 = pct(ab(ARCANE).power) .. "% Arcane, ignores Armor, every " .. sec(ab(ARCANE).cd) .. " s",
-      CARD_1978 = total(st(SERPENT_DOT)) .. "% Nature over " .. sec(st(SERPENT_DOT).duration) .. " s, every "
+      CARD_3044 = pct(ab(ARCANE).power) .. "% " .. school(ab(ARCANE)) .. ", ignores Armor, every "
+        .. sec(ab(ARCANE).cd) .. " s",
+      CARD_1978 = total(st(SERPENT_DOT)) .. "% " .. school(st(SERPENT_DOT)) .. " over "
+        .. sec(st(SERPENT_DOT).duration) .. " s, every "
         .. sec(ab(SERPENT_STING).cd) .. " s",
       CARD_1130 = "+" .. pct(st(MARK).takenBp) .. "% damage taken by the toughest foe",
       CARD_5116 = sec(ab(3058).slowTicks) .. " s " .. pct(ab(3058).slowBp) .. "% slow on the toughest, every "
         .. sec(ab(3058).cd) .. " s",
-      CARD_1510 = n(pulses) .. " pulses of " .. pct(ab(VOLLEY_PULSE).power) .. "% Arcane, every "
+      CARD_1510 = n(pulses) .. " pulses of " .. pct(ab(VOLLEY_PULSE).power) .. "% " .. school(ab(VOLLEY_PULSE))
+        .. ", every "
         .. sec(ab(VOLLEY).cd) .. " s",
       CARD_13165 = "+" .. pct(ward(3607).mods[1].value) .. "% ranged damage",
       CARD_19485 = "+" .. pct(mod(19485)) .. "% ranged crit damage",
@@ -1038,9 +1079,11 @@ local tests = {
       CARD_19498 = "+" .. n(eye[1].value) .. " range for the ranged attacks",
       CARD_415370 = "+" .. pct(ward(3606).mods[1].value) .. "% damage, no pet",
       CARD_1310687 = pct(ab(SNIPER).power) .. "% at the farthest, every " .. sec(ab(SNIPER).cd) .. " s",
-      CARD_13813 = pct(ab(EXPLO_BURST).power) .. "% Fire plus " .. total(st(EXPLO_BURN)) .. "% burn, every "
+      CARD_13813 = pct(ab(EXPLO_BURST).power) .. "% " .. school(ab(EXPLO_BURST)) .. " plus "
+        .. total(st(EXPLO_BURN)) .. "% burn, every "
         .. sec(ab(EXPLOSIVE).cd) .. " s",
-      CARD_13795 = total(st(IMMO_DOT)) .. "% Fire over " .. sec(st(IMMO_DOT).duration) .. " s, every "
+      CARD_13795 = pct(ab(IMMO_HIT).power + st(IMMO_DOT).power * st(IMMO_DOT).duration / st(IMMO_DOT).period) .. "% "
+        .. school(st(IMMO_DOT)) .. " over " .. sec(st(IMMO_DOT).duration) .. " s, every "
         .. sec(ab(IMMOLATION).cd) .. " s",
       CARD_1499 = sec(ab(FREEZE).stunTicks) .. " s freeze, breaks on damage, every " .. sec(ab(FREEZING).cd) .. " s",
       CARD_2973 = pct(ab(RAPTOR).power) .. "% within " .. n(ab(RAPTOR).range) .. ", every " .. sec(ab(RAPTOR).cd) .. " s",
@@ -1075,7 +1118,8 @@ local tests = {
       NODE_HUNTER_10_FACE = "Rapid Fire lasts " .. sec(rf.duration * (BP + node(10).mods[1].value) / BP)
         .. " s, and the pets and hawks act " .. n((BP + bf(TRUESHOT_BUFF).mods[1].value) / BP)
         .. " times as fast with it.",
-      NODE_HUNTER_11_FACE = "Ultimate: a bomb on every enemy, " .. pct(ab(ULT_WILD).power) .. "% Fire and a "
+      NODE_HUNTER_11_FACE = "Ultimate: a bomb on every enemy, " .. pct(ab(ULT_WILD).power) .. "% "
+        .. school(ab(ULT_WILD)) .. " and a "
         .. total(st(WILD_BURN)) .. "% burn over " .. sec(st(WILD_BURN).duration)
         .. " s (bosses 25%), and every trap is thrown again.",
       NODE_HUNTER_12_FACE = "The draft can offer Strider Kick: " .. pct(ab(STRIDER).power)
@@ -1092,6 +1136,9 @@ local tests = {
         .. sec(ab(3003).cd) .. " s.",
     }
     local keys = T.localeKeys()
+    eq(keys.CARD_1223755_NOTE and keys.CARD_1223755_NOTE.text, "Offered while a beast holds the pet slot",
+      "Focused Fire's gate under its face")
+    eq(card(1223755).needs, BEAST, "Focused Fire is offered while a beast holds the slot")
     for _, k in ipairs(T.sortedKeysAny(faces)) do
       local key = k:match("^CARD_") and k .. "_FACE" or k
       eq(keys[key] and keys[key].text, faces[k], key)

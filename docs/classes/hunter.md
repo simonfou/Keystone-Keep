@@ -147,21 +147,22 @@ the beast and the hawks alike.
 
 The traps are thrown mines. Explosive Trap lands where a walking enemy
 will be in 20 ticks; with none walking, under an enemy that stopped at
-range; with neither, under a boss at the wall. Immolation Trap goes to the
-toughest enemy within 70, ahead of it while it walks, under it once it
-stands. A trap waits 400 ticks for an enemy within 4, then goes off; two
-of each kind may wait at once.
+range, never at the wall. Immolation Trap goes to the toughest enemy
+within 70, ahead of it while it walks, under it once it stands, a boss at
+the wall included. A trap waits 400 ticks for an enemy within 4, then
+goes off; one of each kind waits at a time.
 
-- **Explosive Trap** (starter): every 160 ticks; 300% Fire within 12, and a
+- **Explosive Trap** (starter): every 160 ticks; 200% Fire within 12, and a
   burn of 10 ticks of 18%.
 - **Immolation Trap**: every 300 ticks; on the one enemy that set it off,
-  a burn of 15 ticks of 66.67% (1000% in all).
+  a hit of 66.67% Fire, then a burn of 14 more ticks of 66.67% over 280
+  ticks (1000% in all).
 - **Freezing Trap**: every 300 ticks, under a casting enemy, else ahead of
   the toughest walking enemy, else under the toughest ranged one; it
   freezes the enemy that set it off for 200 ticks. The freeze stops a cast
   and breaks on the next damage; Auto Shot leaves a frozen enemy alone
   while another stands in reach.
-- **Raptor Strike**: 550% at the nearest enemy within 20, every 100 ticks.
+- **Raptor Strike**: 290% at the nearest enemy within 20, every 100 ticks.
 - **Lacerate**: 21 ticks of 31.9% bleed over 420 ticks, every 200 ticks,
   on the nearest enemy within 20 that lacks it.
 - **Mongoose Bite**: +10% dodge; each dodged hit gives a charge (3 at
@@ -221,32 +222,32 @@ buff that Rapid Fire's cast applies.
   change resets the slot's rank and training, so the draft offers one
   seldom.
 - **Measured** (`tools/balance.lua`, keystone 1, 30 seeds): an
-  always-Skip run wins none and falls at wave 14 on average (12 to 16); the greedy picker wins 97%, Beast Mastery 100%,
-  Marksmanship 100% and Survival 93%. At keystone 5 an always-Skip run
-  falls at wave 11, the greedy picker wins none, and the families win 7%,
-  7% and 0%.
+  always-Skip run wins none and falls at wave 14 on average (12 to 16);
+  the greedy picker wins 97%, Beast Mastery 100%, Marksmanship 100% and
+  Survival 87%. At keystone 5 an always-Skip run falls at wave 11, the
+  greedy picker wins none, and the families win 7%, 3% and 0%.
 - **Alone against the boss** (`tools/bossalone.lua`, 5 seeds, against the
   class's own 1000-health tower): Beast Mastery 1685 ticks (x1.16 the
   1450-tick reference), margin 1.15; Marksmanship 1534 (x1.06), margin
-  1.19; Survival 1714 (x1.18), margin 1.11. The median margin is 1.15,
+  1.19; Survival 2229 (x1.54), margin 0.78. The median margin is 1.15,
   against the Shaman's 1.59. The boss-alone build drops the tree, so the
   ultimates are not in those figures.
-- **Tick time** at 500 entities with every card: x1.41 the Shaman's
-  (0.60 against 0.42 ms).
-- Survival reaches a lone boss through Explosive Trap's fallback to a boss
-  at the wall, the second waiting trap of each kind and Immolation Trap's
-  aim at the toughest enemy; without them its traps land on nothing once
-  the boss stands at the wall.
+- **Tick time** at 500 entities with every card: x1.44 the Shaman's
+  (0.61 against 0.43 ms).
+- Survival is the slowest family on a lone boss, as the Shaman's
+  Restoration is: once the boss stands at the wall, Explosive Trap finds
+  nothing to land under, and Immolation Trap, Raptor Strike and Lacerate
+  carry the fight.
 
 ## Design decisions applied
 
 - **Tree trim** (5 nodes per branch): Deterrence is dropped; Intimidation
   and Rapid Killing are ordinary cards, not gated.
-- **The boss stays melee**: Survival's melee strikes and its trap
-  fallback rely on a boss that walks to the wall.
-- **Single-target scaler, Survival**: a thrown trap falls back to a boss
-  at the wall, and two of each trap may wait at once. Beast Mastery and
-  Marksmanship pass the boss-alone measure without one.
+- **The boss stays melee**: Survival's melee strikes and Immolation Trap
+  under the toughest enemy rely on a boss that walks to the wall.
+- **No single-target scaler**: every family passes the boss-alone
+  measure without one, Survival included (its trap fallback to a boss at
+  the wall is not applied).
 - **One-card simplifications**: Arcane Shot and Summon Hawk keep separate
   cooldowns; Rapid Fire hastes the ranged attacks only; Focused Fire is
   +8% at all times; Lacerating Strikes bleeds from Raptor Strike and
@@ -318,9 +319,9 @@ buff that Rapid Fire's cast applies.
 - **Traps** are thrown on the enemies' paths and set off within 4, with
   no arming time. The Frost Trap placeable keeps the game's cast at a
   point and its wait.
-- **Immolation Trap**'s first tick is a hit of no damage that lays the
-  burn, so Entrapment roots the enemy that set it off; the burn then ticks
-  15 times over 15 s.
+- **Immolation Trap**'s first tick lands as the trap's hit, which lays
+  the burn, so Entrapment roots the enemy that set it off; the burn then
+  ticks 14 more times over 14 s.
 - **Survivalist's Discipline** is the Forever talent's -40% on the trap
   cooldowns, in one pick.
 - **Strider Kick** on a boss moves nothing; the kick still stops a cast.

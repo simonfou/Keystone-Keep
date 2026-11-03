@@ -42,7 +42,6 @@ local WALKER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING 
 local TOUGH_WALKER = { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALKING }
 local STOPPED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_MELEE }
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
-local BOSS = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_BOSS }
 -- A hunting beast's walk: the archers and casters first, else the
 -- enemy nearest to it.
 local HUNTING = { { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }, NEAREST }
@@ -232,27 +231,27 @@ Content.hunter = {
       slowTicks = 80, sel = { TOUGH_WALKER } },
 
     -- Survival. Explosive Trap is thrown where a walking enemy will be in
-    -- 1 s, else under an enemy that stopped at range, else under a boss at
-    -- the wall; Immolation Trap at the toughest enemy, ahead of it while it
-    -- walks. Two of a kind may wait at once, each 20 s for an enemy within
-    -- 4.
-    { id = EXPLOSIVE, act = D.ACT_DROP, cd = 160, range = 70, lead = 20, wardCap = 2, school = D.FIRE,
-      tags = TRAP + FIRETRAP, ward = W_EXPLOSIVE, sel = { WALKER, STOPPED, BOSS } },
+    -- 1 s, else under an enemy that stopped at range; Immolation Trap at the
+    -- toughest enemy, ahead of it while it walks. A trap waits 20 s for an
+    -- enemy within 4.
+    { id = EXPLOSIVE, act = D.ACT_DROP, cd = 160, range = 70, lead = 20, school = D.FIRE,
+      tags = TRAP + FIRETRAP, ward = W_EXPLOSIVE, sel = { WALKER, STOPPED } },
     { id = EXPLO_BURST, act = D.ACT_AREA, cd = 10000, radius = 12, school = D.FIRE, tags = TRAP + FIRETRAP,
-      power = 30000, status = EXPLO_BURN },
-    { id = IMMOLATION, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, wardCap = 2, school = D.FIRE,
+      power = 20000, status = EXPLO_BURN },
+    { id = IMMOLATION, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, school = D.FIRE,
       tags = TRAP + FIRETRAP, ward = W_IMMOLATION, sel = { TOUGHEST } },
-    -- A hit of no power that lays the burn, for Entrapment to hear.
+    -- The burn's first tick lands as a hit, which Entrapment hears, then
+    -- lays the other 14.
     { id = IMMO_HIT, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FIRE, tags = TRAP + FIRETRAP,
-      status = IMMO_DOT },
+      power = 6667, status = IMMO_DOT },
     -- Under a caster, which it stops, else ahead of the toughest walker.
-    { id = FREEZING, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, wardCap = 2, school = D.FROST,
+    { id = FREEZING, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, school = D.FROST,
       tags = TRAP + FROSTTRAP, ward = W_FREEZING,
       sel = { CASTING, TOUGH_WALKER, { filter = D.F_NOMARK, score = D.S_HPMAX, param = D.MARK_WALKING,
         nomark = D.MARK_MELEE } } },
     { id = FREEZE, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FROST, tags = TRAP + FROSTTRAP,
       stunTicks = 200, breakable = 1, freeze = 1 },
-    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE, power = 55000,
+    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE, power = 29000,
       sel = { NEAREST } },
     -- Mongoose Bite spends a charge a dodge gave.
     { id = MONGOOSE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE, power = 40000,
@@ -270,7 +269,7 @@ Content.hunter = {
     { id = MARK, duration = 1000000, school = D.ARCANE, mark = HUNT, unique = 1, keep = 1, takenBp = 2000 },
     { id = SERPENT_DOT, period = 60, power = 5000, duration = 300, school = D.NATURE },
     { id = EXPLO_BURN, period = 20, power = 1800, duration = 200, school = D.FIRE },
-    { id = IMMO_DOT, period = 20, power = 6667, duration = 300, school = D.FIRE },
+    { id = IMMO_DOT, period = 20, power = 6667, duration = 280, school = D.FIRE },
     { id = LACERATE_DOT, period = 20, power = 3190, duration = 420, school = D.PHYSICAL },
     -- Lacerating Strikes: a share of each strike bleeds over 21 s.
     { id = LACERATING, period = 20, duration = 420, school = D.PHYSICAL, pool = 1 },
