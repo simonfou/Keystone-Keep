@@ -168,15 +168,22 @@ Both tools take a class key and read the class's test options.
   A family more than 1.5 times away from it, either way, is flagged.
   The run's tower has 2,000,000 health so that it never falls, which
   alone would read a plate class's extra health as nothing. So the tool
-  also prints each family's **margin**: the time the boss would need to
-  kill the class's real tower (its own health, with the Armor, shields,
-  block and dodge, damage taken, heals and leech the run used), at the
-  net health per tick the tower lost in the same run, over the time the
-  run took to kill the boss; that is, the real tower's maximum health
-  over the health the kill cost it. A margin under 1 means the real
-  tower falls first. The median over the seeds is printed with its
-  ratio to the Shaman's reference margin, the median of its three
-  families' (1.39).
+  also prints each family's **margin**, from a second run per seed with
+  the same build against the class's real tower: its own health and
+  Armor, so that everything sized from its health works as in play
+  (`shieldBp` shields, heals of a share of its maximum, health costs,
+  `hpBelow` gates, ward health), with its shields, block and dodge,
+  damage taken, heals and leech. The tool keeps that tower standing:
+  whenever its health ends a step under 10% of its maximum, it adds
+  back half its maximum and counts that as lost (an `hpBelow` gate at
+  10% or less then opens only when one step's damage crosses it). The margin is the time the boss would
+  need to kill the real tower, at the net health per tick it lost, over
+  the time the run took to kill the boss; that is, its maximum health
+  over the health the kill cost it, health costs included. A margin
+  under 1 means the real tower falls first; a tower that falls from
+  above the floor in one tick has none ("-"). The median over the seeds
+  is printed with its ratio to the Shaman's reference margin, the median
+  of its three families' (1.59).
 
 ## Shared content
 
@@ -443,16 +450,21 @@ saves no column for them.
 
 - **Lockouts.** `lockTicks` on any act that hits locks its target out of
   casting, casting or not (Shield Bash, Garrote's silence); an
-  Interrupt keeps locking out only the cast it stops. An ultimate's
-  leaves a boss alone.
+  Interrupt keeps locking out only the cast it stops, so a proc's
+  silence aimed at its hit target is a Strike, not an Interrupt. An
+  ultimate's leaves a boss alone.
 - **Attack slows.** `atkSlowBp` with `atkSlowTicks` (Thunder Clap);
   10000 disarms (Distract), halved on a boss.
 - **Pull and knock.** `pull = 1` turns a ranged enemy melee (Taunt,
   Challenging Shout); `knock` pushes it back along its ray (Typhoon). A
   boss never moves.
 - **Stun kinds.** `breakable = 1` on a stun that any damage ends
-  (Scatter Shot, Gouge, Sap); `freeze = 1` on a freeze, which holds an
-  elite half as long, only slows a boss, and gives the FROZEN mark. A
+  (Scatter Shot, Gouge, Sap), from the next firing on: the stun's own
+  firing, its on-hit procs included, never breaks it. `freeze = 1` on a
+  freeze, which holds an elite half as long, only slows a boss, and
+  gives the FROZEN mark. A `hold` stage never passes a boss: a freeze
+  meant to slow a boss or cancel its cast (or to fire a trigger on a
+  boss) aims with a stage without `hold`. A
   keep buff's `marks` with its `consumeTag` lend its spenders a mark
   ("treat as frozen": Fingers of Frost).
 - **Duration.** `M_DURATION` modifiers stretch slows, roots, stuns and

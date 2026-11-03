@@ -5208,6 +5208,8 @@ end)
 -- The Shaman's boss-alone sets, one per family.
 for f = 1, 3 do
   ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, ns.Content.shared, f)
+  ns.Content.sets["SHAMAN_REAL" .. f] = T.Balance.bossContent(ns.Content.shaman, ns.Content.shared, f,
+    ns.Content.shaman.tower.hp)
 end
 
 test("balance: family pickers by index or name; the auto-placer drops the placeable at the nearest enemy", function()
@@ -5324,11 +5326,11 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   for f = 1, 3 do
     local times, ms = {}, {}
     for i, seed in ipairs(Balance.BOSS_SEEDS) do
-      local lost, maxHp
-      times[i], lost, maxHp = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
+      times[i] = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
       check(times[i], "family " .. f .. " kills the boss, seed " .. seed)
-      check(lost > 0 and maxHp == Balance.BOSS_TOWER_HP, "the boss hurts the tower, seed " .. seed)
-      ms[i] = Balance.margin(ns.Content.shaman.tower.hp, lost, maxHp)
+      local lost, maxHp
+      ms[i], lost, maxHp = Balance.bossMargin(Sim, "SHAMAN_REAL" .. f, f, seed, support)
+      check(ms[i] and lost > 0 and maxHp == ns.Content.shaman.tower.hp, "the boss hurts the real tower, seed " .. seed)
     end
     medians[f] = Balance.median(times, #Balance.BOSS_SEEDS)
     margins[f] = Balance.median(ms, #Balance.BOSS_SEEDS)
@@ -5347,34 +5349,72 @@ end)
 
 test("balance: the boss-alone margin is the real tower's health over the health the kill cost it", function()
   local Balance = T.Balance
-  -- The fixture against a lone boss that hits the tower in melee.
+  -- The fixture against a lone boss that hits the tower in melee; extra(c)
+  -- adjusts the content. hp nil: the boss-alone tower that never falls.
   local BOSS = 9
-  local function fixtureBoss(hp, armor)
+  local function fixtureBoss(hp, armor, extra, real)
     local c = deepCopy(ns.Content.fixture)
     c.cards = {}
     c.tower.hp, c.tower.armor = hp, armor
     c.enemies[#c.enemies + 1] = { kind = BOSS, hp = 4000, armor = 0, radius = 4, speed = 200, damage = 40,
       cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+    if extra then extra(c) end
     local shared = { kinds = { BOSS = BOSS }, waves = { { scale = 10000, groups = { { enemy = BOSS } } } } }
-    return Balance.bossContent(c, shared, 1)
+    return Balance.bossContent(c, shared, 1, real and hp or nil)
   end
-  local function measure(hp, armor)
-    ns.Content.sets.FX_MARGIN = fixtureBoss(hp, armor)
-    local ticks, lost, maxHp = Balance.bossAlone(Sim, "FX_MARGIN", 1, 101)
+  local function measure(hp, armor, extra)
+    ns.Content.sets.FX_MARGIN = fixtureBoss(hp, armor, extra, true)
+    local m, lost, maxHp, ticks = Balance.bossMargin(Sim, "FX_MARGIN", 1, 101)
     ns.Content.sets.FX_MARGIN = nil
-    check(ticks and lost > 0, "the boss dies and hurts the tower")
-    return Balance.margin(hp, lost, maxHp), ticks, lost, maxHp
+    return m, lost, maxHp, ticks
   end
-  local m, ticks, lost, maxHp = measure(800, 40)
-  eq(maxHp, Balance.BOSS_TOWER_HP, "the run's tower does not fall")
-  eq(m, 800 / lost, "the real health over the health lost")
-  local m2, ticks2, lost2 = measure(1600, 40)
+  local function alone(extra)
+    ns.Content.sets.FX_ALONE = fixtureBoss(800, 40, extra)
+    local ticks = Balance.bossAlone(Sim, "FX_ALONE", 1, 101)
+    ns.Content.sets.FX_ALONE = nil
+    return ticks
+  end
+  local m, lost, maxHp, ticks = measure(800, 40)
+  check(m and lost > 2 * maxHp, "the real tower is topped up and kept standing: lost " .. tostring(lost))
+  eq(maxHp, 800, "the real tower's health")
+  eq(m, 800 / lost, "its health over the health lost")
+  eq(ticks, alone(), "the time to kill as in the boss-alone run, when nothing reads the tower's health")
+  local m2, lost2, _, ticks2 = measure(1600, 40)
   eq(ticks2 .. " " .. lost2, ticks .. " " .. lost, "the same run: health alone changes nothing in it")
   eq(m2, 2 * m, "a tower twice as tough with the same damage has twice the margin")
-  local m3, _, lost3 = measure(800, 200)
+  local m3, lost3 = measure(800, 200)
   check(lost3 < lost and m3 > m, ("more Armor, less health lost and a wider margin: %d < %d"):format(lost3, lost))
-  eq(Balance.margin(800, 0, Balance.BOSS_TOWER_HP), math.huge, "no health lost")
-  eq(Balance.margin(800, 400, 2 * Balance.BOSS_TOWER_HP), 4, "max health modifiers scale the real tower too")
+  -- Effects sized from the tower's health act as in play: a heal of 1% of
+  -- its maximum on each hit taken, a shield of 10% of it recast every 100
+  -- ticks, a health cost of 1% of it on each bolt.
+  local mh, lostH = measure(800, 40, function(c)
+    c.tower.triggers = { { on = D.ON_HIT_TAKEN, effect = D.EFF_HEAL, a = 100 } }
+  end)
+  check(lostH < lost and lostH > lost / 2 and mh > m,
+    ("a small heal saves a little health: %d of %d"):format(lostH, lost))
+  local ms, lostS = measure(800, 40, function(c)
+    c.buffs = { { id = 1, duration = 100, shield = 1, shieldBp = 1000 } }
+    c.abilities[#c.abilities + 1] = { id = 2, act = D.ACT_BUFF, cd = 100, school = D.HOLY, buff = 1 }
+    c.tower.abilities[#c.tower.abilities + 1] = 2
+  end)
+  check(lostS < lost and lostS > lost / 2 and ms > m,
+    ("a shield sized from the real tower absorbs a little: %d of %d"):format(lostS, lost))
+  local mc, lostC = measure(800, 40, function(c) c.abilities[1].hpCostBp = 100 end)
+  check(mc and lostC > lost and mc < m, ("a health cost counts as health lost: %d > %d"):format(lostC, lost))
+  -- A strike that kills the boss at once, gated on the tower's health:
+  -- the margin run opens the gate, the boss-alone run never does.
+  local function finisher(below)
+    return function(c)
+      c.abilities[#c.abilities + 1] = { id = 2, act = D.ACT_STRIKE, cd = 10, range = 60, school = D.NATURE,
+        tags = D.TAG_SPELL, power = 1000000, hpBelow = below, sel = { { filter = D.F_ANY, score = D.S_NEAREST } } }
+      c.tower.abilities[#c.tower.abilities + 1] = 2
+    end
+  end
+  eq(alone(finisher(3000)), ticks, "the boss-alone tower never drops under the gate")
+  local _, _, _, ticksG = measure(800, 40, finisher(3000))
+  check(ticksG < ticks, ("the gate opens on the real tower: %d < %d"):format(ticksG, ticks))
+  -- A tower that one hit takes from full to nothing has no margin.
+  eq(measure(50, 0), nil, "the tower fell")
 end)
 
 ---------------------------------------------------------------------------

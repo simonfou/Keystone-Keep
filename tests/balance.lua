@@ -192,14 +192,20 @@ Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
 Balance.BOSS_MEDIAN = 1450
 Balance.BOSS_SPREAD = 1.5
 -- The boss-alone tower's health: enough that no boss kills it, so the run
--- measures the time to kill the boss and, apart, the health the boss took
--- from it (Balance.margin).
+-- measures the time to kill the boss.
 Balance.BOSS_TOWER_HP = 2000000
--- The reference margin (Balance.margin): the median of the Shaman's three
--- families' median margins, fixed as BOSS_MEDIAN is. A family's margin
--- is read against it, so tower health, Armor and defensive cards count
--- whatever a class's armour type.
-Balance.BOSS_MARGIN = 1.39
+-- The margin run (Balance.bossMargin) keeps the class's real tower
+-- standing: whenever its health ends a step under MARGIN_FLOOR_BP of its
+-- maximum, it gets back half its maximum, counted as lost. Gates within a
+-- step see the health the step left, so an hpBelow gate above the floor
+-- opens as in play; one at or under it opens only when a step's damage
+-- takes the tower that low.
+Balance.MARGIN_FLOOR_BP = 1000
+-- The reference margin (Balance.bossMargin): the median of the Shaman's
+-- three families' median margins, fixed as BOSS_MEDIAN is. A family's
+-- margin is read against it, so tower health, Armor and defensive cards
+-- count whatever a class's armour type.
+Balance.BOSS_MARGIN = 1.59
 
 -- The boss-alone wave scale, in bp: the scale of the shared wave that
 -- holds the boss, times TYRANNICAL_BP.
@@ -221,8 +227,9 @@ end
 
 -- The boss-alone content of a class's set for family f: the tree and the
 -- Keep gone, every card open, the family's ultimate the tower's own, a
--- tower that does not fall, and one wave of the shared boss alone.
-function Balance.bossContent(content, shared, f)
+-- tower of hp health (by default BOSS_TOWER_HP, which does not fall), and
+-- one wave of the shared boss alone.
+function Balance.bossContent(content, shared, f, hp)
   local c = copy(content)
   local ult
   for _, node in ipairs(content.tree or {}) do
@@ -231,7 +238,7 @@ function Balance.bossContent(content, shared, f)
   c.tree, c.keep = nil, nil
   for _, card in ipairs(c.cards) do card.node = nil end
   c.tower.ultimate = ult
-  c.tower.hp = Balance.BOSS_TOWER_HP
+  c.tower.hp = hp or Balance.BOSS_TOWER_HP
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   c.waves = { { at = 0, scale = Balance.bossScale(shared),
     groups = { { enemy = shared.kinds.BOSS, count = 1, every = 1, delay = 0 } } } }
@@ -298,13 +305,10 @@ function Balance.bossBuild(Sim, w, f, support)
   end
 end
 
--- Ticks the boss takes to die on its own against family f of the set
--- named class (made by bossContent), with the ultimate fired as soon as
--- the boss stands and the auto-placer on; nil if it outlives LIMIT. Then
--- the tower's net health lost by the kill (what the boss took through its
--- Armor, shields, block, dodge and damage taken, less its heals and leech,
--- with its health costs) and its maximum health in that run.
-function Balance.bossAlone(Sim, class, f, seed, support)
+-- Runs the boss-alone set named class against family f's build, with the
+-- ultimate fired as soon as the boss stands and the auto-placer on, until
+-- the run ends or LIMIT; after(w) runs after each step. Returns the world.
+local function bossRun(Sim, class, f, seed, support, after)
   local w = Sim.newRun({ seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class })
   Balance.bossBuild(Sim, w, f, support)
   local ult = false
@@ -314,20 +318,49 @@ function Balance.bossAlone(Sim, class, f, seed, support)
     Balance.autoPlace(Sim, w)
     Sim.step(w)
     Sim.drainEvents(w, noop)
+    if after then after(w) end
   end
-  if w.status ~= "won" then return nil end
-  local t = w.towerSlot
-  return w.tick, w.ent.maxHp[t] - w.ent.hp[t], w.ent.maxHp[t]
+  return w
 end
 
--- The boss-alone margin of a tower of hp health: the time the boss needs
--- to kill that tower, at the net damage per tick it dealt in the run,
--- over the time the run took to kill the boss, which is the tower's
--- maximum health (hp with the run's max health modifiers) over the health
--- lost. math.huge when the tower lost none.
-function Balance.margin(hp, lost, maxHp)
-  if lost <= 0 then return math.huge end
-  return hp * (maxHp / Balance.BOSS_TOWER_HP) / lost
+-- Ticks the boss takes to die on its own against family f of the set
+-- named class (made by bossContent with its default tower), with the
+-- ultimate fired as soon as the boss stands and the auto-placer on; nil
+-- if it outlives LIMIT.
+function Balance.bossAlone(Sim, class, f, seed, support)
+  local w = bossRun(Sim, class, f, seed, support)
+  if w.status ~= "won" then return nil end
+  return w.tick
+end
+
+-- The boss-alone margin of family f against the set named class, made by
+-- bossContent with the class's real tower health: the same build and
+-- boss as bossAlone, with the tower kept standing (MARGIN_FLOOR_BP). Its
+-- heals, shields sized from its health, health costs and hpBelow gates
+-- then work as in play. The margin is the time the boss would need to
+-- kill the tower, at the net health per tick it lost, over the time the
+-- run took to kill the boss: the tower's maximum health over the health
+-- the kill cost it, topped-up health included; math.huge when it lost
+-- none. Returns the margin, the health lost, the tower's maximum health
+-- and the ticks to kill; nil if the boss outlives LIMIT or the tower
+-- falls between two top-ups.
+function Balance.bossMargin(Sim, class, f, seed, support)
+  local topped = 0
+  local w = bossRun(Sim, class, f, seed, support, function(w)
+    local t = w.towerSlot
+    local maxHp = w.ent.maxHp[t]
+    if w.status == "running" and w.ent.hp[t] * 10000 < maxHp * Balance.MARGIN_FLOOR_BP then
+      local add = math.floor(maxHp / 2)
+      w.ent.hp[t] = w.ent.hp[t] + add
+      topped = topped + add
+    end
+  end)
+  if w.status ~= "won" then return nil end
+  local t = w.towerSlot
+  local maxHp = w.ent.maxHp[t]
+  local lost = topped + maxHp - w.ent.hp[t]
+  if lost <= 0 then return math.huge, lost, maxHp, w.tick end
+  return maxHp / lost, lost, maxHp, w.tick
 end
 
 -- The median of a list of numbers (the lower middle one for an even

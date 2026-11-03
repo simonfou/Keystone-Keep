@@ -23,8 +23,9 @@ local addonName, ns = ...
 -- leech heals the tower a share of the health it removed.
 --
 -- Control (applyControl and the rest of a hit's control) holds enemy
--- phases. A breakable stun ends on any damage its carrier takes; a
--- freeze holds an elite half as long and only slows a boss.
+-- phases. A breakable stun ends on any damage its carrier takes once the
+-- firing that landed it is over; a freeze holds an elite half as long
+-- and only slows a boss.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -77,7 +78,9 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   World.pushEvent(world, "hit", ent.id[src], ent.id[tgt], tx, ty, taken * 2 + crit)
   if hp > 0 then
     ent.hp[tgt] = hp
-    if world.spec.anyBreak == 1 and hasBit(ent.ctlBits[tgt], CTL_BREAKABLE) then Effect.breakStun(world, tgt) end
+    if world.spec.anyBreak == 1 and hasBit(ent.ctlBits[tgt], CTL_BREAKABLE) and world.cache.fresh[tgt] == 0 then
+      Effect.breakStun(world, tgt)
+    end
     return false, taken
   end
   ent.hp[tgt] = 0
@@ -694,9 +697,11 @@ end
 -- cancels its cast unless it comes from an ultimate (tags), and slows on a
 -- boss are halved.
 -- bits (Defs.CTL_*, 0 when nil) is the stun's kind, kept on the enemy
--- while it lasts: a breakable stun ends on any damage (Effect.breakStun),
--- and a freeze holds an elite for half its ticks (at least 1) and, on a
--- boss, slows it by FREEZE_BOSS_SLOW for its ticks instead.
+-- while it lasts: a breakable stun ends on any damage (Effect.breakStun)
+-- after the firing that landed it and the triggers that firing caused
+-- (cache.fresh), and a freeze holds an elite for half its ticks (at
+-- least 1) and, on a boss, slows it by FREEZE_BOSS_SLOW for its ticks
+-- instead.
 function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags, bits)
   local ent = world.ent
   local nextT = nextPhase(world, tgt)
@@ -726,6 +731,15 @@ function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks
     ent.stunUntil[tgt] = untilT
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
     if world.spec.anyCtl == 1 then ent.ctlBits[tgt] = bits end
+    if hasBit(bits, CTL_BREAKABLE) then
+      -- Held through the rest of the firing that landed it.
+      local cache = world.cache
+      if cache.fresh[tgt] == 0 then
+        cache.fresh[tgt] = 1
+        cache.freshN = cache.freshN + 1
+        cache.freshList[cache.freshN] = tgt
+      end
+    end
     World.pushEvent(world, "control", id, CTL_STUN, x, y, untilT)
   else
     local untilT = nextT + rootTicks

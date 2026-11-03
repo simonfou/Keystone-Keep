@@ -251,6 +251,7 @@ sets.CTL_LOCK = base({
   button(1, { lockTicks = 50 }),
   button(2, { lockTicks = 50, tags = D.TAG_SPELL + ULT }),
   { id = 3, act = D.ACT_INTERRUPT, cd = 1000, delay = 100000, range = 90, school = D.ARCANE, lockTicks = 50 },
+  button(4, { lockTicks = 10 }),
 })
 
 test("lockout: any hit with lockTicks locks a caster out, casting or not", function()
@@ -301,13 +302,32 @@ test("lockout: an Interrupt still locks only the cast it stops", function()
   eq(w.ent.lockUntil[s], 0, "no lockout")
 end)
 
+test("lockout: a shorter lockout leaves a longer one in place", function()
+  local w = run("CTL_LOCK")
+  local s = park(w, CASTER, 20, 0)
+  w.ent.castCd[s] = 500
+  local t = w.tick
+  press(w, 1)
+  eq(w.ent.lockUntil[s], t + 51, "locked for 50")
+  local evs = press(w, 4)
+  eq(w.ent.lockUntil[s], t + 51, "a 10-tick lockout keeps it")
+  eq(#only(evs, "control", Effect.CTL_LOCK), 0, "and sends no event")
+  t = w.tick
+  w.ent.lockUntil[s] = t + 5
+  press(w, 4)
+  eq(w.ent.lockUntil[s], t + 11, "a longer one replaces a shorter")
+end)
+
 ---------------------------------------------------------------------------
 -- Attack slows
 
 sets.CTL_ATK = base({
   button(1, { atkSlowBp = 2000, atkSlowTicks = 200 }),
   button(2, { atkSlowBp = 10000, atkSlowTicks = 60 }),
-})
+  button(3, { atkSlowBp = 2000, atkSlowTicks = 20, ctr = 1, cost = 1, spendAll = 1, controlPerPoint = 20 }),
+}, function(c)
+  c.counters = { { id = 1, cap = 5 } }
+end)
 
 test("attack slow: 20% longer between attacks while it lasts, with a control event of kind 4", function()
   local w = run("CTL_ATK")
@@ -359,6 +379,20 @@ test("attack slow: halved on a boss, so a disarm only slows it", function()
   eq(hits[2] - hits[1], 30, "20 ticks + 50%")
 end)
 
+test("attack slow: a finisher's controlPerPoint lengthens it per point above the cost", function()
+  local w = run("CTL_ATK")
+  local s = park(w, GRUNT, 10, 0)
+  w.ctr.value[1] = 5
+  local t = w.tick
+  press(w, 3)
+  eq(w.ent.atkSlowUntil[s], t + 1 + 20 + 4 * 20, "20 ticks and 20 per point above the cost")
+  w.ctr.value[1] = 1
+  local g = park(w, GRUNT, 0, 6)
+  t = w.tick
+  press(w, 3)
+  eq(w.ent.atkSlowUntil[g], t + 1 + 20, "at the cost, its own ticks")
+end)
+
 ---------------------------------------------------------------------------
 -- Breakable stuns and freezes
 
@@ -374,6 +408,7 @@ sets.CTL_STUN = base({
   button(8, { stunTicks = 1, freeze = 1 }),
   button(9, { power = 10000, critMark = D.MARK_FROZEN, tags = D.TAG_SPELL + FROSTT }),
   button(10, { power = 10000, vsMark = D.MARK_FROZEN, vsBp = 10000, tags = D.TAG_SPELL + FROSTT }),
+  button(11, { power = 10000, critMark = D.MARK_FROZEN }),
 }, function(c)
   c.buffs = { { id = 1, duration = 500, charges = 1, consumeTag = FROSTT, marks = D.MARK_FROZEN } }
 end)
@@ -424,6 +459,43 @@ test("breakable stun: a damage-over-time tick ends it before the enemy acts", fu
   eq(w.ent.stunUntil[s], broke, "its phase in that tick is free")
 end)
 
+local MEL = LOCAL * 16
+sets.CTL_GOUGE = base({
+  button(1, { power = 3000, stunTicks = 80, breakable = 1, tags = D.TAG_SPELL + MEL }),
+  button(2, { power = 5000, tags = D.TAG_SPELL + MEL }),
+  button(3, { power = 2000, passive = 1, cd = 1, delay = nil }),
+}, function(c)
+  c.tower.triggers = { { on = D.ON_HIT, tag = MEL, effect = D.EFF_EXTRA, a = 3, b = 1, c = 10000 } }
+end)
+
+test("breakable stun: the procs of its own firing do not break it; the next firing does", function()
+  local w = run("CTL_GOUGE")
+  local s = park(w, GRUNT, 10, 0)
+  step(w)
+  local t = w.tick
+  local evs = press(w, 1)
+  local hits = 0
+  for _, e in ipairs(evs) do
+    if e.kind == "hit" and e.b == w.ent.id[s] then hits = hits + 1 end
+  end
+  eq(hits, 2, "its hit and the on-hit proc's")
+  eq(w.ent.stunUntil[s] .. " " .. w.ent.ctlBits[s], (t + 81) .. " " .. D.CTL_BREAKABLE, "the stun holds")
+  eq(w.cache.freshN .. " " .. w.cache.fresh[s], "0 0", "nothing held past the firing")
+  t = w.tick
+  press(w, 2)
+  eq(w.ent.stunUntil[s] .. " " .. w.ent.ctlBits[s], (t + 1) .. " 0", "a later firing breaks it")
+  -- Readied in the same tick, the strike after it in row order is another
+  -- firing: it breaks the stun.
+  local w2 = run("CTL_GOUGE")
+  local g = park(w2, GRUNT, 10, 0)
+  step(w2)
+  t = w2.tick
+  w2.abl.acc[rowOf(w2, 1)] = 0
+  w2.abl.acc[rowOf(w2, 2)] = 0
+  step(w2)
+  eq(w2.ent.stunUntil[g] .. " " .. w2.ent.ctlBits[g], (t + 1) .. " 0", "broken by the next row's firing")
+end)
+
 test("freeze: half the ticks on an elite (at least 1), the frozen mark while it holds", function()
   local w = run("CTL_STUN")
   local s = park(w, GRUNT, 10, 0)
@@ -442,6 +514,12 @@ test("freeze: half the ticks on an elite (at least 1), the frozen mark while it 
   local f = park(w, ELITE, 0, 40)
   Effect.applyControl(w, f, 0, 0, 0, 1, 0, D.CTL_FROZEN)
   eq(w.ent.stunUntil[f], Target.nextPhase(w, f) + 1, "at least 1")
+  local h = park(w, ELITE, -40, 0)
+  Effect.applyControl(w, h, 0, 0, 0, 100, 0)
+  eq(w.ent.stunUntil[h], Target.nextPhase(w, h) + 100, "a plain stun holds an elite in full")
+  local k = park(w, ELITE, -40, 20)
+  Effect.applyControl(w, k, 0, 0, 0, 100, 0, D.CTL_BREAKABLE)
+  eq(w.ent.stunUntil[k], Target.nextPhase(w, k) + 100, "so does a breakable one")
   local g = park(w, GRUNT, 0, -40)
   Effect.applyControl(w, g, 0, 0, 0, 100, 0)
   step(w)
@@ -472,6 +550,25 @@ test("freeze: a boss is slowed 25% for the ticks instead, its cast cancelled unl
   local b = park(w, BOSS, 0, 20)
   Effect.applyControl(w, b, 0, 0, 0, 100, 0)
   eq(w.ent.slowUntil[b], 0, "no slow from a plain stun")
+end)
+
+test("freeze: damage does not end one that is not breakable, in content that has breakable stuns", function()
+  local w = run("CTL_STUN")
+  check(w.spec.anyBreak == 1, "the content has a breakable stun")
+  local s = park(w, GRUNT, 10, 0)
+  step(w)
+  local t = w.tick
+  press(w, 4)
+  eq(w.ent.stunUntil[s], t + 101, "frozen")
+  press(w, 2)
+  eq(w.ent.stunUntil[s] .. " " .. w.ent.ctlBits[s], (t + 101) .. " " .. D.CTL_FROZEN, "a hit leaves the freeze")
+  local g = park(w, GRUNT, 0, 6)
+  step(w)
+  t = w.tick
+  press(w, 6)
+  eq(w.ent.stunUntil[g], t + 101, "a plain stun")
+  press(w, 2)
+  eq(w.ent.stunUntil[g], t + 101, "a hit leaves it too")
 end)
 
 test("stun kinds: a new stun's kind replaces the last one's", function()
@@ -508,6 +605,14 @@ test("buff marks: a buff's mark counts for the abilities that spend it, until it
   eq(strike(10), 200, "the vs-frozen bonus with it")
   check(not Target.hasMark(w, s, D.MARK_FROZEN), "the target itself is not frozen")
   eq(Buff.marksFor(w, D.TAG_SPELL), 0, "nothing for an ability without the tag")
+  -- While the buff is up, an ability without its consume tag gets none of
+  -- its marks and spends no charge.
+  Buff.apply(w, w.spec.buffIndex[1])
+  eq(Buff.marksFor(w, D.TAG_SPELL), 0, "none while it is up either")
+  eq(Buff.marksFor(w, D.TAG_SPELL + FROSTT), D.MARK_FROZEN, "the tagged ability's mark")
+  dmg, crit = strike(11)
+  eq(dmg .. " " .. crit, "100 0", "an untagged sure crit against FROZEN does not crit")
+  check(Buff.active(w, w.spec.buffIndex[1]), "the charge kept")
 end)
 
 sets.CTL_MARKMOD = base({

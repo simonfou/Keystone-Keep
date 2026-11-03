@@ -474,13 +474,29 @@ local function runEffect(world, t, row, tgt, tgtId, depth, amount)
   end
 end
 
+-- Breakable stuns landed since the last drain may break again
+-- (cache.fresh).
+local function settle(cache)
+  local fresh, list = cache.fresh, cache.freshList
+  for i = 1, cache.freshN do
+    fresh[list[i]] = 0
+    list[i] = 0
+  end
+  cache.freshN = 0
+end
+
 -- Runs queued triggers until the queue is empty. Re-entrant calls return at
--- once: the outer loop picks up what they queued.
+-- once: the outer loop picks up what they queued. Then the firing that
+-- called it is over, with every trigger it caused: the breakable stuns it
+-- landed may break from now on.
 function Trigger.drain(world)
   local cache = world.cache
   if cache.draining then return end
   local q = cache.trq
-  if q.n == 0 then return end
+  if q.n == 0 then
+    if cache.freshN > 0 then settle(cache) end
+    return
+  end
   cache.draining = true
   local specs = world.spec.triggers
   local ready = world.trigReady
@@ -500,6 +516,7 @@ function Trigger.drain(world)
   end
   q.head = 1
   cache.draining = false
+  if cache.freshN > 0 then settle(cache) end
 end
 
 local function moveDelay(d, fields, from, to)

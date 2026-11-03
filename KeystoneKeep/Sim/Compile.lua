@@ -425,7 +425,8 @@ local function compileAbility(spec, t)
   if not hits and (as.lockTicks > 0 or as.pull == 1 or as.knock > 0 or as.atkSlowTicks > 0) then
     error("control needs an ability that hits", 0)
   end
-  -- An Interrupt locks out the cast it stops; any other act's hit locks
+  -- An Interrupt locks out the cast it stops, as a kick does (aimed at an
+  -- enemy that is not casting, it only hits); any other act's hit locks
   -- out its target whether it casts or not.
   as.silence = 0
   if act ~= Defs.ACT_INTERRUPT then as.silence = as.lockTicks end

@@ -222,6 +222,11 @@ function World.newCache(spec)
     -- Per slot, tick + 1 of the last tick whose enemy phase it ran: control
     -- applied before an enemy's phase holds that phase.
     acted = filled(MAX, 0),
+    -- Per slot, 1 while a breakable stun landed by the firing being
+    -- resolved holds it, so that firing's own damage and the triggers it
+    -- queued do not break it; freshList holds those slots, and the
+    -- outermost Trigger.drain clears them.
+    fresh = filled(MAX, 0), freshList = filled(MAX, 0), freshN = 0,
     -- The action being resolved: an echo or extra attack sets echo, and a
     -- trigger's actions carry its depth.
     echo = 0, depth = 0, draining = false,

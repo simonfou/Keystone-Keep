@@ -310,7 +310,8 @@ as well:
 - `hold = 1`: a root or a stun applied now would take on the enemy: it
   is no boss, and neither held nor immune at its next phase (see
   Control). Roots aims at Mark Walking with `hold`, so it never spends
-  its cooldown on a boss or on a walker just freed from a root.
+  its cooldown on a boss or on a walker just freed from a root. A freeze
+  whose boss slow matters needs a stage without it (see Stun kinds).
 
 | Filter | Keeps |
 | --- | --- |
@@ -559,7 +560,10 @@ of no power still lands them.
   starts over, a `castStop` event); otherwise the lockout alone, a
   `control` event of kind 5. A longer lockout already there is kept.
 - An Interrupt keeps its own rule: it aims at a caster and locks out only
-  the cast it stops.
+  the cast it stops, as a kick does. Aimed by a trigger at an enemy that
+  is not casting, it only hits. A lockout meant to land whether the
+  target casts or not (a silence on a proc) goes on another act, a
+  Strike for one.
 - Boss rule: an ultimate's lockout (the ultimate tag) leaves a boss alone;
   any other cancels and locks it as any enemy.
 
@@ -597,16 +601,23 @@ of no power still lands them.
   takes and cleared by the next stun that takes, or when the enemy acts
   free of it: 1 breakable, 2 frozen.
 - `breakable = 1` (with `stunTicks`): any damage to the carrier, a hit
-  or a tick from any source, ends the stun. It holds none of its phases
-  from its next one, its immunity runs from there, and a `control` stun
-  event gives that end. The stun's own hit lands before the stun, so it
-  never breaks it.
+  or a tick from any source, ends the stun once the firing that landed
+  it is over. It holds none of its phases from its next one, its
+  immunity runs from there, and a `control` stun event gives that end.
+  The firing that lands it never breaks it: not its own hit (which lands
+  before the stun), nor its other targets' hits, nor the triggers it
+  causes (an on-hit Extra of the stun's tag, a proc of a proc), which
+  run before that firing ends. Any later firing does, another row's in
+  the same tick included.
 - `freeze = 1` (with `stunTicks`): the stun is a freeze, and its target
   carries the FROZEN mark while it holds. On an elite it holds half its
   ticks (at least 1).
 - Boss rule: a freeze slows a boss by 25% (2500 bp, not halved) for its
   ticks instead, the strongest slow winning as ever, and cancels its
-  cast unless it comes from an ultimate.
+  cast unless it comes from an ultimate. A `hold` stage never passes a
+  boss, so a freeze meant to reach one (its slow, its cast cancel, a
+  trigger on its hit) aims with a stage without `hold`, alone or after
+  the `hold` stage.
 
 ## Enemy casts
 

@@ -7,12 +7,15 @@
 -- card is taken only when the draft could offer it to the build so far.
 -- Prints each seed's time, the median, and the ratio to the pinned
 -- reference (tests/balance.lua), flagging a family outside its spread.
--- Then each family's margin: the time the boss would need to kill the
--- class's real tower (its own health, with the Armor and defences the run
--- used), at the net damage per tick the tower took in the same runs,
--- over the time to kill the boss; its median over the seeds, and its
--- ratio to the Shaman's pinned margin. A margin under 1 means the real
--- tower falls first. The same arguments print the same numbers.
+-- Then each family's margin, from a second run per seed against the
+-- class's real tower (its own health and Armor, its heals, shields,
+-- health costs and health gates working as in play), kept standing by
+-- the tool, which tops it up and counts the health it adds as lost: the
+-- time the boss would need to kill that tower, at the net health per
+-- tick it lost, over the time to kill the boss; its median over the
+-- seeds, and its ratio to the Shaman's pinned margin. A margin under 1
+-- means the real tower falls first. The same arguments print the same
+-- numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds]
 --   class: a class key (default SHAMAN), or all for every class with a
@@ -49,14 +52,15 @@ for _, class in ipairs(classes) do
   for f = 1, 3 do
     local set = class .. "_BOSS" .. f
     Content.sets[set] = Balance.bossContent(Content.sets[class], Content.shared, f)
+    local real = class .. "_REAL" .. f
+    Content.sets[real] = Balance.bossContent(Content.sets[class], Content.shared, f, hp)
     local times = {}
     local cells = {}
     local margins = {}
     for i = 1, seedN do
-      local lost, maxHp
-      times[i], lost, maxHp = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
+      times[i] = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
       cells[i] = times[i] and ("%6d"):format(times[i]) or "     -"
-      if times[i] then margins[i] = Balance.margin(hp, lost, maxHp) end
+      margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
     end
     local mm = Balance.median(margins, seedN)
     marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
