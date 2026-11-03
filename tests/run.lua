@@ -17,11 +17,13 @@ local HEADER = { seed = 20261031, keystone = 1, class = "TEST" }
 local RUN_LIMIT = T.RUN_LIMIT
 
 -- Golden replay: fixture content, seed 20261031, GOLDEN_INPUTS. It pins the
--- run, not the version number: its hash is taken with the header's sim
--- field at GOLDEN_SIM, so a SIM_VERSION bump that leaves the fixture's run
--- as it was keeps it. Update both only when the fixture's run changes.
+-- run, not the version numbers: its hash is taken with the header's sim
+-- and fmt fields at GOLDEN_SIM and GOLDEN_FMT, so a SIM_VERSION or FMT bump
+-- that leaves the fixture's run and the fields it saves as they were keeps
+-- it. Update them only when the fixture's run or its saved fields change.
 local GOLDEN_HASH = 346698842184007
 local GOLDEN_SIM = 11
+local GOLDEN_FMT = 8
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
@@ -691,10 +693,10 @@ end)
 
 test("golden replay: fixed seed and inputs", function()
   local w = runToEnd(Sim.newRun(header()), GOLDEN_INPUTS)
-  local sim = w.header.sim
-  w.header.sim = GOLDEN_SIM
+  local sim, fmt = w.header.sim, w.header.fmt
+  w.header.sim, w.header.fmt = GOLDEN_SIM, GOLDEN_FMT
   local h = Sim.hash(w)
-  w.header.sim = sim
+  w.header.sim, w.header.fmt = sim, fmt
   io.write(("     golden: status=%s ticks=%d hash=%d tower hp=%d\n"):format(w.status, w.tick, h, w.ent.hp[w.towerSlot]))
   eq(w.status, GOLDEN_STATUS, "status")
   eq(w.tick, GOLDEN_TICKS, "ticks")

@@ -6,6 +6,8 @@ local addonName, ns = ...
 -- list is derived state: rebuilt from the saved state whenever a source
 -- changes, never saved itself. A row from an ultimate buff is marked
 -- limited, so a boss can get only a share of its boost (Effect.prepare).
+-- A row with a counter counts its value once per point the counter holds
+-- when the sum is read, so a gain or a spend needs no rebuild.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -24,6 +26,7 @@ local function add(list, m, value, lim)
   list.school[n] = m.school
   list.value[n] = value
   list.lim[n] = lim
+  list.ctr[n] = m.ctr
 end
 
 -- Rebuilds cache.mods, and the ultimate, rank-boost and cooldown-override
@@ -38,6 +41,7 @@ function Mods.rebuild(world)
     list.school[i] = 0
     list.value[i] = 0
     list.lim[i] = 0
+    list.ctr[i] = 0
   end
   list.n = 0
   local spec = world.spec
@@ -86,13 +90,18 @@ end
 -- tags and school; with unlimitedOnly, without the rows of ultimate buffs.
 local function sum(world, stat, tags, school, unlimitedOnly)
   local list = world.cache.mods
-  local st, tg, sc, val, lim = list.stat, list.tag, list.school, list.value, list.lim
+  local st, tg, sc, val, lim, ctr = list.stat, list.tag, list.school, list.value, list.lim, list.ctr
   local total = 0
   for i = 1, list.n do
     if st[i] == stat and not (unlimitedOnly and lim[i] == 1) then
       local t, s = tg[i], sc[i]
       if (t == 0 or hasBit(tags, t)) and (s == 0 or s == school) then
-        total = total + val[i]
+        local c = ctr[i]
+        if c > 0 then
+          total = total + val[i] * world.ctr.value[c]
+        else
+          total = total + val[i]
+        end
       end
     end
   end

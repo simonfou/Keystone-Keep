@@ -120,7 +120,11 @@ Defs.EFF_RESET = 4      -- ability a is ready at once
 Defs.EFF_BUFF = 5       -- keep buff a
 Defs.EFF_ZAP = 6        -- if counter a holds any, ability b hits the attacker and spends one
 Defs.EFF_LATER = 7      -- ability a fires b ticks later at c bp, choosing its own target
-Defs.EFFECTS = 7
+Defs.EFF_SPEND = 13     -- counter a loses b (0: all it holds)
+Defs.EFF_READY = 14     -- counter a gains b; at its cap, ability c is ready at once and the counter empties
+-- Codes 8 .. 12 are reserved: no effect has them yet, and compile rejects
+-- them.
+Defs.EFFECTS = 14
 
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
@@ -189,7 +193,8 @@ Defs.M_MAX_HP = 10      -- bp added to the tower's max health (tag and school 0)
 Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
 Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
 Defs.M_ARMOR = 13       -- Armor added to the tower's (tag and school 0)
-Defs.MOD_STATS = 13
+Defs.M_COST = 14        -- points added to an ability's counter cost (never below 0)
+Defs.MOD_STATS = 14
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.

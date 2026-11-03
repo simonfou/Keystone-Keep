@@ -286,6 +286,24 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
 - **Families.** `family2` for a card of two families; `needsFamily` for a
   card only one family's builds may draft.
 
+## Resources and the action lane
+
+What the engine reads, from [effects.md](effects.md#costs):
+
+- **Counters.** At most 8, each capped at 1000, or at 1,000,000,000 for
+  a `store`. A counter may keep a share of itself at each wave start
+  (`waveBp`, Rage at 5000), fade from its first gain (`fade`) and stop
+  decaying and spending while a buff is up (`hold`). Triggers gain
+  (Counter), spend (Spend) or ready an ability at the cap (Ready).
+- **Costs.** An ability's `ctr` and `cost` (with `costMax`, `costStep`,
+  `perPoint`, `perUnit` and `below`) make it a spender or a capped
+  builder; `M_COST` modifiers shift the cost. Damage, crit and elite
+  modifiers with a `ctr` scale with that counter, and a Chain's
+  `jumpCtr` bounces once more per point.
+- **The lane.** `tower.gcd` and `lane` (with `busy`, a cast or a
+  channel) on abilities the tower or its slot wards alone hold. Its
+  order is the priority passes' order; trigger firings stay outside it.
+
 ## Capacity
 
 - A world has 128 ability rows. The tower's kit, its placeable, one

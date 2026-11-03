@@ -22,7 +22,8 @@ mechanics.
    (applied at once: a slot card's ward drops, a talent's rows join a
    standing slot ward). While a draft is open, the step ends here and
    the tick does not advance.
-2. A wave that starts runs its wave-start triggers, then the wave
+2. A wave that starts scales the counters that keep a share of what
+   they hold (`waveBp`), runs its wave-start triggers, then the wave
    schedule spawns.
 3. Statuses that are due: damage-over-time ticks and expiry, then the
    triggers those ticks queued.
@@ -30,10 +31,11 @@ mechanics.
    melee hit on the keep runs its hit-taken triggers at once.
 5. Pets pick a target when due and move.
 6. Ability rows fire: the early rows, the normal rows in row order, then
-   the late rows (see Priority passes).
+   the late rows (see Priority passes); a ready member of the action lane
+   fires only while the lane is open (see The action lane).
 7. Delayed actions that are due fire, oldest first.
 8. Keep buffs that ended expire (and fire their end ability); counters
-   decay or refill.
+   decay or refill, but a held counter does not decay.
 9. Wards and pets whose life is over run their expiry triggers while they
    still stand, then leave, one at a time in ally order, and a waiting
    mine with an enemy within its trip radius trips; empty element slots
@@ -61,8 +63,9 @@ bp-ticks.
   keep buff's cooldown override can shorten the cooldown added (see Keep
   buffs).
 - A ready ability with no target waits; it fires as soon as one appears.
-  A ready row whose gates fail waits the same way, and one with a
-  fallback fires that instead (see Gates and Fallbacks).
+  A ready row whose gates fail, or that cannot pay its cost, waits the
+  same way, and one with a fallback fires that instead (see Gates, Costs
+  and Fallbacks).
 - A row whose owner died (or whose slot now holds another entity) does
   nothing, from that moment: triggers and inputs that look up an ability
   skip it, before compaction frees it.
@@ -82,13 +85,13 @@ What an ability does when it fires (`act`):
 | Act | Effect |
 | --- | --- |
 | Strike | One target from the selector. With a `splash` radius, then every other enemy within it of where the target stood, dead or alive (past `cap`, the nearest ones), at `splashBp` of the hit; area radius modifiers apply to the splash. |
-| Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). |
+| Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). With `jumpCtr`, `jumpsPer` (1 by default) more bounces per point that counter holds as it fires, before the firing spends; 16 hits at most (Arcane Barrage). |
 | Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at, that passes its filter and stands at least `minRange` from that centre; past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
 | Field | Every live enemy that passes its filter, in spawn order. A filtered Field waits while none passes. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
 | Place | Manual only: the `ward` at the point the player picks (any 32-bit point), pulled back within `range` of the owner. |
-| Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. |
+| Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. With `perUnit` 1, `count` per whole `cost` the firing spends (one at least), at most `petCap` (Hand of Gul'dan). |
 | Totems | A burst of `power` within `radius` of every live totem (when it has power; past `cap`, the nearest ones), then every totem the tower owns dropped fresh. Waits while the tower owns none. |
 
 A trigger can fire a row with a forced target, at a power in bp of the
@@ -163,6 +166,75 @@ Conditions a firing must meet. Content sets any of:
 - No gate on a manual ability (the placeable, an ultimate).
 - No boss rule beyond the elite gate, which a boss passes.
 
+### Costs
+
+A row may cost points of a counter (`ctr`): Rage, combo points, soul
+shards in tenths, Arcane Charges.
+
+| Field | Meaning |
+| --- | --- |
+| `cost` | the least the counter must hold, and what a firing spends |
+| `costMax` | spends up to this much when the counter holds it (`cost` by default) |
+| `costStep` | above `cost`, the spend goes in whole steps of this (1 by default): `cost` 10 and `costStep` 10 spend whole shards |
+| `perPoint` | bp of U added to the ability's power per point spent above `cost` (Execute) |
+| `perUnit` | 1 on a Summon: one `count` per whole `cost` spent |
+| `below` | fires only while the counter holds less than this (a builder that stops at 5) |
+
+- With v the counter's value and m the cost modifiers that match the
+  ability's tags and school (`M_COST`), the cost is c = `cost` + m and
+  the top `costMax` + m, both at least 0, so a modifier moves the whole
+  range. A firing needs v >= c, and v < `below` when it is set; it then
+  spends c + floor((min(v, top) - c) / `costStep`) x `costStep`.
+- The check comes with the gates, on every firing path: the row loop, an
+  extra attack, an echo, a later firing, a full counter, a zap and a
+  buff's end ability. A row that cannot pay is no target: it waits ready
+  and fires on the first tick it can, a trigger's firing of it does
+  nothing, and it draws nothing.
+- The spend lands once the act is done, after its cast triggers and buff
+  charges are queued and before the trigger queue runs. So a counter
+  read during the act (a counter-scaled modifier, `jumpCtr`) reads it
+  before the spend, and the gains the firing causes (a builder's own
+  hit) land after it.
+- `perPoint` scales the hit, not the status the ability applies.
+- A held counter (see Keep buffs and counters) is paid but keeps what
+  it holds.
+- No cost on a manual ability. No boss rule.
+
+### The action lane
+
+A tower with a global cooldown (`tower.gcd`, ticks) has one action lane:
+its members fire one at a time, and each firing holds the lane for a cast
+or a channel.
+
+- A member is an ability with `lane` 1, held only by the tower or its
+  slot wards (a stance's or a Seal's rows join the tower's lane), timed
+  (neither passive nor manual). Its `busy` (ticks; the tower's `gcd` by
+  default) is how long the lane stays closed after it fires.
+- In the row loop only: a ready member fires only when the tick is at or
+  past the lane's open tick, and its firing closes the lane until
+  tick + max(1, floor(`busy` x 10000 / rate)), with the row's haste rate
+  (10000 plus its haste modifiers, at least 1000), so haste shortens a
+  cast as it does a cooldown. At the slowest rate a busy time of b holds
+  the lane 10 b ticks.
+- The passes set the order (see Priority passes): an early member takes
+  an open lane before a normal one, a normal one before a late one, and
+  rows in row order within a pass. A member that does not fire (no
+  target, a gate, a cost it cannot pay) leaves the lane open for the
+  next.
+- A waiting member keeps its accumulator, as a row with no target does.
+  While the lane is closed its fallback does not fire either.
+- A fallback that fires in a member's place counts as the lane's firing.
+  A fallback that is a lane member itself closes the lane for its own
+  `busy`; any other (a passive Throw, a timed row off the lane) for the
+  busy of the member that named it.
+- Triggers fire members outside the lane: an extra attack, an echo, a
+  later firing, a full counter, a zap or an end ability fires a member
+  whether the lane is open or not, and leaves it as it was.
+- A firing's hit lands as it fires: the busy time after it is the cast
+  bar. Each closing pushes a `lane` event (owner, ability, the tick the
+  lane opens); `world.laneAt` holds that tick.
+- No boss rule.
+
 ### Fallbacks
 
 `orElse` names another ability of the same owner: a passive one (Throw
@@ -170,8 +242,9 @@ for Heroic Strike), or a timed one with its own row (Aimed Shot for
 Multi-Shot).
 
 - In the row loop only, when a ready row does not fire, for any reason
-  (no target, a gate), its fallback fires in its place, at depth 0 and
-  with no forced target.
+  (no target, a gate, a cost it cannot pay), its fallback fires in its
+  place, at depth 0 and with no forced target. A timed fallback that
+  cannot pay is as one that is not ready.
 - A passive fallback fires at once. A timed fallback fires only when its
   own row is ready, and then as that row's own ready firing: it adds its
   own cooldown, under the same override and boss rule.
@@ -458,6 +531,8 @@ a school, and runs one effect.
 | Buff | keep buff `a` (Flurry) |
 | Zap | if counter `a` holds any, ability `b` hits the target and spends one (Lightning Shield) |
 | Later | ability `a` fires `b` ticks later at `c` bp, choosing its own target (Call of the Spirits) |
+| Spend | counter `a` loses `b`, everything it holds for 0 (Rogue spends) |
+| Ready | counter `a` gains `b`; at its cap, ability `c`'s row is ready at once and the counter empties (Swift Judgement) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
   which runs first in, first out once the action that caused them is done.
@@ -497,6 +572,10 @@ a school, and runs one effect.
   triggers makes it ready again.
 - A counter at its cap whose ability finds no target stays full and fires
   on the next gain.
+- Ready only readies the row: the row loop fires it, on that tick when
+  its pass is still to come, else on the next. A counter at its cap
+  whose ability is not owned, or is ready already, stays full, so its
+  next gain readies it. A spend takes what the counter holds at most.
 - The queue holds 2048 entries, two per hit of a field over every enemy;
   past that a trigger is dropped.
 
@@ -514,8 +593,22 @@ a school, and runs one effect.
   when it starts makes those still on cooldown ready at once. One override
   applies at a time: the shortest, with its own tag (Elemental Mastery).
   An ultimate's override does not reach a boss (see Ultimates).
-- A counter holds 0 to its cap. It empties `decay` ticks after its last
-  gain, and refills to its cap `refill` ticks after it reached 0.
+- A counter holds 0 to its cap (at most 1000; 1,000,000,000 for a
+  `store`, a counter that holds an amount rather than charges). It
+  empties `decay` ticks after its last gain, and refills to its cap
+  `refill` ticks after it reached 0.
+- `waveBp` (bp, 10000 by default): at each wave start, before the
+  wave-start triggers, the counter keeps that share of what it holds,
+  rounded down (Rage halves at 5000). Emptied so, it counts as reaching
+  0 for its refill.
+- `fade` 1: its decay counts from the gain that lifted it from 0, not
+  from its last gain, so charges built in a row all fade together
+  (Arcane Charges 300 ticks after the first).
+- `hold` (a keep buff): while that buff is up (as for a gate) the
+  counter does not decay, its decay counting again from the last tick of
+  the hold, and spends (a cost, a Spend, a zap) leave it as it is (Arcane
+  Power). A wave start's share and a full counter's or Ready's emptying
+  still apply.
 - A buff marked `ultimate` is an ultimate's: its modifiers count in part
   against a boss. A buff with `rankTo` makes every ability with its
   `rankTag` act at that rank while it is up (never lower than its own).
@@ -610,7 +703,8 @@ A modifier is (stat, tag, school, value): it applies to abilities whose tags
 include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range in arena units, range as a share (applied after the arena
-units), area radius, status duration. Four stats apply to something other
+units), area radius, status duration, counter cost (see Costs). Four
+stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
 buff's tags), neither with a school, and the tower's max health and Armor
 (no tag or school). Max health and Armor sit only on the tower and its
@@ -624,6 +718,12 @@ The tower's max health is set at the start of a run and after every pick,
 between 1 and 1,000,000,000; its health moves by as much as the maximum,
 between 1 and the maximum. Its Armor is set at the same times, between 0
 and 100,000.
+
+A damage, crit chance, crit multiplier or elite modifier may name a
+counter (`ctr`): it then counts its value once per point that counter
+holds when the stat is read, as the ability fires (+15% damage per Arcane
+Charge). A gain or a spend needs no rebuild of the list, and only these
+stats, which nothing caches, may scale so.
 
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
@@ -738,10 +838,28 @@ invariants:
   `noBuff`; `minTargets` and `maxTargets` are 0 to 64, the minimum at
   most the maximum; a count or an elite gate needs a `crowdRadius`
   (0 to 140) unless the act is an Area, and a `crowdRadius` needs one of
-  them; `hpBelow` is 0 to 10000. A manual ability has no gate and no
+  them; `hpBelow` is 0 to 10000. A manual ability has no gate, no cost and no
   fallback. A fallback is not manual, without a fallback of its own, not
   an Area centred on a target, and held by every owner (the tower, or
   each ward or pet) of the timed ability naming it.
+- A cost names a counter: `ctr` with `cost`, `costMax` or `below`, and
+  `costMax` from `cost` to the counter's cap; `below` at most the cap
+  and above `cost`; `costStep` and `perPoint` only with a counter;
+  `perPoint` needs `costMax` above `cost`, with `power` plus `perPoint`
+  x (`costMax` - `cost`) at most 10,000,000 bp; `perUnit` only on a
+  Summon with a `cost` of 1 or more, `count` x floor(`costMax` / `cost`)
+  within `petCap`. No cost on a manual ability. `jumpCtr` only on a
+  Chain with a jump range; `jumpsPer` (1 to 16) only with it.
+- A counter's cap is 1 to 1000, or to 1,000,000,000 for a `store`;
+  `waveBp` is 0 to 10000; `fade` needs a `decay`; `hold` names a buff.
+  A counter-scaled modifier is a damage, crit chance, crit multiplier or
+  elite modifier whose value times its counter's cap is within 100,000
+  either way. Effect codes 8 to 12 are not used yet; Spend needs a
+  counter, Ready a counter, a gain and an ability.
+- `lane` is 0 or 1, on a timed ability that the tower or slot wards
+  alone hold; a member needs a `busy` time (1 to 10,000 ticks) or a
+  tower `gcd` (0 to 10,000); a `busy` needs `lane`, and a `gcd` a
+  member.
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
@@ -1010,6 +1128,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | interrupt | source id, caster id | caster position | ability id |
 | heal | healer id (0: Skip), target id | target position | health restored |
 | buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
+| lane | owner id, ability id | owner position | first tick the lane is open |
 | taunt | enemy id, source id | enemy position | first tick no longer held |
 | expire | ward or pet id, content kind | position | |
 | draft | draft number (0: starter), offer count | 0, 0 | |
@@ -1018,7 +1137,8 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 ## Saved state
 
 A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
-entries, every ability row, the keep buffs, counters, delayed actions and
+entries, every ability row, the action lane's open tick (only for content
+with a lane), the keep buffs, counters, delayed actions and
 each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved. A freed slot holds only zeros, so it is not written. Derived
@@ -1045,7 +1165,8 @@ tower ability rows other than those its kit, placeable (when owned),
 ultimate and owned cards give, once each, a live ward holding a row
 other than its own abilities and those of the owned talents that add to
 it, or one more often than they list it,
-a status with charges holding none or more than it has, a slot card
+a status with charges holding none or more than it has, a lane that
+opens before tick 0 or more than 100,000 ticks ahead, a slot card
 owned while another ward holds its slot (so never two owned cards of one
 slot) or whose slot ranks above its `maxRank`, a kit card of the
 tower's abilities not owned exactly once, a group
@@ -1060,7 +1181,7 @@ draft could not have dealt, a queued input that does not match the draft
 In build order, for the Shaman first:
 
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
-2. Release 1: cast bars and channels, shared gates (global cooldown,
-   finishers), ground zones, shields, knockback and pull, damage
-   mirroring, the frozen mark (`Defs.MARK_FROZEN`), and the block share
-   (`rules.blockBp`).
+2. Release 1: the board's cast bar (the simulation gives it the `lane`
+   event and `world.laneAt`), ground zones, shields, knockback and pull,
+   damage mirroring, the frozen mark (`Defs.MARK_FROZEN`), and the block
+   share (`rules.blockBp`).

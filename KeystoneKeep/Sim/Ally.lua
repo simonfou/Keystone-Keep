@@ -224,9 +224,9 @@ function Ally.place(world, r, x, y, range)
   spawnWard(world, as.ward, abl.rank[r], x, y)
 end
 
--- Summons the pets of row r at (ox, oy); past the cap, the oldest of that
--- spec leave first.
-function Ally.summon(world, r, as, ox, oy)
+-- Summons count pets of row r at (ox, oy); past the cap, the oldest of
+-- that spec leave first.
+function Ally.summon(world, r, as, ox, oy, count)
   local ent = world.ent
   local ps = world.spec.pets[as.pet]
   local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
@@ -237,13 +237,13 @@ function Ally.summon(world, r, as, ox, oy)
   end
   for i = 1, world.cache.allyN do
     local s = ally[i]
-    if live + as.count > as.petCap and alive[s] and role[s] == Defs.ROLE_PET and spec[s] == as.pet then
+    if live + count > as.petCap and alive[s] and role[s] == Defs.ROLE_PET and spec[s] == as.pet then
       remove(world, s)
       live = live - 1
     end
   end
   local rank = world.abl.rank[r]
-  for _ = 1, as.count do
+  for _ = 1, count do
     local s = World.spawnAlly(world, Defs.ROLE_PET, ps.kind, ox, oy, ps.radius, ps.hp)
     if s == 0 then return end
     ent.spec[s] = as.pet

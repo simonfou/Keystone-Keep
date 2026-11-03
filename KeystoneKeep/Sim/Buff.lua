@@ -13,7 +13,11 @@ local addonName, ns = ...
 -- abilities it covers ready when it starts.
 --
 -- A counter is an integer from 0 to its cap. It empties decay ticks after
--- its last gain, and refills to its cap refill ticks after it reached 0.
+-- its last gain (with fade, after the gain that lifted it from 0), and
+-- refills to its cap refill ticks after it reached 0. While its hold buff
+-- is up it does not decay, its decay counting from the hold's last tick,
+-- and spends leave it as it is. At each wave start it keeps waveBp of
+-- what it holds.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -130,17 +134,21 @@ end
 -- Counter c gains n, up to its cap. Returns true when it reached the cap.
 function Buff.gain(world, c, n)
   local ctr = world.ctr
-  local cap = world.spec.counters[c].cap
-  local v = ctr.value[c] + n
+  local spec = world.spec.counters[c]
+  local cap = spec.cap
+  local old = ctr.value[c]
+  local v = old + n
   if v > cap then v = cap end
   ctr.value[c] = v
-  ctr.last[c] = world.tick
+  if spec.fade == 0 or old == 0 then ctr.last[c] = world.tick end
   return v >= cap
 end
 
--- Counter c drops by n, never below 0.
+-- Counter c drops by n, never below 0; not at all while its hold is up.
 function Buff.spend(world, c, n)
   local ctr = world.ctr
+  local hold = world.spec.counters[c].hold
+  if hold > 0 and Buff.up(world, hold) then return end
   local v = ctr.value[c] - n
   if v < 0 then v = 0 end
   if v == 0 and ctr.value[c] > 0 then ctr.last[c] = world.tick end
@@ -167,12 +175,30 @@ function Buff.run(world)
   for c = 1, world.spec.counterN do
     local spec = counters[c]
     local v = ctr.value[c]
-    if v > 0 and spec.decay > 0 and tick - ctr.last[c] >= spec.decay then
+    if v > 0 and spec.decay > 0 and spec.hold > 0 and Buff.up(world, spec.hold) then
+      ctr.last[c] = tick
+    elseif v > 0 and spec.decay > 0 and tick - ctr.last[c] >= spec.decay then
       ctr.value[c] = 0
       ctr.last[c] = tick
     elseif v == 0 and spec.refill > 0 and tick - ctr.last[c] >= spec.refill then
       ctr.value[c] = spec.cap
       ctr.last[c] = tick
+    end
+  end
+end
+
+-- A wave starts: each counter with a waveBp keeps that share of what it
+-- holds, rounded down; one it empties counts as reaching 0 for its refill.
+function Buff.waveStart(world)
+  local ctr = world.ctr
+  local counters = world.spec.counters
+  for c = 1, world.spec.counterN do
+    local keep = counters[c].waveBp
+    local v = ctr.value[c]
+    if keep < Defs.BP and v > 0 then
+      local left = Int.floorDiv(v * keep, Defs.BP)
+      ctr.value[c] = left
+      if left == 0 then ctr.last[c] = world.tick end
     end
   end
 end

@@ -17,6 +17,13 @@ local MAX_ID = 1000000
 local MAX_CARD_ID = 2147483646
 -- Offer weights per rarity, Common to Epic.
 local RARITY_WEIGHTS = { 60, 28, 10, 2 }
+-- An ability's power with what its cost adds, in bp of the class unit.
+local POWER_MAX = 10000000
+-- A chain's bounces, the length of its scratch list.
+local CHAIN_MAX = 16
+-- A lane member's busy time: at the slowest haste (10%), ten times this
+-- stays within the lane's restore bound.
+local LANE_BUSY_MAX = 10000
 
 local function hashValue(sink, v)
   local tv = type(v)
@@ -182,6 +189,24 @@ local function compileAbility(spec, t)
     -- is ready and does not fire: a passive one, or a timed one that then
     -- fires only in this row's place.
     orElse = refIndex(spec.abilityIndex, opt(t, "orElse", 0, MAX_ID, 0), "ability"),
+    -- A cost on a counter: a firing needs the counter at cost or more (and
+    -- under below, when set), and spends cost plus whole costStep steps up
+    -- to costMax; perPoint adds power per point spent above the cost, and
+    -- perUnit makes a Summon's count one per whole cost spent.
+    ctr = refIndex(spec.counterIndex, opt(t, "ctr", 0, MAX_ID, 0), "counter"),
+    cost = opt(t, "cost", 0, Defs.MAX_HP, 0),
+    costStep = opt(t, "costStep", 1, Defs.MAX_HP, 1),
+    perPoint = opt(t, "perPoint", 0, 100000, 0),
+    perUnit = opt(t, "perUnit", 0, 1, 0),
+    below = opt(t, "below", 0, Defs.MAX_HP, 0),
+    -- A chain with jumpCtr bounces jumpsPer more times per point that
+    -- counter holds, up to the chain list's length.
+    jumpCtr = refIndex(spec.counterIndex, opt(t, "jumpCtr", 0, MAX_ID, 0), "counter"),
+    jumpsPer = opt(t, "jumpsPer", 1, CHAIN_MAX, 1),
+    -- A member of the tower's action lane, which stays closed busy ticks
+    -- after it fires (0: the tower's gcd, resolved in checkRows).
+    lane = opt(t, "lane", 0, 1, 0),
+    busy = opt(t, "busy", 0, LANE_BUSY_MAX, 0),
     gated = 0, areaCrowd = 0,
     selN = 0, selFilter = {}, selScore = {}, selParam = {}, selNomark = {}, selHold = {}, selBuff = {},
     -- The one stage of an Area, a Field or a Buff: the condition its
@@ -190,6 +215,29 @@ local function compileAbility(spec, t)
     areaFilter = Defs.F_ANY, areaParam = 0, areaNomark = 0, areaHold = 0, areaAll = 1,
   }
   if as.range >= spec.spawnDist then error("an ability reaches past the spawn ring", 0) end
+  as.costMax = opt(t, "costMax", as.cost, Defs.MAX_HP, as.cost)
+  local cost = as.cost > 0 or as.costMax > 0 or as.below > 0
+  if as.ctr == 0 and (cost or t.costStep ~= nil or as.perPoint > 0 or as.perUnit == 1) then
+    error("a cost needs a counter", 0)
+  end
+  if as.ctr > 0 then
+    local cap = spec.counters[as.ctr].cap
+    if not cost then error("an ability's counter needs a cost or a bound", 0) end
+    if as.costMax > cap or as.below > cap then error("a cost is above its counter's cap", 0) end
+    if as.below > 0 and as.below <= as.cost then error("a cost leaves its bound no room", 0) end
+    if as.perPoint > 0 and as.costMax == as.cost then error("power per point needs a cost range", 0) end
+    if as.power + as.perPoint * (as.costMax - as.cost) > POWER_MAX then error("power per point too large", 0) end
+    if as.perUnit == 1 then
+      if as.act ~= Defs.ACT_SUMMON or as.cost < 1 then error("a count per unit needs a summon and a cost", 0) end
+      if as.count * Int.floorDiv(as.costMax, as.cost) > as.petCap then error("a summon outnumbers its cap", 0) end
+    end
+  end
+  if as.jumpCtr > 0 and (as.act ~= Defs.ACT_CHAIN or as.jumpRange < 1) then
+    error("counter jumps need a chain with a jump range", 0)
+  end
+  if as.jumpCtr == 0 and t.jumpsPer ~= nil then error("jumps per point need a counter", 0) end
+  if as.busy > 0 and as.lane == 0 then error("a busy time needs a lane", 0) end
+  if as.lane == 1 and (as.passive == 1 or as.manual == 1) then error("a lane member is timed", 0) end
   if as.buffLeft > 0 and as.noBuff == 0 then error("a buff window needs a buff to wait on", 0) end
   if as.maxTargets >= 0 and as.minTargets > as.maxTargets then error("a crowd's minimum is above its maximum", 0) end
   local crowd = as.minTargets > 0 or as.maxTargets >= 0 or as.crowdElite == 1
@@ -289,7 +337,13 @@ local function compileAbility(spec, t)
   return as
 end
 
-local function compileMods(list)
+-- A modifier with a counter (ctr) counts its value once per point the
+-- counter holds when it is read; only the stats read as an ability fires
+-- may, so no cached value goes stale, and value x cap stays within the
+-- bound of any modifier.
+local CTR_STATS = { [Defs.M_DAMAGE] = true, [Defs.M_CRIT] = true, [Defs.M_CRIT_MULT] = true, [Defs.M_VS_ELITE] = true }
+
+local function compileMods(spec, list)
   local mods, n = {}, listCount(list)
   for i = 1, n do
     local m = list[i]
@@ -298,7 +352,14 @@ local function compileMods(list)
       tag = oneBit(opt(m, "tag", 0, Defs.BIT_TOP, 0), "a modifier tag"),
       school = opt(m, "school", 0, 7, 0),
       value = need(m, "value", -100000, 100000),
+      ctr = refIndex(spec.counterIndex, opt(m, "ctr", 0, MAX_ID, 0), "counter"),
     }
+    if mod.ctr > 0 then
+      if not CTR_STATS[mod.stat] then error("only a damage, crit or elite modifier scales with a counter", 0) end
+      local v = mod.value
+      if v < 0 then v = -v end
+      if v * spec.counters[mod.ctr].cap > 100000 then error("a counter-scaled modifier too large", 0) end
+    end
     if mod.stat == Defs.M_MAX_HP and (mod.tag ~= 0 or mod.school ~= 0) then
       error("max health has no tag or school", 0)
     end
@@ -341,20 +402,32 @@ local function compileBuff(spec, t)
   -- Buff duration modifiers read the buff's tags; an ultimate's buff
   -- carries the ultimate tag.
   if b.ultimate == 1 and not Int.hasBit(b.tags, Defs.TAG_ULT) then b.tags = b.tags + Defs.TAG_ULT end
-  b.mods, b.modN = compileMods(t.mods)
+  b.mods, b.modN = compileMods(spec, t.mods)
   noMaxHp(b.mods, b.modN)
   return b
 end
 
-local function compileCounter(t)
+-- A counter's cap is at most 1000, or MAX_HP for a store (a counter that
+-- holds an amount rather than charges). waveBp scales it at each wave
+-- start; with fade its decay counts from the gain that lifted it from 0;
+-- while its hold buff is up it neither decays nor drops on a spend.
+local function compileCounter(spec, t)
+  local store = opt(t, "store", 0, 1, 0)
+  local top = 1000
+  if store == 1 then top = Defs.MAX_HP end
   local c = {
     id = t.id,
-    cap = need(t, "cap", 1, 1000),
-    start = opt(t, "start", 0, 1000, 0),
+    store = store,
+    cap = need(t, "cap", 1, top),
+    start = opt(t, "start", 0, top, 0),
     decay = opt(t, "decay", 0, 100000, 0),
     refill = opt(t, "refill", 0, 100000, 0),
+    waveBp = opt(t, "waveBp", 0, Defs.BP, Defs.BP),
+    fade = opt(t, "fade", 0, 1, 0),
+    hold = refIndex(spec.buffIndex, opt(t, "hold", 0, MAX_ID, 0), "buff"),
   }
   if c.start > c.cap then error("a counter starts above its cap", 0) end
+  if c.fade == 1 and c.decay == 0 then error("a fading counter needs a decay", 0) end
   return c
 end
 
@@ -382,6 +455,7 @@ local function compileTrigger(spec, t)
   if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e, on = g.effect, g.on
+  if e > Defs.EFF_LATER and e < Defs.EFF_SPEND then error("content names an unknown effect", 0) end
   if g.mark > 0 and (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
     error("a mark filter needs an enemy target", 0)
   end
@@ -437,6 +511,13 @@ local function compileTrigger(spec, t)
     if g.a == 0 then error("a later firing needs an ability", 0) end
     if g.b < 1 or g.b > 100000 then error("a later firing needs a delay of 1 to 100000 ticks", 0) end
     if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a later firing needs a power", 0) end
+  elseif e == Defs.EFF_SPEND then
+    g.a = refIndex(spec.counterIndex, g.a, "counter")
+    if g.a == 0 then error("a spend needs a counter", 0) end
+  elseif e == Defs.EFF_READY then
+    g.a = refIndex(spec.counterIndex, g.a, "counter")
+    g.c = refIndex(spec.abilityIndex, g.c, "ability")
+    if g.a == 0 or g.b < 1 or g.c == 0 then error("a ready effect needs a counter, a gain and an ability", 0) end
   end
   -- A wave start aims at nobody, so no area centred on a target, and an
   -- expiry at the ally leaving: only an area centred on that ally fits it.
@@ -522,7 +603,7 @@ local function compileWard(spec, t)
       end
     end
   end
-  w.mods, w.modN = compileMods(t.mods)
+  w.mods, w.modN = compileMods(spec, t.mods)
   noMaxHp(w.mods, w.modN)
   w.triggers, w.triggerN = compileTriggers(spec, t.triggers)
   if w.elem == 0 and (w.modN > 0 or w.triggerN > 0) then
@@ -588,7 +669,7 @@ local function compileCard(spec, t)
     boosts = {}, boostN = 0,
   }
   c.abilities, c.abilityN = abilityList(spec, t.abilities, "a card")
-  c.mods, c.modN = compileMods(t.mods)
+  c.mods, c.modN = compileMods(spec, t.mods)
   c.triggers, c.triggerN = compileTriggers(spec, t.triggers)
   local spell = c.kind == Defs.CARD_SPELL
   if spell and (c.abilityN > 0) == (c.ward > 0) then error("a spell card adds abilities or a totem", 0) end
@@ -941,29 +1022,46 @@ local function holds(list, code)
   return false
 end
 
+-- Whether every holder of an ability (list) is the tower or a slot ward,
+-- and there is one.
+local function towerSide(spec, list)
+  local ok = list.n > 0
+  for i = 1, list.n do
+    local kind, idx = Int.floorMod(list[i], HOLDER), Int.floorDiv(list[i], HOLDER)
+    if not (kind == 1 or (kind == 2 and spec.wards[idx].elem > 0)) then ok = false end
+  end
+  return ok
+end
+
 -- The row pipeline's checks, once every holder and manual flag is known:
--- a priority only on abilities that the tower or its slot wards alone
--- hold; no gate and no fallback on a manual ability; a fallback is a
--- non-manual ability with no fallback of its own, fired without a target,
--- for a timed row, and every holder of the row holds it too.
+-- a priority and the action lane only on abilities that the tower or its
+-- slot wards alone hold; no gate, cost or fallback on a manual ability; a
+-- fallback is a non-manual ability with no fallback of its own, fired
+-- without a target, for a timed row, and every holder of the row holds it
+-- too. A lane member's busy time defaults to the tower's gcd.
 local function checkRows(spec)
   local holders = abilityHolders(spec)
   spec.anyPrio = 0
   spec.anyStandIn = 0
+  spec.anyLane = 0
+  local gcd = spec.tower.gcd
   for a = 1, spec.abilityN do
     local as, list = spec.abilities[a], holders[a]
     if as.prio ~= Defs.PRIO_NORMAL then
       spec.anyPrio = 1
-      local ok = list.n > 0
-      for i = 1, list.n do
-        local kind, idx = Int.floorMod(list[i], HOLDER), Int.floorDiv(list[i], HOLDER)
-        if not (kind == 1 or (kind == 2 and spec.wards[idx].elem > 0)) then ok = false end
-      end
-      if not ok then error("only the tower's and its slot wards' abilities take a priority", 0) end
+      if not towerSide(spec, list) then error("only the tower's and its slot wards' abilities take a priority", 0) end
+    end
+    if as.lane == 1 then
+      spec.anyLane = 1
+      if as.manual == 1 then error("a lane member is timed", 0) end
+      if not towerSide(spec, list) then error("only the tower's and its slot wards' abilities join the lane", 0) end
+      if as.busy == 0 then as.busy = gcd end
+      if as.busy == 0 then error("a lane member needs a busy time or a gcd", 0) end
     end
     if as.manual == 1 and (as.gated == 1 or as.areaCrowd == 1 or as.orElse > 0) then
       error("a manual ability has no gate and no fallback", 0)
     end
+    if as.manual == 1 and as.ctr > 0 then error("a manual ability has no cost", 0) end
     local e = as.orElse
     if e > 0 then
       local fb = spec.abilities[e]
@@ -979,6 +1077,11 @@ local function checkRows(spec)
       if not ok then error("a fallback belongs to the ability's own owner", 0) end
       if fb.passive == 0 then spec.anyStandIn = 1 end
     end
+  end
+  if gcd > 0 and spec.anyLane == 0 then error("a gcd needs a lane member", 0) end
+  spec.anyWaveBp = 0
+  for c = 1, spec.counterN do
+    if spec.counters[c].waveBp < Defs.BP then spec.anyWaveBp = 1 end
   end
 end
 
@@ -1093,10 +1196,11 @@ function Sim.compile(content)
 
   spec.statuses = {}
   for i = 1, spec.statusN do spec.statuses[i] = compileStatus(content.statuses[i]) end
+  -- Counters first: a buff's counter-scaled modifiers read their caps.
+  spec.counters = {}
+  for i = 1, spec.counterN do spec.counters[i] = compileCounter(spec, content.counters[i]) end
   spec.buffs = {}
   for i = 1, spec.buffN do spec.buffs[i] = compileBuff(spec, content.buffs[i]) end
-  spec.counters = {}
-  for i = 1, spec.counterN do spec.counters[i] = compileCounter(content.counters[i]) end
   spec.abilities = {}
   for i = 1, spec.abilityN do spec.abilities[i] = compileAbility(spec, content.abilities[i]) end
 
@@ -1111,9 +1215,12 @@ function Sim.compile(content)
     abilityN = listCount(t.abilities),
     abilities = {},
     spellSlots = opt(t, "spellSlots", 0, 8, 3),
+    -- The ticks the action lane stays closed after a member fires, for a
+    -- member with no busy time of its own (0: none).
+    gcd = opt(t, "gcd", 0, LANE_BUSY_MAX, 0),
   }
   local tower = spec.tower
-  tower.mods, tower.modN = compileMods(t.mods)
+  tower.mods, tower.modN = compileMods(spec, t.mods)
   if tower.abilityN == 0 then error("the tower needs a base attack", 0) end
   tower.abilities = abilityList(spec, t.abilities, "the tower")
   spec.triggerN = 0

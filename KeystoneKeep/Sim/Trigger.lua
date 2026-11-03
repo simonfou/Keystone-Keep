@@ -237,6 +237,21 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
   elseif e == Defs.EFF_LATER then
     local r = Trigger.rowOf(world, a)
     if r > 0 then Trigger.delay(world, world.tick + b, r, 0, c, depth) end
+  elseif e == Defs.EFF_SPEND then
+    local n = b
+    if n == 0 then n = world.ctr.value[a] end
+    if n > 0 then Buff.spend(world, a, n) end
+  elseif e == Defs.EFF_READY then
+    if Buff.gain(world, a, b) then
+      local r = Trigger.rowOf(world, c)
+      -- Kept full while the ability is not owned or already ready, so the
+      -- next gain readies it.
+      if r > 0 and world.abl.acc[r] > 0 then
+        world.abl.acc[r] = 0
+        world.ctr.value[a] = 0
+        world.ctr.last[a] = world.tick
+      end
+    end
   end
 end
 

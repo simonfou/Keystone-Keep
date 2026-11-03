@@ -243,6 +243,8 @@ local function codec(w, sink)
       end
     end
   end
+  -- The action lane, only in content that has one.
+  if w.spec.anyLane == 1 then w.laneAt = sink:int(w.laneAt) end
 
   local buf, bf = w.buf, World.BUF_FIELDS
   for r = 1, World.BUF_MAX do
@@ -534,6 +536,7 @@ function Snapshot.validate(w)
       if abl.rank[r] < 1 or abl.rank[r] > 4 then return "snapshot ability rank out of range" end
     end
   end
+  if w.laneAt < 0 or w.laneAt > w.tick + World.LANE_MAX then return "snapshot lane out of range" end
   local buf = w.buf
   for r = 1, World.BUF_MAX do
     if buf.state[r] ~= 0 then

@@ -14,7 +14,10 @@ local addonName, ns = ...
 -- ultimate) counts its cooldown down but fires only on the player's
 -- input. Rows tick in three passes: the early ones (prio below normal),
 -- every normal one in row order, then the late ones; early and late by
--- prio, then row.
+-- prio, then row. A row with a cost fires only when its counter can pay,
+-- and spends once its act is done. The tower's action lane lets one of
+-- its members fire at a time: a ready member waits while the lane is
+-- closed, and its firing closes the lane for its busy time.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -37,6 +40,7 @@ local SUB = World.SUB
 local REACH_MAX = World.REACH
 local hasBit = Int.hasBit
 local PRIO_NORMAL = Defs.PRIO_NORMAL
+local CHAIN_MAX = 16
 
 -- Adds an active row for ability spec index a, owned by slot owner, at
 -- rank, with its start delay. Takes the first free row; an ally never
@@ -214,17 +218,24 @@ end
 -- A first target, then up to jumps - 1 bounces, each to the nearest enemy
 -- not hit yet within jumpRange of the last target, each falloff bp weaker
 -- than the hit before it.
+-- With jumpCtr, jumpsPer more bounces per point that counter holds, up to
+-- the chain list's length.
 local function fireChain(world, r, as, o, ox, oy, first, power)
   if first == 0 then first = Target.pick(world, as, ox, oy, as.minRange, rangeOf(world, as)) end
   if first == 0 then return false, 0 end
   local ent = world.ent
   local ctx = Effect.prepare(world, r, power)
   local chain = world.cache.chain
+  local jumps = as.jumps
+  if as.jumpCtr > 0 then
+    jumps = jumps + world.ctr.value[as.jumpCtr] * as.jumpsPer
+    if jumps > CHAIN_MAX then jumps = CHAIN_MAX end
+  end
   World.pushEvent(world, "shot", ent.id[o], ent.id[first], ox, oy, as.id)
   Effect.strike(world, ctx, first)
   chain[1] = first
   local last = first
-  for j = 2, as.jumps do
+  for j = 2, jumps do
     local nxt = Target.nearest(world, ent.x[last], ent.y[last], 0, as.jumpRange, Defs.F_ANY, 0, 0, 0, chain, j - 1)
     if nxt == 0 then break end
     World.pushEvent(world, "arc", ent.id[last], ent.id[nxt], ent.x[last], ent.y[last], as.id)
@@ -234,7 +245,7 @@ local function fireChain(world, r, as, o, ox, oy, first, power)
     chain[j] = nxt
     last = nxt
   end
-  for j = 1, as.jumps do chain[j] = 0 end
+  for j = 1, jumps do chain[j] = 0 end
   return true, first
 end
 
@@ -344,11 +355,18 @@ local function firePlace()
   return false, 0
 end
 
--- Pets, only while an enemy is alive.
+-- Pets, only while an enemy is alive. With perUnit, count pets per whole
+-- cost spent (one at least), up to petCap.
 local function fireSummon(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
   World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
-  Sim.Ally.summon(world, r, as, ox, oy)
+  local count = as.count
+  if as.perUnit == 1 then
+    local units = Int.floorDiv(world.cache.spent, as.cost)
+    if units > 1 then count = count * units end
+    if count > as.petCap then count = as.petCap end
+  end
+  Sim.Ally.summon(world, r, as, ox, oy, count)
   return true, 0
 end
 
@@ -375,12 +393,34 @@ local FIRE = {
   [Defs.ACT_TOTEMS] = fireTotems,
 }
 
+-- What a firing of as spends from its counter now, or -1 when it cannot
+-- pay: the counter is under the cost or, with below, at or over that.
+-- The cost modifiers shift cost and costMax alike (never below 0); above
+-- the cost it spends whole costStep steps, up to costMax. Leaves the
+-- spend in cache.spent and the points above the cost in cache.over.
+local function costOf(world, as)
+  local v = world.ctr.value[as.ctr]
+  if as.below > 0 and v >= as.below then return -1 end
+  local m = Mods.sum(world, Defs.M_COST, as.tags, as.school)
+  local c, top = as.cost + m, as.costMax + m
+  if c < 0 then c = 0 end
+  if v < c then return -1 end
+  if top > v then top = v end
+  local over = 0
+  if top > c then over = Int.floorDiv(top - c, as.costStep) * as.costStep end
+  local cache = world.cache
+  cache.spent = c + over
+  cache.over = over
+  return c + over
+end
+
 -- Fires row r with a forced target (0: the selector), power in bp, as an
 -- echo or not, at a trigger depth. Then queues the cast triggers aimed at
--- its first target, spends buff charges and drains the trigger queue. A
--- row whose owner died does nothing, and so does one whose gates fail, as
--- with no target. Returns true if it fired, then its first target (0 for
--- none, an area, a field or a buff).
+-- its first target, spends buff charges and its cost, and drains the
+-- trigger queue, so gains the firing causes come after its spend. A row
+-- whose owner died does nothing, and so does one whose gates fail or
+-- that cannot pay, as with no target. Returns true if it fired, then its
+-- first target (0 for none, an area, a field or a buff).
 function Abil.fireAt(world, r, tgt, power, echo, depth)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
@@ -388,6 +428,11 @@ function Abil.fireAt(world, r, tgt, power, echo, depth)
   local ent = world.ent
   if not ent.alive[o] or ent.id[o] ~= abl.ownerId[r] then return false, 0 end
   if as.gated == 1 and not gatesPass(world, as, ent.x[o], ent.y[o]) then return false, 0 end
+  local spent = 0
+  if as.ctr > 0 then
+    spent = costOf(world, as)
+    if spent < 0 then return false, 0 end
+  end
   local cache = world.cache
   cache.echo = echo
   cache.depth = depth
@@ -395,6 +440,7 @@ function Abil.fireAt(world, r, tgt, power, echo, depth)
   if fired then
     Trigger.emit(world, Defs.ON_CAST, r, 0, first)
     Buff.consume(world, as.tags)
+    if spent > 0 then Buff.spend(world, as.ctr, spent) end
   end
   cache.echo = 0
   cache.depth = 0
@@ -429,6 +475,18 @@ function Abil.ultimate(world, r)
   return true
 end
 
+-- A lane member's firing closes the lane for busy ticks, hasted as row r
+-- (at least 1), and tells the presentation which ability holds it.
+local function closeLane(world, r, busy, id)
+  local tick = world.tick
+  local at = tick + Int.floorDiv(busy * BP, world.cache.haste[r])
+  if at <= tick then at = tick + 1 end
+  world.laneAt = at
+  local o = world.abl.owner[r]
+  local ent = world.ent
+  World.pushEvent(world, "lane", ent.id[o], id, ent.x[o], ent.y[o], at)
+end
+
 -- Row r of spec as is ready, its accumulator at a: adds its cooldown and
 -- fires it. When it does not fire, its fallback (orElse) fires in its
 -- place at depth 0 and the row keeps the cooldown; when neither fires,
@@ -437,8 +495,13 @@ end
 -- adding its own cooldown, so the pair keeps one tempo. A firing on an
 -- ultimate buff's cooldown override whose first target is a boss gives
 -- the row back what the override cut, unless the firing reset the row: a
--- boss sees the ability at its own pace. Returns whether a row fired.
+-- boss sees the ability at its own pace. A lane member waits while the
+-- lane is closed, its fallback with it; its firing, or its fallback's,
+-- closes the lane: for the fallback's own busy time when the fallback is
+-- a lane member itself (it closes the lane as it fires), else for the
+-- member's. Returns whether a row fired.
 local function fireReady(world, r, as, a)
+  if as.lane == 1 and world.tick < world.laneAt then return false, 0 end
   local cache = world.cache
   local acc = world.abl.acc
   local cd, ult = as.cd, false
@@ -446,22 +509,28 @@ local function fireReady(world, r, as, a)
   local set = a + cd * BP
   acc[r] = set
   local fired, first = Abil.fire(world, r)
+  local by, id = r, as.id
   if not fired and as.orElse > 0 then
     local e = rowOn(world, as.orElse, world.abl.owner[r])
     if e > 0 then
       local fs = world.spec.abilities[as.orElse]
+      id = fs.id
       if fs.passive == 1 then
         fired, first = Abil.fire(world, e)
       elseif acc[e] <= 0 and world.abl.state[e] == World.ABL_ACTIVE then
         fired, first = fireReady(world, e, fs, acc[e])
+        if fs.lane == 1 then by = 0 end
       end
     end
   end
   if not fired then
     acc[r] = a
-  elseif ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
+    return false, 0
+  end
+  if ult and first > 0 and hasBit(world.ent.flags[first], Defs.FLAG_BOSS) and acc[r] == set then
     acc[r] = set + (as.cd - cd) * BP
   end
+  if as.lane == 1 and by > 0 then closeLane(world, by, as.busy, id) end
   return fired, first
 end
 

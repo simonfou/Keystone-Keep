@@ -90,8 +90,8 @@ local function rankOf(world, r, as)
   return world.abl.rank[r]
 end
 
-local function scaled(world, as, rank, power, dmg)
-  local v = Effect.ranked(world, as.power, rank, as.rankBp)
+local function scaled(world, as, base, rank, power, dmg)
+  local v = Effect.ranked(world, base, rank, as.rankBp)
   if power ~= BP then v = capped(bp(v, power)) end
   if dmg ~= 0 then v = capped(bp(v, BP + dmg)) end
   if v < 0 then v = 0 end
@@ -105,7 +105,9 @@ local function share(boosted, plain)
 end
 
 -- Fills the hit context for ability row r. power scales the ability's own
--- power (10000: as written; an echo at half damage passes 5000).
+-- power (10000: as written; an echo at half damage passes 5000). A cost
+-- with perPoint adds that much to the ability's power per point the
+-- firing spends above its cost (cache.over).
 --
 -- While an ultimate buff or a rank boost is up, a boss gets only
 -- BOSS_ULT_SHARE of the boost: with B = (damage boost) x (speed boost), a
@@ -128,12 +130,14 @@ function Effect.prepare(world, r, power)
   ctx.tags = tags
   ctx.rank = rank
   ctx.realRank = real
-  local base = scaled(world, as, rank, power, Mods.sum(world, Defs.M_DAMAGE, tags, school))
+  local own = as.power
+  if as.perPoint > 0 then own = own + as.perPoint * cache.over end
+  local base = scaled(world, as, own, rank, power, Mods.sum(world, Defs.M_DAMAGE, tags, school))
   local bossBase = base
   if cache.limited or rank ~= real then
     -- With S the speed boost and s the share: (plain + s (base S - plain)) / S
     -- = plain (1 - s) / S + s base, floored term by term.
-    local plain = scaled(world, as, real, power, Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, school))
+    local plain = scaled(world, as, own, real, power, Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, school))
     local speed = floorDiv(Mods.rate(world, tags, school) * BP, Mods.rateUnlimited(world, tags, school))
     bossBase = floorDiv(plain * (BP - Defs.BOSS_ULT_SHARE), speed) + bp(base, Defs.BOSS_ULT_SHARE)
     if bossBase < 0 then bossBase = 0 end

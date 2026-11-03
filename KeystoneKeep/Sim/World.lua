@@ -23,6 +23,8 @@ World.MOD_MAX = 128
 World.BUF_MAX = 16
 World.CTR_MAX = 8
 World.DELAY_MAX = 64
+-- The action lane opens at most this many ticks ahead.
+World.LANE_MAX = 100000
 World.TRIG_MAX = 64
 -- A field over every enemy fits two triggers per hit.
 World.TRQ_MAX = 2048
@@ -126,6 +128,8 @@ function World.alloc(spec, header)
     enemyCount = 0,
     testSum = 0,
     testLast = 0,
+    -- The first tick the tower's action lane is open again.
+    laneAt = 0,
     ent = ent,
     st = st,
     abl = abl,
@@ -197,6 +201,9 @@ function World.newCache(spec)
     -- The action being resolved: an echo or extra attack sets echo, and a
     -- trigger's actions carry its depth.
     echo = 0, depth = 0, draining = false,
+    -- The firing being resolved: what it spends from its counter, and the
+    -- points of that above its cost.
+    spent = 0, over = 0,
     -- From active buffs: whether an ultimate buff is up, a rank boost
     -- (abilities with rankTag act at rankTo) and a cooldown override
     -- (abilities with cdTag fire on at most cdTo ticks; cdUlt when an
@@ -225,7 +232,7 @@ function World.newCache(spec)
     mods = {
       n = 0, stat = filled(World.MOD_MAX, 0), tag = filled(World.MOD_MAX, 0),
       school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),
-      lim = filled(World.MOD_MAX, 0),
+      lim = filled(World.MOD_MAX, 0), ctr = filled(World.MOD_MAX, 0),
     },
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
