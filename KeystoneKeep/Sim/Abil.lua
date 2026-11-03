@@ -288,7 +288,8 @@ end
 
 -- Every enemy within the radius of the owner, of the live totem of the
 -- ability's origin element, or of the entity a trigger aimed it at, that
--- passes the area filter and stands at least minRange from the centre;
+-- passes the area filter and stands at least minRange from the centre
+-- (with minRangeOf, the radius of that ability as its modifiers leave it);
 -- past the cap, the nearest ones. Waits while nobody in the area passes,
 -- or the totem or target is missing.
 local function fireArea(world, r, as, o, ox, oy, tgt, power)
@@ -304,7 +305,12 @@ local function fireArea(world, r, as, o, ox, oy, tgt, power)
   local radius = radiusOf(world, as, as.radius)
   local n = Target.within(world, ox, oy, radius, World.MAX_ENT, as.areaFilter, as.areaParam, as.areaNomark,
     as.areaHold, out)
-  if as.minRange > 0 then n = Target.dropNear(world, out, n, ox, oy, as.minRange) end
+  local inner = as.minRange
+  if as.minRangeOf > 0 then
+    local of = world.spec.abilities[as.minRangeOf]
+    inner = radiusOf(world, of, of.radius)
+  end
+  if inner > 0 then n = Target.dropNear(world, out, n, ox, oy, inner) end
   if n == 0 then return false, 0 end
   if as.areaCrowd == 1 and not crowdIn(world, as, out, n) then return false, 0 end
   -- A cap of 0 hits nobody: the area waits.

@@ -63,8 +63,11 @@ needs one, and the generic compile test checks it.
 - `NODE_<CLASS>_<id>` and `NODE_<CLASS>_<id>_FACE` for every tree node;
 - `CARD_<id>`, the name, at most 18 characters; `CARD_<id>_FACE`, at most
   42 characters, starting with a digit or a sign; `CARD_<id>_TIP`, the
-  game's full name, only where the card shortens it. Rank cards add II,
-  III or IV to their spell's name, which must still fit.
+  game's full name, only where the card shortens it; `CARD_<id>_NOTE`,
+  optional, at most 42 characters, a line the draft shows under the
+  card's face, its Rank cards' included (the race of a racial card). A
+  card without one shows nothing more. Rank cards add II, III or IV to
+  their spell's name, which must still fit.
 
 A missing string shows as its key. `Locales/enUS.lua` keeps the interface
 strings and the neutral cards'.
@@ -163,6 +166,17 @@ Both tools take a class key and read the class's test options.
   prints each seed's ticks to kill and their median, and the ratio to a
   fixed reference: the median of the Shaman's three families (1450 ticks).
   A family more than 1.5 times away from it, either way, is flagged.
+  The run's tower has 2,000,000 health so that it never falls, which
+  alone would read a plate class's extra health as nothing. So the tool
+  also prints each family's **margin**: the time the boss would need to
+  kill the class's real tower (its own health, with the Armor, shields,
+  block and dodge, damage taken, heals and leech the run used), at the
+  net health per tick the tower lost in the same run, over the time the
+  run took to kill the boss; that is, the real tower's maximum health
+  over the health the kill cost it. A margin under 1 means the real
+  tower falls first. The median over the seeds is printed with its
+  ratio to the Shaman's reference margin, the median of its three
+  families' (1.39).
 
 ## Shared content
 
@@ -258,8 +272,8 @@ No mark stage, a stage's `nomark`) names one.
   `Defs.MARK_UNHOLY`), mean the same in every class: the engine reads
   them from an enemy's state (held, stunned, low, casting, walking), its
   attack range (melee), its flags (boss) and its spec (caster, Undead,
-  Demon, Unholy); see [effects.md](effects.md#marks). No status may carry
-  them. FROZEN is reserved: no enemy carries it yet.
+  Demon, Unholy) and the kind of its stun (frozen); see
+  [effects.md](effects.md#marks). No status may carry them.
 
 ## Slots, groups and families
 
@@ -420,6 +434,33 @@ them.
   `M_LEECH` modifiers.
 - **Stacking buffs.** A buff's `stackCap` (2 to 10); its modifiers
   count once per stack.
+
+## Control
+
+What the engine reads, from [effects.md](effects.md#control). Every
+field is opt-in: content that leaves them out pays nothing for them, and
+saves no column for them.
+
+- **Lockouts.** `lockTicks` on any act that hits locks its target out of
+  casting, casting or not (Shield Bash, Garrote's silence); an
+  Interrupt keeps locking out only the cast it stops. An ultimate's
+  leaves a boss alone.
+- **Attack slows.** `atkSlowBp` with `atkSlowTicks` (Thunder Clap);
+  10000 disarms (Distract), halved on a boss.
+- **Pull and knock.** `pull = 1` turns a ranged enemy melee (Taunt,
+  Challenging Shout); `knock` pushes it back along its ray (Typhoon). A
+  boss never moves.
+- **Stun kinds.** `breakable = 1` on a stun that any damage ends
+  (Scatter Shot, Gouge, Sap); `freeze = 1` on a freeze, which holds an
+  elite half as long, only slows a boss, and gives the FROZEN mark. A
+  keep buff's `marks` with its `consumeTag` lend its spenders a mark
+  ("treat as frozen": Fingers of Frost).
+- **Duration.** `M_DURATION` modifiers stretch slows, roots, stuns and
+  attack slows by tag and school, as they stretch statuses (Brutal
+  Impact, Clever Traps).
+- **An inner bound from another ring.** An Area's `minRangeOf` names an
+  ability whose radius, after its radius modifiers, is the Area's
+  `minRange` (Holy Reach outside Holy Nova's ring).
 
 ## Capacity
 

@@ -9,7 +9,9 @@ local addonName, ns = ...
 -- it. Its duration takes the buff duration modifiers that match its tags.
 -- A buff with a consumeTag spends a charge each time an ability with that
 -- tag fires, and one with spendOn each time the tower blocks or dodges
--- (its event); either ends with its last charge. When a buff runs out of
+-- (its event); either ends with its last charge. Until then its marks
+-- count, for the hits of the abilities with that tag, as carried by their
+-- targets. When a buff runs out of
 -- time, or a shield breaks, its end ability fires. A buff with a cooldown
 -- override makes the abilities it covers ready when it starts. A stacking
 -- buff applied again gains a stack, up to its stackCap, and its modifiers
@@ -168,6 +170,21 @@ function Buff.consume(world, tags)
     end
   end
   if changed then Mods.rebuild(world) end
+end
+
+-- The marks the active buffs grant an ability with these tags: those of
+-- every buff whose consumeTag it carries.
+function Buff.marksFor(world, tags)
+  local buf = world.buf
+  local buffs = world.spec.buffs
+  local marks = 0
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 then
+      local bs = buffs[buf.spec[r]]
+      if bs.marks > 0 and Int.hasBit(tags, bs.consumeTag) then marks = Int.bitOr(marks, bs.marks) end
+    end
+  end
+  return marks
 end
 
 -- The tower blocked or dodged (event on): buffs that spend on it spend a

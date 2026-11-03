@@ -191,6 +191,15 @@ Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
 -- moves another's gate. A family within BOSS_SPREAD times it passes.
 Balance.BOSS_MEDIAN = 1450
 Balance.BOSS_SPREAD = 1.5
+-- The boss-alone tower's health: enough that no boss kills it, so the run
+-- measures the time to kill the boss and, apart, the health the boss took
+-- from it (Balance.margin).
+Balance.BOSS_TOWER_HP = 2000000
+-- The reference margin (Balance.margin): the median of the Shaman's three
+-- families' median margins, fixed as BOSS_MEDIAN is. A family's margin
+-- is read against it, so tower health, Armor and defensive cards count
+-- whatever a class's armour type.
+Balance.BOSS_MARGIN = 1.39
 
 -- The boss-alone wave scale, in bp: the scale of the shared wave that
 -- holds the boss, times TYRANNICAL_BP.
@@ -222,7 +231,7 @@ function Balance.bossContent(content, shared, f)
   c.tree, c.keep = nil, nil
   for _, card in ipairs(c.cards) do card.node = nil end
   c.tower.ultimate = ult
-  c.tower.hp = 2000000
+  c.tower.hp = Balance.BOSS_TOWER_HP
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   c.waves = { { at = 0, scale = Balance.bossScale(shared),
     groups = { { enemy = shared.kinds.BOSS, count = 1, every = 1, delay = 0 } } } }
@@ -291,7 +300,10 @@ end
 
 -- Ticks the boss takes to die on its own against family f of the set
 -- named class (made by bossContent), with the ultimate fired as soon as
--- the boss stands and the auto-placer on; nil if it outlives LIMIT.
+-- the boss stands and the auto-placer on; nil if it outlives LIMIT. Then
+-- the tower's net health lost by the kill (what the boss took through its
+-- Armor, shields, block, dodge and damage taken, less its heals and leech,
+-- with its health costs) and its maximum health in that run.
 function Balance.bossAlone(Sim, class, f, seed, support)
   local w = Sim.newRun({ seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class })
   Balance.bossBuild(Sim, w, f, support)
@@ -304,7 +316,18 @@ function Balance.bossAlone(Sim, class, f, seed, support)
     Sim.drainEvents(w, noop)
   end
   if w.status ~= "won" then return nil end
-  return w.tick
+  local t = w.towerSlot
+  return w.tick, w.ent.maxHp[t] - w.ent.hp[t], w.ent.maxHp[t]
+end
+
+-- The boss-alone margin of a tower of hp health: the time the boss needs
+-- to kill that tower, at the net damage per tick it dealt in the run,
+-- over the time the run took to kill the boss, which is the tower's
+-- maximum health (hp with the run's max health modifiers) over the health
+-- lost. math.huge when the tower lost none.
+function Balance.margin(hp, lost, maxHp)
+  if lost <= 0 then return math.huge end
+  return hp * (maxHp / Balance.BOSS_TOWER_HP) / lost
 end
 
 -- The median of a list of numbers (the lower middle one for an even

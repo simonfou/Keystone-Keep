@@ -309,6 +309,19 @@ local function compileAbility(spec, t)
     -- Stored power: a counter whose points each hit adds as flat damage
     -- after the damage modifiers, emptied by the firing.
     addCounter = refIndex(spec.counterIndex, opt(t, "addCounter", 0, MAX_ID, 0), "counter"),
+    -- What a hit does besides: pull 1 makes a ranged enemy melee; knock
+    -- pushes it that many units away from the tower; atkSlowBp and
+    -- atkSlowTicks slow its attacks (10000: none while it lasts); with
+    -- breakable its stun ends on any damage, with freeze it is a freeze.
+    pull = opt(t, "pull", 0, 1, 0),
+    knock = opt(t, "knock", 0, 140, 0) * SUB,
+    atkSlowBp = opt(t, "atkSlowBp", 0, Defs.BP, 0),
+    atkSlowTicks = opt(t, "atkSlowTicks", 0, 100000, 0),
+    breakable = opt(t, "breakable", 0, 1, 0),
+    freeze = opt(t, "freeze", 0, 1, 0),
+    -- An Area whose inner bound is that ability's radius, as its radius
+    -- modifiers leave it.
+    minRangeOf = refIndex(spec.abilityIndex, opt(t, "minRangeOf", 0, MAX_ID, 0), "ability"),
     gated = 0, areaCrowd = 0,
     selN = 0, selFilter = {}, selScore = {}, selParam = {}, selNomark = {}, selHold = {}, selBuff = {},
     -- The one stage of an Area, a Field or a Buff: the condition its
@@ -331,6 +344,7 @@ local function compileAbility(spec, t)
   local ctl = as.slowTicks
   if as.rootTicks > ctl then ctl = as.rootTicks end
   if as.stunTicks > ctl then ctl = as.stunTicks end
+  if as.atkSlowTicks > ctl then ctl = as.atkSlowTicks end
   if as.controlPerPoint > 0 and ctl == 0 then error("control per point needs control", 0) end
   as.pointStatus = 0
   if as.statusPerPoint > 0 or as.durationPerPoint > 0 or as.controlPerPoint > 0 then as.pointStatus = 1 end
@@ -403,6 +417,30 @@ local function compileAbility(spec, t)
     spec.anyLeech = 1
   end
   if as.addCounter > 0 and not hits then error("stored power needs an ability that hits", 0) end
+  if (as.atkSlowBp > 0) ~= (as.atkSlowTicks > 0) then error("an attack slow needs a strength and a duration", 0) end
+  if (as.breakable == 1 or as.freeze == 1) and as.stunTicks == 0 then
+    error("a breakable stun or a freeze needs a stun", 0)
+  end
+  if as.pull == 1 and as.knock > 0 then error("a pull and a knock pull opposite ways", 0) end
+  if not hits and (as.lockTicks > 0 or as.pull == 1 or as.knock > 0 or as.atkSlowTicks > 0) then
+    error("control needs an ability that hits", 0)
+  end
+  -- An Interrupt locks out the cast it stops; any other act's hit locks
+  -- out its target whether it casts or not.
+  as.silence = 0
+  if act ~= Defs.ACT_INTERRUPT then as.silence = as.lockTicks end
+  as.more = 0
+  if as.silence > 0 or as.pull == 1 or as.knock > 0 or as.atkSlowTicks > 0 then as.more = 1 end
+  as.ctlBits = 0
+  if as.breakable == 1 then as.ctlBits = as.ctlBits + Defs.CTL_BREAKABLE end
+  if as.freeze == 1 then as.ctlBits = as.ctlBits + Defs.CTL_FROZEN end
+  if as.atkSlowTicks > 0 then spec.anyAtkSlow = 1 end
+  if as.breakable == 1 then spec.anyBreak = 1 end
+  if as.atkSlowTicks > 0 or as.ctlBits > 0 then spec.anyCtl = 1 end
+  if as.minRangeOf > 0 then
+    if act ~= Defs.ACT_AREA then error("only an area reads another's radius", 0) end
+    if as.minRange > 0 then error("an area takes one inner bound", 0) end
+  end
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
@@ -630,7 +668,14 @@ local function compileBuff(spec, t)
     shieldRank = refIndex(spec.abilityIndex, opt(t, "shieldRank", 0, MAX_ID, 0), "ability"),
     shieldFill = opt(t, "shieldFill", 1, Defs.BP, Defs.BP),
     store = refIndex(spec.counterIndex, opt(t, "store", 0, MAX_ID, 0), "counter"),
+    -- Marks the abilities that spend its charges count as their targets
+    -- carrying ("treat as frozen").
+    marks = opt(t, "marks", 0, Defs.BITS_MAX, 0),
   }
+  if b.marks > 0 then
+    if b.consumeTag == 0 then error("buff marks need a consume tag", 0) end
+    spec.anyBuffMarks = 1
+  end
   if b.spendOn ~= 0 and b.spendOn ~= Defs.ON_BLOCK and b.spendOn ~= Defs.ON_DODGE then
     error("a buff spends on a block or a dodge", 0)
   end
@@ -1491,6 +1536,16 @@ local function checkRows(spec)
     end
   end
   if gcd > 0 and spec.anyLane == 0 then error("a gcd needs a lane member", 0) end
+  -- An inner bound read from another ability: one with a radius, inside
+  -- this area's.
+  for a = 1, spec.abilityN do
+    local as = spec.abilities[a]
+    if as.minRangeOf > 0 then
+      local of = spec.abilities[as.minRangeOf]
+      if of.radius < 1 then error("an inner bound names an ability with a radius", 0) end
+      if of.radius >= as.radius then error("an area's minRange leaves it no room", 0) end
+    end
+  end
   spec.anyWaveBp = 0
   for c = 1, spec.counterN do
     if spec.counters[c].waveBp < Defs.BP then spec.anyWaveBp = 1 end
@@ -1577,6 +1632,9 @@ function Sim.compile(content)
   -- dodge, ranged hit-taken triggers, health costs and leech.
   spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
   spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
+  -- Control: attack slows, breakable stuns and freezes (with the saved
+  -- columns they need), and marks keep buffs grant.
+  spec.anyCtl, spec.anyAtkSlow, spec.anyBreak, spec.anyBuffMarks = 0, 0, 0, 0
   -- The chance modifiers' tags, checked against the triggers at the end,
   -- and the cap modifiers that raise a cap, checked against the abilities.
   spec.chanceTags, spec.chanceTagN = {}, 0

@@ -27,7 +27,8 @@ mechanics.
    schedule spawns.
 3. Statuses that are due: damage-over-time and pool ticks and expiry,
    then the triggers those ticks queued.
-4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
+4. Enemies: finish or hold a cast; otherwise move, then cast or attack
+   (a disarmed enemy holds its attack, see Control). A
    melee hit on the keep may be dodged or blocked, and runs its hit-taken,
    block or dodge triggers at once, with the break triggers of the
    shields it emptied; a hit from range runs only its ranged hit-taken
@@ -89,7 +90,7 @@ What an ability does when it fires (`act`):
 | --- | --- |
 | Strike | One target from the selector. With a `splash` radius, then every other enemy within it of where the target stood, dead or alive (past `cap`, the nearest ones), at `splashBp` of the hit; area radius modifiers apply to the splash. |
 | Chain | A first target from the selector, then up to `jumps - 1` bounces, each to the nearest enemy not hit yet within `jumpRange` of the last target, `falloff` bp weaker than the hit before (never below 1 once it deals damage). With `jumpCtr`, `jumpsPer` (1 by default) more bounces per point that counter holds as it fires, before the firing spends; 16 hits at most (Arcane Barrage). |
-| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at, that passes its filter and stands at least `minRange` from that centre; past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
+| Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, or (origin Target) of the entity a trigger aimed it at, that passes its filter and stands at least `minRange` from that centre (with `minRangeOf`, the radius of that ability as its radius modifiers leave it); past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
 | Field | Every live enemy that passes its filter, in spawn order. A filtered Field waits while none passes. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
 | Buff | A keep buff, while any enemy is alive. |
@@ -185,7 +186,7 @@ shards in tenths, Arcane Charges.
 | `perPoint` | bp of U added to the ability's power per point spent above `cost` (Execute) |
 | `statusPerPoint` | bp of U added to the power of the ability's damage-over-time status per point spent above `cost` (Rupture) |
 | `durationPerPoint` | ticks added to the base duration of the ability's status per point spent above `cost`, before duration modifiers |
-| `controlPerPoint` | ticks added to each slow, root and stun the ability sets, per point spent above `cost` (Kidney Shot) |
+| `controlPerPoint` | ticks added to each slow, root, stun and attack slow the ability sets, per point spent above `cost`, before duration modifiers (Kidney Shot) |
 | `perUnit` | 1 on a Summon: one `count` per whole `cost` spent |
 | `below` | fires only while the counter holds less than this (a builder that stops at 5) |
 
@@ -355,7 +356,7 @@ names (see [classes.md](classes.md#tags-and-marks)).
 | --- | --- |
 | HELD | rooted or stunned (`rootUntil` or `stunUntil` past the current tick) |
 | STUNNED | stunned |
-| FROZEN | never yet: no step freezes |
+| FROZEN | stunned by a freeze (see Control) |
 | LOW | health at or below `rules.lowHpBp` (2000: 20%) of its maximum; `hp x 10000 <= maxHp x lowHpBp`, below 2^53 at any health |
 | CASTING | casting |
 | MELEE | its attack range is 0 |
@@ -370,8 +371,12 @@ names (see [classes.md](classes.md#tags-and-marks)).
 - A status never carries a shared mark, so a hit with a shared `vsMark`
   spends no charge.
 - Boss rule: none of its own, but a boss is never rooted or stunned, so it
-  is never HELD or STUNNED, and a slow on it is halved, so it keeps
-  WALKING.
+  is never HELD, STUNNED or FROZEN, and a slow on it is halved, so it
+  keeps WALKING.
+- A keep buff's `marks` count as carried by the targets of the abilities
+  that spend its charges (see Keep buffs): for their `vsMark`,
+  `critMark` and the modifiers against a mark, never for a filter, a
+  score or a trigger.
 - WALKING reads movement alone: a boss and an enemy immune to control
   walk too. A root or stun aimed at walkers adds `hold` to its stage.
 
@@ -386,7 +391,12 @@ by its crowd gate.
   while no live enemy passes; an unfiltered one fires while any enemy
   lives.
 - An Area's `minRange` drops the enemies closer than that to its centre,
-  for its hits and its own crowd count alike.
+  for its hits and its own crowd count alike. With `minRangeOf` (an
+  ability with a radius) instead, that bound is the named ability's
+  radius after its own radius modifiers, read as the Area fires: Holy
+  Reach's outer nova starts where Holy Nova's ring ends, widened or not.
+  A bound that a modifier pushes past the Area's own radius leaves it
+  nobody to hit, and it waits.
 - The crowd gates count through the same filter (see Gates).
 - A mine trips only on an enemy that passes its abilities' filter (see
   Allies).
@@ -521,7 +531,10 @@ the first tick it no longer holds. The next phase is this tick's when the
 target has not acted yet (control from an input, a status tick or an
 earlier enemy's hit), else the next tick's (control from abilities and
 delayed actions). The cast lockout of an interrupt and a taunt count the
-same way.
+same way. A hit lands its control once its damage is done, on a target
+that survived it, after its status: slow, root or stun, then its
+lockout, attack slow, and pull or knock, then its taunt. An ability
+of no power still lands them.
 
 - **Slow**: the strongest slow wins; at equal strength the longer one. It
   scales movement speed.
@@ -533,6 +546,67 @@ same way.
   can never be chained forever.
 - A boss is never rooted or stunned, but either one cancels its cast unless
   it comes from an ultimate. A slow on a boss is halved.
+- **Duration**: the duration modifiers that match an ability's tags and
+  school (`M_DURATION`, as for its status) stretch its slow, root, stun
+  and attack slow too, after `controlPerPoint`: never under 1 tick nor
+  over 1,000,000. The lockout and the taunt keep their ticks.
+
+### Lockouts
+
+- An ability's `lockTicks` on any act that hits other than an Interrupt
+  locks its target out of casting for that many of its phases, whether it
+  is casting or not: a cast under way is cancelled (its cast cooldown
+  starts over, a `castStop` event); otherwise the lockout alone, a
+  `control` event of kind 5. A longer lockout already there is kept.
+- An Interrupt keeps its own rule: it aims at a caster and locks out only
+  the cast it stops.
+- Boss rule: an ultimate's lockout (the ultimate tag) leaves a boss alone;
+  any other cancels and locks it as any enemy.
+
+### Attack slows
+
+- An ability's `atkSlowBp` (1 to 10,000) and `atkSlowTicks` slow its
+  target's attacks: each attack it starts while the slow holds waits
+  `cooldown - 1 + cooldown x atkSlowBp / 10000` ticks before the next,
+  rounded down; the cooldown running when the slow lands is kept. Casts
+  are not slowed (see `castSlowBp`).
+- The strongest wins; at equal strength the longer.
+- `atkSlowBp` 10000 disarms: the enemy holds its attack while it lasts
+  and attacks as soon as it ends, once its cooldown is over.
+- Boss rule: halved, so a disarm slows a boss's attacks by 50%.
+- A `control` event of kind 4 with its end.
+
+### Pull and knock
+
+- `pull = 1`: a ranged enemy that survives the hit turns melee: its
+  range becomes 0 and it stops at the tower's contact ring (its radius
+  and the tower's), a `pull` event. A cast under way goes on, and a bolt
+  that is then out of reach fizzles. A melee enemy is left as it is.
+- `knock` (units): the enemy moves that much farther from the tower, at
+  most to the spawn ring: along its ray, or, once it has left its ray,
+  along the line from the tower through it. Its cast is cancelled, the
+  grid goes stale and a `knock` event gives its new distance; it walks
+  back in.
+- An ability takes one of the two.
+- Boss rule: a boss never moves; a pull or a knock only cancels its
+  cast, unless it comes from an ultimate.
+
+### Stun kinds
+
+- An enemy's `ctlBits` holds the kind of its stun, set when a stun
+  takes and cleared by the next stun that takes, or when the enemy acts
+  free of it: 1 breakable, 2 frozen.
+- `breakable = 1` (with `stunTicks`): any damage to the carrier, a hit
+  or a tick from any source, ends the stun. It holds none of its phases
+  from its next one, its immunity runs from there, and a `control` stun
+  event gives that end. The stun's own hit lands before the stun, so it
+  never breaks it.
+- `freeze = 1` (with `stunTicks`): the stun is a freeze, and its target
+  carries the FROZEN mark while it holds. On an elite it holds half its
+  ticks (at least 1).
+- Boss rule: a freeze slows a boss by 25% (2500 bp, not halved) for its
+  ticks instead, the strongest slow winning as ever, and cancels its
+  cast unless it comes from an ultimate.
 
 ## Enemy casts
 
@@ -854,6 +928,12 @@ still to come, else on the next.
 - `stackCap` (1 to 10): applied again while up, the buff refreshes and
   gains a stack, up to the cap; its modifiers count once per stack. The
   buff event's `b` is its stack count.
+- `marks` (with a `consumeTag`): while the buff is up, the hits of the
+  abilities with that tag count their targets as carrying these marks,
+  for their `vsMark`, `critMark` and the modifiers against a mark
+  ("treat as frozen": Fingers of Frost lends Ice Lance the FROZEN mark).
+  The firing reads them before it spends the buff's charge, so the hits
+  of the firing that spends the last charge still have them.
 
 ## Tower defence
 
@@ -1020,7 +1100,7 @@ A modifier is (stat, tag, school, value): it applies to abilities whose tags
 include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range in arena units, range as a share (applied after the arena
-units), area radius, status duration, counter cost (see Costs), trigger chance (see
+units), area radius, status and control duration (see Control), counter cost (see Costs), trigger chance (see
 below). Four stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
 buff's tags), neither with a school, and the tower's max health and Armor
@@ -1106,7 +1186,15 @@ invariants:
   BOSS.
 - Only a Strike, a Chain, an Area, a Field and a Buff read a stage; a
   Buff's one stage needs a `crowdRadius`. An Area's `minRange` is below
-  its radius.
+  its radius. `minRangeOf` sits only on an Area without a `minRange`,
+  and names an ability with a radius below the Area's.
+- Control: `pull` and `breakable` and `freeze` are 0 or 1, `knock` 0 to
+  140 units, `atkSlowBp` 0 to 10,000 and `atkSlowTicks` 0 to 100,000,
+  the two set together. `breakable` and `freeze` need a `stunTicks`; an
+  ability takes a pull or a knock, not both. `lockTicks`, `pull`,
+  `knock` and an attack slow need an act that hits (a Strike, Chain,
+  Area, Field, Interrupt or Totems). A keep buff's `marks` (below 2^30)
+  need its `consumeTag`.
 - A mine's abilities share one area filter.
 - A trigger's `mark` needs an event aimed at an enemy (not a wave start or
   an expiry); its `school` (0 to 7) an event with an ability or a status
@@ -1228,7 +1316,7 @@ invariants:
 - A tick trigger's `tag` is one some status's ticks carry (the periodic
   tag, or the `tags` of a status with a period).
 - `statusPerPoint` needs a damage-over-time status, `durationPerPoint`
-  a status and `controlPerPoint` a slow, root or stun; each needs a cost
+  a status and `controlPerPoint` a slow, root, stun or attack slow; each needs a cost
   with `costMax` above `cost` or `spendAll`, and keeps the status's
   power within 1,000,000 bp, its duration within 1,000,000 ticks and the
   control within 100,000 ticks at the most points.
@@ -1551,7 +1639,9 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | area | source id, ability id | centre | radius |
 | hit | source id, target id (the tower to itself: a health cost) | target position | damage x 2 + crit bit |
 | status | target id, status id | target position | end tick |
-| control | target id, 1 slow / 2 root / 3 stun | target position | end tick |
+| control | target id, 1 slow / 2 root / 3 stun / 4 attack slow / 5 lockout | target position | end tick |
+| pull | enemy id, 0 | enemy position | its new stop distance |
+| knock | enemy id, 0 | its new position | its new distance |
 | death | id, content kind | position | |
 | castStart | caster id, cast kind | caster position | end tick |
 | cast | caster id, target id | caster position | cast kind |
@@ -1569,7 +1659,8 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 
 ## Saved state
 
-A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
+A snapshot writes the header and its loadout, live slots (and the tower's), with their attack
+slow and stun kind only for content whose abilities set them, and with their used status
 entries (their stacks only for content with a stacking status; restore
 gives every used entry 1 otherwise), every ability row, the action lane's open tick and its channel
 target's slot and id (only for content with a lane), the keep buffs
@@ -1606,7 +1697,10 @@ a status with charges holding none or more than it has, a status value
 outside 0 to 2^28, a used entry with stacks outside 1 to its `stackCap`
 or an empty one with any, a keep buff's absorb outside 0 to 2^28 or on
 a buff that is no shield, its stacks outside 1 to its `stackCap`, a
-free buff row holding either, a lane that
+free buff row holding either, an attack slow or a stun kind on
+anything but an enemy, an attack slow outside 0 to 10,000 or ending
+before tick 0, a stun kind outside 0 to 3 or, in a running world, on
+an enemy whose stun ended before the current tick, a lane that
 opens before tick 0 or more than 100,000 ticks ahead, a channel target
 slot outside the live range, a negative channel target id, or a slot
 without an id or an id without a slot, a slot card
@@ -1625,5 +1719,5 @@ In build order, for the Shaman first:
 
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: the board's cast bar (the simulation gives it the `lane`
-   event and `world.laneAt`), ground zones, knockback and pull,
-   reflects on allies' hits, and the frozen mark (`Defs.MARK_FROZEN`).
+   event and `world.laneAt`), ground zones and reflects on allies'
+   hits.

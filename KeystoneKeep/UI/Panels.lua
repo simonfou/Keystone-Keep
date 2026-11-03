@@ -499,6 +499,12 @@ local function onOfferClick(self)
 	Panels.pick(self.kkOffer)
 end
 
+-- A card's note, a line under its face (the race of a racial card), or
+-- nil for a card without one.
+function Panels.cardNote(id)
+	return rawget(ns.L, "CARD_" .. id .. "_NOTE")
+end
+
 local function buildDraft(parent)
 	local p = panel(parent, "draft")
 	p.title = label(p, "GameFontNormalLarge")
@@ -525,6 +531,10 @@ local function buildDraft(parent)
 		b.face:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -4)
 		b.face:SetPoint("RIGHT", b, "RIGHT", -6, 0)
 		b.face:SetJustifyH("LEFT")
+		b.note = label(b, "GameFontDisableSmall")
+		b.note:SetPoint("TOPLEFT", b.face, "BOTTOMLEFT", 0, -1)
+		b.note:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+		b.note:SetJustifyH("LEFT")
 		b:SetScript("OnClick", onOfferClick)
 		p.offers[i] = b
 	end
@@ -566,6 +576,13 @@ local function refreshDraft(p)
 				color = RARITY[card.rarity] or color
 			end
 			b.name:SetTextColor(color[1], color[2], color[3])
+			local note = Panels.cardNote(card.id)
+			if note then
+				b.note:SetText(note)
+				b.note:Show()
+			else
+				b.note:Hide()
+			end
 			b:SetEnabled(not waiting)
 			b:Show()
 			last = b

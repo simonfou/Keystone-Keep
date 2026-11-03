@@ -283,8 +283,8 @@ function T.localeKeys()
   return out, lns.L
 end
 
--- The card text: CARD_<id>, CARD_<id>_FACE and CARD_<id>_TIP, each with
--- the file that sets it.
+-- The card text: CARD_<id>, CARD_<id>_FACE, CARD_<id>_TIP and
+-- CARD_<id>_NOTE, each with the file that sets it.
 function T.cardText()
   local keys, L = T.localeKeys()
   local out = {}
@@ -297,7 +297,7 @@ end
 
 -- The keys file sets (keys as T.localeKeys returns them) that are not the
 -- class's own, sorted: the class's own are CLASS_ and PLACE_<class>, the
--- three card keys of each of its shown cards (neutral cards aside), and
+-- card keys of each of its shown cards (neutral cards aside), and
 -- NODE_<class>_<n>[_FACE] and BRANCH_<class>_<b> for the nodes and
 -- branches of its tree.
 function T.strayLocaleKeys(class, content, keys, file)
@@ -316,7 +316,7 @@ function T.strayLocaleKeys(class, content, keys, file)
   for _, key in ipairs(sortedKeysAny(keys)) do
     if keys[key].file == file then
       local id = tonumber(key:match("^CARD_(%d+)$") or key:match("^CARD_(%d+)_FACE$")
-        or key:match("^CARD_(%d+)_TIP$") or "")
+        or key:match("^CARD_(%d+)_TIP$") or key:match("^CARD_(%d+)_NOTE$") or "")
       local node = tonumber(key:match("^NODE_" .. class .. "_(%d+)$")
         or key:match("^NODE_" .. class .. "_(%d+)_FACE$") or "")
       local branch = tonumber(key:match("^BRANCH_" .. class .. "_(%d+)$") or "")

@@ -194,10 +194,12 @@ local function codec(w, sink)
   ent.orderN = orderN
   for i = 1, orderN do ent.order[i] = count(sink, ent.order[i], top) end
   -- A freed slot holds only zeros, so only live slots and the tower's are
-  -- written. Each written slot is followed by its used status entries:
-  -- spec, end, next tick, value and, only in content with a stacking
-  -- status, stacks (1 on every used entry otherwise).
+  -- written: their fields, the control columns only in content that sets
+  -- them (spec.anyCtl), then their used status entries: spec, end, next
+  -- tick, value and, only in content with a stacking status, stacks (1 on
+  -- every used entry otherwise).
   local fields = World.ENT_FIELDS
+  local ctl, cf = w.spec.anyCtl == 1, World.ENT_CTL_FIELDS
   local st, sf = w.st, World.ST_FIELDS
   local SLOTS = World.STATUS_SLOTS
   local stacked = w.spec.anyStacks == 1
@@ -209,6 +211,12 @@ local function codec(w, sink)
       for f = 1, World.ENT_FIELD_COUNT do
         local arr = ent[fields[f]]
         arr[slot] = sink:int(arr[slot])
+      end
+      if ctl then
+        for f = 1, World.ENT_CTL_FIELD_COUNT do
+          local arr = ent[cf[f]]
+          arr[slot] = sink:int(arr[slot])
+        end
       end
       local base = (slot - 1) * SLOTS
       local used = 0
@@ -508,6 +516,17 @@ function Snapshot.validate(w)
       return "snapshot mine out of range"
     end
     if ent.tgtSlot[slot] < 0 or ent.tgtSlot[slot] > ent.top then return "snapshot target out of range" end
+    -- Attack slows and stun kinds sit on enemies only; an attack slow is
+    -- 0 to 10000, and a stun's kind 0 to 3, held while the stun holds the
+    -- current tick's phase or ends there (it clears when the enemy next
+    -- acts free of it).
+    local slowA, bits = ent.atkSlowBp[slot], ent.ctlBits[slot]
+    if ent.team[slot] ~= World.TEAM_ENEMY then
+      if slowA ~= 0 or ent.atkSlowUntil[slot] ~= 0 or bits ~= 0 then return "snapshot control out of range" end
+    elseif slowA < 0 or slowA > Defs.BP or ent.atkSlowUntil[slot] < 0 or bits < 0 or bits > 3
+      or (bits ~= 0 and w.status == "running" and ent.stunUntil[slot] < w.tick) then
+      return "snapshot control out of range"
+    end
     if ent.lifeEnd[slot] < 0 then return "snapshot life out of range" end
     if ent.maxHp[slot] < 1 or ent.hp[slot] > ent.maxHp[slot] then return "snapshot health out of range" end
     -- Moves and distances stay inside the arena's integer range.

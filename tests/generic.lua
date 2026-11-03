@@ -28,6 +28,8 @@ local check, eq, fail, own = T.check, T.eq, T.fail, T.own
 -- The budgets a class stays within (docs/classes.md).
 local BUDGET = { rows = 64, triggers = 64, modifiers = 128, counters = 8, buffs = 16, cards = 128 }
 local NAME_MAX, FACE_MAX = 18, 42
+-- A card's note, one line under its face.
+local NOTE_MAX = 42
 local ROMAN = { "I", "II", "III", "IV" }
 -- A Rank card's name adds " " and a numeral of up to three letters.
 local RANK_NAME_MAX = NAME_MAX + 4
@@ -391,6 +393,12 @@ local function register(class, options)
         local where = neutral[id] and "Locales/enUS.lua" or file
         local nm, face = has("CARD_" .. id, where), has("CARD_" .. id .. "_FACE", where)
         local tip = keys["CARD_" .. id .. "_TIP"]
+        local note = keys["CARD_" .. id .. "_NOTE"]
+        if note then
+          eq(note.file, where, "CARD_" .. id .. "_NOTE's file")
+          check(#note.text > 0 and #note.text <= NOTE_MAX,
+            ("%.0f: note %q is empty or over %d characters"):format(id, note.text, NOTE_MAX))
+        end
         check(#nm <= NAME_MAX, ("%.0f: name %q is over %d characters"):format(id, nm, NAME_MAX))
         check(#face <= FACE_MAX, ("%.0f: face %q is over %d characters"):format(id, face, FACE_MAX))
         check(face:match("^[%d%+%-]"), ("%.0f: face %q starts with a number or a sign"):format(id, face))

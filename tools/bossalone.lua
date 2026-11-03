@@ -7,7 +7,12 @@
 -- card is taken only when the draft could offer it to the build so far.
 -- Prints each seed's time, the median, and the ratio to the pinned
 -- reference (tests/balance.lua), flagging a family outside its spread.
--- The same arguments print the same numbers.
+-- Then each family's margin: the time the boss would need to kill the
+-- class's real tower (its own health, with the Armor and defences the run
+-- used), at the net damage per tick the tower took in the same runs,
+-- over the time to kill the boss; its median over the seeds, and its
+-- ratio to the Shaman's pinned margin. A margin under 1 means the real
+-- tower falls first. The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds]
 --   class: a class key (default SHAMAN), or all for every class with a
@@ -29,24 +34,33 @@ if #classes == 0 then
 end
 
 local ref = Balance.BOSS_MEDIAN
-io.write(("keystone %d, boss wave scale %d bp, reference %d ticks (%.1f s), spread x%.1f\n")
-  :format(Balance.BOSS_KEYSTONE, Balance.bossScale(Content.shared), ref, ref / 20, Balance.BOSS_SPREAD))
+io.write(("keystone %d, boss wave scale %d bp, reference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")
+  :format(Balance.BOSS_KEYSTONE, Balance.bossScale(Content.shared), ref, ref / 20, Balance.BOSS_SPREAD,
+    Balance.BOSS_MARGIN))
 for _, class in ipairs(classes) do
   local file = T.classFile(class)
   if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it lists the support cards", 0) end
   local options = file.options or {}
   local names = options.families or {}
   local medians = {}
-  io.write(("\n%s\n"):format(class))
+  local hp = Content.sets[class].tower.hp
+  local marginLines = {}
+  io.write(("\n%s, tower %d health, Armor %d\n"):format(class, hp, Content.sets[class].tower.armor or 0))
   for f = 1, 3 do
     local set = class .. "_BOSS" .. f
     Content.sets[set] = Balance.bossContent(Content.sets[class], Content.shared, f)
     local times = {}
     local cells = {}
+    local margins = {}
     for i = 1, seedN do
-      times[i] = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
+      local lost, maxHp
+      times[i], lost, maxHp = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
       cells[i] = times[i] and ("%6d"):format(times[i]) or "     -"
+      if times[i] then margins[i] = Balance.margin(hp, lost, maxHp) end
     end
+    local mm = Balance.median(margins, seedN)
+    marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
+      mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
     local m = Balance.median(times, seedN)
     medians[f] = m
     local ratio, flag = "", ""
@@ -61,4 +75,5 @@ for _, class in ipairs(classes) do
   end
   local m = Balance.median(medians, 3)
   io.write(("  median of the families: %s ticks\n"):format(m and ("%d"):format(m) or "-"))
+  for f = 1, 3 do io.write(marginLines[f] .. "\n") end
 end

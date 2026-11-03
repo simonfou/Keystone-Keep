@@ -78,6 +78,13 @@ World.ENT_FIELDS = {
   "tgtSlot", "tgtId", "tgtEnd", "seek", "wait",
 }
 World.ENT_FIELD_COUNT = 36
+-- Control columns written only for content whose abilities slow attacks
+-- or stun with a kind (spec.anyCtl), after the fields above:
+--   atkSlowBp/atkSlowUntil: the attack slow (atkSlowBp 10000: disarmed)
+--   ctlBits: the kind of the enemy's stun, sums of Defs.CTL_*; cleared
+--   when the enemy next acts unstunned
+World.ENT_CTL_FIELDS = { "atkSlowBp", "atkSlowUntil", "ctlBits" }
+World.ENT_CTL_FIELD_COUNT = 3
 
 -- Status slots: entity slot s owns entries (s - 1) * STATUS_SLOTS + 1 ..
 -- s * STATUS_SLOTS. spec 0 is an empty entry. value is the damage per
@@ -113,6 +120,7 @@ function World.alloc(spec, header)
   }
   local fields = World.ENT_FIELDS
   for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]] = filled(MAX, 0) end
+  for f = 1, World.ENT_CTL_FIELD_COUNT do ent[World.ENT_CTL_FIELDS[f]] = filled(MAX, 0) end
   local st = {}
   for f = 1, World.ST_FIELD_COUNT do st[World.ST_FIELDS[f]] = filled(MAX * World.STATUS_SLOTS, 0) end
   local abl = { n = 0 }
@@ -286,12 +294,16 @@ function World.newCache(spec)
     -- stacks: the stacks its status gains; stPower, stTicks: what the
     -- points spent add to that status's power and duration; extra: 1 when
     -- a hit reads any of these; leech: the bp of the health its hits
-    -- remove that heals the tower; flat: the stored power each hit adds.
+    -- remove that heals the tower; flat: the stored power each hit adds;
+    -- ctlBits: the kind of its stun; more: 1 when a hit also locks out
+    -- casts (lockTicks), slows attacks or displaces; marks: the marks its
+    -- keep buffs grant it.
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, flat = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
       status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
+      ctlBits = 0, more = 0, lockTicks = 0, atkSlowBp = 0, atkSlowTicks = 0, pull = 0, knock = 0, marks = 0,
       critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0, leech = 0,
       mmN = 0, mmStat = filled(World.MARK_MOD_MAX, 0), mmMark = filled(World.MARK_MOD_MAX, 0),
       mmEach = filled(World.MARK_MOD_MAX, 0), mmValue = filled(World.MARK_MOD_MAX, 0),
@@ -485,6 +497,7 @@ local function clearSlot(world, slot)
   local ent, st = world.ent, world.st
   local fields = World.ENT_FIELDS
   for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]][slot] = 0 end
+  for f = 1, World.ENT_CTL_FIELD_COUNT do ent[World.ENT_CTL_FIELDS[f]][slot] = 0 end
   local SLOTS = World.STATUS_SLOTS
   local base = (slot - 1) * SLOTS
   local sf = World.ST_FIELDS

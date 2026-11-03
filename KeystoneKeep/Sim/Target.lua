@@ -23,6 +23,7 @@ local S_NEAREST, S_HPMAX, S_FARTHEST, S_HPMIN = Defs.S_NEAREST, Defs.S_HPMAX, De
 local S_HPLOW, S_RANDOM, S_DENSE = Defs.S_HPLOW, Defs.S_RANDOM, Defs.S_DENSE
 local MARK_LOCAL_MAX = Defs.MARK_LOCAL_MAX
 local MARK_HELD, MARK_STUNNED, MARK_LOW = Defs.MARK_HELD, Defs.MARK_STUNNED, Defs.MARK_LOW
+local MARK_FROZEN, CTL_FROZEN = Defs.MARK_FROZEN, Defs.CTL_FROZEN
 local MARK_CASTING, MARK_MELEE, MARK_BOSS, MARK_WALKING = Defs.MARK_CASTING, Defs.MARK_MELEE, Defs.MARK_BOSS, Defs.MARK_WALKING
 local FLAG_BOSS = Defs.FLAG_BOSS
 -- Health shares compare in 1/2^20 of the maximum: below 2^53 for any
@@ -64,12 +65,13 @@ local function walking(world, s, tick)
 end
 
 -- Whether enemy slot s carries the shared mark bit: its state now, or the
--- marks its spec was compiled with (creature type, a cast). FROZEN is in
--- no spec and no state reads it, so no enemy carries it.
+-- marks its spec was compiled with (creature type, a cast). FROZEN: a
+-- stun that is a freeze.
 local function sharedMark(world, s, bit)
   local ent, tick = world.ent, world.tick
   if bit == MARK_HELD then return ent.rootUntil[s] > tick or ent.stunUntil[s] > tick end
   if bit == MARK_STUNNED then return ent.stunUntil[s] > tick end
+  if bit == MARK_FROZEN then return ent.stunUntil[s] > tick and hasBit(ent.ctlBits[s], CTL_FROZEN) end
   if bit == MARK_LOW then return ent.hp[s] * BP <= ent.maxHp[s] * world.spec.lowHpBp end
   if bit == MARK_CASTING then return ent.castEnd[s] > 0 end
   if bit == MARK_MELEE then return ent.range[s] == 0 end

@@ -3931,7 +3931,7 @@ test("content: the Shaman compiles and every card has its name and face", functi
   local neutral = {}
   for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
   for k, t in pairs(text) do
-    check(t.part == "" or t.part == "_FACE" or t.part == "_TIP", k .. " is not a card key")
+    check(t.part == "" or t.part == "_FACE" or t.part == "_TIP" or t.part == "_NOTE", k .. " is not a card key")
     if t.file == "Locales/enUS_Shaman.lua" then
       check(ids[t.id] and not neutral[t.id], k .. " names no Shaman card")
     end
@@ -4638,8 +4638,26 @@ test("classes: a class's locale file sets only its cards', nodes' and branches' 
     .. " CARD_403_NAME CARD_99999 NODE_SHAMAN_17 NODE_SHAMAN_99 NODE_SHAMAN_99_FACE NODE_WARRIOR_1", "the strays")
 end)
 
+test("strings: a card's note shows under its face, and only the class's own cards take one", function()
+  local L = setmetatable({ CARD_7_NOTE = "Racial: Night Elf" }, { __index = function(_, key) return key end })
+  local uns = { L = L }
+  assert(loadfile(root .. "/KeystoneKeep/UI/Panels.lua"))(Loader.ADDON, uns)
+  eq(uns.Panels.cardNote(7), "Racial: Night Elf", "a card with a note")
+  check(uns.Panels.cardNote(8) == nil, "a card without one shows nothing extra")
+  local keys = T.localeKeys()
+  local file = "Locales/enUS_Shaman.lua"
+  local copy = {}
+  for k, v in pairs(keys) do copy[k] = v end
+  local own = Sim.compile(ns.Content.shaman).cards[1].id
+  copy["CARD_" .. own .. "_NOTE"] = { text = "x", file = file }
+  copy.CARD_99999_NOTE = { text = "x", file = file }
+  eq(table.concat(T.strayLocaleKeys("SHAMAN", ns.Content.shaman, copy, file), " "), "CARD_99999_NOTE",
+    "a note on the class's own card is no stray; one on a card it lacks is")
+end)
+
 test("classes: addVisuals adds a set's looks and refuses a key that has one", function()
-  -- A fresh load, so the shared tables of this run stay untouched.
+  -- A fresh load, so the shared tables of this run stay untouched. The
+  -- keys lie past every class's id block, so no class look can hold them.
   local fresh = Loader.load(root)
   local Content = fresh.Content
   local function count(t)
@@ -4650,21 +4668,21 @@ test("classes: addVisuals adds a set's looks and refuses a key that has one", fu
   for _, kind in ipairs({ 1, 2, 3, 4, 20, 28, 30, 40, 46, 49 }) do check(Content.visual[kind], "kind " .. kind) end
   check(Content.areaVisual[4] and Content.areaVisual[36], "the Shaman's area looks")
   local kinds, areas = count(Content.visual), count(Content.areaVisual)
-  Content.addVisuals("WARRIOR", { [1800] = { r = 1, g = 2, b = 3, size = 2 } }, { [1001] = { r = 4, g = 5, b = 6 } })
-  eq(Content.visual[1800].r, 1, "a new kind")
-  eq(Content.areaVisual[1001].b, 6, "a new area")
+  Content.addVisuals("WARRIOR", { [10800] = { r = 1, g = 2, b = 3, size = 2 } }, { [10001] = { r = 4, g = 5, b = 6 } })
+  eq(Content.visual[10800].r, 1, "a new kind")
+  eq(Content.areaVisual[10001].b, 6, "a new area")
   Content.addVisuals("WARRIOR", nil, nil)
   local function refused(visuals, areas2, text)
     local ok, err = pcall(Content.addVisuals, "WARRIOR", visuals, areas2)
     check(not ok, "accepted: " .. text)
     check(tostring(err):find(text, 1, true), "message: " .. tostring(err))
   end
-  refused({ [1801] = { size = 1 }, [20] = { size = 1 } }, nil, "WARRIOR: kind 20 already has a look")
-  refused({ [1801] = { size = 1 }, [1800] = { size = 1 } }, nil, "WARRIOR: kind 1800 already has a look")
-  refused(nil, { [1002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
+  refused({ [10801] = { size = 1 }, [20] = { size = 1 } }, nil, "WARRIOR: kind 20 already has a look")
+  refused({ [10801] = { size = 1 }, [10800] = { size = 1 } }, nil, "WARRIOR: kind 10800 already has a look")
+  refused(nil, { [10002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
   refused({ [46] = { size = 1 } }, nil, "kind 46")
-  refused({ [1801] = { size = 1 } }, { [1002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
-  check(Content.visual[1801] == nil and Content.areaVisual[1002] == nil, "nothing added from a refused call")
+  refused({ [10801] = { size = 1 } }, { [10002] = { r = 1 }, [4] = { r = 1 } }, "WARRIOR: ability 4 already has a look")
+  check(Content.visual[10801] == nil and Content.areaVisual[10002] == nil, "nothing added from a refused call")
   eq(count(Content.visual), kinds + 1, "kinds")
   eq(count(Content.areaVisual), areas + 1, "areas")
 end)
@@ -5302,22 +5320,61 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   eq(x.card.picks[spec.cardIndex[8075]], 1, "the card that brings it")
   eq(Sim.Draft.rank(w, spec.cardIndex[17364]), 4, "Stormstrike at rank IV")
   eq(Sim.Draft.rank(w, spec.cardIndex[403]), 4, "the base attack at rank IV")
-  local medians = {}
+  local medians, margins = {}, {}
   for f = 1, 3 do
-    local times = {}
+    local times, ms = {}, {}
     for i, seed in ipairs(Balance.BOSS_SEEDS) do
-      times[i] = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
+      local lost, maxHp
+      times[i], lost, maxHp = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
       check(times[i], "family " .. f .. " kills the boss, seed " .. seed)
+      check(lost > 0 and maxHp == Balance.BOSS_TOWER_HP, "the boss hurts the tower, seed " .. seed)
+      ms[i] = Balance.margin(ns.Content.shaman.tower.hp, lost, maxHp)
     end
     medians[f] = Balance.median(times, #Balance.BOSS_SEEDS)
-    io.write(("     family %d: %s, median %d ticks\n"):format(f, table.concat(times, " "), medians[f]))
+    margins[f] = Balance.median(ms, #Balance.BOSS_SEEDS)
+    io.write(("     family %d: %s, median %d ticks, margin %.2f\n"):format(f, table.concat(times, " "), medians[f],
+      margins[f]))
   end
+  eq(math.floor(Balance.median(margins, 3) * 100 + 0.5), math.floor(Balance.BOSS_MARGIN * 100 + 0.5),
+    "the pinned reference margin")
   eq(Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support), Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support),
     "the same run twice")
   eq(Balance.median(medians, 3), Balance.BOSS_MEDIAN, "the pinned reference")
   eq(Balance.median({ 3, 1, 2 }, 3), 2, "median of three")
   eq(Balance.median({ 4, 1, 3, 2 }, 4), 2, "the lower middle of four")
   check(Balance.median({ 1, nil, 3 }, 3) == nil, "no median with a missing time")
+end)
+
+test("balance: the boss-alone margin is the real tower's health over the health the kill cost it", function()
+  local Balance = T.Balance
+  -- The fixture against a lone boss that hits the tower in melee.
+  local BOSS = 9
+  local function fixtureBoss(hp, armor)
+    local c = deepCopy(ns.Content.fixture)
+    c.cards = {}
+    c.tower.hp, c.tower.armor = hp, armor
+    c.enemies[#c.enemies + 1] = { kind = BOSS, hp = 4000, armor = 0, radius = 4, speed = 200, damage = 40,
+      cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+    local shared = { kinds = { BOSS = BOSS }, waves = { { scale = 10000, groups = { { enemy = BOSS } } } } }
+    return Balance.bossContent(c, shared, 1)
+  end
+  local function measure(hp, armor)
+    ns.Content.sets.FX_MARGIN = fixtureBoss(hp, armor)
+    local ticks, lost, maxHp = Balance.bossAlone(Sim, "FX_MARGIN", 1, 101)
+    ns.Content.sets.FX_MARGIN = nil
+    check(ticks and lost > 0, "the boss dies and hurts the tower")
+    return Balance.margin(hp, lost, maxHp), ticks, lost, maxHp
+  end
+  local m, ticks, lost, maxHp = measure(800, 40)
+  eq(maxHp, Balance.BOSS_TOWER_HP, "the run's tower does not fall")
+  eq(m, 800 / lost, "the real health over the health lost")
+  local m2, ticks2, lost2 = measure(1600, 40)
+  eq(ticks2 .. " " .. lost2, ticks .. " " .. lost, "the same run: health alone changes nothing in it")
+  eq(m2, 2 * m, "a tower twice as tough with the same damage has twice the margin")
+  local m3, _, lost3 = measure(800, 200)
+  check(lost3 < lost and m3 > m, ("more Armor, less health lost and a wider margin: %d < %d"):format(lost3, lost))
+  eq(Balance.margin(800, 0, Balance.BOSS_TOWER_HP), math.huge, "no health lost")
+  eq(Balance.margin(800, 400, 2 * Balance.BOSS_TOWER_HP), 4, "max health modifiers scale the real tower too")
 end)
 
 ---------------------------------------------------------------------------

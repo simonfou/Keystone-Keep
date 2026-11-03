@@ -19,7 +19,9 @@ local addonName, ns = ...
 --
 -- A weakened enemy's attacks and bolts deal less (its strongest weakenBp
 -- status), and a cast slowed when it starts takes longer (its strongest
--- castSlowBp status).
+-- castSlowBp status). An attack slow lengthens the cooldown an attack
+-- starts by its share; at 10000 (disarmed) the enemy holds its attack.
+-- The kind of a stun clears once the enemy acts free of it.
 --
 -- A melee hit on the tower may be dodged (no damage) or blocked (blockBp
 -- of it lands): one PROC draw in spawn order, only when the outcome is
@@ -195,6 +197,10 @@ function Enemy.act(world)
   local weaken = world.spec.anyWeaken == 1
   local avoid = world.spec.anyAvoid == 1
   local ranged = world.spec.anyRanged == 1
+  local ctl = world.spec.anyCtl == 1
+  local atkSlow = world.spec.anyAtkSlow == 1
+  local ctlBits, atkSlowBp, atkSlowUntil = ent.ctlBits, ent.atkSlowBp, ent.atkSlowUntil
+  local BP = Defs.BP
   local trq = world.cache.trq
   local t = world.towerSlot
   local tx, ty = ex[t], ey[t]
@@ -203,6 +209,7 @@ function Enemy.act(world)
     if alive[slot] and team[slot] == World.TEAM_ENEMY then
       acted[slot] = phase
       if stunUntil[slot] <= tick then
+        if ctl and ctlBits[slot] ~= 0 then ctlBits[slot] = 0 end
         local tg, stopD = t, stop[slot]
         if seek[slot] == 1 then
           local src = tgtSlot[slot]
@@ -245,14 +252,17 @@ function Enemy.act(world)
                 World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
               else
                 local c = cd[slot]
+                local slowA = 0
+                if atkSlow and atkSlowUntil[slot] > tick then slowA = atkSlowBp[slot] end
                 if c > 0 then
                   cd[slot] = c - 1
-                else
+                elseif slowA < BP then
                   local melee = ent.range[slot] == 0
                   if not melee then
                     World.pushEvent(world, "shot", ent.id[slot], ent.id[tg], ex[slot], ey[slot], 0)
                   end
                   cd[slot] = ent.cooldown[slot] - 1
+                  if slowA > 0 then cd[slot] = cd[slot] + bp(ent.cooldown[slot], slowA) end
                   local dmg = ent.damage[slot]
                   if weaken then dmg = weakened(world, slot, dmg) end
                   local how = 0

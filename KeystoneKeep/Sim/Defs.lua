@@ -181,7 +181,7 @@ Defs.MARK_LOCAL_MAX = 262143
 -- Bits 2^18 .. 2^29 are shared marks: the engine reads them from an
 -- enemy's state or its spec (Target.hasMark), never from a status, so no
 -- status carries them and no hit spends them. HELD: rooted or stunned.
--- FROZEN: no enemy carries it yet. LOW: health at or below rules.lowHpBp
+-- FROZEN: stunned by a freeze. LOW: health at or below rules.lowHpBp
 -- of its maximum. MELEE: an attack range of 0. WALKING: on the move, not
 -- held, casting or slowed to a stop. CASTER: its spec has a cast. UNHOLY:
 -- Undead or Demon.
@@ -270,6 +270,13 @@ Defs.DODGE_MAX = 7500
 Defs.CC_IMMUNE_TICKS = 40
 Defs.BOSS_TAUNT_TICKS = 60
 Defs.BOSS_SLOW_SCALE = 5000
+-- What a freeze does to a boss instead: a slow of this strength for its
+-- stun's ticks.
+Defs.FREEZE_BOSS_SLOW = 2500
+-- The kind of the stun an enemy is under (its ctlBits): one that any
+-- damage ends, a freeze.
+Defs.CTL_BREAKABLE = 1
+Defs.CTL_FROZEN = 2
 -- Screen-wide and ultimate hits on a boss, and a boss's share of the boost
 -- of an ultimate buff.
 Defs.BOSS_FIELD_SCALE = 2500

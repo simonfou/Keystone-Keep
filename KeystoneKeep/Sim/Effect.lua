@@ -21,6 +21,10 @@ local addonName, ns = ...
 -- A hit on the tower takes its damage taken modifiers before Armor, then
 -- its shields absorb what they can (Buff.absorb). A keep hit or tick with
 -- leech heals the tower a share of the health it removed.
+--
+-- Control (applyControl and the rest of a hit's control) holds enemy
+-- phases. A breakable stun ends on any damage its carrier takes; a
+-- freeze holds an elite half as long and only slows a boss.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -40,6 +44,7 @@ Sim.Effect = Effect
 
 local BP = Defs.BP
 local CAP = Defs.DAMAGE_CAP
+local CTL_BREAKABLE, CTL_FROZEN = Defs.CTL_BREAKABLE, Defs.CTL_FROZEN
 local MARK_LOCAL_MAX = Defs.MARK_LOCAL_MAX
 local M_DAMAGE = Defs.M_DAMAGE
 local TAKEN_TICKS = Defs.TAKEN_TICKS
@@ -72,6 +77,7 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   World.pushEvent(world, "hit", ent.id[src], ent.id[tgt], tx, ty, taken * 2 + crit)
   if hp > 0 then
     ent.hp[tgt] = hp
+    if world.spec.anyBreak == 1 and hasBit(ent.ctlBits[tgt], CTL_BREAKABLE) then Effect.breakStun(world, tgt) end
     return false, taken
   end
   ent.hp[tgt] = 0
@@ -303,6 +309,16 @@ local function share(boosted, plain)
   return plain + bp(boosted - plain, Defs.BOSS_ULT_SHARE)
 end
 
+-- Control ticks with duration modifiers d (bp): never below 1 tick and
+-- never past Defs.MAX_TICKS; none stays none.
+local function stretched(ticks, d)
+  if ticks <= 0 then return ticks end
+  local v = bp(ticks, BP + d)
+  if v < 1 then return 1 end
+  if v > Defs.MAX_TICKS then return Defs.MAX_TICKS end
+  return v
+end
+
 -- Fills the hit context for ability row r. power scales the ability's own
 -- power (10000: as written; an echo at half damage passes 5000). A cost
 -- with perPoint adds that much to the ability's power per point the
@@ -372,6 +388,13 @@ function Effect.prepare(world, r, power)
   ctx.consume = as.consume
   ctx.stacks = as.stacks
   ctx.critMark = as.critMark
+  ctx.ctlBits = as.ctlBits
+  local more = as.more
+  ctx.more = more
+  if more == 1 then
+    ctx.lockTicks, ctx.pull, ctx.knock = as.silence, as.pull, as.knock
+    ctx.atkSlowBp, ctx.atkSlowTicks = as.atkSlowBp, as.atkSlowTicks
+  end
   ctx.stPower, ctx.stTicks = 0, 0
   if as.pointStatus == 1 then
     -- What the points spent above the cost add to the status and control.
@@ -382,6 +405,15 @@ function Effect.prepare(world, r, power)
     if ctx.slowTicks > 0 then ctx.slowTicks = ctx.slowTicks + ctl end
     if ctx.rootTicks > 0 then ctx.rootTicks = ctx.rootTicks + ctl end
     if ctx.stunTicks > 0 then ctx.stunTicks = ctx.stunTicks + ctl end
+    if more == 1 and ctx.atkSlowTicks > 0 then ctx.atkSlowTicks = ctx.atkSlowTicks + ctl end
+  end
+  -- Duration modifiers stretch control as they stretch statuses.
+  local d = ctx.durationBp
+  if d ~= 0 then
+    ctx.slowTicks = stretched(ctx.slowTicks, d)
+    ctx.rootTicks = stretched(ctx.rootTicks, d)
+    ctx.stunTicks = stretched(ctx.stunTicks, d)
+    if more == 1 then ctx.atkSlowTicks = stretched(ctx.atkSlowTicks, d) end
   end
   ctx.pen = 0
   if spec.anyPen == 1 then ctx.pen = Mods.sum(world, Defs.M_ARMOR_PEN, tags, school) + as.pierceBp end
@@ -404,17 +436,21 @@ function Effect.prepare(world, r, power)
     local v = as.leechBp + Mods.sum(world, Defs.M_LEECH, tags, school)
     if v > 0 then ctx.leech = v end
   end
+  ctx.marks = 0
+  if spec.anyBuffMarks == 1 then ctx.marks = Buff.marksFor(world, tags) end
   -- Whether a hit reads more than the plain pipeline.
   ctx.extra = 0
-  if n > 0 or ctx.critMark > 0 or spec.anyPen == 1 or spec.anyTaken == 1 then ctx.extra = 1 end
+  if n > 0 or ctx.critMark > 0 or spec.anyPen == 1 or spec.anyTaken == 1 or ctx.marks > 0 then ctx.extra = 1 end
   return ctx
 end
 
 -- Adds the bonuses of the marked-target modifiers to a hit on tgt: amp
 -- (damage bp) and chance (crit bp). A modifier with each counts once per
 -- entry carrying its class-local mark (with perStack, once per stack of
--- those entries), at most each times; a shared mark counts once.
+-- those entries), at most each times; a shared mark counts once, and so
+-- does a mark a keep buff grants the hit (ctx.marks).
 local function markBonus(world, ctx, tgt, amp, chance)
+  local granted = ctx.marks
   for i = 1, ctx.mmN do
     local m, each = ctx.mmMark[i], ctx.mmEach[i]
     local n = 0
@@ -426,6 +462,7 @@ local function markBonus(world, ctx, tgt, amp, chance)
     elseif Target.hasMark(world, tgt, m) then
       n = 1
     end
+    if n == 0 and granted > 0 and hasBit(granted, m) then n = 1 end
     if n > 0 then
       if ctx.mmStat[i] == M_DAMAGE then
         amp = amp + ctx.mmValue[i] * n
@@ -481,7 +518,10 @@ local function hit(world, ctx, tgt)
   end
   local amp = 0
   local vsMark = ctx.vsMark
-  local marked = vsMark > 0 and Target.hasMark(world, tgt, vsMark)
+  local marked = false
+  if vsMark > 0 then
+    marked = (ctx.marks > 0 and hasBit(ctx.marks, vsMark)) or Target.hasMark(world, tgt, vsMark)
+  end
   if marked then amp = amp + ctx.vsBp end
   if flags > 0 and vsElite ~= 0 then amp = amp + vsElite end
   local extra = ctx.extra == 1
@@ -490,7 +530,10 @@ local function hit(world, ctx, tgt)
     if ctx.mmN > 0 then amp, critChance = markBonus(world, ctx, tgt, amp, critChance) end
     if spec.anyTaken == 1 then amp = amp + Effect.taken(world, tgt, ctx.school, ctx.tags, TAKEN_TICKS) end
     -- A sure crit draws nothing.
-    if ctx.critMark > 0 and Target.hasMark(world, tgt, ctx.critMark) then critChance = BP end
+    local cm = ctx.critMark
+    if cm > 0 and ((ctx.marks > 0 and hasBit(ctx.marks, cm)) or Target.hasMark(world, tgt, cm)) then
+      critChance = BP
+    end
   end
   if amp ~= 0 then amount = capped(bp(amount, BP + amp)) end
   local crit = 0
@@ -625,45 +668,64 @@ function Effect.interruptCast(world, s, lockTicks)
   return true
 end
 
-local CTL_SLOW, CTL_ROOT, CTL_STUN = 1, 2, 3
+local CTL_SLOW, CTL_ROOT, CTL_STUN, CTL_ATTACK, CTL_LOCK = 1, 2, 3, 4, 5
 Effect.CTL_SLOW, Effect.CTL_ROOT, Effect.CTL_STUN = CTL_SLOW, CTL_ROOT, CTL_STUN
+Effect.CTL_ATTACK, Effect.CTL_LOCK = CTL_ATTACK, CTL_LOCK
+
+-- A movement slow of slowBp on tgt until untilT: the strongest wins, at
+-- equal strength the longer.
+local function slowTo(world, tgt, slowBp, untilT, nextT)
+  local ent = world.ent
+  local cur = ent.slowBp[tgt]
+  if ent.slowUntil[tgt] <= nextT or slowBp > cur or (slowBp == cur and untilT > ent.slowUntil[tgt]) then
+    ent.slowBp[tgt] = slowBp
+    ent.slowUntil[tgt] = untilT
+    World.pushEvent(world, "control", ent.id[tgt], CTL_SLOW, ent.x[tgt], ent.y[tgt], untilT)
+  end
+end
 
 -- Control holds enemy phases: N ticks of it hold the target's next N
 -- phases (from this tick's if it has not acted yet), and its end tick
--- (slowUntil, rootUntil, stunUntil, immuneUntil, lockUntil) is the first
--- phase it no longer holds.
+-- (slowUntil, rootUntil, stunUntil, immuneUntil, lockUntil, atkSlowUntil)
+-- is the first phase it no longer holds.
 -- A root or stun takes only on an enemy that is neither held nor immune;
 -- when it ends, the enemy is immune to both for CC_IMMUNE_TICKS. A stun
 -- cancels a cast. A boss is never rooted or stunned, but either one still
 -- cancels its cast unless it comes from an ultimate (tags), and slows on a
 -- boss are halved.
-function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags)
+-- bits (Defs.CTL_*, 0 when nil) is the stun's kind, kept on the enemy
+-- while it lasts: a breakable stun ends on any damage (Effect.breakStun),
+-- and a freeze holds an elite for half its ticks (at least 1) and, on a
+-- boss, slows it by FREEZE_BOSS_SLOW for its ticks instead.
+function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks, tags, bits)
   local ent = world.ent
   local nextT = nextPhase(world, tgt)
-  local boss = hasBit(ent.flags[tgt], Defs.FLAG_BOSS)
-  local id, x, y = ent.id[tgt], ent.x[tgt], ent.y[tgt]
+  local flags = ent.flags[tgt]
+  local boss = hasBit(flags, Defs.FLAG_BOSS)
   if slowTicks > 0 and slowBp > 0 then
     if boss then slowBp = bp(slowBp, Defs.BOSS_SLOW_SCALE) end
-    local untilT = nextT + slowTicks
-    local active = ent.slowUntil[tgt] > nextT
-    local cur = ent.slowBp[tgt]
-    if not active or slowBp > cur or (slowBp == cur and untilT > ent.slowUntil[tgt]) then
-      ent.slowBp[tgt] = slowBp
-      ent.slowUntil[tgt] = untilT
-      World.pushEvent(world, "control", id, CTL_SLOW, x, y, untilT)
-    end
+    slowTo(world, tgt, slowBp, nextT + slowTicks, nextT)
   end
   if rootTicks <= 0 and stunTicks <= 0 then return end
+  bits = bits or 0
+  local frozen = stunTicks > 0 and hasBit(bits, CTL_FROZEN)
   if boss then
+    if frozen then slowTo(world, tgt, Defs.FREEZE_BOSS_SLOW, nextT + stunTicks, nextT) end
     if not hasBit(tags, Defs.TAG_ULT) then Effect.interruptCast(world, tgt, 0) end
     return
   end
   if ent.immuneUntil[tgt] > nextT or ent.rootUntil[tgt] > nextT or ent.stunUntil[tgt] > nextT then return end
+  local id, x, y = ent.id[tgt], ent.x[tgt], ent.y[tgt]
   if stunTicks > 0 then
+    if frozen and hasBit(flags, Defs.FLAG_ELITE) then
+      stunTicks = floorDiv(stunTicks, 2)
+      if stunTicks < 1 then stunTicks = 1 end
+    end
     Effect.interruptCast(world, tgt, 0)
     local untilT = nextT + stunTicks
     ent.stunUntil[tgt] = untilT
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
+    if world.spec.anyCtl == 1 then ent.ctlBits[tgt] = bits end
     World.pushEvent(world, "control", id, CTL_STUN, x, y, untilT)
   else
     local untilT = nextT + rootTicks
@@ -671,6 +733,95 @@ function Effect.applyControl(world, tgt, slowBp, slowTicks, rootTicks, stunTicks
     ent.immuneUntil[tgt] = untilT + Defs.CC_IMMUNE_TICKS
     World.pushEvent(world, "control", id, CTL_ROOT, x, y, untilT)
   end
+end
+
+-- Damage ended the breakable stun of enemy s: the stun holds none of its
+-- phases from its next one, its immunity follows from there, and its kind
+-- clears. A stun already over only clears its kind.
+function Effect.breakStun(world, s)
+  local ent = world.ent
+  ent.ctlBits[s] = 0
+  local nextT = nextPhase(world, s)
+  if ent.stunUntil[s] <= nextT then return end
+  ent.stunUntil[s] = nextT
+  ent.immuneUntil[s] = nextT + Defs.CC_IMMUNE_TICKS
+  World.pushEvent(world, "control", ent.id[s], CTL_STUN, ent.x[s], ent.y[s], nextT)
+end
+
+-- Enemy tgt's attacks slowed by slowBp (halved on a boss) for ticks of
+-- its phases: the strongest wins, at equal strength the longer. At
+-- 10000 it makes no attack while it lasts.
+function Effect.applyAtkSlow(world, tgt, slowBp, ticks)
+  local ent = world.ent
+  if hasBit(ent.flags[tgt], Defs.FLAG_BOSS) then slowBp = bp(slowBp, Defs.BOSS_SLOW_SCALE) end
+  local nextT = nextPhase(world, tgt)
+  local untilT = nextT + ticks
+  local cur = ent.atkSlowBp[tgt]
+  if ent.atkSlowUntil[tgt] <= nextT or slowBp > cur or (slowBp == cur and untilT > ent.atkSlowUntil[tgt]) then
+    ent.atkSlowBp[tgt] = slowBp
+    ent.atkSlowUntil[tgt] = untilT
+    World.pushEvent(world, "control", ent.id[tgt], CTL_ATTACK, ent.x[tgt], ent.y[tgt], untilT)
+  end
+end
+
+-- A hit with a lockout on enemy s: its cast, if any, is cancelled, and it
+-- cannot start another for lockTicks of its phases, casting or not. An
+-- ultimate's (tags) leaves a boss alone.
+function Effect.silence(world, s, lockTicks, tags)
+  local ent = world.ent
+  if hasBit(tags, Defs.TAG_ULT) and hasBit(ent.flags[s], Defs.FLAG_BOSS) then return end
+  if Effect.interruptCast(world, s, lockTicks) then return end
+  local untilT = nextPhase(world, s) + lockTicks
+  if untilT > ent.lockUntil[s] then
+    ent.lockUntil[s] = untilT
+    World.pushEvent(world, "control", ent.id[s], CTL_LOCK, ent.x[s], ent.y[s], untilT)
+  end
+end
+
+-- Pulls enemy s in (pull 1: a ranged enemy turns melee, stopping at the
+-- tower's contact ring; its cast goes on) or knocks it knock units away
+-- from the tower, at most to the spawn ring: along its ray, or once it
+-- has left it along the line from the tower; a knock cancels its cast. A
+-- boss never moves: either only cancels its cast, unless it comes from an
+-- ultimate (tags).
+function Effect.displace(world, s, pull, knock, tags)
+  local ent = world.ent
+  if hasBit(ent.flags[s], Defs.FLAG_BOSS) then
+    if not hasBit(tags, Defs.TAG_ULT) then Effect.interruptCast(world, s, 0) end
+    return
+  end
+  local t = world.towerSlot
+  if pull == 1 then
+    if ent.range[s] > 0 then
+      ent.range[s] = 0
+      ent.stop[s] = ent.radius[t] + ent.radius[s]
+      World.pushEvent(world, "pull", ent.id[s], 0, ent.x[s], ent.y[s], ent.stop[s])
+    end
+    return
+  end
+  local tx, ty = ent.x[t], ent.y[t]
+  local far = world.spec.spawnDist
+  local d, nd, dx, dy = ent.dist[s], 0, 0, 0
+  if ent.seek[s] == 1 then
+    dx, dy = ent.x[s] - tx, ent.y[s] - ty
+    d = Int.isqrt(dx * dx + dy * dy)
+  end
+  nd = d + knock
+  if nd > far then nd = far end
+  if nd > d then
+    if ent.seek[s] == 1 and d > 0 then
+      ent.x[s] = tx + floorDiv(dx * nd, d)
+      ent.y[s] = ty + floorDiv(dy * nd, d)
+    else
+      local k = ent.dir[s] + 1
+      ent.x[s] = tx + floorDiv(Int.UX[k] * nd, Int.UNIT)
+      ent.y[s] = ty + floorDiv(Int.UY[k] * nd, Int.UNIT)
+    end
+    ent.dist[s] = nd
+    world.grid.stale = true
+    World.pushEvent(world, "knock", ent.id[s], 0, ent.x[s], ent.y[s], nd)
+  end
+  Effect.interruptCast(world, s, 0)
 end
 
 -- Enemy tgt attacks src (an ally, or the tower) for the next ticks enemy
@@ -756,8 +907,9 @@ function Effect.statusFrom(world, r, tgt, p)
 end
 
 -- One prepared hit on tgt: damage, then if the target survived the
--- status it consumes leaves, and the ability's status, control and taunt
--- land. Returns true if tgt died.
+-- status it consumes leaves, and the ability's status, control (with its
+-- lockout, attack slow and pull or knock) and taunt land. Returns true if
+-- tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
   if (ctx.base > 0 or ctx.flat > 0) and hit(world, ctx, tgt) then return true end
@@ -767,7 +919,12 @@ function Effect.strike(world, ctx, tgt)
     putStatus(world, tgt, p, ctx.tags, ctx.rank, ctx.realRank, ctx.durationBp, ctx.stacks, ctx.stPower, ctx.stTicks)
   end
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
-    Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags)
+    Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags, ctx.ctlBits)
+  end
+  if ctx.more == 1 then
+    if ctx.lockTicks > 0 then Effect.silence(world, tgt, ctx.lockTicks, ctx.tags) end
+    if ctx.atkSlowTicks > 0 then Effect.applyAtkSlow(world, tgt, ctx.atkSlowBp, ctx.atkSlowTicks) end
+    if ctx.pull == 1 or ctx.knock > 0 then Effect.displace(world, tgt, ctx.pull, ctx.knock, ctx.tags) end
   end
   if ctx.tauntTicks > 0 then Effect.applyTaunt(world, tgt, ctx.src, ctx.tauntTicks) end
   return false
