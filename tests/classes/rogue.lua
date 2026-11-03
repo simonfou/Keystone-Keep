@@ -758,10 +758,15 @@ return {
       park(w, SWARMER, 14, 8)
       local n = watch(w, 40)
       eq(n.fired[ADRENALINE], nil, "not for two swarmers")
-      park(w, ELITE, 12, 8)
-      n = stepUntil(w, ADRENALINE, 40)
-      check(n ~= nil, "for an elite")
+      park(w, SWARMER, 18, 16)
+      check(stepUntil(w, ADRENALINE, 40) ~= nil, "for three")
       eq(left(w, AR_BUFF) + 1, 300, "15 s, from the step before")
+      w = run({ C_ADRENALINE })
+      park(w, SWARMER, 10)
+      n = watch(w, 40)
+      eq(n.fired[ADRENALINE], nil, "not for one swarmer")
+      park(w, ELITE, 12, 8)
+      check(stepUntil(w, ADRENALINE, 40) ~= nil, "for an elite, two enemies in all")
 
       w = run({ C_PRECISION })
       local archer = park(w, ARCHER, 40)
@@ -772,6 +777,7 @@ return {
       w = run({ C_FLURRY, 30919 })
       for i = 1, 3 do park(w, SWARMER, 10 + 2 * i, i * 4) end
       fire(w, BLADE_FLURRY)
+      eq(left(w, WE_BUFF), left(w, BF_BUFF), "as long as Blade Flurry")
       local _, _, _, hits = fire(w, SINISTER)
       eq(hits, 3, "two more enemies a strike")
     end },

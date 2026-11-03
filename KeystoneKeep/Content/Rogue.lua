@@ -340,11 +340,11 @@ Content.rogue = {
     -- The main hand's Poison slot (Fire).
     { id = W_DEADLY, kind = K_DEADLY, hpBp = 1000, elem = POISON_SLOT, abilities = { DEADLY_APPLY },
       triggers = poison(DEADLY_APPLY, 4000) },
-    { id = W_INSTANT, kind = K_INSTANT, hpBp = 1000, elem = OFFHAND_SLOT, abilities = { INSTANT_HIT },
-      triggers = poison(INSTANT_HIT, 3000) },
     { id = W_OCCULT, kind = K_OCCULT, hpBp = 1000, elem = POISON_SLOT, abilities = { OCCULT_APPLY },
       triggers = poison(OCCULT_APPLY, 3000) },
     -- The off hand's Poison slot (Air).
+    { id = W_INSTANT, kind = K_INSTANT, hpBp = 1000, elem = OFFHAND_SLOT, abilities = { INSTANT_HIT },
+      triggers = poison(INSTANT_HIT, 3000) },
     { id = W_CRIPPLING, kind = K_CRIPPLING, hpBp = 1000, elem = OFFHAND_SLOT, abilities = { CRIPPLE_APPLY },
       triggers = poison(CRIPPLE_APPLY, 3000) },
     { id = W_NUMBING, kind = K_NUMBING, hpBp = 1000, elem = OFFHAND_SLOT, abilities = { NUMB_APPLY },
