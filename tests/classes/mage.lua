@@ -1,79 +1,58 @@
--- The Mage's tests: options for the generic class tests, its own tests,
--- and the cards and nodes that wait for an engine feature. See
--- docs/classes.md and docs/classes/mage.md.
+-- The Mage's tests: options for the generic class tests, and its own
+-- tests. See docs/classes.md and docs/classes/mage.md.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
-local World, Mods, Draft = Sim.World, Sim.Mods, Sim.Draft
+local World, Mods, Draft, Buff = Sim.World, Sim.Mods, Sim.Draft, Sim.Buff
 local eq, check, own = T.eq, T.check, T.own
 
 local SUB = World.SUB
--- Ability, buff and counter ids of Content/Mage.lua.
+-- Ability, status, buff and counter ids of Content/Mage.lua.
 local SHOOT, COUNTERSPELL, RING_PULSE = 7001, 7002, 7004
 local STORM_PULSE, BLIZZ_FREEZE, CS_STUN = 7008, 7009, 7010
-local MISSILES, ARCANE_BLAST = 7020, 7021
+local MISSILES, ARCANE_BLAST, ARCANE_BARRAGE, MS_BURST = 7020, 7021, 7024, 7027
 local FIREBALL, PYROBLAST, FIRE_BLAST = 7040, 7041, 7042
-local FROSTBOLT, FROST_BLAST, ICE_LANCE, FROST_NOVA = 7060, 7061, 7062, 7063
+local SCORCH, FS_BURST, FS_BURN, LB_BLAST = 7046, 7048, 7049, 7051
+local FROSTBOLT, FROST_BLAST, ICE_LANCE, FROST_NOVA, CONE = 7060, 7061, 7062, 7063, 7064
 local FROSTBITE, ARMOR_CHILL, COLD_SNAP = 7065, 7066, 7069
+local BLIZZ_PULSE, IB_NOVA = 7071, 7073
+local IGNITE, FIRE_VULN, LB_DOT, LB_SPREAD, WINTERS_CHILL = 7404, 7405, 7406, 7407, 7408
+local FOF_BUFF, MS_BUFF, FW_BUFF, IB_BUFF = 7456, 7457, 7458, 7459
 local CHARGES = 7501
 local K_RING = 7802
 -- Pyroblast's tags.
 local PYRO_TAGS = D.TAG_SPELL + 262144 + 32768
 -- Roster spec indices, in the shared roster's order.
-local SWARMER, BRUISER, CASTER = 1, 3, 5
-
--- The cards and tree nodes left for later, each with the feature it waits
--- for. Their strings come with them.
-local pending = {
-  cards = {
-    { 400610, "Arcane Barrage", "counter costs and counter-scaled jumps (costs, counter rules)" },
-    { 11213, "Clearcasting", "a reset of the row that cast (reset modes)" },
-    { 12043, "Presence of Mind", "a reset of the longest cooldown (reset modes)" },
-    { 6057, "Wand Expertise", "a reset of the cooldown with the most time left (reset modes)" },
-    { 1463, "Mana Shield", "shields on the tower (shields)" },
-    { 400624, "Heating Up", "counter rules and spend, cooldown cuts (costs, EFF_CUT)" },
-    { 11119, "Ignite", "the event amount and status pools (event amount, EFF_POOL)" },
-    { 2948, "Scorch", "status stacks (status stacks)" },
-    { 2120, "Flamestrike", "dropped wards (ACT_DROP)" },
-    { 400613, "Living Bomb", "a delayed action at the target (EFF_LATER_AT)" },
-    { 11124, "Fire Power", "mark modifiers (mark modifiers)" },
-    { 543, "Fire Ward", "shields and reflection (shields, EFF_REFLECT)" },
-    { 10, "Blizzard", "dropped wards (ACT_DROP)" },
-    { 11170, "Shatter", "mark modifiers on the frozen mark (mark modifiers, stun kinds)" },
-    { 400647, "Fingers of Frost", "hits that treat a target as frozen (hit modifiers)" },
-    { 11180, "Winter's Chill", "status stacks (status stacks)" },
-    { 11426, "Ice Barrier", "shields and the frozen mark (shields, stun kinds)" },
-  },
-  -- Nodes 3 and 7 open a pending card; node 15 lengthens a freeze.
-  nodes = {
-    { 3, "Presence of Mind", "its card (reset modes)" },
-    { 7, "Living Bomb", "its card (EFF_LATER_AT)" },
-    { 15, "Blizzard+", "duration modifiers on control (control duration)" },
-  },
-  -- The kit's parts that wait: the charges' damage, their fade and hold.
-  kit = {
-    { "Arcane Charges", "+15% Arcane damage per charge, a fade from the first gain, held by Arcane Power"
-      .. " (counter-scaled modifiers, counter rules)" },
-    { "Frozen", "every freeze is a stun until the frozen stun kind (stun kinds)" },
-    { "Ward slot", "Mana Shield, Fire Ward and Ice Barrier (shields)" },
-  },
-}
+local SWARMER, BRUISER, CASTER, ELITE, BOSS = 1, 3, 5, 7, 10
+-- The control event's stun kind.
+local CTL_STUN = 3
 
 -- The Mage with a tower that does not fall, no crits, no point cap and
 -- one far-off spawn: the board holds only the enemies a test parks.
-local function quiet()
+local function quiet(critBp)
   local c = T.deepCopy(ns.Content.sets.MAGE)
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.tower.mods = { { stat = D.M_CRIT, value = -500 } }
+  local mods = c.tower.mods
+  mods[#mods + 1] = { stat = D.M_CRIT, value = -500 + (critBp or 0) }
   c.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1,
     delay = 100000 } } } }
   return c
 end
 ns.Content.sets.MAGE_QUIET = quiet()
+-- Every hit crits.
+ns.Content.sets.MAGE_CRIT = quiet(10000)
 
-local function run(nodes, ult)
-  return Sim.newRun({ seed = 7, keystone = 1, class = "MAGE_QUIET", nodes = nodes, ult = ult })
+-- The quiet Mage with an 800-health tower, for the shields.
+local function cloth()
+  local c = quiet()
+  c.tower.hp = 800
+  return c
+end
+ns.Content.sets.MAGE_CLOTH = cloth()
+
+local function run(nodes, ult, class)
+  return Sim.newRun({ seed = 7, keystone = 1, class = class or "MAGE_QUIET", nodes = nodes, ult = ult })
 end
 
 -- Spawns roster enemy e and parks it at (x, y) arena units, standing still,
@@ -109,6 +88,32 @@ local function firings(w, limit, id)
   return table.concat(out, " ")
 end
 
+-- Steps w until tick limit; the hits on enemy slot s that follow a shot or
+-- an area of ability id, as "tick:amount" (or amounts alone).
+local function hitsBy(w, limit, s, id, plain)
+  local tid = w.ent.id[s]
+  local cur, out = nil, {}
+  playTo(w, limit, function(kind, a, b, x, y, v, t)
+    if kind == "shot" or kind == "interrupt" then cur = v
+    elseif kind == "area" then cur = b
+    elseif kind == "hit" and b == tid and cur == id then
+      local amount = (v - v % 2) / 2
+      out[#out + 1] = plain and amount or (t .. ":" .. amount)
+    end
+  end)
+  return table.concat(out, " ")
+end
+
+-- Stacks of status id on slot s (0: none).
+local function stacksOf(w, s, id)
+  local p = w.spec.statusIndex[id]
+  local base = (s - 1) * World.STATUS_SLOTS
+  for k = 1, World.STATUS_SLOTS do
+    if w.st.spec[base + k] == p then return w.st.stacks[base + k] end
+  end
+  return 0
+end
+
 local function card(w, id) return w.spec.cardIndex[id] end
 
 -- The ticks at which the ultimate's buff starts and ends, cast at tick 0.
@@ -125,15 +130,15 @@ local function buffSpan(nodes, ult)
   return from .. "-" .. to
 end
 
--- Over 4000 ticks against one parked enemy with the cards ids: the shots
--- of ability lead and of ability extra.
-local function shotCounts(class, ids, lead, extra)
+-- Over ticks (4000 by default) against one parked enemy with the cards
+-- ids: the shots of ability lead and of ability extra.
+local function shotCounts(class, ids, lead, extra, ticks)
   local w = Sim.newRun({ seed = 7, keystone = 1, class = class })
   own(w, 5143)
   for _, id in ipairs(ids) do own(w, id) end
   park(w, SWARMER, 0, 40)
   local n, m = 0, 0
-  playTo(w, 4000, function(kind, a, b, x, y, v)
+  playTo(w, ticks or 4000, function(kind, a, b, x, y, v)
     if kind == "shot" and v == lead then n = n + 1 end
     if kind == "shot" and v == extra then m = m + 1 end
   end)
@@ -154,15 +159,28 @@ local function barrage()
 end
 ns.Content.sets.MAGE_BARRAGE = barrage()
 
+-- The Mage with Fire Blast every tick: more hits than Heating Up's three
+-- cuts per Pyroblast.
+local function heat()
+  local c = quiet()
+  for _, a in ipairs(c.abilities) do
+    if a.id == FIRE_BLAST then a.cd = 1 end
+  end
+  return c
+end
+ns.Content.sets.MAGE_HEAT = heat()
+
 local tests = {
-  { "Arcane Missiles fires five missiles 10 ticks apart, each on its own target", function()
+  { "Arcane Missiles: the cast, then four more missiles a second apart; again every 5 s", function()
     local w = run()
     own(w, 5143)
-    park(w, SWARMER, 0, 40)
-    eq(firings(w, 130, MISSILES), "0 10 20 30 40 60 70 80 90 100 120", "a cast and four later missiles")
+    local s = park(w, SWARMER, 0, 40)
+    eq(firings(w, 130, MISSILES), "0 20 40 60 80 100 120", "a cast and four later missiles")
+    -- 95% of 30 is 28.
+    eq(hitsBy(w, 200, s, MISSILES), "140:28 160:28 180:28", "28 each")
   end },
 
-  { "Arcane Charges: one per Arcane Blast hit up to 4, gone 300 ticks after the last; Arcane Power fills them",
+  { "Arcane Charges: one per Arcane Blast hit up to 4, +15% Arcane each, gone 300 ticks after the first",
     function()
       local w = run()
       own(w, 400574)
@@ -173,25 +191,233 @@ local tests = {
         if kind == "shot" and v == ARCANE_BLAST then seen[#seen + 1] = t .. ":" .. w.ctr.value[ctr] end
       end)
       eq(table.concat(seen, " "), "0:1 40:2 80:3 120:4 160:4", "one charge per hit, at most 4")
-      -- No more hits: the charges fade 300 ticks after the last gain.
-      Sim.Effect.damage(w, w.towerSlot, s, w.ent.hp[s], 0)
-      playTo(w, 459)
-      eq(w.ctr.value[ctr], 4, "held until 300 ticks after the gain at 160")
-      playTo(w, 461)
-      eq(w.ctr.value[ctr], 0, "then gone")
-
-      local ap = run(1, 1)
-      own(ap, 5143)
-      park(ap, SWARMER, 0, 40)
-      Sim.queueInput(ap, "ult")
-      playTo(ap, 1)
-      eq(ap.ctr.value[ap.spec.counterIndex[CHARGES]], 4, "Arcane Power fills the charges")
+      -- 125% of 30 is 37; +60% at four charges.
+      eq(hitsBy(w, 400, s, ARCANE_BLAST, true), "59 59 59 37 42", "full, then faded at 300 and built again")
+      eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.ARCANE), 3000, "+30% at two charges")
+      eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FIRE), 0, "Arcane only")
     end },
 
-  { "the Armor slot: Frost Armor chills melee attackers, Mage Armor replaces it and hastens Arcane spells", function()
+  { "Arcane Power fills the charges and holds them while it lasts", function()
+    local w = run(1, 1)
+    own(w, 5143)
+    park(w, SWARMER, 0, 40)
+    local ctr = w.spec.counterIndex[CHARGES]
+    Sim.queueInput(w, "ult")
+    playTo(w, 1)
+    eq(w.ctr.value[ctr], 4, "Arcane Power fills the charges")
+    playTo(w, 598)
+    eq(w.ctr.value[ctr], 4, "held through the buff, then 300 ticks from its last tick")
+    playTo(w, 602)
+    eq(w.ctr.value[ctr], 0, "then gone")
+  end },
+
+  { "Arcane Barrage: one more target per charge, spending them all", function()
+    local w = run()
+    own(w, 400610)
+    local ids = {}
+    for i = 1, 6 do ids[w.ent.id[park(w, SWARMER, 0, 30 + 4 * i)]] = true end
+    local ctr = w.spec.counterIndex[CHARGES]
+    Buff.gain(w, ctr, 3)
+    Mods.rebuild(w)
+    local cur, hits = nil, {}
+    playTo(w, 140, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then cur = v end
+      if kind == "hit" and ids[b] and cur == ARCANE_BARRAGE then hits[#hits + 1] = t .. ":" .. (v - v % 2) / 2 end
+    end)
+    -- 165% of 30 is 49; +45% at three charges.
+    eq(table.concat(hits, " "), "0:71 0:71 0:71 0:71 120:49", "four targets at three charges, then one")
+    eq(w.ctr.value[ctr], 0, "the charges spent")
+  end },
+
+  { "Clearcasting readies about 10% of spells again at once", function()
+    local n = shotCounts("MAGE_QUIET", { 133 }, FIREBALL, MISSILES)
+    eq(n, 100, "100 Fireballs without it")
+    n = shotCounts("MAGE_QUIET", { 133, 11213 }, FIREBALL, MISSILES)
+    check(n > 101 and n < 125, "about 111 with it: " .. n)
+  end },
+
+  { "Presence of Mind: every 15 s, the spell with the longest cooldown is ready", function()
+    local function pyros(nodes)
+      local w = run(nodes, 1)
+      own(w, 11366)
+      if nodes > 3 then own(w, 12043) end
+      park(w, SWARMER, 0, 40)
+      return firings(w, 700, PYROBLAST)
+    end
+    eq(pyros(3), "0 160 320 480 640", "Pyroblast at its own pace")
+    eq(pyros(7), "0 1 161 301 461 601", "ready again at each Presence of Mind")
+  end },
+
+  { "Wand Expertise: +25% Shoot, and 5% of Shoot hits ready the spell with the most time left", function()
+    local w = run()
+    own(w, 6057)
+    eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SWING, D.PHYSICAL), 2500, "+25% Shoot")
+    local n = shotCounts("MAGE_QUIET", { 11366 }, PYROBLAST, SHOOT)
+    eq(n, 25, "25 Pyroblasts without it")
+    local m
+    n, m = shotCounts("MAGE_QUIET", { 11366, 6057 }, PYROBLAST, SHOOT)
+    check(n > 32 and n < 50, "about 20 resets over " .. m .. " Shoots: " .. n)
+  end },
+
+  { "Mana Shield: a 120 shield; its break bursts within 24 for 250% plus what it absorbed", function()
+    local w = run(nil, nil, "MAGE_CLOTH")
+    own(w, 1463)
+    local s = park(w, SWARMER, 10, 0)
+    park(w, BRUISER, 0, 12)
+    playTo(w, 1)
+    eq(w.buf.absorb[1] + w.buf.absorb[2], 120, "15% of 800")
+    eq(hitsBy(w, 600, s, MS_BURST, true), "195", "75 and the 120 it took")
+    check(not Buff.active(w, w.spec.buffIndex[MS_BUFF]), "broken")
+    playTo(w, 601)
+    check(Buff.active(w, w.spec.buffIndex[MS_BUFF]), "cast again after 30 s")
+  end },
+
+  { "Fire Ward: a 120 shield; half of each melee hit on it burns the attacker", function()
+    local w = run(nil, nil, "MAGE_CLOTH")
+    own(w, 543)
+    local s = park(w, BRUISER, 0, 12)
+    local id = w.ent.id[s]
+    local absorbed, reflected, last = 0, 0, nil
+    playTo(w, 500, function(kind, a, b, x, y, v)
+      if kind == "absorb" and a == id then absorbed = absorbed + v end
+      if kind == "hit" and b == id and last == "absorb" then reflected = reflected + (v - v % 2) / 2 end
+      last = kind
+    end)
+    eq(absorbed, 120, "the shield took 120")
+    -- 60 back, less the bruiser's 60 Armor.
+    eq(reflected, 42, "half back")
+    check(not Buff.active(w, w.spec.buffIndex[FW_BUFF]), "broken")
+  end },
+
+  { "Ice Barrier: a 120 shield and +3% Frost while it holds; its break freezes within 30", function()
+    local w = run(nil, nil, "MAGE_CLOTH")
+    own(w, 11426)
+    local b = park(w, BRUISER, 0, 12)
+    local far = park(w, SWARMER, 0, -35)
+    playTo(w, 1)
+    eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FROST), 300, "+3% Frost")
+    local novas, stunned = {}, {}
+    playTo(w, 600, function(kind, a, b2, x, y, v, t)
+      if kind == "area" and b2 == IB_NOVA then novas[#novas + 1] = t end
+      if kind == "control" and b2 == CTL_STUN then stunned[a] = true end
+    end)
+    eq(#novas, 1, "one nova when it broke")
+    check(stunned[w.ent.id[b]], "the bruiser frozen")
+    check(not stunned[w.ent.id[far]], "the swarmer at 35 spared")
+    eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FROST), 0, "the +3% left with it")
+  end },
+
+  { "Scorch: +3% Fire taken per stack, up to 5", function()
+    local w = run()
+    own(w, 2948)
+    local s = park(w, SWARMER, 0, 40)
+    eq(hitsBy(w, 200, s, SCORCH, true), "30 30 31 32 33 34 34", "100% of 30, then +3% per stack")
+    eq(stacksOf(w, s, FIRE_VULN), 5, "five stacks")
+  end },
+
+  { "Flamestrike: dropped on the thickest pack, 210% once, then 42% each second for 8 s", function()
+    local w = run()
+    own(w, 2120)
+    local lone = park(w, SWARMER, -20, 0)
+    local s = park(w, SWARMER, 30, 30)
+    park(w, SWARMER, 32, 30)
+    park(w, SWARMER, 30, 32)
+    local id, loneId = w.ent.id[s], w.ent.id[lone]
+    local cur, hits, stray = nil, {}, 0
+    playTo(w, 200, function(kind, a, b, x, y, v, t)
+      if kind == "shot" then cur = v elseif kind == "area" then cur = b end
+      if kind == "hit" and (cur == FS_BURST or cur == FS_BURN) then
+        if b == id then hits[#hits + 1] = t .. ":" .. (v - v % 2) / 2 end
+        if b == loneId then stray = stray + 1 end
+      end
+    end)
+    eq(table.concat(hits, " "), "1:63 20:12 40:12 60:12 80:12 100:12 120:12 140:12 160:12",
+      "210% of 30 a tick after the drop, then eight burns of 42%")
+    eq(stray, 0, "not on the lone enemy")
+  end },
+
+  { "Living Bomb: a 4 s burn, then 250% within 12 of its target; at once if the target dies", function()
+    local w = run(2 ^ 5 + 2 ^ 6, 6)
+    own(w, 400613)
+    local s = park(w, SWARMER, 0, 40)
+    local near = park(w, SWARMER, 6, 40)
+    park(w, SWARMER, 0, -60)
+    eq(stacksOf(w, near, LB_SPREAD), 0, "no burn before the blast")
+    eq(hitsBy(w, 81, near, LB_BLAST), "80:75", "250% of 30 on its neighbour, 4 s after the cast")
+    eq(stacksOf(w, near, LB_SPREAD), 1, "which burns too")
+
+    local d = run(2 ^ 5 + 2 ^ 6, 6)
+    own(d, 400613)
+    local t = park(d, SWARMER, 0, 40)
+    park(d, SWARMER, 6, 40)
+    playTo(d, 1)
+    eq(stacksOf(d, t, LB_DOT), 1, "the bomb on the nearest")
+    d.ent.hp[t] = 2
+    -- Shot dead at 10.
+    eq(firings(d, 200, LB_BLAST), "10", "where it fell, at its death, and not again")
+  end },
+
+  { "Heating Up: each Fire crit and Fire Blast hit takes 2.5 s off Pyroblast, three times per Pyroblast", function()
+    local function pyros(class, other)
+      local w = run(nil, nil, class)
+      own(w, 11366)
+      own(w, other or 2136)
+      own(w, 400624)
+      park(w, SWARMER, 0, 40)
+      return firings(w, 500, PYROBLAST)
+    end
+    eq(pyros("MAGE_QUIET"), "0 110 220 330 440", "a cut per Fire Blast")
+    -- Three cuts of 50 in its first ticks, then 10 more.
+    local n = 0
+    for _ in pyros("MAGE_HEAT"):gmatch("%d+") do n = n + 1 end
+    eq(n, 50, "at most three cuts: one every 10 ticks")
+    -- Every Fireball crits, every 40 ticks: two cuts per Pyroblast.
+    eq(pyros("MAGE_CRIT", 133), "0 60 121 201 281 361 441", "a cut per Fireball crit")
+    eq(pyros("MAGE_QUIET", 133), "0 160 320 480", "none without a crit")
+  end },
+
+  { "Ignite: a Fire crit burns 40% of itself again over 4 s", function()
+    local w = run(nil, nil, "MAGE_CRIT")
+    own(w, 2136)
+    own(w, 11119)
+    local s = park(w, SWARMER, 0, 40)
+    local id = w.ent.id[s]
+    local hits = {}
+    playTo(w, 100, function(kind, a, b, x, y, v, t)
+      if kind == "hit" and b == id then hits[#hits + 1] = t .. ":" .. (v - v % 2) / 2 end
+    end)
+    -- Shoot crits for 45 every 10 ticks; Fire Blast for 130 (290% of 30,
+    -- x1.5), and its Ignite burns 52 in four ticks of 13.
+    eq(table.concat(hits, " "), "0:45 0:130 10:45 20:13 20:45 30:45 40:13 40:45 50:45 60:13 60:45 70:45 80:13 80:45 90:45",
+      "the burn after the crit")
+    eq(stacksOf(w, s, IGNITE), 0, "burnt out")
+  end },
+
+  { "Fire Power: +3% Fire damage per burn on the target", function()
+    local w = run()
+    own(w, 133)
+    own(w, 11124)
+    local s = park(w, SWARMER, 0, 40)
+    -- 185% of 30 is 55; the second Fireball finds the first one's burn.
+    eq(hitsBy(w, 100, s, FIREBALL, true), "55 56 56", "+3% with one burn")
+  end },
+
+  { "Blizzard: dropped on the thickest pack, 50% and a 40% chill each second for 8 s", function()
+    local w = run()
+    own(w, 10)
+    park(w, SWARMER, -20, 0)
+    local s = park(w, SWARMER, 30, 30)
+    park(w, SWARMER, 32, 30)
+    park(w, SWARMER, 30, 32)
+    eq(hitsBy(w, 200, s, BLIZZ_PULSE), "20:15 40:15 60:15 80:15 100:15 120:15 140:15 160:15", "eight pulses of 15")
+    eq(w.ent.slowBp[s], 4000, "chilled")
+  end },
+
+  { "the Armor slot: Frost Armor adds 20 Armor and chills melee attackers; Mage Armor replaces it", function()
     local w = run()
     own(w, 5143)
     own(w, 168)
+    eq(w.ent.armor[w.towerSlot], 40, "20 and 20")
     local s = park(w, BRUISER, 0, 20)
     local chills = 0
     playTo(w, 400, function(kind, a, b, x, y, v)
@@ -199,9 +425,11 @@ local tests = {
     end)
     check(chills > 0, "Frost Armor answers the bruiser's hits")
     eq(w.ent.slowBp[s], 3000, "a 30% slow")
+    eq(w.ent.atkSlowBp[s], 2500, "and its attacks 25% slower")
     eq(Mods.rate(w, D.TAG_SPELL, D.ARCANE), 10000, "no haste yet")
     own(w, 6117)
     eq(w.card.picks[card(w, 168)], 0, "Frost Armor is no longer owned")
+    eq(w.ent.armor[w.towerSlot], 20, "its Armor gone")
     w.draft.n = 1
     check(Draft.valid(w, card(w, 168), 0), "and the draft can offer it again")
     eq(Mods.rate(w, D.TAG_SPELL, D.ARCANE), 11111, "-10% Arcane spell cooldowns")
@@ -213,35 +441,106 @@ local tests = {
     eq(chills, 0, "the chill left with Frost Armor")
   end },
 
-  { "Ice Lance seeks a stunned enemy and deals three times its damage to it", function()
+  { "Ice Lance seeks a frozen enemy and deals three times its damage to it, not to a stunned one", function()
     local w = run()
-    own(w, 116)
+    own(w, 122)
     own(w, 1312002)
-    park(w, SWARMER, 0, 30)
-    local far = park(w, SWARMER, 0, 50)
-    Sim.Effect.applyControl(w, far, 0, 0, 0, 100, 0)
-    local farId = w.ent.id[far]
-    local lance, hits = 0, {}
-    playTo(w, 31, function(kind, a, b, x, y, v)
-      if kind == "shot" and v == ICE_LANCE and b == farId then lance = lance + 1 end
-      if kind == "hit" and b == farId then hits[#hits + 1] = (v - v % 2) / 2 end
-    end)
-    eq(lance, 2, "both Lances at the stunned enemy")
-    -- 75% of 30 is 22, x3.
-    eq(table.concat(hits, " "), "66 66", "x3 on the stunned enemy")
+    local p = park(w, SWARMER, 0, 10)
+    Sim.Effect.applyControl(w, p, 0, 0, 0, 100, 0)
+    local f = park(w, SWARMER, 0, 22)
+    eq(hitsBy(w, 61, f, ICE_LANCE), "0:81 20:81 40:81 60:81", "90% of 30 is 27, x3 while frozen")
+    eq(hitsBy(w, 101, p, ICE_LANCE), "80:27 100:27", "x1 on the plain stun")
   end },
 
-  { "Frost Nova waits for an enemy its freeze would take", function()
+  { "the freeze: 3 s on an enemy, half on an elite", function()
     local w = run()
     own(w, 122)
     local s = park(w, SWARMER, 0, 20)
-    -- Stunned 100 phases from tick 0, then immune for 40.
-    Sim.Effect.applyControl(w, s, 0, 0, 0, 100, 0)
-    eq(w.ent.immuneUntil[s], 140, "immune until 140")
-    -- Fired after the enemies act, it holds the next tick's phase.
-    eq(firings(w, 200, FROST_NOVA), "139", "the Nova as soon as its freeze can take")
-    eq(w.ent.stunUntil[s], 200, "frozen from phase 140")
+    local e = park(w, ELITE, 20, 0)
+    eq(firings(w, 1, FROST_NOVA), "0", "Frost Nova at once")
+    eq(w.ent.stunUntil[s], 61, "60 ticks")
+    eq(w.ent.stunUntil[e], 31, "30 ticks on the elite")
+    check(Sim.Int.hasBit(w.ent.ctlBits[s], D.CTL_FROZEN), "frozen")
   end },
+
+  { "Fingers of Frost: about 15% of chills grant two Ice Lances as if the target were frozen", function()
+    local w = run()
+    own(w, 1312002)
+    local s = park(w, SWARMER, 0, 40)
+    Buff.apply(w, w.spec.buffIndex[FOF_BUFF])
+    eq(hitsBy(w, 41, s, ICE_LANCE, true), "81 81 27", "two at x3, then x1")
+
+    local f = run()
+    own(f, 1326053)
+    own(f, 400647)
+    park(f, SWARMER, 0, 40)
+    local procs = 0
+    playTo(f, 4000, function(kind, a, b)
+      if kind == "buff" and a == FOF_BUFF and b > 0 then procs = procs + 1 end
+    end)
+    check(procs > 22 and procs < 55, "about 37 of 250 Frost Blasts: " .. procs)
+  end },
+
+  { "Frostbite: about 15% of chills freeze; a boss is slowed instead and grants Fingers of Frost", function()
+    local n, m = shotCounts("MAGE_QUIET", { 1326053, 11071 }, FROST_BLAST, FROSTBITE)
+    eq(n, 250, "250 Frost Blasts")
+    check(m > 25 and m < 50, "Frostbite on 10-20% of them: " .. m)
+
+    local w = run()
+    own(w, 1326053)
+    own(w, 11071)
+    park(w, SWARMER, 0, 40)
+    playTo(w, 1000)
+    check(not Buff.active(w, w.spec.buffIndex[FOF_BUFF]), "no Fingers off a boss")
+    local b = run()
+    own(b, 1326053)
+    own(b, 11071)
+    local boss = park(b, BOSS, 0, 40)
+    local bites, fof = 0, 0
+    playTo(b, 1000, function(kind, a, v, x, y, id)
+      if kind == "shot" and id == FROSTBITE then bites = bites + 1 end
+      if kind == "buff" and a == FOF_BUFF and v > 0 then fof = fof + 1 end
+    end)
+    check(bites > 0, "Frostbite on the boss")
+    eq(fof, bites, "Fingers from each")
+    eq(b.ent.stunUntil[boss], 0, "never stunned")
+  end },
+
+  { "Shatter: +50% crit chance against frozen enemies", function()
+    local w = run()
+    own(w, 122)
+    own(w, 1312002)
+    own(w, 11170)
+    local s = park(w, SWARMER, 0, 20)
+    local id = w.ent.id[s]
+    local frozen, crits, cold = 0, 0, 0
+    local cur
+    playTo(w, 8000, function(kind, a, b, x, y, v)
+      if kind == "shot" then cur = v end
+      if kind == "hit" and b == id and cur == ICE_LANCE then
+        if (v - v % 2) / 2 > 27 then
+          frozen = frozen + 1
+          crits = crits + v % 2
+        else
+          cold = cold + v % 2
+        end
+      end
+    end)
+    check(crits * 4 > frozen and crits * 4 < frozen * 3, ("about half of %d: %d"):format(frozen, crits))
+    eq(cold, 0, "no crits on the others")
+  end },
+
+  { "Winter's Chill: a stack per Frostbolt hit, up to 5; Cone of Cold deals +10% per stack and clears them",
+    function()
+      local w = run()
+      own(w, 116)
+      own(w, 120)
+      own(w, 11180)
+      local s = park(w, SWARMER, 0, 40)
+      -- 190% of 30 is 57.
+      eq(hitsBy(w, 330, s, CONE, true), "62 79 79", "one stack at 0, then four, five at most")
+      eq(stacksOf(w, s, WINTERS_CHILL), 0, "cleared")
+    end },
 
   { "Ring of Frost freezes each enemy inside once in its life, then slows it", function()
     local w = run(2 ^ 15 + 1, 1)
@@ -253,31 +552,37 @@ local tests = {
     Sim.queueInput(w, "place", 32 * SUB, 30 * SUB)
     local stuns = {}
     playTo(w, 220, function(kind, a, b)
-      if kind == "control" and b == 3 and idOf[a] then stuns[a] = (stuns[a] or 0) + 1 end
+      if kind == "control" and b == CTL_STUN and idOf[a] then stuns[a] = (stuns[a] or 0) + 1 end
     end)
     for id in pairs(idOf) do eq(stuns[id], 1, "enemy " .. id .. " frozen once") end
     for s in pairs(ids) do check(w.ent.slowUntil[s] > w.ent.stunUntil[s], "slowed past the freeze") end
   end },
 
-  { "Blizzard pulses over the field each second for 8 s, then freezes it", function()
-    local w = run(2 ^ 10, 11)
-    own(w, 116)
-    local s = park(w, SWARMER, 0, 50)
-    Sim.queueInput(w, "ult")
-    local id = w.ent.id[s]
-    local pulses, freeze, hits = {}, {}, {}
-    local storm = false
-    playTo(w, 200, function(kind, a, b, x, y, v, t)
-      if kind == "shot" or kind == "area" then storm = kind == "area" and b == STORM_PULSE end
-      if kind == "area" and b == STORM_PULSE then pulses[#pulses + 1] = t end
-      if kind == "area" and b == BLIZZ_FREEZE then freeze[#freeze + 1] = t end
-      if kind == "hit" and b == id and storm then hits[#hits + 1] = (v - v % 2) / 2 end
-    end)
-    eq(table.concat(pulses, " "), "0 20 40 60 80 100 120 140", "8 pulses while the storm lasts")
-    -- 85% of Frostbolt's rank-1 power (150% of 30) is 38.
-    eq(table.concat(hits, " "), "38 38 38 38 38 38 38 38", "each pulse at 85% of Frostbolt")
-    eq(table.concat(freeze, " "), "160", "the freeze when it ends")
-    eq(w.ent.stunUntil[s], 241, "the field frozen 80 ticks from the next phase")
+  { "Blizzard pulses over the field each second for 8 s, then freezes it; Blizzard+ holds it 6 s", function()
+    local function storm(nodes)
+      local w = run(nodes, 11)
+      own(w, 116)
+      local s = park(w, SWARMER, 0, 50)
+      Sim.queueInput(w, "ult")
+      local id = w.ent.id[s]
+      local pulses, freeze, hits = {}, {}, {}
+      local on = false
+      playTo(w, 200, function(kind, a, b, x, y, v, t)
+        if kind == "shot" or kind == "area" then on = kind == "area" and b == STORM_PULSE end
+        if kind == "area" and b == STORM_PULSE then pulses[#pulses + 1] = t end
+        if kind == "area" and b == BLIZZ_FREEZE then freeze[#freeze + 1] = t end
+        if kind == "hit" and b == id and on then hits[#hits + 1] = (v - v % 2) / 2 end
+      end)
+      return table.concat(pulses, " "), table.concat(hits, " "), table.concat(freeze, " "), w.ent.stunUntil[s]
+    end
+    local pulses, hits, freeze, untilT = storm(2 ^ 10)
+    eq(pulses, "0 20 40 60 80 100 120 140", "8 pulses while the storm lasts")
+    -- 85% of Frostbolt's rank-1 power (175% of 30) is 44.
+    eq(hits, "44 44 44 44 44 44 44 44", "each pulse at 85% of Frostbolt")
+    eq(freeze, "160", "the freeze when it ends")
+    eq(untilT, 241, "the field frozen 80 ticks from the next phase")
+    pulses, hits, freeze, untilT = storm(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13 + 2 ^ 14)
+    eq(untilT, 281, "Blizzard+: 120 ticks")
   end },
 
   { "the ultimates' buffs: 15 s, 12 s and 8 s; nodes 5 and 10 lengthen theirs to 20 s and 16 s", function()
@@ -316,7 +621,7 @@ local tests = {
     eq(Mods.rate(p, D.TAG_SPELL, D.FIRE), 10000, "other Fire spells unchanged")
   end },
 
-  { "Pyroblast: 920% and a burn of 25% every second for 6 s", function()
+  { "Pyroblast: 1100% and a burn of 25% every second for 6 s, every 8 s", function()
     local w = run()
     own(w, 11366)
     local s = park(w, SWARMER, 0, 40)
@@ -326,14 +631,14 @@ local tests = {
     playTo(w, 200, function(kind, a, b, x, y, v, t)
       if kind == "shot" then shot = v end
       if kind == "hit" and b == id then
-        if shot == PYROBLAST then pyro[#pyro + 1] = (v - v % 2) / 2
+        if shot == PYROBLAST then pyro[#pyro + 1] = t .. ":" .. (v - v % 2) / 2
         elseif not shot then burns[#burns + 1] = t .. ":" .. (v - v % 2) / 2 end
         shot = nil
       end
     end)
-    eq(table.concat(pyro, " "), "276", "920% of 30")
+    eq(table.concat(pyro, " "), "0:330 160:330", "1100% of 30")
     -- 25% of 30 is 7.
-    eq(table.concat(burns, " "), "20:7 40:7 60:7 80:7 100:7 120:7", "six burn ticks")
+    eq(table.concat(burns, " "), "20:7 40:7 60:7 80:7 100:7 120:7 180:7", "six burn ticks")
   end },
 
   { "Improved Fire Blast: range 65, every 5 s", function()
@@ -356,7 +661,7 @@ local tests = {
       Sim.queueInput(w, "place", 30 * SUB, 30 * SUB)
       local caught = {}
       playTo(w, 300, function(kind, a, b)
-        if kind == "control" and b == 3 and dist[a] then caught[#caught + 1] = dist[a] end
+        if kind == "control" and b == CTL_STUN and dist[a] then caught[#caught + 1] = dist[a] end
       end)
       table.sort(caught)
       -- Asked to place every tick: the rings that start.
@@ -380,15 +685,11 @@ local tests = {
     eq(rings, "0 900 1800", "every 45 s")
   end },
 
-  { "Frostbite stuns on about 15% of chill hits; Missile Barrage resets Missiles on about 40% of Arcane Blasts",
-    function()
-      local n, m = shotCounts("MAGE_QUIET", { 1326053, 11071 }, FROST_BLAST, FROSTBITE)
-      eq(n, 250, "250 Frost Blasts")
-      check(m > 25 and m < 50, "Frostbite on 10-20% of them: " .. m)
-      n, m = shotCounts("MAGE_BARRAGE", { 400574, 400588 }, ARCANE_BLAST, MISSILES)
-      eq(n, 100, "100 Arcane Blasts")
-      check(m - 1 > 28 and m - 1 < 52, "Missiles reset on 28-52% of them: " .. (m - 1))
-    end },
+  { "Missile Barrage readies Missiles on about 40% of Arcane Blasts", function()
+    local n, m = shotCounts("MAGE_BARRAGE", { 400574, 400588 }, ARCANE_BLAST, MISSILES)
+    eq(n, 100, "100 Arcane Blasts")
+    check(m - 1 > 28 and m - 1 < 52, "Missiles reset on 28-52% of them: " .. (m - 1))
+  end },
 
   { "Cold Snap makes every Frost spell on cooldown ready", function()
     local w = run(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13, 11)
@@ -432,31 +733,37 @@ local tests = {
     -- after the cooldown.
     eq(table.concat(out, " "), "0:201 411:612 822:1023", "locked 200 ticks after each counter")
   end },
-
-  { "the pending cards are not in the set yet and have no strings; the stub nodes hold nothing", function()
-    local keys = T.localeKeys()
-    local spec = Sim.compile(ns.Content.sets.MAGE)
-    for _, p in ipairs(pending.cards) do
-      check(spec.cardIndex[p[1]] == nil, p[2] .. " is not in the set")
-      check(keys["CARD_" .. p[1]] == nil, p[2] .. " has no strings")
-    end
-    for _, p in ipairs(pending.nodes) do
-      local node
-      for _, n in ipairs(ns.Content.sets.MAGE.tree) do
-        if n.id == p[1] then node = n end
-      end
-      check(node, "node " .. p[1] .. " is in the tree")
-      check(not node.abilities and not node.mods and not node.triggers, p[2] .. " holds nothing yet")
-    end
-  end },
 }
 
 return {
   options = {
-    -- Frost Armor answers hits on the tower: retaliation.
-    support = { 168 },
+    -- Every card kills the tough run's boss: from its arrival the
+    -- enemies on the board live through the rest of the run.
+    step = function(w)
+      -- The Ward slot's shields hold 15% of the tough tower's health:
+      -- worn down to 1 now and then, so that they break.
+      if w.tick % 100 == 0 then
+        local absorb = w.buf.absorb
+        for r = 1, World.BUF_MAX do
+          if absorb[r] > 1 then absorb[r] = 1 end
+        end
+      end
+      if w.tick == 2101 then
+        local ent = w.ent
+        for i = 1, ent.orderN do
+          local s = ent.order[i]
+          if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY then ent.hp[s], ent.maxHp[s] = 1000000, 1000000 end
+        end
+      end
+    end,
+    -- The Ward slot's cards in turn every 700 ticks, Mana Shield again
+    -- when the boss comes to the tower.
+    rotate = 700,
+    ticks = 3000,
+    -- Frost Armor answers hits on the tower: retaliation. The Ward slot's
+    -- shields defend.
+    support = { 168, 1463, 543, 11426 },
     families = { "arcane", "fire", "frost" },
   },
   tests = tests,
-  pending = pending,
 }
