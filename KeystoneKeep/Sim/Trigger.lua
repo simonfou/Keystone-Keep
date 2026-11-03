@@ -25,6 +25,9 @@ local addonName, ns = ...
 -- otherwise. A death is aimed at the enemy that died: the effects that
 -- work from where it fell (a spread, an area centred on it, a cleave)
 -- read it while its slot still holds it, until the end of the tick.
+-- A hit taken from range (an arrow, a bolt) reaches only the hit-taken
+-- triggers marked ranged. A break trigger with a buff listens only to
+-- that shield's break.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -41,6 +44,7 @@ Sim.Trigger = Trigger
 local BP = Defs.BP
 local bp = Int.bp
 local ON_DEATH = Defs.ON_DEATH
+local ON_BREAK = Defs.ON_BREAK
 
 -- A card's trigger rolls once, at its chance times the card's picks, plus
 -- what cards that boost it add.
@@ -68,6 +72,7 @@ local function addTriggers(cache, specs, list, n, picks, extra)
     trig.school[k] = t.school
     trig.chanceTag[k] = t.chanceTag
     trig.quiet[k] = t.quiet
+    trig.ranged[k] = t.ranged
   end
 end
 
@@ -163,8 +168,12 @@ function Trigger.emit(world, on, row, p, tgt, amount)
   local q = cache.trq
   local elem = 0
   if tgt > 0 then elem = world.ent.elem[tgt] end
+  local ranged = cache.rangedHit == 1
+  local brk = 0
+  if on == ON_BREAK then brk = cache.breaking end
   for i = 1, trig.n do
     if trig.on[i] == on
+      and (not ranged or trig.ranged[i] == 1)
       and (not deep or trig.quiet[i] == 1)
       and (trig.tag[i] == 0 or hasBit(tags, trig.tag[i]))
       and (trig.ability[i] == 0 or trig.ability[i] == a)
@@ -174,7 +183,8 @@ function Trigger.emit(world, on, row, p, tgt, amount)
       and (trig.onlyEcho[i] == 0 or echo ~= 0)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
       and (trig.school[i] == 0 or trig.school[i] == school)
-      and (trig.buff[i] == 0 or Buff.active(world, trig.buff[i]))
+      and (trig.buff[i] == 0 or (brk > 0 and trig.buff[i] == brk)
+        or (brk == 0 and Buff.active(world, trig.buff[i])))
       and (trig.mark[i] == 0 or (tgt > 0 and world.ent.team[tgt] == World.TEAM_ENEMY
         and Target.hasMark(world, tgt, trig.mark[i]))) then
       if q.n < World.TRQ_MAX then
@@ -298,14 +308,7 @@ end
 
 -- The tower heals pct bp of its maximum health, never past it.
 local function heal(world, pct)
-  local ent, t = world.ent, world.towerSlot
-  if not ent.alive[t] then return end
-  local before, top = ent.hp[t], ent.maxHp[t]
-  local hp = before + bp(top, pct)
-  if hp > top then hp = top end
-  if hp == before then return end
-  ent.hp[t] = hp
-  World.pushEvent(world, "heal", ent.id[t], ent.id[t], ent.x[t], ent.y[t], hp - before)
+  Sim.Effect.healTower(world, bp(world.ent.maxHp[world.towerSlot], pct))
 end
 
 -- Copies the entry of status p on the dead enemy s (its value, its stacks
@@ -448,6 +451,8 @@ local function runEffect(world, t, row, tgt, tgtId, depth, amount)
       local v = Sim.Effect.capped(bp(amount, b))
       if v > 0 then Sim.Effect.fillPool(world, tgt, a, v, c) end
     end
+  elseif e == Defs.EFF_SHIELD then
+    Buff.fill(world, a, Sim.Effect.capped(bp(world.spec.unit, b)))
   elseif e == Defs.EFF_REFLECT then
     if amount > 0 and live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
       local v = Sim.Effect.capped(bp(amount, b))

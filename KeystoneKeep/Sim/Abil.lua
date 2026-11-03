@@ -15,7 +15,8 @@ local addonName, ns = ...
 -- input. Rows tick in three passes: the early ones (prio below normal),
 -- every normal one in row order, then the late ones; early and late by
 -- prio, then row. A row with a cost fires only when its counter can pay,
--- and spends once its act is done. The tower's action lane lets one of
+-- and spends once its act is done; one with a health cost pays it from
+-- the tower then, never below 1 health. The tower's action lane lets one of
 -- its members fire at a time: a ready member waits while the lane is
 -- closed, and its firing closes the lane for its busy time, or until its
 -- target dies for a channel.
@@ -90,16 +91,30 @@ local function crowdIn(world, as, list, n)
   return n >= as.minTargets and (as.maxTargets < 0 or n <= as.maxTargets)
 end
 
+-- The tower health a firing of as costs: hpCostBp of the tower's maximum
+-- health, or with hpCostOf of its current health.
+local function hpCost(world, as)
+  local ent, t = world.ent, world.towerSlot
+  if as.hpCostOf == 1 then return bp(ent.hp[t], as.hpCostBp) end
+  return bp(ent.maxHp[t], as.hpCostBp)
+end
+
 -- Whether the gates of as let it fire now from (x, y): its buffs, the
--- tower's health and the crowd within crowdRadius, counted through the
--- row's area filter (every enemy for a row without one). Without an elite
--- gate the count stops at one past what the gates can tell apart.
+-- tower's health, what paying its health cost would leave of it, and the
+-- crowd within crowdRadius, counted through the row's area filter (every
+-- enemy for a row without one). Without an elite gate the count stops at
+-- one past what the gates can tell apart.
 local function gatesPass(world, as, x, y)
   if as.needBuff > 0 and not Buff.up(world, as.needBuff) then return false end
   if as.noBuff > 0 and Buff.left(world, as.noBuff) > as.buffLeft then return false end
+  if as.noBuff2 > 0 and Buff.up(world, as.noBuff2) then return false end
   if as.hpBelow > 0 then
     local ent, t = world.ent, world.towerSlot
     if ent.hp[t] * BP > as.hpBelow * ent.maxHp[t] then return false end
+  end
+  if as.hpFloorBp > 0 then
+    local ent, t = world.ent, world.towerSlot
+    if (ent.hp[t] - hpCost(world, as)) * BP < as.hpFloorBp * ent.maxHp[t] then return false end
   end
   if as.crowdRadius > 0 then
     local cap = as.minTargets
@@ -367,11 +382,17 @@ local function fireInterrupt(world, r, as, o, ox, oy, tgt, power)
   return true, tgt
 end
 
--- A keep buff, only while an enemy is alive.
+-- A keep buff, only while an enemy is alive. A shield holds at least its
+-- fill share of the cap this row gives it.
 local function fireBuff(world, r, as, o, ox, oy, tgt, power)
   if world.enemyCount == 0 then return false, 0 end
   World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
-  Buff.apply(world, as.buff)
+  local bs = world.spec.buffs[as.buff]
+  if bs.shield == 1 then
+    Buff.apply(world, as.buff, bp(Effect.shieldCap(world, r, as.buff), bs.shieldFill))
+  else
+    Buff.apply(world, as.buff)
+  end
   return true, 0
 end
 
@@ -441,15 +462,30 @@ local function costOf(world, as)
   return c + over
 end
 
+-- The tower pays the health cost of as: never below 1 health, through no
+-- Armor or shield and with no trigger, as one hit event from itself.
+local function payHp(world, as)
+  local ent, t = world.ent, world.towerSlot
+  local before = ent.hp[t]
+  local hp = before - hpCost(world, as)
+  if hp < 1 then hp = 1 end
+  if hp >= before then return end
+  ent.hp[t] = hp
+  World.pushEvent(world, "hit", ent.id[t], ent.id[t], ent.x[t], ent.y[t], (before - hp) * 2)
+end
+
 -- Fires row r with a forced target (0: the selector), power in bp, as an
 -- echo or not, at a trigger depth. Then queues the cast triggers aimed at
--- its first target, spends buff charges and its cost, and drains the
+-- its first target, spends buff charges and its cost, pays its health
+-- cost (with hpCostKill, only when its first target still stands),
+-- empties the counter its hits added as stored power, and drains the
 -- trigger queue, so gains the firing causes come after its spend. A row
 -- whose owner died does nothing, and so does one whose gates fail or
 -- that cannot pay, as with no target. A free firing (free 1: a cleave,
 -- the same swing on a second target) keeps its gates but pays no cost,
--- spends no points above it and no buff charge. Returns true if it
--- fired, then its first target (0 for none, an area, a field or a buff).
+-- no health, spends no points above it and no buff charge. Returns true
+-- if it fired, then its first target (0 for none, an area, a field or a
+-- buff).
 function Abil.fireAt(world, r, tgt, power, echo, depth, free)
   local abl = world.abl
   local as = world.spec.abilities[abl.spec[r]]
@@ -474,6 +510,14 @@ function Abil.fireAt(world, r, tgt, power, echo, depth, free)
     Trigger.emit(world, Defs.ON_CAST, r, 0, first, 0)
     if free ~= 1 then Buff.consume(world, as.tags) end
     if spent > 0 then Buff.spend(world, as.ctr, spent) end
+    if as.hpCostBp > 0 and free ~= 1 and (as.hpCostKill == 0 or (first > 0 and ent.alive[first])) then
+      payHp(world, as)
+    end
+    local c = as.addCounter
+    if c > 0 and world.ctr.value[c] > 0 then
+      world.ctr.value[c] = 0
+      world.ctr.last[c] = world.tick
+    end
   end
   cache.echo = 0
   cache.depth = 0

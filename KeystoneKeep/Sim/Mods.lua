@@ -2,7 +2,8 @@ local addonName, ns = ...
 
 -- Modifiers: flat rows of (stat, tag, school, value) gathered from every
 -- source the run owns: the tower, its cards (a card's value counts once
--- per pick), live totems and active keep buffs. The
+-- per pick), live totems and active keep buffs (a stacking buff's once
+-- per stack). The
 -- list is derived state: rebuilt from the saved state whenever a source
 -- changes, never saved itself. A row from an ultimate buff is marked
 -- limited, so a boss can get only a share of its boost (Effect.prepare).
@@ -46,9 +47,12 @@ local function add(cache, m, value, lim)
   list.ctr[n] = m.ctr
 end
 
+local sum
+
 -- Rebuilds cache.mods, and the ultimate, rank-boost and cooldown-override
 -- state of active buffs (cdUlt: the override in force is an ultimate
--- buff's), then the trigger chances that chance modifiers change.
+-- buff's), the tower's damage taken, dodge and block, then the trigger
+-- chances that chance modifiers change.
 function Mods.rebuild(world)
   local cache = world.cache
   local list = cache.mods
@@ -88,12 +92,18 @@ function Mods.rebuild(world)
   end
   local buf = world.buf
   local buffs = spec.buffs
+  local stacked = spec.anyBuffStacks == 1
   local limited, rankTo, rankTag, cdTo, cdTag, cdUlt = false, 0, 0, 0, 0, false
   for r = 1, Sim.World.BUF_MAX do
     if buf.state[r] ~= 0 then
       local b = buffs[buf.spec[r]]
       local lim = b.ultimate
-      for i = 1, b.modN do add(cache, b.mods[i], b.mods[i].value, lim) end
+      if stacked then
+        local k = buf.stacks[r]
+        for i = 1, b.modN do add(cache, b.mods[i], b.mods[i].value * k, lim) end
+      else
+        for i = 1, b.modN do add(cache, b.mods[i], b.mods[i].value, lim) end
+      end
       if lim == 1 then limited = true end
       if b.rankTo > rankTo then rankTo, rankTag = b.rankTo, b.rankTag end
       -- One override at a time: the shortest, with its own tag.
@@ -107,13 +117,24 @@ function Mods.rebuild(world)
   cache.cdTag = cdTag
   cache.cdUlt = cdUlt
   cache.dirty = true
+  -- Read once per enemy attack, so kept here: no counter scales them.
+  if spec.anyTowerTaken == 1 then
+    local taken = Defs.BP + sum(world, Defs.M_TAKEN, 0, 0, false)
+    if taken < 1000 then taken = 1000 end
+    cache.towerTaken = taken
+  end
+  if spec.anyAvoid == 1 then
+    local dodge = Int.clamp(sum(world, Defs.M_DODGE, 0, 0, false), 0, Defs.DODGE_MAX)
+    cache.towerDodge = dodge
+    cache.towerBlock = Int.clamp(sum(world, Defs.M_BLOCK, 0, 0, false), 0, Defs.BP - dodge)
+  end
   -- A buff's chance modifiers reach the triggers while it is up.
   if spec.anyChance == 1 then Sim.Trigger.rechance(world) end
 end
 
 -- Sum of the stat over every modifier that applies to an ability with these
 -- tags and school; with unlimitedOnly, without the rows of ultimate buffs.
-local function sum(world, stat, tags, school, unlimitedOnly)
+function sum(world, stat, tags, school, unlimitedOnly)
   local list = world.cache.mods
   local st, tg, sc, val, lim, ctr = list.stat, list.tag, list.school, list.value, list.lim, list.ctr
   local total = 0

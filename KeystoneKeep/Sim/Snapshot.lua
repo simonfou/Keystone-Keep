@@ -259,7 +259,10 @@ local function codec(w, sink)
     w.laneTgtId = sink:int(w.laneTgtId)
   end
 
+  -- A used buff row's absorb only in content with a shield, its stacks
+  -- only in content with a stacking buff (1 on every used row otherwise).
   local buf, bf = w.buf, World.BUF_FIELDS
+  local shielded, bstacked = w.spec.anyShield == 1, w.spec.anyBuffStacks == 1
   for r = 1, World.BUF_MAX do
     local state = sink:int(buf.state[r])
     buf.state[r] = state
@@ -267,6 +270,12 @@ local function codec(w, sink)
       for f = 2, World.BUF_FIELD_COUNT do
         local arr = buf[bf[f]]
         arr[r] = sink:int(arr[r])
+      end
+      if shielded then buf.absorb[r] = sink:int(buf.absorb[r]) end
+      if bstacked then
+        buf.stacks[r] = sink:int(buf.stacks[r])
+      elseif sink.reading then
+        buf.stacks[r] = 1
       end
     end
   end
@@ -570,6 +579,14 @@ function Snapshot.validate(w)
       for q = 1, r - 1 do
         if buf.state[q] ~= 0 and buf.spec[q] == buf.spec[r] then return "snapshot buff appears twice" end
       end
+      -- A shield holds 0 to the damage cap, any other buff nothing; a used
+      -- row 1 to its stackCap stacks.
+      local bs = spec.buffs[buf.spec[r]]
+      local a = buf.absorb[r]
+      if a < 0 or a > Defs.DAMAGE_CAP or (bs.shield == 0 and a ~= 0) then return "snapshot buff absorb out of range" end
+      if buf.stacks[r] < 1 or buf.stacks[r] > bs.stackCap then return "snapshot buff stacks out of range" end
+    elseif buf.absorb[r] ~= 0 or buf.stacks[r] ~= 0 then
+      return "snapshot buff out of range"
     end
   end
   for c = 1, spec.counterN do

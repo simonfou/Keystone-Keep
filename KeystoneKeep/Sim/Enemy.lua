@@ -20,6 +20,11 @@ local addonName, ns = ...
 -- A weakened enemy's attacks and bolts deal less (its strongest weakenBp
 -- status), and a cast slowed when it starts takes longer (its strongest
 -- castSlowBp status).
+--
+-- A melee hit on the tower may be dodged (no damage) or blocked (blockBp
+-- of it lands): one PROC draw in spawn order, only when the outcome is
+-- uncertain. Ranged attacks and bolts are never avoided; in content with
+-- ranged hit-taken triggers they run those triggers at once.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -27,6 +32,8 @@ local World = Sim.World
 local Defs = Sim.Defs
 local Effect = Sim.Effect
 local Trigger = Sim.Trigger
+local Rng = Sim.Rng
+local Buff = Sim.Buff
 local floorDiv = Int.floorDiv
 local bp = Int.bp
 
@@ -72,6 +79,32 @@ local function mostHurt(world, s, range)
   return best
 end
 
+local DODGED, BLOCKED = 2, 1
+
+-- How the tower meets a melee hit: 0 it lands, BLOCKED or DODGED. Dodge
+-- takes the low draws, block the next ones; nothing is drawn when the
+-- outcome is sure.
+local function avoidRoll(world)
+  local cache = world.cache
+  local dodge, block = cache.towerDodge, cache.towerBlock
+  if dodge + block <= 0 then return 0 end
+  if dodge == 0 and block >= Defs.BP then return BLOCKED end
+  local r = Rng.below(world, cache.hProc, Defs.BP)
+  if r < dodge then return DODGED end
+  if r < dodge + block then return BLOCKED end
+  return 0
+end
+
+-- A hit from range landed on the tower: its ranged hit-taken triggers run
+-- at once.
+local function rangedTaken(world, s, dmg)
+  local cache = world.cache
+  cache.rangedHit = 1
+  Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, s, dmg)
+  cache.rangedHit = 0
+  Trigger.drain(world)
+end
+
 -- Resolves the cast of slot s at its target tg, which it reaches from
 -- stopD. A bolt whose target is now out of reach (a broken taunt, a new
 -- one) fizzles. Returns true if the tower died.
@@ -106,7 +139,17 @@ local function resolveCast(world, s, es, tg, stopD)
       return false
     end
     World.pushEvent(world, "cast", ent.id[s], ent.id[tg], ent.x[s], ent.y[s], es.castKind)
-    return Effect.damage(world, s, tg, power, 0) and tg == world.towerSlot
+    if tg ~= world.towerSlot then
+      Effect.damage(world, s, tg, power, 0)
+      return false
+    end
+    if Effect.damage(world, s, tg, power, 0) then return true end
+    if world.spec.anyRanged == 1 then
+      rangedTaken(world, s, power)
+    elseif world.cache.trq.n > 0 then
+      Trigger.drain(world)
+    end
+    return false
   end
   local h = mostHurt(world, s, es.castRange)
   if h > 0 then
@@ -133,8 +176,9 @@ end
 -- then cast or attack once in position. An enemy on its ray walks it to the
 -- tower. A taunted enemy walks straight at its taunt source and attacks it;
 -- once the taunt ends it walks straight at the tower. A melee hit on the
--- tower runs the hit-taken triggers at once. Stops as soon as the tower
--- dies.
+-- tower runs the hit-taken triggers at once, and its block or dodge
+-- triggers after them; a dodged hit is no hit taken. Stops as soon as
+-- the tower dies.
 function Enemy.act(world)
   local ent = world.ent
   local specs = world.spec.enemies
@@ -149,6 +193,9 @@ function Enemy.act(world)
   local tick = world.tick
   local phase = tick + 1
   local weaken = world.spec.anyWeaken == 1
+  local avoid = world.spec.anyAvoid == 1
+  local ranged = world.spec.anyRanged == 1
+  local trq = world.cache.trq
   local t = world.towerSlot
   local tx, ty = ex[t], ey[t]
   for i = 1, ent.orderN do
@@ -208,10 +255,34 @@ function Enemy.act(world)
                   cd[slot] = ent.cooldown[slot] - 1
                   local dmg = ent.damage[slot]
                   if weaken then dmg = weakened(world, slot, dmg) end
-                  if Effect.damage(world, slot, tg, dmg, 0) and tg == t then return end
-                  if melee and tg == t then
-                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, dmg)
+                  local how = 0
+                  if avoid and melee and tg == t then how = avoidRoll(world) end
+                  if how == DODGED then
+                    World.pushEvent(world, "avoid", ent.id[slot], DODGED, tx, ty, dmg)
+                    Trigger.emit(world, Defs.ON_DODGE, 0, 0, slot, dmg)
+                    Buff.spendOn(world, Defs.ON_DODGE)
                     Trigger.drain(world)
+                  else
+                    local landed = dmg
+                    if how == BLOCKED then
+                      landed = bp(dmg, world.spec.blockBp)
+                      World.pushEvent(world, "avoid", ent.id[slot], BLOCKED, tx, ty, dmg)
+                    end
+                    if Effect.damage(world, slot, tg, landed, 0) and tg == t then return end
+                    if tg == t then
+                      if melee then
+                        Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, landed)
+                        if how == BLOCKED then
+                          Trigger.emit(world, Defs.ON_BLOCK, 0, 0, slot, dmg)
+                          Buff.spendOn(world, Defs.ON_BLOCK)
+                        end
+                        Trigger.drain(world)
+                      elseif ranged then
+                        rangedTaken(world, slot, landed)
+                      elseif trq.n > 0 then
+                        Trigger.drain(world)
+                      end
+                    end
                   end
                 end
               end

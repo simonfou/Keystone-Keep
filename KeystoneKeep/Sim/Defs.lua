@@ -108,11 +108,14 @@ Defs.ON_CRIT = 2        -- that hit was a crit
 Defs.ON_KILL = 3        -- that hit killed
 Defs.ON_CAST = 4        -- a keep ability fired
 Defs.ON_DOT = 5         -- a damage-over-time tick
-Defs.ON_HIT_TAKEN = 6   -- a melee enemy hit the tower
+Defs.ON_HIT_TAKEN = 6   -- a melee enemy hit the tower (with ranged, any enemy hit)
 Defs.ON_WAVE = 7        -- a wave started
 Defs.ON_EXPIRE = 8      -- a ward's or pet's life ran out
 Defs.ON_DEATH = 9       -- an enemy died, from any source
-Defs.ON_EVENTS = 9
+Defs.ON_BREAK = 10      -- a hit emptied a shield buff on the tower
+Defs.ON_BLOCK = 11      -- the tower blocked a melee hit
+Defs.ON_DODGE = 12      -- the tower dodged a melee hit
+Defs.ON_EVENTS = 12
 
 -- Trigger effects; a, b and c are the trigger's parameters.
 Defs.EFF_ECHO = 1       -- the same ability again on the same target, a ticks later, at b bp
@@ -132,7 +135,8 @@ Defs.EFF_READY = 14     -- counter a gains b; at its cap, ability c is ready at 
 Defs.EFF_LATER_AT = 15  -- ability a fires b ticks later at the target, at c bp
 Defs.EFF_POOL = 16      -- pool status a on the target gains b bp of the event's amount (c: keep or add)
 Defs.EFF_REFLECT = 17   -- the target takes b bp of the event's amount
-Defs.EFFECTS = 17
+Defs.EFF_SHIELD = 18    -- shield buff a gains b bp of the class unit, up to its base cap
+Defs.EFFECTS = 18
 
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
@@ -210,13 +214,17 @@ Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
 Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
 Defs.M_ARMOR = 13       -- Armor added to the tower's (tag and school 0)
 Defs.M_COST = 14        -- points added to an ability's counter cost (never below 0)
+Defs.M_TAKEN = 15       -- bp added to the damage the tower takes, before Armor (tag and school 0)
+Defs.M_BLOCK = 16       -- bp added to the tower's block chance against melee hits (tag and school 0)
+Defs.M_DODGE = 17       -- bp added to the tower's dodge chance against melee hits (tag and school 0)
 Defs.M_ARMOR_PEN = 18   -- bp of the target's Armor a hit ignores
 Defs.M_CHANCE = 19      -- bp added to the chance of the triggers whose tag is the modifier's
 Defs.M_CAP = 20         -- targets added to the cap of an Area or a splash
--- Codes 15 .. 17 are reserved: no stat has them yet, and compile rejects
--- them. A damage or crit chance modifier with a mark applies only to hits
--- on targets carrying that mark.
-Defs.MOD_STATS = 20
+Defs.M_SHIELD = 21      -- bp added to the absorb cap of shield buffs (by the buff's tags, no school)
+Defs.M_LEECH = 22       -- bp of the health a hit or tick removes that heals the tower
+-- A damage or crit chance modifier with a mark applies only to hits on
+-- targets carrying that mark.
+Defs.MOD_STATS = 22
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.
@@ -253,6 +261,10 @@ Defs.RARE = 3
 -- Base crit: 5% for x1.5.
 Defs.BASE_CRIT = 500
 Defs.BASE_CRIT_MULT = 15000
+
+-- The tower dodges at most this share of melee hits; block takes what
+-- dodge leaves of 10000.
+Defs.DODGE_MAX = 7500
 
 -- Control: immunity to root and stun after either ends.
 Defs.CC_IMMUNE_TICKS = 40

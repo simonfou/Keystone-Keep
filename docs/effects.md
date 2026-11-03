@@ -28,7 +28,10 @@ mechanics.
 3. Statuses that are due: damage-over-time and pool ticks and expiry,
    then the triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise move, then cast or attack. A
-   melee hit on the keep runs its hit-taken triggers at once.
+   melee hit on the keep may be dodged or blocked, and runs its hit-taken,
+   block or dodge triggers at once, with the break triggers of the
+   shields it emptied; a hit from range runs only its ranged hit-taken
+   triggers (see Tower defence).
 5. Pets pick a target when due and move.
 6. Ability rows fire: the early rows, the normal rows in row order, then
    the late rows (see Priority passes); a ready member of the action lane
@@ -132,9 +135,11 @@ Conditions a firing must meet. Content sets any of:
 | --- | --- |
 | `needBuff` | that keep buff up |
 | `noBuff`, `buffLeft` | that keep buff not up, or ending within `buffLeft` ticks (0 by default) |
+| `noBuff2` | a second keep buff not up (no `buffLeft` window): a shield's lockout |
 | `minTargets`, `maxTargets` | from `minTargets` to `maxTargets` live enemies (0 to 64 each) within `crowdRadius` of the owner that pass the row's area filter |
 | `crowdElite` | an elite or a boss within `crowdRadius` of the owner that passes the area filter; with a count set, either that or the count |
 | `hpBelow` | the tower's health at most that share (bp) of its maximum |
+| `hpFloorBp` | paying the row's health cost leaves the tower at least that share (bp) of its maximum (see Tower defence) |
 
 - A buff is **up** from the tick it starts to the tick before its end
   tick. It still counts as active for a trigger's `buff` through step 8
@@ -399,7 +404,9 @@ target; `Effect.strike` applies it to each target. Each stage floors:
    100%.
 2. Damage modifiers that match the ability's tags and school. Against a
    boss, an ultimate's buff and rank boost count only in part (see
-   Ultimates).
+   Ultimates). Then stored power: an ability's `addCounter` adds what
+   that counter holds, as flat damage, and the firing empties it (see
+   Tower defence).
 3. Target bonuses: `vsBp` against a target with the `vsMark` mark (a
    shared mark counts: `vsMark` LOW is an execute), the elite-and-boss
    bonus with the ability's `eliteBp`, the damage modifiers against a
@@ -421,6 +428,7 @@ Every damage value is clamped at 2^28, so no product reaches 2^53 and every
 stored value fits 32 bits.
 
 Then the status and the control of the ability, if the target survived.
+A hit with leech heals the tower its share of the health it removed.
 Each hit queues the on-hit triggers, then on-crit for a crit and on-kill for
 a kill.
 Damage-over-time ticks never crit and skip stages 1-4: their per-tick value
@@ -600,7 +608,10 @@ effect.
 | On kill | that hit killed |
 | On cast | a keep ability fired; aimed at its first target (none for an area, a field or a buff) |
 | On tick | a damage-over-time tick |
-| On hit taken | a melee enemy hit the tower; aimed at the attacker |
+| On hit taken | a melee enemy hit the tower (`ranged` 1: or a ranged attack or a bolt did); aimed at the attacker |
+| On break | a hit emptied a shield; aimed at the attacker |
+| On block | the tower blocked a melee hit; aimed at the attacker |
+| On dodge | the tower dodged a melee hit; aimed at the attacker |
 | On wave start | a wave started, before its spawns |
 | On expiry | a ward's or pet's life ran out, before it leaves; aimed at it |
 | On death | an enemy died, from any source (a hit, a status tick, a reflect); aimed at it |
@@ -622,7 +633,8 @@ effect.
 | Status | status `a` on the live enemy target, ranked by the causing row or by ability `b`'s (Shadow Weaving) |
 | Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
 | Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
-| Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward) |
+| Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward); on a hit taken, a block or a dodge |
+| Shield | shield buff `a` gains `b` bp of U, up to the cap of its base share; applied holding that much when it is not up (Divine Aegis on a heal) |
 | Pool | `b` bp of the hit's damage before Armor goes into pool status `a` on the live enemy target; `c` 1 adds (at most 2^28), 0 keeps the larger (Ignite, Deep Wounds) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
@@ -643,7 +655,8 @@ effect.
 - An expiry trigger can name an element (`elem`): only that element's
   totem runs it (Totemic Recall, on a Fire totem).
 - A trigger can name a keep buff (`buff`): it runs only while that buff
-  is up (Maelstrom Rage, during Rage of the Farseer).
+  is up (Maelstrom Rage, during Rage of the Farseer). A break trigger's
+  buff names a shield: it runs only on that shield's break.
 - A trigger can name a mark (`mark`, one bit, shared marks included): it
   is queued only when the event aims at an enemy carrying that mark when
   the event happens (Overpower on a Rended target). The kill's and the
@@ -727,12 +740,15 @@ queue is empty between ticks.
 | Event | Amount |
 | --- | --- |
 | Hit, crit, kill | the hit's damage before Armor (after crit and the boss scale) |
-| Hit taken | the attacker's damage, before Armor |
+| Hit taken | the damage that reached the tower, before damage taken and Armor (`blockBp` of it on a block) |
+| Block, dodge | the attacker's whole damage |
+| Break | the hit as it reached the shields, after damage taken and Armor |
 | Any other | 0 |
 
 A Reflect deals `b` bp of the amount (1 to 100,000 bp), floored, to the
 attacker: through its Armor, with no crit, no modifier and no hit, crit
-or kill trigger; a kill it makes is a death. Only a hit taken reflects.
+or kill trigger; a kill it makes is a death. Only a hit taken, a block
+or a dodge reflects.
 No boss rule: a boss takes the share of what it dealt.
 
 ### Cooldown effects
@@ -827,7 +843,80 @@ still to come, else on the next.
   `rankTag` act at that rank while it is up (never lower than its own).
   One rank boost applies at a time: the highest, with its own tag (ties:
   the earlier buff row). A buff with an `endAbility` fires that ability
-  when it runs out, not when its last charge is spent.
+  when it runs out or, for a shield, breaks; not when its last charge is
+  spent.
+- `spendOn` (`ON_BLOCK` or `ON_DODGE`, with charges): the buff spends a
+  charge each time the tower blocks or dodges, after that event's
+  triggers are queued, and ends with its last charge.
+- `stackCap` (1 to 10): applied again while up, the buff refreshes and
+  gains a stack, up to the cap; its modifiers count once per stack. The
+  buff event's `b` is its stack count.
+
+## Tower defence
+
+The tower's defences are opt-in: content without them takes the plain
+path, with no draw, scan or saved column for them.
+
+A melee hit on the tower, in order:
+
+1. Avoid (content with block or dodge): dodge takes the low draws, block
+   the next ones, from one PROC draw per hit, in the attackers' spawn
+   order. Nothing is drawn when the outcome is sure: no chance at all,
+   or a block of 100% with no dodge. A dodged hit deals nothing and is
+   no hit taken: it pushes an avoid event and queues the dodge triggers,
+   and the queue runs. A blocked hit lands `rules.blockBp` of its damage
+   (50%), with an avoid event.
+2. Damage taken (`M_TAKEN`), from every source, no tag or school: the
+   hit scales by 100% plus their sum, never under 10%. Then the tower's
+   Armor.
+3. Shields absorb what they can, in buff-row order, each with an absorb
+   event; what a shield takes goes to its `store` counter. A hit
+   absorbed whole removes no health and has no hit event.
+4. The rest removes health. A shield the hit emptied then breaks,
+   unless the hit killed the tower: its break triggers are queued, aimed
+   at the attacker, while it still stands; then it ends and its end
+   ability fires. Several break in buff-row order.
+5. The hit-taken triggers, and on a block the block triggers, are
+   queued, and the queue runs.
+
+A ranged attack or a bolt is never avoided; it goes through steps 2 to
+4 the same way, and its hit-taken triggers are only those marked
+`ranged`, run at once.
+
+- **Shields.** A keep buff with `shield` 1 holds an absorb. Its cap is
+  `shieldBp` of the tower's base health (`tower.hp`), plus, when an
+  ability row applies it, that row's power at its rank (a rank boost
+  included), scaled by the shield modifiers (`M_SHIELD`, 21) on the
+  buff's tags; 0 to 2^28. Applied, it holds at least `shieldFill` of
+  that cap (100% by default) and never loses a larger absorb. A trigger's
+  Buff effect uses the base share alone. A shield has no charges, no
+  `consumeTag` and no stacks. Its end ability fires on its break as on
+  its end.
+- **Shield effect.** `EFF_SHIELD` (18) adds `b` bp of U to shield `a`,
+  up to the cap of its base share, keeping its end; a shield holding
+  more keeps it, one not up is applied holding that much. It needs a
+  shield with a base share.
+- **Stored power.** An ability's `addCounter` names a counter (a
+  `store`, usually a shield's): each of its hits deals what the counter
+  holds as flat damage, after the damage modifiers and before the
+  target bonuses, and the firing empties it, held or not (Divine Aegis:
+  the shield's absorbed damage released by its break).
+- **Block and dodge.** `M_BLOCK` (16) and `M_DODGE` (17), no tag or
+  school, cached with the modifier list: dodge 0 to 75%, block 0 to what
+  dodge leaves of 100%.
+- **Health costs.** An ability's `hpCostBp` costs the tower that share
+  of its maximum health (`hpCostOf` 1: of its current health), paid once
+  the act is done, never below 1 health, through no Armor or shield and
+  with no trigger, as one hit event from the tower to itself. With
+  `hpCostKill` 1 it is paid only when its first target still stands
+  (Shadow Word: Death); a Strike, a Chain or an Interrupt. `hpFloorBp` is
+  a gate: the firing waits while paying would leave the tower under that
+  share of its maximum. An echo pays; a cleave does not.
+- **Leech.** An ability's `leechBp`, a status's `leechBp` and the leech
+  modifiers (`M_LEECH`, 22) on its tags and school heal the tower that
+  share of the health a hit or a tick removed (the health a kill took,
+  not the hit), never past its maximum, with a heal event from the
+  tower to itself.
 
 ## Allies
 
@@ -922,7 +1011,11 @@ below). Four stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
 buff's tags), neither with a school, and the tower's max health and Armor
 (no tag or school). Max health and Armor sit only on the tower and its
-cards, the sources that change when they are set. A modded life or buff
+cards, the sources that change when they are set. The tower's damage
+taken (15), block (16) and dodge (17) take no tag or school and come
+from any source; a shield modifier (21) takes the shield buff's tags and
+no school; a leech modifier (22) matches like a damage modifier (see
+Tower defence). A modded life or buff
 duration stays between 1 and 1,000,000 ticks.
 
 A modded range stays between 0 and 1 arena unit inside the spawn ring; a
@@ -959,7 +1052,6 @@ allowed there, so the ability hits nobody, and an Area waits, until a
 modifier raises it. Such a cap needs a cap modifier with a positive value
 somewhere in the content (the tower, a card, a buff, a ward) whose tag
 and school match the ability.
-Codes 15 to 17 are not used.
 
 A damage or crit chance modifier may name a mark (`mark`, one bit,
 shared marks included): it applies only to hits on a target that
@@ -1093,14 +1185,14 @@ invariants:
   a Later at at the target is not on a wave start, an expiry or a death.
   On the cast of a named ability that aims at nobody (not a Strike, a
   Chain or an Interrupt), no mark, Zap, Status, Later at or Cleave. A Reflect has a share of 1 to
-  100,000 bp and only a hit taken reflects. A Pool names a pool status,
+  100,000 bp and only a hit taken, a block or a dodge reflects. A Pool names a pool status,
   takes 1 to 100,000 bp of the hit, keeps the larger or adds (`c` 0 or
   1), and listens to a hit or a crit. A Status and a spread put no pool
   and no unique status, and a tick's Status effect never puts the
   ticking status itself.
 - A chance modifier names a tag and no school, never scales with a
   counter, and matches some trigger's chance tag; a trigger's
-  `chanceTag` is one bit. Modifier codes 15 to 17 are not used.
+  `chanceTag` is one bit.
 - A mark modifier is a damage or crit chance modifier with one mark bit,
   no counter and |`value`| x max(`each`, 1) within 100,000; at most 8
   per class, none on a keep buff. `each` (0 to 600) needs a mark, and
@@ -1168,6 +1260,18 @@ invariants:
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
+- Tower defence: a damage taken, block or dodge modifier has no tag or
+  school, a shield modifier no school. A shield has no charges, no
+  `consumeTag` and no `stackCap`; `shieldBp`, `shieldFill` (1 to 10,000)
+  and `store` need a shield. A Shield effect names a shield with a base
+  share and an amount. A buff's `stackCap` is 1 to 10, its modifiers
+  within 100,000 at the cap; `spendOn` is a block or a dodge, with
+  charges. Break, block and dodge triggers are rowless like a hit taken
+  and take no school; a break trigger's `buff` is a shield; only a hit
+  taken is `ranged`. `hpCostOf`, `hpCostKill` and `hpFloorBp` need a
+  `hpCostBp`; `hpCostKill` a Strike, a Chain or an Interrupt; an
+  ability's `leechBp` and `addCounter` an act that hits, a status's
+  `leechBp` damage.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack. A creature type is
@@ -1410,7 +1514,8 @@ one substream per draft, so the offers of a draft do not depend on how
 many draws earlier drafts made. Chance modifiers change a trigger's
 chance, not its stream: a trigger they lift to 100% or drop to 0 stops
 drawing. A Random selector stage draws from PICK,
-once per pick among two or more enemies. A roll draws only when
+once per pick among two or more enemies. The tower's block and dodge
+draw from PROC, once per melee hit whose outcome is uncertain. A roll draws only when
 its chance is strictly between 0 and 100%: a forced or impossible roll
 leaves its stream untouched.
 
@@ -1425,7 +1530,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | shot | source id, target id (0: a buff, a summon or a placed ward) | source position | ability id |
 | arc | from id, to id | from position | ability id |
 | area | source id, ability id | centre | radius |
-| hit | source id, target id | target position | damage x 2 + crit bit |
+| hit | source id, target id (the tower to itself: a health cost) | target position | damage x 2 + crit bit |
 | status | target id, status id | target position | end tick |
 | control | target id, 1 slow / 2 root / 3 stun | target position | end tick |
 | death | id, content kind | position | |
@@ -1433,8 +1538,10 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | cast | caster id, target id | caster position | cast kind |
 | castStop | caster id, 0 | caster position | locked until |
 | interrupt | source id, caster id | caster position | ability id |
-| heal | healer id (0: Skip; the tower for a trigger's heal), target id | target position | health restored |
-| buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
+| heal | healer id (0: Skip; the tower for a trigger's heal or a leech), target id | target position | health restored |
+| buff | buff id, stacks (1 for a buff that does not stack) / 0 ended | 0, 0 | end tick |
+| absorb | attacker id, shield buff id | tower position | damage absorbed |
+| avoid | attacker id, 1 block / 2 dodge | tower position | the attacker's damage |
 | lane | owner id, ability id (0: a channel ended early) | owner position | first tick the lane is open |
 | taunt | enemy id, source id | enemy position | first tick no longer held |
 | expire | ward or pet id, content kind | position | |
@@ -1446,7 +1553,9 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 A snapshot writes the header and its loadout, live slots (and the tower's) with their used status
 entries (their stacks only for content with a stacking status; restore
 gives every used entry 1 otherwise), every ability row, the action lane's open tick and its channel
-target's slot and id (only for content with a lane), the keep buffs,
+target's slot and id (only for content with a lane), the keep buffs
+(each used row's absorb only for content with a shield, its stacks only
+for content with a stacking buff; restore gives every used row 1),
 counters, delayed actions and each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved, nor are its
@@ -1476,7 +1585,9 @@ other than its own abilities and those of the owned talents that add to
 it, or one more often than they list it,
 a status with charges holding none or more than it has, a status value
 outside 0 to 2^28, a used entry with stacks outside 1 to its `stackCap`
-or an empty one with any, a lane that
+or an empty one with any, a keep buff's absorb outside 0 to 2^28 or on
+a buff that is no shield, its stacks outside 1 to its `stackCap`, a
+free buff row holding either, a lane that
 opens before tick 0 or more than 100,000 ticks ahead, a channel target
 slot outside the live range, a negative channel target id, or a slot
 without an id or an id without a slot, a slot card
@@ -1495,7 +1606,5 @@ In build order, for the Shaman first:
 
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: the board's cast bar (the simulation gives it the `lane`
-   event and `world.laneAt`), ground zones, shields, knockback and pull,
-   reflects on blocks, dodges and allies' hits (a hit taken reflects
-   already), the frozen mark (`Defs.MARK_FROZEN`), and the block share
-   (`rules.blockBp`).
+   event and `world.laneAt`), ground zones, knockback and pull,
+   reflects on allies' hits, and the frozen mark (`Defs.MARK_FROZEN`).

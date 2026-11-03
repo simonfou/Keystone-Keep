@@ -329,7 +329,7 @@ test("counters: compile checks", function()
     return counters({ { id = 1, cap = 4 } }, function(c) c.tower.triggers = { t } end)
   end
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_POOL, a = 0, b = 1 }), "a pool effect needs a pool status")
-  rejects(trig({ on = D.ON_WAVE, effect = 18, a = 1 }), "content field effect out of range")
+  rejects(trig({ on = D.ON_WAVE, effect = D.EFFECTS + 1, a = 1 }), "content field effect out of range")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_SPEND, a = 0 }), "a spend needs a counter")
   check(pcall(Sim.compile, trig({ on = D.ON_WAVE, effect = D.EFF_SPEND, a = 1 })), "spend all on a wave start")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_READY, a = 1, b = 0, c = 1 }),

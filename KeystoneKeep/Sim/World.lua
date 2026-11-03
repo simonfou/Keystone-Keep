@@ -95,6 +95,10 @@ World.ABL_SPENT = 2
 
 -- Keep buffs (state 0: free row), counters (one per counter spec), delayed
 -- actions (kept in insertion order) and each trigger's next ready tick.
+-- A buff row also holds absorb, what is left of a shield (0 for any other
+-- buff), and stacks, 1 on a used row of a buff that does not stack and 0
+-- on a free one; the snapshot writes each only for content with a shield
+-- or a stacking buff, after the fields here.
 World.BUF_FIELDS = { "state", "spec", "endAt", "charges" }
 World.BUF_FIELD_COUNT = 4
 World.DELAY_FIELDS = { "at", "row", "tgt", "tgtId", "power", "depth" }
@@ -115,6 +119,8 @@ function World.alloc(spec, header)
   for f = 1, World.ABL_FIELD_COUNT do abl[World.ABL_FIELDS[f]] = filled(World.ABL_MAX, 0) end
   local buf = {}
   for f = 1, World.BUF_FIELD_COUNT do buf[World.BUF_FIELDS[f]] = filled(World.BUF_MAX, 0) end
+  buf.absorb = filled(World.BUF_MAX, 0)
+  buf.stacks = filled(World.BUF_MAX, 0)
   local delay = { n = 0 }
   for f = 1, World.DELAY_FIELD_COUNT do delay[World.DELAY_FIELDS[f]] = filled(World.DELAY_MAX, 0) end
 
@@ -219,6 +225,13 @@ function World.newCache(spec)
     -- (abilities with cdTag fire on at most cdTo ticks; cdUlt when an
     -- ultimate buff gives it).
     limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0, cdUlt = false,
+    -- The tower's defence from the modifier list: the bp of a hit it takes
+    -- (10000 plus its damage taken, 1000 at least), and its dodge and
+    -- block chances against melee hits.
+    towerTaken = 10000, towerDodge = 0, towerBlock = 0,
+    -- 1 while a hit taken from range is being queued; per buff row, 1 for
+    -- a shield the hit being resolved emptied.
+    rangedHit = 0, breaking = 0, broken = filled(World.BUF_MAX, 0),
     -- The run's ultimate ability, from its header.
     ultimate = 0,
     -- Each trigger's chance, from its spec and, for a card's, its picks
@@ -237,6 +250,7 @@ function World.newCache(spec)
       noEcho = filled(World.TRIG_MAX, 0), onlyEcho = filled(World.TRIG_MAX, 0), elem = filled(World.TRIG_MAX, 0),
       buff = filled(World.TRIG_MAX, 0), mark = filled(World.TRIG_MAX, 0), school = filled(World.TRIG_MAX, 0),
       chanceTag = filled(World.TRIG_MAX, 0), quiet = filled(World.TRIG_MAX, 0),
+      ranged = filled(World.TRIG_MAX, 0),
     },
     -- The trigger queue, with each entry's event amount. dropped counts
     -- the entries refused while it was full since the world was made or
@@ -269,13 +283,14 @@ function World.newCache(spec)
     -- the target's own reduction; consume: the status a hit removes;
     -- stacks: the stacks its status gains; stPower, stTicks: what the
     -- points spent add to that status's power and duration; extra: 1 when
-    -- a hit reads any of these.
+    -- a hit reads any of these; leech: the bp of the health its hits
+    -- remove that heals the tower.
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, school = 0, tags = 0, crit = 0, critMult = 0,
       vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
       status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
-      critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0,
+      critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0, leech = 0,
       mmN = 0, mmStat = filled(World.MARK_MOD_MAX, 0), mmMark = filled(World.MARK_MOD_MAX, 0),
       mmEach = filled(World.MARK_MOD_MAX, 0), mmValue = filled(World.MARK_MOD_MAX, 0),
       mmPerStack = filled(World.MARK_MOD_MAX, 0),

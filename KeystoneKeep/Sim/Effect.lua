@@ -17,6 +17,10 @@ local addonName, ns = ...
 -- joins the target bonuses of a hit and scales a tick, and the Armor they
 -- take away joins a hit's armor penetration; a tick ignores only that
 -- part. Each scan runs only in content with such a status (spec.any*).
+--
+-- A hit on the tower takes its damage taken modifiers before Armor, then
+-- its shields absorb what they can (Buff.absorb). A keep hit or tick with
+-- leech heals the tower a share of the health it removed.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -26,6 +30,7 @@ local Defs = Sim.Defs
 local Mods = Sim.Mods
 local Target = Sim.Target
 local Trigger = Sim.Trigger
+local Buff = Sim.Buff
 local floorDiv = Int.floorDiv
 local bp = Int.bp
 local hasBit = Int.hasBit
@@ -56,16 +61,18 @@ end
 
 -- Applies amount from slot src to slot tgt after armor (tgt's own, or
 -- the armor given); crit is 0 or 1 and only travels to the presentation.
--- Returns true if tgt died. Queues no trigger: see Effect.damage.
+-- Returns true if tgt died, then the health it removed. Queues no
+-- trigger: see Effect.damage.
 function Effect.hurt(world, src, tgt, amount, crit, armor)
   local ent = world.ent
   local taken = Effect.reduce(amount, armor or ent.armor[tgt], world.spec.armorK)
-  local hp = ent.hp[tgt] - taken
+  local before = ent.hp[tgt]
+  local hp = before - taken
   local tx, ty = ent.x[tgt], ent.y[tgt]
   World.pushEvent(world, "hit", ent.id[src], ent.id[tgt], tx, ty, taken * 2 + crit)
   if hp > 0 then
     ent.hp[tgt] = hp
-    return false
+    return false, taken
   end
   ent.hp[tgt] = 0
   ent.alive[tgt] = false
@@ -78,7 +85,7 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   else
     Sim.Ally.died(world, tgt)
   end
-  return true
+  return true, before
 end
 
 -- Queues the death triggers of slot tgt, which has just died, when it is
@@ -89,12 +96,65 @@ function Effect.died(world, tgt)
   end
 end
 
--- Effect.hurt, then the death triggers of an enemy it killed. Returns
--- true if tgt died.
+-- An enemy's hit of amount from slot src on the tower: its damage taken,
+-- its Armor, then its shields. A hit they absorb whole removes no health
+-- and has no hit event. The shields it empties break once the rest has
+-- landed, unless it killed the tower.
+local function towerHit(world, src, amount)
+  local cache, ent, t = world.cache, world.ent, world.towerSlot
+  local taken = cache.towerTaken
+  if taken ~= BP then amount = capped(bp(amount, taken)) end
+  amount = Effect.reduce(amount, ent.armor[t], world.spec.armorK)
+  local left = amount
+  if world.spec.anyShield == 1 then left = Buff.absorb(world, src, amount) end
+  local died, removed = false, 0
+  if left > 0 then died, removed = Effect.hurt(world, src, t, left, 0, 0) end
+  if left < amount then Buff.breaks(world, src, amount, died) end
+  return died, removed
+end
+
+-- Effect.hurt, then the death triggers of an enemy it killed (for the
+-- tower, towerHit in content with damage taken modifiers or shields).
+-- Returns true if tgt died, then the health it removed.
 function Effect.damage(world, src, tgt, amount, crit)
-  local died = Effect.hurt(world, src, tgt, amount, crit)
+  if tgt == world.towerSlot and world.spec.anyGuard == 1 then return towerHit(world, src, amount) end
+  local died, removed = Effect.hurt(world, src, tgt, amount, crit)
   if died then Effect.died(world, tgt) end
-  return died
+  return died, removed
+end
+
+-- The tower heals amount, never past its maximum, with a heal event from
+-- itself.
+function Effect.healTower(world, amount)
+  local ent, t = world.ent, world.towerSlot
+  if amount <= 0 or not ent.alive[t] then return end
+  local before, top = ent.hp[t], ent.maxHp[t]
+  local hp = before + amount
+  if hp > top then hp = top end
+  if hp == before then return end
+  ent.hp[t] = hp
+  World.pushEvent(world, "heal", ent.id[t], ent.id[t], ent.x[t], ent.y[t], hp - before)
+end
+
+-- The absorb cap shield buff b gets from ability row r (0: none, as a
+-- trigger applies it): shieldBp of the tower's base health, plus the
+-- row's power at its rank (a rank boost included), scaled by the shield
+-- modifiers on the buff's tags; 0 to DAMAGE_CAP.
+function Effect.shieldCap(world, r, b)
+  local spec = world.spec
+  local bs = spec.buffs[b]
+  local v = bp(spec.tower.hp, bs.shieldBp)
+  if r > 0 then
+    local as = spec.abilities[world.abl.spec[r]]
+    if as.power > 0 then
+      local rank = Effect.rankAt(world, r, as)
+      v = v + Effect.ranked(world, as.power, rank, as.rankBp)
+    end
+  end
+  local m = Mods.sum(world, Defs.M_SHIELD, bs.tags, 0)
+  if m ~= 0 then v = bp(v, BP + m) end
+  if v < 0 then v = 0 end
+  return capped(v)
 end
 
 -- The status entries of slot s, its range in world.st.
@@ -206,6 +266,14 @@ local function rankOf(world, r, as)
   return world.abl.rank[r]
 end
 
+-- The rank row r acts at with an active rank boost on its tags.
+function Effect.rankAt(world, r, as)
+  local rank = rankOf(world, r, as)
+  local cache = world.cache
+  if cache.rankTo > rank and hasBit(as.tags, cache.rankTag) then rank = cache.rankTo end
+  return rank
+end
+
 local function scaled(world, as, base, rank, power, dmg)
   local v = Effect.ranked(world, base, rank, as.rankBp)
   if power ~= BP then v = capped(bp(v, power)) end
@@ -259,6 +327,15 @@ function Effect.prepare(world, r, power)
     bossBase = floorDiv(plain * (BP - Defs.BOSS_ULT_SHARE), speed) + bp(base, Defs.BOSS_ULT_SHARE)
     if bossBase < 0 then bossBase = 0 end
   end
+  -- Stored power: the counter's points as flat damage after the damage
+  -- modifiers, emptied once the firing is done (Abil.fireAt).
+  if as.addCounter > 0 then
+    local add = world.ctr.value[as.addCounter]
+    if add > 0 then
+      base = capped(base + add)
+      bossBase = capped(bossBase + add)
+    end
+  end
   ctx.base = base
   ctx.bossBase = bossBase
   local critBp, eliteBp = as.critBp, as.eliteBp
@@ -311,6 +388,11 @@ function Effect.prepare(world, r, power)
     end
   end
   ctx.mmN = n
+  ctx.leech = 0
+  if spec.anyLeech == 1 then
+    local v = as.leechBp + Mods.sum(world, Defs.M_LEECH, tags, school)
+    if v > 0 then ctx.leech = v end
+  end
   -- Whether a hit reads more than the plain pipeline.
   ctx.extra = 0
   if n > 0 or ctx.critMark > 0 or spec.anyPen == 1 or spec.anyTaken == 1 then ctx.extra = 1 end
@@ -411,7 +493,8 @@ local function hit(world, ctx, tgt)
     if spec.anyArmorDown == 1 then pen = pen + Effect.armorDown(world, tgt) end
     armor = Effect.armorAfter(world, tgt, pen)
   end
-  local died = Effect.hurt(world, ctx.src, tgt, amount, crit, armor)
+  local died, removed = Effect.hurt(world, ctx.src, tgt, amount, crit, armor)
+  if ctx.leech > 0 and removed > 0 then Effect.healTower(world, bp(removed, ctx.leech)) end
   local r = ctx.row
   Trigger.emit(world, Defs.ON_HIT, r, 0, tgt, amount)
   if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt, amount) end

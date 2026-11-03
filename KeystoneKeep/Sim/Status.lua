@@ -10,7 +10,9 @@ local addonName, ns = ...
 -- a status that builds up then gains its growStacks; a pool's tick deals
 -- its share of what is left, floor(left / ticks left), and its last tick
 -- the rest. The carrier's damage taken scales it, and
--- the Armor its statuses take away is gone for it.
+-- the Armor its statuses take away is gone for it. A tick with leech (the
+-- status's leechBp and the leech modifiers on its tags and school) heals
+-- the tower that share of the health it removed.
 
 local Sim = ns.Sim
 local World = Sim.World
@@ -70,7 +72,12 @@ local function runSlot(world, s, tick)
           end
           if spec.anyArmorDown == 1 then armor = Effect.armorAfter(world, s, Effect.armorDown(world, s)) end
         end
-        local died = v > 0 and Effect.hurt(world, src, s, v, 0, armor)
+        local died, removed = false, 0
+        if v > 0 then died, removed = Effect.hurt(world, src, s, v, 0, armor) end
+        if removed > 0 and spec.anyLeech == 1 then
+          local leech = sp.leechBp + Sim.Mods.sum(world, Defs.M_LEECH, sp.tickTags, sp.school)
+          if leech > 0 then Effect.healTower(world, Int.bp(removed, leech)) end
+        end
         Trigger.emit(world, Defs.ON_DOT, 0, p, s, 0)
         if died then
           Effect.died(world, s)

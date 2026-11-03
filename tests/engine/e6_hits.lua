@@ -463,9 +463,6 @@ test("hit modifiers: compile checks", function()
   rejects(mods({}, function(c)
     c.buffs = { { id = 1, duration = 50, mods = { { stat = D.M_DAMAGE, mark = BLEED, value = 100 } } } }
   end), "a keep buff has no mark modifier")
-  for _, stat in ipairs({ 15, 16, 17 }) do
-    rejects(mods({ { stat = stat, value = 100 } }), "content names an unknown modifier stat")
-  end
   accepts(mods({ { stat = D.M_ARMOR_PEN, value = 10000 }, { stat = D.M_CAP, value = 3 } }), "pen and cap")
   -- Abilities.
   local function ab(more)

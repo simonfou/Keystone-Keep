@@ -8,9 +8,19 @@ local addonName, ns = ...
 -- boost (Effect.prepare). Applying a buff that is already active refreshes
 -- it. Its duration takes the buff duration modifiers that match its tags.
 -- A buff with a consumeTag spends a charge each time an ability with that
--- tag fires, and ends with its last charge. When a buff runs out of time,
--- its end ability fires. A buff with a cooldown override makes the
--- abilities it covers ready when it starts.
+-- tag fires, and one with spendOn each time the tower blocks or dodges
+-- (its event); either ends with its last charge. When a buff runs out of
+-- time, or a shield breaks, its end ability fires. A buff with a cooldown
+-- override makes the abilities it covers ready when it starts. A stacking
+-- buff applied again gains a stack, up to its stackCap, and its modifiers
+-- count once per stack.
+--
+-- A shield buff holds an absorb. Applied, it holds at least its fill share
+-- of the cap the firing gives it (Effect.shieldCap). Hits on the tower
+-- after Armor drain the active shields in buff-row order; what they absorb
+-- goes to the buff's store counter. A shield a hit empties breaks: its
+-- break triggers are queued, aimed at the attacker, while it still stands,
+-- then it ends and its end ability fires.
 --
 -- A counter is an integer from 0 to its cap. It empties decay ticks after
 -- its last gain (with fade, after the gain that lifted it from 0), and
@@ -33,10 +43,14 @@ local function clearRow(buf, r)
   buf.spec[r] = 0
   buf.endAt[r] = 0
   buf.charges[r] = 0
+  buf.absorb[r] = 0
+  buf.stacks[r] = 0
 end
 
--- Applies buff spec b; returns its row, or 0 when every row is taken.
-function Buff.apply(world, b)
+-- Applies buff spec b; returns its row, or 0 when every row is taken. A
+-- shield holds at least absorb afterwards (by default its fill share of
+-- the cap from its base share alone, as a trigger applies it).
+function Buff.apply(world, b, absorb)
   local buf = world.buf
   local spec = world.spec.buffs[b]
   local r = 0
@@ -57,7 +71,19 @@ function Buff.apply(world, b)
   buf.spec[r] = b
   buf.endAt[r] = world.tick + duration
   buf.charges[r] = spec.charges
-  World.pushEvent(world, "buff", spec.id, 1, 0, 0, buf.endAt[r])
+  local grew = false
+  if fresh then
+    buf.stacks[r] = 1
+  elseif buf.stacks[r] < spec.stackCap then
+    buf.stacks[r] = buf.stacks[r] + 1
+    grew = true
+  end
+  if spec.shield == 1 then
+    if absorb == nil then absorb = Int.bp(Sim.Effect.shieldCap(world, 0, b), spec.shieldFill) end
+    if absorb > buf.absorb[r] then buf.absorb[r] = absorb end
+  end
+  World.pushEvent(world, "buff", spec.id, buf.stacks[r], 0, 0, buf.endAt[r])
+  if grew then Mods.rebuild(world) end
   if fresh then
     Mods.rebuild(world)
     if spec.cdTo > 0 then
@@ -77,6 +103,17 @@ local function expire(world, r)
   local buf = world.buf
   World.pushEvent(world, "buff", world.spec.buffs[buf.spec[r]].id, 0, 0, 0, world.tick)
   clearRow(buf, r)
+end
+
+-- Ends buff row r, then fires its end ability, if it has one.
+local function finish(world, r)
+  local after = world.spec.buffs[world.buf.spec[r]].endAbility
+  expire(world, r)
+  Mods.rebuild(world)
+  if after > 0 then
+    local row = Sim.Trigger.rowOf(world, after)
+    if row > 0 then Sim.Abil.fireAt(world, row, 0, Defs.BP, 0, 0) end
+  end
 end
 
 -- True while buff spec b is active.
@@ -131,6 +168,91 @@ function Buff.consume(world, tags)
   if changed then Mods.rebuild(world) end
 end
 
+-- The tower blocked or dodged (event on): buffs that spend on it spend a
+-- charge.
+function Buff.spendOn(world, on)
+  local buf = world.buf
+  local buffs = world.spec.buffs
+  local changed = false
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buffs[buf.spec[r]].spendOn == on then
+      local c = buf.charges[r] - 1
+      buf.charges[r] = c
+      if c <= 0 then
+        expire(world, r)
+        changed = true
+      end
+    end
+  end
+  if changed then Mods.rebuild(world) end
+end
+
+-- The tower's active shields absorb what they can of a hit of amount from
+-- slot src, in buff-row order, each with an absorb event; what they take
+-- goes to their store. Returns what is left of the hit. A shield it
+-- empties is marked broken for Buff.breaks.
+function Buff.absorb(world, src, amount)
+  local buf, cache = world.buf, world.cache
+  local buffs = world.spec.buffs
+  local broken = cache.broken
+  local ent, t = world.ent, world.towerSlot
+  for r = 1, World.BUF_MAX do
+    if amount > 0 and buf.state[r] ~= 0 then
+      local spec = buffs[buf.spec[r]]
+      local a = buf.absorb[r]
+      if spec.shield == 1 and a > 0 then
+        local take = amount
+        if take > a then take = a end
+        a = a - take
+        amount = amount - take
+        buf.absorb[r] = a
+        if spec.store > 0 then Buff.gain(world, spec.store, take) end
+        World.pushEvent(world, "absorb", ent.id[src], spec.id, ent.x[t], ent.y[t], take)
+        if a == 0 then broken[r] = 1 end
+      end
+    end
+  end
+  return amount
+end
+
+-- The shields the last hit from slot src emptied break, in buff-row
+-- order: each queues its break triggers aimed at src (with the hit's
+-- amount, as it reached the shields) while it still stands, then ends
+-- and fires its end ability. A hit that killed the tower (died) breaks
+-- none: the run is over.
+function Buff.breaks(world, src, amount, died)
+  local broken = world.cache.broken
+  for r = 1, World.BUF_MAX do
+    if broken[r] == 1 then
+      broken[r] = 0
+      if not died and world.buf.state[r] ~= 0 then
+        world.cache.breaking = world.buf.spec[r]
+        Sim.Trigger.emit(world, Defs.ON_BREAK, 0, 0, src, amount)
+        world.cache.breaking = 0
+        finish(world, r)
+      end
+    end
+  end
+end
+
+-- Shield buff b gains amount, up to the cap of its base share; one that
+-- holds more already keeps it, and its end stays. A shield that is not up
+-- is applied holding that much.
+function Buff.fill(world, b, amount)
+  local cap = Sim.Effect.shieldCap(world, 0, b)
+  if amount > cap then amount = cap end
+  local buf = world.buf
+  for r = 1, World.BUF_MAX do
+    if buf.state[r] ~= 0 and buf.spec[r] == b then
+      local v = buf.absorb[r] + amount
+      if v > cap then v = cap end
+      if v > buf.absorb[r] then buf.absorb[r] = v end
+      return
+    end
+  end
+  Buff.apply(world, b, amount)
+end
+
 -- Counter c gains n, up to its cap. Returns true when it reached the cap.
 function Buff.gain(world, c, n)
   local ctr = world.ctr
@@ -160,15 +282,7 @@ function Buff.run(world)
   local buf, tick = world.buf, world.tick
   local buffs = world.spec.buffs
   for r = 1, World.BUF_MAX do
-    if buf.state[r] ~= 0 and buf.endAt[r] <= tick then
-      local after = buffs[buf.spec[r]].endAbility
-      expire(world, r)
-      Mods.rebuild(world)
-      if after > 0 then
-        local row = Sim.Trigger.rowOf(world, after)
-        if row > 0 then Sim.Abil.fireAt(world, row, 0, Defs.BP, 0, 0) end
-      end
-    end
+    if buf.state[r] ~= 0 and buf.endAt[r] <= tick then finish(world, r) end
   end
   local ctr = world.ctr
   local counters = world.spec.counters

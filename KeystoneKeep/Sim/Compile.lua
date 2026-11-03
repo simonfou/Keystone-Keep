@@ -24,6 +24,8 @@ local CHAIN_MAX = 16
 -- A lane member's busy time: at the slowest haste (10%), ten times this
 -- stays within the lane's restore bound.
 local LANE_BUSY_MAX = 10000
+-- A keep buff's stacks.
+local BUFF_STACK_MAX = 10
 
 local function hashValue(sink, v)
   local tv = type(v)
@@ -139,8 +141,11 @@ local function compileStatus(spec, t)
     -- never evicted.
     unique = opt(t, "unique", 0, 1, 0),
     keep = opt(t, "keep", 0, 1, 0),
+    -- The share of the health its ticks remove that heals the tower.
+    leechBp = opt(t, "leechBp", 0, Defs.BP, 0),
   }
   if p.charges > 0 and (p.period > 0 or p.power > 0) then error("a status with charges deals no damage", 0) end
+  if p.leechBp > 0 and p.power == 0 and p.pool == 0 then error("a leech needs a status that deals damage", 0) end
   if p.charges > 0 and p.stackCap > 1 then error("a status with charges has no stacks", 0) end
   -- Only a hit's mark spends a charge: a charged status changes no damage
   -- taken and no Armor, which every hit would read without spending.
@@ -173,6 +178,7 @@ local function compileStatus(spec, t)
   if p.weakenBp > 0 then spec.anyWeaken = 1 end
   if p.castSlowBp > 0 then spec.anyCastSlow = 1 end
   if p.keep == 1 then spec.anyKeep = 1 end
+  if p.leechBp > 0 then spec.anyLeech = 1 end
   return p
 end
 
@@ -287,6 +293,22 @@ local function compileAbility(spec, t)
     busy = opt(t, "busy", 0, LANE_BUSY_MAX, 0),
     -- A channelling member: its target's death ends the busy time early.
     channel = opt(t, "channel", 0, 1, 0),
+    -- A second buff whose being up holds a firing (no window).
+    noBuff2 = refIndex(spec.buffIndex, opt(t, "noBuff2", 0, MAX_ID, 0), "buff"),
+    -- A health cost: hpCostBp of the tower's maximum health (hpCostOf 1:
+    -- of its current health), paid once the act is done (hpCostKill 1:
+    -- only when its first target still stands); with hpFloorBp, a gate
+    -- that holds the firing while paying would leave the tower under that
+    -- share of its maximum.
+    hpCostBp = opt(t, "hpCostBp", 0, Defs.BP, 0),
+    hpCostOf = opt(t, "hpCostOf", 0, 1, 0),
+    hpCostKill = opt(t, "hpCostKill", 0, 1, 0),
+    hpFloorBp = opt(t, "hpFloorBp", 0, Defs.BP, 0),
+    -- The share of the health its hits remove that heals the tower.
+    leechBp = opt(t, "leechBp", 0, Defs.BP, 0),
+    -- Stored power: a counter whose points each hit adds as flat damage
+    -- after the damage modifiers, emptied by the firing.
+    addCounter = refIndex(spec.counterIndex, opt(t, "addCounter", 0, MAX_ID, 0), "counter"),
     gated = 0, areaCrowd = 0,
     selN = 0, selFilter = {}, selScore = {}, selParam = {}, selNomark = {}, selHold = {}, selBuff = {},
     -- The one stage of an Area, a Field or a Buff: the condition its
@@ -362,8 +384,25 @@ local function compileAbility(spec, t)
   if as.crowdRadius > 0 and not crowd then error("a crowd radius needs a count", 0) end
   -- An Area with no crowd radius counts the enemies its own area holds.
   if crowd and as.crowdRadius == 0 then as.areaCrowd = 1 end
-  if as.needBuff > 0 or as.noBuff > 0 or as.hpBelow > 0 or as.crowdRadius > 0 then as.gated = 1 end
+  if as.needBuff > 0 or as.noBuff > 0 or as.noBuff2 > 0 or as.hpBelow > 0 or as.hpFloorBp > 0
+    or as.crowdRadius > 0 then
+    as.gated = 1
+  end
   local act = as.act
+  local hits = act == Defs.ACT_STRIKE or act == Defs.ACT_CHAIN or act == Defs.ACT_AREA or act == Defs.ACT_FIELD
+    or act == Defs.ACT_INTERRUPT or act == Defs.ACT_TOTEMS
+  if as.hpCostBp == 0 and (as.hpCostOf > 0 or as.hpCostKill > 0 or as.hpFloorBp > 0) then
+    error("a health cost's options need a cost", 0)
+  end
+  if as.hpCostKill == 1 and act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT then
+    error("a cost on survival needs a target", 0)
+  end
+  if as.hpCostBp > 0 then spec.anyHpCost = 1 end
+  if as.leechBp > 0 then
+    if not hits then error("a leech needs an ability that hits", 0) end
+    spec.anyLeech = 1
+  end
+  if as.addCounter > 0 and not hits then error("stored power needs an ability that hits", 0) end
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
   if act == Defs.ACT_SUMMON and as.pet == 0 then error("a summon needs a pet", 0) end
@@ -490,7 +529,6 @@ local function compileMods(spec, list)
       each = opt(m, "each", 0, Defs.STACK_MAX * World.STATUS_SLOTS, 0),
       perStack = opt(m, "perStack", 0, 1, 0),
     }
-    if mod.stat > Defs.M_COST and mod.stat < Defs.M_ARMOR_PEN then error("content names an unknown modifier stat", 0) end
     if mod.mark > 0 then
       if mod.stat ~= Defs.M_DAMAGE and mod.stat ~= Defs.M_CRIT then
         error("a mark modifier is a damage or crit chance modifier", 0)
@@ -534,6 +572,14 @@ local function compileMods(spec, list)
     if mod.stat == Defs.M_ARMOR and (mod.tag ~= 0 or mod.school ~= 0) then
       error("Armor has no tag or school", 0)
     end
+    -- The tower's defence is read once per enemy attack, from every source.
+    local stat = mod.stat
+    if stat == Defs.M_TAKEN or stat == Defs.M_BLOCK or stat == Defs.M_DODGE then
+      if mod.tag ~= 0 or mod.school ~= 0 then error("damage taken, block and dodge have no tag or school", 0) end
+      if stat == Defs.M_TAKEN then spec.anyTowerTaken = 1 else spec.anyAvoid = 1 end
+    end
+    if stat == Defs.M_SHIELD and mod.school ~= 0 then error("a shield modifier has no school", 0) end
+    if stat == Defs.M_LEECH then spec.anyLeech = 1 end
     if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
       error("life and buff duration have no school", 0)
     end
@@ -564,7 +610,29 @@ local function compileBuff(spec, t)
     cdTo = opt(t, "cdTo", 0, 100000, 0),
     cdTag = oneBit(opt(t, "cdTag", 0, Defs.BIT_TOP, 0), "cdTag"),
     tags = opt(t, "tags", 0, Defs.BITS_MAX, 0),
+    -- A block or a dodge (its event) that spends a charge.
+    spendOn = opt(t, "spendOn", 0, Defs.ON_EVENTS, 0),
+    -- Stacks one more each time it is applied while up, up to stackCap.
+    stackCap = opt(t, "stackCap", 1, BUFF_STACK_MAX, 1),
+    -- A shield on the tower: its cap's share of the tower's base health,
+    -- the share of its cap it holds when applied, and the counter that
+    -- receives what it absorbs.
+    shield = opt(t, "shield", 0, 1, 0),
+    shieldBp = opt(t, "shieldBp", 0, Defs.BP, 0),
+    shieldFill = opt(t, "shieldFill", 1, Defs.BP, Defs.BP),
+    store = refIndex(spec.counterIndex, opt(t, "store", 0, MAX_ID, 0), "counter"),
   }
+  if b.spendOn ~= 0 and b.spendOn ~= Defs.ON_BLOCK and b.spendOn ~= Defs.ON_DODGE then
+    error("a buff spends on a block or a dodge", 0)
+  end
+  if b.spendOn > 0 and b.charges == 0 then error("a buff that spends on an event needs charges", 0) end
+  if b.shield == 1 then
+    if b.charges > 0 or b.consumeTag > 0 or b.stackCap > 1 then error("a shield has no charges and no stacks", 0) end
+    spec.anyShield = 1
+  elseif b.shieldBp > 0 or t.shieldFill ~= nil or b.store > 0 then
+    error("shield fields need a shield", 0)
+  end
+  if b.stackCap > 1 then spec.anyBuffStacks = 1 end
   if b.rankTo > 0 and b.rankTag == 0 then error("a rank boost needs a tag", 0) end
   if b.cdTo > 0 and b.cdTag == 0 then error("a cooldown override needs a tag", 0) end
   -- Buff duration modifiers read the buff's tags; an ultimate's buff
@@ -576,6 +644,9 @@ local function compileBuff(spec, t)
   -- would need that share in every hit.
   for i = 1, b.modN do
     if b.mods[i].mark > 0 then error("a keep buff has no mark modifier", 0) end
+    -- At its cap of stacks a modifier stays within the bound of any one.
+    local v = b.mods[i].value * b.stackCap
+    if v > 100000 or v < -100000 then error("a stacking buff's modifier too large", 0) end
   end
   return b
 end
@@ -624,6 +695,8 @@ local function compileTrigger(spec, t)
     -- event: a proc family's own tag, apart from what it listens to.
     chanceTag = oneBit(opt(t, "chanceTag", 0, Defs.BIT_TOP, 0), "a trigger chance tag"),
     effect = need(t, "effect", 1, Defs.EFFECTS),
+    -- A hit-taken trigger that also hears ranged attacks and bolts.
+    ranged = opt(t, "ranged", 0, 1, 0),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
     -- A tag bit for a cut or a reset that names no ability.
@@ -640,10 +713,16 @@ local function compileTrigger(spec, t)
     error("content field c out of range", 0)
   end
   local death = on == Defs.ON_DEATH
+  if g.ranged == 1 and on ~= Defs.ON_HIT_TAKEN then error("only a hit taken comes from range", 0) end
+  if on == Defs.ON_BREAK and g.buff > 0 and spec.buffs[g.buff].shield == 0 then
+    error("a break trigger's buff is a shield", 0)
+  end
+  -- A hit taken, a block, a dodge and a break are aimed at the attacker.
+  local taken = on == Defs.ON_HIT_TAKEN or on == Defs.ON_BREAK or on == Defs.ON_BLOCK or on == Defs.ON_DODGE
   if g.mark > 0 and (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
     error("a mark filter needs an enemy target", 0)
   end
-  if g.school > 0 and (on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) then
+  if g.school > 0 and (taken or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) then
     error("a school filter needs an ability or a status", 0)
   end
   -- A status names the ticking status, or one the dead enemy carried.
@@ -663,7 +742,7 @@ local function compileTrigger(spec, t)
   -- A status tick, a hit taken, a wave start, an expiry and a death come
   -- from no ability row: no ability or ability tag to match, never an
   -- echo, and nothing to echo or repeat.
-  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death
+  local rowless = on == Defs.ON_DOT or taken or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death
   if rowless and (g.ability > 0 or (g.tag > 0 and on ~= Defs.ON_DOT)) then
     error("this event has no ability to match", 0)
   end
@@ -781,7 +860,15 @@ local function compileTrigger(spec, t)
     if on ~= Defs.ON_HIT and on ~= Defs.ON_CRIT then error("a pool fills from a hit or a crit", 0) end
   elseif e == Defs.EFF_REFLECT then
     if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("a reflect needs a share", 0) end
-    if on ~= Defs.ON_HIT_TAKEN then error("only a hit taken reflects", 0) end
+    if on ~= Defs.ON_HIT_TAKEN and on ~= Defs.ON_BLOCK and on ~= Defs.ON_DODGE then
+      error("only a hit taken, a block or a dodge reflects", 0)
+    end
+  elseif e == Defs.EFF_SHIELD then
+    g.a = refIndex(spec.buffIndex, g.a, "buff")
+    if g.a == 0 or spec.buffs[g.a].shield == 0 or spec.buffs[g.a].shieldBp == 0 then
+      error("a shield effect needs a shield with a base share", 0)
+    end
+    if g.b < 1 then error("a shield effect needs an amount", 0) end
   end
   -- A wave start aims at nobody, so no area centred on a target, and an
   -- expiry at the ally leaving: only an area centred on that ally fits it.
@@ -808,9 +895,11 @@ local function compileTrigger(spec, t)
   end
   -- Quiet: fires no ability, so a death at the depth limit may still
   -- queue it.
+  if g.ranged == 1 then spec.anyRanged = 1 end
   g.quiet = 0
   if e == Defs.EFF_BUFF or e == Defs.EFF_SPEND or e == Defs.EFF_READY or e == Defs.EFF_CUT
-    or e == Defs.EFF_RESET or e == Defs.EFF_HEAL or e == Defs.EFF_SPREAD or (e == Defs.EFF_COUNTER and g.c == 0) then
+    or e == Defs.EFF_RESET or e == Defs.EFF_HEAL or e == Defs.EFF_SPREAD or e == Defs.EFF_SHIELD
+    or (e == Defs.EFF_COUNTER and g.c == 0) then
     g.quiet = 1
   end
   return g
@@ -1444,6 +1533,10 @@ function Sim.compile(content)
   -- content that uses it, so the others pay nothing.
   spec.anyStacks, spec.anyTaken, spec.anyArmorDown, spec.anyWeaken, spec.anyCastSlow = 0, 0, 0, 0, 0
   spec.anyKeep, spec.anyPen, spec.anyCap, spec.anyMarkMod, spec.markModN = 0, 0, 0, 0, 0
+  -- The tower's defence: shields, stacking buffs, damage taken, block and
+  -- dodge, ranged hit-taken triggers, health costs and leech.
+  spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
+  spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
   -- The chance modifiers' tags, checked against the triggers at the end,
   -- and the cap modifiers that raise a cap, checked against the abilities.
   spec.chanceTags, spec.chanceTagN = {}, 0
@@ -1463,8 +1556,7 @@ function Sim.compile(content)
   -- Tree points a run may spend per keystone level (0: no cap).
   spec.pointsPerLevel = opt(rules, "pointsPerLevel", 0, 100, 0)
   -- The health share (bp) at or below which an enemy carries the low
-  -- mark, and the share (bp) of a blocked hit that lands (nothing reads
-  -- this one yet).
+  -- mark, and the share (bp) of a blocked hit that lands.
   spec.lowHpBp = opt(rules, "lowHpBp", 0, 10000, 2000)
   spec.blockBp = opt(rules, "blockBp", 0, 10000, 5000)
   spec.rarityWeight = {}
@@ -1620,6 +1712,10 @@ function Sim.compile(content)
     c.keepNode, c.hidden = i, 1
   end
   checkRows(spec)
+  -- A hit on the tower takes the long path only with damage taken
+  -- modifiers or shields.
+  spec.anyGuard = 0
+  if spec.anyShield == 1 or spec.anyTowerTaken == 1 then spec.anyGuard = 1 end
   -- Every modifier that can be active at once must fit the list: the
   -- tower's, every card's, the largest totem of each element and the
   -- largest BUF_MAX buffs (a buff is active once at most).

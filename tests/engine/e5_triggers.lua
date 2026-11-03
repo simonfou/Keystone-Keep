@@ -1121,7 +1121,7 @@ test("triggers: compile checks for the death event and the new effects", functio
   accepts({ on = D.ON_HIT, effect = D.EFF_LATER_AT, a = 2, b = 1, c = 1 }, "a later area centred on the target")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_LATER, a = 2, b = 1, c = 1 }), "a later firing has no target to aim at")
   rejects(trig({ on = D.ON_HIT_TAKEN, effect = D.EFF_REFLECT }), "a reflect needs a share")
-  rejects(trig({ on = D.ON_HIT, effect = D.EFF_REFLECT, b = 1 }), "only a hit taken reflects")
+  rejects(trig({ on = D.ON_HIT, effect = D.EFF_REFLECT, b = 1 }), "only a hit taken, a block or a dodge reflects")
   rejects(trig({ on = D.ON_HIT, effect = D.EFF_POOL, b = 1 }), "a pool effect needs a pool status")
   -- Chance modifiers.
   local function mod(m, t)
@@ -1132,8 +1132,7 @@ test("triggers: compile checks for the death event and the new effects", functio
     "a chance modifier needs a tag and no school")
   rejects(mod({ stat = D.M_CHANCE, tag = LOCAL, value = 100, ctr = 1 }),
     "only a damage, crit or elite modifier scales with a counter")
-  for stat = 15, 17 do rejects(mod({ stat = stat, value = 1 }), "content names an unknown modifier stat") end
-  rejects(mod({ stat = 21, value = 1 }), "content field stat out of range")
+  rejects(mod({ stat = D.MOD_STATS + 1, value = 1 }), "content field stat out of range")
   check(pcall(Sim.compile, mod({ stat = D.M_CHANCE, tag = LOCAL, value = -100 })), "a negative chance modifier")
   -- It must reach a trigger by its chance tag: the tag filter's, or the
   -- trigger's own chance tag, which a rowless event may take too.

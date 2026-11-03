@@ -172,8 +172,8 @@ Both tools take a class key and read the class's test options.
   the Keep reads from whichever class runs, and the thresholds every
   class shares: `lowHpBp` (2000, the health share at or below which an
   enemy carries the LOW mark, for every class's executes) and `blockBp`
-  (5000, the share of a blocked hit that still lands; nothing reads it
-  yet). Compile checks both are 0 to 10000;
+  (5000, the share of a blocked hit that still lands). Compile checks
+  both are 0 to 10000;
 - the enemy roster (kinds 40-49), each enemy with its creature type (see
   [effects.md](effects.md#enemy-casts)), and its waves;
 - the ten neutral cards and the buff one of them grants (buff id 6);
@@ -383,6 +383,35 @@ that leaves them out pays nothing for them.
   above the cost (Rupture, Kidney Shot).
 - **Delayed actions.** 64 at a time; like the queue, the tough runs and
   the crowd tests fail on a dropped one.
+
+## Tower defence
+
+What the engine reads, from [effects.md](effects.md#tower-defence).
+Every field is opt-in: content that leaves them out pays nothing for
+them.
+
+- **Shields.** A keep buff's `shield`, `shieldBp` (a share of the
+  tower's base health), `shieldFill` and `store`; the applying row's
+  power at its rank adds to the cap, `M_SHIELD` modifiers on the buff's
+  tags scale it. `ON_BREAK` triggers (with `buff` naming the shield)
+  run while it stands, then its `endAbility` fires. `EFF_SHIELD` tops
+  one up from a trigger (Divine Aegis on a heal). An ability's
+  `addCounter` deals a store's points as flat damage and empties it.
+  A lockout buff applied by an `ON_CAST` Buff trigger and read by the
+  ability's `noBuff2` gate keeps the shield from being recast at once
+  (Weakened Soul).
+- **Block and dodge.** `M_BLOCK` and `M_DODGE` modifiers, `ON_BLOCK`
+  and `ON_DODGE` triggers (`EFF_REFLECT` included), a buff's `spendOn`
+  with charges (a block that spends a charge of Shield Block).
+- **Damage taken.** `M_TAKEN` modifiers (Defensive Stance, Shield
+  Wall); never under 10%.
+- **From range.** A hit-taken trigger's `ranged` 1 also hears ranged
+  attacks and bolts.
+- **Health costs and leech.** An ability's `hpCostBp` (`hpCostOf`,
+  `hpCostKill`, `hpFloorBp`); `leechBp` on abilities and statuses,
+  `M_LEECH` modifiers.
+- **Stacking buffs.** A buff's `stackCap` (2 to 10); its modifiers
+  count once per stack.
 
 ## Capacity
 
