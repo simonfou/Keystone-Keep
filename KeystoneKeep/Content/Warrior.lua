@@ -19,11 +19,13 @@ local Shared = Content.shared
 local MELEE, ULT, SWING, PLACE = D.TAG_MELEE, D.TAG_ULT, D.TAG_SWING, D.TAG_PLACE
 -- Class-local tags, from Defs.TAG_LOCAL: Intercept's cooldown, the
 -- spinning attacks, Revenge's hits, Thunder Clap, one per stance for the
--- abilities it favours, and one per ultimate for the nodes that raise it
--- (on its buff, and on the Bladestorm pulse).
+-- abilities it favours, one per ultimate for the nodes that raise it (on
+-- its buff, and on the Bladestorm pulse), and Battle Stance's cheaper
+-- strikes (Overpower and Execute).
 local LEAP, SWEEP, REVENGE_T, CLAP = 4096, 8192, 16384, 32768
 local BATTLE_T, BERSERK_T, DEFENSE_T = 65536, 131072, 262144
 local BLADESTORM, RECKLESS, SHOUT = 524288, 1048576, 2097152
+local BATTLE_COST = 4194304
 -- Class-local mark: Rended.
 local MARK_REND = 1
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
@@ -32,6 +34,8 @@ local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 local RANGED_FREE = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE, hold = 1 }
 -- An enemy that stands at range.
 local RANGED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }
+-- The weakest enemy that stands at range.
+local RANGED_WEAK = { filter = D.F_NOMARK, score = D.S_HPMIN, param = D.MARK_MELEE }
 -- A caster mid-cast that a stun would stop.
 local CASTING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING, hold = 1 }
 -- A melee enemy, for the gates that wait for one at the ring.
@@ -48,7 +52,7 @@ local WHIRLWIND, BLOODTHIRST, DEATH_WISH, HEROIC_THROW, OFFHAND, OFFHAND_WW = 10
 local LEAP_STRIKE, RAGING_BLOW, PIERCING_HOWL, CLEAVE_HIT, BERSERKER_RAGE = 1027, 1028, 1029, 1041, 1042
 -- Protection.
 local REVENGE, SHIELD_SLAM, THUNDER_CLAP, CONCUSSION, TAUNT, CHARGE_V = 1031, 1032, 1033, 1034, 1035, 1036
-local SHIELD_BLOCK, SHIELD_BASH, LAST_STAND = 1037, 1038, 1039
+local SHIELD_BLOCK, SHIELD_BASH, LAST_STAND, BASH_HIT = 1037, 1038, 1039, 1044
 -- Statuses, buffs, counters.
 local REND_DOT, MS_WOUND, DEEP_WOUND, SUNDER = 1401, 1402, 1403, 1404
 local BS_BUFF, RECK_BUFF, SHOUT_BUFF, ENRAGE_BUFF, FLURRY_BUFF, DW_BUFF = 1451, 1452, 1453, 1454, 1455, 1456
@@ -82,9 +86,9 @@ Content.warrior = {
   unit = 72,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Plate: more health and Armor than the class unit's damage alone
-    -- would carry, and 5% dodge, as every character has.
-    hp = 1300, armor = 60,
+    -- Plate: more health and Armor than the mail towers (1000 and 40),
+    -- and less damage at range; 5% dodge, as every character has.
+    hp = 1400, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first, with its Throw: no enemy may outrange them.
     abilities = { HEROIC, THROW, INTERCEPT },
@@ -110,8 +114,10 @@ Content.warrior = {
     -- the parts of the ultimates.
     { id = HEROIC, act = D.ACT_STRIKE, cd = 20, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
       power = 10000, orElse = THROW, sel = { NEAREST } },
+    -- The Throw is a ranged attack: no card that answers melee hits or
+    -- swings hears it. It takes the weakest enemy standing at range first.
     { id = THROW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = MELEE + SWING, power = 7000, sel = { RANGED, NEAREST } },
+      tags = 0, power = 6000, sel = { RANGED_WEAK, NEAREST } },
     { id = INTERCEPT, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.PHYSICAL,
       tags = MELEE + LEAP + BERSERK_T, power = 5000, stunTicks = 60 },
     { id = BANNER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
@@ -134,30 +140,33 @@ Content.warrior = {
     -- Arms. Rend's strike deals nothing: the bleed is the damage. It goes
     -- on the nearest enemy in reach that has none.
     { id = REND, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BATTLE_T,
-      power = 0, status = REND_DOT, lane = 1, prio = 12, ctr = RAGE, cost = 10,
+      power = 0, status = REND_DOT, lane = 1, ctr = RAGE, cost = 10,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = REND_DOT } } },
+    -- Mortal Strike takes an elite or a boss in reach first.
     { id = MORTAL, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE, power = 25000,
-      status = MS_WOUND, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
+      status = MS_WOUND, lane = 1, ctr = RAGE, cost = 20, sel = { ELITE_FIRST, NEAREST } },
     { id = OVERPOWER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
-      tags = MELEE + BATTLE_T, power = 15000, critBp = 2500, ctr = RAGE, cost = 5, sel = { NEAREST } },
+      tags = MELEE + BATTLE_T + BATTLE_COST, power = 15000, critBp = 2500, ctr = RAGE, cost = 5, sel = { NEAREST } },
     -- 250% and 3% more per Rage point above 15; it spends all Rage. First
     -- in the lane.
-    { id = EXECUTE, act = D.ACT_STRIKE, cd = 20, range = 16, school = D.PHYSICAL, tags = MELEE, power = 25000,
-      lane = 1, prio = 4, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
+    { id = EXECUTE, act = D.ACT_STRIKE, cd = 20, range = 16, school = D.PHYSICAL, tags = MELEE + BATTLE_COST,
+      power = 25000, lane = 1, prio = 4, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
-    { id = SPEARING, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, tags = MELEE, power = 15000,
+    -- Spearing Strike, as Heroic Throw, hits at range: not a melee hit.
+    { id = SPEARING, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, tags = 0, power = 10000,
       eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = { ELITE_FIRST, RANGED, NEAREST } },
     -- Charge only while Rage is under 20.
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
       sel = { CASTING_FREE, RANGED_FREE } },
     -- Sweeping Strikes: off the lane, once two enemies stand within 20.
-    { id = SWEEPING, act = D.ACT_BUFF, cd = 100, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
+    { id = SWEEPING, act = D.ACT_BUFF, cd = 200, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
       crowdRadius = 20, minTargets = 2 },
     -- Sudden Death's own Execute, at Execute's rank: the node works
     -- without the card.
-    { id = SD_EXECUTE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL, tags = MELEE,
-      power = 25000, rankOf = EXECUTE, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300, sel = { NEAREST } },
+    { id = SD_EXECUTE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
+      tags = MELEE + BATTLE_COST, power = 25000, rankOf = EXECUTE, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
+      sel = { NEAREST } },
     { id = VICTORY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, sel = { NEAREST } },
     -- Unending Storm: Rend on every enemy each Bladestorm pulse reaches.
@@ -167,7 +176,7 @@ Content.warrior = {
     { id = ANGER, act = D.ACT_BUFF, cd = 60, school = D.PHYSICAL, buff = ANGER_TICK },
 
     -- Fury. Whirlwind needs two enemies in its circle.
-    { id = WHIRLWIND, act = D.ACT_AREA, cd = 200, radius = 20, cap = 8, minTargets = 2, school = D.PHYSICAL,
+    { id = WHIRLWIND, act = D.ACT_AREA, cd = 160, radius = 20, cap = 8, minTargets = 2, school = D.PHYSICAL,
       tags = MELEE + SWEEP + BERSERK_T, power = 10000, lane = 1, ctr = RAGE, cost = 25 },
     { id = BLOODTHIRST, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BERSERK_T,
       power = 15000, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
@@ -175,7 +184,7 @@ Content.warrior = {
     { id = DEATH_WISH, act = D.ACT_BUFF, cd = 100000, school = D.PHYSICAL, buff = DW_BUFF, lane = 1, ctr = RAGE,
       cost = 10 },
     { id = HEROIC_THROW, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = MELEE, power = 15000, lane = 1, prio = 12, sel = { RANGED, NEAREST } },
+      tags = 0, power = 15000, lane = 1, prio = 12, sel = { RANGED, NEAREST } },
     -- Dual Wield: an off-hand swing timer of its own, and an off-hand hit
     -- on each enemy a Whirlwind hits.
     { id = OFFHAND, act = D.ACT_STRIKE, cd = 26, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
@@ -190,10 +199,10 @@ Content.warrior = {
       power = 11500, needBuff = ENRAGE_BUFF, lane = 1, sel = { NEAREST } },
     { id = PIERCING_HOWL, act = D.ACT_AREA, cd = 400, radius = 30, school = D.PHYSICAL, power = 0,
       slowBp = 5000, slowTicks = 120, lane = 1, prio = 12, ctr = RAGE, cost = 10 },
-    -- Cleave: a swing's second target, the nearest other enemy within 16
-    -- of the one it hit; no second target, no Rage spent.
-    { id = CLEAVE_HIT, act = D.ACT_AREA, passive = 1, cd = 1, radius = 16, minRange = 1, cap = 1,
-      origin = D.ORIGIN_TARGET, school = D.PHYSICAL, tags = MELEE + SWEEP, power = 10000, ctr = RAGE, cost = 10 },
+    -- Cleave: the same swing on a second target, the nearest other enemy
+    -- within 28 of the one it hit (a cleave of the swing, so no Rage).
+    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.PHYSICAL, tags = MELEE + SWEEP,
+      power = 10000, sel = { NEAREST } },
     -- Off the lane: it fires on its own once three enemies press the ring.
     { id = BERSERKER_RAGE, act = D.ACT_BUFF, cd = 600, school = D.PHYSICAL, buff = BERSERK_BUFF,
       crowdRadius = 20, minTargets = 3 },
@@ -203,9 +212,11 @@ Content.warrior = {
       tags = MELEE + REVENGE_T + DEFENSE_T, power = 12000, splash = 16, splashBp = 10000, cap = 2, ctr = RAGE,
       cost = 5, sel = { NEAREST } },
     -- 200% and half the base Armor (60 / 2 = 30, 42% of the unit) as one
-    -- power, so the flat part ranks up with the rest.
+    -- power, so the flat part ranks up with the rest. An elite or a boss
+    -- in reach first; early in the lane, so the area spenders never
+    -- starve it.
     { id = SHIELD_SLAM, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + DEFENSE_T,
-      power = 24167, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
+      power = 24167, lane = 1, prio = 6, ctr = RAGE, cost = 20, sel = { ELITE_FIRST, NEAREST } },
     { id = THUNDER_CLAP, act = D.ACT_AREA, cd = 120, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
       power = 6000, atkSlowBp = 2000, atkSlowTicks = 200, lane = 1, ctr = RAGE, cost = 15 },
     -- Concussion Blow's stun comes early in the lane.
@@ -221,9 +232,12 @@ Content.warrior = {
     { id = SHIELD_BLOCK, act = D.ACT_BUFF, cd = 100, school = D.PHYSICAL, buff = BLOCK_BUFF, lane = 1, prio = 6,
       ctr = RAGE, cost = 10, crowdRadius = 20, minTargets = 1, sel = { AT_RING } },
     -- Shield Bash: the ring's interrupt, off the lane; it locks out only
-    -- the cast it stops.
+    -- the cast it stops. With no cast to stop at the ring, it bashes the
+    -- nearest enemy in reach.
     { id = SHIELD_BASH, act = D.ACT_INTERRUPT, cd = 240, range = 20, school = D.PHYSICAL,
-      tags = MELEE + DEFENSE_T, power = 5000, lockTicks = 60, ctr = RAGE, cost = 10 },
+      tags = MELEE + DEFENSE_T, power = 5000, lockTicks = 60, ctr = RAGE, cost = 10, orElse = BASH_HIT },
+    { id = BASH_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
+      tags = MELEE + DEFENSE_T, power = 5000, rankOf = SHIELD_BASH, ctr = RAGE, cost = 10, sel = { NEAREST } },
     -- Last Stand: once per wave, under 25% health, a heal and its own
     -- Thunder Clap.
     { id = LAST_STAND, act = D.ACT_AREA, cd = 100000, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
@@ -274,7 +288,7 @@ Content.warrior = {
     -- The stance slot (Earth): one stance at a time, each favouring its
     -- own abilities.
     { id = W_BATTLE, kind = K_BATTLE, hpBp = 1000, elem = D.EARTH,
-      mods = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_COST, tag = BATTLE_T, value = -5 }, battleDamage,
+      mods = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_COST, tag = BATTLE_COST, value = -5 }, battleDamage,
         battleHaste } },
     { id = W_BERSERKER, kind = K_BERSERKER, hpBp = 1000, elem = D.EARTH,
       mods = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_TAKEN, value = 1000 }, berserkDamage,
@@ -306,7 +320,7 @@ Content.warrior = {
     { id = C_CHARGE, kind = S, family = ARMS, icon = 132337, maxRank = 1, abilities = { CHARGE },
       triggers = { { on = D.ON_CAST, ability = CHARGE, effect = D.EFF_COUNTER, a = RAGE, b = 15 } } },
     { id = 12292, kind = S, family = ARMS, rarity = UNCOMMON, icon = 132306, maxRank = 1, abilities = { SWEEPING },
-      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, effect = D.EFF_CLEAVE, b = 16,
+      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, effect = D.EFF_CLEAVE, b = 28,
         c = 10000 } } },
     { id = 1289682, kind = T, family = ARMS, rarity = UNCOMMON, icon = 135271, maxPicks = 3, needsCard = C_OVERPOWER,
       chanceOf = C_OVERPOWER, chanceBp = 500 },
@@ -344,7 +358,7 @@ Content.warrior = {
       triggers = { { on = D.ON_WAVE, effect = D.EFF_RESET, a = DEATH_WISH } } },
     { id = 57755, kind = S, family = FURY, icon = 132453, abilities = { HEROIC_THROW } },
     { id = 20569, kind = S, family = FURY, icon = 132338, abilities = { CLEAVE_HIT },
-      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_EXTRA, a = CLEAVE_HIT, b = 1,
+      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 28,
         c = 10000 } } },
     { id = 12323, kind = S, family = FURY, icon = 136147, maxRank = 1, abilities = { PIERCING_HOWL } },
     { id = 23584, kind = T, family = FURY, rarity = UNCOMMON, icon = 132147, abilities = { OFFHAND, OFFHAND_WW },
@@ -408,7 +422,7 @@ Content.warrior = {
     -- (Charge's twin: the same icon, and each excludes the other), Last
     -- Stand.
     { id = 1672, kind = S, family = PROTECTION, rarity = RARE, icon = 132357, node = 12,
-      abilities = { SHIELD_BASH } },
+      abilities = { SHIELD_BASH, BASH_HIT } },
     { id = 1310317, kind = S, family = PROTECTION, rarity = RARE, icon = 132337, maxRank = 1, node = 13,
       excludes = { C_CHARGE }, abilities = { CHARGE_V },
       triggers = { { on = D.ON_CAST, ability = CHARGE_V, effect = D.EFF_COUNTER, a = RAGE, b = 15 } } },
@@ -479,7 +493,6 @@ Content.addVisuals("WARRIOR", {
   [BS_REND] = { r = 160, g = 30, b = 30 },
   [WHIRLWIND] = { r = 210, g = 190, b = 160 },
   [PIERCING_HOWL] = { r = 150, g = 150, b = 190 },
-  [CLEAVE_HIT] = { r = 200, g = 180, b = 150 },
   [THUNDER_CLAP] = { r = 120, g = 160, b = 230 },
   [LAST_STAND] = { r = 230, g = 200, b = 120 },
   [SHOUT_PULL] = { r = 220, g = 60, b = 40 },
