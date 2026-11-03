@@ -20,11 +20,14 @@ local SPELL, SWING, ULT, PLACE = D.TAG_SPELL, D.TAG_SWING, D.TAG_ULT, D.TAG_PLAC
 -- that roll Frostbite and Fingers of Frost); Ice Lance; Pyroblast; Fire
 -- Blast; Frost spells (Cold Snap's reset); Fire spells; the bolts that roll
 -- Missile Barrage; the three ultimates' own, for the nodes that raise
--- them; the crits that heat Pyroblast up; Cone of Cold (Winter's Chill).
+-- them; the crits that heat Pyroblast up; Cone of Cold (Winter's Chill);
+-- the tower's own spell casts, the rows Clearcasting, Presence of Mind and
+-- Wand Expertise make ready (never a pulse of a ground spell, the orb or
+-- the storm).
 local INTERRUPT, CHILL, LANCE, PYRO = 4096, 8192, 16384, 32768
 local FIREBLAST, FROSTSP, FIRESP, BARRAGE = 65536, 131072, 262144, 524288
 local AP_T, COMB_T, BLIZZ_T = 1048576, 2097152, 4194304
-local HEAT, CONE_T = 8388608, 16777216
+local HEAT, CONE_T, CAST = 8388608, 16777216, 33554432
 -- Class-local marks: the burns (Fire Power counts them); Winter's Chill.
 local BURN, WCM = 1, 2
 local FROZEN = D.MARK_FROZEN
@@ -119,48 +122,52 @@ Content.mage = {
 
     -- Arcane. Missiles: the cast is the first missile, four more follow,
     -- one a second.
-    { id = MISSILES, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL,
+    { id = MISSILES, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL + CAST,
       power = 9500, sel = { NEAREST } },
-    { id = ARCANE_BLAST, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.ARCANE, tags = SPELL,
+    { id = ARCANE_BLAST, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.ARCANE, tags = SPELL + CAST,
       power = 12500, sel = { NEAREST } },
-    { id = EXPLOSION, act = D.ACT_AREA, cd = 60, radius = 24, school = D.ARCANE, tags = SPELL, power = 8500 },
-    { id = WRATH, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.ARCANE, tags = SPELL + BARRAGE,
+    { id = EXPLOSION, act = D.ACT_AREA, cd = 60, radius = 24, school = D.ARCANE, tags = SPELL + CAST,
+      power = 8500 },
+    { id = WRATH, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.ARCANE, tags = SPELL + CAST + BARRAGE,
       power = 80000, sel = { TOUGHEST } },
     -- One more target per charge it spends; late, so the spells that read
     -- the charges in the same tick fire first.
-    { id = ARCANE_BARRAGE, act = D.ACT_CHAIN, cd = 120, range = 60, school = D.ARCANE, tags = SPELL,
+    { id = ARCANE_BARRAGE, act = D.ACT_CHAIN, cd = 120, range = 60, school = D.ARCANE, tags = SPELL + CAST,
       power = 16500, jumps = 1, jumpRange = 20, jumpCtr = CHARGES, ctr = CHARGES, spendAll = 1, prio = 12,
       sel = { NEAREST } },
     { id = PRESENCE, act = D.ACT_BUFF, cd = 300, school = D.ARCANE, buff = POM_BUFF },
     -- The Ward slot's Mana Shield: a shield of 15% of the tower's health
     -- every 30 s; its break bursts around the tower, adding what it absorbed.
-    { id = MS_CAST, act = D.ACT_BUFF, cd = 600, school = D.ARCANE, buff = MS_BUFF },
+    -- Each shield waits while one of the other two holds, so a card that
+    -- replaces another in the slot never stacks its shield on the old one.
+    { id = MS_CAST, act = D.ACT_BUFF, cd = 600, school = D.ARCANE, buff = MS_BUFF, noBuff = FW_BUFF,
+      noBuff2 = IB_BUFF },
     { id = MS_BURST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 24, school = D.ARCANE, tags = SPELL,
       power = 25000, addCounter = MS_STORE },
 
     -- Fire.
     { id = FIREBALL, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.FIRE,
-      tags = SPELL + FIRESP + BARRAGE + HEAT, power = 18500, status = FIREBALL_DOT, sel = { NEAREST } },
-    { id = PYROBLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE, tags = SPELL + FIRESP + PYRO,
-      power = 110000, status = PYRO_DOT,
+      tags = SPELL + CAST + FIRESP + BARRAGE + HEAT, power = 18500, status = FIREBALL_DOT, sel = { NEAREST } },
+    { id = PYROBLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE,
+      tags = SPELL + CAST + FIRESP + PYRO, power = 110000, status = PYRO_DOT,
       sel = { { filter = D.F_ELITE, score = D.S_HPMAX }, TOUGHEST } },
     { id = FIRE_BLAST, act = D.ACT_STRIKE, cd = 120, range = 50, school = D.FIRE,
-      tags = SPELL + FIRESP + FIREBLAST, power = 29000, sel = { NEAREST } },
-    { id = SCORCH, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.FIRE, tags = SPELL + FIRESP + HEAT,
-      power = 10000, status = FIRE_VULN, sel = { NEAREST } },
+      tags = SPELL + CAST + FIRESP + FIREBLAST, power = 29000, sel = { NEAREST } },
+    { id = SCORCH, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.FIRE,
+      tags = SPELL + CAST + FIRESP + HEAT, power = 10000, status = FIRE_VULN, sel = { NEAREST } },
     -- Dropped on the thickest pack: a blast once, then the ground burns
     -- every second for 8 s.
-    { id = FLAMESTRIKE, act = D.ACT_DROP, cd = 200, range = 60, school = D.FIRE, tags = SPELL + FIRESP,
-      ward = W_FLAMESTRIKE, sel = { DENSEST } },
+    { id = FLAMESTRIKE, act = D.ACT_DROP, cd = 200, range = 60, school = D.FIRE,
+      tags = SPELL + CAST + FIRESP, ward = W_FLAMESTRIKE, sel = { DENSEST } },
     { id = FS_BURST, act = D.ACT_AREA, cd = 10000, radius = 16, school = D.FIRE, tags = SPELL + FIRESP,
       power = 21000 },
     { id = FS_BURN, act = D.ACT_AREA, cd = 20, delay = 20, radius = 16, school = D.FIRE, tags = SPELL,
       power = 4200 },
-    { id = BLAST_WAVE, act = D.ACT_AREA, cd = 200, radius = 24, school = D.FIRE, tags = SPELL + FIRESP,
+    { id = BLAST_WAVE, act = D.ACT_AREA, cd = 200, radius = 24, school = D.FIRE, tags = SPELL + CAST + FIRESP,
       power = 29000, slowBp = 5000, slowTicks = 120 },
     -- The bomb burns its target 4 s, then explodes there, or where it
     -- falls if it dies first; the blast burns the ones around it, once.
-    { id = LIVING_BOMB, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE, tags = SPELL + FIRESP,
+    { id = LIVING_BOMB, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE, tags = SPELL + CAST + FIRESP,
       status = LB_DOT, sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = LB_DOT }, NEAREST } },
     { id = LB_BLAST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 12, origin = D.ORIGIN_TARGET,
       school = D.FIRE, tags = SPELL + FIRESP, power = 25000, status = LB_SPREAD },
@@ -168,45 +175,50 @@ Content.mage = {
       sel = { NEAREST } },
     -- Fire by school; its chill and Frost tags carry its Frost side.
     { id = FROSTFIRE, act = D.ACT_STRIKE, cd = 50, range = 60, school = D.FIRE,
-      tags = SPELL + FIRESP + CHILL + FROSTSP + BARRAGE + HEAT, power = 14000, slowBp = 4000, slowTicks = 180,
-      sel = { NEAREST } },
+      tags = SPELL + CAST + FIRESP + CHILL + FROSTSP + BARRAGE + HEAT, power = 14000, slowBp = 4000,
+      slowTicks = 180, sel = { NEAREST } },
     -- The Ward slot's Fire Ward: the same shield; melee hits on it burn
     -- back.
-    { id = FW_CAST, act = D.ACT_BUFF, cd = 600, school = D.FIRE, buff = FW_BUFF },
+    { id = FW_CAST, act = D.ACT_BUFF, cd = 600, school = D.FIRE, buff = FW_BUFF, noBuff = MS_BUFF,
+      noBuff2 = IB_BUFF },
 
     -- Frost.
     { id = FROSTBOLT, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.FROST,
-      tags = SPELL + CHILL + FROSTSP + BARRAGE, power = 17500, slowBp = 4000, slowTicks = 180, sel = { NEAREST } },
+      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE, power = 17500, slowBp = 4000, slowTicks = 180,
+      sel = { NEAREST } },
     { id = FROST_BLAST, act = D.ACT_STRIKE, cd = 16, range = 60, school = D.FROST,
-      tags = SPELL + CHILL + FROSTSP + BARRAGE, power = 6000, slowBp = 4000, slowTicks = 180, sel = { NEAREST } },
+      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE, power = 6000, slowBp = 4000, slowTicks = 180,
+      sel = { NEAREST } },
     -- x3 on a frozen enemy, which it seeks first.
-    { id = ICE_LANCE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.FROST, tags = SPELL + LANCE + FROSTSP,
-      power = 9000, vsMark = FROZEN, vsBp = 20000,
+    { id = ICE_LANCE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.FROST,
+      tags = SPELL + CAST + LANCE + FROSTSP, power = 9000, vsMark = FROZEN, vsBp = 20000,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = FROZEN }, NEAREST } },
     -- Waits for an enemy its freeze would take, and spares the others.
-    { id = FROST_NOVA, act = D.ACT_AREA, cd = 400, radius = 24, school = D.FROST, tags = SPELL + FROSTSP,
+    { id = FROST_NOVA, act = D.ACT_AREA, cd = 400, radius = 24, school = D.FROST, tags = SPELL + CAST + FROSTSP,
       stunTicks = 60, freeze = 1, sel = { { filter = D.F_ANY, hold = 1 } } },
     -- Its hits count the target's Winter's Chill, then clear it.
     { id = CONE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FROST,
-      tags = SPELL + CHILL + FROSTSP + CONE_T, power = 19000, splash = 16, splashBp = 10000, slowBp = 5000,
+      tags = SPELL + CAST + CHILL + FROSTSP + CONE_T, power = 19000, splash = 16, splashBp = 10000, slowBp = 5000,
       slowTicks = 60, consume = WINTERS_CHILL, sel = { NEAREST } },
     -- Dropped on the thickest pack: a chill every second for 8 s.
-    { id = BLIZZARD, act = D.ACT_DROP, cd = 240, range = 60, school = D.FROST, tags = SPELL + FROSTSP,
-      ward = W_BLIZZARD, sel = { DENSEST } },
+    { id = BLIZZARD, act = D.ACT_DROP, cd = 240, range = 60, school = D.FROST,
+      tags = SPELL + CAST + FROSTSP, ward = W_BLIZZARD, sel = { DENSEST } },
     { id = BLIZZ_PULSE, act = D.ACT_AREA, cd = 20, delay = 20, radius = 20, school = D.FROST, tags = SPELL + CHILL,
       power = 5000, slowBp = 4000, slowTicks = 30 },
     { id = FROSTBITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FROST, stunTicks = 40,
       freeze = 1, sel = { NEAREST } },
     { id = ARMOR_CHILL, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FROST,
       slowBp = 3000, slowTicks = 100, atkSlowBp = 2500, atkSlowTicks = 100, sel = { NEAREST } },
-    { id = ORB_SUMMON, act = D.ACT_SUMMON, cd = 600, school = D.FROST, tags = SPELL + FROSTSP, pet = P_ORB,
+    { id = ORB_SUMMON, act = D.ACT_SUMMON, cd = 600, school = D.FROST,
+      tags = SPELL + CAST + FROSTSP, pet = P_ORB,
       count = 1, petCap = 1 },
     { id = ORB_PULSE, act = D.ACT_AREA, cd = 20, delay = 20, radius = 12, school = D.FROST, tags = SPELL + CHILL,
       power = 8500, slowBp = 4000, slowTicks = 30 },
     { id = COLD_SNAP, act = D.ACT_BUFF, cd = 600, school = D.FROST, buff = SNAP_BUFF },
     -- The Ward slot's Ice Barrier: the same shield; its break freezes every
     -- enemy within 30 of the tower.
-    { id = IB_CAST, act = D.ACT_BUFF, cd = 600, school = D.FROST, buff = IB_BUFF },
+    { id = IB_CAST, act = D.ACT_BUFF, cd = 600, school = D.FROST, buff = IB_BUFF, noBuff = MS_BUFF,
+      noBuff2 = FW_BUFF },
     { id = IB_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 30, school = D.FROST, stunTicks = 60,
       freeze = 1 },
   },
@@ -296,15 +308,15 @@ Content.mage = {
         { on = D.ON_HIT, ability = ARCANE_BLAST, chance = 4000, effect = D.EFF_RESET, a = MISSILES },
         { on = D.ON_HIT, tag = BARRAGE, chance = 2000, effect = D.EFF_RESET, a = MISSILES },
       } },
-    -- A spell that fires may be ready again at once.
+    -- A spell the tower casts may be ready again at once.
     { id = 11213, kind = T, family = ARCANE, rarity = UNCOMMON, icon = 136170,
-      triggers = { { on = D.ON_CAST, tag = SPELL, noEcho = 1, chance = 1000, effect = D.EFF_RESET } } },
+      triggers = { { on = D.ON_CAST, tag = CAST, noEcho = 1, chance = 1000, effect = D.EFF_RESET } } },
     { id = 15058, kind = T, family = ARCANE, icon = 136222, maxPicks = 3,
       mods = { { stat = D.M_DAMAGE, tag = SPELL, value = 200 }, { stat = D.M_CRIT, tag = SPELL, value = 200 } } },
     -- A Shoot hit may finish the spell cooldown with the most time left.
     { id = 6057, kind = T, family = ARCANE, rarity = UNCOMMON, icon = 135463,
       mods = { { stat = D.M_DAMAGE, tag = SWING, value = 2500 } },
-      triggers = { { on = D.ON_HIT, ability = SHOOT, chance = 500, effect = D.EFF_RESET, b = 1, c = SPELL } } },
+      triggers = { { on = D.ON_HIT, ability = SHOOT, chance = 500, effect = D.EFF_RESET, b = 1, c = CAST } } },
     { id = 6117, kind = S, family = ARCANE, icon = 135991, ward = W_MAGE_ARMOR, maxRank = 1 },
     -- Defence: the burst answers the hits that break it.
     { id = 1463, kind = S, family = ARCANE, rarity = UNCOMMON, icon = 136153, ward = W_MANA_SHIELD, maxRank = 1 },
@@ -312,7 +324,7 @@ Content.mage = {
     -- longest by its full cooldown finishes).
     { id = 1326079, kind = S, family = ARCANE, rarity = RARE, icon = 236222, node = 2, abilities = { WRATH } },
     { id = 12043, kind = T, family = ARCANE, rarity = EPIC, icon = 136031, node = 3, abilities = { PRESENCE },
-      triggers = { { on = D.ON_CAST, ability = PRESENCE, effect = D.EFF_RESET, b = 2, c = SPELL } } },
+      triggers = { { on = D.ON_CAST, ability = PRESENCE, effect = D.EFF_RESET, b = 2, c = CAST } } },
     -- The ring clear: a charge per three enemies hit, on average.
     { id = 1449, kind = S, family = ARCANE, icon = 136116, abilities = { EXPLOSION },
       triggers = { { on = D.ON_HIT, ability = EXPLOSION, chance = 3333, effect = D.EFF_COUNTER, a = CHARGES,
@@ -369,8 +381,6 @@ Content.mage = {
       abilities = { FROSTBITE },
       triggers = {
         { on = D.ON_HIT, tag = CHILL, chance = 1500, effect = D.EFF_EXTRA, a = FROSTBITE, b = 1, c = 10000 },
-        -- On a boss the freeze is a slow, and it grants Fingers of Frost.
-        { on = D.ON_CAST, ability = FROSTBITE, mark = D.MARK_BOSS, effect = D.EFF_BUFF, a = FOF_BUFF },
       } },
     { id = 11170, kind = T, family = FROST, rarity = UNCOMMON, icon = 135849,
       mods = { { stat = D.M_CRIT, mark = FROZEN, value = 5000 } } },

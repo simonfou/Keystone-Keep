@@ -42,7 +42,9 @@ the numbers its balance rests on, and where the content departs from the
 - **The Ward slot** (the Water element slot) holds one of Mana Shield,
   Fire Ward and Ice Barrier, by the same rule. Each casts a shield of 15%
   of the tower's health (120 at 800) every 30 s, lasting 30 s, which
-  takes hits on the tower before its health does:
+  takes hits on the tower before its health does. One shield holds at a
+  time: a new card's shield waits until the replaced card's shield runs
+  out or breaks.
   - Mana Shield: its break bursts within 24 of the tower for 250% plus
     everything it absorbed.
   - Fire Ward: half of each melee hit it takes burns the attacker.
@@ -71,15 +73,16 @@ the numbers its balance rests on, and where the content departs from the
 - Missile Barrage: 40% of Arcane Blast hits and 20% of the hits of
   Fireball, Frostbolt, Frost Blast, Frostfire Bolt and Arcane Wrath ready
   Arcane Missiles.
-- Clearcasting: a spell that fires is ready again at once, 10% of the
-  time.
+- Clearcasting: a spell the tower casts is ready again at once, 10% of
+  the time. The pulses of Flamestrike, Blizzard, the Frozen Orb and the
+  Blizzard storm are not casts: it never readies them.
 - Arcane Instability: +2% spell damage and crit chance, up to 3 picks.
 - Wand Expertise: +25% Shoot damage, and 5% of Shoot hits finish the
-  spell cooldown with the most time left.
+  cooldown of the spell cast with the most time left.
 - Mage Armor (Armor slot): -10% Arcane spell cooldowns.
 - Mana Shield (Ward slot).
 - Arcane Wrath (node 2): 800% on the toughest enemy, every 6 s.
-- Presence of Mind (node 3): every 15 s, the cooling spell with the
+- Presence of Mind (node 3): every 15 s, the cooling spell cast with the
   longest full cooldown is ready.
 
 ### Fire
@@ -106,7 +109,11 @@ the numbers its balance rests on, and where the content departs from the
 - Living Bomb (node 7): every 8 s, a burn of 10% a second for 4 s on the
   nearest enemy without one; then the bomb explodes there for 250% within
   12, and the blast burns the enemies it hits for 40% over 4 s. A target
-  that dies first explodes where it falls, at once.
+  that dies first explodes where it falls, at once. One that dies in the
+  bomb's last tick, after its last burn tick and before the blast, does
+  not explode: its burn has ended, and the blast does not go off on a
+  dead target. The burn ends as the blast comes so that a blast that
+  kills its own target does not explode it again.
 - Frostfire Bolt (node 8, also a Frost card): 140% Fire and a 40% chill,
   every 2.5 s.
 
@@ -122,7 +129,7 @@ the numbers its balance rests on, and where the content departs from the
 - Frost Nova: a 3 s freeze within 24, every 20 s. It waits for an enemy
   its freeze can take, so it never fires at a boss alone.
 - Frostbite: 15% of chill hits freeze for 2 s. On a boss the freeze is
-  the boss's 25% slow, and it also grants Fingers of Frost.
+  the boss's 25% slow.
 - Shatter: +50% crit chance against Frozen enemies.
 - Fingers of Frost: 15% of chill hits grant two Ice Lances, within 15 s,
   that treat their target as Frozen.
@@ -164,16 +171,17 @@ Measured with `tools/balance.lua` and `tools/bossalone.lua` at the numbers
 above:
 
 - Keystone 1, 30 seeds: always-Skip loses every run, at wave 11; greedy
-  wins 100%, random 93%; the Arcane, Fire and Frost pickers 97%, 97% and
-  100%. Keystone 5: greedy and random 17%, the family pickers 13-27%.
-- Boss alone (keystone 7): margins 1.21 (Arcane), 1.14 (Fire) and 0.82
-  (Frost), median 1.14; times x0.82, x0.82 and x1.13 the reference.
+  wins 100%, random 97%; the Arcane, Fire and Frost pickers 100%, 97% and
+  100%. Keystone 5: greedy 20%, random 17%, the family pickers 10-23%.
+- Boss alone (keystone 7): margins 1.17 (Arcane), 1.14 (Fire) and 0.76
+  (Frost), median 1.14; times x0.82, x0.82 and x1.19 the reference.
 - The tick at 500 entities: about x1.7 the Shaman's.
 - The boss-alone build leaves out Frost Armor, Fire Ward (retaliation),
   Mana Shield and Ice Barrier (defence). Arcane Explosion comes last in
   the Arcane card order, so that build takes Arcane Wrath.
-- Frost's boss damage rests on Ice Lance, and Frost Nova never reaches a
-  boss, so Frostbite grants Fingers of Frost when it reaches one.
+- Frost is the slowest family on a boss alone: Frost Nova never reaches
+  one, and a freeze only slows it, so Ice Lance hits it at x1 outside
+  Fingers of Frost.
 
 ## Departures from the 1.x spells
 
@@ -206,8 +214,11 @@ above:
 - **The Blizzard storm** is a field pulse that fires each second while
   the ultimate's buff is up, so a longer buff (Spirit of Zandalar) also
   gives more pulses. Its pulses are chills.
-- **Rank cards:** Frost Nova, the Armor slot's and the Ward slot's cards
-  have none: nothing in them scales with rank.
+- **Rank cards:** Frost Nova and the Armor slot's cards have none:
+  nothing in them scales with rank. The Ward slot's cards have none
+  either: their shields are a share of the tower's health, and Mana
+  Shield's burst stays flat so that a rank in the slot does not favour
+  one of the three shields.
 - **Counterspell** counters the cast that ends first, as every interrupt
   does.
 - **Polymorph** is not a card.
