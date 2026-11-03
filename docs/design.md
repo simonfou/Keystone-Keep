@@ -136,11 +136,15 @@ Combat rules shared by every class:
 - **Crits**: 5% base chance for x1.5 damage. Direct hits can crit;
   damage-over-time ticks never do.
 - **Control**: when a root, stun or freeze ends, the enemy is immune to all
-  three for 2 s. Frozen is a stun with its own tag: no move, attack or cast.
-- **Bosses and control**: a boss is never stunned, frozen, rooted or pulled,
-  but each of these still interrupts its cast. A taunt holds a boss 3 s at
-  most, and a slow on a boss is halved. A card that breaks this rule says so
-  on its face.
+  three for 2 s. Frozen is a stun with its own tag: no move, attack or cast;
+  it lasts half as long on an elite. A breakable stun (Gouge, Sap) ends on
+  the next damage it takes. An interrupt locks out only the cast it
+  stops; a silence locks out casting whether or not the enemy is casting.
+- **Bosses and control**: a boss is never stunned, frozen, rooted, pulled or
+  knocked back, but each of these still interrupts its cast. A freeze also
+  slows a boss by 25%. A taunt holds a boss 3 s at most, and a slow or an
+  attack slow on a boss is halved. A card that breaks this rule says so on
+  its face.
 - **Bosses and ultimates**: screen-wide damage deals 25% to a boss. During
   a buff ultimate, a hit on a boss gets a quarter of the bonus. Control from
   an ultimate never stops a boss.
