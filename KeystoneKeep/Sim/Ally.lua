@@ -320,7 +320,7 @@ function Ally.run(world)
     local s = ally[i]
     local e = lifeEnd[s]
     if e > 0 and e <= tick and alive[s] then
-      Trigger.emit(world, Defs.ON_EXPIRE, 0, 0, s)
+      Trigger.emit(world, Defs.ON_EXPIRE, 0, 0, s, 0)
       Trigger.drain(world)
       -- Rebuilt at once, so the next expiry in this pass no longer counts
       -- this totem.

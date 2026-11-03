@@ -378,6 +378,12 @@ local function compileMods(spec, list)
       value = need(m, "value", -100000, 100000),
       ctr = refIndex(spec.counterIndex, opt(m, "ctr", 0, MAX_ID, 0), "counter"),
     }
+    if mod.stat > Defs.M_COST and mod.stat < Defs.M_CHANCE then error("content names an unknown modifier stat", 0) end
+    if mod.stat == Defs.M_CHANCE then
+      -- A trigger's chance is read by its tag alone.
+      if mod.tag == 0 or mod.school ~= 0 then error("a chance modifier needs a tag and no school", 0) end
+      spec.anyChance = 1
+    end
     if mod.ctr > 0 then
       if not CTR_STATS[mod.stat] then error("only a damage, crit or elite modifier scales with a counter", 0) end
       local v = mod.value
@@ -474,18 +480,28 @@ local function compileTrigger(spec, t)
     effect = need(t, "effect", 1, Defs.EFFECTS),
     a = opt(t, "a", 0, MAX_ID, 0),
     b = opt(t, "b", 0, MAX_ID, 0),
-    c = opt(t, "c", 0, MAX_ID, 0),
+    -- A tag bit for a cut or a reset that names no ability.
+    c = opt(t, "c", 0, Defs.BIT_TOP, 0),
   }
   if g.noEcho == 1 and g.onlyEcho == 1 then error("a trigger takes echoes or not", 0) end
   if g.elem > 0 and g.on ~= Defs.ON_EXPIRE then error("only an expiry filters on an element", 0) end
   local e, on = g.effect, g.on
-  if e > Defs.EFF_LATER and e < Defs.EFF_SPEND then error("content names an unknown effect", 0) end
+  if e > Defs.EFF_LATER_AT and e < Defs.EFF_REFLECT then error("content names an unknown effect", 0) end
+  local cTag = g.a == 0 and (e == Defs.EFF_CUT or (e == Defs.EFF_RESET and g.b > 0))
+  if cTag then
+    g.c = oneBit(g.c, "a cut or reset tag")
+  elseif g.c > MAX_ID then
+    error("content field c out of range", 0)
+  end
+  local death = on == Defs.ON_DEATH
   if g.mark > 0 and (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
     error("a mark filter needs an enemy target", 0)
   end
-  if g.school > 0 and (on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) then
+  if g.school > 0 and (on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) then
     error("a school filter needs an ability or a status", 0)
   end
+  -- A status names the ticking status, or one the dead enemy carried.
+  if g.status > 0 and on ~= Defs.ON_DOT and not death then error("a status filter needs a tick or a death", 0) end
   -- Filters that could never match together: a cast that aims at nobody
   -- carries no mark, and a named ability or status has its own school.
   if g.mark > 0 and on == Defs.ON_CAST and g.ability > 0 then
@@ -494,10 +510,10 @@ local function compileTrigger(spec, t)
       error("a mark filter needs a cast with a target", 0)
     end
   end
-  -- A status tick, a hit taken, a wave start and an expiry come from no
-  -- ability row: no ability or ability tag to match, never an echo, and
-  -- nothing to echo or repeat.
-  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE
+  -- A status tick, a hit taken, a wave start, an expiry and a death come
+  -- from no ability row: no ability or ability tag to match, never an
+  -- echo, and nothing to echo or repeat.
+  local rowless = on == Defs.ON_DOT or on == Defs.ON_HIT_TAKEN or on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death
   if rowless and (g.ability > 0 or g.tag > 0) then error("this event has no ability to match", 0) end
   if g.school > 0 and g.ability > 0 and spec.abilities[g.ability].school ~= g.school then
     error("a school filter differs from its ability's", 0)
@@ -506,7 +522,7 @@ local function compileTrigger(spec, t)
     error("a school filter differs from its status's", 0)
   end
   if rowless and g.onlyEcho == 1 then error("only an ability's events have echoes", 0) end
-  if rowless and (e == Defs.EFF_ECHO or (e == Defs.EFF_EXTRA and g.a == 0)) then
+  if rowless and (e == Defs.EFF_ECHO or ((e == Defs.EFF_EXTRA or e == Defs.EFF_CLEAVE) and g.a == 0)) then
     error("this event has no ability to repeat", 0)
   end
   if e == Defs.EFF_ECHO then
@@ -522,7 +538,17 @@ local function compileTrigger(spec, t)
     if g.a == 0 then error("a counter effect needs a counter", 0) end
   elseif e == Defs.EFF_RESET then
     g.a = refIndex(spec.abilityIndex, g.a, "ability")
-    if g.a == 0 then error("a reset needs an ability", 0) end
+    -- With no ability: the causing row (b 0), or the tower's row with the
+    -- tag c that has the most cooldown left (b 1) or the longest base
+    -- cooldown still cooling (b 2).
+    if g.a > 0 and (g.b ~= 0 or g.c ~= 0) then error("a reset names an ability or a mode", 0) end
+    if g.a == 0 and g.b > 2 then error("a reset mode is 0 to 2", 0) end
+    if g.a == 0 and g.b == 0 then
+      if g.c ~= 0 then error("a reset names an ability or a mode", 0) end
+      if on ~= Defs.ON_HIT and on ~= Defs.ON_CRIT and on ~= Defs.ON_KILL and on ~= Defs.ON_CAST then
+        error("a reset of the causing ability needs an ability's event", 0)
+      end
+    end
   elseif e == Defs.EFF_BUFF then
     g.a = refIndex(spec.buffIndex, g.a, "buff")
     if g.a == 0 then error("a buff effect needs a buff", 0) end
@@ -543,11 +569,54 @@ local function compileTrigger(spec, t)
     g.c = refIndex(spec.abilityIndex, g.c, "ability")
     if g.a == 0 or g.b < 1 or g.c == 0 then error("a ready effect needs a counter, a gain and an ability", 0) end
     if spec.abilities[g.c].passive == 1 then error("a ready effect needs a timed ability", 0) end
+  elseif e == Defs.EFF_CUT then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.b < 1 or g.b > 100000 then error("a cut needs 1 to 100000 ticks", 0) end
+    if g.a > 0 then
+      if spec.abilities[g.a].passive == 1 then error("a cut needs a timed ability", 0) end
+      g.c = refIndex(spec.counterIndex, g.c, "counter")
+    end
+  elseif e == Defs.EFF_HEAL then
+    if g.a < 1 or g.a > Defs.BP then error("a heal needs 1 to 10000 bp", 0) end
+  elseif e == Defs.EFF_CLEAVE then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.b < 1 or g.b > 140 then error("a cleave needs a radius of 1 to 140", 0) end
+    g.b = g.b * SUB
+    if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a cleave needs a power", 0) end
+  elseif e == Defs.EFF_STATUS then
+    g.a = refIndex(spec.statusIndex, g.a, "status")
+    if g.a == 0 then error("a status effect needs a status", 0) end
+  elseif e == Defs.EFF_SPREAD then
+    g.a = refIndex(spec.statusIndex, g.a, "status")
+    if g.a == 0 then error("a spread needs a status", 0) end
+    if g.b < 1 or g.b > CHAIN_MAX then error("a spread reaches 1 to 16 enemies", 0) end
+    if g.c < 1 or g.c > 140 then error("a spread needs a radius of 1 to 140", 0) end
+    g.c = g.c * SUB
+    if not death then error("only a death spreads a status", 0) end
+  elseif e == Defs.EFF_LATER_AT then
+    g.a = refIndex(spec.abilityIndex, g.a, "ability")
+    if g.a == 0 then error("a later firing needs an ability", 0) end
+    if g.b < 1 or g.b > 100000 then error("a later firing needs a delay of 1 to 100000 ticks", 0) end
+    if g.c < 1 or g.c > Defs.TRIGGER_POWER_MAX then error("a later firing needs a power", 0) end
+  elseif e == Defs.EFF_REFLECT then
+    if g.b < 1 or g.b > Defs.TRIGGER_POWER_MAX then error("a reflect needs a share", 0) end
+    if on ~= Defs.ON_HIT_TAKEN then error("only a hit taken reflects", 0) end
   end
   -- A wave start aims at nobody, so no area centred on a target, and an
   -- expiry at the ally leaving: only an area centred on that ally fits it.
-  if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) and e == Defs.EFF_ZAP then
+  -- A death aims at an enemy that is gone: only what works from where it
+  -- fell fits it (a spread, a cleave, an area centred on it).
+  if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) and e == Defs.EFF_ZAP then
     error("a zap needs an enemy target", 0)
+  end
+  if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE) and e == Defs.EFF_CLEAVE then
+    error("a cleave needs an enemy target", 0)
+  end
+  if (on == Defs.ON_WAVE or on == Defs.ON_EXPIRE or death) and (e == Defs.EFF_STATUS or e == Defs.EFF_LATER_AT) then
+    error("this effect needs a live enemy target", 0)
+  end
+  if death and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin ~= Defs.ORIGIN_TARGET then
+    error("a death fires only an area centred on the enemy", 0)
   end
   if on == Defs.ON_WAVE and e == Defs.EFF_EXTRA and spec.abilities[g.a].origin == Defs.ORIGIN_TARGET then
     error("a wave start has no target to aim at", 0)
@@ -1178,6 +1247,10 @@ end
 -- Converts content into a read-only spec.
 function Sim.compile(content)
   local spec = { hash = Sim.contentHash(content) }
+  -- Whether any modifier changes a trigger's chance, and any trigger
+  -- listens to a death: without them, neither costs anything.
+  spec.anyChance = 0
+  spec.anyDeath = 0
   local rules = content.rules
   spec.armorK = need(rules, "armorK", 1, 100000)
   spec.spawnDist = need(rules, "spawnRadius", 1, 140) * SUB
@@ -1299,15 +1372,20 @@ function Sim.compile(content)
     c.treeNode, c.hidden = i, 1
   end
   -- A trigger never fires a manual ability (the player's alone, the
-  -- ultimate once per run; a drop at a point is one), and a later firing
-  -- has no target for an area centred on one.
+  -- ultimate once per run; a drop at a point is one), nor cuts its
+  -- cooldown, and a later firing has no target for an area centred on
+  -- one.
   for g = 1, spec.triggerN do
     local tr = spec.triggers[g]
     local e = tr.effect
     local fired = 0
-    if e == Defs.EFF_EXTRA or e == Defs.EFF_LATER then fired = tr.a end
+    if e == Defs.EFF_EXTRA or e == Defs.EFF_LATER or e == Defs.EFF_CUT or e == Defs.EFF_CLEAVE
+      or e == Defs.EFF_LATER_AT then
+      fired = tr.a
+    end
     if e == Defs.EFF_COUNTER then fired = tr.c end
     if e == Defs.EFF_ZAP then fired = tr.b end
+    if tr.on == Defs.ON_DEATH then spec.anyDeath = 1 end
     if fired > 0 then
       local as = spec.abilities[fired]
       if as.manual == 1 then error("a trigger fires a manual ability", 0) end

@@ -31,7 +31,7 @@ end
 
 -- Rebuilds cache.mods, and the ultimate, rank-boost and cooldown-override
 -- state of active buffs (cdUlt: the override in force is an ultimate
--- buff's).
+-- buff's), then the trigger chances that chance modifiers change.
 function Mods.rebuild(world)
   local cache = world.cache
   local list = cache.mods
@@ -84,6 +84,8 @@ function Mods.rebuild(world)
   cache.cdTag = cdTag
   cache.cdUlt = cdUlt
   cache.dirty = true
+  -- A buff's chance modifiers reach the triggers while it is up.
+  if spec.anyChance == 1 then Sim.Trigger.rechance(world) end
 end
 
 -- Sum of the stat over every modifier that applies to an ability with these

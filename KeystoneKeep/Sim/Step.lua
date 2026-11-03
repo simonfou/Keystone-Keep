@@ -69,7 +69,7 @@ local function runSchedule(world)
   while world.wave < spec.waveN and spec.waveAt[world.wave + 1] - world.shift <= tick do
     world.wave = world.wave + 1
     if spec.anyWaveBp == 1 then Buff.waveStart(world) end
-    Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0)
+    Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0, 0)
     started = true
   end
   if started then Trigger.drain(world) end

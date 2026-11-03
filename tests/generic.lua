@@ -432,6 +432,7 @@ local function register(class, options)
       end, pr and pr.before)
       eq(w.status, "running", v.set .. ": the run stands to the end")
       eq(w.events.dropped, 0, v.set .. ": events dropped")
+      eq(w.cache.trq.dropped, 0, v.set .. ": trigger queue entries dropped")
       for id in pairs(seen.fired) do fired[id] = true end
       for k in pairs(touched) do
         for id in pairs(seen[k]) do touched[k][id] = true end

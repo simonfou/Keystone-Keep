@@ -26,7 +26,8 @@ World.DELAY_MAX = 64
 -- The action lane opens at most this many ticks ahead.
 World.LANE_MAX = 100000
 World.TRIG_MAX = 64
--- A field over every enemy fits two triggers per hit.
+-- A field over every enemy fits two triggers per hit; past it, entries
+-- are dropped and counted (cache.trq.dropped).
 World.TRQ_MAX = 2048
 World.QUEUE_MAX = 32
 World.CARD_MAX = 128
@@ -214,8 +215,10 @@ function World.newCache(spec)
     limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0, cdUlt = false,
     -- The run's ultimate ability, from its header.
     ultimate = 0,
-    -- Each trigger's chance, from its spec and, for a card's, its picks.
+    -- Each trigger's chance, from its spec and, for a card's, its picks
+    -- (chanceBase), then the chance modifiers on its tag (chance).
     chance = filled(World.TRIG_MAX, 0),
+    chanceBase = filled(World.TRIG_MAX, 0),
     -- Draft candidates: card index, rank (0: the card itself) and weight.
     cand = {
       n = 0, card = filled(2 * spec.cardN, 0), rank = filled(2 * spec.cardN, 0),
@@ -228,10 +231,16 @@ function World.newCache(spec)
       noEcho = filled(World.TRIG_MAX, 0), onlyEcho = filled(World.TRIG_MAX, 0), elem = filled(World.TRIG_MAX, 0),
       buff = filled(World.TRIG_MAX, 0), mark = filled(World.TRIG_MAX, 0), school = filled(World.TRIG_MAX, 0),
     },
+    -- The trigger queue, with each entry's event amount. dropped counts
+    -- the entries refused while it was full since the world was made or
+    -- restored.
     trq = {
-      head = 1, n = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),
+      head = 1, n = 0, dropped = 0, trig = filled(World.TRQ_MAX, 0), row = filled(World.TRQ_MAX, 0),
       tgt = filled(World.TRQ_MAX, 0), tgtId = filled(World.TRQ_MAX, 0), depth = filled(World.TRQ_MAX, 0),
+      amount = filled(World.TRQ_MAX, 0),
     },
+    -- A one-slot skip list for target queries.
+    skip = filled(1, 0),
     mods = {
       n = 0, stat = filled(World.MOD_MAX, 0), tag = filled(World.MOD_MAX, 0),
       school = filled(World.MOD_MAX, 0), value = filled(World.MOD_MAX, 0),

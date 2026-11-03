@@ -101,7 +101,8 @@ Defs.CAST_SUMMON = 3    -- calls castCount enemies of kind castEnemy beside it
 
 -- Trigger events. A trigger listens to one of them, optionally filtered by
 -- the ability's tags, the ability itself, (for damage over time) the
--- status, the target's mark or the school, and runs one effect.
+-- status, (for a death) a status the dead enemy carried, the target's
+-- mark or the school, and runs one effect.
 Defs.ON_HIT = 1         -- a keep ability's hit landed
 Defs.ON_CRIT = 2        -- that hit was a crit
 Defs.ON_KILL = 3        -- that hit killed
@@ -110,21 +111,28 @@ Defs.ON_DOT = 5         -- a damage-over-time tick
 Defs.ON_HIT_TAKEN = 6   -- a melee enemy hit the tower
 Defs.ON_WAVE = 7        -- a wave started
 Defs.ON_EXPIRE = 8      -- a ward's or pet's life ran out
-Defs.ON_EVENTS = 8
+Defs.ON_DEATH = 9       -- an enemy died, from any source
+Defs.ON_EVENTS = 9
 
 -- Trigger effects; a, b and c are the trigger's parameters.
 Defs.EFF_ECHO = 1       -- the same ability again on the same target, a ticks later, at b bp
 Defs.EFF_EXTRA = 2      -- ability a (0: the same) b times now on the same target, at c bp
 Defs.EFF_COUNTER = 3    -- counter a gains b; at its cap, ability c fires and the counter empties
-Defs.EFF_RESET = 4      -- ability a is ready at once
+Defs.EFF_RESET = 4      -- ability a is ready at once; with a 0, a row the mode b picks (tag c)
 Defs.EFF_BUFF = 5       -- keep buff a
 Defs.EFF_ZAP = 6        -- if counter a holds any, ability b hits the attacker and spends one
 Defs.EFF_LATER = 7      -- ability a fires b ticks later at c bp, choosing its own target
+Defs.EFF_CUT = 8        -- ability a's cooldown (0: every row with tag c) loses b ticks
+Defs.EFF_HEAL = 9       -- the tower heals a bp of its maximum health
+Defs.EFF_CLEAVE = 10    -- ability a (0: the same) at the nearest other enemy within b of the target, at c bp
+Defs.EFF_STATUS = 11    -- status a on the target
+Defs.EFF_SPREAD = 12    -- the dead target's status a to the b nearest enemies within c that lack it
 Defs.EFF_SPEND = 13     -- counter a loses b (0: all it holds)
 Defs.EFF_READY = 14     -- counter a gains b; at its cap, ability c is ready at once and the counter empties
--- Codes 8 .. 12 are reserved: no effect has them yet, and compile rejects
--- them.
-Defs.EFFECTS = 14
+Defs.EFF_LATER_AT = 15  -- ability a fires b ticks later at the target, at c bp
+Defs.EFF_REFLECT = 17   -- the target takes b bp of the event's amount
+-- Code 16 is reserved: no effect has it yet, and compile rejects it.
+Defs.EFFECTS = 17
 
 -- Triggers queued from a trigger's own actions stop at this depth.
 Defs.TRIGGER_DEPTH = 3
@@ -194,7 +202,10 @@ Defs.M_BUFF_DURATION = 11 -- bp added to keep buff duration (by the buff's tags)
 Defs.M_RANGE_BP = 12    -- bp added to range, after the arena units of M_RANGE
 Defs.M_ARMOR = 13       -- Armor added to the tower's (tag and school 0)
 Defs.M_COST = 14        -- points added to an ability's counter cost (never below 0)
-Defs.MOD_STATS = 14
+Defs.M_CHANCE = 19      -- bp added to the chance of the triggers whose tag is the modifier's
+-- Codes 15 .. 18 are reserved: no stat has them yet, and compile rejects
+-- them.
+Defs.MOD_STATS = 19
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.

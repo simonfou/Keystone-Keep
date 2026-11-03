@@ -518,8 +518,9 @@ healer and the elite caster Humanoids.
 ## Triggers
 
 A trigger listens to one event, optionally only for abilities with a tag,
-one ability, (for damage-over-time ticks) one status, a target's mark or
-a school, and runs one effect.
+one ability, (for damage-over-time ticks) one status, (for a death) a
+status the dead enemy carried, a target's mark or a school, and runs one
+effect.
 
 | Event | When |
 | --- | --- |
@@ -531,18 +532,26 @@ a school, and runs one effect.
 | On hit taken | a melee enemy hit the tower; aimed at the attacker |
 | On wave start | a wave started, before its spawns |
 | On expiry | a ward's or pet's life ran out, before it leaves; aimed at it |
+| On death | an enemy died, from any source (a hit, a status tick, a reflect); aimed at it |
 
 | Effect | Does |
 | --- | --- |
 | Echo | the same ability again on the same target `a` ticks later, at `b` bp (Elemental Overload) |
 | Extra | ability `a` (0: the same) `b` times now on the same target, at `c` bp (Windfury) |
 | Counter | counter `a` gains `b`; at its cap ability `c` fires and the counter empties (Maelstrom) |
-| Reset | ability `a` is ready at once (Lava Surge) |
+| Reset | ability `a` is ready at once (Lava Surge); with `a` 0, the row mode `b` picks (see Cooldown effects) |
 | Buff | keep buff `a` (Flurry) |
 | Zap | if counter `a` holds any, ability `b` hits the target and spends one (Lightning Shield) |
 | Later | ability `a` fires `b` ticks later at `c` bp, choosing its own target (Call of the Spirits) |
 | Spend | counter `a` loses `b`, everything it holds for 0 (Rogue spends) |
 | Ready | counter `a` gains `b`; at its cap, ability `c`'s row is ready at once and the counter empties (Swift Judgement) |
+| Cut | ability `a`'s row loses `b` ticks of cooldown; with `a` 0, every row with tag `c` (see Cooldown effects) |
+| Heal | the tower heals `a` bp of its maximum health (Victory Rush) |
+| Cleave | ability `a` (0: the same) fires now, as an echo at `c` bp, at the nearest other live enemy within `b` of the target (Sweeping Strikes) |
+| Status | status `a` on the live enemy target (Shadow Weaving) |
+| Spread | the dead enemy's status `a` goes to the `b` nearest live enemies within `c` of it that lack it (Contagion) |
+| Later at | ability `a` fires `b` ticks later at the target, at `c` bp, as an echo (Living Bomb) |
+| Reflect | the target takes `b` bp of the event's amount, through its Armor (Fire Ward) |
 
 - An event never runs a trigger inline: matching triggers join a queue,
   which runs first in, first out once the action that caused them is done.
@@ -561,21 +570,26 @@ a school, and runs one effect.
   is up (Maelstrom Rage, during Rage of the Farseer).
 - A trigger can name a mark (`mark`, one bit, shared marks included): it
   is queued only when the event aims at an enemy carrying that mark when
-  the event happens (Overpower on a Rended target). The kill's target is
-  read as it died. Hit, crit, kill, cast, tick and hit-taken events take
-  one; a wave start and an expiry, which aim at no enemy, do not. A cast
-  aimed at nobody (an area, a field, a buff) never matches.
+  the event happens (Overpower on a Rended target). The kill's and the
+  death's target is read as it died. Hit, crit, kill, cast, tick,
+  hit-taken and death events take one; a wave start and an expiry, which
+  aim at no enemy, do not. A cast aimed at nobody (an area, a field, a
+  buff) never matches.
 - A trigger can name a school (`school`, 1 to 7): it hears only events of
   that school, the causing ability's, or for a tick the ticking status's
   (Shadow Weaving on Shadow hits). Hit, crit, kill, cast and tick events
   take one.
-- Both are filters on the event, checked when it is queued: a failed one
-  draws nothing. No boss rule.
+- A death trigger's `status` names a status the dead enemy carried when
+  it died (a Corruption that jumps on death).
+- Marks, schools and a death's status are filters on the event, checked
+  when it is queued: a failed one draws nothing. No boss rule.
 - A later firing joins the delayed actions, like an echo, and goes with
   its ability row the same way. It fires as an echo: a `noEcho` trigger
   ignores it and an `onlyEcho` one hears it.
 - An effect aimed at a target that died, or whose slot now holds another
-  entity, does nothing.
+  entity, does nothing; only a Cleave, and on a death a Spread and an
+  Extra of an Area centred on its target, work from a target that died
+  this tick (see Deaths).
 - A delayed action goes with its ability row: when the row is freed, the
   action is dropped, so a slot's next row never fires it.
 - A row's cooldown is added before it fires, so a reset its own hit
@@ -587,7 +601,96 @@ a school, and runs one effect.
   whose ability is not owned, or is ready already, stays full, so its
   next gain readies it. A spend takes what the counter holds at most.
 - The queue holds 2048 entries, two per hit of a field over every enemy;
-  past that a trigger is dropped.
+  past that an entry is dropped, and `cache.trq.dropped` counts it (it
+  is derived state: never saved, 0 again on restore). The generic tough
+  runs require it to stay 0, so content whose field kill floods the
+  queue fails there. A field kill of 500 enemies with one death trigger
+  queues 500 entries.
+
+### Deaths
+
+- Every enemy death queues the death triggers, whatever caused it: a
+  hit, a status tick, a reflect, an echo or a later firing. A death
+  carries no ability row, so its triggers take no `ability`, `tag` or
+  `school` and no echo effect; a death caused by an echo or an extra
+  attack is one for `noEcho`.
+- A hit that kills queues its hit, crit and kill triggers first, then the
+  death's; a status tick that kills queues its tick triggers first.
+- The death is aimed at the enemy that died. Its slot keeps the enemy's
+  position and statuses until the end of the tick, so the effects that
+  work from where it fell read them there: a Spread, an Extra of an Area
+  centred on its target (a burst where it fell) and a Cleave. Effects
+  that need a live target (Zap, Status, Later at) and an Extra of any
+  other ability never fit a death.
+- A Spread copies the dead enemy's entry of status `a`, its value and its
+  time left (1 tick at least), to the `b` (1 to 16) nearest live enemies
+  within `c` arena units of where it fell that lack the status, nearest
+  first (ties: the lower spawn id). An enemy that has the status keeps
+  its own entry; a full set of entries evicts as any application does.
+  Only a death spreads. No boss rule: the copy keeps the value it had.
+
+### Event amounts
+
+Each queue entry carries its event's amount, never saved: the trigger
+queue is empty between ticks.
+
+| Event | Amount |
+| --- | --- |
+| Hit, crit, kill | the hit's damage before Armor (after crit and the boss scale) |
+| Hit taken | the attacker's damage, before Armor |
+| Any other | 0 |
+
+A Reflect deals `b` bp of the amount (1 to 100,000 bp), floored, to the
+attacker: through its Armor, with no crit, no modifier and no hit, crit
+or kill trigger; a kill it makes is a death. Only a hit taken reflects.
+No boss rule: a boss takes the share of what it dealt.
+
+### Cooldown effects
+
+A Cut or a Reset moves a timed row's cooldown: an active row that is
+neither passive nor manual, whose owner stands and is no waiting mine.
+A row made ready fires from the row loop: on that tick when its pass is
+still to come, else on the next.
+
+- **Cut** takes `b` ticks (1 to 100,000) of cooldown off, as `b` x 10000
+  bp-ticks, never below ready; a ready row is untouched.
+  - `a` names an ability: its first live row (the tower's, a totem's or
+    a pet's). With a counter `c`, the cut happens only while `c` is below
+    its cap, and then `c` gains 1: at most cap cuts until something
+    spends it (Heating Up's three per Pyroblast).
+  - `a` 0: every timed row whose tags include tag `c` (0: every timed
+    row), the tower's and its allies' (Shifting Power).
+- **Reset** with `a` 0 picks a row by its mode `b`, and makes it ready:
+  - `b` 0: the row that caused the event (a hit, crit, kill or cast);
+  - `b` 1: among the tower's timed rows whose tags include tag `c` (0:
+    all of them) still cooling, the one with the most cooldown left (its
+    accumulator, in bp-ticks);
+  - `b` 2: among the same, the one with the longest base cooldown;
+  - ties go to the lower row.
+- No boss rule.
+
+### Heal, cleave, status and later at the target
+
+- **Heal** restores `a` bp (1 to 10,000) of the tower's maximum health,
+  floored, never past the maximum, with a `heal` event from the tower to
+  itself; at full health it does nothing. Any event may heal.
+- **Cleave** fires ability `a`, or with `a` 0 the causing row, at once as
+  an echo at `c` bp (at most 1000%), at the nearest live enemy other than
+  the target within `b` arena units (1 to 140) of it; it works from a
+  target that died on that hit (a kill's, a death's). A `noEcho` cleave
+  trigger does not hear the cleave's own hits. Not on a wave start or an
+  expiry.
+- **Status** puts status `a` on the live enemy target as the causing row
+  would: at its rank (and an active rank boost), with its tags for the
+  damage and duration modifiers and their boss rule (see Damage
+  pipeline). With no causing row (a tick, a hit taken), at rank 1 with
+  the periodic tag and the status's school. Not on a wave start, an
+  expiry or a death.
+- **Later at** queues ability `a` `b` ticks later (1 to 100,000) at the
+  live enemy target, at `c` bp (at most 1000%), as an echo, with the
+  trigger's depth; it is dropped when the target died or its slot holds
+  another entity by then. It may name an Area centred on its target. Not
+  on a wave start, an expiry or a death.
 
 ## Keep buffs and counters
 
@@ -713,8 +816,8 @@ A modifier is (stat, tag, school, value): it applies to abilities whose tags
 include its tag (0: all) and whose school is its school (0: all). Stats:
 damage, haste, crit chance, crit multiplier, damage against elites and
 bosses, range in arena units, range as a share (applied after the arena
-units), area radius, status duration, counter cost (see Costs). Four
-stats apply to something other
+units), area radius, status duration, counter cost (see Costs), trigger chance (see
+below). Four stats apply to something other
 than an ability: ally life (by the ally's tags), keep buff duration (by the
 buff's tags), neither with a school, and the tower's max health and Armor
 (no tag or school). Max health and Armor sit only on the tower and its
@@ -735,13 +838,22 @@ holds when the stat is read, as the ability fires (+15% damage per Arcane
 Charge). A gain or a spend needs no rebuild of the list, and only these
 stats, which nothing caches, may scale so.
 
+A chance modifier (`M_CHANCE`, 19) names a tag and no school: it adds
+its bp to the chance of every active trigger whose `tag` filter is that
+tag (Venom on the poison procs), with the trigger's own chance, picks
+and boosts, clamped to 0 to 10,000. A trigger without a tag takes none.
+It applies from the tower, cards, live totems and keep buffs alike, and
+follows them: a buff's counts while it is up. Codes 15 to 18 are not
+used yet.
+
 The list is derived state: rebuilt from the run's sources (the tower's own
 modifiers, those of its cards, of live totems and of active keep buffs)
 whenever a source changes, never saved. Haste per ability row is cached the
 same way and recomputed when the list changes, and the early and late
 pass lists when a row is added. The trigger table and each
 trigger's chance are built the same way from the tower's triggers, its
-cards' and those of live totems.
+cards' and those of live totems, and each chance again whenever the
+modifier list is rebuilt.
 
 ## Content checks
 
@@ -789,11 +901,11 @@ invariants:
   ticks.
 - A trigger cannot be both `noEcho` and `onlyEcho`; only an expiry
   trigger names an element.
-- A status tick, a hit taken, a wave start and an expiry come from no
-  ability row: their triggers name no `ability` and no `tag`, which could
+- A status tick, a hit taken, a wave start, an expiry and a death come
+  from no ability row: their triggers name no `ability` and no `tag`, which could
   never match, are not `onlyEcho`, and are neither Echo nor Extra of the
-  same ability. An event that carries no ability row follows the same
-  rules. A wave start and an expiry have no enemy target:
+  same ability (nor a Cleave of it). An event that carries no ability
+  row follows the same rules. A wave start and an expiry have no enemy target:
   no Zap, a wave start's Extra fires no Area centred on a target, and an
   expiry's Extra fires an Area centred on the ally.
 - The tower's starting totems each need an element, one per element. A
@@ -831,12 +943,32 @@ invariants:
 - With cards, each wave starts after the one before (a draft sits between
   them). At most 125 waves, so every wave has its random streams.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
-  a power. Both powers are at most 1000%. A later firing needs an
-  ability, a delay of 1 to 100,000 ticks and a power of at most 1000%.
-- No trigger names a manual ability for an extra attack, a later firing,
-  a full counter or a zap (the ultimate stays once per run, a drop stays
-  the player's), and a later firing, which has no target, never names an
-  area centred on one.
+  a power. Both powers are at most 1000%. A later firing, at its own
+  target or at the trigger's, needs an ability, a delay of 1 to 100,000
+  ticks and a power of at most 1000%.
+- No trigger names a manual ability for an extra attack, a later firing
+  (either kind), a cleave, a cut, a full counter or a zap (the ultimate
+  stays once per run, a drop stays the player's), and a later firing at
+  its own target, which has none, never names an area centred on one.
+- A death is rowless as above. Its `status` filter names a status the
+  dead enemy carried; a `status` filter needs a tick or a death. It has
+  no `school`, no Zap, Status or Later at, and its Extra fires only an
+  Area centred on its target. Only a death spreads; a Spread names a
+  status, reaches 1 to 16 enemies and has a radius of 1 to 140.
+- A Cut has 1 to 100,000 ticks; with an ability, a timed one (not
+  passive) and optionally a counter `c`, else a single-bit tag `c` (0:
+  every row, up to 2^29). A Reset names an ability with `b` and `c` 0,
+  or no ability and a mode `b` of 0 to 2: mode 0 has no `c` and needs a
+  hit, crit, kill or cast; modes 1 and 2 take a tag `c`. Every other
+  effect's `c` is at most 1,000,000.
+- A Heal is 1 to 10,000 bp. A Cleave has a radius of 1 to 140 and a
+  power of at most 1000%, and is not on a wave start or an expiry. A
+  Status names a status, and a Status or a Later at at the target is not
+  on a wave start, an expiry or a death. A Reflect has a share of 1 to
+  100,000 bp and only a hit taken reflects. Effect code 16 is not used
+  yet.
+- A chance modifier names a tag and no school and never scales with a
+  counter; modifier codes 15 to 18 are not used yet.
 - Tree nodes have distinct ids from 1 to 30, a cost of 1 to 100, and
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the
@@ -869,8 +1001,8 @@ invariants:
   `waveBp` is 0 to 10000; `fade` needs a `decay`; `hold` names a buff.
   A counter-scaled modifier is a damage, crit chance, crit multiplier or
   elite modifier whose value times its counter's cap is within 100,000
-  either way. Effect codes 8 to 12 are not used yet; Spend needs a
-  counter, Ready a counter, a gain and a timed (not passive) ability.
+  either way. Spend needs a counter, Ready a counter, a gain and a
+  timed (not passive) ability.
 - `lane` is 0 or 1, on a timed ability that the tower or slot wards
   alone hold; a member needs a `busy` time (1 to 10,000 ticks) or a
   tower `gcd` (0 to 10,000); a `busy` needs `lane`, and a `gcd` a
@@ -1118,7 +1250,9 @@ Crits and trigger chances draw from their own streams (CRIT, PROC),
 separate from the spawn streams, so the build never changes which enemies
 a wave sends, and a crit never shifts a proc. Card offers draw from DRAFT,
 one substream per draft, so the offers of a draft do not depend on how
-many draws earlier drafts made. A Random selector stage draws from PICK,
+many draws earlier drafts made. Chance modifiers change a trigger's
+chance, not its stream: a trigger they lift to 100% or drop to 0 stops
+drawing. A Random selector stage draws from PICK,
 once per pick among two or more enemies. A roll draws only when
 its chance is strictly between 0 and 100%: a forced or impossible roll
 leaves its stream untouched.
@@ -1142,7 +1276,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | cast | caster id, target id | caster position | cast kind |
 | castStop | caster id, 0 | caster position | locked until |
 | interrupt | source id, caster id | caster position | ability id |
-| heal | healer id (0: Skip), target id | target position | health restored |
+| heal | healer id (0: Skip; the tower for a trigger's heal), target id | target position | health restored |
 | buff | buff id, 1 applied / 0 ended | 0, 0 | end tick |
 | lane | owner id, ability id (0: a channel ended early) | owner position | first tick the lane is open |
 | taunt | enemy id, source id | enemy position | first tick no longer held |
@@ -1157,7 +1291,8 @@ entries, every ability row, the action lane's open tick and its channel
 target's slot and id (only for content with a lane), the keep buffs,
 counters, delayed actions and each trigger's next ready tick, the element slots, each card's picks, the
 draft and its offers, the streams, the input queue and log. The trigger
-queue is always empty between ticks, so it is never saved. A freed slot holds only zeros, so it is not written. Derived
+queue is always empty between ticks, so it is never saved, nor are its
+event amounts. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
 the grid and scratch lists) are rebuilt on restore and never hashed.
 
@@ -1201,5 +1336,6 @@ In build order, for the Shaman first:
 1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
 2. Release 1: the board's cast bar (the simulation gives it the `lane`
    event and `world.laneAt`), ground zones, shields, knockback and pull,
-   damage mirroring, the frozen mark (`Defs.MARK_FROZEN`), and the block
-   share (`rules.blockBp`).
+   reflects on blocks, dodges and allies' hits (a hit taken reflects
+   already), the frozen mark (`Defs.MARK_FROZEN`), and the block share
+   (`rules.blockBp`).

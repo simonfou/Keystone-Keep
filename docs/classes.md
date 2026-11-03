@@ -109,8 +109,10 @@ with its options, then its own tests:
   wrapping, so the runs together own up to places times ultimates
   cards of a group), takes each slot's cards in turn (the starting one
   included), uses its ultimate and placeable;
-  every ability fires, every status, buff and counter is reached, and the
-  status evictions are reported;
+  every ability fires, every status, buff and counter is reached, no
+  presentation event and no trigger queue entry is dropped (a field kill
+  whose per-hit or death triggers overflow the 2048 entries fails here),
+  and the status evictions are reported;
 - **determinism**, per ultimate: the same seed gives the same run, and a
   snapshot at many ticks restores to the same run;
 - **zero allocation** and the **tick time** with every card at 500
@@ -305,6 +307,31 @@ What the engine reads, from [effects.md](effects.md#costs):
   channel, and `channel` for one its target's death ends) on abilities
   the tower or its slot wards alone hold. Its order is the priority
   passes' order; trigger firings stay outside it.
+
+## Trigger events and effects
+
+What the engine reads, from [effects.md](effects.md#deaths):
+
+- **Deaths.** `ON_DEATH` hears every enemy death; its `status` filter
+  names a status the dead enemy carried. From where it fell: a Spread
+  (`EFF_SPREAD`, Contagion, Corruption jumps), an Area centred on its
+  target through an Extra, a Cleave; counters, buffs, heals, cuts and
+  resets as on any event.
+- **Cooldowns.** `EFF_CUT` takes ticks off one ability's row (with a
+  counter that caps the cuts) or every row with a tag; `EFF_RESET` with
+  no ability resets the causing row or the tower's row with a tag that
+  has the most cooldown left or the longest base cooldown.
+- **Effects at the target.** `EFF_HEAL` (a share of the tower's
+  maximum), `EFF_CLEAVE` (the ability again beside the target),
+  `EFF_STATUS` (a status at the causing row's rank), `EFF_LATER_AT` (an
+  ability at the target after a delay), `EFF_REFLECT` (a share of a hit
+  taken back at the attacker).
+- **Chances.** `M_CHANCE` modifiers raise or lower the chance of the
+  triggers with their tag; give each proc family a class-local tag for
+  them.
+- **The queue.** 2048 entries at a time; the tough runs fail on a
+  dropped one, so a field pulse should carry its effect in its own
+  fields (`status`, `slowBp`) rather than in one trigger per hit.
 
 ## Capacity
 

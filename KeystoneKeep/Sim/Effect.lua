@@ -8,8 +8,10 @@ local addonName, ns = ...
 -- each one: base (power of the class unit) x rank -> damage modifiers ->
 -- target bonuses -> crit -> boss scale -> armor.
 --
--- A hit queues the on-hit, on-crit and on-kill triggers; they run after the
--- firing that caused them (Trigger.drain).
+-- A hit queues the on-hit, on-crit and on-kill triggers, then the death
+-- triggers of an enemy it killed; they run after the firing that caused
+-- them (Trigger.drain). An enemy's death from any other source (a status
+-- tick, a reflect) queues its death triggers too.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -46,8 +48,9 @@ function Effect.reduce(amount, armor, k)
 end
 
 -- Applies amount from slot src to slot tgt after armor; crit is 0 or 1 and
--- only travels to the presentation. Returns true if tgt died.
-function Effect.damage(world, src, tgt, amount, crit)
+-- only travels to the presentation. Returns true if tgt died. Queues no
+-- trigger: see Effect.damage.
+function Effect.hurt(world, src, tgt, amount, crit)
   local ent = world.ent
   local taken = Effect.reduce(amount, ent.armor[tgt], world.spec.armorK)
   local hp = ent.hp[tgt] - taken
@@ -69,6 +72,22 @@ function Effect.damage(world, src, tgt, amount, crit)
     Sim.Ally.died(world, tgt)
   end
   return true
+end
+
+-- Queues the death triggers of slot tgt, which has just died, when it is
+-- an enemy.
+function Effect.died(world, tgt)
+  if world.spec.anyDeath == 1 and world.ent.team[tgt] == World.TEAM_ENEMY then
+    Trigger.emit(world, Defs.ON_DEATH, 0, 0, tgt, 0)
+  end
+end
+
+-- Effect.hurt, then the death triggers of an enemy it killed. Returns
+-- true if tgt died.
+function Effect.damage(world, src, tgt, amount, crit)
+  local died = Effect.hurt(world, src, tgt, amount, crit)
+  if died then Effect.died(world, tgt) end
+  return died
 end
 
 -- The value of power (bp of the class unit) at a rank.
@@ -226,11 +245,14 @@ local function hit(world, ctx, tgt)
   end
   if boss and wide(ctx.tags) then amount = bp(amount, Defs.BOSS_FIELD_SCALE) end
   if amount < 1 then amount = 1 end
-  local died = Effect.damage(world, ctx.src, tgt, amount, crit)
+  local died = Effect.hurt(world, ctx.src, tgt, amount, crit)
   local r = ctx.row
-  Trigger.emit(world, Defs.ON_HIT, r, 0, tgt)
-  if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt) end
-  if died then Trigger.emit(world, Defs.ON_KILL, r, 0, tgt) end
+  Trigger.emit(world, Defs.ON_HIT, r, 0, tgt, amount)
+  if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt, amount) end
+  if died then
+    Trigger.emit(world, Defs.ON_KILL, r, 0, tgt, amount)
+    Effect.died(world, tgt)
+  end
   -- The charge goes once the hit's triggers are queued: they read the
   -- target as the hit found it.
   if marked and vsMark <= MARK_LOCAL_MAX then spendMark(world, tgt, vsMark) end
@@ -371,36 +393,59 @@ local function dotValue(world, sp, rank, dmg)
   return v
 end
 
+-- Puts status p on tgt from an ability with these tags, acting at rank
+-- (its own rank realRank) with durationBp from its duration modifiers.
+-- Against a boss, a damage-over-time value takes the boss's share of an
+-- ultimate's boost (no speed part: haste does not speed up its ticks) and
+-- the boss scale.
+local function putStatus(world, tgt, p, tags, rank, realRank, durationBp)
+  local sp = world.spec.statuses[p]
+  local value = 0
+  if sp.power > 0 then
+    local dotTags = tags
+    if not hasBit(dotTags, Defs.TAG_PERIODIC) then dotTags = dotTags + Defs.TAG_PERIODIC end
+    value = dotValue(world, sp, rank, Mods.sum(world, Defs.M_DAMAGE, dotTags, sp.school))
+    if hasBit(world.ent.flags[tgt], Defs.FLAG_BOSS) then
+      if world.cache.limited or rank ~= realRank then
+        value = share(value, dotValue(world, sp, realRank,
+          Mods.sumUnlimited(world, Defs.M_DAMAGE, dotTags, sp.school)))
+      end
+      if wide(tags) then value = bp(value, Defs.BOSS_FIELD_SCALE) end
+    end
+    if value < 1 then value = 1 end
+  end
+  if sp.charges > 0 then value = sp.charges end
+  local duration = sp.duration
+  if durationBp ~= 0 then duration = bp(duration, BP + durationBp) end
+  if duration < 1 then duration = 1 end
+  Effect.applyStatus(world, tgt, p, value, duration)
+end
+
+-- Puts status p on enemy tgt for a trigger, as ability row r would (its
+-- rank, rank boost, tags and duration modifiers); with r 0, at rank 1
+-- with the periodic tag and the status's school.
+function Effect.statusFrom(world, r, tgt, p)
+  if r == 0 then
+    local tags = Defs.TAG_PERIODIC
+    putStatus(world, tgt, p, tags, 1, 1, Mods.sum(world, Defs.M_DURATION, tags, world.spec.statuses[p].school))
+    return
+  end
+  local cache = world.cache
+  local as = world.spec.abilities[world.abl.spec[r]]
+  local tags = as.tags
+  local real = rankOf(world, r, as)
+  local rank = real
+  if cache.rankTo > rank and hasBit(tags, cache.rankTag) then rank = cache.rankTo end
+  putStatus(world, tgt, p, tags, rank, real, Mods.sum(world, Defs.M_DURATION, tags, as.school))
+end
+
 -- One prepared hit on tgt: damage, then the ability's status, control and
--- taunt if the target survived. Against a boss, a damage-over-time value
--- takes the boss's share of an ultimate's boost (no speed part: haste does
--- not speed up its ticks) and the boss scale. Returns true if tgt died.
+-- taunt if the target survived. Returns true if tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
   if ctx.base > 0 and hit(world, ctx, tgt) then return true end
   local p = ctx.status
-  if p > 0 then
-    local sp = world.spec.statuses[p]
-    local value = 0
-    if sp.power > 0 then
-      local tags = ctx.tags
-      if not hasBit(tags, Defs.TAG_PERIODIC) then tags = tags + Defs.TAG_PERIODIC end
-      value = dotValue(world, sp, ctx.rank, Mods.sum(world, Defs.M_DAMAGE, tags, sp.school))
-      if hasBit(world.ent.flags[tgt], Defs.FLAG_BOSS) then
-        if world.cache.limited or ctx.rank ~= ctx.realRank then
-          value = share(value, dotValue(world, sp, ctx.realRank,
-            Mods.sumUnlimited(world, Defs.M_DAMAGE, tags, sp.school)))
-        end
-        if wide(ctx.tags) then value = bp(value, Defs.BOSS_FIELD_SCALE) end
-      end
-      if value < 1 then value = 1 end
-    end
-    if sp.charges > 0 then value = sp.charges end
-    local duration = sp.duration
-    if ctx.durationBp ~= 0 then duration = bp(duration, BP + ctx.durationBp) end
-    if duration < 1 then duration = 1 end
-    Effect.applyStatus(world, tgt, p, value, duration)
-  end
+  if p > 0 then putStatus(world, tgt, p, ctx.tags, ctx.rank, ctx.realRank, ctx.durationBp) end
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
     Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags)
   end

@@ -185,7 +185,7 @@ function Enemy.act(world)
                   cd[slot] = ent.cooldown[slot] - 1
                   if Effect.damage(world, slot, tg, ent.damage[slot], 0) and tg == t then return end
                   if melee and tg == t then
-                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot)
+                    Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, ent.damage[slot])
                     Trigger.drain(world)
                   end
                 end

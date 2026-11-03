@@ -16,6 +16,12 @@ local addonName, ns = ...
 -- A delayed action (an echo) waits in world.delay until its tick, then
 -- fires its ability at its target if that target is still the same live
 -- entity. Target 0 means the ability picks its own target when it fires.
+--
+-- Each queue entry carries its event's amount: a hit's damage before
+-- Armor for a hit, crit or kill, an enemy's damage for a hit taken, 0
+-- otherwise. A death is aimed at the enemy that died: the effects that
+-- work from where it fell (a spread, an area centred on it, a cleave)
+-- read it while its slot still holds it, until the end of the tick.
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -30,15 +36,18 @@ local Trigger = {}
 Sim.Trigger = Trigger
 
 local BP = Defs.BP
+local bp = Int.bp
+local ON_DEATH = Defs.ON_DEATH
 
 -- A card's trigger rolls once, at its chance times the card's picks, plus
 -- what cards that boost it add.
 local function addTriggers(cache, specs, list, n, picks, extra)
-  local trig, chance = cache.trig, cache.chance
+  local trig, chance, base = cache.trig, cache.chance, cache.chanceBase
   for i = 1, n do
     local g = list[i]
     local t = specs[g]
     local p = t.chance * picks + extra
+    base[g] = p
     if p > BP then p = BP end
     chance[g] = p
     local k = trig.n + 1
@@ -93,6 +102,23 @@ function Trigger.rebuild(world)
     trig.on[i] = 0
     trig.buff[i] = 0
   end
+  if spec.anyChance == 1 then Trigger.rechance(world) end
+end
+
+-- Adds the chance modifiers to each active trigger's chance: those whose
+-- tag is the trigger's tag, clamped to 0 .. 10000. Runs after a rebuild
+-- of the trigger table and of the modifier list.
+function Trigger.rechance(world)
+  local cache = world.cache
+  local trig, chance, base = cache.trig, cache.chance, cache.chanceBase
+  local Mods = Sim.Mods
+  for i = 1, trig.n do
+    local g = trig.g[i]
+    local p = base[g]
+    local tag = trig.tag[i]
+    if tag > 0 then p = p + Mods.sum(world, Defs.M_CHANCE, tag, 0) end
+    chance[g] = Int.clamp(p, 0, BP)
+  end
 end
 
 local function idOf(world, s)
@@ -101,12 +127,14 @@ local function idOf(world, s)
 end
 
 -- Queues every trigger listening to event on. row is the ability row that
--- caused it (0 for a status tick, a hit taken, a wave start or an expiry);
--- p is the status spec for a damage-over-time tick; tgt is the entity the
--- effect aims at (0: none): for an expiry, the ally whose life ran out. A
--- trigger's school is the causing row's, or the ticking status's; its mark
--- needs an enemy target that carries it.
-function Trigger.emit(world, on, row, p, tgt)
+-- caused it (0 for a status tick, a hit taken, a wave start, an expiry or
+-- a death); p is the status spec for a damage-over-time tick; tgt is the
+-- entity the effect aims at (0: none): for an expiry, the ally whose life
+-- ran out, for a death the enemy that died; amount is the event's amount.
+-- A trigger's school is the causing row's, or the ticking status's; its
+-- mark needs an enemy target that carries it; its status, on a death, a
+-- dead enemy that carried it. A full queue drops the entry and counts it.
+function Trigger.emit(world, on, row, p, tgt, amount)
   local cache = world.cache
   local trig = cache.trig
   if trig.n == 0 then return end
@@ -128,23 +156,28 @@ function Trigger.emit(world, on, row, p, tgt)
     if trig.on[i] == on
       and (trig.tag[i] == 0 or hasBit(tags, trig.tag[i]))
       and (trig.ability[i] == 0 or trig.ability[i] == a)
-      and (trig.status[i] == 0 or trig.status[i] == p)
+      and (trig.status[i] == 0 or trig.status[i] == p
+        or (on == ON_DEATH and Target.hasStatus(world, tgt, trig.status[i])))
       and (trig.noEcho[i] == 0 or echo == 0)
       and (trig.onlyEcho[i] == 0 or echo ~= 0)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
       and (trig.school[i] == 0 or trig.school[i] == school)
       and (trig.buff[i] == 0 or Buff.active(world, trig.buff[i]))
       and (trig.mark[i] == 0 or (tgt > 0 and world.ent.team[tgt] == World.TEAM_ENEMY
-        and Target.hasMark(world, tgt, trig.mark[i])))
-      and q.n < World.TRQ_MAX then
-      local k = q.head + q.n
-      if k > World.TRQ_MAX then k = k - World.TRQ_MAX end
-      q.n = q.n + 1
-      q.trig[k] = trig.g[i]
-      q.row[k] = row
-      q.tgt[k] = tgt
-      q.tgtId[k] = idOf(world, tgt)
-      q.depth[k] = depth + 1
+        and Target.hasMark(world, tgt, trig.mark[i]))) then
+      if q.n < World.TRQ_MAX then
+        local k = q.head + q.n
+        if k > World.TRQ_MAX then k = k - World.TRQ_MAX end
+        q.n = q.n + 1
+        q.trig[k] = trig.g[i]
+        q.row[k] = row
+        q.tgt[k] = tgt
+        q.tgtId[k] = idOf(world, tgt)
+        q.depth[k] = depth + 1
+        q.amount[k] = amount
+      else
+        q.dropped = q.dropped + 1
+      end
     end
   end
 end
@@ -194,7 +227,96 @@ local function aimable(world, s, id)
   return s == 0 or live(world, s, id)
 end
 
-local function runEffect(world, t, row, tgt, tgtId, depth)
+-- Slot s still holds the entity with this id, alive or dead (a death's
+-- target until the end of its tick).
+local function same(world, s, id)
+  return s > 0 and world.ent.id[s] == id
+end
+
+-- Whether row r can have its cooldown moved by a trigger: an active,
+-- timed, non-manual row whose owner stands and is no waiting mine.
+local function timed(world, r)
+  local abl, ent = world.abl, world.ent
+  if abl.state[r] ~= World.ABL_ACTIVE then return false end
+  local as = world.spec.abilities[abl.spec[r]]
+  local o = abl.owner[r]
+  return as.passive == 0 and as.manual == 0 and ent.alive[o] and ent.id[o] == abl.ownerId[r] and ent.wait[o] == 0
+end
+
+-- Takes cut bp-ticks off the cooldown of every timed row whose tags
+-- include tag (0: every timed row); a ready row is untouched.
+local function cutTagged(world, tag, cut)
+  local abl = world.abl
+  local acc, specs = abl.acc, world.spec.abilities
+  for r = 1, abl.n do
+    if acc[r] > 0 and (tag == 0 or hasBit(specs[abl.spec[r]].tags, tag)) and timed(world, r) then
+      local v = acc[r] - cut
+      if v < 0 then v = 0 end
+      acc[r] = v
+    end
+  end
+end
+
+-- Among the tower's timed rows whose tags include tag (0: all of them)
+-- that are still cooling, the one with the most cooldown left (mode 1:
+-- its accumulator) or the longest base cooldown (mode 2); ties to the
+-- lower row. 0 when none cools.
+local function coolingRow(world, mode, tag)
+  local abl = world.abl
+  local acc, specs, owner = abl.acc, world.spec.abilities, abl.owner
+  local t = world.towerSlot
+  local best, bestV = 0, 0
+  for r = 1, abl.n do
+    if acc[r] > 0 and owner[r] == t then
+      local as = specs[abl.spec[r]]
+      if (tag == 0 or hasBit(as.tags, tag)) and timed(world, r) then
+        local v = acc[r]
+        if mode == 2 then v = as.cd end
+        if best == 0 or v > bestV then best, bestV = r, v end
+      end
+    end
+  end
+  return best
+end
+
+-- The tower heals pct bp of its maximum health, never past it.
+local function heal(world, pct)
+  local ent, t = world.ent, world.towerSlot
+  if not ent.alive[t] then return end
+  local before, top = ent.hp[t], ent.maxHp[t]
+  local hp = before + bp(top, pct)
+  if hp > top then hp = top end
+  if hp == before then return end
+  ent.hp[t] = hp
+  World.pushEvent(world, "heal", ent.id[t], ent.id[t], ent.x[t], ent.y[t], hp - before)
+end
+
+-- Copies the entry of status p on the dead enemy s (its value and its
+-- time left, 1 tick at least) to the n nearest live enemies within
+-- radius of where it fell that lack the status.
+local function spread(world, s, p, n, radius)
+  local st = world.st
+  local SLOTS = World.STATUS_SLOTS
+  local base = (s - 1) * SLOTS
+  local k = 0
+  for i = base + 1, base + SLOTS do
+    if st.spec[i] == p then k = i end
+  end
+  if k == 0 then return end
+  local left = st.endAt[k] - world.tick
+  if left < 1 then left = 1 end
+  local value = st.value[k]
+  local ent = world.ent
+  local x, y = ent.x[s], ent.y[s]
+  local skip = world.cache.skip
+  for _ = 1, n do
+    local to = Target.nearest(world, x, y, 0, radius, Defs.F_LACKS, p, 0, 0, skip, 0)
+    if to == 0 then return end
+    Sim.Effect.applyStatus(world, to, p, value, left)
+  end
+end
+
+local function runEffect(world, t, row, tgt, tgtId, depth, amount)
   local Abil = Sim.Abil
   local e = t.effect
   local a, b, c = t.a, t.b, t.c
@@ -205,8 +327,12 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
   elseif e == Defs.EFF_EXTRA then
     local r = row
     if a > 0 then r = Trigger.rowOf(world, a) end
+    -- A death's Extra fires an area centred on the enemy that died.
+    local dead = t.on == ON_DEATH
     for _ = 1, b do
-      if firable(world, r) and aimable(world, tgt, tgtId) then Abil.fireAt(world, r, tgt, c, 1, depth) end
+      if firable(world, r) and (aimable(world, tgt, tgtId) or (dead and same(world, tgt, tgtId))) then
+        Abil.fireAt(world, r, tgt, c, 1, depth)
+      end
     end
   elseif e == Defs.EFF_COUNTER then
     if Buff.gain(world, a, b) and c > 0 then
@@ -220,7 +346,14 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
       end
     end
   elseif e == Defs.EFF_RESET then
-    local r = Trigger.rowOf(world, a)
+    local r = 0
+    if a > 0 then
+      r = Trigger.rowOf(world, a)
+    elseif b == 0 then
+      if row > 0 and timed(world, row) then r = row end
+    else
+      r = coolingRow(world, b, c)
+    end
     if r > 0 and world.abl.acc[r] > 0 then world.abl.acc[r] = 0 end
   elseif e == Defs.EFF_BUFF then
     Buff.apply(world, a)
@@ -252,6 +385,53 @@ local function runEffect(world, t, row, tgt, tgtId, depth)
         world.ctr.last[a] = world.tick
       end
     end
+  elseif e == Defs.EFF_CUT then
+    if a == 0 then
+      cutTagged(world, c, b * BP)
+    else
+      local r = Trigger.rowOf(world, a)
+      local acc = world.abl.acc
+      -- With a counter, a cut counts in it and stops at its cap.
+      if r > 0 and acc[r] > 0 and (c == 0 or world.ctr.value[c] < world.spec.counters[c].cap) then
+        local v = acc[r] - b * BP
+        if v < 0 then v = 0 end
+        acc[r] = v
+        if c > 0 then Buff.gain(world, c, 1) end
+      end
+    end
+  elseif e == Defs.EFF_HEAL then
+    heal(world, a)
+  elseif e == Defs.EFF_CLEAVE then
+    local r = row
+    if a > 0 then r = Trigger.rowOf(world, a) end
+    if firable(world, r) and same(world, tgt, tgtId) then
+      local ent, skip = world.ent, world.cache.skip
+      skip[1] = tgt
+      local to = Target.nearest(world, ent.x[tgt], ent.y[tgt], 0, b, Defs.F_ANY, 0, 0, 0, skip, 1)
+      skip[1] = 0
+      if to > 0 then Abil.fireAt(world, r, to, c, 1, depth) end
+    end
+  elseif e == Defs.EFF_STATUS then
+    if live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
+      Sim.Effect.statusFrom(world, row, tgt, a)
+    end
+  elseif e == Defs.EFF_SPREAD then
+    if same(world, tgt, tgtId) then spread(world, tgt, a, b, c) end
+  elseif e == Defs.EFF_LATER_AT then
+    local r = Trigger.rowOf(world, a)
+    if r > 0 and live(world, tgt, tgtId) then Trigger.delay(world, world.tick + b, r, tgt, c, depth) end
+  elseif e == Defs.EFF_REFLECT then
+    if amount > 0 and live(world, tgt, tgtId) and world.ent.team[tgt] == World.TEAM_ENEMY then
+      local v = Sim.Effect.capped(bp(amount, b))
+      if v > 0 then
+        -- A death it causes queues its triggers at this trigger's depth.
+        local cache = world.cache
+        local held = cache.depth
+        cache.depth = depth
+        Sim.Effect.damage(world, world.towerSlot, tgt, v, 0)
+        cache.depth = held
+      end
+    end
   end
 end
 
@@ -268,15 +448,15 @@ function Trigger.drain(world)
   local tick = world.tick
   while q.n > 0 do
     local k = q.head
-    local g, row, tgt, tgtId, depth = q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k]
-    q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k] = 0, 0, 0, 0, 0
+    local g, row, tgt, tgtId, depth, amount = q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k], q.amount[k]
+    q.trig[k], q.row[k], q.tgt[k], q.tgtId[k], q.depth[k], q.amount[k] = 0, 0, 0, 0, 0, 0
     q.head = k + 1
     if q.head > World.TRQ_MAX then q.head = 1 end
     q.n = q.n - 1
     local t = specs[g]
     if ready[g] <= tick and Rng.roll(world, cache.hProc, cache.chance[g]) then
       if t.icd > 0 then ready[g] = tick + t.icd end
-      runEffect(world, t, row, tgt, tgtId, depth)
+      runEffect(world, t, row, tgt, tgtId, depth, amount)
     end
   end
   q.head = 1

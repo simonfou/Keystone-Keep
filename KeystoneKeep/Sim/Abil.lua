@@ -441,7 +441,7 @@ function Abil.fireAt(world, r, tgt, power, echo, depth)
   cache.depth = depth
   local fired, first = FIRE[as.act](world, r, as, o, ent.x[o], ent.y[o], tgt, power)
   if fired then
-    Trigger.emit(world, Defs.ON_CAST, r, 0, first)
+    Trigger.emit(world, Defs.ON_CAST, r, 0, first, 0)
     Buff.consume(world, as.tags)
     if spent > 0 then Buff.spend(world, as.ctr, spent) end
   end
