@@ -102,6 +102,10 @@ strings and the neutral cards'.
 - Branch b takes nodes `5(b - 1) + 1` to `5b`, the first being its
   ultimate: ultimates at 1, 6 and 11.
 - Costs 1, 2, 2, 3 and 3 down a branch; 2 for the root.
+- The Shaman departs: Elemental takes nodes 1-6 (costs 1, 2, 2, 3, 3, 3),
+  Enhancement 7-11 and Restoration 12-15 (costs 1, 2, 3, 3), so its
+  ultimates sit at 1, 7 and 12 and its root at `after = { 1, 7, 12 }`
+  ([classes/shaman.md](classes/shaman.md)).
 - A node that raises an ultimate names a tag of that ultimate alone, since
   a node's card is owned whichever ultimate the run takes.
 

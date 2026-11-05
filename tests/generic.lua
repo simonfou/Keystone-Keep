@@ -2,7 +2,8 @@
 -- options its tests/classes/<class>.lua returns. Called with T; returns
 -- register(class, options), which adds the class's tests and the content
 -- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
--- and the tough runs' driver(spec, options, variant).
+-- the tough runs' driver(spec, options, variant) and their status
+-- pressure counter, pressure(andThen).
 --
 -- Options (all optional):
 --   ticks     the tough run's length (default 3000; at least one rotation
@@ -39,7 +40,10 @@ local CROWD = 500
 -- Always-Skip must lose on each of the first GATE_SKIP_SEEDS; greedy must
 -- win at least GATE_WINS of the first GATE_SEEDS. A rate rather than every
 -- seed, so that a shared change that moves single runs does not flip the
--- gate for a class whose greedy play wins about four runs in five.
+-- gate for a class whose greedy play wins about four runs in five. It
+-- catches a collapse, not a drift: a class at a 60% greedy rate still
+-- clears it one time in three, one at 70% three times in four;
+-- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
 
 -- The keys of t, sorted: numbers in order, then strings.
@@ -237,8 +241,8 @@ end
 -- a status that then takes its entry evicts nothing. An entry counts at
 -- most once a step, and an enemy the step killed not at all, so a step
 -- that evicts twice from one entry counts one. after(w) reads the step's
--- events, so it runs before anything drains them.
-local function pressure()
+-- events, then calls andThen(w), which may drain them.
+local function pressure(andThen)
   local r = { evictions = 0, fullTicks = 0 }
   local pid, pspec, pend = {}, {}, {}
   local tick = 0
@@ -288,6 +292,7 @@ local function pressure()
       end
       if full then r.fullTicks = r.fullTicks + 1 end
     end)
+    if andThen then andThen(w) end
   end
   return r
 end
@@ -463,11 +468,8 @@ local function register(class, options)
       local w = Sim.newRun({ seed = 3, keystone = 1, class = v.set })
       local drive, ticks = driver(w.spec, options, i)
       local seen, observe = observer(w.spec)
-      local pr = i == 1 and pressure() or nil
-      play(w, ticks, drive, function(x)
-        if pr then pr.after(x) end
-        observe(x)
-      end, pr and pr.before)
+      local pr = i == 1 and pressure(observe) or nil
+      play(w, ticks, drive, pr and pr.after or observe, pr and pr.before)
       eq(w.status, "running", v.set .. ": the run stands to the end")
       eq(w.events.dropped, 0, v.set .. ": events dropped")
       eq(w.cache.trq.dropped, 0, v.set .. ": trigger queue entries dropped")
@@ -625,4 +627,4 @@ local function register(class, options)
   end, 1)
 end
 
-return register, driver
+return register, driver, pressure

@@ -695,6 +695,48 @@ test("keep: a kept status is never evicted; with every entry kept, a new one is 
   eq(entryOf(w, u, 21), 0, "nothing applied")
 end)
 
+-- A one-charge mark (40) and six plain statuses (41-46), for the class
+-- tests' status pressure counter.
+local _, _, pressure = assert(loadfile(T.root .. "/tests/generic.lua"))(T)
+sets.ST_PRESSURE = base({ button(1) }, function(c)
+  c.statuses[4] = { id = 40, duration = 500, charges = 1, mark = 1 }
+  for i = 1, 6 do c.statuses[4 + i] = { id = 40 + i, duration = 300 + i } end
+end)
+
+test("pressure: a mark spent and replaced in one step evicts nothing; a full entry list evicts one", function()
+  local w = run("ST_PRESSURE")
+  local s = park(w, GRUNT, 30, 0)
+  local idx = w.spec.statusIndex
+  Effect.applyStatus(w, s, idx[40], 1, 500)
+  for i = 1, 5 do Effect.applyStatus(w, s, idx[40 + i], 0, 300 + i) end
+  local drained = 0
+  local pr = pressure(function(x)
+    Sim.drainEvents(x, function() end)
+    drained = drained + 1
+  end)
+  local function stepWith(effects)
+    pr.before(w)
+    effects()
+    Sim.step(w)
+    pr.after(w)
+  end
+  Sim.drainEvents(w, function() end)
+  -- The mark's charge goes as a spent mark's does, and 46 takes its entry.
+  stepWith(function()
+    Effect.removeStatus(w, s, idx[40])
+    check(Effect.applyStatus(w, s, idx[46], 0, 400) > 0, "46 put on")
+  end)
+  eq(entryOf(w, s, 40), 0, "the mark is gone")
+  eq(pr.evictions, 0, "a removed entry taken again is no eviction")
+  eq(pr.fullTicks, 1, "every entry taken after the first step")
+  eq(drained, 1, "the events drain after the count")
+  -- Every entry taken: the mark put on again evicts 41, which still ran.
+  stepWith(function() check(Effect.applyStatus(w, s, idx[40], 1, 500) > 0, "the mark put on again") end)
+  eq(entryOf(w, s, 41), 0, "41 evicted")
+  eq(pr.evictions, 1, "an entry that still ran, replaced")
+  eq(pr.fullTicks, 2, "every entry taken after both steps")
+end)
+
 ---------------------------------------------------------------------------
 -- Status tags
 

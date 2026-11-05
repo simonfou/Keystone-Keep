@@ -236,11 +236,18 @@ test("runner: the filters select by name, class, core and shard; the test files 
   eq(names({ shard = "2/2" }), "b ab", "shard 2 of 2")
   eq(names({ shard = "3/3", only = "a" }), "", "a shard past the selection")
   eq(names({ shard = "1/1" }), "a b c ab d", "one shard")
-  -- Slow tests are shared out by cost; each shard keeps registration order.
-  local costed = {
-    { name = "h1", cost = 3 }, { name = "h2", cost = 3 }, { name = "s1" }, { name = "s2" },
-    { name = "s3" }, { name = "h3", cost = 3 },
-  }
+  -- Slow tests are shared out by the cost T.test keeps; each shard keeps
+  -- registration order.
+  local suite = T.tests
+  T.tests = {}
+  local ok, err = pcall(function()
+    for _, c in ipairs({ { "h1", 3 }, { "h2", 3 }, { "s1" }, { "s2" }, { "s3" }, { "h3", 3 } }) do
+      T.test(c[1], function() end, nil, c[2])
+    end
+  end)
+  local costed = T.tests
+  T.tests = suite
+  check(ok, tostring(err))
   local function costNames(shard)
     local out = {}
     for _, t in ipairs(T.select(costed, { shard = shard })) do out[#out + 1] = t.name end
