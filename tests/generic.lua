@@ -226,10 +226,17 @@ local function observer(spec)
 end
 
 -- Counts status evictions: an entry whose status would still run after
--- the step, replaced by another status during it.
+-- the step, replaced by another status during it. An entry the step
+-- removed on purpose (a mark's last charge spent, a status consumed or
+-- removed) announces it with a status event ending on the step's tick;
+-- a status that then takes its entry evicts nothing. An entry counts at
+-- most once a step, and an enemy the step killed not at all, so a step
+-- that evicts twice from one entry counts one. after(w) reads the step's
+-- events, so it runs before anything drains them.
 local function pressure()
   local r = { evictions = 0, fullTicks = 0 }
   local pid, pspec, pend = {}, {}, {}
+  local tick = 0
   local SLOTS = World.STATUS_SLOTS
   local function enemies(w, fn)
     local ent = w.ent
@@ -238,21 +245,39 @@ local function pressure()
       if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY then fn(s) end
     end
   end
+  -- The statuses the step removed, as removed[entity id][status id].
+  local function removals(w)
+    local ev, cap, out = w.events, World.EVENT_CAP, {}
+    for j = 0, ev.n - 1 do
+      local i = ev.head + j
+      if i > cap then i = i - cap end
+      if ev.kind[i] == "status" and ev.v[i] == tick then
+        local by = out[ev.a[i]] or {}
+        out[ev.a[i]] = by
+        by[ev.b[i]] = true
+      end
+    end
+    return out
+  end
   r.before = function(w)
     local st = w.st
+    tick = w.tick
     enemies(w, function(s)
       pid[s] = w.ent.id[s]
       for k = (s - 1) * SLOTS + 1, s * SLOTS do pspec[k], pend[k] = st.spec[k], st.endAt[k] end
     end)
   end
   r.after = function(w)
-    local st = w.st
+    local st, specs = w.st, w.spec.statuses
+    local removed = removals(w)
     enemies(w, function(s)
       local full = true
+      local id = w.ent.id[s]
       for k = (s - 1) * SLOTS + 1, s * SLOTS do
-        local now = st.spec[k]
+        local now, was = st.spec[k], pspec[k] or 0
         if now == 0 then full = false end
-        if pid[s] == w.ent.id[s] and (pspec[k] or 0) > 0 and pend[k] > w.tick and now > 0 and now ~= pspec[k] then
+        if pid[s] == id and was > 0 and pend[k] > tick and now > 0 and now ~= was
+          and not (removed[id] and removed[id][specs[was].id]) then
           r.evictions = r.evictions + 1
         end
       end
@@ -435,8 +460,8 @@ local function register(class, options)
       local seen, observe = observer(w.spec)
       local pr = i == 1 and pressure() or nil
       play(w, ticks, drive, function(x)
-        observe(x)
         if pr then pr.after(x) end
+        observe(x)
       end, pr and pr.before)
       eq(w.status, "running", v.set .. ": the run stands to the end")
       eq(w.events.dropped, 0, v.set .. ": events dropped")
