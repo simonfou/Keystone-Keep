@@ -236,6 +236,18 @@ test("runner: the filters select by name, class, core and shard; the test files 
   eq(names({ shard = "2/2" }), "b ab", "shard 2 of 2")
   eq(names({ shard = "3/3", only = "a" }), "", "a shard past the selection")
   eq(names({ shard = "1/1" }), "a b c ab d", "one shard")
+  -- Slow tests are shared out by cost; each shard keeps registration order.
+  local costed = {
+    { name = "h1", cost = 3 }, { name = "h2", cost = 3 }, { name = "s1" }, { name = "s2" },
+    { name = "s3" }, { name = "h3", cost = 3 },
+  }
+  local function costNames(shard)
+    local out = {}
+    for _, t in ipairs(T.select(costed, { shard = shard })) do out[#out + 1] = t.name end
+    return table.concat(out, " ")
+  end
+  eq(costNames("1/2"), "h1 h3", "the slow tests share out first")
+  eq(costNames("2/2"), "h2 s1 s2 s3", "the rest fill the lighter shard")
   for _, bad in ipairs({ "0/2", "3/2", "1/0", "x", "1/" }) do
     check(not pcall(T.select, all, { shard = bad }), "shard " .. bad .. " accepted")
   end
@@ -852,7 +864,7 @@ test("snapshot: restore at many ticks continues bit-identically", function()
     eq(Sim.hash(chain), final, "chained restore hash, seed " .. seed)
   end
   check(restores > 100, "restores exercised")
-end)
+end, nil, 8)
 
 test("snapshot: restore rebuilds the exact world and the same string", function()
   local w = Sim.newRun(header(31337))
@@ -1012,7 +1024,7 @@ test("snapshot: every registered set restores under its own class", function()
     eq(r.header.class, class, class .. " class")
     eq(Sim.snapshot(r), s, class .. " snapshot")
   end
-end)
+end, nil, 7)
 
 ---------------------------------------------------------------------------
 -- Content, events, grid
@@ -2236,7 +2248,7 @@ test("triggers: a full run with every trigger is deterministic and restores exac
   v.ctr.value[1] = 9
   _, err = Sim.restore(Sim.snapshot(v))
   eq(err, "snapshot counter out of range", "a counter over its cap")
-end)
+end, nil, 2.5)
 
 ---------------------------------------------------------------------------
 -- Allies and ultimates
@@ -2651,7 +2663,7 @@ test("allies: a full run with totems, pets, a placeable and an ultimate restores
   local mid = allyRun(fxRun("FXALLY", 6), 700)
   local ok, where = sameWorld(mid, assert(Sim.restore(Sim.snapshot(mid))))
   check(ok, "restored world differs: " .. tostring(where))
-end)
+end, nil, 3)
 
 ---------------------------------------------------------------------------
 -- Cards and the draft
@@ -3024,7 +3036,7 @@ test("draft: a drafted run is deterministic and restores exactly, drafts open or
   eq(open.draft.open, 1, "a wave draft is open")
   local ok, where = sameWorld(open, assert(Sim.restore(Sim.snapshot(open))))
   check(ok, "restored world differs: " .. tostring(where))
-end)
+end, nil, 8)
 
 test("content: the tower takes up to 64 of 128 rows; tags and marks run to bit 2^29", function()
   eq(World.ABL_MAX, 128, "ability rows")
@@ -4363,7 +4375,7 @@ test("shaman: a tough run is deterministic and restores exactly, Call of the Ele
     end
     check(restores >= 30, class .. ": restores: " .. restores)
   end
-end)
+end, nil, 11)
 
 -- The Shaman tree set with every id but the cards' moved into the block of
 -- a class numbered 9, the way a class numbers its own ids: abilities
@@ -6627,7 +6639,7 @@ test("step() allocates no memory with drafts and picks", function()
   end
   check(w.draft.n == 7, "drafts ran: " .. w.draft.n)
   check(kb == 0, ("step allocated %.3f KB with drafts"):format(kb))
-end)
+end, nil, 5.5)
 
 -- From the last wave on: expiries, drops with ward talents, pets, timed
 -- buffs and every card's triggers, with no input or draft.
@@ -6649,7 +6661,7 @@ test("step() allocates no memory with the Shaman's cards", function()
   end
   eq(t.tick, 1000, "the tree run stands")
   check(kb == 0, ("step allocated %.3f KB with the whole tree"):format(kb))
-end)
+end, nil, 3)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()
   local function make()

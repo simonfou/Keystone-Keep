@@ -1008,7 +1008,7 @@ test("triggers: replays agree and restores continue bit-identically", function()
     eq(Sim.snapshot(w), snap, "re-snapshot")
     play(w, math.min(w.tick + 120, LIMIT), function(x) eq(Sim.hash(x), hashes[x.tick], "restored, tick " .. x.tick) end)
   end
-end)
+end, nil, 3.3)
 
 test("triggers: step() allocates nothing with every new event and effect at 400 enemies", function()
   local w = run("TRG_MIX", 3)

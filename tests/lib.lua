@@ -419,9 +419,14 @@ end
 
 T.tests = {}
 
+-- What a test costs the shards when it states nothing, in seconds.
+T.DEFAULT_COST = 0.1
+
 -- class: the class key a class test belongs to; nil for a core test.
-function T.test(name, fn, class)
-  T.tests[#T.tests + 1] = { name = name, fn = fn, class = class }
+-- cost: about how many seconds the test runs, for a test far slower than
+-- T.DEFAULT_COST, so that the shards share the slow ones out.
+function T.test(name, fn, class, cost)
+  T.tests[#T.tests + 1] = { name = name, fn = fn, class = class, cost = cost }
 end
 
 -- The Lua files of tests/<dir>, sorted by name, so the load order never
@@ -505,7 +510,11 @@ end
 --   only   a substring of the test name (KK_ONLY)
 --   class  a comma list of class keys whose class tests run (KK_CLASS)
 --   core   "0" drops the core tests (KK_CORE)
---   shard  "i/n": every n-th selected test from the i-th (KK_SHARD)
+--   shard  "i/n": the i-th of n shards of the selected tests (KK_SHARD).
+--          The costliest test goes first to the shard with the least
+--          cost so far (ties: the lower shard), and each shard runs its
+--          tests in registration order; at equal costs that deals every
+--          n-th test from the i-th.
 function T.select(tests, f)
   local classes
   if f.class and f.class ~= "" then
@@ -524,9 +533,26 @@ function T.select(tests, f)
     local i, n = f.shard:match("^(%d+)/(%d+)$")
     i, n = tonumber(i), tonumber(n)
     if not i or n < 1 or i < 1 or i > n then error("KK_SHARD must be i/n with 1 <= i <= n", 0) end
+    local function cost(j) return out[j].cost or T.DEFAULT_COST end
+    local order = {}
+    for j = 1, #out do order[j] = j end
+    table.sort(order, function(x, y)
+      if cost(x) ~= cost(y) then return cost(x) > cost(y) end
+      return x < y
+    end)
+    local load, mine = {}, {}
+    for s = 1, n do load[s] = 0 end
+    for _, j in ipairs(order) do
+      local s = 1
+      for o = 2, n do
+        if load[o] < load[s] then s = o end
+      end
+      load[s] = load[s] + cost(j)
+      mine[j] = s == i
+    end
     local part = {}
     for j, t in ipairs(out) do
-      if (j - 1) % n == i - 1 then part[#part + 1] = t end
+      if mine[j] then part[#part + 1] = t end
     end
     out = part
   end

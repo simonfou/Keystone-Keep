@@ -35,7 +35,12 @@ local ROMAN = { "I", "II", "III", "IV" }
 local RANK_NAME_MAX = NAME_MAX + 4
 local PERF_WARN, PERF_FAIL = 2, 3
 local CROWD = 500
-local GATE_SEEDS = { 1000 + 7919, 1000 + 7919 * 2, 1000 + 7919 * 3 }
+-- The skip gate's seeds are tools/balance.lua's: seed i is 1000 + 7919 * i.
+-- Always-Skip must lose on each of the first GATE_SKIP_SEEDS; greedy must
+-- win at least GATE_WINS of the first GATE_SEEDS. A rate rather than every
+-- seed, so that a shared change that moves single runs does not flip the
+-- gate for a class whose greedy play wins about four runs in five.
+local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
 
 -- The keys of t, sorted: numbers in order, then strings.
 local function list(t)
@@ -376,7 +381,7 @@ local function register(class, options)
   crowd.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1, delay = 100000 } } } }
   ns.Content.sets[class .. "_CROWD"] = crowd
   local quiet = options.quiet or {}
-  local function test(title, fn) T.test(class .. ": " .. title, fn, class) end
+  local function test(title, fn, cost) T.test(class .. ": " .. title, fn, class, cost) end
 
   test("compiles within its budgets and id block", function()
     local spec = Sim.compile(content)
@@ -489,7 +494,7 @@ local function register(class, options)
     check(#missing == 0, "never reached: " .. table.concat(missing, ", "))
     io.write(("     status pressure: %d evictions, %d enemy-ticks with every entry taken\n")
       :format(report.evictions, report.fullTicks))
-  end)
+  end, 1)
 
   for vi, v in ipairs(variants) do
     test("a tough run is deterministic and restores exactly (" .. v.set .. ")", function()
@@ -520,7 +525,7 @@ local function register(class, options)
         restores = restores + 1
       end
       check(restores >= 15, "restores: " .. restores)
-    end)
+    end, 3.5)
   end
 
   test("step() allocates no memory with every card at " .. CROWD .. " entities", function()
@@ -532,7 +537,7 @@ local function register(class, options)
     check(kb == 0, ("step allocated %.3f KB over 1000 ticks"):format(kb))
     eq(w.cache.trq.dropped, 0, "trigger queue entries dropped")
     eq(w.cache.delayDropped, 0, "delayed actions dropped")
-  end)
+  end, 1)
 
   test("the tick at " .. CROWD .. " entities stays within " .. PERF_FAIL .. " times the Shaman's", function()
     local mine = crowdWorld(class, options)
@@ -561,7 +566,7 @@ local function register(class, options)
     io.write(("     %.3f ms per tick (the Shaman's %.3f ms, x%.2f), %d live at the end%s\n")
       :format(per, perRef, ratio, liveCount(mine), ratio > PERF_WARN and "; over x" .. PERF_WARN or ""))
     check(ratio <= PERF_FAIL, ("x%.2f the Shaman's tick is over x%d"):format(ratio, PERF_FAIL))
-  end)
+  end, 1)
 
   test("an always-Skip run loses and a greedy one wins", function()
     if options.noSkipGate then
@@ -569,11 +574,27 @@ local function register(class, options)
       return
     end
     local level = options.gateLevel or 1
-    for _, seed in ipairs(GATE_SEEDS) do
-      eq(T.Balance.play(Sim, class, "skip", level, seed).status, "lost", "Skip, seed " .. seed)
-      eq(T.Balance.play(Sim, class, "greedy", level, seed).status, "won", "greedy, seed " .. seed)
+    local deepest = 0
+    for i = 1, GATE_SKIP_SEEDS do
+      local seed = 1000 + 7919 * i
+      local r = T.Balance.play(Sim, class, "skip", level, seed)
+      eq(r.status, "lost", "Skip, seed " .. seed)
+      if r.wave > deepest then deepest = r.wave end
     end
-  end)
+    local wins, lost = 0, {}
+    for i = 1, GATE_SEEDS do
+      local seed = 1000 + 7919 * i
+      if T.Balance.play(Sim, class, "greedy", level, seed).status == "won" then
+        wins = wins + 1
+      else
+        lost[#lost + 1] = seed
+      end
+    end
+    io.write(("     keystone %d: always-Skip loses %d of %d, by wave %d; greedy wins %d of %d (at least %d)\n")
+      :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, deepest, wins, GATE_SEEDS, GATE_WINS))
+    check(wins >= GATE_WINS, ("greedy wins %d of %d, under %d; lost seeds %s")
+      :format(wins, GATE_SEEDS, GATE_WINS, table.concat(lost, ", ")))
+  end, 9)
 
   test("every tree node's ability fires in a tough run that owns the whole tree", function()
     local nodes, all = content.tree or {}, 0
@@ -601,7 +622,7 @@ local function register(class, options)
       end
     end
     check(#missing == 0, "never fired: " .. table.concat(missing, ", "))
-  end)
+  end, 1)
 end
 
 return register, driver

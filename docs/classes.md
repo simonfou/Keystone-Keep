@@ -121,8 +121,10 @@ with its options, then its own tests:
   entities, against the Shaman's (at most 3 times), with no trigger
   queue entry dropped there either (a field kill whose per-hit or death
   triggers overflow the 2048 entries fails here);
-- **the gate**: an always-Skip run loses and a greedy one wins at
-  keystone 1;
+- **the gate**: at keystone 1 (`gateLevel`), an always-Skip run loses
+  on each of the first 8 seeds and a greedy one wins at least 16 of the
+  first 24, seed i being `tools/balance.lua`'s `1000 + 7919 * i`; a rate,
+  so that a shared change that moves single runs does not flip it;
 - **the tree**: every node's ability fires in a run that owns the tree.
 
 The options (`tests/generic.lua` lists them) name what a class's content
@@ -137,7 +139,7 @@ Filters, as environment variables of `lua-5.1 tests/run.lua`:
 | `KK_CLASS=WARRIOR` | that class's tests (a comma list works) and the core tests |
 | `KK_CORE=0` | no core tests |
 | `KK_ONLY=<text>` | the tests whose name contains the text |
-| `KK_SHARD=i/n` | every n-th selected test from the i-th |
+| `KK_SHARD=i/n` | the i-th of n shards of the selected tests, the slow ones shared out by their stated cost |
 | `KK_STRICT=1` | checks the whole of `Content` for writes after every test |
 
 `tools/test.sh` runs the suite in parallel shards; the pre-commit hook

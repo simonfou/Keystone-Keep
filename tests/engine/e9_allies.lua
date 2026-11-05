@@ -865,7 +865,7 @@ test("allies: replays agree and restores continue bit-identically", function()
     eq(Sim.snapshot(w), snap, "re-snapshot")
     play(w, math.min(w.tick + 150, LIMIT), function(x) eq(Sim.hash(x), hashes[x.tick], "restored, tick " .. x.tick) end)
   end
-end)
+end, nil, 10)
 
 test("allies: step() allocates nothing at 400 enemies", function()
   local w = run("ALLY_MIX", 3)
