@@ -446,6 +446,12 @@ return {
       fired, first, on, n = fire(w, MOONFIRE)
       eq(n, 2, "12 from the target, not 13")
       check(on[inside] and not on[outside], "the splash ends at 12")
+      w = run({ C_MOONKIN, C_IS })
+      big = park(w, ELITE, 40)
+      inside, outside = park(w, SWARMER, 51.5), park(w, SWARMER, 53)
+      fire(w, INSECT_SWARM)
+      eq(statusOf(w, inside, IS_DOT), 1, "Insect Swarm 12 from the target")
+      eq(statusOf(w, outside, IS_DOT), 0, "Insect Swarm's splash ends at 12")
     end },
 
     { "Entangling Roots: a 15 s root on a melee enemy on its way, 20 or more out", function()
@@ -469,6 +475,12 @@ return {
       w.ent.speed[walker] = 120
       fired, first = fire(w, ROOTS)
       eq(first, free, "a melee walker a root takes on: not the boss, not one already rooted, before the archer")
+      w = run({ C_MOONKIN, C_ROOTS })
+      boss = park(w, BOSS, 30)
+      walker = park(w, ARCHER, 50, 2)
+      w.ent.speed[boss], w.ent.speed[walker] = 160, 120
+      fired, first = fire(w, ROOTS)
+      eq(first, walker, "no melee walker: the nearest walker a root takes on, not the walking boss")
     end },
 
     { "Overgrowth: Roots three times as often, doubled; Genesis +25% periodic; Vengeance +50% crit damage", function()
@@ -544,7 +556,7 @@ return {
       eq(w.ent.slowBp[s], 5000, "slowed by half")
     end },
 
-    { "Cat Form: +30% damage; Claw 120% builds a point, Ferocious Bite spends five at 150% each", function()
+    { "Cat Form: +30% melee; Claw 120% builds a point, Ferocious Bite spends five at 150% each", function()
       local w = run({ C_CAT })
       local s = park(w, SWARMER, 12)
       local fired, first, on = fire(w, CLAW)
@@ -788,6 +800,12 @@ return {
       fired, first, on = fire(w, SHRED)
       eq(on[s], math.floor(hit(13500, CAT) * 16667 / BP), "225% on a rooted one")
       w.ent.rootUntil[s] = 0
+      local heldFar = park(w, SWARMER, 18, 5, 1000)
+      w.ent.rootUntil[heldFar] = w.tick + 100
+      w.abl.acc[rowOf(w, SHRED)] = 0
+      fired, first = fire(w, SHRED)
+      eq(first, heldFar, "Shred takes a held enemy first, the nearer free one after")
+      w.ent.rootUntil[heldFar] = 0
       local c = park(w, CASTER, 14, 3)
       w.ent.hp[c], w.ent.maxHp[c] = 1000, 1000
       w.ent.castEnd[c] = w.tick + 30
@@ -1169,7 +1187,7 @@ return {
       check((n.fired[GROVE_TAUNT] or 0) >= 1, "the taunt")
     end },
 
-    { "Nature's Grasp: a thicket for 16 s, 50% of Wrath and a 1.5 s root within 16 every 2 s", function()
+    { "Nature's Grasp: a thicket for 16 s, 50% Nature and a 1.5 s root within 16 every 2 s", function()
       local w = run(nil, nil, { 1, 16 })
       local s = park(w, SWARMER, 40)
       check(Abil.place(w, rowOf(w, GRASP), w.ent.x[s], w.ent.y[s]), "the thicket grows")
