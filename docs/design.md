@@ -26,8 +26,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - Addon folder and TOC: `KeystoneKeep/KeystoneKeep.toc`, title "Keystone
   Keep". One unsuffixed TOC lists both interface numbers:
   `## Interface: 11509, 16001`. There are no per-client TOC files and no
-  game-type load conditions; the client is identified at runtime. Forever's
-  live number is confirmed at launch with `/dump select(4, GetBuildInfo())`.
+  game-type load conditions; the client is identified at runtime. Forever
+  1.60.1 reports interface 16001 and `WOW_PROJECT_ID` 18; Classic Era
+  1.15.9 reports 11509 and 2.
 - Every difference between the clients is handled in one compatibility layer
   (section 10). A test that passes on Classic Era does not prove Forever: a
   feature counts as working on a client only once it has run there, and every
@@ -305,16 +306,17 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   `Interface\`, so loading those by path is expected to fail there.
 - **Tower skins** as 3D models in a `ModelScene`, one actor per model, set
   with `SetModelByCreatureDisplayID` (a display ID from the content data) or
-  `SetModelByFileID`. Both binaries carry this API. On Classic Era 1.15.9
-  both loads work, the scene clips its models to its rectangle and fades
-  with its parent's alpha. A bare scene needs its own camera, framed from
-  the actor's bounding box (`GetActiveBoundingBox`): a fixed camera crops
-  a large model and blurs a world doodad. A `PlayerModel`
-  (`SetDisplayInfo`, `SetUnit`) frames itself but ignores its parent's
-  alpha, so a fading window would have to set `SetModelAlpha` itself.
-  Display IDs come from CreatureDisplayInfo, checked against both builds
-  (the Shaman totems 4587-4590 share their model file in both). Forever is
-  still to be checked in game; 2D textures are the fallback.
+  `SetModelByFileID`. On Classic Era 1.15.9 and Forever 1.60.1 both loads
+  work, the scene clips its models to its rectangle and fades with its
+  parent's alpha. A bare scene needs its own camera, framed from the
+  actor's bounding box (`GetActiveBoundingBox`): a fixed camera crops a
+  large model and blurs a world doodad. A `PlayerModel` (`SetDisplayInfo`,
+  `SetUnit`) frames itself but ignores its parent's alpha, so a fading
+  window would have to set `SetModelAlpha` itself, and on Forever again
+  after every change of the parent's alpha, which resets the model to
+  opaque. Display IDs come from CreatureDisplayInfo, checked against both
+  builds (the Shaman totems 4587-4590 share their model file in both). 2D
+  textures are the fallback.
 - **Cards carry their own text**: each card holds its face name, tooltip
   and icon FileDataID, and uses an icon both clients have. A spell id is
   only an optional reference for a tooltip link: many Forever ids are
@@ -444,8 +446,7 @@ modified addon can send any score.
    values above are starting points for play and headless balance runs.
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
-3. To confirm in game: Forever's live interface number, addon messages
-   across factions and rulesets, and 3D model support.
+3. To confirm in game: addon messages across factions and rulesets.
 4. To check in Forever's kit at launch: the ultimates taken from outside it
    (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
    Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose
