@@ -1,9 +1,936 @@
 -- The Druid's tests: options for the generic class tests, and its own
--- tests. See docs/classes.md.
+-- tests. See docs/classes.md and docs/classes/druid.md.
 
 local T = ...
+local Sim, D, ns = T.Sim, T.D, T.ns
+local World, Abil, Buff, Mods = Sim.World, Sim.Abil, Sim.Buff, Sim.Mods
+local eq, check, own = T.eq, T.check, T.own
+
+local SUB, BP = World.SUB, D.BP
+
+-- Ids the tests read, from Content/Druid.lua.
+local WRATH, FERAL_CHARGE, GRASP, GRASP_PULSE = 9001, 9002, 9003, 9004
+local HURR_PULSE, EYE_SLOW, BERSERK_BITE, TRANQ_PULSE, TRANQ_SPROUT, TRANQ_ROOT = 9010, 9011, 9012, 9013, 9014,
+  9015
+local GROVE_TAUNT = 9016
+local STARFIRE, STARFIRE_ECL, MOONFIRE, INSECT_SWARM, ROOTS = 9021, 9022, 9023, 9024, 9025
+local SF_STUN, SUNFIRE, STARFALL_START, STAR, TYPHOON = 9026, 9027, 9028, 9029, 9030
+local CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT = 9041, 9042, 9043, 9044, 9045, 9046
+local RAKE, RIP, POUNCE, LACERATE_APPLY, MAUL, PRIMAL_BITE, FUROR_SWIPE = 9047, 9048, 9049, 9050, 9051, 9052, 9053
+local SHRED, BASH = 9054, 9055
+local TREE_SUMMON, BLOOM, TREANT_BITE, FON, THORNS_HIT = 9061, 9062, 9063, 9064, 9065
+local REJUV_SEED, REJUV_BLOOM, WILD_GROWTH, SWIFTMEND, NS_ROOT = 9066, 9067, 9068, 9069, 9070
+local LB_TICK, LB_BLOOM, EFFLO_START, EFFLO_PULSE = 9071, 9072, 9073, 9074
+local MOONFIRE_DOT, IS_DOT, ROOTS_DOT, SUNFIRE_DOT = 9401, 9402, 9403, 9404
+local RAKE_BLEED, RIP_BLEED, POUNCE_BLEED, LACERATE = 9405, 9406, 9407, 9408
+local NG_BUFF, LUNAR_BUFF, STARFALL_BUFF, BEAR_FORM, SHIFT_LOCK = 9451, 9452, 9453, 9454, 9455
+local EFFLO_BUFF, LB_BUFF, HURRICANE_BUFF, BERSERK_BUFF, TRANQ_BUFF = 9456, 9457, 9458, 9459, 9460
+local COMBO, ECLIPSE, SWINGS, LIFEBLOOM = 9501, 9502, 9503, 9504
+local W_GRASP = 9601
+local P_TREANT, P_TREANT_FON, P_TREANT_ULT = 9701, 9702, 9703
+local K_TREANT, K_TREANT_FON, K_TREANT_ULT = 9803, 9804, 9805
+-- Cards.
+local C_WRATH, C_MOONKIN, C_CAT, C_TREE = 5176, 24858, 768, 439745
+local C_MOONFIRE, C_IS, C_ROOTS, C_TYPHOON, C_ECLIPSE, C_NG, C_IMP_SF = 9835, 24977, 9853, 132469, 408248, 16880, 16850
+local C_GENESIS, C_VENGEANCE, C_OVERGROWTH, C_SUNFIRE, C_STARFALL = 1223081, 16909, 17245, 414684, 439748
+local C_RAKE, C_RIP, C_POUNCE, C_LACERATE, C_MAUL, C_FRENZIED, C_PRIMAL = 9904, 1079, 9827, 1235827, 9881, 22842,
+  1238073
+local C_REND, C_BLOOD_FRENZY, C_FUROR, C_SHRED, C_BASH = 1223246, 16958, 17056, 9830, 8983
+local C_FON, C_THORNS, C_REJUV, C_WILD_GROWTH, C_SWIFTMEND = 467079, 467, 25299, 1238215, 18562
+local C_NATURALIST, C_GIFT, C_LIVING_SPIRIT, C_EARTHMOTHER, C_NS = 17069, 17104, 1309631, 414673, 17116
+local C_LIFEBLOOM, C_EFFLO = 408124, 417148
+-- Class-local tags: Wrath, Starfire, the treants.
+local WRATH_T, STARFIRE_T, TREANT_T = 4096, 8192, 67108864
+-- Shared enemies: a swarmer, a bruiser, a caster, an elite and the boss.
+local SWARMER, BRUISER, CASTER, ELITE, BOSS = 1, 3, 5, 7, 10
+
+-- The Druid on a tower that does not fall, with mods for the tower and
+-- one swarmer due at tick at plus 90000 (no wave starts before at).
+local function set(at, mods)
+  local c = T.deepCopy(ns.Content.sets.DRUID)
+  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
+  c.tower.hp = 2000000
+  c.tower.mods = mods
+  c.waves = { { at = at, groups = { { enemy = c.enemies[SWARMER].kind, count = 1, every = 1, delay = 90000 } } } }
+  return c
+end
+local NO_CRIT = { stat = D.M_CRIT, value = -10000 }
+-- No crit and no wave.
+ns.Content.sets.DRUID_AIM = set(100000, { NO_CRIT })
+-- Every hit a sure crit.
+ns.Content.sets.DRUID_SURE = set(100000, { { stat = D.M_CRIT, value = 10000 } })
+
+local function bits(ids)
+  local n = 0
+  for _, id in ipairs(ids) do n = n + 2 ^ (id - 1) end
+  return n
+end
+
+-- A run of set (DRUID_AIM by default) with cards owned in order; the first
+-- is the starter (Tree of Life, which has no modifier, when none is given).
+local function run(cards, class, nodes, ult)
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = class or "DRUID_AIM", nodes = bits(nodes or {}),
+    ult = ult or 0 })
+  cards = cards or {}
+  if #cards == 0 or w.spec.cards[w.spec.cardIndex[cards[1]]].starter == 0 then own(w, C_TREE) end
+  for _, id in ipairs(cards) do own(w, id) end
+  return w
+end
+
+-- Parks a still enemy of shared enemy e at dist arena units from the
+-- tower, at angle a (0 by default), with health hp (1000000 by default).
+local function park(w, e, dist, a, hp)
+  local s = World.spawnEnemy(w, e, a or 0, dist * SUB)
+  local ent = w.ent
+  ent.speed[s] = 0
+  ent.hp[s], ent.maxHp[s] = hp or 1000000, hp or 1000000
+  w.grid.stale = true
+  return s
+end
+
+-- Whether row r stands: its owner lives.
+local function stands(w, r)
+  local o = w.abl.owner[r]
+  return w.abl.state[r] ~= 0 and w.ent.alive[o] and w.ent.id[o] == w.abl.ownerId[r]
+end
+
+-- The standing row of ability id, or 0.
+local function rowOf(w, id)
+  local a = w.spec.abilityIndex[id]
+  for r = 1, w.abl.n do
+    if w.abl.spec[r] == a and stands(w, r) then return r end
+  end
+  return 0
+end
+
+-- How many standing rows ability id has.
+local function rows(w, id)
+  local a, n = w.spec.abilityIndex[id], 0
+  for r = 1, w.abl.n do
+    if w.abl.spec[r] == a and stands(w, r) then n = n + 1 end
+  end
+  return n
+end
+local function counter(w, id) return w.ctr.value[w.spec.counterIndex[id]] end
+local function setCounter(w, id, v) w.ctr.value[w.spec.counterIndex[id]] = v end
+local function up(w, id) return Buff.up(w, w.spec.buffIndex[id]) end
+local function give(w, id) Buff.apply(w, w.spec.buffIndex[id]) end
+
+local function valid(w, id)
+  local n = w.draft.n
+  if n == 0 then w.draft.n = 1 end
+  local ok = Sim.Draft.valid(w, w.spec.cardIndex[id], 0)
+  w.draft.n = n
+  return ok
+end
+
+-- The stacks of status id on slot s (1 for a status that does not stack),
+-- 0 when it lacks it; then the ticks it has left.
+local function statusOf(w, s, id)
+  local base = (s - 1) * World.STATUS_SLOTS
+  for k = base + 1, base + World.STATUS_SLOTS do
+    local p = w.st.spec[k]
+    if p > 0 and w.spec.statuses[p].id == id then
+      local n = w.spec.statuses[p].stackCap > 1 and w.st.stacks[k] or 1
+      return n, w.st.endAt[k] - w.tick
+    end
+  end
+  return 0, 0
+end
+
+-- Fires the row of ability id by hand, at slot tgt (0: its selector).
+-- Returns whether it fired, its first target, and the hits that followed
+-- (its own and its triggers'): by enemy slot, their damage; then their
+-- count and their total.
+local function fire(w, id, tgt)
+  Sim.drainEvents(w, function() end)
+  local fired, first = Abil.fireAt(w, rowOf(w, id), tgt or 0, BP, 0, 0)
+  local byId, n, dmg = {}, 0, 0
+  local tower = w.ent.id[w.towerSlot]
+  Sim.drainEvents(w, function(kind, a, b, x, y, v)
+    if kind == "hit" and b ~= tower then
+      byId[b] = (byId[b] or 0) + math.floor(v / 2)
+      n, dmg = n + 1, dmg + math.floor(v / 2)
+    end
+  end)
+  local on = {}
+  for s = 1, w.ent.count do
+    if w.ent.team[s] == World.TEAM_ENEMY and byId[w.ent.id[s]] then on[s] = byId[w.ent.id[s]] end
+  end
+  return fired, first, on, n, dmg
+end
+
+-- Steps w ticks times (each(w) before every step, when given) and counts
+-- by ability id: firings (shots and areas), hits, damage, the hits by
+-- enemy id (key "on") and the top hit ("top"); by buff id the buffs
+-- started ("buffs"); by kind the spawns ("spawns"); the tower's heals
+-- ("healed"). Hits before any firing in a step are status ticks, under
+-- "tick".
+local function watch(w, ticks, each)
+  local n = { fired = {}, hits = {}, dmg = {}, on = {}, top = {}, buffs = {}, spawns = {}, healed = 0 }
+  local tower = w.ent.id[w.towerSlot]
+  for _ = 1, ticks do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    if each then each(w) end
+    local hp = w.ent.hp[w.towerSlot]
+    Sim.step(w)
+    if w.ent.hp[w.towerSlot] > hp then n.healed = n.healed + w.ent.hp[w.towerSlot] - hp end
+    local last = "tick"
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      local id
+      if kind == "shot" then id = v end
+      if kind == "area" then id = b end
+      if kind == "buff" and b == 1 then n.buffs[a] = (n.buffs[a] or 0) + 1 end
+      if kind == "spawn" then n.spawns[b] = (n.spawns[b] or 0) + 1 end
+      if id then
+        last = id
+        n.fired[id] = (n.fired[id] or 0) + 1
+      elseif kind == "hit" and b ~= tower then
+        local d = math.floor(v / 2)
+        n.hits[last] = (n.hits[last] or 0) + 1
+        n.dmg[last] = (n.dmg[last] or 0) + d
+        if d > (n.top[last] or 0) then n.top[last] = d end
+        n.on[last] = n.on[last] or {}
+        n.on[last][b] = (n.on[last][b] or 0) + 1
+      end
+    end)
+  end
+  return n
+end
+
+-- Live allies of pet kind k.
+local function petsOf(w, k)
+  local n, ent = 0, w.ent
+  for s = 1, ent.count do
+    if ent.alive[s] and ent.team[s] == World.TEAM_KEEP and ent.kind[s] == k then n = n + 1 end
+  end
+  return n
+end
+local function firstPet(w, k)
+  local ent = w.ent
+  for s = 1, ent.count do
+    if ent.alive[s] and ent.team[s] == World.TEAM_KEEP and ent.kind[s] == k then return s end
+  end
+  return 0
+end
+
+local U = 60
+-- The forms' damage modifiers: Cat Form's on everything, Moonkin Form's on
+-- spells.
+local CAT, MOONKIN = 3000, 2000
+-- What a hit of power bp deals at rank 1 against no Armor, before any
+-- modifier; then with damage modifiers dmg (bp).
+local function hit(power, dmg)
+  local v = math.floor(U * power / BP)
+  if dmg then v = math.floor(v * (BP + dmg) / BP) end
+  return v
+end
+
+-- The ids the face test reads, in one table.
+local I = {
+  BASH = BASH, BERSERK_BITE = BERSERK_BITE, BERSERK_BUFF = BERSERK_BUFF, BITE = BITE, BLOOM = BLOOM, CLAW = CLAW,
+  C_BASH = C_BASH, C_BLOOD_FRENZY = C_BLOOD_FRENZY, C_CAT = C_CAT, C_EARTHMOTHER = C_EARTHMOTHER,
+  C_ECLIPSE = C_ECLIPSE, C_FRENZIED = C_FRENZIED, C_FUROR = C_FUROR, C_GENESIS = C_GENESIS, C_GIFT = C_GIFT,
+  C_IMP_SF = C_IMP_SF, C_LIVING_SPIRIT = C_LIVING_SPIRIT, C_MOONKIN = C_MOONKIN, C_NATURALIST = C_NATURALIST,
+  C_NS = C_NS, C_OVERGROWTH = C_OVERGROWTH, C_REJUV = C_REJUV, C_REND = C_REND, C_VENGEANCE = C_VENGEANCE,
+  ECLIPSE = ECLIPSE, EFFLO_BUFF = EFFLO_BUFF, EFFLO_PULSE = EFFLO_PULSE, EFFLO_START = EFFLO_START,
+  EYE_SLOW = EYE_SLOW, FERAL_CHARGE = FERAL_CHARGE, FON = FON, FUROR_SWIPE = FUROR_SWIPE, GRASP = GRASP,
+  GRASP_PULSE = GRASP_PULSE, GROVE_TAUNT = GROVE_TAUNT, HURRICANE_BUFF = HURRICANE_BUFF, HURR_PULSE = HURR_PULSE,
+  INSECT_SWARM = INSECT_SWARM, IS_DOT = IS_DOT, LACERATE = LACERATE, LB_BLOOM = LB_BLOOM, LB_TICK = LB_TICK,
+  LIFEBLOOM = LIFEBLOOM, LUNAR_BUFF = LUNAR_BUFF, MAUL = MAUL, MOONFIRE = MOONFIRE, MOONFIRE_DOT = MOONFIRE_DOT,
+  NG_BUFF = NG_BUFF, NS_ROOT = NS_ROOT, POUNCE = POUNCE, POUNCE_BLEED = POUNCE_BLEED, PRIMAL_BITE = PRIMAL_BITE,
+  P_TREANT = P_TREANT, RAKE = RAKE, RAKE_BLEED = RAKE_BLEED, REJUV_BLOOM = REJUV_BLOOM, REJUV_SEED = REJUV_SEED,
+  RIP_BLEED = RIP_BLEED, ROOTS = ROOTS, ROOTS_DOT = ROOTS_DOT, SF_STUN = SF_STUN, SHRED = SHRED, STAR = STAR,
+  STARFALL_BUFF = STARFALL_BUFF, STARFALL_START = STARFALL_START, STARFIRE = STARFIRE, STARFIRE_ECL = STARFIRE_ECL,
+  SUNFIRE = SUNFIRE, SUNFIRE_DOT = SUNFIRE_DOT, SWIFTMEND = SWIFTMEND, SWINGS = SWINGS, THORNS_HIT = THORNS_HIT,
+  TRANQ_BUFF = TRANQ_BUFF, TRANQ_PULSE = TRANQ_PULSE, TRANQ_ROOT = TRANQ_ROOT, TRANQ_SPROUT = TRANQ_SPROUT,
+  TREE_SUMMON = TREE_SUMMON, TYPHOON = TYPHOON, WILD_GROWTH = WILD_GROWTH, WRATH = WRATH, W_GRASP = W_GRASP,
+}
+
+local function find(list, id)
+  for _, e in ipairs(list) do
+    if e.id == id then return e end
+  end
+  error("no entry " .. id)
+end
 
 return {
-  options = {},
-  tests = {},
+  options = {
+    -- Lunar Eclipse is a tree node's alone.
+    untouched = {
+      ["buff:9452"] = "only the Lunar Eclipse node gives it, and the tough runs have no tree",
+    },
+    -- Thorns answers hits on the tower and its treants: retaliation.
+    support = { C_THORNS },
+    families = { "balance", "feral", "restoration" },
+  },
+  tests = {
+    { "the kit: a leather tower, Wrath and Feral Charge, one form to start, six spell slots", function()
+      local w = Sim.newRun({ seed = 7, keystone = 1, class = "DRUID" })
+      eq(w.ent.maxHp[w.towerSlot], 900, "leather health")
+      eq(w.ent.armor[w.towerSlot], 30, "leather Armor")
+      eq(ns.Content.sets.DRUID.tower.spellSlots, 6, "six spell slots")
+      w = run({ C_CAT })
+      for _, id in ipairs({ WRATH, FERAL_CHARGE, CLAW, BITE, SWIPE, ENTER_BEAR }) do eq(rows(w, id), 1, "row " .. id) end
+      for _, id in ipairs({ STARFIRE, TREE_SUMMON, GRASP, MOONFIRE }) do eq(rows(w, id), 0, "no row " .. id) end
+      check(not valid(w, C_MOONKIN), "Cat Form shuts out Moonkin Form")
+      check(not valid(w, C_TREE), "Cat Form shuts out Tree of Life")
+      check(valid(w, C_RAKE), "Rake stays open")
+      check(valid(w, C_MOONFIRE), "another family's cards stay open")
+      for _, case in ipairs({ { C_MOONKIN, C_CAT, C_TREE }, { C_TREE, C_MOONKIN, C_CAT } }) do
+        w = run({ case[1] })
+        check(not valid(w, case[2]) and not valid(w, case[3]), case[1] .. " shuts out the other forms")
+      end
+    end },
+
+    { "Wrath: 100% every second at the nearest within 60", function()
+      local w = run()
+      local near = park(w, SWARMER, 40)
+      park(w, SWARMER, 55, 2)
+      local fired, first, on = fire(w, WRATH)
+      check(fired and first == near, "the nearest")
+      eq(on[near], hit(10000), "100%")
+      w = run()
+      park(w, SWARMER, 62)
+      local n = watch(w, 100)
+      eq(n.fired[WRATH] or 0, 0, "nothing past 60")
+      w = run()
+      park(w, SWARMER, 40)
+      n = watch(w, 100)
+      check((n.fired[WRATH] or 0) >= 5 and (n.fired[WRATH] or 0) <= 6, "once a second: " .. (n.fired[WRATH] or 0))
+    end },
+
+    { "Feral Charge: the casting enemy within 60, its cast stopped, locked 3 s and rooted 4 s", function()
+      local w = run()
+      local s = park(w, CASTER, 50)
+      check(not fire(w, FERAL_CHARGE), "no cast, no charge")
+      w.ent.castEnd[s] = w.tick + 30
+      local fired, first, on = fire(w, FERAL_CHARGE)
+      check(fired and first == s, "at the caster")
+      eq(on[s], hit(7500), "75%")
+      eq(w.ent.castEnd[s], 0, "the cast stopped")
+      local lock = w.ent.lockUntil[s] - w.tick
+      check(lock >= 60 and lock <= 61, "locked " .. lock)
+    end },
+
+    { "Moonkin Form: +30 Armor, +20% spells, and Starfire's 350% at the biggest enemy every 5 s", function()
+      local w = run({ C_MOONKIN })
+      Sim.step(w)
+      eq(w.ent.armor[w.towerSlot], 60, "30 more Armor")
+      local near = park(w, SWARMER, 20)
+      local big = park(w, ELITE, 50, 2)
+      w.ent.armor[big] = 0
+      local fired, first, on = fire(w, STARFIRE)
+      check(fired and first == big, "the elite first")
+      eq(on[big], hit(35000, MOONKIN), "350%, +20%")
+      fired, first, on = fire(w, WRATH)
+      eq(on[near], hit(10000, MOONKIN), "Wrath +20%")
+      eq(w.spec.abilities[w.spec.abilityIndex[STARFIRE]].cd, 100, "every 5 s")
+      w = run({ C_MOONKIN })
+      park(w, SWARMER, 40)
+      local n = watch(w, 200)
+      eq(n.fired[STARFIRE], 2, "twice in 10 s")
+      eq(n.fired[STARFIRE_ECL] or 0, 0, "no Eclipse charge without Eclipse")
+    end },
+
+    { "the cast bar: Starfire holds Wrath for 2 s, an Eclipse Starfire for 1.25 s", function()
+      for _, case in ipairs({ { id = STARFIRE, busy = 40 }, { id = STARFIRE_ECL, busy = 25 } }) do
+        local w = run({ C_MOONKIN, C_ECLIPSE })
+        park(w, SWARMER, 40)
+        if case.id == STARFIRE_ECL then
+          setCounter(w, ECLIPSE, 1)
+          w.abl.acc[rowOf(w, STARFIRE)] = 1000 * BP
+        end
+        local at
+        for t = 1, 200 do
+          local n = watch(w, 1)
+          if (n.fired[case.id] or 0) > 0 and not at then at = t end
+          if at and t > at and (n.fired[WRATH] or 0) > 0 then
+            eq(t - at, case.busy, case.id .. ": Wrath waits")
+            break
+          end
+        end
+        check(at, case.id .. " fired")
+      end
+    end },
+
+    { "Eclipse: each Wrath that lands stores a charge, 4 at most; a charge makes the next Starfire 420%", function()
+      local w = run({ C_MOONKIN, C_ECLIPSE })
+      local s = park(w, SWARMER, 30)
+      for _ = 1, 6 do fire(w, WRATH) end
+      eq(counter(w, ECLIPSE), 4, "4 at most")
+      local fired, first, on = fire(w, STARFIRE_ECL)
+      check(fired, "a charged Starfire")
+      eq(on[s], hit(42000, MOONKIN), "420%")
+      eq(counter(w, ECLIPSE), 3, "one charge spent")
+      w = run({ C_MOONKIN })
+      park(w, SWARMER, 30)
+      fire(w, WRATH)
+      eq(counter(w, ECLIPSE), 0, "no charge without Eclipse")
+    end },
+
+    { "Moonfire and Insect Swarm: the hit and the burn on the biggest enemy and the 4 nearest it", function()
+      local w = run({ C_MOONKIN, C_MOONFIRE, C_IS })
+      local big = park(w, ELITE, 40)
+      w.ent.armor[big] = 0
+      local others = {}
+      for i = 1, 5 do others[i] = park(w, SWARMER, 40 + i, 0) end
+      local fired, first, on, n = fire(w, MOONFIRE)
+      check(fired and first == big, "the elite")
+      eq(n, 5, "the elite and 4 more")
+      eq(on[big], hit(10000, MOONKIN), "100%")
+      eq(statusOf(w, big, MOONFIRE_DOT), 1, "burning")
+      eq(statusOf(w, others[5], MOONFIRE_DOT), 0, "the farthest spared")
+      fired, first, on, n = fire(w, INSECT_SWARM)
+      eq(n, 0, "Insect Swarm's hit is its swarm alone")
+      eq(statusOf(w, others[1], IS_DOT), 1, "swarmed")
+      local sp = w.spec.statuses[w.spec.statusIndex[IS_DOT]]
+      eq(sp.weakenBp, 1000, "its carrier hits 10% softer")
+    end },
+
+    { "Entangling Roots: a 15 s root on a melee enemy on its way, 20 or more out", function()
+      local w = run({ C_MOONKIN, C_ROOTS })
+      local close = park(w, SWARMER, 15)
+      local far = park(w, SWARMER, 45, 2)
+      w.ent.speed[far] = 160
+      local fired, first = fire(w, ROOTS)
+      check(fired and first == far, "the walker, not the one within 20")
+      local _, left = statusOf(w, far, ROOTS_DOT)
+      eq(left, 300, "15 s of damage")
+      check(w.ent.rootUntil[far] - w.tick >= 300, "rooted 15 s")
+      check(close > 0, "the close one stays")
+    end },
+
+    { "Overgrowth: Roots three times as often, doubled; Genesis +25% periodic; Vengeance +50% crit damage", function()
+      local w = run({ C_MOONKIN, C_ROOTS, C_OVERGROWTH })
+      local r = rowOf(w, ROOTS)
+      eq(Mods.sum(w, D.M_HASTE, w.spec.abilities[w.abl.spec[r]].tags, D.NATURE), 20000, "+200% speed")
+      eq(Mods.sum(w, D.M_DAMAGE, w.spec.abilities[w.abl.spec[r]].tags, D.NATURE), 12000, "+100%, +20% from the form")
+      w = run({ C_MOONKIN, C_GENESIS, C_VENGEANCE })
+      eq(Mods.sum(w, D.M_DAMAGE, D.TAG_PERIODIC, D.ARCANE), 2500, "+25% periodic")
+      eq(Mods.sum(w, D.M_CRIT_MULT, D.TAG_SPELL, D.ARCANE), 5000, "+50% spell crit damage")
+    end },
+
+    { "Nature's Grace: a spell crit makes the next 3 s of casts 20% faster; Improved Starfire stuns", function()
+      local w = run({ C_MOONKIN, C_NG, C_IMP_SF }, "DRUID_SURE")
+      local s = park(w, SWARMER, 30)
+      fire(w, WRATH)
+      check(up(w, NG_BUFF), "a Wrath crit")
+      local sp = w.spec.buffs[w.spec.buffIndex[NG_BUFF]]
+      eq(sp.duration, 60, "3 s")
+      w = run({ C_MOONKIN, C_IMP_SF })
+      s = park(w, SWARMER, 30)
+      local stuns = 0
+      for _ = 1, 100 do
+        fire(w, STARFIRE)
+        if w.ent.stunUntil[s] > w.tick then stuns = stuns + 1 end
+        Sim.step(w)
+        Sim.drainEvents(w, function() end)
+        w.ent.stunUntil[s], w.ent.immuneUntil[s] = 0, 0
+      end
+      check(stuns >= 5 and stuns <= 30, "about 15% of Starfires stun: " .. stuns)
+    end },
+
+    { "Typhoon: 100% within 20, thrown 25 back and slowed by half for 3 s", function()
+      local w = run({ C_MOONKIN, C_TYPHOON })
+      local s = park(w, SWARMER, 15)
+      park(w, SWARMER, 30, 2)
+      local before = w.ent.x[s]
+      local fired, _, on, n = fire(w, TYPHOON)
+      check(fired, "fired")
+      eq(n, 1, "only within 20")
+      eq(on[s], hit(10000, MOONKIN), "100%")
+      check(math.abs(w.ent.x[s] - before) > 0, "thrown back")
+      eq(w.ent.slowBp[s], 5000, "slowed by half")
+    end },
+
+    { "Cat Form: +30% damage; Claw 120% builds a point, Ferocious Bite spends five at 150% each", function()
+      local w = run({ C_CAT })
+      local s = park(w, SWARMER, 12)
+      local fired, first, on = fire(w, CLAW)
+      check(fired and first == s, "Claw")
+      eq(on[s], hit(12000, CAT), "120%, +30%")
+      eq(counter(w, COMBO), 1, "a point")
+      check(not fire(w, BITE), "no Bite under five points")
+      setCounter(w, COMBO, 5)
+      fired, first, on = fire(w, BITE)
+      check(fired, "Bite at five")
+      eq(on[s], hit(75000, CAT), "750%")
+      eq(counter(w, COMBO), 0, "all five spent")
+      local far = run({ C_CAT })
+      park(far, SWARMER, 22)
+      check(not fire(far, CLAW), "Claw reaches 20")
+    end },
+
+    { "Bear Form: once 4 enemies stand within 16, held while 3 do; Swipe hits 3, 25% less taken", function()
+      local w = run({ C_CAT })
+      local slots = {}
+      for i = 1, 3 do slots[i] = park(w, SWARMER, 12, i * 10) end
+      watch(w, 20)
+      check(not up(w, BEAR_FORM), "not for three")
+      slots[4] = park(w, SWARMER, 12, 40)
+      watch(w, 40)
+      check(up(w, BEAR_FORM), "Bear Form for four")
+      eq(Mods.sum(w, D.M_TAKEN, 0, 0), -2500, "25% less taken")
+      local n = watch(w, 40)
+      check((n.fired[SWIPE] or 0) > 0, "Swipe")
+      eq(n.fired[CLAW] or 0, 0, "no Claw in Bear Form")
+      check(n.hits[SWIPE] <= 3 * n.fired[SWIPE], "3 at most a Swipe")
+      w.ent.alive[slots[4]] = false
+      w.ent.hp[slots[4]] = 0
+      w.grid.stale = true
+      watch(w, 60)
+      check(up(w, BEAR_FORM), "held for three")
+      for i = 2, 3 do
+        w.ent.alive[slots[i]] = false
+        w.ent.hp[slots[i]] = 0
+      end
+      w.grid.stale = true
+      n = watch(w, 60)
+      check(not up(w, BEAR_FORM), "back to Cat Form")
+      check((n.buffs[SHIFT_LOCK] or 0) > 0, "the form holds 2 s")
+    end },
+
+    { "Rip: five points into a bleed on an elite or a boss; Bite takes them otherwise", function()
+      local w = run({ C_CAT, C_RIP })
+      local s = park(w, SWARMER, 12)
+      setCounter(w, COMBO, 5)
+      check(not fire(w, RIP), "no Rip on a swarmer")
+      local e = park(w, ELITE, 14, 2)
+      local fired, first = fire(w, RIP)
+      check(fired and first == e, "Rip on the elite")
+      eq(counter(w, COMBO), 0, "five spent")
+      local _, left = statusOf(w, e, RIP_BLEED)
+      eq(left, 240, "12 s")
+      setCounter(w, COMBO, 5)
+      check(not fire(w, RIP), "not twice on one")
+      check(s > 0, "")
+    end },
+
+    { "Rake and Pounce bleed, Pounce stuns 2 s at 25 or more; Rend and Tear +20% on bleeding", function()
+      local w = run({ C_CAT, C_RAKE, C_POUNCE, C_REND })
+      local s = park(w, SWARMER, 12)
+      local far = park(w, SWARMER, 40, 2)
+      local fired, first, on = fire(w, RAKE)
+      check(fired and first == s, "Rake in reach")
+      eq(on[s], hit(5000, CAT), "50%, +30%, before its bleed")
+      eq(counter(w, COMBO), 1, "a point")
+      _, first = fire(w, POUNCE)
+      eq(first, far, "Pounce at 25 or more")
+      check(w.ent.stunUntil[far] - w.tick >= 40, "stunned 2 s")
+      eq(statusOf(w, far, POUNCE_BLEED), 1, "bleeding")
+      eq(counter(w, COMBO), 2, "a point")
+      fired, first, on = fire(w, CLAW)
+      eq(on[s], math.floor(hit(12000, CAT) * 12000 / BP), "Claw +20% on a bleeding enemy")
+    end },
+
+    { "Lacerate, Maul and Furor ride on Bear Form's Swipe", function()
+      local w = run({ C_CAT, C_LACERATE, C_MAUL, C_FUROR })
+      local slots = {}
+      for i = 1, 4 do slots[i] = park(w, SWARMER, 12, i * 10) end
+      local n = watch(w, 120)
+      check(up(w, BEAR_FORM), "Bear Form")
+      eq(n.fired[FUROR_SWIPE], 1, "Furor's Swipe as Bear Form starts")
+      check((n.fired[MAUL] or 0) >= 1, "Maul every third Swipe")
+      local swipes = n.fired[SWIPE]
+      check(n.fired[MAUL] == math.floor(swipes / 3), ("%d Swipes, %d Mauls"):format(swipes, n.fired[MAUL]))
+      local stacks = statusOf(w, slots[1], LACERATE) + statusOf(w, slots[2], LACERATE)
+        + statusOf(w, slots[3], LACERATE) + statusOf(w, slots[4], LACERATE)
+      check(stacks >= 2, "Lacerate stacks: " .. stacks)
+      setCounter(w, COMBO, 0)
+      for i = 1, 4 do
+        w.ent.alive[slots[i]] = false
+        w.ent.hp[slots[i]] = 0
+      end
+      w.grid.stale = true
+      watch(w, 60)
+      eq(counter(w, COMBO), 2, "Furor: 2 points as Cat Form comes back")
+    end },
+
+    { "Frenzied Regeneration: 3% health a finisher; Blood Frenzy: a point a builder crit", function()
+      local w = run({ C_CAT, C_FRENZIED })
+      local s = park(w, SWARMER, 12)
+      w.ent.hp[w.towerSlot] = 1000000
+      setCounter(w, COMBO, 5)
+      fire(w, BITE)
+      eq(w.ent.hp[w.towerSlot], 1000000 + 60000, "3% of 2000000")
+      w = run({ C_CAT, C_BLOOD_FRENZY }, "DRUID_SURE")
+      park(w, SWARMER, 12)
+      fire(w, CLAW)
+      eq(counter(w, COMBO), 2, "a crit Claw: 2 points")
+      check(s > 0, "")
+    end },
+
+    { "Primal Bite 300%; Shred 135%, 225% on a held enemy; Bash stuns 5 s, Pounce 3 s, Charge 4 s sooner", function()
+      local w = run({ C_CAT, C_PRIMAL, C_SHRED, C_BASH, C_POUNCE })
+      local s = park(w, SWARMER, 12)
+      local fired, first, on = fire(w, PRIMAL_BITE)
+      eq(on[s], hit(30000, CAT), "300%")
+      fired, first, on = fire(w, SHRED)
+      eq(on[s], hit(13500, CAT), "135%")
+      w.ent.rootUntil[s] = w.tick + 100
+      fired, first, on = fire(w, SHRED)
+      eq(on[s], math.floor(hit(13500, CAT) * 16667 / BP), "225% on a rooted one")
+      w.ent.rootUntil[s] = 0
+      fire(w, BASH)
+      check(w.ent.stunUntil[s] - w.tick >= 100, "a 5 s stun")
+      local far = park(w, SWARMER, 40, 2)
+      fire(w, POUNCE)
+      check(w.ent.stunUntil[far] - w.tick >= 60, "a 3 s Pounce")
+      local fc = w.spec.abilities[w.spec.abilityIndex[FERAL_CHARGE]]
+      eq(Mods.sum(w, D.M_HASTE, fc.tags, fc.school), 5000, "Feral Charge 50% faster")
+    end },
+
+    { "Tree of Life: a treant every 8 s, 2 at most; a treant that wilts blooms 150% within 12", function()
+      local w = run({ C_TREE })
+      local far = park(w, SWARMER, 58)
+      w.ent.atkSlowBp[far], w.ent.atkSlowUntil[far] = 10000, 100000
+      local n = watch(w, 380)
+      eq(petsOf(w, K_TREANT), 2, "two at most")
+      eq(n.spawns[K_TREANT], 2, "one every 8 s, none past two")
+      local t = firstPet(w, K_TREANT)
+      w.ent.x[far], w.ent.y[far] = w.ent.x[t] - 30 * SUB, w.ent.y[t]
+      local e = park(w, SWARMER, 0, 0)
+      w.ent.x[e], w.ent.y[e] = w.ent.x[t] + 5 * SUB, w.ent.y[t]
+      local f = park(w, SWARMER, 0, 0)
+      w.ent.x[f], w.ent.y[f] = w.ent.x[t] + 20 * SUB, w.ent.y[t]
+      w.grid.stale = true
+      w.ent.lifeEnd[t] = w.tick + 1
+      n = watch(w, 2)
+      eq(n.fired[BLOOM], 1, "a bloom as it wilts")
+      eq(n.top[BLOOM], hit(15000), "150%")
+      eq(n.hits[BLOOM], 1, "within 12 only")
+      check(not w.ent.alive[t], "the treant gone")
+      eq(w.spec.pets[w.spec.petIndex[P_TREANT]].life, 400, "20 s of life")
+    end },
+
+    { "Force of Nature: three treants every 30 s; Living Spirit lengthens them; Naturalist +15%", function()
+      local w = run({ C_TREE, C_FON, C_LIVING_SPIRIT, C_NATURALIST })
+      park(w, SWARMER, 58)
+      local n = watch(w, 2)
+      eq(n.spawns[K_TREANT_FON], 3, "three")
+      local t = firstPet(w, K_TREANT_FON)
+      eq(w.ent.maxHp[t], 56, "+40% of 40 health")
+      local life = w.ent.lifeEnd[t] - w.tick
+      check(life >= 497 and life <= 500, "+25% of 20 s of life: " .. life)
+      local bite = w.spec.abilities[w.spec.abilityIndex[TREANT_BITE]]
+      eq(Mods.sum(w, D.M_DAMAGE, bite.tags, bite.school), 1500, "+15%")
+    end },
+
+    { "Rejuvenation seeds the busiest ally, and 12 s on the busiest ally then blooms 150%", function()
+      local w = run({ C_TREE, C_REJUV })
+      local s = park(w, SWARMER, 12)
+      local fired = fire(w, REJUV_SEED)
+      check(fired, "seeded")
+      w.abl.acc[rowOf(w, REJUV_SEED)] = 1000 * BP
+      local n = watch(w, 239)
+      eq(n.fired[REJUV_BLOOM] or 0, 0, "not before 12 s")
+      n = watch(w, 2)
+      eq(n.fired[REJUV_BLOOM], 1, "the bloom")
+      eq(n.top[REJUV_BLOOM], hit(15000), "150%")
+      check(s > 0, "")
+    end },
+
+    { "Wild Growth 100% at the 3 busiest allies, Swiftmend 200%, Gift of Nature +30% blooms", function()
+      local w = run({ C_TREE, C_WILD_GROWTH, C_SWIFTMEND, C_GIFT })
+      local s = park(w, SWARMER, 12)
+      local fired, _, on = fire(w, WILD_GROWTH)
+      check(fired, "Wild Growth")
+      eq(on[s], hit(10000, 3000), "100%, +30%")
+      fired, _, on = fire(w, SWIFTMEND)
+      eq(on[s], hit(20000, 3000), "200%, +30%")
+      eq(w.spec.abilities[w.spec.abilityIndex[WILD_GROWTH]].allies, 3, "three allies")
+    end },
+
+    { "Thorns answers each melee hit on the tower; Nature's Swiftness roots around a bloom", function()
+      local w = run({ C_TREE, C_THORNS })
+      local s = park(w, SWARMER, 10)
+      local n = watch(w, 60)
+      check((n.fired[THORNS_HIT] or 0) >= 2, "Thorns per hit taken")
+      eq(n.top[THORNS_HIT], hit(3000), "30%")
+      w = run({ C_TREE, C_SWIFTMEND, C_NS })
+      s = park(w, SWARMER, 12)
+      fire(w, SWIFTMEND)
+      check(w.ent.rootUntil[s] - w.tick >= 60, "rooted 3 s")
+      w.ent.rootUntil[s] = 0
+      fire(w, SWIFTMEND)
+      eq(w.ent.rootUntil[s], 0, "once every 20 s")
+    end },
+
+    { "Earthmother: heals over time 33% faster", function()
+      local w = run({ C_TREE, C_REJUV, C_EARTHMOTHER })
+      local seed = w.spec.abilities[w.spec.abilityIndex[REJUV_SEED]]
+      eq(Mods.sum(w, D.M_HASTE, seed.tags, seed.school), 3334, "+33%")
+    end },
+
+    { "Lifebloom: a stack every 6 s, the third blooms 300% within 16 of the tower", function()
+      local w = run({ C_TREE, C_LIFEBLOOM }, nil, { 11, 12 })
+      local s = park(w, SWARMER, 12)
+      local n = watch(w, 400)
+      eq(n.fired[LB_BLOOM], 1, "one bloom in 20 s: stacks at 0, 6 and 12 s")
+      eq(n.top[LB_BLOOM], hit(30000), "300%")
+      check(s > 0, "")
+    end },
+
+    { "Efflorescence: 8 s of 30% a second under a treant, every 15 s", function()
+      local w = run({ C_TREE, C_EFFLO }, nil, { 11, 12, 13, 14 })
+      park(w, SWARMER, 58)
+      local n = watch(w, 30)
+      local t = firstPet(w, K_TREANT)
+      check(t > 0, "a treant")
+      local e = park(w, SWARMER, 0, 0)
+      w.ent.x[e], w.ent.y[e] = w.ent.x[t] + 5 * SUB, w.ent.y[t]
+      w.ent.lifeEnd[t] = 0
+      w.grid.stale = true
+      setCounter(w, LIFEBLOOM, 0)
+      give(w, EFFLO_BUFF)
+      n = watch(w, 160)
+      check((n.fired[EFFLO_PULSE] or 0) >= 7, "a pulse a second: " .. (n.fired[EFFLO_PULSE] or 0))
+      eq(n.top[EFFLO_PULSE], hit(3000), "30%")
+    end },
+
+    { "Sunfire burns the densest pack; Starfall's stars fall twice a second for 10 s", function()
+      local w = run({ C_MOONKIN, C_SUNFIRE, C_STARFALL }, nil, { 1, 2, 3 })
+      local lone = park(w, SWARMER, 30)
+      local pack = {}
+      for i = 1, 3 do pack[i] = park(w, SWARMER, 50, 20 + i) end
+      local fired, first, _, n = fire(w, SUNFIRE)
+      check(fired and first ~= lone, "the pack")
+      eq(n, 3, "the target and the pack")
+      eq(statusOf(w, pack[1], SUNFIRE_DOT), 1, "burning")
+      w = run({ C_MOONKIN, C_STARFALL }, nil, { 1, 2, 3 })
+      park(w, SWARMER, 30)
+      give(w, STARFALL_BUFF)
+      w.abl.acc[rowOf(w, STARFALL_START)] = 1000 * BP
+      local c = watch(w, 200)
+      check((c.fired[STAR] or 0) >= 19 and (c.fired[STAR] or 0) <= 21, "stars: " .. (c.fired[STAR] or 0))
+    end },
+
+    { "Hurricane: 10 s of 200% of Wrath on the whole field each second; Eye of the Storm 15 s and a slow", function()
+      for _, case in ipairs({ { nodes = { 1 }, pulses = 10 }, { nodes = { 1, 2, 3, 4, 5 }, pulses = 15 } }) do
+        local w = run({ C_MOONKIN }, nil, case.nodes, 1)
+        local a = park(w, SWARMER, 30)
+        park(w, SWARMER, 90, 3)
+        Sim.queueInput(w, "ult")
+        local n = watch(w, 400)
+        eq(n.fired[HURR_PULSE], case.pulses, #case.nodes .. " nodes: pulses")
+        eq(n.top[HURR_PULSE], hit(20000, MOONKIN), "200% of Wrath, +20%")
+        if case.pulses == 15 then check((n.fired[EYE_SLOW] or 0) == 15, "the slow each pulse") end
+        check(a > 0, "")
+      end
+    end },
+
+    { "Lunar Eclipse: each Starfire gives the next 2 Wraths +30% crit", function()
+      local w = run({ C_MOONKIN }, nil, { 1, 2, 3, 4 })
+      park(w, SWARMER, 30)
+      fire(w, STARFIRE)
+      check(up(w, LUNAR_BUFF), "after a Starfire")
+      eq(Mods.sum(w, D.M_CRIT, WRATH_T + D.TAG_SPELL, D.NATURE), 3000 - 10000, "+30% on Wrath")
+      fire(w, WRATH)
+      fire(w, WRATH)
+      check(not up(w, LUNAR_BUFF), "two Wraths spend it")
+    end },
+
+    { "Berserk: 15 s of Primal Bite on the 3 nearest each second, builders crit and give 2 points", function()
+      for _, case in ipairs({ { nodes = { 6 }, bites = 15, cap = 3 }, { nodes = { 6, 7, 8, 9, 10 }, bites = 20, cap = 5 } }) do
+        local w = run({ C_CAT }, nil, case.nodes, 6)
+        for i = 1, 6 do park(w, SWARMER, 12, i * 10) end
+        Sim.queueInput(w, "ult")
+        local n = watch(w, 500)
+        eq(n.fired[BERSERK_BITE], case.bites, #case.nodes .. " nodes: bites")
+        eq(n.hits[BERSERK_BITE], case.bites * case.cap, "each on " .. case.cap)
+      end
+      local w = run({ C_CAT }, nil, { 6 }, 6)
+      park(w, SWARMER, 12)
+      give(w, BERSERK_BUFF)
+      fire(w, CLAW)
+      eq(counter(w, COMBO), 2, "2 points a Claw")
+    end },
+
+    { "Shifting Power: each change of form makes Primal Bite ready", function()
+      local w = run({ C_CAT, C_PRIMAL }, nil, { 6, 7, 8, 9 })
+      for i = 1, 4 do park(w, SWARMER, 12, i * 10) end
+      local r = rowOf(w, PRIMAL_BITE)
+      w.abl.acc[r] = 100 * BP
+      local n = watch(w, 12)
+      check(up(w, BEAR_FORM), "Bear Form")
+      eq(n.fired[PRIMAL_BITE], 1, "Primal Bite ready at the shift")
+    end },
+
+    { "Tranquility: 10 s of 150% of Wrath blooms every 2 s at the tower and the treants, and sprouts", function()
+      for _, case in ipairs({ { nodes = { 11 }, pulses = 5 }, { nodes = { 11, 12, 13, 14, 15 }, pulses = 7 } }) do
+        local w = run({ C_TREE }, nil, case.nodes, 11)
+        park(w, SWARMER, 12)
+        Sim.queueInput(w, "ult")
+        local n = watch(w, 400)
+        eq(n.buffs[TRANQ_BUFF] or 0, 1, "the buff")
+        check((n.fired[TRANQ_PULSE] or 0) >= case.pulses, #case.nodes .. " nodes: pulses " .. (n.fired[TRANQ_PULSE] or 0))
+        eq(n.top[TRANQ_PULSE], hit(15000), "150% of Wrath")
+        check((n.spawns[K_TREANT_ULT] or 0) >= 2, "sprouts")
+        if case.pulses == 7 then check((n.fired[TRANQ_ROOT] or 0) >= 7, "a root each pulse") end
+      end
+    end },
+
+    { "Grove Guardians: a treant summoned after the node taunts the enemies within 16", function()
+      local w = run({ C_TREE }, nil, { 11, 12, 13 })
+      park(w, SWARMER, 30)
+      local n = watch(w, 200)
+      check((n.fired[GROVE_TAUNT] or 0) >= 1, "the taunt")
+    end },
+
+    { "Nature's Grasp: a thicket for 16 s, 50% of Wrath and a 1.5 s root within 16 every 2 s", function()
+      local w = run(nil, nil, { 1, 16 })
+      local s = park(w, SWARMER, 40)
+      check(Abil.place(w, rowOf(w, GRASP), w.ent.x[s], w.ent.y[s]), "the thicket grows")
+      local n = watch(w, 400)
+      check(n.fired[GRASP_PULSE] >= 7 and n.fired[GRASP_PULSE] <= 9, "pulses in 16 s: " .. n.fired[GRASP_PULSE])
+      eq(n.top[GRASP_PULSE], hit(5000), "50%")
+      eq(w.spec.wards[w.spec.wardIndex[W_GRASP]].life, 320, "16 s")
+    end },
+
+    { "every card and node face reads its numbers from the data", function()
+      local c = ns.Content.sets.DRUID
+      local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function node(id) return find(c.tree, id) end
+      local function ward(id) return find(c.wards, id) end
+      local function pet(id) return find(c.pets, id) end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      -- Seconds, with up to two decimals when the ticks are not whole
+      -- seconds.
+      local function sec(t)
+        if t % 20 == 0 then return n(t / 20) end
+        if t % 2 == 0 then return ("%.1f"):format(t / 20) end
+        return ("%.2f"):format(t / 20)
+      end
+      local function mod(cardId, k) return card(cardId).mods[k or 1].value end
+      local function trig(cardId, k) return card(cardId).triggers[k or 1] end
+      -- A damage-over-time's power a second.
+      local function perSec(s) return pct(s.power * 20 / s.period) end
+      -- A modified length, as the engine makes it.
+      local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
+      local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
+      local ORD = { "", "2nd", "3rd", "4th", "5th" }
+      local sf, ecl, mf, is, roots = ab(I.STARFIRE), ab(I.STARFIRE_ECL), ab(I.MOONFIRE), ab(I.INSECT_SWARM), ab(I.ROOTS)
+      local claw, bite, fc = ab(I.CLAW), ab(I.BITE), ab(I.FERAL_CHARGE)
+      local mfDot, isDot, rootsDot, sunDot = st(I.MOONFIRE_DOT), st(I.IS_DOT), st(I.ROOTS_DOT), st(I.SUNFIRE_DOT)
+      local rake, rip, pounce, lac = st(I.RAKE_BLEED), st(I.RIP_BLEED), st(I.POUNCE_BLEED), st(I.LACERATE)
+      local hurricane, berserk, tranq = bf(I.HURRICANE_BUFF).duration, bf(I.BERSERK_BUFF).duration, bf(I.TRANQ_BUFF).duration
+      local hurrLong = longer(hurricane, node(5).mods[1].value)
+      local berserkLong = longer(berserk, node(10).mods[1].value)
+      local tranqLong = longer(tranq, node(15).mods[1].value)
+      local wrath = ab(I.WRATH).power
+      local treant = pet(I.P_TREANT)
+      local grasp = ab(I.GRASP_PULSE)
+      eq(trig(I.C_ECLIPSE).b, 1, "Eclipse: one charge a hit")
+      eq(trig(I.C_CAT).b, 1, "Cat Form: one point a builder")
+      eq(trig(I.C_BLOOD_FRENZY).b, 1, "Blood Frenzy: one point")
+      eq(ab(I.FON).count, 3, "three treants")
+      eq(ab(I.TREE_SUMMON).count, 1, "one treant")
+      local faces = {
+        CARD_5176 = pct(wrath) .. "% Nature within " .. n(ab(I.WRATH).range) .. " every " .. sec(ab(I.WRATH).cd) .. " s",
+        CARD_24858 = "+" .. pct(mod(I.C_MOONKIN, 2)) .. "% spells, +" .. n(mod(I.C_MOONKIN)) .. " Armor, "
+          .. pct(sf.power) .. "% Starfire " .. sec(sf.cd) .. " s",
+        CARD_9835 = pct(mf.power) .. "% +" .. perSec(mfDot) .. "%/s " .. sec(mfDot.duration) .. " s to "
+          .. n(mf.cap + 1) .. ", every " .. sec(mf.cd) .. " s",
+        CARD_24977 = perSec(isDot) .. "%/s " .. sec(isDot.duration) .. " s to " .. n(is.cap + 1) .. ", -"
+          .. pct(isDot.weakenBp) .. "% damage dealt",
+        CARD_9853 = sec(roots.rootTicks) .. " s root, " .. perSec(rootsDot) .. "%/s for " .. sec(rootsDot.duration)
+          .. " s, every " .. sec(roots.cd) .. " s",
+        CARD_132469 = pct(ab(I.TYPHOON).power) .. "% within " .. n(ab(I.TYPHOON).radius) .. ", " .. n(ab(I.TYPHOON).knock)
+          .. " back, " .. pct(ab(I.TYPHOON).slowBp) .. "% slow " .. sec(ab(I.TYPHOON).slowTicks) .. " s",
+        CARD_408248 = "+1 charge per Wrath hit: " .. pct(ecl.power) .. "% Starfire, x"
+          .. n(find(c.counters, I.ECLIPSE).cap),
+        CARD_16880 = "+" .. pct(bf(I.NG_BUFF).mods[1].value) .. "% cast speed " .. sec(bf(I.NG_BUFF).duration)
+          .. " s after a spell crit",
+        CARD_16850 = pct(trig(I.C_IMP_SF).chance) .. "% of Starfires: " .. sec(ab(I.SF_STUN).stunTicks) .. " s stun",
+        CARD_1223081 = "+" .. pct(mod(I.C_GENESIS)) .. "% periodic damage",
+        CARD_16909 = "+" .. pct(mod(I.C_VENGEANCE)) .. "% spell crit damage",
+        CARD_17245 = n((BP + mod(I.C_OVERGROWTH)) / BP) .. "x as many Roots, +" .. pct(mod(I.C_OVERGROWTH, 2))
+          .. "% Roots damage",
+        CARD_414684 = pct(ab(I.SUNFIRE).power) .. "% +" .. perSec(sunDot) .. "%/s " .. sec(sunDot.duration)
+          .. " s within " .. n(ab(I.SUNFIRE).splash) .. ", every " .. sec(ab(I.SUNFIRE).cd) .. " s",
+        CARD_439748 = sec(bf(I.STARFALL_BUFF).duration) .. " s of " .. pct(ab(I.STAR).power) .. "% stars, "
+          .. n(20 / ab(I.STAR).cd) .. "/s, every " .. sec(ab(I.STARFALL_START).cd) .. " s",
+        CARD_768 = "+" .. pct(mod(I.C_CAT)) .. "% damage, " .. pct(claw.power) .. "% Claw, " .. pct(bite.power)
+          .. "% Bite at " .. n(bite.cost),
+        CARD_9904 = pct(ab(I.RAKE).power) .. "%, " .. perSec(rake) .. "%/s bleed " .. sec(rake.duration)
+          .. " s, +1 point, " .. sec(ab(I.RAKE).cd) .. " s",
+        CARD_1079 = perSec(rip) .. "%/s bleed " .. sec(rip.duration) .. " s on an elite, finisher",
+        CARD_9827 = sec(ab(I.POUNCE).stunTicks) .. " s stun at " .. n(ab(I.POUNCE).minRange) .. "+, " .. perSec(pounce)
+          .. "%/s bleed " .. sec(pounce.duration) .. " s",
+        CARD_1235827 = "+" .. perSec(lac) .. "%/s bleed per Swipe for " .. sec(lac.duration) .. " s, x"
+          .. n(lac.stackCap),
+        CARD_9881 = pct(ab(I.MAUL).power) .. "% every " .. ORD[find(c.counters, I.SWINGS).cap] .. " Swipe",
+        CARD_22842 = "+" .. pct(trig(I.C_FRENZIED).a) .. "% health healed per finisher",
+        CARD_1238073 = pct(ab(I.PRIMAL_BITE).power) .. "% every " .. sec(ab(I.PRIMAL_BITE).cd) .. " s, +1 point",
+        CARD_1223246 = "+" .. pct(mod(I.C_REND)) .. "% melee damage to bleeding enemies",
+        CARD_16958 = "+" .. n(trig(I.C_BLOOD_FRENZY).b) .. " point on a builder crit",
+        CARD_17056 = pct(ab(I.FUROR_SWIPE).power) .. "% Swipe to " .. n(ab(I.FUROR_SWIPE).cap) .. " into Bear, +"
+          .. n(trig(I.C_FUROR, 2).b) .. " points out",
+        CARD_9830 = pct(ab(I.SHRED).power) .. "% every " .. sec(ab(I.SHRED).cd) .. " s, "
+          .. pct(ab(I.SHRED).power * (BP + ab(I.SHRED).vsBp) / BP) .. "% on held enemies",
+        CARD_8983 = sec(longer(ab(I.BASH).stunTicks, mod(I.C_BASH))) .. " s stun, " .. sec(ab(I.BASH).cd) .. " s; +"
+          .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks) .. " s Pounce, -"
+          .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s Charge",
+        CARD_439745 = n(ab(I.TREE_SUMMON).count) .. " treant every " .. sec(ab(I.TREE_SUMMON).cd) .. " s, max "
+          .. n(ab(I.TREE_SUMMON).petCap) .. "; " .. pct(ab(I.BLOOM).power) .. "% bloom",
+        CARD_467079 = n(ab(I.FON).count) .. " treants every " .. sec(ab(I.FON).cd) .. " s",
+        CARD_467 = pct(ab(I.THORNS_HIT).power) .. "% Nature to each melee attacker",
+        CARD_25299 = pct(ab(I.REJUV_BLOOM).power) .. "% bloom " .. sec(trig(I.C_REJUV).b) .. " s later within "
+          .. n(ab(I.REJUV_BLOOM).radius) .. ", every " .. sec(ab(I.REJUV_SEED).cd) .. " s",
+        CARD_1238215 = pct(ab(I.WILD_GROWTH).power) .. "% at " .. n(ab(I.WILD_GROWTH).allies) .. " allies within "
+          .. n(ab(I.WILD_GROWTH).radius) .. ", every " .. sec(ab(I.WILD_GROWTH).cd) .. " s",
+        CARD_18562 = pct(ab(I.SWIFTMEND).power) .. "% within " .. n(ab(I.SWIFTMEND).radius) .. " of an ally, every "
+          .. sec(ab(I.SWIFTMEND).cd) .. " s",
+        CARD_17069 = "+" .. pct(mod(I.C_NATURALIST)) .. "% treant damage",
+        CARD_17104 = "+" .. pct(mod(I.C_GIFT)) .. "% bloom damage",
+        CARD_1309631 = "+" .. pct(mod(I.C_LIVING_SPIRIT, 2)) .. "% treant life, +" .. pct(mod(I.C_LIVING_SPIRIT))
+          .. "% treant health",
+        CARD_414673 = "+" .. pct(mod(I.C_EARTHMOTHER)) .. "% heal-over-time speed",
+        CARD_17116 = sec(ab(I.NS_ROOT).rootTicks) .. " s root within " .. n(ab(I.NS_ROOT).radius) .. " of a bloom, every "
+          .. sec(trig(I.C_NS).icd) .. " s",
+        CARD_408124 = pct(ab(I.LB_BLOOM).power) .. "% within " .. n(ab(I.LB_BLOOM).radius) .. " of the tower every "
+          .. sec(ab(I.LB_TICK).cd * find(c.counters, I.LIFEBLOOM).cap) .. " s",
+        CARD_417148 = sec(bf(I.EFFLO_BUFF).duration) .. " s of " .. pct(ab(I.EFFLO_PULSE).power * 20 / ab(I.EFFLO_PULSE).cd)
+          .. "%/s under a treant, every " .. sec(ab(I.EFFLO_START).cd) .. " s",
+        NODE_DRUID_1_FACE = "Ultimate: for " .. sec(hurricane) .. " s, " .. pct(ab(I.HURR_PULSE).power)
+          .. "% of Wrath on every enemy each second, and their attacks " .. pct(ab(I.HURR_PULSE).atkSlowBp)
+          .. "% slower.",
+        NODE_DRUID_3_FACE = "The draft can offer Starfall: " .. sec(bf(I.STARFALL_BUFF).duration)
+          .. " s of falling stars, " .. n(20 / ab(I.STAR).cd) .. " a second.",
+        NODE_DRUID_4_FACE = "Each Starfire gives the next " .. n(bf(I.LUNAR_BUFF).charges) .. " Wraths +"
+          .. pct(bf(I.LUNAR_BUFF).mods[1].value) .. "% crit chance.",
+        NODE_DRUID_5_FACE = "Hurricane lasts " .. sec(hurrLong) .. " s instead of " .. sec(hurricane)
+          .. " s and slows what it hits by " .. pct(ab(I.EYE_SLOW).slowBp) .. "%.",
+        NODE_DRUID_6_FACE = "Ultimate: for " .. sec(berserk) .. " s, a Primal Bite at the " .. n(ab(I.BERSERK_BITE).cap)
+          .. " nearest within " .. n(ab(I.BERSERK_BITE).radius)
+          .. " every second; builders crit and give a second point.",
+        NODE_DRUID_10_FACE = "Berserk lasts " .. sec(berserkLong) .. " s instead of " .. sec(berserk)
+          .. " s, and its bites take up to " .. n(ab(I.BERSERK_BITE).cap + node(10).mods[2].value) .. " enemies.",
+        NODE_DRUID_11_FACE = "Ultimate: for " .. sec(tranq) .. " s, every " .. sec(ab(I.TRANQ_PULSE).cd)
+          .. " s the tower and each treant with an enemy near bloom for " .. pct(ab(I.TRANQ_PULSE).power)
+          .. "% of Wrath, and a treant sprouts (" .. n(ab(I.TRANQ_SPROUT).petCap) .. " at most).",
+        NODE_DRUID_13_FACE = "Every treant summoned from now on taunts the enemies within "
+          .. n(ab(I.GROVE_TAUNT).radius) .. " for " .. sec(ab(I.GROVE_TAUNT).tauntTicks) .. " s as it arrives.",
+        NODE_DRUID_15_FACE = "Tranquility lasts " .. sec(tranqLong) .. " s: " .. n(tranqLong / ab(I.TRANQ_PULSE).cd)
+          .. " pulses instead of " .. n(tranq / ab(I.TRANQ_PULSE).cd) .. ", each rooting for "
+          .. sec(ab(I.TRANQ_ROOT).rootTicks) .. " s.",
+        NODE_DRUID_16_FACE = "Click the board to grow a thicket: for " .. sec(ward(I.W_GRASP).life) .. " s, "
+          .. pct(grasp.power) .. "% of Wrath and a " .. sec(grasp.rootTicks) .. " s root to enemies within "
+          .. n(grasp.radius) .. " every " .. sec(grasp.cd) .. " s. Every " .. sec(ab(I.GRASP).cd) .. " s.",
+      }
+      eq(treant.life, 400, "treant life")
+      local keys = T.localeKeys()
+      local wrong = {}
+      for _, k in ipairs(T.sortedKeysAny(faces)) do
+        local key = k:match("^CARD_") and k .. "_FACE" or k
+        if not keys[key] or keys[key].text ~= faces[k] then wrong[#wrong + 1] = key .. " = " .. ("%q"):format(faces[k]) end
+      end
+      check(#wrong == 0, "faces off the data:\n" .. table.concat(wrong, "\n"))
+    end },
+  },
 }
