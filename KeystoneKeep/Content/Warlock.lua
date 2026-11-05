@@ -22,10 +22,11 @@ local SPELL, ULT, PET, PLACE = D.TAG_SPELL, D.TAG_ULT, D.TAG_PET, D.TAG_PLACE
 -- cards' needs); the Demon slot's own calls (Fel Domination); the Imp's
 -- Firebolt; Immolate; Conflagrate; the Destruction spells (Ruin); Soul
 -- Fire and Rain of Fire (Pyroclasm); the three ultimates' own, for the
--- nodes that raise them.
+-- nodes that raise them; Shadowburn (Shadow and Flame).
 local FOCUS, CORR_T, DRAIN_T, DEMON_T = 4096, 8192, 16384, 32768
 local CALL_T, FIREBOLT_T, IMMO_T, CONFLAG_T = 65536, 131072, 262144, 524288
 local DESTRO, PYRO_T, DOOM_T, INF_T, HF_T = 1048576, 2097152, 4194304, 8388608, 16777216
+local SB_T = 33554432
 -- Class-local marks: every damage-over-time of the tower (Wrack and Soul
 -- Siphon count them); Immolate (Conflagrate, Incinerate); Demonic Brand;
 -- Bane of Havoc.
@@ -36,12 +37,15 @@ local TOUGHEST = { filter = D.F_ANY, score = D.S_HPMAX }
 local ELITE_TOUGHEST = { filter = D.F_ELITE, score = D.S_HPMAX }
 local DENSEST = { filter = D.F_ANY, score = D.S_DENSE }
 local BRANDED = { filter = D.F_MARK, score = D.S_NEAREST, param = BRAND_M }
+-- A demon hunts a branded enemy first, then the nearest; the Succubus
+-- and the Felhunter seek their quarry before either.
+local DEMON_SEL = { BRANDED, NEAREST }
 
 -- Abilities: the kit and the parts of the ultimates.
 local SHADOW_BOLT, DEATH_COIL, EXHAUSTION, EXH_PULSE = 8001, 8002, 8003, 8004
 local ULT_DOOM, ULT_INFERNO, ULT_HELLFIRE = 8005, 8006, 8007
 -- Abilities of tree nodes.
-local SUMMON_DG, DG_BOLT, SUMMON_INFERNAL, INF_IMMOLATION, INF_SLAM = 8010, 8011, 8012, 8013, 8014
+local SUMMON_DG, DG_BOLT, INF_METEOR, INF_IMMOLATION, INF_SLAM = 8010, 8011, 8012, 8013, 8014
 local HF_PULSE, HF_IMMO = 8015, 8016
 -- Affliction.
 local CORRUPTION, AGONY, SIPHON, DRAIN, WRACK, SEED, SEED_BURST, ELEM_CURSE = 8020, 8021, 8022, 8023, 8024,
@@ -126,9 +130,10 @@ Content.warlock = {
     -- Bane of Doom: every enemy is Doomed, at Corruption's rank.
     { id = ULT_DOOM, act = D.ACT_FIELD, cd = 1, school = D.SHADOW, tags = SPELL + ULT + DOOM_T, status = DOOM_ST,
       rankOf = CORRUPTION },
-    -- Inferno: the meteor, at Shadow Bolt's rank; the Infernal rises.
-    { id = ULT_INFERNO, act = D.ACT_FIELD, cd = 1, school = D.FIRE, tags = SPELL + ULT + INF_T, power = 20000,
-      stunTicks = 40, rankOf = SHADOW_BOLT },
+    -- Inferno: the Infernal rises while the field still holds enemies,
+    -- then its meteor strikes, at Shadow Bolt's rank.
+    { id = ULT_INFERNO, act = D.ACT_SUMMON, cd = 1, school = D.FIRE, tags = SPELL + ULT + INF_T, pet = P_INFERNAL,
+      count = 1, petCap = 1 },
     -- Hellfire: 10 s of burning, for a tenth of the tower's health.
     { id = ULT_HELLFIRE, act = D.ACT_BUFF, cd = 1, school = D.FIRE, tags = SPELL + ULT + HF_T, buff = HF_BUFF,
       hpCostBp = 1000, hpCostOf = 1 },
@@ -138,8 +143,8 @@ Content.warlock = {
       pet = P_DOOMGUARD, count = 1, petCap = 1 },
     { id = DG_BOLT, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.SHADOW, tags = PET + ULT + DOOM_T,
       power = 8000, rankOf = CORRUPTION, sel = { NEAREST } },
-    { id = SUMMON_INFERNAL, act = D.ACT_SUMMON, passive = 1, cd = 1, school = D.FIRE, tags = ULT + INF_T,
-      pet = P_INFERNAL, count = 1, petCap = 1 },
+    { id = INF_METEOR, act = D.ACT_FIELD, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT + INF_T,
+      power = 20000, stunTicks = 40, rankOf = SHADOW_BOLT },
     { id = INF_IMMOLATION, act = D.ACT_AREA, cd = 20, radius = 15, school = D.FIRE, tags = PET + ULT + INF_T,
       power = 4000, rankOf = SHADOW_BOLT },
     { id = INF_SLAM, act = D.ACT_STRIKE, cd = 30, range = 6, school = D.FIRE, tags = PET + ULT + INF_T,
@@ -200,7 +205,7 @@ Content.warlock = {
       sel = { BRANDED, NEAREST } },
     { id = FG_INTERCEPT, act = D.ACT_STRIKE, cd = 200, range = 50, school = D.PHYSICAL, tags = PET, power = 3000,
       stunTicks = 60, sel = { NEAREST } },
-    { id = SEARING, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.FIRE, tags = SPELL + DESTRO, power = 5000,
+    { id = SEARING, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.FIRE, tags = SPELL + DESTRO, power = 4000,
       sel = { NEAREST } },
     -- Hand of Gul'dan: up to 3 shards, a Wild Imp each, and a burst at the
     -- nearest enemy.
@@ -216,7 +221,7 @@ Content.warlock = {
       sel = { NEAREST } },
 
     -- Destruction.
-    { id = IMMOLATE, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.FIRE, tags = SPELL + IMMO_T + DESTRO,
+    { id = IMMOLATE, act = D.ACT_STRIKE, cd = 50, range = 60, school = D.FIRE, tags = SPELL + IMMO_T + DESTRO,
       power = 6000, status = IMMOLATE_DOT,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = IMMOLATE_DOT }, NEAREST } },
     -- The burning enemy with the most health; the hit eats its Immolate.
@@ -224,7 +229,7 @@ Content.warlock = {
       power = 24000, consume = IMMOLATE_DOT, sel = { { filter = D.F_MARK, score = D.S_HPMAX, param = IMMO } } },
     -- The healthiest enemy under 20% health; a kill, or a death within
     -- 8 s, gives the shard back.
-    { id = SHADOWBURN, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL + DESTRO,
+    { id = SHADOWBURN, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL + DESTRO + SB_T,
       power = 30000, ctr = SHARDS, cost = 10, status = SB_MARK, sel = { { filter = D.F_MARK, score = D.S_HPMAX,
       param = LOW } } },
     { id = SOUL_FIRE, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.FIRE, tags = SPELL + DESTRO + PYRO_T,
@@ -307,19 +312,19 @@ Content.warlock = {
   pets = {
     -- The Imp and the Wild Imps never taunt, so no enemy strikes them.
     { id = P_IMP, kind = K_IMP, hp = 200, speed = 150, reach = 25, leash = 40, abilities = { IMP_FIREBOLT },
-      sel = { { filter = D.F_MARK, param = BRAND_M } } },
+      sel = DEMON_SEL },
     { id = P_VOID, kind = K_VOID, hp = 800, speed = 120, reach = 4, leash = 40, armorBp = 20000,
-      abilities = { VW_TORMENT, VW_HIT } },
+      abilities = { VW_TORMENT, VW_HIT }, sel = DEMON_SEL },
     -- The Succubus hunts the archers and casters, the Felhunter the
     -- casters.
     { id = P_SUCC, kind = K_SUCC, hp = 400, speed = 180, reach = 6, leash = 50, armorBp = 10000,
-      abilities = { SU_LASH }, sel = { { filter = D.F_NOMARK, param = D.MARK_MELEE } } },
+      abilities = { SU_LASH }, sel = { { filter = D.F_NOMARK, param = D.MARK_MELEE }, BRANDED, NEAREST } },
     { id = P_FELH, kind = K_FELH, hp = 500, speed = 180, reach = 4, leash = 50, armorBp = 10000,
-      abilities = { FH_LOCK, FH_BITE }, sel = { { filter = D.F_MARK, param = D.MARK_CASTER } } },
+      abilities = { FH_LOCK, FH_BITE }, sel = { { filter = D.F_MARK, param = D.MARK_CASTER }, BRANDED, NEAREST } },
     { id = P_FELGUARD, kind = K_FELGUARD, hp = 700, speed = 180, reach = 4, leash = 50, armorBp = 15000,
-      abilities = { FG_CLEAVE, FG_INTERCEPT } },
+      abilities = { FG_CLEAVE, FG_INTERCEPT }, sel = DEMON_SEL },
     { id = P_WILD, kind = K_WILD, hp = 50, speed = 200, reach = 35, leash = 50, life = 240,
-      abilities = { WILD_FIREBOLT }, sel = { { filter = D.F_MARK, param = BRAND_M } } },
+      abilities = { WILD_FIREBOLT }, sel = DEMON_SEL },
     { id = P_INFERNAL, kind = K_INFERNAL, hp = 1500, speed = 120, reach = 4, leash = 50, life = 600,
       armorBp = 20000, abilities = { INF_IMMOLATION, INF_SLAM } },
     { id = P_DOOMGUARD, kind = K_DOOMGUARD, hp = 1, speed = 150, reach = 40, leash = 50, life = 400,
@@ -424,13 +429,14 @@ Content.warlock = {
         { on = D.ON_HIT, ability = RAIN_PULSE, chance = 2500, effect = D.EFF_EXTRA, a = PYRO_STUN, b = 1, c = 10000 },
       } },
     -- Tree-gated: Incinerate, Shadow and Flame (Conflagrate puts a fresh
-    -- Immolate back; Shadowburn always gives its shard back).
+    -- Immolate back; Shadowburn's mark lasts ten times as long, so its
+    -- shard comes back whenever its target dies).
     { id = 412758, kind = S, family = DESTRUCTION, rarity = RARE, icon = 135789, node = 12, abilities = { INCINERATE } },
     { id = 426316, kind = T, family = DESTRUCTION, rarity = RARE, icon = 135823, node = 13, needsCard = C_CONFLAG,
+      mods = { { stat = D.M_DURATION, tag = SB_T, value = 90000 } },
       triggers = {
         { on = D.ON_HIT, ability = CONFLAG, effect = D.EFF_STATUS, a = IMMOLATE_DOT, b = IMMOLATE },
         { on = D.ON_CAST, ability = CONFLAG, effect = D.EFF_BUFF, a = SF_SHADOW },
-        { on = D.ON_CAST, ability = SHADOWBURN, effect = D.EFF_COUNTER, a = SHARDS, b = 10 },
         { on = D.ON_CAST, ability = SHADOWBURN, effect = D.EFF_BUFF, a = SF_FIRE },
       } },
   }, Shared.cards),
@@ -448,9 +454,9 @@ Content.warlock = {
     { id = 5, branch = AFFLICTION, cost = 3, icon = 136122, after = { 4 }, abilities = { SUMMON_DG },
       triggers = { { on = D.ON_DEATH, status = DOOM_ST, icd = 200, effect = D.EFF_EXTRA, a = SUMMON_DG, b = 1,
         c = 10000 } } },
-    -- Inferno: the Infernal rises with the meteor.
-    { id = 6, branch = DEMONOLOGY, cost = 1, icon = 136219, ultimate = ULT_INFERNO, abilities = { SUMMON_INFERNAL },
-      triggers = { { on = D.ON_CAST, ability = ULT_INFERNO, effect = D.EFF_EXTRA, a = SUMMON_INFERNAL, b = 1,
+    -- Inferno: the meteor falls as the Infernal rises.
+    { id = 6, branch = DEMONOLOGY, cost = 1, icon = 136219, ultimate = ULT_INFERNO, abilities = { INF_METEOR },
+      triggers = { { on = D.ON_CAST, ability = ULT_INFERNO, effect = D.EFF_EXTRA, a = INF_METEOR, b = 1,
         c = 10000 } } },
     { id = 7, branch = DEMONOLOGY, cost = 2, icon = 136216, after = { 6 } },
     -- Fel Domination: a fallen demon returns after 3 s instead of 10 s.
@@ -509,7 +515,7 @@ Content.addVisuals("WARLOCK", {
 }, {
   [EXH_PULSE] = { r = 120, g = 70, b = 150 },
   [ULT_DOOM] = { r = 120, g = 30, b = 140 },
-  [ULT_INFERNO] = { r = 140, g = 230, b = 60 },
+  [INF_METEOR] = { r = 140, g = 230, b = 60 },
   [INF_IMMOLATION] = { r = 150, g = 220, b = 70 },
   [HF_PULSE] = { r = 255, g = 120, b = 30 },
   [HF_IMMO] = { r = 255, g = 150, b = 50 },

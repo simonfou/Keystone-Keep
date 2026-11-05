@@ -27,7 +27,8 @@ content departs from the 1.x spells or simplifies them.
   the whole run. Every enemy death gives a tenth; a Drain Soul kill gives
   a whole shard (two with Soul Harvest), and so does a death in
   Exhaustion's ground. Seed of Corruption, Shadowburn and Soul Fire cost
-  one shard; Hand of Gul'dan one to three.
+  one shard; Hand of Gul'dan one to three. A spender waits until it can
+  pay.
 - **The Demon slot** (the Earth element slot) holds one demon card: Imp,
   Voidwalker, Succubus, Felhunter or Felguard, or Demonic Sacrifice. A
   new card replaces the one there, which the draft can offer again; the
@@ -38,14 +39,19 @@ content departs from the 1.x spells or simplifies them.
   holds Bane of Agony or Bane of Havoc. Same rule: one at a time, a
   replaced card can be drafted back.
 - The slots' wards are states with a hidden look, not tokens on the
-  board. A slot's Rank cards reach its demon's attacks and its spell.
+  board. A slot's Rank cards reach its demon's attacks and its spell,
+  the demon already standing included.
+- **The demons** fight within a leash of the tower (40 for the Imp and
+  the Voidwalker, 50 for the others) and are struck only when they taunt.
+  Each goes for a branded enemy first, then the nearest; the Succubus
+  first hunts an archer or a caster, the Felhunter a caster.
 
 ## Families
 
 | Family | Starter | Ultimate (node) |
 | --- | --- | --- |
 | Affliction | Corruption | Bane of Doom: every enemy Doomed, 30 Corruption ticks at once 5 s later (1) |
-| Demonology | Summon Imp | Inferno: 200% Fire on the field, a 2 s stun, an Infernal for 30 s (6) |
+| Demonology | Summon Imp | Inferno: an Infernal for 30 s, then 200% Fire on the field and a 2 s stun (6) |
 | Destruction | Immolate | Hellfire: 10 s of 300% of an Immolate tick a second, for 10% of the tower's health (11) |
 
 ### Affliction
@@ -62,7 +68,7 @@ content departs from the 1.x spells or simplifies them.
   three times as hard under 20% health. Its kill gives a soul shard.
 - Wrack: 300% Shadow over 6 s at the enemy carrying the most of the
   tower's damage-over-time effects, every 12 s; while it runs, its target
-  takes 20% more from the tower's ticks.
+  takes 20% more from the tower's ticks (not from its hits).
 - Seed of Corruption: a shard for a seed on the healthiest enemy without
   one, every 10 s. After 6 s, or when its host dies first, it bursts for
   120% Shadow within 15 and leaves Corruption on everything it hits.
@@ -85,21 +91,22 @@ content departs from the 1.x spells or simplifies them.
 
 - Summon Imp: 40% Fire every second at range 30, within 40 of the tower.
   It never taunts, so no enemy strikes it.
-- Summon Voidwalker: 800 health; Torment taunts up to
-  12 enemies within 20 for 5 s, every 15 s, and it hits for 30%.
+- Summon Voidwalker: 800 health and twice the tower's Armor; Torment
+  taunts up to 12 enemies within 20 for 5 s, every 15 s, and it hits for
+  30%.
 - Summon Succubus: hunts the archers and casters, 70% Shadow lash and a
   3 s taunt.
 - Summon Felhunter: hunts the casters; Spell Lock every 12 s at range 40,
   a 3 s lockout, and a 40% bite.
 - Demonic Sacrifice (Demon slot, needs a demon): the demon is consumed for
   +15% damage, for as long as the card holds the slot.
-- Searing Pain: 50% Fire every second.
+- Searing Pain: 40% Fire every second at the nearest enemy.
 - Hand of Gul'dan: every 10 s, one to three shards, a Wild Imp per shard
   (12 s, 30% Fire every second at range 35) and a burst of 80% Shadow at
   the nearest enemy and within 12 of it.
 - Demonic Brand (needs Searing Pain): Searing Pain brands what it hits for
   10 s; the brand holds three demon hits, each adding 60% of the class
-  unit. Every demon seeks a branded enemy first.
+  unit.
 - Unholy Power (needs a demon card or Hand of Gul'dan): +20% demon damage.
 - Master Demonologist (same need): +10% damage, tower and demons.
 - Improved Imp (needs the Imp): +30% Firebolt, and while the Imp holds the
@@ -112,20 +119,23 @@ content departs from the 1.x spells or simplifies them.
 
 ### Destruction
 
-- Immolate: 60% Fire and a burn of 100% over 15 s, every 2 s, at the
+- Immolate: 60% Fire and a burn of 100% over 15 s, every 2.5 s, at the
   nearest enemy that is not burning, else the nearest.
 - Conflagrate (needs Immolate): 240% Fire on the healthiest burning enemy,
   every 8 s; it eats the Immolate.
 - Shadowburn: a shard for 300% Shadow on the healthiest enemy under 20%
-  health, every 8 s. The shard comes back when that enemy dies within 8 s.
+  health, every 8 s. The shard comes back when it kills, or when that
+  enemy dies within 8 s.
 - Soul Fire: a shard for 800% Fire on the toughest elite, else the
   toughest enemy, every 15 s.
 - Rain of Fire: every 10 s, dropped on the thickest pack within 60: 30%
   Fire within 15 each second for 8 s.
 - Bane of Havoc (Bane slot): the toughest enemy, elites first, takes 20%
   more damage until it dies; one enemy at a time.
-- Curse of Recklessness (Curse slot): -67% Armor on cursed enemies.
-- Ruin: Destruction spell crits deal x2.
+- Curse of Recklessness (Curse slot): -67% Armor on cursed enemies, 40 of
+  the roster's 60.
+- Ruin: Destruction spell crits deal x2. Shadow Bolt and Searing Pain are
+  Destruction spells.
 - Aftermath (needs Immolate): +20% Immolate, hit and burn; each hit slows
   50% for 5 s.
 - Improved Shadow Bolt: a Shadow Bolt crit makes its target take 20% more
@@ -134,8 +144,9 @@ content departs from the 1.x spells or simplifies them.
   quarter of Rain of Fire's stun for 3 s.
 - Incinerate (node 12): 80% Fire every 2 s, +25% on a burning enemy.
 - Shadow and Flame (node 13, needs Conflagrate): Conflagrate puts a fresh
-  Immolate back and gives +10% Shadow damage for 20 s; Shadowburn's cast
-  gives its shard back and +10% Fire damage for 20 s.
+  Immolate back and gives +10% Shadow damage for 20 s; Shadowburn gives
+  +10% Fire damage for 20 s, and its shard comes back whenever its target
+  dies, its 8 s window stretched to 80 s.
 
 ## Tree
 
@@ -159,8 +170,11 @@ content departs from the 1.x spells or simplifies them.
   Doomguard at Corruption's, Inferno and the Infernal at Shadow Bolt's,
   Hellfire at Immolate's. A boss takes a quarter of an ultimate's damage
   and no stun.
-- The Infernal: 1500 health, Immolation of 40% Fire
-  within 15 every second, and a 120% slam that taunts for 3 s.
+- Doom is kept: no other status evicts it from a crowded enemy.
+- Inferno calls the Infernal first, while the field still holds
+  enemies, so it rises even when the meteor clears the field. The
+  Infernal: 1500 health, Immolation of 40% Fire within 15 every second,
+  and a 120% slam that taunts for 3 s.
 
 ## Implementation defaults
 
@@ -181,29 +195,42 @@ content departs from the 1.x spells or simplifies them.
 - Exhaustion's "dies inside" is a death within 12 ticks of standing
   inside the ground.
 - Hellfire's health cost is 10% of the tower's current health.
+- Drain Soul is a strike every second that picks the weakest enemy again
+  each time, rather than a channel.
+- The Felguard's Intercept is a 3 s stun at range 50 with no charge
+  across the board.
+- The Doomguard comes on the first death of a Doomed enemy, whatever
+  killed it.
+- Soul shards are kept in tenths, so that a death's tenth and a kill's
+  whole shard share one counter.
 
 ## Simplifications
 
 - **Demonic Sacrifice** is a Demon-slot card that gives a uniform +15%
   damage for as long as it holds the slot, whichever demon it consumed.
-  The Pact clause is dropped.
+  The per-demon buffs and the Pact clause are dropped.
 - **Bane of Havoc** is +20% damage taken by its target, from every
-  source, rather than a copy of the Warlock's spells.
+  source, rather than a copy of the damage dealt to other enemies.
 - **Demonic Knowledge** is always on while no Sacrifice holds the slot,
   rather than scaling with the demon's stats.
-- **Node 8** is Fel Domination (a demon's quick return), since the Pact
-  clause it would build on is dropped.
+- **The tree** keeps five nodes a branch: Lasting Doom, Amplify Curse,
+  Soul Link and Decimation are cut; Demonic Pact's node holds Fel
+  Domination instead, since the Pact clause it would build on is
+  dropped; Curse of Recklessness is a pool card of the Destruction
+  family rather than a node.
 - **Curse of Recklessness** keeps its Armor reduction only; the attack
   power it gives the enemy is dropped.
 - **Malevolence** and **Fire and Brimstone** are mechanics on their nodes,
   not cards.
 - **Hellfire** is a pulse the node owns, gated on the ultimate's buff, so
   a longer buff gives more pulses.
-- **Aftermath**'s +20% reaches both Immolate's hit and its burn.
+- **Aftermath**'s +20% reaches both Immolate's hit and its burn, the same
+  total as +50% on the hit alone; its daze is a 50% slow on every hit.
 - **Demonic Brand** comes from its talent card on Searing Pain, not from a
   spell of its own.
-- **Seed of Corruption** costs a shard, as the shard spells of the family
-  do, so that a run cannot seed every enemy.
+- **Shadow and Flame**'s shard refund is Shadowburn's own, over a longer
+  window, rather than a second refund on the cast: a target under 20%
+  health that outlives 80 s gives none back.
 - **Siphon Life** heals the tower by three quarters of its damage rather
   than all of it, which keeps Affliction's boss-alone margin within the
   spread of the other families.
@@ -230,33 +257,36 @@ content departs from the 1.x spells or simplifies them.
 
 ## Balance
 
-Measured with `tools/balance.lua` (30 seeds at keystone 1) and
-`tools/bossalone.lua` (5 seeds), no tree nodes:
+Measured with `tools/balance.lua` (no tree nodes) and
+`tools/bossalone.lua` (5 seeds) at the numbers above:
 
-| Picker | Keystone 1 |
-| --- | --- |
-| greedy | 90%, wave 19.8 |
-| affliction | 80%, wave 19.9 |
-| demonology | 90%, wave 19.5 |
-| destruction | 100% |
-| always Skip | 0%, dies at wave 11 |
+| Picker | Keystone 1 (30 seeds) | Keystone 5 (20 seeds) | Keystone 10 |
+| --- | --- | --- | --- |
+| greedy | 90%, wave 19.8 | 25%, wave 15.0 | 0%, wave 3.2 |
+| affliction | 80%, wave 19.9 | 15%, wave 14.6 | 0%, wave 3.2 |
+| demonology | 93%, wave 19.5 | 35%, wave 18.8 | 0%, wave 4.8 |
+| destruction | 100% | 45%, wave 19.6 | 0%, wave 2.2 |
+| always Skip | 0%, dies at wave 11 | | |
 
 - Boss alone, against the real tower: Affliction margin 1.63 (time x1.38
-  the reference), Demonology 1.23 (x0.97), Destruction 1.34 (x1.05);
-  median 1.34. No family needed a scaler. Affliction is the slowest on a
+  the reference), Demonology 1.17 (x1.01), Destruction 1.47 (x1.07);
+  median 1.47. No family needed a scaler. Affliction is the slowest on a
   boss and leans on Siphon Life's heal to outlast it.
-
+- Immolate's 2.5 s cadence and Searing Pain's 40% are sized there: at
+  2 s and 50%, Destruction won 85% and Demonology 50% of keystone-5 runs,
+  well above every other class, with keystone 1 unchanged.
 - The greedy picker takes the first starter in card order, Corruption,
   so its runs are Affliction runs with a wider mix of cards.
 - Every non-tree ability fires in greedy and family runs at keystone 1;
   with the tree owned, the node cards, the ultimates and their parts fire
-  too. The Doomguard needs a Doomed enemy's death, so it comes only when
-  the ultimate is cast while the field holds weak enemies.
-- The tick at 500 entities: about 1.7 times the Shaman's.
+  too, the Infernal and the Doomguard included.
+- Improved Imp is a support card, left out of the boss-alone build: its
+  Fire Shield only burns melee attackers at the tower.
+- The tick at 500 entities: about 1.6-1.7 times the Shaman's.
 
 ## Statuses on one enemy
 
 An enemy holds six status entries. Affliction brings up to six to one
 target: Corruption, Agony, Siphon Life, Wrack, a Seed and a curse. With
 Exhaustion's mark, Havoc or Vulnerability a seventh evicts the entry that
-ends first; Havoc is kept, so it is never the one evicted.
+ends first; Havoc and Doom are kept, so they are never the ones evicted.
