@@ -52,7 +52,7 @@ local SHRED, BASH = 9054, 9055
 -- Restoration.
 local TREE_SUMMON, BLOOM, TREANT_BITE, FON, THORNS_HIT = 9061, 9062, 9063, 9064, 9065
 local REJUV_SEED, REJUV_BLOOM, WILD_GROWTH, SWIFTMEND, NS_ROOT = 9066, 9067, 9068, 9069, 9070
-local LB_TICK, LB_BLOOM, EFFLO_START, EFFLO_PULSE = 9071, 9072, 9073, 9074
+local LB_TICK, LB_BLOOM, EFFLO_START, EFFLO_PULSE, TREANT_HOLD = 9071, 9072, 9073, 9074, 9075
 -- Statuses, buffs, counters.
 local MOONFIRE_DOT, IS_DOT, ROOTS_DOT, SUNFIRE_DOT = 9401, 9402, 9403, 9404
 local RAKE_BLEED, RIP_BLEED, POUNCE_BLEED, LACERATE = 9405, 9406, 9407, 9408
@@ -77,10 +77,11 @@ local BALANCE, FERAL, RESTORATION = 1, 2, 3
 -- then Rip and Ferocious Bite, then the form's swing, Wrath last.
 local SF_ECL_PRIO, SF_PRIO, RIP_PRIO, BITE_PRIO, SWING_PRIO, WRATH_PRIO = 1, 2, 3, 4, 5, 12
 
--- A treant: 40 health, 20 s of life, and a bloom when it wilts or falls.
+-- A treant: 40 health, 20 s of life, and a bloom when it wilts or falls;
+-- it holds the enemies it bites, a boss excepted.
 local function treant(id, kind)
   return { id = id, kind = kind, hp = 40, speed = 240, reach = 3, life = 400, burst = 1, tags = TREANT_T,
-    abilities = { TREANT_BITE } }
+    abilities = { TREANT_BITE, TREANT_HOLD } }
 end
 
 Content.druid = {
@@ -186,12 +187,12 @@ Content.druid = {
       prio = BITE_PRIO, sel = { TOUGHEST } },
     { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 3, school = D.PHYSICAL, tags = MELEE, power = 7000,
       needBuff = BEAR_FORM, lane = 1, busy = 30, prio = SWING_PRIO },
-    -- The auto-shift: Bear Form once 4 enemies stand within 16, held while
-    -- 3 do; each form holds at least 2 s.
+    -- The auto-shift: Bear Form once 3 enemies stand within 16, held while
+    -- 2 do; each form holds at least 2 s.
     { id = ENTER_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, noBuff = SHIFT_LOCK,
-      noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 4 },
+      noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 3 },
     { id = KEEP_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, needBuff = BEAR_FORM,
-      crowdRadius = 16, minTargets = 3 },
+      crowdRadius = 16, minTargets = 2 },
     -- Back to Cat Form as Bear Form ends.
     { id = CAT_SHIFT, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.PHYSICAL, buff = SHIFT_LOCK },
     -- Rake: an enemy in reach without its bleed first.
@@ -236,6 +237,10 @@ Content.druid = {
     -- A treant's bite: 25% every second.
     { id = TREANT_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
       power = 2500, sel = { NEAREST } },
+    -- The hold: the nearest enemy in reach but a boss fights the treant
+    -- while it stands.
+    { id = TREANT_HOLD, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET, power = 0,
+      tauntTicks = 400, sel = { { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_BOSS } } },
     { id = FON, act = D.ACT_SUMMON, cd = 600, school = D.NATURE, tags = SPELL + PET, pet = P_TREANT_FON, count = 3,
       petCap = 3 },
     { id = THORNS_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
@@ -275,11 +280,11 @@ Content.druid = {
     -- 20% every 2 s for 12 s.
     { id = SUNFIRE_DOT, period = 40, power = 2000, duration = 240, school = D.NATURE },
     -- The bleeds: Rake 90% every 3 s for 9 s; Rip 300% every 2 s for 12 s;
-    -- Pounce 30% every 3 s for 18 s; Lacerate 30% a stack every 3 s for
+    -- Pounce 90% every 3 s for 18 s; Lacerate 30% a stack every 3 s for
     -- 15 s, up to 5 stacks.
     { id = RAKE_BLEED, period = 60, power = 9000, duration = 180, school = D.PHYSICAL, mark = BLEED },
     { id = RIP_BLEED, period = 40, power = 30000, duration = 240, school = D.PHYSICAL, mark = BLEED + RIPPED },
-    { id = POUNCE_BLEED, period = 60, power = 3000, duration = 360, school = D.PHYSICAL, mark = BLEED },
+    { id = POUNCE_BLEED, period = 60, power = 9000, duration = 360, school = D.PHYSICAL, mark = BLEED },
     { id = LACERATE, period = 60, power = 3000, duration = 300, school = D.PHYSICAL, mark = BLEED, stackCap = 5 },
   },
   -- Then the shared buffs.
