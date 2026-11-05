@@ -1,7 +1,7 @@
 -- Test library: the helpers every test file shares, the test registry and
 -- the runner. tests/run.lua loads it with the repository root and gets the
--- table T back; tests/engine/*.lua and tests/classes/*.lua are each called
--- with T. Plain lua-5.1.
+-- table T back; tests/engine/*.lua, tests/ui/*.lua and tests/classes/*.lua
+-- are each called with T. Plain lua-5.1.
 
 local root = ...
 local T = { root = root }
@@ -414,6 +414,9 @@ function T.realSets()
   return out
 end
 
+-- A fresh mock game client (tests/client.lua): T.client(opts).
+T.client = assert(loadfile(root .. "/tests/client.lua"))(T).new
+
 ---------------------------------------------------------------------------
 -- Registry and runner
 
@@ -442,13 +445,19 @@ function T.testFiles(dir)
   return out
 end
 
--- Loads every tests/engine/*.lua, called with T; they register core
+-- Loads every tests/<dir>/*.lua, called with T; they register core
 -- tests.
-function T.loadEngineTests()
-  for _, name in ipairs(T.testFiles("engine")) do
-    assert(loadfile(root .. "/tests/engine/" .. name))(T)
+local function loadCoreTests(dir)
+  for _, name in ipairs(T.testFiles(dir)) do
+    assert(loadfile(root .. "/tests/" .. dir .. "/" .. name))(T)
   end
 end
+
+-- The engine tests, tests/engine/*.lua.
+function T.loadEngineTests() loadCoreTests("engine") end
+
+-- The UI tests, tests/ui/*.lua, which drive the addon on the mock client.
+function T.loadUiTests() loadCoreTests("ui") end
 
 T.classOptions = {}
 T.skippedClasses = {}

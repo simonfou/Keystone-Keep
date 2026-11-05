@@ -1,0 +1,124 @@
+-- UI/Main.lua on a stub addon table: the classes it offers and the class
+-- choice.
+
+local T = ...
+local Loader, ns = T.Loader, T.ns
+local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
+
+-- Main on content, with saved settings and a run as given; the stub
+-- counts the window's refreshes.
+local function mainOn(content, settings, world)
+  local L = setmetatable({}, { __index = function(_, key) return key end })
+  for _, class in ipairs(content.classes or {}) do L["CLASS_" .. class] = class:sub(1, 1) .. class:sub(2):lower() end
+  local printed, refreshed = {}, { n = 0 }
+  local uns = {
+    Content = content, Sim = ns.Sim, events = {}, dispatch = function() end, L = L,
+    db = settings and { settings = settings } or nil,
+    Api = { registerEvents = function() end, print = function(msg) printed[#printed + 1] = msg end },
+    Driver = { getWorld = function() return world end },
+    Window = { refresh = function() refreshed.n = refreshed.n + 1 end },
+  }
+  assert(loadfile(T.root .. "/KeystoneKeep/UI/Main.lua"))(Loader.ADDON, uns)
+  return uns.Main, uns, printed, refreshed
+end
+
+test("classes: the game offers only the classes whose set compiles", function()
+  local broken = deepCopy(ns.Content.fixture)
+  broken.tower.abilities = { 99 }
+  local Main = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN", "MAGE" },
+    sets = { PALADIN = broken, MAGE = ns.Content.fixture } })
+  eq(table.concat(Main.classes(), " "), "MAGE", "no set, or a set that fails to compile, is left out")
+  eq(Main.class(), "MAGE", "the first class that can run")
+  check(Main.spec("WARRIOR") == nil and Main.spec("PALADIN") == nil, "no spec for either")
+  Main = mainOn({ classes = ns.Content.classes, sets = ns.Content.sets })
+  local live = {}
+  for _, class in ipairs(ns.Content.classes) do
+    if ns.Content.sets[class] then live[#live + 1] = class end
+  end
+  eq(table.concat(Main.classes(), " "), table.concat(live, " "), "the classes with a set, in class order")
+  eq(Main.class(), "SHAMAN", "the Shaman while it can run")
+end)
+
+test("classes: the class chosen is kept while it can run; the arrows wrap; a run in progress keeps its class", function()
+  local fixture = ns.Content.fixture
+  local broken = deepCopy(fixture)
+  broken.tower.abilities = { 99 }
+  local content = { classes = { "WARRIOR", "PALADIN", "SHAMAN", "MAGE", "DRUID" },
+    sets = { WARRIOR = fixture, PALADIN = broken, SHAMAN = fixture, MAGE = fixture, TEST = fixture } }
+  local settings = {}
+  local Main, _, printed, refreshed = mainOn(content, settings)
+  eq(table.concat(Main.classes(), " "), "WARRIOR SHAMAN MAGE", "on offer")
+  eq(Main.class(), "SHAMAN", "nothing chosen: the Shaman")
+  check(Main.setClass("MAGE"), "the Mage chosen")
+  eq(settings.class, "MAGE", "stored")
+  eq(refreshed.n, 1, "the window refreshed")
+  eq(Main.class(), "MAGE", "read back")
+  for _, bad in ipairs({ "PALADIN", "DRUID", "TEST", "mage", "NOPE", 3 }) do
+    check(not Main.setClass(bad), tostring(bad) .. " refused")
+    eq(settings.class, "MAGE", tostring(bad) .. " leaves the choice")
+  end
+  eq(refreshed.n, 1, "no refresh for a refusal")
+  check(Main.cycleClass(1), "next")
+  eq(Main.class(), "WARRIOR", "next wraps to the first")
+  check(Main.cycleClass(-1), "previous")
+  eq(Main.class(), "MAGE", "previous wraps to the last")
+  Main.cycleClass(-1)
+  eq(Main.class(), "SHAMAN", "previous")
+  -- A stored class that cannot run falls back without being overwritten.
+  for _, stored in ipairs({ "PALADIN", "DRUID", "TEST", "BOGUS" }) do
+    settings.class = stored
+    eq(Main.class(), "SHAMAN", stored .. ": the Shaman")
+    eq(settings.class, stored, stored .. ": kept")
+  end
+  local noShaman = { classes = content.classes, sets = { PALADIN = broken, MAGE = fixture, DRUID = fixture } }
+  local M2 = mainOn(noShaman, { class = "PALADIN" })
+  eq(M2.class(), "MAGE", "no Shaman: the first class that can run")
+  check(M2.cycleClass(1) and M2.class() == "DRUID", "the arrows step from the fallback")
+  -- Names: the key or the locale name, in any case, among those on offer.
+  eq(Main.findClass("  mAgE "), "MAGE", "a key in any case")
+  eq(Main.findClass("Warrior"), "WARRIOR", "a name")
+  check(Main.findClass("paladin") == nil and Main.findClass("") == nil and Main.findClass(nil) == nil,
+    "no class for a name not on offer, or none")
+  Main.chooseClass("warrior")
+  eq(Main.class(), "WARRIOR", "/kk class")
+  eq(printed[#printed], string.format("CLASS_CHOSEN_FMT", "Warrior"), "its message")
+  Main.chooseClass("druid")
+  eq(Main.class(), "WARRIOR", "an unknown name changes nothing")
+  eq(printed[#printed], "CLASS_LIST_FMT", "the list printed")
+
+  -- With a run in progress the choice holds; once it has ended it is free.
+  local world = { status = "running", header = { class = "WARRIOR" } }
+  local M3, _, printed3 = mainOn(content, settings, world)
+  check(M3.runInProgress(), "a run in progress")
+  check(not M3.setClass("MAGE") and not M3.cycleClass(1), "refused")
+  M3.chooseClass("mage")
+  eq(printed3[#printed3], "CLASS_IN_RUN", "the refusal")
+  eq(settings.class, "WARRIOR", "unchanged")
+  for _, status in ipairs({ "won", "lost", "faulted" }) do
+    world.status = status
+    check(not M3.runInProgress(), status .. ": no run in progress")
+    check(M3.setClass("MAGE") and M3.setClass("WARRIOR"), status .. ": the choice is free")
+  end
+end)
+
+test("classes: a run started or restarted plays its class, which becomes the one chosen", function()
+  local settings = { class = "MAGE" }
+  local world = { status = "lost", header = { class = "WARRIOR", keystone = 1 } }
+  local Main, uns = mainOn({ classes = ns.Content.classes, sets = ns.Content.sets }, settings, world)
+  uns.db.profile = ns.Sim.Progress.load(nil)
+  uns.state = {}
+  uns.Api.freshSeed = function() return 5 end
+  uns.Window.show = function() end
+  local started
+  uns.Driver.setWorld = function(w) started = w end
+  uns.Driver.unpause = function() end
+  Main.restart()
+  check(started, "a run started")
+  eq(started.header.class, "WARRIOR", "the restarted run's class")
+  eq(settings.class, "WARRIOR", "now the class chosen")
+  world.status = "won"
+  settings.class = "MAGE"
+  Main.newRun()
+  eq(started.header.class, "MAGE", "a new run plays the class chosen")
+  eq(settings.class, "MAGE", "which stays chosen")
+end)

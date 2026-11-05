@@ -1,0 +1,134 @@
+-- Missing strings: every key the UI asks for is set by a locale file. A
+-- key the locale table lacks shows as the key itself in game, so nothing
+-- else would catch one.
+
+local T = ...
+local Sim, ns, Lint = T.Sim, T.ns, T.Lint
+local test, eq, check = T.test, T.eq, T.check
+
+-- The key families the UI builds at run time: a literal prefix joined to
+-- a class, an id or a status. Each one's keys are listed below.
+local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true }
+local STATUSES = { "running", "paused", "lost", "won", "faulted" }
+
+-- The keys the UI shows for class: its name, placeable and three branch
+-- names, every draft card's name and face, every node's name and face,
+-- every Keep node's name and face, and the run statuses.
+local function classKeys(class, content)
+  local spec = Sim.compile(content)
+  local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
+  if spec.tower.placeable > 0 then keys[#keys + 1] = "PLACE_" .. class end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.hidden == 0 then
+      keys[#keys + 1] = "CARD_" .. card.id
+      keys[#keys + 1] = "CARD_" .. card.id .. "_FACE"
+    end
+  end
+  for i = 1, spec.nodeN do
+    keys[#keys + 1] = "NODE_" .. class .. "_" .. spec.nodes[i].id
+    keys[#keys + 1] = "NODE_" .. class .. "_" .. spec.nodes[i].id .. "_FACE"
+  end
+  for i = 1, spec.keepN do
+    keys[#keys + 1] = "KEEP_" .. spec.keep[i].id
+    keys[#keys + 1] = "KEEP_" .. spec.keep[i].id .. "_FACE"
+  end
+  for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
+  return keys, spec
+end
+
+-- What one source file asks the locale table for: the literal keys it
+-- reads (L.KEY, L["KEY"], a warning key), and the literal prefixes of the
+-- keys it builds. Comments are skipped.
+local function readsOf(src)
+  local code, literals = Lint.strip(src)
+  local keys, prefixes = {}, {}
+  for key in code:gmatch("%f[%w_]L%.([%a_][%w_]*)") do keys[#keys + 1] = key end
+  local at = {}
+  for _, lit in ipairs(literals) do at[lit.pos] = lit end
+  local pos = 1
+  while true do
+    local s, e = code:find("%f[%w_]L%[%s*", pos)
+    if not s then break end
+    local lit = at[e + 1]
+    if lit and src:match("^[\"']" .. lit.text:gsub("%p", "%%%0") .. "[\"']%s*%]", e + 1) then
+      keys[#keys + 1] = lit.text
+    end
+    pos = e + 1
+  end
+  for _, lit in ipairs(literals) do
+    local after = lit.pos + #lit.text + 2
+    if lit.text:match("^%u[%u_]*_$") and src:match("^%s*%.%.", after) then prefixes[#prefixes + 1] = lit.text end
+  end
+  for _, lit in ipairs(literals) do
+    if src:sub(1, lit.pos - 1):match("[%.:]warn%(%s*$") then keys[#keys + 1] = lit.text end
+  end
+  return keys, prefixes
+end
+
+-- The addon's files outside Sim, Content and Locales, from the TOC.
+local function shellFiles()
+  local out = {}
+  for _, rel in ipairs(Lint.addonFiles(T.readFile(T.root .. "/KeystoneKeep/KeystoneKeep.toc"))) do
+    if rel:match("^UI/") or rel:match("^Core/") or rel:match("^Compat/") then out[#out + 1] = rel end
+  end
+  return out
+end
+
+test("strings: every string the UI shows for a class is set by a locale file", function()
+  local set = T.localeKeys()
+  local classes = 0
+  for _, class in ipairs(ns.Content.classes) do
+    local content = ns.Content.sets[class]
+    if content then
+      classes = classes + 1
+      local keys, spec = classKeys(class, content)
+      check(spec.tower.placeable > 0, class .. " has a placeable")
+      local missing = {}
+      for _, key in ipairs(keys) do
+        if not set[key] then missing[#missing + 1] = key end
+      end
+      eq(table.concat(missing, " "), "", class .. ": keys no locale file sets")
+    end
+  end
+  eq(classes, #ns.Content.classes, "every class has a set")
+  for _, key in ipairs({ "ULTIMATE", "RANK_FACE_FMT", "SKIP_FMT", "DRAFT_STARTER", "DRAFT_RARE" }) do
+    check(set[key], key .. " is set")
+  end
+end)
+
+test("strings: no UI, Core or Compat file reads a key that no locale file sets", function()
+  local set = T.localeKeys()
+  local files = shellFiles()
+  check(#files >= 7, "the shell files: " .. #files)
+  local missing, unknown, reads = {}, {}, 0
+  for _, rel in ipairs(files) do
+    local keys, prefixes = readsOf(T.readFile(T.root .. "/KeystoneKeep/" .. rel))
+    reads = reads + #keys
+    for _, key in ipairs(keys) do
+      if not set[key] then missing[#missing + 1] = rel .. ": " .. key end
+    end
+    for _, prefix in ipairs(prefixes) do
+      if not BUILT[prefix] and prefix ~= "SLASH_" then unknown[#unknown + 1] = rel .. ": " .. prefix end
+    end
+  end
+  check(reads > 100, "keys read: " .. reads)
+  eq(table.concat(missing, ", "), "", "keys no locale file sets")
+  eq(table.concat(unknown, ", "), "", "built keys of a family the class check does not list")
+end)
+
+test("strings: the read scan finds each kind of read and skips comments", function()
+  local src = table.concat({
+    'local L = ns.L',
+    'print(L.ONE, ns.L.TWO)',
+    'f(L["THREE"], L[ \'FOUR\' ])',
+    '-- L.NOT_A_READ',
+    'g(L["NODE_" .. class .. "_" .. id], L[key])',
+    'Client.warn("FIVE", path)',
+    'local s = "L.NOT_EITHER"',
+  }, "\n")
+  local keys, prefixes = readsOf(src)
+  table.sort(keys)
+  eq(table.concat(keys, " "), "FIVE FOUR ONE THREE TWO", "the keys read")
+  eq(table.concat(prefixes, " "), "NODE_", "the prefixes built")
+end)

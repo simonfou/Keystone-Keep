@@ -1,9 +1,10 @@
 -- Headless test runner for the simulation. Plain lua-5.1, no dependencies.
 -- Usage: lua-5.1 tests/run.lua   (from any directory)
--- Exit code 0 when every test passes. The core tests are here and in
--- tests/engine/*.lua, the class tests in tests/generic.lua and
--- tests/classes/*.lua; tests/lib.lua holds the shared helpers and the
--- runner, and docs/classes.md lists the KK_* filters.
+-- Exit code 0 when every test passes. The core tests are here, in
+-- tests/engine/*.lua and in tests/ui/*.lua, the class tests in
+-- tests/generic.lua and tests/classes/*.lua; tests/lib.lua holds the
+-- shared helpers and the runner, and docs/classes.md lists the KK_*
+-- filters.
 
 local root = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$")
 if not root then root = "." end
@@ -4686,23 +4687,6 @@ test("classes: a class's locale file sets only its cards', nodes' and branches' 
     .. " CARD_403_NAME CARD_99999 NODE_SHAMAN_17 NODE_SHAMAN_99 NODE_SHAMAN_99_FACE NODE_WARRIOR_1", "the strays")
 end)
 
-test("strings: a card's note shows under its face, and only the class's own cards take one", function()
-  local L = setmetatable({ CARD_7_NOTE = "Racial: Night Elf" }, { __index = function(_, key) return key end })
-  local uns = { L = L }
-  assert(loadfile(root .. "/KeystoneKeep/UI/Panels.lua"))(Loader.ADDON, uns)
-  eq(uns.Panels.cardNote(7), "Racial: Night Elf", "a card with a note")
-  check(uns.Panels.cardNote(8) == nil, "a card without one shows nothing extra")
-  local keys = T.localeKeys()
-  local file = "Locales/enUS_Shaman.lua"
-  local copy = {}
-  for k, v in pairs(keys) do copy[k] = v end
-  local own = Sim.compile(ns.Content.shaman).cards[1].id
-  copy["CARD_" .. own .. "_NOTE"] = { text = "x", file = file }
-  copy.CARD_99999_NOTE = { text = "x", file = file }
-  eq(table.concat(T.strayLocaleKeys("SHAMAN", ns.Content.shaman, copy, file), " "), "CARD_99999_NOTE",
-    "a note on the class's own card is no stray; one on a card it lacks is")
-end)
-
 test("classes: addVisuals adds a set's looks and refuses a key that has one", function()
   -- A fresh load, so the shared tables of this run stay untouched. The
   -- keys lie past every class's id block, so no class look can hold them.
@@ -4733,33 +4717,6 @@ test("classes: addVisuals adds a set's looks and refuses a key that has one", fu
   check(Content.visual[10801] == nil and Content.areaVisual[10002] == nil, "nothing added from a refused call")
   eq(count(Content.visual), kinds + 1, "kinds")
   eq(count(Content.areaVisual), areas + 1, "areas")
-end)
-
--- UI/Main.lua on a stub addon table: the class list it offers.
-local function mainOn(content)
-  local uns = {
-    Content = content, Sim = ns.Sim, events = {}, dispatch = function() end,
-    Api = { registerEvents = function() end },
-  }
-  assert(loadfile(root .. "/KeystoneKeep/UI/Main.lua"))(Loader.ADDON, uns)
-  return uns.Main
-end
-
-test("classes: the game offers only the classes whose set compiles", function()
-  local broken = deepCopy(ns.Content.fixture)
-  broken.tower.abilities = { 99 }
-  local Main = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN", "MAGE" },
-    sets = { PALADIN = broken, MAGE = ns.Content.fixture } })
-  eq(table.concat(Main.classes(), " "), "MAGE", "no set, or a set that fails to compile, is left out")
-  eq(Main.class(), "MAGE", "the first class that can run")
-  check(Main.spec("WARRIOR") == nil and Main.spec("PALADIN") == nil, "no spec for either")
-  Main = mainOn({ classes = ns.Content.classes, sets = ns.Content.sets })
-  local live = {}
-  for _, class in ipairs(ns.Content.classes) do
-    if ns.Content.sets[class] then live[#live + 1] = class end
-  end
-  eq(table.concat(Main.classes(), " "), table.concat(live, " "), "the classes with a set, in class order")
-  eq(Main.class(), "SHAMAN", "the Shaman while it can run")
 end)
 
 ---------------------------------------------------------------------------
@@ -6752,73 +6709,6 @@ local function closedOverState()
   return rows
 end
 
--- The board on a minimal client: frames, and textures that record whether
--- they show and where they were put.
-local function boardOnMockClient(visual)
-  local textures = {}
-  local function texture()
-    local t = { shown = true }
-    function t.Show(self) self.shown = true end
-    function t.Hide(self) self.shown = false end
-    function t.IsShown(self) return self.shown end
-    function t.SetPoint(self, _, _, _, x, y) self.placed = true end
-    local noop = function() end
-    t.SetSnapToPixelGrid, t.SetTexelSnappingBias, t.SetColorTexture, t.SetDrawLayer = noop, noop, noop, noop
-    t.SetSize, t.SetAlpha, t.SetAllPoints = noop, noop, noop
-    textures[#textures + 1] = t
-    return t
-  end
-  local function frame()
-    local noop = function() end
-    return { SetClipsChildren = noop, SetAllPoints = noop, CreateTexture = function() return texture() end,
-      GetWidth = function() return 500 end }
-  end
-  local chunk = assert(loadfile(root .. "/KeystoneKeep/UI/Board.lua"))
-  setfenv(chunk, setmetatable({ CreateFrame = function() return frame() end }, { __index = _G }))
-  local uns = { Content = { visual = visual } }
-  chunk(Loader.ADDON, uns)
-  uns.Board.create(frame())
-  -- Textures drawn for entities: placed, and showing.
-  local function drawn()
-    local n = 0
-    for _, t in ipairs(textures) do
-      if t.placed and t.shown then n = n + 1 end
-    end
-    return n
-  end
-  return uns.Board, drawn
-end
-
-test("board: a kind whose look is hidden is not drawn", function()
-  local w = fxRun("FXTOTEM")
-  for _ = 1, 60 do Sim.step(w) end
-  local ent, totemKind, live, totems = w.ent, 0, 0, 0
-  for i = 1, ent.count do
-    if ent.alive[i] then
-      live = live + 1
-      if ent.role[i] == D.ROLE_WARD and ent.elem[i] > 0 then
-        if totemKind == 0 then totemKind = ent.kind[i] end
-        if ent.kind[i] == totemKind then totems = totems + 1 end
-      end
-    end
-  end
-  check(totems > 0 and live > totems, "a totem among other entities")
-  local visual = {}
-  local Board, drawn = boardOnMockClient(visual)
-  Board.render(w, 1)
-  eq(drawn(), live, "every live entity drawn")
-  visual[totemKind] = { r = 1, g = 2, b = 3, size = 2, hidden = true }
-  Board.render(w, 1)
-  eq(drawn(), live - totems, "the hidden kind no longer drawn")
-  -- A fresh board never draws it.
-  local Fresh, drawnFresh = boardOnMockClient(visual)
-  Fresh.render(w, 1)
-  eq(drawnFresh(), live - totems, "a fresh board skips it")
-  visual[totemKind] = nil
-  Board.render(w, 1)
-  eq(drawn(), live, "shown again with its look back")
-end)
-
 test("no module-level state: runs leave every closed-over value unchanged", function()
   local before = closedOverState()
   check(#before > 20, "upvalues found: " .. #before)
@@ -6845,5 +6735,6 @@ end)
 -- Runner
 
 T.loadEngineTests()
+T.loadUiTests()
 T.loadClassTests()
 os.exit(T.run() and 0 or 1)

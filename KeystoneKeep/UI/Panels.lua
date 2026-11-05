@@ -11,6 +11,7 @@ ns.Panels = Panels
 local min, max = math.min, math.max
 
 local W, H = 280, 320
+local CLASS_W = 120
 local MIN_SCALE = 0.7
 local ICON = 26
 local ROW = 32
@@ -33,7 +34,9 @@ local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
 
+-- The panels by name: setup, tree, keep and draft.
 local frames = {}
+Panels.frames = frames
 local shown
 local tipOwner
 
@@ -107,8 +110,20 @@ local function buildSetup(parent)
 	local p = panel(parent, "setup")
 	p.title = label(p, "GameFontNormalLarge")
 	p.title:SetPoint("TOP", p, "TOP", 0, -14)
+	-- The class line keeps one width, so its arrows stay put as names change.
 	p.class = label(p, "GameFontNormal")
 	p.class:SetPoint("TOP", p.title, "BOTTOM", 0, -4)
+	p.class:SetWidth(CLASS_W)
+	p.prevClass = button(p, 26, function()
+		ns.Main.cycleClass(-1)
+	end)
+	p.prevClass:SetText("<")
+	p.prevClass:SetPoint("RIGHT", p.class, "LEFT", -10, 0)
+	p.nextClass = button(p, 26, function()
+		ns.Main.cycleClass(1)
+	end)
+	p.nextClass:SetText(">")
+	p.nextClass:SetPoint("LEFT", p.class, "RIGHT", 10, 0)
 
 	p.level = label(p, "GameFontHighlightLarge")
 	p.level:SetPoint("TOP", p.class, "BOTTOM", 0, -14)
@@ -168,6 +183,14 @@ local function refreshSetup(p)
 		p.back:Show()
 	else
 		p.back:Hide()
+	end
+	-- A run in progress keeps its class, so no other is offered meanwhile.
+	if spec and profile and not Main.runInProgress() and #Main.classes() > 1 then
+		p.prevClass:Show()
+		p.nextClass:Show()
+	else
+		p.prevClass:Hide()
+		p.nextClass:Hide()
 	end
 	if not spec or not profile then
 		p.class:SetText("")

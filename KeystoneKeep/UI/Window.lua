@@ -239,7 +239,7 @@ local function buildOverlay()
 	overlayHint:SetPoint("TOP", overlayTitle, "BOTTOM", 0, -6)
 	overlayHint:SetWidth(240)
 
-	for i = 1, 3 do
+	for i = 1, 4 do
 		local b = makeButton(overlay, 130)
 		-- The buttons follow the hint, however many lines it wraps to.
 		if i == 1 then
@@ -279,6 +279,10 @@ end
 
 local function nextLevel()
 	ns.Main.nextLevel()
+end
+
+local function abandon()
+	ns.Main.abandon()
 end
 
 local function showMainMenu()
@@ -429,6 +433,7 @@ function Window.refresh()
 		setButton(1, L.RESTART, restart)
 		setButton(2, L.MAIN_MENU, showMainMenu)
 		setButton(3, nil)
+		setButton(4, nil)
 		showMenu(L.FAULTED, L.FAULT_HINT)
 	elseif world.status ~= "running" then
 		if ns.Main.canAdvance(world) then
@@ -439,11 +444,13 @@ function Window.refresh()
 			setButton(2, L.TALENTS, showTree)
 		end
 		setButton(3, L.MAIN_MENU, showMainMenu)
+		setButton(4, nil)
 		showMenu(world.status == "won" and L.VICTORY or L.DEFEAT, ns.Main.endHint(world))
 	elseif Driver.pauses.user then
 		setButton(1, L.RESUME, resume, not inCombat)
 		setButton(2, L.RESTART, restart)
 		setButton(3, L.MAIN_MENU, showMainMenu)
+		setButton(4, L.ABANDON, abandon)
 		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)
 	elseif world.draft.open == 1 then
 		showPanel("draft")

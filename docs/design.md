@@ -51,10 +51,11 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   SavedVariables, so a run survives landing, `/reload` and logout, and can
   resume on the next flight or while fishing.
 - **Resume is always the player's action**: a paused run never resumes on
-  its own. A paused run opens on a pause menu: Resume, Restart, Main menu.
-  No client event reports that the game window lost focus. Besides combat,
-  the run pauses on landing, while the window is hidden or the game menu is
-  open, on a loading screen, a group invite, a ready check, AFK and death.
+  its own. A paused run opens on a pause menu: Resume, Restart, Main menu,
+  Abandon run. No client event reports that the game window lost focus.
+  Besides combat, the run pauses on landing, while the window is hidden or
+  the game menu is open, on a loading screen, a group invite, a ready
+  check, AFK and death.
 - **One run per account**: progression and the run in progress are
   account-wide, so a paused run resumes on any character of the account.
   Starting a new run abandons the current one, recorded as a loss at its
@@ -76,7 +77,10 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 ## 4. Gameplay
 
 - **Class chosen at run start**: one of the nine classes of the client
-  (Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid).
+  (Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid),
+  picked with arrows on the setup screen; the last one chosen is
+  remembered. A run in progress keeps its class until it ends or is
+  abandoned.
   The class sets the tower's archetype, base attack, card pool, interrupt,
   placeable and ultimates. Each class has three build families, one per
   classic talent tree (section 7).

@@ -215,3 +215,13 @@ inside the addon.
   every ability, exact restores, zero allocation and tick time at 500
   enemies, the skip gate as a win rate over 24 seeds, the tree; each
   class's content hash is pinned.
+- A class picker on the setup screen: arrows step through the classes
+  on offer and wrap around, the last class chosen is remembered across a
+  reload, and the keystone level, points, ultimate and tree follow the
+  choice. A run in progress keeps its own class; the pause menu can
+  abandon it. Test command `/kk class <name>`, by class key or name.
+- Headless UI tests on a mock client: every class picked, played with
+  its drafts, placeable and ultimate, and abandoned through the window
+  with no frame or texture left behind; every string the UI shows checked
+  against the locale files; a look for every kind a class can put on the
+  board.

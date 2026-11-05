@@ -36,6 +36,10 @@ function ns.initDB(saved)
 	if type(db.settings) ~= "table" then
 		db.settings = {}
 	end
+	-- The class last chosen; read against the content, which may lack it.
+	if type(db.settings.class) ~= "string" then
+		db.settings.class = nil
+	end
 	if type(db.window) ~= "table" then
 		db.window = nil
 	end
@@ -152,6 +156,8 @@ function ns.onSlash(msg)
 		ns.Main.grant(smallInt(arg))
 	elseif cmd == "unlock" and smallInt(arg) then
 		ns.Main.unlock(smallInt(arg))
+	elseif cmd == "class" then
+		ns.Main.chooseClass(arg)
 	else
 		ns.Api.print(ns.L.SLASH_USAGE)
 	end

@@ -7,7 +7,7 @@ local Main = {}
 ns.Main = Main
 
 local MAX_STACK = 2000
-local CLASS = "SHAMAN"
+local DEFAULT_CLASS = "SHAMAN"
 
 Main.unranked = false
 Main.restoreFailed = false
@@ -45,13 +45,103 @@ function Main.classes()
 	return out
 end
 
--- The class the next run plays: the Shaman while it can, otherwise the
--- first class that can.
-function Main.class()
-	if Main.spec(CLASS) then
-		return CLASS
+-- Whether a run can play class: Content.classes lists it and its set
+-- compiles.
+local function offered(class)
+	local classes = ns.Content and ns.Content.classes or {}
+	for i = 1, #classes do
+		if classes[i] == class then
+			return Main.spec(class) ~= nil
+		end
 	end
-	return Main.classes()[1] or CLASS
+	return false
+end
+
+-- The class the next run plays: the one last chosen while a run can play
+-- it, otherwise the Shaman while it can run, otherwise the first class
+-- that can.
+function Main.class()
+	local settings = ns.db and ns.db.settings
+	local chosen = settings and settings.class
+	if type(chosen) == "string" and offered(chosen) then
+		return chosen
+	end
+	if offered(DEFAULT_CLASS) then
+		return DEFAULT_CLASS
+	end
+	return Main.classes()[1] or DEFAULT_CLASS
+end
+
+-- Whether a run is being played: one that has ended or stopped on an
+-- error is not.
+function Main.runInProgress()
+	local world = ns.Driver and ns.Driver.getWorld()
+	return world ~= nil and world.status == "running"
+end
+
+-- Chooses the class the next run plays. Refused for a class no run can
+-- play, and while a run is in progress: that run keeps its own class.
+function Main.setClass(class)
+	if Main.runInProgress() or not offered(class) or not ns.db then
+		return false
+	end
+	ns.db.settings.class = class
+	if ns.Window then
+		ns.Window.refresh()
+	end
+	return true
+end
+
+-- Steps the chosen class through Main.classes() by step, wrapping around.
+function Main.cycleClass(step)
+	local list = Main.classes()
+	local n = #list
+	if n == 0 then
+		return false
+	end
+	local current, at = Main.class(), 1
+	for i = 1, n do
+		if list[i] == current then
+			at = i
+		end
+	end
+	return Main.setClass(list[(at - 1 + step) % n + 1])
+end
+
+-- The class a name stands for, its key or its name in any case, among
+-- the classes a run can play; nil for none.
+function Main.findClass(name)
+	local L = ns.L
+	name = string.lower(string.match(name or "", "^%s*(.-)%s*$"))
+	if name == "" then
+		return nil
+	end
+	local list = Main.classes()
+	for i = 1, #list do
+		local class = list[i]
+		if string.lower(class) == name or string.lower(L["CLASS_" .. class]) == name then
+			return class
+		end
+	end
+	return nil
+end
+
+-- The test command: the class named plays the next runs.
+function Main.chooseClass(name)
+	local L = ns.L
+	local class = Main.findClass(name)
+	if not class then
+		local names = {}
+		local list = Main.classes()
+		for i = 1, #list do
+			names[i] = L["CLASS_" .. list[i]]
+		end
+		ns.Api.print(string.format(L.CLASS_LIST_FMT, table.concat(names, ", ")))
+	elseif Main.runInProgress() then
+		ns.Api.print(L.CLASS_IN_RUN)
+	elseif Main.setClass(class) then
+		ns.Api.print(string.format(L.CLASS_CHOSEN_FMT, L["CLASS_" .. class]))
+	end
 end
 
 -- The class's compiled content, or nil when it does not compile.
@@ -70,12 +160,13 @@ function Main.spec(class)
 	return spec or nil
 end
 
--- The profile, fitted to each class's content once per profile loaded.
+-- The profile, fitted to the class's content once per profile loaded;
+-- class defaults to Main.class().
 local repaired = {}
 
-function Main.profile()
+function Main.profile(class)
 	local p = ns.db and ns.db.profile
-	local class = Main.class()
+	class = class or Main.class()
 	if p and repaired[class] ~= p then
 		repaired[class] = p
 		local spec = Main.spec(class)
@@ -98,7 +189,7 @@ end
 -- chosen, within the levels the class has unlocked.
 function Main.level(class)
 	class = class or Main.class()
-	local profile = Main.profile()
+	local profile = Main.profile(class)
 	if not profile then
 		return 1
 	end
@@ -112,7 +203,7 @@ end
 
 function Main.setLevel(level, class)
 	class = class or Main.class()
-	local profile = Main.profile()
+	local profile = Main.profile(class)
 	if not profile then
 		return
 	end
@@ -124,7 +215,7 @@ function Main.setLevel(level, class)
 end
 
 local function headerFor(class, level)
-	local spec, profile = Main.spec(class), Main.profile()
+	local spec, profile = Main.spec(class), Main.profile(class)
 	if not spec or not profile then
 		return nil
 	end
@@ -156,6 +247,7 @@ local function startRun(header)
 	Main.runUnlocked = 0
 	saveRunPoints()
 	ns.db.fault = nil
+	ns.db.settings.class = header.class
 	ns.Window.mainMenu = false
 	ns.Window.screen = nil
 	ns.Driver.setWorld(world)
@@ -181,9 +273,26 @@ function Main.restart()
 	startRun(headerFor(header.class, header.keystone))
 end
 
+-- Drops the run in progress. Its milestones were claimed as it reached
+-- them, so it leaves nothing else behind.
+function Main.abandon()
+	if not Main.runInProgress() then
+		return
+	end
+	Main.unranked = false
+	Main.runPaid = 0
+	Main.runUnlocked = 0
+	ns.db.runPoints = nil
+	ns.db.run = nil
+	ns.db.fault = nil
+	ns.Window.mainMenu = false
+	ns.Window.screen = nil
+	ns.Driver.setWorld(nil)
+end
+
 -- Whether the ended run's win opened the next level.
 function Main.canAdvance(world)
-	local profile = Main.profile()
+	local profile = Main.profile(world.header.class)
 	if world.status ~= "won" or not profile or not Main.spec(world.header.class) then
 		return false
 	end
@@ -203,8 +312,8 @@ end
 -- Claims the milestones the run has reached. Called when its wave, draft
 -- or status changes; a claim pays once per class and level.
 function Main.onProgress(world)
-	local profile = Main.profile()
 	local h = world.header
+	local profile = Main.profile(h.class)
 	if not profile or world.status == "faulted" or not Main.spec(h.class) then
 		return
 	end
@@ -307,6 +416,11 @@ local function restoreRun()
 	local points = ns.db.runPoints
 	if points then
 		Main.runPaid, Main.runUnlocked = points.paid, points.unlocked
+	end
+	-- The run plays the class its snapshot names, whatever was chosen
+	-- since; the panels follow it while it is in progress.
+	if offered(world.header.class) then
+		ns.db.settings.class = world.header.class
 	end
 	-- A restored run is always paused: resuming is the player's action.
 	ns.Driver.pause("user")

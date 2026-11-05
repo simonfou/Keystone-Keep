@@ -35,7 +35,8 @@ The design brief is in [docs/design.md](docs/design.md).
     game's API.
   - `Sim/`, `Content/`: the simulation, pure Lua 5.1 with no game API.
   - `Locales/`, `UI/`: strings and presentation.
-- `tests/`: headless tests for the simulation and every class.
+- `tests/`: headless tests for the simulation, every class and the UI
+  (on a mock client).
 - `tools/`: development scripts.
 
 ## Tests
