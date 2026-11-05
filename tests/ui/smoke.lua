@@ -220,3 +220,160 @@ test("ui: the class chosen survives a reload; a resumed run keeps its own class"
     noProblems(d, tostring(stored))
   end
 end, nil, 1)
+
+-- What the setup panel, the tree and The Keep show for the class chosen.
+local function panelLines(c, ns)
+  local frames = ns.Panels.frames
+  local setup, tree, keep = frames.setup, frames.tree, frames.keep
+  local out = {
+    class = setup.class:GetText(), level = setup.level:GetText(), best = setup.best:GetText(),
+    ult = setup.ult:GetText(), points = setup.points:GetText(), keep = setup.keep:GetText(),
+    up = setup.up.enabled, down = setup.down.enabled,
+  }
+  c.click(setup.tree)
+  out.treePoints = tree.points:GetText()
+  out.heads = table.concat({ tree.heads[1]:GetText(), tree.heads[2]:GetText(), tree.heads[3]:GetText() }, " ")
+  c.click(tree.back)
+  c.click(setup.keepButton)
+  out.keepCap = keep.points:GetText()
+  c.click(keep.back)
+  return out
+end
+
+-- The lines class should show at level, read from its own progress.
+local function expectedLines(ns, class, level)
+  local L, P = ns.L, ns.Sim.Progress
+  local spec, profile = ns.Main.spec(class), ns.db.profile
+  local c = P.class(profile, class)
+  local h = P.header(spec, profile, class, level, 1)
+  local earned, spent = P.points(spec, profile, class)
+  local kEarned, kSpent, top = P.keepPoints(spec, profile)
+  local ppl = spec.pointsPerLevel
+  return {
+    class = L["CLASS_" .. class], level = L.LEVEL_FMT:format(level),
+    best = c.best > 0 and L.BEST_FMT:format(c.best) or L.NO_BEST,
+    ult = h.ult > 0 and L.ULTIMATE_FMT:format(L["NODE_" .. class .. "_" .. h.ult]) or L.NO_ULTIMATE,
+    points = L.CLASS_POINTS_FMT:format(earned - spent, ppl * level),
+    keep = L.KEEP_POINTS_FMT:format(kEarned - kSpent),
+    up = level < c.unlocked, down = level > 1,
+    treePoints = L.TREE_POINTS_FMT:format(earned - spent, level, ppl * level),
+    heads = table.concat({ L["BRANCH_" .. class .. "_1"], L["BRANCH_" .. class .. "_2"],
+      L["BRANCH_" .. class .. "_3"] }, " "),
+    keepCap = L.KEEP_CAP_FMT:format(kEarned - kSpent, ppl * math.max(top, level)),
+  }
+end
+
+test("ui: a class switch shows the class's level, best win, ultimate, points, branches and Keep cap", function()
+  local c, ns = session()
+  c.slash("/kk")
+  local Main, P = ns.Main, ns.Sim.Progress
+  local setup, tree = ns.Panels.frames.setup, ns.Panels.frames.tree
+  -- The Mage at +2 of three levels open, with a best win, points and its
+  -- ultimate; the Shaman as a new profile has it.
+  c.slash("/kk class mage")
+  c.slash("/kk unlock 3")
+  c.slash("/kk grant 4")
+  P.class(ns.db.profile, "MAGE").best = 2
+  c.click(setup.up)
+  local ult = treeNodes(Main.spec(), 1)
+  c.click(setup.tree)
+  c.click(tree.nodes[ult])
+  c.click(tree.back)
+  local mage = expectedLines(ns, "MAGE", 2)
+  local shaman = expectedLines(ns, "SHAMAN", 1)
+  for key, line in pairs(mage) do
+    check(line ~= shaman[key] or key == "keep", key .. ": the two classes read apart")
+  end
+  check(mage.up and mage.down, "the Mage between its first and last level")
+  check(table.concat(Main.classes(), " "):find("SHAMAN MAGE", 1, true), "the Shaman just before the Mage")
+  for round = 1, 2 do
+    for key, line in pairs(panelLines(c, ns)) do eq(line, mage[key], round .. ": the Mage's " .. key) end
+    c.click(setup.prevClass)
+    eq(Main.class(), "SHAMAN", round .. ": the previous class")
+    for key, line in pairs(panelLines(c, ns)) do eq(line, shaman[key], round .. ": the Shaman's " .. key) end
+    c.click(setup.nextClass)
+    eq(Main.class(), "MAGE", round .. ": the next class")
+  end
+  noProblems(c, "the switch")
+end)
+
+test("ui: each arrow steps one class its own way through the classes on offer and wraps at both ends", function()
+  local c, ns = session()
+  c.slash("/kk")
+  local L, Main, setup = ns.L, ns.Main, ns.Panels.frames.setup
+  local classes = Main.classes()
+  local n = #classes
+  eq(classes[1] .. " " .. classes[n], "WARRIOR DRUID", "the ends")
+  for i = 1, n do
+    local nextOne, prevOne = classes[i % n + 1], classes[(i - 2) % n + 1]
+    c.slash("/kk class " .. classes[i])
+    c.click(setup.nextClass)
+    eq(Main.class(), nextOne, classes[i] .. ": next")
+    eq(setup.class:GetText(), L["CLASS_" .. nextOne], classes[i] .. ": the next class's line")
+    c.click(setup.prevClass)
+    eq(Main.class(), classes[i], classes[i] .. ": next then previous")
+    c.click(setup.prevClass)
+    eq(Main.class(), prevOne, classes[i] .. ": previous")
+    eq(setup.class:GetText(), L["CLASS_" .. prevOne], classes[i] .. ": the previous class's line")
+  end
+  noProblems(c, "the arrows")
+end)
+
+-- Starts a run of class, takes the first draft, pauses and resumes it, so
+-- the pause menu has filled every overlay button.
+local function pausedAndResumed(c, ns, class)
+  c.slash("/kk class " .. class)
+  c.click(ns.Panels.frames.setup.start)
+  c.click(ns.Panels.frames.draft.offers[1])
+  for _ = 1, 10 do c.frame(STEP) end
+  c.click(c.button(ns.L.PAUSE))
+  eq(#c.buttons(ns.L.ABANDON), 1, class .. ": the pause menu offers Abandon run")
+  c.click(c.button(ns.L.RESUME))
+  return ns.Driver.getWorld()
+end
+
+test("ui: no Abandon run on the end or fault screen; another class chosen after the end drops the run", function()
+  local c, ns = session()
+  c.slash("/kk")
+  local L, Main, Driver = ns.L, ns.Main, ns.Driver
+  local setup, tree = ns.Panels.frames.setup, ns.Panels.frames.tree
+  check(L.SLASH_USAGE:find("/kk class <name>", 1, true) ~= nil, "the usage line lists /kk class")
+
+  local world = pausedAndResumed(c, ns, "MAGE")
+  world.status = "lost"
+  ns.Window.refresh()
+  eq(#c.buttons(L.ABANDON), 0, "no Abandon run on the end screen")
+  eq(#c.buttons(L.RESTART) + #c.buttons(L.TALENTS) + #c.buttons(L.MAIN_MENU), 3, "Restart, Talents, Main menu")
+  c.click(c.button(L.TALENTS))
+  eq(tree.heads[1]:GetText(), L.BRANCH_MAGE_1, "the end screen's tree is the run's class")
+  c.click(tree.back)
+  check(setup.prevClass:IsShown() and setup.back:IsShown(), "the arrows, and Back to the end screen")
+  -- The run's own class keeps its end screen.
+  c.slash("/kk class mage")
+  check(Driver.getWorld() == world, "the same class keeps the ended run")
+  c.click(setup.back)
+  eq(#c.buttons(L.RESTART), 1, "back on the end screen")
+  c.click(c.button(L.MAIN_MENU))
+  -- Another class: the ended run goes, and with it the end screen.
+  c.click(setup.nextClass)
+  eq(Main.class(), "WARLOCK", "the class after the Mage")
+  check(Driver.getWorld() == nil, "the ended run dropped")
+  eq(ns.Panels.current(), "setup", "still on the setup panel")
+  check(not setup.back:IsShown(), "no Back to an end screen")
+  c.click(setup.tree)
+  eq(tree.heads[1]:GetText(), L.BRANCH_WARLOCK_1, "the tree follows the class chosen")
+  c.click(tree.back)
+
+  world = pausedAndResumed(c, ns, "DRUID")
+  Driver.markFaulted("probe", world.tick)
+  eq(world.status, "faulted", "the run faulted")
+  eq(#c.buttons(L.ABANDON), 0, "no Abandon run on the fault screen")
+  eq(#c.buttons(L.RESTART) + #c.buttons(L.MAIN_MENU), 2, "Restart, Main menu")
+  c.click(c.button(L.MAIN_MENU))
+  c.slash("/kk class warrior")
+  eq(Main.class(), "WARRIOR", "another class after a fault")
+  check(Driver.getWorld() == nil, "the faulted run dropped")
+  c.fire("PLAYER_LOGOUT")
+  check(c.env.KeystoneKeepDB.run == nil and c.env.KeystoneKeepDB.fault == nil, "nothing of it saved")
+  eq(table.concat(c.missing, " "), "", "locale keys read and set nowhere")
+end)

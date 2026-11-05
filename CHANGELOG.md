@@ -14,8 +14,8 @@ inside the addon.
 - Account-wide saved data with a schema version.
 - Game window: movable and resizable, drawn below Blizzard's panels, never
   takes keyboard focus; hides and pauses in combat and comes back paused.
-- Pause menu (Resume, Restart, Main menu); a paused run never resumes on its
-  own.
+- Pause menu (Resume, Restart, Main menu, Abandon run); a paused run never
+  resumes on its own.
 - Fixed-tick driver at 20 ticks per second with capped catch-up; a Lua error
   during a tick stops the run and keeps its last good state.
 - Board drawn from pooled textures, interpolated between ticks.
@@ -218,8 +218,9 @@ inside the addon.
 - A class picker on the setup screen: arrows step through the classes
   on offer and wrap around, the last class chosen is remembered across a
   reload, and the keystone level, points, ultimate and tree follow the
-  choice. A run in progress keeps its own class; the pause menu can
-  abandon it. Test command `/kk class <name>`, by class key or name.
+  choice. A run in progress keeps its own class; choosing another class
+  after a run has ended drops its end screen. Test command
+  `/kk class <name>`, by class key or name.
 - Headless UI tests on a mock client: every class picked, played with
   its drafts, placeable and ultimate, and abandoned through the window
   with no frame or texture left behind; every string the UI shows checked

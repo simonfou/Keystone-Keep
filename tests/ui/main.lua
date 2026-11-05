@@ -10,12 +10,14 @@ local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
 local function mainOn(content, settings, world)
   local L = setmetatable({}, { __index = function(_, key) return key end })
   for _, class in ipairs(content.classes or {}) do L["CLASS_" .. class] = class:sub(1, 1) .. class:sub(2):lower() end
+  -- One name unlike its key, so a name is told from a key.
+  if rawget(L, "CLASS_MAGE") then L.CLASS_MAGE = "Arcanist" end
   local printed, refreshed = {}, { n = 0 }
   local uns = {
     Content = content, Sim = ns.Sim, events = {}, dispatch = function() end, L = L,
     db = settings and { settings = settings } or nil,
     Api = { registerEvents = function() end, print = function(msg) printed[#printed + 1] = msg end },
-    Driver = { getWorld = function() return world end },
+    Driver = { getWorld = function() return world end, setWorld = function(w) world = w end },
     Window = { refresh = function() refreshed.n = refreshed.n + 1 end },
   }
   assert(loadfile(T.root .. "/KeystoneKeep/UI/Main.lua"))(Loader.ADDON, uns)
@@ -77,6 +79,11 @@ test("classes: the class chosen is kept while it can run; the arrows wrap; a run
   -- Names: the key or the locale name, in any case, among those on offer.
   eq(Main.findClass("  mAgE "), "MAGE", "a key in any case")
   eq(Main.findClass("Warrior"), "WARRIOR", "a name")
+  eq(Main.findClass("ARCANIST"), "MAGE", "a name unlike its key, in any case")
+  eq(Main.findClass("mage"), "MAGE", "and its key")
+  Main.chooseClass("arcanist")
+  eq(Main.class(), "MAGE", "/kk class by a name unlike the key")
+  eq(printed[#printed], string.format("CLASS_CHOSEN_FMT", "Arcanist"), "its message names the class")
   check(Main.findClass("paladin") == nil and Main.findClass("") == nil and Main.findClass(nil) == nil,
     "no class for a name not on offer, or none")
   Main.chooseClass("warrior")
@@ -95,9 +102,17 @@ test("classes: the class chosen is kept while it can run; the arrows wrap; a run
   eq(printed3[#printed3], "CLASS_IN_RUN", "the refusal")
   eq(settings.class, "WARRIOR", "unchanged")
   for _, status in ipairs({ "won", "lost", "faulted" }) do
-    world.status = status
-    check(not M3.runInProgress(), status .. ": no run in progress")
-    check(M3.setClass("MAGE") and M3.setClass("WARRIOR"), status .. ": the choice is free")
+    world = { status = status, header = { class = "WARRIOR" } }
+    local M4, uns4 = mainOn(content, settings, world)
+    uns4.db.run, uns4.db.fault, uns4.db.runPoints = "snapshot", {}, {}
+    check(not M4.runInProgress(), status .. ": no run in progress")
+    check(M4.setClass("WARRIOR"), status .. ": the run's own class")
+    check(uns4.Driver.getWorld() == world, status .. ": keeps the ended run")
+    check(M4.setClass("MAGE"), status .. ": the choice is free")
+    check(uns4.Driver.getWorld() == nil, status .. ": another class drops the ended run")
+    check(uns4.db.run == nil and uns4.db.fault == nil and uns4.db.runPoints == nil, status .. ": and its saved data")
+    eq(settings.class, "MAGE", status .. ": chosen")
+    settings.class = "WARRIOR"
   end
 end)
 

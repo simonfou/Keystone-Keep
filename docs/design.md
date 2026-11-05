@@ -80,7 +80,7 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   (Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid),
   picked with arrows on the setup screen; the last one chosen is
   remembered. A run in progress keeps its class until it ends or is
-  abandoned.
+  abandoned; choosing another class after it ends drops its end screen.
   The class sets the tower's archetype, base attack, card pool, interrupt,
   placeable and ultimates. Each class has three build families, one per
   classic talent tree (section 7).

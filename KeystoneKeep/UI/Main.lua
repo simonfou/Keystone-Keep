@@ -79,13 +79,33 @@ function Main.runInProgress()
 	return world ~= nil and world.status == "running"
 end
 
+-- Drops the world and what its run left in the saved data. The run's
+-- milestones were claimed as it reached them, so nothing else goes.
+local function dropRun()
+	Main.unranked = false
+	Main.runPaid = 0
+	Main.runUnlocked = 0
+	ns.db.runPoints = nil
+	ns.db.run = nil
+	ns.db.fault = nil
+	ns.Window.mainMenu = false
+	ns.Window.screen = nil
+	ns.Driver.setWorld(nil)
+end
+
 -- Chooses the class the next run plays. Refused for a class no run can
 -- play, and while a run is in progress: that run keeps its own class.
+-- A run of another class that has ended goes with its end screen, so
+-- every screen left reads the class chosen.
 function Main.setClass(class)
 	if Main.runInProgress() or not offered(class) or not ns.db then
 		return false
 	end
 	ns.db.settings.class = class
+	local world = ns.Driver and ns.Driver.getWorld()
+	if world and world.header.class ~= class then
+		dropRun()
+	end
 	if ns.Window then
 		ns.Window.refresh()
 	end
@@ -273,21 +293,12 @@ function Main.restart()
 	startRun(headerFor(header.class, header.keystone))
 end
 
--- Drops the run in progress. Its milestones were claimed as it reached
--- them, so it leaves nothing else behind.
+-- Drops the run in progress.
 function Main.abandon()
 	if not Main.runInProgress() then
 		return
 	end
-	Main.unranked = false
-	Main.runPaid = 0
-	Main.runUnlocked = 0
-	ns.db.runPoints = nil
-	ns.db.run = nil
-	ns.db.fault = nil
-	ns.Window.mainMenu = false
-	ns.Window.screen = nil
-	ns.Driver.setWorld(nil)
+	dropRun()
 end
 
 -- Whether the ended run's win opened the next level.
