@@ -31,6 +31,20 @@ local GOLDEN_STATUS = "won"
 -- Shaman's or the shared content.
 local SHAMAN_CONTENT_HASH = 3776883002060309
 
+-- Every class's content hash, by class key. Update a class's only with a
+-- deliberate change to that class's or the shared content.
+local CLASS_CONTENT_HASH = {
+  WARRIOR = 4312092013609534,
+  PALADIN = 1320407970198543,
+  HUNTER = 898768397476575,
+  ROGUE = 194051840844441,
+  PRIEST = 1111947474219402,
+  SHAMAN = SHAMAN_CONTENT_HASH,
+  MAGE = 2717721065748119,
+  WARLOCK = 1836150714706426,
+  DRUID = 1988524457707093,
+}
+
 local GOLDEN_INPUTS = {
   { 5, "test", 3, 4 },
   { 120, "test", -7, nil },
@@ -3982,6 +3996,21 @@ test("content: the shared rules, roster, waves, neutral cards and buff", functio
   eq(fp({ a, b }), before, "inputs unchanged")
   eq(fp(shared.join({}, {})), fp({}), "two empty lists")
   eq(fp(shared.join({ 7 }, {})), fp({ 7 }), "an empty second list")
+end)
+
+test("content: every class's content hash is pinned", function()
+  local Content = ns.Content
+  local listed = {}
+  for _, class in ipairs(Content.classes) do
+    listed[class] = true
+    local set = Content.sets[class]
+    check(set, class .. " has a set")
+    check(CLASS_CONTENT_HASH[class], class .. " has a pinned content hash")
+    eq(Sim.contentHash(set), CLASS_CONTENT_HASH[class], class .. "'s content hash")
+  end
+  for _, class in ipairs(sortedKeysAny(CLASS_CONTENT_HASH)) do
+    check(listed[class], class .. " is pinned but not a listed class")
+  end
 end)
 
 -- The Shaman, tough: a tower that does not fall and enemies with ten times
