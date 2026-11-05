@@ -5422,7 +5422,7 @@ test("balance: the boss-alone margin is the real tower's health over the health 
   eq(measure(50, 0), nil, "the tower fell")
 end)
 
-test("balance: with its ultimate node, a boss-alone run owns the node's rows and fires the ultimate at the tower", function()
+test("balance: with its ultimate node, a boss-alone run owns the node's rows; fired at the tower, it waits for the boss", function()
   local Balance = T.Balance
   local war = ns.Content.sets.WARRIOR
   local support = T.classFile("WARRIOR").options.support
@@ -5441,9 +5441,10 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows and
   ns.Content.sets.WARRIOR_NODE1 = c
   ns.Content.sets.WARRIOR_BOSS1 = plain
   -- The default run lacks the node's pulse and fires the ultimate as the
-  -- boss appears; the node's run has the pulse, waits for the boss at the
-  -- tower, and the pulse then hits it six times.
-  local function watch(set, n)
+  -- boss appears; the node's run has the pulse and fires at the same time;
+  -- fired at the tower, it waits for the boss there, and the pulse then
+  -- hits it six times.
+  local function watch(set, n, atTower)
     local seen = { pulses = 0, last = 0 }
     local w = Balance.bossRun(Sim, set, 1, 101, support, function(w)
       local log = w.inputLog
@@ -5463,21 +5464,66 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows and
         seen.last = acc
         seen.row = true
       end
-    end, n)
+    end, n, atTower)
     seen.status = w.status
     return seen
   end
-  local a, b = watch("WARRIOR_BOSS1"), watch("WARRIOR_NODE1", 1)
+  local a, b, c2 = watch("WARRIOR_BOSS1"), watch("WARRIOR_NODE1", 1), watch("WARRIOR_NODE1", 1, true)
   check(not a.row and a.ult and not a.at, "default: no pulse row, the ultimate before the boss arrives")
-  check(b.row and b.ult > a.ult and b.at, "node: the pulse row, the ultimate with the boss at the tower")
-  eq(b.pulses, 6, "six Bladestorm pulses")
-  eq(a.status .. " " .. b.status, "won won", "both kill the boss")
-  local t1 = Balance.bossAlone(Sim, "WARRIOR_NODE1", 1, 101, support, 1)
-  eq(t1, Balance.bossAlone(Sim, "WARRIOR_NODE1", 1, 101, support, 1), "the same run twice")
-  ns.Content.sets.WARRIOR_NODE1 = Balance.bossContent(war, ns.Content.shared, 1, war.tower.hp, true)
-  local m, lost, maxHp = Balance.bossMargin(Sim, "WARRIOR_NODE1", 1, 101, support, 1)
-  check(m and lost > 0 and maxHp == war.tower.hp, "a margin against the real tower")
+  check(b.row and b.ult == a.ult and not b.at, "node: the pulse row, the ultimate at the default time")
+  check(c2.row and c2.ult > a.ult and c2.at, "at the tower: the pulse row, the ultimate with the boss there")
+  eq(c2.pulses, 6, "six Bladestorm pulses")
+  eq(a.status .. " " .. b.status .. " " .. c2.status, "won won won", "all kill the boss")
   ns.Content.sets.WARRIOR_NODE1, ns.Content.sets.WARRIOR_BOSS1 = nil, nil
+end)
+
+test("balance: the node's rows and firing at the tower each move the boss-alone numbers", function()
+  local Balance = T.Balance
+  local rogue = ns.Content.sets.ROGUE
+  local support = T.classFile("ROGUE").options.support
+  local sets, shared = ns.Content.sets, ns.Content.shared
+  sets.ROGUE_B1 = Balance.bossContent(rogue, shared, 1)
+  sets.ROGUE_R1 = Balance.bossContent(rogue, shared, 1, rogue.tower.hp)
+  sets.ROGUE_NB1 = Balance.bossContent(rogue, shared, 1, nil, true)
+  sets.ROGUE_NR1 = Balance.bossContent(rogue, shared, 1, rogue.tower.hp, true)
+  -- Assassination, seed 101: ticks to kill, then the health the real
+  -- tower lost and the ticks of that run.
+  local function run(alone, real, node, atTower)
+    local t = Balance.bossAlone(Sim, alone, 1, 101, support, node, atTower)
+    local _, lost, maxHp, ticks = Balance.bossMargin(Sim, real, 1, 101, support, node, atTower)
+    eq(maxHp, rogue.tower.hp, "the real tower")
+    return t .. " " .. lost .. " " .. ticks
+  end
+  eq(run("ROGUE_B1", "ROGUE_R1"), "986 429 986", "default")
+  eq(run("ROGUE_NB1", "ROGUE_NR1", 1), "929 396 929", "the Venom field's node")
+  eq(run("ROGUE_NB1", "ROGUE_NR1", 1, true), "869 330 869", "the node, fired at the tower")
+  eq(run("ROGUE_B1", "ROGUE_R1", nil, true), "869 330 869", "fired at the tower without the node")
+  local m, t, node = Balance.nodeMargins(Sim, ns.Content, "ROGUE", 1, 1, support)
+  eq(("%d %d %.4f"):format(node.id, t, m), "1 929 2.5253", "nodeMargins, one seed")
+  m, t = Balance.nodeMargins(Sim, ns.Content, "ROGUE", 1, 1, support, true)
+  eq(("%d %.4f"):format(t, m), "869 3.0303", "nodeMargins at the tower")
+  check(sets.ROGUE_NODE1.tree[1].id == 1 and sets.ROGUE_NODEREAL1.tower.hp == rogue.tower.hp, "its two sets")
+  sets.ROGUE_B1, sets.ROGUE_R1, sets.ROGUE_NB1, sets.ROGUE_NR1 = nil, nil, nil, nil
+  sets.ROGUE_NODE1, sets.ROGUE_NODEREAL1 = nil, nil
+  check(Balance.nodeMargins(Sim, ns.Content, "WARRIOR", 1, 0, support) == nil, "no seed, no median")
+  sets.WARRIOR_NODE1, sets.WARRIOR_NODEREAL1 = nil, nil
+end)
+
+test("balance: tools/bossalone.lua prints the node margins only with node", function()
+  local function tool(args)
+    local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/bossalone.lua " .. args .. " 2>&1")
+    local out = p:read("*a")
+    p:close()
+    return out
+  end
+  local plain, node = tool("rogue 1"), tool("rogue 1 node")
+  local line = "  assassination margin 2.33, x1.47 the Shaman's\n"
+  check(plain:find(line, 1, true) and not plain:find("node 1:", 1, true), "without node, the margin line alone")
+  check(node:find(line .. (" "):rep(15) .. "node 1: margin 2.53, x1.59, median 929 ticks, x0.64; "
+    .. "fired at the tower: margin 3.03, x1.91, median 869 ticks, x0.60\n", 1, true), "with node, its line")
+  check(node:find("               node 11: ", 1, true), "every family's node line")
+  eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
+  check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
 end)
 
 ---------------------------------------------------------------------------

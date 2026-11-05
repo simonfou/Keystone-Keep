@@ -215,12 +215,13 @@ Both tools take a class key and read the class's test options.
   of its three families' (1.59).
   The build drops the tree, so the rows an ultimate's own node carries
   (a Bladestorm pulse, a Challenging Shout counter-strike) are missing
-  from these numbers. With `node`, each margin line adds a second margin
-  and time from runs that own the node the family's ultimate sits on,
-  with the ultimate fired once the boss stands at the tower rather than
-  as it appears, so that a pulse with a radius reaches it. The first
-  margin, the times and the flags stay as they are without `node`; the
-  second margin is reported, not gated.
+  from these numbers. With `node`, each family adds a line with two more
+  margins and times, from runs that own the node the family's ultimate
+  sits on: one with the ultimate fired as above, so that only the node's
+  rows differ, and one with it fired once the boss stands at the tower
+  rather than as it appears, so that a pulse with a radius reaches it.
+  The first margin, the times and the flags stay as they are without
+  `node`; the node margins are reported, not gated.
 
 ## Shared content
 

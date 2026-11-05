@@ -51,7 +51,7 @@ content departs from the 1.x spells or simplifies them.
 | Family | Starter | Ultimate (node) |
 | --- | --- | --- |
 | Affliction | Corruption | Bane of Doom: every enemy Doomed, 30 Corruption ticks at once 5 s later (1) |
-| Demonology | Summon Imp | Inferno: an Infernal for 30 s, then 200% Fire on the field and a 2 s stun (6) |
+| Demonology | Summon Imp | Inferno: 200% Fire on the field and a 2 s stun as an Infernal rises for 30 s (6) |
 | Destruction | Immolate | Hellfire: 10 s of 300% of an Immolate tick a second, for 10% of the tower's health (11) |
 
 ### Affliction

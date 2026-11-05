@@ -334,10 +334,10 @@ end
 -- Runs the boss-alone set named class against family f's build, with the
 -- ultimate fired as soon as the boss stands and the auto-placer on, until
 -- the run ends or LIMIT; after(w) runs after each step. node: the id of a
--- tree node the run owns and takes its ultimate from (nil: none); its
--- ultimate waits until the boss stands at the tower, so that a pulse
--- with a radius reaches it. Returns the world.
-function Balance.bossRun(Sim, class, f, seed, support, after, node)
+-- tree node the run owns and takes its ultimate from (nil: none). With
+-- atTower, the ultimate waits until the boss stands at the tower, so that
+-- a pulse with a radius reaches it. Returns the world.
+function Balance.bossRun(Sim, class, f, seed, support, after, node, atTower)
   local h = { seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class }
   if node then h.nodes, h.ult = 2 ^ (node - 1), node end
   local w = Sim.newRun(h)
@@ -345,7 +345,7 @@ function Balance.bossRun(Sim, class, f, seed, support, after, node)
   local ult = false
   local noop = function() end
   while w.status == "running" and w.tick < Balance.LIMIT do
-    if not ult and w.cache.bossN > 0 and (not node or bossAtTower(Sim, w)) then ult = Sim.queueInput(w, "ult") end
+    if not ult and w.cache.bossN > 0 and (not atTower or bossAtTower(Sim, w)) then ult = Sim.queueInput(w, "ult") end
     Balance.autoPlace(Sim, w)
     Sim.step(w)
     Sim.drainEvents(w, noop)
@@ -357,9 +357,10 @@ end
 -- Ticks the boss takes to die on its own against family f of the set
 -- named class (made by bossContent with its default tower), with the
 -- ultimate fired as soon as the boss stands and the auto-placer on; nil
--- if it outlives LIMIT. node: the ultimate node a set made withNode keeps.
-function Balance.bossAlone(Sim, class, f, seed, support, node)
-  local w = Balance.bossRun(Sim, class, f, seed, support, nil, node)
+-- if it outlives LIMIT. node: the ultimate node a set made withNode
+-- keeps; atTower: as for bossRun.
+function Balance.bossAlone(Sim, class, f, seed, support, node, atTower)
+  local w = Balance.bossRun(Sim, class, f, seed, support, nil, node, atTower)
   if w.status ~= "won" then return nil end
   return w.tick
 end
@@ -374,8 +375,8 @@ end
 -- the kill cost it, topped-up health included; math.huge when it lost
 -- none. Returns the margin, the health lost, the tower's maximum health
 -- and the ticks to kill; nil if the boss outlives LIMIT or the tower
--- falls between two top-ups. node: as for bossAlone.
-function Balance.bossMargin(Sim, class, f, seed, support, node)
+-- falls between two top-ups. node and atTower: as for bossAlone.
+function Balance.bossMargin(Sim, class, f, seed, support, node, atTower)
   local topped = 0
   local w = Balance.bossRun(Sim, class, f, seed, support, function(w)
     local t = w.towerSlot
@@ -385,13 +386,37 @@ function Balance.bossMargin(Sim, class, f, seed, support, node)
       w.ent.hp[t] = w.ent.hp[t] + add
       topped = topped + add
     end
-  end, node)
+  end, node, atTower)
   if w.status ~= "won" then return nil end
   local t = w.towerSlot
   local maxHp = w.ent.maxHp[t]
   local lost = topped + maxHp - w.ent.hp[t]
   if lost <= 0 then return math.huge, lost, maxHp, w.tick end
   return maxHp / lost, lost, maxHp, w.tick
+end
+
+-- Family f of class against the boss with the tree node its ultimate sits
+-- on owned, over the first seedN of BOSS_SEEDS: the median ticks to kill
+-- (bossAlone) and the median margin against the class's real tower
+-- (bossMargin), with the ultimate fired as soon as the boss stands, or
+-- with atTower once it stands at the tower. Content is the namespace's
+-- (its sets and shared); it adds two sets there, <class>_NODE<f> and
+-- <class>_NODEREAL<f>. Returns the median margin, the median
+-- ticks and the node; nil when no node of the family holds an ultimate.
+function Balance.nodeMargins(Sim, Content, class, f, seedN, support, atTower)
+  local content = Content.sets[class]
+  local node = Balance.ultimateNode(content, f)
+  if not node then return nil end
+  local aloneSet, realSet = class .. "_NODE" .. f, class .. "_NODEREAL" .. f
+  Content.sets[aloneSet] = Balance.bossContent(content, Content.shared, f, nil, true)
+  Content.sets[realSet] = Balance.bossContent(content, Content.shared, f, content.tower.hp, true)
+  local margins, times = {}, {}
+  for i = 1, seedN do
+    local seed = Balance.BOSS_SEEDS[i]
+    times[i] = Balance.bossAlone(Sim, aloneSet, f, seed, support, node.id, atTower)
+    margins[i] = Balance.bossMargin(Sim, realSet, f, seed, support, node.id, atTower)
+  end
+  return Balance.median(margins, seedN), Balance.median(times, seedN), node
 end
 
 -- The median of a list of numbers (the lower middle one for an even
