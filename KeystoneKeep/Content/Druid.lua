@@ -128,12 +128,13 @@ Content.druid = {
       tags = MELEE + BUILDER + ULT + BERSERK_T, power = 30000, rankOf = PRIMAL_BITE,
       needBuff = BERSERK_BUFF },
     -- Tranquility: every 2 s the tower and every treant with an enemy
-    -- near bloom for 150% of Wrath, and a treant sprouts.
+    -- near bloom for 150% of Wrath, and a treant sprouts, 3 at most: with
+    -- Tree of Life's 2 and Force of Nature's 3, the grove holds 8.
     { id = TRANQ_PULSE, act = D.ACT_AREA, cd = 40, radius = 16, origin = D.ORIGIN_ALLY, allies = 16, withTower = 1,
       school = D.NATURE, tags = SPELL + ULT + BLOOM_T + TRANQ_T, power = 15000, rankOf = WRATH,
       needBuff = TRANQ_BUFF },
     { id = TRANQ_SPROUT, act = D.ACT_SUMMON, cd = 40, school = D.NATURE, tags = ULT + TRANQ_T, pet = P_TREANT_ULT,
-      count = 1, petCap = 2, refill = 1, needBuff = TRANQ_BUFF },
+      count = 1, petCap = 3, refill = 1, needBuff = TRANQ_BUFF },
     -- Improved Tranquility: each pulse also roots what it reaches.
     { id = TRANQ_ROOT, act = D.ACT_AREA, cd = 40, radius = 16, origin = D.ORIGIN_ALLY, allies = 16, withTower = 1,
       school = D.NATURE, tags = ULT + TRANQ_T, power = 0, rootTicks = 20, needBuff = TRANQ_BUFF },
@@ -187,12 +188,12 @@ Content.druid = {
       prio = BITE_PRIO, sel = { TOUGHEST } },
     { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 3, school = D.PHYSICAL, tags = MELEE, power = 7000,
       needBuff = BEAR_FORM, lane = 1, busy = 30, prio = SWING_PRIO },
-    -- The auto-shift: Bear Form once 3 enemies stand within 16, held while
-    -- 2 do; each form holds at least 2 s.
+    -- The auto-shift: Bear Form once 4 enemies stand within 16, held while
+    -- 3 do; each form holds at least 2 s.
     { id = ENTER_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, noBuff = SHIFT_LOCK,
-      noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 3 },
+      noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 4 },
     { id = KEEP_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, needBuff = BEAR_FORM,
-      crowdRadius = 16, minTargets = 2 },
+      crowdRadius = 16, minTargets = 3 },
     -- Back to Cat Form as Bear Form ends.
     { id = CAT_SHIFT, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.PHYSICAL, buff = SHIFT_LOCK },
     -- Rake: an enemy in reach without its bleed first.
@@ -206,7 +207,7 @@ Content.druid = {
       sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RIPPED } } },
     -- Pounce: the farthest enemy within 60 that stands still and a stun
     -- would take on, 25 or more out.
-    { id = POUNCE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 25, school = D.PHYSICAL,
+    { id = POUNCE, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 25, school = D.PHYSICAL,
       tags = MELEE + BUILDER + POUNCE_T, power = 0, stunTicks = 40, status = POUNCE_BLEED,
       sel = { { filter = D.F_NOMARK, score = D.S_FARTHEST, param = D.MARK_WALKING, hold = 1 } } },
     { id = LACERATE_APPLY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
@@ -276,7 +277,7 @@ Content.druid = {
     -- 50% every 2 s for 12 s; its carrier hits 10% softer.
     { id = IS_DOT, period = 40, power = 5000, duration = 240, school = D.NATURE, weakenBp = 1000 },
     -- 45% every 3 s for 15 s.
-    { id = ROOTS_DOT, period = 60, power = 4500, duration = 300, school = D.NATURE, tags = ROOTS_T },
+    { id = ROOTS_DOT, period = 60, power = 4500, duration = 300, school = D.NATURE },
     -- 20% every 2 s for 12 s.
     { id = SUNFIRE_DOT, period = 40, power = 2000, duration = 240, school = D.NATURE },
     -- The bleeds: Rake 90% every 3 s for 9 s; Rip 300% every 2 s for 12 s;
@@ -312,7 +313,7 @@ Content.druid = {
     { id = COMBO, cap = 5 },
     -- Eclipse charges: all lost 15 s after the last one gained.
     { id = ECLIPSE, cap = 4, decay = 300 },
-    -- Bear swings toward the next Maul; Lifebloom's stacks.
+    -- Swings toward the next Maul; Lifebloom's stacks.
     { id = SWINGS, cap = 3 },
     { id = LIFEBLOOM, cap = 3 },
   },
@@ -333,7 +334,8 @@ Content.druid = {
     -- Starfire.
     { id = C_MOONKIN, kind = S, family = BALANCE, starter = 1, icon = 136036, excludes = { C_CAT, C_TREE },
       abilities = { STARFIRE, STARFIRE_ECL },
-      mods = { { stat = D.M_ARMOR, value = 30 }, { stat = D.M_DAMAGE, tag = SPELL, value = 2000 } } },
+      mods = { { stat = D.M_ARMOR, value = 30 }, { stat = D.M_DAMAGE, tag = SPELL, value = 2000 },
+        { stat = D.M_CRIT, tag = SPELL, value = 500 } } },
     { id = 9835, kind = S, family = BALANCE, icon = 136096, abilities = { MOONFIRE } },
     { id = 24977, kind = S, family = BALANCE, icon = 136045, abilities = { INSECT_SWARM } },
     { id = C_ROOTS, kind = S, family = BALANCE, icon = 136100, abilities = { ROOTS } },
@@ -359,19 +361,27 @@ Content.druid = {
     { id = 439748, kind = S, family = BALANCE, rarity = RARE, icon = 236168, node = 3,
       abilities = { STARFALL_START, STAR } },
 
-    -- Feral. Every builder that fires gives a point.
+    -- Feral. Every builder that fires gives a point; the form raises the
+    -- melee strikes and the bleeds they put.
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = { C_MOONKIN, C_TREE },
       abilities = { CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT },
-      mods = { { stat = D.M_DAMAGE, value = 3000 } },
+      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 } },
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },
     { id = 1079, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT, abilities = { RIP } },
     { id = 9827, kind = S, family = FERAL, icon = 132142, abilities = { POUNCE } },
-    -- Lacerate and Maul ride on Bear Form's Swipe.
+    -- Lacerate and Maul ride on the form's swing: Claw, or Bear Form's
+    -- Swipe.
     { id = 1235827, kind = S, family = FERAL, icon = 132131, needsCard = C_CAT, abilities = { LACERATE_APPLY },
-      triggers = { { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 } } },
+      triggers = {
+        { on = D.ON_HIT, ability = CLAW, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 },
+        { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 },
+      } },
     { id = 9881, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132136, needsCard = C_CAT, abilities = { MAUL },
-      triggers = { { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL } } },
+      triggers = {
+        { on = D.ON_CAST, ability = CLAW, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
+        { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
+      } },
     -- Frenzied Regeneration: each finisher heals the tower.
     { id = 22842, kind = T, family = FERAL, icon = 132091, needsCard = C_CAT,
       triggers = { { on = D.ON_CAST, tag = FINISHER, effect = D.EFF_HEAL, a = 300 } } },
@@ -380,12 +390,14 @@ Content.druid = {
       mods = { { stat = D.M_DAMAGE, tag = MELEE, mark = BLEED, value = 2000 } } },
     { id = 16958, kind = T, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT,
       triggers = { { on = D.ON_CRIT, tag = BUILDER, icd = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
-    -- Furor: a Swipe as Bear Form starts, 2 points as Cat Form comes back.
+    -- Furor: a Swipe as Bear Form starts, 2 points as Cat Form comes back
+    -- and as each wave starts.
     { id = 17056, kind = T, family = FERAL, rarity = UNCOMMON, icon = 135881, needsCard = C_CAT,
       abilities = { FUROR_SWIPE },
       triggers = {
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_EXTRA, a = FUROR_SWIPE, b = 1, c = 10000 },
         { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
+        { on = D.ON_WAVE, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
       } },
     -- Tree-gated: Shred; Bash, with Brutal Impact (Bash and Pounce stun
     -- 1 s longer, Feral Charge back 4 s sooner).
