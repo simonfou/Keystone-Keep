@@ -216,6 +216,11 @@ local tests = {
     local w = run()
     local s = park(w, SWARMER, 0, 40)
     eq(hitsOn(w, 100, s), "0:90 30:90 60:90 90:90", "four bolts")
+    for _, case in ipairs({ { y = 60, n = 2 }, { y = 62, n = 0 } }) do
+      w = run()
+      park(w, SWARMER, 0, case.y)
+      eq(#firings(w, 40, SHADOW_BOLT), case.n, "Shadow Bolt at " .. case.y)
+    end
   end },
 
   { "Death Coil interrupts a caster, stuns it 3 s and heals the tower by its damage, every 15 s", function()
@@ -229,6 +234,13 @@ local tests = {
       if kind == "control" and b == CTL_STUN then seen[#seen + 1] = "stun:" .. (v - t) end
     end)
     eq(table.concat(seen, " ", 1, 3), "coil@0 heal:81 stun:61", "the coil, its leech and its stun")
+    for _, case in ipairs({ { y = 60, n = 1 }, { y = 62, n = 0 } }) do
+      w = run("WARLOCK_MUTE")
+      park(w, CASTER, 0, case.y)
+      local n = 0
+      playTo(w, 50, function(kind, a, b, x, y, v) if kind == "interrupt" and v == DEATH_COIL then n = 1 end end)
+      eq(n, case.n, "Death Coil at " .. case.y)
+    end
   end },
 
   { "a death gives a tenth of a soul shard, up to 5 shards", function()
@@ -307,6 +319,12 @@ local tests = {
     park(w, SWARMER, 0, 40, 20)
     playTo(w, 5)
     eq(shards(w), 21, "two shards with Soul Harvest")
+    for _, case in ipairs({ { y = 50, n = 3 }, { y = 52, n = 0 } }) do
+      w = run("WARLOCK_MUTE")
+      own(w, C_DRAIN)
+      park(w, SWARMER, 0, case.y)
+      eq(#firings(w, 60, DRAIN), case.n, "Drain Soul at " .. case.y)
+    end
   end },
 
   { "Wrack: 54 Shadow every second for 6 s; its target takes 20% more from the tower's ticks", function()
@@ -322,6 +340,18 @@ local tests = {
     own(w, C_DRAIN)
     s = park(w, SWARMER, 0, 40)
     eq(table.concat(hitsBy(w, 50, s, DRAIN), " "), "27 54 27 54 27", "Drain Soul's 27 among Wrack's ticks")
+    -- The enemy with three of the tower's damage-over-time effects, over
+    -- a nearer one with one.
+    w = run("WARLOCK_MUTE")
+    local near = park(w, SWARMER, 0, 30)
+    local far = park(w, SWARMER, 0, 55)
+    Sim.Effect.applyStatus(w, near, w.spec.statusIndex[CORRUPTION_DOT], 0, 1000, 1)
+    for _, id in ipairs({ CORRUPTION_DOT, AGONY_DOT, SIPHON_DOT }) do
+      Sim.Effect.applyStatus(w, far, w.spec.statusIndex[id], 0, 1000, 1)
+    end
+    own(w, C_WRACK)
+    playTo(w, 3)
+    eq(stacksOf(w, near, WRACK_DOT) .. " " .. stacksOf(w, far, WRACK_DOT), "0 1", "Wrack on the one with three")
   end },
 
   { "Seed of Corruption: a shard, then a 108 burst within 15 that spreads Corruption", function()
@@ -345,6 +375,14 @@ local tests = {
     playTo(w, 5)
     strike(w, near, s, 10000000)
     eq(hitsOn(w, 10, near), "5:108", "the burst at the host's death")
+    -- The healthiest enemy, over a nearer one.
+    w = run("WARLOCK_MUTE")
+    own(w, C_SEED)
+    setShards(w, 10)
+    near = park(w, SWARMER, 0, 30, 500000)
+    s = park(w, SWARMER, 0, 55)
+    playTo(w, 3)
+    eq(stacksOf(w, near, SEED_ST) .. " " .. stacksOf(w, s, SEED_ST), "0 1", "the seed on the healthiest")
   end },
 
   { "Nightfall: 4% of Corruption ticks loose a free Shadow Bolt", function()
@@ -381,6 +419,15 @@ local tests = {
     local s = park(w, SWARMER, 0, 40)
     eq(hitsOn(w, 70, s), "0:90 30:103 60:103", "the curse lands with the first bolt")
     eq(w.elem.spec[CURSE] > 0, true, "the curse holds the Curse slot")
+  end },
+
+  { "both curses last 30 s, then go on again", function()
+    for _, c in ipairs({ { C_ELEMENTS, ELEM_CURSE }, { C_RECKLESS, RECKLESS } }) do
+      local w = run("WARLOCK_MUTE")
+      own(w, c[1])
+      park(w, SWARMER, 0, 40)
+      eq(table.concat(firings(w, 1300, c[2]), " "), "0 600 1200", "curse " .. c[1])
+    end
   end },
 
   { "Soul Siphon: +12% Drain Soul per damage-over-time effect on its target", function()
@@ -477,6 +524,7 @@ local tests = {
       if case.bolt > 0 then eq(hitsBy(w, 140, s, SHADOW_BOLT)[1], case.bolt, "Demonologist's Shadow Bolt") end
     end
     check(not valid(run(), C_UNHOLY), "Unholy Power needs a demon")
+    check(not valid(run(), C_DEMONOLOGIST), "Demonologist needs a demon")
   end },
 
   { "Demonic Brand: Searing Pain brands for 3 demon hits of 60% more of the class unit", function()
@@ -523,6 +571,25 @@ local tests = {
     eq(petsOf(w, P_WILD), 1, "still there")
     playTo(w, 245)
     eq(petsOf(w, P_WILD), 0, "gone after 12 s")
+    -- The burst reaches 12 from its target.
+    for _, case in ipairs({ { dx = 12, hit = "72" }, { dx = 13, hit = "" } }) do
+      w = run("WARLOCK_MUTE")
+      own(w, C_HAND)
+      setShards(w, 10)
+      park(w, SWARMER, 0, 40)
+      s = park(w, SWARMER, case.dx, 40)
+      eq(table.concat(hitsBy(w, 5, s, HAND_BURST), " "), case.hit, "the burst " .. case.dx .. " away")
+    end
+  end },
+
+  { "Demonic Knowledge raises the tower's spells, not the demons' attacks", function()
+    local w = run("WARLOCK_MUTE", { 6, 7, 8, 9, 11, 12 })
+    own(w, C_IMP)
+    own(w, C_INCINERATE)
+    own(w, C_KNOWLEDGE)
+    local s = park(w, SWARMER, 0, 20)
+    eq(hitsBy(w, 30, s, IMP_FIREBOLT)[1], 36, "the Imp's Firebolt")
+    eq(hitsBy(w, 50, s, INCINERATE)[1], 82, "Incinerate, +15%")
   end },
 
   { "the Voidwalker taunts every 15 s, the Felhunter locks casters, the Succubus lashes", function()
@@ -553,6 +620,14 @@ local tests = {
     own(w, C_SUCC)
     local s = park(w, CASTER, 0, 30)
     eq(hitsBy(w, 100, s, SU_LASH)[1], 63, "the lash")
+    w = run("WARLOCK_MUTE")
+    own(w, C_SUCC)
+    park(w, CASTER, 0, 30)
+    taunts = {}
+    playTo(w, 100, function(kind, a, b, x, y, v, t)
+      if kind == "taunt" then taunts[#taunts + 1] = t .. ":" .. (v - t) end
+    end)
+    eq(table.concat(taunts, " "), "32:61 62:61 92:61", "each lash taunts 3 s")
   end },
 
   { "the cloth tower; the demons' health, Armor, speed, leash and life", function()
@@ -604,13 +679,25 @@ local tests = {
     end
   end },
 
-  { "the Felguard cleaves two enemies for 54", function()
+  { "the Felguard cleaves two enemies within 8 for 54, and intercepts from 50", function()
     for k = 1, 2 do
       local w = run("WARLOCK_MUTE", { 6, 7 })
       own(w, C_FELGUARD)
       local s = { park(w, SWARMER, 0, 20), park(w, SWARMER, 4, 20) }
       eq(hitsBy(w, 100, s[k], FG_CLEAVE)[1], 54, "enemy " .. k)
     end
+    for _, case in ipairs({ { dx = 8, n = 3 }, { dx = 9, n = 0 } }) do
+      local w = run("WARLOCK_MUTE", { 6, 7 })
+      own(w, C_FELGUARD)
+      park(w, SWARMER, 0, 20)
+      local s = park(w, SWARMER, case.dx, 20)
+      eq(#hitsBy(w, 100, s, FG_CLEAVE), case.n, "the cleave " .. case.dx .. " away")
+    end
+    -- Intercept lands from where the Felguard stands, 50 away.
+    local w = run("WARLOCK_MUTE", { 6, 7 })
+    own(w, C_FELGUARD)
+    park(w, SWARMER, 0, 50)
+    eq(table.concat(firings(w, 300, FG_INTERCEPT), " "), "1 201", "Intercept every 10 s")
   end },
 
   -- Destruction.
@@ -667,6 +754,12 @@ local tests = {
     setShards(w, 10)
     s = park(w, ELITE, 0, 50)
     eq(table.concat(controls(w, 100, s, CTL_STUN), " "), "61", "Pyroclasm's 3 s")
+    check(not valid(run(), C_PYRO), "Pyroclasm needs Soul Fire or Rain of Fire")
+    for _, id in ipairs({ C_SOUL_FIRE, C_RAIN }) do
+      w = run()
+      own(w, id)
+      check(valid(w, C_PYRO), id .. " opens Pyroclasm")
+    end
   end },
 
   { "Rain of Fire: eight pulses of 27 within 15, every 10 s", function()
@@ -697,6 +790,21 @@ local tests = {
     own(w, C_HAVOC)
     s = park(w, SWARMER, 0, 40)
     eq(hitsOn(w, 40, s), "0:90 30:108", "+20% from the second bolt")
+    -- An elite goes first even when another enemy has more health.
+    w = run("WARLOCK_MUTE")
+    own(w, C_HAVOC)
+    s = park(w, SWARMER, 0, 40, 2000000)
+    elite = park(w, ELITE, 0, 50)
+    playTo(w, 5)
+    eq(stacksOf(w, s, HAVOC_ST) .. " " .. stacksOf(w, elite, HAVOC_ST), "0 1", "the elite over a healthier swarmer")
+    -- Havoc is never evicted, even when it would end first.
+    w = run("WARLOCK_MUTE")
+    s = park(w, SWARMER, 0, 40)
+    Sim.Effect.applyStatus(w, s, w.spec.statusIndex[HAVOC_ST], 0, 100, 1)
+    for _, id in ipairs({ CORRUPTION_DOT, AGONY_DOT, SIPHON_DOT, WRACK_DOT, ELEM_ST, RECKLESS_ST }) do
+      Sim.Effect.applyStatus(w, s, w.spec.statusIndex[id], 0, 1000, 1)
+    end
+    eq(stacksOf(w, s, HAVOC_ST), 1, "still under Havoc")
   end },
 
   { "Recklessness strips 67% of a cursed foe's Armor", function()
@@ -719,6 +827,12 @@ local tests = {
     s = park(w, SWARMER, 0, 40)
     eq(table.concat(hitsBy(w, 45, s, SEARING), " "), "54 54 54", "Fire crits")
     eq(stacksOf(w, s, VULN), 1, "vulnerable")
+    -- Hits only: a Corruption tick on a vulnerable foe is not raised.
+    w = run("WARLOCK_MUTE")
+    own(w, C_CORRUPTION)
+    s = park(w, SWARMER, 0, 40)
+    Sim.Effect.applyStatus(w, s, w.spec.statusIndex[VULN], 0, 1000, 1)
+    eq(hitsOn(w, 70, s), "60:36", "Corruption's 36")
   end },
 
   { "Aftermath: +20% Immolate, hit and burn; each hit slows 50% for 5 s", function()
@@ -878,6 +992,40 @@ local tests = {
     eq(shards(w), 12, "the death's tenth alone")
   end },
 
+  { "Rank II: the Demon slot's reaches the Imp already standing; each ultimate runs at its core's rank", function()
+    local w = run("WARLOCK_MUTE")
+    own(w, C_IMP)
+    local s = park(w, SWARMER, 0, 20)
+    eq(table.concat(hitsBy(w, 60, s, IMP_FIREBOLT), " "), "36 36 36", "rank I")
+    local imp = w.ent.id[petSlot(w, P_IMP)]
+    own(w, C_IMP, 2)
+    eq(table.concat(hitsBy(w, 120, s, IMP_FIREBOLT), " "), "48 48 48", "rank II")
+    eq(w.ent.id[petSlot(w, P_IMP)], imp, "the same Imp")
+    -- Inferno's meteor at Shadow Bolt's rank.
+    w = run("WARLOCK_MUTE", { 6 }, 6)
+    own(w, 686, 2)
+    s = park(w, SWARMER, 0, 40)
+    Sim.queueInput(w, "ult")
+    playTo(w, 3)
+    eq(w.ent.maxHp[s] - w.ent.hp[s], 243, "the meteor")
+    -- Hellfire and Burning Hellfire's Immolate at Immolate's, out of
+    -- Immolate's own range.
+    w = run("WARLOCK_MUTE", { 11, 12, 13, 14, 15 }, 11)
+    own(w, C_IMMOLATE)
+    own(w, C_IMMOLATE, 2)
+    s = park(w, SWARMER, 0, 70)
+    Sim.queueInput(w, "ult")
+    eq(hitsOn(w, 70, s), "0:72 20:72 40:72 60:24 60:72", "the pulses and the burn")
+    -- Doom at Corruption's.
+    w = run("WARLOCK_MUTE", { 1 }, 1)
+    own(w, C_CORRUPTION)
+    own(w, C_CORRUPTION, 2)
+    s = park(w, SWARMER, 0, 70)
+    Sim.queueInput(w, "ult")
+    playTo(w, 110)
+    eq(w.ent.maxHp[s] - w.ent.hp[s], 1458, "the Doom")
+  end },
+
   { "every card and node face reads its numbers from the data", function()
     -- Local copies of the ids, within Lua 5.1's upvalue limit.
     local CORRUPTION_DOT, AGONY_DOT, SIPHON_DOT, WRACK_DOT, ELEM_ST = 8401, 8402, 8403, 8404, 8406
@@ -943,8 +1091,10 @@ local tests = {
       CARD_18265 = total(siphon) .. "% Shadow over " .. sec(siphon.duration) .. " s, heals " .. pct(siphon.leechBp) .. "% of it",
       CARD_1120 = pct(drain.power) .. "% Shadow per s, x" .. n((BP + drain.vsBp) / BP) .. " under " .. low .. "%",
       CARD_1120_NOTE = "A kill gives " .. n(trig(C_DRAIN).b / 10) .. " soul shard",
-      CARD_1316697 = total(wrack) .. "% Shadow over " .. sec(wrack.duration) .. " s, +" .. pct(wrack.takenBp)
-        .. "% DoT taken, " .. sec(ab(WRACK).cd) .. " s",
+      -- Wrack's own ticks are among those it raises.
+      CARD_1316697 = pct(wrack.power * wrack.duration / wrack.period * (BP + wrack.takenBp) / BP) .. "% Shadow over "
+        .. sec(wrack.duration) .. " s, +" .. pct(wrack.takenBp) .. "% DoT taken",
+      CARD_1316697_NOTE = "Every " .. sec(ab(WRACK).cd) .. " s, on the foe with the most DoTs",
       CARD_27243 = n(seed.cost / 10) .. " shard: " .. pct(burst.power) .. "% within " .. n(burst.radius)
         .. " + Corruption",
       CARD_440892 = "+" .. pct(st(ELEM_ST).takenBp) .. "% damage taken by cursed foes",

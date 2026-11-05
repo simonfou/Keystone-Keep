@@ -66,9 +66,10 @@ content departs from the 1.x spells or simplifies them.
   its damage.
 - Drain Soul: 30% Shadow every second at the weakest enemy within 50,
   three times as hard under 20% health. Its kill gives a soul shard.
-- Wrack: 300% Shadow over 6 s at the enemy carrying the most of the
-  tower's damage-over-time effects, every 12 s; while it runs, its target
-  takes 20% more from the tower's ticks (not from its hits).
+- Wrack: every 12 s, six ticks of 50% Shadow over 6 s at the enemy
+  carrying the most of the tower's damage-over-time effects; while it
+  runs, its target takes 20% more from the tower's ticks (not from its
+  hits). Wrack's own ticks are among them, so it deals 360% in all.
 - Seed of Corruption: a shard for a seed on the healthiest enemy without
   one, every 10 s. After 6 s, or when its host dies first, it bursts for
   120% Shadow within 15 and leaves Corruption on everything it hits.
@@ -234,8 +235,12 @@ content departs from the 1.x spells or simplifies them.
 - **Siphon Life** heals the tower by three quarters of its damage rather
   than all of it, which keeps Affliction's boss-alone margin within the
   spread of the other families.
-- **Life Tap, Drain Life, Fear and Dark Pact** are not cards: the game has
-  no mana, and Drain Life and Fear overlap Siphon Life and Death Coil.
+- **Life Tap and Dark Pact** are not cards: the game has no mana for
+  them to trade.
+- **Drain Life and Fear** are not cards, by choice: the engine could
+  hold both (Drain Life as a leech strike, Fear as a stun that breaks on
+  damage), but the kit and Affliction already cover leech (Death Coil,
+  Siphon Life) and control (Death Coil, Exhaustion).
 
 ## Borrowed from later expansions
 
@@ -257,19 +262,19 @@ content departs from the 1.x spells or simplifies them.
 
 ## Balance
 
-Measured with `tools/balance.lua` (no tree nodes) and
+Measured with `tools/balance.lua` (no tree nodes, 30 seeds a level) and
 `tools/bossalone.lua` (5 seeds) at the numbers above:
 
-| Picker | Keystone 1 (30 seeds) | Keystone 5 (20 seeds) | Keystone 10 |
+| Picker | Keystone 1 | Keystone 5 | Keystone 10 |
 | --- | --- | --- | --- |
-| greedy | 90%, wave 19.8 | 25%, wave 15.0 | 0%, wave 3.2 |
-| affliction | 80%, wave 19.9 | 15%, wave 14.6 | 0%, wave 3.2 |
-| demonology | 93%, wave 19.5 | 35%, wave 18.8 | 0%, wave 4.8 |
-| destruction | 100% | 45%, wave 19.6 | 0%, wave 2.2 |
-| always Skip | 0%, dies at wave 11 | | |
+| greedy | 90%, wave 19.8 | 27%, wave 14.9 | 0%, wave 3.3 |
+| affliction | 80%, wave 19.9 | 13%, wave 14.3 | 0%, wave 3.3 |
+| demonology | 93%, wave 19.5 | 30%, wave 18.1 | 0%, wave 4.6 |
+| destruction | 100% | 43%, wave 19.4 | 0%, wave 2.2 |
+| always Skip | 0%, dies at wave 11 | 0%, wave 9.0 | |
 
 - Boss alone, against the real tower: Affliction margin 1.63 (time x1.38
-  the reference), Demonology 1.17 (x1.01), Destruction 1.47 (x1.07);
+  the reference), Demonology 1.30 (x0.99), Destruction 1.47 (x1.07);
   median 1.47. No family needed a scaler. Affliction is the slowest on a
   boss and leans on Siphon Life's heal to outlast it.
 - Immolate's 2.5 s cadence and Searing Pain's 40% are sized there: at
