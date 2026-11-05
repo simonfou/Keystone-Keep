@@ -225,19 +225,33 @@ local function copy(v)
   return t
 end
 
+-- The tree node family f's ultimate sits on: the first node of branch f
+-- with an ultimate, or nil.
+function Balance.ultimateNode(content, f)
+  for _, node in ipairs(content.tree or {}) do
+    if node.branch == f and node.ultimate then return node end
+  end
+  return nil
+end
+
 -- The boss-alone content of a class's set for family f: the tree and the
 -- Keep gone, every card open, the family's ultimate the tower's own, a
 -- tower of hp health (by default BOSS_TOWER_HP, which does not fall), and
--- one wave of the shared boss alone.
-function Balance.bossContent(content, shared, f, hp)
+-- one wave of the shared boss alone. With withNode, the tree keeps the
+-- node the family's ultimate sits on, alone and bought first, so a run
+-- that owns it (bossAlone's and bossMargin's node) takes the ultimate
+-- from it with the node's own rows.
+function Balance.bossContent(content, shared, f, hp, withNode)
   local c = copy(content)
-  local ult
-  for _, node in ipairs(content.tree or {}) do
-    if node.branch == f and node.ultimate and not ult then ult = node.ultimate end
-  end
+  local node = Balance.ultimateNode(content, f)
   c.tree, c.keep = nil, nil
   for _, card in ipairs(c.cards) do card.node = nil end
-  c.tower.ultimate = ult
+  if withNode and node then
+    c.tree = { copy(node) }
+    c.tree[1].after = nil
+  else
+    c.tower.ultimate = node and node.ultimate
+  end
   c.tower.hp = hp or Balance.BOSS_TOWER_HP
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   c.waves = { { at = 0, scale = Balance.bossScale(shared),
@@ -305,16 +319,33 @@ function Balance.bossBuild(Sim, w, f, support)
   end
 end
 
+-- Whether a boss stands at the tower: alive and done walking to it.
+local function bossAtTower(Sim, w)
+  local ent = w.ent
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and Sim.Int.hasBit(ent.flags[s], Sim.Defs.FLAG_BOSS) and ent.dist[s] <= ent.stop[s] then
+      return true
+    end
+  end
+  return false
+end
+
 -- Runs the boss-alone set named class against family f's build, with the
 -- ultimate fired as soon as the boss stands and the auto-placer on, until
--- the run ends or LIMIT; after(w) runs after each step. Returns the world.
-local function bossRun(Sim, class, f, seed, support, after)
-  local w = Sim.newRun({ seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class })
+-- the run ends or LIMIT; after(w) runs after each step. node: the id of a
+-- tree node the run owns and takes its ultimate from (nil: none); its
+-- ultimate waits until the boss stands at the tower, so that a pulse
+-- with a radius reaches it. Returns the world.
+function Balance.bossRun(Sim, class, f, seed, support, after, node)
+  local h = { seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class }
+  if node then h.nodes, h.ult = 2 ^ (node - 1), node end
+  local w = Sim.newRun(h)
   Balance.bossBuild(Sim, w, f, support)
   local ult = false
   local noop = function() end
   while w.status == "running" and w.tick < Balance.LIMIT do
-    if not ult and w.cache.bossN > 0 then ult = Sim.queueInput(w, "ult") end
+    if not ult and w.cache.bossN > 0 and (not node or bossAtTower(Sim, w)) then ult = Sim.queueInput(w, "ult") end
     Balance.autoPlace(Sim, w)
     Sim.step(w)
     Sim.drainEvents(w, noop)
@@ -326,9 +357,9 @@ end
 -- Ticks the boss takes to die on its own against family f of the set
 -- named class (made by bossContent with its default tower), with the
 -- ultimate fired as soon as the boss stands and the auto-placer on; nil
--- if it outlives LIMIT.
-function Balance.bossAlone(Sim, class, f, seed, support)
-  local w = bossRun(Sim, class, f, seed, support)
+-- if it outlives LIMIT. node: the ultimate node a set made withNode keeps.
+function Balance.bossAlone(Sim, class, f, seed, support, node)
+  local w = Balance.bossRun(Sim, class, f, seed, support, nil, node)
   if w.status ~= "won" then return nil end
   return w.tick
 end
@@ -343,10 +374,10 @@ end
 -- the kill cost it, topped-up health included; math.huge when it lost
 -- none. Returns the margin, the health lost, the tower's maximum health
 -- and the ticks to kill; nil if the boss outlives LIMIT or the tower
--- falls between two top-ups.
-function Balance.bossMargin(Sim, class, f, seed, support)
+-- falls between two top-ups. node: as for bossAlone.
+function Balance.bossMargin(Sim, class, f, seed, support, node)
   local topped = 0
-  local w = bossRun(Sim, class, f, seed, support, function(w)
+  local w = Balance.bossRun(Sim, class, f, seed, support, function(w)
     local t = w.towerSlot
     local maxHp = w.ent.maxHp[t]
     if w.status == "running" and w.ent.hp[t] * 10000 < maxHp * Balance.MARGIN_FLOOR_BP then
@@ -354,7 +385,7 @@ function Balance.bossMargin(Sim, class, f, seed, support)
       w.ent.hp[t] = w.ent.hp[t] + add
       topped = topped + add
     end
-  end)
+  end, node)
   if w.status ~= "won" then return nil end
   local t = w.towerSlot
   local maxHp = w.ent.maxHp[t]

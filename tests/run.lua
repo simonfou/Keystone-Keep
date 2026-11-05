@@ -5422,6 +5422,64 @@ test("balance: the boss-alone margin is the real tower's health over the health 
   eq(measure(50, 0), nil, "the tower fell")
 end)
 
+test("balance: with its ultimate node, a boss-alone run owns the node's rows and fires the ultimate at the tower", function()
+  local Balance = T.Balance
+  local war = ns.Content.sets.WARRIOR
+  local support = T.classFile("WARRIOR").options.support
+  local ULT_BS, BS_PULSE = 1006, 1007
+  local node = Balance.ultimateNode(war, 1)
+  eq(node.id .. " " .. node.ultimate, "1 " .. ULT_BS, "Arms' ultimate sits on node 1")
+  eq(Balance.ultimateNode(war, 3).id, 11, "Protection's on node 11")
+  check(Balance.ultimateNode(ns.Content.fixture, 1) == nil, "no tree, no node")
+  local plain = Balance.bossContent(war, ns.Content.shared, 1)
+  check(plain.tree == nil and plain.tower.ultimate == ULT_BS, "by default the ultimate is the tower's, the tree gone")
+  local c = Balance.bossContent(war, ns.Content.shared, 1, nil, true)
+  eq(#c.tree, 1, "the tree keeps one node")
+  check(c.tree[1].id == 1 and c.tree[1].after == nil and c.tower.ultimate == nil, "that node, bought first")
+  check(c.keep == nil and #c.waves == 1, "no Keep, the boss alone")
+  check(war.tree[1].after == nil and war.tree[2].after ~= nil, "the class's own tree is untouched")
+  ns.Content.sets.WARRIOR_NODE1 = c
+  ns.Content.sets.WARRIOR_BOSS1 = plain
+  -- The default run lacks the node's pulse and fires the ultimate as the
+  -- boss appears; the node's run has the pulse, waits for the boss at the
+  -- tower, and the pulse then hits it six times.
+  local function watch(set, n)
+    local seen = { pulses = 0, last = 0 }
+    local w = Balance.bossRun(Sim, set, 1, 101, support, function(w)
+      local log = w.inputLog
+      for i = 1, log.n do
+        if log.kind[i] == "ult" and not seen.ult then
+          seen.ult = log.tick[i]
+          for k = 1, w.ent.orderN do
+            local s = w.ent.order[k]
+            if w.ent.alive[s] and Int.hasBit(w.ent.flags[s], D.FLAG_BOSS) then seen.at = w.ent.dist[s] <= w.ent.stop[s] end
+          end
+        end
+      end
+      local r = Sim.Trigger.rowOf(w, w.spec.abilityIndex[BS_PULSE] or 0)
+      if r > 0 then
+        local acc = w.abl.acc[r]
+        if acc > seen.last then seen.pulses = seen.pulses + 1 end
+        seen.last = acc
+        seen.row = true
+      end
+    end, n)
+    seen.status = w.status
+    return seen
+  end
+  local a, b = watch("WARRIOR_BOSS1"), watch("WARRIOR_NODE1", 1)
+  check(not a.row and a.ult and not a.at, "default: no pulse row, the ultimate before the boss arrives")
+  check(b.row and b.ult > a.ult and b.at, "node: the pulse row, the ultimate with the boss at the tower")
+  eq(b.pulses, 6, "six Bladestorm pulses")
+  eq(a.status .. " " .. b.status, "won won", "both kill the boss")
+  local t1 = Balance.bossAlone(Sim, "WARRIOR_NODE1", 1, 101, support, 1)
+  eq(t1, Balance.bossAlone(Sim, "WARRIOR_NODE1", 1, 101, support, 1), "the same run twice")
+  ns.Content.sets.WARRIOR_NODE1 = Balance.bossContent(war, ns.Content.shared, 1, war.tower.hp, true)
+  local m, lost, maxHp = Balance.bossMargin(Sim, "WARRIOR_NODE1", 1, 101, support, 1)
+  check(m and lost > 0 and maxHp == war.tower.hp, "a margin against the real tower")
+  ns.Content.sets.WARRIOR_NODE1, ns.Content.sets.WARRIOR_BOSS1 = nil, nil
+end)
+
 ---------------------------------------------------------------------------
 -- Trees, the Keep and progress
 

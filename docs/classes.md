@@ -183,7 +183,7 @@ Both tools take a class key and read the class's test options.
   names (`families` in its options) stand for the same. With `place` 1,
   the auto-placer drops the placeable at the enemy nearest the tower
   whenever it is ready, so a placeable that carries a family counts.
-- `lua-5.1 tools/bossalone.lua [class|all] [seeds]` measures each family
+- `lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]` measures each family
   alone against the boss at keystone 7, at its own wave's scale with
   Tyrannical's 30% more health and damage on top. The build is the
   family's starter and cards in card order, each only when the draft
@@ -213,6 +213,14 @@ Both tools take a class key and read the class's test options.
   above the floor in one tick has none ("-"). The median over the seeds
   is printed with its ratio to the Shaman's reference margin, the median
   of its three families' (1.59).
+  The build drops the tree, so the rows an ultimate's own node carries
+  (a Bladestorm pulse, a Challenging Shout counter-strike) are missing
+  from these numbers. With `node`, each margin line adds a second margin
+  and time from runs that own the node the family's ultimate sits on,
+  with the ultimate fired once the boss stands at the tower rather than
+  as it appears, so that a pulse with a radius reaches it. The first
+  margin, the times and the flags stay as they are without `node`; the
+  second margin is reported, not gated.
 
 ## Shared content
 
