@@ -7,8 +7,16 @@ upgrades come from a card draft at the end of each wave.
 
 ## Status
 
-Early development. The addon shell, the window and a deterministic
-simulation core exist; gameplay content does not yet. Not ready to play.
+Early development, not released yet.
+
+Nine classes are built on one deterministic simulation: Warrior,
+Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock and Druid. Each
+has its own kit, three families of cards to draft, a talent tree with
+three ultimates and a placeable, and a tower whose health and Armor
+follow its armour type. The window has no class choice yet and starts
+every run as the Shaman; the other classes play in the headless tests
+and balance tools. [docs/classes.md](docs/classes.md) lists the classes,
+and `docs/classes/` describes each one.
 
 Target clients:
 
@@ -27,7 +35,7 @@ The design brief is in [docs/design.md](docs/design.md).
     game's API.
   - `Sim/`, `Content/`: the simulation, pure Lua 5.1 with no game API.
   - `Locales/`, `UI/`: strings and presentation.
-- `tests/`: headless tests for the simulation.
+- `tests/`: headless tests for the simulation and every class.
 - `tools/`: development scripts.
 
 ## Tests
@@ -36,6 +44,8 @@ The simulation runs outside the game with a stock Lua 5.1 interpreter (the
 language version the game client embeds):
 
     lua-5.1 tests/run.lua
+
+`tools/test.sh` runs the same suite in parallel shards.
 
 The interpreter is named `lua5.1` on some systems. A newer
 Lua (5.2 and later) is not a substitute: code that only runs there can break

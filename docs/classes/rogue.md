@@ -311,4 +311,4 @@ The ones that can stand together on an elite are Deadly Poison or Occult
 Poison, Crippled or Mind-numbed, Garrote, Rupture, Hemorrhage and Expose
 Armor; Distract's behind mark, Sap's and Killing Spree's mark come on
 top in a few cases, and the entry that ends first then gives way. The
-tough run, which owns every card, sees about one eviction.
+tough run, which owns every card, sees two evictions.

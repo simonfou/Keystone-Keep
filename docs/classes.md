@@ -4,6 +4,29 @@ How the nine class sets share one engine and one set of presentation
 tables. The mechanics are in [effects.md](effects.md); the design is in
 [design.md](design.md).
 
+## The classes
+
+In `Content.classes` order. The tower's health and Armor follow the
+class's armour type, and its damage is sized against them: mail is the
+reference (1000 / 40), plate has more of both and deals less damage,
+leather a little less than mail, cloth the least with more damage. U is
+the class's unit (`unit`), the damage its powers are written against;
+the id block is the one under [Ids](#ids).
+
+| Class | Armour | Tower health / Armor | Families | U | Id block | Content |
+| --- | --- | --- | --- | --- | --- | --- |
+| Warrior | plate | 1400 / 70 | Arms, Fury, Protection | 72 (one rank-1 Heroic Strike) | 1 | [warrior.md](classes/warrior.md) |
+| Paladin | plate | 1300 / 60 | Holy, Protection, Retribution | 40 (one rank-1 Holy Strike) | 2 | [paladin.md](classes/paladin.md) |
+| Hunter | mail | 1000 / 40 | Beast Mastery, Marksmanship, Survival | 36 (one rank-1 Auto Shot) | 3 | [hunter.md](classes/hunter.md) |
+| Rogue | leather | 1000 / 30 | Assassination, Combat, Subtlety | 40 | 4 | [rogue.md](classes/rogue.md) |
+| Priest | cloth | 800 / 20 | Discipline, Holy, Shadow | 60 (one rank-1 Smite) | 5 | [priest.md](classes/priest.md) |
+| Shaman | mail | 1000 / 40 | Elemental, Enhancement, Restoration | 90 (one rank-1 Lightning Bolt) | its own small ids | [shaman.md](classes/shaman.md) |
+| Mage | cloth | 800 / 20 | Arcane, Fire, Frost | 30 (one rank-1 Shoot) | 7 | [mage.md](classes/mage.md) |
+| Warlock | cloth | 800 / 20 | Affliction, Demonology, Destruction | 90 (one rank-1 Shadow Bolt) | 8 | [warlock.md](classes/warlock.md) |
+| Druid | leather | 900 / 30 | Balance, Feral, Restoration | 60 (one rank-1 Wrath) | 9 | [druid.md](classes/druid.md) |
+
+The Warrior, Paladin and Rogue towers also dodge 5% of hits.
+
 ## Files of a class
 
 Each class owns four files, and touches no other:
@@ -16,12 +39,12 @@ Each class owns four files, and touches no other:
 | `docs/classes/<class>.md` | the class content: kit, families, tree, departures from the design |
 
 The TOC lists every class's content and locale file, in
-`Content.classes` order, so adding content never edits it. A class whose
-file registers no set is skipped: the game offers only the classes whose
-set compiles, and the tests skip the rest with one line each. The
-engine (`Sim/`), the shared content and the TOC stay as they are; a class
-that needs a primitive the engine lacks approximates it in content and
-says so in its doc.
+`Content.classes` order. A class whose file registers no set, or whose
+set does not compile, is left out: `Main.classes()` lists only the
+classes whose set compiles, and the tests skip a class without a set
+with one line. A class's content uses only what the engine (`Sim/`) and
+the shared content offer; where it approximates a primitive the engine
+lacks, its doc says so.
 
 ## Content file rules
 

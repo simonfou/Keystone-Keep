@@ -348,4 +348,4 @@ Choices the 1.x spells leave open, as the content makes them:
 An enemy holds six status entries; a stack adds no entry. Balance can
 put four on one enemy (Moonfire, Insect Swarm, Entangling Roots,
 Sunfire), Feral four (Rake, Rip, Pounce, Lacerate). The tough run, which
-owns every card, sees no eviction.
+owns every card, sees five evictions.

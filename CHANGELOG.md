@@ -130,3 +130,88 @@ inside the addon.
   - content is rejected when a full counter or a zap names a manual
     ability, a mine leaves before its fuse ends, or a wave start fires an
     area centred on a target.
+- Shared content for every class: the rules, the enemy roster and its
+  waves, the neutral cards and their buff live in one shared set that
+  every class set references. Enemies carry a creature type (Beast,
+  Undead, Demon, Humanoid). Each class numbers its ids in its own block,
+  a world holds 128 ability rows, and tags and marks run to bit 2^29,
+  split into shared and class-local ranges. A restore compiles only the
+  set its snapshot names.
+- Ability rows (simulation rules 12 and 13): priorities within a tick,
+  gates on a firing (a keep buff up or not, enemies or an elite in reach,
+  the tower's health) and a fallback when a row cannot fire; talents and tree nodes that own timed
+  rows.
+- Targeting (simulation rules 14 and 15): shared marks read from an
+  enemy's state (held, stunned, low, casting, walking, melee, boss,
+  caster, Undead, Demon), selector stages that score and filter, area and
+  trigger filters, and stages that skip marked or held enemies.
+- Slots and the draft (simulation rules 16 to 18): one-card slots (a
+  stance, a Seal, a pet, a demon, an Aura group) with a starting card that
+  the draft can offer again once replaced, card groups with a number of
+  places, and family gates; talents that join the ward standing in a
+  slot.
+- Resources and the action lane (simulation rules 19 and 20, save format
+  9): counters such as Rage, combo points, Arcane Charges and soul
+  shards, with costs, spend-all finishers, decay, a share kept at each
+  wave start and a hold while a buff is up; one global cooldown and cast bar per tower,
+  with casts and channels.
+- Trigger events (simulation rules 21 and 22): triggers on an enemy's
+  death, with spreads from where it fell; cooldown cuts and resets,
+  heals, free cleaves, reflects and statuses fired by triggers; proc
+  chance modifiers by tag.
+- Statuses (simulation rules 23 and 24, save format 10): stacks and
+  statuses that build up by themselves, pools that share what a hit
+  filled (Ignite, Deep Wounds), damage-taken, Armor and attack debuffs,
+  marks one enemy holds at a time, statuses newer ones never evict, and
+  damage modifiers per status or stack on the target; finishers that
+  scale a status or a control by the points spent.
+- Tower defence (simulation rules 25 and 26, save format 11): shields
+  with their own cap, break triggers and stored power, block and dodge,
+  damage taken, health costs and leech, stacking buffs.
+- Control (simulation rules 27 and 28, save format 12): pulls and knocks,
+  lockouts that stop any cast, attack slows and disarms, stuns that
+  damage breaks and freezes, with their duration modifiers; a boss never
+  moves, an attack slow holds it half as hard and a freeze only slows
+  it and stops its cast.
+- Allies (simulation rules 29 and 30, save format 13): wards dropped at a
+  target (Flamestrike, Blizzard, traps), areas centred on the tower or the
+  pets, pets with a leash, their own selector, Armor and health
+  modifiers, and pet slots whose beast grows a rank every 3 waves and
+  whose training cards stay with that beast.
+- Eight more classes, each with its kit, three families of cards, a
+  16-node tree with three ultimates and a placeable, its strings and a
+  tower whose health and Armor follow its armour type:
+  - the Warrior (plate, 1400 health, Armor 70): Rage, three stances,
+    50 cards across Arms, Fury and Protection; Bladestorm, Recklessness
+    and Challenging Shout; Mocking Banner;
+  - the Paladin (plate, 1300, Armor 60): Seals and Judgement, 35 cards
+    across Holy, Protection and Retribution; Holy Wrath, Templar's
+    Bulwark and Avenging Wrath; Light's Hammer;
+  - the Hunter (mail, 1000, Armor 40): Auto Shot, a beast that levels
+    with the waves, 45 cards across Beast Mastery, Marksmanship and
+    Survival; Bestial Wrath, Rapid Fire and Wildfire Bomb; Frost Trap;
+  - the Rogue (leather, 1000, Armor 30): combo points, Stealth at every
+    wave start, openers and poisons, 49 cards across Assassination,
+    Combat and Subtlety; Venom, Killing Spree and Shadow Dance; Distract;
+  - the Priest (cloth, 800, Armor 20): a kit Power Word: Shield, two
+    Auras, 37 cards across Discipline, Holy and Shadow; Ultimate
+    Penitence, Halo and Mind Sear; Void Tendrils;
+  - the Mage (cloth, 800, Armor 20): Arcane Charges, burns and freezes,
+    a Ward slot, 41 cards across Arcane, Fire and Frost; Arcane Power,
+    Combustion and Blizzard; Ring of Frost;
+  - the Warlock (cloth, 800, Armor 20): damage over time, soul shards
+    and demons, 40 cards across Affliction, Demonology and Destruction;
+    Bane of Doom, Inferno and Hellfire; Exhaustion;
+  - the Druid (leather, 900, Armor 30): Wrath and three forms, treants,
+    40 cards across Balance, Feral and Restoration; Hurricane, Berserk
+    and Tranquility; Nature's Grasp.
+- Balance tools for every class: `tools/balance.lua` takes the class,
+  family pickers by index or name and an auto-placer for the placeable;
+  `tools/bossalone.lua` measures each family alone against a keystone-7
+  boss, with its time to kill and its margin against the class's real
+  tower.
+- Headless tests for every class set, run in parallel shards by
+  `tools/test.sh`: budgets and id blocks, strings, tough runs that fire
+  every ability, exact restores, zero allocation and tick time at 500
+  enemies, the skip gate as a win rate over 24 seeds, the tree; each
+  class's content hash is pinned.
