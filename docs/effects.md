@@ -5,7 +5,8 @@ is built from the same small set of primitives; a class that needs a new one
 adds it here for all classes. Content describes abilities and statuses as
 integer data (codes in `Sim/Defs.lua`); the simulation interprets that data.
 Design intent and rules are in [design.md](design.md); this file covers the
-mechanics.
+mechanics. The Field reference at the end lists every content field with
+its unit, range and default.
 
 ## Units
 
@@ -66,10 +67,10 @@ bp-ticks.
 - Each tick the accumulator drops by the owner's rate for that ability:
   10000 plus the haste modifiers that match its tags and school (never below
   1000). At 0 or below the ability is ready.
-- Firing adds the cooldown x 10000. The overshoot carries over, so haste is
-  exact: a 20-tick cooldown at +50% haste fires 45 times in 600 ticks. A
-  keep buff's cooldown override can shorten the cooldown added (see Keep
-  buffs).
+- Firing adds the cooldown (`cd`, ticks) x 10000. The overshoot carries
+  over, so haste is exact: a 20-tick cooldown at +50% haste fires 45
+  times in 600 ticks. A keep buff's cooldown override can shorten the
+  cooldown added (see Keep buffs).
 - A ready ability with no target waits; it fires as soon as one appears.
   A ready row whose gates fail, or that cannot pay its cost, waits the
   same way, and one with a fallback fires that instead (see Gates, Costs
@@ -435,8 +436,8 @@ target; `Effect.strike` applies it to each target. Each stage floors:
 6. Stored power: an ability's `addCounter` adds what that counter holds,
    as it is, and the firing empties it (see Tower defence). An ability of
    no power hits only when the counter holds something.
-7. Armor: damage reduction A / (A + K), rounded in the target's favour,
-   minimum 1. A hit ignores a share of the Armor: the Armor penetration
+7. Armor: damage reduction A / (A + K), with K the content's
+   `rules.armorK`, rounded in the target's favour, minimum 1. A hit ignores a share of the Armor: the Armor penetration
    modifiers, the ability's `pierceBp` and the target's `armorDown`
    debuffs, summed and at most all of it. A is then A - floor(A x
    share / 10000).
@@ -542,10 +543,10 @@ that survived it, after its status: slow, root or stun, then its
 lockout, attack slow, and pull or knock, then its taunt. An ability
 of no power still lands them.
 
-- **Slow**: the strongest slow wins; at equal strength the longer one. It
-  scales movement speed.
-- **Root**: no movement; the enemy still attacks once in place.
-- **Stun**: no movement, attack or cast. A stun that takes cancels the
+- **Slow** (`slowBp` of its speed, for `slowTicks`): the strongest slow
+  wins; at equal strength the longer one. It scales movement speed.
+- **Root** (`rootTicks`): no movement; the enemy still attacks once in place.
+- **Stun** (`stunTicks`): no movement, attack or cast. A stun that takes cancels the
   enemy's cast; a root does not.
 - A root or stun takes only on an enemy that is neither held nor immune.
   When it ends, the enemy is immune to both for 40 ticks (2 s), so control
@@ -626,10 +627,11 @@ of no power still lands them.
 
 ## Enemy casts
 
-An enemy with a cast kind starts a cast when its cast cooldown is over and
-it is not locked out: a summoner wherever it stands, instead of moving, any
-other caster once in position, instead of attacking. Its cast cooldown
-counts down every tick it is not casting or stunned, from 0 at its spawn.
+An enemy with a cast kind (`castKind`) starts a cast when its cast
+cooldown (`castEvery` ticks) is over and it is not locked out: a summoner
+wherever it stands, instead of moving, any other caster once in position,
+instead of attacking. Its cast cooldown counts down every tick it is not
+casting or stunned, from 0 at its spawn.
 
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
@@ -666,7 +668,8 @@ healer and the elite caster Humanoids.
 
 - A wave starts at its `at` tick; each group spawns `count` enemies every
   `every` ticks from `delay` after the start, on rays drawn from the spawn
-  stream. Survivors carry over into the next wave.
+  stream, at `rules.spawnRadius` from the tower. Survivors carry over into
+  the next wave.
 - A wave cleared early pulls the schedule forward: once every enemy of
   the waves so far has spawned and none is left, the next wave (and the
   draft before it) starts with the next tick, and every spawn still to
@@ -733,7 +736,8 @@ effect.
   which runs first in, first out once the action that caused them is done.
   An ability's cast triggers and buff charges come after all of its hits.
 - A trigger with a chance below 100% draws from the PROC stream when it
-  runs; a trigger on its internal cooldown is skipped without a draw.
+  runs; a trigger on its internal cooldown (`icd` ticks after it last
+  ran) is skipped without a draw.
 - Actions a trigger causes carry its depth plus one; at depth 3 they queue
   nothing more, so no loop of triggers can run away. A death at depth 3
   still queues the death triggers that fire no ability (a Counter with no
@@ -1841,6 +1845,352 @@ card owned while no ward holds its slot,
 an offer the
 draft could not have dealt, a queued input that does not match the draft
 (only picks while one is open, no pick otherwise), and the like.
+
+## Field reference
+
+Every field the compiler accepts, by the table it sits in, with its unit,
+its range and its default; "required" means the compiler refuses content
+without it. The sections above give each field's rules, and Content
+checks the combinations the compiler refuses. Units:
+
+- ticks (20 per second); for control, a lockout or a taunt, ticks count
+  enemy phases (see Control);
+- bp (10000 = 100%); "bp of U" is a power in bp of the class unit;
+- units: arena units, which the compiler turns into 1/256 units;
+- speed: 1/256 arena unit per tick;
+- a bit: one tag or mark bit, 2^0 to 2^29; bits: a sum of such bits,
+  below 2^30;
+- an id names an entry of the content table of that kind (0: none).
+
+### Content
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `unit` | health, 1 to 100,000 | required | U, the class unit: the damage of power 10000 at rank 1 |
+| `rules` | table | required | the rules below |
+| `tower` | table | required | the tower below |
+| `abilities`, `statuses`, `buffs`, `counters`, `wards`, `pets`, `cards`, `enemies` | lists | none | the entries below, each with a unique `id` (1 to 1,000,000; a card's id 1 to 2^31 - 2, its spell id) |
+| `waves` | list | none | the wave schedule below |
+| `tree`, `keep` | lists | none | the class tree's nodes and The Keep's |
+
+### Rules (`rules`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `armorK` | 1 to 100,000 | required | K in the Armor reduction A / (A + K) |
+| `spawnRadius` | units, 1 to 140 | required | the spawn ring's distance from the tower; no range reaches it |
+| `offers` | cards, 1 to 4 | 3 | cards in an offer |
+| `skipHealBp` | bp, 0 to 10,000 | 300 | the tower's health a Skip restores |
+| `familyWeight` | 1 to 10 | 3 | weight factor of a card of an owned family |
+| `keystoneBp` | bp, 0 to 10,000 | 1000 | enemy health, damage and cast power per keystone level above 1, compounding |
+| `rareDraft` | wave, 0 to 1000 | 0 (none) | the draft after this wave opens on a Rare or better card |
+| `pointsPerLevel` | points, 0 to 100 | 0 (no cap) | tree points a run may spend per keystone level |
+| `lowHpBp` | bp, 0 to 10,000 | 2000 | the health share at or below which an enemy carries LOW |
+| `blockBp` | bp, 0 to 10,000 | 5000 | the share of a blocked hit that lands |
+| `rarityWeights` | list of 4, each 1 to 1000 | 60, 28, 10, 2 | offer weight per rarity, Common to Epic |
+
+### Tower (`tower`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `kind` | 1 to 100,000 | required | content kind, for the board; distinct from every enemy, ward and pet kind |
+| `hp` | health, 1 to 10^9 | required | base maximum health |
+| `armor` | Armor, 0 to 100,000 | required | base Armor |
+| `radius` | units, 1 to 50 | required | body radius; melee enemies stop at it plus their own |
+| `x`, `y` | units, -100 to 100 | required | position |
+| `abilities` | ability ids | required | the kit; the first is the base attack, which no enemy may outrange |
+| `mods`, `triggers` | lists | none | modifiers and triggers that always count |
+| `totems` | ward ids | none | starting slot wards, one per element |
+| `groups` | list of 1 to 8 places each, at most 8 | none | card groups, named by position |
+| `spellSlots` | 0 to 8 | 3 | spell cards a run holds outside slots and groups |
+| `gcd` | ticks, 0 to 10,000 | 0 | the action lane's busy time for a member without its own |
+| `placeable` | ability id | 0 | the Place act the player drops |
+| `ultimate` | ability id | 0 | the tower's own ultimate, when the tree carries none |
+
+### Abilities (`abilities`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `act` | 1 to 10 | required | Strike, Chain, Area, Field, Interrupt, Buff, Place, Summon, Totems, Drop (`Defs.ACT_*`) |
+| `school` | 1 to 7 | required | Physical, Nature, Fire, Frost, Holy, Shadow, Arcane |
+| `cd` | ticks, 1 to 100,000 | required | cooldown; haste shortens it |
+| `tags` | bits | 0 | what modifiers, triggers, cards and buffs match |
+| `power` | bp of U, 0 to 1,000,000 | 0 | the hit at rank 1; for Totems the burst |
+| `rankBp` | bp, 0 to 100,000 | 3500 | power added per rank above 1 |
+| `rankOf`, `fixedRank` | ability id; rank 0 to 4 | 0, 0 | act at that ability's rank, or at a fixed one |
+| `passive`, `manual` | 0 or 1 | 0 | fired only by triggers; fired only by the player |
+| `delay` | ticks, 0 to 100,000 | 0 | a new row's first wait (a fuse) |
+| `prio` | 1 to 15 | 8 | the pass a timed row fires in |
+| `range`, `minRange` | units, 0 to 140 | 0 | the target band from the owner; for a Place, how far from the owner the ward may land |
+| `sel` | up to 3 stages | none | the selector (Selector stages below) |
+| `radius` | units, 0 to 140 | 0 | an Area's or a Totems burst's radius |
+| `origin` | 0 to 6 | 0 | an Area's centre: 0 the owner, 1 to 4 that element's totem, 5 the trigger's target, 6 the allies |
+| `minRangeOf` | ability id | 0 | an Area's inner bound is that ability's modded radius |
+| `allies`, `withTower` | 1 to 16; 0 or 1 | 1, 0 | an Area on the allies: how many centres, the tower among the candidates |
+| `cap` | targets, 0 to 1024 | 1024 | the most targets of an Area, a splash or a Totems burst |
+| `jumps`, `jumpRange`, `falloff` | 1 to 16; units 0 to 140; bp 0 to 10,000 | 1, 0, 0 | a Chain's hits, bounce reach, loss per bounce |
+| `jumpCtr`, `jumpsPer` | counter id; 1 to 16 | 0, 1 | bounces added per point that counter holds |
+| `splash`, `splashBp` | units 0 to 140; bp 0 to 10,000 | 0, 0 | a Strike's splash radius and share |
+| `status` | status id | 0 | the status a hit applies |
+| `stacks` | 1 to 100 | 1 | stacks a hit adds |
+| `consume` | status id | 0 | the status a hit removes from a survivor |
+| `vsMark`, `vsBp` | a bit; bp -10,000 to 100,000 | 0, 0 | damage added against a target with that mark |
+| `eliteBp` | bp, -10,000 to 100,000 | 0 | damage added against elites and bosses |
+| `critBp` | bp, -10,000 to 10,000 | 0 | crit chance added |
+| `critMark` | a bit | 0 | a sure crit against a target with that mark |
+| `pierceBp` | bp, 0 to 10,000 | 0 | the share of the target's Armor ignored |
+| `leechBp` | bp, 0 to 10,000 | 0 | the share of the health removed that heals the tower |
+| `addCounter` | counter id | 0 | stored power each hit adds, emptied by the firing |
+| `slowBp`, `slowTicks` | bp 0 to 10,000; ticks 0 to 100,000 | 0, 0 | movement speed taken away, and for how long |
+| `rootTicks`, `stunTicks` | ticks, 0 to 100,000 | 0 | root and stun |
+| `breakable`, `freeze` | 0 or 1 | 0 | the stun's kind |
+| `atkSlowBp`, `atkSlowTicks` | bp 0 to 10,000; ticks 0 to 100,000 | 0, 0 | attack slow (10,000: disarm) |
+| `lockTicks` | ticks, 0 to 100,000 | 0 | cast lockout |
+| `pull`, `knock` | 0 or 1; units 0 to 140 | 0, 0 | a ranged enemy turns melee; pushed that far out |
+| `tauntTicks` | ticks, 0 to 100,000 | 0 | taunt toward the owner |
+| `needBuff`, `noBuff`, `noBuff2` | buff ids | 0 | gates on keep buffs |
+| `buffLeft` | ticks, 0 to 1,000,000 | 0 | `noBuff` passes this close to that buff's end |
+| `minTargets`, `maxTargets` | enemies, 0 to 64 | 0, -1 (no maximum) | the crowd count gate |
+| `crowdRadius`, `crowdElite` | units 0 to 140; 0 or 1 | 0, 0 | where the crowd gate counts; an elite or boss passes it |
+| `hpBelow` | bp, 0 to 10,000 | 0 (no gate) | fires only at or under that share of the tower's health |
+| `orElse` | ability id | 0 | the fallback |
+| `ctr`, `cost` | counter id; points 0 to 10^9 | 0, 0 | the counter paid and the least spent |
+| `costMax` | points, `cost` to 10^9 | `cost` | the most spent |
+| `spendAll` | 0 or 1 | 0 | spends all the counter holds |
+| `costStep` | points, 1 to 10^9 | 1 | the step of a spend above `cost` |
+| `below` | points, 0 to 10^9 | 0 (no bound) | fires only while the counter holds less |
+| `perPoint`, `statusPerPoint` | bp of U, 0 to 100,000; 0 to 1,000,000 | 0, 0 | power added to the hit, to its status, per point above the cost |
+| `durationPerPoint`, `controlPerPoint` | ticks, 0 to 100,000 | 0, 0 | status and control ticks added per point above the cost |
+| `perUnit` | 0 or 1 | 0 | a Summon's `count` per whole `cost` spent |
+| `lane`, `busy`, `channel` | 0 or 1; ticks 0 to 10,000; 0 or 1 | 0, 0 (the tower's `gcd`), 0 | action lane membership, its busy time, a channel |
+| `hpCostBp` | bp, 0 to 10,000 | 0 | health cost, of the tower's maximum health |
+| `hpCostOf`, `hpCostKill` | 0 or 1 | 0 | of its current health; only when the target stands |
+| `hpFloorBp` | bp, 0 to 10,000 | 0 | waits while paying would leave less |
+| `buff` | buff id | 0 | a Buff act's keep buff |
+| `ward` | ward id | 0 | a Place's or a Drop's ward |
+| `lead`, `wardCap` | ticks 0 to 200; wards 1 to 8 | 0, 1 | a Drop lands ahead of a walker; its wards standing |
+| `pet`, `count`, `petCap` | pet id; 1 to 16; 1 to 16 | 0, 1, 16 | a Summon's pet, pets per firing, most standing |
+| `refill` | 0 or 1 | 0 | a Summon tops its pets up to `petCap` |
+
+### Selector stages (`sel`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `filter` | 0 to 4 | required | Any, Elite, Lacks, Mark, No mark (`Defs.F_*`) |
+| `param` | status id, or a bit | 0 | Lacks: the status; Mark and No mark: the mark |
+| `score` | 1 to 8 | required on a Strike, a Chain or a Drop; an Area's, a Field's or a Buff's is not read | Nearest, Most health, Farthest, Least health, Lowest share, Random, Dense, Marks (`Defs.S_*`) |
+| `buff` | buff id | 0 | the stage counts only while that buff is up |
+| `nomark` | a bit | 0 | the enemy lacks that mark too |
+| `hold` | 0 or 1 | 0 | a root or stun would take on the enemy |
+
+A pet's `sel` takes `filter`, `param`, `nomark` and `hold`; its score is
+always Nearest.
+
+### Statuses (`statuses`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `duration` | ticks, 1 to 1,000,000 | required | how long it lasts |
+| `period` | ticks, 0 to 100,000 | 0 (no ticks) | time between ticks |
+| `power` | bp of U, 0 to 1,000,000 | 0 | each tick at rank 1 |
+| `rankBp` | bp, 0 to 100,000 | 3500 | power added per rank above 1 |
+| `school` | 0 to 7 | 0 (none) | its ticks' school |
+| `tags` | bits | 0 | its ticks' tags, besides the periodic tag |
+| `mark` | class-local bits, below 2^18 | 0 | marks its carrier holds |
+| `charges` | 0 to 100 | 0 | hits that spend it |
+| `stackCap`, `growStacks` | 1 to 100; 0 to 100 | 1, 0 | stacks held; stacks gained per own tick |
+| `pool` | 0 or 1 | 0 | holds an amount its ticks share out |
+| `unique` | 0 or 1 | 0 | on one enemy at most |
+| `keep` | 0 or 1 | 0 | never evicted |
+| `leechBp` | bp, 0 to 10,000 | 0 | the share of a tick's health that heals the tower |
+| `takenBp` | bp per stack, -10,000 to 100,000 | 0 | damage its carrier takes from the keep |
+| `takenSchool`, `takenTag`, `takenDot` | 0 to 7; a bit; 0 to 2 | 0, 0, 0 | of that school, that tag, and 0 hits and ticks, 1 ticks, 2 hits |
+| `armorDown` | bp per stack, 0 to 10,000 | 0 | the share of the carrier's Armor ignored |
+| `weakenBp` | bp, 0 to 10,000 | 0 | its attacks and bolts deal less |
+| `castSlowBp` | bp, 0 to 100,000 | 0 | its casts take longer |
+
+### Keep buffs (`buffs`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `duration` | ticks, 1 to 1,000,000 | required | how long it lasts |
+| `mods` | list | none | its modifiers, counted while it is up |
+| `tags` | bits | 0 | what buff duration and shield modifiers match |
+| `charges`, `consumeTag` | 0 to 1000; a bit | 0, 0 | firings of that tag that spend it |
+| `spendOn` | 0, 11 or 12 | 0 | a block or a dodge spends a charge |
+| `stackCap` | 1 to 10 | 1 | stacks held |
+| `ultimate` | 0 or 1 | 0 | an ultimate's buff (counts in part on a boss) |
+| `rankTo`, `rankTag` | rank 0 to 4; a bit | 0, 0 | abilities of that tag act at that rank |
+| `cdTo`, `cdTag` | ticks 0 to 100,000; a bit | 0, 0 | abilities of that tag fire again within that |
+| `endAbility` | ability id | 0 | fires when it ends |
+| `marks` | bits | 0 | marks the targets of its `consumeTag` count as carrying |
+| `undyingTag` | a bit | 0 | allies with that tag stay at 1 health |
+| `shield` | 0 or 1 | 0 | holds an absorb |
+| `shieldBp` | bp of the tower's base health, 0 to 10,000 | 0 | the cap's base share |
+| `shieldPower`, `shieldRank` | bp of U 0 to 1,000,000; ability id | 0, 0 | the cap's own power, at that ability's rank |
+| `shieldFill` | bp, 1 to 10,000 | 10,000 | the least of its cap it holds when applied |
+| `store` | counter id | 0 | the counter what it absorbs goes to |
+
+### Counters (`counters`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `cap` | points, 1 to 1000 (10^9 for a store) | required | the most it holds |
+| `store` | 0 or 1 | 0 | holds an amount rather than charges |
+| `start` | points, 0 to `cap` | 0 | what it holds at the start of a run |
+| `decay` | ticks, 0 to 100,000 | 0 (never) | empties that long after its last gain |
+| `fade` | 0 or 1 | 0 | decay counts from the gain that lifted it from 0 |
+| `refill` | ticks, 0 to 100,000 | 0 (never) | refills to its cap that long after reaching 0 |
+| `waveBp` | bp, 0 to 10,000 | 10,000 | the share it keeps at each wave start |
+| `hold` | buff id | 0 | no decay and no spend while that buff is up |
+
+### Modifiers (`mods`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `stat` | 1 to 26 | required | what it changes (below) |
+| `value` | the stat's unit, -100,000 to 100,000 | required | how much |
+| `tag` | a bit | 0 (any) | abilities, buffs, allies or triggers carrying it |
+| `school` | 0 to 7 | 0 (any) | abilities of that school |
+| `ctr` | counter id | 0 | counted once per point that counter holds |
+| `mark`, `each`, `perStack` | a bit; 0 to 600; 0 or 1 | 0, 0, 0 | only against a target with that mark; once per entry, per stack |
+
+| Stat | Code | Unit of `value` |
+| --- | --- | --- |
+| damage, haste, crit chance, crit multiplier, against elites | 1 to 5 | bp |
+| range | 6 | units |
+| radius, status and control duration, ally life, max health, buff duration, range share | 7 to 12 | bp |
+| Armor | 13 | Armor |
+| cost | 14 | points |
+| damage taken, block, dodge, Armor penetration, trigger chance | 15 to 19 | bp |
+| cap | 20 | targets |
+| shield, leech | 21, 22 | bp |
+| pet leash | 23 | units |
+| pet movement, pet health | 24, 25 | bp |
+| pet Armor | 26 | Armor |
+
+### Triggers (`triggers`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `on` | 1 to 13 | required | the event (`Defs.ON_*`) |
+| `effect` | 1 to 18 | required | the effect (`Defs.EFF_*`) |
+| `a`, `b` | 0 to 1,000,000 | 0 | the effect's arguments (see Triggers) |
+| `c` | 0 to 2^29 | 0 | the third argument; a tag bit for a Cut or a Reset that names no ability |
+| `chance` | bp, 0 to 10,000 | 10,000 | the chance it runs |
+| `icd` | ticks, 0 to 100,000 | 0 | internal cooldown: skipped that long after it ran |
+| `chanceTag` | a bit | its `tag` | what chance modifiers read |
+| `tag`, `ability`, `status`, `school` | a bit; ids; 0 to 7 | 0 (any) | filters on the event's source |
+| `buff` | buff id | 0 | runs only while that buff is up (a break: that shield) |
+| `mark` | a bit | 0 | the event's enemy carries that mark |
+| `elem` | element, 0 to 4 | 0 | an expiry of that element's totem only |
+| `noEcho`, `onlyEcho` | 0 or 1 | 0 | ignores echoes and extra attacks; hears them alone |
+| `ranged` | 0 or 1 | 0 | a hit taken from range or a bolt counts too |
+
+### Wards (`wards`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `kind` | 1 to 100,000 | required | content kind, for the board |
+| `hpBp` | bp of the tower's health, 1 to 10,000 | required | its health |
+| `radius` | units, 1 to 50 | 2 | body radius |
+| `abilities`, `mods`, `triggers` | lists | none | its rows; modifiers and triggers only on a totem |
+| `tags` | bits | 0 | added to its abilities' (and the totem tag) |
+| `elem` | element, 0 to 4 | 0 | its slot: a totem or slot ward; 0 a placed or dropped ward |
+| `life` | ticks, 0 to 1,000,000 | 0 (no end) | how long it stands |
+| `fixedLife` | 0 or 1 | 0 | life modifiers leave it |
+| `redrop` | ticks, 1 to 100,000 | 20 | a slot drops it again that long after it left |
+| `trip`, `tripLife` | units 0 to 140; ticks 0 to 1,000,000 | 0, 0 | a mine's trip radius and life once tripped |
+| `armorBp` | bp of the tower's base Armor, 0 to 100,000 | 0 | its Armor |
+| `burst` | 0 or 1 | 0 | runs its expiry triggers when killed |
+| `rankReset`, `growWaves` | 0 or 1; waves 0 to 100 | 0, 0 | its card sets the slot to rank 1; a rank per that many waves held |
+
+### Pets (`pets`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `kind` | 1 to 100,000 | required | content kind, for the board |
+| `hp` | health, 1 to 10^9 | required | its health |
+| `speed` | speed, 1 to 25,600 | required | its movement |
+| `reach` | units, 1 to 140 | required | where it stops from its target, centre to centre |
+| `radius` | units, 1 to 50 | 2 | body radius |
+| `abilities` | ability ids | none | its rows |
+| `tags` | bits | 0 | added to its abilities' and the pet tag |
+| `sel` | up to 3 stages | none (any enemy) | its target |
+| `leash` | units, 0 to 140 | 0 (none) | it takes enemies only that close to the tower |
+| `life` | ticks, 0 to 1,000,000 | 0 (no end) | how long it stands |
+| `burst` | 0 or 1 | 0 | runs its expiry triggers when killed |
+| `armorBp` | bp of the tower's base Armor, 0 to 100,000 | 0 | its Armor |
+
+### Cards (`cards`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `kind` | 1 to 3 | required | Spell, Talent, Stat (`Defs.CARD_*`) |
+| `icon` | file id, 1 to 2^31 - 2 | required | its face's icon; no offer holds two of one icon |
+| `abilities`, `mods`, `triggers` | lists | none | what it adds |
+| `ward` | ward id | 0 | a Spell card's totem or slot ward |
+| `tags` | bits | those of its abilities and ward | what other cards' `needs` read |
+| `rarity` | 1 to 4 | 1 (Common) | its offer weight |
+| `family`, `family2` | 0 to 3 | 0, 0 | its families |
+| `needsFamily` | 0 to 3 | 0 | offered only with a card of that family owned |
+| `needs` | a bit | 0 | offered only with that tag owned |
+| `needsCard` | card id | 0 | offered only with that card owned |
+| `excludes` | card ids | none | cards it cannot be owned with, both ways |
+| `maxPicks` | 1 to 16 | 1 | how often a Talent or Stat card is picked |
+| `maxRank` | 1 to 4 | 4 | a Spell card's top rank |
+| `starter`, `kit` | 0 or 1 | 0 | in the starter draft; owned from the start |
+| `group` | 0 to 8 | 0 (none) | the card group it takes a place of |
+| `chanceOf`, `chanceBp` | card id; bp 0 to 10,000 | 0, 0 | adds chance to that card's triggers per pick |
+| `onWard` | ward id | 0 | a Talent's abilities join that ward |
+| `onPets` | a bit | 0 | a Talent's abilities join the pets with that tag |
+| `bound` | element, 0 to 4 | 0 | owned for that slot's occupant only |
+| `node` | tree node id, 0 to 30 | 0 | offered only in a run that owns that node |
+
+### Tree and Keep nodes (`tree`, `keep`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `id` | 1 to 30 | required | its bit in a loadout (tree) or its saved key (Keep) |
+| `icon` | file id | required | its face's icon |
+| `cost` | points, 1 to 100 | required | its price (a Keep node's, per rank) |
+| `branch` | 0 to 3 | 0 | a tree node's family branch |
+| `after` | node ids | none | a tree node is bought after any one of these |
+| `ultimate` | ability id | 0 | the ultimate a tree node carries |
+| `placeable` | 0 or 1 | 0 | a tree node unlocks the tower's placeable |
+| `abilities`, `mods`, `triggers`, `onWard`, `onPets` | as a Talent card's | none | what a tree node adds |
+| `ranks` | 1 to 10 | required | a Keep node's ranks; it adds `mods` only |
+
+### Enemies (`enemies`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `kind` | 1 to 100,000 | required | content kind, named by wave groups |
+| `hp`, `armor` | health 1 to 10^9; Armor 0 to 100,000 | required | before the wave and keystone scales |
+| `radius` | units, 1 to 50 | required | body radius |
+| `speed` | speed, 1 to 25,600 | required | its walk |
+| `damage` | health, 0 to 1,000,000 | required | each attack |
+| `cooldown` | ticks, 1 to 100,000 | required | between attacks |
+| `range` | units, 0 to 140 | required | its attack range; 0 melee |
+| `flags` | 0 to 3 | 0 | 1 elite, 2 boss |
+| `creature` | 0 to 9 | 0 | creature type (`Defs.CREATURE_*`) |
+| `castKind` | 0 to 3 | 0 (none) | Bolt, Heal, Summon (`Defs.CAST_*`) |
+| `castTicks`, `castEvery` | ticks, 0 to 100,000 | 0, 0 | the cast's length; its cooldown |
+| `castPower` | health, 0 to 1,000,000 | 0 | a bolt's damage or a heal |
+| `castRange` | units, 0 to 140 | 0 | a healer's reach |
+| `castEnemy`, `castCount` | enemy kind; 0 to 10 | 0, 0 | a summoner's adds |
+
+### Waves (`waves`)
+
+| Field | Unit, range | Default | What |
+| --- | --- | --- | --- |
+| `at` | tick, from the previous wave's to 10,000,000 | required | when it starts |
+| `scale` | bp, 1 to 100,000 | 10,000 | its enemies' health and melee damage |
+| `groups` | list | none | its spawn groups |
+| `enemy` | enemy kind | required | a group's enemy |
+| `count` | 1 to 1000 | required | a group's enemies |
+| `every` | ticks, 1 to 100,000 | required | between a group's spawns |
+| `delay` | ticks, 0 to 100,000 | required | a group's first spawn after the wave starts |
 
 ## Not built yet
 
