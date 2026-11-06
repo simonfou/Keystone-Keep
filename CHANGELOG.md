@@ -232,3 +232,34 @@ inside the addon.
   with no frame or texture left behind; every string the UI shows checked
   against the locale files; a look for every kind a class can put on the
   board.
+- Board visuals, presentation only (no simulation rule, save format or
+  content hash changes):
+  - allies other than the tower draw as discs and enemies as squares;
+    ground wards (Blizzard, Flamestrike, Ring of Frost, Rain of Fire, the
+    cursed ground, Volley) are see-through discs under the enemies inside
+    them; area flashes are discs, and every splash strike has an area
+    look of its own;
+  - a stunned, frozen, rooted or slowed enemy takes that state's colour
+    while it lasts; a mine is dim while it waits, flashes when it trips
+    and blinks while its fuse burns;
+  - bolts fly from each shot and chain arc to the hit that follows, the
+    enemies' in a colour of their own;
+  - health bars over elites, mini-bosses and the boss, and the boss's
+    health on a strip along the board's top edge;
+  - the tower's state on a badge (form, Seal, stance, Aspect, Armor or
+    Stealth, with the tower half transparent in Stealth), a ring under
+    the tower while a buff ultimate runs, and counters as pips under it;
+  - the name and icon of each ability the tower fires, above it for 1 s,
+    at most four rows, the base attack left out;
+  - the Warrior's tower in its class colour;
+  - a 3D model on the tower for six classes in a ModelScene (the Shaman's
+    Earth totem, the Warrior's battle standard of the player's faction,
+    the Paladin's charger, the Priest's Spirit of Redemption, the
+    Warlock's dreadsteed and the Druid's current form), with the 2D tower
+    whenever the model API, the load or its framing fails;
+  - draft offers framed by card kind, a tooltip with the card's full
+    name, face and note, and Rank faces that read "+1 rank: <name>
+    <numeral>".
+  A steady frame of 500 entities makes no widget call. Headless tests run
+  every class on a mock Forever client and hold a busy frame of 500
+  entities to each module's widget-call allowance.
