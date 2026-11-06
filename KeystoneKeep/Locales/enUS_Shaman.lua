@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_SHAMAN = "Shaman"
 L.PLACE_SHAMAN = "Stoneclaw"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_SHAMAN_2 = "Earth Shock"
+
 L.BRANCH_SHAMAN_1 = "Elemental"
 L.BRANCH_SHAMAN_2 = "Enhancement"
 L.BRANCH_SHAMAN_3 = "Restoration"

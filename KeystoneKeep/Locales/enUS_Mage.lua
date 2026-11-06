@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_MAGE = "Mage"
 L.PLACE_MAGE = "Ring of Frost"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_MAGE_7002 = "Counterspell"
+
 L.BRANCH_MAGE_1 = "Arcane"
 L.BRANCH_MAGE_2 = "Fire"
 L.BRANCH_MAGE_3 = "Frost"

@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_WARLOCK = "Warlock"
 L.PLACE_WARLOCK = "Exhaustion"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_WARLOCK_8002 = "Death Coil"
+
 L.BRANCH_WARLOCK_1 = "Affliction"
 L.BRANCH_WARLOCK_2 = "Demonology"
 L.BRANCH_WARLOCK_3 = "Destruction"

@@ -9,6 +9,9 @@ local L = ns.L
 L.CLASS_HUNTER = "Hunter"
 L.PLACE_HUNTER = "Frost Trap"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_HUNTER_3002 = "Scatter Shot"
+
 L.BRANCH_HUNTER_1 = "Beast Mastery"
 L.BRANCH_HUNTER_2 = "Marksmanship"
 L.BRANCH_HUNTER_3 = "Survival"

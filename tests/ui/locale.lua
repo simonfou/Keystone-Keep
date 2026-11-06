@@ -8,12 +8,14 @@ local test, eq, check = T.test, T.eq, T.check
 
 -- The key families the UI builds at run time: a literal prefix joined to
 -- a class, an id or a status. Each one's keys are listed below.
-local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true }
+local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
+  ABILITY_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
 -- names, every draft card's name and face, every node's name and face,
--- every Keep node's name and face, and the run statuses.
+-- every Keep node's name and face, the kit abilities named apart, and the
+-- run statuses.
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
@@ -33,6 +35,7 @@ local function classKeys(class, content)
     keys[#keys + 1] = "KEEP_" .. spec.keep[i].id
     keys[#keys + 1] = "KEEP_" .. spec.keep[i].id .. "_FACE"
   end
+  for id in pairs(ns.Content.towerAbility[class] or {}) do keys[#keys + 1] = "ABILITY_" .. class .. "_" .. id end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   return keys, spec
 end

@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_PALADIN = "Paladin"
 L.PLACE_PALADIN = "Light's Hammer"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_PALADIN_2003 = "Hammer of Justice"
+
 L.BRANCH_PALADIN_1 = "Holy"
 L.BRANCH_PALADIN_2 = "Protection"
 L.BRANCH_PALADIN_3 = "Retribution"

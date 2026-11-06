@@ -6,8 +6,9 @@ local addonName, ns = ...
 --
 -- An ability is named after what puts it on the tower: a card (its card
 -- name and icon), a tree node (the node's name and its icon) or the
--- placeable. The base attack and what fires in its place get no row, nor
--- does a tower ability that no card lists. The shot, area and interrupt
+-- placeable. A kit ability that no card names apart takes its own name
+-- and icon from Content.towerAbility. The base attack and what fires in
+-- its place get no row. The shot, area and interrupt
 -- events name the ability; a buff ability pushes its shot before the buff
 -- starts, so buff events need no row of their own, and they carry no
 -- source to tell the tower's buffs from those a trigger starts.
@@ -125,9 +126,8 @@ local function claimCard(spec, card, key, icon)
 end
 
 -- The names, first claim wins. The base attack and what fires in its
--- place get no row. The ultimates come first, so that no card that also
--- lists one takes its name. A tower ability that no card lists has no
--- name of its own, and no row.
+-- place get no row. The kit's own names come next, then the ultimates,
+-- so that no card that also lists one takes its name.
 local function build(spec, class)
 	builtFor, builtClass = spec, class
 	for id in pairs(keyOf) do
@@ -143,6 +143,16 @@ local function build(spec, class)
 		while a and a > 0 and keyOf[abilities[a].id] == nil do
 			keyOf[abilities[a].id] = false
 			a = abilities[a].orElse
+		end
+	end
+	local Content = ns.Content
+	local own = Content and Content.towerAbility and Content.towerAbility[class]
+	local index = spec.abilityIndex
+	if own and index then
+		for id, icon in pairs(own) do
+			if index[id] and keyOf[id] == nil then
+				keyOf[id], iconOf[id] = "ABILITY_" .. tostring(class) .. "_" .. id, icon
+			end
 		end
 	end
 	local nodes = spec.nodes

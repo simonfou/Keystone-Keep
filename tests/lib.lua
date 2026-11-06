@@ -303,6 +303,7 @@ end
 function T.strayLocaleKeys(class, content, keys, file)
   local spec = Sim.compile(content)
   local neutral, cards, nodes, branches = {}, {}, {}, {}
+  local own = ns.Content.towerAbility and ns.Content.towerAbility[class] or {}
   for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
   for c = 1, spec.cardN do
     local card = spec.cards[c]
@@ -320,8 +321,10 @@ function T.strayLocaleKeys(class, content, keys, file)
       local node = tonumber(key:match("^NODE_" .. class .. "_(%d+)$")
         or key:match("^NODE_" .. class .. "_(%d+)_FACE$") or "")
       local branch = tonumber(key:match("^BRANCH_" .. class .. "_(%d+)$") or "")
+      local ability = tonumber(key:match("^ABILITY_" .. class .. "_(%d+)$") or "")
       local ok = key == "CLASS_" .. class or key == "PLACE_" .. class
         or (id and cards[id]) or (node and nodes[node]) or (branch and branches[branch])
+        or (ability and own[ability])
       if not ok then out[#out + 1] = key end
     end
   end

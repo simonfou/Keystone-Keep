@@ -1,7 +1,8 @@
 -- UI/Labels.lua on the mock client: a row with the name and icon of each
 -- ability the tower fires, for a second; none for the base attack, the
 -- totems or the pets; at most four rows. Over each class's tough tree
--- runs, every ability the tower fires has a name and an icon.
+-- runs, every ability the tower fires but the base attack has a name and
+-- an icon.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -326,7 +327,8 @@ local function baseChain(spec)
   return out
 end
 
--- The content ids of the tower's other abilities that no card lists.
+-- The content ids of the tower's other abilities that no card lists:
+-- id -> ability index.
 local function kitOnly(spec)
   local listed, out = {}, {}
   for c = 1, spec.cardN do
@@ -335,7 +337,7 @@ local function kitOnly(spec)
   end
   for k = 2, spec.tower.abilityN do
     local a = spec.tower.abilities[k]
-    if not listed[a] then out[spec.abilities[a].id] = true end
+    if not listed[a] then out[spec.abilities[a].id] = a end
   end
   return out
 end
@@ -384,10 +386,10 @@ end
 
 for _, class in ipairs(ns.Content.classes) do
   if ns.Content.sets[class] then
-    test(class .. ": labels: each name is that of the card or node that puts the ability on the tower", function()
+    test(class .. ": labels: each name is that of the card, node or kit ability that puts it on the tower", function()
       local spec = Sim.compile(ns.Content.sets[class])
       local c = T.client()
-      local lns = { Sim = Sim }
+      local lns = { Sim = Sim, Content = ns.Content }
       c.load("UI/Labels.lua", lns)
       local Labels, L = lns.Labels, locale()
       for id in pairs(baseChain(spec)) do
@@ -402,6 +404,11 @@ for _, class in ipairs(ns.Content.classes) do
         end
       end
       local from = reach(spec, class)
+      local own = ns.Content.towerAbility[class] or {}
+      for id in pairs(own) do
+        local key = "ABILITY_" .. class .. "_" .. id
+        from[key] = { [spec.abilityIndex[id]] = true }
+      end
       for a = 1, spec.abilityN do
         local id = spec.abilities[a].id
         local key, icon = Labels.describe(spec, class, id)
@@ -410,9 +417,13 @@ for _, class in ipairs(ns.Content.classes) do
           check(rawget(L, key) and icon and icon > 0, id .. ": " .. key .. " has a name and an icon")
         end
       end
-      for id in pairs(kitOnly(spec)) do
+      for id, a in pairs(kitOnly(spec)) do
         local key = Labels.describe(spec, class, id)
-        check(not key or key:match("^NODE_"), id .. ": a tower ability no card lists is named " .. tostring(key))
+        local as = spec.abilities[a]
+        -- A totem drop with no power pushes no event of its own.
+        local silent = as.act == D.ACT_TOTEMS and as.power == 0
+        check(key or silent, id .. ": a tower ability no card lists has a name")
+        check(not key or key:match("^NODE_") or own[id], id .. ": a tower ability no card lists is named " .. tostring(key))
       end
     end, class)
   end
@@ -443,19 +454,42 @@ test("labels: what fires in an ability's place, or when its buff ends, is named 
   eq(name(15), "nil/nil", "an unknown id")
 end)
 
-test("labels: Kick has no row, and a Rogue node or card names only what it adds", function()
+test("labels: Kick and Eviscerate show their own names, and a Rogue node or card names only what it adds", function()
   local Board, c, Labels = labelsOn()
   local w = startedRun("ROGUE")
   Board.render(w, 1)
-  local KICK, KICK_LOCK = 4004, 4046
+  local EVISCERATE, KICK, KICK_LOCK = 4003, 4004, 4046
   check(w.spec.abilityIndex[KICK] and w.spec.abilityIndex[KICK_LOCK], "Kick and its lock")
-  eq(Labels.describe(w.spec, "ROGUE", KICK), nil, "Kick has no row")
+  eq(Labels.describe(w.spec, "ROGUE", KICK), "ABILITY_ROGUE_4004", "Kick is named after itself")
+  eq(Labels.describe(w.spec, "ROGUE", EVISCERATE), "ABILITY_ROGUE_4003",
+    "Eviscerate is not named after the kit card's Sinister Strike")
   eq(Labels.describe(w.spec, "ROGUE", KICK_LOCK), "CARD_13754", "the lock is named after Improved Kick")
   eq(Labels.describe(w.spec, "ROGUE", 4014), "NODE_ROGUE_15",
     "the Vanish that ends Shadow Dance is named after the node that adds it")
   Board.onEvent("interrupt", w.ent.id[w.towerSlot], 0, 0, 0, KICK)
   Board.render(w, 1)
-  eq(texts(c, Board), "", "a Kick without the card makes no row")
+  eq(texts(c, Board), "Kick", "a Kick without the card reads Kick")
+  Board.onEvent("shot", w.ent.id[w.towerSlot], 0, 0, 0, EVISCERATE)
+  Board.render(w, 1)
+  eq(texts(c, Board), "Kick, Eviscerate", "and Eviscerate its own name")
+end)
+
+test("labels: every kit ability name is a tower ability of its class, outside the base attack", function()
+  local own, L = ns.Content.towerAbility, locale()
+  local classes = 0
+  for _, class in ipairs(ns.Content.classes) do
+    local spec = Sim.compile(ns.Content.sets[class])
+    local onTower, base = {}, baseChain(spec)
+    for k = 1, spec.tower.abilityN do onTower[spec.abilities[spec.tower.abilities[k]].id] = true end
+    for id, icon in pairs(own[class] or {}) do
+      check(onTower[id] and not base[id], ("%s %.0f: a tower ability other than the base attack"):format(class, id))
+      check(type(icon) == "number" and icon > 0, ("%s %.0f: an icon"):format(class, id))
+      check(rawget(L, "ABILITY_" .. class .. "_" .. id), ("%s %.0f: a name"):format(class, id))
+    end
+    classes = classes + 1
+  end
+  for class in pairs(own) do check(ns.Content.sets[class], class .. " is a class") end
+  eq(classes, #ns.Content.classes, "every class")
 end)
 
 -- A run header that owns tree node id of class, the nodes it is bought
@@ -539,7 +573,7 @@ for _, class in ipairs(ns.Content.classes) do
       local set = class .. "_TREE"
       check(ns.Content.sets[set], set .. " is the generic tests' tree content")
       local c = T.client()
-      local lns = { Sim = Sim }
+      local lns = { Sim = Sim, Content = ns.Content }
       c.load("UI/Labels.lua", lns)
       local Labels, L = lns.Labels, locale()
       local all, ults = 0, {}
@@ -552,7 +586,7 @@ for _, class in ipairs(ns.Content.classes) do
       for i, u in ipairs(ults) do
         local w = Sim.newRun({ seed = 3, keystone = 1, class = set, nodes = all, ult = u })
         local drive, ticks = driver(w.spec, T.classOptions[class] or {}, i)
-        local base, kit = baseChain(w.spec), kitOnly(w.spec)
+        local base = baseChain(w.spec)
         local ids = {}
         while w.status == "running" and w.tick < ticks do
           drive(w)
@@ -564,7 +598,7 @@ for _, class in ipairs(ns.Content.classes) do
             local id = (kind == "shot" or kind == "interrupt") and v or kind == "area" and b or nil
             if id and id > 0 and ids[a] and base[id] then
               check(not Labels.describe(w.spec, class, id), id .. ": the base attack makes no row")
-            elseif id and id > 0 and ids[a] and not kit[id] then
+            elseif id and id > 0 and ids[a] then
               local key, icon = Labels.describe(w.spec, class, id)
               count = count + 1
               if not (key and rawget(L, key) and icon and icon > 0) and not missing[id] then

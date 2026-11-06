@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_DRUID = "Druid"
 L.PLACE_DRUID = "Nature's Grasp"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_DRUID_9002 = "Feral Charge"
+
 L.BRANCH_DRUID_1 = "Balance"
 L.BRANCH_DRUID_2 = "Feral"
 L.BRANCH_DRUID_3 = "Restoration"

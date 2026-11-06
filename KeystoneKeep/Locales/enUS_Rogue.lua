@@ -8,6 +8,10 @@ local L = ns.L
 L.CLASS_ROGUE = "Rogue"
 L.PLACE_ROGUE = "Distract"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_ROGUE_4003 = "Eviscerate"
+L.ABILITY_ROGUE_4004 = "Kick"
+
 L.BRANCH_ROGUE_1 = "Assassination"
 L.BRANCH_ROGUE_2 = "Combat"
 L.BRANCH_ROGUE_3 = "Subtlety"

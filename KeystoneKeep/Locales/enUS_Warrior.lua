@@ -8,6 +8,9 @@ local L = ns.L
 L.CLASS_WARRIOR = "Warrior"
 L.PLACE_WARRIOR = "Banner"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_WARRIOR_1003 = "Intercept"
+
 L.BRANCH_WARRIOR_1 = "Arms"
 L.BRANCH_WARRIOR_2 = "Fury"
 L.BRANCH_WARRIOR_3 = "Protection"

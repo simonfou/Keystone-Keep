@@ -8,6 +8,10 @@ local L = ns.L
 L.CLASS_PRIEST = "Priest"
 L.PLACE_PRIEST = "Void Tendrils"
 
+-- The kit abilities no card names, for the rows above the tower.
+L.ABILITY_PRIEST_5002 = "Silence"
+L.ABILITY_PRIEST_5011 = "Power Word: Shield"
+
 L.BRANCH_PRIEST_1 = "Discipline"
 L.BRANCH_PRIEST_2 = "Holy"
 L.BRANCH_PRIEST_3 = "Shadow"

@@ -456,6 +456,9 @@ local function register(class, options)
       if node.branch then branches[node.branch] = true end
     end
     for b in pairs(branches) do has("BRANCH_" .. class .. "_" .. b, file) end
+    for id in pairs(ns.Content.towerAbility and ns.Content.towerAbility[class] or {}) do
+      has("ABILITY_" .. class .. "_" .. id, file)
+    end
     local stray = T.strayLocaleKeys(class, content, keys, file)
     check(#stray == 0, file .. " sets keys not of the class's: " .. table.concat(stray, ", "))
   end)

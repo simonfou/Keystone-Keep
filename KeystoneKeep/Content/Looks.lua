@@ -4,7 +4,7 @@ local addonName, ns = ...
 -- Content.towerColor gives a class's tower a colour of its own, read
 -- through the run header's class, where classes share a tower kind.
 --
--- The tower overlay (UI/Tower.lua) reads the other three, keyed by class:
+-- The tower overlay (UI/Tower.lua) reads the next three, keyed by class:
 -- - towerState: the states the tower's badge shows, first match wins. An
 --   entry names a buff (while it is up), a card (while it is owned) or a
 --   slot ward kind (while that ward stands). icon is the badge, a
@@ -14,6 +14,12 @@ local addonName, ns = ...
 --   in the ring's colour.
 -- - pips: the counters shown as pips under the tower, n pips of per
 --   points each, in rows in this order.
+--
+-- Content.towerAbility names the tower's own abilities that no card names
+-- apart, for the ability rows (UI/Labels.lua): content id -> icon, a
+-- FileDataID, keyed by class. Each one's name is the locale key
+-- ABILITY_<CLASS>_<id>. The base attack, and what fires in its place,
+-- stays without a row.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -122,5 +128,37 @@ Content.pips = {
     { ctr = 9502, n = 4, per = 1 }, -- Eclipse
     { ctr = 9503, n = 3, per = 1 }, -- swings toward Maul
     { ctr = 9504, n = 3, per = 1 }, -- Lifebloom
+  },
+}
+
+Content.towerAbility = {
+  WARRIOR = {
+    [1003] = 132307, -- Intercept
+  },
+  PALADIN = {
+    [2003] = 135963, -- Hammer of Justice
+  },
+  HUNTER = {
+    [3002] = 132153, -- Scatter Shot
+  },
+  ROGUE = {
+    [4003] = 132292, -- Eviscerate
+    [4004] = 132219, -- Kick
+  },
+  PRIEST = {
+    [5002] = 136164, -- Silence
+    [5011] = 135940, -- Power Word: Shield
+  },
+  SHAMAN = {
+    [2] = 136026, -- Earth Shock
+  },
+  MAGE = {
+    [7002] = 135856, -- Counterspell
+  },
+  WARLOCK = {
+    [8002] = 136145, -- Death Coil
+  },
+  DRUID = {
+    [9002] = 132183, -- Feral Charge
   },
 }
