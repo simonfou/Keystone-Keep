@@ -10,7 +10,10 @@ local addonName, ns = ...
 -- default; under 1 frames it closer). states, first match wins, each name
 -- a buff of the class that is up or a card it owns, with their own
 -- display; with none matching, the skin's display shows, or the 2D tower
--- when the skin has none.
+-- when the skin has none. attack and cast are AnimationData ids the model
+-- plays once when the tower fires: attack for a melee ability, cast for
+-- any other (or for a melee one when attack is unset); without them the
+-- model only stands.
 --
 -- The Hunter, the Rogue and the Mage have no class creature in the 1.x
 -- tables, so they keep the 2D tower; a display added here gives them one.
@@ -25,6 +28,7 @@ Content.skins = {
   SHAMAN = { display = 4588 }, -- Earth totem
   WARLOCK = { display = 14554 }, -- Dreadsteed
   DRUID = {
+    attack = 16, cast = 53, -- AttackUnarmed, SpellCastDirected
     states = {
       { buff = 9454, display = 2281, race = { Tauren = 2289 } }, -- Bear Form
       { card = 768, display = 892, race = { Tauren = 8571 } }, -- Cat Form

@@ -11,6 +11,10 @@ local addonName, ns = ...
 -- once per new tick, and the model is loaded and framed only when the
 -- display changes. A display that fails to load, loads too slowly or has
 -- no box leaves the square showing until the next change.
+--
+-- A skin with attack or cast animations plays one when the tower fires,
+-- at most one start per ANIM_GAP, and stands again STAND_AFTER after the
+-- last start.
 
 local Skin = {}
 ns.Skin = Skin
@@ -24,6 +28,10 @@ local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the run is paused or the window hidden.
 local POLL_GAP = 0.25
+local ANIM_GAP = 0.5
+local STAND_AFTER = 1.5
+local STAND = 0
+local PENDING_MAX = 16
 
 local min = math.min
 
@@ -46,6 +54,13 @@ local framed
 -- What the scene was last given.
 local sceneVisible, sceneAlpha, sceneScale, scenePaused
 
+-- The skin's animations, the shots fired since the last render (source
+-- entity id and ability content id, oldest first), when the last
+-- animation started and whether it still plays.
+local animAttack, animCast
+local pendSrc, pendAbility, pendN = {}, {}, 0
+local animAt, animating = 0, false
+
 local function now()
 	local Api = ns.Api
 	return Api and Api.time() or 0
@@ -61,12 +76,14 @@ end
 local function compile(world)
 	stateN = 0
 	baseDisplay, baseZoom = nil, 1
+	animAttack, animCast = nil, nil
 	local header = world.header
 	local skins = ns.Content and ns.Content.skins
 	local skin = header and skins and skins[header.class]
 	if not skin then
 		return
 	end
+	animAttack, animCast = skin.attack, skin.cast
 	local Api = ns.Api
 	local faction = Api and Api.playerFaction()
 	local race = Api and Api.playerRace()
@@ -104,6 +121,7 @@ end
 -- A new display wanted: shown at once if the actor holds it, else loaded.
 local function change()
 	loading = false
+	animating = false
 	if not want then
 		shown = false
 		return
@@ -204,15 +222,67 @@ local function sync(world, scale)
 	end
 end
 
+-- The tower's latest shot since the last render starts its animation: an
+-- attack for a melee ability, a cast otherwise. Without a new shot, the
+-- model stands again once the last animation has had its time.
+local function animate(world, n)
+	local t = now()
+	if n > 0 and t - animAt >= ANIM_GAP then
+		local slot, ent, spec = world.towerSlot, world.ent, world.spec
+		local tower = slot and ent and ent.id and ent.id[slot]
+		local id
+		for i = n, 1, -1 do
+			if pendSrc[i] == tower then
+				id = pendAbility[i]
+				break
+			end
+		end
+		local index = id and spec and spec.abilityIndex and spec.abilityIndex[id]
+		if index then
+			local Sim = ns.Sim
+			local melee = Sim.Int.hasBit(spec.abilities[index].tags, Sim.Defs.TAG_MELEE)
+			local anim = melee and animAttack or animCast
+			if anim then
+				ns.Model.animate(actor, anim)
+				animAt, animating = t, true
+				return
+			end
+		end
+	end
+	if animating and t - animAt >= STAND_AFTER then
+		ns.Model.animate(actor, STAND)
+		animating = false
+	end
+end
+
 function Skin.create(c, b)
 	canvas, board = c, b
 	canvas:SetFrameLevel(board:GetFrameLevel() + 2)
+end
+
+-- Keeps the shots and areas fired, to animate the model at the next
+-- render; the tower's are told apart there.
+function Skin.onEvent(kind, a, b, x, y, v)
+	local id
+	if kind == "shot" or kind == "interrupt" then
+		id = v
+	elseif kind == "area" then
+		id = b
+	else
+		return
+	end
+	if id and id > 0 and pendN < PENDING_MAX then
+		pendN = pendN + 1
+		pendSrc[pendN], pendAbility[pendN] = a, id
+	end
 end
 
 function Skin.reset()
 	lastWorld, lastTick = nil, nil
 	want, wantZoom = nil, nil
 	stateN, baseDisplay = 0, nil
+	animAttack, animCast = nil, nil
+	pendN, animAt, animating = 0, 0, false
 	shown, loading = false, false
 	if scene then
 		sceneVisible = false
@@ -242,6 +312,8 @@ function Skin.render(world, scale, towerPx)
 			change()
 		end
 	end
+	local n = pendN
+	pendN = 0
 	if not scene then
 		return
 	end
@@ -249,6 +321,9 @@ function Skin.render(world, scale, towerPx)
 		poll()
 	end
 	sync(world, scale)
+	if shown and not scenePaused and (animAttack or animCast) then
+		animate(world, n)
+	end
 end
 
 function Skin.shown()

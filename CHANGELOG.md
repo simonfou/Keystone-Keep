@@ -257,6 +257,8 @@ inside the addon.
     the Paladin's charger, the Priest's Spirit of Redemption, the
     Warlock's dreadsteed and the Druid's current form), with the 2D tower
     whenever the model API, the load or its framing fails;
+  - the Druid's form model plays its attack animation when the tower
+    fires a melee ability and its cast animation for any other;
   - draft offers framed by card kind, a tooltip with the card's full
     name, face and note, and Rank faces that read "+1 rank: <name>
     <numeral>".

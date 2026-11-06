@@ -176,3 +176,12 @@ end
 function Model.pause(scene, paused)
 	pcall(scene.SetPaused, scene, paused, false)
 end
+
+-- Plays AnimationData id anim on the actor. Optional: an actor without
+-- SetAnimation keeps its model as it is.
+function Model.animate(actor, anim)
+	local set = actor.SetAnimation
+	if type(set) == "function" then
+		pcall(set, actor, anim)
+	end
+end

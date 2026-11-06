@@ -153,6 +153,7 @@ test("skin: each class's displays, faction and race ones included", function()
     SHAMAN = { display = 4588 },
     WARLOCK = { display = 14554 },
     DRUID = {
+      attack = 16, cast = 53,
       states = {
         { buff = BEAR_BUFF, display = 2281, race = { Tauren = 2289 } },
         { card = CAT, display = 892, race = { Tauren = 8571 } },
@@ -322,6 +323,122 @@ test("skin: the scene sits between the board and its canvas, never takes the mou
   render(bns, w, 5)
   eq(sizes, 1, "re-anchored once on a new scale")
   eq(scene.w, 28 * 256 * 400 / (2 * w.arenaHalf), "to the new scale")
+end)
+
+-- The animations the scene's actors were asked for, in order.
+local function anims(actor)
+  local out = {}
+  for _, e in ipairs(actor.log) do
+    if e[1] == "SetAnimation" then out[#out + 1] = tostring(e[2]) end
+  end
+  return table.concat(out, " ")
+end
+
+local CLAW, WRATH, SWIPE = 9041, 9001, 9043
+
+test("skin: the Druid's model plays an attack for a melee shot and a cast for any other, then stands", function()
+  local bns, c = skinned()
+  local w = run("DRUID")
+  T.own(w, CAT)
+  step(w)
+  render(bns, w, 2)
+  check(bns.Skin.shown(), "the Cat shows")
+  local _, actor = theScene(c)
+  local tower = w.ent.id[w.towerSlot]
+  local Board = bns.Board
+  eq(anims(actor), "", "no animation before a shot")
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  render(bns, w)
+  eq(anims(actor), "16", "Claw: the attack")
+  render(bns, w, 3)
+  eq(anims(actor), "16", "once per shot")
+  c.time = c.time + 0.2
+  Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  render(bns, w)
+  eq(anims(actor), "16", "a shot within 0.5 s of the last start starts nothing")
+  c.time = c.time + 0.3
+  Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  Board.onEvent("shot", 999999, nil, nil, nil, CLAW)
+  Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  Board.onEvent("hit", 999999, tower, nil, nil, 2)
+  render(bns, w)
+  eq(anims(actor), "16 53", "the tower's latest shot: Wrath, a cast")
+  c.time = c.time + 0.5
+  Board.onEvent("area", tower, SWIPE, nil, nil, nil)
+  render(bns, w)
+  eq(anims(actor), "16 53 16", "Swipe's area: the attack")
+  c.time = c.time + 0.5
+  Board.onEvent("shot", 999999, nil, nil, nil, WRATH)
+  render(bns, w)
+  eq(anims(actor), "16 53 16", "another entity's shot starts nothing")
+  c.time = c.time + 0.9
+  render(bns, w)
+  eq(anims(actor), "16 53 16", "still playing 1.4 s after the start")
+  c.time = c.time + 0.2
+  render(bns, w, 3)
+  eq(anims(actor), "16 53 16 0", "stands again 1.5 s after the last start, once")
+
+  -- Paused, nothing starts; a class without animations never asks.
+  bns.Driver = { isPaused = function() return true end }
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  render(bns, w)
+  eq(anims(actor), "16 53 16 0", "paused: no animation")
+  local b2, c2 = skinned()
+  local w2 = run("PALADIN")
+  render(b2, w2, 2)
+  check(b2.Skin.shown(), "the Paladin's charger shows")
+  local _, a2 = theScene(c2)
+  c2.time = c2.time + 1
+  b2.Board.onEvent("shot", w2.ent.id[w2.towerSlot], nil, nil, nil, w2.spec.abilities[1].id)
+  render(b2, w2)
+  eq(anims(a2), "", "no skin animation: none asked")
+
+  -- An actor without SetAnimation keeps its model and raises nothing.
+  local b3, c3 = skinned(nil, nil, function(c0) onActors(c0, function(a) rawset(a, "SetAnimation", false) end) end)
+  local w3 = run("DRUID")
+  T.own(w3, CAT)
+  step(w3)
+  render(b3, w3, 2)
+  c3.time = c3.time + 1
+  b3.Board.onEvent("shot", w3.ent.id[w3.towerSlot], nil, nil, nil, CLAW)
+  render(b3, w3)
+  check(b3.Skin.shown(), "no SetAnimation: the model still shows")
+end)
+
+test("skin: a Cat Druid run casts Wrath with its model as the tower fires, at most one start per 0.5 s", function()
+  local bns, c = skinned()
+  local w = run("DRUID")
+  local starts = 0
+  local _, actor
+  for _ = 1, 1600 do
+    -- The Cat Form starter, then the first offer of each draft.
+    if w.draft.open == 1 then
+      local d, pick = w.draft, 1
+      for k = 1, d.offerN do
+        if d.card[k] == w.spec.cardIndex[CAT] then pick = k end
+      end
+      Sim.queueInput(w, "pick", pick)
+    end
+    Sim.step(w)
+    Sim.drainEvents(w, function(...) bns.Board.onEvent(...) end)
+    c.time = c.time + 0.05
+    render(bns, w)
+    if not actor and #scenes(c) > 0 then _, actor = theScene(c) end
+  end
+  check(actor, "the model was made")
+  local seen = {}
+  for _, e in ipairs(actor.log) do
+    if e[1] == "SetAnimation" then
+      seen[e[2]] = (seen[e[2]] or 0) + 1
+      if e[2] ~= 0 then starts = starts + 1 end
+    end
+  end
+  -- At keystone 1 Wrath kills most enemies before they reach Claw.
+  check((seen[53] or 0) > 10, "Wrath played the cast, " .. tostring(seen[53]) .. " times")
+  check(starts <= 1600 * 0.05 / 0.5 + 1, "at most one start per 0.5 s: " .. starts)
+  eq(w.status, "running", "the run went on")
 end)
 
 test("skin: 300 steady renders make no model, camera, light or widget call", function()

@@ -13,7 +13,7 @@ local MODULES = {
   { name = "Tower", fns = { "create", "reset", "onEvent", "noteHidden", "render", "alpha" } },
   { name = "Labels", fns = { "create", "reset", "onEvent", "render" } },
   { name = "Bolts", fns = { "create", "reset", "onEvent", "render" } },
-  { name = "Skin", fns = { "create", "reset", "render", "shown" } },
+  { name = "Skin", fns = { "create", "reset", "onEvent", "render", "shown" } },
 }
 local RENDER_ORDER = "Bars.finish Tower.render Labels.render Bolts.render Skin.render"
 
@@ -107,7 +107,7 @@ test("hooks: Board creates and resets every overlay module once, with the canvas
   for _, m in ipairs(MODULES) do eq(count(calls, m.name .. ".reset"), 2, m.name .. ": reset with the board") end
 end)
 
-test("hooks: every drained event reaches Tower, Labels and Bolts once, after the board's own handling", function()
+test("hooks: every drained event reaches Tower, Labels, Bolts and Skin once, after the board's own handling", function()
   local Board, _, calls = hooked()
   local w = Sim.newRun({ seed = 7, keystone = 1, class = "TEST" })
   local events, last = 0, nil
@@ -120,7 +120,7 @@ test("hooks: every drained event reaches Tower, Labels and Bolts once, after the
     end)
   end
   check(events > 10, "the run made events")
-  for _, name in ipairs({ "Tower", "Labels", "Bolts" }) do
+  for _, name in ipairs({ "Tower", "Labels", "Bolts", "Skin" }) do
     local log = calls[name .. ".onEvent"]
     eq(#log, events, name .. ": once per event")
     for k = 1, 6 do eq(log[#log][k], last[k], name .. ": argument " .. k) end

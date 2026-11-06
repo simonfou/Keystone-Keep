@@ -403,6 +403,10 @@ function Board.onEvent(kind, a, b, x, y, v)
 	if M then
 		M.onEvent(kind, a, b, x, y, v)
 	end
+	M = ns.Skin
+	if M and M.onEvent then
+		M.onEvent(kind, a, b, x, y, v)
+	end
 end
 
 local function renderFx(scale)
