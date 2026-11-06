@@ -1,15 +1,151 @@
 local addonName, ns = ...
 
 -- Bolts in flight and chain arcs, drawn from the shot and arc events to
--- the hit that follows them.
+-- the hit that follows them. A shot with a target, or an arc, notes where
+-- the next hit on that target comes from; the hit then sends a tracer from
+-- there to the target. Hits land at once in the simulation, so the tracer
+-- trails the hit's spark rather than leading it. A note no hit used is
+-- dropped at the next render, which follows every drain.
 
 local Bolts = {}
 ns.Bolts = Bolts
 
-function Bolts.create(canvas, board) end
+local UNIT = 256
+local MIN_PX = 2
+local POOL_MAX = 48
+local BOLT_SECONDS = 0.12
+-- The tracer's side in arena units, and how much it fades on its way.
+local BOLT_UNITS = 1.5
+local FADE = 0.5
+local SHOT_R, SHOT_G, SHOT_B = 1, 0.9, 0.45
+local ARC_R, ARC_G, ARC_B = 0.6, 0.8, 1
 
-function Bolts.reset() end
+local max = math.max
 
-function Bolts.onEvent(kind, a, b, x, y, v) end
+local canvas
+local tex = {}
+local made, liveN = 0, 0
+local nextSlot = 1
+-- Per pool slot: the start (false until the first render after its hit),
+-- the source and target in arena units, and whether it is live.
+local startAt, fromX, fromY, toX, toY, live = {}, {}, {}, {}, {}, {}
 
-function Bolts.render(scale, now) end
+-- The pending sources by target id, with the list of ids noted.
+local pendX, pendY, pendArc = {}, {}, {}
+local pendList, pendN = {}, 0
+
+local function clearPending()
+	for i = 1, pendN do
+		local id = pendList[i]
+		pendX[id], pendY[id], pendArc[id] = nil, nil, nil
+		pendList[i] = nil
+	end
+	pendN = 0
+end
+
+local function note(id, x, y, arc)
+	if pendX[id] == nil then
+		pendN = pendN + 1
+		pendList[pendN] = id
+	end
+	pendX[id], pendY[id], pendArc[id] = x, y, arc
+end
+
+local function spawn(x0, y0, x1, y1, arc)
+	local i = nextSlot
+	local t = tex[i]
+	if not t then
+		t = canvas:CreateTexture(nil, "ARTWORK", nil, 3)
+		t:SetSnapToPixelGrid(false)
+		t:SetTexelSnappingBias(0)
+		t:Hide()
+		tex[i] = t
+		made = i
+	end
+	if arc then
+		t:SetColorTexture(ARC_R, ARC_G, ARC_B, 1)
+	else
+		t:SetColorTexture(SHOT_R, SHOT_G, SHOT_B, 1)
+	end
+	if not live[i] then
+		live[i] = true
+		liveN = liveN + 1
+	end
+	startAt[i] = false
+	fromX[i], fromY[i], toX[i], toY[i] = x0, y0, x1, y1
+	nextSlot = i % POOL_MAX + 1
+end
+
+function Bolts.create(c)
+	canvas = c
+end
+
+function Bolts.reset()
+	for i = 1, made do
+		live[i] = false
+		tex[i]:Hide()
+	end
+	liveN = 0
+	nextSlot = 1
+	clearPending()
+end
+
+-- shot: a is the source id, b the target id (0: none), x and y the
+-- source's position. arc: a and b are the ids it jumps from and to, x and
+-- y the position it jumps from. hit: b is the target id, x and y its
+-- position.
+function Bolts.onEvent(kind, a, b, x, y, v)
+	if kind == "hit" then
+		local x0 = b and pendX[b]
+		if x0 and x and y then
+			spawn(x0, pendY[b], x, y, pendArc[b])
+			-- Only the first hit after the note: a burn's tick is no bolt.
+			pendX[b], pendY[b], pendArc[b] = false, false, false
+		end
+	elseif kind == "shot" or kind == "arc" then
+		if b and b > 0 and x and y then
+			note(b, x, y, kind == "arc")
+		end
+	end
+end
+
+-- The number of bolts in flight, for the tests.
+function Bolts.live()
+	return liveN
+end
+
+function Bolts.render(scale, now)
+	if pendN > 0 then
+		clearPending()
+	end
+	if liveN == 0 then
+		return
+	end
+	local px
+	for i = 1, made do
+		if live[i] then
+			local t = tex[i]
+			local start = startAt[i]
+			if not start then
+				start = now
+				startAt[i] = now
+				t:Show()
+			end
+			local p = (now - start) / BOLT_SECONDS
+			if p >= 1 then
+				live[i] = false
+				liveN = liveN - 1
+				t:Hide()
+			else
+				px = px or max(MIN_PX, BOLT_UNITS * UNIT * scale)
+				if t.kkPx ~= px then
+					t:SetSize(px, px)
+					t.kkPx = px
+				end
+				local x0, y0 = fromX[i], fromY[i]
+				t:SetPoint("CENTER", canvas, "CENTER", (x0 + (toX[i] - x0) * p) * scale, (y0 + (toY[i] - y0) * p) * scale)
+				t:SetAlpha(1 - FADE * p)
+			end
+		end
+	end
+end
