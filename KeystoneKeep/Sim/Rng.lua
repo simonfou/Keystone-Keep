@@ -132,20 +132,29 @@ local DEFAULT_SEED = { 12345, 12345, 12345, 12345, 12345, 12345 }
 
 -- Run seed s owns RngStreams streams 8s .. 8s + 7 from the package default
 -- seed, so runs never share a stream and nearby seeds are unrelated.
-function Rng.streamWords(seed, purpose, index)
-  return Rng.jump(DEFAULT_SEED, seed * Rng.PURPOSES + purpose - 1, index)
+-- The words of stream 8s, the first the run owns.
+function Rng.firstWords(seed)
+  return Rng.jump(DEFAULT_SEED, seed * Rng.PURPOSES, 0)
+end
+
+-- first: optional, Rng.firstWords(seed). The jump to stream 8s costs about
+-- 34 matrix squarings, and a run adds dozens of streams; jumps of one
+-- matrix commute and are exact, so the words are the same either way.
+function Rng.streamWords(seed, purpose, index, first)
+  return Rng.jump(first or Rng.firstWords(seed), purpose - 1, index)
 end
 
 function Rng.newState()
   return { n = 0, purpose = {}, index = {}, s = {} }
 end
 
--- Not for use inside step(): creating a stream allocates.
-function Rng.addStream(world, purpose, index)
+-- Not for use inside step(): creating a stream allocates. first: optional,
+-- Rng.firstWords(world.header.seed), as for streamWords.
+function Rng.addStream(world, purpose, index, first)
   local r = world.rng
   if Rng.find(world, purpose, index) ~= 0 then error("duplicate stream", 2) end
   if r.n >= Rng.MAX_STREAMS then error("too many streams", 2) end
-  local w = Rng.streamWords(world.header.seed, purpose, index)
+  local w = Rng.streamWords(world.header.seed, purpose, index, first)
   local n = r.n + 1
   r.n = n
   r.purpose[n] = purpose

@@ -630,6 +630,26 @@ test("MRG32k3a matches the published RngStreams results", function()
     { 3276123839, 3170955788, 1470482105, 884064067, 1017894425, 16401881 }, "Cantor stream")
 end)
 
+test("MRG32k3a: a run's stream words are the jump from the default seed, with or without its first words", function()
+  local DEFAULT = { 12345, 12345, 12345, 12345, 12345, 12345 }
+  for _, seed in ipairs({ 1, 7, 20261031, 1000003, 2147483646 }) do
+    local first = Rng.firstWords(seed)
+    sameWords(first, Rng.jump(DEFAULT, seed * Rng.PURPOSES, 0), "seed " .. seed .. ": its first words")
+    local kept = { first[1], first[2], first[3], first[4], first[5], first[6] }
+    for purpose = 1, Rng.PURPOSES do
+      for _, index in ipairs({ 0, 1, 5, 31 }) do
+        local what = "seed " .. seed .. ", purpose " .. purpose .. ", index " .. index
+        local want = Rng.jump(DEFAULT, seed * Rng.PURPOSES + purpose - 1, index)
+        local got = Rng.streamWords(seed, purpose, index, first)
+        sameWords(got, want, what)
+        sameWords(Rng.streamWords(seed, purpose, index), want, what .. ", no first words")
+        check(got ~= first, what .. ": a table of its own")
+      end
+    end
+    sameWords(first, kept, "seed " .. seed .. ": its first words left as they were")
+  end
+end)
+
 test("MRG32k3a below(n) is exact and in range", function()
   local w = Sim.newRun(header(7))
   local h = Rng.find(w, Rng.COMBAT, 0)

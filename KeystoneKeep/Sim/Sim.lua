@@ -111,15 +111,16 @@ function Sim.newRun(header)
   local bad = Sim.checkLoadout(spec, h)
   if bad then error(bad, 2) end
   local world = World.alloc(spec, h)
-  Rng.addStream(world, Rng.COMBAT, 0)
-  Rng.addStream(world, Rng.DRAFT, 0)
-  Rng.addStream(world, Rng.AFFIX, 0)
-  Rng.addStream(world, Rng.CRIT, 0)
-  Rng.addStream(world, Rng.PROC, 0)
-  Rng.addStream(world, Rng.PICK, 0)
-  for w = 1, spec.waveN do Rng.addStream(world, Rng.SPAWN, w) end
+  local first = Rng.firstWords(h.seed)
+  Rng.addStream(world, Rng.COMBAT, 0, first)
+  Rng.addStream(world, Rng.DRAFT, 0, first)
+  Rng.addStream(world, Rng.AFFIX, 0, first)
+  Rng.addStream(world, Rng.CRIT, 0, first)
+  Rng.addStream(world, Rng.PROC, 0, first)
+  Rng.addStream(world, Rng.PICK, 0, first)
+  for w = 1, spec.waveN do Rng.addStream(world, Rng.SPAWN, w, first) end
   if spec.cardN > 0 then
-    for w = 1, spec.waveN - 1 do Rng.addStream(world, Rng.DRAFT, w) end
+    for w = 1, spec.waveN - 1 do Rng.addStream(world, Rng.DRAFT, w, first) end
   end
   local tower = World.spawnTower(world)
   for i = 1, spec.tower.abilityN do Abil.add(world, spec.tower.abilities[i], tower, 1) end
