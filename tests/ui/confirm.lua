@@ -300,11 +300,12 @@ local function onBoard(c, ns, labels, what)
   return n
 end
 
-test("ui: every button of the pause menu, the question and the end screen stays on the board, smallest and default", function()
+test("ui: every button of the pause menu, the question and the end screen stays on the board, smallest, default and narrow", function()
   for _, screenH in ipairs({ 768, 668, 1080 }) do
-    for _, size in ipairs({ "smallest", "default" }) do
+    for _, size in ipairs({ "smallest", "default", "narrow" }) do
       local what = screenH .. " " .. size
       local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
+        or size == "narrow" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 100000 } }
         or nil
       local c, ns = session({ saved = saved, screenH = screenH })
       pausedRun(c, ns)
@@ -314,8 +315,11 @@ test("ui: every button of the pause menu, the question and the end screen stays 
         eq(frame:GetHeight(), minH, what .. ": the window at its smallest height")
         eq(frame:GetWidth(), minW, what .. ": and width")
         check(math.abs(minH - screenH / 4) < 1e-9, what .. ": a quarter of the screen")
-      else
+      elseif size == "default" then
         eq(frame:GetHeight(), math.floor(screenH * 0.4 + 0.5), what .. ": the default height")
+      else
+        eq(frame:GetWidth(), frame.bounds[1], what .. ": the smallest width")
+        eq(frame:GetHeight(), frame.bounds[4], what .. ": the largest height")
       end
       local board = ns.Board.frame
       check(math.abs(board:GetWidth() - board:GetHeight()) < 1e-9, what .. ": a square board")
