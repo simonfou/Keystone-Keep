@@ -3,10 +3,124 @@ local addonName, ns = ...
 -- Presentation only, outside the hashed content, like Content.visual.
 -- Content.towerColor gives a class's tower a colour of its own, read
 -- through the run header's class, where classes share a tower kind.
+--
+-- The tower overlay (UI/Tower.lua) reads the other three, keyed by class:
+-- - towerState: the states the tower's badge shows, first match wins. An
+--   entry names a buff (while it is up), a card (while it is owned) or a
+--   slot ward kind (while that ward stands). icon is the badge, a
+--   FileDataID; a kind entry without one takes the icon of the card that
+--   places that ward. alpha, when given, is the tower's opacity in percent.
+-- - ultRing: the buffs that draw a ring under the tower while they run,
+--   in the ring's colour.
+-- - pips: the counters shown as pips under the tower, n pips of per
+--   points each, in rows in this order.
 
 local Content = ns.Content or {}
 ns.Content = Content
 
 Content.towerColor = {
   WARRIOR = { r = 199, g = 156, b = 110 },
+}
+
+Content.towerState = {
+  WARRIOR = {
+    { kind = 1803 }, -- Battle Stance
+    { kind = 1804 }, -- Berserker Stance
+    { kind = 1805 }, -- Defensive Stance
+  },
+  PALADIN = {
+    { kind = 2802 }, -- Seal of Righteousness
+    { kind = 2803 }, -- Seal of Fury
+    { kind = 2804 }, -- Seal of Command
+    { kind = 2805 }, -- Seal of the Crusader
+    { kind = 2806 }, -- Seal of Justice
+    { kind = 2807 }, -- Seal of Wisdom
+  },
+  HUNTER = {
+    { kind = 3816 }, -- Aspect of the Hawk
+    { kind = 3817 }, -- Aspect of the Monkey
+  },
+  ROGUE = {
+    { buff = 4451, icon = 132320, alpha = 50 }, -- Stealth
+    { buff = 4460, alpha = 50 }, -- Shadow Dance
+  },
+  PRIEST = {
+    { card = 15473, icon = 136200 }, -- Shadowform
+  },
+  MAGE = {
+    { kind = 7803 }, -- Frost Armor
+    { kind = 7804 }, -- Mage Armor
+  },
+  WARLOCK = {
+    { kind = 8815 }, -- Demonic Sacrifice
+  },
+  DRUID = {
+    { buff = 9454, icon = 132276 }, -- Bear Form
+    { card = 768, icon = 132115 }, -- Cat Form
+    { card = 439745, icon = 132145 }, -- Tree of Life
+    { card = 24858, icon = 136036 }, -- Moonkin Form
+  },
+}
+
+Content.ultRing = {
+  WARRIOR = {
+    { buff = 1452, r = 220, g = 50, b = 40 }, -- Recklessness
+  },
+  PALADIN = {
+    { buff = 2453, r = 255, g = 220, b = 120 }, -- Templar's Bulwark
+    { buff = 2454, r = 255, g = 235, b = 150 }, -- Avenging Wrath
+  },
+  HUNTER = {
+    { buff = 3450, r = 240, g = 120, b = 60 }, -- Bestial Wrath
+    { buff = 3451, r = 150, g = 210, b = 90 }, -- Rapid Fire
+  },
+  ROGUE = {
+    { buff = 4454, r = 90, g = 200, b = 60 }, -- Venom
+    { buff = 4460, r = 110, g = 60, b = 150 }, -- Shadow Dance
+  },
+  SHAMAN = {
+    { buff = 1, r = 140, g = 190, b = 255 }, -- Rage of the Farseer
+    { buff = 2, r = 255, g = 220, b = 150 }, -- Call of the Elements
+  },
+  MAGE = {
+    { buff = 7451, r = 200, g = 150, b = 255 }, -- Arcane Power
+    { buff = 7452, r = 255, g = 120, b = 30 }, -- Combustion
+  },
+}
+
+Content.pips = {
+  WARRIOR = {
+    { ctr = 1501, n = 4, per = 25 }, -- Rage
+  },
+  PALADIN = {
+    { ctr = 2500, n = 3, per = 1 }, -- Swift Retribution
+    { ctr = 2501, n = 4, per = 1 }, -- Reckoning
+  },
+  HUNTER = {
+    { ctr = 3500, n = 3, per = 1 }, -- Mongoose Bite
+  },
+  ROGUE = {
+    { ctr = 4501, n = 5, per = 1 }, -- combo points
+  },
+  PRIEST = {
+    { ctr = 5500, n = 3, per = 1 }, -- Inner Focus
+    { ctr = 5501, n = 3, per = 1 }, -- Shadowguard
+  },
+  SHAMAN = {
+    { ctr = 1, n = 3, per = 1 }, -- Maelstrom Weapon
+    { ctr = 2, n = 3, per = 1 }, -- Lightning Shield orbs
+  },
+  MAGE = {
+    { ctr = 7501, n = 4, per = 1 }, -- Arcane Charges
+    { ctr = 7502, n = 3, per = 1 }, -- Heat
+  },
+  WARLOCK = {
+    { ctr = 8501, n = 5, per = 10 }, -- soul shards
+  },
+  DRUID = {
+    { ctr = 9501, n = 5, per = 1 }, -- combo points
+    { ctr = 9502, n = 4, per = 1 }, -- Eclipse
+    { ctr = 9503, n = 3, per = 1 }, -- swings toward Maul
+    { ctr = 9504, n = 3, per = 1 }, -- Lifebloom
+  },
 }

@@ -1,0 +1,385 @@
+-- UI/Tower.lua on the mock client: the tower's state badge and opacity,
+-- the ring of a running ultimate, the counter pips, and the looks in
+-- Content/Looks.lua against each class's content.
+
+local T = ...
+local Sim, ns = T.Sim, T.ns
+local test, eq, check = T.test, T.eq, T.check
+
+local RING_FILE = 130924
+
+-- The board and the tower overlay on a mock client, with the addon's
+-- content and simulation.
+local function towerOn()
+  local c = T.client()
+  local bns = { Content = ns.Content, Sim = Sim }
+  c.load("UI/Board.lua", bns)
+  c.load("UI/Tower.lua", bns)
+  local Board = bns.Board
+  Board.create(c.UIParent):SetSize(500, 500)
+  Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  Board.setTime(1)
+  return Board, c, bns.Tower
+end
+
+-- The overlay's textures under the board: the badge (anchored by its top
+-- left corner to the tower's centre), the ring (the round mask on two
+-- anchors) and the pips (anchored by their top), shown or not.
+local function parts(c, Board)
+  local out = { pips = {} }
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and c.under(r, Board.frame) then
+      local p = r.points
+      if #p == 2 and p[1].point == "TOPLEFT" and p[1].relPoint == "CENTER" then
+        out.badge = r
+      elseif #p == 2 and r.file == RING_FILE then
+        out.ring = r
+      elseif #p == 1 and p[1].point == "TOP" then
+        out.pips[#out.pips + 1] = r
+      end
+    end
+  end
+  return out
+end
+
+-- The badge's icon, or nil while it is hidden.
+local function badgeIcon(c, Board)
+  local b = parts(c, Board).badge
+  return b and b:IsVisible() and b.file or nil
+end
+
+-- The tower's entity texture.
+local function towerTexture(c, Board, w)
+  local id = w.ent.id[w.towerSlot]
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and c.under(r, Board.frame) and r.kkId == id then return r end
+  end
+end
+
+-- The shown pips, as one string of lit (x) and unlit (o) marks per row,
+-- rows top to bottom and pips left to right.
+local function pipRows(c, Board)
+  local rows, keys = {}, {}
+  for _, t in ipairs(parts(c, Board).pips) do
+    if t:IsVisible() then
+      local y = t.points[1].y
+      if not rows[y] then
+        rows[y] = {}
+        keys[#keys + 1] = y
+      end
+      table.insert(rows[y], t)
+    end
+  end
+  table.sort(keys, function(a, b) return a > b end)
+  local out = {}
+  for _, y in ipairs(keys) do
+    local row = rows[y]
+    table.sort(row, function(a, b) return a.points[1].x < b.points[1].x end)
+    local s = {}
+    for k, t in ipairs(row) do s[k] = t.color[1] == 1 and "x" or "o" end
+    out[#out + 1] = table.concat(s)
+  end
+  return table.concat(out, " ")
+end
+
+local function newRun(class, header)
+  header = header or {}
+  header.seed, header.keystone, header.class = header.seed or 3, header.keystone or 1, class
+  return Sim.newRun(header)
+end
+
+-- Picks the run's first starter, closing the opening draft.
+local function start(w)
+  for c = 1, w.spec.cardN do
+    local card = w.spec.cards[c]
+    if card.starter == 1 and card.hidden == 0 then
+      T.own(w, card.id)
+      return card.id
+    end
+  end
+end
+
+local function stepUntil(w, cond, limit)
+  for _ = 1, limit or 2000 do
+    if cond() then return true end
+    Sim.step(w)
+    Sim.drainEvents(w, function() end)
+  end
+  return cond()
+end
+
+local function buffLeft(w, id)
+  return Sim.Buff.left(w, w.spec.buffIndex[id])
+end
+
+test("tower: the Warrior's stance shows on the badge, and a stance swap changes it", function()
+  local Board, c = towerOn()
+  local w = newRun("WARRIOR")
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132349, "Battle Stance")
+  local badge, tower = parts(c, Board).badge, towerTexture(c, Board, w)
+  local bl, bb, bw, bh = c.rect(badge)
+  local tl, tb, tw, th = c.rect(tower)
+  eq(bw, tw / 2, "half the tower's width")
+  eq(bh, th / 2, "half the tower's height")
+  eq(bl + bw, tl + tw, "on the tower's right edge")
+  eq(bb, tb, "on the tower's bottom edge")
+  eq(table.concat(badge.texCoord, ","), "0.08,0.92,0.08,0.92", "the icon's border trimmed")
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  T.own(w, 71)
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132341, "Defensive Stance")
+  Board.reset()
+  eq(badgeIcon(c, Board), nil, "hidden after a reset")
+end)
+
+test("tower: drafting another Seal changes the Paladin's badge", function()
+  local Board, c = towerOn()
+  local w = newRun("PALADIN")
+  Sim.step(w)
+  Board.render(w, 1)
+  local first = badgeIcon(c, Board)
+  eq(first, 132325, "Seal of Righteousness")
+  T.own(w, 20375)
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132347, "Seal of Command")
+end)
+
+test("tower: the Druid's badge shows its form, Bear over it while Bear Form lasts, also restored", function()
+  local Board, c = towerOn()
+  local w = newRun("DRUID")
+  T.own(w, 768)
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132115, "Cat Form")
+  Sim.Buff.apply(w, w.spec.buffIndex[9454])
+  check(buffLeft(w, 9454) > 0, "Bear Form up")
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132276, "Bear Form")
+
+  local restored = assert(Sim.restore(Sim.snapshot(w)))
+  local Fresh, fc = towerOn()
+  Fresh.render(restored, 1)
+  eq(badgeIcon(fc, Fresh), 132276, "Bear Form on the restored world")
+  Board.reset()
+  Board.render(restored, 1)
+  eq(badgeIcon(c, Board), 132276, "Bear Form on the restored world, after a reset")
+
+  check(stepUntil(w, function() return buffLeft(w, 9454) == 0 end, 100), "Bear Form ends")
+  Board.reset()
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 132115, "Cat Form again")
+end)
+
+test("tower: the Rogue's tower is half transparent with the Stealth badge while Stealth holds", function()
+  local Board, c, Tower = towerOn()
+  local w = newRun("ROGUE")
+  start(w)
+  check(stepUntil(w, function() return buffLeft(w, 4451) > 0 end), "Stealth at a wave start")
+  Board.render(w, 1)
+  local tower = towerTexture(c, Board, w)
+  eq(tower.alpha, 0.5, "the tower half transparent")
+  eq(Tower.alpha(), 0.5, "Tower.alpha")
+  eq(badgeIcon(c, Board), 132320, "the Stealth badge")
+  check(stepUntil(w, function() return buffLeft(w, 4451) == 0 end), "an opener spends Stealth")
+  Board.render(w, 1)
+  eq(tower.alpha, 1, "the tower opaque")
+  eq(Tower.alpha(), 1, "Tower.alpha")
+  eq(badgeIcon(c, Board), nil, "no badge")
+end)
+
+-- A run header that owns tree node id of class, the nodes it is bought
+-- after and the keystone level that pays for them.
+local function owning(class, id)
+  local content = ns.Content.sets[class]
+  local byId = {}
+  for _, node in ipairs(content.tree or {}) do byId[node.id] = node end
+  local nodes, cost = 0, 0
+  local node = byId[id]
+  while node do
+    nodes, cost = nodes + 2 ^ (node.id - 1), cost + node.cost
+    node = node.after and byId[node.after[1]]
+  end
+  local per = content.rules.pointsPerLevel or 0
+  return { nodes = nodes, ult = id, keystone = per > 0 and math.ceil(cost / per) or 1 }
+end
+
+-- The tree node of class whose ultimate starts buff id, or nil.
+local function ultNode(class, buffId)
+  local spec = Sim.compile(ns.Content.sets[class])
+  for i = 1, spec.nodeN do
+    local u = spec.nodes[i].ultimate
+    if u > 0 and spec.abilities[u].buff > 0 and spec.buffs[spec.abilities[u].buff].id == buffId then
+      return spec.nodes[i].id
+    end
+  end
+end
+
+test("tower: each ultimate's ring shows under the tower while its buff runs, and fades as it drains", function()
+  local fired = 0
+  for _, class in ipairs(ns.Content.classes) do
+    for _, e in ipairs(ns.Content.ultRing[class] or {}) do
+      local node = ultNode(class, e.buff)
+      check(node, class .. ": a node's ultimate starts buff " .. e.buff)
+      local Board, c = towerOn()
+      local w = newRun(class, owning(class, node))
+      start(w)
+      check(stepUntil(w, function() return w.enemyCount > 0 end), class .. ": an enemy comes")
+      Sim.queueInput(w, "ult")
+      check(stepUntil(w, function() return buffLeft(w, e.buff) > 0 end, 5), class .. ": the ultimate " .. e.buff .. " runs")
+      fired = fired + 1
+      Board.render(w, 1)
+      local ring = parts(c, Board).ring
+      check(ring and ring:IsVisible(), class .. ": the ring shows")
+      eq(ring.alpha, 0.5, class .. ": at full strength")
+      eq(("%.0f,%.0f,%.0f"):format(ring.vertex[1] * 255, ring.vertex[2] * 255, ring.vertex[3] * 255),
+        ("%.0f,%.0f,%.0f"):format(e.r, e.g, e.b), class .. ": in its colour")
+      local rl, rb, rw = c.rect(ring)
+      local tl, tb, tw = c.rect(towerTexture(c, Board, w))
+      check(math.abs(rw - 1.6 * tw) < 1e-6, class .. ": 1.6 times the tower")
+      check(math.abs(rl + rw / 2 - (tl + tw / 2)) < 1e-6 and math.abs(rb + rw / 2 - (tb + tw / 2)) < 1e-6,
+        class .. ": centred on the tower")
+      local last = ring.alpha
+      while buffLeft(w, e.buff) > 0 and w.status == "running" do
+        Sim.step(w)
+        Sim.drainEvents(w, function() end)
+        Board.render(w, 1)
+        local left = buffLeft(w, e.buff)
+        eq(ring:IsVisible(), left > 0, class .. ": shown exactly while the buff runs")
+        if left > 0 then
+          check(ring.alpha <= last + 1e-9, class .. ": fading")
+          last = ring.alpha
+        end
+      end
+      eq(buffLeft(w, e.buff), 0, class .. ": the buff ran out")
+    end
+  end
+  eq(fired, 11, "the ultimates with a ring")
+end, nil, 2)
+
+test("tower: counters show as pips under the tower, a row only while its counter is above 0", function()
+  local function pips(class, values)
+    local Board, c = towerOn()
+    local w = newRun(class)
+    Sim.step(w)
+    for id, v in pairs(values) do w.ctr.value[w.spec.counterIndex[id]] = v end
+    Board.render(w, 1)
+    return pipRows(c, Board), Board, c, w
+  end
+  eq(pips("ROGUE", { [4501] = 3 }), "xxxoo", "Rogue: 3 combo points")
+  eq(pips("WARRIOR", { [1501] = 60 }), "xxoo", "Warrior: 60 Rage")
+  eq(pips("WARRIOR", { [1501] = 100 }), "xxxx", "Warrior: full Rage")
+  eq(pips("WARLOCK", { [8501] = 30 }), "xxxoo", "Warlock: 3 shards")
+  eq(pips("PALADIN", { [2500] = 0, [2501] = 0, [2502] = 500 }), "", "a store shows none")
+  eq(pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 }), "xxoo xxx", "rows stacked with no gap")
+
+  local rows, Board, c, w = pips("PALADIN", { [2500] = 1, [2501] = 2 })
+  eq(rows, "xoo xxoo", "Paladin: two rows")
+  local tower = towerTexture(c, Board, w)
+  local _, tb = c.rect(tower)
+  for _, t in ipairs(parts(c, Board).pips) do
+    if t:IsVisible() then
+      local _, b, _, h = c.rect(t)
+      check(b + h < tb, "under the tower")
+    end
+  end
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  w.ctr.value[w.spec.counterIndex[2500]] = 0
+  Board.render(w, 1)
+  eq(pipRows(c, Board), "xxoo", "the emptied row leaves")
+end)
+
+test("tower: a steady frame with a state, a ring and pips makes no widget call", function()
+  local Board, c = towerOn()
+  local w = newRun("ROGUE", owning("ROGUE", ultNode("ROGUE", 4460)))
+  start(w)
+  check(stepUntil(w, function() return w.enemyCount > 0 end), "an enemy comes")
+  Sim.queueInput(w, "ult")
+  check(stepUntil(w, function() return buffLeft(w, 4460) > 0 end, 5), "Shadow Dance runs")
+  w.ctr.value[w.spec.counterIndex[4501]] = 2
+  Board.render(w, 1)
+  local p = parts(c, Board)
+  check(p.ring:IsVisible(), "the ring")
+  eq(pipRows(c, Board), "xxooo", "the pips")
+  eq(towerTexture(c, Board, w).alpha, 0.5, "the tower half transparent")
+  c.resetCalls()
+  Board.render(w, 0.5)
+  Board.render(w, 1)
+  eq(c.calls.SetTexture + c.calls.SetColorTexture + c.calls.SetVertexColor + c.calls.SetAlpha, 0,
+    "no texture call on a steady frame")
+  eq(c.calls.SetPoint + c.calls.SetSize + c.calls.Show + c.calls.Hide, 0, "nor any anchor or visibility call")
+end)
+
+test("tower: a world without a spec or a tower shows no overlay", function()
+  local Board, c, Tower = towerOn()
+  local w = newRun("ROGUE")
+  start(w)
+  check(stepUntil(w, function() return buffLeft(w, 4451) > 0 end), "Stealth")
+  w.ctr.value[w.spec.counterIndex[4501]] = 2
+  Board.render(w, 1)
+  check(badgeIcon(c, Board) and pipRows(c, Board) ~= "", "the overlay shows")
+  local ent = { count = 1, alive = { true }, id = { 1 }, kind = { w.spec.tower.kind }, team = { 1 },
+    x = { 0 }, y = { 0 }, radius = { 2048 } }
+  Board.render({ arenaHalf = w.arenaHalf, tick = 1, ent = ent, towerSlot = 1, header = { class = "ROGUE" } }, 1)
+  eq(badgeIcon(c, Board), nil, "no badge without a spec")
+  eq(pipRows(c, Board), "", "no pips")
+  eq(Tower.alpha(), 1, "opaque")
+  Board.render({ arenaHalf = w.arenaHalf, tick = 1, ent = ent }, 1)
+  eq(badgeIcon(c, Board), nil, "no badge without a tower slot")
+end)
+
+test("tower: every look names a ward kind, buff, card or counter its class owns", function()
+  local C = ns.Content
+  local classes = {}
+  for _, class in ipairs(C.classes) do classes[class] = true end
+  for _, name in ipairs({ "towerState", "ultRing", "pips" }) do
+    for class in pairs(C[name]) do check(classes[class], name .. ": " .. tostring(class) .. " is a class") end
+  end
+  for _, class in ipairs(C.classes) do
+    local spec = Sim.compile(C.sets[class])
+    local hiddenKind = {}
+    for i = 1, spec.wardN do
+      local v = C.visual[spec.wards[i].kind]
+      if v and v.hidden then hiddenKind[spec.wards[i].kind] = true end
+    end
+    local function where(e) return class .. " " .. (e.kind or e.buff or e.card or e.ctr or "?") end
+    for _, e in ipairs(C.towerState[class] or {}) do
+      local n = (e.kind and 1 or 0) + (e.buff and 1 or 0) + (e.card and 1 or 0)
+      eq(n, 1, where(e) .. ": one of kind, buff and card")
+      if e.kind then
+        check(hiddenKind[e.kind], where(e) .. ": a hidden slot ward kind of the class")
+        local icon
+        for c = 1, spec.cardN do
+          local card = spec.cards[c]
+          if card.ward > 0 and spec.wards[card.ward].kind == e.kind then icon = icon or card.icon end
+        end
+        check((e.icon or icon or 0) > 0, where(e) .. ": an icon")
+      elseif e.buff then
+        check(spec.buffIndex[e.buff], where(e) .. ": a buff of the class")
+      else
+        check(spec.cardIndex[e.card], where(e) .. ": a card of the class")
+      end
+      if e.buff or e.card then check((e.icon or 1) > 0, where(e) .. ": no icon or a FileDataID") end
+      check(e.alpha == nil or (e.alpha > 0 and e.alpha <= 100), where(e) .. ": an alpha in percent")
+    end
+    for _, e in ipairs(C.ultRing[class] or {}) do
+      local b = spec.buffIndex[e.buff]
+      check(b and spec.buffs[b].ultimate == 1, where(e) .. ": an ultimate buff of the class")
+      for _, k in ipairs({ "r", "g", "b" }) do check(e[k] >= 0 and e[k] <= 255, where(e) .. ": a colour") end
+    end
+    for _, e in ipairs(C.pips[class] or {}) do
+      local i = spec.counterIndex[e.ctr]
+      check(i, where(e) .. ": a counter of the class")
+      check(i and spec.counters[i].store == 0, where(e) .. ": not a store")
+      check(e.n >= 1 and e.n <= 5 and e.per >= 1, where(e) .. ": 1 to 5 pips of 1 point or more")
+      check(i and e.n * e.per <= spec.counters[i].cap, where(e) .. ": within the counter's cap")
+    end
+  end
+end)
