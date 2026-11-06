@@ -109,7 +109,7 @@ L.DRAFT_STARTER_HINT = "Each one leads to a different build."
 L.DRAFT_TITLE = "Choose a card"
 L.DRAFT_RARE = "Rare draft"
 L.DRAFT_AFTER_FMT = "Wave %.0f of %.0f survived"
-L.RANK_FACE_FMT = "Raises %s to rank %s"
+L.RANK_FACE_FMT = "+1 rank: %s %s"
 L.SKIP_FMT = "Skip: heal %.0f%%"
 
 -- Cards, by card id: CARD_<id> is the name (at most 18 characters),

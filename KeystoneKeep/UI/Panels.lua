@@ -28,6 +28,11 @@ local BORDER_IDLE = { 0.5, 0.42, 0.2 }
 local BORDER_CHOSEN = { 1, 0.4, 0.05 }
 local BORDER_OPEN = { 0.2, 0.8, 0.25 }
 local BORDER_SHUT = { 0.22, 0.22, 0.22 }
+-- A draft offer's frame, by the kind of card it offers.
+local BORDER_SPELL = { 1, 0.82, 0 }
+local BORDER_RANK = { 1, 0.45, 0.1 }
+local BORDER_TALENT = { 0.3, 0.6, 1 }
+local BORDER_STAT = { 0.35, 0.8, 0.35 }
 local GOOD = { 0.2, 1, 0.2 }
 local BAD = { 1, 0.4, 0.4 }
 local GOLD = { 1, 0.82, 0 }
@@ -522,6 +527,29 @@ local function onOfferClick(self)
 	Panels.pick(self.kkOffer)
 end
 
+-- The card's full name where its name shortens it, then its face and note.
+local function onOfferEnter(self)
+	if not self.kkTitle then
+		return
+	end
+	local lines = { line(self.kkFace, WHITE) }
+	if self.kkNote then
+		lines[2] = line(self.kkNote, GREY)
+	end
+	showTooltip(self, self.kkTitle, lines)
+end
+
+local function offerBorder(card, rank, D)
+	if rank > 0 then
+		return BORDER_RANK
+	elseif card.kind == D.CARD_TALENT then
+		return BORDER_TALENT
+	elseif card.kind == D.CARD_STAT then
+		return BORDER_STAT
+	end
+	return BORDER_SPELL
+end
+
 -- A card's note, a line under its face (the race of a racial card), or
 -- nil for a card without one.
 function Panels.cardNote(id)
@@ -539,6 +567,9 @@ local function buildDraft(parent)
 		local b = CreateFrame("Button", nil, p)
 		b:SetSize(W - 16, 50)
 		b:SetPoint("TOP", p, "TOP", 0, -50 - (i - 1) * 56)
+		b.border = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
+		b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
 		local bg = b:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints(b)
 		bg:SetColorTexture(0.16, 0.14, 0.11, 0.95)
@@ -559,6 +590,8 @@ local function buildDraft(parent)
 		b.note:SetPoint("RIGHT", b, "RIGHT", -6, 0)
 		b.note:SetJustifyH("LEFT")
 		b:SetScript("OnClick", onOfferClick)
+		b:SetScript("OnEnter", onOfferEnter)
+		b:SetScript("OnLeave", hideTooltip)
 		p.offers[i] = b
 	end
 	p.skip = button(p, 170, function()
@@ -587,19 +620,24 @@ local function refreshDraft(p)
 		if i <= d.offerN then
 			local card, rank = spec.cards[d.card[i]], d.rank[i]
 			local name = L["CARD_" .. card.id]
+			local title = rawget(L, "CARD_" .. card.id .. "_TIP") or name
 			b.kkOffer = i
 			b.icon:SetTexture(card.icon)
-			local color = RARITY[1]
+			local color, face = RARITY[1], nil
 			if rank > 0 then
 				b.name:SetText(name .. " " .. ROMAN[rank])
-				b.face:SetText(string.format(L.RANK_FACE_FMT, name, ROMAN[rank]))
+				face = string.format(L.RANK_FACE_FMT, name, ROMAN[rank])
+				title = title .. " " .. ROMAN[rank]
 			else
 				b.name:SetText(name)
-				b.face:SetText(L["CARD_" .. card.id .. "_FACE"])
+				face = L["CARD_" .. card.id .. "_FACE"]
 				color = RARITY[card.rarity] or color
 			end
+			b.face:SetText(face)
 			b.name:SetTextColor(color[1], color[2], color[3])
+			setBorder(b, offerBorder(card, rank, ns.Sim.Defs))
 			local note = Panels.cardNote(card.id)
+			b.kkTitle, b.kkFace, b.kkNote = title, face, note
 			if note then
 				b.note:SetText(note)
 				b.note:Show()
