@@ -335,4 +335,5 @@ Content.addVisuals("SHAMAN", {
   [CAPACITOR] = { r = 240, g = 240, b = 130 },
   [RECALL_NOVA] = { r = 255, g = 130, b = 30 },
   [EARTHBOUND_ROOT] = { r = 120, g = 90, b = 50 },
+  [LAVA_LASH] = { r = 255, g = 100, b = 40 },
 })

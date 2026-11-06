@@ -537,4 +537,11 @@ Content.addVisuals("ROGUE", {
   [VENOM_FIELD] = { r = 80, g = 200, b = 60 },
   [FAN] = { r = 200, g = 210, b = 220 },
   [SHURIKEN] = { r = 180, g = 190, b = 210 },
+  -- The strikes Blade Flurry carries share one look; Killing Spree has its own.
+  [SINISTER] = { r = 230, g = 215, b = 140 },
+  [EVISCERATE] = { r = 230, g = 215, b = 140 },
+  [MUTILATE] = { r = 230, g = 215, b = 140 },
+  [BACKSTAB] = { r = 230, g = 215, b = 140 },
+  [HEMO] = { r = 230, g = 215, b = 140 },
+  [SPREE_HIT] = { r = 170, g = 180, b = 230 },
 })

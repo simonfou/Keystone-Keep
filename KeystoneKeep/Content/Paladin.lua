@@ -435,4 +435,5 @@ Content.addVisuals("PALADIN", {
   [FURY_NOVA] = { r = 255, g = 160, b = 70 },
   [RF_MARK] = { r = 240, g = 140, b = 60 },
   [DIVINE_STORM] = { r = 255, g = 225, b = 160 },
+  [RIGHTEOUS_HAMMER] = { r = 255, g = 225, b = 130 },
 })

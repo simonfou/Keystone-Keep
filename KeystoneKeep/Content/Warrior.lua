@@ -496,4 +496,5 @@ Content.addVisuals("WARRIOR", {
   [THUNDER_CLAP] = { r = 120, g = 160, b = 230 },
   [LAST_STAND] = { r = 230, g = 200, b = 120 },
   [SHOUT_PULL] = { r = 220, g = 60, b = 40 },
+  [REVENGE] = { r = 210, g = 150, b = 90 },
 })

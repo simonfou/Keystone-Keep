@@ -458,15 +458,15 @@ Content.sets.MAGE = Content.mage
 -- flashes are keyed by ability id.
 Content.addVisuals("MAGE", {
   [K_TOWER] = { r = 160, g = 110, b = 240, size = 8 },
-  [K_RING] = { r = 170, g = 220, b = 255, size = 14 },
+  [K_RING] = { r = 170, g = 220, b = 255, size = 14, ground = true },
   [K_FROST_ARMOR] = { r = 150, g = 200, b = 255, size = 2, hidden = true },
   [K_MAGE_ARMOR] = { r = 190, g = 130, b = 255, size = 2, hidden = true },
   [K_ORB] = { r = 140, g = 210, b = 255, size = 3 },
   [K_MANA_SHIELD] = { r = 200, g = 150, b = 255, size = 2, hidden = true },
   [K_FIRE_WARD] = { r = 255, g = 140, b = 60, size = 2, hidden = true },
   [K_ICE_BARRIER] = { r = 170, g = 225, b = 255, size = 2, hidden = true },
-  [K_FLAMESTRIKE] = { r = 255, g = 110, b = 30, size = 16 },
-  [K_BLIZZARD] = { r = 180, g = 220, b = 255, size = 20 },
+  [K_FLAMESTRIKE] = { r = 255, g = 110, b = 30, size = 16, ground = true },
+  [K_BLIZZARD] = { r = 180, g = 220, b = 255, size = 20, ground = true },
 }, {
   [RING_PULSE] = { r = 170, g = 220, b = 255 },
   [STORM_PULSE] = { r = 150, g = 200, b = 255 },
@@ -481,4 +481,5 @@ Content.addVisuals("MAGE", {
   [BLIZZ_PULSE] = { r = 160, g = 210, b = 255 },
   [ORB_PULSE] = { r = 140, g = 210, b = 255 },
   [IB_NOVA] = { r = 200, g = 240, b = 255 },
+  [CONE] = { r = 160, g = 210, b = 250 },
 })

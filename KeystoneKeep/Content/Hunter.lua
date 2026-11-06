@@ -507,7 +507,7 @@ Content.addVisuals("HUNTER", {
   [K_EXPLOSIVE] = { r = 255, g = 120, b = 40, size = 2 },
   [K_IMMOLATION] = { r = 230, g = 80, b = 30, size = 2 },
   [K_FREEZING] = { r = 180, g = 230, b = 255, size = 2 },
-  [K_VOLLEY] = { r = 190, g = 140, b = 255, size = 12 },
+  [K_VOLLEY] = { r = 190, g = 140, b = 255, size = 12, ground = true },
   [K_WOLF_SLOT] = { r = 150, g = 140, b = 130, size = 2, hidden = true },
   [K_BOAR_SLOT] = { r = 140, g = 100, b = 70, size = 2, hidden = true },
   [K_GORILLA_SLOT] = { r = 90, g = 80, b = 80, size = 2, hidden = true },

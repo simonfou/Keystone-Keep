@@ -492,8 +492,8 @@ Content.sets.WARLOCK = Content.warlock
 -- flashes are keyed by ability id.
 Content.addVisuals("WARLOCK", {
   [K_TOWER] = { r = 140, g = 70, b = 200, size = 8 },
-  [K_EXHAUST] = { r = 110, g = 60, b = 140, size = 20 },
-  [K_RAIN] = { r = 255, g = 110, b = 30, size = 15 },
+  [K_EXHAUST] = { r = 110, g = 60, b = 140, size = 20, ground = true },
+  [K_RAIN] = { r = 255, g = 110, b = 30, size = 15, ground = true },
   [K_IMP_SLOT] = { r = 255, g = 120, b = 40, size = 2, hidden = true },
   [K_VOID_SLOT] = { r = 120, g = 90, b = 220, size = 2, hidden = true },
   [K_SUCC_SLOT] = { r = 220, g = 80, b = 160, size = 2, hidden = true },
@@ -522,4 +522,6 @@ Content.addVisuals("WARLOCK", {
   [SEED_BURST] = { r = 150, g = 60, b = 170 },
   [VW_TORMENT] = { r = 110, g = 80, b = 210 },
   [RAIN_PULSE] = { r = 255, g = 110, b = 30 },
+  [FG_CLEAVE] = { r = 110, g = 200, b = 70 },
+  [HAND_BURST] = { r = 160, g = 90, b = 200 },
 })
