@@ -42,11 +42,20 @@ local function color(t, c)
 	t:SetColorTexture(c[1], c[2], c[3], c[4])
 end
 
+-- Unsnapped like the squares the bars follow, so a bar glides with its
+-- entity and a small hit still moves its fill.
+local function newTexture(sublevel)
+	local t = canvas:CreateTexture(nil, "OVERLAY", nil, sublevel)
+	t:SetSnapToPixelGrid(false)
+	t:SetTexelSnappingBias(0)
+	return t
+end
+
 local function newBar()
-	local back = canvas:CreateTexture(nil, "OVERLAY", nil, 0)
+	local back = newTexture(0)
 	color(back, BACK)
 	back:SetHeight(BAR_H)
-	local fill = canvas:CreateTexture(nil, "OVERLAY", nil, 1)
+	local fill = newTexture(1)
 	color(fill, FILL)
 	fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
 	fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)
@@ -94,12 +103,12 @@ local function fillWidth(w, hp, maxHp)
 end
 
 local function newStrip()
-	local back = canvas:CreateTexture(nil, "OVERLAY", nil, 0)
+	local back = newTexture(0)
 	color(back, BACK)
 	back:SetPoint("TOPLEFT", canvas, "TOPLEFT", STRIP_PAD, -STRIP_PAD)
 	back:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -STRIP_PAD, -STRIP_PAD)
 	back:SetHeight(STRIP_H)
-	local fill = canvas:CreateTexture(nil, "OVERLAY", nil, 1)
+	local fill = newTexture(1)
 	color(fill, BOSS_FILL)
 	fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
 	fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)

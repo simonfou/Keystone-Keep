@@ -11,9 +11,13 @@ local SIDE = 500
 local ENEMY = 60
 
 -- The board with Bars on a mock client, its strip text in a format of
--- its own. Returns Board, Bars and the client.
+-- its own, each texture keeping its pixel snapping. Returns Board, Bars
+-- and the client.
 local function barsOn()
   local c = T.client()
+  local Texture = getmetatable(c.env.CreateFrame("Frame", nil, c.UIParent):CreateTexture())
+  function Texture:SetSnapToPixelGrid(on) self.snap = on end
+  function Texture:SetTexelSnappingBias(bias) self.snapBias = bias end
   local bns = {
     Content = { visual = { [1] = { r = 120, g = 160, b = 255 }, [ENEMY] = { r = 200, g = 60, b = 60 } } },
     L = { TOWER_HP_FMT = "%.0f of %.0f" },
@@ -124,6 +128,40 @@ test("bars: a bar sits over its entity, as wide as it and at least 8, filled to 
   Board.render(w, 1)
   check(math.abs(width(c, fill) - width(c, strip) * 0.5) <= 1, "the strip after a heal")
   eq(stripText(c, Board.frame):GetText(), "3000 of 6000", "its text")
+end)
+
+-- The back's height, and its fill drawn over it from its left edge.
+local function checkPair(c, back, h, what)
+  local fill = fillOf(c, back)
+  check(fill, what .. ": a fill")
+  local _, _, _, bh = c.rect(back)
+  eq(bh, h, what .. ": its height")
+  check(fill.layer == back.layer and fill.sublevel > back.sublevel, what .. ": the fill over its back")
+  eq(#fill.points, 2, what .. ": the fill's anchors")
+  for k, name in ipairs({ "TOPLEFT", "BOTTOMLEFT" }) do
+    local p = fill.points[k]
+    check(p.point == name and p.relPoint == name and p.rel == back and p.x == 0 and p.y == 0,
+      what .. ": the fill on its back's " .. name)
+  end
+  local fl, fb, _, fh = c.rect(fill)
+  local bl, bb = c.rect(back)
+  eq(fl, bl, what .. ": drains toward its left edge")
+  check(fb == bb and fh == bh, what .. ": as high as its back")
+  for _, t in ipairs({ back, fill }) do
+    check(t.snap == false and t.snapBias == 0, what .. ": not snapped to the pixel grid")
+  end
+end
+
+test("bars: a bar is 3 high and the strip 6, each fill over its back and anchored on its left", function()
+  local Board, _, c = barsOn()
+  local w = world(0)
+  w.ent.hp[2] = 100
+  Board.render(w, 1)
+  local backs, strip = overlays(c, Board.frame)
+  eq(#backs, 2, "two bars")
+  for i, back in ipairs(backs) do checkPair(c, back, 3, "bar " .. i) end
+  check(strip, "the strip")
+  checkPair(c, strip, 6, "the strip")
 end)
 
 test("bars: a bar leaves with its entity, the strip with the boss and with a reset", function()

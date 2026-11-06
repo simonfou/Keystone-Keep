@@ -46,6 +46,15 @@ local function near(a, b, what)
   check(math.abs(a - b) < 1e-6, what .. ": " .. tostring(a) .. " against " .. tostring(b))
 end
 
+-- A bolt's side: 1.5 arena units, at least 2.
+local function side(scale)
+  return math.max(2, 1.5 * 256 * scale)
+end
+
+local function rgb(t)
+  return ("%.2f,%.2f,%.2f"):format(t.color[1], t.color[2], t.color[3])
+end
+
 test("bolts: a tower shot and its hit send one bolt from the tower to the target", function()
   local Bolts, c, canvas, scale = bolts()
   Bolts.onEvent("shot", 1, 7, 0, 0, 5)
@@ -58,6 +67,8 @@ test("bolts: a tower shot and its hit send one bolt from the tower to the target
   near(b.points[1].x, 0, "from the tower, x")
   near(b.points[1].y, 0, "from the tower, y")
   eq(b.sublevel, 3, "over the entities")
+  near(b.w, side(scale), "its width")
+  near(b.h, side(scale), "its height")
   Bolts.render(scale, 10.06)
   near(b.points[1].x, 1024 * scale, "halfway, x")
   near(b.points[1].y, -512 * scale, "halfway, y")
@@ -127,6 +138,65 @@ test("bolts: the pool never passes 48, the newest replacing the oldest, and rese
   end
   Bolts.render(scale, 2)
   eq(textures(c, canvas), POOL, "the pool reused")
+  -- A reused slot starts over: every bolt in flight draws at its source.
+  eq(Bolts.live(), POOL, "48 in flight again")
+  local list = shown(c, canvas)
+  eq(#list, POOL, "every reused slot drawn at its first render")
+  for _, b in ipairs(list) do
+    near(b.points[1].x, 0, "a reused slot from its source, x")
+    near(b.points[1].y, 0, "a reused slot from its source, y")
+    near(b.w, side(scale), "a reused slot's size")
+  end
+  -- Once more after they all landed, wrapping the pool again.
+  Bolts.render(scale, 3)
+  eq(Bolts.live(), 0, "all landed")
+  for k = 1, 30 do
+    Bolts.onEvent("shot", 1, k, 0, 0, 5)
+    Bolts.onEvent("hit", 1, k, 512, 0, 6)
+  end
+  Bolts.render(scale, 4)
+  eq(#shown(c, canvas), 30, "a second round drawn at its first render")
+end)
+
+test("bolts: an enemy's shot, which carries no ability, draws in its own colour", function()
+  local Bolts, c, canvas, scale = bolts()
+  Bolts.onEvent("shot", 1, 7, 0, 0, 5)
+  Bolts.onEvent("hit", 1, 7, 512, 0, 6)
+  Bolts.onEvent("shot", 30, 1, 1024, 1024, 0)
+  Bolts.onEvent("hit", 30, 1, 0, 0, 4)
+  Bolts.onEvent("arc", 7, 8, 512, 0, 5)
+  Bolts.onEvent("hit", 1, 8, 768, 0, 6)
+  eq(Bolts.live(), 3, "three bolts")
+  Bolts.render(scale, 1)
+  local byX = {}
+  for _, b in ipairs(shown(c, canvas)) do byX[b.points[1].x] = b end
+  local tower, enemy, arc = byX[0], byX[1024 * scale], byX[512 * scale]
+  check(tower and enemy and arc, "each from its source")
+  check(rgb(enemy) ~= rgb(tower), "an enemy's bolt unlike the tower's: " .. rgb(enemy))
+  check(rgb(enemy) ~= rgb(arc), "an enemy's bolt unlike an arc")
+end)
+
+test("bolts: in a run, enemies' shots carry no ability and the tower's carry one", function()
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARLOCK" })
+  local towerShots, enemyShots = 0, 0
+  for _ = 1, 6000 do
+    if (towerShots > 0 and enemyShots > 0) or w.status ~= "running" then break end
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 1) end
+    Sim.step(w)
+    local towerId = w.ent.id[w.towerSlot]
+    Sim.drainEvents(w, function(kind, a, b, _, _, v)
+      if kind == "shot" and b and b > 0 then
+        if a == towerId then
+          check(v and v > 0, "a tower shot names its ability")
+          towerShots = towerShots + 1
+        elseif b == towerId then
+          eq(v, 0, "an enemy's shot at the tower")
+          enemyShots = enemyShots + 1
+        end
+      end
+    end)
+  end
+  check(towerShots > 0 and enemyShots > 0, "both seen")
 end)
 
 test("bolts: a frame costs one SetPoint and one SetAlpha per bolt in flight, and nothing with none", function()

@@ -6,6 +6,10 @@ local addonName, ns = ...
 -- there to the target. Hits land at once in the simulation, so the tracer
 -- trails the hit's spark rather than leading it. A note no hit used is
 -- dropped at the next render, which follows every drain.
+--
+-- An enemy's shot carries no ability (v is 0). Its tracer takes a colour
+-- of its own, so a bolt flying at the tower does not read as one of the
+-- tower's.
 
 local Bolts = {}
 ns.Bolts = Bolts
@@ -17,8 +21,11 @@ local BOLT_SECONDS = 0.12
 -- The tracer's side in arena units, and how much it fades on its way.
 local BOLT_UNITS = 1.5
 local FADE = 0.5
-local SHOT_R, SHOT_G, SHOT_B = 1, 0.9, 0.45
-local ARC_R, ARC_G, ARC_B = 0.6, 0.8, 1
+-- The tracer's colour by what sent it. ENEMY set to false draws no bolt
+-- for an enemy's shot.
+local SHOT = { 1, 0.9, 0.45 }
+local ARC = { 0.6, 0.8, 1 }
+local ENEMY = { 1, 0.35, 0.3 }
 
 local max = math.max
 
@@ -30,28 +37,29 @@ local nextSlot = 1
 -- the source and target in arena units, and whether it is live.
 local startAt, fromX, fromY, toX, toY, live = {}, {}, {}, {}, {}, {}
 
--- The pending sources by target id, with the list of ids noted.
-local pendX, pendY, pendArc = {}, {}, {}
+-- The pending sources by target id, their colours, and the list of ids
+-- noted.
+local pendX, pendY, pendCol = {}, {}, {}
 local pendList, pendN = {}, 0
 
 local function clearPending()
 	for i = 1, pendN do
 		local id = pendList[i]
-		pendX[id], pendY[id], pendArc[id] = nil, nil, nil
+		pendX[id], pendY[id], pendCol[id] = nil, nil, nil
 		pendList[i] = nil
 	end
 	pendN = 0
 end
 
-local function note(id, x, y, arc)
+local function note(id, x, y, col)
 	if pendX[id] == nil then
 		pendN = pendN + 1
 		pendList[pendN] = id
 	end
-	pendX[id], pendY[id], pendArc[id] = x, y, arc
+	pendX[id], pendY[id], pendCol[id] = x, y, col
 end
 
-local function spawn(x0, y0, x1, y1, arc)
+local function spawn(x0, y0, x1, y1, col)
 	local i = nextSlot
 	local t = tex[i]
 	if not t then
@@ -62,11 +70,7 @@ local function spawn(x0, y0, x1, y1, arc)
 		tex[i] = t
 		made = i
 	end
-	if arc then
-		t:SetColorTexture(ARC_R, ARC_G, ARC_B, 1)
-	else
-		t:SetColorTexture(SHOT_R, SHOT_G, SHOT_B, 1)
-	end
+	t:SetColorTexture(col[1], col[2], col[3], 1)
 	if not live[i] then
 		live[i] = true
 		liveN = liveN + 1
@@ -91,20 +95,28 @@ function Bolts.reset()
 end
 
 -- shot: a is the source id, b the target id (0: none), x and y the
--- source's position. arc: a and b are the ids it jumps from and to, x and
--- y the position it jumps from. hit: b is the target id, x and y its
--- position.
+-- source's position, v the ability id (0: an enemy's attack). arc: a and
+-- b are the ids it jumps from and to, x and y the position it jumps from.
+-- hit: b is the target id, x and y its position.
 function Bolts.onEvent(kind, a, b, x, y, v)
 	if kind == "hit" then
 		local x0 = b and pendX[b]
 		if x0 and x and y then
-			spawn(x0, pendY[b], x, y, pendArc[b])
+			spawn(x0, pendY[b], x, y, pendCol[b])
 			-- Only the first hit after the note: a burn's tick is no bolt.
-			pendX[b], pendY[b], pendArc[b] = false, false, false
+			pendX[b], pendY[b], pendCol[b] = false, false, false
 		end
 	elseif kind == "shot" or kind == "arc" then
 		if b and b > 0 and x and y then
-			note(b, x, y, kind == "arc")
+			local col = SHOT
+			if kind == "arc" then
+				col = ARC
+			elseif v == 0 then
+				col = ENEMY
+			end
+			if col then
+				note(b, x, y, col)
+			end
 		end
 	end
 end
