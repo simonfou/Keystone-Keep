@@ -3,14 +3,306 @@ local addonName, ns = ...
 -- The name and icon of each ability the tower fires, stacked above it for
 -- a moment. Board.onEvent passes every drained event on, and Board.isTowerId
 -- tells the tower's own events from the others.
+--
+-- An ability is named after what puts it on the tower: a card (its card
+-- name and icon), a tree node (the node's name and its icon) or the
+-- placeable. The base attack gets no row. The shot, area and interrupt
+-- events name the ability; a buff ability pushes its shot before the buff
+-- starts, so buff events need no row of their own, and they carry no
+-- source to tell the tower's buffs from those a trigger starts.
+--
+-- Rows keep their place while they show: a refire refreshes its row, a
+-- new ability takes a free row or replaces the one closest to its end.
 
 local Labels = {}
 ns.Labels = Labels
 
-function Labels.create(canvas, board) end
+local ROWS = 4
+local SHOW_SECONDS = 1
+local FADE_SECONDS = 0.3
+local ICON = 12
+local ICON_GAP = 2
+local ROW_HEIGHT = 12
+-- Above the tower's top edge, and above the entities and the tower model.
+local ROW_LIFT = 1
+local LEVEL_LIFT = 5
+local ICON_TRIM = 0.08
+local PENDING_MAX = 64
 
-function Labels.reset() end
+local canvas
+local rowFrame, rowIcon, rowText = {}, {}, {}
+-- The ability content id a row shows (nil: free), when it hides, its
+-- alpha and its icon, as last set.
+local rowAbility, rowEnd, rowAlpha, rowFile = {}, {}, {}, {}
+local placedX, placedY
 
-function Labels.onEvent(kind, a, b, x, y, v) end
+-- The abilities the tower fired since the last render, oldest first.
+local pending, pendingN = {}, 0
 
-function Labels.render(world, scale, now, towerPx) end
+-- The current world's names: ability content id -> locale key and icon.
+local builtFor, builtClass
+local keyOf, iconOf = {}, {}
+
+function Labels.create(parent, board)
+	canvas = parent
+	local level = parent:GetFrameLevel() + LEVEL_LIFT
+	for k = 1, ROWS do
+		local f = CreateFrame("Frame", nil, parent)
+		f:SetFrameLevel(level)
+		f:SetSize(1, ROW_HEIGHT)
+		local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		text:SetPoint("BOTTOM", f, "BOTTOM", (ICON + ICON_GAP) / 2, 0)
+		local icon = f:CreateTexture(nil, "OVERLAY")
+		icon:SetSize(ICON, ICON)
+		icon:SetPoint("RIGHT", text, "LEFT", -ICON_GAP, 0)
+		icon:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+		f:Hide()
+		rowFrame[k], rowIcon[k], rowText[k] = f, icon, text
+	end
+end
+
+local function freeRow(k)
+	if rowAbility[k] then
+		rowFrame[k]:Hide()
+	end
+	rowAbility[k], rowEnd[k] = nil, nil
+end
+
+function Labels.reset()
+	for k = 1, #rowFrame do
+		freeRow(k)
+	end
+	pendingN = 0
+	placedX, placedY = nil, nil
+	builtFor, builtClass = nil, nil
+end
+
+function Labels.onEvent(kind, a, b, x, y, v)
+	local id
+	if kind == "shot" or kind == "interrupt" then
+		id = v
+	elseif kind == "area" then
+		id = b
+	else
+		return
+	end
+	local Board = ns.Board
+	if not id or id <= 0 or not (Board and Board.isTowerId and Board.isTowerId(a)) then
+		return
+	end
+	if pendingN < PENDING_MAX then
+		pendingN = pendingN + 1
+		pending[pendingN] = id
+	end
+end
+
+-- Names ability index a (and nothing that already has a name) after key
+-- and icon.
+local function claim(spec, a, key, icon)
+	if a and a > 0 then
+		local id = spec.abilities[a].id
+		if not keyOf[id] then
+			keyOf[id], iconOf[id] = key, icon
+		end
+	end
+end
+
+local function claimTriggers(spec, list, n, key, icon)
+	for k = 1, n or 0 do
+		local tr = spec.triggers[list[k]]
+		if tr then
+			claim(spec, tr.ability, key, icon)
+		end
+	end
+end
+
+-- A card's abilities and triggers, and its ward's abilities, burst and
+-- triggers.
+local function claimCard(spec, card, key, icon)
+	for k = 1, card.abilityN or 0 do
+		claim(spec, card.abilities[k], key, icon)
+	end
+	if (card.ward or 0) > 0 then
+		local w = spec.wards[card.ward]
+		for k = 1, w.abilityN or 0 do
+			claim(spec, w.abilities[k], key, icon)
+		end
+		claim(spec, w.burst, key, icon)
+		claimTriggers(spec, w.triggers, w.triggerN, key, icon)
+	end
+	claimTriggers(spec, card.triggers, card.triggerN, key, icon)
+end
+
+local function build(spec, class)
+	builtFor, builtClass = spec, class
+	for id in pairs(keyOf) do
+		keyOf[id], iconOf[id] = nil, nil
+	end
+	local cards = spec.cards
+	if not cards or not spec.abilities then
+		return
+	end
+	local kit
+	for c = 1, spec.cardN or 0 do
+		local card = cards[c]
+		if (card.treeNode or 0) == 0 and card.id > 0 then
+			claimCard(spec, card, "CARD_" .. card.id, card.icon)
+			if card.kit == 1 and (not kit or (kit.ward > 0 and card.ward == 0)) then
+				kit = card
+			end
+		end
+	end
+	local tower = spec.tower
+	if kit and tower then
+		local key = "CARD_" .. kit.id
+		for k = 1, tower.abilityN or 0 do
+			claim(spec, tower.abilities[k], key, kit.icon)
+		end
+		claimTriggers(spec, tower.triggers, tower.triggerN, key, kit.icon)
+	end
+	for i = 1, spec.nodeN or 0 do
+		local node = spec.nodes[i]
+		local card = cards[node.card]
+		local icon = card and card.icon
+		local key = "NODE_" .. tostring(class) .. "_" .. node.id
+		claim(spec, node.ultimate, key, icon)
+		if card then
+			claimCard(spec, card, key, icon)
+		end
+		if node.placeable > 0 and tower then
+			claim(spec, tower.placeable, "PLACE_" .. tostring(class), icon)
+		end
+	end
+	-- What fires in an ability's place, or when a buff it starts ends,
+	-- is named after it.
+	local abilities, buffs = spec.abilities, spec.buffs
+	for _ = 1, 2 do
+		for a = 1, spec.abilityN or 0 do
+			local as = abilities[a]
+			local key = keyOf[as.id]
+			if key then
+				claim(spec, as.orElse, key, iconOf[as.id])
+				if (as.buff or 0) > 0 and buffs then
+					claim(spec, buffs[as.buff].endAbility, key, iconOf[as.id])
+				end
+			end
+		end
+	end
+	if tower and (tower.abilityN or 0) > 0 then
+		local base = abilities[tower.abilities[1]].id
+		keyOf[base], iconOf[base] = nil, nil
+	end
+end
+
+-- The locale key and icon a row of ability content id shows in a world
+-- of spec and class, or nil when it gets no row.
+function Labels.describe(spec, class, id)
+	if spec ~= builtFor or class ~= builtClass then
+		build(spec, class)
+	end
+	return keyOf[id], iconOf[id]
+end
+
+local function show(k, id, now)
+	local L = ns.L
+	if rowAbility[k] ~= id then
+		local key = keyOf[id]
+		rowText[k]:SetText(L and L[key] or key)
+		local icon = iconOf[id]
+		if rowFile[k] ~= icon then
+			if icon and icon > 0 then
+				rowIcon[k]:SetTexture(icon)
+				rowIcon[k]:Show()
+			else
+				rowIcon[k]:Hide()
+			end
+			rowFile[k] = icon
+		end
+		if not rowAbility[k] then
+			rowFrame[k]:Show()
+		end
+		rowAbility[k] = id
+	end
+	rowEnd[k] = now + SHOW_SECONDS
+	if rowAlpha[k] ~= 1 then
+		rowFrame[k]:SetAlpha(1)
+		rowAlpha[k] = 1
+	end
+end
+
+local function fire(id, now)
+	if not keyOf[id] then
+		return
+	end
+	local pick
+	for k = 1, ROWS do
+		if rowAbility[k] == id then
+			show(k, id, now)
+			return
+		end
+		if not pick and not rowAbility[k] then
+			pick = k
+		end
+	end
+	if not pick then
+		pick = 1
+		for k = 2, ROWS do
+			if rowEnd[k] < rowEnd[pick] then
+				pick = k
+			end
+		end
+	end
+	show(pick, id, now)
+end
+
+function Labels.render(world, scale, now, towerPx)
+	if not canvas then
+		return
+	end
+	local slot = world.towerSlot
+	local ent = world.ent
+	-- Nothing fires while the run waits, so its last rows leave with the
+	-- pause menu, a draft or the run's end.
+	local Driver = ns.Driver
+	local idle = (world.status and world.status ~= "running") or (world.draft and world.draft.open == 1)
+		or (Driver and Driver.isPaused and Driver.isPaused())
+	if idle or not towerPx or not slot or not world.spec then
+		pendingN = 0
+		for k = 1, ROWS do
+			freeRow(k)
+		end
+		return
+	end
+	local header = world.header
+	local class = header and header.class
+	if world.spec ~= builtFor or class ~= builtClass then
+		build(world.spec, class)
+	end
+	for i = 1, pendingN do
+		fire(pending[i], now)
+	end
+	pendingN = 0
+
+	local x, y = ent.x[slot] * scale, ent.y[slot] * scale + towerPx / 2 + ROW_LIFT
+	local moved = x ~= placedX or y ~= placedY
+	if moved then
+		placedX, placedY = x, y
+	end
+	for k = 1, ROWS do
+		if moved then
+			rowFrame[k]:SetPoint("BOTTOM", canvas, "CENTER", x, y + (k - 1) * ROW_HEIGHT)
+		end
+		if rowAbility[k] then
+			local left = rowEnd[k] - now
+			if left <= 0 then
+				freeRow(k)
+			elseif left < FADE_SECONDS then
+				local a = left / FADE_SECONDS
+				if rowAlpha[k] ~= a then
+					rowFrame[k]:SetAlpha(a)
+					rowAlpha[k] = a
+				end
+			end
+		end
+	end
+end

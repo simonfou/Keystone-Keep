@@ -51,12 +51,15 @@ local function state(c, ns)
   }
 end
 
--- The visible text of the window's overlay, title and status bar aside.
+-- The visible text of the window's overlay, title, status bar and the
+-- board under the overlay aside.
 local function shownText(c)
   local out, frame = {}, c.env.KeystoneKeepFrame
+  local board = c.ns and c.ns.Board and c.ns.Board.frame
   for _, r in ipairs(c.regions) do
     if r.kind == "FontString" and r:IsVisible() and r.text and r.text ~= "" and c.under(r, frame)
-      and r.parent ~= frame and r.parent.kind ~= "Button" and r.parent.parent ~= frame then
+      and r.parent ~= frame and r.parent.kind ~= "Button" and r.parent.parent ~= frame
+      and not (board and c.under(r, board)) then
       out[#out + 1] = r.text
     end
   end
