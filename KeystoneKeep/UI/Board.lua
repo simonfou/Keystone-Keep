@@ -6,6 +6,10 @@ local addonName, ns = ...
 -- the tower in the simulation; a kind's visual fan offset spreads them
 -- around its base. A kind whose visual is hidden (a slot ward that stands
 -- for a state, such as a seal or a stance) is not drawn.
+--
+-- The overlay modules (Bars, Tower, Labels, Bolts and Skin) hang off the
+-- board's create, reset, onEvent and render. Each is optional: a module
+-- that is not loaded is skipped, and so is a column a world lacks.
 
 local Board = {}
 ns.Board = Board
@@ -28,6 +32,9 @@ local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
 
 local max, floor = math.max, math.floor
 
+-- The modules created and reset with the board, in call order.
+local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin" }
+
 local board, canvas
 local free, freeCount = {}, 0
 local slotTex = {}
@@ -40,6 +47,11 @@ local lastTick = 0
 local field
 local SWEEP_FRAMES = 300
 local sweepCounter = 0
+
+-- The tower's id and the ids of the live entities whose look is hidden,
+-- as of the last render.
+local lastTowerId
+local hiddenSet, hiddenList, hiddenN = {}, {}, 0
 
 local fxTex, fxEnd, fxDur, fxX, fxY, fxA = {}, {}, {}, {}, {}, {}
 local fieldEnd, fieldDur = 0, 1
@@ -72,6 +84,8 @@ local function release(t)
 	t.kkPx = nil
 	t.kkX = nil
 	t.kkY = nil
+	t.kkAlpha = nil
+	t.kkSkin = nil
 	freeCount = freeCount + 1
 	free[freeCount] = t
 end
@@ -82,13 +96,25 @@ local function visualFor(kind)
 	return visual and visual[kind] or DEFAULT_VISUAL
 end
 
-local function style(t, kind, team)
+-- The class's own tower colour, where classes share a tower kind.
+local function towerColorFor(world)
+	local header = world.header
+	local colors = ns.Content and ns.Content.towerColor
+	return header and colors and colors[header.class] or nil
+end
+
+-- color, when given, replaces the kind's colour. A pooled texture keeps
+-- what its last entity left on it, so every property is set here.
+local function style(t, kind, team, color)
 	local v = visualFor(kind)
-	t.kkR, t.kkG, t.kkB = (v.r or 170) / 255, (v.g or 170) / 255, (v.b or 170) / 255
+	local c = color or v
+	t.kkR, t.kkG, t.kkB = (c.r or 170) / 255, (c.g or 170) / 255, (c.b or 170) / 255
 	t.kkSize = v.size
 	t.kkFanX = (v.fanX or 0) * UNIT
 	t.kkFanY = (v.fanY or 0) * UNIT
 	t:SetColorTexture(t.kkR, t.kkG, t.kkB, 1)
+	t:SetAlpha(1)
+	t.kkAlpha = 1
 	t:SetDrawLayer("ARTWORK", team == 1 and 2 or 1)
 end
 
@@ -104,6 +130,12 @@ function Board.create(parent)
 	field:SetAllPoints(canvas)
 	field:Hide()
 	Board.frame = board
+	for i = 1, #HOOKED do
+		local M = ns[HOOKED[i]]
+		if M then
+			M.create(canvas, board)
+		end
+	end
 	return board
 end
 
@@ -149,6 +181,23 @@ function Board.reset()
 	if field then
 		field:Hide()
 	end
+	lastTowerId = nil
+	for i = 1, hiddenN do
+		hiddenSet[hiddenList[i]] = nil
+	end
+	hiddenN = 0
+	for i = 1, #HOOKED do
+		local M = ns[HOOKED[i]]
+		if M then
+			M.reset()
+		end
+	end
+end
+
+-- Whether id is the tower or a live slot ward whose look is hidden, as of
+-- the last render: the abilities of seals and stances fire as the tower's.
+function Board.isTowerId(id)
+	return id ~= nil and (id == lastTowerId or hiddenSet[id] == true)
 end
 
 -- Called before every tick: the positions the next frame interpolates from.
@@ -238,6 +287,18 @@ function Board.onEvent(kind, a, b, x, y, v)
 			addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 4)
 		end
 	end
+	local M = ns.Tower
+	if M then
+		M.onEvent(kind, a, b, x, y, v)
+	end
+	M = ns.Labels
+	if M then
+		M.onEvent(kind, a, b, x, y, v)
+	end
+	M = ns.Bolts
+	if M then
+		M.onEvent(kind, a, b, x, y, v)
+	end
 end
 
 -- visual.size is a radius in arena units, like the simulation's radius.
@@ -289,10 +350,21 @@ function Board.render(world, alpha)
 	local count = ent.count
 	local alive, ids, kinds, teams = ent.alive, ent.id, ent.kind, ent.team
 	local xs, ys, radii = ent.x, ent.y, ent.radius
+	local towerSlot = world.towerSlot
+	local towerColor = towerColorFor(world)
+	local Bars, Tower, Skin = ns.Bars, ns.Tower, ns.Skin
+	-- nil without Bars or without the columns a hand-built world may lack.
+	local flags = Bars and ent.hp and ent.maxHp and ent.flags
+	local hps, maxHps = ent.hp, ent.maxHp
+	for i = 1, hiddenN do
+		hiddenSet[hiddenList[i]] = nil
+	end
+	hiddenN = 0
 
 	for i = 1, count do
 		local t = slotTex[i]
-		if alive[i] and not visualFor(kinds[i]).hidden then
+		local look = alive[i] and visualFor(kinds[i])
+		if look and not look.hidden then
 			local id = ids[i]
 			if not t then
 				t = acquire()
@@ -302,7 +374,7 @@ function Board.render(world, alpha)
 				t.kkId = id
 				t.kkTint = nil
 				t.kkPx = nil
-				style(t, kinds[i], teams[i])
+				style(t, kinds[i], teams[i], i == towerSlot and towerColor)
 			end
 			local px = sizePx(t, radii[i], scale)
 			if t.kkPx ~= px then
@@ -319,6 +391,9 @@ function Board.render(world, alpha)
 			if t.kkX ~= x or t.kkY ~= y then
 				t:SetPoint("CENTER", canvas, "CENTER", x, y)
 				t.kkX, t.kkY = x, y
+			end
+			if flags and flags[i] > 0 then
+				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px)
 			end
 			local tint = TINT_NONE
 			local flashUntil = flashEnd[id]
@@ -345,9 +420,20 @@ function Board.render(world, alpha)
 				end
 				t.kkTint = tint
 			end
-		elseif t then
-			release(t)
-			slotTex[i] = nil
+		else
+			if look then
+				local id = ids[i]
+				hiddenN = hiddenN + 1
+				hiddenList[hiddenN] = id
+				hiddenSet[id] = true
+				if Tower then
+					Tower.noteHidden(kinds[i], id)
+				end
+			end
+			if t then
+				release(t)
+				slotTex[i] = nil
+			end
 		end
 	end
 	for i = count + 1, drawnMax do
@@ -359,6 +445,41 @@ function Board.render(world, alpha)
 	end
 	drawnMax = count
 	renderFx(scale)
+
+	local towerTex = towerSlot and slotTex[towerSlot]
+	local towerPx
+	lastTowerId = nil
+	if towerTex then
+		lastTowerId, towerPx = towerTex.kkId, towerTex.kkPx
+		-- The model stands in for the square while it shows.
+		local skinShown = Skin and Skin.shown() or false
+		if towerTex.kkSkin ~= skinShown then
+			if skinShown then
+				towerTex:Hide()
+			else
+				towerTex:Show()
+			end
+			towerTex.kkSkin = skinShown
+		end
+	end
+
+	if Bars then
+		Bars.finish(world, scale)
+	end
+	if Tower then
+		Tower.render(world, scale, now, towerTex, towerPx)
+	end
+	local Labels = ns.Labels
+	if Labels then
+		Labels.render(world, scale, now, towerPx)
+	end
+	local Bolts = ns.Bolts
+	if Bolts then
+		Bolts.render(scale, now)
+	end
+	if Skin then
+		Skin.render(world, scale, towerPx)
+	end
 
 	-- Flashes and casts on entities that left without a death event expire here.
 	sweepCounter = sweepCounter + 1

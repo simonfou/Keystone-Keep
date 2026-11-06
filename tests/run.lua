@@ -216,7 +216,7 @@ test("loader reads the Sim and Content list from the TOC", function()
     check(not f:find("\\", 1, true), "backslash left in " .. f)
   end
   eq(files[1], "Sim/Version.lua", "first file")
-  eq(files[#files], "Content/Druid.lua", "last file")
+  eq(files[#files], "Content/Skins.lua", "last file")
 end)
 
 test("runner: the filters select by name, class, core and shard; the test files load in a fixed order", function()

@@ -10,6 +10,8 @@
 -- UIParent (1920 by 1080 by default). c.loadAddon() loads every file the TOC
 -- lists, the Sim and Content ones under the simulation's sandbox, and
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
+-- c.calls[name] counts the calls of the widget methods that cost the most
+-- per frame (COUNTED), on every region; c.resetCalls() zeroes them.
 
 local T = ...
 local Loader = T.Loader
@@ -34,6 +36,8 @@ local EVENTS = {
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
+local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
+  "SetTexture", "SetText", "Show", "Hide" }
 
 local function noop() end
 
@@ -103,7 +107,7 @@ function Client.new(opts)
     return rel
   end
 
-  function Region:SetPoint(point, a, b, x, y)
+  local function setPoint(self, point, a, b, x, y)
     if not H_PART[point] then error("SetPoint: bad anchor " .. tostring(point), 2) end
     local rel, relPoint
     if type(a) == "number" then
@@ -127,12 +131,13 @@ function Client.new(opts)
     end
     self.points[#self.points + 1] = p
   end
+  Region.SetPoint = setPoint
   function Region:ClearAllPoints() self.points = {} end
   function Region:SetAllPoints(rel)
     rel = relative(self, rel)
     self.points = {}
-    self:SetPoint("TOPLEFT", rel, "TOPLEFT", 0, 0)
-    self:SetPoint("BOTTOMRIGHT", rel, "BOTTOMRIGHT", 0, 0)
+    setPoint(self, "TOPLEFT", rel, "TOPLEFT", 0, 0)
+    setPoint(self, "BOTTOMRIGHT", rel, "BOTTOMRIGHT", 0, 0)
   end
   function Region:GetPoint(i)
     local p = self.points[i or 1]
@@ -215,7 +220,10 @@ function Client.new(opts)
     if sub and (sub < -8 or sub > 7) then error("SetDrawLayer: sublevel out of range", 2) end
     self.layer, self.sublevel = layer, sub
   end
-  Texture.SetSnapToPixelGrid, Texture.SetTexelSnappingBias, Texture.SetVertexColor = noop, noop, noop
+  -- The client's alpha argument defaults to 1.
+  function Texture:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a or 1 } end
+  function Texture:SetTexCoord(...) self.texCoord = { ... } end
+  Texture.SetSnapToPixelGrid, Texture.SetTexelSnappingBias = noop, noop
 
   -- Font strings.
   local FontString = setmetatable({}, { __index = Region })
@@ -279,6 +287,23 @@ function Client.new(opts)
   function Button:IsEnabled() return self.enabled end
   Button.SetNormalTexture, Button.SetHighlightTexture, Button.SetPushedTexture = noop, noop, noop
   Button.SetNormalFontObject, Button.SetHighlightFontObject, Button.SetDisabledFontObject = noop, noop, noop
+
+  c.calls = {}
+  function c.resetCalls()
+    for _, name in ipairs(COUNTED) do c.calls[name] = 0 end
+  end
+  c.resetCalls()
+  for _, proto in ipairs({ Region, Texture, FontString, Frame, Button }) do
+    for _, name in ipairs(COUNTED) do
+      local fn = rawget(proto, name)
+      if fn then
+        proto[name] = function(...)
+          c.calls[name] = c.calls[name] + 1
+          return fn(...)
+        end
+      end
+    end
+  end
 
   local function createFrame(kind, name, parent, template)
     if kind ~= "Frame" and kind ~= "Button" then error("CreateFrame: unexpected type " .. tostring(kind), 2) end
