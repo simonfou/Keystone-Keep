@@ -52,7 +52,14 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   resume on the next flight or while fishing.
 - **Resume is always the player's action**: a paused run never resumes on
   its own. A paused run opens on a pause menu: Resume, Restart, Main menu,
-  Abandon run. No client event reports that the game window lost focus.
+  Abandon run. Restart, Abandon run and the setup screen's Start run while
+  a run is in progress ask once, inside the window (no Blizzard dialog),
+  before the run is lost; the milestones and points it claimed stay.
+  Cancel goes back with nothing changed, and the question goes with the
+  window, a resume or a reload. The end and fault screens and `/kk new` do
+  not ask. The menus scale down with the window, so their buttons stay on
+  the board at its smallest size. No client event reports that the game
+  window lost focus.
   Besides combat, the run pauses on landing, while the window is hidden or
   the game menu is open, on a loading screen, a group invite, a ready
   check, AFK and death.

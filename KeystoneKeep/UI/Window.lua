@@ -20,6 +20,19 @@ local MIN_SHARE = 0.25
 local MAX_SHARE = 0.75
 local DEFAULT_X = 40
 local DEFAULT_Y_SHARE = 0.05
+-- The menus' block: the title and the hint over up to four buttons, scaled
+-- down as one so that every button stays on the board, MENU_MARGIN from
+-- its edges. The text sits above the first button and grows upward.
+local BUTTON_W = 130
+local BUTTON_H = 22
+local BUTTON_GAP = 6
+local MENU_BUTTONS = 4
+local MENU_TEXT = 72
+local MENU_W = 160
+local MENU_H = MENU_TEXT + MENU_BUTTONS * BUTTON_H + (MENU_BUTTONS - 1) * BUTTON_GAP
+local MENU_MARGIN = 6
+local MIN_MENU_SCALE = 0.1
+local HINT_W = 320
 
 local ANCHORS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -27,11 +40,15 @@ local ANCHORS = {
 	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
 }
 
-local frame, area, board, overlay
+local frame, area, board, overlay, menu
 local titleText, pauseButton
 local overlayTitle, overlayHint
 local overlayButtons = {}
 local hpBack, hpFill, hpText, statusText, ultButton
+-- The question asked before a click that would lose the run in progress:
+-- the action's label, the action and the run it would lose. Never saved;
+-- any other click, hiding the window or a resume drops it.
+local confirm
 
 Window.mainMenu = false
 -- The menu panel shown while the main menu is open: "setup", "tree" or
@@ -131,8 +148,10 @@ local function layoutBoard()
 	local side = max(1, min(w, h))
 	board:SetSize(side, side)
 	ns.Panels.layout(w, h)
-	if overlayHint then
-		overlayHint:SetWidth(max(160, min(320, w - 40)))
+	if menu then
+		local scale = max(MIN_MENU_SCALE, min(1, (side - 2 * MENU_MARGIN) / MENU_W, (side - 2 * MENU_MARGIN) / MENU_H))
+		menu:SetScale(scale)
+		overlayHint:SetWidth(max(MENU_W, min(HINT_W, side / scale - 40)))
 	end
 	if hpBack then
 		hpBack:SetWidth(max(50, min(110, floor(frame:GetWidth() * 0.3))))
@@ -232,28 +251,33 @@ local function buildOverlay()
 	bg:SetAllPoints(overlay)
 	bg:SetColorTexture(0, 0, 0, 0.85)
 
-	overlayTitle = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	overlayTitle:SetPoint("BOTTOM", overlay, "CENTER", 0, 40)
+	menu = CreateFrame("Frame", nil, overlay)
+	menu:SetSize(MENU_W, MENU_H)
+	menu:SetPoint("CENTER", board, "CENTER", 0, 0)
 
-	overlayHint = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	overlayHint:SetPoint("TOP", overlayTitle, "BOTTOM", 0, -6)
-	overlayHint:SetWidth(240)
-
-	for i = 1, 4 do
-		local b = makeButton(overlay, 130)
-		-- The buttons follow the hint, however many lines it wraps to.
-		if i == 1 then
-			b:SetPoint("TOP", overlayHint, "BOTTOM", 0, -12)
-		else
-			b:SetPoint("TOP", overlayButtons[i - 1], "BOTTOM", 0, -6)
+	for i = 1, MENU_BUTTONS do
+		local b = makeButton(menu, BUTTON_W)
+		if i > 1 then
+			b:SetPoint("TOP", overlayButtons[i - 1], "BOTTOM", 0, -BUTTON_GAP)
 		end
+		-- Any click drops the question; the one that answers it gets it.
 		b:SetScript("OnClick", function(self)
+			local asked = confirm
+			confirm = nil
 			if self.kkAction then
-				self.kkAction()
+				self.kkAction(asked)
 			end
 		end)
 		overlayButtons[i] = b
 	end
+
+	-- The text sits above the buttons, however many lines the hint takes.
+	overlayHint = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	overlayHint:SetPoint("BOTTOM", overlayButtons[1], "TOP", 0, 12)
+	overlayHint:SetWidth(MENU_W)
+
+	overlayTitle = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	overlayTitle:SetPoint("BOTTOM", overlayHint, "TOP", 0, 6)
 	ns.Panels.create(overlay)
 end
 
@@ -283,6 +307,37 @@ end
 
 local function abandon()
 	ns.Main.abandon()
+end
+
+-- Runs action, or, while a run is in progress, first asks whether to lose
+-- it: the button labelled label then runs action, Cancel goes back to the
+-- screen shown before. The run stays paused while the question shows.
+function Window.confirmLoss(label, action)
+	if not ns.Main.runInProgress() then
+		action()
+		return
+	end
+	confirm = { label = label, action = action, world = ns.Driver.getWorld() }
+	Window.refresh()
+end
+
+local function confirmed(asked)
+	if asked then
+		asked.action()
+	end
+	Window.refresh()
+end
+
+local function cancel()
+	Window.refresh()
+end
+
+local function askRestart()
+	Window.confirmLoss(ns.L.RESTART, restart)
+end
+
+local function askAbandon()
+	Window.confirmLoss(ns.L.ABANDON, abandon)
 end
 
 local function showMainMenu()
@@ -381,6 +436,7 @@ function Window.create()
 
 	-- Hiding always pauses and never abandons the run.
 	frame:SetScript("OnHide", function()
+		confirm = nil
 		ns.Driver.pause("user")
 	end)
 	frame:SetScript("OnShow", function()
@@ -395,21 +451,32 @@ function Window.create()
 	return frame
 end
 
+-- Shows the menu block, its title (none when nil), hint and buttons
+-- centred in it.
 local function showMenu(title, hint)
 	ns.Panels.hide()
-	overlayTitle:SetText(title)
+	local n = 0
+	for i = 1, #overlayButtons do
+		if overlayButtons[i]:IsShown() then
+			n = i
+		end
+	end
+	local block = MENU_TEXT + n * BUTTON_H + max(0, n - 1) * BUTTON_GAP
+	overlayButtons[1]:SetPoint("TOP", menu, "TOP", 0, -(MENU_TEXT + (MENU_H - block) / 2))
+	if title then
+		overlayTitle:SetText(title)
+		overlayTitle:Show()
+	else
+		overlayTitle:SetText("")
+		overlayTitle:Hide()
+	end
 	overlayHint:SetText(hint)
-	overlayTitle:Show()
-	overlayHint:Show()
+	menu:Show()
 	overlay:Show()
 end
 
 local function showPanel(name)
-	overlayTitle:Hide()
-	overlayHint:Hide()
-	for i = 1, #overlayButtons do
-		overlayButtons[i]:Hide()
-	end
+	menu:Hide()
 	overlay:Show()
 	ns.Panels.show(name)
 end
@@ -423,11 +490,20 @@ function Window.refresh()
 	local Driver = ns.Driver
 	local running = world and world.status == "running"
 	local inCombat = Driver.pauses.combat == true
+	if confirm and (confirm.world ~= world or not running or not Driver.pauses.user) then
+		confirm = nil
+	end
 
 	pauseButton:SetText(L.PAUSE)
 	pauseButton:SetEnabled((running and not Driver.isPaused() and not Window.mainMenu) and true or false)
 
-	if Window.mainMenu or not world then
+	if confirm then
+		setButton(1, confirm.label, confirmed)
+		setButton(2, L.CANCEL, cancel)
+		setButton(3, nil)
+		setButton(4, nil)
+		showMenu(nil, L.CONFIRM_LOSE_RUN)
+	elseif Window.mainMenu or not world then
 		showPanel(Window.screen or "setup")
 	elseif world.status == "faulted" then
 		setButton(1, L.RESTART, restart)
@@ -448,9 +524,9 @@ function Window.refresh()
 		showMenu(world.status == "won" and L.VICTORY or L.DEFEAT, ns.Main.endHint(world))
 	elseif Driver.pauses.user then
 		setButton(1, L.RESUME, resume, not inCombat)
-		setButton(2, L.RESTART, restart)
+		setButton(2, L.RESTART, askRestart)
 		setButton(3, L.MAIN_MENU, showMainMenu)
-		setButton(4, L.ABANDON, abandon)
+		setButton(4, L.ABANDON, askAbandon)
 		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)
 	elseif world.draft.open == 1 then
 		showPanel("draft")

@@ -1,12 +1,13 @@
 -- A headless stand-in for the game client, for the UI tests: frames,
 -- buttons, textures and font strings with the methods the addon calls
 -- (any other method raises, as a missing API does in game), anchors
--- resolved to rectangles, scripts, events, slash commands, saved
--- variables, a clock and a cursor. tests/lib.lua loads it with T and
--- returns Client.new as T.client.
+-- resolved to rectangles with each region's scale, scripts, events, slash
+-- commands, saved variables, a clock and a cursor. tests/lib.lua loads it
+-- with T and returns Client.new as T.client.
 --
 -- Client.new(opts) gives a client c; opts.saved is the KeystoneKeepDB
--- table the client starts with. c.loadAddon() loads every file the TOC
+-- table the client starts with, opts.screenW and opts.screenH the size of
+-- UIParent (1920 by 1080 by default). c.loadAddon() loads every file the TOC
 -- lists, the Sim and Content ones under the simulation's sandbox, and
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
 
@@ -40,6 +41,7 @@ function Client.new(opts)
   opts = opts or {}
   local c = {
     time = 0, cursorX = 0, cursorY = 0, inCombat = false,
+    screenW = opts.screenW or SCREEN_W, screenH = opts.screenH or SCREEN_H,
     frames = {}, regions = {}, printed = {},
     created = { frames = 0, textures = 0, fonts = 0 },
   }
@@ -144,23 +146,25 @@ function Client.new(opts)
   function Region:GetAlpha() return self.alpha end
 
   -- The rectangle a region's anchors and size give, as left, bottom,
-  -- width, height; nil when its anchors do not fix it.
+  -- width, height on the screen: its offsets and size count in its own
+  -- effective scale. nil when its anchors do not fix it.
   local function rect(r, depth)
-    if r == c.UIParent then return 0, 0, SCREEN_W, SCREEN_H end
+    if r == c.UIParent then return 0, 0, c.screenW, c.screenH end
     depth = (depth or 0) + 1
     if depth > 50 then error("anchor loop", 0) end
+    local s = r:GetEffectiveScale()
     local left, right, cx, top, bottom, cy
     for _, p in ipairs(r.points) do
       local rl, rb, rw, rh = rect(p.rel, depth)
       if not rl then return nil end
       local hp, vp = H_PART[p.relPoint], V_PART[p.relPoint]
-      local ax = rl + (hp == "LEFT" and 0 or hp == "CENTER" and rw / 2 or rw) + p.x
-      local ay = rb + (vp == "BOTTOM" and 0 or vp == "CENTER" and rh / 2 or rh) + p.y
+      local ax = rl + (hp == "LEFT" and 0 or hp == "CENTER" and rw / 2 or rw) + p.x * s
+      local ay = rb + (vp == "BOTTOM" and 0 or vp == "CENTER" and rh / 2 or rh) + p.y * s
       local h, v = H_PART[p.point], V_PART[p.point]
       if h == "LEFT" then left = ax elseif h == "RIGHT" then right = ax else cx = ax end
       if v == "BOTTOM" then bottom = ay elseif v == "TOP" then top = ay else cy = ay end
     end
-    local w, h = r.w or 0, r.h or 0
+    local w, h = (r.w or 0) * s, (r.h or 0) * s
     if left and right then w = right - left
     elseif left then right = left + w
     elseif right then left = right - w
@@ -175,18 +179,20 @@ function Client.new(opts)
   end
   c.rect = rect
 
+  -- Sizes and positions read back in the region's own scale.
   function Region:GetWidth()
     local _, _, w = rect(self)
-    return w or self.w or 0
+    return w and w / self:GetEffectiveScale() or self.w or 0
   end
   function Region:GetHeight()
     local _, _, _, h = rect(self)
-    return h or self.h or 0
+    return h and h / self:GetEffectiveScale() or self.h or 0
   end
   function Region:GetCenter()
     local l, b, w, h = rect(self)
     if not l then return nil end
-    return l + w / 2, b + h / 2
+    local s = self:GetEffectiveScale()
+    return (l + w / 2) / s, (b + h / 2) / s
   end
   function Region:GetEffectiveScale()
     local s, r = 1, self
@@ -288,7 +294,7 @@ function Client.new(opts)
 
   c.UIParent = region("Frame", nil, Frame)
   c.UIParent.scripts, c.UIParent.events = {}, {}
-  c.UIParent.w, c.UIParent.h = SCREEN_W, SCREEN_H
+  c.UIParent.w, c.UIParent.h = c.screenW, c.screenH
 
   local tooltip = createFrame("Frame", "GameTooltip")
   tooltip.shown = false

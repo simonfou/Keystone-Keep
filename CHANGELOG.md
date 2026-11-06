@@ -221,6 +221,12 @@ inside the addon.
   choice. A run in progress keeps its own class; choosing another class
   after a run has ended drops its end screen. Test command
   `/kk class <name>`, by class key or name.
+- A question before a click that would lose the run in progress: the
+  pause menu's Restart and Abandon run, and Start run during a run, ask
+  once in the window, the run staying paused; Cancel goes back with
+  nothing changed. The end and fault screens and `/kk new` do not ask.
+  The menus scale down with the window, so that every button stays on
+  the board at its smallest size.
 - Headless UI tests on a mock client: every class picked, played with
   its drafts, placeable and ultimate, and abandoned through the window
   with no frame or texture left behind; every string the UI shows checked

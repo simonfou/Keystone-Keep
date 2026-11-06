@@ -151,7 +151,7 @@ local function buildSetup(parent)
 	p.keep:SetWidth(W - 24)
 
 	p.start = button(p, 150, function()
-		ns.Main.newRun()
+		ns.Window.confirmLoss(ns.L.START_RUN, ns.Main.newRun)
 	end)
 	p.start:SetPoint("TOP", p.keep, "BOTTOM", 0, -12)
 	p.tree = button(p, 150, function()
