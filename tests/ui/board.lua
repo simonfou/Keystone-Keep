@@ -18,13 +18,23 @@ local function boardOn(content)
   return bns.Board, function() return c.drawn(bns.Board.frame) end, c
 end
 
--- The colours of the entity textures drawn under frame, as "r,g,b" in
--- 0-255, sorted.
-local function colours(c, frame)
+local DISC = 130924
+
+-- A texture's colour as "r,g,b" in 0-255: a square's colour texture, or a
+-- disc's vertex colour.
+local function rgb(r)
+  local col = r.color or r.vertex
+  return ("%.0f,%.0f,%.0f"):format(col[1] * 255, col[2] * 255, col[3] * 255)
+end
+
+-- The colours of the entity textures drawn under frame, sorted; shape
+-- "disc" or "square" keeps only that shape.
+local function colours(c, frame, shape)
   local out = {}
   for _, r in ipairs(c.regions) do
-    if r.kind == "Texture" and c.under(r, frame) and r:IsVisible() and #r.points == 1 and r.color then
-      out[#out + 1] = ("%.0f,%.0f,%.0f"):format(r.color[1] * 255, r.color[2] * 255, r.color[3] * 255)
+    if r.kind == "Texture" and c.under(r, frame) and r:IsVisible() and #r.points == 1 and (r.color or r.vertex)
+      and (shape == nil or (shape == "disc") == (r.file == DISC)) then
+      out[#out + 1] = rgb(r)
     end
   end
   table.sort(out)
@@ -103,17 +113,20 @@ test("board: every kind a class can put on the board has a look, and a frame hol
     if content then
       classes = classes + 1
       local kinds = boardKinds(content)
-      local hidden, want = 0, {}
+      local hidden, discs, squares = 0, {}, {}
       for _, kind in ipairs(kinds) do
         local look = Content.visual[kind]
         check(look, ("%s: kind %.0f has no look"):format(class, kind))
         if look and look.hidden then
           hidden = hidden + 1
         elseif look then
-          want[#want + 1] = ("%.0f,%.0f,%.0f"):format(look.r or 170, look.g or 170, look.b or 170)
+          local enemy = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2]
+          local into = (enemy or kind == content.tower.kind) and squares or discs
+          into[#into + 1] = ("%.0f,%.0f,%.0f"):format(look.r or 170, look.g or 170, look.b or 170)
         end
       end
-      table.sort(want)
+      table.sort(discs)
+      table.sort(squares)
       for _, a in ipairs(areaAbilities(content)) do
         if a.act == D.ACT_AREA or a.act == D.ACT_FIELD then
           check(Content.areaVisual[a.id], ("%s: area %.0f has no look"):format(class, a.id))
@@ -128,13 +141,15 @@ test("board: every kind a class can put on the board has a look, and a frame hol
         ent.alive[i], ent.id[i], ent.kind[i] = true, i, kind
         ent.team[i] = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
         ent.x[i], ent.y[i], ent.radius[i] = (i - n / 2) * 2048, (i % 3 - 1) * 4096, 2048
+        if kind == content.tower.kind then w.towerSlot = i end
       end
       local Board, drawn, c = boardOn(Content)
       Board.capture(w)
       for i = 1, n, 2 do ent.x[i] = ent.x[i] + 256 end
       Board.render(w, 0.5)
       eq(drawn(), n - hidden, class .. ": every kind drawn but the hidden ones")
-      eq(colours(c, Board.frame), table.concat(want, " "), class .. ": each in its own look")
+      eq(colours(c, Board.frame, "square"), table.concat(squares, " "), class .. ": the tower and enemies square")
+      eq(colours(c, Board.frame, "disc"), table.concat(discs, " "), class .. ": every other ally round")
       -- The flashes the board can show: an area per ability, the field,
       -- a hit, a shot, a cast and a death.
       local areas = areaAbilities(content)
@@ -152,4 +167,362 @@ test("board: every kind a class can put on the board has a look, and a frame hol
     end
   end
   eq(classes, #Content.classes, "every class has a set")
+end)
+
+-- Looks for hand-built worlds: the tower (1), an ally (80), a ground ward
+-- (70) and an enemy (60).
+local LOOKS = {
+  visual = {
+    [1] = { r = 120, g = 160, b = 255, size = 8 },
+    [60] = { r = 200, g = 70, b = 60, size = 2 },
+    [70] = { r = 180, g = 220, b = 255, size = 20, ground = true },
+    [80] = { r = 255, g = 120, b = 40, size = 2 },
+  },
+}
+local ENEMY = "200,70,60"
+
+-- A hand-built world with the control columns: the tower in slot 1, then
+-- one entity per kind of kinds after it (enemies for kind 60, allies for
+-- any other), spread along x.
+local function stateWorld(kinds)
+  local ent = { count = 0, alive = {}, id = {}, kind = {}, team = {}, x = {}, y = {}, radius = {},
+    stunUntil = {}, rootUntil = {}, slowUntil = {}, ctlBits = {}, wait = {} }
+  local function add(kind)
+    local i = ent.count + 1
+    ent.count = i
+    ent.alive[i], ent.id[i], ent.kind[i] = true, 100 + i, kind
+    ent.team[i] = kind == 60 and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.x[i], ent.y[i], ent.radius[i] = (i - 1) * 2048, 0, 512
+    ent.stunUntil[i], ent.rootUntil[i], ent.slowUntil[i], ent.ctlBits[i], ent.wait[i] = 0, 0, 0, 0, 0
+  end
+  add(1)
+  for _, kind in ipairs(kinds) do add(kind) end
+  return { arenaHalf = World.ARENA_HALF, tick = 10, ent = ent, towerSlot = 1 }
+end
+
+-- The visible texture drawing entity id, or nil.
+local function texOf(c, Board, id)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.kkId == id and c.under(r, Board.frame) and r:IsVisible() then return r end
+  end
+  return nil
+end
+
+-- A tint of Board.TINTS as "r,g,b" in 0-255.
+local function tint(Board, name)
+  local t = Board.TINTS[name]
+  return ("%.0f,%.0f,%.0f"):format(t[1] * 255, t[2] * 255, t[3] * 255)
+end
+
+test("board: a stun, a root and a slow each tint an enemy until their tick, then its look comes back", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 60, 60, 60 })
+  local ent = w.ent
+  ent.stunUntil[2], ent.rootUntil[3], ent.slowUntil[4] = w.tick + 40, w.tick + 20, w.tick + 60
+  local cases = { { 2, "stun", 40 }, { 3, "root", 20 }, { 4, "slow", 60 } }
+  Board.render(w, 1)
+  for _, k in ipairs(cases) do
+    eq(rgb(texOf(c, Board, ent.id[k[1]])), tint(Board, k[2]), k[2] .. ": tinted")
+  end
+  local base = w.tick
+  for _, k in ipairs(cases) do
+    local t = texOf(c, Board, ent.id[k[1]])
+    w.tick = base + k[3] - 1
+    Board.render(w, 1)
+    eq(rgb(t), tint(Board, k[2]), k[2] .. ": still on its last tick")
+    w.tick = base + k[3]
+    Board.render(w, 1)
+    eq(rgb(t), ENEMY, k[2] .. ": its own look once it ends")
+  end
+end)
+
+test("board: a stun shows over a root and a slow, a hit's flash over all, and the state comes back after it", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 60 })
+  local ent = w.ent
+  ent.stunUntil[2], ent.slowUntil[2], ent.rootUntil[2] = w.tick + 40, w.tick + 80, w.tick + 60
+  Board.render(w, 1)
+  local t = texOf(c, Board, ent.id[2])
+  eq(rgb(t), tint(Board, "stun"), "the stun over the root and the slow")
+  Board.onEvent("hit", 0, ent.id[2], nil, nil, 2)
+  Board.render(w, 1)
+  eq(rgb(t), "255,255,255", "the flash over the stun")
+  Board.setTime(1.2)
+  Board.render(w, 1)
+  eq(rgb(t), tint(Board, "stun"), "the stun after the flash")
+  w.tick = w.tick + 40
+  Board.render(w, 1)
+  eq(rgb(t), tint(Board, "root"), "then the root")
+  w.tick = w.tick + 20
+  Board.render(w, 1)
+  eq(rgb(t), tint(Board, "slow"), "then the slow")
+  Board.onEvent("castStart", ent.id[2], 0, 0, 0, w.tick + 5)
+  Board.render(w, 1)
+  eq(rgb(t), tint(Board, "cast"), "a cast over the slow")
+end)
+
+test("board: a frozen stun shows the frozen colour, and only while the stun lasts", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 60, 60 })
+  local ent = w.ent
+  ent.stunUntil[2], ent.ctlBits[2] = w.tick + 30, D.CTL_FROZEN
+  ent.stunUntil[3], ent.ctlBits[3] = w.tick + 30, D.CTL_BREAKABLE
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[2])), tint(Board, "frozen"), "the frozen bit")
+  eq(rgb(texOf(c, Board, ent.id[3])), tint(Board, "stun"), "a breakable stun is a stun")
+  -- The bit stays until the enemy next acts unstunned.
+  w.tick = w.tick + 30
+  ent.slowUntil[2] = w.tick + 10
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[2])), tint(Board, "slow"), "the stun over, its bit left: not frozen")
+end)
+
+test("board: the state tints stay apart from the flash, the cast, each other and every enemy look", function()
+  local Board = boardOn(LOOKS)
+  local function dist(a, b)
+    local d = 0
+    for k = 1, 3 do d = d + ((a[k] - b[k]) * 255) ^ 2 end
+    return math.sqrt(d)
+  end
+  local names, others = {}, {}
+  local function other(name, col)
+    names[#names + 1] = name
+    others[name] = col
+  end
+  other("flash", Board.TINTS.flash)
+  other("cast", Board.TINTS.cast)
+  for kind = T.ROSTER_KINDS[1], T.ROSTER_KINDS[2] do
+    local v = ns.Content.visual[kind]
+    if v then other(("enemy %.0f"):format(kind), { v.r / 255, v.g / 255, v.b / 255 }) end
+  end
+  check(#names > 10, "the enemy looks")
+  local states = { "stun", "frozen", "root", "slow" }
+  for i, s in ipairs(states) do
+    local col = Board.TINTS[s]
+    for _, name in ipairs(names) do
+      check(dist(col, others[name]) >= 60, ("%s within 60 of %s"):format(s, name))
+    end
+    for j = i + 1, #states do
+      check(dist(col, Board.TINTS[states[j]]) >= 60, s .. " within 60 of " .. states[j])
+    end
+  end
+end)
+
+test("board: allies but the tower draw as discs, enemies and the tower as squares", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 80, 60 })
+  local ent = w.ent
+  Board.render(w, 1)
+  local tower, ally, enemy = texOf(c, Board, ent.id[1]), texOf(c, Board, ent.id[2]), texOf(c, Board, ent.id[3])
+  check(tower.file == nil and tower.color, "the tower a square")
+  check(enemy.file == nil and enemy.color, "the enemy a square")
+  eq(ally.file, DISC, "the ally a disc")
+  eq(rgb(ally), "255,120,40", "in its look, as a vertex colour")
+  -- A flash on the disc tints its vertex colour and keeps the disc.
+  Board.onEvent("hit", 0, ent.id[2], nil, nil, 2)
+  Board.render(w, 1)
+  check(ally.file == DISC and rgb(ally) == "255,255,255", "the flash on the disc")
+  -- Without a tower slot the tower is not known, so no ally is round.
+  local Fresh, _, c2 = boardOn(LOOKS)
+  w.towerSlot = nil
+  Fresh.render(w, 1)
+  check(texOf(c2, Fresh, ent.id[2]).file == nil, "no tower slot: the ally a square")
+end)
+
+test("board: a ground ward is a see-through disc under the enemies inside it", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 70, 60 })
+  local ent = w.ent
+  ent.x[3] = ent.x[2] + 512
+  Board.render(w, 1)
+  local ground, swarmer = texOf(c, Board, ent.id[2]), texOf(c, Board, ent.id[3])
+  eq(ground.file, DISC, "a disc")
+  check(ground.sublevel < swarmer.sublevel, "under the enemy")
+  check(ground.alpha < 1, "see-through")
+  eq(swarmer.alpha, 1, "the enemy opaque")
+  check(ns.Content.visual[7810].ground, "the Blizzard is a ground look")
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetAlpha + c.calls.SetVertexColor + c.calls.SetTexture, 0, "no call on a steady frame")
+end)
+
+test("board: an enemy that reuses an ally's disc or a ground ward's texture is an opaque square", function()
+  for _, kind in ipairs({ 80, 70 }) do
+    local Board, _, c = boardOn(LOOKS)
+    local w = stateWorld({ kind })
+    local ent = w.ent
+    Board.render(w, 1)
+    local tex = texOf(c, Board, ent.id[2])
+    eq(tex.file, DISC, kind .. ": the ally a disc")
+    ent.alive[2] = false
+    Board.render(w, 1)
+    ent.alive[2], ent.id[2], ent.kind[2], ent.team[2] = true, 500, 60, World.TEAM_ENEMY
+    Board.render(w, 1)
+    check(texOf(c, Board, 500) == tex, kind .. ": the enemy reuses the texture")
+    check(tex.file == nil and tex.color, kind .. ": a square")
+    eq(rgb(tex), ENEMY, kind .. ": in its look")
+    eq(table.concat(tex.vertex, ","), "1,1,1,1", kind .. ": the vertex colour reset")
+    eq(tex.alpha, 1, kind .. ": opaque")
+    eq(tex.sublevel, 1, kind .. ": on the enemies' sublevel")
+  end
+end)
+
+-- The visible effect textures under the board: single CENTER anchors
+-- that draw no entity.
+local function effects(c, Board)
+  local out = {}
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and #r.points == 1
+      and r.points[1].point == "CENTER" then
+      out[#out + 1] = r
+    end
+  end
+  return out
+end
+
+test("board: area flashes are discs in the area's colour, sparks squares, and a reused effect changes shape", function()
+  local Board, _, c = boardOn({ visual = LOOKS.visual, areaVisual = { [9001] = { r = 10, g = 200, b = 30 } } })
+  local w = stateWorld({})
+  Board.render(w, 1)
+  Board.onEvent("area", 1, 9001, 0, 0, 2048)
+  Board.render(w, 1)
+  local list = effects(c, Board)
+  eq(#list, 1, "one area")
+  local area = list[1]
+  eq(area.file, DISC, "a disc")
+  eq(rgb(area), "10,200,30", "in its colour")
+  eq(area.sublevel, 0, "under the entities")
+  -- Sparks take the pooled effects in turn until the area's comes back.
+  local shots = 0
+  repeat
+    Board.onEvent("shot", 1, 2, 256, 256, 0)
+    shots = shots + 1
+  until area.file == nil or shots > 1000
+  check(area.file == nil and area.color, "the area's texture reused by a spark, as a square")
+  eq(table.concat(area.vertex, ","), "1,1,1,1", "its vertex colour reset")
+  Board.onEvent("area", 1, 9001, 0, 0, 0)
+  Board.render(w, 1)
+  local field = 0
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.sublevel == 4 and c.under(r, Board.frame) and r:IsVisible() then
+      field = field + 1
+      check(r.file == nil and r.color, "the field flash a colour texture")
+    end
+  end
+  eq(field, 1, "the field flash shown")
+end)
+
+-- A quiet Shaman run with its Capacitor Totem (a mine: trip radius 40, 41
+-- ticks once tripped) dropped, and a still swarmer 41 away from it.
+local function capacitorRun()
+  check(ns.Content.sets.SHAMANQUIET, "the quiet Shaman set of tests/run.lua")
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SHAMANQUIET" })
+  T.own(w, 421)
+  T.own(w, 192058)
+  local s = w.elem.slot[D.AIR]
+  check(s > 0 and w.ent.wait[s] == 1, "the Capacitor waits")
+  local swarmer = 0
+  for i = 1, w.spec.enemyN do
+    if w.spec.enemies[i].kind == ns.Content.shared.kinds.SWARMER then swarmer = i end
+  end
+  local foe = World.spawnEnemy(w, swarmer, 0)
+  local ent = w.ent
+  ent.x[foe], ent.y[foe], ent.dist[foe], ent.speed[foe] = ent.x[s] + 41 * 256, ent.y[s], 0, 0
+  ent.hp[foe], ent.maxHp[foe] = 100000000, 100000000
+  return w, s, foe
+end
+
+test("board: a mine is dim while it waits, flashes on the trip, then blinks while its fuse burns", function()
+  local w, s, foe = capacitorRun()
+  local ent = w.ent
+  local Board, _, c = boardOn(ns.Content)
+  local id = ent.id[s]
+  local look = ns.Content.visual[ent.kind[s]]
+  local own = ("%.0f,%.0f,%.0f"):format(look.r, look.g, look.b)
+  for _ = 1, 20 do Sim.step(w) end
+  eq(ent.wait[s], 1, "no enemy within 40: still waiting")
+  Board.render(w, 1)
+  local tex = texOf(c, Board, id)
+  eq(tex.file, DISC, "a disc")
+  eq(tex.alpha, 0.45, "dim while it waits")
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetAlpha, 0, "no alpha call while it keeps waiting")
+  ent.x[foe] = ent.x[s] + 40 * 256
+  w.grid.stale = true
+  Sim.step(w)
+  eq(ent.wait[s], 0, "an enemy at 40 trips it")
+  local tripped = w.tick - 1
+  Board.render(w, 1)
+  eq(tex.alpha, 1, "lit once tripped")
+  eq(rgb(tex), "255,255,255", "the flash on the trip")
+  local now, seen, frames = 1, {}, 0
+  while ent.alive[s] and ent.id[s] == id do
+    now = now + 0.2
+    Board.setTime(now)
+    Board.render(w, 1)
+    local white = math.floor(w.tick / 5) % 2 == 1
+    eq(rgb(tex), white and "255,255,255" or own, ("tick %.0f: the blink"):format(w.tick))
+    seen[white] = true
+    frames = frames + 1
+    Sim.step(w)
+  end
+  eq(frames, 41, "41 ticks of fuse")
+  eq(w.tick - 1, tripped + 41, "it leaves 41 ticks after the trip")
+  check(seen[true] and seen[false], "both phases of the blink")
+  Board.render(w, 1)
+  check(texOf(c, Board, id) == nil, "gone with the totem")
+end)
+
+test("board: a world restored from a snapshot shows the same states and mine looks", function()
+  local w, s, foe = capacitorRun()
+  local ent = w.ent
+  ent.x[foe] = ent.x[s] + 40 * 256
+  w.grid.stale = true
+  Sim.step(w)
+  local tripped = w.tick - 1
+  local checked = 0
+  while w.tick <= tripped + 50 do
+    Sim.step(w)
+    local t = w.tick - tripped
+    -- Mid-fuse, and once the pulse has stunned the foe.
+    if t == 20 or t == 45 then
+      local copy = assert(Sim.restore(Sim.snapshot(w)))
+      local A, _, ca = boardOn(ns.Content)
+      local B, _, cb = boardOn(ns.Content)
+      A.render(w, 1)
+      B.render(copy, 1)
+      eq(colours(cb, B.frame), colours(ca, A.frame), ("%.0f ticks after the trip: the same colours"):format(t))
+      if t == 20 then
+        eq(texOf(cb, B, copy.ent.id[s]).alpha, 1, "mid-fuse: the restored mine lit")
+      else
+        check(ent.stunUntil[foe] > w.tick, "the foe stunned")
+        eq(rgb(texOf(cb, B, copy.ent.id[foe])), tint(B, "stun"), "the restored foe stunned")
+      end
+      checked = checked + 1
+    end
+  end
+  eq(checked, 2, "both restores checked")
+end)
+
+test("board: a steady frame of 500 enemies recolours nothing; 500 stunned recolour once at the start and once at the end", function()
+  local Board, _, c = boardOn(LOOKS)
+  local kinds = {}
+  for i = 1, 499 do kinds[i] = 60 end
+  local w = stateWorld(kinds)
+  local ent = w.ent
+  Board.render(w, 1)
+  -- The colour and alpha calls of one render.
+  local function calls()
+    c.resetCalls()
+    Board.render(w, 1)
+    return ("%.0f %.0f %.0f"):format(c.calls.SetColorTexture, c.calls.SetVertexColor, c.calls.SetAlpha)
+  end
+  eq(calls(), "0 0 0", "a steady frame")
+  for i = 2, ent.count do ent.stunUntil[i] = w.tick + 40 end
+  eq(calls(), "499 0 0", "every enemy stunned: one recolour each")
+  eq(calls(), "0 0 0", "stunned and steady")
+  w.tick = w.tick + 40
+  eq(calls(), "499 0 0", "the stun over: one recolour each")
+  eq(calls(), "0 0 0", "steady again")
 end)

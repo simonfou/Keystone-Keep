@@ -7,6 +7,14 @@ local addonName, ns = ...
 -- around its base. A kind whose visual is hidden (a slot ward that stands
 -- for a state, such as a seal or a stance) is not drawn.
 --
+-- Enemies draw as squares and the keep's allies other than the tower as
+-- discs, so the teams read apart where their colours are close. A ground
+-- look (visual.ground, a large ward lying under the enemies) is a
+-- see-through disc beneath them, and area flashes are discs too, as the
+-- simulation's areas are circles. Control states tint an enemy for as long
+-- as its columns hold them; a mine is dim while it waits and blinks while
+-- its fuse burns.
+--
 -- The overlay modules (Bars, Tower, Labels, Bolts and Skin) hang off the
 -- board's create, reset, onEvent and render. Each is optional: a module
 -- that is not loaded is skipped, and so is a column a world lacks.
@@ -27,8 +35,38 @@ local FIELD_ALPHA = 0.3
 local FX_MAX = 96
 local DEFAULT_VISUAL = { r = 170, g = 170, b = 170 }
 local DEFAULT_AREA = { r = 255, g = 150, b = 60 }
-local CAST_R, CAST_G, CAST_B = 0.7, 0.35, 1
+-- Interface\CharacterFrame\TempPortraitAlphaMask: a white disc.
+local DISC_FILE = 130924
+local GROUND_ALPHA = 0.35
+local MINE_WAIT_ALPHA = 0.45
+local MINE_BLINK_TICKS = 5
+-- Whether the keep's allies other than the tower draw as discs.
+local ROUND_ALLIES = true
+local TEAM_KEEP = 1
+-- Defs.CTL_FROZEN, the frozen bit of an enemy's ctlBits.
+local CTL_FROZEN = 2
+
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
+local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW = 3, 4, 5, 6
+-- What each tint paints over a look, as r, g, b in 0-1, by name. The
+-- control states stay apart from the flash, the cast and every enemy look.
+local TINTS = {
+	flash = { 1, 1, 1 },
+	cast = { 0.7, 0.35, 1 },
+	stun = { 1, 0.92, 0.3 },
+	frozen = { 0.6, 0.9, 1 },
+	root = { 0.43, 0.55, 0.16 },
+	slow = { 0.27, 0.43, 1 },
+}
+Board.TINTS = TINTS
+local TINT_RGB = {
+	[TINT_FLASH] = TINTS.flash,
+	[TINT_CAST] = TINTS.cast,
+	[TINT_STUN] = TINTS.stun,
+	[TINT_FROZEN] = TINTS.frozen,
+	[TINT_ROOT] = TINTS.root,
+	[TINT_SLOW] = TINTS.slow,
+}
 
 local max, floor = math.max, math.floor
 
@@ -52,6 +90,10 @@ local sweepCounter = 0
 -- as of the last render.
 local lastTowerId
 local hiddenSet, hiddenList, hiddenN = {}, {}, 0
+
+-- The kinds of the wards that wait to trip (mines), for the compiled
+-- content they were read from.
+local mineSpec, mineKind = nil, {}
 
 local fxTex, fxEnd, fxDur, fxX, fxY, fxA = {}, {}, {}, {}, {}, {}
 local fieldEnd, fieldDur = 0, 1
@@ -103,19 +145,73 @@ local function towerColorFor(world)
 	return header and colors and colors[header.class] or nil
 end
 
--- color, when given, replaces the kind's colour. A pooled texture keeps
+local function minesOf(world)
+	local spec = world.spec
+	if spec ~= mineSpec then
+		for kind in pairs(mineKind) do
+			mineKind[kind] = nil
+		end
+		local wards = spec and spec.wards
+		if wards then
+			for w = 1, spec.wardN or 0 do
+				if wards[w].trip > 0 then
+					mineKind[wards[w].kind] = true
+				end
+			end
+		end
+		mineSpec = spec
+	end
+	return mineKind
+end
+
+-- A disc (t.kkTex) takes its colour as a vertex colour over the disc
+-- texture, a square as a colour texture.
+local function paint(t, r, g, b)
+	if t.kkTex then
+		t:SetVertexColor(r, g, b, 1)
+	else
+		t:SetColorTexture(r, g, b, 1)
+	end
+end
+
+local function setAlpha(t, a)
+	if t.kkAlpha ~= a then
+		t:SetAlpha(a)
+		t.kkAlpha = a
+	end
+end
+
+-- Makes t a disc or a square.
+local function shape(t, disc)
+	if disc then
+		if not t.kkTex then
+			t:SetTexture(DISC_FILE)
+			t.kkTex = true
+		end
+	elseif t.kkTex then
+		t:SetVertexColor(1, 1, 1, 1)
+		t.kkTex = false
+	end
+end
+
+-- color, when given, replaces the kind's colour; round draws the look as
+-- a disc; mine marks a ward that waits to trip. A pooled texture keeps
 -- what its last entity left on it, so every property is set here.
-local function style(t, kind, team, color)
+local function style(t, kind, team, color, round, mine)
 	local v = visualFor(kind)
 	local c = color or v
 	t.kkR, t.kkG, t.kkB = (c.r or 170) / 255, (c.g or 170) / 255, (c.b or 170) / 255
 	t.kkSize = v.size
 	t.kkFanX = (v.fanX or 0) * UNIT
 	t.kkFanY = (v.fanY or 0) * UNIT
-	t:SetColorTexture(t.kkR, t.kkG, t.kkB, 1)
-	t:SetAlpha(1)
-	t.kkAlpha = 1
-	t:SetDrawLayer("ARTWORK", team == 1 and 2 or 1)
+	t.kkMine = mine
+	t.kkWait = nil
+	shape(t, v.ground or round)
+	paint(t, t.kkR, t.kkG, t.kkB)
+	local alpha = v.ground and GROUND_ALPHA or 1
+	t:SetAlpha(alpha)
+	t.kkAlpha = alpha
+	t:SetDrawLayer("ARTWORK", v.ground and 0 or team == TEAM_KEEP and 2 or 1)
 end
 
 function Board.create(parent)
@@ -225,9 +321,10 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha)
 		fxTex[i] = t
 		fxCount = i
 	end
-	-- Areas draw under the entities, sparks over them.
+	-- Areas draw round, under the entities; sparks square, over them.
 	t:SetDrawLayer("ARTWORK", alpha and 0 or 3)
-	t:SetColorTexture(r, g, b, 1)
+	shape(t, alpha ~= nil)
+	paint(t, r, g, b)
 	t.kkSize = sizeUnits
 	t.kkPx = nil
 	fxEnd[i] = now + seconds
@@ -301,14 +398,6 @@ function Board.onEvent(kind, a, b, x, y, v)
 	end
 end
 
--- visual.size is a radius in arena units, like the simulation's radius.
-local function sizePx(t, radius, scale)
-	if t.kkSize then
-		return max(MIN_PX, t.kkSize * 2 * UNIT * scale)
-	end
-	return max(MIN_PX, (radius or UNIT) * 2 * scale)
-end
-
 local function renderFx(scale)
 	for i = 1, fxCount do
 		local t = fxTex[i]
@@ -356,6 +445,15 @@ function Board.render(world, alpha)
 	-- nil without Bars or without the columns a hand-built world may lack.
 	local flags = Bars and ent.hp and ent.maxHp and ent.flags
 	local hps, maxHps = ent.hp, ent.maxHp
+	-- Each nil on a hand-built world that lacks the column.
+	local stunU, rootU, slowU, ctlBits = ent.stunUntil, ent.rootUntil, ent.slowUntil, ent.ctlBits
+	local states = stunU and rootU and slowU
+	local waits = ent.wait
+	local mines = waits and minesOf(world)
+	local blink = floor(tick / MINE_BLINK_TICKS) % 2 == 1
+	-- Without a tower slot the tower cannot be told apart, so allies stay
+	-- square.
+	local roundAllies = ROUND_ALLIES and towerSlot ~= nil
 	for i = 1, hiddenN do
 		hiddenSet[hiddenList[i]] = nil
 	end
@@ -374,9 +472,17 @@ function Board.render(world, alpha)
 				t.kkId = id
 				t.kkTint = nil
 				t.kkPx = nil
-				style(t, kinds[i], teams[i], i == towerSlot and towerColor)
+				local kind, team = kinds[i], teams[i]
+				style(t, kind, team, i == towerSlot and towerColor,
+					roundAllies and team == TEAM_KEEP and i ~= towerSlot, mines and mines[kind] or false)
 			end
-			local px = sizePx(t, radii[i], scale)
+			-- visual.size is a radius in arena units, like the simulation's
+			-- radius.
+			local size = t.kkSize
+			local px = (size and size * UNIT or radii[i] or UNIT) * 2 * scale
+			if px < MIN_PX then
+				px = MIN_PX
+			end
 			if t.kkPx ~= px then
 				t:SetSize(px, px)
 				t.kkPx = px
@@ -395,6 +501,19 @@ function Board.render(world, alpha)
 			if flags and flags[i] > 0 then
 				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px)
 			end
+			local mine = t.kkMine
+			if mine then
+				local wait = waits[i]
+				if t.kkWait ~= wait then
+					-- The frame it trips flashes; a restore that finds it tripped
+					-- does not.
+					if wait == 0 and t.kkWait == 1 then
+						flashEnd[id] = now + FLASH_SECONDS
+					end
+					setAlpha(t, wait == 1 and MINE_WAIT_ALPHA or 1)
+					t.kkWait = wait
+				end
+			end
 			local tint = TINT_NONE
 			local flashUntil = flashEnd[id]
 			if flashUntil and flashUntil > now then
@@ -410,13 +529,28 @@ function Board.render(world, alpha)
 					tint = TINT_CAST
 				end
 			end
+			-- Read from the columns every frame, so a restored world shows the
+			-- same states.
+			if tint == TINT_NONE then
+				if states then
+					if stunU[i] > tick then
+						tint = ctlBits and floor(ctlBits[i] / CTL_FROZEN) % 2 == 1 and TINT_FROZEN or TINT_STUN
+					elseif rootU[i] > tick then
+						tint = TINT_ROOT
+					elseif slowU[i] > tick then
+						tint = TINT_SLOW
+					end
+				end
+				if mine and blink and tint == TINT_NONE and waits[i] == 0 then
+					tint = TINT_FLASH
+				end
+			end
 			if t.kkTint ~= tint then
-				if tint == TINT_FLASH then
-					t:SetColorTexture(1, 1, 1, 1)
-				elseif tint == TINT_CAST then
-					t:SetColorTexture(CAST_R, CAST_G, CAST_B, 1)
+				local rgb = TINT_RGB[tint]
+				if rgb then
+					paint(t, rgb[1], rgb[2], rgb[3])
 				else
-					t:SetColorTexture(t.kkR, t.kkG, t.kkB, 1)
+					paint(t, t.kkR, t.kkG, t.kkB)
 				end
 				t.kkTint = tint
 			end
