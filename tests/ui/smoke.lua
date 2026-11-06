@@ -380,3 +380,24 @@ test("ui: no Abandon run on the end or fault screen; another class chosen after 
   check(c.env.KeystoneKeepDB.run == nil and c.env.KeystoneKeepDB.fault == nil, "nothing of it saved")
   eq(table.concat(c.missing, " "), "", "locale keys read and set nowhere")
 end)
+
+test("smoke: opening the window compiles only the class shown, and each arrow click the class it lands on", function()
+  local c, ns = session()
+  local Sim, sets = ns.Sim, ns.Content.sets
+  local real, order = Sim.compile, {}
+  Sim.compile = function(content)
+    order[#order + 1] = content
+    return real(content)
+  end
+  c.slash("/kk")
+  check(#order == 1 and order[1] == sets.SHAMAN, "the window opened: only the Shaman compiled, " .. #order .. " sets")
+  local setup = ns.Panels.frames.setup
+  check(setup.nextClass:IsShown(), "the arrows shown")
+  c.click(setup.nextClass)
+  check(#order == 2 and order[2] == sets.MAGE, "the next arrow: the Mage compiled")
+  c.slash("/kk")
+  c.slash("/kk")
+  eq(#order, 2, "reopening compiles nothing")
+  Sim.compile = real
+  noProblems(c, "compiles")
+end)

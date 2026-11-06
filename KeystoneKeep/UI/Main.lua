@@ -32,13 +32,17 @@ function Main.simReady()
 		and type(Sim.drainEvents) == "function"
 end
 
--- The classes a run can play, in Content.classes order: a class with no
--- set, or whose set does not compile, is left out.
+-- The classes on offer, in Content.classes order: a class with no set, or
+-- whose set failed to compile, is left out. A set compiles when its class
+-- is first chosen, shown or played, one class at a time: compiling every
+-- set at once takes a frame of about 200 ms in the client. Until then a
+-- set that does not compile is listed, and the choice skips it.
 function Main.classes()
 	local out = {}
 	local classes = ns.Content and ns.Content.classes or {}
+	local sets = ns.Content and ns.Content.sets
 	for _, class in ipairs(classes) do
-		if Main.spec(class) then
+		if sets and sets[class] ~= nil and specs[class] ~= false then
 			out[#out + 1] = class
 		end
 	end
@@ -69,7 +73,13 @@ function Main.class()
 	if offered(DEFAULT_CLASS) then
 		return DEFAULT_CLASS
 	end
-	return Main.classes()[1] or DEFAULT_CLASS
+	local list = Main.classes()
+	for i = 1, #list do
+		if offered(list[i]) then
+			return list[i]
+		end
+	end
+	return DEFAULT_CLASS
 end
 
 -- Whether a run is being played: one that has ended or stopped on an
@@ -112,8 +122,12 @@ function Main.setClass(class)
 	return true
 end
 
--- Steps the chosen class through Main.classes() by step, wrapping around.
+-- Steps the chosen class through Main.classes() by step, wrapping around,
+-- past any class whose set fails to compile.
 function Main.cycleClass(step)
+	if Main.runInProgress() then
+		return false
+	end
 	local list = Main.classes()
 	local n = #list
 	if n == 0 then
@@ -125,7 +139,12 @@ function Main.cycleClass(step)
 			at = i
 		end
 	end
-	return Main.setClass(list[(at - 1 + step) % n + 1])
+	for k = 1, n do
+		if Main.setClass(list[(at - 1 + step * k) % n + 1]) then
+			return true
+		end
+	end
+	return false
 end
 
 -- The class a name stands for, its key or its name in any case, among
@@ -140,7 +159,7 @@ function Main.findClass(name)
 	for i = 1, #list do
 		local class = list[i]
 		if string.lower(class) == name or string.lower(L["CLASS_" .. class]) == name then
-			return class
+			return offered(class) and class or nil
 		end
 	end
 	return nil

@@ -29,8 +29,9 @@ test("classes: the game offers only the classes whose set compiles", function()
   broken.tower.abilities = { 99 }
   local Main = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN", "MAGE" },
     sets = { PALADIN = broken, MAGE = ns.Content.fixture } })
-  eq(table.concat(Main.classes(), " "), "MAGE", "no set, or a set that fails to compile, is left out")
+  eq(table.concat(Main.classes(), " "), "PALADIN MAGE", "no set is left out; a set not compiled yet is listed")
   eq(Main.class(), "MAGE", "the first class that can run")
+  eq(table.concat(Main.classes(), " "), "MAGE", "a set that failed to compile is left out")
   check(Main.spec("WARRIOR") == nil and Main.spec("PALADIN") == nil, "no spec for either")
   Main = mainOn({ classes = ns.Content.classes, sets = ns.Content.sets })
   local live = {}
@@ -49,7 +50,9 @@ test("classes: the class chosen is kept while it can run; the arrows wrap; a run
     sets = { WARRIOR = fixture, PALADIN = broken, SHAMAN = fixture, MAGE = fixture, TEST = fixture } }
   local settings = {}
   local Main, _, printed, refreshed = mainOn(content, settings)
-  eq(table.concat(Main.classes(), " "), "WARRIOR SHAMAN MAGE", "on offer")
+  eq(table.concat(Main.classes(), " "), "WARRIOR PALADIN SHAMAN MAGE", "on offer, the broken set until it is tried")
+  check(not Main.findClass("paladin"), "no class for a set that fails to compile")
+  eq(table.concat(Main.classes(), " "), "WARRIOR SHAMAN MAGE", "and left out once tried")
   eq(Main.class(), "SHAMAN", "nothing chosen: the Shaman")
   check(Main.setClass("MAGE"), "the Mage chosen")
   eq(settings.class, "MAGE", "stored")
@@ -117,6 +120,54 @@ test("classes: the class chosen is kept while it can run; the arrows wrap; a run
     eq(settings.class, "MAGE", status .. ": chosen")
     settings.class = "WARRIOR"
   end
+end)
+
+test("classes: a set compiles once, when its class is first chosen, shown or played; the arrows skip one that fails", function()
+  local compiled, order = {}, {}
+  local function counting(uns)
+    uns.Sim = setmetatable({ compile = function(content)
+      compiled[content] = (compiled[content] or 0) + 1
+      order[#order + 1] = content
+      return ns.Sim.compile(content)
+    end }, { __index = ns.Sim })
+  end
+  local sets = ns.Content.sets
+  local Main, uns = mainOn({ classes = ns.Content.classes, sets = sets }, {})
+  counting(uns)
+  eq(#Main.classes(), #ns.Content.classes, "every class listed")
+  eq(#order, 0, "and none compiled")
+  eq(Main.class(), "SHAMAN", "the Shaman")
+  check(#order == 1 and order[1] == sets.SHAMAN, "only its set compiled")
+  check(Main.cycleClass(1) and Main.class() == "MAGE", "the next arrow")
+  check(#order == 2 and order[2] == sets.MAGE, "compiles the Mage")
+  eq(Main.findClass("druid"), "DRUID", "a name")
+  check(#order == 3 and order[3] == sets.DRUID, "compiles the Druid")
+  for _ = 1, 3 do
+    Main.classes()
+    Main.class()
+    Main.cycleClass(-1)
+    Main.cycleClass(1)
+  end
+  for _, n in pairs(compiled) do eq(n, 1, "each set compiled once") end
+
+  -- A broken set between the class shown and the next one is skipped.
+  local fixture = ns.Content.fixture
+  local broken = deepCopy(fixture)
+  broken.tower.abilities = { 99 }
+  local settings = { class = "WARRIOR" }
+  local M2 = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN" },
+    sets = { WARRIOR = fixture, PALADIN = broken, SHAMAN = fixture } }, settings)
+  check(M2.cycleClass(1), "the next arrow")
+  eq(M2.class(), "SHAMAN", "steps past the broken set")
+  eq(table.concat(M2.classes(), " "), "WARRIOR SHAMAN", "which is left out")
+  check(M2.cycleClass(-1) and M2.class() == "WARRIOR", "the previous arrow from the Shaman")
+  -- During a run the arrows compile nothing.
+  local M3, uns3 = mainOn({ classes = ns.Content.classes, sets = sets }, { class = "MAGE" },
+    { status = "running", header = { class = "MAGE" } })
+  order = {}
+  counting(uns3)
+  check(not M3.cycleClass(1) and not M3.cycleClass(-1), "refused during a run")
+  eq(#order, 0, "nothing compiled")
 end)
 
 test("classes: a run started or restarted plays its class, which becomes the one chosen", function()

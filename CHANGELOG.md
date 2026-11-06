@@ -263,3 +263,11 @@ inside the addon.
   A steady frame of 500 entities makes no widget call. Headless tests run
   every class on a mock Forever client and hold a busy frame of 500
   entities to each module's widget-call allowance.
+
+### Changed
+
+- A class's content compiles when the class is first chosen, shown or
+  played, not all nine at the first window open, and a run's random
+  streams jump from its first stream: opening the window takes about
+  11 ms and starting a run about 22 ms of headless Lua, down from 117 ms
+  and 61 ms.
