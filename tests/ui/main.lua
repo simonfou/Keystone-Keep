@@ -162,12 +162,23 @@ test("classes: a set compiles once, when its class is first chosen, shown or pla
   eq(table.concat(M2.classes(), " "), "WARRIOR SHAMAN", "which is left out")
   check(M2.cycleClass(-1) and M2.class() == "WARRIOR", "the previous arrow from the Shaman")
   -- During a run the arrows compile nothing.
-  local M3, uns3 = mainOn({ classes = ns.Content.classes, sets = sets }, { class = "MAGE" },
+  local M3, uns3, printed3 = mainOn({ classes = ns.Content.classes, sets = sets }, { class = "MAGE" },
     { status = "running", header = { class = "MAGE" } })
   order = {}
   counting(uns3)
   check(not M3.cycleClass(1) and not M3.cycleClass(-1), "refused during a run")
   eq(#order, 0, "nothing compiled")
+  M3.chooseClass("druid")
+  eq(printed3[#printed3], "CLASS_IN_RUN", "/kk class during a run: refused")
+  M3.chooseClass("nope")
+  eq(printed3[#printed3], "CLASS_LIST_FMT", "an unknown name: the list")
+  eq(#order, 0, "and still nothing compiled")
+  -- A name whose set fails to compile prints the list.
+  local _, uns4, printed4 = mainOn({ classes = { "WARRIOR", "PALADIN", "SHAMAN" },
+    sets = { WARRIOR = fixture, PALADIN = broken, SHAMAN = fixture } }, { class = "WARRIOR" })
+  uns4.Main.chooseClass("paladin")
+  eq(printed4[#printed4], "CLASS_LIST_FMT", "a broken set: the list")
+  eq(uns4.db.settings.class, "WARRIOR", "and the choice kept")
 end)
 
 test("classes: a run started or restarted plays its class, which becomes the one chosen", function()

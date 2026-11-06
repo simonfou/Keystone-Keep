@@ -36,7 +36,8 @@ end
 -- whose set failed to compile, is left out. A set compiles when its class
 -- is first chosen, shown or played, one class at a time: compiling every
 -- set at once takes a frame of about 200 ms in the client. Until then a
--- set that does not compile is listed, and the choice skips it.
+-- set that does not compile is listed, so the arrows can show with one
+-- class that runs, and the choice skips it.
 function Main.classes()
 	local out = {}
 	local classes = ns.Content and ns.Content.classes or {}
@@ -147,9 +148,9 @@ function Main.cycleClass(step)
 	return false
 end
 
--- The class a name stands for, its key or its name in any case, among
--- the classes a run can play; nil for none.
-function Main.findClass(name)
+-- The class in Main.classes() a name stands for, its key or its name in
+-- any case, without compiling its set; nil for none.
+local function named(name)
 	local L = ns.L
 	name = string.lower(string.match(name or "", "^%s*(.-)%s*$"))
 	if name == "" then
@@ -159,27 +160,36 @@ function Main.findClass(name)
 	for i = 1, #list do
 		local class = list[i]
 		if string.lower(class) == name or string.lower(L["CLASS_" .. class]) == name then
-			return offered(class) and class or nil
+			return class
 		end
 	end
 	return nil
 end
 
--- The test command: the class named plays the next runs.
+-- The class a name stands for, its key or its name in any case, among
+-- the classes a run can play; nil for none.
+function Main.findClass(name)
+	local class = named(name)
+	return class and offered(class) and class or nil
+end
+
+-- The test command: the class named plays the next runs. A name not on
+-- offer prints the list, which compiles nothing: a set not compiled yet
+-- is listed even if it would fail.
 function Main.chooseClass(name)
 	local L = ns.L
-	local class = Main.findClass(name)
-	if not class then
+	local class = named(name)
+	if class and Main.runInProgress() then
+		ns.Api.print(L.CLASS_IN_RUN)
+	elseif class and Main.setClass(class) then
+		ns.Api.print(string.format(L.CLASS_CHOSEN_FMT, L["CLASS_" .. class]))
+	else
 		local names = {}
 		local list = Main.classes()
 		for i = 1, #list do
 			names[i] = L["CLASS_" .. list[i]]
 		end
 		ns.Api.print(string.format(L.CLASS_LIST_FMT, table.concat(names, ", ")))
-	elseif Main.runInProgress() then
-		ns.Api.print(L.CLASS_IN_RUN)
-	elseif Main.setClass(class) then
-		ns.Api.print(string.format(L.CLASS_CHOSEN_FMT, L["CLASS_" .. class]))
 	end
 end
 
