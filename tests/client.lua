@@ -20,8 +20,9 @@
 -- c.badDisplays; IsLoaded answers false to the first c.loadFrames polls
 -- after it; GetActiveBoundingBox answers the display's box in c.boxes,
 -- as six numbers or, with c.boxForm "vectors" or "fields", as two
--- vectors with GetXYZ or with x, y and z only. UnitFactionGroup and
--- UnitRace answer c.faction and c.race.
+-- vectors with GetXYZ only or with x, y and z only. UnitFactionGroup
+-- answers c.faction, then a localized name; UnitRace a localized name,
+-- then c.race as the race file, then an id.
 
 local T = ...
 local Loader = T.Loader
@@ -368,7 +369,7 @@ function Client.new(opts)
   end
   local function vector(x, y, z)
     if c.boxForm == "fields" then return { x = x, y = y, z = z } end
-    return { x = x, y = y, z = z, GetXYZ = function(v) return v.x, v.y, v.z end }
+    return { GetXYZ = function() return x, y, z end }
   end
   function Actor:GetActiveBoundingBox()
     logCall(self, "GetActiveBoundingBox")
@@ -428,8 +429,8 @@ function Client.new(opts)
   env.debugprofilestop = function() return c.time * 1000 end
   env.debugstack = function() return "stack" end
   env.GetCursorPosition = function() return c.cursorX, c.cursorY end
-  env.UnitFactionGroup = function() return c.faction, c.faction end
-  env.UnitRace = function() return c.race, c.race end
+  env.UnitFactionGroup = function() return c.faction, c.faction and "Localized " .. c.faction end
+  env.UnitRace = function() return c.race and "Localized " .. c.race, c.race, 1 end
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
   env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "test" or nil end }
   env.print = function(msg) c.printed[#c.printed + 1] = msg end

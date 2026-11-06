@@ -23,9 +23,10 @@ end
 
 -- The board and the skin with the model wrapper on a mock client made
 -- with opts, reading the real content; extra holds modules set in ns
--- before the board is made.
-local function skinned(opts, extra)
+-- before the board is made, and before(c) runs before any file loads.
+local function skinned(opts, extra, before)
   local c = T.client(opts)
+  if before then before(c) end
   local bns = { Content = ns.Content, Sim = Sim }
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
@@ -46,6 +47,32 @@ local function scenes(c)
     if f.kind == "ModelScene" then out[#out + 1] = f end
   end
   return out
+end
+
+-- Runs fn on each ModelScene c makes, and on each actor it makes.
+local function onScenes(c, fn)
+  local create = c.env.CreateFrame
+  c.env.CreateFrame = function(kind, ...)
+    local f = create(kind, ...)
+    if kind == "ModelScene" then fn(f) end
+    return f
+  end
+end
+
+local function onActors(c, fn)
+  onScenes(c, function(scene)
+    local createActor = scene.CreateActor
+    scene.CreateActor = function(self)
+      local a = createActor(self)
+      fn(a)
+      return a
+    end
+  end)
+end
+
+-- The content with skins in place of the real ones.
+local function withSkins(skins)
+  return setmetatable({ skins = skins }, { __index = ns.Content })
 end
 
 local function theScene(c)
@@ -116,6 +143,24 @@ test("skin: every skin is keyed by a class, and each state names a buff or card 
   for _, class in ipairs({ "HUNTER", "ROGUE", "MAGE" }) do
     check(ns.Content.skins[class] == nil, class .. ": keeps the 2D tower")
   end
+end)
+
+test("skin: each class's displays, faction and race ones included", function()
+  eq(T.fp(ns.Content.skins), T.fp({
+    WARRIOR = { display = 14541, faction = { Horde = 14542 } },
+    PALADIN = { display = 14584 },
+    PRIEST = { display = 16031 },
+    SHAMAN = { display = 4588 },
+    WARLOCK = { display = 14554 },
+    DRUID = {
+      states = {
+        { buff = BEAR_BUFF, display = 2281, race = { Tauren = 2289 } },
+        { card = CAT, display = 892, race = { Tauren = 8571 } },
+        { card = TREE, display = 864 },
+        { card = MOONKIN, display = 15374, race = { Tauren = 15375 } },
+      },
+    },
+  }), "the skins")
 end)
 
 test("skin: the Druid's form picks the model: Cat, Bear while it lasts, Cat again; Moonkin and Tree", function()
@@ -221,6 +266,33 @@ test("skin: a box of six numbers and one of two vectors frame alike", function()
   eq(placed[1], "-4.9039 0.0000 1.7901", "the camera of six numbers")
   eq(placed[2], placed[1], "two vectors with GetXYZ")
   eq(placed[3], placed[1], "two vectors with fields")
+end)
+
+test("skin: a skin's zoom, or a state's, scales the camera's distance", function()
+  -- The camera's distance from the model at the origin.
+  local function distance(content, class, card)
+    local bns, c = skinned(nil, { Content = content })
+    local w = run(class)
+    if card then
+      T.own(w, card)
+      step(w)
+    end
+    render(bns, w, 2)
+    check(bns.Skin.shown(), class .. ": shows")
+    local p = theScene(c).last.SetCameraPosition
+    return ("%.4f"):format(math.sqrt(p[1] * p[1] + p[2] * p[2] + p[3] * p[3]))
+  end
+  local function half(d) return ("%.4f"):format(tonumber(d) / 2) end
+  local totem = distance(ns.Content, "SHAMAN")
+  eq(totem, "5.2204", "the Earth totem at zoom 1")
+  eq(distance(withSkins({ SHAMAN = { display = 4588, zoom = 0.5 } }), "SHAMAN"), half(totem), "a skin's zoom")
+  local cat = distance(ns.Content, "DRUID", CAT)
+  eq(distance(withSkins({ DRUID = { states = { { card = CAT, display = 892, zoom = 0.5 } } } }), "DRUID", CAT),
+    half(cat), "a state's zoom")
+  eq(distance(withSkins({ DRUID = { zoom = 0.5, states = { { card = CAT, display = 892 } } } }), "DRUID", CAT),
+    half(cat), "a state with none takes its skin's")
+  eq(distance(withSkins({ DRUID = { zoom = 2, states = { { card = CAT, display = 892, zoom = 0.5 } } } }), "DRUID",
+    CAT), half(cat), "a state's own wins over its skin's")
 end)
 
 test("skin: the scene sits between the board and its canvas, never takes the mouse, and stands on the tower", function()
@@ -362,7 +434,14 @@ local function fallback(bns, c, renders)
 end
 
 test("skin: a client with no ModelScene keeps the square, warns once and never asks again", function()
-  local bns, c = skinned({ noModelScene = true })
+  local asked = 0
+  local bns, c = skinned({ noModelScene = true }, nil, function(c)
+    local create = c.env.CreateFrame
+    c.env.CreateFrame = function(kind, ...)
+      if kind == "ModelScene" then asked = asked + 1 end
+      return create(kind, ...)
+    end
+  end)
   local shown, square = fallback(bns, c)
   check(not shown and square, "the square")
   eq(#scenes(c), 0, "no scene")
@@ -374,6 +453,67 @@ test("skin: a client with no ModelScene keeps the square, warns once and never a
   render(bns, w, 3)
   check(not bns.Skin.shown() and squareShown(bns, c, w), "the square for the next class")
   eq(#c.takePrinted(), 0, "no second warning")
+  eq(asked, 1, "one ModelScene asked for")
+end)
+
+test("skin: a scene or actor lacking a method is made once, warns once and keeps the square through form changes", function()
+  local cases = {
+    { "a scene lacking a camera method", function(scene) scene.SetCameraOrientationByYawPitchRoll = false end },
+    { "an actor lacking its box", function(scene)
+      local createActor = scene.CreateActor
+      scene.CreateActor = function(self)
+        local a = createActor(self)
+        a.GetActiveBoundingBox = false
+        return a
+      end
+    end },
+    { "CreateActor raising", function(scene) scene.CreateActor = function() error("CreateActor failed") end end },
+    { "CreateActor answering nil", function(scene) scene.CreateActor = function() return nil end end },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local bns, c = skinned()
+    onScenes(c, case[2])
+    local w = run("DRUID")
+    T.own(w, CAT)
+    step(w)
+    render(bns, w, 3)
+    Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+    step(w)
+    render(bns, w, 3)
+    local guard = 0
+    while Buff.left(w, w.spec.buffIndex[BEAR_BUFF]) > 0 do
+      guard = guard + 1
+      check(guard < 200, what .. ": the Bear buff ends")
+      step(w)
+      render(bns, w)
+    end
+    render(bns, w)
+    bns.Board.reset()
+    local w2 = run("PALADIN")
+    render(bns, w2, 3)
+    eq(#scenes(c), 1, what .. ": one scene made over Cat, Bear, Cat and the Paladin")
+    check(not scenes(c)[1]:IsShown(), what .. ": the scene hidden")
+    check(not bns.Skin.shown() and squareShown(bns, c, w2), what .. ": the square")
+    local printed = c.takePrinted()
+    eq(#printed, 1, what .. ": one warning")
+    check(printed[1] and printed[1]:find("ModelScene is missing", 1, true), what .. ": " .. tostring(printed[1]))
+  end
+end)
+
+test("skin: the model leaves with the tower", function()
+  local bns, c = skinned()
+  local w = run("SHAMAN")
+  render(bns, w, 2)
+  check(bns.Skin.shown(), "the model shows")
+  local scene = theScene(c)
+  check(scene:IsShown(), "the scene shows")
+  Sim.Effect.hurt(w, w.towerSlot, w.towerSlot, 1e9, 0, 0)
+  eq(w.status, "lost", "the tower falls")
+  w.tick = w.tick + 1
+  render(bns, w)
+  check(not bns.Skin.shown(), "no model")
+  check(not scene:IsShown(), "the scene hidden")
 end)
 
 test("skin: a failed load, a load past 2 s and a missing or flat box each keep the square", function()
@@ -384,6 +524,14 @@ test("skin: a failed load, a load past 2 s and a missing or flat box each keep t
     { "a box with no volume", function(c) c.boxes[4588] = { 0, 0, 0, 0, 0, 0 } end },
     { "a box flat on its height", function(c) c.boxes[4588] = { -1, -1, 1, 1, 1, 1 } end },
     { "a box with a hole", function(c) c.boxes[4588] = { -1, -1, 0, 1, 0 / 0, 1 } end },
+    { "a box with no end", function(c) c.boxes[4588] = { -1, -1, 0, 1, 1, math.huge } end },
+    { "a box too small to frame", function(c) c.boxes[4588] = { 0, 0, 0, 0.001, 0.001, 0.005 } end },
+    { "vectors whose GetXYZ raises", function(c)
+      onActors(c, function(a)
+        local v = { GetXYZ = function() error("GetXYZ failed") end }
+        a.GetActiveBoundingBox = function() return v, v end
+      end)
+    end },
   }
   for _, case in ipairs(cases) do
     local what = case[1]
@@ -420,6 +568,59 @@ test("skin: a load that has not finished in 2 s gives up, counting only while re
   render(bns, w)
   check(not scene:IsShown() and not bns.Skin.shown(), "given up at 2 s")
   check(squareShown(bns, c, w), "the square stays")
+end)
+
+test("skin: a slow form swap keeps the last model shown for 2 s of renders, then the square", function()
+  local bns, c = skinned()
+  local w = run("DRUID")
+  T.own(w, CAT)
+  step(w)
+  render(bns, w, 2)
+  check(bns.Skin.shown(), "Cat shows")
+  local scene = theScene(c)
+  c.loadFrames = math.huge
+  Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+  step(w)
+  for _ = 1, 8 do
+    c.time = c.time + 0.25
+    render(bns, w)
+  end
+  eq(showing(bns, c), 2281, "Bear asked for")
+  check(bns.Skin.shown() and scene:IsShown() and not squareShown(bns, c, w), "under 2 s: the scene stands in")
+  eq(scene.alpha, 1, "at the tower's alpha")
+  c.time = c.time + 0.25
+  render(bns, w)
+  check(not bns.Skin.shown() and not scene:IsShown(), "given up at 2 s")
+  render(bns, w)
+  check(squareShown(bns, c, w), "the square on the next render")
+end)
+
+test("skin: a load answering a secret or nothing counts as started, and a secret IsLoaded waits", function()
+  for _, answer in ipairs({ "secret", "nothing" }) do
+    local SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+    local bns, c = skinned(nil, nil, function(c)
+      c.env.issecretvalue = function(v) return v == SECRET end
+    end)
+    local polls = 0
+    onActors(c, function(a)
+      local load, loaded = a.SetModelByCreatureDisplayID, a.IsLoaded
+      a.SetModelByCreatureDisplayID = function(...)
+        load(...)
+        if answer == "secret" then return SECRET end
+      end
+      a.IsLoaded = function(...)
+        polls = polls + 1
+        if polls <= 3 then return SECRET end
+        return loaded(...)
+      end
+    end)
+    local w = run("SHAMAN")
+    render(bns, w, 3)
+    check(not bns.Skin.shown(), answer .. ": waiting while IsLoaded answers a secret")
+    render(bns, w, 3)
+    eq(showing(bns, c), 4588, answer .. ": the Earth totem")
+    check(bns.Skin.shown() and not squareShown(bns, c, w), answer .. ": the model shows")
+  end
 end)
 
 test("skin: a failed Cat leaves the square, and the next form retries", function()
