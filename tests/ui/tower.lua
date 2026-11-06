@@ -7,6 +7,7 @@ local Sim, ns = T.Sim, T.ns
 local test, eq, check = T.test, T.eq, T.check
 
 local RING_FILE = 130924
+local LAYER_RANK = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
 
 -- The board and the tower overlay on a mock client, with the addon's
 -- content and simulation.
@@ -259,6 +260,12 @@ test("tower: each ultimate's ring shows under the tower while its buff runs, and
       check(math.abs(rw - 1.6 * tw) < 1e-6, class .. ": 1.6 times the tower")
       check(math.abs(rl + rw / 2 - (tl + tw / 2)) < 1e-6 and math.abs(rb + rw / 2 - (tb + tw / 2)) < 1e-6,
         class .. ": centred on the tower")
+      local square = towerTexture(c, Board, w)
+      check(ring.parent:GetFrameLevel() < square.parent:GetFrameLevel()
+        or (ring.parent == square.parent and LAYER_RANK[ring.layer] < LAYER_RANK[square.layer]),
+        class .. ": drawn under the tower")
+      check(ring.parent == Board.frame and LAYER_RANK[ring.layer] > LAYER_RANK.BACKGROUND,
+        class .. ": on the board, over its background")
       local len, low = buffLeft(w, e.buff), 0.5
       while buffLeft(w, e.buff) > 0 and w.status == "running" do
         Sim.step(w)

@@ -205,7 +205,6 @@ end)
 test("skin: a Tauren Druid gets the Tauren Cat and Bear", function()
   local bns, c = skinned()
   c.race = "Tauren"
-  c.boxes[8571], c.boxes[2289] = c.boxes[892], c.boxes[2281]
   local w = run("DRUID")
   T.own(w, CAT)
   step(w)
@@ -678,5 +677,98 @@ test("skin: in the whole addon the model shows under the overlay, pauses with th
   check(not ans.Skin.shown() and not scene:IsShown(), "no model after an abandon")
   for _, msg in ipairs(c.takePrinted()) do
     check(not msg:find("ModelScene", 1, true) and not msg:find("Unit", 1, true), msg)
+  end
+end)
+
+-- Where a region draws among the board's: frame level first, then a
+-- texture's layer and sublevel. A frame's own content, the model of a
+-- scene among it, draws over its textures.
+local LAYER_RANK = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+local function drawOrder(r)
+  if r.kind == "Texture" or r.kind == "FontString" then
+    return r.parent:GetFrameLevel() * 100 + LAYER_RANK[r.layer or "ARTWORK"] * 16 + (r.sublevel or 0) + 8
+  end
+  return r:GetFrameLevel() * 100 + 99
+end
+
+test("skin: the ultimate's ring draws under the model and the ability rows over it, above its top, in any window", function()
+  for _, size in ipairs({ "default", "smallest" }) do
+    local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
+      or nil
+    local c = T.client({ saved = saved, screenW = 1365, screenH = 768 })
+    local ans = c.start()
+    c.slash("/kk")
+    c.slash("/kk class paladin")
+    c.seedRandom(2)
+    c.click(ans.Panels.frames.setup.start)
+    local w = ans.Driver.getWorld()
+    for _ = 1, 400 do
+      if ans.Panels.current() == "draft" then
+        local offer = ans.Panels.frames.draft.offers[1]
+        if offer.enabled then c.click(offer) end
+      end
+      c.frame(0.05)
+      if w.enemyCount > 2 and w.tick > 150 then break end
+    end
+    check(w.status == "running", size .. ": the run goes on")
+    check(ans.Skin.shown(), size .. ": the charger shows")
+    local ring = ans.Content.ultRing.PALADIN[2].buff
+    Buff.apply(w, w.spec.buffIndex[ring])
+    local towerId = w.ent.id[w.towerSlot]
+    local Labels, nameds = ans.Labels, 0
+    for a = 1, w.spec.abilityN do
+      local id = w.spec.abilities[a].id
+      if nameds < 4 and Labels.describe(w.spec, "PALADIN", id) then
+        nameds = nameds + 1
+        ans.Board.onEvent("shot", towerId, 0, nil, nil, id)
+      end
+    end
+    eq(nameds, 4, size .. ": four named abilities fired")
+    w.tick = w.tick + 1
+    ans.Board.setTime(c.time)
+    ans.Board.render(w, 1)
+    ans.Board.render(w, 1)
+
+    local board = ans.Board.frame
+    local scene = theScene(c)
+    check(scene:IsVisible(), size .. ": the scene shows")
+    local disc, square, bg
+    local rowFrames = {}
+    for _, r in ipairs(c.regions) do
+      if c.under(r, board) then
+        if r.kind == "Texture" and r.file == 130924 and #r.points == 2 then disc = r end
+        if r.kind == "Texture" and r.kkId == towerId then square = r end
+        if r.kind == "Texture" and r.parent == board and r.layer == "BACKGROUND" then bg = r end
+        if r.kind == "FontString" and r:IsVisible() and r.parent.kind == "Frame" and r.parent ~= board then
+          rowFrames[#rowFrames + 1] = r.parent
+        end
+      end
+    end
+    check(disc and disc:IsVisible(), size .. ": the ring shows")
+    check(drawOrder(disc) < drawOrder(scene), size .. ": the ring under the model")
+    check(drawOrder(disc) < drawOrder(square), size .. ": and under the tower's square")
+    check(drawOrder(disc) > drawOrder(bg), size .. ": over the board's background")
+
+    local _, bb, bw, bh = c.rect(board)
+    local _, sb, _, sh = c.rect(scene)
+    local stack = 0
+    for _, f in ipairs(rowFrames) do
+      if f.points[1] and f.points[1].point == "BOTTOM" then
+        stack = stack + 1
+        local _, fb, _, fh = c.rect(f)
+        check(drawOrder(f) > drawOrder(scene), size .. ": a row over the model")
+        check(fb + fh <= bb + bh + 1e-6, size .. ": a row inside the board")
+        if size == "default" then check(fb >= sb + sh, size .. ": a row above the model's top") end
+      end
+    end
+    eq(stack, 4, size .. ": four rows")
+    local lowest = math.huge
+    for _, f in ipairs(rowFrames) do
+      local _, fb = c.rect(f)
+      if fb < lowest then lowest = fb end
+    end
+    local _, tb, _, th = c.rect(square)
+    check(lowest > tb + th, size .. ": the rows above the tower's square")
+    check(bw > 0, size .. ": the board has a size")
   end
 end)

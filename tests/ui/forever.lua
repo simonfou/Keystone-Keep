@@ -37,6 +37,13 @@ local function forever()
   return c, ns
 end
 
+-- Gives the running world card id, as a draft pick would.
+local function own(ns, world, id)
+  local d = world.draft
+  d.open, d.offerN, d.card[1], d.rank[1] = 1, 1, world.spec.cardIndex[id], 0
+  check(ns.Sim.Draft.pick(world, 1), "picked " .. id)
+end
+
 -- The regions under the board whose own shown flag is set.
 local function shownUnder(c, board)
   local out = {}
@@ -74,6 +81,21 @@ test("forever: each class plays a short run with every board module and an aband
       if Skin.shown() then modelled[class] = true end
     end
     check(enemies > 0, class .. ": enemies came")
+    -- A skin that shows only in a form: the run owns the first form card
+    -- it names when the drafts did not offer one.
+    local skin = ns.Content.skins[class]
+    if skin and not modelled[class] and not skin.display and skin.states then
+      for _, s in ipairs(skin.states) do
+        if s.card then
+          own(ns, world, s.card)
+          break
+        end
+      end
+      for _ = 1, 10 do
+        c.frame(STEP)
+        if Skin.shown() then modelled[class] = true end
+      end
+    end
     for _, msg in ipairs(c.takePrinted()) do printed[#printed + 1] = msg end
     c.slash("/kk perf")
     local perf = table.concat(c.takePrinted(), " ")
@@ -98,9 +120,7 @@ test("forever: each class plays a short run with every board module and an aband
     check(not msg:find("missing", 1, true) and not msg:find("Error", 1, true)
       and not msg:find("could not", 1, true), "printed: " .. msg)
   end
-  local skinned = 0
   for class in pairs(ns.Content.skins) do
-    if modelled[class] then skinned = skinned + 1 end
+    check(modelled[class], class .. ": its model shows")
   end
-  check(skinned > 0, "a class shows its model")
 end, nil, 1.5)

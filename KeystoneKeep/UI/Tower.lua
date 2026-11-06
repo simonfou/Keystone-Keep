@@ -56,8 +56,8 @@ local anchoredTo, anchoredPx
 local ringOn, ringLen, ringAlpha
 local rowShown, rowLit, rowPos = {}, {}, {}
 
-local function newTexture(layer, sub)
-	local t = canvas:CreateTexture(nil, layer, nil, sub)
+local function newTexture(layer, sub, on)
+	local t = (on or canvas):CreateTexture(nil, layer, nil, sub)
 	t:SetSnapToPixelGrid(false)
 	t:SetTexelSnappingBias(0)
 	t:Hide()
@@ -68,8 +68,9 @@ function Tower.create(parent, board)
 	canvas = parent
 	badge = newTexture("OVERLAY", 1)
 	badge:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
-	-- Under the entities, which draw at sublevels 1 and 2.
-	ring = newTexture("ARTWORK", 0)
+	-- On the board over its background, so under the canvas and the
+	-- tower's model alike: a frame level above draws over any layer.
+	ring = newTexture("BORDER", 0, board)
 	ring:SetTexture(RING_FILE)
 end
 

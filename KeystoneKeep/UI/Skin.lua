@@ -6,8 +6,8 @@ local addonName, ns = ...
 --
 -- One scene and one actor, made on the first skin to show and reused.
 -- The scene sits between the board and its canvas, so the entities and
--- the tower's overlay draw over the model and the window's overlay over
--- everything; it never takes the mouse. The skin's state is resolved
+-- the tower's overlay draw over the model, the ultimate's ring under it,
+-- and the window's overlay over everything; it never takes the mouse. The skin's state is resolved
 -- once per new tick, and the model is loaded and framed only when the
 -- display changes. A display that fails to load, loads too slowly or has
 -- no box leaves the square showing until the next change.
@@ -253,4 +253,9 @@ end
 
 function Skin.shown()
 	return shown
+end
+
+-- How far the scene's top stands above the tower's centre, at scale.
+function Skin.top(scale)
+	return (RAISE_UNITS + SIZE_UNITS / 2) * UNIT * scale
 end

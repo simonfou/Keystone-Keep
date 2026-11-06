@@ -25,7 +25,9 @@ local FADE_SECONDS = 0.3
 local ICON = 12
 local ICON_GAP = 2
 local ROW_HEIGHT = 12
--- Above the tower's top edge, and above the entities and the tower model.
+-- Above the tower's top edge, or the model's while it shows, and drawn
+-- over the entities and the model. The rows stay inside the board, over
+-- the model's top if they must.
 local ROW_LIFT = 1
 local LEVEL_LIFT = 5
 local ICON_TRIM = 0.08
@@ -289,7 +291,20 @@ function Labels.render(world, scale, now, towerPx)
 	end
 	pendingN = 0
 
-	local x, y = ent.x[slot] * scale, ent.y[slot] * scale + towerPx / 2 + ROW_LIFT
+	local x, y = ent.x[slot] * scale, ent.y[slot] * scale
+	local top = towerPx / 2
+	local Skin = ns.Skin
+	if Skin and Skin.shown() then
+		local modelTop = Skin.top(scale)
+		local half = world.arenaHalf
+		if half and y + modelTop + ROW_LIFT + ROWS * ROW_HEIGHT > half * scale then
+			modelTop = half * scale - ROWS * ROW_HEIGHT - ROW_LIFT - y
+		end
+		if modelTop > top then
+			top = modelTop
+		end
+	end
+	y = y + top + ROW_LIFT
 	local moved = x ~= placedX or y ~= placedY
 	if moved then
 		placedX, placedY = x, y

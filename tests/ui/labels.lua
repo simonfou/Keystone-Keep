@@ -113,6 +113,14 @@ test("labels: a tower shot shows its ability's name and icon above the tower for
   check(rb > tb + th, "above the tower")
   eq(rl + rw / 2, tl + tw / 2, "centred over it")
   eq(row.points[1].point, "BOTTOM", "BOTTOM-anchored")
+  local canvas, frames = tower.parent, 0
+  for _, f in ipairs(c.frames) do
+    if f.parent == canvas and f.kind == "Frame" then
+      frames = frames + 1
+      check(f:GetFrameLevel() > canvas:GetFrameLevel(), "a row frame drawn over the canvas")
+    end
+  end
+  eq(frames, ROWS, "one frame per row")
   c.resetCalls()
   Board.render(w, 1)
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end

@@ -60,6 +60,14 @@ local BOXES = {
   [16031] = { -3.35885167122, -7.21631193161, -0.22996124625, 1.16163158417, 7.16737365723, 6.7306933403 },
   [892] = { -2.71795201302, -0.86242687702, -0.04487223923, 1.05086278915, 0.58074557781, 1.47118353844 },
   [2281] = { -1.77626669407, -1.05972504616, -0.02234483883, 1.68342399597, 0.97693866491, 1.89316964149 },
+  [2289] = { -1.53310501575, -0.92128574848, -0.07204398513, 1.77530431747, 0.85995972157, 1.85940146446 },
+  [8571] = { -2.80540776253, -0.93281543255, -0.04487223551, 1.03433918953, 0.61772286892, 1.47118353844 },
+  [864] = { -1.45546257496, -1.3177280426, -0.08035267889, 1.37830042839, 1.27769994736, 3.35168933868 },
+  [15374] = { -0.97828859091, -1.65176844597, -0.00135932583, 0.88493412733, 1.64945888519, 3.96455550194 },
+  [15375] = { -0.97828859091, -1.65176844597, -0.00135929568, 0.88493412733, 1.64945888519, 2.91912293434 },
+  [14541] = { -3.17184138298, -3.15974164009, -0.31336665154, 3.15446996689, 3.16656804085, 3.99208235741 },
+  [14542] = { -3.14699602127, -3.1353738308, -0.499314785, 3.1292116642, 3.14083433151, 4.33814573288 },
+  [14554] = { -1.43494439125, -0.8853238225, -0.01364412718, 1.97914886475, 0.90242362022, 2.90508794785 },
 }
 local SCENE_METHODS = { "SetCameraPosition", "SetCameraOrientationByYawPitchRoll", "SetCameraFieldOfView",
   "SetCameraNearClip", "SetCameraFarClip", "SetLightVisible", "SetLightType", "SetLightDirection",
@@ -292,7 +300,11 @@ function Client.new(opts)
   function Frame:SetScale(s) self.scale = s end
   function Frame:GetScale() return self.scale end
   function Frame:SetFrameLevel(n) self.level = n end
-  function Frame:GetFrameLevel() return self.level or 0 end
+  -- A frame not given a level stands one above its parent.
+  function Frame:GetFrameLevel()
+    if self.level then return self.level end
+    return self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1 or 0
+  end
   function Frame:SetFrameStrata(s) self.strata = s end
   function Frame:EnableMouse(on) self.mouse = on end
   function Frame:SetResizeBounds(a, b, x, y) self.bounds = { a, b, x, y } end

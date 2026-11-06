@@ -89,7 +89,9 @@ test("budget: 500 entities with every module, a steady frame makes no widget cal
     Board.capture(w)
     render()
   end
-  eq(c.drawn(Board.frame) >= ENTITIES - 1, true, "the entities drawn")
+  -- The tower's square leaves the board while its model shows.
+  local square = ns.Skin.shown() and 1 or 0
+  eq(c.drawn(Board.frame) >= ENTITIES - 1 - square, true, "the entities drawn")
 
   local models = c.modelCalls or 0
   c.resetCalls()
