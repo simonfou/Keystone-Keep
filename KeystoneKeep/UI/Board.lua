@@ -40,6 +40,9 @@ local DISC_FILE = 130924
 local GROUND_ALPHA = 0.35
 local MINE_WAIT_ALPHA = 0.45
 local MINE_BLINK_TICKS = 5
+-- A burning mine blinks while at most this many ticks of its fuse are left;
+-- math.huge blinks for the whole fuse.
+local MINE_BLINK_LEFT = math.huge
 -- Whether the keep's allies other than the tower draw as discs.
 local ROUND_ALLIES = true
 local TEAM_KEEP = 1
@@ -94,6 +97,9 @@ local hiddenSet, hiddenList, hiddenN = {}, {}, 0
 -- The kinds of the wards that wait to trip (mines), for the compiled
 -- content they were read from.
 local mineSpec, mineKind = nil, {}
+-- True until the first render after a reset: a mine that render finds
+-- tripped was not seen tripping, so it does not flash.
+local fresh = true
 
 local fxTex, fxEnd, fxDur, fxX, fxY, fxA = {}, {}, {}, {}, {}, {}
 local fieldEnd, fieldDur = 0, 1
@@ -282,6 +288,7 @@ function Board.reset()
 		hiddenSet[hiddenList[i]] = nil
 	end
 	hiddenN = 0
+	fresh = true
 	for i = 1, #HOOKED do
 		local M = ns[HOOKED[i]]
 		if M then
@@ -448,7 +455,7 @@ function Board.render(world, alpha)
 	-- Each nil on a hand-built world that lacks the column.
 	local stunU, rootU, slowU, ctlBits = ent.stunUntil, ent.rootUntil, ent.slowUntil, ent.ctlBits
 	local states = stunU and rootU and slowU
-	local waits = ent.wait
+	local waits, lifeEnds = ent.wait, ent.lifeEnd
 	local mines = waits and minesOf(world)
 	local blink = floor(tick / MINE_BLINK_TICKS) % 2 == 1
 	-- Without a tower slot the tower cannot be told apart, so allies stay
@@ -505,9 +512,10 @@ function Board.render(world, alpha)
 			if mine then
 				local wait = waits[i]
 				if t.kkWait ~= wait then
-					-- The frame it trips flashes; a restore that finds it tripped
-					-- does not.
-					if wait == 0 and t.kkWait == 1 then
+					-- The frame it trips flashes, and so does a new mine that
+					-- tripped before it was first drawn; a restored world's
+					-- tripped mines do not.
+					if wait == 0 and (t.kkWait == 1 or (t.kkWait == nil and not fresh)) then
 						flashEnd[id] = now + FLASH_SECONDS
 					end
 					setAlpha(t, wait == 1 and MINE_WAIT_ALPHA or 1)
@@ -541,7 +549,8 @@ function Board.render(world, alpha)
 						tint = TINT_SLOW
 					end
 				end
-				if mine and blink and tint == TINT_NONE and waits[i] == 0 then
+				if mine and blink and tint == TINT_NONE and waits[i] == 0
+					and (not lifeEnds or lifeEnds[i] - tick <= MINE_BLINK_LEFT) then
 					tint = TINT_FLASH
 				end
 			end
@@ -578,6 +587,7 @@ function Board.render(world, alpha)
 		end
 	end
 	drawnMax = count
+	fresh = false
 	renderFx(scale)
 
 	local towerTex = towerSlot and slotTex[towerSlot]

@@ -170,16 +170,22 @@ test("board: every kind a class can put on the board has a look, and a frame hol
 end)
 
 -- Looks for hand-built worlds: the tower (1), an ally (80), a ground ward
--- (70) and an enemy (60).
+-- (70), a mine (90) and an enemy (60).
 local LOOKS = {
   visual = {
     [1] = { r = 120, g = 160, b = 255, size = 8 },
     [60] = { r = 200, g = 70, b = 60, size = 2 },
     [70] = { r = 180, g = 220, b = 255, size = 20, ground = true },
     [80] = { r = 255, g = 120, b = 40, size = 2 },
+    [90] = { r = 90, g = 200, b = 120, size = 2 },
   },
 }
 local ENEMY = "200,70,60"
+local ALLY = "255,120,40"
+local MINE = "90,200,120"
+-- Compiled wards for hand-built worlds: the ground ward and the ally do
+-- not trip, the mine does.
+local WARDS = { wardN = 3, wards = { { kind = 70, trip = 0 }, { kind = 80, trip = 0 }, { kind = 90, trip = 40 } } }
 
 -- A hand-built world with the control columns: the tower in slot 1, then
 -- one entity per kind of kinds after it (enemies for kind 60, allies for
@@ -310,7 +316,7 @@ end)
 
 test("board: allies but the tower draw as discs, enemies and the tower as squares", function()
   local Board, _, c = boardOn(LOOKS)
-  local w = stateWorld({ 80, 60 })
+  local w = stateWorld({ 80, 60, 70 })
   local ent = w.ent
   Board.render(w, 1)
   local tower, ally, enemy = texOf(c, Board, ent.id[1]), texOf(c, Board, ent.id[2]), texOf(c, Board, ent.id[3])
@@ -327,6 +333,7 @@ test("board: allies but the tower draw as discs, enemies and the tower as square
   w.towerSlot = nil
   Fresh.render(w, 1)
   check(texOf(c2, Fresh, ent.id[2]).file == nil, "no tower slot: the ally a square")
+  eq(texOf(c2, Fresh, ent.id[4]).file, DISC, "no tower slot: a ground ward still a disc")
 end)
 
 test("board: a ground ward is a see-through disc under the enemies inside it", function()
@@ -365,6 +372,82 @@ test("board: an enemy that reuses an ally's disc or a ground ward's texture is a
     eq(tex.alpha, 1, kind .. ": opaque")
     eq(tex.sublevel, 1, kind .. ": on the enemies' sublevel")
   end
+end)
+
+-- Whether a mine burning its fuse blinks white on tick.
+local function blinkOn(tick)
+  return math.floor(tick / 5) % 2 == 1
+end
+
+test("board: only the wards that trip are mines; the others keep their look and alpha through the blink", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 70, 80, 90 })
+  w.spec = WARDS
+  local ent = w.ent
+  local phases = {}
+  for tick = 10, 29 do
+    w.tick = tick
+    Board.render(w, 1)
+    local ground, ally, mine = texOf(c, Board, ent.id[2]), texOf(c, Board, ent.id[3]), texOf(c, Board, ent.id[4])
+    eq(ground.alpha, 0.35, tick .. ": the ground ward see-through")
+    eq(rgb(ground), "180,220,255", tick .. ": the ground ward in its look")
+    eq(ally.alpha, 1, tick .. ": the ally opaque")
+    eq(rgb(ally), ALLY, tick .. ": the ally in its look")
+    eq(mine.alpha, 1, tick .. ": the burning mine lit")
+    eq(rgb(mine), blinkOn(tick) and "255,255,255" or MINE, tick .. ": the burning mine blinks")
+    phases[blinkOn(tick)] = true
+  end
+  check(phases[true] and phases[false], "both phases of the blink")
+end)
+
+test("board: a waiting mine never blinks, and a new waiting mine on its pooled texture is dim too", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 90 })
+  w.spec = WARDS
+  local ent = w.ent
+  ent.wait[2] = 1
+  for tick = 10, 29 do
+    w.tick = tick
+    Board.render(w, 1)
+    local tex = texOf(c, Board, ent.id[2])
+    eq(tex.alpha, 0.45, tick .. ": dim")
+    eq(rgb(tex), MINE, tick .. ": in its look")
+  end
+  local tex = texOf(c, Board, ent.id[2])
+  ent.alive[2] = false
+  Board.render(w, 1)
+  check(texOf(c, Board, ent.id[2]) == nil, "released")
+  ent.alive[2], ent.id[2] = true, 600
+  Board.render(w, 1)
+  check(texOf(c, Board, 600) == tex, "the new mine takes the pooled texture")
+  eq(tex.alpha, 0.45, "the new mine dim")
+  eq(rgb(tex), MINE, "the new mine in its look")
+end)
+
+test("board: a mine first drawn already tripped flashes, unless the board was just reset", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 90 })
+  w.spec = WARDS
+  local ent = w.ent
+  check(not blinkOn(w.tick), "a tick with the blink off")
+  ent.alive[2] = false
+  Board.render(w, 1)
+  -- Dropped and tripped within one tick: never seen waiting.
+  ent.alive[2] = true
+  Board.render(w, 1)
+  local tex = texOf(c, Board, ent.id[2])
+  eq(rgb(tex), "255,255,255", "the trip flash")
+  Board.setTime(1.2)
+  Board.render(w, 1)
+  eq(rgb(tex), MINE, "its look after the flash")
+  -- A reset (a world loaded or restored) finds it tripped: no flash.
+  Board.reset()
+  Board.setTime(1.3)
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[2])), MINE, "no flash after a reset")
+  local Fresh, _, c2 = boardOn(LOOKS)
+  Fresh.render(w, 1)
+  eq(rgb(texOf(c2, Fresh, ent.id[2])), MINE, "no flash on a fresh board")
 end)
 
 -- The visible effect textures under the board: single CENTER anchors
@@ -439,12 +522,17 @@ test("board: a mine is dim while it waits, flashes on the trip, then blinks whil
   local id = ent.id[s]
   local look = ns.Content.visual[ent.kind[s]]
   local own = ("%.0f,%.0f,%.0f"):format(look.r, look.g, look.b)
-  for _ = 1, 20 do Sim.step(w) end
+  -- Every frame of the wait, through both phases of the blink.
+  for _ = 1, 20 do
+    Sim.step(w)
+    Board.render(w, 1)
+    local tex = texOf(c, Board, id)
+    eq(tex.alpha, 0.45, ("tick %.0f: dim while it waits"):format(w.tick))
+    eq(rgb(tex), own, ("tick %.0f: no blink while it waits"):format(w.tick))
+  end
   eq(ent.wait[s], 1, "no enemy within 40: still waiting")
-  Board.render(w, 1)
   local tex = texOf(c, Board, id)
   eq(tex.file, DISC, "a disc")
-  eq(tex.alpha, 0.45, "dim while it waits")
   c.resetCalls()
   Board.render(w, 1)
   eq(c.calls.SetAlpha, 0, "no alpha call while it keeps waiting")
@@ -474,27 +562,49 @@ test("board: a mine is dim while it waits, flashes on the trip, then blinks whil
   check(texOf(c, Board, id) == nil, "gone with the totem")
 end)
 
+test("board: the mines follow the content of the world drawn, from one run to the next", function()
+  local Board, _, c = boardOn(ns.Content)
+  local other = Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR" })
+  for w = 1, other.spec.wardN or 0 do
+    check(other.spec.wards[w].trip == 0, "no Warrior ward trips")
+  end
+  for _ = 1, 20 do Sim.step(other) end
+  Board.render(other, 1)
+  Board.reset()
+  local w, s = capacitorRun()
+  for _ = 1, 5 do Sim.step(w) end
+  Board.render(w, 1)
+  eq(texOf(c, Board, w.ent.id[s]).alpha, 0.45, "the Capacitor dim while it waits")
+end)
+
 test("board: a world restored from a snapshot shows the same states and mine looks", function()
   local w, s, foe = capacitorRun()
   local ent = w.ent
+  local look = ns.Content.visual[ent.kind[s]]
+  local own = ("%.0f,%.0f,%.0f"):format(look.r, look.g, look.b)
   ent.x[foe] = ent.x[s] + 40 * 256
   w.grid.stale = true
   Sim.step(w)
   local tripped = w.tick - 1
-  local checked = 0
+  local checked, midFuse = 0, nil
   while w.tick <= tripped + 50 do
     Sim.step(w)
     local t = w.tick - tripped
-    -- Mid-fuse, and once the pulse has stunned the foe.
-    if t == 20 or t == 45 then
+    -- Mid-fuse on a frame the blink is off, and once the pulse has stunned
+    -- the foe.
+    local mid = not midFuse and t >= 20 and not blinkOn(w.tick)
+    if mid or t == 45 then
       local copy = assert(Sim.restore(Sim.snapshot(w)))
       local A, _, ca = boardOn(ns.Content)
       local B, _, cb = boardOn(ns.Content)
       A.render(w, 1)
       B.render(copy, 1)
       eq(colours(cb, B.frame), colours(ca, A.frame), ("%.0f ticks after the trip: the same colours"):format(t))
-      if t == 20 then
-        eq(texOf(cb, B, copy.ent.id[s]).alpha, 1, "mid-fuse: the restored mine lit")
+      if mid then
+        midFuse = t
+        local tex = texOf(cb, B, copy.ent.id[s])
+        eq(tex.alpha, 1, "mid-fuse: the restored mine lit")
+        eq(rgb(tex), own, "mid-fuse: the restored mine in its look, no trip flash")
       else
         check(ent.stunUntil[foe] > w.tick, "the foe stunned")
         eq(rgb(texOf(cb, B, copy.ent.id[foe])), tint(B, "stun"), "the restored foe stunned")
