@@ -1,0 +1,481 @@
+-- UI/Skin.lua and Compat/Model.lua on the mock client: the creature
+-- display each class's tower shows and when it changes, the camera a
+-- bounding box gives, what a steady frame costs, and the 2D square that
+-- comes back whenever the model cannot show.
+
+local T = ...
+local Sim, ns = T.Sim, T.ns
+local Buff = Sim.Buff
+local test, eq, check = T.test, T.eq, T.check
+
+local BEAR_BUFF, CAT, TREE, MOONKIN = 9454, 768, 439745, 24858
+local FACTIONS = { Alliance = true, Horde = true }
+
+-- Every overlay module Board may call, as no-ops, for the fakes below.
+local function fakeModule(fns)
+  local M = {}
+  for _, name in ipairs({ "create", "reset", "onEvent", "noteHidden", "render", "entity", "finish" }) do
+    M[name] = function() end
+  end
+  for name, fn in pairs(fns or {}) do M[name] = fn end
+  return M
+end
+
+-- The board and the skin with the model wrapper on a mock client made
+-- with opts, reading the real content; extra holds modules set in ns
+-- before the board is made.
+local function skinned(opts, extra)
+  local c = T.client(opts)
+  local bns = { Content = ns.Content, Sim = Sim }
+  for k, v in pairs(extra or {}) do bns[k] = v end
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
+    "UI/Board.lua", "UI/Skin.lua" }) do
+    c.load(rel, bns)
+  end
+  local board = bns.Board.create(c.UIParent)
+  board:SetSize(500, 500)
+  board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  return bns, c
+end
+
+-- The model scenes made on c.
+local function scenes(c)
+  local out = {}
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" then out[#out + 1] = f end
+  end
+  return out
+end
+
+local function theScene(c)
+  local list = scenes(c)
+  eq(#list, 1, "one model scene")
+  return list[1], list[1].actors[1]
+end
+
+-- A run of class a few ticks in.
+local function run(class, seed)
+  local w = Sim.newRun({ seed = seed or 3, keystone = 1, class = class })
+  for _ = 1, 3 do Sim.step(w) end
+  return w
+end
+
+local function render(bns, w, n)
+  for _ = 1, n or 1 do bns.Board.render(w, 1) end
+end
+
+local function step(w, n)
+  for _ = 1, n or 1 do Sim.step(w) end
+end
+
+-- The display the actor was last asked for, and whether the skin shows.
+local function showing(bns, c)
+  local list = scenes(c)
+  local a = list[1] and list[1].actors[1]
+  return a and a.display, bns.Skin.shown()
+end
+
+-- The class's content and whether it owns buff or card id.
+local function owns(content, field, id)
+  for _, e in ipairs(content[field] or {}) do
+    if e.id == id then return true end
+  end
+  return false
+end
+
+local function isDisplay(d) return type(d) == "number" and d > 0 and d == math.floor(d) end
+
+test("skin: every skin is keyed by a class, and each state names a buff or card its class owns", function()
+  local classes = {}
+  for _, class in ipairs(ns.Content.classes) do classes[class] = true end
+  local n = 0
+  for class, skin in pairs(ns.Content.skins) do
+    n = n + 1
+    check(classes[class], class .. ": a class")
+    local content = ns.Content.sets[class]
+    check(content, class .. ": has content")
+    check(skin.display == nil or isDisplay(skin.display), class .. ": a display id")
+    check(skin.zoom == nil or (type(skin.zoom) == "number" and skin.zoom > 0), class .. ": a zoom above 0")
+    for faction, d in pairs(skin.faction or {}) do
+      check(FACTIONS[faction] and isDisplay(d), class .. ": a faction's display")
+    end
+    for race, d in pairs(skin.race or {}) do check(type(race) == "string" and isDisplay(d), class .. ": a race's display") end
+    for i, s in ipairs(skin.states or {}) do
+      local what = class .. " state " .. i
+      check((s.buff == nil) ~= (s.card == nil), what .. ": a buff or a card")
+      if s.buff then check(owns(content, "buffs", s.buff), what .. ": its class's buff " .. s.buff) end
+      if s.card then check(owns(content, "cards", s.card), what .. ": its class's card " .. s.card) end
+      check(isDisplay(s.display), what .. ": a display id")
+      for race, d in pairs(s.race or {}) do check(type(race) == "string" and isDisplay(d), what .. ": a race's display") end
+      check(s.zoom == nil or (type(s.zoom) == "number" and s.zoom > 0), what .. ": a zoom above 0")
+    end
+    check(skin.display or skin.states, class .. ": a display or states")
+  end
+  eq(n, 6, "six classes have a skin")
+  for _, class in ipairs({ "HUNTER", "ROGUE", "MAGE" }) do
+    check(ns.Content.skins[class] == nil, class .. ": keeps the 2D tower")
+  end
+end)
+
+test("skin: the Druid's form picks the model: Cat, Bear while it lasts, Cat again; Moonkin and Tree", function()
+  local bns, c = skinned()
+  local w = run("DRUID")
+  render(bns, w, 2)
+  eq(#scenes(c), 0, "no form, no model: no scene made")
+  check(not bns.Skin.shown(), "the square while no form is owned")
+  T.own(w, CAT)
+  step(w)
+  render(bns, w, 2)
+  local display, shown = showing(bns, c)
+  eq(display, 892, "Cat Form")
+  check(shown, "the model shows")
+  Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 2281, "Bear Form while the buff is up")
+  check(bns.Skin.shown(), "and shows")
+  local guard = 0
+  while Buff.left(w, w.spec.buffIndex[BEAR_BUFF]) > 0 do
+    guard = guard + 1
+    check(guard < 200, "the Bear buff ends")
+    step(w)
+    render(bns, w)
+  end
+  render(bns, w)
+  eq(showing(bns, c), 892, "Cat Form again once Bear ends")
+  check(bns.Skin.shown(), "and shows")
+  eq(#theScene(c).actors, 1, "one actor, reused")
+
+  for card, want in pairs({ [MOONKIN] = 15374, [TREE] = 864 }) do
+    local b2, c2 = skinned()
+    local w2 = run("DRUID")
+    T.own(w2, card)
+    step(w2)
+    render(b2, w2)
+    eq(showing(b2, c2), want, "card " .. card)
+  end
+end)
+
+test("skin: a Tauren Druid gets the Tauren Cat and Bear", function()
+  local bns, c = skinned()
+  c.race = "Tauren"
+  c.boxes[8571], c.boxes[2289] = c.boxes[892], c.boxes[2281]
+  local w = run("DRUID")
+  T.own(w, CAT)
+  step(w)
+  render(bns, w, 2)
+  local display, shown = showing(bns, c)
+  eq(display, 8571, "the Tauren Cat")
+  check(shown, "shows")
+  Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 2289, "the Tauren Bear")
+end)
+
+test("skin: the Warrior's banner follows the player's faction, Alliance without one", function()
+  for _, case in ipairs({ { "Horde", 14542 }, { "Alliance", 14541 }, { false, 14541 } }) do
+    local bns, c = skinned()
+    c.faction = case[1] or nil
+    render(bns, run("WARRIOR"))
+    eq(showing(bns, c), case[2], tostring(case[1]))
+  end
+end)
+
+test("skin: the camera holds the box's sphere: the Earth totem at d 5.22, from (-4.90, 0, 1.79)", function()
+  local bns = skinned()
+  local Model = bns.Model
+  local box = { -0.89700078964, -0.85283696651, -0.23764196038, 0.92208856344, 0.96625226736, 1.46582758427 }
+  local x, y, z, d = Model.camera(box, 1, 0.35)
+  eq(("%.2f %.2f %.2f %.2f"):format(d, x, y, z), "5.22 -4.90 0.00 1.79", "d and the camera")
+  local _, _, _, d2 = Model.camera(box, 0.5, 0.35)
+  eq(("%.2f"):format(d2), "2.61", "half the zoom, half the distance")
+end)
+
+test("skin: a box of six numbers and one of two vectors frame alike", function()
+  local placed = {}
+  for _, form in ipairs({ "numbers", "vectors", "fields" }) do
+    local bns, c = skinned()
+    c.boxForm = form
+    render(bns, run("SHAMAN"), 2)
+    eq(showing(bns, c), 4588, form .. ": the Earth totem")
+    check(bns.Skin.shown(), form .. ": shows")
+    local scene, actor = theScene(c)
+    local pos = scene.last.SetCameraPosition
+    placed[#placed + 1] = ("%.4f %.4f %.4f"):format(pos[1], pos[2], pos[3])
+    eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraOrientationByYawPitchRoll)), "0.0000 0.3500 0.0000",
+      form .. ": looking down")
+    eq(scene.last.SetCameraFieldOfView[1], 0.6, form .. ": the field of view")
+    eq(scene.last.SetCameraNearClip[1], 0.1, form .. ": the near clip")
+    eq(scene.last.SetCameraFarClip[1], 500, form .. ": the far clip")
+    eq(scene.last.SetLightType[1], 0, form .. ": a directional light")
+    eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetLightDirection)), "0.9394 0.0000 -0.3429",
+      form .. ": along the camera's view")
+    eq(table.concat(scene.last.SetLightAmbientColor, ","), "0.7,0.7,0.7", form .. ": ambient")
+    eq(table.concat(scene.last.SetLightDiffuseColor, ","), "0.8,0.8,0.8", form .. ": diffuse")
+    eq(tostring(actor.last.SetUseCenterForOrigin[1]) .. tostring(actor.last.SetUseCenterForOrigin[3]), "truetrue",
+      form .. ": centred")
+    eq(("%.4f"):format(actor.last.SetYaw[1]), ("%.4f"):format(math.pi - 0.5), form .. ": turned to the camera")
+  end
+  eq(placed[1], "-4.9039 0.0000 1.7901", "the camera of six numbers")
+  eq(placed[2], placed[1], "two vectors with GetXYZ")
+  eq(placed[3], placed[1], "two vectors with fields")
+end)
+
+test("skin: the scene sits between the board and its canvas, never takes the mouse, and stands on the tower", function()
+  local bns, c = skinned()
+  local w = run("SHAMAN")
+  render(bns, w, 2)
+  local scene = theScene(c)
+  local board = bns.Board.frame
+  local canvas = board.children[2]
+  check(canvas and canvas.kind == "Frame", "the canvas")
+  eq(scene.parent, board, "a child of the board")
+  eq(scene:GetFrameLevel(), board:GetFrameLevel() + 1, "the scene above the board")
+  eq(canvas:GetFrameLevel(), board:GetFrameLevel() + 2, "the canvas above the scene")
+  check(scene.mouse == nil, "the scene never takes the mouse")
+  local scale = 500 / (2 * w.arenaHalf)
+  eq(scene.w, 28 * 256 * scale, "28 arena units wide")
+  eq(scene.h, 28 * 256 * scale, "and high")
+  local point, rel, relPoint, x, y = scene:GetPoint(1)
+  check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
+  eq(x, w.ent.x[w.towerSlot] * scale, "on the tower")
+  eq(y, (w.ent.y[w.towerSlot] + 4 * 256) * scale, "raised 4 units")
+  local sizes = 0
+  local setSize = scene.SetSize
+  scene.SetSize = function(...) sizes = sizes + 1 return setSize(...) end
+  render(bns, w, 5)
+  eq(sizes, 0, "not re-anchored while the scale holds")
+  board:SetSize(400, 400)
+  render(bns, w, 5)
+  eq(sizes, 1, "re-anchored once on a new scale")
+  eq(scene.w, 28 * 256 * 400 / (2 * w.arenaHalf), "to the new scale")
+end)
+
+test("skin: 300 steady renders make no model, camera, light or widget call", function()
+  for _, class in ipairs({ "SHAMAN", "DRUID" }) do
+    local bns, c = skinned()
+    local w = run(class)
+    if class == "DRUID" then
+      T.own(w, CAT)
+      step(w)
+    end
+    render(bns, w, 2)
+    check(bns.Skin.shown(), class .. ": shows")
+    local scene = theScene(c)
+    local widget = 0
+    for _, name in ipairs({ "SetAlpha", "SetPoint", "SetSize", "Show", "Hide", "SetFrameLevel" }) do
+      local fn = scene[name]
+      scene[name] = function(...) widget = widget + 1 return fn(...) end
+    end
+    c.modelCalls = 0
+    for i = 1, 300 do
+      if i % 10 == 0 and class == "SHAMAN" then step(w) end
+      render(bns, w)
+    end
+    eq(c.modelCalls, 0, class .. ": model calls")
+    eq(widget, 0, class .. ": scene widget calls")
+    check(bns.Skin.shown(), class .. ": still shows")
+  end
+end)
+
+test("skin: the model follows the tower's alpha and the run's pause, one call per change", function()
+  local alpha, paused = 1, false
+  local tower = fakeModule({ alpha = function() return alpha end })
+  local driver = { isPaused = function() return paused end }
+  local bns, c = skinned(nil, { Tower = tower, Driver = driver })
+  local w = run("SHAMAN")
+  render(bns, w, 2)
+  local scene = theScene(c)
+  eq(scene.alpha, 1, "opaque")
+  eq(tostring(scene.last.SetPaused[1]) .. " " .. tostring(scene.last.SetPaused[2]), "false false", "running")
+  local log = #scene.log
+  alpha = 0.5
+  render(bns, w, 3)
+  eq(scene.alpha, 0.5, "half transparent with the tower")
+  paused = true
+  render(bns, w, 3)
+  eq(tostring(scene.last.SetPaused[1]) .. " " .. tostring(scene.last.SetPaused[2]), "true false",
+    "paused, the game's pause untouched")
+  eq(#scene.log, log + 1, "one model call for the pause")
+  paused = false
+  render(bns, w)
+  eq(scene.last.SetPaused[1], false, "resumed")
+end)
+
+-- The tower's texture on bns's board: the visible single-anchored
+-- texture at the tower's position.
+local function squareShown(bns, c, w)
+  local tex
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.kkId == w.ent.id[w.towerSlot] then tex = r end
+  end
+  return tex ~= nil and tex:IsVisible()
+end
+
+test("skin: the tower's square leaves the board while the model shows, and a reset into another class swaps it", function()
+  local bns, c = skinned()
+  local w = run("SHAMAN")
+  render(bns, w)
+  local drawn = c.drawn(bns.Board.frame)
+  check(squareShown(bns, c, w), "the square while the model loads")
+  render(bns, w, 2)
+  check(bns.Skin.shown(), "the model shows")
+  eq(c.drawn(bns.Board.frame), drawn - 1, "the square left out")
+  check(not squareShown(bns, c, w), "the tower's square hidden")
+  local scene, actor = theScene(c)
+
+  bns.Board.reset()
+  check(not bns.Skin.shown() and not scene:IsShown(), "nothing after a reset")
+  local w2 = run("PALADIN")
+  render(bns, w2, 3)
+  eq(showing(bns, c), 14584, "the Paladin's Charger")
+  check(bns.Skin.shown() and scene:IsShown(), "shows")
+  check(theScene(c).actors[1] == actor and #scene.actors == 1, "the same scene and actor")
+  check(not squareShown(bns, c, w2), "the Paladin's square left out")
+
+  bns.Board.reset()
+  local w3 = run("MAGE")
+  render(bns, w3, 3)
+  check(not bns.Skin.shown() and not scene:IsShown(), "no model for the Mage")
+  check(squareShown(bns, c, w3), "the Mage's square")
+
+  -- The same display after a reset shows again with no new load.
+  bns.Board.reset()
+  local w4 = run("PALADIN", 5)
+  c.modelCalls = 0
+  render(bns, w4, 3)
+  check(bns.Skin.shown(), "the Charger again")
+  eq(c.modelCalls, 0, "no model call: the actor kept its model")
+end)
+
+-- Plays a Shaman's first renders on c and returns whether the skin
+-- shows and the square does.
+local function fallback(bns, c, renders)
+  local w = run("SHAMAN")
+  for _ = 1, renders or 3 do
+    c.time = c.time + 0.1
+    render(bns, w)
+  end
+  return bns.Skin.shown(), squareShown(bns, c, w), w
+end
+
+test("skin: a client with no ModelScene keeps the square, warns once and never asks again", function()
+  local bns, c = skinned({ noModelScene = true })
+  local shown, square = fallback(bns, c)
+  check(not shown and square, "the square")
+  eq(#scenes(c), 0, "no scene")
+  local printed = c.takePrinted()
+  eq(#printed, 1, "one warning")
+  check(printed[1]:find("ModelScene is missing on this client; models is disabled.", 1, true), printed[1])
+  bns.Board.reset()
+  local w = run("PALADIN")
+  render(bns, w, 3)
+  check(not bns.Skin.shown() and squareShown(bns, c, w), "the square for the next class")
+  eq(#c.takePrinted(), 0, "no second warning")
+end)
+
+test("skin: a failed load, a load past 2 s and a missing or flat box each keep the square", function()
+  local cases = {
+    { "a failed load", function(c) c.badDisplays[4588] = true end },
+    { "a load that never ends", function(c) c.loadFrames = math.huge end, 30 },
+    { "no box", function(c) c.boxes[4588] = false end },
+    { "a box with no volume", function(c) c.boxes[4588] = { 0, 0, 0, 0, 0, 0 } end },
+    { "a box flat on its height", function(c) c.boxes[4588] = { -1, -1, 1, 1, 1, 1 } end },
+    { "a box with a hole", function(c) c.boxes[4588] = { -1, -1, 0, 1, 0 / 0, 1 } end },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local bns, c = skinned()
+    case[2](c)
+    local shown, square = fallback(bns, c, case[3])
+    check(not shown, what .. ": no model")
+    check(square, what .. ": the square")
+    local scene = theScene(c)
+    check(not scene:IsShown(), what .. ": the scene hidden")
+    local log = #scene.log
+    fallback(bns, c, 5)
+    eq(#scene.log - log, 0, what .. ": no retry without a change")
+  end
+end)
+
+test("skin: a load that has not finished in 2 s gives up, counting only while renders run", function()
+  local bns, c = skinned()
+  c.loadFrames = math.huge
+  local w = run("SHAMAN")
+  render(bns, w)
+  local scene = theScene(c)
+  check(scene:IsShown() and scene.alpha == 0, "the scene loads unseen")
+  check(not bns.Skin.shown() and squareShown(bns, c, w), "the square meanwhile")
+  c.time = c.time + 60
+  render(bns, w)
+  check(scene:IsShown(), "a long gap counts as one short poll")
+  for _ = 1, 6 do
+    c.time = c.time + 0.25
+    render(bns, w)
+  end
+  check(scene:IsShown(), "under 2 s of renders: still waiting")
+  c.time = c.time + 0.25
+  render(bns, w)
+  check(not scene:IsShown() and not bns.Skin.shown(), "given up at 2 s")
+  check(squareShown(bns, c, w), "the square stays")
+end)
+
+test("skin: a failed Cat leaves the square, and the next form retries", function()
+  local bns, c = skinned()
+  c.badDisplays[892] = true
+  local w = run("DRUID")
+  T.own(w, CAT)
+  step(w)
+  render(bns, w, 3)
+  check(not bns.Skin.shown() and squareShown(bns, c, w), "the square for a failed Cat")
+  Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+  step(w)
+  render(bns, w, 3)
+  eq(showing(bns, c), 2281, "Bear")
+  check(bns.Skin.shown() and not squareShown(bns, c, w), "the Bear's model")
+end)
+
+test("skin: the model code never uses a PlayerModel or SetModelAlpha", function()
+  for _, rel in ipairs({ "UI/Skin.lua", "Compat/Model.lua" }) do
+    local src = T.readFile(T.root .. "/KeystoneKeep/" .. rel)
+    check(not src:find("PlayerModel", 1, true), rel .. ": no PlayerModel")
+    check(not src:find("SetModelAlpha", 1, true), rel .. ": no SetModelAlpha")
+  end
+end)
+
+test("skin: in the whole addon the model shows under the overlay, pauses with the run and leaves with an abandon", function()
+  local c = T.client()
+  local ans = c.start()
+  local L, Panels = ans.L, ans.Panels
+  c.slash("/kk")
+  c.slash("/kk class shaman")
+  c.click(Panels.frames.setup.start)
+  for _ = 1, 10 do c.frame(0.05) end
+  check(ans.Skin.shown(), "the Earth totem shows")
+  local scene = theScene(c)
+  eq(scene.actors[1].display, 4588, "the Shaman's display")
+  local board = ans.Board.frame
+  local overlay
+  for _, f in ipairs(c.frames) do
+    if f.kind == "Frame" and f.mouse and f:GetFrameLevel() == board:GetFrameLevel() + 10 then overlay = f end
+  end
+  check(overlay, "the window's overlay")
+  check(scene:GetFrameLevel() < overlay:GetFrameLevel(), "the overlay above the scene")
+  eq(scene.last.SetPaused[1], false, "animating while the run goes on")
+  c.click(c.button(L.PAUSE))
+  c.frame(0.05)
+  eq(scene.last.SetPaused[1], true, "paused with the run")
+  c.click(c.button(L.RESUME))
+  c.frame(0.05)
+  eq(scene.last.SetPaused[1], false, "resumed with the run")
+  c.click(c.button(L.PAUSE))
+  c.click(c.button(L.ABANDON))
+  c.click(c.button(L.ABANDON))
+  check(ans.Driver.getWorld() == nil, "the run abandoned")
+  check(not ans.Skin.shown() and not scene:IsShown(), "no model after an abandon")
+  for _, msg in ipairs(c.takePrinted()) do
+    check(not msg:find("ModelScene", 1, true) and not msg:find("Unit", 1, true), msg)
+  end
+end)

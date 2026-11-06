@@ -26,6 +26,8 @@ local REQUIREMENTS = {
 	{ feature = "errorstack", path = "debugstack" },
 	{ feature = "tooltip", path = "GameTooltip" },
 	{ feature = "cursor", path = "GetCursorPosition" },
+	{ feature = "faction", path = "UnitFactionGroup" },
+	{ feature = "race", path = "UnitRace" },
 }
 
 local features = {}
@@ -212,6 +214,28 @@ function Api.cursor(frame)
 		return nil
 	end
 	return x / scale, y / scale
+end
+
+-- The player's faction, "Alliance" or "Horde", or nil.
+function Api.playerFaction()
+	local fn = Client.getFunction("UnitFactionGroup")
+	if not fn then
+		return nil
+	end
+	local ok, faction = pcall(fn, "player")
+	faction = ok and Client.unsecret(faction) or nil
+	return type(faction) == "string" and faction or nil
+end
+
+-- The player's race as its file name, such as "Tauren", or nil.
+function Api.playerRace()
+	local fn = Client.getFunction("UnitRace")
+	if not fn then
+		return nil
+	end
+	local ok, _, race = pcall(fn, "player")
+	race = ok and Client.unsecret(race) or nil
+	return type(race) == "string" and race or nil
 end
 
 -- lines: { text, r, g, b } each, wrapped to the tooltip's width.

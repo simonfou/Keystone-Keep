@@ -12,6 +12,16 @@
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
 -- c.calls[name] counts the calls of the widget methods that cost the most
 -- per frame (COUNTED), on every region; c.resetCalls() zeroes them.
+--
+-- A ModelScene (none with opts.noModelScene: CreateFrame raises) logs
+-- every model call it and its actors take in log, as { method, args... },
+-- and keeps the last arguments of each in last; c.modelCalls counts them
+-- all. An actor's SetModelByCreatureDisplayID fails for the displays in
+-- c.badDisplays; IsLoaded answers false to the first c.loadFrames polls
+-- after it; GetActiveBoundingBox answers the display's box in c.boxes,
+-- as six numbers or, with c.boxForm "vectors" or "fields", as two
+-- vectors with GetXYZ or with x, y and z only. UnitFactionGroup and
+-- UnitRace answer c.faction and c.race.
 
 local T = ...
 local Loader = T.Loader
@@ -40,6 +50,20 @@ local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTextur
   "SetTexture", "SetText", "Show", "Hide" }
 
 local function noop() end
+
+-- GeoBox of the CreatureModelData rows of these creature displays,
+-- build 70790.
+local BOXES = {
+  [4588] = { -0.89700078964, -0.85283696651, -0.23764196038, 0.92208856344, 0.96625226736, 1.46582758427 },
+  [14584] = { -1.95296704769, -0.57557100058, -0.02153299935, 2.40619802475, 0.50916802883, 2.8306388855 },
+  [16031] = { -3.35885167122, -7.21631193161, -0.22996124625, 1.16163158417, 7.16737365723, 6.7306933403 },
+  [892] = { -2.71795201302, -0.86242687702, -0.04487223923, 1.05086278915, 0.58074557781, 1.47118353844 },
+  [2281] = { -1.77626669407, -1.05972504616, -0.02234483883, 1.68342399597, 0.97693866491, 1.89316964149 },
+}
+local SCENE_METHODS = { "SetCameraPosition", "SetCameraOrientationByYawPitchRoll", "SetCameraFieldOfView",
+  "SetCameraNearClip", "SetCameraFarClip", "SetLightVisible", "SetLightType", "SetLightDirection",
+  "SetLightAmbientColor", "SetLightDiffuseColor", "SetPaused" }
+local ACTOR_METHODS = { "SetUseCenterForOrigin", "SetPosition", "SetYaw" }
 
 function Client.new(opts)
   opts = opts or {}
@@ -305,11 +329,64 @@ function Client.new(opts)
     end
   end
 
+  -- Model scenes and their actors.
+  c.badDisplays, c.loadFrames, c.boxForm, c.modelCalls = {}, 1, "numbers", 0
+  c.boxes = setmetatable({}, { __index = BOXES })
+  c.faction, c.race = "Alliance", "Human"
+  local ModelScene = setmetatable({}, { __index = Frame })
+  ModelScene.__index = ModelScene
+  local Actor = {}
+  Actor.__index = Actor
+
+  local function logCall(obj, name, ...)
+    obj.log[#obj.log + 1] = { name, ... }
+    obj.last[name] = { ... }
+    c.modelCalls = c.modelCalls + 1
+  end
+  for _, name in ipairs(SCENE_METHODS) do
+    ModelScene[name] = function(self, ...) logCall(self, name, ...) end
+  end
+  for _, name in ipairs(ACTOR_METHODS) do
+    Actor[name] = function(self, ...) logCall(self, name, ...) end
+  end
+  function ModelScene:CreateActor()
+    logCall(self, "CreateActor")
+    local a = setmetatable({ scene = self, log = self.log, last = {}, polls = 0 }, Actor)
+    self.actors[#self.actors + 1] = a
+    return a
+  end
+  function Actor:SetModelByCreatureDisplayID(display)
+    logCall(self, "SetModelByCreatureDisplayID", display)
+    self.display, self.polls = display, 0
+    self.ok = not c.badDisplays[display]
+    return self.ok
+  end
+  function Actor:IsLoaded()
+    logCall(self, "IsLoaded")
+    self.polls = self.polls + 1
+    return self.ok == true and self.polls > c.loadFrames
+  end
+  local function vector(x, y, z)
+    if c.boxForm == "fields" then return { x = x, y = y, z = z } end
+    return { x = x, y = y, z = z, GetXYZ = function(v) return v.x, v.y, v.z end }
+  end
+  function Actor:GetActiveBoundingBox()
+    logCall(self, "GetActiveBoundingBox")
+    local b = self.ok and c.boxes[self.display]
+    if not b then return nil end
+    if c.boxForm == "numbers" then return b[1], b[2], b[3], b[4], b[5], b[6] end
+    return vector(b[1], b[2], b[3]), vector(b[4], b[5], b[6])
+  end
+
   local function createFrame(kind, name, parent, template)
-    if kind ~= "Frame" and kind ~= "Button" then error("CreateFrame: unexpected type " .. tostring(kind), 2) end
+    if kind == "ModelScene" and opts.noModelScene then error("CreateFrame: unknown frame type ModelScene", 2) end
+    if kind ~= "Frame" and kind ~= "Button" and kind ~= "ModelScene" then
+      error("CreateFrame: unexpected type " .. tostring(kind), 2)
+    end
     if template and not TEMPLATES[template] then error("CreateFrame: unknown template " .. tostring(template), 2) end
     if parent == nil then parent = c.UIParent end
-    local f = region(kind, parent, kind == "Button" and Button or Frame)
+    local f = region(kind, parent, kind == "Button" and Button or kind == "ModelScene" and ModelScene or Frame)
+    if kind == "ModelScene" then f.log, f.last, f.actors = {}, {}, {} end
     f.scripts, f.events, f.enabled, f.template = {}, {}, true, template
     c.frames[#c.frames + 1] = f
     c.created.frames = c.created.frames + 1
@@ -351,6 +428,8 @@ function Client.new(opts)
   env.debugprofilestop = function() return c.time * 1000 end
   env.debugstack = function() return "stack" end
   env.GetCursorPosition = function() return c.cursorX, c.cursorY end
+  env.UnitFactionGroup = function() return c.faction, c.faction end
+  env.UnitRace = function() return c.race, c.race end
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
   env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "test" or nil end }
   env.print = function(msg) c.printed[#c.printed + 1] = msg end
