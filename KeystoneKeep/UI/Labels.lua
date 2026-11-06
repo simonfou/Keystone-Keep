@@ -6,7 +6,8 @@ local addonName, ns = ...
 --
 -- An ability is named after what puts it on the tower: a card (its card
 -- name and icon), a tree node (the node's name and its icon) or the
--- placeable. The base attack gets no row. The shot, area and interrupt
+-- placeable. The base attack and what fires in its place get no row, nor
+-- does a tower ability that no card lists. The shot, area and interrupt
 -- events name the ability; a buff ability pushes its shot before the buff
 -- starts, so buff events need no row of their own, and they carry no
 -- source to tell the tower's buffs from those a trigger starts.
@@ -96,28 +97,20 @@ function Labels.onEvent(kind, a, b, x, y, v)
 	end
 end
 
--- Names ability index a (and nothing that already has a name) after key
--- and icon.
+-- Names ability index a (and nothing that already has a name, or that
+-- gets no row) after key and icon.
 local function claim(spec, a, key, icon)
 	if a and a > 0 then
 		local id = spec.abilities[a].id
-		if not keyOf[id] then
+		if keyOf[id] == nil then
 			keyOf[id], iconOf[id] = key, icon
 		end
 	end
 end
 
-local function claimTriggers(spec, list, n, key, icon)
-	for k = 1, n or 0 do
-		local tr = spec.triggers[list[k]]
-		if tr then
-			claim(spec, tr.ability, key, icon)
-		end
-	end
-end
-
--- A card's abilities and triggers, and its ward's abilities, burst and
--- triggers.
+-- A card's abilities, and its ward's abilities and burst. A trigger fires
+-- only an ability that a list puts on the tower or a ward, so the lists
+-- name all that triggers fire.
 local function claimCard(spec, card, key, icon)
 	for k = 1, card.abilityN or 0 do
 		claim(spec, card.abilities[k], key, icon)
@@ -128,46 +121,48 @@ local function claimCard(spec, card, key, icon)
 			claim(spec, w.abilities[k], key, icon)
 		end
 		claim(spec, w.burst, key, icon)
-		claimTriggers(spec, w.triggers, w.triggerN, key, icon)
 	end
-	claimTriggers(spec, card.triggers, card.triggerN, key, icon)
 end
 
+-- The names, first claim wins. The base attack and what fires in its
+-- place get no row. The ultimates come first, so that no card that also
+-- lists one takes its name. A tower ability that no card lists has no
+-- name of its own, and no row.
 local function build(spec, class)
 	builtFor, builtClass = spec, class
 	for id in pairs(keyOf) do
 		keyOf[id], iconOf[id] = nil, nil
 	end
-	local cards = spec.cards
-	if not cards or not spec.abilities then
+	local cards, abilities = spec.cards, spec.abilities
+	if not cards or not abilities then
 		return
 	end
-	local kit
+	local tower = spec.tower
+	if tower and (tower.abilityN or 0) > 0 then
+		local a = tower.abilities[1]
+		while a and a > 0 and keyOf[abilities[a].id] == nil do
+			keyOf[abilities[a].id] = false
+			a = abilities[a].orElse
+		end
+	end
+	local nodes = spec.nodes
+	for i = 1, spec.nodeN or 0 do
+		local node = nodes[i]
+		local card = cards[node.card]
+		claim(spec, node.ultimate, "NODE_" .. tostring(class) .. "_" .. node.id, card and card.icon)
+	end
 	for c = 1, spec.cardN or 0 do
 		local card = cards[c]
 		if (card.treeNode or 0) == 0 and card.id > 0 then
 			claimCard(spec, card, "CARD_" .. card.id, card.icon)
-			if card.kit == 1 and (not kit or (kit.ward > 0 and card.ward == 0)) then
-				kit = card
-			end
 		end
-	end
-	local tower = spec.tower
-	if kit and tower then
-		local key = "CARD_" .. kit.id
-		for k = 1, tower.abilityN or 0 do
-			claim(spec, tower.abilities[k], key, kit.icon)
-		end
-		claimTriggers(spec, tower.triggers, tower.triggerN, key, kit.icon)
 	end
 	for i = 1, spec.nodeN or 0 do
-		local node = spec.nodes[i]
+		local node = nodes[i]
 		local card = cards[node.card]
 		local icon = card and card.icon
-		local key = "NODE_" .. tostring(class) .. "_" .. node.id
-		claim(spec, node.ultimate, key, icon)
 		if card then
-			claimCard(spec, card, key, icon)
+			claimCard(spec, card, "NODE_" .. tostring(class) .. "_" .. node.id, icon)
 		end
 		if node.placeable > 0 and tower then
 			claim(spec, tower.placeable, "PLACE_" .. tostring(class), icon)
@@ -175,7 +170,7 @@ local function build(spec, class)
 	end
 	-- What fires in an ability's place, or when a buff it starts ends,
 	-- is named after it.
-	local abilities, buffs = spec.abilities, spec.buffs
+	local buffs = spec.buffs
 	for _ = 1, 2 do
 		for a = 1, spec.abilityN or 0 do
 			local as = abilities[a]
@@ -188,9 +183,10 @@ local function build(spec, class)
 			end
 		end
 	end
-	if tower and (tower.abilityN or 0) > 0 then
-		local base = abilities[tower.abilities[1]].id
-		keyOf[base], iconOf[base] = nil, nil
+	for id, key in pairs(keyOf) do
+		if not key then
+			keyOf[id] = nil
+		end
 	end
 end
 

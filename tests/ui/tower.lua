@@ -153,6 +153,9 @@ end)
 test("tower: the Druid's badge shows its form, Bear over it while Bear Form lasts, also restored", function()
   local Board, c = towerOn()
   local w = newRun("DRUID")
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), nil, "no badge without a form card")
   T.own(w, 768)
   Sim.step(w)
   Board.render(w, 1)
@@ -174,6 +177,18 @@ test("tower: the Druid's badge shows its form, Bear over it while Bear Form last
   Board.reset()
   Board.render(w, 1)
   eq(badgeIcon(c, Board), 132115, "Cat Form again")
+end)
+
+test("tower: the Priest's badge shows Shadowform only once its card is owned", function()
+  local Board, c = towerOn()
+  local w = newRun("PRIEST")
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), nil, "no badge without Shadowform")
+  T.own(w, 15473)
+  Sim.step(w)
+  Board.render(w, 1)
+  eq(badgeIcon(c, Board), 136200, "Shadowform")
 end)
 
 test("tower: the Rogue's tower is half transparent with the Stealth badge while Stealth holds", function()
@@ -244,7 +259,7 @@ test("tower: each ultimate's ring shows under the tower while its buff runs, and
       check(math.abs(rw - 1.6 * tw) < 1e-6, class .. ": 1.6 times the tower")
       check(math.abs(rl + rw / 2 - (tl + tw / 2)) < 1e-6 and math.abs(rb + rw / 2 - (tb + tw / 2)) < 1e-6,
         class .. ": centred on the tower")
-      local last = ring.alpha
+      local len, low = buffLeft(w, e.buff), 0.5
       while buffLeft(w, e.buff) > 0 and w.status == "running" do
         Sim.step(w)
         Sim.drainEvents(w, function() end)
@@ -252,15 +267,37 @@ test("tower: each ultimate's ring shows under the tower while its buff runs, and
         local left = buffLeft(w, e.buff)
         eq(ring:IsVisible(), left > 0, class .. ": shown exactly while the buff runs")
         if left > 0 then
-          check(ring.alpha <= last + 1e-9, class .. ": fading")
-          last = ring.alpha
+          if left > len then len = left end
+          check(math.abs(ring.alpha - 0.5 * left / len) < 1e-9, class .. ": 0.5 times the share of the buff left")
+          if ring.alpha < low then low = ring.alpha end
         end
       end
       eq(buffLeft(w, e.buff), 0, class .. ": the buff ran out")
+      check(low < 0.1, class .. ": faded near the end")
     end
   end
   eq(fired, 11, "the ultimates with a ring")
 end, nil, 2)
+
+test("tower: a refreshed ultimate's ring is back at full strength, never above it", function()
+  local Board, c = towerOn()
+  local w = newRun("WARRIOR", owning("WARRIOR", ultNode("WARRIOR", 1452)))
+  start(w)
+  check(stepUntil(w, function() return w.enemyCount > 0 end), "an enemy comes")
+  Sim.queueInput(w, "ult")
+  check(stepUntil(w, function() return buffLeft(w, 1452) > 0 end, 5), "the ultimate runs")
+  Board.render(w, 1)
+  local ring = parts(c, Board).ring
+  for _ = 1, 40 do Sim.step(w) end
+  Board.render(w, 1)
+  check(ring.alpha < 0.5, "fading")
+  Sim.Buff.apply(w, w.spec.buffIndex[1452])
+  Board.render(w, 1)
+  eq(ring.alpha, 0.5, "full strength after the refresh")
+  Sim.step(w)
+  Board.render(w, 1)
+  check(ring.alpha < 0.5, "fading from the refreshed length")
+end)
 
 test("tower: counters show as pips under the tower, a row only while its counter is above 0", function()
   local function pips(class, values)
@@ -273,10 +310,30 @@ test("tower: counters show as pips under the tower, a row only while its counter
   end
   eq(pips("ROGUE", { [4501] = 3 }), "xxxoo", "Rogue: 3 combo points")
   eq(pips("WARRIOR", { [1501] = 60 }), "xxoo", "Warrior: 60 Rage")
+  eq(pips("WARRIOR", { [1501] = 70 }), "xxoo", "Warrior: 70 Rage, a third pip not yet whole")
   eq(pips("WARRIOR", { [1501] = 100 }), "xxxx", "Warrior: full Rage")
   eq(pips("WARLOCK", { [8501] = 30 }), "xxxoo", "Warlock: 3 shards")
   eq(pips("PALADIN", { [2500] = 0, [2501] = 0, [2502] = 500 }), "", "a store shows none")
-  eq(pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 }), "xxoo xxx", "rows stacked with no gap")
+  local druid, Db, dc = pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 })
+  eq(druid, "xxoo xxx", "rows stacked")
+  local ys, xs, side = {}, {}, nil
+  for _, t in ipairs(parts(dc, Db).pips) do
+    if t:IsVisible() then
+      local y = t.points[1].y
+      if not ys[y] then
+        ys[y] = true
+        ys[#ys + 1] = y
+      end
+      if #ys == 1 then xs[#xs + 1] = t.points[1].x end
+      side = select(3, dc.rect(t))
+    end
+  end
+  table.sort(ys, function(a, b) return a > b end)
+  table.sort(xs)
+  local pitch = xs[2] - xs[1]
+  eq(#ys, 2, "two rows")
+  check(math.abs(ys[1] + (pitch - side)) < 1e-6, "the first row one gap under the tower")
+  check(math.abs(ys[2] - (ys[1] - pitch)) < 1e-6, "the second right under the first, no gap for the hidden rows")
 
   local rows, Board, c, w = pips("PALADIN", { [2500] = 1, [2501] = 2 })
   eq(rows, "xoo xxoo", "Paladin: two rows")
@@ -315,6 +372,10 @@ test("tower: a steady frame with a state, a ring and pips makes no widget call",
   eq(c.calls.SetTexture + c.calls.SetColorTexture + c.calls.SetVertexColor + c.calls.SetAlpha, 0,
     "no texture call on a steady frame")
   eq(c.calls.SetPoint + c.calls.SetSize + c.calls.Show + c.calls.Hide, 0, "nor any anchor or visibility call")
+  Board.reset()
+  check(not p.ring:IsVisible(), "a reset hides the ring")
+  eq(pipRows(c, Board), "", "and the pips")
+  eq(badgeIcon(c, Board), nil, "and the badge")
 end)
 
 test("tower: a world without a spec or a tower shows no overlay", function()
