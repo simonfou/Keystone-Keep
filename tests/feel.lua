@@ -6,10 +6,11 @@
 --
 -- A measured run is Balance.play's own run. For its length, wrappers
 -- stand in for Sim.Effect.hurt (every hit, damage over time tick, reflect
--- and enemy attack that removes health) and Sim.Buff.absorb (what the
--- tower's shields soak); each calls the original with the same arguments
--- and returns what it returns, and both originals are back in place when
--- the run ends, by error too. Attribution reads the caller with debug:
+-- and enemy attack that removes health), Sim.Buff.absorb (what the
+-- tower's shields soak) and Sim.Effect.explode (a fuse enemy dying with
+-- its own attack); each calls the original with the same arguments and
+-- returns what it returns, and every original is back in place when the
+-- run ends, by error too. Attribution reads the caller with debug:
 -- an ability hit is Effect.lua's local hit (the ability of the row in
 -- cache.ctx), a tick is Status.lua's local runSlot (the status index in
 -- its local p), a reflect is Effect.damage called from Trigger.lua, an
@@ -22,7 +23,9 @@
 -- when its source is not an enemy: Armor applied, overkill left out. A
 -- death counts when such a call reports one. An enemy hurt by an enemy
 -- (itself included) counts apart, as enemy-side damage and deaths, in
--- no share; a death that no Effect.hurt call reports is not seen.
+-- no share; a death that no Effect.hurt call reports is not seen, but
+-- for a fuse's: an enemy that dies with its own attack (Effect.explode)
+-- counts apart, as a fuse death, in no share, since no hit killed it.
 --
 -- Distances are arena units from the tower's centre, rounded to 1/16
 -- unit (positions on a ray are floored sim units, so an archer stopped at
@@ -105,6 +108,8 @@ function Feel.newCell(class, picker, level)
     deathAll = zeros(), deathOrd = zeros(),
     -- enemies hurt by enemies: damage and deaths
     enemySide = 0, enemySideDeaths = 0,
+    -- enemies that died with their own attack (a fuse)
+    fuseDeaths = 0,
     -- per tick: enemies alive, enemies within RING (value -> ticks)
     alive = {}, ring = {},
     -- damage the tower takes (health removed and shield absorbed) by
@@ -160,7 +165,7 @@ local function wrappers(Sim)
   local HIT_FN = upvalue(Effect.strike, "hit")
   local RUNSLOT_FN = upvalue(Sim.Status.run, "runSlot")
   local RESOLVE_FN = upvalue(Sim.Enemy.act, "resolveCast")
-  local origHurt, origAbsorb = Effect.hurt, Buff.absorb
+  local origHurt, origAbsorb, origExplode = Effect.hurt, Buff.absorb, Effect.explode
 
   local function distOf(w, s)
     local ent, t = w.ent, w.towerSlot
@@ -272,9 +277,14 @@ local function wrappers(Sim)
     return left
   end
 
+  local function explode(w, s)
+    if cur and cur.w == w then cur.cell.fuseDeaths = cur.cell.fuseDeaths + 1 end
+    return origExplode(w, s)
+  end
+
   return function()
-    Effect.hurt, Buff.absorb = hurt, absorb
-    return function() Effect.hurt, Buff.absorb = origHurt, origAbsorb end
+    Effect.hurt, Buff.absorb, Effect.explode = hurt, absorb, explode
+    return function() Effect.hurt, Buff.absorb, Effect.explode = origHurt, origAbsorb, origExplode end
   end
 end
 
@@ -425,6 +435,7 @@ function Feel.stats(cell)
   s.meanWave = cell.runs > 0 and cell.waveSum / cell.runs or 0
   s.taken, s.absorbed = cell.taken, cell.absorbed
   s.enemySide, s.enemySideDeaths = cell.enemySide, cell.enemySideDeaths
+  s.fuseDeaths = cell.fuseDeaths
   s.takenCat = {}
   for _, k in ipairs({ "melee", "ranged", "bolt" }) do s.takenCat[k] = pct(cell.takenCat[k] or 0, cell.taken) end
   return s
@@ -482,6 +493,110 @@ function Feel.judge(s, gate)
     end
   end
   return out
+end
+
+-- A kind's name in a report: its name in Content.shared.kinds or
+-- Content.roster.kinds, lowercased; any other kind by its number and, on
+-- a boss or an elite of content's roster, that flag.
+function Feel.kindName(Sim, Content, k, content)
+  for _, kinds in ipairs({ Content.shared.kinds, Content.roster.kinds }) do
+    for name, v in pairs(kinds) do
+      if v == k then return name:lower() end
+    end
+  end
+  for _, e in ipairs(content.enemies) do
+    if e.kind == k then
+      local flags = e.flags or 0
+      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_BOSS) then return ("kind %d (boss)"):format(k) end
+      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_ELITE) then return ("kind %d (elite)"):format(k) end
+    end
+  end
+  return "kind " .. tostring(k)
+end
+
+local function pctText(a, b)
+  if b == 0 then return "-" end
+  return ("%.1f%%"):format(100 * a / b)
+end
+
+local function sortedBy(t, value)
+  local keys = {}
+  for k in pairs(t) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b)
+    local va, vb = value(t[a]), value(t[b])
+    if va ~= vb then return va > vb end
+    return tostring(a) < tostring(b)
+  end)
+  return keys
+end
+
+-- tools/feel.lua's report of a cell (that file lists its lines), Content
+-- being the namespace's: names, the class's family names; gate, the feel
+-- gate whose verdict it adds, or nil; ability and status, the names of
+-- the class's abilities and statuses by id (an id with none prints as its
+-- key); write takes each piece of text.
+function Feel.report(Sim, Content, cell, names, gate, ability, status, write)
+  local s = Feel.stats(cell)
+  local content = Content.sets[cell.class]
+  local runs = cell.runs
+  local w = write
+  local function kindOf(k) return Feel.kindName(Sim, Content, k, content) end
+  w(("\n%s %s%s, keystone %d, %d seeds: wins %.0f%%, mean wave %.1f [%s]\n"):format(cell.class, cell.picker,
+    names and Balance.familyOf(cell.picker, names) and (" (" .. names[Balance.familyOf(cell.picker, names)] .. ")")
+      or "", cell.level, runs, s.winRate, s.meanWave, table.concat(cell.results, " ")))
+  w(("  damage %.0f/run: ordinary enemies %.1f%% within %d, MELEE %.1f%% (+DoT %.1f%%); "
+    .. "all enemies %.1f%% within %d, MELEE %.1f%% (+DoT %.1f%%); MELEE damage within %d %.1f%%%s\n"):format(
+    s.damage / runs, s.nearDamage, Feel.RING, s.meleeOrd, s.meleeDotOrd, s.nearDamageAll, Feel.RING, s.melee,
+    s.meleeDot, Feel.RING, s.meleeNear, s.unattributed > 0 and (", unattributed %.1f%%"):format(s.unattributed) or ""))
+  local top = {}
+  for i, key in ipairs(sortedBy(cell.ab, function(a) return a.dmg end)) do
+    if i > 5 then break end
+    local a = cell.ab[key]
+    local nm = key == "reflect" and "reflect" or key == "unattributed" and "unattributed"
+      or (a.dot and status[a.id] or ability[a.id]) or key
+    local tags = {}
+    if a.melee then tags[#tags + 1] = "MELEE" end
+    if a.role ~= "tower" and a.role ~= "dot" then tags[#tags + 1] = a.role end
+    top[#top + 1] = ("%s%s %s"):format(nm, #tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "",
+      pctText(a.dmg, s.damage))
+  end
+  w("  top sources: " .. table.concat(top, "; ") .. "\n")
+  local function buckets(t)
+    local out = {}
+    for b = 1, 5 do out[b] = ("%s %.1f%%"):format(Feel.BUCKET_NAMES[b], t[b]) end
+    return table.concat(out, ", ")
+  end
+  w(("  deaths %.1f/run: all %s\n"):format(s.deaths / runs, buckets(s.deathAll)))
+  w(("    ordinary %s; %.1f%% within %d, %.1f%% beyond\n"):format(buckets(s.deathOrd), s.nearDeaths, Feel.RING,
+    s.farDeaths))
+  w(("  alive per tick: mean %.1f, median %d, p95 %d, max %d; ticks with %d+ within %d: %.1f%%\n"):format(
+    s.aliveMean, s.aliveMedian, s.aliveP95, s.aliveMax, Feel.CROWD, Feel.RING, s.crowdTicks))
+  local kinds = {}
+  for i, k in ipairs(sortedBy(cell.takenKind, function(v) return v end)) do
+    if i > 5 then break end
+    kinds[#kinds + 1] = ("%s %s"):format(kindOf(k), pctText(cell.takenKind[k], cell.taken))
+  end
+  w(("  damage taken %.0f/run (absorbed %s): melee %.1f%%, ranged %.1f%%, bolt %.1f%%; by kind %s\n"):format(
+    cell.taken / runs, pctText(cell.absorbed, cell.taken), s.takenCat.melee, s.takenCat.ranged, s.takenCat.bolt,
+    #kinds > 0 and table.concat(kinds, ", ") or "-"))
+  local killers = {}
+  for _, k in ipairs(sortedBy(cell.killers, function(v) return v end)) do
+    local kind, cat = k:match("^(%d+)/(.+)$")
+    killers[#killers + 1] = ("%s/%s x%d"):format(kind and kindOf(tonumber(kind)) or k, cat or "?",
+      cell.killers[k])
+  end
+  if #killers > 0 then w("  killing blows in lost runs: " .. table.concat(killers, ", ") .. "\n") end
+  if s.enemySide > 0 or s.enemySideDeaths > 0 then
+    w(("  enemies hurt by enemies: damage %.0f/run, deaths %.1f/run\n"):format(s.enemySide / runs,
+      s.enemySideDeaths / runs))
+  end
+  if s.fuseDeaths > 0 then
+    w(("  fuse deaths (died with their own attack, in no share above): %.1f/run\n"):format(s.fuseDeaths / runs))
+  end
+  if gate then
+    local missed = Feel.judge(s, gate)
+    w(("  feel gate (%s): %s\n"):format(gate.role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; "))))
+  end
 end
 
 -- One line of the numbers the gates read.

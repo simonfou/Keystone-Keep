@@ -1,0 +1,206 @@
+# Keystone Keep — enemies
+
+`Content/Roster.lua` registers `Content.roster`: the enemies of two
+families, the Scourge and the murlocs, and 20 waves whose alternatives a
+run's seed draws. `Content/Shared.lua` keeps the older shared roster
+(`Content.shared`, kinds 40-49) and its fixed waves. A class set runs on
+one of the two, its `enemies` and `waves` both from the same table (see
+[classes.md](classes.md#shared-content)). Field meanings are in
+[effects.md](effects.md#enemies-enemies): enemy casts, approach casts,
+packs, alternatives, death spawns and fuses.
+
+Units as everywhere: distances in arena units (the spawn ring at 100,
+the tower's radius 8), speeds in 1/256 unit per tick, times in ticks (20
+per second), scales in bp.
+
+## The contact rule
+
+- Every enemy of the roster has `range = 0`: it walks its ray to the
+  tower and stops in contact with it (its stop distance is the tower's
+  radius plus its own). None holds a stand-off range.
+- Ranged damage comes only from casts. A Bolt or Heal caster casts on
+  its way in once it stands within its `castFrom` (58, or 50 for the
+  banshee) and its cast cooldown is over, then walks on; at contact it
+  casts on its cooldown and attacks in between. A summoner casts
+  wherever it stands, from its spawn on.
+- Every approach cast starts within 58 of the tower. On every ray the
+  rounded position of a caster stopped at 58 measures inside 60, so a
+  range-60 interrupt reaches each approach cast; a melee-range
+  interrupt reaches the casts made at contact.
+- An enemy swings on the tick it reaches the tower, and every hit costs
+  at least 1 health after Armor. Damage taken grows with the number of
+  bodies that arrive, so swarm bodies deal little per hit on long
+  cooldowns (2 every 6 to 8 s).
+
+## Roles
+
+| Role | Enemies | What it asks of the tower |
+| --- | --- | --- |
+| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
+| Runner | Murloc Coastrunner | A reaction: it reaches the ring first, at twice a forager's speed |
+| Shooter | Murloc Hunter | A short spear bolt from 58, then melee |
+| Healer | Murloc Oracle | Kill order or an interrupt: it heals the most hurt within 30 |
+| Caster | Wailing Banshee | An interrupt: a 1.5 s bolt from 50 |
+| Sapper | Bloated Zombie | Reach: it dies with its first hit (`fuse`), a heavy one |
+| Bruiser, splitter | Stitched Horror | Armor cuts, then area damage: it dies into four rats |
+| Summoner | Skeletal Summoner | Kill order: it calls three skeletons every 10 s |
+| Lesser boss | five elites | A wave of its own on waves 5, 10 and 15 |
+| End boss | Ramstein the Gorger, Aku'mai | The last wave: the run is won when it dies |
+
+## The families
+
+The murlocs are fast, fragile and many: runners, spear throws and a
+healer. The Scourge is slow and armoured, with death mechanics: a split,
+a sapper, a summoner and a real caster. Walk is the time from the spawn
+ring to contact, casts aside. Health and damage are before the wave and
+keystone scales.
+
+### Murlocs (Humanoid)
+
+Melee is damage every so many ticks; a cast is its cast time, then its
+cooldown.
+
+| Kind | Key | Health, Armor | Speed (walk) | Melee | Cast |
+| --- | --- | --- | --- | --- | --- |
+| 50 | FORAGER | 20, 0 | 160 (7.2 s) | 2 every 160 | |
+| 51 | COASTRUNNER | 25, 0 | 320 (3.6 s) | 2 every 120 | |
+| 52 | HUNTER | 35, 0 | 160 (7.2 s) | 4 every 160 | Bolt 4 from 58: 0.5 s, then 5 s |
+| 53 | ORACLE | 50, 0 | 140 (8.2 s) | 4 every 160 | Heal 30 within 30, from 58: 1.5 s, then 5 s |
+
+### The Scourge (Undead; the rat a Beast)
+
+| Kind | Key | Health, Armor | Speed (walk) | Melee | Cast or death |
+| --- | --- | --- | --- | --- | --- |
+| 54 | RAT | 15, 0 | 176 (6.5 s) | 2 every 160 | |
+| 55 | SKELETON | 24, 25 | 128 (9.0 s) | 3 every 160 | |
+| 56 | ZOMBIE | 60, 0 | 96 (11.9 s) | 40, once | `fuse`: dies with its first attack |
+| 57 | HORROR | 160, 60 | 72 (15.6 s) | 12 every 80 | Dies into 4 rats |
+| 58 | BANSHEE | 70, 0 | 112 (10.2 s) | 4 every 160 | Bolt 8 from 50: 1.5 s, then 7 s |
+| 59 | SUMMONER | 90, 20 | 100 (11.4 s) | 4 every 160 | Summons 3 skeletons: 2 s, then 8 s |
+
+Undead carry the Undead and Unholy marks; Beasts and Humanoids carry no
+mark. Every caster carries the Caster mark.
+
+## Bosses
+
+The five lesser bosses carry the elite flag: stuns, roots and pulls work
+on them, and a freeze lasts half as long. The two end bosses carry the
+boss flag and the boss rules of [design.md](design.md): never stunned,
+frozen, rooted, pulled or knocked back, though each of these still
+interrupts a cast; a taunt holds one 3 s at most; slows are halved;
+screen-wide damage deals 25%.
+
+| Kind | Key | Tier, waves | Health, Armor | Speed (walk) | Melee | Mechanic |
+| --- | --- | --- | --- | --- | --- | --- |
+| 60 | MURKDEEP (Murkdeep) | elite, 5 and 15 | 520, 30 | 120 (9.4 s) | 12 every 30 | Summons 6 foragers at its spawn: 1.5 s, then 10 s |
+| 61 | MURKEYE (Old Murk-Eye) | elite, 5 | 450, 30 | 140 (8.0 s) | 10 every 30 | Bolt 30 from 58: 1 s, then 4 s; dies into 5 coastrunners |
+| 62 | RATTLEGORE (Rattlegore) | elite, 5 and 15 | 300, 100 | 70 (15.9 s) | 20 every 40 | Armor 100; dies into 6 skeletons |
+| 63 | SAREVESS (Lady Sarevess) | elite, 10 and 15 | 1000, 30 | 100 (11.3 s) | 8 every 30 | Bolt 30 from 58: 1.5 s, then 5 s |
+| 64 | RAS (Ras Frostwhisper) | elite, 10 | 1100, 50 | 80 (13.9 s) | 16 every 40 | Bolt 48 from 58: 2 s, then 10 s; the interrupt check |
+| 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
+| 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 30 from 58: 1.5 s, then 7 s |
+
+Every add (a summon or a death spawn) is a regular enemy that spawns
+nothing itself: no boss, no chain. The two end bosses hold about the
+same effective health (8160 and 8100 at scale 1).
+
+## How a run is drawn
+
+- Every wave lists alternatives: three, and four on wave 20. As a wave
+  starts, the first draw of its own spawn stream picks one with even
+  odds; the others never spawn. Each wave picks on its own, so a lesser
+  boss may come twice in a run (on 5 or 10, then on 15); met again, it
+  comes with the later wave's scale and a larger escort.
+- Waves 5, 10 and 15 open on a lesser boss, one per alternative; wave 10
+  holds Ras Frostwhisper in two of its three (a Scourge escort and a
+  murloc one). Wave 20 holds each end boss in two of its four
+  alternatives, so each comes in half the runs. Its bosses are the
+  picked alternative's: the run is won when that boss dies, whatever
+  stands.
+- The picks depend on the seed alone: a wave cleared early, or a build
+  that kills faster, picks the same and sends the same enemies on the
+  same rays. A run replays and restores bit for bit.
+
+## Wave shapes
+
+A wave is a few pack events, not a stream: each group spawns its
+`count` in packs of `pack` bodies on neighbouring rays (`arc` rays to
+either side), in rows of `rows`, every `every` ticks from `delay`. A
+boss opens its wave alone at tick 0.
+
+| Shape | Family | What it is |
+| --- | --- | --- |
+| Tide | murlocs | Forager packs every 3 s, a runner pack first |
+| Plague, Scramble | Scourge, mixed | Rat packs; Scramble adds runners |
+| Two shores, Flood, Pincer | both | Forager packs and rat packs from opposite sides (`turn = 128` on the rat group), the first two on the same tick; Pincer adds zombies and hunters |
+| Rush | murlocs | Runners in front, foragers behind |
+| Ossuary | Scourge | Rats with slow skeleton rows |
+| Volley, Spear wall | murlocs, mixed | Hunters behind a swarm (Spear wall: behind skeletons) |
+| Wall | Scourge | Horrors at tick 0, rats around them, banshees behind |
+| Rot, Burst | mixed | Sappers walking in a swarm (Rot: with a Horror) |
+| Shoal | murlocs | Hunters, runners and oracles in a forager tide |
+| Wail | mixed | Banshees behind skeleton rows: interrupt waves |
+| Oracle tide | murlocs | Oracles behind forager packs: kill order |
+| Graveyard | Scourge | One Horror, banshees, skeletons, rats |
+| Necropolis | Scourge | Summoners behind skeleton rows and rats |
+
+A turn pairs a pack with the pack spawned just before it in its wave,
+whatever its group. Two shores and the Floods hold foragers and rats
+alone, so every rat pack lands opposite a forager pack: the one on its
+own tick where the two groups share `every` (waves 3 and 17), the latest
+one before it where they do not (waves 1 and 11). Wave 16's Pincer
+shares `every` too, and all four of its rat packs land opposite a
+forager pack. The Pincers of waves 13 and 19 do not, and their zombie
+packs spawn in between: 3 of wave 13's 4 rat packs and 2 of wave 19's 5
+land opposite a forager pack, the others opposite a zombie pack.
+
+Roles enter one by one: hunters from wave 3, the Horror from 4, bosses
+from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
+
+| Wave | Scale | Alternatives (bodies) |
+| --- | --- | --- |
+| 1 | 10000 | Tide (52), Plague (62), Two shores (56) |
+| 2 | 10300 | Rush (48), Ossuary (50), Scramble (60) |
+| 3 | 10600 | Volley (50), Spear wall (58), Flood (64) |
+| 4 | 10900 | Wall (42), Rot (53), Shoal (54) |
+| 5 | 11200 | Murkdeep: Tide (69), Rattlegore: Ossuary (55), Old Murk-Eye: Rush (61) |
+| 6 | 11500 | Wail (42), Volley (64), Graveyard (43) |
+| 7 | 11800 | Oracle tide (68), Wail (52), Scramble (85) |
+| 8 | 12100 | Rot (69), Shoal (61), Burst (68) |
+| 9 | 12400 | Necropolis (70), Wall (54), Oracle tide (69) |
+| 10 | 12700 | Ras Frostwhisper: Necropolis (71), Ras Frostwhisper: Volley (83), Lady Sarevess: Shoal (97) |
+| 11 | 13000 | Flood (108), Graveyard (73), Burst (82) |
+| 12 | 13300 | Spear wall (92), Oracle tide (84), Rot (85) |
+| 13 | 13600 | Wall (78), Pincer (110), Wail (70) |
+| 14 | 13900 | Necropolis (84), Shoal (90), Burst (94) |
+| 15 | 14200 | Lady Sarevess: Rot (112), Murkdeep: Graveyard (126), Rattlegore: Oracle tide (129) |
+| 16 | 14500 | Pincer (124), Wall (106), Volley (104) |
+| 17 | 14800 | Graveyard (111), Oracle tide (114), Flood (160) |
+| 18 | 15100 | Necropolis (114), Burst (116), Shoal (121) |
+| 19 | 15400 | Pincer (146), Rot (151), Wail (112) |
+| 20 | 15700 | Ramstein: Necropolis (99), Ramstein: Shoal (77), Aku'mai: Oracle tide (93), Aku'mai: Graveyard (82) |
+
+## The numbers
+
+- **Bodies.** 42 to 160 a wave, 1468 to 1882 a run over all draws, not
+  counting summons and death spawns (the shared roster: 387 spawns a
+  run, summons included). A wave's groups spawn within its first 20 s
+  (every group's last event by tick 400), so bodies arrive at 3 to 7 a
+  second, and most of the board is bodies still walking in.
+- **Health.** A wave's effective health (health x (Armor + 100) / 100 x
+  the wave's scale, death spawns included, summons not) is 1000 x
+  1.09^(w - 1), times 1.6 on wave 5, 2 on wave 10 and 1.5 on wave 15 with
+  their lesser boss; wave 20 holds its end boss and 0.6 times its
+  wave's share. Every alternative sits within 12% of its wave's target.
+  The scale column is the shared roster's (10000 plus 300 a wave), so
+  enemy damage grows as there.
+- **What it asks.** One base hit kills a swarm body, so a single-target
+  tower kills one or two bodies a second whatever their health. The
+  waves count on an attack that clears the contact ring every 4 to 7 s
+  from wave 3 on; without one the board fills (against a tower that never
+  kills, the world's 1023 enemy slots fill before the last wave).
+- The tests pin every row, every alternative's bodies and effective
+  health, which boss each alternative holds, the packs' timing, the
+  two-sided shapes and which pack each turned one lands opposite, and
+  the roster's content hash
+  (`tests/engine/e13_roster.lua`).

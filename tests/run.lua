@@ -217,6 +217,16 @@ test("loader reads the Sim and Content list from the TOC", function()
   end
   eq(files[1], "Sim/Version.lua", "first file")
   eq(files[#files], "Content/Skins.lua", "last file")
+  -- The shared tables, then the roster, load before every class set,
+  -- which references them.
+  local at = {}
+  for i, f in ipairs(files) do at[f] = i end
+  local shared, roster = at["Content/Shared.lua"], at["Content/Roster.lua"]
+  check(shared and roster and shared < roster, "the roster loads after the shared tables")
+  for _, class in ipairs(ns.Content.classes) do
+    local file = "Content/" .. T.className(class) .. ".lua"
+    check(at[file] and roster and roster < at[file], file .. " loads after the roster")
+  end
 end)
 
 test("runner: the filters select by name, class, core and shard; the test files load in a fixed order", function()
@@ -4573,7 +4583,7 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
   local shared = Content.shared
   local function asClass(c)
     c = deepCopy(c)
-    c.enemies = shared.enemies
+    c.enemies, c.waves = shared.enemies, shared.waves
     local nc, nb = #shared.cards, #shared.buffs
     for i = 1, nc do c.cards[#c.cards - nc + i] = shared.cards[i] end
     for i = 1, nb do c.buffs[#c.buffs - nb + i] = shared.buffs[i] end
@@ -4618,7 +4628,25 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
     { class = "MAGE", content = own, block = 7 } })
   check(has(odd, "DRUID: kind 45 in the roster's range"), "a kind in the roster's range")
   check(has(odd, "DRUID: card 22817 is a neutral card's id"), "a neutral card's id")
-  check(has(odd, "MAGE: a roster of its own"), "a roster of its own")
+  local MIXED = ": enemies and waves are not both the shared tables or both the roster's"
+  check(has(odd, "MAGE" .. MIXED), "a roster of its own")
+  -- Enemies and waves: both the shared tables or both the roster's, never
+  -- one of each, never a copy.
+  local roster = Content.roster
+  local function rosterProblems(enemies, waves)
+    local set = asClass(sparse)
+    set.enemies, set.waves = enemies, waves
+    return classSetProblems({ { class = "DRUID", content = set, block = 9 } })
+  end
+  eq(#rosterProblems(roster.enemies, roster.waves), 0, "both the roster's")
+  eq(#rosterProblems(shared.enemies, shared.waves), 0, "both the shared tables")
+  for _, case in ipairs({ { shared.enemies, roster.waves, "the shared enemies, the roster's waves" },
+    { roster.enemies, shared.waves, "the roster's enemies, the shared waves" },
+    { deepCopy(roster.enemies), roster.waves, "a copy of the roster's enemies" },
+    { roster.enemies, deepCopy(roster.waves), "a copy of the roster's waves" },
+    { shared.enemies, deepCopy(shared.waves), "a copy of the shared waves" } }) do
+    check(has(rosterProblems(case[1], case[2]), "DRUID" .. MIXED), case[3])
+  end
   local d = localeDuplicates({ { name = "a", text = "L.CARD_1 = \"x\"\nL.CARD_2 = \"y\"" },
     { name = "b", text = "L[\"CARD_2\"] = \"z\"\n  L.CARD_3 = \"w\"\nL.CARD_3 = \"v\"" } })
   eq(#d, 2, "duplicates found: " .. table.concat(d, ", "))
@@ -5231,8 +5259,10 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
   eq(full.nodes .. " " .. full.keep[1] .. " " .. full.keep[2], "7 5 5", "the whole loadout at level 5")
 end)
 
--- The Shaman's boss-alone sets, one per family, against its roster's boss.
-local SHAMAN_BOSS = T.Balance.bosses(Sim, ns.Content.shaman)[1]
+-- The Shaman's boss-alone sets, one per family, against its end boss
+-- (the reference test requires it to be the set's only one).
+local SHAMAN_ENDS = T.Balance.endBosses(Sim, ns.Content.shaman)
+local SHAMAN_BOSS = SHAMAN_ENDS[1]
 for f = 1, 3 do
   ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f)
   ns.Content.sets["SHAMAN_REAL" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f,
@@ -5297,6 +5327,7 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   check(c.tree == nil and c.keep == nil, "no tree or Keep")
   eq(#c.waves, 1, "one wave")
   eq(#c.waves[1].groups, 1, "one group")
+  eq(#SHAMAN_ENDS, 1, "the reference is measured against the Shaman's one end boss")
   eq(c.waves[1].groups[1].enemy, SHAMAN_BOSS.kind, "the boss of the Shaman's roster")
   eq(SHAMAN_BOSS.kind, ns.Content.shared.kinds.BOSS, "the shared boss")
   eq(c.waves[1].groups[1].count, 1, "alone")
@@ -5594,10 +5625,10 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   eq(#c.waves, 4, "the content's own waves untouched")
   -- A wave or group field Balance.bosses does not read stops it, so a
   -- boss cannot hide in it.
-  c.waves[4].alts = { { groups = { { enemy = 11 } } } }
+  c.waves[4].pool = { { groups = { { enemy = 11 } } } }
   local ok, err = pcall(Balance.bosses, Sim, c)
-  check(not ok and err == "wave 4: Balance.bosses does not read alts", "a wave field: " .. tostring(err))
-  c.waves[4].alts = nil
+  check(not ok and err == "wave 4: Balance.bosses does not read pool", "a wave field: " .. tostring(err))
+  c.waves[4].pool = nil
   c.waves[2].groups[2].alts = { 11 }
   ok, err = pcall(Balance.bosses, Sim, c)
   check(not ok and err == "wave 2 group 2: Balance.bosses does not read alts", "a group field: " .. tostring(err))
@@ -5613,6 +5644,128 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   check(Balance.sharedScale({ { b(1, 500) }, { b(1, 500), b(2, 500) } }) == nil, "a list of two bosses")
   check(Balance.sharedScale({ { b(1, 500), b(2, 500) } }) == nil, "the first list of two bosses")
 end)
+
+test("balance: Balance.bosses reads alternatives and pack fields; the end bosses are each last alternative's first boss", function()
+  local Balance = T.Balance
+  -- Kinds 9, 10 and 11 bosses, 12 an elite. Wave 2 holds boss 11 only in
+  -- its second alternative; the last wave's alternatives bring 10, then 9
+  -- before 10, then nothing but kind 2, then 10 again.
+  local c = deepCopy(ns.Content.fixture)
+  c.cards = {}
+  for _, k in ipairs({ 9, 10, 11 }) do
+    c.enemies[#c.enemies + 1] = { kind = k, hp = 4000, armor = 0, radius = 4, speed = 200, damage = 40,
+      cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+  end
+  c.enemies[#c.enemies + 1] = { kind = 12, hp = 400, armor = 0, radius = 4, speed = 200, damage = 4,
+    cooldown = 20, range = 0, flags = D.FLAG_ELITE }
+  local function grp(kind, more)
+    local t = { enemy = kind, count = 2, every = 10, delay = 0 }
+    for k, v in pairs(more or {}) do t[k] = v end
+    return t
+  end
+  c.waves = {
+    { at = 0, scale = 11000, groups = { grp(2, { pack = 2, arc = 3, rows = 1 }), grp(12, { turn = 128 }) } },
+    { at = 300, scale = 12000, alts = { { groups = { grp(2) } }, { groups = { grp(2), grp(11, { count = 1 }) } } } },
+    { at = 600, scale = 15000, alts = {
+      { groups = { grp(2), grp(10, { count = 1 }) } },
+      { groups = { grp(12), grp(9, { count = 1 }), grp(10, { count = 1 }) } },
+      { groups = { grp(2, { pack = 2 }) } },
+      { groups = { grp(10, { count = 1 }) } },
+    } },
+  }
+  check(pcall(Sim.compile, c), "the content compiles")
+  local list = Balance.bosses(Sim, c)
+  eq(#list, 3, "three bosses, one only in an alternative")
+  eq(list[1].kind .. " " .. list[1].scale, "9 19500", "kind 9 at the last wave's scale")
+  eq(list[2].kind .. " " .. list[2].scale, "10 19500", "kind 10 at the last wave's scale")
+  eq(list[3].kind .. " " .. list[3].scale, "11 15600", "kind 11, from its alternative, at its wave's scale")
+  local ends = Balance.endBosses(Sim, c)
+  eq(#ends .. " " .. ends[1].kind .. " " .. ends[2].kind, "2 10 9", "each alternative's first boss, once, in order")
+  eq(ends[1].scale, 19500, "at its scale")
+  local ok, err = pcall(Balance.endBoss, Sim, c)
+  check(not ok and err == "2 end bosses: measure each of Balance.endBosses", "the one end boss refuses two: "
+    .. tostring(err))
+  eq(#Balance.groupLists(c.waves[3]) .. " " .. #Balance.groupLists(c.waves[1]), "4 1", "group lists")
+  -- One alternative alone with a boss: one end boss.
+  c.waves[3].alts = { { groups = { grp(2) } }, { groups = { grp(9, { count = 1 }) } } }
+  eq(#Balance.endBosses(Sim, c) .. " " .. Balance.endBosses(Sim, c)[1].kind, "1 9", "one end boss")
+  eq(Balance.endBoss(Sim, c).kind, 9, "the one end boss")
+  -- None on the last wave: the first boss of the list.
+  c.waves[3].alts = { { groups = { grp(2) } }, { groups = { grp(12) } } }
+  eq(#Balance.endBosses(Sim, c) .. " " .. Balance.endBosses(Sim, c)[1].kind, "1 11", "no end boss: the first boss")
+  -- An alternative's unknown field, or one of its groups', stops it.
+  c.waves[2].alts[2].scale = 13000
+  ok, err = pcall(Balance.bosses, Sim, c)
+  check(not ok and err == "wave 2 alternative 2: Balance.bosses does not read scale", "an alternative field: " .. tostring(err))
+  c.waves[2].alts[2].scale = nil
+  c.waves[2].alts[2].groups[2].alts = { 11 }
+  ok, err = pcall(Balance.bosses, Sim, c)
+  check(not ok and err == "wave 2 alternative 2 group 2: Balance.bosses does not read alts", "its group's: " .. tostring(err))
+  -- The shared content's end boss is its one boss.
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    local e = Balance.endBosses(Sim, set)
+    eq(#e .. " " .. e[1].kind .. " " .. e[1].scale, "1 " .. ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s end boss")
+  end
+end)
+
+test("balance: a set with two end bosses measures each: endBoss refuses it, nodeMargins needs the boss, the report measures both", function()
+  local Balance, sets, roster = T.Balance, ns.Content.sets, ns.Content.roster
+  -- The Warrior's set on Content.roster: Ramstein and Aku'mai.
+  local set = {}
+  for k, v in pairs(sets.WARRIOR) do set[k] = v end
+  set.enemies, set.waves = roster.enemies, roster.waves
+  sets.FXR_WAR = set
+  local options = T.classFile("WARRIOR").options
+  local ends = Balance.endBosses(Sim, set)
+  eq(#ends .. " " .. ends[1].kind .. " " .. ends[2].kind, "2 " .. roster.kinds.RAMSTEIN .. " " .. roster.kinds.AKUMAI,
+    "two end bosses")
+  local ok, err = pcall(Balance.endBoss, Sim, set)
+  check(not ok and err == "2 end bosses: measure each of Balance.endBosses", "endBoss: " .. tostring(err))
+  ok, err = pcall(Balance.nodeMargins, Sim, ns.Content, "FXR_WAR", 1, 1, options.support)
+  check(not ok and err == "2 end bosses: measure each of Balance.endBosses", "nodeMargins with no boss: " .. tostring(err))
+  -- Against each end boss in turn, nodeMargins measures that boss.
+  local got = {}
+  for i, boss in ipairs(ends) do
+    local m, t, node = Balance.nodeMargins(Sim, ns.Content, "FXR_WAR", 1, 1, options.support, false, boss)
+    check(node and m and t, "nodeMargins against kind " .. boss.kind)
+    eq(sets.FXR_WAR_NODE1.waves[1].groups[1].enemy, boss.kind, "its boss-alone set holds kind " .. boss.kind)
+    got[i] = ("%d %.4f"):format(t, m)
+  end
+  check(got[1] ~= got[2], "the two end bosses measure apart: " .. got[1] .. ", " .. got[2])
+  -- The boss-alone report: one block per end boss, each family measured
+  -- against that boss, and no shared scale in the header.
+  local parts = {}
+  Balance.bossAloneReport(Sim, ns.Content, { "FXR_WAR" }, function(class)
+    eq(class, "FXR_WAR", "the options of the class measured")
+    return options
+  end, 1, false, function(text) parts[#parts + 1] = text end)
+  local out = table.concat(parts)
+  check(out:find("^keystone 7, reference 1450 ticks"), "the header names no shared scale: " .. out)
+  local _, blocks = out:gsub("\n  boss kind ", "")
+  local _, medians = out:gsub("\n  median of the families: ", "")
+  eq(blocks .. " " .. medians, "2 2", "one block per end boss")
+  local at = {}
+  for i, boss in ipairs(ends) do
+    local head = ("  boss kind %d, wave scale %d bp\n"):format(boss.kind, boss.scale)
+    at[i] = out:find(head, 1, true)
+    check(at[i], "its block: " .. head)
+    for f = 1, 3 do
+      local alone = sets[("FXR_WAR_BOSS%d_%d"):format(f, boss.kind)]
+      eq(alone.waves[1].groups[1].enemy, boss.kind, ("family %d against kind %d"):format(f, boss.kind))
+      local t = Balance.bossAlone(Sim, ("FXR_WAR_BOSS%d_%d"):format(f, boss.kind), f, Balance.BOSS_SEEDS[1],
+        options.support)
+      local line = ("  %-12s %6d   median %6d ticks"):format(options.families[f], t, t)
+      local from = out:find(line, at[i], true)
+      check(from and (i == #ends or from < out:find(("  boss kind %d,"):format(ends[i + 1].kind), 1, true)),
+        "in its block: " .. line)
+    end
+  end
+  check(at[1] < at[2], "in end boss order")
+  for name in pairs(sets) do
+    if name:find("^FXR_WAR") then sets[name] = nil end
+  end
+end, nil, 2)
 
 test("lib: T.ordinaryEnemy takes the roster's first enemy with no boss or elite flag", function()
   local c = { enemies = {
@@ -5851,6 +6004,94 @@ test("feel: a whole fixture run's measures", function()
   eq(got, FEEL_RUN_GOLDEN, "the fixture run's measures")
 end)
 
+-- FX_FEELFUSE: sappers that die with their first attack among swarmers,
+-- against a tower that kills some of each before they reach it.
+local FX_SAPPER = 9
+ns.Content.sets.FX_FEELFUSE = (function()
+  local c = fxContent({ 1 }, NOCRIT)
+  c.abilities[1].cd = 8
+  c.enemies[#c.enemies + 1] = { kind = FX_SAPPER, hp = 120, armor = 0, radius = 3, speed = 120, damage = 20,
+    cooldown = 20, range = 0, fuse = 1 }
+  c.waves = { { at = 0, groups = {
+    { enemy = FX_SAPPER, count = 24, every = 12, delay = 0 },
+    { enemy = FX_SWARM, count = 12, every = 25, delay = 5 },
+  } } }
+  return c
+end)()
+
+test("feel: a fuse death counts apart, per run, in no death share", function()
+  local Feel = T.Feel
+  local Effect, Buff = Sim.Effect, Sim.Buff
+  local hurt0, absorb0, explode0 = Effect.hurt, Buff.absorb, Effect.explode
+  -- The same run unmeasured, counting its explode and death events.
+  local w = Sim.newRun({ seed = Feel.seed(1), keystone = 1, class = "FX_FEELFUSE" })
+  local explodes, deaths = 0, 0
+  while w.status == "running" and w.tick < 20000 do
+    Sim.step(w)
+    Sim.drainEvents(w, function(kind, _, b)
+      if kind == "explode" then explodes = explodes + 1 end
+      if kind == "death" and (b == FX_SAPPER or b == FX_SWARM) then deaths = deaths + 1 end
+    end)
+  end
+  eq(w.status, "won", "the plain run ends")
+  check(explodes > 0 and explodes < 24, "some sappers explode, some are killed: " .. explodes)
+  local cell = Feel.newCell("FX_FEELFUSE", "greedy", 1)
+  local r = Feel.play(Sim, "FX_FEELFUSE", "greedy", 1, Feel.seed(1), nil, nil, cell)
+  eq(Sim.hash(r.world), Sim.hash(w), "the measured run is that run")
+  check(Effect.hurt == hurt0 and Buff.absorb == absorb0 and Effect.explode == explode0, "the originals back")
+  eq(cell.fuseDeaths, explodes, "every explode counted, once")
+  local s = Feel.stats(cell)
+  eq(s.fuseDeaths, explodes, "in the stats")
+  eq(s.deaths + s.fuseDeaths, deaths, "a death is a kill or a fuse's, never both")
+  eq(s.deaths, 36 - explodes, "the kills: every other body")
+  -- Twice the run: per run, the count doubles.
+  Feel.play(Sim, "FX_FEELFUSE", "greedy", 1, Feel.seed(1), nil, nil, cell)
+  eq(cell.fuseDeaths .. " " .. cell.runs, 2 * explodes .. " 2", "counted per run")
+  eq(Feel.stats(cell).fuseDeaths, 2 * explodes, "the stats hold every run's")
+  -- The report (tools/feel.lua's) prints them per run, and the kind by
+  -- its number; a cell with none prints no fuse line.
+  local function report(c)
+    local parts = {}
+    Feel.report(Sim, ns.Content, c, nil, nil, {}, {}, function(text) parts[#parts + 1] = text end)
+    return table.concat(parts)
+  end
+  local text = report(cell)
+  local line = ("\n  fuse deaths (died with their own attack, in no share above): %.1f/run\n"):format(explodes)
+  check(text:find(line, 1, true), "the fuse line, per run: " .. text)
+  check(text:find("by kind kind " .. FX_SAPPER .. " ", 1, true), "a fixture kind by its number: " .. text)
+  cell.fuseDeaths = 0
+  check(not report(cell):find("fuse deaths", 1, true), "no fuse line without one")
+  cell.fuseDeaths = 2 * explodes
+  -- Staged: an explode on an attached world counts, outside the death
+  -- buckets; on another world it does not.
+  local staged = Sim.newRun({ seed = 5, keystone = 1, class = "FX_FEELFUSE" })
+  local plain = Sim.newRun({ seed = 5, keystone = 1, class = "FX_FEELFUSE" })
+  local c2 = Feel.newCell("FX_FEELFUSE", "staged", 1)
+  local _, detach = Feel.attach(Sim, staged, c2)
+  check(Effect.explode ~= explode0, "the explode wrapper in place")
+  local sapper = 0
+  for i = 1, staged.spec.enemyN do
+    if staged.spec.enemies[i].kind == FX_SAPPER then sapper = i end
+  end
+  local s1 = Sim.World.spawnEnemy(staged, sapper, 0, 50 * Sim.World.SUB)
+  local s2 = Sim.World.spawnEnemy(plain, sapper, 0, 50 * Sim.World.SUB)
+  Effect.explode(staged, s1)
+  Effect.explode(plain, s2)
+  detach()
+  check(Effect.explode == explode0, "the original back")
+  eq(c2.fuseDeaths, 1, "the attached world's explode")
+  eq(fp(c2.deathAll) .. fp(c2.deathOrd), fp({ 0, 0, 0, 0, 0 }) .. fp({ 0, 0, 0, 0, 0 }), "in no death bucket")
+  eq(Sim.hash(staged), Sim.hash(plain), "the wrapper leaves the world as the original does")
+  eq(Feel.newCell("x", "x", 1).fuseDeaths, 0, "a new cell holds none")
+  -- A kind of either roster by its name there.
+  local Content = ns.Content
+  local fuse = ns.Content.sets.FX_FEELFUSE
+  eq(Feel.kindName(Sim, Content, Content.roster.kinds.RAT, fuse), "rat", "a roster kind")
+  eq(Feel.kindName(Sim, Content, Content.roster.kinds.AKUMAI, fuse), "akumai", "a roster end boss")
+  eq(Feel.kindName(Sim, Content, Content.shared.kinds.BOSS, fuse), "boss", "a shared kind")
+  eq(Feel.kindName(Sim, Content, FX_SAPPER, fuse), "kind " .. FX_SAPPER, "another kind by its number")
+end)
+
 test("feel: the feel gate holds a melee fixture and fails a ranged one, and measures what Feel.measure does", function()
   local Feel = T.Feel
   eq(Feel.GATE_SEEDS, 8, "eight gate seeds (docs/classes.md)")
@@ -6034,6 +6275,7 @@ test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line on
     check(out:find("\n" .. part, 1, true), "its line " .. part)
   end
   check(not out:find("feel gate", 1, true), "no gate line for a family no option marks")
+  check(not out:find("fuse deaths", 1, true), "no fuse line on content without a fuse")
   -- With a role named, that role's verdict, as Feel.judge reads it.
   for _, role in ipairs({ "melee", "ranged" }) do
     local gate = Feel.gates({ feel = { [f] = role } })[1]

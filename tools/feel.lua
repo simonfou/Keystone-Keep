@@ -17,6 +17,8 @@
 --     and what landed the killing blow in lost runs;
 --   - the win rate and the mean wave reached;
 --   - damage and deaths among enemies that enemies dealt, when any;
+--   - fuse deaths (enemies that died with their own attack, in no share
+--     above), per run, when any;
 --   - for a family the class's feel option marks, its feel gate's verdict
 --     at these seeds; with melee or ranged as the fifth argument, every
 --     family picker's verdict against that role's default limits
@@ -68,22 +70,6 @@ local seeds = Feel.seeds(seedN)
 -- Names, for the report only.
 local L = T.localeKeys()
 local function str(key) return L[key] and L[key].text end
--- A kind of the shared roster by its name there; any other by its
--- number and, on a boss or an elite, that flag.
-local kindName = {}
-for name, k in pairs(Content.shared.kinds) do kindName[k] = name:lower() end
-local function kindOf(k, content)
-  if kindName[k] then return kindName[k] end
-  for _, e in ipairs(content.enemies) do
-    if e.kind == k then
-      local flags = e.flags or 0
-      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_BOSS) then return ("kind %d (boss)"):format(k) end
-      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_ELITE) then return ("kind %d (elite)"):format(k) end
-    end
-  end
-  return "kind " .. tostring(k)
-end
-
 -- Ability and status names of a class: the tower's own string, else the
 -- card that lists it (#k and the id for its later abilities), else the tree node
 -- whose ultimate it is; a status by the abilities that put it.
@@ -116,82 +102,7 @@ local function namesOf(class)
   return ability, status
 end
 
-local function pct(a, b)
-  if b == 0 then return "-" end
-  return ("%.1f%%"):format(100 * a / b)
-end
-
-local function sortedBy(t, value)
-  local keys = {}
-  for k in pairs(t) do keys[#keys + 1] = k end
-  table.sort(keys, function(a, b)
-    local va, vb = value(t[a]), value(t[b])
-    if va ~= vb then return va > vb end
-    return tostring(a) < tostring(b)
-  end)
-  return keys
-end
-
-local function report(cell, names, gate, ability, status)
-  local s = Feel.stats(cell)
-  local content = Content.sets[cell.class]
-  local runs = cell.runs
-  local w = io.write
-  w(("\n%s %s%s, keystone %d, %d seeds: wins %.0f%%, mean wave %.1f [%s]\n"):format(cell.class, cell.picker,
-    names and Balance.familyOf(cell.picker, names) and (" (" .. names[Balance.familyOf(cell.picker, names)] .. ")")
-      or "", cell.level, runs, s.winRate, s.meanWave, table.concat(cell.results, " ")))
-  w(("  damage %.0f/run: ordinary enemies %.1f%% within %d, MELEE %.1f%% (+DoT %.1f%%); "
-    .. "all enemies %.1f%% within %d, MELEE %.1f%% (+DoT %.1f%%); MELEE damage within %d %.1f%%%s\n"):format(
-    s.damage / runs, s.nearDamage, Feel.RING, s.meleeOrd, s.meleeDotOrd, s.nearDamageAll, Feel.RING, s.melee,
-    s.meleeDot, Feel.RING, s.meleeNear, s.unattributed > 0 and (", unattributed %.1f%%"):format(s.unattributed) or ""))
-  local top = {}
-  for i, key in ipairs(sortedBy(cell.ab, function(a) return a.dmg end)) do
-    if i > 5 then break end
-    local a = cell.ab[key]
-    local nm = key == "reflect" and "reflect" or key == "unattributed" and "unattributed"
-      or (a.dot and status[a.id] or ability[a.id]) or key
-    local tags = {}
-    if a.melee then tags[#tags + 1] = "MELEE" end
-    if a.role ~= "tower" and a.role ~= "dot" then tags[#tags + 1] = a.role end
-    top[#top + 1] = ("%s%s %s"):format(nm, #tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "",
-      pct(a.dmg, s.damage))
-  end
-  w("  top sources: " .. table.concat(top, "; ") .. "\n")
-  local function buckets(t)
-    local out = {}
-    for b = 1, 5 do out[b] = ("%s %.1f%%"):format(Feel.BUCKET_NAMES[b], t[b]) end
-    return table.concat(out, ", ")
-  end
-  w(("  deaths %.1f/run: all %s\n"):format(s.deaths / runs, buckets(s.deathAll)))
-  w(("    ordinary %s; %.1f%% within %d, %.1f%% beyond\n"):format(buckets(s.deathOrd), s.nearDeaths, Feel.RING,
-    s.farDeaths))
-  w(("  alive per tick: mean %.1f, median %d, p95 %d, max %d; ticks with %d+ within %d: %.1f%%\n"):format(
-    s.aliveMean, s.aliveMedian, s.aliveP95, s.aliveMax, Feel.CROWD, Feel.RING, s.crowdTicks))
-  local kinds = {}
-  for i, k in ipairs(sortedBy(cell.takenKind, function(v) return v end)) do
-    if i > 5 then break end
-    kinds[#kinds + 1] = ("%s %s"):format(kindOf(k, content), pct(cell.takenKind[k], cell.taken))
-  end
-  w(("  damage taken %.0f/run (absorbed %s): melee %.1f%%, ranged %.1f%%, bolt %.1f%%; by kind %s\n"):format(
-    cell.taken / runs, pct(cell.absorbed, cell.taken), s.takenCat.melee, s.takenCat.ranged, s.takenCat.bolt,
-    #kinds > 0 and table.concat(kinds, ", ") or "-"))
-  local killers = {}
-  for _, k in ipairs(sortedBy(cell.killers, function(v) return v end)) do
-    local kind, cat = k:match("^(%d+)/(.+)$")
-    killers[#killers + 1] = ("%s/%s x%d"):format(kind and kindOf(tonumber(kind), content) or k, cat or "?",
-      cell.killers[k])
-  end
-  if #killers > 0 then w("  killing blows in lost runs: " .. table.concat(killers, ", ") .. "\n") end
-  if s.enemySide > 0 or s.enemySideDeaths > 0 then
-    w(("  enemies hurt by enemies: damage %.0f/run, deaths %.1f/run\n"):format(s.enemySide / runs,
-      s.enemySideDeaths / runs))
-  end
-  if gate then
-    local missed = Feel.judge(s, gate)
-    w(("  feel gate (%s): %s\n"):format(gate.role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; "))))
-  end
-end
-
+-- Each cell's report is Feel.report (tests/feel.lua).
 local bad = 0
 for _, class in ipairs(classes) do
   local file = T.classFile(class)
@@ -217,7 +128,7 @@ for _, class in ipairs(classes) do
         local f = Balance.familyOf(picker, names)
         local gate = f and gateOf[f]
         if f and asRole then gate = Feel.gates({ feel = { [f] = asRole } })[1] end
-        report(cell, names, gate, ability, status)
+        Feel.report(Sim, Content, cell, names, gate, ability, status, io.write)
       end
     end
   end

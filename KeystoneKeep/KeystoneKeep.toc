@@ -36,6 +36,7 @@ Sim\Progress.lua
 Content\Fixture.lua
 Content\Keep.lua
 Content\Shared.lua
+Content\Roster.lua
 Content\Warrior.lua
 Content\Paladin.lua
 Content\Hunter.lua

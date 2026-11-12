@@ -213,22 +213,50 @@ Balance.MARGIN_FLOOR_BP = 1000
 -- count whatever a class's armour type.
 Balance.BOSS_MARGIN = 1.59
 
--- The fields of a wave and of a wave's group that Balance.bosses reads:
--- it raises on any other, so that a wave format it does not know (a pool
--- of alternatives, say) cannot hide a boss from it.
-Balance.WAVE_FIELDS = { at = true, scale = true, groups = true }
-Balance.GROUP_FIELDS = { enemy = true, count = true, every = true, delay = true }
+-- The fields of a wave, of a wave's alternative and of a group that
+-- Balance.bosses reads: it raises on any other, so that a wave format it
+-- does not know cannot hide a boss from it.
+Balance.WAVE_FIELDS = { at = true, scale = true, groups = true, alts = true }
+Balance.ALT_FIELDS = { groups = true }
+Balance.GROUP_FIELDS = {
+  enemy = true, count = true, every = true, delay = true, pack = true, rows = true, arc = true, turn = true,
+}
+
+-- A wave's group lists: its groups, or each of its alternatives' groups
+-- in alternative order.
+local function groupLists(wave)
+  if wave.alts == nil then return { wave.groups or {} } end
+  local out = {}
+  for a, set in ipairs(wave.alts) do out[a] = set.groups or {} end
+  return out
+end
+Balance.groupLists = groupLists
+
+local function checkGroups(groups, where)
+  for j, g in ipairs(groups) do
+    for k in pairs(g) do
+      if not Balance.GROUP_FIELDS[k] then
+        error(("%s group %d: Balance.bosses does not read %s"):format(where, j, tostring(k)), 0)
+      end
+    end
+  end
+end
 
 local function checkWaves(content)
   for i, wave in ipairs(content.waves) do
     for k in pairs(wave) do
       if not Balance.WAVE_FIELDS[k] then error(("wave %d: Balance.bosses does not read %s"):format(i, tostring(k)), 0) end
     end
-    for j, g in ipairs(wave.groups or {}) do
-      for k in pairs(g) do
-        if not Balance.GROUP_FIELDS[k] then
-          error(("wave %d group %d: Balance.bosses does not read %s"):format(i, j, tostring(k)), 0)
+    if wave.alts == nil then
+      checkGroups(wave.groups or {}, ("wave %d"):format(i))
+    else
+      for a, set in ipairs(wave.alts) do
+        for k in pairs(set) do
+          if not Balance.ALT_FIELDS[k] then
+            error(("wave %d alternative %d: Balance.bosses does not read %s"):format(i, a, tostring(k)), 0)
+          end
         end
+        checkGroups(set.groups or {}, ("wave %d alternative %d"):format(i, a))
       end
     end
   end
@@ -237,9 +265,10 @@ end
 -- The bosses of a content's own roster that its waves bring, in roster
 -- order: { kind, scale }, kind an enemy with the boss flag, scale its
 -- boss-alone wave scale in bp (the scale of the first of the content's
--- waves that holds it, 10000 when the wave sets none, times
--- TYRANNICAL_BP). A boss no wave holds is left out. Raises when none is
--- left, and on a wave or group field outside WAVE_FIELDS and
+-- waves that holds it, in its groups or in any of its alternatives,
+-- 10000 when the wave sets none, times TYRANNICAL_BP). A boss no wave
+-- holds is left out. Raises when none is left, and on a wave,
+-- alternative or group field outside WAVE_FIELDS, ALT_FIELDS and
 -- GROUP_FIELDS.
 function Balance.bosses(Sim, content)
   checkWaves(content)
@@ -248,9 +277,11 @@ function Balance.bosses(Sim, content)
     if Sim.Int.hasBit(e.flags or 0, Sim.Defs.FLAG_BOSS) then
       local scale
       for _, wave in ipairs(content.waves) do
-        for _, g in ipairs(wave.groups) do
-          if not scale and g.enemy == e.kind then
-            scale = math.floor((wave.scale or 10000) * Balance.TYRANNICAL_BP / 10000)
+        for _, groups in ipairs(groupLists(wave)) do
+          for _, g in ipairs(groups) do
+            if not scale and g.enemy == e.kind then
+              scale = math.floor((wave.scale or 10000) * Balance.TYRANNICAL_BP / 10000)
+            end
           end
         end
       end
@@ -261,18 +292,38 @@ function Balance.bosses(Sim, content)
   return out
 end
 
--- The run's end boss among Balance.bosses: the first boss the content's
--- last wave brings, in group order; the first of the list when the last
--- wave brings none.
-function Balance.endBoss(Sim, content)
+-- The run's end bosses among Balance.bosses: the first boss of each of
+-- the last wave's group lists (its groups, or each of its alternatives
+-- in turn), in group order, each boss once, in the order they first
+-- come; the first of the list when the last wave brings none.
+function Balance.endBosses(Sim, content)
   local list = Balance.bosses(Sim, content)
   local last = content.waves[#content.waves]
-  for _, g in ipairs(last and last.groups or {}) do
-    for _, b in ipairs(list) do
-      if b.kind == g.enemy then return b end
+  local out, seen = {}, {}
+  for _, groups in ipairs(last and groupLists(last) or {}) do
+    local found
+    for _, g in ipairs(groups) do
+      for _, b in ipairs(list) do
+        if not found and b.kind == g.enemy then found = b end
+      end
+    end
+    if found and not seen[found.kind] then
+      seen[found.kind] = true
+      out[#out + 1] = found
     end
   end
-  return list[1]
+  if #out == 0 then out[1] = list[1] end
+  return out
+end
+
+-- The run's one end boss (Balance.endBosses). Raises when the content
+-- has several, so that no caller measures one of them for all.
+function Balance.endBoss(Sim, content)
+  local ends = Balance.endBosses(Sim, content)
+  if #ends > 1 then
+    error(("%d end bosses: measure each of Balance.endBosses"):format(#ends), 0)
+  end
+  return ends[1]
 end
 
 -- The one boss-alone scale that every list of bosses given (each a
@@ -477,7 +528,8 @@ end
 -- (bossAlone) and the median margin against the class's real tower
 -- (bossMargin), with the ultimate fired as soon as the boss stands, or
 -- with atTower once it stands at the tower, against boss (one of the
--- set's Balance.bosses; nil: its Balance.endBoss). Content is the namespace's (its
+-- set's Balance.bosses; nil: its one end boss, Balance.endBoss, which
+-- raises on a set with several). Content is the namespace's (its
 -- sets); it adds two sets there, <class>_NODE<f> and
 -- <class>_NODEREAL<f>. Returns the median margin, the median
 -- ticks and the node; nil when no node of the family holds an ultimate.
@@ -509,6 +561,84 @@ function Balance.median(values, n)
   if n == 0 then return nil end
   table.sort(t, function(a, b) return a < b end)
   return t[math.floor((n + 1) / 2)]
+end
+
+-- tools/bossalone.lua's report (that file describes it) for the class
+-- sets named in classes, Content being the namespace's: seedN seeds per
+-- family, the node lines with withNode. optionsOf(class) gives a class's
+-- test options (families, support); write takes each piece of text. The
+-- bosses are each set's Balance.endBosses. It adds the sets it measures
+-- with to Content.sets, each named after its class.
+function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNode, write)
+  -- Each class's end bosses, and the one scale they all share, if they do.
+  local bossesOf, lists = {}, {}
+  for i, class in ipairs(classes) do
+    bossesOf[class] = Balance.endBosses(Sim, Content.sets[class])
+    lists[i] = bossesOf[class]
+  end
+  local common = Balance.sharedScale(lists)
+
+  local ref = Balance.BOSS_MEDIAN
+  write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")
+    :format(Balance.BOSS_KEYSTONE, common and ("boss wave scale %d bp, "):format(common) or "", ref, ref / 20,
+      Balance.BOSS_SPREAD, Balance.BOSS_MARGIN))
+  for _, class in ipairs(classes) do
+    local options = optionsOf(class)
+    local names = options.families or {}
+    local hp = Content.sets[class].tower.hp
+    write(("\n%s, tower %d health, Armor %d\n"):format(class, hp, Content.sets[class].tower.armor or 0))
+    local bosses = bossesOf[class]
+    for _, boss in ipairs(bosses) do
+      local medians = {}
+      local marginLines = {}
+      local suffix = #bosses > 1 and ("_" .. boss.kind) or ""
+      if not common then write(("  boss kind %d, wave scale %d bp\n"):format(boss.kind, boss.scale)) end
+      for f = 1, 3 do
+        local set = class .. "_BOSS" .. f .. suffix
+        Content.sets[set] = Balance.bossContent(Content.sets[class], boss, f)
+        local real = class .. "_REAL" .. f .. suffix
+        Content.sets[real] = Balance.bossContent(Content.sets[class], boss, f, hp)
+        local times = {}
+        local cells = {}
+        local margins = {}
+        for i = 1, seedN do
+          times[i] = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
+          cells[i] = times[i] and ("%6d"):format(times[i]) or "     -"
+          margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
+        end
+        local mm = Balance.median(margins, seedN)
+        marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
+          mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
+        if withNode then
+          local parts = {}
+          for k, atTower in ipairs({ false, true }) do
+            local m2, t2, node = Balance.nodeMargins(Sim, Content, class, f, seedN, options.support, atTower, boss)
+            if not node then break end
+            parts[k] = ("%s: margin %s, x%s, median %s ticks, x%s"):format(
+              atTower and "fired at the tower" or ("node %d"):format(node.id),
+              m2 and ("%.2f"):format(m2) or "-", m2 and ("%.2f"):format(m2 / Balance.BOSS_MARGIN) or "-",
+              t2 and ("%d"):format(t2) or "-", t2 and ref > 0 and ("%.2f"):format(t2 / ref) or "-")
+          end
+          marginLines[f] = marginLines[f] .. "\n" .. ("%-15s"):format("") ..
+            (#parts > 0 and table.concat(parts, "; ") or "no ultimate node")
+        end
+        local m = Balance.median(times, seedN)
+        medians[f] = m
+        local ratio, flag = "", ""
+        if m and ref > 0 then
+          local x = m / ref
+          ratio = ("x%.2f"):format(x)
+          if x > Balance.BOSS_SPREAD or x < 1 / Balance.BOSS_SPREAD then flag = "  outside the spread" end
+        end
+        write(("  %-12s %s   median %s ticks (%s s) %s%s\n"):format(names[f] or ("family" .. f),
+          table.concat(cells, " "), m and ("%6d"):format(m) or "     -", m and ("%.1f"):format(m / 20) or "-",
+          ratio, flag))
+      end
+      local m = Balance.median(medians, 3)
+      write(("  median of the families: %s ticks\n"):format(m and ("%d"):format(m) or "-"))
+      for f = 1, 3 do write(marginLines[f] .. "\n") end
+    end
+  end
 end
 
 return Balance

@@ -274,8 +274,8 @@ uses it.
 ## Balance tools
 
 The tools take a class key and read the class's test options. They run
-on the class set's own roster: the boss-alone boss is each enemy of the
-set's roster with the boss flag that one of its waves brings.
+on the class set's own roster: the boss-alone bosses are its end bosses,
+the first boss of its last wave or of each of that wave's alternatives.
 
 - `lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes]
   [ult] [keep] [place]` plays seeds of runs with scripted pickers and
@@ -323,15 +323,20 @@ set's roster with the boss flag that one of its waves brings.
   rather than as it appears, so that a pulse with a radius reaches it.
   The first margin, the times and the flags stay as they are without
   `node`; the node margins are reported, not gated. The bosses are the
-  set's own (`Balance.bosses`: each enemy of its roster with the boss
-  flag that a wave brings; a wave or group field it does not read stops
-  it, so a boss cannot hide there), the node margins' default the run's
-  end boss (`Balance.endBoss`: the first boss of the last wave). The
-  boss stands at
-  the scale of the first of the set's waves that brings it; when every
-  class measured has one boss at one scale, the header names it;
-  otherwise each class names each of its bosses and measures every
-  family against each.
+  set's own end bosses (`Balance.endBosses`: the first boss of the last
+  wave, or of each of its alternatives, each boss once), drawn from
+  `Balance.bosses`: each enemy of the set's roster with the boss flag
+  that a wave brings, in its groups or in any of its alternatives (a
+  wave, alternative or group field it does not read stops it, so a boss
+  cannot hide there). The node margins' default is the set's one end
+  boss (`Balance.endBoss`, which refuses a set with several, so that no
+  measure stands for one end boss of many; the Shaman's pinned reference
+  likewise requires its set to have one). A boss stands at the scale of
+  the first of the set's waves that brings it; when every class measured
+  has one boss at one scale, the header names it; otherwise each class
+  names each of its end bosses and measures every family against each
+  (on `Content.roster`: Ramstein and Aku'mai). The report is
+  `Balance.bossAloneReport`, which a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`) with
@@ -358,14 +363,22 @@ set's roster with the boss flag that one of its waves brings.
   - damage and deaths that enemies dealt to enemies, when there are any:
     they count in none of the shares above, and a death no hit reports
     is not seen;
+  - fuse deaths, per run, when there are any: an enemy that dies with
+    its own attack (`fuse`) was killed by no hit, so it counts apart, in
+    none of the shares above;
   - the win rate and the mean wave reached; for a family the class's
     `feel` option marks, its gate's verdict at these seeds, and with
     `melee` or `ranged` as the fifth argument, every family picker's
     verdict against that role's default limits.
 
+  The report of a cell is `Feel.report`, and a kind's name in it
+  `Feel.kindName`: its name in `Content.shared.kinds` or
+  `Content.roster.kinds`, any other kind by its number.
+
   The measuring watches the run through `Balance.play`'s `after` hook and
-  through wrappers around `Sim.Effect.hurt` and `Sim.Buff.absorb` that
-  call the originals, put in place for the run and taken off after it.
+  through wrappers around `Sim.Effect.hurt`, `Sim.Buff.absorb` and
+  `Sim.Effect.explode` that call the originals, put in place for the run
+  and taken off after it.
   It does not change a run: with `verify`, the tool plays each seed plain
   and measured and compares the final world hash, tick and status, and a
   test does the same for one seed of each class's first family and of
@@ -391,6 +404,21 @@ A class set references these tables (`rules = Shared.rules`,
 `enemies = Shared.enemies`, `waves = Shared.waves`) and puts the neutral
 cards and the shared buffs after its own with `Shared.join`. It never
 writes them: a change there changes every class.
+
+Two rosters exist, and a class set runs on one of them, its `enemies`
+and `waves` both from the same one:
+
+- the shared roster, `Content.shared.enemies` and `.waves` (kinds
+  40-49): ranged archers and casters that stop at 45, and 20 fixed
+  waves of streamed spawns;
+- `Content.roster` (`Content/Roster.lua`, kinds 50-66): the Scourge and
+  the murlocs, every enemy walking into contact, and 20 waves of packs
+  whose alternatives the run's seed draws, with lesser bosses on waves
+  5, 10 and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set
+  on it references `Content.roster.enemies` and `Content.roster.waves`.
+
+A test over every class set checks the pair: both the shared tables or
+both the roster's, never one of each, never a copy.
 
 ## Ids
 
@@ -440,11 +468,17 @@ Within the block:
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's
   header, not presentation keys.
+- Within the roster's range, kinds 40-49 are the shared roster's
+  (`Content.shared.kinds`) and 50-66 `Content.roster`'s
+  (`Content.roster.kinds`: FORAGER 50, COASTRUNNER 51, HUNTER 52, ORACLE
+  53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER 59,
+  MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64, RAMSTEIN
+  65, AKUMAI 66).
 
 A test over every class set in `Content.classes` checks the blocks, that
 no card id, ability id or tower, ward or pet kind appears in two classes,
-that no class kind falls in the roster's range, and that no locale key is
-set twice.
+that no class kind falls in the rosters' range, that a set's enemies and
+waves are both one roster's, and that no locale key is set twice.
 
 ## Tags and marks
 
