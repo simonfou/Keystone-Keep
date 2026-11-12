@@ -2,7 +2,8 @@
 -- wave starts and when a framed enemy spawns, a burst when a fuse enemy
 -- explodes and when an enemy splits; their text, place, size, timing,
 -- fade and colour, two at once, a missing name, a full pool, a reset, a
--- restore, the calls they make, and legacy content left as it was.
+-- restore, the calls they make, and legacy content's calls unchanged by
+-- the module.
 -- Built on small content of its own, registered at load as
 -- Content.sets.AN_*: waves with alternatives, a sapper (kind 56, fuse), a
 -- splitter (kind 59, into three kind 54), a lesser boss (kind 60) and an
@@ -532,6 +533,149 @@ test("announce: the band shrinks with a small board and keeps its size on a larg
   end
 end)
 
+test("announce: a pause shorter than a line's time takes it away for good, and drops what comes during it", function()
+  local Board, c, bns = annBoard()
+  local paused = false
+  bns.Driver = { isPaused = function() return paused end }
+  local w = handWorld({ ELITE, BOSS })
+  w.status, w.draft = "running", { open = 0 }
+  Board.onEvent("spawn", w.ent.id[2], ELITE, 0, 0, 0)
+  Board.render(w, 1)
+  eq(said(c, Board), "elite:Murkdeep", "shown while running")
+  paused = true
+  Board.setTime(1.2)
+  Board.render(w, 1)
+  eq(said(c, Board), "", "paused: gone")
+  Board.onEvent("spawn", w.ent.id[3], BOSS, 0, 0, 0)
+  Board.setTime(1.4)
+  Board.render(w, 1)
+  eq(said(c, Board), "", "a line drained while paused does not show")
+  paused = false
+  for _, t in ipairs({ 1.5, 2, 3 }) do
+    Board.setTime(t)
+    Board.render(w, 1)
+    eq(said(c, Board), "", t .. ": resumed within the line's time, nothing comes back")
+  end
+end)
+
+test("announce: a board resized while lines show rescales the band, under the tower at every side", function()
+  local Board, c = annBoard()
+  local w = handWorld({ ELITE, BOSS, 61 })
+  w.wave = 2
+  Board.onEvent("wave", 2, 1, 0, 0, 0)
+  Board.onEvent("spawn", w.ent.id[2], ELITE, 0, 0, 0)
+  Board.onEvent("spawn", w.ent.id[3], BOSS, 0, 0, 0)
+  Board.render(w, 1)
+  near(lines(c, Board)[1].scale, 1, "the first scale")
+  for _, side in ipairs({ REF / 2, 164, 115, REF, 2 * REF, REF * 0.75 }) do
+    Board.frame:SetSize(side, side)
+    Board.render(w, 1)
+    local l = lines(c, Board)
+    eq(#l, 3, side .. ": the three lines still show")
+    local s = math.max(0.5, math.min(1, side / REF))
+    near(l[1].scale, s, side .. ": the band's scale")
+    for k = 1, 3 do near(l[k].y, ROW_Y[k] * s, side .. ": row " .. k) end
+    local towerPx = math.max(2, 2 * 8 * UNIT * side / (2 * World.ARENA_HALF))
+    check(l[1].top < side / 2 - 1.6 * towerPx / 2, ("%.0f: the top line (%.1f) under the tower's ring (%.1f)"):format(
+      side, l[1].top, side / 2 - 1.6 * towerPx / 2))
+  end
+end)
+
+test("announce: kept events merge, so a run of one lesser boss's spawns never hides the end boss after it", function()
+  local kinds = {}
+  for k = 1, 9 do kinds[k] = ELITE end
+  kinds[10] = BOSS
+  local Board, c = annBoard()
+  local w = handWorld(kinds)
+  for i = 2, 11 do Board.onEvent("spawn", w.ent.id[i], w.ent.kind[i], 0, 0, 0) end
+  Board.render(w, 1)
+  eq(said(c, Board), "elite:Murkdeep|boss:Ramstein the Gorger", "nine lesser bosses of one kind, one line, and the end boss")
+  -- Nine of one kind leave room for another lesser boss after them.
+  kinds[10] = 61
+  local B1, c1 = annBoard()
+  local w1 = handWorld(kinds)
+  for i = 2, 11 do B1.onEvent("spawn", w1.ent.id[i], w1.ent.kind[i], 0, 0, 0) end
+  B1.render(w1, 1)
+  eq(said(c1, B1), "elite:Murkdeep|elite:Old Murk-Eye", "nine of one kind and another")
+  -- The kept name is the latest enemy's: the first ones gone, it still shows.
+  local B2, c2 = annBoard()
+  local w2 = handWorld({ ELITE, ELITE })
+  B2.onEvent("spawn", w2.ent.id[2], ELITE, 0, 0, 0)
+  B2.onEvent("spawn", w2.ent.id[3], ELITE, 0, 0, 0)
+  w2.ent.alive[2] = false
+  B2.render(w2, 1)
+  eq(said(c2, B2), "elite:Murkdeep", "one of the two still stands")
+  -- Three wave events before one render: the latest only.
+  local B3, c3 = annBoard()
+  local w3 = handWorld({})
+  w3.wave = 3
+  for n = 1, 3 do B3.onEvent("wave", n, 1, 0, 0, 0) end
+  B3.render(w3, 1)
+  eq(said(c3, B3), "wave:Wave 3", "the world's wave")
+end)
+
+test("announce: more lines than rows at once show end bosses first and the wave last, and a full list keeps an end boss", function()
+  -- The wave and three framed enemies on one tick: the wave line, which
+  -- the title also reads, is the one left out.
+  local Board, c = annBoard()
+  local w = handWorld({ ELITE, 61, BOSS })
+  w.wave = 5
+  Board.onEvent("wave", 5, 1, 0, 0, 0)
+  for i = 2, 4 do Board.onEvent("spawn", w.ent.id[i], w.ent.kind[i], 0, 0, 0) end
+  Board.render(w, 1)
+  eq(said(c, Board), "elite:Murkdeep|elite:Old Murk-Eye|boss:Ramstein the Gorger", "the three bosses, in spawn order")
+  -- Four lesser bosses and an end boss: the end boss and the first two.
+  local B2, c2 = annBoard()
+  local w2 = handWorld({ ELITE, 61, 62, 63, BOSS })
+  w2.wave = 1
+  for i = 2, 6 do B2.onEvent("spawn", w2.ent.id[i], w2.ent.kind[i], 0, 0, 0) end
+  B2.onEvent("wave", 1, 1, 0, 0, 0)
+  B2.render(w2, 1)
+  local L = locale()
+  eq(said(c2, B2), "elite:" .. L.ENEMY_60 .. "|elite:" .. L.ENEMY_61 .. "|boss:Ramstein the Gorger", "the end boss and the first two")
+  -- A full list of kept events (eight names) still takes an end boss, in
+  -- place of the latest lesser boss.
+  local visual, names = {}, {}
+  for k, v in pairs(ns.Content.visual) do visual[k] = v end
+  for k, v in pairs(L) do names[k] = v end
+  local kinds = {}
+  for k = 1, 10 do
+    kinds[k] = 200 + k
+    visual[200 + k] = { r = 200, g = 200, b = 200, frame = "elite" }
+    names["ENEMY_" .. (200 + k)] = "Elite " .. k
+  end
+  kinds[11] = BOSS
+  local B3, c3 = annBoard({ content = { visual = visual }, L = names })
+  local w3 = handWorld(kinds)
+  for i = 2, 12 do w3.ent.team[i] = World.TEAM_ENEMY end
+  for i = 2, 12 do B3.onEvent("spawn", w3.ent.id[i], w3.ent.kind[i], 0, 0, 0) end
+  B3.render(w3, 1)
+  eq(said(c3, B3), "elite:Elite 1|elite:Elite 2|boss:Ramstein the Gorger", "ten lesser bosses then an end boss")
+end)
+
+test("announce: a line never takes a row another line took at the same render", function()
+  -- Two end bosses show; at 1.5 s the wave and two lesser bosses arrive
+  -- together: the wave takes the free row, the lesser bosses the end
+  -- bosses' rows, though the wave's ends sooner.
+  local Board, c = annBoard()
+  local w = handWorld({ BOSS, 66, ELITE, 61 })
+  w.wave = 2
+  local id = w.ent.id
+  Board.onEvent("spawn", id[2], BOSS, 0, 0, 0)
+  Board.onEvent("spawn", id[3], 66, 0, 0, 0)
+  Board.render(w, 1)
+  eq(said(c, Board), "boss:Ramstein the Gorger|boss:Aku'mai", "two end bosses")
+  Board.setTime(1.5)
+  Board.onEvent("wave", 2, 1, 0, 0, 0)
+  Board.onEvent("spawn", id[4], ELITE, 0, 0, 0)
+  Board.onEvent("spawn", id[5], 61, 0, 0, 0)
+  Board.render(w, 1)
+  eq(said(c, Board), "elite:Murkdeep|elite:Old Murk-Eye|wave:Wave 2", "all three new lines read")
+  Board.setTime(3.4)
+  Board.render(w, 1)
+  eq(said(c, Board), "elite:Murkdeep|elite:Old Murk-Eye|wave:Wave 2", "each for its time")
+end)
+
 test("announce: a line costs its calls once, then nothing until its fade, one SetAlpha a frame while it fades", function()
   local Board, c = annBoard()
   local w = handWorld({ ELITE })
@@ -768,6 +912,82 @@ test("announce: a full burst pool takes the oldest burst's textures, creates non
   check(#effects(c, Board) <= 12, "never more than the pool")
 end)
 
+test("announce: splits never take an explosion's textures; an explosion takes the oldest split's", function()
+  -- A sapper bursts, then a pack of eleven splitters dies on the same tick.
+  local Board, c = annBoard()
+  local w = handWorld({})
+  Board.render(w, 1)
+  local x = 10 * UNIT
+  Board.onEvent("explode", 1, SAPPER, x, 0)
+  for k = 1, 11 do Board.onEvent("split", 100 + k, 3, -x, 0, RAT) end
+  Board.render(w, 1)
+  eq(#onLayer(c, Board, BLAST), 1, "the blast stays")
+  eq(#onLayer(c, Board, CORE), 1, "and its core")
+  eq(#onLayer(c, Board, SPLIT), 10, "the splits fill the rest of the pool")
+  local scale = REF / (2 * World.ARENA_HALF)
+  near(onLayer(c, Board, BLAST)[1].x, x * scale, "the blast at the sapper")
+  -- The core over (0.2 s), a new split takes its texture, not a live split's.
+  Board.setTime(1.25)
+  Board.render(w, 1)
+  eq(#onLayer(c, Board, CORE), 0, "the core over")
+  Board.onEvent("split", 200, 3, -x, 0, RAT)
+  Board.render(w, 1)
+  eq(#onLayer(c, Board, BLAST) .. " " .. #onLayer(c, Board, SPLIT), "1 11", "the blast and eleven splits")
+  Board.setTime(1.6)
+  Board.render(w, 1)
+  -- Sixty explosions, then thirty splits: the latest six explosions.
+  local created = c.created.textures
+  for k = 1, 60 do Board.onEvent("explode", 1000 + k, SAPPER, k * UNIT, 0) end
+  for k = 1, 30 do Board.onEvent("split", 2000 + k, 3, 0, 0, RAT) end
+  Board.render(w, 1)
+  eq(#onLayer(c, Board, BLAST) .. " " .. #onLayer(c, Board, CORE) .. " " .. #onLayer(c, Board, SPLIT), "6 6 0",
+    "six blasts and their cores, no split")
+  local xs = {}
+  for _, e in ipairs(onLayer(c, Board, BLAST)) do xs[#xs + 1] = ("%.2f"):format(e.x / (UNIT * scale)) end
+  table.sort(xs)
+  eq(table.concat(xs, " "), "55.00 56.00 57.00 58.00 59.00 60.00", "the latest six")
+  eq(c.created.textures, created, "nothing created")
+  -- A full pool of splits: an explosion takes the two oldest.
+  local B2, c2 = annBoard()
+  B2.render(w, 1)
+  for k = 1, 12 do B2.onEvent("split", k, 3, k * UNIT, 0, RAT) end
+  B2.onEvent("explode", 99, SAPPER, 0, 0)
+  B2.render(w, 1)
+  eq(#onLayer(c2, B2, BLAST) .. " " .. #onLayer(c2, B2, CORE) .. " " .. #onLayer(c2, B2, SPLIT), "1 1 10",
+    "the explosion and ten splits")
+  local sx = {}
+  for _, e in ipairs(onLayer(c2, B2, SPLIT)) do sx[("%.0f"):format(e.x / (UNIT * scale))] = true end
+  check(not sx["1"] and not sx["2"] and sx["3"] and sx["12"], "the two oldest splits gone")
+  -- A burst over takes its texture back before any live one.
+  B2.setTime(1.45)
+  B2.render(w, 1)
+  eq(#onLayer(c2, B2, SPLIT), 0, "the splits over")
+  B2.onEvent("split", 50, 3, 0, 0, RAT)
+  B2.render(w, 1)
+  eq(#onLayer(c2, B2, BLAST) .. " " .. #onLayer(c2, B2, SPLIT), "1 1", "a new split beside the live blast")
+end)
+
+test("announce: a live burst follows the board when it is resized", function()
+  local Board, c = annBoard()
+  local w = handWorld({})
+  Board.render(w, 1)
+  local x, y = 30 * UNIT, -12 * UNIT
+  Board.onEvent("explode", 1, SAPPER, x, y)
+  Board.onEvent("split", 2, 3, -x, y, RAT)
+  Board.render(w, 1)
+  for k, side in ipairs({ REF / 2, 2 * REF }) do
+    Board.frame:SetSize(side, side)
+    Board.setTime(1 + 0.1 * k)
+    Board.render(w, 1)
+    local scale = side / (2 * World.ARENA_HALF)
+    local blast, split = onLayer(c, Board, BLAST)[1], onLayer(c, Board, SPLIT)[1]
+    near(blast.x, x * scale, side .. ": the blast's x")
+    near(blast.y, y * scale, side .. ": the blast's y")
+    near(split.x, -x * scale, side .. ": the split's x")
+    near(split.y, y * scale, side .. ": the split's y")
+  end
+end)
+
 test("announce: a burst sets its size and alpha a frame while it lives, its anchor once, and nothing once gone", function()
   local Board, c = annBoard()
   local w = handWorld({})
@@ -916,6 +1136,26 @@ test("announce: in the addon, a world handed to the driver with its past pending
   end
   eq(title, "+1   Wave 3/3", "the title")
   check(board:IsVisible(), "the board shown")
+end, nil, 1)
+
+test("announce: before its first wave, as during the starter draft, the title reads wave 1", function()
+  local c = T.client()
+  local ans = c.start()
+  c.slash("/kk")
+  local w = ans.Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR" })
+  eq(w.wave, 0, "no wave started")
+  eq(w.draft.open, 1, "the starter draft open")
+  ans.Window.mainMenu = false
+  ans.Driver.setWorld(w)
+  ans.Window.updateHud()
+  c.frame(STEP)
+  local title
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.font == "GameFontNormal" and r:IsVisible() and r.text
+      and tostring(r.text):find("Wave", 1, true) then title = r.text end
+  end
+  eq(title, ("+1   Wave 1/%.0f"):format(w.spec.waveN), "the title")
+  eq(said(c, ans.Board), "", "no line")
 end, nil, 1)
 
 ---------------------------------------------------------------------------

@@ -13,12 +13,17 @@ local addonName, ns = ...
 -- lines stack: up to three show at once, each keeping its row while it
 -- shows; a new line renews the same line where it shows (two enemies of
 -- one kind, one line), or takes the highest free row, or, with every row
--- taken, the row closest to its end. An event is kept until the next render,
--- which shows it only if it still holds: a wave line for the wave the
--- world is on, a boss line for an enemy standing on the board. While the
--- run waits (paused, a draft open, the run over) no line shows, and the
--- lines already shown leave, as the ability rows do. A board reset clears
--- them all.
+-- taken, the row closest to its end among those an earlier render took.
+-- An event is kept until the next render, which shows it only if it still
+-- holds: a wave line for the wave the world is on, a boss line for an
+-- enemy standing on the board. Events kept for one render merge first: a
+-- wave event replaces the one kept before it, a name kept twice is kept
+-- once (for its latest enemy). With more lines holding at one render than
+-- rows, the ones shown are end bosses' first, then lesser bosses', then
+-- the wave's, earlier before later within a rank; the same order picks
+-- what a full list of kept events drops. While the run waits (paused, a
+-- draft open, the run over) no line shows, and the lines already shown
+-- leave, as the ability rows do. A board reset clears them all.
 --
 -- The band scales with the board below its default side, so a small
 -- window keeps it under the tower. Every widget call runs only when what
@@ -38,6 +43,8 @@ local LEVEL_LIFT = 5
 local REF_SIDE = 251
 local MIN_SCALE = 0.5
 local PENDING_MAX = 8
+-- Which line goes first when they do not all fit.
+local PRIORITY = { wave = 1, elite = 2, boss = 3 }
 local TEAM_KEEP = 1
 
 -- What a line of each rank shows: its font (white or gold, both 16 px),
@@ -56,6 +63,9 @@ local rowFrame, rowFont = {}, {}
 -- The rank a row shows (nil: free), its text, when it hides and its
 -- alpha, as last set.
 local rowRank, rowText, rowEnd, rowAlpha = {}, {}, {}, {}
+-- The render that took each row, by renderN.
+local rowTaken = {}
+local renderN = 0
 local busy = 0
 local scaled, scaledSide
 
@@ -123,11 +133,42 @@ function Announce.waveText(n)
 	return string.format(fmt, n)
 end
 
-local function push(rank, key, text)
-	if pendingN < PENDING_MAX then
-		pendingN = pendingN + 1
-		pendRank[pendingN], pendKey[pendingN], pendText[pendingN] = rank, key, text
+-- Removes kept event i, keeping the others' order.
+local function unpend(i)
+	for j = i, pendingN - 1 do
+		pendRank[j], pendKey[j], pendText[j] = pendRank[j + 1], pendKey[j + 1], pendText[j + 1]
 	end
+	pendRank[pendingN], pendKey[pendingN], pendText[pendingN] = nil, nil, nil
+	pendingN = pendingN - 1
+end
+
+-- The kept event that goes first: the latest of the lowest priority.
+local function weakest()
+	local pick
+	for i = 1, pendingN do
+		if not pick or PRIORITY[pendRank[i]] <= PRIORITY[pendRank[pick]] then
+			pick = i
+		end
+	end
+	return pick
+end
+
+local function push(rank, key, text)
+	for i = 1, pendingN do
+		if pendRank[i] == rank and (rank == "wave" or pendText[i] == text) then
+			unpend(i)
+			break
+		end
+	end
+	if pendingN >= PENDING_MAX then
+		local i = weakest()
+		if PRIORITY[pendRank[i]] >= PRIORITY[rank] then
+			return
+		end
+		unpend(i)
+	end
+	pendingN = pendingN + 1
+	pendRank[pendingN], pendKey[pendingN], pendText[pendingN] = rank, key, text
 end
 
 function Announce.onEvent(kind, a, b, x, y, v)
@@ -153,7 +194,8 @@ function Announce.onEvent(kind, a, b, x, y, v)
 end
 
 -- Shows a line of rank: it renews the same line where one shows, or
--- takes the highest free row, or the row closest to its end.
+-- takes the highest free row, or the row closest to its end among those
+-- an earlier render took.
 local function show(rank, text, now)
 	local pick
 	for k = 1, ROWS do
@@ -171,14 +213,14 @@ local function show(rank, text, now)
 		end
 	end
 	if not pick then
-		pick = 1
-		for k = 2, ROWS do
-			if rowEnd[k] < rowEnd[pick] then
+		for k = 1, ROWS do
+			if rowTaken[k] ~= renderN and (not pick or rowEnd[k] < rowEnd[pick]) then
 				pick = k
 			end
 		end
 	end
 	local k = pick
+	rowTaken[k] = renderN
 	local font = rowFont[k][rank]
 	local was = rowRank[k]
 	if was ~= rank then
@@ -214,9 +256,10 @@ local function standing(world, id)
 	return false
 end
 
--- Shows the drained lines that still hold, oldest first.
+-- Shows the drained lines that still hold, oldest first; with more than
+-- the rows, the weakest are dropped first.
 local function commit(world, now)
-	for i = 1, pendingN do
+	for i = pendingN, 1, -1 do
 		local rank, key = pendRank[i], pendKey[i]
 		local holds
 		if rank == "wave" then
@@ -224,9 +267,16 @@ local function commit(world, now)
 		else
 			holds = standing(world, key)
 		end
-		if holds then
-			show(rank, pendText[i], now)
+		if not holds then
+			unpend(i)
 		end
+	end
+	while pendingN > ROWS do
+		unpend(weakest())
+	end
+	renderN = renderN + 1
+	for i = 1, pendingN do
+		show(pendRank[i], pendText[i], now)
 	end
 	pendingN = 0
 end

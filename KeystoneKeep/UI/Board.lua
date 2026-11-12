@@ -43,8 +43,11 @@ local addonName, ns = ...
 -- under the entities). A split is a see-through disc in its adds' colour
 -- that grows under the entities while they appear around it; a split
 -- that spawned no add shows nothing. Bursts come from a pool of their
--- own, apart from the sparks, so a storm of hits never hides one; a full
--- pool takes the oldest burst's texture.
+-- own, apart from the sparks, so a storm of hits never hides one. A new
+-- burst takes a texture whose burst is over; in a full pool, an
+-- explosion takes the oldest split's texture, or with none the oldest
+-- burst's, and a split takes the oldest split's or shows nothing, so
+-- splits never hide an explosion.
 --
 -- The overlay modules (Bars, Tower, Labels, Bolts, Skin and Announce)
 -- hang off the board's create, reset, onEvent and render. Each is
@@ -204,7 +207,9 @@ local fxCount, fxNext = 0, 1
 -- at the start and at the end, in arena units and as px floors.
 local bTex, bEnd, bDur, bX, bY, bA = {}, {}, {}, {}, {}, {}
 local bFrom, bTo, bFromPx, bToPx = {}, {}, {}, {}
-local burstCount, burstNext = 0, 1
+-- Whether each burst is a split's, and the order the bursts came in.
+local bSplit, bSeq = {}, {}
+local burstCount, burstSeq = 0, 0
 
 local function newTexture()
 	local t = canvas:CreateTexture(nil, "ARTWORK")
@@ -555,10 +560,39 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
 	fxNext = i % FX_MAX + 1
 end
 
+-- The slot a new burst takes: one whose burst is over, else a new one
+-- up to BURST_MAX, else the oldest split's, else for an explosion the
+-- oldest burst's; nil when a split finds none.
+local function burstSlot(split)
+	for i = 1, burstCount do
+		if bEnd[i] <= now then
+			return i
+		end
+	end
+	if burstCount < BURST_MAX then
+		return burstCount + 1
+	end
+	local pick
+	for pass = 1, split and 1 or 2 do
+		for i = 1, burstCount do
+			if (bSplit[i] or pass == 2) and (not pick or bSeq[i] < bSeq[pick]) then
+				pick = i
+			end
+		end
+		if pick then
+			return pick
+		end
+	end
+end
+
 -- A burst at (x, y) in rgb (0-255) on layer and sublevel, growing from
--- width from (floor fromPx) to width to (floor toPx).
-local function addBurst(x, y, seconds, rgb, alpha, layer, sub, from, to, fromPx, toPx)
-	local i = burstNext
+-- width from (floor fromPx) to width to (floor toPx); split tells a
+-- split's burst from an explosion's.
+local function addBurst(split, x, y, seconds, rgb, alpha, layer, sub, from, to, fromPx, toPx)
+	local i = burstSlot(split)
+	if not i then
+		return
+	end
 	local t = bTex[i]
 	if not t then
 		t = newTexture()
@@ -566,6 +600,8 @@ local function addBurst(x, y, seconds, rgb, alpha, layer, sub, from, to, fromPx,
 		bTex[i] = t
 		burstCount = i
 	end
+	burstSeq = burstSeq + 1
+	bSplit[i], bSeq[i] = split, burstSeq
 	t:SetDrawLayer(layer, sub)
 	paint(t, rgb[1] / 255, rgb[2] / 255, rgb[3] / 255)
 	t.kkPx, t.kkX, t.kkY, t.kkAlpha = nil, nil, nil, nil
@@ -573,7 +609,6 @@ local function addBurst(x, y, seconds, rgb, alpha, layer, sub, from, to, fromPx,
 	bDur[i] = seconds
 	bX[i], bY[i], bA[i] = x, y, alpha
 	bFrom[i], bTo[i], bFromPx[i], bToPx[i] = from, to, fromPx, toPx
-	burstNext = i % BURST_MAX + 1
 end
 
 -- The width the death of an entity of kind leaves, in arena units, and
@@ -647,15 +682,15 @@ function Board.onEvent(kind, a, b, x, y, v)
 		-- a is the id, b the content kind; its death event follows.
 		if x and y then
 			local w, px = deathSize(b)
-			addBurst(x, y, EXPLODE_SECONDS, EXPLODE_RGB, EXPLODE_ALPHA, "ARTWORK", 4, w, w * EXPLODE_GROW, px,
+			addBurst(false, x, y, EXPLODE_SECONDS, EXPLODE_RGB, EXPLODE_ALPHA, "ARTWORK", 4, w, w * EXPLODE_GROW, px,
 				px * EXPLODE_GROW)
-			addBurst(x, y, CORE_SECONDS, CORE_RGB, 1, "ARTWORK", 5, w, w, px, px)
+			addBurst(false, x, y, CORE_SECONDS, CORE_RGB, 1, "ARTWORK", 5, w, w, px, px)
 		end
 	elseif kind == "split" then
 		-- b is the number of adds spawned, v their content kind.
 		if x and y and b and b > 0 then
 			local c = visualFor(v)
-			addBurst(x, y, SPLIT_SECONDS, { c.r or 170, c.g or 170, c.b or 170 }, SPLIT_ALPHA, "BORDER", 1,
+			addBurst(true, x, y, SPLIT_SECONDS, { c.r or 170, c.g or 170, c.b or 170 }, SPLIT_ALPHA, "BORDER", 1,
 				SPLIT_FROM, SPLIT_TO, SPLIT_FROM_PX, SPLIT_TO_PX)
 		end
 	end
