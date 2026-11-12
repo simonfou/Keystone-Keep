@@ -15,9 +15,9 @@ local addonName, ns = ...
 -- A display that fails to load, loads too slowly or has no box leaves
 -- the square showing until the next change.
 --
--- A skin with attack or cast animations plays one when the tower fires,
--- at most one start per ANIM_GAP, and stands again STAND_AFTER after the
--- last start.
+-- A skin with attack or cast animations plays one when the tower fires
+-- anything but a buff, at most one start per ANIM_GAP, and stands again
+-- STAND_AFTER after the last start.
 
 local Skin = {}
 ns.Skin = Skin
@@ -235,16 +235,20 @@ local function animate(world, n)
 	if n > 0 and t - animAt >= ANIM_GAP then
 		local slot, ent, spec = world.towerSlot, world.ent, world.spec
 		local tower = slot and ent and ent.id and ent.id[slot]
-		local id
+		-- The tower's latest shot that is no buff: a buff is neither a strike
+		-- nor a cast at anything, so the model keeps what it plays.
+		local Sim = ns.Sim
+		local index
 		for i = n, 1, -1 do
 			if pendSrc[i] == tower then
-				id = pendAbility[i]
-				break
+				index = spec and spec.abilityIndex and spec.abilityIndex[pendAbility[i]]
+				if not index or spec.abilities[index].act ~= Sim.Defs.ACT_BUFF then
+					break
+				end
+				index = nil
 			end
 		end
-		local index = id and spec and spec.abilityIndex and spec.abilityIndex[id]
 		if index then
-			local Sim = ns.Sim
 			local melee = Sim.Int.hasBit(spec.abilities[index].tags, Sim.Defs.TAG_MELEE)
 			local anim = melee and animAttack or animCast
 			if anim then

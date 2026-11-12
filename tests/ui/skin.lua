@@ -338,7 +338,7 @@ local function anims(actor)
   return table.concat(out, " ")
 end
 
-local CLAW, WRATH, SWIPE = 9041, 9001, 9043
+local CLAW, WRATH, SWIPE, KEEP_BEAR = 9041, 9001, 9043, 9045
 
 test("skin: the Druid's model plays an attack for a melee shot and a cast for any other, then stands", function()
   local bns, c = skinned()
@@ -383,12 +383,26 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   render(bns, w, 3)
   eq(anims(actor), "16 53 16 0", "stands again 1.5 s after the last start, once")
 
+  -- A buff the tower fires is no strike and no cast: nothing starts, and
+  -- a strike fired before it on the same frame still plays.
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, KEEP_BEAR)
+  render(bns, w)
+  eq(anims(actor), "16 53 16 0", "a buff starts nothing")
+  Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  Board.onEvent("shot", tower, nil, nil, nil, KEEP_BEAR)
+  render(bns, w)
+  eq(anims(actor), "16 53 16 0 16", "the strike before the buff plays")
+  c.time = c.time + 1.5
+  render(bns, w)
+  eq(anims(actor), "16 53 16 0 16 0", "and stands again")
+
   -- Paused, nothing starts; a class without animations never asks.
   bns.Driver = { isPaused = function() return true end }
   c.time = c.time + 1
   Board.onEvent("shot", tower, nil, nil, nil, WRATH)
   render(bns, w)
-  eq(anims(actor), "16 53 16 0", "paused: no animation")
+  eq(anims(actor), "16 53 16 0 16 0", "paused: no animation")
   local b2, c2 = skinned()
   local w2 = run("PALADIN")
   render(b2, w2, 2)
@@ -411,7 +425,7 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   check(b3.Skin.shown(), "no SetAnimation: the model still shows")
 end)
 
-test("skin: a Cat Druid run casts Wrath with its model as the tower fires, at most one start per 0.5 s", function()
+test("skin: a Cat Druid run strikes with its model as the tower fires, at most one start per 0.5 s", function()
   local bns, c = skinned()
   local w = run("DRUID")
   local starts = 0
@@ -439,8 +453,10 @@ test("skin: a Cat Druid run casts Wrath with its model as the tower fires, at mo
       if e[2] ~= 0 then starts = starts + 1 end
     end
   end
-  -- At keystone 1 Wrath kills most enemies before they reach Claw.
-  check((seen[53] or 0) > 10, "Wrath played the cast, " .. tostring(seen[53]) .. " times")
+  -- A form strikes and casts nothing: the model plays the attack, and
+  -- the buffs that hold the form start no animation.
+  check((seen[16] or 0) > 10, "the strikes played the attack, " .. tostring(seen[16]) .. " times")
+  check((seen[53] or 0) <= 2, "next to no cast played, " .. tostring(seen[53]) .. " times")
   check(starts <= 1600 * 0.05 / 0.5 + 1, "at most one start per 0.5 s: " .. starts)
   eq(w.status, "running", "the run went on")
 end)
