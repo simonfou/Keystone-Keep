@@ -701,6 +701,9 @@ healer and the elite caster Humanoids.
   from its lowest offset up, so their ids follow that order. Arc 4 in
   rows of 4 gives offsets -4, -1, 1, 4; a back row of 3 gives -4, 0, 4.
   `pack` 1 (the default) is one enemy per draw, as without the field.
+  A body behind the spawn ring walks in like any other; a knock never
+  takes it farther out (it stays where it stands), and a summoner there
+  calls its adds on the ring.
 - **Relative direction.** A group with `turn` (rays, 0 to 255) draws
   nothing: each of its events is centred `turn` rays from the centre of
   the previous event of its wave (any group's, its own included), so
@@ -709,7 +712,10 @@ healer and the elite caster Humanoids.
   by group, each group's due events in turn. A wave's first event always draws: a
   group with `turn` needs a group listed before it, in its wave or
   alternative, whose first event is due no later (see Content checks), so
-  some event of its wave always comes first.
+  some event of its wave always comes first. The turn pairs with whatever
+  spawned last, not with a named group: for a pack to land opposite one
+  given group's, the two groups share `delay` and `every`, the turning
+  one listed after it.
 - **Alternatives.** A wave may list `alts`, alternative group sets, in
   place of `groups`; they share the wave's `at` and `scale`. As the wave
   starts, the first draw of its own spawn stream picks one, with even
@@ -1405,9 +1411,9 @@ invariants:
   units out (the farthest spawn ring): with `spawnRadius` 100, 14 rows. A
   group with `turn` needs a group listed before it in its wave (or its
   alternative) whose `delay` is no later than its own.
-- A wave lists `groups` or `alts`, not both; `alts` holds 2 to 16
-  alternatives, each with `groups` (at least one) and no `at` or `scale`
-  of its own.
+- A wave lists `groups` or `alts`, not both; `alts` is a list of 2 to
+  16 alternatives with no gap, each a table with `groups` (a list of at
+  least one) and no `at` or `scale` of its own.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%. A later firing, at its own
   target or at the trigger's, needs an ability, a delay of 1 to 100,000
@@ -2270,15 +2276,15 @@ always Nearest.
 | `at` | tick, from the previous wave's to 10,000,000 | required | when it starts |
 | `scale` | bp, 1 to 100,000 | 10,000 | its enemies' health and melee damage |
 | `groups` | list | none | its spawn groups |
+| `alts` | 2 to 16 sets, each `{ groups = ... }` | none | alternative group sets, one picked as the wave starts (in place of `groups`) |
 | `enemy` | enemy kind | required | a group's enemy |
 | `count` | 1 to 1000 | required | a group's enemies |
-| `every` | ticks, 1 to 100,000 | required | between a group's spawns |
+| `every` | ticks, 1 to 100,000 | required | between a group's spawn events (one enemy each, or one pack) |
 | `delay` | ticks, 0 to 100,000 | required | a group's first spawn after the wave starts |
 | `pack` | 1 to 1023, dividing `count` | 1 | enemies per spawn event |
 | `rows` | 1 to `pack` | `pack` | a pack's bodies per row; each later row starts 3 units farther out |
 | `arc` | rays, 0 to 127 | 0 | the half-width of a pack's rows around its centre |
 | `turn` | rays, 0 to 255 | none (drawn) | each event's centre this many rays from the previous event of its wave, without a draw |
-| `alts` | 2 to 16 sets, each `{ groups = ... }` | none | alternative group sets, one picked as the wave starts (in place of `groups`) |
 
 ## Not built yet
 

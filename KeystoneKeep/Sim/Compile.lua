@@ -2237,10 +2237,20 @@ function Sim.compile(content)
       -- Alternative group sets: one of them is the wave, picked as it
       -- starts. The wave's start and scale are theirs.
       if wave.groups ~= nil then error("a wave lists both groups and alternatives", 0) end
+      if type(wave.alts) ~= "table" then error("a wave's alternatives are not a list", 0) end
       local altN = listCount(wave.alts)
+      -- The list is read up to its first gap, so an entry after one would
+      -- be dropped: none may follow it, up to one place past the most
+      -- alternatives a wave holds.
+      for a = altN + 2, World.ALT_MAX + 1 do
+        if wave.alts[a] ~= nil then error("a wave's alternatives leave a gap", 0) end
+      end
       if altN < 2 or altN > World.ALT_MAX then error("a wave's alternatives are 2 to 16", 0) end
       for a = 1, altN do
         local set = wave.alts[a]
+        if type(set) ~= "table" or (set.groups ~= nil and type(set.groups) ~= "table") then
+          error("an alternative holds no group", 0)
+        end
         if set.at ~= nil or set.scale ~= nil then error("an alternative sets its wave's start or scale", 0) end
         local n = listCount(set.groups)
         if n == 0 then error("an alternative holds no group", 0) end

@@ -161,6 +161,29 @@ sets.PK_FULL = base({
   { at = 10, groups = { g(K_WALKER, 10, 1, 0, { pack = 10, arc = 5 }) } },
 })
 
+-- 1022 enemies at once, leaving 1 slot; then five packs of 2 due one a
+-- tick, a plain group listed after them and a plain spawn of the next
+-- wave, all due while the world has room for the plain ones only.
+sets.PK_HOLD = base({
+  { at = 0, groups = { g(K_STILL, 1000, 1, 0, { pack = 1000 }), g(K_STILL, 22, 1, 0, { pack = 22 }) } },
+  { at = 10, groups = { g(K_WALKER, 10, 1, 0, { pack = 2, arc = 1 }), g(K_WALKER, 3, 1, 0) } },
+  { at = 12, groups = { g(K_WALKER, 1, 1, 0) } },
+})
+
+-- Packs of two summoners and of two walkers, each in rows of one: the
+-- second body of each stands a row behind the spawn ring.
+local K_SUMMONER = 6
+sets.PK_BACK = base({
+  { at = 0, groups = {
+    g(K_SUMMONER, 2, 1, 0, { pack = 2, rows = 1 }),
+    g(K_WALKER, 2, 1, 0, { pack = 2, rows = 1 }),
+  } },
+  FAR,
+}, function(c)
+  c.enemies[5] = { kind = K_SUMMONER, hp = 1000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20,
+    range = 0, castKind = D.CAST_SUMMON, castTicks = 5, castEvery = 1000, castEnemy = K_WALKER, castCount = 2 }
+end)
+
 -- A run with packs, turns and alternatives against a tower whose attack
 -- kills them.
 sets.PK_RUN = base({
@@ -470,6 +493,88 @@ test("packs: a full world holds a pack event and its draw until the whole pack f
     eq(offset(v.ent.dir[slotOf(v, spawns[1].a)], c), -5, "around the first draw")
   end
   eq(Sim.snapshot(r), Sim.snapshot(w), "the restored run spawns it the same way")
+end)
+
+test("packs: a held pack event holds every later group, then every due event spawns at once, in group order", function()
+  local seed = 13
+  local w = run("PK_HOLD", seed)
+  local c2 = draws("PK_HOLD", seed, 2, { 256, 256, 256, 256, 256, 256, 256, 256 })
+  local c3 = draws("PK_HOLD", seed, 3, { 256 })[1]
+  local idle2, idle3 = wordsAfter("PK_HOLD", seed, 2, 0), wordsAfter("PK_HOLD", seed, 3, 0)
+  local held = 0
+  while w.tick < 20 do
+    held = held + #only(step(w), "spawn")
+  end
+  eq(w.wave, 3, "waves 2 and 3 started")
+  eq(#enemies(w), 1022, "1022 enemies")
+  check(World.hasRoomFor(w, 1) and not World.hasRoomFor(w, 2), "1 slot free")
+  eq(held, 1022, "only wave 1 spawned")
+  eq(table.concat({ w.sched.left[3], w.sched.left[4], w.sched.left[5], w.sched.remaining }, " "), "10 3 1 14",
+    "the pack group, the plain group after it and the next wave's spawn all wait")
+  eq(words(w, 2), idle2, "wave 2 draws nothing while its pack waits")
+  eq(words(w, 3), idle3, "neither does wave 3")
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  for _, v in ipairs({ w, r }) do
+    local still = enemies(v, STILL)
+    for i = 1, 13 do kill(v, still[i]) end
+    eq(#only(step(v), "spawn"), 0, "the slots free at the end of the step")
+    local spawns = only(step(v), "spawn")
+    eq(#spawns, 14, "every due event spawns on the tick room returns")
+    local got, want = {}, {}
+    for i, e in ipairs(spawns) do got[i] = v.ent.dir[slotOf(v, e.a)] end
+    -- Five packs of 2 at their centres -1 and +1, the plain group's
+    -- three spawns, then wave 3's.
+    for i = 1, 5 do
+      want[#want + 1] = Int.floorMod(c2[i] - 1, 256)
+      want[#want + 1] = Int.floorMod(c2[i] + 1, 256)
+    end
+    for i = 6, 8 do want[#want + 1] = c2[i] end
+    want[#want + 1] = c3
+    eq(table.concat(got, " "), table.concat(want, " "), "in group order, one draw each")
+    eq(words(v, 2), wordsAfter("PK_HOLD", seed, 2, 8), "wave 2: eight draws")
+    eq(words(v, 3), wordsAfter("PK_HOLD", seed, 3, 1), "wave 3: one draw")
+    eq(table.concat({ v.sched.left[3], v.sched.left[4], v.sched.left[5], v.sched.remaining }, " "), "0 0 0 0",
+      "nothing left to come")
+  end
+  eq(Sim.snapshot(r), Sim.snapshot(w), "restored while held, the same run")
+end)
+
+test("packs: bodies behind the spawn ring stay there under a knock, and a summoner there calls its adds on the ring", function()
+  local seed = 3
+  local c = draws("PK_BACK", seed, 1, { 256 })
+  local w = run("PK_BACK", seed)
+  local spawns = only(step(w), "spawn")
+  eq(#spawns, 4, "two packs of 2")
+  local s = {}
+  for i, e in ipairs(spawns) do s[i] = slotOf(w, e.a) end
+  eq(table.concat({ w.ent.dist[s[1]], w.ent.dist[s[2]], w.ent.dist[s[3]], w.ent.dist[s[4]] }, " "),
+    table.concat({ RING, RING + STEP, RING - 100, RING + STEP - 100 }, " "),
+    "each second body a row behind the ring; the summoners cast, the walkers take a step")
+  -- A walker in the back row is still behind the ring: a knock that would
+  -- take it past the ring leaves it where it stands.
+  local back = s[4]
+  local d = w.ent.dist[back]
+  check(d > RING, "still behind the ring")
+  local x, y = w.ent.x[back], w.ent.y[back]
+  Sim.drainEvents(w, function() end)
+  Effect.displace(w, back, 0, 10 * SUB, 0)
+  local knocks = 0
+  Sim.drainEvents(w, function(kind) if kind == "knock" then knocks = knocks + 1 end end)
+  eq(table.concat({ w.ent.dist[back], w.ent.x[back], w.ent.y[back], knocks }, " "),
+    table.concat({ d, x, y, 0 }, " "), "not moved, no knock event")
+  -- Both summoners cast where they stand; the back one's adds come on the
+  -- ring, 4 rays to either side of its own.
+  local got = {}
+  for _ = 1, 20 do
+    for _, e in ipairs(only(step(w), "spawn")) do
+      local a = slotOf(w, e.a)
+      got[#got + 1] = w.ent.dir[a] .. "@" .. w.ent.dist[a]
+      eq(w.ent.dist[s[2]], RING + STEP, "the back summoner has not moved")
+    end
+  end
+  eq(#got, 4, "two adds each")
+  eq(got[3] .. " " .. got[4], Int.floorMod(c[1] + 4, 256) .. "@" .. RING .. " "
+    .. Int.floorMod(c[1] - 4, 256) .. "@" .. RING, "on the ring, not behind it")
 end)
 
 test("packs: a wave cleared early waits for its packs still to come, then pulls the next wave", function()
@@ -986,6 +1091,35 @@ test("packs: compile checks", function()
       "the bosses")
     eq(s.anyPack, 0, "no pack field")
   end
+end)
+
+test("packs: compile takes a back row exactly 140 units out and refuses one a row farther", function()
+  local function ring(radius, groups)
+    return base({ { at = 0, groups = groups } }, function(c) c.rules.spawnRadius = radius end)
+  end
+  local function rowsOfOne(n) return { g(K_WALKER, n, 1, 0, { pack = n, rows = 1 }) } end
+  eq(101 * SUB + 13 * STEP, World.SPAWN_MAX, "14 rows from 101 end at 140")
+  accepts(ring(101, rowsOfOne(14)), "a back row at 140")
+  rejects(ring(101, rowsOfOne(15)), "a pack's back row starts outside the arena")
+  accepts(ring(140, { g(K_WALKER, 3, 1, 0) }), "plain spawns on a ring at 140")
+  accepts(ring(140, { g(K_WALKER, 4, 1, 0, { pack = 4, arc = 3 }) }), "a one-row pack on a ring at 140")
+  rejects(ring(140, rowsOfOne(2)), "a pack's back row starts outside the arena")
+end)
+
+test("alternatives: compile refuses alternatives that are not lists of group sets, or leave a gap", function()
+  local A, B = alt(g(K_WALKER, 1, 1, 0)), alt(g(K_WALKER, 2, 1, 0))
+  local C = alt(g(K_WALKER, 3, 1, 0))
+  local function alts(list) return base({ { at = 0, alts = list } }) end
+  rejects(alts(5), "a wave's alternatives are not a list")
+  rejects(alts({ A, 5 }), "an alternative holds no group")
+  rejects(alts({ A, { groups = 3 } }), "an alternative holds no group")
+  rejects(alts({ A, B, nil, C }), "a wave's alternatives leave a gap")
+  local gapped = { A, B }
+  gapped[World.ALT_MAX + 1] = C
+  rejects(alts(gapped), "a wave's alternatives leave a gap")
+  rejects(alts({ A, nil, B }), "a wave's alternatives leave a gap")
+  local s = accepts(alts({ A, B, C }), "three alternatives")
+  eq(s and s.waveAlts[1], 3, "all three")
 end)
 
 test("packs: no class, the fixture or the test content uses packs, turns or alternatives", function()
