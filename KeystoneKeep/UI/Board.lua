@@ -218,6 +218,24 @@ local function newTexture()
 	return t
 end
 
+-- The portraits and the frames no token wears: a token takes its parts
+-- here and hands them back when its ring goes to another look, so the
+-- board holds as many of each as the tokens it has shown at once. A
+-- portrait never becomes a frame, nor a frame a portrait.
+local freeFaces, faceCount = {}, 0
+local freeFrames, frameCount = {}, 0
+
+local function newPart(list, n)
+	if n > 0 then
+		local p = list[n]
+		list[n] = nil
+		return p, n - 1
+	end
+	local p = newTexture()
+	p:Hide()
+	return p, 0
+end
+
 local function acquire()
 	local t
 	if freeCount > 0 then
@@ -231,15 +249,28 @@ local function acquire()
 	return t
 end
 
--- Hides what a token showed beside its ring: its portrait and its frame.
+-- Hides what a token showed beside its ring, its portrait and its frame,
+-- and hands both back for the next token.
 local function undress(t)
-	if t.kkFace then
-		t.kkFace:Hide()
-		t.kkFace = nil
+	local p = t.kkPortrait
+	if p then
+		if t.kkFace then
+			p:Hide()
+			t.kkFace = nil
+		end
+		faceCount = faceCount + 1
+		freeFaces[faceCount] = p
+		t.kkPortrait = nil
 	end
-	if t.kkFrameOn then
-		t.kkFrame:Hide()
-		t.kkFrameOn = nil
+	local f = t.kkFrame
+	if f then
+		if t.kkFrameOn then
+			f:Hide()
+			t.kkFrameOn = nil
+		end
+		frameCount = frameCount + 1
+		freeFrames[frameCount] = f
+		t.kkFrame = nil
 	end
 	t.kkTop = nil
 	t.kkToken = false
@@ -328,16 +359,15 @@ local function ringScale(v)
 end
 
 -- Gives ring t the portrait of look v, and its frame where v has a rank
--- and the client the atlas. Each texture beside the ring is t's own and
--- only ever drawn for t, so it is created once and set in full here.
+-- and the client the atlas. Each part comes from the free parts and is
+-- set in full here; placeToken anchors it to the ring.
 local function dress(t, v)
 	local Api = ns.Api
 	local layers = TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular
 	local p = t.kkPortrait
 	if Api and Api.hasPortrait() then
 		if not p then
-			p = newTexture()
-			p:Hide()
+			p, faceCount = newPart(freeFaces, faceCount)
 			t.kkPortrait = p
 		end
 		if Api.setPortrait(p, v.display) then
@@ -351,8 +381,7 @@ local function dress(t, v)
 	if t.kkFace and spec and Api.hasAtlas(spec.atlas) then
 		local f = t.kkFrame
 		if not f then
-			f = newTexture()
-			f:Hide()
+			f, frameCount = newPart(freeFrames, frameCount)
 			t.kkFrame = f
 		end
 		if Api.setAtlas(f, spec.atlas) then

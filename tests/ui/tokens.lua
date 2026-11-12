@@ -193,6 +193,35 @@ test("tokens: every enemy of Content.roster has a token look of its radius, the 
   end
 end)
 
+test("tokens: rings share the portraits and frames, so tokens on other rings create no texture", function()
+  local Board, c = tokenBoard()
+  -- Slots 2-3 hold a token and a framed token, slots 4-5 two squares.
+  local w = tokenWorld({ 50, 60, 40, 40 })
+  Board.render(w, 1)
+  local created = c.created.textures
+  -- Other entities take the slots: the squares' textures become the
+  -- tokens and the tokens' textures squares.
+  local swapped = tokenWorld({ 40, 40, 50, 60 })
+  for i = 1, swapped.ent.count do swapped.ent.id[i] = 200 + i end
+  Board.render(swapped, 1)
+  eq(c.created.textures, created, "no texture for the second tokens")
+  for slot, kind in ipairs({ 50, 60 }) do
+    local t = texOf(c, Board, swapped.ent.id[slot + 3])
+    local portrait, frame = parts(c, t)
+    check(shown(portrait), kind .. ": its portrait on its ring")
+    eq(shown(frame), kind == 60, kind .. ": its frame")
+  end
+  for slot = 2, 3 do
+    local portrait, frame = parts(c, texOf(c, Board, swapped.ent.id[slot]))
+    check(not shown(portrait) and not shown(frame), "slot " .. slot .. ": a square wears no part")
+  end
+  -- Two framed tokens at once need a second frame, and only that.
+  local two = tokenWorld({ 40, 40, 60, 61 })
+  for i = 1, two.ent.count do two.ent.id[i] = 300 + i end
+  Board.render(two, 1)
+  eq(c.created.textures, created + 1, "one more frame for two framed tokens at once")
+end)
+
 test("tokens: a token is its portrait on a ring in its colour, at least its px, grown with the board", function()
   for _, side in ipairs({ REF, 2 * REF, REF / 2, 4 * REF }) do
     local Board, c = tokenBoard(nil, side)
