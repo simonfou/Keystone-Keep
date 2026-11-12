@@ -232,13 +232,13 @@ shards in tenths, Arcane Charges.
 
 ### The action lane
 
-A tower with a global cooldown (`tower.gcd`, ticks) has one action lane:
-its members fire one at a time, and each firing holds the lane for a cast
-or a channel.
+A tower with a lane member has one action lane: its members fire one at
+a time, and each firing holds the lane for a cast or a channel. The
+tower's global cooldown (`tower.gcd`, ticks; 0 when it has none) is the
+busy time of a member that sets none.
 
 - A member is an ability with `lane` 1, held only by the tower or its
-  slot wards (a slot ward's members join the tower's lane; the two
-  towers with a lane, the Warrior's and the Druid's, have no slot), timed
+  slot wards (a slot ward's members join the tower's lane), timed
   (neither passive nor manual). Its `busy` (ticks; the tower's `gcd` by
   default) is how long the lane stays closed after it fires. A member
   with `channel` 1 (a Strike, a Chain or an Interrupt) channels on its

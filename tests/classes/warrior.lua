@@ -564,6 +564,35 @@ local tests = {
     for i = 1, spec.wardN do eq(spec.wards[i].elem, 0, spec.wards[i].id .. ": no slot ward") end
   end },
 
+  { "docs/effects.md's action lane holds for every class: a lane for each tower with a member, a gcd or not", function()
+    local page = T.readFile(T.root .. "/docs/effects.md")
+    local section = page:match("\n### The action lane\n(.-)\n### ")
+    check(section and #section > 1000, "the section is read")
+    section = section:gsub("%s+", " ")
+    -- The towers with a lane member, those among them without a gcd and
+    -- those with a slot ward (a ward with an element), from the content.
+    local lane, noGcd, slotted = 0, 0, 0
+    for _, class in ipairs(ns.Content.classes) do
+      local spec = Sim.compile(ns.Content.sets[class])
+      if spec.anyLane == 1 then
+        lane = lane + 1
+        if spec.tower.gcd == 0 then noGcd = noGcd + 1 end
+        local slot = false
+        for i = 1, spec.wardN do slot = slot or spec.wards[i].elem > 0 end
+        if slot then slotted = slotted + 1 end
+      end
+    end
+    eq(lane, 4, "the towers with a lane: the Warrior's, the Hunter's, the Priest's and the Druid's")
+    check(noGcd > 0 and slotted > 0, "a tower with a lane and no gcd, and one with a lane and slots")
+    check(section:find("^ ?A tower with a lane member has one action lane"), "a lane comes with a member")
+    if noGcd > 0 then check(not section:find("A tower with a global cooldown"), "the lane needs no gcd") end
+    local NUMBER = { one = 1, two = 2, three = 3, four = 4, five = 5, six = 6, seven = 7, eight = 8, nine = 9 }
+    for word in section:gmatch("the (%a+) towers with a lane") do
+      eq(NUMBER[word], lane, "the section counts " .. word .. " towers with a lane")
+    end
+    if slotted > 0 then check(not section:find("with a lane[^.;]*have no slot"), "no lane tower has a slot") end
+  end },
+
   { "each starter's stance favours its own abilities: +20% damage, 20% faster", function()
     local M, P = D.TAG_MELEE, D.PHYSICAL
     local function favour(w, tag)

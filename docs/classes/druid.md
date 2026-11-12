@@ -244,12 +244,16 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
   - Tree of Life: the summon and the bloom read Tree of Life. Neither is
     a spell of its own in the client's data, so neither has a name or an
     icon apart from the starter's.
-- Every other spell reads its card's name and icon: Rake, Rip, Pounce,
-  Lacerate, Maul, Primal Bite, Shred and Bash; Improved Starfire's stun
-  reads Improved Starfire, Furor's Swipe Furor, and Berserk's call and
-  bites Berserk. Class tests hold every row's name and icon, and play
-  three Feral runs with Berserk called once a boss stands and a Moonkin
-  Form run with Eclipse: no row reads Feral or Moonkin Form.
+- Every other ability reads the card, tree node or placeable that lists
+  it, with its icon: Rake, Rip, Pounce, Lacerate, Maul, Primal Bite,
+  Shred and Bash their cards; Improved Starfire's stun reads Improved
+  Starfire, Furor's Swipe Furor, Berserk's call and bites Berserk, and
+  the placeable's thicket Nature's Grasp. Wrath, the base attack, the
+  thicket's pulse and the treants' swings have no row.
+- A class test holds every Druid ability's row, its name and icon, or
+  that it has none. Others play three Feral runs with Berserk called
+  once a boss stands and a Moonkin Form run with Eclipse: no row reads
+  Feral or Moonkin Form.
 
 ## Balance numbers
 

@@ -462,6 +462,31 @@ test("labels: what fires in an ability's place, or when its buff ends, is named 
   eq(name(15), "nil/nil", "an unknown id")
 end)
 
+test("labels: a chain two links deep is named after its head, whatever the order of its abilities", function()
+  local c = T.client()
+  local lns = {}
+  c.load("UI/Labels.lua", lns)
+  local function ability(id, orElse, buff) return { id = id, orElse = orElse or 0, buff = buff or 0 } end
+  -- The card lists 32; 31 fires in its place and starts a buff that ends
+  -- with 30. Both links point back in content order.
+  local spec = {
+    abilityN = 4,
+    abilities = { ability(30), ability(31, 0, 1), ability(32, 2), ability(33) },
+    buffs = { { endAbility = 1 } },
+    cardN = 1,
+    cards = { { id = 7, icon = 99, treeNode = 0, ward = 0, abilityN = 1, abilities = { 3 } } },
+    nodeN = 0,
+    tower = { abilityN = 1, abilities = { 4 } },
+  }
+  local function name(id)
+    local key, icon = lns.Labels.describe(spec, "X", id)
+    return tostring(key) .. "/" .. tostring(icon)
+  end
+  eq(name(32), "CARD_7/99", "the card's ability")
+  eq(name(31), "CARD_7/99", "the first link")
+  eq(name(30), "CARD_7/99", "the second link")
+end)
+
 test("labels: an ability named apart reads its own name over its card's, and so does what fires after it", function()
   local c = T.client()
   local lns = { Content = { towerAbility = { X = { [20] = 55, [22] = 66, [14] = 88 } } } }

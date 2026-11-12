@@ -101,6 +101,23 @@ test("strings: every string the UI shows for a class is set by a locale file", f
   end
 end)
 
+test("strings: a class's file sets an ability's own name only for the abilities Content.towerAbility names", function()
+  local keys = T.localeKeys()
+  local file = "Locales/enUS_Druid.lua"
+  local content = ns.Content.sets.DRUID
+  eq(table.concat(T.strayLocaleKeys("DRUID", content, keys, file), " "), "", "the Druid's file")
+  check(keys.ABILITY_DRUID_9041 and keys.ABILITY_DRUID_9041.file == file, "Claw's own name is the Druid's")
+  local copy = {}
+  for k, v in pairs(keys) do copy[k] = v end
+  -- Moonfire, an ability of the class that reads its card; an id of no
+  -- ability; the Warrior's Intercept, another class's entry.
+  for _, k in ipairs({ "ABILITY_DRUID_9023", "ABILITY_DRUID_99999", "ABILITY_WARRIOR_1003" }) do
+    copy[k] = { text = "x", file = file }
+  end
+  eq(table.concat(T.strayLocaleKeys("DRUID", content, copy, file), " "),
+    "ABILITY_DRUID_9023 ABILITY_DRUID_99999 ABILITY_WARRIOR_1003", "the strays")
+end)
+
 test("strings: every look drawn as a token has its name, and only the roster's kinds have one", function()
   local set = T.localeKeys()
   local tokens, names = {}, {}

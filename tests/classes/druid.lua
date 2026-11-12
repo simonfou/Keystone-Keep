@@ -576,6 +576,56 @@ return {
       eq(byId[ULT_BERSERK], "Berserk", "Berserk's call in a run")
     end },
 
+    { "the ability rows: every Druid ability reads as pinned, its name and icon, the pets' and the thicket's none", function()
+      local _, L = T.localeKeys()
+      local c = T.client()
+      local lns = { Sim = Sim, Content = ns.Content }
+      c.load("UI/Labels.lua", lns)
+      -- Every row a Druid ability can show: its name and icon. The
+      -- starters' strikes and forms read their own; the rest the card,
+      -- tree node or placeable that lists them. Wrath (the base attack),
+      -- the thicket's pulse and the treants' swings make no row.
+      local HURRICANE, ULT_BERSERK, TRANQUILITY = 9005, 9006, 9007
+      local want = {
+        [FERAL_CHARGE] = { "Feral Charge", 132183 }, [GRASP] = { "Nature's Grasp", 136063 },
+        [HURRICANE] = { "Hurricane", 136018 }, [HURR_PULSE] = { "Hurricane", 136018 },
+        [ULT_BERSERK] = { "Berserk", 236149 }, [BERSERK_BITE] = { "Berserk", 236149 },
+        [TRANQUILITY] = { "Tranquility", 136107 }, [TRANQ_PULSE] = { "Tranquility", 136107 },
+        [TRANQ_SPROUT] = { "Tranquility", 136107 }, [TRANQ_ROOT] = { "Improved Tranquility", 136107 },
+        [EYE_SLOW] = { "Eye of the Storm", 136022 }, [GROVE_TAUNT] = { "Grove Guardians", 132129 },
+        [STARFIRE] = { "Starfire", 135753 }, [STARFIRE_ECL] = { "Eclipse Starfire", 135753 },
+        [MOONFIRE] = { "Moonfire", 136096 }, [INSECT_SWARM] = { "Insect Swarm", 136045 },
+        [ROOTS] = { "Entangling Roots", 136100 }, [SF_STUN] = { "Improved Starfire", 135753 },
+        [SUNFIRE] = { "Sunfire", 236216 }, [STARFALL_START] = { "Starfall", 236168 }, [STAR] = { "Starfall", 236168 },
+        [TYPHOON] = { "Typhoon", 236170 },
+        [CLAW] = { "Claw", 132140 }, [BITE] = { "Ferocious Bite", 132127 }, [SWIPE] = { "Swipe", 134296 },
+        [ENTER_BEAR] = { "Bear Form", 132276 }, [KEEP_BEAR] = { "Bear Form", 132276 },
+        [CAT_SHIFT] = { "Cat Form", 132115 }, [FORM_HOLD] = { "Cat Form", 132115 },
+        [RAKE] = { "Rake", 132122 }, [RIP] = { "Rip", 132152 }, [POUNCE] = { "Pounce", 132142 },
+        [LACERATE_APPLY] = { "Lacerate", 132131 }, [MAUL] = { "Maul", 132136 },
+        [PRIMAL_BITE] = { "Primal Bite", 132278 }, [FUROR_SWIPE] = { "Furor", 135881 },
+        [SHRED] = { "Shred", 136231 }, [BASH] = { "Bash", 132114 },
+        [TREE_SUMMON] = { "Tree of Life", 132145 }, [BLOOM] = { "Tree of Life", 132145 },
+        [FON] = { "Force of Nature", 132129 }, [THORNS_HIT] = { "Thorns", 136104 },
+        [REJUV_SEED] = { "Rejuvenation", 136081 }, [REJUV_BLOOM] = { "Rejuvenation", 136081 },
+        [WILD_GROWTH] = { "Wild Growth", 236153 }, [SWIFTMEND] = { "Swiftmend", 134914 },
+        [NS_ROOT] = { "Nature's Swiftness", 136076 }, [LB_TICK] = { "Lifebloom", 134206 },
+        [LB_BLOOM] = { "Lifebloom", 134206 }, [EFFLO_START] = { "Efflorescence", 134222 },
+        [EFFLO_PULSE] = { "Efflorescence", 134222 },
+      }
+      local none = { [WRATH] = true, [GRASP_PULSE] = true, [TREANT_BITE] = true, [TREANT_HOLD] = true }
+      local spec = Sim.compile(ns.Content.sets.DRUID)
+      for a = 1, spec.abilityN do
+        local id = spec.abilities[a].id
+        local key, icon = lns.Labels.describe(spec, "DRUID", id)
+        local v = want[id]
+        check(v or none[id], id .. " is pinned")
+        eq(key and rawget(L, key), v and v[1], id .. "'s row")
+        eq(icon, v and v[2], id .. "'s icon")
+      end
+      eq(spec.abilityN, 55, "every Druid ability")
+    end },
+
     { "the ability rows: Moonkin Form's spells read their own names, Tree of Life's summon and bloom its own", function()
       local _, L = T.localeKeys()
       local c = T.client()
