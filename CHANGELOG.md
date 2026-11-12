@@ -265,6 +265,55 @@ inside the addon.
   A steady frame of 500 entities makes no widget call. Headless tests run
   every class on a mock Forever client and hold a busy frame of 500
   entities to each module's widget-call allowance.
+- Approach casts (simulation rules 31): an enemy's `castFrom` lets a
+  Bolt or Heal caster stop and cast on its way in once it stands within
+  that distance of its target, then walk on to contact; a bolt cast from
+  there lands from where it was cast. A healer waiting on its approach
+  scans for a hurt ally in about half the time.
+- Packs (simulation rules 32, save format 14): a wave group spawns its
+  enemies in packs of `pack` bodies on neighbouring rays, spread over
+  `arc` rays to either side, in rows of `rows` 3 units apart; `turn`
+  centres a pack a set number of rays from the pack spawned before it,
+  so two groups come from opposite sides. A world without room for a
+  whole pack holds it and every later spawn.
+- Wave alternatives (simulation rules 32, save format 14): a wave may
+  list 2 to 16 alternatives, and the first draw of its spawn stream
+  picks one as it starts, so the seed alone decides which enemies a run
+  meets. On the last wave the boss rule reads the picked alternative's
+  bosses. A `wave` event marks each wave start.
+- Death spawns and the fuse (simulation rules 33): `deathEnemy` and
+  `deathCount` spawn adds where an enemy fell, however it died, with a
+  `split` event; `fuse` makes an enemy die once its attack resolves,
+  with an `explode` event. Compile refuses chains and cycles of death
+  spawns and summons.
+- The Scourge and murloc roster: kinds 50-66, ten regular enemies, five
+  lesser bosses and two end bosses (Ramstein the Gorger, Aku'mai), every
+  one walking into contact, and 20 waves of three alternatives, four on
+  wave 20. Lesser bosses open waves 5, 10 and 15, and each end boss
+  comes in half the runs. A class set runs on this roster or on the
+  shared one, never a mix of the two.
+- Portrait tokens, presentation only: the roster's enemies draw as
+  their creature's round portrait on a ring in their role's colour, with
+  a size floor by role and rank; lesser bosses wear the target frame's gold
+  dragon and end bosses the winged one, and every roster enemy has a
+  name, shown on the boss strip. A stunned token takes a paler tint than
+  a square, so it stays apart from the gold.
+- Announcements and bursts, presentation only: a band along the board's
+  bottom edge names each wave of content with alternatives and each
+  lesser or end boss as it spawns, end bosses first when lines overflow;
+  a fuse enemy's death bursts in scarlet and a split shows a disc in the
+  adds' colour, explosions first when bursts overflow. A restored or
+  replayed run announces nothing of its past.
+- Feel measures: `tools/feel.lua` prints where the tower side's damage
+  lands and where enemies die, by distance from the tower, how many stay
+  alive, the damage the tower takes by source and kind, and fuse deaths;
+  with `verify` it checks that measuring leaves a run unchanged. A
+  class's `feel` option opts a family into a gate over 8 seeds that
+  holds it to melee or ranged limits.
+- Balance tools on a set's own roster: `tools/bossalone.lua` takes the
+  end bosses of the set's last wave and its alternatives, and measures
+  every family against each of them; the node margins default to the
+  set's one end boss and refuse a set with several.
 
 ### Changed
 

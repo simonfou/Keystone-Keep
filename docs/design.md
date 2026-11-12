@@ -130,10 +130,33 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   small read-only pips under the tower; Rage shows as 4 pips of 25.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
   targeting rule (by default, the enemy closest to the tower). Hits are
-  instant; the presentation draws the bolt in flight. Enemies walk at the
-  tower and attack in melee, from range, or with interruptible casts; elites
-  and bosses add one or two mechanics. Damage reduction is shown as Armor.
-  The run is lost when the tower's health reaches 0.
+  instant; the presentation draws the bolt in flight. Damage reduction is
+  shown as Armor. The run is lost when the tower's health reaches 0.
+
+Enemies ([enemies.md](enemies.md)):
+
+- **The contact rule**: every enemy walks to the tower and fights in
+  contact; none holds a range. An enemy may cast on its way in (a bolt or
+  a heal from a set distance, a summon from anywhere) and still ends in
+  contact. Every bolt or heal on approach starts within 58 of the tower,
+  so a range-60 interrupt reaches it; a melee-range interrupt reaches the
+  casts made at contact.
+- **Melee and ranged towers**: a melee family fights with a melee base
+  attack, and its enemies die at the tower. Durability (health, Armor,
+  sustain), not reach, is the lever that lets a melee tower hold the same
+  place as a ranged one. A ranged family kills on approach, and what
+  reaches it hurts. Headless feel gates hold a family to its role: a melee
+  family lands most of its damage, and kills most enemies, within 28 of
+  the tower; a ranged family kills most enemies beyond 28.
+- **Variety comes from mechanics and numbers, not from range**: swarmers
+  in packs from wave 1, runners, bruisers, shooters and casters that cast
+  on approach, healers, a sapper that dies with its own first hit,
+  splitters that die into adds, and summoners. Elites and bosses add one
+  or two of these mechanics. A swarm body hits for little, so damage taken
+  grows with the number of bodies that arrive, and area damage matters.
+- **Families and names**: enemies come in creature families, the Scourge
+  and the murlocs first. Each enemy has its own name in the addon's
+  strings and the creature type of its creature.
 
 Combat rules shared by every class:
 
@@ -142,7 +165,8 @@ Combat rules shared by every class:
   attacked.
 - **Retaliation is support only**: damage dealt when enemies hit the tower
   never carries a family. Each family must kill a lone boss mostly with its
-  own damage; a headless "boss alone" test checks every family. Effects that
+  own damage; a headless "boss alone" test checks every family against
+  each end boss its roster can bring. Effects that
   turn Armor, max health or a shield into damage read the class's base
   values only, never The Keep or Stat cards.
 - **Crits**: 5% base chance for x1.5 damage. Direct hits can crit;
@@ -167,11 +191,19 @@ Combat rules shared by every class:
 
 ## 5. Run structure: the Mythic+ model
 
-- **Official run**: about 20 waves ending on a boss. Waves are timed (about
-  30 s, and a wave cleared early brings the next one at once) and survivors
-  carry over, so pressure builds on a weak build; elite
-  packs and a mini-boss come along the way. The boss wave ends only when the
-  boss or the tower dies. A run lasts about 11 minutes, two or three flights.
+- **Official run**: 20 waves. Waves are timed (about 30 s, and a wave
+  cleared early brings the next one at once) and survivors carry over, so
+  pressure builds on a weak build. A wave is a few packs, not a stream.
+  Waves 5, 10 and 15 open on a lesser boss (an elite), wave 20 on an end
+  boss. The last wave ends only when its end boss or the tower dies. A run
+  lasts about 11 minutes, two or three flights.
+- **No known script**: each wave lists alternatives (three, four on wave
+  20), and the run's seed draws one as the wave starts. Two runs do not
+  bring the same waves, and the end boss, one of two, is not known until
+  it walks in. The draw reads the seed alone, never the build or how fast
+  a wave fell, so a run still replays and resumes bit for bit. Enemies and
+  lesser bosses may come back on a later wave, with that wave's scale and
+  a larger escort. No run follows a named dungeon's sequence.
 - **Keystone levels**: one ladder per class. A win unlocks the next level,
   and any unlocked level can be replayed. Each level adds about 10% enemy
   health and damage, compounding. Level 1 is an on-ramp won within a few
@@ -189,7 +221,7 @@ Combat rules shared by every class:
   - Endless grants **no progression points**; only official runs do.
   - Endless achievements may unlock **cosmetic** rewards (tower skins).
 - **Seed**: each run draws a fresh random seed, stored with the run.
-  Replaying a level draws a new one.
+  Replaying a level draws a new one, and with it other waves.
 
 ## 6. Progression
 
@@ -229,6 +261,12 @@ Reasons to keep playing besides talents:
    every mechanic: both trees, keystones and affixes, Endless, pause/resume,
    triggers, fade and combat pause, records and the friends leaderboard,
    codex, achievements and skins. There is no Shaman-only release.
+
+**Enemy rosters**: the Scourge and murloc roster follows the contact rule
+(section 4). The Druid and the Warrior run on it first. The seven other
+classes stay on the shared roster (kinds 40-49, drawn as squares, with
+archers and casters that hold a range and 20 fixed waves) until each
+moves to the new one.
 
 **The nine classes**, three families each, after the classic talent trees:
 
@@ -300,9 +338,11 @@ release 1.
   neutral cards any class can draw (world buffs and consumables).
 - Class tree: the root node plus 5 nodes per branch, 16 per class. The
   Keep: about 12 nodes.
-- Enemies: 6 behaviours (swarmer, bruiser, runner, archer, caster,
-  healer-caster) in 3 dungeon themes, 6 elites and 3 mini-bosses; 4 bosses,
-  one per keystone band (1-3, 4-6, 7-9, 10+).
+- Enemies: the roles of section 4 (swarmer, runner, bruiser, shooter,
+  caster, healer, sapper, splitter, summoner), filled by creature
+  families. The Scourge and the murlocs bring 10 regular enemies, 5
+  lesser bosses and 2 end bosses; each creature family added widens the
+  pools a run draws from.
 - About 30 achievements and 13 skins.
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
@@ -310,11 +350,12 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
 ## 8. Visuals
 
 - Warcraft only.
-- Cards, enemies and spells use the client's own icons
-  (`Interface\Icons\...`), so the addon ships no art of its own. Content data
-  references icons and any other client file by FileDataID, with the path as
-  a comment: Forever's file index drops the names of files outside
-  `Interface\`, so loading those by path is expected to fail there.
+- Cards and spells use the client's own icons (`Interface\Icons\...`) and
+  enemies its creature portraits, so the addon ships no art of its own.
+  Content data references icons and any other client file by FileDataID,
+  with the path as a comment: Forever's file index drops the names of
+  files outside `Interface\`, so loading those by path is expected to
+  fail there.
 - **Tower skins** as 3D models in a `ModelScene`, one actor per model, set
   with `SetModelByCreatureDisplayID` (a display ID from the content data) or
   `SetModelByFileID`. On Classic Era 1.15.9 and Forever 1.60.1 both loads
@@ -340,11 +381,12 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   icon. The name and icon of each ability the tower fires show above it for
   1 s, and the tower art changes with each form or Seal. Blizzard font
   objects above a size floor; no Unicode symbols (they render blank).
-- **Enemy tokens**: an enemy is its creature's round portrait on a ring
-  in its role's colour. At the default window the portrait is at least
-  16 or 20 units wide for a regular enemy (by role), 28 for a lesser boss
-  and 44 for an end boss, and the ring 1.25 to 1.4 times that; lesser and
-  end bosses wear the client's elite and winged dragon frames
+- **Enemy tokens**: an enemy of the Scourge and murloc roster is its
+  creature's round portrait on a ring in its role's colour; the shared
+  roster's enemies are squares. At the default window the portrait is at
+  least 16 or 20 units wide for a regular enemy (by role), 28 for a
+  lesser boss and 44 for an end boss, and the ring 1.25 to 1.4 times that;
+  lesser and end bosses wear the client's elite and winged dragon frames
   (docs/classes.md, Looks). A run's waves and bosses come from its seed,
   so the board tells them as they arrive, never before: a lesser or end
   boss is named in a line under the tower as it spawns, larger for an end
@@ -469,7 +511,10 @@ modified addon can send any score.
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
 3. To confirm in game: addon messages across factions and rulesets.
-4. To check in Forever's kit at launch: the ultimates taken from outside it
+4. Enemy families beyond the Scourge and the murlocs, how a run picks the
+   families it meets, and whether the boss pools depend on the keystone
+   level.
+5. To check in Forever's kit at launch: the ultimates taken from outside it
    (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
    Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose
    place in the kit is unconfirmed (the Shaman's Rockbiter, Flametongue and
