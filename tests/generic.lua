@@ -2,8 +2,9 @@
 -- options its tests/classes/<class>.lua returns. Called with T; returns
 -- register(class, options), which adds the class's tests and the content
 -- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
--- the tough runs' driver(spec, options, variant) and their status
--- pressure counter, pressure(andThen).
+-- the tough runs' driver(spec, options, variant), their status
+-- pressure counter, pressure(andThen), and the feel gate's body,
+-- feelGate(class, options, gate).
 --
 -- Options (all optional):
 --   ticks     the tough run's length (default 3000; at least one rotation
@@ -17,7 +18,12 @@
 --   untouched { [kind .. ":" .. id] = "why" }, kind being status, buff or
 --             counter: what no tough run reaches
 --   noSkipGate "why": the always-Skip and greedy gate does not run
---   gateLevel the keystone level of that gate (default 1)
+--   gateLevel the keystone level of that gate and of the feel gates
+--             (default 1)
+--   feel      { [family] = "melee" | "ranged" | { role = ..., <limit> =
+--             value } }: the families the feel gates hold to their
+--             role's limits (tests/feel.lua, Feel.GATES), with the
+--             table's own values over them; a family left out has none
 --   support   card ids left out of the boss-alone build (tools/bossalone.lua)
 --   families  the three families' names, for the balance tools
 
@@ -45,6 +51,8 @@ local CROWD = 500
 -- clears it one time in three, one at 70% three times in four;
 -- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
+-- A feel gate plays Feel.GATE_SEEDS runs of its family, about 0.3 s each.
+local FEEL_COST = 3
 
 -- The keys of t, sorted: numbers in order, then strings.
 local function list(t)
@@ -366,6 +374,19 @@ local function liveCount(w)
   return n
 end
 
+-- A feel gate (Feel.gates): the gate's family, played with its family
+-- picker over the first Feel.GATE_SEEDS seeds at the gate level, fails
+-- on every limit of its role it misses.
+local function feelGate(class, options, gate)
+  local level = options.gateLevel or 1
+  local cell = T.Feel.measure(Sim, class, "family" .. gate.family, level, T.Feel.seeds(T.Feel.GATE_SEEDS),
+    { names = options.families })
+  local s = T.Feel.stats(cell)
+  io.write(("     keystone %d, %d seeds: %s\n"):format(level, T.Feel.GATE_SEEDS, T.Feel.summary(s)))
+  local missed = T.Feel.judge(s, gate)
+  check(#missed == 0, table.concat(missed, "; "))
+end
+
 local function register(class, options)
   local content = ns.Content.sets[class]
   local name = T.className(class)
@@ -383,7 +404,7 @@ local function register(class, options)
   local treeSet = class .. "_TREE"
   ns.Content.sets[treeSet] = toughBase(class)
   local crowd = toughUlt(class, ults[1] and ults[1].ability)
-  crowd.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1, delay = 100000 } } } }
+  crowd.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(crowd), count = 1, every = 1, delay = 100000 } } } }
   ns.Content.sets[class .. "_CROWD"] = crowd
   local quiet = options.quiet or {}
   local function test(title, fn, cost) T.test(class .. ": " .. title, fn, class, cost) end
@@ -601,6 +622,14 @@ local function register(class, options)
       :format(wins, GATE_SEEDS, GATE_WINS, table.concat(lost, ", ")))
   end, 9)
 
+  -- The feel gates: one per family the feel option names.
+  for _, gate in ipairs(T.Feel.gates(options)) do
+    local fname = (options.families or {})[gate.family] or ("family" .. gate.family)
+    test(("feel gate: %s holds the %s limits"):format(fname, gate.role), function()
+      feelGate(class, options, gate)
+    end, FEEL_COST)
+  end
+
   test("every tree node's ability fires in a tough run that owns the whole tree", function()
     local nodes, all = content.tree or {}, 0
     for _, node in ipairs(nodes) do all = all + 2 ^ (node.id - 1) end
@@ -630,4 +659,4 @@ local function register(class, options)
   end, 1)
 end
 
-return register, driver, pressure
+return register, driver, pressure, feelGate

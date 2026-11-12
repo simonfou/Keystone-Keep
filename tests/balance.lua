@@ -1,8 +1,9 @@
 -- Scripted players for headless balance runs: a picker chooses a draft
 -- offer, and a run fires the ultimate once a boss stands and, with the
 -- auto-placer, drops the placeable at the enemy nearest the tower each
--- time it is ready. Shared by tests/run.lua, tools/balance.lua and
--- tools/bossalone.lua.
+-- time it is ready. Shared by tests/run.lua, tests/generic.lua,
+-- tests/feel.lua and the tools/balance.lua, tools/bossalone.lua and
+-- tools/feel.lua tools.
 --
 -- Pickers:
 --   skip         the first starter, then always Skip
@@ -146,14 +147,18 @@ end
 
 -- Plays one run to its end, with loadout's nodes, ult and keep if given.
 -- opts: place (true: the auto-placer drops the placeable), names (the
--- class's family names). Returns { status, wave, tick, hp, picks }, picks
--- being the card ids taken (Rank cards as "id:rank").
+-- class's family names), start(w) (called once with the new world) and
+-- after(w) (called after each step and its events), which watch the run
+-- and must not change it. Returns { status, wave, tick, hp, picks,
+-- world }, picks being the card ids taken (Rank cards as "id:rank").
 function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   opts = opts or {}
   local h = { seed = seed, keystone = keystone, class = class }
   if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
   local w = Sim.newRun(h)
   local picker = makePicker(pickerName, opts.names)
+  local after = opts.after
+  if opts.start then opts.start(w) end
   local state = { r = 1 + seed % 2147483646 }
   local picks = {}
   local ult = false
@@ -172,6 +177,7 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
     end
     Sim.step(w)
     Sim.drainEvents(w, noop)
+    if after then after(w) end
   end
   return { status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks, world = w }
 end
@@ -207,15 +213,38 @@ Balance.MARGIN_FLOOR_BP = 1000
 -- count whatever a class's armour type.
 Balance.BOSS_MARGIN = 1.59
 
--- The boss-alone wave scale, in bp: the scale of the shared wave that
--- holds the boss, times TYRANNICAL_BP.
-function Balance.bossScale(shared)
-  for _, wave in ipairs(shared.waves) do
-    for _, g in ipairs(wave.groups) do
-      if g.enemy == shared.kinds.BOSS then return math.floor(wave.scale * Balance.TYRANNICAL_BP / 10000) end
+-- The bosses of a content's own roster that its waves bring, in roster
+-- order: { kind, scale }, kind an enemy with the boss flag, scale its
+-- boss-alone wave scale in bp (the scale of the first of the content's
+-- waves that holds it, 10000 when the wave sets none, times
+-- TYRANNICAL_BP). A boss no wave holds is left out. Raises when none is
+-- left.
+function Balance.bosses(Sim, content)
+  local out = {}
+  for _, e in ipairs(content.enemies) do
+    if Sim.Int.hasBit(e.flags or 0, Sim.Defs.FLAG_BOSS) then
+      local scale
+      for _, wave in ipairs(content.waves) do
+        for _, g in ipairs(wave.groups) do
+          if not scale and g.enemy == e.kind then
+            scale = math.floor((wave.scale or 10000) * Balance.TYRANNICAL_BP / 10000)
+          end
+        end
+      end
+      if scale then out[#out + 1] = { kind = e.kind, scale = scale } end
     end
   end
-  error("no wave holds the boss")
+  if #out == 0 then error("no wave holds a boss") end
+  return out
+end
+
+-- The boss-alone wave scale, in bp, of the content's boss of that kind
+-- (nil: its first boss).
+function Balance.bossScale(Sim, content, kind)
+  for _, b in ipairs(Balance.bosses(Sim, content)) do
+    if kind == nil or b.kind == kind then return b.scale end
+  end
+  error("no wave holds the boss " .. tostring(kind))
 end
 
 local function copy(v)
@@ -237,11 +266,12 @@ end
 -- The boss-alone content of a class's set for family f: the tree and the
 -- Keep gone, every card open, the family's ultimate the tower's own, a
 -- tower of hp health (by default BOSS_TOWER_HP, which does not fall), and
--- one wave of the shared boss alone. With withNode, the tree keeps the
+-- one wave of boss alone at its scale, boss being one of the set's
+-- Balance.bosses. With withNode, the tree keeps the
 -- node the family's ultimate sits on, alone and bought first, so a run
 -- that owns it (bossAlone's and bossMargin's node) takes the ultimate
 -- from it with the node's own rows.
-function Balance.bossContent(content, shared, f, hp, withNode)
+function Balance.bossContent(content, boss, f, hp, withNode)
   local c = copy(content)
   local node = Balance.ultimateNode(content, f)
   c.tree, c.keep = nil, nil
@@ -254,8 +284,7 @@ function Balance.bossContent(content, shared, f, hp, withNode)
   end
   c.tower.hp = hp or Balance.BOSS_TOWER_HP
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = { { at = 0, scale = Balance.bossScale(shared),
-    groups = { { enemy = shared.kinds.BOSS, count = 1, every = 1, delay = 0 } } } }
+  c.waves = { { at = 0, scale = boss.scale, groups = { { enemy = boss.kind, count = 1, every = 1, delay = 0 } } } }
   return c
 end
 
@@ -399,17 +428,19 @@ end
 -- on owned, over the first seedN of BOSS_SEEDS: the median ticks to kill
 -- (bossAlone) and the median margin against the class's real tower
 -- (bossMargin), with the ultimate fired as soon as the boss stands, or
--- with atTower once it stands at the tower. Content is the namespace's
--- (its sets and shared); it adds two sets there, <class>_NODE<f> and
+-- with atTower once it stands at the tower, against boss (one of the
+-- set's Balance.bosses; nil: its first). Content is the namespace's (its
+-- sets); it adds two sets there, <class>_NODE<f> and
 -- <class>_NODEREAL<f>. Returns the median margin, the median
 -- ticks and the node; nil when no node of the family holds an ultimate.
-function Balance.nodeMargins(Sim, Content, class, f, seedN, support, atTower)
+function Balance.nodeMargins(Sim, Content, class, f, seedN, support, atTower, boss)
   local content = Content.sets[class]
   local node = Balance.ultimateNode(content, f)
   if not node then return nil end
+  boss = boss or Balance.bosses(Sim, content)[1]
   local aloneSet, realSet = class .. "_NODE" .. f, class .. "_NODEREAL" .. f
-  Content.sets[aloneSet] = Balance.bossContent(content, Content.shared, f, nil, true)
-  Content.sets[realSet] = Balance.bossContent(content, Content.shared, f, content.tower.hp, true)
+  Content.sets[aloneSet] = Balance.bossContent(content, boss, f, nil, true)
+  Content.sets[realSet] = Balance.bossContent(content, boss, f, content.tower.hp, true)
   local margins, times = {}, {}
   for i = 1, seedN do
     local seed = Balance.BOSS_SEEDS[i]

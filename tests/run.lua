@@ -4057,7 +4057,8 @@ end)
 -- their health, so the fight crowds the tower. The run owns every card at
 -- its pick limit; its totems change every 1000 ticks, so each one expires
 -- at least once. The waves are the eight short ones of T.TOUGH_WAVES.
-local SHAMAN_SWARMER = ns.Content.shared.kinds.SWARMER
+-- SHAMAN_SWARMER is the first ordinary enemy of the Shaman's roster.
+local SHAMAN_SWARMER = T.ordinaryEnemy(ns.Content.shaman)
 local TOUGH_WAVES = T.TOUGH_WAVES
 
 -- The Shaman on the tough waves, its tree and Keep kept, with no point cap.
@@ -5230,10 +5231,11 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
   eq(full.nodes .. " " .. full.keep[1] .. " " .. full.keep[2], "7 5 5", "the whole loadout at level 5")
 end)
 
--- The Shaman's boss-alone sets, one per family.
+-- The Shaman's boss-alone sets, one per family, against its roster's boss.
+local SHAMAN_BOSS = T.Balance.bosses(Sim, ns.Content.shaman)[1]
 for f = 1, 3 do
-  ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, ns.Content.shared, f)
-  ns.Content.sets["SHAMAN_REAL" .. f] = T.Balance.bossContent(ns.Content.shaman, ns.Content.shared, f,
+  ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f)
+  ns.Content.sets["SHAMAN_REAL" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f,
     ns.Content.shaman.tower.hp)
 end
 
@@ -5295,7 +5297,8 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   check(c.tree == nil and c.keep == nil, "no tree or Keep")
   eq(#c.waves, 1, "one wave")
   eq(#c.waves[1].groups, 1, "one group")
-  eq(c.waves[1].groups[1].enemy, ns.Content.shared.kinds.BOSS, "the boss")
+  eq(c.waves[1].groups[1].enemy, SHAMAN_BOSS.kind, "the boss of the Shaman's roster")
+  eq(SHAMAN_BOSS.kind, ns.Content.shared.kinds.BOSS, "the shared boss")
   eq(c.waves[1].groups[1].count, 1, "alone")
   eq(c.waves[1].scale, 20410, "the boss wave's scale (15700) and Tyrannical's 30% more")
   local ults = {}
@@ -5331,7 +5334,7 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   -- a tag nothing carries stays out; one that needs the tag of a card
   -- later in card order (the Searing totem's) joins on a later pass.
   local function needing(tag)
-    local copy = Balance.bossContent(ns.Content.shaman, ns.Content.shared, 2)
+    local copy = Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, 2)
     for _, card in ipairs(copy.cards) do
       if card.id == 408498 then card.needs = tag end
     end
@@ -5384,8 +5387,8 @@ test("balance: the boss-alone margin is the real tower's health over the health 
     c.enemies[#c.enemies + 1] = { kind = BOSS, hp = 4000, armor = 0, radius = 4, speed = 200, damage = 40,
       cooldown = 20, range = 0, flags = D.FLAG_BOSS }
     if extra then extra(c) end
-    local shared = { kinds = { BOSS = BOSS }, waves = { { scale = 10000, groups = { { enemy = BOSS } } } } }
-    return Balance.bossContent(c, shared, 1, real and hp or nil)
+    c.waves = { { scale = 10000, groups = { { enemy = BOSS } } } }
+    return Balance.bossContent(c, Balance.bosses(Sim, c)[1], 1, real and hp or nil)
   end
   local function measure(hp, armor, extra)
     ns.Content.sets.FX_MARGIN = fixtureBoss(hp, armor, extra, true)
@@ -5451,9 +5454,10 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows; fi
   eq(node.id .. " " .. node.ultimate, "1 " .. ULT_BS, "Arms' ultimate sits on node 1")
   eq(Balance.ultimateNode(war, 3).id, 11, "Protection's on node 11")
   check(Balance.ultimateNode(ns.Content.fixture, 1) == nil, "no tree, no node")
-  local plain = Balance.bossContent(war, ns.Content.shared, 1)
+  local warBoss = Balance.bosses(Sim, war)[1]
+  local plain = Balance.bossContent(war, warBoss, 1)
   check(plain.tree == nil and plain.tower.ultimate == ULT_BS, "by default the ultimate is the tower's, the tree gone")
-  local c = Balance.bossContent(war, ns.Content.shared, 1, nil, true)
+  local c = Balance.bossContent(war, warBoss, 1, nil, true)
   eq(#c.tree, 1, "the tree keeps one node")
   check(c.tree[1].id == 1 and c.tree[1].after == nil and c.tower.ultimate == nil, "that node, bought first")
   check(c.keep == nil and #c.waves == 1, "no Keep, the boss alone")
@@ -5501,11 +5505,11 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   local Balance = T.Balance
   local rogue = ns.Content.sets.ROGUE
   local support = T.classFile("ROGUE").options.support
-  local sets, shared = ns.Content.sets, ns.Content.shared
-  sets.ROGUE_B1 = Balance.bossContent(rogue, shared, 1)
-  sets.ROGUE_R1 = Balance.bossContent(rogue, shared, 1, rogue.tower.hp)
-  sets.ROGUE_NB1 = Balance.bossContent(rogue, shared, 1, nil, true)
-  sets.ROGUE_NR1 = Balance.bossContent(rogue, shared, 1, rogue.tower.hp, true)
+  local sets, boss = ns.Content.sets, Balance.bosses(Sim, rogue)[1]
+  sets.ROGUE_B1 = Balance.bossContent(rogue, boss, 1)
+  sets.ROGUE_R1 = Balance.bossContent(rogue, boss, 1, rogue.tower.hp)
+  sets.ROGUE_NB1 = Balance.bossContent(rogue, boss, 1, nil, true)
+  sets.ROGUE_NR1 = Balance.bossContent(rogue, boss, 1, rogue.tower.hp, true)
   -- Assassination, seed 101: ticks to kill, then the health the real
   -- tower lost and the ticks of that run.
   local function run(alone, real, node, atTower)
@@ -5545,6 +5549,155 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
   check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
 end)
+
+test("balance: the boss-alone boss is the content's own: each boss its waves bring, at its first wave's scale", function()
+  local Balance = T.Balance
+  for _, class in ipairs(ns.Content.classes) do
+    local list = Balance.bosses(Sim, ns.Content.sets[class])
+    eq(#list, 1, class .. ": one boss")
+    eq(list[1].kind .. " " .. list[1].scale, ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s boss and scale")
+  end
+  -- A roster of three bosses: kind 9 on a wave with no scale and again
+  -- later, kind 10 first at 15000, kind 11 on no wave; and an elite.
+  local c = deepCopy(ns.Content.fixture)
+  c.cards = {}
+  for _, k in ipairs({ 9, 10, 11 }) do
+    c.enemies[#c.enemies + 1] = { kind = k, hp = 4000, armor = 0, radius = 4, speed = 200, damage = 40,
+      cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+  end
+  c.enemies[#c.enemies + 1] = { kind = 12, hp = 400, armor = 0, radius = 4, speed = 200, damage = 4,
+    cooldown = 20, range = 0, flags = D.FLAG_ELITE }
+  c.waves = {
+    { scale = 12000, groups = { { enemy = 2 }, { enemy = 12 } } },
+    { scale = 15000, groups = { { enemy = 2 }, { enemy = 10 } } },
+    { groups = { { enemy = 9 } } },
+    { scale = 20000, groups = { { enemy = 9 }, { enemy = 10 } } },
+  }
+  local list = Balance.bosses(Sim, c)
+  eq(#list, 2, "the two bosses a wave brings")
+  eq(list[1].kind .. " " .. list[1].scale, "9 13000", "roster order; no scale is 10000, then Tyrannical's")
+  eq(list[2].kind .. " " .. list[2].scale, "10 19500", "the first wave that holds it")
+  eq(Balance.bossScale(Sim, c), 13000, "the first boss's scale")
+  eq(Balance.bossScale(Sim, c, 10), 19500, "a boss by kind")
+  check(not pcall(Balance.bossScale, Sim, c, 11), "a boss no wave brings has no scale")
+  local alone = Balance.bossContent(c, list[2], 1)
+  eq(#alone.waves .. " " .. #alone.waves[1].groups, "1 1", "one wave, one group")
+  local g = alone.waves[1].groups[1]
+  eq(g.enemy .. " " .. g.count .. " " .. alone.waves[1].scale, "10 1 19500", "that boss alone, at its scale")
+  eq(#c.waves, 4, "the content's own waves untouched")
+  c.waves = { { scale = 12000, groups = { { enemy = 2 } } } }
+  check(not pcall(Balance.bosses, Sim, c), "no wave brings a boss")
+end)
+
+-- The cells the feel tests measure: Arms, Feral and Enhancement.
+local FEEL_CELLS = { { "WARRIOR", "family1" }, { "DRUID", "family2" }, { "SHAMAN", "family2" } }
+
+test("feel: a measured run is the run Balance.play plays, and the wrappers come off after it", function()
+  local Balance, Feel = T.Balance, T.Feel
+  local Effect, Buff = Sim.Effect, Sim.Buff
+  local hurt, absorb = Effect.hurt, Buff.absorb
+  for _, cellOf in ipairs(FEEL_CELLS) do
+    local class, picker = cellOf[1], cellOf[2]
+    local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, 1)
+    local seed = Feel.seed(1)
+    local plain = Balance.play(Sim, class, picker, 1, seed, at)
+    local cell = Feel.newCell(class, picker, 1)
+    local seen = 0
+    local r = Feel.play(Sim, class, picker, 1, seed, at, { after = function() seen = seen + 1 end }, cell)
+    local what = class .. " " .. picker
+    eq(Sim.hash(r.world), Sim.hash(plain.world), what .. ": the same final world")
+    eq(r.tick .. " " .. r.status, plain.tick .. " " .. plain.status, what .. ": the same end")
+    check(Effect.hurt == hurt and Buff.absorb == absorb, what .. ": the originals back")
+    check(seen >= r.tick, what .. ": the caller's own after runs every step")
+    local ticks = 0
+    for _, k in pairs(cell.alive) do ticks = ticks + k end
+    eq(ticks, r.tick, what .. ": one sample per tick")
+    eq(cell.unattributed, 0, what .. ": every hit attributed")
+    local s = Feel.stats(cell)
+    check(s.damage > 0 and s.deaths > 0 and s.taken > 0, what .. ": damage, deaths and damage taken seen")
+    -- The same run measured again gives the same cell.
+    local again = Feel.newCell(class, picker, 1)
+    Feel.play(Sim, class, picker, 1, seed, at, nil, again)
+    eq(fp(again), fp(cell), what .. ": the same measures")
+  end
+  -- A run that raises puts the originals back and passes the error on.
+  local ok, err = pcall(Feel.play, Sim, "SHAMAN", "nosuchpicker", 1, 1, nil, nil, Feel.newCell("SHAMAN", "x", 1))
+  check(not ok and tostring(err):find("unknown picker", 1, true), "the error: " .. tostring(err))
+  check(Effect.hurt == hurt and Buff.absorb == absorb, "the originals back after an error")
+  -- Buckets are upper-inclusive, on 1/16 unit.
+  eq(Feel.bucketOf(16) .. Feel.bucketOf(16.03) .. Feel.bucketOf(16.04) .. Feel.bucketOf(28) .. Feel.bucketOf(45.004)
+    .. Feel.bucketOf(70) .. Feel.bucketOf(70.1), "1122345", "the buckets")
+  local m, med, p95, max, n = Feel.histStats({ [1] = 10, [4] = 9, [30] = 1 })
+  eq(("%.1f %d %d %d %d"):format(m, med, p95, max, n), "3.8 1 4 30 20", "the histogram's mean, median, p95 and max")
+end, nil, 3)
+
+test("feel: no class sets a feel gate; one marked melee on today's content fails it", function()
+  local Feel = T.Feel
+  local gates = 0
+  for _, class in ipairs(ns.Content.classes) do gates = gates + #Feel.gates(T.classOptions[class]) end
+  eq(gates, 0, "no class marks a family")
+  local registered = 0
+  for _, t in ipairs(T.tests) do
+    if t.name:find(": feel gate: ", 1, true) then registered = registered + 1 end
+  end
+  eq(registered, gates, "one feel gate test per marked family")
+  -- The option.
+  eq(#Feel.gates({}) + #Feel.gates(nil), 0, "no option, no gate")
+  local g = Feel.gates({ feel = { [3] = "ranged", [1] = { role = "melee", aliveMean = 10 } } })
+  eq(#g .. " " .. g[1].family .. g[1].role .. " " .. g[2].family .. g[2].role, "2 1melee 3ranged", "in family order")
+  eq(fp(g[1].limits), fp({ nearDamage = 60, nearDeaths = 60, crowdTicks = 40, aliveMean = 10, aliveMax = 250 }),
+    "melee's limits, one overridden")
+  eq(fp(g[2].limits), fp({ farDeaths = 60, aliveMax = 250 }), "ranged's limits")
+  eq(Feel.GATES.melee.aliveMean, 25, "the defaults stay")
+  for _, bad in ipairs({ { [4] = "melee" }, { [1] = "tank" }, { [1] = { role = "melee", reach = 28 } },
+    { [1] = { role = "ranged", farDeaths = "60" } }, { [1] = 3 }, "melee" }) do
+    check(not pcall(Feel.gates, { feel = bad }), "refused: " .. fp(bad))
+  end
+  -- The limits at their edge pass.
+  local edge = { nearDamage = 60, nearDeaths = 60, farDeaths = 60, crowdTicks = 40, aliveMean = 25, aliveMax = 250 }
+  eq(#Feel.judge(edge, g[1]) + #Feel.judge(edge, g[2]), 0, "at each limit")
+  edge.aliveMax = 251
+  eq(table.concat(Feel.judge(edge, g[2]), "; "), "aliveMax 251.0 over 250", "one over the max")
+  -- The Druid's Feral on today's waves: far under every melee limit but
+  -- the most alive, and over the ranged ones.
+  local cell = Feel.measure(Sim, "DRUID", "family2", 1, Feel.seeds(Feel.GATE_SEEDS))
+  local s = Feel.stats(cell)
+  io.write("     " .. Feel.summary(s) .. "\n")
+  local melee = Feel.gates({ feel = { [2] = "melee" } })[1]
+  local missed = Feel.judge(s, melee)
+  local keys = {}
+  for i, line in ipairs(missed) do keys[i] = line:match("^(%a+)") end
+  eq(table.concat(keys, " "), "nearDamage nearDeaths crowdTicks aliveMean", "the melee limits it misses")
+  eq(#Feel.judge(s, Feel.gates({ feel = { [2] = "ranged" } })[1]), 0, "it passes as ranged")
+  local loose = Feel.gates({ feel = { [2] = { role = "melee", nearDamage = 0, nearDeaths = 0, crowdTicks = 0,
+    aliveMean = 0 } } })[1]
+  eq(#Feel.judge(s, loose), 0, "with the limits lowered, it passes")
+  -- The generic test's own body fails on the same family.
+  local ok, err = pcall(T.feelGate, "DRUID", { feel = { [2] = "melee" } }, melee)
+  check(not ok, "the feel gate fails")
+  check(tostring(err):find(table.concat(missed, "; "), 1, true), "on the same limits: " .. tostring(err))
+  check(pcall(T.feelGate, "DRUID", {}, loose), "and passes with them lowered")
+end, nil, 7)
+
+test("feel: tools/feel.lua reports a cell, and with verify finds the measured run unchanged", function()
+  local function tool(args)
+    local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/feel.lua " .. args .. " 2>&1")
+    local out = p:read("*a")
+    p:close()
+    return out
+  end
+  local out = tool("warrior family1 1 1")
+  check(out:find("WARRIOR family1 (arms), keystone 1, 1 seeds: ", 1, true), "the cell's line: " .. out)
+  for _, part in ipairs({ "  damage ", "  top sources: ", "  deaths ", "    ordinary ", "  alive per tick: ",
+    "  damage taken " }) do
+    check(out:find("\n" .. part, 1, true), "its line " .. part)
+  end
+  check(not out:find("feel gate", 1, true), "no gate for a family no option marks")
+  local v = tool("warrior family1 1 1 verify")
+  check(v:find("verify WARRIOR family1 L1 seed 8919: same\nverify: every measured run matches its plain run\n", 1, true),
+    "verify: " .. v)
+  check(tool("warrior family1 1 1 check"):find("the fifth argument is verify or nothing", 1, true), "a wrong fifth argument")
+end, nil, 2)
 
 ---------------------------------------------------------------------------
 -- Trees, the Keep and progress

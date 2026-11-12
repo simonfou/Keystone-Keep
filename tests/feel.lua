@@ -1,0 +1,466 @@
+-- Feel measures of headless runs: where the tower side's damage lands,
+-- where enemies die, how many stand on the board and what hurts the
+-- tower, over runs that Balance.play plays (tests/balance.lua). Shared by
+-- tests/generic.lua (the feel gates), tests/run.lua and tools/feel.lua.
+-- Called with the Balance table; returns Feel.
+--
+-- A measured run is Balance.play's own run. For its length, wrappers
+-- stand in for Sim.Effect.hurt (every hit, damage over time tick, reflect
+-- and enemy attack that removes health) and Sim.Buff.absorb (what the
+-- tower's shields soak); each calls the original with the same arguments
+-- and returns what it returns, and both originals are back in place when
+-- the run ends, by error too. Attribution reads the caller with debug:
+-- an ability hit is Effect.lua's local hit (the ability of the row in
+-- cache.ctx), a tick is Status.lua's local runSlot (the status index in
+-- its local p), a reflect is Effect.damage called from Trigger.lua, an
+-- enemy bolt has Enemy.lua's resolveCast on the stack. What none of them
+-- covers counts as unattributed.
+--
+-- Distances are arena units from the tower's centre, rounded to 1/16
+-- unit (positions on a ray are floored sim units, so an archer stopped at
+-- 45 reads 45.004). Buckets are upper-inclusive: 0-16, 16-28, 28-45,
+-- 45-70 and beyond 70; within 28 is the first two. An ordinary enemy
+-- carries neither the boss nor the elite flag. The board is sampled at
+-- the end of every step that moves the tick (draft time left out).
+
+local Balance = ...
+local Feel = {}
+
+Feel.RING = 28
+Feel.BUCKETS = { 16, 28, 45, 70 }
+Feel.BUCKET_NAMES = { "0-16", "16-28", "28-45", "45-70", "70+" }
+-- A crowd: this many enemies or more within RING.
+Feel.CROWD = 3
+
+-- The feel gates' runs: seeds 1000 + 7919 * i for i = 1 .. GATE_SEEDS
+-- (tools/balance.lua's), the family picker, at the class's gateLevel.
+Feel.GATE_SEEDS = 8
+
+-- The gates' default limits, by role, in percent where a share. A min
+-- limit fails under it, a max limit over it:
+--   nearDamage  min share of the damage on ordinary enemies that lands
+--               within RING
+--   nearDeaths  min share of ordinary enemies that die within RING
+--   farDeaths   min share of ordinary enemies that die beyond RING
+--   crowdTicks  min share of ticks with CROWD or more enemies within RING
+--   aliveMean   min mean of enemies alive per tick
+--   aliveMax    max enemies alive at once
+Feel.LIMITS = {
+  nearDamage = "min", nearDeaths = "min", farDeaths = "min", crowdTicks = "min", aliveMean = "min",
+  aliveMax = "max",
+}
+Feel.GATES = {
+  melee = { nearDamage = 60, nearDeaths = 60, crowdTicks = 40, aliveMean = 25, aliveMax = 250 },
+  ranged = { farDeaths = 60, aliveMax = 250 },
+}
+local LIMIT_ORDER = { "nearDamage", "nearDeaths", "farDeaths", "crowdTicks", "aliveMean", "aliveMax" }
+
+function Feel.seed(i) return 1000 + 7919 * i end
+
+-- The first n gate seeds.
+function Feel.seeds(n)
+  local out = {}
+  for i = 1, n do out[i] = Feel.seed(i) end
+  return out
+end
+
+local function hasBit(v, b) return math.floor(v / b) % 2 == 1 end
+
+local function inc(t, k, v) t[k] = (t[k] or 0) + (v or 1) end
+
+local function bucketOf(d)
+  d = math.floor(d * 16 + 0.5) / 16
+  for i, top in ipairs(Feel.BUCKETS) do
+    if d <= top then return i end
+  end
+  return #Feel.BUCKETS + 1
+end
+Feel.bucketOf = bucketOf
+
+local function zeros() return { 0, 0, 0, 0, 0 } end
+
+-- An empty cell: what Feel.play adds its runs to.
+function Feel.newCell(class, picker, level)
+  return {
+    class = class, picker = picker, level = level,
+    runs = 0, wins = 0, waveSum = 0, tickSum = 0, results = {},
+    -- damage by the target's distance bucket at the hit: on every enemy,
+    -- on ordinary ones; MELEE-tagged direct hits and MELEE damage over
+    -- time (a status with the tag or put by an ability with it)
+    dmgAll = zeros(), dmgOrd = zeros(), meleeDist = zeros(),
+    meleeAll = 0, meleeOrd = 0, meleeDotAll = 0, meleeDotOrd = 0, unattributed = 0,
+    ab = {},
+    -- deaths by distance bucket: every enemy, ordinary ones, by kind
+    deathAll = zeros(), deathOrd = zeros(), deathKind = {},
+    -- per tick: enemies alive, enemies within RING (value -> ticks)
+    alive = {}, ring = {},
+    -- damage the tower takes (health removed and shield absorbed) by
+    -- category (melee, ranged, bolt) and by enemy kind
+    taken = 0, absorbed = 0, takenCat = {}, takenKind = {}, killers = {},
+  }
+end
+
+local function upvalue(fn, name)
+  local i = 1
+  while true do
+    local n, v = debug.getupvalue(fn, i)
+    if not n then return nil end
+    if n == name then return v end
+    i = i + 1
+  end
+end
+
+local function onStack(fn, name, lo, hi)
+  for l = lo, hi do
+    local i = debug.getinfo(l, "fn")
+    if not i then return false end
+    if (fn and i.func == fn) or (not fn and i.name == name) then return true end
+  end
+  return false
+end
+
+-- What the static attribution of a world's spec needs: per ability, its
+-- id and MELEE tag; per status, its id and whether it counts as MELEE.
+local function specInfo(Sim, spec)
+  local D = Sim.Defs
+  local ab, st = {}, {}
+  for a, as in ipairs(spec.abilities) do
+    ab[a] = { id = as.id, melee = hasBit(as.tags or 0, D.TAG_MELEE), status = as.status or 0 }
+  end
+  for p, sp in ipairs(spec.statuses or {}) do
+    local melee = hasBit(sp.tags or 0, D.TAG_MELEE)
+    for a = 1, #ab do
+      if ab[a].status == p and ab[a].melee then melee = true end
+    end
+    st[p] = { id = sp.id, melee = melee }
+  end
+  return { ab = ab, st = st }
+end
+
+local cur
+
+-- The wrappers for one Sim; install() puts them in place and returns the
+-- function that puts the originals back.
+local function wrappers(Sim)
+  local World, Effect, Buff, D = Sim.World, Sim.Effect, Sim.Buff, Sim.Defs
+  local SUB = World.SUB
+  local HIT_FN = upvalue(Effect.strike, "hit")
+  local RUNSLOT_FN = upvalue(Sim.Status.run, "runSlot")
+  local RESOLVE_FN = upvalue(Sim.Enemy.act, "resolveCast")
+  local origHurt, origAbsorb = Effect.hurt, Buff.absorb
+
+  local function distOf(w, s)
+    local ent, t = w.ent, w.towerSlot
+    local dx, dy = ent.x[s] - ent.x[t], ent.y[s] - ent.y[t]
+    return math.sqrt(dx * dx + dy * dy) / SUB
+  end
+
+  -- Called from a wrapper: level 2 is the wrapper, 3 its caller.
+  local function enemyCategory(w, src)
+    if onStack(RESOLVE_FN, "resolveCast", 3, 8) then return "bolt" end
+    if w.ent.range[src] > 0 then return "ranged" end
+    return "melee"
+  end
+
+  -- The tower side's source of a hurt call: a key and its record fields.
+  local function keepSource(w, src)
+    local caller = debug.getinfo(3, "fS")
+    local fn, source = caller and caller.func, caller and caller.short_src or "?"
+    local info = cur.info
+    if fn == HIT_FN or (not HIT_FN and source:match("Effect%.lua$")) then
+      local a = w.abl.spec[w.cache.ctx.row]
+      local ai = info.ab[a]
+      if ai then
+        local role = w.ent.role[src]
+        local roleName = role == D.ROLE_TOWER and "tower" or role == D.ROLE_PET and "pet"
+          or role == D.ROLE_WARD and "ward" or ("role" .. tostring(role))
+        return "A" .. ai.id .. ":" .. roleName, ai.id, false, ai.melee, roleName
+      end
+    elseif fn == RUNSLOT_FN or (not RUNSLOT_FN and source:match("Status%.lua$")) then
+      local p
+      local i = 1
+      while true do
+        local n, v = debug.getlocal(3, i)
+        if not n then break end
+        if n == "p" then p = v end
+        i = i + 1
+      end
+      local si = p and info.st[p]
+      if si then return "S" .. si.id, si.id, true, si.melee, "dot" end
+    elseif fn == Effect.damage then
+      local up = debug.getinfo(4, "S")
+      if up and up.short_src:match("Trigger%.lua$") then return "reflect", 0, false, false, "reflect" end
+    end
+    return "unattributed", 0, false, false, "?"
+  end
+
+  local function hurt(w, src, tgt, amount, crit, armor)
+    if not cur or cur.w ~= w then return origHurt(w, src, tgt, amount, crit, armor) end
+    local ent = w.ent
+    local tgtTeam, srcTeam = ent.team[tgt], ent.team[src]
+    local key, id, dot, melee, role, cat
+    if tgtTeam == World.TEAM_ENEMY then
+      key, id, dot, melee, role = keepSource(w, src)
+    elseif srcTeam == World.TEAM_ENEMY then
+      cat = enemyCategory(w, src)
+    end
+    local kind, flags = ent.kind[tgt], ent.flags[tgt] or 0
+    local died, removed = origHurt(w, src, tgt, amount, crit, armor)
+    local c = cur.cell
+    if tgtTeam == World.TEAM_ENEMY then
+      local ord = not hasBit(flags, D.FLAG_BOSS) and not hasBit(flags, D.FLAG_ELITE)
+      local b = bucketOf(distOf(w, tgt))
+      c.dmgAll[b] = c.dmgAll[b] + removed
+      if ord then c.dmgOrd[b] = c.dmgOrd[b] + removed end
+      if melee then
+        c.meleeDist[b] = c.meleeDist[b] + removed
+        if dot then
+          c.meleeDotAll = c.meleeDotAll + removed
+          if ord then c.meleeDotOrd = c.meleeDotOrd + removed end
+        else
+          c.meleeAll = c.meleeAll + removed
+          if ord then c.meleeOrd = c.meleeOrd + removed end
+        end
+      end
+      if key == "unattributed" then c.unattributed = c.unattributed + removed end
+      local a = c.ab[key]
+      if not a then
+        a = { id = id, dot = dot, melee = melee, role = role, dmg = 0, ordDmg = 0, hits = 0, kills = 0 }
+        c.ab[key] = a
+      end
+      a.dmg, a.hits = a.dmg + removed, a.hits + 1
+      if ord then a.ordDmg = a.ordDmg + removed end
+      if died then
+        a.kills = a.kills + 1
+        c.deathAll[b] = c.deathAll[b] + 1
+        if ord then c.deathOrd[b] = c.deathOrd[b] + 1 end
+        local h = c.deathKind[kind]
+        if not h then
+          h = zeros()
+          c.deathKind[kind] = h
+        end
+        h[b] = h[b] + 1
+      end
+    elseif srcTeam == World.TEAM_ENEMY and tgt == w.towerSlot then
+      inc(c.takenCat, cat, removed)
+      inc(c.takenKind, ent.kind[src], removed)
+      c.taken = c.taken + removed
+      if died then cur.killer = ent.kind[src] .. "/" .. cat end
+    end
+    return died, removed
+  end
+
+  local function absorb(w, src, amount)
+    local left = origAbsorb(w, src, amount)
+    if cur and cur.w == w and w.ent.team[src] == World.TEAM_ENEMY and amount > left then
+      local c = cur.cell
+      local soaked = amount - left
+      inc(c.takenCat, enemyCategory(w, src), soaked)
+      inc(c.takenKind, w.ent.kind[src], soaked)
+      c.taken = c.taken + soaked
+      c.absorbed = c.absorbed + soaked
+    end
+    return left
+  end
+
+  return function()
+    Effect.hurt, Buff.absorb = hurt, absorb
+    return function() Effect.hurt, Buff.absorb = origHurt, origAbsorb end
+  end
+end
+
+-- Plays one run with Balance.play (the same arguments) and adds what it
+-- shows to cell. Returns Balance.play's result.
+function Feel.play(Sim, class, pickerName, keystone, seed, loadout, opts, cell)
+  local World = Sim.World
+  local ENEMY = World.TEAM_ENEMY
+  local RING2 = (Feel.RING * World.SUB + World.SUB / 32) ^ 2
+  local sampled = 0
+  local after = function(w)
+    if w.tick == sampled then return end
+    sampled = w.tick
+    local ent, t = w.ent, w.towerSlot
+    local tx, ty = ent.x[t], ent.y[t]
+    local alive, ring = 0, 0
+    for i = 1, ent.orderN do
+      local s = ent.order[i]
+      if ent.alive[s] and ent.team[s] == ENEMY then
+        alive = alive + 1
+        local dx, dy = ent.x[s] - tx, ent.y[s] - ty
+        if dx * dx + dy * dy <= RING2 then ring = ring + 1 end
+      end
+    end
+    inc(cell.alive, alive)
+    inc(cell.ring, ring)
+  end
+  local o = {}
+  for k, v in pairs(opts or {}) do o[k] = v end
+  local innerStart, innerAfter = o.start, o.after
+  o.start = function(w)
+    cur = { w = w, cell = cell, info = specInfo(Sim, w.spec) }
+    if innerStart then innerStart(w) end
+  end
+  o.after = function(w)
+    after(w)
+    if innerAfter then innerAfter(w) end
+  end
+  local restore = wrappers(Sim)()
+  local ok, r = pcall(Balance.play, Sim, class, pickerName, keystone, seed, loadout, o)
+  restore()
+  local killer = cur and cur.killer
+  cur = nil
+  if not ok then error(r, 0) end
+  cell.runs = cell.runs + 1
+  if r.status == "won" then cell.wins = cell.wins + 1 end
+  if r.status == "lost" then inc(cell.killers, killer or "?") end
+  cell.waveSum = cell.waveSum + r.wave
+  cell.tickSum = cell.tickSum + r.tick
+  cell.results[#cell.results + 1] = r.status == "won" and "W" or tostring(r.wave)
+  return r
+end
+
+-- A cell of class with pickerName at keystone level over the seeds
+-- listed, with tools/balance.lua's default loadout (no nodes, no
+-- ultimate, no Keep ranks) and opts as Balance.play takes them.
+function Feel.measure(Sim, class, pickerName, level, seeds, opts)
+  local cell = Feel.newCell(class, pickerName, level)
+  local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, level)
+  for _, seed in ipairs(seeds) do Feel.play(Sim, class, pickerName, level, seed, at, opts, cell) end
+  return cell
+end
+
+local function sum(t)
+  local s = 0
+  for _, v in pairs(t) do s = s + v end
+  return s
+end
+
+local function pct(a, b)
+  if b == 0 then return 0 end
+  return 100 * a / b
+end
+
+-- Mean, median, 95th percentile and max of a histogram {value = ticks};
+-- a percentile is the least value whose cumulative ticks reach that
+-- share of all ticks.
+function Feel.histStats(h)
+  local keys, n, s = {}, 0, 0
+  for v, k in pairs(h) do
+    keys[#keys + 1] = v
+    n = n + k
+    s = s + v * k
+  end
+  table.sort(keys)
+  local function q(p)
+    local acc = 0
+    for _, v in ipairs(keys) do
+      acc = acc + h[v]
+      if acc >= p * n then return v end
+    end
+    return keys[#keys] or 0
+  end
+  return n > 0 and s / n or 0, q(0.5), q(0.95), keys[#keys] or 0, n
+end
+
+-- What a cell's numbers come to; shares in percent, 0 when nothing was
+-- there to share.
+function Feel.stats(cell)
+  local s = {}
+  local dAll, dOrd = sum(cell.dmgAll), sum(cell.dmgOrd)
+  s.damage, s.ordDamage = dAll, dOrd
+  s.nearDamage = pct(cell.dmgOrd[1] + cell.dmgOrd[2], dOrd)
+  s.nearDamageAll = pct(cell.dmgAll[1] + cell.dmgAll[2], dAll)
+  s.melee = pct(cell.meleeAll, dAll)
+  s.meleeDot = pct(cell.meleeAll + cell.meleeDotAll, dAll)
+  s.meleeOrd = pct(cell.meleeOrd, dOrd)
+  s.meleeDotOrd = pct(cell.meleeOrd + cell.meleeDotOrd, dOrd)
+  s.meleeNear = pct(cell.meleeDist[1] + cell.meleeDist[2], sum(cell.meleeDist))
+  s.unattributed = pct(cell.unattributed, dAll)
+  local nAll, nOrd = sum(cell.deathAll), sum(cell.deathOrd)
+  s.deaths, s.ordDeaths = nAll, nOrd
+  s.deathAll, s.deathOrd = {}, {}
+  for b = 1, 5 do
+    s.deathAll[b] = pct(cell.deathAll[b], nAll)
+    s.deathOrd[b] = pct(cell.deathOrd[b], nOrd)
+  end
+  s.nearDeaths = pct(cell.deathOrd[1] + cell.deathOrd[2], nOrd)
+  s.farDeaths = nOrd > 0 and 100 - s.nearDeaths or 0
+  s.aliveMean, s.aliveMedian, s.aliveP95, s.aliveMax, s.ticks = Feel.histStats(cell.alive)
+  local crowd = 0
+  for v, k in pairs(cell.ring) do
+    if v >= Feel.CROWD then crowd = crowd + k end
+  end
+  s.crowdTicks = pct(crowd, s.ticks)
+  s.ringMean = Feel.histStats(cell.ring)
+  s.runs = cell.runs
+  s.winRate = pct(cell.wins, cell.runs)
+  s.meanWave = cell.runs > 0 and cell.waveSum / cell.runs or 0
+  s.taken = cell.taken
+  s.takenCat = {}
+  for _, k in ipairs({ "melee", "ranged", "bolt" }) do s.takenCat[k] = pct(cell.takenCat[k] or 0, cell.taken) end
+  return s
+end
+
+-- The feel gates a class's options set, in family order: { family, role,
+-- limits }, limits being the role's GATES row with the option's own
+-- values over it. options.feel = { [f] = role or { role = role, <limit>
+-- = value, ... } }, f 1 to 3, role "melee" or "ranged", each limit one of
+-- LIMITS. A family it does not list has no gate. Raises on anything else.
+function Feel.gates(options)
+  local out = {}
+  local feel = options and options.feel
+  if feel == nil then return out end
+  if type(feel) ~= "table" then error("feel: a table of families", 0) end
+  for f in pairs(feel) do
+    if f ~= 1 and f ~= 2 and f ~= 3 then error("feel: family " .. tostring(f) .. " is not 1, 2 or 3", 0) end
+  end
+  for f = 1, 3 do
+    local entry = feel[f]
+    if entry ~= nil then
+      if type(entry) == "string" then entry = { role = entry } end
+      if type(entry) ~= "table" then error("feel: family " .. f .. " is a role or a table", 0) end
+      local base = Feel.GATES[entry.role]
+      if not base then error("feel: family " .. f .. "'s role " .. tostring(entry.role) .. " is not melee or ranged", 0) end
+      local limits = {}
+      for k, v in pairs(base) do limits[k] = v end
+      for k, v in pairs(entry) do
+        if k ~= "role" then
+          if not Feel.LIMITS[k] then error("feel: family " .. f .. ": no limit named " .. tostring(k), 0) end
+          if type(v) ~= "number" then error("feel: family " .. f .. "'s " .. k .. " is not a number", 0) end
+          limits[k] = v
+        end
+      end
+      out[#out + 1] = { family = f, role = entry.role, limits = limits }
+    end
+  end
+  return out
+end
+
+local UNIT = { nearDamage = "%", nearDeaths = "%", farDeaths = "%", crowdTicks = "%", aliveMean = "", aliveMax = "" }
+
+-- The limits of gate that the stats s miss, as lines, in LIMIT_ORDER.
+function Feel.judge(s, gate)
+  local out = {}
+  for _, k in ipairs(LIMIT_ORDER) do
+    local limit = gate.limits[k]
+    if limit then
+      local v = s[k]
+      if Feel.LIMITS[k] == "min" and v < limit then
+        out[#out + 1] = ("%s %.1f%s under %s%s"):format(k, v, UNIT[k], tostring(limit), UNIT[k])
+      elseif Feel.LIMITS[k] == "max" and v > limit then
+        out[#out + 1] = ("%s %.1f%s over %s%s"):format(k, v, UNIT[k], tostring(limit), UNIT[k])
+      end
+    end
+  end
+  return out
+end
+
+-- One line of the numbers the gates read.
+function Feel.summary(s)
+  return ("damage on ordinary enemies within %d %.1f%%; ordinary deaths within %d %.1f%%, beyond %.1f%%; "
+    .. "ticks with %d+ within %d %.1f%%; alive mean %.1f, max %d; wins %.0f%%")
+    :format(Feel.RING, s.nearDamage, Feel.RING, s.nearDeaths, s.farDeaths, Feel.CROWD, Feel.RING, s.crowdTicks,
+      s.aliveMean, s.aliveMax, s.winRate)
+end
+
+return Feel

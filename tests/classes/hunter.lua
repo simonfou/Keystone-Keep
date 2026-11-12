@@ -63,7 +63,7 @@ local function quiet()
   c.tower.hp = 2000000
   c.tower.mods = { { stat = D.M_CRIT, value = -500 } }
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1,
+  c.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(c), count = 1, every = 1,
     delay = 100000 } } } }
   return c
 end

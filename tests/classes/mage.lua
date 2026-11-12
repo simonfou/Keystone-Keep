@@ -36,7 +36,7 @@ local function quiet(critBp)
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   local mods = c.tower.mods
   mods[#mods + 1] = { stat = D.M_CRIT, value = -500 + (critBp or 0) }
-  c.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1,
+  c.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(c), count = 1, every = 1,
     delay = 100000 } } } }
   return c
 end

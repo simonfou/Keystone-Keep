@@ -196,6 +196,17 @@ end
 -- Content
 
 T.Balance = dofile(root .. "/tests/balance.lua")
+T.Feel = assert(loadfile(root .. "/tests/feel.lua"))(T.Balance)
+
+-- The kind of the first ordinary enemy (no boss or elite flag) in a
+-- content's own roster, for tests that need one plain enemy on the board.
+function T.ordinaryEnemy(content)
+  for _, e in ipairs(content.enemies) do
+    local flags = e.flags or 0
+    if not Sim.Int.hasBit(flags, D.FLAG_BOSS) and not Sim.Int.hasBit(flags, D.FLAG_ELITE) then return e.kind end
+  end
+  error("the roster holds no ordinary enemy")
+end
 
 -- Eight short waves that bring every enemy role of the shared roster to
 -- the tower early, apart from the real waves, so that card tests do not
@@ -499,7 +510,9 @@ end
 function T.loadClassTests()
   local byName = {}
   for _, name in ipairs(T.testFiles("classes")) do byName[name] = true end
-  local generic = assert(loadfile(root .. "/tests/generic.lua"))(T)
+  local generic, _, _, feelGate = assert(loadfile(root .. "/tests/generic.lua"))(T)
+  -- What a feel gate test runs, for the test of the gate itself.
+  T.feelGate = feelGate
   for _, class in ipairs(ns.Content.classes) do
     local name = class:lower() .. ".lua"
     if not byName[name] then error("tests/classes/" .. name .. " is missing", 0) end

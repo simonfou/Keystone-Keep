@@ -63,7 +63,7 @@ local function quiet(mute, critBp)
   c.tower.mods = { { stat = D.M_CRIT, value = -500 + (critBp or 0) } }
   for _, k in ipairs(c.cards) do k.starter = nil end
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1,
+  c.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(c), count = 1, every = 1,
     delay = 100000 } } } }
   if mute then
     for _, a in ipairs(c.abilities) do

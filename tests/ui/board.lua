@@ -505,8 +505,9 @@ local function capacitorRun()
   local s = w.elem.slot[D.AIR]
   check(s > 0 and w.ent.wait[s] == 1, "the Capacitor waits")
   local swarmer = 0
+  local kind = T.ordinaryEnemy(ns.Content.sets.SHAMANQUIET)
   for i = 1, w.spec.enemyN do
-    if w.spec.enemies[i].kind == ns.Content.shared.kinds.SWARMER then swarmer = i end
+    if w.spec.enemies[i].kind == kind then swarmer = i end
   end
   local foe = World.spawnEnemy(w, swarmer, 0)
   local ent = w.ent

@@ -20,6 +20,11 @@
 -- count: the first fires the ultimate as without node, the second once
 -- the boss stands at the tower rather than as it appears. The first
 -- margin, the times and the gate stay as without node.
+-- The boss is the class set's own: each enemy of its roster with the
+-- boss flag that one of its waves brings, at the scale of the first such
+-- wave. When every class measured has one boss at one scale, the header
+-- names that scale; otherwise each class names each of its bosses and
+-- measures every family against each one in turn.
 -- The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]
@@ -47,61 +52,75 @@ if #classes == 0 then
   os.exit(1)
 end
 
+-- Each class's bosses, and the one scale they all share, if they do.
+local bossesOf, common = {}, nil
+for i, class in ipairs(classes) do
+  local list = Balance.bosses(Sim, Content.sets[class])
+  bossesOf[class] = list
+  if i == 1 then common = #list == 1 and list[1].scale or nil end
+  if #list ~= 1 or list[1].scale ~= common then common = nil end
+end
+
 local ref = Balance.BOSS_MEDIAN
-io.write(("keystone %d, boss wave scale %d bp, reference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")
-  :format(Balance.BOSS_KEYSTONE, Balance.bossScale(Content.shared), ref, ref / 20, Balance.BOSS_SPREAD,
-    Balance.BOSS_MARGIN))
+io.write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")
+  :format(Balance.BOSS_KEYSTONE, common and ("boss wave scale %d bp, "):format(common) or "", ref, ref / 20,
+    Balance.BOSS_SPREAD, Balance.BOSS_MARGIN))
 for _, class in ipairs(classes) do
   local file = T.classFile(class)
   if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it lists the support cards", 0) end
   local options = file.options or {}
   local names = options.families or {}
-  local medians = {}
   local hp = Content.sets[class].tower.hp
-  local marginLines = {}
   io.write(("\n%s, tower %d health, Armor %d\n"):format(class, hp, Content.sets[class].tower.armor or 0))
-  for f = 1, 3 do
-    local set = class .. "_BOSS" .. f
-    Content.sets[set] = Balance.bossContent(Content.sets[class], Content.shared, f)
-    local real = class .. "_REAL" .. f
-    Content.sets[real] = Balance.bossContent(Content.sets[class], Content.shared, f, hp)
-    local times = {}
-    local cells = {}
-    local margins = {}
-    for i = 1, seedN do
-      times[i] = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
-      cells[i] = times[i] and ("%6d"):format(times[i]) or "     -"
-      margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
-    end
-    local mm = Balance.median(margins, seedN)
-    marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
-      mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
-    if withNode then
-      local parts = {}
-      for k, atTower in ipairs({ false, true }) do
-        local m2, t2, node = Balance.nodeMargins(Sim, Content, class, f, seedN, options.support, atTower)
-        if not node then break end
-        parts[k] = ("%s: margin %s, x%s, median %s ticks, x%s"):format(
-          atTower and "fired at the tower" or ("node %d"):format(node.id),
-          m2 and ("%.2f"):format(m2) or "-", m2 and ("%.2f"):format(m2 / Balance.BOSS_MARGIN) or "-",
-          t2 and ("%d"):format(t2) or "-", t2 and ref > 0 and ("%.2f"):format(t2 / ref) or "-")
+  local bosses = bossesOf[class]
+  for _, boss in ipairs(bosses) do
+    local medians = {}
+    local marginLines = {}
+    local suffix = #bosses > 1 and ("_" .. boss.kind) or ""
+    if not common then io.write(("  boss kind %d, wave scale %d bp\n"):format(boss.kind, boss.scale)) end
+    for f = 1, 3 do
+      local set = class .. "_BOSS" .. f .. suffix
+      Content.sets[set] = Balance.bossContent(Content.sets[class], boss, f)
+      local real = class .. "_REAL" .. f .. suffix
+      Content.sets[real] = Balance.bossContent(Content.sets[class], boss, f, hp)
+      local times = {}
+      local cells = {}
+      local margins = {}
+      for i = 1, seedN do
+        times[i] = Balance.bossAlone(Sim, set, f, Balance.BOSS_SEEDS[i], options.support)
+        cells[i] = times[i] and ("%6d"):format(times[i]) or "     -"
+        margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
       end
-      marginLines[f] = marginLines[f] .. "\n" .. ("%-15s"):format("") ..
-        (#parts > 0 and table.concat(parts, "; ") or "no ultimate node")
+      local mm = Balance.median(margins, seedN)
+      marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
+        mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
+      if withNode then
+        local parts = {}
+        for k, atTower in ipairs({ false, true }) do
+          local m2, t2, node = Balance.nodeMargins(Sim, Content, class, f, seedN, options.support, atTower, boss)
+          if not node then break end
+          parts[k] = ("%s: margin %s, x%s, median %s ticks, x%s"):format(
+            atTower and "fired at the tower" or ("node %d"):format(node.id),
+            m2 and ("%.2f"):format(m2) or "-", m2 and ("%.2f"):format(m2 / Balance.BOSS_MARGIN) or "-",
+            t2 and ("%d"):format(t2) or "-", t2 and ref > 0 and ("%.2f"):format(t2 / ref) or "-")
+        end
+        marginLines[f] = marginLines[f] .. "\n" .. ("%-15s"):format("") ..
+          (#parts > 0 and table.concat(parts, "; ") or "no ultimate node")
+      end
+      local m = Balance.median(times, seedN)
+      medians[f] = m
+      local ratio, flag = "", ""
+      if m and ref > 0 then
+        local x = m / ref
+        ratio = ("x%.2f"):format(x)
+        if x > Balance.BOSS_SPREAD or x < 1 / Balance.BOSS_SPREAD then flag = "  outside the spread" end
+      end
+      io.write(("  %-12s %s   median %s ticks (%s s) %s%s\n"):format(names[f] or ("family" .. f),
+        table.concat(cells, " "), m and ("%6d"):format(m) or "     -", m and ("%.1f"):format(m / 20) or "-",
+        ratio, flag))
     end
-    local m = Balance.median(times, seedN)
-    medians[f] = m
-    local ratio, flag = "", ""
-    if m and ref > 0 then
-      local x = m / ref
-      ratio = ("x%.2f"):format(x)
-      if x > Balance.BOSS_SPREAD or x < 1 / Balance.BOSS_SPREAD then flag = "  outside the spread" end
-    end
-    io.write(("  %-12s %s   median %s ticks (%s s) %s%s\n"):format(names[f] or ("family" .. f),
-      table.concat(cells, " "), m and ("%6d"):format(m) or "     -", m and ("%.1f"):format(m / 20) or "-",
-      ratio, flag))
+    local m = Balance.median(medians, 3)
+    io.write(("  median of the families: %s ticks\n"):format(m and ("%d"):format(m) or "-"))
+    for f = 1, 3 do io.write(marginLines[f] .. "\n") end
   end
-  local m = Balance.median(medians, 3)
-  io.write(("  median of the families: %s ticks\n"):format(m and ("%d"):format(m) or "-"))
-  for f = 1, 3 do io.write(marginLines[f] .. "\n") end
 end
