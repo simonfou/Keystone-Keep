@@ -53,10 +53,10 @@ local addonName, ns = ...
 -- from the tower's centre through its position until the two discs touch
 -- (straight down from a token on the tower's centre). Only the drawing
 -- moves; the simulation's positions do not. A hit on a token, its shot,
--- its death and its explosion are pushed out the same way, the token's
--- width from the event's position, so its death disc touches the tower as
--- the token did. A hit's spark is pale gold, a critical hit's a larger
--- rose red.
+-- its death, its explosion and its split are pushed out the same way, the
+-- token's width from the event's position, so its death disc touches the
+-- tower as the token did. A hit's spark is pale gold, a critical hit's a
+-- larger rose red.
 --
 -- A fuse enemy's explosion is a burst at its position: a scarlet disc
 -- that grows from the size of its death disc to 2.5 times it while it
@@ -865,6 +865,7 @@ function Board.onEvent(kind, a, b, x, y, v)
 	elseif kind == "split" then
 		-- b is the number of adds spawned, v their content kind.
 		if x and y and b and b > 0 then
+			x, y = drawnAt(a, x, y)
 			local c = visualFor(v)
 			addBurst(true, x, y, SPLIT_SECONDS, { c.r or 170, c.g or 170, c.b or 170 }, SPLIT_ALPHA, "BORDER", 1,
 				SPLIT_FROM, SPLIT_TO, SPLIT_FROM_PX, SPLIT_TO_PX)

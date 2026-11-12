@@ -596,6 +596,38 @@ test("tokens: a pushed token's hits, shots, death and explosion draw where the t
   end
 end)
 
+test("tokens: a pushed splitter's split burst draws on its death disc, where its token was drawn", function()
+  for _, side in ipairs({ REF, 2 * REF }) do
+    local Board, c = tokenBoard(nil, side)
+    -- A Horror (57) in contact with a tower off the board's centre, which
+    -- pushes its token out, dies into four rats (54).
+    local w = tokenWorld({ 57 })
+    local ent = w.ent
+    local ox, oy = 20 * 256, -15 * 256
+    ent.x[1], ent.y[1] = ox, oy
+    ent.x[2], ent.y[2] = ox + 9 * 181, oy + 9 * 181
+    Board.render(w, 1)
+    local _, dx, dy = box(c, texOf(c, Board, ent.id[2]))
+    Board.onEvent("death", ent.id[2], 57, ent.x[2], ent.y[2])
+    Board.onEvent("split", ent.id[2], 4, ent.x[2], ent.y[2], 54)
+    ent.alive[2] = false
+    Board.render(w, 1)
+    local centres = {}
+    for _, r in ipairs(c.regions) do
+      if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and #r.points == 1
+        and r.points[1].point == "CENTER" then
+        local _, cx, cy = box(c, r)
+        centres[#centres + 1] = { cx, cy }
+      end
+    end
+    eq(#centres, 2, side .. ": the death disc and the split burst")
+    for i, p in ipairs(centres) do
+      near(p[1], dx, side .. ", effect " .. i .. ": x where the token was drawn")
+      near(p[2], dy, side .. ", effect " .. i .. ": y where the token was drawn")
+    end
+  end
+end)
+
 test("tokens: a token follows its entity by id with one SetPoint, its parts with none", function()
   local Board, c = tokenBoard()
   local w = tokenWorld({ 50, 60, 65 })

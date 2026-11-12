@@ -29,7 +29,7 @@ local SIZE_UNITS = 28
 local RAISE_UNITS = 4
 local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
--- while the run is paused or the window hidden.
+-- while the window is hidden.
 local POLL_GAP = 0.25
 local ANIM_GAP = 0.5
 local STAND_AFTER = 1.5
@@ -339,6 +339,12 @@ end
 
 function Skin.shown()
 	return shown
+end
+
+-- Whether a model load is under way: it needs renders to finish, the run
+-- paused or not.
+function Skin.loading()
+	return loading
 end
 
 -- The buff and card indices (false where the state is not of that kind)

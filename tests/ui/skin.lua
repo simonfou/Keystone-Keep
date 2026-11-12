@@ -817,6 +817,60 @@ test("skin: in the whole addon the model shows under the overlay, pauses with th
   end
 end)
 
+-- What the board shows: each visible region's kind, layer, texture and
+-- rect, and the display of each visible scene, sorted.
+local function boardView(c, board)
+  local out = {}
+  for _, r in ipairs(c.regions) do
+    if r.kind ~= "Frame" and c.under(r, board) and r:IsVisible() then
+      local key = ("%s %s/%s %s %s"):format(r.kind, tostring(r.layer), tostring(r.sublevel), tostring(r.file),
+        tostring(r.text))
+      local l, b, wd, h = c.rect(r)
+      if l then key = key .. (" @%.1f,%.1f %.1fx%.1f"):format(l, b, wd, h) end
+      out[#out + 1] = key
+    end
+  end
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" and f:IsVisible() then
+      out[#out + 1] = "scene " .. tostring(f.actors[1] and f.actors[1].display) .. " alpha " .. tostring(f.alpha)
+    end
+  end
+  table.sort(out)
+  return table.concat(out, "\n")
+end
+
+test("skin: a Druid run restored at login waits paused with its model shown, as the board stood at logout", function()
+  local c = T.client()
+  c.race, c.faction = "NightElf", "Alliance"
+  local ans = c.start()
+  c.slash("/kk")
+  c.slash("/kk class druid")
+  c.seedRandom(4)
+  c.click(ans.Panels.frames.setup.start)
+  local w = ans.Driver.getWorld()
+  for _ = 1, 4000 do
+    if w.wave >= 2 and ans.Panels.current() ~= "draft" then break end
+    local o = ans.Panels.frames.draft.offers[1]
+    if ans.Panels.current() == "draft" and o.enabled and o:IsVisible() then c.click(o) end
+    c.frame(0.05)
+  end
+  for _ = 1, 40 do c.frame(0.05) end
+  eq(w.status, "running", "the run goes on")
+  c.click(c.button(ans.L.PAUSE))
+  c.frame(0.05)
+  check(ans.Skin.shown(), "the model shows at logout")
+  local before = boardView(c, ans.Board.frame)
+  c.fire("PLAYER_LOGOUT")
+  local d = T.client({ saved = T.deepCopy(c.env.KeystoneKeepDB) })
+  d.race, d.faction = "NightElf", "Alliance"
+  local dns = d.start()
+  d.slash("/kk")
+  for _ = 1, 10 do d.frame(0.05) end
+  check(dns.Driver.getWorld() and dns.Driver.getWorld().tick == w.tick, "the run restored at its tick")
+  check(dns.Skin.shown(), "the model shows while the restored run waits")
+  eq(boardView(d, dns.Board.frame), before, "the board as it stood at logout")
+end)
+
 -- Where a region draws among the board's: frame level first, then a
 -- texture's layer and sublevel. A frame's own content, the model of a
 -- scene among it, draws over its textures.
