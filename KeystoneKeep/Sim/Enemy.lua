@@ -69,14 +69,17 @@ end
 local function mostHurt(world, s, range)
   local ent = world.ent
   local order, alive, team, hp, maxHp = ent.order, ent.alive, ent.team, ent.hp, ent.maxHp
-  local x, y = ent.x[s], ent.y[s]
+  local ex, ey = ent.x, ent.y
+  local x, y = ex[s], ey[s]
   local r2 = range * range
   local SHARE = 1048576
+  local ENEMY = World.TEAM_ENEMY
   local best, bestShare = 0, SHARE
+  -- Health first: most enemies in a scan are unhurt.
   for i = 1, ent.orderN do
     local o = order[i]
-    if alive[o] and team[o] == World.TEAM_ENEMY and hp[o] < maxHp[o] then
-      local dx, dy = ent.x[o] - x, ent.y[o] - y
+    if hp[o] < maxHp[o] and alive[o] and team[o] == ENEMY then
+      local dx, dy = ex[o] - x, ey[o] - y
       if dx * dx + dy * dy <= r2 then
         local share = floorDiv(hp[o] * SHARE, maxHp[o])
         if share < bestShare then best, bestShare = o, share end

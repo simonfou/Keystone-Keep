@@ -89,6 +89,8 @@ sets.AP_BASE = base()
 sets.AP_LEGACY = base(function(c)
   for _, e in ipairs(c.enemies) do e.castFrom = nil end
 end)
+-- The bolter casting from 5, inside its contact distance of 10.
+sets.AP_INSIDE = base(function(c) c.enemies[BOLTER].castFrom = 5 end)
 
 local function run(class, seed)
   return Sim.newRun({ seed = seed or 7, keystone = 1, class = class })
@@ -236,14 +238,24 @@ test("approach casts: a caster casts on its way in, walks on, then melees and ca
   eq(during, 0, "no melee while it casts")
 end)
 
-test("approach casts: a cast starts at the first tick within castFrom, not one unit before", function()
+test("approach casts: a cast starts at the first tick within castFrom, not one sub-unit before", function()
   local w = run("AP_BASE")
-  local out = onRay(w, BOLTER, 0, 0)
-  w.ent.dist[out] = FROM + 1
+  local out = World.spawnEnemy(w, BOLTER, 0, FROM + 1)
+  w.ent.speed[out] = 0
   local at = onRay(w, BOLTER, 128, 58)
+  local x, y = w.ent.x[at], w.ent.y[at]
   local evs = step(w)
-  eq(#only(evs, "castStart", w.ent.id[at]), 1, "at exactly 58 it casts")
+  local cs = only(evs, "castStart", w.ent.id[at])
+  eq(#cs, 1, "at exactly 58 it casts")
+  eq(cs[1].x, x, "the castStart event at its x")
+  eq(cs[1].y, y, "and its y")
   for _ = 1, 50 do evs = step(w) eq(#only(evs, "castStart", w.ent.id[out]), 0, "one sub-unit past 58 it does not") end
+  -- One sub-unit short of contact it casts where it stands, not after a
+  -- step in.
+  w = run("AP_BASE")
+  local near = World.spawnEnemy(w, BOLTER, 0, CONTACT + 1)
+  eq(#only(step(w), "castStart", w.ent.id[near]), 1, "it casts one sub-unit short of contact")
+  eq(w.ent.dist[near], CONTACT + 1, "where it stands")
   -- Walking in: on every tick its phase starts within 58 and not before.
   w = run("AP_BASE")
   local s = World.spawnEnemy(w, BOLTER, 37)
@@ -432,6 +444,78 @@ test("approach casts: a bolt fizzles when a taunt takes its target beyond castFr
   eq(#only(evs, "cast", id), 0, "no bolt lands")
   eq(w.ent.castCd[s], 200, "its cooldown starts over")
   eq(w.ent.hp[ward], 10000, "the ward untouched")
+end)
+
+test("approach casts: a bolt cast at the tower from castFrom lands from every ray, at every speed", function()
+  for _, sp in ipairs({ 37, 64, 100, 160, 256 }) do
+    local w = run("AP_BASE")
+    for dir = 0, 255 do onRay(w, BOLTER, dir, 100, sp) end
+    -- Long enough for every caster's bolt on its approach to resolve.
+    local stops, casts = 0, 0
+    for _ = 1, 360 do
+      local evs = step(w)
+      stops = stops + #only(evs, "castStop")
+      casts = casts + #only(evs, "cast")
+    end
+    eq(stops, 0, "no bolt fizzles at speed " .. sp)
+    check(casts >= 256, "bolts landed at speed " .. sp .. ": " .. casts)
+  end
+end)
+
+test("approach casts: a bolt reaches castFrom plus one unit, and fizzles one sub-unit past it", function()
+  -- The caster stands on ray 0 (along x) at 90; the taunt source moves
+  -- along that line while the bolt is cast at it.
+  for _, extra in ipairs({ 0, 1 }) do
+    local w = run("AP_BASE")
+    local s = onRay(w, BOLTER, 0, 90)
+    local ex = w.ent.x[s]
+    local ward = placeWard(w, 40, 0)
+    Effect.applyTaunt(w, s, ward, 1000)
+    eq(#only(step(w), "castStart", w.ent.id[s]), 1, "it casts at the ward 50 away")
+    w.ent.x[ward] = ex - (FROM + SUB + extra)
+    eq(distTo(w, s, ward), FROM + SUB + extra, "the ward moved")
+    local evs = {}
+    for _ = 1, 21 do
+      for _, e in ipairs(step(w)) do evs[#evs + 1] = e end
+    end
+    if extra == 0 then
+      eq(#only(evs, "cast", w.ent.id[s]), 1, "the bolt lands at 59")
+      eq(w.ent.hp[ward], 10000 - 50, "on the ward")
+    else
+      eq(#only(evs, "castStop", w.ent.id[s]), 1, "the bolt fizzles one sub-unit past 59")
+      eq(w.ent.hp[ward], 10000, "the ward untouched")
+    end
+  end
+end)
+
+test("approach casts: the first phase after a taunt ends measures the distance to the tower", function()
+  -- 50 from the tower on ray 0, the ward 75 to its side: the taunt holds
+  -- three phases, during which its cooldown runs out.
+  local w = run("AP_BASE")
+  local ward = placeWard(w, 50, 75)
+  local s = onRay(w, BOLTER, 0, 50, 100)
+  w.ent.castCd[s] = 4
+  Effect.applyTaunt(w, s, ward, 3)
+  for i = 1, 3 do eq(#only(step(w), "castStart", w.ent.id[s]), 0, "no cast while taunted, phase " .. i) end
+  check(w.ent.dist[s] > FROM, "its distance is still the one to the ward")
+  check(distTo(w, s, w.towerSlot) <= FROM, "within 58 of the tower")
+  eq(#only(step(w), "castStart", w.ent.id[s]), 1, "it casts at the tower on the first phase after the taunt")
+end)
+
+test("approach casts: castFrom inside the stop distance changes nothing", function()
+  local function trace(class, e)
+    local w = run(class)
+    local s = World.spawnEnemy(w, e, 17)
+    local out = {}
+    for _ = 1, 400 do
+      local evs = step(w)
+      out[#out + 1] = table.concat({ w.ent.dist[s], w.ent.x[s], w.ent.y[s], w.ent.castEnd[s], w.ent.castCd[s],
+        w.ent.cd[s], #evs }, " ")
+    end
+    return out
+  end
+  local inside, legacy = trace("AP_INSIDE", BOLTER), trace("AP_LEGACY", BOLTER)
+  for i = 1, #legacy do eq(inside[i], legacy[i], "tick " .. i) end
 end)
 
 test("approach casts: a bolt lands on a new taunt source within castFrom, where a legacy bolt fizzles", function()
@@ -767,6 +851,30 @@ test("approach casts: step() allocates nothing with 300 approach casters, healer
   check(kb == 0, ("step allocated %.3f KB over 300 ticks"):format(kb))
 end)
 
+test("approach casts: 24 healers on their approach with nobody hurt in range, among 500, stay in the tick budget", function()
+  -- Held between castFrom and contact, a healer whose cooldown is over
+  -- looks for someone hurt on every tick; a grunt far off is hurt.
+  local w = run("AP_BASE")
+  local healers = {}
+  for i = 1, 24 do
+    local s = onRay(w, HEALER, (i * 53) % 256, 40 + i % 15)
+    healers[#healers + 1] = s
+  end
+  for i = 1, 475 do onRay(w, GRUNT, (i * 29) % 256, 90) end
+  w.ent.hp[w.ent.order[w.ent.orderN]] = 10
+  for _ = 1, 20 do Sim.step(w) end
+  local ticks = 300
+  local t0 = os.clock()
+  for _ = 1, ticks do Sim.step(w) end
+  local per = (os.clock() - t0) * 1000 / ticks
+  io.write(("     %.3f ms per tick\n"):format(per))
+  for _, s in ipairs(healers) do
+    eq(w.ent.castEnd[s], 0, "no healer casts")
+    eq(w.ent.castCd[s], 0, "with its cooldown over")
+  end
+  check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))
+end)
+
 ---------------------------------------------------------------------------
 -- Compile checks
 
@@ -777,6 +885,7 @@ test("approach casts: compile checks", function()
     end)
   end
   rejects(with(GRUNT, { castFrom = 58 }), "an approach cast needs a bolt or a heal")
+  rejects(with(GRUNT, { castFrom = 1 }), "an approach cast needs a bolt or a heal")
   rejects(base(function(c)
     c.enemies[7] = { kind = 8, hp = 1000, armor = 0, radius = 2, speed = 100, damage = 0, cooldown = 20, range = 0,
       castKind = D.CAST_SUMMON, castTicks = 20, castEvery = 200, castEnemy = 5, castCount = 2, castFrom = 58 }

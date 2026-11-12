@@ -644,7 +644,10 @@ casting or stunned, from 0 at its spawn.
   within reach still casts. When the cast resolves or is cancelled it
   walks on; once in position it casts on its cooldown and attacks in
   between, as any caster does. `castFrom` is not a reach: the tower's
-  base attack need not match it.
+  base attack need not match it. A `castFrom` at or inside the stop
+  distance changes nothing while that distance holds; it acts only once
+  the stop distance shrinks, when a taunt brings a melee caster to touch
+  its source or a pull leaves a ranged caster to walk to contact.
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
   its cast cooldown over.
@@ -2194,7 +2197,7 @@ always Nearest.
 | `castTicks`, `castEvery` | ticks, 0 to 100,000 | 0, 0 | the cast's length; its cooldown |
 | `castPower` | health, 0 to 1,000,000 | 0 | a bolt's damage or a heal |
 | `castRange` | units, 0 to 140 | 0 | a healer's reach |
-| `castFrom` | units, 0 to 140, at most `spawnRadius` | 0 (none) | a Bolt or Heal caster casts on its approach from this distance of its target |
+| `castFrom` | units, 0 to 140, at most `spawnRadius` | 0 (none) | a Bolt or Heal caster casts on its approach from this distance of its target; none at or inside its stop distance |
 | `castEnemy`, `castCount` | enemy kind; 0 to 10 | 0, 0 | a summoner's adds |
 
 ### Waves (`waves`)
