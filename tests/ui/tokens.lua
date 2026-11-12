@@ -165,6 +165,34 @@ test("tokens: every roster kind 50-66 has a look with a display, a px floor, its
   for kind = 67, 99 do check(visual[kind] == nil, kind .. ": no look yet") end
 end)
 
+test("tokens: every enemy of Content.roster has a token look of its radius, the frame of its rank and a name", function()
+  local R, visual, set = ns.Content.roster, ns.Content.visual, T.localeKeys()
+  local function has(e, flag) return (e.flags or 0) % (2 * flag) >= flag end
+  local rows = {}
+  for _, e in ipairs(R.enemies) do
+    local what = ("kind %.0f"):format(e.kind)
+    check(rows[e.kind] == nil, what .. ": one row")
+    rows[e.kind] = e
+    local v = visual[e.kind]
+    check(v ~= nil and v.display ~= nil and v.px ~= nil, what .. ": a look with a display and a px floor")
+    if v then
+      eq(v.size, e.radius, what .. ": the look's size is the enemy's radius")
+      local rank = has(e, D.FLAG_BOSS) and "boss" or has(e, D.FLAG_ELITE) and "elite" or nil
+      eq(v.frame, rank, what .. ": the frame of its rank")
+    end
+    local name = set["ENEMY_" .. e.kind]
+    check(name ~= nil and name.text ~= "", what .. ": a name")
+  end
+  -- A token look or an enemy name belongs to an enemy of the roster.
+  for kind, v in pairs(visual) do
+    if v.display ~= nil then check(rows[kind] ~= nil, ("kind %.0f: a token look without an enemy"):format(kind)) end
+  end
+  for key in pairs(set) do
+    local kind = key:match("^ENEMY_(%d+)$")
+    if kind then check(rows[tonumber(kind)] ~= nil, key .. ": a name without an enemy") end
+  end
+end)
+
 test("tokens: a token is its portrait on a ring in its colour, at least its px, grown with the board", function()
   for _, side in ipairs({ REF, 2 * REF, REF / 2, 4 * REF }) do
     local Board, c = tokenBoard(nil, side)
