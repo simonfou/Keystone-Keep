@@ -35,9 +35,21 @@ local addonName, ns = ...
 -- leaves a fading disc of its drawn size. A display is for enemies: the
 -- keep's entities ignore it and draw as their team does.
 --
--- The overlay modules (Bars, Tower, Labels, Bolts and Skin) hang off the
--- board's create, reset, onEvent and render. Each is optional: a module
--- that is not loaded is skipped, and so is a column a world lacks.
+-- A fuse enemy's explosion is a burst at its position: a scarlet disc
+-- that grows from the size of its death disc to 2.5 times it while it
+-- fades, over a pale gold core of that size that fades sooner, both over
+-- the entities and the death disc, so it reads apart from a death (a
+-- still disc or square) and from an area flash (a still see-through disc
+-- under the entities). A split is a see-through disc in its adds' colour
+-- that grows under the entities while they appear around it; a split
+-- that spawned no add shows nothing. Bursts come from a pool of their
+-- own, apart from the sparks, so a storm of hits never hides one; a full
+-- pool takes the oldest burst's texture.
+--
+-- The overlay modules (Bars, Tower, Labels, Bolts, Skin and Announce)
+-- hang off the board's create, reset, onEvent and render. Each is
+-- optional: a module that is not loaded is skipped, and so is a column a
+-- world lacks.
 
 local Board = {}
 ns.Board = Board
@@ -57,6 +69,24 @@ local DEFAULT_VISUAL = { r = 170, g = 170, b = 170 }
 local DEFAULT_AREA = { r = 255, g = 150, b = 60 }
 -- Interface\CharacterFrame\TempPortraitAlphaMask: a white disc.
 local DISC_FILE = 130924
+-- Bursts. An explosion's blast in the sapper's scarlet grows from its
+-- death disc's size to EXPLODE_GROW times it; its core keeps that size.
+-- A split's disc grows from SPLIT_FROM to SPLIT_TO arena units across (or
+-- the px floors grown with the board). Sizes are widths, alphas the
+-- starting opacity.
+local BURST_MAX = 12
+local EXPLODE_RGB = { 255, 30, 30 }
+local EXPLODE_SECONDS = 0.5
+local EXPLODE_ALPHA = 0.85
+local EXPLODE_GROW = 2.5
+local CORE_RGB = { 255, 225, 140 }
+local CORE_SECONDS = 0.2
+local SPLIT_SECONDS = 0.4
+local SPLIT_ALPHA = 0.6
+local SPLIT_FROM, SPLIT_FROM_PX = 6, 12
+local SPLIT_TO, SPLIT_TO_PX = 20, 40
+-- A square's death and its explosion's start, in arena units across.
+local SQUARE_DEATH = 4
 local GROUND_ALPHA = 0.35
 local MINE_WAIT_ALPHA = 0.45
 local MINE_BLINK_TICKS = 5
@@ -139,7 +169,7 @@ TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 local max, floor = math.max, math.floor
 
 -- The modules created and reset with the board, in call order.
-local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin" }
+local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin", "Announce" }
 
 local board, canvas
 local free, freeCount = {}, 0
@@ -169,6 +199,12 @@ local fresh = true
 local fxTex, fxEnd, fxDur, fxX, fxY, fxA, fxFloor = {}, {}, {}, {}, {}, {}, {}
 local fieldEnd, fieldDur = 0, 1
 local fxCount, fxNext = 0, 1
+
+-- The bursts: texture, end, duration, centre, starting alpha, and width
+-- at the start and at the end, in arena units and as px floors.
+local bTex, bEnd, bDur, bX, bY, bA = {}, {}, {}, {}, {}, {}
+local bFrom, bTo, bFromPx, bToPx = {}, {}, {}, {}
+local burstCount, burstNext = 0, 1
 
 local function newTexture()
 	local t = canvas:CreateTexture(nil, "ARTWORK")
@@ -449,6 +485,10 @@ function Board.reset()
 	if field then
 		field:Hide()
 	end
+	for i = 1, burstCount do
+		bEnd[i] = 0
+		bTex[i]:Hide()
+	end
 	lastTowerId = nil
 	for i = 1, hiddenN do
 		hiddenSet[hiddenList[i]] = nil
@@ -515,6 +555,38 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
 	fxNext = i % FX_MAX + 1
 end
 
+-- A burst at (x, y) in rgb (0-255) on layer and sublevel, growing from
+-- width from (floor fromPx) to width to (floor toPx).
+local function addBurst(x, y, seconds, rgb, alpha, layer, sub, from, to, fromPx, toPx)
+	local i = burstNext
+	local t = bTex[i]
+	if not t then
+		t = newTexture()
+		shape(t, true)
+		bTex[i] = t
+		burstCount = i
+	end
+	t:SetDrawLayer(layer, sub)
+	paint(t, rgb[1] / 255, rgb[2] / 255, rgb[3] / 255)
+	t.kkPx, t.kkX, t.kkY, t.kkAlpha = nil, nil, nil, nil
+	bEnd[i] = now + seconds
+	bDur[i] = seconds
+	bX[i], bY[i], bA[i] = x, y, alpha
+	bFrom[i], bTo[i], bFromPx[i], bToPx[i] = from, to, fromPx, toPx
+	burstNext = i % BURST_MAX + 1
+end
+
+-- The width the death of an entity of kind leaves, in arena units, and
+-- its px floor at the default window.
+local function deathSize(kind)
+	local look = kind and visualFor(kind)
+	if look and look.display and not look.ground then
+		local ring = ringScale(look)
+		return 2 * (look.size or 1) * ring, (look.px or 0) * ring
+	end
+	return SQUARE_DEATH, 0
+end
+
 local function areaColor(ability)
 	local areas = ns.Content and ns.Content.areaVisual
 	return areas and areas[ability] or DEFAULT_AREA
@@ -568,8 +640,23 @@ function Board.onEvent(kind, a, b, x, y, v)
 				addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 2 * (look.size or 1) * ring, nil, true,
 					(look.px or 0) * ring)
 			else
-				addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 4)
+				addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, SQUARE_DEATH)
 			end
+		end
+	elseif kind == "explode" then
+		-- a is the id, b the content kind; its death event follows.
+		if x and y then
+			local w, px = deathSize(b)
+			addBurst(x, y, EXPLODE_SECONDS, EXPLODE_RGB, EXPLODE_ALPHA, "ARTWORK", 4, w, w * EXPLODE_GROW, px,
+				px * EXPLODE_GROW)
+			addBurst(x, y, CORE_SECONDS, CORE_RGB, 1, "ARTWORK", 5, w, w, px, px)
+		end
+	elseif kind == "split" then
+		-- b is the number of adds spawned, v their content kind.
+		if x and y and b and b > 0 then
+			local c = visualFor(v)
+			addBurst(x, y, SPLIT_SECONDS, { c.r or 170, c.g or 170, c.b or 170 }, SPLIT_ALPHA, "BORDER", 1,
+				SPLIT_FROM, SPLIT_TO, SPLIT_FROM_PX, SPLIT_TO_PX)
 		end
 	end
 	local M = ns.Tower
@@ -586,6 +673,10 @@ function Board.onEvent(kind, a, b, x, y, v)
 	end
 	M = ns.Skin
 	if M and M.onEvent then
+		M.onEvent(kind, a, b, x, y, v)
+	end
+	M = ns.Announce
+	if M then
 		M.onEvent(kind, a, b, x, y, v)
 	end
 end
@@ -618,6 +709,38 @@ local function renderFx(scale, grow)
 		field:Show()
 	elseif field:IsShown() then
 		field:Hide()
+	end
+end
+
+-- A live burst sets its width and alpha each frame, and its anchor when
+-- the board's scale moved it.
+local function renderBursts(scale, grow)
+	for i = 1, burstCount do
+		local t = bTex[i]
+		local remaining = bEnd[i] - now
+		if remaining > 0 then
+			local f = 1 - remaining / bDur[i]
+			local px = max(MIN_PX, (bFrom[i] + (bTo[i] - bFrom[i]) * f) * UNIT * scale)
+			local least = (bFromPx[i] + (bToPx[i] - bFromPx[i]) * f) * grow
+			if px < least then
+				px = least
+			end
+			if t.kkPx ~= px then
+				t:SetSize(px, px)
+				t.kkPx = px
+			end
+			local x, y = bX[i] * scale, bY[i] * scale
+			if t.kkX ~= x or t.kkY ~= y then
+				t:SetPoint("CENTER", canvas, "CENTER", x, y)
+				t.kkX, t.kkY = x, y
+			end
+			setAlpha(t, bA[i] * remaining / bDur[i])
+			if not t:IsShown() then
+				t:Show()
+			end
+		elseif t:IsShown() then
+			t:Hide()
+		end
 	end
 end
 
@@ -815,6 +938,9 @@ function Board.render(world, alpha)
 	drawnMax = count
 	fresh = false
 	renderFx(scale, grow)
+	if burstCount > 0 then
+		renderBursts(scale, grow)
+	end
 
 	local towerTex = towerSlot and slotTex[towerSlot]
 	local towerPx
@@ -849,6 +975,10 @@ function Board.render(world, alpha)
 	end
 	if Skin then
 		Skin.render(world, scale, towerPx)
+	end
+	local Announce = ns.Announce
+	if Announce then
+		Announce.render(world, now, width)
 	end
 
 	-- Flashes and casts on entities that left without a death event expire here.

@@ -67,6 +67,7 @@ UI\Tower.lua
 UI\Labels.lua
 UI\Bolts.lua
 UI\Skin.lua
+UI\Announce.lua
 UI\Driver.lua
 UI\Panels.lua
 UI\Window.lua

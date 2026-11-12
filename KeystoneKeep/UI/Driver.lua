@@ -76,6 +76,8 @@ local function changed()
 	end
 end
 
+local function ignoreEvent() end
+
 local function remember(w)
 	seenWave, seenDraft, seenStatus = w.wave, w.draft.open, w.status
 end
@@ -124,6 +126,11 @@ function Driver.setWorld(newWorld, snapshot)
 	tickSeconds = 1 / (ns.Sim.TICK_RATE or 20)
 	ns.Board.reset()
 	if world then
+		-- What the world pushed before it reached the board (a new run's
+		-- setup, a replayed or restored world's past) is no news to show.
+		if world.events then
+			ns.Sim.drainEvents(world, ignoreEvent)
+		end
 		remember(world)
 		ns.Board.capture(world)
 		if not snapshot then

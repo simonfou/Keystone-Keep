@@ -68,8 +68,10 @@ L.MISSING_EVENT = "The event %s is unknown on this client."
 L.PERF_FMT = "Lua per frame: last %.2f ms. Profiler: recent average %s ms, peak %s ms, frames over 5 ms %s."
 L.NOT_AVAILABLE = "n/a"
 
--- The run HUD.
-L.RUN_TITLE_FMT = "+%.0f   Wave %.0f/%.0f"
+-- The run HUD: the title is the keystone level, WAVE_FMT's text and the
+-- wave count. The board announces a wave start with WAVE_FMT's text alone.
+L.WAVE_FMT = "Wave %.0f"
+L.RUN_TITLE_FMT = "+%.0f   %s/%.0f"
 L.ULTIMATE = "Ultimate"
 L.ULT_SPENT = "Ultimate used"
 L.PLACE_READY_FMT = "%s: click the board"

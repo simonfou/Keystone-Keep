@@ -600,7 +600,8 @@ function Window.updateHud()
 	end
 	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
 
-	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, max(1, world.wave), world.spec.waveN))
+	local wave = string.format(L.WAVE_FMT, max(1, world.wave))
+	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, wave, world.spec.waveN))
 	updateUltimate(L, world)
 
 	local key = world.status

@@ -148,6 +148,74 @@ test("budget: 500 entities with every module, a steady frame makes no widget cal
   holdsBudget(busyBoard())
 end, nil, 1)
 
+-- The bursts and the announcement rows: what a busy frame may spend on
+-- them on top of ALLOWED, a SetSize and a SetAlpha per live burst (its
+-- anchor is set once) and a SetAlpha per fading row.
+local BURSTS = 12
+local LINES = 3
+local BURST_ALLOWED = 2 * BURSTS + LINES
+
+test("budget: a full pool of bursts and three fading announcement lines stay within their allowance, then cost nothing", function()
+  local c, ns, w = busyBoard()
+  local Board, ent = ns.Board, w.ent
+  local t = 10
+  local function render()
+    Board.setTime(t)
+    Board.render(w, 1)
+  end
+  for _ = 1, 3 do
+    c.time = c.time + 2.5
+    Board.capture(w)
+    render()
+  end
+  c.resetCalls()
+  render()
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  -- Three lines: the wave and two framed enemies standing on the board.
+  ent.kind[2], ent.kind[3] = 60, 65
+  ent.team[2], ent.team[3] = Sim.World.TEAM_ENEMY, Sim.World.TEAM_ENEMY
+  w.wave = 1
+  Board.onEvent("wave", 1, 1, 0, 0, 0)
+  Board.onEvent("spawn", ent.id[2], 60, ent.x[2], ent.y[2], 0)
+  Board.onEvent("spawn", ent.id[3], 65, ent.x[3], ent.y[3], 0)
+  render()
+  eq(#ns.Announce.rows(), LINES, "three rows")
+  for k = 1, LINES do check(ns.Announce.rows()[k], k .. ": a line shows") end
+  -- In the wave's and the lesser boss's fade, six explosions (two bursts
+  -- each, a full pool) fresh, and everything moved.
+  t = t + 1.8
+  Board.setTime(t)
+  for k = 1, BURSTS / 2 do Board.onEvent("explode", 9000 + k, 56, k * UNIT * 10, 0) end
+  render()
+  t = t + 0.05
+  Board.capture(w)
+  for i = 1, ENTITIES do
+    if i ~= w.towerSlot then ent.x[i] = ent.x[i] + UNIT end
+  end
+  c.resetCalls()
+  render()
+  local fading = 0
+  for _, row in ipairs(ns.Announce.rows()) do
+    if row and row.alpha < 1 then fading = fading + 1 end
+  end
+  eq(fading, 2, "two lines fading")
+  eq(c.calls.SetSize, BURSTS / 2, "the six blasts grow")
+  eq(c.calls.SetAlpha - fading, BURSTS, "every burst fades")
+  local total = 0
+  for _, k in pairs(c.calls) do total = total + k end
+  local allowed = BURST_ALLOWED
+  for _, k in pairs(ALLOWED) do allowed = allowed + k end
+  check(total <= allowed, ("widget calls with bursts and lines: %.0f, at most %.0f"):format(total, allowed))
+  eq(c.calls.SetColorTexture + c.calls.SetVertexColor + c.calls.SetTexture + c.calls.SetText, 0,
+    "no recolour, texture or text")
+  -- All over: a steady frame again.
+  t = t + 5
+  render()
+  c.resetCalls()
+  render()
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they are over") end
+end, nil, 1)
+
 -- The roster's token kinds, regular, lesser bosses and end bosses.
 local TOKEN_KINDS = { 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66 }
 

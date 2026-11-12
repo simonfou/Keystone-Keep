@@ -112,6 +112,38 @@ area flashes lie under every enemy. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
 `ENEMY_<kind>`, which the boss's health strip shows.
 
+A look's `frame` also announces the enemy when it spawns (`UI/Announce.lua`):
+its `ENEMY_<kind>` name shows in a band along the board's bottom edge,
+under the tower and its ring, in `GameFontNormalLarge` (16 px, gold) for a
+lesser boss for 2.5 s and in the same font scaled 1.25 times (20 px) for
+an end boss for 3 s, fading over the last 0.8 s or 1 s. A wave start of content
+whose waves have alternatives (the `wave` event) shows `WAVE_FMT`'s text,
+the window title's own ("Wave 7"), in `GameFontHighlightLarge` (16 px,
+white) for 2 s. The band holds three rows that stack: a new line renews
+the same line where it shows (two enemies of one kind make one line),
+or takes the highest free row, or, with all three taken, the row closest
+to its end; a line keeps its row while it shows. A line shows only at the render after
+its event, and only if it still holds: the world's current wave, an enemy
+standing on the board. A name the locale lacks shows nothing. No line
+shows while the run waits (paused, a draft, the run over), a board reset
+clears them, and a world handed to the driver drops the events it holds,
+so a restored or replayed run tells nothing of its past. Below the default
+board side the band scales down with the board (at least to half).
+
+A fuse enemy's `explode` event bursts at its position: a scarlet (255, 30,
+30) disc at 0.85 alpha that grows from its death disc's width to 2.5 times
+it over 0.5 s while it fades, over a pale gold (255, 225, 140) core of
+that width that fades over 0.2 s, both over the entities and the death
+disc. A death is a still disc or square (0.3 s) and an area flash a still
+see-through disc under the entities (0.35 s), so the burst reads apart
+from both. A `split` event that spawned adds shows a disc in the adds'
+colour at 0.6 alpha, under the entities, growing from 6 to 20 arena units
+across (at least 12 to 40 px at the default board, grown with it) over
+0.4 s; a split of no add shows nothing. Bursts take a pool of twelve
+textures of their own, apart from the sparks, and a full pool takes the
+oldest burst's texture. A live burst sets its size and alpha each frame;
+once over, it costs nothing.
+
 ## Strings
 
 `Locales/enUS_<Class>.lua` sets, on `ns.L`:

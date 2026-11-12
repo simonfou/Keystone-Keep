@@ -345,7 +345,12 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   16 or 20 units wide for a regular enemy (by role), 28 for a lesser boss
   and 44 for an end boss, and the ring 1.25 to 1.4 times that; lesser and
   end bosses wear the client's elite and winged dragon frames
-  (docs/classes.md, Looks).
+  (docs/classes.md, Looks). A run's waves and bosses come from its seed,
+  so the board tells them as they arrive, never before: a lesser or end
+  boss is named in a line under the tower as it spawns, larger for an end
+  boss, and a wave of alternatives is announced as it starts. A sapper
+  that reaches the tower bursts in scarlet, and a splitter's adds appear
+  over a disc in their colour.
 - **Health bars** over elites, the mini-boss and the boss, and the boss's
   bar in the HUD. Regular enemies have none: a wave can hold hundreds.
 - **States at a glance**: a stunned, rooted or slowed enemy looks it for
