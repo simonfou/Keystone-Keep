@@ -33,9 +33,9 @@ Content.towerColor = {
 
 Content.towerState = {
   WARRIOR = {
-    { kind = 1803 }, -- Battle Stance
-    { kind = 1804 }, -- Berserker Stance
-    { kind = 1805 }, -- Defensive Stance
+    { card = 772, icon = 132349 }, -- Battle Stance, with Rend
+    { card = 1680, icon = 132275 }, -- Berserker Stance, with Whirlwind
+    { card = 6572, icon = 132341 }, -- Defensive Stance, with Revenge
   },
   PALADIN = {
     { kind = 2802 }, -- Seal of Righteousness

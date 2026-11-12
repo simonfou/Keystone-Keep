@@ -37,12 +37,14 @@ local CASTING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CA
 -- An enemy with a cast, and one that a stun would take on.
 local CASTER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }
 local CASTER_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER, hold = 1 }
--- An enemy on its way in, and one that a stun would take on.
-local WALKING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING }
-local WALKING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING, hold = 1 }
+-- What the Warrior acts on beyond its reach: a caster, one mid-cast
+-- first, else an elite or a boss; never a plain enemy walking in. The
+-- leaps take only a caster that a stun holds.
+local FAR = { CASTING, CASTER, ELITE_FIRST }
+local FAR_LEAP = { CASTING_FREE, CASTER_FREE, ELITE_FIRST }
 
 -- Abilities: the kit and the ultimates' parts.
-local HEROIC, THROW, INTERCEPT, BANNER, BANNER_TAUNT = 1001, 1002, 1003, 1004, 1005
+local HEROIC, INTERCEPT, BANNER, BANNER_TAUNT = 1001, 1003, 1004, 1005
 local ULT_BS, BS_PULSE, ULT_RECK, ULT_SHOUT, SHOUT_COUNTER, SHOUT_SILENCE = 1006, 1007, 1008, 1009, 1010, 1043
 -- Arms.
 local REND, MORTAL, OVERPOWER, EXECUTE, SPEARING, CHARGE = 1011, 1012, 1013, 1014, 1015, 1016
@@ -58,13 +60,13 @@ local REND_DOT, MS_WOUND, DEEP_WOUND, SUNDER = 1401, 1402, 1403, 1404
 local BS_BUFF, RECK_BUFF, SHOUT_BUFF, ENRAGE_BUFF, FLURRY_BUFF, DW_BUFF = 1451, 1452, 1453, 1454, 1455, 1456
 local SWEEP_BUFF, GORE_BUFF, BERSERK_BUFF, BLOCK_BUFF, UNCHAINED_BUFF, ANGER_TICK = 1457, 1458, 1459, 1460, 1461, 1462
 local RAGE = 1501
--- Wards: the banner, then the stance slot's three stances.
-local W_BANNER, W_BATTLE, W_BERSERKER, W_DEFENSIVE = 1601, 1602, 1603, 1604
--- Content kinds: the shared tower's, then the banner and the stances.
-local K_TOWER, K_BANNER, K_BATTLE, K_BERSERKER, K_DEFENSIVE = 1, 1802, 1803, 1804, 1805
+-- Wards: the banner.
+local W_BANNER = 1601
+-- Content kinds: the shared tower's, then the banner.
+local K_TOWER, K_BANNER = 1, 1802
 
 -- Cards, by spell id.
-local C_REND, C_OVERPOWER, C_EXECUTE, C_CHARGE = 772, 11585, 20662, 11578
+local C_REND, C_WHIRLWIND, C_OVERPOWER, C_EXECUTE, C_CHARGE = 772, 1680, 11585, 20662, 11578
 local C_WM_AXE, C_WM_MACE, C_WM_SWORD = 12700, 12284, 12281
 local C_ENRAGE, C_REVENGE, C_THUNDER_CLAP = 12317, 6572, 11581
 
@@ -80,6 +82,13 @@ end
 local battleDamage, battleHaste = favours(BATTLE_T)
 local berserkDamage, berserkHaste = favours(BERSERK_T)
 local defenseDamage, defenseHaste = favours(DEFENSE_T)
+-- The stances, each on its family's starter.
+local BATTLE = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_COST, tag = BATTLE_COST, value = -5 }, battleDamage,
+  battleHaste }
+local BERSERKER = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_TAKEN, value = 1000 }, berserkDamage, berserkHaste }
+-- Revenge's own +15% block first, then Defensive Stance.
+local DEFENSIVE = { { stat = D.M_BLOCK, value = 1500 }, { stat = D.M_BLOCK, value = 1000 },
+  { stat = D.M_TAKEN, value = -1000 }, defenseDamage, defenseHaste }
 
 Content.warrior = {
   rules = Shared.rules,
@@ -92,34 +101,28 @@ Content.warrior = {
     -- character has.
     hp = 2100, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
-    -- The base attack first, with its Throw for the approach.
-    abilities = { HEROIC, THROW, INTERCEPT },
+    -- The base attack first. With no enemy in its reach the tower waits:
+    -- nothing fills the swing.
+    abilities = { HEROIC, INTERCEPT },
     -- The placeable and the ultimates come from the tree.
     placeable = BANNER,
     spellSlots = 5,
     -- One ability of the lane per second: the swings, the interrupts,
     -- Charge, Taunt and the off-lane cooldowns fire beside it.
     gcd = 20,
-    -- The stance slot starts in Battle Stance.
-    totems = { W_BATTLE },
     triggers = {
       -- Rage: 4 per Heroic Strike, 1 per melee hit taken, 10 per
-      -- Intercept; none from the Throw.
+      -- Intercept.
       { on = D.ON_HIT, ability = HEROIC, effect = D.EFF_COUNTER, a = RAGE, b = 4 },
       { on = D.ON_HIT_TAKEN, effect = D.EFF_COUNTER, a = RAGE, b = 1 },
       { on = D.ON_CAST, ability = INTERCEPT, effect = D.EFF_COUNTER, a = RAGE, b = 10 },
     },
   },
   abilities = {
-    -- The kit: Heroic Strike and its Throw, Intercept, Mocking Banner and
-    -- the parts of the ultimates.
+    -- The kit: Heroic Strike, Intercept, Mocking Banner and the parts of
+    -- the ultimates.
     { id = HEROIC, act = D.ACT_STRIKE, cd = 24, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
-      power = 10000, orElse = THROW, sel = { NEAREST } },
-    -- The Throw fills the swings while nothing stands in reach: a weak
-    -- ranged attack at the nearest enemy walking in. No card that answers
-    -- melee hits or swings hears it.
-    { id = THROW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.PHYSICAL,
-      tags = 0, power = 4000, sel = { NEAREST } },
+      power = 10000, sel = { NEAREST } },
     { id = INTERCEPT, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.PHYSICAL,
       tags = MELEE + LEAP + BERSERK_T, power = 5000, stunTicks = 60 },
     { id = BANNER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
@@ -156,14 +159,14 @@ Content.warrior = {
       power = 25000, lane = 1, prio = 4, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
     -- Spearing Strike, as Heroic Throw, hits at range: not a melee hit.
-    -- An elite first, then the nearest enemy walking in.
+    -- A caster (one mid-cast first), else an elite or a boss.
     { id = SPEARING, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, tags = 0, power = 10000,
-      eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = { ELITE_FIRST, WALKING, NEAREST } },
+      eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = FAR },
     -- Charge only while Rage is under 20: a leap at a caster on its way
-    -- in (one mid-cast first), else at the nearest enemy walking in.
+    -- in that a stun holds (one mid-cast first), else at an elite or a
+    -- boss.
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
-      tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
-      sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
+      tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20, sel = FAR_LEAP },
     -- Sweeping Strikes: off the lane, every 9 s once two enemies stand
     -- within 20. While its buff holds charges, each melee hit with
     -- another enemy within 16 of its target sweeps the ring: 100% to up
@@ -195,10 +198,10 @@ Content.warrior = {
     -- Once per wave: each wave start makes it ready.
     { id = DEATH_WISH, act = D.ACT_BUFF, cd = 100000, school = D.PHYSICAL, buff = DW_BUFF, lane = 1, ctr = RAGE,
       cost = 10 },
-    -- Heroic Throw: a caster on its way in first, else the nearest enemy
-    -- out of reach.
+    -- Heroic Throw: a caster out of reach, one mid-cast first; never an
+    -- enemy without a cast. Off the lane, as the other answers to casters.
     { id = HEROIC_THROW, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = 0, power = 15000, lane = 1, prio = 12, sel = { CASTER, NEAREST } },
+      tags = 0, power = 15000, sel = { CASTING, CASTER } },
     -- Dual Wield: an off-hand swing timer of its own, and an off-hand hit
     -- on each enemy a Whirlwind hits.
     { id = OFFHAND, act = D.ACT_STRIKE, cd = 26, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
@@ -206,19 +209,20 @@ Content.warrior = {
     { id = OFFHAND_WW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 5000, rankOf = WHIRLWIND, sel = { NEAREST } },
     -- Improved Intercept's leap: a row of its own, so Intercept keeps its
-    -- cooldown for casts. It takes a caster on its way in, before its
-    -- cast starts.
+    -- cooldown for casts. It takes a caster on its way in that a stun
+    -- holds (one mid-cast first), else an elite or a boss.
     { id = LEAP_STRIKE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
-      tags = MELEE, power = 5000, stunTicks = 60, sel = { CASTER_FREE } },
+      tags = MELEE, power = 5000, stunTicks = 60, sel = FAR_LEAP },
     { id = RAGING_BLOW, act = D.ACT_STRIKE, cd = 160, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 11500, needBuff = ENRAGE_BUFF, lane = 1, sel = { NEAREST } },
     { id = PIERCING_HOWL, act = D.ACT_AREA, cd = 400, radius = 30, school = D.PHYSICAL, power = 0,
       slowBp = 5000, slowTicks = 120, lane = 1, prio = 12, ctr = RAGE, cost = 10 },
     -- Cleave: the same swing on a second target, the nearest other enemy
-    -- within 16 of the one it hit (a cleave of the swing, so no Rage).
-    -- The card's trigger sets that 16; a strike row needs a range, which
-    -- a cleave never reads, so the row holds the same 16.
-    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL, tags = MELEE + SWEEP,
+    -- within 12 of the one it hit (a cleave of the swing, so no Rage):
+    -- with the swing's reach of 16, every cleave lands within 28 of the
+    -- tower. The card's trigger sets that 12; a strike row needs a range,
+    -- which a cleave never reads, so the row holds the same 12.
+    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 12, school = D.PHYSICAL, tags = MELEE + SWEEP,
       power = 10000, sel = { NEAREST } },
     -- Off the lane: it fires on its own once three enemies press the ring.
     { id = BERSERKER_RAGE, act = D.ACT_BUFF, cd = 600, school = D.PHYSICAL, buff = BERSERK_BUFF,
@@ -236,7 +240,7 @@ Content.warrior = {
     { id = SHIELD_SLAM, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + DEFENSE_T,
       power = 24167, lane = 1, prio = 6, ctr = RAGE, cost = 20, sel = { ELITE_FIRST, NEAREST } },
     { id = THUNDER_CLAP, act = D.ACT_AREA, cd = 120, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
-      power = 6000, atkSlowBp = 2000, atkSlowTicks = 200, lane = 1, ctr = RAGE, cost = 15 },
+      power = 5000, atkSlowBp = 2000, atkSlowTicks = 200, lane = 1, ctr = RAGE, cost = 15 },
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
@@ -245,8 +249,7 @@ Content.warrior = {
     { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, lockTicks = 60,
       sel = { CASTING, CASTER } },
     { id = CHARGE_V, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
-      tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
-      sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
+      tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20, sel = FAR_LEAP },
     -- Shield Block waits for an enemy within 20.
     { id = SHIELD_BLOCK, act = D.ACT_BUFF, cd = 100, school = D.PHYSICAL, buff = BLOCK_BUFF, lane = 1, prio = 6,
       ctr = RAGE, cost = 10, crowdRadius = 20, minTargets = 1 },
@@ -260,7 +263,7 @@ Content.warrior = {
     -- Last Stand: once per wave, under 25% health, a heal and its own
     -- Thunder Clap.
     { id = LAST_STAND, act = D.ACT_AREA, cd = 100000, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
-      power = 6000, rankOf = THUNDER_CLAP, atkSlowBp = 2000, atkSlowTicks = 200, hpBelow = 2500 },
+      power = 5000, rankOf = THUNDER_CLAP, atkSlowBp = 2000, atkSlowTicks = 200, hpBelow = 2500 },
   },
   statuses = {
     -- 7 ticks of 15%, one every 3 s.
@@ -286,7 +289,7 @@ Content.warrior = {
     { id = FLURRY_BUFF, duration = 300, charges = 3, consumeTag = SWING,
       mods = { { stat = D.M_HASTE, tag = SWING, value = 3000 } } },
     { id = DW_BUFF, duration = 600, mods = { { stat = D.M_DAMAGE, value = 2000 } } },
-    { id = SWEEP_BUFF, duration = 200, charges = 10, consumeTag = MELEE },
+    { id = SWEEP_BUFF, duration = 200, charges = 9, consumeTag = MELEE },
     { id = GORE_BUFF, duration = 200, charges = 3, consumeTag = MELEE,
       mods = { { stat = D.M_DAMAGE, value = 1000 } } },
     { id = BERSERK_BUFF, duration = 200 },
@@ -304,33 +307,22 @@ Content.warrior = {
   wards = {
     { id = W_BANNER, kind = K_BANNER, hpBp = 2000, armorBp = 10000, life = 200, radius = 3,
       abilities = { BANNER_TAUNT } },
-    -- The stance slot (Earth): one stance at a time, each favouring its
-    -- own abilities.
-    { id = W_BATTLE, kind = K_BATTLE, hpBp = 1000, elem = D.EARTH,
-      mods = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_COST, tag = BATTLE_COST, value = -5 }, battleDamage,
-        battleHaste } },
-    { id = W_BERSERKER, kind = K_BERSERKER, hpBp = 1000, elem = D.EARTH,
-      mods = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_TAKEN, value = 1000 }, berserkDamage,
-        berserkHaste } },
-    { id = W_DEFENSIVE, kind = K_DEFENSIVE, hpBp = 1000, elem = D.EARTH,
-      mods = { { stat = D.M_BLOCK, value = 1000 }, { stat = D.M_TAKEN, value = -1000 }, defenseDamage,
-        defenseHaste } },
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- The kit: Heroic Strike (with its Throw) and Battle Stance are owned
-    -- from the start. Heroic Strike's Rank cards raise both swings. The
-    -- three stances share one rank, so a change of stance costs none.
-    { id = 78, kind = S, kit = 1, family = ARMS, icon = 132282, abilities = { HEROIC, THROW } },
-    { id = 2457, kind = S, kit = 1, family = ARMS, icon = 132349, ward = W_BATTLE, maxRank = 1 },
+    -- The kit: Heroic Strike is owned from the start, for its Rank cards.
+    -- Each family's starter brings its stance, and the three starters
+    -- exclude one another: one stance a run, none drafted.
+    { id = 78, kind = S, kit = 1, family = ARMS, icon = 132282, abilities = { HEROIC } },
 
     -- Arms.
-    -- The starter brings Sweeping Strikes: each melee hit while its buff
-    -- holds a charge sweeps the ring (once a tick), as a cleave of that
-    -- hit, so the sweep spends no charge and no Rage. Extra attacks and
-    -- later strikes do not sweep (noEcho). Rend's Rank cards raise the
-    -- sweep.
-    { id = C_REND, kind = S, family = ARMS, starter = 1, icon = 132155, abilities = { REND, SWEEPING, SWEEP_AREA },
+    -- The starter brings Battle Stance and Sweeping Strikes: each melee
+    -- hit while its buff holds a charge sweeps the ring (once a tick), as
+    -- a cleave of that hit, so the sweep spends no charge and no Rage.
+    -- Extra attacks and later strikes do not sweep (noEcho). Rend's Rank
+    -- cards raise the sweep.
+    { id = C_REND, kind = S, family = ARMS, starter = 1, icon = 132155, excludes = { C_WHIRLWIND, C_REVENGE },
+      abilities = { REND, SWEEPING, SWEEP_AREA }, mods = BATTLE,
       triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, icd = 1, effect = D.EFF_CLEAVE,
         a = SWEEP_AREA, b = 16, c = 10000 } } },
     { id = 21553, kind = S, family = ARMS, rarity = UNCOMMON, icon = 132355, abilities = { MORTAL } },
@@ -377,14 +369,15 @@ Content.warrior = {
       } },
 
     -- Fury.
-    { id = 1680, kind = S, family = FURY, starter = 1, icon = 132369, abilities = { WHIRLWIND } },
-    { id = 2458, kind = S, family = FURY, icon = 132275, ward = W_BERSERKER, maxRank = 1 },
+    -- The starter brings Berserker Stance.
+    { id = C_WHIRLWIND, kind = S, family = FURY, starter = 1, icon = 132369, excludes = { C_REND, C_REVENGE },
+      abilities = { WHIRLWIND }, mods = BERSERKER },
     { id = 23894, kind = S, family = FURY, rarity = UNCOMMON, icon = 136012, abilities = { BLOODTHIRST } },
     { id = 12328, kind = S, family = FURY, rarity = UNCOMMON, icon = 136146, maxRank = 1, abilities = { DEATH_WISH },
       triggers = { { on = D.ON_WAVE, effect = D.EFF_RESET, a = DEATH_WISH } } },
     { id = 57755, kind = S, family = FURY, icon = 132453, abilities = { HEROIC_THROW } },
     { id = 20569, kind = S, family = FURY, icon = 132338, abilities = { CLEAVE_HIT },
-      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 16,
+      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 12,
         c = 10000 } } },
     { id = 12323, kind = S, family = FURY, icon = 136147, maxRank = 1, abilities = { PIERCING_HOWL } },
     { id = 23584, kind = T, family = FURY, rarity = UNCOMMON, icon = 132147, abilities = { OFFHAND, OFFHAND_WW },
@@ -421,15 +414,14 @@ Content.warrior = {
 
     -- Protection. Revenge answers the tower's blocks and dodges, at most
     -- once per 2 s each.
-    -- The starter brings Thunder Clap, the family's ring clear; Revenge's
-    -- Rank cards raise both.
-    { id = C_REVENGE, kind = S, family = PROTECTION, starter = 1, icon = 132353, abilities = { REVENGE, THUNDER_CLAP },
-      mods = { { stat = D.M_BLOCK, value = 1500 } },
+    -- The starter brings Defensive Stance and Thunder Clap, the family's
+    -- ring clear; Revenge's Rank cards raise both.
+    { id = C_REVENGE, kind = S, family = PROTECTION, starter = 1, icon = 132353, excludes = { C_REND, C_WHIRLWIND },
+      abilities = { REVENGE, THUNDER_CLAP }, mods = DEFENSIVE,
       triggers = {
         { on = D.ON_BLOCK, icd = 40, effect = D.EFF_EXTRA, a = REVENGE, b = 1, c = 10000 },
         { on = D.ON_DODGE, icd = 40, effect = D.EFF_EXTRA, a = REVENGE, b = 1, c = 10000 },
       } },
-    { id = 71, kind = S, family = PROTECTION, icon = 132341, ward = W_DEFENSIVE, maxRank = 1 },
     { id = 23925, kind = S, family = PROTECTION, rarity = UNCOMMON, icon = 134951, abilities = { SHIELD_SLAM } },
     -- Thunder Clap's talent: +30% Thunder Clap damage per pick.
     { id = C_THUNDER_CLAP, kind = T, family = PROTECTION, icon = 136105, maxPicks = 2, needsCard = C_REVENGE,
@@ -510,13 +502,10 @@ Content.sets = Content.sets or {}
 Content.sets.WARRIOR = Content.warrior
 
 -- Presentation only, outside the hashed content. Sizes are radii in arena
--- units. A stance is a state of the tower, not drawn. Area flashes are
--- keyed by ability id.
+-- units. A stance is a state of the tower, shown on its badge. Area
+-- flashes are keyed by ability id.
 Content.addVisuals("WARRIOR", {
   [K_BANNER] = { r = 190, g = 40, b = 40, size = 3 },
-  [K_BATTLE] = { r = 200, g = 60, b = 50, size = 2, hidden = true },
-  [K_BERSERKER] = { r = 220, g = 120, b = 40, size = 2, hidden = true },
-  [K_DEFENSIVE] = { r = 120, g = 130, b = 160, size = 2, hidden = true },
 }, {
   [BANNER_TAUNT] = { r = 190, g = 40, b = 40 },
   [BS_PULSE] = { r = 200, g = 200, b = 210 },

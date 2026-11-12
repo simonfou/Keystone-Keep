@@ -98,13 +98,14 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - **Card draft** at the end of every wave: pick one of three cards, or Skip
   for a small fixed reward. An open draft freezes the run until the player
   chooses, so an unattended run advances at most one wave.
-- **Slots**: 6 active slots per class, typed slots included (stance, Seal,
-  pet, Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane,
+- **Slots**: 6 active slots per class, typed slots included (Seal, pet,
+  Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane,
   Form). The Shaman has 3 spell slots plus 4 element totem slots. The base
   attack, the interrupt and the placeable take no slot.
-  - A card drafted for a full one-card slot (a stance, a Seal, a totem of
-    that element) replaces the card there and keeps its rank. A Druid form
-    stays for the whole run.
+  - A card drafted for a full one-card slot (a Seal, a totem of that
+    element) replaces the card there and keeps its rank. A Druid form
+    stays for the whole run, and so does a Warrior stance, which comes
+    with its family's starter and is never drafted.
   - Once every Spell slot is full, no new Spell card is offered.
 - **Ranks**: every spell has 4 ranks within a run. Its Spell card gives
   rank 1; three Rank cards, generated from data, raise it.
@@ -127,7 +128,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     a resource bar spent on a small cooldown spell.
 - **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
   like are spent by the tower on its own. Any counter of 5 or less shows as
-  small read-only pips under the tower; Rage shows as 4 pips of 25.
+  small read-only pips under the tower; Rage shows as a bar under the
+  tower.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
   targeting rule (by default, the enemy closest to the tower). Hits are
   instant; the presentation draws the bolt in flight. Damage reduction is

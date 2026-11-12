@@ -73,12 +73,25 @@ end
 
 -- The class content on the tough waves: a tower that does not fall,
 -- enemies with fifteen times their health, no point cap or rare draft.
+-- A tower whose base attack (with its fallback, when the kit holds one)
+-- reaches less than an enemy's range meets that enemy in contact, as the
+-- contact roster's enemies fight: a melee-only kit runs the shared
+-- roster's archers and casters at its wall.
 local function toughBase(class)
   local c = T.deepCopy(ns.Content.sets[class])
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   T.withToughWaves(c)
-  for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
+  local rows, kit = {}, {}
+  for _, a in ipairs(c.abilities) do rows[a.id] = a end
+  for _, id in ipairs(c.tower.abilities) do kit[id] = true end
+  local base = rows[c.tower.abilities[1]]
+  local reach = base.range or 0
+  if base.orElse and kit[base.orElse] then reach = math.max(reach, rows[base.orElse].range or 0) end
+  for _, e in ipairs(c.enemies) do
+    e.hp = e.hp * 15
+    if (e.range or 0) > reach then e.range = 0 end
+  end
   return c
 end
 
