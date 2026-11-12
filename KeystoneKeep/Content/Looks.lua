@@ -126,7 +126,7 @@ Content.pips = {
   DRUID = {
     { ctr = 9501, n = 5, per = 1 }, -- combo points
     { ctr = 9502, n = 4, per = 1 }, -- Eclipse
-    { ctr = 9503, n = 3, per = 1 }, -- swings toward Maul
+    { ctr = 9503, n = 3, per = 1 }, -- Swipes toward Maul
     { ctr = 9504, n = 3, per = 1 }, -- Lifebloom
   },
 }

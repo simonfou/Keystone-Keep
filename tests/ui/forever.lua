@@ -69,7 +69,7 @@ test("forever: each class plays a short run with every board module and an aband
     c.click(Panels.frames.setup.start)
     local world = Driver.getWorld()
     eq(world.header.class, class, class .. ": the run's class")
-    local enemies = 0
+    local enemies, drew = 0, false
     while world.tick < TICKS do
       check(world.status == "running", class .. ": the run goes on, status " .. world.status)
       if Panels.current() == "draft" then
@@ -79,6 +79,7 @@ test("forever: each class plays a short run with every board module and an aband
       c.frame(STEP)
       if world.enemyCount > enemies then enemies = world.enemyCount end
       if Skin.shown() then modelled[class] = true end
+      if not drew and c.drawn(board) > 0 then drew = true end
     end
     check(enemies > 0, class .. ": enemies came")
     -- A skin that shows only in a form: the run owns the first form card
@@ -100,7 +101,9 @@ test("forever: each class plays a short run with every board module and an aband
     c.slash("/kk perf")
     local perf = table.concat(c.takePrinted(), " ")
     check(perf:find("recent average 0.25 ms", 1, true), class .. ": /kk perf reads the profiler: " .. perf)
-    check(c.drawn(board) > 0, class .. ": the board draws the run")
+    -- A form's model hides the tower's square, and a class that clears
+    -- its waves fast can stand at an empty board on the last frame.
+    check(drew, class .. ": the board draws the run")
     c.click(c.button(L.PAUSE))
     c.click(c.button(L.ABANDON))
     c.click(c.button(L.ABANDON))

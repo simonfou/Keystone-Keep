@@ -5,18 +5,32 @@ The Druid's class content (`Content/Druid.lua`, strings in
 tower that casts Wrath, takes one of three forms at the start of a run
 and builds around it: Moonkin Form's Starfire and damage over time, Cat
 Form's combo points with a Bear Form that comes on in a crowd, or Tree of
-Life's treants, which hold what they bite and bloom where they fall. This
-page holds its kit, its three families, its tree, the numbers its balance
+Life's treants, which hold what they bite and bloom where they fall. It
+runs on the shared rules and neutral cards and on the roster of the
+Scourge and the murlocs (`Content/Roster.lua`), every enemy of which
+ends in contact with the tower. This page holds its kit, its three families, its tree, the numbers its balance
 rests on, and where the content departs from the 1.x spells or simplifies
 them.
 
 ## Kit
 
-- Unit 60 (one rank-1 Wrath). Tower 900 health, Armor 30 (leather), six
-  spell slots, the form's starter among them. Ids from block 9.
-- **Wrath**, the base attack, is the kit card 5176: 100% Nature at the
-  nearest enemy within 60 once a second. Its Rank cards raise it, and
-  Hurricane and Tranquility read its rank. The kit card has no family.
+- Unit 60 (one rank-1 Wrath). Tower 2000 health, Armor 30 (leather),
+  six spell slots, the form's starter among them. Ids from block 9.
+- **Base attacks.** Balance and Restoration cast **Wrath**, the kit card
+  5176: 100% Nature at the nearest enemy within 60 once a second.
+  Feral's is **Claw** in Cat Form (90% at the nearest within 20), and
+  **Swipe** in Bear Form (70% to the 6 nearest within 16). A form casts
+  nothing: from the first enemy on, Cat Form holds a buff that keeps
+  Wrath back, and with nothing within 20 a Feral tower waits. Wrath's
+  Rank cards raise the base attack, Wrath or Claw (Claw reads Wrath's
+  rank, said on the kit card's note), and Hurricane and Tranquility read
+  its rank. The kit card has no family.
+- **Ring clear by wave 3.** Balance: Moonkin Form's Typhoon (100% within
+  20, thrown 25 back, every 7 s). Feral: Bear Form's Swipe, which comes
+  on by itself once 4 enemies stand within 16. Restoration: none from
+  the starter; its treants hold the packs out at the ring, and the
+  drafted Rejuvenation, Wild Growth and Swiftmend are areas within 16 of
+  the tower when it holds the most enemies.
 - **The cast bar.** Wrath, Starfire, Claw, Ferocious Bite, Rip and
   Swipe share one lane with a 1 s global cooldown (`gcd = 20`). Each
   takes the lane in its priority order (an Eclipse Starfire, Starfire,
@@ -25,7 +39,9 @@ them.
   beside the lane.
 - **Feral Charge** is the interrupt: every 12 s, the casting enemy
   within 60 takes 75%, its cast stops, it cannot start another for 3 s,
-  and it is rooted for 4 s. A boss is only interrupted.
+  and it is rooted for 4 s. A boss is only interrupted. Every cast the
+  roster starts on its way in (from 50 to 58 out) is within its reach;
+  its 75% hit is its fallback damage.
 - **Nature's Grasp** is the placeable, opened by the root node 16: a
   thicket for 16 s, every 60 s, at a clicked point within 80. Every 2 s
   it deals 50% of the unit to every enemy within 16 and roots each one a
@@ -35,7 +51,7 @@ them.
   run holds one, the draft never offers the other two.
 - Counters: combo points (9501, 0 to 5, kept through forms, kills and
   waves), Eclipse charges (9502, 0 to 4, all lost 15 s after the last
-  gain), Maul's swings (9503) and Lifebloom's stacks (9504).
+  gain), Swipes toward Maul (9503) and Lifebloom's stacks (9504).
 
 ## Families
 
@@ -51,16 +67,15 @@ them.
   it casts
   **Starfire**: 350% Arcane at the biggest enemy within 60 (an elite or
   a boss first, the healthiest otherwise) every 5 s, holding the cast bar
-  2 s.
+  2 s, and **Typhoon**: every 7 s, 100% to every enemy within 20, thrown
+  25 back and slowed by half for 3 s.
 - **Moonfire** (100% and 30% a second for 12 s) and **Insect Swarm**
   (25% a second for 12 s, its carrier dealing 10% less) each hit the
   biggest enemy and the 4 enemies nearest it within 12, every 8 s.
 - **Entangling Roots**: every 15 s, a 15 s root and 15% a second for
-  15 s on a melee enemy still walking toward the tower, 20 or more out;
-  then any walker; then the nearest enemy 20 or more out, for the damage
-  alone.
-- **Typhoon**: every 15 s, 100% to every enemy within 20, thrown 25 back
-  and slowed by half for 3 s.
+  15 s on the nearest enemy still walking toward the tower that a root
+  takes on, 20 or more out; then the nearest enemy 20 or more out, for
+  the damage alone.
 - Talents: **Eclipse** (each Wrath that lands stores a charge, 4 at
   most; a charge makes the next Starfire 420% in 1.25 s, ahead of every
   other cast), **Nature's Grace** (a crit from a direct spell makes the
@@ -75,13 +90,16 @@ them.
 
 ### Feral
 
-- **Cat Form**: +30% melee damage (the strikes and the bleeds they put;
-  Wrath gets none of it), and three swings on the cast bar while an
-  enemy stands within 20: **Claw** (120%, a combo point), **Ferocious
-  Bite** (750% at five points, all spent, at the healthiest enemy in
-  reach) and, in Bear Form, **Swipe** (70% to the 3 nearest within 16,
-  holding the cast bar 1.5 s). With no enemy in reach, Wrath takes the
-  cast bar.
+- **Cat Form**: +30% melee damage (the strikes and the bleeds they
+  put), +100% tower health, and three swings on the cast bar while an
+  enemy stands within 20: **Claw** (90% at Wrath's rank, a combo point),
+  **Ferocious Bite** (750% at five points, all spent, at the healthiest
+  enemy in reach) and, in Bear Form, **Swipe** (70% to the 6 nearest
+  within 16, holding the cast bar 1.5 s). No Wrath: with no enemy in
+  reach the cast bar waits. The draft never offers Cat Form the other
+  families' cards that cast, or that raise casts alone: Moonfire, Insect Swarm, Entangling Roots,
+  Nature's Grace, Vengeance, Sunfire, Starfall, Force of Nature,
+  Rejuvenation, Wild Growth, Swiftmend, Lifebloom and Efflorescence.
 - **Bear Form** is automatic: it comes on once 4 enemies stand within
   16, holds while 3 do, and gives 25% less damage taken. Each form holds
   at least 2 s. In Bear Form the Cat Form strikes (Claw, Bite, Rake,
@@ -91,15 +109,15 @@ them.
 - **Rake**: every 6 s, 50% and a bleed of 30% a second for 9 s, an enemy
   in reach without it first. **Rip**: five points into a bleed of 150% a
   second for 12 s on an elite or a boss in reach without one; Ferocious
-  Bite takes the points otherwise. **Pounce**: every 6 s, a 2 s stun and
-  a bleed of 30% a second for 18 s on the farthest enemy 25 to 60 out
-  that stands still and a stun takes on: the archers and casters out of
-  reach. **Primal Bite**: 300% every 6 s, an elite or a boss in reach
-  first.
-- **Lacerate** puts a stacking bleed (10% a second a stack, 15 s, 5
-  stacks) on each enemy a swing hits: Claw's target, every enemy Swipe
-  hits. **Maul** answers every third swing, Claw or Swipe, with 300% at
-  an elite or the nearest in reach.
+  Bite takes the points otherwise. **Pounce**, a leap: every 6 s, a 2 s
+  stun and a bleed of 30% a second for 18 s on an enemy on its way in,
+  25 to 60 out, that a stun takes on: a caster mid-cast first (the stun
+  stops its cast), then a caster, then the healthiest. **Primal Bite**:
+  300% every 6 s, an elite or a boss in reach first.
+- **Lacerate** and **Maul** are Bear Form's, on Swipe: Lacerate puts a
+  stacking bleed (10% a second a stack, 15 s, 5 stacks) on each enemy a
+  Swipe hits, and Maul answers every third Swipe with 300% at an elite or
+  the nearest in reach.
 - Talents: **Frenzied Regeneration** (each finisher heals the tower 3%
   of its maximum health), **Rend and Tear** (+20% melee damage to
   bleeding enemies), **Blood Frenzy** (a builder crit gives a second
@@ -117,7 +135,7 @@ them.
 - **Tree of Life** summons a treant every 8 s while fewer than 2 stand
   (40 health, 20 s of life, a 25% bite every second at the nearest
   enemy). A treant holds the enemies it bites while it stands: a held
-  enemy walks to it and fights it, an archer or a caster from its range.
+  enemy walks to it and fights it.
   A boss is bitten but never held. A treant that wilts or falls blooms:
   150% Nature to every enemy within 12 of it.
 - **Force of Nature**: three treants every 30 s, of their own kind and
@@ -178,43 +196,54 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 
 ## Balance numbers
 
-No tree nodes, measured with `tools/balance.lua` (30 seeds at keystones
-1 and 5) and `tools/bossalone.lua` (5 seeds):
+No tree nodes, on the roster, measured with `tools/balance.lua` (30
+seeds), `tools/feel.lua` (20 seeds at keystone 1) and
+`tools/bossalone.lua` (5 seeds):
 
-| Picker | Keystone 1 | Keystone 5 |
-| --- | --- | --- |
-| greedy | 100% | 0%, wave 15.1 |
-| balance | 87% | 0%, wave 15.1 |
-| feral | 90% | 0%, wave 12.4 |
-| restoration | 100% | 7%, wave 19.2 |
-| always Skip | 0%, dies at waves 12-14 (mean 12.8) | 0%, wave 10.0 |
+| Picker | Keystone 1 | Keystone 3 (24 seeds) | Keystone 5 |
+| --- | --- | --- | --- |
+| greedy | 97% | 92% | 0%, wave 18.6 |
+| balance | 87% | | 3%, wave 18.1 |
+| feral | 70% | | 13%, wave 18.3 |
+| restoration | 87% | | 0%, wave 15.5 |
+| always Skip | 83%, every loss at wave 20 | 0%, every loss at wave 20 | 0%, wave 17.8 |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.
-- Over 60 seeds the feral picker wins 82% at keystone 1; its losses come
-  at the boss. With Pounce every 10 s it won 67% over the same seeds,
-  every 8 s 75%.
-- Restoration's treants hold the packs away from the tower, so it goes
-  furthest at keystone 5, dying at the boss, which no treant holds.
-- With its own branch owned at keystone 4 (10 seeds, the ultimate fired
-  at the boss), Balance won 9 runs, Restoration 6 and Feral 1: Feral's
-  tree cards strike in reach, and the enemies that scale up there stand
-  out of it.
-- Boss alone, against the real tower: Balance margin 1.78 (time x0.89
-  the reference), Feral 1.57 (x0.73), Restoration 1.70 (x0.70); median
-  1.70. No family needed a scaler. The boss-alone build leaves out
-  Thorns (retaliation) and Frenzied Regeneration (defence).
-- Share of the tower's own damage that Wrath deals in normal play at
-  keystone 1 (30 seeds per picker; treants' bites aside): about 16% for
-  greedy, 19% for Balance, 40% for Feral, 58% for Restoration. A third
-  of the roster stops at 45, out of the cat's reach of 20: Wrath is
-  Feral's answer there, with Pounce and Feral Charge, at the unit's
-  100% and no form bonus.
-- Bear Form in Feral runs at keystone 1: 4 or more enemies stand within
-  16 of the tower on 0.1% of ticks, so it comes on about twice a run.
-  Riding on Claw too, Lacerate is applied about 15 times a run and Maul
-  fires about 13 times where they are owned.
-- The tick at 500 entities: about 0.57 ms headless, 1.2-1.3 times the
+- Every roster enemy ends in contact, and most hit for 2 to 4; a hit
+  of 2 costs 1 whatever the Armor or Bear Form's 25% less taken, so the
+  tower's health is what the waves wear down. At 900 health every
+  picker lost every run (waves 15 to 17); at 1400 Feral won 2 of 8.
+- The draft's worth shows at the end bosses: at keystone 1 a tower that
+  skips every draft outlives the twenty waves on 25 seeds of 30, at
+  keystone 3 on none, so the skip gate runs at keystone 3.
+- Feel at keystone 1 (`tools/feel.lua`, the family pickers):
+
+| | Balance | Feral | Restoration |
+| --- | --- | --- | --- |
+| Damage on ordinary enemies within 28 | 77% | 96% | 61% |
+| Ordinary deaths within 28 | 87% | 99% | 67% |
+| Ticks with 3+ within 28 | 64% | 69% | 41% |
+| Alive per tick: mean, p95, max | 26.7, 63, 112 | 32.5, 84, 189 | 21.2, 47, 93 |
+| Damage taken a run | 1718 | 3920 | 1599 |
+| Top sources | Typhoon 47%, Eclipse Starfire 13%, Starfire 13%, Wrath 10% | Swipe 67%, Bite 6%, Primal Bite 5%, Furor 4%, Maul 4% | treants' bites 24%, Wrath 22%, Thorns 17%, Swiftmend 11% |
+
+- Feral holds the melee limits; Balance the ranged ones with a far-death
+  limit of 3% (its share beyond 28 is 13%): Typhoon clears the ring and
+  most of its kills fall there. Restoration fits neither role and has
+  no gate.
+- Claw deals under 4% of Feral's damage: once 4 enemies stand within 16
+  the tower is in Bear Form, and on the roster that is most of a wave.
+  Wrath fires in no Feral run.
+- Boss alone at keystone 7, against the real tower (Cat Form's doubled
+  health included): Ramstein, Balance margin 4.83 (time x0.79 the
+  reference), Feral 4.76 (x0.98), Restoration 4.04 (x0.71); Aku'mai,
+  Balance 5.42 (x0.75), Feral 5.03 (x0.97), Restoration 4.02 (x0.67).
+  Every margin sits over the 2.6 band: the margin scales with the
+  tower's health, which the waves need. No family needed a scaler. The
+  boss-alone build leaves out Thorns (retaliation) and Frenzied
+  Regeneration (defence).
+- The tick at 500 entities: about 0.89 ms headless, 1.24 times the
   Shaman's.
 - Every non-tree ability fires in greedy and family runs at keystone 1;
   with the tree owned, the node cards, the ultimates and their parts
@@ -223,7 +252,7 @@ No tree nodes, measured with `tools/balance.lua` (30 seeds at keystones
 ## Design decisions applied
 
 - **Tree trim** (5 nodes per branch): Typhoon leaves the Balance branch
-  and is a Balance pool card with its knockback.
+  and comes with Moonkin Form, Balance's ring clear.
 - **The boss stays melee**: Feral's strikes and Restoration's treants
   and tower blooms rely on a boss that walks to the wall.
 - **No single-target scaler**: every family passes the boss-alone
@@ -238,7 +267,9 @@ No tree nodes, measured with `tools/balance.lua` (30 seeds at keystones
   points and bleeds carry over; only Cat Form spends points.
 - **Restoration kills with the grove**: treants that hold enemies, and
   blooms, with Thorns as support.
-- **Tower by armour type**: leather, 900 health and 30 Armor.
+- **Tower**: leather Armor 30, and 2000 health against the roster's
+  contact chip damage; Cat Form doubles it, since Feral takes every hit
+  in contact.
 
 ## Implementation defaults
 
@@ -252,9 +283,10 @@ Choices the 1.x spells leave open, as the content makes them:
 - Starfire, Moonfire and Insect Swarm take the biggest enemy (an elite
   or a boss first); Sunfire takes the densest pack; Starfall's stars
   fall at random.
-- Entangling Roots takes a melee enemy a root takes on, then any
-  walker, then the nearest enemy 20 or more out; Pounce takes the
-  farthest standing enemy a stun takes on.
+- Entangling Roots takes the nearest walker a root takes on, then the
+  nearest enemy 20 or more out; Pounce takes a caster mid-cast, then a
+  caster, then the healthiest enemy 25 to 60 out, each one a stun takes
+  on.
 - Rip takes only an elite or a boss without its bleed; Ferocious Bite
   takes the healthiest enemy in reach; Maul and Primal Bite an elite or
   a boss first; Rake an enemy in reach without its bleed first.
@@ -282,19 +314,22 @@ Choices the 1.x spells leave open, as the content makes them:
 - **Bear Form** gives 25% less damage taken rather than armour: a buff
   cannot add Armor.
 - **Cat Form's +30%** stands for the form's attack power: it raises the
-  melee strikes and the bleeds they put, not Wrath, which the tower
-  casts without leaving its form when no enemy is in reach.
-- **Lacerate and Maul ride on Claw too.** Bear Form needs 4 enemies
-  within 16, which the tower rarely lets form (0.1% of ticks in Feral
-  runs at keystone 1), and on Swipe alone the two cards fired about once
-  a run. Lacerate puts a stack on Claw's target; Maul answers every
-  third swing of either form.
+  melee strikes and the bleeds they put. Its +100% health stands for the
+  form's survival in contact, where every Feral hit is taken.
+- **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
+  keeps the other families' casting cards from Cat Form. Wrath's Rank
+  cards raise Claw instead.
+- **Claw** deals 90%, near the 1.x Claw's weight beside Wrath.
+- **Swipe** takes the 6 nearest, not 3: the roster's packs fill the
+  ring, and Bear Form is Feral's ring clear.
 - **Furor** gives its 2 points at each wave start as well as on the
   shift back to Cat Form, as the 1.x talent's energy comes with the
   shift into Cat Form a druid makes at each pull.
 - **Pounce** comes every 6 s, and its bleed is the heavy one, 30% a
   second for 18 s, twice Rake's, as the 1.x Pounce Bleed outweighs Rake.
-  With no stealth to open from, the cooldown is what paces it.
+  With no stealth to open from, the cooldown is what paces it. It is a
+  leap at an enemy on its way in, 25 to 60 out, the one MELEE attack
+  that reaches past 28.
 - **Frenzied Regeneration** is an added card, Feral's one defensive
   pick: it turns combo points into health, 3% of the tower's maximum a
   finisher, rather than rage into health in Bear Form.
@@ -323,7 +358,8 @@ Choices the 1.x spells leave open, as the content makes them:
 - **Moonfire and Insect Swarm** hit 5 enemies, and Moonfire comes back
   every 8 s: a single-target damage over time left Balance with no
   answer to swarms.
-- **Typhoon** deals 100% every 15 s.
+- **Typhoon** deals 100% every 7 s and comes with Moonkin Form, not as
+  a card: the roster's packs reach the ring every few seconds.
 - **Thorns** answers the attacker for 30% Nature, the tower's and the
   treants' melee hits alike.
 - **Nature's Grasp** is a placeable thicket, not a buff on the tower; it
@@ -331,8 +367,9 @@ Choices the 1.x spells leave open, as the content makes them:
 
 ## Borrowed from later expansions
 
-- **Typhoon** (a knockback for Balance) and **Grove Guardians** (the
-  treants' taunt) have no 1.x or Forever counterpart.
+- **Typhoon** (a knockback for Balance, cast by Moonkin Form) and
+  **Grove Guardians** (the treants' taunt) have no 1.x or Forever
+  counterpart.
 - **Eclipse, Sunfire, Starfall, Lifebloom, Efflorescence, Force of
   Nature and Tree of Life** are rune spells both clients' data holds, not
   spells a 1.x druid learns: they give Balance its area spells and
@@ -347,5 +384,6 @@ Choices the 1.x spells leave open, as the content makes them:
 
 An enemy holds six status entries; a stack adds no entry. Balance can
 put four on one enemy (Moonfire, Insect Swarm, Entangling Roots,
-Sunfire), Feral four (Rake, Rip, Pounce, Lacerate). The tough run, which
-owns every card, sees five evictions.
+Sunfire), Feral four (Rake, Rip, Pounce, Lacerate). The tough run owns
+every card; its step lets Wrath through Cat Form's hold for 3 s of every
+15 s.

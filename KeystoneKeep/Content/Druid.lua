@@ -1,11 +1,13 @@
 local addonName, ns = ...
 
--- The Druid: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (60, one rank-1 Wrath). Card ids are spell ids and icons
--- are file ids; card names and faces live in the locale table under
--- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
+-- The Druid: its kit and its three families' cards, on the shared rules
+-- and neutral cards (Content/Shared.lua) and the roster of the Scourge
+-- and the murlocs (Content/Roster.lua), every enemy of which ends in
+-- contact with the tower. Distances are in arena units, times in ticks
+-- (20 per second), powers in basis points of the class unit (60, one
+-- rank-1 Wrath). Card ids are spell ids and icons are file ids; card
+-- names and faces live in the locale table under CARD_<id> and
+-- CARD_<id>_FACE, outside the hashed content.
 -- Ids come from block 9 (9001-9999, docs/classes.md): abilities
 -- 9001-9399, statuses 9400-9449, buffs 9450-9499, counters 9500-9549,
 -- wards 9600-9699, pets 9700-9799, kinds 9800-9999.
@@ -48,7 +50,7 @@ local SF_STUN, SUNFIRE, STARFALL_START, STAR, TYPHOON = 9026, 9027, 9028, 9029, 
 -- Feral.
 local CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT = 9041, 9042, 9043, 9044, 9045, 9046
 local RAKE, RIP, POUNCE, LACERATE_APPLY, MAUL, PRIMAL_BITE, FUROR_SWIPE = 9047, 9048, 9049, 9050, 9051, 9052, 9053
-local SHRED, BASH = 9054, 9055
+local SHRED, BASH, FORM_HOLD = 9054, 9055, 9056
 -- Restoration.
 local TREE_SUMMON, BLOOM, TREANT_BITE, FON, THORNS_HIT = 9061, 9062, 9063, 9064, 9065
 local REJUV_SEED, REJUV_BLOOM, WILD_GROWTH, SWIFTMEND, NS_ROOT = 9066, 9067, 9068, 9069, 9070
@@ -57,7 +59,7 @@ local LB_TICK, LB_BLOOM, EFFLO_START, EFFLO_PULSE, TREANT_HOLD = 9071, 9072, 907
 local MOONFIRE_DOT, IS_DOT, ROOTS_DOT, SUNFIRE_DOT = 9401, 9402, 9403, 9404
 local RAKE_BLEED, RIP_BLEED, POUNCE_BLEED, LACERATE = 9405, 9406, 9407, 9408
 local NG_BUFF, LUNAR_BUFF, STARFALL_BUFF, BEAR_FORM, SHIFT_LOCK = 9451, 9452, 9453, 9454, 9455
-local EFFLO_BUFF, LB_BUFF, HURRICANE_BUFF, BERSERK_BUFF, TRANQ_BUFF = 9456, 9457, 9458, 9459, 9460
+local EFFLO_BUFF, LB_BUFF, HURRICANE_BUFF, BERSERK_BUFF, TRANQ_BUFF, FORM = 9456, 9457, 9458, 9459, 9460, 9461
 local COMBO, ECLIPSE, SWINGS, LIFEBLOOM = 9501, 9502, 9503, 9504
 -- Wards and pets: the thicket; the treants of Tree of Life, Force of
 -- Nature and Tranquility, each with a cap of its own.
@@ -68,13 +70,23 @@ local K_TOWER, K_GRASP, K_TREANT, K_TREANT_FON, K_TREANT_ULT = 9801, 9802, 9803,
 
 -- Cards, by spell id.
 local C_MOONKIN, C_ROOTS, C_CAT, C_TREE = 24858, 9853, 768, 439745
+-- What Cat Form shuts out: the other forms, and the other families'
+-- cards that cast or raise casts alone, since a form casts nothing.
+-- Balance: Moonfire, Insect Swarm, Entangling Roots, Nature's Grace,
+-- Vengeance, Sunfire, Starfall; Restoration: Force of Nature,
+-- Rejuvenation, Wild Growth, Swiftmend, Lifebloom, Efflorescence.
+local CAT_EXCLUDES = { C_MOONKIN, C_TREE, 9835, 24977, C_ROOTS, 16880, 16909, 414684, 439748, 467079, 25299,
+  1238215, 18562, 408124, 417148 }
 
 local S, T = D.CARD_SPELL, D.CARD_TALENT
 local UNCOMMON, RARE = 2, 3
 local BALANCE, FERAL, RESTORATION = 1, 2, 3
 
--- The cast bar's order: Starfire with an Eclipse charge, then Starfire,
--- then Rip and Ferocious Bite, then the form's swing, Wrath last.
+-- The form's hold first, so that Wrath sees it on the tick an enemy
+-- comes. The cast bar's order: Starfire with an Eclipse charge, then
+-- Starfire, then Rip and Ferocious Bite, then the form's swing, Wrath
+-- last.
+local FORM_PRIO = 1
 local SF_ECL_PRIO, SF_PRIO, RIP_PRIO, BITE_PRIO, SWING_PRIO, WRATH_PRIO = 1, 2, 3, 4, 5, 12
 
 -- A treant: 40 health, 20 s of life, and a bloom when it wilts or falls;
@@ -89,9 +101,11 @@ Content.druid = {
   unit = 60,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Leather: less health and Armor than the mail towers (1000 and 40).
-    hp = 900, armor = 30,
-    -- The base attack first: no enemy may outrange it.
+    -- Every roster enemy ends in contact, so the tower is built to take
+    -- the swarm's chip damage: leather Armor, more health.
+    hp = 2000, armor = 30,
+    -- Wrath first, the base attack of Balance and Restoration; Cat Form
+    -- brings Feral's.
     abilities = { WRATH, FERAL_CHARGE },
     -- The placeable and the ultimates come from the tree.
     placeable = GRASP,
@@ -102,11 +116,12 @@ Content.druid = {
     gcd = 20,
   },
   abilities = {
-    -- The kit: Wrath, on the cast bar after everything else; Feral Charge;
-    -- Nature's Grasp; the ultimates' buffs.
+    -- The kit: Wrath, on the cast bar after everything else and never in
+    -- a form; Feral Charge; Nature's Grasp; the ultimates' buffs.
     { id = WRATH, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.NATURE, tags = SPELL + WRATH_T + CAST_T,
-      power = 10000, lane = 1, prio = WRATH_PRIO, sel = { NEAREST } },
-    -- Feral Charge: the casting enemy within 60, its cast stopped, rooted.
+      power = 10000, lane = 1, prio = WRATH_PRIO, noBuff = FORM, sel = { NEAREST } },
+    -- Feral Charge: the casting enemy within 60, which covers every cast
+    -- the roster starts on its way in, its cast stopped, rooted.
     { id = FERAL_CHARGE, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 60, school = D.PHYSICAL,
       tags = CHARGE_T, power = 7500, rootTicks = 80 },
     { id = GRASP, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.NATURE, tags = PLACE, ward = W_GRASP },
@@ -155,12 +170,11 @@ Content.druid = {
       power = 10000, status = MOONFIRE_DOT, splash = 12, splashBp = 10000, cap = 4, sel = { BIGGEST, TOUGHEST } },
     { id = INSECT_SWARM, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.NATURE, tags = SPELL, power = 0,
       status = IS_DOT, splash = 12, splashBp = 10000, cap = 4, sel = { BIGGEST, TOUGHEST } },
-    -- Entangling Roots: a melee enemy still on its way first, then any
-    -- walker, then the nearest enemy 20 or more out for its damage.
+    -- Entangling Roots: the nearest enemy still walking in, 20 or more
+    -- out, then the nearest enemy that far for its damage.
     { id = ROOTS, act = D.ACT_STRIKE, cd = 300, range = 60, minRange = 20, school = D.NATURE,
       tags = SPELL + ROOTS_T, power = 0, rootTicks = 300, status = ROOTS_DOT,
-      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_MELEE, hold = 1 },
-        { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING, hold = 1 }, NEAREST } },
+      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING, hold = 1 }, NEAREST } },
     -- Improved Starfire's stun, at the enemy Starfire hit.
     { id = SF_STUN, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.ARCANE, tags = SPELL, power = 0,
       stunTicks = 60, sel = { NEAREST } },
@@ -174,19 +188,25 @@ Content.druid = {
     { id = STARFALL_START, act = D.ACT_BUFF, cd = 600, school = D.ARCANE, tags = SPELL, buff = STARFALL_BUFF },
     { id = STAR, act = D.ACT_STRIKE, cd = 10, range = 60, school = D.ARCANE, tags = SPELL, power = 10000,
       splash = 8, splashBp = 4000, needBuff = STARFALL_BUFF, sel = { { filter = D.F_ANY, score = D.S_RANDOM } } },
-    -- Typhoon: everything within 20 thrown 25 back and slowed.
-    { id = TYPHOON, act = D.ACT_AREA, cd = 300, radius = 20, school = D.NATURE, tags = SPELL, power = 10000,
+    -- Typhoon, Moonkin Form's ring clear: everything within 20 thrown 25
+    -- back and slowed, every 7 s.
+    { id = TYPHOON, act = D.ACT_AREA, cd = 140, radius = 20, school = D.NATURE, tags = SPELL, power = 10000,
       knock = 25, slowBp = 5000, slowTicks = 60 },
 
-    -- Feral. Cat Form swings on the cast bar while an enemy is in reach,
-    -- Wrath otherwise; Bear Form swipes instead.
+    -- Feral. Cat Form takes the form's hold (no Wrath) as the first enemy
+    -- comes, renewed every 200 s, before it runs out: rare, since each
+    -- firing is a tower shot the model would play as a cast. It swings
+    -- Claw on the cast bar while an enemy is in reach, at Wrath's rank:
+    -- the kit's Rank cards raise the base attack, Wrath or Claw. Bear Form
+    -- swipes instead: the 6 nearest within 16, the form's ring clear.
+    { id = FORM_HOLD, act = D.ACT_BUFF, cd = 4000, school = D.PHYSICAL, buff = FORM, prio = FORM_PRIO },
     { id = CLAW, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER,
-      power = 12000, noBuff = BEAR_FORM, lane = 1, prio = SWING_PRIO, sel = { NEAREST } },
+      power = 9000, rankOf = WRATH, noBuff = BEAR_FORM, lane = 1, prio = SWING_PRIO, sel = { NEAREST } },
     -- Ferocious Bite: all five points at the healthiest in reach, 150% each.
     { id = BITE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER,
       power = 75000, ctr = COMBO, cost = 5, spendAll = 1, noBuff = BEAR_FORM, lane = 1,
       prio = BITE_PRIO, sel = { TOUGHEST } },
-    { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 3, school = D.PHYSICAL, tags = MELEE, power = 7000,
+    { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 6, school = D.PHYSICAL, tags = MELEE, power = 7000,
       needBuff = BEAR_FORM, lane = 1, busy = 30, prio = SWING_PRIO },
     -- The auto-shift: Bear Form once 4 enemies stand within 16, held while
     -- 3 do; each form holds at least 2 s.
@@ -205,18 +225,22 @@ Content.druid = {
     { id = RIP, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER, power = 0,
       status = RIP_BLEED, ctr = COMBO, cost = 5, spendAll = 1, noBuff = BEAR_FORM, lane = 1, prio = RIP_PRIO,
       sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RIPPED } } },
-    -- Pounce: the farthest enemy within 60 that stands still and a stun
-    -- would take on, 25 or more out.
+    -- Pounce, a leap at an enemy on its way in, 25 to 60 out, that a stun
+    -- takes on: a caster mid-cast first (the stun stops its cast), then
+    -- a caster, then the healthiest.
     { id = POUNCE, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 25, school = D.PHYSICAL,
       tags = MELEE + BUILDER + POUNCE_T, power = 0, stunTicks = 40, status = POUNCE_BLEED,
-      sel = { { filter = D.F_NOMARK, score = D.S_FARTHEST, param = D.MARK_WALKING, hold = 1 } } },
+      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING, hold = 1 },
+        { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER, hold = 1 },
+        { filter = D.F_ANY, score = D.S_HPMAX, hold = 1 } } },
     { id = LACERATE_APPLY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 0, status = LACERATE, sel = { NEAREST } },
     { id = MAUL, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 30000, sel = { ELITE_FIRST, NEAREST } },
     { id = PRIMAL_BITE, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER,
       power = 30000, sel = { ELITE_FIRST, NEAREST } },
-    -- Furor's Swipe as Bear Form starts: the 6 nearest within 16.
+    -- Furor's Swipe as Bear Form starts: the 6 nearest within 16, as
+    -- Swipe.
     { id = FUROR_SWIPE, act = D.ACT_AREA, passive = 1, cd = 1, radius = 16, cap = 6, school = D.PHYSICAL,
       tags = MELEE, power = 7000 },
     -- Shred: 135% at the nearest in reach, 225% at a held one, which it
@@ -299,6 +323,8 @@ Content.druid = {
     { id = STARFALL_BUFF, duration = 200 },
     -- Bear Form: 25% less damage taken while it holds.
     { id = BEAR_FORM, duration = 40, endAbility = CAT_SHIFT, mods = { { stat = D.M_TAKEN, value = -2500 } } },
+    -- In Cat or Bear Form: Wrath waits. 300 s, past the hold's 200 s.
+    { id = FORM, duration = 6000 },
     { id = SHIFT_LOCK, duration = 40 },
     { id = EFFLO_BUFF, duration = 160 },
     { id = LB_BUFF, duration = 120 },
@@ -313,7 +339,7 @@ Content.druid = {
     { id = COMBO, cap = 5 },
     -- Eclipse charges: all lost 15 s after the last one gained.
     { id = ECLIPSE, cap = 4, decay = 300 },
-    -- Swings toward the next Maul; Lifebloom's stacks.
+    -- Swipes toward the next Maul; Lifebloom's stacks.
     { id = SWINGS, cap = 3 },
     { id = LIFEBLOOM, cap = 3 },
   },
@@ -331,15 +357,14 @@ Content.druid = {
     { id = 5176, kind = S, kit = 1, icon = 136006, abilities = { WRATH } },
 
     -- Balance. The three forms exclude one another; Moonkin Form casts
-    -- Starfire.
+    -- Starfire and Typhoon.
     { id = C_MOONKIN, kind = S, family = BALANCE, starter = 1, icon = 136036, excludes = { C_CAT, C_TREE },
-      abilities = { STARFIRE, STARFIRE_ECL },
+      abilities = { STARFIRE, STARFIRE_ECL, TYPHOON },
       mods = { { stat = D.M_ARMOR, value = 30 }, { stat = D.M_DAMAGE, tag = SPELL, value = 2000 },
         { stat = D.M_CRIT, tag = SPELL, value = 500 } } },
     { id = 9835, kind = S, family = BALANCE, icon = 136096, abilities = { MOONFIRE } },
     { id = 24977, kind = S, family = BALANCE, icon = 136045, abilities = { INSECT_SWARM } },
     { id = C_ROOTS, kind = S, family = BALANCE, icon = 136100, abilities = { ROOTS } },
-    { id = 132469, kind = S, family = BALANCE, rarity = UNCOMMON, icon = 236170, abilities = { TYPHOON } },
     -- Eclipse: each Wrath that lands stores a charge for Starfire.
     { id = 408248, kind = T, family = BALANCE, rarity = UNCOMMON, icon = 236151, needsCard = C_MOONKIN,
       triggers = { { on = D.ON_HIT, tag = WRATH_T, effect = D.EFF_COUNTER, a = ECLIPSE, b = 1 } } },
@@ -362,26 +387,21 @@ Content.druid = {
       abilities = { STARFALL_START, STAR } },
 
     -- Feral. Every builder that fires gives a point; the form raises the
-    -- melee strikes and the bleeds they put.
-    { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = { C_MOONKIN, C_TREE },
-      abilities = { CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT },
-      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 } },
+    -- melee strikes and the bleeds they put, doubles the tower's health
+    -- for the swarm it meets in contact, and casts nothing.
+    { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
+      abilities = { CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT, FORM_HOLD },
+      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },
     { id = 1079, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT, abilities = { RIP } },
     { id = 9827, kind = S, family = FERAL, icon = 132142, abilities = { POUNCE } },
-    -- Lacerate and Maul ride on the form's swing: Claw, or Bear Form's
-    -- Swipe.
+    -- Lacerate and Maul are Bear Form's, on its swing: a stack on every
+    -- enemy Swipe hits, a Maul every third Swipe.
     { id = 1235827, kind = S, family = FERAL, icon = 132131, needsCard = C_CAT, abilities = { LACERATE_APPLY },
-      triggers = {
-        { on = D.ON_HIT, ability = CLAW, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 },
-        { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 },
-      } },
+      triggers = { { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 } } },
     { id = 9881, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132136, needsCard = C_CAT, abilities = { MAUL },
-      triggers = {
-        { on = D.ON_CAST, ability = CLAW, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
-        { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
-      } },
+      triggers = { { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL } } },
     -- Frenzied Regeneration: each finisher heals the tower.
     { id = 22842, kind = T, family = FERAL, icon = 132091, needsCard = C_CAT,
       triggers = { { on = D.ON_CAST, tag = FINISHER, effect = D.EFF_HEAL, a = 300 } } },
@@ -484,8 +504,8 @@ Content.druid = {
     { id = 16, cost = 2, icon = 136063, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}

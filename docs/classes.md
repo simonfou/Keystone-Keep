@@ -23,7 +23,7 @@ the id block is the one under [Ids](#ids).
 | Shaman | mail | 1000 / 40 | Elemental, Enhancement, Restoration | 90 (one rank-1 Lightning Bolt) | its own small ids | [shaman.md](classes/shaman.md) |
 | Mage | cloth | 800 / 20 | Arcane, Fire, Frost | 30 (one rank-1 Shoot) | 7 | [mage.md](classes/mage.md) |
 | Warlock | cloth | 800 / 20 | Affliction, Demonology, Destruction | 90 (one rank-1 Shadow Bolt) | 8 | [warlock.md](classes/warlock.md) |
-| Druid | leather | 900 / 30 | Balance, Feral, Restoration | 60 (one rank-1 Wrath) | 9 | [druid.md](classes/druid.md) |
+| Druid | leather | 2000 / 30 | Balance, Feral, Restoration | 60 (one rank-1 Wrath) | 9 | [druid.md](classes/druid.md) |
 
 The Warrior, Paladin and Rogue towers also dodge 5% of hits.
 
