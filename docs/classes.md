@@ -128,9 +128,10 @@ model shows), the token is drawn pushed out along the ray from the
 tower's centre through its position until the two discs touch, straight
 down from a token on the tower's centre. Only the drawing moves, never
 the simulation's position, and a steady token costs no call. A hit on a
-token, its shot, its death and its explosion are pushed out the same
-way, the token's width from the event's position, so its death disc
-touches the tower as the token did and an explosion grows from there.
+token, its shot, its death, its explosion and its split are pushed out
+the same way, the token's width from the event's position, so its death
+disc touches the tower as the token did and an explosion or a split
+grows from there.
 Square enemies are not pushed. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
 `ENEMY_<kind>`, which the boss's health strip shows.
@@ -252,9 +253,10 @@ strings and the neutral cards'.
 A draft offer and a Keep row show each of their texts on one line of a
 fixed width inside the card; the client cuts a longer text short, and
 the card's tooltip shows it in full. The character limits do not
-guarantee a fit: in the 10 px font a face or note holds about 40
+guarantee a fit: in the 10 px font a face or note holds about 36
 characters at the default window, fewer where wide letters or digits
-crowd it.
+crowd it. The Warrior's and the Druid's tests hold every face and note
+to that measured line; the generic limit of 42 is looser.
 
 ## Tree
 
@@ -588,7 +590,7 @@ Within the block:
   1-5, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-99 belong to the roster: 40-49 are the current roster, drawn
+- Kinds 40-99 belong to the rosters: 40-49 are the shared roster, drawn
   as squares; 50-66 the Scourge and murloc roster, drawn as tokens (50-59
   regular enemies, 60-64 lesser bosses, 65-66 end bosses). Kinds 2-19 are
   the test fixture's.
@@ -822,14 +824,14 @@ field is opt-in: content that leaves them out pays nothing for them, and
 saves no column for them.
 
 - **Lockouts.** `lockTicks` on any act that hits locks its target out of
-  casting, casting or not (Shield Bash, Garrote's silence); an
-  Interrupt keeps locking out only the cast it stops, so a proc's
+  casting, casting or not (Challenging Shout's silence, Garrote); an
+  Interrupt keeps locking out only the cast it stops (Shield Bash), so a proc's
   silence aimed at its hit target is a Strike, not an Interrupt. An
   ultimate's leaves a boss alone.
 - **Attack slows.** `atkSlowBp` with `atkSlowTicks` (Thunder Clap);
   10000 disarms (Distract), halved on a boss.
-- **Pull and knock.** `pull = 1` turns a ranged enemy melee (Taunt,
-  Challenging Shout); `knock` pushes it back along its ray (Typhoon). A
+- **Pull and knock.** `pull = 1` turns a ranged enemy melee (no class
+  content sets it); `knock` pushes it back along its ray (Typhoon). A
   boss never moves.
 - **Stun kinds.** `breakable = 1` on a stun that any damage ends
   (Scatter Shot, Gouge, Sap), from the next firing on: the stun's own

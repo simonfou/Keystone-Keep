@@ -5,10 +5,11 @@ local addonName, ns = ...
 -- to its position instead of sliding from the previous one. Totems stand on
 -- the tower in the simulation; a kind's visual fan offset spreads them
 -- around its base. A kind whose visual is hidden (a slot ward that stands
--- for a state, such as a seal or a stance) is not drawn.
+-- for a state, such as a seal or an aspect) is not drawn.
 --
--- Enemies draw as squares and the keep's allies other than the tower as
--- discs, so the teams read apart where their colours are close. A ground
+-- Enemies whose look has no display (the shared roster's) draw as
+-- squares and the keep's allies other than the tower as discs, so the
+-- teams read apart where their colours are close. A ground
 -- look (visual.ground, a large ward lying under the enemies) is a
 -- see-through disc beneath them, and area flashes are discs too, as the
 -- simulation's areas are circles.

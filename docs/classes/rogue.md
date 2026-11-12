@@ -265,8 +265,7 @@ No tree nodes, measured with `tools/balance.lua` (40 seeds at keystones
   finisher spent on a swarmer left the miniboss standing. **Rupture**
   takes elites and bosses only, for the same reason: a bleed on a
   swarmer outlives its target.
-- **The Throw** takes the weakest enemy standing at range first, as the
-  Warrior's does.
+- **The Throw** takes the weakest enemy standing at range first.
 - **Envenom** deals 600% and a quarter more per dose on its target (a
   mark modifier), which spends the doses: 1350% at 5 doses. It does not
   spend Occult Poison's doses. Its poison bonus is a flat +22.5% chance

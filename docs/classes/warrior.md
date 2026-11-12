@@ -153,7 +153,7 @@ of each, and the feel gates hold each one to the melee role.
   reach first), Concussion Blow (150% and a 5 s stun, elites first),
   Shield Block (the next hit a sure block, every 5 s, once an enemy is
   within 20), Taunt (every 8 s, the nearest caster mid-cast within 60:
-  its cast stops and it casts nothing for 3 s; no damage); talents
+  its cast stops and its cast cooldown starts over; no damage); talents
   Thunder Clap (+30% Thunder Clap damage, two picks), Improved Thunder
   Clap (2 s off its cooldown), Improved Revenge, Shield Specialization,
   Bastion, Sunder Armor (each melee hit: 10% of the target's Armor
@@ -192,13 +192,14 @@ of each, and the feel gates hold each one to the melee role.
   - Raging Blow: 115%, only while Enraged; each cast while Enraged cuts
     1 s off its cooldown. It needs Enrage.
   - Gore Drinker: Bloodthirst and Death Wish make the next 3 melee hits
-    deal +10% and heal 0.4% each.
+    deal +10% and heal 0.4% each. It needs Bloodthirst, so a run that
+    cannot fire it is not offered it.
   - Berserker Rage: double Rage from hits taken for 10 s, on its own once
     three enemies are at the ring, every 30 s.
   - Shield Bash: every 12 s, an interrupt at the ring (range 20) that
-    locks out the cast it stops for 3 s; with no cast under way at the
-    ring, a 50% bash at the nearest enemy in reach instead, which spends
-    the cooldown.
+    stops a cast, whose caster's cast cooldown starts over; with no cast
+    under way at the ring, a 50% bash at the nearest enemy in reach
+    instead, which spends the cooldown.
   - Vanguard Charge: Charge for Protection builds, with its own id and
     Charge's icon and targets; each excludes the other.
   - Last Stand: once a wave, under 25% health, a 30% heal and a Thunder
@@ -261,8 +262,12 @@ of each, and the feel gates hold each one to the melee role.
   more enemy, and the ring holds a pack.
 - Taunt makes a monster attack the warrior, and every roster enemy
   already walks into the tower: the card's effect is the cast it costs a
-  caster, which stops and cannot start again for 3 s. It deals no
+  caster, which stops and starts its cast cooldown over. It deals no
   damage.
+- A stopped cast's caster waits its whole cast cooldown again, 4 to 12 s
+  on the roster (Murk-Eye's 4 s the shortest). Taunt's and Shield Bash's
+  3 s lockouts end inside it, so on this roster they change nothing and
+  the faces leave them out.
 - Challenging Shout makes every monster around attack the warrior: on a
   field where all of them already walk in, it stops every cast on the
   field but the bosses' and locks them out for 10 s, the class's one
@@ -301,7 +306,7 @@ Each one is measured (see Balance); the design's number comes first.
   numbers put Protection at 76% (i = 1321-1440, 120 seeds), over the
   band's 70%; +5% block and 5% less taken gave 57% over 360 seeds, 5%
   less taken alone 56% (i = 1321-1500, 180 seeds). Taunt every 10 s
-  instead of 8, or its lockout at 2 s, left it at 63-66%.
+  instead of 8 left it at 63-66%.
 - Cleave costs 10 Rage, here none: it is the same swing on a second
   target.
 - Bloodthrill +10% per pick, here +5%: with three picks and Rend always

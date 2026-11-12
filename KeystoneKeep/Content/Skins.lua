@@ -11,9 +11,9 @@ local addonName, ns = ...
 -- a buff of the class that is up or a card it owns, with their own
 -- display; with none matching, the skin's display shows, or the 2D tower
 -- when the skin has none. attack and cast are AnimationData ids the model
--- plays once when the tower fires: attack for a melee ability, cast for
--- any other (or for a melee one when attack is unset); without them the
--- model only stands.
+-- plays once when the tower fires anything but a buff: attack for a melee
+-- ability, cast for any other (or for a melee one when attack is unset);
+-- without them the model only stands.
 --
 -- The Hunter, the Rogue and the Mage have no class creature in the 1.x
 -- tables, so they keep the 2D tower; a display added here gives them one.

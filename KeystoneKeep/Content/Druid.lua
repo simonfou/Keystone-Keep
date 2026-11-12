@@ -196,10 +196,10 @@ Content.druid = {
       knock = 25, slowBp = 5000, slowTicks = 60 },
 
     -- Feral. Cat Form takes the form's hold (no Wrath) as the first enemy
-    -- comes, and keeps it for the run: one tower shot, which the model
-    -- plays as a cast. It swings Claw on the cast bar while an enemy is
-    -- in reach, at Wrath's rank: the kit's Rank cards raise the base
-    -- attack, Wrath or Claw. Bear Form swipes instead: the 6 nearest
+    -- comes, and keeps it for the run: one tower shot, a buff, which the
+    -- model does not animate. It swings Claw on the cast bar while an
+    -- enemy is in reach, at Wrath's rank: the kit's Rank cards raise the
+    -- base attack, Wrath or Claw. Bear Form swipes instead: the 6 nearest
     -- within 16, the form's ring clear.
     { id = FORM_HOLD, act = D.ACT_BUFF, cd = 20, school = D.PHYSICAL, buff = FORM, noBuff = FORM, prio = FORM_PRIO },
     { id = CLAW, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER,

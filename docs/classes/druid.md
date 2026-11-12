@@ -45,8 +45,9 @@ content departs from the 1.x spells or simplifies them.
   Swipe hold it longer than a second (`busy`). The other spells fire
   beside the lane.
 - **Feral Charge** is the interrupt: every 12 s, the casting enemy
-  within 60 takes 75%, its cast stops, it cannot start another for 3 s,
-  and it is rooted for 4 s. A boss is only interrupted. Every cast the
+  within 60 takes 75%, its cast stops, its cast cooldown starts over (4
+  to 12 s on the roster, which outlasts the row's 3 s lockout), and it is
+  rooted for 4 s. A boss is only interrupted. Every cast the
   roster starts on its way in (from 50 to 58 out) is within its reach.
   It fires only at a caster mid-cast: with none, it waits, and its 75%
   lands on the casters it stops alone. The 12 s cooldown is what limits
@@ -398,7 +399,7 @@ Choices the 1.x spells leave open, as the content makes them:
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +100% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
-  tower has 3500 health at Armor 30, beside the plate Warrior's 3000 at
+  tower has 3500 health at Armor 30, beside the plate Warrior's 2100 at
   Armor 70, and takes 3639 a run, twice what Balance or Restoration
   takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft

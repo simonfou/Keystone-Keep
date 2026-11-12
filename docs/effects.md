@@ -169,8 +169,8 @@ Conditions a firing must meet. Content sets any of:
   Field's or a Buff's one stage. Every other act counts every enemy: a
   Strike's or a Chain's stages are preferences tried in order, not a
   restriction, so Multi-Shot counts the whole pack whatever it aims at
-  first. A Buff's stage filters its count alone (Bear form while two
-  melee enemies other than a boss stand near).
+  first. A Buff's stage filters its count alone (Holy Shield once a
+  melee enemy stands within 20).
 - With `crowdElite` and a count, the crowd gate passes on an elite or a
   boss within the radius, or else on the count (Adrenaline Rush: 3
   enemies or an elite within 20, so a lone boss passes). Without a count
@@ -274,8 +274,8 @@ busy time of a member that sets none.
 
 ### Fallbacks
 
-`orElse` names another ability of the same owner: a passive one (Throw
-for Heroic Strike), or a timed one with its own row (Aimed Shot for
+`orElse` names another ability of the same owner: a passive one (the
+bash for Shield Bash), or a timed one with its own row (Aimed Shot for
 Multi-Shot).
 
 - In the row loop only, when a ready row does not fire, for any reason
@@ -493,7 +493,7 @@ stacks.
 - An ability's `consume` names a status that the hit removes from a
   target that survived, after the hit's damage counted its stacks and
   before the ability's own status is applied; the entry ends with a
-  status event whose end is the current tick (Envenom, Ferocious Bite).
+  status event whose end is the current tick (Envenom, Conflagrate).
 - A `pool` status holds damage instead of a value per tick: each tick
   deals floor(what is left / ticks left, this one included), so the last
   tick deals the rest, through the target's Armor. Only the Pool effect
@@ -682,7 +682,9 @@ casting or stunned, from 0 at its spawn.
 An enemy's `creature` is its creature type, the client's CreatureType id
 (`Defs.CREATURE_*`: Beast 1, Dragonkin 2, Demon 3, Elemental 4, Giant 5,
 Undead 6, Humanoid 7, Critter 8, Mechanical 9; 0 for none). The compiled
-spec keeps it; no step reads it, so it changes no run. The shared roster:
+spec keeps it and gives the enemy its shared marks from it: an Undead
+the Undead and Unholy marks, a Demon the Demon and Unholy marks, which
+filters, modifiers and crits read. No step reads the type itself. The shared roster:
 the swarmer and the runner are Beasts, the archer and the mini-boss
 Undead, the caster, the elite and the boss Demons, and the bruiser, the
 healer and the elite caster Humanoids.

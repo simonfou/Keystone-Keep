@@ -331,7 +331,13 @@ inside the addon.
   Berserker Stance, Revenge Defensive Stance) and its ring clear (Rend's
   Sweeping Strikes, Whirlwind, Revenge's Thunder Clap); the starters
   exclude one another, and the stance cards and their slot are removed.
-  Raging Blows needs Whirlwind.
+  Raging Blows needs Whirlwind, and Gore Drinker needs Bloodthirst.
+- Taunt pulls nothing: it stops the cast of the nearest caster mid-cast
+  within 60, every 8 s, and deals no damage. The Warrior's ultimate
+  Challenging Shout no longer pulls the field: as it starts, it stops
+  every cast on the field but the bosses' and silences those enemies for
+  10 s, and it keeps its counter-strikes. A stopped cast's caster waits
+  its whole cast cooldown again (4 to 12 s on the roster).
 - The Druid runs on the same roster with 1750 health and three
   starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
   Feral (Claw and combo points in Cat Form, and a Bear Form that comes
@@ -344,10 +350,12 @@ inside the addon.
   note. A draft or Keep line too long for its box ends in an ellipsis,
   and the tooltip shows it in full.
 - The board draws enemies under the tower's model. A token that stands
-  inside the tower's disc draws at its edge, and its hits, shots, death
-  and explosion with it. A token under an elite frame shows no ring.
+  inside the tower's disc draws at its edge, and its hits, shots, death,
+  explosion and split with it. A token under an elite frame shows no
+  ring.
 - The tower's badge leaves out a form the model already shows, and the
-  model plays no animation for a buff the tower fires.
+  model plays no animation for a buff the tower fires. A run restored
+  paused at login loads its tower's model while it waits.
 - The ability rows above the tower name a starter's own spells apart
   from its card: Claw, Ferocious Bite, Swipe, Starfire, Eclipse Starfire
   and Typhoon for the Druid, with Cat Form for the shift back and the

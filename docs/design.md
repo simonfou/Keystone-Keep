@@ -99,9 +99,11 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   for a small fixed reward. An open draft freezes the run until the player
   chooses, so an unattended run advances at most one wave.
 - **Slots**: 6 active slots per class, typed slots included (Seal, pet,
-  Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane,
-  Form). The Shaman has 3 spell slots plus 4 element totem slots. The base
-  attack, the interrupt and the placeable take no slot.
+  Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
+  Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell
+  slots with its form's starter among them, and the Warrior 5 spell slots
+  and no typed one. The base attack, the interrupt and the placeable take
+  no slot.
   - A card drafted for a full one-card slot (a Seal, a totem of that
     element) replaces the card there and keeps its rank. A Druid form
     stays for the whole run, and so does a Warrior stance, which comes
@@ -149,7 +151,10 @@ Enemies ([enemies.md](enemies.md)):
   place as a ranged one. A ranged family kills on approach, and what
   reaches it hurts. Headless feel gates hold a family to its role: a melee
   family lands most of its damage, and kills most enemies, within 28 of
-  the tower; a ranged family kills most enemies beyond 28.
+  the tower; a ranged family kills most enemies beyond 28. Departure:
+  Balance, the one ranged family gated on the contact roster, clears its
+  ring with Typhoon and kills most of its enemies within 28 (13% beyond),
+  so its gate asks 3% beyond 28 ([classes/druid.md](classes/druid.md)).
 - **Variety comes from mechanics and numbers, not from range**: swarmers
   in packs from wave 1, runners, bruisers, shooters and casters that cast
   on approach, healers, a sapper that dies with its own first hit,
@@ -268,7 +273,7 @@ Reasons to keep playing besides talents:
 (section 4). The Druid and the Warrior run on it first. The seven other
 classes stay on the shared roster (kinds 40-49, drawn as squares, with
 archers and casters that hold a range and 20 fixed waves) until each
-moves to the new one.
+moves to the Scourge and murloc roster.
 
 **The nine classes**, three families each, after the classic talent trees:
 

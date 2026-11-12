@@ -2,7 +2,7 @@
 
 `Content/Roster.lua` registers `Content.roster`: the enemies of two
 families, the Scourge and the murlocs, and 20 waves whose alternatives a
-run's seed draws. `Content/Shared.lua` keeps the older shared roster
+run's seed draws. `Content/Shared.lua` keeps the shared roster
 (`Content.shared`, kinds 40-49) and its fixed waves. A class set runs on
 one of the two, its `enemies` and `waves` both from the same table (see
 [classes.md](classes.md#shared-content)). Field meanings are in
@@ -185,7 +185,7 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
 - **Bodies.** 42 to 160 a wave, 1468 to 1882 a run over all draws, not
   counting summons and death spawns (the shared roster: 387 spawns a
   run, summons included). A wave's groups spawn within its first 20 s
-  (every group's last event by tick 400), so bodies arrive at 3 to 7 a
+  (every group's last event by tick 400), so bodies arrive at 2 to 8 a
   second, and most of the board is bodies still walking in.
 - **Health.** A wave's effective health (health x (Armor + 100) / 100 x
   the wave's scale, death spawns included, summons not) is 1000 x
