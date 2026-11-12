@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the headless simulation tests before every commit, in parallel
-# shards (tools/test.sh), with every test selected.
+# shards (tools/test.sh), with every test selected, at the lowest CPU
+# priority so the shards leave foreground programs their share.
 # Enable once per clone: git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
 if ! command -v lua-5.1 >/dev/null 2>&1; then
@@ -12,7 +13,7 @@ if ! command -v luac-5.1 >/dev/null 2>&1; then
   exit 1
 fi
 unset KK_ONLY KK_CLASS KK_CORE KK_SHARD KK_STRICT
-"$root/tools/test.sh" || {
+nice -n 19 "$root/tools/test.sh" || {
   echo "pre-commit: tests failed, commit aborted" >&2
   exit 1
 }

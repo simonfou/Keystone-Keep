@@ -391,8 +391,8 @@ Content.druid = {
       abilities = { STARFALL_START, STAR } },
 
     -- Feral. Its starter, the Feral card, takes Cat Form alone and Bear
-    -- Form in a crowd, with Cat Form's icon; the ability rows read its
-    -- name for the strikes it lists. Every builder that fires gives a
+    -- Form in a crowd, with Cat Form's icon; the ability rows read each
+    -- strike it lists by its own name. Every builder that fires gives a
     -- point; the form raises the melee strikes and the bleeds they put,
     -- doubles the tower's health for the swarm it meets in contact, and
     -- casts nothing.

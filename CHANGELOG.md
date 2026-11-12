@@ -322,3 +322,39 @@ inside the addon.
   streams jump from its first stream: opening the window takes about
   11 ms and starting a run about 22 ms of headless Lua, down from 117 ms
   and 61 ms.
+- The Warrior runs on the Scourge and murloc roster as a melee tower of
+  2100 health and Armor 70. Heroic Strike has no thrown fallback: with
+  no enemy in reach the tower waits. Beyond 28 it strikes only a caster
+  mid-cast, an elite or a boss (Heroic Throw, Taunt, Spearing Strike,
+  Charge and the leaps), Intercept and Piercing Howl's slow aside. Each
+  family's starter brings its stance (Rend Battle Stance, Whirlwind
+  Berserker Stance, Revenge Defensive Stance) and its ring clear (Rend's
+  Sweeping Strikes, Whirlwind, Revenge's Thunder Clap); the starters
+  exclude one another, and the stance cards and their slot are removed.
+  Raging Blows needs Whirlwind.
+- The Druid runs on the same roster with 1750 health and three
+  starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
+  Feral (Claw and combo points in Cat Form, and a Bear Form that comes
+  on by itself once 4 enemies stand within 16 and Swipes) and Tree of
+  Life (a treant every 10 s). A form casts nothing: Wrath never fires in
+  Cat or Bear Form, and only a node ultimate the player calls does. The
+  Feral starter is named Feral.
+- Every face and note of a Druid or Warrior card fits one draft line, 36
+  characters at most; what a face has no room for moves to the card's
+  note. A draft or Keep line too long for its box ends in an ellipsis,
+  and the tooltip shows it in full.
+- The board draws enemies under the tower's model. A token that stands
+  inside the tower's disc draws at its edge, and its hits, shots, death
+  and explosion with it. A token under an elite frame shows no ring.
+- The tower's badge leaves out a form the model already shows, and the
+  model plays no animation for a buff the tower fires.
+- The ability rows above the tower name a starter's own spells apart
+  from its card: Claw, Ferocious Bite, Swipe, Starfire, Eclipse Starfire
+  and Typhoon for the Druid, with Cat Form for the shift back and the
+  form's hold; Sweeping Strikes and Thunder Clap for the Warrior. A
+  talent's proc keeps its card's name.
+- Rage shows as a red bar under the tower. A crit's spark is rose red
+  and larger than a hit's.
+- Slip'kik's Savvy takes a marksman's icon (132177) in place of a
+  healing spell's.
+- The pre-commit hook runs the suite at the lowest CPU priority.
