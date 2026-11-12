@@ -201,6 +201,159 @@ test("draft: every text of an offer is one line inside its card, at any window s
   L["CARD_" .. spec.cards[noted].id .. "_NOTE"] = nil
 end)
 
+test("draft: a card with a look reads by it while the look's card is owned: the Druid's kit card is Claw with Feral", function()
+  local c, ans, w = draftOpen("druid")
+  local L, spec = ans.L, w.spec
+  local kit, feral = spec.cardIndex[5176], spec.cardIndex[768]
+  local offers = ans.Panels.frames.draft.offers
+  local function shows(rank)
+    offer(ans, w, { { kit, rank } })
+    local b = offers[1]
+    c.hover(b)
+    return { name = b.name:GetText(), face = b.face:GetText(), note = b.note:IsShown() and b.note:GetText() or nil,
+      icon = b.icon:GetTexture(), title = c.tooltip.title, face2 = c.tooltip.lines[1], note2 = c.tooltip.lines[2] }
+  end
+  local function same(got, want, what)
+    for _, k in ipairs({ "name", "face", "note", "icon", "title", "face2", "note2" }) do
+      eq(got[k], want[k], what .. ": " .. k)
+    end
+  end
+  local function wrath(rank)
+    local name = L.CARD_5176 .. (rank > 0 and " " .. ROMAN[rank] or "")
+    local face = rank > 0 and L.RANK_FACE_FMT:format(L.CARD_5176, ROMAN[rank]) or L.CARD_5176_FACE
+    return { name = name, face = face, note = L.CARD_5176_NOTE, icon = 136006, title = name, face2 = face,
+      note2 = L.CARD_5176_NOTE }
+  end
+  -- Before the starter is picked: Wrath.
+  same(shows(0), wrath(0), "before the starter")
+  same(shows(2), wrath(2), "a Rank card before the starter")
+  -- With Feral: Claw, its icon and its own face and note.
+  w.card.picks[feral] = 1
+  for _, rank in ipairs({ 0, 2, 3, 4 }) do
+    local name = "Claw" .. (rank > 0 and " " .. ROMAN[rank] or "")
+    local face = rank > 0 and L.RANK_FACE_FMT:format("Claw", ROMAN[rank]) or L.LOOK_DRUID_5176_FACE
+    same(shows(rank), { name = name, face = face, note = L.LOOK_DRUID_5176_NOTE, icon = 132140, title = name,
+      face2 = face, note2 = L.LOOK_DRUID_5176_NOTE }, "Feral, rank " .. rank)
+  end
+  eq(L.LOOK_DRUID_5176, L.ABILITY_DRUID_9041, "the look's name is Claw's row name")
+  eq(ns.Content.cardLook.DRUID[5176].icon, ns.Content.towerAbility.DRUID[9041], "the look's icon is Claw's row icon")
+  -- Moonkin Form or Tree of Life owned in Feral's place: Wrath again.
+  for _, other in ipairs({ 24858, 439745 }) do
+    w.card.picks[feral] = 0
+    w.card.picks[spec.cardIndex[other]] = 1
+    same(shows(2), wrath(2), other .. " owned")
+    w.card.picks[spec.cardIndex[other]] = 0
+  end
+end)
+
+test("draft: a card with no look reads as its own card whatever is owned, in every class", function()
+  local ans = T.client().start()
+  local looks = ans.Content.cardLook
+  for _, class in ipairs(ans.Content.classes) do
+    local spec = Sim.compile(ans.Content.sets[class])
+    local all = {}
+    for i = 1, spec.cardN do all[i] = 1 end
+    for i = 1, spec.cardN do
+      local card = spec.cards[i]
+      local look = looks[class] and looks[class][card.id]
+      for _, picks in ipairs({ {}, all }) do
+        local key, icon = ans.Labels.cardKey(spec, class, picks, i)
+        if look and picks == all then
+          eq(key, "LOOK_" .. class .. "_" .. card.id, class .. " " .. card.id .. ": its look")
+          eq(icon, look.icon, class .. " " .. card.id .. ": its look's icon")
+        else
+          eq(key, "CARD_" .. card.id, class .. " " .. card.id .. ": its own key")
+          eq(icon, card.icon, class .. " " .. card.id .. ": its own icon")
+        end
+      end
+    end
+  end
+  eq(table.concat(T.sortedKeysAny(looks), " "), "DRUID", "only the Druid has a look")
+  eq(table.concat(T.sortedKeysAny(looks.DRUID), " "), "5176", "on its kit card alone")
+end)
+
+test("draft: every card look is a class card's, names a card of its class and has its strings within the limits", function()
+  local keys, L = T.localeKeys()
+  for class, list in pairs(ns.Content.cardLook) do
+    local spec = Sim.compile(ns.Content.sets[class])
+    local file = "Locales/enUS_" .. T.className(class) .. ".lua"
+    for id, look in pairs(list) do
+      local c = spec.cardIndex[id]
+      check(c and spec.cards[c].hidden == 0, class .. " " .. id .. ": a shown card of the class")
+      check(spec.cardIndex[look.card] and look.card ~= id, class .. " " .. id .. ": turned on by another of its cards")
+      check(type(look.icon) == "number" and look.icon > 0, class .. " " .. id .. ": an icon")
+      local key = "LOOK_" .. class .. "_" .. id
+      for _, k in ipairs({ key, key .. "_FACE" }) do
+        check(keys[k] and keys[k].file == file, k .. " is set in " .. file)
+      end
+      check(#L[key] <= 18, key .. ": a name of 18 characters at most")
+      check(#L[key .. "_FACE"] <= FACE_MAX and L[key .. "_FACE"]:match("^[%d%+%-]"), key .. "_FACE: a face")
+      if keys[key .. "_NOTE"] then check(#L[key .. "_NOTE"] <= FACE_MAX, key .. "_NOTE: within the limit") end
+      local card = spec.cards[c]
+      if card.kind == D.CARD_SPELL and card.maxRank > 1 then
+        check(#L.RANK_FACE_FMT:format(L[key], ROMAN[card.maxRank]) <= FACE_MAX, key .. ": its Rank face fits")
+      end
+    end
+  end
+end)
+
+-- Every text the client shows now: the visible font strings, the buttons'
+-- labels, and the chat since the last call.
+local function shownTexts(c, out)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and type(r.text) == "string" and r:IsVisible() then out[#out + 1] = r.text end
+  end
+  for _, f in ipairs(c.frames) do
+    if f.kind == "Button" and type(f.text) == "string" and f:IsVisible() then out[#out + 1] = f.text end
+  end
+  for _, msg in ipairs(c.takePrinted()) do out[#out + 1] = tostring(msg) end
+  return out
+end
+
+test("draft: a whole Feral run on the mock client shows no Wrath: offers, tooltips, rows and chat", function()
+  local c, ans, w = draftOpen("druid")
+  local Panels = ans.Panels
+  local spec = w.spec
+  local pick = T.Balance.makePicker("family2")
+  local state = { r = 1 + w.header.seed % 2147483646 }
+  local kit = spec.cardIndex[5176]
+  local wrath, claws, offered, tips, frames = {}, 0, 0, 0, 0
+  local function scan(texts)
+    for _, t in ipairs(texts) do
+      if t:find("Wrath", 1, true) then wrath[#wrath + 1] = t end
+      if t:find("Claw", 1, true) then claws = claws + 1 end
+    end
+  end
+  while w.status == "running" and frames < 200000 do
+    if w.draft.open == 1 then
+      eq(Panels.current(), "draft", "the draft shows at tick " .. w.tick)
+      local d = w.draft
+      for i = 1, d.offerN do
+        if d.card[i] == kit then offered = offered + 1 end
+        c.hover(Panels.frames.draft.offers[i])
+        local tip = { tostring(c.tooltip.title) }
+        for _, l in ipairs(c.tooltip.lines or {}) do tip[#tip + 1] = l end
+        tips = tips + 1
+        scan(tip)
+      end
+      scan(shownTexts(c, {}))
+      local i = pick(w, state)
+      c.click(i > 0 and Panels.frames.draft.offers[i] or Panels.frames.draft.skip)
+    end
+    c.frame(0.15)
+    frames = frames + 1
+    scan(shownTexts(c, {}))
+  end
+  print(("     feral run: status=%s wave=%d ticks=%d frames=%d hovered=%d kit offers=%d claw texts=%d"):format(
+    w.status, w.wave, w.tick, frames, tips, offered, claws))
+  check(w.card.picks[spec.cardIndex[768]] > 0, "the run took Feral")
+  check(w.status ~= "running", "the run ended: " .. w.status .. " at tick " .. w.tick)
+  check(offered > 0, "the kit card's Rank cards were offered: " .. offered)
+  check(tips > 20, "offers hovered: " .. tips)
+  check(claws > 0, "Claw shows")
+  eq(table.concat(wrath, " | "), "", "texts that name Wrath")
+end, nil, 1)
+
 test("keep: every text of a Keep row is one line inside the panel, and the tooltip shows the row's face in full", function()
   local c = T.client()
   local ans = c.start()

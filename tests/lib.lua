@@ -320,12 +320,14 @@ end
 -- class's own, sorted: the class's own are CLASS_ and PLACE_<class>, the
 -- card keys of each of its shown cards (neutral cards aside),
 -- NODE_<class>_<n>[_FACE] and BRANCH_<class>_<b> for the nodes and
--- branches of its tree, and ABILITY_<class>_<id> for each ability
--- Content.towerAbility names.
+-- branches of its tree, ABILITY_<class>_<id> for each ability
+-- Content.towerAbility names, and LOOK_<class>_<id>[_FACE, _TIP, _NOTE]
+-- for each of its shown cards Content.cardLook gives a look.
 function T.strayLocaleKeys(class, content, keys, file)
   local spec = Sim.compile(content)
   local neutral, cards, nodes, branches = {}, {}, {}, {}
   local own = ns.Content.towerAbility and ns.Content.towerAbility[class] or {}
+  local looks = ns.Content.cardLook and ns.Content.cardLook[class] or {}
   for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
   for c = 1, spec.cardN do
     local card = spec.cards[c]
@@ -344,9 +346,11 @@ function T.strayLocaleKeys(class, content, keys, file)
         or key:match("^NODE_" .. class .. "_(%d+)_FACE$") or "")
       local branch = tonumber(key:match("^BRANCH_" .. class .. "_(%d+)$") or "")
       local ability = tonumber(key:match("^ABILITY_" .. class .. "_(%d+)$") or "")
+      local look = tonumber(key:match("^LOOK_" .. class .. "_(%d+)$") or key:match("^LOOK_" .. class .. "_(%d+)_FACE$")
+        or key:match("^LOOK_" .. class .. "_(%d+)_TIP$") or key:match("^LOOK_" .. class .. "_(%d+)_NOTE$") or "")
       local ok = key == "CLASS_" .. class or key == "PLACE_" .. class
         or (id and cards[id]) or (node and nodes[node]) or (branch and branches[branch])
-        or (ability and own[ability])
+        or (ability and own[ability]) or (look and cards[look] and looks[look])
       if not ok then out[#out + 1] = key end
     end
   end

@@ -24,8 +24,9 @@ content departs from the 1.x spells or simplifies them.
   nothing: from the first enemy on, Cat Form holds a buff for the rest
   of the run that keeps Wrath back, and with nothing within 20 a Feral
   tower waits. Wrath's Rank cards raise the base attack, Wrath or Claw
-  (Claw reads Wrath's rank, said on the kit card's note), and Hurricane
-  and Tranquility read its rank. The kit card has no family.
+  (Claw reads Wrath's rank), and Hurricane and Tranquility read its
+  rank. In a Feral run the kit card and its Rank cards read as Claw (see
+  Card text and ability rows). The kit card has no family.
 - **A node ultimate is the one cast a form makes.** A Feral run whose
   tree holds Hurricane or Tranquility as its ultimate casts it in Cat or
   Bear Form when the player calls it: the ultimate is the player's own
@@ -115,8 +116,8 @@ content departs from the 1.x spells or simplifies them.
   spent, 750% at five, at the healthiest enemy in reach) and, in Bear
   Form, **Swipe** (70% to the 6 nearest within 16, holding the cast bar
   1.5 s). No Wrath: with no enemy in reach the cast bar waits. The
-  card's face reads "no casts", and Claw's 90% sits on Wrath's note,
-  since Wrath's Rank cards raise it; Feral's own Rank cards raise Bite and
+  card's face reads "no casts", and the kit card reads as Claw, since
+  Wrath's Rank cards raise it; Feral's own Rank cards raise Bite and
   Swipe, the numbers on its note ("Bite 150%/pt; crowd: Bear 70%
   Swipe").
   The draft never offers Feral the other families' cards that cast,
@@ -244,6 +245,15 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
   points, Swipe's 6 within 16, Bear Form's 4 and 3 within 16, Typhoon's
   20 and Rejuvenation's 16) stand on this page, and a class test reads
   them here from the data.
+- **The kit card reads as Claw in a Feral run.** While Feral is owned,
+  the kit card 5176 and its Rank cards read as the base attack they
+  rank: the name Claw, Claw's icon (132140), the face "90% within 20
+  every 1 s, +1 point" and the note "Each rank +35% Claw, 184% at IV"
+  (`Content.cardLook`, strings `LOOK_DRUID_5176`), in the draft and its
+  tooltips. Its id, numbers and ranks stay Wrath's card's. Balance and
+  Restoration, and a run before its starter, read Wrath. A UI test plays
+  a whole Feral run on the mock client and finds no "Wrath" in any text
+  it shows.
 - The ability rows above the tower name an ability after the card that
   lists it (`UI/Labels.lua`), unless `Content.towerAbility` gives it a
   name and icon of its own. The starters' spells have their own:
@@ -426,7 +436,8 @@ Choices the 1.x spells leave open, as the content makes them:
   takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
   keeps the other families' casting cards from Feral. Wrath's Rank
-  cards raise Claw instead. A node ultimate from another branch is the
+  cards raise Claw instead, and in a Feral run the kit card reads as
+  Claw. A node ultimate from another branch is the
   exception (see Kit).
 - **Claw** deals 90%, near the 1.x Claw's weight beside Wrath.
 - **Swipe** takes the 6 nearest, not 3: the roster's packs fill the

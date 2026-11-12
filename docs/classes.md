@@ -245,7 +245,18 @@ row, and nor do the wards' and pets' own shots.
   optional, at most 42 characters, a line the draft shows under the
   card's face, its Rank cards' included (the race of a racial card). A
   card without one shows nothing more. Rank cards add II, III or IV to
-  their spell's name, which must still fit.
+  their spell's name, which must still fit;
+- `LOOK_<CLASS>_<id>`, `_FACE` and optional `_NOTE` and `_TIP`, under the
+  same limits, for every card `Content.cardLook` gives a look.
+
+`Content.cardLook` in `Content/Looks.lua` lets a card read as another
+name while a card of its class is owned, by class: card id ->
+`{ card = <id>, icon = <FileDataID> }`. While `card` is owned, the draft
+(the card and its Rank cards, their tooltips) and the ability rows show
+the `LOOK_` strings and the look's icon in place of the card's; the
+card's id, numbers and ranks stay its own. The Druid's kit card, Wrath,
+reads as Claw in a Feral run, the base attack its Rank cards raise
+there.
 
 A missing string shows as its key. `Locales/enUS.lua` keeps the interface
 strings and the neutral cards'.

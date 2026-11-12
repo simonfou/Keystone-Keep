@@ -27,6 +27,14 @@ local addonName, ns = ...
 -- spell a card lists beside the one it is named for). What fires in an
 -- entry's place, or as a buff it starts ends, reads the entry's name.
 -- The base attack, and what fires in its place, stays without a row.
+--
+-- Content.cardLook gives a card another look while another card is owned,
+-- keyed by class: card id -> { card = the id of the card that turns the
+-- look on, icon = a FileDataID }. While it is on, the card reads by the
+-- locale keys LOOK_<CLASS>_<id> (its name), LOOK_<CLASS>_<id>_FACE and,
+-- where set, _NOTE and _TIP, with the look's icon, in the draft (its Rank
+-- cards included) and on the ability rows (UI/Labels.lua, Labels.cardKey).
+-- The card's id, numbers and ranks stay its own.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -135,6 +143,12 @@ Content.pips = {
     { ctr = 9502, n = 4, per = 1 }, -- Eclipse
     { ctr = 9503, n = 3, per = 1 }, -- Swipes toward Maul
     { ctr = 9504, n = 3, per = 1 }, -- Lifebloom
+  },
+}
+
+Content.cardLook = {
+  DRUID = {
+    [5176] = { card = 768, icon = 132140 }, -- Wrath reads Claw while Feral is owned
   },
 }
 

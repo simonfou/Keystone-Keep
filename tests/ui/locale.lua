@@ -10,13 +10,14 @@ local test, eq, check = T.test, T.eq, T.check
 -- a class, an id, a status or a content kind. Each one's keys are listed
 -- below (ENEMY_, the roster's names, by the test after the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
-  ABILITY_ = true, ENEMY_ = true }
+  ABILITY_ = true, ENEMY_ = true, LOOK_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
 -- names, every draft card's name and face, every node's name and face,
 -- every Keep node's name and face, the abilities named apart
--- (Content.towerAbility), and the run statuses.
+-- (Content.towerAbility), every card look's name and face
+-- (Content.cardLook), and the run statuses.
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
@@ -37,6 +38,10 @@ local function classKeys(class, content)
     keys[#keys + 1] = "KEEP_" .. spec.keep[i].id .. "_FACE"
   end
   for id in pairs(ns.Content.towerAbility[class] or {}) do keys[#keys + 1] = "ABILITY_" .. class .. "_" .. id end
+  for id in pairs(ns.Content.cardLook[class] or {}) do
+    keys[#keys + 1] = "LOOK_" .. class .. "_" .. id
+    keys[#keys + 1] = "LOOK_" .. class .. "_" .. id .. "_FACE"
+  end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   return keys, spec
 end

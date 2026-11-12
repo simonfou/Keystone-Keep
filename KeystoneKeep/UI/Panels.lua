@@ -570,9 +570,10 @@ local function offerBorder(card, rank, D)
 end
 
 -- A card's note, a line under its face (the race of a racial card), or
--- nil for a card without one.
-function Panels.cardNote(id)
-	return rawget(ns.L, "CARD_" .. id .. "_NOTE")
+-- nil for a card without one. key: the locale key the card reads by
+-- (Labels.cardKey; CARD_<id> when nil).
+function Panels.cardNote(id, key)
+	return rawget(ns.L, (key or "CARD_" .. id) .. "_NOTE")
 end
 
 local function buildDraft(parent)
@@ -635,10 +636,12 @@ local function refreshDraft(p)
 		local b = p.offers[i]
 		if i <= d.offerN then
 			local card, rank = spec.cards[d.card[i]], d.rank[i]
-			local name = L["CARD_" .. card.id]
-			local title = rawget(L, "CARD_" .. card.id .. "_TIP") or name
+			-- The card's own strings and icon, or its look's while that is on.
+			local key, icon = ns.Labels.cardKey(spec, world.header.class, world.card.picks, d.card[i])
+			local name = L[key]
+			local title = rawget(L, key .. "_TIP") or name
 			b.kkOffer = i
-			b.icon:SetTexture(card.icon)
+			b.icon:SetTexture(icon)
 			local color, face = RARITY[1], nil
 			if rank > 0 then
 				b.name:SetText(name .. " " .. ROMAN[rank])
@@ -646,13 +649,13 @@ local function refreshDraft(p)
 				title = title .. " " .. ROMAN[rank]
 			else
 				b.name:SetText(name)
-				face = L["CARD_" .. card.id .. "_FACE"]
+				face = L[key .. "_FACE"]
 				color = RARITY[card.rarity] or color
 			end
 			b.face:SetText(face)
 			b.name:SetTextColor(color[1], color[2], color[3])
 			setBorder(b, offerBorder(card, rank, ns.Sim.Defs))
-			local note = Panels.cardNote(card.id)
+			local note = Panels.cardNote(card.id, key)
 			b.kkTitle, b.kkFace, b.kkNote = title, face, note
 			if note then
 				b.note:SetText(note)

@@ -534,6 +534,77 @@ test("labels: Kick and Eviscerate show their own names, and a Rogue node or card
   eq(texts(c, Board), "Kick, Eviscerate", "and Eviscerate its own name")
 end)
 
+test("labels: a card with a look names its rows by the look while the look's card is owned, by its own name otherwise", function()
+  local c = T.client()
+  local lns = { Content = { cardLook = { X = { [7] = { card = 8, icon = 4242 } } } } }
+  c.load("UI/Labels.lua", lns)
+  local function ability(id, orElse) return { id = id, orElse = orElse or 0, buff = 0 } end
+  local spec = {
+    abilityN = 4,
+    abilities = { ability(20, 2), ability(21), ability(22), ability(14) },
+    abilityIndex = { [20] = 1, [21] = 2, [22] = 3, [14] = 4 },
+    buffs = {},
+    cardN = 2,
+    cardIndex = { [7] = 1, [8] = 2 },
+    cards = { { id = 7, icon = 99, treeNode = 0, ward = 0, abilityN = 1, abilities = { 1 } },
+      { id = 8, icon = 77, treeNode = 0, ward = 0, abilityN = 1, abilities = { 3 } } },
+    nodeN = 0,
+    tower = { abilityN = 1, abilities = { 4 } },
+  }
+  local function name(id, picks)
+    local key, icon = lns.Labels.describe(spec, "X", id, picks)
+    return tostring(key) .. "/" .. tostring(icon)
+  end
+  eq(name(20), "CARD_7/99", "no run")
+  eq(name(20, { 0, 0 }), "CARD_7/99", "a run without the look's card")
+  eq(name(20, { 1, 1 }), "LOOK_X_7/4242", "the look's card owned")
+  eq(name(21, { 1, 1 }), "LOOK_X_7/4242", "what fires in its place")
+  eq(name(22, { 1, 1 }), "CARD_8/77", "the look's own card reads as itself")
+  eq(name(20, { 1, 0 }), "CARD_7/99", "the look's card given up")
+  eq(name(20, { 0, 1 }), "LOOK_X_7/4242", "the card itself not owned")
+  eq(lns.Labels.describe(spec, "Y", 20, { 1, 1 }), "CARD_7", "another class has no look")
+end)
+
+test("labels: a row shows its card's look from the first fire after the look's card is drafted", function()
+  local L = setmetatable({ LOOK_DRUID_9904 = "Rake look" }, { __index = locale() })
+  local Content = setmetatable({ cardLook = { DRUID = { [9904] = { card = 768, icon = 4242 } } } },
+    { __index = ns.Content })
+  local bns = { Content = Content, Sim = Sim, L = L }
+  local c = T.client()
+  c.load("UI/Board.lua", bns)
+  c.load("UI/Labels.lua", bns)
+  local Board = bns.Board
+  Board.create(c.UIParent):SetSize(500, 500)
+  Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  Board.setTime(1)
+  local w = startedRun("DRUID")
+  local RAKE, feral = 9047, w.spec.cardIndex[768]
+  eq(w.card.picks[feral], 0, "Feral not owned")
+  local towerId = w.ent.id[w.towerSlot]
+  local function fired()
+    Board.render(w, 1)
+    Board.onEvent("shot", towerId, 0, nil, nil, RAKE)
+    Board.render(w, 1)
+    local list = rows(c, Board)
+    eq(#list, 1, "one row")
+    return list[1].text .. "/" .. tostring(list[1].icon)
+  end
+  eq(fired(), L.CARD_9904 .. "/132122", "without Feral: Rake")
+  -- A draft frees the rows; Feral is taken in it.
+  w.draft.open = 1
+  Board.render(w, 1)
+  eq(#rows(c, Board), 0, "no row in the draft")
+  w.card.picks[feral] = 1
+  w.draft.open = 0
+  eq(fired(), "Rake look/4242", "with Feral: the look")
+  -- A refire while the row still shows takes the new name in place.
+  w.card.picks[feral] = 0
+  Board.setTime(1.5)
+  local row = rows(c, Board)[1].row
+  eq(fired(), L.CARD_9904 .. "/132122", "Feral gone: Rake again")
+  check(rows(c, Board)[1].row == row, "on the same row")
+end)
+
 -- The content ids a list puts on the tower of spec: the tower's own list
 -- and every card's, the cards of the tree nodes included. A ward's lists
 -- and a node's ultimate are not among them.

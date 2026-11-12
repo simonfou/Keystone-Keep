@@ -10,7 +10,9 @@ local addonName, ns = ...
 -- name and icon from there instead: a kit ability no card lists, or a
 -- spell a card lists beside the one the card is named for. What fires in
 -- an ability's place, or as a buff it starts ends, takes its name. The
--- base attack and what fires in its place get no row. The shot, area and
+-- base attack and what fires in its place get no row. A card that
+-- Content.cardLook gives a look reads by that look while the look's card
+-- is owned (Labels.cardKey), here and in the draft. The shot, area and
 -- interrupt events name the ability; a buff ability pushes its shot
 -- before the buff starts, so buff events need no row of their own, and
 -- they carry no source to tell the tower's buffs from those a trigger
@@ -48,9 +50,54 @@ local placedX, placedY
 -- The abilities the tower fired since the last render, oldest first.
 local pending, pendingN = {}, 0
 
--- The current world's names: ability content id -> locale key and icon.
+-- The current world's names: ability content id -> locale key and icon;
+-- and by card id, whether each of the class's looks was on.
 local builtFor, builtClass
 local keyOf, iconOf = {}, {}
+local builtLook = {}
+local rowKey = {}
+
+-- The class's looks (Content.cardLook), or nil.
+local function looksOf(class)
+	local Content = ns.Content
+	return class and Content and Content.cardLook and Content.cardLook[class]
+end
+
+-- Whether look (a Content.cardLook entry) is on in a run of spec whose
+-- card picks are picks: its card is owned.
+local function lookOn(spec, look, picks)
+	local c = picks and spec.cardIndex and spec.cardIndex[look.card]
+	return c ~= nil and (picks[c] or 0) > 0
+end
+
+-- The locale key and icon card index c of spec reads by in a run of class
+-- whose card picks are picks (nil: no run): LOOK_<class>_<id> and the
+-- look's icon while the card's look is on, else CARD_<id> and the card's
+-- own icon. The key's _FACE, _NOTE and _TIP follow it.
+function Labels.cardKey(spec, class, picks, c)
+	local card = spec.cards[c]
+	local looks = looksOf(class)
+	local look = looks and looks[card.id]
+	if look and lookOn(spec, look, picks) then
+		return "LOOK_" .. tostring(class) .. "_" .. card.id, look.icon
+	end
+	return "CARD_" .. card.id, card.icon
+end
+
+-- Whether a look of the class turned on or off since the names were
+-- built.
+local function looksMoved(spec, class, picks)
+	local looks = looksOf(class)
+	if not looks then
+		return false
+	end
+	for id, look in pairs(looks) do
+		if (builtLook[id] or false) ~= lookOn(spec, look, picks) then
+			return true
+		end
+	end
+	return false
+end
 
 function Labels.create(parent, board)
 	canvas = parent
@@ -74,7 +121,7 @@ local function freeRow(k)
 	if rowAbility[k] then
 		rowFrame[k]:Hide()
 	end
-	rowAbility[k], rowEnd[k] = nil, nil
+	rowAbility[k], rowEnd[k], rowKey[k] = nil, nil, nil
 end
 
 function Labels.reset()
@@ -84,6 +131,9 @@ function Labels.reset()
 	pendingN = 0
 	placedX, placedY = nil, nil
 	builtFor, builtClass = nil, nil
+	for id in pairs(builtLook) do
+		builtLook[id] = nil
+	end
 end
 
 function Labels.onEvent(kind, a, b, x, y, v)
@@ -153,11 +203,20 @@ end
 -- The names, first claim wins. The base attack and what fires in its
 -- place get no row. The names of Content.towerAbility come next, with
 -- what fires after them, then the ultimates, so that no card that also
--- lists one takes its name.
-local function build(spec, class)
+-- lists one takes its name. A card reads by its look while that is on.
+local function build(spec, class, picks)
 	builtFor, builtClass = spec, class
 	for id in pairs(keyOf) do
 		keyOf[id], iconOf[id] = nil, nil
+	end
+	for id in pairs(builtLook) do
+		builtLook[id] = nil
+	end
+	local looks = looksOf(class)
+	if looks then
+		for id, look in pairs(looks) do
+			builtLook[id] = lookOn(spec, look, picks)
+		end
 	end
 	local cards, abilities = spec.cards, spec.abilities
 	if not cards or not abilities then
@@ -191,7 +250,8 @@ local function build(spec, class)
 	for c = 1, spec.cardN or 0 do
 		local card = cards[c]
 		if (card.treeNode or 0) == 0 and card.id > 0 then
-			claimCard(spec, card, "CARD_" .. card.id, card.icon)
+			local key, icon = Labels.cardKey(spec, class, picks, c)
+			claimCard(spec, card, key, icon)
 		end
 	end
 	for i = 1, spec.nodeN or 0 do
@@ -214,19 +274,21 @@ local function build(spec, class)
 end
 
 -- The locale key and icon a row of ability content id shows in a world
--- of spec and class, or nil when it gets no row.
-function Labels.describe(spec, class, id)
-	if spec ~= builtFor or class ~= builtClass then
-		build(spec, class)
+-- of spec and class whose card picks are picks (nil: no run), or nil when
+-- it gets no row.
+function Labels.describe(spec, class, id, picks)
+	if spec ~= builtFor or class ~= builtClass or looksMoved(spec, class, picks) then
+		build(spec, class, picks)
 	end
 	return keyOf[id], iconOf[id]
 end
 
 local function show(k, id, now)
 	local L = ns.L
-	if rowAbility[k] ~= id then
-		local key = keyOf[id]
+	local key = keyOf[id]
+	if rowAbility[k] ~= id or rowKey[k] ~= key then
 		rowText[k]:SetText(L and L[key] or key)
+		rowKey[k] = key
 		local icon = iconOf[id]
 		if rowFile[k] ~= icon then
 			if icon and icon > 0 then
@@ -294,8 +356,9 @@ function Labels.render(world, scale, now, towerPx)
 	end
 	local header = world.header
 	local class = header and header.class
-	if world.spec ~= builtFor or class ~= builtClass then
-		build(world.spec, class)
+	local picks = world.card and world.card.picks
+	if world.spec ~= builtFor or class ~= builtClass or looksMoved(world.spec, class, picks) then
+		build(world.spec, class, picks)
 	end
 	for i = 1, pendingN do
 		fire(pending[i], now)

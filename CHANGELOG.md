@@ -349,6 +349,9 @@ inside the addon.
   with no combo point and Cat Form comes back with no Swipe toward Maul
   (Furor's 2 points come after); bleeds stay. Ferocious Bite and Rip
   spend from three points: Bite 150% a point, Rip 30% a second a point.
+- In a Feral run the Druid's kit card reads as Claw, its icon, face and
+  note, in the draft and its tooltips; Balance and Restoration keep
+  Wrath.
 - Every face and note of a Druid or Warrior card fits one draft line, 36
   characters at most; what a face has no room for moves to the card's
   note. A draft or Keep line too long for its box ends in an ellipsis,

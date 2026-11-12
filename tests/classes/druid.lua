@@ -1831,6 +1831,9 @@ return {
       local berserkLong = longer(berserk, node(10).mods[1].value)
       local tranqLong = longer(tranq, node(15).mods[1].value)
       local wrath = ab(I.WRATH).power
+      -- Claw's power a rank, as the compiled set holds it.
+      local cspec = Sim.compile(c)
+      local clawRank = cspec.abilities[cspec.abilityIndex[I.CLAW]].rankBp
       local treant = pet(I.P_TREANT)
       local grasp = ab(I.GRASP_PULSE)
       local hold = ab(I.TREANT_HOLD).sel[1]
@@ -1895,6 +1898,11 @@ return {
         CARD_9881_NOTE = (trig(I.C_MAUL, 2).ability == I.CAT_SHIFT and trig(I.C_MAUL, 2).a == I.SWINGS
           and trig(I.C_MAUL, 2).effect == D.EFF_SPEND and trig(I.C_MAUL, 2).b == 0) and "Swipes count anew each Bear Form"
           or "",
+        -- The kit card's look in a Feral run: Claw, its base attack.
+        LOOK_DRUID_5176 = pct(claw.power) .. "% within " .. n(claw.range) .. " every " .. sec(claw.cd) .. " s, +"
+          .. n(trig(I.C_CAT).b) .. " point",
+        LOOK_DRUID_5176_NOTE = "Each rank +" .. pct(clawRank) .. "% Claw, "
+          .. pct(claw.power * (BP + 3 * clawRank) / BP) .. "% at IV",
         CARD_22842 = "+" .. pct(trig(I.C_FRENZIED).a) .. "% health healed per finisher",
         CARD_1238073 = pct(ab(I.PRIMAL_BITE).power) .. "% every " .. sec(ab(I.PRIMAL_BITE).cd) .. " s, +1 point",
         CARD_1223246 = "+" .. pct(mod(I.C_REND)) .. "% melee to bleeding enemies",
@@ -1961,16 +1969,17 @@ return {
       local keys = T.localeKeys()
       local wrong = {}
       for _, k in ipairs(T.sortedKeysAny(faces)) do
-        local key = (k:match("^CARD_%d+$") and k .. "_FACE") or k
+        local key = ((k:match("^CARD_%d+$") or k:match("^LOOK_DRUID_%d+$")) and k .. "_FACE") or k
         if not keys[key] or keys[key].text ~= faces[k] then wrong[#wrong + 1] = key .. " = " .. ("%q"):format(faces[k]) end
       end
       check(#wrong == 0, "faces off the data:\n" .. table.concat(wrong, "\n"))
       -- Every face and note of a Druid card is built here.
       local missing = {}
       for key, v in pairs(keys) do
-        local id, part = key:match("^CARD_(%d+)_(%u+)$")
-        if v.file == "Locales/enUS_Druid.lua" and (part == "FACE" or part == "NOTE") then
-          if not faces[part == "FACE" and "CARD_" .. id or key] then missing[#missing + 1] = key end
+        local prefix, id, part = key:match("^(%u+_?%u*)_(%d+)_(%u+)$")
+        if v.file == "Locales/enUS_Druid.lua" and (prefix == "CARD" or prefix == "LOOK_DRUID")
+          and (part == "FACE" or part == "NOTE") then
+          if not faces[part == "FACE" and prefix .. "_" .. id or key] then missing[#missing + 1] = key end
         end
       end
       table.sort(missing)
@@ -2023,6 +2032,7 @@ return {
           local id = tonumber(key:match("^CARD_(%d+)") or "")
           if id then own[id] = true end
           if id or key:match("^NODE_DRUID_%d+$") or key:match("^ABILITY_DRUID_") or key:match("^BRANCH_DRUID_")
+            or key:match("^LOOK_DRUID_")
             or key == "PLACE_DRUID" or key == "CLASS_DRUID" then
             fits(key, v.text)
           end
@@ -2037,9 +2047,14 @@ return {
           fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
         end
       end
+      -- The kit card's Rank cards read its look's name in a Feral run.
+      local look = L.LOOK_DRUID_5176
+      fits("Rank look 5176", look .. " " .. ROMAN[spec.cards[spec.cardIndex[C_WRATH]].maxRank])
+      fits("Rank look face 5176", L.RANK_FACE_FMT:format(look, ROMAN[spec.cards[spec.cardIndex[C_WRATH]].maxRank]))
       table.sort(long)
       check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
-      for _, key in ipairs({ "CARD_768_NOTE", "CARD_24858_FACE", "CARD_439745_NOTE", "CARD_8983_NOTE" }) do
+      for _, key in ipairs({ "CARD_768_NOTE", "CARD_24858_FACE", "CARD_439745_NOTE", "CARD_8983_NOTE",
+        "LOOK_DRUID_5176_FACE", "LOOK_DRUID_5176_NOTE" }) do
         check(keys[key] and keys[key].file == "Locales/enUS_Druid.lua", key .. " is checked")
       end
       check(checked >= 120, "strings checked: " .. checked)
