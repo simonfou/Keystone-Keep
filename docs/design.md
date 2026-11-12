@@ -272,7 +272,7 @@ moves to the new one.
 
 | Class | Archetype | Families | Ultimates | Placeable | Interrupt |
 | --- | --- | --- | --- | --- | --- |
-| Warrior | Melee keep. Rage from hits dealt and taken. Pulls ranged enemies in. | Arms, Fury, Protection | Bladestorm, Recklessness, Challenging Shout | Mocking Banner (taunt) | Intercept (15 s) |
+| Warrior | Melee keep. Rage from hits dealt and taken. Locks casters out on their way in. | Arms, Fury, Protection | Bladestorm, Recklessness, Challenging Shout | Mocking Banner (taunt) | Intercept (15 s) |
 | Paladin | Holy melee. One Seal changes every swing; Judgement throws it at range. | Holy, Protection, Retribution | Holy Wrath, Templar's Bulwark, Avenging Wrath | Light's Hammer (slow) | Hammer of Justice (15 s) |
 | Hunter | Damage far from the tower: longest reach, pet, hawks, traps. | Beast Mastery, Marksmanship, Survival | Bestial Wrath, Rapid Fire, Wildfire Bomb | Frost Trap (slow) | Scatter Shot (20 s) |
 | Rogue | Poison on every hit, a Stealth opener each wave, slotted finishers. | Assassination, Combat, Subtlety | Venom, Killing Spree, Shadow Dance | Distract (root and disarm) | Kick (12 s) |
@@ -285,8 +285,8 @@ moves to the new one.
 Each family has to win by killing; none is a healing or defense build.
 Class rules beyond the table:
 
-- **Warrior**: the only class that pulls the whole field (Challenging
-  Shout). Execute is an Arms card.
+- **Warrior**: the only class that silences the whole field, bosses
+  spared (Challenging Shout). Execute is an Arms card.
 - **Paladin**: the base attack is a melee Holy Strike (reach 24), and
   Judgement, at range 60 every 8 s, is its reach. Exorcism hits any enemy
   and always crits Undead and Demons.

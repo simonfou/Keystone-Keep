@@ -12,21 +12,21 @@ local SUB = World.SUB
 -- Content/Warrior.lua.
 local HEROIC, THROW, INTERCEPT, BS_PULSE = 1001, 1002, 1003, 1007
 local SHOUT_COUNTER, SHOUT_SILENCE = 1010, 1043
-local OVERPOWER, EXECUTE, CHARGE, SD_EXECUTE, BS_REND = 1013, 1014, 1016, 1017, 1019
+local OVERPOWER, EXECUTE, CHARGE, SD_EXECUTE, BS_REND, SWEEPING, SWEEP_AREA = 1013, 1014, 1016, 1017, 1019, 1020, 1045
 local WHIRLWIND, LEAP_STRIKE, RAGING_BLOW, CLEAVE_HIT = 1021, 1027, 1028, 1041
 local REVENGE, THUNDER_CLAP, TAUNT, SHIELD_BLOCK, SHIELD_BASH, LAST_STAND = 1031, 1033, 1035, 1037, 1038, 1039
 local REND, MORTAL, SPEARING, BLOODTHIRST, HEROIC_THROW, OFFHAND = 1011, 1012, 1015, 1022, 1024, 1025
 local PIERCING_HOWL, SHIELD_SLAM, CHARGE_V, BASH_HIT, BANNER, BANNER_TAUNT = 1029, 1032, 1036, 1044, 1004, 1005
 local SUNDER = 1404
 local BS_BUFF, RECK_BUFF, SHOUT_BUFF, ENRAGE_BUFF, FLURRY_BUFF, DW_BUFF = 1451, 1452, 1453, 1454, 1455, 1456
-local BLOCK_BUFF, UNCHAINED_BUFF = 1460, 1461
+local SWEEP_BUFF, BLOCK_BUFF, UNCHAINED_BUFF = 1457, 1460, 1461
 local RAGE, W_BANNER, W_BATTLE, W_BERSERKER, W_DEFENSIVE = 1501, 1601, 1602, 1603, 1604
 local K_BANNER = 1802
 -- Class-local tags: the spinning attacks, Thunder Clap, the stances'
 -- favours, the ultimates' and Battle Stance's cheaper strikes.
 local SWEEP, CLAP = 8192, 32768
 local BATTLE_T, BERSERK_T, DEFENSE_T = 65536, 131072, 262144
-local BLADESTORM, RECKLESS, SHOUT, BATTLE_COST = 524288, 1048576, 2097152, 4194304
+local BLADESTORM, RECKLESS, SHOUT, BATTLE_COST, SWEEPING_T = 524288, 1048576, 2097152, 4194304, 8388608
 -- Tree nodes as header bits.
 local function nodes(...)
   local n = 0
@@ -34,10 +34,10 @@ local function nodes(...)
   return n
 end
 -- Roster enemies, by index: a forager (melee, a hit every 8 s), a healer
--- that casts only on someone hurt, a banshee (a bolt from 50), a
--- spear-throwing hunter (a bolt from 58) and Rattlegore, an elite with
--- no cast that hits every 2 s.
-local SWARMER, HEALER, CASTER, HUNTER, ELITE = 1, 4, 9, 3, 13
+-- that casts only on someone hurt (from 58), a banshee (a bolt from 50),
+-- a spear-throwing hunter (a bolt from 58), Rattlegore, an elite with no
+-- cast that hits every 2 s, and Aku'mai, an end boss.
+local SWARMER, HEALER, CASTER, HUNTER, ELITE, BOSS = 1, 4, 9, 3, 13, 17
 -- The class's leaps: MELEE strikes that take the warrior to a target
 -- out of reach.
 local LEAPS = { [INTERCEPT] = true, [CHARGE] = true, [CHARGE_V] = true, [LEAP_STRIKE] = true }
@@ -150,15 +150,19 @@ local tests = {
     local U = 10000
     local function ab(id) return row("abilities", id) end
     local tower = ns.Content.sets.WARRIOR.tower
-    eq(tower.hp, 3000, "tower health")
+    eq(tower.hp, 2100, "tower health")
     eq(tower.armor, 70, "tower Armor")
     eq(tower.gcd, 20, "one lane ability a second")
+    eq(#tower.mods, 1, "one tower modifier")
+    eq(tower.mods[1].stat, D.M_DODGE, "the tower dodges")
+    eq(tower.mods[1].value, 500, "5% of melee hits")
     -- Heroic Strike 78: 100% every 1.2 s, else a 40% Throw.
     eq(ab(HEROIC).power, U, "Heroic Strike 100%")
     eq(ab(HEROIC).cd, 24, "every 1.2 s")
     eq(ab(HEROIC).range, 16, "at reach 16")
     eq(ab(THROW).power, 4000, "Throw 40%")
     eq(ab(THROW).tags, 0, "the Throw is no melee hit and no swing")
+    eq(ab(THROW).range, 60, "the Throw within 60")
     -- Battle Stance 2457: +5% crit, -5 Rage for Overpower and Execute;
     -- each stance: +20% damage and speed for its own abilities.
     local function ward(id)
@@ -186,10 +190,13 @@ local tests = {
     eq(ab(INTERCEPT).power, 5000, "Intercept 50%")
     eq(ab(INTERCEPT).stunTicks, 60, "a 3 s stun")
     eq(ab(INTERCEPT).cd, 300, "every 15 s")
+    eq(ab(INTERCEPT).range, 60, "at a cast within 60")
     eq(math.floor(300 * 10000 / (10000 + row("cards", 20504).mods[1].value)), 200, "Improved Intercept -5 s")
     eq(ab(LEAP_STRIKE).power, 5000, "the leap 50%")
     eq(ab(LEAP_STRIKE).stunTicks, 60, "a 3 s stun")
     eq(ab(LEAP_STRIKE).cd, 200, "every 10 s")
+    eq(ab(LEAP_STRIKE).range, 60, "the leap within 60")
+    eq(ab(LEAP_STRIKE).minRange, 20, "at a caster 20 or more out")
     -- Mocking Banner: 20% of the tower's health, all its Armor, taunts
     -- within 30 for 10 s, stands 10 s, every 60 s.
     eq(ward(W_BANNER).hpBp, 2000, "the banner's 20% health")
@@ -221,14 +228,11 @@ local tests = {
     eq(ab(SPEARING).range, 60, "at range 60")
     eq(ab(SPEARING).eliteBp, 20000, "x3 on elites")
     eq(ab(SPEARING).sel[1].filter, D.F_ELITE, "elites first")
+    eq(ab(SPEARING).sel[2].param, D.MARK_WALKING, "then an enemy walking in")
     -- Charge 11578: +15 Rage, 1 s stun, under 20 Rage.
     eq(ab(CHARGE).stunTicks, 20, "a 1 s stun")
     eq(ab(CHARGE).below, 20, "under 20 Rage")
     eq(row("cards", 11578).triggers[1].b, 15, "+15 Rage")
-    -- Sweeping Strikes 12292: 5 hits, every 10 s, one more enemy within 16.
-    eq(row("buffs", 1457).charges, 5, "Sweeping 5 hits")
-    eq(ab(1020).cd, 200, "every 10 s")
-    eq(row("cards", 12292).triggers[1].b, 16, "one more enemy within 16")
     -- Impale 16493 +20% crit damage. Anger Management 12296 +1 Rage a 3 s.
     eq(row("cards", 16493).mods[1].value, 2000, "Impale +20%")
     eq(ab(1040).cd, 60, "Anger Management every 3 s")
@@ -244,11 +248,11 @@ local tests = {
     -- Victory Rush 402927: 150% and a 2% heal.
     eq(ab(1018).power, 15000, "Victory Rush 150%")
     eq(row("cards", 402927).triggers[2].a, 200, "a 2% heal")
-    -- Whirlwind 1680: 100% to 16 within 20, every 6 s, 25 Rage.
+    -- Whirlwind 1680: 100% to 24 within 20, every 3 s, 25 Rage.
     eq(ab(WHIRLWIND).power, U, "Whirlwind 100%")
-    eq(ab(WHIRLWIND).cap, 16, "16 foes")
+    eq(ab(WHIRLWIND).cap, 24, "24 foes")
     eq(ab(WHIRLWIND).radius, 20, "within 20")
-    eq(ab(WHIRLWIND).cd, 120, "every 6 s")
+    eq(ab(WHIRLWIND).cd, 60, "every 3 s")
     eq(ab(WHIRLWIND).cost, 25, "25 Rage")
     -- Bloodthirst 23894: 150% every 6 s, 20 Rage.
     eq(ab(1022).power, 15000, "Bloodthirst 150%")
@@ -262,6 +266,8 @@ local tests = {
     eq(ab(HEROIC_THROW).cd, 120, "every 6 s")
     eq(ab(HEROIC_THROW).sel[1].param, D.MARK_CASTER, "casters first")
     eq(ab(HEROIC_THROW).sel[1].filter, D.F_MARK, "casters first")
+    eq(ab(HEROIC_THROW).range, 60, "within 60")
+    eq(ab(HEROIC_THROW).minRange, 16, "out of reach")
     -- Cleave 20569: 100% to a second enemy on each swing.
     eq(ab(CLEAVE_HIT).power, U, "Cleave 100%")
     eq(row("cards", 20569).triggers[1].effect, D.EFF_CLEAVE, "the swing's cleave")
@@ -292,9 +298,13 @@ local tests = {
     eq(row("buffs", 1458).mods[1].value, 1000, "Gore Drinker +10%")
     eq(row("buffs", 1458).charges, 3, "3 hits")
     eq(row("cards", 1323967).triggers[3].a, 40, "a 0.4% heal")
-    -- Revenge 6572: +15% block, 120% to 3.
+    -- Revenge 6572: +15% block, 120% to 3, and Thunder Clap.
     eq(ab(REVENGE).power, 12000, "Revenge 120%")
     eq(ab(REVENGE).cap, 2, "the attacker and 2 more")
+    eq(ab(REVENGE).splash, 16, "within 16 of the attacker")
+    eq(ab(REVENGE).splashBp, U, "at full power")
+    eq(ab(REVENGE).range, 20, "at an attacker within 20")
+    eq(row("cards", 6572).abilities[2], THUNDER_CLAP, "Thunder Clap with the starter")
     eq(row("cards", 6572).mods[1].value, 1500, "+15% block")
     -- Shield Slam 23925: 200% plus half the base Armor, 20 Rage.
     eq(ab(1032).power, 20000 + math.floor(30 * U / 72 + 0.5), "Shield Slam 200% + 30")
@@ -304,6 +314,14 @@ local tests = {
     eq(ab(THUNDER_CLAP).radius, 20, "within 20")
     eq(ab(THUNDER_CLAP).atkSlowBp, 2000, "20% slower")
     eq(ab(THUNDER_CLAP).atkSlowTicks, 200, "10 s")
+    eq(ab(THUNDER_CLAP).cd, 120, "every 6 s")
+    eq(ab(THUNDER_CLAP).cost, 15, "15 Rage")
+    -- Its talent 11581: +30% Thunder Clap damage per pick, two picks.
+    eq(row("cards", 11581).kind, D.CARD_TALENT, "Thunder Clap's talent")
+    eq(row("cards", 11581).mods[1].stat, D.M_DAMAGE, "damage")
+    eq(row("cards", 11581).mods[1].tag, CLAP, "Thunder Clap's")
+    eq(row("cards", 11581).mods[1].value, 3000, "+30%")
+    eq(row("cards", 11581).maxPicks, 2, "two picks")
     -- Concussion Blow 12809: 150% and a 5 s stun.
     eq(ab(1034).power, 15000, "Concussion Blow 150%")
     eq(ab(1034).stunTicks, 100, "5 s stun")
@@ -311,11 +329,15 @@ local tests = {
     eq(row("buffs", BLOCK_BUFF).charges, 1, "1 sure block")
     eq(ab(SHIELD_BLOCK).cd, 100, "every 5 s")
     eq(ab(SHIELD_BLOCK).cost, 10, "10 Rage")
+    eq(ab(SHIELD_BLOCK).crowdRadius, 20, "once an enemy is within 20")
     -- Taunt 355: a caster locked out for 3 s, every 8 s. Shield Bash
     -- 1672: a 50% bash, 3 s lockout, 12 s.
     eq(ab(TAUNT).cd, 160, "Taunt every 8 s")
     eq(ab(TAUNT).lockTicks, 60, "a 3 s lockout")
+    eq(ab(TAUNT).sel[1].param, D.MARK_CASTING, "one mid-cast first")
     eq(ab(TAUNT).sel[2].param, D.MARK_CASTER, "on a caster")
+    eq(ab(TAUNT).range, 60, "within 60")
+    eq(ab(TAUNT).power, 0, "no damage")
     eq(ab(SHIELD_BASH).lockTicks, 60, "Shield Bash 3 s lockout")
     eq(ab(SHIELD_BASH).cd, 240, "every 12 s")
     eq(ab(SHIELD_BASH).orElse, BASH_HIT, "else a bash")
@@ -361,10 +383,53 @@ local tests = {
     eq(row("buffs", SHOUT_BUFF).duration, 200, "Challenging Shout 10 s")
     eq(ab(SHOUT_SILENCE).lockTicks, 200, "silenced 10 s")
     eq(ab(SHOUT_SILENCE).act, D.ACT_FIELD, "the whole field")
+    eq(ab(SHOUT_SILENCE).needBuff, SHOUT_BUFF, "as Challenging Shout starts")
+    eq(ab(SHOUT_SILENCE).tags, D.TAG_ULT, "an ultimate's, so the bosses are spared")
     eq(ab(SHOUT_COUNTER).power, 12000, "100% of Revenge")
     eq(math.floor(200 * (10000 + node(15).mods[1].value) / 10000), 300, "Rallying Shout 15 s")
     eq(node(15).mods[1].tag, SHOUT, "on Challenging Shout")
     eq(node(11).triggers[1].c + node(15).triggers[1].c, 15000, "counter-strikes at 150%")
+  end },
+
+  { "the reaches, the leaps' bounds and Sweeping Strikes are the data's", function()
+    local U = 10000
+    local function ab(id) return row("abilities", id) end
+    -- The design's reach of 16 for the single-target melee strikes.
+    for _, id in ipairs({ HEROIC, REND, MORTAL, OVERPOWER, EXECUTE, SD_EXECUTE, 1018, BLOODTHIRST, OFFHAND,
+      RAGING_BLOW, CLEAVE_HIT, SHIELD_SLAM, 1034, BASH_HIT }) do
+      eq(ab(id).range, 16, id .. " at reach 16")
+    end
+    for _, id in ipairs({ CHARGE, CHARGE_V }) do
+      eq(ab(id).range, 60, id .. " within 60")
+      eq(ab(id).minRange, 20, id .. " at an enemy 20 or more out")
+    end
+    -- Sweeping Strikes, with Rend 772: 10 hits, every 9 s once two
+    -- enemies are within 20; each sweeps 100% to up to 7 within 20 of the
+    -- tower, when another enemy stands within 16 of the hit's target.
+    -- Its talent 12292: one more enemy swept per pick, two picks.
+    eq(row("buffs", SWEEP_BUFF).charges, 10, "Sweeping 10 hits")
+    eq(row("buffs", SWEEP_BUFF).consumeTag, D.TAG_MELEE, "melee hits spend them")
+    eq(ab(SWEEPING).cd, 180, "every 9 s")
+    eq(ab(SWEEPING).crowdRadius, 20, "once enemies are within 20")
+    eq(ab(SWEEPING).minTargets, 2, "two of them")
+    eq(ab(SWEEPING).cost, 10, "10 Rage")
+    eq(ab(SWEEP_AREA).power, U, "a sweep 100%")
+    eq(ab(SWEEP_AREA).cap, 7, "to 7 foes")
+    eq(ab(SWEEP_AREA).radius, 20, "within 20 of the tower")
+    eq(ab(SWEEP_AREA).rankOf, HEROIC, "at Heroic Strike's rank")
+    local sweep = row("cards", 772).triggers[1]
+    eq(sweep.effect, D.EFF_CLEAVE, "a cleave of the hit: no charge, no Rage")
+    eq(sweep.a, SWEEP_AREA, "that sweeps")
+    eq(sweep.b, 16, "with another enemy within 16 of the target")
+    eq(sweep.buff, SWEEP_BUFF, "while Sweeping Strikes holds")
+    eq(sweep.tag, D.TAG_MELEE, "on melee hits")
+    eq(sweep.icd, 1, "once a tick")
+    eq(sweep.c, 10000, "at the sweep's full power")
+    eq(row("cards", 12292).kind, D.CARD_TALENT, "Sweeping Strikes' talent")
+    eq(row("cards", 12292).mods[1].stat, D.M_CAP, "+1 foe swept")
+    eq(row("cards", 12292).mods[1].value, 1, "+1")
+    eq(row("cards", 12292).mods[1].tag, SWEEPING_T, "on the sweep alone")
+    eq(row("cards", 12292).maxPicks, 2, "two picks")
   end },
 
   { "each stance's favour reaches exactly its own abilities", function()
@@ -599,7 +664,7 @@ local tests = {
   end },
 
   { "Cleave hits the nearest other enemy within 16 of the swing's target, for no Rage", function()
-    local w = run(6572)
+    local w = run(1680)
     own(w, 20569)
     park(w, SWARMER, 14)
     -- 17 apart: too far for the cleave.
@@ -607,7 +672,7 @@ local tests = {
     local n = watch(w, 100)
     check((n[HEROIC] or 0) >= 4, "swings")
     eq(n[CLEAVE_HIT], nil, "no Cleave with no enemy within 16")
-    w = run(6572)
+    w = run(1680)
     own(w, 20569)
     park(w, SWARMER, 14)
     local near = w.ent.id[park(w, SWARMER, 29)]
@@ -617,7 +682,7 @@ local tests = {
     eq(n.on[near], n[CLEAVE_HIT], "at that enemy")
     eq(rage(w), 4 * n[HEROIC], "and no Rage spent")
     -- A swing that kills its target still cleaves.
-    w = run(6572)
+    w = run(1680)
     own(w, 20569)
     local s = park(w, SWARMER, 14)
     w.ent.hp[s] = 1
@@ -856,9 +921,10 @@ local tests = {
     eq(n[TAUNT], 3, "a Taunt every 8 s")
     eq(n.on[w.ent.id[s]], 3, "each at the healer, not the nearer forager")
     check(w.ent.lockUntil[s] >= w.tick + 1, "locked out")
+    -- A banshee casting at 50, where its bolt starts on the approach.
     w = run(6572)
     own(w, 355)
-    s = park(w, CASTER, 40)
+    s = park(w, CASTER, 50)
     local id = w.ent.id[s]
     local tr = Sim.Trigger.rowOf(w, w.spec.abilityIndex[TAUNT])
     local ir = Sim.Trigger.rowOf(w, w.spec.abilityIndex[INTERCEPT])
@@ -868,7 +934,8 @@ local tests = {
       Sim.step(w)
       Sim.drainEvents(w, function() end)
     end
-    check(w.ent.castEnd[s] > w.tick + 1, "the banshee casts")
+    check(w.ent.castEnd[s] > w.tick + 1, "the banshee casts at 50")
+    local hp = w.ent.hp[s]
     w.abl.acc[tr] = 0
     local stopped, at = false, w.tick
     for _ = 1, 3 do
@@ -879,6 +946,7 @@ local tests = {
       end)
     end
     check(stopped, "the Taunt stops the cast and locks it out for 3 s")
+    eq(w.ent.hp[s], hp, "and deals no damage")
   end },
 
   { "Shield Bash stops a cast at the ring and locks out that cast", function()
@@ -919,16 +987,22 @@ local tests = {
     eq(n[LAST_STAND], nil, "once a wave")
   end },
 
-  { "Challenging Shout silences every enemy on the field for 10 s and answers melee hits", function()
+  { "Challenging Shout silences every enemy but the bosses for 10 s, only once cast, and answers melee hits", function()
     local w = run(6572, { nodes = nodes(11), ult = 11 })
     local a = park(w, HUNTER, 90)
     local c = park(w, CASTER, 44, 64)
     local m = park(w, ELITE, 13, 128)
+    local boss = park(w, BOSS, 50, 192)
+    -- Enemies on the field before the shout: nothing is silenced.
+    local n = watch(w, 60)
+    eq(n[SHOUT_SILENCE], nil, "no shout before the ultimate")
+    for _, s in ipairs({ a, c, m }) do check(w.ent.lockUntil[s] <= w.tick + 1, "not silenced yet") end
     Sim.queueInput(w, "ult")
-    local n = watch(w, 100)
+    n = watch(w, 100)
     eq(n[SHOUT_SILENCE], 1, "one shout")
     eq(n.pull, nil, "no pull")
     for _, s in ipairs({ a, c, m }) do check(w.ent.lockUntil[s] > w.tick + 50, "silenced for 10 s, far or near") end
+    check(w.ent.lockUntil[boss] <= w.tick, "the boss spared")
     check((n[SHOUT_COUNTER] or 0) >= 1, "a counter-strike on a melee hit")
   end },
 
@@ -1039,20 +1113,221 @@ local tests = {
     end
   end },
 
-  { "an always-Skip run loses, and Fury and Protection each win runs a greedy draft of Rend does not", function()
+  { "an Arms run sweeps the ring and a Protection run claps it before any pick past the starter", function()
+    -- A run on the roster: the starter draft, then wave 1 up to the draft
+    -- that ends it.
+    for _, c in ipairs({ { 772, SWEEP_AREA }, { 6572, THUNDER_CLAP } }) do
+      local w = Sim.newRun({ seed = 1000 + 7919, keystone = 1, class = "WARRIOR" })
+      eq(w.draft.open, 1, c[1] .. ": the starter draft")
+      local pick
+      for i = 1, w.draft.offerN do
+        if w.spec.cards[w.draft.card[i]].id == c[1] then pick = i end
+      end
+      Sim.queueInput(w, "pick", pick)
+      Sim.step(w)
+      eq(w.draft.open, 0, c[1] .. ": picked")
+      local fired = 0
+      while w.draft.open == 0 and w.status == "running" and w.wave <= 1 do
+        Sim.step(w)
+        Sim.drainEvents(w, function(kind, a, b) if kind == "area" and b == c[2] then fired = fired + 1 end end)
+      end
+      eq(w.wave, 1, c[1] .. ": wave 1, before its draft")
+      check(fired >= 2, c[1] .. ": " .. c[2] .. " clears the ring in wave 1 (" .. fired .. ")")
+    end
+  end },
+
+  { "Sweeping Strikes: a melee hit with another enemy beside its target sweeps 7 at the ring, for no charge", function()
+    local function ring(w, n)
+      local out = {}
+      for k = 1, n do out[k] = park(w, SWARMER, 10 + k % 3, k * 20) end
+      return out
+    end
+    -- One enemy alone: the buff never starts (two within 20), nothing
+    -- sweeps.
+    local w = run(772)
+    park(w, SWARMER, 12)
+    local n = watch(w, 400, nil, 50)
+    eq(n["buff" .. SWEEP_BUFF], nil, "no Sweeping Strikes with one enemy")
+    eq(n[SWEEP_AREA], nil, "no sweep")
+    -- Twelve at the ring: each sweep hits 7 of them, beside the hit's own
+    -- target.
+    w = run(772)
+    local foes = ring(w, 12)
+    local swept, sweeps = {}, 0
+    for _ = 1, 200 do
+      setRage(w, 50)
+      local before = {}
+      for k, s in ipairs(foes) do before[k] = w.ent.hp[s] end
+      Sim.step(w)
+      local sweep = false
+      Sim.drainEvents(w, function(kind, a, b) if kind == "area" and b == SWEEP_AREA then sweep = true end end)
+      if sweep then
+        sweeps = sweeps + 1
+        local hurt = 0
+        for k, s in ipairs(foes) do if w.ent.hp[s] < before[k] then hurt = hurt + 1 end end
+        swept[#swept + 1] = hurt
+      end
+    end
+    check(sweeps >= 6, "sweeps on the hits (" .. sweeps .. ")")
+    for _, h in ipairs(swept) do check(h >= 7 and h <= 8, "7 swept, beside the hit's target (" .. h .. ")") end
+    -- Ten charges, which the sweeps do not spend: twelve swings, one a
+    -- tick, sweep ten times (no Rage, so Rend stays out).
+    w = run(772)
+    ring(w, 12)
+    Buff.apply(w, w.spec.buffIndex[SWEEP_BUFF])
+    local r = Sim.Trigger.rowOf(w, w.spec.abilityIndex[SWEEPING])
+    local hr = Sim.Trigger.rowOf(w, w.spec.abilityIndex[HEROIC])
+    local k = 0
+    for _ = 1, 12 do
+      w.abl.acc[r], w.abl.acc[hr] = 100000000, 100000000
+      setRage(w, 0)
+      check(Sim.Abil.fire(w, hr), "a swing")
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, b) if kind == "area" and b == SWEEP_AREA then k = k + 1 end end)
+    end
+    eq(k, 10, "ten sweeps a buff")
+    -- Its talent: one more swept per pick, on the sweep alone.
+    w = run(772)
+    check(offered(cands(w), 12292), "the talent on offer with Sweeping Strikes")
+    own(w, 12292)
+    eq(Mods.sum(w, D.M_CAP, D.TAG_MELEE + SWEEPING_T, D.PHYSICAL), 1, "+1 to the sweep's cap")
+    eq(Mods.sum(w, D.M_CAP, D.TAG_MELEE + SWEEP, D.PHYSICAL), 0, "none to Whirlwind's")
+    check(not offered(cands(run(1680)), 12292), "the talent only with Sweeping Strikes")
+  end },
+
+  { "Thunder Clap comes with Revenge; its talent raises its damage and needs it", function()
+    local w = run(6572)
+    check(T.ownedRow(w, THUNDER_CLAP, w.towerSlot) > 0, "Thunder Clap from the starter")
+    park(w, SWARMER, 14)
+    park(w, SWARMER, 18, 128)
+    local n = watch(w, 260, nil, 50)
+    check((n[THUNDER_CLAP] or 0) >= 2, "it claps every 6 s (" .. tostring(n[THUNDER_CLAP]) .. ")")
+    check(offered(cands(w), 11581), "its talent on offer")
+    check(offered(cands(w), 12287), "Improved Thunder Clap on offer with Revenge alone")
+    own(w, 11581)
+    eq(Mods.sum(w, D.M_DAMAGE, D.TAG_MELEE + CLAP, D.PHYSICAL) - Mods.sum(w, D.M_DAMAGE, D.TAG_MELEE, D.PHYSICAL), 3000,
+      "+30% Thunder Clap damage")
+    check(not offered(cands(run(772)), 11581), "the talent only with Thunder Clap")
+    check(not offered(cands(run(772)), 12287), "nor Improved Thunder Clap")
+  end },
+
+  { "Intercept stops a cast started on the approach, out to 58", function()
+    local w = run()
+    local s = park(w, HUNTER, 58)
+    local id = w.ent.id[s]
+    local ir = Sim.Trigger.rowOf(w, w.spec.abilityIndex[INTERCEPT])
+    while w.ent.castEnd[s] <= w.tick + 1 and w.tick < 400 do
+      w.abl.acc[ir] = 100000000
+      Sim.step(w)
+      Sim.drainEvents(w, function() end)
+    end
+    check(w.ent.castEnd[s] > w.tick + 1, "the hunter casts at 58")
+    w.abl.acc[ir] = 0
+    local stopped = false
+    for _ = 1, 3 do
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a, b, x, y, v)
+        if kind == "interrupt" and b == id and v == INTERCEPT then stopped = true end
+      end)
+    end
+    check(stopped, "Intercept stops it")
+  end },
+
+  { "the leaps and Heroic Throw pass over a caster at the ring and a stunned one", function()
+    local function go(starter, card, header, id, stun)
+      local w = run(starter, header)
+      own(w, card)
+      local near = w.ent.id[park(w, HEALER, 12)]
+      local held = park(w, CASTER, 45, 64)
+      if stun then w.ent.stunUntil[held] = 100000 end
+      local far = w.ent.id[park(w, CASTER, 55, 128)]
+      return watch(w, 60, id, 0), near, w.ent.id[held], far
+    end
+    for _, c in ipairs({ { 772, 11578, nil, CHARGE }, { 6572, 1310317, { nodes = nodes(11, 12, 13) }, CHARGE_V },
+      { 1680, 20504, nil, LEAP_STRIKE } }) do
+      local n, near, held, far = go(c[1], c[2], c[3], c[4], true)
+      check((n[c[4]] or 0) >= 1, c[4] .. " fires")
+      eq(n.on[near], nil, c[4] .. ": not at the caster at the ring")
+      eq(n.on[held], nil, c[4] .. ": not at a stunned caster")
+      eq(n.on[far], n[c[4]], c[4] .. ": at the caster walking in")
+    end
+    local n, near, held = go(1680, 57755, nil, HEROIC_THROW, false)
+    check((n[HEROIC_THROW] or 0) >= 1, "Heroic Throw fires")
+    eq(n.on[near], nil, "Heroic Throw: not at the caster in reach")
+    eq(n.on[held], n[HEROIC_THROW], "Heroic Throw: at the nearest caster out of reach")
+    -- Out to 60: a caster at 58 behind a forager at 30.
+    local w = run(1680)
+    own(w, 57755)
+    park(w, SWARMER, 30)
+    local far = w.ent.id[park(w, HUNTER, 58, 64)]
+    n = watch(w, 60, HEROIC_THROW)
+    check((n[HEROIC_THROW] or 0) >= 1 and n.on[far] == n[HEROIC_THROW], "Heroic Throw at the caster at 58")
+  end },
+
+  { "Vanguard Charge takes a caster first, else an enemy walking in, never one standing", function()
+    local function vanguard()
+      local w = run(6572, { nodes = nodes(11, 12, 13) })
+      own(w, 1310317)
+      return w
+    end
+    local w = vanguard()
+    park(w, SWARMER, 10)
+    local walker = park(w, SWARMER, 45, 128)
+    w.ent.speed[walker] = 1
+    local caster = w.ent.id[park(w, HEALER, 55, 64)]
+    local n = watch(w, 60, CHARGE_V, 0)
+    eq(n[CHARGE_V], 1, "one Vanguard Charge")
+    eq(n.on[caster], 1, "at the healer, farther than the walker")
+    w = vanguard()
+    walker = park(w, SWARMER, 45, 128)
+    w.ent.speed[walker] = 1
+    local still = w.ent.id[park(w, SWARMER, 30, 64)]
+    n = watch(w, 60, CHARGE_V, 0)
+    eq(n.on[w.ent.id[walker]], 1, "with no caster, at the walker")
+    eq(n.on[still], nil, "not at the nearer forager standing still")
+  end },
+
+  { "Spearing Strike takes an elite, then an enemy walking in over a nearer one standing", function()
+    local w = run(772)
+    own(w, 1310222)
+    local still = w.ent.id[park(w, SWARMER, 30)]
+    local walker = park(w, SWARMER, 50, 128)
+    w.ent.speed[walker] = 1
+    local n = watch(w, 200, SPEARING, 50)
+    check((n[SPEARING] or 0) >= 1, "Spearing Strike fires")
+    eq(n.on[w.ent.id[walker]], n[SPEARING], "at the walker")
+    eq(n.on[still], nil, "not at the nearer forager standing still")
+    w = run(772)
+    own(w, 1310222)
+    park(w, SWARMER, 30)
+    local elite = w.ent.id[park(w, ELITE, 55, 64)]
+    n = watch(w, 200, SPEARING, 50)
+    check((n[SPEARING] or 0) >= 1, "Spearing Strike fires at the elite")
+    eq(n.on[elite], n[SPEARING], "an elite first")
+  end },
+
+  -- The skip gate on the class's rates: each family picker and the greedy
+  -- one win 45-62% of runs over long windows, so the thresholds sit about
+  -- two standard deviations under them.
+  { "an always-Skip run loses; the greedy and every family picker win their share", function()
     for i = 1, 8 do
       local seed = 1000 + 7919 * i
       eq(T.Balance.play(Sim, "WARRIOR", "skip", 1, seed).status, "lost", "Skip, seed " .. seed)
     end
-    for f, name in ipairs({ "fury", "protection" }) do
-      local wins = 0
-      for i = 1, 12 do
-        if T.Balance.play(Sim, "WARRIOR", "family" .. (f + 1), 1, 1000 + 7919 * i).status == "won" then
-          wins = wins + 1
-        end
+    local function wins(picker, n)
+      local k = 0
+      for i = 1, n do
+        if T.Balance.play(Sim, "WARRIOR", picker, 1, 1000 + 7919 * i).status == "won" then k = k + 1 end
       end
-      io.write(("     %s wins %d of 12\n"):format(name, wins))
-      check(wins >= 4, name .. " wins " .. wins .. " of 12, under 4")
+      return k
+    end
+    local g = wins("greedy", 24)
+    io.write(("     greedy wins %d of 24\n"):format(g))
+    check(g >= 8, "greedy wins " .. g .. " of 24, under 8")
+    for f, name in ipairs({ "arms", "fury", "protection" }) do
+      local k = wins("family" .. f, 12)
+      io.write(("     %s wins %d of 12\n"):format(name, k))
+      check(k >= 3, name .. " wins " .. k .. " of 12, under 3")
     end
   end },
 }
@@ -1086,15 +1361,21 @@ return {
     untouched = {
       ["buff:" .. UNCHAINED_BUFF] = "Unchained Fury's buff comes from node 10, which no tough run owns",
     },
-    -- Revenge and Improved Revenge answer hits on the tower: retaliation.
-    support = { 6572, 12797 },
+    -- Improved Revenge raises the counter-strikes on hits taken:
+    -- retaliation. Revenge itself stays in the build: its starter card
+    -- carries Thunder Clap.
+    support = { 12797 },
     families = { "arms", "fury", "protection" },
-    noSkipGate = "the greedy picker drafts Rend, the first starter, and plays Arms, which has no attack "
-      .. "that clears the ring; the class's own test holds the Skip runs and the Fury and Protection wins",
-    -- All three families fight at the ring. Whirlwind clears up to 16
-    -- around the tower every 6 s, so Fury holds fewer alive than the
-    -- melee role's mean of 25.
-    feel = { [1] = "melee", [2] = { role = "melee", aliveMean = 20 }, [3] = "melee" },
+    noSkipGate = "the greedy picker wins about 55% of its runs, under the gate's 16 of 24; the class's own "
+      .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
+    -- All three families fight at the ring. Each clears it every 3 to 9 s
+    -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
+    -- to 24 enemies on average, under the melee role's mean of 25.
+    feel = {
+      [1] = { role = "melee", aliveMean = 18 },
+      [2] = { role = "melee", aliveMean = 18 },
+      [3] = { role = "melee", aliveMean = 18 },
+    },
   },
   tests = tests,
 }

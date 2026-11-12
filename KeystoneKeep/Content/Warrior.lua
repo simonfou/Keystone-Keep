@@ -21,12 +21,12 @@ local MELEE, ULT, SWING, PLACE = D.TAG_MELEE, D.TAG_ULT, D.TAG_SWING, D.TAG_PLAC
 -- Class-local tags, from Defs.TAG_LOCAL: Intercept's cooldown, the
 -- spinning attacks, Revenge's hits, Thunder Clap, one per stance for the
 -- abilities it favours, one per ultimate for the nodes that raise it (on
--- its buff, and on the Bladestorm pulse), and Battle Stance's cheaper
--- strikes (Overpower and Execute).
+-- its buff, and on the Bladestorm pulse), Battle Stance's cheaper
+-- strikes (Overpower and Execute) and Sweeping Strikes' sweep.
 local LEAP, SWEEP, REVENGE_T, CLAP = 4096, 8192, 16384, 32768
 local BATTLE_T, BERSERK_T, DEFENSE_T = 65536, 131072, 262144
 local BLADESTORM, RECKLESS, SHOUT = 524288, 1048576, 2097152
-local BATTLE_COST = 4194304
+local BATTLE_COST, SWEEPING_T = 4194304, 8388608
 -- Class-local mark: Rended.
 local MARK_REND = 1
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
@@ -40,15 +40,13 @@ local CASTER_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CAS
 -- An enemy on its way in, and one that a stun would take on.
 local WALKING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING }
 local WALKING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING, hold = 1 }
--- A melee enemy, for the gates that wait for one at the ring.
-local AT_RING = { filter = D.F_MARK, param = D.MARK_MELEE }
 
 -- Abilities: the kit and the ultimates' parts.
 local HEROIC, THROW, INTERCEPT, BANNER, BANNER_TAUNT = 1001, 1002, 1003, 1004, 1005
 local ULT_BS, BS_PULSE, ULT_RECK, ULT_SHOUT, SHOUT_COUNTER, SHOUT_SILENCE = 1006, 1007, 1008, 1009, 1010, 1043
 -- Arms.
 local REND, MORTAL, OVERPOWER, EXECUTE, SPEARING, CHARGE = 1011, 1012, 1013, 1014, 1015, 1016
-local SD_EXECUTE, VICTORY, BS_REND, SWEEPING, ANGER = 1017, 1018, 1019, 1020, 1040
+local SD_EXECUTE, VICTORY, BS_REND, SWEEPING, ANGER, SWEEP_AREA = 1017, 1018, 1019, 1020, 1040, 1045
 -- Fury.
 local WHIRLWIND, BLOODTHIRST, DEATH_WISH, HEROIC_THROW, OFFHAND, OFFHAND_WW = 1021, 1022, 1023, 1024, 1025, 1026
 local LEAP_STRIKE, RAGING_BLOW, PIERCING_HOWL, CLEAVE_HIT, BERSERKER_RAGE = 1027, 1028, 1029, 1041, 1042
@@ -92,7 +90,7 @@ Content.warrior = {
     -- sized to stand in the swarm at the ring, where every body that
     -- reaches the tower costs at least 1 health a hit; 5% dodge, as every
     -- character has.
-    hp = 3000, armor = 70,
+    hp = 2100, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first, with its Throw for the approach.
     abilities = { HEROIC, THROW, INTERCEPT },
@@ -135,7 +133,8 @@ Content.warrior = {
     { id = ULT_RECK, act = D.ACT_BUFF, cd = 1, school = D.PHYSICAL, tags = ULT, buff = RECK_BUFF },
     { id = ULT_SHOUT, act = D.ACT_BUFF, cd = 1, school = D.PHYSICAL, tags = ULT, buff = SHOUT_BUFF },
     -- Challenging Shout's shout, once as its buff starts: every enemy on
-    -- the field turns on the tower and casts nothing for 10 s.
+    -- the field but the bosses has its cast stopped and casts nothing for
+    -- 10 s (the ultimate's boss rule spares them).
     { id = SHOUT_SILENCE, act = D.ACT_FIELD, cd = 100000, school = D.PHYSICAL, tags = ULT, power = 0,
       lockTicks = 200, needBuff = SHOUT_BUFF },
     { id = SHOUT_COUNTER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
@@ -165,9 +164,14 @@ Content.warrior = {
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
       sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
-    -- Sweeping Strikes: off the lane, once two enemies stand within 20.
-    { id = SWEEPING, act = D.ACT_BUFF, cd = 200, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
+    -- Sweeping Strikes: off the lane, every 9 s once two enemies stand
+    -- within 20. While its buff holds charges, each melee hit with
+    -- another enemy within 16 of its target sweeps the ring: 100% to up
+    -- to 7 enemies within 20 of the tower, at Heroic Strike's rank.
+    { id = SWEEPING, act = D.ACT_BUFF, cd = 180, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
       crowdRadius = 20, minTargets = 2 },
+    { id = SWEEP_AREA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 7, school = D.PHYSICAL,
+      tags = MELEE + SWEEPING_T, power = 10000, rankOf = HEROIC },
     -- Sudden Death's own Execute, at Execute's rank: the node works
     -- without the card.
     { id = SD_EXECUTE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
@@ -181,9 +185,9 @@ Content.warrior = {
     -- Anger Management: a beat every 3 s while enemies stand, 1 Rage each.
     { id = ANGER, act = D.ACT_BUFF, cd = 60, school = D.PHYSICAL, buff = ANGER_TICK },
 
-    -- Fury. Whirlwind needs two enemies in its circle; it strikes up to 16
-    -- of the ring, a whole pack, every 6 s.
-    { id = WHIRLWIND, act = D.ACT_AREA, cd = 120, radius = 20, cap = 16, minTargets = 2, school = D.PHYSICAL,
+    -- Fury. Whirlwind needs two enemies in its circle; it strikes up to 24
+    -- of the ring, a whole pack, every 3 s.
+    { id = WHIRLWIND, act = D.ACT_AREA, cd = 60, radius = 20, cap = 24, minTargets = 2, school = D.PHYSICAL,
       tags = MELEE + SWEEP + BERSERK_T, power = 10000, lane = 1, ctr = RAGE, cost = 25 },
     { id = BLOODTHIRST, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BERSERK_T,
       power = 15000, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
@@ -211,13 +215,16 @@ Content.warrior = {
       slowBp = 5000, slowTicks = 120, lane = 1, prio = 12, ctr = RAGE, cost = 10 },
     -- Cleave: the same swing on a second target, the nearest other enemy
     -- within 16 of the one it hit (a cleave of the swing, so no Rage).
+    -- The card's trigger sets that 16; a strike row needs a range, which
+    -- a cleave never reads, so the row holds the same 16.
     { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL, tags = MELEE + SWEEP,
       power = 10000, sel = { NEAREST } },
     -- Off the lane: it fires on its own once three enemies press the ring.
     { id = BERSERKER_RAGE, act = D.ACT_BUFF, cd = 600, school = D.PHYSICAL, buff = BERSERK_BUFF,
       crowdRadius = 20, minTargets = 3 },
 
-    -- Protection. Revenge hits the attacker and the two enemies nearest it.
+    -- Protection. Revenge hits the attacker and the two enemies nearest it
+    -- within 16.
     { id = REVENGE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
       tags = MELEE + REVENGE_T + DEFENSE_T, power = 12000, splash = 16, splashBp = 10000, cap = 2, ctr = RAGE,
       cost = 5, sel = { NEAREST } },
@@ -232,16 +239,16 @@ Content.warrior = {
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
-    -- Taunt: the nearest caster (one mid-cast first) turns on the tower:
-    -- its cast stops and it casts nothing for 3 s.
+    -- Taunt: the nearest caster within 60 (one mid-cast first) has its
+    -- cast stopped and casts nothing for 3 s; it deals no damage.
     { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, lockTicks = 60,
       sel = { CASTING, CASTER } },
     { id = CHARGE_V, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
       sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
-    -- Shield Block waits for an enemy at the ring.
+    -- Shield Block waits for an enemy within 20.
     { id = SHIELD_BLOCK, act = D.ACT_BUFF, cd = 100, school = D.PHYSICAL, buff = BLOCK_BUFF, lane = 1, prio = 6,
-      ctr = RAGE, cost = 10, crowdRadius = 20, minTargets = 1, sel = { AT_RING } },
+      ctr = RAGE, cost = 10, crowdRadius = 20, minTargets = 1 },
     -- Shield Bash: the ring's interrupt, off the lane; it locks out only
     -- the cast it stops. With no cast to stop at the ring, it bashes the
     -- nearest enemy in reach.
@@ -278,7 +285,7 @@ Content.warrior = {
     { id = FLURRY_BUFF, duration = 300, charges = 3, consumeTag = SWING,
       mods = { { stat = D.M_HASTE, tag = SWING, value = 3000 } } },
     { id = DW_BUFF, duration = 600, mods = { { stat = D.M_DAMAGE, value = 2000 } } },
-    { id = SWEEP_BUFF, duration = 200, charges = 5, consumeTag = MELEE },
+    { id = SWEEP_BUFF, duration = 200, charges = 10, consumeTag = MELEE },
     { id = GORE_BUFF, duration = 200, charges = 3, consumeTag = MELEE,
       mods = { { stat = D.M_DAMAGE, value = 1000 } } },
     { id = BERSERK_BUFF, duration = 200 },
@@ -317,7 +324,12 @@ Content.warrior = {
     { id = 2457, kind = S, kit = 1, family = ARMS, icon = 132349, ward = W_BATTLE, maxRank = 1 },
 
     -- Arms.
-    { id = C_REND, kind = S, family = ARMS, starter = 1, icon = 132155, abilities = { REND } },
+    -- The starter brings Sweeping Strikes: each melee hit while its buff
+    -- holds a charge sweeps the ring (once a tick), as a cleave of that
+    -- hit, so the sweep spends no charge and no Rage.
+    { id = C_REND, kind = S, family = ARMS, starter = 1, icon = 132155, abilities = { REND, SWEEPING, SWEEP_AREA },
+      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, icd = 1, effect = D.EFF_CLEAVE,
+        a = SWEEP_AREA, b = 16, c = 10000 } } },
     { id = 21553, kind = S, family = ARMS, rarity = UNCOMMON, icon = 132355, abilities = { MORTAL } },
     -- Overpower answers hits on Rended enemies and the tower's dodges.
     { id = C_OVERPOWER, kind = S, family = ARMS, icon = 132223, abilities = { OVERPOWER },
@@ -330,9 +342,9 @@ Content.warrior = {
     { id = 1310222, kind = S, family = ARMS, icon = 135124, abilities = { SPEARING } },
     { id = C_CHARGE, kind = S, family = ARMS, icon = 132337, maxRank = 1, abilities = { CHARGE },
       triggers = { { on = D.ON_CAST, ability = CHARGE, effect = D.EFF_COUNTER, a = RAGE, b = 15 } } },
-    { id = 12292, kind = S, family = ARMS, rarity = UNCOMMON, icon = 132306, maxRank = 1, abilities = { SWEEPING },
-      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, effect = D.EFF_CLEAVE, b = 16,
-        c = 10000 } } },
+    -- Sweeping Strikes' talent: one more enemy swept per pick.
+    { id = 12292, kind = T, family = ARMS, rarity = UNCOMMON, icon = 132306, maxPicks = 2, needsCard = C_REND,
+      mods = { { stat = D.M_CAP, tag = SWEEPING_T, value = 1 } } },
     { id = 1289682, kind = T, family = ARMS, rarity = UNCOMMON, icon = 135271, maxPicks = 3, needsCard = C_OVERPOWER,
       chanceOf = C_OVERPOWER, chanceBp = 500 },
     { id = 12834, kind = T, family = ARMS, rarity = UNCOMMON, icon = 132090,
@@ -406,7 +418,8 @@ Content.warrior = {
 
     -- Protection. Revenge answers the tower's blocks and dodges, at most
     -- once per 2 s each.
-    { id = C_REVENGE, kind = S, family = PROTECTION, starter = 1, icon = 132353, abilities = { REVENGE },
+    -- The starter brings Thunder Clap, the family's ring clear.
+    { id = C_REVENGE, kind = S, family = PROTECTION, starter = 1, icon = 132353, abilities = { REVENGE, THUNDER_CLAP },
       mods = { { stat = D.M_BLOCK, value = 1500 } },
       triggers = {
         { on = D.ON_BLOCK, icd = 40, effect = D.EFF_EXTRA, a = REVENGE, b = 1, c = 10000 },
@@ -414,7 +427,9 @@ Content.warrior = {
       } },
     { id = 71, kind = S, family = PROTECTION, icon = 132341, ward = W_DEFENSIVE, maxRank = 1 },
     { id = 23925, kind = S, family = PROTECTION, rarity = UNCOMMON, icon = 134951, abilities = { SHIELD_SLAM } },
-    { id = C_THUNDER_CLAP, kind = S, family = PROTECTION, icon = 136105, abilities = { THUNDER_CLAP } },
+    -- Thunder Clap's talent: +30% Thunder Clap damage per pick.
+    { id = C_THUNDER_CLAP, kind = T, family = PROTECTION, icon = 136105, maxPicks = 2, needsCard = C_REVENGE,
+      mods = { { stat = D.M_DAMAGE, tag = CLAP, value = 3000 } } },
     { id = 12809, kind = S, family = PROTECTION, rarity = UNCOMMON, icon = 132325, abilities = { CONCUSSION } },
     { id = 2565, kind = S, family = PROTECTION, icon = 132110, maxRank = 1, abilities = { SHIELD_BLOCK } },
     { id = 355, kind = S, family = PROTECTION, icon = 136080, maxRank = 1, abilities = { TAUNT } },
@@ -425,7 +440,7 @@ Content.warrior = {
       triggers = { { on = D.ON_BLOCK, effect = D.EFF_COUNTER, a = RAGE, b = 5 } } },
     { id = 16538, kind = T, family = PROTECTION, icon = 134950, maxPicks = 3,
       mods = { { stat = D.M_DAMAGE, value = 1000 } } },
-    { id = 12287, kind = T, family = PROTECTION, icon = 132326, needsCard = C_THUNDER_CLAP,
+    { id = 12287, kind = T, family = PROTECTION, icon = 132326, needsCard = C_REVENGE,
       mods = { { stat = D.M_HASTE, tag = CLAP, value = 5000 } } },
     { id = 7386, kind = T, family = PROTECTION, rarity = UNCOMMON, icon = 132363,
       triggers = { { on = D.ON_HIT, tag = MELEE, noEcho = 1, effect = D.EFF_STATUS, a = SUNDER } } },
@@ -503,6 +518,7 @@ Content.addVisuals("WARRIOR", {
   [BS_PULSE] = { r = 200, g = 200, b = 210 },
   [BS_REND] = { r = 160, g = 30, b = 30 },
   [WHIRLWIND] = { r = 210, g = 190, b = 160 },
+  [SWEEP_AREA] = { r = 190, g = 170, b = 150 },
   [PIERCING_HOWL] = { r = 150, g = 150, b = 190 },
   [THUNDER_CLAP] = { r = 120, g = 160, b = 230 },
   [LAST_STAND] = { r = 230, g = 200, b = 120 },
