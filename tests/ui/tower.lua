@@ -1,6 +1,6 @@
 -- UI/Tower.lua on the mock client: the tower's state badge and opacity,
--- the ring of a running ultimate, the counter pips, and the looks in
--- Content/Looks.lua against each class's content.
+-- the ring of a running ultimate, the counters' pips and bars, and the
+-- looks in Content/Looks.lua against each class's content.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -10,10 +10,10 @@ local RING_FILE = 130924
 local LAYER_RANK = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
 
 -- The board and the tower overlay on a mock client, with the addon's
--- content and simulation.
-local function towerOn()
+-- content (or content) and simulation.
+local function towerOn(content)
   local c = T.client()
-  local bns = { Content = ns.Content, Sim = Sim }
+  local bns = { Content = content or ns.Content, Sim = Sim }
   c.load("UI/Board.lua", bns)
   c.load("UI/Tower.lua", bns)
   local Board = bns.Board
@@ -25,9 +25,19 @@ end
 
 -- The overlay's textures under the board: the badge (anchored by its top
 -- left corner to the tower's centre), the ring (the round mask on two
--- anchors) and the pips (anchored by their top), shown or not.
+-- anchors), the bars (a back anchored by its top, its fill anchored to the
+-- back's left edge) and the pips (the other textures anchored by their
+-- top), shown or not.
 local function parts(c, Board)
-  local out = { pips = {} }
+  local out = { pips = {}, bars = {} }
+  local backs = {}
+  for _, r in ipairs(c.regions) do
+    local p = r.points
+    if r.kind == "Texture" and #p == 2 and p[1].point == "TOPLEFT" and type(p[1].rel) == "table"
+      and p[1].rel.kind == "Texture" and p[1].relPoint == "TOPLEFT" then
+      backs[p[1].rel] = r
+    end
+  end
   for _, r in ipairs(c.regions) do
     if r.kind == "Texture" and c.under(r, Board.frame) then
       local p = r.points
@@ -35,6 +45,8 @@ local function parts(c, Board)
         out.badge = r
       elseif #p == 2 and r.file == RING_FILE then
         out.ring = r
+      elseif #p == 1 and p[1].point == "TOP" and backs[r] then
+        out.bars[#out.bars + 1] = { back = r, fill = backs[r] }
       elseif #p == 1 and p[1].point == "TOP" then
         out.pips[#out.pips + 1] = r
       end
@@ -316,10 +328,8 @@ test("tower: counters show as pips under the tower, a row only while its counter
     return pipRows(c, Board), Board, c, w
   end
   eq(pips("ROGUE", { [4501] = 3 }), "xxxoo", "Rogue: 3 combo points")
-  eq(pips("WARRIOR", { [1501] = 60 }), "xxoo", "Warrior: 60 Rage")
-  eq(pips("WARRIOR", { [1501] = 70 }), "xxoo", "Warrior: 70 Rage, a third pip not yet whole")
-  eq(pips("WARRIOR", { [1501] = 100 }), "xxxx", "Warrior: full Rage")
   eq(pips("WARLOCK", { [8501] = 30 }), "xxxoo", "Warlock: 3 shards")
+  eq(pips("WARLOCK", { [8501] = 35 }), "xxxoo", "Warlock: 35, a fourth shard not yet whole")
   eq(pips("PALADIN", { [2500] = 0, [2501] = 0, [2502] = 500 }), "", "a store shows none")
   local druid, Db, dc = pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 })
   eq(druid, "xxoo xxx", "rows stacked")
@@ -446,8 +456,206 @@ test("tower: every look names a ward kind, buff, card or counter its class owns"
       local i = spec.counterIndex[e.ctr]
       check(i, where(e) .. ": a counter of the class")
       check(i and spec.counters[i].store == 0, where(e) .. ": not a store")
-      check(e.n >= 1 and e.n <= 5 and e.per >= 1, where(e) .. ": 1 to 5 pips of 1 point or more")
-      check(i and e.n * e.per <= spec.counters[i].cap, where(e) .. ": within the counter's cap")
+      if e.bar then
+        check(e.bar == true and e.n == nil and e.per == nil, where(e) .. ": a bar, without pips")
+        for _, k in ipairs({ "r", "g", "b" }) do check(e[k] >= 0 and e[k] <= 255, where(e) .. ": a colour") end
+      else
+        check(e.n >= 1 and e.n <= 5 and e.per >= 1, where(e) .. ": 1 to 5 pips of 1 point or more")
+        check(i and e.n * e.per <= spec.counters[i].cap, where(e) .. ": within the counter's cap")
+      end
     end
   end
+end)
+
+local function near(a, b, what)
+  check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
+end
+
+test("tower: a bar entry draws the Warrior's Rage as a thin red bar under the tower, filled by its share of the cap", function()
+  local Board, c, Tower = towerOn()
+  local w = newRun("WARRIOR")
+  Sim.step(w)
+  local ctr = w.spec.counterIndex[1501]
+  eq(w.spec.counters[ctr].cap, 100, "Rage caps at 100")
+  local function show(v)
+    w.ctr.value[ctr] = v
+    Board.render(w, 1)
+    return parts(c, Board).bars[1]
+  end
+  check(show(0) == nil, "no bar before Rage")
+  local bar = show(60)
+  check(bar and bar.back:IsVisible() and bar.fill:IsVisible(), "a bar at 60 Rage")
+  eq(pipRows(c, Board), "", "and no pips")
+  local back, fill = bar.back, bar.fill
+  local tl, tb, tw, th = c.rect(towerTexture(c, Board, w))
+  local bl, bb, bw, bh = c.rect(back)
+  near(bw, tw, "the tower's width")
+  near(bh, 0.12 * th, "a thin bar")
+  near(bl, tl, "under the tower's left edge")
+  near(tb - (bb + bh), 0.16 * 0.3 * th, "one pip gap under the tower")
+  eq(table.concat(back.color, ","), "0.15,0.15,0.15,1", "on a dark back")
+  local fl, fb, fw, fh = c.rect(fill)
+  near(fw, 0.6 * tw, "filled to 60%")
+  near(fl, bl, "from the back's left edge")
+  near(fb, bb, "as high as the back")
+  near(fh, bh, "as high as the back")
+  eq(table.concat(fill.color, ","), "1,0,0,1", "red")
+  check(fill.layer == back.layer and fill.sublevel > back.sublevel, "the fill over the back")
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  w.ctr.value[ctr] = 85
+  c.resetCalls()
+  Board.render(w, 1)
+  local total = 0
+  for _, k in pairs(c.calls) do total = total + k end
+  eq(c.calls.SetWidth, 1, "a new value: one SetWidth")
+  eq(total, 1, "and nothing else")
+  near(select(3, c.rect(fill)), 0.85 * tw, "filled to 85%")
+  show(100)
+  near(select(3, c.rect(fill)), tw, "full at the cap")
+  show(250)
+  near(select(3, c.rect(fill)), tw, "never past the tower's width")
+  local created = c.created.textures
+  show(0)
+  check(not back:IsVisible() and not fill:IsVisible(), "hidden at 0")
+  eq(pipRows(c, Board), "", "no pip either")
+  show(30)
+  check(back:IsVisible() and fill:IsVisible(), "back at 30")
+  near(select(3, c.rect(fill)), 0.3 * tw, "filled to 30%")
+  eq(c.created.textures, created, "on the same textures")
+  -- Back at the width it holds: the fill keeps it while hidden.
+  show(0)
+  w.ctr.value[ctr] = 30
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetWidth, 0, "the same share again: no SetWidth")
+  check(fill:IsVisible(), "shown again")
+  -- The tower drawn on another texture of its size: the bar moves under it.
+  local real, args = Tower.render, nil
+  Tower.render = function(...)
+    args = { ... }
+    return real(...)
+  end
+  Board.render(w, 1)
+  Tower.render = real
+  local other = Board.frame:CreateTexture(nil, "ARTWORK")
+  other:SetSize(args[5], args[5])
+  other:SetPoint("CENTER", Board.frame, "CENTER", 40, 0)
+  real(args[1], args[2], args[3], other, args[5])
+  eq(back.points[1].rel, other, "the bar under the new texture")
+  Board.reset()
+  check(not back:IsVisible() and not fill:IsVisible(), "a reset hides the bar")
+end)
+
+test("tower: bars and pips stack under the tower in entry order, one gap apart, and follow a resized tower", function()
+  local function stacked(list)
+    local content = setmetatable({ pips = { WARRIOR = list } }, { __index = ns.Content })
+    local Board, c = towerOn(content)
+    local w = newRun("WARRIOR")
+    Sim.step(w)
+    w.ctr.value[w.spec.counterIndex[1501]] = 50
+    Board.render(w, 1)
+    return Board, c, w
+  end
+  local function top(c, r)
+    local _, b, _, h = c.rect(r)
+    return b + h
+  end
+  -- A bar, then pips of the same counter.
+  local Board, c, w = stacked({ { ctr = 1501, bar = true, r = 10, g = 20, b = 30 }, { ctr = 1501, n = 4, per = 25 } })
+  local _, tb, _, th = c.rect(towerTexture(c, Board, w))
+  local side, gap = 0.16 * th, 0.16 * 0.3 * th
+  local p = parts(c, Board)
+  eq(#p.bars, 1, "one bar")
+  local fill = p.bars[1].fill.color
+  eq(("%.0f,%.0f,%.0f"):format(fill[1] * 255, fill[2] * 255, fill[3] * 255), "10,20,30", "in its colour")
+  eq(pipRows(c, Board), "xxoo", "then the pips")
+  near(top(c, p.bars[1].back), tb - gap, "the bar first, one gap under the tower")
+  for _, t in ipairs(p.pips) do
+    if t:IsVisible() then near(top(c, t), tb - gap - 0.12 * th - gap, "the pips one gap under the bar") end
+  end
+  -- Pips, then a bar.
+  Board, c, w = stacked({ { ctr = 1501, n = 4, per = 25 }, { ctr = 1501, bar = true, r = 10, g = 20, b = 30 } })
+  _, tb, _, th = c.rect(towerTexture(c, Board, w))
+  p = parts(c, Board)
+  near(top(c, p.bars[1].back), tb - gap - side - gap, "the bar one gap under the pips")
+  -- A larger board: the bar keeps the tower's width and its place.
+  Board.frame:SetSize(1000, 1000)
+  Board.render(w, 1)
+  local tw
+  _, tb, tw, th = c.rect(towerTexture(c, Board, w))
+  local _, _, bw, bh = c.rect(p.bars[1].back)
+  near(bw, tw, "resized: the tower's width")
+  near(bh, 0.12 * th, "resized: thin")
+  near(top(c, p.bars[1].back), tb - 0.16 * 0.3 * th - 0.16 * th - 0.16 * 0.3 * th, "resized: under the pips")
+  near(select(3, c.rect(p.bars[1].fill)), 0.5 * tw, "resized: still half full")
+end)
+
+-- The board, the overlay and the model on a mock client with Compat.
+local function skinnedTower(opts)
+  local c = T.client(opts)
+  local bns = { Content = ns.Content, Sim = Sim }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "UI/Board.lua", "UI/Tower.lua",
+    "UI/Skin.lua" }) do
+    c.load(rel, bns)
+  end
+  bns.Board.create(c.UIParent):SetSize(500, 500)
+  bns.Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  return bns.Board, c, bns
+end
+
+-- Ticks the world once, then renders until the model is settled.
+local function settle(Board, w)
+  Sim.step(w)
+  Sim.drainEvents(w, function() end)
+  for _ = 1, 6 do Board.render(w, 1) end
+end
+
+test("tower: no badge while the model shows the tower's state; a 2D tower or a model of something else keeps it", function()
+  -- The Druid: its forms' models stand in for their badges.
+  local Board, c, bns = skinnedTower()
+  local w = newRun("DRUID")
+  T.own(w, 768)
+  settle(Board, w)
+  check(bns.Skin.shown(), "the Cat model shows")
+  eq(badgeIcon(c, Board), nil, "no Cat Form badge over the Cat")
+  local bear = w.spec.buffIndex[9454]
+  Sim.Buff.apply(w, bear)
+  -- While the Bear model loads, the Cat still shows: the Bear's badge too.
+  c.loadFrames = 3
+  Sim.step(w)
+  Sim.drainEvents(w, function() end)
+  Board.render(w, 1)
+  Board.render(w, 1)
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "the Cat shows while the Bear loads")
+  eq(badgeIcon(c, Board), 132276, "the Bear Form badge over the Cat")
+  settle(Board, w)
+  check(bns.Skin.shown() and bns.Skin.state() == bear, "the Bear model shows")
+  eq(badgeIcon(c, Board), nil, "no Bear Form badge over the Bear")
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  -- A model that fails to load: the 2D tower and its badge.
+  local Fail, fc, fns = skinnedTower()
+  fc.badDisplays[892] = true
+  local fw = newRun("DRUID")
+  T.own(fw, 768)
+  settle(Fail, fw)
+  check(not fns.Skin.shown(), "no Cat model")
+  eq(badgeIcon(fc, Fail), 132115, "the Cat Form badge on the 2D tower")
+  -- A client without models: the badge too.
+  local Flat, nc = skinnedTower({ noModelScene = true })
+  local nw = newRun("DRUID")
+  T.own(nw, 768)
+  settle(Flat, nw)
+  eq(badgeIcon(nc, Flat), 132115, "the Cat Form badge without a model")
+  -- The Warrior's model is its standard, not its stance: the badge stays.
+  local War, wc, wns = skinnedTower()
+  local ww = newRun("WARRIOR")
+  settle(War, ww)
+  check(wns.Skin.shown(), "the standard shows")
+  eq(wns.Skin.state(), nil, "the skin's own display, no state")
+  eq(badgeIcon(wc, War), 132349, "the Battle Stance badge over the standard")
 end)

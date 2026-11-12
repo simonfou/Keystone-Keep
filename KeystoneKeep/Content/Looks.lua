@@ -12,8 +12,10 @@ local addonName, ns = ...
 --   places that ward. alpha, when given, is the tower's opacity in percent.
 -- - ultRing: the buffs that draw a ring under the tower while they run,
 --   in the ring's colour.
--- - pips: the counters shown as pips under the tower, n pips of per
---   points each, in rows in this order.
+-- - pips: the counters shown under the tower, in rows in this order: n
+--   pips of per points each, or with bar = true a thin bar the tower's
+--   width, filled by the counter's share of its cap, in r, g and b
+--   (0-255). The badge leaves out a state the tower's model shows.
 --
 -- Content.towerAbility names the tower's own abilities that no card names
 -- apart, for the ability rows (UI/Labels.lua): content id -> icon, a
@@ -96,7 +98,7 @@ Content.ultRing = {
 
 Content.pips = {
   WARRIOR = {
-    { ctr = 1501, n = 4, per = 25 }, -- Rage
+    { ctr = 1501, bar = true, r = 255, g = 0, b = 0 }, -- Rage
   },
   PALADIN = {
     { ctr = 2500, n = 3, per = 1 }, -- Swift Retribution

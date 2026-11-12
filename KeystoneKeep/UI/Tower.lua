@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 -- The overlay on the tower: its state badge, the ring of a running
--- ultimate and the counter pips. Board.render reports each live entity
+-- ultimate and the counters' pips and bars. Board.render reports each live entity
 -- whose look is hidden (a slot ward that stands for a state) through
 -- noteHidden(), then calls render() once after its entity loop with the
 -- tower's texture and drawn size.
@@ -11,6 +11,15 @@ local addonName, ns = ...
 -- per world. The badge and the ring are anchored to the tower's texture, so
 -- they follow it without a call per frame; every widget call below runs
 -- only when what it shows changes.
+--
+-- The badge shows the first state that holds, unless the tower's model
+-- (UI/Skin.lua) shows that state's own display: a Druid's Cat model needs
+-- no Cat Form icon. A tower drawn without a model, or whose model shows
+-- something else (a Warrior's standard), keeps its badge.
+--
+-- A counter shows as a row of pips, or as a bar: the tower's width, thin,
+-- filled by the counter's share of its cap in the entry's colour. A bar
+-- whose value changes costs one SetWidth.
 
 local Tower = {}
 ns.Tower = Tower
@@ -29,17 +38,23 @@ local PIP_GAP = 0.3
 local PIP_MAX = 5
 local PIP_ON_R, PIP_ON_G, PIP_ON_B = 1, 0.82, 0.25
 local PIP_OFF_R, PIP_OFF_G, PIP_OFF_B = 0.15, 0.15, 0.15
+-- A bar's height as a share of the tower's side.
+local BAR_SHARE = 0.12
 
 local floor = math.floor
 
 local canvas
 local badge, ring
 local pipTex = {}
+-- A bar row's textures: its back and its fill, anchored to the back's
+-- left edge.
+local barBack, barFill = {}, {}
 
 -- What the current world's class shows, resolved against its spec:
 -- states[i] = { buff = index, card = index, kind = kind, icon, alpha },
 -- one of buff, card and kind set; rings[i] = { buff = index, r, g, b };
--- pipRows[i] = { ctr = index, n, per }.
+-- pipRows[i] = { ctr = index, n, per } for pips, or { ctr = index, bar =
+-- true, cap, r, g, b } for a bar.
 local builtFor
 local states, stateN = {}, 0
 local rings, ringN = {}, 0
@@ -55,6 +70,8 @@ local badgeIcon
 local anchoredTo, anchoredPx
 local ringOn, ringLen, ringAlpha
 local rowShown, rowLit, rowPos = {}, {}, {}
+-- A bar's fill as drawn: its width, which the fill keeps while hidden.
+local rowFill = {}
 
 local function newTexture(layer, sub, on)
 	local t = (on or canvas):CreateTexture(nil, layer, nil, sub)
@@ -75,10 +92,16 @@ function Tower.create(parent, board)
 end
 
 local function hideRow(j)
-	local row = pipTex[j]
-	if row and rowShown[j] then
-		for k = 1, #row do
-			row[k]:Hide()
+	if rowShown[j] then
+		local row = pipTex[j]
+		if row then
+			for k = 1, #row do
+				row[k]:Hide()
+			end
+		end
+		if barBack[j] then
+			barBack[j]:Hide()
+			barFill[j]:Hide()
 		end
 	end
 	rowShown[j] = false
@@ -95,7 +118,7 @@ local function hideAll()
 		ring:Hide()
 	end
 	ringOn, ringLen, ringAlpha = nil, nil, nil
-	for j = 1, #pipTex do
+	for j = 1, pipRowN do
 		hideRow(j)
 	end
 	anchoredTo, anchoredPx = nil, nil
@@ -177,11 +200,16 @@ local function build(world)
 		local c = counterIndex[e.ctr]
 		if c then
 			pipRowN = pipRowN + 1
-			local n = e.n or 1
-			if n > PIP_MAX then
-				n = PIP_MAX
+			if e.bar then
+				pipRows[pipRowN] = { ctr = c, bar = true, cap = spec.counters[c].cap,
+					r = (e.r or 255) / 255, g = (e.g or 255) / 255, b = (e.b or 255) / 255 }
+			else
+				local n = e.n or 1
+				if n > PIP_MAX then
+					n = PIP_MAX
+				end
+				pipRows[pipRowN] = { ctr = c, n = n, per = e.per or 1 }
 			end
-			pipRows[pipRowN] = { ctr = c, n = n, per = e.per or 1 }
 		end
 	end
 end
@@ -262,27 +290,68 @@ local function pipRow(j, n)
 	return row
 end
 
--- Rows of pips under the tower, one per counter above 0, stacked in
--- order with no gap for the rows that do not show.
+-- Bar row j's textures, made on first use.
+local function barRow(j)
+	local back = barBack[j]
+	if not back then
+		back = newTexture("OVERLAY", 0)
+		back:SetColorTexture(PIP_OFF_R, PIP_OFF_G, PIP_OFF_B, 1)
+		local fill = newTexture("OVERLAY", 1)
+		fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
+		fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)
+		barBack[j], barFill[j] = back, fill
+	end
+	return back, barFill[j]
+end
+
+-- Bar row j for value v at y under the tower: the back set on a relayout,
+-- the fill's colour when it first shows, its width when it changes.
+local function renderBar(j, p, v, towerTex, px, y, relayout)
+	local back, fill = barRow(j)
+	if relayout or rowPos[j] ~= y then
+		back:SetSize(px, px * BAR_SHARE)
+		back:SetPoint("TOP", towerTex, "BOTTOM", 0, y)
+		rowPos[j] = y
+	end
+	if not rowShown[j] then
+		fill:SetColorTexture(p.r, p.g, p.b, 1)
+		back:Show()
+		fill:Show()
+		rowShown[j] = true
+	end
+	local share = p.cap > 0 and v / p.cap or 1
+	if share > 1 then
+		share = 1
+	end
+	local width = px * share
+	if rowFill[j] ~= width then
+		fill:SetWidth(width)
+		rowFill[j] = width
+	end
+end
+
+-- Rows of pips and bars under the tower, one per counter above 0, stacked
+-- in order with no gap for the rows that do not show.
 local function renderPips(world, towerTex, px, relayout)
 	local values = world.ctr and world.ctr.value
 	local side = px * PIP_SHARE
 	local gap = side * PIP_GAP
-	local pos = 0
+	local y = -gap
 	for j = 1, pipRowN do
 		local p = pipRows[j]
 		local v = values and values[p.ctr] or 0
-		if v > 0 then
-			pos = pos + 1
+		if v > 0 and p.bar then
+			renderBar(j, p, v, towerTex, px, y, relayout)
+			y = y - px * BAR_SHARE - gap
+		elseif v > 0 then
 			local row = pipRow(j, p.n)
-			if relayout or rowPos[j] ~= pos then
-				local y = -(gap + (pos - 1) * (side + gap))
+			if relayout or rowPos[j] ~= y then
 				for k = 1, p.n do
 					local t = row[k]
 					t:SetSize(side, side)
 					t:SetPoint("TOP", towerTex, "BOTTOM", (k - (p.n + 1) / 2) * (side + gap), y)
 				end
-				rowPos[j] = pos
+				rowPos[j] = y
 			end
 			if not rowShown[j] then
 				for k = 1, p.n do
@@ -304,6 +373,7 @@ local function renderPips(world, towerTex, px, relayout)
 				end
 				rowLit[j] = lit
 			end
+			y = y - side - gap
 		elseif rowShown[j] then
 			hideRow(j)
 		end
@@ -343,6 +413,13 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 	end
 	towerAlpha = alpha
 	local icon = s and s.icon
+	local Skin = ns.Skin
+	if icon and Skin and Skin.shown() then
+		local b, c = Skin.state()
+		if b ~= nil and ((s.buff > 0 and s.buff == b) or (s.card > 0 and s.card == c)) then
+			icon = nil
+		end
+	end
 	if badgeIcon ~= icon then
 		if icon then
 			badge:SetTexture(icon)

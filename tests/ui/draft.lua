@@ -136,3 +136,102 @@ test("draft: every class's Rank faces start with a digit or a sign and fit the f
   end
   check(faces > 0, "Rank faces checked")
 end)
+
+-- The top of font string f on the screen: where its anchor puts it, under
+-- the line it hangs from when that is another font string.
+local function textTop(c, f)
+  local p = f.points[1]
+  local s = f:GetEffectiveScale()
+  if p.rel.kind == "FontString" and p.relPoint == "BOTTOMLEFT" then
+    return textTop(c, p.rel) - p.rel.lineHeight * s + p.y * s
+  end
+  local _, b, _, h = c.rect(f)
+  return b + h
+end
+
+-- Checks that each of lines (font strings) is one line, cut short by the
+-- client, inside box (a region), and returns how many it checked.
+local function oneLineInside(c, box, lines, what)
+  local l, b, w, h = c.rect(box)
+  local n = 0
+  for name, f in pairs(lines) do
+    local where = what .. " " .. name
+    eq(f.wrap, false, where .. ": one line, never wrapped")
+    local fl, _, fw = c.rect(f)
+    check(fw > 0 and #f.points == 2, where .. ": a fixed width, from both ends")
+    check(fl >= l - 1e-6 and fl + fw <= l + w + 1e-6, where .. ": inside the box's sides")
+    local top = textTop(c, f)
+    check(top <= b + h + 1e-6, where .. ": under the box's top")
+    check(top - f.lineHeight * f:GetEffectiveScale() >= b - 1e-6, where .. ": over the box's bottom")
+    n = n + 1
+  end
+  return n
+end
+
+test("draft: every text of an offer is one line inside its card, at any window size, and in full in its tooltip", function()
+  local c, ans, w = draftOpen("druid")
+  local L, spec = ans.L, w.spec
+  local noted = find(spec, function(card) return rawget(L, "CARD_" .. card.id .. "_NOTE") ~= nil end)
+  local ranked = find(spec, function(card) return card.kind == D.CARD_SPELL and card.maxRank > 1 end)
+  check(noted and ranked, "a Druid card with a note and one with ranks")
+  -- A note longer than any card: the card still holds one line of it.
+  local long = ("A note far longer than a card can hold on one line, "):rep(3)
+  L["CARD_" .. spec.cards[noted].id .. "_NOTE"] = long
+  offer(ans, w, { { noted, 0 }, { ranked, 2 }, { noted, 0 }, { ranked, 0 } })
+  local offers = ans.Panels.frames.draft.offers
+  for _, size in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
+    ans.Panels.layout(size[1], size[2])
+    local n = 0
+    for i = 1, 4 do
+      local b = offers[i]
+      local lines = { name = b.name, face = b.face }
+      if b.note:IsShown() then lines.note = b.note end
+      n = n + oneLineInside(c, b, lines, ("%.0f: offer %.0f"):format(size[1], i))
+    end
+    local notes = 0
+    for i = 1, 4 do
+      if offers[i].note:IsShown() then notes = notes + 1 end
+    end
+    check(notes >= 2, size[1] .. ": two notes at least")
+    eq(n, 8 + notes, size[1] .. ": the names, faces and notes")
+  end
+  c.hover(offers[1])
+  eq(c.tooltip.lines[1], offers[1].face:GetText(), "the face in full in the tooltip")
+  eq(c.tooltip.lines[2], long, "the long note in full")
+  L["CARD_" .. spec.cards[noted].id .. "_NOTE"] = nil
+end)
+
+test("keep: every text of a Keep row is one line inside the panel, and the tooltip shows the row's face in full", function()
+  local c = T.client()
+  local ans = c.start()
+  c.slash("/kk")
+  local spec, profile = ans.Main.spec(), ans.Main.profile()
+  -- A rank this level cannot use: the row says so in its face.
+  profile.keep.ranks[spec.keep[1].id] = spec.keep[1].ranks
+  c.click(ans.Panels.frames.setup.keepButton)
+  eq(ans.Panels.current(), "keep", "the Keep panel")
+  local p = ans.Panels.frames.keep
+  local idle = p.rows[1].face:GetText()
+  -- The panel's points label hides the mock's anchor list of the same
+  -- name: anchor the panel again, as Panels does, for the checks.
+  local pointsLabel = p.points
+  p.points = {}
+  p:SetPoint("CENTER", p.parent, "CENTER", 0, 0)
+  check(idle ~= ans.L["KEEP_" .. spec.keep[1].id .. "_FACE"], "the first row's face tells its idle ranks: " .. idle)
+  for _, size in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
+    ans.Panels.layout(size[1], size[2])
+    local n = 0
+    for i = 1, spec.keepN do
+      local row = p.rows[i]
+      n = n + oneLineInside(c, p, { name = row.name, face = row.face }, ("%.0f: row %.0f"):format(size[1], i))
+      if i < spec.keepN then
+        check(textTop(c, row.face) - row.face.lineHeight * row.face:GetEffectiveScale() >= textTop(c, p.rows[i + 1].name),
+          ("%.0f: row %.0f over the next"):format(size[1], i))
+      end
+    end
+    eq(n, 2 * spec.keepN, size[1] .. ": every row's name and face")
+  end
+  c.hover(p.rows[1])
+  eq(c.tooltip.lines[1], idle, "the row's face in full in the tooltip")
+  p.points = pointsLabel
+end)

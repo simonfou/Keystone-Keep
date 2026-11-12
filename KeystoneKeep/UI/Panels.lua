@@ -4,6 +4,11 @@ local addonName, ns = ...
 -- Each is a fixed-size frame scaled down to fit the arena; the window shows
 -- one at a time. Progress changes go through Sim.Progress, picks through a
 -- queued input.
+--
+-- A card in a list (a draft offer, a Keep row) shows each of its texts on
+-- one line of a fixed width, which the client cuts short where the text
+-- is longer; hovering the card shows every text in full in its tooltip,
+-- whose lines wrap.
 
 local Panels = {}
 ns.Panels = Panels
@@ -47,6 +52,15 @@ local tipOwner
 
 local function label(parent, font)
 	return parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+end
+
+-- A card's line, left-aligned and never wrapped: anchored at both ends,
+-- the client cuts it short where its text is longer.
+local function cardLine(parent, font)
+	local f = label(parent, font)
+	f:SetJustifyH("LEFT")
+	f:SetWordWrap(false)
+	return f
 end
 
 local function button(parent, width, onClick)
@@ -418,7 +432,7 @@ local function keepTooltip(b)
 	local i = b.kkNode
 	local k = spec.keep[i]
 	local key = "KEEP_" .. k.id
-	local lines = { line(L[key .. "_FACE"], WHITE), line(string.format(L.KEEP_COST_FMT, k.cost), GREY) }
+	local lines = { line(b.kkFace or L[key .. "_FACE"], WHITE), line(string.format(L.KEEP_COST_FMT, k.cost), GREY) }
 	local why = P.whyNotKeep(spec, profile, i)
 	if why == "max" then
 		lines[3] = line(L.KEEP_MAX, GOLD)
@@ -478,12 +492,12 @@ local function refreshKeep(p)
 			row:SetPoint("TOPLEFT", p, "TOPLEFT", 28, -84 - (i - 1) * 46)
 			row:SetScript("OnClick", onKeepClick)
 			row:SetScript("OnEnter", keepTooltip)
-			row.name = label(row, "GameFontNormal")
+			row.name = cardLine(row, "GameFontNormal")
 			row.name:SetPoint("TOPLEFT", row, "TOPRIGHT", 10, 0)
-			row.face = label(row)
+			row.name:SetPoint("RIGHT", p, "RIGHT", -22, 0)
+			row.face = cardLine(row)
 			row.face:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-			row.face:SetWidth(W - 90)
-			row.face:SetJustifyH("LEFT")
+			row.face:SetPoint("RIGHT", p, "RIGHT", -22, 0)
 			p.rows[i] = row
 		end
 		local k = spec.keep[i]
@@ -494,10 +508,11 @@ local function refreshKeep(p)
 		row.corner:SetText(tostring(rank))
 		row.name:SetText(string.format(L.KEEP_RANK_FMT, L["KEEP_" .. k.id], rank, k.ranks))
 		if used[i] < rank then
-			row.face:SetText(string.format(L.KEEP_IDLE_FMT, L["KEEP_" .. k.id .. "_FACE"], used[i]))
+			row.kkFace = string.format(L.KEEP_IDLE_FMT, L["KEEP_" .. k.id .. "_FACE"], used[i])
 		else
-			row.face:SetText(L["KEEP_" .. k.id .. "_FACE"])
+			row.kkFace = L["KEEP_" .. k.id .. "_FACE"]
 		end
+		row.face:SetText(row.kkFace)
 		local why = P.whyNotKeep(spec, profile, i)
 		if why == "max" then
 			setBorder(row, BORDER_OWNED)
@@ -527,7 +542,8 @@ local function onOfferClick(self)
 	Panels.pick(self.kkOffer)
 end
 
--- The card's full name where its name shortens it, then its face and note.
+-- The card's full name where its name shortens it, then its face and note,
+-- each in full.
 local function onOfferEnter(self)
 	if not self.kkTitle then
 		return
@@ -577,18 +593,15 @@ local function buildDraft(parent)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(40, 40)
 		b.icon:SetPoint("LEFT", b, "LEFT", 5, 0)
-		b.name = label(b, "GameFontNormal")
+		b.name = cardLine(b, "GameFontNormal")
 		b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 8, -2)
 		b.name:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.name:SetJustifyH("LEFT")
-		b.face = label(b)
+		b.face = cardLine(b)
 		b.face:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -4)
 		b.face:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.face:SetJustifyH("LEFT")
-		b.note = label(b, "GameFontDisableSmall")
+		b.note = cardLine(b, "GameFontDisableSmall")
 		b.note:SetPoint("TOPLEFT", b.face, "BOTTOMLEFT", 0, -1)
 		b.note:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.note:SetJustifyH("LEFT")
 		b:SetScript("OnClick", onOfferClick)
 		b:SetScript("OnEnter", onOfferEnter)
 		b:SetScript("OnLeave", hideTooltip)

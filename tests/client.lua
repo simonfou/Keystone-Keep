@@ -47,10 +47,12 @@ local H_PART = { TOPLEFT = "LEFT", LEFT = "LEFT", BOTTOMLEFT = "LEFT", TOP = "CE
 local V_PART = { TOPLEFT = "TOP", TOP = "TOP", TOPRIGHT = "TOP", LEFT = "CENTER", CENTER = "CENTER",
   RIGHT = "CENTER", BOTTOMLEFT = "BOTTOM", BOTTOM = "BOTTOM", BOTTOMRIGHT = "BOTTOM" }
 
+-- The font objects the addon may use, with the height of one line of
+-- each in pixels at scale 1 (Forever's font sizes).
 local FONTS = {
-  GameFontNormal = true, GameFontNormalSmall = true, GameFontNormalLarge = true,
-  GameFontHighlight = true, GameFontHighlightSmall = true, GameFontHighlightLarge = true,
-  GameFontDisableSmall = true, NumberFontNormalSmall = true,
+  GameFontNormal = 12, GameFontNormalSmall = 10, GameFontNormalLarge = 16,
+  GameFontHighlight = 12, GameFontHighlightSmall = 10, GameFontHighlightLarge = 16,
+  GameFontDisableSmall = 10, NumberFontNormalSmall = 10,
 }
 local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true }
 local EVENTS = {
@@ -313,7 +315,9 @@ function Client.new(opts)
   function FontString:SetText(text) self.text = text end
   function FontString:GetText() return self.text end
   function FontString:SetTextColor(r, g, b) self.textColor = { r, g, b } end
-  FontString.SetJustifyH, FontString.SetJustifyV, FontString.SetWordWrap = noop, noop, noop
+  FontString.SetJustifyH, FontString.SetJustifyV = noop, noop
+  -- wrap: false once SetWordWrap(false) asks for one line.
+  function FontString:SetWordWrap(on) self.wrap = on end
 
   -- Frames and buttons.
   local Frame = setmetatable({}, { __index = Region })
@@ -332,7 +336,7 @@ function Client.new(opts)
   function Frame:CreateFontString(name, layer, font)
     if font and not FONTS[font] then error("CreateFontString: unknown font " .. tostring(font), 2) end
     local f = region("FontString", self, FontString)
-    f.font = font
+    f.font, f.lineHeight = font, font and FONTS[font]
     c.created.fonts = c.created.fonts + 1
     return f
   end

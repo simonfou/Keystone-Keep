@@ -102,13 +102,29 @@ reads on the face. A token's stun is paler than a square's, so a stunned
 elite stays apart from its gold. A lesser boss wears the target frame's
 elite dragon (atlas `UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold`) and an end boss
 the winged one (`...-Gold-Winged`), sized and placed around the portrait
-as the target frame places them; the frame dims while the flash lasts,
-and a health bar rests over the frame where it rises over the ring.
+as the target frame places them, the portrait centred in the frame's
+opening; the frame dims while the flash lasts, and a health bar rests
+over the frame where it rises over the ring. Under a frame the ring is
+fully transparent, so nothing of it shows outside the frame: the frame is
+the token's border, and the ring keeps its size, which places the token.
 A client without the atlas keeps the ring alone, and a client without
 the portrait call draws the ring's disc. A token's death leaves a
 fading disc as wide as the token was drawn. End bosses draw over lesser
-bosses over regular tokens, all under the keep's allies; ground looks and
-area flashes lie under every enemy. The roster's tokens are in
+bosses over regular tokens; ground looks and area flashes lie under every
+enemy.
+
+The board draws on two frames. The low one, under the tower's model
+(`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes
+and the splits; the canvas, over the model, holds the tower, the keep's
+allies, the sparks, deaths and explosions, and the tower's overlay. So
+no enemy covers the tower, its model or its overlay. A token is never
+drawn over the tower either: where its ring's disc would overlap the disc
+of the tower's square (the tower look's size, whether the square or the
+model shows), the token is drawn pushed out along the ray from the
+tower's centre through its position until the two discs touch, straight
+down from a token on the tower's centre. Only the drawing moves, never
+the simulation's position, and a steady token costs no call. Square
+enemies are not pushed. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
 `ENEMY_<kind>`, which the boss's health strip shows.
 
@@ -146,11 +162,46 @@ from both. A `split` event that spawned adds shows a disc in the adds'
 colour at 0.6 alpha, under the entities, growing from 6 to 20 arena units
 across (at least 12 to 40 px at the default board, grown with it) over
 0.4 s; a split of no add shows nothing. Bursts take a pool of twelve
-textures of their own, apart from the sparks. A new burst takes a texture
+slots of their own, apart from the sparks, each with a texture on either
+frame (an explosion's on the canvas, a split's on the low one). A new burst takes a slot
 whose burst is over; in a full pool an explosion takes the oldest split's
 texture, or with none the oldest burst's, and a split takes the oldest
 split's or shows nothing, so splits never hide an explosion. A live burst sets its size and alpha each frame;
 once over, it costs nothing.
+
+A hit leaves a pale gold (255, 255, 191) spark 1.5 arena units wide; a
+critical hit (the `hit` event's value odd: twice the damage, plus one on
+a crit) leaves a rose red (255, 60, 110) one 2.5 units wide, apart from
+the hit's gold and the explosion's scarlet. Sparks take a ring of 96
+textures in turn. Area flashes take a ring of their own, at most 32: a
+texture whose flash is over, else a new one, else the next in turn, so
+the ring grows no larger than the flashes shown at once.
+
+### The tower's overlay
+
+`UI/Tower.lua` draws over the tower what `Content/Looks.lua` lists by
+class: `towerState`, the states its badge shows (first match wins);
+`ultRing`, the buffs that ring it while they run; and `pips`, the
+counters under it, one row per counter above 0, in the list's order,
+stacked one gap apart with no gap for a row that does not show. A `pips`
+entry is
+
+| Field | Meaning |
+| --- | --- |
+| `ctr` | the counter's content id |
+| `n`, `per` | a row of `n` pips (at most 5), one lit per `per` points |
+| `bar` | `true`: a bar in place of pips, the tower's width and 0.12 of its side high, filled by the counter's share of its `cap` |
+| `r`, `g`, `b` | a bar's fill colour, 0-255 (white when absent) |
+
+The Warrior's Rage is a bar in red (255, 0, 0). A bar whose value
+changes costs one `SetWidth`; a steady bar costs nothing.
+
+The badge leaves out a state the tower's model shows: while the model
+(`UI/Skin.lua`) shows the display of a state of `Content.skins`, a badge
+for that same buff or card does not show (a Druid in Cat Form needs no
+Cat Form icon). A tower drawn without a model, a model still loading or
+failed, or a model showing something else (the Warrior's standard)
+keeps its badge.
 
 ## Strings
 
@@ -170,6 +221,13 @@ once over, it costs nothing.
 
 A missing string shows as its key. `Locales/enUS.lua` keeps the interface
 strings and the neutral cards'.
+
+A draft offer and a Keep row show each of their texts on one line of a
+fixed width inside the card; the client cuts a longer text short, and
+the card's tooltip shows it in full. The character limits do not
+guarantee a fit: in the 10 px font a face or note holds about 40
+characters at the default window, fewer where wide letters or digits
+crowd it.
 
 ## Tree
 

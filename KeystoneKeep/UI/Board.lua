@@ -11,9 +11,16 @@ local addonName, ns = ...
 -- discs, so the teams read apart where their colours are close. A ground
 -- look (visual.ground, a large ward lying under the enemies) is a
 -- see-through disc beneath them, and area flashes are discs too, as the
--- simulation's areas are circles. Control states tint an enemy for as long
--- as its columns hold them; a mine is dim while it waits and blinks while
--- its fuse burns.
+-- simulation's areas are circles.
+--
+-- The board's textures sit on two frames. The low one, under the tower's
+-- model, holds the enemies with the ground looks, area flashes and splits
+-- beneath them; the canvas, over the model, holds the tower, the keep's
+-- allies, the hit sparks, deaths and explosions, and the overlay modules.
+-- So the tower, its model and its overlay draw over every enemy.
+--
+-- Control states tint an enemy for as long as its columns hold them; a
+-- mine is dim while it waits and blinks while its fuse burns.
 --
 -- A look with a display draws as a token: the creature's round portrait
 -- (the client's portrait of that display, a face on a black disc) on a
@@ -27,13 +34,23 @@ local addonName, ns = ...
 -- the default window, grown with the board (no px: no floor). A look's
 -- frame ("elite" or "boss") puts the client's elite dragon frame of the
 -- target frame around the portrait, which dims while the flash lasts;
--- without that atlas the ring alone shows. An end boss's ring is always
+-- without that atlas the ring alone shows. Under a frame the ring is
+-- fully transparent, so the frame is the token's border; the ring keeps
+-- its size, which places the token. An end boss's ring is always
 -- thicker than the others'. Without the portrait call (or Compat) a
 -- token is the ring's disc alone. End bosses draw over lesser bosses
 -- over regular tokens, all under the keep's allies; ground looks and
 -- area flashes lie under them on the BORDER layer. A token's death
 -- leaves a fading disc of its drawn size. A display is for enemies: the
 -- keep's entities ignore it and draw as their team does.
+--
+-- A token is never drawn over the tower: where its ring's disc would
+-- overlap the disc of the tower's square (its look's size, whether the
+-- square or the model shows), the token is drawn pushed out along the ray
+-- from the tower's centre through its position until the two discs touch
+-- (straight down from a token on the tower's centre). Only the drawing
+-- moves; the simulation's positions do not. A hit's spark is pale gold, a
+-- critical hit's a larger rose red.
 --
 -- A fuse enemy's explosion is a burst at its position: a scarlet disc
 -- that grows from the size of its death disc to 2.5 times it while it
@@ -61,13 +78,22 @@ local UNIT = 256
 local MIN_PX = 2
 local FLASH_SECONDS = 0.12
 local SHOT_SECONDS = 0.12
+-- A hit's spark and a critical hit's, as r, g, b in 0-1 and a width in
+-- arena units. The crit's red stays apart from the death disc's and the
+-- explosion's.
+local HIT_RGB = { 1, 1, 0.75 }
+local CRIT_RGB = { 1, 60 / 255, 110 / 255 }
+local HIT_SIZE, CRIT_SIZE = 1.5, 2.5
 local DEATH_SECONDS = 0.3
 local HIT_SECONDS = 0.1
 local AREA_SECONDS = 0.35
 local AREA_ALPHA = 0.35
 local FIELD_SECONDS = 0.4
 local FIELD_ALPHA = 0.3
+-- The effect rings: sparks and deaths on the canvas, area flashes on the
+-- low frame.
 local FX_MAX = 96
+local AREA_MAX = 32
 local DEFAULT_VISUAL = { r = 170, g = 170, b = 170 }
 local DEFAULT_AREA = { r = 255, g = 150, b = 60 }
 -- Interface\CharacterFrame\TempPortraitAlphaMask: a white disc.
@@ -169,13 +195,15 @@ for tint, rgb in pairs(TINT_RGB) do
 end
 TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 
-local max, floor = math.max, math.floor
+local max, floor, sqrt = math.max, math.floor, math.sqrt
 
 -- The modules created and reset with the board, in call order.
 local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin", "Announce" }
 
-local board, canvas
+local board, canvas, low
+-- The free entity textures of each frame: the canvas's and the low one's.
 local free, freeCount = {}, 0
+local freeLow, freeLowCount = {}, 0
 local slotTex = {}
 local prevX, prevY, prevId = {}, {}, {}
 local drawnMax = 0
@@ -199,29 +227,43 @@ local mineSpec, mineKind = nil, {}
 -- tripped was not seen tripping, so it does not flash.
 local fresh = true
 
-local fxTex, fxEnd, fxDur, fxX, fxY, fxA, fxFloor = {}, {}, {}, {}, {}, {}, {}
+-- An effect ring: its textures, made as needed up to max, each with its
+-- end, duration, centre, starting alpha and px floor. Sparks take the
+-- ring's textures in turn; an area takes one whose flash is over, else a
+-- new one, else the next in turn, so the areas' ring grows no larger than
+-- the flashes shown at once.
+local function newRing(max)
+	return { max = max, n = 0, next = 1, tex = {}, ends = {}, dur = {}, x = {}, y = {}, a = {}, floor = {} }
+end
+local sparks, areas = newRing(FX_MAX), newRing(AREA_MAX)
+local RINGS = { sparks, areas }
 local fieldEnd, fieldDur = 0, 1
-local fxCount, fxNext = 0, 1
 
 -- The bursts: texture, end, duration, centre, starting alpha, and width
--- at the start and at the end, in arena units and as px floors.
+-- at the start and at the end, in arena units and as px floors. Each slot
+-- holds a texture on the canvas (an explosion's) and one on the low frame
+-- (a split's); bTex is the one in use.
 local bTex, bEnd, bDur, bX, bY, bA = {}, {}, {}, {}, {}, {}
+local bHigh, bLow = {}, {}
 local bFrom, bTo, bFromPx, bToPx = {}, {}, {}, {}
 -- Whether each burst is a split's, and the order the bursts came in.
 local bSplit, bSeq = {}, {}
 local burstCount, burstSeq = 0, 0
 
-local function newTexture()
-	local t = canvas:CreateTexture(nil, "ARTWORK")
+-- A texture on the canvas, or on the low frame when on is low.
+local function newTexture(on)
+	local t = (on or canvas):CreateTexture(nil, "ARTWORK")
 	t:SetSnapToPixelGrid(false)
 	t:SetTexelSnappingBias(0)
+	t.kkLow = on == low
 	return t
 end
 
 -- The portraits and the frames no token wears: a token takes its parts
 -- here and hands them back when its ring goes to another look, so the
 -- board holds as many of each as the tokens it has shown at once. A
--- portrait never becomes a frame, nor a frame a portrait.
+-- portrait never becomes a frame, nor a frame a portrait. Tokens are
+-- enemies, so their parts are on the low frame.
 local freeFaces, faceCount = {}, 0
 local freeFrames, frameCount = {}, 0
 
@@ -231,19 +273,25 @@ local function newPart(list, n)
 		list[n] = nil
 		return p, n - 1
 	end
-	local p = newTexture()
+	local p = newTexture(low)
 	p:Hide()
 	return p, 0
 end
 
-local function acquire()
+-- An entity texture from the low frame's free list when onLow, else the
+-- canvas's.
+local function acquire(onLow)
 	local t
-	if freeCount > 0 then
+	if onLow and freeLowCount > 0 then
+		t = freeLow[freeLowCount]
+		freeLow[freeLowCount] = nil
+		freeLowCount = freeLowCount - 1
+	elseif not onLow and freeCount > 0 then
 		t = free[freeCount]
 		free[freeCount] = nil
 		freeCount = freeCount - 1
 	else
-		t = newTexture()
+		t = newTexture(onLow and low or canvas)
 	end
 	t:Show()
 	return t
@@ -288,8 +336,13 @@ local function release(t)
 	t.kkY = nil
 	t.kkAlpha = nil
 	t.kkSkin = nil
-	freeCount = freeCount + 1
-	free[freeCount] = t
+	if t.kkLow then
+		freeLowCount = freeLowCount + 1
+		freeLow[freeLowCount] = t
+	else
+		freeCount = freeCount + 1
+		free[freeCount] = t
+	end
 end
 
 local function visualFor(kind)
@@ -438,9 +491,6 @@ local function style(t, kind, team, color, round, mine)
 	end
 	shape(t, v.ground or round or token)
 	paint(t, t.kkR, t.kkG, t.kkB)
-	local alpha = v.ground and GROUND_ALPHA or 1
-	t:SetAlpha(alpha)
-	t.kkAlpha = alpha
 	if v.ground then
 		t:SetDrawLayer("BORDER", 0)
 	elseif token then
@@ -454,6 +504,10 @@ local function style(t, kind, team, color, round, mine)
 	else
 		t.kkFloor, t.kkRing = nil, nil
 	end
+	-- A framed token's ring shows nothing: the frame is its border.
+	local alpha = v.ground and GROUND_ALPHA or t.kkFrameOn and 0 or 1
+	t:SetAlpha(alpha)
+	t.kkAlpha = alpha
 end
 
 function Board.create(parent)
@@ -467,6 +521,12 @@ function Board.create(parent)
 	field = canvas:CreateTexture(nil, "ARTWORK", nil, 4)
 	field:SetAllPoints(canvas)
 	field:Hide()
+	-- The low frame right over the board, the canvas two levels up: the
+	-- tower's model takes the level between them.
+	low = CreateFrame("Frame", nil, board)
+	low:SetAllPoints(board)
+	low:SetFrameLevel(board:GetFrameLevel() + 1)
+	canvas:SetFrameLevel(board:GetFrameLevel() + 3)
 	Board.frame = board
 	for i = 1, #HOOKED do
 		local M = ns[HOOKED[i]]
@@ -511,9 +571,12 @@ function Board.reset()
 	for id in pairs(castEnd) do
 		castEnd[id] = nil
 	end
-	for i = 1, fxCount do
-		fxEnd[i] = 0
-		fxTex[i]:Hide()
+	for r = 1, #RINGS do
+		local ring = RINGS[r]
+		for i = 1, ring.n do
+			ring.ends[i] = 0
+			ring.tex[i]:Hide()
+		end
 	end
 	fieldEnd = 0
 	if field then
@@ -563,12 +626,22 @@ end
 -- an area as a disc, floorPx is its smallest width at the default window
 -- (as a look's px).
 local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
-	local i = fxNext
-	local t = fxTex[i]
+	local ring = alpha and areas or sparks
+	local i = ring.next
+	if alpha then
+		local free = ring.n < ring.max and ring.n + 1 or i
+		for k = ring.n, 1, -1 do
+			if ring.ends[k] <= now then
+				free = k
+			end
+		end
+		i = free
+	end
+	local t = ring.tex[i]
 	if not t then
-		t = newTexture()
-		fxTex[i] = t
-		fxCount = i
+		t = newTexture(alpha and low or canvas)
+		ring.tex[i] = t
+		ring.n = i
 	end
 	-- Areas draw round, under the entities; sparks square, over them.
 	if alpha then
@@ -580,13 +653,13 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
 	paint(t, r, g, b)
 	t.kkSize = sizeUnits
 	t.kkPx = nil
-	fxFloor[i] = floorPx or 0
-	fxEnd[i] = now + seconds
-	fxDur[i] = seconds
-	fxX[i] = x
-	fxY[i] = y
-	fxA[i] = alpha or 1
-	fxNext = i % FX_MAX + 1
+	ring.floor[i] = floorPx or 0
+	ring.ends[i] = now + seconds
+	ring.dur[i] = seconds
+	ring.x[i] = x
+	ring.y[i] = y
+	ring.a[i] = alpha or 1
+	ring.next = i % ring.max + 1
 end
 
 -- The slot a new burst takes: one whose burst is over, else a new one
@@ -622,12 +695,26 @@ local function addBurst(split, x, y, seconds, rgb, alpha, layer, sub, from, to, 
 	if not i then
 		return
 	end
-	local t = bTex[i]
-	if not t then
-		t = newTexture()
-		shape(t, true)
-		bTex[i] = t
+	if not bHigh[i] then
+		-- A new slot's texture for this burst shows as created; the other
+		-- waits hidden.
+		bHigh[i], bLow[i] = newTexture(canvas), newTexture(low)
+		shape(bHigh[i], true)
+		shape(bLow[i], true)
+		if split then
+			bHigh[i]:Hide()
+		else
+			bLow[i]:Hide()
+		end
 		burstCount = i
+	end
+	local t = split and bLow[i] or bHigh[i]
+	local old = bTex[i]
+	if old ~= t then
+		if old and old:IsShown() then
+			old:Hide()
+		end
+		bTex[i] = t
 	end
 	burstSeq = burstSeq + 1
 	bSplit[i], bSeq[i] = split, burstSeq
@@ -664,8 +751,11 @@ function Board.onEvent(kind, a, b, x, y, v)
 		end
 		-- v is the damage taken times 2, plus 1 on a critical hit.
 		if x and y then
-			local crit = v and v % 2 == 1
-			addFx(x, y, HIT_SECONDS, 1, 1, 0.75, crit and 2.5 or 1.5)
+			if v and v % 2 == 1 then
+				addFx(x, y, HIT_SECONDS, CRIT_RGB[1], CRIT_RGB[2], CRIT_RGB[3], CRIT_SIZE)
+			else
+				addFx(x, y, HIT_SECONDS, HIT_RGB[1], HIT_RGB[2], HIT_RGB[3], HIT_SIZE)
+			end
 		end
 	elseif kind == "shot" then
 		if x and y then
@@ -747,24 +837,28 @@ end
 
 -- grow is the board's side over REF_SIDE.
 local function renderFx(scale, grow)
-	for i = 1, fxCount do
-		local t = fxTex[i]
-		local remaining = fxEnd[i] - now
-		if remaining > 0 then
-			local px = max(MIN_PX, t.kkSize * UNIT * scale)
-			local least = fxFloor[i] * grow
-			if px < least then
-				px = least
+	for r = 1, #RINGS do
+		local ring = RINGS[r]
+		local fxEnd, fxDur, fxFloor, fxA = ring.ends, ring.dur, ring.floor, ring.a
+		for i = 1, ring.n do
+			local t = ring.tex[i]
+			local remaining = fxEnd[i] - now
+			if remaining > 0 then
+				local px = max(MIN_PX, t.kkSize * UNIT * scale)
+				local least = fxFloor[i] * grow
+				if px < least then
+					px = least
+				end
+				if t.kkPx ~= px then
+					t:SetSize(px, px)
+					t.kkPx = px
+				end
+				t:SetPoint("CENTER", canvas, "CENTER", ring.x[i] * scale, ring.y[i] * scale)
+				t:SetAlpha(fxA[i] * remaining / fxDur[i])
+				t:Show()
+			elseif t:IsShown() then
+				t:Hide()
 			end
-			if t.kkPx ~= px then
-				t:SetSize(px, px)
-				t.kkPx = px
-			end
-			t:SetPoint("CENTER", canvas, "CENTER", fxX[i] * scale, fxY[i] * scale)
-			t:SetAlpha(fxA[i] * remaining / fxDur[i])
-			t:Show()
-		elseif t:IsShown() then
-			t:Hide()
 		end
 	end
 	local remaining = fieldEnd - now
@@ -843,14 +937,38 @@ function Board.render(world, alpha)
 		hiddenSet[hiddenList[i]] = nil
 	end
 	hiddenN = 0
+	-- The tower's disc as drawn, its centre and radius in pixels from the
+	-- canvas's centre, which tokens stay out of.
+	local towerX, towerY, towerR
+	if towerSlot and alive[towerSlot] then
+		local v = visualFor(kinds[towerSlot])
+		if not v.hidden then
+			local side = (v.size and v.size * UNIT or radii[towerSlot] or UNIT) * 2 * scale
+			towerR = (side < MIN_PX and MIN_PX or side) / 2
+			local x, y = xs[towerSlot], ys[towerSlot]
+			if prevId[towerSlot] == ids[towerSlot] then
+				local x0, y0 = prevX[towerSlot], prevY[towerSlot]
+				x = x0 + (x - x0) * alpha
+				y = y0 + (y - y0) * alpha
+			end
+			towerX, towerY = (x + (v.fanX or 0) * UNIT) * scale, (y + (v.fanY or 0) * UNIT) * scale
+		end
+	end
 
 	for i = 1, count do
 		local t = slotTex[i]
 		local look = alive[i] and visualFor(kinds[i])
 		if look and not look.hidden then
 			local id = ids[i]
+			-- Enemies and ground looks draw on the low frame: a new entity in
+			-- the slot whose frame differs takes a texture of its frame.
+			local onLow = teams[i] ~= TEAM_KEEP or look.ground == true
+			if t and t.kkId ~= id and t.kkLow ~= onLow then
+				release(t)
+				t = nil
+			end
 			if not t then
-				t = acquire()
+				t = acquire(onLow)
 				slotTex[i] = t
 			end
 			if t.kkId ~= id then
@@ -891,6 +1009,20 @@ function Board.render(world, alpha)
 				y = y0 + (y - y0) * alpha
 			end
 			x, y = (x + t.kkFanX) * scale, (y + t.kkFanY) * scale
+			local token = t.kkToken
+			if token and towerR then
+				local dx, dy = x - towerX, y - towerY
+				local need = towerR + px / 2
+				local d2 = dx * dx + dy * dy
+				if d2 < need * need then
+					if d2 > 0 then
+						local k = need / sqrt(d2)
+						x, y = towerX + dx * k, towerY + dy * k
+					else
+						x, y = towerX, towerY - need
+					end
+				end
+			end
 			if t.kkX ~= x or t.kkY ~= y then
 				t:SetPoint("CENTER", canvas, "CENTER", x, y)
 				t.kkX, t.kkY = x, y
@@ -922,7 +1054,6 @@ function Board.render(world, alpha)
 			-- What holds under the flash: the cast, then the states. A
 			-- square shows it once the flash is over, a token's portrait
 			-- through it.
-			local token = t.kkToken
 			local under = TINT_NONE
 			local castUntil = castEnd[id]
 			if castUntil then

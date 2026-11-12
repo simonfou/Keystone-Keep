@@ -79,8 +79,9 @@ local function tokenBoard(opts, side)
   return bns.Board, c, bns
 end
 
--- The tower in slot 1, then one entity per kind (enemies for the roster's
--- kinds), spread along x, with the control columns.
+-- The tower in slot 1, 80 units up, then one entity per kind (enemies for
+-- the roster's kinds), spread along x, with the control columns. The
+-- tower stands clear of the tokens, which it would push out.
 local function tokenWorld(kinds)
   local ent = { count = 0, alive = {}, id = {}, kind = {}, team = {}, x = {}, y = {}, radius = {},
     stunUntil = {}, rootUntil = {}, slowUntil = {}, ctlBits = {}, wait = {} }
@@ -93,6 +94,7 @@ local function tokenWorld(kinds)
     ent.stunUntil[i], ent.rootUntil[i], ent.slowUntil[i], ent.ctlBits[i], ent.wait[i] = 0, 0, 0, 0, 0
   end
   add(1)
+  ent.x[1], ent.y[1] = 0, 80 * 256
   for _, kind in ipairs(kinds) do add(kind) end
   return { arenaHalf = World.ARENA_HALF, tick = 10, ent = ent, towerSlot = 1 }
 end
@@ -269,7 +271,7 @@ test("tokens: a token is its portrait on a ring in its colour, at least its px, 
   end
 end)
 
-test("tokens: end bosses draw over lesser bosses over regular tokens, all under the keep's allies", function()
+test("tokens: end bosses draw over lesser bosses over regular tokens, all on a frame under the keep's allies", function()
   local Board, c = tokenBoard()
   local w = tokenWorld({ 50, 60, 65, 35 })
   Board.render(w, 1)
@@ -284,21 +286,27 @@ test("tokens: end bosses draw over lesser bosses over regular tokens, all under 
   local ring3, face3, frame3 = order(4)
   local ally = texOf(c, Board, ent.id[5])
   check(frame1 == nil, "a regular token has no frame")
-  local list = { ring1, face1, ring2, face2, frame2, ring3, face3, frame3, ally }
+  local list = { ring1, face1, ring2, face2, frame2, ring3, face3, frame3 }
   local names = { "regular ring", "regular portrait", "elite ring", "elite portrait", "elite frame", "boss ring",
-    "boss portrait", "boss frame", "ally" }
+    "boss portrait", "boss frame" }
+  local lowFrame = ring1.parent
+  check(lowFrame ~= ally.parent and lowFrame.parent == Board.frame, "the tokens on a frame of the board's own")
+  check(lowFrame:GetFrameLevel() < ally.parent:GetFrameLevel(), "under the canvas")
   for i, r in ipairs(list) do
     eq(r.layer, "ARTWORK", names[i] .. ": ARTWORK")
-    eq(r.parent, ally.parent, names[i] .. ": on the canvas")
+    eq(r.parent, lowFrame, names[i] .. ": on the low frame")
     if i > 1 then check(r.sublevel > list[i - 1].sublevel, names[i] .. " over " .. names[i - 1]) end
   end
+  eq(ally.layer, "ARTWORK", "the ally on ARTWORK")
   eq(ally.sublevel, 2, "the ally on sublevel 2")
+  eq(texOf(c, Board, ent.id[1]).parent, ally.parent, "the tower on the canvas, over every token")
   -- Ground looks and area flashes stay under every token.
   local gw = tokenWorld({ 36, 50 })
   Board.reset()
   Board.render(gw, 1)
   local ground = texOf(c, Board, gw.ent.id[2])
   eq(ground.layer, "BORDER", "the ground ward on the layer under ARTWORK")
+  eq(ground.parent, lowFrame, "on the tokens' frame")
   eq(ground.alpha, 0.35, "see-through")
   -- A ground look stays ground with a display.
   local dw = tokenWorld({ 37 })
@@ -317,6 +325,7 @@ test("tokens: end bosses draw over lesser bosses over regular tokens, all under 
       areas = areas + 1
       eq(r.layer, "BORDER", "the area flash under ARTWORK")
       eq(r.sublevel, 0, "on sublevel 0")
+      eq(r.parent, lowFrame, "on the tokens' frame")
     end
   end
   eq(areas, 1, "one area flash")
@@ -344,6 +353,8 @@ test("tokens: a lesser boss wears the elite frame and an end boss the winged one
       near(fx - px, ps * spec[4] / 58, what .. ": the frame's centre right of the portrait's")
       near(fy - py, ps * spec[5] / 58, what .. ": and below it")
       near(box(c, t), ps * spec[7], what .. ": the ring under it")
+      eq(t.alpha, 0, what .. ": the ring transparent, the frame its border")
+      check(p.alpha == 1 and f.alpha == 1, what .. ": the portrait and the frame opaque")
       eq(colourOf(t), GOLD, what .. ": gold")
     end
   end
@@ -364,6 +375,8 @@ test("tokens: without the frame's atlas a lesser boss keeps a gold ring, an end 
     check(shown(ep) and shown(bp), "the portraits show")
     eq(colourOf(elite), GOLD, "the elite's ring gold")
     eq(colourOf(boss), GOLD, "the boss's ring gold")
+    eq(boss.alpha, 1, "the boss's ring shows without its frame")
+    eq(elite.alpha, atlases[ELITE_ATLAS:lower()] and 0 or 1, "the elite's ring shows only without its frame")
     local es, bs = box(c, ep), box(c, bp)
     near(box(c, elite), es * RING, "the elite's ring")
     near(box(c, boss), bs * BOSS_RING, "the boss's ring, thicker")
@@ -451,6 +464,79 @@ test("tokens: each control state tints the ring and the portrait until its tick;
   Board.render(w, 1)
   eq(colourOf(regular), tint(Board, "tokenStun"), "the stun on the ring after the flash")
   eq(colourOf(parts(c, regular)), tint(Board, "tokenStun"), "and on the face")
+end)
+
+test("tokens: a token over the tower is drawn pushed out along its ray until the discs touch; squares and the rest stay", function()
+  for _, side in ipairs({ REF, 2 * REF }) do
+    local Board, c = tokenBoard(nil, side)
+    -- Around a tower off the board's centre: an end boss and a lesser boss
+    -- in contact, a token inside the tower, one on its centre, a square
+    -- overlapping it, a token far out, and one whose disc just touches the
+    -- tower's.
+    local w = tokenWorld({ 65, 60, 50, 51, 40, 52, 53 })
+    local ent = w.ent
+    local scale = side / (2 * w.arenaHalf)
+    local floors = { [65] = 44 * 1.4, [60] = 28 * 1.25, [53] = 20 * 1.25 }
+    local touch = (8 * 256 * scale + floors[53] * side / REF / 2) / scale
+    local ox, oy = 20 * 256, -15 * 256
+    local at = {
+      { 0, 0 }, { 14 * 256, 0 }, { -12 * 181, 12 * 181 }, { 0, -2 * 256 }, { 0, 0 }, { -6 * 256, 0 },
+      { 60 * 256, 60 * 256 }, { 0, touch },
+    }
+    for i = 1, ent.count do ent.x[i], ent.y[i] = ox + at[i][1], oy + at[i][2] end
+    local simX, simY = {}, {}
+    for i = 1, ent.count do simX[i], simY[i] = ent.x[i], ent.y[i] end
+    Board.render(w, 1)
+    local bx, by = Board.frame:GetCenter()
+    local tower = texOf(c, Board, ent.id[1])
+    local towerR, cx0, cy0 = box(c, tower)
+    towerR = towerR / 2
+    near(towerR, 8 * 256 * scale, side .. ": the tower's disc, its look's size")
+    near(cx0, bx + ox * scale, side .. ": the tower at its entity")
+    near(cy0, by + oy * scale, side .. ": the tower at its entity")
+    for slot = 2, 4 do
+      local t = texOf(c, Board, ent.id[slot])
+      local ts, tx, ty = box(c, t)
+      local dx, dy = tx - cx0, ty - cy0
+      local what = ("%.0f, slot %.0f"):format(side, slot)
+      near(math.sqrt(dx * dx + dy * dy), towerR + ts / 2, what .. ": touching the tower")
+      local len = math.sqrt(at[slot][1] ^ 2 + at[slot][2] ^ 2)
+      near(dx / (towerR + ts / 2), at[slot][1] / len, what .. ": along its ray")
+      near(dy / (towerR + ts / 2), at[slot][2] / len, what .. ": along its ray")
+    end
+    local centre = texOf(c, Board, ent.id[5])
+    local cs, cx, cy = box(c, centre)
+    near(cx, cx0, side .. ": a token on the centre, straight")
+    near(cy, cy0 - towerR - cs / 2, side .. ": down")
+    for _, slot in ipairs({ 6, 7, 8 }) do
+      local _, tx, ty = box(c, texOf(c, Board, ent.id[slot]))
+      near(tx, bx + simX[slot] * scale, side .. ", slot " .. slot .. ": at its entity")
+      near(ty, by + simY[slot] * scale, side .. ", slot " .. slot .. ": at its entity")
+    end
+    for i = 1, ent.count do
+      check(ent.x[i] == simX[i] and ent.y[i] == simY[i], "the simulation's positions untouched")
+    end
+    -- A steady frame moves nothing. Tokens pushed out that step closer
+    -- along their ray stay where they are drawn, at most one SetPoint per
+    -- moved token as before.
+    c.resetCalls()
+    Board.render(w, 1)
+    eq(c.calls.SetPoint, 0, side .. ": no call on a steady frame")
+    local before = {}
+    for slot = 2, 3 do before[slot] = { select(2, box(c, texOf(c, Board, ent.id[slot]))) } end
+    Board.capture(w)
+    ent.x[2] = ox + 13 * 256
+    ent.x[3], ent.y[3] = ox - 11 * 181, oy + 11 * 181
+    ent.x[7] = ent.x[7] + 256
+    c.resetCalls()
+    Board.render(w, 1)
+    check(c.calls.SetPoint <= 3, side .. ": at most one SetPoint per moved token")
+    for slot = 2, 3 do
+      local _, tx, ty = box(c, texOf(c, Board, ent.id[slot]))
+      near(tx, before[slot][1], side .. ", slot " .. slot .. ": still drawn touching the tower")
+      near(ty, before[slot][2], side .. ", slot " .. slot .. ": still drawn touching the tower")
+    end
+  end
 end)
 
 test("tokens: a token follows its entity by id with one SetPoint, its parts with none", function()
@@ -581,7 +667,8 @@ end
 
 test("tokens: a pooled texture reused in any direction keeps nothing of its last use", function()
   -- Each case: the kind first drawn on the slot, then the kind that
-  -- reuses its texture.
+  -- reuses its texture, or with apart set the kind that takes a texture of
+  -- the other frame (an ally's after an enemy's, or the reverse).
   local cases = {
     { 65, 40, "a boss to a square" },
     { 40, 60, "a square to an elite" },
@@ -590,15 +677,18 @@ test("tokens: a pooled texture reused in any direction keeps nothing of its last
     { 66, 62, "a boss to an elite" },
     { 50, 52, "a token to another display" },
     { 62, 36, "an elite to a ground ward" },
-    { 65, 35, "a boss to an ally" },
+    { 65, 35, "a boss to an ally", true },
     { 36, 65, "a ground ward to a boss" },
-    { 35, 51, "an ally to a token" },
+    { 35, 51, "an ally to a token", true },
+    { 38, 35, "an ally with a display to an ally" },
   }
   -- Released on a frame of its own, or taken by the next entity of its
   -- slot on the frame the last one left.
   local runs = {}
   for _, inPlace in ipairs({ false, true }) do
-    for _, k in ipairs(cases) do runs[#runs + 1] = { k[1], k[2], k[3] .. (inPlace and ", in place" or ""), inPlace } end
+    for _, k in ipairs(cases) do
+      runs[#runs + 1] = { k[1], k[2], k[3] .. (inPlace and ", in place" or ""), inPlace, k[4] }
+    end
   end
   for _, k in ipairs(runs) do
     local inPlace = k[4]
@@ -609,18 +699,26 @@ test("tokens: a pooled texture reused in any direction keeps nothing of its last
     Board.render(w, 1)
     Board.onEvent("hit", 0, ent.id[2], nil, nil, 2)
     Board.render(w, 1)
-    local tex = texOf(c, Board, ent.id[2])
+    local old = texOf(c, Board, ent.id[2])
     if not inPlace then
       ent.alive[2] = false
       Board.render(w, 1)
       check(texOf(c, Board, ent.id[2]) == nil, k[3] .. ": released")
-      local p, f = parts(c, tex)
+      local p, f = parts(c, old)
       check(not shown(p) and not shown(f), k[3] .. ": its parts hidden with it")
     end
     ent.alive[2], ent.id[2], ent.kind[2], ent.stunUntil[2] = true, 700, k[2], 0
     ent.team[2] = k[2] >= 40 and k[2] <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
     Board.render(w, 1)
-    check(texOf(c, Board, 700) == tex, k[3] .. ": the texture reused")
+    local tex = texOf(c, Board, 700)
+    if k[5] then
+      check(tex and tex ~= old and tex.parent ~= old.parent, k[3] .. ": a texture of the other frame")
+      check(not old:IsVisible(), k[3] .. ": the old one hidden")
+      local p, f = parts(c, old)
+      check(not shown(p) and not shown(f), k[3] .. ": its parts hidden with it")
+    else
+      check(tex == old, k[3] .. ": the texture reused")
+    end
     -- The same kind on a fresh board: what it must look like.
     local Fresh, c2 = tokenBoard()
     local fw = tokenWorld({ k[2] })

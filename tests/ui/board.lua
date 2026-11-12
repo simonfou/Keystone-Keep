@@ -388,22 +388,27 @@ test("board: a ground ward is a see-through disc under the enemies inside it", f
   eq(c.calls.SetAlpha + c.calls.SetVertexColor + c.calls.SetTexture, 0, "no call on a steady frame")
 end)
 
-test("board: an enemy that reuses an ally's disc or a ground ward's texture is an opaque square", function()
+test("board: an enemy that reuses a ground ward's texture, or follows an ally's disc, is an opaque square", function()
   for _, kind in ipairs({ 80, 70 }) do
     local Board, _, c = boardOn(LOOKS)
     local w = stateWorld({ kind })
     local ent = w.ent
     Board.render(w, 1)
-    local tex = texOf(c, Board, ent.id[2])
-    eq(tex.file, DISC, kind .. ": the ally a disc")
+    local old = texOf(c, Board, ent.id[2])
+    eq(old.file, DISC, kind .. ": the ally a disc")
     ent.alive[2] = false
     Board.render(w, 1)
     ent.alive[2], ent.id[2], ent.kind[2], ent.team[2] = true, 500, 60, World.TEAM_ENEMY
     Board.render(w, 1)
-    check(texOf(c, Board, 500) == tex, kind .. ": the enemy reuses the texture")
+    local tex = texOf(c, Board, 500)
+    if kind == 70 then
+      check(tex == old, kind .. ": the enemy reuses the ground ward's texture, on the enemies' frame")
+    else
+      check(tex ~= old and tex.parent ~= old.parent, kind .. ": the enemy takes a texture of the enemies' frame")
+    end
     check(tex.file == nil and tex.color, kind .. ": a square")
     eq(rgb(tex), ENEMY, kind .. ": in its look")
-    eq(table.concat(tex.vertex, ","), "1,1,1,1", kind .. ": the vertex colour reset")
+    eq(tex.vertex and table.concat(tex.vertex, ",") or "1,1,1,1", "1,1,1,1", kind .. ": the vertex colour reset")
     eq(tex.alpha, 1, kind .. ": opaque")
     eq(tex.sublevel, 1, kind .. ": on the enemies' sublevel")
   end
@@ -498,8 +503,9 @@ local function effects(c, Board)
   return out
 end
 
-test("board: area flashes are discs in the area's colour, sparks squares, and a reused effect changes shape", function()
-  local Board, _, c = boardOn({ visual = LOOKS.visual, areaVisual = { [9001] = { r = 10, g = 200, b = 30 } } })
+test("board: area flashes are discs in the area's colour under the enemies, sparks squares, a reused effect changes shape", function()
+  local visual = setmetatable({ [95] = { r = 10, g = 20, b = 30, size = 3, display = 31 } }, { __index = LOOKS.visual })
+  local Board, _, c = boardOn({ visual = visual, areaVisual = { [9001] = { r = 10, g = 200, b = 30 } } })
   local w = stateWorld({})
   Board.render(w, 1)
   Board.onEvent("area", 1, 9001, 0, 0, 2048)
@@ -510,14 +516,40 @@ test("board: area flashes are discs in the area's colour, sparks squares, and a 
   eq(area.file, DISC, "a disc")
   eq(rgb(area), "10,200,30", "in its colour")
   eq(area.sublevel, 0, "under the entities")
-  -- Sparks take the pooled effects in turn until the area's comes back.
+  -- A token's death disc, then sparks: they take the sparks' ring in turn
+  -- until the disc's texture comes back, as a square.
+  Board.onEvent("death", 99, 95, 0, 0, 0)
+  Board.render(w, 1)
+  local disc
+  for _, r in ipairs(effects(c, Board)) do
+    if r ~= area then disc = r end
+  end
+  check(disc and disc.file == DISC, "the death a disc")
+  check(area.parent ~= disc.parent and area.parent:GetFrameLevel() < disc.parent:GetFrameLevel(),
+    "the area on the enemies' frame, the death over it")
   local shots = 0
   repeat
     Board.onEvent("shot", 1, 2, 256, 256, 0)
     shots = shots + 1
-  until area.file == nil or shots > 1000
-  check(area.file == nil and area.color, "the area's texture reused by a spark, as a square")
-  eq(table.concat(area.vertex, ","), "1,1,1,1", "its vertex colour reset")
+  until disc.file == nil or shots > 1000
+  check(disc.file == nil and disc.color, "the death's texture reused by a spark, as a square")
+  eq(table.concat(disc.vertex, ","), "1,1,1,1", "its vertex colour reset")
+  eq(shots, 96, "after the ring's 96 textures")
+  check(area.file == DISC, "no spark takes the area's texture")
+  -- Areas take a ring of 32 of their own.
+  for _ = 1, 31 do Board.onEvent("area", 1, 9001, 0, 0, 1024) end
+  check(area.kkSize == 16, "the area's texture kept for 31 more areas")
+  Board.onEvent("area", 1, 9001, 0, 0, 1024)
+  check(area.kkSize == 8, "and reused by the 33rd")
+  -- Once the flashes are over, a new area takes the first texture free
+  -- and the ring makes none.
+  local created = c.created.textures
+  Board.setTime(2)
+  Board.render(w, 1)
+  Board.onEvent("area", 1, 9001, 0, 0, 512)
+  check(area.kkSize == 4, "the first texture again")
+  Board.onEvent("area", 1, 9001, 0, 0, 512)
+  eq(c.created.textures, created, "no texture made")
   Board.onEvent("area", 1, 9001, 0, 0, 0)
   Board.render(w, 1)
   local field = 0
@@ -671,4 +703,42 @@ test("board: a steady frame of 500 enemies recolours nothing; 500 stunned recolo
   w.tick = w.tick + 40
   eq(calls(), "499 0 0", "the stun over: one recolour each")
   eq(calls(), "0 0 0", "steady again")
+end)
+
+test("board: a critical hit's spark is a larger rose red, apart from a hit's pale gold, a death and an explosion", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({})
+  Board.render(w, 1)
+  -- A hit, a critical hit, a death and an explosion, each at its own x.
+  Board.onEvent("hit", 1, 2, -40 * 256, 0, 20)
+  Board.onEvent("hit", 1, 2, -20 * 256, 0, 21)
+  Board.onEvent("death", 3, 60, 20 * 256, 0, 0)
+  Board.onEvent("explode", 4, 60, 40 * 256, 0)
+  Board.render(w, 1)
+  local scale = 500 / (2 * World.ARENA_HALF)
+  local at = {}
+  for _, r in ipairs(effects(c, Board)) do
+    local x = math.floor(r.points[1].x / scale / 256 + 0.5)
+    at[x] = at[x] or {}
+    table.insert(at[x], r)
+  end
+  local hit, crit = at[-40][1], at[-20][1]
+  eq(rgb(hit), "255,255,191", "a hit's spark pale gold")
+  eq(rgb(crit), "255,60,110", "a crit's rose red")
+  check(hit.file == nil and crit.file == nil, "both squares")
+  eq(hit.w, 1.5 * 256 * scale, "a hit's spark 1.5 units wide")
+  eq(crit.w, 2.5 * 256 * scale, "a crit's 2.5")
+  local function dist(a, b)
+    local d = 0
+    for k = 1, 3 do d = d + ((a[k] - b[k]) * 255) ^ 2 end
+    return math.sqrt(d)
+  end
+  local function col(r) return r.color or r.vertex end
+  local others = { at[20][1] }
+  for _, r in ipairs(at[40]) do others[#others + 1] = r end
+  eq(#others, 3, "a death and an explosion's blast and core")
+  for _, r in ipairs(others) do
+    check(dist(col(crit), col(r)) >= 60, ("the crit within 60 of %s"):format(rgb(r)))
+  end
+  check(dist(col(crit), col(hit)) >= 60, "the crit apart from a hit")
 end)

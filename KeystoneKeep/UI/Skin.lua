@@ -5,11 +5,13 @@ local addonName, ns = ...
 -- the tower's look.
 --
 -- One scene and one actor, made on the first skin to show and reused.
--- The scene sits between the board and its canvas, so the entities and
--- the tower's overlay draw over the model, the ultimate's ring under it,
--- and the window's overlay over everything; it never takes the mouse. The skin's state is resolved
+-- The scene sits between the board's low frame and its canvas, so the
+-- enemies and the ultimate's ring draw under the model, the keep's allies
+-- and the tower's overlay over it, and the window's overlay over
+-- everything; it never takes the mouse. The skin's state is resolved
 -- once per new tick, and the model is loaded and framed only when the
--- display changes. A display that fails to load, loads too slowly or has
+-- display changes. state() tells which of the class's states the model
+-- shows, so the tower's badge leaves out what the model already shows. A display that fails to load, loads too slowly or has
 -- no box leaves the square showing until the next change.
 --
 -- A skin with attack or cast animations plays one when the tower fires,
@@ -46,6 +48,8 @@ local waited, polledAt = 0, 0
 local stateN = 0
 local stateBuff, stateCard, stateDisplay, stateZoom = {}, {}, {}, {}
 local baseDisplay, baseZoom
+-- The state the display wanted stands for (0: the skin's own display).
+local wantState = 0
 
 local lastWorld, lastTick
 -- The display wanted, and the one the actor holds framed.
@@ -112,10 +116,10 @@ local function resolve(world)
 	for i = 1, stateN do
 		local b, c = stateBuff[i], stateCard[i]
 		if (b and Buff and Buff.left(world, b) > 0) or (c and picks and picks[c] > 0) then
-			return stateDisplay[i], stateZoom[i]
+			return stateDisplay[i], stateZoom[i], i
 		end
 	end
-	return baseDisplay, baseZoom
+	return baseDisplay, baseZoom, 0
 end
 
 -- A new display wanted: shown at once if the actor holds it, else loaded.
@@ -139,7 +143,7 @@ local function change()
 			shown = false
 			return
 		end
-		scene:SetFrameLevel(board:GetFrameLevel() + 1)
+		scene:SetFrameLevel(board:GetFrameLevel() + 2)
 		scene:Hide()
 		sceneVisible = false
 	end
@@ -255,9 +259,10 @@ local function animate(world, n)
 	end
 end
 
+-- The board puts its low frame one level over it and the canvas three:
+-- the scene takes the level between.
 function Skin.create(c, b)
 	canvas, board = c, b
-	canvas:SetFrameLevel(board:GetFrameLevel() + 2)
 end
 
 -- Keeps the shots and areas fired, to animate the model at the next
@@ -279,7 +284,7 @@ end
 
 function Skin.reset()
 	lastWorld, lastTick = nil, nil
-	want, wantZoom = nil, nil
+	want, wantZoom, wantState = nil, nil, 0
 	stateN, baseDisplay = 0, nil
 	animAttack, animCast = nil, nil
 	pendN, animAt, animating = 0, 0, false
@@ -303,10 +308,11 @@ function Skin.render(world, scale, towerPx)
 	local tick = world.tick
 	if tick ~= lastTick then
 		lastTick = tick
-		local display, zoom
+		local display, zoom, state
 		if towerPx then
-			display, zoom = resolve(world)
+			display, zoom, state = resolve(world)
 		end
+		wantState = state or 0
 		if display ~= want then
 			want, wantZoom = display, zoom
 			change()
@@ -328,6 +334,16 @@ end
 
 function Skin.shown()
 	return shown
+end
+
+-- The buff and card indices (false where the state is not of that kind)
+-- of the class's state whose display the model shows, or nil while it
+-- shows the skin's own display, loads another or does not show.
+function Skin.state()
+	if not shown or framed ~= want or wantState == 0 then
+		return nil
+	end
+	return stateBuff[wantState], stateCard[wantState]
 end
 
 -- How far the scene's top stands above the tower's centre, at scale.

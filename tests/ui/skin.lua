@@ -23,8 +23,9 @@ end
 
 -- The board and the skin with the model wrapper on a mock client made
 -- with opts, reading the real content; extra holds modules set in ns
--- before the board is made, and before(c) runs before any file loads.
-local function skinned(opts, extra, before)
+-- before the board is made, before(c) runs before any file loads, and
+-- more lists files loaded after the board and the skin.
+local function skinned(opts, extra, before, more)
   local c = T.client(opts)
   if before then before(c) end
   local bns = { Content = ns.Content, Sim = Sim }
@@ -33,6 +34,7 @@ local function skinned(opts, extra, before)
     "UI/Board.lua", "UI/Skin.lua" }) do
     c.load(rel, bns)
   end
+  for _, rel in ipairs(more or {}) do c.load(rel, bns) end
   local board = bns.Board.create(c.UIParent)
   board:SetSize(500, 500)
   board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
@@ -295,17 +297,19 @@ test("skin: a skin's zoom, or a state's, scales the camera's distance", function
     CAT), half(cat), "a state's own wins over its skin's")
 end)
 
-test("skin: the scene sits between the board and its canvas, never takes the mouse, and stands on the tower", function()
+test("skin: the scene sits between the board's enemies and its canvas, never takes the mouse, and stands on the tower", function()
   local bns, c = skinned()
   local w = run("SHAMAN")
   render(bns, w, 2)
   local scene = theScene(c)
   local board = bns.Board.frame
-  local canvas = board.children[2]
+  local canvas, low = board.children[2], board.children[3]
   check(canvas and canvas.kind == "Frame", "the canvas")
+  check(low and low.kind == "Frame", "the enemies' frame")
   eq(scene.parent, board, "a child of the board")
-  eq(scene:GetFrameLevel(), board:GetFrameLevel() + 1, "the scene above the board")
-  eq(canvas:GetFrameLevel(), board:GetFrameLevel() + 2, "the canvas above the scene")
+  eq(low:GetFrameLevel(), board:GetFrameLevel() + 1, "the enemies' frame above the board")
+  eq(scene:GetFrameLevel(), board:GetFrameLevel() + 2, "the scene above the enemies")
+  eq(canvas:GetFrameLevel(), board:GetFrameLevel() + 3, "the canvas above the scene")
   check(scene.mouse == nil, "the scene never takes the mouse")
   local scale = 500 / (2 * w.arenaHalf)
   eq(scene.w, 28 * 256 * scale, "28 arena units wide")
@@ -888,4 +892,49 @@ test("skin: the ultimate's ring draws under the model and the ability rows over 
     check(lowest > tb + th, size .. ": the rows above the tower's square")
     check(bw > 0, size .. ": the board has a size")
   end
+end)
+
+test("skin: enemies in contact draw under the model, the tower's overlay over it; a token stays off the tower", function()
+  local bns, c = skinned(nil, nil, nil, { "UI/Tower.lua" })
+  local World = Sim.World
+  local w = run("WARRIOR")
+  local ent = w.ent
+  local foe = World.spawnEnemy(w, 1, 0)
+  check(foe and ent.team[foe] == World.TEAM_ENEMY, "an enemy")
+  -- A lesser boss standing in contact on the tower's right.
+  local tower = w.towerSlot
+  ent.id[foe], ent.kind[foe] = 9999, 60
+  ent.x[foe], ent.y[foe] = ent.x[tower] + 12 * 256, ent.y[tower]
+  ent.dist[foe], ent.speed[foe] = 0, 0
+  w.ctr.value[w.spec.counterIndex[1501]] = 50
+  w.tick = w.tick + 1
+  render(bns, w, 6)
+  check(bns.Skin.shown(), "the standard shows")
+  local scene = theScene(c)
+  local ring, portrait, frame, badge, fill
+  for _, r in ipairs(c.regions) do
+    local p = r.points[1]
+    if r.kind == "Texture" and r.kkId == 9999 then ring = r end
+    if r.kind == "Texture" and p and p.relPoint == "CENTER" and p.point == "TOPLEFT" and r:IsVisible()
+      and r.layer == "OVERLAY" then badge = r end
+  end
+  for _, r in ipairs(c.regions) do
+    local p = r.points[1]
+    if p and p.rel == ring and p.relPoint == "TOPLEFT" then portrait = r end
+    if p and p.rel == ring and p.relPoint == "CENTER" then frame = r end
+    if r.kind == "Texture" and p and type(p.rel) == "table" and p.rel.kind == "Texture" and p.relPoint == "TOPLEFT"
+      and p.rel ~= ring and r:IsVisible() then fill = r end
+  end
+  check(ring and portrait and frame and badge and fill, "the token's parts, the badge and the Rage bar")
+  for name, r in pairs({ ring = ring, portrait = portrait, frame = frame }) do
+    check(drawOrder(r) < drawOrder(scene), "the token's " .. name .. " under the model")
+  end
+  check(drawOrder(badge) > drawOrder(scene), "the badge over the model")
+  check(drawOrder(fill) > drawOrder(scene), "the Rage bar over the model")
+  -- Drawn touching the tower's disc, not over it.
+  local scale = 500 / (2 * w.arenaHalf)
+  local bx = bns.Board.frame:GetCenter()
+  local l, _, rw = c.rect(ring)
+  local towerR = 8 * 256 * scale
+  check(math.abs(l + rw / 2 - (bx + ent.x[tower] * scale) - (towerR + rw / 2)) < 1e-6, "pushed out to touch the tower")
 end)

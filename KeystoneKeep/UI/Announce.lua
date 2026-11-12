@@ -36,7 +36,9 @@ ns.Announce = Announce
 local ROWS = 3
 local ROW_HEIGHT = 24
 local BOTTOM_PAD = 6
-local LEVEL_LIFT = 5
+-- Levels over the canvas: the band's lines stay under the window's
+-- overlay, ten levels over the board.
+local LEVEL_LIFT = 4
 -- The board's side at the default window (Board's REF_SIDE): at this side
 -- and above the band keeps its size, below it scales down, at least to
 -- MIN_SCALE.

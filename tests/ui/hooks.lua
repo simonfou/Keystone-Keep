@@ -240,10 +240,11 @@ test("hooks: the Warrior's tower draws in the class colour, the Shaman's in the 
   eq(towerColour("SHAMAN"), "120,160,255", "the Shaman")
 end)
 
-test("hooks: a texture an ally leaves dimmed is at full alpha when an enemy reuses it", function()
+test("hooks: a texture an ally leaves dimmed is at full alpha when another ally reuses it", function()
   local Board, c = hooked(LOOKS)
-  local ent = { count = 2, alive = { true, false }, id = { 1, 0 }, kind = { 1, 60 },
-    team = { World.TEAM_KEEP, World.TEAM_ENEMY }, x = { 0, 2048 }, y = { 0, 0 }, radius = { 1024, 1024 } }
+  local ent = { count = 3, alive = { true, false, false }, id = { 1, 0, 0 }, kind = { 1, 60, 60 },
+    team = { World.TEAM_KEEP, World.TEAM_KEEP, World.TEAM_ENEMY }, x = { 0, 2048, 4096 }, y = { 0, 0, 0 },
+    radius = { 1024, 1024, 1024 } }
   local w = { arenaHalf = World.ARENA_HALF, tick = 1, ent = ent }
   Board.render(w, 1)
   local list = entityTextures(c, Board.frame)
@@ -256,10 +257,22 @@ test("hooks: a texture an ally leaves dimmed is at full alpha when an enemy reus
   ent.alive[2], ent.id[2] = true, 2
   Board.render(w, 1)
   list = entityTextures(c, Board.frame)
-  check(#list == 1 and list[1] == tex, "the enemy reuses the ally's texture")
+  check(#list == 1 and list[1] == tex, "the other ally reuses the texture")
   eq(tex.alpha, 1, "at full alpha")
-  eq(tex.sublevel, 1, "on the enemies' sublevel")
-  eq(rgb(tex), "200,60,60", "in the enemy's look")
+  eq(tex.sublevel, 2, "on the allies' sublevel")
+  eq(rgb(tex), "200,60,60", "in its look")
+  -- An enemy draws on a texture of its own frame, at full alpha too.
+  ent.alive[3], ent.id[3] = true, 3
+  Board.render(w, 1)
+  list = entityTextures(c, Board.frame)
+  eq(#list, 2, "the enemy drawn beside the ally")
+  for _, t in ipairs(list) do
+    if t ~= tex then
+      check(t.parent ~= tex.parent, "on the enemies' frame")
+      eq(t.alpha, 1, "the enemy at full alpha")
+      eq(t.sublevel, 1, "on the enemies' sublevel")
+    end
+  end
 end)
 
 test("hooks: a steady frame of 500 entities with every module loaded makes no widget call", function()
