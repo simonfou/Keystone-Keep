@@ -104,6 +104,67 @@ local function areaAbilities(content)
   return out
 end
 
+-- Checks that every kind content can put on the board has a look, and
+-- that a frame holding one of each draws: the tower and the enemies
+-- without a display as squares, the other allies and the enemy tokens
+-- round (with no Compat, a token is its ring's disc alone).
+local function drawsEveryKind(class, content, arena)
+  local Content = ns.Content
+  local kinds = boardKinds(content)
+  local hidden, discs, squares = 0, {}, {}
+  for _, kind in ipairs(kinds) do
+    local look = Content.visual[kind]
+    check(look, ("%s: kind %.0f has no look"):format(class, kind))
+    if look and look.hidden then
+      hidden = hidden + 1
+    elseif look then
+      local enemy = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2]
+      local square = (enemy and look.display == nil) or kind == content.tower.kind
+      local into = square and squares or discs
+      into[#into + 1] = ("%.0f,%.0f,%.0f"):format(look.r or 170, look.g or 170, look.b or 170)
+    end
+  end
+  table.sort(discs)
+  table.sort(squares)
+  for _, a in ipairs(areaAbilities(content)) do
+    if a.act == D.ACT_AREA or a.act == D.ACT_FIELD then
+      check(Content.areaVisual[a.id], ("%s: area %.0f has no look"):format(class, a.id))
+    end
+  end
+  -- One live entity of each kind, spread over the arena, every other
+  -- one moving since the last tick.
+  local n = #kinds
+  local ent = { count = n, alive = {}, id = {}, kind = {}, team = {}, x = {}, y = {}, radius = {} }
+  local w = { arenaHalf = arena, tick = 10, ent = ent }
+  for i, kind in ipairs(kinds) do
+    ent.alive[i], ent.id[i], ent.kind[i] = true, i, kind
+    ent.team[i] = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.x[i], ent.y[i], ent.radius[i] = (i - n / 2) * 2048, (i % 3 - 1) * 4096, 2048
+    if kind == content.tower.kind then w.towerSlot = i end
+  end
+  local Board, drawn, c = boardOn(Content)
+  Board.capture(w)
+  for i = 1, n, 2 do ent.x[i] = ent.x[i] + 256 end
+  Board.render(w, 0.5)
+  eq(drawn(), n - hidden, class .. ": every kind drawn but the hidden ones")
+  eq(colours(c, Board.frame, "square"), table.concat(squares, " "), class .. ": the tower and enemies square")
+  eq(colours(c, Board.frame, "disc"), table.concat(discs, " "), class .. ": every other ally and every token round")
+  -- The flashes the board can show: an area per ability, the field,
+  -- a hit, a shot, a cast and a death.
+  local areas = areaAbilities(content)
+  for i, a in ipairs(areas) do Board.onEvent("area", i, a.id, 0, 0, 2048) end
+  Board.onEvent("area", 1, areas[1] and areas[1].id or 0, 0, 0, 0)
+  Board.onEvent("hit", 0, 1, 0, 0, 3)
+  Board.onEvent("shot", 1, 2, 256, 256, 0)
+  Board.onEvent("castStart", 2, 0, 0, 0, 20)
+  Board.onEvent("death", 3, kinds[3], 512, 512, 0)
+  Board.render(w, 1)
+  check(drawn() > n - hidden, class .. ": the flashes drawn")
+  Board.reset()
+  Board.render({ arenaHalf = arena, tick = 11, ent = { count = 0 } }, 1)
+  eq(drawn(), 0, class .. ": nothing after a reset")
+end
+
 test("board: every kind a class can put on the board has a look, and a frame holding one of each draws", function()
   local Content = ns.Content
   local arena = Sim.newRun({ seed = 1, keystone = 1, class = "SHAMAN" }).arenaHalf
@@ -112,61 +173,24 @@ test("board: every kind a class can put on the board has a look, and a frame hol
     local content = Content.sets[class]
     if content then
       classes = classes + 1
-      local kinds = boardKinds(content)
-      local hidden, discs, squares = 0, {}, {}
-      for _, kind in ipairs(kinds) do
-        local look = Content.visual[kind]
-        check(look, ("%s: kind %.0f has no look"):format(class, kind))
-        if look and look.hidden then
-          hidden = hidden + 1
-        elseif look then
-          local enemy = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2]
-          local into = (enemy or kind == content.tower.kind) and squares or discs
-          into[#into + 1] = ("%.0f,%.0f,%.0f"):format(look.r or 170, look.g or 170, look.b or 170)
-        end
-      end
-      table.sort(discs)
-      table.sort(squares)
-      for _, a in ipairs(areaAbilities(content)) do
-        if a.act == D.ACT_AREA or a.act == D.ACT_FIELD then
-          check(Content.areaVisual[a.id], ("%s: area %.0f has no look"):format(class, a.id))
-        end
-      end
-      -- One live entity of each kind, spread over the arena, every other
-      -- one moving since the last tick.
-      local n = #kinds
-      local ent = { count = n, alive = {}, id = {}, kind = {}, team = {}, x = {}, y = {}, radius = {} }
-      local w = { arenaHalf = arena, tick = 10, ent = ent }
-      for i, kind in ipairs(kinds) do
-        ent.alive[i], ent.id[i], ent.kind[i] = true, i, kind
-        ent.team[i] = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
-        ent.x[i], ent.y[i], ent.radius[i] = (i - n / 2) * 2048, (i % 3 - 1) * 4096, 2048
-        if kind == content.tower.kind then w.towerSlot = i end
-      end
-      local Board, drawn, c = boardOn(Content)
-      Board.capture(w)
-      for i = 1, n, 2 do ent.x[i] = ent.x[i] + 256 end
-      Board.render(w, 0.5)
-      eq(drawn(), n - hidden, class .. ": every kind drawn but the hidden ones")
-      eq(colours(c, Board.frame, "square"), table.concat(squares, " "), class .. ": the tower and enemies square")
-      eq(colours(c, Board.frame, "disc"), table.concat(discs, " "), class .. ": every other ally round")
-      -- The flashes the board can show: an area per ability, the field,
-      -- a hit, a shot, a cast and a death.
-      local areas = areaAbilities(content)
-      for i, a in ipairs(areas) do Board.onEvent("area", i, a.id, 0, 0, 2048) end
-      Board.onEvent("area", 1, areas[1] and areas[1].id or 0, 0, 0, 0)
-      Board.onEvent("hit", 0, 1, 0, 0, 3)
-      Board.onEvent("shot", 1, 2, 256, 256, 0)
-      Board.onEvent("castStart", 2, 0, 0, 0, 20)
-      Board.onEvent("death", 3, kinds[3], 512, 512, 0)
-      Board.render(w, 1)
-      check(drawn() > n - hidden, class .. ": the flashes drawn")
-      Board.reset()
-      Board.render({ arenaHalf = arena, tick = 11, ent = { count = 0 } }, 1)
-      eq(drawn(), 0, class .. ": nothing after a reset")
+      drawsEveryKind(class, content, arena)
     end
   end
   eq(classes, #Content.classes, "every class has a set")
+end)
+
+test("board: a class whose enemies include tokens draws them round among its squares", function()
+  local Content = ns.Content
+  local arena = Sim.newRun({ seed = 1, keystone = 1, class = "SHAMAN" }).arenaHalf
+  local class = Content.classes[1]
+  local content = Content.sets[class]
+  local enemies = {}
+  for i, e in ipairs(content.enemies) do enemies[i] = e end
+  for _, kind in ipairs({ 50, 60, 65 }) do
+    check(Content.visual[kind].display, kind .. ": a token")
+    enemies[#enemies + 1] = { kind = kind }
+  end
+  drawsEveryKind(class, setmetatable({ enemies = enemies }, { __index = content }), arena)
 end)
 
 -- Looks for hand-built worlds: the tower (1), an ally (80), a ground ward
@@ -290,7 +314,7 @@ test("board: the state tints stay apart from the flash, the cast, each other and
     for k = 1, 3 do d = d + ((a[k] - b[k]) * 255) ^ 2 end
     return math.sqrt(d)
   end
-  local names, others = {}, {}
+  local names, others, tokens = {}, {}, {}
   local function other(name, col)
     names[#names + 1] = name
     others[name] = col
@@ -299,17 +323,28 @@ test("board: the state tints stay apart from the flash, the cast, each other and
   other("cast", Board.TINTS.cast)
   for kind = T.ROSTER_KINDS[1], T.ROSTER_KINDS[2] do
     local v = ns.Content.visual[kind]
-    if v then other(("enemy %.0f"):format(kind), { v.r / 255, v.g / 255, v.b / 255 }) end
+    if v then
+      local name = ("enemy %.0f"):format(kind)
+      other(name, { v.r / 255, v.g / 255, v.b / 255 })
+      tokens[name] = v.display ~= nil
+    end
   end
   check(#names > 10, "the enemy looks")
-  local states = { "stun", "frozen", "root", "slow" }
+  -- A square's stun never paints a token, nor a token's stun a square;
+  -- each other state paints both.
+  local states = { "stun", "tokenStun", "frozen", "root", "slow" }
+  local apart = { stun = { tokenStun = true }, tokenStun = { stun = true } }
   for i, s in ipairs(states) do
     local col = Board.TINTS[s]
     for _, name in ipairs(names) do
-      check(dist(col, others[name]) >= 60, ("%s within 60 of %s"):format(s, name))
+      if not (s == "stun" and tokens[name]) then
+        check(dist(col, others[name]) >= 60, ("%s within 60 of %s"):format(s, name))
+      end
     end
     for j = i + 1, #states do
-      check(dist(col, Board.TINTS[states[j]]) >= 60, s .. " within 60 of " .. states[j])
+      if not (apart[s] and apart[s][states[j]]) then
+        check(dist(col, Board.TINTS[states[j]]) >= 60, s .. " within 60 of " .. states[j])
+      end
     end
   end
 end)

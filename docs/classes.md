@@ -85,8 +85,8 @@ The board (`UI/Board.lua`) draws a look by its fields:
 | `hidden` | not drawn |
 | `ground` | a see-through disc under the enemies |
 | `fanX`, `fanY` | an offset from the entity, in arena units |
-| `display` | a CreatureDisplayInfo id: the look is a **token** |
-| `px` | a token's smallest portrait side at the default window |
+| `display` | an enemy's CreatureDisplayInfo id: the look is a **token** (roster kinds only; the keep's entities ignore it) |
+| `px` | a token's smallest portrait side at the default window (absent: no floor) |
 | `frame` | a token's rank: `"elite"` (a lesser boss) or `"boss"` (an end boss) |
 
 Without `display`, an enemy is a square, the tower a square and the
@@ -98,12 +98,15 @@ or `px` grown with the board (`px` holds at the default board side of 251
 units and doubles with a board twice that), whichever is larger. The
 ring takes the hit flash, the cast and the control tints as a square
 does; the portrait takes the cast and the control tints too, so a state
-reads on the face. A lesser boss wears the target frame's elite dragon
-(atlas `UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold`) and an end boss
+reads on the face. A token's stun is paler than a square's, so a stunned
+elite stays apart from its gold. A lesser boss wears the target frame's
+elite dragon (atlas `UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold`) and an end boss
 the winged one (`...-Gold-Winged`), sized and placed around the portrait
-as the target frame places them; the frame dims while the flash lasts.
+as the target frame places them; the frame dims while the flash lasts,
+and a health bar rests over the frame where it rises over the ring.
 A client without the atlas keeps the ring alone, and a client without
-the portrait call draws the ring's disc. End bosses draw over lesser
+the portrait call draws the ring's disc. A token's death leaves a
+fading disc as wide as the token was drawn. End bosses draw over lesser
 bosses over regular tokens, all under the keep's allies; ground looks and
 area flashes lie under every enemy. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as

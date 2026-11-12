@@ -341,9 +341,11 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   1 s, and the tower art changes with each form or Seal. Blizzard font
   objects above a size floor; no Unicode symbols (they render blank).
 - **Enemy tokens**: an enemy is its creature's round portrait on a ring
-  in its role's colour, at least 16 to 44 units wide by rank at the
-  default window; lesser and end bosses wear the client's elite and
-  winged dragon frames (docs/classes.md, Looks).
+  in its role's colour. At the default window the portrait is at least
+  16 or 20 units wide for a regular enemy (by role), 28 for a lesser boss
+  and 44 for an end boss, and the ring 1.25 to 1.4 times that; lesser and
+  end bosses wear the client's elite and winged dragon frames
+  (docs/classes.md, Looks).
 - **Health bars** over elites, the mini-boss and the boss, and the boss's
   bar in the HUD. Regular enemies have none: a wave can hold hundreds.
 - **States at a glance**: a stunned, rooted or slowed enemy looks it for

@@ -21,16 +21,19 @@ local addonName, ns = ...
 -- the entity's own texture, the one moved and painted as a square is:
 -- it takes the flash, the cast and the control tints in place of its
 -- colour. The portrait takes the cast and the control tints as a vertex
--- colour but not the flash, so a state also reads on the face, and on a
--- gold elite ring that a stun barely changes. A look's px is the
--- portrait's smallest side at the default window, grown with the board.
--- A look's frame ("elite" or "boss") puts the client's elite dragon
--- frame of the target frame around the portrait, which dims while the
--- flash lasts; without that atlas the ring stays, thicker for a boss.
--- Without the portrait call (or Compat) a token is the ring's disc
--- alone. End bosses draw over lesser bosses over regular tokens, all
--- under the keep's allies; ground looks and area flashes lie under them
--- on the BORDER layer. A token's death leaves a fading disc of its size.
+-- colour but not the flash, so a state also reads on the face. A token's
+-- stun is paler than a square's, so it stays apart from the gold of an
+-- elite's ring. A look's px is the portrait's smallest side at
+-- the default window, grown with the board (no px: no floor). A look's
+-- frame ("elite" or "boss") puts the client's elite dragon frame of the
+-- target frame around the portrait, which dims while the flash lasts;
+-- without that atlas the ring alone shows. An end boss's ring is always
+-- thicker than the others'. Without the portrait call (or Compat) a
+-- token is the ring's disc alone. End bosses draw over lesser bosses
+-- over regular tokens, all under the keep's allies; ground looks and
+-- area flashes lie under them on the BORDER layer. A token's death
+-- leaves a fading disc of its drawn size. A display is for enemies: the
+-- keep's entities ignore it and draw as their team does.
 --
 -- The overlay modules (Bars, Tower, Labels, Bolts and Skin) hang off the
 -- board's create, reset, onEvent and render. Each is optional: a module
@@ -105,11 +108,14 @@ local FRAME_FLASH = 0.45
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
 local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW = 3, 4, 5, 6
 -- What each tint paints over a look, as r, g, b in 0-1, by name. The
--- control states stay apart from the flash, the cast and every enemy look.
+-- control states stay apart from the flash, the cast and every enemy look
+-- they paint: tokenStun is a token's stun, paler than a square's so it
+-- stays apart from the elites' gold.
 local TINTS = {
 	flash = { 1, 1, 1 },
 	cast = { 0.7, 0.35, 1 },
-	stun = { 1, 0.98, 0.43 },
+	stun = { 1, 0.92, 0.3 },
+	tokenStun = { 1, 0.98, 0.43 },
 	frozen = { 0.6, 0.9, 1 },
 	root = { 0.43, 0.55, 0.16 },
 	slow = { 0.27, 0.43, 1 },
@@ -123,6 +129,12 @@ local TINT_RGB = {
 	[TINT_ROOT] = TINTS.root,
 	[TINT_SLOW] = TINTS.slow,
 }
+-- A token's tints: a square's, but for the stun.
+local TOKEN_RGB = {}
+for tint, rgb in pairs(TINT_RGB) do
+	TOKEN_RGB[tint] = rgb
+end
+TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 
 local max, floor = math.max, math.floor
 
@@ -188,6 +200,7 @@ local function undress(t)
 		t.kkFrame:Hide()
 		t.kkFrameOn = nil
 	end
+	t.kkTop = nil
 	t.kkToken = false
 end
 
@@ -313,9 +326,11 @@ local function dress(t, v)
 end
 
 -- Anchors a token's portrait and frame to its ring of side px: they
--- follow the ring with no call of their own.
+-- follow the ring with no call of their own. Sets t.kkTop, the height of
+-- the token's top over its centre where its frame rises over the ring.
 local function placeToken(t, px)
 	local side = px / t.kkRing
+	t.kkTop = nil
 	local p = t.kkFace
 	if p then
 		local d = (px - side) / 2
@@ -329,6 +344,9 @@ local function placeToken(t, px)
 		local x, y = side * spec.dx, side * spec.dy
 		f:SetPoint("TOPLEFT", t, "CENTER", x - w / 2, y + h / 2)
 		f:SetPoint("BOTTOMRIGHT", t, "CENTER", x + w / 2, y - h / 2)
+		if y + h / 2 > px / 2 then
+			t.kkTop = y + h / 2
+		end
 	end
 end
 
@@ -344,7 +362,7 @@ local function style(t, kind, team, color, round, mine)
 	t.kkFanY = (v.fanY or 0) * UNIT
 	t.kkMine = mine
 	t.kkWait = nil
-	local token = v.display ~= nil and not v.ground
+	local token = v.display ~= nil and not v.ground and team ~= TEAM_KEEP
 	if t.kkToken then
 		undress(t)
 	end
@@ -691,7 +709,7 @@ function Board.render(world, alpha)
 				t.kkX, t.kkY = x, y
 			end
 			if flags and flags[i] > 0 then
-				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px, kinds[i])
+				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px, kinds[i], t.kkTop)
 			end
 			local mine = t.kkMine
 			if mine then
@@ -746,7 +764,7 @@ function Board.render(world, alpha)
 			end
 			local tint = flashing and TINT_FLASH or under
 			if t.kkTint ~= tint then
-				local rgb = TINT_RGB[tint]
+				local rgb = (token and TOKEN_RGB or TINT_RGB)[tint]
 				if rgb then
 					paint(t, rgb[1], rgb[2], rgb[3])
 				else
@@ -757,7 +775,7 @@ function Board.render(world, alpha)
 			if token then
 				local face = t.kkFace
 				if face and t.kkUnder ~= under then
-					local rgb = under ~= TINT_FLASH and TINT_RGB[under]
+					local rgb = under ~= TINT_FLASH and TOKEN_RGB[under]
 					if rgb then
 						face:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
 					else

@@ -153,8 +153,10 @@ function Bars.reset()
 end
 
 -- flags sums Defs.FLAG_*; x and y are offsets from the canvas centre, px
--- the entity's drawn size, kind its content kind.
-function Bars.entity(id, flags, hp, maxHp, x, y, px, kind)
+-- the entity's drawn size, kind its content kind, top (px / 2 when nil)
+-- the height of its top over its centre, where a token's frame rises
+-- over its ring.
+function Bars.entity(id, flags, hp, maxHp, x, y, px, kind, top)
 	if flags % (2 * FLAG_BOSS) >= FLAG_BOSS and not bossHp then
 		bossHp, bossMax, bossKind = hp, maxHp, kind
 	end
@@ -185,7 +187,7 @@ function Bars.entity(id, flags, hp, maxHp, x, y, px, kind)
 		end
 		bar.hp, bar.maxHp = hp, maxHp
 	end
-	local bx, by = x - w / 2, y + px / 2 + BAR_GAP
+	local bx, by = x - w / 2, y + (top or px / 2) + BAR_GAP
 	if bar.x ~= bx or bar.y ~= by then
 		bar.back:SetPoint("BOTTOMLEFT", canvas, "CENTER", bx, by)
 		bar.x, bar.y = bx, by
