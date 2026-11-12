@@ -222,8 +222,9 @@ end
 
 -- One tick: inputs, spawns, statuses, enemies, pets, then the keep side's
 -- abilities, the delayed actions that are due, buff and counter timers, and
--- wards and pets whose life is over and mines that trip; then a cleared
--- wave pulls the next one to the next tick, and a draft opens if the next
+-- wards and pets whose life is over and mines that trip; then the dead
+-- leave their slots, the tick's deaths spawn their adds, a cleared wave
+-- pulls the next one to the next tick, and a draft opens if the next
 -- tick starts a wave. While a draft is open, a step only applies the inputs
 -- and the tick does not advance. The start of a tick, spawns and enemy moves
 -- mark the grid stale; the next target query rebuilds it.
@@ -231,7 +232,11 @@ function Step.run(world)
   if world.status ~= "running" then return end
   world.grid.stale = true
   applyQueue(world)
-  if world.draft.open == 1 then return end
+  local splits = world.spec.anyDeathSpawn == 1
+  if world.draft.open == 1 then
+    if splits then Enemy.splitAll(world) end
+    return
+  end
   runSchedule(world)
   world.grid.stale = true
   Status.run(world)
@@ -243,6 +248,7 @@ function Step.run(world)
   if world.status == "running" then Buff.run(world) end
   if world.status == "running" then Ally.run(world) end
   World.compact(world)
+  if splits then Enemy.splitAll(world) end
   if world.status == "running" and won(world) then world.status = "won" end
   world.tick = world.tick + 1
   if world.status == "running" then clearEarly(world) end

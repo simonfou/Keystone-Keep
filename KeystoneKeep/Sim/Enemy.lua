@@ -32,6 +32,11 @@ local addonName, ns = ...
 -- uncertain. Ranged attacks and bolts are never avoided; in content with
 -- ranged hit-taken triggers they run those triggers at once. A melee hit
 -- on a ward or a pet runs the ally-hit triggers at once.
+--
+-- An enemy with fuse dies with its first attack, once that attack has
+-- resolved and its triggers have run, whatever it did (Effect.explode).
+-- An enemy with deathEnemy, however it dies, spawns deathCount enemies of
+-- that kind where it fell, at the end of the tick (Enemy.splitAll).
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -46,6 +51,13 @@ local bp = Int.bp
 
 local Enemy = {}
 Sim.Enemy = Enemy
+
+-- The ray of the k-th add beside ray dir: 4, -4, 8, -8 ... steps away.
+local function besideRay(dir, k)
+  local off = 4 * floorDiv(k + 1, 2)
+  if Int.floorMod(k, 2) == 0 then off = -off end
+  return Int.floorMod(dir + off, 256)
+end
 
 -- Enemy s's damage after its weaken.
 local function weakened(world, s, dmg)
@@ -133,9 +145,7 @@ local function resolveCast(world, s, es, tg, stopD)
     local dir = ent.dir[s]
     if ent.seek[s] == 1 then dir = Int.rayOf(dx, dy) end
     for k = 1, es.castCount do
-      local off = 4 * floorDiv(k + 1, 2)
-      if Int.floorMod(k, 2) == 0 then off = -off end
-      local a = World.spawnEnemy(world, es.castEnemy, Int.floorMod(dir + off, 256), d, world.spec.waveScale[world.wave])
+      local a = World.spawnEnemy(world, es.castEnemy, besideRay(dir, k), d, world.spec.waveScale[world.wave])
       -- Called mid-phase, an add runs its first phase next tick.
       if a > 0 then world.cache.acted[a] = world.tick + 1 end
     end
@@ -227,6 +237,7 @@ function Enemy.act(world)
   local atkSlow = world.spec.anyAtkSlow == 1
   local allyHit = world.spec.anyAllyHit == 1
   local approach = world.spec.anyCastFrom == 1
+  local fuses = world.spec.anyFuse == 1
   local ctlBits, atkSlowBp, atkSlowUntil = ent.ctlBits, ent.atkSlowBp, ent.atkSlowUntil
   local BP = Defs.BP
   local trq = world.cache.trq
@@ -328,6 +339,12 @@ function Enemy.act(world)
                       Trigger.drain(world)
                     end
                   end
+                  -- A fuse goes off once its attack has resolved, unless
+                  -- that attack's triggers killed it first.
+                  if fuses and es.fuse == 1 and alive[slot] then
+                    Effect.explode(world, slot)
+                    Trigger.drain(world)
+                  end
                 end
               end
             end
@@ -336,4 +353,33 @@ function Enemy.act(world)
       end
     end
   end
+end
+
+-- The spawns of the tick's deaths, in the order they died: deathCount
+-- enemies of the dead enemy's deathEnemy kind on the rays 4, -4, 8, -8
+-- ... beside its ray, at its distance from the tower, at the current
+-- wave's scale, as many as the world has room for, each death's after a
+-- split event. Runs once the tick's phases are over and its dead slots
+-- are freed (and while a draft holds the run, after its inputs), so no
+-- list a phase walks ever meets them; a run already over spawns nothing.
+function Enemy.splitAll(world)
+  local q = world.cache.split
+  local n = q.n
+  if n == 0 then return end
+  local spec, ent = world.spec, world.ent
+  local specs = spec.enemies
+  local scale = spec.waveScale[world.wave]
+  local running = world.status == "running"
+  for i = 1, n do
+    if running then
+      local es = specs[q.e[i]]
+      local add, c = es.deathEnemy, es.deathCount
+      local room = ent.freeN + World.MAX_ENT - ent.top
+      if c > room then c = room end
+      World.pushEvent(world, "split", q.id[i], c, q.x[i], q.y[i], specs[add].kind)
+      for k = 1, c do World.spawnEnemy(world, add, besideRay(q.dir[i], k), q.dist[i], scale) end
+    end
+    q.id[i], q.e[i], q.dir[i], q.dist[i], q.x[i], q.y[i] = 0, 0, 0, 0, 0, 0
+  end
+  q.n = 0
 end

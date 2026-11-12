@@ -1811,8 +1811,10 @@ function Sim.compile(content)
   -- dodge, ranged hit-taken triggers, health costs and leech.
   spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
   spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
-  -- Enemies that cast on their approach (castFrom).
-  spec.anyCastFrom = 0
+  -- Enemies that cast on their approach (castFrom), that spawn others
+  -- where they die (deathEnemy) and that die with their first attack
+  -- (fuse).
+  spec.anyCastFrom, spec.anyDeathSpawn, spec.anyFuse = 0, 0, 0
   -- Control: attack slows, breakable stuns and freezes (with the saved
   -- columns they need), and marks keep buffs grant.
   spec.anyCtl, spec.anyAtkSlow, spec.anyBreak, spec.anyBuffMarks = 0, 0, 0, 0
@@ -2099,6 +2101,9 @@ function Sim.compile(content)
       castEnemy = opt(e, "castEnemy", 0, 100000, 0),
       castCount = opt(e, "castCount", 0, 10, 0),
       castFrom = opt(e, "castFrom", 0, 140, 0) * SUB,
+      deathEnemy = opt(e, "deathEnemy", 0, 100000, 0),
+      deathCount = opt(e, "deathCount", 0, 10, 0),
+      fuse = opt(e, "fuse", 0, 1, 0),
     }
     local summon = es.castKind == Defs.CAST_SUMMON
     if es.castKind > 0 and (es.castTicks < 1 or es.castEvery < 1 or (es.castPower < 1 and not summon)) then
@@ -2117,6 +2122,11 @@ function Sim.compile(content)
       if es.castFrom > spec.spawnDist then error("an approach cast starts beyond the spawn ring", 0) end
       spec.anyCastFrom = 1
     end
+    if (es.deathEnemy > 0) ~= (es.deathCount > 0) then
+      error("a death spawn names an enemy and a count", 0)
+    end
+    if es.deathEnemy > 0 then spec.anyDeathSpawn = 1 end
+    if es.fuse == 1 then spec.anyFuse = 1 end
     -- The shared marks its spec gives it: Undead or Demon (both Unholy),
     -- and Caster for any cast.
     local marks = 0
@@ -2140,6 +2150,23 @@ function Sim.compile(content)
       if add.castKind == Defs.CAST_SUMMON or Int.hasBit(add.flags, Defs.FLAG_BOSS) then
         error("a summoner calls a summoner or a boss", 0)
       end
+    end
+  end
+  -- A death spawn is an enemy that is no boss and spawns nothing where it
+  -- dies: one level, no chain.
+  for i = 1, spec.enemyN do
+    local es = spec.enemies[i]
+    if es.deathEnemy > 0 then
+      local k = es.deathEnemy
+      es.deathEnemy = 0
+      for j = 1, spec.enemyN do
+        if spec.enemies[j].kind == k then es.deathEnemy = j end
+      end
+      if es.deathEnemy == 0 then error("a death spawn names an unknown enemy", 0) end
+      local add = spec.enemies[es.deathEnemy]
+      if Int.hasBit(add.flags, Defs.FLAG_BOSS) then error("a death spawn is a boss", 0) end
+      -- Its own deathEnemy, a kind or already an index, is 0 only without.
+      if add.deathEnemy > 0 then error("a death spawn spawns on its own death", 0) end
     end
   end
   -- Every content kind names one look: tower, wards, pets and enemies.

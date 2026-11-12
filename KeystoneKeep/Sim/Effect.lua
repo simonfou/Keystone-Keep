@@ -11,7 +11,9 @@ local addonName, ns = ...
 -- A hit queues the on-hit, on-crit and on-kill triggers, then the death
 -- triggers of an enemy it killed; they run after the firing that caused
 -- them (Trigger.drain). An enemy's death from any other source (a status
--- tick, a reflect) queues its death triggers too.
+-- tick, a reflect, a fuse) queues its death triggers too. Every enemy
+-- death passes through one place (fell), which queues the spawns of an
+-- enemy with deathEnemy for the end of the tick (Enemy.splitAll).
 --
 -- Status debuffs change hits and ticks on their carrier: damage taken
 -- joins the target bonuses of a hit and scales a tick, and the Armor they
@@ -65,6 +67,35 @@ function Effect.reduce(amount, armor, k)
   return taken
 end
 
+-- Enemy slot s, just dead, leaves the count of the living; one with
+-- deathEnemy joins the tick's deaths that spawn, with its ray (its spawn
+-- ray, or the ray nearest where it stands once it has left it) and its
+-- distance from the tower (at most the spawn distance).
+local function fell(world, s)
+  local ent = world.ent
+  world.enemyCount = world.enemyCount - 1
+  if hasBit(ent.flags[s], Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN - 1 end
+  if world.spec.anyDeathSpawn == 1 then
+    local e = ent.spec[s]
+    if world.spec.enemies[e].deathEnemy > 0 then
+      local t = world.towerSlot
+      local x, y = ent.x[s], ent.y[s]
+      local dx, dy = x - ent.x[t], y - ent.y[t]
+      local dir = ent.dir[s]
+      if ent.seek[s] == 1 then dir = Int.rayOf(dx, dy) end
+      local q = world.cache.split
+      local n = q.n + 1
+      q.n = n
+      q.id[n] = ent.id[s]
+      q.e[n] = e
+      q.dir[n] = dir
+      q.dist[n] = Int.clamp(Int.isqrt(dx * dx + dy * dy), 0, world.spec.spawnDist)
+      q.x[n] = x
+      q.y[n] = y
+    end
+  end
+end
+
 -- Applies amount from slot src to slot tgt after armor (tgt's own, or
 -- the armor given); crit is 0 or 1 and only travels to the presentation.
 -- Returns true if tgt died, then the health it removed. Queues no
@@ -97,8 +128,7 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   if tgt == world.towerSlot then
     world.status = "lost"
   elseif ent.team[tgt] == World.TEAM_ENEMY then
-    world.enemyCount = world.enemyCount - 1
-    if hasBit(ent.flags[tgt], Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN - 1 end
+    fell(world, tgt)
   else
     Sim.Ally.died(world, tgt)
   end
@@ -111,6 +141,20 @@ function Effect.died(world, tgt)
   if world.spec.anyDeath == 1 and world.ent.team[tgt] == World.TEAM_ENEMY then
     Trigger.emit(world, Defs.ON_DEATH, 0, 0, tgt, 0)
   end
+end
+
+-- Enemy slot s explodes: it dies where it stands, with an explode event
+-- before its death event, as any enemy death (its death triggers queue,
+-- and its death spawns join the tick's).
+function Effect.explode(world, s)
+  local ent = world.ent
+  local x, y = ent.x[s], ent.y[s]
+  ent.hp[s] = 0
+  ent.alive[s] = false
+  World.pushEvent(world, "explode", ent.id[s], ent.kind[s], x, y)
+  World.pushEvent(world, "death", ent.id[s], ent.kind[s], x, y)
+  fell(world, s)
+  Effect.died(world, s)
 end
 
 -- An enemy's hit of amount from slot src on the tower: its damage taken,

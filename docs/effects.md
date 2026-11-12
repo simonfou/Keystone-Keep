@@ -682,6 +682,43 @@ the swarmer and the runner are Beasts, the archer and the mini-boss
 Undead, the caster, the elite and the boss Demons, and the bruiser, the
 healer and the elite caster Humanoids.
 
+## Enemies that split or explode
+
+- **Death spawns.** An enemy with `deathEnemy` (an enemy kind) and
+  `deathCount` (1 to 10) spawns that many enemies of that kind where it
+  fell, however it died: a keep hit (an area, an ultimate, an echo, a
+  later firing), a status tick, a reflect or its own fuse. They stand on
+  the rays 4, -4, 8, -8 ... steps beside its ray (its spawn ray, or the
+  ray nearest where it fell once it had left it), at its distance from
+  the tower when it died (at most the spawn distance), at the current
+  wave's scale, as a summoner's adds do.
+- The spawns come at the end of the tick, once its phases are over and
+  the dead have left their slots, death after death in the order they
+  died and each death's adds in ray order: an area, a field or the
+  enemies' walk in progress never meets them, and every add runs its
+  first phase on the next tick. A death while a draft holds the run
+  spawns at the end of that step. A world too full spawns what fits, the
+  first rays first (the dead's own slot counts as free); a run that the
+  tick ended (a lost tower) spawns nothing.
+- Each split pushes a `split` event before its adds' spawn events. The
+  adds are ordinary enemies: they keep the wave from clearing early and
+  so the draft from opening early, and the run is not won while they
+  stand, except by the last wave's boss rule (a boss of the last wave
+  that splits wins the run when it dies, its adds standing). A
+  `deathEnemy` is never a boss and never has a `deathEnemy` of its own:
+  one level, no chain. A boss or an elite may split.
+- **Fuse.** An enemy with `fuse` 1 dies with its first attack: once the
+  attack has resolved as any attack does, landed, blocked, dodged or
+  absorbed by a shield, at the tower or at the ward or pet that taunted
+  it, with its hit-taken, block, dodge or ally-hit triggers run, it
+  explodes where it stands: an `explode` event, then its `death` event.
+  The death is an ordinary one: the death triggers and their counters
+  hear it, and a fuse enemy with `deathEnemy` splits. No hit of the keep
+  killed it, so no kill trigger runs and no ability gets credit. A fuse
+  enemy killed before it attacks, or by its own attack's reflect, dies of
+  that and does not explode; one whose attack kills the tower ends the
+  run first; a disarmed one holds its attack and its fuse.
+
 ## Waves, keystone levels and the end of a run
 
 - A wave starts at its `at` tick; each group spawns `count` enemies every
@@ -735,16 +772,17 @@ healer and the elite caster Humanoids.
   (1 + `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
   product rounded down at each level, and capped at x100. A wave's `scale`
   (bp, 100% by default) multiplies the health and melee damage of its own
-  enemies and of the adds summoned during it on top of that, under the
-  same cap; bolts and heals take the keystone level only. A full world
-  holds a wave's spawns (and their draws) until a slot frees; a pack
-  event waits, with its draw and every spawn after it, until the whole
-  pack fits. Health is at least 1 and at most 1,000,000,000; damage
+  enemies and of the adds summoned or spawned on a death during it on
+  top of that, under the same cap; bolts and heals take the keystone
+  level only. A full world holds a wave's spawns (and their draws) until
+  a slot frees; a pack event waits, with its draw and every spawn after
+  it, until the whole pack fits. Health is at least 1 and at most 1,000,000,000; damage
   rounds down.
 - The run is lost when the tower dies. It is won when every scheduled
   enemy has spawned and none is left, or, when the last wave has boss
   groups, once those have all spawned and no boss stands: the adds left
-  standing then do not count. With alternatives on the last wave, its
+  standing then do not count. Adds that a death spawns are enemies like
+  the others for both rules. With alternatives on the last wave, its
   boss groups are the picked set's: a set with one boss or several ends
   the run once they are all dead, a set without one only once every
   enemy is.
@@ -770,7 +808,7 @@ effect.
 | On wave start | a wave started, before its spawns |
 | On expiry | a ward's or pet's life ran out, before it leaves, or damage killed a bursting one; aimed at it |
 | On ally hit | a melee enemy's hit landed on a ward or pet; aimed at the attacker, with the damage as its amount |
-| On death | an enemy died, from any source (a hit, a status tick, a reflect); aimed at it |
+| On death | an enemy died, from any source (a hit, a status tick, a reflect, a fuse); aimed at it |
 
 | Effect | Does |
 | --- | --- |
@@ -869,7 +907,7 @@ effect.
 ### Deaths
 
 - Every enemy death queues the death triggers, whatever caused it: a
-  hit, a status tick, a reflect, an echo or a later firing. At the
+  hit, a status tick, a reflect, an echo, a later firing or a fuse. At the
   trigger depth limit only those that fire no ability queue (see
   Triggers). A death
   carries no ability row, so its triggers take no `ability`, `tag` or
@@ -1559,6 +1597,8 @@ invariants:
   0 to 9.
 - `castFrom` (0 to 140 units, at most the spawn radius) goes only on a
   Bolt or Heal caster: a summoner already casts wherever it stands.
+- `deathEnemy` and `deathCount` come together. The kind is some enemy's,
+  no boss, and has no `deathEnemy` of its own. `fuse` is 0 or 1.
 
 ## Cards and the draft
 
@@ -1848,6 +1888,8 @@ before that wave's spawns:
 | pull | enemy id, 0 | enemy position | its new stop distance |
 | knock | enemy id, 0 | its new position | its new distance |
 | death | id, content kind | position | |
+| explode | id, content kind | position | |
+| split | dead enemy id, adds spawned | where it fell | the adds' content kind |
 | castStart | caster id, cast kind | caster position | end tick |
 | cast | caster id, target id | caster position | cast kind |
 | castStop | caster id, 0 | caster position | locked until |
@@ -1880,7 +1922,8 @@ content with alternatives and only for the waves that have them, and each
 wave's last event direction only for content with a relative direction),
 the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved, nor are its
-event amounts. A freed slot holds only zeros, so it is not written. Derived
+event amounts; so is the list of the tick's deaths still to spawn their
+adds. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
 the grid and scratch lists) are rebuilt on restore and never hashed.
 
@@ -2268,6 +2311,8 @@ always Nearest.
 | `castRange` | units, 0 to 140 | 0 | a healer's reach |
 | `castFrom` | units, 0 to 140, at most `spawnRadius` | 0 (none) | a Bolt or Heal caster casts on its approach from this distance of its target; none at or inside its stop distance |
 | `castEnemy`, `castCount` | enemy kind; 0 to 10 | 0, 0 | a summoner's adds |
+| `deathEnemy`, `deathCount` | enemy kind; 0 to 10 | 0, 0 | the enemies it spawns where it dies |
+| `fuse` | 0 or 1 | 0 | it dies with its first attack |
 
 ### Waves (`waves`)
 

@@ -300,6 +300,15 @@ function World.newCache(spec)
     -- Delayed actions refused while the list was full since the world was
     -- made or restored.
     delayDropped = 0,
+    -- The deaths of the tick whose enemies spawn others where they fall,
+    -- in the order they died: the dead enemy's id and spec, its ray and
+    -- distance from the tower, and its position. Each enemy dies once and
+    -- a dead slot is freed only once the tick's phases are over, so a
+    -- tick holds at most MAX_ENT; empty between ticks.
+    split = {
+      n = 0, id = filled(MAX, 0), e = filled(MAX, 0), dir = filled(MAX, 0), dist = filled(MAX, 0),
+      x = filled(MAX, 0), y = filled(MAX, 0),
+    },
     -- A one-slot skip list for target queries.
     skip = filled(1, 0),
     mods = {
