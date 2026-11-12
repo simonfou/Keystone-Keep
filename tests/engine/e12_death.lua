@@ -1043,9 +1043,13 @@ test("death spawns and fuses: compile checks", function()
   eq(s and s.anyFuse, 0, "legacy: no fuses")
 end)
 
-test("death spawns and fuses: no class, the fixture or the test content uses them", function()
+test("death spawns and fuses: no class off the roster, the fixture or the test content uses them", function()
+  -- A class set on Content.roster uses them by design.
   local names = { "TEST" }
-  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    if set and set.enemies ~= ns.Content.roster.enemies then names[#names + 1] = class end
+  end
   for _, name in ipairs(names) do
     local s = Sim.compile(ns.Content.sets[name])
     eq(s.anyDeathSpawn, 0, name)

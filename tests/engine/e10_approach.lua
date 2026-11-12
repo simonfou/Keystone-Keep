@@ -816,9 +816,13 @@ test("approach casts: a caster without castFrom is left as it was, in content th
   check(tick and tick > w.tick - 5, "on arrival")
 end)
 
-test("approach casts: no class, the fixture or the test content casts on the approach", function()
+test("approach casts: no class off the roster, the fixture or the test content casts on the approach", function()
+  -- A class set on Content.roster uses them by design.
   local names = { "TEST" }
-  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    if set and set.enemies ~= ns.Content.roster.enemies then names[#names + 1] = class end
+  end
   for _, name in ipairs(names) do
     local s = Sim.compile(ns.Content.sets[name])
     eq(s.anyCastFrom, 0, name)

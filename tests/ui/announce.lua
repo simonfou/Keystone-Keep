@@ -1184,7 +1184,17 @@ local function runCalls(class, withAnnounce, ticks)
 end
 
 test("announce: legacy content makes exactly the widget calls it made without the announcements", function()
-  for _, class in ipairs({ "TEST", "WARRIOR" }) do
+  -- The fixture and the first class on the shared roster, whose waves
+  -- have no alternatives.
+  local classes = { "TEST" }
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    if set and set.waves == ns.Content.shared.waves then
+      classes[2] = class
+      break
+    end
+  end
+  for _, class in ipairs(classes) do
     local without, with = runCalls(class, false, 400), runCalls(class, true, 400)
     local same, busy = true, 0
     for k = 1, #without do

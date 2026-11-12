@@ -1,7 +1,8 @@
 local addonName, ns = ...
 
 -- The Warrior: its kit and its three families' cards, on the shared
--- rules, roster, waves and neutral cards (Content/Shared.lua). Distances
+-- rules and neutral cards (Content/Shared.lua) and the Scourge and murloc
+-- roster with its waves (Content/Roster.lua). Distances
 -- are in arena units, times in ticks (20 per second), powers in basis
 -- points of the class unit (72, one rank-1 Heroic Strike). Card ids are
 -- spell ids and icons are file ids; card names and faces live in the
@@ -30,20 +31,21 @@ local BATTLE_COST = 4194304
 local MARK_REND = 1
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
--- An enemy that stands at range and a stun would take on.
-local RANGED_FREE = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE, hold = 1 }
--- An enemy that stands at range.
-local RANGED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }
--- The weakest enemy that stands at range.
-local RANGED_WEAK = { filter = D.F_NOMARK, score = D.S_HPMIN, param = D.MARK_MELEE }
--- A caster mid-cast that a stun would stop.
+-- A caster mid-cast, and one that a stun would stop.
+local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 local CASTING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING, hold = 1 }
+-- An enemy with a cast, and one that a stun would take on.
+local CASTER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }
+local CASTER_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER, hold = 1 }
+-- An enemy on its way in, and one that a stun would take on.
+local WALKING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING }
+local WALKING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING, hold = 1 }
 -- A melee enemy, for the gates that wait for one at the ring.
 local AT_RING = { filter = D.F_MARK, param = D.MARK_MELEE }
 
 -- Abilities: the kit and the ultimates' parts.
 local HEROIC, THROW, INTERCEPT, BANNER, BANNER_TAUNT = 1001, 1002, 1003, 1004, 1005
-local ULT_BS, BS_PULSE, ULT_RECK, ULT_SHOUT, SHOUT_COUNTER, SHOUT_PULL = 1006, 1007, 1008, 1009, 1010, 1043
+local ULT_BS, BS_PULSE, ULT_RECK, ULT_SHOUT, SHOUT_COUNTER, SHOUT_SILENCE = 1006, 1007, 1008, 1009, 1010, 1043
 -- Arms.
 local REND, MORTAL, OVERPOWER, EXECUTE, SPEARING, CHARGE = 1011, 1012, 1013, 1014, 1015, 1016
 local SD_EXECUTE, VICTORY, BS_REND, SWEEPING, ANGER = 1017, 1018, 1019, 1020, 1040
@@ -87,10 +89,12 @@ Content.warrior = {
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Plate: more health and Armor than the mail towers (1000 and 40),
-    -- and less damage at range; 5% dodge, as every character has.
-    hp = 1400, armor = 70,
+    -- sized to stand in the swarm at the ring, where every body that
+    -- reaches the tower costs at least 1 health a hit; 5% dodge, as every
+    -- character has.
+    hp = 3000, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
-    -- The base attack first, with its Throw: no enemy may outrange them.
+    -- The base attack first, with its Throw for the approach.
     abilities = { HEROIC, THROW, INTERCEPT },
     -- The placeable and the ultimates come from the tree.
     placeable = BANNER,
@@ -101,10 +105,9 @@ Content.warrior = {
     -- The stance slot starts in Battle Stance.
     totems = { W_BATTLE },
     triggers = {
-      -- Rage: 4 per Heroic Strike, 2 per Throw, 1 per melee hit taken,
-      -- 10 per Intercept.
+      -- Rage: 4 per Heroic Strike, 1 per melee hit taken, 10 per
+      -- Intercept; none from the Throw.
       { on = D.ON_HIT, ability = HEROIC, effect = D.EFF_COUNTER, a = RAGE, b = 4 },
-      { on = D.ON_HIT, ability = THROW, effect = D.EFF_COUNTER, a = RAGE, b = 2 },
       { on = D.ON_HIT_TAKEN, effect = D.EFF_COUNTER, a = RAGE, b = 1 },
       { on = D.ON_CAST, ability = INTERCEPT, effect = D.EFF_COUNTER, a = RAGE, b = 10 },
     },
@@ -112,12 +115,13 @@ Content.warrior = {
   abilities = {
     -- The kit: Heroic Strike and its Throw, Intercept, Mocking Banner and
     -- the parts of the ultimates.
-    { id = HEROIC, act = D.ACT_STRIKE, cd = 20, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
+    { id = HEROIC, act = D.ACT_STRIKE, cd = 24, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
       power = 10000, orElse = THROW, sel = { NEAREST } },
-    -- The Throw is a ranged attack: no card that answers melee hits or
-    -- swings hears it. It takes the weakest enemy standing at range first.
-    { id = THROW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = 0, power = 6000, sel = { RANGED_WEAK, NEAREST } },
+    -- The Throw fills the swings while nothing stands in reach: a weak
+    -- ranged attack at the nearest enemy walking in. No card that answers
+    -- melee hits or swings hears it.
+    { id = THROW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.PHYSICAL,
+      tags = 0, power = 4000, sel = { NEAREST } },
     { id = INTERCEPT, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.PHYSICAL,
       tags = MELEE + LEAP + BERSERK_T, power = 5000, stunTicks = 60 },
     { id = BANNER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
@@ -130,9 +134,9 @@ Content.warrior = {
       power = 10000, rankOf = HEROIC, needBuff = BS_BUFF },
     { id = ULT_RECK, act = D.ACT_BUFF, cd = 1, school = D.PHYSICAL, tags = ULT, buff = RECK_BUFF },
     { id = ULT_SHOUT, act = D.ACT_BUFF, cd = 1, school = D.PHYSICAL, tags = ULT, buff = SHOUT_BUFF },
-    -- Challenging Shout's shout, once as its buff starts: every ranged
-    -- enemy walks into the ring, and the field is silenced for 10 s.
-    { id = SHOUT_PULL, act = D.ACT_FIELD, cd = 100000, school = D.PHYSICAL, tags = ULT, power = 0, pull = 1,
+    -- Challenging Shout's shout, once as its buff starts: every enemy on
+    -- the field turns on the tower and casts nothing for 10 s.
+    { id = SHOUT_SILENCE, act = D.ACT_FIELD, cd = 100000, school = D.PHYSICAL, tags = ULT, power = 0,
       lockTicks = 200, needBuff = SHOUT_BUFF },
     { id = SHOUT_COUNTER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
       tags = MELEE + ULT + REVENGE_T, power = 12000, rankOf = REVENGE, sel = { NEAREST } },
@@ -153,12 +157,14 @@ Content.warrior = {
       power = 25000, lane = 1, prio = 4, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
     -- Spearing Strike, as Heroic Throw, hits at range: not a melee hit.
+    -- An elite first, then the nearest enemy walking in.
     { id = SPEARING, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, tags = 0, power = 10000,
-      eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = { ELITE_FIRST, RANGED, NEAREST } },
-    -- Charge only while Rage is under 20.
+      eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = { ELITE_FIRST, WALKING, NEAREST } },
+    -- Charge only while Rage is under 20: a leap at a caster on its way
+    -- in (one mid-cast first), else at the nearest enemy walking in.
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
-      sel = { CASTING_FREE, RANGED_FREE } },
+      sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
     -- Sweeping Strikes: off the lane, once two enemies stand within 20.
     { id = SWEEPING, act = D.ACT_BUFF, cd = 200, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
       crowdRadius = 20, minTargets = 2 },
@@ -175,16 +181,19 @@ Content.warrior = {
     -- Anger Management: a beat every 3 s while enemies stand, 1 Rage each.
     { id = ANGER, act = D.ACT_BUFF, cd = 60, school = D.PHYSICAL, buff = ANGER_TICK },
 
-    -- Fury. Whirlwind needs two enemies in its circle.
-    { id = WHIRLWIND, act = D.ACT_AREA, cd = 160, radius = 20, cap = 8, minTargets = 2, school = D.PHYSICAL,
+    -- Fury. Whirlwind needs two enemies in its circle; it strikes up to 16
+    -- of the ring, a whole pack, every 6 s.
+    { id = WHIRLWIND, act = D.ACT_AREA, cd = 120, radius = 20, cap = 16, minTargets = 2, school = D.PHYSICAL,
       tags = MELEE + SWEEP + BERSERK_T, power = 10000, lane = 1, ctr = RAGE, cost = 25 },
     { id = BLOODTHIRST, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BERSERK_T,
       power = 15000, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
     -- Once per wave: each wave start makes it ready.
     { id = DEATH_WISH, act = D.ACT_BUFF, cd = 100000, school = D.PHYSICAL, buff = DW_BUFF, lane = 1, ctr = RAGE,
       cost = 10 },
+    -- Heroic Throw: a caster on its way in first, else the nearest enemy
+    -- out of reach.
     { id = HEROIC_THROW, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = 0, power = 15000, lane = 1, prio = 12, sel = { RANGED, NEAREST } },
+      tags = 0, power = 15000, lane = 1, prio = 12, sel = { CASTER, NEAREST } },
     -- Dual Wield: an off-hand swing timer of its own, and an off-hand hit
     -- on each enemy a Whirlwind hits.
     { id = OFFHAND, act = D.ACT_STRIKE, cd = 26, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
@@ -192,16 +201,17 @@ Content.warrior = {
     { id = OFFHAND_WW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 5000, rankOf = WHIRLWIND, sel = { NEAREST } },
     -- Improved Intercept's leap: a row of its own, so Intercept keeps its
-    -- cooldown for casts.
+    -- cooldown for casts. It takes a caster on its way in, before its
+    -- cast starts.
     { id = LEAP_STRIKE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
-      tags = MELEE, power = 5000, stunTicks = 60, sel = { RANGED_FREE } },
+      tags = MELEE, power = 5000, stunTicks = 60, sel = { CASTER_FREE } },
     { id = RAGING_BLOW, act = D.ACT_STRIKE, cd = 160, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 11500, needBuff = ENRAGE_BUFF, lane = 1, sel = { NEAREST } },
     { id = PIERCING_HOWL, act = D.ACT_AREA, cd = 400, radius = 30, school = D.PHYSICAL, power = 0,
       slowBp = 5000, slowTicks = 120, lane = 1, prio = 12, ctr = RAGE, cost = 10 },
     -- Cleave: the same swing on a second target, the nearest other enemy
-    -- within 28 of the one it hit (a cleave of the swing, so no Rage).
-    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.PHYSICAL, tags = MELEE + SWEEP,
+    -- within 16 of the one it hit (a cleave of the swing, so no Rage).
+    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL, tags = MELEE + SWEEP,
       power = 10000, sel = { NEAREST } },
     -- Off the lane: it fires on its own once three enemies press the ring.
     { id = BERSERKER_RAGE, act = D.ACT_BUFF, cd = 600, school = D.PHYSICAL, buff = BERSERK_BUFF,
@@ -222,12 +232,13 @@ Content.warrior = {
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
-    -- Taunt: the nearest enemy standing at range walks into the ring.
-    { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, pull = 1,
-      sel = { RANGED } },
+    -- Taunt: the nearest caster (one mid-cast first) turns on the tower:
+    -- its cast stops and it casts nothing for 3 s.
+    { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, lockTicks = 60,
+      sel = { CASTING, CASTER } },
     { id = CHARGE_V, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20,
-      sel = { CASTING_FREE, RANGED_FREE } },
+      sel = { CASTING_FREE, CASTER_FREE, WALKING_FREE } },
     -- Shield Block waits for an enemy at the ring.
     { id = SHIELD_BLOCK, act = D.ACT_BUFF, cd = 100, school = D.PHYSICAL, buff = BLOCK_BUFF, lane = 1, prio = 6,
       ctr = RAGE, cost = 10, crowdRadius = 20, minTargets = 1, sel = { AT_RING } },
@@ -320,7 +331,7 @@ Content.warrior = {
     { id = C_CHARGE, kind = S, family = ARMS, icon = 132337, maxRank = 1, abilities = { CHARGE },
       triggers = { { on = D.ON_CAST, ability = CHARGE, effect = D.EFF_COUNTER, a = RAGE, b = 15 } } },
     { id = 12292, kind = S, family = ARMS, rarity = UNCOMMON, icon = 132306, maxRank = 1, abilities = { SWEEPING },
-      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, effect = D.EFF_CLEAVE, b = 28,
+      triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, effect = D.EFF_CLEAVE, b = 16,
         c = 10000 } } },
     { id = 1289682, kind = T, family = ARMS, rarity = UNCOMMON, icon = 135271, maxPicks = 3, needsCard = C_OVERPOWER,
       chanceOf = C_OVERPOWER, chanceBp = 500 },
@@ -358,7 +369,7 @@ Content.warrior = {
       triggers = { { on = D.ON_WAVE, effect = D.EFF_RESET, a = DEATH_WISH } } },
     { id = 57755, kind = S, family = FURY, icon = 132453, abilities = { HEROIC_THROW } },
     { id = 20569, kind = S, family = FURY, icon = 132338, abilities = { CLEAVE_HIT },
-      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 28,
+      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 16,
         c = 10000 } } },
     { id = 12323, kind = S, family = FURY, icon = 136147, maxRank = 1, abilities = { PIERCING_HOWL } },
     { id = 23584, kind = T, family = FURY, rarity = UNCOMMON, icon = 132147, abilities = { OFFHAND, OFFHAND_WW },
@@ -437,7 +448,7 @@ Content.warrior = {
   -- every node after the one before it; Mocking Banner after any
   -- ultimate. Nodes 2, 3, 4, 7, 8, 9, 12, 13 and 14 open cards for the
   -- draft. An ultimate's node owns its parts: the Bladestorm pulse, the
-  -- Challenging Shout pull and counter-strike.
+  -- Challenging Shout silence and counter-strike.
   tree = {
     { id = 1, branch = ARMS, cost = 1, icon = 236303, ultimate = ULT_BS, abilities = { BS_PULSE } },
     { id = 2, branch = ARMS, cost = 2, icon = 132397, after = { 1 } },
@@ -457,7 +468,7 @@ Content.warrior = {
       triggers = { { on = D.ON_CAST, ability = ULT_RECK, effect = D.EFF_BUFF, a = UNCHAINED_BUFF } } },
     -- During Challenging Shout every melee attacker takes a counter-strike.
     { id = 11, branch = PROTECTION, cost = 1, icon = 132091, ultimate = ULT_SHOUT,
-      abilities = { SHOUT_PULL, SHOUT_COUNTER },
+      abilities = { SHOUT_SILENCE, SHOUT_COUNTER },
       triggers = { { on = D.ON_HIT_TAKEN, buff = SHOUT_BUFF, effect = D.EFF_EXTRA, a = SHOUT_COUNTER, b = 1,
         c = 10000 } } },
     { id = 12, branch = PROTECTION, cost = 2, icon = 132357, after = { 11 } },
@@ -472,8 +483,8 @@ Content.warrior = {
     { id = 16, cost = 2, icon = 132483, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}
@@ -495,6 +506,6 @@ Content.addVisuals("WARRIOR", {
   [PIERCING_HOWL] = { r = 150, g = 150, b = 190 },
   [THUNDER_CLAP] = { r = 120, g = 160, b = 230 },
   [LAST_STAND] = { r = 230, g = 200, b = 120 },
-  [SHOUT_PULL] = { r = 220, g = 60, b = 40 },
+  [SHOUT_SILENCE] = { r = 220, g = 60, b = 40 },
   [REVENGE] = { r = 210, g = 150, b = 90 },
 })

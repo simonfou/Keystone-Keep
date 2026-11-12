@@ -35,7 +35,7 @@ local SHAMAN_CONTENT_HASH = 3776883002060309
 -- Every class's content hash, by class key. Update a class's only with a
 -- deliberate change to that class's or the shared content.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 4312092013609534,
+  WARRIOR = 4440288577301788,
   PALADIN = 1320407970198543,
   HUNTER = 898768397476575,
   ROGUE = 194051840844441,
@@ -5560,8 +5560,8 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   check(sets.ROGUE_NODE1.tree[1].id == 1 and sets.ROGUE_NODEREAL1.tower.hp == rogue.tower.hp, "its two sets")
   sets.ROGUE_B1, sets.ROGUE_R1, sets.ROGUE_NB1, sets.ROGUE_NR1 = nil, nil, nil, nil
   sets.ROGUE_NODE1, sets.ROGUE_NODEREAL1 = nil, nil
-  check(Balance.nodeMargins(Sim, ns.Content, "WARRIOR", 1, 0, support) == nil, "no seed, no median")
-  sets.WARRIOR_NODE1, sets.WARRIOR_NODEREAL1 = nil, nil
+  check(Balance.nodeMargins(Sim, ns.Content, "ROGUE", 2, 0, support) == nil, "no seed, no median")
+  sets.ROGUE_NODE2, sets.ROGUE_NODEREAL2 = nil, nil
 end)
 
 test("balance: tools/bossalone.lua prints the node margins only with node", function()
@@ -5701,11 +5701,19 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   c.waves[2].alts[2].groups[2].alts = { 11 }
   ok, err = pcall(Balance.bosses, Sim, c)
   check(not ok and err == "wave 2 alternative 2 group 2: Balance.bosses does not read alts", "its group's: " .. tostring(err))
-  -- The shared content's end boss is its one boss.
+  -- The shared content's end boss is its one boss; Content.roster's are
+  -- Ramstein and Aku'mai.
+  local rk = ns.Content.roster.kinds
   for _, class in ipairs(ns.Content.classes) do
     local set = ns.Content.sets[class]
     local e = Balance.endBosses(Sim, set)
-    eq(#e .. " " .. e[1].kind .. " " .. e[1].scale, "1 " .. ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s end boss")
+    local got = {}
+    for i, b in ipairs(e) do got[i] = b.kind .. " " .. b.scale end
+    if set.enemies == ns.Content.roster.enemies then
+      eq(table.concat(got, ", "), rk.RAMSTEIN .. " 20410, " .. rk.AKUMAI .. " 20410", class .. "'s end bosses")
+    else
+      eq(table.concat(got, ", "), ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s end boss")
+    end
   end
 end)
 

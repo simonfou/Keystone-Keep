@@ -1122,9 +1122,13 @@ test("alternatives: compile refuses alternatives that are not lists of group set
   eq(s and s.waveAlts[1], 3, "all three")
 end)
 
-test("packs: no class, the fixture or the test content uses packs, turns or alternatives", function()
+test("packs: no class off the roster, the fixture or the test content uses packs, turns or alternatives", function()
+  -- A class set on Content.roster uses them by design.
   local names = { "TEST" }
-  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    if set and set.enemies ~= ns.Content.roster.enemies then names[#names + 1] = class end
+  end
   local specs = {}
   for _, name in ipairs(names) do specs[#specs + 1] = { name, Sim.compile(ns.Content.sets[name]) } end
   specs[#specs + 1] = { "the fixture", Sim.compile(ns.Content.fixture) }

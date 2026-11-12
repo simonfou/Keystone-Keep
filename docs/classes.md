@@ -15,7 +15,7 @@ the id block is the one under [Ids](#ids).
 
 | Class | Armour | Tower health / Armor | Families | U | Id block | Content |
 | --- | --- | --- | --- | --- | --- | --- |
-| Warrior | plate | 1400 / 70 | Arms, Fury, Protection | 72 (one rank-1 Heroic Strike) | 1 | [warrior.md](classes/warrior.md) |
+| Warrior | plate | 3000 / 70 | Arms, Fury, Protection | 72 (one rank-1 Heroic Strike) | 1 | [warrior.md](classes/warrior.md) |
 | Paladin | plate | 1300 / 60 | Holy, Protection, Retribution | 40 (one rank-1 Holy Strike) | 2 | [paladin.md](classes/paladin.md) |
 | Hunter | mail | 1000 / 40 | Beast Mastery, Marksmanship, Survival | 36 (one rank-1 Auto Shot) | 3 | [hunter.md](classes/hunter.md) |
 | Rogue | leather | 1000 / 30 | Assassination, Combat, Subtlety | 40 | 4 | [rogue.md](classes/rogue.md) |
