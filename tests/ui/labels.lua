@@ -350,9 +350,10 @@ local function kitOnly(spec)
   return out
 end
 
--- The ability indexes each card, node or the placeable puts on the tower,
--- by locale key: its abilities, its ward's abilities and burst, and from
--- those what fires in their place or when a buff they start ends.
+-- The ability indexes each card, node, the placeable or an entry of
+-- Content.towerAbility puts on the tower, by locale key: its abilities,
+-- its ward's abilities and burst, and from those what fires in their
+-- place or when a buff they start ends.
 local function reach(spec, class)
   local out = {}
   local function add(key, a)
@@ -380,6 +381,9 @@ local function reach(spec, class)
     if spec.cards[node.card] then addCard(key, spec.cards[node.card]) end
     if node.placeable > 0 then add("PLACE_" .. class, spec.tower.placeable) end
   end
+  for id in pairs(ns.Content.towerAbility[class] or {}) do
+    add("ABILITY_" .. class .. "_" .. id, spec.abilityIndex[id])
+  end
   for _, set in pairs(out) do
     for _ = 1, 4 do
       for a in pairs(set) do
@@ -394,7 +398,7 @@ end
 
 for _, class in ipairs(ns.Content.classes) do
   if ns.Content.sets[class] then
-    test(class .. ": labels: each name is that of the card, node or kit ability that puts it on the tower", function()
+    test(class .. ": labels: each name is that of the card, node or ability named apart that puts it on the tower", function()
       local spec = Sim.compile(ns.Content.sets[class])
       local c = T.client()
       local lns = { Sim = Sim, Content = ns.Content }
@@ -413,10 +417,6 @@ for _, class in ipairs(ns.Content.classes) do
       end
       local from = reach(spec, class)
       local own = ns.Content.towerAbility[class] or {}
-      for id in pairs(own) do
-        local key = "ABILITY_" .. class .. "_" .. id
-        from[key] = { [spec.abilityIndex[id]] = true }
-      end
       for a = 1, spec.abilityN do
         local id = spec.abilities[a].id
         local key, icon = Labels.describe(spec, class, id)
@@ -462,6 +462,33 @@ test("labels: what fires in an ability's place, or when its buff ends, is named 
   eq(name(15), "nil/nil", "an unknown id")
 end)
 
+test("labels: an ability named apart reads its own name over its card's, and so does what fires after it", function()
+  local c = T.client()
+  local lns = { Content = { towerAbility = { X = { [20] = 55, [22] = 66, [14] = 88 } } } }
+  c.load("UI/Labels.lua", lns)
+  local function ability(id, orElse, buff) return { id = id, orElse = orElse or 0, buff = buff or 0 } end
+  local spec = {
+    abilityN = 6,
+    abilities = { ability(20, 2), ability(21), ability(22, 0, 1), ability(23), ability(24), ability(14) },
+    abilityIndex = { [20] = 1, [21] = 2, [22] = 3, [23] = 4, [24] = 5, [14] = 6 },
+    buffs = { { endAbility = 4 } },
+    cardN = 1,
+    cards = { { id = 7, icon = 99, treeNode = 0, ward = 0, abilityN = 4, abilities = { 1, 2, 3, 5 } } },
+    nodeN = 0,
+    tower = { abilityN = 1, abilities = { 6 } },
+  }
+  local function name(id)
+    local key, icon = lns.Labels.describe(spec, "X", id)
+    return tostring(key) .. "/" .. tostring(icon)
+  end
+  eq(name(20), "ABILITY_X_20/55", "a spell its card lists, named apart")
+  eq(name(21), "ABILITY_X_20/55", "what fires in its place, though the card lists it too")
+  eq(name(22), "ABILITY_X_22/66", "another")
+  eq(name(23), "ABILITY_X_22/66", "what fires when its buff ends")
+  eq(name(24), "CARD_7/99", "the card's other spell")
+  eq(name(14), "nil/nil", "the base attack, an entry or not")
+end)
+
 test("labels: Kick and Eviscerate show their own names, and a Rogue node or card names only what it adds", function()
   local Board, c, Labels = labelsOn()
   local w = startedRun("ROGUE")
@@ -482,22 +509,96 @@ test("labels: Kick and Eviscerate show their own names, and a Rogue node or card
   eq(texts(c, Board), "Kick, Eviscerate", "and Eviscerate its own name")
 end)
 
-test("labels: every kit ability name is a tower ability of its class, outside the base attack", function()
+-- The content ids a list puts on the tower of spec: the tower's own list
+-- and every card's, the cards of the tree nodes included. A ward's lists
+-- and a node's ultimate are not among them.
+local function listedOnTower(spec)
+  local out = {}
+  local function add(list, n)
+    for k = 1, n do out[spec.abilities[list[k]].id] = true end
+  end
+  add(spec.tower.abilities, spec.tower.abilityN)
+  for c = 1, spec.cardN do add(spec.cards[c].abilities, spec.cards[c].abilityN) end
+  return out
+end
+
+-- Why ability id may not take a name of its own in spec, or nil: it must
+-- be an ability of the class's compiled content that a list puts on the
+-- tower, outside the base attack and what fires in its place.
+local function namedApartProblem(spec, id)
+  if not spec.abilityIndex[id] then return "not an ability of its class" end
+  if not listedOnTower(spec)[id] then return "on no list of the tower, a card or a tree node" end
+  if baseChain(spec)[id] then return "the base attack or what fires in its place" end
+end
+
+test("labels: an ability named apart is one a list puts on its class's tower, outside the base attack", function()
   local own, L = ns.Content.towerAbility, locale()
-  local classes = 0
+  local classes, entries = 0, 0
   for _, class in ipairs(ns.Content.classes) do
     local spec = Sim.compile(ns.Content.sets[class])
-    local onTower, base = {}, baseChain(spec)
-    for k = 1, spec.tower.abilityN do onTower[spec.abilities[spec.tower.abilities[k]].id] = true end
     for id, icon in pairs(own[class] or {}) do
-      check(onTower[id] and not base[id], ("%s %.0f: a tower ability other than the base attack"):format(class, id))
+      local problem = namedApartProblem(spec, id)
+      check(not problem, ("%s %.0f: %s"):format(class, id, tostring(problem)))
       check(type(icon) == "number" and icon > 0, ("%s %.0f: an icon"):format(class, id))
       check(rawget(L, "ABILITY_" .. class .. "_" .. id), ("%s %.0f: a name"):format(class, id))
+      entries = entries + 1
     end
     classes = classes + 1
   end
   for class in pairs(own) do check(ns.Content.sets[class], class .. " is a class") end
   eq(classes, #ns.Content.classes, "every class")
+  eq(entries, 24, "the entries")
+  -- The rule turns down what is not on the tower's lists.
+  local warrior, druid = Sim.compile(ns.Content.sets.WARRIOR), Sim.compile(ns.Content.sets.DRUID)
+  eq(namedApartProblem(warrior, 999999), "not an ability of its class", "an unknown id")
+  eq(namedApartProblem(warrior, 9041), "not an ability of its class", "another class's ability")
+  eq(namedApartProblem(warrior, 1005), "on no list of the tower, a card or a tree node", "the banner's taunt, a ward's")
+  eq(namedApartProblem(druid, 9005), "on no list of the tower, a card or a tree node", "Hurricane's call, an ultimate")
+  eq(namedApartProblem(warrior, 1001), "the base attack or what fires in its place", "Heroic Strike")
+  eq(namedApartProblem(warrior, 1003), nil, "Intercept, on the tower's list")
+  eq(namedApartProblem(warrior, 1033), nil, "Thunder Clap, on the Revenge card's")
+  eq(namedApartProblem(druid, 9010), nil, "Hurricane's pulse, on its node's")
+end)
+
+-- Every row of class: for each ability of its compiled content in id
+-- order, "id=key/icon;" (nil for no row), and a digest of that text.
+local function rowsDigest(class)
+  local spec = Sim.compile(ns.Content.sets[class])
+  local c = T.client()
+  local lns = { Sim = Sim, Content = ns.Content }
+  c.load("UI/Labels.lua", lns)
+  local ids = {}
+  for a = 1, spec.abilityN do ids[a] = spec.abilities[a].id end
+  table.sort(ids)
+  local parts = {}
+  for i, id in ipairs(ids) do
+    local key, icon = lns.Labels.describe(spec, class, id)
+    parts[i] = ("%.0f=%s/%s;"):format(id, tostring(key), tostring(icon))
+  end
+  local text, h = table.concat(parts), 0
+  for k = 1, #text do h = (h * 31 + text:byte(k)) % 2147483647 end
+  return h, #ids, text
+end
+
+test("labels: the rows of every class but the Druid and the Warrior read as pinned, by ability, key and icon", function()
+  -- Each class's ability count and digest of its rows (rowsDigest). A
+  -- deliberate change to one of these classes' rows updates its pin.
+  local pinned = {
+    PALADIN = { 38, 1371378489 }, HUNTER = { 52, 1940105347 }, ROGUE = { 41, 1735870257 },
+    PRIEST = { 34, 2102611161 }, SHAMAN = { 34, 533606630 }, MAGE = { 45, 313371478 },
+    WARLOCK = { 51, 1271338063 },
+  }
+  local n = 0
+  for _, class in ipairs(ns.Content.classes) do
+    if class ~= "DRUID" and class ~= "WARRIOR" then
+      local h, count, text = rowsDigest(class)
+      check(pinned[class], class .. " is pinned")
+      eq(count, pinned[class][1], class .. ": its abilities")
+      eq(h, pinned[class][2], class .. ": the digest of its rows " .. text)
+      n = n + 1
+    end
+  end
+  eq(n, 7, "the seven classes")
 end)
 
 -- A run header that owns tree node id of class, the nodes it is bought

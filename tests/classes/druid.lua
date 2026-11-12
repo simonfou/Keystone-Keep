@@ -508,21 +508,21 @@ return {
       eq(states[2].icon, 132115, "Cat Form's icon")
     end },
 
-    { "the ability rows: Feral's strikes read Feral, every other Feral spell its own name and icon", function()
+    { "the ability rows: each Feral strike and the shift back read their own names, every other Feral spell its card's", function()
       local _, L = T.localeKeys()
       local c = T.client()
       local lns = { Sim = Sim, Content = ns.Content }
       c.load("UI/Labels.lua", lns)
       local spec = Sim.compile(ns.Content.sets.DRUID)
       local want = {
-        [CLAW] = "Feral", [BITE] = "Feral", [SWIPE] = "Feral", [CAT_SHIFT] = "Feral", [FORM_HOLD] = "Feral",
-        [ENTER_BEAR] = "Bear Form", [KEEP_BEAR] = "Bear Form", [FERAL_CHARGE] = "Feral Charge",
-        [RAKE] = "Rake", [RIP] = "Rip", [POUNCE] = "Pounce", [LACERATE_APPLY] = "Lacerate", [MAUL] = "Maul",
-        [PRIMAL_BITE] = "Primal Bite", [FUROR_SWIPE] = "Furor", [SHRED] = "Shred", [BASH] = "Bash",
-        [BERSERK_BITE] = "Berserk",
+        [CLAW] = "Claw", [BITE] = "Ferocious Bite", [SWIPE] = "Swipe", [CAT_SHIFT] = "Cat Form",
+        [FORM_HOLD] = "Cat Form", [ENTER_BEAR] = "Bear Form", [KEEP_BEAR] = "Bear Form",
+        [FERAL_CHARGE] = "Feral Charge", [RAKE] = "Rake", [RIP] = "Rip", [POUNCE] = "Pounce",
+        [LACERATE_APPLY] = "Lacerate", [MAUL] = "Maul", [PRIMAL_BITE] = "Primal Bite", [FUROR_SWIPE] = "Furor",
+        [SHRED] = "Shred", [BASH] = "Bash", [BERSERK_BITE] = "Berserk",
       }
       local icon = {
-        [CLAW] = 132115, [BITE] = 132115, [SWIPE] = 132115, [CAT_SHIFT] = 132115, [FORM_HOLD] = 132115,
+        [CLAW] = 132140, [BITE] = 132127, [SWIPE] = 134296, [CAT_SHIFT] = 132115, [FORM_HOLD] = 132115,
         [ENTER_BEAR] = 132276, [KEEP_BEAR] = 132276, [FERAL_CHARGE] = 132183, [RAKE] = 132122, [RIP] = 132152,
         [POUNCE] = 132142, [LACERATE_APPLY] = 132131, [MAUL] = 132136, [PRIMAL_BITE] = 132278, [FUROR_SWIPE] = 135881,
         [SHRED] = 136231, [BASH] = 132114, [BERSERK_BITE] = 236149,
@@ -534,7 +534,7 @@ return {
       end
       -- Whole Feral runs with Berserk, called once a boss stands: every
       -- row the tower shows reads as above, Berserk's bites read Berserk,
-      -- and no row reads a form's name but Bear Form's shift and hold.
+      -- and no row reads the starter's name, Feral.
       local ULT_BERSERK = 9006
       local pick = T.Balance.makePicker("family2", { "balance", "feral", "restoration" })
       local shown, byId = {}, {}
@@ -564,13 +564,52 @@ return {
         end
         check(ult, seed .. ": Berserk is called")
       end
-      check((shown.Feral or 0) >= 300, "Feral's strikes: " .. tostring(shown.Feral))
-      check((shown["Bear Form"] or 0) > 0, "Bear Form's shift and hold")
-      eq(shown["Cat Form"], nil, "no row reads Cat Form")
+      check((shown.Claw or 0) >= 150, "Claw: " .. tostring(shown.Claw))
+      for _, name in ipairs({ "Ferocious Bite", "Swipe", "Cat Form", "Bear Form" }) do
+        check((shown[name] or 0) > 0, name .. " shows")
+      end
+      eq(shown.Feral, nil, "no row reads Feral")
       want[ULT_BERSERK] = "Berserk"
       for id, name in pairs(byId) do eq(name, want[id], id .. "'s row in a run") end
+      for _, id in ipairs({ CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD }) do check(byId[id], id .. " fires in a run") end
       eq(byId[BERSERK_BITE], "Berserk", "Berserk's bites in a run")
       eq(byId[ULT_BERSERK], "Berserk", "Berserk's call in a run")
+    end },
+
+    { "the ability rows: Moonkin Form's spells read their own names, Tree of Life's summon and bloom its own", function()
+      local _, L = T.localeKeys()
+      local c = T.client()
+      local lns = { Sim = Sim, Content = ns.Content }
+      c.load("UI/Labels.lua", lns)
+      local spec = Sim.compile(ns.Content.sets.DRUID)
+      local want = {
+        [STARFIRE] = { "Starfire", 135753 }, [STARFIRE_ECL] = { "Eclipse Starfire", 135753 },
+        [TYPHOON] = { "Typhoon", 236170 }, [SF_STUN] = { "Improved Starfire", 135753 },
+        [TREE_SUMMON] = { "Tree of Life", 132145 }, [BLOOM] = { "Tree of Life", 132145 },
+      }
+      for id, v in pairs(want) do
+        local key, file = lns.Labels.describe(spec, "DRUID", id)
+        eq(key and rawget(L, key), v[1], id .. "'s row")
+        eq(file, v[2], id .. "'s icon")
+      end
+      -- A Moonkin Form run with Eclipse: the tower's rows read the three
+      -- spells, and none the starter's name.
+      local w = run({ C_MOONKIN, C_ECLIPSE })
+      for k = 1, 6 do park(w, SWARMER, 14, k * 10) end
+      park(w, ELITE, 40, 30)
+      local tower, shown = w.ent.id[w.towerSlot], {}
+      for _ = 1, 600 do
+        Sim.step(w)
+        Sim.drainEvents(w, function(kind, a, b, x, y, v)
+          local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
+          if id and id > 0 and a == tower then
+            local key = lns.Labels.describe(w.spec, "DRUID", id)
+            if key then shown[L[key]] = true end
+          end
+        end)
+      end
+      for _, name in ipairs({ "Starfire", "Eclipse Starfire", "Typhoon" }) do check(shown[name], name .. " shows") end
+      eq(shown["Moonkin Form"], nil, "no row reads Moonkin Form")
     end },
 
     { "the base attack per family: Wrath for Balance and Restoration, Claw for Feral, Swipe in Bear Form", function()

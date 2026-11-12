@@ -206,6 +206,27 @@ of each, and the feel gates hold each one to the melee role.
     enemy within 20, so it waits for one. Winning runs seldom fall under
     25%, so it is an emergency button that most runs never press.
 
+## Ability rows
+
+- The ability rows above the tower name an ability after the card or
+  node that lists it (`UI/Labels.lua`), unless `Content.towerAbility`
+  gives it a name and icon of its own. Two starters list a second spell
+  beside the one they are named for, and that spell reads its own name:
+  the Rend card's Sweeping Strikes (its buff and its sweep) reads
+  Sweeping Strikes, and the Revenge card's Thunder Clap reads Thunder
+  Clap, each with its spell's icon. Intercept, a kit ability, reads its
+  own name too.
+- Every other ability reads the card or node that lists it, its talent
+  procs included: Sudden Death's Execute reads Sudden Death, Improved
+  Intercept's leap Improved Intercept, Dual Wield's off-hand swings Dual
+  Wield, Last Stand's Thunder Clap Last Stand, Shield Bash's bash Shield
+  Bash, Unending Storm's Rend Unending Storm, and Challenging Shout's
+  silence and counter-strikes Challenging Shout. Heroic Strike, the base
+  attack, has no row.
+- A class test holds every ability's row, its name and icon, and plays a
+  whole run of each family with its ultimate called, holding every row
+  the tower shows to them.
+
 ## Simplifications
 
 - Gore Drinker answers Bloodthirst and Death Wish only, not Enrage.

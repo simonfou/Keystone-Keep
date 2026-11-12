@@ -18,11 +18,15 @@ local addonName, ns = ...
 --   width, filled by the counter's share of its cap, in r, g and b
 --   (0-255).
 --
--- Content.towerAbility names the tower's own abilities that no card names
--- apart, for the ability rows (UI/Labels.lua): content id -> icon, a
--- FileDataID, keyed by class. Each one's name is the locale key
--- ABILITY_<CLASS>_<id>. The base attack, and what fires in its place,
--- stays without a row.
+-- Content.towerAbility gives an ability the tower fires a name and icon
+-- of its own on the ability rows (UI/Labels.lua), in place of the card's
+-- or node's that lists it: content id -> icon, a FileDataID, keyed by
+-- class. Each one's name is the locale key ABILITY_<CLASS>_<id>. An entry
+-- is an ability of its class that a list puts on the tower: the tower's
+-- own, or a card's or tree node's (a kit ability no card lists, or a
+-- spell a card lists beside the one it is named for). What fires in an
+-- entry's place, or as a buff it starts ends, reads the entry's name.
+-- The base attack, and what fires in its place, stays without a row.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -137,6 +141,9 @@ Content.pips = {
 Content.towerAbility = {
   WARRIOR = {
     [1003] = 132307, -- Intercept
+    [1020] = 132306, -- Sweeping Strikes, on the Rend card
+    [1045] = 132306, -- Sweeping Strikes, its sweep
+    [1033] = 136105, -- Thunder Clap, on the Revenge card
   },
   PALADIN = {
     [2003] = 135963, -- Hammer of Justice
@@ -165,5 +172,13 @@ Content.towerAbility = {
     [9002] = 132183, -- Feral Charge
     [9044] = 132276, -- Bear Form, the shift
     [9045] = 132276, -- Bear Form, its hold
+    [9041] = 132140, -- Claw, on the Feral card
+    [9042] = 132127, -- Ferocious Bite, on the Feral card
+    [9043] = 134296, -- Swipe, on the Feral card
+    [9046] = 132115, -- Cat Form, the shift back
+    [9056] = 132115, -- Cat Form, the form's hold
+    [9021] = 135753, -- Starfire, on the Moonkin Form card
+    [9022] = 135753, -- Eclipse Starfire, on the Moonkin Form card
+    [9030] = 236170, -- Typhoon, on the Moonkin Form card
   },
 }

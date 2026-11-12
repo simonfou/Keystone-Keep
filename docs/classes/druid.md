@@ -220,10 +220,10 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 
 - Every card face and note is 36 characters at most, the limit a class
   test holds for every card string, the Rank cards' names and faces, the
-  node names and the kit abilities' names. The limit aims at one line of
-  the draft at the default window; the client cuts a longer line short,
-  and the card's tooltip shows it in full. A node's face is the tree
-  tooltip's text, which wraps, and keeps its length.
+  node names and the ability rows' own names. The limit aims at one line
+  of the draft at the default window; the client cuts a longer line
+  short, and the card's tooltip shows it in full. A node's face is the
+  tree tooltip's text, which wraps, and keeps its length.
 - The face test builds every card face and note from the data, and fails
   on a card string it does not build. Where a face has no room, a note
   carries the rest: Eclipse's Starfire, Rip's target, Pounce's leap and
@@ -232,18 +232,24 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
   3 within 16, Typhoon's 20 and Rejuvenation's 16) stand on this page,
   and a class test reads them here from the data.
 - The ability rows above the tower name an ability after the card that
-  lists it (`UI/Labels.lua`). Claw, Ferocious Bite, Swipe, the shift
-  back to Cat Form and Cat Form's hold are the Feral card's and read
-  Feral, with Cat Form's icon. Bear Form's shift and hold, kit
-  abilities, read Bear Form with its icon (`Content.towerAbility`), and
-  Feral Charge its own name. Every other Feral spell reads its card's
-  name and icon: Rake, Rip, Pounce, Lacerate, Maul, Primal Bite, Shred
-  and Bash; Furor's Swipe reads Furor, and Berserk's call and bites
-  Berserk. Moonkin Form's Starfire, Eclipse's Starfire and Typhoon read
-  Moonkin Form, and Tree of Life's summon and bloom read Tree of Life,
-  for the same reason. A class test plays three Feral runs with Berserk
-  called once a boss stands, and holds every row's name and that none
-  reads Cat Form.
+  lists it (`UI/Labels.lua`), unless `Content.towerAbility` gives it a
+  name and icon of its own. The starters' spells have their own:
+  - Feral: Claw, Ferocious Bite and Swipe read their names, the shift
+    back to Cat Form and Cat Form's hold read Cat Form, each with its
+    spell's icon. No row reads Feral. Bear Form's shift and hold, kit
+    abilities, read Bear Form, and Feral Charge its own name.
+  - Moonkin Form: Starfire and Eclipse Starfire read their names, with
+    Starfire's icon, and Typhoon its own, with the later expansions'
+    Typhoon icon. No row reads Moonkin Form.
+  - Tree of Life: the summon and the bloom read Tree of Life. Neither is
+    a spell of its own in the client's data, so neither has a name or an
+    icon apart from the starter's.
+- Every other spell reads its card's name and icon: Rake, Rip, Pounce,
+  Lacerate, Maul, Primal Bite, Shred and Bash; Improved Starfire's stun
+  reads Improved Starfire, Furor's Swipe Furor, and Berserk's call and
+  bites Berserk. Class tests hold every row's name and icon, and play
+  three Feral runs with Berserk called once a boss stands and a Moonkin
+  Form run with Eclipse: no row reads Feral or Moonkin Form.
 
 ## Balance numbers
 

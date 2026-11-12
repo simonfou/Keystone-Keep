@@ -15,8 +15,8 @@ local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
 -- names, every draft card's name and face, every node's name and face,
--- every Keep node's name and face, the kit abilities named apart, and the
--- run statuses.
+-- every Keep node's name and face, the abilities named apart
+-- (Content.towerAbility), and the run statuses.
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }

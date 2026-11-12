@@ -8,10 +8,19 @@ local L = ns.L
 L.CLASS_DRUID = "Druid"
 L.PLACE_DRUID = "Nature's Grasp"
 
--- The kit abilities no card names, for the rows above the tower.
+-- The abilities with a name of their own on the rows above the tower:
+-- the kit's, and the spells the starters list.
 L.ABILITY_DRUID_9002 = "Feral Charge"
 L.ABILITY_DRUID_9044 = "Bear Form"
 L.ABILITY_DRUID_9045 = "Bear Form"
+L.ABILITY_DRUID_9041 = "Claw"
+L.ABILITY_DRUID_9042 = "Ferocious Bite"
+L.ABILITY_DRUID_9043 = "Swipe"
+L.ABILITY_DRUID_9046 = "Cat Form"
+L.ABILITY_DRUID_9056 = "Cat Form"
+L.ABILITY_DRUID_9021 = "Starfire"
+L.ABILITY_DRUID_9022 = "Eclipse Starfire"
+L.ABILITY_DRUID_9030 = "Typhoon"
 
 L.BRANCH_DRUID_1 = "Balance"
 L.BRANCH_DRUID_2 = "Feral"

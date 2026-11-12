@@ -73,7 +73,7 @@ Content.addVisuals("WARRIOR", { [1800] = { r = 200, g = 150, b = 90, size = 3 } 
 
 which raises at load when a key already has a look, so two classes never
 overwrite each other. A look with `hidden = true` is not drawn: every
-slot ward with an element and `life` 0 (a Seal, a stance, a pet slot)
+slot ward with an element and `life` 0 (a Seal, an Aspect, a pet slot)
 needs one, and the generic compile test checks it.
 
 The board (`UI/Board.lua`) draws a look by its fields:
@@ -210,6 +210,24 @@ Cat Form icon). A tower drawn without a model, a model still loading or
 failed, or a model showing something else (the Warrior's standard)
 keeps its badge.
 
+### The ability rows
+
+`UI/Labels.lua` stacks over the tower, for a second, the name and icon
+of each ability the tower fires. An ability reads the card that lists it
+(its name and icon), the tree node that lists it or whose ultimate it is
+(the node's name and icon) or the placeable (`PLACE_<CLASS>`).
+`Content.towerAbility` in `Content/Looks.lua` gives an ability a name
+and icon of its own instead, by class: content id -> icon, a FileDataID,
+its name the string `ABILITY_<CLASS>_<id>`. An entry is an ability of
+its class that a list puts on the tower, the tower's own or a card's or
+tree node's: a kit ability no card lists (Intercept), or a spell a card
+lists beside the one the card is named for (the Rend card's Sweeping
+Strikes, the Feral card's Claw). A ward's ability, a node's ultimate and
+the base attack take no entry; a shared test holds the rule. What fires
+in an ability's place, or as a buff it starts ends, reads that
+ability's name. The base attack and what fires in its place have no
+row, and nor do the wards' and pets' own shots.
+
 ## Strings
 
 `Locales/enUS_<Class>.lua` sets, on `ns.L`:
@@ -218,6 +236,8 @@ keeps its badge.
   short name;
 - `BRANCH_<CLASS>_1` to `_3`, the family names;
 - `NODE_<CLASS>_<id>` and `NODE_<CLASS>_<id>_FACE` for every tree node;
+- `ABILITY_<CLASS>_<id>` for every ability `Content.towerAbility` names
+  (see The ability rows);
 - `CARD_<id>`, the name, at most 18 characters; `CARD_<id>_FACE`, at most
   42 characters, starting with a digit or a sign; `CARD_<id>_TIP`, the
   game's full name, only where the card shortens it; `CARD_<id>_NOTE`,
@@ -633,7 +653,7 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
   triggers stay with the talent in every ward: scope them with a `tag`
   only that ward's rows carry, or put them on the ward spec. A card that
   takes a slot cuts its rank to the card's `maxRank`, so the cards of a
-  slot meant to be switched back and forth (stances, Seals) share one
+  slot meant to be switched back and forth (the Seals) share one
   `maxRank`.
 - **Pet slots.** A pet slot's wards set `rankReset = 1` (a new beast
   starts at rank 1, the starting one drafted back too) and `growWaves`

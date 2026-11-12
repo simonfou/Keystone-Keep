@@ -318,9 +318,10 @@ end
 
 -- The keys file sets (keys as T.localeKeys returns them) that are not the
 -- class's own, sorted: the class's own are CLASS_ and PLACE_<class>, the
--- card keys of each of its shown cards (neutral cards aside), and
+-- card keys of each of its shown cards (neutral cards aside),
 -- NODE_<class>_<n>[_FACE] and BRANCH_<class>_<b> for the nodes and
--- branches of its tree.
+-- branches of its tree, and ABILITY_<class>_<id> for each ability
+-- Content.towerAbility names.
 function T.strayLocaleKeys(class, content, keys, file)
   local spec = Sim.compile(content)
   local neutral, cards, nodes, branches = {}, {}, {}, {}

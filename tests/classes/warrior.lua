@@ -551,6 +551,19 @@ local tests = {
     end
   end },
 
+  { "no doc gives a stance as an example of a slot, a slot ward or a slot card", function()
+    -- The examples the slot rules give are slots the content has: Seals,
+    -- Aspects, pets, an Opener, a Mage's armor; the Warrior has none.
+    local stale = { "%f[%a]a stance%f[%A]", "%f[%a]stances%f[%A]", "stance's", "Seal or stance", "Battle Stance%)" }
+    for _, path in ipairs({ "docs/classes.md", "docs/effects.md" }) do
+      local page = T.readFile(T.root .. "/" .. path)
+      check(#page > 10000, path .. " is read")
+      for _, s in ipairs(stale) do check(not page:find(s), path .. " says " .. s) end
+    end
+    local spec = Sim.compile(ns.Content.sets.WARRIOR)
+    for i = 1, spec.wardN do eq(spec.wards[i].elem, 0, spec.wards[i].id .. ": no slot ward") end
+  end },
+
   { "each starter's stance favours its own abilities: +20% damage, 20% faster", function()
     local M, P = D.TAG_MELEE, D.PHYSICAL
     local function favour(w, tag)
@@ -1626,6 +1639,90 @@ local tests = {
       check(far * 100 < attacks * 8, ("family %d: %.1f%% of attacks beyond 28, over 8%%"):format(f, 100 * far / attacks))
     end
   end, 3 },
+
+  { "the ability rows: the starters' Sweeping Strikes and Thunder Clap read their own names, in whole runs", function()
+    local _, L = T.localeKeys()
+    local c = T.client()
+    local lns = { Sim = Sim, Content = ns.Content }
+    c.load("UI/Labels.lua", lns)
+    local Labels = lns.Labels
+    -- Every row a tower ability can show, by ability: its name and icon.
+    -- The starters' second spells read their own; every other ability
+    -- reads the card or node that lists it.
+    local want = {
+      [INTERCEPT] = { "Intercept", 132307 }, [BANNER] = { "Banner", 132483 },
+      [1006] = { "Bladestorm", 236303 }, [BS_PULSE] = { "Bladestorm", 236303 }, [1008] = { "Recklessness", 132109 },
+      [1009] = { "Challenging Shout", 132091 }, [SHOUT_COUNTER] = { "Challenging Shout", 132091 },
+      [SHOUT_SILENCE] = { "Challenging Shout", 132091 }, [BS_REND] = { "Unending Storm", 236303 },
+      [REND] = { "Rend", 132155 }, [SWEEPING] = { "Sweeping Strikes", 132306 },
+      [SWEEP_AREA] = { "Sweeping Strikes", 132306 }, [MORTAL] = { "Mortal Strike", 132355 },
+      [OVERPOWER] = { "Overpower", 132223 }, [EXECUTE] = { "Execute", 135358 },
+      [SPEARING] = { "Spearing Strike", 135124 }, [CHARGE] = { "Charge", 132337 },
+      [SD_EXECUTE] = { "Sudden Death", 132346 }, [1018] = { "Victory Rush", 132342 },
+      [1040] = { "Anger Management", 135881 },
+      [WHIRLWIND] = { "Whirlwind", 132369 }, [BLOODTHIRST] = { "Bloodthirst", 136012 },
+      [1023] = { "Death Wish", 136146 }, [HEROIC_THROW] = { "Heroic Throw", 132453 },
+      [OFFHAND] = { "Dual Wield", 132147 }, [1026] = { "Dual Wield", 132147 },
+      [LEAP_STRIKE] = { "Improved Intercept", 132307 }, [RAGING_BLOW] = { "Raging Blow", 132215 },
+      [PIERCING_HOWL] = { "Piercing Howl", 136147 }, [CLEAVE_HIT] = { "Cleave", 132338 },
+      [1042] = { "Berserker Rage", 136009 },
+      [REVENGE] = { "Revenge", 132353 }, [THUNDER_CLAP] = { "Thunder Clap", 136105 },
+      [SHIELD_SLAM] = { "Shield Slam", 134951 }, [1034] = { "Concussion Blow", 132325 },
+      [TAUNT] = { "Taunt", 136080 }, [CHARGE_V] = { "Vanguard Charge", 132337 },
+      [SHIELD_BLOCK] = { "Shield Block", 132110 }, [SHIELD_BASH] = { "Shield Bash", 132357 },
+      [BASH_HIT] = { "Shield Bash", 132357 }, [LAST_STAND] = { "Last Stand", 135871 },
+    }
+    local spec = Sim.compile(ns.Content.sets.WARRIOR)
+    for a = 1, spec.abilityN do
+      local id = spec.abilities[a].id
+      local key, icon = Labels.describe(spec, "WARRIOR", id)
+      local v = want[id]
+      eq(key and rawget(L, key), v and v[1], id .. "'s row")
+      eq(icon, v and v[2], id .. "'s icon")
+    end
+    eq(Labels.describe(spec, "WARRIOR", HEROIC), nil, "Heroic Strike, the base attack, makes no row")
+    -- A whole run of each family (seed i = 3; i = 4 for Protection, whose
+    -- run on i = 3 falls before a boss stands), its ultimate's node owned
+    -- and called once a boss stands: every row the tower shows reads as
+    -- above, and the starter's second spell shows under its own name.
+    local names = { { "Rend", "Sweeping Strikes" }, { "Whirlwind" }, { "Revenge", "Thunder Clap" } }
+    for f = 1, 3 do
+      local pick = T.Balance.makePicker("family" .. f, { "arms", "fury", "protection" })
+      local seed = 1000 + 7919 * (f == 3 and 4 or 3)
+      local first = 5 * (f - 1) + 1
+      local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR", nodes = nodes(first), ult = first })
+      local state = { r = 1 + seed % 2147483646 }
+      local tower = w.ent.id[w.towerSlot]
+      local ult, shown, wrong, rowsN = false, {}, {}, 0
+      while w.status == "running" and w.tick < T.Balance.LIMIT do
+        if w.draft.open == 1 then
+          Sim.queueInput(w, "pick", pick(w, state))
+        elseif not ult and w.cache.bossN > 0 then
+          ult = Sim.queueInput(w, "ult")
+        end
+        Sim.step(w)
+        Sim.drainEvents(w, function(kind, a, b, x, y, v)
+          local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
+          if id and id > 0 and a == tower then
+            local key, icon = Labels.describe(w.spec, "WARRIOR", id)
+            if key then
+              local name = rawget(L, key)
+              shown[name] = (shown[name] or 0) + 1
+              rowsN = rowsN + 1
+              if not (want[id] and want[id][1] == name and want[id][2] == icon) then wrong[id] = name end
+            end
+          end
+        end)
+      end
+      check(ult, ("family %d: the ultimate is called (the run: %s on wave %d)"):format(f, w.status, w.wave))
+      local list = {}
+      for _, id in ipairs(T.sortedKeysAny(wrong)) do list[#list + 1] = id .. " " .. tostring(wrong[id]) end
+      eq(table.concat(list, ", "), "", "family " .. f .. ": rows that read another name")
+      for _, name in ipairs(names[f]) do check((shown[name] or 0) > 0, "family " .. f .. ": " .. name .. " shows") end
+      io.write(("     family %d: %d rows, Rend %d, Sweeping Strikes %d, Revenge %d, Thunder Clap %d\n"):format(f,
+        rowsN, shown.Rend or 0, shown["Sweeping Strikes"] or 0, shown.Revenge or 0, shown["Thunder Clap"] or 0))
+    end
+  end, 2 },
 
   { "Raging Blows, which lowers Whirlwind's cost alone, is offered only to a Whirlwind run", function()
     eq(row("cards", 1310315).needsCard, C_WHIRLWIND, "it needs Whirlwind")

@@ -237,7 +237,8 @@ its members fire one at a time, and each firing holds the lane for a cast
 or a channel.
 
 - A member is an ability with `lane` 1, held only by the tower or its
-  slot wards (a stance's or a Seal's rows join the tower's lane), timed
+  slot wards (a slot ward's members join the tower's lane; the two
+  towers with a lane, the Warrior's and the Druid's, have no slot), timed
   (neither passive nor manual). Its `busy` (ticks; the tower's `gcd` by
   default) is how long the lane stays closed after it fires. A member
   with `channel` 1 (a Strike, a Chain or an Interrupt) channels on its
@@ -1155,10 +1156,10 @@ unless it taunted them.
   it again. A live slot ward's modifiers and triggers count; they stop
   with it. A ward's health is `hpBp` of the tower's. Enemies never attack
   it unless it taunts. A slot ward meant as a state rather than an object
-  on the board (a seal, a stance, an aura) has `life` 0, no taunt and a
-  `hidden` look, which the board does not draw. To the engine every slot
-  ward is a totem: it carries the Totem tag, and the Totems act and an
-  expiry trigger's element see it. A slot card that replaces the ward of
+  on the board (a Seal, an Aspect, a Mage's armor) has `life` 0, no
+  taunt and a `hidden` look, which the board does not draw. To the
+  engine every slot ward is a totem: it carries the Totem tag, and the
+  Totems act and an expiry trigger's element see it. A slot card that replaces the ward of
   its slot also sends off the old ward's pets (see Slot cards).
 - A ward's or pet's life takes the life modifiers that match its tags: a
   ward's own, those of its abilities and the totem tag for a totem; a
@@ -1666,7 +1667,7 @@ then.
 
 ### Slot cards
 
-A one-card typed slot (a Seal, a stance, a pet, an Opener) is an element
+A one-card typed slot (a Seal, an Aspect, a pet, an Opener) is an element
 slot whose ward has `life` 0 and a `hidden` look; its cards are Spell
 cards that name that ward. These rules make it a slot rather than a totem:
 
@@ -1676,10 +1677,10 @@ cards that name that ward. These rules make it a slot rather than a totem:
   Righteousness to rank 4). From then on it is a slot card like the
   others: a slot card that replaces it keeps the rank, up to its own
   `maxRank`, and the starting card is no longer owned, so it offers no
-  Rank card and the draft can offer it again (a Warrior goes back to
-  Battle Stance). Drafted back, its ward drops fresh, with the rows of
-  the owned talents that add to it, and the slot keeps its rank up to
-  the starting card's `maxRank`; its Rank cards are offered again.
+  Rank card and the draft can offer it again (a Paladin goes back to
+  Seal of Righteousness). Drafted back, its ward drops fresh, with the
+  rows of the owned talents that add to it, and the slot keeps its rank
+  up to the starting card's `maxRank`; its Rank cards are offered again.
 - **What an offer of it reads.** Its own `rarity` (Common by default),
   `family` (none by default) and `icon`, as any card: no field is
   required beyond those every card has. Like every kit card it never
@@ -1689,7 +1690,7 @@ cards that name that ward. These rules make it a slot rather than a totem:
   abilities included), its modifiers and the card itself count for other
   cards' `needs`, `needsCard` and exclusions only while it is owned,
   that is while its ward holds the slot: the talents of a replaced Seal
-  or stance leave the draft, a card it excluded can be drafted, and both
+  or beast leave the draft, a card it excluded can be drafted, and both
   turn back when it returns. Exclusions go both ways, so a card it
   excludes, owned while it is out, keeps it from coming back. Rank
   cards are not picks of their own: they raise the slot's rank, which
@@ -1734,15 +1735,15 @@ cards that name that ward. These rules make it a slot rather than a totem:
   keeps its rank.
 - **What stays with a talent.** Only a talent's rows follow its ward. Its
   own modifiers and triggers count while the talent is owned, whichever
-  ward holds the slot. A bonus meant for one Seal or stance only is
+  ward holds the slot. A bonus meant for one Seal or beast only is
   scoped to it: a modifier `tag` (or a trigger `ability` or `tag`) that
   only that ward's rows carry, or modifiers and triggers on the ward
   spec, which count only while it stands.
 - **The slot's rank across a change.** A card that takes the slot cuts
   its rank to its own `maxRank`, and the ranks above are lost: a round
   trip through a card with a lower `maxRank` comes back at that rank. The
-  cards of a slot a run is meant to switch back and forth (stances,
-  Seals) share one `maxRank`, so a change costs no rank.
+  cards of a slot a run is meant to switch back and forth (the Seals)
+  share one `maxRank`, so a change costs no rank.
 - **A rank that resets and grows.** A slot ward with `rankReset` 1 puts
   the slot back at rank 1 when its card takes the slot, a starting card
   drafted back included (a new pet starts untrained). With `growWaves`

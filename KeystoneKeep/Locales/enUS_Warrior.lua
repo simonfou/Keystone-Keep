@@ -10,8 +10,12 @@ local L = ns.L
 L.CLASS_WARRIOR = "Warrior"
 L.PLACE_WARRIOR = "Banner"
 
--- The kit abilities no card names, for the rows above the tower.
+-- The abilities with a name of their own on the rows above the tower:
+-- the kit's, and the spells the starters list beside their own.
 L.ABILITY_WARRIOR_1003 = "Intercept"
+L.ABILITY_WARRIOR_1020 = "Sweeping Strikes"
+L.ABILITY_WARRIOR_1045 = "Sweeping Strikes"
+L.ABILITY_WARRIOR_1033 = "Thunder Clap"
 
 L.BRANCH_WARRIOR_1 = "Arms"
 L.BRANCH_WARRIOR_2 = "Fury"
