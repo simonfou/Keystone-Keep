@@ -3,10 +3,10 @@
 -- register(class, options), which adds the class's tests and the content
 -- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
 -- the tough runs' driver(spec, options, variant), their status
--- pressure counter, pressure(andThen), and the feel gate's body,
--- feelGate(class, options, gate).
+-- pressure counter, pressure(andThen), the feel gate's body,
+-- feelGate(class, options, gate), and optionProblems(options).
 --
--- Options (all optional):
+-- Options (all optional; register raises on a key not listed here):
 --   ticks     the tough run's length (default 3000; at least one rotation
 --             period per card of the longest slot)
 --   rotate    ticks between slot card rotations (default 1000)
@@ -29,6 +29,12 @@
 
 local T = ...
 local ns, Sim, D = T.ns, T.Sim, T.D
+
+-- The option keys above.
+local OPTIONS = {
+  ticks = true, rotate = true, inputs = true, step = true, quiet = true, untouched = true, noSkipGate = true,
+  gateLevel = true, feel = true, support = true, families = true,
+}
 local World = Sim.World
 local check, eq, fail, own = T.check, T.eq, T.fail, T.own
 
@@ -71,7 +77,7 @@ local function toughBase(class)
   local c = T.deepCopy(ns.Content.sets[class])
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = T.deepCopy(T.TOUGH_WAVES)
+  T.withToughWaves(c)
   for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
   return c
 end
@@ -374,9 +380,23 @@ local function liveCount(w)
   return n
 end
 
+-- The problems of a class's options, as lines: each key OPTIONS does not
+-- list, sorted.
+local function optionProblems(options)
+  local out = {}
+  for k in pairs(options) do
+    if not OPTIONS[k] then
+      local hint = (k == "melee" or k == "ranged") and " (the feel gates' option is feel)" or ""
+      out[#out + 1] = ("unknown option %s%s"):format(tostring(k), hint)
+    end
+  end
+  table.sort(out)
+  return out
+end
+
 -- A feel gate (Feel.gates): the gate's family, played with its family
 -- picker over the first Feel.GATE_SEEDS seeds at the gate level, fails
--- on every limit of its role it misses.
+-- on every limit of its role it misses. Returns the stats it read.
 local function feelGate(class, options, gate)
   local level = options.gateLevel or 1
   local cell = T.Feel.measure(Sim, class, "family" .. gate.family, level, T.Feel.seeds(T.Feel.GATE_SEEDS),
@@ -385,9 +405,12 @@ local function feelGate(class, options, gate)
   io.write(("     keystone %d, %d seeds: %s\n"):format(level, T.Feel.GATE_SEEDS, T.Feel.summary(s)))
   local missed = T.Feel.judge(s, gate)
   check(#missed == 0, table.concat(missed, "; "))
+  return s
 end
 
 local function register(class, options)
+  local problems = optionProblems(options)
+  if #problems > 0 then error(class .. ": " .. table.concat(problems, "; "), 0) end
   local content = ns.Content.sets[class]
   local name = T.className(class)
   local ults = ultimates(content)
@@ -659,4 +682,4 @@ local function register(class, options)
   end, 1)
 end
 
-return register, driver, pressure, feelGate
+return register, driver, pressure, feelGate, optionProblems

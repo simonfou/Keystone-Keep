@@ -16,19 +16,23 @@
 --     source (melee hits, ranged attacks, cast bolts) and by enemy kind,
 --     and what landed the killing blow in lost runs;
 --   - the win rate and the mean wave reached;
+--   - damage and deaths among enemies that enemies dealt, when any;
 --   - for a family the class's feel option marks, its feel gate's verdict
---     at these seeds.
+--     at these seeds; with melee or ranged as the fifth argument, every
+--     family picker's verdict against that role's default limits
+--     instead, marked or not.
 -- The measuring leaves the runs as they are: with verify, the tool plays
 -- each seed plain and measured instead and compares the final world
 -- hash, tick and status (exit code 1 on any difference).
 -- Seed i is 1000 + 7919 * i, as for tools/balance.lua. The same arguments
 -- print the same numbers.
 -- Usage, from the repo root:
---   lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify]
+--   lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]
 --   class: a class key or all (default all); pickers: comma list (default
 --   greedy,family1,family2,family3; a class's family names work too);
 --   levels: comma list (default 1); seeds: runs per cell (default 20);
---   verify: the word verify for the hash check
+--   verify: the word verify for the hash check; melee or ranged: the
+--   role whose default limits judge every family picker
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local T = loadfile(root .. "/tests/lib.lua")(root)
@@ -46,8 +50,9 @@ local pickers = list(arg[2], { "greedy", "family1", "family2", "family3" })
 local levels = list(arg[3], { 1 })
 local seedN = tonumber(arg[4]) or 20
 local verify = arg[5] == "verify"
-if arg[5] and not verify then
-  io.write("the fifth argument is verify or nothing\n")
+local asRole = (arg[5] == "melee" or arg[5] == "ranged") and arg[5] or nil
+if arg[5] and not verify and not asRole then
+  io.write("the fifth argument is verify, melee, ranged or nothing\n")
   os.exit(1)
 end
 local classes = {}
@@ -63,9 +68,21 @@ local seeds = Feel.seeds(seedN)
 -- Names, for the report only.
 local L = T.localeKeys()
 local function str(key) return L[key] and L[key].text end
+-- A kind of the shared roster by its name there; any other by its
+-- number and, on a boss or an elite, that flag.
 local kindName = {}
 for name, k in pairs(Content.shared.kinds) do kindName[k] = name:lower() end
-local function kindOf(k) return kindName[k] or ("kind " .. tostring(k)) end
+local function kindOf(k, content)
+  if kindName[k] then return kindName[k] end
+  for _, e in ipairs(content.enemies) do
+    if e.kind == k then
+      local flags = e.flags or 0
+      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_BOSS) then return ("kind %d (boss)"):format(k) end
+      if Sim.Int.hasBit(flags, Sim.Defs.FLAG_ELITE) then return ("kind %d (elite)"):format(k) end
+    end
+  end
+  return "kind " .. tostring(k)
+end
 
 -- Ability and status names of a class: the tower's own string, else the
 -- card that lists it (#k and the id for its later abilities), else the tree node
@@ -117,6 +134,7 @@ end
 
 local function report(cell, names, gate, ability, status)
   local s = Feel.stats(cell)
+  local content = Content.sets[cell.class]
   local runs = cell.runs
   local w = io.write
   w(("\n%s %s%s, keystone %d, %d seeds: wins %.0f%%, mean wave %.1f [%s]\n"):format(cell.class, cell.picker,
@@ -152,7 +170,7 @@ local function report(cell, names, gate, ability, status)
   local kinds = {}
   for i, k in ipairs(sortedBy(cell.takenKind, function(v) return v end)) do
     if i > 5 then break end
-    kinds[#kinds + 1] = ("%s %s"):format(kindOf(k), pct(cell.takenKind[k], cell.taken))
+    kinds[#kinds + 1] = ("%s %s"):format(kindOf(k, content), pct(cell.takenKind[k], cell.taken))
   end
   w(("  damage taken %.0f/run (absorbed %s): melee %.1f%%, ranged %.1f%%, bolt %.1f%%; by kind %s\n"):format(
     cell.taken / runs, pct(cell.absorbed, cell.taken), s.takenCat.melee, s.takenCat.ranged, s.takenCat.bolt,
@@ -160,9 +178,14 @@ local function report(cell, names, gate, ability, status)
   local killers = {}
   for _, k in ipairs(sortedBy(cell.killers, function(v) return v end)) do
     local kind, cat = k:match("^(%d+)/(.+)$")
-    killers[#killers + 1] = ("%s/%s x%d"):format(kind and kindOf(tonumber(kind)) or k, cat or "?", cell.killers[k])
+    killers[#killers + 1] = ("%s/%s x%d"):format(kind and kindOf(tonumber(kind), content) or k, cat or "?",
+      cell.killers[k])
   end
   if #killers > 0 then w("  killing blows in lost runs: " .. table.concat(killers, ", ") .. "\n") end
+  if s.enemySide > 0 or s.enemySideDeaths > 0 then
+    w(("  enemies hurt by enemies: damage %.0f/run, deaths %.1f/run\n"):format(s.enemySide / runs,
+      s.enemySideDeaths / runs))
+  end
   if gate then
     local missed = Feel.judge(s, gate)
     w(("  feel gate (%s): %s\n"):format(gate.role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; "))))
@@ -192,7 +215,9 @@ for _, class in ipairs(classes) do
       else
         local cell = Feel.measure(Sim, class, picker, level, seeds, { names = names })
         local f = Balance.familyOf(picker, names)
-        report(cell, names, f and gateOf[f], ability, status)
+        local gate = f and gateOf[f]
+        if f and asRole then gate = Feel.gates({ feel = { [f] = asRole } })[1] end
+        report(cell, names, gate, ability, status)
       end
     end
   end

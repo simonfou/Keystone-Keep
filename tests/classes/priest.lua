@@ -43,7 +43,7 @@ local function content(waves, hpX)
   local c = T.deepCopy(ns.Content.sets.PRIEST)
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = T.deepCopy(waves or T.TOUGH_WAVES)
+  T.withToughWaves(c, waves)
   for _, e in ipairs(c.enemies) do e.hp = e.hp * (hpX or 1) end
   return c
 end

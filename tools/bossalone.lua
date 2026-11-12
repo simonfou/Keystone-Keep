@@ -53,13 +53,12 @@ if #classes == 0 then
 end
 
 -- Each class's bosses, and the one scale they all share, if they do.
-local bossesOf, common = {}, nil
+local bossesOf, lists = {}, {}
 for i, class in ipairs(classes) do
-  local list = Balance.bosses(Sim, Content.sets[class])
-  bossesOf[class] = list
-  if i == 1 then common = #list == 1 and list[1].scale or nil end
-  if #list ~= 1 or list[1].scale ~= common then common = nil end
+  bossesOf[class] = Balance.bosses(Sim, Content.sets[class])
+  lists[i] = bossesOf[class]
 end
+local common = Balance.sharedScale(lists)
 
 local ref = Balance.BOSS_MEDIAN
 io.write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")

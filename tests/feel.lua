@@ -16,12 +16,22 @@
 -- enemy bolt has Enemy.lua's resolveCast on the stack. What none of them
 -- covers counts as unattributed.
 --
+-- Feel.attach measures a world a test drives itself the same way.
+--
+-- Tower-side damage is health an Effect.hurt call removes from an enemy
+-- when its source is not an enemy: Armor applied, overkill left out. A
+-- death counts when such a call reports one. An enemy hurt by an enemy
+-- (itself included) counts apart, as enemy-side damage and deaths, in
+-- no share; a death that no Effect.hurt call reports is not seen.
+--
 -- Distances are arena units from the tower's centre, rounded to 1/16
 -- unit (positions on a ray are floored sim units, so an archer stopped at
 -- 45 reads 45.004). Buckets are upper-inclusive: 0-16, 16-28, 28-45,
 -- 45-70 and beyond 70; within 28 is the first two. An ordinary enemy
 -- carries neither the boss nor the elite flag. The board is sampled at
--- the end of every step that moves the tick (draft time left out).
+-- the end of every step that moves the tick (draft time left out): every
+-- enemy alive counts, bosses and elites included; the tower and its
+-- allies do not.
 
 local Balance = ...
 local Feel = {}
@@ -89,9 +99,12 @@ function Feel.newCell(class, picker, level)
     -- time (a status with the tag or put by an ability with it)
     dmgAll = zeros(), dmgOrd = zeros(), meleeDist = zeros(),
     meleeAll = 0, meleeOrd = 0, meleeDotAll = 0, meleeDotOrd = 0, unattributed = 0,
+    -- per source key: { id, dot, melee, role, dmg }
     ab = {},
-    -- deaths by distance bucket: every enemy, ordinary ones, by kind
-    deathAll = zeros(), deathOrd = zeros(), deathKind = {},
+    -- deaths by distance bucket: every enemy, ordinary ones
+    deathAll = zeros(), deathOrd = zeros(),
+    -- enemies hurt by enemies: damage and deaths
+    enemySide = 0, enemySideDeaths = 0,
     -- per tick: enemies alive, enemies within RING (value -> ticks)
     alive = {}, ring = {},
     -- damage the tower takes (health removed and shield absorbed) by
@@ -198,16 +211,20 @@ local function wrappers(Sim)
     if not cur or cur.w ~= w then return origHurt(w, src, tgt, amount, crit, armor) end
     local ent = w.ent
     local tgtTeam, srcTeam = ent.team[tgt], ent.team[src]
+    local towerSide = tgtTeam == World.TEAM_ENEMY and srcTeam ~= World.TEAM_ENEMY
     local key, id, dot, melee, role, cat
-    if tgtTeam == World.TEAM_ENEMY then
+    if towerSide then
       key, id, dot, melee, role = keepSource(w, src)
-    elseif srcTeam == World.TEAM_ENEMY then
+    elseif srcTeam == World.TEAM_ENEMY and tgtTeam ~= World.TEAM_ENEMY then
       cat = enemyCategory(w, src)
     end
-    local kind, flags = ent.kind[tgt], ent.flags[tgt] or 0
+    local flags = ent.flags[tgt] or 0
     local died, removed = origHurt(w, src, tgt, amount, crit, armor)
     local c = cur.cell
-    if tgtTeam == World.TEAM_ENEMY then
+    if tgtTeam == World.TEAM_ENEMY and not towerSide then
+      c.enemySide = c.enemySide + removed
+      if died then c.enemySideDeaths = c.enemySideDeaths + 1 end
+    elseif towerSide then
       local ord = not hasBit(flags, D.FLAG_BOSS) and not hasBit(flags, D.FLAG_ELITE)
       local b = bucketOf(distOf(w, tgt))
       c.dmgAll[b] = c.dmgAll[b] + removed
@@ -225,21 +242,13 @@ local function wrappers(Sim)
       if key == "unattributed" then c.unattributed = c.unattributed + removed end
       local a = c.ab[key]
       if not a then
-        a = { id = id, dot = dot, melee = melee, role = role, dmg = 0, ordDmg = 0, hits = 0, kills = 0 }
+        a = { id = id, dot = dot, melee = melee, role = role, dmg = 0 }
         c.ab[key] = a
       end
-      a.dmg, a.hits = a.dmg + removed, a.hits + 1
-      if ord then a.ordDmg = a.ordDmg + removed end
+      a.dmg = a.dmg + removed
       if died then
-        a.kills = a.kills + 1
         c.deathAll[b] = c.deathAll[b] + 1
         if ord then c.deathOrd[b] = c.deathOrd[b] + 1 end
-        local h = c.deathKind[kind]
-        if not h then
-          h = zeros()
-          c.deathKind[kind] = h
-        end
-        h[b] = h[b] + 1
       end
     elseif srcTeam == World.TEAM_ENEMY and tgt == w.towerSlot then
       inc(c.takenCat, cat, removed)
@@ -269,16 +278,19 @@ local function wrappers(Sim)
   end
 end
 
--- Plays one run with Balance.play (the same arguments) and adds what it
--- shows to cell. Returns Balance.play's result.
-function Feel.play(Sim, class, pickerName, keystone, seed, loadout, opts, cell)
+-- Measures world w into cell from now on: puts the wrappers in place and
+-- returns sample(), which adds the board as it stands to the per-tick
+-- counts, and detach(), which puts the originals back. One world at a
+-- time: attaching another while one is attached raises.
+function Feel.attach(Sim, w, cell)
+  if cur then error("feel: a world is already attached", 0) end
   local World = Sim.World
   local ENEMY = World.TEAM_ENEMY
+  -- Within RING as bucketOf rounds: under RING + 1/32 unit.
   local RING2 = (Feel.RING * World.SUB + World.SUB / 32) ^ 2
-  local sampled = 0
-  local after = function(w)
-    if w.tick == sampled then return end
-    sampled = w.tick
+  cur = { w = w, cell = cell, info = specInfo(Sim, w.spec) }
+  local restore = wrappers(Sim)()
+  local function sample()
     local ent, t = w.ent, w.towerSlot
     local tx, ty = ent.x[t], ent.y[t]
     local alive, ring = 0, 0
@@ -287,28 +299,45 @@ function Feel.play(Sim, class, pickerName, keystone, seed, loadout, opts, cell)
       if ent.alive[s] and ent.team[s] == ENEMY then
         alive = alive + 1
         local dx, dy = ent.x[s] - tx, ent.y[s] - ty
-        if dx * dx + dy * dy <= RING2 then ring = ring + 1 end
+        if dx * dx + dy * dy < RING2 then ring = ring + 1 end
       end
     end
     inc(cell.alive, alive)
     inc(cell.ring, ring)
   end
+  local function detach()
+    if cur and cur.w == w then
+      restore()
+      cur = nil
+    end
+  end
+  return sample, detach
+end
+
+-- Plays one run with Balance.play (the same arguments) and adds what it
+-- shows to cell. Returns Balance.play's result; an error inside the run
+-- comes out with its traceback.
+function Feel.play(Sim, class, pickerName, keystone, seed, loadout, opts, cell)
+  local sample, detach, killer
+  local sampled = 0
   local o = {}
   for k, v in pairs(opts or {}) do o[k] = v end
   local innerStart, innerAfter = o.start, o.after
   o.start = function(w)
-    cur = { w = w, cell = cell, info = specInfo(Sim, w.spec) }
+    sample, detach = Feel.attach(Sim, w, cell)
     if innerStart then innerStart(w) end
   end
   o.after = function(w)
-    after(w)
+    if w.tick ~= sampled then
+      sampled = w.tick
+      sample()
+    end
     if innerAfter then innerAfter(w) end
   end
-  local restore = wrappers(Sim)()
-  local ok, r = pcall(Balance.play, Sim, class, pickerName, keystone, seed, loadout, o)
-  restore()
-  local killer = cur and cur.killer
-  cur = nil
+  local ok, r = xpcall(function() return Balance.play(Sim, class, pickerName, keystone, seed, loadout, o) end,
+    function(e) return debug.traceback(tostring(e), 2) end)
+  killer = cur and cur.killer
+  if detach then detach() end
   if not ok then error(r, 0) end
   cell.runs = cell.runs + 1
   if r.status == "won" then cell.wins = cell.wins + 1 end
@@ -391,11 +420,11 @@ function Feel.stats(cell)
     if v >= Feel.CROWD then crowd = crowd + k end
   end
   s.crowdTicks = pct(crowd, s.ticks)
-  s.ringMean = Feel.histStats(cell.ring)
   s.runs = cell.runs
   s.winRate = pct(cell.wins, cell.runs)
   s.meanWave = cell.runs > 0 and cell.waveSum / cell.runs or 0
-  s.taken = cell.taken
+  s.taken, s.absorbed = cell.taken, cell.absorbed
+  s.enemySide, s.enemySideDeaths = cell.enemySide, cell.enemySideDeaths
   s.takenCat = {}
   for _, k in ipairs({ "melee", "ranged", "bolt" }) do s.takenCat[k] = pct(cell.takenCat[k] or 0, cell.taken) end
   return s

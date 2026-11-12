@@ -138,7 +138,9 @@ with its options, then its own tests:
   starts at the group's card (i - 1) times its places, in card order and
   wrapping, so the runs together own up to places times ultimates
   cards of a group), takes each slot's cards in turn (the starting one
-  included), uses its ultimate and placeable;
+  included), uses its ultimate and placeable, on the eight tough waves
+  and the shared roster they name (`T.withToughWaves`, whatever roster
+  the set holds);
   every ability fires, every status, buff and counter is reached, no
   presentation event and no trigger queue entry is dropped, and the
   status evictions are reported;
@@ -160,7 +162,8 @@ The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the
 inputs, the run length, the support cards the boss-alone build leaves out
 (`support`), the families' names (`families`) and the families' feel
-roles (`feel`).
+roles (`feel`). A key the list does not hold fails the load, so a
+misspelt option cannot leave its tests out.
 
 ### Feel gates
 
@@ -181,9 +184,10 @@ picker over seeds `1000 + 7919 * i` for i = 1 to 8 (`Feel.GATE_SEEDS`) at
 measures the runs as `tools/feel.lua` does. The test takes about 2.5 s
 (8 runs) and states a cost of 3 s to the shards. It fails on every limit
 the family misses, and prints the numbers it read. The default limits sit
-in `Feel.GATES` (`tests/feel.lua`); shares are in percent (of health
-removed, for damage), and an ordinary enemy carries neither the boss nor
-the elite flag:
+in `Feel.GATES` (`tests/feel.lua`); shares are in percent (of the health
+the tower side removes, for damage), and an ordinary enemy carries
+neither the boss nor the elite flag. Every enemy alive counts toward the
+density limits, bosses and elites included:
 
 | Limit | Melee | Ranged | Fails when it is |
 | --- | --- | --- | --- |
@@ -198,6 +202,25 @@ A table entry may set any of these limits, whatever its role; an unknown
 role, limit or family fails the load. One tower cannot meet both roles:
 the melee limits ask enemies to die at the tower, the ranged one asks
 them to die away from it.
+
+The gates read these limits only. They do not time how long an enemy
+stays out of every ability's reach, hold the 95th percentile of enemies
+alive to a band (`tools/feel.lua` prints it), or check that a MELEE
+strike lands within 28 (the tool prints the share of MELEE damage that
+does).
+
+Eight seeds keep a gate cheap and its verdict fixed, but they sample
+little: over five disjoint windows of eight seeds, a family's
+`nearDeaths` moves by 4 to 17 points, and its `aliveMax` reads lower
+than over 40 seeds. A family within about 10 points of a limit can flip
+with a small content change; `tools/feel.lua` over 20 or 40 seeds shows
+how far it sits. `lua-5.1 tools/feel.lua <class> <family> <level> 20
+melee` prints that verdict for a family no option marks yet.
+
+The tests of the measures themselves run on fixtures (`tests/run.lua`):
+a board staged hit by hit, whose every count is checked; a whole run
+whose measures are pinned; a tower that kills at range, which fails the
+melee limits, and one that kills at contact, which holds them.
 
 Filters, as environment variables of `lua-5.1 tests/run.lua`:
 
@@ -263,17 +286,24 @@ set's roster with the boss flag that one of its waves brings.
   rows differ, and one with it fired once the boss stands at the tower
   rather than as it appears, so that a pulse with a radius reaches it.
   The first margin, the times and the flags stay as they are without
-  `node`; the node margins are reported, not gated. The boss stands at
+  `node`; the node margins are reported, not gated. The bosses are the
+  set's own (`Balance.bosses`: each enemy of its roster with the boss
+  flag that a wave brings; a wave or group field it does not read stops
+  it, so a boss cannot hide there), the node margins' default the run's
+  end boss (`Balance.endBoss`: the first boss of the last wave). The
+  boss stands at
   the scale of the first of the set's waves that brings it; when every
   class measured has one boss at one scale, the header names it;
   otherwise each class names each of its bosses and measures every
   family against each.
-- `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify]`
+- `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`) with
   `tools/balance.lua`'s default loadout and prints, per class, picker and
   level, what the runs feel like (`tests/feel.lua` measures it):
-  - the tower side's damage: the share that lands on an enemy within 28
+  - the tower side's damage (health its hits, damage over time and
+    reflects remove from enemies, after Armor, overkill left out): the
+    share that lands on an enemy within 28
     of the tower, over ordinary enemies and over all, beside the
     MELEE-tagged share (direct hits, then with the MELEE damage over
     time: a status with the tag, or one a MELEE ability puts), the share
@@ -286,18 +316,24 @@ set's roster with the boss flag that one of its waves brings.
     share of ticks with 3 or more within 28, sampled at the end of every
     step that moves the tick;
   - the damage the tower takes, health removed and shields' soak, by
-    source (melee: an enemy with no range; ranged: one with a range;
-    bolt: a finished cast) and by enemy kind, and the killing blows of
-    lost runs;
+    source (melee: an enemy with no range at the hit, a pulled archer
+    included; ranged: one with a range; bolt: a finished cast) and by
+    enemy kind, and the killing blows of lost runs;
+  - damage and deaths that enemies dealt to enemies, when there are any:
+    they count in none of the shares above, and a death no hit reports
+    is not seen;
   - the win rate and the mean wave reached; for a family the class's
-    `feel` option marks, its gate's verdict at these seeds.
+    `feel` option marks, its gate's verdict at these seeds, and with
+    `melee` or `ranged` as the fifth argument, every family picker's
+    verdict against that role's default limits.
 
   The measuring watches the run through `Balance.play`'s `after` hook and
   through wrappers around `Sim.Effect.hurt` and `Sim.Buff.absorb` that
   call the originals, put in place for the run and taken off after it.
   It does not change a run: with `verify`, the tool plays each seed plain
   and measured and compares the final world hash, tick and status, and a
-  test does the same for three cells.
+  test does the same for one seed of each class's first family and of
+  three second families (shields, drains and melee kits among them).
 
 ## Shared content
 

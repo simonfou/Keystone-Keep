@@ -213,13 +213,36 @@ Balance.MARGIN_FLOOR_BP = 1000
 -- count whatever a class's armour type.
 Balance.BOSS_MARGIN = 1.59
 
+-- The fields of a wave and of a wave's group that Balance.bosses reads:
+-- it raises on any other, so that a wave format it does not know (a pool
+-- of alternatives, say) cannot hide a boss from it.
+Balance.WAVE_FIELDS = { at = true, scale = true, groups = true }
+Balance.GROUP_FIELDS = { enemy = true, count = true, every = true, delay = true }
+
+local function checkWaves(content)
+  for i, wave in ipairs(content.waves) do
+    for k in pairs(wave) do
+      if not Balance.WAVE_FIELDS[k] then error(("wave %d: Balance.bosses does not read %s"):format(i, tostring(k)), 0) end
+    end
+    for j, g in ipairs(wave.groups or {}) do
+      for k in pairs(g) do
+        if not Balance.GROUP_FIELDS[k] then
+          error(("wave %d group %d: Balance.bosses does not read %s"):format(i, j, tostring(k)), 0)
+        end
+      end
+    end
+  end
+end
+
 -- The bosses of a content's own roster that its waves bring, in roster
 -- order: { kind, scale }, kind an enemy with the boss flag, scale its
 -- boss-alone wave scale in bp (the scale of the first of the content's
 -- waves that holds it, 10000 when the wave sets none, times
 -- TYRANNICAL_BP). A boss no wave holds is left out. Raises when none is
--- left.
+-- left, and on a wave or group field outside WAVE_FIELDS and
+-- GROUP_FIELDS.
 function Balance.bosses(Sim, content)
+  checkWaves(content)
   local out = {}
   for _, e in ipairs(content.enemies) do
     if Sim.Int.hasBit(e.flags or 0, Sim.Defs.FLAG_BOSS) then
@@ -236,6 +259,31 @@ function Balance.bosses(Sim, content)
   end
   if #out == 0 then error("no wave holds a boss") end
   return out
+end
+
+-- The run's end boss among Balance.bosses: the first boss the content's
+-- last wave brings, in group order; the first of the list when the last
+-- wave brings none.
+function Balance.endBoss(Sim, content)
+  local list = Balance.bosses(Sim, content)
+  local last = content.waves[#content.waves]
+  for _, g in ipairs(last and last.groups or {}) do
+    for _, b in ipairs(list) do
+      if b.kind == g.enemy then return b end
+    end
+  end
+  return list[1]
+end
+
+-- The one boss-alone scale that every list of bosses given (each a
+-- Balance.bosses result) shares when each holds a single boss, else nil.
+function Balance.sharedScale(lists)
+  local common
+  for i, list in ipairs(lists) do
+    if #list ~= 1 or (i > 1 and list[1].scale ~= common) then return nil end
+    common = list[1].scale
+  end
+  return common
 end
 
 -- The boss-alone wave scale, in bp, of the content's boss of that kind
@@ -429,7 +477,7 @@ end
 -- (bossAlone) and the median margin against the class's real tower
 -- (bossMargin), with the ultimate fired as soon as the boss stands, or
 -- with atTower once it stands at the tower, against boss (one of the
--- set's Balance.bosses; nil: its first). Content is the namespace's (its
+-- set's Balance.bosses; nil: its Balance.endBoss). Content is the namespace's (its
 -- sets); it adds two sets there, <class>_NODE<f> and
 -- <class>_NODEREAL<f>. Returns the median margin, the median
 -- ticks and the node; nil when no node of the family holds an ultimate.
@@ -437,7 +485,7 @@ function Balance.nodeMargins(Sim, Content, class, f, seedN, support, atTower, bo
   local content = Content.sets[class]
   local node = Balance.ultimateNode(content, f)
   if not node then return nil end
-  boss = boss or Balance.bosses(Sim, content)[1]
+  boss = boss or Balance.endBoss(Sim, content)
   local aloneSet, realSet = class .. "_NODE" .. f, class .. "_NODEREAL" .. f
   Content.sets[aloneSet] = Balance.bossContent(content, boss, f, nil, true)
   Content.sets[realSet] = Balance.bossContent(content, boss, f, content.tower.hp, true)

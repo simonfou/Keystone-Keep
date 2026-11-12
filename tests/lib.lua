@@ -210,7 +210,8 @@ end
 
 -- Eight short waves that bring every enemy role of the shared roster to
 -- the tower early, apart from the real waves, so that card tests do not
--- move with the balance of the real ones.
+-- move with the balance of the real ones. T.withToughWaves puts them on
+-- a content with the roster they name.
 local K = ns.Content.shared.kinds
 T.TOUGH_WAVES = {
   { at = 0, groups = { { enemy = K.SWARMER, count = 10, every = 10, delay = 0 } } },
@@ -249,6 +250,15 @@ T.TOUGH_WAVES = {
     { enemy = K.CASTER, count = 3, every = 60, delay = 60 },
   } },
 }
+
+-- Puts waves (T.TOUGH_WAVES by default; any waves of the shared roster)
+-- on content c with a copy of the shared roster in place of c's own, so
+-- that they run whatever roster c holds. Returns c.
+function T.withToughWaves(c, waves)
+  c.enemies = T.deepCopy(ns.Content.shared.enemies)
+  c.waves = T.deepCopy(waves or T.TOUGH_WAVES)
+  return c
+end
 
 -- "WARRIOR" -> "Warrior", the class's file name.
 function T.className(class)
@@ -510,9 +520,10 @@ end
 function T.loadClassTests()
   local byName = {}
   for _, name in ipairs(T.testFiles("classes")) do byName[name] = true end
-  local generic, _, _, feelGate = assert(loadfile(root .. "/tests/generic.lua"))(T)
-  -- What a feel gate test runs, for the test of the gate itself.
-  T.feelGate = feelGate
+  local generic, _, _, feelGate, optionProblems = assert(loadfile(root .. "/tests/generic.lua"))(T)
+  -- What a feel gate test runs, the option check and the generic
+  -- registration, for the tests of the gate and the options themselves.
+  T.feelGate, T.optionProblems, T.registerClass = feelGate, optionProblems, generic
   for _, class in ipairs(ns.Content.classes) do
     local name = class:lower() .. ".lua"
     if not byName[name] then error("tests/classes/" .. name .. " is missing", 0) end

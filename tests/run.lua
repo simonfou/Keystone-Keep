@@ -4056,21 +4056,21 @@ end)
 -- The Shaman, tough: a tower that does not fall and enemies with ten times
 -- their health, so the fight crowds the tower. The run owns every card at
 -- its pick limit; its totems change every 1000 ticks, so each one expires
--- at least once. The waves are the eight short ones of T.TOUGH_WAVES.
--- SHAMAN_SWARMER is the first ordinary enemy of the Shaman's roster.
-local SHAMAN_SWARMER = T.ordinaryEnemy(ns.Content.shaman)
-local TOUGH_WAVES = T.TOUGH_WAVES
+-- at least once. The waves are the eight short ones of T.TOUGH_WAVES,
+-- with the shared roster they name (T.withToughWaves).
 
 -- The Shaman on the tough waves, its tree and Keep kept, with no point cap.
 local function shamanTree()
   local c = deepCopy(ns.Content.shaman)
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
-  c.waves = deepCopy(TOUGH_WAVES)
+  T.withToughWaves(c)
   for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
   return c
 end
 ns.Content.sets.SHAMANTREE = shamanTree()
+-- The first ordinary enemy of the tough Shaman's roster.
+local SHAMAN_SWARMER = T.ordinaryEnemy(ns.Content.sets.SHAMANTREE)
 
 local function shamanTough(ultimate)
   local c = shamanTree()
@@ -5552,10 +5552,16 @@ end)
 
 test("balance: the boss-alone boss is the content's own: each boss its waves bring, at its first wave's scale", function()
   local Balance = T.Balance
+  -- A class on the shared roster meets the shared boss, at the scale of
+  -- the shared wave that brings it.
   for _, class in ipairs(ns.Content.classes) do
-    local list = Balance.bosses(Sim, ns.Content.sets[class])
-    eq(#list, 1, class .. ": one boss")
-    eq(list[1].kind .. " " .. list[1].scale, ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s boss and scale")
+    local set = ns.Content.sets[class]
+    if set.enemies == ns.Content.shared.enemies then
+      local list = Balance.bosses(Sim, set)
+      eq(#list, 1, class .. ": one boss")
+      eq(list[1].kind .. " " .. list[1].scale, ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s boss and scale")
+      eq(Balance.endBoss(Sim, set).kind, list[1].kind, class .. ": its end boss")
+    end
   end
   -- A roster of three bosses: kind 9 on a wave with no scale and again
   -- later, kind 10 first at 15000, kind 11 on no wave; and an elite.
@@ -5571,7 +5577,7 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
     { scale = 12000, groups = { { enemy = 2 }, { enemy = 12 } } },
     { scale = 15000, groups = { { enemy = 2 }, { enemy = 10 } } },
     { groups = { { enemy = 9 } } },
-    { scale = 20000, groups = { { enemy = 9 }, { enemy = 10 } } },
+    { scale = 20000, groups = { { enemy = 2 }, { enemy = 10 }, { enemy = 9 } } },
   }
   local list = Balance.bosses(Sim, c)
   eq(#list, 2, "the two bosses a wave brings")
@@ -5580,65 +5586,386 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   eq(Balance.bossScale(Sim, c), 13000, "the first boss's scale")
   eq(Balance.bossScale(Sim, c, 10), 19500, "a boss by kind")
   check(not pcall(Balance.bossScale, Sim, c, 11), "a boss no wave brings has no scale")
+  eq(Balance.endBoss(Sim, c).kind, 10, "the end boss: the last wave's first boss, not the roster's first")
   local alone = Balance.bossContent(c, list[2], 1)
   eq(#alone.waves .. " " .. #alone.waves[1].groups, "1 1", "one wave, one group")
   local g = alone.waves[1].groups[1]
   eq(g.enemy .. " " .. g.count .. " " .. alone.waves[1].scale, "10 1 19500", "that boss alone, at its scale")
   eq(#c.waves, 4, "the content's own waves untouched")
+  -- A wave or group field Balance.bosses does not read stops it, so a
+  -- boss cannot hide in it.
+  c.waves[4].alts = { { groups = { { enemy = 11 } } } }
+  local ok, err = pcall(Balance.bosses, Sim, c)
+  check(not ok and err == "wave 4: Balance.bosses does not read alts", "a wave field: " .. tostring(err))
+  c.waves[4].alts = nil
+  c.waves[2].groups[2].alts = { 11 }
+  ok, err = pcall(Balance.bosses, Sim, c)
+  check(not ok and err == "wave 2 group 2: Balance.bosses does not read alts", "a group field: " .. tostring(err))
+  c.waves[2].groups[2].alts = nil
+  c.waves[4] = { scale = 20000, groups = { { enemy = 2 } } }
+  eq(Balance.endBoss(Sim, c).kind, 9, "no boss on the last wave: the first boss")
   c.waves = { { scale = 12000, groups = { { enemy = 2 } } } }
   check(not pcall(Balance.bosses, Sim, c), "no wave brings a boss")
+  -- The scale a boss-alone header names: one boss per list, one scale.
+  local function b(kind, scale) return { kind = kind, scale = scale } end
+  eq(Balance.sharedScale({ { b(1, 500) }, { b(2, 500) } }), 500, "one boss each at one scale")
+  check(Balance.sharedScale({ { b(1, 500) }, { b(2, 600) } }) == nil, "two scales")
+  check(Balance.sharedScale({ { b(1, 500) }, { b(1, 500), b(2, 500) } }) == nil, "a list of two bosses")
+  check(Balance.sharedScale({ { b(1, 500), b(2, 500) } }) == nil, "the first list of two bosses")
 end)
 
--- The cells the feel tests measure: Arms, Feral and Enhancement.
-local FEEL_CELLS = { { "WARRIOR", "family1" }, { "DRUID", "family2" }, { "SHAMAN", "family2" } }
+test("lib: T.ordinaryEnemy takes the roster's first enemy with no boss or elite flag", function()
+  local c = { enemies = {
+    { kind = 50, flags = D.FLAG_ELITE }, { kind = 51, flags = D.FLAG_BOSS }, { kind = 52 }, { kind = 53 } } }
+  eq(T.ordinaryEnemy(c), 52, "past an elite and a boss")
+  c.enemies[3].flags = D.FLAG_ELITE + D.FLAG_BOSS
+  eq(T.ordinaryEnemy(c), 53, "past one with both flags")
+  c.enemies[4] = nil
+  check(not pcall(T.ordinaryEnemy, c), "a roster with no ordinary enemy")
+end)
 
-test("feel: a measured run is the run Balance.play plays, and the wrappers come off after it", function()
+test("lib: the tough waves bring the shared roster to a content with a roster of its own", function()
+  -- The Shaman with its roster renumbered (kinds 1840 on), its waves
+  -- with it: a content of its own that names no shared kind.
+  local own = deepCopy(ns.Content.shaman)
+  local map = {}
+  for i, e in ipairs(own.enemies) do
+    map[e.kind] = 1839 + i
+    e.kind = 1839 + i
+  end
+  for _, e in ipairs(own.enemies) do
+    if e.castEnemy then e.castEnemy = map[e.castEnemy] end
+  end
+  for _, wave in ipairs(own.waves) do
+    for _, g in ipairs(wave.groups) do g.enemy = map[g.enemy] end
+  end
+  check(pcall(Sim.compile, own), "the renumbered content compiles")
+  local bare = deepCopy(own)
+  bare.waves = deepCopy(T.TOUGH_WAVES)
+  local ok, err = pcall(Sim.compile, bare)
+  check(not ok and err == "wave group names an unknown enemy", "the tough waves alone name no kind of it: " .. tostring(err))
+  local c = T.withToughWaves(deepCopy(own))
+  c.rules.rareDraft = nil
+  check(pcall(Sim.compile, c), "with the shared roster they run (no rare draft past the eight waves)")
+  eq(fp(c.enemies), fp(ns.Content.shared.enemies), "the shared roster, copied")
+  check(c.enemies ~= ns.Content.shared.enemies, "a copy, not the shared table")
+  eq(fp(c.waves), fp(T.TOUGH_WAVES), "the tough waves")
+  local pack = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1, delay = 0 } } } }
+  eq(fp(T.withToughWaves(deepCopy(own), pack).waves), fp(pack), "or the waves given")
+  eq(T.ordinaryEnemy(c), ns.Content.shared.kinds.SWARMER, "its first ordinary enemy is the shared roster's")
+end)
+
+-- The feel measures (tests/feel.lua) on fixtures of their own.
+-- FX_FEELBOARD: a board a test stages by hand, with a shield, an ordinary
+-- archer and no wave before tick 100000.
+local FX_ARCHER = 9
+ns.Content.sets.FX_FEELBOARD = (function()
+  local c = fxContent({ 1 })
+  c.enemies[#c.enemies + 1] = { kind = FX_ARCHER, hp = 300, armor = 0, radius = 2, speed = 100, damage = 5,
+    cooldown = 20, range = 30 }
+  c.buffs = { { id = 1, duration = 1000, shield = 1, shieldBp = 1000 } }
+  c.waves = { { at = 100000, groups = { { enemy = FX_SWARM, count = 1, every = 1, delay = 0 } } } }
+  return c
+end)()
+
+-- FX_FEELRUN: a whole run of the tower's MELEE strike (10), a damage over
+-- time put by a MELEE strike (40), one from a status with the MELEE tag
+-- (41), a plain one (3), a shield (42) and the Stoneclaw placeable, on
+-- the trigger fixture's waves (casters' and the lich's bolts, an elite,
+-- two bosses).
+ns.Content.sets.FX_FEELRUN = (function()
+  local c = fxAlly({ 3, 10, 40, 41, 42 }, nil, { placeable = 26,
+    mods = { { stat = D.M_CRIT, value = -500 }, { stat = D.M_DAMAGE, value = 30000 } } })
+  local ab = c.abilities
+  ab[#ab + 1] = { id = 40, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.PHYSICAL, tags = D.TAG_MELEE,
+    power = 8000, status = 3, sel = { NEAREST } }
+  ab[#ab + 1] = { id = 41, act = D.ACT_STRIKE, cd = 50, range = 60, school = D.FIRE, tags = D.TAG_SPELL,
+    power = 4000, status = 4, sel = { NEAREST } }
+  ab[#ab + 1] = { id = 42, act = D.ACT_BUFF, cd = 100, school = D.HOLY, buff = 6 }
+  c.statuses[3] = { id = 3, period = 20, power = 1000, duration = 120, school = D.PHYSICAL }
+  c.statuses[4] = { id = 4, period = 20, power = 800, duration = 120, school = D.FIRE, tags = D.TAG_MELEE }
+  c.buffs[6] = { id = 6, duration = 100, shield = 1, shieldBp = 5 }
+  return c
+end)()
+
+-- FX_FEELFAR: a tower that strikes the nearest enemy from 60 and kills
+-- it there; FX_FEELNEAR: one that hits only within 10, on a stream of
+-- swarmers (the only enemy of its roster) that crowd it.
+ns.Content.sets.FX_FEELFAR = (function()
+  local c = fxContent({ 1 }, NOCRIT)
+  c.abilities[1].cd = 4
+  c.abilities[1].power = 60000
+  c.waves = { { at = 0, groups = { { enemy = FX_SWARM, count = 60, every = 8, delay = 0 } } } }
+  return c
+end)()
+ns.Content.sets.FX_FEELNEAR = (function()
+  local c = fxContent({ 1 }, NOCRIT)
+  c.abilities[1].range = 20
+  c.abilities[1].power = 20000
+  c.abilities[1].cd = 2
+  c.enemies = { c.enemies[1] }
+  c.waves = { { at = 0, groups = { { enemy = FX_SWARM, count = 120, every = 3, delay = 0 } } } }
+  return c
+end)()
+
+test("feel: on a staged board, each hit, death and sample counts where its rules put it", function()
+  local Feel, World, SUB = T.Feel, Sim.World, Sim.World.SUB
+  local Effect, Buff = Sim.Effect, Sim.Buff
+  local hurt0, absorb0 = Effect.hurt, Buff.absorb
+  -- Stages the board on w and makes the same calls on it, sampling with
+  -- sample (nil: none) at three points. Returns what each call returned.
+  local function stage(w, sample)
+    local ent, t = w.ent, w.towerSlot
+    local tx, ty = ent.x[t], ent.y[t]
+    local index = {}
+    for i = 1, w.spec.enemyN do index[w.spec.enemies[i].kind] = i end
+    local function put(kind, d)
+      local s = World.spawnEnemy(w, index[kind], 0, 50 * SUB)
+      ent.x[s], ent.y[s] = tx + d, ty
+      return s
+    end
+    local e1, e2, e3 = put(FX_SWARM, 10 * SUB), put(FX_SWARM, 28 * SUB + 7), put(FX_SWARM, 28 * SUB + 8)
+    local e4, e5, e6 = put(FX_BRUTE, 20 * SUB), put(FX_ELITE, 12 * SUB), put(FX_BOSS, 14 * SUB)
+    local e7, e8 = put(FX_ARCHER, 50 * SUB), put(FX_SWARM, 80 * SUB)
+    local pet = World.spawnAlly(w, D.ROLE_PET, 30, tx + 5 * SUB, ty, 2 * SUB, 100)
+    local out = { hp1 = ent.hp[e1], reduced = Sim.Effect.reduce(1000, ent.armor[e4], w.spec.armorK) }
+    local function rec(...) out[#out + 1] = { ... } end
+    local function samp() if sample then sample() end end
+    samp()
+    rec(Sim.Effect.hurt(w, t, e1, ent.hp[e1] + 100, 0))
+    rec(Sim.Effect.hurt(w, t, e5, ent.hp[e5] * 3, 0))
+    samp()
+    rec(Sim.Effect.hurt(w, t, e2, ent.hp[e2], 0))
+    rec(Sim.Effect.hurt(w, t, e3, 50, 0))
+    rec(Sim.Effect.hurt(w, t, e4, 1000, 0))
+    rec(Sim.Effect.hurt(w, t, e6, 500, 0))
+    rec(Sim.Effect.hurt(w, t, e8, 40, 0))
+    rec(Sim.Effect.hurt(w, e7, e8, 100000, 0))
+    rec(Sim.Effect.hurt(w, e4, t, 100, 0))
+    rec(Sim.Effect.hurt(w, e7, t, 30, 0))
+    rec(Sim.Effect.hurt(w, e3, pet, 20, 0))
+    Buff.apply(w, 1, 50)
+    rec(Sim.Buff.absorb(w, e4, 80))
+    rec(Sim.Effect.hurt(w, t, e7, 100000, 0))
+    samp()
+    return out
+  end
+  local function newWorld() return Sim.newRun({ seed = 5, keystone = 1, class = "FX_FEELBOARD" }) end
+  local plainW, w = newWorld(), newWorld()
+  local plain = stage(plainW, nil)
+  local cell = Feel.newCell("FX_FEELBOARD", "staged", 1)
+  local sample, detach = Feel.attach(Sim, w, cell)
+  check(Effect.hurt ~= hurt0 and Buff.absorb ~= absorb0, "the wrappers in place")
+  check(not pcall(Feel.attach, Sim, plainW, Feel.newCell("x", "x", 1)), "one world at a time")
+  local got = stage(w, sample)
+  detach()
+  check(Effect.hurt == hurt0 and Buff.absorb == absorb0, "the originals back")
+  -- The wrappers return what the originals return and leave the world
+  -- as the originals leave it, a shield's soak included.
+  eq(fp(got), fp(plain), "every call returns what it returns unmeasured")
+  eq(Sim.hash(w), Sim.hash(plainW), "the same world")
+  local r = {}
+  for i, v in ipairs(plain) do r[i] = v[2] end
+  local left = plain[12][1]
+  local soaked = 80 - left
+  check(soaked > 0, "the shield soaks")
+  eq(r[1], plain.hp1, "a killing blow removes the health left: overkill out")
+  eq(r[5], plain.reduced, "Armor applied")
+  check(r[5] < 1000, "Armor takes some")
+  -- Buckets: 10, 12 and 14 in the first; 20 and 28 + 7/256 in the
+  -- second; 28 + 8/256 (28 + 1/32) in the third; 50; 80.
+  eq(fp(cell.dmgAll), fp({ r[1] + r[2] + r[6], r[3] + r[5], r[4], r[13], r[7] }), "damage by bucket, every enemy")
+  eq(fp(cell.dmgOrd), fp({ r[1], r[3] + r[5], r[4], r[13], r[7] }), "on ordinary ones: no elite, no boss")
+  eq(fp(cell.deathAll), fp({ 2, 1, 0, 1, 0 }), "deaths by bucket")
+  eq(fp(cell.deathOrd), fp({ 1, 1, 0, 1, 0 }), "ordinary deaths")
+  eq(cell.enemySide .. " " .. cell.enemySideDeaths, r[8] .. " 1", "an enemy's kill counts apart")
+  eq(cell.unattributed, r[1] + r[2] + r[3] + r[4] + r[5] + r[6] + r[7] + r[13], "a test's own calls: unattributed")
+  -- Samples: the tower and the pet never count; 28 + 7/256 is within
+  -- 28, 28 + 1/32 is not.
+  eq(fp(cell.alive), fp({ [8] = 1, [6] = 1, [3] = 1 }), "enemies alive per sample")
+  eq(fp(cell.ring), fp({ [5] = 1, [3] = 1, [2] = 1 }), "enemies within 28 per sample")
+  eq(cell.taken .. " " .. cell.absorbed, (130 + soaked) .. " " .. soaked, "taken: health and the shield's soak; the pet's hit out")
+  eq(fp(cell.takenCat), fp({ melee = 100 + soaked, ranged = 30 }), "a hit by range at the hit: none melee, some ranged")
+  eq(fp(cell.takenKind), fp({ [FX_BRUTE] = 100 + soaked, [FX_ARCHER] = 30 }), "by kind")
+  local s = Feel.stats(cell)
+  local ord = r[1] + r[3] + r[5] + r[4] + r[13] + r[7]
+  local all = ord + r[2] + r[6]
+  local function f(v) return ("%.6f"):format(v) end
+  eq(f(s.nearDamage), f(100 * (r[1] + r[3] + r[5]) / ord), "the near share of ordinary damage: two buckets")
+  eq(f(s.nearDamageAll), f(100 * (r[1] + r[2] + r[6] + r[3] + r[5]) / all), "and of all damage")
+  eq(f(s.nearDeaths) .. " " .. f(s.farDeaths), f(200 / 3) .. " " .. f(100 / 3), "ordinary deaths near and far")
+  eq(f(s.crowdTicks), f(200 / 3), "samples with 3 or more within 28")
+  eq(f(s.aliveMean) .. " " .. s.aliveMedian .. " " .. s.aliveP95 .. " " .. s.aliveMax .. " " .. s.ticks,
+    f(17 / 3) .. " 6 8 8 3", "alive mean, median, p95, max and samples")
+  eq(s.deaths .. " " .. s.ordDeaths .. " " .. s.enemySideDeaths, "4 3 1", "deaths counted")
+  eq(f(s.takenCat.melee) .. " " .. f(s.takenCat.ranged) .. " " .. f(s.takenCat.bolt),
+    f(100 * (100 + soaked) / (130 + soaked)) .. " " .. f(100 * 30 / (130 + soaked)) .. " " .. f(0), "taken shares")
+  -- Buckets round to 1/16 unit: 28 + 1/32 is the first past 28.
+  eq(Feel.bucketOf(16) .. Feel.bucketOf(16.03) .. Feel.bucketOf(16.04) .. Feel.bucketOf(28) .. Feel.bucketOf(28.03)
+    .. Feel.bucketOf(28.04) .. Feel.bucketOf(45.004) .. Feel.bucketOf(70) .. Feel.bucketOf(70.1), "112223345",
+    "the buckets")
+  local m, med, p95, max, n = Feel.histStats({ [1] = 10, [4] = 9, [30] = 1 })
+  eq(("%.1f %d %d %d %d"):format(m, med, p95, max, n), "3.8 1 4 30 20", "the histogram's mean, median, p95 and max")
+end)
+
+-- FX_FEELRUN's measures over seed 1000 + 7919 with the greedy picker. An
+-- independent count from the run's hit, death, absorb and cast events
+-- gives the same numbers. The sources: A<ability>:<role> hits, S<status>
+-- ticks; m MELEE, d damage over time.
+local FEEL_RUN_GOLDEN = table.concat({
+  "runs 1 win 100.0000 wave 3.0000",
+  "damage 166863 ord 87863 near 75.3252 nearAll 63.6348",
+  "melee 62.0833 dot 66.5234 ord 60.6854 62.1115 near 73.0764 unattributed 0.0000",
+  "deaths 198 193 all {,1=,174,2=,5,3=,14,4=,5,5=,0,} ord {,1=,173,2=,5,3=,10,4=,5,5=,0,} near 92.2280",
+  "alive 31.8499 13 108 127 ticks 5576 crowd 47.2023",
+  "taken 112989 absorbed 48387 melee 38.9454 ranged 23.1748 bolt 37.8798",
+  "sources A10:tower=70343m A3:tower=15800 A40:tower=33251m A41:tower=14606 S1=25454d S3=4077md S4=3332md",
+}, "\n")
+
+test("feel: a whole fixture run's measures", function()
+  local Feel = T.Feel
+  local cell = Feel.measure(Sim, "FX_FEELRUN", "greedy", 1, { Feel.seed(1) })
+  local s = Feel.stats(cell)
+  local function f(v) return ("%.4f"):format(v) end
+  local keys = {}
+  for k in pairs(cell.ab) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local src = {}
+  for i, k in ipairs(keys) do
+    local a = cell.ab[k]
+    src[i] = ("%s=%d%s%s"):format(k, a.dmg, a.melee and "m" or "", a.dot and "d" or "")
+  end
+  local got = table.concat({
+    "runs " .. s.runs .. " win " .. f(s.winRate) .. " wave " .. f(s.meanWave),
+    "damage " .. s.damage .. " ord " .. s.ordDamage .. " near " .. f(s.nearDamage) .. " nearAll " .. f(s.nearDamageAll),
+    "melee " .. f(s.melee) .. " dot " .. f(s.meleeDot) .. " ord " .. f(s.meleeOrd) .. " " .. f(s.meleeDotOrd)
+      .. " near " .. f(s.meleeNear) .. " unattributed " .. f(s.unattributed),
+    "deaths " .. s.deaths .. " " .. s.ordDeaths .. " all " .. fp(cell.deathAll) .. " ord " .. fp(cell.deathOrd)
+      .. " near " .. f(s.nearDeaths),
+    "alive " .. f(s.aliveMean) .. " " .. s.aliveMedian .. " " .. s.aliveP95 .. " " .. s.aliveMax .. " ticks " .. s.ticks
+      .. " crowd " .. f(s.crowdTicks),
+    "taken " .. s.taken .. " absorbed " .. s.absorbed .. " melee " .. f(s.takenCat.melee) .. " ranged "
+      .. f(s.takenCat.ranged) .. " bolt " .. f(s.takenCat.bolt),
+    "sources " .. table.concat(src, " "),
+  }, "\n")
+  eq(got, FEEL_RUN_GOLDEN, "the fixture run's measures")
+end)
+
+test("feel: the feel gate holds a melee fixture and fails a ranged one, and measures what Feel.measure does", function()
+  local Feel = T.Feel
+  eq(Feel.GATE_SEEDS, 8, "eight gate seeds (docs/classes.md)")
+  local melee = Feel.gates({ feel = { [1] = "melee" } })[1]
+  local ranged = Feel.gates({ feel = { [1] = "ranged" } })[1]
+  -- The far tower: every melee limit but the most alive missed.
+  local far = Feel.stats(Feel.measure(Sim, "FX_FEELFAR", "family1", 1, Feel.seeds(Feel.GATE_SEEDS)))
+  io.write("     far: " .. Feel.summary(far) .. "\n")
+  local missed = Feel.judge(far, melee)
+  local keys = {}
+  for i, line in ipairs(missed) do keys[i] = line:match("^(%a+)") end
+  eq(table.concat(keys, " "), "nearDamage nearDeaths crowdTicks aliveMean", "the melee limits the far tower misses")
+  eq(#Feel.judge(far, ranged), 0, "it holds the ranged ones")
+  local ok, err = pcall(T.feelGate, "FX_FEELFAR", {}, melee)
+  check(not ok, "the generic feel gate fails it")
+  check(tostring(err):find(table.concat(missed, "; "), 1, true), "on the same limits: " .. tostring(err))
+  local loose = Feel.gates({ feel = { [1] = { role = "melee", nearDamage = 0, nearDeaths = 0, crowdTicks = 0,
+    aliveMean = 0 } } })[1]
+  check(pcall(T.feelGate, "FX_FEELFAR", {}, loose), "and holds it with the limits lowered")
+  -- The near tower holds the melee limits and misses the ranged one.
+  local near = T.feelGate("FX_FEELNEAR", {}, melee)
+  io.write("     near: " .. Feel.summary(near) .. "\n")
+  eq(table.concat(Feel.judge(near, ranged), "; "):match("^(%a+)"), "farDeaths", "the near tower misses ranged's")
+  -- The gate's run is Feel.measure's with the family picker over the
+  -- gate seeds: no auto-placer.
+  local gated = T.feelGate("FX_FEELRUN", {}, loose)
+  local measured = Feel.stats(Feel.measure(Sim, "FX_FEELRUN", "family1", 1, Feel.seeds(Feel.GATE_SEEDS)))
+  eq(fp(gated), fp(measured), "the same stats")
+  eq(gated.runs, Feel.GATE_SEEDS, "over the gate seeds")
+  local placed = Feel.newCell("FX_FEELRUN", "family1", 1)
+  for _, seed in ipairs(Feel.seeds(Feel.GATE_SEEDS)) do
+    Feel.play(Sim, "FX_FEELRUN", "family1", 1, seed, nil, { place = true }, placed)
+  end
+  check(fp(Feel.stats(placed)) ~= fp(gated), "the auto-placer would change them")
+end, nil, 5)
+
+test("feel: a measured run is the run Balance.play plays, for every class, and the wrappers come off after it", function()
   local Balance, Feel = T.Balance, T.Feel
   local Effect, Buff = Sim.Effect, Sim.Buff
   local hurt, absorb = Effect.hurt, Buff.absorb
-  for _, cellOf in ipairs(FEEL_CELLS) do
+  -- Each class's first family, and the second of three classes, so that
+  -- shields, drains and melee kits all play.
+  local cells = {}
+  for _, class in ipairs(ns.Content.classes) do cells[#cells + 1] = { class, "family1" } end
+  for _, class in ipairs({ "DRUID", "SHAMAN", "PALADIN" }) do cells[#cells + 1] = { class, "family2" } end
+  local absorbed = 0
+  for k, cellOf in ipairs(cells) do
     local class, picker = cellOf[1], cellOf[2]
+    local names = T.classOptions[class].families
     local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, 1)
     local seed = Feel.seed(1)
-    local plain = Balance.play(Sim, class, picker, 1, seed, at)
+    local plain = Balance.play(Sim, class, picker, 1, seed, at, { names = names })
     local cell = Feel.newCell(class, picker, 1)
     local seen = 0
-    local r = Feel.play(Sim, class, picker, 1, seed, at, { after = function() seen = seen + 1 end }, cell)
+    local r = Feel.play(Sim, class, picker, 1, seed, at, { names = names, after = function() seen = seen + 1 end }, cell)
     local what = class .. " " .. picker
     eq(Sim.hash(r.world), Sim.hash(plain.world), what .. ": the same final world")
     eq(r.tick .. " " .. r.status, plain.tick .. " " .. plain.status, what .. ": the same end")
     check(Effect.hurt == hurt and Buff.absorb == absorb, what .. ": the originals back")
     check(seen >= r.tick, what .. ": the caller's own after runs every step")
     local ticks = 0
-    for _, k in pairs(cell.alive) do ticks = ticks + k end
+    for _, n in pairs(cell.alive) do ticks = ticks + n end
     eq(ticks, r.tick, what .. ": one sample per tick")
     eq(cell.unattributed, 0, what .. ": every hit attributed")
     local s = Feel.stats(cell)
-    check(s.damage > 0 and s.deaths > 0 and s.taken > 0, what .. ": damage, deaths and damage taken seen")
-    -- The same run measured again gives the same cell.
-    local again = Feel.newCell(class, picker, 1)
-    Feel.play(Sim, class, picker, 1, seed, at, nil, again)
-    eq(fp(again), fp(cell), what .. ": the same measures")
+    check(s.damage > 0 and s.deaths > 0, what .. ": damage and deaths seen")
+    absorbed = absorbed + s.absorbed
+    if k == 1 then
+      -- The same run measured again gives the same cell.
+      local again = Feel.newCell(class, picker, 1)
+      Feel.play(Sim, class, picker, 1, seed, at, { names = names }, again)
+      eq(fp(again), fp(cell), what .. ": the same measures")
+    end
   end
-  -- A run that raises puts the originals back and passes the error on.
+  check(absorbed > 0, "a shield soaked a hit in one of the runs")
+  -- A run that raises puts the originals back and passes the error on,
+  -- with its traceback.
   local ok, err = pcall(Feel.play, Sim, "SHAMAN", "nosuchpicker", 1, 1, nil, nil, Feel.newCell("SHAMAN", "x", 1))
   check(not ok and tostring(err):find("unknown picker", 1, true), "the error: " .. tostring(err))
   check(Effect.hurt == hurt and Buff.absorb == absorb, "the originals back after an error")
-  -- Buckets are upper-inclusive, on 1/16 unit.
-  eq(Feel.bucketOf(16) .. Feel.bucketOf(16.03) .. Feel.bucketOf(16.04) .. Feel.bucketOf(28) .. Feel.bucketOf(45.004)
-    .. Feel.bucketOf(70) .. Feel.bucketOf(70.1), "1122345", "the buckets")
-  local m, med, p95, max, n = Feel.histStats({ [1] = 10, [4] = 9, [30] = 1 })
-  eq(("%.1f %d %d %d %d"):format(m, med, p95, max, n), "3.8 1 4 30 20", "the histogram's mean, median, p95 and max")
-end, nil, 3)
+  local function boom() error("boom inside the run") end
+  ok, err = pcall(Feel.play, Sim, "SHAMAN", "family1", 1, 1, nil, { start = boom }, Feel.newCell("SHAMAN", "x", 1))
+  check(not ok and tostring(err):find("boom inside the run", 1, true)
+    and tostring(err):find("stack traceback", 1, true), "an error in the run, with its traceback: " .. tostring(err))
+  check(Effect.hurt == hurt and Buff.absorb == absorb, "the originals back after an error in the run")
+end, nil, 6)
 
-test("feel: no class sets a feel gate; one marked melee on today's content fails it", function()
+test("feel: a feel gate test exists for each family a class's feel option marks, and options are checked", function()
   local Feel = T.Feel
-  local gates = 0
-  for _, class in ipairs(ns.Content.classes) do gates = gates + #Feel.gates(T.classOptions[class]) end
-  eq(gates, 0, "no class marks a family")
+  local names = {}
+  for _, t in ipairs(T.tests) do names[t.name] = true end
   local registered = 0
   for _, t in ipairs(T.tests) do
     if t.name:find(": feel gate: ", 1, true) then registered = registered + 1 end
+  end
+  local gates = 0
+  for _, class in ipairs(ns.Content.classes) do
+    if ns.Content.sets[class] then
+      local options = T.classOptions[class]
+      local marked = {}
+      for _, g in ipairs(Feel.gates(options)) do
+        marked[g.family] = g.role
+        gates = gates + 1
+      end
+      for f = 1, 3 do
+        local fname = (options.families or {})[f] or ("family" .. f)
+        local prefix = class .. ": feel gate: " .. fname .. " holds the "
+        local found
+        for _, role in ipairs({ "melee", "ranged" }) do
+          if names[prefix .. role .. " limits"] then found = role end
+        end
+        eq(tostring(found), tostring(marked[f]), class .. " family " .. f .. ": a gate test exactly when marked")
+      end
+      eq(#T.optionProblems(options), 0, class .. ": its options are known")
+    end
   end
   eq(registered, gates, "one feel gate test per marked family")
   -- The option.
@@ -5648,7 +5975,8 @@ test("feel: no class sets a feel gate; one marked melee on today's content fails
   eq(fp(g[1].limits), fp({ nearDamage = 60, nearDeaths = 60, crowdTicks = 40, aliveMean = 10, aliveMax = 250 }),
     "melee's limits, one overridden")
   eq(fp(g[2].limits), fp({ farDeaths = 60, aliveMax = 250 }), "ranged's limits")
-  eq(Feel.GATES.melee.aliveMean, 25, "the defaults stay")
+  eq(fp(Feel.GATES), fp({ melee = { nearDamage = 60, nearDeaths = 60, crowdTicks = 40, aliveMean = 25, aliveMax = 250 },
+    ranged = { farDeaths = 60, aliveMax = 250 } }), "the defaults stay")
   for _, bad in ipairs({ { [4] = "melee" }, { [1] = "tank" }, { [1] = { role = "melee", reach = 28 } },
     { [1] = { role = "ranged", farDeaths = "60" } }, { [1] = 3 }, "melee" }) do
     check(not pcall(Feel.gates, { feel = bad }), "refused: " .. fp(bad))
@@ -5658,45 +5986,73 @@ test("feel: no class sets a feel gate; one marked melee on today's content fails
   eq(#Feel.judge(edge, g[1]) + #Feel.judge(edge, g[2]), 0, "at each limit")
   edge.aliveMax = 251
   eq(table.concat(Feel.judge(edge, g[2]), "; "), "aliveMax 251.0 over 250", "one over the max")
-  -- The Druid's Feral on today's waves: far under every melee limit but
-  -- the most alive, and over the ranged ones.
-  local cell = Feel.measure(Sim, "DRUID", "family2", 1, Feel.seeds(Feel.GATE_SEEDS))
-  local s = Feel.stats(cell)
-  io.write("     " .. Feel.summary(s) .. "\n")
-  local melee = Feel.gates({ feel = { [2] = "melee" } })[1]
-  local missed = Feel.judge(s, melee)
-  local keys = {}
-  for i, line in ipairs(missed) do keys[i] = line:match("^(%a+)") end
-  eq(table.concat(keys, " "), "nearDamage nearDeaths crowdTicks aliveMean", "the melee limits it misses")
-  eq(#Feel.judge(s, Feel.gates({ feel = { [2] = "ranged" } })[1]), 0, "it passes as ranged")
-  local loose = Feel.gates({ feel = { [2] = { role = "melee", nearDamage = 0, nearDeaths = 0, crowdTicks = 0,
-    aliveMean = 0 } } })[1]
-  eq(#Feel.judge(s, loose), 0, "with the limits lowered, it passes")
-  -- The generic test's own body fails on the same family.
-  local ok, err = pcall(T.feelGate, "DRUID", { feel = { [2] = "melee" } }, melee)
-  check(not ok, "the feel gate fails")
-  check(tostring(err):find(table.concat(missed, "; "), 1, true), "on the same limits: " .. tostring(err))
-  check(pcall(T.feelGate, "DRUID", {}, loose), "and passes with them lowered")
-end, nil, 7)
+  -- A class option no class test reads stops the registration.
+  eq(table.concat(T.optionProblems({ melee = { [1] = true }, feels = {}, families = {} }), "; "),
+    "unknown option feels; unknown option melee (the feel gates' option is feel)", "unknown options, sorted")
+  local ok, err = pcall(T.registerClass, "NOSUCHCLASS", { melee = { [1] = true } })
+  check(not ok and err == "NOSUCHCLASS: unknown option melee (the feel gates' option is feel)",
+    "register refuses it first: " .. tostring(err))
+end)
 
-test("feel: tools/feel.lua reports a cell, and with verify finds the measured run unchanged", function()
+test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line only for a gate, and verifies runs", function()
+  local Feel, Balance = T.Feel, T.Balance
   local function tool(args)
     local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/feel.lua " .. args .. " 2>&1")
     local out = p:read("*a")
     p:close()
     return out
   end
-  local out = tool("warrior family1 1 1")
-  check(out:find("WARRIOR family1 (arms), keystone 1, 1 seeds: ", 1, true), "the cell's line: " .. out)
-  for _, part in ipairs({ "  damage ", "  top sources: ", "  deaths ", "    ordinary ", "  alive per tick: ",
-    "  damage taken " }) do
+  -- The first family that no option marks.
+  local class, f
+  for _, c in ipairs(ns.Content.classes) do
+    if ns.Content.sets[c] and not f then
+      local marked = {}
+      for _, g in ipairs(Feel.gates(T.classOptions[c])) do marked[g.family] = true end
+      for k = 3, 1, -1 do
+        if not marked[k] then class, f = c, k end
+      end
+    end
+  end
+  check(class ~= nil, "a family no option marks")
+  local picker = "family" .. f
+  local args = ("%s %s 1 1"):format(class:lower(), picker)
+  local names = T.classOptions[class].families
+  local s = Feel.stats(Feel.measure(Sim, class, picker, 1, { Feel.seed(1) }, { names = names }))
+  local out = tool(args)
+  check(out:find(("%s %s (%s), keystone 1, 1 seeds: wins %.0f%%, mean wave %.1f"):format(class, picker,
+    names[f], s.winRate, s.meanWave), 1, true), "the cell's line: " .. out)
+  check(out:find(("ordinary enemies %.1f%% within 28, MELEE %.1f%%"):format(s.nearDamage, s.meleeOrd), 1, true),
+    "the ordinary near damage and its MELEE share: " .. out)
+  check(out:find(("all enemies %.1f%% within 28, MELEE %.1f%%"):format(s.nearDamageAll, s.melee), 1, true),
+    "the near damage of all: " .. out)
+  check(out:find(("; %.1f%% within 28, %.1f%% beyond\n"):format(s.nearDeaths, s.farDeaths), 1, true), "deaths: " .. out)
+  check(out:find(("alive per tick: mean %.1f, median %d, p95 %d, max %d; ticks with 3+ within 28: %.1f%%\n"):format(
+    s.aliveMean, s.aliveMedian, s.aliveP95, s.aliveMax, s.crowdTicks), 1, true), "density: " .. out)
+  check(out:find(("melee %.1f%%, ranged %.1f%%, bolt %.1f%%"):format(s.takenCat.melee, s.takenCat.ranged,
+    s.takenCat.bolt), 1, true), "damage taken: " .. out)
+  for _, part in ipairs({ "  top sources: ", "  deaths ", "    ordinary " }) do
     check(out:find("\n" .. part, 1, true), "its line " .. part)
   end
-  check(not out:find("feel gate", 1, true), "no gate for a family no option marks")
-  local v = tool("warrior family1 1 1 verify")
-  check(v:find("verify WARRIOR family1 L1 seed 8919: same\nverify: every measured run matches its plain run\n", 1, true),
-    "verify: " .. v)
-  check(tool("warrior family1 1 1 check"):find("the fifth argument is verify or nothing", 1, true), "a wrong fifth argument")
+  check(not out:find("feel gate", 1, true), "no gate line for a family no option marks")
+  -- With a role named, that role's verdict, as Feel.judge reads it.
+  for _, role in ipairs({ "melee", "ranged" }) do
+    local gate = Feel.gates({ feel = { [f] = role } })[1]
+    local missed = Feel.judge(s, gate)
+    local line = ("  feel gate (%s): %s\n"):format(role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
+    check(tool(args .. " " .. role):find(line, 1, true), role .. "'s verdict line " .. line)
+  end
+  -- A family an option marks prints its gate's verdict unasked.
+  for _, c in ipairs(ns.Content.classes) do
+    for _, g in ipairs(ns.Content.sets[c] and Feel.gates(T.classOptions[c]) or {}) do
+      local o = tool(("%s family%d %d 1"):format(c:lower(), g.family, T.classOptions[c].gateLevel or 1))
+      check(o:find("  feel gate (" .. g.role .. "): ", 1, true), c .. " family " .. g.family .. ": its gate line")
+    end
+  end
+  local v = tool(args .. " verify")
+  check(v:find(("verify %s %s L1 seed %d: same\nverify: every measured run matches its plain run\n"):format(class,
+    picker, Feel.seed(1)), 1, true), "verify: " .. v)
+  check(tool(args .. " check"):find("the fifth argument is verify, melee, ranged or nothing", 1, true),
+    "a wrong fifth argument")
 end, nil, 2)
 
 ---------------------------------------------------------------------------
