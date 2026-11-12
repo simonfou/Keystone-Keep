@@ -160,5 +160,7 @@ Content.towerAbility = {
   },
   DRUID = {
     [9002] = 132183, -- Feral Charge
+    [9044] = 132276, -- Bear Form, the shift
+    [9045] = 132276, -- Bear Form, its hold
   },
 }

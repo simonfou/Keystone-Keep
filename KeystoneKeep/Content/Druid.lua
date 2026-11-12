@@ -103,10 +103,11 @@ Content.druid = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Every roster enemy ends in contact, so the tower is built to take
     -- the swarm's chip damage: leather Armor, more health.
-    hp = 2000, armor = 30,
+    hp = 1750, armor = 30,
     -- Wrath first, the base attack of Balance and Restoration; Cat Form
-    -- brings Feral's.
-    abilities = { WRATH, FERAL_CHARGE },
+    -- brings Feral's. The shift into Bear Form and its hold wait on Cat
+    -- Form's hold, so only Cat Form shifts.
+    abilities = { WRATH, FERAL_CHARGE, ENTER_BEAR, KEEP_BEAR },
     -- The placeable and the ultimates come from the tree.
     placeable = GRASP,
     -- Six spell slots, the form's starter among them.
@@ -117,7 +118,8 @@ Content.druid = {
   },
   abilities = {
     -- The kit: Wrath, on the cast bar after everything else and never in
-    -- a form; Feral Charge; Nature's Grasp; the ultimates' buffs.
+    -- a form; Feral Charge; the shift into Bear Form and its hold (below,
+    -- with Feral); Nature's Grasp; the ultimates' buffs.
     { id = WRATH, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.NATURE, tags = SPELL + WRATH_T + CAST_T,
       power = 10000, lane = 1, prio = WRATH_PRIO, noBuff = FORM, sel = { NEAREST } },
     -- Feral Charge: the casting enemy within 60, which covers every cast
@@ -161,10 +163,10 @@ Content.druid = {
     -- Starfire takes the biggest enemy within 60: a 2 s cast, every 5 s;
     -- with an Eclipse charge, 20% more in 1.25 s, ahead of everything.
     { id = STARFIRE_ECL, act = D.ACT_STRIKE, cd = 1, range = 60, school = D.ARCANE,
-      tags = SPELL + STARFIRE_T + CAST_T, power = 42000, ctr = ECLIPSE, cost = 1, lane = 1, busy = 25,
+      tags = SPELL + STARFIRE_T + CAST_T, power = 30000, rankBp = 7500, ctr = ECLIPSE, cost = 1, lane = 1, busy = 25,
       prio = SF_ECL_PRIO, sel = { BIGGEST, TOUGHEST } },
     { id = STARFIRE, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL + STARFIRE_T + CAST_T,
-      power = 35000, lane = 1, busy = 40, prio = SF_PRIO, sel = { BIGGEST, TOUGHEST } },
+      power = 25000, rankBp = 7500, lane = 1, busy = 40, prio = SF_PRIO, sel = { BIGGEST, TOUGHEST } },
     -- Moonfire and Insect Swarm: the biggest enemy and the 4 nearest it.
     { id = MOONFIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.ARCANE, tags = SPELL + CAST_T,
       power = 10000, status = MOONFIRE_DOT, splash = 12, splashBp = 10000, cap = 4, sel = { BIGGEST, TOUGHEST } },
@@ -190,16 +192,16 @@ Content.druid = {
       splash = 8, splashBp = 4000, needBuff = STARFALL_BUFF, sel = { { filter = D.F_ANY, score = D.S_RANDOM } } },
     -- Typhoon, Moonkin Form's ring clear: everything within 20 thrown 25
     -- back and slowed, every 7 s.
-    { id = TYPHOON, act = D.ACT_AREA, cd = 140, radius = 20, school = D.NATURE, tags = SPELL, power = 10000,
+    { id = TYPHOON, act = D.ACT_AREA, cd = 140, radius = 20, school = D.NATURE, tags = SPELL, power = 7000, rankBp = 6500,
       knock = 25, slowBp = 5000, slowTicks = 60 },
 
     -- Feral. Cat Form takes the form's hold (no Wrath) as the first enemy
-    -- comes, renewed every 200 s, before it runs out: rare, since each
-    -- firing is a tower shot the model would play as a cast. It swings
-    -- Claw on the cast bar while an enemy is in reach, at Wrath's rank:
-    -- the kit's Rank cards raise the base attack, Wrath or Claw. Bear Form
-    -- swipes instead: the 6 nearest within 16, the form's ring clear.
-    { id = FORM_HOLD, act = D.ACT_BUFF, cd = 4000, school = D.PHYSICAL, buff = FORM, prio = FORM_PRIO },
+    -- comes, and keeps it for the run: one tower shot, which the model
+    -- plays as a cast. It swings Claw on the cast bar while an enemy is
+    -- in reach, at Wrath's rank: the kit's Rank cards raise the base
+    -- attack, Wrath or Claw. Bear Form swipes instead: the 6 nearest
+    -- within 16, the form's ring clear.
+    { id = FORM_HOLD, act = D.ACT_BUFF, cd = 20, school = D.PHYSICAL, buff = FORM, noBuff = FORM, prio = FORM_PRIO },
     { id = CLAW, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER,
       power = 9000, rankOf = WRATH, noBuff = BEAR_FORM, lane = 1, prio = SWING_PRIO, sel = { NEAREST } },
     -- Ferocious Bite: all five points at the healthiest in reach, 150% each.
@@ -208,12 +210,14 @@ Content.druid = {
       prio = BITE_PRIO, sel = { TOUGHEST } },
     { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 6, school = D.PHYSICAL, tags = MELEE, power = 7000,
       needBuff = BEAR_FORM, lane = 1, busy = 30, prio = SWING_PRIO },
-    -- The auto-shift: Bear Form once 4 enemies stand within 16, held while
-    -- 3 do; each form holds at least 2 s.
-    { id = ENTER_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, noBuff = SHIFT_LOCK,
-      noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 4 },
+    -- The auto-shift, in Cat Form: Bear Form once 4 enemies stand within
+    -- 16, held while 3 do, each hold as the form is due to end (every
+    -- 1.5 s); each form holds at least 2 s. Both fire ahead of the swing,
+    -- so that on a tick they share, the model plays the swing.
+    { id = ENTER_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, needBuff = FORM,
+      noBuff = SHIFT_LOCK, noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 4, prio = FORM_PRIO },
     { id = KEEP_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, needBuff = BEAR_FORM,
-      crowdRadius = 16, minTargets = 3 },
+      noBuff = BEAR_FORM, buffLeft = 10, crowdRadius = 16, minTargets = 3, prio = FORM_PRIO },
     -- Back to Cat Form as Bear Form ends.
     { id = CAT_SHIFT, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.PHYSICAL, buff = SHIFT_LOCK },
     -- Rake: an enemy in reach without its bleed first.
@@ -254,7 +258,7 @@ Content.druid = {
       stunTicks = 80, sel = { CASTING, { filter = D.F_ANY, score = D.S_HPMAX, hold = 1 } } },
 
     -- Restoration.
-    { id = TREE_SUMMON, act = D.ACT_SUMMON, cd = 160, school = D.NATURE, tags = SPELL + PET, pet = P_TREANT,
+    { id = TREE_SUMMON, act = D.ACT_SUMMON, cd = 200, school = D.NATURE, tags = SPELL + PET, pet = P_TREANT,
       count = 1, petCap = 2, refill = 1 },
     -- A bloom: 150% within 12 of the treant that wilts or falls.
     { id = BLOOM, act = D.ACT_AREA, passive = 1, cd = 1, radius = 12, origin = D.ORIGIN_TARGET, school = D.NATURE,
@@ -323,8 +327,8 @@ Content.druid = {
     { id = STARFALL_BUFF, duration = 200 },
     -- Bear Form: 25% less damage taken while it holds.
     { id = BEAR_FORM, duration = 40, endAbility = CAT_SHIFT, mods = { { stat = D.M_TAKEN, value = -2500 } } },
-    -- In Cat or Bear Form: Wrath waits. 300 s, past the hold's 200 s.
-    { id = FORM, duration = 6000 },
+    -- In Cat or Bear Form: Wrath waits, for the whole run.
+    { id = FORM, duration = 1000000 },
     { id = SHIFT_LOCK, duration = 40 },
     { id = EFFLO_BUFF, duration = 160 },
     { id = LB_BUFF, duration = 120 },
@@ -390,7 +394,7 @@ Content.druid = {
     -- melee strikes and the bleeds they put, doubles the tower's health
     -- for the swarm it meets in contact, and casts nothing.
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
-      abilities = { CLAW, BITE, SWIPE, ENTER_BEAR, KEEP_BEAR, CAT_SHIFT, FORM_HOLD },
+      abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },

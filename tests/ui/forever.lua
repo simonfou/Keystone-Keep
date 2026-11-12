@@ -101,9 +101,11 @@ test("forever: each class plays a short run with every board module and an aband
     c.slash("/kk perf")
     local perf = table.concat(c.takePrinted(), " ")
     check(perf:find("recent average 0.25 ms", 1, true), class .. ": /kk perf reads the profiler: " .. perf)
-    -- A form's model hides the tower's square, and a class that clears
-    -- its waves fast can stand at an empty board on the last frame.
+    -- The board draws on the last frame too, unless it has nothing to
+    -- draw: no enemy stands and the model stands in for the tower.
     check(drew, class .. ": the board draws the run")
+    check(c.drawn(board) > 0 or (world.enemyCount == 0 and Skin.shown()),
+      class .. ": the board draws the last frame, " .. world.enemyCount .. " enemies standing")
     c.click(c.button(L.PAUSE))
     c.click(c.button(L.ABANDON))
     c.click(c.button(L.ABANDON))
