@@ -1811,6 +1811,8 @@ function Sim.compile(content)
   -- dodge, ranged hit-taken triggers, health costs and leech.
   spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
   spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
+  -- Enemies that cast on their approach (castFrom).
+  spec.anyCastFrom = 0
   -- Control: attack slows, breakable stuns and freezes (with the saved
   -- columns they need), and marks keep buffs grant.
   spec.anyCtl, spec.anyAtkSlow, spec.anyBreak, spec.anyBuffMarks = 0, 0, 0, 0
@@ -2096,6 +2098,7 @@ function Sim.compile(content)
       castRange = opt(e, "castRange", 0, 140, 0) * SUB,
       castEnemy = opt(e, "castEnemy", 0, 100000, 0),
       castCount = opt(e, "castCount", 0, 10, 0),
+      castFrom = opt(e, "castFrom", 0, 140, 0) * SUB,
     }
     local summon = es.castKind == Defs.CAST_SUMMON
     if es.castKind > 0 and (es.castTicks < 1 or es.castEvery < 1 or (es.castPower < 1 and not summon)) then
@@ -2106,6 +2109,14 @@ function Sim.compile(content)
       error("a summoner and only a summoner names an enemy and a count", 0)
     end
     if es.range > reach then error("an enemy outranges the tower", 0) end
+    -- A bolt or heal caster may cast on its approach, from at most the
+    -- spawn ring; a summoner already casts wherever it stands.
+    if es.castFrom > 0 then
+      if es.castKind == 0 then error("an approach cast needs a bolt or a heal", 0) end
+      if summon then error("a summoner casts wherever it stands, with no approach cast", 0) end
+      if es.castFrom > spec.spawnDist then error("an approach cast starts beyond the spawn ring", 0) end
+      spec.anyCastFrom = 1
+    end
     -- The shared marks its spec gives it: Undead or Demon (both Unholy),
     -- and Caster for any cast.
     local marks = 0

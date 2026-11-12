@@ -7,15 +7,19 @@ local addonName, ns = ...
 --
 -- A caster starts a cast when its cast cooldown is over and it is not
 -- locked out: a summoner wherever it stands, instead of moving, any other
--- caster once in position, instead of attacking. While it casts it neither
--- moves nor attacks; the cast resolves castTicks later unless something
--- cancels it (Effect.interruptCast). A bolt hits the caster's target; a
--- heal restores the most hurt enemy within castRange, and a healer with
--- nobody hurt in range attacks instead; a summon calls castCount enemies
--- of its castEnemy kind on the rays beside the caster's, at its distance
--- from the tower and at the current wave's scale. Bolts and heals scale
--- with the keystone level like enemy damage. Enemy actions never read the
--- grid; a move marks it stale for the keep's queries in the same phase.
+-- caster once in position, instead of attacking. A bolt or heal caster
+-- with castFrom also starts one on its approach, instead of moving, once
+-- it stands within castFrom of its target (the tower: its distance along
+-- its ray). While it casts it neither moves nor attacks; the cast resolves
+-- castTicks later unless something cancels it (Effect.interruptCast),
+-- and it then walks on. A bolt hits the caster's target; a heal restores
+-- the most hurt enemy within castRange, and a healer with nobody hurt in
+-- range walks on, or attacks once in position; a summon calls castCount
+-- enemies of its castEnemy kind on the rays beside the caster's, at its
+-- distance from the tower and at the current wave's scale. Bolts and
+-- heals scale with the keystone level like enemy damage. Enemy actions
+-- never read the grid; a move marks it stale for the keep's queries in
+-- the same phase.
 --
 -- A weakened enemy's attacks and bolts deal less (its strongest weakenBp
 -- status), and a cast slowed when it starts takes longer (its strongest
@@ -109,8 +113,9 @@ local function rangedTaken(world, s, dmg)
 end
 
 -- Resolves the cast of slot s at its target tg, which it reaches from
--- stopD. A bolt whose target is now out of reach (a broken taunt, a new
--- one) fizzles. Returns true if the tower died.
+-- stopD, or from castFrom when that is farther. A bolt whose target is
+-- now out of reach (a broken taunt, a new one) fizzles. Returns true if
+-- the tower died.
 local function resolveCast(world, s, es, tg, stopD)
   local ent = world.ent
   ent.castEnd[s] = 0
@@ -137,7 +142,9 @@ local function resolveCast(world, s, es, tg, stopD)
   if es.castKind == Defs.CAST_BOLT then
     if world.spec.anyWeaken == 1 then power = weakened(world, s, power) end
     local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
-    if Int.isqrt(dx * dx + dy * dy) > stopD + World.SUB then
+    local reach = stopD
+    if es.castFrom > reach then reach = es.castFrom end
+    if Int.isqrt(dx * dx + dy * dy) > reach + World.SUB then
       World.pushEvent(world, "castStop", ent.id[s], 0, ent.x[s], ent.y[s], ent.lockUntil[s])
       return false
     end
@@ -175,7 +182,22 @@ local function startsCast(world, s, es, tick)
   return true
 end
 
--- Walks every live enemy in spawn order: finish or hold a cast, else move,
+-- Whether slot s, short of its stop distance stopD from its target tg,
+-- starts a cast on its approach now: within castFrom of tg (the tower:
+-- along its ray; once it has left its ray: straight), and free to cast.
+local function startsApproach(world, s, es, tg, stopD, tick)
+  local ent = world.ent
+  local d = ent.dist[s]
+  if ent.seek[s] == 1 then
+    local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
+    d = Int.isqrt(dx * dx + dy * dy)
+  end
+  if d <= stopD or d > es.castFrom then return false end
+  return startsCast(world, s, es, tick)
+end
+
+-- Walks every live enemy in spawn order: finish or hold a cast, else start
+-- one where it stands (a summoner, or a caster on its approach) or move,
 -- then cast or attack once in position. An enemy on its ray walks it to the
 -- tower. A taunted enemy walks straight at its taunt source and attacks it;
 -- once the taunt ends it walks straight at the tower. A melee hit on the
@@ -201,6 +223,7 @@ function Enemy.act(world)
   local ctl = world.spec.anyCtl == 1
   local atkSlow = world.spec.anyAtkSlow == 1
   local allyHit = world.spec.anyAllyHit == 1
+  local approach = world.spec.anyCastFrom == 1
   local ctlBits, atkSlowBp, atkSlowUntil = ent.ctlBits, ent.atkSlowBp, ent.atkSlowUntil
   local BP = Defs.BP
   local trq = world.cache.trq
@@ -227,6 +250,9 @@ function Enemy.act(world)
         else
           if castCd[slot] > 0 then castCd[slot] = castCd[slot] - 1 end
           if es.castKind == Defs.CAST_SUMMON and startsCast(world, slot, es, tick) then
+            castEnd[slot] = castEndOf(world, slot, es, tick)
+            World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
+          elseif approach and es.castFrom > 0 and startsApproach(world, slot, es, tg, stopD, tick) then
             castEnd[slot] = castEndOf(world, slot, es, tick)
             World.pushEvent(world, "castStart", ent.id[slot], es.castKind, ex[slot], ey[slot], castEnd[slot])
           else

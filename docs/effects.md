@@ -28,8 +28,9 @@ its unit, range and default.
    runs its wave-start triggers, then the wave schedule spawns.
 3. Statuses that are due: damage-over-time and pool ticks and expiry,
    then the triggers those ticks queued.
-4. Enemies: finish or hold a cast; otherwise move, then cast or attack
-   (a disarmed enemy holds its attack, see Control). A
+4. Enemies: finish or hold a cast; otherwise start a cast where they
+   stand (a summoner, or a caster on its approach), or move, then cast or
+   attack (a disarmed enemy holds its attack, see Control). A
    melee hit on the keep may be dodged or blocked, and runs its hit-taken,
    block or dodge triggers at once, with the break triggers of the
    shields it emptied; a hit from range runs only its ranged hit-taken
@@ -633,17 +634,30 @@ wherever it stands, instead of moving, any other caster once in position,
 instead of attacking. Its cast cooldown counts down every tick it is not
 casting or stunned, from 0 at its spawn.
 
+- **Approach casts.** A Bolt or Heal caster with `castFrom` (units, 0 by
+  default: none) also starts a cast on its way in, instead of moving that
+  tick, once its phase begins within `castFrom` of its target and short
+  of its stop distance: of the tower, measured along its ray (or
+  straight, once it has left its ray), or of the source of a taunt that
+  holds it. Its cast cooldown and lockout gate it as any cast, and a
+  healer also needs someone hurt within `castRange`. A rooted caster
+  within reach still casts. When the cast resolves or is cancelled it
+  walks on; once in position it casts on its cooldown and attacks in
+  between, as any caster does. `castFrom` is not a reach: the tower's
+  base attack need not match it.
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
   its cast cooldown over.
 - **Bolt**: `castPower` damage to the caster's target (the tower, or the
-  ally that taunted it), through its armor. A bolt whose target is out of
-  reach when it resolves (a taunt began or broke during the cast) fizzles
-  with a `castStop` event, and its cast cooldown starts over.
+  ally that taunted it), through its armor, from where it was cast. A
+  bolt whose target is out of reach when it resolves (a taunt began or
+  broke during the cast) fizzles with a `castStop` event, and its cast
+  cooldown starts over. Its reach is the caster's stop distance from that
+  target, or its `castFrom` when that is farther, plus one unit.
 - **Heal**: restores `castPower` to the enemy with the lowest health share
   within `castRange` (the healer included; ties: lower id), up to its
-  maximum. A healer starts a cast only while someone in range is hurt and
-  attacks otherwise.
+  maximum. A healer starts a cast only while someone in range is hurt,
+  and otherwise walks on or, in position, attacks.
 - **Summon**: calls `castCount` enemies of the `castEnemy` kind on the
   rays 4, -4, 8, -8 ... steps (of 256 around the tower) beside the
   caster's (its spawn ray, or the ray nearest where it stands once it has
@@ -1487,6 +1501,8 @@ invariants:
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
   range. No enemy may outrange the tower's base attack. A creature type is
   0 to 9.
+- `castFrom` (0 to 140 units, at most the spawn radius) goes only on a
+  Bolt or Heal caster: a summoner already casts wherever it stands.
 
 ## Cards and the draft
 
@@ -2178,6 +2194,7 @@ always Nearest.
 | `castTicks`, `castEvery` | ticks, 0 to 100,000 | 0, 0 | the cast's length; its cooldown |
 | `castPower` | health, 0 to 1,000,000 | 0 | a bolt's damage or a heal |
 | `castRange` | units, 0 to 140 | 0 | a healer's reach |
+| `castFrom` | units, 0 to 140, at most `spawnRadius` | 0 (none) | a Bolt or Heal caster casts on its approach from this distance of its target |
 | `castEnemy`, `castCount` | enemy kind; 0 to 10 | 0, 0 | a summoner's adds |
 
 ### Waves (`waves`)
