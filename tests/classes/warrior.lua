@@ -87,16 +87,35 @@ end
 local function rage(w) return w.ctr.value[w.spec.counterIndex[RAGE]] end
 local function setRage(w, v) w.ctr.value[w.spec.counterIndex[RAGE]] = v end
 
+-- A step hook for watch that keeps the given parked enemies mid-cast
+-- (while alive and not stunned or locked out), with Intercept held on
+-- its cooldown so that it stops none of the casts.
+local function casting(...)
+  local slots = { ... }
+  return function(w)
+    local ent = w.ent
+    for _, s in ipairs(slots) do
+      if ent.alive[s] and ent.stunUntil[s] <= w.tick and ent.lockUntil[s] <= w.tick then
+        ent.castEnd[s] = w.tick + 1000
+      end
+    end
+    local ir = Sim.Trigger.rowOf(w, w.spec.abilityIndex[INTERCEPT])
+    if ir > 0 then w.abl.acc[ir] = 100000000 end
+  end
+end
+
 -- Steps w ticks times and counts what fired, by ability id (shots and
 -- areas; an interrupt shows as a shot), the hits the tower took (key
 -- "taken"), the casts interrupts stopped ("stopped"), blocks and dodges,
 -- pulls, heals (and "healed", their sum), buff starts ("buff" .. id) and
 -- the shots of ability id at each target id (key "at", when given).
--- hold, when given, is the Rage set before every step.
-local function watch(w, ticks, at, hold)
+-- hold, when given, is the Rage set before every step; each, when given,
+-- is called with w before every step.
+local function watch(w, ticks, at, hold, each)
   local n, tower = { on = {}, healed = 0 }, w.ent.id[w.towerSlot]
   for _ = 1, ticks do
     if hold then setRage(w, hold) end
+    if each then each(w) end
     Sim.step(w)
     Sim.drainEvents(w, function(kind, a, b, x, y, v)
       local k
@@ -166,9 +185,9 @@ local tests = {
     eq(ab(HEROIC).range, 16, "at reach 16")
     -- The stances on the starters. Battle (Rend 772): +5% crit, -5 Rage
     -- for Overpower and Execute. Berserker (Whirlwind 1680): +5% crit,
-    -- +10% damage taken. Defensive (Revenge 6572): +10% block (+25% with
-    -- Revenge's own), -10% damage taken. Each: +20% damage and speed for
-    -- its own abilities.
+    -- +10% damage taken. Defensive (Revenge 6572): -5% damage taken, beside
+    -- Revenge's own +15% block. Each: +20% damage and speed for its own
+    -- abilities.
     local function mods(id, stat, tag)
       local v, k = 0, 0
       for _, m in ipairs(row("cards", id).mods or {}) do
@@ -181,13 +200,13 @@ local tests = {
     eq(mods(C_REND, D.M_TAKEN, 0), nil, "Battle: no damage taken change")
     eq(mods(C_WHIRLWIND, D.M_CRIT, 0), 500, "Berserker +5% crit")
     eq(mods(C_WHIRLWIND, D.M_TAKEN, 0), 1000, "Berserker +10% taken")
-    eq(mods(C_REVENGE, D.M_BLOCK, 0), 2500, "Revenge +15% block and Defensive +10%")
-    eq(mods(C_REVENGE, D.M_TAKEN, 0), -1000, "Defensive -10% taken")
+    eq(mods(C_REVENGE, D.M_BLOCK, 0), 1500, "Revenge +15% block, none from Defensive")
+    eq(mods(C_REVENGE, D.M_TAKEN, 0), -500, "Defensive -5% taken")
     eq(mods(C_REVENGE, D.M_CRIT, 0), nil, "Defensive: no crit")
     for _, sw in ipairs({ { C_REND, BATTLE_T }, { C_WHIRLWIND, BERSERK_T }, { C_REVENGE, DEFENSE_T } }) do
       eq(mods(sw[1], D.M_DAMAGE, sw[2]), 2000, sw[1] .. ": +20% damage for the stance's own")
       eq(mods(sw[1], D.M_HASTE, sw[2]), 2000, sw[1] .. ": 20% faster for the stance's own")
-      eq(#row("cards", sw[1]).mods, sw[1] == C_REVENGE and 5 or 4, sw[1] .. ": the stance's modifiers and no other")
+      eq(#row("cards", sw[1]).mods, 4, sw[1] .. ": the stance's modifiers and no other")
     end
     -- Intercept: 50%, a 3 s stun, every 15 s; Improved Intercept -5 s and
     -- a leap of its own (50%, 3 s stun, every 10 s).
@@ -228,14 +247,16 @@ local tests = {
     eq(ab(EXECUTE).power, 25000, "Execute 250%")
     eq(ab(EXECUTE).perPoint, 300, "+3% a point")
     eq(ab(EXECUTE).cost, 15, "above 15")
-    -- Spearing Strike 1310222: 100% within 60 at a caster or an elite, x3
-    -- on elites.
+    -- Spearing Strike 1310222: 100% within 60 at a caster mid-cast or an
+    -- elite, x3 on elites.
     eq(ab(SPEARING).power, 10000, "Spearing Strike 100%")
     eq(ab(SPEARING).range, 60, "within 60")
     eq(ab(SPEARING).eliteBp, 20000, "x3 on elites")
+    eq(#ab(SPEARING).sel, 2, "two stages")
     eq(ab(SPEARING).sel[1].param, D.MARK_CASTING, "a caster mid-cast first")
-    eq(ab(SPEARING).sel[2].param, D.MARK_CASTER, "then a caster")
-    eq(ab(SPEARING).sel[3].filter, D.F_ELITE, "then an elite or a boss")
+    eq(ab(SPEARING).sel[1].hold, nil, "stunned or not")
+    eq(ab(SPEARING).sel[2].filter, D.F_ELITE, "then an elite or a boss")
+    eq(ab(SPEARING).sel[2].hold, nil, "stunned or not")
     -- Charge 11578: +15 Rage, 1 s stun, under 20 Rage.
     eq(ab(CHARGE).stunTicks, 20, "a 1 s stun")
     eq(ab(CHARGE).below, 20, "under 20 Rage")
@@ -268,13 +289,12 @@ local tests = {
     -- Death Wish 12328: +20% for 30 s.
     eq(row("buffs", DW_BUFF).duration, 600, "Death Wish 30 s")
     eq(row("buffs", DW_BUFF).mods[1].value, 2000, "+20%")
-    -- Heroic Throw 57755: 150% every 6 s at a caster out of reach.
+    -- Heroic Throw 57755: 150% every 6 s at a caster mid-cast out of reach.
     eq(ab(HEROIC_THROW).power, 15000, "Heroic Throw 150%")
     eq(ab(HEROIC_THROW).cd, 120, "every 6 s")
-    eq(ab(HEROIC_THROW).sel[1].param, D.MARK_CASTING, "a caster mid-cast first")
-    eq(ab(HEROIC_THROW).sel[2].param, D.MARK_CASTER, "then a caster")
-    eq(#ab(HEROIC_THROW).sel, 2, "and no other enemy")
-    for k = 1, 2 do eq(ab(HEROIC_THROW).sel[k].filter, D.F_MARK, "a caster's mark") end
+    eq(ab(HEROIC_THROW).sel[1].filter, D.F_MARK, "a mark")
+    eq(ab(HEROIC_THROW).sel[1].param, D.MARK_CASTING, "a caster mid-cast")
+    eq(#ab(HEROIC_THROW).sel, 1, "and no other enemy")
     eq(ab(HEROIC_THROW).range, 60, "within 60")
     eq(ab(HEROIC_THROW).minRange, 16, "out of reach")
     -- Cleave 20569: 100% to a second enemy on each swing.
@@ -308,9 +328,10 @@ local tests = {
     eq(row("buffs", 1458).charges, 3, "3 hits")
     eq(row("cards", 1323967).triggers[3].a, 40, "a 0.4% heal")
     -- Revenge 6572: +15% block, 120% to 3, and Thunder Clap.
+    eq(#row("cards", 6572).mods, 4, "Revenge's block and Defensive Stance's three")
     eq(ab(REVENGE).power, 12000, "Revenge 120%")
     eq(ab(REVENGE).cap, 2, "the attacker and 2 more")
-    eq(ab(REVENGE).splash, 16, "within 16 of the attacker")
+    eq(ab(REVENGE).splash, 14, "within 14 of the attacker")
     eq(ab(REVENGE).splashBp, U, "at full power")
     eq(ab(REVENGE).range, 20, "at an attacker within 20")
     eq(row("cards", 6572).abilities[2], THUNDER_CLAP, "Thunder Clap with the starter")
@@ -344,8 +365,8 @@ local tests = {
     -- 1672: a 50% bash, 3 s lockout, 12 s.
     eq(ab(TAUNT).cd, 160, "Taunt every 8 s")
     eq(ab(TAUNT).lockTicks, 60, "a 3 s lockout")
-    eq(ab(TAUNT).sel[1].param, D.MARK_CASTING, "one mid-cast first")
-    eq(ab(TAUNT).sel[2].param, D.MARK_CASTER, "on a caster")
+    eq(ab(TAUNT).sel[1].param, D.MARK_CASTING, "a caster mid-cast")
+    eq(#ab(TAUNT).sel, 1, "and no other enemy")
     eq(ab(TAUNT).range, 60, "within 60")
     eq(ab(TAUNT).power, 0, "no damage")
     eq(ab(SHIELD_BASH).lockTicks, 60, "Shield Bash 3 s lockout")
@@ -425,15 +446,14 @@ local tests = {
       eq(ab(id).range, 60, id .. " within 60")
       eq(ab(id).minRange, 20, id .. " at an enemy 20 or more out")
     end
-    -- The stunning leaps: a caster that a stun would hold (no boss, none
-    -- already stunned), mid-cast first, else an elite or a boss.
+    -- The stunning leaps: a caster mid-cast that a stun would hold (no
+    -- boss, none already stunned), else an elite or a boss.
     for _, id in ipairs({ CHARGE, CHARGE_V, LEAP_STRIKE }) do
       local sel = ab(id).sel
-      eq(#sel, 3, id .. ": three stages")
+      eq(#sel, 2, id .. ": two stages")
       eq(sel[1].param, D.MARK_CASTING, id .. ": a caster mid-cast first")
-      eq(sel[2].param, D.MARK_CASTER, id .. ": then a caster")
-      for k = 1, 2 do eq(sel[k].hold, 1, id .. " stage " .. k .. " holds") end
-      eq(sel[3].filter, D.F_ELITE, id .. ": then an elite or a boss")
+      eq(sel[1].hold, 1, id .. ": one a stun holds")
+      eq(sel[2].filter, D.F_ELITE, id .. ": then an elite or a boss")
     end
     -- Sweeping Strikes, with Rend 772: 10 hits, every 9 s once two
     -- enemies are within 20; each sweeps 100% to up to 7 within 20 of the
@@ -510,9 +530,14 @@ local tests = {
       table.sort(want)
       eq(table.concat(ex, " "), table.concat(want, " "), s .. " excludes the other starters")
     end
-    -- Before any pick: no stance, the three starters on offer.
+    -- Before any pick: no stance (no crit, damage taken or block from
+    -- one), the three starters on offer.
     local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR_TEST" })
-    eq(Mods.sum(w, D.M_CRIT, D.TAG_MELEE, D.PHYSICAL), 0, "no stance before the starter")
+    eq(Mods.sum(w, D.M_CRIT, D.TAG_MELEE, D.PHYSICAL), 0, "no stance crit before the starter")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), 0, "no stance damage taken before the starter")
+    eq(Mods.sum(w, D.M_BLOCK, 0, 0), 0, "no stance block before the starter")
+    local open = cands(w)
+    for _, s in ipairs(STARTERS) do check(offered(open, s), s .. " on offer before any pick") end
     for _, s in ipairs(STARTERS) do
       w = run(s)
       local cand = cands(w)
@@ -556,8 +581,8 @@ local tests = {
     _, h = favour(w, DEFENSE_T)
     eq(h, 2000, "Defensive: 20% faster")
     eq(favour(w, BERSERK_T), 0, "no Berserker favour")
-    eq(Mods.sum(w, D.M_TAKEN, 0, 0), -1000, "Defensive: 10% less damage taken")
-    eq(Mods.sum(w, D.M_BLOCK, 0, 0), 2500, "Revenge's +15% and Defensive's +10% block")
+    eq(Mods.sum(w, D.M_TAKEN, 0, 0), -500, "Defensive: 5% less damage taken")
+    eq(Mods.sum(w, D.M_BLOCK, 0, 0), 1500, "Revenge's +15% block, none from the stance")
     eq(Mods.sum(w, D.M_CRIT, M, P), 0, "no crit")
   end },
 
@@ -612,6 +637,9 @@ local tests = {
         w.ent.speed[e] = 1
       end
       park(w, SWARMER, 45, 32)
+      -- A healer walking in with no cast under way: no reason either.
+      local healer = park(w, HEALER, 40, 160)
+      w.ent.speed[healer] = 1
       -- Rage 10 lets Charge leap and pays every spender.
       local n = watch(w, 600, nil, 10)
       for id, k in pairs(n) do
@@ -628,7 +656,7 @@ local tests = {
     end
   end },
 
-  { "Heroic Throw takes a caster out of reach, one mid-cast first, and nothing else", function()
+  { "Heroic Throw takes a caster mid-cast out of reach, and nothing else", function()
     local w = run(C_WHIRLWIND)
     own(w, 57755)
     park(w, SWARMER, 30)
@@ -636,11 +664,17 @@ local tests = {
     w.ent.speed[elite] = 1
     local n = watch(w, 400, HEROIC_THROW)
     eq(n[HEROIC_THROW], nil, "no Heroic Throw at a forager or an elite")
-    -- A healer casts only on a hurt enemy: a caster that is not casting.
-    local healer = w.ent.id[park(w, HEALER, 35, 64)]
+    -- A healer casts only on a hurt enemy: a caster with no cast under
+    -- way, passed over until it casts.
+    local hs = park(w, HEALER, 35, 64)
+    local healer = w.ent.id[hs]
     n = watch(w, 130, HEROIC_THROW)
-    check((n[HEROIC_THROW] or 0) >= 1, "Heroic Throw fires at a caster")
+    eq(n[HEROIC_THROW], nil, "no Heroic Throw at a caster that is not casting")
+    n = watch(w, 130, HEROIC_THROW, nil, casting(hs))
+    check((n[HEROIC_THROW] or 0) >= 1, "Heroic Throw fires at the caster once it casts")
     eq(n.on[healer], n[HEROIC_THROW], "at the healer each time")
+    -- Healed whole and its cast stopped, the healer casts nothing more.
+    w.ent.castEnd[hs], w.ent.hp[hs] = 0, w.ent.maxHp[hs]
     -- A banshee farther out: once it casts, the Throw takes it. Intercept
     -- is held so that the cast goes on.
     local s = park(w, CASTER, 50, 128)
@@ -730,7 +764,7 @@ local tests = {
   { "Charge fires only under 20 Rage, and gives 15", function()
     local w = run(772)
     own(w, 11578)
-    park(w, HEALER, 40)
+    park(w, ELITE, 40)
     local n = watch(w, 300, nil, 50)
     eq(n[CHARGE], nil, "no Charge at 50 Rage")
     setRage(w, 0)
@@ -739,7 +773,7 @@ local tests = {
     eq(rage(w), 15, "15 Rage from it")
   end },
 
-  { "Charge and Vanguard Charge take a caster first, else an elite or a boss, never a plain enemy", function()
+  { "Charge and Vanguard Charge take a caster mid-cast first, else an elite or a boss, never a plain enemy", function()
     for _, c in ipairs({ { C_REND, 11578, nil, CHARGE }, { C_REVENGE, 1310317, { nodes = nodes(11, 12, 13) }, CHARGE_V } }) do
       local id = c[4]
       local function charger()
@@ -751,18 +785,21 @@ local tests = {
       park(w, SWARMER, 10)
       local elite = park(w, ELITE, 40, 192)
       w.ent.speed[elite] = 1
-      local caster = w.ent.id[park(w, HEALER, 55, 64)]
-      local n = watch(w, 60, id, 0)
+      local cs = park(w, HEALER, 55, 64)
+      local caster = w.ent.id[cs]
+      local n = watch(w, 60, id, 0, casting(cs))
       eq(n[id], 1, id .. ": one leap")
-      eq(n.on[caster], 1, id .. ": at the healer, farther than the elite")
+      eq(n.on[caster], 1, id .. ": at the healer mid-cast, farther than the elite")
       w = charger()
       local at = w.ent.id[park(w, SWARMER, 10)]
       local walker = park(w, SWARMER, 45, 128)
       w.ent.speed[walker] = 1
+      local idle = w.ent.id[park(w, HEALER, 40, 64)]
       elite = park(w, ELITE, 50, 192)
       w.ent.speed[elite] = 1
       n = watch(w, 60, id, 0)
-      eq(n.on[w.ent.id[elite]], 1, id .. ": with no caster, at the elite")
+      eq(n.on[w.ent.id[elite]], 1, id .. ": with no caster mid-cast, at the elite")
+      eq(n.on[idle], nil, id .. ": not at the nearer caster that is not casting")
       eq(n.on[w.ent.id[walker]], nil, id .. ": not at the nearer forager walking in")
       eq(n.on[at], nil, id .. ": not at the enemy at the ring")
       w = charger()
@@ -910,12 +947,13 @@ local tests = {
     eq(n.healed, n.heal * math.floor(w.ent.maxHp[t] * 40 / 10000), "0.4% each")
   end },
 
-  { "Improved Intercept leaps at a caster on its way in on a timer of its own; Intercept keeps its cooldown for casts", function()
+  { "Improved Intercept leaps at a caster mid-cast on a timer of its own; Intercept keeps its cooldown for casts", function()
     local function go(improved)
       local w = run()
       if improved then own(w, 20504) end
-      -- The healer is the nearest caster, and a forager nearer still
-      -- has no cast: the leap passes it by.
+      -- The healer, the nearest caster, casts nothing (no enemy near it
+      -- is hurt), and a forager nearer still has no cast: the leap passes
+      -- both by.
       local healer = w.ent.id[park(w, HEALER, 40)]
       local banshee = w.ent.id[park(w, CASTER, 44, 128)]
       park(w, SWARMER, 30, 64)
@@ -925,10 +963,17 @@ local tests = {
     local imp, healer, banshee = go(true)
     check((plain.stopped or 0) >= 2, "Intercept stops casts")
     eq(plain[LEAP_STRIKE], nil, "no leap without the card")
-    check((imp[LEAP_STRIKE] or 0) >= 4, "the leap, every 10 s")
-    eq((imp.on[healer] or 0) + (imp.on[banshee] or 0), imp[LEAP_STRIKE], "each at a caster")
-    check((imp.on[healer] or 0) >= 1, "the nearer one when the farther one does not cast")
+    eq(imp.on[banshee], imp[LEAP_STRIKE], "any leap at the banshee mid-cast")
+    eq(imp.on[healer], nil, "never at the nearer healer, which does not cast")
     check((imp.stopped or 0) >= plain.stopped, "as many casts stopped with the card")
+    -- On a timer of its own: a caster kept mid-cast, Intercept held, takes
+    -- a leap every 10 s.
+    local w = run()
+    own(w, 20504)
+    local s = park(w, CASTER, 44, 128)
+    local n = watch(w, 1200, LEAP_STRIKE, nil, casting(s))
+    check((n[LEAP_STRIKE] or 0) >= 5, "the leap, every 10 s (" .. tostring(n[LEAP_STRIKE]) .. ")")
+    eq(n.on[w.ent.id[s]], n[LEAP_STRIKE], "at the banshee each time")
   end },
 
   { "Revenge answers blocks; Shield Block makes the next hit a block", function()
@@ -987,12 +1032,11 @@ local tests = {
     own(w, 29725)
     for _ = 1, 4 do own(w, 12281) end
     own(w, 7386)
-    -- Banshees locked out of casting, so that Intercept leaves them be.
-    local s = park(w, CASTER, 45)
-    local s2 = park(w, CASTER, 45, 128)
-    w.ent.lockUntil[s], w.ent.lockUntil[s2] = 100000000, 100000000
+    -- Two elites with no cast, so that Intercept leaves them be.
+    local s = park(w, ELITE, 45)
+    park(w, ELITE, 45, 128)
     local n = watch(w, 600, nil, 50)
-    check((n[SPEARING] or 0) >= 3, "Spearing Strike strikes the banshees (" .. tostring(n[SPEARING]) .. ")")
+    check((n[SPEARING] or 0) >= 3, "Spearing Strike strikes the elites (" .. tostring(n[SPEARING]) .. ")")
     eq(n[HEROIC], nil, "no Weaponmaster swing from it")
     eq(n[SD_EXECUTE], nil, "no Sudden Death from it")
     eq(Effect.armorDown(w, s), 0, "no Sunder from it")
@@ -1000,10 +1044,9 @@ local tests = {
     own(w, 57755)
     own(w, 12322)
     own(w, 7386)
-    -- A banshee locked out of casting: no Intercept, no melee hit at all.
+    -- A banshee kept mid-cast with Intercept held: no melee hit at all.
     s = park(w, CASTER, 45)
-    w.ent.lockUntil[s] = 100000000
-    n = watch(w, 600)
+    n = watch(w, 600, nil, nil, casting(s))
     check((n[HEROIC_THROW] or 0) >= 4, "Heroic Throw strikes the banshee (" .. tostring(n[HEROIC_THROW]) .. ")")
     eq(n[INTERCEPT], nil, "nothing to intercept")
     eq(Effect.armorDown(w, s), 0, "no Sunder from it")
@@ -1050,12 +1093,14 @@ local tests = {
     check(w.ent.atkSlowUntil[s] >= w.tick + 180, "for 10 s")
   end },
 
-  { "Taunt locks the nearest caster out for 3 s, a nearer enemy aside, and stops its cast", function()
+  { "Taunt locks the nearest caster mid-cast out for 3 s, a nearer enemy aside, and stops its cast", function()
     local w = run(6572)
     own(w, 355)
     park(w, SWARMER, 12)
-    local s = park(w, HEALER, 40)
+    local s = park(w, HEALER, 40, 128)
     local n = watch(w, 330, TAUNT)
+    eq(n[TAUNT], nil, "no Taunt at a caster that is not casting")
+    n = watch(w, 330, TAUNT, nil, casting(s))
     eq(n[TAUNT], 3, "a Taunt every 8 s")
     eq(n.on[w.ent.id[s]], 3, "each at the healer, not the nearer forager")
     check(w.ent.lockUntil[s] >= w.tick + 1, "locked out")
@@ -1211,6 +1256,10 @@ local tests = {
   { "every MELEE attack reaches 28 or less, the leaps aside", function()
     local c = ns.Content.sets.WARRIOR
     local n = 0
+    -- The farthest an enemy in contact stands from the tower's centre.
+    local contact = 0
+    for _, e in ipairs(c.enemies) do contact = math.max(contact, c.tower.radius + e.radius) end
+    eq(contact, 14, "a body in contact within 14")
     for _, a in ipairs(c.abilities) do
       if (a.tags or 0) % (2 * D.TAG_MELEE) >= D.TAG_MELEE then
         n = n + 1
@@ -1220,7 +1269,8 @@ local tests = {
         else
           check(reach <= 28, a.id .. " reaches " .. reach .. ", over 28")
         end
-        check((a.splash or 0) <= 28, a.id .. "'s splash over 28")
+        -- A splash lands within its radius of a target in contact.
+        check(contact + (a.splash or 0) <= 28, a.id .. "'s splash lands past 28")
       end
     end
     check(n >= 20, "the MELEE attacks counted")
@@ -1374,11 +1424,17 @@ local tests = {
     local function go(starter, card, header, id, stun)
       local w = run(starter, header)
       own(w, card)
-      local near = w.ent.id[park(w, HEALER, 12)]
+      local ns = park(w, HEALER, 12)
       local held = park(w, CASTER, 45, 64)
       if stun then w.ent.stunUntil[held] = 100000 end
-      local far = w.ent.id[park(w, CASTER, 55, 128)]
-      return watch(w, 60, id, 0), near, w.ent.id[held], far
+      local fs = park(w, CASTER, 55, 128)
+      -- Every one of them mid-cast, the stunned one included.
+      local keep = casting(ns, held, fs)
+      local function each(w2)
+        keep(w2)
+        w2.ent.castEnd[held] = w2.tick + 1000
+      end
+      return watch(w, 60, id, 0, each), w.ent.id[ns], w.ent.id[held], w.ent.id[fs]
     end
     for _, c in ipairs({ { 772, 11578, nil, CHARGE }, { 6572, 1310317, { nodes = nodes(11, 12, 13) }, CHARGE_V },
       { 1680, 20504, nil, LEAP_STRIKE } }) do
@@ -1386,7 +1442,7 @@ local tests = {
       check((n[c[4]] or 0) >= 1, c[4] .. " fires")
       eq(n.on[near], nil, c[4] .. ": not at the caster at the ring")
       eq(n.on[held], nil, c[4] .. ": not at a stunned caster")
-      eq(n.on[far], n[c[4]], c[4] .. ": at the caster walking in")
+      eq(n.on[far], n[c[4]], c[4] .. ": at the caster mid-cast walking in")
     end
     local n, near, held = go(1680, 57755, nil, HEROIC_THROW, false)
     check((n[HEROIC_THROW] or 0) >= 1, "Heroic Throw fires")
@@ -1396,27 +1452,36 @@ local tests = {
     local w = run(1680)
     own(w, 57755)
     park(w, SWARMER, 30)
-    local far = w.ent.id[park(w, HUNTER, 58, 64)]
-    n = watch(w, 60, HEROIC_THROW)
+    local hunter = park(w, HUNTER, 58, 64)
+    local far = w.ent.id[hunter]
+    n = watch(w, 60, HEROIC_THROW, nil, casting(hunter))
     check((n[HEROIC_THROW] or 0) >= 1 and n.on[far] == n[HEROIC_THROW], "Heroic Throw at the caster at 58")
   end },
 
-  { "Spearing Strike takes a caster, else an elite or a boss, never a plain enemy", function()
+  { "Spearing Strike takes a caster mid-cast, else an elite or a boss, stunned or not, never a plain enemy", function()
     local w = run(772)
     own(w, 1310222)
     park(w, SWARMER, 30)
     local walker = park(w, SWARMER, 50, 128)
     w.ent.speed[walker] = 1
+    local idle = park(w, HEALER, 40, 160)
     local n = watch(w, 400, SPEARING, 50)
-    eq(n[SPEARING], nil, "no Spearing Strike at foragers, walking or standing")
-    local elite = w.ent.id[park(w, ELITE, 55, 64)]
+    eq(n[SPEARING], nil, "no Spearing Strike at foragers, walking or standing, or at a caster not casting")
+    local es = park(w, ELITE, 55, 64)
+    local elite = w.ent.id[es]
     n = watch(w, 200, SPEARING, 50)
     check((n[SPEARING] or 0) >= 1, "Spearing Strike fires at the elite")
-    eq(n.on[elite], n[SPEARING], "at the elite each time")
-    local healer = w.ent.id[park(w, HEALER, 58, 192)]
+    eq(n.on[elite], n[SPEARING], "at the elite each time, past the nearer caster not casting")
+    -- Rattlegore casts nothing: stunned, it is still an elite to strike.
+    w.ent.stunUntil[es] = 100000000
     n = watch(w, 200, SPEARING, 50)
+    check((n[SPEARING] or 0) >= 1 and n.on[elite] == n[SPEARING], "Spearing Strike at the stunned elite")
+    local hs = park(w, HEALER, 58, 192)
+    local healer = w.ent.id[hs]
+    n = watch(w, 200, SPEARING, 50, casting(hs))
     check((n[SPEARING] or 0) >= 1, "Spearing Strike fires at the healer")
-    eq(n.on[healer], n[SPEARING], "a caster before the nearer elite")
+    eq(n.on[healer], n[SPEARING], "a caster mid-cast before the nearer elite")
+    eq(n.on[w.ent.id[idle]], nil, "never the caster that is not casting")
     w = run(772)
     own(w, 1310222)
     local boss = w.ent.id[park(w, BOSS, 50)]
@@ -1498,14 +1563,20 @@ local tests = {
     eq(rank(w, THUNDER_CLAP), 2, "raises Thunder Clap")
   end },
 
-  { "beyond 28 the Warrior strikes only casters, elites and bosses, a few percent of its attacks", function()
+  { "beyond 28 the Warrior strikes only casters mid-cast, elites and bosses, a few percent of its attacks", function()
     local World, Target = Sim.World, Sim.Target
-    local push, SUB = World.pushEvent, World.SUB
-    -- An enemy a far attack may take: a boss, an elite, a caster.
+    local push, strike, SUB = World.pushEvent, Effect.strike, World.SUB
+    -- An enemy a far attack may take, each with its frame on the board: a
+    -- boss, an elite, a caster mid-cast.
     local function reason(w, s)
       local fl = w.ent.flags[s]
-      return fl % 4 >= 2 or fl % 2 == 1 or Target.hasMark(w, s, D.MARK_CASTER)
+      return fl % 4 >= 2 or fl % 2 == 1 or Target.hasMark(w, s, D.MARK_CASTING)
     end
+    -- What may still act on another enemy beyond 28: Intercept, which
+    -- stops the cast before it strikes, and Piercing Howl's slow, an area
+    -- of 30 around the tower. These runs own no tree node, so no ultimate
+    -- and no banner.
+    local EXEMPT = { [INTERCEPT] = true, [PIERCING_HOWL] = true }
     local function slotOf(w, id)
       local ent = w.ent
       for i = 1, ent.orderN do
@@ -1514,36 +1585,229 @@ local tests = {
       end
     end
     for f = 1, 3 do
-      local attacks, far, plain, plainHits = 0, 0, 0, 0
+      local attacks, far, exempt = 0, 0, 0
+      local plain = {}
       World.pushEvent = function(w, kind, a, b, x, y, v)
         local ent, t = w.ent, w.towerSlot
-        if a == ent.id[t] and b ~= a and (kind == "shot" or kind == "area" or kind == "hit") then
-          local s = b ~= 0 and kind ~= "area" and slotOf(w, b)
-          local px, py = x, y
-          if kind == "shot" and s then px, py = ent.x[s], ent.y[s] end
-          local dx, dy = (px - ent.x[t]) / SUB, (py - ent.y[t]) / SUB
-          local out = s and dx * dx + dy * dy > 28 * 28
-          if kind ~= "hit" then attacks = attacks + 1 end
-          if out and kind == "shot" then
-            far = far + 1
-            if not reason(w, s) then plain = plain + 1 end
+        if a == ent.id[t] and b ~= a and (kind == "shot" or kind == "area") then
+          attacks = attacks + 1
+          local s = kind == "shot" and b ~= 0 and slotOf(w, b)
+          if s then
+            local dx, dy = (ent.x[s] - ent.x[t]) / SUB, (ent.y[s] - ent.y[t]) / SUB
+            if dx * dx + dy * dy > 28 * 28 then far = far + 1 end
           end
-          if out and kind == "hit" and not reason(w, s) then plainHits = plainHits + 1 end
         end
         return push(w, kind, a, b, x, y, v)
+      end
+      -- Every application of a tower-side ability to an enemy, power 0
+      -- (slows, stuns, lockouts) included.
+      Effect.strike = function(w, ctx, tgt)
+        local ent, t = w.ent, w.towerSlot
+        if ent.alive[tgt] and ent.team[ctx.src] ~= World.TEAM_ENEMY then
+          local dx, dy = (ent.x[tgt] - ent.x[t]) / SUB, (ent.y[tgt] - ent.y[t]) / SUB
+          if dx * dx + dy * dy > 28 * 28 and not reason(w, tgt) then
+            local id = w.spec.abilities[w.abl.spec[ctx.row]].id
+            if EXEMPT[id] then exempt = exempt + 1 else plain[id] = (plain[id] or 0) + 1 end
+          end
+        end
+        return strike(w, ctx, tgt)
       end
       local ok, err = pcall(function()
         for _, i in ipairs({ 201, 202 }) do T.Balance.play(Sim, "WARRIOR", "family" .. f, 1, 1000 + 7919 * i) end
       end)
-      World.pushEvent = push
+      World.pushEvent, Effect.strike = push, strike
       if not ok then error(err, 0) end
-      io.write(("     family %d: %d of %d attacks beyond 28 (%.1f%%)\n"):format(f, far, attacks, 100 * far / attacks))
+      io.write(("     family %d: %d of %d attacks beyond 28 (%.1f%%), %d Intercepts and slows on others\n"):format(f,
+        far, attacks, 100 * far / attacks, exempt))
       check(far > 0, "family " .. f .. ": Intercept and the casters' answers reach out")
-      eq(plain, 0, "family " .. f .. ": attacks beyond 28 at a plain enemy")
-      eq(plainHits, 0, "family " .. f .. ": hits beyond 28 on a plain enemy")
+      local wrong = {}
+      for _, id in ipairs(T.sortedKeysAny(plain)) do wrong[#wrong + 1] = id .. " x" .. plain[id] end
+      eq(table.concat(wrong, ", "), "", "family " .. f .. ": beyond 28 on an enemy with no cast bar or elite frame")
       check(far * 100 < attacks * 8, ("family %d: %.1f%% of attacks beyond 28, over 8%%"):format(f, 100 * far / attacks))
     end
   end, 3 },
+
+  { "Raging Blows, which lowers Whirlwind's cost alone, is offered only to a Whirlwind run", function()
+    eq(row("cards", 1310315).needsCard, C_WHIRLWIND, "it needs Whirlwind")
+    for _, s in ipairs(STARTERS) do
+      local cand = cands(run(s))
+      eq(offered(cand, 1310315), s == C_WHIRLWIND, s .. ": Raging Blows on offer")
+    end
+  end },
+
+  { "every face and note of a Warrior card or node reads its numbers from the data", function()
+    local c = ns.Content.sets.WARRIOR
+    local BP = 10000
+    local function ab(id) return row("abilities", id) end
+    local function st(id) return row("statuses", id) end
+    local function bf(id) return row("buffs", id) end
+    local function card(id) return row("cards", id) end
+    local function node(id)
+      for _, x in ipairs(c.tree) do
+        if x.id == id then return x end
+      end
+    end
+    local function n(v) return ("%.0f"):format(math.floor(v)) end
+    local function pct(bp) return n(bp / 100) end
+    local function sec(t)
+      if t % 20 == 0 then return n(t / 20) end
+      return ("%.1f"):format(t / 20)
+    end
+    local function mod(id, k) return card(id).mods[k or 1].value end
+    local function trig(id, k) return card(id).triggers[k or 1] end
+    local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
+    local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
+    -- A starter's untagged modifier of stat: its stance's (or Revenge's
+    -- block).
+    local function stance(id, stat)
+      for _, m in ipairs(card(id).mods) do
+        if m.stat == stat and (m.tag or 0) == 0 then return m.value end
+      end
+    end
+    -- The targets a selector list names: "casting" for a caster mid-cast
+    -- (with "!" when a stun must hold it), "elite" for an elite or a boss.
+    local function sel(list)
+      local out = {}
+      for _, s in ipairs(list) do
+        local k = (s.filter == D.F_MARK and s.param == D.MARK_CASTING and "casting")
+          or (s.filter == D.F_ELITE and "elite") or "other"
+        out[#out + 1] = k .. (s.hold == 1 and "!" or "")
+      end
+      return table.concat(out, " ")
+    end
+    local function phrase(cond, text) return cond and text or "(the data no longer reads " .. text .. ")" end
+    local H, rend, ms, op, ex = ab(HEROIC), st(1401), ab(MORTAL), ab(OVERPOWER), ab(EXECUTE)
+    local sp, ch, cv, ww, bt = ab(SPEARING), ab(CHARGE), ab(CHARGE_V), ab(WHIRLWIND), ab(BLOODTHIRST)
+    local ht, ph, rv, tc, ss = ab(HEROIC_THROW), ab(PIERCING_HOWL), ab(REVENGE), ab(THUNDER_CLAP), ab(SHIELD_SLAM)
+    local cb, sb, tt, bash, ls = ab(1034), ab(SHIELD_BLOCK), ab(TAUNT), ab(SHIELD_BASH), ab(LAST_STAND)
+    local reck, shout, gore, enr, fl = bf(RECK_BUFF), bf(SHOUT_BUFF), bf(1458), bf(ENRAGE_BUFF), bf(FLURRY_BUFF)
+    local flat = math.floor((ss.power - 20000) * c.unit / BP + 0.5)
+    eq(20000 + math.floor(flat * BP / c.unit + 0.5), ss.power, "Shield Slam: 200% and a whole flat part")
+    eq(ab(BS_PULSE).cd, 20, "a Bladestorm pulse a second")
+    eq(ab(SHOUT_SILENCE).lockTicks, shout.duration, "the silence lasts the shout")
+    local wm = 0
+    for _, x in ipairs(c.cards) do
+      if x.node == 2 then wm = wm + 1 end
+    end
+    eq(wm, 3, "node 2 opens the three weapons")
+    local function charge(a, cardId)
+      return "+" .. n(trig(cardId).b) .. " Rage, " .. sec(a.stunTicks) .. " s stun: "
+        .. phrase(sel(a.sel) == "casting! elite", "casting or elite")
+    end
+    local faces = {
+      NODE_WARRIOR_1_FACE = "Ultimate: " .. sec(bf(BS_BUFF).duration) .. " s of " .. pct(ab(BS_PULSE).power)
+        .. "%/s within " .. n(ab(BS_PULSE).radius),
+      NODE_WARRIOR_2_FACE = "Opens Weaponmaster: axe, mace, sword",
+      NODE_WARRIOR_3_FACE = "Opens Sudden Death: hits can Execute",
+      NODE_WARRIOR_4_FACE = "Opens Victory Rush: strike on a kill",
+      NODE_WARRIOR_5_FACE = "Bladestorm: " .. sec(longer(bf(BS_BUFF).duration, node(5).mods[1].value))
+        .. " s, Rends all it hits",
+      NODE_WARRIOR_6_FACE = "Ultimate: " .. sec(reck.duration) .. " s, all crit, +" .. pct(reck.mods[2].value)
+        .. "% taken",
+      NODE_WARRIOR_7_FACE = "Opens Raging Blow, while Enraged",
+      NODE_WARRIOR_8_FACE = "Opens Gore Drinker: hits that heal",
+      NODE_WARRIOR_9_FACE = "Opens Berserker Rage: double Rage",
+      NODE_WARRIOR_10_FACE = "Recklessness: " .. sec(longer(reck.duration, node(10).mods[1].value)) .. " s, no +"
+        .. pct(-bf(UNCHAINED_BUFF).mods[1].value) .. "% taken",
+      NODE_WARRIOR_11_FACE = "Ultimate: " .. sec(shout.duration) .. " s silence, counter hits",
+      NODE_WARRIOR_12_FACE = "Opens Shield Bash: a ring interrupt",
+      NODE_WARRIOR_13_FACE = "Opens Vanguard Charge",
+      NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health",
+      NODE_WARRIOR_15_FACE = "Shout lasts " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s, counters "
+        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%",
+      NODE_WARRIOR_16_FACE = "A banner that taunts for " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
+        .. sec(ab(BANNER).cd) .. " s",
+      CARD_78 = pct(H.power) .. "% swing every " .. sec(H.cd) .. " s at reach " .. n(H.range),
+      CARD_772 = pct(rend.power * rend.duration / rend.period) .. "% bleed over " .. sec(rend.duration) .. " s, "
+        .. n(ab(REND).cost) .. " Rage",
+      CARD_772_NOTE = "Battle Stance; sweeps " .. n(ab(SWEEP_AREA).cap) .. " at the ring",
+      CARD_21553 = pct(ms.power) .. "% hit, its bleeds +" .. pct(st(1402).takenBp) .. "% for "
+        .. sec(st(1402).duration) .. " s",
+      CARD_11585 = pct(op.power) .. "%, +" .. pct(op.critBp) .. "% crit; " .. pct(trig(11585).chance)
+        .. "% on Rend, dodge",
+      CARD_20662 = pct(ex.power) .. "% on foes at 20%; +" .. pct(ex.perPoint) .. "% per Rage",
+      CARD_1310222 = pct(sp.power) .. "% at a " .. phrase(sel(sp.sel) == "casting elite", "casting foe or elite")
+        .. " (x" .. n((BP + sp.eliteBp) / BP) .. ")",
+      CARD_11578 = charge(ch, 11578),
+      CARD_11578_NOTE = "Only while under " .. n(ch.below) .. " Rage",
+      CARD_12292 = "+" .. n(mod(12292)) .. " foe hit by each sweep",
+      CARD_1289682 = "+" .. pct(card(1289682).chanceBp) .. "% chance to open Overpower",
+      CARD_12834 = pct(trig(12834).b) .. "% of each crit bleeds over " .. sec(st(1403).duration) .. " s",
+      CARD_16493 = "+" .. pct(mod(16493)) .. "% critical strike damage",
+      CARD_12296 = "+" .. n(trig(12296).b) .. " Rage every " .. sec(ab(1040).cd) .. " s",
+      CARD_12700 = "+" .. pct(mod(12700)) .. "% critical strike chance",
+      CARD_12284 = pct(mod(12284)) .. "% of enemy Armor ignored",
+      CARD_12281 = pct(trig(12281).chance) .. "% of melee hits add a swing",
+      CARD_29725 = pct(trig(29725).chance) .. "% of melee hits add a " .. pct(ab(SD_EXECUTE).power) .. "% Execute",
+      CARD_402927 = pct(ab(1018).power) .. "% strike and " .. pct(trig(402927, 2).a) .. "% heal after a kill",
+      CARD_1680 = pct(ww.power) .. "% to " .. n(ww.cap) .. " at the ring, " .. sec(ww.cd) .. " s, " .. n(ww.cost)
+        .. " Rage",
+      CARD_1680_NOTE = "Berserker Stance: +" .. pct(stance(C_WHIRLWIND, D.M_TAKEN)) .. "% damage taken",
+      CARD_23894 = pct(bt.power) .. "% hit every " .. sec(bt.cd) .. " s, " .. n(bt.cost) .. " Rage",
+      CARD_12328 = "+" .. pct(bf(DW_BUFF).mods[1].value) .. "% damage for " .. sec(bf(DW_BUFF).duration)
+        .. " s, once per wave",
+      CARD_57755 = pct(ht.power) .. "% at a " .. phrase(sel(ht.sel) == "casting", "caster mid-cast") .. ", "
+        .. sec(ht.cd) .. " s",
+      CARD_20569 = pct(ab(CLEAVE_HIT).power) .. "% to a 2nd foe on each swing",
+      CARD_12323 = pct(ph.slowBp) .. "% slow within " .. n(ph.radius) .. ", " .. sec(ph.slowTicks) .. " s, every "
+        .. sec(ph.cd) .. " s",
+      CARD_23584 = pct(ab(OFFHAND).power) .. "% off-hand swing every " .. sec(ab(OFFHAND).cd) .. " s",
+      CARD_12317 = pct(trig(12317).chance) .. "% when hit: +" .. pct(enr.mods[1].value) .. "% damage for "
+        .. sec(enr.duration) .. " s",
+      CARD_12319 = pct(fl.mods[1].value) .. "% faster swings for " .. n(fl.charges) .. " after a crit",
+      CARD_12320 = "+" .. pct(mod(12320)) .. "% critical strike chance",
+      CARD_12322 = "+" .. n(trig(12322).b) .. " Rage on " .. pct(trig(12322).chance) .. "% of melee hits",
+      CARD_1310315 = n(mod(1310315)) .. " Rage cost for Whirlwind",
+      CARD_20504 = "-" .. sec(ab(INTERCEPT).cd - faster(ab(INTERCEPT).cd, mod(20504))) .. " s Intercept; "
+        .. sec(ab(LEAP_STRIKE).cd) .. " s leap at " .. phrase(sel(ab(LEAP_STRIKE).sel) == "casting! elite", "casts"),
+      CARD_20504_NOTE = phrase(sel(ab(LEAP_STRIKE).sel) == "casting! elite", "Its leap takes elites and bosses too"),
+      CARD_402911 = pct(ab(RAGING_BLOW).power) .. "% while Enraged; casts cut " .. sec(trig(402911).b) .. " s",
+      CARD_1323967 = n(gore.charges) .. " hits +" .. pct(gore.mods[1].value) .. "% and "
+        .. ("%.1f"):format(trig(1323967, 3).a / 100) .. "% heal each",
+      CARD_1323967_NOTE = "After Bloodthirst or Death Wish",
+      CARD_18499 = "2x Rage from hits for " .. sec(bf(1459).duration) .. " s at " .. n(ab(1042).minTargets) .. " foes",
+      CARD_6572 = "+" .. pct(stance(C_REVENGE, D.M_BLOCK)) .. "% block; " .. pct(rv.power) .. "% to " .. n(rv.cap + 1)
+        .. " on block/dodge",
+      CARD_6572_NOTE = "Defensive Stance; Thunder Clap " .. pct(tc.power) .. "%",
+      CARD_23925 = "200% plus " .. n(flat) .. " damage, " .. n(ss.cost) .. " Rage",
+      CARD_11581 = "+" .. pct(mod(11581)) .. "% Thunder Clap damage",
+      CARD_12809 = pct(cb.power) .. "% hit and " .. sec(cb.stunTicks) .. " s stun, elites first",
+      CARD_2565 = n(bf(BLOCK_BUFF).charges) .. " sure block every " .. sec(sb.cd) .. " s, " .. n(sb.cost) .. " Rage",
+      CARD_355 = sec(tt.lockTicks) .. " s lockout on a " .. phrase(sel(tt.sel) == "casting", "cast") .. " within "
+        .. n(tt.range) .. ", " .. sec(tt.cd) .. " s",
+      CARD_12797 = "+" .. pct(mod(12797)) .. "% Revenge damage",
+      CARD_12298 = "+" .. pct(mod(12298)) .. "% block, +" .. n(trig(12298).b) .. " Rage per block",
+      CARD_16538 = "+" .. pct(mod(16538)) .. "% damage dealt",
+      CARD_12287 = "-" .. sec(tc.cd - faster(tc.cd, mod(12287))) .. " s Thunder Clap cooldown",
+      CARD_7386 = "-" .. pct(st(SUNDER).armorDown) .. "% Armor per strike, " .. n(st(SUNDER).stackCap) .. " stacks",
+      CARD_1672 = sec(bash.lockTicks) .. " s lockout or a " .. pct(ab(BASH_HIT).power) .. "% bash; " .. sec(bash.cd)
+        .. " s",
+      CARD_1310317 = charge(cv, 1310317),
+      CARD_1310317_NOTE = "Only while under " .. n(cv.below) .. " Rage",
+      CARD_12975 = pct(trig(12975).a) .. "% heal, Thunder Clap under " .. pct(ls.hpBelow) .. "%",
+    }
+    local keys = T.localeKeys()
+    local wrong, covered = {}, {}
+    for _, k in ipairs(T.sortedKeysAny(faces)) do
+      local key = (k:match("^CARD_%d+$") and k .. "_FACE") or k
+      covered[key] = true
+      if not keys[key] or keys[key].text ~= faces[k] then wrong[#wrong + 1] = key .. " = " .. ("%q"):format(faces[k]) end
+    end
+    check(#wrong == 0, "faces off the data:\n" .. table.concat(wrong, "\n"))
+    -- Every face and note of the class's cards and nodes is built here.
+    local shared, missing = {}, {}
+    for _, x in ipairs(ns.Content.shared.cards) do shared[x.id] = true end
+    local function need(key) if keys[key] and not covered[key] then missing[#missing + 1] = key end end
+    for _, x in ipairs(c.cards) do
+      if not shared[x.id] and x.kit ~= 1 then
+        need("CARD_" .. x.id .. "_FACE")
+        need("CARD_" .. x.id .. "_NOTE")
+      end
+    end
+    need("CARD_78_FACE")
+    for _, x in ipairs(c.tree) do need("NODE_WARRIOR_" .. x.id .. "_FACE") end
+    eq(table.concat(missing, ", "), "", "faces not built from the data")
+  end },
 
   { "every face and note of a Warrior card or node fits one draft line of 36", function()
     local keys, L = T.localeKeys()
@@ -1584,8 +1848,8 @@ local tests = {
   end },
 
   -- The skip gate on the class's rates: each family picker and the greedy
-  -- one win 50-71% of runs over long windows, so the thresholds sit about
-  -- two standard deviations under them.
+  -- one win 54-58% of runs over long windows (180 seeds), so the
+  -- thresholds sit about two standard deviations under them.
   { "an always-Skip run loses; the greedy and every family picker win their share", function()
     for i = 1, 8 do
       local seed = 1000 + 7919 * i

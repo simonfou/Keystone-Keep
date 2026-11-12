@@ -22,17 +22,27 @@ way in.
   Intercept leap), which take the warrior to a target out of reach. The
   design's melee reach of 16 is pinned on each strike that has it. A
   test holds both. Cleave hits an enemy within 12 of a target in reach,
-  so its hits land within 28; Revenge's splash, within 16 of an attacker
-  at the ring, lands up to about 32 from the tower.
-- Beyond 28 the Warrior acts only on casters and on elites and bosses:
-  - Heroic Throw takes a caster, one mid-cast first, and nothing else.
+  so its hits land within 28; Revenge's splash, within 14 of an attacker
+  in contact (14 from the tower at most: its radius 8 and a roster
+  body's 6), lands within 28 too. Songflower, the neutral card of +10%
+  range and area radius a pick, moves every one of these bounds out with
+  it.
+- Beyond 28 the Warrior strikes only an enemy that shows why on the
+  board: a caster mid-cast (its cast bar), an elite or a boss (its
+  frame). It never strikes an enemy walking in without a cast under way.
+  - Heroic Throw and Taunt take a caster mid-cast, and nothing else.
   - Spearing Strike, Charge, Vanguard Charge and the Improved Intercept
-    leap take a caster first (one mid-cast first; a leap only one that
-    its stun holds, so no boss and no stunned enemy), else an elite or a
-    boss.
-  - Intercept stops casts. Bladestorm's pulse is an area within 60.
-  - A test counts every tower hit beyond 28 over two runs: none lands
-    on a plain enemy, and they are under 8% of the attacks.
+    leap take a caster mid-cast first (a leap only one that its stun
+    holds, so no boss and no stunned enemy), else an elite or a boss.
+  - Intercept stops casts.
+  - Three areas reach past 28 onto any enemy: Piercing Howl's slow (30
+    around the tower), and from tree nodes Bladestorm's pulse (60, with
+    Unending Storm's Rend) and Mocking Banner's taunt (30 around the
+    banner). Each shows as its own flash.
+  - A test plays two runs per family and watches every application of a
+    tower ability beyond 28, power 0 included: Intercept and Piercing
+    Howl aside, each one is on a caster mid-cast, an elite or a boss,
+    and the attacks beyond 28 are under 8% of all.
 - Melee and ranged hits: Heroic Throw and Spearing Strike hit at range,
   so the cards that answer melee hits or swings (Overpower, Sudden
   Death, Weaponmaster Sword, Sunder Armor, Unbridled Wrath, Gore
@@ -47,10 +57,9 @@ way in.
 - Intercept is the interrupt: a 50% leap at a caster within 60, 3 s stun,
   every 15 s, +10 Rage. Its range covers the approach casts, which start
   50 to 58 from the tower; a test stops a cast at 58. Improved Intercept
-  brings it to 10 s and adds a leap of its own at a caster on its way in
-  that its stun holds, one mid-cast first, else at an elite or a boss
-  (50%, 3 s stun, every 10 s, +10 Rage), so the leap never spends
-  Intercept's cooldown.
+  brings it to 10 s and adds a leap of its own at a caster mid-cast that
+  its stun holds, else at an elite or a boss (50%, 3 s stun, every 10 s,
+  +10 Rage), so the leap never spends Intercept's cooldown.
 - Mocking Banner is the placeable, opened by the root node 16: a banner
   with 20% of the tower's health and all of its Armor that taunts the
   enemies within 30 for 10 s. It stands 10 s, every 60 s.
@@ -80,7 +89,7 @@ way in.
   | --- | --- | --- | --- |
   | Battle | Rend | Rend (and its bleed), Overpower, Charge (and Vanguard Charge) | +5% crit, 5 Rage off Overpower and Execute |
   | Berserker | Whirlwind | Whirlwind, Bloodthirst, Intercept | +5% crit, 10% more damage taken |
-  | Defensive | Revenge | Revenge, Shield Slam, Shield Bash | +10% block, 10% less damage taken |
+  | Defensive | Revenge | Revenge, Shield Slam, Shield Bash | 5% less damage taken |
 
 - Statuses that can stand together on one enemy: Rend, Mortal Strike's
   wound, Deep Wounds and Sunder Armor, four of the six entries.
@@ -113,40 +122,42 @@ of each, and the feel gates hold each one to the melee role.
   - Protection: Thunder Clap, on the Revenge card: 50% within 20,
     attacks 20% slower for 10 s, every 6 s, 15 Rage. Revenge's Rank cards
     raise Thunder Clap with Revenge (+35% each): the family picker takes
-    them early, and Thunder Clap is 47% of Protection's damage.
+    them early, and Thunder Clap is 49% of Protection's damage.
 - Arms: Rend (105% over 21 s on the nearest enemy in reach without it),
   Mortal Strike (250% on an elite or boss in reach first; bleeds on its
   target deal 30% more for 10 s), Overpower (150%, +25% crit chance;
-  opened by 15% of melee hits on a Rended enemy and by every dodge),
+  opened by 15% of melee hits on a Rended enemy and by every dodge; in
+  a Fury or Protection run, which has no Rend, by the dodges alone),
   Execute (250% on an enemy at 20% health or less), Spearing Strike
-  (100% at range 60, a caster first, one mid-cast first, else an elite
-  or a boss; x3 on elites), Charge (+15 Rage and a 1 s stun, 20 or more
-  out, only under 20 Rage: a caster on its way in that the stun holds,
-  one mid-cast first, else an elite or a boss);
+  (100% at range 60 at a caster mid-cast, else an elite or a boss; x3 on
+  elites), Charge (+15 Rage and a 1 s stun, 20 or more out, only under
+  20 Rage: a caster mid-cast that the stun holds, else an elite or a
+  boss);
   talents Sweeping Strikes (one more enemy per sweep, two picks),
   Bloodthrill (+5% chance to open Overpower, three picks), Deep Wounds
   (60% of each crit bleeds over 12 s), Impale (+20% crit damage), Anger
   Management.
 - Fury: Whirlwind, Bloodthirst (150%), Death Wish (+20% damage for 30 s,
   once a wave), Heroic Throw (150% at range 16 to 60, every 6 s, at a
-  caster only, one mid-cast first), Cleave (each swing also strikes the
-  nearest other enemy within 12 of its target for 100%), Piercing Howl (50% slow within 30 for 6 s); talents Dual Wield
-  (a 50% off-hand swing and an off-hand hit on each Whirlwind target),
-  Enrage (30% of hits taken: +15% damage for 12 s), Flurry, Cruelty,
-  Unbridled Wrath, Raging Blows (5 Rage off Whirlwind), Improved
-  Intercept (its leap takes elites and bosses as well as casters).
+  caster mid-cast only), Cleave (each swing also strikes the nearest
+  other enemy within 12 of its target for 100%), Piercing Howl (50% slow
+  within 30 for 6 s); talents Dual Wield (a 50% off-hand swing and an
+  off-hand hit on each Whirlwind target), Enrage (30% of hits taken:
+  +15% damage for 12 s), Flurry, Cruelty, Unbridled Wrath, Raging Blows
+  (5 Rage off Whirlwind; it needs Whirlwind, so only a Fury run is
+  offered it), Improved Intercept (its leap takes elites and bosses as
+  well as casters).
 - Protection: Revenge (+15% block; 120% to the attacker and the two
-  enemies nearest it within 16, on each block and dodge, at most once
-  per 2 s each), Shield Slam (200% plus half the base Armor, an elite or
-  boss in reach first), Concussion Blow (150% and a 5 s stun, elites
-  first), Shield Block (the next hit a sure block, every 5 s, once an
-  enemy is within 20), Taunt (every 8 s, the nearest caster within 60,
-  one mid-cast first: its cast stops and it casts nothing for 3 s; no
-  damage); talents Thunder Clap (+30% Thunder Clap damage, two picks),
-  Improved Thunder Clap (2 s off its cooldown), Improved Revenge, Shield
-  Specialization, Bastion, Sunder Armor (each melee hit: 10% of the
-  target's Armor ignored, five stacks, 30 s). Both Thunder Clap talents
-  need Revenge.
+  enemies nearest it within 14, on each block and dodge, at most once
+  per 2 s each), Shield Slam (200% plus a flat 30, an elite or boss in
+  reach first), Concussion Blow (150% and a 5 s stun, elites first),
+  Shield Block (the next hit a sure block, every 5 s, once an enemy is
+  within 20), Taunt (every 8 s, the nearest caster mid-cast within 60:
+  its cast stops and it casts nothing for 3 s; no damage); talents
+  Thunder Clap (+30% Thunder Clap damage, two picks), Improved Thunder
+  Clap (2 s off its cooldown), Improved Revenge, Shield Specialization,
+  Bastion, Sunder Armor (each melee hit: 10% of the target's Armor
+  ignored, five stacks, 30 s). Both Thunder Clap talents need Revenge.
 - A block lands half the hit (the shared rule).
 - Bosses take a quarter of each ultimate's area and counter-strikes,
   Recklessness gives them +25% crit chance instead of certain crits, and
@@ -191,9 +202,9 @@ of each, and the feel gates hold each one to the melee role.
   - Vanguard Charge: Charge for Protection builds, with its own id and
     Charge's icon and targets; each excludes the other.
   - Last Stand: once a wave, under 25% health, a 30% heal and a Thunder
-    Clap at Thunder Clap's rank (Revenge's). Its Thunder Clap needs an enemy within
-    20, so it waits for one. Winning runs seldom fall under 25%, so it is
-    an emergency button that most runs never press.
+    Clap at Thunder Clap's rank (Revenge's). Its Thunder Clap needs an
+    enemy within 20, so it waits for one. Winning runs seldom fall under
+    25%, so it is an emergency button that most runs never press.
 
 ## Simplifications
 
@@ -212,8 +223,8 @@ of each, and the feel gates hold each one to the melee role.
   cooldown, rather than on every enemy as soon as it can.
 - Rage halves at each wave start rather than at the previous wave's end:
   the same Rage carries into the next wave.
-- Shield Slam's half of the base Armor is a constant 30 (42% of the
-  unit), folded into its power so it ranks with the rest.
+- Shield Slam's Armor part is a flat 30 (42% of the unit), folded into
+  its power so it ranks with the rest.
 - The Bladestorm pulse is not a melee hit: the cards that answer melee
   hits (Sudden Death, Overpower, Flurry, Weaponmaster Sword) do not hear
   it.
@@ -248,13 +259,14 @@ Each one is measured (see Balance); the design's number comes first.
   the ring. On 40 seeds (i = 401-440): a sweep of 1 enemy on 5 charges
   every 10 s won no run (the runs end on wave 7.4); a sweep of 4 won 5%.
   On 120 seeds (i = 701-820), Arms wins 53% with 9 charges, 33% with a
-  cap of 6, 37% at 20 Rage, 18% every 12 s, and 75% with 10 charges on
-  60 of them (i = 701-760).
+  cap of 6, 37% at 20 Rage, 18% every 12 s; on 60 of them
+  (i = 701-760), 63% with 9 charges and 82% with 10.
 - Thunder Clap: a Protection spell card with Rank cards of its own; here
   the Revenge starter carries it at 50%, it ranks with Revenge, and its
   card is a talent of +30% Thunder Clap damage. Without it a Protection
-  run won only when the draft offered Thunder Clap; at 60% Protection
-  wins 77% (i = 701-760).
+  run won only when the draft offered Thunder Clap. At 60% Protection
+  wins 57% on i = 701-760, against 60% at 50%: its power is not what
+  sets Protection's rate.
 - Whirlwind strikes up to 8 enemies every 8 s, here up to 24 every 3 s.
   A pack of the roster's swarm fills the ring by the dozen. Fury on 40
   seeds (i = 401-440): up to 8 every 8 s won no run (the runs end on
@@ -262,6 +274,13 @@ Each one is measured (see Balance); the design's number comes first.
   every 4 s 25%.
 - The stances are drafted in the design, one held at a time; here each
   comes with its family's starter and stays for the run.
+- Defensive Stance gives +10% block and 10% less damage taken in the
+  design, here 5% less damage taken alone (Revenge keeps its own +15%
+  block). Held from the first tick with the starter, the design's
+  numbers put Protection at 76% (i = 1321-1440, 120 seeds), over the
+  band's 70%; +5% block and 5% less taken gave 57% over 360 seeds, 5%
+  less taken alone 56% (i = 1321-1500, 180 seeds). Taunt every 10 s
+  instead of 8, or its lockout at 2 s, left it at 63-66%.
 - Cleave costs 10 Rage, here none: it is the same swing on a second
   target.
 - Bloodthrill +10% per pick, here +5%: with three picks and Rend always
@@ -278,73 +297,79 @@ Each one is measured (see Balance); the design's number comes first.
   tower does not heal between waves (only a Skip restores 3% of its
   health, the shared rule), so its health is the budget of the whole
   run, and the runs are decided at the end boss on wave 20. On 60 seeds
-  (i = 701-760), Arms wins 37% at 1900 health and 65% at 2000, Fury 17%
-  and 37%, Protection 45% and 55%.
+  (i = 701-760), Arms wins 40% at 2000 health and 63% at 2100, Fury 45%
+  and 53%, Protection 38% and 60%.
 
 ## Balance
 
 No tree nodes, keystone 1, with the class's probe of `tools/balance.lua`
-and `tools/feel.lua` on 60 seeds (i = 701-760), the wins also on the
-next 60 (i = 761-820), and `tools/bossalone.lua` (5 seeds):
+and `tools/feel.lua` on 60 seeds (i = 1501-1560), the wins also on 180
+more (i = 1321-1500), and `tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 701-760 | Wins, i = 761-820 | Mean wave | Alive mean / p95 / max | Damage taken a run |
+| Picker | Wins, i = 1501-1560 | Wins, i = 1321-1500 | Mean wave | Alive mean / p95 / max | Damage taken a run |
 | --- | --- | --- | --- | --- | --- |
-| greedy | 62% | 40% | 19.9 | 23.1 / 55 / 115 | 1918 |
-| arms | 63% | 43% | 19.9 | 23.4 / 56 / 116 | 1984 |
-| fury | 57% | 52% | 19.9 | 22.6 / 53 / 103 | 2029 |
-| protection | 67% | 75% | 20.0 | 23.8 / 57 / 109 | 1995 |
-| always Skip | 1 of 60 | 0 of 60 | 20.0 | 21.4 / 56 / 104 | 3073 |
+| greedy | 63% | 58% | 19.9 | 23.7 / 57 / 115 | 1953 |
+| arms | 47% | 54% | 19.9 | 24.1 / 58 / 115 | 2030 |
+| fury | 57% | 54% | 20.0 | 22.6 / 54 / 101 | 2005 |
+| protection | 55% | 56% | 20.0 | 24.3 / 58 / 110 | 2048 |
+| always Skip | 1 of 60 | 0 of 180 | 20.0 | 22.3 / 58 / 111 | 3070 |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
-- Runs are lost on the end boss: of the families' 68 losses on
-  i = 701-760, 57 come on wave 20.
+- Runs are lost on the end boss: of the families' 85 losses on
+  i = 1501-1560, 74 come on wave 20 and the other 11 on wave 19.
 - Always-Skip holds the ring as well as any build on its starter alone
-  (the sweep is 74% of its damage) and reaches the end boss in every
-  run, where the tower's health runs out: it takes 3073 a run against
-  the 2100 the tower has and the 19 Skips' 3% heals (about 1200), where
-  a drafting run takes about 2000. So drafting decides little before the
-  boss, and each lever that ends a Skip run earlier ends the drafting
-  runs with it.
+  (the sweep is most of its damage) and reaches the end boss in every
+  run, where the tower's health runs out: it takes about 3070 a run
+  against the 2100 the tower has and the 19 Skips' 3% heals (about
+  1200), where a drafting run takes about 2000. So drafting decides
+  little before the boss, and each lever that ends a Skip run earlier
+  ends the drafting runs with it.
 - The generic Skip and greedy gate does not run (`noSkipGate`): the
   greedy picker wins about half its runs, under the gate's 16 of 24.
   The class's own test holds instead that always-Skip loses the first 8
   seeds, the greedy picker wins at least 8 of 24 and each family at
   least 3 of 12.
-- Beyond 28: the share of a run's attacks (tower shots and areas) that
-  land beyond 28, with what they hit. None is a plain enemy.
+- Beyond 28: the attacks (tower shots and areas) a run that land beyond
+  28, and their share of all the attacks fired. Each is at a caster
+  mid-cast, an elite or a boss, or is Intercept stopping a cast.
 
-  | Picker | Share | What lands beyond 28, a run |
-  | --- | --- | --- |
-  | greedy | 4.0% | Intercept 14 casts stopped; Spearing Strike 10, Charge 9, the leap 2 (casters first, then elites and bosses) |
-  | arms | 3.7% | Intercept 14; Spearing Strike 9, Charge 7 |
-  | fury | 5.7% | Intercept 18; Heroic Throw 16, every one a caster (2 of them elites or bosses); the leap 10 |
-  | protection | 2.7% | Intercept 13; Taunt 10 casters |
-  | always Skip | 1.6% | Intercept 13 |
+  | Picker | A run | Share | What lands beyond 28, a run |
+  | --- | --- | --- | --- |
+  | greedy | 31 | 3.5% | Intercept 13 casts stopped; Spearing Strike 8, Charge 8, the leap 1 |
+  | arms | 30 | 3.5% | Intercept 14; Spearing Strike 8, Charge 6, the leap 1 |
+  | fury | 40 | 5.1% | Intercept 18; Heroic Throw 12, the leap 10 |
+  | protection | 25 | 2.9% | Intercept 13; Taunt 12 |
+  | always Skip | 12 | 1.6% | Intercept 12 |
 
-- Casts a run, in the runs that own the card: Spearing Strike 28 (Arms,
-  39 runs of 60), Charge 12 (Arms, 38 runs), Heroic Throw 27 (Fury, 43
-  runs), the Improved Intercept leap 17 (Fury, 44 runs), Intercept 19 to
-  25 in every run. Vanguard Charge and Last Stand come from tree nodes
-  (13 and 14), which these runs leave out; the class's tests fire both.
-- Where the damage lands: Arms puts 97.9% of its damage on ordinary
-  enemies within 28 (the sweep 65.7%, Heroic Strike 20.4%, Spearing
-  Strike 3.8%, Mortal Strike 3.0%, Overpower 2.9%); Fury 95.6%
-  (Whirlwind 56.8%, Heroic Strike 22.2%, the off-hand 6.2%, Cleave 5.5%,
-  Bloodthirst 3.1%, Heroic Throw 2.5%); Protection 98.9% (Thunder Clap
-  46.8%, Revenge 24.5%, Heroic Strike 21.8%, Shield Slam 3.2%).
-- Feel, the same seeds: deaths within 28 are 99.6% (Arms), 98.8% (Fury),
+  Piercing Howl's slow also takes enemies walking in between 28 and 30
+  (33 with Songflower picks): 16 slows a Fury run.
+- Casts a run, in the runs that own the card: Spearing Strike 22 (Arms,
+  37 runs of 60), Charge 9 (Arms, 42 runs), Heroic Throw 18 (Fury, 43
+  runs), the Improved Intercept leap 15 (Fury, 42 runs), Taunt 20
+  (Protection, 54 runs), Intercept 18 to 25 in every run. Vanguard
+  Charge and Last Stand come from tree nodes (13 and 14), which these
+  runs leave out; the class's tests fire both.
+- Where the damage lands (`tools/feel.lua`, 60 seeds from i = 1): Arms
+  puts 97.7% of its damage on ordinary enemies within 28 (the sweep
+  66.8%, Heroic Strike 20.3%, Spearing Strike 3.6%, Overpower 2.8%,
+  Mortal Strike 2.3%); Fury 95.7% (Whirlwind 56.6%, Heroic Strike 23.3%,
+  Cleave 6.1%, Dual Wield 5.8%, Bloodthirst 3.1%); Protection 98.9%
+  (Thunder Clap 49.2%, Heroic Strike 22.2%, Revenge 21.9%, Shield Slam
+  2.4%).
+- Feel, i = 1501-1560: deaths within 28 are 99.6% (Arms), 98.9% (Fury),
   99.9% (Protection), and ticks with three enemies or more within 28
-  47.4%, 50.6%, 56.8%. The feel gates hold every family to the melee
+  48.7%, 49.4%, 57.7%. The feel gates hold every family to the melee
   role, with an alive mean limit of 18, not 25: each family clears the
-  ring every 3 to 9 s, so the board holds 22 to 24 enemies on average
-  (23.4, 22.6, 23.8 here), under the default limit.
+  ring every 3 to 9 s, so the board holds 22 to 25 enemies on average
+  (24.1, 22.6, 24.3 here), under the default limit.
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
 - Boss alone, against the real tower: Ramstein, Arms margin 4.25, Fury
-  3.41, Protection 3.74; Aku'mai, Arms 3.13, Fury 4.18, Protection 3.20.
-  Every margin is above the band's 2.6, and the boss-alone run is not
-  tuned: the margin reads the tower's 2100 health against the end
-  boss's damage, and that health is sized for the swarm that reaches the
-  tower over 20 waves, so against an end boss alone it holds several
-  times what the boss deals before it dies.
+  3.35, Protection 2.92; Aku'mai, Arms 3.13, Fury 4.18, Protection 3.44.
+  Every margin is above the band's 2.6. Protection's time to kill is
+  outside the 1.5x spread on both (x1.65 and x1.73 the reference). The
+  boss-alone run is not tuned: the margin reads the tower's 2100 health
+  against the end boss's damage, and that health is sized for the swarm
+  that reaches the tower over 20 waves, so against an end boss alone it
+  holds several times what the boss deals before it dies.

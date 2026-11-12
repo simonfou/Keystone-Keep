@@ -34,14 +34,12 @@ local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 -- A caster mid-cast, and one that a stun would stop.
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 local CASTING_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING, hold = 1 }
--- An enemy with a cast, and one that a stun would take on.
-local CASTER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }
-local CASTER_FREE = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER, hold = 1 }
--- What the Warrior acts on beyond its reach: a caster, one mid-cast
--- first, else an elite or a boss; never a plain enemy walking in. The
--- leaps take only a caster that a stun holds.
-local FAR = { CASTING, CASTER, ELITE_FIRST }
-local FAR_LEAP = { CASTING_FREE, CASTER_FREE, ELITE_FIRST }
+-- What the Warrior acts on beyond its reach, each with its frame on the
+-- board: a caster mid-cast (its cast bar), else an elite or a boss;
+-- never an enemy walking in without a cast under way. The leaps take
+-- only a caster that a stun holds.
+local FAR = { CASTING, ELITE_FIRST }
+local FAR_LEAP = { CASTING_FREE, ELITE_FIRST }
 
 -- Abilities: the kit and the ultimates' parts.
 local HEROIC, INTERCEPT, BANNER, BANNER_TAUNT = 1001, 1003, 1004, 1005
@@ -87,8 +85,8 @@ local BATTLE = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_COST, tag = BATT
   battleHaste }
 local BERSERKER = { { stat = D.M_CRIT, value = 500 }, { stat = D.M_TAKEN, value = 1000 }, berserkDamage, berserkHaste }
 -- Revenge's own +15% block first, then Defensive Stance.
-local DEFENSIVE = { { stat = D.M_BLOCK, value = 1500 }, { stat = D.M_BLOCK, value = 1000 },
-  { stat = D.M_TAKEN, value = -1000 }, defenseDamage, defenseHaste }
+local DEFENSIVE = { { stat = D.M_BLOCK, value = 1500 }, { stat = D.M_TAKEN, value = -500 }, defenseDamage,
+  defenseHaste }
 
 Content.warrior = {
   rules = Shared.rules,
@@ -159,12 +157,11 @@ Content.warrior = {
       power = 25000, lane = 1, prio = 4, ctr = RAGE, cost = 15, spendAll = 1, perPoint = 300,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
     -- Spearing Strike, as Heroic Throw, hits at range: not a melee hit.
-    -- A caster (one mid-cast first), else an elite or a boss.
+    -- A caster mid-cast, else an elite or a boss.
     { id = SPEARING, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, tags = 0, power = 10000,
       eliteBp = 20000, lane = 1, ctr = RAGE, cost = 10, sel = FAR },
-    -- Charge only while Rage is under 20: a leap at a caster on its way
-    -- in that a stun holds (one mid-cast first), else at an elite or a
-    -- boss.
+    -- Charge only while Rage is under 20: a leap at a caster mid-cast
+    -- that a stun holds, else at an elite or a boss.
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20, sel = FAR_LEAP },
     -- Sweeping Strikes: off the lane, every 9 s once two enemies stand
@@ -198,10 +195,10 @@ Content.warrior = {
     -- Once per wave: each wave start makes it ready.
     { id = DEATH_WISH, act = D.ACT_BUFF, cd = 100000, school = D.PHYSICAL, buff = DW_BUFF, lane = 1, ctr = RAGE,
       cost = 10 },
-    -- Heroic Throw: a caster out of reach, one mid-cast first; never an
-    -- enemy without a cast. Off the lane, as the other answers to casters.
+    -- Heroic Throw: a caster mid-cast out of reach, and nothing else.
+    -- Off the lane, as the other answers to casters.
     { id = HEROIC_THROW, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 16, school = D.PHYSICAL,
-      tags = 0, power = 15000, sel = { CASTING, CASTER } },
+      tags = 0, power = 15000, sel = { CASTING } },
     -- Dual Wield: an off-hand swing timer of its own, and an off-hand hit
     -- on each enemy a Whirlwind hits.
     { id = OFFHAND, act = D.ACT_STRIKE, cd = 26, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
@@ -209,8 +206,8 @@ Content.warrior = {
     { id = OFFHAND_WW, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 5000, rankOf = WHIRLWIND, sel = { NEAREST } },
     -- Improved Intercept's leap: a row of its own, so Intercept keeps its
-    -- cooldown for casts. It takes a caster on its way in that a stun
-    -- holds (one mid-cast first), else an elite or a boss.
+    -- cooldown for casts. It takes a caster mid-cast that a stun holds,
+    -- else an elite or a boss.
     { id = LEAP_STRIKE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE, power = 5000, stunTicks = 60, sel = FAR_LEAP },
     { id = RAGING_BLOW, act = D.ACT_STRIKE, cd = 160, range = 16, school = D.PHYSICAL, tags = MELEE,
@@ -229,12 +226,14 @@ Content.warrior = {
       crowdRadius = 20, minTargets = 3 },
 
     -- Protection. Revenge hits the attacker and the two enemies nearest it
-    -- within 16.
+    -- within 14: an attacker stands in contact, within 14 of the tower
+    -- (its radius 8 and a roster body's 6 at most), so the splash lands
+    -- within 28.
     { id = REVENGE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
-      tags = MELEE + REVENGE_T + DEFENSE_T, power = 12000, splash = 16, splashBp = 10000, cap = 2, ctr = RAGE,
+      tags = MELEE + REVENGE_T + DEFENSE_T, power = 12000, splash = 14, splashBp = 10000, cap = 2, ctr = RAGE,
       cost = 5, sel = { NEAREST } },
-    -- 200% and half the base Armor (60 / 2 = 30, 42% of the unit) as one
-    -- power, so the flat part ranks up with the rest. An elite or a boss
+    -- 200% and a flat 30 (42% of the unit) as one power, so the flat part
+    -- ranks up with the rest. An elite or a boss
     -- in reach first; early in the lane, so the area spenders never
     -- starve it.
     { id = SHIELD_SLAM, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + DEFENSE_T,
@@ -244,10 +243,10 @@ Content.warrior = {
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
-    -- Taunt: the nearest caster within 60 (one mid-cast first) has its
-    -- cast stopped and casts nothing for 3 s; it deals no damage.
+    -- Taunt: the nearest caster mid-cast within 60 has its cast stopped
+    -- and casts nothing for 3 s; it deals no damage.
     { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, lockTicks = 60,
-      sel = { CASTING, CASTER } },
+      sel = { CASTING } },
     { id = CHARGE_V, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20, sel = FAR_LEAP },
     -- Shield Block waits for an enemy within 20.
@@ -393,7 +392,8 @@ Content.warrior = {
     { id = 12322, kind = T, family = FURY, icon = 136097, maxPicks = 3,
       triggers = { { on = D.ON_HIT, tag = MELEE, noEcho = 1, chance = 2000, effect = D.EFF_COUNTER, a = RAGE,
         b = 3 } } },
-    { id = 1310315, kind = T, family = FURY, rarity = UNCOMMON, icon = 132369,
+    -- Raging Blows lowers Whirlwind's cost alone, so it needs Whirlwind.
+    { id = 1310315, kind = T, family = FURY, rarity = UNCOMMON, icon = 132369, needsCard = C_WHIRLWIND,
       mods = { { stat = D.M_COST, tag = SWEEP, value = -5 } } },
     { id = 20504, kind = T, family = FURY, rarity = UNCOMMON, icon = 132307, abilities = { LEAP_STRIKE },
       mods = { { stat = D.M_HASTE, tag = LEAP, value = 5000 } },

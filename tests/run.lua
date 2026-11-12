@@ -35,7 +35,7 @@ local SHAMAN_CONTENT_HASH = 3776883002060309
 -- Every class's content hash, by class key. Update a class's only with a
 -- deliberate change to that class's or the shared content.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 4101431068762446,
+  WARRIOR = 2508014302884808,
   PALADIN = 1320407970198543,
   HUNTER = 898768397476575,
   ROGUE = 194051840844441,

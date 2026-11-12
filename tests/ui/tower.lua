@@ -699,6 +699,7 @@ test("tower: no badge while the model shows the tower's state; a 2D tower or a m
   -- The Warrior's model is its standard, not its stance: the badge stays.
   local War, wc, wns = skinnedTower()
   local ww = newRun("WARRIOR")
+  T.own(ww, 772) -- Rend, with Battle Stance
   settle(War, ww)
   check(wns.Skin.shown(), "the standard shows")
   eq(wns.Skin.state(), nil, "the skin's own display, no state")

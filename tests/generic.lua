@@ -467,6 +467,21 @@ local function register(class, options)
     check(#all == 0, table.concat(all, "; "))
   end)
 
+  test("the tough waves keep every enemy range that the tower's base attack reaches", function()
+    local rows, kit = {}, {}
+    for _, a in ipairs(content.abilities) do rows[a.id] = a end
+    for _, id in ipairs(content.tower.abilities) do kit[id] = true end
+    local base = rows[content.tower.abilities[1]]
+    local reach = base.range or 0
+    local alt = base.orElse and kit[base.orElse] and rows[base.orElse]
+    if alt and (alt.range or 0) > reach then reach = alt.range end
+    local tough = ns.Content.sets[treeSet].enemies
+    for i, e in ipairs(ns.Content.shared.enemies) do
+      local r = e.range or 0
+      eq(tough[i].range or 0, r <= reach and r or 0, ("enemy %d: range %d against a reach of %d"):format(e.kind, r, reach))
+    end
+  end)
+
   test("every card, node and name has its strings, within their limits", function()
     local keys, L = T.localeKeys()
     local file = "Locales/enUS_" .. name .. ".lua"

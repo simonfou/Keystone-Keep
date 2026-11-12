@@ -914,6 +914,7 @@ test("skin: enemies in contact draw under the model, the tower's overlay over it
   local bns, c = skinned(nil, nil, nil, { "UI/Tower.lua" })
   local World = Sim.World
   local w = run("WARRIOR")
+  T.own(w, 772) -- Rend, with Battle Stance
   local ent = w.ent
   local foe = World.spawnEnemy(w, 1, 0)
   check(foe and ent.team[foe] == World.TEAM_ENEMY, "an enemy")
