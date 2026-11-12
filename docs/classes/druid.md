@@ -115,7 +115,7 @@ content departs from the 1.x spells or simplifies them.
   no enemy in reach the cast bar waits. The card's face reads "no
   casts", and Claw's 90% sits on Wrath's note, since Wrath's Rank cards
   raise it; Feral's own Rank cards raise Bite and Swipe, the numbers on
-  its note ("Cat: 750% Bite; Bear at 4: 70% Swipe").
+  its note ("Cat 750% Bite; crowd: Bear 70% Swipe").
   The draft never offers Feral the other families' cards that cast,
   or that raise casts alone: Moonfire, Insect Swarm, Entangling Roots,
   Nature's Grace, Vengeance, Sunfire, Starfall, Force of Nature,
@@ -218,11 +218,19 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 
 ## Card text and ability rows
 
-- Every card face and note fits one line of the draft at the default
-  window: 36 characters at most. A class test holds the limit for every
-  card string, the Rank cards' names and faces, the node names and the
-  kit abilities' names; the face test builds each face's numbers from
-  the data. A node's face is the tree tooltip's text, which wraps.
+- Every card face and note is 36 characters at most, the limit a class
+  test holds for every card string, the Rank cards' names and faces, the
+  node names and the kit abilities' names. The limit aims at one line of
+  the draft at the default window; the client cuts a longer line short,
+  and the card's tooltip shows it in full. A node's face is the tree
+  tooltip's text, which wraps, and keeps its length.
+- The face test builds every card face and note from the data, and fails
+  on a card string it does not build. Where a face has no room, a note
+  carries the rest: Eclipse's Starfire, Rip's target, Pounce's leap and
+  point, Nature's Swiftness's 20 s. The numbers no card string carries
+  (Ferocious Bite's five points, Swipe's 6 within 16, Bear Form's 4 and
+  3 within 16, Typhoon's 20 and Rejuvenation's 16) stand on this page,
+  and a class test reads them here from the data.
 - The ability rows above the tower name an ability after the card that
   lists it (`UI/Labels.lua`). Claw, Ferocious Bite, Swipe, the shift
   back to Cat Form and Cat Form's hold are the Feral card's and read
@@ -230,8 +238,12 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
   abilities, read Bear Form with its icon (`Content.towerAbility`), and
   Feral Charge its own name. Every other Feral spell reads its card's
   name and icon: Rake, Rip, Pounce, Lacerate, Maul, Primal Bite, Shred
-  and Bash; Furor's Swipe reads Furor, and Berserk's bites Berserk. A
-  class test plays a Feral run and holds that no row reads Cat Form.
+  and Bash; Furor's Swipe reads Furor, and Berserk's call and bites
+  Berserk. Moonkin Form's Starfire, Eclipse's Starfire and Typhoon read
+  Moonkin Form, and Tree of Life's summon and bloom read Tree of Life,
+  for the same reason. A class test plays three Feral runs with Berserk
+  called once a boss stands, and holds every row's name and that none
+  reads Cat Form.
 
 ## Balance numbers
 

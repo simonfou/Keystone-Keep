@@ -283,11 +283,11 @@ local I = {
   LIFEBLOOM = LIFEBLOOM, LUNAR_BUFF = LUNAR_BUFF, MAUL = MAUL, MOONFIRE = MOONFIRE, MOONFIRE_DOT = MOONFIRE_DOT,
   NG_BUFF = NG_BUFF, NS_ROOT = NS_ROOT, POUNCE = POUNCE, POUNCE_BLEED = POUNCE_BLEED, PRIMAL_BITE = PRIMAL_BITE,
   P_TREANT = P_TREANT, RAKE = RAKE, RAKE_BLEED = RAKE_BLEED, REJUV_BLOOM = REJUV_BLOOM, REJUV_SEED = REJUV_SEED,
-  RIP_BLEED = RIP_BLEED, ROOTS = ROOTS, ROOTS_DOT = ROOTS_DOT, SF_STUN = SF_STUN, SHRED = SHRED, STAR = STAR,
+  RIP = RIP, RIP_BLEED = RIP_BLEED, ROOTS = ROOTS, ROOTS_DOT = ROOTS_DOT, SF_STUN = SF_STUN, SHRED = SHRED, STAR = STAR,
   STARFALL_BUFF = STARFALL_BUFF, STARFALL_START = STARFALL_START, STARFIRE = STARFIRE, STARFIRE_ECL = STARFIRE_ECL,
   SUNFIRE = SUNFIRE, SUNFIRE_DOT = SUNFIRE_DOT, SWIFTMEND = SWIFTMEND, SWINGS = SWINGS, THORNS_HIT = THORNS_HIT,
   TRANQ_BUFF = TRANQ_BUFF, TRANQ_PULSE = TRANQ_PULSE, TRANQ_ROOT = TRANQ_ROOT, TRANQ_SPROUT = TRANQ_SPROUT,
-  TREE_SUMMON = TREE_SUMMON, TYPHOON = TYPHOON, WILD_GROWTH = WILD_GROWTH, WRATH = WRATH, W_GRASP = W_GRASP,
+  TREANT_HOLD = TREANT_HOLD, TREE_SUMMON = TREE_SUMMON, TYPHOON = TYPHOON, WILD_GROWTH = WILD_GROWTH, WRATH = WRATH, W_GRASP = W_GRASP,
 }
 
 local function find(list, id)
@@ -493,7 +493,8 @@ return {
       eq(cat.icon, 132115, "Cat Form's icon")
       check(cat.maxRank > 1, "Rank cards")
       eq(L.RANK_FACE_FMT:format(L.CARD_768, "IV"), "+1 rank: Feral IV", "its Rank card names Feral")
-      check(L.CARD_768_NOTE:find("^Cat: ") and L.CARD_768_NOTE:find("; Bear at ", 1, true), "a cat alone, a bear in a crowd")
+      check(L.CARD_768_NOTE:find("^Cat ") and L.CARD_768_NOTE:find("; crowd: Bear ", 1, true),
+        "a cat alone, a bear in a crowd")
       for key, v in pairs(keys) do
         if v.file == "Locales/enUS_Druid.lua" and key:match("^CARD_%d+$") then
           check(v.text ~= "Cat Form" and v.text ~= "Bear Form", key .. ": no card is named after a form Feral takes")
@@ -531,28 +532,45 @@ return {
         eq(key and rawget(L, key), name, id .. "'s row")
         eq(file, icon[id], id .. "'s icon")
       end
-      -- A whole Feral run: every row the tower shows has a name, and none
-      -- reads a form's name but Bear Form's shift and hold.
+      -- Whole Feral runs with Berserk, called once a boss stands: every
+      -- row the tower shows reads as above, Berserk's bites read Berserk,
+      -- and no row reads a form's name but Bear Form's shift and hold.
+      local ULT_BERSERK = 9006
       local pick = T.Balance.makePicker("family2", { "balance", "feral", "restoration" })
-      local seed = 1000 + 7919 * 3
-      local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID" })
-      local state = { r = 1 + seed % 2147483646 }
-      local tower = w.ent.id[w.towerSlot]
-      local shown = {}
-      while w.status == "running" and w.tick < T.Balance.LIMIT do
-        if w.draft.open == 1 then Sim.queueInput(w, "pick", pick(w, state)) end
-        Sim.step(w)
-        Sim.drainEvents(w, function(kind, a, b, x, y, v)
-          local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
-          if id and id > 0 and a == tower then
-            local key = lns.Labels.describe(w.spec, "DRUID", id)
-            if key then shown[L[key]] = (shown[L[key]] or 0) + 1 end
+      local shown, byId = {}, {}
+      for _, i in ipairs({ 3, 4, 5 }) do
+        local seed = 1000 + 7919 * i
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID", nodes = bits({ 6 }), ult = 6 })
+        local state = { r = 1 + seed % 2147483646 }
+        local tower = w.ent.id[w.towerSlot]
+        local ult = false
+        while w.status == "running" and w.tick < T.Balance.LIMIT do
+          if w.draft.open == 1 then
+            Sim.queueInput(w, "pick", pick(w, state))
+          elseif not ult and w.cache.bossN > 0 then
+            ult = Sim.queueInput(w, "ult")
           end
-        end)
+          Sim.step(w)
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
+            if id and id > 0 and a == tower then
+              local key = lns.Labels.describe(w.spec, "DRUID", id)
+              if key then
+                shown[L[key]] = (shown[L[key]] or 0) + 1
+                byId[id] = L[key]
+              end
+            end
+          end)
+        end
+        check(ult, seed .. ": Berserk is called")
       end
-      check((shown.Feral or 0) >= 100, "Feral's strikes: " .. tostring(shown.Feral))
+      check((shown.Feral or 0) >= 300, "Feral's strikes: " .. tostring(shown.Feral))
       check((shown["Bear Form"] or 0) > 0, "Bear Form's shift and hold")
       eq(shown["Cat Form"], nil, "no row reads Cat Form")
+      want[ULT_BERSERK] = "Berserk"
+      for id, name in pairs(byId) do eq(name, want[id], id .. "'s row in a run") end
+      eq(byId[BERSERK_BITE], "Berserk", "Berserk's bites in a run")
+      eq(byId[ULT_BERSERK], "Berserk", "Berserk's call in a run")
     end },
 
     { "the base attack per family: Wrath for Balance and Restoration, Claw for Feral, Swipe in Bear Form", function()
@@ -1646,6 +1664,10 @@ return {
       local wrath = ab(I.WRATH).power
       local treant = pet(I.P_TREANT)
       local grasp = ab(I.GRASP_PULSE)
+      local hold = ab(I.TREANT_HOLD).sel[1]
+      -- The class-local tags of the builders and the finishers.
+      local BUILDER, FINISHER = 65536, 131072
+      local function hasTag(as, tag) return math.floor((as.tags or 0) / tag) % 2 == 1 end
       eq(trig(I.C_ECLIPSE).b, 1, "Eclipse: one charge a hit")
       eq(trig(I.C_CAT).b, 1, "Feral: one point a builder")
       eq(trig(I.C_BLOOD_FRENZY).b, 1, "Blood Frenzy: one point")
@@ -1670,7 +1692,9 @@ return {
           .. pct(isDot.weakenBp) .. "% damage dealt",
         CARD_9853 = sec(roots.rootTicks) .. " s root, " .. perSec(rootsDot) .. "%/s " .. sec(rootsDot.duration)
           .. " s, every " .. sec(roots.cd) .. " s",
-        CARD_408248 = "+" .. n(trig(I.C_ECLIPSE).b) .. " charge a Wrath hit: " .. pct(ecl.power) .. "% Starfire",
+        CARD_408248 = "+" .. n(trig(I.C_ECLIPSE).b) .. " charge a Wrath hit, " .. n(find(c.counters, I.ECLIPSE).cap)
+          .. " at most",
+        CARD_408248_NOTE = "A charge: " .. pct(ecl.power) .. "% Starfire in " .. sec(ecl.busy) .. " s",
         CARD_16880 = "+" .. pct(bf(I.NG_BUFF).mods[1].value) .. "% cast speed " .. sec(bf(I.NG_BUFF).duration)
           .. " s on a spell crit",
         CARD_16850 = pct(trig(I.C_IMP_SF).chance) .. "% of Starfires: " .. sec(ab(I.SF_STUN).stunTicks) .. " s stun",
@@ -1683,13 +1707,17 @@ return {
         CARD_439748 = sec(bf(I.STARFALL_BUFF).duration) .. " s of " .. pct(ab(I.STAR).power) .. "% stars, "
           .. n(20 / ab(I.STAR).cd) .. "/s, every " .. sec(ab(I.STARFALL_START).cd) .. " s",
         CARD_768 = "+" .. pct(mod(I.C_CAT)) .. "% melee, +" .. pct(mod(I.C_CAT, 2)) .. "% health, no casts",
-        CARD_768_NOTE = "Cat: " .. pct(bite.power) .. "% Bite; Bear at " .. n(ab(I.ENTER_BEAR).minTargets) .. ": "
-          .. pct(ab(I.SWIPE).power) .. "% Swipe",
+        CARD_768_NOTE = "Cat " .. pct(bite.power) .. "% Bite; "
+          .. (ab(I.ENTER_BEAR).minTargets > 1 and "crowd" or "") .. ": Bear " .. pct(ab(I.SWIPE).power) .. "% Swipe",
         CARD_9904 = pct(ab(I.RAKE).power) .. "%, " .. perSec(rake) .. "%/s bleed " .. sec(rake.duration)
           .. " s, +1 point, " .. sec(ab(I.RAKE).cd) .. " s",
-        CARD_1079 = perSec(rip) .. "%/s bleed " .. sec(rip.duration) .. " s, elite, finisher",
-        CARD_9827 = sec(ab(I.POUNCE).stunTicks) .. " s stun " .. n(ab(I.POUNCE).minRange) .. "+, " .. perSec(pounce)
-          .. "%/s bleed " .. sec(pounce.duration) .. " s, " .. sec(ab(I.POUNCE).cd) .. " s",
+        CARD_1079 = perSec(rip) .. "%/s bleed " .. sec(rip.duration) .. " s, "
+          .. (hasTag(ab(I.RIP), FINISHER) and "finisher" or ""),
+        CARD_1079_NOTE = (ab(I.RIP).sel[1].filter == D.F_ELITE and "On an elite or a boss" or "") .. " in reach",
+        CARD_9827 = sec(ab(I.POUNCE).stunTicks) .. " s stun, " .. perSec(pounce) .. "%/s bleed " .. sec(pounce.duration)
+          .. " s, " .. sec(ab(I.POUNCE).cd) .. " s",
+        CARD_9827_NOTE = "Leaps " .. n(ab(I.POUNCE).minRange) .. " to " .. n(ab(I.POUNCE).range) .. " out"
+          .. (hasTag(ab(I.POUNCE), BUILDER) and ", +" .. n(trig(I.C_CAT).b) .. " point" or ""),
         CARD_1235827 = "+" .. perSec(lac) .. "%/s bleed per Swipe hit, " .. sec(lac.duration) .. " s, x"
           .. n(lac.stackCap),
         CARD_9881 = pct(ab(I.MAUL).power) .. "% every " .. ORD[find(c.counters, I.SWINGS).cap] .. " Swipe",
@@ -1706,6 +1734,8 @@ return {
           .. " s, " .. (ab(I.BASH).sel[1].param == D.MARK_CASTING and "stops a cast" or ""),
         CARD_8983_NOTE = "+" .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks)
           .. " s Pounce stun, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
+        CARD_439745_NOTE = (ab(I.TREANT_HOLD).tauntTicks > 0 and "Treants hold their foes" or "")
+          .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and ", not bosses" or ""),
         CARD_439745 = n(ab(I.TREE_SUMMON).count) .. " treant per " .. sec(ab(I.TREE_SUMMON).cd) .. " s, max "
           .. n(ab(I.TREE_SUMMON).petCap) .. "; " .. pct(ab(I.BLOOM).power) .. "% bloom",
         CARD_467079 = n(ab(I.FON).count) .. " treants every " .. sec(ab(I.FON).cd) .. " s",
@@ -1721,9 +1751,9 @@ return {
         CARD_1309631 = "+" .. pct(mod(I.C_LIVING_SPIRIT, 2)) .. "% treant life, +" .. pct(mod(I.C_LIVING_SPIRIT))
           .. "% treant health",
         CARD_414673 = "+" .. pct(mod(I.C_EARTHMOTHER)) .. "% heal-over-time speed",
-        CARD_17116 = sec(ab(I.NS_ROOT).rootTicks) .. " s root within " .. n(ab(I.NS_ROOT).radius) .. " of a bloom, "
-          .. sec(trig(I.C_NS).icd) .. " s",
-        CARD_408124 = pct(ab(I.LB_BLOOM).power) .. "% within " .. n(ab(I.LB_BLOOM).radius) .. " of tower every "
+        CARD_17116 = sec(ab(I.NS_ROOT).rootTicks) .. " s root within " .. n(ab(I.NS_ROOT).radius) .. " of a bloom",
+        CARD_17116_NOTE = "Once every " .. sec(trig(I.C_NS).icd) .. " s at most",
+        CARD_408124 = pct(ab(I.LB_BLOOM).power) .. "% in " .. n(ab(I.LB_BLOOM).radius) .. " of the tower, every "
           .. sec(ab(I.LB_TICK).cd * find(c.counters, I.LIFEBLOOM).cap) .. " s",
         CARD_417148 = sec(bf(I.EFFLO_BUFF).duration) .. " s of " .. pct(ab(I.EFFLO_PULSE).power * 20 / ab(I.EFFLO_PULSE).cd)
           .. "%/s at a treant, every " .. sec(ab(I.EFFLO_START).cd) .. " s",
@@ -1761,11 +1791,50 @@ return {
         if not keys[key] or keys[key].text ~= faces[k] then wrong[#wrong + 1] = key .. " = " .. ("%q"):format(faces[k]) end
       end
       check(#wrong == 0, "faces off the data:\n" .. table.concat(wrong, "\n"))
+      -- Every face and note of a Druid card is built here.
+      local missing = {}
+      for key, v in pairs(keys) do
+        local id, part = key:match("^CARD_(%d+)_(%u+)$")
+        if v.file == "Locales/enUS_Druid.lua" and (part == "FACE" or part == "NOTE") then
+          if not faces[part == "FACE" and "CARD_" .. id or key] then missing[#missing + 1] = key end
+        end
+      end
+      table.sort(missing)
+      check(#missing == 0, "card strings not built from the data: " .. table.concat(missing, ", "))
+    end },
+
+    -- The numbers the card strings leave out stand in the class's page,
+    -- read from the data, so that a change of one shows on the page.
+    { "docs/classes/druid.md states the numbers the card strings leave out as the data has them", function()
+      local c = ns.Content.sets.DRUID
+      local function ab(id) return find(c.abilities, id) end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      local function sec(t) return t % 20 == 0 and n(t / 20) or ("%.1f"):format(t / 20) end
+      local WORD = { "one", "two", "three", "four", "five" }
+      local f = assert(io.open(T.root .. "/docs/classes/druid.md", "r"))
+      local page = f:read("*a"):gsub("%s+", " ")
+      f:close()
+      local bite, swipe, ty = ab(BITE), ab(SWIPE), ab(TYPHOON)
+      local enter, keep, bloom, seed = ab(ENTER_BEAR), ab(KEEP_BEAR), ab(REJUV_BLOOM), ab(REJUV_SEED)
+      local phrases = {
+        "**Ferocious Bite** (" .. pct(bite.power) .. "% at " .. WORD[bite.cost] .. " points, all spent",
+        "**Swipe** (" .. pct(swipe.power) .. "% to the " .. n(swipe.cap) .. " nearest within " .. n(swipe.radius),
+        "comes on once " .. n(enter.minTargets) .. " enemies stand within " .. n(enter.crowdRadius) .. ", holds while "
+          .. n(keep.minTargets) .. " do",
+        "Moonkin Form's Typhoon (" .. pct(ty.power) .. "% within " .. n(ty.radius) .. ", thrown " .. n(ty.knock)
+          .. " back, every " .. sec(ty.cd) .. " s)",
+        "**Typhoon**: every " .. sec(ty.cd) .. " s, " .. pct(ty.power) .. "% to every enemy within " .. n(ty.radius)
+          .. ", thrown " .. n(ty.knock) .. " back",
+        "with the most enemies within " .. n(seed.radius) .. " every " .. sec(seed.cd) .. " s",
+        "blooms " .. pct(bloom.power) .. "% within " .. n(bloom.radius),
+      }
+      for _, p in ipairs(phrases) do check(page:find(p, 1, true), "druid.md says: " .. p) end
     end },
 
     -- A node's face is the tree tooltip's text, which wraps; every other
     -- string here shows on one line.
-    { "every card string fits one line of the draft at the default window: 36 characters at most", function()
+    { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
       local MAX = 36
       local keys, L = T.localeKeys()
       local spec = Sim.compile(ns.Content.sets.DRUID)
