@@ -78,6 +78,14 @@ local C_MOONKIN, C_ROOTS, C_CAT, C_TREE = 24858, 9853, 768, 439745
 local CAT_EXCLUDES = { C_MOONKIN, C_TREE, 9835, 24977, C_ROOTS, 16880, 16909, 414684, 439748, 467079, 25299,
   1238215, 18562, 408124, 417148 }
 
+-- Bear Form keeps no points: a builder that fires while it is up
+-- (Pounce, Primal Bite, Berserk's bites) has its point spent at once.
+-- These spends end each list of triggers that gives such a point, so they
+-- come after its gains.
+local function bearSpend(id)
+  return { on = D.ON_CAST, ability = id, buff = BEAR_FORM, effect = D.EFF_SPEND, a = COMBO, b = 0 }
+end
+
 local S, T = D.CARD_SPELL, D.CARD_TALENT
 local UNCOMMON, RARE = 2, 3
 local BALANCE, FERAL, RESTORATION = 1, 2, 3
@@ -220,8 +228,9 @@ Content.druid = {
       noBuff = SHIFT_LOCK, noBuff2 = BEAR_FORM, crowdRadius = 16, minTargets = 4, prio = FORM_PRIO },
     { id = KEEP_BEAR, act = D.ACT_BUFF, cd = 10, school = D.PHYSICAL, buff = BEAR_FORM, needBuff = BEAR_FORM,
       noBuff = BEAR_FORM, buffLeft = 10, crowdRadius = 16, minTargets = 3, prio = FORM_PRIO },
-    -- Back to Cat Form as Bear Form ends.
-    { id = CAT_SHIFT, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.PHYSICAL, buff = SHIFT_LOCK },
+    -- Back to Cat Form as Bear Form ends, an empty field included (idle),
+    -- so that its cast triggers run on every return.
+    { id = CAT_SHIFT, act = D.ACT_BUFF, passive = 1, idle = 1, cd = 1, school = D.PHYSICAL, buff = SHIFT_LOCK },
     -- Rake: an enemy in reach without its bleed first.
     { id = RAKE, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER, power = 5000,
       status = RAKE_BLEED, noBuff = BEAR_FORM,
@@ -344,7 +353,8 @@ Content.druid = {
     { id = TRANQ_BUFF, duration = 200, ultimate = 1, tags = TRANQ_T },
   }, Shared.buffs),
   counters = {
-    -- Combo points: kept through kills and waves, dropped by a shift.
+    -- Combo points: Cat Form's, kept through kills and waves; the shift
+    -- into Bear Form drops them.
     { id = COMBO, cap = 5 },
     -- Eclipse charges: all lost 15 s after the last one gained.
     { id = ECLIPSE, cap = 4, decay = 300 },
@@ -397,18 +407,19 @@ Content.druid = {
 
     -- Feral. Its starter, the Feral card, takes Cat Form alone and Bear
     -- Form in a crowd, with Cat Form's icon; the ability rows read each
-    -- strike it lists by its own name. Every builder that fires gives a
-    -- point; the form raises the melee strikes and the bleeds they put,
-    -- doubles the tower's health for the swarm it meets in contact, and
-    -- casts nothing.
+    -- strike it lists by its own name. Every builder that fires in Cat
+    -- Form gives a point; the form raises the melee strikes and the bleeds
+    -- they put, doubles the tower's health for the swarm it meets in
+    -- contact, and casts nothing.
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
-      -- A shift drops the points: Bear Form starts with none, and Cat Form
-      -- comes back with none (Furor's gain comes after, on its own card).
+      -- The points are Cat Form's: the shift into Bear Form drops them, and
+      -- Bear Form builds none (bearSpend), so Cat Form comes back with
+      -- none (Furor's gain comes on its own card).
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_SPEND, a = COMBO, b = 0 },
-        { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_SPEND, a = COMBO, b = 0 } } },
+        bearSpend(POUNCE), bearSpend(PRIMAL_BITE), bearSpend(BERSERK_BITE) } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },
     { id = 1079, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT, abilities = { RIP } },
     { id = 9827, kind = S, family = FERAL, icon = 132142, abilities = { POUNCE } },
@@ -429,13 +440,14 @@ Content.druid = {
     { id = 16958, kind = T, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT,
       triggers = { { on = D.ON_CRIT, tag = BUILDER, icd = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
     -- Furor: a Swipe as Bear Form starts, 2 points as Cat Form comes back
-    -- and as each wave starts.
+    -- and as each wave starts in Cat Form (Bear Form keeps none).
     { id = 17056, kind = T, family = FERAL, rarity = UNCOMMON, icon = 135881, needsCard = C_CAT,
       abilities = { FUROR_SWIPE },
       triggers = {
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_EXTRA, a = FUROR_SWIPE, b = 1, c = 10000 },
         { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
         { on = D.ON_WAVE, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
+        { on = D.ON_WAVE, buff = BEAR_FORM, effect = D.EFF_SPEND, a = COMBO, b = 0 },
       } },
     -- Tree-gated: Shred; Bash, with Brutal Impact (Bash and Pounce stun
     -- 1 s longer, Feral Charge back 4 s sooner).
@@ -493,10 +505,11 @@ Content.druid = {
     -- Eye of the Storm: Hurricane lasts 15 s and slows what it hits.
     { id = 5, branch = BALANCE, cost = 3, icon = 136022, after = { 4 }, abilities = { EYE_SLOW },
       mods = { { stat = D.M_BUFF_DURATION, tag = HURRICANE_T, value = 5000 } } },
-    -- Berserk: the node owns its bites, and builders give a second point.
+    -- Berserk: the node owns its bites, and builders give a second point
+    -- (none in Bear Form).
     { id = 6, branch = FERAL, cost = 1, icon = 236149, ultimate = ULT_BERSERK, abilities = { BERSERK_BITE },
       triggers = { { on = D.ON_CAST, tag = BUILDER, buff = BERSERK_BUFF, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO,
-        b = 1 } } },
+        b = 1 }, bearSpend(POUNCE), bearSpend(PRIMAL_BITE), bearSpend(BERSERK_BITE) } },
     { id = 7, branch = FERAL, cost = 2, icon = 136231, after = { 6 } },
     { id = 8, branch = FERAL, cost = 2, icon = 132114, after = { 7 } },
     -- Shifting Power: each shift makes Primal Bite ready.

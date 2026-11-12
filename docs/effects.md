@@ -104,7 +104,7 @@ What an ability does when it fires (`act`):
 | Area | Every enemy within `radius` of the owner, of the live totem of the `origin` element, (origin Target) of the entity a trigger aimed it at, or (origin Allies) of the allies with the most enemies in it (see Allies), that passes its filter and stands at least `minRange` from that centre (with `minRangeOf`, the radius of that ability as its radius modifiers leave it); past `cap`, the nearest ones (ties: lower id). Waits while nobody in the area passes, that totem is missing or no target was given. |
 | Field | Every live enemy that passes its filter, in spawn order. A filtered Field waits while none passes. |
 | Interrupt | The casting enemy in range whose cast ends first (ties: lower id): cancels the cast, locks the caster out of casting for `lockTicks`, then hits it. Waits while nobody in range casts. |
-| Buff | A keep buff, while any enemy is alive. |
+| Buff | A keep buff, while any enemy is alive; with `idle` 1, also with none (an end ability that must run on an empty field: the Druid's return to Cat Form). |
 | Place | Manual only: the `ward` at the point the player picks (any 32-bit point), pulled back within `range` of the owner. |
 | Summon | `count` pets of spec `pet` at the owner, while any enemy is alive; past `petCap` live pets of that spec, the oldest leave first. With `perUnit` 1, `count` per whole `cost` the firing spends (one at least), at most `petCap` (Hand of Gul'dan). With `refill` 1, its cooldown counts down only while fewer than `petCap` of its pets stand, and it summons only the missing ones (a Hunter's pet, a Felguard). |
 | Drop | The `ward` at the target the selector picks (see Allies), its oldest live wards of that spec leaving past `wardCap`. Never manual. |
@@ -1052,7 +1052,9 @@ still to come, else on the next.
   One rank boost applies at a time: the highest, with its own tag (ties:
   the earlier buff row). A buff with an `endAbility` fires that ability
   when it runs out or, for a shield, breaks; not when its last charge is
-  spent.
+  spent. The end ability fires as any firing does, so with no enemy
+  alive a Buff end ability fires (and runs its cast triggers) only when
+  it is `idle`.
 - `spendOn` (`ON_BLOCK` or `ON_DODGE`, with charges): the buff spends a
   charge each time the tower blocks or dodges, after that event's
   triggers are queued, and ends with its last charge.
@@ -2059,6 +2061,7 @@ checks the combinations the compiler refuses. Units:
 | `rankBp` | bp, 0 to 100,000 | 3500 | power added per rank above 1 |
 | `rankOf`, `fixedRank` | ability id; rank 0 to 4 | 0, 0 | act at that ability's rank, or at a fixed one |
 | `passive`, `manual` | 0 or 1 | 0 | fired only by triggers; fired only by the player |
+| `idle` | 0 or 1 | 0 | a Buff that fires with no enemy alive; only a Buff takes it |
 | `delay` | ticks, 0 to 100,000 | 0 | a new row's first wait (a fuse) |
 | `prio` | 1 to 15 | 8 | the pass a timed row fires in |
 | `range`, `minRange` | units, 0 to 140 | 0 | the target band from the owner; for a Place, how far from the owner the ward may land |

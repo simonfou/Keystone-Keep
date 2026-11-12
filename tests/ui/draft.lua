@@ -246,6 +246,33 @@ test("draft: a card with a look reads by it while the look's card is owned: the 
   end
 end)
 
+test("draft: a look's own tooltip title replaces the card's while the look is on", function()
+  local c, ans, w = draftOpen("druid")
+  local L, spec = ans.L, w.spec
+  local kit, feral = spec.cardIndex[5176], spec.cardIndex[768]
+  local offers = ans.Panels.frames.draft.offers
+  local function title(rank)
+    offer(ans, w, { { kit, rank } })
+    c.hover(offers[1])
+    return c.tooltip.title
+  end
+  -- The kit card with a tooltip title of its own: it shows before Feral,
+  -- never once Feral turns the look on.
+  L.CARD_5176_TIP = "Wrath of the Wild"
+  eq(title(0), "Wrath of the Wild", "the card's own title before the starter")
+  eq(title(2), "Wrath of the Wild II", "on its Rank card")
+  w.card.picks[feral] = 1
+  eq(title(0), L.LOOK_DRUID_5176, "the look's name once Feral is owned")
+  eq(title(3), L.LOOK_DRUID_5176 .. " III", "on its Rank card")
+  -- A look with its own tooltip title shows it.
+  L.LOOK_DRUID_5176_TIP = "Claw of the Cat"
+  eq(title(0), "Claw of the Cat", "the look's own title")
+  eq(title(4), "Claw of the Cat IV", "on its Rank card")
+  w.card.picks[feral] = 0
+  eq(title(0), "Wrath of the Wild", "the card's own again without Feral")
+  L.CARD_5176_TIP, L.LOOK_DRUID_5176_TIP = nil, nil
+end)
+
 test("draft: a card with no look reads as its own card whatever is owned, in every class", function()
   local ans = T.client().start()
   local looks = ans.Content.cardLook

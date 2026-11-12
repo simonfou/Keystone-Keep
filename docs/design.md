@@ -313,7 +313,7 @@ Class rules beyond the table:
 - **Druid**: one form per run. Feral shifts on its own, Cat with 2 or fewer
   enemies in melee and Bear with 4 or more; only Cat spends combo points.
   As in 1.x, a shift drops what the form built: Bear starts with no combo
-  point, and Cat comes back with no Swipe toward Maul.
+  point and holds none, and Cat comes back with no Swipe toward Maul.
   Restoration kills with treants that hold enemies and blooms (heals over
   time that burst into Nature damage), with Thorns as support.
 

@@ -199,6 +199,43 @@ test("counters: a hold buff stops decay and spends; decay counts from its last t
   eq(seen[299], 0, "decays 100 ticks after the hold's last tick")
 end)
 
+-- Buffs 1 and 4 end on an empty field. Buff 1's end ability, idle, still
+-- starts buff 2, and its cast empties counter 1; buff 4's, not idle,
+-- waits like any buff row, so buff 3 stays down and counter 2 full.
+sets.CTR_IDLE = (function()
+  local c = base({
+    quietBase(1),
+    { id = 2, act = D.ACT_BUFF, passive = 1, idle = 1, cd = 1, school = D.ARCANE, buff = 2 },
+    { id = 3, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.ARCANE, buff = 3 },
+  }, { { id = 1, cap = 100 }, { id = 2, cap = 100 } })
+  c.buffs = { { id = 1, duration = 20, endAbility = 2 }, { id = 2, duration = 100 }, { id = 3, duration = 100 },
+    { id = 4, duration = 20, endAbility = 3 } }
+  c.tower.triggers = { { on = D.ON_CAST, ability = 2, effect = D.EFF_SPEND, a = 1, b = 0 },
+    { on = D.ON_CAST, ability = 3, effect = D.EFF_SPEND, a = 2, b = 0 } }
+  return c
+end)()
+
+test("counters: an idle buff ability fires with no enemy alive, so an end ability's cast triggers run", function()
+  local w = run("CTR_IDLE")
+  local spec = w.spec
+  Buff.apply(w, spec.buffIndex[1])
+  Buff.apply(w, spec.buffIndex[4])
+  w.ctr.value[1], w.ctr.value[2] = 5, 5
+  local fired = {}
+  for _ = 1, 25 do
+    local t = w.tick
+    for _, id in ipairs(step(w)) do fired[id] = fired[id] or t end
+  end
+  eq(w.enemyCount, 0, "no enemy alive")
+  check(not Buff.active(w, spec.buffIndex[1]) and not Buff.active(w, spec.buffIndex[4]), "both buffs ended")
+  eq(fired[2], 20, "the idle end ability fires as its buff ends")
+  check(Buff.up(w, spec.buffIndex[2]), "and starts its buff")
+  eq(w.ctr.value[1], 0, "its cast trigger empties counter 1")
+  eq(fired[3], nil, "the other end ability waits")
+  check(not Buff.active(w, spec.buffIndex[3]), "its buff stays down")
+  eq(w.ctr.value[2], 5, "counter 2 keeps what it holds")
+end)
+
 ---------------------------------------------------------------------------
 -- Spend and ready
 
@@ -316,6 +353,7 @@ test("counters: compile checks", function()
   rejects(counters({ { id = 1, cap = 5, fade = 1 } }), "a fading counter needs a decay")
   rejects(counters({ { id = 1, cap = 5, hold = 9 } }), "content names an unknown buff")
   rejects(counters({ { id = 1, cap = 5, waveBp = 10001 } }), "content field waveBp out of range")
+  rejects(base({ quietBase(1), strike(2, 20, { idle = 1 }) }), "only a buff fires with no enemy alive")
   local function mod(m)
     return counters({ { id = 1, cap = 4 } }, function(c) c.tower.mods[2] = m end)
   end

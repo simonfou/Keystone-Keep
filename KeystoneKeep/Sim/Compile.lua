@@ -207,6 +207,7 @@ local function compileAbility(spec, t)
     act = need(t, "act", Defs.ACT_STRIKE, Defs.ACTS),
     passive = opt(t, "passive", 0, 1, 0),
     manual = opt(t, "manual", 0, 1, 0),
+    idle = opt(t, "idle", 0, 1, 0),
     lockTicks = opt(t, "lockTicks", 0, 100000, 0),
     buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
     ward = refIndex(spec.wardIndex, opt(t, "ward", 0, MAX_ID, 0), "ward"),
@@ -459,6 +460,7 @@ local function compileAbility(spec, t)
     if as.minRange > 0 then error("an area takes one inner bound", 0) end
   end
   if act == Defs.ACT_BUFF and as.buff == 0 then error("a buff ability needs a buff", 0) end
+  if as.idle == 1 and act ~= Defs.ACT_BUFF then error("only a buff fires with no enemy alive", 0) end
   if act == Defs.ACT_PLACE and as.ward == 0 then error("a placeable needs a ward", 0) end
   if act == Defs.ACT_DROP and as.ward == 0 then error("a drop needs a ward", 0) end
   if act ~= Defs.ACT_DROP and (t.lead ~= nil or t.wardCap ~= nil) then error("a lead and a ward cap need a drop", 0) end

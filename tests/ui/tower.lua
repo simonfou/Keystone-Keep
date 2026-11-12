@@ -416,17 +416,16 @@ test("tower: the Druid's pips drop on the tick of a shift: the points as Bear Fo
     end, function() return buffLeft(w, BEAR) > 0 end), what .. "Bear Form starts")
     eq(before, "xxooo", what .. "two points shown in Cat Form")
     eq(pipRows(c, Board), "", what .. "none on the tick Bear Form starts")
-    -- Bear Form holding four points and two Swipes toward Maul, until Cat
+    -- Bear Form holding two Swipes toward Maul and no point, until Cat
     -- Form comes back.
     check(until_(function()
       if buffLeft(w, BEAR) > 0 then
         set(SWINGS, 2)
-        set(COMBO, 4)
         Board.render(w, 1)
         before = pipRows(c, Board)
       end
     end, function() return buffLeft(w, LOCK) > 0 end), what .. "Cat Form comes back")
-    eq(before, "xxxxo xxo", what .. "the points and Swipes shown in Bear Form")
+    eq(before, "xxo", what .. "the Swipes shown in Bear Form, no point")
     eq(pipRows(c, Board), case.back, what .. "on the tick Cat Form comes back")
   end
 end)

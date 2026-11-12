@@ -286,6 +286,9 @@ inside the addon.
   `split` event; `fuse` makes an enemy die once its attack resolves,
   with an `explode` event. Compile refuses chains and cycles of death
   spawns and summons.
+- Idle buffs (simulation rules 34): a Buff ability with `idle` fires with
+  no enemy alive, so a buff's end ability runs its cast triggers on an
+  empty field.
 - The Scourge and murloc roster: kinds 50-66, ten regular enemies, five
   lesser bosses and two end bosses (Ramstein the Gorger, Aku'mai), every
   one walking into contact, and 20 waves of three alternatives, four on
@@ -346,9 +349,11 @@ inside the addon.
   Cat or Bear Form, and only a node ultimate the player calls does. The
   Feral starter is named Feral.
 - A Druid's shift drops what the form built, as in 1.x: Bear Form starts
-  with no combo point and Cat Form comes back with no Swipe toward Maul
-  (Furor's 2 points come after); bleeds stay. Ferocious Bite and Rip
-  spend from three points: Bite 150% a point, Rip 30% a second a point.
+  with no combo point and holds none (a builder that fires in it gains
+  none), and Cat Form comes back with no Swipe toward Maul, on an empty
+  field too, then gets Furor's 2 points; bleeds stay. Ferocious Bite and
+  Rip spend from three points: Bite 150% a point, Rip 30% a second a
+  point.
 - In a Feral run the Druid's kit card reads as Claw, its icon, face and
   note, in the draft and its tooltips; Balance and Restoration keep
   Wrath.

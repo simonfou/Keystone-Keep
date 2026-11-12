@@ -462,10 +462,11 @@ local function fireInterrupt(world, r, as, o, ox, oy, tgt, power)
   return true, tgt
 end
 
--- A keep buff, only while an enemy is alive. A shield holds at least its
--- fill share of the cap it gets from this row (Effect.shieldCap).
+-- A keep buff, only while an enemy is alive unless the row is idle. A
+-- shield holds at least its fill share of the cap it gets from this row
+-- (Effect.shieldCap).
 local function fireBuff(world, r, as, o, ox, oy, tgt, power)
-  if world.enemyCount == 0 then return false, 0 end
+  if world.enemyCount == 0 and as.idle == 0 then return false, 0 end
   World.pushEvent(world, "shot", world.ent.id[o], 0, ox, oy, as.id)
   local bs = world.spec.buffs[as.buff]
   if bs.shield == 1 then
