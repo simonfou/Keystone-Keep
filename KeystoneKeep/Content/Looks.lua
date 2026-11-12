@@ -65,7 +65,7 @@ Content.towerState = {
   },
   DRUID = {
     { buff = 9454, icon = 132276 }, -- Bear Form
-    { card = 768, icon = 132115 }, -- Cat Form
+    { card = 768, icon = 132115 }, -- Cat Form, while Feral is owned
     { card = 439745, icon = 132145 }, -- Tree of Life
     { card = 24858, icon = 136036 }, -- Moonkin Form
   },

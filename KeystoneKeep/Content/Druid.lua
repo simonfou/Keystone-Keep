@@ -70,7 +70,7 @@ local K_TOWER, K_GRASP, K_TREANT, K_TREANT_FON, K_TREANT_ULT = 9801, 9802, 9803,
 
 -- Cards, by spell id.
 local C_MOONKIN, C_ROOTS, C_CAT, C_TREE = 24858, 9853, 768, 439745
--- What Cat Form shuts out: the other forms, and the other families'
+-- What Feral shuts out: the other forms, and the other families'
 -- cards that cast or raise casts alone, since a form casts nothing.
 -- Balance: Moonfire, Insect Swarm, Entangling Roots, Nature's Grace,
 -- Vengeance, Sunfire, Starfall; Restoration: Force of Nature,
@@ -104,8 +104,8 @@ Content.druid = {
     -- Every roster enemy ends in contact, so the tower is built to take
     -- the swarm's chip damage: leather Armor, more health.
     hp = 1750, armor = 30,
-    -- Wrath first, the base attack of Balance and Restoration; Cat Form
-    -- brings Feral's. The shift into Bear Form and its hold wait on Cat
+    -- Wrath first, the base attack of Balance and Restoration; the Feral
+    -- card brings Feral's. The shift into Bear Form and its hold wait on Cat
     -- Form's hold, so only Cat Form shifts.
     abilities = { WRATH, FERAL_CHARGE, ENTER_BEAR, KEEP_BEAR },
     -- The placeable and the ultimates come from the tree.
@@ -390,9 +390,12 @@ Content.druid = {
     { id = 439748, kind = S, family = BALANCE, rarity = RARE, icon = 236168, node = 3,
       abilities = { STARFALL_START, STAR } },
 
-    -- Feral. Every builder that fires gives a point; the form raises the
-    -- melee strikes and the bleeds they put, doubles the tower's health
-    -- for the swarm it meets in contact, and casts nothing.
+    -- Feral. Its starter, the Feral card, takes Cat Form alone and Bear
+    -- Form in a crowd, with Cat Form's icon; the ability rows read its
+    -- name for the strikes it lists. Every builder that fires gives a
+    -- point; the form raises the melee strikes and the bleeds they put,
+    -- doubles the tower's health for the swarm it meets in contact, and
+    -- casts nothing.
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },

@@ -2,10 +2,11 @@
 
 The Druid's class content (`Content/Druid.lua`, strings in
 `Locales/enUS_Druid.lua`, tests in `tests/classes/druid.lua`): a leather
-tower that casts Wrath, takes one of three forms at the start of a run
-and builds around it: Moonkin Form's Starfire and damage over time, Cat
-Form's combo points with a Bear Form that comes on in a crowd, or Tree of
-Life's treants, which hold what they bite and bloom where they fall. It
+tower that casts Wrath, takes one of three starters at the start of a
+run and builds around it: Moonkin Form's Starfire and damage over time,
+Feral's combo points in Cat Form with a Bear Form that comes on in a
+crowd, or Tree of Life's treants, which hold what they bite and bloom
+where they fall. It
 runs on the shared rules and neutral cards and on the roster of the
 Scourge and the murlocs (`Content/Roster.lua`), every enemy of which
 ends in contact with the tower. This page holds its kit, its three
@@ -59,8 +60,8 @@ content departs from the 1.x spells or simplifies them.
   it deals 50% of the unit to every enemy within 16 and roots each one a
   root takes on for 1.5 s. A boss takes the damage; the shared rules
   never root it.
-- **The forms** are the three starters and exclude one another: once a
-  run holds one, the draft never offers the other two.
+- **The starters**, Moonkin Form, Feral and Tree of Life, exclude one
+  another: once a run holds one, the draft never offers the other two.
 - Counters: combo points (9501, 0 to 5, kept through forms, kills and
   waves), Eclipse charges (9502, 0 to 4, all lost 15 s after the last
   gain), Swipes toward Maul (9503) and Lifebloom's stacks (9504).
@@ -70,7 +71,7 @@ content departs from the 1.x spells or simplifies them.
 | Family | Starter | Ultimate (node) |
 | --- | --- | --- |
 | Balance | Moonkin Form | Hurricane: 10 s of 200% of Wrath on every enemy each second, their attacks 20% slower (1) |
-| Feral | Cat Form | Berserk: 15 s of Primal Bite at the 3 nearest within 16 each second, builders a sure crit and a second point (6) |
+| Feral | Feral (Cat Form, Bear Form in a crowd) | Berserk: 15 s of Primal Bite at the 3 nearest within 16 each second, builders a sure crit and a second point (6) |
 | Restoration | Tree of Life | Tranquility: 10 s of blooms every 2 s at the tower and each treant with an enemy near, and treants that sprout (11) |
 
 ### Balance
@@ -103,16 +104,19 @@ content departs from the 1.x spells or simplifies them.
 
 ### Feral
 
-- **Cat Form**: +30% melee damage (the strikes and the bleeds they
-  put), +100% tower health, and three swings on the cast bar while an
-  enemy stands within 20: **Claw** (90% at Wrath's rank, a combo point),
-  **Ferocious Bite** (750% at five points, all spent, at the healthiest
-  enemy in reach) and, in Bear Form, **Swipe** (70% to the 6 nearest
-  within 16, holding the cast bar 1.5 s). No Wrath: with no enemy in
-  reach the cast bar waits. The card's face reads "no casts", and Claw's
-  90% sits on Wrath's note, since Wrath's Rank cards raise it; Cat
-  Form's own Rank cards raise Bite and Swipe, the numbers on its note.
-  The draft never offers Cat Form the other families' cards that cast,
+- **Feral**, the starter (card 768, Cat Form's icon): a cat alone, a
+  bear in a crowd. The tower takes Cat Form as the first enemy comes and
+  Bear Form in a crowd (below). +30% melee damage (the strikes and the
+  bleeds they put), +100% tower health, and three swings on the cast bar
+  while an enemy stands within 20: **Claw** (90% at Wrath's rank, a
+  combo point), **Ferocious Bite** (750% at five points, all spent, at
+  the healthiest enemy in reach) and, in Bear Form, **Swipe** (70% to
+  the 6 nearest within 16, holding the cast bar 1.5 s). No Wrath: with
+  no enemy in reach the cast bar waits. The card's face reads "no
+  casts", and Claw's 90% sits on Wrath's note, since Wrath's Rank cards
+  raise it; Feral's own Rank cards raise Bite and Swipe, the numbers on
+  its note ("Cat: 750% Bite; Bear at 4: 70% Swipe").
+  The draft never offers Feral the other families' cards that cast,
   or that raise casts alone: Moonfire, Insect Swarm, Entangling Roots,
   Nature's Grace, Vengeance, Sunfire, Starfall, Force of Nature,
   Rejuvenation, Wild Growth, Swiftmend, Lifebloom and Efflorescence.
@@ -212,6 +216,23 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 - Tranquility's pulses are blooms: Gift of Nature raises them and
   Nature's Swiftness hears them, once every 20 s at most.
 
+## Card text and ability rows
+
+- Every card face and note fits one line of the draft at the default
+  window: 36 characters at most. A class test holds the limit for every
+  card string, the Rank cards' names and faces, the node names and the
+  kit abilities' names; the face test builds each face's numbers from
+  the data. A node's face is the tree tooltip's text, which wraps.
+- The ability rows above the tower name an ability after the card that
+  lists it (`UI/Labels.lua`). Claw, Ferocious Bite, Swipe, the shift
+  back to Cat Form and Cat Form's hold are the Feral card's and read
+  Feral, with Cat Form's icon. Bear Form's shift and hold, kit
+  abilities, read Bear Form with its icon (`Content.towerAbility`), and
+  Feral Charge its own name. Every other Feral spell reads its card's
+  name and icon: Rake, Rip, Pounce, Lacerate, Maul, Primal Bite, Shred
+  and Bash; Furor's Swipe reads Furor, and Berserk's bites Berserk. A
+  class test plays a Feral run and holds that no row reads Cat Form.
+
 ## Balance numbers
 
 No tree nodes, keystone 1, on the roster. Win rates from
@@ -267,7 +288,7 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   within 16 most of a wave. On 24% of the ticks with enemies alive, none
   stands within 20 and the tower waits; no stretch of 2 s without a hit
   has an enemy within 20.
-- Boss alone at keystone 7, against the real tower (Cat Form's doubled
+- Boss alone at keystone 7, against the real tower (Feral's doubled
   health included):
 
 | End boss | Balance | Feral | Restoration |
@@ -306,8 +327,8 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 - **Restoration kills with the grove**: treants that hold enemies, and
   blooms, with Thorns as support.
 - **Tower**: leather Armor 30, and 1750 health against the roster's
-  contact chip damage; Cat Form doubles it, since Feral takes every hit
-  in contact.
+  contact chip damage; Feral doubles it, since Feral takes every hit in
+  contact.
 
 ## Implementation defaults
 
@@ -352,14 +373,14 @@ Choices the 1.x spells leave open, as the content makes them:
   Combo points stay through the shift.
 - **Bear Form** gives 25% less damage taken rather than armour: a buff
   cannot add Armor.
-- **Cat Form's +30%** stands for the form's attack power: it raises the
+- **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +100% health stands for the
-  form's survival in contact, where every Feral hit is taken: a Cat Form
+  forms' survival in contact, where every Feral hit is taken: a Feral
   tower has 3500 health at Armor 30, beside the plate Warrior's 3000 at
   Armor 70, and takes 3639 a run, twice what Balance or Restoration
   takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
-  keeps the other families' casting cards from Cat Form. Wrath's Rank
+  keeps the other families' casting cards from Feral. Wrath's Rank
   cards raise Claw instead. A node ultimate from another branch is the
   exception (see Kit).
 - **Claw** deals 90%, near the 1.x Claw's weight beside Wrath.
