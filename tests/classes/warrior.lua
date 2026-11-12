@@ -341,6 +341,7 @@ local tests = {
     eq(ab(SHIELD_BASH).lockTicks, 60, "Shield Bash 3 s lockout")
     eq(ab(SHIELD_BASH).cd, 240, "every 12 s")
     eq(ab(SHIELD_BASH).orElse, BASH_HIT, "else a bash")
+    eq(ab(SHIELD_BASH).range, 20, "Shield Bash at a cast within 20, the ring")
     eq(ab(BASH_HIT).power, 5000, "a 50% bash")
     -- Improved Revenge +60%, Shield Spec +5% and 5 Rage, Bastion +10%,
     -- Improved Clap -2 s, Sunder -10% a stack, five.
@@ -386,6 +387,7 @@ local tests = {
     eq(ab(SHOUT_SILENCE).needBuff, SHOUT_BUFF, "as Challenging Shout starts")
     eq(ab(SHOUT_SILENCE).tags, D.TAG_ULT, "an ultimate's, so the bosses are spared")
     eq(ab(SHOUT_COUNTER).power, 12000, "100% of Revenge")
+    eq(ab(SHOUT_COUNTER).range, 20, "at an attacker within 20, as Revenge")
     eq(math.floor(200 * (10000 + node(15).mods[1].value) / 10000), 300, "Rallying Shout 15 s")
     eq(node(15).mods[1].tag, SHOUT, "on Challenging Shout")
     eq(node(11).triggers[1].c + node(15).triggers[1].c, 15000, "counter-strikes at 150%")
@@ -403,11 +405,17 @@ local tests = {
       eq(ab(id).range, 60, id .. " within 60")
       eq(ab(id).minRange, 20, id .. " at an enemy 20 or more out")
     end
+    -- Each stage of the stunning leaps takes only an enemy a stun would
+    -- hold: no boss, none already stunned.
+    for _, id in ipairs({ CHARGE, CHARGE_V, LEAP_STRIKE }) do
+      for k, st in ipairs(ab(id).sel) do eq(st.hold, 1, id .. " stage " .. k .. " holds") end
+    end
     -- Sweeping Strikes, with Rend 772: 10 hits, every 9 s once two
     -- enemies are within 20; each sweeps 100% to up to 7 within 20 of the
     -- tower, when another enemy stands within 16 of the hit's target.
     -- Its talent 12292: one more enemy swept per pick, two picks.
     eq(row("buffs", SWEEP_BUFF).charges, 10, "Sweeping 10 hits")
+    eq(row("buffs", SWEEP_BUFF).duration, 200, "for 10 s")
     eq(row("buffs", SWEEP_BUFF).consumeTag, D.TAG_MELEE, "melee hits spend them")
     eq(ab(SWEEPING).cd, 180, "every 9 s")
     eq(ab(SWEEPING).crowdRadius, 20, "once enemies are within 20")
@@ -416,7 +424,10 @@ local tests = {
     eq(ab(SWEEP_AREA).power, U, "a sweep 100%")
     eq(ab(SWEEP_AREA).cap, 7, "to 7 foes")
     eq(ab(SWEEP_AREA).radius, 20, "within 20 of the tower")
-    eq(ab(SWEEP_AREA).rankOf, HEROIC, "at Heroic Strike's rank")
+    eq(ab(SWEEP_AREA).rankOf, REND, "at Rend's rank, the card that carries it")
+    eq(ab(SWEEP_AREA).tags, D.TAG_MELEE + SWEEPING_T, "a melee attack, and the talent's own tag")
+    eq(ab(SWEEP_AREA).school, D.PHYSICAL, "physical")
+    eq(ab(SWEEP_AREA).act, D.ACT_AREA, "an area around the tower")
     local sweep = row("cards", 772).triggers[1]
     eq(sweep.effect, D.EFF_CLEAVE, "a cleave of the hit: no charge, no Rage")
     eq(sweep.a, SWEEP_AREA, "that sweeps")
@@ -425,6 +436,7 @@ local tests = {
     eq(sweep.tag, D.TAG_MELEE, "on melee hits")
     eq(sweep.icd, 1, "once a tick")
     eq(sweep.c, 10000, "at the sweep's full power")
+    eq(sweep.noEcho, 1, "never off an extra attack or a later strike")
     eq(row("cards", 12292).kind, D.CARD_TALENT, "Sweeping Strikes' talent")
     eq(row("cards", 12292).mods[1].stat, D.M_CAP, "+1 foe swept")
     eq(row("cards", 12292).mods[1].value, 1, "+1")
@@ -1306,6 +1318,107 @@ local tests = {
     eq(n.on[elite], n[SPEARING], "an elite first")
   end },
 
+  { "every Warrior card has its rarity", function()
+    local want = {
+      [78] = 1, [2457] = 1, [772] = 1, [21553] = 2, [11585] = 1, [20662] = 2, [1310222] = 1, [11578] = 1,
+      [12292] = 2, [1289682] = 2, [12834] = 2, [16493] = 3, [12296] = 2, [12700] = 2, [12284] = 2, [12281] = 2,
+      [29725] = 3, [402927] = 3, [1680] = 1, [2458] = 1, [23894] = 2, [12328] = 2, [57755] = 1, [20569] = 1,
+      [12323] = 1, [23584] = 2, [12317] = 1, [12319] = 2, [12320] = 1, [12322] = 1, [1310315] = 2, [20504] = 2,
+      [402911] = 3, [1323967] = 4, [18499] = 3, [6572] = 1, [71] = 1, [23925] = 2, [11581] = 1, [12809] = 2,
+      [2565] = 1, [355] = 1, [12797] = 2, [12298] = 1, [16538] = 1, [12287] = 1, [7386] = 2, [1672] = 3,
+      [1310317] = 3, [12975] = 3,
+    }
+    local shared, n = {}, 0
+    for _, c in ipairs(ns.Content.shared.cards) do shared[c.id] = true end
+    for _, c in ipairs(ns.Content.sets.WARRIOR.cards) do
+      if not shared[c.id] then
+        n = n + 1
+        eq(c.rarity or 1, want[c.id], c.id .. "'s rarity")
+      end
+    end
+    eq(n, 50, "the class's 50 cards")
+  end },
+
+  { "an extra attack never sweeps, and spends a Sweeping Strikes charge", function()
+    -- Overpower on the tower's dodges, alone in its tick: the swing is
+    -- held, and at 0 Rage Rend waits. In Battle Stance Overpower is free.
+    local w = run(772)
+    own(w, 11585)
+    park(w, ELITE, 13)
+    park(w, SWARMER, 17)
+    park(w, SWARMER, 16, 8)
+    local hr = Sim.Trigger.rowOf(w, w.spec.abilityIndex[HEROIC])
+    local r = Sim.Trigger.rowOf(w, w.spec.abilityIndex[SWEEPING])
+    local b = w.spec.buffIndex[SWEEP_BUFF]
+    local op, sweeps, spent = 0, 0, 0
+    for _ = 1, 4000 do
+      w.abl.acc[hr], w.abl.acc[r] = 100000000, 100000000
+      setRage(w, 0)
+      local br = Buff.apply(w, b)
+      local before = w.buf.charges[br]
+      Sim.step(w)
+      local fired = false
+      Sim.drainEvents(w, function(kind, a, bb, x, y, v)
+        if kind == "shot" and v == OVERPOWER then fired = true end
+        if kind == "area" and bb == SWEEP_AREA then sweeps = sweeps + 1 end
+      end)
+      if fired then
+        op = op + 1
+        if w.buf.charges[br] < before then spent = spent + 1 end
+      end
+    end
+    check(op >= 2, "Overpower answers the dodges (" .. op .. ")")
+    eq(sweeps, 0, "and never sweeps")
+    eq(spent, op, "each one spends a charge")
+  end },
+
+  { "a starter's Rank cards raise its ring clear: Rend the sweep, Revenge Thunder Clap", function()
+    -- The rank a row acts at, its rankOf read.
+    local function rank(w, id)
+      local r = T.ownedRow(w, id, w.towerSlot)
+      return r > 0 and Effect.rankAt(w, r, w.spec.abilities[w.spec.abilityIndex[id]]) or 0
+    end
+    local w = run(772)
+    eq(rank(w, SWEEP_AREA), 1, "the sweep at rank 1")
+    own(w, 772, 2)
+    eq(rank(w, REND), 2, "Rend Rank II")
+    eq(rank(w, SWEEP_AREA), 2, "raises the sweep")
+    own(w, 78, 2)
+    eq(rank(w, HEROIC), 2, "Heroic Strike Rank II")
+    eq(rank(w, SWEEP_AREA), 2, "leaves the sweep at Rend's rank")
+    w = run(6572)
+    own(w, 6572, 2)
+    eq(rank(w, REVENGE), 2, "Revenge Rank II")
+    eq(rank(w, THUNDER_CLAP), 2, "raises Thunder Clap")
+  end },
+
+  { "the Throw stays a filler: under 15% of each family's damage", function()
+    for f = 1, 3 do
+      local cell = T.Feel.measure(Sim, "WARRIOR", "family" .. f, 1, { 1000 + 7919 * 201, 1000 + 7919 * 202 })
+      local all, throw = 0, 0
+      for _, a in pairs(cell.ab) do
+        all = all + a.dmg
+        if a.id == THROW and not a.dot then throw = throw + a.dmg end
+      end
+      check(all > 0, "family " .. f .. " deals damage")
+      io.write(("     family %d: the Throw %.1f%% of the damage\n"):format(f, 100 * throw / all))
+      check(throw > 0, "family " .. f .. ": the Throw fills the approach")
+      check(throw * 100 < all * 15, ("family %d: the Throw %.1f%% of the damage, over 15%%"):format(f, 100 * throw / all))
+    end
+  end, 3 },
+
+  { "the slow class tests state their cost to the shards", function()
+    local found = 0
+    for _, t in ipairs(T.tests) do
+      if t.class == "WARRIOR" and (t.name:find("always-Skip run loses; the greedy", 1, true)
+        or t.name:find("the Throw stays a filler", 1, true)) then
+        found = found + 1
+        check((t.cost or T.DEFAULT_COST) >= 3, t.name .. " states a cost of " .. tostring(t.cost))
+      end
+    end
+    eq(found, 2, "both found")
+  end },
+
   -- The skip gate on the class's rates: each family picker and the greedy
   -- one win 45-62% of runs over long windows, so the thresholds sit about
   -- two standard deviations under them.
@@ -1329,7 +1442,7 @@ local tests = {
       io.write(("     %s wins %d of 12\n"):format(name, k))
       check(k >= 3, name .. " wins " .. k .. " of 12, under 3")
     end
-  end },
+  end, 25 },
 }
 
 return {

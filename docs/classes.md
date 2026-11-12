@@ -195,9 +195,12 @@ checks) and returns
 local T = ...
 return {
   options = { quiet = { [1007] = "why no event shows it" }, support = { 12345 } },
-  tests = { { "what it checks", function() ... end } },
+  tests = { { "what it checks", function() ... end }, { "a slow one", function() ... end, 20 } },
 }
 ```
+
+A test's optional third field is its cost in seconds, for one far slower
+than 0.1 s, so that the shards share the slow ones out.
 
 Every class with a set runs the generic class tests (`tests/generic.lua`)
 with its options, then its own tests:

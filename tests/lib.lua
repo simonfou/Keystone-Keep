@@ -519,10 +519,10 @@ function T.classFile(class)
 end
 
 -- Loads tests/classes/<class>.lua for every class in Content.classes
--- order. A file returns { options, tests = { { name, fn }, ... } }; a class
--- with a set gets the generic class tests (tests/generic.lua) with its
--- options, then its own tests. A class with no set is skipped. A file
--- that names no class fails the load.
+-- order. A file returns { options, tests = { { name, fn, cost }, ... } },
+-- cost optional (see T.test); a class with a set gets the generic class
+-- tests (tests/generic.lua) with its options, then its own tests. A class
+-- with no set is skipped. A file that names no class fails the load.
 function T.loadClassTests()
   local byName = {}
   for _, name in ipairs(T.testFiles("classes")) do byName[name] = true end
@@ -539,7 +539,7 @@ function T.loadClassTests()
     T.classOptions[class] = options
     if ns.Content.sets[class] then
       generic(class, options)
-      for _, t in ipairs(file.tests or {}) do T.test(class .. ": " .. t[1], t[2], class) end
+      for _, t in ipairs(file.tests or {}) do T.test(class .. ": " .. t[1], t[2], class, t[3]) end
     else
       T.skippedClasses[#T.skippedClasses + 1] = class
     end

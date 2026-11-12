@@ -167,11 +167,12 @@ Content.warrior = {
     -- Sweeping Strikes: off the lane, every 9 s once two enemies stand
     -- within 20. While its buff holds charges, each melee hit with
     -- another enemy within 16 of its target sweeps the ring: 100% to up
-    -- to 7 enemies within 20 of the tower, at Heroic Strike's rank.
+    -- to 7 enemies within 20 of the tower. Both rank with Rend, the card
+    -- that carries them.
     { id = SWEEPING, act = D.ACT_BUFF, cd = 180, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
       crowdRadius = 20, minTargets = 2 },
     { id = SWEEP_AREA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 7, school = D.PHYSICAL,
-      tags = MELEE + SWEEPING_T, power = 10000, rankOf = HEROIC },
+      tags = MELEE + SWEEPING_T, power = 10000, rankOf = REND },
     -- Sudden Death's own Execute, at Execute's rank: the node works
     -- without the card.
     { id = SD_EXECUTE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
@@ -326,7 +327,9 @@ Content.warrior = {
     -- Arms.
     -- The starter brings Sweeping Strikes: each melee hit while its buff
     -- holds a charge sweeps the ring (once a tick), as a cleave of that
-    -- hit, so the sweep spends no charge and no Rage.
+    -- hit, so the sweep spends no charge and no Rage. Extra attacks and
+    -- later strikes do not sweep (noEcho). Rend's Rank cards raise the
+    -- sweep.
     { id = C_REND, kind = S, family = ARMS, starter = 1, icon = 132155, abilities = { REND, SWEEPING, SWEEP_AREA },
       triggers = { { on = D.ON_HIT, tag = MELEE, buff = SWEEP_BUFF, noEcho = 1, icd = 1, effect = D.EFF_CLEAVE,
         a = SWEEP_AREA, b = 16, c = 10000 } } },
@@ -418,7 +421,8 @@ Content.warrior = {
 
     -- Protection. Revenge answers the tower's blocks and dodges, at most
     -- once per 2 s each.
-    -- The starter brings Thunder Clap, the family's ring clear.
+    -- The starter brings Thunder Clap, the family's ring clear; Revenge's
+    -- Rank cards raise both.
     { id = C_REVENGE, kind = S, family = PROTECTION, starter = 1, icon = 132353, abilities = { REVENGE, THUNDER_CLAP },
       mods = { { stat = D.M_BLOCK, value = 1500 } },
       triggers = {
