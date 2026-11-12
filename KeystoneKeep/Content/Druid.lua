@@ -204,9 +204,11 @@ Content.druid = {
     { id = FORM_HOLD, act = D.ACT_BUFF, cd = 20, school = D.PHYSICAL, buff = FORM, noBuff = FORM, prio = FORM_PRIO },
     { id = CLAW, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER,
       power = 9000, rankOf = WRATH, noBuff = BEAR_FORM, lane = 1, prio = SWING_PRIO, sel = { NEAREST } },
-    -- Ferocious Bite: all five points at the healthiest in reach, 150% each.
+    -- Ferocious Bite: every point from three at the healthiest in reach,
+    -- 150% each (750% at five). A shift drops the points, so a Cat Form
+    -- stretch spends what it builds.
     { id = BITE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER,
-      power = 75000, ctr = COMBO, cost = 5, spendAll = 1, noBuff = BEAR_FORM, lane = 1,
+      power = 45000, perPoint = 15000, ctr = COMBO, cost = 3, spendAll = 1, noBuff = BEAR_FORM, lane = 1,
       prio = BITE_PRIO, sel = { TOUGHEST } },
     { id = SWIPE, act = D.ACT_AREA, cd = 30, radius = 16, cap = 6, school = D.PHYSICAL, tags = MELEE, power = 7000,
       needBuff = BEAR_FORM, lane = 1, busy = 30, prio = SWING_PRIO },
@@ -224,10 +226,12 @@ Content.druid = {
     { id = RAKE, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER, power = 5000,
       status = RAKE_BLEED, noBuff = BEAR_FORM,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = RAKE_BLEED }, NEAREST } },
-    -- Rip: five points into a bleed on an elite or a boss in reach without
-    -- one; Ferocious Bite takes the points otherwise.
+    -- Rip: every point from three into a bleed on an elite or a boss in
+    -- reach without one, 30% a second each; Ferocious Bite takes the
+    -- points otherwise.
     { id = RIP, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER, power = 0,
-      status = RIP_BLEED, ctr = COMBO, cost = 5, spendAll = 1, noBuff = BEAR_FORM, lane = 1, prio = RIP_PRIO,
+      status = RIP_BLEED, statusPerPoint = 6000, ctr = COMBO, cost = 3, spendAll = 1, noBuff = BEAR_FORM, lane = 1,
+      prio = RIP_PRIO,
       sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RIPPED } } },
     -- Pounce, a leap at an enemy on its way in, 25 to 60 out, that a stun
     -- takes on: a caster mid-cast first (the stun stops its cast), then
@@ -308,11 +312,12 @@ Content.druid = {
     { id = ROOTS_DOT, period = 60, power = 4500, duration = 300, school = D.NATURE },
     -- 20% every 2 s for 12 s.
     { id = SUNFIRE_DOT, period = 40, power = 2000, duration = 240, school = D.NATURE },
-    -- The bleeds: Rake 90% every 3 s for 9 s; Rip 300% every 2 s for 12 s;
+    -- The bleeds: Rake 90% every 3 s for 9 s; Rip 180% every 2 s for 12 s
+    -- at three points, 60% more a point above;
     -- Pounce 90% every 3 s for 18 s; Lacerate 30% a stack every 3 s for
     -- 15 s, up to 5 stacks.
     { id = RAKE_BLEED, period = 60, power = 9000, duration = 180, school = D.PHYSICAL, mark = BLEED },
-    { id = RIP_BLEED, period = 40, power = 30000, duration = 240, school = D.PHYSICAL, mark = BLEED + RIPPED },
+    { id = RIP_BLEED, period = 40, power = 18000, duration = 240, school = D.PHYSICAL, mark = BLEED + RIPPED },
     { id = POUNCE_BLEED, period = 60, power = 9000, duration = 360, school = D.PHYSICAL, mark = BLEED },
     { id = LACERATE, period = 60, power = 3000, duration = 300, school = D.PHYSICAL, mark = BLEED, stackCap = 5 },
   },
@@ -339,7 +344,7 @@ Content.druid = {
     { id = TRANQ_BUFF, duration = 200, ultimate = 1, tags = TRANQ_T },
   }, Shared.buffs),
   counters = {
-    -- Combo points: kept through forms, kills and waves.
+    -- Combo points: kept through kills and waves, dropped by a shift.
     { id = COMBO, cap = 5 },
     -- Eclipse charges: all lost 15 s after the last one gained.
     { id = ECLIPSE, cap = 4, decay = 300 },
@@ -399,16 +404,22 @@ Content.druid = {
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
-      triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 } } },
+      -- A shift drops the points: Bear Form starts with none, and Cat Form
+      -- comes back with none (Furor's gain comes after, on its own card).
+      triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
+        { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_SPEND, a = COMBO, b = 0 },
+        { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_SPEND, a = COMBO, b = 0 } } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },
     { id = 1079, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT, abilities = { RIP } },
     { id = 9827, kind = S, family = FERAL, icon = 132142, abilities = { POUNCE } },
     -- Lacerate and Maul are Bear Form's, on its swing: a stack on every
-    -- enemy Swipe hits, a Maul every third Swipe.
+    -- enemy Swipe hits, a Maul every third Swipe of one Bear Form (the
+    -- count drops as Cat Form comes back).
     { id = 1235827, kind = S, family = FERAL, icon = 132131, needsCard = C_CAT, abilities = { LACERATE_APPLY },
       triggers = { { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 } } },
     { id = 9881, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132136, needsCard = C_CAT, abilities = { MAUL },
-      triggers = { { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL } } },
+      triggers = { { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
+        { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_SPEND, a = SWINGS, b = 0 } } },
     -- Frenzied Regeneration: each finisher heals the tower.
     { id = 22842, kind = T, family = FERAL, icon = 132091, needsCard = C_CAT,
       triggers = { { on = D.ON_CAST, tag = FINISHER, effect = D.EFF_HEAL, a = 300 } } },

@@ -382,6 +382,55 @@ test("tower: counters show as pips under the tower, a row only while its counter
   eq(pipRows(c, Board), "xxoo", "the emptied row leaves")
 end)
 
+test("tower: the Druid's pips drop on the tick of a shift: the points as Bear Form starts, the Swipes as Cat Form returns", function()
+  local COMBO, SWINGS, BEAR, LOCK = 9501, 9503, 9454, 9455
+  for _, case in ipairs({ { cards = { 9881 }, back = "" }, { cards = { 9881, 17056 }, back = "xxooo" } }) do
+    local Board, c = towerOn()
+    local w = newRun("DRUID")
+    T.own(w, 768)
+    for _, id in ipairs(case.cards) do T.own(w, id) end
+    local what = #case.cards .. " cards: "
+    local function set(id, v) w.ctr.value[w.spec.counterIndex[id]] = v end
+    local function step()
+      if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+      Sim.step(w)
+      Sim.drainEvents(w, function() end)
+      Board.render(w, 1)
+    end
+    -- Steps with hold() before each tick until done() holds after one.
+    local function until_(hold, done)
+      for _ = 1, 8000 do
+        if w.status ~= "running" then return false end
+        hold()
+        step()
+        if done() then return true end
+      end
+      return false
+    end
+    -- Cat Form holding two points, until Bear Form starts.
+    local before
+    check(until_(function()
+      set(COMBO, 2)
+      Board.render(w, 1)
+      before = pipRows(c, Board)
+    end, function() return buffLeft(w, BEAR) > 0 end), what .. "Bear Form starts")
+    eq(before, "xxooo", what .. "two points shown in Cat Form")
+    eq(pipRows(c, Board), "", what .. "none on the tick Bear Form starts")
+    -- Bear Form holding four points and two Swipes toward Maul, until Cat
+    -- Form comes back.
+    check(until_(function()
+      if buffLeft(w, BEAR) > 0 then
+        set(SWINGS, 2)
+        set(COMBO, 4)
+        Board.render(w, 1)
+        before = pipRows(c, Board)
+      end
+    end, function() return buffLeft(w, LOCK) > 0 end), what .. "Cat Form comes back")
+    eq(before, "xxxxo xxo", what .. "the points and Swipes shown in Bear Form")
+    eq(pipRows(c, Board), case.back, what .. "on the tick Cat Form comes back")
+  end
+end)
+
 test("tower: a steady frame with a state, a ring and pips makes no widget call", function()
   local Board, c = towerOn()
   local w = newRun("ROGUE", owning("ROGUE", ultNode("ROGUE", 4460)))

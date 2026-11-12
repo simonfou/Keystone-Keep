@@ -345,6 +345,10 @@ inside the addon.
   Life (a treant every 10 s). A form casts nothing: Wrath never fires in
   Cat or Bear Form, and only a node ultimate the player calls does. The
   Feral starter is named Feral.
+- A Druid's shift drops what the form built, as in 1.x: Bear Form starts
+  with no combo point and Cat Form comes back with no Swipe toward Maul
+  (Furor's 2 points come after); bleeds stay. Ferocious Bite and Rip
+  spend from three points: Bite 150% a point, Rip 30% a second a point.
 - Every face and note of a Druid or Warrior card fits one draft line, 36
   characters at most; what a face has no room for moves to the card's
   note. A draft or Keep line too long for its box ends in an ellipsis,

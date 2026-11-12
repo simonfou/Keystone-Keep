@@ -276,7 +276,7 @@ local I = {
   C_IMP_SF = C_IMP_SF, C_LIVING_SPIRIT = C_LIVING_SPIRIT, C_MOONKIN = C_MOONKIN, C_NATURALIST = C_NATURALIST,
   C_NS = C_NS, C_OVERGROWTH = C_OVERGROWTH, C_REJUV = C_REJUV, C_REND = C_REND, C_VENGEANCE = C_VENGEANCE,
   ECLIPSE = ECLIPSE, EFFLO_BUFF = EFFLO_BUFF, EFFLO_PULSE = EFFLO_PULSE, EFFLO_START = EFFLO_START,
-  ENTER_BEAR = ENTER_BEAR, BEAR_FORM = BEAR_FORM, SWIPE = SWIPE,
+  ENTER_BEAR = ENTER_BEAR, BEAR_FORM = BEAR_FORM, SWIPE = SWIPE, CAT_SHIFT = CAT_SHIFT,
   EYE_SLOW = EYE_SLOW, FERAL_CHARGE = FERAL_CHARGE, FON = FON, FUROR_SWIPE = FUROR_SWIPE, GRASP = GRASP,
   GRASP_PULSE = GRASP_PULSE, GROVE_TAUNT = GROVE_TAUNT, HURRICANE_BUFF = HURRICANE_BUFF, HURR_PULSE = HURR_PULSE,
   INSECT_SWARM = INSECT_SWARM, IS_DOT = IS_DOT, LACERATE = LACERATE, LB_BLOOM = LB_BLOOM, LB_TICK = LB_TICK,
@@ -483,7 +483,7 @@ return {
       check(up(w, BEAR_FORM), "held for three at 15: the hold counts within 16")
     end },
 
-    { "Feral is the family's card: its name, its Rank cards', its note's cat alone and bear in a crowd", function()
+    { "Feral is the family's card: its name, its Rank cards', its note's Bite and bear in a crowd", function()
       local keys, L = T.localeKeys()
       local spec = Sim.compile(ns.Content.sets.DRUID)
       local cat = spec.cards[spec.cardIndex[C_CAT]]
@@ -493,8 +493,8 @@ return {
       eq(cat.icon, 132115, "Cat Form's icon")
       check(cat.maxRank > 1, "Rank cards")
       eq(L.RANK_FACE_FMT:format(L.CARD_768, "IV"), "+1 rank: Feral IV", "its Rank card names Feral")
-      check(L.CARD_768_NOTE:find("^Cat ") and L.CARD_768_NOTE:find("; crowd: Bear ", 1, true),
-        "a cat alone, a bear in a crowd")
+      check(L.CARD_768_NOTE:find("^Bite ") and L.CARD_768_NOTE:find("; crowd: Bear ", 1, true),
+        "Cat Form's Bite, a bear in a crowd")
       for key, v in pairs(keys) do
         if v.file == "Locales/enUS_Druid.lua" and key:match("^CARD_%d+$") then
           check(v.text ~= "Cat Form" and v.text ~= "Bear Form", key .. ": no card is named after a form Feral takes")
@@ -986,7 +986,7 @@ return {
       for _, c in ipairs(ns.Content.sets.DRUID.cards) do check(c.id ~= 132469, "no Typhoon card") end
     end },
 
-    { "Feral: +30% melee, +100% health; Claw 90% at Wrath's rank builds a point, Bite spends five at 150% each", function()
+    { "Feral: +30% melee, +100% health; Claw 90% at Wrath's rank builds a point, Bite spends three or more at 150% each", function()
       local w = run({ C_CAT })
       eq(w.ent.maxHp[w.towerSlot], 4000000, "the tower's health doubled")
       local s = park(w, SWARMER, 12)
@@ -1012,12 +1012,16 @@ return {
       give(c4, BEAR_FORM)
       local _, _, onSwipe = fire(c4, SWIPE)
       eq(onSwipe[t4], math.floor(math.floor(hit(7000) * 20500 / BP) * 13000 / BP), "Feral IV: Swipe at rank IV")
-      check(not fire(w, BITE), "no Bite under five points")
-      setCounter(w, COMBO, 5)
-      fired, first, on = fire(w, BITE)
-      check(fired, "Bite at five")
-      eq(on[s], hit(75000, CAT), "750%")
-      eq(counter(w, COMBO), 0, "all five spent")
+      setCounter(w, COMBO, 2)
+      check(not fire(w, BITE), "no Bite under three points")
+      for _, points in ipairs({ 3, 4, 5 }) do
+        setCounter(w, COMBO, points)
+        w.abl.acc[rowOf(w, BITE)] = 0
+        fired, first, on = fire(w, BITE)
+        check(fired, "Bite at " .. points)
+        eq(on[s], hit(15000 * points, CAT), points .. " points: 150% each")
+        eq(counter(w, COMBO), 0, "all " .. points .. " spent")
+      end
       local far = run({ C_CAT })
       park(far, SWARMER, 22)
       check(not fire(far, CLAW), "Claw reaches 20")
@@ -1094,20 +1098,26 @@ return {
       check(again and again >= 40 and again <= 50, "Bear Form again after the 2 s lock: " .. tostring(again))
     end },
 
-    { "Rip: five points into a bleed on an elite or a boss; Bite takes them otherwise", function()
+    { "Rip: three points or more into a bleed on an elite or a boss, 30% a second each; Bite takes them otherwise", function()
       local w = run({ C_CAT, C_RIP })
       local s = park(w, SWARMER, 12)
       setCounter(w, COMBO, 5)
       check(not fire(w, RIP), "no Rip on a swarmer")
       local e = park(w, ELITE, 14, 2)
-      setCounter(w, COMBO, 4)
-      check(not fire(w, RIP), "no Rip at four points")
-      setCounter(w, COMBO, 5)
+      setCounter(w, COMBO, 2)
+      check(not fire(w, RIP), "no Rip at two points")
+      setCounter(w, COMBO, 3)
       local fired, first = fire(w, RIP)
       check(fired and first == e, "Rip on the elite")
-      eq(counter(w, COMBO), 0, "five spent")
+      eq(counter(w, COMBO), 0, "three spent")
       local _, left = statusOf(w, e, RIP_BLEED)
       eq(left, 240, "12 s")
+      eq(statusValue(w, e, RIP_BLEED), hit(18000, CAT), "three points: 180% every 2 s, 90% a second")
+      local five = run({ C_CAT, C_RIP })
+      local e5 = park(five, ELITE, 14, 2)
+      setCounter(five, COMBO, 5)
+      fire(five, RIP)
+      eq(statusValue(five, e5, RIP_BLEED), hit(30000, CAT), "five points: 300% every 2 s, 150% a second")
       setCounter(w, COMBO, 5)
       check(not fire(w, RIP), "not twice on one")
       check(fire(w, BITE), "Ferocious Bite takes the points")
@@ -1238,6 +1248,70 @@ return {
       give(w, BEAR_FORM)
       for _ = 1, 7 do fire(w, SWIPE) end
       eq(statusOf(w, s, LACERATE), 5, "5 stacks at most")
+    end },
+
+    { "a shift drops what the form built: the points as Bear Form starts, the Swipes toward Maul as Cat Form comes back", function()
+      local w = run({ C_CAT, C_RAKE, C_MAUL })
+      local first = park(w, SWARMER, 12, 10)
+      watch(w, 2)
+      fire(w, RAKE, first)
+      eq(statusOf(w, first, RAKE_BLEED), 1, "a bleed on the enemy")
+      local slots = { first }
+      for i = 2, 4 do slots[i] = park(w, SWARMER, 12, i * 10) end
+      local held, shifted = 0, nil
+      for t = 1, 20 do
+        setCounter(w, COMBO, 2)
+        held = counter(w, COMBO)
+        watch(w, 1)
+        if up(w, BEAR_FORM) then
+          shifted = t
+          break
+        end
+      end
+      check(shifted, "Bear Form for four")
+      check(held > 0, "points held as Cat Form ended: " .. held)
+      eq(counter(w, COMBO), 0, "Bear Form starts with no point")
+      eq(statusOf(w, first, RAKE_BLEED), 1, "the bleed stays through the shift")
+      watch(w, 20)
+      eq(counter(w, COMBO), 0, "none built in Bear Form")
+      -- The Swipes toward Maul, then back to Cat Form with one enemy left.
+      for i = 2, 4 do w.ent.alive[slots[i]], w.ent.hp[slots[i]] = false, 0 end
+      w.grid.stale = true
+      -- Cat Form comes back on the tick its shift fires (the 2 s lock).
+      local swipes, back = 0, nil
+      for t = 1, 80 do
+        setCounter(w, SWINGS, 1)
+        swipes = counter(w, SWINGS)
+        if (watch(w, 1).buffs[SHIFT_LOCK] or 0) > 0 then
+          back = t
+          break
+        end
+      end
+      check(back, "back to Cat Form")
+      check(swipes > 0, "Swipes counted as Bear Form ended: " .. swipes)
+      eq(counter(w, SWINGS), 0, "Cat Form comes back with no Swipe toward Maul")
+      eq(statusOf(w, first, RAKE_BLEED), 1, "the bleed stays through the shift back")
+      -- Furor's 2 points come after the reset: Cat Form comes back with 2,
+      -- whatever Bear Form held; without Furor, with none.
+      for _, case in ipairs({ { cards = { C_CAT, C_FUROR }, points = 2 }, { cards = { C_CAT }, points = 0 } }) do
+        local f = run(case.cards)
+        local s = {}
+        for i = 1, 4 do s[i] = park(f, SWARMER, 12, i * 10) end
+        watch(f, 15)
+        check(up(f, BEAR_FORM), #case.cards .. " cards: Bear Form")
+        for i = 2, 4 do f.ent.alive[s[i]], f.ent.hp[s[i]] = false, 0 end
+        f.grid.stale = true
+        local ok = false
+        for _ = 1, 80 do
+          setCounter(f, COMBO, 4)
+          if (watch(f, 1).buffs[SHIFT_LOCK] or 0) > 0 then
+            ok = true
+            break
+          end
+        end
+        check(ok, #case.cards .. " cards: back to Cat Form")
+        eq(counter(f, COMBO), case.points, #case.cards .. " cards: the points as Cat Form comes back")
+      end
     end },
 
     { "Furor: 2 points as each wave starts", function()
@@ -1772,6 +1846,8 @@ return {
       eq(trig(I.C_LACERATE).ability, I.SWIPE, "Lacerate on Swipe")
       eq(trig(I.C_MAUL).ability, I.SWIPE, "Maul on Swipe")
       eq(claw.rankOf, I.WRATH, "Claw at Wrath's rank")
+      eq(bite.power, bite.cost * bite.perPoint, "Bite: its least points at the per-point power")
+      eq(st(I.RIP_BLEED).power, ab(I.RIP).cost * ab(I.RIP).statusPerPoint, "Rip: its least points at the per-point bleed")
       eq(ab(I.FON).count, 3, "three treants")
       eq(ab(I.TREE_SUMMON).count, 1, "one treant")
       local faces = {
@@ -1802,12 +1878,12 @@ return {
         CARD_439748 = sec(bf(I.STARFALL_BUFF).duration) .. " s of " .. pct(ab(I.STAR).power) .. "% stars, "
           .. n(20 / ab(I.STAR).cd) .. "/s, every " .. sec(ab(I.STARFALL_START).cd) .. " s",
         CARD_768 = "+" .. pct(mod(I.C_CAT)) .. "% melee, +" .. pct(mod(I.C_CAT, 2)) .. "% health, no casts",
-        CARD_768_NOTE = "Cat " .. pct(bite.power) .. "% Bite; "
+        CARD_768_NOTE = "Bite " .. pct(bite.perPoint) .. "%/pt; "
           .. (ab(I.ENTER_BEAR).minTargets > 1 and "crowd" or "") .. ": Bear " .. pct(ab(I.SWIPE).power) .. "% Swipe",
         CARD_9904 = pct(ab(I.RAKE).power) .. "%, " .. perSec(rake) .. "%/s bleed " .. sec(rake.duration)
           .. " s, +1 point, " .. sec(ab(I.RAKE).cd) .. " s",
-        CARD_1079 = perSec(rip) .. "%/s bleed " .. sec(rip.duration) .. " s, "
-          .. (hasTag(ab(I.RIP), FINISHER) and "finisher" or ""),
+        CARD_1079 = pct(ab(I.RIP).statusPerPoint * 20 / rip.period) .. "%/s bleed a point, " .. sec(rip.duration)
+          .. " s, " .. (hasTag(ab(I.RIP), FINISHER) and "finisher" or ""),
         CARD_1079_NOTE = (ab(I.RIP).sel[1].filter == D.F_ELITE and "On an elite or a boss" or "") .. " in reach",
         CARD_9827 = sec(ab(I.POUNCE).stunTicks) .. " s stun, " .. perSec(pounce) .. "%/s bleed " .. sec(pounce.duration)
           .. " s, " .. sec(ab(I.POUNCE).cd) .. " s",
@@ -1816,6 +1892,9 @@ return {
         CARD_1235827 = "+" .. perSec(lac) .. "%/s bleed per Swipe hit, " .. sec(lac.duration) .. " s, x"
           .. n(lac.stackCap),
         CARD_9881 = pct(ab(I.MAUL).power) .. "% every " .. ORD[find(c.counters, I.SWINGS).cap] .. " Swipe",
+        CARD_9881_NOTE = (trig(I.C_MAUL, 2).ability == I.CAT_SHIFT and trig(I.C_MAUL, 2).a == I.SWINGS
+          and trig(I.C_MAUL, 2).effect == D.EFF_SPEND and trig(I.C_MAUL, 2).b == 0) and "Swipes count anew each Bear Form"
+          or "",
         CARD_22842 = "+" .. pct(trig(I.C_FRENZIED).a) .. "% health healed per finisher",
         CARD_1238073 = pct(ab(I.PRIMAL_BITE).power) .. "% every " .. sec(ab(I.PRIMAL_BITE).cd) .. " s, +1 point",
         CARD_1223246 = "+" .. pct(mod(I.C_REND)) .. "% melee to bleeding enemies",
@@ -1913,7 +1992,8 @@ return {
       local bite, swipe, ty = ab(BITE), ab(SWIPE), ab(TYPHOON)
       local enter, keep, bloom, seed = ab(ENTER_BEAR), ab(KEEP_BEAR), ab(REJUV_BLOOM), ab(REJUV_SEED)
       local phrases = {
-        "**Ferocious Bite** (" .. pct(bite.power) .. "% at " .. WORD[bite.cost] .. " points, all spent",
+        "**Ferocious Bite** (" .. pct(bite.perPoint) .. "% a point, from " .. WORD[bite.cost] .. " points, all spent",
+        "**Rip**: every point from " .. WORD[ab(RIP).cost] .. " into a bleed",
         "**Swipe** (" .. pct(swipe.power) .. "% to the " .. n(swipe.cap) .. " nearest within " .. n(swipe.radius),
         "comes on once " .. n(enter.minTargets) .. " enemies stand within " .. n(enter.crowdRadius) .. ", holds while "
           .. n(keep.minTargets) .. " do",

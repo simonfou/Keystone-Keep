@@ -63,9 +63,10 @@ content departs from the 1.x spells or simplifies them.
   never root it.
 - **The starters**, Moonkin Form, Feral and Tree of Life, exclude one
   another: once a run holds one, the draft never offers the other two.
-- Counters: combo points (9501, 0 to 5, kept through forms, kills and
-  waves), Eclipse charges (9502, 0 to 4, all lost 15 s after the last
-  gain), Swipes toward Maul (9503) and Lifebloom's stacks (9504).
+- Counters: combo points (9501, 0 to 5, kept through kills and waves,
+  dropped by each shift), Eclipse charges (9502, 0 to 4, all lost 15 s
+  after the last gain), Swipes toward Maul (9503, dropped as Cat Form
+  comes back) and Lifebloom's stacks (9504).
 
 ## Families
 
@@ -110,13 +111,14 @@ content departs from the 1.x spells or simplifies them.
   Bear Form in a crowd (below). +30% melee damage (the strikes and the
   bleeds they put), +100% tower health, and three swings on the cast bar
   while an enemy stands within 20: **Claw** (90% at Wrath's rank, a
-  combo point), **Ferocious Bite** (750% at five points, all spent, at
-  the healthiest enemy in reach) and, in Bear Form, **Swipe** (70% to
-  the 6 nearest within 16, holding the cast bar 1.5 s). No Wrath: with
-  no enemy in reach the cast bar waits. The card's face reads "no
-  casts", and Claw's 90% sits on Wrath's note, since Wrath's Rank cards
-  raise it; Feral's own Rank cards raise Bite and Swipe, the numbers on
-  its note ("Cat 750% Bite; crowd: Bear 70% Swipe").
+  combo point), **Ferocious Bite** (150% a point, from three points, all
+  spent, 750% at five, at the healthiest enemy in reach) and, in Bear
+  Form, **Swipe** (70% to the 6 nearest within 16, holding the cast bar
+  1.5 s). No Wrath: with no enemy in reach the cast bar waits. The
+  card's face reads "no casts", and Claw's 90% sits on Wrath's note,
+  since Wrath's Rank cards raise it; Feral's own Rank cards raise Bite and
+  Swipe, the numbers on its note ("Bite 150%/pt; crowd: Bear 70%
+  Swipe").
   The draft never offers Feral the other families' cards that cast,
   or that raise casts alone: Moonfire, Insect Swarm, Entangling Roots,
   Nature's Grace, Vengeance, Sunfire, Starfall, Force of Nature,
@@ -127,25 +129,34 @@ content departs from the 1.x spells or simplifies them.
   shift and the hold fire ahead of the swing, so that on a tick they
   share the model plays the swing. Each form holds at least 2 s. In
   Bear Form the Cat Form strikes (Claw, Bite, Rake, Rip, Shred) wait.
+- **A shift drops what the form built**, as a 1.x shift does: as Bear
+  Form starts the combo points go to 0, and as Cat Form comes back so
+  do the Swipes toward Maul and any point a builder gave in Bear Form
+  (Pounce, Primal Bite, Berserk's bites). Bleeds stay on their enemies.
+  Furor's 2 points come after the drop, so a Furor tower comes back to
+  Cat Form with 2. The pips under the tower show the drop on the tick of
+  the shift.
 - Every builder that fires gives a point: Claw, Rake, Pounce, Primal
   Bite, Shred, Berserk's bites.
 - **Rake**: every 6 s, 50% and a bleed of 30% a second for 9 s, an enemy
-  in reach without it first. **Rip**: five points into a bleed of 150% a
-  second for 12 s on an elite or a boss in reach without one; Ferocious
-  Bite takes the points otherwise. **Pounce**, a leap: every 6 s, a 2 s
+  in reach without it first. **Rip**: every point from three into a bleed
+  of 30% a second each for 12 s (150% a second at five) on an elite or a
+  boss in reach without one; Ferocious Bite takes the points otherwise.
+  **Pounce**, a leap: every 6 s, a 2 s
   stun and a bleed of 30% a second for 18 s on an enemy on its way in,
   25 to 60 out, that a stun takes on: a caster mid-cast first (the stun
   stops its cast), then a caster, then the healthiest. **Primal Bite**:
   300% every 6 s, an elite or a boss in reach first.
 - **Lacerate** and **Maul** are Bear Form's, on Swipe: Lacerate puts a
   stacking bleed (10% a second a stack, 15 s, 5 stacks) on each enemy a
-  Swipe hits, and Maul answers every third Swipe with 300% at an elite or
-  the nearest in reach.
+  Swipe hits, and Maul answers every third Swipe of one Bear Form with
+  300% at an elite or the nearest in reach.
 - Talents: **Frenzied Regeneration** (each finisher heals the tower 3%
   of its maximum health), **Rend and Tear** (+20% melee damage to
   bleeding enemies), **Blood Frenzy** (a builder crit gives a second
   point), **Furor** (2 points as each wave starts and as Cat Form comes
-  back, and a 70% Swipe to the 6 nearest within 16 as Bear Form starts).
+  back, after the shift's drop, and a 70% Swipe to the 6 nearest within
+  16 as Bear Form starts).
 - Tree-gated: **Shred** (node 7: 135% every 5 s at the nearest in reach,
   225% at a rooted or stunned one, which it takes first) and **Bash**
   (node 8: every 30 s, a stun at a caster mid-cast in reach, else the
@@ -228,10 +239,11 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 - The face test builds every card face and note from the data, and fails
   on a card string it does not build. Where a face has no room, a note
   carries the rest: Eclipse's Starfire, Rip's target, Pounce's leap and
-  point, Nature's Swiftness's 20 s. The numbers no card string carries
-  (Ferocious Bite's five points, Swipe's 6 within 16, Bear Form's 4 and
-  3 within 16, Typhoon's 20 and Rejuvenation's 16) stand on this page,
-  and a class test reads them here from the data.
+  point, Maul's count in one Bear Form, Nature's Swiftness's 20 s. The
+  numbers no card string carries (Ferocious Bite's and Rip's three
+  points, Swipe's 6 within 16, Bear Form's 4 and 3 within 16, Typhoon's
+  20 and Rejuvenation's 16) stand on this page, and a class test reads
+  them here from the data.
 - The ability rows above the tower name an ability after the card that
   lists it (`UI/Labels.lua`), unless `Content.towerAbility` gives it a
   name and icon of its own. The starters' spells have their own:
@@ -267,7 +279,7 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 | --- | --- | --- |
 | greedy | 77% | 20.0 |
 | balance | 62% | 19.9 |
-| feral | 52% | 19.8 |
+| feral | 43% | 19.7 |
 | restoration | 63% | 19.9 |
 | always Skip | 0%, every loss at wave 19 or 20 | 20.0 |
 
@@ -290,12 +302,12 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 | Damage on ordinary enemies within 28 | 77% | 96% | 63% |
 | Ordinary deaths within 28 | 87% | 99% | 69% |
 | Ticks with 3+ within 28 | 64% | 69% | 42% |
-| Alive per tick: mean, p95, max | 27.0, 63, 112 | 31.5, 80, 179 | 21.5, 48, 90 |
-| Damage taken a run | 1656 | 3639 | 1601 |
-| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 12%, Wrath 10%, Moonfire 7% | Swipe 67%, Bite 6%, Primal Bite 5%, Furor 5%, Claw 4% | treants' bites 23%, Wrath 21%, Thorns 18%, Swiftmend 11%, Rejuvenation 10% |
+| Alive per tick: mean, p95, max | 27.0, 63, 112 | 31.4, 79, 174 | 21.5, 48, 90 |
+| Damage taken a run | 1656 | 3646 | 1601 |
+| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 12%, Wrath 10%, Moonfire 7% | Swipe 68%, Primal Bite 6%, Bite 5%, Furor 5%, Claw 5% | treants' bites 23%, Wrath 21%, Thorns 18%, Swiftmend 11%, Rejuvenation 10% |
 
 - Feral holds the melee limits, every share by 28 points or more, the
-  alive mean by 6.5 (31.5 against 25). Balance holds the ranged ones
+  alive mean by 6.4 (31.4 against 25). Balance holds the ranged ones
   with a far-death limit of 3% (its share beyond 28 is 13%): Typhoon
   clears the ring and most of its kills fall there, and on a roster
   that ends in contact the default 60% is out of its reach.
@@ -304,9 +316,14 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   for the melee role, too few for the ranged one, and its alive mean
   (21.5) is under the melee limit. It is a support family that fights
   through its allies, which neither role describes.
-- A Feral run (60 seeds): Claw 64 casts, Swipe 260 (5.5 enemies each),
-  Primal Bite 39, Maul 38, Ferocious Bite 24, Pounce 31, Feral Charge
-  25, Wrath none. Bear Form holds 70% of the ticks (58% on wave 1, 89%
+- A Feral run (60 seeds): Claw 68 casts, Swipe 257 (5.5 enemies each),
+  Primal Bite 38, Maul 33, Ferocious Bite 19, Pounce 31, Feral Charge
+  25, Wrath none. Ferocious Bite takes the crowd 15 times a run, a boss
+  2.4 times and the last enemies of a wave 1.1 times. The shifts drop 57
+  points a run as Bear Form starts and 18 Swipes toward Maul as Cat Form
+  comes back. Rip fires 1.8 times in a run that owns it: it waits for an
+  elite or a boss in Cat Form. Bear Form holds 70% of the ticks (58% on
+  wave 1, 89%
   to 94% on waves 16 to 19), Cat Form 30%: the packs keep 3 enemies
   within 16 most of a wave. On 24% of the ticks with enemies alive, none
   stands within 20 and the tower waits; no stretch of 2 s without a hit
@@ -316,13 +333,13 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 
 | End boss | Balance | Feral | Restoration |
 | --- | --- | --- | --- |
-| Ramstein: margin (time) | 4.48 (x0.75) | 4.17 (x0.98) | 3.54 (x0.71) |
-| Aku'mai: margin (time) | 5.01 (x0.69) | 4.40 (x0.97) | 3.51 (x0.68) |
+| Ramstein: margin (time) | 4.48 (x0.75) | 3.86 (x1.03) | 3.54 (x0.71) |
+| Aku'mai: margin (time) | 5.01 (x0.69) | 4.40 (x0.99) | 3.51 (x0.68) |
 
 - Every margin sits over the 0.65 to 2.6 band, and the band is left
   unmet: the margin is the tower's health over what the kill costs, and
   the health is what the roster's waves need. The kill times sit at
-  x0.68 to x0.98 of the reference. No family needed a scaler. The
+  x0.68 to x1.03 of the reference. No family needed a scaler. The
   boss-alone build leaves out Thorns (retaliation) and Frenzied
   Regeneration (defence).
 - The tick at 500 entities: about 0.49 ms headless, 1.22 times the
@@ -345,8 +362,9 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   ally when it ripens; Swiftmend consumes nothing; Improved Tranquility
   gives 7 pulses over 14 s.
 - **Feral forms**: the tower shifts on its own, Bear Form at 4 enemies
-  within 16 and Cat Form at 2 or fewer, with no change at 3; combo
-  points and bleeds carry over; only Cat Form spends points.
+  within 16 and Cat Form at 2 or fewer, with no change at 3; a shift
+  drops what the form built, as in 1.x, and bleeds stay on their
+  enemies; only Cat Form spends points.
 - **Restoration kills with the grove**: treants that hold enemies, and
   blooms, with Thorns as support.
 - **Tower**: leather Armor 30, and 1750 health against the roster's
@@ -357,8 +375,8 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 
 Choices the 1.x spells leave open, as the content makes them:
 
-- Combo points stay through forms, kills and waves; Eclipse charges go
-  15 s after the last one gained.
+- Combo points stay through kills and waves, and each shift drops
+  them; Eclipse charges go 15 s after the last one gained.
 - Bear Form's crowd is counted within 16 of the tower's centre: every
   half second in Cat Form, and in Bear Form half a second before the
   form would end, every 1.5 s; each form holds at least 2 s (a 2 s lock
@@ -393,14 +411,18 @@ Choices the 1.x spells leave open, as the content makes them:
   Eclipse and Improved Starfire need it.
 - **The forms are starters, not stances.** The tower takes one form for
   the whole run; Bear Form is the one shift, automatic, inside Cat Form.
-  Combo points stay through the shift.
+- **Ferocious Bite and Rip from three points.** The 1.x finishers spend
+  from one point, but a shift drops the points, and a Cat Form stretch
+  between two crowds builds few. From three, a finisher waits for a
+  stretch's points and spends them at once (Bite 150% a point, Rip 30%
+  a second a point), rather than firing at every point.
 - **Bear Form** gives 25% less damage taken rather than armour: a buff
   cannot add Armor.
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +100% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
   tower has 3500 health at Armor 30, beside the plate Warrior's 2100 at
-  Armor 70, and takes 3639 a run, twice what Balance or Restoration
+  Armor 70, and takes 3646 a run, twice what Balance or Restoration
   takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
   keeps the other families' casting cards from Feral. Wrath's Rank
