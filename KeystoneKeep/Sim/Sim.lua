@@ -160,7 +160,8 @@ function Sim.newRun(header)
   for g = 1, spec.groupN do
     sched.left[g] = spec.groupCount[g]
     sched.nextAt[g] = spec.groupAt[g]
-    sched.remaining = sched.remaining + spec.groupCount[g]
+    -- An alternative's spawns count once it is picked.
+    if spec.groupAlt[g] == 0 then sched.remaining = sched.remaining + spec.groupCount[g] end
   end
   Draft.start(world)
   return world

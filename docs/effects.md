@@ -23,9 +23,10 @@ its unit, range and default.
    (applied at once: a slot card's ward drops, a talent's rows join a
    standing slot ward). While a draft is open, the step ends here and
    the tick does not advance.
-2. A wave that starts scales the counters that keep a share of what
-   they hold (`waveBp`), raises the slots that grow (see Slot cards),
-   runs its wave-start triggers, then the wave schedule spawns.
+2. A wave that starts picks its alternative (see Waves), scales the
+   counters that keep a share of what they hold (`waveBp`), raises the
+   slots that grow (see Slot cards), runs its wave-start triggers, then
+   the wave schedule spawns.
 3. Statuses that are due: damage-over-time and pool ticks and expiry,
    then the triggers those ticks queued.
 4. Enemies: finish or hold a cast; otherwise start a cast where they
@@ -687,6 +688,38 @@ healer and the elite caster Humanoids.
   `every` ticks from `delay` after the start, on rays drawn from the spawn
   stream, at `rules.spawnRadius` from the tower. Survivors carry over into
   the next wave.
+- **Packs.** A group with `pack` spawns that many enemies per event, so
+  `count` (a whole number of packs) brings `count / pack` events,
+  `every` ticks apart. One draw gives the event's centre ray; the bodies
+  stand in rows of `rows` (all of the pack by default), the front row on
+  the spawn ring and each row behind it 3 units farther out, so the pack
+  walks in as a clump. A row of k bodies spreads evenly over the rays
+  `-arc` to `arc` around the centre (`arc` 0 by default: one ray): body j
+  (0 to k - 1) sits arc x (2j - k + 1) / (k - 1) rays off, rounded half
+  away from 0, a single body on the centre; a short back row spreads its
+  own bodies over the whole arc. Bodies spawn front row first, each row
+  from its lowest offset up, so their ids follow that order. Arc 4 in
+  rows of 4 gives offsets -4, -1, 1, 4; a back row of 3 gives -4, 0, 4.
+  `pack` 1 (the default) is one enemy per draw, as without the field.
+- **Relative direction.** A group with `turn` (rays, 0 to 255) draws
+  nothing: each of its events is centred `turn` rays from the centre of
+  the previous event of its wave (any group's, its own included), so
+  `turn` 128 sends a pack to the opposite side of the one before it. The
+  previous event is the one spawned last: by tick, and within a tick
+  by group, each group's due events in turn. A wave's first event always draws: a
+  group with `turn` needs a group listed before it, in its wave or
+  alternative, whose first event is due no later (see Content checks), so
+  some event of its wave always comes first.
+- **Alternatives.** A wave may list `alts`, alternative group sets, in
+  place of `groups`; they share the wave's `at` and `scale`. As the wave
+  starts, the first draw of its own spawn stream picks one, with even
+  odds; its groups are the wave's and the others' never spawn. The pick
+  depends only on the seed: a wave cleared early, or a build that kills
+  faster, picks the same set and sends the same enemies on the same rays.
+  Everything that reads a wave's groups reads the picked set: the
+  spawns, the spawns still to come, early clear and the win test. Before
+  a wave starts its alternatives count for nothing, and no win comes
+  while any wave's alternative is still to pick.
 - A wave cleared early pulls the schedule forward: once every enemy of
   the waves so far has spawned and none is left, the next wave (and the
   draft before it) starts with the next tick, and every spawn still to
@@ -698,12 +731,17 @@ healer and the elite caster Humanoids.
   (bp, 100% by default) multiplies the health and melee damage of its own
   enemies and of the adds summoned during it on top of that, under the
   same cap; bolts and heals take the keystone level only. A full world
-  holds a wave's spawns (and their draws) until a slot frees. Health is at least 1 and
-  at most 1,000,000,000; damage rounds down.
+  holds a wave's spawns (and their draws) until a slot frees; a pack
+  event waits, with its draw and every spawn after it, until the whole
+  pack fits. Health is at least 1 and at most 1,000,000,000; damage
+  rounds down.
 - The run is lost when the tower dies. It is won when every scheduled
   enemy has spawned and none is left, or, when the last wave has boss
   groups, once those have all spawned and no boss stands: the adds left
-  standing then do not count.
+  standing then do not count. With alternatives on the last wave, its
+  boss groups are the picked set's: a set with one boss or several ends
+  the run once they are all dead, a set without one only once every
+  enemy is.
 
 ## Triggers
 
@@ -1361,6 +1399,15 @@ invariants:
   fill at most half the 128 ability rows.
 - With cards, each wave starts after the one before (a draft sits between
   them). At most 125 waves, so every wave has its random streams.
+- A group's `pack` is 1 to 1023 (the world's slots but the tower's), and
+  its `count` a whole number of packs; `rows` is 1 to `pack`, `arc` 0 to
+  127 rays and `turn` 0 to 255. A pack's back row starts at most 140
+  units out (the farthest spawn ring): with `spawnRadius` 100, 14 rows. A
+  group with `turn` needs a group listed before it in its wave (or its
+  alternative) whose `delay` is no later than its own.
+- A wave lists `groups` or `alts`, not both; `alts` holds 2 to 16
+  alternatives, each with `groups` (at least one) and no `at` or `scale`
+  of its own.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%. A later firing, at its own
   target or at the trigger's, needs an ability, a delay of 1 to 100,000
@@ -1763,7 +1810,10 @@ header; no step depends on it.
 
 Crits and trigger chances draw from their own streams (CRIT, PROC),
 separate from the spawn streams, so the build never changes which enemies
-a wave sends, and a crit never shifts a proc. Card offers draw from DRAFT,
+a wave sends, and a crit never shifts a proc. Each wave owns a SPAWN
+substream: a wave with alternatives draws its pick first, as it starts,
+then each spawn event draws its ray (one draw per enemy, or per pack;
+none for a relative direction). Card offers draw from DRAFT,
 one substream per draft, so the offers of a draft do not depend on how
 many draws earlier drafts made. Chance modifiers change a trigger's
 chance, not its stream: a trigger they lift to 100% or drop to 0 stops
@@ -1776,7 +1826,9 @@ leaves its stream untouched.
 ## Events
 
 The simulation pushes presentation events into a ring buffer of 4096 entries
-and never reads them back. Each event is (kind, a, b, x, y, v):
+and never reads them back. Each event is (kind, a, b, x, y, v). The wave
+event comes only in content with alternatives, once per wave start,
+before that wave's spawns:
 
 | Kind | a, b | x, y | v |
 | --- | --- | --- | --- |
@@ -1802,6 +1854,7 @@ and never reads them back. Each event is (kind, a, b, x, y, v):
 | taunt | enemy id, source id | enemy position | first tick no longer held |
 | expire | ward or pet id, content kind | position | |
 | draft | draft number (0: starter), offer count | 0, 0 | |
+| wave | wave number, its picked alternative (0: none) | 0, 0 | |
 | pick | card id (0: Skip), rank (0: the card itself) | 0, 0 | |
 
 ## Saved state
@@ -1815,7 +1868,11 @@ target's slot and id (only for content with a lane), the keep buffs
 for content with a stacking buff; restore gives every used row 1),
 counters, delayed actions and each trigger's next ready tick, the element slots (each filled slot's
 start wave only for content with a slot that grows), each card's picks, the
-draft and its offers, the streams, the input queue and log. The trigger
+draft and its offers, the wave schedule (the spawns to come, each group's
+spawns left and next event, each wave's picked alternative only for
+content with alternatives and only for the waves that have them, and each
+wave's last event direction only for content with a relative direction),
+the streams, the input queue and log. The trigger
 queue is always empty between ticks, so it is never saved, nor are its
 event amounts. A freed slot holds only zeros, so it is not written. Derived
 values (the modifier list, cached haste, the trigger table, stream handles,
@@ -1861,6 +1918,12 @@ the tower's, a pet whose speed, max health or Armor its spec and
 modifiers do not give, a slot's start wave below 0 or past the current
 wave, a growing slot whose rank is not the one its waves give, a bound
 card owned while no ward holds its slot,
+a wave's alternative not picked exactly once the wave has started, a
+group's spawns left below 0, above its count or not a whole number of
+packs, a group of an alternative still to pick that spawned or one of an
+alternative passed over with spawns left, spawns to come other than the
+sum of those left in the waves without alternatives and the picked sets,
+a wave's last direction outside 0 to 255,
 an offer the
 draft could not have dealt, a queued input that does not match the draft
 (only picks while one is open, no pick otherwise), and the like.
@@ -2211,6 +2274,11 @@ always Nearest.
 | `count` | 1 to 1000 | required | a group's enemies |
 | `every` | ticks, 1 to 100,000 | required | between a group's spawns |
 | `delay` | ticks, 0 to 100,000 | required | a group's first spawn after the wave starts |
+| `pack` | 1 to 1023, dividing `count` | 1 | enemies per spawn event |
+| `rows` | 1 to `pack` | `pack` | a pack's bodies per row; each later row starts 3 units farther out |
+| `arc` | rays, 0 to 127 | 0 | the half-width of a pack's rows around its centre |
+| `turn` | rays, 0 to 255 | none (drawn) | each event's centre this many rays from the previous event of its wave, without a draw |
+| `alts` | 2 to 16 sets, each `{ groups = ... }` | none | alternative group sets, one picked as the wave starts (in place of `groups`) |
 
 ## Not built yet
 

@@ -13,6 +13,8 @@ local Trigger = Sim.Trigger
 local Ally = Sim.Ally
 local Draft = Sim.Draft
 
+local floorDiv, floorMod = Int.floorDiv, Int.floorMod
+
 local Step = {}
 Sim.Step = Step
 
@@ -58,17 +60,103 @@ local function applyQueue(world)
   q.n = 0
 end
 
--- Each wave draws from its own SPAWN substream, one draw per enemy, so
--- nothing the build does can change which enemies a wave sends or where.
--- A wave start scales the counters that keep a share across waves and
--- grows the slots whose ward grows, then runs the wave-start triggers,
--- before the wave's spawns.
+-- Bodies k of a pack's row spread evenly over the rays -arc .. arc
+-- around its centre: the offset of body j (0 .. k - 1), rounded half
+-- away from 0, so a row is symmetric.
+local function spread(j, k, arc)
+  if k == 1 then return 0 end
+  local num, den = arc * (2 * j - k + 1), k - 1
+  if num >= 0 then return floorDiv(2 * num + den, 2 * den) end
+  return -floorDiv(den - 2 * num, 2 * den)
+end
+
+-- Spawns n bodies of group g's pack centred on ray dir: rows of
+-- groupRows bodies, the first on the spawn ring and each next one
+-- PACK_ROW_STEP farther out, front row first and each row from its
+-- lowest offset up.
+local function spawnPack(world, g, dir, n)
+  local spec = world.spec
+  local e, arc, per = spec.groupEnemy[g], spec.groupArc[g], spec.groupRows[g]
+  local scale = spec.waveScale[spec.groupWave[g]]
+  local dist = spec.spawnDist
+  local m = 0
+  while m < n do
+    local k = n - m
+    if k > per then k = per end
+    for j = 0, k - 1 do
+      World.spawnEnemy(world, e, floorMod(dir + spread(j, k, arc), 256), dist, scale)
+    end
+    m = m + k
+    dist = dist + World.PACK_ROW_STEP
+  end
+end
+
+-- In content with alternatives: the first draw of wave k's SPAWN
+-- substream, as it starts, picks one of its alternatives; the groups of
+-- the others never spawn, and the picked one's spawns join those to
+-- come. Every wave of that content is announced with its pick (0: a
+-- wave without alternatives).
+local function startWave(world, k)
+  local spec, sched = world.spec, world.sched
+  local n, a = spec.waveAlts[k], 0
+  if n > 0 then
+    a = Rng.below(world, Rng.find(world, Rng.SPAWN, k), n) + 1
+    sched.pick[k] = a
+    local left, alt = sched.left, spec.groupAlt
+    for g = spec.waveG1[k], spec.waveG2[k] do
+      if alt[g] == a then
+        sched.remaining = sched.remaining + left[g]
+      else
+        left[g] = 0
+      end
+    end
+  end
+  World.pushEvent(world, "wave", k, a, 0, 0, 0)
+end
+
+-- The due spawn events of content with packs or relative directions: one
+-- event spawns a group's whole pack, on a direction drawn once from its
+-- wave's SPAWN substream, or turned from the previous event of its wave
+-- without a draw. A world without room for the whole pack holds the
+-- event, its draw and every event after it.
+local function spawnPacks(world)
+  local spec, sched = world.spec, world.sched
+  local tick = world.tick
+  local left, nextAt, lastDir = sched.left, sched.nextAt, sched.lastDir
+  local pack, turn, every, wave = spec.groupPack, spec.groupTurn, spec.groupEvery, spec.groupWave
+  local turns = spec.anyTurn == 1
+  for g = 1, spec.groupN do
+    while left[g] > 0 and nextAt[g] <= tick do
+      local n = pack[g]
+      if not World.hasRoomFor(world, n) then return end
+      local w = wave[g]
+      local dir
+      if turn[g] >= 0 then
+        dir = floorMod(lastDir[w] + turn[g], 256)
+      else
+        dir = Rng.below(world, Rng.find(world, Rng.SPAWN, w), 256)
+      end
+      if turns then lastDir[w] = dir end
+      spawnPack(world, g, dir, n)
+      left[g] = left[g] - n
+      nextAt[g] = nextAt[g] + every[g]
+      sched.remaining = sched.remaining - n
+    end
+  end
+end
+
+-- Each wave draws from its own SPAWN substream, one draw per enemy (per
+-- pack with packs), so nothing the build does can change which enemies a
+-- wave sends or where. A wave start picks its alternative, scales the
+-- counters that keep a share across waves and grows the slots whose ward
+-- grows, then runs the wave-start triggers, before the wave's spawns.
 local function runSchedule(world)
   local spec, sched = world.spec, world.sched
   local tick = world.tick
   local started = false
   while world.wave < spec.waveN and spec.waveAt[world.wave + 1] - world.shift <= tick do
     world.wave = world.wave + 1
+    if spec.anyAlts == 1 then startWave(world, world.wave) end
     if spec.anyWaveBp == 1 then Buff.waveStart(world) end
     if spec.anyGrow == 1 then Ally.grow(world) end
     Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0, 0)
@@ -76,6 +164,10 @@ local function runSchedule(world)
   end
   if started then Trigger.drain(world) end
   if sched.remaining == 0 then return end
+  if spec.anyPack == 1 then
+    spawnPacks(world)
+    return
+  end
   local left, nextAt = sched.left, sched.nextAt
   for g = 1, spec.groupN do
     while left[g] > 0 and nextAt[g] <= tick do
@@ -111,12 +203,17 @@ local function clearEarly(world)
   end
 end
 
--- Whether the run is won: every enemy spawned and dead, or, with a boss in
--- the last wave, that wave's bosses all spawned and dead.
+-- Whether the run is won: every enemy spawned and dead, with every wave's
+-- alternative picked, or, with a boss in the last wave (in its picked
+-- alternative), that wave's bosses all spawned and dead.
 local function won(world)
   local spec, sched = world.spec, world.sched
-  if sched.remaining == 0 and world.enemyCount == 0 then return true end
+  if sched.remaining == 0 and world.enemyCount == 0 and world.wave >= spec.lastAltWave then return true end
   if spec.bossGroupN == 0 or world.cache.bossN > 0 then return false end
+  if spec.waveAlts[spec.waveN] > 0 then
+    local a = sched.pick[spec.waveN]
+    if a == 0 or spec.altBossN[a] == 0 then return false end
+  end
   for i = 1, spec.bossGroupN do
     if sched.left[spec.bossGroups[i]] > 0 then return false end
   end

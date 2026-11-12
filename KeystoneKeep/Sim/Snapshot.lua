@@ -338,6 +338,18 @@ local function codec(w, sink)
     sched.left[g] = sink:int(sched.left[g])
     sched.nextAt[g] = sink:int(sched.nextAt[g])
   end
+  -- Each wave's picked alternative only in content with alternatives, for
+  -- the waves that have them, and each wave's last direction only in
+  -- content with a relative direction.
+  local wspec = w.spec
+  if wspec.anyAlts == 1 then
+    for k = 1, wspec.waveN do
+      if wspec.waveAlts[k] > 0 then sched.pick[k] = sink:int(sched.pick[k]) end
+    end
+  end
+  if wspec.anyTurn == 1 then
+    for k = 1, wspec.waveN do sched.lastDir[k] = sink:int(sched.lastDir[k]) end
+  end
 
   local r = w.rng
   r.n = count(sink, r.n, Rng.MAX_STREAMS)
@@ -476,6 +488,38 @@ local function wardRowsFit(w)
   return true
 end
 
+-- The schedule step() can run on: a wave's alternative picked exactly
+-- once it has started, each group's spawns left a whole number of packs
+-- up to its count, all of them for an alternative not picked yet and
+-- none for one passed over, the spawns to come their sum over the waves
+-- without alternatives and the picked ones, and every last direction a
+-- ray.
+local function badSchedule(w)
+  local spec, sched = w.spec, w.sched
+  for k = 1, spec.waveN do
+    local n, a = spec.waveAlts[k], sched.pick[k]
+    if k > w.wave then n = 0 end
+    if (n == 0 and a ~= 0) or (n > 0 and (a < 1 or a > n)) then return "snapshot wave alternative out of range" end
+    if sched.lastDir[k] < 0 or sched.lastDir[k] > 255 then return "snapshot wave direction out of range" end
+  end
+  local sum = 0
+  for g = 1, spec.groupN do
+    local left, count, a = sched.left[g], spec.groupCount[g], spec.groupAlt[g]
+    if left < 0 or left > count or Int.floorMod(left, spec.groupPack[g]) ~= 0 then
+      return "snapshot schedule out of range"
+    end
+    if a > 0 then
+      local p = sched.pick[spec.groupWave[g]]
+      if (p == 0 and left ~= count) or (p > 0 and p ~= a and left ~= 0) then return "snapshot schedule out of range" end
+      if p == a then sum = sum + left end
+    else
+      sum = sum + left
+    end
+  end
+  if sched.remaining ~= sum then return "snapshot schedule out of range" end
+  return nil
+end
+
 local function inputArg(v)
   return v > -World.INPUT_LIMIT and v < World.INPUT_LIMIT
 end
@@ -490,6 +534,8 @@ function Snapshot.validate(w)
   if w.shift < 0 or (spec.waveN > 0 and w.shift > spec.waveAt[spec.waveN]) or (spec.waveN == 0 and w.shift > 0) then
     return "snapshot wave shift out of range"
   end
+  local bad = badSchedule(w)
+  if bad then return bad end
   local t = w.towerSlot
   if t < 1 or t > ent.top or ent.team[t] ~= World.TEAM_KEEP then return "snapshot has no tower" end
   for i = 1, ent.orderN do

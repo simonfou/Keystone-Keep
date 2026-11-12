@@ -2163,6 +2163,65 @@ function Sim.compile(content)
   spec.waveAt, spec.waveScale = {}, {}
   spec.groupN = 0
   spec.groupWave, spec.groupEnemy, spec.groupCount, spec.groupEvery, spec.groupAt = {}, {}, {}, {}, {}
+  -- Packs: bodies per spawn event, the half-width of their arc in rays,
+  -- bodies per row, and the turn from the previous event of the wave (-1:
+  -- the event draws its direction). spec.anyPack: some group sets one of
+  -- them; spec.anyTurn: some group sets a turn.
+  spec.groupPack, spec.groupArc, spec.groupRows, spec.groupTurn = {}, {}, {}, {}
+  spec.anyPack, spec.anyTurn = 0, 0
+  -- Alternatives: per wave, their number (0: none) and its first and last
+  -- group; per group, its alternative (0: a wave without any).
+  -- spec.lastAltWave: the last wave with alternatives (0: none).
+  spec.waveAlts, spec.waveG1, spec.waveG2, spec.groupAlt = {}, {}, {}, {}
+  spec.anyAlts, spec.lastAltWave = 0, 0
+  -- Compiles one group of wave w (alternative alt) starting at tick at.
+  local function addGroup(w, alt, at, grp)
+    local kind = need(grp, "enemy", 1, 100000)
+    local e = 0
+    for i = 1, spec.enemyN do
+      if spec.enemies[i].kind == kind then e = i end
+    end
+    if e == 0 then error("wave group names an unknown enemy", 0) end
+    local n = spec.groupN + 1
+    spec.groupN = n
+    spec.groupWave[n] = w
+    spec.groupAlt[n] = alt
+    spec.groupEnemy[n] = e
+    spec.groupCount[n] = need(grp, "count", 1, 1000)
+    spec.groupEvery[n] = need(grp, "every", 1, 100000)
+    spec.groupAt[n] = at + need(grp, "delay", 0, 100000)
+    local pack = opt(grp, "pack", 1, World.MAX_ENT, 1)
+    if pack > World.MAX_ENT - 1 then error("a pack is larger than the world", 0) end
+    if Int.floorMod(spec.groupCount[n], pack) ~= 0 then error("a group's count is not a whole number of packs", 0) end
+    local rows = opt(grp, "rows", 1, pack, pack)
+    -- The back row starts at most as far out as a spawn ring can lie.
+    local back = Int.floorDiv(pack + rows - 1, rows) - 1
+    if spec.spawnDist + back * World.PACK_ROW_STEP > World.SPAWN_MAX then
+      error("a pack's back row starts outside the arena", 0)
+    end
+    spec.groupPack[n] = pack
+    spec.groupRows[n] = rows
+    spec.groupArc[n] = opt(grp, "arc", 0, World.PACK_ARC_MAX, 0)
+    spec.groupTurn[n] = opt(grp, "turn", 0, 255, -1)
+    if grp.pack ~= nil or grp.rows ~= nil or grp.arc ~= nil or grp.turn ~= nil then spec.anyPack = 1 end
+    if spec.groupTurn[n] >= 0 then spec.anyTurn = 1 end
+  end
+  -- A group that turns from the previous event of its wave needs an event
+  -- that always comes first: a group listed before it in its set, whose
+  -- first event is due no later than its own. Spawns run in group order
+  -- and a full world holds every later group, so that group's first event
+  -- always comes before this one's.
+  local function checkTurns(g1, g2)
+    for g = g1, g2 do
+      if spec.groupTurn[g] >= 0 then
+        local before = false
+        for h = g1, g - 1 do
+          if spec.groupAt[h] <= spec.groupAt[g] then before = true end
+        end
+        if not before then error("a relative direction has no event before it", 0) end
+      end
+    end
+  end
   local last = 0
   for w = 1, spec.waveN do
     local wave = content.waves[w]
@@ -2172,30 +2231,45 @@ function Sim.compile(content)
     spec.waveAt[w] = at
     -- The wave's enemy health and damage, in bp.
     spec.waveScale[w] = opt(wave, "scale", 1, 100000, 10000)
-    for g = 1, listCount(wave.groups) do
-      local grp = wave.groups[g]
-      local kind = need(grp, "enemy", 1, 100000)
-      local e = 0
-      for i = 1, spec.enemyN do
-        if spec.enemies[i].kind == kind then e = i end
+    spec.waveG1[w] = spec.groupN + 1
+    spec.waveAlts[w] = 0
+    if wave.alts ~= nil then
+      -- Alternative group sets: one of them is the wave, picked as it
+      -- starts. The wave's start and scale are theirs.
+      if wave.groups ~= nil then error("a wave lists both groups and alternatives", 0) end
+      local altN = listCount(wave.alts)
+      if altN < 2 or altN > World.ALT_MAX then error("a wave's alternatives are 2 to 16", 0) end
+      for a = 1, altN do
+        local set = wave.alts[a]
+        if set.at ~= nil or set.scale ~= nil then error("an alternative sets its wave's start or scale", 0) end
+        local n = listCount(set.groups)
+        if n == 0 then error("an alternative holds no group", 0) end
+        local g1 = spec.groupN + 1
+        for g = 1, n do addGroup(w, a, at, set.groups[g]) end
+        checkTurns(g1, spec.groupN)
       end
-      if e == 0 then error("wave group names an unknown enemy", 0) end
-      local n = spec.groupN + 1
-      spec.groupN = n
-      spec.groupWave[n] = w
-      spec.groupEnemy[n] = e
-      spec.groupCount[n] = need(grp, "count", 1, 1000)
-      spec.groupEvery[n] = need(grp, "every", 1, 100000)
-      spec.groupAt[n] = at + need(grp, "delay", 0, 100000)
+      spec.waveAlts[w] = altN
+      spec.anyAlts = 1
+      spec.lastAltWave = w
+    else
+      for g = 1, listCount(wave.groups) do addGroup(w, 0, at, wave.groups[g]) end
+      checkTurns(spec.waveG1[w], spec.groupN)
     end
+    spec.waveG2[w] = spec.groupN
   end
   -- With a boss in the last wave, the run is won when the last wave's
-  -- bosses are dead, whatever else stands.
-  spec.bossGroupN, spec.bossGroups = 0, {}
+  -- bosses are dead, whatever else stands. With alternatives there, the
+  -- picked one's bosses; spec.altBossN counts each alternative's.
+  spec.bossGroupN, spec.bossGroups, spec.altBossN = 0, {}, {}
+  if spec.waveN > 0 then
+    for a = 1, spec.waveAlts[spec.waveN] do spec.altBossN[a] = 0 end
+  end
   for g = 1, spec.groupN do
     if spec.groupWave[g] == spec.waveN and Int.hasBit(spec.enemies[spec.groupEnemy[g]].flags, Defs.FLAG_BOSS) then
       spec.bossGroupN = spec.bossGroupN + 1
       spec.bossGroups[spec.bossGroupN] = g
+      local a = spec.groupAlt[g]
+      if a > 0 then spec.altBossN[a] = spec.altBossN[a] + 1 end
     end
   end
   if spec.rareDraft >= spec.waveN and spec.rareDraft > 0 then error("the rare draft comes after no wave", 0) end

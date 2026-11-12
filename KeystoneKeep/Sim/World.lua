@@ -43,6 +43,14 @@ World.INPUT_LIMIT = 2147483648
 World.SUB = 256
 World.GRID_N = 16
 World.GRID_CELL = 3200
+-- Packs: each row behind a pack's first starts this much farther out, no
+-- row starts beyond SPAWN_MAX (the farthest spawn ring), and a pack's arc
+-- is at most PACK_ARC_MAX rays to either side. A wave has at most ALT_MAX
+-- alternatives.
+World.PACK_ROW_STEP = 3 * World.SUB
+World.SPAWN_MAX = 140 * World.SUB
+World.PACK_ARC_MAX = 127
+World.ALT_MAX = 16
 
 World.TEAM_KEEP = 1
 World.TEAM_ENEMY = 2
@@ -169,7 +177,16 @@ function World.alloc(spec, header)
       spec = filled(Defs.ELEMENTS, 0), rank = filled(Defs.ELEMENTS, 0), slot = filled(Defs.ELEMENTS, 0),
       id = filled(Defs.ELEMENTS, 0), nextAt = filled(Defs.ELEMENTS, 0), since = filled(Defs.ELEMENTS, 0),
     },
-    sched = { left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0 },
+    -- The wave schedule: per group, the spawns left and the tick of its
+    -- next event; the spawns still to come from the waves without
+    -- alternatives and the picked alternatives; per wave, its picked
+    -- alternative (0: none yet, or a wave without any; saved only for
+    -- content with alternatives) and the direction of its last event
+    -- (saved only for content with a relative direction).
+    sched = {
+      left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0,
+      pick = filled(spec.waveN, 0), lastDir = filled(spec.waveN, 0),
+    },
     -- Times each card was picked.
     card = { picks = filled(spec.cardN, 0) },
     -- The draft: open (1 while it freezes the run), its number n (0: the
@@ -447,6 +464,12 @@ end
 function World.hasRoom(world)
   local ent = world.ent
   return ent.freeN > 0 or ent.top < World.MAX_ENT
+end
+
+-- Whether n slots are free for new entities.
+function World.hasRoomFor(world, n)
+  local ent = world.ent
+  return ent.freeN + World.MAX_ENT - ent.top >= n
 end
 
 -- Places enemy spec e in direction dir (0..255) at dist from the tower
