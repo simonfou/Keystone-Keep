@@ -78,7 +78,7 @@ local shared = {
   cards = {
     { id = 22817, kind = ST, icon = 136109, maxPicks = 5, mods = { { stat = D.M_DAMAGE, value = 600 } } },
     { id = 16322, kind = ST, icon = 134319, maxPicks = 5, mods = { { stat = D.M_HASTE, value = 600 } } },
-    { id = 22820, kind = ST, icon = 135930, maxPicks = 5, mods = { { stat = D.M_CRIT, value = 300 } } },
+    { id = 22820, kind = ST, icon = 132177, maxPicks = 5, mods = { { stat = D.M_CRIT, value = 300 } } },
     { id = 22818, kind = ST, icon = 136054, maxPicks = 5, mods = { { stat = D.M_MAX_HP, value = 1000 } } },
     { id = 22888, kind = ST, rarity = UNCOMMON, icon = 134153, maxPicks = 3,
       mods = { { stat = D.M_CRIT_MULT, value = 2500 } } },
