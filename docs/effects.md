@@ -50,13 +50,17 @@ its unit, range and default.
    mine with an enemy within its trip radius trips; empty element slots
    that are due drop their totem again.
 10. Dead entities leave the spawn-order list and their slots are freed,
-    with the ability rows they owned.
+    with the ability rows they owned; then the tick's deaths spawn their
+    adds into free slots, the ones just freed included (see Enemies that
+    split or explode).
 11. The tick advances; a wave cleared early brings the next wave to the
     new tick (see Waves); when the new tick starts a wave, the draft for
     the wave that just ended opens.
 
 A death during a step only clears the entity's `alive` flag; its slot is
-freed at the end of the tick, so it can never be reused within that tick.
+freed at the end of the tick, so no phase of that tick can see it reused.
+Only death spawns (step 10) take a slot in the tick that freed it, once
+every phase is over.
 Damage that kills a ward or pet first checks the undying buffs, then runs
 a bursting ally's expiry triggers while it still stands (see Allies).
 
@@ -705,8 +709,9 @@ healer and the elite caster Humanoids.
   so the draft from opening early, and the run is not won while they
   stand, except by the last wave's boss rule (a boss of the last wave
   that splits wins the run when it dies, its adds standing). A
-  `deathEnemy` is never a boss and never has a `deathEnemy` of its own:
-  one level, no chain. A boss or an elite may split.
+  `deathEnemy` is never a boss, never has a `deathEnemy` of its own and,
+  as a summoner, never calls an enemy that has one: one level, no chain,
+  and no cycle through a summoner. A boss or an elite may split.
 - **Fuse.** An enemy with `fuse` 1 dies with its first attack: once the
   attack has resolved as any attack does, landed, blocked, dodged or
   absorbed by a shield, at the tower or at the ward or pet that taunted
@@ -1598,7 +1603,8 @@ invariants:
 - `castFrom` (0 to 140 units, at most the spawn radius) goes only on a
   Bolt or Heal caster: a summoner already casts wherever it stands.
 - `deathEnemy` and `deathCount` come together. The kind is some enemy's,
-  no boss, and has no `deathEnemy` of its own. `fuse` is 0 or 1.
+  no boss, has no `deathEnemy` of its own and, if it summons, calls no
+  enemy with a `deathEnemy`. `fuse` is 0 or 1.
 
 ## Cards and the draft
 

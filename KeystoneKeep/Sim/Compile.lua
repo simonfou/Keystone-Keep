@@ -2152,8 +2152,9 @@ function Sim.compile(content)
       end
     end
   end
-  -- A death spawn is an enemy that is no boss and spawns nothing where it
-  -- dies: one level, no chain.
+  -- A death spawn is an enemy that is no boss, spawns nothing where it
+  -- dies and summons nothing that does: one level, no chain, and no cycle
+  -- through a summoner.
   for i = 1, spec.enemyN do
     local es = spec.enemies[i]
     if es.deathEnemy > 0 then
@@ -2167,6 +2168,10 @@ function Sim.compile(content)
       if Int.hasBit(add.flags, Defs.FLAG_BOSS) then error("a death spawn is a boss", 0) end
       -- Its own deathEnemy, a kind or already an index, is 0 only without.
       if add.deathEnemy > 0 then error("a death spawn spawns on its own death", 0) end
+      -- Its castEnemy is already an index (the summoners resolved above).
+      if add.castKind == Defs.CAST_SUMMON and spec.enemies[add.castEnemy].deathEnemy > 0 then
+        error("a death spawn summons an enemy that spawns on its death", 0)
+      end
     end
   end
   -- Every content kind names one look: tower, wards, pets and enemies.

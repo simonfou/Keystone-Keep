@@ -142,6 +142,17 @@ sets.DS_WAVES_PLAIN = base(function(c)
     tags = D.TAG_SPELL, power = 0, sel = NEAR }
   c.cards = { { id = 9001, kind = D.CARD_TALENT, icon = 1, abilities = { 7 } } }
 end)
+-- The rat listed first, so a split's adds are the roster's first enemy.
+sets.DS_FIRST = base(function(c)
+  c.enemies[SPLITTER], c.enemies[RAT] = c.enemies[RAT], c.enemies[SPLITTER]
+end)
+-- A death trigger that hears only a death at low health (the dead read
+-- as they died).
+local LOWS = 3
+sets.DS_LOW = base(function(c)
+  c.counters[3] = { id = LOWS, cap = 1000 }
+  c.tower.triggers[3] = { on = D.ON_DEATH, mark = D.MARK_LOW, effect = D.EFF_COUNTER, a = LOWS, b = 1 }
+end)
 -- A last wave of one splitter and no boss.
 sets.DS_LAST = base(function(c)
   c.waves = { { at = 0, groups = { g(K[SPLITTER], 1, 1, 0) } } }
@@ -355,6 +366,19 @@ test("death spawns: every way of dying spawns the adds once, where it fell, besi
       eq(#enemies(w, RAT), 4, what .. ": still four")
     end
   end
+end)
+
+test("death spawns: a split whose adds are the roster's first enemy spawns them", function()
+  local w = run("DS_FIRST")
+  eq(w.spec.enemies[2].deathEnemy, 1, "the add resolves to spec 1")
+  eq(w.spec.enemies[2].deathCount, 4, "its count")
+  local s = onRay(w, 2, 30, 40)
+  local id, x, y = w.ent.id[s], w.ent.x[s], w.ent.y[s]
+  local evs = press(w, STRIKE)
+  check(not w.ent.alive[s] or w.ent.id[s] ~= id, "it died")
+  splitAt(w, evs, id, 30, fellAt(x, y), 1, 4, 50, "a split into spec 1")
+  eq(#enemies(w, 1), 4, "four rats")
+  eq(w.enemyCount, 4, "the adds count as enemies")
 end)
 
 test("death spawns: a fuse death spawns too, after its explode and death events", function()
@@ -658,6 +682,22 @@ test("fuses: a fuse lands its attack, then dies with an explode event, as an ord
   eq(#only(revs, "shot", rid), 1, "the shot")
   eq(#only(revs, "explode", rid), 1, "then it explodes")
   eq(v.ent.hp[v.towerSlot], 1000000 - 40, "the shot landed")
+end)
+
+test("fuses: a fuse death reads as a death at 0 health: a low-health death trigger hears it", function()
+  local w = run("DS_LOW")
+  local s = onRay(w, SAPPER, 0, 11)
+  local id = w.ent.id[s]
+  local evs = step(w)
+  eq(#only(evs, "explode", id), 1, "it explodes")
+  check(not w.ent.alive[s], "dead")
+  eq(w.ctr.value[w.spec.counterIndex[LOWS]], 1, "the low-health death trigger heard it")
+  eq(deaths(w), 1, "the plain death trigger too")
+  -- A death by a hit, for comparison: the same trigger hears it.
+  local v = run("DS_LOW")
+  onRay(v, GRUNT, 0, 40)
+  press(v, STRIKE)
+  eq(v.ctr.value[v.spec.counterIndex[LOWS]], 1, "a death by a hit reads low too")
 end)
 
 test("fuses: a fuse explodes whether its attack is dodged, blocked or absorbed by a shield", function()
@@ -983,6 +1023,19 @@ test("death spawns and fuses: compile checks", function()
     c.enemies[#c.enemies + 1] = enemy(50, { castKind = D.CAST_SUMMON, castTicks = 10, castEvery = 100,
       castEnemy = K[SPLITTER], castCount = 2 })
   end), "a summoner of splitters")
+  -- A death spawn that summons calls no enemy that spawns on its death:
+  -- neither a cycle back to the splitter nor a splitter further on.
+  local function summonerSpawn(calls)
+    return base(function(c)
+      c.enemies[#c.enemies + 1] = enemy(50, { castKind = D.CAST_SUMMON, castTicks = 10, castEvery = 100,
+        castEnemy = K[calls], castCount = 2 })
+      c.enemies[GRUNT].deathEnemy, c.enemies[GRUNT].deathCount = 50, 1
+    end)
+  end
+  rejects(summonerSpawn(GRUNT), "a death spawn summons an enemy that spawns on its death")
+  rejects(summonerSpawn(BOMB), "a death spawn summons an enemy that spawns on its death")
+  s = accepts(summonerSpawn(RAT), "a death spawn that summons rats")
+  eq(s and s.enemies[GRUNT].deathEnemy, s and s.enemyN, "the grunt splits into the summoner")
   s = accepts(with(SPLITTER, { deathEnemy = false, deathCount = false }), "only fuses")
   eq(s and s.anyDeathSpawn, 1, "the bomb, elite and boss still split")
   s = accepts(sets.DS_LEGACY, "no field")

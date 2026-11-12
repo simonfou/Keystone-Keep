@@ -590,9 +590,10 @@ local function dropDelays(world)
 end
 
 -- Drops dead entities from the spawn-order list and frees their slots and
--- the ability rows of keep-side ones. Runs at the end of a tick, so a slot
--- freed this tick is reused next tick. The tower's slot is never freed: a
--- lost run keeps its tower.
+-- the ability rows of keep-side ones. Runs at the end of a tick, once its
+-- phases are over: only the tick's death spawns (Enemy.splitAll) may take
+-- a slot freed this tick; anything else spawned takes it next tick. The
+-- tower's slot is never freed: a lost run keeps its tower.
 function World.compact(world)
   local ent = world.ent
   local order, alive = ent.order, ent.alive
