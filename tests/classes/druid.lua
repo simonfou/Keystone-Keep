@@ -748,6 +748,12 @@ return {
       check(lock >= 60 and lock <= 61, "locked " .. lock)
       local root = w.ent.rootUntil[s] - w.tick
       check(root >= 80 and root <= 81, "rooted " .. root)
+      -- What holds the caster is its cast cooldown, started over, which
+      -- outlasts the lockout on every roster caster.
+      eq(w.ent.castCd[s], w.spec.enemies[w.ent.spec[s]].castEvery, "its cast cooldown started over")
+      for _, e in ipairs(ns.Content.sets.DRUID.enemies) do
+        if (e.castKind or 0) ~= 0 then check(e.castEvery > lock, "kind " .. e.kind .. ": its cast cooldown is longer") end
+      end
     end },
 
     { "Moonkin Form: +30 Armor, +20% spells, +5% spell crit, and Starfire's 250% at the biggest enemy every 5 s", function()

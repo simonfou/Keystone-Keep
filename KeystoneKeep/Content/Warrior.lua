@@ -243,8 +243,9 @@ Content.warrior = {
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
-    -- Taunt: the nearest caster mid-cast within 60 has its cast stopped
-    -- and casts nothing for 3 s; it deals no damage.
+    -- Taunt: the nearest caster mid-cast within 60 has its cast stopped,
+    -- which starts its cast cooldown over (on every roster caster longer
+    -- than the 3 s lockout); it deals no damage.
     { id = TAUNT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.PHYSICAL, power = 0, lockTicks = 60,
       sel = { CASTING } },
     { id = CHARGE_V, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
@@ -398,11 +399,12 @@ Content.warrior = {
     { id = 20504, kind = T, family = FURY, rarity = UNCOMMON, icon = 132307, abilities = { LEAP_STRIKE },
       mods = { { stat = D.M_HASTE, tag = LEAP, value = 5000 } },
       triggers = { { on = D.ON_CAST, ability = LEAP_STRIKE, effect = D.EFF_COUNTER, a = RAGE, b = 10 } } },
-    -- Tree-gated: Raging Blow, Gore Drinker, Berserker Rage.
+    -- Tree-gated: Raging Blow, Gore Drinker, Berserker Rage. Gore Drinker
+    -- answers Bloodthirst and Death Wish alone, so it needs Bloodthirst.
     { id = 402911, kind = S, family = FURY, rarity = RARE, icon = 132215, needsCard = C_ENRAGE, node = 7,
       abilities = { RAGING_BLOW },
       triggers = { { on = D.ON_CAST, buff = ENRAGE_BUFF, effect = D.EFF_CUT, a = RAGING_BLOW, b = 20 } } },
-    { id = 1323967, kind = T, family = FURY, rarity = EPIC, icon = 135727, node = 8,
+    { id = 1323967, kind = T, family = FURY, rarity = EPIC, icon = 135727, node = 8, needsCard = 23894,
       triggers = {
         { on = D.ON_CAST, ability = BLOODTHIRST, effect = D.EFF_BUFF, a = GORE_BUFF },
         { on = D.ON_CAST, ability = DEATH_WISH, effect = D.EFF_BUFF, a = GORE_BUFF },

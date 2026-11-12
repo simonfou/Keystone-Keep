@@ -1174,6 +1174,42 @@ local tests = {
     eq(w.ent.hp[s], hp, "and deals no damage")
   end },
 
+  { "A cast Taunt or Shield Bash stops comes back after the caster's whole cast cooldown, past its 3 s lockout", function()
+    -- Each roster caster's cast cooldown outlasts both lockouts.
+    local c = ns.Content.sets.WARRIOR
+    local lock = 0
+    for _, a in ipairs(c.abilities) do
+      if a.id == TAUNT or a.id == SHIELD_BASH then lock = math.max(lock, a.lockTicks) end
+    end
+    eq(lock, 60, "the lockouts")
+    for _, e in ipairs(c.enemies) do
+      if (e.castKind or 0) ~= 0 then check(e.castEvery > lock, "kind " .. e.kind .. ": its cast cooldown is longer") end
+    end
+    -- A banshee casting at 50 has its cast stopped by Taunt; Taunt and
+    -- Intercept are then held, and its next cast is timed.
+    local w = run(6572)
+    own(w, 355)
+    local s = park(w, CASTER, 50)
+    local id = w.ent.id[s]
+    local tr = Sim.Trigger.rowOf(w, w.spec.abilityIndex[TAUNT])
+    local ir = Sim.Trigger.rowOf(w, w.spec.abilityIndex[INTERCEPT])
+    local stopAt, startAt
+    for _ = 1, 800 do
+      w.abl.acc[ir] = 100000000
+      if stopAt or w.ent.castEnd[s] <= w.tick + 1 then w.abl.acc[tr] = 100000000 else w.abl.acc[tr] = 0 end
+      Sim.step(w)
+      Sim.drainEvents(w, function(kind, a)
+        if kind == "castStop" and a == id and not stopAt then stopAt = w.tick end
+        if kind == "castStart" and a == id and stopAt then startAt = startAt or w.tick end
+      end)
+      if startAt then break end
+    end
+    check(stopAt and startAt, "a cast stopped, and the next one started")
+    local every = c.enemies[CASTER].castEvery
+    check(startAt - stopAt >= every, ("the next cast %d ticks later, its cooldown %d"):format(startAt - stopAt, every))
+    check(startAt - stopAt > lock, "past the lockout")
+  end },
+
   { "Shield Bash stops a cast at the ring and locks out that cast", function()
     local w = run(6572, { nodes = nodes(11, 12) })
     own(w, 1672)
@@ -1761,6 +1797,22 @@ local tests = {
     end
   end },
 
+  { "Gore Drinker, which answers only Bloodthirst and Death Wish, is offered only to a run that owns Bloodthirst", function()
+    eq(row("cards", 1323967).needsCard, 23894, "it needs Bloodthirst")
+    -- Its triggers fire on casting nothing else.
+    for i, t in ipairs(row("cards", 1323967).triggers) do
+      if t.on == D.ON_CAST then check(t.ability == BLOODTHIRST or t.ability == 1023, "trigger " .. i) end
+    end
+    for _, s in ipairs(STARTERS) do
+      local w = run(s, { nodes = nodes(6, 7, 8) })
+      eq(offered(cands(w), 1323967), false, s .. ": no Gore Drinker without Bloodthirst")
+      own(w, 12328)
+      eq(offered(cands(w), 1323967), false, s .. ": nor with Death Wish alone")
+      own(w, 23894)
+      eq(offered(cands(w), 1323967), true, s .. ": on offer with Bloodthirst")
+    end
+  end },
+
   { "every face and note of a Warrior card or node reads its numbers from the data", function()
     local c = ns.Content.sets.WARRIOR
     local BP = 10000
@@ -1807,6 +1859,13 @@ local tests = {
     local ht, ph, rv, tc, ss = ab(HEROIC_THROW), ab(PIERCING_HOWL), ab(REVENGE), ab(THUNDER_CLAP), ab(SHIELD_SLAM)
     local cb, sb, tt, bash, ls = ab(1034), ab(SHIELD_BLOCK), ab(TAUNT), ab(SHIELD_BASH), ab(LAST_STAND)
     local reck, shout, gore, enr, fl = bf(RECK_BUFF), bf(SHOUT_BUFF), bf(1458), bf(ENRAGE_BUFF), bf(FLURRY_BUFF)
+    -- A stopped cast's caster waits its cast cooldown, started over; the
+    -- shortest on the roster outlasts the lockouts, which the faces leave
+    -- out.
+    local minCastEvery = math.huge
+    for _, e in ipairs(c.enemies) do
+      if (e.castKind or 0) ~= 0 and e.castEvery < minCastEvery then minCastEvery = e.castEvery end
+    end
     local flat = math.floor((ss.power - 20000) * c.unit / BP + 0.5)
     eq(20000 + math.floor(flat * BP / c.unit + 0.5), ss.power, "Shield Slam: 200% and a whole flat part")
     eq(ab(BS_PULSE).cd, 20, "a Bladestorm pulse a second")
@@ -1899,15 +1958,17 @@ local tests = {
       CARD_11581 = "+" .. pct(mod(11581)) .. "% Thunder Clap damage",
       CARD_12809 = pct(cb.power) .. "% hit and " .. sec(cb.stunTicks) .. " s stun, elites first",
       CARD_2565 = n(bf(BLOCK_BUFF).charges) .. " sure block every " .. sec(sb.cd) .. " s, " .. n(sb.cost) .. " Rage",
-      CARD_355 = sec(tt.lockTicks) .. " s lockout on a " .. phrase(sel(tt.sel) == "casting", "cast") .. " within "
-        .. n(tt.range) .. ", " .. sec(tt.cd) .. " s",
+      CARD_355 = "1 " .. phrase(sel(tt.sel) == "casting", "cast") .. " stopped within " .. n(tt.range)
+        .. ", every " .. sec(tt.cd) .. " s",
+      CARD_355_NOTE = phrase(tt.lockTicks < minCastEvery, "The caster's cooldown starts over"),
       CARD_12797 = "+" .. pct(mod(12797)) .. "% Revenge damage",
       CARD_12298 = "+" .. pct(mod(12298)) .. "% block, +" .. n(trig(12298).b) .. " Rage per block",
       CARD_16538 = "+" .. pct(mod(16538)) .. "% damage dealt",
       CARD_12287 = "-" .. sec(tc.cd - faster(tc.cd, mod(12287))) .. " s Thunder Clap cooldown",
       CARD_7386 = "-" .. pct(st(SUNDER).armorDown) .. "% Armor per strike, " .. n(st(SUNDER).stackCap) .. " stacks",
-      CARD_1672 = sec(bash.lockTicks) .. " s lockout or a " .. pct(ab(BASH_HIT).power) .. "% bash; " .. sec(bash.cd)
-        .. " s",
+      CARD_1672 = pct(ab(BASH_HIT).power) .. "% bash or a " .. phrase(bash.act == D.ACT_INTERRUPT, "cast stopped")
+        .. "; " .. sec(bash.cd) .. " s",
+      CARD_1672_NOTE = phrase(bash.lockTicks < minCastEvery, "The caster's cooldown starts over"),
       CARD_1310317 = charge(cv, 1310317),
       CARD_1310317_NOTE = "Only while under " .. n(cv.below) .. " Rage",
       CARD_12975 = pct(trig(12975).a) .. "% heal, Thunder Clap under " .. pct(ls.hpBelow) .. "%",
