@@ -7,6 +7,8 @@ local addonName, ns = ...
 --
 -- A bar follows its entity by id, so a death elsewhere does not move the
 -- others. Anchors, widths and texts change only when what they show does.
+-- The strip names its boss by the locale key ENEMY_<kind> when one is
+-- set, and shows its health alone otherwise.
 
 local Bars = {}
 ns.Bars = Bars
@@ -23,6 +25,7 @@ local BACK = { 0.08, 0.04, 0.04, 0.85 }
 local FILL = { 0.9, 0.25, 0.15, 1 }
 local BOSS_FILL = { 0.75, 0.2, 0.85, 1 }
 local DEFAULT_HP_FMT = "%.0f / %.0f"
+local DEFAULT_NAME_FMT = "%s   %s"
 
 local max, min = math.max, math.min
 
@@ -36,7 +39,7 @@ local free, freeN = {}, 0
 local frame = 0
 local strip
 -- The boss this frame reported, if any.
-local bossHp, bossMax
+local bossHp, bossMax, bossKind
 
 local function color(t, c)
 	t:SetColorTexture(c[1], c[2], c[3], c[4])
@@ -127,7 +130,7 @@ local function hideStrip()
 		strip.text:Hide()
 		strip.shown = false
 	end
-	strip.hp, strip.maxHp, strip.fw = nil, nil, nil
+	strip.hp, strip.maxHp, strip.fw, strip.kind = nil, nil, nil, nil
 end
 
 function Bars.create(c)
@@ -143,17 +146,17 @@ function Bars.reset()
 			dropBar(bar)
 		end
 	end
-	bossHp, bossMax = nil, nil
+	bossHp, bossMax, bossKind = nil, nil, nil
 	if strip then
 		hideStrip()
 	end
 end
 
 -- flags sums Defs.FLAG_*; x and y are offsets from the canvas centre, px
--- the entity's drawn size.
-function Bars.entity(id, flags, hp, maxHp, x, y, px)
+-- the entity's drawn size, kind its content kind.
+function Bars.entity(id, flags, hp, maxHp, x, y, px, kind)
 	if flags % (2 * FLAG_BOSS) >= FLAG_BOSS and not bossHp then
-		bossHp, bossMax = hp, maxHp
+		bossHp, bossMax, bossKind = hp, maxHp, kind
 	end
 	local bar = barOf[id]
 	if not bar then
@@ -205,8 +208,8 @@ function Bars.finish(world, scale)
 	end
 	frame = frame + 1
 
-	local hp, maxHp = bossHp, bossMax
-	bossHp, bossMax = nil, nil
+	local hp, maxHp, kind = bossHp, bossMax, bossKind
+	bossHp, bossMax, bossKind = nil, nil, nil
 	if not strip then
 		return
 	end
@@ -221,11 +224,17 @@ function Bars.finish(world, scale)
 		strip.shown = true
 	end
 	local w = 2 * world.arenaHalf * scale - 2 * STRIP_PAD
-	if strip.hp ~= hp or strip.maxHp ~= maxHp then
+	if strip.hp ~= hp or strip.maxHp ~= maxHp or strip.kind ~= kind then
 		local L = ns.L
 		local fmt = L and L.TOWER_HP_FMT or DEFAULT_HP_FMT
-		strip.text:SetText(string.format(fmt, max(0, hp), maxHp or 0))
-		strip.hp, strip.maxHp = hp, maxHp
+		local text = string.format(fmt, max(0, hp), maxHp or 0)
+		-- Read raw: a key the locale lacks is no name.
+		local name = L and kind and rawget(L, "ENEMY_" .. kind)
+		if type(name) == "string" then
+			text = string.format(L.BOSS_NAME_FMT or DEFAULT_NAME_FMT, name, text)
+		end
+		strip.text:SetText(text)
+		strip.hp, strip.maxHp, strip.kind = hp, maxHp, kind
 		strip.w = nil
 	end
 	if strip.w ~= w then

@@ -46,6 +46,7 @@ Content\Mage.lua
 Content\Warlock.lua
 Content\Druid.lua
 Content\Looks.lua
+Content\RosterLooks.lua
 Content\Skins.lua
 
 # Locales and UI: presentation.

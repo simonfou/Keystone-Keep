@@ -76,6 +76,39 @@ overwrite each other. A look with `hidden = true` is not drawn: every
 slot ward with an element and `life` 0 (a Seal, a stance, a pet slot)
 needs one, and the generic compile test checks it.
 
+The board (`UI/Board.lua`) draws a look by its fields:
+
+| Field | Meaning |
+| --- | --- |
+| `r`, `g`, `b` | the colour, 0-255 (170 grey when absent) |
+| `size` | the radius in arena units, as the simulation's |
+| `hidden` | not drawn |
+| `ground` | a see-through disc under the enemies |
+| `fanX`, `fanY` | an offset from the entity, in arena units |
+| `display` | a CreatureDisplayInfo id: the look is a **token** |
+| `px` | a token's smallest portrait side at the default window |
+| `frame` | a token's rank: `"elite"` (a lesser boss) or `"boss"` (an end boss) |
+
+Without `display`, an enemy is a square, the tower a square and the
+keep's other allies discs. A token is the creature's round portrait
+(`SetPortraitTextureFromCreatureDisplayID`, a face on a black disc) on a
+disc in the look's colour that shows as a ring around it, 1.25 times the
+portrait's side (1.4 for an end boss). The portrait's side is the radius's
+or `px` grown with the board (`px` holds at the default board side of 251
+units and doubles with a board twice that), whichever is larger. The
+ring takes the hit flash, the cast and the control tints as a square
+does; the portrait takes the cast and the control tints too, so a state
+reads on the face. A lesser boss wears the target frame's elite dragon
+(atlas `UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold`) and an end boss
+the winged one (`...-Gold-Winged`), sized and placed around the portrait
+as the target frame places them; the frame dims while the flash lasts.
+A client without the atlas keeps the ring alone, and a client without
+the portrait call draws the ring's disc. End bosses draw over lesser
+bosses over regular tokens, all under the keep's allies; ground looks and
+area flashes lie under every enemy. The roster's tokens are in
+`Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
+`ENEMY_<kind>`, which the boss's health strip shows.
+
 ## Strings
 
 `Locales/enUS_<Class>.lua` sets, on `ns.L`:
@@ -396,7 +429,10 @@ Within the block:
   1-5, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-99 belong to the roster. Kinds 2-19 are the test fixture's.
+- Kinds 40-99 belong to the roster: 40-49 are the current roster, drawn
+  as squares; 50-66 the Scourge and murloc roster, drawn as tokens (50-59
+  regular enemies, 60-64 lesser bosses, 65-66 end bosses). Kinds 2-19 are
+  the test fixture's.
 - Card ids are spell ids and icons are file ids, outside the blocks. A
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's

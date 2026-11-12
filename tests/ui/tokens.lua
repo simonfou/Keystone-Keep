@@ -1,0 +1,816 @@
+-- UI/Board.lua's tokens on the mock client: the roster's looks with a
+-- display draw as a portrait on a ring in the look's colour, ranked by
+-- their frame, next to the squares of the kinds without one.
+
+local T = ...
+local Sim, D, ns = T.Sim, T.D, T.ns
+local World = Sim.World
+local test, eq, check = T.test, T.eq, T.check
+
+-- The board's side at the default window, where a look's px holds as is.
+local REF = 251
+local RING, BOSS_RING = 1.25, 1.4
+local DISC = 130924
+local ELITE_ATLAS = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold"
+local BOSS_ATLAS = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged"
+local GOLD = "255,200,40"
+
+-- The roster's tokens: role, display, px floor, radius, name.
+local ROSTER = {
+  [50] = { "swarmer", 31, 16, 2, "Murloc Forager" },
+  [51] = { "runner", 1762, 16, 2, "Murloc Coastrunner" },
+  [52] = { "shooter", 346, 20, 2, "Murloc Hunter" },
+  [53] = { "healer", 3619, 20, 3, "Murloc Oracle" },
+  [54] = { "swarmer", 1418, 16, 2, "Plagued Rat" },
+  [55] = { "swarmer", 158, 16, 2, "Risen Skeleton" },
+  [56] = { "sapper", 1201, 20, 3, "Bloated Zombie" },
+  [57] = { "bruiser", 1061, 20, 4, "Stitched Horror" },
+  [58] = { "caster", 915, 20, 3, "Wailing Banshee" },
+  [59] = { "summoner", 1245, 20, 3, "Skeletal Summoner" },
+  [60] = { "elite", 391, 28, 4, "Murkdeep" },
+  [61] = { "elite", 5243, 28, 4, "Old Murk-Eye" },
+  [62] = { "elite", 12073, 28, 5, "Rattlegore" },
+  [63] = { "elite", 4972, 28, 4, "Lady Sarevess" },
+  [64] = { "elite", 7919, 28, 5, "Ras Frostwhisper" },
+  [65] = { "boss", 12818, 44, 6, "Ramstein the Gorger" },
+  [66] = { "boss", 2837, 44, 6, "Aku'mai" },
+}
+local RINGS = {
+  swarmer = "200,70,60", runner = "255,140,30", bruiser = "170,110,70", shooter = "30,200,190",
+  caster = "255,80,170", healer = "70,220,90", sapper = "255,30,30", summoner = "255,170,225",
+  elite = GOLD, boss = GOLD,
+}
+
+-- Looks for hand-built worlds: the content's, plus an ally (35), a ground
+-- ward (36), a ground look with a display (37), a look with a display
+-- whose radius beats its floor (90) and one whose radius beats its px
+-- but not its px grown with the board (91).
+local function looks()
+  local visual = setmetatable({
+    [35] = { r = 255, g = 120, b = 40, size = 2 },
+    [36] = { r = 180, g = 220, b = 255, size = 20, ground = true },
+    [37] = { r = 180, g = 220, b = 255, size = 20, ground = true, display = 31, px = 16 },
+    [90] = { r = 10, g = 20, b = 30, size = 10, display = 31, px = 4 },
+    [91] = { r = 10, g = 20, b = 30, size = 3, display = 31, px = 10 },
+  }, { __index = ns.Content.visual })
+  return { visual = visual }
+end
+
+-- The board on a mock client with Compat loaded, side units wide.
+-- opts go to the client; opts.atlases replaces its atlases, and
+-- opts.noCompat leaves Compat out. Returns Board, the client and the ns.
+local function tokenBoard(opts, side)
+  opts = opts or {}
+  local c = T.client(opts)
+  if opts.atlases then c.atlases = opts.atlases end
+  local bns = { Content = opts.content or looks(), L = opts.L }
+  if not opts.noCompat then
+    c.load("Compat/Client.lua", bns)
+    c.load("Compat/Api.lua", bns)
+  end
+  c.load("UI/Board.lua", bns)
+  if opts.bars then c.load("UI/Bars.lua", bns) end
+  bns.Board.create(c.UIParent):SetSize(side or REF, side or REF)
+  bns.Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  return bns.Board, c, bns
+end
+
+-- The tower in slot 1, then one entity per kind (enemies for the roster's
+-- kinds), spread along x, with the control columns.
+local function tokenWorld(kinds)
+  local ent = { count = 0, alive = {}, id = {}, kind = {}, team = {}, x = {}, y = {}, radius = {},
+    stunUntil = {}, rootUntil = {}, slowUntil = {}, ctlBits = {}, wait = {} }
+  local function add(kind)
+    local i = ent.count + 1
+    ent.count = i
+    ent.alive[i], ent.id[i], ent.kind[i] = true, 100 + i, kind
+    ent.team[i] = kind >= 40 and kind <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.x[i], ent.y[i], ent.radius[i] = -20480 + (i - 1) * 2560, 0, 512
+    ent.stunUntil[i], ent.rootUntil[i], ent.slowUntil[i], ent.ctlBits[i], ent.wait[i] = 0, 0, 0, 0, 0
+  end
+  add(1)
+  for _, kind in ipairs(kinds) do add(kind) end
+  return { arenaHalf = World.ARENA_HALF, tick = 10, ent = ent, towerSlot = 1 }
+end
+
+-- The visible texture drawing entity id, or nil.
+local function texOf(c, Board, id)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.kkId == id and c.under(r, Board.frame) and r:IsVisible() then return r end
+  end
+  return nil
+end
+
+-- The textures anchored to ring t, shown or not: its portrait (anchored by
+-- its corners) and its frame (anchored to its centre).
+local function parts(c, t)
+  local portrait, frame
+  for _, r in ipairs(c.regions) do
+    local p = r.kind == "Texture" and r.points[1]
+    if p and p.rel == t then
+      if p.relPoint == "TOPLEFT" then portrait = r elseif p.relPoint == "CENTER" then frame = r end
+    end
+  end
+  return portrait, frame
+end
+
+local function shown(r) return r ~= nil and r:IsVisible() end
+
+local function rgb(col)
+  return ("%.0f,%.0f,%.0f"):format(col[1] * 255, col[2] * 255, col[3] * 255)
+end
+
+-- A texture's colour: a square's colour texture or a vertex colour.
+local function colourOf(r)
+  return rgb(r.color or r.vertex or { 1, 1, 1 })
+end
+
+local function tint(Board, name) return rgb(Board.TINTS[name]) end
+
+local function near(a, b, what)
+  check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
+end
+
+-- r's side (it must be square) and centre on the screen.
+local function box(c, r)
+  local l, b, w, h = c.rect(r)
+  return w, l + w / 2, b + h / 2, h
+end
+
+test("tokens: every roster kind 50-66 has a look with a display, a px floor, its ring and frame, and a name", function()
+  local visual, set = ns.Content.visual, T.localeKeys()
+  for kind = 50, 66 do
+    local e, v = ROSTER[kind], visual[kind]
+    check(v, kind .. ": a look")
+    eq(v.display, e[2], kind .. ": its display")
+    eq(v.px, e[3], kind .. ": its floor")
+    eq(v.size, e[4], kind .. ": its radius")
+    eq(("%.0f,%.0f,%.0f"):format(v.r, v.g, v.b), RINGS[e[1]], kind .. ": its ring is the " .. e[1] .. "'s")
+    local rank = (e[1] == "elite" or e[1] == "boss") and e[1] or nil
+    eq(v.frame, rank, kind .. ": its frame")
+    check(not v.ground and not v.hidden, kind .. ": drawn as a token")
+    eq(set["ENEMY_" .. kind] and set["ENEMY_" .. kind].text, e[5], kind .. ": its name")
+  end
+  for kind = 40, 49 do
+    local v = visual[kind]
+    if v then
+      check(v.display == nil and v.px == nil and v.frame == nil, kind .. ": still a square")
+      check(set["ENEMY_" .. kind] == nil, kind .. ": no name")
+    end
+  end
+  for kind = 67, 99 do check(visual[kind] == nil, kind .. ": no look yet") end
+end)
+
+test("tokens: a token is its portrait on a ring in its colour, at least its px, grown with the board", function()
+  for _, side in ipairs({ REF, 2 * REF, REF / 2, 4 * REF }) do
+    local Board, c = tokenBoard(nil, side)
+    local w = tokenWorld({ 50, 53, 60, 65, 40, 90, 91 })
+    local ent = w.ent
+    Board.render(w, 1)
+    local grow = side / REF
+    local scale = side / (2 * w.arenaHalf)
+    local bx, by = Board.frame:GetCenter()
+    for slot = 2, 5 do
+      local kind = ent.kind[slot]
+      local e = ROSTER[kind]
+      local t = texOf(c, Board, ent.id[slot])
+      local what = ("%.0f at %.0f"):format(kind, side)
+      eq(t.file, DISC, what .. ": the ring is a disc")
+      eq(colourOf(t), RINGS[e[1]], what .. ": in its colour")
+      local p = parts(c, t)
+      check(shown(p), what .. ": the portrait shows")
+      eq(p.portrait, e[2], what .. ": of its display")
+      eq(p.parent, t.parent, what .. ": on the ring's frame, so clipped with it")
+      eq(colourOf(p), "255,255,255", what .. ": untinted")
+      local ps, px, py = box(c, p)
+      local ts, tx, ty = box(c, t)
+      local floor = math.max(e[3] * grow, e[4] * 512 * scale)
+      near(ps, floor, what .. ": the portrait's side")
+      near(ts, floor * (e[1] == "boss" and BOSS_RING or RING), what .. ": the ring's side")
+      near(px, tx, what .. ": the portrait centred on the ring")
+      near(py, ty, what .. ": the portrait centred on the ring")
+      near(tx, bx + ent.x[slot] * scale, what .. ": at its entity")
+      eq(t.kkPx, ts, what .. ": the size it reports")
+    end
+    -- A radius that beats the floor sizes the token.
+    local big = texOf(c, Board, ent.id[7])
+    near(box(c, parts(c, big)), 10 * 512 * scale, "a large radius")
+    -- The floor is px grown with the board, even where the radius beats px.
+    local mid = texOf(c, Board, ent.id[8])
+    near(box(c, parts(c, mid)), math.max(10 * grow, 3 * 512 * scale), "a radius between px and its growth")
+    -- Kinds without a display keep their square.
+    local square = texOf(c, Board, ent.id[6])
+    check(square.file == nil and square.color, "kind 40 a square")
+    eq(square.sublevel, 1, "on the enemies' sublevel")
+    near(box(c, square), math.max(2, 2 * 2 * 256 * scale), "kind 40 at its radius")
+    check(parts(c, square) == nil, "kind 40 has no portrait")
+    eq(c.drawn(Board.frame), ent.count, "one drawn texture per entity")
+  end
+end)
+
+test("tokens: end bosses draw over lesser bosses over regular tokens, all under the keep's allies", function()
+  local Board, c = tokenBoard()
+  local w = tokenWorld({ 50, 60, 65, 35 })
+  Board.render(w, 1)
+  local ent = w.ent
+  local function order(slot)
+    local t = texOf(c, Board, ent.id[slot])
+    local p, f = parts(c, t)
+    return t, p, f
+  end
+  local ring1, face1, frame1 = order(2)
+  local ring2, face2, frame2 = order(3)
+  local ring3, face3, frame3 = order(4)
+  local ally = texOf(c, Board, ent.id[5])
+  check(frame1 == nil, "a regular token has no frame")
+  local list = { ring1, face1, ring2, face2, frame2, ring3, face3, frame3, ally }
+  local names = { "regular ring", "regular portrait", "elite ring", "elite portrait", "elite frame", "boss ring",
+    "boss portrait", "boss frame", "ally" }
+  for i, r in ipairs(list) do
+    eq(r.layer, "ARTWORK", names[i] .. ": ARTWORK")
+    eq(r.parent, ally.parent, names[i] .. ": on the canvas")
+    if i > 1 then check(r.sublevel > list[i - 1].sublevel, names[i] .. " over " .. names[i - 1]) end
+  end
+  eq(ally.sublevel, 2, "the ally on sublevel 2")
+  -- Ground looks and area flashes stay under every token.
+  local gw = tokenWorld({ 36, 50 })
+  Board.reset()
+  Board.render(gw, 1)
+  local ground = texOf(c, Board, gw.ent.id[2])
+  eq(ground.layer, "BORDER", "the ground ward on the layer under ARTWORK")
+  eq(ground.alpha, 0.35, "see-through")
+  -- A ground look stays ground with a display.
+  local dw = tokenWorld({ 37 })
+  dw.ent.id[2] = 500
+  Board.render(dw, 1)
+  local disc = texOf(c, Board, 500)
+  check(disc.layer == "BORDER" and disc.alpha == 0.35 and not shown((parts(c, disc))),
+    "a ground look with a display")
+  Board.reset()
+  Board.render(gw, 1)
+  Board.onEvent("area", 1, 9001, 0, 0, 2048)
+  Board.render(gw, 1)
+  local areas = 0
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and r.file == DISC then
+      areas = areas + 1
+      eq(r.layer, "BORDER", "the area flash under ARTWORK")
+      eq(r.sublevel, 0, "on sublevel 0")
+    end
+  end
+  eq(areas, 1, "one area flash")
+end)
+
+test("tokens: a lesser boss wears the elite frame and an end boss the winged one, placed as the target frame does", function()
+  for _, side in ipairs({ REF, 2 * REF }) do
+    local Board, c = tokenBoard(nil, side)
+    local w = tokenWorld({ 62, 66 })
+    Board.render(w, 1)
+    for slot, spec in pairs({ [2] = { ELITE_ATLAS, 100, 100, 5, -1, 28, RING }, [3] = { BOSS_ATLAS, 110, 90, 11, -1, 44,
+      BOSS_RING } }) do
+      local t = texOf(c, Board, w.ent.id[slot])
+      local p, f = parts(c, t)
+      local what = spec[1] .. " at " .. side
+      check(shown(f), what .. ": the frame shows")
+      eq(f.atlas, spec[1], what .. ": its atlas")
+      eq(colourOf(f), "255,255,255", what .. ": untinted")
+      check(f.sublevel > p.sublevel, what .. ": over the portrait")
+      local ps, px, py = box(c, p)
+      near(ps, spec[6] * side / REF, what .. ": the portrait at its floor")
+      local fw, fx, fy, fh = box(c, f)
+      near(fw, ps * spec[2] / 58, what .. ": the frame's width")
+      near(fh, ps * spec[3] / 58, what .. ": the frame's height")
+      near(fx - px, ps * spec[4] / 58, what .. ": the frame's centre right of the portrait's")
+      near(fy - py, ps * spec[5] / 58, what .. ": and below it")
+      near(box(c, t), ps * spec[7], what .. ": the ring under it")
+      eq(colourOf(t), GOLD, what .. ": gold")
+    end
+  end
+end)
+
+test("tokens: without the frame's atlas a lesser boss keeps a gold ring, an end boss a thicker one", function()
+  -- Neither atlas, then only the winged one missing: each is asked for by name.
+  for _, atlases in ipairs({ {}, { [ELITE_ATLAS:lower()] = { width = 100, height = 100 } } }) do
+    local Board, c = tokenBoard({ atlases = atlases })
+    local w = tokenWorld({ 60, 65 })
+    Board.render(w, 1)
+    local elite, boss = texOf(c, Board, w.ent.id[2]), texOf(c, Board, w.ent.id[3])
+    local ep, ef = parts(c, elite)
+    local bp, bf = parts(c, boss)
+    eq(shown(ef), atlases[ELITE_ATLAS:lower()] ~= nil, "the elite's frame only with its atlas")
+    check(not shown(bf), "no winged frame")
+    check(bf == nil or bf.atlas == nil, "and no atlas set on a texture for it")
+    check(shown(ep) and shown(bp), "the portraits show")
+    eq(colourOf(elite), GOLD, "the elite's ring gold")
+    eq(colourOf(boss), GOLD, "the boss's ring gold")
+    local es, bs = box(c, ep), box(c, bp)
+    near(box(c, elite), es * RING, "the elite's ring")
+    near(box(c, boss), bs * BOSS_RING, "the boss's ring, thicker")
+    check((box(c, boss) - bs) / bs > (box(c, elite) - es) / es, "thicker for its size too")
+    eq(c.calls.SetAtlas, atlases[ELITE_ATLAS:lower()] and 1 or 0, "SetAtlas only for an atlas the client has")
+  end
+end)
+
+test("tokens: each control state tints the ring and the portrait until its tick; the flash only the ring and the frame", function()
+  local Board, c = tokenBoard()
+  local w = tokenWorld({ 50, 60, 50, 50 })
+  local ent = w.ent
+  ent.stunUntil[2], ent.stunUntil[3], ent.rootUntil[4], ent.slowUntil[5] = w.tick + 40, w.tick + 40, w.tick + 20,
+    w.tick + 60
+  ent.stunUntil[4], ent.ctlBits[4] = w.tick + 10, D.CTL_FROZEN
+  Board.render(w, 1)
+  local cases = { { 2, "stun", 40 }, { 3, "stun", 40 }, { 4, "frozen", 10 }, { 5, "slow", 60 } }
+  for _, k in ipairs(cases) do
+    local t = texOf(c, Board, ent.id[k[1]])
+    eq(colourOf(t), tint(Board, k[2]), k[2] .. ": the ring")
+    eq(colourOf(parts(c, t)), tint(Board, k[2]), k[2] .. ": the portrait")
+  end
+  -- A stunned lesser boss reads apart from its gold.
+  local elite = texOf(c, Board, ent.id[3])
+  check(colourOf(elite) ~= GOLD and colourOf(parts(c, elite)) ~= "255,255,255", "a stunned elite looks it")
+  -- The frozen stun ends and the root under it shows, then ends too.
+  local t = texOf(c, Board, ent.id[4])
+  w.tick = w.tick + 10
+  Board.render(w, 1)
+  eq(colourOf(t), tint(Board, "root"), "root: the ring once the freeze ends")
+  eq(colourOf(parts(c, t)), tint(Board, "root"), "root: the portrait")
+  w.tick = w.tick + 10
+  Board.render(w, 1)
+  eq(colourOf(t), RINGS.swarmer, "the root over: its own ring")
+  eq(colourOf(parts(c, t)), "255,255,255", "the root over: its own face")
+  -- A hit on the stunned elite: the ring and the frame flash, the face
+  -- keeps the stun.
+  local _, frame = parts(c, elite)
+  eq(colourOf(frame), "255,255,255", "the frame untinted")
+  Board.onEvent("hit", 0, ent.id[3], nil, nil, 2)
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(colourOf(elite), "255,255,255", "the flash on the ring")
+  eq(colourOf(parts(c, elite)), tint(Board, "stun"), "the stun stays on the face")
+  eq(colourOf(frame), "115,115,115", "the frame dims")
+  eq(c.calls.SetVertexColor, 2, "the ring and the frame recoloured, the face not")
+  Board.setTime(1.2)
+  Board.render(w, 1)
+  eq(colourOf(elite), tint(Board, "stun"), "the stun after the flash")
+  eq(colourOf(frame), "255,255,255", "the frame back")
+  -- A cast: the ring and the face, and a flash over it keeps the face.
+  local regular = texOf(c, Board, ent.id[5])
+  Board.onEvent("castStart", ent.id[5], 0, 0, 0, w.tick + 5)
+  Board.render(w, 1)
+  eq(colourOf(regular), tint(Board, "cast"), "a cast on the ring over the slow")
+  eq(colourOf(parts(c, regular)), tint(Board, "cast"), "and on the face")
+  Board.onEvent("hit", 0, ent.id[5], nil, nil, 2)
+  Board.render(w, 1)
+  eq(colourOf(regular), "255,255,255", "a flash over the cast")
+  eq(colourOf(parts(c, regular)), tint(Board, "cast"), "the cast on the face through the flash")
+  Board.setTime(1.4)
+  w.tick = w.tick + 5
+  Board.render(w, 1)
+  eq(colourOf(regular), tint(Board, "slow"), "the cast over: the slow")
+  eq(colourOf(parts(c, regular)), tint(Board, "slow"), "on the face too")
+  -- A flash on a token in no state leaves its face as it is.
+  ent.slowUntil[5] = 0
+  Board.render(w, 1)
+  Board.onEvent("hit", 0, ent.id[5], nil, nil, 2)
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(colourOf(regular), "255,255,255", "the flash")
+  eq(colourOf(parts(c, regular)), "255,255,255", "an untinted face")
+  eq(c.calls.SetVertexColor, 1, "one recolour: the ring")
+  -- Stunned by the hit that flashes it: the face takes the stun at once and
+  -- keeps it after the flash.
+  Board.setTime(1.6)
+  Board.render(w, 1)
+  ent.stunUntil[5] = w.tick + 20
+  Board.onEvent("hit", 0, ent.id[5], nil, nil, 2)
+  Board.render(w, 1)
+  eq(colourOf(regular), "255,255,255", "the flash on the ring")
+  eq(colourOf(parts(c, regular)), tint(Board, "stun"), "the stun on the face under it")
+  Board.setTime(1.8)
+  Board.render(w, 1)
+  eq(colourOf(regular), tint(Board, "stun"), "the stun on the ring after the flash")
+  eq(colourOf(parts(c, regular)), tint(Board, "stun"), "and on the face")
+end)
+
+test("tokens: a token follows its entity by id with one SetPoint, its parts with none", function()
+  local Board, c = tokenBoard()
+  local w = tokenWorld({ 50, 60, 65 })
+  local ent = w.ent
+  Board.render(w, 1)
+  Board.capture(w)
+  for i = 2, 4 do ent.x[i] = ent.x[i] + 1024 end
+  c.resetCalls()
+  Board.render(w, 0.5)
+  eq(c.calls.SetPoint, 3, "one SetPoint per token")
+  local scale = REF / (2 * w.arenaHalf)
+  local bx = Board.frame:GetCenter()
+  for i = 2, 4 do
+    local t = texOf(c, Board, ent.id[i])
+    local _, tx = box(c, t)
+    near(tx, bx + (ent.x[i] - 512) * scale, i .. ": halfway")
+    local p, f = parts(c, t)
+    local _, px = box(c, p)
+    near(px, tx, i .. ": the portrait with it")
+    if f then
+      local _, fx = box(c, f)
+      check(fx > tx, i .. ": the frame with it")
+    end
+  end
+  -- A new entity in the slot jumps to its place.
+  Board.capture(w)
+  ent.id[2], ent.x[2] = 900, ent.x[2] + 4096
+  Board.render(w, 0.5)
+  local _, tx = box(c, texOf(c, Board, 900))
+  near(tx, bx + ent.x[2] * scale, "a new id jumps")
+end)
+
+test("tokens: a token's death leaves a fading disc of its size, a square's death the square it left", function()
+  local Board, c = tokenBoard()
+  local w = tokenWorld({ 65, 40 })
+  local ent = w.ent
+  Board.render(w, 1)
+  local boss = texOf(c, Board, ent.id[2])
+  local p, f = parts(c, boss)
+  ent.alive[2], ent.alive[3] = false, false
+  Board.onEvent("death", ent.id[2], 65, ent.x[2], ent.y[2], 0)
+  Board.onEvent("death", ent.id[3], 40, ent.x[3], ent.y[3], 0)
+  Board.render(w, 1)
+  check(not shown(boss) and not shown(p) and not shown(f), "the token and its parts gone")
+  local scale = REF / (2 * w.arenaHalf)
+  local bx = Board.frame:GetCenter()
+  local disc, square
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and #r.points == 1 then
+      local _, x = box(c, r)
+      if math.abs(x - (bx + ent.x[2] * scale)) < 1e-6 then disc = r end
+      if math.abs(x - (bx + ent.x[3] * scale)) < 1e-6 then square = r end
+    end
+  end
+  check(disc and square, "both deaths drawn")
+  eq(disc.file, DISC, "the token's death a disc")
+  near(box(c, disc), 44 * BOSS_RING, "as wide as the token")
+  eq(disc.sublevel, 3, "over the entities")
+  near(disc.alpha, 1, "opaque at first")
+  check(square.file == nil and square.color, "the square's death a square")
+  near(box(c, square), math.max(2, 4 * 256 * scale), "4 units wide")
+  Board.setTime(1.15)
+  Board.render(w, 1)
+  near(disc.alpha, 0.5, "half faded")
+  Board.setTime(1.31)
+  Board.render(w, 1)
+  check(not disc:IsVisible(), "faded out")
+end)
+
+test("tokens: one portrait call when a texture takes a token, none on a steady frame, none to move or tint", function()
+  local Board, c = tokenBoard()
+  local kinds = {}
+  -- Kinds 50-58 four times, 59-66 three times: 21 framed tokens.
+  for i = 1, 60 do kinds[i] = 50 + (i - 1) % 17 end
+  local w = tokenWorld(kinds)
+  local ent = w.ent
+  for i = 1, ent.count do ent.x[i] = -24000 + (i - 1) * 768 end
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, 60, "one per token")
+  eq(c.calls.SetAtlas, 21, "one per framed token")
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " on a steady frame") end
+  -- Moved, stunned, then the stun over: no portrait or atlas call.
+  Board.capture(w)
+  for i = 2, ent.count do
+    ent.x[i] = ent.x[i] + 256
+    ent.stunUntil[i] = w.tick + 5
+  end
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetPoint, 60, "one SetPoint per moved token")
+  eq(c.calls.SetVertexColor, 120, "the ring and the face of each stunned token")
+  w.tick = w.tick + 5
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetVertexColor, 120, "and back")
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID + c.calls.SetAtlas + c.calls.SetTexture, 0,
+    "no image set to move or tint")
+  -- A new entity on a slot takes the portrait again, even of the same display.
+  ent.id[2] = 990
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, 1, "one for the new entity")
+  -- A resized board resizes each token once: its ring, then its parts'
+  -- anchors.
+  Board.frame:SetSize(2 * REF, 2 * REF)
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetSize, 60 + 1, "one SetSize per token, and the tower")
+  eq(c.calls.SetPoint, 60 + 1 + 60 * 2 + 21 * 2, "a SetPoint per entity, two per portrait and two per frame")
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, 0, "no portrait call to resize")
+end)
+
+-- The state of ring t's parts, as text: each one's visibility and image.
+local function stateOf(c, t)
+  local p, f = parts(c, t)
+  local function one(r)
+    if not shown(r) then return "hidden" end
+    return ("%s/%s/%s/%s/%s/%s"):format(tostring(r.file), tostring(r.portrait), tostring(r.atlas),
+      r.color and rgb(r.color) or "-", r.vertex and rgb(r.vertex) or "-", tostring(r.sublevel))
+  end
+  return one(p) .. " " .. one(f)
+end
+
+test("tokens: a pooled texture reused in any direction keeps nothing of its last use", function()
+  -- Each case: the kind first drawn on the slot, then the kind that
+  -- reuses its texture.
+  local cases = {
+    { 65, 40, "a boss to a square" },
+    { 40, 60, "a square to an elite" },
+    { 60, 50, "an elite to a regular token" },
+    { 50, 66, "a regular token to a boss" },
+    { 66, 62, "a boss to an elite" },
+    { 50, 52, "a token to another display" },
+    { 62, 36, "an elite to a ground ward" },
+    { 65, 35, "a boss to an ally" },
+    { 36, 65, "a ground ward to a boss" },
+    { 35, 51, "an ally to a token" },
+  }
+  -- Released on a frame of its own, or taken by the next entity of its
+  -- slot on the frame the last one left.
+  local runs = {}
+  for _, inPlace in ipairs({ false, true }) do
+    for _, k in ipairs(cases) do runs[#runs + 1] = { k[1], k[2], k[3] .. (inPlace and ", in place" or ""), inPlace } end
+  end
+  for _, k in ipairs(runs) do
+    local inPlace = k[4]
+    local Board, c = tokenBoard()
+    local w = tokenWorld({ k[1] })
+    local ent = w.ent
+    ent.stunUntil[2] = w.tick + 40
+    Board.render(w, 1)
+    Board.onEvent("hit", 0, ent.id[2], nil, nil, 2)
+    Board.render(w, 1)
+    local tex = texOf(c, Board, ent.id[2])
+    if not inPlace then
+      ent.alive[2] = false
+      Board.render(w, 1)
+      check(texOf(c, Board, ent.id[2]) == nil, k[3] .. ": released")
+      local p, f = parts(c, tex)
+      check(not shown(p) and not shown(f), k[3] .. ": its parts hidden with it")
+    end
+    ent.alive[2], ent.id[2], ent.kind[2], ent.stunUntil[2] = true, 700, k[2], 0
+    ent.team[2] = k[2] >= 40 and k[2] <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
+    Board.render(w, 1)
+    check(texOf(c, Board, 700) == tex, k[3] .. ": the texture reused")
+    -- The same kind on a fresh board: what it must look like.
+    local Fresh, c2 = tokenBoard()
+    local fw = tokenWorld({ k[2] })
+    fw.ent.id[2] = 700
+    Fresh.render(fw, 1)
+    local ref = texOf(c2, Fresh, 700)
+    for _, field in ipairs({ "file", "portrait", "atlas", "layer", "sublevel", "alpha", "w", "h" }) do
+      eq(tex[field], ref[field], k[3] .. ": its " .. field)
+    end
+    eq(tex.color and rgb(tex.color) or "-", ref.color and rgb(ref.color) or "-", k[3] .. ": its colour")
+    eq(tex.vertex and rgb(tex.vertex) or "255,255,255", ref.vertex and rgb(ref.vertex) or "255,255,255",
+      k[3] .. ": its vertex colour")
+    eq(stateOf(c, tex), stateOf(c2, ref), k[3] .. ": its parts")
+    local tp, tf = parts(c, tex)
+    local rp, rf = parts(c2, ref)
+    if shown(rp) then near(box(c, tp), box(c2, rp), k[3] .. ": the portrait's side") end
+    if shown(rf) then
+      near(box(c, tf), box(c2, rf), k[3] .. ": the frame's side")
+      local _, ax, ay = box(c, tf)
+      local _, bx, by = box(c2, rf)
+      local _, tx, ty = box(c, tex)
+      local _, rx, ry = box(c2, ref)
+      near(ax - tx, bx - rx, k[3] .. ": the frame's offset")
+      near(ay - ty, by - ry, k[3] .. ": the frame's offset")
+    end
+  end
+end)
+
+test("tokens: a reset hides every token's parts, and the next world's tokens set theirs again", function()
+  local Board, c = tokenBoard()
+  local w = tokenWorld({ 60, 65, 50 })
+  Board.render(w, 1)
+  Board.reset()
+  local any = false
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and c.under(r, Board.frame) and r:IsVisible() and (r.portrait or r.atlas) then any = true end
+  end
+  check(not any, "no portrait or frame after a reset")
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, 3, "the portraits set again")
+  eq(c.calls.SetAtlas, 2, "the frames set again")
+end)
+
+test("tokens: a client without the portrait call draws a disc in the ring's colour, and no part", function()
+  for _, opts in ipairs({ { noPortrait = true }, { noCompat = true } }) do
+    local what = opts.noPortrait and "no portrait call" or "no Compat"
+    local Board, c = tokenBoard(opts)
+    local w = tokenWorld({ 50, 60, 65, 40 })
+    Board.render(w, 1)
+    for slot = 2, 4 do
+      local kind = w.ent.kind[slot]
+      local t = texOf(c, Board, w.ent.id[slot])
+      eq(t.file, DISC, what .. ": " .. kind .. " a disc")
+      eq(colourOf(t), RINGS[ROSTER[kind][1]], what .. ": " .. kind .. " in its ring's colour")
+      local p, f = parts(c, t)
+      check(p == nil and f == nil, what .. ": " .. kind .. " has no part")
+      near(box(c, t), ROSTER[kind][3] * (kind == 65 and BOSS_RING or RING), what .. ": " .. kind .. " the token's size")
+    end
+    eq(c.calls.SetAtlas, 0, what .. ": no atlas")
+    Board.onEvent("hit", 0, w.ent.id[3], nil, nil, 2)
+    w.ent.stunUntil[4] = w.tick + 5
+    Board.render(w, 1)
+    eq(colourOf(texOf(c, Board, w.ent.id[3])), "255,255,255", what .. ": the flash")
+    eq(colourOf(texOf(c, Board, w.ent.id[4])), tint(Board, "stun"), what .. ": the stun")
+  end
+end)
+
+test("tokens: a portrait the client fails to set leaves the ring's disc, with no frame", function()
+  local Board, c = tokenBoard()
+  c.env.SetPortraitTextureFromCreatureDisplayID = function() error("no portrait") end
+  local w = tokenWorld({ 50, 65 })
+  Board.render(w, 1)
+  for slot = 2, 3 do
+    local t = texOf(c, Board, w.ent.id[slot])
+    eq(t.file, DISC, slot .. ": a disc")
+    local p, f = parts(c, t)
+    check(not shown(p) and not shown(f), slot .. ": no portrait and no frame shown")
+  end
+  eq(c.calls.SetAtlas, 0, "no frame set")
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and c.under(r, Board.frame) and r:IsVisible() then
+      check(r.file or r.color or r.portrait or r.atlas, "no texture shown without an image")
+    end
+  end
+end)
+
+test("tokens: the mock refuses what the client refuses, and a texture holds one image at a time", function()
+  local c = T.client()
+  local f = c.env.CreateFrame("Frame", nil, c.UIParent)
+  local t = f:CreateTexture(nil, "ARTWORK")
+  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local portrait = c.env.SetPortraitTextureFromCreatureDisplayID
+  local function refused(fn, what) check(not pcall(fn), what .. " refused") end
+  refused(function() t:SetAtlas(5) end, "an atlas that is not a string")
+  refused(function() t:SetAtlas("no-such-atlas") end, "an atlas the client lacks")
+  refused(function() fs:SetAtlas(ELITE_ATLAS) end, "SetAtlas on a font string")
+  refused(function() portrait(fs, 31) end, "a portrait on a font string")
+  refused(function() portrait(f, 31) end, "a portrait on a frame")
+  refused(function() portrait(t, "31") end, "a display that is not a number")
+  refused(function() portrait(t, 31.5) end, "a display that is not an integer")
+  refused(function() f:CreateTexture(nil, "ARTWORK", nil, 8) end, "a sublevel over 7")
+  refused(function() t:SetDrawLayer("ARTWORK", -9) end, "a sublevel under -8")
+  refused(function() t:SetVertexColor("1", 1, 1) end, "a colour that is not a number")
+  refused(function() c.env.C_Texture.GetAtlasInfo(nil) end, "an atlas query without a name")
+  eq(c.env.C_Texture.GetAtlasInfo(ELITE_ATLAS:lower()).width, 100, "an atlas matched in any case")
+  eq(c.env.C_Texture.GetAtlasInfo("no-such-atlas"), nil, "a missing atlas answers nil")
+  portrait(t, 31)
+  check(t.portrait == 31 and t.file == nil and t.atlas == nil, "the portrait")
+  t:SetAtlas(BOSS_ATLAS)
+  check(t.atlas == BOSS_ATLAS and t.portrait == nil, "the atlas replaces it")
+  t:SetTexture(DISC)
+  check(t.file == DISC and t.atlas == nil, "a file replaces it")
+  t:SetColorTexture(1, 0, 0, 1)
+  check(t.color and t.file == nil and t.portrait == nil, "a colour replaces it")
+  check(T.client({ noPortrait = true }).env.SetPortraitTextureFromCreatureDisplayID == nil, "noPortrait: no call")
+end)
+
+-- The widget calls a world of the kinds without a display makes: its
+-- first frame, a steady one, all moved, all stunned, the stun over, a hit
+-- flash, a death and an area.
+local function legacyCalls(Board, c)
+  local w = tokenWorld({ 40, 41, 45, 46, 35, 36 })
+  local ent = w.ent
+  local out = {}
+  local function step(name, fn)
+    c.resetCalls()
+    fn()
+    local counts = {}
+    for _, m in ipairs({ "SetPoint", "SetSize", "SetAlpha", "SetColorTexture", "SetVertexColor", "SetTexture", "Show",
+      "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID" }) do
+      counts[#counts + 1] = c.calls[m] or 0
+    end
+    out[#out + 1] = name .. " " .. table.concat(counts, ",")
+  end
+  step("first", function() Board.render(w, 1) end)
+  step("steady", function() Board.render(w, 1) end)
+  step("moved", function()
+    Board.capture(w)
+    for i = 1, ent.count do ent.x[i] = ent.x[i] + 256 end
+    Board.render(w, 1)
+  end)
+  step("stunned", function()
+    for i = 2, ent.count do ent.stunUntil[i] = w.tick + 5 end
+    Board.render(w, 1)
+  end)
+  step("over", function()
+    w.tick = w.tick + 5
+    Board.render(w, 1)
+  end)
+  step("flash", function()
+    Board.onEvent("hit", 0, ent.id[2], ent.x[2], ent.y[2], 2)
+    Board.render(w, 1)
+  end)
+  step("death", function()
+    ent.alive[3] = false
+    Board.onEvent("death", ent.id[3], 41, ent.x[3], ent.y[3], 0)
+    Board.render(w, 1)
+  end)
+  step("area", function()
+    Board.onEvent("area", 1, 9001, 0, 0, 2048)
+    Board.render(w, 1)
+  end)
+  -- The layer and sublevel of every entity texture, by slot.
+  local layers = {}
+  for i = 1, ent.count do
+    local t = texOf(c, Board, ent.id[i])
+    layers[#layers + 1] = t and (t.layer .. " " .. tostring(t.sublevel)) or "-"
+  end
+  return table.concat(out, "; "), table.concat(layers, ",")
+end
+
+-- The widget calls legacyCalls counts for squares, discs and a ground ward,
+-- pinned: what draws them does not change with tokens. The ground ward
+-- lies on BORDER 0, under every token.
+local LEGACY_CALLS = "first 7,7,7,10,4,2,8,0,0,0; steady 0,0,0,0,0,0,0,0,0,0; moved 7,0,0,0,0,0,0,0,0,0; "
+  .. "stunned 0,0,0,4,2,0,0,0,0,0; over 0,0,0,4,2,0,0,0,0,0; flash 1,1,1,2,0,0,1,0,0,0; "
+  .. "death 2,1,2,1,0,0,2,1,0,0; area 3,1,3,0,1,1,3,0,0,0"
+local LEGACY_LAYERS = "ARTWORK 2,ARTWORK 1,-,ARTWORK 1,ARTWORK 1,ARTWORK 2,BORDER 0"
+
+test("tokens: the kinds without a display make the same widget calls, with tokens on the board or without", function()
+  local Board, c = tokenBoard()
+  local calls, layers = legacyCalls(Board, c)
+  eq(calls, LEGACY_CALLS, "the calls")
+  eq(layers, LEGACY_LAYERS, "the layers")
+  -- With tokens on the board too, the legacy textures end as they would.
+  local B2, c2 = tokenBoard()
+  local w = tokenWorld({ 40, 60, 46, 65 })
+  B2.render(w, 1)
+  local square, boss = texOf(c2, B2, w.ent.id[2]), texOf(c2, B2, w.ent.id[4])
+  for _, t in ipairs({ square, boss }) do
+    check(t.file == nil and t.color, "a square")
+    eq(t.sublevel, 1, "on the enemies' sublevel")
+    check(t.vertex == nil, "never given a vertex colour")
+    check(parts(c2, t) == nil, "no part")
+  end
+end)
+
+-- A world with the tower, a boss of kind and 3 regular enemies, every
+-- column Bars reads.
+local function bossWorld(kind)
+  local w = tokenWorld({ kind, 50, 40, 51 })
+  local ent = w.ent
+  ent.flags, ent.hp, ent.maxHp = {}, {}, {}
+  for i = 1, ent.count do ent.flags[i], ent.hp[i], ent.maxHp[i] = 0, 100, 100 end
+  ent.flags[2], ent.hp[2], ent.maxHp[2] = D.FLAG_BOSS, 1500, 6000
+  return w
+end
+
+local function stripText(c, board)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and c.under(r, board) and r:IsVisible() then return r:GetText() end
+  end
+end
+
+test("tokens: the boss strip names a boss whose name the locale sets, and shows health alone otherwise", function()
+  local L = setmetatable({ TOWER_HP_FMT = "%.0f of %.0f", ENEMY_65 = "Ramstein the Gorger", BOSS_NAME_FMT = "%s: %s" },
+    { __index = function(_, key) return key end })
+  local Board, c = tokenBoard({ bars = true, L = L })
+  local w = bossWorld(65)
+  Board.render(w, 1)
+  eq(stripText(c, Board.frame), "Ramstein the Gorger: 1500 of 6000", "the name, then the health")
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetText, 0, "no text call on a steady frame")
+  -- Another boss in its place at the same health: its own text.
+  w.ent.kind[2], w.ent.id[2] = 66, 800
+  Board.render(w, 1)
+  eq(stripText(c, Board.frame), "1500 of 6000", "kind 66 has no name here: health alone")
+  w.ent.kind[2], w.ent.id[2] = 65, 801
+  Board.render(w, 1)
+  eq(stripText(c, Board.frame), "Ramstein the Gorger: 1500 of 6000", "named again")
+  w.ent.kind[2], w.ent.id[2] = 46, 802
+  Board.render(w, 1)
+  eq(stripText(c, Board.frame), "1500 of 6000", "a legacy boss: health alone, the missing key not shown")
+  -- Without a format of its own, the strip's default joins them.
+  local Plain, c2 = tokenBoard({ bars = true, L = { ENEMY_65 = "Ramstein the Gorger" } })
+  Plain.render(bossWorld(65), 1)
+  eq(stripText(c2, Plain.frame), "Ramstein the Gorger   1500 / 6000", "the default format")
+end)
+
+test("tokens: in the addon, the strip names the roster's end bosses from the locale", function()
+  local c = T.client()
+  local ans = c.start()
+  c.slash("/kk")
+  local board = ans.Board.frame
+  for _, kind in ipairs({ 65, 66, 46 }) do
+    ans.Board.reset()
+    ans.Board.render(bossWorld(kind), 1)
+    local name = kind ~= 46 and ROSTER[kind][5]
+    eq(stripText(c, board), name and (name .. "   1500 / 6000") or "1500 / 6000", kind .. ": the strip")
+  end
+end)

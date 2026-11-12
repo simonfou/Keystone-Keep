@@ -23,6 +23,17 @@
 -- vectors with GetXYZ only or with x, y and z only. UnitFactionGroup
 -- answers c.faction, then a localized name; UnitRace a localized name,
 -- then c.race as the race file, then an id.
+--
+-- SetPortraitTextureFromCreatureDisplayID (none with opts.noPortrait)
+-- puts r.portrait on a texture r and counts in c.calls; a texture's
+-- SetAtlas sets r.atlas to the name it is given, for the atlases in
+-- c.atlases (keyed in lower case, as the client matches names in any
+-- case: each { width, height }; Forever's elite frames by default, and a
+-- test may replace the table), and C_Texture.GetAtlasInfo answers them. A
+-- texture holds one image: a file, a colour, a portrait or an atlas, and
+-- setting one clears the others. Argument types, layers and sublevels
+-- are checked as the client checks them; SetAtlas also refuses an atlas
+-- the client lacks, which the client would only fail to draw.
 
 local T = ...
 local Loader = T.Loader
@@ -48,7 +59,13 @@ local EVENTS = {
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
-  "SetTexture", "SetText", "Show", "Hide" }
+  "SetTexture", "SetText", "Show", "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID" }
+-- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888, the
+-- -c60 members).
+local ATLASES = {
+  ["ui-hud-unitframe-target-portraiton-boss-gold"] = { width = 100, height = 100 },
+  ["ui-hud-unitframe-target-portraiton-boss-gold-winged"] = { width = 110, height = 90 },
+}
 
 local function noop() end
 
@@ -244,17 +261,49 @@ function Client.new(opts)
   -- Textures.
   local Texture = setmetatable({}, { __index = Region })
   Texture.__index = Texture
-  function Texture:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } self.file = nil end
-  function Texture:SetTexture(file) self.file = file self.color = nil end
+  local function numbers(what, ...)
+    for i = 1, select("#", ...) do
+      if type((select(i, ...))) ~= "number" then error(what .. ": argument " .. i .. " is not a number", 3) end
+    end
+  end
+  local function sublevel(what, sub)
+    if sub ~= nil and (type(sub) ~= "number" or sub ~= math.floor(sub) or sub < -8 or sub > 7) then
+      error(what .. ": sublevel out of range", 3)
+    end
+  end
+  -- What a texture shows: one image at a time.
+  local function image(t, file, color, portrait, atlas)
+    t.file, t.color, t.portrait, t.atlas = file, color, portrait, atlas
+  end
+  function Texture:SetColorTexture(r, g, b, a)
+    numbers("SetColorTexture", r, g, b)
+    if a ~= nil then numbers("SetColorTexture", a) end
+    image(self, nil, { r, g, b, a })
+  end
+  function Texture:SetTexture(file)
+    if file ~= nil and type(file) ~= "number" and type(file) ~= "string" then error("SetTexture: bad file", 2) end
+    image(self, file)
+  end
   function Texture:GetTexture() return self.file end
+  function Texture:SetAtlas(name, useAtlasSize)
+    if type(name) ~= "string" then error("SetAtlas: the atlas is not a string", 2) end
+    local info = c.atlases[name:lower()]
+    if not info then error("SetAtlas: no atlas " .. name, 2) end
+    image(self, nil, nil, nil, name)
+    if useAtlasSize then self.w, self.h = info.width, info.height end
+  end
   function Texture:SetDesaturated(on) self.desaturated = on end
   function Texture:SetDrawLayer(layer, sub)
     if not LAYERS[layer] then error("SetDrawLayer: bad layer " .. tostring(layer), 2) end
-    if sub and (sub < -8 or sub > 7) then error("SetDrawLayer: sublevel out of range", 2) end
+    sublevel("SetDrawLayer", sub)
     self.layer, self.sublevel = layer, sub
   end
   -- The client's alpha argument defaults to 1.
-  function Texture:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a or 1 } end
+  function Texture:SetVertexColor(r, g, b, a)
+    numbers("SetVertexColor", r, g, b)
+    if a ~= nil then numbers("SetVertexColor", a) end
+    self.vertex = { r, g, b, a or 1 }
+  end
   function Texture:SetTexCoord(...) self.texCoord = { ... } end
   Texture.SetSnapToPixelGrid, Texture.SetTexelSnappingBias = noop, noop
 
@@ -274,6 +323,7 @@ function Client.new(opts)
 
   function Frame:CreateTexture(name, layer, template, sub)
     if layer and not LAYERS[layer] then error("CreateTexture: bad layer " .. tostring(layer), 2) end
+    sublevel("CreateTexture", sub)
     local t = region("Texture", self, Texture)
     t.layer, t.sublevel = layer, sub
     c.created.textures = c.created.textures + 1
@@ -445,6 +495,28 @@ function Client.new(opts)
   env.UnitRace = function() return c.race and "Localized " .. c.race, c.race, 1 end
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
   env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "test" or nil end }
+  c.atlases = setmetatable({}, { __index = ATLASES })
+  env.C_Texture = {
+    GetAtlasInfo = function(name)
+      if type(name) ~= "string" then error("GetAtlasInfo: the atlas is not a string", 2) end
+      local info = c.atlases[name:lower()]
+      if not info then return nil end
+      return { width = info.width, height = info.height, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0,
+        bottomTexCoord = 1, tilesHorizontally = false, tilesVertically = false, file = 1 }
+    end,
+  }
+  if not opts.noPortrait then
+    env.SetPortraitTextureFromCreatureDisplayID = function(t, display)
+      if type(t) ~= "table" or getmetatable(t) ~= Texture then
+        error("SetPortraitTextureFromCreatureDisplayID: not a texture", 2)
+      end
+      if type(display) ~= "number" or display ~= math.floor(display) or display <= 0 then
+        error("SetPortraitTextureFromCreatureDisplayID: bad display " .. tostring(display), 2)
+      end
+      c.calls.SetPortraitTextureFromCreatureDisplayID = c.calls.SetPortraitTextureFromCreatureDisplayID + 1
+      image(t, nil, nil, display)
+    end
+  end
   env.print = function(msg) c.printed[#c.printed + 1] = msg end
   env.KeystoneKeepDB = opts.saved
 

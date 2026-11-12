@@ -15,6 +15,23 @@ local addonName, ns = ...
 -- as its columns hold them; a mine is dim while it waits and blinks while
 -- its fuse burns.
 --
+-- A look with a display draws as a token: the creature's round portrait
+-- (the client's portrait of that display, a face on a black disc) on a
+-- disc in the look's colour that shows around it as a ring. The ring is
+-- the entity's own texture, the one moved and painted as a square is:
+-- it takes the flash, the cast and the control tints in place of its
+-- colour. The portrait takes the cast and the control tints as a vertex
+-- colour but not the flash, so a state also reads on the face, and on a
+-- gold elite ring that a stun barely changes. A look's px is the
+-- portrait's smallest side at the default window, grown with the board.
+-- A look's frame ("elite" or "boss") puts the client's elite dragon
+-- frame of the target frame around the portrait, which dims while the
+-- flash lasts; without that atlas the ring stays, thicker for a boss.
+-- Without the portrait call (or Compat) a token is the ring's disc
+-- alone. End bosses draw over lesser bosses over regular tokens, all
+-- under the keep's allies; ground looks and area flashes lie under them
+-- on the BORDER layer. A token's death leaves a fading disc of its size.
+--
 -- The overlay modules (Bars, Tower, Labels, Bolts and Skin) hang off the
 -- board's create, reset, onEvent and render. Each is optional: a module
 -- that is not loaded is skipped, and so is a column a world lacks.
@@ -49,6 +66,42 @@ local TEAM_KEEP = 1
 -- Defs.CTL_FROZEN, the frozen bit of an enemy's ctlBits.
 local CTL_FROZEN = 2
 
+-- Tokens. The ring's side as a multiple of the portrait's, thicker for an
+-- end boss.
+local RING_SCALE = 1.25
+local BOSS_RING_SCALE = 1.4
+-- The board's side at the default window on a 768-unit UIParent: a
+-- look's px floor holds at this side and grows in proportion.
+local REF_SIDE = 251
+-- The ARTWORK sublevels of a token's ring, portrait and frame, by rank:
+-- each rank over the one before, all under the keep's allies (2).
+local TOKEN_LAYERS = {
+	regular = { -7, -6 },
+	elite = { -5, -4, -3 },
+	boss = { -2, -1, 0 },
+}
+-- The elite frames of the client's target frame, by rank, as its UI
+-- places them around its 58-unit portrait: the frame's width and height
+-- and its centre's offset from the portrait's centre, in portrait sides.
+-- In the target frame, the portrait's top right corner sits at (-26, -19)
+-- from the frame container's top right corner; the elite frame, a 100 by
+-- 100 atlas, at (0, 1); the boss frame, 110 by 90, at (11, -4).
+local PORTRAIT_REF = 58
+local FRAMES = {
+	elite = {
+		atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold",
+		w = 100 / PORTRAIT_REF, h = 100 / PORTRAIT_REF,
+		dx = 5 / PORTRAIT_REF, dy = -1 / PORTRAIT_REF,
+	},
+	boss = {
+		atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged",
+		w = 110 / PORTRAIT_REF, h = 90 / PORTRAIT_REF,
+		dx = 11 / PORTRAIT_REF, dy = -1 / PORTRAIT_REF,
+	},
+}
+-- The frame's vertex colour while its token flashes.
+local FRAME_FLASH = 0.45
+
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
 local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW = 3, 4, 5, 6
 -- What each tint paints over a look, as r, g, b in 0-1, by name. The
@@ -56,7 +109,7 @@ local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW = 3, 4, 5, 6
 local TINTS = {
 	flash = { 1, 1, 1 },
 	cast = { 0.7, 0.35, 1 },
-	stun = { 1, 0.92, 0.3 },
+	stun = { 1, 0.98, 0.43 },
 	frozen = { 0.6, 0.9, 1 },
 	root = { 0.43, 0.55, 0.16 },
 	slow = { 0.27, 0.43, 1 },
@@ -101,7 +154,7 @@ local mineSpec, mineKind = nil, {}
 -- tripped was not seen tripping, so it does not flash.
 local fresh = true
 
-local fxTex, fxEnd, fxDur, fxX, fxY, fxA = {}, {}, {}, {}, {}, {}
+local fxTex, fxEnd, fxDur, fxX, fxY, fxA, fxFloor = {}, {}, {}, {}, {}, {}, {}
 local fieldEnd, fieldDur = 0, 1
 local fxCount, fxNext = 0, 1
 
@@ -125,8 +178,24 @@ local function acquire()
 	return t
 end
 
+-- Hides what a token showed beside its ring: its portrait and its frame.
+local function undress(t)
+	if t.kkFace then
+		t.kkFace:Hide()
+		t.kkFace = nil
+	end
+	if t.kkFrameOn then
+		t.kkFrame:Hide()
+		t.kkFrameOn = nil
+	end
+	t.kkToken = false
+end
+
 local function release(t)
 	t:Hide()
+	if t.kkToken then
+		undress(t)
+	end
 	t.kkId = nil
 	t.kkTint = nil
 	t.kkPx = nil
@@ -200,6 +269,69 @@ local function shape(t, disc)
 	end
 end
 
+local function ringScale(v)
+	return v.frame == "boss" and BOSS_RING_SCALE or RING_SCALE
+end
+
+-- Gives ring t the portrait of look v, and its frame where v has a rank
+-- and the client the atlas. Each texture beside the ring is t's own and
+-- only ever drawn for t, so it is created once and set in full here.
+local function dress(t, v)
+	local Api = ns.Api
+	local layers = TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular
+	local p = t.kkPortrait
+	if Api and Api.hasPortrait() then
+		if not p then
+			p = newTexture()
+			p:Hide()
+			t.kkPortrait = p
+		end
+		if Api.setPortrait(p, v.display) then
+			p:SetVertexColor(1, 1, 1, 1)
+			p:SetDrawLayer("ARTWORK", layers[2])
+			p:Show()
+			t.kkFace = p
+		end
+	end
+	local spec = FRAMES[v.frame]
+	if t.kkFace and spec and Api.hasAtlas(spec.atlas) then
+		local f = t.kkFrame
+		if not f then
+			f = newTexture()
+			f:Hide()
+			t.kkFrame = f
+		end
+		if Api.setAtlas(f, spec.atlas) then
+			f:SetVertexColor(1, 1, 1, 1)
+			f:SetDrawLayer("ARTWORK", layers[3])
+			f:Show()
+			t.kkFrameOn = spec
+		end
+	end
+	t.kkUnder, t.kkFlash = TINT_NONE, false
+	t.kkToken = true
+end
+
+-- Anchors a token's portrait and frame to its ring of side px: they
+-- follow the ring with no call of their own.
+local function placeToken(t, px)
+	local side = px / t.kkRing
+	local p = t.kkFace
+	if p then
+		local d = (px - side) / 2
+		p:SetPoint("TOPLEFT", t, "TOPLEFT", d, -d)
+		p:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -d, d)
+	end
+	local spec = t.kkFrameOn
+	if spec then
+		local f = t.kkFrame
+		local w, h = side * spec.w, side * spec.h
+		local x, y = side * spec.dx, side * spec.dy
+		f:SetPoint("TOPLEFT", t, "CENTER", x - w / 2, y + h / 2)
+		f:SetPoint("BOTTOMRIGHT", t, "CENTER", x + w / 2, y - h / 2)
+	end
+end
+
 -- color, when given, replaces the kind's colour; round draws the look as
 -- a disc; mine marks a ward that waits to trip. A pooled texture keeps
 -- what its last entity left on it, so every property is set here.
@@ -212,12 +344,28 @@ local function style(t, kind, team, color, round, mine)
 	t.kkFanY = (v.fanY or 0) * UNIT
 	t.kkMine = mine
 	t.kkWait = nil
-	shape(t, v.ground or round)
+	local token = v.display ~= nil and not v.ground
+	if t.kkToken then
+		undress(t)
+	end
+	shape(t, v.ground or round or token)
 	paint(t, t.kkR, t.kkG, t.kkB)
 	local alpha = v.ground and GROUND_ALPHA or 1
 	t:SetAlpha(alpha)
 	t.kkAlpha = alpha
-	t:SetDrawLayer("ARTWORK", v.ground and 0 or team == TEAM_KEEP and 2 or 1)
+	if v.ground then
+		t:SetDrawLayer("BORDER", 0)
+	elseif token then
+		t:SetDrawLayer("ARTWORK", (TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular)[1])
+	else
+		t:SetDrawLayer("ARTWORK", team == TEAM_KEEP and 2 or 1)
+	end
+	if token then
+		t.kkFloor, t.kkRing = v.px or 0, ringScale(v)
+		dress(t, v)
+	else
+		t.kkFloor, t.kkRing = nil, nil
+	end
 end
 
 function Board.create(parent)
@@ -319,8 +467,10 @@ function Board.setTime(t)
 end
 
 -- sizeUnits is the effect's width in arena units, alpha its starting
--- opacity; it fades out over seconds.
-local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha)
+-- opacity; it fades out over seconds. round draws an effect that is not
+-- an area as a disc, floorPx is its smallest width at the default window
+-- (as a look's px).
+local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
 	local i = fxNext
 	local t = fxTex[i]
 	if not t then
@@ -329,11 +479,16 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha)
 		fxCount = i
 	end
 	-- Areas draw round, under the entities; sparks square, over them.
-	t:SetDrawLayer("ARTWORK", alpha and 0 or 3)
-	shape(t, alpha ~= nil)
+	if alpha then
+		t:SetDrawLayer("BORDER", 0)
+	else
+		t:SetDrawLayer("ARTWORK", 3)
+	end
+	shape(t, alpha ~= nil or round == true)
 	paint(t, r, g, b)
 	t.kkSize = sizeUnits
 	t.kkPx = nil
+	fxFloor[i] = floorPx or 0
 	fxEnd[i] = now + seconds
 	fxDur[i] = seconds
 	fxX[i] = x
@@ -388,7 +543,15 @@ function Board.onEvent(kind, a, b, x, y, v)
 			castEnd[a] = nil
 		end
 		if x and y then
-			addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 4)
+			local look = b and visualFor(b)
+			if look and look.display and not look.ground then
+				-- A token leaves a disc of its own drawn size.
+				local ring = ringScale(look)
+				addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 2 * (look.size or 1) * ring, nil, true,
+					(look.px or 0) * ring)
+			else
+				addFx(x, y, DEATH_SECONDS, 0.85, 0.25, 0.2, 4)
+			end
 		end
 	end
 	local M = ns.Tower
@@ -409,12 +572,17 @@ function Board.onEvent(kind, a, b, x, y, v)
 	end
 end
 
-local function renderFx(scale)
+-- grow is the board's side over REF_SIDE.
+local function renderFx(scale, grow)
 	for i = 1, fxCount do
 		local t = fxTex[i]
 		local remaining = fxEnd[i] - now
 		if remaining > 0 then
 			local px = max(MIN_PX, t.kkSize * UNIT * scale)
+			local least = fxFloor[i] * grow
+			if px < least then
+				px = least
+			end
 			if t.kkPx ~= px then
 				t:SetSize(px, px)
 				t.kkPx = px
@@ -444,6 +612,7 @@ function Board.render(world, alpha)
 		return
 	end
 	local scale = width / (2 * world.arenaHalf)
+	local grow = width / REF_SIDE
 	local tick = world.tick
 	lastTick = tick
 	local ent = world.ent
@@ -488,15 +657,27 @@ function Board.render(world, alpha)
 					roundAllies and team == TEAM_KEEP and i ~= towerSlot, mines and mines[kind] or false)
 			end
 			-- visual.size is a radius in arena units, like the simulation's
-			-- radius.
+			-- radius. A token's is its portrait's, at least its look's px
+			-- grown with the board, and its ring is wider.
 			local size = t.kkSize
 			local px = (size and size * UNIT or radii[i] or UNIT) * 2 * scale
+			local least = t.kkFloor
+			if least and px < least * grow then
+				px = least * grow
+			end
 			if px < MIN_PX then
 				px = MIN_PX
+			end
+			local ring = t.kkRing
+			if ring then
+				px = px * ring
 			end
 			if t.kkPx ~= px then
 				t:SetSize(px, px)
 				t.kkPx = px
+				if ring then
+					placeToken(t, px)
+				end
 			end
 			local x, y = xs[i], ys[i]
 			if prevId[i] == id then
@@ -510,7 +691,7 @@ function Board.render(world, alpha)
 				t.kkX, t.kkY = x, y
 			end
 			if flags and flags[i] > 0 then
-				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px)
+				Bars.entity(id, flags[i], hps[i], maxHps[i], x, y, px, kinds[i])
 			end
 			local mine = t.kkMine
 			if mine then
@@ -526,38 +707,44 @@ function Board.render(world, alpha)
 					t.kkWait = wait
 				end
 			end
-			local tint = TINT_NONE
+			local flashing = false
 			local flashUntil = flashEnd[id]
 			if flashUntil and flashUntil > now then
-				tint = TINT_FLASH
+				flashing = true
 			elseif flashUntil then
 				flashEnd[id] = nil
 			end
+			-- What holds under the flash: the cast, then the states. A
+			-- square shows it once the flash is over, a token's portrait
+			-- through it.
+			local token = t.kkToken
+			local under = TINT_NONE
 			local castUntil = castEnd[id]
 			if castUntil then
 				if castUntil <= tick then
 					castEnd[id] = nil
-				elseif tint == TINT_NONE then
-					tint = TINT_CAST
+				else
+					under = TINT_CAST
 				end
 			end
 			-- Read from the columns every frame, so a restored world shows the
 			-- same states.
-			if tint == TINT_NONE then
+			if under == TINT_NONE and (token or not flashing) then
 				if states then
 					if stunU[i] > tick then
-						tint = ctlBits and floor(ctlBits[i] / CTL_FROZEN) % 2 == 1 and TINT_FROZEN or TINT_STUN
+						under = ctlBits and floor(ctlBits[i] / CTL_FROZEN) % 2 == 1 and TINT_FROZEN or TINT_STUN
 					elseif rootU[i] > tick then
-						tint = TINT_ROOT
+						under = TINT_ROOT
 					elseif slowU[i] > tick then
-						tint = TINT_SLOW
+						under = TINT_SLOW
 					end
 				end
-				if mine and blink and tint == TINT_NONE and waits[i] == 0
+				if mine and blink and under == TINT_NONE and waits[i] == 0
 					and (not lifeEnds or lifeEnds[i] - tick <= MINE_BLINK_LEFT) then
-					tint = TINT_FLASH
+					under = TINT_FLASH
 				end
 			end
+			local tint = flashing and TINT_FLASH or under
 			if t.kkTint ~= tint then
 				local rgb = TINT_RGB[tint]
 				if rgb then
@@ -566,6 +753,23 @@ function Board.render(world, alpha)
 					paint(t, t.kkR, t.kkG, t.kkB)
 				end
 				t.kkTint = tint
+			end
+			if token then
+				local face = t.kkFace
+				if face and t.kkUnder ~= under then
+					local rgb = under ~= TINT_FLASH and TINT_RGB[under]
+					if rgb then
+						face:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
+					else
+						face:SetVertexColor(1, 1, 1, 1)
+					end
+					t.kkUnder = under
+				end
+				if t.kkFrameOn and t.kkFlash ~= flashing then
+					local k = flashing and FRAME_FLASH or 1
+					t.kkFrame:SetVertexColor(k, k, k, 1)
+					t.kkFlash = flashing
+				end
 			end
 		else
 			if look then
@@ -592,7 +796,7 @@ function Board.render(world, alpha)
 	end
 	drawnMax = count
 	fresh = false
-	renderFx(scale)
+	renderFx(scale, grow)
 
 	local towerTex = towerSlot and slotTex[towerSlot]
 	local towerPx

@@ -14,7 +14,8 @@ local ROWS = 4
 local UNIT = 256
 
 -- What each module may call on a busy frame, by name: Board one SetPoint
--- per moved entity; Bars a SetPoint for each moved bar's back and fill;
+-- per moved entity, a square or a token (whose portrait and frame are
+-- anchored to its ring); Bars a SetPoint for each moved bar's back and fill;
 -- Bolts a SetPoint and a SetAlpha per live bolt; Labels a SetAlpha per
 -- fading row; Tower one SetAlpha for the ring; the model none.
 local ALLOWED = {
@@ -73,8 +74,8 @@ local function busyBoard()
   return c, ns, w
 end
 
-test("budget: 500 entities with every module, a steady frame makes no widget call and a busy one stays in budget", function()
-  local c, ns, w = busyBoard()
+-- The budget's checks on the busy board of busyBoard().
+local function holdsBudget(c, ns, w)
   local Board = ns.Board
   local ent, tower = w.ent, w.towerSlot
   local towerId = ent.id[tower]
@@ -140,4 +141,32 @@ test("budget: 500 entities with every module, a steady frame makes no widget cal
   eq(c.calls.SetColorTexture + c.calls.SetVertexColor + c.calls.SetTexture + c.calls.SetText, 0,
     "no recolour, texture or text on a busy frame")
   eq(c.modelCalls or 0, models, "no model call on a busy frame")
+  eq(c.calls.SetAtlas + c.calls.SetPortraitTextureFromCreatureDisplayID, 0, "no atlas or portrait on a busy frame")
+end
+
+test("budget: 500 entities with every module, a steady frame makes no widget call and a busy one stays in budget", function()
+  holdsBudget(busyBoard())
+end, nil, 1)
+
+-- The roster's token kinds, regular, lesser bosses and end bosses.
+local TOKEN_KINDS = { 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66 }
+
+test("budget: 500 entities drawn as tokens hold the same budget, a token moved costing one SetPoint as a square", function()
+  local c, ns, w = busyBoard()
+  local ent = w.ent
+  local tokens, framed = 0, 0
+  for i = 1, ent.count do
+    if ent.team[i] == Sim.World.TEAM_ENEMY then
+      local kind = TOKEN_KINDS[i % #TOKEN_KINDS + 1]
+      ent.kind[i] = kind
+      tokens = tokens + 1
+      if kind >= 60 then framed = framed + 1 end
+    end
+  end
+  check(tokens >= ENTITIES - 10, "the enemies all tokens: " .. tokens)
+  c.resetCalls()
+  ns.Board.render(w, 1)
+  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, tokens, "one portrait per token")
+  eq(c.calls.SetAtlas, framed, "one frame per lesser or end boss")
+  holdsBudget(c, ns, w)
 end, nil, 1)

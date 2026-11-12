@@ -7,9 +7,10 @@ local Sim, ns, Lint = T.Sim, T.ns, T.Lint
 local test, eq, check = T.test, T.eq, T.check
 
 -- The key families the UI builds at run time: a literal prefix joined to
--- a class, an id or a status. Each one's keys are listed below.
+-- a class, an id, a status or a content kind. Each one's keys are listed
+-- below (ENEMY_, the roster's names, by the test after the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
-  ABILITY_ = true }
+  ABILITY_ = true, ENEMY_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
@@ -98,6 +99,27 @@ test("strings: every string the UI shows for a class is set by a locale file", f
   for _, key in ipairs({ "ULTIMATE", "RANK_FACE_FMT", "SKIP_FMT", "DRAFT_STARTER", "DRAFT_RARE" }) do
     check(set[key], key .. " is set")
   end
+end)
+
+test("strings: every look drawn as a token has its name, and only the roster's kinds have one", function()
+  local set = T.localeKeys()
+  local tokens, names = {}, {}
+  for kind, v in pairs(ns.Content.visual) do
+    if v.display then tokens[#tokens + 1] = kind end
+  end
+  for key in pairs(set) do
+    local kind = tonumber(key:match("^ENEMY_(%d+)$") or "")
+    if kind then names[#names + 1] = kind end
+  end
+  table.sort(tokens)
+  table.sort(names)
+  eq(table.concat(names, " "), table.concat(tokens, " "), "the ENEMY_ names are the token looks' kinds")
+  for _, kind in ipairs(tokens) do
+    check(kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2], ("kind %.0f is the roster's"):format(kind))
+    local text = set["ENEMY_" .. kind].text
+    check(type(text) == "string" and #text > 0 and #text <= 20, ("ENEMY_%.0f: a name of 1 to 20 characters"):format(kind))
+  end
+  check(set.BOSS_NAME_FMT, "BOSS_NAME_FMT is set")
 end)
 
 test("strings: no UI, Core or Compat file reads a key that no locale file sets", function()

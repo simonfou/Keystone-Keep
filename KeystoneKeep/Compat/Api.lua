@@ -238,6 +238,47 @@ function Api.playerRace()
 	return type(race) == "string" and race or nil
 end
 
+-- Whether the client draws a creature's portrait on a plain texture.
+function Api.hasPortrait()
+	return Client.getFunction("SetPortraitTextureFromCreatureDisplayID") ~= nil
+end
+
+-- Draws the portrait of creature display on texture (round: the face on
+-- a black disc). false when the client cannot.
+function Api.setPortrait(texture, display)
+	local fn = Client.getFunction("SetPortraitTextureFromCreatureDisplayID")
+	if not fn then
+		return false
+	end
+	return (pcall(fn, texture, display))
+end
+
+-- Whether the client has the atlas name: atlas names differ per client.
+-- Asked once per name.
+local atlasKnown = {}
+function Api.hasAtlas(name)
+	local known = atlasKnown[name]
+	if known == nil then
+		local get = Client.getFunction("C_Texture.GetAtlasInfo")
+		local ok, info = false, nil
+		if get then
+			ok, info = pcall(get, name)
+		end
+		known = ok and type(info) == "table"
+		atlasKnown[name] = known
+	end
+	return known
+end
+
+-- Sets texture to the atlas name at the size its anchors give. false
+-- when the client lacks the atlas.
+function Api.setAtlas(texture, name)
+	if not Api.hasAtlas(name) then
+		return false
+	end
+	return (pcall(texture.SetAtlas, texture, name, false))
+end
+
 -- lines: { text, r, g, b } each, wrapped to the tooltip's width.
 function Api.showTooltip(owner, title, lines)
 	local tip = _G.GameTooltip
