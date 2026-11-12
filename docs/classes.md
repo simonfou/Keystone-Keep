@@ -117,14 +117,21 @@ The board draws on two frames. The low one, under the tower's model
 (`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes
 and the splits; the canvas, over the model, holds the tower, the keep's
 allies, the sparks, deaths and explosions, and the tower's overlay. So
-no enemy covers the tower, its model or its overlay. A token is never
-drawn over the tower either: where its ring's disc would overlap the disc
+no enemy's token or square covers the tower, its model or its overlay;
+what the canvas draws for an enemy (its health bar, a bolt, a spark, a
+death or an explosion) can still cross them. Over the canvas, the
+ability rows (`UI/Labels.lua`) draw under the wave and boss
+announcements (`UI/Announce.lua`), both under the window's overlay. A
+token is never drawn over the tower either: where its ring's disc would overlap the disc
 of the tower's square (the tower look's size, whether the square or the
 model shows), the token is drawn pushed out along the ray from the
 tower's centre through its position until the two discs touch, straight
 down from a token on the tower's centre. Only the drawing moves, never
-the simulation's position, and a steady token costs no call. Square
-enemies are not pushed. The roster's tokens are in
+the simulation's position, and a steady token costs no call. A hit on a
+token, its shot, its death and its explosion are pushed out the same
+way, the token's width from the event's position, so its death disc
+touches the tower as the token did and an explosion grows from there.
+Square enemies are not pushed. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
 `ENEMY_<kind>`, which the boss's health strip shows.
 

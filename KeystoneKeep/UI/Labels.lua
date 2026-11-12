@@ -29,7 +29,9 @@ local ROW_HEIGHT = 12
 -- over the entities and the model. The rows stay inside the board, over
 -- the model's top if they must.
 local ROW_LIFT = 1
-local LEVEL_LIFT = 5
+-- Levels over the canvas: the rows draw under the announcement band
+-- (UI/Announce.lua, one level higher) and the window's overlay.
+local LEVEL_LIFT = 3
 local ICON_TRIM = 0.08
 local PENDING_MAX = 64
 

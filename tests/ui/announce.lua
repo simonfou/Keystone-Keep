@@ -1119,15 +1119,28 @@ test("announce: in the addon, a world handed to the driver with its past pending
   -- Over the canvas and the tower's model, under the pause menu's overlay
   -- (board + 10), every rank's line.
   local level = board:GetFrameLevel()
-  local ranks = 0
+  local ranks, lowest = 0, math.huge
   for _, r in ipairs(c.regions) do
     if r.kind == "FontString" and r.kkRank and c.under(r, board) then
       ranks = ranks + 1
       local l = r.parent:GetFrameLevel()
       check(l > level + 2 and l < level + 10, ("a %s line's level %.0f, board %.0f"):format(r.kkRank, l, level))
+      lowest = math.min(lowest, l)
     end
   end
   eq(ranks, 9, "three ranks in three rows")
+  -- The ability rows (the canvas's frames holding a small font) draw over
+  -- the canvas and under the band's lines.
+  local canvas, rows = board.children[2], 0
+  check(canvas and canvas.kind == "Frame" and canvas:GetFrameLevel() == level + 3, "the canvas")
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.font == "GameFontHighlightSmall" and r.parent.parent == canvas then
+      rows = rows + 1
+      local l = r.parent:GetFrameLevel()
+      check(l > level + 3 and l < lowest, ("an ability row's level %.0f, the band's %.0f"):format(l, lowest))
+    end
+  end
+  eq(rows, 4, "four ability rows")
   -- The title and the line read the same wave text.
   local title
   for _, r in ipairs(c.regions) do

@@ -548,6 +548,39 @@ test("tower: a bar entry draws the Warrior's Rage as a thin red bar under the to
   check(not back:IsVisible() and not fill:IsVisible(), "a reset hides the bar")
 end)
 
+test("tower: a bar of a small counter fills by its own cap, full from the cap on, beside another counter's pips", function()
+  -- The Paladin's Swift Retribution as a bar, with Reckoning as pips.
+  local content = setmetatable({ pips = { PALADIN = { { ctr = 2500, bar = true, r = 0, g = 0, b = 255 },
+    { ctr = 2501, n = 4, per = 1 } } } }, { __index = ns.Content })
+  local Board, c = towerOn(content)
+  local w = newRun("PALADIN")
+  Sim.step(w)
+  local ctr = w.spec.counterIndex[2500]
+  check(ctr, "the Paladin has the counter")
+  local cap = w.spec.counters[ctr].cap
+  check(cap > 1 and cap < 50, ("a small cap: %.0f"):format(cap))
+  w.ctr.value[w.spec.counterIndex[2501]] = 2
+  Board.render(w, 1)
+  eq(pipRows(c, Board), "xxoo", "Reckoning's pips")
+  local tw = select(3, c.rect(towerTexture(c, Board, w)))
+  local last
+  for v = 1, 2 * cap do
+    w.ctr.value[ctr] = v
+    c.resetCalls()
+    Board.render(w, 1)
+    local bar = parts(c, Board).bars[1]
+    check(bar and bar.fill:IsVisible(), v .. ": the bar shows")
+    local share = math.min(v / cap, 1)
+    near(select(3, c.rect(bar.fill)), share * tw, ("%.0f of %.0f: filled to its share"):format(v, cap))
+    eq(c.calls.SetWidth or 0, share ~= last and 1 or 0, v .. ": one SetWidth when the share changes, else none")
+    last = share
+  end
+  eq(pipRows(c, Board), "xxoo", "the pips kept")
+  c.resetCalls()
+  Board.render(w, 1)
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+end)
+
 test("tower: bars and pips stack under the tower in entry order, one gap apart, and follow a resized tower", function()
   local function stacked(list)
     local content = setmetatable({ pips = { WARRIOR = list } }, { __index = ns.Content })

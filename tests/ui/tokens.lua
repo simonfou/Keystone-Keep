@@ -539,6 +539,63 @@ test("tokens: a token over the tower is drawn pushed out along its ray until the
   end
 end)
 
+test("tokens: a pushed token's hits, shots, death and explosion draw where the token was drawn, clear of the tower", function()
+  for _, side in ipairs({ REF, 2 * REF }) do
+    local Board, c = tokenBoard(nil, side)
+    -- An end boss, a lesser boss and a sapper in contact with a tower off
+    -- the board's centre, and a token far out.
+    local w = tokenWorld({ 65, 60, 56, 50 })
+    local ent = w.ent
+    local scale = side / (2 * w.arenaHalf)
+    local ox, oy = 20 * 256, -15 * 256
+    local at = { { 0, 0 }, { 14 * 256, 0 }, { -12 * 181, 12 * 181 }, { 0, -11 * 256 }, { 60 * 256, 60 * 256 } }
+    for i = 1, ent.count do ent.x[i], ent.y[i] = ox + at[i][1], oy + at[i][2] end
+    Board.render(w, 1)
+    local towerS, tx0, ty0 = box(c, texOf(c, Board, ent.id[1]))
+    local drawn = {}
+    for slot = 2, 5 do drawn[slot] = { select(2, box(c, texOf(c, Board, ent.id[slot]))) } end
+    local function x(slot) return ent.x[slot] end
+    local function y(slot) return ent.y[slot] end
+    -- The lesser boss is hit and shoots; the end boss and the far token
+    -- die; the sapper explodes, then dies.
+    Board.onEvent("hit", ent.id[1], ent.id[3], x(3), y(3), 20)
+    Board.onEvent("shot", ent.id[3], ent.id[1], x(3), y(3), 0)
+    Board.onEvent("death", ent.id[2], 65, x(2), y(2))
+    Board.onEvent("death", ent.id[5], 50, x(5), y(5))
+    Board.onEvent("explode", ent.id[4], 56, x(4), y(4))
+    Board.onEvent("death", ent.id[4], 56, x(4), y(4))
+    ent.alive[2], ent.alive[4], ent.alive[5] = false, false, false
+    Board.render(w, 1)
+    local fx = {}
+    for _, r in ipairs(c.regions) do
+      if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and #r.points == 1
+        and r.points[1].point == "CENTER" then
+        fx[#fx + 1] = r
+      end
+    end
+    -- Each effect's centre, matched to the token drawn there.
+    local seen = {}
+    for _, r in ipairs(fx) do
+      local s, cx, cy = box(c, r)
+      for slot = 2, 5 do
+        if math.abs(cx - drawn[slot][1]) < 1e-6 and math.abs(cy - drawn[slot][2]) < 1e-6 then
+          seen[slot] = (seen[slot] or 0) + 1
+          if slot == 2 then
+            local d = math.sqrt((cx - tx0) ^ 2 + (cy - ty0) ^ 2)
+            check(d >= towerS / 2 + s / 2 - 1e-6, side .. ": the boss's death disc clear of the tower")
+          end
+        end
+      end
+    end
+    local what = tostring(side)
+    eq(seen[3], 2, what .. ": the hit's and the shot's sparks on the lesser boss as drawn")
+    eq(seen[2], 1, what .. ": the end boss's death disc where it was drawn")
+    eq(seen[4], 3, what .. ": the sapper's blast, core and death disc where it was drawn")
+    eq(seen[5], 1, what .. ": the far token's death at its entity")
+    eq(#fx, 7, what .. ": no other effect")
+  end
+end)
+
 test("tokens: a token follows its entity by id with one SetPoint, its parts with none", function()
   local Board, c = tokenBoard()
   local w = tokenWorld({ 50, 60, 65 })

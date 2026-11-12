@@ -432,7 +432,10 @@ local function keepTooltip(b)
 	local i = b.kkNode
 	local k = spec.keep[i]
 	local key = "KEEP_" .. k.id
-	local lines = { line(b.kkFace or L[key .. "_FACE"], WHITE), line(string.format(L.KEEP_COST_FMT, k.cost), GREY) }
+	local lines = {
+		line(b.kkFace or L[key .. "_FACE"], WHITE),
+		line(string.format(L.KEEP_COST_FMT, k.cost), GREY),
+	}
 	local why = P.whyNotKeep(spec, profile, i)
 	if why == "max" then
 		lines[3] = line(L.KEEP_MAX, GOLD)

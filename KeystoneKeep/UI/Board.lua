@@ -17,7 +17,10 @@ local addonName, ns = ...
 -- model, holds the enemies with the ground looks, area flashes and splits
 -- beneath them; the canvas, over the model, holds the tower, the keep's
 -- allies, the hit sparks, deaths and explosions, and the overlay modules.
--- So the tower, its model and its overlay draw over every enemy.
+-- So the tower, its model and its overlay draw over every enemy's own
+-- textures; what the canvas draws for an enemy (its health bar from
+-- UI/Bars.lua, a bolt, a spark, a death or an explosion) can still cross
+-- them.
 --
 -- Control states tint an enemy for as long as its columns hold them; a
 -- mine is dim while it waits and blinks while its fuse burns.
@@ -49,8 +52,11 @@ local addonName, ns = ...
 -- square or the model shows), the token is drawn pushed out along the ray
 -- from the tower's centre through its position until the two discs touch
 -- (straight down from a token on the tower's centre). Only the drawing
--- moves; the simulation's positions do not. A hit's spark is pale gold, a
--- critical hit's a larger rose red.
+-- moves; the simulation's positions do not. A hit on a token, its shot,
+-- its death and its explosion are pushed out the same way, the token's
+-- width from the event's position, so its death disc touches the tower as
+-- the token did. A hit's spark is pale gold, a critical hit's a larger
+-- rose red.
 --
 -- A fuse enemy's explosion is a burst at its position: a scarlet disc
 -- that grows from the size of its death disc to 2.5 times it while it
@@ -205,6 +211,11 @@ local board, canvas, low
 local free, freeCount = {}, 0
 local freeLow, freeLowCount = {}, 0
 local slotTex = {}
+-- The texture of each token drawn, by entity id, and the tower's disc as
+-- the last frame drew it: centre and radius in px from the canvas's
+-- centre (nil: no tower), at that frame's scale.
+local tokenTex = {}
+local lastTowerX, lastTowerY, lastTowerR, lastScale = 0, 0, nil, 1
 local prevX, prevY, prevId = {}, {}, {}
 local drawnMax = 0
 local flashEnd = {}
@@ -329,6 +340,10 @@ local function release(t)
 	if t.kkToken then
 		undress(t)
 	end
+	local id = t.kkId
+	if id and tokenTex[id] == t then
+		tokenTex[id] = nil
+	end
 	t.kkId = nil
 	t.kkTint = nil
 	t.kkPx = nil
@@ -446,6 +461,22 @@ local function dress(t, v)
 	end
 	t.kkUnder, t.kkFlash = TINT_NONE, false
 	t.kkToken = true
+end
+
+-- A token px wide centred at x, y, drawn out of the tower's disc (centre
+-- tx, ty, radius tr): pushed out along the ray from the tower's centre
+-- until the discs touch, straight down from the centre itself. All in px.
+local function pushOut(x, y, px, tx, ty, tr)
+	local dx, dy = x - tx, y - ty
+	local need = tr + px / 2
+	local d2 = dx * dx + dy * dy
+	if d2 >= need * need then
+		return x, y
+	elseif d2 > 0 then
+		local k = need / sqrt(d2)
+		return tx + dx * k, ty + dy * k
+	end
+	return tx, ty - need
 end
 
 -- Anchors a token's portrait and frame to its ring of side px: they
@@ -571,6 +602,10 @@ function Board.reset()
 	for id in pairs(castEnd) do
 		castEnd[id] = nil
 	end
+	for id in pairs(tokenTex) do
+		tokenTex[id] = nil
+	end
+	lastTowerR = nil
 	for r = 1, #RINGS do
 		local ring = RINGS[r]
 		for i = 1, ring.n do
@@ -743,6 +778,22 @@ local function areaColor(ability)
 	return areas and areas[ability] or DEFAULT_AREA
 end
 
+-- Where an effect at x, y (arena units) on entity id draws: where the
+-- token of that id would be drawn there, pushed out from the tower as the
+-- last frame drew it, else x, y.
+local function drawnAt(id, x, y)
+	local t = id and tokenTex[id]
+	if not (t and lastTowerR and t.kkId == id and t.kkPx) then
+		return x, y
+	end
+	local px, py = (x + t.kkFanX) * lastScale, (y + t.kkFanY) * lastScale
+	local qx, qy = pushOut(px, py, t.kkPx, lastTowerX, lastTowerY, lastTowerR)
+	if qx == px and qy == py then
+		return x, y
+	end
+	return qx / lastScale, qy / lastScale
+end
+
 -- Presentation events only: nothing here feeds back into the simulation.
 function Board.onEvent(kind, a, b, x, y, v)
 	if kind == "hit" then
@@ -751,6 +802,7 @@ function Board.onEvent(kind, a, b, x, y, v)
 		end
 		-- v is the damage taken times 2, plus 1 on a critical hit.
 		if x and y then
+			x, y = drawnAt(b, x, y)
 			if v and v % 2 == 1 then
 				addFx(x, y, HIT_SECONDS, CRIT_RGB[1], CRIT_RGB[2], CRIT_RGB[3], CRIT_SIZE)
 			else
@@ -759,6 +811,7 @@ function Board.onEvent(kind, a, b, x, y, v)
 		end
 	elseif kind == "shot" then
 		if x and y then
+			x, y = drawnAt(a, x, y)
 			addFx(x, y, SHOT_SECONDS, 1, 0.9, 0.45, 1)
 		end
 	elseif kind == "area" then
@@ -782,6 +835,9 @@ function Board.onEvent(kind, a, b, x, y, v)
 		end
 	elseif kind == "death" then
 		-- death carries the entity id in a and its content kind in b.
+		if x and y then
+			x, y = drawnAt(a, x, y)
+		end
 		if a then
 			flashEnd[a] = nil
 			castEnd[a] = nil
@@ -800,6 +856,7 @@ function Board.onEvent(kind, a, b, x, y, v)
 	elseif kind == "explode" then
 		-- a is the id, b the content kind; its death event follows.
 		if x and y then
+			x, y = drawnAt(a, x, y)
 			local w, px = deathSize(b)
 			addBurst(false, x, y, EXPLODE_SECONDS, EXPLODE_RGB, EXPLODE_ALPHA, "ARTWORK", 4, w, w * EXPLODE_GROW, px,
 				px * EXPLODE_GROW)
@@ -954,6 +1011,7 @@ function Board.render(world, alpha)
 			towerX, towerY = (x + (v.fanX or 0) * UNIT) * scale, (y + (v.fanY or 0) * UNIT) * scale
 		end
 	end
+	lastTowerX, lastTowerY, lastTowerR, lastScale = towerX, towerY, towerR, scale
 
 	for i = 1, count do
 		local t = slotTex[i]
@@ -972,12 +1030,19 @@ function Board.render(world, alpha)
 				slotTex[i] = t
 			end
 			if t.kkId ~= id then
+				local old = t.kkId
+				if old and tokenTex[old] == t then
+					tokenTex[old] = nil
+				end
 				t.kkId = id
 				t.kkTint = nil
 				t.kkPx = nil
 				local kind, team = kinds[i], teams[i]
 				style(t, kind, team, i == towerSlot and towerColor,
 					roundAllies and team == TEAM_KEEP and i ~= towerSlot, mines and mines[kind] or false)
+				if t.kkToken then
+					tokenTex[id] = t
+				end
 			end
 			-- visual.size is a radius in arena units, like the simulation's
 			-- radius. A token's is its portrait's, at least its look's px
@@ -1011,17 +1076,7 @@ function Board.render(world, alpha)
 			x, y = (x + t.kkFanX) * scale, (y + t.kkFanY) * scale
 			local token = t.kkToken
 			if token and towerR then
-				local dx, dy = x - towerX, y - towerY
-				local need = towerR + px / 2
-				local d2 = dx * dx + dy * dy
-				if d2 < need * need then
-					if d2 > 0 then
-						local k = need / sqrt(d2)
-						x, y = towerX + dx * k, towerY + dy * k
-					else
-						x, y = towerX, towerY - need
-					end
-				end
+				x, y = pushOut(x, y, px, towerX, towerY, towerR)
 			end
 			if t.kkX ~= x or t.kkY ~= y then
 				t:SetPoint("CENTER", canvas, "CENTER", x, y)

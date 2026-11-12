@@ -11,8 +11,9 @@ local addonName, ns = ...
 -- everything; it never takes the mouse. The skin's state is resolved
 -- once per new tick, and the model is loaded and framed only when the
 -- display changes. state() tells which of the class's states the model
--- shows, so the tower's badge leaves out what the model already shows. A display that fails to load, loads too slowly or has
--- no box leaves the square showing until the next change.
+-- shows, so the tower's badge leaves out what the model already shows.
+-- A display that fails to load, loads too slowly or has no box leaves
+-- the square showing until the next change.
 --
 -- A skin with attack or cast animations plays one when the tower fires,
 -- at most one start per ANIM_GAP, and stands again STAND_AFTER after the

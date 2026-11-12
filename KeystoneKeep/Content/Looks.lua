@@ -10,12 +10,13 @@ local addonName, ns = ...
 --   slot ward kind (while that ward stands). icon is the badge, a
 --   FileDataID; a kind entry without one takes the icon of the card that
 --   places that ward. alpha, when given, is the tower's opacity in percent.
+--   The badge leaves out a state the tower's model shows.
 -- - ultRing: the buffs that draw a ring under the tower while they run,
 --   in the ring's colour.
 -- - pips: the counters shown under the tower, in rows in this order: n
 --   pips of per points each, or with bar = true a thin bar the tower's
 --   width, filled by the counter's share of its cap, in r, g and b
---   (0-255). The badge leaves out a state the tower's model shows.
+--   (0-255).
 --
 -- Content.towerAbility names the tower's own abilities that no card names
 -- apart, for the ability rows (UI/Labels.lua): content id -> icon, a

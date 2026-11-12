@@ -705,6 +705,31 @@ test("board: a steady frame of 500 enemies recolours nothing; 500 stunned recolo
   eq(calls(), "0 0 0", "steady again")
 end)
 
+test("board: an area takes a texture whose flash is over, else a new one, never a live flash's", function()
+  local Board, _, c = boardOn({ visual = LOOKS.visual, areaVisual = { [9001] = { r = 10, g = 200, b = 30 } } })
+  local w = stateWorld({})
+  Board.render(w, 1)
+  -- Areas 2 then 4 and 6 units across, 0.2 s apart; once the first is
+  -- over, an area of 8 takes its texture, and the next, of 10, while the
+  -- others still show, a texture of its own.
+  Board.onEvent("area", 1, 9001, 0, 0, 256)
+  Board.setTime(1.2)
+  Board.onEvent("area", 1, 9001, 0, 0, 512)
+  Board.onEvent("area", 1, 9001, 0, 0, 768)
+  Board.setTime(1.4)
+  Board.render(w, 1)
+  local created = c.created.textures
+  Board.onEvent("area", 1, 9001, 0, 0, 1024)
+  eq(c.created.textures, created, "the over flash's texture reused")
+  Board.onEvent("area", 1, 9001, 0, 0, 1280)
+  eq(c.created.textures, created + 1, "a new texture while every other flash shows")
+  Board.render(w, 1)
+  local sizes = {}
+  for _, r in ipairs(effects(c, Board)) do sizes[#sizes + 1] = r.kkSize end
+  table.sort(sizes)
+  eq(table.concat(sizes, ","), "4,6,8,10", "every live flash still shows")
+end)
+
 test("board: a critical hit's spark is a larger rose red, apart from a hit's pale gold, a death and an explosion", function()
   local Board, _, c = boardOn(LOOKS)
   local w = stateWorld({})

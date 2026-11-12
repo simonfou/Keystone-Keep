@@ -1,16 +1,16 @@
 local addonName, ns = ...
 
 -- The overlay on the tower: its state badge, the ring of a running
--- ultimate and the counters' pips and bars. Board.render reports each live entity
--- whose look is hidden (a slot ward that stands for a state) through
--- noteHidden(), then calls render() once after its entity loop with the
--- tower's texture and drawn size.
+-- ultimate and the counters' pips and bars. Board.render reports each
+-- live entity whose look is hidden (a slot ward that stands for a state)
+-- through noteHidden(), then calls render() once after its entity loop
+-- with the tower's texture and drawn size.
 --
--- The looks come from Content.towerState, ultRing and pips (Content/Looks.lua),
--- keyed by the run's class and resolved against its compiled content once
--- per world. The badge and the ring are anchored to the tower's texture, so
--- they follow it without a call per frame; every widget call below runs
--- only when what it shows changes.
+-- The looks come from Content.towerState, ultRing and pips
+-- (Content/Looks.lua), keyed by the run's class and resolved against its
+-- compiled content once per world. The badge and the ring are anchored to
+-- the tower's texture, so they follow it without a call per frame; every
+-- widget call below runs only when what it shows changes.
 --
 -- The badge shows the first state that holds, unless the tower's model
 -- (UI/Skin.lua) shows that state's own display: a Druid's Cat model needs
