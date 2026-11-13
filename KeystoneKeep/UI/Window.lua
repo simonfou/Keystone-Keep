@@ -1,11 +1,10 @@
 local addonName, ns = ...
 
 -- The game window: title bar, letterboxed arena, HUD line and the overlay
--- that holds the pause menu, the end screen and the panels (run setup, the
--- class tree, The Keep, the draft). Strata LOW so Blizzard's panels and
--- dialogs draw above it; keyboard input is never enabled, so typing,
--- casting and Escape keep their usual jobs. A left click on the board drops
--- the placeable.
+-- that holds the pause menu, the end screen and the panels (run setup,
+-- talents, the draft). Strata LOW so Blizzard's panels and dialogs draw
+-- above it; keyboard input is never enabled, so typing, casting and Escape
+-- keep their usual jobs. A left click on the board drops the placeable.
 
 local Window = {}
 ns.Window = Window
@@ -51,8 +50,8 @@ local hpBack, hpFill, hpText, statusText, ultButton
 local confirm
 
 Window.mainMenu = false
--- The menu panel shown while the main menu is open: "setup", "tree" or
--- "keep"; nil means "setup".
+-- The menu panel shown while the main menu is open: "setup" or "talents";
+-- nil means "setup". Never saved.
 Window.screen = nil
 
 local function round(v)
@@ -347,9 +346,9 @@ local function showMainMenu()
 	Window.refresh()
 end
 
-local function showTree()
+local function showTalents()
 	Window.mainMenu = true
-	Window.screen = "tree"
+	Window.screen = "talents"
 	ns.Driver.pause("user")
 	Window.refresh()
 end
@@ -517,7 +516,7 @@ function Window.refresh()
 			setButton(2, L.RESTART, restart)
 		else
 			setButton(1, L.RESTART, restart)
-			setButton(2, L.TALENTS, showTree)
+			setButton(2, L.TALENTS, showTalents)
 		end
 		setButton(3, L.MAIN_MENU, showMainMenu)
 		setButton(4, nil)

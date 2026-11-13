@@ -391,3 +391,5 @@ inside the addon.
 - Slip'kik's Savvy takes a marksman's icon (132177) in place of a
   healing spell's.
 - The pre-commit hook runs the suite at the lowest CPU priority.
+- The class tree and The Keep share one Talents screen, each with its own
+  points and Respec; the setup panel has one Talents button.

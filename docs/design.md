@@ -259,7 +259,13 @@ Two trees, bought with points from official runs:
   waves 5, 10 and 15, and the win. A milestone already claimed pays nothing.
   Usable points are capped by what a replay can check: class-tree points by
   the run's keystone level, Keep points by the player's highest level on any
-  class; points beyond the cap stay banked. Respec is free between runs.
+  class; points beyond the cap stay banked.
+- **One Talents screen** shows both trees: the class tree left of a
+  divider and The Keep in a column right of it, each with its own points
+  line and its own Respec. Respec is free and needs no confirmation, since
+  every point can be bought back. Buying or a respec during a run changes
+  the profile only: the run keeps its loadout, and the change applies from
+  the next run.
 
 Reasons to keep playing besides talents:
 

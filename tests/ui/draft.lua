@@ -380,38 +380,3 @@ test("draft: a whole Feral run on the mock client shows no Wrath: offers, toolti
   check(claws > 0, "Claw shows")
   eq(table.concat(wrath, " | "), "", "texts that name Wrath")
 end, nil, 1)
-
-test("keep: every text of a Keep row is one line inside the panel, and the tooltip shows the row's face in full", function()
-  local c = T.client()
-  local ans = c.start()
-  c.slash("/kk")
-  local spec, profile = ans.Main.spec(), ans.Main.profile()
-  -- A rank this level cannot use: the row says so in its face.
-  profile.keep.ranks[spec.keep[1].id] = spec.keep[1].ranks
-  c.click(ans.Panels.frames.setup.keepButton)
-  eq(ans.Panels.current(), "keep", "the Keep panel")
-  local p = ans.Panels.frames.keep
-  local idle = p.rows[1].face:GetText()
-  -- The panel's points label hides the mock's anchor list of the same
-  -- name: anchor the panel again, as Panels does, for the checks.
-  local pointsLabel = p.points
-  p.points = {}
-  p:SetPoint("CENTER", p.parent, "CENTER", 0, 0)
-  check(idle ~= ans.L["KEEP_" .. spec.keep[1].id .. "_FACE"], "the first row's face tells its idle ranks: " .. idle)
-  for _, size in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
-    ans.Panels.layout(size[1], size[2])
-    local n = 0
-    for i = 1, spec.keepN do
-      local row = p.rows[i]
-      n = n + oneLineInside(c, p, { name = row.name, face = row.face }, ("%.0f: row %.0f"):format(size[1], i))
-      if i < spec.keepN then
-        check(textTop(c, row.face) - row.face.lineHeight * row.face:GetEffectiveScale() >= textTop(c, p.rows[i + 1].name),
-          ("%.0f: row %.0f over the next"):format(size[1], i))
-      end
-    end
-    eq(n, 2 * spec.keepN, size[1] .. ": every row's name and face")
-  end
-  c.hover(p.rows[1])
-  eq(c.tooltip.lines[1], idle, "the row's face in full in the tooltip")
-  p.points = pointsLabel
-end)

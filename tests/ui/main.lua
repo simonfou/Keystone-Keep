@@ -108,11 +108,11 @@ test("classes: the class chosen is kept while it can run; the arrows wrap; a run
     world = { status = status, header = { class = "WARRIOR" } }
     local M4, uns4 = mainOn(content, settings, world)
     uns4.db.run, uns4.db.fault, uns4.db.runPoints = "snapshot", {}, {}
-    uns4.Window.mainMenu, uns4.Window.screen = true, "tree"
+    uns4.Window.mainMenu, uns4.Window.screen = true, "talents"
     check(not M4.runInProgress(), status .. ": no run in progress")
     check(M4.setClass("WARRIOR"), status .. ": the run's own class")
     check(uns4.Driver.getWorld() == world, status .. ": keeps the ended run")
-    check(uns4.Window.mainMenu == true and uns4.Window.screen == "tree", status .. ": and the screen shown")
+    check(uns4.Window.mainMenu == true and uns4.Window.screen == "talents", status .. ": and the screen shown")
     check(M4.setClass("MAGE"), status .. ": the choice is free")
     check(uns4.Driver.getWorld() == nil, status .. ": another class drops the ended run")
     check(uns4.db.run == nil and uns4.db.fault == nil and uns4.db.runPoints == nil, status .. ": and its saved data")

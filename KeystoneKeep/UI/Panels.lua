@@ -1,27 +1,43 @@
 local addonName, ns = ...
 
--- The overlay's panels: run setup, the class tree, The Keep and the draft.
--- Each is a fixed-size frame scaled down to fit the arena; the window shows
--- one at a time. Progress changes go through Sim.Progress, picks through a
--- queued input.
+-- The overlay's panels: run setup, talents (the class tree and The Keep)
+-- and the draft. Each is a fixed-size frame scaled down to fit the arena;
+-- the window shows one at a time. Progress changes go through
+-- Sim.Progress, picks through a queued input.
 --
--- A card in a list (a draft offer, a Keep row) shows each of its texts on
--- one line of a fixed width, which the client cuts short where the text
--- is longer; hovering the card shows every text in full in its tooltip,
--- whose lines wrap.
+-- A card in a list (a draft offer) shows each of its texts on one line of
+-- a fixed width, which the client cuts short where the text is longer;
+-- hovering the card shows every text in full in its tooltip, whose lines
+-- wrap.
 
 local Panels = {}
 ns.Panels = Panels
 
-local min, max = math.min, math.max
+local floor, min, max = math.floor, math.min, math.max
 
 local W, H = 280, 320
 local CLASS_W = 120
 local MIN_SCALE = 0.7
-local ICON = 26
-local ROW = 32
-local COLUMN = 90
 local ROMAN = { "I", "II", "III", "IV" }
+-- The Talents screen, in units from its top centre: the class tree left
+-- of a divider at DIVIDER_X, The Keep in a column centred on KEEP_X right
+-- of it, and a strip of buttons under both.
+local TALENTS_W, TALENTS_H = 320, 320
+local ICON = 24
+local ROW = 30
+local FIRST_ROW = -74
+local TREE_X = -40
+local TREE_LEFT, TREE_RIGHT = -156, 76
+local BRANCH_STEP = 80
+local HEAD_HALF = 38
+local DIVIDER_X = 80
+local DIVIDER_TOP, DIVIDER_BOTTOM = -28, -286
+local KEEP_X = 120
+local KEEP_LEFT, KEEP_RIGHT = 84, 156
+-- Up to KEEP_COLUMN Keep nodes sit in one column; more sit two to a row,
+-- KEEP_PAIR either side of KEEP_X.
+local KEEP_COLUMN = 7
+local KEEP_PAIR = 18
 local RARITY = {
 	{ 1, 1, 1 },
 	{ 0.12, 1, 0 },
@@ -44,7 +60,7 @@ local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
 
--- The panels by name: setup, tree, keep and draft.
+-- The panels by name: setup, talents and draft.
 local frames = {}
 Panels.frames = frames
 local shown
@@ -80,9 +96,12 @@ local function showTooltip(owner, title, lines)
 	ns.Api.showTooltip(owner, title, lines)
 end
 
-local function panel(parent, name)
+-- A panel of w by h units (W by H when nil), which Panels.layout scales by
+-- its own size.
+local function panel(parent, name, w, h)
 	local p = CreateFrame("Frame", nil, parent)
-	p:SetSize(W, H)
+	p.kkW, p.kkH = w or W, h or H
+	p:SetSize(p.kkW, p.kkH)
 	p:SetPoint("CENTER", parent, "CENTER", 0, 0)
 	p:Hide()
 	p:SetScript("OnHide", function()
@@ -173,18 +192,18 @@ local function buildSetup(parent)
 		ns.Window.confirmLoss(ns.L.START_RUN, ns.Main.newRun)
 	end)
 	p.start:SetPoint("TOP", p.keep, "BOTTOM", 0, -12)
-	p.tree = button(p, 150, function()
-		Panels.open("tree")
+	p.talents = button(p, 150, function()
+		Panels.open("talents")
 	end)
-	p.tree:SetPoint("TOP", p.start, "BOTTOM", 0, -4)
-	p.keepButton = button(p, 150, function()
-		Panels.open("keep")
+	p.talents:SetPoint("TOP", p.start, "BOTTOM", 0, -4)
+	p.talents:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.TALENTS, { line(ns.L.TALENTS_TIP, WHITE) })
 	end)
-	p.keepButton:SetPoint("TOP", p.tree, "BOTTOM", 0, -4)
+	p.talents:SetScript("OnLeave", hideTooltip)
 	p.back = button(p, 150, function()
 		ns.Window.back()
 	end)
-	p.back:SetPoint("TOP", p.keepButton, "BOTTOM", 0, -4)
+	p.back:SetPoint("TOP", p.talents, "BOTTOM", 0, -4)
 	p.hint = label(p)
 	p.hint:SetPoint("TOP", p.back, "BOTTOM", 0, -8)
 	p.hint:SetWidth(W - 24)
@@ -195,8 +214,7 @@ local function refreshSetup(p)
 	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
 	p.title:SetText(L.TITLE)
 	p.start:SetText(L.START_RUN)
-	p.tree:SetText(L.TALENTS)
-	p.keepButton:SetText(L.THE_KEEP)
+	p.talents:SetText(L.TALENTS)
 	p.back:SetText(L.BACK)
 	if ns.Driver.getWorld() then
 		p.back:Show()
@@ -222,8 +240,7 @@ local function refreshSetup(p)
 		p.down:Disable()
 		p.up:Disable()
 		p.start:Disable()
-		p.tree:Disable()
-		p.keepButton:Disable()
+		p.talents:Disable()
 		return
 	end
 	local c = P.class(profile, class)
@@ -250,8 +267,7 @@ local function refreshSetup(p)
 	local kEarned, kSpent = P.keepPoints(spec, profile)
 	p.keep:SetText(string.format(L.KEEP_POINTS_FMT, kEarned - kSpent))
 	p.start:SetEnabled(Main.simReady())
-	p.tree:Enable()
-	p.keepButton:Enable()
+	p.talents:Enable()
 	if Main.restoreFailed then
 		p.hint:SetText(L.RESTORE_KEPT)
 	elseif ns.Driver.getWorld() then
@@ -262,7 +278,28 @@ local function refreshSetup(p)
 end
 
 ---------------------------------------------------------------------------
--- The class tree
+-- Talents: the class tree and The Keep on one screen. The tree sits left
+-- of a divider and The Keep in a column right of it, each with its own
+-- head, points line and Respec; Back sits in a strip under both. Buying
+-- and respec during a run change the profile only: the run keeps its
+-- header, and every tooltip here says so.
+
+-- Adds the next-run line to lines while a run is in progress.
+local function nextRun(lines)
+	if ns.Main.runInProgress() then
+		lines[#lines + 1] = line(ns.L.NEXT_RUN, BAD)
+	end
+	return lines
+end
+
+-- A centred line of fixed width from x left to x right, its top at y.
+local function boxLine(p, font, left, right, y)
+	local f = cardLine(p, font)
+	f:SetJustifyH("CENTER")
+	f:SetPoint("TOPLEFT", p, "TOP", left, y)
+	f:SetPoint("TOPRIGHT", p, "TOP", right, y)
+	return f
+end
 
 local function nodeTooltip(b)
 	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
@@ -289,32 +326,7 @@ local function nodeTooltip(b)
 	else
 		lines[3] = line(L.NODE_BUY, GOOD)
 	end
-	showTooltip(b, L[key], lines)
-end
-
-local function buildTree(parent)
-	local p = panel(parent, "tree")
-	p.title = label(p, "GameFontNormalLarge")
-	p.title:SetPoint("TOP", p, "TOP", 0, -10)
-	p.points = label(p)
-	p.points:SetPoint("TOP", p.title, "BOTTOM", 0, -4)
-	p.points:SetWidth(W - 16)
-	p.heads = {}
-	p.nodes = {}
-	for b = 1, 3 do
-		local head = label(p, "GameFontNormalSmall")
-		head:SetPoint("TOP", p, "TOP", (b - 2) * COLUMN, -48)
-		p.heads[b] = head
-	end
-	p.respec = button(p, 110, function()
-		ns.Sim.Progress.respec(ns.Main.profile(), ns.Main.class())
-		Panels.refresh()
-	end)
-	p.respec:SetPoint("BOTTOMRIGHT", p, "BOTTOM", -4, 6)
-	p.back = button(p, 110, function()
-		Panels.open("setup")
-	end)
-	p.back:SetPoint("BOTTOMLEFT", p, "BOTTOM", 4, 6)
+	showTooltip(b, L[key], nextRun(lines))
 end
 
 local function onNodeClick(self)
@@ -322,9 +334,115 @@ local function onNodeClick(self)
 	nodeTooltip(self)
 end
 
--- Lays the nodes out once per spec: a column per branch in tree order, and
--- the nodes of no branch in a row under the deepest column.
-local function layoutTree(p, spec)
+-- The ranks of Keep node i that a run at the selected level takes, and
+-- that level.
+local function keepUsed(spec, profile, i)
+	local Main = ns.Main
+	local level = Main.level()
+	return ns.Sim.Progress.header(spec, profile, Main.class(), level, 1).keep[i], level
+end
+
+local function keepTooltip(b)
+	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
+	local spec, profile = Main.spec(), Main.profile()
+	local i = b.kkNode
+	local k = spec.keep[i]
+	local key = "KEEP_" .. k.id
+	local rank = P.keepRank(spec, profile, i)
+	local used, level = keepUsed(spec, profile, i)
+	local lines = {
+		line(L[key .. "_FACE"], WHITE),
+		line(string.format(L.KEEP_COST_FMT, k.cost), GREY),
+		line(string.format(L.KEEP_RANK_TIP_FMT, rank, k.ranks), GOLD),
+	}
+	local why = P.whyNotKeep(spec, profile, i)
+	if why == "max" then
+		lines[4] = line(L.KEEP_MAX, GOLD)
+	elseif why == "points" then
+		lines[4] = line(L.NODE_POINTS, BAD)
+	else
+		lines[4] = line(L.KEEP_BUY, GOOD)
+	end
+	if used < rank then
+		lines[#lines + 1] = line(string.format(L.KEEP_IDLE_TIP_FMT, used), BAD)
+	end
+	local _, _, top = P.keepPoints(spec, profile)
+	lines[#lines + 1] = line(string.format(L.KEEP_CAP_TIP_FMT, level, spec.pointsPerLevel * max(top, level)), GREY)
+	showTooltip(b, L[key], nextRun(lines))
+end
+
+local function onKeepClick(self)
+	Panels.clickKeep(self.kkNode)
+	keepTooltip(self)
+end
+
+local function respecTreeTooltip(b)
+	local L = ns.L
+	local lines = { line(string.format(L.RESPEC_TREE_TIP_FMT, L["CLASS_" .. ns.Main.class()]), WHITE) }
+	showTooltip(b, L.RESPEC_TREE, nextRun(lines))
+end
+
+local function respecKeepTooltip(b)
+	local L = ns.L
+	showTooltip(b, L.RESPEC_KEEP, nextRun({ line(L.RESPEC_KEEP_TIP, BAD) }))
+end
+
+-- A Respec button of width w at the strip's corner point (BOTTOMLEFT or
+-- BOTTOMRIGHT, x in from the side): refund runs the refund, tooltip shows
+-- what it refunds.
+local function respecButton(p, w, point, x, refund, tooltip)
+	local b = button(p, w, function(self)
+		local profile = ns.Main.profile()
+		if profile then
+			refund(profile)
+		end
+		Panels.refresh()
+		tooltip(self)
+	end)
+	b:SetPoint(point, p, point, x, 6)
+	b:SetScript("OnEnter", tooltip)
+	b:SetScript("OnLeave", hideTooltip)
+	return b
+end
+
+local function buildTalents(parent)
+	local p = panel(parent, "talents", TALENTS_W, TALENTS_H)
+	p.title = label(p, "GameFontNormalLarge")
+	p.title:SetPoint("TOP", p, "TOP", 0, -10)
+	p.className = label(p, "GameFontNormal")
+	p.className:SetPoint("TOP", p, "TOP", TREE_X, -30)
+	p.treePoints = boxLine(p, "GameFontHighlightSmall", TREE_LEFT, TREE_RIGHT, -44)
+	p.heads = {}
+	for b = 1, 3 do
+		local x = TREE_X + (b - 2) * BRANCH_STEP
+		p.heads[b] = boxLine(p, "GameFontNormalSmall", x - HEAD_HALF, x + HEAD_HALF, -60)
+	end
+	p.nodes = {}
+	p.divider = p:CreateTexture(nil, "ARTWORK")
+	p.divider:SetPoint("TOPLEFT", p, "TOP", DIVIDER_X, DIVIDER_TOP)
+	p.divider:SetPoint("BOTTOMRIGHT", p, "TOP", DIVIDER_X + 1, DIVIDER_BOTTOM)
+	p.divider:SetColorTexture(0.5, 0.5, 0.5, 0.5)
+	p.keepTitle = label(p, "GameFontNormal")
+	p.keepTitle:SetPoint("TOP", p, "TOP", KEEP_X, -30)
+	p.keepFree = boxLine(p, "GameFontHighlightSmall", KEEP_LEFT, KEEP_RIGHT, -44)
+	p.keepHint = boxLine(p, "GameFontDisableSmall", KEEP_LEFT, KEEP_RIGHT, -56)
+	p.keepIcons = {}
+	p.respecTree = respecButton(p, 100, "BOTTOMLEFT", 4, function(profile)
+		ns.Sim.Progress.respec(profile, ns.Main.class())
+	end, respecTreeTooltip)
+	p.back = button(p, 72, function()
+		Panels.open("setup")
+	end)
+	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 6)
+	p.respecKeep = respecButton(p, 90, "BOTTOMRIGHT", -4, function(profile)
+		ns.Sim.Progress.respecKeep(profile)
+	end, respecKeepTooltip)
+end
+
+-- Lays the icons out once per spec. The tree: a column per branch in tree
+-- order, and the nodes of no branch in a row under the deepest column.
+-- The Keep: one column of up to KEEP_COLUMN nodes, two to a row beyond.
+local function layoutTalents(p, spec)
 	if p.kkSpec == spec then
 		return
 	end
@@ -352,10 +470,10 @@ local function layoutTree(p, spec)
 		count[branch] = count[branch] + 1
 		b:ClearAllPoints()
 		if branch > 0 then
-			b:SetPoint("TOP", p, "TOP", (branch - 2) * COLUMN, -64 - (count[branch] - 1) * ROW)
+			b:SetPoint("TOP", p, "TOP", TREE_X + (branch - 2) * BRANCH_STEP, FIRST_ROW - (count[branch] - 1) * ROW)
 		else
-			local x = (count[0] - 1 - (loose - 1) / 2) * (ICON + 14)
-			b:SetPoint("TOP", p, "TOP", x, -68 - deepest * ROW)
+			local x = TREE_X + (count[0] - 1 - (loose - 1) / 2) * (ICON + 14)
+			b:SetPoint("TOP", p, "TOP", x, FIRST_ROW - deepest * ROW - 4)
 		end
 		b.kkNode = i
 		b:Show()
@@ -363,23 +481,65 @@ local function layoutTree(p, spec)
 	for i = spec.nodeN + 1, #p.nodes do
 		p.nodes[i]:Hide()
 	end
+	local n = spec.keepN
+	for j = 1, n do
+		local b = p.keepIcons[j]
+		if not b then
+			b = iconButton(p, ICON)
+			b:SetScript("OnClick", onKeepClick)
+			b:SetScript("OnEnter", keepTooltip)
+			p.keepIcons[j] = b
+		end
+		b:ClearAllPoints()
+		if n <= KEEP_COLUMN then
+			b:SetPoint("TOP", p, "TOP", KEEP_X, FIRST_ROW - (j - 1) * ROW)
+		else
+			local x = j % 2 == 1 and KEEP_X - KEEP_PAIR or KEEP_X + KEEP_PAIR
+			b:SetPoint("TOP", p, "TOP", x, FIRST_ROW - floor((j - 1) / 2) * ROW)
+		end
+		b.kkNode = j
+		b:Show()
+	end
+	for j = n + 1, #p.keepIcons do
+		p.keepIcons[j]:Hide()
+	end
 end
 
-local function refreshTree(p)
+-- A Keep icon's border: idle when the selected level takes fewer ranks
+-- than are bought, then owned at full ranks, open while a rank can be
+-- bought, shut otherwise.
+local function keepBorder(why, rank, used)
+	if used < rank then
+		return BORDER_IDLE
+	elseif why == "max" then
+		return BORDER_OWNED
+	elseif why == nil then
+		return BORDER_OPEN
+	end
+	return BORDER_SHUT
+end
+
+local function refreshTalents(p)
 	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
 	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
 	p.title:SetText(L.TALENTS)
-	p.respec:SetText(L.RESPEC)
+	p.keepTitle:SetText(L.THE_KEEP)
+	p.keepHint:SetText(L.KEEP_HINT)
+	p.respecTree:SetText(L.RESPEC_TREE)
+	p.respecKeep:SetText(L.RESPEC_KEEP)
 	p.back:SetText(L.BACK)
 	if not spec or not profile then
+		p.respecTree:Disable()
+		p.respecKeep:Disable()
 		return
 	end
-	layoutTree(p, spec)
+	layoutTalents(p, spec)
 	local c = P.class(profile, class)
 	local level = Main.level()
-	local active = P.header(spec, profile, class, level, 1).nodes
+	local h = P.header(spec, profile, class, level, 1)
+	p.className:SetText(L["CLASS_" .. class])
 	local earned, spent = P.points(spec, profile, class)
-	p.points:SetText(string.format(L.TREE_POINTS_FMT, earned - spent, level, spec.pointsPerLevel * level))
+	p.treePoints:SetText(string.format(L.TALENT_POINTS_FMT, earned - spent, spec.pointsPerLevel * level, level))
 	for b = 1, 3 do
 		p.heads[b]:SetText(L["BRANCH_" .. class .. "_" .. b])
 	end
@@ -388,7 +548,7 @@ local function refreshTree(p)
 		local b, node = p.nodes[i], spec.nodes[i]
 		b.icon:SetTexture(spec.cards[node.card].icon)
 		b.corner:SetText(tostring(node.cost))
-		b.kkActive = hasBit(active, node.bit)
+		b.kkActive = hasBit(h.nodes, node.bit)
 		local why = P.whyNot(spec, profile, class, i)
 		if why == "owned" then
 			b.icon:SetDesaturated(false)
@@ -404,7 +564,18 @@ local function refreshTree(p)
 			setBorder(b, why == nil and BORDER_OPEN or BORDER_SHUT)
 		end
 	end
-	p.respec:SetEnabled(c.nodes > 0)
+	p.respecTree:SetEnabled(c.nodes > 0)
+	local kEarned, kSpent = P.keepPoints(spec, profile)
+	p.keepFree:SetText(string.format(L.KEEP_FREE_FMT, kEarned - kSpent))
+	for i = 1, spec.keepN do
+		local b, k = p.keepIcons[i], spec.keep[i]
+		local rank = P.keepRank(spec, profile, i)
+		b.icon:SetTexture(spec.cards[k.card].icon)
+		b.icon:SetDesaturated(rank == 0)
+		b.corner:SetText(string.format("%.0f/%.0f", rank, k.ranks))
+		setBorder(b, keepBorder(P.whyNotKeep(spec, profile, i), rank, h.keep[i]))
+	end
+	p.respecKeep:SetEnabled(kSpent > 0)
 end
 
 -- Buys node i, or chooses it when it is an owned ultimate.
@@ -423,111 +594,7 @@ function Panels.clickNode(i)
 	Panels.refresh()
 end
 
----------------------------------------------------------------------------
--- The Keep
-
-local function keepTooltip(b)
-	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
-	local spec, profile = Main.spec(), Main.profile()
-	local i = b.kkNode
-	local k = spec.keep[i]
-	local key = "KEEP_" .. k.id
-	local lines = {
-		line(b.kkFace or L[key .. "_FACE"], WHITE),
-		line(string.format(L.KEEP_COST_FMT, k.cost), GREY),
-	}
-	local why = P.whyNotKeep(spec, profile, i)
-	if why == "max" then
-		lines[3] = line(L.KEEP_MAX, GOLD)
-	elseif why == "points" then
-		lines[3] = line(L.NODE_POINTS, BAD)
-	else
-		lines[3] = line(L.KEEP_BUY, GOOD)
-	end
-	showTooltip(b, L[key], lines)
-end
-
-local function onKeepClick(self)
-	Panels.clickKeep(self.kkNode)
-	keepTooltip(self)
-end
-
-local function buildKeep(parent)
-	local p = panel(parent, "keep")
-	p.title = label(p, "GameFontNormalLarge")
-	p.title:SetPoint("TOP", p, "TOP", 0, -10)
-	p.sub = label(p)
-	p.sub:SetPoint("TOP", p.title, "BOTTOM", 0, -4)
-	p.sub:SetWidth(W - 16)
-	p.points = label(p)
-	p.points:SetPoint("TOP", p.sub, "BOTTOM", 0, -6)
-	p.points:SetWidth(W - 16)
-	p.rows = {}
-	p.respec = button(p, 110, function()
-		ns.Sim.Progress.respecKeep(ns.Main.profile())
-		Panels.refresh()
-	end)
-	p.respec:SetPoint("BOTTOMRIGHT", p, "BOTTOM", -4, 6)
-	p.back = button(p, 110, function()
-		Panels.open("setup")
-	end)
-	p.back:SetPoint("BOTTOMLEFT", p, "BOTTOM", 4, 6)
-end
-
-local function refreshKeep(p)
-	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
-	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
-	p.title:SetText(L.THE_KEEP)
-	p.sub:SetText(L.KEEP_HINT)
-	p.respec:SetText(L.RESPEC)
-	p.back:SetText(L.BACK)
-	if not spec or not profile then
-		return
-	end
-	local level = Main.level()
-	local earned, spent, top = P.keepPoints(spec, profile)
-	p.points:SetText(string.format(L.KEEP_CAP_FMT, earned - spent, spec.pointsPerLevel * max(top, level)))
-	local used = P.header(spec, profile, class, level, 1).keep
-	for i = 1, spec.keepN do
-		local row = p.rows[i]
-		if not row then
-			row = iconButton(p, 30)
-			row:SetPoint("TOPLEFT", p, "TOPLEFT", 28, -84 - (i - 1) * 46)
-			row:SetScript("OnClick", onKeepClick)
-			row:SetScript("OnEnter", keepTooltip)
-			row.name = cardLine(row, "GameFontNormal")
-			row.name:SetPoint("TOPLEFT", row, "TOPRIGHT", 10, 0)
-			row.name:SetPoint("RIGHT", p, "RIGHT", -22, 0)
-			row.face = cardLine(row)
-			row.face:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-			row.face:SetPoint("RIGHT", p, "RIGHT", -22, 0)
-			p.rows[i] = row
-		end
-		local k = spec.keep[i]
-		local rank = P.keepRank(spec, profile, i)
-		row.kkNode = i
-		row.icon:SetTexture(spec.cards[k.card].icon)
-		row.icon:SetDesaturated(rank == 0)
-		row.corner:SetText(tostring(rank))
-		row.name:SetText(string.format(L.KEEP_RANK_FMT, L["KEEP_" .. k.id], rank, k.ranks))
-		if used[i] < rank then
-			row.kkFace = string.format(L.KEEP_IDLE_FMT, L["KEEP_" .. k.id .. "_FACE"], used[i])
-		else
-			row.kkFace = L["KEEP_" .. k.id .. "_FACE"]
-		end
-		row.face:SetText(row.kkFace)
-		local why = P.whyNotKeep(spec, profile, i)
-		if why == "max" then
-			setBorder(row, BORDER_OWNED)
-		elseif why == nil then
-			setBorder(row, BORDER_OPEN)
-		else
-			setBorder(row, BORDER_SHUT)
-		end
-	end
-	p.respec:SetEnabled(spent > 0)
-end
-
+-- Buys a rank of Keep node i.
 function Panels.clickKeep(i)
 	local Main = ns.Main
 	local spec, profile = Main.spec(), Main.profile()
@@ -704,24 +771,22 @@ end
 
 local REFRESH = {
 	setup = refreshSetup,
-	tree = refreshTree,
-	keep = refreshKeep,
+	talents = refreshTalents,
 	draft = refreshDraft,
 }
 
 function Panels.create(parent)
 	buildSetup(parent)
-	buildTree(parent)
-	buildKeep(parent)
+	buildTalents(parent)
 	buildDraft(parent)
 end
 
--- Fits the panels in an area of w by h pixels, never below MIN_SCALE: a
--- smaller window lets them overflow rather than shrink past legibility.
+-- Fits each panel in an area of w by h pixels by its own size, never below
+-- MIN_SCALE: a smaller window lets it overflow rather than shrink past
+-- legibility.
 function Panels.layout(w, h)
-	local scale = max(MIN_SCALE, min(1, w / W, h / H))
 	for _, p in pairs(frames) do
-		p:SetScale(scale)
+		p:SetScale(max(MIN_SCALE, min(1, w / p.kkW, h / p.kkH)))
 	end
 end
 
