@@ -60,13 +60,35 @@ end
 ---------------------------------------------------------------------------
 -- Geometry, in screen pixels from the mock's anchors.
 
+-- The width a text takes in a font of px pixels, in units: the client's
+-- default font runs about 5 units a character at 10 px, in proportion to
+-- the font's size.
+local function textUnits(text, px)
+  return #text * 5 * px / 10
+end
+
+local function textWidth(f)
+  return textUnits(f:GetText() or "", f.lineHeight or 10)
+end
+
 -- Region r's sides on the screen: left, right, bottom, top. A font string
--- has no height of its own: its box runs one line down from its top.
+-- has no height of its own: its box runs one line down from its top. One
+-- anchored at a single point with no width of its own is as wide as its
+-- text, on the side its point gives.
 local function sides(c, r)
   local l, b, w, h = c.rect(r)
   if not l then return nil end
   if r.kind == "FontString" then
     local top = b + h
+    if #r.points == 1 and not r.w then
+      w = textWidth(r) * r:GetEffectiveScale()
+      local point = r.points[1].point
+      if point:find("RIGHT") then
+        l = l - w
+      elseif not point:find("LEFT") then
+        l = l - w / 2
+      end
+    end
     return l, l + w, top - (r.lineHeight or 0) * r:GetEffectiveScale(), top
   end
   return l, l + w, b, b + h
@@ -84,17 +106,19 @@ local function oneLineInside(c, f, l, rt, what)
   local fl, fr = sides(c, f)
   check(#f.points == 2 and fr - fl > 0, what .. ": a fixed width, from both ends")
   check(fl >= l - E and fr <= rt + E, what .. ": inside its box")
+  check(textWidth(f) * f:GetEffectiveScale() <= fr - fl + E,
+    ("%s: its text %q, about %.0f units, fits its box"):format(what, f:GetText() or "", textWidth(f)))
 end
 
--- Whether two regions' rectangles overlap.
-local function overlap(c, a, b)
-  local al, ar, ab, at = sides(c, a)
-  local bl, br, bb, bt = sides(c, b)
-  return al < br - E and bl < ar - E and ab < bt - E and bb < at - E
+-- Whether two rectangles { left, right, bottom, top } overlap.
+local function overlap(a, b)
+  return a[1] < b[2] - E and b[1] < a[2] - E and a[3] < b[4] - E and b[3] < a[4] - E
 end
 
--- Every layout check of the Talents screen at the size it shows now.
--- Returns the number of icons checked.
+-- Every layout check of the Talents screen at the size it shows now: each
+-- widget inside its side of the divider, the tree's and The Keep's above
+-- the strip, and no two widgets overlapping. Returns the number of icons
+-- checked.
 local function checkLayout(c, ns, what)
   local p = ns.Panels.frames.talents
   local spec = ns.Main.spec()
@@ -106,35 +130,64 @@ local function checkLayout(c, ns, what)
     eq(top, strip, what .. ": the bottom strip is one row")
   end
   check(within(c, p.divider, pl, pr, strip, pt), what .. ": the divider ends above the strip")
+  local all = {}
+  -- Region r, named name, lies in l..rt and above bottom.
+  local function add(name, r, l, rt, bottom)
+    check(within(c, r, l, rt, bottom, pt), what .. ": " .. name .. " inside its side")
+    local rl, rr, rb, rtop = sides(c, r)
+    all[#all + 1] = { rl, rr, rb, rtop, name = name }
+  end
+  add("the title", p.title, pl, pr, strip)
+  add("the class name", p.className, pl, dl, strip)
+  add("the talent points line", p.treePoints, pl, dl, strip)
+  for b = 1, 3 do add("head " .. b, p.heads[b], pl, dl, strip) end
   local icons = 0
   for i = 1, spec.nodeN do
-    local b = p.nodes[i]
-    check(b:IsShown(), what .. ": node " .. i .. " shown")
-    check(within(c, b, pl, dl, strip, pt), what .. ": node " .. i .. " left of the divider and above the strip")
-    for j = 1, i - 1 do check(not overlap(c, b, p.nodes[j]), what .. ": nodes " .. j .. " and " .. i) end
+    check(p.nodes[i]:IsShown(), what .. ": node " .. i .. " shown")
+    add("node " .. i, p.nodes[i], pl, dl, strip)
     icons = icons + 1
   end
+  add("The Keep's head", p.keepTitle, dr, pr, strip)
+  add("the Keep points line", p.keepFree, dr, pr, strip)
+  add("the Keep hint", p.keepHint, dr, pr, strip)
   for i = 1, spec.keepN do
-    local b = p.keepIcons[i]
-    check(b:IsShown(), what .. ": Keep icon " .. i .. " shown")
-    check(within(c, b, dr, pr, strip, pt), what .. ": Keep icon " .. i .. " right of the divider and above the strip")
-    for j = 1, i - 1 do check(not overlap(c, b, p.keepIcons[j]), what .. ": Keep icons " .. j .. " and " .. i) end
+    check(p.keepIcons[i]:IsShown(), what .. ": Keep icon " .. i .. " shown")
+    add("Keep icon " .. i, p.keepIcons[i], dr, pr, strip)
     icons = icons + 1
   end
-  for _, key in ipairs({ "title", "className", "keepTitle", "treePoints", "keepFree", "keepHint",
-    "respecTree", "back", "respecKeep" }) do
-    check(within(c, p[key], pl, pr, pb, pt), what .. ": " .. key .. " inside the panel")
+  add("Respec tree", p.respecTree, pl, pr, pb)
+  add("Back", p.back, pl, pr, pb)
+  add("Respec Keep", p.respecKeep, pl, pr, pb)
+  local l, r, b, t = sides(c, p.divider)
+  all[#all + 1] = { l, r, b, t, name = "the divider" }
+  for i = 2, #all do
+    for j = 1, i - 1 do
+      if overlap(all[i], all[j]) then check(false, what .. ": " .. all[j].name .. " and " .. all[i].name .. " overlap") end
+    end
   end
-  for b = 1, 3 do
-    local head = p.heads[b]
-    check(within(c, head, pl, dl, pb, pt), what .. ": head " .. b .. " inside the tree's side")
-    oneLineInside(c, head, pl, dl, what .. ": head " .. b)
-    if b > 1 then check(not overlap(c, head, p.heads[b - 1]), what .. ": heads " .. (b - 1) .. " and " .. b) end
-  end
+  for b = 1, 3 do oneLineInside(c, p.heads[b], pl, dl, what .. ": head " .. b) end
   oneLineInside(c, p.treePoints, pl, dl, what .. ": the talent points line")
   oneLineInside(c, p.keepFree, dr, pr, what .. ": the Keep points line")
   oneLineInside(c, p.keepHint, dr, pr, what .. ": the Keep hint")
   return icons
+end
+
+-- Region r of panel p in units from the panel's top centre, as
+-- "left..right,top..bottom".
+local function place(c, p, r)
+  local pl, pr, _, pt = sides(c, p)
+  local s = p:GetEffectiveScale()
+  local mid = (pl + pr) / 2
+  local l, rt, b, t = sides(c, r)
+  return ("%.0f..%.0f,%.0f..%.0f"):format((l - mid) / s, (rt - mid) / s, (t - pt) / s, (b - pt) / s)
+end
+
+-- A font string's single anchor and font, as "point x,y font".
+local function anchor(p, f)
+  check(#f.points == 1, "one anchor")
+  local a = f.points[1]
+  check(a.rel == p and a.relPoint == a.point, "anchored to the panel's same point")
+  return ("%s %.0f,%.0f %s"):format(a.point, a.x, a.y, f.font)
 end
 
 ---------------------------------------------------------------------------
@@ -233,6 +286,59 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.784 an
   for name, p in pairs(frames) do eq(p:GetScale(), 0.7, name .. ": at least 0.7") end
 end)
 
+test("talents screen: every head, line, node, the divider and the strip's buttons sit at their place, in units from the top centre", function()
+  local c, ns = session({ screenH = SCREEN_H })
+  c.slash("/kk")
+  local p = openTalents(c, ns)
+  local spec = ns.Main.spec()
+  eq(ns.Main.class(), "SHAMAN", "the Shaman, whose tree has a node of no branch")
+  for _, size in ipairs({ "default", "1000" }) do
+    if size == "1000" then ns.Panels.layout(1000, 1000) end
+    eq(anchor(p, p.title), "TOP 0,-10 GameFontNormalLarge", size .. ": the title")
+    eq(anchor(p, p.className), "TOP -40,-30 GameFontNormal", size .. ": the class name")
+    eq(anchor(p, p.keepTitle), "TOP 120,-30 GameFontNormal", size .. ": The Keep's head")
+    local lines = {
+      { p.treePoints, "-156..76,-44..-54 GameFontHighlightSmall", "the talent points line" },
+      { p.heads[1], "-158..-82,-60..-70 GameFontNormalSmall", "head 1" },
+      { p.heads[2], "-78..-2,-60..-70 GameFontNormalSmall", "head 2" },
+      { p.heads[3], "2..78,-60..-70 GameFontNormalSmall", "head 3" },
+      { p.keepFree, "84..156,-44..-54 GameFontHighlightSmall", "the Keep points line" },
+      { p.keepHint, "84..156,-56..-66 GameFontDisableSmall", "the Keep hint" },
+    }
+    for _, l in ipairs(lines) do eq(place(c, p, l[1]) .. " " .. l[1].font, l[2], size .. ": " .. l[3]) end
+    eq(place(c, p, p.divider), "80..81,-28..-286", size .. ": the divider")
+    local col = p.divider.color
+    eq(("%.2f,%.2f,%.2f,%.2f"):format(col[1], col[2], col[3], col[4]), "0.50,0.50,0.50,0.50", "the divider's colour")
+    eq(place(c, p, p.respecTree), "-156..-56,-292..-314", size .. ": Respec tree")
+    eq(place(c, p, p.back), "-36..36,-292..-314", size .. ": Back")
+    eq(place(c, p, p.respecKeep), "66..156,-292..-314", size .. ": Respec Keep")
+    -- Node n of branch b: its top at (-40 + (b - 2) x 80, -74 - (n - 1) x 30).
+    -- The nodes of no branch: one row centred on -40 under the deepest
+    -- column, 38 apart.
+    local count, deepest, loose = { [0] = 0, 0, 0, 0 }, 0, 0
+    for i = 1, spec.nodeN do
+      local b = spec.nodes[i].branch
+      count[b] = count[b] + 1
+      if b > 0 then deepest = math.max(deepest, count[b]) else loose = loose + 1 end
+    end
+    count = { [0] = 0, 0, 0, 0 }
+    for i = 1, spec.nodeN do
+      local b = spec.nodes[i].branch
+      count[b] = count[b] + 1
+      local x, y
+      if b > 0 then
+        x, y = -40 + (b - 2) * 80, -74 - (count[b] - 1) * 30
+      else
+        x, y = -40 + (count[0] - 1 - (loose - 1) / 2) * 38, -74 - deepest * 30 - 4
+      end
+      eq(place(c, p, p.nodes[i]), ("%.0f..%.0f,%.0f..%.0f"):format(x - 12, x + 12, y, y - 24), size .. ": node " .. i)
+    end
+    eq(deepest .. " " .. loose, "6 1", "the Shaman: six nodes in the deepest branch, one of no branch")
+    eq(place(c, p, p.nodes[6]), "-132..-108,-224..-248", size .. ": the deepest branch's last node")
+    eq(place(c, p, p.nodes[16]), "-52..-28,-258..-282", size .. ": the node of no branch")
+  end
+end)
+
 test("talents screen: a tree node spends class points and a Keep rank Keep points; each Respec refunds its own pool only", function()
   local c, ns = session()
   local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
@@ -321,6 +427,37 @@ test("talents screen: a Keep icon's border is idle, owned, open or shut in that 
   eq(state(), "5/5 owned colour, 1/5 open colour, 3/3 owned colour, 0/3 open grey", "every rank in use at +3")
 end)
 
+test("talents screen: the Keep's cap, in the tooltip and the borders, counts the highest level any class has claimed a milestone at", function()
+  local c, ns = session()
+  local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
+  local tip = recordTips(ns)
+  c.slash("/kk")
+  local spec, profile = Main.spec(), Main.profile()
+  P.claim(profile, "MAGE", 3, 1000, true)
+  c.slash("/kk grant 20")
+  local p = openTalents(c, ns)
+  eq(Main.class() .. " +" .. Main.level(), "SHAMAN +1", "the Shaman at +1")
+  local _, _, top = P.keepPoints(spec, profile)
+  eq(top, 3, "a milestone claimed at +3, by another class")
+  for _ = 1, 5 do c.click(p.keepIcons[1]) end
+  for _ = 1, 5 do c.click(p.keepIcons[2]) end
+  for _ = 1, 3 do c.click(p.keepIcons[3]) end
+  -- 13 points bought against a cap of 12 at +1: Refresh takes 2 of its 3.
+  local cap = L.KEEP_CAP_TIP_FMT:format(1, 12)
+  local want = { BORDER.owned, BORDER.owned, BORDER.idle, BORDER.open }
+  for i = 1, spec.keepN do
+    eq(borderOf(p.keepIcons[i]), want[i], "Keep icon " .. i .. "'s border")
+    c.hover(p.keepIcons[i])
+    local last = tip.lines[#tip.lines]
+    eq(last.text .. "|" .. last.color, cap .. "|" .. GREY, "Keep icon " .. i .. ": a +1 run uses up to 12")
+    local idle, prefix = nil, L.KEEP_IDLE_TIP_FMT:match("^[^%%]*")
+    for _, l in ipairs(tip.lines) do
+      if l.text:sub(1, #prefix) == prefix then idle = l.text end
+    end
+    eq(idle, i == 3 and L.KEEP_IDLE_TIP_FMT:format(2) or nil, "Keep icon " .. i .. ": its idle line")
+  end
+end)
+
 test("talents screen: the tooltips of a node, a Keep icon, both Respecs and the Talents button, and the next-run line", function()
   local c, ns = session()
   local L, Main, Panels = ns.L, ns.Main, ns.Panels
@@ -331,6 +468,7 @@ test("talents screen: the tooltips of a node, a Keep icon, both Respecs and the 
   eq(tip.title, L.TALENTS, "the Talents button's title")
   eq(table.concat(tipLines(tip), " / "), L.TALENTS_TIP .. "|" .. WHITE, "and its line")
   check(tip.owner == setup.talents, "on the button")
+  check(not c.tooltip.shown, "leaving the button hides its tooltip")
   c.slash("/kk grant 10")
   local p = openTalents(c, ns)
   local spec = Main.spec()
@@ -394,14 +532,39 @@ test("talents screen: the tooltips of a node, a Keep icon, both Respecs and the 
   openTalents(c, ns)
   check(Main.runInProgress(), "a run in progress")
   nextRun("in a run", true)
-  -- A buy during the run shows the line at the moment of the click.
+  -- Buying and respec during the run change the profile, and show the line
+  -- at the moment of the click; the run keeps its header and its state.
+  local P, profile, class = ns.Sim.Progress, Main.profile(), Main.class()
   local world = ns.Driver.getWorld()
   local before = world.header.keep[1]
+  local header, hash, tick = T.fp(world.header), ns.Sim.hash(world), world.tick
+  local function keepRanks()
+    local n = 0
+    for i = 1, spec.keepN do n = n + P.keepRank(spec, profile, i) end
+    return n
+  end
+  check(keepRanks() > 0, "Keep ranks bought before the run")
   c.click(p.respecKeep)
   eq(tip.lines[#tip.lines].text, L.NEXT_RUN, "the click shows the line again")
+  eq(keepRanks(), 0, "Respec Keep refunds every rank during the run")
+  check(not p.respecKeep.enabled, "and turns off")
+  local node
+  for i = 1, spec.nodeN do
+    if not node and P.whyNot(spec, profile, class, i) == nil then node = i end
+  end
+  c.click(p.nodes[node])
+  check(P.class(profile, class).nodes > 0, "a node bought during the run")
+  eq(tip.lines[#tip.lines].text, L.NEXT_RUN, "a node bought during the run says so")
+  c.click(p.respecTree)
+  eq(P.class(profile, class).nodes, 0, "Respec tree refunds the tree during the run")
+  eq(tip.lines[#tip.lines].text, L.NEXT_RUN, "and says so")
   c.click(p.keepIcons[1])
   eq(tip.lines[#tip.lines].text, L.NEXT_RUN, "a buy during the run says so")
+  eq(P.keepRank(spec, profile, 1), 1, "the rank is bought")
   eq(world.header.keep[1], before, "the run keeps its header")
+  eq(T.fp(world.header), header, "the whole header")
+  eq(ns.Sim.hash(world), hash, "the run's state")
+  eq(world.tick, tick, "and its tick")
   -- The run over: the end screen's Talents shows no such line.
   c.click(p.back)
   c.click(setup.back)
@@ -437,6 +600,14 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
     eq(table.concat(spots, " "), "102,-74 138,-74 102,-104 138,-104 102,-134 138,-134 102,-164 138,-164",
       wh[1] .. ": two per row")
   end
+  -- A class whose content has fewer Keep nodes hides the icons past them.
+  c.slash("/kk class mage")
+  if ns.Panels.current() ~= "talents" then openTalents(c, ns) end
+  eq(ns.Main.spec().keepN, 4, "the Mage's four Keep nodes")
+  local shown = {}
+  for j = 1, 8 do shown[j] = p.keepIcons[j]:IsShown() and "shown" or "hidden" end
+  eq(table.concat(shown, " "), "shown shown shown shown hidden hidden hidden hidden", "icons 5 to 8 hidden")
+  checkLayout(c, ns, "the Mage after 8 nodes")
   -- Seven nodes or fewer: one column.
   local c2, ns2 = session({ screenH = SCREEN_H })
   c2.slash("/kk")
@@ -448,6 +619,34 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
     eq(("%.0f,%.0f"):format(((l + r) / 2 - (pl + pr) / 2) / s, (t - pt) / s), "120," .. (-74 - (j - 1) * 30),
       "four nodes: one column, node " .. j)
   end
+end)
+
+test("talents screen: every head, line and button label fits its box, with two-digit numbers", function()
+  local c, ns = session()
+  local L, Main = ns.L, ns.Main
+  c.slash("/kk")
+  openTalents(c, ns)
+  local n = 0
+  -- text in a font of px pixels fits box units.
+  local function fits(text, px, box, what)
+    local w = textUnits(text, px)
+    check(w <= box + E, ("%s: %q takes about %.0f units, in %.0f"):format(what, text, w, box))
+    n = n + 1
+  end
+  fits(L.TALENTS, 16, 320, "the title")
+  fits(L.TALENT_POINTS_FMT:format(99, 99, 99), 10, 232, "the talent points line")
+  fits(L.THE_KEEP, 12, 72, "The Keep's head")
+  fits(L.KEEP_FREE_FMT:format(99), 10, 72, "the Keep points line")
+  fits(L.KEEP_HINT, 10, 72, "the Keep hint")
+  -- Button labels in the template's 12 px font.
+  fits(L.RESPEC_TREE, 12, 100, "Respec tree")
+  fits(L.BACK, 12, 72, "Back")
+  fits(L.RESPEC_KEEP, 12, 90, "Respec Keep")
+  for _, class in ipairs(Main.classes()) do
+    fits(L["CLASS_" .. class], 12, 232, class .. ": the class name")
+    for b = 1, 3 do fits(L["BRANCH_" .. class .. "_" .. b], 10, 76, class .. ": head " .. b) end
+  end
+  eq(n, 8 + 9 * 4, "every text")
 end)
 
 test("talents screen: an idle Keep icon tells its idle ranks, shows its face in full in its tooltip, and the icons never overlap", function()
