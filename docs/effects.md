@@ -156,8 +156,9 @@ Conditions a firing must meet. Content sets any of:
 
 - A buff is **up** from the tick it starts to the tick before its end
   tick. It still counts as active for a trigger's `buff` through step 8
-  of its end tick, but a gate stops a tick earlier, so a buff of d ticks
-  gates a row of cooldown c exactly d / c times (200 and 20: 10 times).
+  of its end tick (unless the trigger is `buffUp`), but a gate stops a
+  tick earlier, so a buff of d ticks gates a row of cooldown c exactly
+  d / c times (200 and 20: 10 times).
 - With `buffLeft`, a row that keeps its own buff up refreshes it
   `buffLeft` ticks before it ends; without it, on its end tick, before
   it expires.
@@ -865,6 +866,11 @@ effect.
   buff names a shield: it runs only on that shield's break. A hit-taken
   or block trigger's buff also matches a shield that the same hit broke,
   so a reflect while shielded hears the hit that breaks the shield.
+  With `buffUp` 1, the buff filter reads the window an ability gate
+  reads: the buff up, not on its end tick (see Gates). The Druid's
+  spends of the points made in Bear Form use it, so the tick Bear Form
+  ends is Cat Form's for those triggers as for the gates. A break
+  trigger takes no `buffUp`.
 - A trigger can name a mark (`mark`, one bit, shared marks included): it
   is queued only when the event aims at an enemy carrying that mark when
   the event happens (Overpower on a Rended target). The kill's and the
@@ -1574,11 +1580,11 @@ invariants:
   modifier) is at least 1. A buff's `stackCap` is 1 to 10, its modifiers
   within 100,000 at the cap; `spendOn` is a block or a dodge, with
   charges. Break, block and dodge triggers are rowless like a hit taken
-  and take no school; a break trigger's `buff` is a shield; only a hit
-  taken is `ranged`. `hpCostOf`, `hpCostKill` and `hpFloorBp` need a
-  `hpCostBp`; `hpCostKill` a Strike, a Chain or an Interrupt; an
-  ability's `leechBp` and `addCounter` an act that hits, a status's
-  `leechBp` damage.
+  and take no school; a break trigger's `buff` is a shield; a `buffUp`
+  needs a `buff` and no break; only a hit taken is `ranged`. `hpCostOf`,
+  `hpCostKill` and `hpFloorBp` need a `hpCostBp`; `hpCostKill` a
+  Strike, a Chain or an Interrupt; an ability's `leechBp` and
+  `addCounter` an act that hits, a status's `leechBp` damage.
 - Allies: a Drop needs a ward without an element, a range and a
   selector, is never manual nor the ultimate, consumes nothing and sits
   only on the tower or its slot wards; `lead` (0 to 200) and `wardCap`
@@ -2225,6 +2231,7 @@ always Nearest.
 | `chanceTag` | a bit | its `tag` | what chance modifiers read |
 | `tag`, `ability`, `status`, `school` | a bit; ids; 0 to 7 | 0 (any) | filters on the event's source |
 | `buff` | buff id | 0 | runs only while that buff is up (a break: that shield) |
+| `buffUp` | 0 or 1 | 0 | the `buff` filter reads a gate's window: not on the buff's end tick; needs a `buff`, no break |
 | `mark` | a bit | 0 | the event's enemy carries that mark |
 | `elem` | element, 0 to 4 | 0 | an expiry of that element's totem only |
 | `noEcho`, `onlyEcho` | 0 or 1 | 0 | ignores echoes and extra attacks; hears them alone |

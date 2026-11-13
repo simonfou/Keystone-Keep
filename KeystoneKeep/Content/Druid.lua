@@ -81,9 +81,10 @@ local CAT_EXCLUDES = { C_MOONKIN, C_TREE, 9835, 24977, C_ROOTS, 16880, 16909, 41
 -- Bear Form keeps no points: a builder that fires while it is up
 -- (Pounce, Primal Bite, Berserk's bites) has its point spent at once.
 -- These spends end each list of triggers that gives such a point, so they
--- come after its gains.
+-- come after its gains. They read Bear Form as the ability gates do
+-- (buffUp): its end tick is Cat Form's, and its builders keep their points.
 local function bearSpend(id)
-  return { on = D.ON_CAST, ability = id, buff = BEAR_FORM, effect = D.EFF_SPEND, a = COMBO, b = 0 }
+  return { on = D.ON_CAST, ability = id, buff = BEAR_FORM, buffUp = 1, effect = D.EFF_SPEND, a = COMBO, b = 0 }
 end
 
 local S, T = D.CARD_SPELL, D.CARD_TALENT
@@ -415,8 +416,9 @@ Content.druid = {
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
       -- The points are Cat Form's: the shift into Bear Form drops them, and
-      -- Bear Form builds none (bearSpend), so Cat Form comes back with
-      -- none (Furor's gain comes on its own card).
+      -- Bear Form builds none (bearSpend), so Cat Form comes back with what
+      -- its builders gain on Bear Form's end tick (Furor's gain comes on its
+      -- own card).
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_SPEND, a = COMBO, b = 0 },
         bearSpend(POUNCE), bearSpend(PRIMAL_BITE), bearSpend(BERSERK_BITE) } },
@@ -447,7 +449,7 @@ Content.druid = {
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_EXTRA, a = FUROR_SWIPE, b = 1, c = 10000 },
         { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
         { on = D.ON_WAVE, effect = D.EFF_COUNTER, a = COMBO, b = 2 },
-        { on = D.ON_WAVE, buff = BEAR_FORM, effect = D.EFF_SPEND, a = COMBO, b = 0 },
+        { on = D.ON_WAVE, buff = BEAR_FORM, buffUp = 1, effect = D.EFF_SPEND, a = COMBO, b = 0 },
       } },
     -- Tree-gated: Shred; Bash, with Brutal Impact (Bash and Pounce stun
     -- 1 s longer, Feral Charge back 4 s sooner).

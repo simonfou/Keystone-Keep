@@ -236,6 +236,29 @@ test("counters: an idle buff ability fires with no enemy alive, so an end abilit
   eq(w.ctr.value[2], 5, "counter 2 keeps what it holds")
 end)
 
+-- A strike every tick under buff 1 (20 ticks): counter 1 hears it while
+-- the buff is active, counter 2 (buffUp) while it is up.
+sets.CTR_BUFF_UP = (function()
+  local c = base({ strike(1, 1) }, { { id = 1, cap = 100 }, { id = 2, cap = 100 } })
+  c.buffs = { { id = 1, duration = 20 } }
+  c.tower.triggers = { { on = D.ON_CAST, ability = 1, buff = 1, effect = D.EFF_COUNTER, a = 1, b = 1 },
+    { on = D.ON_CAST, ability = 1, buff = 1, buffUp = 1, effect = D.EFF_COUNTER, a = 2, b = 1 } }
+  return c
+end)()
+
+test("counters: a buffUp trigger hears its buff as an ability gate does, not on its end tick", function()
+  local w = run("CTR_BUFF_UP")
+  park(w, GRUNT, 30, 0)
+  Buff.apply(w, w.spec.buffIndex[1])
+  local casts = 0
+  for _ = 1, 25 do
+    if has(step(w), 1) then casts = casts + 1 end
+  end
+  eq(casts, 25, "a strike every tick")
+  eq(w.ctr.value[1], 21, "the buff filter: 20 ticks up and the end tick")
+  eq(w.ctr.value[2], 20, "buffUp: the 20 ticks up")
+end)
+
 ---------------------------------------------------------------------------
 -- Spend and ready
 
@@ -369,6 +392,10 @@ test("counters: compile checks", function()
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_POOL, a = 0, b = 1 }), "a pool effect needs a pool status")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFFECTS + 1, a = 1 }), "content field effect out of range")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_SPEND, a = 0 }), "a spend needs a counter")
+  rejects(trig({ on = D.ON_WAVE, buffUp = 1, effect = D.EFF_SPEND, a = 1 }), "a trigger read while a buff is up needs a buff")
+  rejects(trig({ on = D.ON_BREAK, buff = 1, buffUp = 1, effect = D.EFF_SPEND, a = 1 }),
+    "a break trigger hears its shield's break")
+  rejects(trig({ on = D.ON_WAVE, buff = 1, buffUp = 2, effect = D.EFF_SPEND, a = 1 }), "content field buffUp out of range")
   check(pcall(Sim.compile, trig({ on = D.ON_WAVE, effect = D.EFF_SPEND, a = 1 })), "spend all on a wave start")
   rejects(trig({ on = D.ON_WAVE, effect = D.EFF_READY, a = 1, b = 0, c = 1 }),
     "a ready effect needs a counter, a gain and an ability")
@@ -389,6 +416,9 @@ test("counters: compile checks", function()
   check(pcall(Sim.compile, chain({ jumpCtr = 1 })), "a counter's jumps")
   rejects(chain({ jumpCtr = 1, jumpRange = 0 }), "counter jumps need a chain with a jump range")
   rejects(chain({ jumpsPer = 2 }), "jumps per point need a counter")
+  rejects(chain({ idle = 1 }), "only a buff fires with no enemy alive")
+  rejects(base({ quietBase(1), { id = 2, act = D.ACT_BUFF, passive = 1, idle = 2, cd = 1, school = D.ARCANE, buff = 1 } }),
+    "content field idle out of range")
   rejects(chain({ jumpCtr = 1, jumpsPer = 17 }), "content field jumpsPer out of range")
   rejects(base({ strike(1, 10, { jumpCtr = 1 }) }, { { id = 1, cap = 4 } }), "counter jumps need a chain with a jump range")
 end)

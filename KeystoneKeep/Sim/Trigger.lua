@@ -5,8 +5,9 @@ local addonName, ns = ...
 -- A combat event never runs a trigger inline: each matching trigger is
 -- queued, and the queue is drained first in, first out after the action
 -- that caused it. A trigger with a buff listens only while that keep buff
--- is active, one with a mark only to events aimed at an enemy carrying
--- it, one with a school only to that school's events. Chance rolls draw on the PROC stream at drain time, in
+-- is active (with buffUp, only while it is up, the window an ability gate
+-- reads: not on its end tick), one with a mark only to events aimed at an
+-- enemy carrying it, one with a school only to that school's events. Chance rolls draw on the PROC stream at drain time, in
 -- queue order, only when the chance is uncertain. Actions a trigger causes
 -- carry its depth; triggers stop at Defs.TRIGGER_DEPTH, except that a
 -- death there still queues the death triggers that fire nothing (a
@@ -71,6 +72,7 @@ local function addTriggers(cache, specs, list, n, picks, extra)
     trig.onlyEcho[k] = t.onlyEcho
     trig.elem[k] = t.elem
     trig.buff[k] = t.buff
+    trig.buffUp[k] = t.buffUp
     trig.mark[k] = t.mark
     trig.school[k] = t.school
     trig.chanceTag[k] = t.chanceTag
@@ -114,6 +116,7 @@ function Trigger.rebuild(world)
     trig.g[i] = 0
     trig.on[i] = 0
     trig.buff[i] = 0
+    trig.buffUp[i] = 0
   end
   if spec.anyChance == 1 then Trigger.rechance(world) end
 end
@@ -192,7 +195,9 @@ function Trigger.emit(world, on, row, p, tgt, amount)
       and (trig.elem[i] == 0 or trig.elem[i] == elem)
       and (trig.school[i] == 0 or trig.school[i] == school)
       and (trig.buff[i] == 0 or (brk > 0 and trig.buff[i] == brk)
-        or (brk == 0 and (Buff.active(world, trig.buff[i]) or (broke and Buff.brokeBy(world, trig.buff[i])))))
+        or (brk == 0 and trig.buffUp[i] == 0
+          and (Buff.active(world, trig.buff[i]) or (broke and Buff.brokeBy(world, trig.buff[i]))))
+        or (trig.buffUp[i] == 1 and Buff.up(world, trig.buff[i])))
       and (trig.mark[i] == 0 or (tgt > 0 and world.ent.team[tgt] == World.TEAM_ENEMY
         and Target.hasMark(world, tgt, trig.mark[i]))) then
       if q.n < World.TRQ_MAX then

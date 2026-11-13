@@ -136,9 +136,11 @@ content departs from the 1.x spells or simplifies them.
   do the Swipes toward Maul. Bear Form holds no point: Pounce, Primal
   Bite and Berserk's bites still fire in it, and their points (Blood
   Frenzy's and Berserk's second one included) are spent at once, as is
-  Furor's gain at a wave start. Cat Form comes back with what its own
-  strikes gain on the tick Bear Form ends (a Claw or a Rake that fires
-  then), plus Furor's 2 points. The shift back fires on an empty field
+  Furor's gain at a wave start. The tick Bear Form ends is Cat Form's,
+  for these spends as for the ability gates: Cat Form comes back with
+  what every builder gains on it (a Claw, a Rake, a Pounce, a Primal
+  Bite) and with Furor's gain at a wave that starts on it, plus Furor's
+  2 points for the shift. The shift back fires on an empty field
   too, so every return drops the Swipes, starts the 2 s lock and gives
   Furor's points. Bleeds stay on their enemies. The pips under the tower
   show the drop on the tick of the shift.
@@ -318,7 +320,7 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 | Ordinary deaths within 28 | 87% | 99% | 69% |
 | Ticks with 3+ within 28 | 64% | 69% | 42% |
 | Alive per tick: mean, p95, max | 27.0, 63, 112 | 31.5, 79, 174 | 21.5, 48, 90 |
-| Damage taken a run | 1656 | 3656 | 1601 |
+| Damage taken a run | 1656 | 3655 | 1601 |
 | Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 12%, Wrath 10%, Moonfire 7% | Swipe 68%, Bite 6%, Primal Bite 5%, Furor 5%, Claw 4% | treants' bites 23%, Wrath 21%, Thorns 18%, Swiftmend 11%, Rejuvenation 10% |
 
 - Feral holds the melee limits, every share by 28 points or more, the
@@ -337,7 +339,7 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   boss 2.7 times, an elite 0.9 times and the last enemies of a wave 1.2
   times. The shifts drop 58 points a run as Bear Form starts and 17
   Swipes toward Maul as Cat Form comes back; Cat Form keeps 6 points a
-  run that Claw and Rake gain on the tick Bear Form ends. In Bear Form,
+  run that its builders gain on the tick Bear Form ends. In Bear Form,
   Pounce gives 21 points a run and Primal Bite 29 that are spent at
   once, and Furor's wave starts about 12. Rip fires 1.9 times in a run
   that owns it: it waits for an elite or a boss in Cat Form. Bear Form holds 70% of the ticks (58% on

@@ -1309,6 +1309,12 @@ return {
       give(w, BERSERK_BUFF)
       check(fire(w, BERSERK_BITE), "Berserk's bite in Bear Form")
       eq(counter(w, COMBO), 0, "Berserk's bite gains none in Bear Form")
+      -- Berserk's second point, which the node's own trigger gives after
+      -- the card's spends, goes the same way.
+      check(fire(w, POUNCE, far), "Pounce in Bear Form under Berserk")
+      eq(counter(w, COMBO), 0, "Pounce gains none in Bear Form under Berserk")
+      check(fire(w, PRIMAL_BITE, near), "Primal Bite in Bear Form under Berserk")
+      eq(counter(w, COMBO), 0, "Primal Bite gains none in Bear Form under Berserk")
       -- Blood Frenzy's point on a builder crit goes the same way.
       local f = run({ C_CAT, C_PRIMAL, C_BLOOD_FRENZY }, "DRUID_SURE")
       local s = park(f, SWARMER, 12)
@@ -1346,6 +1352,72 @@ return {
         check(built >= 1, what .. "Rake fires on the tick Bear Form ends")
         eq(counter(w, COMBO), built + case.furor, what .. "its point stays, Furor's come on top")
       end
+    end },
+
+    { "the tick Bear Form ends is Cat Form's: Pounce and Primal Bite keep their points, after Rake's", function()
+      for _, case in ipairs({ { cards = { C_CAT, C_RAKE, C_POUNCE, C_PRIMAL, C_FUROR }, furor = 2 },
+        { cards = { C_CAT, C_RAKE, C_POUNCE, C_PRIMAL }, furor = 0 } }) do
+        local what = #case.cards .. " cards: "
+        local w = run(case.cards)
+        local s = {}
+        for i = 1, 4 do s[i] = park(w, SWARMER, 12, i * 10) end
+        park(w, SWARMER, 40, 128)
+        -- Rake's row fires first in a tick; Claw stays out, so the points
+        -- are these three builders' alone.
+        local rake, pounce, primal, claw = rowOf(w, RAKE), rowOf(w, POUNCE), rowOf(w, PRIMAL_BITE), rowOf(w, CLAW)
+        check(rake < pounce and rake < primal, what .. "Rake's row comes first")
+        local function hold(v)
+          for _, r in ipairs({ rake, pounce, primal }) do w.abl.acc[r] = v end
+          w.abl.acc[claw] = 10 ^ 9
+        end
+        watch(w, 15, function() hold(10 ^ 9) end)
+        check(up(w, BEAR_FORM), what .. "Bear Form")
+        for i = 2, 4 do w.ent.alive[s[i]], w.ent.hp[s[i]] = false, 0 end
+        w.grid.stale = true
+        local bear, last = w.spec.buffIndex[BEAR_FORM], nil
+        for _ = 1, 80 do
+          local ending = Buff.active(w, bear) and not Buff.up(w, bear)
+          hold(ending and 0 or 10 ^ 9)
+          local n = watch(w, 1)
+          if ending then
+            last = n
+            break
+          end
+        end
+        check(last, what .. "Bear Form's last tick")
+        eq((last.fired[RAKE] or 0) .. " " .. (last.fired[POUNCE] or 0) .. " " .. (last.fired[PRIMAL_BITE] or 0), "1 1 1",
+          what .. "Rake, Pounce and Primal Bite fire on it")
+        eq(last.buffs[SHIFT_LOCK], 1, what .. "back to Cat Form on that tick")
+        eq(counter(w, COMBO), 3 + case.furor, what .. "a point each, Furor's on top")
+      end
+    end },
+
+    { "a wave that starts on Bear Form's last tick gives Furor's 2 points, and the shift back 2 more", function()
+      -- The tick the wave starts on, from a run of its own.
+      local probe = run({ C_CAT, C_FUROR }, "DRUID_WAVE")
+      local at
+      for _ = 1, 60 do
+        local t = probe.tick
+        watch(probe, 1)
+        if probe.wave == 1 then
+          at = t
+          break
+        end
+      end
+      check(at, "the wave starts")
+      local w = run({ C_CAT, C_FUROR }, "DRUID_WAVE")
+      watch(w, at - w.tick)
+      setCounter(w, COMBO, 0)
+      local bear = w.spec.buffIndex[BEAR_FORM]
+      Buff.apply(w, bear)
+      for r = 1, World.BUF_MAX do
+        if w.buf.state[r] ~= 0 and w.buf.spec[r] == bear then w.buf.endAt[r] = w.tick end
+      end
+      check(Buff.active(w, bear) and not Buff.up(w, bear), "Bear Form's last tick")
+      local n = watch(w, 1)
+      eq(w.wave, 1, "the wave started on it")
+      eq(n.fired[CAT_SHIFT], 1, "the shift back fires")
+      eq(counter(w, COMBO), 4, "the wave's 2 points and the shift's 2")
     end },
 
     { "Bear Form ending on an empty field still shifts: the lock, the Swipes dropped, Furor's 2 points", function()

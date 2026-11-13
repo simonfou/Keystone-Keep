@@ -780,6 +780,9 @@ local function compileTrigger(spec, t)
     onlyEcho = opt(t, "onlyEcho", 0, 1, 0),
     elem = opt(t, "elem", 0, Defs.ELEMENTS, 0),
     buff = refIndex(spec.buffIndex, opt(t, "buff", 0, MAX_ID, 0), "buff"),
+    -- 1: the buff filter reads the window an ability gate reads (up, not
+    -- on the buff's end tick) instead of active.
+    buffUp = opt(t, "buffUp", 0, 1, 0),
     -- An enemy target that carries this mark bit; the causing ability's
     -- school, or the ticking status's (0: any).
     mark = oneBit(opt(t, "mark", 0, Defs.BIT_TOP, 0), "a trigger mark"),
@@ -807,6 +810,8 @@ local function compileTrigger(spec, t)
   end
   local death = on == Defs.ON_DEATH
   if g.ranged == 1 and on ~= Defs.ON_HIT_TAKEN then error("only a hit taken comes from range", 0) end
+  if g.buffUp == 1 and g.buff == 0 then error("a trigger read while a buff is up needs a buff", 0) end
+  if g.buffUp == 1 and on == Defs.ON_BREAK then error("a break trigger hears its shield's break", 0) end
   if on == Defs.ON_BREAK and g.buff > 0 and spec.buffs[g.buff].shield == 0 then
     error("a break trigger's buff is a shield", 0)
   end

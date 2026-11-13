@@ -288,7 +288,8 @@ inside the addon.
   spawns and summons.
 - Idle buffs (simulation rules 34): a Buff ability with `idle` fires with
   no enemy alive, so a buff's end ability runs its cast triggers on an
-  empty field.
+  empty field. A trigger with `buffUp` reads its buff as an ability gate
+  does, not on the buff's end tick.
 - The Scourge and murloc roster: kinds 50-66, ten regular enemies, five
   lesser bosses and two end bosses (Ramstein the Gorger, Aku'mai), every
   one walking into contact, and 20 waves of three alternatives, four on
@@ -351,9 +352,10 @@ inside the addon.
 - A Druid's shift drops what the form built, as in 1.x: Bear Form starts
   with no combo point and holds none (a builder that fires in it gains
   none), and Cat Form comes back with no Swipe toward Maul, on an empty
-  field too, then gets Furor's 2 points; bleeds stay. Ferocious Bite and
-  Rip spend from three points: Bite 150% a point, Rip 30% a second a
-  point.
+  field too, then gets Furor's 2 points; the tick Bear Form ends is Cat
+  Form's, so every builder that fires on it keeps its point; bleeds
+  stay. Ferocious Bite and Rip spend from three points: Bite 150% a
+  point, Rip 30% a second a point.
 - In a Feral run the Druid's kit card reads as Claw, its icon, face and
   note, in the draft and its tooltips; Balance and Restoration keep
   Wrath.
