@@ -57,9 +57,10 @@ local BORDER_STAT = { 0.35, 0.8, 0.35 }
 -- An offer's frame, and Banish's, while Banish waits for a card.
 local BORDER_BANISH = { 0.85, 0.05, 0.05 }
 -- Refresh and Banish: icons of USE_ICON units, USE_GAP out from Skip's
--- sides. After either is queued, clicks on the draft queue nothing for
--- BUSY_SECONDS, so the second click of a double click never takes a card
--- of the draft it dealt.
+-- sides. After either is queued, or a click disarms Banish, clicks on the
+-- draft queue nothing for BUSY_SECONDS, so the second click of a double
+-- click never takes a card of the draft it dealt, nor skips or refreshes
+-- after a Cancel.
 local USE_ICON = 26
 local USE_GAP = 16
 local BUSY_SECONDS = 0.4
@@ -618,7 +619,7 @@ end
 -- The draft. Refresh and Banish sit either side of Skip in a wave draft.
 -- Refresh queues its input at once; Banish arms first, and the next offer
 -- clicked is banished. Banish, Cancel (Skip's label while armed), Refresh,
--- a right click, the panel hiding or a redraw that finds the draft moved
+-- a right click, the panels hiding or a redraw that finds the draft moved
 -- on disarms it. An input queueInput refuses changes nothing.
 
 local refreshDraft
@@ -632,13 +633,19 @@ local function redraw()
 end
 
 -- Whether clicks on the draft queue nothing now: an input waits for the
--- next step, or a Refresh or a Banish was queued under BUSY_SECONDS ago.
+-- next step, or a Refresh or a Banish was queued, or a click disarmed
+-- Banish, under BUSY_SECONDS ago.
 local function busy(world)
 	return world.queue.n > 0 or ns.Api.time() < busyUntil
 end
 
 local function lockClicks()
 	busyUntil = ns.Api.time() + BUSY_SECONDS
+end
+
+local function disarmClick()
+	armed = nil
+	lockClicks()
 end
 
 -- The first Keep node of spec that gives uses of kind ("refresh" or
@@ -667,7 +674,8 @@ end
 
 -- How the button of kind shows in world's draft, and why it is greyed:
 -- "hidden"; "grey" with the reason (none for Refresh while Banish is
--- armed, where its click disarms); or "use".
+-- armed); or "use". While Banish is armed, a click on Refresh disarms it
+-- whatever Refresh shows.
 local function useState(world, kind)
 	local L, d, spec = ns.L, world.draft, world.spec
 	if d.open ~= 1 or d.n == 0 then
@@ -731,10 +739,9 @@ local function onRefreshClick()
 	if not world or busy(world) then
 		return
 	end
-	local state, reason = useState(world, "refresh")
-	if state == "grey" and reason == nil then
-		armed = nil
-	elseif state == "use" then
+	if armed then
+		disarmClick()
+	elseif useState(world, "refresh") == "use" then
 		if ns.Sim.queueInput(world, "refresh") then
 			lockClicks()
 		end
@@ -750,7 +757,7 @@ local function onBanishClick(_, mouse)
 		return
 	end
 	if armed then
-		armed = nil
+		disarmClick()
 	elseif mouse ~= "RightButton" and useState(world, "banish") == "use" then
 		local d = world.draft
 		armed = { world = world, draft = d.n, left = d.banish }
@@ -769,7 +776,7 @@ local function onOfferClick(self, mouse)
 	end
 	if mouse == "RightButton" then
 		if armed then
-			armed = nil
+			disarmClick()
 			redraw()
 		end
 	elseif armed then
@@ -788,7 +795,7 @@ local function onSkipClick()
 	if not armed then
 		Panels.pick(0)
 	elseif world and not busy(world) then
-		armed = nil
+		disarmClick()
 		redraw()
 	end
 end
@@ -908,9 +915,6 @@ local function buildDraft(parent)
 	p.banish = useButton(p, "banish", onBanishClick)
 	p.banish:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	p.banish:SetPoint("LEFT", p.skip, "RIGHT", USE_GAP, 0)
-	p:HookScript("OnHide", function()
-		armed = nil
-	end)
 end
 
 -- Whether b is one of the draft panel p's offers or use buttons.
@@ -1063,7 +1067,14 @@ function Panels.current()
 	return shown
 end
 
+-- Showing another panel or hiding them all disarms Banish here rather than
+-- in the draft panel's OnHide: closing the window hides the panels while
+-- the window is already hidden, and a frame hidden that way runs no OnHide.
+-- Hiding them all hides the tooltip for the same reason.
 function Panels.show(name)
+	if name ~= "draft" then
+		armed = nil
+	end
 	for key, p in pairs(frames) do
 		if key ~= name and p:IsShown() then
 			p:Hide()
@@ -1076,6 +1087,10 @@ function Panels.show(name)
 end
 
 function Panels.hide()
+	armed = nil
+	if tipOwner then
+		hideTooltip(tipOwner)
+	end
 	for _, p in pairs(frames) do
 		if p:IsShown() then
 			p:Hide()

@@ -572,7 +572,14 @@ test("draft uses: a Refresh deals new offers one frame later and spends one use,
   eq(w.inputLog.n, n0 + 1, "nothing logged within 0.4 s")
   eq(look(p.banish), "use", "Banish not armed within 0.4 s")
   eq(d.open, 1, "the draft still open")
-  c.frame(BUSY - 0.1 + 0.05)
+  c.frame(BUSY - 0.1 - 0.01)
+  c.click(p.refresh)
+  c.click(p.offers[1])
+  c.click(p.skip)
+  c.click(p.banish)
+  eq(w.inputLog.n, n0 + 1, "nothing logged 0.39 s after the click")
+  eq(look(p.banish), "use", "Banish not armed 0.39 s after the click")
+  c.frame(0.06)
   c.click(p.refresh)
   eq(logged(w, "refresh"), 2, "a click after 0.4 s takes")
   -- A hitch longer than 0.4 s drops its frame, so the input still waits:
@@ -595,6 +602,7 @@ test("draft uses: Banish arms the offers; Banish, Cancel, Refresh, a right click
   local d = w.draft
   local sub, skip, n0 = p.sub:GetText(), p.skip:GetText(), w.inputLog.n
   local function arm(what)
+    settle(c)
     c.click(p.banish)
     eq(look(p.banish), "armed", what .. ": armed")
   end
@@ -663,6 +671,113 @@ test("draft uses: Banish arms the offers; Banish, Cancel, Refresh, a right click
   eq(lastLine(tip).text, L.BANISH_RANK, "a Rank card: no more ranks")
   c.hover(p.offers[1])
   eq(lastLine(tip).text, L.BANISH_OFFER, "a card: never offered again")
+end)
+
+test("draft uses: closing the window by its close button or by /kk disarms Banish and leaves no tooltip", function()
+  local c, ans, w = usesRun(3, 2)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local sub, skip, n0 = p.sub:GetText(), p.skip:GetText(), w.inputLog.n
+  local close
+  for _, f in ipairs(c.frames) do
+    if f.template == "UIPanelCloseButton" and f:IsVisible() then close = f end
+  end
+  check(close, "the window's close button")
+  local ways = {
+    { "the close button", function() c.click(close) end },
+    { "/kk", function() c.slash("/kk") end },
+  }
+  for _, way in ipairs(ways) do
+    local what = way[1]
+    settle(c)
+    c.click(p.banish)
+    eq(look(p.banish), "armed", what .. ": armed")
+    p.offers[1].scripts.OnEnter(p.offers[1])
+    check(c.tooltip:IsShown(), what .. ": a tooltip on an offer")
+    way[2]()
+    check(not p:IsVisible(), what .. ": the window closed")
+    c.slash("/kk")
+    c.click(c.button(L.RESUME))
+    eq(ans.Panels.current(), "draft", what .. ": the draft again")
+    eq(looks(p), "use use", what .. ": disarmed")
+    eq(p.sub:GetText() .. "|" .. p.skip:GetText(), sub .. "|" .. skip, what .. ": the sub line and Skip back")
+    for i = 1, w.draft.offerN do check(colour(p.offers[i].border.color) ~= ARMED, what .. ": offer " .. i .. "'s own border") end
+    check(not c.tooltip:IsShown(), what .. ": no tooltip back")
+    eq(w.inputLog.n, n0, what .. ": nothing logged")
+  end
+  -- Another panel shown in the draft's place disarms too.
+  settle(c)
+  c.click(p.banish)
+  eq(look(p.banish), "armed", "armed again")
+  ans.Panels.show("talents")
+  ans.Panels.show("draft")
+  eq(looks(p), "use use", "another panel shown: disarmed")
+  -- The next left click on an offer picks it; it never banishes.
+  settle(c)
+  c.click(p.offers[1])
+  eq(w.inputLog.n .. " " .. w.inputLog.kind[w.inputLog.n], (n0 + 1) .. " pick", "a pick logged")
+  eq(logged(w, "banish"), 0, "no banish")
+end)
+
+test("draft uses: a double click that disarms Banish logs nothing and leaves it disarmed", function()
+  local c, ans, w = usesRun(3, 2)
+  local p = toWaveDraft(c, ans, w)
+  local d, n0, skip = w.draft, w.inputLog.n, p.skip:GetText()
+  local ways = {
+    { "Cancel", function() c.click(p.skip); c.click(p.skip) end },
+    { "the greyed Refresh", function() c.click(p.refresh); c.click(p.refresh) end },
+    { "Banish", function() c.click(p.banish); c.click(p.banish) end },
+    { "a right click on an offer, then a left click", function() c.click(p.offers[1], "RightButton"); c.click(p.offers[1]) end },
+    { "a right click on Banish, then a left click on an offer", function() c.click(p.banish, "RightButton"); c.click(p.offers[1]) end },
+  }
+  for _, way in ipairs(ways) do
+    local what = way[1]
+    settle(c)
+    c.click(p.banish)
+    eq(look(p.banish), "armed", what .. ": armed")
+    way[2]()
+    eq(looks(p), "use use", what .. ": disarmed")
+    eq(p.skip:GetText(), skip, what .. ": Skip back")
+    eq(w.inputLog.n .. " " .. w.queue.n, n0 .. " 0", what .. ": nothing logged")
+    c.frame(0.1)
+    eq(d.open .. " " .. d.refresh .. " " .. d.banish, "1 3 2", what .. ": the draft open, nothing spent")
+  end
+  -- A Refresh greyed for want of offers disarms too, and refreshes nothing.
+  offer(ans, w, { { d.card[1], d.rank[1] }, { d.card[2], d.rank[2] } })
+  settle(c)
+  c.click(p.banish)
+  eq(looks(p), "grey armed", "armed over a short draft")
+  c.click(p.refresh)
+  eq(looks(p), "grey use", "disarmed by the greyed Refresh")
+  eq(w.inputLog.n, n0, "nothing logged")
+  -- Once the lock is over, Skip skips.
+  settle(c)
+  c.click(p.skip)
+  eq(w.inputLog.kind[w.inputLog.n] .. " " .. w.inputLog.a[w.inputLog.n], "pick 0", "Skip skips")
+end)
+
+test("draft uses: the tooltip under the pointer on Refresh or on Banish follows what a click changes", function()
+  local c, ans, w = usesRun(1, 2)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local tip = recordTips(ans)
+  p.refresh.scripts.OnEnter(p.refresh)
+  eq(lastLine(tip).text, L.USES_LEFT_FMT:format(1), "one Refresh left")
+  c.click(p.refresh)
+  c.frame(0.1)
+  eq(w.draft.refresh, 0, "the Refresh applied")
+  eq(tip.owner, p.refresh, "the tooltip still on Refresh")
+  eq(lastLine(tip).text .. "|" .. lastLine(tip).color, L.USES_NONE .. "|" .. RED, "none left, without a new hover")
+  check(c.tooltip:IsShown(), "shown")
+  settle(c)
+  p.banish.scripts.OnEnter(p.banish)
+  eq(lastLine(tip).text, L.USES_LEFT_FMT:format(2), "two Banishes left")
+  c.click(p.banish)
+  eq(tip.owner, p.banish, "the tooltip still on Banish")
+  eq(lastLine(tip).text, L.BANISH_CANCEL, "armed: how to stop, without a new hover")
+  c.click(p.banish, "RightButton")
+  eq(lastLine(tip).text, L.USES_LEFT_FMT:format(2), "disarmed: the count again")
+  check(c.tooltip:IsShown(), "still shown")
 end)
 
 test("draft uses: a right click on an offer or on Banish that is not armed does nothing", function()
@@ -829,6 +944,7 @@ test("draft uses: the buttons and the armed line fit the panel at any size, and 
     check(sb + sh <= panel[4] + E and sb + sh - 10 * s >= box(c, p.offers[1], 2 * s)[4] - E,
       what .. "between the title and the offers")
     c.click(p.banish)
+    settle(c)
   end
   offer(ans, w, list)
   -- A Refresh and a Banish, then a reload in the draft.
