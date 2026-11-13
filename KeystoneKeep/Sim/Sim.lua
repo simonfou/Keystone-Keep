@@ -146,6 +146,8 @@ function Sim.newRun(header)
     end
   end
   for i = 1, spec.keepN do picks[spec.keep[i].card] = h.keep[i] end
+  -- The run's draft uses come from its Keep ranks.
+  world.draft.refresh, world.draft.banish = Sim.draftUses(spec, h)
   local elem = world.elem
   for i = 1, spec.tower.totemN do
     local w = spec.tower.totems[i]
@@ -179,8 +181,12 @@ end
 
 -- Queues an input for the start of the next tick and logs it with that tick.
 -- Returns false when the run is over, the queue is full, or the input does
--- not fit the draft: while a draft is open only a valid pick is taken, and
--- a pick only then.
+-- not fit the draft: while a draft is open only a pick, a refresh or a
+-- banish is taken, each only when the draft as it stands allows it
+-- (Draft.canPick, Draft.canRefresh, Draft.canBanish), and none of them
+-- otherwise. No check reads the queue: the inputs already queued for the
+-- draft only lower what it allows when they apply, so a replay that
+-- queues every input of a tick before its step accepts each of them again.
 function Sim.queueInput(world, kind, a, b)
   local code = Step.INPUT_CODE[kind]
   if not code then error("unknown input kind", 2) end
@@ -188,6 +194,10 @@ function Sim.queueInput(world, kind, a, b)
   if world.status ~= "running" then return false end
   if kind == "pick" then
     if not Draft.canPick(world, a) then return false end
+  elseif kind == "refresh" then
+    if a ~= nil or b ~= nil or not Draft.canRefresh(world) then return false end
+  elseif kind == "banish" then
+    if b ~= nil or not Draft.canBanish(world, a) then return false end
   elseif world.draft.open == 1 then
     return false
   end

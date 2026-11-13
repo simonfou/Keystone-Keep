@@ -419,12 +419,21 @@ on the class set's own roster: the boss-alone bosses are its end bosses,
 the first boss of its last wave or of each of that wave's alternatives.
 
 - `lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes]
-  [ult] [keep] [place]` plays seeds of runs with scripted pickers and
-  prints win rates, waves and the cards picked. The pickers are `skip`,
-  `random`, `greedy` and `family1` to `family3`; the class's family
-  names (`families` in its options) stand for the same. With `place` 1,
-  the auto-placer drops the placeable at the enemy nearest the tower
-  whenever it is ready, so a placeable that carries a family counts.
+  [ult] [keep] [place] [spend] [first]` plays seeds of runs with scripted
+  pickers and prints win rates, waves and the cards picked. The pickers
+  are `skip`, `random`, `greedy` and `family1` to `family3`; the class's
+  family names (`families` in its options) stand for the same. With
+  `place` 1, the auto-placer drops the placeable at the enemy nearest the
+  tower whenever it is ready, so a placeable that carries a family
+  counts. With `spend` 1, the runs spend their Refresh and Banish uses
+  (`keep` gives the ranks, such as `0,0,3,3`): in each wave draft, banish
+  a card of another family than the one the run steers to, else refresh
+  when no offer is of that family or a Rank card of it or of the kit;
+  each line then ends with the uses spent per run. `first` is the first
+  seed index (default 1): the runs play seeds `1000 + 7919 * i` for
+  `i = first .. first + seeds - 1`. The keep ranks are trimmed to the
+  level's Keep cap (4 points a level, nodes in content order), so
+  `0,0,3,3` takes `0,0,3,1` at keystone 1.
 - `lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]` measures each family
   alone against the boss at keystone 7, at its own wave's scale with
   Tyrannical's 30% more health and damage on top. The build is the

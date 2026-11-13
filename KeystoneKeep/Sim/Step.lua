@@ -23,9 +23,12 @@ Sim.Step = Step
 --   place x y: drop the placeable at (x, y), in 1/256 arena units
 --   ult: fire the ultimate
 --   pick i: take offer i of the open draft (0: Skip)
-Step.INPUT_CODE = { test = 1, place = 2, ult = 3, pick = 4 }
-Step.INPUT_NAME = { "test", "place", "ult", "pick" }
-Step.INPUT_KINDS = 4
+--   refresh: deal a new wave draft in place of the shown one
+--   banish i: take offer i's card out of the run's drafts and deal a new
+--   wave draft
+Step.INPUT_CODE = { test = 1, place = 2, ult = 3, pick = 4, refresh = 5, banish = 6 }
+Step.INPUT_NAME = { "test", "place", "ult", "pick", "refresh", "banish" }
+Step.INPUT_KINDS = 6
 
 local TEST_MOD = 2147483647
 
@@ -45,6 +48,10 @@ local function applyInput(world, code, a, b)
     if r > 0 then Abil.ultimate(world, r) end
   elseif code == 4 then
     Draft.pick(world, a)
+  elseif code == 5 then
+    Draft.refresh(world)
+  elseif code == 6 then
+    Draft.banish(world, a)
   end
 end
 

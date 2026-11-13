@@ -1556,13 +1556,18 @@ local function compileTree(spec, content)
   if spec.ultimateN > 0 and spec.tower.ultimate > 0 then error("the ultimates come from the tree", 0) end
   spec.keepN = listCount(content.keep)
   spec.keep = {}
+  -- Whether a Keep node gives draft uses (refresh or banish per rank).
+  spec.anyDraftUse = 0
   for i = 1, spec.keepN do
     local t = content.keep[i]
     local k = {
       id = need(t, "id", 1, Defs.NODE_MAX),
       ranks = need(t, "ranks", 1, 10),
       cost = need(t, "cost", 1, 100),
+      refresh = opt(t, "refresh", 0, 10, 0),
+      banish = opt(t, "banish", 0, 10, 0),
     }
+    if k.refresh > 0 or k.banish > 0 then spec.anyDraftUse = 1 end
     for j = 1, i - 1 do
       if spec.keep[j].id == k.id then error("duplicate node id", 0) end
     end
@@ -1763,6 +1768,19 @@ function Sim.ownsPlaceable(spec, h)
     if spec.nodes[i].placeable == 1 and Sim.ownsNode(spec, h, i) then return true end
   end
   return false
+end
+
+-- The Refresh and Banish uses a run with header h starts with: per kind,
+-- the sum over Keep nodes of the node's rank times its uses per rank. h
+-- is a header Sim.checkLoadout accepts.
+function Sim.draftUses(spec, h)
+  local refresh, banish = 0, 0
+  for i = 1, spec.keepN do
+    local k, r = spec.keep[i], h.keep[i]
+    refresh = refresh + r * k.refresh
+    banish = banish + r * k.banish
+  end
+  return refresh, banish
 end
 
 -- Why a header's tree and Keep do not fit the content, or nil: only nodes

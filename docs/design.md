@@ -124,8 +124,12 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - **Placeable**: every class has one (section 7), dropped at a clicked
   point within range, on a long cooldown. It sits in the class tree's root
   node (section 6).
-- **Other active interactions**: reroll and banish tokens for the card draft
-  (The Keep).
+- **Other active interactions**: Refresh and Banish, two Keep nodes of 3
+  ranks, each rank giving one use per run, spent in wave drafts only.
+  Refresh deals a new full draft that leaves out the cards shown. Banish
+  takes an offered card out of the run's drafts for the rest of the run
+  (a Rank card: no more ranks of that spell) and deals a new draft,
+  without spending a Refresh.
   - Not in release 1: clicking an elite to make it the priority target, and
     a resource bar spent on a small cooldown spell.
 - **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
@@ -227,6 +231,8 @@ Combat rules shared by every class:
     enrage from a fixed wave ends any run, which keeps every number within
     the simulation's integer range.
   - Endless grants **no progression points**; only official runs do.
+  - The Refresh and Banish uses left carry over into Endless; none is
+    refilled.
   - Endless achievements may unlock **cosmetic** rewards (tower skins).
 - **Seed**: each run draws a fresh random seed, stored with the run.
   Replaying a level draws a new one, and with it other waves.
@@ -241,9 +247,11 @@ Two trees, bought with points from official runs:
   ultimate. A shared root node holds the class's placeable: bought once, it
   opens after any one ultimate node. The tree mostly adds options rather
   than raw power.
-- **The Keep** (the account tree): nodes that work for every class — health,
-  Armor (damage reduction), a fourth card per draft, reroll and banish
-  tokens.
+- **The Keep** (the account tree): nodes that work for every class —
+  Fortitude (health) and Stoneskin (Armor, damage reduction), 5 ranks each;
+  Refresh and Banish, 3 ranks each, one use per run a rank; all at 1 point
+  a rank, taken in that order under the run's Keep cap. A fourth card per
+  draft is still planned.
 - **Power stays small and capped**: maxed trees are worth about 2-3 keystone
   levels (a full Keep gives about +20% health and 10% damage reduction).
   Above that, only the build and the player's choices climb the ladder.
@@ -417,8 +425,15 @@ possible: SavedVariables and the addon code are both plain text, and a
 modified addon can send any score.
 
 - **Deterministic simulation**: the run's seed plus the recorded player
-  inputs (cards picked, ultimate timing…) fully determine a run. Pause/resume
-  needs this anyway.
+  inputs (cards picked, refreshes and banishes, ultimate timing…) fully
+  determine a run. Pause/resume needs this anyway.
+  - A replay starts from the header and, before each step, queues every
+    logged input of the world's tick in log order; every entry is taken
+    again. The inputs of one draft share its tick.
+  - A run resumed from a save continues its own log after its last entry,
+    never from the first entry of its tick.
+  - The Refresh and Banish uses come from the header's Keep ranks, so a
+    replay checks each one it applies.
 - **Checksum** over the saved state: a run whose saved data was edited by
   hand is flagged.
 - **Replay verification** of friends' best scores: each one is re-simulated

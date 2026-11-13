@@ -42,7 +42,24 @@ local addonName, ns = ...
 -- card whose ward resets the slot's rank starts it at 1.
 -- A grouped card never takes a spell slot, and nothing replaces it: a
 -- full group offers no more of its cards.
--- The hidden cards of tree and Keep nodes are never offered.
+-- The hidden cards of tree and Keep nodes are never offered, and neither
+-- is a banned card or a Rank card of one.
+--
+-- Refresh and Banish: the run starts with the uses its Keep ranks give
+-- (Sim.draftUses), spent in wave drafts only, never in the starter draft.
+-- A Refresh deals a whole new draft that shows none of the icons shown
+-- just before it; it needs a full draft shown and at least rules.offers
+-- other icons among the eligible cards and Rank cards, so it always deals
+-- a full draft. A Banish bans offer i's card for the rest of the run (a
+-- Rank card bans its spell's later Rank cards; the ranks owned stay),
+-- then deals a whole new draft without spending a Refresh: never the
+-- banished card's icon, and none of the icons shown just before while at
+-- least rules.offers other icons are left; with fewer, it may deal the
+-- other shown cards again and be shorter. Either one draws on the
+-- draft's own DRAFT substream, after its deal, and leaves the draft open.
+-- Within one draft the offer count and the uses left never grow, nor do
+-- the other icons left while the draft is full, so what an input needs
+-- can only shrink as the draft's earlier inputs apply.
 -- A pick that changes the tower's max health changes its health by as
 -- much; its Armor follows its modifiers too. Skip restores rules.skipHealBp of the tower's health.
 
@@ -163,7 +180,8 @@ end
 local function eligible(world, c, slotFree)
   local spec = world.spec
   local card = spec.cards[c]
-  return card.hidden == 0 and world.card.picks[c] < card.maxPicks and not excluded(world, card)
+  return card.hidden == 0 and world.card.banned[c] == 0 and world.card.picks[c] < card.maxPicks
+    and not excluded(world, card)
     and (card.gate == 0 or world.card.picks[spec.nodes[card.gate].card] > 0)
     and (card.needs == 0 or tagOwned(world, card.needs))
     and (card.needsCard == 0 or world.card.picks[card.needsCard] > 0)
@@ -173,10 +191,11 @@ local function eligible(world, c, slotFree)
     and (card.kind ~= Defs.CARD_SPELL or card.ward > 0 or card.group > 0 or slotFree)
 end
 
--- The rank spell card c's Rank card raises it to, or 0 when it has none.
+-- The rank spell card c's Rank card raises it to, or 0 when it has none
+-- (a banned card has none).
 local function nextRank(world, c)
   local card = world.spec.cards[c]
-  if card.kind ~= Defs.CARD_SPELL or card.noRanks == 1 then return 0 end
+  if card.kind ~= Defs.CARD_SPELL or card.noRanks == 1 or world.card.banned[c] == 1 then return 0 end
   local rank = Draft.rank(world, c)
   if rank > 0 and rank < card.maxRank then return rank + 1 end
   return 0
@@ -311,6 +330,106 @@ function Draft.open(world, k)
   if candidates(world) > 0 then deal(world, Rng.find(world, Rng.DRAFT, k), k) end
   opened(world, k)
   return d.offerN > 0
+end
+
+-- Whether icon is the icon of a shown offer.
+local function shownIcon(world, icon)
+  local spec, d = world.spec, world.draft
+  for i = 1, d.offerN do
+    if spec.cards[d.card[i]].icon == icon then return true end
+  end
+  return false
+end
+
+-- Scratch for counting distinct icons, up to rules.offers of them: never
+-- saved, and reset by every count.
+local seen = {}
+for i = 1, World.OFFER_MAX do seen[i] = 0 end
+local seenN = 0
+
+-- Whether icon is shown by no offer and not counted yet; counts it if so.
+local function countNew(world, icon)
+  if shownIcon(world, icon) then return false end
+  for i = 1, seenN do
+    if seen[i] == icon then return false end
+  end
+  seenN = seenN + 1
+  seen[seenN] = icon
+  return true
+end
+
+-- Whether a refresh can be taken now: an open wave draft that shows
+-- rules.offers offers, a Refresh left, and at least rules.offers distinct
+-- icons that no shown offer has among the eligible cards and the Rank
+-- cards that can come. Reads the world only.
+function Draft.canRefresh(world)
+  local spec, d = world.spec, world.draft
+  if d.open ~= 1 or d.n == 0 or d.refresh <= 0 or d.offerN ~= spec.offers then return false end
+  seenN = 0
+  local slotFree = spellsOwned(world) < spec.tower.spellSlots
+  for c = 1, spec.cardN do
+    if (eligible(world, c, slotFree) or nextRank(world, c) > 0) and countNew(world, spec.cards[c].icon) then
+      if seenN >= spec.offers then return true end
+    end
+  end
+  return false
+end
+
+-- Whether offer i (1 .. offerN) of an open wave draft can be banished now.
+function Draft.canBanish(world, i)
+  local d = world.draft
+  return d.open == 1 and d.n > 0 and d.banish > 0 and Int.isInt(i) and i >= 1 and i <= d.offerN
+end
+
+-- Deals a whole new draft in place of the shown one, from the draft's own
+-- DRAFT substream: no card with the icon of banished (0: none), and none
+-- with a shown offer's icon while at least rules.offers other icons are
+-- left among the candidates.
+local function redeal(world, banished)
+  local spec, d = world.spec, world.draft
+  candidates(world)
+  local cand = world.cache.cand
+  local weight = cand.weight
+  seenN = 0
+  for j = 1, cand.n do
+    local icon = spec.cards[cand.card[j]].icon
+    if icon == banished then
+      weight[j] = 0
+    elseif seenN < spec.offers then
+      countNew(world, icon)
+    end
+  end
+  if seenN >= spec.offers then
+    for j = 1, cand.n do
+      if shownIcon(world, spec.cards[cand.card[j]].icon) then weight[j] = 0 end
+    end
+  end
+  clearOffers(d)
+  deal(world, Rng.find(world, Rng.DRAFT, d.n), d.n)
+end
+
+-- Spends a Refresh on the open wave draft: deals a new full draft with
+-- none of the icons shown. Returns true if it did.
+function Draft.refresh(world)
+  if not Draft.canRefresh(world) then return false end
+  local d = world.draft
+  d.refresh = d.refresh - 1
+  redeal(world, 0)
+  World.pushEvent(world, "refresh", d.n, d.offerN, 0, 0, d.refresh)
+  return true
+end
+
+-- Spends a Banish on offer i of the open wave draft: its card leaves the
+-- run's drafts, and a new draft is dealt. Returns true if it did.
+function Draft.banish(world, i)
+  if not Draft.canBanish(world, i) then return false end
+  local spec, d = world.spec, world.draft
+  local c, rank = d.card[i], d.rank[i]
+  world.card.banned[c] = 1
+  d.banish = d.banish - 1
+  redeal(world, spec.cards[c].icon)
+  World.pushEvent(world, "banish", spec.cards[c].id, rank, 0, 0, d.banish)
+  return true
 end
 
 -- At the end of a step: opens a draft when the next tick starts a wave.

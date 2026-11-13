@@ -145,12 +145,67 @@ function Balance.autoPlace(Sim, w)
   return Sim.queueInput(w, "place", w.ent.x[s], w.ent.y[s])
 end
 
+-- The family a run steers to: N for picker familyN (or a family name),
+-- otherwise the family of the most owned non-kit shown cards of a family
+-- (the lowest on a tie), 0 when there is none.
+local function steeredFamily(w, pickerName, names)
+  local f = Balance.familyOf(pickerName, names)
+  if f then return f end
+  local spec, picks = w.spec, w.card.picks
+  local n = { 0, 0, 0 }
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] > 0 and card.kit == 0 and card.hidden == 0 and card.family > 0 then
+      n[card.family] = n[card.family] + 1
+    end
+  end
+  local best, top = 0, 0
+  for k = 1, 3 do
+    if n[k] > top then best, top = k, n[k] end
+  end
+  return best
+end
+
+-- The spending policy of opts.spend, in an open wave draft: with F the
+-- family the run steers to, banish the first card of another family (not
+-- a Rank card or a kit card, and of neither of F's families) while a
+-- Banish is left; else refresh while a Refresh is left and no offer is
+-- good: a Rank card of a card of F or of a kit card, or a card of F as
+-- its first or second family. Returns "banish", i, "refresh" or nil.
+function Balance.spendChoice(w, pickerName, names)
+  local d, spec = w.draft, w.spec
+  if d.n == 0 then return nil end
+  local F = steeredFamily(w, pickerName, names)
+  if F == 0 then return nil end
+  if d.banish > 0 then
+    for j = 1, d.offerN do
+      local card = spec.cards[d.card[j]]
+      if d.rank[j] == 0 and card.kit == 0 and card.family > 0 and card.family ~= F and card.family2 ~= F then
+        return "banish", j
+      end
+    end
+  end
+  if d.refresh > 0 then
+    for j = 1, d.offerN do
+      local card = spec.cards[d.card[j]]
+      if d.rank[j] > 0 and (card.family == F or card.kit == 1) then return nil end
+      if d.rank[j] == 0 and (card.family == F or card.family2 == F) then return nil end
+    end
+    return "refresh"
+  end
+  return nil
+end
+
 -- Plays one run to its end, with loadout's nodes, ult and keep if given.
 -- opts: place (true: the auto-placer drops the placeable), names (the
--- class's family names), start(w) (called once with the new world) and
--- after(w) (called after each step and its events), which watch the run
--- and must not change it. Returns { status, wave, tick, hp, picks,
--- world }, picks being the card ids taken (Rank cards as "id:rank").
+-- class's family names), spend (true: spend the run's Refresh and Banish
+-- uses by Balance.spendChoice, one draft input a step, before each pick;
+-- a refused one falls through to the pick), start(w) (called once with
+-- the new world) and after(w) (called after each step and its events),
+-- which watch the run and must not change it. Returns { status, wave,
+-- tick, hp, picks, refreshes, banishes, world }, picks being the card ids
+-- taken (Rank cards as "id:rank") and refreshes and banishes the uses
+-- spent.
 function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   opts = opts or {}
   local h = { seed = seed, keystone = keystone, class = class }
@@ -164,22 +219,37 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   local ult = false
   local noop = function() end
   while w.status == "running" and w.tick < Balance.LIMIT do
+    local left
     if w.draft.open == 1 then
-      local i = picker(w, state)
-      if i > 0 then
-        local card, rank = w.spec.cards[w.draft.card[i]], w.draft.rank[i]
-        picks[#picks + 1] = rank > 0 and (card.id .. ":" .. rank) or tostring(card.id)
+      local kind, j
+      if opts.spend then kind, j = Balance.spendChoice(w, pickerName, opts.names) end
+      -- A draft input taken waits for the step, which must spend a use (a
+      -- draft does not advance the tick); a refused one falls through to
+      -- the pick.
+      if kind and Sim.queueInput(w, kind, j) then
+        left = w.draft.refresh + w.draft.banish
+      else
+        local i = picker(w, state)
+        if i > 0 then
+          local card, rank = w.spec.cards[w.draft.card[i]], w.draft.rank[i]
+          picks[#picks + 1] = rank > 0 and (card.id .. ":" .. rank) or tostring(card.id)
+        end
+        Sim.queueInput(w, "pick", i)
       end
-      Sim.queueInput(w, "pick", i)
     else
       if not ult and w.cache.bossN > 0 then ult = Sim.queueInput(w, "ult") end
       if opts.place then Balance.autoPlace(Sim, w) end
     end
     Sim.step(w)
+    if left and w.draft.refresh + w.draft.banish >= left then error("a draft input spent no use", 0) end
     Sim.drainEvents(w, noop)
     if after then after(w) end
   end
-  return { status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks, world = w }
+  local refresh, banish = Sim.draftUses(w.spec, w.header)
+  return {
+    status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks,
+    refreshes = refresh - w.draft.refresh, banishes = banish - w.draft.banish, world = w,
+  }
 end
 
 ---------------------------------------------------------------------------

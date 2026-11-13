@@ -85,7 +85,9 @@ end
 ---------------------------------------------------------------------------
 -- Runs
 
--- Queues every scripted input whose tick is the world's current tick.
+-- Queues every scripted input whose tick is the world's current tick. A
+-- log replays from its header this way: before each step, every entry of
+-- the world's tick, in log order.
 function T.feed(world, inputs, cursor)
   while cursor <= #inputs and inputs[cursor][1] <= world.tick do
     local inp = inputs[cursor]
@@ -101,11 +103,24 @@ function T.cursorFor(inputs, tick)
   return c
 end
 
-function T.runToEnd(world, inputs, limit)
+-- A world's input log as T.feed's list of { tick, kind, a, b }.
+function T.logInputs(w)
+  local log, out = w.inputLog, {}
+  for i = 1, log.n do out[i] = { log.tick[i], log.kind[i], log.a[i], log.b[i] } end
+  return out
+end
+
+-- Steps world to its end or tick limit, feeding inputs from cursor (by
+-- default the first entry of the world's tick). A world restored from a
+-- snapshot resumes its own log at entry inputLog.n + 1: a refresh or a
+-- banish applied at its tick is already in the log. Stops at a draft left
+-- with nothing queued, which never advances.
+function T.runToEnd(world, inputs, limit, cursor)
   inputs = inputs or {}
-  local cursor = T.cursorFor(inputs, world.tick)
+  cursor = cursor or T.cursorFor(inputs, world.tick)
   while world.status == "running" and world.tick < (limit or T.RUN_LIMIT) do
     cursor = T.feed(world, inputs, cursor)
+    if world.draft.open == 1 and world.queue.n == 0 then break end
     Sim.step(world)
   end
   return world

@@ -30,20 +30,20 @@ local GOLDEN_STATUS = "won"
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 2492940081094477
+local SHAMAN_CONTENT_HASH = 1538157012484578
 
 -- Every class's content hash, by class key. Update a class's only with a
 -- deliberate change to that class's or the shared content.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 1300483175288982,
-  PALADIN = 161064633933049,
-  HUNTER = 4090474630205247,
-  ROGUE = 3781709288328915,
-  PRIEST = 2758662681757999,
+  WARRIOR = 1446667714841353,
+  PALADIN = 3546026849876562,
+  HUNTER = 3314339268070213,
+  ROGUE = 2650348386502420,
+  PRIEST = 3167241411082179,
   SHAMAN = SHAMAN_CONTENT_HASH,
-  MAGE = 2522333276972007,
-  WARLOCK = 3943858809252929,
-  DRUID = 773813730995792,
+  MAGE = 3532035942692725,
+  WARLOCK = 3545267799743647,
+  DRUID = 1663116999542755,
 }
 
 local GOLDEN_INPUTS = {
@@ -3974,7 +3974,7 @@ end)
 
 test("content: the Shaman compiles and every card has its name and face", function()
   local spec = Sim.compile(ns.Content.shaman)
-  eq(spec.cardN, 44 + 16 + 2, "44 cards, then 16 tree and 2 Keep nodes")
+  eq(spec.cardN, 44 + 16 + 4, "44 cards, then 16 tree and 4 Keep nodes")
   local text, L = cardText()
   local ids = {}
   for c = 1, 44 do
@@ -6336,7 +6336,7 @@ test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad 
   local bare = loadout({})
   local spec, t = bare.spec, bare.towerSlot
   eq(spec.nodeN, 16, "class nodes")
-  eq(spec.keepN, 2, "Keep nodes")
+  eq(spec.keepN, 4, "Keep nodes")
   eq(bare.cache.ultimate, 0, "no ultimate before the tree")
   for _, id in ipairs({ 5, 6, 7, 8 }) do eq(rowCount(bare, id), 0, "no row for ability " .. id) end
   eq(bare.ent.maxHp[t], 1000, "the tower's health")
@@ -6388,7 +6388,7 @@ test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad 
   eq(why(loadout, { keep = { false, false } }), "header keep out of range", "false ranks")
   eq(why(loadout, { keep = { -1 } }), "header keep out of range", "a negative rank")
   eq(why(loadout, { keep = { 1.5 } }), "header keep out of range", "half a rank")
-  eq(why(loadout, { keep = { [3] = 1 } }), "header keep out of range", "a third Keep node")
+  eq(why(loadout, { keep = { [5] = 1 } }), "header keep out of range", "a fifth Keep node")
   eq(why(loadout, { keep = { x = 1 } }), "header keep out of range", "a string key")
   eq(why(loadout, { keep = 5 }), "header keep must be a table", "not a table")
 end)
@@ -6966,7 +6966,7 @@ test("progress: Keep ranks follow their node's id; a repair fits a profile to it
   check(Progress.buyKeep(spec, p, 2), "a rank of the second node")
   eq(p.keep.ranks[spec.keep[2].id], 1, "saved under its id")
   local moved = deepCopy(ns.Content.shaman)
-  moved.keep = { moved.keep[2], { id = 3, ranks = 5, cost = 1, icon = 135987, mods = { { stat = D.M_ARMOR, value = 1 } } },
+  moved.keep = { moved.keep[2], { id = 9, ranks = 5, cost = 1, icon = 135987, mods = { { stat = D.M_ARMOR, value = 1 } } },
     moved.keep[1] }
   local ms = Sim.compile(moved)
   eq(Progress.keepRank(ms, p, 1), 1, "the node moved first keeps its rank")

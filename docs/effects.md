@@ -19,10 +19,11 @@ its unit, range and default.
 
 ## Tick order
 
-1. Inputs queued for this tick: the placeable, the ultimate, a draft pick
-   (applied at once: a slot card's ward drops, a talent's rows join a
-   standing slot ward). While a draft is open, the step ends here and
-   the tick does not advance.
+1. Inputs queued for this tick: the placeable, the ultimate, a draft's
+   refreshes, banishes and pick, in queue order (a pick applies at once:
+   a slot card's ward drops, a talent's rows join a standing slot ward).
+   While a draft is open, the step ends here and the tick does not
+   advance.
 2. A wave that starts picks its alternative (see Waves), scales the
    counters that keep a share of what they hold (`waveBp`), raises the
    slots that grow (see Slot cards), runs its wave-start triggers, then
@@ -1530,7 +1531,8 @@ invariants:
   come after earlier nodes only. A node that unlocks the placeable needs
   the tower to have one. The ultimates come from the tree or from the
   tower, not both. Keep nodes have distinct ids, 1 to 10 ranks and a
-  cost of 1 to 100, and add modifiers only. A card's `node` names a tree
+  cost of 1 to 100, 0 to 10 Refreshes and Banishes per rank, and add no
+  abilities or triggers. A card's `node` names a tree
   node; a starter or kit card names none. `pointsPerLevel` is at most 100.
 - `prio` is 1 to 15, and other than 8 only on abilities that the tower or
   slot wards alone hold (every ward or pet listing it is a slot ward). A gate names known buffs; `buffLeft` needs a
@@ -1622,10 +1624,11 @@ invariants:
 A run whose content has starter cards opens on the starter draft: every
 starter card, in card order, with no Skip. With any cards, a draft opens
 at the end of every wave but the last, offering only Skip when no card is
-eligible. An open draft freezes the run: a step applies only the pick and
-the tick does not advance, so an unattended run advances at most one wave.
-While a draft is open only a pick is accepted as input, and a pick only
-then.
+eligible. An open draft freezes the run: a step applies only the draft's
+inputs (picks, refreshes and banishes) and the tick does not advance, so
+an unattended run advances at most one wave; the step whose pick closes
+the draft plays its tick. While a draft is open only a pick, a refresh or
+a banish is accepted as input, each only then.
 
 | Kind | Adds, at each pick |
 | --- | --- |
@@ -1674,6 +1677,45 @@ then.
   above.
 - Skip restores `skipHealBp` (3%) of the tower's health, never past its
   maximum.
+
+### Refresh and Banish
+
+A run starts with the Refresh and Banish uses its Keep ranks give (see
+Loadout) and spends them in wave drafts only: the starter draft takes
+neither. Each one leaves the draft open, and several can be spent in one
+draft while uses are left.
+
+- `refresh` (no argument) deals a whole new draft that shows none of the
+  icons shown just before it. It is taken only while the draft shows
+  `offers` offers, a Refresh is left, and at least `offers` distinct
+  icons that no shown offer has are left among the eligible cards and the
+  Rank cards that can come; so it always deals a full draft. The rare
+  draft's first offer follows the rare rule.
+- `banish i` takes offer i's card out of the run's drafts for the rest
+  of the run, then deals a whole new draft without spending a Refresh:
+  never the banished card's icon (a card sharing it waits for a later
+  draft), and none of the icons shown just before while at least
+  `offers` other icons are left; with fewer, the other shown cards may
+  be dealt again and the draft may be shorter, down to Skip alone. It is
+  taken while a Banish is left and offer i is shown (1 to the offer
+  count). A banned card is never offered again; banning a Rank card stops
+  the later Rank cards of its spell, which keeps its rank; a card gated
+  on the banned card waits for something else to meet its gate. A
+  replaced slot card that was banned is never offered back.
+- No check reads the input queue, and within one draft the offer count,
+  the uses left and the full-draft check of a Refresh only ever go down
+  as its inputs apply. So every input taken after earlier inputs of the
+  same draft would have been taken before them: a step applies the
+  draft's queued inputs in order, a pick after a refresh or a banish
+  taking the offer of the new draft at its index, and an input the draft
+  no longer allows when it applies (a second refresh with one use left)
+  does nothing.
+- Replay: from the header, before each step, queue every logged input
+  whose tick is the world's tick, in log order; every entry is taken
+  again. The refreshes, banishes and pick of one draft share one tick.
+- Resume: a world restored from a snapshot resumes its own log at entry
+  `inputLog.n + 1`, never at the first entry of its tick, which would
+  queue again a refresh or a banish already applied.
 
 ### Slot cards
 
@@ -1813,8 +1855,9 @@ below); a run only reads which nodes it owns.
   an ultimate, unlock the tower's placeable (`placeable`), and add
   abilities, modifiers and triggers like a Talent card, to the tower or to
   the ward it names (`onWard`).
-- A Keep node has an id, up to 10 ranks and a cost per rank, and adds
-  modifiers only, once per rank.
+- A Keep node has an id, up to 10 ranks and a cost per rank, and either
+  adds modifiers, once per rank, or gives draft uses per run per rank
+  (`refresh`, `banish`). It adds no abilities or triggers.
 - Each node compiles to a hidden Talent card that the run owns from its
   start (a tree node once, a Keep node once per rank) and the draft never
   offers, so its modifiers, triggers and ward abilities work as any
@@ -1835,7 +1878,10 @@ names a node the content lacks, owns a node without one it comes after,
 costs more than `pointsPerLevel` points per keystone level (when set),
 ranks a Keep node past its maximum, or takes the ultimate of a node it
 does not own or that has none. The Keep's point cap is Progress's alone:
-a header's Keep ranks are checked against their maximum only.
+a header's Keep ranks are checked against their maximum only. A run's
+Refresh and Banish uses are, per kind, the sum over Keep nodes of the
+node's rank times its uses per rank (`Sim.draftUses`); a replay derives
+them from the header.
 
 ### Progress
 
@@ -1878,7 +1924,9 @@ substream: a wave with alternatives draws its pick first, as it starts,
 then each spawn event draws its ray (one draw per enemy, or per pack;
 none for a relative direction). Card offers draw from DRAFT,
 one substream per draft, so the offers of a draft do not depend on how
-many draws earlier drafts made. Chance modifiers change a trigger's
+many draws earlier drafts made. A refresh or a banish redeals from its
+draft's own substream, after that draft's deal, so a run that spends no
+use draws as one without them. Chance modifiers change a trigger's
 chance, not its stream: a trigger they lift to 100% or drop to 0 stops
 drawing. A Random selector stage draws from PICK,
 once per pick among two or more enemies. The tower's block and dodge
@@ -1921,6 +1969,8 @@ before that wave's spawns:
 | draft | draft number (0: starter), offer count | 0, 0 | |
 | wave | wave number, its picked alternative (0: none) | 0, 0 | |
 | pick | card id (0: Skip), rank (0: the card itself) | 0, 0 | |
+| refresh | draft number, offer count after the redeal | 0, 0 | Refreshes left |
+| banish | banished card's id, its rank (0: the card itself) | 0, 0 | Banishes left |
 
 ## Saved state
 
@@ -1933,7 +1983,8 @@ target's slot and id (only for content with a lane), the keep buffs
 for content with a stacking buff; restore gives every used row 1),
 counters, delayed actions and each trigger's next ready tick, the element slots (each filled slot's
 start wave only for content with a slot that grows), each card's picks, the
-draft and its offers, the wave schedule (the spawns to come, each group's
+draft and its offers (then, only for content whose Keep gives draft uses,
+the Refresh and Banish uses left and each card's banned bit), the wave schedule (the spawns to come, each group's
 spawns left and next event, each wave's picked alternative only for
 content with alternatives and only for the waves that have them, and each
 wave's last event direction only for content with a relative direction),
@@ -1990,9 +2041,17 @@ packs, a group of an alternative still to pick that spawned or one of an
 alternative passed over with spawns left, spawns to come other than the
 sum of those left in the waves without alternatives and the picked sets,
 a wave's last direction outside 0 to 255,
+draft uses left below 0 or above what the header's Keep ranks give, or
+any spent before the first wave draft, a banned bit other than 0 or 1, on
+a hidden card, or banned cards other than the Banishes spent in number,
 an offer the
-draft could not have dealt, a queued input that does not match the draft
-(only picks while one is open, no pick otherwise), and the like.
+draft could not have dealt (a banned card among them), a queued input
+that does not match the draft (only picks, refreshes and banishes while
+one is open, none of them otherwise; a queued refresh with an argument or
+one the draft does not allow, a queued banish without its index or one
+the draft does not allow, checked once the offers are), and the like.
+The count of logged refreshes and banishes is not checked against the
+uses spent: a logged input can apply as a no-op.
 
 ## Field reference
 
@@ -2310,6 +2369,8 @@ always Nearest.
 | `placeable` | 0 or 1 | 0 | a tree node unlocks the tower's placeable |
 | `abilities`, `mods`, `triggers`, `onWard`, `onPets` | as a Talent card's | none | what a tree node adds |
 | `ranks` | 1 to 10 | required | a Keep node's ranks; it adds `mods` only |
+| `refresh` | uses, 0 to 10 | 0 | a Keep node's Refreshes per run per rank |
+| `banish` | uses, 0 to 10 | 0 | a Keep node's Banishes per run per rank |
 
 ### Enemies (`enemies`)
 
@@ -2354,6 +2415,6 @@ always Nearest.
 
 In build order, for the Shaman first:
 
-1. Reroll and banish tokens, and the fourth offer, as Keep nodes.
+1. The fourth offer, as a Keep node.
 2. Release 1: the board's cast bar (the simulation gives it the `lane`
    event and `world.laneAt`) and ground zones.

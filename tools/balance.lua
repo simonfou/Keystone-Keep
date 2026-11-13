@@ -2,7 +2,7 @@
 -- scripted pickers (tests/balance.lua) and prints win rates, waves
 -- reached, run length and, per card, how often it is picked and won with.
 -- Usage, from the repo root:
---   lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes] [ult] [keep] [place]
+--   lua-5.1 tools/balance.lua [pickers] [levels] [seeds] [class] [nodes] [ult] [keep] [place] [spend] [first]
 --   pickers: comma list (default: skip, random, greedy, family1..3; a
 --   class's family names from its test options work too), levels: comma
 --   list (default 1,5,10), seeds: runs per picker and level (default 20),
@@ -10,9 +10,13 @@
 --   nodes owned (default none), ult: the node whose ultimate the runs
 --   take (default: the first owned ultimate node, as the game picks),
 --   keep: comma list of Keep ranks (default none), place: 1 to drop the
---   placeable at the nearest enemy whenever it is ready (default off).
---   At each level the run takes what of the loadout the level's point
---   caps allow, as the game does.
+--   placeable at the nearest enemy whenever it is ready (default off),
+--   spend: 1 to spend the run's Refresh and Banish uses by the balance
+--   policy (Balance.spendChoice; default off), first: the first seed
+--   index (default 1): the runs play seeds 1000 + 7919 * i for i = first
+--   .. first + seeds - 1. At each level the run takes what of the loadout
+--   the level's point caps allow, as the game does; with spend on, each
+--   line ends with the uses spent per run.
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local T = loadfile(root .. "/tests/lib.lua")(root)
@@ -38,21 +42,24 @@ if not T.ns.Content.sets[class] then
 end
 local file = T.classFile(class)
 if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it names the families", 0) end
-local opts = { place = arg[8] == "1", names = file.options and file.options.families }
+local spend = arg[9] == "1"
+local first = tonumber(arg[10]) or 1
+local opts = { place = arg[8] == "1", spend = spend, names = file.options and file.options.families }
 local names = {}
 for f = 1, 3 do names[f] = "family" .. f .. "=" .. (opts.names and opts.names[f] or "?") end
-print(("%s, families %s, auto-placer %s"):format(class, table.concat(names, " "), opts.place and "on" or "off"))
+print(("%s, families %s, auto-placer %s, spend %s, seeds i = %d .. %d"):format(class, table.concat(names, " "),
+  opts.place and "on" or "off", spend and "on" or "off", first, first + seeds - 1))
 
 local cardStats = {}
 for _, name in ipairs(pickers) do
   for _, k in ipairs(levels) do
-    local wins, waves, ticks, seconds = 0, 0, 0, 0
+    local wins, waves, ticks, seconds, refreshes, banishes = 0, 0, 0, 0, 0, 0
     local reached = {}
     local at = Balance.loadoutAt(Sim, class, loadout, k)
     if at.nodes ~= loadout.nodes or at.ult ~= loadout.ult then
       print(("%-12s L%-3d takes nodes %.0f, ultimate %.0f of the loadout"):format(name, k, at.nodes, at.ult))
     end
-    for i = 1, seeds do
+    for i = first, first + seeds - 1 do
       local t0 = os.clock()
       local r = Balance.play(Sim, class, name, k, 1000 + 7919 * i, at, opts)
       seconds = seconds + os.clock() - t0
@@ -60,6 +67,8 @@ for _, name in ipairs(pickers) do
       if win then wins = wins + 1 end
       waves = waves + r.wave
       ticks = ticks + r.tick
+      refreshes = refreshes + r.refreshes
+      banishes = banishes + r.banishes
       reached[#reached + 1] = win and "W" or tostring(r.wave)
       for _, id in ipairs(r.picks) do
         local base = id:match("^(%d+)")
@@ -69,9 +78,10 @@ for _, name in ipairs(pickers) do
         cardStats[base] = cs
       end
     end
-    print(("%-12s L%-3d wins %3d%%  wave %5.1f  %6.0f ticks  %5.2f s/run  [%s]"):format(
-      name, k, math.floor(100 * wins / seeds + 0.5), waves / seeds, ticks / seeds, seconds / seeds,
-      table.concat(reached, " ")))
+    local uses = spend and ("  uses/run refresh %.2f banish %.2f"):format(refreshes / seeds, banishes / seeds) or ""
+    print(("%-12s L%-3d wins %3d%% (%d/%d)  wave %5.1f  %6.0f ticks  %5.2f s/run  [%s]%s"):format(
+      name, k, math.floor(100 * wins / seeds + 0.5), wins, seeds, waves / seeds, ticks / seeds, seconds / seeds,
+      table.concat(reached, " "), uses))
   end
 end
 

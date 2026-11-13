@@ -125,6 +125,10 @@ L.KEEP_1 = "Fortitude"
 L.KEEP_1_FACE = "+4% tower health per rank"
 L.KEEP_2 = "Stoneskin"
 L.KEEP_2_FACE = "+3 tower Armor per rank"
+L.KEEP_3 = "Refresh"
+L.KEEP_3_FACE = "+1 Refresh per run per rank"
+L.KEEP_4 = "Banish"
+L.KEEP_4_FACE = "+1 Banish per run per rank"
 
 -- The draft.
 L.DRAFT_STARTER = "Choose a starting spell"

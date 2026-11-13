@@ -144,6 +144,27 @@ test("strings: every look drawn as a token has its name, and only the roster's k
   check(set.BOSS_NAME_FMT, "BOSS_NAME_FMT is set")
 end)
 
+-- A Keep node's name and face, within a card's limits: Keep nodes compile
+-- to hidden cards, which the class tests' card check skips.
+local KEEP_NAME_MAX, KEEP_FACE_MAX = 18, 42
+
+test("strings: every Keep node's name and face fit a card's limits", function()
+  local set = T.localeKeys()
+  local spec = Sim.compile(ns.Content.sets.SHAMAN)
+  check(spec.keepN >= 4, "the Keep's nodes: " .. spec.keepN)
+  for i = 1, spec.keepN do
+    local id = spec.keep[i].id
+    local name, face = set["KEEP_" .. id], set["KEEP_" .. id .. "_FACE"]
+    check(name and face, "KEEP_" .. id .. " has a name and a face")
+    eq(name.file, "Locales/enUS.lua", "KEEP_" .. id .. "'s file")
+    check(#name.text >= 1 and #name.text <= KEEP_NAME_MAX,
+      ("KEEP_%.0f: name %q is empty or over %d characters"):format(id, name.text, KEEP_NAME_MAX))
+    check(#face.text <= KEEP_FACE_MAX,
+      ("KEEP_%.0f: face %q is over %d characters"):format(id, face.text, KEEP_FACE_MAX))
+    check(face.text:match("^[%d%+%-]"), ("KEEP_%.0f: face %q starts with a number or a sign"):format(id, face.text))
+  end
+end)
+
 test("strings: no UI, Core or Compat file reads a key that no locale file sets", function()
   local set = T.localeKeys()
   local files = shellFiles()

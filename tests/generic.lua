@@ -57,6 +57,10 @@ local CROWD = 500
 -- clears it one time in three, one at 70% three times in four;
 -- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
+-- The draft-use runs: Refresh 3 and Banish 3 of the shared Keep, on seed
+-- i = 1 (spending) and i = 2 (spending none, against no Keep).
+local SPEND_KEEP = { 0, 0, 3, 3 }
+local SPEND_SEED, IDENTITY_SEED = 1000 + 7919, 1000 + 7919 * 2
 -- A feel gate plays Feel.GATE_SEEDS runs of its family, about 0.3 s each.
 local FEEL_COST = 3
 
@@ -672,6 +676,87 @@ local function register(class, options)
     check(wins >= GATE_WINS, ("greedy wins %d of %d, under %d; lost seeds %s")
       :format(wins, GATE_SEEDS, GATE_WINS, table.concat(lost, ", ")))
   end, 9)
+
+  test("runs that spend Refresh and Banish replay from their log and resume by log index", function()
+    local spent = { refresh = 0, banish = 0 }
+    for f = 1, 3 do
+      local saves, spec = {}, nil
+      local logged = 0
+      local r = T.Balance.play(Sim, class, "family" .. f, 1, SPEND_SEED, { keep = SPEND_KEEP }, {
+        place = true, spend = true, names = options.families,
+        start = function(w) spec = w.spec end,
+        after = function(w)
+          local log = w.inputLog
+          if log.n > logged and w.draft.open == 1 then
+            local kind = log.kind[log.n]
+            if kind == "refresh" or kind == "banish" then saves[#saves + 1] = { s = Sim.snapshot(w), n = log.n } end
+          end
+          logged = log.n
+        end,
+      })
+      local w = r.world
+      local what = ("family%d"):format(f)
+      spent.refresh, spent.banish = spent.refresh + r.refreshes, spent.banish + r.banishes
+      eq(#saves, r.refreshes + r.banishes, what .. ": a save after each draft input")
+      local final = Sim.hash(w)
+      local log = T.logInputs(w)
+      -- The replay: before each step, every entry of the world's tick.
+      local h = { seed = w.header.seed, keystone = w.header.keystone, class = class, keep = SPEND_KEEP }
+      local p = Sim.newRun(h)
+      local cursor, refusedN = 1, 0
+      while p.status == "running" and p.tick < T.Balance.LIMIT do
+        while cursor <= #log and log[cursor][1] <= p.tick do
+          local e = log[cursor]
+          if e[1] ~= p.tick or not Sim.queueInput(p, e[2], e[3], e[4]) then refusedN = refusedN + 1 end
+          cursor = cursor + 1
+        end
+        -- A draft left with nothing queued never advances.
+        if p.draft.open == 1 and p.queue.n == 0 then break end
+        Sim.step(p)
+        Sim.drainEvents(p, function() end)
+      end
+      eq(refusedN, 0, what .. ": log entries refused on replay")
+      eq(p.status .. " " .. p.tick, w.status .. " " .. w.tick, what .. ": the replay's end")
+      eq(Sim.hash(p), final, what .. ": the replay's hash")
+      for _, sv in ipairs(saves) do
+        local back = assert(Sim.restore(sv.s, function() return spec end))
+        T.runToEnd(back, log, T.Balance.LIMIT, sv.n + 1)
+        eq(Sim.hash(back), final, what .. ": resumed at log entry " .. (sv.n + 1))
+      end
+    end
+    io.write(("     uses spent: %d refreshes, %d banishes\n"):format(spent.refresh, spent.banish))
+    check(spent.refresh >= 1, "a Refresh spent")
+    check(spent.banish >= 1, "a Banish spent")
+  end, 6)
+
+  test("a run with Refresh and Banish ranks that spends none plays as one without them", function()
+    local function played(picker, loadout)
+      local out = {}
+      -- The events every step drains, through the Sim the run is given.
+      local seen = setmetatable({
+        drainEvents = function(w, fn)
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            out[#out + 1] = ("%s %.0f %.0f %.0f %.0f %.0f"):format(kind, a, b, x, y, v)
+            fn(kind, a, b, x, y, v)
+          end)
+        end,
+      }, { __index = Sim })
+      local r = T.Balance.play(seen, class, picker, 1, IDENTITY_SEED, loadout, { place = true, names = options.families })
+      return r, out
+    end
+    for _, picker in ipairs({ "family1", "family2", "family3", "random" }) do
+      local a, ea = played(picker, { keep = SPEND_KEEP })
+      local b, eb = played(picker, nil)
+      eq(a.refreshes + a.banishes, 0, picker .. ": no use spent")
+      eq(a.world.draft.refresh .. " " .. a.world.draft.banish, "3 3", picker .. ": the uses kept")
+      eq(a.status .. " " .. a.tick .. " " .. a.hp, b.status .. " " .. b.tick .. " " .. b.hp, picker .. ": the end")
+      eq(table.concat(a.picks, ","), table.concat(b.picks, ","), picker .. ": the picks")
+      eq(#ea, #eb, picker .. ": the events drained")
+      for i = 1, #ea do
+        if ea[i] ~= eb[i] then eq(ea[i], eb[i], picker .. ": event " .. i) end
+      end
+    end
+  end, 3)
 
   -- The feel gates: one per family the feel option names.
   for _, gate in ipairs(T.Feel.gates(options)) do

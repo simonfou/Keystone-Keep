@@ -331,6 +331,14 @@ local function codec(w, sink)
     d.card[i] = sink:int(d.card[i])
     d.rank[i] = sink:int(d.rank[i])
   end
+  -- The draft uses left and the banned cards, only in content with draft
+  -- uses.
+  if w.spec.anyDraftUse == 1 then
+    d.refresh = sink:int(d.refresh)
+    d.banish = sink:int(d.banish)
+    local banned = w.card.banned
+    for c = 1, w.spec.cardN do banned[c] = sink:int(banned[c]) end
+  end
 
   local sched = w.sched
   sched.remaining = sink:int(sched.remaining)
@@ -603,10 +611,13 @@ function Snapshot.validate(w)
       return "snapshot input out of range"
     end
   end
-  -- While a draft is open only picks wait in the queue, and only then.
-  local pick = Step.INPUT_CODE.pick
+  -- While a draft is open only picks, refreshes and banishes wait in the
+  -- queue, and none of them otherwise.
+  local code = Step.INPUT_CODE
+  local pick, refresh, banish = code.pick, code.refresh, code.banish
   for i = 1, q.n do
-    if (q.kind[i] == pick) ~= (w.draft.open == 1) then return "snapshot input out of range" end
+    local k = q.kind[i]
+    if (k == pick or k == refresh or k == banish) ~= (w.draft.open == 1) then return "snapshot input out of range" end
   end
   local log = w.inputLog
   for i = 1, log.n do
@@ -766,6 +777,20 @@ function Snapshot.validate(w)
   if not wardRowsFit(w) then return "snapshot ward abilities out of range" end
   local d = w.draft
   if d.open ~= 0 and d.open ~= 1 then return "snapshot draft out of range" end
+  -- The uses left are the header's at most, all of them before the first
+  -- wave draft; each Banish spent banned one card a draft showed.
+  local rMax, bMax = Sim.draftUses(spec, h)
+  if d.refresh < 0 or d.refresh > rMax or d.banish < 0 or d.banish > bMax
+    or (d.n == 0 and (d.refresh ~= rMax or d.banish ~= bMax)) then
+    return "snapshot draft uses out of range"
+  end
+  local bannedN = 0
+  for c = 1, spec.cardN do
+    local b = w.card.banned[c]
+    if (b ~= 0 and b ~= 1) or (b == 1 and spec.cards[c].hidden ~= 0) then return "snapshot banned out of range" end
+    bannedN = bannedN + b
+  end
+  if bannedN ~= bMax - d.banish then return "snapshot banned out of range" end
   -- Only Skip is offered when no card is eligible, never in the starter draft.
   if d.n < 0 or (d.n > 0 and d.n >= spec.waveN) or (d.open == 0 and d.offerN > 0)
     or (d.open == 1 and d.n == 0 and d.offerN == 0) then
@@ -776,6 +801,15 @@ function Snapshot.validate(w)
     if c < 1 or c > spec.cardN or not Sim.Draft.valid(w, c, rank) then return "snapshot offer out of range" end
     for j = 1, i - 1 do
       if spec.cards[d.card[j]].icon == spec.cards[c].icon then return "snapshot offer out of range" end
+    end
+  end
+  -- A queued refresh or banish is one the draft allows; checked once the
+  -- offers are.
+  for i = 1, q.n do
+    local k = q.kind[i]
+    if (k == refresh and (q.mask[i] ~= 0 or not Sim.Draft.canRefresh(w)))
+      or (k == banish and (q.mask[i] ~= 1 or not Sim.Draft.canBanish(w, q.a[i]))) then
+      return "snapshot input out of range"
     end
   end
   return nil

@@ -187,12 +187,18 @@ function World.alloc(spec, header)
       left = filled(spec.groupN, 0), nextAt = filled(spec.groupN, 0), remaining = 0,
       pick = filled(spec.waveN, 0), lastDir = filled(spec.waveN, 0),
     },
-    -- Times each card was picked.
-    card = { picks = filled(spec.cardN, 0) },
+    -- Times each card was picked, and 1 for each card a Banish took out of
+    -- the run's drafts (saved only for content with draft uses).
+    card = { picks = filled(spec.cardN, 0), banned = filled(spec.cardN, 0) },
     -- The draft: open (1 while it freezes the run), its number n (0: the
-    -- opening draft, k: after wave k) and the offers, each a card index
-    -- and the rank it raises the card to (0: the card itself).
-    draft = { open = 0, n = 0, offerN = 0, card = filled(World.OFFER_MAX, 0), rank = filled(World.OFFER_MAX, 0) },
+    -- opening draft, k: after wave k), the offers, each a card index and
+    -- the rank it raises the card to (0: the card itself), and the run's
+    -- Refresh and Banish uses left (saved only for content with draft
+    -- uses).
+    draft = {
+      open = 0, n = 0, offerN = 0, card = filled(World.OFFER_MAX, 0), rank = filled(World.OFFER_MAX, 0),
+      refresh = 0, banish = 0,
+    },
     rng = Rng.newState(),
     queue = { n = 0, kind = filled(q, 0), a = filled(q, 0), b = filled(q, 0), mask = filled(q, 0) },
     inputLog = { n = 0, tick = {}, kind = {}, mask = {}, a = {}, b = {} },

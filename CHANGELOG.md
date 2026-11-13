@@ -318,6 +318,14 @@ inside the addon.
   end bosses of the set's last wave and its alternatives, and measures
   every family against each of them; the node margins default to the
   set's one end boss and refuse a set with several.
+- Refresh and Banish (simulation rules 35, save format 15): two Keep nodes
+  of 3 ranks, each rank giving one use per run. In a wave draft, Refresh
+  deals a new full draft that leaves out the cards shown, and Banish takes
+  an offered card out of the run's drafts for the rest of the run and
+  deals a new draft. A run that spends neither plays as before. Runs saved
+  in format 14 are not resumed.
+- `tools/balance.lua` takes `spend` (1: the runs spend their Refresh and
+  Banish uses) and `first` (the first seed index).
 
 ### Changed
 
