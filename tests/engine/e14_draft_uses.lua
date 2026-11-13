@@ -33,6 +33,10 @@ local function withUses(c)
 end
 ns.Content.sets.DU_CARDS = withUses(T.deepCopy(ns.Content.sets.FXCARDS))
 ns.Content.sets.DU_RARE = withUses(T.deepCopy(ns.Content.sets.FXRARE))
+-- DU_BANISH: FXCARDS with a Keep of one Banish node only.
+ns.Content.sets.DU_BANISH = T.deepCopy(ns.Content.sets.FXCARDS)
+ns.Content.sets.DU_BANISH.keep = { T.deepCopy(KEEP[2]) }
+ns.Content.sets.DU_BANISH.keep[1].id = 1
 
 -- FXCARDS's card ids.
 local LB, SURGE, SEAR, MAGMA = 408490, 77756, 3599, 8190
@@ -160,6 +164,7 @@ test("draft uses: compile reads refresh and banish, and Sim.draftUses sums ranks
   local plain = T.deepCopy(ns.Content.sets.FXCARDS)
   plain.keep = { { id = 1, ranks = 5, cost = 1, icon = 135987, mods = { { stat = D.M_MAX_HP, value = 400 } } } }
   eq(Sim.compile(plain).anyDraftUse, 0, "a Keep of modifiers only")
+  eq(Sim.compile(ns.Content.sets.DU_BANISH).anyDraftUse, 1, "a Keep of a Banish node only")
   local real = Sim.compile(ns.Content.sets.SHAMAN)
   eq(real.anyDraftUse, 1, "the shared Keep gives draft uses")
   for _, field in ipairs({ "refresh", "banish" }) do
@@ -287,6 +292,45 @@ test("draft uses: refresh and banish are taken only in an open wave draft that a
   check(not Draft.canRefresh(one), "refresh with one new icon")
 end)
 
+test("draft uses: a Refresh counts the Rank cards that can come among the new icons", function()
+  local w = atDraft(32)
+  local spec, d = w.spec, w.draft
+  local icons, cards = shown(w)
+  local rc
+  for c = 1, spec.cardN do
+    local r = Draft.rank(w, c)
+    if not rc and r > 0 and spec.cards[c].hidden == 0 and not icons[spec.cards[c].icon] and Draft.valid(w, c, r + 1) then
+      rc = c
+    end
+  end
+  check(rc, "a Rank card of a new icon can come")
+  -- Two new icons of cards not owned and that Rank card's are kept; the
+  -- other cards not shown are banned, owned ones included.
+  local kept, n = { [spec.cards[rc].icon] = true }, 0
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.hidden == 0 and not cards[c] and c ~= rc then
+      local own = Draft.rank(w, c) > 0
+      if not own and not kept[card.icon] and not icons[card.icon] and n < 2 and Draft.valid(w, c, 0) then
+        kept[card.icon] = true
+        n = n + 1
+      end
+      if own or not kept[card.icon] then w.card.banned[c] = 1 end
+    end
+  end
+  eq(n, 2, "two new icons of cards not owned")
+  eq(newIcons(w), 3, "three new icons with the Rank card's")
+  check(Draft.canRefresh(w), "a refresh is taken")
+  check(Sim.queueInput(w, "refresh"), "refresh")
+  step(w)
+  eq(d.offerN, 3, "a full draft")
+  local dealt = false
+  for i = 1, d.offerN do
+    if d.card[i] == rc and d.rank[i] > 0 then dealt = true end
+  end
+  check(dealt, "the Rank card dealt")
+end)
+
 ---------------------------------------------------------------------------
 -- 4. Queue order
 
@@ -353,6 +397,12 @@ test("draft uses: a Refresh deals a full draft of new icons, three times in one 
   end
   refused(w, "refresh with none left", "refresh")
   check(Sim.queueInput(w, "pick", 1), "a pick still")
+
+  -- The event's v counts the Refreshes left, whatever the Banishes.
+  local both = atDraft(14, { 2, 3 })
+  check(Sim.queueInput(both, "refresh"), "a refresh with Banishes left")
+  local be = stepFor(both, "refresh")
+  eq(#be .. " " .. be[1].v, "1 1", "one Refresh left")
 
   -- Over whole runs, every refresh shows only icons the draft did not.
   local refreshes = 0
@@ -607,6 +657,40 @@ test("draft uses: a Banish in the rare draft deals a Rare first while Rare weigh
   check(rares >= 10, "drafts with Rare weight left: " .. rares)
 end)
 
+test("draft uses: a Banish in a thin pool deals no Rank card of the banished icon", function()
+  -- Lava Burst owned: its Rank card shares Lava Surge's icon. Lava Surge
+  -- banished with no new icon left: the other shown cards come back, and
+  -- not Lava Burst's Rank card.
+  local w = atDraft(33)
+  local spec, d = w.spec, w.draft
+  local lb, surge = spec.cardIndex[LB], spec.cardIndex[SURGE]
+  T.own(w, 8050)
+  T.own(w, LB)
+  Draft.open(w, 1)
+  check(Draft.valid(w, lb, Draft.rank(w, lb) + 1), "Lava Burst's Rank card can come")
+  check(Draft.valid(w, surge, 0), "Lava Surge can be offered")
+  local place = 1
+  for i = 1, d.offerN do
+    if spec.cards[d.card[i]].icon == SHARED_ICON then place = i end
+  end
+  d.card[place], d.rank[place] = surge, 0
+  thinPool(w, 0)
+  w.card.banned[lb] = 0
+  local others = {}
+  for i = 1, d.offerN do
+    check(Draft.valid(w, d.card[i], d.rank[i]), "offer " .. i .. " is valid")
+    if i ~= place then others[d.card[i]] = true end
+  end
+  check(Sim.queueInput(w, "banish", place), "banish Lava Surge")
+  step(w)
+  eq(d.offerN, 2, "the other two shown cards only")
+  for i = 1, d.offerN do
+    check(spec.cards[d.card[i]].icon ~= SHARED_ICON, "no card of the banished icon")
+    check(others[d.card[i]], "a shown card dealt again")
+  end
+  check(Draft.valid(w, lb, Draft.rank(w, lb) + 1), "Lava Burst's Rank card can come in a later draft")
+end)
+
 test("draft uses: a Banish in a thin pool deals what is left, and Skip stays", function()
   local w = atDraft(41)
   local spec, d = w.spec, w.draft
@@ -815,6 +899,108 @@ test("draft uses: a log of several draft inputs a step replays from its header, 
   io.write(("     %d refreshes and banishes replayed\n"):format(entries))
 end)
 
+local QUEUE_MAX = Sim.World.QUEUE_MAX
+
+-- The entries of w's log at tick, and the most at any one tick.
+local function loggedAt(w, tick)
+  local log, n, most, run, last = w.inputLog, 0, 0, 0, nil
+  for m = 1, log.n do
+    if log.tick[m] == tick then n = n + 1 end
+    if log.tick[m] == last then run = run + 1 else run, last = 1, log.tick[m] end
+    if run > most then most = run end
+  end
+  return n, most
+end
+
+-- Replays log from seed's header by the replay rule: before each step,
+-- every entry of the world's tick. Returns the world and how many entries
+-- were refused.
+local function replayed(seed, keep, log)
+  local r = run(seed, keep)
+  local cursor, refusedN = 1, 0
+  while r.status == "running" and r.tick < T.RUN_LIMIT do
+    local n = r.inputLog.n
+    local c = T.feed(r, log, cursor)
+    refusedN = refusedN + (c - cursor) - (r.inputLog.n - n)
+    cursor = c
+    if r.draft.open == 1 and r.queue.n == 0 then break end
+    Sim.step(r)
+  end
+  return r, refusedN
+end
+
+test("draft uses: one draft logs at most QUEUE_MAX inputs, the last a Skip, and its log replays", function()
+  -- Refreshes queued on one use: all are taken while places are left,
+  -- and all but the first apply as no-ops.
+  local w = atDraft(81, { 1, 3 })
+  local tick = w.tick
+  local taken = 0
+  for _ = 1, QUEUE_MAX + 8 do
+    if Sim.queueInput(w, "refresh") then taken = taken + 1 end
+  end
+  eq(taken, QUEUE_MAX - 1, "refreshes taken up to the last place")
+  step(w)
+  eq(w.draft.refresh .. " " .. w.draft.open .. " " .. w.tick, "0 1 " .. tick, "one applied, the draft open")
+  refused(w, "a banish in the last place", "banish", 1)
+  refused(w, "a pick of an offer in the last place", "pick", 1)
+  check(Sim.queueInput(w, "pick", 0), "Skip in the last place")
+  eq(loggedAt(w, tick), QUEUE_MAX, "QUEUE_MAX entries at the draft's tick")
+  check(not Sim.queueInput(w, "pick", 0), "a second Skip is refused")
+  eq(w.inputLog.n .. " " .. w.queue.n, (w.inputLog.n) .. " 1", "nothing more logged or queued")
+  step(w)
+  eq(w.draft.open .. " " .. w.tick, "0 " .. (tick + 1), "Skip closed the draft and played its tick")
+  while nextWaveDraft(w) do end
+  check(w.status ~= "running", "the run ends")
+  local r, refusedN = replayed(81, { 1, 3 }, T.logInputs(w))
+  eq(refusedN, 0, "every entry taken again")
+  eq(Sim.hash(r), Sim.hash(w), "the replay reaches the run's hash")
+
+  -- Over whole runs, floods of draft inputs across several steps of one
+  -- draft, picks among them (some after a banish that shortened the
+  -- draft, doing nothing): no draft is stranded, no tick logs more than
+  -- QUEUE_MAX entries, and every log replays.
+  local full = 0
+  for seed = 1, 10 do
+    local f = run(820 + seed, { 3, 3 })
+    local s = seed
+    local function rand(n)
+      s = (s * 16807) % 2147483647
+      return s % n
+    end
+    while f.status == "running" and f.tick < T.RUN_LIMIT do
+      local d = f.draft
+      if d.open == 1 and d.n > 0 then
+        local any = false
+        for _ = 1, 16 + rand(40) do
+          local k = rand(16)
+          local ok
+          if k <= 11 then
+            ok = Sim.queueInput(f, "refresh")
+          elseif k <= 14 then
+            ok = Sim.queueInput(f, "banish", 1 + rand(math.max(d.offerN, 1)))
+          elseif d.refresh + d.banish == 0 or rand(3) == 0 then
+            ok = Sim.queueInput(f, "pick", d.offerN > 0 and 1 + rand(d.offerN) or 0)
+          end
+          any = any or ok
+        end
+        if not any and not pickFirst(f) then check(Sim.queueInput(f, "pick", 0), "Skip is always taken") end
+      elseif d.open == 1 then
+        pickFirst(f)
+      end
+      step(f)
+    end
+    check(f.status ~= "running", "seed " .. seed .. ": the run ends")
+    local _, most = loggedAt(f, -1)
+    check(most <= QUEUE_MAX, "seed " .. seed .. ": " .. most .. " entries at one tick")
+    if most == QUEUE_MAX then full = full + 1 end
+    local r2, refused2 = replayed(820 + seed, { 3, 3 }, T.logInputs(f))
+    eq(refused2, 0, "seed " .. seed .. ": every entry taken again")
+    eq(Sim.hash(r2), Sim.hash(f), "seed " .. seed .. ": the replay reaches the run's hash")
+  end
+  check(full >= 3, "runs that filled a tick's places: " .. full)
+  io.write(("     %d of 10 flooded runs filled a draft's %d places\n"):format(full, QUEUE_MAX))
+end)
+
 ---------------------------------------------------------------------------
 -- 7. Saved state, validation, restore and resume
 
@@ -939,6 +1125,29 @@ test("draft uses: validate refuses uses, banned cards and queued inputs out of r
   step(back)
   step(ok)
   eq(Sim.hash(back), Sim.hash(ok), "and apply as before")
+
+  -- So is a queued banish, alone or between a pick and a refresh.
+  for _, inputs in ipairs({ { { "banish", 2 } }, { { "pick", 1 }, { "banish", 2 }, { "refresh" } } }) do
+    local qb = atDraft(63)
+    for _, inp in ipairs(inputs) do check(Sim.queueInput(qb, inp[1], inp[2]), inp[1] .. " queued") end
+    local bb, berr = Sim.restore(Sim.snapshot(qb))
+    check(bb, #inputs .. " queued with a banish restored: " .. tostring(berr))
+    eq(bb.queue.n, #inputs, "all wait")
+    step(bb)
+    step(qb)
+    eq(Sim.hash(bb), Sim.hash(qb), "and apply as before")
+  end
+
+  -- A Keep of Banish nodes only saves the Banishes left and the banned cards.
+  local only = atDraft(64, { 3 }, "DU_BANISH")
+  eq(only.draft.refresh .. " " .. only.draft.banish, "0 3", "Banish uses only")
+  local gone = only.draft.card[1]
+  check(Sim.queueInput(only, "banish", 1), "banish offer 1")
+  step(only)
+  local ob, oerr = Sim.restore(Sim.snapshot(only))
+  check(ob, "restored: " .. tostring(oerr))
+  eq(ob.draft.banish .. " " .. ob.card.banned[gone], "2 1", "the Banishes left and the banned card")
+  eq(Sim.hash(ob), Sim.hash(only), "the same hash")
 end)
 
 ---------------------------------------------------------------------------
@@ -1039,4 +1248,108 @@ test("draft uses: the pinned run, its replay from the header and its restores", 
     local back = assert(Sim.restore(sv.s))
     eq(pinned(T.runToEnd(back, log, nil, sv.n + 1)), GOLDEN_USES, "a restore at entry " .. sv.n .. " resumed")
   end
+end)
+
+---------------------------------------------------------------------------
+-- 10. The bots' spending policy (Balance.spendChoice)
+
+test("draft uses: the bots banish a card of another family and refresh a draft with nothing good", function()
+  local B = T.Balance
+  -- The Mage has a card of two families.
+  local w = run(7, { 0, 0, 3, 3 }, "MAGE")
+  check(nextWaveDraft(w), "a wave draft")
+  local spec, d = w.spec, w.draft
+  -- A card of family f, not a kit card, whose second family is g (nil:
+  -- any).
+  local function find(f, g)
+    for c = 1, spec.cardN do
+      local card = spec.cards[c]
+      if card.kit == 0 and card.hidden == 0 and card.family == f and (g == nil or card.family2 == g) then return c end
+    end
+  end
+  local F, dual
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if not dual and card.kit == 0 and card.hidden == 0 and card.family > 0 and card.family2 > 0 then
+      F, dual = card.family2, c
+    end
+  end
+  check(dual, "a card with a second family")
+  local other = find(spec.cards[dual].family, 0)
+  local mine = find(F, 0)
+  local kit
+  for c = 1, spec.cardN do
+    if not kit and spec.cards[c].kit == 1 and spec.cards[c].family ~= F then kit = c end
+  end
+  check(other and mine and kit, "cards of each kind")
+  local picker = "family" .. F
+  local function offer(list)
+    for i = 1, Sim.World.OFFER_MAX do d.card[i], d.rank[i] = 0, 0 end
+    for i, o in ipairs(list) do d.card[i], d.rank[i] = o[1], o[2] end
+    d.offerN = #list
+  end
+  local function choice(name)
+    local kind, j = B.spendChoice(w, name or picker)
+    return tostring(kind) .. " " .. tostring(j)
+  end
+
+  -- A card of F as its second family is kept; the card of another family goes.
+  d.refresh, d.banish = 3, 3
+  offer({ { dual, 0 }, { other, 0 } })
+  eq(choice(), "banish 2", "the card of another family banished")
+  -- Never in the starter draft.
+  local n = d.n
+  d.n = 0
+  eq(choice(), "nil nil", "nothing in the starter draft")
+  d.n = n
+  -- No Banish left: a draft with a good offer is kept, one without refreshed.
+  d.banish = 0
+  offer({ { kit, 2 }, { other, 0 } })
+  eq(choice(), "nil nil", "a kit card's Rank card is good")
+  offer({ { mine, 0 }, { other, 0 } })
+  eq(choice(), "nil nil", "a card of F is good")
+  offer({ { other, 0 }, { dual, 0 } })
+  eq(choice(), "nil nil", "a card of F as its second family is good")
+  offer({ { other, 2 }, { other, 0 } })
+  eq(choice(), "refresh nil", "nothing good: refresh")
+  d.refresh = 0
+  eq(choice(), "nil nil", "nothing left to spend")
+
+  -- A picker of no family steers to the family of the most owned cards,
+  -- the lowest on a tie.
+  for c = 1, spec.cardN do
+    if spec.cards[c].kit == 0 and spec.cards[c].hidden == 0 then w.card.picks[c] = 0 end
+  end
+  d.banish = 3
+  eq(choice("greedy"), "nil nil", "no owned card, no family")
+  local x, y
+  local lo, hi
+  for f = 1, 3 do
+    for g = f + 1, 3 do
+      if not lo then
+        -- An offer of each family, neither of the other as its second family.
+        local cx, cy
+        for c = 1, spec.cardN do
+          local card = spec.cards[c]
+          if card.kit == 0 and card.hidden == 0 and card.family2 ~= f and card.family2 ~= g then
+            if card.family == f and not cx then cx = c end
+            if card.family == g and not cy then cy = c end
+          end
+        end
+        if cx and cy then lo, hi, x, y = f, g, cx, cy end
+      end
+    end
+  end
+  check(lo, "two families with an offer each")
+  w.card.picks[x], w.card.picks[y] = 1, 1
+  offer({ { x, 0 }, { y, 0 } })
+  eq(choice("greedy"), "banish 2", "a tie steers to the lower family")
+  local second
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if not second and c ~= y and card.kit == 0 and card.hidden == 0 and card.family == hi then second = c end
+  end
+  check(second, "a second card of the higher family")
+  w.card.picks[second] = 1
+  eq(choice("greedy"), "banish 1", "the family of the most owned cards")
 end)

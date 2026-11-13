@@ -1693,8 +1693,9 @@ draft while uses are left.
   draft's first offer follows the rare rule.
 - `banish i` takes offer i's card out of the run's drafts for the rest
   of the run, then deals a whole new draft without spending a Refresh:
-  never the banished card's icon (a card sharing it waits for a later
-  draft), and none of the icons shown just before while at least
+  never the banished card's icon (a card sharing it, a Rank card
+  included, is left out of that new draft only), and none of the icons
+  shown just before while at least
   `offers` other icons are left; with fewer, the other shown cards may
   be dealt again and the draft may be shorter, down to Skip alone. It is
   taken while a Banish is left and offer i is shown (1 to the offer
@@ -1710,9 +1711,13 @@ draft while uses are left.
   taking the offer of the new draft at its index, and an input the draft
   no longer allows when it applies (a second refresh with one use left)
   does nothing.
+- One tick logs at most 32 inputs, the queue's size. In a wave draft the
+  32nd place takes only Skip, which always applies, so a draft that has
+  logged 31 inputs can still close, and nothing is taken after the 32nd.
 - Replay: from the header, before each step, queue every logged input
   whose tick is the world's tick, in log order; every entry is taken
-  again. The refreshes, banishes and pick of one draft share one tick.
+  again, and the queue holds them all. The refreshes, banishes and pick
+  of one draft share one tick.
 - Resume: a world restored from a snapshot resumes its own log at entry
   `inputLog.n + 1`, never at the first entry of its tick, which would
   queue again a refresh or a banish already applied.
@@ -1855,9 +1860,10 @@ below); a run only reads which nodes it owns.
   an ultimate, unlock the tower's placeable (`placeable`), and add
   abilities, modifiers and triggers like a Talent card, to the tower or to
   the ward it names (`onWard`).
-- A Keep node has an id, up to 10 ranks and a cost per rank, and either
-  adds modifiers, once per rank, or gives draft uses per run per rank
-  (`refresh`, `banish`). It adds no abilities or triggers.
+- A Keep node has an id, up to 10 ranks and a cost per rank. Each rank
+  adds its modifiers and gives its draft uses per run (`refresh`,
+  `banish`); a node may carry either or both. It adds no abilities or
+  triggers.
 - Each node compiles to a hidden Talent card that the run owns from its
   start (a tree node once, a Keep node once per rank) and the draft never
   offers, so its modifiers, triggers and ward abilities work as any
@@ -2368,7 +2374,7 @@ always Nearest.
 | `ultimate` | ability id | 0 | the ultimate a tree node carries |
 | `placeable` | 0 or 1 | 0 | a tree node unlocks the tower's placeable |
 | `abilities`, `mods`, `triggers`, `onWard`, `onPets` | as a Talent card's | none | what a tree node adds |
-| `ranks` | 1 to 10 | required | a Keep node's ranks; it adds `mods` only |
+| `ranks` | 1 to 10 | required | a Keep node's ranks; it adds `mods`, `refresh` and `banish` only |
 | `refresh` | uses, 0 to 10 | 0 | a Keep node's Refreshes per run per rank |
 | `banish` | uses, 0 to 10 | 0 | a Keep node's Banishes per run per rank |
 

@@ -429,7 +429,8 @@ modified addon can send any score.
   determine a run. Pause/resume needs this anyway.
   - A replay starts from the header and, before each step, queues every
     logged input of the world's tick in log order; every entry is taken
-    again. The inputs of one draft share its tick.
+    again. The inputs of one draft share its tick, at most 32 of them
+    (the queue's size), the 32nd only a Skip.
   - A run resumed from a save continues its own log after its last entry,
     never from the first entry of its tick.
   - The Refresh and Banish uses come from the header's Keep ranks, so a

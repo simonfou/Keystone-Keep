@@ -179,14 +179,31 @@ local function checkArg(v)
   return Int.isInt(v) and v > -INPUT_LIMIT and v < INPUT_LIMIT
 end
 
+-- The inputs logged with the world's tick, counted back from the end of
+-- the log, up to World.QUEUE_MAX.
+local function loggedNow(world)
+  local log, tick, max = world.inputLog, world.tick, World.QUEUE_MAX
+  local n, m = 0, log.n
+  while m > 0 and n < max and log.tick[m] == tick do
+    n = n + 1
+    m = m - 1
+  end
+  return n
+end
+
 -- Queues an input for the start of the next tick and logs it with that tick.
--- Returns false when the run is over, the queue is full, or the input does
--- not fit the draft: while a draft is open only a pick, a refresh or a
--- banish is taken, each only when the draft as it stands allows it
--- (Draft.canPick, Draft.canRefresh, Draft.canBanish), and none of them
--- otherwise. No check reads the queue: the inputs already queued for the
--- draft only lower what it allows when they apply, so a replay that
--- queues every input of a tick before its step accepts each of them again.
+-- Returns false when the run is over, the input does not fit the draft,
+-- or the log already holds World.QUEUE_MAX inputs of this tick: while a
+-- draft is open only a pick, a refresh or a banish is taken, each only
+-- when the draft as it stands allows it (Draft.canPick, Draft.canRefresh,
+-- Draft.canBanish), and none of them otherwise; in a wave draft the last
+-- of a tick's QUEUE_MAX places takes only Skip, which always applies, so
+-- a draft never runs out of inputs that close it. No check reads the
+-- queue: the inputs already queued for the draft only lower what it
+-- allows when they apply, and a replay that queues every input of a tick
+-- before its step logs them as they were, so it accepts each of them
+-- again and its queue holds them all. (The queue holds only inputs logged
+-- with the world's tick, so its own bound never decides.)
 function Sim.queueInput(world, kind, a, b)
   local code = Step.INPUT_CODE[kind]
   if not code then error("unknown input kind", 2) end
@@ -199,6 +216,12 @@ function Sim.queueInput(world, kind, a, b)
   elseif kind == "banish" then
     if b ~= nil or not Draft.canBanish(world, a) then return false end
   elseif world.draft.open == 1 then
+    return false
+  end
+  local logged = loggedNow(world)
+  if logged >= World.QUEUE_MAX then return false end
+  if logged == World.QUEUE_MAX - 1 and world.draft.open == 1 and world.draft.n > 0
+    and not (kind == "pick" and a == 0) then
     return false
   end
   local q = world.queue
