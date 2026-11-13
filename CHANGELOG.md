@@ -377,6 +377,9 @@ inside the addon.
   talent's proc keeps its card's name.
 - Rage shows as a red bar under the tower. A crit's spark is rose red
   and larger than a hit's.
+- A melee ability sends no bolt from the tower to its target; its hit
+  shows on the target. Ranged abilities, chain arcs and enemies' bolts
+  keep theirs.
 - Slip'kik's Savvy takes a marksman's icon (132177) in place of a
   healing spell's.
 - The pre-commit hook runs the suite at the lowest CPU priority.

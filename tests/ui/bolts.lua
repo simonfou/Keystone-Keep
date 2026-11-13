@@ -176,6 +176,111 @@ test("bolts: an enemy's shot, which carries no ability, draws in its own colour"
   check(rgb(enemy) ~= rgb(arc), "an enemy's bolt unlike an arc")
 end)
 
+-- A namespace for Bolts with a run under way: the tower's abilities 5
+-- (ranged) and 6 (melee).
+local function withRun(bns)
+  local world = { spec = { abilityIndex = { [5] = 1, [6] = 2 },
+    abilities = { { tags = 0 }, { tags = Sim.Defs.TAG_MELEE + 8 } } } }
+  bns.Sim = Sim
+  bns.Driver = { getWorld = function() return world end }
+  return world
+end
+
+test("bolts: a melee ability sends no bolt, for its shot or its arc; a ranged one still does", function()
+  local c = T.client()
+  local bns = {}
+  withRun(bns)
+  c.load("UI/Bolts.lua", bns)
+  local canvas = c.env.CreateFrame("Frame", nil, c.UIParent)
+  canvas:SetSize(SIDE, SIDE)
+  canvas:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  local Bolts = bns.Bolts
+  Bolts.create(canvas, canvas)
+  Bolts.onEvent("shot", 1, 7, 0, 0, 6)
+  Bolts.onEvent("hit", 1, 7, 512, 0, 6)
+  eq(Bolts.live(), 0, "a melee strike")
+  Bolts.onEvent("arc", 7, 8, 512, 0, 6)
+  Bolts.onEvent("hit", 1, 8, 768, 0, 6)
+  eq(Bolts.live(), 0, "a melee ability's arc")
+  -- A ranged shot whose hit has not come, then a melee strike on the same
+  -- target: the strike's hit takes no bolt from the earlier note.
+  Bolts.onEvent("shot", 1, 9, 0, 0, 5)
+  Bolts.onEvent("shot", 1, 9, 0, 0, 6)
+  Bolts.onEvent("hit", 1, 9, 512, 0, 6)
+  eq(Bolts.live(), 0, "no bolt from a note the strike replaced")
+  Bolts.onEvent("shot", 1, 7, 0, 0, 5)
+  Bolts.onEvent("hit", 1, 7, 512, 0, 6)
+  eq(Bolts.live(), 1, "a ranged shot")
+  Bolts.onEvent("arc", 7, 8, 512, 0, 5)
+  Bolts.onEvent("hit", 1, 8, 768, 0, 6)
+  eq(Bolts.live(), 2, "a ranged ability's arc")
+  Bolts.onEvent("shot", 30, 1, 1024, 1024, 0)
+  Bolts.onEvent("hit", 30, 1, 0, 0, 4)
+  eq(Bolts.live(), 3, "an enemy's shot")
+  -- An ability the run does not know is no melee one.
+  Bolts.onEvent("shot", 1, 10, 0, 0, 99)
+  Bolts.onEvent("hit", 1, 10, 512, 0, 6)
+  eq(Bolts.live(), 4, "an unknown ability")
+end)
+
+-- Plays class with card owned on the board for ticks, and returns how
+-- many of the tower's targeted shots were melee and ranged, and how many
+-- bolts each kind sent.
+local function boltsOf(class, card, ticks)
+  local c = T.client()
+  local bns = { Content = T.ns.Content, Sim = Sim }
+  c.load("UI/Board.lua", bns)
+  c.load("UI/Bolts.lua", bns)
+  local Board, Bolts = bns.Board, bns.Bolts
+  Board.create(c.UIParent):SetSize(SIDE, SIDE)
+  Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  local w = Sim.newRun({ seed = 11, keystone = 1, class = class })
+  bns.Driver = { getWorld = function() return w end }
+  T.own(w, card)
+  local out = { melee = 0, ranged = 0, meleeBolts = 0, rangedBolts = 0 }
+  local now = 1
+  -- The kind of the tower's last shot at each target since the last hit.
+  local last = {}
+  for _ = 1, ticks do
+    if w.status ~= "running" then break end
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    Sim.step(w)
+    local towerId = w.ent.id[w.towerSlot]
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      local before = Bolts.live()
+      if kind == "shot" and a == towerId and b and b > 0 and v and v > 0 then
+        local spec = w.spec.abilities[w.spec.abilityIndex[v]]
+        local k = Sim.Int.hasBit(spec.tags, Sim.Defs.TAG_MELEE) and "melee" or "ranged"
+        out[k] = out[k] + 1
+        last[b] = k
+      elseif kind == "shot" or kind == "arc" then
+        if b then last[b] = nil end
+      end
+      Board.onEvent(kind, a, b, x, y, v)
+      if kind == "hit" and b and Bolts.live() > before and last[b] then
+        out[last[b] .. "Bolts"] = out[last[b] .. "Bolts"] + 1
+      end
+      if kind == "hit" and b then last[b] = nil end
+    end)
+    now = now + 0.2
+    Board.setTime(now)
+    Board.render(w, 1)
+  end
+  return out
+end
+
+test("bolts: on the board, a Feral Druid's strikes send no bolt and a Moonkin's casts send theirs", function()
+  local feral = boltsOf("DRUID", 768, 3000)
+  check(feral.melee > 10, "the Feral tower struck: " .. feral.melee)
+  eq(feral.meleeBolts, 0, "no bolt from a melee strike")
+  -- Feral Charge reaches a caster far from the tower: no melee ability.
+  check(feral.ranged > 0, "Feral Charge fired")
+  eq(feral.rangedBolts, feral.ranged, "a bolt for each Feral Charge")
+  local moonkin = boltsOf("DRUID", 24858, 3000)
+  check(moonkin.ranged > 20, "the Moonkin tower cast: " .. moonkin.ranged)
+  eq(moonkin.rangedBolts, moonkin.ranged, "a bolt for each cast that hit")
+end)
+
 test("bolts: in a run, enemies' shots carry no ability and the tower's carry one", function()
   local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARLOCK" })
   local towerShots, enemyShots = 0, 0

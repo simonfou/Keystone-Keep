@@ -10,6 +10,10 @@ local addonName, ns = ...
 -- An enemy's shot carries no ability (v is 0). Its tracer takes a colour
 -- of its own, so a bolt flying at the tower does not read as one of the
 -- tower's.
+--
+-- A melee ability sends no tracer, neither for its shot nor for an arc:
+-- nothing flies from a strike made at arm's length, and its hit shows on
+-- the target.
 
 local Bolts = {}
 ns.Bolts = Bolts
@@ -59,6 +63,15 @@ local function note(id, x, y, col)
 	pendX[id], pendY[id], pendCol[id] = x, y, col
 end
 
+-- Whether ability id of the run under way is a melee one.
+local function melee(id)
+	local Driver, Sim = ns.Driver, ns.Sim
+	local world = Driver and Sim and Driver.getWorld()
+	local spec = world and world.spec
+	local index = spec and spec.abilityIndex and spec.abilityIndex[id]
+	return index ~= nil and Sim.Int.hasBit(spec.abilities[index].tags, Sim.Defs.TAG_MELEE)
+end
+
 local function spawn(x0, y0, x1, y1, col)
 	local i = nextSlot
 	local t = tex[i]
@@ -96,7 +109,8 @@ end
 
 -- shot: a is the source id, b the target id (0: none), x and y the
 -- source's position, v the ability id (0: an enemy's attack). arc: a and
--- b are the ids it jumps from and to, x and y the position it jumps from.
+-- b are the ids it jumps from and to, x and y the position it jumps from,
+-- v the ability id.
 -- hit: b is the target id, x and y its position.
 function Bolts.onEvent(kind, a, b, x, y, v)
 	if kind == "hit" then
@@ -114,8 +128,14 @@ function Bolts.onEvent(kind, a, b, x, y, v)
 			elseif v == 0 then
 				col = ENEMY
 			end
+			if col and v and v > 0 and melee(v) then
+				col = false
+			end
 			if col then
 				note(b, x, y, col)
+			elseif pendX[b] then
+				-- No tracer: a note left on this target is not this hit's.
+				pendX[b], pendY[b], pendCol[b] = false, false, false
 			end
 		end
 	end

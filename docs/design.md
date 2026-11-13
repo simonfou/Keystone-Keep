@@ -134,7 +134,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   tower.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
   targeting rule (by default, the enemy closest to the tower). Hits are
-  instant; the presentation draws the bolt in flight. Damage reduction is
+  instant; the presentation draws a ranged ability's bolt in flight, and
+  none for a melee one. Damage reduction is
   shown as Armor. The run is lost when the tower's health reaches 0.
 
 Enemies ([enemies.md](enemies.md)):
