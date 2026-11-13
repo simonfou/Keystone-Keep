@@ -380,3 +380,565 @@ test("draft: a whole Feral run on the mock client shows no Wrath: offers, toolti
   check(claws > 0, "Claw shows")
   eq(table.concat(wrath, " | "), "", "texts that name Wrath")
 end, nil, 1)
+
+---------------------------------------------------------------------------
+-- Refresh and Banish beside Skip: shown in a wave draft while the run or
+-- the profile has uses of their kind, Banish arming the offers first, and
+-- every click waiting for the last input and BUSY seconds.
+
+local E = 1e-6
+local BUSY = 0.4
+local SHUT, USABLE, ARMED = "0.22,0.22,0.22", "1.00,0.82,0.00", "0.85,0.05,0.05"
+local RED, GOLD = "1.00,0.40,0.40", "1.00,0.82,0.00"
+
+local function colour(col) return ("%.2f,%.2f,%.2f"):format(col[1], col[2], col[3]) end
+
+-- What Panels last handed the tooltip: owner, title and its lines, each
+-- as { text, colour }.
+local function recordTips(ans)
+  local tip, real = {}, ans.Api.showTooltip
+  ans.Api.showTooltip = function(owner, title, lines)
+    tip.owner, tip.title, tip.lines = owner, title, {}
+    for i, l in ipairs(lines) do tip.lines[i] = { text = l.text, color = colour({ l.r, l.g, l.b }) } end
+    return real(owner, title, lines)
+  end
+  return tip
+end
+
+local function lastLine(tip) return tip.lines[#tip.lines] end
+
+-- A run of class (the Mage by default) at keystone +2 with Refresh rank r
+-- and Banish rank b bought, its starter draft open. The points granted pay
+-- for the ranks, so no repair trims them.
+local function usesRun(r, b, class, opts)
+  local c = T.client(opts)
+  local ans = c.start()
+  c.slash("/kk")
+  c.slash("/kk class " .. (class or "mage"))
+  local Main, P = ans.Main, ans.Sim.Progress
+  local profile, key = Main.profile(), Main.class()
+  P.grant(profile, key, 20)
+  P.unlock(profile, key, 2)
+  Main.setLevel(2)
+  profile.keep.ranks[3], profile.keep.ranks[4] = r, b
+  c.seedRandom(3)
+  c.click(ans.Panels.frames.setup.start)
+  local w = ans.Driver.getWorld()
+  eq(w.header.keystone, 2, "a +2 run")
+  eq(ans.Panels.current(), "draft", "the starter draft")
+  return c, ans, w
+end
+
+-- Takes the starter's first offer and plays on to the first wave draft.
+local function toWaveDraft(c, ans, w)
+  local p = ans.Panels.frames.draft
+  c.click(p.offers[1])
+  local frames = 0
+  repeat
+    c.frame(0.15)
+    frames = frames + 1
+  until (w.draft.open == 1 and w.draft.n > 0) or w.status ~= "running" or frames > 20000
+  check(w.draft.open == 1 and w.draft.n > 0, "a wave draft opens")
+  eq(ans.Panels.current(), "draft", "on the draft panel")
+  return p
+end
+
+-- How a use button shows: hidden, grey, use or armed, each checked
+-- against its border.
+local function look(b)
+  if not b:IsShown() then return "hidden" end
+  local border = colour(b.border.color)
+  if b.icon.desaturated then
+    eq(border, SHUT, "a greyed button's border")
+    return "grey"
+  end
+  if border == ARMED then return "armed" end
+  eq(border, USABLE, "a usable button's border")
+  return "use"
+end
+
+local function looks(p) return look(p.refresh) .. " " .. look(p.banish) end
+local function corners(p) return p.refresh.corner:GetText() .. " " .. p.banish.corner:GetText() end
+
+-- The log's entries of kind.
+local function logged(w, kind)
+  local n = 0
+  for i = 1, w.inputLog.n do
+    if w.inputLog.kind[i] == kind then n = n + 1 end
+  end
+  return n
+end
+
+-- The icons the open draft offers, as a set.
+local function shownIcons(w)
+  local d, out = w.draft, {}
+  for i = 1, d.offerN do out[w.spec.cards[d.card[i]].icon] = true end
+  return out
+end
+
+-- Waits out the click lock.
+local function settle(c)
+  for _ = 1, 3 do c.frame(0.15) end
+end
+
+test("draft uses: hidden in the starter draft and with no rank owned, greyed when bought after the run began, the uses left in the corners", function()
+  local c, ans, w = usesRun(3, 2)
+  local L = ans.L
+  local p = ans.Panels.frames.draft
+  eq(looks(p), "hidden hidden", "the starter draft")
+  toWaveDraft(c, ans, w)
+  eq(w.draft.refresh .. " " .. w.draft.banish, "3 2", "the run's uses")
+  eq(looks(p), "use use", "a wave draft")
+  eq(corners(p), "3 2", "the uses left in the corners")
+  eq(p.refresh.icon:GetTexture(), 134493, "Refresh's node icon")
+  eq(p.banish.icon:GetTexture(), 136135, "Banish's node icon")
+  local tip = recordTips(ans)
+  c.hover(p.refresh)
+  eq(tip.title, L.KEEP_3, "Refresh's tooltip title")
+  eq(tip.lines[1].text, L.REFRESH_TIP, "what a Refresh does")
+  eq(lastLine(tip).text .. "|" .. lastLine(tip).color, L.USES_LEFT_FMT:format(3) .. "|" .. GOLD, "the uses left")
+  c.hover(p.banish)
+  eq(tip.title, L.KEEP_4, "Banish's tooltip title")
+  eq(tip.lines[1].text .. "|" .. tip.lines[2].text, L.BANISH_TIP .. "|" .. L.BANISH_HOW, "what a Banish does and how")
+  eq(lastLine(tip).text .. "|" .. lastLine(tip).color, L.USES_LEFT_FMT:format(2) .. "|" .. GOLD, "its uses left")
+
+  -- No rank owned: hidden in a wave draft too.
+  local c2, ans2, w2 = usesRun(0, 0)
+  local p2 = toWaveDraft(c2, ans2, w2)
+  eq(looks(p2), "hidden hidden", "no rank owned")
+  -- Bought during the run: greyed, no use in the corner, and why.
+  local tip2 = recordTips(ans2)
+  local profile = ans2.Main.profile()
+  profile.keep.ranks[3], profile.keep.ranks[4] = 1, 1
+  ans2.Panels.refresh()
+  eq(looks(p2), "grey grey", "owned, not in the run")
+  eq(corners(p2), "0 0", "no use")
+  for _, b in ipairs({ p2.refresh, p2.banish }) do
+    c2.hover(b)
+    eq(lastLine(tip2).text .. "|" .. lastLine(tip2).color, L.USES_IDLE .. "|" .. RED, "why it does nothing")
+    local n = w2.inputLog.n
+    c2.click(b)
+    eq(w2.inputLog.n, n, "a click on it does nothing")
+    eq(looks(p2), "grey grey", "nor arms")
+  end
+  profile.keep.ranks[4] = 0
+  ans2.Panels.refresh()
+  eq(looks(p2), "grey hidden", "Refresh alone owned")
+
+  -- One kind in the run: the other hidden.
+  for _, ranks in ipairs({ { 2, 0, "use hidden" }, { 0, 2, "hidden use" } }) do
+    local c3, ans3, w3 = usesRun(ranks[1], ranks[2])
+    local p3 = toWaveDraft(c3, ans3, w3)
+    local what = "Refresh " .. ranks[1] .. ", Banish " .. ranks[2]
+    eq(looks(p3), ranks[3], what)
+    local shown = p3.refresh:IsShown() and p3.refresh or p3.banish
+    eq(shown.corner:GetText(), "2", what .. ": its uses in the corner")
+  end
+end)
+
+test("draft uses: a Refresh deals new offers one frame later and spends one use, and clicks wait for the input and 0.4 s", function()
+  local c, ans, w = usesRun(3, 2)
+  local p = toWaveDraft(c, ans, w)
+  local d = w.draft
+  local before, k, n0 = shownIcons(w), d.n, w.inputLog.n
+  check(ans.Sim.Draft.canRefresh(w), "a Refresh can be taken")
+  c.click(p.refresh)
+  eq(logged(w, "refresh"), 1, "one refresh logged")
+  eq(w.queue.n, 1, "it waits for the next step")
+  -- While it waits, no click queues anything.
+  c.click(p.refresh)
+  c.click(p.offers[1])
+  c.click(p.skip)
+  c.click(p.banish)
+  eq(w.inputLog.n, n0 + 1, "nothing more logged while the input waits")
+  eq(look(p.banish), "use", "Banish not armed")
+  c.frame(0.1)
+  eq(w.queue.n, 0, "applied")
+  eq(d.open .. " " .. d.n, "1 " .. k, "the draft stays open")
+  eq(d.offerN, w.spec.offers, "a full draft")
+  for i = 1, d.offerN do
+    local icon = w.spec.cards[d.card[i]].icon
+    check(not before[icon], "offer " .. i .. ": an icon not shown before")
+    eq(p.offers[i].icon:GetTexture(), icon, "offer " .. i .. " shows the new card")
+  end
+  eq(d.refresh, 2, "a use spent")
+  eq(corners(p), "2 2", "Refresh's count drops, Banish's stays")
+  -- Until 0.4 s after the click, no click queues anything.
+  check(ans.Sim.Draft.canRefresh(w), "another Refresh can be taken")
+  c.click(p.refresh)
+  c.click(p.offers[1])
+  c.click(p.skip)
+  c.click(p.banish)
+  eq(w.inputLog.n, n0 + 1, "nothing logged within 0.4 s")
+  eq(look(p.banish), "use", "Banish not armed within 0.4 s")
+  eq(d.open, 1, "the draft still open")
+  c.frame(BUSY - 0.1 + 0.05)
+  c.click(p.refresh)
+  eq(logged(w, "refresh"), 2, "a click after 0.4 s takes")
+  -- A hitch longer than 0.4 s drops its frame, so the input still waits:
+  -- clicks still queue nothing.
+  c.frame(BUSY + 0.1)
+  eq(w.queue.n, 1, "still waiting after the hitch")
+  c.click(p.offers[1])
+  c.click(p.skip)
+  c.click(p.refresh)
+  eq(w.inputLog.n, n0 + 2, "nothing logged while it waits, the lock's time gone")
+  c.frame(0.1)
+  eq(w.queue.n .. " " .. d.refresh .. " " .. d.open, "0 1 1", "applied, the draft open")
+end)
+
+test("draft uses: Banish arms the offers; Banish, Cancel, Refresh, a right click and a hide each disarm with nothing spent", function()
+  local c, ans, w = usesRun(3, 2)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local tip = recordTips(ans)
+  local d = w.draft
+  local sub, skip, n0 = p.sub:GetText(), p.skip:GetText(), w.inputLog.n
+  local function arm(what)
+    c.click(p.banish)
+    eq(look(p.banish), "armed", what .. ": armed")
+  end
+  local function disarmed(what)
+    eq(looks(p), "use use", what .. ": disarmed")
+    eq(p.sub:GetText(), sub, what .. ": the sub line back")
+    eq(colour(p.sub.textColor), "1.00,1.00,1.00", what .. ": in white")
+    eq(p.skip:GetText(), skip, what .. ": Skip back")
+    for i = 1, d.offerN do check(colour(p.offers[i].border.color) ~= ARMED, what .. ": offer " .. i .. "'s own border") end
+    eq(w.inputLog.n, n0, what .. ": nothing logged")
+    eq(d.refresh .. " " .. d.banish .. " " .. d.open, "3 2 1", what .. ": nothing spent, the draft open")
+  end
+  arm("first")
+  eq(p.sub:GetText(), L.BANISH_PICK, "the sub line asks for a card")
+  eq(colour(p.sub.textColor), RED, "in red")
+  for i = 1, d.offerN do eq(colour(p.offers[i].border.color), ARMED, "offer " .. i .. ": the armed border") end
+  eq(p.skip:GetText(), L.CANCEL, "Skip reads Cancel")
+  eq(look(p.refresh), "grey", "Refresh greyed")
+  c.hover(p.banish)
+  eq(lastLine(tip).text, L.BANISH_CANCEL, "Banish's tooltip says how to stop")
+  c.hover(p.offers[1])
+  eq(lastLine(tip).text .. "|" .. lastLine(tip).color,
+    (d.rank[1] > 0 and L.BANISH_RANK or L.BANISH_OFFER) .. "|" .. RED, "the offer's tooltip says what a Banish does")
+  c.click(p.banish)
+  disarmed("Banish again")
+  c.hover(p.banish)
+  check(lastLine(tip).text ~= L.BANISH_CANCEL, "no stop line once disarmed")
+  c.hover(p.offers[1])
+  check(lastLine(tip).text ~= L.BANISH_OFFER and lastLine(tip).text ~= L.BANISH_RANK, "nor on the offer")
+  arm("Cancel")
+  c.click(p.skip)
+  disarmed("Cancel")
+  eq(logged(w, "pick"), 1, "no pick but the starter's")
+  arm("Refresh")
+  c.click(p.refresh)
+  disarmed("Refresh")
+  arm("a right click on an offer")
+  c.click(p.offers[2], "RightButton")
+  disarmed("a right click on an offer")
+  arm("a right click on Banish")
+  c.click(p.banish, "RightButton")
+  disarmed("a right click on Banish")
+  -- A hide: the pause menu, then Resume.
+  arm("a hide")
+  p.offers[1].scripts.OnEnter(p.offers[1])
+  check(c.tooltip:IsShown(), "a tooltip on an offer")
+  c.click(c.button(L.PAUSE))
+  check(not p:IsShown(), "the panel hidden by the pause menu")
+  check(not c.tooltip:IsShown(), "and its tooltip")
+  c.click(c.button(L.RESUME))
+  eq(ans.Panels.current(), "draft", "the draft again")
+  disarmed("a hide")
+  -- A redraw that finds fewer Banishes left.
+  arm("fewer Banishes")
+  d.banish = 1
+  ans.Panels.refresh()
+  eq(look(p.banish), "use", "fewer Banishes left: disarmed")
+  d.banish = 2
+  ans.Panels.refresh()
+  disarmed("fewer Banishes")
+  -- Armed over a Rank card: its own line.
+  local spell = find(w.spec, function(card) return card.kind == D.CARD_SPELL and card.maxRank > 1 end)
+  offer(ans, w, { { spell, 0 }, { spell, 2 }, { spell, 0 } })
+  arm("over a Rank card")
+  c.hover(p.offers[2])
+  eq(lastLine(tip).text, L.BANISH_RANK, "a Rank card: no more ranks")
+  c.hover(p.offers[1])
+  eq(lastLine(tip).text, L.BANISH_OFFER, "a card: never offered again")
+end)
+
+test("draft uses: a right click on an offer or on Banish that is not armed does nothing", function()
+  local c, ans, w = usesRun(3, 2)
+  local p = toWaveDraft(c, ans, w)
+  local n0, d = w.inputLog.n, w.draft
+  for i = 1, d.offerN do c.click(p.offers[i], "RightButton") end
+  c.click(p.banish, "RightButton")
+  eq(w.inputLog.n, n0, "nothing logged")
+  eq(w.queue.n, 0, "nothing queued")
+  eq(looks(p), "use use", "nothing armed")
+  settle(c)
+  eq(d.open, 1, "the draft open")
+  -- The client delivers no right click to a button that did not ask.
+  check(not pcall(c.click, p.skip, "RightButton"), "Skip takes no right click")
+  check(not pcall(c.click, p.refresh, "RightButton"), "nor Refresh")
+end)
+
+test("draft uses: banishing offer 2 deals a new draft, spends a Banish only, and the tooltip under the cursor shows the new card", function()
+  local c, ans, w = usesRun(3, 2)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local tip = recordTips(ans)
+  local d, spec = w.draft, w.spec
+  local before, k = shownIcons(w), d.n
+  local gone = d.card[2]
+  local goneIcon = spec.cards[gone].icon
+  -- The pointer rests on offer 2.
+  p.offers[2].scripts.OnEnter(p.offers[2])
+  eq(tip.owner, p.offers[2], "the tooltip on offer 2")
+  c.click(p.banish)
+  c.click(p.offers[2])
+  eq(logged(w, "banish"), 1, "one banish logged")
+  eq(w.inputLog.a[w.inputLog.n], 2, "of offer 2")
+  eq(look(p.banish), "use", "disarmed once it is queued")
+  c.frame(0.1)
+  eq(w.card.banned[gone], 1, "the card banned")
+  eq(d.open .. " " .. d.n, "1 " .. k, "the draft stays open")
+  eq(d.offerN, spec.offers, "a full new draft")
+  for i = 1, d.offerN do
+    local icon = spec.cards[d.card[i]].icon
+    check(icon ~= goneIcon, "offer " .. i .. ": not the banished icon")
+    check(not before[icon], "offer " .. i .. ": an icon not shown before")
+    eq(p.offers[i].icon:GetTexture(), icon, "offer " .. i .. " shows the new card")
+  end
+  eq(d.banish .. " " .. d.refresh, "1 3", "a Banish spent, no Refresh")
+  eq(corners(p), "3 1", "the corners")
+  -- The tooltip still under the pointer names the card now in place 2.
+  local key = ans.Labels.cardKey(spec, w.header.class, w.card.picks, d.card[2])
+  local title = rawget(L, key .. "_TIP") or L[key]
+  if d.rank[2] > 0 then title = title .. " " .. ROMAN[d.rank[2]] end
+  eq(tip.owner, p.offers[2], "the tooltip still on offer 2")
+  eq(tip.title, title, "naming the card now there")
+  check(c.tooltip:IsShown(), "shown")
+  -- A pick then works.
+  c.frame(BUSY)
+  local picked, picks = d.card[1], w.card.picks[d.card[1]]
+  c.click(p.offers[1])
+  c.frame(0.15)
+  eq(d.open, 0, "the pick closes the draft")
+  eq(w.card.picks[picked], picks + 1, "the card taken")
+end)
+
+test("draft uses: greyed when used up, when the draft is short for a Refresh, and with no offer to banish", function()
+  local c, ans, w = usesRun(1, 1)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local tip = recordTips(ans)
+  local d = w.draft
+  c.click(p.refresh)
+  settle(c)
+  c.click(p.banish)
+  c.click(p.offers[1])
+  settle(c)
+  eq(d.refresh .. " " .. d.banish, "0 0", "both used up")
+  eq(looks(p), "grey grey", "both greyed")
+  eq(corners(p), "0 0", "none left")
+  local n = w.inputLog.n
+  c.click(p.refresh)
+  c.click(p.banish)
+  eq(w.inputLog.n, n, "a click does nothing")
+  eq(looks(p), "grey grey", "nor arms")
+  eq(p.skip:GetText(), L.SKIP_FMT:format(w.spec.skipHealBp / 100), "Skip still skips")
+  for _, b in ipairs({ p.refresh, p.banish }) do
+    c.hover(b)
+    eq(lastLine(tip).text .. "|" .. lastLine(tip).color, L.USES_NONE .. "|" .. RED, "none left, in the tooltip")
+  end
+  -- Uses left, but a draft short of offers: Refresh greyed, Banish not.
+  local c2, ans2, w2 = usesRun(3, 3)
+  local p2 = toWaveDraft(c2, ans2, w2)
+  local tip2 = recordTips(ans2)
+  local d2 = w2.draft
+  -- The pointer on offer 3, which the shorter draft hides: its tooltip goes.
+  p2.offers[3].scripts.OnEnter(p2.offers[3])
+  check(c2.tooltip:IsShown(), "a tooltip on offer 3")
+  offer(ans2, w2, { { d2.card[1], d2.rank[1] }, { d2.card[2], d2.rank[2] } })
+  check(not c2.tooltip:IsShown(), "gone with offer 3")
+  eq(looks(p2), "grey use", "two offers")
+  c2.hover(p2.refresh)
+  eq(lastLine(tip2).text .. "|" .. lastLine(tip2).color, L.REFRESH_SHORT .. "|" .. RED, "too few for a Refresh")
+  local n2 = w2.inputLog.n
+  c2.click(p2.refresh)
+  eq(w2.inputLog.n, n2, "a click does nothing")
+  offer(ans2, w2, {})
+  eq(looks(p2), "grey grey", "no offer")
+  c2.hover(p2.banish)
+  eq(lastLine(tip2).text .. "|" .. lastLine(tip2).color, L.BANISH_NONE .. "|" .. RED, "nothing to banish")
+  c2.click(p2.banish)
+  eq(look(p2.banish), "grey", "a click does not arm")
+  check(p2.sub:GetText() ~= L.BANISH_PICK, "no armed line")
+end)
+
+-- Region r's rectangle on the screen as { left, right, bottom, top },
+-- grown by out on every side.
+local function box(c, r, out)
+  local l, b, w, h = c.rect(r)
+  out = out or 0
+  return { l - out, l + w + out, b - out, b + h + out }
+end
+
+local function overlap(a, b)
+  return a[1] < b[2] - E and b[1] < a[2] - E and a[3] < b[4] - E and b[3] < a[4] - E
+end
+
+local function inside(a, b)
+  return a[1] >= b[1] - E and a[2] <= b[2] + E and a[3] >= b[3] - E and a[4] <= b[4] + E
+end
+
+test("draft uses: the buttons and the armed line fit the panel at any size, and a reload brings back the offers, uses and banned card", function()
+  local c, ans, w = usesRun(3, 3)
+  local L = ans.L
+  local p = toWaveDraft(c, ans, w)
+  local d, spec = w.draft, w.spec
+  local spell = find(spec, function(card) return card.kind == D.CARD_SPELL and card.maxRank > 1 end)
+  local list = { { d.card[1], d.rank[1] }, { d.card[2], d.rank[2] }, { d.card[3], d.rank[3] } }
+  -- Four offers put the buttons lowest.
+  offer(ans, w, { list[1], list[2], list[3], { spell, 0 } })
+  for _, size in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
+    ans.Panels.layout(size[1], size[2])
+    local what = size[1] .. ": "
+    local s = p:GetEffectiveScale()
+    local panel = box(c, p)
+    local mid = (panel[1] + panel[2]) / 2
+    local skip = box(c, p.skip)
+    for _, name in ipairs({ "refresh", "banish" }) do
+      local b = p[name]
+      check(b:IsVisible(), what .. name .. " shown")
+      local r = box(c, b, 2 * s)
+      check(inside(r, panel), what .. name .. " inside the panel")
+      check(not overlap(r, skip), what .. name .. " clear of Skip")
+      for i = 1, 4 do
+        check(not overlap(r, box(c, p.offers[i], 2 * s)), what .. name .. " clear of offer " .. i .. "'s border")
+      end
+      local cb = box(c, b)
+      eq(("%.0f"):format(((cb[1] + cb[2]) / 2 - mid) / s), name == "refresh" and "-114" or "114", what .. name .. "'s x")
+    end
+    -- The armed line: one line, its text inside the panel.
+    c.click(p.banish)
+    eq(p.sub:GetText(), L.BANISH_PICK, what .. "armed")
+    local sl, sb, _, sh = c.rect(p.sub)
+    local width = #p.sub:GetText() * 5 * s
+    check(not p.sub.w and #p.sub.points == 1 and p.sub.points[1].point == "TOP", what .. "a centred line as wide as its text")
+    check(sl - width / 2 >= panel[1] - E and sl + width / 2 <= panel[2] + E, what .. "the armed line inside the panel's sides")
+    check(sb + sh <= panel[4] + E and sb + sh - 10 * s >= box(c, p.offers[1], 2 * s)[4] - E,
+      what .. "between the title and the offers")
+    c.click(p.banish)
+  end
+  offer(ans, w, list)
+  -- A Refresh and a Banish, then a reload in the draft.
+  c.click(p.refresh)
+  settle(c)
+  c.click(p.banish)
+  c.click(p.offers[1])
+  settle(c)
+  eq(d.refresh .. " " .. d.banish, "2 2", "one of each spent")
+  local function state(world)
+    local offers, banned = {}, {}
+    for i = 1, world.draft.offerN do offers[i] = world.draft.card[i] .. ":" .. world.draft.rank[i] end
+    for i = 1, spec.cardN do
+      if world.card.banned[i] == 1 then banned[#banned + 1] = i end
+    end
+    return table.concat(offers, " "), table.concat(banned, " ")
+  end
+  local offers, banned = state(w)
+  check(banned ~= "" and not banned:find(" "), "one card banned: " .. banned)
+  local hash = ans.Sim.hash(w)
+  c.fire("PLAYER_LOGOUT")
+  local c2 = T.client({ saved = T.deepCopy(c.env.KeystoneKeepDB) })
+  local ans2 = c2.start()
+  c2.slash("/kk")
+  local w2 = ans2.Driver.getWorld()
+  check(w2 and w2 ~= w, "the run restored")
+  eq(ans2.Sim.hash(w2), hash, "as it was saved")
+  c2.click(c2.button(L.RESUME))
+  eq(ans2.Panels.current(), "draft", "the draft again")
+  local p2 = ans2.Panels.frames.draft
+  local offers2, banned2 = state(w2)
+  eq(offers2, offers, "the same offers")
+  eq(banned2, banned, "the same banned card")
+  eq(corners(p2), "2 2", "the same uses left")
+  eq(looks(p2), "use use", "both usable")
+  for i = 1, w2.draft.offerN do
+    eq(p2.offers[i].icon:GetTexture(), spec.cards[w2.draft.card[i]].icon, "offer " .. i .. " shown")
+  end
+end, nil, 1)
+
+test("mock client: a click with a mouse button the button did not register raises", function()
+  local c = T.client()
+  local b = c.env.CreateFrame("Button", nil, c.UIParent)
+  local got = {}
+  b:SetScript("OnClick", function(_, mouse) got[#got + 1] = mouse end)
+  c.click(b)
+  check(not pcall(c.click, b, "RightButton"), "a new button takes no right click")
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  c.click(b, "RightButton")
+  b:RegisterForClicks("AnyUp")
+  c.click(b, "RightButton")
+  b:RegisterForClicks("RightButtonUp")
+  check(not pcall(c.click, b), "nor a left click once only the right is registered")
+  eq(table.concat(got, " "), "LeftButton RightButton RightButton", "the clicks delivered")
+end)
+
+-- A whole run of class on the mock client that spends its uses through
+-- the buttons, at most one Banish a draft (on the last offer), picking
+-- with family1; its log, replayed from the header as a verifier replays
+-- it, reaches the same state.
+for _, class in ipairs(ns.Content.classes) do
+  test("draft uses: a whole " .. class .. " session spends every use by its buttons, and its log replays from the header", function()
+    local t0 = os.clock()
+    local c, ans, w = usesRun(3, 3, class:lower())
+    local p = ans.Panels.frames.draft
+    local pick = T.Balance.makePicker("family1")
+    local state = { r = 1 + w.header.seed % 2147483646 }
+    local frames, spentIn = 0, -1
+    while w.status == "running" and frames < 200000 do
+      local d = w.draft
+      if d.open == 1 and w.queue.n == 0 then
+        eq(ans.Panels.current(), "draft", "the draft shows at tick " .. w.tick)
+        if spentIn ~= d.n and look(p.banish) == "use" then
+          c.click(p.banish)
+          c.click(p.offers[d.offerN])
+          spentIn = d.n
+          settle(c)
+        elseif look(p.refresh) == "use" then
+          c.click(p.refresh)
+          settle(c)
+        else
+          local i = pick(w, state)
+          c.click(i > 0 and p.offers[i] or p.skip)
+        end
+      end
+      c.frame(0.15)
+      frames = frames + 1
+    end
+    check(w.status == "won" or w.status == "lost", class .. ": the run ended: " .. w.status)
+    eq(logged(w, "refresh") .. " " .. logged(w, "banish"), "3 3", class .. ": every use logged")
+    eq(w.draft.refresh .. " " .. w.draft.banish, "0 0", class .. ": every use spent")
+    local Sim2, h = ans.Sim, w.header
+    local r = Sim2.newRun({ seed = h.seed, keystone = h.keystone, class = h.class, nodes = h.nodes, keep = h.keep,
+      ult = h.ult })
+    local log = T.logInputs(w)
+    local cursor, refused = 1, 0
+    while r.status == "running" and r.tick < T.Balance.LIMIT do
+      while cursor <= #log and log[cursor][1] <= r.tick do
+        local e = log[cursor]
+        if e[1] ~= r.tick or not Sim2.queueInput(r, e[2], e[3], e[4]) then refused = refused + 1 end
+        cursor = cursor + 1
+      end
+      if r.draft.open == 1 and r.queue.n == 0 then break end
+      Sim2.step(r)
+      Sim2.drainEvents(r, function() end)
+    end
+    eq(refused, 0, class .. ": log entries refused on replay")
+    eq(r.status .. " " .. r.tick, w.status .. " " .. w.tick, class .. ": the replay's end")
+    eq(Sim2.hash(r), Sim2.hash(w), class .. ": the replay's hash")
+    print(("     %s session: %s at wave %d, tick %d, %d frames, %d inputs logged, %.2f s"):format(class, w.status,
+      w.wave, w.tick, frames, w.inputLog.n, os.clock() - t0))
+  end, class, 1.5)
+end

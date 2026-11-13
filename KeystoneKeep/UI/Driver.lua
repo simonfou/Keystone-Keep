@@ -26,9 +26,9 @@ local skipRender = false
 local goodTick = -1
 local hudTimer = 0
 local faultMessage, faultStack
--- What the window last showed: a change of wave, draft or status refreshes
--- it and claims the run's milestones.
-local seenWave, seenDraft, seenStatus
+-- What the window last showed: a change of wave, draft open, Refreshes or
+-- Banishes left, or status refreshes it and claims the run's milestones.
+local seenWave, seenDraft, seenRefresh, seenBanish, seenStatus
 
 Driver.lastCostMs = 0
 
@@ -79,12 +79,15 @@ end
 local function ignoreEvent() end
 
 local function remember(w)
-	seenWave, seenDraft, seenStatus = w.wave, w.draft.open, w.status
+	local d = w.draft
+	seenWave, seenDraft, seenRefresh, seenBanish, seenStatus = w.wave, d.open, d.refresh, d.banish, w.status
 end
 
 -- Refreshes the window and claims milestones when the run moved on.
 local function progressed()
-	if world.wave == seenWave and world.draft.open == seenDraft and world.status == seenStatus then
+	local d = world.draft
+	if world.wave == seenWave and d.open == seenDraft and d.refresh == seenRefresh and d.banish == seenBanish
+		and world.status == seenStatus then
 		return
 	end
 	remember(world)

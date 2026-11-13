@@ -326,6 +326,9 @@ inside the addon.
   in format 14 are not resumed.
 - `tools/balance.lua` takes `spend` (1: the runs spend their Refresh and
   Banish uses) and `first` (the first seed index).
+- Refresh and Banish buttons beside Skip in a wave draft, with the uses
+  left in the corner. Banish arms first: the next card clicked is banished
+  and a new draft is dealt; Banish, Cancel or a right click stops it.
 
 ### Changed
 

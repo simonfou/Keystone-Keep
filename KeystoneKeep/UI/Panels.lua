@@ -3,7 +3,7 @@ local addonName, ns = ...
 -- The overlay's panels: run setup, talents (the class tree and The Keep)
 -- and the draft. Each is a fixed-size frame scaled down to fit the arena;
 -- the window shows one at a time. Progress changes go through
--- Sim.Progress, picks through a queued input.
+-- Sim.Progress, picks, Refreshes and Banishes through queued inputs.
 --
 -- A card in a list (a draft offer) shows each of its texts on one line of
 -- a fixed width, which the client cuts short where the text is longer;
@@ -54,6 +54,15 @@ local BORDER_SPELL = { 1, 0.82, 0 }
 local BORDER_RANK = { 1, 0.45, 0.1 }
 local BORDER_TALENT = { 0.3, 0.6, 1 }
 local BORDER_STAT = { 0.35, 0.8, 0.35 }
+-- An offer's frame, and Banish's, while Banish waits for a card.
+local BORDER_BANISH = { 0.85, 0.05, 0.05 }
+-- Refresh and Banish: icons of USE_ICON units, USE_GAP out from Skip's
+-- sides. After either is queued, clicks on the draft queue nothing for
+-- BUSY_SECONDS, so the second click of a double click never takes a card
+-- of the draft it dealt.
+local USE_ICON = 26
+local USE_GAP = 16
+local BUSY_SECONDS = 0.4
 local GOOD = { 0.2, 1, 0.2 }
 local BAD = { 1, 0.4, 0.4 }
 local GOLD = { 1, 0.82, 0 }
@@ -606,14 +615,186 @@ function Panels.clickKeep(i)
 end
 
 ---------------------------------------------------------------------------
--- The draft
+-- The draft. Refresh and Banish sit either side of Skip in a wave draft.
+-- Refresh queues its input at once; Banish arms first, and the next offer
+-- clicked is banished. Banish, Cancel (Skip's label while armed), Refresh,
+-- a right click, the panel hiding or a redraw that finds the draft moved
+-- on disarms it. An input queueInput refuses changes nothing.
 
-local function onOfferClick(self)
-	Panels.pick(self.kkOffer)
+local refreshDraft
+-- The armed Banish: { world, draft number, Banishes left } when armed.
+local armed
+-- Until when clicks on the draft queue nothing, in Api.time seconds.
+local busyUntil = 0
+
+local function redraw()
+	refreshDraft(frames.draft)
+end
+
+-- Whether clicks on the draft queue nothing now: an input waits for the
+-- next step, or a Refresh or a Banish was queued under BUSY_SECONDS ago.
+local function busy(world)
+	return world.queue.n > 0 or ns.Api.time() < busyUntil
+end
+
+local function lockClicks()
+	busyUntil = ns.Api.time() + BUSY_SECONDS
+end
+
+-- The first Keep node of spec that gives uses of kind ("refresh" or
+-- "banish"), or nil.
+local function useNode(spec, kind)
+	for i = 1, spec.keepN do
+		if spec.keep[i][kind] > 0 then
+			return spec.keep[i]
+		end
+	end
+end
+
+-- Whether the profile owns a rank of a Keep node that gives uses of kind.
+local function ownsUses(spec, kind)
+	local profile = ns.Main.profile()
+	if not profile then
+		return false
+	end
+	for i = 1, spec.keepN do
+		if spec.keep[i][kind] > 0 and ns.Sim.Progress.keepRank(spec, profile, i) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- How the button of kind shows in world's draft, and why it is greyed:
+-- "hidden"; "grey" with the reason (none for Refresh while Banish is
+-- armed, where its click disarms); or "use".
+local function useState(world, kind)
+	local L, d, spec = ns.L, world.draft, world.spec
+	if d.open ~= 1 or d.n == 0 then
+		return "hidden"
+	end
+	local refresh, banish = ns.Sim.draftUses(spec, world.header)
+	local uses = refresh
+	if kind == "banish" then
+		uses = banish
+	end
+	if uses == 0 then
+		if ownsUses(spec, kind) then
+			return "grey", L.USES_IDLE
+		end
+		return "hidden"
+	end
+	if d[kind] <= 0 then
+		return "grey", L.USES_NONE
+	end
+	if kind == "refresh" then
+		if not ns.Sim.Draft.canRefresh(world) then
+			return "grey", L.REFRESH_SHORT
+		end
+		if armed then
+			return "grey"
+		end
+	elseif d.offerN == 0 then
+		return "grey", L.BANISH_NONE
+	end
+	return "use"
+end
+
+-- What a use does, then the uses left or why none can be spent, and how
+-- to stop an armed Banish.
+local function useTooltip(b)
+	local L = ns.L
+	local world = ns.Driver.getWorld()
+	if not world or not b.kkKey then
+		return
+	end
+	local lines = {}
+	if b.kkKind == "refresh" then
+		lines[1] = line(L.REFRESH_TIP, WHITE)
+	else
+		lines[1] = line(L.BANISH_TIP, WHITE)
+		lines[2] = line(L.BANISH_HOW, GREY)
+	end
+	if b.kkReason then
+		lines[#lines + 1] = line(b.kkReason, BAD)
+	else
+		lines[#lines + 1] = line(string.format(L.USES_LEFT_FMT, world.draft[b.kkKind]), GOLD)
+	end
+	if b.kkKind == "banish" and armed then
+		lines[#lines + 1] = line(L.BANISH_CANCEL, BAD)
+	end
+	showTooltip(b, L[b.kkKey], lines)
+end
+
+local function onRefreshClick()
+	local world = ns.Driver.getWorld()
+	if not world or busy(world) then
+		return
+	end
+	local state, reason = useState(world, "refresh")
+	if state == "grey" and reason == nil then
+		armed = nil
+	elseif state == "use" then
+		if ns.Sim.queueInput(world, "refresh") then
+			lockClicks()
+		end
+	else
+		return
+	end
+	redraw()
+end
+
+local function onBanishClick(_, mouse)
+	local world = ns.Driver.getWorld()
+	if not world or busy(world) then
+		return
+	end
+	if armed then
+		armed = nil
+	elseif mouse ~= "RightButton" and useState(world, "banish") == "use" then
+		local d = world.draft
+		armed = { world = world, draft = d.n, left = d.banish }
+	else
+		return
+	end
+	redraw()
+end
+
+-- A left click picks the offer, or banishes it while Banish is armed; a
+-- right click disarms and never picks.
+local function onOfferClick(self, mouse)
+	local world = ns.Driver.getWorld()
+	if not world or busy(world) then
+		return
+	end
+	if mouse == "RightButton" then
+		if armed then
+			armed = nil
+			redraw()
+		end
+	elseif armed then
+		if ns.Sim.queueInput(world, "banish", self.kkOffer) then
+			armed = nil
+			lockClicks()
+		end
+		redraw()
+	else
+		Panels.pick(self.kkOffer)
+	end
+end
+
+local function onSkipClick()
+	local world = ns.Driver.getWorld()
+	if not armed then
+		Panels.pick(0)
+	elseif world and not busy(world) then
+		armed = nil
+		redraw()
+	end
 end
 
 -- The card's full name where its name shortens it, then its face and note,
--- each in full.
+-- each in full, and what a Banish would do to it while Banish is armed.
 local function onOfferEnter(self)
 	if not self.kkTitle then
 		return
@@ -622,7 +803,49 @@ local function onOfferEnter(self)
 	if self.kkNote then
 		lines[2] = line(self.kkNote, GREY)
 	end
+	if armed then
+		if self.kkRank > 0 then
+			lines[#lines + 1] = line(ns.L.BANISH_RANK, BAD)
+		else
+			lines[#lines + 1] = line(ns.L.BANISH_OFFER, BAD)
+		end
+	end
 	showTooltip(self, self.kkTitle, lines)
+end
+
+local function useButton(p, kind, onClick)
+	local b = iconButton(p, USE_ICON)
+	b.kkKind = kind
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnEnter", useTooltip)
+	b:Hide()
+	return b
+end
+
+-- Shows the button of kind as useState says, with the uses left in its
+-- corner.
+local function showUse(b, world, kind)
+	local state, reason = useState(world, kind)
+	b.kkReason = reason
+	if state == "hidden" then
+		b.kkKey = nil
+		b:Hide()
+		return
+	end
+	local spec = world.spec
+	local k = useNode(spec, kind)
+	b.kkKey = "KEEP_" .. k.id
+	b.icon:SetTexture(spec.cards[k.card].icon)
+	b.icon:SetDesaturated(state ~= "use")
+	b.corner:SetText(string.format("%.0f", world.draft[kind]))
+	if state ~= "use" then
+		setBorder(b, BORDER_SHUT)
+	elseif kind == "banish" and armed then
+		setBorder(b, BORDER_BANISH)
+	else
+		setBorder(b, BORDER_SPELL)
+	end
+	b:Show()
 end
 
 local function offerBorder(card, rank, D)
@@ -673,29 +896,58 @@ local function buildDraft(parent)
 		b.note = cardLine(b, "GameFontDisableSmall")
 		b.note:SetPoint("TOPLEFT", b.face, "BOTTOMLEFT", 0, -1)
 		b.note:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b:SetScript("OnClick", onOfferClick)
 		b:SetScript("OnEnter", onOfferEnter)
 		b:SetScript("OnLeave", hideTooltip)
 		p.offers[i] = b
 	end
-	p.skip = button(p, 170, function()
-		Panels.pick(0)
+	p.skip = button(p, 170, onSkipClick)
+	p.refresh = useButton(p, "refresh", onRefreshClick)
+	p.refresh:SetPoint("RIGHT", p.skip, "LEFT", -USE_GAP, 0)
+	p.banish = useButton(p, "banish", onBanishClick)
+	p.banish:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	p.banish:SetPoint("LEFT", p.skip, "RIGHT", USE_GAP, 0)
+	p:HookScript("OnHide", function()
+		armed = nil
 	end)
 end
 
-local function refreshDraft(p)
+-- Whether b is one of the draft panel p's offers or use buttons.
+local function draftOwner(p, b)
+	if b == p.refresh or b == p.banish then
+		return true
+	end
+	for i = 1, #p.offers do
+		if b == p.offers[i] then
+			return true
+		end
+	end
+	return false
+end
+
+function refreshDraft(p)
 	local L = ns.L
 	local world = ns.Driver.getWorld()
 	if not world then
 		return
 	end
 	local d, spec = world.draft, world.spec
+	if armed and (armed.world ~= world or armed.draft ~= d.n or armed.left ~= d.banish or d.open ~= 1) then
+		armed = nil
+	end
 	if d.n == 0 then
 		p.title:SetText(L.DRAFT_STARTER)
 		p.sub:SetText(L.DRAFT_STARTER_HINT)
 	else
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
 		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))
+	end
+	if armed then
+		p.sub:SetText(L.BANISH_PICK)
+		p.sub:SetTextColor(BAD[1], BAD[2], BAD[3])
+	else
+		p.sub:SetTextColor(WHITE[1], WHITE[2], WHITE[3])
 	end
 	local waiting = p.kkWorld == world and p.kkPicked == d.n
 	local last
@@ -721,9 +973,9 @@ local function refreshDraft(p)
 			end
 			b.face:SetText(face)
 			b.name:SetTextColor(color[1], color[2], color[3])
-			setBorder(b, offerBorder(card, rank, ns.Sim.Defs))
+			setBorder(b, armed and BORDER_BANISH or offerBorder(card, rank, ns.Sim.Defs))
 			local note = Panels.cardNote(card.id, key)
-			b.kkTitle, b.kkFace, b.kkNote = title, face, note
+			b.kkTitle, b.kkFace, b.kkNote, b.kkRank = title, face, note, rank
 			if note then
 				b.note:SetText(note)
 				b.note:Show()
@@ -744,20 +996,37 @@ local function refreshDraft(p)
 		p.skip:SetPoint("TOP", p.sub, "BOTTOM", 0, -24)
 	end
 	if ns.Sim.Draft.canPick(world, 0) then
-		p.skip:SetText(string.format(L.SKIP_FMT, spec.skipHealBp / 100))
+		if armed then
+			p.skip:SetText(L.CANCEL)
+		else
+			p.skip:SetText(string.format(L.SKIP_FMT, spec.skipHealBp / 100))
+		end
 		p.skip:SetEnabled(not waiting)
 		p.skip:Show()
 	else
 		p.skip:Hide()
 	end
+	showUse(p.refresh, world, "refresh")
+	showUse(p.banish, world, "banish")
+	-- The tooltip under the pointer follows what its owner shows now.
+	if tipOwner and draftOwner(p, tipOwner) then
+		if not tipOwner:IsShown() then
+			hideTooltip(tipOwner)
+		elseif tipOwner == p.refresh or tipOwner == p.banish then
+			useTooltip(tipOwner)
+		else
+			onOfferEnter(tipOwner)
+		end
+	end
 end
 
 -- Offer i, or 0 for Skip. The next tick applies it and closes the draft;
--- until then the offers stay disabled.
+-- until then the offers stay disabled. Clicks wait while the draft is
+-- busy.
 function Panels.pick(i)
 	local world = ns.Driver.getWorld()
 	local p = frames.draft
-	if not world or (p.kkWorld == world and p.kkPicked == world.draft.n) then
+	if not world or busy(world) or (p.kkWorld == world and p.kkPicked == world.draft.n) then
 		return
 	end
 	if ns.Sim.queueInput(world, "pick", i) then

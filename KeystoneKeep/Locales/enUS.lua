@@ -145,6 +145,18 @@ L.DRAFT_RARE = "Rare draft"
 L.DRAFT_AFTER_FMT = "Wave %.0f of %.0f survived"
 L.RANK_FACE_FMT = "+1 rank: %s %s"
 L.SKIP_FMT = "Skip: heal %.0f%%"
+L.REFRESH_TIP = "Deals a new draft. The cards shown now are left out of it."
+L.REFRESH_SHORT = "Too few other cards left for a full new draft."
+L.BANISH_TIP = "Takes a card out of this run's drafts, then deals a new draft."
+L.BANISH_HOW = "Click Banish, then the card."
+L.BANISH_PICK = "Choose a card to banish"
+L.BANISH_CANCEL = "Click Banish or Cancel, or right-click, to stop."
+L.BANISH_OFFER = "Banish: never offered again this run."
+L.BANISH_RANK = "Banish: no more ranks of it this run."
+L.BANISH_NONE = "No card to banish."
+L.USES_LEFT_FMT = "%.0f left this run"
+L.USES_NONE = "None left this run."
+L.USES_IDLE = "Owned, but this run took no rank of it: bought after it began, or beyond its Keep cap."
 
 -- Cards, by card id: CARD_<id> is the name (at most 18 characters),
 -- CARD_<id>_FACE the face line (at most 42 characters, starting with a

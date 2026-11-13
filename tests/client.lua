@@ -10,6 +10,9 @@
 -- UIParent (1920 by 1080 by default). c.loadAddon() loads every file the TOC
 -- lists, the Sim and Content ones under the simulation's sandbox, and
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
+-- c.click(b, mouseButton) raises on a button that is hidden, disabled or
+-- not registered for that mouse button (RegisterForClicks; the left
+-- button's by default), as the client delivers no such click.
 -- c.calls[name] counts the calls of the widget methods that cost the most
 -- per frame (COUNTED), on every region; c.resetCalls() zeroes them.
 --
@@ -376,6 +379,17 @@ function Client.new(opts)
   function Button:Enable() self.enabled = true end
   function Button:Disable() self.enabled = false end
   function Button:IsEnabled() return self.enabled end
+  -- The clicks the button takes, as the client names them ("LeftButtonUp",
+  -- "RightButtonUp", "AnyUp"...); a new button takes the left button's.
+  function Button:RegisterForClicks(...)
+    local list = {}
+    for i = 1, select("#", ...) do
+      local name = select(i, ...)
+      if type(name) ~= "string" then error("RegisterForClicks: argument " .. i .. " is not a string", 2) end
+      list[i] = name
+    end
+    self.clicks = list
+  end
   Button.SetNormalTexture, Button.SetHighlightTexture, Button.SetPushedTexture = noop, noop, noop
   Button.SetNormalFontObject, Button.SetHighlightFontObject, Button.SetDisabledFontObject = noop, noop, noop
 
@@ -581,12 +595,25 @@ function Client.new(opts)
     error("no slash command " .. cmd, 2)
   end
 
-  -- A click on button b, which must be on screen and enabled.
+  -- Whether button b takes a click of mouseButton ("LeftButton",
+  -- "RightButton"...): its RegisterForClicks list names it or "AnyUp".
+  local function takes(b, mouseButton)
+    for _, name in ipairs(b.clicks or { "LeftButtonUp" }) do
+      if name == mouseButton .. "Up" or name == "AnyUp" then return true end
+    end
+    return false
+  end
+
+  -- A click on button b, which must be on screen and enabled, with
+  -- mouseButton (the left one by default), which b must take: the client
+  -- delivers no other.
   function c.click(b, mouseButton)
+    mouseButton = mouseButton or "LeftButton"
     if not b:IsVisible() then error("click on a button that is not shown: " .. tostring(b.text), 2) end
     if not b.enabled then error("click on a disabled button: " .. tostring(b.text), 2) end
+    if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
     local fn = b.scripts.OnClick
-    if fn then fn(b, mouseButton or "LeftButton", false) end
+    if fn then fn(b, mouseButton, false) end
   end
 
   -- The mouse pressed on frame f.

@@ -130,6 +130,17 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   takes an offered card out of the run's drafts for the rest of the run
   (a Rank card: no more ranks of that spell) and deals a new draft,
   without spending a Refresh.
+  - In the draft panel they are two icons beside Skip, the uses left in
+    each corner. They are hidden in the starter draft and when the profile
+    owns no rank of the node, and greyed, with the reason in the tooltip,
+    when the run took no rank, none is left, a Refresh lacks enough other
+    cards, or no card is offered.
+  - Refresh takes one click. Banish arms first: the offers turn red, Skip
+    reads Cancel, and the next card clicked is banished. Banish, Cancel,
+    Refresh, a right click or the panel hiding disarms it, spending
+    nothing.
+  - After a Refresh or a Banish, clicks on the draft wait for the new draft
+    and 0.4 s, so a double click never takes a card of it.
   - Not in release 1: clicking an elite to make it the priority target, and
     a resource bar spent on a small cooldown spell.
 - **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
