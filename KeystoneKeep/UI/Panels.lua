@@ -173,29 +173,29 @@ local function buildSetup(parent)
 	p.nextClass:SetText(">")
 	p.nextClass:SetPoint("LEFT", p.class, "RIGHT", 10, 0)
 
-	p.level = label(p, "GameFontHighlightLarge")
-	p.level:SetPoint("TOP", p.class, "BOTTOM", 0, -14)
+	p.levelText = label(p, "GameFontHighlightLarge")
+	p.levelText:SetPoint("TOP", p.class, "BOTTOM", 0, -14)
 	p.down = button(p, 26, function()
 		ns.Main.setLevel(ns.Main.level() - 1)
 	end)
 	p.down:SetText("<")
-	p.down:SetPoint("RIGHT", p.level, "LEFT", -10, 0)
+	p.down:SetPoint("RIGHT", p.levelText, "LEFT", -10, 0)
 	p.up = button(p, 26, function()
 		ns.Main.setLevel(ns.Main.level() + 1)
 	end)
 	p.up:SetText(">")
-	p.up:SetPoint("LEFT", p.level, "RIGHT", 10, 0)
+	p.up:SetPoint("LEFT", p.levelText, "RIGHT", 10, 0)
 
 	p.best = label(p)
-	p.best:SetPoint("TOP", p.level, "BOTTOM", 0, -10)
+	p.best:SetPoint("TOP", p.levelText, "BOTTOM", 0, -10)
 	p.ult = label(p)
 	p.ult:SetPoint("TOP", p.best, "BOTTOM", 0, -8)
 	p.ult:SetWidth(W - 24)
-	p.points = label(p)
-	p.points:SetPoint("TOP", p.ult, "BOTTOM", 0, -4)
-	p.points:SetWidth(W - 24)
+	p.pointsText = label(p)
+	p.pointsText:SetPoint("TOP", p.ult, "BOTTOM", 0, -4)
+	p.pointsText:SetWidth(W - 24)
 	p.keep = label(p)
-	p.keep:SetPoint("TOP", p.points, "BOTTOM", 0, -4)
+	p.keep:SetPoint("TOP", p.pointsText, "BOTTOM", 0, -4)
 	p.keep:SetWidth(W - 24)
 
 	p.start = button(p, 150, function()
@@ -241,10 +241,10 @@ local function refreshSetup(p)
 	end
 	if not spec or not profile then
 		p.class:SetText("")
-		p.level:SetText("")
+		p.levelText:SetText("")
 		p.best:SetText("")
 		p.ult:SetText("")
-		p.points:SetText("")
+		p.pointsText:SetText("")
 		p.keep:SetText("")
 		p.hint:SetText(L.NO_SIM)
 		p.down:Disable()
@@ -256,7 +256,7 @@ local function refreshSetup(p)
 	local c = P.class(profile, class)
 	local level = Main.level()
 	p.class:SetText(L["CLASS_" .. class])
-	p.level:SetText(string.format(L.LEVEL_FMT, level))
+	p.levelText:SetText(string.format(L.LEVEL_FMT, level))
 	p.down:SetEnabled(level > 1)
 	p.up:SetEnabled(level < c.unlocked)
 	if c.best > 0 then
@@ -273,7 +273,7 @@ local function refreshSetup(p)
 		p.ult:SetText(L.NO_ULTIMATE)
 	end
 	local earned, spent = P.points(spec, profile, class)
-	p.points:SetText(string.format(L.CLASS_POINTS_FMT, earned - spent, spec.pointsPerLevel * level))
+	p.pointsText:SetText(string.format(L.CLASS_POINTS_FMT, earned - spent, spec.pointsPerLevel * level))
 	local kEarned, kSpent = P.keepPoints(spec, profile)
 	p.keep:SetText(string.format(L.KEEP_POINTS_FMT, kEarned - kSpent))
 	p.start:SetEnabled(Main.simReady())
@@ -449,14 +449,14 @@ local function buildTalents(parent)
 	end, respecKeepTooltip)
 end
 
--- Lays the icons out once per spec. The tree: a column per branch in tree
--- order, and the nodes of no branch in a row under the deepest column.
--- The Keep: one column of up to KEEP_COLUMN nodes, two to a row beyond.
+-- Lays the icons out once per spec, the spec kept once they are all laid
+-- out. The tree: a column per branch in tree order, and the nodes of no
+-- branch in a row under the deepest column. The Keep: one column of up to
+-- KEEP_COLUMN nodes, two to a row beyond.
 local function layoutTalents(p, spec)
 	if p.kkSpec == spec then
 		return
 	end
-	p.kkSpec = spec
 	local count = { [0] = 0, 0, 0, 0 }
 	local deepest = 0
 	for i = 1, spec.nodeN do
@@ -513,6 +513,7 @@ local function layoutTalents(p, spec)
 	for j = n + 1, #p.keepIcons do
 		p.keepIcons[j]:Hide()
 	end
+	p.kkSpec = spec
 end
 
 -- A Keep icon's border: idle when the selected level takes fewer ranks
@@ -1070,20 +1071,21 @@ end
 -- Showing another panel or hiding them all disarms Banish here rather than
 -- in the draft panel's OnHide: closing the window hides the panels while
 -- the window is already hidden, and a frame hidden that way runs no OnHide.
--- Hiding them all hides the tooltip for the same reason.
+-- Hiding them all hides the tooltip for the same reason. The panel shows
+-- and fills before the others hide.
 function Panels.show(name)
 	if name ~= "draft" then
 		armed = nil
-	end
-	for key, p in pairs(frames) do
-		if key ~= name and p:IsShown() then
-			p:Hide()
-		end
 	end
 	shown = name
 	local p = frames[name]
 	p:Show()
 	REFRESH[name](p)
+	for key, other in pairs(frames) do
+		if key ~= name and other:IsShown() then
+			other:Hide()
+		end
+	end
 end
 
 function Panels.hide()

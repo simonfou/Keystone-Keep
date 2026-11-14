@@ -5,6 +5,11 @@ local addonName, ns = ...
 -- talents, the draft). Strata LOW so Blizzard's panels and dialogs draw
 -- above it; keyboard input is never enabled, so typing, casting and Escape
 -- keep their usual jobs. A left click on the board drops the placeable.
+--
+-- A shown overlay always holds the menu or one panel with a button that
+-- works: switching shows the new content before it hides the old, and a
+-- Lua error while Window.refresh builds the content or the HUD gives way
+-- to a fallback menu, then reaches the client's error handler.
 
 local Window = {}
 ns.Window = Window
@@ -48,6 +53,11 @@ local hpBack, hpFill, hpText, statusText, ultButton
 -- the action's label, the action and the run it would lose. Never saved;
 -- any other click, hiding the window or a resume drops it.
 local confirm
+-- The message of the last error Window.refresh caught, for /kk state.
+local lastError
+-- True while the fallback menu pauses the run: the refresh that pause
+-- sets off does nothing.
+local inFallback = false
 
 Window.mainMenu = false
 -- The menu panel shown while the main menu is open: "setup" or "talents";
@@ -450,10 +460,19 @@ function Window.create()
 	return frame
 end
 
+-- Hides every panel's frame, each on its own, when Panels.hide fails.
+local function hidePanelFrames()
+	if pcall(ns.Panels.hide) then
+		return
+	end
+	for _, p in pairs(ns.Panels.frames) do
+		pcall(p.Hide, p)
+	end
+end
+
 -- Shows the menu block, its title (none when nil), hint and buttons
--- centred in it.
-local function showMenu(title, hint)
-	ns.Panels.hide()
+-- centred in it, then hides the panels (with hidePanels when given).
+local function showMenu(title, hint, hidePanels)
 	local n = 0
 	for i = 1, #overlayButtons do
 		if overlayButtons[i]:IsShown() then
@@ -472,18 +491,22 @@ local function showMenu(title, hint)
 	overlayHint:SetText(hint)
 	menu:Show()
 	overlay:Show()
-end
-
-local function showPanel(name)
-	menu:Hide()
-	overlay:Show()
-	ns.Panels.show(name)
-end
-
-function Window.refresh()
-	if not frame then
-		return
+	if hidePanels then
+		hidePanels()
+	else
+		ns.Panels.hide()
 	end
+end
+
+-- Shows panel name, then the overlay, then hides the menu.
+local function showPanel(name)
+	ns.Panels.show(name)
+	overlay:Show()
+	menu:Hide()
+end
+
+-- What the overlay and the title bar show for the current state.
+local function showContent()
 	local L = ns.L
 	local world = ns.Driver.getWorld()
 	local Driver = ns.Driver
@@ -530,10 +553,109 @@ function Window.refresh()
 	elseif world.draft.open == 1 then
 		showPanel("draft")
 	else
-		ns.Panels.hide()
 		overlay:Hide()
+		ns.Panels.hide()
 	end
-	Window.updateHud()
+end
+
+local function closeWindow()
+	Window.hide()
+end
+
+-- The fallback's Resume: back to the run, out of the main menu.
+local function fallbackResume()
+	Window.mainMenu = false
+	Window.screen = nil
+	if ns.Driver.pauses.user then
+		ns.Driver.unpause("user")
+	else
+		Window.refresh()
+	end
+end
+
+local function fallbackAbandon()
+	if ns.Main.runInProgress() then
+		ns.Main.abandon()
+	else
+		Window.refresh()
+	end
+end
+
+-- The menu shown when the content failed. Its buttons lead where that
+-- content is not needed: a run in progress, paused here, can resume or be
+-- dropped at once; an ended run can restart; the window can close.
+local function showFallback()
+	local L, Driver = ns.L, ns.Driver
+	local world = Driver.getWorld()
+	confirm = nil
+	if world and world.status == "running" then
+		if not Driver.pauses.user then
+			inFallback = true
+			pcall(Driver.pause, "user")
+			inFallback = false
+		end
+		pauseButton:SetEnabled(false)
+		setButton(1, L.RESUME, fallbackResume, Driver.pauses.combat ~= true)
+		setButton(2, L.ABANDON, fallbackAbandon)
+		setButton(3, L.CLOSE, closeWindow)
+	elseif world then
+		setButton(1, L.RESTART, restart)
+		setButton(2, L.CLOSE, closeWindow)
+		setButton(3, nil)
+	else
+		setButton(1, L.CLOSE, closeWindow)
+		setButton(2, nil)
+		setButton(3, nil)
+	end
+	setButton(4, nil)
+	showMenu(L.UI_ERROR, L.UI_ERROR_HINT, hidePanelFrames)
+end
+
+local function errorText(err)
+	return tostring(err)
+end
+
+-- Shows the fallback menu; when that fails too, hides the overlay, which
+-- leaves the title bar's buttons.
+local function fallBack()
+	if not pcall(showFallback) then
+		pcall(overlay.Hide, overlay)
+	end
+end
+
+-- Builds the overlay's content, then the HUD, each under its own guard.
+-- The first error caught goes to the fallback menu and, once per refresh,
+-- to the client's error handler.
+function Window.refresh()
+	if not frame or inFallback then
+		return
+	end
+	local failed
+	local ok, err = xpcall(showContent, errorText)
+	if not ok then
+		failed = err
+		fallBack()
+	end
+	ok, err = xpcall(Window.updateHud, errorText)
+	if not ok and not failed then
+		failed = err
+		fallBack()
+		pcall(Window.updateHud)
+	end
+	if failed then
+		lastError = failed
+		ns.Api.reportError(failed)
+	end
+end
+
+-- The message of the last error Window.refresh caught, or nil.
+function Window.lastError()
+	return lastError
+end
+
+-- The overlay and the menu frame in it; nil before Window.create.
+function Window.overlayFrames()
+	return overlay, menu
 end
 
 -- The placeable's line: ready, or the seconds until it is; nil when the
@@ -612,6 +734,147 @@ function Window.updateHud()
 		text = text .. "   " .. L.UNRANKED
 	end
 	statusText:SetText(text)
+end
+
+---------------------------------------------------------------------------
+-- /kk state: the window's state in at most eight chat lines, each at most
+-- STATE_CHARS characters after the chat prefix, for a screenshot. Reads
+-- only; a line that raises prints why instead.
+
+local STATE_CHARS = 85
+local PAUSE_ORDER = { "user", "menu", "combat" }
+
+local function flag(L, v)
+	if v == nil then
+		return "?"
+	end
+	return v and L.STATE_YES or L.STATE_NO
+end
+
+local function extent(r)
+	return string.format("%.0fx%.0f", r:GetWidth(), r:GetHeight())
+end
+
+-- shown/visible/scale
+local function looks(r)
+	return string.format("%.0f/%.0f/%.2f", r:IsShown() and 1 or 0, r:IsVisible() and 1 or 0, r:GetScale())
+end
+
+-- The pause reasons set: PAUSE_ORDER's first, then any other by name.
+local function pauseNames(L)
+	local pauses, out, known, rest = ns.Driver.pauses, {}, {}, {}
+	for i = 1, #PAUSE_ORDER do
+		local reason = PAUSE_ORDER[i]
+		known[reason] = true
+		if pauses[reason] then
+			out[#out + 1] = reason
+		end
+	end
+	for reason in pairs(pauses) do
+		if not known[reason] then
+			rest[#rest + 1] = tostring(reason)
+		end
+	end
+	table.sort(rest, function(a, b)
+		return a < b
+	end)
+	for i = 1, #rest do
+		out[#out + 1] = rest[i]
+	end
+	return #out > 0 and table.concat(out, " ") or L.STATE_NONE
+end
+
+local STATE = {
+	{ "version", function(L)
+		local Sim = ns.Sim
+		return string.format(L.STATE_VERSION_FMT, tostring(ns.version), tostring(Sim and Sim.SIM_VERSION),
+			tostring(Sim and Sim.FMT))
+	end },
+	{ "run", function(L)
+		local world = ns.Driver.getWorld()
+		if not world then
+			return L.STATE_NO_RUN
+		end
+		local h, d = world.header, world.draft
+		local draft = L.STATE_NO_DRAFT
+		if d.open == 1 then
+			draft = string.format(L.STATE_DRAFT_FMT, tostring(d.offerN))
+		end
+		return string.format(L.STATE_RUN_FMT, tostring(h.class), tostring(h.keystone), tostring(world.tick),
+			tostring(world.wave), tostring(world.status), draft, tostring(d.refresh), tostring(d.banish))
+	end },
+	{ "pauses", function(L)
+		return string.format(L.STATE_PAUSES_FMT, pauseNames(L), flag(L, ns.state.inCombat), flag(L, ns.Api.gameMenuShown()))
+	end },
+	{ "screen", function(L)
+		return string.format(L.STATE_SCREEN_FMT, tostring(Window.mainMenu), tostring(Window.screen), flag(L, confirm ~= nil))
+	end },
+	{ "sizes", function(L)
+		if not frame then
+			return L.STATE_NO_WINDOW
+		end
+		return string.format(L.STATE_SIZES_FMT, flag(L, frame:IsShown() and true or false), extent(frame), extent(area),
+			extent(board))
+	end },
+	{ "overlay", function(L)
+		if frame then
+			return string.format(L.STATE_OVERLAY_FMT, looks(overlay), looks(menu))
+		end
+	end },
+	{ "panels", function(L)
+		if frame then
+			local p = ns.Panels.frames
+			return string.format(L.STATE_PANELS_FMT, looks(p.setup), looks(p.talents), looks(p.draft))
+		end
+	end },
+	{ "error", function(L)
+		if not lastError then
+			return L.STATE_NO_ERROR
+		end
+		local text = string.gsub(lastError, "[^%s:]*KeystoneKeep[/\\]", "")
+		return string.format(L.STATE_ERROR_FMT, text)
+	end },
+}
+
+-- One chat line: control characters as spaces, cut to STATE_CHARS, and
+-- "|" doubled so that the chat shows it as typed.
+local function chatLine(text)
+	text = string.gsub(text, "%c", " ")
+	if #text > STATE_CHARS then
+		text = string.sub(text, 1, STATE_CHARS - 3) .. "..."
+	end
+	return (string.gsub(text, "|", "||"))
+end
+
+local function broken(L, name, err)
+	return string.format(L.STATE_BROKEN_FMT, name, tostring(err))
+end
+
+-- The lines /kk state prints; never raises.
+function Window.stateLines()
+	local L, out = ns.L, {}
+	for i = 1, #STATE do
+		local name, build = STATE[i][1], STATE[i][2]
+		local ok, text = pcall(build, L)
+		if not ok then
+			local shown, line = pcall(broken, L, name, text)
+			text = shown and line or name
+		end
+		if type(text) == "string" then
+			out[#out + 1] = chatLine(text)
+		end
+	end
+	return out
+end
+
+function Window.printState()
+	local ok, lines = pcall(Window.stateLines)
+	if not ok then
+		return
+	end
+	for i = 1, #lines do
+		pcall(ns.Api.print, lines[i])
+	end
 end
 
 function Window.isShown()

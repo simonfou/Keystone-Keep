@@ -229,8 +229,8 @@ local function panelLines(c, ns)
   local frames = ns.Panels.frames
   local setup, talents = frames.setup, frames.talents
   local out = {
-    class = setup.class:GetText(), level = setup.level:GetText(), best = setup.best:GetText(),
-    ult = setup.ult:GetText(), points = setup.points:GetText(), keep = setup.keep:GetText(),
+    class = setup.class:GetText(), level = setup.levelText:GetText(), best = setup.best:GetText(),
+    ult = setup.ult:GetText(), points = setup.pointsText:GetText(), keep = setup.keep:GetText(),
     up = setup.up.enabled, down = setup.down.enabled,
   }
   c.click(setup.talents)

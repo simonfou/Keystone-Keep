@@ -467,6 +467,66 @@ end
 -- A fresh mock game client (tests/client.lua): T.client(opts).
 T.client = assert(loadfile(root .. "/tests/client.lua"))(T).new
 
+-- The messages a mock client's error handler got with no recorder
+-- installed: T.run fails the test that left any.
+T.handedErrors = {}
+
+-- Those messages joined, emptied; nil when there are none.
+function T.takeHandedErrors()
+  local list = T.handedErrors
+  if #list == 0 then return nil end
+  local out = table.concat(list, " | ")
+  for i = #list, 1, -1 do list[i] = nil end
+  return out
+end
+
+-- Whether r and its parents up to root (excluded) are shown.
+local function shownUnder(r, root)
+  while r and r ~= root do
+    if not r:IsShown() then return false end
+    r = r.parent
+  end
+  return r == root
+end
+T.shownUnder = shownUnder
+
+-- The enabled buttons shown inside f.
+function T.enabledButtons(c, f)
+  local out = {}
+  for _, b in ipairs(c.frames) do
+    if b.kind == "Button" and b ~= f and b.enabled and shownUnder(b, f) then
+      out[#out + 1] = b
+    end
+  end
+  return out
+end
+
+-- Why the window's overlay breaks its rule, or nil: a shown overlay holds
+-- the menu or exactly one panel, shown in it (visible too while the window
+-- is), with at least one enabled button.
+function T.overlayProblem(c, ns)
+  local overlay, menu = ns.Window.overlayFrames()
+  if not overlay then return nil end
+  if not overlay:IsShown() then return nil end
+  local held, names = {}, {}
+  if menu:IsShown() then
+    held[#held + 1] = menu
+    names[#names + 1] = "menu"
+  end
+  for _, name in ipairs({ "setup", "talents", "draft" }) do
+    local p = ns.Panels.frames[name]
+    if p:IsShown() then
+      held[#held + 1] = p
+      names[#names + 1] = name
+    end
+  end
+  if #held ~= 1 then return ("the overlay holds %d of the menu and the panels: %s"):format(#held, table.concat(names, " ")) end
+  local content = held[1]
+  if overlay:IsVisible() and not content:IsVisible() then return names[1] .. " is shown but not visible" end
+  if #T.enabledButtons(c, content) == 0 then return names[1] .. " shows no enabled button" end
+  return nil
+end
+
 ---------------------------------------------------------------------------
 -- Registry and runner
 
@@ -638,6 +698,18 @@ local function stateView(strict)
   return { Sim = ns.Sim, Content = view }
 end
 
+-- Runs test t's function; returns whether it passed and, when not, why.
+-- An error a mock client's handler got with no recorder fails it.
+function T.runOne(t)
+  T.takeHandedErrors()
+  local ok, err = xpcall(t.fn, debug.traceback)
+  local handed = T.takeHandedErrors()
+  if ok and handed then
+    ok, err = false, "a Lua error reached the client's error handler: " .. handed
+  end
+  return ok, err
+end
+
 -- Runs the selected tests; returns true when every one passed.
 function T.run()
   local strict = os.getenv("KK_STRICT") == "1"
@@ -655,7 +727,7 @@ function T.run()
   end
   for _, t in ipairs(selected) do
     local t0 = os.clock()
-    local ok, err = xpcall(t.fn, debug.traceback)
+    local ok, err = T.runOne(t)
     if ok then
       local now = T.fp(stateView(strict))
       if now ~= baseline then

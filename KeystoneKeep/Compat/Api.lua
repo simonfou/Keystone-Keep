@@ -24,6 +24,7 @@ local REQUIREMENTS = {
 	{ feature = "profiler", path = "Enum.AddOnProfilerMetric" },
 	{ feature = "gamemenu", path = "GameMenuFrame" },
 	{ feature = "errorstack", path = "debugstack" },
+	{ feature = "errorhandler", path = "geterrorhandler" },
 	{ feature = "tooltip", path = "GameTooltip" },
 	{ feature = "cursor", path = "GetCursorPosition" },
 	{ feature = "faction", path = "UnitFactionGroup" },
@@ -154,6 +155,29 @@ function Api.stack()
 		return fn(3)
 	end
 	return nil
+end
+
+-- Hands msg to the client's error handler, which shows it as it shows any
+-- Lua error. false when the client has no handler or the handler fails.
+function Api.reportError(msg)
+	local get = Client.getFunction("geterrorhandler")
+	if not get then
+		return false
+	end
+	local ok, handler = pcall(get)
+	if not ok or type(handler) ~= "function" then
+		return false
+	end
+	return (pcall(handler, msg))
+end
+
+-- Whether Blizzard's game menu is shown; nil when the client has none.
+function Api.gameMenuShown()
+	local menu = _G.GameMenuFrame
+	if type(menu) ~= "table" or type(menu.IsShown) ~= "function" then
+		return nil
+	end
+	return menu:IsShown() and true or false
 end
 
 -- Event registration. Each event is registered on its own pcall so that one

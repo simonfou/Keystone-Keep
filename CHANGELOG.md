@@ -329,6 +329,21 @@ inside the addon.
 - Refresh and Banish buttons beside Skip in a wave draft, with the uses
   left in the corner. Banish arms first: the next card clicked is banished
   and a new draft is dealt; Banish, Cancel or a right click stops it.
+- A fallback menu when a Lua error stops the window from drawing its menu,
+  a panel or the HUD: a title, a hint and buttons that need nothing of
+  what failed (Resume, Abandon run and Close for a run in progress, which
+  it pauses; Restart and Close for an ended run; Close with no run). The
+  error still reaches the client's error handler, once per refresh.
+- `/kk state` prints the window's state in at most eight chat lines, for
+  a screenshot: the version, the run, the pauses, the screen, the sizes,
+  the overlay and panels, and the last error the window caught. It reads
+  only, and a part it cannot read prints why on its own line.
+- Headless UI tests that force each widget call the window's refresh
+  makes, through every transition of the window, to raise one at a time;
+  the mock client runs scripts as the client does, hands their errors to
+  an error handler that fails the test unless it records them, and checks
+  that no field the addon sets on a region takes a name it keeps state
+  under.
 
 ### Changed
 
@@ -396,3 +411,6 @@ inside the addon.
 - The pre-commit hook runs the suite at the lowest CPU priority.
 - The class tree and The Keep share one Talents screen, each with its own
   points and Respec; the setup panel has one Talents button.
+- The window shows its new menu or panel before it hides the old one, so
+  that a shown overlay always holds one of them. The Talents screen lays
+  its icons out again after a layout that stopped part way.

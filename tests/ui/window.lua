@@ -1,0 +1,902 @@
+-- The window's overlay never left empty, and its fallback menu: each
+-- widget call Window.refresh makes during a transition of the window is
+-- forced to raise, one at a time, on a mock client that runs scripts as
+-- the client does; after each, a shown overlay holds the menu or one
+-- panel with an enabled button, the error reached the client's handler
+-- once and is kept, and the fallback's buttons lead on. Then /kk state,
+-- and the fields the mock keeps its own state under.
+
+local T = ...
+local test, eq, check, deepCopy, fp = T.test, T.eq, T.check, T.deepCopy, T.fp
+
+local STEP = 0.05
+
+-- A Mage run in its first wave draft, saved at logout, with the Keep's
+-- Refresh and Banish bought so that the draft shows both. Built once.
+local savedRun
+local function draftSave()
+  if savedRun then return savedRun end
+  local c = T.client()
+  local ns = c.start()
+  c.slash("/kk")
+  c.slash("/kk class mage")
+  c.slash("/kk grant 20")
+  local Main, P = ns.Main, ns.Sim.Progress
+  local spec, profile = Main.spec(), Main.profile()
+  for i = 1, spec.keepN do
+    if spec.keep[i].refresh > 0 or spec.keep[i].banish > 0 then P.buyKeep(spec, profile, i) end
+  end
+  c.seedRandom(5)
+  c.click(ns.Panels.frames.setup.start)
+  c.click(ns.Panels.frames.draft.offers[1])
+  local w = ns.Driver.getWorld()
+  while not (w.draft.open == 1 and w.draft.n >= 1) do ns.Sim.step(w) end
+  c.fire("PLAYER_LOGOUT")
+  savedRun = deepCopy(ns.db)
+  return savedRun
+end
+
+-- A client on the saved draft run whose scripts run as the client runs
+-- them, with fault injection and an error recorder; Window.refresh is
+-- watched: the overlay's rule is checked whenever an outermost call
+-- returns, and w.inRefresh() says whether a call runs in Window.refresh
+-- itself rather than in a script it set off. Logs in unless noLogin.
+local function session(noLogin)
+  local c = T.client({ saved = deepCopy(draftSave()), scriptErrors = true, inject = true })
+  local errors = c.recordErrors()
+  local ns = c.loadAddon()
+  local w = { problems = {}, errors = errors }
+  local stack = {}
+  local refresh = ns.Window.refresh
+  -- w.refreshes counts the outermost calls; w.firedIn is the one during
+  -- which the injected call raised.
+  w.refreshes = 0
+  ns.Window.refresh = function()
+    stack[#stack + 1] = c.scriptDepth
+    refresh()
+    stack[#stack] = nil
+    if #stack == 0 then
+      w.refreshes = w.refreshes + 1
+      if c.inject.fired and not w.firedIn then w.firedIn = w.refreshes end
+      local problem = T.overlayProblem(c, ns)
+      if problem then w.problems[#w.problems + 1] = problem end
+    end
+  end
+  function w.inRefresh()
+    return #stack > 0 and c.scriptDepth == stack[#stack]
+  end
+  c.inject.filter = w.inRefresh
+  if not noLogin then
+    c.fire("ADDON_LOADED", T.Loader.ADDON)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+  end
+  return c, ns, w
+end
+
+local function login(c)
+  c.fire("ADDON_LOADED", T.Loader.ADDON)
+  c.fire("PLAYER_LOGIN")
+  c.fire("PLAYER_ENTERING_WORLD")
+end
+
+local function click(c, ns, key)
+  c.click(c.button(ns.L[key]))
+end
+
+local function pickAndPlay(c, ns)
+  c.click(ns.Panels.frames.draft.offers[1])
+  for _ = 1, 3 do c.frame(STEP) end
+end
+
+-- Each transition: prep brings a logged-in session (window hidden, the
+-- run paused in its wave draft) to where it starts; act is the
+-- transition, during which the injection is armed.
+-- cost: about how many seconds its sweep takes.
+local TRANSITIONS = {
+  { name = "login with a restored run in a wave draft", cost = 1.4, noLogin = true, act = login },
+  { name = "first show", cost = 0.8, act = function(c) c.slash("/kk") end },
+  { name = "Resume", cost = 1.4, prep = function(c) c.slash("/kk") end,
+    act = function(c, ns) click(c, ns, "RESUME") end },
+  { name = "Pause", cost = 0.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+      pickAndPlay(c, ns)
+    end, act = function(c, ns) click(c, ns, "PAUSE") end },
+  { name = "Main menu", cost = 1.2, prep = function(c) c.slash("/kk") end,
+    act = function(c, ns) click(c, ns, "MAIN_MENU") end },
+  { name = "Talents", cost = 2.0, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "MAIN_MENU")
+    end, act = function(c, ns) c.click(ns.Panels.frames.setup.talents) end },
+  { name = "Back from Talents", cost = 1.3, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "MAIN_MENU")
+      c.click(ns.Panels.frames.setup.talents)
+    end, act = function(c, ns) c.click(ns.Panels.frames.talents.back) end },
+  { name = "Back to the run", cost = 0.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "MAIN_MENU")
+    end, act = function(c, ns) c.click(ns.Panels.frames.setup.back) end },
+  { name = "a pick", cost = 0.6, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+    end, act = function(c, ns)
+      c.click(ns.Panels.frames.draft.offers[1])
+      c.frame(STEP)
+    end },
+  { name = "the game menu shown", cost = 1.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+    end, act = function(c) c.gameMenu:Show() end },
+  { name = "the game menu hidden", cost = 0.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+      c.gameMenu:Show()
+    end, act = function(c) c.gameMenu:Hide() end },
+  { name = "entering combat", cost = 1.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+    end, act = function(c)
+      c.inCombat = true
+      c.fire("PLAYER_REGEN_DISABLED")
+    end },
+  { name = "leaving combat", cost = 0.8, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+      c.inCombat = true
+      c.fire("PLAYER_REGEN_DISABLED")
+    end, act = function(c)
+      c.inCombat = false
+      c.fire("PLAYER_REGEN_ENABLED")
+    end },
+  { name = "a run's end", cost = 1.1, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+      pickAndPlay(c, ns)
+      -- This client's own Sim: the next step ends the run.
+      local step = ns.Sim.step
+      ns.Sim.step = function(world)
+        step(world)
+        world.status = "lost"
+      end
+    end, act = function(c) c.frame(STEP) end },
+  { name = "Abandon run asked", cost = 0.8, prep = function(c) c.slash("/kk") end,
+    act = function(c, ns) click(c, ns, "ABANDON") end },
+  { name = "Abandon run answered", cost = 1.1, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "ABANDON")
+    end, act = function(c, ns) click(c, ns, "ABANDON") end },
+  { name = "Restart asked", cost = 0.8, prep = function(c) c.slash("/kk") end,
+    act = function(c, ns) click(c, ns, "RESTART") end },
+  { name = "Restart answered", cost = 2.6, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESTART")
+    end, act = function(c, ns) click(c, ns, "RESTART") end },
+}
+
+-- Runs transition tr with the injection's target (0: none). Returns the
+-- session after it.
+local function play(tr, target)
+  local c, ns, w = session(tr.noLogin)
+  if tr.prep then tr.prep(c, ns) end
+  check(#w.errors == 0, tr.name .. ": the way there raises nothing: " .. table.concat(w.errors, " | "))
+  local inj = c.inject
+  inj.n, inj.target, inj.fired, inj.sites = 0, target, nil, {}
+  w.refreshes, w.firedIn = 0, nil
+  inj.armed = true
+  tr.act(c, ns)
+  inj.armed = false
+  return c, ns, w
+end
+
+-- The fallback menu's enabled buttons when the overlay shows it (the
+-- window itself may be hidden), else nil.
+local function fallbackButtons(c, ns)
+  local overlay, menu = ns.Window.overlayFrames()
+  if not (overlay:IsShown() and menu:IsShown()) then return nil end
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.parent == menu and r.text == ns.L.UI_ERROR and r:IsShown() then
+      return T.enabledButtons(c, menu)
+    end
+  end
+  return nil
+end
+
+-- Whether the run can go on from here, the window shown: it runs, or an
+-- enabled button leads back to it (Resume, Back, an offer of its draft);
+-- an ended run can restart; no run is the run dropped.
+local function goesOn(c, ns)
+  local world = ns.Driver.getWorld()
+  if not world then return true end
+  local function enabled(text)
+    for _, b in ipairs(c.buttons(text)) do
+      if b.enabled then return true end
+    end
+    return false
+  end
+  if world.status ~= "running" then return enabled(ns.L.RESTART) end
+  if not ns.Driver.isPaused() then return true end
+  local offers = ns.Panels.frames.draft.offers
+  return enabled(ns.L.RESUME) or enabled(ns.L.BACK) or (offers[1]:IsVisible() and offers[1].enabled)
+end
+
+-- After the fallback's button labelled key was clicked: what must hold.
+local AFTER_CLICK = {
+  RESUME = function(c, ns)
+    local world = ns.Driver.getWorld()
+    return world and world.status == "running" and not ns.Driver.pauses.user and not ns.Window.mainMenu
+  end,
+  ABANDON = function(_, ns) return ns.Driver.getWorld() == nil end,
+  RESTART = function(_, ns, before)
+    local world = ns.Driver.getWorld()
+    return world and world ~= before and world.status == "running"
+  end,
+  CLOSE = function(c, ns)
+    if ns.Window.isShown() then return false end
+    c.slash("/kk")
+    return ns.Window.isShown() and goesOn(c, ns)
+  end,
+}
+
+local function keyOf(ns, text)
+  for _, key in ipairs({ "RESUME", "ABANDON", "RESTART", "CLOSE" }) do
+    if ns.L[key] == text then return key end
+  end
+  return tostring(text)
+end
+
+-- Every call site Window.refresh reaches during tr, as the first call of
+-- each "file:line method" in order: the sweep's targets.
+local function targets(tr)
+  local c, _, w = play(tr, 0)
+  check(#w.problems == 0, tr.name .. ": the overlay's rule holds with no error: " .. table.concat(w.problems, "; "))
+  check(#w.errors == 0, tr.name .. ": no error with none injected: " .. table.concat(w.errors, " | "))
+  local out, seen = {}, {}
+  for n, site in ipairs(c.inject.sites) do
+    if not seen[site] then
+      seen[site] = true
+      out[#out + 1] = { n = n, site = site }
+    end
+  end
+  check(#out > 0, tr.name .. ": Window.refresh makes widget calls")
+  return out
+end
+
+-- Forces each target call of tr to raise in turn and checks what follows.
+-- Where the fallback shows at the end, one of its buttons is clicked, in
+-- turn from one target to the next.
+local function sweep(tr)
+  local list = targets(tr)
+  local fallbacks = 0
+  for i, t in ipairs(list) do
+    local what = ("%s, call %d (%s)"):format(tr.name, t.n, t.site)
+    local c, ns, w = play(tr, t.n)
+    local fired = c.inject.fired
+    check(fired, what .. ": the call raised")
+    eq(table.concat(w.problems, "; "), "", what .. ": the overlay's rule at each refresh")
+    eq(T.overlayProblem(c, ns), nil, what .. ": the overlay's rule after")
+    eq(#w.errors, 1, what .. ": errors handed to the client's handler")
+    eq(c.clientReports, 0, what .. ": caught in Window.refresh, not by the client")
+    check(w.errors[1]:find(fired, 1, true), what .. ": the handler got it: " .. w.errors[1])
+    check((ns.Window.lastError() or ""):find(fired, 1, true), what .. ": the message kept")
+    local lines = ns.Window.stateLines()
+    check(lines[#lines]:find("KK-INJECTED", 1, true), what .. ": /kk state shows it: " .. lines[#lines])
+    local buttons = fallbackButtons(c, ns)
+    if w.firedIn == w.refreshes then
+      check(buttons, what .. ": the last refresh raised, so the fallback shows")
+    end
+    if buttons and ns.Window.isShown() then
+      fallbacks = fallbacks + 1
+      check(#buttons >= 1, what .. ": the fallback has a button")
+      local b = buttons[(i - 1) % #buttons + 1]
+      local key = keyOf(ns, b.text)
+      local before = ns.Driver.getWorld()
+      c.click(b)
+      eq(#w.errors, 1, what .. ": " .. key .. " raises nothing")
+      check(AFTER_CLICK[key] and AFTER_CLICK[key](c, ns, before), what .. ": " .. key .. " leads on")
+    elseif not ns.Window.isShown() and not ns.state.inCombat then
+      c.slash("/kk")
+    end
+    eq(table.concat(w.problems, "; "), "", what .. ": the overlay's rule after the way on")
+    eq(T.overlayProblem(c, ns), nil, what .. ": and at the end")
+    check(goesOn(c, ns) or not ns.Window.isShown(), what .. ": the run can go on or is dropped")
+    eq(#w.errors, 1, what .. ": nothing else raised")
+  end
+  return #list, fallbacks
+end
+
+for _, tr in ipairs(TRANSITIONS) do
+  test("window: every widget call Window.refresh makes at " .. tr.name .. " raising in turn leaves a way on",
+    function() sweep(tr) end, nil, tr.cost or 1)
+end
+
+---------------------------------------------------------------------------
+-- The fallback menu, with a part made to raise on purpose.
+
+-- Makes Panels.show raise for the panels named in the returned set.
+local function breakPanels(ns)
+  local broken = {}
+  local show = ns.Panels.show
+  ns.Panels.show = function(name)
+    if broken[name] then error("KK-BROKEN " .. name, 0) end
+    return show(name)
+  end
+  return broken
+end
+
+-- The visible texts of the menu, in region order.
+local function menuTexts(c, ns)
+  local _, menu = ns.Window.overlayFrames()
+  local out = {}
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.parent == menu and r:IsVisible() and r.text and r.text ~= "" then
+      out[#out + 1] = r.text
+    end
+  end
+  return table.concat(out, " / ")
+end
+
+-- The keys of the menu's enabled buttons, while it is visible.
+local function buttonKeys(c, ns)
+  local _, menu = ns.Window.overlayFrames()
+  if not menu:IsVisible() then return "(no menu)" end
+  local out = {}
+  for _, b in ipairs(T.enabledButtons(c, menu)) do out[#out + 1] = keyOf(ns, b.text) end
+  return table.concat(out, " ")
+end
+
+-- The HUD's status line.
+local function statusText(c, ns)
+  local frame = c.env.KeystoneKeepFrame
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.parent == frame and r.wrap == false then return r.text end
+  end
+end
+
+test("window: the fallback menu offers Resume, Abandon run and Close for a run in progress, each leading on", function()
+  local c, ns, w = session()
+  local L = ns.L
+  local broken = breakPanels(ns)
+  c.slash("/kk")
+  broken.draft = true
+  click(c, ns, "RESUME")
+  eq(menuTexts(c, ns), L.UI_ERROR_HINT .. " / " .. L.UI_ERROR, "the fallback's title and hint")
+  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "its buttons")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  eq(ns.Panels.current(), nil, "no panel shown")
+  check(ns.Driver.pauses.user, "the run stays paused")
+  eq(c.button(L.PAUSE).enabled, false, "the title bar's Pause is off")
+  eq(statusText(c, ns), L.STATUS_paused, "the HUD ran")
+  eq(#w.errors, 1, "one error handed")
+  eq(w.errors[1], "KK-BROKEN draft", "the error itself")
+  eq(ns.Window.lastError(), "KK-BROKEN draft", "and kept")
+  -- Still broken, Resume shows the fallback again; mended, the draft.
+  click(c, ns, "RESUME")
+  eq(#w.errors, 2, "a second refresh, a second error")
+  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback again")
+  broken.draft = nil
+  click(c, ns, "RESUME")
+  eq(ns.Panels.current(), "draft", "Resume: the draft")
+  check(not ns.Driver.isPaused(), "the run goes on")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule on the draft")
+  eq(table.concat(w.problems, "; "), "", "at every refresh")
+
+  -- Abandon run drops the run at once.
+  c, ns, w = session()
+  broken = breakPanels(ns)
+  c.slash("/kk")
+  broken.draft = true
+  click(c, ns, "RESUME")
+  click(c, ns, "ABANDON")
+  check(ns.Driver.getWorld() == nil, "Abandon run: no run")
+  eq(ns.db.run, nil, "nor a saved one")
+  eq(ns.Panels.current(), "setup", "the setup panel")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule on the setup panel")
+
+  -- Close hides the window; it opens on the pause menu.
+  c, ns, w = session()
+  broken = breakPanels(ns)
+  c.slash("/kk")
+  broken.draft = true
+  click(c, ns, "RESUME")
+  click(c, ns, "CLOSE")
+  check(not ns.Window.isShown(), "Close hides the window")
+  broken.draft = nil
+  c.slash("/kk")
+  check(c.button(ns.L.RESUME).enabled, "the pause menu's Resume")
+  eq(table.concat(w.problems, "; "), "", "the overlay's rule at every refresh")
+  eq(#w.errors, 1, "one error in all")
+end, nil, 0.5)
+
+test("window: the fallback pauses a run that was running, offers Restart for an ended run and Close with no run", function()
+  local c, ns, w = session()
+  local L = ns.L
+  c.slash("/kk")
+  click(c, ns, "RESUME")
+  pickAndPlay(c, ns)
+  check(not ns.Driver.isPaused() and not ns.Window.overlayFrames():IsShown(), "the run runs, no overlay")
+  local hud = ns.Window.updateHud
+  local failHud = true
+  ns.Window.updateHud = function()
+    if failHud then
+      failHud = false
+      error("KK-BROKEN hud", 0)
+    end
+    return hud()
+  end
+  ns.Window.refresh()
+  eq(menuTexts(c, ns), L.UI_ERROR_HINT .. " / " .. L.UI_ERROR, "an error in the HUD: the fallback")
+  check(ns.Driver.pauses.user, "which paused the run")
+  eq(statusText(c, ns), L.STATUS_paused, "the HUD drawn again after it")
+  eq(w.errors[1], "KK-BROKEN hud", "the HUD's error handed")
+  ns.Window.updateHud = hud
+  click(c, ns, "RESUME")
+  check(not ns.Driver.isPaused(), "Resume: the run goes on")
+  eq(ns.Window.overlayFrames():IsShown(), false, "with no overlay")
+
+  -- An ended run: Restart and Close.
+  local world = ns.Driver.getWorld()
+  world.status = "lost"
+  local endHint = ns.Main.endHint
+  ns.Main.endHint = function() error("KK-BROKEN end", 0) end
+  ns.Window.refresh()
+  eq(buttonKeys(c, ns), "RESTART CLOSE", "an ended run's fallback")
+  ns.Main.endHint = endHint
+  click(c, ns, "RESTART")
+  local second = ns.Driver.getWorld()
+  check(second ~= world and second.status == "running", "Restart: a new run")
+  eq(ns.Panels.current(), "draft", "on its starter draft")
+
+  -- No run: Close alone.
+  click(c, ns, "PAUSE")
+  click(c, ns, "ABANDON")
+  click(c, ns, "ABANDON")
+  check(ns.Driver.getWorld() == nil, "the run abandoned")
+  local broken = breakPanels(ns)
+  broken.setup = true
+  ns.Window.refresh()
+  eq(buttonKeys(c, ns), "CLOSE", "no run: Close alone")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  click(c, ns, "CLOSE")
+  check(not ns.Window.isShown(), "Close hides the window")
+  -- Hiding pauses and refreshes, and the setup panel still raises.
+  eq(#w.errors, 4, "four errors, one per refresh that raised")
+  eq(table.concat(w.problems, "; "), "", "the overlay's rule at every refresh")
+end, nil, 0.3)
+
+test("window: the content's error is handed once per refresh, the HUD still runs after it, and is kept", function()
+  local c, ns, w = session()
+  c.slash("/kk")
+  -- The content raising whatever it shows: a panel or the menu.
+  local show, hide, contentBroken = ns.Panels.show, ns.Panels.hide, false
+  ns.Panels.show = function(name)
+    if contentBroken then error("KK-BROKEN content", 0) end
+    return show(name)
+  end
+  ns.Panels.hide = function()
+    if contentBroken then error("KK-BROKEN content", 0) end
+    return hide()
+  end
+  local hud, hudRuns, hudBroken = ns.Window.updateHud, 0, false
+  ns.Window.updateHud = function()
+    hudRuns = hudRuns + 1
+    if hudBroken then error("KK-BROKEN hud", 0) end
+    return hud()
+  end
+  contentBroken = true
+  ns.Window.refresh()
+  eq(hudRuns, 1, "the HUD ran after the content's error")
+  eq(#w.errors, 1, "one error")
+  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback, its panels hidden without Panels.hide")
+  -- Both parts raising in one refresh: handed once, the content's kept.
+  hudBroken = true
+  ns.Window.refresh()
+  eq(#w.errors, 2, "content and HUD raising: handed once")
+  eq(ns.Window.lastError(), "KK-BROKEN content", "the content's error kept")
+  -- The HUD alone raising.
+  contentBroken = false
+  ns.Window.refresh()
+  eq(#w.errors, 3, "the HUD alone: handed once more")
+  eq(ns.Window.lastError(), "KK-BROKEN hud", "and kept")
+  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback")
+  -- A running run whose content keeps raising: the fallback pauses it
+  -- without a second report from the refresh that pause sets off.
+  hudBroken = false
+  click(c, ns, "RESUME")
+  pickAndPlay(c, ns)
+  check(not ns.Driver.isPaused(), "the run runs")
+  contentBroken = true
+  ns.Window.refresh()
+  eq(#w.errors, 4, "a running run: handed once")
+  check(ns.Driver.pauses.user, "paused by the fallback")
+  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback over it")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  eq(table.concat(w.problems, "; "), "", "at every refresh")
+end, nil, 0.2)
+
+test("window: when the fallback cannot draw either, the overlay hides, and the error is still handed and kept", function()
+  local c, ns, w = session()
+  c.slash("/kk")
+  local overlay, menu = ns.Window.overlayFrames()
+  -- The overlay left empty by some other fault, then a refresh whose
+  -- content and fallback both raise.
+  menu:Hide()
+  local getWorld = ns.Driver.getWorld
+  ns.Driver.getWorld = function() error("KK-BROKEN world", 0) end
+  ns.Window.refresh()
+  check(not overlay:IsShown(), "the overlay hidden")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  eq(table.concat(w.errors, " | "), "KK-BROKEN world", "handed once")
+  eq(ns.Window.lastError(), "KK-BROKEN world", "kept")
+  ns.Driver.getWorld = getWorld
+  ns.Window.refresh()
+  check(c.button(ns.L.RESUME).enabled, "mended: the pause menu")
+end, nil, 0.1)
+
+test("window: a Talents layout stopped by an error lays out in full the next time the screen shows", function()
+  local tr = { name = "Talents", prep = function(c, ns)
+    c.slash("/kk")
+    click(c, ns, "MAIN_MENU")
+  end, act = function(c, ns) c.click(ns.Panels.frames.setup.talents) end }
+  -- The last icon's texture raises: every icon before it is laid out.
+  local dry = play(tr, 0)
+  local target
+  for n, site in ipairs(dry.inject.sites) do
+    if site:match("^UI/Panels%.lua:%d+ CreateTexture$") then target = n end
+  end
+  check(target, "the layout creates its icons")
+  local c, ns, w = play(tr, target)
+  eq(#w.errors, 1, "the layout raised")
+  click(c, ns, "RESUME")
+  click(c, ns, "PAUSE")
+  click(c, ns, "MAIN_MENU")
+  c.click(ns.Panels.frames.setup.talents)
+  eq(ns.Panels.current(), "talents", "the Talents screen")
+  local p, spec = ns.Panels.frames.talents, ns.Main.spec()
+  for i = 1, spec.nodeN do check(p.nodes[i] and p.nodes[i]:IsVisible(), "tree node " .. i .. " laid out") end
+  for i = 1, spec.keepN do check(p.keepIcons[i] and p.keepIcons[i]:IsVisible(), "Keep node " .. i .. " laid out") end
+  eq(#w.errors, 1, "and nothing else raised")
+end, nil, 0.2)
+
+test("window: with no error handler, or one that raises, the fallback still shows and the error is kept", function()
+  for _, variant in ipairs({ "none", "raises" }) do
+    local c = T.client({ saved = deepCopy(draftSave()) })
+    if variant == "none" then
+      c.env.geterrorhandler = nil
+    else
+      c.env.geterrorhandler = function() return function() error("the handler failed") end end
+    end
+    local ns = c.start()
+    local printed = table.concat(c.takePrinted(), " | ")
+    if variant == "none" then
+      check(printed:find("geterrorhandler is missing", 1, true), "the missing API is reported: " .. printed)
+      eq(ns.Api.has("errorhandler"), false, "the feature is off")
+    else
+      eq(ns.Api.has("errorhandler"), true, "the feature is on")
+    end
+    eq(ns.Api.reportError("probe"), false, variant .. ": nothing handed")
+    local broken = breakPanels(ns)
+    c.slash("/kk")
+    broken.draft = true
+    c.click(c.button(ns.L.RESUME))
+    eq(ns.Window.lastError(), "KK-BROKEN draft", variant .. ": kept")
+    eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", variant .. ": the fallback")
+    eq(c.handled, 0, variant .. ": no handler reached")
+  end
+end, nil, 0.2)
+
+test("window: switching the overlay's content shows the new before it hides the old", function()
+  local c, ns, w = session()
+  local overlay, menu = ns.Window.overlayFrames()
+  local content = { menu = menu }
+  for name, p in pairs(ns.Panels.frames) do content[name] = p end
+  local empty, log = {}, {}
+  local function shownContent()
+    local n = 0
+    for _, f in pairs(content) do
+      if f:IsShown() then n = n + 1 end
+    end
+    return n
+  end
+  local function watchFrame(f, name)
+    local show, hide = f.Show, f.Hide
+    f.Show = function(self)
+      local was = self:IsShown()
+      show(self)
+      if not was then log[#log + 1] = "+" .. name end
+      if overlay:IsShown() and shownContent() == 0 then empty[#empty + 1] = "+" .. name end
+    end
+    f.Hide = function(self)
+      local was = self:IsShown()
+      hide(self)
+      if was then log[#log + 1] = "-" .. name end
+      if overlay:IsShown() and shownContent() == 0 then empty[#empty + 1] = "-" .. name end
+    end
+  end
+  watchFrame(overlay, "overlay")
+  for name, f in pairs(content) do watchFrame(f, name) end
+  local L = ns.L
+  local steps = {
+    { "show", function() c.slash("/kk") end },
+    { "main menu", function() click(c, ns, "MAIN_MENU") end, "+setup -menu" },
+    { "talents", function() c.click(ns.Panels.frames.setup.talents) end, "+talents -setup" },
+    { "back", function() c.click(ns.Panels.frames.talents.back) end, "+setup -talents" },
+    { "back to the run", function() c.click(ns.Panels.frames.setup.back) end, "+menu -setup" },
+    { "resume", function() click(c, ns, "RESUME") end, "+draft -menu" },
+    { "pick", function() pickAndPlay(c, ns) end, "-overlay -draft" },
+    { "pause", function() click(c, ns, "PAUSE") end, "+menu +overlay" },
+  }
+  for _, s in ipairs(steps) do
+    log = {}
+    s[2]()
+    if s[3] then eq(table.concat(log, " "), s[3], s[1] .. ": the order") end
+  end
+  eq(table.concat(empty, " "), "", "the overlay never shown empty")
+  check(menu:IsVisible() and c.button(L.RESUME), "the pause menu at the end")
+  eq(#w.errors, 0, "no error")
+end, nil, 0.1)
+
+test("the mock: an error handed to the client's handler fails the test unless it installed a recorder", function()
+  local ok, err = T.runOne({ fn = function() T.client().env.geterrorhandler()("probe") end })
+  check(not ok and err:find("probe", 1, true), "a test that handed an error fails: " .. tostring(err))
+  ok = T.runOne({ fn = function()
+    local c = T.client()
+    c.recordErrors()
+    c.env.geterrorhandler()("probe")
+  end })
+  check(ok, "a test that recorded it passes")
+  local c = T.client({ scriptErrors = true })
+  c.env.geterrorhandler()("probe")
+  eq(T.takeHandedErrors(), "probe", "the runner gets the message")
+  eq(T.takeHandedErrors(), nil, "once")
+  local errors = c.recordErrors()
+  c.env.geterrorhandler()("kept")
+  eq(table.concat(errors, " "), "kept", "a recorder keeps it")
+  eq(T.takeHandedErrors(), nil, "and the runner gets nothing")
+  local f = c.env.CreateFrame("Button")
+  f:SetScript("OnClick", function() error("in a script", 0) end)
+  c.click(f)
+  eq(errors[2], "in a script", "a script's error goes to the handler and the click returns")
+  eq(c.clientReports, 1, "counted as the client's report")
+  local plain = T.client()
+  local g = plain.env.CreateFrame("Button")
+  g:SetScript("OnClick", function() error("raised", 0) end)
+  check(not pcall(plain.click, g), "without scriptErrors a script's error reaches the test")
+end)
+
+---------------------------------------------------------------------------
+-- /kk state
+
+-- What a chat line shows: colour codes out, "||" as "|".
+local function visible(msg)
+  return (msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("||", "|"))
+end
+
+-- The lines /kk state prints, as the chat shows them, past its prefix;
+-- at most 8, each at most 100 characters shown in full.
+local PREFIX = "Keystone Keep: "
+local function stateLines(c, what)
+  c.takePrinted()
+  c.slash("/kk state")
+  local out = {}
+  for _, line in ipairs(c.takePrinted()) do
+    local v = visible(line)
+    check(#v <= 100, what .. ": a line of " .. #v .. " characters: " .. v)
+    eq(v:sub(1, #PREFIX), PREFIX, what .. ": the chat prefix")
+    out[#out + 1] = v:sub(#PREFIX + 1)
+  end
+  check(#out >= 1 and #out <= 8, what .. ": " .. #out .. " lines")
+  return out
+end
+
+-- Everything /kk state could change: the world, the pauses, the saved
+-- data, the window's own state and every region's.
+local function everything(c, ns)
+  local world = ns.Driver.getWorld()
+  local regions = {}
+  for i, r in ipairs(c.regions) do
+    regions[i] = table.concat({ tostring(r.shown), tostring(r.text), tostring(r.enabled), tostring(r.scale),
+      tostring(r.alpha), tostring(#r.points) }, ",")
+  end
+  return table.concat({
+    world and tostring(ns.Sim.hash(world)) or "no world", world and ns.Sim.snapshot(world) or "",
+    fp(ns.Driver.pauses), fp(ns.db), fp(ns.state), tostring(ns.Window.mainMenu), tostring(ns.Window.screen),
+    tostring(ns.Window.lastError()), tostring(ns.Panels.current()), tostring(#c.regions), table.concat(regions, ";"),
+  }, "|")
+end
+
+-- /kk state in the session's state: its lines; it makes no widget call
+-- that the mock counts and changes nothing.
+local function readState(c, ns, what)
+  local before = everything(c, ns)
+  c.resetCalls()
+  local lines = stateLines(c, what)
+  for name, n in pairs(c.calls) do eq(n, 0, what .. ": " .. name .. " calls") end
+  check(everything(c, ns) == before, what .. ": /kk state changed nothing")
+  return lines
+end
+
+local function has(lines, text)
+  for _, line in ipairs(lines) do
+    if line:find(text, 1, true) then return true end
+  end
+  return false
+end
+
+test("/kk state: at most eight lines of at most 100 characters in every state, and it changes nothing", function()
+  -- Before the window exists.
+  local c = T.client()
+  local ns = c.loadAddon()
+  c.fire("ADDON_LOADED", T.Loader.ADDON)
+  local L = ns.L
+  local lines = readState(c, ns, "before login")
+  check(has(lines, L.STATE_NO_WINDOW) and has(lines, L.STATE_NO_RUN), "before login: no window, no run")
+  eq(#lines, 6, "before login: the frame lines left out")
+  -- No run, never shown, then shown.
+  c.fire("PLAYER_LOGIN")
+  lines = readState(c, ns, "no run, never shown")
+  check(has(lines, "Window shown no") and has(lines, L.STATE_NO_RUN), "no run, never shown")
+  c.slash("/kk")
+  lines = readState(c, ns, "no run, shown")
+  eq(#lines, 8, "no run, shown: eight lines")
+  check(lines[7]:find("^Panels: setup 1/1/"), "the setup panel shown: " .. lines[7])
+  eq(lines[1], "Version test, SIM_VERSION " .. ns.Sim.SIM_VERSION .. ", FMT " .. ns.Sim.FMT, "the version line")
+
+  -- A restored run never shown, then the end of every transition.
+  local w
+  c, ns, w = session()
+  local world = ns.Driver.getWorld()
+  lines = readState(c, ns, "restored, never shown")
+  local d = world.draft
+  eq(lines[2], ("Run MAGE +1 tick %.0f wave %.0f running; draft open, %.0f offers; Refresh %.0f Banish %.0f"):format(
+    world.tick, world.wave, d.offerN, d.refresh, d.banish), "the run line")
+  eq(lines[3], "Pauses: user; in combat no; game menu shown no", "the pauses line")
+  eq(lines[4], "Window.mainMenu false, Window.screen nil, confirmation no", "the screen line")
+  eq(lines[8], L.STATE_NO_ERROR, "no error kept")
+  for _, tr in ipairs(TRANSITIONS) do
+    c, ns = play(tr, 0)
+    readState(c, ns, tr.name)
+  end
+  c, ns = play(TRANSITIONS[4], 0)
+  c.gameMenu:Show()
+  c.inCombat = true
+  c.fire("PLAYER_REGEN_DISABLED")
+  lines = readState(c, ns, "every pause")
+  eq(lines[3], "Pauses: user menu combat; in combat yes; game menu shown yes", "the pauses in their order")
+  c, ns = play(TRANSITIONS[15], 0)
+  check(has(readState(c, ns, "a question"), "confirmation yes"), "a question pending")
+
+  -- An error kept, cut to fit.
+  c, ns, w = play(TRANSITIONS[3], 1)
+  lines = readState(c, ns, "an error kept")
+  check(lines[8]:find("Last error: .-UI/Window%.lua:%d+: KK%-INJECTED 1"), "the error line: " .. lines[8])
+  eq(#w.errors, 1, "the error itself was handed once")
+  -- A long error is cut; a "|" in one is doubled for the chat.
+  local hide = ns.Panels.hide
+  for _, n in ipairs({ 80, 300 }) do
+    ns.Panels.hide = function() error("KK-LONG " .. string.rep("x", n), 0) end
+    ns.Window.refresh()
+    lines = readState(c, ns, "a long error kept")
+    eq(#lines[8], 85, n .. ": the error line cut to fit")
+    check(lines[8]:find("^Last error: KK%-LONG xxx.*%.%.%.$"), n .. ": with an ellipsis: " .. lines[8])
+  end
+  ns.Panels.hide = function() error("KK|PIPE", 0) end
+  ns.Window.refresh()
+  ns.Panels.hide = hide
+  c.takePrinted()
+  c.slash("/kk state")
+  local printed = c.takePrinted()
+  eq(printed[#printed]:sub(-#"Last error: KK||PIPE"), "Last error: KK||PIPE", "the pipe doubled")
+  eq(#w.errors, 4, "each error handed once")
+end, nil, 1.2)
+
+test("/kk state: a part that raises prints why on its own line, and the command never raises", function()
+  local c, ns, w = session()
+  c.slash("/kk")
+  local frame = c.env.KeystoneKeepFrame
+  local overlay = ns.Window.overlayFrames()
+  local draft = ns.Panels.frames.draft
+  local getWorld, gameMenuShown = ns.Driver.getWorld, ns.Api.gameMenuShown
+  local function raise() error("KK-BROKEN part", 0) end
+  local parts = {
+    { "sizes", function() frame.GetWidth = raise end, function() frame.GetWidth = nil end },
+    { "overlay", function() overlay.IsVisible = raise end, function() overlay.IsVisible = nil end },
+    { "panels", function() draft.GetScale = raise end, function() draft.GetScale = nil end },
+    { "run", function() ns.Driver.getWorld = raise end, function() ns.Driver.getWorld = getWorld end },
+    { "pauses", function() ns.Api.gameMenuShown = raise end, function() ns.Api.gameMenuShown = gameMenuShown end },
+  }
+  for _, part in ipairs(parts) do
+    local name = part[1]
+    part[2]()
+    local lines = stateLines(c, name)
+    eq(#lines, 8, name .. ": eight lines")
+    local hit = 0
+    for _, line in ipairs(lines) do
+      if line:find("unreadable", 1, true) then
+        hit = hit + 1
+        eq(line, name .. ": unreadable (KK-BROKEN part)", name .. ": why")
+      end
+    end
+    eq(hit, 1, name .. ": one line broken")
+    part[3]()
+    lines = stateLines(c, name .. " mended")
+    eq(#lines, 8, name .. " mended: eight lines")
+    check(not has(lines, "unreadable"), name .. " mended")
+  end
+  -- The locale table gone: each line prints its name.
+  local L = ns.L
+  ns.L = nil
+  eq(table.concat(stateLines(c, "no locale"), " "), "version run pauses screen sizes overlay panels error",
+    "each part's name")
+  ns.L = L
+  eq(#w.errors, 0, "nothing raised")
+end, nil, 0.1)
+
+---------------------------------------------------------------------------
+-- The mock's own fields
+
+local function indexOf(list, item)
+  for i, x in ipairs(list) do
+    if x == item then return i end
+  end
+end
+
+test("the mock: no field the addon sets on a region holds a value of a kind the mock keeps there", function()
+  local c = T.client({ saved = deepCopy(draftSave()), scriptErrors = true })
+  local errors = c.recordErrors()
+  local ns = c.start()
+  local P = ns.Panels.frames
+  c.slash("/kk")
+  click(c, ns, "RESUME")
+  for _, b in ipairs(P.draft.offers) do c.hover(b) end
+  c.hover(P.draft.refresh)
+  c.hover(P.draft.banish)
+  c.click(P.draft.banish)
+  c.time = c.time + 1
+  c.click(P.draft.banish)
+  c.time = c.time + 1
+  pickAndPlay(c, ns)
+  for _ = 1, 40 do c.frame(STEP) end
+  click(c, ns, "PAUSE")
+  click(c, ns, "MAIN_MENU")
+  c.click(P.setup.talents)
+  for _, b in ipairs(P.talents.nodes) do c.hover(b) end
+  for _, b in ipairs(P.talents.keepIcons) do c.hover(b) end
+  c.click(P.talents.back)
+  c.click(P.setup.start)
+  click(c, ns, "CANCEL")
+  c.click(P.setup.back)
+  click(c, ns, "ABANDON")
+  click(c, ns, "ABANDON")
+  c.click(P.setup.start)
+  c.click(P.draft.offers[1])
+  for _ = 1, 20 do c.frame(STEP) end
+  ns.Driver.getWorld().status = "lost"
+  ns.Window.refresh()
+  click(c, ns, "RESTART")
+  for _ = 1, 5 do c.frame(STEP) end
+  ns.Driver.markFaulted("probe", ns.Driver.getWorld().tick)
+  local broken = breakPanels(ns)
+  broken.setup = true
+  click(c, ns, "MAIN_MENU")
+  broken.setup = nil
+  c.slash("/kk state")
+  c.gameMenu:Show()
+  c.gameMenu:Hide()
+  c.inCombat = true
+  c.fire("PLAYER_REGEN_DISABLED")
+  c.inCombat = false
+  c.fire("PLAYER_REGEN_ENABLED")
+  c.slash("/kk reset")
+  -- Main menu pauses and refreshes, then refreshes: the setup panel
+  -- raises in both.
+  eq(table.concat(errors, " | "), "KK-BROKEN setup | KK-BROKEN setup", "the errors raised on purpose")
+  eq(table.concat(c.fieldProblems(), ", "), "", "fields of the wrong kind")
+  -- The check itself: a frame's level and its anchors taken over.
+  local setup = P.setup
+  setup.level, setup.points = setup.title, setup.title
+  local i = indexOf(c.regions, setup)
+  eq(table.concat(c.fieldProblems(), ", "), ("Frame %d.level holds table, Frame %d.points holds table"):format(i, i),
+    "the check sees both")
+end, nil, 0.3)

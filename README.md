@@ -75,7 +75,8 @@ Lua errors show in game after `/console scriptErrors 1`.
 
 In game: `/kk` toggles the window, `/kk new` starts a run, `/kk reset`
 restores the window's size and position, `/kk perf` prints the addon's
-frame cost.
+frame cost, `/kk state` prints the window's state in a few chat lines,
+for a screenshot when the window shows something wrong.
 
 ## Licence
 

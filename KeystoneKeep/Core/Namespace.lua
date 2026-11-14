@@ -152,6 +152,10 @@ function ns.onSlash(msg)
 		ns.Window.resetGeometry()
 	elseif cmd == "perf" then
 		ns.Main.printPerf()
+	elseif cmd == "state" then
+		if ns.Window and ns.Window.printState then
+			ns.Window.printState()
+		end
 	elseif cmd == "grant" and smallInt(arg) then
 		ns.Main.grant(smallInt(arg))
 	elseif cmd == "unlock" and smallInt(arg) then

@@ -37,6 +37,20 @@
 -- setting one clears the others. Argument types, layers and sublevels
 -- are checked as the client checks them; SetAtlas also refuses an atlas
 -- the client lacks, which the client would only fail to draw.
+--
+-- geterrorhandler gives a handler that counts in c.handled and appends
+-- each message to c.errors once a test installed it (c.recordErrors()),
+-- otherwise to T.handedErrors, which fails the running test. With
+-- opts.scriptErrors every script, event, slash command and timer runs as
+-- the client runs it: an error stops there, goes to the handler (counted
+-- in c.clientReports) and the caller goes on; c.scriptDepth counts the
+-- scripts running. With opts.inject, c.inject counts, while armed, each
+-- widget method a file of the addon calls and that inject.filter() (nil:
+-- any) lets through, in inject.n, its "file:line method" in inject.sites;
+-- the call numbered inject.target raises "KK-INJECTED <n> <method>" and
+-- sets inject.fired to that text. c.fieldProblems() lists every region
+-- field the mock keeps its own state under that holds a value of another
+-- kind.
 
 local T = ...
 local Loader = T.Loader
@@ -130,9 +144,32 @@ function Client.new(opts)
     return true
   end
 
+  -- The client's error handler, and how the client runs a script.
+  c.handled, c.clientReports, c.scriptDepth = 0, 0, 0
+  local function handler(msg)
+    c.handled = c.handled + 1
+    local list = c.errors or T.handedErrors
+    list[#list + 1] = tostring(msg)
+  end
+  function c.recordErrors()
+    c.errors = {}
+    return c.errors
+  end
+  local function run(fn, ...)
+    if not opts.scriptErrors then return fn(...) end
+    c.scriptDepth = c.scriptDepth + 1
+    local ok, err = pcall(fn, ...)
+    c.scriptDepth = c.scriptDepth - 1
+    if not ok then
+      c.clientReports = c.clientReports + 1
+      handler(err)
+    end
+  end
+  c.runScript = run
+
   local function fire(r, script, ...)
     local fn = r.scripts and r.scripts[script]
-    if fn then fn(r, ...) end
+    if fn then run(fn, r, ...) end
   end
 
   -- Runs OnShow or OnHide on r and every descendant that changed with it.
@@ -505,7 +542,8 @@ function Client.new(opts)
   env.GetTime = function() return c.time end
   env.InCombatLockdown = function() return c.inCombat end
   env.SlashCmdList = {}
-  env.C_Timer = { After = function(_, fn) fn() end }
+  env.C_Timer = { After = function(_, fn) run(fn) end }
+  env.geterrorhandler = function() return handler end
   env.debugprofilestop = function() return c.time * 1000 end
   env.debugstack = function() return "stack" end
   env.GetCursorPosition = function() return c.cursorX, c.cursorY end
@@ -559,7 +597,7 @@ function Client.new(opts)
   -- Sends event to every frame registered for it, in creation order.
   function c.fire(event, ...)
     for _, f in ipairs(c.frames) do
-      if f.events[event] then f.scripts.OnEvent(f, event, ...) end
+      if f.events[event] then run(f.scripts.OnEvent, f, event, ...) end
     end
   end
 
@@ -577,7 +615,7 @@ function Client.new(opts)
     c.time = c.time + elapsed
     for _, f in ipairs(c.frames) do
       local fn = f.scripts.OnUpdate
-      if fn and f:IsVisible() then fn(f, elapsed) end
+      if fn and f:IsVisible() then run(fn, f, elapsed) end
     end
   end
 
@@ -588,7 +626,7 @@ function Client.new(opts)
     for key, fn in pairs(env.SlashCmdList) do
       local i = 1
       while env["SLASH_" .. key .. i] do
-        if env["SLASH_" .. key .. i] == cmd then return fn(rest) end
+        if env["SLASH_" .. key .. i] == cmd then return run(fn, rest) end
         i = i + 1
       end
     end
@@ -613,22 +651,22 @@ function Client.new(opts)
     if not b.enabled then error("click on a disabled button: " .. tostring(b.text), 2) end
     if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
     local fn = b.scripts.OnClick
-    if fn then fn(b, mouseButton, false) end
+    if fn then run(fn, b, mouseButton, false) end
   end
 
   -- The mouse pressed on frame f.
   function c.mouseDown(f, mouseButton)
     if not f:IsVisible() then error("mouse down on a frame that is not shown", 2) end
     local fn = f.scripts.OnMouseDown
-    if fn then fn(f, mouseButton or "LeftButton") end
+    if fn then run(fn, f, mouseButton or "LeftButton") end
   end
 
   -- The pointer entering frame f.
   function c.hover(f)
     local fn = f.scripts.OnEnter
-    if fn then fn(f) end
+    if fn then run(fn, f) end
     fn = f.scripts.OnLeave
-    if fn then fn(f) end
+    if fn then run(fn, f) end
   end
 
   -- The visible buttons whose label is text.
@@ -674,6 +712,115 @@ function Client.new(opts)
     local out = c.printed
     c.printed = {}
     return out
+  end
+
+  -- The fields the mock keeps a region's state under, each with a check
+  -- of the value it holds.
+  local function plain(v) return type(v) == "table" and getmetatable(v) == nil end
+  local function isRegion(v) return type(v) == "table" and type(rawget(v, "children")) == "table" end
+  local function list(v, item)
+    if not plain(v) then return false end
+    local n = 0
+    for k in pairs(v) do
+      if type(k) ~= "number" then return false end
+      n = n + 1
+    end
+    for i = 1, n do
+      if v[i] == nil or (item and not item(v[i])) then return false end
+    end
+    return true
+  end
+  local function map(v, value)
+    if not plain(v) then return false end
+    for k, x in pairs(v) do
+      if type(k) ~= "string" or type(x) ~= value then return false end
+    end
+    return true
+  end
+  local function optional(...)
+    local kinds = { ... }
+    return function(v)
+      if v == nil then return true end
+      for _, kind in ipairs(kinds) do
+        if type(v) == kind then return true end
+      end
+      return false
+    end
+  end
+  local function optionalPlain(v) return v == nil or plain(v) end
+  local function anchor(p)
+    return plain(p) and H_PART[p.point] ~= nil and H_PART[p.relPoint] ~= nil and type(p.x) == "number"
+      and type(p.y) == "number" and (p.rel == nil or isRegion(p.rel))
+  end
+  local function number(v) return type(v) == "number" end
+  local FIELDS = {
+    kind = function(v) return type(v) == "string" end,
+    parent = function(v) return v == nil or isRegion(v) end,
+    shown = function(v) return type(v) == "boolean" end,
+    points = function(v) return list(v, anchor) end,
+    alpha = number, scale = number,
+    children = function(v) return list(v, isRegion) end,
+    w = optional("number"), h = optional("number"), level = optional("number"), strata = optional("string"),
+    mouse = optional("boolean"), bounds = function(v) return v == nil or list(v, number) end,
+    scripts = function(v) return v == nil or map(v, "function") end,
+    events = function(v) return v == nil or map(v, "boolean") end,
+    enabled = optional("boolean"), template = optional("string"),
+    text = optional("string", "number"), textColor = optionalPlain, wrap = optional("boolean"),
+    font = optional("string"), lineHeight = optional("number"),
+    file = optional("string", "number"), color = optionalPlain, portrait = optional("number"),
+    atlas = optional("string"), desaturated = optional("boolean"), layer = optional("string"),
+    sublevel = optional("number"), vertex = optionalPlain, texCoord = optionalPlain,
+    clicks = function(v) return v == nil or list(v, function(x) return type(x) == "string" end) end,
+    log = function(v) return v == nil or list(v, plain) end, last = optionalPlain,
+    actors = function(v) return v == nil or list(v) end,
+  }
+  c.FIELDS = FIELDS
+
+  -- Every region field of FIELDS holding a value of another kind, as
+  -- "<kind> <index>.<field> holds <type>".
+  function c.fieldProblems()
+    local out = {}
+    for i, r in ipairs(c.regions) do
+      for name, ok in pairs(FIELDS) do
+        local v = rawget(r, name)
+        if not ok(v) then out[#out + 1] = ("%s %d.%s holds %s"):format(tostring(r.kind), i, name, type(v)) end
+      end
+    end
+    table.sort(out)
+    return out
+  end
+
+  -- Fault injection: every widget method on the mock's prototypes counts
+  -- when the addon calls it directly (a call through pcall comes from C
+  -- and does not count).
+  if opts.inject then
+    local inj = { armed = false, n = 0, target = 0, sites = {} }
+    c.inject = inj
+    local prefix = "@" .. T.root .. "/KeystoneKeep/"
+    local function wrap(proto)
+      local names = {}
+      for name, fn in pairs(proto) do
+        if type(fn) == "function" and name:match("^%u") then names[#names + 1] = name end
+      end
+      for _, name in ipairs(names) do
+        local fn = proto[name]
+        proto[name] = function(...)
+          if inj.armed then
+            local info = debug.getinfo(2, "Sl")
+            if info and info.source:sub(1, #prefix) == prefix and (not inj.filter or inj.filter()) then
+              inj.n = inj.n + 1
+              inj.sites[inj.n] = info.source:sub(#prefix + 1) .. ":" .. tostring(info.currentline) .. " " .. name
+              if inj.n == inj.target then
+                inj.fired = ("KK-INJECTED %d %s"):format(inj.n, name)
+                error(inj.fired, 2)
+              end
+            end
+          end
+          return fn(...)
+        end
+      end
+    end
+    for _, proto in ipairs({ Region, Texture, FontString, Frame, Button, ModelScene, Actor }) do wrap(proto) end
   end
 
   return c
