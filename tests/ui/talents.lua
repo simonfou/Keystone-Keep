@@ -242,7 +242,7 @@ test("talents screen: for every class, the tree lies left of the divider and The
         -- The arena area of the default window: 251 by 255 units.
         local area = p.parent
         eq(("%.0f x %.0f"):format(area:GetWidth(), area:GetHeight()), "251 x 255", class .. ": the default arena area")
-        eq(("%.3f"):format(p:GetScale()), "0.784", class .. ": the Talents screen's scale")
+        eq(("%.3f"):format(p:GetScale()), "0.765", class .. ": the Talents screen's scale")
       else
         eq(p:GetScale(), 0.7, class .. ": the smallest window's scale")
       end
@@ -263,14 +263,14 @@ test("talents screen: for every class, the tree lies left of the divider and The
   check(checked >= 36 * 20, "icons checked: " .. checked)
 end, nil, 2)
 
-test("talents screen: in a 251 by 255 area the Talents screen scales to 0.784 and the other panels to 0.797", function()
+test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 and the other panels to 0.797", function()
   local c, ns = session()
   c.slash("/kk")
   ns.Panels.layout(251, 255)
   local frames = ns.Panels.frames
-  eq(frames.talents.kkW .. " x " .. frames.talents.kkH, "320 x 320", "the Talents screen's size")
-  eq(("%.4f"):format(frames.talents:GetScale()), ("%.4f"):format(251 / 320), "the Talents screen's scale")
-  eq(("%.3f"):format(frames.talents:GetScale()), "0.784", "0.784")
+  eq(frames.talents.kkW .. " x " .. frames.talents.kkH, "328 x 320", "the Talents screen's size")
+  eq(("%.4f"):format(frames.talents:GetScale()), ("%.4f"):format(251 / 328), "the Talents screen's scale")
+  eq(("%.3f"):format(frames.talents:GetScale()), "0.765", "0.765")
   local others = 0
   for name, p in pairs(frames) do
     if name ~= "talents" then
@@ -295,25 +295,25 @@ test("talents screen: every head, line, node, the divider and the strip's button
   for _, size in ipairs({ "default", "1000" }) do
     if size == "1000" then ns.Panels.layout(1000, 1000) end
     eq(anchor(p, p.title), "TOP 0,-10 GameFontNormalLarge", size .. ": the title")
-    eq(anchor(p, p.className), "TOP -40,-30 GameFontNormal", size .. ": the class name")
-    eq(anchor(p, p.keepTitle), "TOP 120,-30 GameFontNormal", size .. ": The Keep's head")
+    eq(anchor(p, p.className), "TOP -38,-30 GameFontNormal", size .. ": the class name")
+    eq(anchor(p, p.keepTitle), "TOP 127,-30 GameFontNormal", size .. ": The Keep's head")
     local lines = {
-      { p.treePoints, "-156..76,-44..-54 GameFontHighlightSmall", "the talent points line" },
-      { p.heads[1], "-158..-82,-60..-70 GameFontNormalSmall", "head 1" },
-      { p.heads[2], "-78..-2,-60..-70 GameFontNormalSmall", "head 2" },
-      { p.heads[3], "2..78,-60..-70 GameFontNormalSmall", "head 3" },
-      { p.keepFree, "84..156,-44..-54 GameFontHighlightSmall", "the Keep points line" },
-      { p.keepHint, "84..156,-56..-66 GameFontDisableSmall", "the Keep hint" },
+      { p.treePoints, "-160..84,-44..-54 GameFontHighlightSmall", "the talent points line" },
+      { p.heads[1], "-164..-80,-60..-70 GameFontNormalSmall", "head 1" },
+      { p.heads[2], "-80..4,-60..-70 GameFontNormalSmall", "head 2" },
+      { p.heads[3], "4..88,-60..-70 GameFontNormalSmall", "head 3" },
+      { p.keepFree, "94..160,-44..-54 GameFontHighlightSmall", "the Keep points line" },
+      { p.keepHint, "94..160,-56..-66 GameFontDisableSmall", "the Keep hint" },
     }
     for _, l in ipairs(lines) do eq(place(c, p, l[1]) .. " " .. l[1].font, l[2], size .. ": " .. l[3]) end
-    eq(place(c, p, p.divider), "80..81,-28..-286", size .. ": the divider")
+    eq(place(c, p, p.divider), "90..91,-28..-286", size .. ": the divider")
     local col = p.divider.color
     eq(("%.2f,%.2f,%.2f,%.2f"):format(col[1], col[2], col[3], col[4]), "0.50,0.50,0.50,0.50", "the divider's colour")
-    eq(place(c, p, p.respecTree), "-156..-56,-292..-314", size .. ": Respec tree")
+    eq(place(c, p, p.respecTree), "-160..-60,-292..-314", size .. ": Respec tree")
     eq(place(c, p, p.back), "-36..36,-292..-314", size .. ": Back")
-    eq(place(c, p, p.respecKeep), "66..156,-292..-314", size .. ": Respec Keep")
-    -- Node n of branch b: its top at (-40 + (b - 2) x 80, -74 - (n - 1) x 30).
-    -- The nodes of no branch: one row centred on -40 under the deepest
+    eq(place(c, p, p.respecKeep), "70..160,-292..-314", size .. ": Respec Keep")
+    -- Node n of branch b: its top at (-38 + (b - 2) x 84, -74 - (n - 1) x 30).
+    -- The nodes of no branch: one row centred on -38 under the deepest
     -- column, 38 apart.
     local count, deepest, loose = { [0] = 0, 0, 0, 0 }, 0, 0
     for i = 1, spec.nodeN do
@@ -327,15 +327,15 @@ test("talents screen: every head, line, node, the divider and the strip's button
       count[b] = count[b] + 1
       local x, y
       if b > 0 then
-        x, y = -40 + (b - 2) * 80, -74 - (count[b] - 1) * 30
+        x, y = -38 + (b - 2) * 84, -74 - (count[b] - 1) * 30
       else
-        x, y = -40 + (count[0] - 1 - (loose - 1) / 2) * 38, -74 - deepest * 30 - 4
+        x, y = -38 + (count[0] - 1 - (loose - 1) / 2) * 38, -74 - deepest * 30 - 4
       end
       eq(place(c, p, p.nodes[i]), ("%.0f..%.0f,%.0f..%.0f"):format(x - 12, x + 12, y, y - 24), size .. ": node " .. i)
     end
     eq(deepest .. " " .. loose, "6 1", "the Shaman: six nodes in the deepest branch, one of no branch")
-    eq(place(c, p, p.nodes[6]), "-132..-108,-224..-248", size .. ": the deepest branch's last node")
-    eq(place(c, p, p.nodes[16]), "-52..-28,-258..-282", size .. ": the node of no branch")
+    eq(place(c, p, p.nodes[6]), "-134..-110,-224..-248", size .. ": the deepest branch's last node")
+    eq(place(c, p, p.nodes[16]), "-50..-26,-258..-282", size .. ": the node of no branch")
   end
 end)
 
@@ -597,7 +597,7 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
       local l, r, _, t = sides(c, p.keepIcons[j])
       spots[j] = ("%.0f,%.0f"):format(((l + r) / 2 - mid) / s, (t - pt) / s)
     end
-    eq(table.concat(spots, " "), "102,-74 138,-74 102,-104 138,-104 102,-134 138,-134 102,-164 138,-164",
+    eq(table.concat(spots, " "), "109,-74 145,-74 109,-104 145,-104 109,-134 145,-134 109,-164 145,-164",
       wh[1] .. ": two per row")
   end
   -- A class whose content has fewer Keep nodes hides the icons past them.
@@ -616,7 +616,7 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
   local s = p2:GetEffectiveScale()
   for j = 1, ns2.Main.spec().keepN do
     local l, r, _, t = sides(c2, p2.keepIcons[j])
-    eq(("%.0f,%.0f"):format(((l + r) / 2 - (pl + pr) / 2) / s, (t - pt) / s), "120," .. (-74 - (j - 1) * 30),
+    eq(("%.0f,%.0f"):format(((l + r) / 2 - (pl + pr) / 2) / s, (t - pt) / s), "127," .. (-74 - (j - 1) * 30),
       "four nodes: one column, node " .. j)
   end
 end)
@@ -633,18 +633,25 @@ test("talents screen: every head, line and button label fits its box, with two-d
     check(w <= box + E, ("%s: %q takes about %.0f units, in %.0f"):format(what, text, w, box))
     n = n + 1
   end
-  fits(L.TALENTS, 16, 320, "the title")
-  fits(L.TALENT_POINTS_FMT:format(99, 99, 99), 10, 232, "the talent points line")
-  fits(L.THE_KEEP, 12, 72, "The Keep's head")
-  fits(L.KEEP_FREE_FMT:format(99), 10, 72, "the Keep points line")
-  fits(L.KEEP_HINT, 10, 72, "the Keep hint")
+  -- A head's 10 px text takes up to 6.4 units a character on the client
+  -- ("Marksmanship" is wider than 76 units), more than textUnits counts.
+  local function headFits(text, what)
+    local w = #text * 6.4
+    check(w <= 84 + E, ("%s: %q takes up to %.0f units, in 84"):format(what, text, w))
+    n = n + 1
+  end
+  fits(L.TALENTS, 16, 328, "the title")
+  fits(L.TALENT_POINTS_FMT:format(99, 99, 99), 10, 244, "the talent points line")
+  fits(L.THE_KEEP, 12, 66, "The Keep's head")
+  fits(L.KEEP_FREE_FMT:format(99), 10, 66, "the Keep points line")
+  fits(L.KEEP_HINT, 10, 66, "the Keep hint")
   -- Button labels in the template's 12 px font.
   fits(L.RESPEC_TREE, 12, 100, "Respec tree")
   fits(L.BACK, 12, 72, "Back")
   fits(L.RESPEC_KEEP, 12, 90, "Respec Keep")
   for _, class in ipairs(Main.classes()) do
-    fits(L["CLASS_" .. class], 12, 232, class .. ": the class name")
-    for b = 1, 3 do fits(L["BRANCH_" .. class .. "_" .. b], 10, 76, class .. ": head " .. b) end
+    fits(L["CLASS_" .. class], 12, 244, class .. ": the class name")
+    for b = 1, 3 do headFits(L["BRANCH_" .. class .. "_" .. b], class .. ": head " .. b) end
   end
   eq(n, 8 + 9 * 4, "every text")
 end)

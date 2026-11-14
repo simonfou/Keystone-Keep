@@ -22,18 +22,18 @@ local ROMAN = { "I", "II", "III", "IV" }
 -- The Talents screen, in units from its top centre: the class tree left
 -- of a divider at DIVIDER_X, The Keep in a column centred on KEEP_X right
 -- of it, and a strip of buttons under both.
-local TALENTS_W, TALENTS_H = 320, 320
+local TALENTS_W, TALENTS_H = 328, 320
 local ICON = 24
 local ROW = 30
 local FIRST_ROW = -74
-local TREE_X = -40
-local TREE_LEFT, TREE_RIGHT = -156, 76
-local BRANCH_STEP = 80
-local HEAD_HALF = 38
-local DIVIDER_X = 80
+local TREE_X = -38
+local TREE_LEFT, TREE_RIGHT = -160, 84
+local BRANCH_STEP = 84
+local HEAD_HALF = 42
+local DIVIDER_X = 90
 local DIVIDER_TOP, DIVIDER_BOTTOM = -28, -286
-local KEEP_X = 120
-local KEEP_LEFT, KEEP_RIGHT = 84, 156
+local KEEP_X = 127
+local KEEP_LEFT, KEEP_RIGHT = 94, 160
 -- Up to KEEP_COLUMN Keep nodes sit in one column; more sit two to a row,
 -- KEEP_PAIR either side of KEEP_X.
 local KEEP_COLUMN = 7
