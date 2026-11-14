@@ -9,7 +9,9 @@ local addonName, ns = ...
 -- A shown overlay always holds the menu or one panel with a button that
 -- works: switching shows the new content before it hides the old, and a
 -- Lua error while Window.refresh builds the content or the HUD gives way
--- to a fallback menu, then reaches the client's error handler.
+-- to a fallback menu, then reaches the client's error handler. When the
+-- fallback cannot draw either, the overlay hides and the title bar's
+-- button pauses and resumes the run.
 
 local Window = {}
 ns.Window = Window
@@ -58,6 +60,19 @@ local lastError
 -- True while the fallback menu pauses the run: the refresh that pause
 -- sets off does nothing.
 local inFallback = false
+-- The time the fallback menu came up, nil while it is not shown: its
+-- Abandon run takes no click for FALLBACK_LOCK seconds, so the second
+-- click of a double click on the menu it replaced drops no run.
+local fallbackSince
+local FALLBACK_LOCK = 0.5
+-- True after a refresh whose fallback failed too: the title bar's button
+-- then resumes a paused run as well as pausing a running one.
+local stuck = false
+-- True once Window.create has built every part.
+local built = false
+-- The stack of the error the guard below last caught, when the client
+-- gives one.
+local caughtStack
 
 Window.mainMenu = false
 -- The menu panel shown while the main menu is open: "setup" or "talents";
@@ -200,7 +215,11 @@ local function buildTitleBar()
 	pauseButton:SetHeight(TITLE_H - 4)
 	pauseButton:SetPoint("RIGHT", close, "LEFT", -2, 0)
 	pauseButton:SetScript("OnClick", function()
-		ns.Driver.pause("user")
+		if stuck and ns.Driver.pauses.user then
+			ns.Driver.unpause("user")
+		else
+			ns.Driver.pause("user")
+		end
 	end)
 end
 
@@ -412,6 +431,30 @@ local function onBoardClick(_, mouseButton)
 	end
 end
 
+-- The guard's handler: the message, with the stack kept aside for the
+-- client's error handler.
+local function errorText(err)
+	caughtStack = ns.Api.stack()
+	return tostring(err)
+end
+
+-- Keeps msg for /kk state and hands it, with its stack when there is one,
+-- to the client's error handler.
+local function report(msg, stack)
+	lastError = msg
+	if type(stack) == "string" and stack ~= "" then
+		ns.Api.reportError(msg .. "\n" .. stack)
+	else
+		ns.Api.reportError(msg)
+	end
+end
+
+local function layoutWindow()
+	local minW, minH, maxW, maxH = bounds()
+	frame:SetResizeBounds(minW, minH, maxW, maxH)
+	layoutBoard()
+end
+
 function Window.create()
 	if frame then
 		return frame
@@ -448,16 +491,31 @@ function Window.create()
 		confirm = nil
 		ns.Driver.pause("user")
 	end)
+	-- The layout runs under a guard, so the content and the HUD refresh
+	-- whatever it did; its error is then handed and kept as theirs are.
 	frame:SetScript("OnShow", function()
-		local minW, minH, maxW, maxH = bounds()
-		frame:SetResizeBounds(minW, minH, maxW, maxH)
-		layoutBoard()
+		local ok, err = xpcall(layoutWindow, errorText)
+		local stack = caughtStack
 		Window.refresh()
+		if not ok then
+			report(err, stack)
+		end
 	end)
 
 	ns.Driver.attach(board)
 	Window.restoreGeometry()
+	built = true
 	return frame
+end
+
+-- Called when Window.create raised: the window stays hidden for the
+-- session, and err is handed and kept.
+function Window.createFailed(err)
+	built = false
+	if frame then
+		pcall(frame.Hide, frame)
+	end
+	report(tostring(err), nil)
 end
 
 -- Hides every panel's frame, each on its own, when Panels.hide fails.
@@ -574,6 +632,9 @@ local function fallbackResume()
 end
 
 local function fallbackAbandon()
+	if fallbackSince and ns.Api.time() < fallbackSince + FALLBACK_LOCK then
+		return
+	end
 	if ns.Main.runInProgress() then
 		ns.Main.abandon()
 	else
@@ -583,7 +644,9 @@ end
 
 -- The menu shown when the content failed. Its buttons lead where that
 -- content is not needed: a run in progress, paused here, can resume or be
--- dropped at once; an ended run can restart; the window can close.
+-- dropped without a question; an ended run can restart; the window can
+-- close. Abandon run sits last, where no other menu has a button that
+-- costs nothing, and takes no click at first (FALLBACK_LOCK).
 local function showFallback()
 	local L, Driver = ns.L, ns.Driver
 	local world = Driver.getWorld()
@@ -596,8 +659,8 @@ local function showFallback()
 		end
 		pauseButton:SetEnabled(false)
 		setButton(1, L.RESUME, fallbackResume, Driver.pauses.combat ~= true)
-		setButton(2, L.ABANDON, fallbackAbandon)
-		setButton(3, L.CLOSE, closeWindow)
+		setButton(2, L.CLOSE, closeWindow)
+		setButton(3, L.ABANDON, fallbackAbandon)
 	elseif world then
 		setButton(1, L.RESTART, restart)
 		setButton(2, L.CLOSE, closeWindow)
@@ -609,42 +672,47 @@ local function showFallback()
 	end
 	setButton(4, nil)
 	showMenu(L.UI_ERROR, L.UI_ERROR_HINT, hidePanelFrames)
-end
-
-local function errorText(err)
-	return tostring(err)
-end
-
--- Shows the fallback menu; when that fails too, hides the overlay, which
--- leaves the title bar's buttons.
-local function fallBack()
-	if not pcall(showFallback) then
-		pcall(overlay.Hide, overlay)
+	if not fallbackSince then
+		fallbackSince = ns.Api.time()
 	end
+end
+
+-- Shows the fallback menu; when that fails too, hides the overlay and
+-- leaves the title bar's button as the way to resume or pause the run.
+local function fallBack()
+	if pcall(showFallback) then
+		return
+	end
+	fallbackSince = nil
+	stuck = true
+	pcall(overlay.Hide, overlay)
+	pcall(pauseButton.SetEnabled, pauseButton, true)
 end
 
 -- Builds the overlay's content, then the HUD, each under its own guard.
 -- The first error caught goes to the fallback menu and, once per refresh,
 -- to the client's error handler.
 function Window.refresh()
-	if not frame or inFallback then
+	if not built or inFallback then
 		return
 	end
-	local failed
+	local failed, stack
+	stuck = false
 	local ok, err = xpcall(showContent, errorText)
-	if not ok then
-		failed = err
+	if ok then
+		fallbackSince = nil
+	else
+		failed, stack = err, caughtStack
 		fallBack()
 	end
 	ok, err = xpcall(Window.updateHud, errorText)
 	if not ok and not failed then
-		failed = err
+		failed, stack = err, caughtStack
 		fallBack()
 		pcall(Window.updateHud)
 	end
 	if failed then
-		lastError = failed
-		ns.Api.reportError(failed)
+		report(failed, stack)
 	end
 end
 
@@ -755,9 +823,24 @@ local function extent(r)
 	return string.format("%.0fx%.0f", r:GetWidth(), r:GetHeight())
 end
 
--- shown/visible/scale
+-- A number a region's method answers, formatted, or "?" when the method
+-- is missing or raises.
+local function reading(r, method, pattern)
+	local fn = r[method]
+	if type(fn) ~= "function" then
+		return "?"
+	end
+	local ok, v = pcall(fn, r)
+	if not ok or type(v) ~= "number" then
+		return "?"
+	end
+	return string.format(pattern, v)
+end
+
+-- shown/visible/scale/alpha, the last two as drawn: with every parent's.
 local function looks(r)
-	return string.format("%.0f/%.0f/%.2f", r:IsShown() and 1 or 0, r:IsVisible() and 1 or 0, r:GetScale())
+	return string.format("%.0f/%.0f/%s/%s", r:IsShown() and 1 or 0, r:IsVisible() and 1 or 0,
+		reading(r, "GetEffectiveScale", "%.2f"), reading(r, "GetEffectiveAlpha", "%.1f"))
 end
 
 -- The pause reasons set: PAUSE_ORDER's first, then any other by name.
@@ -882,7 +965,7 @@ function Window.isShown()
 end
 
 function Window.show()
-	if frame then
+	if built then
 		frame:Show()
 	end
 end
@@ -894,7 +977,11 @@ function Window.hide()
 end
 
 function Window.toggle()
-	if not frame then
+	if not built then
+		-- A window that failed to build stays hidden.
+		if frame then
+			ns.Api.print(ns.L.UI_ERROR_HINT)
+		end
 		return
 	end
 	if frame:IsShown() then

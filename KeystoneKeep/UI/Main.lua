@@ -477,7 +477,14 @@ local function restoreRun()
 end
 
 function Main.onLogin()
-	ns.Window.create()
+	-- A window that fails to build can play no run: the saved one is not
+	-- restored, and stays in the saved data at logout.
+	local ok, err = pcall(ns.Window.create)
+	if not ok then
+		Main.restoreFailed = true
+		ns.Window.createFailed(err)
+		return
+	end
 	ns.Api.hookGameMenu(onGameMenuShow, onGameMenuHide)
 	restoreRun()
 end

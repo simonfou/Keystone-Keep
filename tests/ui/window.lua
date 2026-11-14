@@ -11,6 +11,12 @@ local test, eq, check, deepCopy, fp = T.test, T.eq, T.check, T.deepCopy, T.fp
 
 local STEP = 0.05
 
+-- The message of an error handed to the client's handler, without the
+-- stack that follows it.
+local function message(text)
+  return (text:match("^[^\n]*"))
+end
+
 -- A Mage run in its first wave draft, saved at logout, with the Keep's
 -- Refresh and Banish bought so that the draft shows both. Built once.
 local savedRun
@@ -292,6 +298,7 @@ local function sweep(tr)
       local b = buttons[(i - 1) % #buttons + 1]
       local key = keyOf(ns, b.text)
       local before = ns.Driver.getWorld()
+      c.time = c.time + 1
       c.click(b)
       eq(#w.errors, 1, what .. ": " .. key .. " raises nothing")
       check(AFTER_CLICK[key] and AFTER_CLICK[key](c, ns, before), what .. ": " .. key .. " leads on")
@@ -362,19 +369,19 @@ test("window: the fallback menu offers Resume, Abandon run and Close for a run i
   broken.draft = true
   click(c, ns, "RESUME")
   eq(menuTexts(c, ns), L.UI_ERROR_HINT .. " / " .. L.UI_ERROR, "the fallback's title and hint")
-  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "its buttons")
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "its buttons")
   eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
   eq(ns.Panels.current(), nil, "no panel shown")
   check(ns.Driver.pauses.user, "the run stays paused")
   eq(c.button(L.PAUSE).enabled, false, "the title bar's Pause is off")
   eq(statusText(c, ns), L.STATUS_paused, "the HUD ran")
   eq(#w.errors, 1, "one error handed")
-  eq(w.errors[1], "KK-BROKEN draft", "the error itself")
+  eq(w.errors[1], "KK-BROKEN draft\nstack", "the error itself, then its stack")
   eq(ns.Window.lastError(), "KK-BROKEN draft", "and kept")
   -- Still broken, Resume shows the fallback again; mended, the draft.
   click(c, ns, "RESUME")
   eq(#w.errors, 2, "a second refresh, a second error")
-  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback again")
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "the fallback again")
   broken.draft = nil
   click(c, ns, "RESUME")
   eq(ns.Panels.current(), "draft", "Resume: the draft")
@@ -388,6 +395,23 @@ test("window: the fallback menu offers Resume, Abandon run and Close for a run i
   c.slash("/kk")
   broken.draft = true
   click(c, ns, "RESUME")
+  -- It takes no click at first: a double click on the menu it replaced
+  -- drops no run.
+  local run = ns.Driver.getWorld()
+  click(c, ns, "ABANDON")
+  c.time = c.time + 0.49
+  click(c, ns, "ABANDON")
+  check(ns.Driver.getWorld() == run, "Abandon run within half a second: the run stays")
+  -- The wait starts over each time the fallback comes up again.
+  c.time = c.time + 5
+  broken.draft = nil
+  click(c, ns, "RESUME")
+  eq(ns.Panels.current(), "draft", "mended: the draft")
+  broken.draft = true
+  ns.Window.refresh()
+  click(c, ns, "ABANDON")
+  check(ns.Driver.getWorld() == run, "Abandon run as the fallback comes up again: the run stays")
+  c.time = c.time + 0.51
   click(c, ns, "ABANDON")
   check(ns.Driver.getWorld() == nil, "Abandon run: no run")
   eq(ns.db.run, nil, "nor a saved one")
@@ -429,7 +453,7 @@ test("window: the fallback pauses a run that was running, offers Restart for an 
   eq(menuTexts(c, ns), L.UI_ERROR_HINT .. " / " .. L.UI_ERROR, "an error in the HUD: the fallback")
   check(ns.Driver.pauses.user, "which paused the run")
   eq(statusText(c, ns), L.STATUS_paused, "the HUD drawn again after it")
-  eq(w.errors[1], "KK-BROKEN hud", "the HUD's error handed")
+  eq(message(w.errors[1]), "KK-BROKEN hud", "the HUD's error handed")
   ns.Window.updateHud = hud
   click(c, ns, "RESUME")
   check(not ns.Driver.isPaused(), "Resume: the run goes on")
@@ -488,7 +512,7 @@ test("window: the content's error is handed once per refresh, the HUD still runs
   ns.Window.refresh()
   eq(hudRuns, 1, "the HUD ran after the content's error")
   eq(#w.errors, 1, "one error")
-  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback, its panels hidden without Panels.hide")
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "the fallback, its panels hidden without Panels.hide")
   -- Both parts raising in one refresh: handed once, the content's kept.
   hudBroken = true
   ns.Window.refresh()
@@ -499,7 +523,7 @@ test("window: the content's error is handed once per refresh, the HUD still runs
   ns.Window.refresh()
   eq(#w.errors, 3, "the HUD alone: handed once more")
   eq(ns.Window.lastError(), "KK-BROKEN hud", "and kept")
-  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback")
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "the fallback")
   -- A running run whose content keeps raising: the fallback pauses it
   -- without a second report from the refresh that pause sets off.
   hudBroken = false
@@ -510,7 +534,7 @@ test("window: the content's error is handed once per refresh, the HUD still runs
   ns.Window.refresh()
   eq(#w.errors, 4, "a running run: handed once")
   check(ns.Driver.pauses.user, "paused by the fallback")
-  eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", "the fallback over it")
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "the fallback over it")
   eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
   eq(table.concat(w.problems, "; "), "", "at every refresh")
 end, nil, 0.2)
@@ -527,7 +551,8 @@ test("window: when the fallback cannot draw either, the overlay hides, and the e
   ns.Window.refresh()
   check(not overlay:IsShown(), "the overlay hidden")
   eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
-  eq(table.concat(w.errors, " | "), "KK-BROKEN world", "handed once")
+  eq(#w.errors, 1, "handed once")
+  eq(message(w.errors[1]), "KK-BROKEN world", "the error itself")
   eq(ns.Window.lastError(), "KK-BROKEN world", "kept")
   ns.Driver.getWorld = getWorld
   ns.Window.refresh()
@@ -581,7 +606,7 @@ test("window: with no error handler, or one that raises, the fallback still show
     broken.draft = true
     c.click(c.button(ns.L.RESUME))
     eq(ns.Window.lastError(), "KK-BROKEN draft", variant .. ": kept")
-    eq(buttonKeys(c, ns), "RESUME ABANDON CLOSE", variant .. ": the fallback")
+    eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", variant .. ": the fallback")
     eq(c.handled, 0, variant .. ": no handler reached")
   end
 end, nil, 0.2)
@@ -802,7 +827,7 @@ test("/kk state: a part that raises prints why on its own line, and the command 
   local parts = {
     { "sizes", function() frame.GetWidth = raise end, function() frame.GetWidth = nil end },
     { "overlay", function() overlay.IsVisible = raise end, function() overlay.IsVisible = nil end },
-    { "panels", function() draft.GetScale = raise end, function() draft.GetScale = nil end },
+    { "panels", function() draft.IsVisible = raise end, function() draft.IsVisible = nil end },
     { "run", function() ns.Driver.getWorld = raise end, function() ns.Driver.getWorld = getWorld end },
     { "pauses", function() ns.Api.gameMenuShown = raise end, function() ns.Api.gameMenuShown = gameMenuShown end },
   }
@@ -841,6 +866,147 @@ local function indexOf(list, item)
     if x == item then return i end
   end
 end
+
+test("window: a layout error as the window shows still draws the content and the HUD, and is handed and kept", function()
+  -- With a restored run: the pause menu and the HUD.
+  local c, ns, w = session()
+  local L = ns.L
+  local layout = ns.Panels.layout
+  ns.Panels.layout = function() error("KK-BROKEN layout", 0) end
+  c.slash("/kk")
+  check(ns.Window.isShown(), "the window shows")
+  eq(buttonKeys(c, ns), "RESUME RESTART Main menu ABANDON", "the pause menu")
+  eq(statusText(c, ns), L.STATUS_paused, "the HUD written")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  eq(#w.errors, 1, "handed once")
+  eq(message(w.errors[1]), "KK-BROKEN layout", "the layout's error")
+  eq(c.clientReports, 0, "caught in the window, not by the client")
+  eq(ns.Window.lastError(), "KK-BROKEN layout", "and kept")
+  ns.Panels.layout = layout
+
+  -- With no run, on the very first show: the setup panel, never the menu
+  -- as it was created.
+  c = T.client({ scriptErrors = true })
+  local errors = c.recordErrors()
+  ns = c.start()
+  ns.Panels.layout = function() error("KK-BROKEN layout", 0) end
+  c.slash("/kk")
+  eq(ns.Panels.current(), "setup", "no run: the setup panel")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  local _, menu = ns.Window.overlayFrames()
+  check(not menu:IsShown(), "the menu hidden")
+  eq(#errors, 1, "handed once")
+  eq(ns.Window.lastError(), "KK-BROKEN layout", "and kept")
+end, nil, 0.2)
+
+test("window: a window that fails to build stays hidden, says so, and the saved run is kept", function()
+  local c, ns, w = session(true)
+  local saved = c.env.KeystoneKeepDB.run
+  check(type(saved) == "string", "a run in the saved data")
+  ns.Board.create = function() error("KK-BROKEN board", 0) end
+  login(c)
+  eq(#w.errors, 1, "the error handed once")
+  check(message(w.errors[1]):find("KK-BROKEN board", 1, true), "the build's error: " .. w.errors[1])
+  eq(c.clientReports, 0, "caught at login, not by the client")
+  check(ns.Driver.getWorld() == nil, "no run restored")
+  c.takePrinted()
+  c.slash("/kk")
+  check(not ns.Window.isShown(), "/kk shows nothing")
+  local printed = c.takePrinted()
+  check(printed[#printed]:find(ns.L.UI_ERROR_HINT, 1, true), "and says why: " .. tostring(printed[#printed]))
+  ns.Window.show()
+  check(not ns.Window.isShown(), "nor does Window.show")
+  ns.Window.refresh()
+  check(has(ns.Window.stateLines(), "KK-BROKEN board"), "/kk state names the error")
+  c.fire("PLAYER_LOGOUT")
+  eq(ns.db.run, saved, "the saved run is still there at logout")
+  eq(#w.errors, 1, "and nothing else raised")
+end, nil, 0.1)
+
+test("window: when the fallback cannot draw either, the title bar's button resumes and pauses the run", function()
+  local c, ns, w = session()
+  local L = ns.L
+  c.slash("/kk")
+  local overlay = ns.Window.overlayFrames()
+  local pause = c.button(L.PAUSE)
+  eq(pause.enabled, false, "paused: the button is off")
+  -- Every menu button's label raising: the pause menu and the fallback
+  -- both fail.
+  local resume = c.button(L.RESUME)
+  local setText = resume.SetText
+  resume.SetText = function() error("KK-BROKEN label", 0) end
+  ns.Window.refresh()
+  check(not overlay:IsShown(), "the overlay hidden")
+  eq(pause.enabled, true, "the title bar's button on")
+  check(ns.Driver.pauses.user, "the run still paused")
+  eq(#w.errors, 1, "handed once")
+  c.click(pause)
+  check(not ns.Driver.pauses.user, "a click resumes the run")
+  eq(pause.enabled, true, "the button stays on")
+  c.click(pause)
+  check(ns.Driver.pauses.user, "a second click pauses it")
+  -- Mended: the pause menu, and the button pauses only.
+  resume.SetText = setText
+  ns.Window.refresh()
+  eq(buttonKeys(c, ns), "RESUME RESTART Main menu ABANDON", "mended: the pause menu")
+  eq(pause.enabled, false, "and the button off while paused")
+  eq(table.concat(w.problems, "; "), "", "the overlay's rule at every refresh")
+end, nil, 0.1)
+
+test("window: the fallback hides a shown panel frame by frame when Panels.hide raises", function()
+  local c, ns, w = session()
+  c.slash("/kk")
+  click(c, ns, "RESUME")
+  local draft = ns.Panels.frames.draft
+  check(draft:IsShown(), "the draft panel shown")
+  ns.Panels.show = function() error("KK-BROKEN show", 0) end
+  ns.Panels.hide = function() error("KK-BROKEN hide", 0) end
+  ns.Window.refresh()
+  eq(buttonKeys(c, ns), "RESUME CLOSE ABANDON", "the fallback")
+  check(not draft:IsShown(), "the draft panel hidden")
+  eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
+  eq(#w.errors, 1, "handed once")
+end, nil, 0.1)
+
+test("/kk state: sizes, and scale and alpha as drawn, with \"?\" for a reading the client lacks", function()
+  local c, ns = session()
+  c.slash("/kk")
+  local board = ns.Board.frame
+  local area, frame = board.parent, c.env.KeystoneKeepFrame
+  local function size(r) return ("%.0fx%.0f"):format(r:GetWidth(), r:GetHeight()) end
+  check(size(area) ~= size(board) and size(frame) ~= size(area), "three different sizes")
+  local lines = ns.Window.stateLines()
+  eq(lines[5], ("Window shown yes %s, area %s, board %s"):format(size(frame), size(area), size(board)), "the sizes line")
+  local overlay, menu = ns.Window.overlayFrames()
+  eq(lines[6], ("Overlay (shown/visible/scale/alpha) 1/1/%.2f/1.0, menu 1/1/%.2f/1.0"):format(
+    overlay:GetEffectiveScale(), menu:GetEffectiveScale()), "the overlay line")
+  -- A scale and an alpha set on a parent show on the child's reading.
+  frame:SetScale(0.004)
+  overlay:SetAlpha(0)
+  lines = ns.Window.stateLines()
+  check(lines[6]:find("Overlay (shown/visible/scale/alpha) 1/1/0.00/0.0, menu 1/1/0.00/0.0", 1, true),
+    "a parent's scale and alpha: " .. lines[6])
+  frame:SetScale(1)
+  overlay:SetAlpha(1)
+  menu.GetEffectiveAlpha = false
+  lines = ns.Window.stateLines()
+  check(lines[6]:find(("menu 1/1/%.2f/?"):format(menu:GetEffectiveScale()), 1, true), "a missing reading: " .. lines[6])
+  menu.GetEffectiveAlpha = nil
+end, nil, 0.1)
+
+test("window: an error handed to the client's handler carries its stack when the client gives one", function()
+  local c, ns, w = session()
+  local broken = breakPanels(ns)
+  c.slash("/kk")
+  broken.draft = true
+  c.env.debugstack = function() return "KK-STACK" end
+  click(c, ns, "RESUME")
+  eq(w.errors[1], "KK-BROKEN draft\nKK-STACK", "the message, then the stack")
+  eq(ns.Window.lastError(), "KK-BROKEN draft", "the message alone kept")
+  c.env.debugstack = nil
+  click(c, ns, "RESUME")
+  eq(w.errors[2], "KK-BROKEN draft", "no stack on a client without one")
+end, nil, 0.1)
 
 test("the mock: no field the addon sets on a region holds a value of a kind the mock keeps there", function()
   local c = T.client({ saved = deepCopy(draftSave()), scriptErrors = true })
@@ -891,7 +1057,8 @@ test("the mock: no field the addon sets on a region holds a value of a kind the 
   c.slash("/kk reset")
   -- Main menu pauses and refreshes, then refreshes: the setup panel
   -- raises in both.
-  eq(table.concat(errors, " | "), "KK-BROKEN setup | KK-BROKEN setup", "the errors raised on purpose")
+  eq(#errors, 2, "two errors raised on purpose")
+  eq(message(errors[1]) .. " | " .. message(errors[2]), "KK-BROKEN setup | KK-BROKEN setup", "the errors themselves")
   eq(table.concat(c.fieldProblems(), ", "), "", "fields of the wrong kind")
   -- The check itself: a frame's level and its anchors taken over.
   local setup = P.setup

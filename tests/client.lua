@@ -300,6 +300,15 @@ function Client.new(opts)
     return s
   end
 
+  function Region:GetEffectiveAlpha()
+    local a, r = 1, self
+    while r do
+      a = a * r.alpha
+      r = r.parent
+    end
+    return a
+  end
+
   -- Textures.
   local Texture = setmetatable({}, { __index = Region })
   Texture.__index = Texture

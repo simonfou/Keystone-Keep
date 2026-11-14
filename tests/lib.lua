@@ -523,7 +523,16 @@ function T.overlayProblem(c, ns)
   if #held ~= 1 then return ("the overlay holds %d of the menu and the panels: %s"):format(#held, table.concat(names, " ")) end
   local content = held[1]
   if overlay:IsVisible() and not content:IsVisible() then return names[1] .. " is shown but not visible" end
-  if #T.enabledButtons(c, content) == 0 then return names[1] .. " shows no enabled button" end
+  local buttons = T.enabledButtons(c, content)
+  if #buttons == 0 then return names[1] .. " shows no enabled button" end
+  if content == menu then
+    -- A menu button leads on only with a label and an action.
+    local led = 0
+    for _, b in ipairs(buttons) do
+      if b.text and b.text ~= "" and b.kkAction then led = led + 1 end
+    end
+    if led == 0 then return "menu shows no button with a label and an action" end
+  end
   return nil
 end
 

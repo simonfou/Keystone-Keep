@@ -71,7 +71,8 @@ L.MISSING_API = "%s is missing on this client; %s is disabled."
 L.MISSING_EVENT = "The event %s is unknown on this client."
 L.PERF_FMT = "Lua per frame: last %.2f ms. Profiler: recent average %s ms, peak %s ms, frames over 5 ms %s."
 L.NOT_AVAILABLE = "n/a"
--- /kk state: one line each, for a screenshot. Frames read as shown/visible/scale.
+-- /kk state: one line each, for a screenshot. Frames read as
+-- shown/visible/scale/alpha, the last two with every parent's.
 L.STATE_VERSION_FMT = "Version %s, SIM_VERSION %s, FMT %s"
 L.STATE_RUN_FMT = "Run %s +%s tick %s wave %s %s; %s; Refresh %s Banish %s"
 L.STATE_DRAFT_FMT = "draft open, %s offers"
@@ -81,7 +82,7 @@ L.STATE_PAUSES_FMT = "Pauses: %s; in combat %s; game menu shown %s"
 L.STATE_SCREEN_FMT = "Window.mainMenu %s, Window.screen %s, confirmation %s"
 L.STATE_SIZES_FMT = "Window shown %s %s, area %s, board %s"
 L.STATE_NO_WINDOW = "Window: not created yet"
-L.STATE_OVERLAY_FMT = "Overlay (shown/visible/scale) %s, menu %s"
+L.STATE_OVERLAY_FMT = "Overlay (shown/visible/scale/alpha) %s, menu %s"
 L.STATE_PANELS_FMT = "Panels: setup %s, talents %s, draft %s"
 L.STATE_ERROR_FMT = "Last error: %s"
 L.STATE_NO_ERROR = "Last error: none"
