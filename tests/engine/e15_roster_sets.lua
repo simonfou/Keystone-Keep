@@ -30,7 +30,7 @@ local SKIP_ENDS = {
 
   HUNTER = false,
 
-  ROGUE = false,
+  ROGUE = "15 16 15",
 
   PRIEST = false,
 
