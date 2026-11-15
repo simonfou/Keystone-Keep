@@ -4,7 +4,10 @@
 -- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
 -- the tough runs' driver(spec, options, variant), their status
 -- pressure counter, pressure(andThen), the feel gate's body,
--- feelGate(class, options, gate), and optionProblems(options).
+-- feelGate(class, options, gate), optionProblems(options), and
+-- crowdWorld(class, options), the world of the tick time tests. The tick
+-- time is measured against the legacy set's crowd world
+-- (Content.sets.LEGACY_CROWD, added when this file loads).
 --
 -- Options (all optional; register raises on a key not listed here):
 --   ticks     the tough run's length (default 3000; at least one rotation
@@ -375,6 +378,16 @@ end
 -- The class's crowd: its first tough content on one far-off spawn, every
 -- card owned, then CROWD - 1 enemies of the roster (bosses aside) around
 -- the tower, the ultimate and the placeable used, warmed up.
+-- The crowd set of class: its tough set of the first ultimate, with one
+-- far-off spawn.
+local function crowdSet(class)
+  local ults = ultimates(ns.Content.sets[class])
+  local crowd = toughUlt(class, ults[1] and ults[1].ability)
+  crowd.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(crowd), count = 1, every = 1, delay = 100000 } } } }
+  return crowd
+end
+ns.Content.sets[T.LEGACY .. "_CROWD"] = crowdSet(T.LEGACY)
+
 local function crowdWorld(class, options)
   local w = Sim.newRun({ seed = 500, keystone = 1, class = class .. "_CROWD" })
   local drive = driver(w.spec, { rotate = options.rotate, inputs = { [5] = { "ult" }, [10] = { "place", 0, 25 * 256 } } })
@@ -443,9 +456,7 @@ local function register(class, options)
   end
   local treeSet = class .. "_TREE"
   ns.Content.sets[treeSet] = toughBase(class)
-  local crowd = toughUlt(class, ults[1] and ults[1].ability)
-  crowd.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(crowd), count = 1, every = 1, delay = 100000 } } } }
-  ns.Content.sets[class .. "_CROWD"] = crowd
+  ns.Content.sets[class .. "_CROWD"] = crowdSet(class)
   local quiet = options.quiet or {}
   local function test(title, fn, cost) T.test(class .. ": " .. title, fn, class, cost) end
 
@@ -480,7 +491,7 @@ local function register(class, options)
     local alt = base.orElse and kit[base.orElse] and rows[base.orElse]
     if alt and (alt.range or 0) > reach then reach = alt.range end
     local tough = ns.Content.sets[treeSet].enemies
-    for i, e in ipairs(ns.Content.shared.enemies) do
+    for i, e in ipairs(ns.Content.legacy.enemies) do
       local r = e.range or 0
       eq(tough[i].range or 0, r <= reach and r or 0, ("enemy %d: range %d against a reach of %d"):format(e.kind, r, reach))
     end
@@ -620,33 +631,26 @@ local function register(class, options)
     eq(w.cache.delayDropped, 0, "delayed actions dropped")
   end, 1)
 
-  test("the tick at " .. CROWD .. " entities stays within " .. PERF_FAIL .. " times the Shaman's", function()
+  test("the tick at " .. CROWD .. " entities stays within " .. PERF_FAIL .. " times the legacy set's", function()
     local mine = crowdWorld(class, options)
-    local ref = class ~= "SHAMAN" and crowdWorld("SHAMAN", T.classOptions.SHAMAN or {}) or nil
+    local ref = crowdWorld(T.LEGACY, T.LEGACY_OPTIONS)
     local t, tr = 0, 0
     for _ = 1, 4 do
       local t0 = os.clock()
       for _ = 1, 100 do Sim.step(mine) end
       t = t + os.clock() - t0
-      if ref then
-        t0 = os.clock()
-        for _ = 1, 100 do Sim.step(ref) end
-        tr = tr + os.clock() - t0
-      end
+      t0 = os.clock()
+      for _ = 1, 100 do Sim.step(ref) end
+      tr = tr + os.clock() - t0
     end
     local per = t * 1000 / 400
     eq(mine.cache.trq.dropped, 0, "trigger queue entries dropped")
     eq(mine.cache.delayDropped, 0, "delayed actions dropped")
-    if not ref then
-      io.write(("     %.3f ms per tick, %d live at the end\n"):format(per, liveCount(mine)))
-      check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))
-      return
-    end
     local perRef = tr * 1000 / 400
     local ratio = per / perRef
-    io.write(("     %.3f ms per tick (the Shaman's %.3f ms, x%.2f), %d live at the end%s\n")
+    io.write(("     %.3f ms per tick (the legacy set's %.3f ms, x%.2f), %d live at the end%s\n")
       :format(per, perRef, ratio, liveCount(mine), ratio > PERF_WARN and "; over x" .. PERF_WARN or ""))
-    check(ratio <= PERF_FAIL, ("x%.2f the Shaman's tick is over x%d"):format(ratio, PERF_FAIL))
+    check(ratio <= PERF_FAIL, ("x%.2f the legacy set's tick is over x%d"):format(ratio, PERF_FAIL))
   end, 1)
 
   test("an always-Skip run loses and a greedy one wins", function()
@@ -795,4 +799,4 @@ local function register(class, options)
   end, 1)
 end
 
-return register, driver, pressure, feelGate, optionProblems
+return register, driver, pressure, feelGate, optionProblems, crowdWorld

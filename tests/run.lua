@@ -28,9 +28,9 @@ local GOLDEN_FMT = 8
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
--- The Shaman's content hash. Update only with a deliberate change to the
--- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 1538157012484578
+-- The legacy set's content hash (tests/legacy.lua). The set is held
+-- fixed: no content change moves it.
+local LEGACY_CONTENT_HASH = 1538157012484578
 
 -- Every class's content hash, by class key. Update a class's only with a
 -- deliberate change to that class's or the shared content.
@@ -40,7 +40,7 @@ local CLASS_CONTENT_HASH = {
   HUNTER = 3314339268070213,
   ROGUE = 2650348386502420,
   PRIEST = 3167241411082179,
-  SHAMAN = SHAMAN_CONTENT_HASH,
+  SHAMAN = 1538157012484578,
   MAGE = 3532035942692725,
   WARLOCK = 3545267799743647,
   DRUID = 3152675677184354,
@@ -1050,19 +1050,47 @@ test("snapshot: restore compiles only the set its class names", function()
   check(ok and r2 == nil and err == "broken content", "a broken set: " .. tostring(err))
 end)
 
-test("snapshot: every registered set restores under its own class", function()
-  local keys = sortedKeysAny(ns.Content.sets)
-  check(#keys > 10, "sets registered: " .. #keys)
-  for _, class in ipairs(keys) do
-    local w = Sim.newRun({ seed = 5, keystone = 1, class = class })
+-- The class a set key belongs to: the longest class key it starts with
+-- (SHAMAN for SHAMANTREE and SHAMAN_ULT1), or nil for the test sets.
+local function ownerOf(key)
+  local best
+  for _, class in ipairs(ns.Content.classes) do
+    if key:sub(1, #class) == class and (not best or #class > #best) then best = class end
+  end
+  return best
+end
+
+-- Each set key, run 40 ticks, snapshot and restored under its own key.
+local function restoresUnderItsKey(keys)
+  for _, key in ipairs(keys) do
+    local w = Sim.newRun({ seed = 5, keystone = 1, class = key })
     for _ = 1, 40 do Sim.step(w) end
     local s = Sim.snapshot(w)
     local r, err = Sim.restore(s)
-    check(r, class .. ": " .. tostring(err))
-    eq(r.header.class, class, class .. " class")
-    eq(Sim.snapshot(r), s, class .. " snapshot")
+    check(r, key .. ": " .. tostring(err))
+    eq(r.header.class, key, key .. " class")
+    eq(Sim.snapshot(r), s, key .. " snapshot")
   end
-end, nil, 7)
+end
+
+test("snapshot: every registered test set restores under its own class", function()
+  local keys, n = {}, 0
+  for _, key in ipairs(sortedKeysAny(ns.Content.sets)) do
+    n = n + 1
+    if not ownerOf(key) then keys[#keys + 1] = key end
+  end
+  check(n > 10, "sets registered: " .. n)
+  restoresUnderItsKey(keys)
+end, nil, 3)
+
+T.eachClass("its set and every set registered under its key restore under their own class", function(class)
+  local keys = {}
+  for _, key in ipairs(sortedKeysAny(ns.Content.sets)) do
+    if ownerOf(key) == class then keys[#keys + 1] = key end
+  end
+  check(keys[1] == class, class .. " is registered")
+  restoresUnderItsKey(keys)
+end)
 
 ---------------------------------------------------------------------------
 -- Content, events, grid
@@ -2723,58 +2751,7 @@ local function hasOffer(list, id, rank)
   return false
 end
 
--- The expected draft candidates, worked out from the rules: key "id:rank"
--- to weight.
-local function expectedCandidates(w)
-  local spec, picks = w.spec, w.card.picks
-  local spells, fams = 0, {}
-  -- An owned slot card counts for needs and exclusions while its ward
-  -- holds its slot.
-  local function stands(c)
-    local card = spec.cards[c]
-    return picks[c] > 0 and (card.ward == 0 or w.elem.spec[card.elem] == card.ward)
-  end
-  local function tagOwned(t)
-    if Int.hasBit(spec.tower.tags, t) then return true end
-    local u = w.cache.ultimate
-    if u > 0 and Int.hasBit(spec.abilities[u].tags, t) then return true end
-    local p = spec.tower.placeable
-    if p > 0 and Sim.Trigger.rowOf(w, p) > 0 and Int.hasBit(spec.abilities[p].tags, t) then return true end
-    for c = 1, spec.cardN do
-      if stands(c) and Int.hasBit(spec.cards[c].tags, t) then return true end
-    end
-    return false
-  end
-  -- Kit cards neither take a slot nor weigh their family.
-  for c = 1, spec.cardN do
-    local card = spec.cards[c]
-    if picks[c] > 0 and card.kit == 0 then
-      fams[card.family] = true
-      if card.kind == D.CARD_SPELL and card.ward == 0 then spells = spells + 1 end
-    end
-  end
-  local out = {}
-  for c = 1, spec.cardN do
-    local card = spec.cards[c]
-    local blocked = false
-    for i = 1, card.excludeN do
-      if stands(card.excludes[i]) then blocked = true end
-    end
-    local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
-    -- Tree and Keep cards are never offered; a card a node opens waits for it.
-    if card.hidden == 1 or (card.gate > 0 and picks[spec.nodes[card.gate].card] == 0) then blocked = true end
-    if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
-      and (card.needsCard == 0 or stands(card.needsCard))
-      and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
-      out[card.id .. ":0"] = spec.rarityWeight[card.rarity] * fw
-    end
-    local rank = Sim.Draft.rank(w, c)
-    if card.kind == D.CARD_SPELL and rank > 0 and rank < card.maxRank then
-      out[card.id .. ":" .. (rank + 1)] = spec.rarityWeight[1] * fw
-    end
-  end
-  return out
-end
+local expectedCandidates = T.expectedCandidates
 
 -- Every offer is a candidate, with no repeat and no shared icon.
 local function checkOffers(w, list, what)
@@ -3402,26 +3379,7 @@ local function fireEvents(w, id)
   return fired, hits, areas
 end
 
--- The engine's candidates for a draft agree with the rules: the same
--- cards and ranks, and every weight the deal left alone.
-local function checkCandidates(w, what)
-  local cand = expectedCandidates(w)
-  local n = 0
-  for _ in pairs(cand) do n = n + 1 end
-  local d = w.draft
-  local k = d.n
-  Sim.Draft.open(w, 1)
-  for i = 1, World.OFFER_MAX do d.card[i], d.rank[i] = 0, 0 end
-  d.open, d.n, d.offerN = 0, k, 0
-  Sim.drainEvents(w, function() end)
-  local got = w.cache.cand
-  eq(got.n, n, what .. ": candidates")
-  for i = 1, got.n do
-    local key = w.spec.cards[got.card[i]].id .. ":" .. got.rank[i]
-    check(cand[key], what .. ": " .. key .. " is not a candidate")
-    if got.weight[i] > 0 then eq(got.weight[i], cand[key], what .. ": the weight of " .. key) end
-  end
-end
+local checkCandidates = T.checkCandidates
 
 local function reason(w)
   local _, err = Sim.restore(Sim.snapshot(w))
@@ -3969,49 +3927,11 @@ test("content: compile rejects kit cards, boosts, ward talents and fields that c
 end)
 
 ---------------------------------------------------------------------------
--- The Shaman
-
-
-test("content: the Shaman compiles and every card has its name and face", function()
-  local spec = Sim.compile(ns.Content.shaman)
-  eq(spec.cardN, 44 + 16 + 4, "44 cards, then 16 tree and 4 Keep nodes")
-  local text, L = cardText()
-  local ids = {}
-  for c = 1, 44 do
-    local id = spec.cards[c].id
-    ids[id] = true
-    local name, face, tip = rawget(L, "CARD_" .. id), rawget(L, "CARD_" .. id .. "_FACE"), rawget(L, "CARD_" .. id .. "_TIP")
-    check(type(name) == "string" and #name > 0, id .. " has a name")
-    check(type(face) == "string" and #face > 0, id .. " has a face")
-    if name then check(#name <= 18, ("%d: name %q is over 18 characters"):format(id, name)) end
-    if face then
-      check(#face <= 42, ("%d: face %q is over 42 characters"):format(id, face))
-      check(face:match("^[%d%+%-]"), ("%d: face %q starts with a number or a sign"):format(id, face))
-    end
-    if tip then check(tip ~= name, id .. ": a tip only where the name shortens it") end
-  end
-  -- The Shaman's card keys live in its own locale file, the neutral
-  -- cards' in the shared one.
-  local neutral = {}
-  for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
-  for k, t in pairs(text) do
-    check(t.part == "" or t.part == "_FACE" or t.part == "_TIP" or t.part == "_NOTE", k .. " is not a card key")
-    if t.file == "Locales/enUS_Shaman.lua" then
-      check(ids[t.id] and not neutral[t.id], k .. " names no Shaman card")
-    end
-    if ids[t.id] and not neutral[t.id] then eq(t.file, "Locales/enUS_Shaman.lua", k .. "'s file") end
-    if neutral[t.id] then eq(t.file, "Locales/enUS.lua", k .. "'s file") end
-    if t.file == "Locales/enUS.lua" then check(neutral[t.id], k .. " names no neutral card") end
-  end
-end)
+-- Shared content and the legacy set
 
 test("content: the shared rules, roster, waves, neutral cards and buff", function()
   local Content = ns.Content
-  local shared, shaman = Content.shared, Content.shaman
-  eq(Sim.contentHash(shaman), SHAMAN_CONTENT_HASH, "the Shaman's content hash")
-  check(shaman.rules == shared.rules, "the Shaman's rules are the shared table")
-  check(shaman.enemies == shared.enemies, "the shared roster")
-  check(shaman.waves == shared.waves, "the shared waves")
+  local shared = Content.shared
   eq(#shared.waves, 20, "waves")
   eq(#shared.enemies, 10, "roster")
   for name, kind in pairs(shared.kinds) do
@@ -4021,13 +3941,7 @@ test("content: the shared rules, roster, waves, neutral cards and buff", functio
     check(found, name .. " is in the roster")
     check(Content.visual[kind], name .. " has a look")
   end
-  check(Content.visual[shaman.tower.kind], "the tower has a look")
-  -- The neutral cards and the shared buff close the Shaman's lists, the
-  -- same tables.
-  local nc, nb, sc, sb = #shared.cards, #shared.buffs, #shaman.cards, #shaman.buffs
-  eq(nc, 10, "neutral cards")
-  for i = 1, nc do check(shaman.cards[sc - nc + i] == shared.cards[i], "neutral card " .. i) end
-  for i = 1, nb do check(shaman.buffs[sb - nb + i] == shared.buffs[i], "shared buff " .. i) end
+  eq(#shared.cards, 10, "neutral cards")
   eq(shared.buffs[1].id, 6, "the Sayge buff is id 6")
   eq(#Content.classes, 9, "class keys")
   local seen = {}
@@ -4035,7 +3949,6 @@ test("content: the shared rules, roster, waves, neutral cards and buff", functio
     check(not seen[class], class .. " listed twice")
     seen[class] = true
   end
-  check(seen.SHAMAN and Content.sets.SHAMAN == shaman, "the Shaman is a listed class")
 
   -- join makes a new list and leaves both of its own untouched.
   local a, b = { 1, 2 }, { 3 }
@@ -4048,59 +3961,107 @@ test("content: the shared rules, roster, waves, neutral cards and buff", functio
   eq(fp(shared.join({ 7 }, {})), fp({ 7 }), "an empty second list")
 end)
 
-test("content: every class's content hash is pinned", function()
-  local Content = ns.Content
+test("content: every pinned content hash is a listed class's", function()
   local listed = {}
-  for _, class in ipairs(Content.classes) do
-    listed[class] = true
-    local set = Content.sets[class]
-    check(set, class .. " has a set")
-    check(CLASS_CONTENT_HASH[class], class .. " has a pinned content hash")
-    eq(Sim.contentHash(set), CLASS_CONTENT_HASH[class], class .. "'s content hash")
-  end
+  for _, class in ipairs(ns.Content.classes) do listed[class] = true end
   for _, class in ipairs(sortedKeysAny(CLASS_CONTENT_HASH)) do
     check(listed[class], class .. " is pinned but not a listed class")
   end
 end)
 
--- The Shaman, tough: a tower that does not fall and enemies with ten times
--- their health, so the fight crowds the tower. The run owns every card at
--- its pick limit; its totems change every 1000 ticks, so each one expires
--- at least once. The waves are the eight short ones of T.TOUGH_WAVES,
--- with the shared roster they name (T.withToughWaves).
+T.eachClass("its content hash is pinned", function(class)
+  local set = ns.Content.sets[class]
+  check(set, class .. " has a set")
+  check(CLASS_CONTENT_HASH[class], class .. " has a pinned content hash")
+  eq(Sim.contentHash(set), CLASS_CONTENT_HASH[class], class .. "'s content hash")
+end)
 
--- The Shaman on the tough waves, its tree and Keep kept, with no point cap.
-local function shamanTree()
-  local c = deepCopy(ns.Content.shaman)
+-- Every table reachable from v, as a set.
+local function tablesOf(v, out)
+  out = out or {}
+  if type(v) == "table" and not out[v] then
+    out[v] = true
+    for k, item in pairs(v) do
+      tablesOf(k, out)
+      tablesOf(item, out)
+    end
+  end
+  return out
+end
+
+test("content: the legacy set is held fixed and shares no table with the live content", function()
+  local Content = ns.Content
+  local legacy = Content.legacy
+  check(Content.sets[T.LEGACY] == legacy, "registered under its own key")
+  eq(Sim.contentHash(legacy), LEGACY_CONTENT_HASH, "the legacy set's content hash")
+  local spec = Sim.compile(legacy)
+  eq(spec.cardN, 44 + 16 + 4, "44 cards, then 16 tree and 4 Keep nodes")
+  eq(spec.enemyN .. " " .. spec.waveN, "10 20", "the legacy roster and its waves")
+  for name, kind in pairs(Content.legacyKinds) do
+    local found = false
+    for _, e in ipairs(legacy.enemies) do found = found or e.kind == kind end
+    check(found, name .. " is in its roster")
+  end
+  -- No table of it is a table of a class set, the shared content, the
+  -- roster, the Keep or the fixture.
+  local live = {}
+  for _, class in ipairs(Content.classes) do tablesOf(Content.sets[class], live) end
+  for _, v in ipairs({ Content.shared, Content.roster, Content.keepNodes, Content.fixture }) do tablesOf(v, live) end
+  local shared = 0
+  for t in pairs(tablesOf(legacy)) do
+    if live[t] then shared = shared + 1 end
+  end
+  eq(shared, 0, "tables shared with the live content")
+  -- Not shipped: no file of the TOC is under tests/.
+  local f = assert(io.open(root .. "/KeystoneKeep/KeystoneKeep.toc", "rb"))
+  local toc = f:read("*a")
+  f:close()
+  check(not toc:find("legacy", 1, true), "the TOC lists no legacy file")
+  -- Every kind it can put on the board and every area it fires has a look.
+  check(Content.visual[legacy.tower.kind], "the tower has a look")
+  for _, list in ipairs({ legacy.enemies, legacy.wards, legacy.pets }) do
+    for _, x in ipairs(list) do check(Content.visual[x.kind], "kind " .. x.kind .. " has a look") end
+  end
+end)
+
+-- The legacy set, tough: a tower that does not fall and enemies with
+-- fifteen times their health, so the fight crowds the tower. The run owns
+-- every card at its pick limit; its totems change every 1000 ticks, so
+-- each one expires at least once. The waves are the eight short ones of
+-- T.TOUGH_WAVES, with the legacy roster they name (T.withToughWaves).
+
+-- The legacy set on the tough waves, its tree and Keep kept, with no
+-- point cap.
+local function legacyTree()
+  local c = deepCopy(ns.Content.legacy)
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
   T.withToughWaves(c)
   for _, e in ipairs(c.enemies) do e.hp = e.hp * 15 end
   return c
 end
-ns.Content.sets.SHAMANTREE = shamanTree()
--- The first ordinary enemy of the tough Shaman's roster.
-local SHAMAN_SWARMER = T.ordinaryEnemy(ns.Content.sets.SHAMANTREE)
+ns.Content.sets.LEGACYTREE = legacyTree()
+-- The first ordinary enemy of the tough legacy set's roster.
+local LEGACY_SWARMER = T.ordinaryEnemy(ns.Content.sets.LEGACYTREE)
 
-local function shamanTough(ultimate)
-  local c = shamanTree()
+local function legacyTough(ultimate)
+  local c = legacyTree()
   -- The tree's gates, ultimates and placeable aside: everything at once.
   c.tree, c.keep = nil, nil
   for _, card in ipairs(c.cards) do card.node = nil end
   c.tower.ultimate = ultimate or 6
   return c
 end
-ns.Content.sets.SHAMANALL = shamanTough()
-ns.Content.sets.SHAMANFARSEER = shamanTough(7)
-ns.Content.sets.SHAMANCOTE = shamanTough(8)
+ns.Content.sets.LEGACYALL = legacyTough()
+ns.Content.sets.LEGACYCOTE = legacyTough(8)
 -- By element: Earthbind and Strength; Searing, Magma and Flametongue; Mana
 -- Spring and Mana Tide; Capacitor.
-local SHAMAN_TOTEMS = { { 2484, 8075 }, { 3599, 8190, 8227 }, { 5675, 16190 }, { 192058 } }
-local SHAMAN_INPUTS = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } }
+local LEGACY_TOTEMS = { { 2484, 8075 }, { 3599, 8190, 8227 }, { 5675, 16190 }, { 192058 } }
+local LEGACY_INPUTS = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } }
 
 -- Before tick t's step: the cards, the totems and inputs due, Skip on a
 -- draft.
-local function shamanStep(w)
+local function legacyStep(w)
   local spec, picks = w.spec, w.card.picks
   if w.tick == 0 and w.draft.open == 1 and w.draft.n == 0 then
     own(w, 421)
@@ -4113,112 +4074,36 @@ local function shamanStep(w)
   end
   if w.tick % 1000 == 0 then
     local k = w.tick / 1000
-    for _, list in ipairs(SHAMAN_TOTEMS) do
+    for _, list in ipairs(LEGACY_TOTEMS) do
       local id = list[1 + k % #list]
       if picks[spec.cardIndex[id]] == 0 then own(w, id) end
     end
   end
-  local input = SHAMAN_INPUTS[w.tick]
+  local input = LEGACY_INPUTS[w.tick]
   if input then Sim.queueInput(w, input[1], input[2], input[3]) end
   if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
 end
 
-local function shamanRun(w, limit, each)
+local function legacyRun(w, limit, each)
   while w.status == "running" and w.tick < limit do
     if each then each(w) end
-    shamanStep(w)
+    legacyStep(w)
     Sim.step(w)
   end
   return w
 end
 
--- The ability ids a run's events show firing; each(w), if given, runs
--- before every step.
-local function firedIds(w, limit, each)
-  local seen = {}
-  shamanRun(w, limit, function(v)
-    Sim.drainEvents(v, function(kind, a, b, x, y, val)
-      if kind == "shot" or kind == "arc" then seen[val] = true end
-      if kind == "area" then seen[b] = true end
-    end)
-    if each then each(v) end
-  end)
-  return seen
-end
-
-test("shaman: a tough run with every card fires every ability, the three ultimates included", function()
-  local c = ns.Content.shaman
-  local seen = firedIds(fxRun("SHAMANALL", 3), 3000)
-  local missing = {}
-  local function need(id, what)
-    if not seen[id] then missing[#missing + 1] = what .. " " .. id end
-  end
-  for _, a in ipairs(c.tower.abilities) do
-    if a ~= 3 and a ~= 4 then need(a, "kit ability") end
-  end
-  need(6, "ultimate")
-  for _, card in ipairs(c.cards) do
-    for _, a in ipairs(card.abilities or {}) do need(a, "ability of card " .. card.id) end
-  end
-  for _, wd in ipairs(c.wards) do
-    for _, a in ipairs(wd.abilities or {}) do need(a, "ability of ward " .. wd.id) end
-  end
-  for _, p in ipairs(c.pets) do
-    for _, a in ipairs(p.abilities or {}) do need(a, "ability of pet " .. p.id) end
-  end
-  check(#missing == 0, "never fired: " .. table.concat(missing, ", "))
-  check(firedIds(fxRun("SHAMANFARSEER", 3), 1000)[7], "Rage of the Farseer fires")
-  -- The fresh drop shows no event of its own: every totem changes id.
-  local ids, fresh = {}, 0
-  local cote = firedIds(fxRun("SHAMANCOTE", 3), 1000, function(v)
-    for e = 1, D.ELEMENTS do
-      if v.tick == 400 then ids[e] = v.elem.id[e] end
-      if v.tick == 401 and v.elem.id[e] > 0 and v.elem.id[e] ~= ids[e] then fresh = fresh + 1 end
-    end
-  end)
-  check(cote[8], "Call of the Elements fires")
-  eq(fresh, D.ELEMENTS, "and drops every totem fresh")
-  check(cote[4], "then bursts at its end")
-end)
-
-test("shaman: the kit meets no need for a totem; Mana Tide bursts every 900 ticks, twice per drop", function()
-  local w = fxRun("SHAMANALL", 3)
-  check(not Int.hasBit(w.spec.tower.tags, D.TAG_TOTEM), "the tower has no Totem tag")
-  own(w, 421)
-  local cand = expectedCandidates(w)
-  check(not cand["36936:0"] and not cand["16173:0"], "no Totemic Recall or Focus without a totem")
-  checkCandidates(w, "Chain Lightning alone")
-  own(w, 16190)
-  cand = expectedCandidates(w)
-  check(cand["36936:0"] and cand["16173:0"], "a totem card meets their need")
-  local bursts = {}
-  while w.status == "running" and w.tick < 2000 do
-    local t = w.tick
-    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
-    for _, b in ipairs(stepFor(w, "buff")) do
-      if b.a == 5 and b.b == 1 then bursts[#bursts + 1] = t end
-    end
-  end
-  eq(w.tick, 2000, "the tower stands")
-  -- The totem lives 1780 ticks; its slot drops the next one at the end of
-  -- tick 1800, which bursts on the tick after.
-  eq(table.concat(bursts, " "), "0 900 1801", "two bursts per drop")
-  own(w, 16173)
-  own(w, 192058)
-  eq(w.ent.lifeEnd[w.elem.slot[D.AIR]], w.tick + 600, "Capacitor's wait ignores Totemic Focus")
-end)
-
--- The Shaman with one far-off spawn: the board holds only the enemies a
--- test parks.
-local function shamanQuiet()
-  local c = shamanTough()
-  c.waves = { { at = 0, groups = { { enemy = SHAMAN_SWARMER, count = 1, every = 1, delay = 100000 } } } }
+-- The legacy set with one far-off spawn: the board holds only the enemies
+-- a test parks.
+local function legacyQuiet()
+  local c = legacyTough()
+  c.waves = { { at = 0, groups = { { enemy = LEGACY_SWARMER, count = 1, every = 1, delay = 100000 } } } }
   return c
 end
-ns.Content.sets.SHAMANQUIET = shamanQuiet()
+ns.Content.sets.LEGACYQUIET = legacyQuiet()
 
 test("allies: a mine waits for an enemy within its trip radius, pulses after its fuse and comes back", function()
-  local w = fxRun("SHAMANQUIET")
+  local w = fxRun("LEGACYQUIET")
   local ent, abl = w.ent, w.abl
   own(w, 421)
   own(w, 192058)
@@ -4235,7 +4120,7 @@ test("allies: a mine waits for an enemy within its trip radius, pulses after its
   local acc = abl.acc[row]
   local swarmer = 0
   for i = 1, w.spec.enemyN do
-    if w.spec.enemies[i].kind == SHAMAN_SWARMER then swarmer = i end
+    if w.spec.enemies[i].kind == LEGACY_SWARMER then swarmer = i end
   end
   local foe = park(w, swarmer, 41, 0)
   ent.maxHp[foe], ent.hp[foe] = 100000000, 100000000
@@ -4291,7 +4176,7 @@ test("allies: a mine waits for an enemy within its trip radius, pulses after its
   eq(Sim.hash(copy), Sim.hash(w), "the restored run matches")
 
   -- Restore bounds.
-  local v = fxRun("SHAMANQUIET")
+  local v = fxRun("LEGACYQUIET")
   own(v, 421)
   own(v, 192058)
   local m = v.elem.slot[D.AIR]
@@ -4382,20 +4267,20 @@ test("allies: no trigger fires, resets or hastens a mine that waits", function()
   check(pulses(function() for _ = 1, 20 do Sim.step(w) end end) > 0, "the bolt's triggers fire it")
 end)
 
-test("shaman: a tough run is deterministic and restores exactly, Call of the Elements and the tree included", function()
+test("determinism: a tough run of the legacy set is deterministic and restores exactly, Call of the Elements and the tree included", function()
   -- The whole tree with Call of the Elements: its later burst and the
   -- wave-start drops.
   local function make(class, seed)
-    if class == "SHAMANTREE" then
+    if class == "LEGACYTREE" then
       return Sim.newRun({ seed = seed, keystone = 1, class = class, nodes = 2 ^ 16 - 1, ult = 12, keep = { 5, 5 } })
     end
     return fxRun(class, seed)
   end
-  for _, class in ipairs({ "SHAMANALL", "SHAMANCOTE", "SHAMANTREE" }) do
-    local a, b = shamanRun(make(class, 5), 2600), shamanRun(make(class, 5), 2600)
+  for _, class in ipairs({ "LEGACYALL", "LEGACYCOTE", "LEGACYTREE" }) do
+    local a, b = legacyRun(make(class, 5), 2600), legacyRun(make(class, 5), 2600)
     eq(Sim.hash(a), Sim.hash(b), class .. ": same seed, same run")
     local hashes, snaps = {}, {}
-    shamanRun(make(class, 6), 2600, function(v)
+    legacyRun(make(class, 6), 2600, function(v)
       if v.draft.open == 1 or v.tick % 97 == 13 or (v.tick >= 400 and v.tick <= 820 and v.tick % 41 == 0) then
         snaps[v.tick] = Sim.snapshot(v)
       end
@@ -4406,7 +4291,7 @@ test("shaman: a tough run is deterministic and restores exactly, Call of the Ele
     for t, str in pairs(snaps) do
       local back = assert(Sim.restore(str))
       eq(Sim.snapshot(back), str, class .. ": re-snapshot at " .. t)
-      shamanRun(back, math.min(t + 150, 2600), function(v)
+      legacyRun(back, math.min(t + 150, 2600), function(v)
         if v.tick % 5 == 0 then eq(Sim.hash(v), hashes[v.tick], class .. ": restored at " .. t .. ", tick " .. v.tick) end
         Sim.drainEvents(v, function() end)
       end)
@@ -4416,16 +4301,17 @@ test("shaman: a tough run is deterministic and restores exactly, Call of the Ele
   end
 end, nil, 11)
 
--- The Shaman tree set with every id but the cards' moved into the block of
--- a class numbered 9, the way a class numbers its own ids: abilities
+-- The legacy tree set with every id but the cards' moved into the block
+-- of a class numbered 9, the way a class numbers its own ids: abilities
 -- +1..399, statuses +400, buffs +450 (the shared buff keeps its id),
 -- counters +500, wards +600, pets +700, kinds +800 (the roster keeps its
 -- kinds). Returns the set and the map from its ability ids back to the
--- Shaman's.
+-- legacy set's.
 local SPARSE = 9000
-local function sparseShaman()
-  local c = shamanTree()
-  local shared = ns.Content.shared
+local function sparseLegacy()
+  local c = legacyTree()
+  local legacy = ns.Content.legacy
+  local sayge = legacy.buffs[#legacy.buffs].id
   local back = {}
   local function ab(id)
     if not id or id == 0 then return id end
@@ -4434,7 +4320,7 @@ local function sparseShaman()
   end
   local function st(id) if id and id ~= 0 then return SPARSE + 400 + id end return id end
   local function bf(id)
-    if not id or id == 0 or id == shared.buffs[1].id then return id end
+    if not id or id == 0 or id == sayge then return id end
     return SPARSE + 450 + id
   end
   local function ct(id) if id and id ~= 0 then return SPARSE + 500 + id end return id end
@@ -4488,12 +4374,12 @@ local function sparseShaman()
   return c, back
 end
 local SPARSE_BACK
-ns.Content.sets.SHAMANSPARSE, SPARSE_BACK = sparseShaman()
+ns.Content.sets.LEGACYSPARSE, SPARSE_BACK = sparseLegacy()
 
 test("ids: a class's ids anywhere in its block run the same as small ones", function()
-  local c = ns.Content.sets.SHAMANSPARSE
+  local c = ns.Content.sets.LEGACYSPARSE
   check(c.abilities[1].id > SPARSE and c.wards[1].kind > SPARSE + 800, "the ids moved")
-  check(Sim.contentHash(c) ~= Sim.contentHash(ns.Content.sets.SHAMANTREE), "another content")
+  check(Sim.contentHash(c) ~= Sim.contentHash(ns.Content.sets.LEGACYTREE), "another content")
   local function make(class)
     return Sim.newRun({ seed = 5, keystone = 1, class = class, nodes = 2 ^ 16 - 1, ult = 12, keep = { 5, 5 } })
   end
@@ -4501,7 +4387,7 @@ test("ids: a class's ids anywhere in its block run the same as small ones", func
   -- the small ones.
   local function trace(class, snapAt)
     local out, snap = {}, nil
-    local w = shamanRun(make(class), 2600, function(v)
+    local w = legacyRun(make(class), 2600, function(v)
       local function from(id, lo, hi)
         if id and id > SPARSE + lo and id < SPARSE + hi then return id - SPARSE - lo end
         return id
@@ -4521,15 +4407,15 @@ test("ids: a class's ids anywhere in its block run the same as small ones", func
     for i = 1, w.rng.n * 6 do out[#out + 1] = tostring(w.rng.s[i]) end
     return out, w, snap
   end
-  local dense = trace("SHAMANTREE")
-  local sparse, w, snap = trace("SHAMANSPARSE", 1300)
+  local dense = trace("LEGACYTREE")
+  local sparse, w, snap = trace("LEGACYSPARSE", 1300)
   check(#dense > 2000, "events: " .. #dense)
   eq(#sparse, #dense, "event count")
   for i = 1, #dense do eq(sparse[i], dense[i], "event " .. i) end
   -- A snapshot of the sparse run restores and continues to the same end.
   local back = assert(Sim.restore(snap))
   eq(Sim.snapshot(back), snap, "re-snapshot")
-  shamanRun(back, 2600, function(v) Sim.drainEvents(v, function() end) end)
+  legacyRun(back, 2600, function(v) Sim.drainEvents(v, function() end) end)
   eq(Sim.hash(back), Sim.hash(w), "the restored run ends the same")
 end)
 
@@ -4578,8 +4464,8 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
   local dups = localeDuplicates(sources)
   check(#dups == 0, "locale keys set twice: " .. table.concat(dups, ", "))
 
-  -- The checks themselves, on the Shaman moved into block 9, with the
-  -- shared roster, neutral cards and buff its copy lost.
+  -- The checks themselves, on the legacy set moved into block 9, with the
+  -- shared roster, neutral cards and buff in place of its own.
   local shared = Content.shared
   local function asClass(c)
     c = deepCopy(c)
@@ -4589,7 +4475,7 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
     for i = 1, nb do c.buffs[#c.buffs - nb + i] = shared.buffs[i] end
     return c
   end
-  local sparse = asClass(ns.Content.sets.SHAMANSPARSE)
+  local sparse = asClass(ns.Content.sets.LEGACYSPARSE)
   local function has(list, text)
     for _, p in ipairs(list) do
       if p:find(text, 1, true) then return true end
@@ -4603,9 +4489,9 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
     check(has(wrong, "WARRIOR: " .. what .. " outside its block"), what .. " outside block 1")
   end
   check(not has(wrong, "buff 6 "), "the shared buff is no class's")
-  local both = classSetProblems({ { class = "SHAMAN", content = ns.Content.shaman },
+  local both = classSetProblems({ { class = T.LEGACY, content = asClass(ns.Content.legacy) },
     { class = "DRUID", content = sparse, block = 9 } })
-  check(has(both, "card 421 in SHAMAN and DRUID"), "a card id in two classes")
+  check(has(both, "card 421 in LEGACY and DRUID"), "a card id in two classes")
   check(not has(both, "card 22817"), "the neutral cards are everyone's")
   check(not has(both, "ability "), "the moved abilities are the Druid's own")
   local twin = asClass(sparse)
@@ -4719,27 +4605,55 @@ test("classes: a class test file that does not load stops the load with its erro
   check(T.classFile("SHAMAN").options.families, "the Shaman's file")
 end)
 
-test("classes: a class's locale file sets only its cards', nodes' and branches' keys", function()
-  local keys = T.localeKeys()
-  local file = "Locales/enUS_Shaman.lua"
-  eq(#T.strayLocaleKeys("SHAMAN", ns.Content.shaman, keys, file), 0, "the Shaman's file")
-  local copy = {}
-  for k, v in pairs(keys) do copy[k] = v end
-  check(copy.NODE_SHAMAN_16 and copy.BRANCH_SHAMAN_3, "the Shaman's tree keys")
-  for _, k in ipairs({ "NODE_SHAMAN_99", "NODE_SHAMAN_99_FACE", "NODE_SHAMAN_17", "BRANCH_SHAMAN_7", "BRANCH_SHAMAN_0",
-    "NODE_WARRIOR_1", "CARD_403_NAME", "CARD_99999", "CARD_" .. ns.Content.shared.cards[1].id }) do
-    copy[k] = { text = "x", file = file }
+-- A locale file's keys for the legacy set, as T.localeKeys gives them,
+-- all in file: its class and placeable keys, each shown card's name and
+-- face (the neutral cards aside), each node's name and face and each
+-- branch's name.
+local function legacyKeys(file)
+  local legacy, keys = ns.Content.legacy, {}
+  local function set(k) keys[k] = { text = "x", file = file } end
+  set("CLASS_" .. T.LEGACY)
+  set("PLACE_" .. T.LEGACY)
+  local spec = Sim.compile(legacy)
+  local neutral = {}
+  for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if card.hidden == 0 and not neutral[card.id] then
+      set("CARD_" .. card.id)
+      set("CARD_" .. card.id .. "_FACE")
+    end
   end
-  copy.NODE_SHAMAN_98 = { text = "x", file = "Locales/enUS.lua" }
-  local stray = T.strayLocaleKeys("SHAMAN", ns.Content.shaman, copy, file)
-  eq(table.concat(stray, " "), "BRANCH_SHAMAN_0 BRANCH_SHAMAN_7 CARD_" .. ns.Content.shared.cards[1].id
-    .. " CARD_403_NAME CARD_99999 NODE_SHAMAN_17 NODE_SHAMAN_99 NODE_SHAMAN_99_FACE NODE_WARRIOR_1", "the strays")
+  for _, node in ipairs(legacy.tree) do
+    set("NODE_" .. T.LEGACY .. "_" .. node.id)
+    set("NODE_" .. T.LEGACY .. "_" .. node.id .. "_FACE")
+    if node.branch then set("BRANCH_" .. T.LEGACY .. "_" .. node.branch) end
+  end
+  return keys
+end
+
+test("classes: a class's locale file sets only its cards', nodes' and branches' keys", function()
+  local file = "x.lua"
+  local legacy = ns.Content.legacy
+  local keys = legacyKeys(file)
+  eq(#T.strayLocaleKeys(T.LEGACY, legacy, keys, file), 0, "the set's own keys")
+  check(keys.NODE_LEGACY_16 and keys.BRANCH_LEGACY_3 and keys.CARD_421, "its tree and card keys")
+  for _, k in ipairs({ "NODE_LEGACY_99", "NODE_LEGACY_99_FACE", "NODE_LEGACY_17", "BRANCH_LEGACY_7", "BRANCH_LEGACY_0",
+    "NODE_WARRIOR_1", "CARD_403_NAME", "CARD_99999", "CARD_" .. ns.Content.shared.cards[1].id }) do
+    keys[k] = { text = "x", file = file }
+  end
+  keys.NODE_LEGACY_98 = { text = "x", file = "Locales/enUS.lua" }
+  local stray = T.strayLocaleKeys(T.LEGACY, legacy, keys, file)
+  eq(table.concat(stray, " "), "BRANCH_LEGACY_0 BRANCH_LEGACY_7 CARD_" .. ns.Content.shared.cards[1].id
+    .. " CARD_403_NAME CARD_99999 NODE_LEGACY_17 NODE_LEGACY_99 NODE_LEGACY_99_FACE NODE_WARRIOR_1", "the strays")
 end)
 
 test("classes: addVisuals adds a set's looks and refuses a key that has one", function()
-  -- A fresh load, so the shared tables of this run stay untouched. The
-  -- keys lie past every class's id block, so no class look can hold them.
+  -- A fresh load, so the shared tables of this run stay untouched, with
+  -- the legacy set's looks. The keys lie past every class's id block, so
+  -- no class look can hold them.
   local fresh = Loader.load(root)
+  T.loadLegacy(fresh)
   local Content = fresh.Content
   local function count(t)
     local n = 0
@@ -4747,7 +4661,7 @@ test("classes: addVisuals adds a set's looks and refuses a key that has one", fu
     return n
   end
   for _, kind in ipairs({ 1, 2, 3, 4, 20, 28, 30, 40, 46, 49 }) do check(Content.visual[kind], "kind " .. kind) end
-  check(Content.areaVisual[4] and Content.areaVisual[36], "the Shaman's area looks")
+  check(Content.areaVisual[4] and Content.areaVisual[36], "the legacy set's area looks")
   local kinds, areas = count(Content.visual), count(Content.areaVisual)
   Content.addVisuals("WARRIOR", { [10800] = { r = 1, g = 2, b = 3, size = 2 } }, { [10001] = { r = 4, g = 5, b = 6 } })
   eq(Content.visual[10800].r, 1, "a new kind")
@@ -5177,7 +5091,12 @@ test("content: an enemy's creature type is a client CreatureType id; the roster'
     [K.SWARMER] = D.CREATURE_BEAST, [K.RUNNER] = D.CREATURE_BEAST,
     [K.BRUISER] = D.CREATURE_HUMANOID, [K.HEALER] = D.CREATURE_HUMANOID, [K.ELITE_CASTER] = D.CREATURE_HUMANOID,
   }
-  spec = Sim.compile(ns.Content.shaman)
+  -- The fixture on the shared rules, roster and waves.
+  local onShared = {}
+  for k, v in pairs(ns.Content.fixture) do onShared[k] = v end
+  onShared.rules, onShared.enemies, onShared.waves = ns.Content.shared.rules, ns.Content.shared.enemies,
+    ns.Content.shared.waves
+  spec = Sim.compile(onShared)
   eq(spec.enemyN, 10, "roster")
   for i = 1, spec.enemyN do
     local es = spec.enemies[i]
@@ -5186,8 +5105,8 @@ test("content: an enemy's creature type is a client CreatureType id; the roster'
   local rules = ns.Content.shared.rules
   eq(rules.lowHpBp, 2000, "low health share")
   eq(rules.blockBp, 5000, "blocked share")
-  eq(spec.lowHpBp, 2000, "the Shaman's low health share")
-  eq(spec.blockBp, 5000, "the Shaman's blocked share")
+  eq(spec.lowHpBp, 2000, "a set's low health share, on the shared rules")
+  eq(spec.blockBp, 5000, "a set's blocked share, on the shared rules")
   -- Compile checks both shares are bp, and gives content without them the
   -- shared values.
   spec = Sim.compile(fxBoss())
@@ -5245,49 +5164,49 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
   local Balance = dofile(root .. "/tests/balance.lua")
   for i = 1, 3 do
     local seed = 1000 + 7919 * i
-    local skip = Balance.play(Sim, "SHAMAN", "skip", 1, seed)
+    local skip = Balance.play(Sim, T.LEGACY, "skip", 1, seed)
     eq(skip.status, "lost", "Skip, seed " .. seed)
-    local greedy = Balance.play(Sim, "SHAMAN", "greedy", 1, seed)
+    local greedy = Balance.play(Sim, T.LEGACY, "greedy", 1, seed)
     eq(greedy.status, "won", "greedy, seed " .. seed)
   end
   -- A loadout past a level's caps is trimmed as the game trims it.
   local wide = { nodes = 7, ult = 1, keep = { 5, 5 } }
-  local at = Balance.loadoutAt(Sim, "SHAMAN", wide, 1)
+  local at = Balance.loadoutAt(Sim, T.LEGACY, wide, 1)
   eq(at.nodes .. " " .. at.ult .. " " .. at.keep[1] .. " " .. at.keep[2], "3 1 4 0", "nodes 1 and 2, four Keep ranks")
-  check(Balance.play(Sim, "SHAMAN", "skip", 1, 1, at).status ~= "running", "the trimmed loadout runs")
-  local full = Balance.loadoutAt(Sim, "SHAMAN", wide, 5)
+  check(Balance.play(Sim, T.LEGACY, "skip", 1, 1, at).status ~= "running", "the trimmed loadout runs")
+  local full = Balance.loadoutAt(Sim, T.LEGACY, wide, 5)
   eq(full.nodes .. " " .. full.keep[1] .. " " .. full.keep[2], "7 5 5", "the whole loadout at level 5")
 end)
 
--- The Shaman's boss-alone sets, one per family, against its end boss
+-- The legacy set's boss-alone sets, one per family, against its end boss
 -- (the reference test requires it to be the set's only one).
-local SHAMAN_ENDS = T.Balance.endBosses(Sim, ns.Content.shaman)
-local SHAMAN_BOSS = SHAMAN_ENDS[1]
+local LEGACY_ENDS = T.Balance.endBosses(Sim, ns.Content.legacy)
+local LEGACY_BOSS = LEGACY_ENDS[1]
 for f = 1, 3 do
-  ns.Content.sets["SHAMAN_BOSS" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f)
-  ns.Content.sets["SHAMAN_REAL" .. f] = T.Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, f,
-    ns.Content.shaman.tower.hp)
+  ns.Content.sets["LEGACY_BOSS" .. f] = T.Balance.bossContent(ns.Content.legacy, LEGACY_BOSS, f)
+  ns.Content.sets["LEGACY_REAL" .. f] = T.Balance.bossContent(ns.Content.legacy, LEGACY_BOSS, f,
+    ns.Content.legacy.tower.hp)
 end
 
 test("balance: family pickers by index or name; the auto-placer drops the placeable at the nearest enemy", function()
   local Balance = T.Balance
-  local names = T.classFile("SHAMAN").options.families
-  eq(table.concat(names, " "), "elemental enhancement restoration", "the Shaman's family names")
+  local names = T.LEGACY_OPTIONS.families
+  eq(table.concat(names, " "), "elemental enhancement restoration", "the legacy set's family names")
   for f = 1, 3 do
     eq(Balance.familyOf("family" .. f), f, "family" .. f)
     eq(Balance.familyOf(names[f], names), f, names[f])
   end
   check(Balance.familyOf("elemental") == nil and Balance.familyOf("family4") == nil, "no such family")
-  check(not pcall(Balance.play, Sim, "SHAMAN", "elemental", 1, 1), "a name needs the class's names")
+  check(not pcall(Balance.play, Sim, T.LEGACY, "elemental", 1, 1), "a name needs the class's names")
   -- A picker by name plays the same run as by index.
-  local a = Balance.play(Sim, "SHAMAN", "family2", 1, 4242)
-  local b = Balance.play(Sim, "SHAMAN", "enhancement", 1, 4242, nil, { names = names })
+  local a = Balance.play(Sim, T.LEGACY, "family2", 1, 4242)
+  local b = Balance.play(Sim, T.LEGACY, "enhancement", 1, 4242, nil, { names = names })
   eq(table.concat(a.picks, " "), table.concat(b.picks, " "), "picks")
   eq(Sim.hash(a.world), Sim.hash(b.world), "the same run")
   for _, p in ipairs(Balance.PICKERS) do check(pcall(Balance.makePicker, p), p .. " is a picker") end
 
   -- The auto-placer: the nearest enemy, ties to the earlier spawn.
-  local w = fxRun("SHAMAN_BOSS2", 3)
+  local w = fxRun("LEGACY_BOSS2", 3)
   Balance.bossBuild(Sim, w, 2, { 324 })
   Sim.step(w)
   local function park(e, x, y)
@@ -5309,8 +5228,8 @@ test("balance: family pickers by index or name; the auto-placer drops the placea
   eq(placed, 1, "one place input")
   -- Off by default; on, a run drops its placeable.
   local h = { nodes = 2 ^ 15 + 1, ult = 1 }
-  local off = Balance.play(Sim, "SHAMAN", "greedy", 1, 99, h)
-  local on = Balance.play(Sim, "SHAMAN", "greedy", 1, 99, h, { place = true })
+  local off = Balance.play(Sim, T.LEGACY, "greedy", 1, 99, h)
+  local on = Balance.play(Sim, T.LEGACY, "greedy", 1, 99, h, { place = true })
   local function places(r)
     local n = 0
     for i = 1, r.world.inputLog.n do if r.world.inputLog.kind[i] == "place" then n = n + 1 end end
@@ -5320,24 +5239,24 @@ test("balance: family pickers by index or name; the auto-placer drops the placea
   check(places(on) >= 3, "the auto-placer drops it again and again: " .. places(on))
 end)
 
-test("balance: the boss alone dies to each Shaman family, and the reference is the Shaman's median", function()
+test("balance: the boss alone dies to each family of the legacy set, and the reference is its median", function()
   local Balance = T.Balance
-  local support = T.classFile("SHAMAN").options.support
-  local c = ns.Content.sets.SHAMAN_BOSS1
+  local support = T.LEGACY_OPTIONS.support
+  local c = ns.Content.sets.LEGACY_BOSS1
   check(c.tree == nil and c.keep == nil, "no tree or Keep")
   eq(#c.waves, 1, "one wave")
   eq(#c.waves[1].groups, 1, "one group")
-  eq(#SHAMAN_ENDS, 1, "the reference is measured against the Shaman's one end boss")
-  eq(c.waves[1].groups[1].enemy, SHAMAN_BOSS.kind, "the boss of the Shaman's roster")
-  eq(SHAMAN_BOSS.kind, ns.Content.shared.kinds.BOSS, "the shared boss")
+  eq(#LEGACY_ENDS, 1, "the reference is measured against the legacy set's one end boss")
+  eq(c.waves[1].groups[1].enemy, LEGACY_BOSS.kind, "the boss of the legacy set's roster")
+  eq(LEGACY_BOSS.kind, ns.Content.legacyKinds.BOSS, "the legacy boss")
   eq(c.waves[1].groups[1].count, 1, "alone")
   eq(c.waves[1].scale, 20410, "the boss wave's scale (15700) and Tyrannical's 30% more")
   local ults = {}
-  for f = 1, 3 do ults[f] = ns.Content.sets["SHAMAN_BOSS" .. f].tower.ultimate end
+  for f = 1, 3 do ults[f] = ns.Content.sets["LEGACY_BOSS" .. f].tower.ultimate end
   eq(table.concat(ults, " "), "6 7 8", "each family's ultimate")
   -- The build: the starter first, spells up to the slots, one card per
   -- slot, the support cards out, spells at rank IV.
-  local w = fxRun("SHAMAN_BOSS2", 101)
+  local w = fxRun("LEGACY_BOSS2", 101)
   Balance.bossBuild(Sim, w, 2, support)
   local spec, picks = w.spec, w.card.picks
   local spells, kinds = 0, {}
@@ -5356,7 +5275,7 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   eq(picks[spec.cardIndex[8232]], 1, "the starter")
   eq(picks[spec.cardIndex[324]], 0, "Lightning Shield, past the spell slots")
   -- A support card stays out, and the next spell takes its slot.
-  local v = fxRun("SHAMAN_BOSS2", 101)
+  local v = fxRun("LEGACY_BOSS2", 101)
   Balance.bossBuild(Sim, v, 2, { 17364 })
   eq(v.card.picks[spec.cardIndex[17364]], 0, "Stormstrike left out as support")
   eq(v.card.picks[spec.cardIndex[324]], 1, "Lightning Shield in its slot")
@@ -5365,14 +5284,14 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   -- a tag nothing carries stays out; one that needs the tag of a card
   -- later in card order (the Searing totem's) joins on a later pass.
   local function needing(tag)
-    local copy = Balance.bossContent(ns.Content.shaman, SHAMAN_BOSS, 2)
+    local copy = Balance.bossContent(ns.Content.legacy, LEGACY_BOSS, 2)
     for _, card in ipairs(copy.cards) do
       if card.id == 408498 then card.needs = tag end
     end
-    ns.Content.sets.SHAMAN_BOSS_NEEDS = copy
-    local x = fxRun("SHAMAN_BOSS_NEEDS", 101)
+    ns.Content.sets.LEGACY_BOSS_NEEDS = copy
+    local x = fxRun("LEGACY_BOSS_NEEDS", 101)
     Balance.bossBuild(Sim, x, 2, support)
-    ns.Content.sets.SHAMAN_BOSS_NEEDS = nil
+    ns.Content.sets.LEGACY_BOSS_NEEDS = nil
     return x.card.picks[spec.cardIndex[408498]], x
   end
   eq((needing(2 ^ 20)), 0, "a talent whose tag nothing carries")
@@ -5385,11 +5304,11 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   for f = 1, 3 do
     local times, ms = {}, {}
     for i, seed in ipairs(Balance.BOSS_SEEDS) do
-      times[i] = Balance.bossAlone(Sim, "SHAMAN_BOSS" .. f, f, seed, support)
+      times[i] = Balance.bossAlone(Sim, "LEGACY_BOSS" .. f, f, seed, support)
       check(times[i], "family " .. f .. " kills the boss, seed " .. seed)
       local lost, maxHp
-      ms[i], lost, maxHp = Balance.bossMargin(Sim, "SHAMAN_REAL" .. f, f, seed, support)
-      check(ms[i] and lost > 0 and maxHp == ns.Content.shaman.tower.hp, "the boss hurts the real tower, seed " .. seed)
+      ms[i], lost, maxHp = Balance.bossMargin(Sim, "LEGACY_REAL" .. f, f, seed, support)
+      check(ms[i] and lost > 0 and maxHp == ns.Content.legacy.tower.hp, "the boss hurts the real tower, seed " .. seed)
     end
     medians[f] = Balance.median(times, #Balance.BOSS_SEEDS)
     margins[f] = Balance.median(ms, #Balance.BOSS_SEEDS)
@@ -5398,7 +5317,7 @@ test("balance: the boss alone dies to each Shaman family, and the reference is t
   end
   eq(math.floor(Balance.median(margins, 3) * 100 + 0.5), math.floor(Balance.BOSS_MARGIN * 100 + 0.5),
     "the pinned reference margin")
-  eq(Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support), Balance.bossAlone(Sim, "SHAMAN_BOSS1", 1, 101, support),
+  eq(Balance.bossAlone(Sim, "LEGACY_BOSS1", 1, 101, support), Balance.bossAlone(Sim, "LEGACY_BOSS1", 1, 101, support),
     "the same run twice")
   eq(Balance.median(medians, 3), Balance.BOSS_MEDIAN, "the pinned reference")
   eq(Balance.median({ 3, 1, 2 }, 3), 2, "median of three")
@@ -5532,42 +5451,39 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows; fi
   ns.Content.sets.WARRIOR_NODE1, ns.Content.sets.WARRIOR_BOSS1 = nil, nil
 end)
 
--- Sets on the shared roster, whichever roster the classes play: the
--- Paladin's, and the Rogue's for the boss-alone numbers it pins.
-local ON_SHARED = T.sharedSet("PALADIN")
-local ROGUE_SHARED = T.sharedSet("ROGUE")
-
-test("balance: the node's rows and firing at the tower each move the boss-alone numbers", function()
+test("balance: the boss-alone numbers with the ultimate's node and fired at the tower, on the legacy set", function()
   local Balance = T.Balance
-  local rogue = ns.Content.sets[ROGUE_SHARED]
-  local support = T.classFile("ROGUE").options.support
-  local sets, boss = ns.Content.sets, Balance.bosses(Sim, rogue)[1]
-  sets.ROGUE_B1 = Balance.bossContent(rogue, boss, 1)
-  sets.ROGUE_R1 = Balance.bossContent(rogue, boss, 1, rogue.tower.hp)
-  sets.ROGUE_NB1 = Balance.bossContent(rogue, boss, 1, nil, true)
-  sets.ROGUE_NR1 = Balance.bossContent(rogue, boss, 1, rogue.tower.hp, true)
-  -- Assassination, seed 101: ticks to kill, then the health the real
-  -- tower lost and the ticks of that run.
+  local legacy = ns.Content.legacy
+  local support = T.LEGACY_OPTIONS.support
+  local sets, boss = ns.Content.sets, Balance.bosses(Sim, legacy)[1]
+  sets.LEGACY_B2 = Balance.bossContent(legacy, boss, 2)
+  sets.LEGACY_R2 = Balance.bossContent(legacy, boss, 2, legacy.tower.hp)
+  sets.LEGACY_NB2 = Balance.bossContent(legacy, boss, 2, nil, true)
+  sets.LEGACY_NR2 = Balance.bossContent(legacy, boss, 2, legacy.tower.hp, true)
+  -- Enhancement, seed 101: ticks to kill, then the health the real tower
+  -- lost and the ticks of that run.
   local function run(alone, real, node, atTower)
-    local t = Balance.bossAlone(Sim, alone, 1, 101, support, node, atTower)
-    local _, lost, maxHp, ticks = Balance.bossMargin(Sim, real, 1, 101, support, node, atTower)
-    eq(maxHp, rogue.tower.hp, "the real tower")
+    local t = Balance.bossAlone(Sim, alone, 2, 101, support, node, atTower)
+    local _, lost, maxHp, ticks = Balance.bossMargin(Sim, real, 2, 101, support, node, atTower)
+    eq(maxHp, legacy.tower.hp, "the real tower")
     return t .. " " .. lost .. " " .. ticks
   end
-  eq(run("ROGUE_B1", "ROGUE_R1"), "986 429 986", "default")
-  eq(run("ROGUE_NB1", "ROGUE_NR1", 1), "929 396 929", "the Venom field's node")
-  eq(run("ROGUE_NB1", "ROGUE_NR1", 1, true), "869 330 869", "the node, fired at the tower")
-  eq(run("ROGUE_B1", "ROGUE_R1", nil, true), "869 330 869", "fired at the tower without the node")
-  local m, t, node = Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 1, 1, support)
-  eq(("%d %d %.4f"):format(node.id, t, m), "1 929 2.5253", "nodeMargins, one seed")
-  m, t = Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 1, 1, support, true)
-  eq(("%d %.4f"):format(t, m), "869 3.0303", "nodeMargins at the tower")
-  check(sets[ROGUE_SHARED .. "_NODE1"].tree[1].id == 1
-    and sets[ROGUE_SHARED .. "_NODEREAL1"].tower.hp == rogue.tower.hp, "its two sets")
-  sets.ROGUE_B1, sets.ROGUE_R1, sets.ROGUE_NB1, sets.ROGUE_NR1 = nil, nil, nil, nil
-  sets[ROGUE_SHARED .. "_NODE1"], sets[ROGUE_SHARED .. "_NODEREAL1"] = nil, nil
-  check(Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 2, 0, support) == nil, "no seed, no median")
-  sets[ROGUE_SHARED .. "_NODE2"], sets[ROGUE_SHARED .. "_NODEREAL2"] = nil, nil
+  -- Node 7 carries the Farseer ultimate and no row of its own, so owning
+  -- it gives the default numbers; firing at the tower moves them.
+  eq(run("LEGACY_B2", "LEGACY_R2"), "1235 510 1208", "default")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7), "1235 510 1208", "the Farseer ultimate's node")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7, true), "1174 540 1218", "the node, fired at the tower")
+  eq(run("LEGACY_B2", "LEGACY_R2", nil, true), "1174 540 1218", "fired at the tower without the node")
+  local m, t, node = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support)
+  eq(("%d %d %.4f"):format(node.id, t, m), "7 1235 1.9608", "nodeMargins, one seed")
+  m, t = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support, true)
+  eq(("%d %.4f"):format(t, m), "1174 1.8519", "nodeMargins at the tower")
+  check(sets[T.LEGACY .. "_NODE2"].tree[1].id == 7
+    and sets[T.LEGACY .. "_NODEREAL2"].tower.hp == legacy.tower.hp, "its two sets")
+  sets.LEGACY_B2, sets.LEGACY_R2, sets.LEGACY_NB2, sets.LEGACY_NR2 = nil, nil, nil, nil
+  sets[T.LEGACY .. "_NODE2"], sets[T.LEGACY .. "_NODEREAL2"] = nil, nil
+  check(Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 3, 0, support) == nil, "no seed, no median")
+  sets[T.LEGACY .. "_NODE3"], sets[T.LEGACY .. "_NODEREAL3"] = nil, nil
 end)
 
 test("balance: tools/bossalone.lua prints the node margins only with node", function()
@@ -5578,10 +5494,9 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
     return out
   end
   -- The report the tool prints (Balance.bossAloneReport), made here with
-  -- one seed and the Rogue's options for the set named key; the sets it
+  -- one seed and the given options for the set named key; the sets it
   -- adds are taken off again.
-  local options = T.classFile("ROGUE").options
-  local function report(key, withNode)
+  local function report(key, withNode, options)
     local sets, had, out = ns.Content.sets, {}, {}
     for k in pairs(sets) do had[k] = true end
     T.Balance.bossAloneReport(Sim, ns.Content, { key }, function() return options end, 1, withNode,
@@ -5594,16 +5509,17 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
     return table.concat(out)
   end
   -- The tool prints that report for the class it names.
-  eq(tool("rogue 1"), report("ROGUE", false), "rogue 1: the report")
-  eq(tool("rogue 1 node"), report("ROGUE", true), "rogue 1 node: the report with the node lines")
+  local rogue = T.classFile("ROGUE").options
+  eq(tool("rogue 1"), report("ROGUE", false, rogue), "rogue 1: the report")
+  eq(tool("rogue 1 node"), report("ROGUE", true, rogue), "rogue 1 node: the report with the node lines")
   check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
-  -- The report's lines, on the Rogue's set on the shared roster.
-  local plain, node = report(ROGUE_SHARED, false), report(ROGUE_SHARED, true)
-  local line = "  assassination margin 2.33, x1.47 the Shaman's\n"
-  check(plain:find(line, 1, true) and not plain:find("node 1:", 1, true), "without node, the margin line alone")
-  check(node:find(line .. (" "):rep(15) .. "node 1: margin 2.53, x1.59, median 929 ticks, x0.64; "
-    .. "fired at the tower: margin 3.03, x1.91, median 869 ticks, x0.60\n", 1, true), "with node, its line")
-  check(node:find("               node 11: ", 1, true), "every family's node line")
+  -- The report's lines, on the legacy set with its own options.
+  local plain, node = report(T.LEGACY, false, T.LEGACY_OPTIONS), report(T.LEGACY, true, T.LEGACY_OPTIONS)
+  local line = "  enhancement  margin 1.96, x1.23 the reference\n"
+  check(plain:find(line, 1, true) and not plain:find("node 7:", 1, true), "without node, the margin line alone")
+  check(node:find(line .. (" "):rep(15) .. "node 7: margin 1.96, x1.23, median 1235 ticks, x0.85; "
+    .. "fired at the tower: margin 1.85, x1.16, median 1174 ticks, x0.81\n", 1, true), "with node, its line")
+  check(node:find("               node 12: ", 1, true), "every family's node line")
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
 end, nil, 3)
 
@@ -5611,14 +5527,16 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   local Balance = T.Balance
   -- A class on the shared roster meets the shared boss, at the scale of
   -- the shared wave that brings it; so does a test set on it.
-  local names = { ON_SHARED }
+  local names = { T.LEGACY }
   for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
   for _, class in ipairs(names) do
     local set = ns.Content.sets[class]
-    if set.enemies == ns.Content.shared.enemies then
+    local onLegacy = set == ns.Content.legacy
+    if set.enemies == ns.Content.shared.enemies or onLegacy then
       local list = Balance.bosses(Sim, set)
+      local kind = (onLegacy and ns.Content.legacyKinds or ns.Content.shared.kinds).BOSS
       eq(#list, 1, class .. ": one boss")
-      eq(list[1].kind .. " " .. list[1].scale, ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s boss and scale")
+      eq(list[1].kind .. " " .. list[1].scale, kind .. " 20410", class .. "'s boss and scale")
       eq(Balance.endBoss(Sim, set).kind, list[1].kind, class .. ": its end boss")
     end
   end
@@ -5729,11 +5647,10 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   c.waves[2].alts[2].groups[2].alts = { 11 }
   ok, err = pcall(Balance.bosses, Sim, c)
   check(not ok and err == "wave 2 alternative 2 group 2: Balance.bosses does not read alts", "its group's: " .. tostring(err))
-  -- The shared content's end boss is its one boss; Content.roster's are
-  -- Ramstein and Aku'mai. A test set on the shared roster stands for it
-  -- whichever roster the classes play.
+  -- The shared content's end boss is its one boss, as is the legacy
+  -- set's; Content.roster's are Ramstein and Aku'mai.
   local rk = ns.Content.roster.kinds
-  local names = { ON_SHARED }
+  local names = { T.LEGACY }
   for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
   for _, class in ipairs(names) do
     local set = ns.Content.sets[class]
@@ -5743,7 +5660,8 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     if set.enemies == ns.Content.roster.enemies then
       eq(table.concat(got, ", "), rk.RAMSTEIN .. " 20410, " .. rk.AKUMAI .. " 20410", class .. "'s end bosses")
     else
-      eq(table.concat(got, ", "), ns.Content.shared.kinds.BOSS .. " 20410", class .. "'s end boss")
+      local kind = (set == ns.Content.legacy and ns.Content.legacyKinds or ns.Content.shared.kinds).BOSS
+      eq(table.concat(got, ", "), kind .. " 20410", class .. "'s end boss")
     end
   end
 end)
@@ -5816,10 +5734,10 @@ test("lib: T.ordinaryEnemy takes the roster's first enemy with no boss or elite 
   check(not pcall(T.ordinaryEnemy, c), "a roster with no ordinary enemy")
 end)
 
-test("lib: the tough waves bring the shared roster to a content with a roster of its own", function()
-  -- The Shaman with its roster renumbered (kinds 1840 on), its waves
-  -- with it: a content of its own that names no shared kind.
-  local own = deepCopy(ns.Content.shaman)
+test("lib: the tough waves bring the legacy roster to a content with a roster of its own", function()
+  -- The legacy set with its roster renumbered (kinds 1840 on), its waves
+  -- with it: a content of its own that names no legacy kind.
+  local own = deepCopy(ns.Content.legacy)
   local map = {}
   for i, e in ipairs(own.enemies) do
     map[e.kind] = 1839 + i
@@ -5838,13 +5756,14 @@ test("lib: the tough waves bring the shared roster to a content with a roster of
   check(not ok and err == "wave group names an unknown enemy", "the tough waves alone name no kind of it: " .. tostring(err))
   local c = T.withToughWaves(deepCopy(own))
   c.rules.rareDraft = nil
-  check(pcall(Sim.compile, c), "with the shared roster they run (no rare draft past the eight waves)")
-  eq(fp(c.enemies), fp(ns.Content.shared.enemies), "the shared roster, copied")
-  check(c.enemies ~= ns.Content.shared.enemies, "a copy, not the shared table")
+  check(pcall(Sim.compile, c), "with the legacy roster they run (no rare draft past the eight waves)")
+  eq(fp(c.enemies), fp(ns.Content.legacy.enemies), "the legacy roster, copied")
+  check(c.enemies ~= ns.Content.legacy.enemies, "a copy, not the legacy set's table")
   eq(fp(c.waves), fp(T.TOUGH_WAVES), "the tough waves")
-  local pack = { { at = 0, groups = { { enemy = ns.Content.shared.kinds.SWARMER, count = 1, every = 1, delay = 0 } } } }
+  local swarmer = ns.Content.legacyKinds.SWARMER
+  local pack = { { at = 0, groups = { { enemy = swarmer, count = 1, every = 1, delay = 0 } } } }
   eq(fp(T.withToughWaves(deepCopy(own), pack).waves), fp(pack), "or the waves given")
-  eq(T.ordinaryEnemy(c), ns.Content.shared.kinds.SWARMER, "its first ordinary enemy is the shared roster's")
+  eq(T.ordinaryEnemy(c), swarmer, "its first ordinary enemy is the legacy roster's")
 end)
 
 -- The feel measures (tests/feel.lua) on fixtures of their own.
@@ -6350,7 +6269,7 @@ end
 local ALL_NODES = 2 ^ 16 - 1
 
 local function loadout(h)
-  h.seed, h.keystone, h.class = h.seed or 7, h.keystone or 1, h.class or "SHAMAN"
+  h.seed, h.keystone, h.class = h.seed or 7, h.keystone or 1, h.class or T.LEGACY
   return Sim.newRun(h)
 end
 
@@ -6361,7 +6280,7 @@ local function why(fn, ...)
   return (tostring(err):gsub("^[^:]*:%d+: ", ""))
 end
 
-local SHAMAN_SPEC = loadout({}).spec
+local LEGACY_SPEC = loadout({}).spec
 
 test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad loadout is rejected", function()
   local bare = loadout({})
@@ -6424,8 +6343,8 @@ test("tree: a run owns its loadout's nodes and Keep ranks from the start; a bad 
   eq(why(loadout, { keep = 5 }), "header keep must be a table", "not a table")
 end)
 
-ns.Content.sets.SHAMANPLACE = deepCopy(ns.Content.shaman)
-for _, t in ipairs(ns.Content.sets.SHAMANPLACE.cards) do
+ns.Content.sets.LEGACYPLACE = deepCopy(ns.Content.legacy)
+for _, t in ipairs(ns.Content.sets.LEGACYPLACE.cards) do
   if t.id == 24425 then t.needs = D.TAG_PLACE end
 end
 
@@ -6436,16 +6355,16 @@ test("draft: a need met by the ultimate or an unlocked placeable holds live and 
     d.open, d.n, d.offerN, d.card[1], d.rank[1] = 1, 1, 1, w.spec.cardIndex[id], 0
     return Sim.Draft.valid(w, d.card[1], 0)
   end
-  local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN", nodes = nodeBits(1), ult = 1 })
+  local w = Sim.newRun({ seed = 3, keystone = 1, class = "LEGACY", nodes = nodeBits(1), ult = 1 })
   check(offering(w, 24425), "an ultimate: offered")
   eq(reason(w), nil, "a draft offering it restores")
-  local v = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN" })
+  local v = Sim.newRun({ seed = 3, keystone = 1, class = "LEGACY" })
   check(not offering(v, 24425), "no ultimate: not offered")
   eq(reason(v), "snapshot offer out of range", "nor restored")
-  local p = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANPLACE", nodes = nodeBits(1, 16) })
+  local p = Sim.newRun({ seed = 3, keystone = 1, class = "LEGACYPLACE", nodes = nodeBits(1, 16) })
   check(offering(p, 24425), "the Stoneclaw unlocked: a card that needs its tag is offered")
   eq(reason(p), nil, "and restores")
-  local q = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANPLACE", nodes = nodeBits(1) })
+  local q = Sim.newRun({ seed = 3, keystone = 1, class = "LEGACYPLACE", nodes = nodeBits(1) })
   check(not offering(q, 24425), "not before")
   eq(reason(q), "snapshot offer out of range", "nor restored")
 end)
@@ -6529,7 +6448,7 @@ test("tree: a loadout survives a restore, and a snapshot that breaks it is rejec
 end)
 
 test("tree: a card a node opens is offered only once the node is owned", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   local gated = { [16166] = 3, [77756] = 2, [51533] = 9, [1223031] = 10, [16190] = 13 }
   local n = 0
   for c = 1, spec.cardN do
@@ -6564,97 +6483,6 @@ test("tree: a card a node opens is offered only once the node is owned", functio
     check(not closed[id], id .. " offered without its node")
     check(open[id], id .. " never offered with its node")
   end
-end)
-
-test("tree: every node's ability fires in a tough run that owns the whole tree", function()
-  local function run(ult, limit, each)
-    return firedIds(Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = ult }),
-      limit, each)
-  end
-  -- The ultimate's hits need survivors.
-  local function hardy(v)
-    if v.tick == 400 then
-      for i = 1, v.ent.orderN do
-        local s = v.ent.order[i]
-        if v.ent.alive[s] and v.ent.team[s] == World.TEAM_ENEMY then tough(v, s) end
-      end
-    end
-  end
-  local elemental = run(1, 1000, hardy)
-  check(elemental[6], "Chain Lightning fires")
-  check(elemental[15], "Overcharged Storm adds Overcharge")
-  check(elemental[16], "Eye of the Storm adds its bolt")
-  local enh = run(7, 1000)
-  check(enh[7], "Rage of the Farseer fires")
-  check(enh[39], "Earth's Grasp slows around the Stoneclaw")
-  -- Maelstrom Rage fires its own bolt, without Maelstrom Weapon.
-  local m = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = 7 })
-  own(m, 8232)
-  local bolts = 0
-  while m.status == "running" and m.tick < 1000 do
-    if m.draft.open == 1 then Sim.queueInput(m, "pick", 0) end
-    if m.tick == 400 then Sim.queueInput(m, "ult") end
-    Sim.step(m)
-    Sim.drainEvents(m, function(kind, a, b, x, y, v)
-      if kind == "shot" and v == 17 then bolts = bolts + 1 end
-    end)
-  end
-  eq(m.card.picks[m.spec.cardIndex[408498]], 0, "no Maelstrom Weapon")
-  check(bolts > 0, "Maelstrom Rage fires its own bolt")
-  -- Zandalar raises the ultimate: offered only to a run that has one.
-  local function zandalar(h)
-    local z = Sim.newRun(h)
-    own(z, 421)
-    z.draft.n = 1
-    return Sim.Draft.valid(z, z.spec.cardIndex[24425], 0)
-  end
-  check(not zandalar({ seed = 3, keystone = 1, class = "SHAMAN" }), "no Zandalar without an ultimate")
-  check(zandalar({ seed = 3, keystone = 1, class = "SHAMAN", nodes = 1, ult = 1 }), "Zandalar with one")
-  -- Call of the Spirits bursts the totems 200 ticks after the cast, before
-  -- the ultimate's end (400 ticks, +30% from 24425). Nature's Swiftness
-  -- drops every totem fresh and readies Fire Nova as each wave starts.
-  -- Waves cleared early start sooner, so the checks follow each wave's
-  -- start: every totem fresh on it, and Fire Nova, held back between
-  -- starts, ready on it.
-  local function resto(nodes)
-    local bursts, ids, nova = {}, {}, {}
-    local starts, drops, wave = 0, 0, 0
-    local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = nodes, ult = 12 })
-    shamanRun(w, 1300, function(v)
-      local t = v.tick - 1
-      Sim.drainEvents(v, function(kind, a, b)
-        if kind == "area" and b == 4 and bursts[#bursts] ~= t then bursts[#bursts + 1] = t end
-      end)
-      local fresh = true
-      for e = 1, D.ELEMENTS do
-        if v.elem.id[e] == 0 or v.elem.id[e] == ids[e] then fresh = false end
-        ids[e] = v.elem.id[e]
-      end
-      local fn = ownedRow(v, 32, v.towerSlot)
-      if v.wave ~= wave then
-        wave = v.wave
-        starts = starts + 1
-        if fresh then drops = drops + 1 end
-        if wave > 1 then nova[#nova + 1] = v.abl.acc[fn] < 100000000 and "ready" or "waits" end
-      end
-      v.abl.acc[fn] = 1000000000
-    end)
-    return table.concat(bursts, " "), drops, starts, table.concat(nova, " ")
-  end
-  local function times(word, n)
-    local t = {}
-    for i = 1, n do t[i] = word end
-    return table.concat(t, " ")
-  end
-  local b, drops, starts, n = resto(ALL_NODES)
-  eq(b, "600 920", "Call of the Spirits, then the ultimate's end")
-  check(starts >= 5, "waves started: " .. starts)
-  eq(drops, starts, "a fresh drop as each wave starts")
-  eq(n, times("ready", starts - 1), "Fire Nova ready as each wave starts")
-  b, drops, starts, n = resto(nodeBits(12, 13))
-  eq(b, "920", "the ultimate's end alone")
-  eq(drops, 1, "the totems drop at the start alone")
-  eq(n, times("waits", starts - 1), "Fire Nova waits for its cooldown")
 end)
 
 local RAGE = { on = D.ON_HIT, tag = D.TAG_MELEE, buff = 1, effect = D.EFF_COUNTER, a = 1, b = 1, c = 11 }
@@ -6713,7 +6541,7 @@ end)
 
 test("content: compile rejects trees, Keep nodes, Armor and later firings that cannot work", function()
   local function rejects(edit, msg)
-    local c = deepCopy(ns.Content.shaman)
+    local c = deepCopy(ns.Content.legacy)
     edit(c)
     local ok, err = pcall(Sim.compile, c)
     check(not ok, msg .. ": accepted")
@@ -6724,7 +6552,7 @@ test("content: compile rejects trees, Keep nodes, Armor and later firings that c
     c[k] = v
     return c
   end
-  check(pcall(Sim.compile, deepCopy(ns.Content.shaman)), "the Shaman compiles")
+  check(pcall(Sim.compile, deepCopy(ns.Content.legacy)), "the legacy set compiles")
   rejects(function(c) c.tree[2].after = { 3 } end, "a node comes after an earlier node")
   rejects(function(c) c.tree[2].after = { 2 } end, "a node comes after an earlier node")
   rejects(function(c) c.tree[2].after = { 31 } end, "content field 1 out of range")
@@ -6775,36 +6603,36 @@ test("content: compile rejects trees, Keep nodes, Armor and later firings that c
   rejects(later({ on = D.ON_HIT_TAKEN, effect = D.EFF_ZAP, a = 2, b = 5 }), "a trigger fires a manual ability")
   rejects(later({ on = D.ON_WAVE, effect = D.EFF_EXTRA, a = 35, b = 1, c = 10000 }),
     "a wave start has no target to aim at")
-  local wave = deepCopy(ns.Content.shaman)
+  local wave = deepCopy(ns.Content.legacy)
   wave.tree[15].triggers = { { on = D.ON_WAVE, effect = D.EFF_EXTRA, a = 4, b = 1, c = 10000 } }
   check(pcall(Sim.compile, wave), "a wave start fires an area centred on its owner")
-  local edge = deepCopy(ns.Content.shaman)
+  local edge = deepCopy(ns.Content.legacy)
   edge.tree[15].triggers = { with(with(L, "b", 100000), "c", D.TRIGGER_POWER_MAX) }
   edge.keep[1].ranks, edge.tree[16].cost = 10, 100
   check(pcall(Sim.compile, edge), "the longest delay, the strongest power, ten ranks, a 100-point node")
 end)
 
 test("progress: milestones pay once per class and level; a win opens the next level", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   local p = Progress.load(nil)
-  eq(Progress.claim(p, "SHAMAN", 1, 5, false), 0, "wave 5 in progress: nothing survived yet")
-  eq(Progress.claim(p, "SHAMAN", 1, 6, false), 1, "wave 5 survived")
-  eq(Progress.claim(p, "SHAMAN", 1, 11, false), 1, "wave 10 survived, wave 5 paid already")
-  eq(Progress.claim(p, "SHAMAN", 1, 11, false), 0, "nothing twice")
-  eq(p.classes.SHAMAN.unlocked, 1, "a loss opens nothing")
-  eq(p.classes.SHAMAN.best, 0, "no win yet")
-  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 2, "wave 15 and the win")
-  eq(p.classes.SHAMAN.unlocked, 2, "level 2 opens")
-  eq(p.classes.SHAMAN.best, 1, "the best win")
-  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 0, "a second win at level 1 pays nothing")
-  eq(p.classes.SHAMAN.unlocked, 2, "and opens nothing more")
-  eq(Progress.claim(p, "SHAMAN", 2, 16, false), 3, "level 2 pays again")
-  eq(Progress.claim(p, "SHAMAN", 3, 1, true), 4, "a win pays every milestone")
-  eq(p.classes.SHAMAN.unlocked, 4, "level 4 opens")
-  eq(Progress.claim(p, "SHAMAN", 1, 20, true), 0, "an older level stays paid")
-  eq(p.classes.SHAMAN.unlocked, 4, "and opens nothing")
-  eq(p.classes.SHAMAN.best, 3, "the best win stays")
-  local earned, spent = Progress.points(spec, p, "SHAMAN")
+  eq(Progress.claim(p, "LEGACY", 1, 5, false), 0, "wave 5 in progress: nothing survived yet")
+  eq(Progress.claim(p, "LEGACY", 1, 6, false), 1, "wave 5 survived")
+  eq(Progress.claim(p, "LEGACY", 1, 11, false), 1, "wave 10 survived, wave 5 paid already")
+  eq(Progress.claim(p, "LEGACY", 1, 11, false), 0, "nothing twice")
+  eq(p.classes.LEGACY.unlocked, 1, "a loss opens nothing")
+  eq(p.classes.LEGACY.best, 0, "no win yet")
+  eq(Progress.claim(p, "LEGACY", 1, 20, true), 2, "wave 15 and the win")
+  eq(p.classes.LEGACY.unlocked, 2, "level 2 opens")
+  eq(p.classes.LEGACY.best, 1, "the best win")
+  eq(Progress.claim(p, "LEGACY", 1, 20, true), 0, "a second win at level 1 pays nothing")
+  eq(p.classes.LEGACY.unlocked, 2, "and opens nothing more")
+  eq(Progress.claim(p, "LEGACY", 2, 16, false), 3, "level 2 pays again")
+  eq(Progress.claim(p, "LEGACY", 3, 1, true), 4, "a win pays every milestone")
+  eq(p.classes.LEGACY.unlocked, 4, "level 4 opens")
+  eq(Progress.claim(p, "LEGACY", 1, 20, true), 0, "an older level stays paid")
+  eq(p.classes.LEGACY.unlocked, 4, "and opens nothing")
+  eq(p.classes.LEGACY.best, 3, "the best win stays")
+  local earned, spent = Progress.points(spec, p, "LEGACY")
   eq(earned, 11, "class points")
   eq(spent, 0, "none spent")
   local kEarned, kSpent, top = Progress.keepPoints(spec, p)
@@ -6813,89 +6641,89 @@ test("progress: milestones pay once per class and level; a win opens the next le
   eq(top, 3, "the highest level with a milestone")
   eq(Progress.claim(p, "MAGE", 5, 6, false), 1, "another class")
   eq(Progress.points(spec, p, "MAGE"), 1, "has its own class points")
-  eq(Progress.points(spec, p, "SHAMAN"), 11, "and leaves the others'")
+  eq(Progress.points(spec, p, "LEGACY"), 11, "and leaves the others'")
   kEarned, kSpent, top = Progress.keepPoints(spec, p)
   eq(kEarned, 12, "the Keep counts every class")
   eq(top, 5, "and every class's levels")
-  Progress.grant(p, "SHAMAN", 3)
-  eq(Progress.points(spec, p, "SHAMAN"), 14, "granted class points")
+  Progress.grant(p, "LEGACY", 3)
+  eq(Progress.points(spec, p, "LEGACY"), 14, "granted class points")
   eq(Progress.keepPoints(spec, p), 15, "granted Keep points")
 end)
 
 test("progress: nodes are bought in order with points; respec refunds them; a run takes what its level allows", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   local p = Progress.load(nil)
-  eq(Progress.whyNot(spec, p, "SHAMAN", 1), "points", "no points")
-  Progress.grant(p, "SHAMAN", 7)
-  eq(Progress.whyNot(spec, p, "SHAMAN", 2), "after", "node 2 comes after node 1")
-  check(not Progress.buy(spec, p, "SHAMAN", 2), "not bought")
-  check(Progress.buy(spec, p, "SHAMAN", 1), "node 1")
-  eq(p.classes.SHAMAN.ult, 1, "the first ultimate is the choice")
-  eq(Progress.whyNot(spec, p, "SHAMAN", 1), "owned", "node 1 again")
-  check(Progress.buy(spec, p, "SHAMAN", 7), "node 7")
-  eq(p.classes.SHAMAN.ult, 1, "a second ultimate leaves the choice")
-  check(Progress.buy(spec, p, "SHAMAN", 2), "node 2")
-  check(Progress.buy(spec, p, "SHAMAN", 16), "node 16")
-  eq(Progress.whyNot(spec, p, "SHAMAN", 3), "points", "one point left for a 2-point node")
-  check(Progress.buy(spec, p, "SHAMAN", 12) and not Progress.buy(spec, p, "SHAMAN", 13), "the last point")
-  local earned, spent = Progress.points(spec, p, "SHAMAN")
+  eq(Progress.whyNot(spec, p, "LEGACY", 1), "points", "no points")
+  Progress.grant(p, "LEGACY", 7)
+  eq(Progress.whyNot(spec, p, "LEGACY", 2), "after", "node 2 comes after node 1")
+  check(not Progress.buy(spec, p, "LEGACY", 2), "not bought")
+  check(Progress.buy(spec, p, "LEGACY", 1), "node 1")
+  eq(p.classes.LEGACY.ult, 1, "the first ultimate is the choice")
+  eq(Progress.whyNot(spec, p, "LEGACY", 1), "owned", "node 1 again")
+  check(Progress.buy(spec, p, "LEGACY", 7), "node 7")
+  eq(p.classes.LEGACY.ult, 1, "a second ultimate leaves the choice")
+  check(Progress.buy(spec, p, "LEGACY", 2), "node 2")
+  check(Progress.buy(spec, p, "LEGACY", 16), "node 16")
+  eq(Progress.whyNot(spec, p, "LEGACY", 3), "points", "one point left for a 2-point node")
+  check(Progress.buy(spec, p, "LEGACY", 12) and not Progress.buy(spec, p, "LEGACY", 13), "the last point")
+  local earned, spent = Progress.points(spec, p, "LEGACY")
   eq(spent, 7, "every point spent")
   eq(earned, 7, "of seven")
   -- Level 1 takes 4 points: the chosen ultimate's node 1, the placeable's
   -- node 16, then node 7 in tree order; 2 and 12 wait.
-  local h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  local h = Progress.header(spec, p, "LEGACY", 1, 5)
   eq(h.nodes, nodeBits(1, 7, 16), "level 1's nodes")
   eq(h.ult, 1, "the chosen ultimate")
   eq(h.seed * 1000 + h.keystone, 5001, "seed and level")
-  eq(h.class, "SHAMAN", "class")
+  eq(h.class, "LEGACY", "class")
   check(Sim.newRun(h), "the header runs")
-  eq(Progress.header(spec, p, "SHAMAN", 2, 5).nodes, nodeBits(1, 2, 7, 12, 16), "level 2 takes every node")
-  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 2), "a node with no ultimate")
-  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 40), "an unknown node")
-  check(Progress.chooseUltimate(spec, p, "SHAMAN", 12), "Call of the Elements")
-  h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  eq(Progress.header(spec, p, "LEGACY", 2, 5).nodes, nodeBits(1, 2, 7, 12, 16), "level 2 takes every node")
+  check(not Progress.chooseUltimate(spec, p, "LEGACY", 2), "a node with no ultimate")
+  check(not Progress.chooseUltimate(spec, p, "LEGACY", 40), "an unknown node")
+  check(Progress.chooseUltimate(spec, p, "LEGACY", 12), "Call of the Elements")
+  h = Progress.header(spec, p, "LEGACY", 1, 5)
   eq(h.ult, 12, "the chosen ultimate goes first at level 1")
   eq(h.nodes, nodeBits(1, 12, 16), "with the placeable, then node 1")
   check(Sim.newRun(h), "that header runs")
-  eq(Progress.header(spec, p, "SHAMAN", 2, 5).ult, 12, "and the choice at level 2")
-  Progress.respec(p, "SHAMAN")
-  eq(p.classes.SHAMAN.nodes, 0, "respec refunds every node")
-  eq(p.classes.SHAMAN.ult, 0, "and the choice")
-  eq(select(2, Progress.points(spec, p, "SHAMAN")), 0, "nothing spent")
-  check(not Progress.chooseUltimate(spec, p, "SHAMAN", 12), "an ultimate no longer owned")
+  eq(Progress.header(spec, p, "LEGACY", 2, 5).ult, 12, "and the choice at level 2")
+  Progress.respec(p, "LEGACY")
+  eq(p.classes.LEGACY.nodes, 0, "respec refunds every node")
+  eq(p.classes.LEGACY.ult, 0, "and the choice")
+  eq(select(2, Progress.points(spec, p, "LEGACY")), 0, "nothing spent")
+  check(not Progress.chooseUltimate(spec, p, "LEGACY", 12), "an ultimate no longer owned")
   -- A node whose prerequisite the level leaves out stays out, cheap or not.
-  local c = deepCopy(ns.Content.shaman)
+  local c = deepCopy(ns.Content.legacy)
   c.tree[3].cost, c.tree[4].cost = 10, 1
   local cheap = Sim.compile(c)
   local q = Progress.load(nil)
-  Progress.grant(q, "SHAMAN", 20)
-  for i = 1, 4 do check(Progress.buy(cheap, q, "SHAMAN", i), "node " .. i) end
-  eq(Progress.header(cheap, q, "SHAMAN", 1, 5).nodes, nodeBits(1, 2), "node 4 waits for node 3")
-  eq(Progress.header(cheap, q, "SHAMAN", 4, 5).nodes, nodeBits(1, 2, 3, 4), "level 4 takes all four")
+  Progress.grant(q, "LEGACY", 20)
+  for i = 1, 4 do check(Progress.buy(cheap, q, "LEGACY", i), "node " .. i) end
+  eq(Progress.header(cheap, q, "LEGACY", 1, 5).nodes, nodeBits(1, 2), "node 4 waits for node 3")
+  eq(Progress.header(cheap, q, "LEGACY", 4, 5).nodes, nodeBits(1, 2, 3, 4), "level 4 takes all four")
   -- A chosen ultimate the level cannot afford gives way to one it takes.
-  c = deepCopy(ns.Content.shaman)
+  c = deepCopy(ns.Content.legacy)
   c.tree[12].cost = 10
   local dear = Sim.compile(c)
   q = Progress.load(nil)
-  Progress.grant(q, "SHAMAN", 11)
-  check(Progress.buy(dear, q, "SHAMAN", 12) and Progress.buy(dear, q, "SHAMAN", 1), "nodes 12 and 1")
-  eq(q.classes.SHAMAN.ult, 12, "12 is the choice")
-  h = Progress.header(dear, q, "SHAMAN", 1, 5)
+  Progress.grant(q, "LEGACY", 11)
+  check(Progress.buy(dear, q, "LEGACY", 12) and Progress.buy(dear, q, "LEGACY", 1), "nodes 12 and 1")
+  eq(q.classes.LEGACY.ult, 12, "12 is the choice")
+  h = Progress.header(dear, q, "LEGACY", 1, 5)
   eq(h.nodes * 100 + h.ult, nodeBits(1) * 100 + 1, "level 1 takes node 1 and its ultimate")
-  h = Progress.header(dear, q, "SHAMAN", 3, 5)
+  h = Progress.header(dear, q, "LEGACY", 3, 5)
   eq(h.nodes * 100 + h.ult, nodeBits(1, 12) * 100 + 12, "level 3 takes the choice")
   -- A taken node brings the chain it follows: with no choice, the
   -- placeable comes first with node 1 before it, so node 2 waits.
   q = Progress.load(nil)
-  Progress.grant(q, "SHAMAN", 6)
-  for _, i in ipairs({ 1, 2, 7, 16 }) do check(Progress.buy(spec, q, "SHAMAN", i), "node " .. i) end
-  q.classes.SHAMAN.ult = 0
-  h = Progress.header(spec, q, "SHAMAN", 1, 5)
+  Progress.grant(q, "LEGACY", 6)
+  for _, i in ipairs({ 1, 2, 7, 16 }) do check(Progress.buy(spec, q, "LEGACY", i), "node " .. i) end
+  q.classes.LEGACY.ult = 0
+  h = Progress.header(spec, q, "LEGACY", 1, 5)
   eq(h.nodes * 100 + h.ult, nodeBits(1, 7, 16) * 100 + 1, "the placeable's chain first, then node 7")
 end)
 
 test("progress: a claim during the draft after a wave counts that wave survived", function()
-  local w = Sim.newRun({ seed = 9, keystone = 1, class = "SHAMAN" })
+  local w = Sim.newRun({ seed = 9, keystone = 1, class = "LEGACY" })
   eq(Progress.waveOf(w), 0, "the starter draft: wave 0")
   check(Sim.queueInput(w, "pick", 1), "starter")
   local guard = 0
@@ -6907,48 +6735,48 @@ test("progress: a claim during the draft after a wave counts that wave survived"
   eq(w.draft.n * 100 + w.wave, 505, "the draft after wave 5, wave 5 in progress")
   eq(Progress.waveOf(w), 6, "counts as wave 6")
   local p = Progress.load(nil)
-  eq(Progress.claim(p, "SHAMAN", 1, Progress.waveOf(w), false), 1, "pays the wave-5 milestone")
+  eq(Progress.claim(p, "LEGACY", 1, Progress.waveOf(w), false), 1, "pays the wave-5 milestone")
   check(Sim.queueInput(w, "pick", 1), "pick")
   Sim.step(w)
   eq(w.draft.open * 100 + Progress.waveOf(w), 6, "after the pick, wave 6 in progress")
 end)
 
 test("progress: the Keep spends every class's points within a cap set by the levels reached", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   local p = Progress.load(nil)
   eq(Progress.whyNotKeep(spec, p, 1), "points", "no points")
-  Progress.claim(p, "SHAMAN", 1, 20, true)
+  Progress.claim(p, "LEGACY", 1, 20, true)
   Progress.claim(p, "MAGE", 1, 6, false)
   for r = 1, 5 do check(Progress.buyKeep(spec, p, 1), "health rank " .. r) end
   eq(Progress.whyNotKeep(spec, p, 1), "max", "five ranks at most")
   eq(Progress.whyNotKeep(spec, p, 2), "points", "five points spent")
   check(not Progress.buyKeep(spec, p, 2), "not bought")
-  local h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  local h = Progress.header(spec, p, "LEGACY", 1, 5)
   eq(h.keep[1], 4, "level 1 takes 4 ranks")
   eq(h.keep[2], 0, "and none of Armor")
-  eq(Progress.header(spec, p, "SHAMAN", 2, 5).keep[1], 5, "level 2 takes all five")
+  eq(Progress.header(spec, p, "LEGACY", 2, 5).keep[1], 5, "level 2 takes all five")
   Progress.claim(p, "MAGE", 2, 6, false)
-  eq(Progress.header(spec, p, "SHAMAN", 1, 5).keep[1], 5, "a milestone at level 2 raises the cap at level 1")
+  eq(Progress.header(spec, p, "LEGACY", 1, 5).keep[1], 5, "a milestone at level 2 raises the cap at level 1")
   check(Progress.buyKeep(spec, p, 2), "an Armor rank with the new point")
-  eq(Progress.header(spec, p, "SHAMAN", 1, 5).keep[2], 1, "taken")
-  check(Sim.newRun(Progress.header(spec, p, "SHAMAN", 1, 5)), "the header runs")
+  eq(Progress.header(spec, p, "LEGACY", 1, 5).keep[2], 1, "taken")
+  check(Sim.newRun(Progress.header(spec, p, "LEGACY", 1, 5)), "the header runs")
   Progress.respecKeep(p)
-  h = Progress.header(spec, p, "SHAMAN", 1, 5)
+  h = Progress.header(spec, p, "LEGACY", 1, 5)
   eq(h.keep[1] + h.keep[2], 0, "respec refunds every rank")
   eq(Progress.keepPoints(spec, p) - select(2, Progress.keepPoints(spec, p)), 6, "every point back")
 end)
 
 test("progress: a damaged or foreign profile loads whole and still makes a valid header", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   local p = Progress.load({
     classes = {
-      SHAMAN = { unlocked = -3, best = "x", claimed = { [1] = 99, [2] = 3, [0] = 1, x = 1 },
+      LEGACY = { unlocked = -3, best = "x", claimed = { [1] = 99, [2] = 3, [0] = 1, x = 1 },
         nodes = 1.5, ult = 31, bonus = -1 },
       MAGE = 5, [3] = {},
     },
     keep = { ranks = { 2, 11, [40] = 1, y = 1 }, bonus = 0.5 },
   })
-  local c = p.classes.SHAMAN
+  local c = p.classes.LEGACY
   eq(c.unlocked, 1, "unlocked")
   eq(c.best, 0, "best")
   eq(c.nodes, 0, "nodes")
@@ -6957,7 +6785,7 @@ test("progress: a damaged or foreign profile loads whole and still makes a valid
   eq(c.claimed[2], 3, "a sound milestone kept")
   check(c.claimed[1] == nil and c.claimed[0] == nil and c.claimed.x == nil, "bad milestones dropped")
   -- A key that cannot be sorted: the table starts over.
-  eq(next(Progress.load({ classes = { SHAMAN = { claimed = { [2] = 3, [1.5] = 1 } } } }).classes.SHAMAN.claimed), nil,
+  eq(next(Progress.load({ classes = { LEGACY = { claimed = { [2] = 3, [1.5] = 1 } } } }).classes.LEGACY.claimed), nil,
     "a fractional key")
   check(p.classes.MAGE == nil and p.classes[3] == nil, "bad classes dropped")
   eq(p.keep.ranks[1], 2, "a sound rank kept")
@@ -6967,8 +6795,8 @@ test("progress: a damaged or foreign profile loads whole and still makes a valid
   check(type(fresh.classes) == "table" and type(fresh.keep.ranks) == "table", "a fresh profile")
   eq(next(Progress.load({ classes = { [{}] = {} } }).classes), nil, "a key that cannot be sorted")
   -- Nodes from other content, or bought out of order: the header skips them.
-  local q = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(2, 20, 30), ult = 7 } } })
-  local h = Progress.header(spec, q, "SHAMAN", 1, 9)
+  local q = Progress.load({ classes = { LEGACY = { nodes = nodeBits(2, 20, 30), ult = 7 } } })
+  local h = Progress.header(spec, q, "LEGACY", 1, 9)
   eq(h.nodes, 0, "no node kept")
   eq(h.ult, 0, "no ultimate")
   check(Sim.newRun(h), "the header runs")
@@ -6980,30 +6808,30 @@ test("progress: a damaged or foreign profile loads whole and still makes a valid
   end
   for _ = 1, 300 do
     local pr = Progress.load({
-      classes = { SHAMAN = { nodes = rand(65536), ult = rand(17), claimed = { [1 + rand(5)] = rand(16) } } },
+      classes = { LEGACY = { nodes = rand(65536), ult = rand(17), claimed = { [1 + rand(5)] = rand(16) } } },
       keep = { ranks = { rand(6), rand(6) } },
     })
     local level = 1 + rand(6)
-    local hh = Progress.header(spec, pr, "SHAMAN", level, 1 + rand(1000))
-    eq(Sim.checkLoadout(spec, hh), nil, "header from nodes " .. pr.classes.SHAMAN.nodes .. " at level " .. level)
+    local hh = Progress.header(spec, pr, "LEGACY", level, 1 + rand(1000))
+    eq(Sim.checkLoadout(spec, hh), nil, "header from nodes " .. pr.classes.LEGACY.nodes .. " at level " .. level)
   end
 end)
 
 test("progress: Keep ranks follow their node's id; a repair fits a profile to its points and content", function()
-  local spec = SHAMAN_SPEC
+  local spec = LEGACY_SPEC
   -- Ranks stay on their node when the content moves it or adds one before.
   local p = Progress.load(nil)
-  Progress.grant(p, "SHAMAN", 10)
+  Progress.grant(p, "LEGACY", 10)
   check(Progress.buyKeep(spec, p, 2), "a rank of the second node")
   eq(p.keep.ranks[spec.keep[2].id], 1, "saved under its id")
-  local moved = deepCopy(ns.Content.shaman)
+  local moved = deepCopy(ns.Content.legacy)
   moved.keep = { moved.keep[2], { id = 9, ranks = 5, cost = 1, icon = 135987, mods = { { stat = D.M_ARMOR, value = 1 } } },
     moved.keep[1] }
   local ms = Sim.compile(moved)
   eq(Progress.keepRank(ms, p, 1), 1, "the node moved first keeps its rank")
   eq(Progress.keepRank(ms, p, 2), 0, "a new node starts at 0")
   eq(Progress.keepRank(ms, p, 3), 0, "the other node stays at 0")
-  local h = Progress.header(ms, p, "SHAMAN", 1, 1)
+  local h = Progress.header(ms, p, "LEGACY", 1, 1)
   eq(h.keep[1] .. " " .. h.keep[2] .. " " .. h.keep[3], "1 0 0", "the header follows")
   check(Progress.buyKeep(ms, p, 3), "a rank bought on the moved content")
   eq(p.keep.ranks[spec.keep[1].id], 1, "lands on its node's id")
@@ -7011,12 +6839,12 @@ test("progress: Keep ranks follow their node's id; a repair fits a profile to it
   -- A profile edited past its points, with a bit and a Keep node the
   -- content lacks and a rank past its maximum.
   local q = Progress.load({
-    classes = { SHAMAN = { nodes = ALL_NODES + 2 ^ 20, ult = 7, bonus = 3 } },
+    classes = { LEGACY = { nodes = ALL_NODES + 2 ^ 20, ult = 7, bonus = 3 } },
     keep = { ranks = { [1] = 7, [2] = 5, [9] = 2 }, bonus = 2 },
   })
-  check(Progress.repair(spec, q, "SHAMAN"), "the repair changes it")
-  local c = q.classes.SHAMAN
-  local earned, spent = Progress.points(spec, q, "SHAMAN")
+  check(Progress.repair(spec, q, "LEGACY"), "the repair changes it")
+  local c = q.classes.LEGACY
+  local earned, spent = Progress.points(spec, q, "LEGACY")
   eq(earned .. " " .. spent, "3 3", "it spends what it earned")
   eq(c.nodes, nodeBits(1, 2), "the first nodes in tree order stay")
   eq(c.ult, 1, "the ultimate falls back to the first owned one")
@@ -7024,30 +6852,30 @@ test("progress: Keep ranks follow their node's id; a repair fits a profile to it
   eq(kEarned .. " " .. kSpent, "2 2", "the Keep spends what it earned")
   eq(q.keep.ranks[1] .. " " .. q.keep.ranks[2], "2 0", "the last ranks go first, past the maximum first")
   eq(q.keep.ranks[9], nil, "an unknown Keep node goes")
-  check(not Progress.repair(spec, q, "SHAMAN"), "a sound profile stays as it is")
-  eq(Sim.checkLoadout(spec, Progress.header(spec, q, "SHAMAN", 9, 1)), nil, "its header fits")
+  check(not Progress.repair(spec, q, "LEGACY"), "a sound profile stays as it is")
+  eq(Sim.checkLoadout(spec, Progress.header(spec, q, "LEGACY", 9, 1)), nil, "its header fits")
   -- With points to spare, a rank past its maximum still goes down to it,
   -- and an ultimate on a node without one moves to an owned ultimate.
   local rich = Progress.load({
-    classes = { SHAMAN = { nodes = nodeBits(1, 2, 7), ult = 2, bonus = 50 } },
+    classes = { LEGACY = { nodes = nodeBits(1, 2, 7), ult = 2, bonus = 50 } },
     keep = { ranks = { [1] = 7 }, bonus = 50 },
   })
-  check(Progress.repair(spec, rich, "SHAMAN"), "repaired")
+  check(Progress.repair(spec, rich, "LEGACY"), "repaired")
   eq(rich.keep.ranks[1], 5, "five ranks of five")
-  eq(rich.classes.SHAMAN.nodes .. " " .. rich.classes.SHAMAN.ult, nodeBits(1, 2, 7) .. " 1", "the nodes stay")
-  local onlyUlt = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(1, 7), ult = 2, bonus = 50 } } })
-  check(Progress.repair(spec, onlyUlt, "SHAMAN"), "an ultimate alone counts as a change")
+  eq(rich.classes.LEGACY.nodes .. " " .. rich.classes.LEGACY.ult, nodeBits(1, 2, 7) .. " 1", "the nodes stay")
+  local onlyUlt = Progress.load({ classes = { LEGACY = { nodes = nodeBits(1, 7), ult = 2, bonus = 50 } } })
+  check(Progress.repair(spec, onlyUlt, "LEGACY"), "an ultimate alone counts as a change")
   -- Nodes owned without one they come after go, down the chain.
-  local orphan = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(1, 3, 4, 16), ult = 1, bonus = 50 } } })
-  check(Progress.repair(spec, orphan, "SHAMAN"), "repaired")
-  eq(orphan.classes.SHAMAN.nodes, nodeBits(1, 16), "3 lacks 2, 4 lacks 3; 16 comes after 1")
-  local lone = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(16), bonus = 50 } } })
-  check(Progress.repair(spec, lone, "SHAMAN"), "repaired")
-  eq(lone.classes.SHAMAN.nodes, 0, "16 with none of 1, 7, 12")
+  local orphan = Progress.load({ classes = { LEGACY = { nodes = nodeBits(1, 3, 4, 16), ult = 1, bonus = 50 } } })
+  check(Progress.repair(spec, orphan, "LEGACY"), "repaired")
+  eq(orphan.classes.LEGACY.nodes, nodeBits(1, 16), "3 lacks 2, 4 lacks 3; 16 comes after 1")
+  local lone = Progress.load({ classes = { LEGACY = { nodes = nodeBits(16), bonus = 50 } } })
+  check(Progress.repair(spec, lone, "LEGACY"), "repaired")
+  eq(lone.classes.LEGACY.nodes, 0, "16 with none of 1, 7, 12")
   -- An ultimate whose node is gone, with no other: none.
-  local u = Progress.load({ classes = { SHAMAN = { nodes = nodeBits(2), ult = 1, bonus = 0 } } })
-  check(Progress.repair(spec, u, "SHAMAN"), "repaired")
-  eq(u.classes.SHAMAN.nodes .. " " .. u.classes.SHAMAN.ult, "0 0", "nothing owned, no ultimate")
+  local u = Progress.load({ classes = { LEGACY = { nodes = nodeBits(2), ult = 1, bonus = 0 } } })
+  check(Progress.repair(spec, u, "LEGACY"), "repaired")
+  eq(u.classes.LEGACY.nodes .. " " .. u.classes.LEGACY.ult, "0 0", "nothing owned, no ultimate")
 end)
 
 test("phases: control lands on the target's next phase, whichever step applies it", function()
@@ -7521,16 +7349,16 @@ end, nil, 5.5)
 
 -- From the last wave on: expiries, drops with ward talents, pets, timed
 -- buffs and every card's triggers, with no input or draft.
-test("step() allocates no memory with the Shaman's cards", function()
-  local w = shamanRun(fxRun("SHAMANALL", 8), 2150)
+test("step() allocates no memory with the legacy set's cards", function()
+  local w = legacyRun(fxRun("LEGACYALL", 8), 2150)
   local kb = allocatedKB(function()
     for _ = 1, 800 do if w.status == "running" then Sim.step(w) end end
   end)
   check(w.tick >= 2900, "the run went past the Fire totem's expiry: " .. w.tick)
-  check(kb == 0, ("step allocated %.3f KB with the Shaman's cards"):format(kb))
+  check(kb == 0, ("step allocated %.3f KB with the legacy set's cards"):format(kb))
   -- The whole tree, from just after Call of the Elements: its later burst,
   -- and two waves of Nature's Swiftness.
-  local t = shamanRun(Sim.newRun({ seed = 8, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = 12 }), 401)
+  local t = legacyRun(Sim.newRun({ seed = 8, keystone = 1, class = "LEGACYTREE", nodes = ALL_NODES, ult = 12 }), 401)
   kb = 0
   local one = function() Sim.step(t) end
   while t.status == "running" and t.tick < 1000 do
@@ -7540,6 +7368,23 @@ test("step() allocates no memory with the Shaman's cards", function()
   eq(t.tick, 1000, "the tree run stands")
   check(kb == 0, ("step allocated %.3f KB with the whole tree"):format(kb))
 end, nil, 3)
+
+-- The reference of every class's tick time test (tests/generic.lua) holds
+-- an absolute bound of its own.
+test("the legacy set's tick at 500 entities stays under 2 ms", function()
+  local w = T.crowdWorld(T.LEGACY, T.LEGACY_OPTIONS)
+  local t = 0
+  for _ = 1, 4 do
+    local t0 = os.clock()
+    for _ = 1, 100 do Sim.step(w) end
+    t = t + os.clock() - t0
+  end
+  local per = t * 1000 / 400
+  eq(w.cache.trq.dropped, 0, "trigger queue entries dropped")
+  eq(w.cache.delayDropped, 0, "delayed actions dropped")
+  io.write(("     %.3f ms per tick\n"):format(per))
+  check(per < 2, ("%.3f ms per tick is over the 2 ms bound"):format(per))
+end, nil, 1)
 
 test("snapshot: a crowded world with slot reuse restores bit-identically", function()
   local function make()

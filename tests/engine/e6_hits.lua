@@ -425,8 +425,8 @@ end)
 ---------------------------------------------------------------------------
 -- Flags and compile checks
 
-test("hit modifiers: the Shaman pays for none", function()
-  local s = Sim.compile(ns.Content.sets.SHAMAN)
+test("hit modifiers: the legacy set pays for none", function()
+  local s = Sim.compile(ns.Content.sets[T.LEGACY])
   for _, f in ipairs({ "anyStacks", "anyTaken", "anyArmorDown", "anyWeaken", "anyCastSlow", "anyKeep", "anyPen",
     "anyCap", "anyMarkMod", "markModN" }) do
     eq(s[f], 0, f)

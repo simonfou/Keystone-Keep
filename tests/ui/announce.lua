@@ -1196,9 +1196,8 @@ local function runCalls(class, withAnnounce, ticks)
   return out
 end
 
--- The Paladin's set on the shared roster, whose waves have no
--- alternatives.
-local LEGACY_SET = T.sharedSet("PALADIN")
+-- The legacy set, whose waves have no alternatives.
+local LEGACY_SET = T.LEGACY
 
 test("announce: legacy content makes exactly the widget calls it made without the announcements", function()
   -- The fixture and a class set on the shared roster.

@@ -235,9 +235,9 @@ local function towerColour(class)
   return first
 end
 
-test("hooks: the Warrior's tower draws in the class colour, the Shaman's in the shared tower look", function()
+test("hooks: the Warrior's tower draws in the class colour, the legacy set's in the shared tower look", function()
   eq(towerColour("WARRIOR"), "199,156,110", "the Warrior")
-  eq(towerColour("SHAMAN"), "120,160,255", "the Shaman")
+  eq(towerColour(T.LEGACY), "120,160,255", "the legacy set")
 end)
 
 test("hooks: a texture an ally leaves dimmed is at full alpha when another ally reuses it", function()

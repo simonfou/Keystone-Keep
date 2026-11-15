@@ -150,7 +150,11 @@ local KEEP_NAME_MAX, KEEP_FACE_MAX = 18, 42
 
 test("strings: every Keep node's name and face fit a card's limits", function()
   local set = T.localeKeys()
-  local spec = Sim.compile(ns.Content.sets.SHAMAN)
+  -- The fixture with the Keep.
+  local withKeep = {}
+  for k, v in pairs(ns.Content.fixture) do withKeep[k] = v end
+  withKeep.keep = ns.Content.keepNodes
+  local spec = Sim.compile(withKeep)
   check(spec.keepN >= 4, "the Keep's nodes: " .. spec.keepN)
   for i = 1, spec.keepN do
     local id = spec.keep[i].id

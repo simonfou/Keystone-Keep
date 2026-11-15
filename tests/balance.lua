@@ -262,9 +262,9 @@ end
 Balance.BOSS_KEYSTONE = 7
 Balance.TYRANNICAL_BP = 13000
 Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
--- The reference every family is held to: the median of the Shaman's
--- three families' times, in ticks, fixed so that one class's tuning never
--- moves another's gate. A family within BOSS_SPREAD times it passes.
+-- The reference every family is held to: the median of the legacy set's
+-- three families' times (tests/legacy.lua), in ticks, fixed so that one
+-- class's tuning never moves another's gate. A family within BOSS_SPREAD times it passes.
 Balance.BOSS_MEDIAN = 1450
 Balance.BOSS_SPREAD = 1.5
 -- The boss-alone tower's health: enough that no boss kills it, so the run
@@ -277,8 +277,8 @@ Balance.BOSS_TOWER_HP = 2000000
 -- opens as in play; one at or under it opens only when a step's damage
 -- takes the tower that low.
 Balance.MARGIN_FLOOR_BP = 1000
--- The reference margin (Balance.bossMargin): the median of the Shaman's
--- three families' median margins, fixed as BOSS_MEDIAN is. A family's
+-- The reference margin (Balance.bossMargin): the median of the legacy
+-- set's three families' median margins, fixed as BOSS_MEDIAN is. A family's
 -- margin is read against it, so tower health, Armor and defensive cards
 -- count whatever a class's armour type.
 Balance.BOSS_MARGIN = 1.59
@@ -649,7 +649,7 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
   local common = Balance.sharedScale(lists)
 
   local ref = Balance.BOSS_MEDIAN
-  write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, Shaman margin %.2f\n")
+  write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, reference margin %.2f\n")
     :format(Balance.BOSS_KEYSTONE, common and ("boss wave scale %d bp, "):format(common) or "", ref, ref / 20,
       Balance.BOSS_SPREAD, Balance.BOSS_MARGIN))
   for _, class in ipairs(classes) do
@@ -677,7 +677,7 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
           margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
         end
         local mm = Balance.median(margins, seedN)
-        marginLines[f] = ("  %-12s margin %s, x%s the Shaman's"):format(names[f] or ("family" .. f),
+        marginLines[f] = ("  %-12s margin %s, x%s the reference"):format(names[f] or ("family" .. f),
           mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
         if withNode then
           local parts = {}

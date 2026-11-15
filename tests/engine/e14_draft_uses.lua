@@ -165,8 +165,8 @@ test("draft uses: compile reads refresh and banish, and Sim.draftUses sums ranks
   plain.keep = { { id = 1, ranks = 5, cost = 1, icon = 135987, mods = { { stat = D.M_MAX_HP, value = 400 } } } }
   eq(Sim.compile(plain).anyDraftUse, 0, "a Keep of modifiers only")
   eq(Sim.compile(ns.Content.sets.DU_BANISH).anyDraftUse, 1, "a Keep of a Banish node only")
-  local real = Sim.compile(ns.Content.sets.SHAMAN)
-  eq(real.anyDraftUse, 1, "the shared Keep gives draft uses")
+  local real = Sim.compile(ns.Content.sets[T.LEGACY])
+  eq(real.anyDraftUse, 1, "the legacy set's Keep gives draft uses")
   for _, field in ipairs({ "refresh", "banish" }) do
     for _, bad in ipairs({ -1, 11, 1.5 }) do
       local c = T.deepCopy(ns.Content.sets.DU_CARDS)
@@ -188,7 +188,7 @@ test("draft uses: compile reads refresh and banish, and Sim.draftUses sums ranks
   r, b = Sim.draftUses(spec, { keep = { 0, 0 } })
   eq(r .. " " .. b, "0 0", "no ranks")
   r, b = Sim.draftUses(real, { keep = { 5, 5, 2, 3 } })
-  eq(r .. " " .. b, "2 3", "the shared Keep: one use a rank")
+  eq(r .. " " .. b, "2 3", "the legacy set's Keep: one use a rank")
 end)
 
 ---------------------------------------------------------------------------
@@ -201,9 +201,9 @@ test("draft uses: a run starts with ranks times uses, kept until its first wave 
   eq(none.draft.refresh .. " " .. none.draft.banish, "0 0", "no Keep, no uses")
   local zero = run(7, { 0, 0 })
   eq(zero.draft.refresh .. " " .. zero.draft.banish, "0 0", "no ranks")
-  local shaman = Sim.newRun({ seed = 7, keystone = 3, class = "SHAMAN", keep = { 0, 0, 3, 2 } })
-  eq(shaman.draft.refresh .. " " .. shaman.draft.banish, "3 2", "the shared Keep")
-  eq(Sim.newRun({ seed = 7, keystone = 3, class = "SHAMAN" }).draft.refresh, 0, "the shared Keep at rank 0")
+  local legacy = Sim.newRun({ seed = 7, keystone = 3, class = T.LEGACY, keep = { 0, 0, 3, 2 } })
+  eq(legacy.draft.refresh .. " " .. legacy.draft.banish, "3 2", "the legacy set's Keep")
+  eq(Sim.newRun({ seed = 7, keystone = 3, class = T.LEGACY }).draft.refresh, 0, "the legacy set's Keep at rank 0")
   local u = run(9)
   local steps = 0
   while not (u.draft.open == 1 and u.draft.n > 0) do

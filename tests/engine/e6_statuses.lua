@@ -491,7 +491,7 @@ test("debuffs: damage taken by school, on hits and ticks, ticks only or hits onl
   shadow, fire, tick = takenRun("ST_TAKEN_HITS")
   eq(shadow, 120, "hits only: the hit takes it")
   eq(tick, 10, "hits only: the tick is plain")
-  eq(Sim.compile(ns.Content.sets.SHAMAN).anyTaken, 0, "the Shaman scans for none")
+  eq(Sim.compile(ns.Content.sets[T.LEGACY]).anyTaken, 0, "the legacy set scans for none")
 end)
 
 test("debuffs: Sunder's Armor share per stack, on hits and ticks", function()

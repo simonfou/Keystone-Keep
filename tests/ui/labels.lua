@@ -186,7 +186,7 @@ end)
 
 test("labels: the base attack, a totem's shot and a pet's shot make no row", function()
   local Board, c, Labels = labelsOn()
-  local w = startedRun("SHAMAN")
+  local w = startedRun(T.LEGACY)
   -- A totem: a card whose ward has an element and a look that is drawn.
   local totemCard
   for k = 1, w.spec.cardN do
@@ -212,11 +212,11 @@ test("labels: the base attack, a totem's shot and a pet's shot make no row", fun
   check(totem, "a totem stands")
   Board.render(w, 1)
   local totemAbility = w.spec.abilities[w.spec.wards[totemCard.ward].abilities[1]].id
-  check(Labels.describe(w.spec, "SHAMAN", totemAbility), "the totem's ability has a name")
+  check(Labels.describe(w.spec, T.LEGACY, totemAbility), "the totem's ability has a name")
   Board.onEvent("shot", w.ent.id[totem], 0, 0, 0, totemAbility)
   Board.onEvent("area", w.ent.id[totem], totemAbility, 0, 0, 1024)
   local base = w.spec.abilities[w.spec.tower.abilities[1]].id
-  eq(Labels.describe(w.spec, "SHAMAN", base), nil, "the base attack has no row")
+  eq(Labels.describe(w.spec, T.LEGACY, base), nil, "the base attack has no row")
   Board.onEvent("shot", w.ent.id[w.towerSlot], 0, 0, 0, base)
   Board.render(w, 1)
   eq(#rows(c, Board), 0, "no row for the totem or the base attack")
@@ -627,22 +627,32 @@ local function namedApartProblem(spec, id)
   if baseChain(spec)[id] then return "the base attack or what fires in its place" end
 end
 
-test("labels: an ability named apart is one a list puts on its class's tower, outside the base attack", function()
+-- Each class's abilities named apart, 25 in all.
+local NAMED_APART = { WARRIOR = 4, PALADIN = 1, HUNTER = 1, ROGUE = 2, PRIEST = 2, SHAMAN = 1, MAGE = 1, WARLOCK = 1,
+  DRUID = 12 }
+
+T.eachClass("an ability it names apart is one a list puts on its tower, outside the base attack", function(class)
   local own, L = ns.Content.towerAbility, locale()
-  local classes, entries = 0, 0
-  for _, class in ipairs(ns.Content.classes) do
-    local spec = Sim.compile(ns.Content.sets[class])
-    for id, icon in pairs(own[class] or {}) do
-      local problem = namedApartProblem(spec, id)
-      check(not problem, ("%s %.0f: %s"):format(class, id, tostring(problem)))
-      check(type(icon) == "number" and icon > 0, ("%s %.0f: an icon"):format(class, id))
-      check(rawget(L, "ABILITY_" .. class .. "_" .. id), ("%s %.0f: a name"):format(class, id))
-      entries = entries + 1
-    end
-    classes = classes + 1
+  local spec = Sim.compile(ns.Content.sets[class])
+  local entries = 0
+  for id, icon in pairs(own[class] or {}) do
+    local problem = namedApartProblem(spec, id)
+    check(not problem, ("%s %.0f: %s"):format(class, id, tostring(problem)))
+    check(type(icon) == "number" and icon > 0, ("%s %.0f: an icon"):format(class, id))
+    check(rawget(L, "ABILITY_" .. class .. "_" .. id), ("%s %.0f: a name"):format(class, id))
+    entries = entries + 1
   end
+  eq(entries, NAMED_APART[class] or 0, class .. ": the entries")
+end)
+
+test("labels: an ability named apart is one a list puts on its class's tower, outside the base attack", function()
+  local own = ns.Content.towerAbility
   for class in pairs(own) do check(ns.Content.sets[class], class .. " is a class") end
-  eq(classes, #ns.Content.classes, "every class")
+  local entries = 0
+  for _, class in ipairs(ns.Content.classes) do
+    check(NAMED_APART[class], class .. ": its count")
+    entries = entries + (NAMED_APART[class] or 0)
+  end
   eq(entries, 25, "the entries")
   -- The rule turns down what is not on the tower's lists.
   local warrior, druid = Sim.compile(ns.Content.sets.WARRIOR), Sim.compile(ns.Content.sets.DRUID)
@@ -676,26 +686,36 @@ local function rowsDigest(class)
   return h, #ids, text
 end
 
-test("labels: the rows of every class but the Druid and the Warrior read as pinned, by ability, key and icon", function()
-  -- Each class's ability count and digest of its rows (rowsDigest). A
-  -- deliberate change to one of these classes' rows updates its pin.
-  local pinned = {
-    PALADIN = { 38, 1371378489 }, HUNTER = { 52, 1940105347 }, ROGUE = { 41, 1735870257 },
-    PRIEST = { 34, 2102611161 }, SHAMAN = { 34, 533606630 }, MAGE = { 45, 313371478 },
-    WARLOCK = { 51, 1271338063 },
-  }
+-- Each class's ability count and digest of its rows (rowsDigest), for
+-- every class but the Druid and the Warrior. A deliberate change to one
+-- of these classes' rows updates its pin.
+local PINNED_ROWS = {
+  PALADIN = { 38, 1371378489 }, HUNTER = { 52, 1940105347 }, ROGUE = { 41, 1735870257 },
+  PRIEST = { 34, 2102611161 }, SHAMAN = { 34, 533606630 }, MAGE = { 45, 313371478 },
+  WARLOCK = { 51, 1271338063 },
+}
+
+test("labels: the rows of seven classes are pinned", function()
   local n = 0
   for _, class in ipairs(ns.Content.classes) do
     if class ~= "DRUID" and class ~= "WARRIOR" then
-      local h, count, text = rowsDigest(class)
-      check(pinned[class], class .. " is pinned")
-      eq(count, pinned[class][1], class .. ": its abilities")
-      eq(h, pinned[class][2], class .. ": the digest of its rows " .. text)
+      check(PINNED_ROWS[class], class .. " is pinned")
       n = n + 1
     end
   end
   eq(n, 7, "the seven classes")
 end)
+
+for _, class in ipairs(ns.Content.classes) do
+  local pinned = PINNED_ROWS[class]
+  if pinned then
+    test(class .. ": its rows read as pinned, by ability, key and icon", function()
+      local h, count, text = rowsDigest(class)
+      eq(count, pinned[1], class .. ": its abilities")
+      eq(h, pinned[2], class .. ": the digest of its rows " .. text)
+    end, class)
+  end
+end
 
 -- A run header that owns tree node id of class, the nodes it is bought
 -- after and the keystone level that pays for them.

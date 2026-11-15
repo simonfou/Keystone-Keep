@@ -1006,7 +1006,7 @@ end)
 -- with family1; its log, replayed from the header as a verifier replays
 -- it, reaches the same state.
 for _, class in ipairs(ns.Content.classes) do
-  test("draft uses: a whole " .. class .. " session spends every use by its buttons, and its log replays from the header", function()
+  test(class .. ": draft uses: a whole session spends every use by its buttons, and its log replays from the header", function()
     local t0 = os.clock()
     local c, ans, w = usesRun(3, 3, class:lower())
     local p = ans.Panels.frames.draft

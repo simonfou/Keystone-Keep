@@ -10,13 +10,15 @@ test("strings: a card's note shows under its face, and only the class's own card
   assert(loadfile(T.root .. "/KeystoneKeep/UI/Panels.lua"))(Loader.ADDON, uns)
   eq(uns.Panels.cardNote(7), "Racial: Night Elf", "a card with a note")
   check(uns.Panels.cardNote(8) == nil, "a card without one shows nothing extra")
-  local keys = T.localeKeys()
-  local file = "Locales/enUS_Shaman.lua"
-  local copy = {}
-  for k, v in pairs(keys) do copy[k] = v end
-  local own = Sim.compile(ns.Content.shaman).cards[1].id
-  copy["CARD_" .. own .. "_NOTE"] = { text = "x", file = file }
-  copy.CARD_99999_NOTE = { text = "x", file = file }
-  eq(table.concat(T.strayLocaleKeys("SHAMAN", ns.Content.shaman, copy, file), " "), "CARD_99999_NOTE",
+  -- A locale file with the legacy set's first card, a note on it and one
+  -- on a card it lacks.
+  local file = "x.lua"
+  local legacy = ns.Content.legacy
+  local own = Sim.compile(legacy).cards[1].id
+  local keys = {}
+  for _, k in ipairs({ "CARD_" .. own, "CARD_" .. own .. "_FACE", "CARD_" .. own .. "_NOTE", "CARD_99999_NOTE" }) do
+    keys[k] = { text = "x", file = file }
+  end
+  eq(table.concat(T.strayLocaleKeys(T.LEGACY, legacy, keys, file), " "), "CARD_99999_NOTE",
     "a note on the class's own card is no stray; one on a card it lacks is")
 end)

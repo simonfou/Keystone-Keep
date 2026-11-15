@@ -13,7 +13,7 @@
 -- the tool, which tops it up and counts the health it adds as lost: the
 -- time the boss would need to kill that tower, at the net health per
 -- tick it lost, over the time to kill the boss; its median over the
--- seeds, and its ratio to the Shaman's pinned margin. A margin under 1
+-- seeds, and its ratio to the pinned reference margin. A margin under 1
 -- means the real tower falls first. With node, each family adds a line
 -- with two more margins and times, from runs that own the tree node the
 -- family's ultimate sits on, so that node's own rows (pulses, procs)

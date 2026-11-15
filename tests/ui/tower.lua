@@ -474,14 +474,18 @@ test("tower: a world without a spec or a tower shows no overlay", function()
   eq(badgeIcon(c, Board), nil, "no badge without a tower slot")
 end)
 
-test("tower: every look names a ward kind, buff, card or counter its class owns", function()
+test("tower: every class with a look is a class", function()
   local C = ns.Content
   local classes = {}
   for _, class in ipairs(C.classes) do classes[class] = true end
   for _, name in ipairs({ "towerState", "ultRing", "pips" }) do
     for class in pairs(C[name]) do check(classes[class], name .. ": " .. tostring(class) .. " is a class") end
   end
-  for _, class in ipairs(C.classes) do
+end)
+
+T.eachClass("every tower look names a ward kind, buff, card or counter it owns", function(class)
+  local C = ns.Content
+  do
     local spec = Sim.compile(C.sets[class])
     local hiddenKind = {}
     for i = 1, spec.wardN do

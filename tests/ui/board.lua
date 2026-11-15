@@ -167,7 +167,7 @@ end
 
 test("board: every kind a class can put on the board has a look, and a frame holding one of each draws", function()
   local Content = ns.Content
-  local arena = Sim.newRun({ seed = 1, keystone = 1, class = "SHAMAN" }).arenaHalf
+  local arena = Sim.newRun({ seed = 1, keystone = 1, class = T.LEGACY }).arenaHalf
   local classes = 0
   for _, class in ipairs(Content.classes) do
     local content = Content.sets[class]
@@ -180,12 +180,18 @@ test("board: every kind a class can put on the board has a look, and a frame hol
 end)
 
 test("board: a class whose enemies include tokens draws them round among its squares", function()
+  -- The legacy set's roster, all squares, and three of the roster's
+  -- tokens.
   local Content = ns.Content
-  local arena = Sim.newRun({ seed = 1, keystone = 1, class = "SHAMAN" }).arenaHalf
-  local class = Content.classes[1]
+  local arena = Sim.newRun({ seed = 1, keystone = 1, class = T.LEGACY }).arenaHalf
+  local class = T.LEGACY
   local content = Content.sets[class]
-  local enemies = {}
-  for i, e in ipairs(content.enemies) do enemies[i] = e end
+  local enemies, squares = {}, 0
+  for i, e in ipairs(content.enemies) do
+    enemies[i] = e
+    if not Content.visual[e.kind].display then squares = squares + 1 end
+  end
+  eq(squares, #content.enemies, "its roster draws squares")
   for _, kind in ipairs({ 50, 60, 65 }) do
     check(Content.visual[kind].display, kind .. ": a token")
     enemies[#enemies + 1] = { kind = kind }
@@ -562,17 +568,17 @@ test("board: area flashes are discs in the area's colour under the enemies, spar
   eq(field, 1, "the field flash shown")
 end)
 
--- A quiet Shaman run with its Capacitor Totem (a mine: trip radius 40, 41
+-- A quiet legacy run with its Capacitor Totem (a mine: trip radius 40, 41
 -- ticks once tripped) dropped, and a still swarmer 41 away from it.
 local function capacitorRun()
-  check(ns.Content.sets.SHAMANQUIET, "the quiet Shaman set of tests/run.lua")
-  local w = Sim.newRun({ seed = 7, keystone = 1, class = "SHAMANQUIET" })
+  check(ns.Content.sets.LEGACYQUIET, "the quiet legacy set of tests/run.lua")
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "LEGACYQUIET" })
   T.own(w, 421)
   T.own(w, 192058)
   local s = w.elem.slot[D.AIR]
   check(s > 0 and w.ent.wait[s] == 1, "the Capacitor waits")
   local swarmer = 0
-  local kind = T.ordinaryEnemy(ns.Content.sets.SHAMANQUIET)
+  local kind = T.ordinaryEnemy(ns.Content.sets.LEGACYQUIET)
   for i = 1, w.spec.enemyN do
     if w.spec.enemies[i].kind == kind then swarmer = i end
   end

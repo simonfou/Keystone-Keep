@@ -15,6 +15,47 @@ local D = Sim.Defs
 T.Loader, T.Lint, T.ns, T.Sim, T.D = Loader, Lint, ns, Sim, D
 T.RUN_LIMIT = 20000
 
+-- The legacy set (tests/legacy.lua): a class set on the legacy roster,
+-- held fixed, that the tests of the engine, the UI, the tools and this
+-- library play wherever they need a whole class set, so that none of
+-- them follows a class file. It is loaded into ns like a content file,
+-- after the addon's content, and is not shipped.
+T.LEGACY = "LEGACY"
+
+-- Loads tests/legacy.lua into ns (a loaded addon's), under the
+-- simulation's sandbox: Content.legacy, Content.sets.LEGACY,
+-- Content.legacyKinds, and the looks it adds where none is set.
+function T.loadLegacy(into)
+  local chunk = assert(loadfile(root .. "/tests/legacy.lua"))
+  setfenv(chunk, Loader.makeEnv())
+  chunk(Loader.ADDON, into)
+end
+T.loadLegacy(ns)
+
+-- The legacy set's options for the measures and the class-test helpers
+-- (tests/generic.lua lists the keys).
+T.LEGACY_OPTIONS = {
+  quiet = {
+    -- Call of the Elements' drop puts every totem down fresh; a drop
+    -- shows no event of its own.
+    [3] = "the drop shows as new totems only",
+  },
+  -- The Chain Lightning ultimate's tree nodes act on the enemies it hits,
+  -- so they need enemies that live through it.
+  step = function(w)
+    if w.tick == 400 then
+      local ent = w.ent
+      for i = 1, ent.orderN do
+        local s = ent.order[i]
+        if ent.alive[s] and ent.team[s] == Sim.World.TEAM_ENEMY then ent.hp[s], ent.maxHp[s] = 1000000, 1000000 end
+      end
+    end
+  end,
+  -- Lightning Shield answers hits on the tower: retaliation.
+  support = { 324 },
+  families = { "elemental", "enhancement", "restoration" },
+}
+
 ---------------------------------------------------------------------------
 -- Checks
 
@@ -223,11 +264,11 @@ function T.ordinaryEnemy(content)
   error("the roster holds no ordinary enemy")
 end
 
--- Eight short waves that bring every enemy role of the shared roster to
+-- Eight short waves that bring every enemy role of the legacy roster to
 -- the tower early, apart from the real waves, so that card tests do not
 -- move with the balance of the real ones. T.withToughWaves puts them on
 -- a content with the roster they name.
-local K = ns.Content.shared.kinds
+local K = ns.Content.legacyKinds
 T.TOUGH_WAVES = {
   { at = 0, groups = { { enemy = K.SWARMER, count = 10, every = 10, delay = 0 } } },
   { at = 300, groups = {
@@ -266,32 +307,13 @@ T.TOUGH_WAVES = {
   } },
 }
 
--- Puts waves (T.TOUGH_WAVES by default; any waves of the shared roster)
--- on content c with a copy of the shared roster in place of c's own, so
--- that they run whatever roster c holds. Returns c.
+-- Puts waves (T.TOUGH_WAVES by default; any waves of the legacy roster)
+-- on content c with a copy of the legacy roster (the legacy set's) in
+-- place of c's own, so that they run whatever roster c holds. Returns c.
 function T.withToughWaves(c, waves)
-  c.enemies = T.deepCopy(ns.Content.shared.enemies)
+  c.enemies = T.deepCopy(ns.Content.legacy.enemies)
   c.waves = T.deepCopy(waves or T.TOUGH_WAVES)
   return c
-end
-
--- A copy of class's set on the shared roster: the set copied, with
--- Content.shared.enemies and Content.shared.waves themselves as its
--- enemies and waves, for a test that needs a set on the shared roster
--- whichever roster the class plays.
-function T.onSharedRoster(class)
-  local c = T.deepCopy(ns.Content.sets[class])
-  c.enemies, c.waves = ns.Content.shared.enemies, ns.Content.shared.waves
-  return c
-end
-
--- The key of T.onSharedRoster(class) in Content.sets, <class>_SHARED,
--- registered on the first call. Call it while the test files load, never
--- inside a test: a set added during a test changes the module state.
-function T.sharedSet(class)
-  local key = class .. "_SHARED"
-  if not ns.Content.sets[key] then ns.Content.sets[key] = T.onSharedRoster(class) end
-  return key
 end
 
 -- "WARRIOR" -> "Warrior", the class's file name.
@@ -483,6 +505,83 @@ function T.realSets()
   return out
 end
 
+---------------------------------------------------------------------------
+-- The draft
+
+-- The expected draft candidates, worked out from the rules: key "id:rank"
+-- to weight.
+function T.expectedCandidates(w)
+  local spec, picks = w.spec, w.card.picks
+  local spells, fams = 0, {}
+  -- An owned slot card counts for needs and exclusions while its ward
+  -- holds its slot.
+  local function stands(c)
+    local card = spec.cards[c]
+    return picks[c] > 0 and (card.ward == 0 or w.elem.spec[card.elem] == card.ward)
+  end
+  local function tagOwned(t)
+    if Sim.Int.hasBit(spec.tower.tags, t) then return true end
+    local u = w.cache.ultimate
+    if u > 0 and Sim.Int.hasBit(spec.abilities[u].tags, t) then return true end
+    local p = spec.tower.placeable
+    if p > 0 and Sim.Trigger.rowOf(w, p) > 0 and Sim.Int.hasBit(spec.abilities[p].tags, t) then return true end
+    for c = 1, spec.cardN do
+      if stands(c) and Sim.Int.hasBit(spec.cards[c].tags, t) then return true end
+    end
+    return false
+  end
+  -- Kit cards neither take a slot nor weigh their family.
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    if picks[c] > 0 and card.kit == 0 then
+      fams[card.family] = true
+      if card.kind == D.CARD_SPELL and card.ward == 0 then spells = spells + 1 end
+    end
+  end
+  local out = {}
+  for c = 1, spec.cardN do
+    local card = spec.cards[c]
+    local blocked = false
+    for i = 1, card.excludeN do
+      if stands(card.excludes[i]) then blocked = true end
+    end
+    local fw = (card.family > 0 and fams[card.family]) and spec.familyWeight or 1
+    -- Tree and Keep cards are never offered; a card a node opens waits for it.
+    if card.hidden == 1 or (card.gate > 0 and picks[spec.nodes[card.gate].card] == 0) then blocked = true end
+    if picks[c] < card.maxPicks and not blocked and (card.needs == 0 or tagOwned(card.needs))
+      and (card.needsCard == 0 or stands(card.needsCard))
+      and (card.kind ~= D.CARD_SPELL or card.ward > 0 or spells < spec.tower.spellSlots) then
+      out[card.id .. ":0"] = spec.rarityWeight[card.rarity] * fw
+    end
+    local rank = Sim.Draft.rank(w, c)
+    if card.kind == D.CARD_SPELL and rank > 0 and rank < card.maxRank then
+      out[card.id .. ":" .. (rank + 1)] = spec.rarityWeight[1] * fw
+    end
+  end
+  return out
+end
+
+-- The engine's candidates for a draft agree with the rules: the same
+-- cards and ranks, and every weight the deal left alone.
+function T.checkCandidates(w, what)
+  local cand = T.expectedCandidates(w)
+  local n = 0
+  for _ in pairs(cand) do n = n + 1 end
+  local d = w.draft
+  local k = d.n
+  Sim.Draft.open(w, 1)
+  for i = 1, Sim.World.OFFER_MAX do d.card[i], d.rank[i] = 0, 0 end
+  d.open, d.n, d.offerN = 0, k, 0
+  Sim.drainEvents(w, function() end)
+  local got = w.cache.cand
+  T.eq(got.n, n, what .. ": candidates")
+  for i = 1, got.n do
+    local key = w.spec.cards[got.card[i]].id .. ":" .. got.rank[i]
+    check(cand[key], what .. ": " .. key .. " is not a candidate")
+    if got.weight[i] > 0 then T.eq(got.weight[i], cand[key], what .. ": the weight of " .. key) end
+  end
+end
+
 -- A fresh mock game client (tests/client.lua): T.client(opts).
 T.client = assert(loadfile(root .. "/tests/client.lua"))(T).new
 
@@ -570,6 +669,15 @@ function T.test(name, fn, class, cost)
   T.tests[#T.tests + 1] = { name = name, fn = fn, class = class, cost = cost }
 end
 
+-- Registers a row of title for every class key, "<CLASS>: title", run as
+-- fn(class) under that class's filter, so that a change to one class
+-- fails only that class's row.
+function T.eachClass(title, fn, cost)
+  for _, class in ipairs(ns.Content.classes) do
+    T.test(class .. ": " .. title, function() return fn(class) end, class, cost)
+  end
+end
+
 -- The Lua files of tests/<dir>, sorted by name, so the load order never
 -- depends on the directory listing.
 function T.testFiles(dir)
@@ -634,10 +742,11 @@ end
 function T.loadClassTests()
   local byName = {}
   for _, name in ipairs(T.testFiles("classes")) do byName[name] = true end
-  local generic, _, _, feelGate, optionProblems = assert(loadfile(root .. "/tests/generic.lua"))(T)
+  local generic, _, _, feelGate, optionProblems, crowdWorld = assert(loadfile(root .. "/tests/generic.lua"))(T)
   -- What a feel gate test runs, the option check and the generic
-  -- registration, for the tests of the gate and the options themselves.
-  T.feelGate, T.optionProblems, T.registerClass = feelGate, optionProblems, generic
+  -- registration, for the tests of the gate and the options themselves,
+  -- and the tick time tests' crowd world.
+  T.feelGate, T.optionProblems, T.registerClass, T.crowdWorld = feelGate, optionProblems, generic, crowdWorld
   for _, class in ipairs(ns.Content.classes) do
     local name = class:lower() .. ".lua"
     if not byName[name] then error("tests/classes/" .. name .. " is missing", 0) end
@@ -753,9 +862,21 @@ function T.run()
   if not shard or shard == "" or shard:match("^1/") then
     for _, class in ipairs(T.skippedClasses) do io.write(("skip %s: no content\n"):format(class)) end
   end
+  local sets = ns.Content.sets
   for _, t in ipairs(selected) do
     local t0 = os.clock()
+    local had = {}
+    for k in pairs(sets) do had[k] = true end
     local ok, err = T.runOne(t)
+    if not ok then
+      -- A failed test may stop before it takes off the sets it added:
+      -- they go here, so that its failure is the only one it causes.
+      local added = {}
+      for k in pairs(sets) do
+        if not had[k] then added[#added + 1] = k end
+      end
+      for _, k in ipairs(added) do sets[k] = nil end
+    end
     if ok then
       local now = T.fp(stateView(strict))
       if now ~= baseline then

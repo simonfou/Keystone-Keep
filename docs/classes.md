@@ -319,7 +319,7 @@ with its options, then its own tests:
   wrapping, so the runs together own up to places times ultimates
   cards of a group), takes each slot's cards in turn (the starting one
   included), uses its ultimate and placeable, on the eight tough waves
-  and the shared roster they name (`T.withToughWaves`, whatever roster
+  and the legacy roster they name (`T.withToughWaves`, whatever roster
   the set holds);
   every ability fires, every status, buff and counter is reached, no
   presentation event and no trigger queue entry is dropped, and the
@@ -327,7 +327,7 @@ with its options, then its own tests:
 - **determinism**, per ultimate: the same seed gives the same run, and a
   snapshot at many ticks restores to the same run;
 - **zero allocation** and the **tick time** with every card at 500
-  entities, against the Shaman's (at most 3 times), with no trigger
+  entities, against the legacy test set's (at most 3 times), with no trigger
   queue entry dropped there either (a field kill whose per-hit or death
   triggers overflow the 2048 entries fails here);
 - **the gate**: at keystone 1 (`gateLevel`), an always-Skip run loses
@@ -337,6 +337,17 @@ with its options, then its own tests:
 - **the tree**: every node's ability fires in a run that owns the tree;
 - **the feel gates**, only for the families the `feel` option marks (see
   below).
+
+The tests of the engine, the UI, the tools and the test library play no
+class: they play the fixture, test sets of their own, or the legacy set.
+`tests/legacy.lua` holds that set, registered as `LEGACY` and never
+shipped: the Shaman's kit, cards and tree with its own copies of the
+rules, the legacy roster and its 20 waves, the neutral cards, the Sayge
+buff and the Keep, sharing no table with the live content. Its card
+strings resolve through the live locale by card id; its looks are the
+live ones. A change to one class then fails only that class's tests:
+its file, and its own rows of the tests that cover every class (named
+`<CLASS>: ...`, registered with `T.eachClass` or by class).
 
 The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the
@@ -447,7 +458,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   stands, and the auto-placer on; the class's `support` cards (defence
   and retaliation) stay out. It
   prints each seed's ticks to kill and their median, and the ratio to a
-  fixed reference: the median of the Shaman's three families (1450 ticks).
+  fixed reference: the median of the legacy test set's three families
+  (1450 ticks; `tests/legacy.lua` holds the Shaman's kit, cards and tree
+  on the legacy roster, frozen).
   A family more than 1.5 times away from it, either way, is flagged.
   The run's tower has 2,000,000 health so that it never falls, which
   alone would read a plate class's extra health as nothing. So the tool
@@ -465,8 +478,8 @@ the first boss of its last wave or of each of that wave's alternatives.
   over the health the kill cost it, health costs included. A margin
   under 1 means the real tower falls first; a tower that falls from
   above the floor in one tick has none ("-"). The median over the seeds
-  is printed with its ratio to the Shaman's reference margin, the median
-  of its three families' (1.59).
+  is printed with its ratio to the reference margin, the median of the
+  legacy test set's three families' (1.59).
   The build drops the tree, so the rows an ultimate's own node carries
   (a Bladestorm pulse, a Challenging Shout counter-strike) are missing
   from these numbers. With `node`, each family adds a line with two more
@@ -483,8 +496,8 @@ the first boss of its last wave or of each of that wave's alternatives.
   wave, alternative or group field it does not read stops it, so a boss
   cannot hide there). The node margins' default is the set's one end
   boss (`Balance.endBoss`, which refuses a set with several, so that no
-  measure stands for one end boss of many; the Shaman's pinned reference
-  likewise requires its set to have one). A boss stands at the scale of
+  measure stands for one end boss of many; the pinned reference
+  likewise requires the legacy set to have one). A boss stands at the scale of
   the first of the set's waves that brings it; when every class measured
   has one boss at one scale, the header names it; otherwise each class
   names each of its end bosses and measures every family against each
