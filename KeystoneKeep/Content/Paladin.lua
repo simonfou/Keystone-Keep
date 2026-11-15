@@ -1,7 +1,8 @@
 local addonName, ns = ...
 
--- The Paladin: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
+-- The Paladin: its kit and its three families' cards, on the shared
+-- neutral cards (Content/Shared.lua) and the Scourge and murloc roster
+-- with its waves and rules (Content/Roster.lua). Distances are in
 -- arena units, times in ticks (20 per second), powers in basis points of
 -- the class unit (40, one rank-1 Holy Strike). Card ids are spell ids and
 -- icons are file ids; card names and faces live in the locale table under
@@ -31,8 +32,12 @@ local MARK_VIGIL, MARK_GLIMMER, MARK_JUDGED = 1, 2, 4
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local STRONGEST = { filter = D.F_ANY, score = D.S_HPMAX }
 local FARTHEST = { filter = D.F_ANY, score = D.S_FARTHEST }
--- An enemy that stands at range.
-local RANGED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }
+local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
+-- The nearest enemy that stands: at the ring, where every enemy of the
+-- roster ends, or stopped to cast; never one walking in, nor one held
+-- by a stun. What the Paladin acts on beyond its reach has its frame on
+-- the board: a caster mid-cast (its cast bar), an elite or a boss.
+local STANDING = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
 local JUDGED_FIRST = { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_JUDGED }
 local CASTING_FIRST = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 
@@ -82,17 +87,20 @@ local function judges(id)
 end
 
 Content.paladin = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 40,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Plate: more health and Armor than the mail towers (1000 and 40),
-    -- and less damage at range; 5% dodge, as every character has.
-    hp = 1300, armor = 60,
+    -- sized to stand in the swarm at the ring, where every body that
+    -- reaches the tower costs at least 1 health a hit and a Skip heals
+    -- nothing; 5% dodge, as every character has.
+    hp = 1900, armor = 60,
     mods = { { stat = D.M_DODGE, value = 500 } },
-    -- Judgement first: its range is the kit's reach, so no enemy may
-    -- outrange it; Holy Strike reaches 24.
-    abilities = { JUDGEMENT, HOLY_STRIKE, HOJ },
+    -- The base attack first. With no enemy in its reach the swing waits:
+    -- nothing fills it. Consecration, a spell every Paladin learns, is
+    -- the kit's ring clear.
+    abilities = { HOLY_STRIKE, JUDGEMENT, HOJ, CONSECRATION, CONSEC_FIRST },
     -- The placeable and the ultimates come from the tree.
     placeable = LIGHTS_HAMMER,
     spellSlots = 5,
@@ -100,14 +108,16 @@ Content.paladin = {
     totems = { W_RIGHT },
   },
   abilities = {
-    -- The kit: Judgement, Holy Strike, Hammer of Justice, Light's Hammer
-    -- and the ultimates' parts. Judgement deals nothing itself: each Seal
-    -- answers its cast with a judgement of its own. A casting enemy
-    -- first, then one standing at range, else the farthest.
-    { id = JUDGEMENT, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
-      sel = { CASTING_FIRST, RANGED, FARTHEST } },
+    -- The kit: Holy Strike, Judgement, Hammer of Justice, Consecration,
+    -- Light's Hammer and the ultimates' parts. Holy Strike is the base
+    -- attack. Judgement deals nothing itself: each Seal answers its cast
+    -- with a judgement of its own. A casting enemy first, else an elite
+    -- or a boss, else the nearest enemy that stands at the ring; with
+    -- none, it waits.
     { id = HOLY_STRIKE, act = D.ACT_STRIKE, cd = 16, range = 24, school = D.HOLY, tags = MELEE + SWING,
       power = 10000, sel = { NEAREST } },
+    { id = JUDGEMENT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
+      sel = { CASTING_FIRST, ELITE_FIRST, STANDING } },
     { id = HOJ, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.HOLY, tags = HOJ_T, stunTicks = 40 },
     { id = LIGHTS_HAMMER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.HOLY, tags = PLACE, ward = W_HAMMER },
     { id = HAMMER_PULSE, act = D.ACT_AREA, cd = 40, radius = 20, school = D.HOLY, tags = PLACE, power = 3000,
@@ -157,7 +167,7 @@ Content.paladin = {
 
     -- Holy. Holy Shock takes a Vigil-marked enemy first, else the
     -- farthest in reach.
-    { id = HOLY_SHOCK, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SHOCK_T,
+    { id = HOLY_SHOCK, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SHOCK_T,
       power = 25000, vsMark = MARK_VIGIL, vsBp = 15000,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_VIGIL }, FARTHEST } },
     -- One mark at a time, on the strongest enemy in range.
@@ -171,42 +181,48 @@ Content.paladin = {
     { id = GLIMMER_BURST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 100, cap = 3, school = D.HOLY,
       tags = SPELL, power = 12500, rankOf = HOLY_SHOCK, sel = { { filter = D.F_MARK, param = MARK_GLIMMER } } },
 
-    -- Protection. Consecration: a pulse every second around the tower,
-    -- and every 8 s a second one on the 4 nearest.
+    -- Consecration: a pulse every second around the tower, and every 8 s
+    -- a second one on the 4 nearest.
     { id = CONSECRATION, act = D.ACT_AREA, cd = 20, radius = 28, school = D.HOLY, tags = SPELL + CONSEC,
       power = 2500 },
     { id = CONSEC_FIRST, act = D.ACT_AREA, cd = 160, radius = 28, cap = 4, school = D.HOLY, tags = SPELL + CONSEC,
       power = 2500 },
-    -- Holy Shield: raised once an enemy stands at the ring.
-    { id = HS_CAST, act = D.ACT_BUFF, cd = 200, school = D.HOLY, buff = HS_BUFF, crowdRadius = 20, minTargets = 1,
-      sel = { { filter = D.F_MARK, param = D.MARK_MELEE } } },
+
+    -- Protection. Holy Shield: raised once an enemy stands at the ring.
+    { id = HS_CAST, act = D.ACT_BUFF, cd = 200, school = D.HOLY, buff = HS_BUFF, crowdRadius = 20, minTargets = 1 },
     { id = HS_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL + HSHIELD,
       power = 15000, sel = { NEAREST } },
     { id = RET_AURA_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 4000,
       sel = { NEAREST } },
-    { id = RIGHTEOUS_HAMMER, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.HOLY, tags = SPELL, power = 15000,
+    -- Hammer of the Righteous: a weapon strike within 16 and its splash
+    -- of 12, so every hit lands within 28.
+    { id = RIGHTEOUS_HAMMER, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.HOLY, tags = MELEE, power = 15000,
       splash = 12, splashBp = 10000, cap = 3, vsMark = MARK_JUDGED, vsBp = 3000, sel = { JUDGED_FIRST, NEAREST } },
-    -- Avenger's Shield: a casting enemy first, then a Judged one; each
-    -- target is silenced.
+    -- Avenger's Shield: a casting enemy first, else an elite or a boss,
+    -- else the nearest at the ring; each target is silenced. A throw at
+    -- the ring bounces within 14, so it stays within 28.
     { id = AVENGERS_SHIELD, act = D.ACT_CHAIN, cd = 300, range = 60, school = D.HOLY, tags = SPELL, power = 20000,
-      jumps = 3, jumpRange = 25, vsMark = MARK_JUDGED, vsBp = 3000, lockTicks = 60,
-      sel = { CASTING_FIRST, JUDGED_FIRST, NEAREST } },
+      jumps = 3, jumpRange = 14, vsMark = MARK_JUDGED, vsBp = 3000, lockTicks = 60,
+      sel = { CASTING_FIRST, ELITE_FIRST, STANDING } },
     { id = FURY_NOVA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 28, school = D.HOLY, tags = SPELL,
       power = 40000 },
     -- Righteous Fury: Judgement's target, then the 2 nearest unjudged
-    -- enemies around it, before the Seal's judgement lands. The target is
+    -- enemies around it that stand (at the ring or mid-cast, never one
+    -- walking in), before the Seal's judgement lands. The target is
     -- judged first, so the area never counts it.
     { id = RF_TARGET, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
       status = JUDGED, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
     { id = RF_MARK, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 2, origin = D.ORIGIN_TARGET,
       school = D.HOLY, tags = JUDGE, power = 0, status = JUDGED, slowBp = 5000, slowTicks = 160,
-      sel = { { filter = D.F_LACKS, param = JUDGED } } },
+      sel = { { filter = D.F_LACKS, param = JUDGED, nomark = D.MARK_WALKING } } },
 
-    -- Retribution. Hammer of Wrath: the enemy lowest in health share
-    -- under 20%, any enemy while Avenging Wrath or the Art of War is up.
+    -- Retribution. Hammer of Wrath: among the enemies that stand (at the
+    -- ring or mid-cast), the one lowest in health share under 20%; any
+    -- of them while Avenging Wrath or the Art of War is up.
     { id = HAMMER_OF_WRATH, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.HOLY, tags = SPELL + HOW,
-      power = 30000, sel = { { filter = D.F_MARK, score = D.S_HPLOW, param = D.MARK_LOW },
-        { filter = D.F_ANY, score = D.S_HPLOW, buff = AW_BUFF }, { filter = D.F_ANY, score = D.S_HPLOW, buff = ART_BUFF } } },
+      power = 30000, sel = { { filter = D.F_MARK, score = D.S_HPLOW, param = D.MARK_LOW, nomark = D.MARK_WALKING },
+        { filter = D.F_NOMARK, score = D.S_HPLOW, param = D.MARK_WALKING, nomark = D.MARK_HELD, buff = AW_BUFF },
+        { filter = D.F_NOMARK, score = D.S_HPLOW, param = D.MARK_WALKING, nomark = D.MARK_HELD, buff = ART_BUFF } } },
     { id = DIVINE_STORM, act = D.ACT_AREA, cd = 200, radius = 24, school = D.HOLY, tags = MELEE, power = 12000 },
   },
   statuses = {
@@ -240,7 +256,7 @@ Content.paladin = {
     { id = SWIFT, cap = 3 },
     { id = RECKONING, cap = 4 },
     -- What Templar's Bulwark absorbed, the tower's base health at most.
-    { id = BULWARK_STORE, cap = 1300, store = 1 },
+    { id = BULWARK_STORE, cap = 1900, store = 1 },
   },
   wards = {
     { id = W_HAMMER, kind = K_HAMMER, hpBp = 1000, life = 280, radius = 3, abilities = { HAMMER_PULSE } },
@@ -249,11 +265,13 @@ Content.paladin = {
     { id = W_RIGHT, kind = K_RIGHT, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_RIGHT, RIGHT_HIT },
       triggers = { judges(JUDGE_RIGHT), onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000),
         onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000, nil, 1) } },
-    -- Each swing also builds the Fury shield.
+    -- Six swings in ten also add 1 to the Fury shield: every body at the
+    -- ring costs at least 1 health a hit, so each point of shield is a
+    -- hit the tower does not take.
     { id = W_FURY, kind = K_FURY, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_FURY, FURY_HIT },
       triggers = { judges(JUDGE_FURY), onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000),
-        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 1500),
-        onSwing(D.EFF_SHIELD, FURY_SHIELD, 1500, nil, nil, 1) } },
+        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 6000),
+        onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 6000, 1) } },
     { id = W_COMMAND, kind = K_COMMAND, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_COMMAND, COMMAND_HIT },
       triggers = { judges(JUDGE_COMMAND), onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500),
         onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500, 1) } },
@@ -271,10 +289,11 @@ Content.paladin = {
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- The kit: Holy Strike and Seal of Righteousness are owned from the
-    -- start, for their Rank cards. The six Seals share one rank, so a
-    -- change of Seal costs none.
+    -- The kit: Holy Strike, Consecration and Seal of Righteousness are
+    -- owned from the start, for their Rank cards. The six Seals share one
+    -- rank, so a change of Seal costs none.
     { id = 679, kind = S, kit = 1, icon = 626003, abilities = { HOLY_STRIKE } },
+    { id = 26573, kind = S, kit = 1, icon = 135926, abilities = { CONSECRATION, CONSEC_FIRST } },
     { id = 21084, kind = S, kit = 1, icon = 132325, ward = W_RIGHT, maxRank = 4 },
 
     -- Holy.
@@ -308,7 +327,6 @@ Content.paladin = {
 
     -- Protection.
     { id = C_FURY, kind = S, family = PROTECTION, starter = 1, icon = 135957, ward = W_FURY, maxRank = 4 },
-    { id = 26573, kind = S, family = PROTECTION, icon = 135926, abilities = { CONSECRATION, CONSEC_FIRST } },
     -- Each block while it is up strikes the attacker.
     { id = 20925, kind = S, family = PROTECTION, rarity = UNCOMMON, icon = 135880, abilities = { HS_CAST, HS_HIT },
       triggers = { { on = D.ON_BLOCK, buff = HS_BUFF, effect = D.EFF_EXTRA, a = HS_HIT, b = 1, c = 10000 } } },
@@ -332,8 +350,6 @@ Content.paladin = {
       } },
     { id = 1224697, kind = T, family = PROTECTION, icon = 135896, maxPicks = 2, needsCard = C_FURY,
       mods = { { stat = D.M_SHIELD, tag = FURY_T, value = 5000 } } },
-    { id = 9799, kind = T, family = PROTECTION, icon = 135904,
-      triggers = { { on = D.ON_HIT_TAKEN, ranged = 1, effect = D.EFF_REFLECT, b = 1500 } } },
     -- Tree-gated: Avenger's Shield.
     { id = 31935, kind = S, family = PROTECTION, rarity = RARE, icon = 135874, node = 7,
       abilities = { AVENGERS_SHIELD } },
@@ -405,8 +421,8 @@ Content.paladin = {
     { id = 16, cost = 2, icon = 135127, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}

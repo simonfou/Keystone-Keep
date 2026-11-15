@@ -633,7 +633,7 @@ end
 local NAMED_APART = {
   WARRIOR = 4,
 
-  PALADIN = 1,
+  PALADIN = 2,
 
   HUNTER = 1,
 
@@ -712,7 +712,7 @@ end
 local PINNED_ROWS = {
   WARRIOR = false,
 
-  PALADIN = { 38, 1371378489 },
+  PALADIN = { 38, 1889251940 },
 
   HUNTER = { 52, 1940105347 },
 

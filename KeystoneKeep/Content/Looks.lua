@@ -160,6 +160,7 @@ Content.towerAbility = {
     [1033] = 136105, -- Thunder Clap, on the Revenge card
   },
   PALADIN = {
+    [2001] = 135959, -- Judgement
     [2003] = 135963, -- Hammer of Justice
   },
   HUNTER = {
