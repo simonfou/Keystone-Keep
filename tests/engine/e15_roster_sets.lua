@@ -17,14 +17,30 @@ local function onRoster(class)
 end
 
 -- Per class on the roster and seed index i (seed 1000 + 7919 i), the
--- wave an always-Skip run at keystone 1 ends on. A class on the roster
--- has an entry and a class off it has none. One entry a class with a
--- blank line between, so that entries added for two classes merge apart.
+-- wave an always-Skip run at keystone 1 ends on; false for a class off
+-- the roster, which has no Skip ends. Every class has an entry, in
+-- Content.classes order, one a class with a blank line between, so that
+-- a class that moves onto the roster changes its own line only and two
+-- such changes merge apart.
 local SKIP_SEEDS = 3
 local SKIP_ENDS = {
-  DRUID = "15 14 13",
-
   WARRIOR = "14 14 15",
+
+  PALADIN = false,
+
+  HUNTER = false,
+
+  ROGUE = false,
+
+  PRIEST = false,
+
+  SHAMAN = false,
+
+  MAGE = false,
+
+  WARLOCK = false,
+
+  DRUID = "15 14 13",
 }
 
 test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()
@@ -58,15 +74,16 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal; it
   end
   check(on >= 1, "a set on the roster")
   if ns.Content.shared.waves then check(off >= 1, "a set off the roster while the shared waves exist") end
-  for class in pairs(SKIP_ENDS) do check(listed[class], class .. " has Skip ends but is not a class") end
+  for class in pairs(SKIP_ENDS) do check(listed[class], class .. " has an entry in SKIP_ENDS but is not a class") end
 end)
 
 T.eachClass("roster sets: an always-Skip run ends by wave 16, on the wave it ended on", function(class)
+  check(SKIP_ENDS[class] ~= nil, class .. " has an entry in SKIP_ENDS")
   if not onRoster(class) then
-    eq(SKIP_ENDS[class], nil, class .. " is off the roster: no Skip ends")
+    eq(SKIP_ENDS[class], false, class .. " is off the roster: no Skip ends")
     return
   end
-  check(SKIP_ENDS[class], class .. " is on the roster: its Skip ends are pinned")
+  eq(type(SKIP_ENDS[class]), "string", class .. " is on the roster: its Skip ends are pinned")
   local ends = {}
   for i = 1, SKIP_SEEDS do
     local seed = 1000 + 7919 * i
