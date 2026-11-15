@@ -860,7 +860,7 @@ test("draft uses: greyed when used up, when the draft is short for a Refresh, an
   c.click(p.banish)
   eq(w.inputLog.n, n, "a click does nothing")
   eq(looks(p), "grey grey", "nor arms")
-  eq(p.skip:GetText(), L.SKIP_FMT:format(w.spec.skipHealBp / 100), "Skip still skips")
+  eq(p.skip:GetText(), ans.Panels.skipLabel(w.spec.skipHealBp), "Skip still skips")
   for _, b in ipairs({ p.refresh, p.banish }) do
     c.hover(b)
     eq(lastLine(tip).text .. "|" .. lastLine(tip).color, L.USES_NONE .. "|" .. RED, "none left, in the tooltip")
@@ -990,12 +990,20 @@ end, nil, 1)
 -- whose Skip heals nothing, as on the roster's rules.
 
 -- A run of class (a class key or the legacy set) with the window at its
--- default or its smallest size, played to its first wave draft.
-local function skipDraft(class, size)
+-- default or its smallest size, played to its first wave draft; healBp,
+-- when given, replaces the heal of the set's Skip.
+local function skipDraft(class, size, healBp)
   local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
     or nil
   local c = T.client({ saved = saved })
   local ans = c.start()
+  if healBp then
+    local set = ans.Content.sets[class]
+    local rules = {}
+    for k, v in pairs(set.rules) do rules[k] = v end
+    rules.skipHealBp = healBp
+    set.rules = rules
+  end
   if class == T.LEGACY then
     T.loadLegacy(ans)
     local classes = ans.Content.classes
@@ -1044,12 +1052,47 @@ test("draft: on the roster, whose Skip heals nothing, the Skip button reads plai
   eq(n, 4, "two classes at two sizes")
 end, nil, 1)
 
+test("draft: the Skip label is plain Skip with no heal, else the heal in whole percent rounded half up, 1% at least", function()
+  local ans = T.client().start()
+  local got = {}
+  for _, bp in ipairs({ 0, 1, 49, 50, 100, 149, 150, 300, 10000 }) do
+    got[#got + 1] = bp .. "=" .. ans.Panels.skipLabel(bp)
+  end
+  eq(table.concat(got, "; "), "0=Skip; 1=Skip: heal 1%; 49=Skip: heal 1%; 50=Skip: heal 1%; 100=Skip: heal 1%; "
+    .. "149=Skip: heal 1%; 150=Skip: heal 2%; 300=Skip: heal 3%; 10000=Skip: heal 100%", "the labels")
+end)
+
+test("draft: a set whose Skip heals 1%, or less than 1%, reads 1% on the button, and fits", function()
+  for _, bp in ipairs({ 100, 1 }) do
+    local c, ans, w, p = skipDraft("MAGE", "default", bp)
+    eq(w.spec.skipHealBp, bp, "a Skip heals " .. bp .. " bp")
+    skipReads(c, p, "Skip: heal 1%", bp .. " bp heal")
+  end
+end, nil, 1)
+
+test("draft: on the roster, Banish turns Skip into Cancel and a second click turns it back", function()
+  for _, class in ipairs({ "druid", "warrior" }) do
+    local c, ans, w = usesRun(3, 2, class)
+    check(ans.Content.sets[ans.Main.class()].rules == ans.Content.roster.rules, class .. " plays the roster's rules")
+    local p = toWaveDraft(c, ans, w)
+    eq(w.spec.skipHealBp, 0, class .. ": a Skip heals nothing")
+    eq(p.skip:GetText(), ans.L.SKIP, class .. ": plain Skip")
+    settle(c)
+    c.click(p.banish)
+    eq(look(p.banish), "armed", class .. ": Banish armed")
+    eq(p.skip:GetText(), ans.L.CANCEL, class .. ": Skip reads Cancel")
+    c.click(p.banish)
+    eq(look(p.banish), "use", class .. ": disarmed")
+    eq(p.skip:GetText(), ans.L.SKIP, class .. ": plain Skip back")
+  end
+end, nil, 1)
+
 test("draft: on the legacy set the Skip button reads its 3% heal and fits, default and smallest", function()
   for _, size in ipairs({ "default", "smallest" }) do
     local c, ans, w, p = skipDraft(T.LEGACY, size)
     eq(w.spec.skipHealBp, 300, "a Skip heals 3%")
     skipReads(c, p, "Skip: heal 3%", "legacy " .. size)
-    eq(ans.L.SKIP_FMT:format(w.spec.skipHealBp / 100), "Skip: heal 3%", "the heal's format")
+    eq(ans.Panels.skipLabel(w.spec.skipHealBp), "Skip: heal 3%", "the heal's label")
   end
 end, nil, 1)
 

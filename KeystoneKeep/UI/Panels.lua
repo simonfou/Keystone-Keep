@@ -931,6 +931,18 @@ local function draftOwner(p, b)
 	return false
 end
 
+-- The Skip button's label for a Skip that restores bp basis points of
+-- the tower's health: plain Skip with no heal, else the heal in whole
+-- percent, rounded half up and at least 1%, so that a small heal never
+-- reads 0%.
+function Panels.skipLabel(bp)
+	local L = ns.L
+	if bp <= 0 then
+		return L.SKIP
+	end
+	return string.format(L.SKIP_FMT, math.max(1, math.floor((bp + 50) / 100)))
+end
+
 function refreshDraft(p)
 	local L = ns.L
 	local world = ns.Driver.getWorld()
@@ -1001,14 +1013,7 @@ function refreshDraft(p)
 		p.skip:SetPoint("TOP", p.sub, "BOTTOM", 0, -24)
 	end
 	if ns.Sim.Draft.canPick(world, 0) then
-		if armed then
-			p.skip:SetText(L.CANCEL)
-		elseif spec.skipHealBp > 0 then
-			p.skip:SetText(string.format(L.SKIP_FMT, spec.skipHealBp / 100))
-		else
-			-- A set whose Skip heals nothing reads no heal.
-			p.skip:SetText(L.SKIP)
-		end
+		p.skip:SetText(armed and L.CANCEL or Panels.skipLabel(spec.skipHealBp))
 		p.skip:SetEnabled(not waiting)
 		p.skip:Show()
 	else
