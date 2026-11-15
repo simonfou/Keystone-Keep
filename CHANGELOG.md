@@ -425,5 +425,5 @@ inside the addon.
   and Ferocious Bite takes the points once every enemy in reach bleeds
   from it. Wrath's card has no note.
 - The counters' pips and bars stand inside the tower's square, stacked
-  up from its bottom edge, and the badge takes its top right quarter:
+  up from its bottom edge, and the badge takes its top left quarter:
   no enemy token draws there.

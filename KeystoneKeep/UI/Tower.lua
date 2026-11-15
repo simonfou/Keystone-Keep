@@ -22,9 +22,10 @@ local addonName, ns = ...
 -- whose value changes costs one SetWidth.
 --
 -- The rows stand inside the tower's square, stacked up from its bottom
--- edge, and the badge takes its top right quarter: the board keeps every
--- enemy token out of the tower's disc, so none draws where they are. The
--- rows draw over the badge's sublevel and an enemy's health bar.
+-- edge, and the badge takes its top left quarter, beside the pole of a
+-- standard whose cloth hangs on the right: the board keeps every enemy
+-- token out of the tower's disc, so none draws where they are. The rows
+-- draw over the badge's sublevel and an enemy's health bar.
 
 local Tower = {}
 ns.Tower = Tower
@@ -408,8 +409,8 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 	if relayout then
 		if anchoredTo ~= towerTex then
 			badge:ClearAllPoints()
-			badge:SetPoint("TOPLEFT", towerTex, "TOP", 0, 0)
-			badge:SetPoint("BOTTOMRIGHT", towerTex, "RIGHT", 0, 0)
+			badge:SetPoint("BOTTOMRIGHT", towerTex, "CENTER", 0, 0)
+			badge:SetPoint("TOPLEFT", towerTex, "TOPLEFT", 0, 0)
 		end
 		placeRing(towerTex, towerPx)
 		anchoredTo, anchoredPx = towerTex, towerPx

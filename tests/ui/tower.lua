@@ -23,8 +23,8 @@ local function towerOn(content)
   return Board, c, bns.Tower
 end
 
--- The overlay's textures under the board: the badge (anchored by its top
--- left corner to the middle of the tower's top edge), the ring (the round
+-- The overlay's textures under the board: the badge (anchored by its
+-- bottom right corner to the tower's centre), the ring (the round
 -- mask on two anchors), the bars (a back anchored by its bottom, its fill
 -- anchored to the back's left edge) and the pips (the other textures
 -- anchored by their bottom), shown or not.
@@ -41,7 +41,7 @@ local function parts(c, Board)
   for _, r in ipairs(c.regions) do
     if r.kind == "Texture" and c.under(r, Board.frame) then
       local p = r.points
-      if #p == 2 and p[1].point == "TOPLEFT" and p[1].relPoint == "TOP" then
+      if #p == 2 and p[1].point == "BOTTOMRIGHT" and p[1].relPoint == "CENTER" then
         out.badge = r
       elseif #p == 2 and r.file == RING_FILE then
         out.ring = r
@@ -140,7 +140,7 @@ test("tower: the Warrior's stance, its family starter's, shows on the badge", fu
   local tl, tb, tw, th = c.rect(tower)
   eq(bw, tw / 2, "half the tower's width")
   eq(bh, th / 2, "half the tower's height")
-  eq(bl + bw, tl + tw, "on the tower's right edge")
+  eq(bl, tl, "on the tower's left edge")
   eq(bb + bh, tb + th, "on the tower's top edge")
   eq(table.concat(badge.texCoord, ","), "0.08,0.92,0.08,0.92", "the icon's border trimmed")
   c.resetCalls()

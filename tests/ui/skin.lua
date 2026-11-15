@@ -986,7 +986,7 @@ test("skin: enemies in contact draw under the model, the tower's overlay over it
   for _, r in ipairs(c.regions) do
     local p = r.points[1]
     if r.kind == "Texture" and r.kkId == 9999 then ring = r end
-    if r.kind == "Texture" and p and p.relPoint == "TOP" and p.point == "TOPLEFT" and r:IsVisible()
+    if r.kind == "Texture" and p and p.relPoint == "CENTER" and p.point == "BOTTOMRIGHT" and r:IsVisible()
       and r.layer == "OVERLAY" then badge = r end
   end
   for _, r in ipairs(c.regions) do
