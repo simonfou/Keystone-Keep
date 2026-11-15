@@ -30,7 +30,8 @@
 -- print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]
---   class: a class key or all (default all); pickers: comma list (default
+--   class: a class key, legacy (the tests' legacy set) or all (default
+--   all, the classes only); pickers: comma list (default
 --   greedy,family1,family2,family3; a class's family names work too);
 --   levels: comma list (default 1); seeds: runs per cell (default 20);
 --   verify: the word verify for the hash check; melee or ranged: the
@@ -57,7 +58,11 @@ if arg[5] and not verify and not asRole then
   io.write("the fifth argument is verify, melee, ranged or nothing\n")
   os.exit(1)
 end
+-- The tests' legacy set (tests/legacy.lua) answers to its own key, with
+-- its options, so that a test can read the report on a set no class file
+-- moves; all plays the classes only.
 local classes = {}
+if which == T.LEGACY then classes[1] = T.LEGACY end
 for _, class in ipairs(Content.classes) do
   if Content.sets[class] and (which == "ALL" or which == class) then classes[#classes + 1] = class end
 end
@@ -105,7 +110,7 @@ end
 -- Each cell's report is Feel.report (tests/feel.lua).
 local bad = 0
 for _, class in ipairs(classes) do
-  local file = T.classFile(class)
+  local file = class == T.LEGACY and { options = T.LEGACY_OPTIONS } or T.classFile(class)
   if not file then error("tests/classes/" .. class:lower() .. ".lua is missing: it names the families", 0) end
   local options = file.options or {}
   local names = options.families

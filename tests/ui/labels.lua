@@ -703,9 +703,10 @@ local function rowsDigest(class)
 end
 
 -- Each class's ability count and digest of its rows (rowsDigest), or
--- false for a class whose rows are not pinned (the Druid and the
--- Warrior). A deliberate change to one of the pinned classes' rows
--- updates its pin. One entry a class with a blank line between, so that
+-- false: that class's label rows are deliberately not pinned, and no row
+-- test reads them. Every class has an entry, so a class is never left
+-- out by omission. A deliberate change to a pinned class's rows updates
+-- its pin. One entry a class with a blank line between, so that
 -- changes to two classes' entries never touch neighbouring lines and
 -- merge apart.
 local PINNED_ROWS = {

@@ -6233,30 +6233,33 @@ test("feel: a feel gate test exists for each family a class's feel option marks,
     "register refuses it first: " .. tostring(err))
 end)
 
+-- What tools/feel.lua prints for args, its errors included.
+local function feelTool(args)
+  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/feel.lua " .. args .. " 2>&1")
+  local out = p:read("*a")
+  p:close()
+  return out
+end
+
+-- The report's lines are read on the legacy set, which no class file
+-- moves: its options mark no family, and its roster has no fuse enemy.
 test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line only for a gate, and verifies runs", function()
-  local Feel, Balance = T.Feel, T.Balance
-  local function tool(args)
-    local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/feel.lua " .. args .. " 2>&1")
-    local out = p:read("*a")
-    p:close()
-    return out
-  end
+  local Feel = T.Feel
+  local tool = feelTool
+  local class, options = T.LEGACY, T.LEGACY_OPTIONS
   -- The first family that no option marks.
-  local class, f
-  for _, c in ipairs(ns.Content.classes) do
-    if ns.Content.sets[c] and not f then
-      local marked = {}
-      for _, g in ipairs(Feel.gates(T.classOptions[c])) do marked[g.family] = true end
-      for k = 3, 1, -1 do
-        if not marked[k] then class, f = c, k end
-      end
-    end
+  local f
+  local marked = {}
+  for _, g in ipairs(Feel.gates(options)) do marked[g.family] = true end
+  for k = 3, 1, -1 do
+    if not marked[k] then f = k end
   end
-  check(class ~= nil, "a family no option marks")
+  check(f ~= nil, "a family no option marks")
   local picker = "family" .. f
   local args = ("%s %s 1 1"):format(class:lower(), picker)
-  local names = T.classOptions[class].families
+  local names = options.families
   local s = Feel.stats(Feel.measure(Sim, class, picker, 1, { Feel.seed(1) }, { names = names }))
+  eq(s.fuseDeaths, 0, "no fuse death on the legacy set")
   local out = tool(args)
   check(out:find(("%s %s (%s), keystone 1, 1 seeds: wins %.0f%%, mean wave %.1f"):format(class, picker,
     names[f], s.winRate, s.meanWave), 1, true), "the cell's line: " .. out)
@@ -6281,19 +6284,37 @@ test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line on
     local line = ("  feel gate (%s): %s\n"):format(role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
     check(tool(args .. " " .. role):find(line, 1, true), role .. "'s verdict line " .. line)
   end
-  -- A family an option marks prints its gate's verdict unasked.
-  for _, c in ipairs(ns.Content.classes) do
-    for _, g in ipairs(ns.Content.sets[c] and Feel.gates(T.classOptions[c]) or {}) do
-      local o = tool(("%s family%d %d 1"):format(c:lower(), g.family, T.classOptions[c].gateLevel or 1))
-      check(o:find("  feel gate (" .. g.role .. "): ", 1, true), c .. " family " .. g.family .. ": its gate line")
-    end
-  end
   local v = tool(args .. " verify")
   check(v:find(("verify %s %s L1 seed %d: same\nverify: every measured run matches its plain run\n"):format(class,
     picker, Feel.seed(1)), 1, true), "verify: " .. v)
   check(tool(args .. " check"):find("the fifth argument is verify, melee, ranged or nothing", 1, true),
     "a wrong fifth argument")
 end, nil, 2)
+
+-- A family the class's feel option marks prints its gate's verdict
+-- unasked, as Feel.judge reads it, and a fuse line exactly when a fuse
+-- enemy died with its own attack.
+T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unasked, and a fuse line only for a fuse death",
+  function(class)
+  local Feel = T.Feel
+  local options = T.classOptions[class]
+  local gates = ns.Content.sets[class] and Feel.gates(options) or {}
+  for _, g in ipairs(gates) do
+    local level, picker = options.gateLevel or 1, "family" .. g.family
+    local o = feelTool(("%s %s %d 1"):format(class:lower(), picker, level))
+    local what = class .. " family " .. g.family
+    check(o:find("  feel gate (" .. g.role .. "): ", 1, true), what .. ": its gate line")
+    local s = Feel.stats(Feel.measure(Sim, class, picker, level, { Feel.seed(1) }, { names = options.families }))
+    local missed = Feel.judge(s, g)
+    local line = ("  feel gate (%s): %s\n"):format(g.role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
+    check(o:find(line, 1, true), what .. ": its verdict " .. line .. o)
+    eq(o:find("  fuse deaths ", 1, true) ~= nil, s.fuseDeaths > 0, what .. ": a fuse line exactly for a fuse death")
+    if s.fuseDeaths > 0 then
+      check(o:find(("  fuse deaths (died with their own attack, in no share above): %.1f/run\n"):format(s.fuseDeaths),
+        1, true), what .. ": its fuse deaths")
+    end
+  end
+end, 2)
 
 ---------------------------------------------------------------------------
 -- Trees, the Keep and progress

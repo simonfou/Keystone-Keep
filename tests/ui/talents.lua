@@ -131,8 +131,7 @@ end
 
 -- Every layout check of the Talents screen at the size it shows now: each
 -- widget inside its side of the divider, the tree's and The Keep's above
--- the strip, and no two widgets overlapping. Returns the number of icons
--- checked.
+-- the strip, and no two widgets overlapping.
 local function checkLayout(c, ns, what)
   local p = ns.Panels.frames.talents
   local spec = ns.Main.spec()
@@ -155,11 +154,9 @@ local function checkLayout(c, ns, what)
   add("the class name", p.className, pl, dl, strip)
   add("the talent points line", p.treePoints, pl, dl, strip)
   for b = 1, 3 do add("head " .. b, p.heads[b], pl, dl, strip) end
-  local icons = 0
   for i = 1, spec.nodeN do
     check(p.nodes[i]:IsShown(), what .. ": node " .. i .. " shown")
     add("node " .. i, p.nodes[i], pl, dl, strip)
-    icons = icons + 1
   end
   add("The Keep's head", p.keepTitle, dr, pr, strip)
   add("the Keep points line", p.keepFree, dr, pr, strip)
@@ -167,7 +164,6 @@ local function checkLayout(c, ns, what)
   for i = 1, spec.keepN do
     check(p.keepIcons[i]:IsShown(), what .. ": Keep icon " .. i .. " shown")
     add("Keep icon " .. i, p.keepIcons[i], dr, pr, strip)
-    icons = icons + 1
   end
   add("Respec tree", p.respecTree, pl, pr, pb)
   add("Back", p.back, pl, pr, pb)
@@ -183,7 +179,17 @@ local function checkLayout(c, ns, what)
   oneLineInside(c, p.treePoints, pl, dl, what .. ": the talent points line")
   oneLineInside(c, p.keepFree, dr, pr, what .. ": the Keep points line")
   oneLineInside(c, p.keepHint, dr, pr, what .. ": the Keep hint")
-  return icons
+end
+
+-- The icon buttons (tree nodes and Keep icons, which carry kkNode) that
+-- show on the Talents screen p, read from every frame the client holds
+-- rather than from the panel's own lists.
+local function shownIcons(c, p)
+  local n = 0
+  for _, f in ipairs(c.frames) do
+    if f.kind == "Button" and f.kkNode and c.under(f, p) and f:IsVisible() then n = n + 1 end
+  end
+  return n
 end
 
 -- Region r of panel p in units from the panel's top centre, as
@@ -265,12 +271,14 @@ T.eachClass("the Talents screen shows its tree left of the divider and The Keep 
     else
       eq(p:GetScale(), 0.7, class .. ": the smallest window's scale")
     end
-    eq(checkLayout(c, ns, class .. " " .. size), icons, class .. " " .. size .. ": icons checked")
+    checkLayout(c, ns, class .. " " .. size)
+    eq(shownIcons(c, p), icons, class .. " " .. size .. ": the icons shown, one a node and a Keep node")
     sizes = sizes + 1
     if size == "default" then
       for _, wh in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
         ns.Panels.layout(wh[1], wh[2])
-        eq(checkLayout(c, ns, class .. " " .. wh[1]), icons, class .. " " .. wh[1] .. ": icons checked")
+        checkLayout(c, ns, class .. " " .. wh[1])
+        eq(shownIcons(c, p), icons, class .. " " .. wh[1] .. ": the icons shown, one a node and a Keep node")
         sizes = sizes + 1
       end
       ns.Panels.layout(p.parent:GetWidth(), p.parent:GetHeight())
