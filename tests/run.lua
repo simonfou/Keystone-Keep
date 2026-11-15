@@ -6291,6 +6291,21 @@ test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line on
     "a wrong fifth argument")
 end, nil, 2)
 
+-- all plays every class set, in the classes' order, and never the legacy
+-- set; keystone 20 keeps each run to a few waves.
+test("feel: tools/feel.lua all plays the class sets only", function()
+  local want = {}
+  for _, class in ipairs(ns.Content.classes) do
+    if ns.Content.sets[class] then want[#want + 1] = class end
+  end
+  check(#want > 0, "a class set")
+  local out = feelTool("all greedy 20 1")
+  local got = {}
+  for class in out:gmatch("(%S+) greedy, keystone 20, 1 seeds: ") do got[#got + 1] = class end
+  eq(table.concat(got, " "), table.concat(want, " "), "one cell a class set: " .. out)
+  check(not out:find(T.LEGACY, 1, true), "no legacy cell")
+end)
+
 -- A family the class's feel option marks prints its gate's verdict
 -- unasked, as Feel.judge reads it, and a fuse line exactly when a fuse
 -- enemy died with its own attack.

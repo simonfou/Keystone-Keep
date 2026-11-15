@@ -647,6 +647,34 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
   end
 end)
 
+test("talents screen: a tree of fewer nodes, shown after a full one, hides the node buttons past its own", function()
+  local c, ns = legacySession({ screenH = SCREEN_H })
+  local p = openTalents(c, ns)
+  local full = ns.Main.spec()
+  eq(full.nodeN, 16, "the legacy set's sixteen nodes")
+  eq(shownIcons(c, p), full.nodeN + full.keepN, "the full tree's icons")
+  -- The legacy set with its tree cut to its first 14 nodes, offered under
+  -- its own key, so that the screen lays out a second, smaller tree.
+  local set = deepCopy(ns.Content.sets[T.LEGACY])
+  local tree = {}
+  for _, node in ipairs(set.tree) do
+    if node.id <= 14 then tree[#tree + 1] = node end
+  end
+  set.tree = tree
+  ns.Content.sets.FX_SMALLTREE = set
+  local classes = ns.Content.classes
+  classes[#classes + 1] = "FX_SMALLTREE"
+  c.slash("/kk class fx_smalltree")
+  eq(ns.Main.class(), "FX_SMALLTREE", "the smaller tree chosen")
+  if ns.Panels.current() ~= "talents" then openTalents(c, ns) end
+  local small = ns.Main.spec()
+  eq(small.nodeN, 14, "fourteen nodes")
+  eq(shownIcons(c, p), small.nodeN + small.keepN, "the smaller tree's icons only")
+  local hidden = {}
+  for i = small.nodeN + 1, full.nodeN do hidden[#hidden + 1] = p.nodes[i]:IsShown() and "shown" or "hidden" end
+  eq(table.concat(hidden, " "), "hidden hidden", "nodes 15 and 16 hidden")
+end)
+
 test("talents screen: every shared line and button label fits its box, with two-digit numbers", function()
   local c, ns = session()
   local L = ns.L
