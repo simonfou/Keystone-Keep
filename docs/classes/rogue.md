@@ -80,17 +80,20 @@ content departs from the 1.x spells or simplifies them.
   extra hit lands within 3 of the target. The other melee strikes reach
   20, Fan of Knives 20 and Shuriken Toss 21.
 - The cards raise range and radius by 30% at most: the shared card 15366
-  gives +10% of each, up to three picks. At that most, every attack that
-  can take an enemy with no cast bar and no elite frame still lands
-  within 28: (18 + 3) x 1.3 = 27.3, 21 x 1.3 = 27.3, 20 x 1.3 = 26. The
-  class's tests hold every ability to that from the data.
+  gives +10% of each, up to three picks. At that most, every attack but
+  Venom's field that can take an enemy with no cast bar and no elite
+  frame still lands within 28: (18 + 3) x 1.3 = 27.3, 21 x 1.3 = 27.3,
+  20 x 1.3 = 26. The class's tests hold every ability to that from the
+  data.
 - Beyond 28 the tower acts only on a reason the board shows. Kick and
   Improved Kick's lockout reach a caster mid-cast within 60 (its cast
   bar shows). **Between the Eyes**, a thrown finisher, takes a caster
   mid-cast within 60 first, else an elite or a boss (its frame shows);
   with neither, the points go to Eviscerate. **Sap** takes a caster
   mid-cast within 60, else an elite, from Stealth. Distract is placed by
-  hand, and so are its decoy's pulses.
+  hand, and so are its decoy's pulses. **Venom**, Assassination's
+  ultimate, is cast by hand once a run and puts 5 doses of Deadly Poison
+  on every enemy on the field, wherever it stands.
 - A class test plays two whole runs of each family and of the greedy
   and the random picker, each owning +30% range and radius from the
   start, and holds every strike on an enemy beyond 28 to a caster
@@ -219,9 +222,10 @@ main hand, the cleave, the opener.
 ## Balance
 
 No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on 60
-seeds (i = 5001-5060) and on the 240 seeds i = 5001-5240, a window the
-tuning never read (it was tuned on i = 1-200), since one window of 60
-seeds varies by about 6 points either way; `tools/feel.lua` on 20
+seeds (i = 5001-5060) and on the 240 seeds i = 5001-5240, a window no
+tuning choice reads (the choices read i = 1-200, 3001-3120 and
+4001-4240), since one window of 60 seeds varies by about 6 points
+either way; `tools/feel.lua` on 20
 (i = 1-20) and `tools/bossalone.lua` (5 seeds):
 
 | Picker | Wins, i = 5001-5060 | Wins, i = 5001-5240 | Alive mean / max | Damage taken a run |
@@ -335,7 +339,7 @@ always-Skip ends at wave 16.1.
   throws it at 5 enemies within 60; here it stays inside the ring
   (21 x 1.3 = 27.3 at the most radius). Its points often overflow the
   cap of 5: over 20 Subtlety runs (i = 1-20), 46% of the points it gives
-  and 29% of all the points the builders give land on a full cap.
+  and 29% of all the combo points land on a full cap.
 - **Blade Flurry** carries each melee strike to one more enemy within 3
   of its target. Fan of Knives, an area already, keeps its 16 targets.
 - **Riposte** gives 5% dodge, Deflection 5%: a Combat build dodges 15%.

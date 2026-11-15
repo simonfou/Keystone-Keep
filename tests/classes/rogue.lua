@@ -64,11 +64,23 @@ ns.Content.sets.ROGUE_SURE = set(100000, { { stat = D.M_CRIT, value = 10000 } })
 -- The base crit chance and no wave.
 ns.Content.sets.ROGUE_BASE = set(100000, nil)
 -- The Rogue as it plays, with the most range and radius a run can own
--- (the shared card 15366 at its three picks) from the start.
+-- from the start: the shared card 15366's modifiers at its most picks,
+-- on the tower, and the card out of the draft, so that no pick adds range
+-- on top.
 do
   local c = T.deepCopy(ns.Content.sets.ROGUE)
-  c.tower.mods[#c.tower.mods + 1] = { stat = D.M_RANGE_BP, value = 3000 }
-  c.tower.mods[#c.tower.mods + 1] = { stat = D.M_RADIUS, value = 3000 }
+  local cards = {}
+  for _, card in ipairs(c.cards) do
+    if card.id == 15366 then
+      for _, m in ipairs(card.mods) do
+        c.tower.mods[#c.tower.mods + 1] = { stat = m.stat, value = m.value * card.maxPicks }
+      end
+    else
+      cards[#cards + 1] = card
+    end
+  end
+  assert(#cards == #c.cards - 1, "ROGUE_REACH: card 15366 in the Rogue's set")
+  c.cards = cards
   ns.Content.sets.ROGUE_REACH = c
 end
 
@@ -1397,8 +1409,10 @@ return {
       for _, a in ipairs(c.abilities) do
         local range = (a.range or 0) * (BP + most(D.M_RANGE_BP, a)) / BP
         local radius = (BP + most(D.M_RADIUS, a)) / BP
-        -- A splash lands within its radius of a target in reach.
+        -- A splash lands within its radius of a target in reach; a field
+        -- takes every enemy on the board.
         local reach = math.max(range + (a.splash or 0) * radius, (a.radius or 0) * radius)
+        if a.act == D.ACT_FIELD then reach = math.huge end
         if has(a.tags, D.TAG_MELEE) then n = n + 1 end
         if reach > 28 then beyond[#beyond + 1] = a.id end
       end
@@ -1407,10 +1421,15 @@ return {
       -- Kick and Improved Kick's lockout at a caster mid-cast; Distract
       -- and its decoy's pulses, placed by hand; the poisons' procs,
       -- passive, at the enemy a melee hit landed on; Between the Eyes and
-      -- Sap, at a caster mid-cast or an elite. No MELEE attack and no area
+      -- Sap, at a caster mid-cast or an elite; Venom's field, the
+      -- ultimate cast by hand, on every enemy. No MELEE attack and no area
       -- of the kit or the cards is among them.
-      eq(table.concat(beyond, " "), table.concat({ KICK, DISTRACT, DISTRACT_PULSE, 4007, DEADLY_APPLY, INSTANT_HIT,
-        CRIPPLE_APPLY, NUMB_APPLY, OCCULT_APPLY, BTE, KICK_LOCK, SAP }, " "), "the abilities that reach past 28")
+      eq(table.concat(beyond, " "), table.concat({ KICK, DISTRACT, DISTRACT_PULSE, 4007, VENOM_FIELD, DEADLY_APPLY,
+        INSTANT_HIT, CRIPPLE_APPLY, NUMB_APPLY, OCCULT_APPLY, BTE, KICK_LOCK, SAP }, " "),
+        "the abilities that reach past 28")
+      local venomField = find(c.abilities, VENOM_FIELD)
+      eq(venomField.act, D.ACT_FIELD, "Venom's field: every enemy")
+      check(has(venomField.tags, D.TAG_ULT), "Venom's field: an ultimate's")
       for _, id in ipairs({ DEADLY_APPLY, INSTANT_HIT, CRIPPLE_APPLY, NUMB_APPLY, OCCULT_APPLY, KICK_LOCK }) do
         eq(find(c.abilities, id).passive, 1, id .. ": passive")
       end
@@ -1444,7 +1463,16 @@ return {
         end
       end
       -- ROGUE_REACH: every run owns from the start the most range and
-      -- radius the cards can give.
+      -- radius the cards can give, and no card of its draft adds more.
+      local reachSet, sum = ns.Content.sets.ROGUE_REACH, {}
+      for _, m in ipairs(reachSet.tower.mods) do sum[m.stat] = (sum[m.stat] or 0) + m.value end
+      eq((sum[D.M_RANGE_BP] or 0) .. " " .. (sum[D.M_RADIUS] or 0), "3000 3000", "ROGUE_REACH: +30% range and radius")
+      for _, card in ipairs(reachSet.cards) do
+        for _, m in ipairs(card.mods or {}) do
+          check(m.stat ~= D.M_RANGE_BP and m.stat ~= D.M_RADIUS and m.stat ~= D.M_RANGE,
+            card.id .. ": no range or radius in ROGUE_REACH's draft")
+        end
+      end
       for _, f in ipairs({ "family1", "family2", "family3", "greedy", "random" }) do
         local attacks, far, exempt = 0, 0, 0
         local plain = {}
@@ -1708,6 +1736,9 @@ return {
         "Kick and Improved Kick's lockout reach a caster mid-cast within " .. n(kick.range),
         "**Between the Eyes**, a thrown finisher, takes a caster mid-cast within " .. n(bte.range),
         "**Sap** takes a caster mid-cast within " .. n(sap.range),
+        "every attack but Venom's field that can take an enemy with no cast bar",
+        "**Venom**, Assassination's ultimate, is cast by hand once a run and puts " .. n(field.stacks)
+          .. " doses of Deadly Poison on every enemy on the field",
         "each owning +" .. pct(most) .. "% range and radius from the start",
         -- Families.
         "Venom: " .. n(field.stacks) .. " doses of Deadly Poison on every enemy, then " .. sec(venomBuff.duration)
@@ -1827,6 +1858,7 @@ return {
           .. n(shu.radius) .. " every " .. sec(shu.cd) .. " s, a point per enemy hit",
         "(" .. n(shu.radius) .. " x " .. units(f) .. " = " .. units(shu.radius * f) .. " at the most radius).",
         "overflow the cap of " .. n(combo.cap),
+        "% of all the combo points land on a full cap",
         "**Blade Flurry** carries each melee strike to " .. word(bfBuff.mods[2].value) .. " more enemy within "
           .. n(sin.splash) .. " of its target. Fan of Knives, an area already, keeps its " .. n(fan.cap) .. " targets.",
         "**Riposte** gives " .. pct(mod(I.C_RIPOSTE)) .. "% dodge, Deflection " .. pct(mod(13713))
