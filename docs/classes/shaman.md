@@ -105,19 +105,23 @@ the numbers its balance rests on, and where the content departs from the
 
 No tree nodes, keystone 1, on the roster. Win rates from
 `tools/balance.lua`'s pickers (seed i = 1000 + 7919 i): 60 seeds
-(i = 2001 to 2060) and, for the families, the 240 seeds i = 2001 to
-2240; feel from `tools/feel.lua` (20 seeds, i = 1 to 20); boss alone from
-`tools/bossalone.lua`:
+(i = 4001 to 4060) and, for the families, the 240 seeds i = 4001 to
+4240; feel from `tools/feel.lua` (20 seeds, i = 1 to 20); boss alone from
+`tools/bossalone.lua`. The tower's numbers were tuned on i = 1 to 100;
+the seeds from 4001 on were not used to tune.
 
-| Picker | Wins, i = 2001-2060 | Wins, i = 2001-2240 | Losses by wave, i = 2001-2060 |
+| Picker | Wins, i = 4001-4060 | Wins, i = 4001-4240 | Losses by wave, i = 4001-4060 |
 | --- | --- | --- | --- |
-| greedy | 60% | | 19 (4), 20 (20) |
-| random | 80% | | 14 (1), 16 (1), 18 (3), 19 (1), 20 (6) |
-| elemental | 47% | 52% | 18 (2), 19 (9), 20 (21) |
-| enhancement | 62% | 61% | 18 (1), 19 (10), 20 (12) |
-| restoration | 57% | 57% | 15 (1), 18 (3), 19 (8), 20 (14) |
-| always Skip | 0% | | 13 (23), 14 (20), 15 (17) |
+| greedy | 73% | | 19 (2), 20 (14) |
+| random | 82% | | 16 (1), 18 (1), 19 (3), 20 (6) |
+| elemental | 62% | 58% | 18 (1), 19 (4), 20 (18) |
+| enhancement | 68% | 64% | 18 (1), 19 (3), 20 (15) |
+| restoration | 67% | 58% | 15 (2), 16 (2), 17 (2), 18 (3), 19 (3), 20 (8) |
+| always Skip | 0% | | 13 (23), 14 (10), 15 (25), 16 (2) |
 
+- The four 60-seed windows of i = 4001-4240, a family each:
+  Elemental 62%, 53%, 62%, 53%; Enhancement 68%, 63%, 62%, 62%;
+  Restoration 67%, 53%, 57%, 57%.
 - The greedy and always-Skip pickers take the first starter in card
   order, Chain Lightning.
 - What drafting is worth: a tower that skips every draft keeps a rank-I
@@ -126,25 +130,22 @@ No tree nodes, keystone 1, on the roster. Win rates from
 - The random picker wins more often than any family picker: the family
   pickers take only their family's cards, and leave totem slots empty
   that the random picker fills.
-- Keystones 5 and 9 (i = 2001-2060, no gate): the family pickers win no
-  run, the greedy picker 1 of 60 and the random picker 6 of 60 at
-  keystone 5; the runs end around waves 13 to 14 at keystone 5 and wave
-  11 at keystone 9.
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
   to kill Ramstein and Aku'mai: Elemental 1263 and 1187, Enhancement
   1455 and 1418, Restoration 2341 and 2286, which is 1.6 times the
   reference and outside its 1.5 spread: a flag, not a gate. Its margin
-  against the boss's health is 2.1 and 2.3, Elemental's 4.7 and 5.1.
+  against the boss's health is 2.2 and 2.3, Elemental's 4.8 and 5.2,
+  Enhancement's 5.3 and 5.7.
 - Feel (`tools/feel.lua`, the family pickers):
 
 | | Elemental | Enhancement | Restoration |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 67.7% | 96.8% | 72.5% |
-| Ordinary deaths within 28 | 70.0% | 98.6% | 76.2% |
-| Ticks with 3+ within 28 | 36.3% | 49.2% | 37.3% |
-| Alive per tick: mean, max | 21.1, 105 | 23.7, 107 | 21.5, 106 |
-| Damage taken a run | 2352 | 3188 | 2205 |
-| Top sources | Chain Lightning 43%, Lightning Bolt 23%, Fire Nova 19%, Lava Burst 5%, Frost Shock 4% | Weapon Swing 42%, Fire Nova 30%, Lava Lash 10%, Lightning Shield 5%, Maelstrom Weapon 4% | Magma Totem 28%, Fire Nova 23%, Lightning Bolt 23%, Searing Totem 10%, Capacitor Totem 9% |
+| Damage on ordinary enemies within 28 | 67.8% | 96.9% | 68.1% |
+| Ordinary deaths within 28 | 69.7% | 98.9% | 72.2% |
+| Ticks with 3+ within 28 | 36.6% | 51.0% | 40.2% |
+| Alive per tick: mean, max | 21.3, 105 | 24.0, 110 | 22.1, 117 |
+| Damage taken a run | 2352 | 3256 | 2353 |
+| Top sources | Chain Lightning 44%, Lightning Bolt 23%, Fire Nova 19%, Frost Shock 5%, Lava Burst 3% | Weapon Swing 45%, Fire Nova 30%, Lava Lash 12%, Lightning Shield 4%, Maelstrom Weapon 3% | Fire Nova 26%, Magma Totem 24%, Lightning Bolt 24%, Searing Totem 11%, Capacitor Totem 10% |
 
 - Elemental holds the ranged limits with a far-death limit of 20%:
   Fire Nova clears its ring and Chain Lightning's jumps run through it,
@@ -155,12 +156,24 @@ No tree nodes, keystone 1, on the roster. Win rates from
   role's mean of 25. Restoration has no feel gate: its totems fight from
   the tower and its Searing Totem reaches 50, which neither role's limits
   describe.
-- Enhancement's damage is 54% MELEE, the swing and Lava Lash most of it;
-  Fire Nova, its ring clear, deals 30%. Its kills beyond 28 (1.4%) come
-  from Earth Shock and the Maelstrom bolts.
-- On the seeds i = 2001-2060 the gates hold as well: Elemental's share
-  of kills beyond 28 is 28.2%, Enhancement's alive mean 23.8 and its
-  crowd share 49.3%.
+- Enhancement's damage is 58% MELEE, the swing and Lava Lash most of it;
+  Fire Nova, its ring clear, deals 30%. Every strike it makes beyond 28
+  at an enemy with no cast bar, elite frame or boss frame is a splash of
+  a melee hit, on an enemy within 12 of a target in reach: 1.5 a run, at
+  33 at most (i = 4001-4040, 40 runs). The Maelstrom bolts' hits beyond
+  28 all land on a caster mid-cast, an elite or a boss, and so do Earth
+  Shock's. Its kills beyond 28 are 1.1%.
+- What Earth Shock stops, in share of the casts started (i = 4001-4040,
+  40 runs a family): the 12 s cooldown is the limit for bolts, and reach
+  for the summons started beyond 60.
+
+| Casts started | Elemental | Enhancement | Restoration |
+| --- | --- | --- | --- |
+| Bolts, beyond 28 | 13.6% | 12.8% | 15.8% |
+| Bolts, within 28 | 23.9% | 22.8% | 25.3% |
+| Heals, beyond 28 / within 28 | 30.0% / 22.0% | 29.4% / 23.0% | 11.8% / 14.8% |
+| Summons, 28 to 60 / within 28 | 26.5% / 67.0% | 24.6% / 75.0% | 22.8% / 84.5% |
+| Summons started beyond 60 (stopped: none) | 216 of 495 | 220 of 519 | 199 of 495 |
 
 ## Departures from the 1.x spells
 
