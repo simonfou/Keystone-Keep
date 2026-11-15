@@ -350,8 +350,9 @@ Each one is measured (see Balance); the design's number comes first.
 No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on seeds
 no tuning looked at (tuned on i = 1-60 and others named below): for the
 families, the 240 seeds i = 7001-7240, and for every picker the first 60
-of them (i = 7001-7060), since one window of 60 seeds varies by up to 10
-points either way (Arms' four windows of 60 read 43% to 52%);
+of them (i = 7001-7060), since one window of 60 seeds strays from the
+240 by up to 6 points (Arms' four windows of 60 read 43% to 52%, against
+46% over the 240);
 `tools/feel.lua` on 20 (i = 1-20) and `tools/bossalone.lua` (5 seeds):
 
 | Picker | Wins, i = 7001-7060 | Wins, i = 7001-7240 | Alive mean / max | Damage taken a run |

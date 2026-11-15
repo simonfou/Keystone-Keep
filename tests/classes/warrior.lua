@@ -2100,6 +2100,18 @@ local tests = {
     local function word(v) return WORD[v] or tostring(v) end
     local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
     local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
+    -- "once a wave" for an ability whose cooldown outlasts a wave and that
+    -- the card's wave-start trigger makes ready again; else its cooldown.
+    local waves = ns.Content.roster.waves
+    local waveTicks = waves[2].at - waves[1].at
+    local function perWave(a, cardId)
+      for _, t in ipairs(card(cardId).triggers or {}) do
+        if t.on == D.ON_WAVE and t.effect == D.EFF_RESET and t.a == a.id and a.cd > waveTicks then
+          return "once a wave"
+        end
+      end
+      return "every " .. sec(a.cd) .. " s"
+    end
     local f = assert(io.open(T.root .. "/docs/classes/warrior.md", "r"))
     local page = f:read("*a"):gsub("%s+", " ")
     f:close()
@@ -2131,6 +2143,8 @@ local tests = {
     eq(cleave.ctr, nil, "Cleave costs no Rage")
     eq(trig(18499).b, tower.triggers[2].b, "Berserker Rage doubles the Rage from hits taken")
     eq(block.charges, 1, "Shield Block: the next hit")
+    eq(trig(C_REV, 1).on .. " " .. trig(C_REV, 2).on, D.ON_BLOCK .. " " .. D.ON_DODGE, "Revenge: a trigger for blocks, one for dodges")
+    eq(trig(C_REV, 2).icd, trig(C_REV).icd, "Revenge: one limit for both")
     eq(20000 + math.floor(flat * BP / c.unit + 0.5), ss.power, "Shield Slam: 200% and a whole flat part")
     for b = 2, 3 do
       for k = 1, 5 do eq(node((b - 1) * 5 + k).cost, node(k).cost, "branch " .. b .. " node " .. k .. "'s cost") end
@@ -2215,7 +2229,8 @@ local tests = {
         .. sec(deep.duration) .. " s), Impale (+" .. pct(mod(16493)) .. "% crit damage)",
       -- Fury.
       "Bloodthirst (" .. pct(blood.power) .. "%; each strike heals the tower " .. tenth(trig(23894).a) .. "% of its health)",
-      "Death Wish (+" .. pct(wishBuff.mods[1].value) .. "% damage for " .. sec(wishBuff.duration) .. " s,",
+      "Death Wish (+" .. pct(wishBuff.mods[1].value) .. "% damage for " .. sec(wishBuff.duration) .. " s, "
+        .. perWave(wish, 12328) .. "),",
       "Heroic Throw (" .. pct(ht.power) .. "% at range " .. n(ht.minRange) .. " to " .. n(ht.range) .. ", every "
         .. sec(ht.cd) .. " s,",
       "Cleave (each swing also strikes the nearest other enemy within " .. n(trig(20569).b) .. " of its target for "
@@ -2258,13 +2273,15 @@ local tests = {
         .. word(br.minTargets) .. " enemies are at the ring, every " .. sec(br.cd) .. " s",
       "Shield Bash: every " .. sec(bash.cd) .. " s, an interrupt at the ring (range " .. n(bash.range) .. ")",
       "a " .. pct(bashHit.power) .. "% bash at the nearest enemy in reach instead",
-      "Last Stand: once a wave, under " .. pct(ls.hpBelow) .. "% health, a " .. pct(trig(12975).a)
+      "Last Stand: " .. perWave(ls, 12975) .. ", under " .. pct(ls.hpBelow) .. "% health, a " .. pct(trig(12975).a)
         .. "% heal and a Thunder Clap",
+      "Its Thunder Clap needs an enemy within " .. n(ls.radius) .. ", so it waits for one",
       "seldom fall under " .. pct(ls.hpBelow) .. "%",
       -- Simplifications.
       "Bloodthirst heals the tower " .. tenth(trig(23894).a) .. "% of its health each time it strikes",
       "Last Stand is a " .. pct(trig(12975).a) .. "% heal with a Thunder Clap",
       "Revenge's " .. sec(trig(C_REV).icd) .. " s limit",
+      "a block and a dodge in the same " .. sec(trig(C_REV).icd) .. " s both answer",
       "on its own " .. sec(leap.cd) .. " s timer",
       "Rend goes on the nearest enemy in reach without it, on a " .. sec(rend.cd) .. " s lane cooldown",
       "Shield Slam's Armor part is a flat " .. n(flat) .. " (" .. ("%.0f"):format(flat * 100 / c.unit) .. "% of the unit)",

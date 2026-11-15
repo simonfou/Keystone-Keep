@@ -2266,6 +2266,7 @@ return {
       eq(is.cap .. " " .. is.splash .. " " .. is.cd, mf.cap .. " " .. mf.splash .. " " .. mf.cd,
         "Insect Swarm takes Moonfire's targets and cooldown")
       eq(bear.duration, lock.duration, "each form holds as long at least")
+      eq(card(I.C_CAT).starter, 1, "Feral's card is a starter")
       eq(pounceB.power * pounceB.duration / pounceB.period, 2 * rakeB.power * rakeB.duration / rakeB.period,
         "Pounce's bleed twice Rake's")
       for b = 2, 3 do
@@ -2286,13 +2287,16 @@ return {
         "**Feral Charge** is the interrupt: every " .. sec(fc.cd) .. " s, the casting enemy within " .. n(fc.range)
           .. " takes " .. pct(fc.power) .. "%",
         "outlasts the row's " .. sec(fc.lockTicks) .. " s lockout), and it is rooted for " .. sec(fc.rootTicks) .. " s",
+        "its " .. pct(fc.power) .. "% lands on the casters it stops alone",
         "The " .. sec(fc.cd) .. " s cooldown is what limits it",
         "a thicket for " .. sec(thicket.life) .. " s, every " .. sec(grasp.cd) .. " s, at a clicked point within "
           .. n(grasp.range) .. ". Every " .. sec(pulse.cd) .. " s it deals " .. pct(pulse.power)
           .. "% of the unit to every enemy within " .. n(pulse.radius) .. " and roots each one a root takes on for "
           .. sec(pulse.rootTicks) .. " s",
-        "combo points (9501, 0 to " .. n(combo.cap) .. ",",
-        "Eclipse charges (9502, 0 to " .. n(eclipse.cap) .. ", all lost " .. sec(eclipse.decay) .. " s after the last gain)",
+        "combo points (" .. combo.id .. ", 0 to " .. n(combo.cap) .. ",",
+        "Eclipse charges (" .. eclipse.id .. ", 0 to " .. n(eclipse.cap) .. ", all lost " .. sec(eclipse.decay)
+          .. " s after the last gain), Swipes toward Maul (" .. ctr(I.SWINGS).id .. ", dropped as Cat Form comes back)"
+          .. " and Lifebloom's stacks (" .. ctr(I.LIFEBLOOM).id .. ")",
         -- Families.
         "Hurricane: " .. sec(hurr) .. " s of " .. pct(hp.power) .. "% of Wrath on every enemy each second, their attacks "
           .. pct(hp.atkSlowBp) .. "% slower (1)",
@@ -2333,6 +2337,8 @@ return {
           .. word(20 / star.cd) .. " a second, each " .. pct(star.power) .. "% at a random enemy within " .. n(star.range)
           .. " and " .. pct(star.splashBp) .. "% within " .. n(star.splash) .. " of it)",
         -- Feral.
+        "**Feral**, the starter (card " .. card(I.C_CAT).id .. ", Cat Form's icon)",
+        "its note names them (\"" .. keys["CARD_" .. I.C_CAT .. "_NOTE"].text .. "\")",
         "+" .. pct(mod(I.C_CAT, 1)) .. "% melee damage (the strikes and the bleeds they put), +" .. pct(mod(I.C_CAT, 2))
           .. "% tower health, and three swings on the cast bar while an enemy stands within " .. n(claw.range),
         "**Claw** (" .. pct(claw.power) .. "% at Wrath's rank, a combo point)",
@@ -2342,6 +2348,7 @@ return {
         "The hold is read as the form is " .. (keep.buffLeft == 10 and "half a second" or sec(keep.buffLeft) .. " s")
           .. " from its end, every " .. sec(bear.duration - keep.buffLeft) .. " s",
         "Each form holds at least " .. sec(lock.duration) .. " s",
+        "every return drops the Swipes, starts the " .. sec(lock.duration) .. " s lock",
         "plus Furor's " .. n(furor) .. " points for the shift",
         "**Rake**: every " .. sec(rake.cd) .. " s, " .. pct(rake.power) .. "% and a bleed of " .. perSec(rakeB)
           .. "% a second for " .. sec(rakeB.duration) .. " s",
