@@ -1551,15 +1551,15 @@ return {
       eq(Mods.sum(w, D.M_HASTE, fc.tags, fc.school), 5000, "Feral Charge 50% faster")
     end },
 
-    { "Tree of Life: +30% health, a treant every 10 s, 2 at most; a treant that wilts blooms 150% within 12", function()
+    { "Tree of Life: +30% health, a treant every 8 s, 2 at most; a treant that wilts blooms 150% within 12", function()
       local w = run({ C_TREE })
       eq(w.ent.maxHp[w.towerSlot], 2600000, "the tower's health 30% more")
       local far = park(w, SWARMER, 58)
       w.ent.atkSlowBp[far], w.ent.atkSlowUntil[far] = 10000, 100000
       local n = watch(w, 380)
       eq(petsOf(w, K_TREANT), 2, "two at most")
-      eq(n.spawns[K_TREANT], 2, "one every 10 s, none past two")
-      eq(w.spec.abilities[w.spec.abilityIndex[TREE_SUMMON]].cd, 200, "every 10 s")
+      eq(n.spawns[K_TREANT], 2, "one every 8 s, none past two")
+      eq(w.spec.abilities[w.spec.abilityIndex[TREE_SUMMON]].cd, 160, "every 8 s")
       local t = firstPet(w, K_TREANT)
       w.ent.x[far], w.ent.y[far] = w.ent.x[t] - 30 * SUB, w.ent.y[t]
       local e = park(w, SWARMER, 0, 0)

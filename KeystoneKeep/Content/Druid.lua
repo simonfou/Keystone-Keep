@@ -274,7 +274,7 @@ Content.druid = {
       stunTicks = 80, sel = { CASTING, { filter = D.F_ANY, score = D.S_HPMAX, hold = 1 } } },
 
     -- Restoration.
-    { id = TREE_SUMMON, act = D.ACT_SUMMON, cd = 200, school = D.NATURE, tags = SPELL + PET, pet = P_TREANT,
+    { id = TREE_SUMMON, act = D.ACT_SUMMON, cd = 160, school = D.NATURE, tags = SPELL + PET, pet = P_TREANT,
       count = 1, petCap = 2, refill = 1 },
     -- A bloom: 150% within 12 of the treant that wilts or falls.
     { id = BLOOM, act = D.ACT_AREA, passive = 1, cd = 1, radius = 12, origin = D.ORIGIN_TARGET, school = D.NATURE,

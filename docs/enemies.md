@@ -38,8 +38,12 @@ The roster's rules (`Content.roster.rules`) are the shared rules field
 by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
 rules heal 3%). Every body that reaches the tower costs health whatever
 the build, so a free heal on each Skip would carry a tower that never
-drafts to the last waves. The class sets on this roster read these
-rules; the sets on the shared roster keep the shared ones.
+drafts to the last waves: with the shared rules' 3%, the runs that skip
+every draft end on wave 19 (Druid) and 17 (Warrior) at the median, and
+on wave 19 or 20 in 56 and 19 of 100. The class sets on this
+roster read these rules; the sets on the shared roster keep the shared
+ones. A Skip on this roster gives no reward, where the design brief's
+gives a small one; the draft's Skip button reads its heal, 0%.
 
 ## Roles
 
@@ -122,9 +126,11 @@ same effective health (8160 and 8100 at scale 1).
   with the later wave's scale and a larger escort.
 - Waves 5, 10 and 15 open on a lesser boss, one per alternative. Wave 10
   holds Ras Frostwhisper in all three (a Scourge escort and two murloc
-  ones): the draft check. His health and his blows outlast a tower that
-  holds only its starter, so a run that never drafts ends on or soon
-  after wave 10, while a drafted build kills him. Wave 20 holds each end boss in two of its four
+  ones): the draft check. A tower that holds only its starter kills him
+  slowly and takes his blows all the while, and the waves after him wear
+  down what health it keeps: a Druid or Warrior run that never drafts
+  ends between waves 13 and 16 (median 14 or 15), while a drafted build
+  kills him first. Wave 20 holds each end boss in two of its four
   alternatives, so each comes in half the runs. Its bosses are the
   picked alternative's: the run is won when that boss dies, whatever
   stands.
@@ -135,9 +141,9 @@ same effective health (8160 and 8100 at scale 1).
 ## Wave shapes
 
 A wave is a few pack events, not a stream: each group spawns its
-`count` in packs of `pack` bodies on neighbouring rays (`arc` rays to
-either side), in rows of `rows`, every `every` ticks from `delay`. A
-boss opens its wave alone at tick 0.
+`count` in packs of `pack` bodies spread over `arc` rays to either side
+of the pack's centre, `rows` bodies to a row, every `every` ticks from
+`delay`. A boss opens its wave alone at tick 0.
 
 Every pack spawns as one row (`rows = pack`), each body on a ray of its
 own and at least 3 rays (of 256) from its neighbours: a pack's `arc` is
@@ -148,15 +154,26 @@ the least that gives that gap, `floor((3 x (pack - 1) + 1) / 2)`.
 | Arc | 0 | 2 | 3 | 5 | 6 | 8 | 9 | 11 | 14 | 17 | 20 | 23 |
 
 Bodies of one pack walk their own rays, so none walks onto another's
-position on the way in. At the default window (a 251-pixel board, about
-1.25 pixels per unit) rays 3 apart stay more than a pixel apart down to
-about 11 units from the centre, so the bodies of a pack never share a
-drawn position at spawn or while walking in. Near the tower the board
-pushes every token out of the tower's disc, to about 16 units from the
-centre, where rays 3 apart still lie about 1.5 pixels apart: a pack
-reaches the tower as a ring of tokens, not a stack on one spot. Tokens
-about 20 pixels wide still overlap their neighbours there, as do bodies
-of different packs and the adds that spawn beside their caster.
+position on the way in. The board's reference size is 251 pixels
+(about 1.25 pixels per unit), the default window's board on a UI 768
+units high; a UI 1080 high draws it at 376 pixels, where every spacing
+below is 1.5 times as wide. At 251 pixels, rays 3 apart stay more than a pixel
+apart down to about 11 units from the centre, so the bodies of a pack
+never share a drawn position at spawn or while walking in. Near the
+tower the board pushes every token out of the tower's disc, to about 16
+units from the centre, where rays 3 apart lie about 1.5 pixels apart.
+
+The tokens are about 20 pixels wide, so packmates still overlap. A
+body's nearest packmate stands 9.3 pixels away at spawn (100 units out),
+5.6 at 60 units, 2.9 at 30 and 1.5 at the contact ring: it covers 54%,
+73%, 86% and 93% of the token's width. A pack spawns as a fan of
+half-covered portraits, closes in as it walks, and reaches the tower as
+a short, thick stack along the ring where the end tokens show their
+faces. Bodies of different packs and the adds that spawn beside their
+caster overlap as well. At the smallest window, rays 3 apart come under
+a pixel apart within about 25 units of the centre on a 768 UI (a
+107-pixel board) and within about 16 on a 1080 UI (170 pixels), and
+packmates there can share a drawn position.
 
 | Shape | Family | What it is |
 | --- | --- | --- |
@@ -164,15 +181,15 @@ of different packs and the adds that spawn beside their caster.
 | Plague, Scramble | Scourge, mixed | Rat packs; Scramble adds runners |
 | Two shores, Flood, Pincer | both | Forager packs and rat packs from opposite sides (`turn = 128` on the rat group), the first two on the same tick; Pincer adds zombies and hunters |
 | Rush | murlocs | Runners in front, foragers behind |
-| Ossuary | Scourge | Rats with slow skeleton rows |
+| Ossuary | Scourge | Rats with slow skeleton packs |
 | Volley, Spear wall | murlocs, mixed | Hunters behind a swarm (Spear wall: behind skeletons) |
 | Wall | Scourge | Horrors at tick 0, rats around them, banshees behind |
 | Rot, Burst | mixed | Sappers walking in a swarm (Rot: with a Horror) |
 | Shoal | murlocs | Hunters, runners and oracles in a forager tide |
-| Wail | mixed | Banshees behind skeleton rows: interrupt waves |
+| Wail | mixed | Banshees behind skeleton packs: interrupt waves |
 | Oracle tide | murlocs | Oracles behind forager packs: kill order |
 | Graveyard | Scourge | One Horror, banshees, skeletons, rats |
-| Necropolis | Scourge | Summoners behind skeleton rows and rats |
+| Necropolis | Scourge | Summoners behind skeleton packs and rats |
 
 A turn pairs a pack with the pack spawned just before it in its wave,
 whatever its group. Two shores and the Floods hold foragers and rats
@@ -230,9 +247,10 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).
 - The tests pin every row, every alternative's bodies and effective
-  health, which boss each alternative holds, the packs' timing, rows,
-  arcs and the rays their bodies spawn on, the two-sided shapes and which
-  pack each turned one lands opposite, and the roster's content hash
+  health, which boss each alternative holds, each group's enemy, count,
+  pack, delay, interval and turn, the packs' timing, rows, arcs and the
+  rays their bodies spawn on, the two-sided shapes and which pack each
+  turned one lands opposite, and the roster's content hash
   (`tests/engine/e13_roster.lua`); the rules the sets on the roster read
   and the wave a few always-Skip runs of each end on
   (`tests/engine/e15_roster_sets.lua`).

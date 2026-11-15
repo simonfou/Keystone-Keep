@@ -97,7 +97,11 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   a gap or fix a major calibration problem.
 - **Card draft** at the end of every wave: pick one of three cards, or Skip
   for a small fixed reward. An open draft freezes the run until the player
-  chooses, so an unattended run advances at most one wave.
+  chooses, so an unattended run advances at most one wave. Departure: on
+  the contact roster a Skip gives nothing, since every body that reaches
+  the tower costs health and a heal on each Skip carries a tower that
+  never drafts to the last waves ([enemies.md](enemies.md#the-rules));
+  the Skip button still reads the heal it gives, 0%.
 - **Slots**: 6 active slots per class, typed slots included (Seal, pet,
   Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
   Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell

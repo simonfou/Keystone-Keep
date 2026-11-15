@@ -348,54 +348,61 @@ Each one is measured (see Balance); the design's number comes first.
 ## Balance
 
 No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on 60
-seeds (i = 101-160; tuned on i = 1-60), `tools/feel.lua` on 20
-(i = 1-20) and `tools/bossalone.lua` (5 seeds):
+seeds (i = 601-660) and, for the families, on the 240 seeds
+i = 601-840, since one window of 60 seeds varies by about 6 points
+either way (tuned on i = 1-60); `tools/feel.lua` on 20 (i = 1-20) and
+`tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 101-160 | Wins, i = 1-60 | Mean wave | Alive mean / max | Damage taken a run |
-| --- | --- | --- | --- | --- | --- |
-| greedy | 65% | 50% | 19.8 | 23.7 / 113 | 2278 |
-| random | 60% | | 19.8 | | |
-| arms | 45% | 50% | 19.7 | 23.9 / 112 | 2332 |
-| fury | 58% | 55% | 19.8 | 22.4 / 93 | 2518 |
-| protection | 50% | 55% | 19.7 | 24.0 / 105 | 2420 |
-| always Skip | 0 of 60, at wave 13 (19), 14 (24) or 15 (17) | 0 of 60 | 14.0 | | |
+| Picker | Wins, i = 601-660 | Wins, i = 601-840 | Alive mean / max | Damage taken a run |
+| --- | --- | --- | --- | --- |
+| greedy | 48% | | 23.7 / 113 | 2278 |
+| random | 55% | | | |
+| arms | 38% | 50% | 23.9 / 112 | 2332 |
+| fury | 55% | 60% | 22.4 / 93 | 2518 |
+| protection | 50% | 56% | 24.0 / 105 | 2420 |
+| always Skip | 0 of 60, at wave 13 (19), 14 (15) or 15 (26) | | | |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
-- Runs are lost late: of the families' 88 losses on i = 101-160, 77
-  come on wave 19 or 20, the other 11 on 16 to 18.
+- Runs are lost late: of the families' 94 losses on i = 601-660, 87
+  come on wave 19 or 20, the other 7 on 15 to 18.
 - Always-Skip holds the ring on its starter alone (the sweep is most of
   its damage), but its Skips heal nothing and Ras Frostwhisper leads
   wave 10 with 2750 health and blows of 48: its tower's health runs out
-  between waves 13 and 15, where every drafting family reaches wave 16
-  or later.
-- Keystones 5 and 9 (same seeds, no gate): every family picker loses
+  between waves 13 and 16 (16 in 1 of 100 runs, i = 1-100), where nearly
+  every drafting run reaches wave 16 or later.
+- The random picker wins about as often as the family pickers: its runs
+  take the first starter and then whatever the draft offers, and nearly
+  every card helps a tower that fights at the ring.
+- Keystones 5 and 9 (i = 601-660, no gate): every family picker loses
   every run, at about wave 15 and 11.
 - The generic Skip and greedy gate does not run (`noSkipGate`): the
   greedy picker wins about half its runs, under the gate's 16 of 24.
   The class's own test holds instead that always-Skip loses the first 8
   seeds, the greedy picker wins at least 8 of 24 and each family at
   least 3 of 12.
-- Beyond 28: the attacks (tower shots and areas) a run that land beyond
-  28, and their share of all the attacks fired. Each is at a caster
-  mid-cast, an elite or a boss, or is Intercept stopping a cast.
+- Beyond 28 (i = 601-660): the attacks a run (tower shots and areas)
+  whose target or centre lies beyond 28, and their share of all the
+  attacks fired. Each is at a caster mid-cast, an elite or a boss, or is
+  Intercept at a cast.
 
   | Picker | A run | Share | What lands beyond 28, a run |
   | --- | --- | --- | --- |
-  | greedy | 31 | 3.5% | Intercept 13 casts stopped; Spearing Strike 8, Charge 8, the leap 1 |
-  | arms | 30 | 3.5% | Intercept 14; Spearing Strike 8, Charge 6, the leap 1 |
-  | fury | 40 | 5.1% | Intercept 18; Heroic Throw 12, the leap 10 |
-  | protection | 25 | 2.9% | Intercept 13; Taunt 12 |
-  | always Skip | 12 | 1.6% | Intercept 12 |
+  | greedy | 28 | 3.1% | Intercept 13; Charge 8, Spearing Strike 4, the leap 2 |
+  | arms | 23 | 2.7% | Intercept 13; Charge 5, Spearing Strike 4, the leap 1 |
+  | fury | 22 | 2.8% | Intercept 12; the leap 9, Heroic Throw 0.5 |
+  | protection | 26 | 3.1% | Intercept 12; Taunt 14 |
+  | always Skip | 8 | 1.7% | Intercept 8 |
 
-  Piercing Howl's slow also takes enemies walking in between 28 and 30
-  (33 with Songflower picks): 16 slows a Fury run.
-- Casts a run, in the runs that own the card: Spearing Strike 22 (Arms,
-  37 runs of 60), Charge 9 (Arms, 42 runs), Heroic Throw 18 (Fury, 43
-  runs), the Improved Intercept leap 15 (Fury, 42 runs), Taunt 20
-  (Protection, 54 runs), Intercept 18 to 25 in every run. Vanguard
-  Charge and Last Stand come from tree nodes (13 and 14), which these
-  runs leave out; the class's tests fire both.
+  Piercing Howl fires 15 times a run in the Fury runs that cast it (41
+  of 60).
+- Casts a run, in the runs that cast it (i = 601-660): Spearing Strike
+  23 (Arms, 46 runs of 60), Charge 8 (Arms, 37 runs), Heroic Throw 19
+  (Fury, 50 runs), the Improved Intercept leap 15 (Fury, 45 runs), Taunt
+  22 (Protection, 54 runs), Intercept 18 to 26 in every run (12 in an
+  always-Skip run, which ends by wave 16). Vanguard Charge and Last
+  Stand come from tree nodes (13 and 14), which these runs leave out;
+  the class's tests fire both.
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1): Arms
   puts 97.5% of its damage on ordinary enemies within 28 (the sweep
   63.0%, Heroic Strike 19.9%, Spearing Strike 4.8%, Overpower 3.8%,
@@ -406,9 +413,14 @@ seeds (i = 101-160; tuned on i = 1-60), `tools/feel.lua` on 20
 - Feel, the same seeds: deaths within 28 are 99.5% (Arms), 99.0%
   (Fury), 99.9% (Protection), and ticks with three enemies or more
   within 28 48.6%, 46.9%, 56.1%. The feel gates hold every family to the
-  melee role, with an alive mean limit of 18, not 25: each family clears
+  melee role, with an alive mean limit of 18, not 25, and a limit of 35%
+  on the ticks with three or more within 28, not 40%: each family clears
   the ring every 3 to 9 s, so the board holds 22 to 24 enemies on
-  average (23.9, 22.4, 24.0 here), under the default limit.
+  average (23.9, 22.4, 24.0 here) and the ring holds three for fewer
+  ticks than the default limits expect. The deaths within 28 show the
+  fight is at the ring. The crowd shares clear 35% by 11.9 points or
+  more (on 40 seeds: 48.8%, 46.7%, 54.9%); the alive means clear 18 by
+  4.4 to 6.0, a count of enemies rather than a share.
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
 - Boss alone, against the real tower: Ramstein, Arms margin 6.43, Fury

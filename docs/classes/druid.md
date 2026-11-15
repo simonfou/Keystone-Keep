@@ -175,7 +175,7 @@ content departs from the 1.x spells or simplifies them.
 ### Restoration
 
 - **Tree of Life**: +30% tower health, and it summons a treant every
-  10 s while fewer than 2 stand
+  8 s while fewer than 2 stand
   (40 health, 20 s of life, a 25% bite every second at the nearest
   enemy). A treant holds the enemies it bites while it stands: a held
   enemy walks to it and fights it.
@@ -290,18 +290,20 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 ## Balance numbers
 
 No tree nodes, keystone 1, on the roster. Win rates from
-`tools/balance.lua`'s pickers over 60 seeds (seed i = 1000 + 7919 i,
-i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
-`tools/bossalone.lua` (5 seeds):
+`tools/balance.lua`'s pickers (seed i = 1000 + 7919 i): 60 seeds
+(i = 601 to 660) and, for the families, the 240 seeds i = 601 to 840,
+since one window of 60 seeds varies by about 6 points either way; feel
+from `tools/feel.lua` (20 seeds); boss alone from `tools/bossalone.lua`
+(5 seeds):
 
-| Picker | Wins | Mean wave |
-| --- | --- | --- |
-| greedy | 67% | 20.0 |
-| random | 58% | 19.3 |
-| balance | 60% | 19.9 |
-| feral | 53% | 19.8 |
-| restoration | 53% | 19.5 |
-| always Skip | 0%, every loss at wave 13 to 16 (15 in 35 of 60) | 15.0 |
+| Picker | Wins, i = 601-660 | Wins, i = 601-840 | Losses by wave, i = 601-660 |
+| --- | --- | --- | --- |
+| greedy | 72% | | 19 (1), 20 (16) |
+| random | 65% | | 12 to 16 (4), 18 (5), 19 (2), 20 (10) |
+| balance | 48% | 49% | 17 (1), 19 (6), 20 (24) |
+| feral | 57% | 54% | 18 (2), 19 (11), 20 (13) |
+| restoration | 53% | 56% | 12 (2), 17 (1), 18 (6), 19 (5), 20 (14) |
+| always Skip | 0% | | 13 (12), 14 (23), 15 (23), 16 (2) |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.
@@ -315,41 +317,46 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   and the run ends between waves 13 and 16. Moonkin Form's casts start
   low and climb steeply with their Rank cards, so the draft's ranks
   carry Balance through the end boss. The skip gate runs at keystone 1:
-  always-Skip loses each of its 8 seeds, by wave 15; greedy wins 20 of
+  always-Skip loses each of its 8 seeds, by wave 15; greedy wins 18 of
   24.
-- Keystones 5 and 9 (same seeds, no gate): every family picker loses
-  nearly every run, Balance and Feral around wave 16 and 11,
-  Restoration around 12 and 10.
+- The random picker wins more often than any family picker: its runs
+  take a family's starter and then whatever the draft offers, and
+  nearly every card helps a tower that fights at the ring.
+- Keystones 5 and 9 (i = 601-660, no gate): every family picker loses
+  nearly every run (Feral wins 2 of 60 at keystone 5), Balance and
+  Feral around wave 16 and 11, Restoration around 12 and 10.
 - Feel (`tools/feel.lua`, the family pickers):
 
 | | Balance | Feral | Restoration |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 77% | 96% | 70% |
-| Ordinary deaths within 28 | 87% | 98% | 75% |
-| Ticks with 3+ within 28 | 62% | 66% | 44% |
-| Alive per tick: mean, max | 26.2, 108 | 30.0, 160 | 22.0, 102 |
-| Damage taken a run | 1668 | 3680 | 2100 |
-| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 13%, Wrath 10%, Moonfire 7% | Swipe 62%, Maul 7%, Bite 7%, Furor 6%, Primal Bite 5% | Wrath 22%, treants' bites 22%, Thorns 19%, Swiftmend 11%, Rejuvenation 10% |
+| Damage on ordinary enemies within 28 | 78% | 96% | 70% |
+| Ordinary deaths within 28 | 87% | 98% | 74% |
+| Ticks with 3+ within 28 | 62% | 66% | 43% |
+| Alive per tick: mean, max | 26.1, 108 | 30.0, 160 | 21.9, 89 |
+| Damage taken a run | 1692 | 3680 | 2042 |
+| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 12%, Wrath 11%, Moonfire 7% | Swipe 62%, Maul 7%, Bite 7%, Furor 6%, Primal Bite 5% | treants' bites 23%, Wrath 22%, Thorns 19%, Swiftmend 10%, Rejuvenation 10% |
 
-- Feral holds the melee limits, every share by 26 points or more, the
-  alive mean by 5.0 (30.0 against 25). Balance holds the ranged ones
-  with a far-death limit of 3% (its share beyond 28 is 13%, 10 points
-  over): Typhoon
-  clears the ring and most of its kills fall there, and on a roster
-  that ends in contact the default 60% is out of its reach.
+- Feral holds the melee limits, every share by 26 points or more, and
+  the alive mean by 5.0 (30.0 against 25). Balance holds the ranged ones
+  with a far-death limit of 3%: its share beyond 28 is 12.7%, 9.7 points
+  over on these 20 seeds and on 40. Typhoon clears the ring and most of
+  its kills fall there, and on a roster that ends in contact the default
+  60% is out of its reach. Both margins sit under the 10 points a feel
+  limit is tuned to clear: the alive mean is a count of enemies, not a
+  share, and the Warrior's 18 is cleared by 4 to 6; Balance's far share
+  has moved by less than a point over the roster's changes.
 - Restoration has no feel gate. Its treants walk out and hold enemies
-  where they meet them, and 25% of its kills fall beyond 28: too many
+  where they meet them, and 26% of its kills fall beyond 28: too many
   for the melee role, too few for the ranged one, and its alive mean
-  (22.0) is under the melee limit. It is a support family that fights
+  (21.9) is under the melee limit. It is a support family that fights
   through its allies, which neither role describes.
-- A Feral run (60 seeds): Claw 71 casts, Swipe 258, Maul 67, Primal
-  Bite 44, Pounce 35, Feral Charge 24, Ferocious Bite 16, Wrath none.
-  The shifts drop 63 points a run as Bear Form starts and 54 Swipes
-  toward Maul as Cat Form comes back. In Bear Form, Pounce fires 24
-  times a run and Primal Bite 32, their points spent at once. Rip fires
-  12 times in a run that owns it. Bear Form holds 68% of the ticks (59%
-  on wave 1, 87% to 92% on waves 16 to 19), Cat Form 32%: the packs keep
-  3 enemies within 16 most of a wave.
+- A Feral run (i = 601-660): Swipe 249 casts, Claw 76, Maul 64, Pounce
+  35, Primal Bite 36, Feral Charge 24, Ferocious Bite 17, Wrath none.
+  In Bear Form, Pounce fires 24 times a run and Primal Bite 26, their
+  points spent at once. Rip fires 11 times in a run that casts it (49
+  of 60). Bear Form holds 68% of the ticks (54% on wave 1, 88% to 94%
+  on waves 16 to 19), Cat Form 32%: the packs keep 3 enemies within 16
+  most of a wave.
 - Starfire, Moonfire and Insect Swarm take the biggest enemy (an elite
   or a boss first); Sunfire takes the densest pack; Starfall's stars
   fall at random.
@@ -363,7 +370,7 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   a boss first; Rake an enemy in reach without its bleed first.
 - A treant walks 240 sub-units a tick, bites the nearest enemy in reach
   and holds it while the treant stands, unless it is a boss.
-- Tree of Life refills its treants to 2 every 10 s; Force of Nature's
+- Tree of Life refills its treants to 2 every 8 s; Force of Nature's
   three come every 30 s whatever stands; Tranquility's sprouts refill to
   3 of their own kind, so the grove holds 8 treants at most (2 + 3 + 3).
 - Rejuvenation, Wild Growth, Swiftmend and Tranquility pick the allies
@@ -391,9 +398,9 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +100% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
-  tower has 3500 health at Armor 30, beside the plate Warrior's 2100 at
-  Armor 70, and takes 3646 a run, twice what Balance or Restoration
-  takes.
+  tower has 3500 health at Armor 30, beside the plate Warrior's 2450 at
+  Armor 70, and takes 3680 a run, about twice what Balance (1692) or
+  Restoration (2042) takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
   keeps the other families' casting cards from Feral. Wrath's Rank
   cards raise Claw instead, and in a Feral run the kit card reads as
@@ -442,19 +449,18 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 - **Typhoon** deals 70% every 7 s and comes with Moonkin Form, not as a
   card at 50% every 20 s: the roster's packs reach the ring every few
   seconds.
-- **Starfire** deals 250% at rank I, not 350%, and Moonkin Form's casts
+- **Starfire** deals 200% at rank I, not 350%, and Moonkin Form's casts
   gain 75% a rank (Typhoon 65%), not 35%: with Starfire at 350% and
   Typhoon at 100%, a tower that skips every draft wins most runs at
-  keystone 1 on Moonkin Form alone. Eclipse's Starfire keeps its 20%
-  over Starfire (300%).
-- **Tree of Life** summons a treant every 10 s, not 8 s: at 8 s the
-  Restoration picker wins 72% of the 60 seeds at keystone 1, over the
-  70% the families are held to; at 10 s it wins 63%. The form also gives
-  the tower 30% more health, which the rune spell does not. The family's
-  damage comes late, through its treants, so on a roster whose Skip heals
-  nothing the bodies that reach the tower wear it down first: the
-  Restoration picker wins 10% of 20 seeds without the health; with 20%,
-  25% and 30% more, 32%, 43% and 48% of 60 (i = 1-60).
+  keystone 1 on Moonkin Form alone, and with Starfire at 250% the
+  Balance picker wins 58% of i = 601-840, where it wins 49% at 200%
+  (Feral 54%, Restoration 56%). Eclipse's Starfire keeps its 20% over
+  Starfire (240%).
+- **Tree of Life** gives the tower 30% more health, which the rune spell
+  does not. The family's damage comes late, through its treants, so on a
+  roster whose Skip heals nothing the bodies that reach the tower wear it
+  down first: with a treant every 8 s, the Restoration picker wins 18% of
+  i = 1-100 without the health, 32% with 15% more and 56% with 30%.
 - **Thorns** answers the attacker for 30% Nature, the tower's and the
   treants' melee hits alike.
 - **Nature's Grasp** is a placeable thicket, not a buff on the tower; it
