@@ -262,7 +262,7 @@ i = 4001-4240; `tools/feel.lua` on 20 (i = 1-20) and
 - Feel gates, all three the melee role's with lower crowd limits: on the
   20 seeds Holy holds 22.9 enemies on average and 3 or more within 28 on
   40.9% of the ticks (limits 18 and 30), Protection 21.0 and 33.3% (16
-  and 22), Retribution 22.3 and 38.7% (18 and 27); on 40 fresh seeds
+  and 22), Retribution 22.3 and 38.7% (18 and 26); on 40 fresh seeds
   (i = 4001-4040) 23.0 and 42.2%, 20.7 and 32.4%, 22.1 and 37.6%.
   Consecration thins the ring every second, so the role's 25 and 40%
   would measure the kit, not the family.

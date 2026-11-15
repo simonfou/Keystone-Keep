@@ -336,16 +336,18 @@ return {
     -- ranged role asks for 60% beyond. Consecration pulses within 28 every
     -- second from the start, so the ring rarely holds a crowd: the board
     -- holds 21 to 23 enemies on average, under the melee role's mean of
-    -- 25, and 3 or more stand within 28 on 33% to 41% of the ticks, about
-    -- its 40%. Each limit sits 4 enemies and 10 points under its family's
-    -- measure, on the tool's 20 seeds and on 40 fresh ones. What shows the
+    -- 25, and 3 or more stand within 28 on 33% to 43% of the ticks, about
+    -- its 40%. Over the 80 seeds i = 4001-4040 and 5001-5040 pooled, the
+    -- crowd share clears its limit by 12.6, 10.9 and 11.2 points (Holy,
+    -- Protection, Retribution) and the alive mean by 5.2, 4.9 and 4.1
+    -- enemies; the tool's 20 seeds clear them by as much. What shows the
     -- fight is at the ring is where the enemies die and where the damage
     -- lands: 97% to 99% of the ordinary deaths and 92% to 95% of the
     -- damage fall within 28.
     feel = {
       [1] = { role = "melee", aliveMean = 18, crowdTicks = 30 },
       [2] = { role = "melee", aliveMean = 16, crowdTicks = 22 },
-      [3] = { role = "melee", aliveMean = 18, crowdTicks = 27 },
+      [3] = { role = "melee", aliveMean = 18, crowdTicks = 26 },
     },
   },
   tests = {
@@ -1491,10 +1493,25 @@ return {
       local lifeBp = node(5).mods[1].value
       local life = ward(I.W_HAMMER).life
       local radius = node(9).mods[1].value
+      -- Holy Shock's first two stages, in their order: the Vigil mark,
+      -- a caster mid-cast.
+      local shockSel, vigilBit = ab(I.HOLY_SHOCK).sel, st(I.VIGIL_MARK).mark
+      local function shockStage(k)
+        local s = shockSel[k]
+        if s.filter ~= D.F_MARK then return "?" end
+        if s.param == vigilBit then return "marked" end
+        if s.param == D.MARK_CASTING then return "casters" end
+        return "?"
+      end
+      -- Twin Vigil's reach, and an elite or boss as its first stage.
+      local twin = ab(I.TWIN_VIGIL)
+      local twinFirst = (twin.sel[1].filter == D.F_ELITE and twin.sel[2].filter == D.F_NOMARK) and ", an elite or boss first"
+        or ""
       local faces = {
         CARD_679 = pct(strike.power) .. "% Holy swing, " .. sec1(strike.cd) .. " s, reach " .. n(strike.range),
         CARD_21084 = "+" .. pct(ab(I.RIGHT_HIT).power) .. "% Holy per swing",
-        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, casters first",
+        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, "
+          .. shockStage(1) .. ", " .. shockStage(2),
         CARD_1310911 = "1 mark per " .. sec(ab(I.LIGHTS_VIGIL).cd) .. " s: +" .. pct(ab(I.HOLY_SHOCK).vsBp)
           .. "% Shock, reset",
         CARD_879 = pct(ab(I.EXORCISM).power) .. "% Holy every " .. sec(ab(I.EXORCISM).cd) .. " s, Unholy crits",
@@ -1557,6 +1574,8 @@ return {
           .. sec(ab(I.ULT_WRATH).stunTicks) .. " s stun (bosses: 25%, no stun).",
         NODE_PALADIN_2_FACE = "The draft can offer Glimmer of Light: each Holy Shock also hits up to "
           .. n(ab(I.GLIMMER_BURST).cap) .. " Glimmered enemies.",
+        NODE_PALADIN_3_FACE = "Light's Vigil marks a second enemy within " .. n(twin.range) .. twinFirst
+          .. ", so 2 marks can stand.",
         NODE_PALADIN_4_FACE = "Holy Wrath deals " .. pct(node(4).mods[1].value) .. "% more and readies Holy Shock.",
         NODE_PALADIN_5_FACE = "Light's Hammer lasts " .. sec(life * lifeBp / BP) .. " s longer, and enemies under it take "
           .. pct(st(I.HALLOWED_AMP).takenBp) .. "% more Holy damage.",
@@ -2021,7 +2040,43 @@ return {
           .. " s once an enemy stands within " .. n(hs.crowdRadius) .. "; Divine Favor every " .. sec(ab(I.FAVOR).cd)
           .. " s; Light's Hammer within " .. n(lh.range) .. "; the Wisdom, Crusader and Justice judgements "
           .. pct(ab(I.JUDGE_WISDOM).power) .. "%",
+        -- Simplifications.
+        "**Hammer of Justice** stuns any casting enemy, an elite too, for " .. sec(hoj.stunTicks) .. " s",
+        "**Holy Wrath** hits and stuns every enemy for " .. sec(wrath.stunTicks) .. " s",
+        "damage cards and Templar's Oath scale the " .. pct(burst.power) .. "% of Holy Strike",
+        "**Holy Bastion**: +" .. pct(node(10).mods[1].value) .. "% Holy Shield damage",
+        "**Blessed Ground**: Consecration within " .. n(consec.radius * (BP + node(9).mods[1].value) / BP)
+          .. " and Light's Hammer " .. pct(node(9).mods[2].value) .. "% wider",
+        "**Reckoning** releases " .. n(D.TRIGGER_DEPTH) .. " stored swings per Holy Strike hit (the trigger depth)",
+        "a second pulse on the " .. n(first.cap) .. " nearest every " .. sec(first.cd) .. " s",
+        "**Righteous Fury** takes the " .. n(rfm.cap) .. " unjudged enemies nearest the judged one",
+        "is the burst's cap of the " .. n(glim.cap) .. " nearest Glimmered ones; Glimmers last "
+          .. sec(st(I.GLIMMER).duration) .. " s",
+        "on a boss: the " .. pct(burst.power) .. "% of Holy Strike deals " .. pct(D.BOSS_ULT_SHARE)
+          .. "%, as every ultimate's hit",
+        -- Departures, the numbers as built.
+        "**Holy Shock** every " .. sec(shock.cd) .. " s, the design's number",
+        "The shield's cap (" .. pct(shieldBp) .. "% of the tower's health) holds",
+        "**Swift Judgement** every fifth swing, here every " .. ({ "swing", "second", "third", "fourth" })[ctr(I.SWIFT).cap],
+        "Blessed Ground (node 9) stays the " .. ({ "Holy", "Protection", "Retribution" })[node(9).branch] .. " branch's",
+        "**Hammer of the Righteous** within " .. n(hotr.range) .. ", its splash " .. n(hotr.splash),
+        "**Avenger's Shield** bounces within " .. n(as.jumpRange),
+        "**Holy Shield** is the 1.x spell: +" .. pct(hsb.mods[1].value) .. "% block chance for " .. sec(hsb.duration)
+          .. " s or " .. n(hsb.charges) .. " blocks, each block striking the attacker for " .. pct(ab(I.HS_HIT).power) .. "%",
+        "Its spells reach " .. n(shock.range) .. ", but beyond 28",
+        "**Twin Vigil** marks within " .. n(ab(I.TWIN_VIGIL).range) .. " and **Glimmer of Light** bursts within "
+          .. n(glim.radius),
       }
+      -- Statuses on one enemy: the Paladin's statuses, those that share
+      -- the Vigil mark counted once, against the status entries an enemy
+      -- holds.
+      local kinds, kindN = {}, 0
+      for _, s in ipairs(c.statuses) do
+        local key = (s.mark and s.mark > 0) and ("mark " .. s.mark) or ("id " .. s.id)
+        if not kinds[key] then kinds[key], kindN = true, kindN + 1 end
+      end
+      eq(st(I.VIGIL_MARK).mark, find(c.statuses, 2401).mark, "Twin Vigil's mark is Light's Vigil's")
+      phrases[#phrases + 1] = WORD[kindN] .. " of the " .. WORD[World.STATUS_SLOTS] .. " status entries an enemy holds"
       eq(ab(I.JUDGE_CRUSADER).power, ab(I.JUDGE_WISDOM).power, "the Crusader's judgement as the Wisdom one")
       eq(ab(I.JUDGE_JUSTICE).power, ab(I.JUDGE_WISDOM).power, "and Justice's")
       eq(node(8).mods[2].value, node(8).mods[1].value, "Templar's Oath: shield and burst alike")
@@ -2031,7 +2086,24 @@ return {
       -- What names a rule of the class's tests or of the roster, not a
       -- number of the class's data.
       local RULES = { "1.x", "the mail towers (1000 and 40)", "at least 1 health a hit", "beyond 28", "Beyond 28",
-        "28 or less", "under 5% of all", "power 0", "three runs", "a third of the time" }
+        "28 or less", "under 5% of all", "power 0", "three runs", "a third of the time",
+        "it is a weapon strike, so its hits land within 28", "so a throw at the ring stays within 28" }
+      -- The design's own numbers, which the page quotes where the data
+      -- departs from them or simplifies them.
+      local DESIGN = { "Light's Vigil on the 3 strongest survivors", "not 6 charges", "\"first 4 enemies take double\"",
+        "\"3 Glimmered enemies\"", "Reflected Light, 15% of each hit taken", "**Tower health** 1300",
+        "**Holy Shock** 250%", "**Exorcism** 400%", "**Seal of Fury** adds 30% Holy and 15% of U to its shield on every hit",
+        "raises the Fury shield's size by 50% a pick", "**Seal of Command** on 25% of hits with a 400% judgement",
+        "**Seal of the Crusader** -30% swing damage", "**Improved Judgement** -1 s per pick",
+        "The design deals the 150% to the next 4 melee attackers" }
+      -- The measures a departure quotes for its choice, outside Balance.
+      local MEASURED = { "carried 0.3% of the damage",
+        "At 1300 the Holy and Retribution pickers won none of 10 seeds, and Protection 5",
+        "At 8 s the Holy picker won 23% of i = 1-60 at 1800 health, against 40% at 5 s",
+        "With 250% and 400% every 15 s the Holy picker won 25% of i = 1-100; with Holy Shock 450% alone 42%; with both 52%",
+        "at 6 a hit the Protection picker won 90% of i = 1-100, at 1 a hit 69%",
+        "1 on 6 hits in 10 and 30% won 64%, 1 on 4 hits in 10 and 20% 55%",
+        "the Retribution picker won 50% of 60 seeds on the shared roster, and its boss-alone margin was 1.16" }
       local covered = {}
       local function cover(p)
         local at = 1
@@ -2047,14 +2119,17 @@ return {
         cover(p)
       end
       for _, p in ipairs(RULES) do cover(p) end
-      -- Every number of the kit, the families, the tree and the
-      -- implementation defaults stands in a phrase above.
-      local sections = {}
-      for _, h in ipairs({ { "## Kit", "## Balance" }, { "## Implementation defaults", "## Sources" } }) do
-        local i = assert(page:find(h[1], 1, true), h[1])
-        local j = assert(page:find(h[2], i, true), h[2])
-        sections[#sections + 1] = { i, j }
+      for _, list in ipairs({ DESIGN, MEASURED }) do
+        for _, p in ipairs(list) do
+          check(page:find(p, 1, true), "paladin.md quotes: " .. p)
+          cover(p)
+        end
       end
+      -- Every number of the page stands in a phrase above, but for the
+      -- measured rates of the Balance section.
+      local balance = assert(page:find("## Balance", 1, true), "## Balance")
+      local after = assert(page:find("## ", balance + 1, true), "the section after Balance")
+      local sections = { { 1, balance }, { after, #page } }
       local loose = {}
       for _, sct in ipairs(sections) do
         local at = sct[1]
@@ -2120,7 +2195,7 @@ return {
     { "each family's feel gate: the melee role, its crowd limits set under its measure", function()
       local gates = T.Feel.gates(T.classOptions.PALADIN)
       eq(#gates, 3, "a gate per family")
-      local want = { { 18, 30 }, { 16, 22 }, { 18, 27 } }
+      local want = { { 18, 30 }, { 16, 22 }, { 18, 26 } }
       for _, g in ipairs(gates) do
         eq(g.role, "melee", "family " .. g.family .. ": melee")
         eq(g.limits.aliveMean, want[g.family][1], "family " .. g.family .. ": the alive mean")
