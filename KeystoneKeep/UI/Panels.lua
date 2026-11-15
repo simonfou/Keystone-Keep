@@ -1003,8 +1003,11 @@ function refreshDraft(p)
 	if ns.Sim.Draft.canPick(world, 0) then
 		if armed then
 			p.skip:SetText(L.CANCEL)
-		else
+		elseif spec.skipHealBp > 0 then
 			p.skip:SetText(string.format(L.SKIP_FMT, spec.skipHealBp / 100))
+		else
+			-- A set whose Skip heals nothing reads no heal.
+			p.skip:SetText(L.SKIP)
 		end
 		p.skip:SetEnabled(not waiting)
 		p.skip:Show()

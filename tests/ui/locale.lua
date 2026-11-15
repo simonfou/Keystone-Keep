@@ -101,7 +101,7 @@ test("strings: every string the UI shows for a class is set by a locale file", f
     end
   end
   eq(classes, #ns.Content.classes, "every class has a set")
-  for _, key in ipairs({ "ULTIMATE", "RANK_FACE_FMT", "SKIP_FMT", "DRAFT_STARTER", "DRAFT_RARE" }) do
+  for _, key in ipairs({ "ULTIMATE", "RANK_FACE_FMT", "SKIP_FMT", "SKIP", "DRAFT_STARTER", "DRAFT_RARE" }) do
     check(set[key], key .. " is set")
   end
 end)

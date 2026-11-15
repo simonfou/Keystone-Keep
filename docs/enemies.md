@@ -43,7 +43,8 @@ every draft end on wave 19 (Druid) and 17 (Warrior) at the median, and
 on wave 19 or 20 in 56 and 19 of 100. The class sets on this
 roster read these rules; the sets on the shared roster keep the shared
 ones. A Skip on this roster gives no reward, where the design brief's
-gives a small one; the draft's Skip button reads its heal, 0%.
+gives a small one; the draft's Skip button reads plain "Skip", with no
+heal.
 
 ## Roles
 

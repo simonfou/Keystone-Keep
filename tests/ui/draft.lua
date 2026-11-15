@@ -985,6 +985,74 @@ test("draft uses: the buttons and the armed line fit the panel at any size, and 
   end
 end, nil, 1)
 
+---------------------------------------------------------------------------
+-- The Skip button reads the heal a Skip gives, and plain Skip on a set
+-- whose Skip heals nothing, as on the roster's rules.
+
+-- A run of class (a class key or the legacy set) with the window at its
+-- default or its smallest size, played to its first wave draft.
+local function skipDraft(class, size)
+  local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
+    or nil
+  local c = T.client({ saved = saved })
+  local ans = c.start()
+  if class == T.LEGACY then
+    T.loadLegacy(ans)
+    local classes = ans.Content.classes
+    classes[#classes + 1] = T.LEGACY
+    check(ans.Main.setClass(T.LEGACY), "the legacy set chosen")
+    c.slash("/kk")
+  else
+    c.slash("/kk")
+    c.slash("/kk class " .. class:lower())
+  end
+  eq(ans.Main.class(), class, class .. " chosen")
+  local frame = c.env.KeystoneKeepFrame
+  if size == "smallest" then
+    eq(frame:GetHeight(), frame.bounds[2], class .. ": the window at its smallest height")
+  else
+    eq(frame:GetHeight(), math.floor(c.screenH * 0.4 + 0.5), class .. ": the window at its default height")
+  end
+  c.seedRandom(3)
+  c.click(ans.Panels.frames.setup.start)
+  local w = ans.Driver.getWorld()
+  return c, ans, w, toWaveDraft(c, ans, w)
+end
+
+-- Checks that the Skip button shows text, one line in the template's
+-- 12 px font that fits the button's width.
+local function skipReads(c, p, text, what)
+  check(p.skip:IsVisible(), what .. ": Skip shown")
+  eq(p.skip:GetText(), text, what .. ": Skip's label")
+  local _, _, bw = c.rect(p.skip)
+  local tw = #text * 5 * 12 / 10 * p.skip:GetEffectiveScale()
+  check(tw <= bw + E, ("%s: %q takes about %.1f px, in %.1f"):format(what, text, tw, bw))
+end
+
+test("draft: on the roster, whose Skip heals nothing, the Skip button reads plain Skip and fits, default and smallest", function()
+  local n = 0
+  for _, class in ipairs({ "DRUID", "WARRIOR" }) do
+    check(ns.Content.sets[class].rules == ns.Content.roster.rules, class .. " plays the roster's rules")
+    for _, size in ipairs({ "default", "smallest" }) do
+      local c, ans, w, p = skipDraft(class, size)
+      eq(w.spec.skipHealBp, 0, class .. ": a Skip heals nothing")
+      eq(ans.L.SKIP, "Skip", "the plain label")
+      skipReads(c, p, ans.L.SKIP, class .. " " .. size)
+      n = n + 1
+    end
+  end
+  eq(n, 4, "two classes at two sizes")
+end, nil, 1)
+
+test("draft: on the legacy set the Skip button reads its 3% heal and fits, default and smallest", function()
+  for _, size in ipairs({ "default", "smallest" }) do
+    local c, ans, w, p = skipDraft(T.LEGACY, size)
+    eq(w.spec.skipHealBp, 300, "a Skip heals 3%")
+    skipReads(c, p, "Skip: heal 3%", "legacy " .. size)
+    eq(ans.L.SKIP_FMT:format(w.spec.skipHealBp / 100), "Skip: heal 3%", "the heal's format")
+  end
+end, nil, 1)
+
 test("mock client: a click with a mouse button the button did not register raises", function()
   local c = T.client()
   local b = c.env.CreateFrame("Button", nil, c.UIParent)
