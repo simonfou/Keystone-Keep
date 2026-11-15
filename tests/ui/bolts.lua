@@ -281,8 +281,12 @@ test("bolts: on the board, a Feral Druid's strikes send no bolt and a Moonkin's 
   eq(moonkin.rangedBolts, moonkin.ranged, "a bolt for each cast that hit")
 end)
 
+-- The Warlock's set on the shared roster, whose archers and casters shoot
+-- at the tower.
+local SHOOTING_SET = T.sharedSet("WARLOCK")
+
 test("bolts: in a run, enemies' shots carry no ability and the tower's carry one", function()
-  local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARLOCK" })
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = SHOOTING_SET })
   local towerShots, enemyShots = 0, 0
   for _ = 1, 6000 do
     if (towerShots > 0 and enemyShots > 0) or w.status ~= "running" then break end

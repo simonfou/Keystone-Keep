@@ -1043,9 +1043,12 @@ test("death spawns and fuses: compile checks", function()
   eq(s and s.anyFuse, 0, "legacy: no fuses")
 end)
 
+-- A set on the shared roster, whichever roster the classes play.
+local ON_SHARED = T.sharedSet("PALADIN")
+
 test("death spawns and fuses: no class off the roster, the fixture or the test content uses them", function()
   -- A class set on Content.roster uses them by design.
-  local names = { "TEST" }
+  local names = { "TEST", ON_SHARED }
   for _, class in ipairs(ns.Content.classes) do
     local set = ns.Content.sets[class]
     if set and set.enemies ~= ns.Content.roster.enemies then names[#names + 1] = class end

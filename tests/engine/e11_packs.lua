@@ -1122,9 +1122,12 @@ test("alternatives: compile refuses alternatives that are not lists of group set
   eq(s and s.waveAlts[1], 3, "all three")
 end)
 
+-- A set on the shared roster, whichever roster the classes play.
+local ON_SHARED = T.sharedSet("PALADIN")
+
 test("packs: no class off the roster, the fixture or the test content uses packs, turns or alternatives", function()
   -- A class set on Content.roster uses them by design.
-  local names = { "TEST" }
+  local names = { "TEST", ON_SHARED }
   for _, class in ipairs(ns.Content.classes) do
     local set = ns.Content.sets[class]
     if set and set.enemies ~= ns.Content.roster.enemies then names[#names + 1] = class end

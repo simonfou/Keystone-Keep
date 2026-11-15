@@ -5532,9 +5532,14 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows; fi
   ns.Content.sets.WARRIOR_NODE1, ns.Content.sets.WARRIOR_BOSS1 = nil, nil
 end)
 
+-- Sets on the shared roster, whichever roster the classes play: the
+-- Paladin's, and the Rogue's for the boss-alone numbers it pins.
+local ON_SHARED = T.sharedSet("PALADIN")
+local ROGUE_SHARED = T.sharedSet("ROGUE")
+
 test("balance: the node's rows and firing at the tower each move the boss-alone numbers", function()
   local Balance = T.Balance
-  local rogue = ns.Content.sets.ROGUE
+  local rogue = ns.Content.sets[ROGUE_SHARED]
   local support = T.classFile("ROGUE").options.support
   local sets, boss = ns.Content.sets, Balance.bosses(Sim, rogue)[1]
   sets.ROGUE_B1 = Balance.bossContent(rogue, boss, 1)
@@ -5553,15 +5558,16 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   eq(run("ROGUE_NB1", "ROGUE_NR1", 1), "929 396 929", "the Venom field's node")
   eq(run("ROGUE_NB1", "ROGUE_NR1", 1, true), "869 330 869", "the node, fired at the tower")
   eq(run("ROGUE_B1", "ROGUE_R1", nil, true), "869 330 869", "fired at the tower without the node")
-  local m, t, node = Balance.nodeMargins(Sim, ns.Content, "ROGUE", 1, 1, support)
+  local m, t, node = Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 1, 1, support)
   eq(("%d %d %.4f"):format(node.id, t, m), "1 929 2.5253", "nodeMargins, one seed")
-  m, t = Balance.nodeMargins(Sim, ns.Content, "ROGUE", 1, 1, support, true)
+  m, t = Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 1, 1, support, true)
   eq(("%d %.4f"):format(t, m), "869 3.0303", "nodeMargins at the tower")
-  check(sets.ROGUE_NODE1.tree[1].id == 1 and sets.ROGUE_NODEREAL1.tower.hp == rogue.tower.hp, "its two sets")
+  check(sets[ROGUE_SHARED .. "_NODE1"].tree[1].id == 1
+    and sets[ROGUE_SHARED .. "_NODEREAL1"].tower.hp == rogue.tower.hp, "its two sets")
   sets.ROGUE_B1, sets.ROGUE_R1, sets.ROGUE_NB1, sets.ROGUE_NR1 = nil, nil, nil, nil
-  sets.ROGUE_NODE1, sets.ROGUE_NODEREAL1 = nil, nil
-  check(Balance.nodeMargins(Sim, ns.Content, "ROGUE", 2, 0, support) == nil, "no seed, no median")
-  sets.ROGUE_NODE2, sets.ROGUE_NODEREAL2 = nil, nil
+  sets[ROGUE_SHARED .. "_NODE1"], sets[ROGUE_SHARED .. "_NODEREAL1"] = nil, nil
+  check(Balance.nodeMargins(Sim, ns.Content, ROGUE_SHARED, 2, 0, support) == nil, "no seed, no median")
+  sets[ROGUE_SHARED .. "_NODE2"], sets[ROGUE_SHARED .. "_NODEREAL2"] = nil, nil
 end)
 
 test("balance: tools/bossalone.lua prints the node margins only with node", function()
@@ -5571,21 +5577,43 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
     p:close()
     return out
   end
-  local plain, node = tool("rogue 1"), tool("rogue 1 node")
+  -- The report the tool prints (Balance.bossAloneReport), made here with
+  -- one seed and the Rogue's options for the set named key; the sets it
+  -- adds are taken off again.
+  local options = T.classFile("ROGUE").options
+  local function report(key, withNode)
+    local sets, had, out = ns.Content.sets, {}, {}
+    for k in pairs(sets) do had[k] = true end
+    T.Balance.bossAloneReport(Sim, ns.Content, { key }, function() return options end, 1, withNode,
+      function(s) out[#out + 1] = s end)
+    local added = {}
+    for k in pairs(sets) do
+      if not had[k] then added[#added + 1] = k end
+    end
+    for _, k in ipairs(added) do sets[k] = nil end
+    return table.concat(out)
+  end
+  -- The tool prints that report for the class it names.
+  eq(tool("rogue 1"), report("ROGUE", false), "rogue 1: the report")
+  eq(tool("rogue 1 node"), report("ROGUE", true), "rogue 1 node: the report with the node lines")
+  check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
+  -- The report's lines, on the Rogue's set on the shared roster.
+  local plain, node = report(ROGUE_SHARED, false), report(ROGUE_SHARED, true)
   local line = "  assassination margin 2.33, x1.47 the Shaman's\n"
   check(plain:find(line, 1, true) and not plain:find("node 1:", 1, true), "without node, the margin line alone")
   check(node:find(line .. (" "):rep(15) .. "node 1: margin 2.53, x1.59, median 929 ticks, x0.64; "
     .. "fired at the tower: margin 3.03, x1.91, median 869 ticks, x0.60\n", 1, true), "with node, its line")
   check(node:find("               node 11: ", 1, true), "every family's node line")
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
-  check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
-end)
+end, nil, 3)
 
 test("balance: the boss-alone boss is the content's own: each boss its waves bring, at its first wave's scale", function()
   local Balance = T.Balance
   -- A class on the shared roster meets the shared boss, at the scale of
-  -- the shared wave that brings it.
-  for _, class in ipairs(ns.Content.classes) do
+  -- the shared wave that brings it; so does a test set on it.
+  local names = { ON_SHARED }
+  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
+  for _, class in ipairs(names) do
     local set = ns.Content.sets[class]
     if set.enemies == ns.Content.shared.enemies then
       local list = Balance.bosses(Sim, set)
@@ -5702,9 +5730,12 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   ok, err = pcall(Balance.bosses, Sim, c)
   check(not ok and err == "wave 2 alternative 2 group 2: Balance.bosses does not read alts", "its group's: " .. tostring(err))
   -- The shared content's end boss is its one boss; Content.roster's are
-  -- Ramstein and Aku'mai.
+  -- Ramstein and Aku'mai. A test set on the shared roster stands for it
+  -- whichever roster the classes play.
   local rk = ns.Content.roster.kinds
-  for _, class in ipairs(ns.Content.classes) do
+  local names = { ON_SHARED }
+  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
+  for _, class in ipairs(names) do
     local set = ns.Content.sets[class]
     local e = Balance.endBosses(Sim, set)
     local got = {}

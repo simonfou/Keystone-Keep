@@ -275,6 +275,25 @@ function T.withToughWaves(c, waves)
   return c
 end
 
+-- A copy of class's set on the shared roster: the set copied, with
+-- Content.shared.enemies and Content.shared.waves themselves as its
+-- enemies and waves, for a test that needs a set on the shared roster
+-- whichever roster the class plays.
+function T.onSharedRoster(class)
+  local c = T.deepCopy(ns.Content.sets[class])
+  c.enemies, c.waves = ns.Content.shared.enemies, ns.Content.shared.waves
+  return c
+end
+
+-- The key of T.onSharedRoster(class) in Content.sets, <class>_SHARED,
+-- registered on the first call. Call it while the test files load, never
+-- inside a test: a set added during a test changes the module state.
+function T.sharedSet(class)
+  local key = class .. "_SHARED"
+  if not ns.Content.sets[key] then ns.Content.sets[key] = T.onSharedRoster(class) end
+  return key
+end
+
 -- "WARRIOR" -> "Warrior", the class's file name.
 function T.className(class)
   return class:sub(1, 1) .. class:sub(2):lower()

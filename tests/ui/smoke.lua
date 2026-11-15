@@ -55,6 +55,16 @@ local function arrowsTo(c, ns, class, step)
   end
 end
 
+-- Whether a live enemy stands on the board of world: an ultimate fired
+-- before the first one spawns finds no target, and the run drops it.
+local function enemyOnBoard(Sim, world)
+  local ent = world.ent
+  for s = 1, ent.count do
+    if ent.alive[s] and ent.team[s] == Sim.World.TEAM_ENEMY then return true end
+  end
+  return false
+end
+
 -- Plays class on client c from the setup panel and abandons the run.
 -- Returns the inputs the run logged, by kind.
 local function play(c, ns, class, index)
@@ -106,7 +116,7 @@ local function play(c, ns, class, index)
         c.mouseDown(board)
       end
       local ultButton = c.buttons(ultName)[1]
-      if ultButton and ultButton.enabled then c.click(ultButton) end
+      if ultButton and ultButton.enabled and enemyOnBoard(Sim, world) then c.click(ultButton) end
     end
     c.frame(STEP)
   end
