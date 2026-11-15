@@ -20,6 +20,11 @@ local addonName, ns = ...
 -- A counter shows as a row of pips, or as a bar: the tower's width, thin,
 -- filled by the counter's share of its cap in the entry's colour. A bar
 -- whose value changes costs one SetWidth.
+--
+-- The rows stand inside the tower's square, stacked up from its bottom
+-- edge, and the badge takes its top right quarter: the board keeps every
+-- enemy token out of the tower's disc, so none draws where they are. The
+-- rows draw over the badge's sublevel and an enemy's health bar.
 
 local Tower = {}
 ns.Tower = Tower
@@ -40,6 +45,9 @@ local PIP_ON_R, PIP_ON_G, PIP_ON_B = 1, 0.82, 0.25
 local PIP_OFF_R, PIP_OFF_G, PIP_OFF_B = 0.15, 0.15, 0.15
 -- A bar's height as a share of the tower's side.
 local BAR_SHARE = 0.12
+-- The rows' sublevel on the OVERLAY layer (a bar's fill one above): over
+-- the badge and the health bars of UI/Bars.lua.
+local ROW_SUB = 2
 
 local floor = math.floor
 
@@ -285,7 +293,7 @@ local function pipRow(j, n)
 		pipTex[j] = row
 	end
 	for k = #row + 1, n do
-		row[k] = newTexture("OVERLAY", 0)
+		row[k] = newTexture("OVERLAY", ROW_SUB)
 	end
 	return row
 end
@@ -294,9 +302,9 @@ end
 local function barRow(j)
 	local back = barBack[j]
 	if not back then
-		back = newTexture("OVERLAY", 0)
+		back = newTexture("OVERLAY", ROW_SUB)
 		back:SetColorTexture(PIP_OFF_R, PIP_OFF_G, PIP_OFF_B, 1)
-		local fill = newTexture("OVERLAY", 1)
+		local fill = newTexture("OVERLAY", ROW_SUB + 1)
 		fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
 		fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)
 		barBack[j], barFill[j] = back, fill
@@ -304,13 +312,14 @@ local function barRow(j)
 	return back, barFill[j]
 end
 
--- Bar row j for value v at y under the tower: the back set on a relayout,
--- the fill's colour when it first shows, its width when it changes.
+-- Bar row j for value v at y over the tower's bottom edge: the back set
+-- on a relayout, the fill's colour when it first shows, its width when it
+-- changes.
 local function renderBar(j, p, v, towerTex, px, y, relayout)
 	local back, fill = barRow(j)
 	if relayout or rowPos[j] ~= y then
 		back:SetSize(px, px * BAR_SHARE)
-		back:SetPoint("TOP", towerTex, "BOTTOM", 0, y)
+		back:SetPoint("BOTTOM", towerTex, "BOTTOM", 0, y)
 		rowPos[j] = y
 	end
 	if not rowShown[j] then
@@ -330,26 +339,27 @@ local function renderBar(j, p, v, towerTex, px, y, relayout)
 	end
 end
 
--- Rows of pips and bars under the tower, one per counter above 0, stacked
--- in order with no gap for the rows that do not show.
+-- Rows of pips and bars inside the tower's square, one per counter above
+-- 0, stacked up from its bottom edge in order with no gap for the rows
+-- that do not show.
 local function renderPips(world, towerTex, px, relayout)
 	local values = world.ctr and world.ctr.value
 	local side = px * PIP_SHARE
 	local gap = side * PIP_GAP
-	local y = -gap
+	local y = gap
 	for j = 1, pipRowN do
 		local p = pipRows[j]
 		local v = values and values[p.ctr] or 0
 		if v > 0 and p.bar then
 			renderBar(j, p, v, towerTex, px, y, relayout)
-			y = y - px * BAR_SHARE - gap
+			y = y + px * BAR_SHARE + gap
 		elseif v > 0 then
 			local row = pipRow(j, p.n)
 			if relayout or rowPos[j] ~= y then
 				for k = 1, p.n do
 					local t = row[k]
 					t:SetSize(side, side)
-					t:SetPoint("TOP", towerTex, "BOTTOM", (k - (p.n + 1) / 2) * (side + gap), y)
+					t:SetPoint("BOTTOM", towerTex, "BOTTOM", (k - (p.n + 1) / 2) * (side + gap), y)
 				end
 				rowPos[j] = y
 			end
@@ -373,7 +383,7 @@ local function renderPips(world, towerTex, px, relayout)
 				end
 				rowLit[j] = lit
 			end
-			y = y - side - gap
+			y = y + side + gap
 		elseif rowShown[j] then
 			hideRow(j)
 		end
@@ -398,8 +408,8 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 	if relayout then
 		if anchoredTo ~= towerTex then
 			badge:ClearAllPoints()
-			badge:SetPoint("TOPLEFT", towerTex, "CENTER", 0, 0)
-			badge:SetPoint("BOTTOMRIGHT", towerTex, "BOTTOMRIGHT", 0, 0)
+			badge:SetPoint("TOPLEFT", towerTex, "TOP", 0, 0)
+			badge:SetPoint("BOTTOMRIGHT", towerTex, "RIGHT", 0, 0)
 		end
 		placeRing(towerTex, towerPx)
 		anchoredTo, anchoredPx = towerTex, towerPx

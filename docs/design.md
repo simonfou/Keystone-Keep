@@ -146,8 +146,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     a resource bar spent on a small cooldown spell.
 - **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
   like are spent by the tower on its own. Any counter of 5 or less shows as
-  small read-only pips under the tower; Rage shows as a bar under the
-  tower.
+  small read-only pips along the tower's bottom edge, inside its square;
+  Rage shows as a bar there.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
   targeting rule (by default, the enemy closest to the tower). Hits are
   instant; the presentation draws a ranged ability's bolt in flight, and

@@ -419,3 +419,11 @@ inside the addon.
 - The window shows its new menu or panel before it hides the old one, so
   that a shown overlay always holds one of them. The Talents screen lays
   its icons out again after a layout that stopped part way.
+- The Feral starter brings Maul, 300% every third Swipe of one Bear
+  Form, named on its note; the Maul card leaves the draft. Rip takes the
+  healthiest enemy in reach without its bleed, an elite or a boss first,
+  and Ferocious Bite takes the points once every enemy in reach bleeds
+  from it. Wrath's card has no note.
+- The counters' pips and bars stand inside the tower's square, stacked
+  up from its bottom edge, and the badge takes its top right quarter:
+  no enemy token draws there.

@@ -190,9 +190,12 @@ the ring grows no larger than the flashes shown at once.
 `UI/Tower.lua` draws over the tower what `Content/Looks.lua` lists by
 class: `towerState`, the states its badge shows (first match wins);
 `ultRing`, the buffs that ring it while they run; and `pips`, the
-counters under it, one row per counter above 0, in the list's order,
-stacked one gap apart with no gap for a row that does not show. A `pips`
-entry is
+counters, one row per counter above 0, in the list's order, stacked one
+gap apart with no gap for a row that does not show. The rows stand
+inside the tower's square, stacked up from its bottom edge, and the
+badge takes the square's top right quarter: the board keeps every enemy
+token out of the tower's disc, so no token draws where they are. A
+`pips` entry is
 
 | Field | Meaning |
 | --- | --- |

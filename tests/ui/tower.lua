@@ -24,10 +24,10 @@ local function towerOn(content)
 end
 
 -- The overlay's textures under the board: the badge (anchored by its top
--- left corner to the tower's centre), the ring (the round mask on two
--- anchors), the bars (a back anchored by its top, its fill anchored to the
--- back's left edge) and the pips (the other textures anchored by their
--- top), shown or not.
+-- left corner to the middle of the tower's top edge), the ring (the round
+-- mask on two anchors), the bars (a back anchored by its bottom, its fill
+-- anchored to the back's left edge) and the pips (the other textures
+-- anchored by their bottom), shown or not.
 local function parts(c, Board)
   local out = { pips = {}, bars = {} }
   local backs = {}
@@ -41,13 +41,13 @@ local function parts(c, Board)
   for _, r in ipairs(c.regions) do
     if r.kind == "Texture" and c.under(r, Board.frame) then
       local p = r.points
-      if #p == 2 and p[1].point == "TOPLEFT" and p[1].relPoint == "CENTER" then
+      if #p == 2 and p[1].point == "TOPLEFT" and p[1].relPoint == "TOP" then
         out.badge = r
       elseif #p == 2 and r.file == RING_FILE then
         out.ring = r
-      elseif #p == 1 and p[1].point == "TOP" and backs[r] then
+      elseif #p == 1 and p[1].point == "BOTTOM" and backs[r] then
         out.bars[#out.bars + 1] = { back = r, fill = backs[r] }
-      elseif #p == 1 and p[1].point == "TOP" then
+      elseif #p == 1 and p[1].point == "BOTTOM" then
         out.pips[#out.pips + 1] = r
       end
     end
@@ -70,7 +70,7 @@ local function towerTexture(c, Board, w)
 end
 
 -- The shown pips, as one string of lit (x) and unlit (o) marks per row,
--- rows top to bottom and pips left to right.
+-- rows bottom to top (the entries' order) and pips left to right.
 local function pipRows(c, Board)
   local rows, keys = {}, {}
   for _, t in ipairs(parts(c, Board).pips) do
@@ -83,7 +83,7 @@ local function pipRows(c, Board)
       table.insert(rows[y], t)
     end
   end
-  table.sort(keys, function(a, b) return a > b end)
+  table.sort(keys)
   local out = {}
   for _, y in ipairs(keys) do
     local row = rows[y]
@@ -141,7 +141,7 @@ test("tower: the Warrior's stance, its family starter's, shows on the badge", fu
   eq(bw, tw / 2, "half the tower's width")
   eq(bh, th / 2, "half the tower's height")
   eq(bl + bw, tl + tw, "on the tower's right edge")
-  eq(bb, tb, "on the tower's bottom edge")
+  eq(bb + bh, tb + th, "on the tower's top edge")
   eq(table.concat(badge.texCoord, ","), "0.08,0.92,0.08,0.92", "the icon's border trimmed")
   c.resetCalls()
   Board.render(w, 1)
@@ -330,7 +330,7 @@ test("tower: a refreshed ultimate's ring is back at full strength, never above i
   check(ring.alpha < 0.5, "fading from the refreshed length")
 end)
 
-test("tower: counters show as pips under the tower, a row only while its counter is above 0", function()
+test("tower: counters show as pips inside the tower's square, a row only while its counter is above 0", function()
   local function pips(class, values)
     local Board, c = towerOn()
     local w = newRun(class)
@@ -357,21 +357,22 @@ test("tower: counters show as pips under the tower, a row only while its counter
       side = select(3, dc.rect(t))
     end
   end
-  table.sort(ys, function(a, b) return a > b end)
+  table.sort(ys)
   table.sort(xs)
   local pitch = xs[2] - xs[1]
   eq(#ys, 2, "two rows")
-  check(math.abs(ys[1] + (pitch - side)) < 1e-6, "the first row one gap under the tower")
-  check(math.abs(ys[2] - (ys[1] - pitch)) < 1e-6, "the second right under the first, no gap for the hidden rows")
+  check(math.abs(ys[1] - (pitch - side)) < 1e-6, "the first row one gap over the tower's bottom edge")
+  check(math.abs(ys[2] - (ys[1] + pitch)) < 1e-6, "the second right over the first, no gap for the hidden rows")
 
   local rows, Board, c, w = pips("PALADIN", { [2500] = 1, [2501] = 2 })
   eq(rows, "xoo xxoo", "Paladin: two rows")
   local tower = towerTexture(c, Board, w)
-  local _, tb = c.rect(tower)
+  local tl, tb, tw, th = c.rect(tower)
   for _, t in ipairs(parts(c, Board).pips) do
     if t:IsVisible() then
-      local _, b, _, h = c.rect(t)
-      check(b + h < tb, "under the tower")
+      local l, b, pw, h = c.rect(t)
+      check(b > tb and b + h < tb + th / 2, "in the tower's lower half")
+      check(l >= tl - 1e-6 and l + pw <= tl + tw + 1e-6, "between the tower's left and right edges")
     end
   end
   c.resetCalls()
@@ -384,7 +385,7 @@ end)
 
 test("tower: the Druid's pips drop on the tick of a shift: the points as Bear Form starts, the Swipes as Cat Form returns", function()
   local COMBO, SWINGS, BEAR, LOCK = 9501, 9503, 9454, 9455
-  for _, case in ipairs({ { cards = { 9881 }, back = "" }, { cards = { 9881, 17056 }, back = "xxooo" } }) do
+  for _, case in ipairs({ { cards = {}, back = "" }, { cards = { 17056 }, back = "xxooo" } }) do
     local Board, c = towerOn()
     local w = newRun("DRUID")
     T.own(w, 768)
@@ -531,7 +532,7 @@ local function near(a, b, what)
   check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
 end
 
-test("tower: a bar entry draws the Warrior's Rage as a thin red bar under the tower, filled by its share of the cap", function()
+test("tower: a bar entry draws the Warrior's Rage as a thin red bar on the tower, filled by its share of the cap", function()
   local Board, c, Tower = towerOn()
   local w = newRun("WARRIOR")
   Sim.step(w)
@@ -551,8 +552,8 @@ test("tower: a bar entry draws the Warrior's Rage as a thin red bar under the to
   local bl, bb, bw, bh = c.rect(back)
   near(bw, tw, "the tower's width")
   near(bh, 0.12 * th, "a thin bar")
-  near(bl, tl, "under the tower's left edge")
-  near(tb - (bb + bh), 0.16 * 0.3 * th, "one pip gap under the tower")
+  near(bl, tl, "from the tower's left edge")
+  near(bb - tb, 0.16 * 0.3 * th, "one pip gap over the tower's bottom edge")
   eq(table.concat(back.color, ","), "0.15,0.15,0.15,1", "on a dark back")
   local fl, fb, fw, fh = c.rect(fill)
   near(fw, 0.6 * tw, "filled to 60%")
@@ -641,7 +642,7 @@ test("tower: a bar of a small counter fills by its own cap, full from the cap on
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
 end)
 
-test("tower: bars and pips stack under the tower in entry order, one gap apart, and follow a resized tower", function()
+test("tower: bars and pips stack up from the tower's bottom edge in entry order, one gap apart, and follow a resized tower", function()
   local function stacked(list)
     local content = setmetatable({ pips = { WARRIOR = list } }, { __index = ns.Content })
     local Board, c = towerOn(content)
@@ -651,9 +652,9 @@ test("tower: bars and pips stack under the tower in entry order, one gap apart, 
     Board.render(w, 1)
     return Board, c, w
   end
-  local function top(c, r)
-    local _, b, _, h = c.rect(r)
-    return b + h
+  local function bottom(c, r)
+    local _, b = c.rect(r)
+    return b
   end
   -- A bar, then pips of the same counter.
   local Board, c, w = stacked({ { ctr = 1501, bar = true, r = 10, g = 20, b = 30 }, { ctr = 1501, n = 4, per = 25 } })
@@ -664,15 +665,24 @@ test("tower: bars and pips stack under the tower in entry order, one gap apart, 
   local fill = p.bars[1].fill.color
   eq(("%.0f,%.0f,%.0f"):format(fill[1] * 255, fill[2] * 255, fill[3] * 255), "10,20,30", "in its colour")
   eq(pipRows(c, Board), "xxoo", "then the pips")
-  near(top(c, p.bars[1].back), tb - gap, "the bar first, one gap under the tower")
+  near(bottom(c, p.bars[1].back), tb + gap, "the bar first, one gap over the tower's bottom edge")
   for _, t in ipairs(p.pips) do
-    if t:IsVisible() then near(top(c, t), tb - gap - 0.12 * th - gap, "the pips one gap under the bar") end
+    if t:IsVisible() then near(bottom(c, t), tb + gap + 0.12 * th + gap, "the pips one gap over the bar") end
   end
+  -- The badge and the health bars of UI/Bars.lua draw on the OVERLAY
+  -- layer's sublevels 0 and 1: the rows draw over both.
+  local back, barFill = p.bars[1].back, p.bars[1].fill
+  check(back.layer == "OVERLAY" and back.sublevel > 1, "the bar's back over the badge and the health bars")
+  eq(barFill.sublevel, back.sublevel + 1, "its fill over its back")
+  for _, t in ipairs(p.pips) do
+    check(t.layer == "OVERLAY" and t.sublevel > 1, "a pip over the badge and the health bars")
+  end
+  check(p.badge and p.badge.layer == "OVERLAY" and p.badge.sublevel < back.sublevel, "the badge under the rows")
   -- Pips, then a bar.
   Board, c, w = stacked({ { ctr = 1501, n = 4, per = 25 }, { ctr = 1501, bar = true, r = 10, g = 20, b = 30 } })
   _, tb, _, th = c.rect(towerTexture(c, Board, w))
   p = parts(c, Board)
-  near(top(c, p.bars[1].back), tb - gap - side - gap, "the bar one gap under the pips")
+  near(bottom(c, p.bars[1].back), tb + gap + side + gap, "the bar one gap over the pips")
   -- A larger board: the bar keeps the tower's width and its place.
   Board.frame:SetSize(1000, 1000)
   Board.render(w, 1)
@@ -681,7 +691,7 @@ test("tower: bars and pips stack under the tower in entry order, one gap apart, 
   local _, _, bw, bh = c.rect(p.bars[1].back)
   near(bw, tw, "resized: the tower's width")
   near(bh, 0.12 * th, "resized: thin")
-  near(top(c, p.bars[1].back), tb - 0.16 * 0.3 * th - 0.16 * th - 0.16 * 0.3 * th, "resized: under the pips")
+  near(bottom(c, p.bars[1].back), tb + 0.16 * 0.3 * th + 0.16 * th + 0.16 * 0.3 * th, "resized: over the pips")
   near(select(3, c.rect(p.bars[1].fill)), 0.5 * tw, "resized: still half full")
 end)
 

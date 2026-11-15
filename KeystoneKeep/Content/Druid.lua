@@ -236,13 +236,15 @@ Content.druid = {
     { id = RAKE, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL, tags = MELEE + BUILDER, power = 5000,
       status = RAKE_BLEED, noBuff = BEAR_FORM,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = RAKE_BLEED }, NEAREST } },
-    -- Rip: every point from three into a bleed on an elite or a boss in
-    -- reach without one, 30% a second each; Ferocious Bite takes the
-    -- points otherwise.
+    -- Rip: every point from three into a bleed, 30% a second each, on the
+    -- healthiest enemy in reach without one, an elite or a boss first;
+    -- Ferocious Bite takes the points once every enemy in reach bleeds
+    -- from it.
     { id = RIP, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL, tags = MELEE + FINISHER, power = 0,
       status = RIP_BLEED, statusPerPoint = 6000, ctr = COMBO, cost = 3, spendAll = 1, noBuff = BEAR_FORM, lane = 1,
       prio = RIP_PRIO,
-      sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RIPPED } } },
+      sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = RIPPED },
+        { filter = D.F_ANY, score = D.S_HPMAX, nomark = RIPPED } } },
     -- Pounce, a leap at an enemy on its way in, 25 to 60 out, that a stun
     -- takes on: a caster mid-cast first (the stun stops its cast), then
     -- a caster, then the healthiest.
@@ -411,9 +413,11 @@ Content.druid = {
     -- strike it lists by its own name. Every builder that fires in Cat
     -- Form gives a point; the form raises the melee strikes and the bleeds
     -- they put, doubles the tower's health for the swarm it meets in
-    -- contact, and casts nothing.
+    -- contact, and casts nothing. Maul is Bear Form's, on its swing: one
+    -- every third Swipe of one Bear Form (the count drops as Cat Form
+    -- comes back).
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
-      abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD },
+      abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD, MAUL },
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
       -- The points are Cat Form's: the shift into Bear Form drops them, and
       -- Bear Form builds none (bearSpend), so Cat Form comes back with what
@@ -421,18 +425,16 @@ Content.druid = {
       -- own card).
       triggers = { { on = D.ON_CAST, tag = BUILDER, noEcho = 1, effect = D.EFF_COUNTER, a = COMBO, b = 1 },
         { on = D.ON_CAST, ability = ENTER_BEAR, effect = D.EFF_SPEND, a = COMBO, b = 0 },
-        bearSpend(POUNCE), bearSpend(PRIMAL_BITE), bearSpend(BERSERK_BITE) } },
+        bearSpend(POUNCE), bearSpend(PRIMAL_BITE), bearSpend(BERSERK_BITE),
+        { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
+        { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_SPEND, a = SWINGS, b = 0 } } },
     { id = 9904, kind = S, family = FERAL, icon = 132122, abilities = { RAKE } },
     { id = 1079, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132152, needsCard = C_CAT, abilities = { RIP } },
     { id = 9827, kind = S, family = FERAL, icon = 132142, abilities = { POUNCE } },
-    -- Lacerate and Maul are Bear Form's, on its swing: a stack on every
-    -- enemy Swipe hits, a Maul every third Swipe of one Bear Form (the
-    -- count drops as Cat Form comes back).
+    -- Lacerate is Bear Form's, on its swing: a stack on every enemy Swipe
+    -- hits.
     { id = 1235827, kind = S, family = FERAL, icon = 132131, needsCard = C_CAT, abilities = { LACERATE_APPLY },
       triggers = { { on = D.ON_HIT, ability = SWIPE, effect = D.EFF_EXTRA, a = LACERATE_APPLY, b = 1, c = 10000 } } },
-    { id = 9881, kind = S, family = FERAL, rarity = UNCOMMON, icon = 132136, needsCard = C_CAT, abilities = { MAUL },
-      triggers = { { on = D.ON_CAST, ability = SWIPE, effect = D.EFF_COUNTER, a = SWINGS, b = 1, c = MAUL },
-        { on = D.ON_CAST, ability = CAT_SHIFT, effect = D.EFF_SPEND, a = SWINGS, b = 0 } } },
     -- Frenzied Regeneration: each finisher heals the tower.
     { id = 22842, kind = T, family = FERAL, icon = 132091, needsCard = C_CAT,
       triggers = { { on = D.ON_CAST, tag = FINISHER, effect = D.EFF_HEAL, a = 300 } } },

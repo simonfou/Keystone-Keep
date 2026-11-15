@@ -13,7 +13,7 @@ local addonName, ns = ...
 --   The badge leaves out a state the tower's model shows.
 -- - ultRing: the buffs that draw a ring under the tower while they run,
 --   in the ring's colour.
--- - pips: the counters shown under the tower, in rows in this order: n
+-- - pips: the counters shown on the tower, in rows in this order: n
 --   pips of per points each, or with bar = true a thin bar the tower's
 --   width, filled by the counter's share of its cap, in r, g and b
 --   (0-255).
@@ -189,6 +189,7 @@ Content.towerAbility = {
     [9041] = 132140, -- Claw, on the Feral card
     [9042] = 132127, -- Ferocious Bite, on the Feral card
     [9043] = 134296, -- Swipe, on the Feral card
+    [9051] = 132136, -- Maul, on the Feral card
     [9046] = 132115, -- Cat Form, the shift back
     [9056] = 132115, -- Cat Form, the form's hold
     [9021] = 135753, -- Starfire, on the Moonkin Form card

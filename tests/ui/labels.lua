@@ -643,7 +643,7 @@ test("labels: an ability named apart is one a list puts on its class's tower, ou
   end
   for class in pairs(own) do check(ns.Content.sets[class], class .. " is a class") end
   eq(classes, #ns.Content.classes, "every class")
-  eq(entries, 24, "the entries")
+  eq(entries, 25, "the entries")
   -- The rule turns down what is not on the tower's lists.
   local warrior, druid = Sim.compile(ns.Content.sets.WARRIOR), Sim.compile(ns.Content.sets.DRUID)
   eq(namedApartProblem(warrior, 999999), "not an ability of its class", "an unknown id")

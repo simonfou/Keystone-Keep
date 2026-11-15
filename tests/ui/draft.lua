@@ -221,9 +221,9 @@ test("draft: a card with a look reads by it while the look's card is owned: the 
   local function wrath(rank)
     local name = L.CARD_5176 .. (rank > 0 and " " .. ROMAN[rank] or "")
     local face = rank > 0 and L.RANK_FACE_FMT:format(L.CARD_5176, ROMAN[rank]) or L.CARD_5176_FACE
-    return { name = name, face = face, note = L.CARD_5176_NOTE, icon = 136006, title = name, face2 = face,
-      note2 = L.CARD_5176_NOTE }
+    return { name = name, face = face, icon = 136006, title = name, face2 = face }
   end
+  eq(rawget(L, "CARD_5176_NOTE"), nil, "Wrath's card has no note")
   -- Before the starter is picked: Wrath.
   same(shows(0), wrath(0), "before the starter")
   same(shows(2), wrath(2), "a Rank card before the starter")
