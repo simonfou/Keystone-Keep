@@ -281,21 +281,21 @@ test("marks: LOW reads rules.lowHpBp", function()
   check(not Target.hasMark(w, g, D.MARK_LOW), "31% is not")
 end)
 
--- Two strikes that prefer Unholy and anything but a boss, and the
--- roster's own enemies.
+-- Two strikes that prefer Unholy and anything but a boss, and the legacy
+-- set's roster (tests/legacy.lua).
 sets.AIM_ROSTER = (function()
   local c = base({
     strike(1, { stage(D.F_MARK, D.S_NEAREST, D.MARK_UNHOLY) }),
     strike(2, { stage(D.F_NOMARK, D.S_NEAREST, D.MARK_BOSS) }),
   })
-  c.enemies = T.deepCopy(ns.Content.shared.enemies)
+  c.enemies = T.deepCopy(ns.Content.legacy.enemies)
   c.waves = { { at = 100000, groups = { { enemy = c.enemies[1].kind, count = 1, every = 1, delay = 0 } } } }
   return c
 end)()
 
 test("marks: an Undead roster kind passes Mark Unholy; No mark Boss skips the boss", function()
   local w = run("AIM_ROSTER")
-  local K = ns.Content.shared.kinds
+  local K = ns.Content.legacyKinds
   local function index(kind)
     for e = 1, w.spec.enemyN do if w.spec.enemies[e].kind == kind then return e end end
   end

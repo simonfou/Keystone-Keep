@@ -344,10 +344,14 @@ class: they play the fixture, test sets of their own, or the legacy set.
 shipped: the Shaman's kit, cards and tree with its own copies of the
 rules, the legacy roster and its 20 waves, the neutral cards, the Sayge
 buff and the Keep, sharing no table with the live content. Its card
-strings resolve through the live locale by card id; its looks are the
-live ones. A change to one class then fails only that class's tests:
-its file, and its own rows of the tests that cover every class (named
-`<CLASS>: ...`, registered with `T.eachClass` or by class).
+strings resolve through the live locale by card id, so no test asserts
+their text; its looks are the live ones. A change to one class then
+fails only that class's tests: its file, and its own rows of the tests
+that cover every class (named `<CLASS>: ...`, registered with
+`T.eachClass` or by class). Where a shared test file pins a value per
+class (the content hashes, the abilities named apart, the label rows),
+each class's entry stands on its own line with a blank line around it,
+so that changes to two classes merge apart.
 
 The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the

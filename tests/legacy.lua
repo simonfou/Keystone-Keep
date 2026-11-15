@@ -12,9 +12,12 @@ local addonName, ns = ...
 -- Content.sets.LEGACY); Content.legacyKinds names the roster's kinds.
 --
 -- Its ids and kinds are the Shaman's. Card strings are keyed by card id,
--- so they resolve through the live locale files while those hold them;
--- nothing keyed by its set key (CLASS_LEGACY, NODE_LEGACY_<n>) exists,
--- and no test reads such a key. Its looks are the live ones of the same
+-- so they resolve through the live locale files while those hold them,
+-- and read as their keys once the live locale drops them: no test may
+-- assert a legacy card's text, only compare what is shown with what the
+-- locale gives. Nothing keyed by its set key (CLASS_LEGACY,
+-- NODE_LEGACY_<n>, BRANCH_LEGACY_<n>) exists; a screen that shows the set
+-- shows those keys, and no test reads their text. Its looks are the live ones of the same
 -- kinds and ability ids; it adds a look only where none is set, so that
 -- it keeps one when live content drops a kind.
 

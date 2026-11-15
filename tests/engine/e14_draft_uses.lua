@@ -1255,8 +1255,15 @@ end)
 
 test("draft uses: the bots banish a card of another family and refresh a draft with nothing good", function()
   local B = T.Balance
-  -- The Mage has a card of two families.
-  local w = run(7, { 0, 0, 3, 3 }, "MAGE")
+  -- The legacy set with a card of two families: Flame Shock, Elemental,
+  -- also Enhancement.
+  local FLAME_SHOCK, ENHANCEMENT = 8050, 2
+  local dualSet = T.deepCopy(ns.Content.legacy)
+  for _, card in ipairs(dualSet.cards) do
+    if card.id == FLAME_SHOCK then card.family2 = ENHANCEMENT end
+  end
+  ns.Content.sets.DU_DUAL = dualSet
+  local w = run(7, { 0, 0, 3, 3 }, "DU_DUAL")
   check(nextWaveDraft(w), "a wave draft")
   local spec, d = w.spec, w.draft
   -- A card of family f, not a kit card, whose second family is g (nil:
@@ -1352,4 +1359,5 @@ test("draft uses: the bots banish a card of another family and refresh a draft w
   check(second, "a second card of the higher family")
   w.card.picks[second] = 1
   eq(choice("greedy"), "banish 1", "the family of the most owned cards")
+  ns.Content.sets.DU_DUAL = nil
 end)

@@ -315,10 +315,10 @@ end)
 
 test("roster: each wave's alternatives, bodies and effective health, within 12% of its target", function()
   eq(#R.waves, 20, "twenty waves")
-  local shared = ns.Content.shared.waves
+  local legacy = ns.Content.legacy.waves
   for w, wave in ipairs(R.waves) do
-    eq(wave.at, shared[w].at, "wave " .. w .. ": the shared start")
-    eq(wave.scale, shared[w].scale, "wave " .. w .. ": the shared scale")
+    eq(wave.at, legacy[w].at, "wave " .. w .. ": the legacy start")
+    eq(wave.scale, legacy[w].scale, "wave " .. w .. ": the legacy scale")
     check(wave.groups == nil, "wave " .. w .. ": alternatives only")
     eq(#wave.alts, w == 20 and 4 or 3, "wave " .. w .. ": its alternatives")
     local base = 1000 * 1.09 ^ (w - 1)

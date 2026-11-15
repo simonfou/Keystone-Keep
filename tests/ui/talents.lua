@@ -25,6 +25,20 @@ local function session(opts)
   return c, c.start()
 end
 
+-- A session whose class is the legacy set (tests/legacy.lua), loaded into
+-- the client's content and offered after the classes, so that a test of
+-- the screen's layout reads a tree no class file changes. Its names are
+-- the locale's keys.
+local function legacySession(opts)
+  local c = T.client(opts)
+  local ns = c.start()
+  T.loadLegacy(ns)
+  local classes = ns.Content.classes
+  classes[#classes + 1] = T.LEGACY
+  check(ns.Main.setClass(T.LEGACY), "the legacy set chosen")
+  return c, ns
+end
+
 -- What Panels last handed the tooltip: owner, title and its lines, each
 -- as { text, colour }.
 local function recordTips(ns)
@@ -227,41 +241,45 @@ test("talents screen: setup has one Talents button and no Keep button; Talents a
   check(setup.back:IsShown(), "and setup's Back returns to the end screen")
 end)
 
-test("talents screen: for every class, the tree lies left of the divider and The Keep right of it, at every window size", function()
-  local checked, sizes = 0, 0
+-- Each size checks every node of the class's tree and every Keep icon.
+T.eachClass("the Talents screen shows its tree left of the divider and The Keep right of it, at every window size",
+  function(class)
+  local sizes = 0
   for _, size in ipairs({ "default", "smallest" }) do
     local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
       or nil
     local c, ns = session({ saved = saved, screenH = SCREEN_H })
     c.slash("/kk")
-    for _, class in ipairs(ns.Main.classes()) do
-      c.slash("/kk class " .. class)
-      openTalents(c, ns)
-      local p = ns.Panels.frames.talents
-      if size == "default" then
-        -- The arena area of the default window: 251 by 255 units.
-        local area = p.parent
-        eq(("%.0f x %.0f"):format(area:GetWidth(), area:GetHeight()), "251 x 255", class .. ": the default arena area")
-        eq(("%.3f"):format(p:GetScale()), "0.765", class .. ": the Talents screen's scale")
-      else
-        eq(p:GetScale(), 0.7, class .. ": the smallest window's scale")
-      end
-      checked = checked + checkLayout(c, ns, class .. " " .. size)
-      sizes = sizes + 1
-      if size == "default" then
-        for _, wh in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
-          ns.Panels.layout(wh[1], wh[2])
-          checked = checked + checkLayout(c, ns, class .. " " .. wh[1])
-          sizes = sizes + 1
-        end
-        ns.Panels.layout(p.parent:GetWidth(), p.parent:GetHeight())
-      end
-      c.click(p.back)
+    c.slash("/kk class " .. class)
+    eq(ns.Main.class(), class, class .. ": chosen")
+    openTalents(c, ns)
+    local p = ns.Panels.frames.talents
+    local spec = ns.Main.spec()
+    check(spec.nodeN > 0 and spec.keepN > 0, class .. ": a tree and The Keep")
+    local icons = spec.nodeN + spec.keepN
+    if size == "default" then
+      -- The arena area of the default window: 251 by 255 units.
+      local area = p.parent
+      eq(("%.0f x %.0f"):format(area:GetWidth(), area:GetHeight()), "251 x 255", class .. ": the default arena area")
+      eq(("%.3f"):format(p:GetScale()), "0.765", class .. ": the Talents screen's scale")
+    else
+      eq(p:GetScale(), 0.7, class .. ": the smallest window's scale")
     end
+    eq(checkLayout(c, ns, class .. " " .. size), icons, class .. " " .. size .. ": icons checked")
+    sizes = sizes + 1
+    if size == "default" then
+      for _, wh in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
+        ns.Panels.layout(wh[1], wh[2])
+        eq(checkLayout(c, ns, class .. " " .. wh[1]), icons, class .. " " .. wh[1] .. ": icons checked")
+        sizes = sizes + 1
+      end
+      ns.Panels.layout(p.parent:GetWidth(), p.parent:GetHeight())
+    end
+    c.click(p.back)
+    eq(ns.Panels.current(), "setup", class .. " " .. size .. ": Back")
   end
-  eq(sizes, 4 * 9, "nine classes at four sizes")
-  check(checked >= 36 * 20, "icons checked: " .. checked)
-end, nil, 2)
+  eq(sizes, 4, "four sizes")
+end)
 
 test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 and the other panels to 0.797", function()
   local c, ns = session()
@@ -287,11 +305,11 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
 end)
 
 test("talents screen: every head, line, node, the divider and the strip's buttons sit at their place, in units from the top centre", function()
-  local c, ns = session({ screenH = SCREEN_H })
+  local c, ns = legacySession({ screenH = SCREEN_H })
   c.slash("/kk")
   local p = openTalents(c, ns)
   local spec = ns.Main.spec()
-  eq(ns.Main.class(), "SHAMAN", "the Shaman, whose tree has a node of no branch")
+  eq(ns.Main.class(), T.LEGACY, "the legacy set, whose tree has a node of no branch")
   for _, size in ipairs({ "default", "1000" }) do
     if size == "1000" then ns.Panels.layout(1000, 1000) end
     eq(anchor(p, p.title), "TOP 0,-10 GameFontNormalLarge", size .. ": the title")
@@ -333,7 +351,7 @@ test("talents screen: every head, line, node, the divider and the strip's button
       end
       eq(place(c, p, p.nodes[i]), ("%.0f..%.0f,%.0f..%.0f"):format(x - 12, x + 12, y, y - 24), size .. ": node " .. i)
     end
-    eq(deepest .. " " .. loose, "6 1", "the Shaman: six nodes in the deepest branch, one of no branch")
+    eq(deepest .. " " .. loose, "6 1", "the legacy set: six nodes in the deepest branch, one of no branch")
     eq(place(c, p, p.nodes[6]), "-134..-110,-224..-248", size .. ": the deepest branch's last node")
     eq(place(c, p, p.nodes[16]), "-50..-26,-258..-282", size .. ": the node of no branch")
   end
@@ -621,9 +639,9 @@ test("talents screen: a content of 8 Keep nodes lays them out two per row inside
   end
 end)
 
-test("talents screen: every head, line and button label fits its box, with two-digit numbers", function()
+test("talents screen: every shared line and button label fits its box, with two-digit numbers", function()
   local c, ns = session()
-  local L, Main = ns.L, ns.Main
+  local L = ns.L
   c.slash("/kk")
   openTalents(c, ns)
   local n = 0
@@ -631,13 +649,6 @@ test("talents screen: every head, line and button label fits its box, with two-d
   local function fits(text, px, box, what)
     local w = textUnits(text, px)
     check(w <= box + E, ("%s: %q takes about %.0f units, in %.0f"):format(what, text, w, box))
-    n = n + 1
-  end
-  -- A head's 10 px text takes up to 6.4 units a character on the client
-  -- ("Marksmanship" is wider than 76 units), more than textUnits counts.
-  local function headFits(text, what)
-    local w = #text * 6.4
-    check(w <= 84 + E, ("%s: %q takes up to %.0f units, in 84"):format(what, text, w))
     n = n + 1
   end
   fits(L.TALENTS, 16, 328, "the title")
@@ -649,11 +660,31 @@ test("talents screen: every head, line and button label fits its box, with two-d
   fits(L.RESPEC_TREE, 12, 100, "Respec tree")
   fits(L.BACK, 12, 72, "Back")
   fits(L.RESPEC_KEEP, 12, 90, "Respec Keep")
-  for _, class in ipairs(Main.classes()) do
-    fits(L["CLASS_" .. class], 12, 244, class .. ": the class name")
-    for b = 1, 3 do headFits(L["BRANCH_" .. class .. "_" .. b], class .. ": head " .. b) end
+  eq(n, 8, "every text")
+end)
+
+T.eachClass("the Talents screen's class name and heads fit their boxes", function(class)
+  local c, ns = session()
+  local L = ns.L
+  c.slash("/kk")
+  c.slash("/kk class " .. class)
+  eq(ns.Main.class(), class, class .. ": chosen")
+  openTalents(c, ns)
+  local n = 0
+  local name = rawget(L, "CLASS_" .. class)
+  check(name, class .. ": a class name")
+  local w = textUnits(name, 12)
+  check(w <= 244 + E, ("%s: the class name %q takes about %.0f units, in 244"):format(class, name, w))
+  n = n + 1
+  -- A head's 10 px text takes up to 6.4 units a character on the client
+  -- ("Marksmanship" is wider than 76 units), more than textUnits counts.
+  for b = 1, 3 do
+    local head = rawget(L, "BRANCH_" .. class .. "_" .. b)
+    check(head, class .. ": head " .. b)
+    check(#head * 6.4 <= 84 + E, ("%s: head %d %q takes up to %.0f units, in 84"):format(class, b, head, #head * 6.4))
+    n = n + 1
   end
-  eq(n, 8 + 9 * 4, "every text")
+  eq(n, 4, "every text")
 end)
 
 test("talents screen: an idle Keep icon tells its idle ranks, shows its face in full in its tooltip, and the icons never overlap", function()

@@ -80,12 +80,19 @@ local function play(c, ns, class, index)
   eq(Main.class(), class, "the class picked")
   eq(setup.class:GetText(), L["CLASS_" .. class], class .. ": the class line")
 
-  -- The branch's ultimate and the placeable, bought on the Talents screen.
-  c.slash("/kk grant 3")
-  c.click(setup.talents)
-  eq(Panels.current(), "talents", class .. ": the Talents screen")
+  -- The branch's ultimate and the placeable, bought on the Talents screen
+  -- with the points they cost, at a keystone level whose cap fits them.
   local spec = Main.spec()
   local ult, place = treeNodes(spec, index % 3 + 1)
+  local cost = spec.nodes[ult].cost + spec.nodes[place].cost
+  local level = spec.pointsPerLevel > 0 and math.max(1, math.ceil(cost / spec.pointsPerLevel)) or 1
+  c.slash("/kk grant " .. cost)
+  if level > 1 then
+    c.slash("/kk unlock " .. level)
+    while Main.level() < level do c.click(setup.up) end
+  end
+  c.click(setup.talents)
+  eq(Panels.current(), "talents", class .. ": the Talents screen")
   for i = 1, spec.nodeN do c.hover(talents.nodes[i]) end
   c.click(talents.nodes[ult])
   c.click(talents.nodes[place])

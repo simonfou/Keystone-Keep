@@ -627,9 +627,28 @@ local function namedApartProblem(spec, id)
   if baseChain(spec)[id] then return "the base attack or what fires in its place" end
 end
 
--- Each class's abilities named apart, 25 in all.
-local NAMED_APART = { WARRIOR = 4, PALADIN = 1, HUNTER = 1, ROGUE = 2, PRIEST = 2, SHAMAN = 1, MAGE = 1, WARLOCK = 1,
-  DRUID = 12 }
+-- How many abilities each class names apart, which its own row pins. One
+-- entry a class with a blank line between, so that changes to two
+-- classes' entries never touch neighbouring lines and merge apart.
+local NAMED_APART = {
+  WARRIOR = 4,
+
+  PALADIN = 1,
+
+  HUNTER = 1,
+
+  ROGUE = 2,
+
+  PRIEST = 2,
+
+  SHAMAN = 1,
+
+  MAGE = 1,
+
+  WARLOCK = 1,
+
+  DRUID = 12,
+}
 
 T.eachClass("an ability it names apart is one a list puts on its tower, outside the base attack", function(class)
   local own, L = ns.Content.towerAbility, locale()
@@ -648,12 +667,9 @@ end)
 test("labels: an ability named apart is one a list puts on its class's tower, outside the base attack", function()
   local own = ns.Content.towerAbility
   for class in pairs(own) do check(ns.Content.sets[class], class .. " is a class") end
-  local entries = 0
-  for _, class in ipairs(ns.Content.classes) do
-    check(NAMED_APART[class], class .. ": its count")
-    entries = entries + (NAMED_APART[class] or 0)
-  end
-  eq(entries, 25, "the entries")
+  -- Every class's count is pinned; its own row checks it.
+  for _, class in ipairs(ns.Content.classes) do check(NAMED_APART[class], class .. ": its count") end
+  for class in pairs(NAMED_APART) do check(ns.Content.sets[class], class .. " is counted but not a class") end
   -- The rule turns down what is not on the tower's lists.
   local warrior, druid = Sim.compile(ns.Content.sets.WARRIOR), Sim.compile(ns.Content.sets.DRUID)
   eq(namedApartProblem(warrior, 999999), "not an ability of its class", "an unknown id")
@@ -686,24 +702,37 @@ local function rowsDigest(class)
   return h, #ids, text
 end
 
--- Each class's ability count and digest of its rows (rowsDigest), for
--- every class but the Druid and the Warrior. A deliberate change to one
--- of these classes' rows updates its pin.
+-- Each class's ability count and digest of its rows (rowsDigest), or
+-- false for a class whose rows are not pinned (the Druid and the
+-- Warrior). A deliberate change to one of the pinned classes' rows
+-- updates its pin. One entry a class with a blank line between, so that
+-- changes to two classes' entries never touch neighbouring lines and
+-- merge apart.
 local PINNED_ROWS = {
-  PALADIN = { 38, 1371378489 }, HUNTER = { 52, 1940105347 }, ROGUE = { 41, 1735870257 },
-  PRIEST = { 34, 2102611161 }, SHAMAN = { 34, 533606630 }, MAGE = { 45, 313371478 },
+  WARRIOR = false,
+
+  PALADIN = { 38, 1371378489 },
+
+  HUNTER = { 52, 1940105347 },
+
+  ROGUE = { 41, 1735870257 },
+
+  PRIEST = { 34, 2102611161 },
+
+  SHAMAN = { 34, 533606630 },
+
+  MAGE = { 45, 313371478 },
+
   WARLOCK = { 51, 1271338063 },
+
+  DRUID = false,
 }
 
-test("labels: the rows of seven classes are pinned", function()
-  local n = 0
+test("labels: every class's rows are pinned or named as not pinned", function()
   for _, class in ipairs(ns.Content.classes) do
-    if class ~= "DRUID" and class ~= "WARRIOR" then
-      check(PINNED_ROWS[class], class .. " is pinned")
-      n = n + 1
-    end
+    check(PINNED_ROWS[class] ~= nil, class .. " is pinned or named as not pinned")
   end
-  eq(n, 7, "the seven classes")
+  for class in pairs(PINNED_ROWS) do check(ns.Content.sets[class], class .. " is pinned but not a class") end
 end)
 
 for _, class in ipairs(ns.Content.classes) do

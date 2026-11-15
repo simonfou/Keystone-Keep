@@ -33,16 +33,26 @@ local GOLDEN_STATUS = "won"
 local LEGACY_CONTENT_HASH = 1538157012484578
 
 -- Every class's content hash, by class key. Update a class's only with a
--- deliberate change to that class's or the shared content.
+-- deliberate change to that class's or the shared content. One entry a
+-- class with a blank line between, so that changes to two classes'
+-- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
   WARRIOR = 1446667714841353,
+
   PALADIN = 3546026849876562,
+
   HUNTER = 3314339268070213,
+
   ROGUE = 2650348386502420,
+
   PRIEST = 3167241411082179,
+
   SHAMAN = 1538157012484578,
+
   MAGE = 3532035942692725,
+
   WARLOCK = 3545267799743647,
+
   DRUID = 3152675677184354,
 }
 
@@ -5451,7 +5461,7 @@ test("balance: with its ultimate node, a boss-alone run owns the node's rows; fi
   ns.Content.sets.WARRIOR_NODE1, ns.Content.sets.WARRIOR_BOSS1 = nil, nil
 end)
 
-test("balance: the boss-alone numbers with the ultimate's node and fired at the tower, on the legacy set", function()
+test("balance: the node's rows and firing at the tower each move the boss-alone numbers", function()
   local Balance = T.Balance
   local legacy = ns.Content.legacy
   local support = T.LEGACY_OPTIONS.support
@@ -5482,6 +5492,34 @@ test("balance: the boss-alone numbers with the ultimate's node and fired at the 
     and sets[T.LEGACY .. "_NODEREAL2"].tower.hp == legacy.tower.hp, "its two sets")
   sets.LEGACY_B2, sets.LEGACY_R2, sets.LEGACY_NB2, sets.LEGACY_NR2 = nil, nil, nil, nil
   sets[T.LEGACY .. "_NODE2"], sets[T.LEGACY .. "_NODEREAL2"] = nil, nil
+  -- The legacy set with a row on node 7: node 11's Maelstrom Rage (melee
+  -- hits under the Farseer buff stack Maelstrom and fire its bolt). Owning
+  -- the node adds the row, which moves the numbers; fired at the tower,
+  -- the ultimate waits for the boss and the row adds nothing.
+  local RAGE_NODE, RAGE_BOLT = 11, 17
+  local rows = deepCopy(legacy)
+  local farseer, rage = rows.tree[7], rows.tree[RAGE_NODE]
+  check(farseer.id == 7 and farseer.ultimate > 0 and farseer.abilities == nil and farseer.triggers == nil,
+    "node 7: the Farseer ultimate, with no row")
+  check(rage.id == RAGE_NODE and rage.abilities[1] == RAGE_BOLT and #rage.triggers == 1, "node 11 and its bolt")
+  farseer.abilities, farseer.triggers = { RAGE_BOLT }, deepCopy(rage.triggers)
+  sets.LEGACY_ROWS = rows
+  sets.LEGACY_ROWS_B2 = Balance.bossContent(rows, boss, 2)
+  sets.LEGACY_ROWS_R2 = Balance.bossContent(rows, boss, 2, rows.tower.hp)
+  sets.LEGACY_ROWS_NB2 = Balance.bossContent(rows, boss, 2, nil, true)
+  sets.LEGACY_ROWS_NR2 = Balance.bossContent(rows, boss, 2, rows.tower.hp, true)
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2"), "1235 510 1208", "a row on node 7: default")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7), "1232 540 1259", "a row on node 7: the node's rows")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7, true), "1174 540 1218", "a row on node 7: the node, at the tower")
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2", nil, true), "1174 540 1218", "a row on node 7: at the tower, no node")
+  m, t, node = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support)
+  eq(("%d %d %.4f"):format(node.id, t, m), "7 1232 1.8519", "a row on node 7: nodeMargins, one seed")
+  m, t = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support, true)
+  eq(("%d %.4f"):format(t, m), "1174 1.8519", "a row on node 7: nodeMargins at the tower")
+  check(#sets.LEGACY_ROWS_NODE2.tree[1].triggers == 1, "the node's set keeps the row")
+  for _, suffix in ipairs({ "", "_B2", "_R2", "_NB2", "_NR2", "_NODE2", "_NODEREAL2" }) do
+    sets["LEGACY_ROWS" .. suffix] = nil
+  end
   check(Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 3, 0, support) == nil, "no seed, no median")
   sets[T.LEGACY .. "_NODE3"], sets[T.LEGACY .. "_NODEREAL3"] = nil, nil
 end)
@@ -6046,7 +6084,7 @@ test("feel: a fuse death counts apart, per run, in no death share", function()
   local fuse = ns.Content.sets.FX_FEELFUSE
   eq(Feel.kindName(Sim, Content, Content.roster.kinds.RAT, fuse), "rat", "a roster kind")
   eq(Feel.kindName(Sim, Content, Content.roster.kinds.AKUMAI, fuse), "akumai", "a roster end boss")
-  eq(Feel.kindName(Sim, Content, Content.shared.kinds.BOSS, fuse), "boss", "a shared kind")
+  eq(Feel.kindName(Sim, Content, Content.legacyKinds.BOSS, fuse), "boss", "a legacy roster kind")
   eq(Feel.kindName(Sim, Content, FX_SAPPER, fuse), "kind " .. FX_SAPPER, "another kind by its number")
 end)
 
@@ -6091,14 +6129,16 @@ test("feel: a measured run is the run Balance.play plays, for every class, and t
   local Effect, Buff = Sim.Effect, Sim.Buff
   local hurt, absorb = Effect.hurt, Buff.absorb
   -- Each class's first family, and the second of three classes, so that
-  -- shields, drains and melee kits all play.
+  -- shields, drains and melee kits all play; then FX_FEELRUN, whose
+  -- shield soaks hits whatever the classes' kits hold.
   local cells = {}
   for _, class in ipairs(ns.Content.classes) do cells[#cells + 1] = { class, "family1" } end
   for _, class in ipairs({ "DRUID", "SHAMAN", "PALADIN" }) do cells[#cells + 1] = { class, "family2" } end
-  local absorbed = 0
+  cells[#cells + 1] = { "FX_FEELRUN", "greedy" }
+  local absorbed = {}
   for k, cellOf in ipairs(cells) do
     local class, picker = cellOf[1], cellOf[2]
-    local names = T.classOptions[class].families
+    local names = (T.classOptions[class] or {}).families
     local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, 1)
     local seed = Feel.seed(1)
     local plain = Balance.play(Sim, class, picker, 1, seed, at, { names = names })
@@ -6116,7 +6156,7 @@ test("feel: a measured run is the run Balance.play plays, for every class, and t
     eq(cell.unattributed, 0, what .. ": every hit attributed")
     local s = Feel.stats(cell)
     check(s.damage > 0 and s.deaths > 0, what .. ": damage and deaths seen")
-    absorbed = absorbed + s.absorbed
+    absorbed[class] = (absorbed[class] or 0) + s.absorbed
     if k == 1 then
       -- The same run measured again gives the same cell.
       local again = Feel.newCell(class, picker, 1)
@@ -6124,7 +6164,7 @@ test("feel: a measured run is the run Balance.play plays, for every class, and t
       eq(fp(again), fp(cell), what .. ": the same measures")
     end
   end
-  check(absorbed > 0, "a shield soaked a hit in one of the runs")
+  check(absorbed.FX_FEELRUN > 0, "a shield soaked a hit in the fixture's run")
   -- A run that raises puts the originals back and passes the error on,
   -- with its traceback.
   local ok, err = pcall(Feel.play, Sim, "SHAMAN", "nosuchpicker", 1, 1, nil, nil, Feel.newCell("SHAMAN", "x", 1))
