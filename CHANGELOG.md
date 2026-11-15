@@ -358,7 +358,7 @@ inside the addon.
   11 ms and starting a run about 22 ms of headless Lua, down from 117 ms
   and 61 ms.
 - The Warrior runs on the Scourge and murloc roster as a melee tower of
-  2100 health and Armor 70. Heroic Strike has no thrown fallback: with
+  2450 health and Armor 70. Heroic Strike has no thrown fallback: with
   no enemy in reach the tower waits. Beyond 28 it strikes only a caster
   mid-cast, an elite or a boss (Heroic Throw, Taunt, Spearing Strike,
   Charge and the leaps), Intercept and Piercing Howl's slow aside. Each
@@ -367,6 +367,8 @@ inside the addon.
   Sweeping Strikes, Whirlwind, Revenge's Thunder Clap); the starters
   exclude one another, and the stance cards and their slot are removed.
   Raging Blows needs Whirlwind, and Gore Drinker needs Bloodthirst.
+  Mortal Strike deals 500% and Overpower 350%, and each Bloodthirst
+  heals the tower 0.2% of its health.
 - Taunt pulls nothing: it stops the cast of the nearest caster mid-cast
   within 60, every 8 s, and deals no damage. The Warrior's ultimate
   Challenging Shout no longer pulls the field: as it starts, it stops
@@ -377,7 +379,8 @@ inside the addon.
   starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
   Feral (Claw and combo points in Cat Form, and a Bear Form that comes
   on by itself once 4 enemies stand within 16 and Swipes) and Tree of
-  Life (a treant every 10 s). A form casts nothing: Wrath never fires in
+  Life (a treant every 8 s, and 30% more tower health). A form casts
+  nothing: Wrath never fires in
   Cat or Bear Form, and only a node ultimate the player calls does. The
   Feral starter is named Feral.
 - A Druid's shift drops what the form built, as in 1.x: Bear Form starts
@@ -427,3 +430,41 @@ inside the addon.
 - The counters' pips and bars stand inside the tower's square, stacked
   up from its bottom edge, and the badge takes its top left quarter:
   no enemy token draws there.
+- Each pack of the roster spawns as one row, every body on a ray of its
+  own at least 3 rays from its neighbours, so that no two tokens of a
+  pack cover each other as they walk in. Ras Frostwhisper has 2750
+  health and leads every alternative of wave 10.
+- On the roster a Skip heals nothing, and its button reads Skip. On the
+  shared roster the button reads the heal in whole percent, 1% at least.
+- The Paladin runs on the roster as a plate tower of Holy melee with
+  1900 health and Armor 60. Holy Strike swings at the nearest enemy
+  within 24 and has no fallback; Consecration is in the kit as every
+  family's ring clear (25% to every enemy within 28 each second); one
+  Seal adds its effect to every swing, and Judgement throws it. Beyond
+  28 the tower acts only on a caster mid-cast, an elite, a boss or an
+  enemy a stun holds: Holy Shock (450% every 5 s) takes an enemy under
+  Light's Vigil, then a caster mid-cast, then an enemy at the ring;
+  Exorcism (600% every 10 s) a caster mid-cast, an elite or a boss,
+  then an enemy at the ring; with none they wait. Seal of Fury adds 20%
+  Holy and a shield point on 4 swings in 10, and each Sacred Duty adds
+  2 swings in 10.
+- The Rogue runs on the roster as a leather tower of 2600 health and
+  Armor 30 that fights at its wall. Sinister Strike reaches 18 and has
+  no fallback; Fan of Knives (45% to the 16 nearest within 20 every
+  2 s) is in the kit as every family's ring clear; Shuriken Toss hits 5
+  enemies within 21. With the most range a run can own (+30%), every
+  strike still lands within 28. Beyond it only Kick, Between the Eyes
+  and Sap reach out, at a caster mid-cast, an elite or a boss; Venom,
+  cast by hand, poisons the whole field.
+- The Shaman runs on the roster as a mail tower of 2550 health and
+  Armor 50, with Fire Nova (80% to every enemy within 20 every 9 s) in
+  the kit as every family's ring clear. Windfury Weapon makes
+  Enhancement a melee tower: its swing (120% at the nearest within 20
+  every 2.5 s, half of it on the 5 enemies nearest its target) takes
+  Lightning Bolt's place for the run, and the card gives 35% more tower
+  health. Windfury Weapon and eight ranged cards (Chain Lightning, Flame
+  Shock, Lava Burst, Frost Shock, Elemental Alacrity, Searing Totem,
+  Capacitor Totem, Totemic Mastery) keep each other out of a run's
+  drafts. The Maelstrom bolts strike only a caster mid-cast, an elite
+  or a boss, and Strength of Earth Totem and Flametongue Totem are
+  offered only to a tower with a melee attack.
