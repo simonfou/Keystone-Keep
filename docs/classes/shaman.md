@@ -24,9 +24,11 @@ the numbers its balance rests on, and where the content departs from the
   waits for the rest of the run, and with no enemy within 20 an
   Enhancement tower waits.
 - **Earth Shock**: every 12 s, the casting enemy within 60, its cast
-  stopped and the caster locked out 2 s, then a 120% hit. Every cast the
-  roster starts on its way in (from 50 to 58 out) is in reach. It fires
-  only at a caster mid-cast.
+  stopped and the caster locked out 2 s, then a 120% Nature hit. It
+  fires only at a caster mid-cast. The bolts and heals the roster starts
+  on its way in (from 50 to 58 out) are in reach. A summoner casts where
+  it stands, and its summons started beyond 60 are not: Earth Shock
+  never stops those (shares under Balance numbers).
 - **Fire Nova**: every 9 s, 80% Fire to every enemy within 20 of the
   tower, where its totems stand: the ring clear of every family from the
   first wave. It is the kit card 408341; its Rank cards raise it and
@@ -52,15 +54,31 @@ the numbers its balance rests on, and where the content departs from the
   the run (the tower's state badge shows it): the swing: 120% Physical
   at the nearest within 20 every 2.5 s, and 50% of it on the 5 enemies
   nearest its target within 12, at Lightning Bolt's rank, so the kit
-  card's Rank cards raise it. 20% of swings add 2 extra swings at 120%.
-  The card gives +35% tower health: the tower fights inside the swarm.
-  It has no Rank cards of its own. Windfury rolls once a swing and
-  Maelstrom Weapon stacks once a tick, however many enemies the cleave
-  hits.
+  card's Rank cards raise it. 20% of swings add 2 extra swings, each at
+  120% of the swing's power (144% at rank I). The card gives +35% tower
+  health: the tower fights inside the swarm. It has no Rank cards of
+  its own. Windfury rolls once a swing and Maelstrom Weapon stacks once
+  a tick, however many enemies the cleave hits.
+- Windfury Weapon shuts out, both ways, the other starters and the
+  other families' cards that strike past the swing's reach at whatever
+  comes, widen the totems' areas past it or raise only the Lightning
+  casts the imbue holds back: Chain Lightning, Flame Shock, Lava Burst,
+  Frost Shock, Elemental Alacrity, Searing Totem, Capacitor Totem,
+  Totemic Mastery.
 - Enhancement reaches past 28 only for a reason on the board: Earth
-  Shock at a caster mid-cast, and the Maelstrom bolts, which take a
-  caster mid-cast within 60 first, then an elite or a boss, else the
-  nearest enemy, in reach of the melee hit that fired them.
+  Shock at a caster mid-cast, and the Maelstrom bolts. Maelstrom Weapon
+  fills a counter of 3 on melee hits, lost 30 s after the last gain; at
+  3 a 200% Nature bolt at Lightning Bolt's rank strikes a caster
+  mid-cast within 60, else an elite or a boss. With neither, the counter
+  stays full and the next melee hit fires it. Maelstrom Rage (node 11)
+  fires the same bolt.
+- **Stormstrike**: every 8 s, 200% at an elite within 20 first, else the
+  nearest. **Lava Lash**: every 6 s, 250% Fire at the nearest within 20,
+  and 50% of it within 12 of its target.
+- Strength of Earth Totem (+15% melee damage) and Flametongue Totem act
+  on melee hits alone, so they need a melee attack. Flametongue follows
+  the tower's own melee hits (the swing, Stormstrike, Lava Lash), each
+  on its target; a wolf's bite does not set it off.
 - **Searing Totem** starts Restoration: a 70% bolt every 1.5 s at the
   nearest within 50 from the Fire slot, beside the tower's own Lightning
   Bolt.
@@ -70,15 +88,18 @@ the numbers its balance rests on, and where the content departs from the
 - Elemental: nodes 1-6; Enhancement: 7-11; Restoration: 12-15; the root
   16 after any ultimate.
 - Nodes 2, 3, 9, 10 and 13 open a card for the draft.
-- Elemental Reach (node 4) adds 10 to every spell's range.
+- Elemental Reach (node 4) adds 10 to every spell's range and readies
+  the placeable 10 s sooner. Earth Shock reaches 60 without it, and 70
+  with it, past where any roster enemy starts a cast.
 
 ## Card text and ability rows
 
 - The swing's row reads **Weapon Swing**, with the melee icon. While
   Windfury Weapon is owned, Lightning Bolt's card and its Rank cards read
-  as Weapon Swing, since they raise it (`Content.cardLook`).
-- Windfury Weapon's face reads the swing and its proc; its note the
-  health and the cleave.
+  as Weapon Swing, since they raise it (`Content.cardLook`), and its face
+  says the swing cleaves.
+- Windfury Weapon's face reads the swing and its proc; its note says
+  that Lightning Bolt stops and gives the health.
 
 ## Balance numbers
 

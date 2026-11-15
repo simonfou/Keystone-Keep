@@ -21,9 +21,6 @@ local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 -- A caster mid-cast, its cast bar on the board.
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
--- An enemy that has come to a stop of its own, neither held nor
--- casting: on the roster, one in contact with the tower.
-local STOPPED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
 
 -- Abilities.
 local LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST, IMBUE_HOLD = 1, 2, 3, 4, 9
@@ -52,12 +49,15 @@ local K_TOWER = 1
 -- Cards, by spell id.
 local C_CHAIN, C_FLAME, C_WINDFURY, C_STORMSTRIKE, C_EARTHBIND = 421, 8050, 8232, 17364, 2484
 local C_LAVA_BURST, C_FROST, C_ALACRITY, C_SEARING, C_CAPACITOR = 408490, 8056, 16578, 3599, 192058
+local C_TOTEMIC_MASTERY = 16189
 -- What the imbued weapon shuts out: the other starters, and the other
 -- families' cards that strike past the swing's reach at whatever comes
 -- (Chain Lightning, Flame Shock, Lava Burst, Frost Shock, Searing
--- Totem, Capacitor Totem) or raise only casts the imbue holds back
--- (Elemental Alacrity, on Lightning casts).
-local WINDFURY_EXCLUDES = { C_CHAIN, C_FLAME, C_LAVA_BURST, C_FROST, C_ALACRITY, C_SEARING, C_CAPACITOR }
+-- Totem, Capacitor Totem), widen the totems' areas past it (Totemic
+-- Mastery) or raise only casts the imbue holds back (Elemental
+-- Alacrity, on Lightning casts).
+local WINDFURY_EXCLUDES = { C_CHAIN, C_FLAME, C_LAVA_BURST, C_FROST, C_ALACRITY, C_SEARING, C_CAPACITOR,
+  C_TOTEMIC_MASTERY }
 
 local S, T = D.CARD_SPELL, D.CARD_TALENT
 local COMMON, UNCOMMON, RARE, EPIC = 1, 2, 3, 4
@@ -154,17 +154,17 @@ Content.shaman = {
     { id = SHIELD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
       power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     -- The Maelstrom bolt, on the melee hit that fills the counter: a
-    -- caster mid-cast within 60 first, else an elite or a boss, else the
-    -- nearest enemy stopped at the tower. With none of them the counter
-    -- stays full for the next hit.
+    -- caster mid-cast within 60 first, else an elite or a boss, each a
+    -- reason on the board to reach past the swing. With neither the
+    -- counter stays full, and the next melee hit fires it.
     { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, STOPPED } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST } },
     -- Maelstrom Rage's own bolt, the same as Maelstrom Weapon's: the node
     -- works without the card.
     { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, STOPPED } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST } },
     { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
       count = 2, petCap = 2 },
     { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
@@ -310,7 +310,7 @@ Content.shaman = {
     { id = 5675, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136053, ward = W_SPRING, maxRank = 1 },
     { id = 16173, kind = T, family = RESTORATION, icon = 136057, maxPicks = 2, needs = TOTEM,
       mods = { { stat = D.M_LIFE, tag = TOTEM, value = 2500 } } },
-    { id = 16189, kind = T, family = RESTORATION, icon = 136069, maxPicks = 2, needs = TOTEM,
+    { id = C_TOTEMIC_MASTERY, kind = T, family = RESTORATION, icon = 136069, maxPicks = 2, needs = TOTEM,
       mods = { { stat = D.M_RADIUS, tag = TOTEM, value = 2500 } } },
     { id = 36936, kind = T, family = RESTORATION, rarity = RARE, icon = 310733, needs = TOTEM,
       abilities = { RECALL_NOVA },

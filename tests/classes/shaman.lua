@@ -13,13 +13,21 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 814395875448516
+local SHAMAN_CONTENT_HASH = 1326628537585761
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
 local WEAPON_SWING, STORMSTRIKE, MAELSTROM_BOLT, SEARING, FIRE_NOVA, RECALL_NOVA = 20, 21, 24, 30, 32, 35
 local CAPACITOR, MANA_TIDE, MASTERY = 34, 37, 14
-local FROST_SHOCK = 13
+local FROST_SHOCK, FLAME_SHOCK, LAVA_BURST, RAGE_BOLT, ULT_CHAIN = 13, 11, 12, 17, 6
+local LAVA_LASH, SHIELD_ZAP, FERAL_SPIRIT, FLAMETONGUE, MAGMA, EARTHBIND, EARTHBOUND_ROOT = 22, 23, 25, 27, 31, 33, 36
+local STONECLAW = 5
+local FLAME_DOT, STORM_MARK = 1, 3
+local FARSEER_BUFF, COTE_BUFF = 1, 2
+local MAELSTROM, ORBS = 1, 2
+local W_FLAMETONGUE, W_STRENGTH, W_SPRING, P_WOLF = 103, 105, 106, 201
+local C_STRENGTH, C_FLAMETONGUE, C_STORMSTRIKE, C_LAVA_LASH, C_SHIELD = 8075, 8227, 17364, 60103, 324
+local ENHANCEMENT = 2
 local FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, IMBUE = 3, 4, 5, 7
 local W_CAPACITOR = 108
 local C_LB, C_NOVA, C_CHAIN, C_WINDFURY, C_SEARING = 403, 408341, 421, 8232, 3599
@@ -29,11 +37,6 @@ local C_SURGE, C_FLURRY, C_RESET, C_FROST = 77756, 16256, 1223031, 8056
 -- hunter (a spear from 58), the banshee (a bolt from 50) and Rattlegore
 -- (an elite with Armor 100, no cast).
 local SWARMER, HUNTER, CASTER, ELITE = 1, 3, 9, 13
-
--- The feel limits the generic feel gates hold the families to (options
--- feel), read back by a test and stated on the class page.
-local FEEL_ELEMENTAL = { role = "ranged", farDeaths = 20 }
-local FEEL_ENHANCEMENT = { role = "melee", aliveMean = 19, crowdTicks = 35 }
 
 -- The tree bits of the given node ids, and of all sixteen.
 local function nodeBits(...)
@@ -146,6 +149,14 @@ local function run(cards, class)
   return w
 end
 
+-- A run of the Shaman as it ships, with cards owned in order: its draft
+-- streams are the roster's, for the draft tests.
+local function draftRun(cards)
+  local w = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN" })
+  for _, id in ipairs(cards) do own(w, id) end
+  return w
+end
+
 -- Parks a still enemy of roster enemy e at dist arena units from the
 -- tower, at angle a (0 by default), with health hp (1000000 by default).
 local function park(w, e, dist, a, hp)
@@ -224,6 +235,9 @@ local function sec(t) return t % 20 == 0 and n0(t / 20) or ("%.1f"):format(t / 2
 -- Spring and Mana Tide; Capacitor.
 local SHAMAN_TOTEMS = { { 2484, 8075 }, { 3599, 8190, 8227 }, { 5675, 16190 }, { 192058 } }
 local SHAMAN_INPUTS = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } }
+-- The generic tough runs' ultimate tick (options inputs): the tough
+-- waves' elite comes at 1200 and their casters at 1500.
+local ULT_AT = 1200
 
 -- Before tick t's step: the cards, the totems and inputs due, Skip on a
 -- draft, and the imbue let go now and then.
@@ -281,13 +295,17 @@ return {
       -- shows no event of its own (its own tests check the fresh ids).
       [3] = "the drop shows as new totems only",
     },
+    -- The ultimates go as the tough waves' elite comes, at tick 1200: the
+    -- Maelstrom bolts strike casters mid-cast and elites alone, and
+    -- Maelstrom Rage builds only while Rage of the Farseer is up.
+    inputs = { [ULT_AT] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } },
     -- The tough runs own every card, Windfury Weapon included, so the
     -- imbue keeps Lightning Bolt back: for 3 s of every 15 s it is let
     -- go. The Chain Lightning ultimate's tree nodes act on the enemies it
     -- hits, so they need enemies that live through it.
     step = function(w)
       releaseImbue(w)
-      if w.tick == 400 then
+      if w.tick == ULT_AT then
         local ent = w.ent
         for i = 1, ent.orderN do
           local s = ent.order[i]
@@ -304,7 +322,10 @@ return {
     -- to the role's 40%. Restoration's totems fight from the tower and
     -- its Searing Totem reaches 50, which neither role's limits describe:
     -- it has no gate.
-    feel = { [1] = FEEL_ELEMENTAL, [2] = FEEL_ENHANCEMENT },
+    feel = {
+      [1] = { role = "ranged", farDeaths = 20 },
+      [2] = { role = "melee", aliveMean = 19, crowdTicks = 35 },
+    },
     -- Lightning Shield answers hits on the tower: retaliation.
     support = { 324 },
     families = { "elemental", "enhancement", "restoration" },
@@ -496,14 +517,169 @@ return {
       local ok, first = fire(w, EARTH_SHOCK)
       check(ok and first == s, "at the hunter at 58")
       eq(w.ent.castEnd[s], 0, "its cast stopped")
-      -- The Maelstrom bolts reach out only for a caster mid-cast or an
-      -- elite; else the nearest, in reach of the melee hit that fired them.
-      for _, id in ipairs({ MAELSTROM_BOLT, 17 }) do
-        local sel = find(c.abilities, id).sel
-        eq(sel[1].param, D.MARK_CASTING, id .. ": a caster first")
-        eq(sel[2].filter, D.F_ELITE, id .. ": then an elite")
-        eq(sel[3].score, D.S_NEAREST, id .. ": then the nearest")
+      eq(es.lockTicks, 40, "the caster locked out 2 s")
+      eq(es.power, 12000, "then a 120% hit")
+    end },
+
+    { "the Maelstrom bolts strike a caster mid-cast within 60, else an elite or a boss, and nothing else", function()
+      local c = ns.Content.sets.SHAMAN
+      for _, id in ipairs({ MAELSTROM_BOLT, RAGE_BOLT }) do
+        local a = find(c.abilities, id)
+        eq(a.range, 60, id .. ": within 60")
+        eq(a.minRange or 0, 0, id .. ": from the tower out")
+        local stages = {}
+        for k, st in ipairs(a.sel) do
+          stages[k] = st.filter .. "/" .. (st.param or 0) .. "/" .. st.score .. "/" .. (st.nomark or 0)
+        end
+        eq(table.concat(stages, " "), D.F_MARK .. "/" .. D.MARK_CASTING .. "/" .. D.S_NEAREST .. "/0 " .. D.F_ELITE .. "/0/"
+          .. D.S_NEAREST .. "/0", id .. ": a caster mid-cast, then an elite or a boss, nearest first")
       end
+      eq(find(c.counters, MAELSTROM).cap, 3, "Maelstrom fires at 3")
+      -- In play: plain walkers near and far give it nothing to strike.
+      local w = run({ C_WINDFURY, C_MAELSTROM })
+      park(w, SWARMER, 15)
+      park(w, SWARMER, 40, 2)
+      check(not fire(w, MAELSTROM_BOLT), "no bolt at plain walkers")
+      local caster = park(w, CASTER, 50, 4)
+      check(not fire(w, MAELSTROM_BOLT), "nor at a caster that does not cast")
+      w.ent.castEnd[caster] = w.tick + 30
+      local ok, first = fire(w, MAELSTROM_BOLT)
+      check(ok and first == caster, "at the caster mid-cast at 50")
+      w = run({ C_WINDFURY, C_MAELSTROM })
+      local near = park(w, CASTER, 12)
+      w.ent.castEnd[near] = w.tick + 30
+      ok, first = fire(w, MAELSTROM_BOLT)
+      check(ok and first == near, "at a caster mid-cast at 12")
+      w = run({ C_WINDFURY, C_MAELSTROM })
+      park(w, SWARMER, 15)
+      local elite = park(w, ELITE, 45, 2)
+      ok, first = fire(w, MAELSTROM_BOLT)
+      check(ok and first == elite, "at the elite at 45")
+    end },
+
+    { "in Enhancement runs every Maelstrom bolt that lands beyond 28 lands on a caster mid-cast, an elite or a boss", function()
+      local names = T.classFile("SHAMAN").options.families
+      local bolts, far, plain = 0, 0, {}
+      for i = 1, 4 do
+        local seed = 1000 + 7919 * i
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = "SHAMAN" })
+        local picker = T.Balance.makePicker("family2", names)
+        local state = { r = 1 + seed % 2147483646 }
+        local ult = false
+        local ent = w.ent
+        while w.status == "running" and w.tick < T.Balance.LIMIT do
+          if w.draft.open == 1 then
+            Sim.queueInput(w, "pick", picker(w, state))
+          elseif not ult and w.cache.bossN > 0 then
+            ult = Sim.queueInput(w, "ult")
+          end
+          -- The reasons on the board as the tick starts: a cast bar, an
+          -- elite's or a boss's frame.
+          local why = {}
+          for k = 1, ent.orderN do
+            local e = ent.order[k]
+            if ent.alive[e] and ent.team[e] == World.TEAM_ENEMY
+              and (ent.castEnd[e] > 0 or ent.flags[e] % 4 > 0) then why[ent.id[e]] = true end
+          end
+          Sim.step(w)
+          local aimed = {}
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            if kind == "castStart" then why[a] = true end
+            if kind == "shot" and (v == MAELSTROM_BOLT or v == RAGE_BOLT) then
+              aimed[b] = true
+              bolts = bolts + 1
+            elseif kind == "hit" and aimed[b] then
+              aimed[b] = nil
+              if x * x + y * y > (28 * SUB) ^ 2 then
+                far = far + 1
+                if not why[b] then
+                  plain[#plain + 1] = ("seed %d tick %d at %.1f"):format(seed, w.tick, math.sqrt(x * x + y * y) / SUB)
+                end
+              end
+            end
+          end)
+        end
+      end
+      check(bolts >= 20 and far >= 5, ("bolts %d, beyond 28 %d"):format(bolts, far))
+      eq(table.concat(plain, "; "), "", "bolts beyond 28 on a plain walker")
+    end },
+
+    { "Windfury Weapon shuts out the other starters and every other family's card that strikes past the swing", function()
+      local c = ns.Content.sets.SHAMAN
+      local wf = find(c.cards, C_WINDFURY)
+      eq(table.concat(wf.excludes, " "), "421 8050 408490 8056 16578 3599 192058 16189", "the list")
+      local out = {}
+      for _, id in ipairs(wf.excludes) do out[id] = true end
+      for _, card in ipairs(c.cards) do
+        if card.starter == 1 and card.id ~= C_WINDFURY then check(out[card.id], card.id .. ": a starter it shuts out") end
+      end
+      -- What a Windfury tower may still own of another family strikes
+      -- within 28, widens no area or range, and raises more than the
+      -- Lightning casts the imbue holds back.
+      local abil, wards, neutral = {}, {}, {}
+      for _, a in ipairs(c.abilities) do abil[a.id] = a end
+      for _, wd in ipairs(c.wards) do wards[wd.id] = wd end
+      for _, nc in ipairs(ns.Content.shared.cards) do neutral[nc] = true end
+      local kept = 0
+      for _, card in ipairs(c.cards) do
+        if not neutral[card] and card.family ~= ENHANCEMENT and not out[card.id] and card.kit ~= 1 then
+          kept = kept + 1
+          local list = {}
+          for _, a in ipairs(card.abilities or {}) do list[#list + 1] = a end
+          for _, a in ipairs(card.ward and wards[card.ward].abilities or {}) do list[#list + 1] = a end
+          for _, id in ipairs(list) do
+            local a = abil[id]
+            if (a.power or 0) > 0 then
+              local reach = a.act == D.ACT_AREA and a.radius or a.range
+              check(reach <= 28, ("%d: ability %d reaches %d"):format(card.id, id, reach))
+            end
+          end
+          for _, m in ipairs(card.mods or {}) do
+            check(m.stat ~= D.M_RADIUS and m.stat ~= D.M_RANGE and m.stat ~= D.M_RANGE_BP, card.id .. ": widens")
+            check(m.tag ~= D.TAG_LIGHTNING, card.id .. ": raises Lightning casts")
+          end
+        end
+      end
+      eq(kept, 12, "the other families' cards a Windfury tower may own")
+      -- In the draft, both ways.
+      local w = draftRun({ C_WINDFURY })
+      local cand = expectedCandidates(w)
+      for id in pairs(out) do check(not cand[id .. ":0"], id .. " offered to a Windfury tower") end
+      checkCandidates(w, "Windfury Weapon")
+      for _, id in ipairs({ C_CHAIN, C_SEARING }) do
+        w = draftRun({ id })
+        check(not expectedCandidates(w)[C_WINDFURY .. ":0"], "no Windfury Weapon beside " .. id)
+      end
+    end },
+
+    { "Strength of Earth and Flametongue Totem need a melee attack; Flametongue follows the tower's melee hits", function()
+      local c = ns.Content.sets.SHAMAN
+      for _, id in ipairs({ C_STRENGTH, C_FLAMETONGUE }) do
+        eq(find(c.cards, id).needs, D.TAG_MELEE, id .. " needs a melee attack")
+      end
+      local w = draftRun({ C_CHAIN })
+      local cand = expectedCandidates(w)
+      check(not cand[C_STRENGTH .. ":0"] and not cand[C_FLAMETONGUE .. ":0"], "not offered to Elemental")
+      checkCandidates(w, "Chain Lightning")
+      w = draftRun({ C_WINDFURY })
+      cand = expectedCandidates(w)
+      check(cand[C_STRENGTH .. ":0"] and cand[C_FLAMETONGUE .. ":0"], "offered with the swing")
+      -- One trigger per melee strike of the tower, none on a tag a wolf's
+      -- bite carries.
+      local strikes = {}
+      for _, a in ipairs(c.abilities) do
+        if Int.hasBit(a.tags or 0, D.TAG_MELEE) and not Int.hasBit(a.tags or 0, D.TAG_PET) then
+          strikes[#strikes + 1] = a.id
+        end
+      end
+      local heard = {}
+      for _, t in ipairs(find(c.wards, W_FLAMETONGUE).triggers) do
+        eq(t.tag, nil, "no tag filter")
+        eq(t.on .. " " .. t.effect .. " " .. t.a, D.ON_HIT .. " " .. D.EFF_EXTRA .. " " .. FLAMETONGUE, "a Flametongue hit")
+        heard[#heard + 1] = t.ability
+      end
+      eq(table.concat(heard, " "), table.concat(strikes, " "), "the swing, Stormstrike and Lava Lash")
+      eq(table.concat(strikes, " "), WEAPON_SWING .. " " .. STORMSTRIKE .. " " .. LAVA_LASH, "the tower's melee strikes")
     end },
 
     { "Fire Nova: 80% within 20 of the tower every 9 s, the ring clear", function()
@@ -619,12 +795,17 @@ return {
       check(enh[7], "Rage of the Farseer fires")
       check(enh[39], "Earth's Grasp slows around the Stoneclaw")
       -- Maelstrom Rage fires its own bolt, without Maelstrom Weapon.
+      -- Its bolt waits for a caster mid-cast or an elite: the ultimate goes
+      -- as the tough waves' elite comes.
       local m = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMANTREE", nodes = ALL_NODES, ult = 7 })
       own(m, 8232)
-      local bolts = 0
-      while m.status == "running" and m.tick < 1000 do
-        if m.draft.open == 1 then Sim.queueInput(m, "pick", 0) end
-        if m.tick == 400 then Sim.queueInput(m, "ult") end
+      local bolts, ulted = 0, false
+      while m.status == "running" and m.tick < ULT_AT + 500 do
+        if m.draft.open == 1 then
+          Sim.queueInput(m, "pick", 0)
+        elseif not ulted and m.tick >= ULT_AT then
+          ulted = Sim.queueInput(m, "ult")
+        end
         Sim.step(m)
         Sim.drainEvents(m, function(kind, a, b, x, y, v)
           if kind == "shot" and v == 17 then bolts = bolts + 1 end
@@ -701,27 +882,65 @@ return {
       eq(state[1].card, C_WINDFURY, "the imbued weapon, while Windfury Weapon is owned")
     end },
 
-    { "every card face it changes reads its numbers from the data", function()
+    { "every card face and note reads its numbers from the data", function()
       local c = ns.Content.sets.SHAMAN
       local _, L = T.localeKeys()
       local function ab(id) return find(c.abilities, id) end
       local function card(id) return find(c.cards, id) end
       local function bf(id) return find(c.buffs, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function ward(id) return find(c.wards, id) end
+      local function mod(id, k) return card(id).mods[k or 1].value end
       local lb, nova, cl, sw = ab(LIGHTNING_BOLT), ab(FIRE_NOVA), ab(CHAIN_LIGHTNING), ab(WEAPON_SWING)
       local wf = card(C_WINDFURY)
       local rank4 = sw.power * (BP + 3 * 3500) / BP
+      local dot, ss, ll, zap = st(FLAME_DOT), ab(STORMSTRIKE), ab(LAVA_LASH), ab(SHIELD_ZAP)
+      local sear, magma, bind, spirit = ab(SEARING), ab(MAGMA), ab(EARTHBIND), ab(FERAL_SPIRIT)
+      local overload = card(408438).triggers[1]
+      eq(overload.b, 5000, "Lightning Overload recasts at half damage")
+      for _, id in ipairs({ LIGHTNING_BOLT, MAELSTROM_BOLT, RAGE_BOLT, SHIELD_ZAP, EARTH_SHOCK, CHAIN_LIGHTNING }) do
+        eq(ab(id).vsMark .. " " .. ab(id).vsBp, D.MARK_STORM .. " " .. lb.vsBp, id .. " reads Stormstrike's mark")
+      end
       local faces = {
         { "CARD_403_FACE", pct(lb.power) .. "% Nature bolt every " .. sec(lb.cd) .. " s" },
         { "CARD_408341_FACE", pct(nova.power) .. "% fire within " .. n0(nova.radius) .. " every " .. sec(nova.cd) .. " s" },
         { "CARD_421_FACE", pct(cl.power) .. "%, " .. n0(cl.jumps) .. " targets, -" .. pct(cl.falloff) .. "% per jump" },
+        { "CARD_8050_FACE", pct(dot.power * dot.duration / dot.period) .. "% fire over " .. sec(dot.duration)
+          .. " s, marks target" },
+        { "CARD_408490_FACE", pct(ab(LAVA_BURST).power) .. "% fire, +" .. pct(ab(LAVA_BURST).vsBp) .. "% if Flame Shocked" },
+        { "CARD_408438_FACE", pct(overload.chance) .. "% chance to recast at half damage" },
+        { "CARD_16578_FACE", "+" .. pct(mod(16578)) .. "% Lightning cast speed" },
+        { "CARD_16038_FACE", "+" .. pct(mod(16038)) .. "% Fire damage, +" .. sec(dot.duration * mod(16038, 2) / BP)
+          .. " s Flame Shock" },
+        { "CARD_16089_FACE", "+" .. pct(mod(16089)) .. "% critical strike damage" },
         { "CARD_8232_FACE", pct(sw.power) .. "% swing, " .. pct(wf.triggers[1].chance) .. "%: " .. n0(wf.triggers[1].b)
           .. " extra swings" },
-        { "CARD_8232_NOTE", "+" .. pct(wf.mods[1].value) .. "% health, cleaves " .. n0(sw.cap) .. " within "
-          .. n0(sw.splash) },
+        { "CARD_8232_NOTE", "Lightning Bolt stops; +" .. pct(wf.mods[1].value) .. "% health" },
         { "LOOK_SHAMAN_403_FACE", pct(sw.power) .. "% within " .. n0(sw.range) .. " every " .. sec(sw.cd) .. " s, cleaves" },
         { "LOOK_SHAMAN_403_NOTE", "Each rank +35% swing, " .. pct(rank4) .. "% at IV" },
+        { "CARD_17364_FACE", pct(ss.power) .. "% strike, next " .. n0(st(STORM_MARK).charges) .. " bolts +"
+          .. pct(lb.vsBp) .. "%" },
+        { "CARD_60103_FACE", pct(ll.power) .. "% fire strike, " .. pct(ll.splashBp) .. "% splash" },
+        { "CARD_324_FACE", n0(find(c.counters, ORBS).cap) .. " orbs zap melee attackers for " .. pct(zap.power) .. "%" },
         { "CARD_408498_FACE", "+" .. pct(card(C_MAELSTROM).triggers[1].chance) .. "% Maelstrom chance per melee hit" },
+        { "CARD_16256_FACE", "+" .. pct(bf(FLURRY_BUFF).mods[1].value) .. "% speed for " .. n0(bf(FLURRY_BUFF).charges)
+          .. " swings after a crit" },
+        { "CARD_16266_FACE", "+" .. pct(card(16266).chanceBp) .. "% Windfury chance" },
+        { "CARD_16255_FACE", "+" .. pct(mod(16255)) .. "% critical strike chance" },
+        { "CARD_8075_FACE", "+" .. pct(ward(W_STRENGTH).mods[1].value) .. "% melee damage" },
+        { "CARD_8227_FACE", "+" .. pct(ab(FLAMETONGUE).power) .. "% fire hit on each melee hit" },
+        { "CARD_51533_FACE", n0(spirit.count) .. " wolves for " .. sec(find(c.pets, P_WOLF).life) .. " s, every "
+          .. sec(spirit.cd) .. " s" },
+        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% Stormstrike reset per Windfury" },
+        { "CARD_3599_FACE", pct(sear.power) .. "% fire bolt every " .. sec(sear.cd) .. " s" },
+        { "CARD_8190_FACE", pct(magma.power) .. "% fire to all within " .. n0(magma.radius) .. ", per " .. sec(magma.cd)
+          .. " s" },
+        { "CARD_2484_FACE", pct(bind.slowBp) .. "% slow around totems, pulses " .. sec(bind.cd) .. " s" },
+        { "CARD_5675_FACE", "+" .. pct(ward(W_SPRING).mods[1].value) .. "% cooldown speed for all" },
+        { "CARD_16173_FACE", "+" .. pct(mod(16173)) .. "% totem duration" },
+        { "CARD_16189_FACE", "+" .. pct(mod(16189)) .. "% totem radius" },
         { "CARD_36936_FACE", pct(ab(RECALL_NOVA).power) .. "% Fire Nova when a Fire totem ends" },
+        { "CARD_1222988_FACE", sec(ab(EARTHBOUND_ROOT).rootTicks) .. " s root when Earthbind drops" },
         { "CARD_16190_FACE", "+" .. pct(bf(TIDE_BUFF).mods[1].value) .. "% cooldown speed " .. sec(bf(TIDE_BUFF).duration)
           .. " s per 45 s" },
         { "CARD_192058_FACE", sec(ab(CAPACITOR).stunTicks) .. " s stun, " .. sec(find(c.wards, W_CAPACITOR).trip)
@@ -729,60 +948,201 @@ return {
         { "CARD_16166_FACE", sec(bf(MASTERY_BUFF).duration) .. " s free Chain Lightning per " .. sec(ab(MASTERY).cd)
           .. " s" },
         { "CARD_77756_FACE", pct(card(C_SURGE).triggers[1].chance) .. "% per burn tick: Lava Burst ready" },
-        { "CARD_16256_FACE", "+" .. pct(bf(FLURRY_BUFF).mods[1].value) .. "% speed for " .. n0(bf(FLURRY_BUFF).charges)
-          .. " swings after a crit" },
-        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% Stormstrike reset per Windfury" },
         { "CARD_8056_FACE", pct(ab(FROST_SHOCK).power) .. "% Frost, " .. pct(ab(FROST_SHOCK).slowBp)
           .. "% slow, marks target" },
       }
-      for _, f in ipairs(faces) do eq(L[f[1]], f[2], f[1]) end
+      local held = {}
+      for _, f in ipairs(faces) do
+        eq(L[f[1]], f[2], f[1])
+        held[f[1]] = true
+      end
+      -- Every face and note of the Shaman's cards is in the list.
+      local keys = T.localeKeys()
+      local missing = {}
+      for key, v in pairs(keys) do
+        if v.file == "Locales/enUS_Shaman.lua" and (key:match("^CARD_%d+_FACE$") or key:match("^CARD_%d+_NOTE$")
+          or key:match("^LOOK_SHAMAN_%d+_")) and not held[key] then missing[#missing + 1] = key end
+      end
+      table.sort(missing)
+      eq(table.concat(missing, " "), "", "faces not read from the data")
       -- Mana Tide's burst comes every 900 ticks (its own test), 45 s.
       eq(ab(MANA_TIDE).cd, 1140, "Mana Tide's cooldown at double speed")
       eq(ab(STORMSTRIKE).range, 20, "Stormstrike in reach")
       eq(ab(SEARING).range, 50, "Searing Totem within 50")
     end },
 
-    { "the feel limits: Elemental's far deaths and Enhancement's alive mean and crowd share", function()
-      eq(FEEL_ELEMENTAL.role, "ranged", "Elemental, ranged")
-      eq(FEEL_ELEMENTAL.farDeaths, 20, "20% of its kills beyond 28 at least")
-      eq(FEEL_ENHANCEMENT.role, "melee", "Enhancement, melee")
-      eq(FEEL_ENHANCEMENT.aliveMean, 19, "19 alive a tick at least")
-      eq(FEEL_ENHANCEMENT.crowdTicks, 35, "3 or more within 28 on 35% of the ticks at least")
-      local limits = T.Feel.gates({ feel = { [1] = FEEL_ELEMENTAL, [2] = FEEL_ENHANCEMENT } })
-      eq(#limits, 2, "two gates, Restoration none")
-      eq(limits[2].limits.nearDamage, 60, "Enhancement keeps the melee role's damage share")
-      eq(limits[2].limits.nearDeaths, 60, "and its death share")
+    -- The numbers no string or page line states, each of which changes
+    -- play.
+    { "the kit's other numbers: the imbue's hold and buff, the swing's selector, the totems' lives, the look", function()
+      local c = ns.Content.sets.SHAMAN
+      local function ab(id) return find(c.abilities, id) end
+      local hold, buff = ab(IMBUE_HOLD), find(c.buffs, IMBUE)
+      -- The hold is read once a second, as a wave's first enemy comes.
+      eq(hold.cd .. " " .. hold.prio .. " " .. hold.buff .. " " .. hold.noBuff, "20 1 7 7", "the imbue's hold")
+      eq(buff.mods, nil, "the imbue changes no number")
+      local sw = ab(WEAPON_SWING)
+      eq(#sw.sel .. " " .. sw.sel[1].filter .. " " .. sw.sel[1].score, "1 " .. D.F_ANY .. " " .. D.S_NEAREST,
+        "the swing takes the nearest")
+      eq(sw.tags, D.TAG_MELEE + D.TAG_SWING, "a melee swing")
+      eq(ab(RECALL_NOVA).rankOf, FIRE_NOVA, "Totemic Recall's burst at Fire Nova's rank")
+      local lives = {}
+      for _, wd in ipairs(c.wards) do lives[#lives + 1] = wd.id .. "=" .. wd.life end
+      eq(table.concat(lives, " "), "101=600 102=400 103=600 104=300 105=600 106=600 107=1780 108=600 109=300",
+        "the totems' lives")
+      eq(find(c.counters, MAELSTROM).decay, 600, "Maelstrom lost 30 s after its last gain")
+      local state = ns.Content.towerState.SHAMAN[1]
+      eq(state.icon, find(c.cards, C_WINDFURY).icon, "the imbued weapon's badge, Windfury Weapon's icon")
+    end },
+
+    -- The feel gates fail only when a run misses a limit, so a loosened
+    -- limit passes them: this test holds each family's limits as the
+    -- option writes them and as the gates read them over the role's
+    -- defaults.
+    { "the feel option holds every family's role and limits: Elemental ranged, far deaths 20%; Enhancement melee, alive mean 19, crowd 35%; Restoration none", function()
+      local feel = T.classFile("SHAMAN").options.feel
+      local function limits(t)
+        local parts = {}
+        for _, k in ipairs(T.sortedKeysAny(t)) do
+          if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+        end
+        return table.concat(parts, " ")
+      end
+      local written = {}
+      for _, f in ipairs(T.sortedKeysAny(feel)) do
+        local e = feel[f]
+        written[#written + 1] = tostring(f) .. " "
+          .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e) or tostring(e))
+      end
+      eq(table.concat(written, "; "), "1 ranged farDeaths=20; 2 melee aliveMean=19 crowdTicks=35", "the option as written")
+      local read = {}
+      for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+        read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+      end
+      eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=20; "
+        .. "2 melee aliveMax=250 aliveMean=19 crowdTicks=35 nearDamage=60 nearDeaths=60", "the limits the gates read")
     end },
 
     { "docs/classes/shaman.md states the numbers the card strings leave out as the data has them", function()
       local c = ns.Content.sets.SHAMAN
+      local _, L = T.localeKeys()
       local function ab(id) return find(c.abilities, id) end
+      local function node(id) return find(c.tree, id) end
       local f = assert(io.open(T.root .. "/docs/classes/shaman.md", "r"))
       local page = f:read("*a"):gsub("%s+", " ")
       f:close()
+      local SCHOOL = { [D.PHYSICAL] = "Physical", [D.NATURE] = "Nature", [D.FIRE] = "Fire", [D.FROST] = "Frost" }
+      local WORD = { "one", "two", "three", "four" }
+      local ROMAN = { "I", "II", "III", "IV" }
       local lb, es, nova, cl, sw = ab(LIGHTNING_BOLT), ab(EARTH_SHOCK), ab(FIRE_NOVA), ab(CHAIN_LIGHTNING),
         ab(WEAPON_SWING)
+      local mb, ss, ll, sear, stone = ab(MAELSTROM_BOLT), ab(STORMSTRIKE), ab(LAVA_LASH), ab(SEARING), ab(STONECLAW)
       local wf = find(c.cards, C_WINDFURY)
+      local extra = wf.triggers[1]
+      local farseer, cote = find(c.buffs, FARSEER_BUFF), find(c.buffs, COTE_BUFF)
+      local maelstrom = find(c.counters, MAELSTROM)
+      local reach = node(4).mods
+      local feel = T.classFile("SHAMAN").options.feel
+      eq(mb.rankOf, LIGHTNING_BOLT, "the Maelstrom bolt at Lightning Bolt's rank")
+      eq(reach[1].stat .. " " .. reach[1].tag .. " " .. reach[2].stat .. " " .. reach[2].tag,
+        D.M_RANGE .. " " .. D.TAG_SPELL .. " " .. D.M_HASTE .. " " .. D.TAG_PLACE, "Elemental Reach: spell range, the placeable")
+      eq(farseer.mods[1].stat, D.M_HASTE, "Rage of the Farseer: speed")
+      eq(ss.sel[1].filter .. " " .. ss.sel[2].filter, D.F_ELITE .. " " .. D.F_ANY, "Stormstrike: an elite first")
+      -- Where the roster's bolts and heals start, and the summoner, which
+      -- casts where it stands.
+      local from, to = 1000, 0
+      for _, e in ipairs(c.enemies) do
+        if e.castKind == D.CAST_BOLT or e.castKind == D.CAST_HEAL then
+          from, to = math.min(from, e.castFrom), math.max(to, e.castFrom)
+        elseif e.castKind == D.CAST_SUMMON then
+          eq(e.castFrom, nil, "kind " .. e.kind .. " summons where it stands")
+        end
+      end
+      -- The root node that opens the placeable.
+      local root
+      for _, n in ipairs(c.tree) do if n.placeable == 1 then root = n.id end end
+      local placeSooner = stone.cd - math.floor(stone.cd * BP / (BP + reach[2].value))
+      local shut = {}
+      for _, id in ipairs(wf.excludes) do shut[#shut + 1] = L["CARD_" .. id] end
+      -- The class's own buffs, the shared one apart.
+      local own, sharedBuff = {}, {}
+      for _, b in ipairs(ns.Content.shared.buffs) do sharedBuff[b] = true end
+      for _, b in ipairs(c.buffs) do if not sharedBuff[b] then own[#own + 1] = b.id end end
+      eq(table.concat(own, " "), "1 2 3 4 5 7", "buffs 1-5 and 7")
+      eq(ns.Content.shared.buffs[1].id, 6, "the shared buff")
+      local maxA, wMin, wMax, kMin, kMax = 0, 1e9, 0, 1e9, 0
+      for _, a in ipairs(c.abilities) do maxA = math.max(maxA, a.id) end
+      for _, wd in ipairs(c.wards) do
+        wMin, wMax, kMin, kMax = math.min(wMin, wd.id), math.max(wMax, wd.id), math.min(kMin, wd.kind), math.max(kMax, wd.kind)
+      end
+      for _, p in ipairs(c.pets) do kMin, kMax = math.min(kMin, p.kind), math.max(kMax, p.kind) end
       local phrases = {
-        "Tower " .. n0(c.tower.hp) .. " health, Armor " .. n0(c.tower.armor),
-        "**Lightning Bolt**: " .. pct(lb.power) .. "% Nature at the nearest enemy within " .. n0(lb.range) .. " every "
-          .. sec(lb.cd) .. " s",
-        "**Earth Shock**: every " .. sec(es.cd) .. " s, the casting enemy within " .. n0(es.range),
-        "**Fire Nova**: every " .. sec(nova.cd) .. " s, " .. pct(nova.power) .. "% Fire to every enemy within "
-          .. n0(nova.radius),
+        -- Kit.
+        "Unit " .. n0(c.unit) .. ": one rank-1 Lightning Bolt. Tower " .. n0(c.tower.hp) .. " health, Armor "
+          .. n0(c.tower.armor),
+        WORD[c.tower.spellSlots] .. " spell slots",
+        "**Lightning Bolt**: " .. pct(lb.power) .. "% " .. SCHOOL[lb.school] .. " at the nearest enemy within " .. n0(lb.range)
+          .. " every " .. sec(lb.cd) .. " s, the kit card " .. C_LB,
+        "with no enemy within " .. n0(sw.range) .. " an Enhancement tower waits",
+        "**Earth Shock**: every " .. sec(es.cd) .. " s, the casting enemy within " .. n0(es.range)
+          .. ", its cast stopped and the caster locked out " .. sec(es.lockTicks) .. " s, then a " .. pct(es.power) .. "% "
+          .. SCHOOL[es.school] .. " hit",
+        "(from " .. n0(from) .. " to " .. n0(to) .. " out) are in reach",
+        "its summons started beyond " .. n0(es.range) .. " are not",
+        "**Fire Nova**: every " .. sec(nova.cd) .. " s, " .. pct(nova.power) .. "% " .. SCHOOL[nova.school]
+          .. " to every enemy within " .. n0(nova.radius) .. " of the tower",
+        "It is the kit card " .. C_NOVA .. "; its Rank cards raise it and Totemic Recall's burst",
+        "opened by the root node " .. n0(root),
+        -- Families.
+        "Rage of the Farseer, +" .. pct(farseer.mods[1].value) .. "% speed for " .. sec(farseer.duration) .. " s (7)",
+        "Call of the Elements, every totem at rank " .. ROMAN[cote.rankTo] .. ", then a burst (12)",
         "**Chain Lightning**: every " .. sec(cl.cd) .. " s, " .. pct(cl.power) .. "% at the nearest within "
           .. n0(cl.range) .. ", then up to " .. n0(cl.jumps - 1) .. " jumps",
         "within " .. n0(cl.jumpRange) .. ", each " .. pct(cl.falloff) .. "% weaker",
-        "the swing: " .. pct(sw.power) .. "% Physical at the nearest within " .. n0(sw.range) .. " every " .. sec(sw.cd)
-          .. " s, and " .. pct(sw.splashBp) .. "% of it on the " .. n0(sw.cap) .. " enemies nearest its target within "
-          .. n0(sw.splash),
+        "the swing: " .. pct(sw.power) .. "% " .. SCHOOL[sw.school] .. " at the nearest within " .. n0(sw.range) .. " every "
+          .. sec(sw.cd) .. " s, and " .. pct(sw.splashBp) .. "% of it on the " .. n0(sw.cap)
+          .. " enemies nearest its target within " .. n0(sw.splash),
+        pct(extra.chance) .. "% of swings add " .. n0(extra.b) .. " extra swings, each at " .. pct(extra.c)
+          .. "% of the swing's power (" .. pct(sw.power * extra.c / BP) .. "% at rank I)",
         "+" .. pct(wf.mods[1].value) .. "% tower health",
-        pct(wf.triggers[1].chance) .. "% of swings add " .. n0(wf.triggers[1].b) .. " extra swings",
-        "far-death limit of " .. n0(FEEL_ELEMENTAL.farDeaths) .. "%",
-        "alive-mean limit of " .. n0(FEEL_ENHANCEMENT.aliveMean) .. " and a crowd limit of "
-          .. n0(FEEL_ENHANCEMENT.crowdTicks) .. "%",
+        "the Lightning casts the imbue holds back: " .. table.concat(shut, ", ") .. ".",
+        "Maelstrom Weapon fills a counter of " .. n0(maelstrom.cap) .. " on melee hits, lost " .. sec(maelstrom.decay)
+          .. " s after the last gain; at " .. n0(maelstrom.cap) .. " a " .. pct(mb.power) .. "% " .. SCHOOL[mb.school]
+          .. " bolt at Lightning Bolt's rank strikes a caster mid-cast within " .. n0(mb.range) .. ", else an elite or a boss",
+        "**Stormstrike**: every " .. sec(ss.cd) .. " s, " .. pct(ss.power) .. "% at an elite within " .. n0(ss.range)
+          .. " first, else the nearest",
+        "**Lava Lash**: every " .. sec(ll.cd) .. " s, " .. pct(ll.power) .. "% " .. SCHOOL[ll.school]
+          .. " at the nearest within " .. n0(ll.range) .. ", and " .. pct(ll.splashBp) .. "% of it within " .. n0(ll.splash)
+          .. " of its target",
+        "Strength of Earth Totem (+" .. pct(find(c.wards, W_STRENGTH).mods[1].value) .. "% melee damage)",
+        "a " .. pct(sear.power) .. "% bolt every " .. sec(sear.cd) .. " s at the nearest within " .. n0(sear.range),
+        -- Tree.
+        "Elemental Reach (node 4) adds " .. n0(reach[1].value) .. " to every spell's range and readies the placeable "
+          .. sec(placeSooner) .. " s sooner",
+        "Earth Shock reaches " .. n0(es.range) .. " without it, and " .. n0(es.range + reach[1].value) .. " with it",
+        -- Ids.
+        "abilities 1-" .. maxA .. ", statuses 1-" .. #c.statuses .. ", buffs 1-5 and 7 (6 is the shared buff), counters 1-"
+          .. #c.counters .. ", wards " .. wMin .. "-" .. wMax .. ", pet " .. c.pets[1].id .. ", kinds " .. kMin .. "-" .. kMax,
+        -- Feel.
+        "far-death limit of " .. n0(feel[1].farDeaths) .. "%",
+        "alive-mean limit of " .. n0(feel[2].aliveMean) .. " and a crowd limit of " .. n0(feel[2].crowdTicks) .. "%",
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "shaman.md says: " .. p) end
+      -- A number the page states twice is held at each place.
+      local function every(pattern, want, what)
+        local n = 0
+        for got in page:gmatch(pattern) do
+          n = n + 1
+          eq(got, want, what .. ", mention " .. n)
+        end
+        check(n >= 1, what .. ": not on the page")
+      end
+      every("Tower (%d+) health", n0(c.tower.hp), "the tower's health")
+      every("%+(%d+)%% tower health", pct(wf.mods[1].value), "Windfury Weapon's health")
+      every("(%d+)%% of swings add", pct(extra.chance), "Windfury's chance")
+      every("Earth Shock reaches (%d+)", n0(es.range), "Earth Shock's reach")
+      every("hits up to (%d+) enemies", n0(cl.jumps), "Chain Lightning's targets")
+      every("enemies, (%d+)%% weaker a jump", pct(cl.falloff), "Chain Lightning's falloff")
+      every("swing cleaves%*%*: (%d+)%%", pct(sw.splashBp), "the cleave")
     end },
 
     -- A node's face is the tree tooltip's text, which wraps; every other
