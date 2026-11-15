@@ -2197,6 +2197,34 @@ return {
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "druid.md says: " .. p) end
     end },
 
+    -- The feel gates fail only when a run misses a limit, so a loosened
+    -- limit passes them: this test holds each family's limits as the
+    -- option writes them and as the gates read them over the role's
+    -- defaults.
+    { "the feel option holds every family's role and limits: Balance ranged, far deaths 3%; Feral melee; Restoration none", function()
+      local feel = T.classFile("DRUID").options.feel
+      local function limits(t)
+        local parts = {}
+        for _, k in ipairs(T.sortedKeysAny(t)) do
+          if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+        end
+        return table.concat(parts, " ")
+      end
+      local written = {}
+      for _, f in ipairs(T.sortedKeysAny(feel)) do
+        local e = feel[f]
+        written[#written + 1] = tostring(f) .. " "
+          .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e) or tostring(e))
+      end
+      eq(table.concat(written, "; "), "1 ranged farDeaths=3; 2 melee", "the option as written")
+      local read = {}
+      for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+        read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+      end
+      eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=3; "
+        .. "2 melee aliveMax=250 aliveMean=25 crowdTicks=40 nearDamage=60 nearDeaths=60", "the limits the gates read")
+    end },
+
     -- A node's face is the tree tooltip's text, which wraps; every other
     -- string here shows on one line.
     { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()

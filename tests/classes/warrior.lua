@@ -2074,6 +2074,33 @@ local tests = {
       check(k >= 3, name .. " wins " .. k .. " of 12, under 3")
     end
   end, 25 },
+
+  -- The feel gates fail only when a run misses a limit, so a loosened
+  -- limit passes them: this test holds each family's limits as the option
+  -- writes them and as the gates read them over the role's defaults.
+  { "the feel option holds every family's role and limits: melee, alive mean 18, crowd 35%", function()
+    local feel = T.classFile("WARRIOR").options.feel
+    local function limits(t)
+      local parts = {}
+      for _, k in ipairs(T.sortedKeysAny(t)) do
+        if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+      end
+      return table.concat(parts, " ")
+    end
+    local written = {}
+    for _, f in ipairs(T.sortedKeysAny(feel)) do
+      local e = feel[f]
+      written[#written + 1] = tostring(f) .. " " .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e) or tostring(e))
+    end
+    eq(table.concat(written, "; "), "1 melee aliveMean=18 crowdTicks=35; 2 melee aliveMean=18 crowdTicks=35; "
+      .. "3 melee aliveMean=18 crowdTicks=35", "the option as written")
+    local read = {}
+    for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+      read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+    end
+    local melee = "melee aliveMax=250 aliveMean=18 crowdTicks=35 nearDamage=60 nearDeaths=60"
+    eq(table.concat(read, "; "), "1 " .. melee .. "; 2 " .. melee .. "; 3 " .. melee, "the limits the gates read")
+  end },
 }
 
 return {
