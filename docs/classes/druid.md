@@ -85,7 +85,7 @@ content departs from the 1.x spells or simplifies them.
   elite or a boss first, the healthiest otherwise) every 5 s, holding
   the cast bar 2 s, and **Typhoon**: every 7 s, 70% to every enemy
   within 20, thrown 25 back and slowed by half for 3 s. Its Rank cards
-  raise Starfire 75% a rank (650% at IV) and Typhoon 65% (205% at IV).
+  raise Starfire 75% a rank (650% at IV) and Typhoon 65% (206% at IV).
 - **Moonfire** (100% and 30% a second for 12 s) and **Insect Swarm**
   (25% a second for 12 s, its carrier dealing 10% less) each hit the
   biggest enemy and the 4 enemies nearest it within 12, every 8 s.
@@ -290,20 +290,21 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 ## Balance numbers
 
 No tree nodes, keystone 1, on the roster. Win rates from
-`tools/balance.lua`'s pickers (seed i = 1000 + 7919 i): 60 seeds
-(i = 601 to 660) and, for the families, the 240 seeds i = 601 to 840,
-since one window of 60 seeds varies by about 6 points either way; feel
-from `tools/feel.lua` (20 seeds); boss alone from `tools/bossalone.lua`
-(5 seeds):
+`tools/balance.lua`'s pickers (seed i = 1000 + 7919 i) on seeds no
+tuning looked at: for the families, the 240 seeds i = 7001 to 7240, and
+for every picker the first 60 of them (i = 7001 to 7060), since one
+window of 60 seeds varies by up to 10 points either way (Balance's four
+windows of 60 read 42% to 60%); feel from `tools/feel.lua` (20 seeds);
+boss alone from `tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 601-660 | Wins, i = 601-840 | Losses by wave, i = 601-660 |
+| Picker | Wins, i = 7001-7060 | Wins, i = 7001-7240 | Losses by wave, i = 7001-7060 |
 | --- | --- | --- | --- |
-| greedy | 72% | | 19 (1), 20 (16) |
-| random | 65% | | 12 to 16 (4), 18 (5), 19 (2), 20 (10) |
-| balance | 48% | 49% | 17 (1), 19 (6), 20 (24) |
-| feral | 57% | 54% | 18 (2), 19 (11), 20 (13) |
-| restoration | 53% | 56% | 12 (2), 17 (1), 18 (6), 19 (5), 20 (14) |
-| always Skip | 0% | | 13 (12), 14 (23), 15 (23), 16 (2) |
+| greedy | 77% | | 19 (1), 20 (13) |
+| random | 72% | | 12, 14 and 16 (1 each), 18 (2), 19 (5), 20 (7) |
+| balance | 60% | 50% | 18 (1), 19 (4), 20 (19) |
+| feral | 48% | 47% | 18 (1), 19 (14), 20 (16) |
+| restoration | 62% | 59% | 14 (1), 18 (4), 19 (2), 20 (16) |
+| always Skip | 0% | | 13 (13), 14 (18), 15 (27), 16 (2) |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.

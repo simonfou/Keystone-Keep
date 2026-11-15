@@ -2075,6 +2075,228 @@ local tests = {
     end
   end, 25 },
 
+  -- The class's page restates the kit's, the cards' and the tree's numbers
+  -- in prose; each phrase here is built from the data, so that a change of
+  -- the data or of the page fails until both agree. Rows are read by id
+  -- (Content/Warrior.lua).
+  { "docs/classes/warrior.md states every number of the kit, the cards and the tree as the data has them", function()
+    local c = ns.Content.sets.WARRIOR
+    local BP = 10000
+    local function ab(id) return row("abilities", id) end
+    local function st(id) return row("statuses", id) end
+    local function bf(id) return row("buffs", id) end
+    local function card(id) return row("cards", id) end
+    local function node(id) return row("tree", id) end
+    local function mod(id, k) return card(id).mods[k or 1].value end
+    local function trig(id, k) return card(id).triggers[k or 1] end
+    local function n(v) return ("%.0f"):format(math.floor(v)) end
+    local function pct(bp) return n(bp / 100) end
+    local function tenth(bp) return ("%.1f"):format(bp / 100) end
+    local function sec(t)
+      if t % 20 == 0 then return n(t / 20) end
+      return ("%.1f"):format(t / 20)
+    end
+    local WORD = { "one", "two", "three", "four", "five", "six" }
+    local function word(v) return WORD[v] or tostring(v) end
+    local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
+    local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
+    local f = assert(io.open(T.root .. "/docs/classes/warrior.md", "r"))
+    local page = f:read("*a"):gsub("%s+", " ")
+    f:close()
+    local spec = Sim.compile(c)
+    local tower = c.tower
+    -- Abilities.
+    local hs, ic, banner, bt = ab(1001), ab(1003), ab(1004), ab(1005)
+    local bs, counter, silence = ab(1007), ab(1010), ab(1043)
+    local rend, ms, op, ex, sp, ch = ab(1011), ab(1012), ab(1013), ab(1014), ab(1015), ab(1016)
+    local sd, vr, sweeping, anger, sweep = ab(1017), ab(1018), ab(1020), ab(1040), ab(1045)
+    local ww, blood, wish, ht, oh = ab(1021), ab(1022), ab(1023), ab(1024), ab(1025)
+    local leap, rb, ph, cleave, br = ab(1027), ab(1028), ab(1029), ab(1041), ab(1042)
+    local rv, ss, tc, cb, taunt = ab(1031), ab(1032), ab(1033), ab(1034), ab(1035)
+    local sb, bash, ls, bashHit = ab(1037), ab(1038), ab(1039), ab(1044)
+    -- Statuses, buffs, the ward, Rage.
+    local rendDot, wound, deep, sunder = st(1401), st(1402), st(1403), st(1404)
+    local bsBuff, reck, shout, enrage, wishBuff = bf(1451), bf(1452), bf(1453), bf(1454), bf(1456)
+    local sweepBuff, gore, berserk, block = bf(1457), bf(1458), bf(1459), bf(1460)
+    local ward = row("wards", 1601)
+    local rage = row("counters", 1501)
+    -- Cards: the starters, then the others the page names.
+    local C_REND, C_WW, C_REV = 772, 1680, 6572
+    local revRank = spec.abilities[spec.abilityIndex[1031]].rankBp
+    local flat = math.floor((ss.power - 20000) * c.unit / BP + 0.5)
+    -- What the page states once for several rows.
+    eq(bashHit.cost .. " " .. bashHit.power, bash.cost .. " " .. bash.power, "Shield Bash's bash: its cost and power")
+    eq(ward.armorBp, BP, "the banner has all of the tower's Armor")
+    eq(reck.mods[1].value, BP, "Recklessness: every hit a crit")
+    eq(cleave.ctr, nil, "Cleave costs no Rage")
+    eq(trig(18499).b, tower.triggers[2].b, "Berserker Rage doubles the Rage from hits taken")
+    eq(block.charges, 1, "Shield Block: the next hit")
+    eq(20000 + math.floor(flat * BP / c.unit + 0.5), ss.power, "Shield Slam: 200% and a whole flat part")
+    for b = 2, 3 do
+      for k = 1, 5 do eq(node((b - 1) * 5 + k).cost, node(k).cost, "branch " .. b .. " node " .. k .. "'s cost") end
+    end
+    local costs = {}
+    for k = 1, 5 do costs[k] = n(node(k).cost) end
+    local feel = T.classFile("WARRIOR").options.feel[1]
+    local phrases = {
+      -- Kit.
+      "Unit " .. n(c.unit) .. ": one rank-1 Heroic Strike. Tower " .. n(tower.hp) .. " health, Armor "
+        .. n(tower.armor) .. ", " .. pct(tower.mods[1].value) .. "% dodge, " .. word(tower.spellSlots) .. " spell slots",
+      "the kit card 78: a " .. pct(hs.power) .. "% melee swing every " .. sec(hs.cd) .. " s at reach " .. n(hs.range)
+        .. ", at the nearest enemy",
+      "Cleave hits an enemy within " .. n(trig(20569).b) .. " of a target in reach",
+      "Revenge's splash, within " .. n(rv.splash) .. " of an attacker in contact",
+      "Piercing Howl's slow (" .. n(ph.radius) .. " around the tower)",
+      "Bladestorm's pulse (" .. n(bs.radius) .. ", with Unending Storm's Rend) and Mocking Banner's taunt ("
+        .. n(bt.radius) .. " around the banner)",
+      "(tower gcd " .. n(tower.gcd) .. ")",
+      "Intercept is the interrupt: a " .. pct(ic.power) .. "% leap at a caster within " .. n(ic.range) .. ", "
+        .. sec(ic.stunTicks) .. " s stun, every " .. sec(ic.cd) .. " s, +" .. n(tower.triggers[3].b) .. " Rage",
+      "Improved Intercept brings it to " .. sec(faster(ic.cd, mod(20504))) .. " s",
+      "(" .. pct(leap.power) .. "%, " .. sec(leap.stunTicks) .. " s stun, every " .. sec(leap.cd) .. " s, +"
+        .. n(trig(20504).b) .. " Rage)",
+      "a banner with " .. pct(ward.hpBp) .. "% of the tower's health and all of its Armor that taunts the enemies within "
+        .. n(bt.radius) .. " for " .. sec(bt.tauntTicks) .. " s. It stands " .. sec(ward.life) .. " s, every "
+        .. sec(banner.cd) .. " s",
+      "Rage is the class counter, 0 to " .. n(rage.cap) .. ", " .. (rage.waveBp == 5000 and "halved" or "cut")
+        .. " at each wave start",
+      "Gains: " .. n(tower.triggers[1].b) .. " per Heroic Strike hit, " .. n(trig(23584).b) .. " per off-hand hit, "
+        .. n(tower.triggers[2].b) .. " per melee hit taken (casts give none), " .. n(tower.triggers[3].b)
+        .. " per Intercept or Improved Intercept leap, " .. n(trig(11578).b) .. " per Charge, " .. n(trig(12298).b)
+        .. " per block with Shield Specialization, " .. n(trig(12322).b) .. " on " .. pct(trig(12322).chance)
+        .. "% of melee hits per Unbridled Wrath, " .. n(trig(12296).b) .. " every " .. sec(anger.cd)
+        .. " s with Anger Management",
+      "Costs: Rend " .. n(rend.cost) .. ", Mortal Strike " .. n(ms.cost) .. ", Overpower " .. n(op.cost) .. ", Execute "
+        .. n(ex.cost) .. " and then all the rest (+" .. pct(ex.perPoint) .. "% per point above " .. n(ex.cost)
+        .. "), Spearing Strike " .. n(sp.cost) .. ", Sweeping Strikes " .. n(sweeping.cost) .. ", Whirlwind "
+        .. n(ww.cost) .. ", Bloodthirst " .. n(blood.cost) .. ", Death Wish " .. n(wish.cost) .. ", Piercing Howl "
+        .. n(ph.cost) .. ", Revenge " .. n(rv.cost) .. ", Shield Slam " .. n(ss.cost) .. ", Thunder Clap " .. n(tc.cost)
+        .. ", Concussion Blow " .. n(cb.cost) .. ", Shield Block " .. n(sb.cost) .. ", Shield Bash " .. n(bash.cost)
+        .. " (its bash too). Charge needs Rage under " .. n(ch.below),
+      "each stance gives its three abilities +" .. pct(card(C_REND).mods[3].value) .. "% damage and a "
+        .. pct(card(C_REND).mods[4].value) .. "% faster cooldown",
+      "| +" .. pct(card(C_REND).mods[1].value) .. "% crit, " .. n(-card(C_REND).mods[2].value)
+        .. " Rage off Overpower and Execute |",
+      "| +" .. pct(card(C_WW).mods[1].value) .. "% crit, " .. pct(card(C_WW).mods[2].value) .. "% more damage taken |",
+      "| " .. pct(-card(C_REV).mods[2].value) .. "% less damage taken |",
+      -- Families.
+      "Bladestorm, " .. pct(bs.power) .. "% of Heroic Strike to every enemy within " .. n(bs.radius)
+        .. " each second for " .. sec(bsBuff.duration) .. " s (1)",
+      "Recklessness, every hit a critical strike and " .. pct(reck.mods[2].value) .. "% more damage taken for "
+        .. sec(reck.duration) .. " s (6)",
+      "a Revenge counter-strike on every melee hit, for " .. sec(shout.duration) .. " s (11)",
+      "Every " .. sec(sweeping.cd) .. " s, once " .. word(sweeping.minTargets) .. " enemies stand within "
+        .. n(sweeping.crowdRadius) .. ", it spends " .. n(sweeping.cost) .. " Rage on a " .. sec(sweepBuff.duration)
+        .. " s buff of " .. n(sweepBuff.charges) .. " charges",
+      "with another enemy within " .. n(trig(C_REND).b) .. " of its target, sweeps the ring: " .. pct(sweep.power)
+        .. "% to up to " .. n(sweep.cap) .. " enemies within " .. n(sweep.radius) .. " of the tower",
+      "Fury: Whirlwind, its starter: " .. pct(ww.power) .. "% to up to " .. n(ww.cap) .. " enemies within "
+        .. n(ww.radius) .. ", needs " .. word(ww.minTargets) .. ", every " .. sec(ww.cd) .. " s, " .. n(ww.cost)
+        .. " Rage",
+      "Protection: Thunder Clap, on the Revenge card: " .. pct(tc.power) .. "% within " .. n(tc.radius) .. ", attacks "
+        .. pct(tc.atkSlowBp) .. "% slower for " .. sec(tc.atkSlowTicks) .. " s, every " .. sec(tc.cd) .. " s, "
+        .. n(tc.cost) .. " Rage",
+      "raise Thunder Clap with Revenge (+" .. pct(revRank) .. "% each)",
+      -- Arms.
+      "Arms: Rend (" .. pct(rendDot.power * rendDot.duration / rendDot.period) .. "% over " .. sec(rendDot.duration)
+        .. " s on the nearest enemy in reach without it)",
+      "Mortal Strike (" .. pct(ms.power) .. "% on an elite or boss in reach first; bleeds on its target deal "
+        .. pct(wound.takenBp) .. "% more for " .. sec(wound.duration) .. " s)",
+      "Overpower (" .. pct(op.power) .. "%, +" .. pct(op.critBp) .. "% crit chance; opened by "
+        .. pct(trig(11585).chance) .. "% of melee hits on a Rended enemy",
+      "Execute (" .. pct(ex.power) .. "% on an enemy at 20% health or less)",
+      "Spearing Strike (" .. pct(sp.power) .. "% at range " .. n(sp.range)
+        .. " at a caster mid-cast, else an elite or a boss; x" .. n((BP + sp.eliteBp) / BP) .. " on elites)",
+      "Charge (+" .. n(trig(11578).b) .. " Rage and a " .. sec(ch.stunTicks) .. " s stun, " .. n(ch.minRange)
+        .. " or more out, only under " .. n(ch.below) .. " Rage",
+      "talents Sweeping Strikes (" .. word(mod(12292)) .. " more enemy per sweep, " .. word(card(12292).maxPicks)
+        .. " picks), Bloodthrill (+" .. pct(card(1289682).chanceBp) .. "% chance to open Overpower, "
+        .. word(card(1289682).maxPicks) .. " picks), Deep Wounds (" .. pct(trig(12834).b) .. "% of each crit bleeds over "
+        .. sec(deep.duration) .. " s), Impale (+" .. pct(mod(16493)) .. "% crit damage)",
+      -- Fury.
+      "Bloodthirst (" .. pct(blood.power) .. "%; each strike heals the tower " .. tenth(trig(23894).a) .. "% of its health)",
+      "Death Wish (+" .. pct(wishBuff.mods[1].value) .. "% damage for " .. sec(wishBuff.duration) .. " s,",
+      "Heroic Throw (" .. pct(ht.power) .. "% at range " .. n(ht.minRange) .. " to " .. n(ht.range) .. ", every "
+        .. sec(ht.cd) .. " s,",
+      "Cleave (each swing also strikes the nearest other enemy within " .. n(trig(20569).b) .. " of its target for "
+        .. pct(cleave.power) .. "%)",
+      "Piercing Howl (" .. pct(ph.slowBp) .. "% slow within " .. n(ph.radius) .. " for " .. sec(ph.slowTicks) .. " s)",
+      "Dual Wield (a " .. pct(oh.power) .. "% off-hand swing",
+      "Enrage (" .. pct(trig(12317).chance) .. "% of hits taken: +" .. pct(enrage.mods[1].value) .. "% damage for "
+        .. sec(enrage.duration) .. " s)",
+      "Raging Blows (" .. n(-mod(1310315)) .. " Rage off Whirlwind",
+      -- Protection.
+      "Revenge (+" .. pct(card(C_REV).mods[1].value) .. "% block; " .. pct(rv.power) .. "% to the attacker and the "
+        .. word(rv.cap) .. " enemies nearest it within " .. n(rv.splash) .. ", on each block and dodge, at most once per "
+        .. sec(trig(C_REV).icd) .. " s each)",
+      "Shield Slam (200% plus a flat " .. n(flat) .. ", an elite or boss in reach first)",
+      "Concussion Blow (" .. pct(cb.power) .. "% and a " .. sec(cb.stunTicks) .. " s stun, elites first)",
+      "Shield Block (the next hit a sure block, every " .. sec(sb.cd) .. " s, once an enemy is within "
+        .. n(sb.crowdRadius) .. ")",
+      "Taunt (every " .. sec(taunt.cd) .. " s, the nearest caster mid-cast within " .. n(taunt.range),
+      "Thunder Clap (+" .. pct(mod(11581)) .. "% Thunder Clap damage, " .. word(card(11581).maxPicks)
+        .. " picks), Improved Thunder Clap (" .. sec(tc.cd - faster(tc.cd, mod(12287))) .. " s off its cooldown)",
+      "Sunder Armor (each melee hit: " .. pct(sunder.armorDown) .. "% of the target's Armor ignored, "
+        .. word(sunder.stackCap) .. " stacks, " .. sec(sunder.duration) .. " s)",
+      -- Tree.
+      "Costs " .. table.concat(costs, ", ") .. " down each branch.",
+      "Bladestorm " .. sec(longer(bsBuff.duration, node(5).mods[1].value)) .. " s and Rending every enemy it hits; "
+        .. "Recklessness " .. sec(longer(reck.duration, node(10).mods[1].value)) .. " s with no extra damage taken; "
+        .. "Challenging Shout " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s with counter-strikes at "
+        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%",
+      "the axe (+" .. pct(mod(12700)) .. "% crit), the mace (" .. pct(mod(12284)) .. "% of Armor ignored), the sword ("
+        .. pct(trig(12281).chance) .. "% of melee hits add a swing)",
+      "Sudden Death: " .. pct(trig(29725).chance) .. "% of melee hits add a " .. pct(sd.power) .. "% Execute",
+      "Victory Rush: after a kill, a " .. pct(vr.power) .. "% strike at the nearest enemy a tick later (at most once per "
+        .. (trig(402927).icd == 20 and "second" or sec(trig(402927).icd) .. " s") .. ") and a "
+        .. pct(trig(402927, 2).a) .. "% heal",
+      "Raging Blow: " .. pct(rb.power) .. "%, only while Enraged; each cast while Enraged cuts "
+        .. sec(trig(402911).b) .. " s off its cooldown",
+      "Gore Drinker: Bloodthirst and Death Wish make the next " .. n(gore.charges) .. " melee hits deal +"
+        .. pct(gore.mods[1].value) .. "% and heal " .. tenth(trig(1323967, 3).a) .. "% each",
+      "Berserker Rage: double Rage from hits taken for " .. sec(berserk.duration) .. " s, on its own once "
+        .. word(br.minTargets) .. " enemies are at the ring, every " .. sec(br.cd) .. " s",
+      "Shield Bash: every " .. sec(bash.cd) .. " s, an interrupt at the ring (range " .. n(bash.range) .. ")",
+      "a " .. pct(bashHit.power) .. "% bash at the nearest enemy in reach instead",
+      "Last Stand: once a wave, under " .. pct(ls.hpBelow) .. "% health, a " .. pct(trig(12975).a)
+        .. "% heal and a Thunder Clap",
+      "seldom fall under " .. pct(ls.hpBelow) .. "%",
+      -- Simplifications.
+      "Bloodthirst heals the tower " .. tenth(trig(23894).a) .. "% of its health each time it strikes",
+      "Last Stand is a " .. pct(trig(12975).a) .. "% heal with a Thunder Clap",
+      "Revenge's " .. sec(trig(C_REV).icd) .. " s limit",
+      "on its own " .. sec(leap.cd) .. " s timer",
+      "Rend goes on the nearest enemy in reach without it, on a " .. sec(rend.cd) .. " s lane cooldown",
+      "Shield Slam's Armor part is a flat " .. n(flat) .. " (" .. ("%.0f"):format(flat * 100 / c.unit) .. "% of the unit)",
+      "Cleave reaches the nearest other enemy within " .. n(trig(20569).b) .. " of the one hit",
+      "Taunt's and Shield Bash's " .. sec(taunt.lockTicks) .. " s lockouts",
+      "locks them out for " .. sec(silence.lockTicks) .. " s",
+      -- Departures.
+      "here " .. pct(ms.power) .. "% and " .. pct(op.power) .. "%",
+      "here the Arms starter carries it, " .. n(sweepBuff.charges) .. " hits each sweep up to " .. n(sweep.cap)
+        .. " enemies at the ring, every " .. sec(sweeping.cd) .. " s",
+      "here the Revenge starter carries it at " .. pct(tc.power) .. "%",
+      "here up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s",
+      "here " .. pct(-card(C_REV).mods[2].value) .. "% less damage taken alone (Revenge keeps its own +"
+        .. pct(card(C_REV).mods[1].value) .. "% block)",
+      "Bloodthrill +10% per pick, here +" .. pct(card(1289682).chanceBp) .. "%",
+      "Shield Block 2 sure blocks, here " .. n(block.charges),
+      "Gore Drinker heals 1% per hit, here " .. tenth(trig(1323967, 3).a) .. "%",
+      "Berserker Rage at five enemies at the ring, here " .. word(br.minTargets),
+      "Shield Bash's bash deals " .. pct(bashHit.power) .. "%",
+      "The plate tower has " .. n(tower.hp) .. " health and Armor " .. n(tower.armor),
+      "with " .. tenth(trig(23894).a) .. "% a strike",
+      -- Balance: the feel limits.
+      "with an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
+    }
+    local missing = {}
+    for _, p in ipairs(phrases) do
+      if not page:find(p, 1, true) then missing[#missing + 1] = p end
+    end
+    check(#missing == 0, "warrior.md does not say:\n" .. table.concat(missing, "\n"))
+    check(#phrases >= 80, "phrases: " .. #phrases)
+  end },
+
   -- The feel gates fail only when a run misses a limit, so a loosened
   -- limit passes them: this test holds each family's limits as the option
   -- writes them and as the gates read them over the role's defaults.

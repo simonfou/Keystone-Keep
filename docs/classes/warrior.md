@@ -347,25 +347,26 @@ Each one is measured (see Balance); the design's number comes first.
 
 ## Balance
 
-No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on 60
-seeds (i = 601-660) and, for the families, on the 240 seeds
-i = 601-840, since one window of 60 seeds varies by about 6 points
-either way (tuned on i = 1-60); `tools/feel.lua` on 20 (i = 1-20) and
-`tools/bossalone.lua` (5 seeds):
+No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on seeds
+no tuning looked at (tuned on i = 1-60 and others named below): for the
+families, the 240 seeds i = 7001-7240, and for every picker the first 60
+of them (i = 7001-7060), since one window of 60 seeds varies by up to 10
+points either way (Arms' four windows of 60 read 43% to 52%);
+`tools/feel.lua` on 20 (i = 1-20) and `tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 601-660 | Wins, i = 601-840 | Alive mean / max | Damage taken a run |
+| Picker | Wins, i = 7001-7060 | Wins, i = 7001-7240 | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 48% | | 23.7 / 113 | 2278 |
-| random | 55% | | | |
-| arms | 38% | 50% | 23.9 / 112 | 2332 |
-| fury | 55% | 60% | 22.4 / 93 | 2518 |
-| protection | 50% | 56% | 24.0 / 105 | 2420 |
-| always Skip | 0 of 60, at wave 13 (19), 14 (15) or 15 (26) | | | |
+| greedy | 53% | | 23.7 / 113 | 2278 |
+| random | 60% | | | |
+| arms | 47% | 46% | 23.9 / 112 | 2332 |
+| fury | 62% | 61% | 22.4 / 93 | 2518 |
+| protection | 60% | 58% | 24.0 / 105 | 2420 |
+| always Skip | 0 of 60, at wave 13 (20), 14 (21) or 15 (19) | | | |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
-- Runs are lost late: of the families' 94 losses on i = 601-660, 87
-  come on wave 19 or 20, the other 7 on 15 to 18.
+- Runs are lost late: of the families' 79 losses on i = 7001-7060, 73
+  come on wave 19 or 20, the other 6 on 15 to 18.
 - Always-Skip holds the ring on its starter alone (the sweep is most of
   its damage), but its Skips heal nothing and Ras Frostwhisper leads
   wave 10 with 2750 health and blows of 48: its tower's health runs out

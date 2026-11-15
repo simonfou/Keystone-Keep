@@ -268,8 +268,9 @@ local function hit(power, dmg)
   return v
 end
 
--- The ids the face test reads, in one table.
+-- The ids the face and page tests read, in one table.
 local I = {
+  C_TREE = C_TREE, KEEP_BEAR = KEEP_BEAR, SHIFT_LOCK = SHIFT_LOCK, TREANT_BITE = TREANT_BITE,
   BASH = BASH, BERSERK_BITE = BERSERK_BITE, BERSERK_BUFF = BERSERK_BUFF, BITE = BITE, BLOOM = BLOOM, CLAW = CLAW,
   C_BASH = C_BASH, C_BLOOD_FRENZY = C_BLOOD_FRENZY, C_CAT = C_CAT, C_EARTHMOTHER = C_EARTHMOTHER,
   C_ECLIPSE = C_ECLIPSE, C_FRENZIED = C_FRENZIED, C_LACERATE = C_LACERATE, C_FUROR = C_FUROR, C_GENESIS = C_GENESIS, C_GIFT = C_GIFT,
@@ -2195,6 +2196,271 @@ return {
         "blooms " .. pct(bloom.power) .. "% within " .. n(bloom.radius),
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "druid.md says: " .. p) end
+    end },
+
+    -- The page restates the kit's, the cards' and the tree's numbers in
+    -- prose; each phrase here is built from the data, so that a change of
+    -- the data or of the page fails until both agree. Rank IV totals are
+    -- rounded down, as the Rank notes round them.
+    { "docs/classes/druid.md states every number of the kit, the cards and the tree as the data has them", function()
+      local c = ns.Content.sets.DRUID
+      local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function node(id) return find(c.tree, id) end
+      local function ctr(id) return find(c.counters, id) end
+      local function mod(cardId, k) return card(cardId).mods[k or 1].value end
+      local function trig(cardId, k) return card(cardId).triggers[k or 1] end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      local function sec(t)
+        if t % 20 == 0 then return n(t / 20) end
+        if t % 2 == 0 then return ("%.1f"):format(t / 20) end
+        return ("%.2f"):format(t / 20)
+      end
+      local WORD = { "one", "two", "three", "four", "five", "six" }
+      local NTH = { "", "second", "third", "fourth", "fifth" }
+      local function word(v) return WORD[v] or tostring(v) end
+      -- A damage over time's power a second; a total at rank IV.
+      local function perSec(s) return pct(s.power * 20 / s.period) end
+      local function atIV(a) return pct(a.power * (BP + 3 * a.rankBp) / BP) end
+      -- A modified length, as the engine makes it.
+      local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
+      local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
+      local function everySecond(t) return t == 20 and "every second" or "every " .. sec(t) .. " s" end
+      local f = assert(io.open(T.root .. "/docs/classes/druid.md", "r"))
+      local page = f:read("*a"):gsub("%s+", " ")
+      f:close()
+      local tower, war = c.tower, ns.Content.sets.WARRIOR.tower
+      local wrath, fc, claw, swipe, bite = ab(I.WRATH), ab(I.FERAL_CHARGE), ab(I.CLAW), ab(I.SWIPE), ab(I.BITE)
+      local grasp, pulse, thicket = ab(I.GRASP), ab(I.GRASP_PULSE), find(c.wards, I.W_GRASP)
+      local sf, ecl, ty, mf, is, roots = ab(I.STARFIRE), ab(I.STARFIRE_ECL), ab(I.TYPHOON), ab(I.MOONFIRE), ab(I.INSECT_SWARM),
+        ab(I.ROOTS)
+      local mfDot, isDot, rootsDot, sunDot = st(I.MOONFIRE_DOT), st(I.IS_DOT), st(I.ROOTS_DOT), st(I.SUNFIRE_DOT)
+      local sun, sfs, star, sfStun = ab(I.SUNFIRE), ab(I.STARFALL_START), ab(I.STAR), ab(I.SF_STUN)
+      local rake, rip, pounce, pb, fs, shred, bash = ab(I.RAKE), ab(I.RIP), ab(I.POUNCE), ab(I.PRIMAL_BITE), ab(I.FUROR_SWIPE),
+        ab(I.SHRED), ab(I.BASH)
+      local rakeB, ripB, pounceB, lac = st(I.RAKE_BLEED), st(I.RIP_BLEED), st(I.POUNCE_BLEED), st(I.LACERATE)
+      local enter, keep, bear, lock = ab(I.ENTER_BEAR), ab(I.KEEP_BEAR), bf(I.BEAR_FORM), bf(I.SHIFT_LOCK)
+      local ts, tb, bloom, fon, thorns = ab(I.TREE_SUMMON), ab(I.TREANT_BITE), ab(I.BLOOM), ab(I.FON), ab(I.THORNS_HIT)
+      local wg, sm, nsRoot = ab(I.WILD_GROWTH), ab(I.SWIFTMEND), ab(I.NS_ROOT)
+      local lbt, lbb, es, ep = ab(I.LB_TICK), ab(I.LB_BLOOM), ab(I.EFFLO_START), ab(I.EFFLO_PULSE)
+      local hp, eye, bb, tp, spr, troot, gt = ab(I.HURR_PULSE), ab(I.EYE_SLOW), ab(I.BERSERK_BITE), ab(I.TRANQ_PULSE),
+        ab(I.TRANQ_SPROUT), ab(I.TRANQ_ROOT), ab(I.GROVE_TAUNT)
+      local treant = find(c.pets, I.P_TREANT)
+      local hurr, berserk, tranq = bf(I.HURRICANE_BUFF).duration, bf(I.BERSERK_BUFF).duration, bf(I.TRANQ_BUFF).duration
+      local hurrLong = longer(hurr, node(5).mods[1].value)
+      local berserkLong = longer(berserk, node(10).mods[1].value)
+      local tranqLong = longer(tranq, node(15).mods[1].value)
+      local combo, eclipse = ctr(I.COMBO), ctr(I.ECLIPSE)
+      local furor = trig(I.C_FUROR, 2).b
+      local ripSec = pct(rip.statusPerPoint * 20 / ripB.period)
+      local brutal = card(I.C_BASH).mods
+      local grove = ts.petCap + fon.petCap + spr.petCap
+      local nsIcd = sec(trig(I.C_NS).icd)
+      local costs = {}
+      for id = 1, 5 do costs[id] = n(node(id).cost) end
+      local keys = T.localeKeys()
+      -- What the page states once for two rows or two forms.
+      eq(is.cap .. " " .. is.splash .. " " .. is.cd, mf.cap .. " " .. mf.splash .. " " .. mf.cd,
+        "Insect Swarm takes Moonfire's targets and cooldown")
+      eq(bear.duration, lock.duration, "each form holds as long at least")
+      eq(pounceB.power * pounceB.duration / pounceB.period, 2 * rakeB.power * rakeB.duration / rakeB.period,
+        "Pounce's bleed twice Rake's")
+      for b = 2, 3 do
+        for k = 1, 5 do eq(n(node((b - 1) * 5 + k).cost), costs[k], "branch " .. b .. " node " .. k .. "'s cost") end
+      end
+      local phrases = {
+        -- Kit.
+        "Unit " .. n(c.unit) .. " (one rank-1 Wrath). Tower " .. n(tower.hp) .. " health, Armor " .. n(tower.armor)
+          .. " (leather), " .. word(tower.spellSlots) .. " spell slots",
+        "**Wrath**, the kit card 5176: " .. pct(wrath.power) .. "% Nature at the nearest enemy within " .. n(wrath.range)
+          .. (wrath.cd == 20 and " once a second" or " every " .. sec(wrath.cd) .. " s"),
+        "**Claw** in Cat Form (" .. pct(claw.power) .. "% at the nearest within " .. n(claw.range) .. "), and **Swipe** in"
+          .. " Bear Form (" .. pct(swipe.power) .. "% to the " .. n(swipe.cap) .. " nearest within " .. n(swipe.radius) .. ")",
+        "with nothing within " .. n(claw.range) .. " a Feral tower waits",
+        "comes on by itself once " .. n(enter.minTargets) .. " enemies stand within " .. n(enter.crowdRadius),
+        "Wild Growth and Swiftmend are areas within " .. n(wg.radius) .. " of the tower",
+        "with a " .. sec(tower.gcd) .. " s global cooldown (`gcd = " .. n(tower.gcd) .. "`)",
+        "**Feral Charge** is the interrupt: every " .. sec(fc.cd) .. " s, the casting enemy within " .. n(fc.range)
+          .. " takes " .. pct(fc.power) .. "%",
+        "outlasts the row's " .. sec(fc.lockTicks) .. " s lockout), and it is rooted for " .. sec(fc.rootTicks) .. " s",
+        "The " .. sec(fc.cd) .. " s cooldown is what limits it",
+        "a thicket for " .. sec(thicket.life) .. " s, every " .. sec(grasp.cd) .. " s, at a clicked point within "
+          .. n(grasp.range) .. ". Every " .. sec(pulse.cd) .. " s it deals " .. pct(pulse.power)
+          .. "% of the unit to every enemy within " .. n(pulse.radius) .. " and roots each one a root takes on for "
+          .. sec(pulse.rootTicks) .. " s",
+        "combo points (9501, 0 to " .. n(combo.cap) .. ",",
+        "Eclipse charges (9502, 0 to " .. n(eclipse.cap) .. ", all lost " .. sec(eclipse.decay) .. " s after the last gain)",
+        -- Families.
+        "Hurricane: " .. sec(hurr) .. " s of " .. pct(hp.power) .. "% of Wrath on every enemy each second, their attacks "
+          .. pct(hp.atkSlowBp) .. "% slower (1)",
+        "Berserk: " .. sec(berserk) .. " s of Primal Bite at the " .. n(bb.cap) .. " nearest within " .. n(bb.radius)
+          .. " each second",
+        "Tranquility: " .. sec(tranq) .. " s of blooms every " .. sec(tp.cd) .. " s at the tower",
+        -- Balance.
+        "**Moonkin Form**: +" .. n(mod(I.C_MOONKIN, 1)) .. " Armor, +" .. pct(mod(I.C_MOONKIN, 2)) .. "% spell damage and +"
+          .. pct(mod(I.C_MOONKIN, 3)) .. "% spell crit",
+        "**Starfire**: " .. pct(sf.power) .. "% Arcane at the biggest enemy within " .. n(sf.range),
+        "the healthiest otherwise) every " .. sec(sf.cd) .. " s, holding the cast bar " .. sec(sf.busy) .. " s",
+        "thrown " .. n(ty.knock) .. " back and slowed by " .. (ty.slowBp == 5000 and "half" or pct(ty.slowBp) .. "%")
+          .. " for " .. sec(ty.slowTicks) .. " s",
+        "Its Rank cards raise Starfire " .. pct(sf.rankBp) .. "% a rank (" .. atIV(sf) .. "% at IV) and Typhoon "
+          .. pct(ty.rankBp) .. "% (" .. atIV(ty) .. "% at IV)",
+        "**Moonfire** (" .. pct(mf.power) .. "% and " .. perSec(mfDot) .. "% a second for " .. sec(mfDot.duration)
+          .. " s) and **Insect Swarm** (" .. perSec(isDot) .. "% a second for " .. sec(isDot.duration)
+          .. " s, its carrier dealing " .. pct(isDot.weakenBp) .. "% less) each hit the biggest enemy and the "
+          .. n(mf.cap) .. " enemies nearest it within " .. n(mf.splash) .. ", every " .. sec(mf.cd) .. " s",
+        "**Entangling Roots**: every " .. sec(roots.cd) .. " s, a " .. sec(roots.rootTicks) .. " s root and "
+          .. perSec(rootsDot) .. "% a second for " .. sec(rootsDot.duration)
+          .. " s on the nearest enemy still walking toward the tower that a root takes on, " .. n(roots.minRange)
+          .. " or more out; then the nearest enemy " .. n(roots.minRange) .. " or more out",
+        "stores a charge, " .. n(eclipse.cap) .. " at most; a charge makes the next Starfire " .. pct(ecl.power) .. "% in "
+          .. sec(ecl.busy) .. " s, ahead of every other cast, " .. pct(ecl.rankBp) .. "% more a rank of Moonkin Form",
+        "**Nature's Grace** (a crit from a direct spell makes the next " .. sec(bf(I.NG_BUFF).duration) .. " s of casts "
+          .. pct(bf(I.NG_BUFF).mods[1].value) .. "% faster)",
+        "**Improved Starfire** (" .. pct(trig(I.C_IMP_SF).chance) .. "% of Starfire hits stun " .. sec(sfStun.stunTicks)
+          .. " s)",
+        "**Genesis** (+" .. pct(mod(I.C_GENESIS)) .. "% periodic damage)",
+        "**Vengeance** (+" .. pct(mod(I.C_VENGEANCE)) .. "% spell crit damage)",
+        "**Overgrowth** (Roots " .. word((BP + mod(I.C_OVERGROWTH, 1)) / BP) .. " times as often, so "
+          .. word((BP + mod(I.C_OVERGROWTH, 1)) / BP) .. " enemies rooted at once, and its damage "
+          .. (mod(I.C_OVERGROWTH, 2) == BP and "doubled" or "+" .. pct(mod(I.C_OVERGROWTH, 2)) .. "%") .. ")",
+        "(node 2: every " .. sec(sun.cd) .. " s, " .. pct(sun.power) .. "% and " .. perSec(sunDot) .. "% a second for "
+          .. sec(sunDot.duration) .. " s on the densest pack's target and every enemy within " .. n(sun.splash) .. " of it)",
+        "(node 3: every " .. sec(sfs.cd) .. " s, " .. sec(bf(I.STARFALL_BUFF).duration) .. " s of stars, "
+          .. word(20 / star.cd) .. " a second, each " .. pct(star.power) .. "% at a random enemy within " .. n(star.range)
+          .. " and " .. pct(star.splashBp) .. "% within " .. n(star.splash) .. " of it)",
+        -- Feral.
+        "+" .. pct(mod(I.C_CAT, 1)) .. "% melee damage (the strikes and the bleeds they put), +" .. pct(mod(I.C_CAT, 2))
+          .. "% tower health, and three swings on the cast bar while an enemy stands within " .. n(claw.range),
+        "**Claw** (" .. pct(claw.power) .. "% at Wrath's rank, a combo point)",
+        "all spent, " .. pct(bite.perPoint * combo.cap) .. "% at " .. word(combo.cap) .. ", at the healthiest enemy in reach",
+        "nearest within " .. n(swipe.radius) .. ", holding the cast bar " .. sec(swipe.busy) .. " s)",
+        "and gives " .. pct(-bear.mods[1].value) .. "% less damage taken",
+        "The hold is read as the form is " .. (keep.buffLeft == 10 and "half a second" or sec(keep.buffLeft) .. " s")
+          .. " from its end, every " .. sec(bear.duration - keep.buffLeft) .. " s",
+        "Each form holds at least " .. sec(lock.duration) .. " s",
+        "plus Furor's " .. n(furor) .. " points for the shift",
+        "**Rake**: every " .. sec(rake.cd) .. " s, " .. pct(rake.power) .. "% and a bleed of " .. perSec(rakeB)
+          .. "% a second for " .. sec(rakeB.duration) .. " s",
+        "**Rip**: every point from " .. word(rip.cost) .. " into a bleed of " .. ripSec .. "% a second each for "
+          .. sec(ripB.duration) .. " s (" .. n(ripSec * combo.cap) .. "% a second at " .. word(combo.cap) .. ")",
+        "**Pounce**, a leap: every " .. sec(pounce.cd) .. " s, a " .. sec(pounce.stunTicks) .. " s stun and a bleed of "
+          .. perSec(pounceB) .. "% a second for " .. sec(pounceB.duration) .. " s on an enemy on its way in, "
+          .. n(pounce.minRange) .. " to " .. n(pounce.range) .. " out",
+        "**Primal Bite**: " .. pct(pb.power) .. "% every " .. sec(pb.cd) .. " s",
+        "a stacking bleed (" .. perSec(lac) .. "% a second a stack, " .. sec(lac.duration) .. " s, " .. n(lac.stackCap)
+          .. " stacks)",
+        "**Frenzied Regeneration** (each finisher heals the tower " .. pct(trig(I.C_FRENZIED).a) .. "% of its maximum health)",
+        "**Rend and Tear** (+" .. pct(mod(I.C_REND)) .. "% melee damage to bleeding enemies)",
+        "**Furor** (" .. n(furor) .. " points as Cat Form comes back and as each wave starts in Cat Form, and a "
+          .. pct(fs.power) .. "% Swipe to the " .. n(fs.cap) .. " nearest within " .. n(fs.radius) .. " as Bear Form starts)",
+        "(node 7: " .. pct(shred.power) .. "% every " .. sec(shred.cd) .. " s at the nearest in reach, "
+          .. pct(shred.power * (BP + shred.vsBp) / BP) .. "% at a rooted or stunned one",
+        "(node 8: every " .. sec(bash.cd) .. " s,",
+        "Bash stuns " .. sec(longer(bash.stunTicks, brutal[1].value)) .. " s, Pounce "
+          .. sec(longer(pounce.stunTicks, brutal[2].value) - pounce.stunTicks) .. " s longer and Feral Charge comes back "
+          .. sec(fc.cd - faster(fc.cd, brutal[3].value)) .. " s sooner",
+        -- Restoration.
+        "**Tree of Life**: +" .. pct(mod(I.C_TREE)) .. "% tower health, and it summons a treant every " .. sec(ts.cd)
+          .. " s while fewer than " .. n(ts.petCap) .. " stand (" .. n(treant.hp) .. " health, " .. sec(treant.life)
+          .. " s of life, a " .. pct(tb.power) .. "% bite " .. everySecond(tb.cd) .. " at the nearest enemy)",
+        "A treant that wilts or falls blooms: " .. pct(bloom.power) .. "% Nature to every enemy within " .. n(bloom.radius)
+          .. " of it",
+        "**Force of Nature**: " .. word(fon.count) .. " treants every " .. sec(fon.cd) .. " s",
+        "**Thorns**: each melee hit on the tower or a treant answers with " .. pct(thorns.power) .. "% Nature",
+        sec(trig(I.C_REJUV).b) .. " s later the ally with the most enemies around it then blooms",
+        "**Wild Growth**: every " .. sec(wg.cd) .. " s, " .. pct(wg.power) .. "% within " .. n(wg.radius)
+          .. " of each of the " .. n(wg.allies) .. " allies",
+        "**Swiftmend**: every " .. sec(sm.cd) .. " s, " .. pct(sm.power) .. "% within " .. n(sm.radius) .. " of the best one",
+        "**Naturalist** (+" .. pct(mod(I.C_NATURALIST)) .. "% pet damage, " .. n(card(I.C_NATURALIST).maxPicks) .. " picks)",
+        "**Gift of Nature** (+" .. pct(mod(I.C_GIFT)) .. "% bloom damage, " .. n(card(I.C_GIFT).maxPicks) .. " picks)",
+        "**Living Spirit** (treants +" .. pct(mod(I.C_LIVING_SPIRIT, 1)) .. "% health, +" .. pct(mod(I.C_LIVING_SPIRIT, 2))
+          .. "% life)",
+        "**Earthmother** (heals over time " .. pct(mod(I.C_EARTHMOTHER)) .. "% faster)",
+        "**Nature's Swiftness** (a bloom's hit roots every enemy within " .. n(nsRoot.radius) .. " of its target for "
+          .. sec(nsRoot.rootTicks) .. " s, every " .. nsIcd .. " s at most)",
+        "(node 12: a stack every " .. sec(lbt.cd) .. " s; the " .. NTH[ctr(I.LIFEBLOOM).cap] .. " blooms " .. pct(lbb.power)
+          .. "% within " .. n(lbb.radius) .. " of the tower)",
+        "(node 14: every " .. sec(es.cd) .. " s, " .. sec(bf(I.EFFLO_BUFF).duration) .. " s of "
+          .. pct(ep.power * 20 / ep.cd) .. "% a second within " .. n(ep.radius) .. " of the treant",
+        -- Tree.
+        "Root + 5 nodes per branch, costs " .. table.concat(costs, ", ") .. "; the placeable node 16 (cost "
+          .. n(node(16).cost) .. ")",
+        "a Field pulse " .. everySecond(hp.cd) .. " for " .. sec(hurr) .. " s, " .. pct(hp.power)
+          .. "% of Wrath at its rank on every enemy, attacks " .. pct(hp.atkSlowBp) .. "% slower for "
+          .. n(hp.atkSlowTicks) .. " ticks",
+        "**Lunar Eclipse** (4): each Starfire gives the next " .. n(bf(I.LUNAR_BUFF).charges) .. " Wraths +"
+          .. pct(bf(I.LUNAR_BUFF).mods[1].value) .. "% crit",
+        "**Eye of the Storm** (5): Hurricane lasts " .. sec(hurrLong) .. " s and slows what it hits by "
+          .. pct(eye.slowBp) .. "%",
+        "**Berserk** (6): for " .. sec(berserk) .. " s, Primal Bite at its rank (rank 1 when not owned) at the "
+          .. n(bb.cap) .. " nearest within " .. n(bb.radius) .. " " .. everySecond(bb.cd),
+        "**Berserk Mastery** (10): Berserk lasts " .. sec(berserkLong) .. " s and its bites take up to "
+          .. n(bb.cap + node(10).mods[2].value) .. " enemies",
+        "**Tranquility** (11): for " .. sec(tranq) .. " s, every " .. sec(tp.cd) .. " s, " .. pct(tp.power)
+          .. "% of Wrath at its rank within " .. n(tp.radius) .. " of the tower",
+        "a treant sprouts every " .. sec(spr.cd) .. " s while fewer than " .. n(spr.petCap) .. " of its kind stand",
+        "**Grove Guardians** (13): every treant summoned from then on taunts every enemy within " .. n(gt.radius)
+          .. " for " .. sec(gt.tauntTicks) .. " s as it arrives",
+        "**Improved Tranquility** (15): Tranquility lasts " .. sec(tranqLong) .. " s, " .. n(tranqLong / tp.cd)
+          .. " pulses, and each pulse also roots for " .. sec(troot.rootTicks) .. " s",
+        "Nature's Swiftness hears them, once every " .. nsIcd .. " s at most",
+        -- Card text: the kit card's look in a Feral run.
+        "the face \"" .. keys.LOOK_DRUID_5176_FACE.text .. "\" and the note \"" .. keys.LOOK_DRUID_5176_NOTE.text .. "\"",
+        -- Balance numbers.
+        "A treant walks " .. n(treant.speed) .. " sub-units a tick",
+        "Tree of Life refills its treants to " .. n(ts.petCap) .. " every " .. sec(ts.cd) .. " s; Force of Nature's "
+          .. word(fon.count) .. " come every " .. sec(fon.cd) .. " s whatever stands; Tranquility's sprouts refill to "
+          .. n(spr.petCap) .. " of their own kind, so the grove holds " .. n(grove) .. " treants at most ("
+          .. n(ts.petCap) .. " + " .. n(fon.petCap) .. " + " .. n(spr.petCap) .. ")",
+        "Nature's Swiftness fires at most once every " .. nsIcd .. " s",
+        "with a far-death limit of " .. n(T.classFile("DRUID").options.feel[1].farDeaths) .. "%",
+        "Bear Form's " .. pct(-bear.mods[1].value) .. "% less taken",
+        -- Departures.
+        "(+" .. n(mod(I.C_MOONKIN, 1)) .. " Armor, on the card's note) and adds +" .. pct(mod(I.C_MOONKIN, 2))
+          .. "% spell damage and +" .. pct(mod(I.C_MOONKIN, 3)) .. "% spell crit",
+        "(Bite " .. pct(bite.perPoint) .. "% a point, Rip " .. ripSec .. "% a second a point)",
+        "**Bear Form** gives " .. pct(-bear.mods[1].value) .. "% less damage taken rather than armour",
+        "**Feral's +" .. pct(mod(I.C_CAT, 1)) .. "%** stands for Cat Form's attack power",
+        "Its +" .. pct(mod(I.C_CAT, 2)) .. "% health stands for",
+        "a Feral tower has " .. n(tower.hp * (BP + mod(I.C_CAT, 2)) / BP) .. " health at Armor " .. n(tower.armor)
+          .. ", beside the plate Warrior's " .. n(war.hp) .. " at Armor " .. n(war.armor),
+        "**Claw** deals " .. pct(claw.power) .. "%",
+        "**Swipe** takes the " .. n(swipe.cap) .. " nearest, not 3",
+        "**Furor** gives its " .. n(furor) .. " points",
+        "**Pounce** comes every " .. sec(pounce.cd) .. " s, and its bleed is the heavy one, " .. perSec(pounceB)
+          .. "% a second for " .. sec(pounceB.duration) .. " s, twice Rake's",
+        "a leap at an enemy on its way in, " .. n(pounce.minRange) .. " to " .. n(pounce.range) .. " out",
+        "into health, " .. pct(trig(I.C_FRENZIED).a) .. "% of the tower's maximum a finisher",
+        "lengthens Pounce's bleed (" .. sec(pounceB.duration) .. " s to " .. sec(longer(pounceB.duration, brutal[2].value))
+          .. " s)",
+        "**Treants**: " .. n(treant.hp) .. " health and a " .. pct(tb.power) .. "% bite, " .. n(ts.petCap)
+          .. " at most from Tree of Life",
+        "**Tranquility** sprouts a treant each pulse up to " .. n(spr.petCap)
+          .. " of its own, so that with Tree of Life's and Force of Nature's the grove stays at " .. n(grove),
+        "**Wild Growth** takes " .. n(wg.allies) .. " allies, not 5, and **Swiftmend** deals " .. pct(sm.power) .. "%",
+        "**Naturalist** is +" .. pct(mod(I.C_NATURALIST)) .. "% a pick, " .. n(card(I.C_NATURALIST).maxPicks) .. " picks",
+        "**Moonfire and Insect Swarm** hit " .. n(mf.cap + 1) .. " enemies, and Moonfire comes back every "
+          .. sec(mf.cd) .. " s",
+        "**Typhoon** deals " .. pct(ty.power) .. "% every " .. sec(ty.cd) .. " s",
+        "**Starfire** deals " .. pct(sf.power) .. "% at rank I, not 350%, and Moonkin Form's casts gain "
+          .. pct(sf.rankBp) .. "% a rank (Typhoon " .. pct(ty.rankBp) .. "%), not 35%",
+        "Eclipse's Starfire keeps its " .. pct((ecl.power - sf.power) * BP / sf.power) .. "% over Starfire ("
+          .. pct(ecl.power) .. "%)",
+        "**Tree of Life** gives the tower " .. pct(mod(I.C_TREE)) .. "% more health",
+        "with a treant every " .. sec(ts.cd) .. " s, the Restoration picker",
+        "**Thorns** answers the attacker for " .. pct(thorns.power) .. "% Nature",
+        "it deals a fixed " .. pct(pulse.power) .. "% of the unit",
+      }
+      local missing = {}
+      for _, p in ipairs(phrases) do
+        if not page:find(p, 1, true) then missing[#missing + 1] = p end
+      end
+      check(#missing == 0, "druid.md does not say:\n" .. table.concat(missing, "\n"))
+      check(#phrases >= 90, "phrases: " .. #phrases)
     end },
 
     -- The feel gates fail only when a run misses a limit, so a loosened
