@@ -13,7 +13,7 @@ the numbers its balance rests on, and where the content departs from the
 
 ## Kit
 
-- Unit 90: one rank-1 Lightning Bolt. Tower 2500 health, Armor 50
+- Unit 90: one rank-1 Lightning Bolt. Tower 2550 health, Armor 50
   (mail, between the Druid's leather and the Warrior's plate), three
   spell slots. Every roster enemy reaches the tower and a hit costs at
   least 1 health, so the health is what the waves wear down.

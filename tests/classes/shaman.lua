@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 1468116540345869
+local SHAMAN_CONTENT_HASH = 814395875448516
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
@@ -365,9 +365,9 @@ return {
       eq(#T.strayLocaleKeys("SHAMAN", ns.Content.shaman, keys, file), 0, "the Shaman's file")
     end },
 
-    { "the kit: a mail tower of 2500 health and Armor 50, Lightning Bolt, Earth Shock and Fire Nova, three spell slots", function()
+    { "the kit: a mail tower of 2550 health and Armor 50, Lightning Bolt, Earth Shock and Fire Nova, three spell slots", function()
       local c = ns.Content.sets.SHAMAN
-      eq(c.tower.hp, 2500, "2500 health")
+      eq(c.tower.hp, 2550, "2550 health")
       eq(c.tower.armor, 50, "Armor 50")
       eq(c.tower.spellSlots, 3, "three spell slots")
       eq(table.concat(c.tower.abilities, " "), "1 2 32 3 4", "Lightning Bolt first, Earth Shock, Fire Nova, the drop parts")

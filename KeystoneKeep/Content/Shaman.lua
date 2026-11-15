@@ -21,6 +21,9 @@ local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 -- A caster mid-cast, its cast bar on the board.
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
+-- An enemy that has come to a stop of its own, neither held nor
+-- casting: on the roster, one in contact with the tower.
+local STOPPED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
 
 -- Abilities.
 local LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST, IMBUE_HOLD = 1, 2, 3, 4, 9
@@ -48,6 +51,13 @@ local K_TOWER = 1
 
 -- Cards, by spell id.
 local C_CHAIN, C_FLAME, C_WINDFURY, C_STORMSTRIKE, C_EARTHBIND = 421, 8050, 8232, 17364, 2484
+local C_LAVA_BURST, C_FROST, C_ALACRITY, C_SEARING, C_CAPACITOR = 408490, 8056, 16578, 3599, 192058
+-- What the imbued weapon shuts out: the other starters, and the other
+-- families' cards that strike past the swing's reach at whatever comes
+-- (Chain Lightning, Flame Shock, Lava Burst, Frost Shock, Searing
+-- Totem, Capacitor Totem) or raise only casts the imbue holds back
+-- (Elemental Alacrity, on Lightning casts).
+local WINDFURY_EXCLUDES = { C_CHAIN, C_FLAME, C_LAVA_BURST, C_FROST, C_ALACRITY, C_SEARING, C_CAPACITOR }
 
 local S, T = D.CARD_SPELL, D.CARD_TALENT
 local COMMON, UNCOMMON, RARE, EPIC = 1, 2, 3, 4
@@ -61,7 +71,7 @@ Content.shaman = {
     -- Mail, between the Druid's leather and the Warrior's plate, sized to
     -- stand in the swarm that every roster enemy brings to the ring, where
     -- each hit costs at least 1 health and a Skip heals nothing.
-    hp = 2500, armor = 50,
+    hp = 2550, armor = 50,
     -- Lightning Bolt first, the base attack of Elemental and Restoration;
     -- the Windfury Weapon card brings Enhancement's. Fire Nova is every
     -- family's ring clear.
@@ -145,15 +155,16 @@ Content.shaman = {
       power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     -- The Maelstrom bolt, on the melee hit that fills the counter: a
     -- caster mid-cast within 60 first, else an elite or a boss, else the
-    -- nearest enemy, who stands in reach of that hit.
+    -- nearest enemy stopped at the tower. With none of them the counter
+    -- stays full for the next hit.
     { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, NEAREST } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, STOPPED } },
     -- Maelstrom Rage's own bolt, the same as Maelstrom Weapon's: the node
     -- works without the card.
     { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, NEAREST } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, STOPPED } },
     { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
       count = 2, petCap = 2 },
     { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
@@ -201,8 +212,14 @@ Content.shaman = {
   wards = {
     { id = W_SEARING, kind = 20, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { SEARING } },
     { id = W_MAGMA, kind = 21, hpBp = 1000, life = 400, elem = D.FIRE_ELEM, abilities = { MAGMA } },
+    -- Flametongue follows the tower's own melee hits, each on its target
+    -- within the swing's reach; a wolf's bite does not set it off.
     { id = W_FLAMETONGUE, kind = 22, hpBp = 1000, life = 600, elem = D.FIRE_ELEM, abilities = { FLAMETONGUE },
-      triggers = { { on = D.ON_HIT, tag = MELEE, effect = D.EFF_EXTRA, a = FLAMETONGUE, b = 1, c = 10000 } } },
+      triggers = {
+        { on = D.ON_HIT, ability = WEAPON_SWING, effect = D.EFF_EXTRA, a = FLAMETONGUE, b = 1, c = 10000 },
+        { on = D.ON_HIT, ability = STORMSTRIKE, effect = D.EFF_EXTRA, a = FLAMETONGUE, b = 1, c = 10000 },
+        { on = D.ON_HIT, ability = LAVA_LASH, effect = D.EFF_EXTRA, a = FLAMETONGUE, b = 1, c = 10000 },
+      } },
     { id = W_EARTHBIND, kind = 23, hpBp = 1000, life = 300, elem = D.EARTH, abilities = { EARTHBIND } },
     { id = W_STRENGTH, kind = 24, hpBp = 1000, life = 600, elem = D.EARTH,
       mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 1500 } } },
@@ -230,12 +247,12 @@ Content.shaman = {
     { id = 408341, kind = S, kit = 1, family = RESTORATION, icon = 135824, abilities = { FIRE_NOVA } },
     { id = C_CHAIN, kind = S, family = ELEMENTAL, starter = 1, icon = 136015, abilities = { CHAIN_LIGHTNING } },
     { id = C_FLAME, kind = S, family = ELEMENTAL, icon = 135813, abilities = { FLAME_SHOCK } },
-    { id = 408490, kind = S, family = ELEMENTAL, rarity = UNCOMMON, icon = 237582, abilities = { LAVA_BURST } },
-    { id = 8056, kind = S, family = ELEMENTAL, icon = 135849, abilities = { FROST_SHOCK } },
+    { id = C_LAVA_BURST, kind = S, family = ELEMENTAL, rarity = UNCOMMON, icon = 237582, abilities = { LAVA_BURST } },
+    { id = C_FROST, kind = S, family = ELEMENTAL, icon = 135849, abilities = { FROST_SHOCK } },
     { id = 408438, kind = T, family = ELEMENTAL, rarity = UNCOMMON, icon = 136050, maxPicks = 3,
       triggers = { { on = D.ON_CAST, tag = LIGHTNING, noEcho = 1, chance = 1000, effect = D.EFF_ECHO,
         a = 4, b = 5000 } } },
-    { id = 16578, kind = T, family = ELEMENTAL, icon = 135990, maxPicks = 3,
+    { id = C_ALACRITY, kind = T, family = ELEMENTAL, icon = 135990, maxPicks = 3,
       mods = { { stat = D.M_HASTE, tag = LIGHTNING, value = 1000 } } },
     { id = 16038, kind = T, family = ELEMENTAL, icon = 135817, maxPicks = 3,
       mods = { { stat = D.M_DAMAGE, school = D.FIRE, value = 1500 },
@@ -254,7 +271,7 @@ Content.shaman = {
     -- Windfury rolls once a swing, not once per enemy its splash hits. The
     -- swing takes Lightning Bolt's rank, so the card has no Rank cards.
     { id = C_WINDFURY, kind = S, family = ENHANCEMENT, starter = 1, icon = 136018, maxRank = 1,
-      abilities = { WEAPON_SWING, IMBUE_HOLD }, mods = { { stat = D.M_MAX_HP, value = 3500 } },
+      excludes = WINDFURY_EXCLUDES, abilities = { WEAPON_SWING, IMBUE_HOLD }, mods = { { stat = D.M_MAX_HP, value = 3500 } },
       triggers = { { on = D.ON_HIT, ability = WEAPON_SWING, noEcho = 1, icd = 1, chance = 2000, effect = D.EFF_EXTRA,
         b = 2, c = 12000 } } },
     { id = C_STORMSTRIKE, kind = S, family = ENHANCEMENT, icon = 132314, abilities = { STORMSTRIKE } },
@@ -273,8 +290,9 @@ Content.shaman = {
       chanceOf = C_WINDFURY, chanceBp = 500 },
     { id = 16255, kind = T, family = ENHANCEMENT, icon = 132325, maxPicks = 3,
       mods = { { stat = D.M_CRIT, value = 200 } } },
-    { id = 8075, kind = S, family = ENHANCEMENT, icon = 136023, ward = W_STRENGTH, maxRank = 1 },
-    { id = 8227, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 136040, ward = W_FLAMETONGUE },
+    -- Both totems act on melee hits alone.
+    { id = 8075, kind = S, family = ENHANCEMENT, icon = 136023, ward = W_STRENGTH, maxRank = 1, needs = MELEE },
+    { id = 8227, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 136040, ward = W_FLAMETONGUE, needs = MELEE },
     -- Tree-gated: Feral Spirit, Stormstrike Reset. Each of the two extra
     -- swings of a Windfury proc rolls, about 20% per proc.
     { id = 51533, kind = S, family = ENHANCEMENT, rarity = RARE, icon = 237577, node = 9,
@@ -285,10 +303,10 @@ Content.shaman = {
         a = STORMSTRIKE } } },
 
     -- Restoration.
-    { id = 3599, kind = S, family = RESTORATION, starter = 1, icon = 135825, ward = W_SEARING },
+    { id = C_SEARING, kind = S, family = RESTORATION, starter = 1, icon = 135825, ward = W_SEARING },
     { id = 8190, kind = S, family = RESTORATION, icon = 135826, ward = W_MAGMA },
     { id = C_EARTHBIND, kind = S, family = RESTORATION, icon = 136102, ward = W_EARTHBIND, maxRank = 1 },
-    { id = 192058, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136013, ward = W_CAPACITOR },
+    { id = C_CAPACITOR, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136013, ward = W_CAPACITOR },
     { id = 5675, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136053, ward = W_SPRING, maxRank = 1 },
     { id = 16173, kind = T, family = RESTORATION, icon = 136057, maxPicks = 2, needs = TOTEM,
       mods = { { stat = D.M_LIFE, tag = TOTEM, value = 2500 } } },
