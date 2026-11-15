@@ -81,9 +81,10 @@ local roster = {
     -- 58 and dies into five runners; Rattlegore carries Armor 100 and
     -- dies into six skeletons; Lady Sarevess casts lightning from 58; Ras
     -- Frostwhisper's slow, heavy frostbolt starts at 58, within reach of
-    -- a range-60 interrupt. Ras leads all of wave 10: his health and his
-    -- blows outlast a tower that holds only its starter, so a run that
-    -- never drafts ends near him.
+    -- a range-60 interrupt. Ras leads all of wave 10: a tower that holds
+    -- only its starter kills him slowly and takes his blows all the while,
+    -- and the waves after him wear down what health it keeps; a drafted
+    -- build kills him first.
     { kind = MURKDEEP, hp = 520, armor = 30, radius = 4, speed = 120, damage = 12, cooldown = 30, range = 0,
       flags = ELITE, creature = HUMANOID, castKind = SUMMON, castTicks = 30, castEvery = 200, castEnemy = FORAGER,
       castCount = 6 },

@@ -81,11 +81,11 @@ content departs from the 1.x spells or simplifies them.
 ### Balance
 
 - **Moonkin Form**: +30 Armor, +20% spell damage and +5% spell crit, and
-  it casts **Starfire**: 250% Arcane at the biggest enemy within 60 (an
+  it casts **Starfire**: 200% Arcane at the biggest enemy within 60 (an
   elite or a boss first, the healthiest otherwise) every 5 s, holding
   the cast bar 2 s, and **Typhoon**: every 7 s, 70% to every enemy
   within 20, thrown 25 back and slowed by half for 3 s. Its Rank cards
-  raise Starfire 75% a rank (812% at IV) and Typhoon 65% (205% at IV).
+  raise Starfire 75% a rank (650% at IV) and Typhoon 65% (205% at IV).
 - **Moonfire** (100% and 30% a second for 12 s) and **Insect Swarm**
   (25% a second for 12 s, its carrier dealing 10% less) each hit the
   biggest enemy and the 4 enemies nearest it within 12, every 8 s.
@@ -94,7 +94,7 @@ content departs from the 1.x spells or simplifies them.
   takes on, 20 or more out; then the nearest enemy 20 or more out, for
   the damage alone.
 - Talents: **Eclipse** (each Wrath that lands stores a charge, 4 at
-  most; a charge makes the next Starfire 300% in 1.25 s, ahead of every
+  most; a charge makes the next Starfire 240% in 1.25 s, ahead of every
   other cast, 75% more a rank of Moonkin Form), **Nature's Grace** (a
   crit from a direct spell makes the next 3 s of casts 20% faster),
   **Improved Starfire** (15% of Starfire

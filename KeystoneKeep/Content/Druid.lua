@@ -172,10 +172,10 @@ Content.druid = {
     -- Starfire takes the biggest enemy within 60: a 2 s cast, every 5 s;
     -- with an Eclipse charge, 20% more in 1.25 s, ahead of everything.
     { id = STARFIRE_ECL, act = D.ACT_STRIKE, cd = 1, range = 60, school = D.ARCANE,
-      tags = SPELL + STARFIRE_T + CAST_T, power = 30000, rankBp = 7500, ctr = ECLIPSE, cost = 1, lane = 1, busy = 25,
+      tags = SPELL + STARFIRE_T + CAST_T, power = 24000, rankBp = 7500, ctr = ECLIPSE, cost = 1, lane = 1, busy = 25,
       prio = SF_ECL_PRIO, sel = { BIGGEST, TOUGHEST } },
     { id = STARFIRE, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL + STARFIRE_T + CAST_T,
-      power = 25000, rankBp = 7500, lane = 1, busy = 40, prio = SF_PRIO, sel = { BIGGEST, TOUGHEST } },
+      power = 20000, rankBp = 7500, lane = 1, busy = 40, prio = SF_PRIO, sel = { BIGGEST, TOUGHEST } },
     -- Moonfire and Insect Swarm: the biggest enemy and the 4 nearest it.
     { id = MOONFIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.ARCANE, tags = SPELL + CAST_T,
       power = 10000, status = MOONFIRE_DOT, splash = 12, splashBp = 10000, cap = 4, sel = { BIGGEST, TOUGHEST } },

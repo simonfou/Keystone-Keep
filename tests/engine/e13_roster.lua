@@ -1,10 +1,11 @@
 -- The roster of Content/Roster.lua as content: its rows (kinds, flags,
 -- creature types, the contact rule), its summons and death spawns, each
--- wave's alternatives with their bodies, effective health and bosses, the
--- packs' timing, the two-sided shapes and which pack each turned one
--- lands opposite, a pinned hash, the bosses the balance tools read; then
--- whole runs on fixture towers (one that cannot fall and kills, one that
--- falls early, one that never kills):
+-- wave's alternatives with their bodies, effective health and bosses,
+-- each group's schedule, the packs' timing and spacing, the two-sided
+-- shapes and which pack each turned one lands opposite, a pinned hash,
+-- the bosses the balance tools read; then whole runs on fixture towers
+-- (one that cannot fall and kills, one that falls early, one that never
+-- kills):
 -- determinism, exact restores, the alternatives two seeds draw, the
 -- world's entity limit, the win on the drawn end boss; the tick time
 -- with 500 bodies of the busiest wave; and the boss-alone margin against
@@ -77,6 +78,93 @@ local WAVE_PINS = {
   "114 4186, 116 4198, 121 4356",
   "146 4528, 151 4722, 112 4928",
   "99 16039, 77 15684, 93 15983, 82 15725",
+}
+
+-- Per wave, each alternative's groups in order: enemy, count / bodies
+-- per pack, @ the first event's delay + the ticks between events, and
+-- > the turn of a group that turns.
+local SCHEDULE = {
+  -- 1
+  "FORAGER 48/8 @40+60, COASTRUNNER 4/4 @0+1",
+  "RAT 56/8 @40+51, SKELETON 6/6 @20+1",
+  "FORAGER 40/8 @40+72, RAT 16/8 @40+180 >128",
+  -- 2
+  "FORAGER 32/8 @40+90, COASTRUNNER 16/4 @0+100",
+  "RAT 32/8 @40+90, SKELETON 18/6 @20+126",
+  "RAT 48/8 @40+60, COASTRUNNER 12/4 @0+133",
+  -- 3
+  "FORAGER 40/8 @40+72, HUNTER 6/3 @80+160, COASTRUNNER 4/4 @0+1",
+  "RAT 40/8 @40+72, SKELETON 12/6 @20+190, HUNTER 6/3 @80+160",
+  "FORAGER 32/8 @40+90, RAT 32/8 @40+90 >128",
+  -- 4
+  "RAT 40/8 @40+72, HORROR 2/1 @0+200",
+  "RAT 48/8 @40+60, HORROR 1/1 @0+1, COASTRUNNER 4/4 @0+1",
+  "FORAGER 40/8 @40+72, HUNTER 6/3 @80+160, COASTRUNNER 8/4 @0+200",
+  -- 5
+  "MURKDEEP 1/1 @0+1, FORAGER 60/10 @40+60, COASTRUNNER 8/4 @0+200",
+  "RATTLEGORE 1/1 @0+1, RAT 30/10 @40+120, SKELETON 24/6 @20+95",
+  "MURKEYE 1/1 @0+1, FORAGER 40/10 @40+90, COASTRUNNER 20/4 @0+80",
+  -- 6
+  "FORAGER 20/10 @40+180, BANSHEE 6/2 @120+93, SKELETON 16/8 @20+190",
+  "FORAGER 50/10 @40+72, HUNTER 9/3 @80+106, COASTRUNNER 5/5 @0+1",
+  "RAT 30/10 @40+120, BANSHEE 4/2 @120+140, HORROR 1/1 @0+1, SKELETON 8/8 @20+1",
+  -- 7
+  "FORAGER 60/10 @40+60, ORACLE 2/1 @140+130, HUNTER 6/3 @80+160",
+  "FORAGER 30/10 @40+120, BANSHEE 6/2 @120+93, SKELETON 16/8 @20+190",
+  "RAT 70/10 @40+51, COASTRUNNER 15/5 @0+133",
+  -- 8
+  "RAT 60/10 @40+60, HORROR 1/1 @0+1, ZOMBIE 3/1 @100+100, COASTRUNNER 5/5 @0+1",
+  "FORAGER 40/10 @40+90, HUNTER 9/3 @80+106, COASTRUNNER 10/5 @0+200, ORACLE 2/1 @140+130",
+  "FORAGER 50/10 @40+72, ZOMBIE 3/1 @100+100, COASTRUNNER 15/5 @0+133",
+  -- 9
+  "RAT 48/12 @40+90, SUMMONER 2/1 @140+130, BANSHEE 4/2 @120+140, SKELETON 16/8 @20+190",
+  "RAT 48/12 @40+90, HORROR 2/1 @0+200, BANSHEE 4/2 @120+140",
+  "FORAGER 60/12 @40+72, ORACLE 3/1 @140+86, HUNTER 6/3 @80+160",
+  -- 10
+  "RAS 1/1 @0+1, RAT 48/12 @40+90, SUMMONER 2/1 @140+130, BANSHEE 4/2 @120+140, SKELETON 16/8 @20+190",
+  "RAS 1/1 @0+1, FORAGER 60/12 @40+72, HUNTER 12/4 @80+106, COASTRUNNER 10/5 @0+200",
+  "RAS 1/1 @0+1, FORAGER 72/12 @40+60, HUNTER 12/4 @80+106, COASTRUNNER 10/5 @0+200, ORACLE 2/1 @140+130",
+  -- 11
+  "FORAGER 60/12 @40+72, RAT 48/12 @40+90 >128",
+  "RAT 48/12 @40+90, BANSHEE 4/2 @120+140, HORROR 1/1 @0+1, SKELETON 20/10 @20+190",
+  "FORAGER 60/12 @40+72, ZOMBIE 4/1 @100+75, COASTRUNNER 18/6 @0+133",
+  -- 12
+  "RAT 60/12 @40+72, SKELETON 20/10 @20+190, HUNTER 12/4 @80+106",
+  "FORAGER 72/12 @40+60, ORACLE 4/2 @140+130, HUNTER 8/4 @80+160",
+  "RAT 72/12 @40+60, HORROR 1/1 @0+1, ZOMBIE 6/2 @100+100, COASTRUNNER 6/6 @0+1",
+  -- 13
+  "RAT 70/14 @40+72, HORROR 2/1 @0+200, BANSHEE 6/2 @120+93",
+  "FORAGER 42/14 @40+120, RAT 56/14 @40+90 >128, ZOMBIE 4/2 @100+150, HUNTER 8/4 @80+160",
+  "FORAGER 42/14 @40+120, BANSHEE 8/2 @120+70, SKELETON 20/10 @20+190",
+  -- 14
+  "RAT 56/14 @40+90, SUMMONER 4/2 @140+130, BANSHEE 4/2 @120+140, SKELETON 20/10 @20+190",
+  "FORAGER 56/14 @40+90, HUNTER 12/4 @80+106, COASTRUNNER 18/6 @0+133, ORACLE 4/2 @140+130",
+  "FORAGER 70/14 @40+72, ZOMBIE 6/2 @100+100, COASTRUNNER 18/6 @0+133",
+  -- 15
+  "SAREVESS 1/1 @0+1, RAT 98/14 @40+51, HORROR 1/1 @0+1, ZOMBIE 6/2 @100+100, COASTRUNNER 6/6 @0+1",
+  "MURKDEEP 1/1 @0+1, RAT 98/14 @40+51, BANSHEE 6/2 @120+93, HORROR 1/1 @0+1, SKELETON 20/10 @20+190",
+  "RATTLEGORE 1/1 @0+1, FORAGER 112/14 @40+45, ORACLE 4/2 @140+130, HUNTER 12/4 @80+106",
+  -- 16
+  "FORAGER 56/14 @40+90, RAT 56/14 @40+90 >128, ZOMBIE 4/2 @100+150, HUNTER 8/4 @80+160",
+  "RAT 98/14 @40+51, HORROR 2/1 @0+200, BANSHEE 6/2 @120+93",
+  "FORAGER 70/14 @40+72, HUNTER 20/4 @80+64, COASTRUNNER 14/7 @0+200",
+  -- 17
+  "RAT 80/16 @40+72, BANSHEE 6/2 @120+93, HORROR 1/1 @0+1, SKELETON 24/12 @20+190",
+  "FORAGER 96/16 @40+60, ORACLE 6/2 @140+86, HUNTER 12/4 @80+106",
+  "FORAGER 80/16 @40+72, RAT 80/16 @40+72 >128",
+  -- 18
+  "RAT 80/16 @40+72, SUMMONER 4/2 @140+130, BANSHEE 6/2 @120+93, SKELETON 24/12 @20+190",
+  "FORAGER 80/16 @40+72, ZOMBIE 8/2 @100+75, COASTRUNNER 28/7 @0+100",
+  "FORAGER 80/16 @40+72, HUNTER 16/4 @80+80, COASTRUNNER 21/7 @0+133, ORACLE 4/2 @140+130",
+  -- 19
+  "FORAGER 48/16 @40+120, RAT 80/16 @40+72 >128, ZOMBIE 6/2 @100+100, HUNTER 12/4 @80+106",
+  "RAT 128/16 @40+45, HORROR 1/1 @0+1, ZOMBIE 8/2 @100+75, COASTRUNNER 14/7 @0+200",
+  "FORAGER 64/16 @40+90, BANSHEE 12/2 @120+46, SKELETON 36/12 @20+126",
+  -- 20
+  "RAMSTEIN 1/1 @0+1, RAT 80/16 @40+72, SUMMONER 2/2 @140+1, BANSHEE 4/2 @120+140, SKELETON 12/12 @20+1",
+  "RAMSTEIN 1/1 @0+1, FORAGER 48/16 @40+120, HUNTER 12/4 @80+106, COASTRUNNER 14/7 @0+200, ORACLE 2/2 @140+1",
+  "AKUMAI 1/1 @0+1, FORAGER 80/16 @40+72, ORACLE 4/2 @140+130, HUNTER 8/4 @80+160",
+  "AKUMAI 1/1 @0+1, RAT 64/16 @40+90, BANSHEE 4/2 @120+140, HORROR 1/1 @0+1, SKELETON 12/12 @20+1",
 }
 
 -- The boss (or lesser boss) each alternative opens on, by wave.
@@ -404,6 +492,24 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
     "1 1 1 1 1", "the fields the roster uses")
   eq(#spec.altBossN, 4, "wave 20's alternatives")
   for a = 1, 4 do eq(spec.altBossN[a], 1, "one end boss in alternative " .. a) end
+end)
+
+test("roster: each group's enemy, count, pack, delay, interval and turn, alternative by alternative", function()
+  local k, wrong = 0, {}
+  for w, wave in ipairs(R.waves) do
+    for a, set in ipairs(wave.alts) do
+      k = k + 1
+      local parts = {}
+      for _, g in ipairs(set.groups) do
+        parts[#parts + 1] = ("%s %d/%d @%d+%d%s"):format(nameOf[g.enemy], g.count, g.pack, g.delay, g.every,
+          g.turn and (" >" .. g.turn) or "")
+      end
+      local got = table.concat(parts, ", ")
+      if got ~= SCHEDULE[k] then wrong[#wrong + 1] = ("wave %d alternative %d: %s"):format(w, a, got) end
+    end
+  end
+  eq(k, #SCHEDULE, "every alternative pinned")
+  check(#wrong == 0, "groups off their pins:\n" .. table.concat(wrong, "\n"))
 end)
 
 test("roster: every pack spawns as one row, its bodies on rays of their own at least 3 apart", function()

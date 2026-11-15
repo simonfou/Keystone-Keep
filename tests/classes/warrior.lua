@@ -2114,11 +2114,15 @@ return {
       .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
     -- All three families fight at the ring. Each clears it every 3 to 9 s
     -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
-    -- to 24 enemies on average, under the melee role's mean of 25.
+    -- to 24 enemies on average, under the melee role's mean of 25, and 3
+    -- or more stand within 28 on 45% to 57% of the ticks, close to the
+    -- melee role's 40%: the limits sit at 18 and 35. What shows the fight
+    -- is at the ring is where the enemies die: 99% of the ordinary deaths
+    -- fall within 28.
     feel = {
-      [1] = { role = "melee", aliveMean = 18 },
-      [2] = { role = "melee", aliveMean = 18 },
-      [3] = { role = "melee", aliveMean = 18 },
+      [1] = { role = "melee", aliveMean = 18, crowdTicks = 35 },
+      [2] = { role = "melee", aliveMean = 18, crowdTicks = 35 },
+      [3] = { role = "melee", aliveMean = 18, crowdTicks = 35 },
     },
   },
   tests = tests,

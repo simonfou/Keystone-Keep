@@ -756,7 +756,7 @@ return {
       end
     end },
 
-    { "Moonkin Form: +30 Armor, +20% spells, +5% spell crit, and Starfire's 250% at the biggest enemy every 5 s", function()
+    { "Moonkin Form: +30 Armor, +20% spells, +5% spell crit, and Starfire's 200% at the biggest enemy every 5 s", function()
       local w = run({ C_MOONKIN })
       Sim.step(w)
       eq(w.ent.armor[w.towerSlot], 60, "30 more Armor")
@@ -767,7 +767,7 @@ return {
       w.ent.armor[big] = 0
       local fired, first, on = fire(w, STARFIRE)
       check(fired and first == big, "the elite first")
-      eq(on[big], hit(25000, MOONKIN), "250%, +20%")
+      eq(on[big], hit(20000, MOONKIN), "200%, +20%")
       fired, first, on = fire(w, WRATH)
       eq(on[near], hit(10000, MOONKIN), "Wrath +20%")
       eq(w.spec.abilities[w.spec.abilityIndex[STARFIRE]].cd, 100, "every 5 s")
@@ -786,10 +786,10 @@ return {
         return math.floor(math.floor(hit(power) * (BP + 3 * rankBp) / BP) * (BP + MOONKIN) / BP)
       end
       fired, first, on = fire(w, STARFIRE)
-      eq(on[s4], four(25000, 7500), "Starfire IV: 812%")
+      eq(on[s4], four(20000, 7500), "Starfire IV: 650%")
       setCounter(w, ECLIPSE, 1)
       fired, first, on = fire(w, STARFIRE_ECL)
-      eq(on[s4], four(30000, 7500), "Eclipse Starfire IV: 975%")
+      eq(on[s4], four(24000, 7500), "Eclipse Starfire IV: 780%")
       fired, first, on = fire(w, TYPHOON)
       eq(on[s4], four(7000, 6500), "Typhoon IV: 206%")
     end },
@@ -815,14 +815,14 @@ return {
       end
     end },
 
-    { "Eclipse: each Wrath that lands stores a charge, 4 at most; a charge makes the next Starfire 300%", function()
+    { "Eclipse: each Wrath that lands stores a charge, 4 at most; a charge makes the next Starfire 240%", function()
       local w = run({ C_MOONKIN, C_ECLIPSE })
       local s = park(w, SWARMER, 30)
       for _ = 1, 6 do fire(w, WRATH) end
       eq(counter(w, ECLIPSE), 4, "4 at most")
       local fired, first, on = fire(w, STARFIRE_ECL)
       check(fired, "a charged Starfire")
-      eq(on[s], hit(30000, MOONKIN), "300%")
+      eq(on[s], hit(24000, MOONKIN), "240%")
       eq(counter(w, ECLIPSE), 3, "one charge spent")
       w.ent.alive[s], w.ent.hp[s] = false, 0
       w.grid.stale = true

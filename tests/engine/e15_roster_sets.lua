@@ -15,7 +15,7 @@ local CLASSES = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAM
 -- 7919 i) the wave an always-Skip run at keystone 1 ends on.
 local ON_ROSTER = "DRUID WARRIOR"
 local SKIP_SEEDS = 3
-local SKIP_ENDS = { DRUID = "15 15 14", WARRIOR = "14 14 15" }
+local SKIP_ENDS = { DRUID = "15 14 13", WARRIOR = "14 14 15" }
 
 test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()
   local n = 0
