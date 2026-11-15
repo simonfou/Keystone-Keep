@@ -34,7 +34,7 @@ local SKIP_ENDS = {
 
   PRIEST = false,
 
-  SHAMAN = false,
+  SHAMAN = "15 13 13",
 
   MAGE = false,
 

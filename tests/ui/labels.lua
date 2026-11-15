@@ -641,7 +641,7 @@ local NAMED_APART = {
 
   PRIEST = 2,
 
-  SHAMAN = 1,
+  SHAMAN = 2,
 
   MAGE = 1,
 
@@ -720,7 +720,7 @@ local PINNED_ROWS = {
 
   PRIEST = { 34, 2102611161 },
 
-  SHAMAN = { 34, 533606630 },
+  SHAMAN = { 35, 1631251294 },
 
   MAGE = { 45, 313371478 },
 

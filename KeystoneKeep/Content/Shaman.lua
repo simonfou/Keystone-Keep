@@ -1,11 +1,13 @@
 local addonName, ns = ...
 
--- The Shaman: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (90, one rank-1 Lightning Bolt). Card ids are spell ids
--- and icons are file ids; card names and faces live in the locale table
--- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.
+-- The Shaman: its kit and its three families' cards, on the shared
+-- neutral cards (Content/Shared.lua) and the roster of the Scourge and
+-- the murlocs with its rules and waves (Content/Roster.lua), every enemy
+-- of which ends in contact with the tower. Distances are in arena units,
+-- times in ticks (20 per second), powers in basis points of the class
+-- unit (90, one rank-1 Lightning Bolt). Card ids are spell ids and icons
+-- are file ids; card names and faces live in the locale table under
+-- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -17,9 +19,11 @@ local TOTEM, ULT, FIELD, SWING, PET, CHAIN = D.TAG_TOTEM, D.TAG_ULT, D.TAG_FIELD
 local PLACE = D.TAG_PLACE
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
+-- A caster mid-cast, its cast bar on the board.
+local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 
 -- Abilities.
-local LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST = 1, 2, 3, 4
+local LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST, IMBUE_HOLD = 1, 2, 3, 4, 9
 local STONECLAW, ULT_CHAIN, ULT_FARSEER, ULT_COTE = 5, 6, 7, 8
 local CHAIN_LIGHTNING, FLAME_SHOCK, LAVA_BURST, FROST_SHOCK, MASTERY = 10, 11, 12, 13, 14
 local WEAPON_SWING, STORMSTRIKE, LAVA_LASH, SHIELD_ZAP, MAELSTROM_BOLT = 20, 21, 22, 23, 24
@@ -31,6 +35,8 @@ local OVERCHARGE, EYE_BOLT, RAGE_BOLT, GRASP_SLOW = 15, 16, 17, 39
 -- Statuses, buffs, counters.
 local FLAME_DOT, FROST_MARK, STORM_MARK = 1, 2, 3
 local FARSEER_BUFF, COTE_BUFF, FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF = 1, 2, 3, 4, 5
+-- Buff 6 is the shared one (Content/Shared.lua).
+local IMBUE = 7
 local MAELSTROM, ORBS = 1, 2
 -- Wards and pets.
 local W_SEARING, W_MAGMA, W_FLAMETONGUE, W_EARTHBIND, W_STRENGTH = 101, 102, 103, 104, 105
@@ -48,13 +54,18 @@ local COMMON, UNCOMMON, RARE, EPIC = 1, 2, 3, 4
 local ELEMENTAL, ENHANCEMENT, RESTORATION = 1, 2, 3
 
 Content.shaman = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 90,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    hp = 1000, armor = 40,
-    -- The base attack first: no enemy may outrange it.
-    abilities = { LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST },
+    -- Mail, between the Druid's leather and the Warrior's plate, sized to
+    -- stand in the swarm that every roster enemy brings to the ring, where
+    -- each hit costs at least 1 health and a Skip heals nothing.
+    hp = 2500, armor = 50,
+    -- Lightning Bolt first, the base attack of Elemental and Restoration;
+    -- the Windfury Weapon card brings Enhancement's. Fire Nova is every
+    -- family's ring clear.
+    abilities = { LIGHTNING_BOLT, EARTH_SHOCK, FIRE_NOVA, COTE_DROP, COTE_BURST },
     -- The placeable and the ultimates come from the tree.
     placeable = STONECLAW,
     spellSlots = 3,
@@ -64,12 +75,17 @@ Content.shaman = {
     },
   },
   abilities = {
-    -- The kit: Lightning Bolt, Earth Shock, Stoneclaw Totem and the parts
-    -- of the ultimates.
+    -- The kit: Lightning Bolt, never with a weapon imbued; Earth Shock;
+    -- Fire Nova; Stoneclaw Totem and the parts of the ultimates.
     { id = LIGHTNING_BOLT, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.NATURE, tags = SPELL + LIGHTNING,
-      power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
-    { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 50, lockTicks = 40, school = D.NATURE,
+      power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, noBuff = IMBUE, sel = { NEAREST } },
+    -- Earth Shock: the casting enemy within 60, which covers every cast
+    -- the roster starts on its way in.
+    { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 40, school = D.NATURE,
       tags = SPELL + SHOCK, power = 12000, vsMark = D.MARK_STORM, vsBp = 2000 },
+    -- Fire Nova, the ring clear: 80% within 20 of the tower, where the
+    -- totems stand, every 9 s.
+    { id = FIRE_NOVA, act = D.ACT_AREA, cd = 180, radius = 20, school = D.FIRE, tags = SPELL, power = 8000 },
     -- Untagged: the kit alone meets no card's need for a totem.
     { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
@@ -86,8 +102,12 @@ Content.shaman = {
     { id = ULT_COTE, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = SPELL + ULT, buff = COTE_BUFF },
 
     -- Elemental.
-    { id = CHAIN_LIGHTNING, act = D.ACT_CHAIN, cd = 120, range = 60, school = D.NATURE,
-      tags = SPELL + LIGHTNING + CHAIN, power = 10000, jumps = 3, jumpRange = 20, falloff = 3000,
+    -- Chain Lightning, the family's swarm damage: 150% at the nearest
+    -- within 60 every 5 s, then 15 jumps through the ring, each to the
+    -- nearest enemy within 20 not hit yet and 7% weaker than the one
+    -- before.
+    { id = CHAIN_LIGHTNING, act = D.ACT_CHAIN, cd = 100, range = 60, school = D.NATURE,
+      tags = SPELL + LIGHTNING + CHAIN, power = 15000, jumps = 16, jumpRange = 20, falloff = 700,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = FLAME_SHOCK, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.FIRE, tags = SPELL + SHOCK,
       power = 5000, status = FLAME_DOT,
@@ -106,22 +126,34 @@ Content.shaman = {
       tags = SPELL + LIGHTNING + ULT, power = 30000, rankOf = CHAIN_LIGHTNING, sel = { NEAREST } },
 
     -- Enhancement.
-    { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 40, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
-      power = 14000, sel = { NEAREST } },
+    -- The weapon swing, Enhancement's base attack while the weapon is
+    -- imbued: 120% at the nearest within 20 every 2.5 s, and half of it on
+    -- the 5 enemies nearest its target within 12, at Lightning Bolt's
+    -- rank, so the kit's Rank cards raise the base attack. With nothing in
+    -- reach the tower waits.
+    { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 50, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
+      power = 12000, splash = 12, splashBp = 5000, cap = 5, rankOf = LIGHTNING_BOLT, sel = { NEAREST } },
+    -- The imbue's hold: as the first enemy comes, the weapon stays imbued
+    -- for the run, and Lightning Bolt waits. It fires in the early pass,
+    -- ahead of Lightning Bolt.
+    { id = IMBUE_HOLD, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = IMBUE, noBuff = IMBUE, prio = 1 },
     { id = STORMSTRIKE, act = D.ACT_STRIKE, cd = 160, range = 20, school = D.PHYSICAL, tags = MELEE,
       power = 20000, status = STORM_MARK, sel = { ELITE_FIRST, NEAREST } },
     { id = LAVA_LASH, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.FIRE, tags = MELEE,
       power = 25000, splash = 12, splashBp = 5000, sel = { NEAREST } },
     { id = SHIELD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.NATURE, tags = SPELL,
       power = 8000, vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
-    { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
+    -- The Maelstrom bolt, on the melee hit that fills the counter: a
+    -- caster mid-cast within 60 first, else an elite or a boss, else the
+    -- nearest enemy, who stands in reach of that hit.
+    { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, NEAREST } },
     -- Maelstrom Rage's own bolt, the same as Maelstrom Weapon's: the node
     -- works without the card.
-    { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, minRange = 20,
+    { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
-      vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
+      vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST, NEAREST } },
     { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
       count = 2, petCap = 2 },
     { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
@@ -133,8 +165,6 @@ Content.shaman = {
     { id = SEARING, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = SPELL + TOTEM,
       power = 7000, sel = { NEAREST } },
     { id = MAGMA, act = D.ACT_AREA, cd = 40, radius = 24, school = D.FIRE, tags = TOTEM, power = 4000 },
-    { id = FIRE_NOVA, act = D.ACT_AREA, cd = 200, radius = 25, origin = D.FIRE_ELEM, school = D.FIRE,
-      tags = SPELL, power = 15000 },
     { id = EARTHBIND, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
       slowBp = 5000, slowTicks = 40 },
     { id = CAPACITOR, act = D.ACT_AREA, cd = 1000, delay = 40, radius = 40, school = D.NATURE, tags = TOTEM,
@@ -161,6 +191,8 @@ Content.shaman = {
       mods = { { stat = D.M_HASTE, tag = SWING, value = 3000 } } },
     { id = MASTERY_BUFF, duration = 200, cdTag = CHAIN, cdTo = 30 },
     { id = TIDE_BUFF, duration = 240, mods = { { stat = D.M_HASTE, value = 10000 } } },
+    -- The weapon imbue: Lightning Bolt waits, for the whole run.
+    { id = IMBUE, duration = 1000000 },
   }, Shared.buffs),
   counters = {
     { id = MAELSTROM, cap = 3, decay = 600 },
@@ -193,6 +225,9 @@ Content.shaman = {
     -- Elemental. Lightning Bolt is the tower's own attack: the run owns its
     -- card from the start, for its Rank cards.
     { id = 403, kind = S, kit = 1, family = ELEMENTAL, icon = 136048, abilities = { LIGHTNING_BOLT } },
+    -- Fire Nova, the kit's ring clear: owned from the start, for its Rank
+    -- cards.
+    { id = 408341, kind = S, kit = 1, family = RESTORATION, icon = 135824, abilities = { FIRE_NOVA } },
     { id = C_CHAIN, kind = S, family = ELEMENTAL, starter = 1, icon = 136015, abilities = { CHAIN_LIGHTNING } },
     { id = C_FLAME, kind = S, family = ELEMENTAL, icon = 135813, abilities = { FLAME_SHOCK } },
     { id = 408490, kind = S, family = ELEMENTAL, rarity = UNCOMMON, icon = 237582, abilities = { LAVA_BURST } },
@@ -214,16 +249,23 @@ Content.shaman = {
       triggers = { { on = D.ON_DOT, status = FLAME_DOT, chance = 800, effect = D.EFF_RESET, a = LAVA_BURST } } },
 
     -- Enhancement.
-    { id = C_WINDFURY, kind = S, family = ENHANCEMENT, starter = 1, icon = 136018, abilities = { WEAPON_SWING },
-      triggers = { { on = D.ON_HIT, ability = WEAPON_SWING, noEcho = 1, chance = 2000, effect = D.EFF_EXTRA,
+    -- The starter imbues the weapon: the swing becomes the base attack,
+    -- and the tower, which fights inside the swarm, takes 35% more health.
+    -- Windfury rolls once a swing, not once per enemy its splash hits. The
+    -- swing takes Lightning Bolt's rank, so the card has no Rank cards.
+    { id = C_WINDFURY, kind = S, family = ENHANCEMENT, starter = 1, icon = 136018, maxRank = 1,
+      abilities = { WEAPON_SWING, IMBUE_HOLD }, mods = { { stat = D.M_MAX_HP, value = 3500 } },
+      triggers = { { on = D.ON_HIT, ability = WEAPON_SWING, noEcho = 1, icd = 1, chance = 2000, effect = D.EFF_EXTRA,
         b = 2, c = 12000 } } },
     { id = C_STORMSTRIKE, kind = S, family = ENHANCEMENT, icon = 132314, abilities = { STORMSTRIKE } },
     { id = 60103, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 236289, abilities = { LAVA_LASH } },
     { id = 324, kind = S, family = ENHANCEMENT, icon = 136051, abilities = { SHIELD_ZAP },
       triggers = { { on = D.ON_HIT_TAKEN, icd = 40, effect = D.EFF_ZAP, a = ORBS, b = SHIELD_ZAP } } },
+    -- Maelstrom builds at most one stack a tick, so a swing's splash rolls
+    -- once.
     { id = 408498, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 237584, maxPicks = 5, needs = MELEE,
       abilities = { MAELSTROM_BOLT },
-      triggers = { { on = D.ON_HIT, tag = MELEE, chance = 2000, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
+      triggers = { { on = D.ON_HIT, tag = MELEE, icd = 1, chance = 2000, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
         c = MAELSTROM_BOLT } } },
     { id = 16256, kind = T, family = ENHANCEMENT, rarity = UNCOMMON, icon = 132152, needs = MELEE,
       triggers = { { on = D.ON_CRIT, tag = MELEE, effect = D.EFF_BUFF, a = FLURRY_BUFF } } },
@@ -245,7 +287,6 @@ Content.shaman = {
     -- Restoration.
     { id = 3599, kind = S, family = RESTORATION, starter = 1, icon = 135825, ward = W_SEARING },
     { id = 8190, kind = S, family = RESTORATION, icon = 135826, ward = W_MAGMA },
-    { id = 408341, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 135824, abilities = { FIRE_NOVA } },
     { id = C_EARTHBIND, kind = S, family = RESTORATION, icon = 136102, ward = W_EARTHBIND, maxRank = 1 },
     { id = 192058, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136013, ward = W_CAPACITOR },
     { id = 5675, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 136053, ward = W_SPRING, maxRank = 1 },
@@ -284,10 +325,11 @@ Content.shaman = {
       abilities = { GRASP_SLOW } },
     { id = 9, branch = ENHANCEMENT, cost = 2, icon = 237577, after = { 8 } },
     { id = 10, branch = ENHANCEMENT, cost = 3, icon = 132314, after = { 9 } },
-    -- Maelstrom Rage: during Rage of the Farseer every melee hit stacks.
+    -- Maelstrom Rage: during Rage of the Farseer every melee hit stacks,
+    -- one stack a tick.
     { id = 11, branch = ENHANCEMENT, cost = 3, icon = 237584, after = { 10 }, abilities = { RAGE_BOLT },
-      triggers = { { on = D.ON_HIT, tag = MELEE, buff = FARSEER_BUFF, effect = D.EFF_COUNTER, a = MAELSTROM, b = 1,
-        c = RAGE_BOLT } } },
+      triggers = { { on = D.ON_HIT, tag = MELEE, buff = FARSEER_BUFF, icd = 1, effect = D.EFF_COUNTER, a = MAELSTROM,
+        b = 1, c = RAGE_BOLT } } },
     { id = 12, branch = RESTORATION, cost = 1, icon = 310730, ultimate = ULT_COTE },
     { id = 13, branch = RESTORATION, cost = 2, icon = 135861, after = { 12 } },
     -- Nature's Swiftness: each wave starts with fresh totems and Fire Nova.
@@ -303,8 +345,8 @@ Content.shaman = {
     { id = 16, cost = 2, icon = 136097, placeable = 1, after = { 1, 7, 12 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}
@@ -336,4 +378,5 @@ Content.addVisuals("SHAMAN", {
   [RECALL_NOVA] = { r = 255, g = 130, b = 30 },
   [EARTHBOUND_ROOT] = { r = 120, g = 90, b = 50 },
   [LAVA_LASH] = { r = 255, g = 100, b = 40 },
+  [WEAPON_SWING] = { r = 200, g = 205, b = 215 },
 })

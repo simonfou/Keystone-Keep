@@ -68,6 +68,9 @@ Content.towerState = {
   PRIEST = {
     { card = 15473, icon = 136200 }, -- Shadowform
   },
+  SHAMAN = {
+    { card = 8232, icon = 136018 }, -- Windfury Weapon, the imbued weapon
+  },
   MAGE = {
     { kind = 7803 }, -- Frost Armor
     { kind = 7804 }, -- Mage Armor
@@ -147,6 +150,9 @@ Content.pips = {
 }
 
 Content.cardLook = {
+  SHAMAN = {
+    [403] = { card = 8232, icon = 132223 }, -- Lightning Bolt reads the swing while Windfury is owned
+  },
   DRUID = {
     [5176] = { card = 768, icon = 132140 }, -- Wrath reads Claw while Feral is owned
   },
@@ -176,6 +182,7 @@ Content.towerAbility = {
   },
   SHAMAN = {
     [2] = 136026, -- Earth Shock
+    [20] = 132223, -- the weapon swing, on the Windfury Weapon card
   },
   MAGE = {
     [7002] = 135856, -- Counterspell

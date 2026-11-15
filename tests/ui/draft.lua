@@ -295,8 +295,9 @@ test("draft: a card with no look reads as its own card whatever is owned, in eve
       end
     end
   end
-  eq(table.concat(T.sortedKeysAny(looks), " "), "DRUID", "only the Druid has a look")
-  eq(table.concat(T.sortedKeysAny(looks.DRUID), " "), "5176", "on its kit card alone")
+  eq(table.concat(T.sortedKeysAny(looks), " "), "DRUID SHAMAN", "only the Druid and the Shaman have a look")
+  eq(table.concat(T.sortedKeysAny(looks.DRUID), " "), "5176", "the Druid's on its kit card alone")
+  eq(table.concat(T.sortedKeysAny(looks.SHAMAN), " "), "403", "the Shaman's on its kit card alone")
 end)
 
 test("draft: every card look is a class card's, names a card of its class and has its strings within the limits", function()
