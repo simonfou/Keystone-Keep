@@ -1486,6 +1486,71 @@ return {
       end
     end },
 
+    { "the Rank cards: Fan of Knives and Deadly Poison gain 70% a rank, Sinister Strike 35%", function()
+      local w = run()
+      local s = park(w, SWARMER, 10)
+      own(w, C_FAN, 2)
+      local _, _, on = fire(w, FAN)
+      eq(on[s], math.floor(hit(4500) * (BP + 7000) / BP), "Fan of Knives II: 45% and 70% more")
+      own(w, 1752, 2)
+      _, _, on = fire(w, SINISTER)
+      eq(on[s], math.floor(hit(10000) * (BP + 3500) / BP), "Sinister Strike II: 35% more")
+      w = run({ C_DEADLY })
+      w.abl.acc[rowOf(w, SINISTER)] = 100000000
+      s = park(w, SWARMER, 10)
+      own(w, C_DEADLY, 2)
+      fire(w, DEADLY_APPLY, s)
+      local n = watch(w, 21)
+      eq(n.top.tick, math.floor(hit(4000) * (BP + 7000) / BP), "a dose of Deadly Poison II: 40% a second and 70% more")
+    end },
+
+    { "docs/classes/rogue.md states the kit's and the reaches' numbers as the data has them", function()
+      local c = ns.Content.sets.ROGUE
+      local function ab(id) return find(c.abilities, id) end
+      local function n(v) return ("%.0f"):format(math.floor(v)) end
+      local function pct(bp) return n(bp / 100) end
+      local function sec(t) return t % 20 == 0 and n(t / 20) or ("%.1f"):format(t / 20) end
+      local page = T.readFile(T.root .. "/docs/classes/rogue.md"):gsub("%s+", " ")
+      local sin, evi, fan, kick, shu = ab(SINISTER), ab(EVISCERATE), ab(FAN), ab(KICK), ab(SHURIKEN)
+      local bte, sap, deadly = ab(BTE), ab(SAP), find(c.statuses, DEADLY)
+      local spree, flurry = ab(SPREE_HIT), sin.splash
+      local instant = find(c.wards, W_INSTANT).triggers[1].chance
+      local phrases = {
+        "Tower " .. n(c.tower.hp) .. " health, Armor " .. n(c.tower.armor) .. ", " .. pct(c.tower.mods[1].value)
+          .. "% dodge",
+        "a " .. pct(sin.power) .. "% melee strike every " .. sec(sin.cd) .. " s at the nearest enemy within "
+          .. n(sin.range) .. ", +1 combo point. With no enemy within " .. n(sin.range) .. " the tower waits",
+        "raise the strike and Eviscerate " .. pct(sin.rankBp or 3500) .. "% a rank",
+        pct(fan.power) .. "% to the " .. n(fan.cap) .. " nearest enemies within " .. n(fan.radius) .. " every "
+          .. sec(fan.cd) .. " s",
+        "Its Rank cards raise it " .. pct(fan.rankBp) .. "% a rank",
+        pct(evi.power) .. "% at 5 points at the healthiest enemy within " .. n(evi.range) .. ", and "
+          .. pct(evi.perPoint) .. "% more per point",
+        "every " .. sec(kick.cd) .. " s, the casting enemy within " .. n(kick.range),
+        "start another for " .. sec(kick.lockTicks) .. " s",
+        "Blade Flurry's extra hit lands within " .. n(flurry) .. " of its target",
+        "within " .. n(bte.range) .. " first, else an elite or a boss",
+        "**Sap** takes a caster mid-cast within " .. n(sap.range) .. ", else an elite",
+        "Shuriken Toss reaches " .. n(shu.radius) .. ", inside the ring",
+        pct(shu.power) .. "% to the " .. n(shu.cap) .. " nearest within " .. n(shu.radius) .. " every "
+          .. sec(shu.cd) .. " s",
+        "each " .. n(spree.power * 100 / sin.power) .. "% of Sinister Strike at an enemy in reach",
+        "Instant Poison (" .. pct(instant) .. "% per hit, " .. pct(ab(INSTANT_HIT).power) .. "% Nature)",
+        "Deadly Poison's doses " .. pct(deadly.rankBp) .. "% a rank",
+        "Vile Poisons (+" .. pct(find(c.cards, 16513).mods[1].value) .. "% poison damage)",
+        "Improved Poisons (+" .. pct(find(c.cards, 14113).mods[1].value) .. "% poison chance)",
+        "Riposte (+" .. pct(find(c.cards, C_RIPOSTE).mods[1].value) .. "% dodge",
+        "Precision (+" .. pct(find(c.cards, C_PRECISION).mods[1].value) .. "% melee damage)",
+        "Envenom (finisher: " .. pct(ab(ENVENOM).power) .. "% Nature at the most-dosed enemy within "
+          .. n(ab(ENVENOM).range),
+        pct(ab(AMBUSH).power) .. "% with +" .. pct(ab(AMBUSH).critBp) .. "% crit chance at the healthiest enemy within "
+          .. n(ab(AMBUSH).range),
+        "dealing Ambush's part above the strike (" .. pct(ab(DANCE_HIT).power) .. "%)",
+        "an alive mean limit of 18, not 25, and a limit of 32%",
+      }
+      for _, p in ipairs(phrases) do check(page:find(p, 1, true), "rogue.md says: " .. p) end
+    end },
+
     { "every Rogue card's name, face and note fits one draft line of 36", function()
       local keys, L = T.localeKeys()
       local shared, n = {}, 0
