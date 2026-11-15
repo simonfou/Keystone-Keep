@@ -26,7 +26,7 @@ local SKIP_SEEDS = 3
 local SKIP_ENDS = {
   WARRIOR = "14 14 15",
 
-  PALADIN = "13 13 12",
+  PALADIN = "15 14 13",
 
   HUNTER = false,
 

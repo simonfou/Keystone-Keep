@@ -56,20 +56,27 @@ and its ranged damage is the casts it makes on its way in.
   Hammer of the Righteous (16, its splash 12) and Divine Storm (24). A
   test holds it. Songflower, the neutral card of +10% range and area
   radius a pick, moves these bounds out with it.
-- Beyond 28 the Protection and Retribution families act only on an enemy
-  that shows why on the board: a caster mid-cast (its cast bar), an
-  elite or a boss (its frame).
+- Beyond 28 every family acts only on an enemy that shows why on the
+  board: a caster mid-cast (its cast bar), an elite or a boss (its
+  frame), or an enemy a stun holds (its tint).
   - Judgement takes a caster mid-cast, an elite or a boss, and beyond 28
     nothing else; Righteous Fury's marks, Avenger's Shield and Hammer of
     Wrath take only enemies that stand.
+  - Holy Shock, Light's Vigil and Exorcism reach 60 and take a caster
+    mid-cast, an elite or a boss there (see Holy); with none, an enemy
+    at the ring, else they wait. They do so in any family that drafts
+    them.
   - Hammer of Justice stops casts.
-  - A test plays two runs per family and watches every strike of a tower
-    ability beyond 28, power 0 included: Hammer of Justice aside, each one
-    is on a caster mid-cast, an elite or a boss, and the attacks beyond
-    28 are under 5% of all.
-  - The Holy cards Holy Shock, Light's Vigil and Exorcism reach 60 on any
-    enemy, in the Holy family's runs and in any other that drafts them
-    (see Departures).
+  - A test plays three runs of each family, of Protection and
+    Retribution with Holy Shock, Light's Vigil and Exorcism owned, and of
+    a tree loadout per branch (Glimmer of Light and Twin Vigil; Avenger's
+    Shield; Avenging Wrath kept up a third of the time, and the Art of
+    War). It watches every strike of a tower ability beyond 28, power 0
+    included. Hammer of Justice, the two ultimates that hit every enemy
+    on the board, the bounces of Avenger's Shield (a thrown arc) and
+    Songflower's own bound aside, each one is on an enemy that shows why;
+    Protection's and Retribution's attacks beyond 28 are under 5% of
+    all.
 - The states a 1.x Paladin always has: a Seal (Righteousness from the
   start, and the Protection and Retribution starters are Seals, Fury and
   Command). Retribution Aura is a card, a choice the 1.x class makes too;
@@ -99,13 +106,18 @@ serves best.
 
 ### Holy
 
-- **Holy Shock** (starter): 250% Holy every 5 s within 60, at the
-  nearest enemy carrying Light's Vigil, else the farthest.
+- **Holy Shock** (starter): 450% Holy every 5 s within 60, at the
+  nearest enemy carrying Light's Vigil, else the nearest caster
+  mid-cast, else the farthest enemy at the ring; with none, it waits.
 - **Light's Vigil** (Uncommon, needs Holy Shock): every 8 s, a mark on
-  the enemy with the most health within 60, one at a time, for 30 s.
-  Holy Shock spends it for +150% and is ready again at once.
-- **Exorcism**: 400% Holy every 15 s at the enemy with the most health
-  within 60; a sure crit on Undead and Demons.
+  the elite or boss with the most health within 60, else on the enemy
+  with the most health at the ring that neither casts nor is held, one
+  at a time, for 30 s. Holy Shock spends it for +150% and is ready again
+  at once.
+- **Exorcism**: 600% Holy every 10 s within 60, at the caster mid-cast
+  with the most health, else the elite or boss with the most health,
+  else the enemy at the ring with the most health; a sure crit on Undead
+  and Demons.
 - **Seal of Wisdom** (no family): each Holy Strike hit has 20% to take 1 s
   off Holy Shock and Exorcism. Judgement: 300%.
 - **Holy Power**: +10% crit chance to Holy Shock and Holy Strike per pick,
@@ -120,12 +132,12 @@ serves best.
 - **Divine Precision**: Holy spells ignore 30% of Armor.
 - Tree-gated: **Glimmer of Light** (Rare, node 2, needs Holy Shock), each
   Holy Shock hit leaves a Glimmer for 15 s, and each Holy Shock deals
-  125% at its rank to the 3 nearest Glimmered enemies, its own target
-  included.
+  125% at its rank to the 3 nearest Glimmered enemies within 28, its own
+  target included.
 
 ### Protection
 
-- **Seal of Fury** (starter): each Holy Strike hit adds 30% Holy, and 6
+- **Seal of Fury** (starter): each Holy Strike hit adds 20% Holy, and 4
   hits in 10 add 1 (2.5% of U) to a shield of at most 10% of the tower's
   health (190), up for 30 s from its last gain. Judgement: 300%, a 50%
   slow and the Judged mark for 8 s.
@@ -146,8 +158,9 @@ serves best.
 - **Reckoning** (Uncommon): each hit taken has 10% to store a swing, 4 at
   most. A Holy Strike hit releases one stored swing, whose hit releases
   the next, down to the trigger depth: 3 per swing.
-- **Sacred Duty** (needs Seal of Fury): +50% Fury shield size per pick, two
-  picks.
+- **Sacred Duty** (needs Seal of Fury): 2 more Holy Strike hits in 10
+  add 1 to the Fury shield per pick, two picks: 6 in 10 with one, 8 with
+  both.
 - Tree-gated: **Avenger's Shield** (Rare, node 7), 200% Holy every 15 s
   within 60 at a casting enemy, else an elite or a boss, else the nearest
   enemy that stands, bouncing to 2 more within 14 of each; +30% on Judged
@@ -166,9 +179,10 @@ retaliation and defence cards: the boss-alone measure leaves them out.
 - **Seal of Justice** (no family): each Holy Strike hit has 10% to stun
   for 2 s. Judgement: 300% and a 2 s stun, which stops a cast.
 - **Hammer of Wrath** (Uncommon): 300% Holy every 6 s within 60 at the
-  enemy with the least health among those at or under 20% that stand;
-  under Avenging Wrath or the Art of War, any enemy that stands and no
-  stun holds.
+  enemy with the lowest share of health among those at or under 20%
+  that do not walk in (at the ring, mid-cast or held by a stun); under
+  Avenging Wrath or the Art of War, any enemy that stands and no stun
+  holds.
 - **Divine Storm** (Uncommon): 120% Holy to every enemy within 24, every
   10 s.
 - **Improved Judgement**: Judgement 25% faster per pick, two picks.
@@ -190,7 +204,7 @@ The root and 5 nodes per branch.
 | --- | --- | --- | --- | --- |
 | 1 | Holy | 1 | Holy Wrath | the ultimate |
 | 2 | Holy | 2 | Glimmer of Light | opens the card |
-| 3 | Holy | 2 | Twin Vigil | a tick after each Light's Vigil, a second mark on the enemy with the most health without one |
+| 3 | Holy | 2 | Twin Vigil | a tick after each Light's Vigil, a second mark within 28 on the elite or boss with the most health without one, else on the enemy with the most health without one that no stun holds |
 | 4 | Holy | 3 | Wrath of the Light | +50% Holy Wrath, which makes Holy Shock ready |
 | 5 | Holy | 3 | Hallowed Hammer | Light's Hammer lasts 4 s longer, and each pulse leaves +20% Holy damage taken until the next |
 | 6 | Protection | 1 | Templar's Bulwark | the ultimate, with its burst |
@@ -210,43 +224,57 @@ comes with node 7, so the Protection branch keeps five nodes.
 
 ## Balance
 
-No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on 60
-seeds (i = 2001-2060) and, for the families, on the 240 seeds
-i = 2001-2240 (tuned on i = 1-100); `tools/feel.lua` on 20 (i = 1-20)
-and `tools/bossalone.lua` (5 seeds):
+No tree nodes, keystone 1. Tuned on i = 1-100; reported on fresh seeds
+nobody tuned on: `tools/balance.lua`'s pickers on 60 seeds
+(i = 4001-4060) and, for the families, on the 240 seeds
+i = 4001-4240; `tools/feel.lua` on 20 (i = 1-20) and
+`tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 2001-2060 | Wins, i = 2001-2240 | Alive mean / max | Damage taken a run |
+| Picker | Wins, i = 4001-4060 | Wins, i = 4001-4240 | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 33% | | 23.3 / 90 | 1878 |
-| random | 30% | | | |
-| holy | 38% | 39% | 22.3 / 90 | 1839 |
-| protection | 67% | 68% | 20.9 / 78 | 1794 |
-| retribution | 45% | 48% | 22.3 / 79 | 1858 |
-| always Skip | 0 of 60, at wave 12 (28), 13 (27) or 14 (5) | | | |
+| greedy | 27% | | 23.5 / 93 | 1867 |
+| random | 33% | | | |
+| holy | 47% | 45% | 22.9 / 90 | 1775 |
+| protection | 55% | 58% | 21.0 / 78 | 1819 |
+| retribution | 57% | 50% | 22.3 / 79 | 1855 |
+| always Skip | 0 of 60, at wave 13 (1), 14 (21) or 15 (38) | | | |
 
+- The four 60-seed windows of i = 4001-4240 give Holy 47%, 37%, 43% and
+  52%, Protection 53% to 63%, Retribution 42% to 57%.
 - The greedy picker takes the first starter in card order, Holy Shock, so
   its runs are Holy runs with a wider mix of cards.
-- Runs are lost late: of the families' 90 losses on i = 2001-2060, 70
-  come on wave 19 or 20, the other 20 on 15 to 18.
-- Consecration carries about half of every family's damage (49% to 60%
-  on i = 1-20), Holy Strike 13% to 17%. The ring holds 21 to 22 enemies
-  on average, and 93% to 99% of the ordinary deaths fall within 28.
+- Runs are lost late: of the families' 354 losses on i = 4001-4240, 288
+  come on wave 19 or 20.
+- Consecration carries about half or more of every family's damage (51%
+  to 63% on i = 4001-4060), Holy Strike 13% to 17%; Holy Shock 11% and
+  Exorcism 5% of Holy's. The ring holds 21 to 23 enemies on average, and
+  97% to 99% of the ordinary deaths fall within 28.
 - Always-Skip holds the ring on the kit alone (Holy Strike, Consecration
   and Judgement under Seal of Righteousness), but its Skips heal nothing:
-  its tower's health runs out between waves 12 and 14, where nearly every
-  drafting run reaches wave 16 or later.
-- Protection wins most: its Fury shield takes the 1-health hits of the
-  bodies at the ring (it absorbs 9% of the damage taken). With no gain at
-  all its picker won 15% of i = 1-60; with a gain of 1 on every hit, 72%.
-- Keystone 5 (i = 2001-2060, no gate): Holy 0%, Protection 3%,
-  Retribution 0%, at about wave 12 to 14.
-- Boss alone at keystone 7, against the real tower: margins 2.68 (Holy),
-  1.40 (Protection) and 2.44 (Retribution) on Ramstein, 2.70, 1.47 and
+  its tower's health runs out between waves 13 and 15, where nearly every
+  drafting run reaches wave 17 or later.
+- Protection's Fury shield takes the 1-health hits of the bodies at the
+  ring (it absorbs 9% of the damage taken). With no gain at all its
+  picker won 15% of i = 1-60; with a gain of 1 on every hit, 72%. Sacred
+  Duty changes the end of 41 of the 45 Protection runs of i = 4001-4060
+  that pick it (status, wave, tick or health), against the same runs with
+  its chance at 0.
+- Feel gates, all three the melee role's with lower crowd limits: on the
+  20 seeds Holy holds 22.9 enemies on average and 3 or more within 28 on
+  40.9% of the ticks (limits 18 and 30), Protection 21.0 and 33.3% (16
+  and 22), Retribution 22.3 and 38.7% (18 and 27); on 40 fresh seeds
+  (i = 4001-4040) 23.0 and 42.2%, 20.7 and 32.4%, 22.1 and 37.6%.
+  Consecration thins the ring every second, so the role's 25 and 40%
+  would measure the kit, not the family.
+- Boss alone at keystone 7, against the real tower: margins 4.42 (Holy),
+  1.30 (Protection) and 2.44 (Retribution) on Ramstein, 4.02, 1.39 and
   2.62 on Aku'mai. Protection kills slowly behind its retaliation cards,
-  which stay out of the measure: its time is x2.09 the reference.
-- Casts the kit stops (i = 1-20): 11% to 12% of the casts started on the
-  approach and 25% to 35% of those started at contact; another 17% to
-  21% of the approach casts end with their caster's death.
+  which stay out of the measure: its time is x2.17 and x2.07 the
+  reference.
+- Casts the kit stops (i = 4001-4060), Holy, Protection and Retribution:
+  12%, 11% and 12% of the bolts started on the approach, and another
+  27%, 14% and 17% end with their caster's death; 16%, 40% and 20% of
+  those started at contact.
 
 ## Simplifications
 
@@ -303,11 +331,22 @@ Each one is measured (see Balance); the design's number comes first.
 - **Holy Shock** every 5 s, the design's number, with Light's Vigil's
   reset on top. At 8 s the Holy picker won 23% of i = 1-60 at 1800
   health, against 40% at 5 s.
-- **Seal of Fury** adds 15% of U to its shield on every hit, here 1 (2.5%
-  of U) on 6 hits in 10. Every body at the ring costs the tower at least
-  1 health a hit, so each point of shield is a hit not taken: at 6 a hit
-  the Protection picker won 90% of i = 1-100, at 1 a hit 69%, at 1 on 6
-  hits in 10 60%. The shield's cap (10% of the tower's health) holds.
+- **Holy Shock** 250%, here 450%, and **Exorcism** 400%, here 600%
+  (every 10 s): beyond 28 they take only casters mid-cast, elites and
+  bosses, so more of their casts land at the ring, where one body is
+  worth less. With 250% and 400% every 15 s the Holy picker won 25% of
+  i = 1-100; with Holy Shock 450% alone 42%; with both 52%.
+- **Seal of Fury** adds 30% Holy and 15% of U to its shield on every
+  hit, here 20% and 1 (2.5% of U) on 4 hits in 10. Every body at the
+  ring costs the tower at least 1 health a hit, so each point of shield
+  is a hit not taken: at 6 a hit the Protection picker won 90% of
+  i = 1-100, at 1 a hit 69%. With Sacred Duty's chance on top, 1 on 6
+  hits in 10 and 30% won 64%, 1 on 4 hits in 10 and 20% 55%. The
+  shield's cap (10% of the tower's health) holds.
+- **Sacred Duty** raises the Fury shield's size by 50% a pick, here the
+  chance of a gain by 2 hits in 10 a pick: the shield seldom holds more
+  than a few points on the roster, so a larger cap never came into
+  play.
 - **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's numbers
@@ -336,7 +375,8 @@ Departures from the design's rules, each for the reason given:
   where the design says Judged first: the design counts it among the
   Paladin's extra interrupts.
 - **Righteous Fury** and **Hammer of Wrath** take only enemies that stand
-  (at the ring or stopped to cast), never one walking in.
+  (at the ring or stopped to cast), or that a stun holds, never one
+  walking in.
 - **Holy Shield** is the 1.x spell: +30% block chance for 10 s or 4
   blocks, each block striking the attacker for 150%. The design deals
   the 150% to the next 4 melee attackers, blocked or not.
@@ -349,12 +389,21 @@ Departures from the design's rules, each for the reason given:
   Retribution the two would be offered three times as often to a build
   that already holds Seal of Command, the family's own Seal.
 - **The Holy family** keeps Holy Strike as its base attack, as the
-  design has it: Holy Shock and Exorcism reach 60 on any enemy, but 93%
-  of its kills fall within 28, so its feel gate is the melee role's.
+  design has it, and its feel gate is the melee role's. Its spells reach
+  60, but beyond 28 they act only on what shows why, as Judgement does.
+  **Holy Shock** takes a Vigil-marked enemy, else the nearest caster
+  mid-cast, else the farthest enemy at the ring, where the design says
+  the marked enemy, else the farthest: the farthest is one still walking
+  in. An elite walking in is its target once Light's Vigil marks it.
+  **Light's Vigil** and **Exorcism** take the strongest elite or boss
+  first (Exorcism a caster mid-cast before it), else the strongest at
+  the ring, where the design says the strongest; **Twin Vigil** marks
+  within 28 and **Glimmer of Light** bursts within 28, where the design
+  gives no bound.
 
 ## Implementation defaults
 
-Numbers the design leaves open: Exorcism every 15 s; Hammer of the
+Numbers the design leaves open: Exorcism every 10 s; Hammer of the
 Righteous every 6 s, its splash 12; Avenger's Shield every 15 s, 3
 targets; Divine Storm every 10 s within 24; Holy Shield every 10 s once
 an enemy stands within 20; Divine Favor every 20 s; Light's Hammer within

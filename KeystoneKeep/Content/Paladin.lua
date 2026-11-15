@@ -22,7 +22,8 @@ local SPELL, MELEE, ULT, SWING, PLACE = D.TAG_SPELL, D.TAG_MELEE, D.TAG_ULT, D.T
 -- judgement, for the cards that speed or stretch them. LIGHT: Holy Shock
 -- and Exorcism, the cooldowns Seal of Wisdom and Illumination shorten.
 -- WRATH, BULWARK and AVENGING tag one ultimate each, for the nodes that
--- raise it. FURY_T: the Seal of Fury shield; HSHIELD: Holy Shield's hits.
+-- raise it. FURY_T: the Seal of Fury shield and the chance of its gains;
+-- HSHIELD: Holy Shield's hits.
 local JUDGE, SHOCK_T, EXO, CONSEC = 4096, 8192, 16384, 32768
 local HOJ_T, HOW, WRATH, BULWARK = 65536, 131072, 262144, 524288
 local AVENGING, FURY_T, HSHIELD, LIGHT = 1048576, 2097152, 4194304, 8388608
@@ -38,6 +39,10 @@ local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 -- by a stun. What the Paladin acts on beyond its reach has its frame on
 -- the board: a caster mid-cast (its cast bar), an elite or a boss.
 local STANDING = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
+local FARTHEST_STANDING = { filter = D.F_NOMARK, score = D.S_FARTHEST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
+local STRONGEST_STANDING = { filter = D.F_NOMARK, score = D.S_HPMAX, param = D.MARK_WALKING, nomark = D.MARK_HELD }
+local STRONGEST_ELITE = { filter = D.F_ELITE, score = D.S_HPMAX }
+local STRONGEST_CASTING = { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_CASTING }
 local JUDGED_FIRST = { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_JUDGED }
 local CASTING_FIRST = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
 
@@ -75,11 +80,13 @@ local UNCOMMON, RARE = 2, 3
 local HOLY, PROTECTION, RETRIBUTION = 1, 2, 3
 
 -- A Seal's effect on each Holy Strike hit; with twist 1, its copy for
--- the swing after a Judgement under Twist of Light.
-local function onSwing(effect, a, b, c, chance, twist)
+-- the swing after a Judgement under Twist of Light. chanceTag: the tag
+-- whose chance modifiers raise its chance.
+local function onSwing(effect, a, b, c, chance, twist, chanceTag)
   local buff = 0
   if twist == 1 then buff = TWIST_BUFF end
-  return { on = D.ON_HIT, ability = HOLY_STRIKE, chance = chance, buff = buff, effect = effect, a = a, b = b, c = c }
+  return { on = D.ON_HIT, ability = HOLY_STRIKE, chance = chance, buff = buff, effect = effect, a = a, b = b, c = c,
+    chanceTag = chanceTag }
 end
 -- A Seal's judgement, fired at Judgement's target.
 local function judges(id)
@@ -133,10 +140,12 @@ Content.paladin = {
     { id = BULWARK_BURST, act = D.ACT_FIELD, passive = 1, cd = 1, school = D.HOLY, tags = ULT + BULWARK,
       power = 30000, rankOf = HOLY_STRIKE, addCounter = BULWARK_STORE },
     { id = ULT_AW, act = D.ACT_BUFF, cd = 1, school = D.HOLY, tags = ULT, buff = AW_BUFF },
-    -- Twin Vigil's second mark, a tick after Light's Vigil, on the
-    -- strongest enemy without one.
-    { id = TWIN_VIGIL, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 0,
-      status = VIGIL2, sel = { { filter = D.F_NOMARK, score = D.S_HPMAX, param = MARK_VIGIL } } },
+    -- Twin Vigil's second mark, a tick after Light's Vigil, within 28:
+    -- on the strongest elite or boss without one, else on the strongest
+    -- enemy without one that no stun holds.
+    { id = TWIN_VIGIL, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 28, school = D.HOLY, power = 0,
+      status = VIGIL2, sel = { { filter = D.F_ELITE, score = D.S_HPMAX, nomark = MARK_VIGIL },
+        { filter = D.F_NOMARK, score = D.S_HPMAX, param = MARK_VIGIL, hold = 1 } } },
     -- Hallowed Hammer: every enemy under the hammer takes more Holy damage
     -- until its next pulse.
     { id = HALLOWED_PULSE, act = D.ACT_AREA, cd = 40, radius = 20, school = D.HOLY, tags = PLACE, power = 0,
@@ -149,7 +158,7 @@ Content.paladin = {
       sel = { NEAREST } },
     { id = JUDGE_FURY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL + JUDGE,
       power = 30000, status = JUDGED, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
-    { id = FURY_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 3000,
+    { id = FURY_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 2000,
       sel = { NEAREST } },
     { id = JUDGE_COMMAND, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,
       tags = SPELL + JUDGE, power = 50000, vsMark = D.MARK_STUNNED, vsBp = 10000, sel = { NEAREST } },
@@ -165,20 +174,31 @@ Content.paladin = {
     { id = JUDGE_WISDOM, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,
       tags = SPELL + JUDGE, power = 30000, sel = { NEAREST } },
 
-    -- Holy. Holy Shock takes a Vigil-marked enemy first, else the
-    -- farthest in reach.
+    -- Holy. Its spells reach 60 and act there only on what shows why on
+    -- the board, as Judgement does: a caster mid-cast (its cast bar),
+    -- an elite or a boss (its frame); with none, an enemy that stands at
+    -- the ring, else they wait. Holy Shock takes a Vigil-marked enemy
+    -- first (the mark goes only on an elite, a boss or an enemy at the
+    -- ring), else the nearest caster mid-cast, else the farthest enemy
+    -- at the ring; an elite walking in is its target once marked.
     { id = HOLY_SHOCK, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SHOCK_T,
-      power = 25000, vsMark = MARK_VIGIL, vsBp = 15000,
-      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_VIGIL }, FARTHEST } },
-    -- One mark at a time, on the strongest enemy in range.
+      power = 45000, vsMark = MARK_VIGIL, vsBp = 15000,
+      sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_VIGIL }, CASTING_FIRST, FARTHEST_STANDING } },
+    -- One mark at a time, on the strongest elite or boss, else on the
+    -- strongest enemy at the ring that no stun holds. A caster's cast bar
+    -- ends before the mark does, so a caster mid-cast never draws it.
     { id = LIGHTS_VIGIL, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, power = 0, status = VIGIL_MARK,
-      sel = { STRONGEST } },
-    -- The strongest enemy; a sure crit on Undead and Demons.
-    { id = EXORCISM, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.HOLY, tags = SPELL + LIGHT + EXO,
-      power = 40000, critMark = D.MARK_UNHOLY, sel = { STRONGEST } },
+      sel = { STRONGEST_ELITE,
+        { filter = D.F_NOMARK, score = D.S_HPMAX, param = D.MARK_WALKING, nomark = D.MARK_CASTING, hold = 1 } } },
+    -- The strongest caster mid-cast, else the strongest elite or boss,
+    -- else the strongest enemy at the ring; a sure crit on Undead and
+    -- Demons.
+    { id = EXORCISM, act = D.ACT_STRIKE, cd = 200, range = 60, school = D.HOLY, tags = SPELL + LIGHT + EXO,
+      power = 60000, critMark = D.MARK_UNHOLY, sel = { STRONGEST_CASTING, STRONGEST_ELITE, STRONGEST_STANDING } },
     { id = FAVOR, act = D.ACT_BUFF, cd = 400, school = D.HOLY, buff = FAVOR_BUFF },
-    -- Glimmer of Light: the 3 nearest Glimmered enemies, at each Shock.
-    { id = GLIMMER_BURST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 100, cap = 3, school = D.HOLY,
+    -- Glimmer of Light: the 3 nearest Glimmered enemies within 28, at
+    -- each Shock.
+    { id = GLIMMER_BURST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 28, cap = 3, school = D.HOLY,
       tags = SPELL, power = 12500, rankOf = HOLY_SHOCK, sel = { { filter = D.F_MARK, param = MARK_GLIMMER } } },
 
     -- Consecration: a pulse every second around the tower, and every 8 s
@@ -216,9 +236,10 @@ Content.paladin = {
       school = D.HOLY, tags = JUDGE, power = 0, status = JUDGED, slowBp = 5000, slowTicks = 160,
       sel = { { filter = D.F_LACKS, param = JUDGED, nomark = D.MARK_WALKING } } },
 
-    -- Retribution. Hammer of Wrath: among the enemies that stand (at the
-    -- ring or mid-cast), the one lowest in health share under 20%; any
-    -- of them while Avenging Wrath or the Art of War is up.
+    -- Retribution. Hammer of Wrath: among the enemies under 20% that do
+    -- not walk in (at the ring, mid-cast or held by a stun), the one
+    -- lowest in health share; while Avenging Wrath or the Art of War is
+    -- up, any enemy that stands and no stun holds.
     { id = HAMMER_OF_WRATH, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.HOLY, tags = SPELL + HOW,
       power = 30000, sel = { { filter = D.F_MARK, score = D.S_HPLOW, param = D.MARK_LOW, nomark = D.MARK_WALKING },
         { filter = D.F_NOMARK, score = D.S_HPLOW, param = D.MARK_WALKING, nomark = D.MARK_HELD, buff = AW_BUFF },
@@ -265,13 +286,13 @@ Content.paladin = {
     { id = W_RIGHT, kind = K_RIGHT, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_RIGHT, RIGHT_HIT },
       triggers = { judges(JUDGE_RIGHT), onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000),
         onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000, nil, 1) } },
-    -- Six swings in ten also add 1 to the Fury shield: every body at the
+    -- Four swings in ten also add 1 to the Fury shield: every body at the
     -- ring costs at least 1 health a hit, so each point of shield is a
-    -- hit the tower does not take.
+    -- hit the tower does not take. Sacred Duty raises that chance.
     { id = W_FURY, kind = K_FURY, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_FURY, FURY_HIT },
       triggers = { judges(JUDGE_FURY), onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000),
-        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 6000),
-        onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 6000, 1) } },
+        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 4000, 0, FURY_T),
+        onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 4000, 1, FURY_T) } },
     { id = W_COMMAND, kind = K_COMMAND, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_COMMAND, COMMAND_HIT },
       triggers = { judges(JUDGE_COMMAND), onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500),
         onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500, 1) } },
@@ -348,8 +369,9 @@ Content.paladin = {
         { on = D.ON_HIT_TAKEN, chance = 1000, effect = D.EFF_COUNTER, a = RECKONING, b = 1 },
         { on = D.ON_HIT, ability = HOLY_STRIKE, effect = D.EFF_ZAP, a = RECKONING, b = HOLY_STRIKE },
       } },
+    -- Sacred Duty: 2 more swings in 10 add to the Fury shield, a pick.
     { id = 1224697, kind = T, family = PROTECTION, icon = 135896, maxPicks = 2, needsCard = C_FURY,
-      mods = { { stat = D.M_SHIELD, tag = FURY_T, value = 5000 } } },
+      mods = { { stat = D.M_CHANCE, tag = FURY_T, value = 2000 } } },
     -- Tree-gated: Avenger's Shield.
     { id = 31935, kind = S, family = PROTECTION, rarity = RARE, icon = 135874, node = 7,
       abilities = { AVENGERS_SHIELD } },
@@ -408,8 +430,8 @@ Content.paladin = {
       mods = { { stat = D.M_DAMAGE, tag = HSHIELD, value = 5000 } } },
     { id = 11, branch = RETRIBUTION, cost = 1, icon = 135875, ultimate = ULT_AW },
     { id = 12, branch = RETRIBUTION, cost = 2, icon = 135878, after = { 11 } },
-    -- Art of War: a Holy Strike crit lets the next Hammer of Wrath hit any
-    -- enemy.
+    -- Art of War: a Holy Strike crit lets the next Hammer of Wrath, within
+    -- 20 s, hit any enemy that stands.
     { id = 13, branch = RETRIBUTION, cost = 2, icon = 236246, after = { 12 },
       triggers = { { on = D.ON_CRIT, ability = HOLY_STRIKE, effect = D.EFF_BUFF, a = ART_BUFF } } },
     -- Long Arm of the Law: Judgement reaches 80.
