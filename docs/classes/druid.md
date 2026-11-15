@@ -7,8 +7,8 @@ run and builds around it: Moonkin Form's Starfire and damage over time,
 Feral's combo points in Cat Form with a Bear Form that comes on in a
 crowd, or Tree of Life's treants, which hold what they bite and bloom
 where they fall. It
-runs on the shared rules and neutral cards and on the roster of the
-Scourge and the murlocs (`Content/Roster.lua`), every enemy of which
+runs on the shared neutral cards and on the roster of the Scourge and
+the murlocs (`Content/Roster.lua`) with its rules, every enemy of which
 ends in contact with the tower. This page holds its kit, its three
 families, its tree, the numbers its balance rests on, and where the
 content departs from the 1.x spells or simplifies them.
@@ -174,7 +174,8 @@ content departs from the 1.x spells or simplifies them.
 
 ### Restoration
 
-- **Tree of Life** summons a treant every 10 s while fewer than 2 stand
+- **Tree of Life**: +30% tower health, and it summons a treant every
+  10 s while fewer than 2 stand
   (40 health, 20 s of life, a 25% bite every second at the nearest
   enemy). A treant holds the enemies it bites while it stands: a held
   enemy walks to it and fights it.
@@ -295,44 +296,51 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
 
 | Picker | Wins | Mean wave |
 | --- | --- | --- |
-| greedy | 77% | 20.0 |
-| balance | 62% | 19.9 |
-| feral | 72% | 20.0 |
-| restoration | 63% | 19.9 |
-| always Skip | 0%, every loss at wave 19 or 20 | 20.0 |
+| greedy | 67% | 20.0 |
+| random | 58% | 19.3 |
+| balance | 60% | 19.9 |
+| feral | 53% | 19.8 |
+| restoration | 53% | 19.5 |
+| always Skip | 0%, every loss at wave 13 to 16 (15 in 35 of 60) | 15.0 |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.
 - Every roster enemy ends in contact, and most hit for 2 to 4; a hit
   of 2 costs 1 whatever the Armor or Bear Form's 25% less taken, so the
   tower's health is what the waves wear down, and the end bosses decide
-  the run.
+  the run. A Skip heals nothing on the roster's rules.
 - What drafting is worth: a tower that skips every draft keeps Moonkin
-  Form's rank-I Starfire and Typhoon and dies at the end boss. Moonkin
-  Form's casts start low and climb steeply with their Rank cards, so the
-  draft's ranks carry Balance through the end boss. The skip gate runs
-  at keystone 1: always-Skip loses each of its 8 seeds, greedy wins 22
-  of 24.
+  Form's rank-I Starfire and Typhoon. Typhoon holds the swarm, but Ras
+  Frostwhisper (wave 10) and the waves after him wear the tower down,
+  and the run ends between waves 13 and 16. Moonkin Form's casts start
+  low and climb steeply with their Rank cards, so the draft's ranks
+  carry Balance through the end boss. The skip gate runs at keystone 1:
+  always-Skip loses each of its 8 seeds, by wave 15; greedy wins 20 of
+  24.
+- Keystones 5 and 9 (same seeds, no gate): every family picker loses
+  nearly every run, Balance and Feral around wave 16 and 11,
+  Restoration around 12 and 10.
 - Feel (`tools/feel.lua`, the family pickers):
 
 | | Balance | Feral | Restoration |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 77% | 96% | 63% |
-| Ordinary deaths within 28 | 87% | 98% | 69% |
-| Ticks with 3+ within 28 | 64% | 67% | 42% |
-| Alive per tick: mean, p95, max | 27.0, 63, 112 | 30.6, 77, 164 | 21.5, 48, 90 |
-| Damage taken a run | 1656 | 3368 | 1601 |
-| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 12%, Wrath 10%, Moonfire 7% | Swipe 64%, Maul 7%, Furor 6%, Bite 6%, Primal Bite 5% | treants' bites 23%, Wrath 21%, Thorns 18%, Swiftmend 11%, Rejuvenation 10% |
+| Damage on ordinary enemies within 28 | 77% | 96% | 70% |
+| Ordinary deaths within 28 | 87% | 98% | 75% |
+| Ticks with 3+ within 28 | 62% | 66% | 44% |
+| Alive per tick: mean, max | 26.2, 108 | 30.0, 160 | 22.0, 102 |
+| Damage taken a run | 1668 | 3680 | 2100 |
+| Top sources | Typhoon 48%, Eclipse Starfire 13%, Starfire 13%, Wrath 10%, Moonfire 7% | Swipe 62%, Maul 7%, Bite 7%, Furor 6%, Primal Bite 5% | Wrath 22%, treants' bites 22%, Thorns 19%, Swiftmend 11%, Rejuvenation 10% |
 
-- Feral holds the melee limits, every share by 27 points or more, the
-  alive mean by 5.6 (30.6 against 25). Balance holds the ranged ones
-  with a far-death limit of 3% (its share beyond 28 is 13%): Typhoon
+- Feral holds the melee limits, every share by 26 points or more, the
+  alive mean by 5.0 (30.0 against 25). Balance holds the ranged ones
+  with a far-death limit of 3% (its share beyond 28 is 13%, 10 points
+  over): Typhoon
   clears the ring and most of its kills fall there, and on a roster
   that ends in contact the default 60% is out of its reach.
 - Restoration has no feel gate. Its treants walk out and hold enemies
-  where they meet them, and 31% of its kills fall beyond 28: too many
+  where they meet them, and 25% of its kills fall beyond 28: too many
   for the melee role, too few for the ranged one, and its alive mean
-  (21.5) is under the melee limit. It is a support family that fights
+  (22.0) is under the melee limit. It is a support family that fights
   through its allies, which neither role describes.
 - A Feral run (60 seeds): Claw 71 casts, Swipe 258, Maul 67, Primal
   Bite 44, Pounce 35, Feral Charge 24, Ferocious Bite 16, Wrath none.
@@ -441,7 +449,12 @@ i = 101 to 160); feel from `tools/feel.lua` (20 seeds); boss alone from
   over Starfire (300%).
 - **Tree of Life** summons a treant every 10 s, not 8 s: at 8 s the
   Restoration picker wins 72% of the 60 seeds at keystone 1, over the
-  70% the families are held to; at 10 s it wins 63%.
+  70% the families are held to; at 10 s it wins 63%. The form also gives
+  the tower 30% more health, which the rune spell does not. The family's
+  damage comes late, through its treants, so on a roster whose Skip heals
+  nothing the bodies that reach the tower wear it down first: the
+  Restoration picker wins 10% of 20 seeds without the health; with 20%,
+  25% and 30% more, 32%, 43% and 48% of 60 (i = 1-60).
 - **Thorns** answers the attacker for 30% Nature, the tower's and the
   treants' melee hits alike.
 - **Nature's Grasp** is a placeable thicket, not a buff on the tower; it

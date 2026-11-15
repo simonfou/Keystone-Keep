@@ -173,7 +173,7 @@ local tests = {
     local U = 10000
     local function ab(id) return row("abilities", id) end
     local tower = ns.Content.sets.WARRIOR.tower
-    eq(tower.hp, 2100, "tower health")
+    eq(tower.hp, 2450, "tower health")
     eq(tower.armor, 70, "tower Armor")
     eq(tower.gcd, 20, "one lane ability a second")
     eq(#tower.mods, 1, "one tower modifier")
@@ -234,12 +234,12 @@ local tests = {
     eq(rend.power * rend.duration / rend.period, 10500, "Rend 105%")
     eq(rend.duration, 420, "over 21 s")
     eq(ab(1011).cost, 10, "Rend 10 Rage")
-    -- Mortal Strike 21553: 250%, bleeds +30% for 10 s.
-    eq(ab(1012).power, 25000, "Mortal Strike 250%")
+    -- Mortal Strike 21553: 500%, bleeds +30% for 10 s.
+    eq(ab(1012).power, 50000, "Mortal Strike 500%")
     eq(row("statuses", 1402).takenBp, 3000, "bleeds +30%")
     eq(row("statuses", 1402).duration, 200, "for 10 s")
-    -- Overpower 11585: 150%, +25% crit, 15% on Rended; Bloodthrill +5%.
-    eq(ab(OVERPOWER).power, 15000, "Overpower 150%")
+    -- Overpower 11585: 350%, +25% crit, 15% on Rended; Bloodthrill +5%.
+    eq(ab(OVERPOWER).power, 35000, "Overpower 350%")
     eq(ab(OVERPOWER).critBp, 2500, "+25% crit")
     eq(row("cards", 11585).triggers[1].chance, 1500, "15% on a Rended enemy")
     eq(row("cards", 1289682).chanceBp, 500, "Bloodthrill +5%")
@@ -975,6 +975,18 @@ local tests = {
     end
   end },
 
+  { "Bloodthirst heals the tower 0.2% of its health each time it strikes", function()
+    local w = run(1680)
+    own(w, 23894)
+    local t = w.towerSlot
+    w.ent.hp[t] = 500
+    park(w, SWARMER, 14)
+    local n = watch(w, 300, nil, 50)
+    check((n[1022] or 0) >= 2, "Bloodthirst strikes")
+    eq(n.heal, n[1022], "one heal a strike")
+    eq(n.healed, n.heal * math.floor(w.ent.maxHp[t] * 20 / 10000), "0.2% each")
+  end },
+
   { "Gore Drinker: Bloodthirst's next 3 hits heal 0.4% each", function()
     local w = run(1680, { nodes = nodes(6, 7, 8) })
     own(w, 23894)
@@ -984,9 +996,12 @@ local tests = {
     park(w, SWARMER, 14)
     local n = watch(w, 300, nil, 50)
     check((n[1022] or 0) >= 2, "Bloodthirst strikes")
-    -- The last Bloodthirst's hits may still be to come.
-    check(n.heal > 3 * (n[1022] - 1) and n.heal <= 3 * n[1022], "three heals a Bloodthirst")
-    eq(n.healed, n.heal * math.floor(w.ent.maxHp[t] * 40 / 10000), "0.4% each")
+    -- Bloodthirst's own heal, one a strike, aside; the last Bloodthirst's
+    -- hits may still be to come.
+    local gore = n.heal - n[1022]
+    check(gore > 3 * (n[1022] - 1) and gore <= 3 * n[1022], "three heals a Bloodthirst")
+    eq(n.healed, gore * math.floor(w.ent.maxHp[t] * 40 / 10000) + n[1022] * math.floor(w.ent.maxHp[t] * 20 / 10000),
+      "0.4% each, beside Bloodthirst's 0.2%")
   end },
 
   { "Improved Intercept leaps at a caster mid-cast on a timer of its own; Intercept keeps its cooldown for casts", function()
@@ -1929,6 +1944,7 @@ local tests = {
         .. " Rage",
       CARD_1680_NOTE = "Berserker Stance: +" .. pct(stance(C_WHIRLWIND, D.M_TAKEN)) .. "% damage taken",
       CARD_23894 = pct(bt.power) .. "% hit every " .. sec(bt.cd) .. " s, " .. n(bt.cost) .. " Rage",
+      CARD_23894_NOTE = "Each strike heals the tower " .. ("%.1f"):format(trig(23894, 1).a / 100) .. "%",
       CARD_12328 = "+" .. pct(bf(DW_BUFF).mods[1].value) .. "% damage for " .. sec(bf(DW_BUFF).duration)
         .. " s, once per wave",
       CARD_57755 = pct(ht.power) .. "% at a " .. phrase(sel(ht.sel) == "casting", "caster mid-cast") .. ", "
@@ -2035,8 +2051,8 @@ local tests = {
   end },
 
   -- The skip gate on the class's rates: each family picker and the greedy
-  -- one win 54-58% of runs over long windows (180 seeds), so the
-  -- thresholds sit about two standard deviations under them.
+  -- one win 45-65% of runs over 60 seeds, so the thresholds sit about
+  -- two standard deviations under them.
   { "an always-Skip run loses; the greedy and every family picker win their share", function()
     for i = 1, 8 do
       local seed = 1000 + 7919 * i

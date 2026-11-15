@@ -32,6 +32,15 @@ per second), scales in bp.
   bodies that arrive, so swarm bodies deal little per hit on long
   cooldowns (2 every 6 to 8 s).
 
+## The rules
+
+The roster's rules (`Content.roster.rules`) are the shared rules field
+by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
+rules heal 3%). Every body that reaches the tower costs health whatever
+the build, so a free heal on each Skip would carry a tower that never
+drafts to the last waves. The class sets on this roster read these
+rules; the sets on the shared roster keep the shared ones.
+
 ## Roles
 
 | Role | Enemies | What it asks of the tower |
@@ -95,8 +104,8 @@ screen-wide damage deals 25%.
 | 60 | MURKDEEP (Murkdeep) | elite, 5 and 15 | 520, 30 | 120 (9.4 s) | 12 every 30 | Summons 6 foragers at its spawn: 1.5 s, then 10 s |
 | 61 | MURKEYE (Old Murk-Eye) | elite, 5 | 450, 30 | 140 (8.0 s) | 10 every 30 | Bolt 30 from 58: 1 s, then 4 s; dies into 5 coastrunners |
 | 62 | RATTLEGORE (Rattlegore) | elite, 5 and 15 | 300, 100 | 70 (15.9 s) | 20 every 40 | Armor 100; dies into 6 skeletons |
-| 63 | SAREVESS (Lady Sarevess) | elite, 10 and 15 | 1000, 30 | 100 (11.3 s) | 8 every 30 | Bolt 30 from 58: 1.5 s, then 5 s |
-| 64 | RAS (Ras Frostwhisper) | elite, 10 | 1100, 50 | 80 (13.9 s) | 16 every 40 | Bolt 48 from 58: 2 s, then 10 s; the interrupt check |
+| 63 | SAREVESS (Lady Sarevess) | elite, 15 | 1000, 30 | 100 (11.3 s) | 8 every 30 | Bolt 30 from 58: 1.5 s, then 5 s |
+| 64 | RAS (Ras Frostwhisper) | elite, 10 | 2750, 50 | 80 (13.9 s) | 48 every 40 | Bolt 48 from 58: 2 s, then 10 s; the interrupt check and the draft check |
 | 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
 | 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 30 from 58: 1.5 s, then 7 s |
 
@@ -109,11 +118,13 @@ same effective health (8160 and 8100 at scale 1).
 - Every wave lists alternatives: three, and four on wave 20. As a wave
   starts, the first draw of its own spawn stream picks one with even
   odds; the others never spawn. Each wave picks on its own, so a lesser
-  boss may come twice in a run (on 5 or 10, then on 15); met again, it
-  comes with the later wave's scale and a larger escort.
-- Waves 5, 10 and 15 open on a lesser boss, one per alternative; wave 10
-  holds Ras Frostwhisper in two of its three (a Scourge escort and a
-  murloc one). Wave 20 holds each end boss in two of its four
+  boss may come twice in a run (on 5, then on 15); met again, it comes
+  with the later wave's scale and a larger escort.
+- Waves 5, 10 and 15 open on a lesser boss, one per alternative. Wave 10
+  holds Ras Frostwhisper in all three (a Scourge escort and two murloc
+  ones): the draft check. His health and his blows outlast a tower that
+  holds only its starter, so a run that never drafts ends on or soon
+  after wave 10, while a drafted build kills him. Wave 20 holds each end boss in two of its four
   alternatives, so each comes in half the runs. Its bosses are the
   picked alternative's: the run is won when that boss dies, whatever
   stands.
@@ -127,6 +138,25 @@ A wave is a few pack events, not a stream: each group spawns its
 `count` in packs of `pack` bodies on neighbouring rays (`arc` rays to
 either side), in rows of `rows`, every `every` ticks from `delay`. A
 boss opens its wave alone at tick 0.
+
+Every pack spawns as one row (`rows = pack`), each body on a ray of its
+own and at least 3 rays (of 256) from its neighbours: a pack's `arc` is
+the least that gives that gap, `floor((3 x (pack - 1) + 1) / 2)`.
+
+| Pack | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 10 | 12 | 14 | 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Arc | 0 | 2 | 3 | 5 | 6 | 8 | 9 | 11 | 14 | 17 | 20 | 23 |
+
+Bodies of one pack walk their own rays, so none walks onto another's
+position on the way in. At the default window (a 251-pixel board, about
+1.25 pixels per unit) rays 3 apart stay more than a pixel apart down to
+about 11 units from the centre, so the bodies of a pack never share a
+drawn position at spawn or while walking in. Near the tower the board
+pushes every token out of the tower's disc, to about 16 units from the
+centre, where rays 3 apart still lie about 1.5 pixels apart: a pack
+reaches the tower as a ring of tokens, not a stack on one spot. Tokens
+about 20 pixels wide still overlap their neighbours there, as do bodies
+of different packs and the adds that spawn beside their caster.
 
 | Shape | Family | What it is |
 | --- | --- | --- |
@@ -168,7 +198,7 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
 | 7 | 11800 | Oracle tide (68), Wail (52), Scramble (85) |
 | 8 | 12100 | Rot (69), Shoal (61), Burst (68) |
 | 9 | 12400 | Necropolis (70), Wall (54), Oracle tide (69) |
-| 10 | 12700 | Ras Frostwhisper: Necropolis (71), Ras Frostwhisper: Volley (83), Lady Sarevess: Shoal (97) |
+| 10 | 12700 | Ras Frostwhisper: Necropolis (71), Ras Frostwhisper: Volley (83), Ras Frostwhisper: Shoal (97) |
 | 11 | 13000 | Flood (108), Graveyard (73), Burst (82) |
 | 12 | 13300 | Spear wall (92), Oracle tide (84), Rot (85) |
 | 13 | 13600 | Wall (78), Pincer (110), Wail (70) |
@@ -189,7 +219,7 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
   second, and most of the board is bodies still walking in.
 - **Health.** A wave's effective health (health x (Armor + 100) / 100 x
   the wave's scale, death spawns included, summons not) is 1000 x
-  1.09^(w - 1), times 1.6 on wave 5, 2 on wave 10 and 1.5 on wave 15 with
+  1.09^(w - 1), times 1.6 on wave 5, 3.5 on wave 10 and 1.5 on wave 15 with
   their lesser boss; wave 20 holds its end boss and 0.6 times its
   wave's share. Every alternative sits within 12% of its wave's target.
   The scale column is the shared roster's (10000 plus 300 a wave), so
@@ -200,7 +230,9 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).
 - The tests pin every row, every alternative's bodies and effective
-  health, which boss each alternative holds, the packs' timing, the
-  two-sided shapes and which pack each turned one lands opposite, and
-  the roster's content hash
-  (`tests/engine/e13_roster.lua`).
+  health, which boss each alternative holds, the packs' timing, rows,
+  arcs and the rays their bodies spawn on, the two-sided shapes and which
+  pack each turned one lands opposite, and the roster's content hash
+  (`tests/engine/e13_roster.lua`); the rules the sets on the roster read
+  and the wave a few always-Skip runs of each end on
+  (`tests/engine/e15_roster_sets.lua`).

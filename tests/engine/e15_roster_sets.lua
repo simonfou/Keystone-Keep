@@ -1,0 +1,60 @@
+-- The class sets that play the roster of Content/Roster.lua: which sets
+-- they are, the rules they read (the shared rules but the Skip heal) and
+-- the other sets' rules; then where an always-Skip run of each ends, a
+-- few seeds each.
+
+local T = ...
+local Sim, ns = T.Sim, T.ns
+local test, eq, check = T.test, T.eq, T.check
+
+local R = ns.Content.roster
+local SHARED = ns.Content.shared.rules
+local CLASSES = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
+
+-- The sets on the roster, and per set and seed index i (seed 1000 +
+-- 7919 i) the wave an always-Skip run at keystone 1 ends on.
+local ON_ROSTER = "DRUID WARRIOR"
+local SKIP_SEEDS = 3
+local SKIP_ENDS = { DRUID = "15 15 14", WARRIOR = "14 14 15" }
+
+test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()
+  local n = 0
+  for k, v in pairs(SHARED) do
+    n = n + 1
+    if k ~= "skipHealBp" then eq(R.rules[k], v, "the roster's " .. k) end
+  end
+  for k in pairs(R.rules) do
+    check(k == "skipHealBp" or SHARED[k] ~= nil, "the roster's rules hold no " .. k .. " of their own")
+  end
+  check(n >= 6, "the shared rules read")
+  eq(R.rules.skipHealBp, 0, "a Skip heals nothing")
+  local on = {}
+  for _, class in ipairs(CLASSES) do
+    local set = ns.Content.sets[class]
+    local spec = Sim.compile(Sim.contentFor(class))
+    if set.waves == R.waves then
+      on[#on + 1] = class
+      check(set.enemies == R.enemies, class .. ": the roster's enemies")
+      check(set.rules == R.rules, class .. ": the roster's rules")
+      eq(spec.skipHealBp, 0, class .. ": Skip heals nothing")
+    else
+      check(set.rules == SHARED, class .. ": the shared rules")
+      eq(spec.skipHealBp, 300, class .. ": Skip heals 3%")
+    end
+  end
+  eq(table.concat(on, " "), ON_ROSTER, "the sets on the roster")
+end)
+
+test("roster sets: an always-Skip run ends by wave 16, on the wave it ended on", function()
+  for class in ON_ROSTER:gmatch("%S+") do
+    local ends = {}
+    for i = 1, SKIP_SEEDS do
+      local seed = 1000 + 7919 * i
+      local r = T.Balance.play(Sim, class, "skip", 1, seed)
+      eq(r.status, "lost", class .. ", seed " .. seed)
+      check(r.wave >= 10 and r.wave <= 16, ("%s, seed %d: ends on wave %d"):format(class, seed, r.wave))
+      ends[i] = tostring(r.wave)
+    end
+    eq(table.concat(ends, " "), SKIP_ENDS[class], class .. ": the waves its always-Skip runs end on")
+  end
+end, nil, 2)

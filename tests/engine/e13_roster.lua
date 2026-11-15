@@ -24,7 +24,7 @@ local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
 
 -- The roster's pinned content hash (Sim.contentHash of Content.roster).
 -- Update only with a deliberate change to the roster.
-local ROSTER_HASH = 1480392177373774
+local ROSTER_HASH = 1812936354588459
 
 -- Every row, field by field: kind, hp, armor, radius, speed, damage,
 -- cooldown, range, flags, creature, castKind, castTicks, castEvery,
@@ -48,7 +48,7 @@ local ROWS = {
   "MURKEYE 61 450 30 4 140 10 30 0 1 7 1 20 80 30 0 0 0 58 51 5 0",
   "RATTLEGORE 62 300 100 5 70 20 40 0 1 6 0 0 0 0 0 0 0 0 55 6 0",
   "SAREVESS 63 1000 30 4 100 8 30 0 1 7 1 30 100 30 0 0 0 58 0 0 0",
-  "RAS 64 1100 50 5 80 16 40 0 1 6 1 40 200 48 0 0 0 58 0 0 0",
+  "RAS 64 2750 50 5 80 48 40 0 1 6 1 40 200 48 0 0 0 58 0 0 0",
   "RAMSTEIN 65 4800 70 6 56 12 40 0 2 6 3 40 240 0 0 54 8 0 0 0 0",
   "AKUMAI 66 6000 35 6 64 10 40 0 2 1 1 30 140 30 0 0 0 58 0 0 0",
 }
@@ -66,7 +66,7 @@ local WAVE_PINS = {
   "68 1782, 52 1770, 85 1682",
   "69 1840, 61 1773, 68 1882",
   "70 2103, 54 2024, 69 1934",
-  "71 4249, 83 4470, 97 4458",
+  "71 7393, 83 7614, 97 8045",
   "108 2496, 73 2491, 82 2457",
   "92 2554, 84 2554, 85 2535",
   "78 2859, 110 2992, 70 2720",
@@ -82,10 +82,16 @@ local WAVE_PINS = {
 -- The boss (or lesser boss) each alternative opens on, by wave.
 local BOSS_PINS = {
   [5] = "MURKDEEP RATTLEGORE MURKEYE",
-  [10] = "RAS RAS SAREVESS",
+  [10] = "RAS RAS RAS",
   [15] = "SAREVESS MURKDEEP RATTLEGORE",
   [20] = "RAMSTEIN RAMSTEIN AKUMAI AKUMAI",
 }
+
+-- Each pack size's arc (half the pack's width, in rays of 256): the
+-- least that puts the bodies of a one-row pack PACK_GAP rays apart.
+local ARCS = { [1] = 0, [2] = 2, [3] = 3, [4] = 5, [5] = 6, [6] = 8, [7] = 9, [8] = 11, [10] = 14, [12] = 17, [14] = 20,
+  [16] = 23 }
+local PACK_GAP = 3
 
 -- The two-sided alternatives (wave:alternative): Two shores, Flood and
 -- Pincer, whose second group turns 128 from the event before it.
@@ -322,7 +328,7 @@ test("roster: each wave's alternatives, bodies and effective health, within 12% 
     check(wave.groups == nil, "wave " .. w .. ": alternatives only")
     eq(#wave.alts, w == 20 and 4 or 3, "wave " .. w .. ": its alternatives")
     local base = 1000 * 1.09 ^ (w - 1)
-    local factor = ({ [5] = 1.6, [10] = 2.0, [15] = 1.5 })[w] or 1
+    local factor = ({ [5] = 1.6, [10] = 3.5, [15] = 1.5 })[w] or 1
     local parts = {}
     for a, set in ipairs(wave.alts) do
       local bodies, eff = measure(set.groups, wave.scale)
@@ -377,7 +383,8 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
         local where = ("wave %d alternative %d group %d"):format(w, a, i)
         check(g.pack and g.rows and g.arc, where .. ": pack, rows and arc")
         eq(Int.floorMod(g.count, g.pack), 0, where .. ": whole packs")
-        check(g.rows <= g.pack, where .. ": rows within the pack")
+        eq(g.rows, g.pack, where .. ": one row")
+        eq(g.arc, ARCS[g.pack], where .. ": the arc of a pack of " .. g.pack)
         local last = g.delay + (Int.floorDiv(g.count, g.pack) - 1) * g.every
         check(last <= 400, where .. ": last event at " .. last)
         if g.turn then
@@ -397,6 +404,74 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
     "1 1 1 1 1", "the fields the roster uses")
   eq(#spec.altBossN, 4, "wave 20's alternatives")
   for a = 1, 4 do eq(spec.altBossN[a], 1, "one end boss in alternative " .. a) end
+end)
+
+test("roster: every pack spawns as one row, its bodies on rays of their own at least 3 apart", function()
+  -- Per pack size, the first group of that size that does not turn, alone
+  -- as a one-wave run against the tower that never kills.
+  local firstOf, sizes = {}, {}
+  for _, wave in ipairs(R.waves) do
+    for _, set in ipairs(wave.alts) do
+      for _, g in ipairs(set.groups) do
+        if not firstOf[g.pack] and not g.turn then
+          firstOf[g.pack] = { g = g, scale = wave.scale }
+          sizes[#sizes + 1] = g.pack
+        end
+      end
+    end
+  end
+  table.sort(sizes)
+  local spawn0 = World.spawnEnemy
+  local out = {}
+  for _, size in ipairs(sizes) do
+    local g, scale = firstOf[size].g, firstOf[size].scale
+    sets.RO_ROW = tower(1000000000, { IDLE }, function(c)
+      c.waves = { { at = 0, scale = scale, groups = { g } } }
+    end)
+    local r = run("RO_ROW", 1)
+    local packs = {}
+    World.spawnEnemy = function(world, e, dir, dist, bp)
+      if world == r and r.spec.enemies[e].kind == g.enemy then
+        local last = packs[#packs]
+        if not last or #last == size then
+          packs[#packs + 1] = {}
+          last = packs[#packs]
+        end
+        last[#last + 1] = { dir = dir, dist = dist }
+      end
+      return spawn0(world, e, dir, dist, bp)
+    end
+    local ok, err = pcall(function()
+      while r.sched.remaining > 0 and r.tick < 2000 do
+        Sim.step(r)
+        Sim.drainEvents(r, function() end)
+      end
+    end)
+    World.spawnEnemy = spawn0
+    sets.RO_ROW = nil
+    check(ok, "pack of " .. size .. ": " .. tostring(err))
+    eq(#packs * size, g.count, "pack of " .. size .. ": every body, in whole packs")
+    local spans = {}
+    for i, p in ipairs(packs) do
+      local where = ("pack of %d, event %d"):format(size, i)
+      local offs = {}
+      for j, b in ipairs(p) do
+        eq(b.dist, p[1].dist, where .. ": body " .. j .. " in the front row")
+        offs[j] = Int.floorMod(b.dir - p[1].dir + 128, 256) - 128
+      end
+      table.sort(offs)
+      for j = 2, #offs do
+        check(offs[j] - offs[j - 1] >= PACK_GAP, ("%s: bodies %d and %d %d rays apart"):format(where, j - 1, j,
+          offs[j] - offs[j - 1]))
+      end
+      spans[offs[#offs] - offs[1]] = true
+    end
+    local span = next(spans)
+    check(next(spans, span) == nil, "pack of " .. size .. ": one width")
+    eq(span, 2 * ARCS[size], "pack of " .. size .. ": its width")
+    out[#out + 1] = size .. ":" .. span
+  end
+  eq(table.concat(out, " "), "1:0 2:4 3:6 4:10 5:12 6:16 7:18 8:22 10:28 12:34 14:40 16:46", "each size's width")
 end)
 
 -- Per two-sided alternative (<wave>:<alternative>): its turned packs,

@@ -585,7 +585,9 @@ and `waves` both from the same one:
   the murlocs, every enemy walking into contact, and 20 waves of packs
   whose alternatives the run's seed draws, with lesser bosses on waves
   5, 10 and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set
-  on it references `Content.roster.enemies` and `Content.roster.waves`.
+  on it references `Content.roster.enemies` and `Content.roster.waves`,
+  and `Content.roster.rules` for its rules: the shared rules, except that
+  a Skip heals nothing ([enemies.md](enemies.md#the-rules)).
 
 A test over every class set checks the pair: both the shared tables or
 both the roster's, never one of each, never a copy.

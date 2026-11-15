@@ -106,7 +106,7 @@ local function treant(id, kind)
 end
 
 Content.druid = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 60,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
@@ -461,9 +461,11 @@ Content.druid = {
       mods = { { stat = D.M_DURATION, tag = BASH_T, value = 2500 }, { stat = D.M_DURATION, tag = POUNCE_T, value = 5000 },
         { stat = D.M_HASTE, tag = CHARGE_T, value = 5000 } } },
 
-    -- Restoration. A treant that wilts or falls blooms.
+    -- Restoration. A treant that wilts or falls blooms. The form's
+    -- 30% more maximum health is the family's answer to the bodies that
+    -- reach the tower: its damage comes late, through the treants.
     { id = C_TREE, kind = S, family = RESTORATION, starter = 1, icon = 132145, excludes = { C_MOONKIN, C_CAT },
-      abilities = { TREE_SUMMON, BLOOM },
+      abilities = { TREE_SUMMON, BLOOM }, mods = { { stat = D.M_MAX_HP, value = 3000 } },
       triggers = { { on = D.ON_EXPIRE, tag = TREANT_T, effect = D.EFF_EXTRA, a = BLOOM, b = 1, c = 10000 } } },
     { id = 467079, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 132129, abilities = { FON } },
     -- Thorns: each melee hit on the tower or an ally answers the attacker.

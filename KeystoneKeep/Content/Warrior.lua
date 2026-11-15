@@ -89,15 +89,15 @@ local DEFENSIVE = { { stat = D.M_BLOCK, value = 1500 }, { stat = D.M_TAKEN, valu
   defenseHaste }
 
 Content.warrior = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 72,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Plate: more health and Armor than the mail towers (1000 and 40),
     -- sized to stand in the swarm at the ring, where every body that
-    -- reaches the tower costs at least 1 health a hit; 5% dodge, as every
-    -- character has.
-    hp = 2100, armor = 70,
+    -- reaches the tower costs at least 1 health a hit and a Skip heals
+    -- nothing; 5% dodge, as every character has.
+    hp = 2450, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the swing.
@@ -146,11 +146,14 @@ Content.warrior = {
     { id = REND, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BATTLE_T,
       power = 0, status = REND_DOT, lane = 1, ctr = RAGE, cost = 10,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = REND_DOT } } },
-    -- Mortal Strike takes an elite or a boss in reach first.
-    { id = MORTAL, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE, power = 25000,
+    -- Mortal Strike takes an elite or a boss in reach first. It and
+    -- Overpower are the drafted Arms damage: the starter's sweep is shared
+    -- with a run that never drafts, so the family's lead over such a run
+    -- rests on these two.
+    { id = MORTAL, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE, power = 50000,
       status = MS_WOUND, lane = 1, ctr = RAGE, cost = 20, sel = { ELITE_FIRST, NEAREST } },
     { id = OVERPOWER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
-      tags = MELEE + BATTLE_T + BATTLE_COST, power = 15000, critBp = 2500, ctr = RAGE, cost = 5, sel = { NEAREST } },
+      tags = MELEE + BATTLE_T + BATTLE_COST, power = 35000, critBp = 2500, ctr = RAGE, cost = 5, sel = { NEAREST } },
     -- 250% and 3% more per Rage point above 15; it spends all Rage. First
     -- in the lane.
     { id = EXECUTE, act = D.ACT_STRIKE, cd = 20, range = 16, school = D.PHYSICAL, tags = MELEE + BATTLE_COST,
@@ -372,7 +375,9 @@ Content.warrior = {
     -- The starter brings Berserker Stance.
     { id = C_WHIRLWIND, kind = S, family = FURY, starter = 1, icon = 132369, excludes = { C_REND, C_REVENGE },
       abilities = { WHIRLWIND }, mods = BERSERKER },
-    { id = 23894, kind = S, family = FURY, rarity = UNCOMMON, icon = 136012, abilities = { BLOODTHIRST } },
+    -- Bloodthirst heals the tower 0.2% of its health as it strikes.
+    { id = 23894, kind = S, family = FURY, rarity = UNCOMMON, icon = 136012, abilities = { BLOODTHIRST },
+      triggers = { { on = D.ON_CAST, ability = BLOODTHIRST, effect = D.EFF_HEAL, a = 20 } } },
     { id = 12328, kind = S, family = FURY, rarity = UNCOMMON, icon = 136146, maxRank = 1, abilities = { DEATH_WISH },
       triggers = { { on = D.ON_WAVE, effect = D.EFF_RESET, a = DEATH_WISH } } },
     { id = 57755, kind = S, family = FURY, icon = 132453, abilities = { HEROIC_THROW } },

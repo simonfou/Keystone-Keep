@@ -538,7 +538,7 @@ return {
       local ULT_BERSERK = 9006
       local pick = T.Balance.makePicker("family2", { "balance", "feral", "restoration" })
       local shown, byId = {}, {}
-      for _, i in ipairs({ 3, 4, 5 }) do
+      for _, i in ipairs({ 4, 5, 6 }) do
         local seed = 1000 + 7919 * i
         local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID", nodes = bits({ 6 }), ult = 6 })
         local state = { r = 1 + seed % 2147483646 }
@@ -2092,8 +2092,9 @@ return {
           .. " s, " .. (ab(I.BASH).sel[1].param == D.MARK_CASTING and "stops a cast" or ""),
         CARD_8983_NOTE = "+" .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks)
           .. " s Pounce stun, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
-        CARD_439745_NOTE = (ab(I.TREANT_HOLD).tauntTicks > 0 and "Treants hold their foes" or "")
-          .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and ", not bosses" or ""),
+        CARD_439745_NOTE = "+" .. pct(mod(C_TREE)) .. "% health; "
+          .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants hold " or "")
+          .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and "non-bosses" or ""),
         CARD_439745 = n(ab(I.TREE_SUMMON).count) .. " treant per " .. sec(ab(I.TREE_SUMMON).cd) .. " s, max "
           .. n(ab(I.TREE_SUMMON).petCap) .. "; " .. pct(ab(I.BLOOM).power) .. "% bloom",
         CARD_467079 = n(ab(I.FON).count) .. " treants every " .. sec(ab(I.FON).cd) .. " s",

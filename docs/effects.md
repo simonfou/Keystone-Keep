@@ -1675,8 +1675,8 @@ a banish is accepted as input, each only then.
   offer among the Rare and Epic candidates while any is eligible; a Rank
   card counts as Common. Its other offers, and every other draft, draw as
   above.
-- Skip restores `skipHealBp` (3%) of the tower's health, never past its
-  maximum.
+- Skip restores `skipHealBp` of the tower's health (3% by default, none
+  on `Content.roster`'s rules), never past its maximum.
 
 ### Refresh and Banish
 

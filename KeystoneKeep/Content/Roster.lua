@@ -16,6 +16,7 @@ local addonName, ns = ...
 local Content = ns.Content or {}
 ns.Content = Content
 local D = ns.Sim.Defs
+local floorDiv = ns.Sim.Int.floorDiv
 
 -- Enemy kinds 50-66.
 local FORAGER, COASTRUNNER, HUNTER, ORACLE, RAT = 50, 51, 52, 53, 54
@@ -26,7 +27,19 @@ local BEAST, UNDEAD, HUMANOID = D.CREATURE_BEAST, D.CREATURE_UNDEAD, D.CREATURE_
 local BOLT, HEAL, SUMMON = D.CAST_BOLT, D.CAST_HEAL, D.CAST_SUMMON
 local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 
+-- The rules of the class sets that play this roster: the shared rules,
+-- field by field, except that a Skip heals nothing. Every body that
+-- reaches the tower costs health whatever the build, so a free heal on
+-- each Skip would carry a tower that never drafts to the last waves.
+local shared = Content.shared.rules
+local rules = {
+  spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
+  pointsPerLevel = shared.pointsPerLevel, lowHpBp = shared.lowHpBp, blockBp = shared.blockBp,
+  skipHealBp = 0,
+}
+
 local roster = {
+  rules = rules,
   kinds = {
     FORAGER = FORAGER, COASTRUNNER = COASTRUNNER, HUNTER = HUNTER, ORACLE = ORACLE, RAT = RAT,
     SKELETON = SKELETON, ZOMBIE = ZOMBIE, HORROR = HORROR, BANSHEE = BANSHEE, SUMMONER = SUMMONER,
@@ -68,7 +81,9 @@ local roster = {
     -- 58 and dies into five runners; Rattlegore carries Armor 100 and
     -- dies into six skeletons; Lady Sarevess casts lightning from 58; Ras
     -- Frostwhisper's slow, heavy frostbolt starts at 58, within reach of
-    -- a range-60 interrupt.
+    -- a range-60 interrupt. Ras leads all of wave 10: his health and his
+    -- blows outlast a tower that holds only its starter, so a run that
+    -- never drafts ends near him.
     { kind = MURKDEEP, hp = 520, armor = 30, radius = 4, speed = 120, damage = 12, cooldown = 30, range = 0,
       flags = ELITE, creature = HUMANOID, castKind = SUMMON, castTicks = 30, castEvery = 200, castEnemy = FORAGER,
       castCount = 6 },
@@ -80,7 +95,7 @@ local roster = {
     { kind = SAREVESS, hp = 1000, armor = 30, radius = 4, speed = 100, damage = 8, cooldown = 30, range = 0,
       flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 30, castEvery = 100, castPower = 30,
       castFrom = 58 },
-    { kind = RAS, hp = 1100, armor = 50, radius = 5, speed = 80, damage = 16, cooldown = 40, range = 0,
+    { kind = RAS, hp = 2750, armor = 50, radius = 5, speed = 80, damage = 48, cooldown = 40, range = 0,
       flags = ELITE, creature = UNDEAD, castKind = BOLT, castTicks = 40, castEvery = 200, castPower = 48,
       castFrom = 58 },
     -- End bosses: Ramstein calls eight rats at his spawn and every 14 s;
@@ -95,12 +110,20 @@ local roster = {
   waves = {},
 }
 
--- A wave group: enemy kind, count, bodies per pack, the pack's arc (half
--- its width, in rays of 256), bodies per row, ticks between its pack
--- events and its first event's delay; turn, if given, centres each event
--- that many rays from the wave's previous one (128: the opposite side).
-local function g(enemy, count, pack, arc, rows, every, delay, turn)
-  return { enemy = enemy, count = count, pack = pack, arc = arc, rows = rows, every = every, delay = delay,
+-- A wave group: enemy kind, count, bodies per pack, ticks between its
+-- pack events and its first event's delay; turn, if given, centres each
+-- event that many rays from the wave's previous one (128: the opposite
+-- side). A pack spawns as one row, each body on a ray of its own, at
+-- least PACK_GAP rays from its neighbours: the pack's arc (half its
+-- width, in rays of 256) is the least that spread gives that gap. Bodies
+-- on rays of their own never walk onto one another's position, and at
+-- the default window bodies 3 rays apart stay more than a pixel apart
+-- down to the contact ring.
+local PACK_GAP = 3
+local function g(enemy, count, pack, every, delay, turn)
+  local arc = 0
+  if pack > 1 then arc = floorDiv(PACK_GAP * (pack - 1) + 1, 2) end
+  return { enemy = enemy, count = count, pack = pack, arc = arc, rows = pack, every = every, delay = delay,
     turn = turn }
 end
 
@@ -109,139 +132,139 @@ end
 -- comes by tick 400 of its wave. A wave's alternatives hold about the
 -- same effective health (health x (Armor + 100) / 100 x scale, death
 -- spawns included, summons not), which grows 9% a wave from 1000; waves
--- 5, 10 and 15 hold 1.6, 2 and 1.5 times that with their lesser boss,
+-- 5, 10 and 15 hold 1.6, 3.5 and 1.5 times that with their lesser boss,
 -- wave 20 its end boss and 0.6 times it. Two-sided shapes (Two shores,
 -- Flood, Pincer) turn their second group to the opposite side.
 local WAVE_TICKS = 600
 local WAVES = {
   -- 1: Tide, Plague, Two shores
   { 10000,
-    { g(FORAGER, 48, 8, 4, 4, 60, 40), g(COASTRUNNER, 4, 4, 2, 4, 1, 0) },
-    { g(RAT, 56, 8, 4, 4, 51, 40), g(SKELETON, 6, 6, 4, 3, 1, 20) },
-    { g(FORAGER, 40, 8, 4, 4, 72, 40), g(RAT, 16, 8, 4, 4, 180, 40, 128) } },
+    { g(FORAGER, 48, 8, 60, 40), g(COASTRUNNER, 4, 4, 1, 0) },
+    { g(RAT, 56, 8, 51, 40), g(SKELETON, 6, 6, 1, 20) },
+    { g(FORAGER, 40, 8, 72, 40), g(RAT, 16, 8, 180, 40, 128) } },
   -- 2: Rush, Ossuary, Scramble
   { 10300,
-    { g(FORAGER, 32, 8, 4, 4, 90, 40), g(COASTRUNNER, 16, 4, 2, 4, 100, 0) },
-    { g(RAT, 32, 8, 4, 4, 90, 40), g(SKELETON, 18, 6, 4, 3, 126, 20) },
-    { g(RAT, 48, 8, 4, 4, 60, 40), g(COASTRUNNER, 12, 4, 2, 4, 133, 0) } },
+    { g(FORAGER, 32, 8, 90, 40), g(COASTRUNNER, 16, 4, 100, 0) },
+    { g(RAT, 32, 8, 90, 40), g(SKELETON, 18, 6, 126, 20) },
+    { g(RAT, 48, 8, 60, 40), g(COASTRUNNER, 12, 4, 133, 0) } },
   -- 3: Volley, Spear wall, Flood
   { 10600,
-    { g(FORAGER, 40, 8, 4, 4, 72, 40), g(HUNTER, 6, 3, 2, 3, 160, 80), g(COASTRUNNER, 4, 4, 2, 4, 1, 0) },
-    { g(RAT, 40, 8, 4, 4, 72, 40), g(SKELETON, 12, 6, 4, 3, 190, 20), g(HUNTER, 6, 3, 2, 3, 160, 80) },
-    { g(FORAGER, 32, 8, 4, 4, 90, 40), g(RAT, 32, 8, 4, 4, 90, 40, 128) } },
+    { g(FORAGER, 40, 8, 72, 40), g(HUNTER, 6, 3, 160, 80), g(COASTRUNNER, 4, 4, 1, 0) },
+    { g(RAT, 40, 8, 72, 40), g(SKELETON, 12, 6, 190, 20), g(HUNTER, 6, 3, 160, 80) },
+    { g(FORAGER, 32, 8, 90, 40), g(RAT, 32, 8, 90, 40, 128) } },
   -- 4: Wall, Rot, Shoal
   { 10900,
-    { g(RAT, 40, 8, 4, 4, 72, 40), g(HORROR, 2, 1, 1, 1, 200, 0) },
-    { g(RAT, 48, 8, 4, 4, 60, 40), g(HORROR, 1, 1, 1, 1, 1, 0), g(COASTRUNNER, 4, 4, 2, 4, 1, 0) },
-    { g(FORAGER, 40, 8, 4, 4, 72, 40), g(HUNTER, 6, 3, 2, 3, 160, 80), g(COASTRUNNER, 8, 4, 2, 4, 200, 0) } },
+    { g(RAT, 40, 8, 72, 40), g(HORROR, 2, 1, 200, 0) },
+    { g(RAT, 48, 8, 60, 40), g(HORROR, 1, 1, 1, 0), g(COASTRUNNER, 4, 4, 1, 0) },
+    { g(FORAGER, 40, 8, 72, 40), g(HUNTER, 6, 3, 160, 80), g(COASTRUNNER, 8, 4, 200, 0) } },
   -- 5: Murkdeep: Tide, Rattlegore: Ossuary, Old Murk-Eye: Rush
   { 11200,
-    { g(MURKDEEP, 1, 1, 0, 1, 1, 0), g(FORAGER, 60, 10, 6, 5, 60, 40), g(COASTRUNNER, 8, 4, 2, 4, 200, 0) },
-    { g(RATTLEGORE, 1, 1, 0, 1, 1, 0), g(RAT, 30, 10, 6, 5, 120, 40), g(SKELETON, 24, 6, 4, 3, 95, 20) },
-    { g(MURKEYE, 1, 1, 0, 1, 1, 0), g(FORAGER, 40, 10, 6, 5, 90, 40), g(COASTRUNNER, 20, 4, 2, 4, 80, 0) } },
+    { g(MURKDEEP, 1, 1, 1, 0), g(FORAGER, 60, 10, 60, 40), g(COASTRUNNER, 8, 4, 200, 0) },
+    { g(RATTLEGORE, 1, 1, 1, 0), g(RAT, 30, 10, 120, 40), g(SKELETON, 24, 6, 95, 20) },
+    { g(MURKEYE, 1, 1, 1, 0), g(FORAGER, 40, 10, 90, 40), g(COASTRUNNER, 20, 4, 80, 0) } },
   -- 6: Wail, Volley, Graveyard
   { 11500,
-    { g(FORAGER, 20, 10, 6, 5, 180, 40), g(BANSHEE, 6, 2, 1, 2, 93, 120), g(SKELETON, 16, 8, 4, 4, 190, 20) },
-    { g(FORAGER, 50, 10, 6, 5, 72, 40), g(HUNTER, 9, 3, 2, 3, 106, 80), g(COASTRUNNER, 5, 5, 4, 5, 1, 0) },
-    { g(RAT, 30, 10, 6, 5, 120, 40), g(BANSHEE, 4, 2, 1, 2, 140, 120), g(HORROR, 1, 1, 1, 1, 1, 0),
-      g(SKELETON, 8, 8, 4, 4, 1, 20) } },
+    { g(FORAGER, 20, 10, 180, 40), g(BANSHEE, 6, 2, 93, 120), g(SKELETON, 16, 8, 190, 20) },
+    { g(FORAGER, 50, 10, 72, 40), g(HUNTER, 9, 3, 106, 80), g(COASTRUNNER, 5, 5, 1, 0) },
+    { g(RAT, 30, 10, 120, 40), g(BANSHEE, 4, 2, 140, 120), g(HORROR, 1, 1, 1, 0),
+      g(SKELETON, 8, 8, 1, 20) } },
   -- 7: Oracle tide, Wail, Scramble
   { 11800,
-    { g(FORAGER, 60, 10, 6, 5, 60, 40), g(ORACLE, 2, 1, 1, 1, 130, 140), g(HUNTER, 6, 3, 2, 3, 160, 80) },
-    { g(FORAGER, 30, 10, 6, 5, 120, 40), g(BANSHEE, 6, 2, 1, 2, 93, 120), g(SKELETON, 16, 8, 4, 4, 190, 20) },
-    { g(RAT, 70, 10, 6, 5, 51, 40), g(COASTRUNNER, 15, 5, 4, 5, 133, 0) } },
+    { g(FORAGER, 60, 10, 60, 40), g(ORACLE, 2, 1, 130, 140), g(HUNTER, 6, 3, 160, 80) },
+    { g(FORAGER, 30, 10, 120, 40), g(BANSHEE, 6, 2, 93, 120), g(SKELETON, 16, 8, 190, 20) },
+    { g(RAT, 70, 10, 51, 40), g(COASTRUNNER, 15, 5, 133, 0) } },
   -- 8: Rot, Shoal, Burst
   { 12100,
-    { g(RAT, 60, 10, 6, 5, 60, 40), g(HORROR, 1, 1, 1, 1, 1, 0), g(ZOMBIE, 3, 1, 1, 1, 100, 100),
-      g(COASTRUNNER, 5, 5, 4, 5, 1, 0) },
-    { g(FORAGER, 40, 10, 6, 5, 90, 40), g(HUNTER, 9, 3, 2, 3, 106, 80), g(COASTRUNNER, 10, 5, 4, 5, 200, 0),
-      g(ORACLE, 2, 1, 1, 1, 130, 140) },
-    { g(FORAGER, 50, 10, 6, 5, 72, 40), g(ZOMBIE, 3, 1, 1, 1, 100, 100), g(COASTRUNNER, 15, 5, 4, 5, 133, 0) } },
+    { g(RAT, 60, 10, 60, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 3, 1, 100, 100),
+      g(COASTRUNNER, 5, 5, 1, 0) },
+    { g(FORAGER, 40, 10, 90, 40), g(HUNTER, 9, 3, 106, 80), g(COASTRUNNER, 10, 5, 200, 0),
+      g(ORACLE, 2, 1, 130, 140) },
+    { g(FORAGER, 50, 10, 72, 40), g(ZOMBIE, 3, 1, 100, 100), g(COASTRUNNER, 15, 5, 133, 0) } },
   -- 9: Necropolis, Wall, Oracle tide
   { 12400,
-    { g(RAT, 48, 12, 6, 6, 90, 40), g(SUMMONER, 2, 1, 1, 1, 130, 140), g(BANSHEE, 4, 2, 1, 2, 140, 120),
-      g(SKELETON, 16, 8, 4, 4, 190, 20) },
-    { g(RAT, 48, 12, 6, 6, 90, 40), g(HORROR, 2, 1, 1, 1, 200, 0), g(BANSHEE, 4, 2, 1, 2, 140, 120) },
-    { g(FORAGER, 60, 12, 6, 6, 72, 40), g(ORACLE, 3, 1, 1, 1, 86, 140), g(HUNTER, 6, 3, 2, 3, 160, 80) } },
-  -- 10: Ras Frostwhisper: Necropolis, Ras Frostwhisper: Volley, Lady Sarevess: Shoal
+    { g(RAT, 48, 12, 90, 40), g(SUMMONER, 2, 1, 130, 140), g(BANSHEE, 4, 2, 140, 120),
+      g(SKELETON, 16, 8, 190, 20) },
+    { g(RAT, 48, 12, 90, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 4, 2, 140, 120) },
+    { g(FORAGER, 60, 12, 72, 40), g(ORACLE, 3, 1, 86, 140), g(HUNTER, 6, 3, 160, 80) } },
+  -- 10: Ras Frostwhisper: Necropolis, Ras Frostwhisper: Volley, Ras Frostwhisper: Shoal
   { 12700,
-    { g(RAS, 1, 1, 0, 1, 1, 0), g(RAT, 48, 12, 6, 6, 90, 40), g(SUMMONER, 2, 1, 1, 1, 130, 140),
-      g(BANSHEE, 4, 2, 1, 2, 140, 120), g(SKELETON, 16, 8, 4, 4, 190, 20) },
-    { g(RAS, 1, 1, 0, 1, 1, 0), g(FORAGER, 60, 12, 6, 6, 72, 40), g(HUNTER, 12, 4, 2, 4, 106, 80),
-      g(COASTRUNNER, 10, 5, 4, 5, 200, 0) },
-    { g(SAREVESS, 1, 1, 0, 1, 1, 0), g(FORAGER, 72, 12, 6, 6, 60, 40), g(HUNTER, 12, 4, 2, 4, 106, 80),
-      g(COASTRUNNER, 10, 5, 4, 5, 200, 0), g(ORACLE, 2, 1, 1, 1, 130, 140) } },
+    { g(RAS, 1, 1, 1, 0), g(RAT, 48, 12, 90, 40), g(SUMMONER, 2, 1, 130, 140),
+      g(BANSHEE, 4, 2, 140, 120), g(SKELETON, 16, 8, 190, 20) },
+    { g(RAS, 1, 1, 1, 0), g(FORAGER, 60, 12, 72, 40), g(HUNTER, 12, 4, 106, 80),
+      g(COASTRUNNER, 10, 5, 200, 0) },
+    { g(RAS, 1, 1, 1, 0), g(FORAGER, 72, 12, 60, 40), g(HUNTER, 12, 4, 106, 80),
+      g(COASTRUNNER, 10, 5, 200, 0), g(ORACLE, 2, 1, 130, 140) } },
   -- 11: Flood, Graveyard, Burst
   { 13000,
-    { g(FORAGER, 60, 12, 6, 6, 72, 40), g(RAT, 48, 12, 6, 6, 90, 40, 128) },
-    { g(RAT, 48, 12, 6, 6, 90, 40), g(BANSHEE, 4, 2, 1, 2, 140, 120), g(HORROR, 1, 1, 1, 1, 1, 0),
-      g(SKELETON, 20, 10, 6, 5, 190, 20) },
-    { g(FORAGER, 60, 12, 6, 6, 72, 40), g(ZOMBIE, 4, 1, 1, 1, 75, 100), g(COASTRUNNER, 18, 6, 4, 3, 133, 0) } },
+    { g(FORAGER, 60, 12, 72, 40), g(RAT, 48, 12, 90, 40, 128) },
+    { g(RAT, 48, 12, 90, 40), g(BANSHEE, 4, 2, 140, 120), g(HORROR, 1, 1, 1, 0),
+      g(SKELETON, 20, 10, 190, 20) },
+    { g(FORAGER, 60, 12, 72, 40), g(ZOMBIE, 4, 1, 75, 100), g(COASTRUNNER, 18, 6, 133, 0) } },
   -- 12: Spear wall, Oracle tide, Rot
   { 13300,
-    { g(RAT, 60, 12, 6, 6, 72, 40), g(SKELETON, 20, 10, 6, 5, 190, 20), g(HUNTER, 12, 4, 2, 4, 106, 80) },
-    { g(FORAGER, 72, 12, 6, 6, 60, 40), g(ORACLE, 4, 2, 1, 2, 130, 140), g(HUNTER, 8, 4, 2, 4, 160, 80) },
-    { g(RAT, 72, 12, 6, 6, 60, 40), g(HORROR, 1, 1, 1, 1, 1, 0), g(ZOMBIE, 6, 2, 1, 2, 100, 100),
-      g(COASTRUNNER, 6, 6, 4, 3, 1, 0) } },
+    { g(RAT, 60, 12, 72, 40), g(SKELETON, 20, 10, 190, 20), g(HUNTER, 12, 4, 106, 80) },
+    { g(FORAGER, 72, 12, 60, 40), g(ORACLE, 4, 2, 130, 140), g(HUNTER, 8, 4, 160, 80) },
+    { g(RAT, 72, 12, 60, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 6, 2, 100, 100),
+      g(COASTRUNNER, 6, 6, 1, 0) } },
   -- 13: Wall, Pincer, Wail
   { 13600,
-    { g(RAT, 70, 14, 6, 7, 72, 40), g(HORROR, 2, 1, 1, 1, 200, 0), g(BANSHEE, 6, 2, 1, 2, 93, 120) },
-    { g(FORAGER, 42, 14, 6, 7, 120, 40), g(RAT, 56, 14, 6, 7, 90, 40, 128), g(ZOMBIE, 4, 2, 1, 2, 150, 100),
-      g(HUNTER, 8, 4, 2, 4, 160, 80) },
-    { g(FORAGER, 42, 14, 6, 7, 120, 40), g(BANSHEE, 8, 2, 1, 2, 70, 120), g(SKELETON, 20, 10, 6, 5, 190, 20) } },
+    { g(RAT, 70, 14, 72, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 6, 2, 93, 120) },
+    { g(FORAGER, 42, 14, 120, 40), g(RAT, 56, 14, 90, 40, 128), g(ZOMBIE, 4, 2, 150, 100),
+      g(HUNTER, 8, 4, 160, 80) },
+    { g(FORAGER, 42, 14, 120, 40), g(BANSHEE, 8, 2, 70, 120), g(SKELETON, 20, 10, 190, 20) } },
   -- 14: Necropolis, Shoal, Burst
   { 13900,
-    { g(RAT, 56, 14, 6, 7, 90, 40), g(SUMMONER, 4, 2, 1, 2, 130, 140), g(BANSHEE, 4, 2, 1, 2, 140, 120),
-      g(SKELETON, 20, 10, 6, 5, 190, 20) },
-    { g(FORAGER, 56, 14, 6, 7, 90, 40), g(HUNTER, 12, 4, 2, 4, 106, 80), g(COASTRUNNER, 18, 6, 4, 3, 133, 0),
-      g(ORACLE, 4, 2, 1, 2, 130, 140) },
-    { g(FORAGER, 70, 14, 6, 7, 72, 40), g(ZOMBIE, 6, 2, 1, 2, 100, 100), g(COASTRUNNER, 18, 6, 4, 3, 133, 0) } },
+    { g(RAT, 56, 14, 90, 40), g(SUMMONER, 4, 2, 130, 140), g(BANSHEE, 4, 2, 140, 120),
+      g(SKELETON, 20, 10, 190, 20) },
+    { g(FORAGER, 56, 14, 90, 40), g(HUNTER, 12, 4, 106, 80), g(COASTRUNNER, 18, 6, 133, 0),
+      g(ORACLE, 4, 2, 130, 140) },
+    { g(FORAGER, 70, 14, 72, 40), g(ZOMBIE, 6, 2, 100, 100), g(COASTRUNNER, 18, 6, 133, 0) } },
   -- 15: Lady Sarevess: Rot, Murkdeep: Graveyard, Rattlegore: Oracle tide
   { 14200,
-    { g(SAREVESS, 1, 1, 0, 1, 1, 0), g(RAT, 98, 14, 6, 7, 51, 40), g(HORROR, 1, 1, 1, 1, 1, 0),
-      g(ZOMBIE, 6, 2, 1, 2, 100, 100), g(COASTRUNNER, 6, 6, 4, 3, 1, 0) },
-    { g(MURKDEEP, 1, 1, 0, 1, 1, 0), g(RAT, 98, 14, 6, 7, 51, 40), g(BANSHEE, 6, 2, 1, 2, 93, 120),
-      g(HORROR, 1, 1, 1, 1, 1, 0), g(SKELETON, 20, 10, 6, 5, 190, 20) },
-    { g(RATTLEGORE, 1, 1, 0, 1, 1, 0), g(FORAGER, 112, 14, 6, 7, 45, 40), g(ORACLE, 4, 2, 1, 2, 130, 140),
-      g(HUNTER, 12, 4, 2, 4, 106, 80) } },
+    { g(SAREVESS, 1, 1, 1, 0), g(RAT, 98, 14, 51, 40), g(HORROR, 1, 1, 1, 0),
+      g(ZOMBIE, 6, 2, 100, 100), g(COASTRUNNER, 6, 6, 1, 0) },
+    { g(MURKDEEP, 1, 1, 1, 0), g(RAT, 98, 14, 51, 40), g(BANSHEE, 6, 2, 93, 120),
+      g(HORROR, 1, 1, 1, 0), g(SKELETON, 20, 10, 190, 20) },
+    { g(RATTLEGORE, 1, 1, 1, 0), g(FORAGER, 112, 14, 45, 40), g(ORACLE, 4, 2, 130, 140),
+      g(HUNTER, 12, 4, 106, 80) } },
   -- 16: Pincer, Wall, Volley
   { 14500,
-    { g(FORAGER, 56, 14, 6, 7, 90, 40), g(RAT, 56, 14, 6, 7, 90, 40, 128), g(ZOMBIE, 4, 2, 1, 2, 150, 100),
-      g(HUNTER, 8, 4, 2, 4, 160, 80) },
-    { g(RAT, 98, 14, 6, 7, 51, 40), g(HORROR, 2, 1, 1, 1, 200, 0), g(BANSHEE, 6, 2, 1, 2, 93, 120) },
-    { g(FORAGER, 70, 14, 6, 7, 72, 40), g(HUNTER, 20, 4, 2, 4, 64, 80), g(COASTRUNNER, 14, 7, 4, 4, 200, 0) } },
+    { g(FORAGER, 56, 14, 90, 40), g(RAT, 56, 14, 90, 40, 128), g(ZOMBIE, 4, 2, 150, 100),
+      g(HUNTER, 8, 4, 160, 80) },
+    { g(RAT, 98, 14, 51, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 6, 2, 93, 120) },
+    { g(FORAGER, 70, 14, 72, 40), g(HUNTER, 20, 4, 64, 80), g(COASTRUNNER, 14, 7, 200, 0) } },
   -- 17: Graveyard, Oracle tide, Flood
   { 14800,
-    { g(RAT, 80, 16, 6, 8, 72, 40), g(BANSHEE, 6, 2, 1, 2, 93, 120), g(HORROR, 1, 1, 1, 1, 1, 0),
-      g(SKELETON, 24, 12, 6, 6, 190, 20) },
-    { g(FORAGER, 96, 16, 6, 8, 60, 40), g(ORACLE, 6, 2, 1, 2, 86, 140), g(HUNTER, 12, 4, 2, 4, 106, 80) },
-    { g(FORAGER, 80, 16, 6, 8, 72, 40), g(RAT, 80, 16, 6, 8, 72, 40, 128) } },
+    { g(RAT, 80, 16, 72, 40), g(BANSHEE, 6, 2, 93, 120), g(HORROR, 1, 1, 1, 0),
+      g(SKELETON, 24, 12, 190, 20) },
+    { g(FORAGER, 96, 16, 60, 40), g(ORACLE, 6, 2, 86, 140), g(HUNTER, 12, 4, 106, 80) },
+    { g(FORAGER, 80, 16, 72, 40), g(RAT, 80, 16, 72, 40, 128) } },
   -- 18: Necropolis, Burst, Shoal
   { 15100,
-    { g(RAT, 80, 16, 6, 8, 72, 40), g(SUMMONER, 4, 2, 1, 2, 130, 140), g(BANSHEE, 6, 2, 1, 2, 93, 120),
-      g(SKELETON, 24, 12, 6, 6, 190, 20) },
-    { g(FORAGER, 80, 16, 6, 8, 72, 40), g(ZOMBIE, 8, 2, 1, 2, 75, 100), g(COASTRUNNER, 28, 7, 4, 4, 100, 0) },
-    { g(FORAGER, 80, 16, 6, 8, 72, 40), g(HUNTER, 16, 4, 2, 4, 80, 80), g(COASTRUNNER, 21, 7, 4, 4, 133, 0),
-      g(ORACLE, 4, 2, 1, 2, 130, 140) } },
+    { g(RAT, 80, 16, 72, 40), g(SUMMONER, 4, 2, 130, 140), g(BANSHEE, 6, 2, 93, 120),
+      g(SKELETON, 24, 12, 190, 20) },
+    { g(FORAGER, 80, 16, 72, 40), g(ZOMBIE, 8, 2, 75, 100), g(COASTRUNNER, 28, 7, 100, 0) },
+    { g(FORAGER, 80, 16, 72, 40), g(HUNTER, 16, 4, 80, 80), g(COASTRUNNER, 21, 7, 133, 0),
+      g(ORACLE, 4, 2, 130, 140) } },
   -- 19: Pincer, Rot, Wail
   { 15400,
-    { g(FORAGER, 48, 16, 6, 8, 120, 40), g(RAT, 80, 16, 6, 8, 72, 40, 128), g(ZOMBIE, 6, 2, 1, 2, 100, 100),
-      g(HUNTER, 12, 4, 2, 4, 106, 80) },
-    { g(RAT, 128, 16, 6, 8, 45, 40), g(HORROR, 1, 1, 1, 1, 1, 0), g(ZOMBIE, 8, 2, 1, 2, 75, 100),
-      g(COASTRUNNER, 14, 7, 4, 4, 200, 0) },
-    { g(FORAGER, 64, 16, 6, 8, 90, 40), g(BANSHEE, 12, 2, 1, 2, 46, 120), g(SKELETON, 36, 12, 6, 6, 126, 20) } },
+    { g(FORAGER, 48, 16, 120, 40), g(RAT, 80, 16, 72, 40, 128), g(ZOMBIE, 6, 2, 100, 100),
+      g(HUNTER, 12, 4, 106, 80) },
+    { g(RAT, 128, 16, 45, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 8, 2, 75, 100),
+      g(COASTRUNNER, 14, 7, 200, 0) },
+    { g(FORAGER, 64, 16, 90, 40), g(BANSHEE, 12, 2, 46, 120), g(SKELETON, 36, 12, 126, 20) } },
   -- 20: Ramstein: Necropolis, Ramstein: Shoal, Aku'mai: Oracle tide,
   -- Aku'mai: Graveyard; four alternatives, so each end boss comes in
   -- half the runs.
   { 15700,
-    { g(RAMSTEIN, 1, 1, 0, 1, 1, 0), g(RAT, 80, 16, 6, 8, 72, 40), g(SUMMONER, 2, 2, 1, 2, 1, 140),
-      g(BANSHEE, 4, 2, 1, 2, 140, 120), g(SKELETON, 12, 12, 6, 6, 1, 20) },
-    { g(RAMSTEIN, 1, 1, 0, 1, 1, 0), g(FORAGER, 48, 16, 6, 8, 120, 40), g(HUNTER, 12, 4, 2, 4, 106, 80),
-      g(COASTRUNNER, 14, 7, 4, 4, 200, 0), g(ORACLE, 2, 2, 1, 2, 1, 140) },
-    { g(AKUMAI, 1, 1, 0, 1, 1, 0), g(FORAGER, 80, 16, 6, 8, 72, 40), g(ORACLE, 4, 2, 1, 2, 130, 140),
-      g(HUNTER, 8, 4, 2, 4, 160, 80) },
-    { g(AKUMAI, 1, 1, 0, 1, 1, 0), g(RAT, 64, 16, 6, 8, 90, 40), g(BANSHEE, 4, 2, 1, 2, 140, 120),
-      g(HORROR, 1, 1, 1, 1, 1, 0), g(SKELETON, 12, 12, 6, 6, 1, 20) } },
+    { g(RAMSTEIN, 1, 1, 1, 0), g(RAT, 80, 16, 72, 40), g(SUMMONER, 2, 2, 1, 140),
+      g(BANSHEE, 4, 2, 140, 120), g(SKELETON, 12, 12, 1, 20) },
+    { g(RAMSTEIN, 1, 1, 1, 0), g(FORAGER, 48, 16, 120, 40), g(HUNTER, 12, 4, 106, 80),
+      g(COASTRUNNER, 14, 7, 200, 0), g(ORACLE, 2, 2, 1, 140) },
+    { g(AKUMAI, 1, 1, 1, 0), g(FORAGER, 80, 16, 72, 40), g(ORACLE, 4, 2, 130, 140),
+      g(HUNTER, 8, 4, 160, 80) },
+    { g(AKUMAI, 1, 1, 1, 0), g(RAT, 64, 16, 90, 40), g(BANSHEE, 4, 2, 140, 120),
+      g(HORROR, 1, 1, 1, 0), g(SKELETON, 12, 12, 1, 20) } },
 }
 local w = 1
 while WAVES[w] do

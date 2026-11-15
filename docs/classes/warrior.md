@@ -4,13 +4,13 @@ The Warrior's class content (`Content/Warrior.lua`, strings in
 `Locales/enUS_Warrior.lua`, tests in `tests/classes/warrior.lua`): a
 plate tower that fights at its wall, spends Rage on one ability a second,
 and stands in the swarm that walks into it. It runs on `Content.roster`
-(the Scourge and the murlocs, [enemies.md](../enemies.md)): every enemy
-walks into contact, and its ranged damage is the casts it makes on its
-way in.
+(the Scourge and the murlocs, [enemies.md](../enemies.md)) with its
+rules, under which a Skip heals nothing: every enemy walks into contact,
+and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
-- Unit 72: one rank-1 Heroic Strike. Tower 2100 health, Armor 70, 5%
+- Unit 72: one rank-1 Heroic Strike. Tower 2450 health, Armor 70, 5%
   dodge, five spell slots. Ids from block 1.
 - Heroic Strike, the base attack of all three families, is the kit card
   78: a 100% melee swing every 1.2 s at reach 16, at the nearest enemy.
@@ -124,8 +124,8 @@ of each, and the feel gates hold each one to the melee role.
     raise Thunder Clap with Revenge (+35% each): the family picker takes
     them early, and Thunder Clap is 49% of Protection's damage.
 - Arms: Rend (105% over 21 s on the nearest enemy in reach without it),
-  Mortal Strike (250% on an elite or boss in reach first; bleeds on its
-  target deal 30% more for 10 s), Overpower (150%, +25% crit chance;
+  Mortal Strike (500% on an elite or boss in reach first; bleeds on its
+  target deal 30% more for 10 s), Overpower (350%, +25% crit chance;
   opened by 15% of melee hits on a Rended enemy and by every dodge; in
   a Fury or Protection run, which has no Rend, by the dodges alone),
   Execute (250% on an enemy at 20% health or less), Spearing Strike
@@ -137,7 +137,8 @@ of each, and the feel gates hold each one to the melee role.
   Bloodthrill (+5% chance to open Overpower, three picks), Deep Wounds
   (60% of each crit bleeds over 12 s), Impale (+20% crit damage), Anger
   Management.
-- Fury: Whirlwind, Bloodthirst (150%), Death Wish (+20% damage for 30 s,
+- Fury: Whirlwind, Bloodthirst (150%; each strike heals the tower 0.2%
+  of its health), Death Wish (+20% damage for 30 s,
   once a wave), Heroic Throw (150% at range 16 to 60, every 6 s, at a
   caster mid-cast only), Cleave (each swing also strikes the nearest
   other enemy within 12 of its target for 100%), Piercing Howl (50% slow
@@ -230,6 +231,10 @@ of each, and the feel gates hold each one to the melee role.
 
 ## Simplifications
 
+- Bloodthirst heals the tower 0.2% of its health each time it strikes,
+  where the 1.x spell's next five melee hits each restore a little
+  health: one heal a strike stays the same size whatever the hits that
+  follow.
 - Gore Drinker answers Bloodthirst and Death Wish only, not Enrage.
 - Last Stand is a 30% heal with a Thunder Clap, not a health increase.
 - Shield Bash locks out from its first pick, with no talent for it.
@@ -277,6 +282,15 @@ of each, and the feel gates hold each one to the melee role.
 
 Each one is measured (see Balance); the design's number comes first.
 
+- Mortal Strike 250% and Overpower 150%; here 500% and 350%. The Arms
+  starter's sweep is most of the family's damage, and a run that never
+  drafts keeps it too, so the drafted Arms cards carry the family's lead
+  over such a run. With Mortal Strike at 350% and Overpower at the
+  design's 150%, the Arms picker wins 32% of 60 seeds (i = 1-60) where
+  Fury and Protection win 55%; at 400% and
+  300%, 45%; at 500% and 350%, 50%. A faster sweep (every 8 s, not 9 s) gives Arms as much, but
+  the run that never drafts gains with it and lives a wave longer.
+
 - Sweeping Strikes: the next 5 melee hits strike one more enemy within
   16, every 10 s, a draftable spell; here the Arms starter carries it,
   9 hits each sweep up to 7 enemies at the ring, every 9 s, and its
@@ -317,40 +331,46 @@ Each one is measured (see Balance); the design's number comes first.
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.
-- The plate tower has 2100 health and Armor 70, where the mail reference
+- The plate tower has 2450 health and Armor 70, where the mail reference
   is 1000 and 40. Every enemy that reaches the tower costs at least 1
   health a hit, and the roster's swarm stands there by the dozen. The
-  tower does not heal between waves (only a Skip restores 3% of its
-  health, the shared rule), so its health is the budget of the whole
-  run, and the runs are decided at the end boss on wave 20. On 60 seeds
-  (i = 701-760), Arms wins 40% at 2000 health and 63% at 2100, Fury 45%
-  and 53%, Protection 38% and 60%.
+  tower does not heal between waves, and on the roster's rules a Skip
+  heals nothing, so its health is the budget of the whole run, and the
+  runs are decided at the end boss on wave 20. On 60 seeds (i = 1-60),
+  with Bloodthirst's heal, Mortal Strike at 350% and Overpower at 150%,
+  Arms wins 32% at 2450 health and 42% at 2500, Fury 55% and 67%,
+  Protection 55% and 67%.
+- Bloodthirst's heal: without it the Fury picker wins 25% of 20 seeds
+  at 2500 health; with 0.2% a strike, 67% of 60, and 55% at 2450. A heal
+  on every melee hit of the 1.x spell (5 hits a strike, Whirlwind's
+  among them) gives Fury 85% to 95% whatever its size, from 0.05% a hit.
 
 ## Balance
 
-No tree nodes, keystone 1, with the class's probe of `tools/balance.lua`
-and `tools/feel.lua` on 60 seeds (i = 1501-1560), the wins also on 180
-more (i = 1321-1500), and `tools/bossalone.lua` (5 seeds):
+No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on 60
+seeds (i = 101-160; tuned on i = 1-60), `tools/feel.lua` on 20
+(i = 1-20) and `tools/bossalone.lua` (5 seeds):
 
-| Picker | Wins, i = 1501-1560 | Wins, i = 1321-1500 | Mean wave | Alive mean / p95 / max | Damage taken a run |
+| Picker | Wins, i = 101-160 | Wins, i = 1-60 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- | --- |
-| greedy | 63% | 58% | 19.9 | 23.7 / 57 / 115 | 1953 |
-| arms | 47% | 54% | 19.9 | 24.1 / 58 / 115 | 2030 |
-| fury | 57% | 54% | 20.0 | 22.6 / 54 / 101 | 2005 |
-| protection | 55% | 56% | 20.0 | 24.3 / 58 / 110 | 2048 |
-| always Skip | 1 of 60 | 0 of 180 | 20.0 | 22.3 / 58 / 111 | 3070 |
+| greedy | 65% | 50% | 19.8 | 23.7 / 113 | 2278 |
+| random | 60% | | 19.8 | | |
+| arms | 45% | 50% | 19.7 | 23.9 / 112 | 2332 |
+| fury | 58% | 55% | 19.8 | 22.4 / 93 | 2518 |
+| protection | 50% | 55% | 19.7 | 24.0 / 105 | 2420 |
+| always Skip | 0 of 60, at wave 13 (19), 14 (24) or 15 (17) | 0 of 60 | 14.0 | | |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
-- Runs are lost on the end boss: of the families' 85 losses on
-  i = 1501-1560, 74 come on wave 20 and the other 11 on wave 19.
-- Always-Skip holds the ring as well as any build on its starter alone
-  (the sweep is most of its damage) and reaches the end boss in every
-  run, where the tower's health runs out: it takes about 3070 a run
-  against the 2100 the tower has and the 19 Skips' 3% heals (about
-  1200), where a drafting run takes about 2000. So drafting decides
-  little before the boss, and each lever that ends a Skip run earlier
-  ends the drafting runs with it.
+- Runs are lost late: of the families' 88 losses on i = 101-160, 77
+  come on wave 19 or 20, the other 11 on 16 to 18.
+- Always-Skip holds the ring on its starter alone (the sweep is most of
+  its damage), but its Skips heal nothing and Ras Frostwhisper leads
+  wave 10 with 2750 health and blows of 48: its tower's health runs out
+  between waves 13 and 15, where every drafting family reaches wave 16
+  or later.
+- Keystones 5 and 9 (same seeds, no gate): every family picker loses
+  every run, at about wave 15 and 11.
 - The generic Skip and greedy gate does not run (`noSkipGate`): the
   greedy picker wins about half its runs, under the gate's 16 of 24.
   The class's own test holds instead that always-Skip loses the first 8
@@ -376,26 +396,27 @@ more (i = 1321-1500), and `tools/bossalone.lua` (5 seeds):
   (Protection, 54 runs), Intercept 18 to 25 in every run. Vanguard
   Charge and Last Stand come from tree nodes (13 and 14), which these
   runs leave out; the class's tests fire both.
-- Where the damage lands (`tools/feel.lua`, 60 seeds from i = 1): Arms
-  puts 97.7% of its damage on ordinary enemies within 28 (the sweep
-  66.8%, Heroic Strike 20.3%, Spearing Strike 3.6%, Overpower 2.8%,
-  Mortal Strike 2.3%); Fury 95.7% (Whirlwind 56.6%, Heroic Strike 23.3%,
-  Cleave 6.1%, Dual Wield 5.8%, Bloodthirst 3.1%); Protection 98.9%
-  (Thunder Clap 49.2%, Heroic Strike 22.2%, Revenge 21.9%, Shield Slam
-  2.4%).
-- Feel, i = 1501-1560: deaths within 28 are 99.6% (Arms), 98.9% (Fury),
-  99.9% (Protection), and ticks with three enemies or more within 28
-  48.7%, 49.4%, 57.7%. The feel gates hold every family to the melee
-  role, with an alive mean limit of 18, not 25: each family clears the
-  ring every 3 to 9 s, so the board holds 22 to 25 enemies on average
-  (24.1, 22.6, 24.3 here), under the default limit.
+- Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1): Arms
+  puts 97.5% of its damage on ordinary enemies within 28 (the sweep
+  63.0%, Heroic Strike 19.9%, Spearing Strike 4.8%, Overpower 3.8%,
+  Mortal Strike 3.6%); Fury 95.7% (Whirlwind 58.3%, Heroic Strike 23.0%,
+  Cleave 6.6%, Dual Wield 4.3%, Bloodthirst 3.0%); Protection 98.8%
+  (Thunder Clap 47.8%, Heroic Strike 22.2%, Revenge 21.2%, Shield Slam
+  4.2%).
+- Feel, the same seeds: deaths within 28 are 99.5% (Arms), 99.0%
+  (Fury), 99.9% (Protection), and ticks with three enemies or more
+  within 28 48.6%, 46.9%, 56.1%. The feel gates hold every family to the
+  melee role, with an alive mean limit of 18, not 25: each family clears
+  the ring every 3 to 9 s, so the board holds 22 to 24 enemies on
+  average (23.9, 22.4, 24.0 here), under the default limit.
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
-- Boss alone, against the real tower: Ramstein, Arms margin 4.25, Fury
-  3.35, Protection 2.92; Aku'mai, Arms 3.13, Fury 4.18, Protection 3.44.
+- Boss alone, against the real tower: Ramstein, Arms margin 6.43, Fury
+  4.79, Protection 3.41; Aku'mai, Arms 5.44, Fury 6.28, Protection 4.02.
   Every margin is above the band's 2.6. Protection's time to kill is
   outside the 1.5x spread on both (x1.65 and x1.73 the reference). The
-  boss-alone run is not tuned: the margin reads the tower's 2100 health
+  boss-alone run is not tuned:
+  the margin reads the tower's 2450 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves, so against an end boss alone it
   holds several times what the boss deals before it dies.
