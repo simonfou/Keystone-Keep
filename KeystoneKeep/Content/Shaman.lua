@@ -89,8 +89,11 @@ Content.shaman = {
     -- Fire Nova; Stoneclaw Totem and the parts of the ultimates.
     { id = LIGHTNING_BOLT, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.NATURE, tags = SPELL + LIGHTNING,
       power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, noBuff = IMBUE, sel = { NEAREST } },
-    -- Earth Shock: the casting enemy within 60, which covers every cast
-    -- the roster starts on its way in.
+    -- Earth Shock: the casting enemy within 60. The bolts and heals the
+    -- roster starts on its way in (from 50 to 58) are in reach; a
+    -- summoner casts where it stands, and its summons started beyond 60
+    -- are not, with Elemental Reach or without it, since on the roster
+    -- they start beyond 70.
     { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 40, school = D.NATURE,
       tags = SPELL + SHOCK, power = 12000, vsMark = D.MARK_STORM, vsBp = 2000 },
     -- Fire Nova, the ring clear: 80% within 20 of the tower, where the
@@ -156,7 +159,8 @@ Content.shaman = {
     -- The Maelstrom bolt, on the melee hit that fills the counter: a
     -- caster mid-cast within 60 first, else an elite or a boss, each a
     -- reason on the board to reach past the swing. With neither the
-    -- counter stays full, and the next melee hit fires it.
+    -- counter stays full, and the bolt goes on a later melee hit that
+    -- adds to it, once a caster casts or an elite or a boss is in reach.
     { id = MAELSTROM_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST } },

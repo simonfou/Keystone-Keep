@@ -70,8 +70,9 @@ the numbers its balance rests on, and where the content departs from the
   fills a counter of 3 on melee hits, lost 30 s after the last gain; at
   3 a 200% Nature bolt at Lightning Bolt's rank strikes a caster
   mid-cast within 60, else an elite or a boss. With neither, the counter
-  stays full and the next melee hit fires it. Maelstrom Rage (node 11)
-  fires the same bolt.
+  stays full, and the bolt goes on a later melee hit that adds to it,
+  once a caster casts or an elite or a boss is in reach. Maelstrom Rage
+  (node 11) fires the same bolt.
 - **Stormstrike**: every 8 s, 200% at an elite within 20 first, else the
   nearest. **Lava Lash**: every 6 s, 250% Fire at the nearest within 20,
   and 50% of it within 12 of its target.
@@ -90,7 +91,9 @@ the numbers its balance rests on, and where the content departs from the
 - Nodes 2, 3, 9, 10 and 13 open a card for the draft.
 - Elemental Reach (node 4) adds 10 to every spell's range and readies
   the placeable 10 s sooner. Earth Shock reaches 60 without it, and 70
-  with it, past where any roster enemy starts a cast.
+  with it. The bolts and heals the roster starts on its way in (from 50
+  to 58 out) are in reach either way; the summons started beyond 60 are
+  not, with it or without it, since on the roster they start beyond 70.
 
 ## Card text and ability rows
 

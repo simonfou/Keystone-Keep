@@ -604,6 +604,42 @@ return {
       eq(table.concat(plain, "; "), "", "bolts beyond 28 on a plain walker")
     end },
 
+    -- A summoner casts where it stands: the summons it starts beyond
+    -- Earth Shock's reach start beyond the reach Elemental Reach gives it
+    -- too, so the node adds no summon to what Earth Shock stops.
+    { "in every family's runs no summon starts between Earth Shock's reach with Elemental Reach and without it", function()
+      local c = ns.Content.sets.SHAMAN
+      local names = T.classFile("SHAMAN").options.families
+      local es, reach = find(c.abilities, EARTH_SHOCK), find(c.tree, 4).mods[1]
+      local near, far = es.range * SUB, (es.range + reach.value) * SUB
+      local inside, beyond, between = 0, 0, {}
+      for family = 1, 3 do
+        local seed = 1000 + 7919 * family
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = "SHAMAN" })
+        local picker = T.Balance.makePicker("family" .. family, names)
+        local state = { r = 1 + seed % 2147483646 }
+        while w.status == "running" and w.tick < T.Balance.LIMIT do
+          if w.draft.open == 1 then Sim.queueInput(w, "pick", picker(w, state)) end
+          Sim.step(w)
+          Sim.drainEvents(w, function(kind, a, b, x, y)
+            if kind == "castStart" and b == D.CAST_SUMMON then
+              local d2 = x * x + y * y
+              if d2 <= near * near then
+                inside = inside + 1
+              elseif d2 > far * far then
+                beyond = beyond + 1
+              else
+                between[#between + 1] = ("family %d tick %d at %.1f"):format(family, w.tick, math.sqrt(d2) / SUB)
+              end
+            end
+          end)
+        end
+      end
+      check(inside >= 10 and beyond >= 10, ("summons within %d: %d, beyond %d: %d"):format(es.range, inside,
+        es.range + reach.value, beyond))
+      eq(table.concat(between, "; "), "", "summons started between " .. es.range .. " and " .. (es.range + reach.value))
+    end },
+
     { "Windfury Weapon shuts out the other starters and every other family's card that strikes past the swing", function()
       local c = ns.Content.sets.SHAMAN
       local wf = find(c.cards, C_WINDFURY)
@@ -1108,6 +1144,8 @@ return {
         "Maelstrom Weapon fills a counter of " .. n0(maelstrom.cap) .. " on melee hits, lost " .. sec(maelstrom.decay)
           .. " s after the last gain; at " .. n0(maelstrom.cap) .. " a " .. pct(mb.power) .. "% " .. SCHOOL[mb.school]
           .. " bolt at Lightning Bolt's rank strikes a caster mid-cast within " .. n0(mb.range) .. ", else an elite or a boss",
+        "With neither, the counter stays full, and the bolt goes on a later melee hit that adds to it, once a caster "
+          .. "casts or an elite or a boss is in reach.",
         "**Stormstrike**: every " .. sec(ss.cd) .. " s, " .. pct(ss.power) .. "% at an elite within " .. n0(ss.range)
           .. " first, else the nearest",
         "**Lava Lash**: every " .. sec(ll.cd) .. " s, " .. pct(ll.power) .. "% " .. SCHOOL[ll.school]
@@ -1118,7 +1156,10 @@ return {
         -- Tree.
         "Elemental Reach (node 4) adds " .. n0(reach[1].value) .. " to every spell's range and readies the placeable "
           .. sec(placeSooner) .. " s sooner",
-        "Earth Shock reaches " .. n0(es.range) .. " without it, and " .. n0(es.range + reach[1].value) .. " with it",
+        "Earth Shock reaches " .. n0(es.range) .. " without it, and " .. n0(es.range + reach[1].value) .. " with it. "
+          .. "The bolts and heals the roster starts on its way in (from " .. n0(from) .. " to " .. n0(to)
+          .. " out) are in reach either way; the summons started beyond " .. n0(es.range) .. " are not, with it or "
+          .. "without it, since on the roster they start beyond " .. n0(es.range + reach[1].value) .. ".",
         -- Ids.
         "abilities 1-" .. maxA .. ", statuses 1-" .. #c.statuses .. ", buffs 1-5 and 7 (6 is the shared buff), counters 1-"
           .. #c.counters .. ", wards " .. wMin .. "-" .. wMax .. ", pet " .. c.pets[1].id .. ", kinds " .. kMin .. "-" .. kMax,
