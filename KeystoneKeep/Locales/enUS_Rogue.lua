@@ -50,7 +50,7 @@ L.NODE_ROGUE_16_FACE = "Click the board to throw a decoy: for 6 s, enemies withi
 
 L.CARD_1752 = "Sinister Strike"
 L.CARD_1752_FACE = "100% every 0.8 s, +1 point"
-L.CARD_1752_NOTE = "Waits while no enemy is within 20"
+L.CARD_1752_NOTE = "Waits while no enemy is within 18"
 
 L.CARD_2835 = "Deadly Poison"
 L.CARD_2835_FACE = "40% per hit: 40% Nature/s a dose"
@@ -142,7 +142,7 @@ L.CARD_16511 = "Hemorrhage"
 L.CARD_16511_FACE = "140% every 6 s"
 L.CARD_16511_NOTE = "+15% melee taken for 15 s"
 L.CARD_399986 = "Shuriken Toss"
-L.CARD_399986_FACE = "150% to 8 within 24 every 1.5 s"
+L.CARD_399986_FACE = "150% to 5 within 21 every 1.5 s"
 L.CARD_399986_NOTE = "+1 point per enemy hit"
 L.CARD_1856 = "Vanish"
 L.CARD_1856_FACE = "1 new Stealth opener every 15 s"

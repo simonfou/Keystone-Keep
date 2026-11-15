@@ -18,7 +18,7 @@ the id block is the one under [Ids](#ids).
 | Warrior | plate | 2100 / 70 | Arms, Fury, Protection | 72 (one rank-1 Heroic Strike) | 1 | [warrior.md](classes/warrior.md) |
 | Paladin | plate | 1900 / 60 | Holy, Protection, Retribution | 40 (one rank-1 Holy Strike) | 2 | [paladin.md](classes/paladin.md) |
 | Hunter | mail | 1000 / 40 | Beast Mastery, Marksmanship, Survival | 36 (one rank-1 Auto Shot) | 3 | [hunter.md](classes/hunter.md) |
-| Rogue | leather | 2400 / 30 | Assassination, Combat, Subtlety | 40 (one rank-1 Sinister Strike) | 4 | [rogue.md](classes/rogue.md) |
+| Rogue | leather | 2600 / 30 | Assassination, Combat, Subtlety | 40 (one rank-1 Sinister Strike) | 4 | [rogue.md](classes/rogue.md) |
 | Priest | cloth | 800 / 20 | Discipline, Holy, Shadow | 60 (one rank-1 Smite) | 5 | [priest.md](classes/priest.md) |
 | Shaman | mail | 1000 / 40 | Elemental, Enhancement, Restoration | 90 (one rank-1 Lightning Bolt) | its own small ids | [shaman.md](classes/shaman.md) |
 | Mage | cloth | 800 / 20 | Arcane, Fire, Frost | 30 (one rank-1 Shoot) | 7 | [mage.md](classes/mage.md) |

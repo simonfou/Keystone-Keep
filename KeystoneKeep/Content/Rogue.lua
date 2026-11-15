@@ -93,9 +93,10 @@ local FIN_PRIO, EVISC_PRIO = 9, 12
 -- Openers come first in a tick, while the tower is in Stealth.
 local OPEN_PRIO = 2
 -- The melee strikes that Blade Flurry carries to one more enemy beside
--- their target: the nearest within 8 of it. A strike reaches 20, so the
--- extra hit lands within 28.
-local FLURRY_RADIUS = 8
+-- their target: the nearest within 3 of it. They reach 18, so with the
+-- most range and radius the cards give (+30% each) the extra hit still
+-- lands within 28: (18 + 3) x 1.3 = 27.3.
+local CLEAVE_RANGE, FLURRY_RADIUS = 18, 3
 
 -- A weapon poison: on a melee hit, chance bp to fire its ability at the
 -- hit enemy. Its chance reads the poison tag (Improved Poisons, Envenom,
@@ -118,7 +119,7 @@ Content.rogue = {
     -- Leather: Armor 30, a rogue's Agility 5% dodge, and the health to
     -- stand in the swarm at the ring, where every body that reaches the
     -- tower costs at least 1 health a hit and a Skip heals nothing.
-    hp = 2400, armor = 30,
+    hp = 2600, armor = 30,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the strike. Fan of Knives clears the ring for every
@@ -137,12 +138,12 @@ Content.rogue = {
   abilities = {
     -- The kit: Sinister Strike, Eviscerate, Kick, Fan of Knives, Distract
     -- and the parts of the ultimates.
-    { id = SINISTER, act = D.ACT_STRIKE, cd = 16, range = 20, school = D.PHYSICAL,
+    { id = SINISTER, act = D.ACT_STRIKE, cd = 16, range = CLEAVE_RANGE, school = D.PHYSICAL,
       tags = MELEE + SWING + BUILDER + UNSTEALTH + CLEAVE_T, power = 10000, splash = FLURRY_RADIUS, splashBp = 10000,
       cap = 0, sel = { NEAREST } },
     -- The fallback finisher: 600% at 5 points and 100% per point above
     -- the cost, after the slot's, at the healthiest enemy in reach.
-    { id = EVISCERATE, act = D.ACT_STRIKE, cd = 1, range = 20, school = D.PHYSICAL,
+    { id = EVISCERATE, act = D.ACT_STRIKE, cd = 1, range = CLEAVE_RANGE, school = D.PHYSICAL,
       tags = MELEE + SWING + FINISHER + UNSTEALTH + CB_T + CLEAVE_T, power = 60000, perPoint = 10000, ctr = COMBO,
       cost = 5, spendAll = 1, prio = EVISC_PRIO, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0,
       sel = { TOUGHEST } },
@@ -164,7 +165,7 @@ Content.rogue = {
     -- Killing Spree: a strike every 4 ticks while it lasts, in reach, each
     -- at an enemy the last four did not strike: 150% of Sinister Strike's
     -- power.
-    { id = SPREE_HIT, act = D.ACT_STRIKE, cd = 4, range = 20, school = D.PHYSICAL, tags = MELEE + ULT + CLEAVE_T,
+    { id = SPREE_HIT, act = D.ACT_STRIKE, cd = 4, range = CLEAVE_RANGE, school = D.PHYSICAL, tags = MELEE + ULT + CLEAVE_T,
       power = 15000, rankOf = SINISTER, needBuff = SPREE_BUFF, status = SPREE_MARK, splash = FLURRY_RADIUS,
       splashBp = 10000, cap = 0,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = SPREE_MARK }, NEAREST } },
@@ -191,7 +192,7 @@ Content.rogue = {
     { id = OCCULT_APPLY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 99, school = D.NATURE, tags = POISON,
       status = OCCULT, sel = { NEAREST } },
     -- Mutilate: the main hand, then the off hand at the same enemy.
-    { id = MUTILATE, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL,
+    { id = MUTILATE, act = D.ACT_STRIKE, cd = 120, range = CLEAVE_RANGE, school = D.PHYSICAL,
       tags = MELEE + BUILDER + UNSTEALTH + CLEAVE_T, power = 12500, vsMark = POISONED, vsBp = 2000,
       splash = FLURRY_RADIUS, splashBp = 10000, cap = 0, sel = { NEAREST } },
     -- Fan of Knives, the ring clear: the 16 nearest within 20, once one
@@ -255,18 +256,18 @@ Content.rogue = {
       tags = MELEE + OPENER + AMBUSH_T + UNSTEALTH, power = 50000, critBp = 3000, needBuff = STEALTH, prio = OPEN_PRIO,
       sel = { TOUGHEST } },
     -- Backstab: an enemy held or distracted first; x2 against it.
-    { id = BACKSTAB, act = D.ACT_STRIKE, cd = 80, range = 20, school = D.PHYSICAL,
+    { id = BACKSTAB, act = D.ACT_STRIKE, cd = 80, range = CLEAVE_RANGE, school = D.PHYSICAL,
       tags = MELEE + BUILDER + SUBTLE_T + BACKSTAB_T + UNSTEALTH + CLEAVE_T, power = 22500, vsMark = BEHIND,
       vsBp = 10000, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_HELD },
         { filter = D.F_MARK, score = D.S_NEAREST, param = BEHIND }, NEAREST } },
-    { id = HEMO, act = D.ACT_STRIKE, cd = 120, range = 20, school = D.PHYSICAL,
+    { id = HEMO, act = D.ACT_STRIKE, cd = 120, range = CLEAVE_RANGE, school = D.PHYSICAL,
       tags = MELEE + BUILDER + SUBTLE_T + UNSTEALTH + CLEAVE_T,
       power = 14000, status = HEMO_ST, splash = FLURRY_RADIUS, splashBp = 10000, cap = 0,
       sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = HEMO_ST }, NEAREST } },
-    -- Shuriken Toss: thrown at the 8 nearest within 24, once one stands
-    -- there: Subtlety's second ring clear.
-    { id = SHURIKEN, act = D.ACT_AREA, cd = 30, radius = 24, cap = 8, school = D.PHYSICAL, power = 15000 },
+    -- Shuriken Toss: thrown at the 5 nearest within 21, once one stands
+    -- there: Subtlety's second ring clear, inside 28 at +30% radius.
+    { id = SHURIKEN, act = D.ACT_AREA, cd = 30, radius = 21, cap = 5, school = D.PHYSICAL, power = 15000 },
     { id = VANISH, act = D.ACT_BUFF, cd = 300, school = D.PHYSICAL, buff = STEALTH, noBuff = STEALTH },
     -- Rupture: 6 s and 2 s per point, on the healthiest elite or boss in
     -- reach without it; a lesser enemy is left to Eviscerate.

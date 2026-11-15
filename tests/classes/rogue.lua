@@ -63,6 +63,14 @@ ns.Content.sets.ROGUE_DODGE = set(100000, { NO_CRIT, { stat = D.M_DODGE, value =
 ns.Content.sets.ROGUE_SURE = set(100000, { { stat = D.M_CRIT, value = 10000 } })
 -- The base crit chance and no wave.
 ns.Content.sets.ROGUE_BASE = set(100000, nil)
+-- The Rogue as it plays, with the most range and radius a run can own
+-- (the shared card 15366 at its three picks) from the start.
+do
+  local c = T.deepCopy(ns.Content.sets.ROGUE)
+  c.tower.mods[#c.tower.mods + 1] = { stat = D.M_RANGE_BP, value = 3000 }
+  c.tower.mods[#c.tower.mods + 1] = { stat = D.M_RADIUS, value = 3000 }
+  ns.Content.sets.ROGUE_REACH = c
+end
 
 local function bits(ids)
   local n = 0
@@ -239,6 +247,9 @@ local I = {
   SPREE_HIT = SPREE_HIT, VANISH = VANISH, VENOM_BUFF = VENOM_BUFF, VENOM_FIELD = VENOM_FIELD,
   WE_BUFF = WE_BUFF, W_CHEAP = W_CHEAP, W_CRIPPLING = W_CRIPPLING, W_DEADLY = W_DEADLY, W_DECOY = W_DECOY,
   W_GARROTE = W_GARROTE, W_INSTANT = W_INSTANT, W_NUMBING = W_NUMBING, W_OCCULT = W_OCCULT, W_AMBUSH = W_AMBUSH,
+  C_PREPARATION = C_PREPARATION, RUPTURE = RUPTURE,
+  COLD_BLOOD = COLD_BLOOD, COMBO = COMBO, C_BACKSTAB = C_BACKSTAB, C_HEMO = C_HEMO, DISTRACTED = DISTRACTED,
+  EVISCERATE = EVISCERATE, SND = SND, STEALTH = STEALTH,
 }
 
 local U = 40
@@ -266,19 +277,19 @@ return {
         end
       end
     end,
-    -- The Finisher slot's six cards in turn every 500 ticks.
-    rotate = 500,
+    -- The Finisher slot's six cards in turn every 450 ticks.
+    rotate = 450,
     ticks = 3000,
     -- Riposte answers hits on the tower (retaliation); Deflection keeps it
     -- standing (defence).
     support = { C_RIPOSTE, 13713 },
     families = { "assassination", "combat", "subtlety" },
-    noSkipGate = "the greedy picker wins about 30% of its runs, under the gate's 16 of 24; the class's own "
+    noSkipGate = "the greedy picker wins 25% of its runs (i = 5001-5240), under the gate's 16 of 24; the class's own "
       .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
     -- All three families fight at the ring: Fan of Knives clears it every
     -- 2 s from the kit, so the board holds 22 to 24 enemies on average,
     -- under the melee role's mean of 25, and 3 or more stand within 28 on
-    -- 43% to 51% of the ticks, close to the melee role's 40%: the limits
+    -- 47% to 51% of the ticks, close to the melee role's 40%: the limits
     -- sit at 18 and 32. What shows the fight is at the ring is where the
     -- enemies die: 99% of the ordinary deaths fall within 28.
     feel = {
@@ -293,7 +304,7 @@ return {
   tests = {
     { "the kit, and a slot per kind of card: a finisher, a poison per hand, an opener", function()
       local w = Sim.newRun({ seed = 7, keystone = 1, class = "ROGUE" })
-      eq(w.ent.maxHp[w.towerSlot], 2400, "leather health")
+      eq(w.ent.maxHp[w.towerSlot], 2600, "leather health")
       eq(w.ent.armor[w.towerSlot], 30, "leather Armor")
       Sim.step(w)
       eq(w.cache.towerDodge, 500, "a rogue's 5% dodge")
@@ -520,7 +531,7 @@ return {
       park(w, SWARMER, 10)
       watch(w, 40)
       check(not up(w, BF_BUFF), "not for one enemy")
-      park(w, SWARMER, 14, 8)
+      park(w, SWARMER, 12, 2)
       local n = stepUntil(w, BLADE_FLURRY, 40)
       check(n ~= nil, "it casts")
       eq(left(w, BF_BUFF) + 1, find(ns.Content.sets.ROGUE.buffs, BF_BUFF).duration, "15 s, from the step before")
@@ -672,16 +683,16 @@ return {
       eq(on[s], math.floor(hit(10000) * 11500 / BP), "15% more from melee hits")
 
       w = run({ C_SHURIKEN })
-      for i = 1, 4 do park(w, SWARMER, 8 + 4 * i, i * 4) end
-      park(w, SWARMER, 30, 40)
+      for i = 1, 4 do park(w, SWARMER, 8 + 3 * i, i * 4) end
+      park(w, SWARMER, 22, 40)
       local _, _, _, n, dmg = fire(w, SHURIKEN)
-      eq(n, 4, "the enemies within 24")
+      eq(n, 4, "the enemies within 21")
       eq(dmg, 4 * hit(15000), "150% each")
       eq(combo(w), 4, "a point per enemy")
       for i = 1, 6 do park(w, SWARMER, 10 + 2 * i, 60 + i * 6) end
       setCombo(w, 0)
       _, _, _, n = fire(w, SHURIKEN)
-      eq(n, 8, "eight at most")
+      eq(n, 5, "five at most")
 
       w = run({ C_VANISH })
       park(w, SWARMER, 10)
@@ -843,7 +854,7 @@ return {
       eq(on[s], hit(15000), "a poison is no melee hit")
 
       w = run({ C_FLURRY, 30919 })
-      for i = 1, 3 do park(w, SWARMER, 10 + 2 * i, i * 4) end
+      for i = 1, 3 do park(w, SWARMER, 10 + i, i * 2) end
       fire(w, BLADE_FLURRY)
       eq(left(w, WE_BUFF), left(w, BF_BUFF), "as long as Blade Flurry")
       local _, _, _, hits = fire(w, SINISTER)
@@ -851,12 +862,17 @@ return {
     end },
 
     { "Subtlety's talents: Preparation, Thousand Cuts, Quietus, Serrated Blades, Cutthroat", function()
-      local w = run({ C_VANISH, C_PREPARATION })
+      -- A full reset: every builder ready, Gouge's 10 s cooldown included.
+      local w = run({ C_VANISH, C_PREPARATION, C_BACKSTAB, C_HEMO, C_GOUGE })
       park(w, SWARMER, 10)
-      local r = rowOf(w, SINISTER)
-      w.abl.acc[r] = 16 * BP
+      local builders = { SINISTER, BACKSTAB, HEMO, GOUGE }
+      for _, id in ipairs(builders) do
+        local r = rowOf(w, id)
+        w.abl.acc[r] = find(ns.Content.sets.ROGUE.abilities, id).cd * BP
+      end
+      eq(find(ns.Content.sets.ROGUE.abilities, GOUGE).cd, 200, "the longest builder cooldown")
       fire(w, VANISH)
-      eq(w.abl.acc[r], 0, "the builders ready")
+      for _, id in ipairs(builders) do eq(w.abl.acc[rowOf(w, id)], 0, id .. ": ready") end
 
       w = run({ C_RUPTURE, C_BACKSTAB, C_THOUSAND_CUTS })
       local s = park(w, SWARMER, 10)
@@ -1009,7 +1025,7 @@ return {
     { "Seal Fate gives one point a strike, though Blade Flurry crits twice", function()
       local w = run({ C_FLURRY, C_SEAL_FATE }, "ROGUE_SURE")
       park(w, SWARMER, 10)
-      park(w, SWARMER, 14, 8)
+      park(w, SWARMER, 12, 2)
       fire(w, BLADE_FLURRY)
       local _, _, _, hits, _, crit = fire(w, SINISTER)
       eq(hits, 2, "a strike hits two")
@@ -1020,6 +1036,9 @@ return {
     { "Blade Flurry and Weapon Expertise add no Fan of Knives target", function()
       local w = run({ C_FLURRY, 30919 })
       for i = 1, 18 do park(w, SWARMER, 10 + 2 * (i % 5), i * 7) end
+      -- Three bodies pressed together, nearest the tower: the strike's
+      -- target and the two its extra hits take.
+      for a = 1, 5, 2 do park(w, SWARMER, 9, a) end
       fire(w, BLADE_FLURRY)
       check(up(w, WE_BUFF), "Weapon Expertise")
       local _, _, _, hits = fire(w, FAN)
@@ -1172,6 +1191,22 @@ return {
       end
       eq(fanPoint, 1, "Fan of Knives: one point a cast")
       eq(ab(I.DANCE_HIT).power, ab(I.AMBUSH).power - ab(I.SINISTER).power, "the dance's strike: Ambush's part above")
+      -- Rupture's one selector: an elite or a boss (F_ELITE takes both).
+      local rsel = ab(I.RUPTURE).sel
+      local ruptureSel = (#rsel == 1 and rsel[1].filter == D.F_ELITE) and "On an elite or a boss in reach" or "?"
+      -- Preparation cuts every builder's cooldown by its b ticks: a full
+      -- reset when b covers the longest one.
+      local BUILDER_T, SUBTLE_T = 4096, 524288
+      local longest = 0
+      for _, a in ipairs(c.abilities) do
+        if (a.tags or 0) % (2 * BUILDER_T) >= BUILDER_T then longest = math.max(longest, a.cd) end
+      end
+      local prep = trig(I.C_PREPARATION)
+      eq(prep.effect, D.EFF_CUT, "Preparation cuts cooldowns")
+      eq(prep.c, BUILDER_T, "the builders' cooldowns")
+      local prepFull = prep.b >= longest and "100%" or ("-" .. sec(prep.b) .. " s")
+      -- Thousand Cuts cuts every row its tag marks: Hemorrhage's too.
+      local cutsHemo = ab(I.HEMO).tags % (2 * SUBTLE_T) >= SUBTLE_T and trig(I.C_THOUSAND_CUTS).c == SUBTLE_T
       local faces = {
         CARD_1752 = pct(ab(I.SINISTER).power) .. "% every " .. sec(ab(I.SINISTER).cd) .. " s, +1 point",
         CARD_1752_NOTE = "Waits while no enemy is within " .. n(ab(I.SINISTER).range),
@@ -1242,6 +1277,10 @@ return {
         CARD_399986_NOTE = "+" .. pts(I.C_SHURIKEN) .. " point per enemy hit",
         CARD_1856 = "1 new Stealth opener every " .. sec(ab(I.VANISH).cd) .. " s",
         CARD_1943 = perSec(rupture) .. "%/s bleed for " .. sec(rupture.duration) .. " s, finisher",
+        CARD_1943_NOTE = ruptureSel,
+        CARD_14185 = prepFull .. " builder cooldowns reset",
+        CARD_14185_NOTE = "On " .. (trig(I.C_PREPARATION).ability == I.VANISH and "Vanish" or "?"),
+        CARD_1310721_NOTE = cutsHemo and "Hemorrhage's cooldown too" or "?",
         CARD_6770 = sec(ab(I.SAP).stunTicks) .. " s stun from Stealth until hit",
         CARD_6770_NOTE = "A caster mid-cast or an elite, to " .. n(ab(I.SAP).range),
         CARD_14183 = "+" .. pts(I.C_PREMEDITATION) .. " points per opener",
@@ -1313,7 +1352,7 @@ return {
       local sinister = find(c.abilities, SINISTER)
       eq(sinister.tags % (2 * D.TAG_SWING) >= D.TAG_SWING, true, "a swing")
       eq(sinister.tags % (2 * D.TAG_MELEE) >= D.TAG_MELEE, true, "a melee strike")
-      eq(sinister.range, 20, "in reach of the ring")
+      eq(sinister.range, 18, "in reach of the ring, its Blade Flurry hit within 28 at +30% range and radius")
       for _, a in ipairs(c.abilities) do eq(a.orElse, nil, a.id .. ": nothing fires in its place") end
       eq(table.concat(find(c.cards, 1752).abilities, " "), SINISTER .. " " .. EVISCERATE, "the strike's kit card")
       eq(table.concat(find(c.cards, C_FAN).abilities, " "), tostring(FAN), "Fan of Knives' kit card")
@@ -1327,33 +1366,56 @@ return {
       end
     end },
 
-    { "every MELEE attack reaches 28 or less; past 28 only the interrupt, the decoy and the caster or elite answers", function()
+    { "every attack that can take a plain walker lands within 28, at the most range and radius a run can own", function()
       local c = ns.Content.sets.ROGUE
       local contact = 0
       for _, e in ipairs(c.enemies) do contact = math.max(contact, c.tower.radius + e.radius) end
       eq(contact, 14, "a body in contact within 14")
+      local function has(tags, t) return t == 0 or (tags or 0) % (2 * t) >= t end
+      -- The most of a stat a run can stack on ability a: every card's
+      -- matching modifier at its picks, every node's and buff's once.
+      local function most(stat, a)
+        local total = 0
+        local function add(mods, times)
+          for _, m in ipairs(mods or {}) do
+            if m.stat == stat and has(a.tags, m.tag or 0) and ((m.school or 0) == 0 or m.school == a.school) then
+              total = total + m.value * times
+            end
+          end
+        end
+        add(c.tower.mods, 1)
+        for _, card in ipairs(c.cards) do add(card.mods, card.maxPicks or 1) end
+        for _, nd in ipairs(c.tree) do add(nd.mods, 1) end
+        for _, b in ipairs(c.buffs) do add(b.mods, 1) end
+        return total
+      end
+      -- The untagged bonus: the shared card 15366, three picks of +10%.
+      eq(most(D.M_RANGE_BP, find(c.abilities, SINISTER)) .. " " .. most(D.M_RADIUS, find(c.abilities, FAN)),
+        "3000 3000", "+30% range and +30% radius at most")
+      eq(most(D.M_RANGE, find(c.abilities, SINISTER)), 0, "no range in arena units")
       local n, beyond = 0, {}
       for _, a in ipairs(c.abilities) do
-        local reach = math.max(a.range or 0, a.radius or 0)
-        if (a.tags or 0) % (2 * D.TAG_MELEE) >= D.TAG_MELEE then
-          n = n + 1
-          check(reach <= 28, a.id .. " reaches " .. reach .. ", over 28")
-          -- A splash lands within its radius of a target in reach.
-          check((a.range or 0) + (a.splash or 0) <= 28, a.id .. "'s splash lands past 28")
-        elseif reach > 28 then
-          beyond[#beyond + 1] = a.id
-        end
+        local range = (a.range or 0) * (BP + most(D.M_RANGE_BP, a)) / BP
+        local radius = (BP + most(D.M_RADIUS, a)) / BP
+        -- A splash lands within its radius of a target in reach.
+        local reach = math.max(range + (a.splash or 0) * radius, (a.radius or 0) * radius)
+        if has(a.tags, D.TAG_MELEE) then n = n + 1 end
+        if reach > 28 then beyond[#beyond + 1] = a.id end
       end
       check(n >= 15, "the MELEE attacks counted (" .. n .. ")")
       table.sort(beyond)
-      -- Kick and Improved Kick's lockout at a caster mid-cast; Distract,
-      -- placed by hand; the poisons' procs, passive, at the enemy a melee
-      -- hit landed on; Between the Eyes and Sap, at a caster mid-cast or
-      -- an elite.
-      eq(table.concat(beyond, " "), table.concat({ KICK, DISTRACT, DEADLY_APPLY, INSTANT_HIT, CRIPPLE_APPLY,
-        NUMB_APPLY, OCCULT_APPLY, BTE, KICK_LOCK, SAP }, " "), "the abilities that reach past 28")
+      -- Kick and Improved Kick's lockout at a caster mid-cast; Distract
+      -- and its decoy's pulses, placed by hand; the poisons' procs,
+      -- passive, at the enemy a melee hit landed on; Between the Eyes and
+      -- Sap, at a caster mid-cast or an elite. No MELEE attack and no area
+      -- of the kit or the cards is among them.
+      eq(table.concat(beyond, " "), table.concat({ KICK, DISTRACT, DISTRACT_PULSE, 4007, DEADLY_APPLY, INSTANT_HIT,
+        CRIPPLE_APPLY, NUMB_APPLY, OCCULT_APPLY, BTE, KICK_LOCK, SAP }, " "), "the abilities that reach past 28")
       for _, id in ipairs({ DEADLY_APPLY, INSTANT_HIT, CRIPPLE_APPLY, NUMB_APPLY, OCCULT_APPLY, KICK_LOCK }) do
         eq(find(c.abilities, id).passive, 1, id .. ": passive")
+      end
+      for _, id in ipairs({ DISTRACT, DISTRACT_PULSE, 4007 }) do
+        eq(find(c.abilities, id).tags, D.TAG_PLACE, id .. ": the placeable's")
       end
       for _, id in ipairs({ BTE, SAP }) do
         for k, sel in ipairs(find(c.abilities, id).sel) do
@@ -1365,7 +1427,7 @@ return {
       eq(find(c.abilities, KICK).range, 60, "Kick reaches 60")
     end },
 
-    { "beyond 28 the Rogue strikes only casters mid-cast, elites and bosses, a few percent of its attacks", function()
+    { "beyond 28 the Rogue strikes only casters mid-cast, elites and bosses, with the most range a run can own", function()
       local Target = Sim.Target
       local push, strike = World.pushEvent, Effect.strike
       local function reason(w, s)
@@ -1381,7 +1443,9 @@ return {
           if ent.id[s] == id then return s end
         end
       end
-      for f = 1, 3 do
+      -- ROGUE_REACH: every run owns from the start the most range and
+      -- radius the cards can give.
+      for _, f in ipairs({ "family1", "family2", "family3", "greedy", "random" }) do
         local attacks, far, exempt = 0, 0, 0
         local plain = {}
         World.pushEvent = function(w, kind, a, b, x, y, v)
@@ -1408,19 +1472,19 @@ return {
           return strike(w, ctx, tgt)
         end
         local ok, err = pcall(function()
-          for _, i in ipairs({ 201, 202 }) do T.Balance.play(Sim, "ROGUE", "family" .. f, 1, 1000 + 7919 * i) end
+          for _, i in ipairs({ 201, 202 }) do T.Balance.play(Sim, "ROGUE_REACH", f, 1, 1000 + 7919 * i) end
         end)
         World.pushEvent, Effect.strike = push, strike
         if not ok then error(err, 0) end
-        io.write(("     family %d: %d of %d attacks beyond 28 (%.1f%%), %d Kicks on others\n"):format(f, far, attacks,
+        io.write(("     %s: %d of %d attacks beyond 28 (%.1f%%), %d Kicks on others\n"):format(f, far, attacks,
           100 * far / attacks, exempt))
-        check(far > 0, "family " .. f .. ": Kick and the casters' answers reach out")
+        check(far > 0, f .. ": Kick and the casters' answers reach out")
         local wrong = {}
         for _, id in ipairs(T.sortedKeysAny(plain)) do wrong[#wrong + 1] = id .. " x" .. plain[id] end
-        eq(table.concat(wrong, ", "), "", "family " .. f .. ": beyond 28 on an enemy with no cast bar or elite frame")
-        check(far * 100 < attacks * 8, ("family %d: %.1f%% of attacks beyond 28, over 8%%"):format(f, 100 * far / attacks))
+        eq(table.concat(wrong, ", "), "", f .. ": beyond 28 on an enemy with no cast bar or elite frame")
+        check(far * 100 < attacks * 8, ("%s: %.1f%% of attacks beyond 28, over 8%%"):format(f, 100 * far / attacks))
       end
-    end, 3 },
+    end, 5 },
 
     { "Fan of Knives clears the ring for every family from wave 1, before any pick past the starter", function()
       local fan = find(ns.Content.sets.ROGUE.abilities, FAN)
@@ -1504,51 +1568,292 @@ return {
       eq(n.top.tick, math.floor(hit(4000) * (BP + 7000) / BP), "a dose of Deadly Poison II: 40% a second and 70% more")
     end },
 
-    { "docs/classes/rogue.md states the kit's and the reaches' numbers as the data has them", function()
+    { "docs/classes/rogue.md states every number of the kit, the cards and the tree as the data has them", function()
       local c = ns.Content.sets.ROGUE
+      local spec = Sim.compile(c)
       local function ab(id) return find(c.abilities, id) end
+      local function st(id) return find(c.statuses, id) end
+      local function bf(id) return find(c.buffs, id) end
+      local function card(id) return find(c.cards, id) end
+      local function node(id) return find(c.tree, id) end
+      local function ward(id) return find(c.wards, id) end
+      local function mod(id, k) return card(id).mods[k or 1].value end
+      local function trig(id, k) return card(id).triggers[k or 1] end
       local function n(v) return ("%.0f"):format(math.floor(v)) end
       local function pct(bp) return n(bp / 100) end
+      local function tenth(bp) return ("%.1f"):format(bp / 100) end
       local function sec(t) return t % 20 == 0 and n(t / 20) or ("%.1f"):format(t / 20) end
+      -- A length in arena units, with a tenth when it is not whole.
+      local function units(v)
+        local r = math.floor(v * 10 + 0.5) / 10
+        return r == math.floor(r) and n(r) or ("%.1f"):format(r)
+      end
+      local WORD = { "one", "two", "three", "four", "five", "six" }
+      local function word(v) return WORD[v] or tostring(v) end
+      local function chance(w) return pct(ward(w).triggers[1].chance) end
+      local function perSec(s) return pct(s.power * 20 / s.period) end
+      local function pts(id, k) return n(trig(id, k).b) end
+      local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
+      local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
       local page = T.readFile(T.root .. "/docs/classes/rogue.md"):gsub("%s+", " ")
-      local sin, evi, fan, kick, shu = ab(SINISTER), ab(EVISCERATE), ab(FAN), ab(KICK), ab(SHURIKEN)
-      local bte, sap, deadly = ab(BTE), ab(SAP), find(c.statuses, DEADLY)
-      local spree, flurry = ab(SPREE_HIT), sin.splash
-      local instant = find(c.wards, W_INSTANT).triggers[1].chance
+      local tower = c.tower
+      local sin, evi, kick, fan, distract, pulse = ab(I.SINISTER), ab(I.EVISCERATE), ab(I.KICK), ab(I.FAN), ab(I.DISTRACT),
+        ab(I.DISTRACT_PULSE)
+      local mut, env, garrote, cbCast, kidney = ab(I.MUTILATE), ab(I.ENVENOM), ab(I.GARROTE), ab(I.COLD_BLOOD_CAST), ab(I.KIDNEY)
+      local flurry, snd, riposte, bte, cheap, gouge = ab(I.BLADE_FLURRY), ab(I.SND), ab(I.RIPOSTE_HIT), ab(I.BTE),
+        ab(I.CHEAP_SHOT), ab(I.GOUGE)
+      local kickLock, adr = ab(I.KICK_LOCK), ab(I.ADRENALINE)
+      local ambush, bs, hemo, shu, vanish, sap = ab(I.AMBUSH), ab(I.BACKSTAB), ab(I.HEMO), ab(I.SHURIKEN), ab(I.VANISH), ab(I.SAP)
+      local field, spreeHit, dance, instant, cripple = ab(I.VENOM_FIELD), ab(I.SPREE_HIT), ab(I.DANCE_HIT), ab(I.INSTANT_HIT),
+        ab(I.CRIPPLE_APPLY)
+      local deadly, occult, crippled, numbed = st(I.DEADLY), st(I.OCCULT), st(I.CRIPPLED), st(I.NUMBED)
+      local garroteDot, rupture, hemoSt, exposeSt, distracted = st(I.GARROTE_DOT), st(I.RUPTURE_DOT), st(I.HEMO_ST),
+        st(I.EXPOSE_ST), st(I.DISTRACTED)
+      local stealth, coldBlood, envBuff, venomBuff, sndBuff = bf(I.STEALTH), bf(I.COLD_BLOOD), bf(I.ENVENOM_BUFF),
+        bf(I.VENOM_BUFF), bf(I.SND_BUFF)
+      local bfBuff, weBuff, arBuff = bf(I.BF_BUFF), bf(I.WE_BUFF), bf(I.AR_BUFF)
+      local spree, danceLen = bf(I.SPREE_BUFF).duration, bf(I.DANCE_BUFF).duration
+      local decoy, combo = ward(I.W_DECOY), find(c.counters, I.COMBO)
+      local rankDefault = spec.abilities[spec.abilityIndex[I.SINISTER]].rankBp
+      local kickHasted = faster(kick.cd, mod(I.C_IMP_KICK))
+      local flawless = evi.cost + mod(I.C_FLAWLESS)
+      local root = c.tree[#c.tree]
+      local fanPoint, sinPoint
+      for _, t in ipairs(tower.triggers) do
+        if t.on == D.ON_CAST and t.ability == I.FAN then fanPoint = t.b end
+        if t.on == D.ON_CAST and t.ability == I.SINISTER then sinPoint = t.b end
+      end
+      -- The one-card slots: the elements the wards fill.
+      local elems, slots = {}, 0
+      for _, w in ipairs(c.wards) do
+        if w.elem and not elems[w.elem] then elems[w.elem], slots = true, slots + 1 end
+      end
+      -- The most range and radius a run can own: the shared card 15366.
+      local song = card(15366)
+      eq(song.mods[1].stat .. " " .. song.mods[2].stat, D.M_RANGE_BP .. " " .. D.M_RADIUS, "15366: range and radius")
+      eq(song.mods[1].value, song.mods[2].value, "15366: as much of each")
+      local most = song.mods[1].value * song.maxPicks
+      local f = (BP + most) / BP
+      -- The strikes Blade Flurry carries share one reach and one splash;
+      -- every other melee strike but Shadow Dance's reaches as Ambush does.
+      local CLEAVE_T = 134217728
+      local function has(tags, t) return (tags or 0) % (2 * t) >= t end
+      for _, a in ipairs(c.abilities) do
+        if has(a.tags, CLEAVE_T) then
+          eq(a.range .. " " .. a.splash, sin.range .. " " .. sin.splash, a.id .. ": a strike Blade Flurry carries")
+        elseif has(a.tags, D.TAG_MELEE) and a.act == D.ACT_STRIKE then
+          eq(a.range, ambush.range, a.id .. ": a melee strike's reach")
+        end
+      end
+      eq(kickLock.range, kick.range, "the lockout at Kick's reach")
+      eq(sap.range, bte.range, "Sap and Between the Eyes at one reach")
+      eq(bs.vsBp, BP, "Backstab doubled")
+      eq(arBuff.mods[1].value, BP, "Adrenaline Rush: twice the speed")
+      eq(exposeSt.armorDown, BP, "Expose Armor: all of the Armor")
+      eq(fan.rankBp, deadly.rankBp, "Fan of Knives and Deadly Poison rank alike")
+      eq(fan.rankBp, 2 * rankDefault, "twice the default")
+      eq(trig(I.C_MUTILATE).effect .. " " .. trig(I.C_MUTILATE).b, D.EFF_EXTRA .. " 1", "Mutilate: a second hit")
+      eq(mod(I.C_ENVENOM) * 4, BP, "Envenom: a quarter more per dose")
+      eq(root.placeable, 1, "the root node opens Distract")
+      -- Where the roster's casters start their casts.
+      local fromLo, fromHi = 1000, 0
+      for _, e in ipairs(c.enemies) do
+        if e.castFrom and e.castKind ~= D.CAST_SUMMON then
+          fromLo, fromHi = math.min(fromLo, e.castFrom), math.max(fromHi, e.castFrom)
+        end
+      end
+      local costs = {}
+      for k = 1, 5 do
+        costs[k] = n(node(k).cost)
+        for b = 2, 3 do eq(node((b - 1) * 5 + k).cost, node(k).cost, "branch " .. b .. " node " .. k .. "'s cost") end
+      end
+      local spreeLong, danceLong = longer(spree, node(10).mods[1].value), longer(danceLen, node(15).mods[1].value)
+      local feel = T.classFile("ROGUE").options.feel[1]
       local phrases = {
-        "Tower " .. n(c.tower.hp) .. " health, Armor " .. n(c.tower.armor) .. ", " .. pct(c.tower.mods[1].value)
-          .. "% dodge",
-        "a " .. pct(sin.power) .. "% melee strike every " .. sec(sin.cd) .. " s at the nearest enemy within "
-          .. n(sin.range) .. ", +1 combo point. With no enemy within " .. n(sin.range) .. " the tower waits",
-        "raise the strike and Eviscerate " .. pct(sin.rankBp or 3500) .. "% a rank",
-        pct(fan.power) .. "% to the " .. n(fan.cap) .. " nearest enemies within " .. n(fan.radius) .. " every "
-          .. sec(fan.cd) .. " s",
-        "Its Rank cards raise it " .. pct(fan.rankBp) .. "% a rank",
-        pct(evi.power) .. "% at 5 points at the healthiest enemy within " .. n(evi.range) .. ", and "
-          .. pct(evi.perPoint) .. "% more per point",
-        "every " .. sec(kick.cd) .. " s, the casting enemy within " .. n(kick.range),
-        "start another for " .. sec(kick.lockTicks) .. " s",
-        "Blade Flurry's extra hit lands within " .. n(flurry) .. " of its target",
-        "within " .. n(bte.range) .. " first, else an elite or a boss",
-        "**Sap** takes a caster mid-cast within " .. n(sap.range) .. ", else an elite",
-        "Shuriken Toss reaches " .. n(shu.radius) .. ", inside the ring",
-        pct(shu.power) .. "% to the " .. n(shu.cap) .. " nearest within " .. n(shu.radius) .. " every "
-          .. sec(shu.cd) .. " s",
-        "each " .. n(spree.power * 100 / sin.power) .. "% of Sinister Strike at an enemy in reach",
-        "Instant Poison (" .. pct(instant) .. "% per hit, " .. pct(ab(INSTANT_HIT).power) .. "% Nature)",
-        "Deadly Poison's doses " .. pct(deadly.rankBp) .. "% a rank",
-        "Vile Poisons (+" .. pct(find(c.cards, 16513).mods[1].value) .. "% poison damage)",
-        "Improved Poisons (+" .. pct(find(c.cards, 14113).mods[1].value) .. "% poison chance)",
-        "Riposte (+" .. pct(find(c.cards, C_RIPOSTE).mods[1].value) .. "% dodge",
-        "Precision (+" .. pct(find(c.cards, C_PRECISION).mods[1].value) .. "% melee damage)",
-        "Envenom (finisher: " .. pct(ab(ENVENOM).power) .. "% Nature at the most-dosed enemy within "
-          .. n(ab(ENVENOM).range),
-        pct(ab(AMBUSH).power) .. "% with +" .. pct(ab(AMBUSH).critBp) .. "% crit chance at the healthiest enemy within "
-          .. n(ab(AMBUSH).range),
-        "dealing Ambush's part above the strike (" .. pct(ab(DANCE_HIT).power) .. "%)",
-        "an alive mean limit of 18, not 25, and a limit of 32%",
+        -- Kit.
+        "Unit " .. n(c.unit) .. ". Tower " .. n(tower.hp) .. " health, Armor " .. n(tower.armor) .. ", "
+          .. pct(tower.mods[1].value) .. "% dodge (a rogue's Agility), " .. word(tower.spellSlots) .. " spell slots and "
+          .. word(slots) .. " one-card slots",
+        "are the kit card 1752: a " .. pct(sin.power) .. "% melee strike every " .. sec(sin.cd)
+          .. " s at the nearest enemy within " .. n(sin.range) .. ", +" .. n(sinPoint) .. " combo point. With no enemy within "
+          .. n(sin.range) .. " the tower waits",
+        "raise the strike and Eviscerate " .. pct(rankDefault) .. "% a rank",
+        "the second kit card, 409240: " .. pct(fan.power) .. "% to the " .. n(fan.cap) .. " nearest enemies within "
+          .. n(fan.radius) .. " every " .. sec(fan.cd) .. " s, once one stands there, +" .. n(fanPoint)
+          .. " point a cast. Its Rank cards raise it " .. pct(fan.rankBp) .. "% a rank",
+        "the counter " .. n(I.COMBO) .. ", 0 to " .. n(combo.cap),
+        "Finishers spend every point (`spendAll`) at " .. n(evi.cost) .. ". The slot's finisher comes first in a tick "
+          .. "(priority " .. n(env.prio) .. "); Eviscerate is the free fallback (priority " .. n(evi.prio) .. "): "
+          .. pct(evi.power) .. "% at " .. n(evi.cost) .. " points at the healthiest enemy within " .. n(evi.range)
+          .. ", and " .. pct(evi.perPoint) .. "% more per point above the cost",
+        "every wave start (" .. word(stealth.charges) .. " charge, " .. sec(stealth.duration) .. " s)",
+        "openers come first in a tick, priority " .. n(ambush.prio),
+        "**Kick** is the interrupt: every " .. sec(kick.cd) .. " s, the casting enemy within " .. n(kick.range)
+          .. " whose cast ends soonest takes " .. pct(kick.power) .. "%, its cast is stopped, and it cannot start another for "
+          .. sec(kick.lockTicks) .. " s",
+        "opened by the root node " .. n(root.id) .. ": a decoy for " .. sec(decoy.life) .. " s, every "
+          .. sec(distract.cd) .. " s, at a clicked point within " .. n(distract.range) .. ". Every " .. n(pulse.cd)
+          .. " ticks it holds every enemy within " .. n(pulse.radius)
+          .. " in place and disarms it (a slow and an attack slow of " .. pct(pulse.slowBp) .. "%",
+        "boss as behind for " .. n(distracted.duration) .. " ticks",
+        -- Reach.
+        "Killing Spree's) reach " .. n(sin.range) .. ", and its extra hit lands within " .. n(sin.splash)
+          .. " of the target. The other melee strikes reach " .. n(ambush.range) .. ", Fan of Knives " .. n(fan.radius)
+          .. " and Shuriken Toss " .. n(shu.radius),
+        "The cards raise range and radius by " .. pct(most) .. "% at most: the shared card 15366 gives +"
+          .. pct(song.mods[1].value) .. "% of each, up to " .. word(song.maxPicks) .. " picks",
+        "(" .. n(sin.range) .. " + " .. n(sin.splash) .. ") x " .. units(f) .. " = " .. units((sin.range + sin.splash) * f)
+          .. ", " .. n(shu.radius) .. " x " .. units(f) .. " = " .. units(shu.radius * f) .. ", " .. n(fan.radius) .. " x "
+          .. units(f) .. " = " .. units(fan.radius * f),
+        "Kick and Improved Kick's lockout reach a caster mid-cast within " .. n(kick.range),
+        "**Between the Eyes**, a thrown finisher, takes a caster mid-cast within " .. n(bte.range),
+        "**Sap** takes a caster mid-cast within " .. n(sap.range),
+        "each owning +" .. pct(most) .. "% range and radius from the start",
+        -- Families.
+        "Venom: " .. n(field.stacks) .. " doses of Deadly Poison on every enemy, then " .. sec(venomBuff.duration)
+          .. " s of +" .. pct(venomBuff.mods[1].value) .. "% poison damage",
+        "Killing Spree: " .. n(spree / spreeHit.cd) .. " strikes over " .. sec(spree) .. " s, each "
+          .. n(spreeHit.power * 100 / sin.power) .. "% of Sinister Strike",
+        "Shadow Dance: Stealth at once, then for " .. sec(danceLen) .. " s",
+        "Deadly Poison (" .. chance(I.W_DEADLY) .. "% per hit, one dose of " .. perSec(deadly) .. "% Nature a second, up to "
+          .. n(deadly.stackCap) .. ", " .. sec(deadly.duration) .. " s, each dose refreshing it; " .. pct(deadly.rankBp)
+          .. "% more a rank)",
+        "Instant Poison (" .. chance(I.W_INSTANT) .. "% per hit, " .. pct(instant.power) .. "% Nature)",
+        "Crippling Poison (" .. chance(I.W_CRIPPLING) .. "% per hit, a " .. pct(cripple.slowBp) .. "% slow for "
+          .. sec(cripple.slowTicks) .. " s and " .. pct(crippled.takenBp) .. "% more damage taken)",
+        "Mind-numbing Poison (" .. chance(I.W_NUMBING) .. "% per hit, casts " .. pct(numbed.castSlowBp) .. "% slower for "
+          .. sec(numbed.duration) .. " s)",
+        "Mutilate (two " .. pct(mut.power) .. "% hits, +" .. pct(mut.vsBp) .. "% on a poisoned enemy, +"
+          .. pts(I.C_MUTILATE, 2) .. " points, every " .. sec(mut.cd) .. " s)",
+        "Envenom (finisher: " .. pct(env.power) .. "% Nature at the most-dosed enemy within " .. n(env.range) .. ", "
+          .. pct(mod(I.C_ENVENOM)) .. "% more per dose, the doses spent; then poisons proc " .. tenth(envBuff.mods[1].value)
+          .. "% more for " .. sec(envBuff.duration) .. " s)",
+        "Garrote (opener: a caster mid-cast within " .. n(garrote.range) .. " first, else the healthiest within "
+          .. n(garrote.range) .. "; a " .. sec(garrote.lockTicks) .. " s silence, a bleed of " .. perSec(garroteDot)
+          .. "% a second for " .. sec(garroteDot.duration) .. " s, +" .. n(ward(I.W_GARROTE).triggers[1].b) .. " point)",
+        "Vile Poisons (+" .. pct(mod(16513)) .. "% poison damage), Improved Poisons (+" .. pct(mod(14113))
+          .. "% poison chance), Seal Fate (+" .. pts(I.C_SEAL_FATE) .. " point when a builder's firing crits",
+        "a sure crit, every " .. sec(cbCast.cd) .. " s; the buff waits " .. sec(coldBlood.duration) .. " s)",
+        "Blade Flurry (on its own once " .. word(flurry.minTargets) .. " enemies stand within " .. n(flurry.crowdRadius)
+          .. ": " .. sec(bfBuff.duration) .. " s of " .. pct(bfBuff.mods[1].value) .. "% faster strikes, every "
+          .. sec(flurry.cd) .. " s;",
+        "strikes each hit " .. word(bfBuff.mods[2].value) .. " more enemy within " .. n(sin.splash) .. " of the target)",
+        "Slice and Dice (finisher while its buff is down or ends within " .. sec(snd.buffLeft) .. " s: "
+          .. pct(sndBuff.mods[1].value) .. "% faster strikes for " .. sec(sndBuff.duration) .. " s)",
+        "Riposte (+" .. pct(mod(I.C_RIPOSTE)) .. "% dodge; a dodged melee hit within " .. n(riposte.range)
+          .. " answers with " .. pct(riposte.power) .. "% and a " .. sec(riposte.atkSlowTicks)
+          .. " s disarm, at most every " .. sec(trig(I.C_RIPOSTE).icd) .. " s)",
+        "Between the Eyes (finisher: " .. pct(bte.power) .. "% and a " .. sec(bte.stunTicks)
+          .. " s stun, at a caster mid-cast within " .. n(bte.range) .. ", else an elite or a boss)",
+        "exposed yet ignores all of its Armor for " .. sec(exposeSt.duration) .. " s)",
+        "Cheap Shot (opener: a " .. sec(cheap.stunTicks) .. " s stun on a caster mid-cast within " .. n(cheap.range)
+          .. " or the healthiest enemy there a stun would hold, +" .. n(ward(I.W_CHEAP).triggers[1].b) .. " points)",
+        "Gouge (" .. pct(gouge.power) .. "% and a " .. sec(gouge.stunTicks) .. " s stun that any hit breaks, a caster "
+          .. "mid-cast in reach first, +" .. pts(I.C_GOUGE) .. " point, every " .. sec(gouge.cd) .. " s)",
+        "Aggression (+" .. pct(mod(18427)) .. "% Sinister Strike and Eviscerate), Hack and Slash ("
+          .. pct(trig(13960).chance) .. "% of Sinister Strikes strike twice), Deflection (+" .. pct(mod(13713))
+          .. "% dodge), Weapon Expertise (+" .. n(weBuff.mods[1].value) .. " Blade Flurry target), Improved Kick (Kick every "
+          .. sec(kickHasted) .. " s, a " .. sec(kickLock.lockTicks) .. " s lockout), Precision (+"
+          .. pct(mod(I.C_PRECISION)) .. "% melee damage)",
+        "Ambush (opener: " .. pct(ambush.power) .. "% with +" .. pct(ambush.critBp)
+          .. "% crit chance at the healthiest enemy within " .. n(ambush.range) .. ", +" .. n(ward(I.W_AMBUSH).triggers[1].b)
+          .. " point)",
+        "Backstab (" .. pct(bs.power) .. "%, doubled on a held or distracted enemy, which it takes first, +"
+          .. pts(I.C_BACKSTAB) .. " point, every " .. sec(bs.cd) .. " s)",
+        "Hemorrhage (" .. pct(hemo.power) .. "%; its target takes " .. pct(hemoSt.takenBp) .. "% more from melee hits for "
+          .. sec(hemoSt.duration) .. " s, the healthiest in reach without it first, +" .. pts(I.C_HEMO) .. " point, every "
+          .. sec(hemo.cd) .. " s)",
+        "Shuriken Toss (" .. pct(shu.power) .. "% to the " .. n(shu.cap) .. " nearest within " .. n(shu.radius) .. " every "
+          .. sec(shu.cd) .. " s, once one stands there, +" .. pts(I.C_SHURIKEN) .. " point per enemy hit)",
+        "Vanish (Stealth again while it is down, every " .. sec(vanish.cd) .. " s)",
+        "Rupture (finisher: a bleed of " .. perSec(rupture) .. "% a second for " .. sec(rupture.duration)
+          .. " s on the healthiest elite or boss",
+        "Sap (from Stealth: a " .. sec(sap.stunTicks) .. " s stun that any hit breaks, one enemy at a time, a caster "
+          .. "mid-cast within " .. n(sap.range) .. " first",
+        "Premeditation (+" .. pts(I.C_PREMEDITATION) .. " points per opener), Improved Ambush (+" .. pct(mod(14079))
+          .. "% Ambush crit chance), Cutthroat (" .. pct(trig(I.C_CUTTHROAT).chance) .. "% of Backstabs give Stealth), "
+          .. "Quietus (+" .. pct(mod(1310728)) .. "% melee damage on enemies at " .. pct(c.rules.lowHpBp)
+          .. "% health or less, " .. word(card(1310728).maxPicks) .. " picks), Serrated Blades (" .. pct(mod(14171))
+          .. "% of Armor ignored by melee hits, +" .. pct(mod(14171, 2)) .. "% Rupture damage)",
+        -- Tree.
+        "Costs " .. table.concat(costs, ", ") .. " down each branch, " .. n(root.cost) .. " for the root.",
+        "Lingering Venom (the field takes its " .. n(field.stacks) .. " doses again " .. sec(node(5).triggers[1].b)
+          .. " s after Venom starts",
+        "Spree Mastery (Killing Spree lasts " .. sec(spreeLong) .. " s: " .. n(spreeLong / spreeHit.cd)
+          .. " strikes), Endless Dance (Shadow Dance lasts " .. sec(danceLong) .. " s",
+        "widens the decoy to " .. n(pulse.radius * (BP + node(12).mods[1].value) / BP)
+          .. " and makes distracted enemies take " .. pct(node(12).mods[2].value) .. "% more",
+        "Occult Poison (main hand): " .. chance(I.W_OCCULT) .. "% per hit, a dose of " .. perSec(occult)
+          .. "% Nature a second, up to " .. n(occult.stackCap) .. ", " .. sec(occult.duration) .. " s, each dose +"
+          .. pct(occult.takenBp) .. "% Nature damage taken.",
+        "Kidney Shot (finisher): a " .. sec(kidney.stunTicks) .. " s stun on a caster mid-cast in reach, else the "
+          .. "healthiest enemy in reach a stun would hold, every " .. sec(kidney.cd) .. " s; Improved Kidney Shot: +"
+          .. pct(mod(14174)) .. "% damage to stunned enemies.",
+        "Ruthlessness: " .. pct(trig(I.C_RUTHLESSNESS).chance) .. "% of finishers leave " .. pts(I.C_RUTHLESSNESS)
+          .. " point. Lethality: +" .. pct(mod(14128)) .. "% builder crit damage.",
+        "Adrenaline Rush (Epic): twice the strike speed for " .. sec(arBuff.duration) .. " s, every " .. sec(adr.cd)
+          .. " s, once " .. word(adr.minTargets) .. " enemies stand within " .. n(adr.crowdRadius),
+        "Flawless Execution: finishers fire at " .. n(flawless) .. " points with " .. n(evi.cost) .. " points' power.",
+        "Relentless Strikes: each finisher takes " .. sec(trig(I.C_RELENTLESS).b) .. " s off every builder's cooldown.",
+        "Thousand Cuts (Epic): each Rupture tick takes " .. sec(trig(I.C_THOUSAND_CUTS).b)
+          .. " s off Backstab and Hemorrhage, at most once per " .. n(trig(I.C_THOUSAND_CUTS).icd) .. " ticks",
+        "Initiative: +" .. pts(I.C_INITIATIVE) .. " point per opener, +" .. pts(I.C_INITIATIVE, 2) .. " per Ambush crit.",
+        -- Balance: the feel limits.
+        "an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
+        -- Departures.
+        "It is a light, fast clear: " .. pct(fan.power) .. "% every " .. sec(fan.cd) .. " s",
+        "The same damage every " .. sec(fan.cd * 3 / 2) .. " s (" .. tenth(fan.power * 3 / 2) .. "%)",
+        "**The tower** has " .. n(tower.hp) .. " health with leather's Armor " .. n(tower.armor) .. " and "
+          .. pct(tower.mods[1].value) .. "% dodge",
+        "the strikes Blade Flurry carries reach " .. n(sin.range) .. ", not a melee strike's " .. n(ambush.range)
+          .. ", and its extra hit lands within " .. n(sin.splash) .. " of the target",
+        "at a melee strike's " .. n(ambush.range) .. " the extra hit would have to land within "
+          .. units(28 / f - ambush.range) .. " of its target",
+        "raise Fan of Knives and Deadly Poison's doses " .. pct(fan.rankBp) .. "% a rank, twice the default "
+          .. pct(rankDefault) .. "%: at " .. pct(rankDefault) .. "%",
+        "Instant Poison procs on " .. chance(I.W_INSTANT) .. "% of hits for " .. pct(instant.power) .. "%, Vile Poisons gives "
+          .. pct(mod(16513)) .. "% and Improved Poisons " .. pct(mod(14113)) .. "%.",
+        "**Kick** reaches " .. n(kick.range) .. ", not melee range: most roster casts start on the approach, at "
+          .. n(fromLo) .. " to " .. n(fromHi),
+        "Against Kick at " .. n(ambush.range),
+        "Kick comes back every " .. sec(kick.cd) .. " s with a " .. sec(kick.lockTicks) .. " s lockout",
+        "Improved Kick takes " .. sec(kick.cd - kickHasted) .. " s off it and adds a " .. sec(kickLock.lockTicks)
+          .. " s lockout",
+        "**Between the Eyes and Sap** reach " .. n(bte.range),
+        "The other openers and Envenom take enemies within " .. n(garrote.range) .. ", Killing Spree's strikes within "
+          .. n(spreeHit.range) .. " and Shadow Dance's within " .. n(dance.range) .. ".",
+        "**Precision** gives " .. pct(mod(I.C_PRECISION)) .. "% more melee damage",
+        "Subtlety's second ring clear: " .. pct(shu.power) .. "% to the " .. n(shu.cap) .. " nearest within "
+          .. n(shu.radius) .. " every " .. sec(shu.cd) .. " s, a point per enemy hit",
+        "(" .. n(shu.radius) .. " x " .. units(f) .. " = " .. units(shu.radius * f) .. " at the most radius).",
+        "overflow the cap of " .. n(combo.cap),
+        "**Blade Flurry** carries each melee strike to " .. word(bfBuff.mods[2].value) .. " more enemy within "
+          .. n(sin.splash) .. " of its target. Fan of Knives, an area already, keeps its " .. n(fan.cap) .. " targets.",
+        "**Riposte** gives " .. pct(mod(I.C_RIPOSTE)) .. "% dodge, Deflection " .. pct(mod(13713))
+          .. "%: a Combat build dodges " .. pct(tower.mods[1].value + mod(I.C_RIPOSTE) + mod(13713)) .. "%.",
+        "**Strikes:** Mutilate " .. pct(mut.power) .. "% a hit, Backstab " .. pct(bs.power) .. "% every " .. sec(bs.cd)
+          .. " s, Hemorrhage " .. pct(hemo.power) .. "%, Ambush " .. pct(ambush.power) .. "%, Between the Eyes "
+          .. pct(bte.power) .. "%, Envenom " .. pct(env.power) .. "%, Riposte " .. pct(riposte.power) .. "% and Rupture "
+          .. perSec(rupture) .. "% a second.",
+        "**Vanish** comes back every " .. sec(vanish.cd) .. " s",
+        "**Aggression** is +" .. pct(mod(18427)) .. "%",
+        "**Finishers** fire at " .. n(evi.cost) .. " points with the " .. n(evi.cost) .. "-point values",
+        "whose " .. n(flawless) .. "-point finishers keep " .. n(evi.cost) .. "-point power",
+        "**Envenom** deals " .. pct(env.power) .. "% and a quarter more per dose on its target",
+        "spends the doses: " .. pct(env.power * (BP + deadly.stackCap * mod(I.C_ENVENOM)) / BP) .. "% at "
+          .. n(deadly.stackCap) .. " doses",
+        "Its poison bonus is a flat +" .. tenth(envBuff.mods[1].value) .. "% chance for " .. sec(envBuff.duration) .. " s.",
+        "**Expose Armor** ignores all of an enemy's Armor for " .. sec(exposeSt.duration) .. " s",
+        "dealing Ambush's part above the strike (" .. pct(dance.power) .. "%)",
+        "**Lingering Venom** re-doses the field " .. sec(node(5).triggers[1].b) .. " s after Venom starts.",
+        "**Quietus** reads the shared low-health mark (" .. pct(c.rules.lowHpBp) .. "%)",
       }
-      for _, p in ipairs(phrases) do check(page:find(p, 1, true), "rogue.md says: " .. p) end
+      local missing = {}
+      for _, p in ipairs(phrases) do
+        if not page:find(p, 1, true) then missing[#missing + 1] = p end
+      end
+      check(#missing == 0, "rogue.md does not say:\n" .. table.concat(missing, "\n"))
+      check(#phrases >= 80, "phrases: " .. #phrases)
     end },
 
     { "every Rogue card's name, face and note fits one draft line of 36", function()
@@ -1575,15 +1880,32 @@ return {
       check(n >= 3 * 47, "every string counted (" .. n .. ")")
     end },
 
-    { "the feel limits: every family melee, alive mean 18 and 3 or more within 28 on 32% of ticks", function()
+    -- The feel gates fail only when a run misses a limit, so a loosened
+    -- limit passes them: this test holds each family's limits as the option
+    -- writes them and as the gates read them over the role's defaults.
+    { "the feel option holds every family's role and limits: melee, alive mean 18, crowd 32%", function()
       local feel = T.classFile("ROGUE").options.feel
-      for f = 1, 3 do
-        local keys = {}
-        for k, v in pairs(feel[f]) do keys[#keys + 1] = k .. "=" .. tostring(v) end
-        table.sort(keys)
-        eq(table.concat(keys, " "), "aliveMean=18 crowdTicks=32 role=melee", "family " .. f)
+      local function limits(t)
+        local parts = {}
+        for _, k in ipairs(T.sortedKeysAny(t)) do
+          if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+        end
+        return table.concat(parts, " ")
       end
-      eq(feel[4], nil, "three families")
+      local written = {}
+      for _, f in ipairs(T.sortedKeysAny(feel)) do
+        local e = feel[f]
+        written[#written + 1] = tostring(f) .. " " .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e)
+          or tostring(e))
+      end
+      eq(table.concat(written, "; "), "1 melee aliveMean=18 crowdTicks=32; 2 melee aliveMean=18 crowdTicks=32; "
+        .. "3 melee aliveMean=18 crowdTicks=32", "the option as written")
+      local read = {}
+      for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+        read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+      end
+      local melee = "melee aliveMax=250 aliveMean=18 crowdTicks=32 nearDamage=60 nearDeaths=60"
+      eq(table.concat(read, "; "), "1 " .. melee .. "; 2 " .. melee .. "; 3 " .. melee, "the limits the gates read")
     end },
 
     { "the slow Rogue tests state their cost to the shards", function()
@@ -1598,9 +1920,10 @@ return {
       eq(found, 2, "both found")
     end },
 
-    -- The skip gate on the class's rates: over 100 seeds the greedy picker
-    -- wins about 30% of runs and each family picker 44-62%, so the
-    -- thresholds sit about two standard deviations under them.
+    -- The skip gate on the class's rates: the greedy picker wins 25% of
+    -- its runs over i = 5001-5240 (37% over i = 1-100) and each family
+    -- picker 55-60% (43-61%), so the thresholds, 3 of 24 and 2 of 12, sit
+    -- 1.4 standard deviations or more under them.
     { "an always-Skip run loses; the greedy and every family picker win their share", function()
       for i = 1, 8 do
         local seed = 1000 + 7919 * i
