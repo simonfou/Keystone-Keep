@@ -1,0 +1,63 @@
+#!/bin/sh
+# Runs a class's whole balance gate (tools/gate.lua): the runs step in 4
+# processes, the learn step, the values step in 4 processes, then the
+# report, which it prints and writes to the outdir. Every process runs
+# under nice -n 19 and a 2 GB memory limit. A cut gate resumes: run the
+# same command again, and the jobs already complete are not played again.
+# The outdir keeps every run and table, so a gate on the same content with
+# other windows reuses the runs it shares.
+# Usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [keystone=k]
+#   the options as tools/gate.lua's gate step reads them (defaults:
+#   report=23001 learn=21001 runs=960 spread=learn+runs keystone=1).
+#   KK_GATE_JOBS: the process count (default 4).
+# Each step's output goes to <outdir>/<step>-<shard>.out; the elapsed
+# seconds of each step are printed.
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+if [ $# -lt 2 ]; then
+  echo "usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [keystone=k]" >&2
+  exit 2
+fi
+class=$1
+out=$2
+shift 2
+jobs=${KK_GATE_JOBS:-4}
+mkdir -p "$out" || exit 1
+
+gate() {
+  (
+    ulimit -v 2097152
+    exec nice -n 19 lua-5.1 "$root/tools/gate.lua" "$@"
+  )
+}
+
+step() {
+  name=$1
+  shift
+  start=$(date +%s)
+  if [ "$name" = learn ]; then
+    gate gate "$class" "$out" learn "$@" > "$out/learn-1.out" 2>&1 || {
+      cat "$out/learn-1.out" >&2
+      exit 1
+    }
+  else
+    pids=""
+    i=1
+    while [ "$i" -le "$jobs" ]; do
+      gate gate "$class" "$out" "$name" "$@" "shard=$i/$jobs" > "$out/$name-$i.out" 2>&1 &
+      pids="$pids $!"
+      i=$((i + 1))
+    done
+    status=0
+    for pid in $pids; do wait "$pid" || status=1; done
+    if [ "$status" -ne 0 ]; then
+      echo "gate: the $name step failed; see $out/$name-*.out" >&2
+      exit 1
+    fi
+  fi
+  echo "step $name: $(($(date +%s) - start)) s"
+}
+
+step runs "$@"
+step learn "$@"
+step values "$@"
+gate report "$class" "$out" "$@"

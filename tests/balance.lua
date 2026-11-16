@@ -622,6 +622,11 @@ function Balance.rateAtMost(a, an, b, bn, c)
   return 100 * a * bn <= 100 * b * an + c * an * bn
 end
 
+-- Whether 100 a / an >= 100 b / bn + c, as rateAtMost.
+function Balance.rateAtLeast(a, an, b, bn, c)
+  return 100 * a * bn >= 100 * b * an + c * an * bn
+end
+
 ---------------------------------------------------------------------------
 -- Boss alone: how long each family takes to kill the boss on its own.
 
