@@ -554,6 +554,93 @@ the first boss of its last wave or of each of that wave's alternatives.
   test does the same for one seed of each class's first family and of
   three second families (shields, drains and melee kits among them).
 
+### The balance gate
+
+A class on the roster is meant to be hard for a careless drafter, fair
+for one who drafts by what the cards are worth, and won by no build
+written in advance. `tools/gate.sh <class> <outdir>` measures that: it
+runs the class's whole gate at keystone 1 with nothing bought, and is run
+before a content change to a roster class is handed over. Its outputs go
+to the outdir, outside the repo.
+
+The stand-in for a player who drafts by value is the **value picker**
+(`value` in `tests/balance.lua`): it takes the offer its card-value table
+rates highest, the first on ties, counts a key the table does not hold
+as 0, and never Skips; `valueS1` to `valueS3` take that family's starter
+first. The table is learned from logged random runs on a graded outcome
+(`Balance.learnValues`): a run's outcome y is the wave it ended on, 21 for
+a win, and an offer's key (the card id, `<id>:R` for a Rank card,
+`S:<id>` in the starter draft) is worth
+
+```text
+(sum of y when picked + 10 m) / (times picked + 10)
+  - (sum of y when offered and not picked + 10 m) / (times not picked + 10)
+```
+
+m being the mean outcome of the learning runs, so that a key seen a few
+times stays near 0. The values are rounded to 4 decimals, the table's
+rows sort by value, then key, both descending, and a table read back from
+its text plays as the one learned. A starter the table never saw counts
+a value under 0.001 drawn from the run's own generator. The learning runs
+are `random`'s, on seeds no gate row is read on; their count is the
+`runs` option (960 by default).
+
+The rows, each on its report window of 240 seeds unless it says
+otherwise (percentages are of wins, thresholds inclusive):
+
+| Row | Reads | Passes when |
+| --- | --- | --- |
+| G1 careless | `random` | at most 10% |
+| G2 value picker | `value` | 30-50%, and at least G1 + 30 (35-45% is the placed reading) |
+| G3 themes | `valueS1` to `valueS3` | each at least 20%, at least G1 + 15, at most 30 points under the best of the three |
+| G4 floor | `skip` | loses every run, at least 90% of its losses on waves 8-14, the median end wave 10-13 |
+| G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
+| G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted) |
+
+A `value` run that is the very run a `valueS` one played on its seed (the
+same starter, so the same draft log) counts once in G6. `breadth` takes a
+random starter, then a random one of the offers it does not own yet (not
+a Rank card), else any offer. A second table, learned the same way on a
+disjoint window of `random` runs, reads `value` again: the class's reading
+is decided when the two lie within 12 points.
+
+The report then prints, unjudged: the value picker's starters; how often
+its wave picks match what its starter family's picker would take from the
+same offers, and the share of its wave picks in the starter's family,
+another family, neutral cards and kit Rank cards, against `random`'s; the
+mean health percent after waves 3, 6 and 9 of `skip`, `random` and `value`
+(a run that ended before counts 0); the losses' median end wave; and the
+cards in at least 80% of the wins of each `valueS`, of all three (the meta
+core) and of `value`. The kit's share of the damage is `tools/feel.lua`'s
+reading.
+
+`tools/gate.lua` holds the steps (its header gives every command and file
+format):
+
+- `play <class> <picker> <first> <count> <outdir> [table=<file>]
+  [shard=i/n] [keystone=k]` plays seeds `1000 + 7919 * i` in jobs of 60,
+  each writing the runs' lines, their draft logs and its CPU time; with
+  `shard=i/n` one process plays every n-th job. A job already complete
+  is not played again, so a cut gate resumes, and an outdir stamped with
+  other content or another keystone is refused, so runs of two contents
+  never mix. `log` is `play` with `random`.
+- `learn <table> <first> <last> <log>...` learns a table from the runs of
+  a window, every one of them logged.
+- `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
+  `learn`, `values`) and `report` prints and saves the rows; both take
+  the windows: `report=` (default 23001), `learn=` (21001), `runs=` (960),
+  `spread=` (default `learn` + `runs`, or `none`), `n=` (240). The windows
+  must not overlap.
+- `summary <runs file>...` prints the wins, losses and health of job files,
+  for a reading outside the gate.
+
+`tools/gate.sh <class> <outdir> [options]` runs `runs` and `values` in 4
+processes (`KK_GATE_JOBS`) under `nice -n 19`, `learn` between them, then
+`report`. A gate is about 4200 runs with 960-run tables (3000 in `runs`,
+1200 in `values`); tables and runs stay in the outdir, so a gate on the
+same content with other windows reuses what they share, and any table
+file can be played again with `play ... table=<file>`.
+
 ## Shared content
 
 `Content/Shared.lua` holds what every class set uses as is:

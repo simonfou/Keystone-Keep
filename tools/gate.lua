@@ -691,11 +691,11 @@ elseif command == "learn" then
   learn(arg[2], number(arg[3], "first"), number(arg[4], "last"), files)
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
-  if #pos ~= 3 then die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [shard=i/n] [keystone=k]") end
+  if #pos ~= 3 then die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k]") end
   gateStep(classOf(pos[1]), pos[2], pos[3], opt)
 elseif command == "report" then
   local pos, opt = parseArgs(2)
-  if #pos ~= 2 then die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [keystone=k]") end
+  if #pos ~= 2 then die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k]") end
   report(classOf(pos[1]), pos[2], opt)
 elseif command == "summary" then
   local files = {}

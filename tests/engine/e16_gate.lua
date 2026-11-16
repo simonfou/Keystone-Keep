@@ -1,0 +1,577 @@
+-- The balance gate's parts (tests/balance.lua and tools/gate.lua): the
+-- draft log and its lines, the value-table learner on a hand-made log,
+-- the value pickers and breadth on hand-made drafts, the measures the
+-- gate reads from logged runs, and the tool's commands, its report rows
+-- read on a hand-made gate of the legacy set. Only two runs are played,
+-- on the legacy set.
+
+local T = ...
+local Sim, ns = T.Sim, T.ns
+local Balance = T.Balance
+local test, eq, check = T.test, T.eq, T.check
+local root = T.root
+
+-- A hand-made log: four runs, a Skip (pick 0), a draft with no offers, a
+-- Rank card, a key offered both in a starter draft and in a wave draft,
+-- and keys whose effects tie.
+local HAND_LOG = {
+  "1 won 20 0/1/10,20,30 1/2/5,6,7:R 2/1/8,9 3/0/40,41",
+  "2 lost 10 0/2/10,20,30 1/1/5,6,7:R 2/2/8,9 3/0/41,40",
+  "3 lost 12 0/3/10,20,30 1/3/5,6,7:R 2/0/8,9 3/0/",
+  "4 lost 15 0/1/10,20,5 1/2/6,5 2/1/9,8 3/0/40,41",
+}
+
+-- Its table, worked out from the definition (outcome 21 for a win, else
+-- the wave; prior 10 runs at the mean outcome 14.5 on each side; rows by
+-- effect, then key, both descending): 8 and 6, S:30 and 7:R, 41 and 40,
+-- 9 and 5 tie on their effect and go by their key.
+local HAND_TABLE = table.concat({
+  "S:10 1.1667 2 2",
+  "8 1.0909 1 3",
+  "6 1.0909 1 3",
+  "S:5 -0.0455 0 1",
+  "41 -0.1923 0 3",
+  "40 -0.1923 0 3",
+  "S:30 -0.3939 1 2",
+  "7:R -0.3939 1 2",
+  "9 -0.6667 2 2",
+  "5 -0.6667 2 2",
+  "S:20 -0.7552 1 3",
+}, "\n") .. "\n"
+
+-- Keys 3 and 4 (and 5 and 1) round to the same value but differ in their
+-- last bits: the rows go by the unrounded effect, so 3 comes before 4.
+local NEAR_LOG = { "1 lost 16 1/0/2,4", "2 won 20 1/2/3,1", "3 lost 11 1/1/4,5" }
+local NEAR_TABLE = "5 0.4545 0 1\n1 0.4545 1 0\n2 0.0000 0 1\n3 -0.4545 0 1\n4 -0.4545 1 1\n"
+
+local function parsed(lines)
+  local runs = {}
+  for k, line in ipairs(lines) do runs[k] = Balance.parseLogLine(line) end
+  return runs
+end
+
+local function parsedHandLog() return parsed(HAND_LOG) end
+
+test("gate: a draft log line reads back to the same line", function()
+  for _, line in ipairs(HAND_LOG) do
+    local rec = Balance.parseLogLine(line)
+    eq(Balance.logLine(rec.i, rec), line, "round trip")
+  end
+  local rec = Balance.parseLogLine(HAND_LOG[3])
+  eq(rec.i .. " " .. rec.status .. " " .. rec.wave .. " " .. #rec.drafts, "3 lost 12 4", "the run")
+  eq(#rec.drafts[4].keys, 0, "a draft with no offers")
+  eq(rec.drafts[3].pick, 0, "a Skip")
+  eq(table.concat(rec.drafts[2].keys, " "), "5 6 7:R", "the keys")
+  check(Balance.parseLogLine("") == nil and Balance.parseLogLine("1 won x") == nil
+    and Balance.parseLogLine("1 won 20 0/1") == nil, "not log lines")
+end)
+
+test("gate: the learner gives the table worked out for a hand-made log", function()
+  local rows, mean, count = Balance.learnValues(parsedHandLog())
+  eq(count, 4, "runs")
+  eq(mean, 14.5, "mean outcome")
+  eq(Balance.tableText(rows), HAND_TABLE, "the table's text")
+  local values = Balance.valuesOf(rows)
+  eq(values["S:10"], 1.1667, "a value is the rounded effect")
+  eq(values["7:R"], -0.3939, "a Rank card's key")
+  check(values["10"] == nil and values["S:5"] ~= nil and values["5"] ~= nil, "starter keys go apart")
+  local read = Balance.parseTable(HAND_TABLE)
+  for key, v in pairs(values) do eq(read[key], v, "the text reads back to the value of " .. key) end
+  check(not pcall(Balance.learnValues, {}), "no runs, no table")
+  eq(Balance.tableText((Balance.learnValues(parsed(NEAR_LOG)))), NEAR_TABLE, "rows by the unrounded effect")
+end)
+
+-- A hand-made world at a draft: offers { id, family, rank }, n the draft
+-- number, owned card ids.
+local function draftWorld(n, offers, owned)
+  local cards, card, rank, picks = {}, {}, {}, {}
+  for i, o in ipairs(offers) do
+    cards[i] = { id = o[1], family = o[2] or 0, kit = 0, rarity = 0 }
+    card[i], rank[i] = i, o[3] or 0
+    picks[i] = 0
+  end
+  for i, o in ipairs(offers) do
+    for _, id in ipairs(owned or {}) do
+      if o[1] == id then picks[i] = 1 end
+    end
+  end
+  return {
+    spec = { cards = cards, cardN = #cards },
+    draft = { n = n, offerN = #offers, card = card, rank = rank },
+    card = { picks = picks },
+  }
+end
+
+test("gate: the value picker takes the highest offer, the first on ties, an unknown key as 0, never Skip", function()
+  local values = {
+    ["5"] = 0.3, ["6"] = 0.5, ["7:R"] = 0.5, ["8"] = -0.2, ["9"] = -0.1, ["S:20"] = 0.4, ["S:10"] = 0.1, ["S:30"] = 0.2,
+  }
+  local pick = Balance.makePicker("value", nil, values)
+  local state = { r = 1 }
+  eq(pick(draftWorld(1, { { 5 }, { 6 }, { 7, 0, 2 } }), state), 2, "the first of two highest")
+  eq(pick(draftWorld(1, { { 7, 0, 1 }, { 6 } }), state), 1, "a Rank card by its own key")
+  eq(pick(draftWorld(1, { { 8 }, { 99 }, { 9 } }), state), 2, "an unknown key counts 0")
+  eq(pick(draftWorld(1, { { 8 }, { 9 } }), state), 2, "never Skip, even when every offer rates under 0")
+  eq(pick(draftWorld(1, { { 7 }, { 7, 0, 1 } }), state), 2, "a card and its Rank card go apart")
+  eq(state.r, 1, "a wave draft draws nothing")
+  eq(pick(draftWorld(1, {}), state), 0, "no offer: Skip")
+  eq(pick(draftWorld(0, { { 10, 1 }, { 20, 2 }, { 30, 3 } }), state), 2, "the starter draft reads S: keys")
+  eq(state.r, 1, "known starters draw nothing")
+  -- Unknown starters: 807, 249 and 73 thousandths of 0.001 from the
+  -- run's generator (16807, 282475249, 1622650073).
+  eq(pick(draftWorld(0, { { 11, 1 }, { 21, 2 }, { 31, 3 } }), state), 1, "unknown starters by the generator")
+  eq(state.r, 1622650073, "one draw an unknown starter")
+  eq(pick(draftWorld(0, { { 11, 1 }, { 20, 2 } }), { r = 1 }), 2, "a known starter over the unknown one")
+  check(not pcall(Balance.makePicker, "value"), "value needs a table")
+  check(not pcall(Balance.makePicker, "valueS4", nil, values), "no family 4")
+end)
+
+test("gate: valueS<f> takes family f's starter, then plays as the value picker", function()
+  local values = { ["S:10"] = 0.9, ["S:20"] = 0.5, ["S:30"] = 0.1, ["5"] = 0.1, ["6"] = 0.2 }
+  local starters = { { 30, 3 }, { 10, 1 }, { 20, 2 } }
+  for f, want in ipairs({ 2, 3, 1 }) do
+    local state = { r = 1 }
+    eq(Balance.makePicker("valueS" .. f, nil, values)(draftWorld(0, starters), state), want, "family " .. f)
+    eq(state.r, 1, "the forced starter draws nothing")
+  end
+  local s2 = Balance.makePicker("valueS2", nil, values)
+  eq(s2(draftWorld(1, { { 5 }, { 6 } }), { r = 1 }), 2, "then the highest offer")
+  eq(s2(draftWorld(0, { { 30, 3 }, { 10, 1 } }), { r = 1 }), 2, "no starter of the family: the value rule")
+end)
+
+test("gate: breadth never takes an owned card while a new one is offered", function()
+  local pick = Balance.makePicker("breadth")
+  local owned = { 5, 6 }
+  for r = 1, 40 do
+    local state = { r = r }
+    eq(pick(draftWorld(1, { { 5 }, { 8, 0, 1 }, { 7 }, { 6 } }, owned), state), 3, "the one new card, r " .. r)
+    check(state.r ~= r, "a draw a draft")
+  end
+  local seen = {}
+  for r = 1, 40 do
+    local i = pick(draftWorld(1, { { 5 }, { 7 }, { 6 }, { 9 } }, owned), { r = r })
+    check(i == 2 or i == 4, "a new card")
+    seen[i] = true
+  end
+  check(seen[2] and seen[4], "either new card")
+  seen = {}
+  for r = 1, 40 do seen[pick(draftWorld(1, { { 5 }, { 6 }, { 7, 0, 1 } }, owned), { r = r })] = true end
+  check(seen[1] and seen[2] and seen[3], "nothing new: any offer, a Rank card included")
+  seen = {}
+  for r = 1, 40 do seen[pick(draftWorld(0, { { 10, 1 }, { 20, 2 }, { 30, 3 } }), { r = r })] = true end
+  check(seen[1] and seen[2] and seen[3], "a random starter")
+  eq(pick(draftWorld(1, {}), { r = 1 }), 0, "no offer: Skip")
+end)
+
+-- Cards by id for hand-made runs: family, kit.
+local HAND_CARDS = {
+  ["100"] = { family = 1, kit = 0, rarity = 0 }, ["101"] = { family = 1, kit = 0, rarity = 1 },
+  ["200"] = { family = 2, kit = 0, rarity = 0 }, ["201"] = { family = 2, kit = 0, rarity = 0 },
+  ["202"] = { family = 2, kit = 0, rarity = 2 }, ["300"] = { family = 3, kit = 0, rarity = 0 },
+  ["900"] = { family = 0, kit = 0, rarity = 3 }, ["50"] = { family = 1, kit = 1, rarity = 0 },
+}
+
+test("gate: a logged run's cards, families and script agreement, Jaccard, distinct sets and the core", function()
+  -- Starter 100 (family 1); then 200, 101, 900, Rank 50, 201, Rank 101,
+  -- Rank 202: two family-2 cards and one more as a Rank card only.
+  local rec = Balance.parseLogLine(
+    "1 won 20 0/1/100,200,300 1/1/200,101 2/2/202,101 3/1/900,300 4/2/202,50:R 5/1/201,101:R 6/2/900,101:R 7/1/202:R,300")
+  local run = Balance.readRun(HAND_CARDS, rec)
+  eq(run.starter .. " " .. run.family, "100 1", "the starter")
+  eq(Balance.setText(run.set), "100,101,200,201,900", "the non-Rank cards")
+  eq(run.byFamily[1] .. " " .. run.byFamily[2], "2 2", "the family cards")
+  check(run.byFamily[0] == nil, "neutral cards count for no family")
+  eq(("%d %d %d %d"):format(run.mix.same, run.mix.other, run.mix.neutral, run.mix.kit), "2 3 1 1", "the wave picks")
+  -- The family-1 picker would take 101, 101, 900, 50:R, 101:R, 101:R and
+  -- 202:R (another family's Rank card scores its rarity).
+  eq(run.agree .. "/" .. run.drafts, "5/7", "agreement with the starter family's picker")
+  check(Balance.crossesFamilies(run, 2), "two family-2 cards")
+  check(not Balance.crossesFamilies(run, 3), "not three")
+  local one = Balance.readRun(HAND_CARDS, Balance.parseLogLine("2 lost 9 0/2/100,200 1/1/101:R,200 2/1/100,300"))
+  eq(one.family, 2, "a family-2 starter")
+  check(not Balance.crossesFamilies(one, 2), "a Rank card is no second card")
+  local same = Balance.readRun(HAND_CARDS, Balance.parseLogLine("3 lost 9 0/2/100,200 1/1/201,202 2/1/202,101"))
+  check(not Balance.crossesFamilies(same, 2), "cards of the starter's own family do not cross")
+  check(not pcall(Balance.readRun, HAND_CARDS, Balance.parseLogLine("4 lost 9 0/1/100 1/1/777")), "an unknown card stops it")
+
+  local a, b, c = { x = true, y = true, z = true }, { y = true, z = true, w = true }, { x = true }
+  eq(Balance.jaccard(a, b), 0.5, "2 shared of 4")
+  eq(Balance.jaccard(a, c), 1 / 3, "1 of 3")
+  eq(Balance.jaccard({}, {}), 1, "two empty sets")
+  eq(Balance.meanJaccard({ a, b, c }), (0.5 + 1 / 3 + 0) / 3, "the mean over the three pairs")
+  check(Balance.meanJaccard({ a }) == nil, "no pair")
+  eq(Balance.distinctSets({ a, { z = true, y = true, x = true }, b, c }), 3, "equal sets count once")
+  eq(table.concat(Balance.coreOf({ a, b, { y = true }, { y = true, z = true }, c }, 0.8), " "), "y", "in 4 of 5")
+  eq(table.concat(Balance.coreOf({ a, b, { y = true }, { y = true, z = true } }, 0.75), " "), "y z", "in 3 of 4")
+  check(Balance.coreOf({}, 0.8) == nil, "no sets, no core")
+  eq(Balance.trueMedian({ 13, 10, 12, 11 }), 11.5, "the mean of the two middle ones")
+  eq(Balance.trueMedian({ 13, 10, 12 }), 12, "the middle one")
+  check(Balance.trueMedian({}) == nil, "no median")
+  check(Balance.rateAtMost(24, 240, 0, 240, 10) and not Balance.rateAtMost(25, 240, 0, 240, 10), "10% of 240")
+  check(Balance.rateAtLeast(24, 240, 0, 240, 10) and not Balance.rateAtLeast(23, 240, 0, 240, 10), "at least 10%")
+  check(Balance.rateAtLeast(47, 120, 93, 240, 0) and not Balance.rateAtLeast(46, 120, 93, 240, 0),
+    "39.2 is at least 38.75, 38.3 is not")
+  check(Balance.rateAtMost(28, 120, 93, 240, -15) and not Balance.rateAtMost(29, 120, 93, 240, -15),
+    "23.3 is at most 38.75 - 15, 24.2 is not")
+end)
+
+test("gate: a logged run plays as the plain run, and its log names its picks", function()
+  local seed = 1000 + 7919 * 3
+  local plain = Balance.play(Sim, T.LEGACY, "random", 1, seed)
+  local logged = Balance.play(Sim, T.LEGACY, "random", 1, seed, nil, { log = true })
+  eq(Sim.hash(logged.world), Sim.hash(plain.world), "the same run")
+  check(plain.drafts == nil and plain.health == nil, "no log unasked")
+  eq(logged.health[0], 100, "full health at the starter draft")
+  local picks = {}
+  for _, e in ipairs(logged.drafts) do
+    if e.pick > 0 then picks[#picks + 1] = e.keys[e.pick] end
+  end
+  local want = {}
+  for k, id in ipairs(plain.picks) do want[k] = (id:gsub(":%d+$", ":R")) end
+  eq(table.concat(picks, " "), table.concat(want, " "), "the log's picks")
+  eq(logged.drafts[1].n, 0, "the starter draft first")
+  local line = Balance.logLine(3, logged)
+  eq(Balance.logLine(3, Balance.parseLogLine(line)), line, "its line reads back")
+  -- A value table learned from that run plays.
+  local values = Balance.valuesOf((Balance.learnValues({ Balance.parseLogLine(line) })))
+  local v = Balance.play(Sim, T.LEGACY, "value", 1, seed, nil, { values = values })
+  check(v.status ~= "running", "a value run ends")
+end, nil, 1)
+
+---------------------------------------------------------------------------
+-- tools/gate.lua
+
+local function shell(cmd)
+  local p = io.popen(cmd .. " 2>&1")
+  local out = p:read("*a")
+  p:close()
+  return out
+end
+
+local function tool(args)
+  return shell("cd " .. ("'" .. root:gsub("'", "'\\''") .. "'") .. " && lua-5.1 tools/gate.lua " .. args)
+end
+
+local function toolStatus(args)
+  return os.execute("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/gate.lua " .. args .. " >/dev/null 2>&1")
+end
+
+local function tempDir()
+  local path = os.tmpname()
+  os.remove(path)
+  assert(os.execute("mkdir -p '" .. path .. "'") == 0)
+  return path
+end
+
+local function writeFile(path, text)
+  local f = assert(io.open(path, "wb"))
+  f:write(text)
+  f:close()
+end
+
+local function readFile(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text
+end
+
+-- The digest a job's .meta names its table by: djb2 mod 2^32, in hex.
+local function digest(text)
+  local h = 5381
+  for i = 1, #text do h = (h * 33 + text:byte(i)) % 4294967296 end
+  return ("%08x"):format(h)
+end
+
+test("gate: tools/gate.lua learns the hand-made table and refuses a window with a run missing", function()
+  local dir = tempDir()
+  writeFile(dir .. "/a.log", table.concat({ HAND_LOG[1], HAND_LOG[2] }, "\n") .. "\n")
+  -- A run logged twice counts once.
+  writeFile(dir .. "/b.log", table.concat({ HAND_LOG[2], HAND_LOG[3], HAND_LOG[4] }, "\n") .. "\n")
+  local out = tool(("learn %s/t.txt 1 4 %s/a.log %s/b.log"):format(dir, dir, dir))
+  eq(out, dir .. "/t.txt: 4 runs, mean outcome 14.50, 11 keys\n", "what it prints")
+  eq(readFile(dir .. "/t.txt"), HAND_TABLE, "the table")
+  local narrow = tool(("learn %s/u.txt 2 3 %s/b.log"):format(dir, dir))
+  eq(narrow, dir .. "/u.txt: 2 runs, mean outcome 11.00, 10 keys\n", "the window's runs only")
+  check(toolStatus(("learn %s/v.txt 1 5 %s/a.log %s/b.log"):format(dir, dir, dir)) ~= 0, "no run 5")
+  check(readFile(dir .. "/v.txt") == nil, "no table then")
+  writeFile(dir .. "/c.log", HAND_LOG[4]:gsub("lost 15", "lost 16") .. "\n")
+  check(toolStatus(("learn %s/w.txt 1 4 %s/a.log %s/b.log %s/c.log"):format(dir, dir, dir, dir)) ~= 0,
+    "two different runs for one i")
+  os.execute("rm -r '" .. dir .. "'")
+end)
+
+test("gate: tools/gate.lua play writes a run's lines once and stamps its outdir", function()
+  local dir = tempDir()
+  local out = tool("play legacy random 2 1 " .. dir)
+  check(out:find("played " .. dir .. "/runs/LEGACY-random-2: 1 runs", 1, true), "played: " .. out)
+  local r = Balance.play(Sim, T.LEGACY, "random", 1, 1000 + 7919 * 2, nil, { log = true })
+  eq(readFile(dir .. "/runs/LEGACY-random-2.log"), Balance.logLine(2, r) .. "\n", "the log line")
+  local trace = {}
+  for k, wave in ipairs({ 3, 6, 9, 12, 15 }) do trace[k] = r.health[wave] and tostring(r.health[wave]) or "-" end
+  eq(readFile(dir .. "/runs/LEGACY-random-2.runs"), ("2 %s %d %d %d T:%s %s\n"):format(r.status, r.wave,
+    r.tick, r.hp, table.concat(trace, ","), table.concat(r.picks, " ")), "the run line")
+  check(readFile(dir .. "/runs/LEGACY-random-2.meta"):find("^runs 1 secs %S+ table %-\n$"), "the meta line")
+  eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s\n"):format(
+    Sim.contentHash(Sim.contentFor(T.LEGACY)), tostring(Sim.SIM_VERSION)), "the stamp")
+  eq(tool("play legacy random 2 1 " .. dir), "done " .. dir .. "/runs/LEGACY-random-2\n", "not played again")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " keystone=2") ~= 0, "another keystone in that outdir")
+  check(toolStatus("play legacy value 2 1 " .. dir) ~= 0, "value needs a table")
+  check(toolStatus("play legacy nobody 2 1 " .. dir) ~= 0, "no such picker")
+  check(toolStatus("gate legacy " .. dir .. " runs report=1 learn=100 runs=60") ~= 0, "overlapping windows")
+  os.execute("rm -r '" .. dir .. "'")
+end, nil, 1)
+
+-- Hand-made gates of the legacy set, on report=1 learn=101 runs=2
+-- spread=103 and n seeds: each cell's runs written as the tool's jobs
+-- would be, so that the report's rows are read on runs whose numbers are
+-- known. Each threshold is met at its edge in one gate and missed alone
+-- in another.
+local LEGACY_STARTER = { "421", "8232", "3599" }
+local FILLER = "22888"
+-- Per family: two cards of the next family (a win's cards of another
+-- family) and cards of its own; neutral cards.
+local OTHER = { { "60103", "16255" }, { "8190", "5675" }, { "8056", "408490" } }
+local OWN = {
+  { "16578", "16038", "16089", "408438" },
+  { "16256", "16266", "324", "8075", "8227", "408498" },
+  { "408341", "192058", "16173", "16189", "2484" },
+}
+local NEUTRAL = { "22888", "16323", "15366", "17538" }
+-- Close sets: eight cards every one holds, two of each family and two
+-- neutral ones, and one that varies.
+local CLOSE = { "16578", "16038", "16256", "16266", "408341", "192058", "22888", "15366" }
+local VARIANT = { "16089", "408438", "324", "8075", "8227", "16173", "16189", "2484", "17538" }
+
+-- The wave picks of family f's k-th win: two cards of another family
+-- (one with single), an own card and a neutral one; with close, CLOSE
+-- and the k-th variant.
+local function winPicks(f, k, mode)
+  if mode == "close" then
+    local list = {}
+    for i, id in ipairs(CLOSE) do list[i] = id end
+    list[#list + 1] = VARIANT[k]
+    return list
+  end
+  local list = { OTHER[f][1] }
+  if mode ~= "single" then list[#list + 1] = OTHER[f][2] end
+  list[#list + 1] = OWN[f][(k - 1) % #OWN[f] + 1]
+  list[#list + 1] = NEUTRAL[(k - 1) % #NEUTRAL + 1]
+  return list
+end
+
+-- count wins of family f, the k-th as winPicks(f, from + k), modes[k] or
+-- mode its mode.
+local function wins(f, count, mode, from, modes)
+  local list = { family = f }
+  for k = 1, count do list[k] = winPicks(f, (from or 0) + k, (modes or {})[k] or mode) end
+  return list
+end
+
+local function handRun(i, status, wave, family, picks)
+  local drafts = { ("0/%d/%s"):format(family, table.concat(LEGACY_STARTER, ",")) }
+  for k, id in ipairs(picks or {}) do drafts[#drafts + 1] = ("%d/1/%s,%s"):format(k, id, FILLER) end
+  return ("%d %s %d %s"):format(i, status, wave, table.concat(drafts, " "))
+end
+
+-- n runs of the starter of winList's family (default 1): winList[i] the
+-- wave picks of a won run i, the rest lost on wave 12. ends: instead,
+-- each run's end wave (21: a win), all with no picks.
+local function cellRuns(n, winList, ends)
+  local out = {}
+  for i = 1, n do
+    if ends then
+      out[i] = { ends[i] == 21 and "won" or "lost", math.min(ends[i], 20), "95,85,-,-,-", 1 }
+    elseif winList and winList[i] then
+      out[i] = { "won", 20, nil, winList.family, winList[i] }
+    else
+      out[i] = { "lost", 12, nil, winList and winList.family or 1 }
+    end
+  end
+  return out
+end
+
+local function writeCell(dir, label, runs, tableText)
+  local runLines, logLines = {}, {}
+  for i, r in ipairs(runs) do
+    runLines[i] = ("%d %s %d 100 0 T:%s\n"):format(i, r[1], r[2], r[3] or "90,80,70,-,-")
+    logLines[i] = handRun(i, r[1], r[2], r[4], r[5]) .. "\n"
+  end
+  local base = dir .. "/runs/LEGACY-" .. label .. "-1"
+  writeFile(base .. ".runs", table.concat(runLines))
+  writeFile(base .. ".log", table.concat(logLines))
+  writeFile(base .. ".meta", ("runs %d secs %d table %s\n"):format(#runs, #runs, tableText and digest(tableText) or "-"))
+end
+
+-- k wins of family 1 with no wave picks.
+local function count(k)
+  local t = { family = 1 }
+  for i = 1, k do t[i] = {} end
+  return t
+end
+
+local SKIP_ENDS = { 8, 9, 10, 11, 12, 13, 14, 14, 14, 15 }
+
+-- The gates: n, random's wins, the forced cells' wins, value (a forced
+-- cell's own runs by family, or wins of its own), the spread table's
+-- value wins, the scripts' wins (family1-3, greedy, breadth), skip's end
+-- waves; then the lines the report must print.
+local GATES = {
+  {
+    name = "edges", n = 10, random = 1, value = 3, spread = 6, scripts = { 1, 0, 0, 0, 2 },
+    forced = { wins(1, 2), wins(2, 3), wins(3, 4) },
+    want = {
+      "G1 careless: random 1/10 10.0%; at most 10%: pass\n",
+      "G2 value picker: value 4/10 40.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      -- valueS1 at 20% misses G1 + 15 alone.
+      "G3 themes: valueS1 2/10 20.0% short, valueS2 3/10 30.0% ok, valueS3 4/10 40.0% ok; "
+        .. "each at least 20%, G1 + 15 and the best - 30: FAIL\n",
+      "G4 floor: skip lost 10/10, 9 of the losses on waves 8-14 (90.0%, at least 90%), median end wave 12.5 (10-13): pass\n",
+      "G5 scripts and rules: family1 1/5 20.0%, family2 0/5 0.0%, family3 0/5 0.0%, greedy 0/5 0.0%, "
+        .. "breadth 2/5 40.0%; each at most G2 - 15 (25.0%): FAIL\n",
+      "G6 no prescribed build: 9 wins pooled (4 free wins were a forced run's own and count once); "
+        .. "distinct card sets 9 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 9 (100.0%, at least 90%): pass\n",
+      "spread: value with the spread table 6/10 60.0%, 20.0 points from G2; within 12: no, not decided\n",
+      "gate: FAIL G3 G5, reading not decided\n",
+      "value picker's starters: 3599 ",
+      "health % after waves 3 / 6 / 9 (a run ended before counts 0): skip 95.0 / 85.0 / 0.0; "
+        .. "random 90.0 / 80.0 / 70.0; value 90.0 / 80.0 / 70.0\n",
+    },
+  },
+  {
+    name = "close", n = 20, random = 0, value = 3, spread = 11, scripts = { 3, 0, 0, 0, 0 },
+    forced = { wins(1, 3, "close"), wins(2, 4, "close"), wins(3, 9, "close") },
+    skip = { 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15 },
+    want = {
+      "G2 value picker: value 9/20 45.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      -- valueS1 at 15% misses the 20% floor alone (G1 + 15 and the best -
+      -- 30 are 15).
+      "G3 themes: valueS1 3/20 15.0% short, valueS2 4/20 20.0% ok, valueS3 9/20 45.0% ok;",
+      "G4 floor: skip lost 20/20, 18 of the losses on waves 8-14 (90.0%, at least 90%), median end wave 12.5 (10-13): pass\n",
+      "G5 scripts and rules: family1 3/10 30.0%, family2 0/10 0.0%, family3 0/10 0.0%, greedy 0/10 0.0%, "
+        .. "breadth 0/10 0.0%; each at most G2 - 15 (30.0%): pass\n",
+      -- Close sets: G6 misses the Jaccard limit alone.
+      "G6 no prescribed build: 16 wins pooled (9 free wins were a forced run's own and count once); "
+        .. "distinct card sets 16 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 16 (100.0%, at least 90%): FAIL\n",
+      "spread: value with the spread table 11/20 55.0%, 10.0 points from G2; within 12: yes, decided\n",
+      "gate: FAIL G3 G6, reading decided\n",
+    },
+  },
+  {
+    name = "single", n = 10, random = 0, value = 1, spread = 3, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 3), wins(2, 4), wins(3, 7, nil, 0, { "single", "single" }) },
+    skip = { 7, 7, 10, 11, 12, 12, 13, 13, 14, 15 },
+    want = {
+      "G1 careless: random 0/10 0.0%; at most 10%: pass\n",
+      "G2 value picker: value 3/10 30.0%; within 30-50%: yes; within 35-45% (placed): no; at least G1 + 30: yes; pass\n",
+      -- valueS1 at 30% misses the best - 30 alone.
+      "G3 themes: valueS1 3/10 30.0% short, valueS2 4/10 40.0% ok, valueS3 7/10 70.0% ok;",
+      "G4 floor: skip lost 10/10, 7 of the losses on waves 8-14 (70.0%, at least 90%), median end wave 12.0 (10-13): FAIL\n",
+      -- Two wins hold one card of another family: G6 misses that limit
+      -- alone.
+      "G6 no prescribed build: 14 wins pooled (3 free wins were a forced run's own and count once); "
+        .. "distinct card sets 14 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 12 (85.7%, at least 90%): FAIL\n",
+      "gate: FAIL G3 G4 G6, reading decided\n",
+    },
+  },
+  {
+    name = "same", n = 10, random = 2, value = wins(3, 6, nil, 4), spread = 6, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 3), wins(2, 3), wins(3, 4, nil, 0) },
+    sameAs = { 3, 4, 3 },
+    skip = { 13, 13, 13, 14, 14, 14, 14, 14, 14, 14 },
+    want = {
+      "G1 careless: random 2/10 20.0%; at most 10%: FAIL\n",
+      "G2 value picker: value 6/10 60.0%; within 30-50%: no; within 35-45% (placed): no; at least G1 + 30: yes; FAIL\n",
+      "G4 floor: skip lost 10/10, 10 of the losses on waves 8-14 (100.0%, at least 90%), median end wave 14.0 (10-13): FAIL\n",
+      -- valueS3's fourth win holds its third's cards: G6 misses the
+      -- distinct sets alone.
+      "G6 no prescribed build: 16 wins pooled (0 free wins were a forced run's own and count once); "
+        .. "distinct card sets 15 (93.8%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 16 (100.0%, at least 90%): FAIL\n",
+      "gate: FAIL G1 G2 G3 G4 G6, reading decided\n",
+    },
+  },
+  {
+    name = "none", n = 10, random = 0, value = 3, spread = 0, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
+    skip = { 8, 9, 10, 11, 12, 13, 14, 14, 14, 21 },
+    want = {
+      "G2 value picker: value 0/10 0.0%; within 30-50%: no;",
+      "G4 floor: skip lost 9/10,",
+      "G5 scripts and rules: family1 0/5 0.0%, family2 0/5 0.0%, family3 0/5 0.0%, greedy 0/5 0.0%, "
+        .. "breadth 0/5 0.0%; each at most G2 - 15 (-15.0%): FAIL\n",
+      "G6 no prescribed build: 0 wins pooled (0 free wins were a forced run's own and count once); distinct card "
+        .. "sets 0 (-, at least 95%); mean Jaccard - (at most 0.60); 2+ cards of another family 0 (-, at least 90%): "
+        .. "FAIL (fewer than 2 wins)\n",
+      "meta core of valueS1 (cards in at least 80% of its 0 wins): no wins\n",
+      "meta core under every starter: - (a starter has no wins)\n",
+      "meta core of value: no wins\n",
+      "gate: FAIL G2 G3 G4 G5 G6, reading decided\n",
+    },
+  },
+}
+
+-- Writes gate g into dir; returns the read runs of the wins the report
+-- pools for G6 (forced, then value's own).
+local function handGate(dir, g)
+  os.execute("mkdir -p '" .. dir .. "/runs' '" .. dir .. "/tables'")
+  local A, B = "S:421 0.5 1 2\n", "S:3599 0.5 1 2\n"
+  writeFile(dir .. "/tables/LEGACY-T2-101.txt", A)
+  writeFile(dir .. "/tables/LEGACY-T2-103.txt", B)
+  local forced = {}
+  for f = 1, 3 do
+    local list = g.forced[f]
+    if g.sameAs and g.sameAs[1] == f then list[g.sameAs[2]] = list[g.sameAs[3]] end
+    forced[f] = cellRuns(g.n, list)
+    writeCell(dir, "valueS" .. f .. "-LEGACY-T2-101", forced[f], A)
+  end
+  local value = type(g.value) == "number" and forced[g.value] or cellRuns(g.n, g.value)
+  writeCell(dir, "value-LEGACY-T2-101", value, A)
+  writeCell(dir, "value-LEGACY-T2-103", cellRuns(g.n, count(g.spread)), B)
+  writeCell(dir, "random", cellRuns(g.n, count(g.random)))
+  writeCell(dir, "skip", cellRuns(g.n, nil, g.skip or SKIP_ENDS))
+  for k, label in ipairs({ "family1", "family2", "family3", "greedy", "breadth" }) do
+    writeCell(dir, label, cellRuns(math.floor(g.n / 2), count(g.scripts[k])))
+  end
+  local byId = Balance.cardsById(Sim.compile(Sim.contentFor(T.LEGACY)))
+  local pooled = {}
+  local function add(runs)
+    for i, r in ipairs(runs) do
+      if r[1] == "won" then pooled[#pooled + 1] = Balance.readRun(byId, Balance.parseLogLine(handRun(i, r[1], r[2], r[4], r[5]))) end
+    end
+  end
+  for f = 1, 3 do add(forced[f]) end
+  if type(g.value) ~= "number" then add(value) end
+  return pooled
+end
+
+test("gate: tools/gate.lua report reads each gate row at its threshold on hand-made gates", function()
+  for _, g in ipairs(GATES) do
+    local dir = tempDir()
+    local pooled = handGate(dir, g)
+    local args = (" report=1 n=%d learn=101 runs=2 spread=103"):format(g.n)
+    local out = tool("report legacy " .. dir .. args)
+    local sets = {}
+    for k, run in ipairs(pooled) do sets[k] = run.set end
+    local jac = Balance.meanJaccard(sets)
+    if g.name == "close" then check(jac > 0.60, "close sets: " .. jac) elseif jac then check(jac <= 0.60, g.name .. ": " .. jac) end
+    for _, line in ipairs(g.want) do
+      if line:find("mean Jaccard %s", 1, true) then line = line:gsub("%%s", ("%.2f"):format(jac)) end
+      check(out:find(line, 1, true), g.name .. ": missing " .. line .. "\n" .. out)
+    end
+    if g.name == "edges" then
+      check(out:find("windows: report i 1-10 (scripts i 1-5); table LEGACY-T2-101.txt from random i 101-102; "
+        .. "spread table LEGACY-T2-103.txt from random i 103-104\n", 1, true), "the windows")
+      eq(readFile(dir .. "/report-LEGACY-T2-101-1.txt"), out, "the report's file")
+    end
+    os.execute("rm -r '" .. dir .. "'")
+  end
+  local empty = tempDir()
+  check(toolStatus("report legacy " .. empty .. " report=1 n=10 learn=101 runs=2 spread=103") ~= 0,
+    "missing jobs stop the report")
+  os.execute("rm -r '" .. empty .. "'")
+end, nil, 1)
