@@ -2,8 +2,8 @@
 -- draft log and its lines, the value-table learner on a hand-made log,
 -- the value pickers and breadth on hand-made drafts, the measures the
 -- gate reads from logged runs, and the tool's commands, its report rows
--- read on a hand-made gate of the legacy set. Only two runs are played,
--- on the legacy set.
+-- read on hand-made gates of the legacy set. Five short runs of the
+-- legacy set are played, one of them in a tool process.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -122,6 +122,13 @@ test("gate: the value picker takes the highest offer, the first on ties, an unkn
   eq(pick(draftWorld(0, { { 11, 1 }, { 21, 2 }, { 31, 3 } }), state), 1, "unknown starters by the generator")
   eq(state.r, 1622650073, "one draw an unknown starter")
   eq(pick(draftWorld(0, { { 11, 1 }, { 20, 2 } }), { r = 1 }), 2, "a known starter over the unknown one")
+  -- An unknown wave key is worth 0 exactly, and an unknown starter that
+  -- draws 16807 from r 1 is worth 0.000807.
+  local near = Balance.makePicker("value", nil, { ["5"] = 0.0001, ["6"] = -0.0001, ["S:20"] = 0.001, ["S:30"] = 0.0008 })
+  eq(near(draftWorld(1, { { 99 }, { 5 } }), { r = 1 }), 2, "a known 0.0001 over an unknown key")
+  eq(near(draftWorld(1, { { 6 }, { 99 } }), { r = 1 }), 2, "an unknown key over a known -0.0001")
+  eq(near(draftWorld(0, { { 11, 1 }, { 20, 2 } }), { r = 1 }), 2, "a known starter's 0.001 over 0.000807")
+  eq(near(draftWorld(0, { { 30, 3 }, { 11, 1 } }), { r = 1 }), 2, "0.000807 over a known starter's 0.0008")
   check(not pcall(Balance.makePicker, "value"), "value needs a table")
   check(not pcall(Balance.makePicker, "valueS4", nil, values), "no family 4")
 end)
@@ -161,6 +168,14 @@ test("gate: breadth never takes an owned card while a new one is offered", funct
   for r = 1, 40 do seen[pick(draftWorld(0, { { 10, 1 }, { 20, 2 }, { 30, 3 } }), { r = r })] = true end
   check(seen[1] and seen[2] and seen[3], "a random starter")
   eq(pick(draftWorld(1, {}), { r = 1 }), 0, "no offer: Skip")
+  -- From r 1 the generator gives 16807, 282475249, 1622650073, 984943658
+  -- and 1144108930, one number a draft; of the offers 5, 7, 6, 9 and 10
+  -- the new ones are offers 2, 4 and 5, and the pick is the
+  -- (1 + r % 3)-th of them.
+  local state, seq = { r = 1 }, {}
+  for k = 1, 5 do seq[k] = pick(draftWorld(1, { { 5 }, { 7 }, { 6 }, { 9 }, { 10 } }, owned), state) end
+  eq(table.concat(seq, " "), "4 4 5 5 4", "the picks from r 1")
+  eq(state.r, 1144108930, "one draw a draft")
 end)
 
 -- Cards by id for hand-made runs: family, kit.
@@ -193,6 +208,10 @@ test("gate: a logged run's cards, families and script agreement, Jaccard, distin
   local same = Balance.readRun(HAND_CARDS, Balance.parseLogLine("3 lost 9 0/2/100,200 1/1/201,202 2/1/202,101"))
   check(not Balance.crossesFamilies(same, 2), "cards of the starter's own family do not cross")
   check(not pcall(Balance.readRun, HAND_CARDS, Balance.parseLogLine("4 lost 9 0/1/100 1/1/777")), "an unknown card stops it")
+  -- 200 and 201, then 300 and 201, score 0 each for the family-1 picker:
+  -- it takes the first of the tied offers.
+  local tied = Balance.readRun(HAND_CARDS, Balance.parseLogLine("5 lost 9 0/1/100 1/1/200,201 2/1/300,201"))
+  eq(tied.agree .. "/" .. tied.drafts, "2/2", "the first of tied offers")
 
   local a, b, c = { x = true, y = true, z = true }, { y = true, z = true, w = true }, { x = true }
   eq(Balance.jaccard(a, b), 0.5, "2 shared of 4")
@@ -218,10 +237,26 @@ end)
 test("gate: a logged run plays as the plain run, and its log names its picks", function()
   local seed = 1000 + 7919 * 3
   local plain = Balance.play(Sim, T.LEGACY, "random", 1, seed)
-  local logged = Balance.play(Sim, T.LEGACY, "random", 1, seed, nil, { log = true })
+  -- The tower's health and maximum as each wave's draft opens.
+  local atDraft = {}
+  local logged = Balance.play(Sim, T.LEGACY, "random", 1, seed, nil, { log = true, after = function(w)
+    if w.draft.open == 1 and not atDraft[w.wave] then
+      atDraft[w.wave] = { w.ent.hp[w.towerSlot], w.ent.maxHp[w.towerSlot] }
+    end
+  end })
   eq(Sim.hash(logged.world), Sim.hash(plain.world), "the same run")
   check(plain.drafts == nil and plain.health == nil, "no log unasked")
   eq(logged.health[0], 100, "full health at the starter draft")
+  local fractions, waves = 0, 0
+  for wave in pairs(logged.health) do
+    if wave > 0 then
+      local hp, max = atDraft[wave][1], atDraft[wave][2]
+      eq(logged.health[wave], (100 * hp - (100 * hp) % max) / max, "the percent after wave " .. wave .. ", rounded down")
+      if (100 * hp) % max ~= 0 then fractions = fractions + 1 end
+      waves = waves + 1
+    end
+  end
+  check(waves >= 9 and fractions > 0, "percents with a fraction among " .. waves .. " waves")
   local picks = {}
   for _, e in ipairs(logged.drafts) do
     if e.pick > 0 then picks[#picks + 1] = e.keys[e.pick] end
@@ -326,8 +361,9 @@ end, nil, 1)
 -- Hand-made gates of the legacy set, on report=1 learn=101 runs=2
 -- spread=103 and n seeds: each cell's runs written as the tool's jobs
 -- would be, so that the report's rows are read on runs whose numbers are
--- known. Each threshold is met at its edge in one gate and missed alone
--- in another.
+-- known. Each threshold is met exactly at its edge in a gate whose row
+-- passes, so that a threshold moved by one step turns that row, and most
+-- are missed in another gate.
 local LEGACY_STARTER = { "421", "8232", "3599" }
 local FILLER = "22888"
 -- Per family: two cards of the next family (a win's cards of another
@@ -410,6 +446,27 @@ local function count(k)
   for i = 1, k do t[i] = {} end
   return t
 end
+
+-- Wins of family f, one a list in variants: the common cards and that
+-- list.
+local function sharedWins(f, common, variants)
+  local t = { family = f }
+  for k, more in ipairs(variants) do
+    local list = {}
+    for i, id in ipairs(common) do list[i] = id end
+    for _, id in ipairs(more) do list[#list + 1] = id end
+    t[k] = list
+  end
+  return t
+end
+
+-- Nine family-1 wins: the starter, two family-2 cards and two neutral
+-- ones in every set, and two cards no other set holds: every pair of sets
+-- shares 5 of 9 cards, a mean Jaccard of 0.56.
+local MID = sharedWins(1, { "60103", "16255", "22888", "16323" }, {
+  { "8050", "408490" }, { "8056", "408438" }, { "16578", "16038" }, { "16089", "16166" }, { "77756", "17364" },
+  { "324", "408498" }, { "16256", "16266" }, { "8075", "8227" }, { "51533", "1223031" },
+})
 
 local SKIP_ENDS = { 8, 9, 10, 11, 12, 13, 14, 14, 14, 15 }
 
@@ -513,6 +570,61 @@ local GATES = {
       "gate: FAIL G2 G3 G4 G5 G6, reading decided\n",
     },
   },
+  {
+    -- valueS1's fifth win holds its first's cards, and valueS3's first two
+    -- hold one card of another family.
+    name = "upper edges", n = 20, random = 2, value = 3, spread = 10, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 5), wins(2, 5), wins(3, 10, nil, 0, { "single", "single" }) },
+    skip = { 10, 11, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15 },
+    want = {
+      "G2 value picker: value 10/20 50.0%; within 30-50%: yes; within 35-45% (placed): no; at least G1 + 30: yes; pass\n",
+      "G3 themes: valueS1 5/20 25.0% ok, valueS2 5/20 25.0% ok, valueS3 10/20 50.0% ok; "
+        .. "each at least 20%, G1 + 15 and the best - 30: pass\n",
+      "G4 floor: skip lost 20/20, 18 of the losses on waves 8-14 (90.0%, at least 90%), median end wave 13.0 (10-13): pass\n",
+      "G6 no prescribed build: 20 wins pooled (10 free wins were a forced run's own and count once); "
+        .. "distinct card sets 19 (95.0%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 18 (90.0%, at least 90%): pass\n",
+      "gate: pass, reading decided\n",
+    },
+  },
+  {
+    name = "lower edges", n = 20, random = 0, value = 2, spread = 7, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 4), wins(2, 7), wins(3, 4) },
+    skip = { 8, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 11, 11, 12, 12, 13, 14, 14, 15 },
+    want = {
+      "G2 value picker: value 7/20 35.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      "G4 floor: skip lost 20/20, 19 of the losses on waves 8-14 (95.0%, at least 90%), median end wave 10.0 (10-13): pass\n",
+    },
+  },
+  {
+    -- Wins whose sets share 5 of 9 cards: a mean Jaccard over 0.50 that
+    -- passes; and a spread of 3 wins in 25, 12 points.
+    name = "middle", n = 25, random = 0, value = MID, spread = 12, scripts = { 0, 0, 0, 0, 0 }, jaccardOver = 0.50,
+    forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
+    skip = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 },
+    want = {
+      "G6 no prescribed build: 9 wins pooled (0 free wins were a forced run's own and count once); "
+        .. "distinct card sets 9 (100.0%, at least 95%); mean Jaccard 0.56 (at most 0.60); "
+        .. "2+ cards of another family 9 (100.0%, at least 90%): pass\n",
+      "spread: value with the spread table 12/25 48.0%, 12.0 points from G2; within 12: yes, decided\n",
+    },
+  },
+  {
+    -- Each starter's wins hold three common cards and one of their own;
+    -- 22888 is common to all three, 16323 to the first two.
+    name = "cores", n = 10, random = 0, spread = 3, scripts = { 0, 0, 0, 0, 0 },
+    forced = {
+      sharedWins(1, { "22888", "16323", "16578" }, { { "16038" }, { "16089" }, { "408438" }, { "60103" }, { "16255" } }),
+      sharedWins(2, { "22888", "16323", "16256" }, { { "16266" }, { "324" }, { "8075" }, { "8227" } }),
+      sharedWins(3, { "22888", "15366", "408341" }, { { "192058" }, { "16173" }, { "16189" }, { "2484" }, { "8056" } }),
+    },
+    value = sharedWins(1, { "17538", "16578" }, { { "8050" }, { "77756" }, { "16166" } }),
+    cores = {
+      { "16323", "16578", "22888", "421" }, { "16256", "16323", "22888", "8232" }, { "15366", "22888", "3599", "408341" },
+      every = { "22888" }, value = { "16578", "17538", "421" },
+    },
+    want = {},
+  },
 }
 
 -- Writes gate g into dir; returns the read runs of the wins the report
@@ -559,7 +671,27 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
     for k, run in ipairs(pooled) do sets[k] = run.set end
     local jac = Balance.meanJaccard(sets)
     if g.name == "close" then check(jac > 0.60, "close sets: " .. jac) elseif jac then check(jac <= 0.60, g.name .. ": " .. jac) end
-    for _, line in ipairs(g.want) do
+    if g.jaccardOver then check(jac > g.jaccardOver, g.name .. ": " .. jac) end
+    local want = {}
+    for k, line in ipairs(g.want) do want[k] = line end
+    if g.cores then
+      local L = T.localeKeys()
+      local function named(keys)
+        local out = {}
+        for k, key in ipairs(keys) do
+          local s = L["CARD_" .. key]
+          out[k] = s and (key .. " " .. s.text) or key
+        end
+        return table.concat(out, ", ")
+      end
+      for f = 1, 3 do
+        want[#want + 1] = ("meta core of valueS%d (cards in at least 80%% of its %d wins): %s\n"):format(f,
+          #g.forced[f], named(g.cores[f]))
+      end
+      want[#want + 1] = "meta core under every starter: " .. named(g.cores.every) .. "\n"
+      want[#want + 1] = "meta core of value: " .. named(g.cores.value) .. "\n"
+    end
+    for _, line in ipairs(want) do
       if line:find("mean Jaccard %s", 1, true) then line = line:gsub("%%s", ("%.2f"):format(jac)) end
       check(out:find(line, 1, true), g.name .. ": missing " .. line .. "\n" .. out)
     end
