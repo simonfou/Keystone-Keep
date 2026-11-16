@@ -10,14 +10,16 @@
 #   the options as tools/gate.lua's gate step reads them (defaults:
 #   report=23001 learn=21001 runs=1920 spread=30001 n=240 keystone=1).
 #   KK_GATE_JOBS: the process count (default 4).
-# Each step's output goes to <outdir>/<step>-<shard>.out; the elapsed
-# seconds of each step are printed.
+# Each step's output goes to <outdir>/<step>-<CLASS>-<shard>.out, so that
+# gates of several classes can share one outdir; the elapsed seconds of
+# each step are printed.
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 if [ $# -lt 2 ]; then
   echo "usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k]" >&2
   exit 2
 fi
 class=$1
+CLASS=$(printf '%s' "$class" | tr '[:lower:]' '[:upper:]')
 out=$2
 shift 2
 jobs=${KK_GATE_JOBS:-4}
@@ -35,22 +37,22 @@ step() {
   shift
   start=$(date +%s)
   if [ "$name" = learn ]; then
-    gate gate "$class" "$out" learn "$@" > "$out/learn-1.out" 2>&1 || {
-      cat "$out/learn-1.out" >&2
+    gate gate "$class" "$out" learn "$@" > "$out/learn-$CLASS-1.out" 2>&1 || {
+      cat "$out/learn-$CLASS-1.out" >&2
       exit 1
     }
   else
     pids=""
     i=1
     while [ "$i" -le "$jobs" ]; do
-      gate gate "$class" "$out" "$name" "$@" "shard=$i/$jobs" > "$out/$name-$i.out" 2>&1 &
+      gate gate "$class" "$out" "$name" "$@" "shard=$i/$jobs" > "$out/$name-$CLASS-$i.out" 2>&1 &
       pids="$pids $!"
       i=$((i + 1))
     done
     status=0
     for pid in $pids; do wait "$pid" || status=1; done
     if [ "$status" -ne 0 ]; then
-      echo "gate: the $name step failed; see $out/$name-*.out" >&2
+      echo "gate: the $name step failed; see $out/$name-$CLASS-*.out" >&2
       exit 1
     fi
   fi

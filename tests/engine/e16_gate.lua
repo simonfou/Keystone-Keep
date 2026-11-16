@@ -640,11 +640,14 @@ local GATES = {
   },
   {
     -- Wins whose sets share 5 of 9 cards: a mean Jaccard over 0.50 that
-    -- passes; and a spread of 3 wins in 25, 12 points.
+    -- passes; and a spread of 3 wins in 25, 12 points. The mean of the two
+    -- tables is placed though the spread table alone reads over 45%.
     name = "middle", n = 25, random = 0, value = MID, spread = 12, scripts = { 0, 0, 0, 0, 0 }, jaccardOver = 0.50,
     forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
     skip = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 },
     want = {
+      "G2 value picker: value 9/25 36.0%; spread table 12/25 48.0%; mean 42.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): yes; at least G1 + 30: yes; pass\n",
       "G6 no prescribed build: 9 wins pooled (0 free wins were a forced run's own and count once); "
         .. "distinct card sets 9 (100.0%, at least 95%); mean Jaccard 0.56 (at most 0.60); "
         .. "2+ cards of another family 9 (100.0%, at least 90%): pass\n",
@@ -813,5 +816,13 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
   check(out:find(empty .. "/tables/LEGACY-T960-21001.txt\n", 1, true)
     and out:find(empty .. "/tables/LEGACY-T960-30001.txt\n", 1, true), "960 runs: " .. out)
   check(toolStatus("report legacy " .. empty .. " learn=29001 runs=1920") ~= 0, "a learning window into the spread one")
+  -- At the edge: windows that share one seed are refused, windows that
+  -- touch end to end are not.
+  out = tool("report legacy " .. empty .. " learn=28082 runs=1920")
+  check(out:find("the learn window (i 28082-30001) overlaps the spread window (i 30001-31920)", 1, true),
+    "one seed shared: " .. out)
+  out = tool("report legacy " .. empty .. " learn=28081 runs=1920")
+  check(not out:find("overlaps", 1, true) and out:find(empty .. "/tables/LEGACY-T1920-28081.txt\n", 1, true),
+    "windows end to end: " .. out)
   os.execute("rm -r '" .. empty .. "'")
 end, nil, 1)
