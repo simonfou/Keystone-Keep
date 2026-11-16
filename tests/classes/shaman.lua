@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 1095285376237479
+local SHAMAN_CONTENT_HASH = 943776711611233
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
@@ -141,6 +141,17 @@ end
 ns.Content.sets.SHAMAN_AIM = set(100000)
 ns.Content.sets.SHAMAN_CALM = set(100000, true)
 ns.Content.sets.SHAMAN_WAVE = set(30)
+
+-- The Shaman with a tougher tower, twice its health, for the Enhancement
+-- feel gate (options.feelSets): on the shipped tower the family picker's
+-- runs end near wave 11, before the crowded waves the melee limits
+-- describe; on this one they go on to wave 18 on average.
+local function feelSet()
+  local c = deepCopy(ns.Content.sets.SHAMAN)
+  c.tower.hp = 2 * c.tower.hp
+  return c
+end
+ns.Content.sets.SHAMAN_FEEL = feelSet()
 
 -- A run of set (SHAMAN_AIM by default) with cards owned in order.
 local function run(cards, class)
@@ -326,12 +337,16 @@ return {
       [1] = { role = "ranged", farDeaths = 20 },
       [2] = { role = "melee", aliveMean = 19, crowdTicks = 35 },
     },
+    -- Enhancement's gate plays the tougher tower above, so that its runs
+    -- reach the waves its limits are about.
+    feelSets = { [2] = "SHAMAN_FEEL" },
     -- Lightning Shield answers hits on the tower: retaliation.
     support = { 324 },
     families = { "elemental", "enhancement", "restoration" },
-    -- The random picker wins 26 of the first 60 runs; the gate holds it
-    -- to 3 over that.
-    randomGate = 29,
+    -- The random picker wins 1 of the first 60 runs; the gate holds it
+    -- to 9, the suite's ceiling for a roster class (the balance gate
+    -- holds it to 10% of 240 seeds).
+    randomGate = 9,
   },
   tests = {
     { "compiles and every card has its name and face", function()
@@ -389,9 +404,9 @@ return {
       eq(#T.strayLocaleKeys("SHAMAN", ns.Content.shaman, keys, file), 0, "the Shaman's file")
     end },
 
-    { "the kit: a mail tower of 2550 health and Armor 50, Lightning Bolt, Earth Shock and Fire Nova, three spell slots", function()
+    { "the kit: a mail tower of 1556 health and Armor 50, Lightning Bolt, Earth Shock and Fire Nova, three spell slots", function()
       local c = ns.Content.sets.SHAMAN
-      eq(c.tower.hp, 2550, "2550 health")
+      eq(c.tower.hp, 1556, "1556 health")
       eq(c.tower.armor, 50, "Armor 50")
       eq(c.tower.spellSlots, 3, "three spell slots")
       eq(table.concat(c.tower.abilities, " "), "1 2 32 3 4", "Lightning Bolt first, Earth Shock, Fire Nova, the drop parts")
@@ -452,7 +467,7 @@ return {
       check(ok and first == s, "Earth Shock at the caster")
     end },
 
-    { "the swing: 120% at the nearest within 20 every 2.5 s, half on the 5 nearest its target within 12", function()
+    { "the swing: 144% at the nearest within 20 every 2.5 s, half on the 5 nearest its target within 12", function()
       local c = ns.Content.sets.SHAMAN
       local sw = find(c.abilities, WEAPON_SWING)
       eq(sw.rankOf, LIGHTNING_BOLT, "at Lightning Bolt's rank")
@@ -467,22 +482,23 @@ return {
       park(w, SWARMER, 45, 2)
       local ok, first, on, n = fire(w, WEAPON_SWING)
       check(ok and first == target, "the nearest")
-      eq(on[target], hit(12000), "120%")
+      eq(on[target], hit(14400), "144%")
       eq(n, 6, "the target and 5 more")
       local split = 0
       for _, s in ipairs(others) do
         if on[s] then
-          eq(on[s], math.floor(hit(12000) * 5000 / BP), "half")
+          eq(on[s], math.floor(hit(14400) * 5000 / BP), "half")
           split = split + 1
         end
       end
       eq(split, 5, "5 of the 6 within 12")
-      -- Lightning Bolt's Rank cards raise it.
+      -- Lightning Bolt's Rank cards raise it: the rank-1 hit, floored, then
+      -- +35% a rank, floored.
       w = run({ C_WINDFURY }, "SHAMAN_CALM")
       for r = 2, 4 do own(w, C_LB, r) end
       target = park(w, SWARMER, 15)
       ok, first, on = fire(w, WEAPON_SWING)
-      eq(on[target], math.floor(U * 12000 * (BP + 3 * 3500) / BP / BP), "at rank IV")
+      eq(on[target], math.floor(hit(14400) * (BP + 3 * 3500) / BP), "at rank IV")
     end },
 
     { "Windfury rolls once a swing, Maelstrom stacks once a tick, however many its splash hits", function()
@@ -521,7 +537,7 @@ return {
       check(ok and first == s, "at the hunter at 58")
       eq(w.ent.castEnd[s], 0, "its cast stopped")
       eq(es.lockTicks, 40, "the caster locked out 2 s")
-      eq(es.power, 12000, "then a 120% hit")
+      eq(es.power, 10800, "then a 108% hit")
     end },
 
     { "the Maelstrom bolts strike a caster mid-cast within 60, else an elite or a boss, and nothing else", function()
@@ -563,7 +579,9 @@ return {
     { "in Enhancement runs every Maelstrom bolt that lands beyond 28 lands on a caster mid-cast, an elite or a boss", function()
       local names = T.classFile("SHAMAN").options.families
       local bolts, far, plain = 0, 0, {}
-      for i = 1, 4 do
+      -- Twelve seeds: Enhancement runs end near wave 11, and a run that
+      -- drafts no Maelstrom Weapon fires no bolt.
+      for i = 1, 12 do
         local seed = 1000 + 7919 * i
         local w = Sim.newRun({ seed = seed, keystone = 1, class = "SHAMAN" })
         local picker = T.Balance.makePicker("family2", names)
@@ -616,8 +634,11 @@ return {
       local es, reach = find(c.abilities, EARTH_SHOCK), find(c.tree, 4).mods[1]
       local near, far = es.range * SUB, (es.range + reach.value) * SUB
       local inside, beyond, between = 0, 0, {}
-      for family = 1, 3 do
-        local seed = 1000 + 7919 * family
+      -- Three seeds a family (i = family, family + 3, family + 6): the
+      -- family pickers' runs end near wave 11.
+      for k = 0, 8 do
+        local family = 1 + k % 3
+        local seed = 1000 + 7919 * (family + 3 * math.floor(k / 3))
         local w = Sim.newRun({ seed = seed, keystone = 1, class = "SHAMAN" })
         local picker = T.Balance.makePicker("family" .. family, names)
         local state = { r = 1 + seed % 2147483646 }
@@ -721,13 +742,13 @@ return {
       eq(table.concat(strikes, " "), WEAPON_SWING .. " " .. STORMSTRIKE .. " " .. LAVA_LASH, "the tower's melee strikes")
     end },
 
-    { "Fire Nova: 80% within 20 of the tower every 9 s, the ring clear", function()
+    { "Fire Nova: 72% within 20 of the tower every 9 s, the ring clear", function()
       local w = run()
       local near = park(w, SWARMER, 15)
       local far = park(w, SWARMER, 25, 2)
       local ok, _, on = fire(w, FIRE_NOVA)
       check(ok, "it fires")
-      eq(on[near], hit(8000), "80% within 20")
+      eq(on[near], hit(7200), "72% within 20")
       check(not on[far], "nothing at 25")
       -- From the first wave on, every family has it.
       for _, starter in ipairs({ C_CHAIN, C_WINDFURY, C_SEARING }) do
@@ -738,14 +759,64 @@ return {
       end
     end },
 
-    { "Chain Lightning: 150% at the nearest within 60, then 15 jumps within 20, each 7% weaker", function()
+    -- The ring clears kill the first wave's bodies in one rank-1 hit,
+    -- Armor included, so that one pass of each clears a wave-1 pack: Fire
+    -- Nova (every family), the swing's cleave (Enhancement) and Chain
+    -- Lightning's jumps (Elemental). A sturdy enemy parked at 10 takes the
+    -- swing and the chain's first hit; a forager or a skeleton at wave 1's
+    -- scale stands at 15 beside it, one body a run, so that each takes
+    -- the cleave or the chain's first jump. The page states the hits.
+    { "each ring clear kills a wave-1 forager and a wave-1 skeleton in one rank-1 hit", function()
+      local R = ns.Content.roster
+      local SKELETON = 6
+      local enemies = ns.Content.sets.SHAMAN.enemies
+      eq(enemies[SWARMER].kind .. " " .. enemies[SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+        "the forager's and the skeleton's indices")
+      local said = {}
+      for _, case in ipairs({ { FIRE_NOVA }, { WEAPON_SWING, C_WINDFURY }, { CHAIN_LIGHTNING, C_CHAIN } }) do
+        local id = case[1]
+        said[id] = {}
+        for _, e in ipairs({ SWARMER, SKELETON }) do
+          local w = run({ case[2] }, case[2] == C_WINDFURY and "SHAMAN_CALM" or nil)
+          park(w, SWARMER, 10)
+          local s = World.spawnEnemy(w, e, 2, 15 * SUB, R.waves[1].scale)
+          w.ent.speed[s] = 0
+          w.grid.stale = true
+          local sid = w.ent.id[s]
+          eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == SWARMER and "32 0" or "38 25",
+            id .. ": the body's health and Armor")
+          local hits = 0
+          Sim.drainEvents(w, function() end)
+          check(Abil.fireAt(w, rowOf(w, id), 0, BP, 0, 0), id .. ": it fires")
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            if kind == "hit" and b == sid then
+              hits = hits + 1
+              check(v % 2 == 0, id .. ": a plain hit, no crit")
+              said[id][e] = math.floor(v / 2)
+            end
+          end)
+          eq(hits, 1, id .. ": one hit on " .. e)
+          check(not w.ent.alive[s] or w.ent.id[s] ~= sid, id .. ": " .. e .. " falls")
+        end
+      end
+      -- What the page states: the forager's hit (no Armor) and the
+      -- skeleton's (through its Armor).
+      local page = T.readFile(T.root .. "/docs/classes/shaman.md"):gsub("%s+", " ")
+      local phrase = ("Fire Nova deals %d (%d through the skeleton's Armor), the swing's cleave %d (%d), Chain "
+        .. "Lightning's first jump %d (%d)"):format(said[FIRE_NOVA][SWARMER], said[FIRE_NOVA][SKELETON],
+        said[WEAPON_SWING][SWARMER], said[WEAPON_SWING][SKELETON], said[CHAIN_LIGHTNING][SWARMER],
+        said[CHAIN_LIGHTNING][SKELETON])
+      check(page:find(phrase, 1, true), "shaman.md does not say: " .. phrase)
+    end },
+
+    { "Chain Lightning: 135% at the nearest within 60, then 15 jumps within 20, each 7% weaker", function()
       local w = run({ C_CHAIN })
       local line = {}
       for k = 1, 18 do line[k] = park(w, SWARMER, 30 + 10 * (k - 1)) end
       local ok, first, on, n = fire(w, CHAIN_LIGHTNING)
       check(ok and first == line[1], "the nearest first")
       eq(n, 16, "16 hits")
-      eq(on[line[1]], hit(15000), "150%")
+      eq(on[line[1]], hit(13500), "135%")
       for k = 2, 16 do check(on[line[k]] and on[line[k]] < on[line[k - 1]], k .. ": weaker than the one before") end
       check(not on[line[17]], "no 17th")
     end },
@@ -1059,6 +1130,14 @@ return {
       end
       eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=20; "
         .. "2 melee aliveMax=250 aliveMean=19 crowdTicks=35 nearDamage=60 nearDeaths=60", "the limits the gates read")
+      -- Enhancement's gate alone plays the tougher tower: the Shaman's set
+      -- with twice its health and nothing else changed.
+      local sets = T.classFile("SHAMAN").options.feelSets
+      eq(table.concat(T.sortedKeysAny(sets), " ") .. " " .. sets[2], "2 SHAMAN_FEEL", "the Enhancement gate's set")
+      local tough, shipped = deepCopy(ns.Content.sets.SHAMAN_FEEL), ns.Content.sets.SHAMAN
+      eq(tough.tower.hp, 2 * shipped.tower.hp, "twice the tower's health")
+      tough.tower.hp = shipped.tower.hp
+      eq(Sim.contentHash(tough), Sim.contentHash(shipped), "and the Shaman's content otherwise")
     end },
 
     { "docs/classes/shaman.md states the numbers the card strings leave out as the data has them", function()
@@ -1169,6 +1248,11 @@ return {
         -- Feel.
         "far-death limit of " .. n0(feel[1].farDeaths) .. "%",
         "alive-mean limit of " .. n0(feel[2].aliveMean) .. " and a crowd limit of " .. n0(feel[2].crowdTicks) .. "%",
+        "the test-local tougher tower its feel gate plays (" .. (ns.Content.sets.SHAMAN_FEEL.tower.hp == 2 * c.tower.hp
+          and "twice" or "?") .. " the health)",
+        -- Balance.
+        "at most " .. n0(T.classFile("SHAMAN").options.randomGate) .. " (`randomGate`)",
+        "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "shaman.md says: " .. p) end
       -- A number the page states twice is held at each place.

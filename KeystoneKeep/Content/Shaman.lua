@@ -71,7 +71,7 @@ Content.shaman = {
     -- Mail, between the Druid's leather and the Warrior's plate, sized to
     -- stand in the swarm that every roster enemy brings to the ring, where
     -- each hit costs at least 1 health and a Skip heals nothing.
-    hp = 2550, armor = 50,
+    hp = 1556, armor = 50,
     -- Lightning Bolt first, the base attack of Elemental and Restoration;
     -- the Windfury Weapon card brings Enhancement's. Fire Nova is every
     -- family's ring clear.
@@ -88,21 +88,21 @@ Content.shaman = {
     -- The kit: Lightning Bolt, never with a weapon imbued; Earth Shock;
     -- Fire Nova; Stoneclaw Totem and the parts of the ultimates.
     { id = LIGHTNING_BOLT, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.NATURE, tags = SPELL + LIGHTNING,
-      power = 10000, vsMark = D.MARK_STORM, vsBp = 2000, noBuff = IMBUE, sel = { NEAREST } },
+      power = 9000, vsMark = D.MARK_STORM, vsBp = 2000, noBuff = IMBUE, sel = { NEAREST } },
     -- Earth Shock: the casting enemy within 60. The bolts and heals the
     -- roster starts on its way in (from 50 to 58) are in reach; a
     -- summoner casts where it stands, and its summons started beyond 60
     -- are not, with Elemental Reach or without it, since on the roster
     -- they start beyond 70.
     { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 40, school = D.NATURE,
-      tags = SPELL + SHOCK, power = 12000, vsMark = D.MARK_STORM, vsBp = 2000 },
+      tags = SPELL + SHOCK, power = 10800, vsMark = D.MARK_STORM, vsBp = 2000 },
     -- Fire Nova, the ring clear: 80% within 20 of the tower, where the
     -- totems stand, every 9 s.
-    { id = FIRE_NOVA, act = D.ACT_AREA, cd = 180, radius = 20, school = D.FIRE, tags = SPELL, power = 8000 },
+    { id = FIRE_NOVA, act = D.ACT_AREA, cd = 180, radius = 20, school = D.FIRE, tags = SPELL, power = 7200 },
     -- Untagged: the kit alone meets no card's need for a totem.
     { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
-      power = 15000, radius = 25, fixedRank = 4 },
+      power = 13500, radius = 25, fixedRank = 4 },
     { id = STONECLAW, act = D.ACT_PLACE, cd = 600, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
     { id = STONECLAW_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
       tauntTicks = 300 },
@@ -120,7 +120,7 @@ Content.shaman = {
     -- nearest enemy within 20 not hit yet and 7% weaker than the one
     -- before.
     { id = CHAIN_LIGHTNING, act = D.ACT_CHAIN, cd = 100, range = 60, school = D.NATURE,
-      tags = SPELL + LIGHTNING + CHAIN, power = 15000, jumps = 16, jumpRange = 20, falloff = 700,
+      tags = SPELL + LIGHTNING + CHAIN, power = 13500, jumps = 16, jumpRange = 20, falloff = 700,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { NEAREST } },
     { id = FLAME_SHOCK, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.FIRE, tags = SPELL + SHOCK,
       power = 5000, status = FLAME_DOT,
@@ -145,7 +145,7 @@ Content.shaman = {
     -- rank, so the kit's Rank cards raise the base attack. With nothing in
     -- reach the tower waits.
     { id = WEAPON_SWING, act = D.ACT_STRIKE, cd = 50, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
-      power = 12000, splash = 12, splashBp = 5000, cap = 5, rankOf = LIGHTNING_BOLT, sel = { NEAREST } },
+      power = 14400, splash = 12, splashBp = 5000, cap = 5, rankOf = LIGHTNING_BOLT, sel = { NEAREST } },
     -- The imbue's hold: as the first enemy comes, the weapon stays imbued
     -- for the run, and Lightning Bolt waits. It fires in the early pass,
     -- ahead of Lightning Bolt.
@@ -178,7 +178,7 @@ Content.shaman = {
 
     -- Restoration.
     { id = SEARING, act = D.ACT_STRIKE, cd = 30, range = 50, school = D.FIRE, tags = SPELL + TOTEM,
-      power = 7000, sel = { NEAREST } },
+      power = 13720, sel = { NEAREST } },
     { id = MAGMA, act = D.ACT_AREA, cd = 40, radius = 24, school = D.FIRE, tags = TOTEM, power = 4000 },
     { id = EARTHBIND, act = D.ACT_AREA, cd = 40, radius = 25, school = D.NATURE, tags = TOTEM,
       slowBp = 5000, slowTicks = 40 },
