@@ -96,7 +96,7 @@ Content.shaman = {
     -- they start beyond 70.
     { id = EARTH_SHOCK, act = D.ACT_INTERRUPT, cd = 240, range = 60, lockTicks = 40, school = D.NATURE,
       tags = SPELL + SHOCK, power = 10800, vsMark = D.MARK_STORM, vsBp = 2000 },
-    -- Fire Nova, the ring clear: 80% within 20 of the tower, where the
+    -- Fire Nova, the ring clear: 72% within 20 of the tower, where the
     -- totems stand, every 9 s.
     { id = FIRE_NOVA, act = D.ACT_AREA, cd = 180, radius = 20, school = D.FIRE, tags = SPELL, power = 7200 },
     -- Untagged: the kit alone meets no card's need for a totem.
@@ -115,7 +115,7 @@ Content.shaman = {
     { id = ULT_COTE, act = D.ACT_BUFF, cd = 1, school = D.NATURE, tags = SPELL + ULT, buff = COTE_BUFF },
 
     -- Elemental.
-    -- Chain Lightning, the family's swarm damage: 150% at the nearest
+    -- Chain Lightning, the family's swarm damage: 135% at the nearest
     -- within 60 every 5 s, then 15 jumps through the ring, each to the
     -- nearest enemy within 20 not hit yet and 7% weaker than the one
     -- before.
@@ -140,7 +140,7 @@ Content.shaman = {
 
     -- Enhancement.
     -- The weapon swing, Enhancement's base attack while the weapon is
-    -- imbued: 120% at the nearest within 20 every 2.5 s, and half of it on
+    -- imbued: 144% at the nearest within 20 every 2.5 s, and half of it on
     -- the 5 enemies nearest its target within 12, at Lightning Bolt's
     -- rank, so the kit's Rank cards raise the base attack. With nothing in
     -- reach the tower waits.

@@ -1193,10 +1193,12 @@ return {
         wMin, wMax, kMin, kMax = math.min(wMin, wd.id), math.max(wMax, wd.id), math.min(kMin, wd.kind), math.max(kMax, wd.kind)
       end
       for _, p in ipairs(c.pets) do kMin, kMax = math.min(kMin, p.kind), math.max(kMax, p.kind) end
+      -- What a rank-1 Lightning Bolt deals against no Armor.
+      local lbHit = math.floor(c.unit * lb.power / BP)
       local phrases = {
         -- Kit.
-        "Unit " .. n0(c.unit) .. ": one rank-1 Lightning Bolt. Tower " .. n0(c.tower.hp) .. " health, Armor "
-          .. n0(c.tower.armor),
+        "Unit " .. n0(c.unit) .. "; a rank-1 Lightning Bolt deals " .. pct(lb.power) .. "% of it (" .. n0(lbHit)
+          .. "). Tower " .. n0(c.tower.hp) .. " health, Armor " .. n0(c.tower.armor),
         WORD[c.tower.spellSlots] .. " spell slots",
         "**Lightning Bolt**: " .. pct(lb.power) .. "% " .. SCHOOL[lb.school] .. " at the nearest enemy within " .. n0(lb.range)
           .. " every " .. sec(lb.cd) .. " s, the kit card " .. C_LB,
@@ -1255,6 +1257,10 @@ return {
         "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "shaman.md says: " .. p) end
+      -- The Shaman's row of docs/classes.md: its tower and its unit.
+      local row = ("| Shaman | mail | %s / %s | Elemental, Enhancement, Restoration | %s (a rank-1 Lightning Bolt "
+        .. "deals %s) |"):format(n0(c.tower.hp), n0(c.tower.armor), n0(c.unit), n0(lbHit))
+      check(T.readFile(T.root .. "/docs/classes.md"):find(row, 1, true), "docs/classes.md says: " .. row)
       -- A number the page states twice is held at each place.
       local function every(pattern, want, what)
         local n = 0

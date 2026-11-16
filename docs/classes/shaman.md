@@ -13,10 +13,11 @@ the numbers its balance rests on, and where the content departs from the
 
 ## Kit
 
-- Unit 90: one rank-1 Lightning Bolt. Tower 1556 health, Armor 50
-  (mail, its Armor between the leather towers' and the plate towers'),
-  three spell slots. Every roster enemy reaches the tower and a hit
-  costs at least 1 health, so the health is what the waves wear down.
+- Unit 90; a rank-1 Lightning Bolt deals 90% of it (81). Tower 1556
+  health, Armor 50 (mail, its Armor between the leather towers' and the
+  plate towers'), three spell slots. Every roster enemy reaches the
+  tower and a hit costs at least 1 health, so the health is what the
+  waves wear down.
 - **Base attacks.** Elemental and Restoration cast **Lightning Bolt**:
   90% Nature at the nearest enemy within 60 every 1.5 s, the kit card
   403, whose Rank cards the run drafts. Enhancement's is the swing that
@@ -197,8 +198,10 @@ tune:
 | Damage taken a run | 1572 | 2116 | 4215 | 1564 |
 | Top sources | Chain Lightning 46%, Lightning Bolt 25%, Fire Nova 17%, Magma Totem 4%, Frost Shock 4% | Weapon Swing 54%, Fire Nova 29%, Lava Lash 7%, Lightning Shield 3%, Earth Shock 2% | Weapon Swing 47%, Fire Nova 30%, Lava Lash 12%, Lightning Shield 3%, Maelstrom Weapon 3% | Fire Nova 30%, Lightning Bolt 25%, Searing Totem 20%, Magma Totem 16%, Capacitor Totem 5% |
 
-- The kit (Lightning Bolt and Fire Nova) deals 41% of Elemental's
-  damage, 31% of Enhancement's and 55% of Restoration's.
+- The kit (Lightning Bolt, Earth Shock and Fire Nova) deals 43% of
+  Elemental's damage, 31% of Enhancement's and 57% of Restoration's;
+  Earth Shock's part is 2-3% in each, and under the imbue Lightning
+  Bolt does not fire.
 - Elemental holds the ranged limits with a far-death limit of 20%:
   Fire Nova clears its ring and Chain Lightning's jumps run through it,
   so most of its kills fall within 28, and on a roster that ends in
