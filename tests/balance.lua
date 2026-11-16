@@ -16,6 +16,19 @@
 --                family only when nothing else is offered. A class's
 --                family names (its test options' families) work as well:
 --                elemental, enhancement and restoration for the Shaman.
+--   breadth      a random starter, then a random one of the offers it does
+--                not own yet (not a Rank card), else any random offer;
+--                never Skip
+--   value        the offer a value table rates highest (Balance.valuePicker,
+--                opts.values of Balance.play); never Skip
+--   valueS1, valueS2, valueS3
+--                that family's starter, then as value
+--
+-- The value table is a card-value table learned from logged random runs
+-- (Balance.learnValues): how much more a run reached when it took an
+-- offer than when it was offered it and took another, on a graded
+-- outcome (the wave reached, WIN_OUTCOME for a win). tools/gate.lua logs
+-- the runs, learns the tables and reads the gate rows from them.
 
 local Balance = {}
 
@@ -63,9 +76,82 @@ local function starter(w, family)
   return 1
 end
 
+-- The family picker's score of an offer in a wave draft (the highest
+-- wins, the first on ties): the Rank cards of the family's spells and of
+-- the base attack, then the family's cards, neutral cards, another
+-- family's cards, each by rarity.
+function Balance.familyScore(family, card, rank)
+  if rank > 0 and (card.family == family or card.kit == 1) then return 30 end
+  if card.family == family then return 20 + 2 * card.rarity end
+  if card.family == 0 then return 10 + 2 * card.rarity end
+  return card.rarity
+end
+
+-- The next number of a picker's generator (state.r), the one the random
+-- picker draws from.
+local function nextRand(state)
+  state.r = (state.r * 16807) % 2147483647
+  return state.r
+end
+
+-- The key an offer of the open draft goes by in draft logs and value
+-- tables: the card id, "<id>:R" for a Rank card.
+function Balance.offerKey(w, i)
+  local id = tostring(w.spec.cards[w.draft.card[i]].id)
+  if w.draft.rank[i] > 0 then return id .. ":R" end
+  return id
+end
+
+-- The value picker of a value table (key -> value, the starter draft's
+-- keys as "S:<key>"): the offer with the highest value, the first on
+-- ties, never Skip. A wave draft's unknown key counts 0; a starter
+-- draft's unknown key counts a value under 0.001 drawn from the run's
+-- generator, so that a table that never saw a starter still opens with
+-- some starter. With family, the starter draft takes that family's
+-- starter instead (the value picker's own rule when none is offered).
+function Balance.valuePicker(values, family)
+  return function(w, state)
+    local d, spec = w.draft, w.spec
+    if family and d.n == 0 then
+      for i = 1, d.offerN do
+        if spec.cards[d.card[i]].family == family then return i end
+      end
+    end
+    if d.offerN == 0 then return 0 end
+    local pick, top = 0, nil
+    for i = 1, d.offerN do
+      local key = Balance.offerKey(w, i)
+      if d.n == 0 then key = "S:" .. key end
+      local v = values[key]
+      if v == nil and d.n == 0 then v = (nextRand(state) % 1000) / 1e6 end
+      v = v or 0
+      if top == nil or v > top then pick, top = i, v end
+    end
+    return pick
+  end
+end
+
+-- breadth: a random starter, then a random one of the offers not owned
+-- yet (not a Rank card), else any random offer. The first draw is made
+-- in every draft, so that the generator moves the same way whichever
+-- offers the run owns.
+local function breadth(w, state)
+  local d = w.draft
+  if d.offerN == 0 then return 0 end
+  local i = 1 + nextRand(state) % d.offerN
+  if d.n == 0 then return i end
+  local new = {}
+  for j = 1, d.offerN do
+    if d.rank[j] == 0 and w.card.picks[d.card[j]] == 0 then new[#new + 1] = j end
+  end
+  if #new == 0 then return i end
+  return new[1 + state.r % #new]
+end
+
 -- A picker is function(w, state) -> offer index (0: Skip); state is the
--- run's own table. names: the class's family names, if any.
-local function makePicker(name, names)
+-- run's own table. names: the class's family names, if any; values: the
+-- value table the value pickers read.
+local function makePicker(name, names, values)
   if name == "skip" then
     return function(w)
       if w.draft.n == 0 then return 1 end
@@ -88,18 +174,21 @@ local function makePicker(name, names)
         return s
       end)
     end
+  elseif name == "breadth" then
+    return breadth
+  end
+  local forced = name:match("^valueS(%d)$")
+  if name == "value" or forced then
+    forced = tonumber(forced)
+    if forced and (forced < 1 or forced > 3) then error("unknown picker " .. name) end
+    if type(values) ~= "table" then error("picker " .. name .. " needs a value table") end
+    return Balance.valuePicker(values, forced)
   end
   local family = Balance.familyOf(name, names)
   if not family then error("unknown picker " .. name) end
   return function(w)
     if w.draft.n == 0 then return starter(w, family) end
-    return best(w, function(card, rank)
-      -- Rank cards of the family's spells and of the base attack first.
-      if rank > 0 and (card.family == family or card.kit == 1) then return 30 end
-      if card.family == family then return 20 + 2 * card.rarity end
-      if card.family == 0 then return 10 + 2 * card.rarity end
-      return card.rarity
-    end)
+    return best(w, function(card, rank) return Balance.familyScore(family, card, rank) end)
   end
 end
 Balance.makePicker = makePicker
@@ -202,24 +291,35 @@ end
 -- uses by Balance.spendChoice, one draft input a step, before each pick;
 -- a refused one falls through to the pick), start(w) (called once with
 -- the new world) and after(w) (called after each step and its events),
--- which watch the run and must not change it. Returns { status, wave,
--- tick, hp, picks, refreshes, banishes, world }, picks being the card ids
--- taken (Rank cards as "id:rank") and refreshes and banishes the uses
--- spent.
+-- which watch the run and must not change it, values (the value table of
+-- the value pickers) and log (true: the run keeps its draft log and its
+-- health trace). Returns { status, wave, tick, hp, picks, refreshes,
+-- banishes, world }, picks being the card ids taken (Rank cards as
+-- "id:rank") and refreshes and banishes the uses spent; with log, also
+-- drafts, one { n, pick, keys } per pick in draft order (n the draft
+-- number, 0 the starter draft; pick the offer index taken, 0 a Skip;
+-- keys each offer's Balance.offerKey), and health, by wave, the tower's
+-- health in percent of its maximum (rounded down) as the draft after that
+-- wave opens (wave 0: the starter draft).
 function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   opts = opts or {}
   local h = { seed = seed, keystone = keystone, class = class }
   if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
   local w = Sim.newRun(h)
-  local picker = makePicker(pickerName, opts.names)
+  local picker = makePicker(pickerName, opts.names, opts.values)
   local after = opts.after
   if opts.start then opts.start(w) end
   local state = { r = 1 + seed % 2147483646 }
   local picks = {}
+  local drafts, health
+  if opts.log then drafts, health = {}, {} end
   local ult = false
   local noop = function() end
   while w.status == "running" and w.tick < Balance.LIMIT do
     local left
+    if health and w.draft.open == 1 and health[w.wave] == nil then
+      health[w.wave] = math.floor(100 * w.ent.hp[w.towerSlot] / w.ent.maxHp[w.towerSlot])
+    end
     if w.draft.open == 1 then
       local kind, j
       if opts.spend then kind, j = Balance.spendChoice(w, pickerName, opts.names) end
@@ -230,6 +330,11 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
         left = w.draft.refresh + w.draft.banish
       else
         local i = picker(w, state)
+        if drafts then
+          local keys = {}
+          for j = 1, w.draft.offerN do keys[j] = Balance.offerKey(w, j) end
+          drafts[#drafts + 1] = { n = w.draft.n, pick = i, keys = keys }
+        end
         if i > 0 then
           local card, rank = w.spec.cards[w.draft.card[i]], w.draft.rank[i]
           picks[#picks + 1] = rank > 0 and (card.id .. ":" .. rank) or tostring(card.id)
@@ -249,7 +354,272 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   return {
     status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks,
     refreshes = refresh - w.draft.refresh, banishes = banish - w.draft.banish, world = w,
+    drafts = drafts, health = health,
   }
+end
+
+---------------------------------------------------------------------------
+-- Draft logs, value tables and the gate's measures (tools/gate.lua).
+
+-- The outcome a value table learns on: the wave a run ended on, and
+-- WIN_OUTCOME, one past the last of the 20 waves, for a win. PRIOR shrinks
+-- each mean toward the mean outcome of all the runs with that many
+-- pseudo-runs, so that a key seen a few times stays near 0.
+Balance.WIN_OUTCOME = 21
+Balance.VALUE_PRIOR = 10
+
+function Balance.outcome(status, wave)
+  if status == "won" then return Balance.WIN_OUTCOME end
+  return wave
+end
+
+-- A run's draft log line: "<i> <status> <wave> <draft> ...", one
+-- "<n>/<pick>/<key>,<key>,..." a draft (Balance.play's drafts). i is the
+-- run's seed index.
+function Balance.logLine(i, r)
+  local parts = {}
+  for k, e in ipairs(r.drafts) do parts[k] = e.n .. "/" .. e.pick .. "/" .. table.concat(e.keys, ",") end
+  return ("%d %s %d %s"):format(i, r.status, r.wave, table.concat(parts, " "))
+end
+
+-- The run a log line describes: { i, status, wave, drafts }; nil for a
+-- line that is not one.
+function Balance.parseLogLine(line)
+  local fields = {}
+  for f in line:gmatch("%S+") do fields[#fields + 1] = f end
+  local i, wave = tonumber(fields[1] or ""), tonumber(fields[3] or "")
+  if not i or not wave or not fields[2] then return nil end
+  local drafts = {}
+  for k = 4, #fields do
+    local n, pick, keys = fields[k]:match("^(%d+)/(%d+)/(.*)$")
+    if not n then return nil end
+    local list = {}
+    for key in keys:gmatch("[^,]+") do list[#list + 1] = key end
+    drafts[#drafts + 1] = { n = tonumber(n), pick = tonumber(pick), keys = list }
+  end
+  return { i = i, status = fields[2], wave = wave, drafts = drafts }
+end
+
+-- The value table of runs (each { status, wave, drafts }, as a log line
+-- reads): for every key offered, effect = (sum of y picked + PRIOR m) /
+-- (times picked + PRIOR) - (sum of y offered and not picked + PRIOR m) /
+-- (times not picked + PRIOR), y a run's outcome and m the mean outcome of
+-- the runs; a starter draft's keys go as "S:<key>". Returns the rows,
+-- sorted by effect, then key, both descending, each { key, effect, value,
+-- picked, notPicked }, value being the effect rounded to 4 decimals (the
+-- number the table's text holds, which the value pickers read, so that a
+-- table read back from its text plays as the one learned); then m and the
+-- number of runs.
+function Balance.learnValues(runs)
+  local pickedY, pickedN, otherY, otherN = {}, {}, {}, {}
+  local keys, seen = {}, {}
+  local count, total = 0, 0
+  for _, r in ipairs(runs) do
+    local y = Balance.outcome(r.status, r.wave)
+    count, total = count + 1, total + y
+    for _, e in ipairs(r.drafts) do
+      for j, k in ipairs(e.keys) do
+        local key = e.n == 0 and ("S:" .. k) or k
+        if not seen[key] then seen[key], keys[#keys + 1] = true, key end
+        if j == e.pick then
+          pickedN[key], pickedY[key] = (pickedN[key] or 0) + 1, (pickedY[key] or 0) + y
+        else
+          otherN[key], otherY[key] = (otherN[key] or 0) + 1, (otherY[key] or 0) + y
+        end
+      end
+    end
+  end
+  if count == 0 then error("no runs to learn from", 0) end
+  local mean, prior = total / count, Balance.VALUE_PRIOR
+  local rows = {}
+  for _, key in ipairs(keys) do
+    local a = ((pickedY[key] or 0) + prior * mean) / ((pickedN[key] or 0) + prior)
+    local b = ((otherY[key] or 0) + prior * mean) / ((otherN[key] or 0) + prior)
+    local effect = a - b
+    rows[#rows + 1] = {
+      key = key, effect = effect, value = tonumber(("%.4f"):format(effect)),
+      picked = pickedN[key] or 0, notPicked = otherN[key] or 0,
+    }
+  end
+  table.sort(rows, function(x, y)
+    if x.effect ~= y.effect then return x.effect > y.effect end
+    return x.key > y.key
+  end)
+  return rows, mean, count
+end
+
+-- A value table's text: one line "<key> <effect, 4 decimals> <picked>
+-- <not picked>" a row, in row order.
+function Balance.tableText(rows)
+  local out = {}
+  for k, r in ipairs(rows) do out[k] = ("%s %.4f %.0f %.0f\n"):format(r.key, r.effect, r.picked, r.notPicked) end
+  return table.concat(out)
+end
+
+-- The value table (key -> value) a table's text holds: each line's first
+-- two fields.
+function Balance.parseTable(text)
+  local t = {}
+  for line in text:gmatch("[^\n]+") do
+    local k, v = line:match("^(%S+)%s+(%S+)")
+    if k then t[k] = tonumber(v) end
+  end
+  return t
+end
+
+-- The value table of learned rows (Balance.learnValues).
+function Balance.valuesOf(rows)
+  local t = {}
+  for _, r in ipairs(rows) do t[r.key] = r.value end
+  return t
+end
+
+-- The cards of a compiled set by id, as a log key names them.
+function Balance.cardsById(spec)
+  local t = {}
+  for c = 1, spec.cardN do t[tostring(spec.cards[c].id)] = spec.cards[c] end
+  return t
+end
+
+local function keyCard(byId, key)
+  local rank = key:sub(-2) == ":R"
+  return byId[rank and key:sub(1, -3) or key], rank
+end
+
+-- What the gate reads from one logged run (a parsed log line), byId being
+-- Balance.cardsById: { starter = the starter key taken (nil: none),
+-- family = its family, set = the non-Rank card ids taken (id -> true),
+-- mix = the wave picks by kind { same, other, neutral, kit } (same: of
+-- the starter's family; kit: a kit card's Rank card), agree and drafts =
+-- the wave drafts in which the pick is the one the starter family's
+-- picker would take from the same offers, out of the wave drafts with
+-- offers, and byFamily = the non-Rank, non-kit cards taken per family }.
+function Balance.readRun(byId, rec)
+  local out = { set = {}, mix = { same = 0, other = 0, neutral = 0, kit = 0 }, agree = 0, drafts = 0, byFamily = {} }
+  for _, e in ipairs(rec.drafts) do
+    local key = e.pick > 0 and e.keys[e.pick] or nil
+    local card, rank
+    if key then card, rank = keyCard(byId, key) end
+    if e.n == 0 then
+      if key then out.starter, out.family = key, card and card.family end
+    elseif #e.keys > 0 and out.family then
+      local top, best = -1, 0
+      for j, k in ipairs(e.keys) do
+        local c, r = keyCard(byId, k)
+        if not c then error("no card " .. k .. " in the set", 0) end
+        local s = Balance.familyScore(out.family, c, r and 1 or 0)
+        if s > top then best, top = j, s end
+      end
+      out.drafts = out.drafts + 1
+      if best == e.pick then out.agree = out.agree + 1 end
+    end
+    if card then
+      if not rank then
+        out.set[key] = true
+        if card.kit == 0 and card.family > 0 then out.byFamily[card.family] = (out.byFamily[card.family] or 0) + 1 end
+      end
+      if e.n > 0 then
+        local m = out.mix
+        if card.kit == 1 then m.kit = m.kit + 1
+        elseif card.family == 0 then m.neutral = m.neutral + 1
+        elseif card.family == out.family then m.same = m.same + 1
+        else m.other = m.other + 1 end
+      end
+    end
+  end
+  return out
+end
+
+-- Whether a read run (Balance.readRun) holds at least n non-Rank cards of
+-- one family other than its starter's (neutral and kit cards not
+-- counted).
+function Balance.crossesFamilies(run, n)
+  for f, k in pairs(run.byFamily) do
+    if f ~= run.family and k >= n then return true end
+  end
+  return false
+end
+
+-- The Jaccard index of two sets (key -> true): shared over either; 1 for
+-- two empty sets.
+function Balance.jaccard(a, b)
+  local both, either = 0, 0
+  for k in pairs(a) do
+    either = either + 1
+    if b[k] then both = both + 1 end
+  end
+  for k in pairs(b) do
+    if not a[k] then either = either + 1 end
+  end
+  if either == 0 then return 1 end
+  return both / either
+end
+
+-- The mean Jaccard index over every pair of a list of sets; nil for
+-- fewer than two.
+function Balance.meanJaccard(sets)
+  local sum, n = 0, 0
+  for i = 1, #sets do
+    for j = i + 1, #sets do
+      sum, n = sum + Balance.jaccard(sets[i], sets[j]), n + 1
+    end
+  end
+  if n == 0 then return nil end
+  return sum / n
+end
+
+-- A set's text: its keys sorted, comma-separated, so that equal sets read
+-- the same.
+function Balance.setText(set)
+  local keys = {}
+  for k in pairs(set) do keys[#keys + 1] = k end
+  table.sort(keys)
+  return table.concat(keys, ",")
+end
+
+-- The number of different sets in a list of sets.
+function Balance.distinctSets(sets)
+  local seen, n = {}, 0
+  for _, s in ipairs(sets) do
+    local text = Balance.setText(s)
+    if not seen[text] then seen[text], n = true, n + 1 end
+  end
+  return n
+end
+
+-- The keys present in at least share (0-1) of a list of sets, sorted;
+-- nil for an empty list.
+function Balance.coreOf(sets, share)
+  if #sets == 0 then return nil end
+  local count = {}
+  for _, s in ipairs(sets) do
+    for k in pairs(s) do count[k] = (count[k] or 0) + 1 end
+  end
+  local out = {}
+  for k, n in pairs(count) do
+    if n >= share * #sets then out[#out + 1] = k end
+  end
+  table.sort(out)
+  return out
+end
+
+-- The median of a list of numbers: the middle one, or the mean of the two
+-- middle ones for an even count; nil for an empty list.
+function Balance.trueMedian(values)
+  local t = {}
+  for i, v in ipairs(values) do t[i] = v end
+  if #t == 0 then return nil end
+  table.sort(t)
+  local m = math.floor((#t + 1) / 2)
+  if #t % 2 == 1 then return t[m] end
+  return (t[m] + t[m + 1]) / 2
+end
+
+-- Whether 100 a / an <= 100 b / bn + c (rates in percent of win counts,
+-- c in points), on integers, so that a threshold is met or missed
+-- exactly.
+function Balance.rateAtMost(a, an, b, bn, c)
+  return 100 * a * bn <= 100 * b * an + c * an * bn
 end
 
 ---------------------------------------------------------------------------
