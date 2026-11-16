@@ -6346,7 +6346,9 @@ test("feel: tools/feel.lua all plays the class sets only", function()
 end)
 
 -- A family the class's feel option marks prints its gate's verdict
--- unasked, as Feel.judge reads it, and a fuse line exactly when a fuse
+-- unasked, as Feel.judge reads it on the set the gate plays (the one
+-- feelSets names for the family, whose name and numbers the tool then
+-- prints, else the class's own), and a fuse line exactly when a fuse
 -- enemy died with its own attack.
 T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unasked, and a fuse line only for a fuse death",
   function(class)
@@ -6357,11 +6359,21 @@ T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unask
     local level, picker = options.gateLevel or 1, "family" .. g.family
     local o = feelTool(("%s %s %d 1"):format(class:lower(), picker, level))
     local what = class .. " family " .. g.family
-    check(o:find("  feel gate (" .. g.role .. "): ", 1, true), what .. ": its gate line")
+    local set = options.feelSets and options.feelSets[g.family]
+    local on = set and (" on " .. set) or ""
+    check(o:find("  feel gate (" .. g.role .. ")" .. on .. ": ", 1, true), what .. ": its gate line")
     local s = Feel.stats(Feel.measure(Sim, class, picker, level, { Feel.seed(1) }, { names = options.families }))
-    local missed = Feel.judge(s, g)
-    local line = ("  feel gate (%s): %s\n"):format(g.role, #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
+    local gs = set and Feel.stats(Feel.measure(Sim, set, picker, level, { Feel.seed(1) }, { names = options.families }))
+      or s
+    local missed = Feel.judge(gs, g)
+    local line = ("  feel gate (%s)%s: %s\n"):format(g.role, on,
+      #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
     check(o:find(line, 1, true), what .. ": its verdict " .. line .. o)
+    if set then
+      local numbers = ("    %s, 1 seeds: %s\n"):format(set, Feel.summary(gs))
+      check(o:find(numbers, 1, true), what .. ": the numbers of the set its gate plays " .. numbers .. o)
+      check(not o:find("  feel gate (" .. g.role .. "): ", 1, true), what .. ": no verdict on the class's own set " .. o)
+    end
     eq(o:find("  fuse deaths ", 1, true) ~= nil, s.fuseDeaths > 0, what .. ": a fuse line exactly for a fuse death")
     if s.fuseDeaths > 0 then
       check(o:find(("  fuse deaths (died with their own attack, in no share above): %.1f/run\n"):format(s.fuseDeaths),

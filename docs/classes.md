@@ -424,7 +424,10 @@ names a test-local copy the class's test file adds to `Content.sets`,
 such as a tougher tower: a family whose script runs end before the waves
 its limits are about is read on runs that reach them. The class's own
 tests pin that copy against its set, and its page states what the copy
-changes.
+changes. `tools/feel.lua` reads such a family's verdict on the copy: its
+gate line names the copy and a line of the copy's numbers follows, while
+the cell above it is the class's own set; with `melee` or `ranged` as the
+fifth argument the verdict is read on the class's own set.
 
 The tests of the measures themselves run on fixtures (`tests/run.lua`):
 a board staged hit by hit, whose every count is checked; a whole run

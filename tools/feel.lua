@@ -20,8 +20,11 @@
 --   - fuse deaths (enemies that died with their own attack, in no share
 --     above), per run, when any;
 --   - for a family the class's feel option marks, its feel gate's verdict
---     at these seeds; with melee or ranged as the fifth argument, every
---     family picker's verdict against that role's default limits
+--     at these seeds, read on the set its gate plays: the class's own,
+--     or the one the class's feelSets option names for the family, and
+--     then the line names that set and a line of its numbers follows;
+--     with melee or ranged as the fifth argument, every family picker's
+--     verdict on the class's own set against that role's default limits
 --     instead, marked or not.
 -- The measuring leaves the runs as they are: with verify, the tool plays
 -- each seed plain and measured instead and compares the final world
@@ -116,6 +119,7 @@ for _, class in ipairs(classes) do
   local names = options.families
   local gateOf = {}
   for _, g in ipairs(Feel.gates(options)) do gateOf[g.family] = g end
+  local setOf = options.feelSets or {}
   local ability, status = namesOf(class)
   for _, level in ipairs(levels) do
     local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, level)
@@ -132,8 +136,16 @@ for _, class in ipairs(classes) do
         local cell = Feel.measure(Sim, class, picker, level, seeds, { names = names })
         local f = Balance.familyOf(picker, names)
         local gate = f and gateOf[f]
-        if f and asRole then gate = Feel.gates({ feel = { [f] = asRole } })[1] end
-        Feel.report(Sim, Content, cell, names, gate, ability, status, io.write)
+        local gateSet = gate and setOf[f]
+        if f and asRole then gate, gateSet = Feel.gates({ feel = { [f] = asRole } })[1], nil end
+        Feel.report(Sim, Content, cell, names, not gateSet and gate or nil, ability, status, io.write)
+        if gateSet then
+          local s = Feel.stats(Feel.measure(Sim, gateSet, picker, level, seeds, { names = names }))
+          local missed = Feel.judge(s, gate)
+          io.write(("  feel gate (%s) on %s: %s\n"):format(gate.role, gateSet,
+            #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; "))))
+          io.write(("    %s, %d seeds: %s\n"):format(gateSet, #seeds, Feel.summary(s)))
+        end
       end
     end
   end
