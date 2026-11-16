@@ -363,9 +363,9 @@ The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the
 inputs, the run length, the support cards the boss-alone build leaves out
 (`support`), the families' names (`families`), the families' feel
-roles (`feel`) and, on the roster, the random gate's limit
-(`randomGate`). A key the list does not hold fails the load, so a
-misspelt option cannot leave its tests out.
+roles (`feel`) and the sets their gates play (`feelSets`) and, on the
+roster, the random gate's limit (`randomGate`). A key the list does not
+hold fails the load, so a misspelt option cannot leave its tests out.
 
 ### Feel gates
 
@@ -418,6 +418,13 @@ than over 40 seeds. A family within about 10 points of a limit can flip
 with a small content change; `tools/feel.lua` over 20 or 40 seeds shows
 how far it sits. `lua-5.1 tools/feel.lua <class> <family> <level> 20
 melee` prints that verdict for a family no option marks yet.
+
+A gate plays the class's own set, unless `feelSets = { [family] = key }`
+names a test-local copy the class's test file adds to `Content.sets`,
+such as a tougher tower: a family whose script runs end before the waves
+its limits are about is read on runs that reach them. The class's own
+tests pin that copy against its set, and its page states what the copy
+changes.
 
 The tests of the measures themselves run on fixtures (`tests/run.lua`):
 a board staged hit by hit, whose every count is checked; a whole run

@@ -30,7 +30,10 @@
 --             value } }: the families the feel gates hold to their
 --             role's limits (tests/feel.lua, Feel.GATES), with the
 --             table's own values over them; a family left out has none
---   support   card ids left out of the boss-alone build (tools/bossalone.lua)
+--   feelSets  { [family] = set key }: that family's feel gate plays the
+--             named set, a test-local copy the class's file adds to
+--             Content.sets, in place of the class's own
+--   support  card ids left out of the boss-alone build (tools/bossalone.lua)
 --   families  the three families' names, for the balance tools
 
 local T = ...
@@ -39,7 +42,7 @@ local ns, Sim, D = T.ns, T.Sim, T.D
 -- The option keys above.
 local OPTIONS = {
   ticks = true, rotate = true, inputs = true, step = true, quiet = true, untouched = true, noSkipGate = true,
-  randomGate = true, gateLevel = true, feel = true, support = true, families = true,
+  randomGate = true, gateLevel = true, feel = true, feelSets = true, support = true, families = true,
 }
 local World = Sim.World
 local check, eq, fail, own = T.check, T.eq, T.fail, T.own
@@ -432,13 +435,16 @@ end
 
 -- A feel gate (Feel.gates): the gate's family, played with its family
 -- picker over the first Feel.GATE_SEEDS seeds at the gate level, fails
--- on every limit of its role it misses. Returns the stats it read.
+-- on every limit of its role it misses. It plays the class's set, or the
+-- set options.feelSets names for the family. Returns the stats it read.
 local function feelGate(class, options, gate)
   local level = options.gateLevel or 1
-  local cell = T.Feel.measure(Sim, class, "family" .. gate.family, level, T.Feel.seeds(T.Feel.GATE_SEEDS),
+  local set = options.feelSets and options.feelSets[gate.family] or class
+  local cell = T.Feel.measure(Sim, set, "family" .. gate.family, level, T.Feel.seeds(T.Feel.GATE_SEEDS),
     { names = options.families })
   local s = T.Feel.stats(cell)
-  io.write(("     keystone %d, %d seeds: %s\n"):format(level, T.Feel.GATE_SEEDS, T.Feel.summary(s)))
+  local on = set == class and "" or (" on " .. set)
+  io.write(("     keystone %d, %d seeds%s: %s\n"):format(level, T.Feel.GATE_SEEDS, on, T.Feel.summary(s)))
   local missed = T.Feel.judge(s, gate)
   check(#missed == 0, table.concat(missed, "; "))
   return s
