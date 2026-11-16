@@ -296,8 +296,9 @@ return {
     -- standing (defence).
     support = { C_RIPOSTE, 13713 },
     families = { "assassination", "combat", "subtlety" },
-    noSkipGate = "the greedy picker wins 25% of its runs (i = 5001-5240), under the gate's 16 of 24; the class's own "
-      .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
+    -- The random picker wins none of the first 60 runs; the gate holds it
+    -- to 3 over that.
+    randomGate = 3,
     -- All three families fight at the ring: Fan of Knives clears it every
     -- 2 s from the kit, so the board holds 22 to 24 enemies on average,
     -- under the melee role's mean of 25, and 3 or more stand within 28 on
@@ -1943,7 +1944,7 @@ return {
     { "the slow Rogue tests state their cost to the shards", function()
       local found = 0
       for _, t in ipairs(T.tests) do
-        if t.class == "ROGUE" and (t.name:find("always-Skip run loses; the greedy", 1, true)
+        if t.class == "ROGUE" and (t.name:find("always-Skip run loses on waves 8-14 and a random one", 1, true)
           or t.name:find("beyond 28 the Rogue strikes only", 1, true)) then
           found = found + 1
           check((t.cost or T.DEFAULT_COST) >= 3, t.name .. " states a cost of " .. tostring(t.cost))
@@ -1951,31 +1952,5 @@ return {
       end
       eq(found, 2, "both found")
     end },
-
-    -- The skip gate on the class's rates: the greedy picker wins 25% of
-    -- its runs over i = 5001-5240 (37% over i = 1-100) and each family
-    -- picker 55-60% (43-61%), so the thresholds, 3 of 24 and 2 of 12, sit
-    -- 1.4 standard deviations or more under them.
-    { "an always-Skip run loses; the greedy and every family picker win their share", function()
-      for i = 1, 8 do
-        local seed = 1000 + 7919 * i
-        eq(T.Balance.play(Sim, "ROGUE", "skip", 1, seed).status, "lost", "Skip, seed " .. seed)
-      end
-      local function wins(picker, n)
-        local k = 0
-        for i = 1, n do
-          if T.Balance.play(Sim, "ROGUE", picker, 1, 1000 + 7919 * i).status == "won" then k = k + 1 end
-        end
-        return k
-      end
-      local g = wins("greedy", 24)
-      io.write(("     greedy wins %d of 24\n"):format(g))
-      check(g >= 3, "greedy wins " .. g .. " of 24, under 3")
-      for f, name in ipairs({ "assassination", "combat", "subtlety" }) do
-        local k = wins("family" .. f, 12)
-        io.write(("     %s wins %d of 12\n"):format(name, k))
-        check(k >= 2, name .. " wins " .. k .. " of 12, under 2")
-      end
-    end, 25 },
   },
 }

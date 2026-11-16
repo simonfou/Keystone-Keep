@@ -1761,48 +1761,56 @@ local tests = {
       eq(icon, v and v[2], id .. "'s icon")
     end
     eq(Labels.describe(spec, "WARRIOR", HEROIC), nil, "Heroic Strike, the base attack, makes no row")
-    -- A whole run of each family (seed i = 3; i = 4 for Protection, whose
-    -- run on i = 3 falls before a boss stands), its ultimate's node owned
-    -- and called once a boss stands: every row the tower shows reads as
-    -- above, and the starter's second spell shows under its own name.
+    -- Whole runs of each family (from seed i = 3; from i = 21 for
+    -- Protection, whose runs on i = 4-20 fall before a boss stands), its
+    -- ultimate's node owned and called once a boss stands, seed after seed
+    -- until a run calls it: every row the tower shows in those runs reads
+    -- as above, and the starter's second spell shows under its own name.
     local names = { { "Rend", "Sweeping Strikes" }, { "Whirlwind" }, { "Revenge", "Thunder Clap" } }
     for f = 1, 3 do
       local pick = T.Balance.makePicker("family" .. f, { "arms", "fury", "protection" })
-      local seed = 1000 + 7919 * (f == 3 and 4 or 3)
       local first = 5 * (f - 1) + 1
-      local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR", nodes = nodes(first), ult = first })
-      local state = { r = 1 + seed % 2147483646 }
-      local tower = w.ent.id[w.towerSlot]
       local ult, shown, wrong, rowsN = false, {}, {}, 0
-      while w.status == "running" and w.tick < T.Balance.LIMIT do
-        if w.draft.open == 1 then
-          Sim.queueInput(w, "pick", pick(w, state))
-        elseif not ult and w.cache.bossN > 0 then
-          ult = Sim.queueInput(w, "ult")
-        end
-        Sim.step(w)
-        Sim.drainEvents(w, function(kind, a, b, x, y, v)
-          local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
-          if id and id > 0 and a == tower then
-            local key, icon = Labels.describe(w.spec, "WARRIOR", id)
-            if key then
-              local name = rawget(L, key)
-              shown[name] = (shown[name] or 0) + 1
-              rowsN = rowsN + 1
-              if not (want[id] and want[id][1] == name and want[id][2] == icon) then wrong[id] = name end
-            end
+      local ends = {}
+      local from = f == 3 and 21 or 3
+      for i = from, from + 9 do
+        local seed = 1000 + 7919 * i
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR", nodes = nodes(first), ult = first })
+        local state = { r = 1 + seed % 2147483646 }
+        local tower = w.ent.id[w.towerSlot]
+        while w.status == "running" and w.tick < T.Balance.LIMIT do
+          if w.draft.open == 1 then
+            Sim.queueInput(w, "pick", pick(w, state))
+          elseif not ult and w.cache.bossN > 0 then
+            ult = Sim.queueInput(w, "ult")
           end
-        end)
+          Sim.step(w)
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            local id = ((kind == "shot" or kind == "interrupt") and v) or (kind == "area" and b) or nil
+            if id and id > 0 and a == tower then
+              local key, icon = Labels.describe(w.spec, "WARRIOR", id)
+              if key then
+                local name = rawget(L, key)
+                shown[name] = (shown[name] or 0) + 1
+                rowsN = rowsN + 1
+                if not (want[id] and want[id][1] == name and want[id][2] == icon) then wrong[id] = name end
+              end
+            end
+          end)
+        end
+        ends[#ends + 1] = ("i %d %s on wave %d"):format(i, w.status, w.wave)
+        if ult then break end
       end
-      check(ult, ("family %d: the ultimate is called (the run: %s on wave %d)"):format(f, w.status, w.wave))
+      check(ult, ("family %d: the ultimate is called (the runs: %s)"):format(f, table.concat(ends, ", ")))
       local list = {}
       for _, id in ipairs(T.sortedKeysAny(wrong)) do list[#list + 1] = id .. " " .. tostring(wrong[id]) end
       eq(table.concat(list, ", "), "", "family " .. f .. ": rows that read another name")
       for _, name in ipairs(names[f]) do check((shown[name] or 0) > 0, "family " .. f .. ": " .. name .. " shows") end
-      io.write(("     family %d: %d rows, Rend %d, Sweeping Strikes %d, Revenge %d, Thunder Clap %d\n"):format(f,
-        rowsN, shown.Rend or 0, shown["Sweeping Strikes"] or 0, shown.Revenge or 0, shown["Thunder Clap"] or 0))
+      io.write(("     family %d (%s): %d rows, Rend %d, Sweeping Strikes %d, Revenge %d, Thunder Clap %d\n"):format(f,
+        table.concat(ends, ", "), rowsN, shown.Rend or 0, shown["Sweeping Strikes"] or 0, shown.Revenge or 0,
+        shown["Thunder Clap"] or 0))
     end
-  end, 2 },
+  end, 6 },
 
   { "Raging Blows, which lowers Whirlwind's cost alone, is offered only to a Whirlwind run", function()
     eq(row("cards", 1310315).needsCard, C_WHIRLWIND, "it needs Whirlwind")
@@ -2041,7 +2049,7 @@ local tests = {
   { "the slow class tests state their cost to the shards", function()
     local found = 0
     for _, t in ipairs(T.tests) do
-      if t.class == "WARRIOR" and (t.name:find("always-Skip run loses; the greedy", 1, true)
+      if t.class == "WARRIOR" and (t.name:find("always-Skip run loses on waves 8-14 and a random one", 1, true)
         or t.name:find("beyond 28 the Warrior strikes only", 1, true)) then
         found = found + 1
         check((t.cost or T.DEFAULT_COST) >= 3, t.name .. " states a cost of " .. tostring(t.cost))
@@ -2049,31 +2057,6 @@ local tests = {
     end
     eq(found, 2, "both found")
   end },
-
-  -- The skip gate on the class's rates: each family picker and the greedy
-  -- one win 45-65% of runs over 60 seeds, so the thresholds sit about
-  -- two standard deviations under them.
-  { "an always-Skip run loses; the greedy and every family picker win their share", function()
-    for i = 1, 8 do
-      local seed = 1000 + 7919 * i
-      eq(T.Balance.play(Sim, "WARRIOR", "skip", 1, seed).status, "lost", "Skip, seed " .. seed)
-    end
-    local function wins(picker, n)
-      local k = 0
-      for i = 1, n do
-        if T.Balance.play(Sim, "WARRIOR", picker, 1, 1000 + 7919 * i).status == "won" then k = k + 1 end
-      end
-      return k
-    end
-    local g = wins("greedy", 24)
-    io.write(("     greedy wins %d of 24\n"):format(g))
-    check(g >= 8, "greedy wins " .. g .. " of 24, under 8")
-    for f, name in ipairs({ "arms", "fury", "protection" }) do
-      local k = wins("family" .. f, 12)
-      io.write(("     %s wins %d of 12\n"):format(name, k))
-      check(k >= 3, name .. " wins " .. k .. " of 12, under 3")
-    end
-  end, 25 },
 
   -- The class's page restates the kit's, the cards' and the tree's numbers
   -- in prose; each phrase here is built from the data, so that a change of
@@ -2376,8 +2359,9 @@ return {
     -- carries Thunder Clap.
     support = { 12797 },
     families = { "arms", "fury", "protection" },
-    noSkipGate = "the greedy picker wins about half its runs, under the gate's 16 of 24; the class's own "
-      .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
+    -- The random picker wins 4 of the first 60 runs; the gate holds it
+    -- to 3 over that.
+    randomGate = 7,
     -- All three families fight at the ring. Each clears it every 3 to 9 s
     -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
     -- to 24 enemies on average, under the melee role's mean of 25, and 3

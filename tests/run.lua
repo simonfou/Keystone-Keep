@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 497193725301574,
+  WARRIOR = 113441198989145,
 
-  PALADIN = 3242766918389011,
+  PALADIN = 1758721893505365,
 
   HUNTER = 3314339268070213,
 
-  ROGUE = 588707221436727,
+  ROGUE = 2488770789617238,
 
   PRIEST = 3167241411082179,
 
-  SHAMAN = 1326628537585761,
+  SHAMAN = 1095285376237479,
 
   MAGE = 3532035942692725,
 
   WARLOCK = 3545267799743647,
 
-  DRUID = 3763913049311901,
+  DRUID = 2951131119642013,
 }
 
 local GOLDEN_INPUTS = {
@@ -5696,7 +5696,7 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     local got = {}
     for i, b in ipairs(e) do got[i] = b.kind .. " " .. b.scale end
     if set.enemies == ns.Content.roster.enemies then
-      eq(table.concat(got, ", "), rk.RAMSTEIN .. " 20410, " .. rk.AKUMAI .. " 20410", class .. "'s end bosses")
+      eq(table.concat(got, ", "), rk.RAMSTEIN .. " 23471, " .. rk.AKUMAI .. " 23471", class .. "'s end bosses")
     else
       local kind = (set == ns.Content.legacy and ns.Content.legacyKinds or ns.Content.shared.kinds).BOSS
       eq(table.concat(got, ", "), kind .. " 20410", class .. "'s end boss")

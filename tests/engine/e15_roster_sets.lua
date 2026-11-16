@@ -24,23 +24,23 @@ end
 -- such changes merge apart.
 local SKIP_SEEDS = 3
 local SKIP_ENDS = {
-  WARRIOR = "14 14 15",
+  WARRIOR = "13 12 13",
 
-  PALADIN = "15 14 13",
+  PALADIN = "11 11 11",
 
   HUNTER = false,
 
-  ROGUE = "16 15 15",
+  ROGUE = "11 11 11",
 
   PRIEST = false,
 
-  SHAMAN = "15 13 13",
+  SHAMAN = "12 12 12",
 
   MAGE = false,
 
   WARLOCK = false,
 
-  DRUID = "15 14 13",
+  DRUID = "13 13 12",
 }
 
 test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()
@@ -77,7 +77,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal; it
   for class in pairs(SKIP_ENDS) do check(listed[class], class .. " has an entry in SKIP_ENDS but is not a class") end
 end)
 
-T.eachClass("roster sets: an always-Skip run ends by wave 16, on the wave it ended on", function(class)
+T.eachClass("roster sets: an always-Skip run ends on waves 8-14, on the wave it ended on", function(class)
   check(SKIP_ENDS[class] ~= nil, class .. " has an entry in SKIP_ENDS")
   if not onRoster(class) then
     eq(SKIP_ENDS[class], false, class .. " is off the roster: no Skip ends")
@@ -89,7 +89,7 @@ T.eachClass("roster sets: an always-Skip run ends by wave 16, on the wave it end
     local seed = 1000 + 7919 * i
     local r = T.Balance.play(Sim, class, "skip", 1, seed)
     eq(r.status, "lost", class .. ", seed " .. seed)
-    check(r.wave >= 10 and r.wave <= 16, ("%s, seed %d: ends on wave %d"):format(class, seed, r.wave))
+    check(r.wave >= 8 and r.wave <= 14, ("%s, seed %d: ends on wave %d"):format(class, seed, r.wave))
     ends[i] = tostring(r.wave)
   end
   eq(table.concat(ends, " "), SKIP_ENDS[class], class .. ": the waves its always-Skip runs end on")

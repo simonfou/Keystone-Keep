@@ -25,7 +25,7 @@ local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
 
 -- The roster's pinned content hash (Sim.contentHash of Content.roster).
 -- Update only with a deliberate change to the roster.
-local ROSTER_HASH = 1812936354588459
+local ROSTER_HASH = 2621994201127541
 
 -- Every row, field by field: kind, hp, armor, radius, speed, damage,
 -- cooldown, range, flags, creature, castKind, castTicks, castEvery,
@@ -37,47 +37,53 @@ local FIELDS = { "kind", "hp", "armor", "radius", "speed", "damage", "cooldown",
 local ROWS = {
   "FORAGER 50 20 0 2 160 2 160 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
   "COASTRUNNER 51 25 0 2 320 2 120 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
-  "HUNTER 52 35 0 2 160 4 160 0 0 7 1 10 100 4 0 0 0 58 0 0 0",
-  "ORACLE 53 50 0 3 140 4 160 0 0 7 2 30 100 30 30 0 0 58 0 0 0",
+  "HUNTER 52 35 0 2 160 4 160 0 0 7 1 10 100 5 0 0 0 58 0 0 0",
+  "ORACLE 53 50 0 3 140 4 160 0 0 7 2 30 100 36 30 0 0 58 0 0 0",
   "RAT 54 15 0 2 176 2 160 0 0 1 0 0 0 0 0 0 0 0 0 0 0",
   "SKELETON 55 24 25 2 128 3 160 0 0 6 0 0 0 0 0 0 0 0 0 0 0",
   "ZOMBIE 56 60 0 3 96 40 20 0 0 6 0 0 0 0 0 0 0 0 0 0 1",
   "HORROR 57 160 60 4 72 12 80 0 0 6 0 0 0 0 0 0 0 0 54 4 0",
-  "BANSHEE 58 70 0 3 112 4 160 0 0 6 1 30 140 8 0 0 0 50 0 0 0",
+  "BANSHEE 58 70 0 3 112 4 160 0 0 6 1 30 140 10 0 0 0 50 0 0 0",
   "SUMMONER 59 90 20 3 100 4 160 0 0 6 3 40 160 0 0 55 3 0 0 0 0",
   "MURKDEEP 60 520 30 4 120 12 30 0 1 7 3 30 200 0 0 50 6 0 0 0 0",
-  "MURKEYE 61 450 30 4 140 10 30 0 1 7 1 20 80 30 0 0 0 58 51 5 0",
+  "MURKEYE 61 450 30 4 140 10 30 0 1 7 1 20 80 36 0 0 0 58 51 5 0",
   "RATTLEGORE 62 300 100 5 70 20 40 0 1 6 0 0 0 0 0 0 0 0 55 6 0",
-  "SAREVESS 63 1000 30 4 100 8 30 0 1 7 1 30 100 30 0 0 0 58 0 0 0",
-  "RAS 64 2750 50 5 80 48 40 0 1 6 1 40 200 48 0 0 0 58 0 0 0",
+  "SAREVESS 63 1000 30 4 100 8 30 0 1 7 1 30 100 36 0 0 0 58 0 0 0",
+  "RAS 64 2750 50 5 80 48 40 0 1 6 1 40 200 58 0 0 0 58 0 0 0",
   "RAMSTEIN 65 4800 70 6 56 12 40 0 2 6 3 40 240 0 0 54 8 0 0 0 0",
-  "AKUMAI 66 6000 35 6 64 10 40 0 2 1 1 30 140 30 0 0 0 58 0 0 0",
+  "AKUMAI 66 6000 35 6 64 10 40 0 2 1 1 30 140 36 0 0 0 58 0 0 0",
+}
+
+-- Each wave's enemy health and damage scale (bp).
+local SCALES = {
+  16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000, 16000,
+  16330, 16675, 17020, 17365, 17710, 18055,
 }
 
 -- Per wave, each alternative's bodies (the groups' counts: no summons, no
 -- death spawns) and effective health, rounded: health x (Armor + 100) /
 -- 100 x the wave's scale, death spawns included, summons not.
 local WAVE_PINS = {
-  "52 1060, 62 1020, 56 1040",
-  "48 1071, 50 1051, 60 1051",
-  "50 1177, 58 1240, 64 1187",
-  "42 1343, 53 1238, 54 1319",
-  "69 2325, 55 2184, 61 2251",
-  "42 1495, 64 1656, 43 1479",
-  "68 1782, 52 1770, 85 1682",
-  "69 1840, 61 1773, 68 1882",
-  "70 2103, 54 2024, 69 1934",
-  "71 7393, 83 7614, 97 8045",
-  "108 2496, 73 2491, 82 2457",
-  "92 2554, 84 2554, 85 2535",
-  "78 2859, 110 2992, 70 2720",
-  "84 2991, 90 3044, 94 3072",
-  "112 5106, 126 4944, 129 5169",
-  "124 3596, 106 3657, 104 3553",
-  "111 3931, 114 3907, 160 4144",
-  "114 4186, 116 4198, 121 4356",
-  "146 4528, 151 4722, 112 4928",
-  "99 16039, 77 15684, 93 15983, 82 15725",
+  "52 1696, 62 1632, 56 1664",
+  "48 1664, 50 1632, 60 1632",
+  "50 1776, 58 1872, 64 1792",
+  "42 1971, 53 1818, 54 1936",
+  "69 3322, 55 3120, 61 3216",
+  "42 2080, 64 2304, 43 2058",
+  "68 2416, 52 2400, 85 2280",
+  "69 2434, 61 2344, 68 2488",
+  "70 2714, 54 2611, 69 2496",
+  "71 9314, 83 9592, 97 10136",
+  "108 3072, 73 3066, 82 3024",
+  "92 3072, 84 3072, 85 3050",
+  "78 3363, 110 3520, 70 3200",
+  "84 3443, 90 3504, 94 3536",
+  "112 5872, 126 5686, 129 5944",
+  "124 4135, 106 4205, 104 4085",
+  "111 4521, 114 4493, 160 4766",
+  "114 4814, 116 4827, 121 5010",
+  "146 5207, 151 5430, 112 5667",
+  "99 18445, 77 18037, 93 18380, 82 18084",
 }
 
 -- Per wave, each alternative's groups in order: enemy, count / bodies
@@ -412,20 +418,26 @@ test("roster: each wave's alternatives, bodies and effective health, within 12% 
   local legacy = ns.Content.legacy.waves
   for w, wave in ipairs(R.waves) do
     eq(wave.at, legacy[w].at, "wave " .. w .. ": the legacy start")
-    eq(wave.scale, legacy[w].scale, "wave " .. w .. ": the legacy scale")
+    -- At least 16000, so that a tower holding only its starter is pressed
+    -- from wave 1; 1.15 times the legacy wave's scale above that.
+    eq(wave.scale, math.max(16000, legacy[w].scale * 115 / 100), "wave " .. w .. ": max(16000, 1.15 x the legacy scale)")
+    eq(wave.scale, SCALES[w], "wave " .. w .. ": its scale")
     check(wave.groups == nil, "wave " .. w .. ": alternatives only")
     eq(#wave.alts, w == 20 and 4 or 3, "wave " .. w .. ": its alternatives")
+    -- The target grows 9% a wave at the legacy scale, and follows the
+    -- wave's own scale.
+    local ratio = wave.scale / legacy[w].scale
     local base = 1000 * 1.09 ^ (w - 1)
     local factor = ({ [5] = 1.6, [10] = 3.5, [15] = 1.5 })[w] or 1
     local parts = {}
     for a, set in ipairs(wave.alts) do
       local bodies, eff = measure(set.groups, wave.scale)
       parts[a] = bodies .. " " .. rounded(eff)
-      local target = base * factor
+      local target = base * factor * ratio
       if w == 20 then
         -- The end boss, then 0.6 times the wave's target.
         local boss = set.groups[1].enemy
-        target = effUnit(boss) * wave.scale / 1000000 + 0.6 * base
+        target = effUnit(boss) * wave.scale / 1000000 + 0.6 * base * ratio
       end
       local off = math.abs(eff / 1000000 - target) / target
       check(off <= 0.12, ("wave %d alternative %d: %.0f against %.0f, %.1f%% off"):format(w, a, eff / 1000000, target,
@@ -459,7 +471,7 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
   local content = { enemies = R.enemies, waves = R.waves }
   local ends = Balance.endBosses(Sim, content)
   eq(#ends .. " " .. nameOf[ends[1].kind] .. " " .. nameOf[ends[2].kind], "2 RAMSTEIN AKUMAI", "two end bosses")
-  eq(ends[1].scale .. " " .. ends[2].scale, "20410 20410", "at wave 20's scale and Tyrannical's")
+  eq(ends[1].scale .. " " .. ends[2].scale, "23471 23471", "at wave 20's scale and Tyrannical's")
   eq(fp(Balance.bosses(Sim, content)), fp(ends), "the roster's bosses are its end bosses")
 end)
 
@@ -827,7 +839,7 @@ test("roster: the boss-alone time and margin are measured against each end boss"
   for i, boss in ipairs(ends) do
     sets.RO_ALONE = Balance.bossContent(c, boss, 1)
     sets.RO_REAL = Balance.bossContent(c, boss, 1, c.tower.hp)
-    eq(sets.RO_ALONE.waves[1].groups[1].enemy .. " " .. sets.RO_ALONE.waves[1].scale, boss.kind .. " 20410",
+    eq(sets.RO_ALONE.waves[1].groups[1].enemy .. " " .. sets.RO_ALONE.waves[1].scale, boss.kind .. " 23471",
       nameOf[boss.kind] .. " alone, at its scale")
     local ticks = Balance.bossAlone(Sim, "RO_ALONE", 1, 101)
     local m, lost, maxHp, mt = Balance.bossMargin(Sim, "RO_REAL", 1, 101)

@@ -329,8 +329,9 @@ return {
     -- (defence).
     support = { C_HSHIELD, C_RET_AURA, C_RECKONING, C_FURY_BURST, C_SACRED_DUTY },
     families = { "holy", "protection", "retribution" },
-    noSkipGate = "the greedy picker wins about a quarter of its runs, under the gate's 16 of 24; the class's own "
-      .. "test holds the Skip runs, the greedy picker and each family to their long-run rates",
+    -- The random picker wins 1 of the first 60 runs; the gate holds it
+    -- to 3 over that.
+    randomGate = 4,
     -- All three families fight at the ring, Holy too: Holy Strike is its
     -- base attack and 98% of its ordinary kills fall within 28, where the
     -- ranged role asks for 60% beyond. Consecration pulses within 28 every
@@ -1821,33 +1822,6 @@ return {
       end
     end, 10 },
 
-    -- The skip gate on the class's rates: each family picker wins 45-58%
-    -- of runs and the greedy one about a quarter over 240 fresh seeds, so
-    -- the floors sit about two standard deviations under them, and no
-    -- family wins more than 10 of 12.
-    { "an always-Skip run loses; the greedy and every family picker win their share", function()
-      for i = 1, 8 do
-        local seed = 1000 + 7919 * i
-        eq(T.Balance.play(Sim, "PALADIN", "skip", 1, seed).status, "lost", "Skip, seed " .. seed)
-      end
-      local function wins(picker, n)
-        local k = 0
-        for i = 1, n do
-          if T.Balance.play(Sim, "PALADIN", picker, 1, 1000 + 7919 * i).status == "won" then k = k + 1 end
-        end
-        return k
-      end
-      local g = wins("greedy", 24)
-      io.write(("     greedy wins %d of 24\n"):format(g))
-      check(g >= 3, "greedy wins " .. g .. " of 24, under 3")
-      for f, name in ipairs({ "holy", "protection", "retribution" }) do
-        local k = wins("family" .. f, 12)
-        io.write(("     %s wins %d of 12\n"):format(name, k))
-        check(k >= 3, name .. " wins " .. k .. " of 12, under 3")
-        check(k <= 10, name .. " wins " .. k .. " of 12, over 10")
-      end
-    end, 25 },
-
     -- The numbers the class page states, read from the data, so that a
     -- change of one shows on the page. Every number in its kit, family,
     -- tree and implementation sections stands inside one of these phrases,
@@ -2210,7 +2184,7 @@ return {
     { "the slow class tests state their cost to the shards", function()
       local found = 0
       for _, t in ipairs(T.tests) do
-        if t.class == "PALADIN" and (t.name:find("always-Skip run loses; the greedy", 1, true)
+        if t.class == "PALADIN" and (t.name:find("always-Skip run loses on waves 8-14 and a random one", 1, true)
           or t.name:find("beyond 28 every family acts only", 1, true)) then
           found = found + 1
           check((t.cost or T.DEFAULT_COST) >= 3, t.name .. " states a cost of " .. tostring(t.cost))

@@ -328,6 +328,9 @@ return {
     -- Frenzied Regeneration heals the tower (defence).
     support = { C_THORNS, C_FRENZIED },
     families = { "balance", "feral", "restoration" },
+    -- The random picker wins 17 of the first 60 runs; the gate holds it
+    -- to 3 over that.
+    randomGate = 20,
   },
   tests = {
     { "the kit: a leather tower of 1750 health, Wrath and Feral Charge, one form to start, six spell slots", function()
@@ -533,13 +536,16 @@ return {
         eq(key and rawget(L, key), name, id .. "'s row")
         eq(file, icon[id], id .. "'s icon")
       end
-      -- Whole Feral runs with Berserk, called once a boss stands: every
-      -- row the tower shows reads as above, Berserk's bites read Berserk,
-      -- and no row reads the starter's name, Feral.
+      -- Whole Feral runs with Berserk, called once a boss stands, seed
+      -- after seed from i = 4 until three runs have called it: every row
+      -- the tower shows reads as above, Berserk's bites read Berserk, and
+      -- no row reads the starter's name, Feral.
       local ULT_BERSERK = 9006
       local pick = T.Balance.makePicker("family2", { "balance", "feral", "restoration" })
       local shown, byId = {}, {}
-      for _, i in ipairs({ 4, 5, 6 }) do
+      local called, played = 0, {}
+      for i = 4, 16 do
+        if called == 3 then break end
         local seed = 1000 + 7919 * i
         local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID", nodes = bits({ 6 }), ult = 6 })
         local state = { r = 1 + seed % 2147483646 }
@@ -563,8 +569,11 @@ return {
             end
           end)
         end
-        check(ult, seed .. ": Berserk is called")
+        if ult then called = called + 1 end
+        played[#played + 1] = ("i %d %s on wave %d%s"):format(i, w.status, w.wave, ult and ", Berserk called" or "")
       end
+      io.write("     " .. table.concat(played, "; ") .. "\n")
+      eq(called, 3, "three runs call Berserk (" .. table.concat(played, "; ") .. ")")
       check((shown.Claw or 0) >= 150, "Claw: " .. tostring(shown.Claw))
       for _, name in ipairs({ "Ferocious Bite", "Swipe", "Cat Form", "Bear Form" }) do
         check((shown[name] or 0) > 0, name .. " shows")

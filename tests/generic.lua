@@ -20,7 +20,10 @@
 --   quiet     { [ability id] = "why" }: abilities no event shows firing
 --   untouched { [kind .. ":" .. id] = "why" }, kind being status, buff or
 --             counter: what no tough run reaches
---   noSkipGate "why": the always-Skip and greedy gate does not run
+--   noSkipGate "why": the always-Skip and greedy gate does not run (a
+--             class off the roster)
+--   randomGate the most runs of the first 60 a random picker may win, for
+--             a class on the roster (required there)
 --   gateLevel the keystone level of that gate and of the feel gates
 --             (default 1)
 --   feel      { [family] = "melee" | "ranged" | { role = ..., <limit> =
@@ -36,7 +39,7 @@ local ns, Sim, D = T.ns, T.Sim, T.D
 -- The option keys above.
 local OPTIONS = {
   ticks = true, rotate = true, inputs = true, step = true, quiet = true, untouched = true, noSkipGate = true,
-  gateLevel = true, feel = true, support = true, families = true,
+  randomGate = true, gateLevel = true, feel = true, support = true, families = true,
 }
 local World = Sim.World
 local check, eq, fail, own = T.check, T.eq, T.fail, T.own
@@ -60,6 +63,9 @@ local CROWD = 500
 -- clears it one time in three, one at 70% three times in four;
 -- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
+-- A class on the roster: random plays the first RANDOM_SEEDS, about 0.4 s
+-- each on a roster class.
+local RANDOM_SEEDS, RANDOM_COST = 60, 25
 -- The draft-use runs: Refresh 3 and Banish 3 of the shared Keep, on seed
 -- i = 1 (spending) and i = 2 (spending none, against no Keep).
 local SPEND_KEEP = { 0, 0, 3, 3 }
@@ -653,33 +659,66 @@ local function register(class, options)
     check(ratio <= PERF_FAIL, ("x%.2f the legacy set's tick is over x%d"):format(ratio, PERF_FAIL))
   end, 1)
 
-  test("an always-Skip run loses and a greedy one wins", function()
-    if options.noSkipGate then
-      io.write("     not run: " .. options.noSkipGate .. "\n")
-      return
-    end
-    local level = options.gateLevel or 1
-    local deepest = 0
-    for i = 1, GATE_SKIP_SEEDS do
-      local seed = 1000 + 7919 * i
-      local r = T.Balance.play(Sim, class, "skip", level, seed)
-      eq(r.status, "lost", "Skip, seed " .. seed)
-      if r.wave > deepest then deepest = r.wave end
-    end
-    local wins, lost = 0, {}
-    for i = 1, GATE_SEEDS do
-      local seed = 1000 + 7919 * i
-      if T.Balance.play(Sim, class, "greedy", level, seed).status == "won" then
-        wins = wins + 1
-      else
-        lost[#lost + 1] = seed
+  -- A class on the roster: always-Skip loses each of the first
+  -- GATE_SKIP_SEEDS on waves 8-14, and random wins at most randomGate of
+  -- the first RANDOM_SEEDS. A careless draft is meant to lose there, and a
+  -- class's full balance gate is tools/gate.sh.
+  if content.waves == ns.Content.roster.waves then
+    test("an always-Skip run loses on waves 8-14 and a random one wins at most its share", function()
+      check(options.randomGate, "a class on the roster sets randomGate")
+      check(not options.noSkipGate, "noSkipGate is for a class off the roster")
+      local level = options.gateLevel or 1
+      local ends = {}
+      for i = 1, GATE_SKIP_SEEDS do
+        local seed = 1000 + 7919 * i
+        local r = T.Balance.play(Sim, class, "skip", level, seed)
+        eq(r.status, "lost", "Skip, seed " .. seed)
+        check(r.wave >= 8 and r.wave <= 14, ("Skip, seed %d: ends on wave %d, outside 8-14"):format(seed, r.wave))
+        ends[i] = r.wave
       end
-    end
-    io.write(("     keystone %d: always-Skip loses %d of %d, by wave %d; greedy wins %d of %d (at least %d)\n")
-      :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, deepest, wins, GATE_SEEDS, GATE_WINS))
-    check(wins >= GATE_WINS, ("greedy wins %d of %d, under %d; lost seeds %s")
-      :format(wins, GATE_SEEDS, GATE_WINS, table.concat(lost, ", ")))
-  end, 9)
+      local wins, won = 0, {}
+      for i = 1, RANDOM_SEEDS do
+        local seed = 1000 + 7919 * i
+        if T.Balance.play(Sim, class, "random", level, seed).status == "won" then
+          wins = wins + 1
+          won[#won + 1] = seed
+        end
+      end
+      io.write(("     keystone %d: always-Skip loses %d of %d, on waves %s; random wins %d of %d (at most %d)\n")
+        :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, table.concat(ends, " "), wins, RANDOM_SEEDS,
+          options.randomGate))
+      check(wins <= options.randomGate, ("random wins %d of %d, over %d; won seeds %s")
+        :format(wins, RANDOM_SEEDS, options.randomGate, table.concat(won, ", ")))
+    end, RANDOM_COST)
+  else
+    test("an always-Skip run loses and a greedy one wins", function()
+      if options.noSkipGate then
+        io.write("     not run: " .. options.noSkipGate .. "\n")
+        return
+      end
+      local level = options.gateLevel or 1
+      local deepest = 0
+      for i = 1, GATE_SKIP_SEEDS do
+        local seed = 1000 + 7919 * i
+        local r = T.Balance.play(Sim, class, "skip", level, seed)
+        eq(r.status, "lost", "Skip, seed " .. seed)
+        if r.wave > deepest then deepest = r.wave end
+      end
+      local wins, lost = 0, {}
+      for i = 1, GATE_SEEDS do
+        local seed = 1000 + 7919 * i
+        if T.Balance.play(Sim, class, "greedy", level, seed).status == "won" then
+          wins = wins + 1
+        else
+          lost[#lost + 1] = seed
+        end
+      end
+      io.write(("     keystone %d: always-Skip loses %d of %d, by wave %d; greedy wins %d of %d (at least %d)\n")
+        :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, deepest, wins, GATE_SEEDS, GATE_WINS))
+      check(wins >= GATE_WINS, ("greedy wins %d of %d, under %d; lost seeds %s")
+        :format(wins, GATE_SEEDS, GATE_WINS, table.concat(lost, ", ")))
+    end, 9)
+  end
 
   test("runs that spend Refresh and Banish replay from their log and resume by log index", function()
     local spent = { refresh = 0, banish = 0 }

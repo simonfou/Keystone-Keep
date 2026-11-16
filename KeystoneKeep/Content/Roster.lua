@@ -55,9 +55,9 @@ local roster = {
     { kind = COASTRUNNER, hp = 25, armor = 0, radius = 2, speed = 320, damage = 2, cooldown = 120, range = 0,
       creature = HUMANOID },
     { kind = HUNTER, hp = 35, armor = 0, radius = 2, speed = 160, damage = 4, cooldown = 160, range = 0,
-      creature = HUMANOID, castKind = BOLT, castTicks = 10, castEvery = 100, castPower = 4, castFrom = 58 },
+      creature = HUMANOID, castKind = BOLT, castTicks = 10, castEvery = 100, castPower = 5, castFrom = 58 },
     { kind = ORACLE, hp = 50, armor = 0, radius = 3, speed = 140, damage = 4, cooldown = 160, range = 0,
-      creature = HUMANOID, castKind = HEAL, castTicks = 30, castEvery = 100, castPower = 30, castRange = 30,
+      creature = HUMANOID, castKind = HEAL, castTicks = 30, castEvery = 100, castPower = 36, castRange = 30,
       castFrom = 58 },
     -- The Scourge. The rat is the plague swarm, the Horror's split and
     -- Ramstein's call; the skeleton an armoured swarm, the summoner's and
@@ -74,7 +74,7 @@ local roster = {
     { kind = HORROR, hp = 160, armor = 60, radius = 4, speed = 72, damage = 12, cooldown = 80, range = 0,
       creature = UNDEAD, deathEnemy = RAT, deathCount = 4 },
     { kind = BANSHEE, hp = 70, armor = 0, radius = 3, speed = 112, damage = 4, cooldown = 160, range = 0,
-      creature = UNDEAD, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 8, castFrom = 50 },
+      creature = UNDEAD, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 10, castFrom = 50 },
     { kind = SUMMONER, hp = 90, armor = 20, radius = 3, speed = 100, damage = 4, cooldown = 160, range = 0,
       creature = UNDEAD, castKind = SUMMON, castTicks = 40, castEvery = 160, castEnemy = SKELETON, castCount = 3 },
     -- Lesser bosses: Murkdeep calls six foragers; Old Murk-Eye throws from
@@ -89,15 +89,15 @@ local roster = {
       flags = ELITE, creature = HUMANOID, castKind = SUMMON, castTicks = 30, castEvery = 200, castEnemy = FORAGER,
       castCount = 6 },
     { kind = MURKEYE, hp = 450, armor = 30, radius = 4, speed = 140, damage = 10, cooldown = 30, range = 0,
-      flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 20, castEvery = 80, castPower = 30,
+      flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 20, castEvery = 80, castPower = 36,
       castFrom = 58, deathEnemy = COASTRUNNER, deathCount = 5 },
     { kind = RATTLEGORE, hp = 300, armor = 100, radius = 5, speed = 70, damage = 20, cooldown = 40, range = 0,
       flags = ELITE, creature = UNDEAD, deathEnemy = SKELETON, deathCount = 6 },
     { kind = SAREVESS, hp = 1000, armor = 30, radius = 4, speed = 100, damage = 8, cooldown = 30, range = 0,
-      flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 30, castEvery = 100, castPower = 30,
+      flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 30, castEvery = 100, castPower = 36,
       castFrom = 58 },
     { kind = RAS, hp = 2750, armor = 50, radius = 5, speed = 80, damage = 48, cooldown = 40, range = 0,
-      flags = ELITE, creature = UNDEAD, castKind = BOLT, castTicks = 40, castEvery = 200, castPower = 48,
+      flags = ELITE, creature = UNDEAD, castKind = BOLT, castTicks = 40, castEvery = 200, castPower = 58,
       castFrom = 58 },
     -- End bosses: Ramstein calls eight rats at his spawn and every 14 s;
     -- Aku'mai bolts from 58 and bites at contact.
@@ -105,7 +105,7 @@ local roster = {
       flags = BOSS, creature = UNDEAD, castKind = SUMMON, castTicks = 40, castEvery = 240, castEnemy = RAT,
       castCount = 8 },
     { kind = AKUMAI, hp = 6000, armor = 35, radius = 6, speed = 64, damage = 10, cooldown = 40, range = 0,
-      flags = BOSS, creature = BEAST, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 30,
+      flags = BOSS, creature = BEAST, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 36,
       castFrom = 58 },
   },
   waves = {},
@@ -130,65 +130,67 @@ end
 
 -- 20 waves of 30 s, each a row of its enemy health and damage scale (bp),
 -- then its alternatives, each a list of groups. Every group's last event
--- comes by tick 400 of its wave. A wave's alternatives hold about the
--- same effective health (health x (Armor + 100) / 100 x scale, death
--- spawns included, summons not), which grows 9% a wave from 1000; waves
+-- comes by tick 400 of its wave. The scale is at least 16000 on every
+-- wave, so the first waves already press a tower that holds only its
+-- starter, and grows 3% a wave from wave 15. A wave's alternatives hold
+-- about the same effective health (health x (Armor + 100) / 100 x scale,
+-- death spawns included, summons not), which grows 9% a wave from 1000; waves
 -- 5, 10 and 15 hold 1.6, 3.5 and 1.5 times that with their lesser boss,
 -- wave 20 its end boss and 0.6 times it. Two-sided shapes (Two shores,
 -- Flood, Pincer) turn their second group to the opposite side.
 local WAVE_TICKS = 600
 local WAVES = {
   -- 1: Tide, Plague, Two shores
-  { 10000,
+  { 16000,
     { g(FORAGER, 48, 8, 60, 40), g(COASTRUNNER, 4, 4, 1, 0) },
     { g(RAT, 56, 8, 51, 40), g(SKELETON, 6, 6, 1, 20) },
     { g(FORAGER, 40, 8, 72, 40), g(RAT, 16, 8, 180, 40, 128) } },
   -- 2: Rush, Ossuary, Scramble
-  { 10300,
+  { 16000,
     { g(FORAGER, 32, 8, 90, 40), g(COASTRUNNER, 16, 4, 100, 0) },
     { g(RAT, 32, 8, 90, 40), g(SKELETON, 18, 6, 126, 20) },
     { g(RAT, 48, 8, 60, 40), g(COASTRUNNER, 12, 4, 133, 0) } },
   -- 3: Volley, Spear wall, Flood
-  { 10600,
+  { 16000,
     { g(FORAGER, 40, 8, 72, 40), g(HUNTER, 6, 3, 160, 80), g(COASTRUNNER, 4, 4, 1, 0) },
     { g(RAT, 40, 8, 72, 40), g(SKELETON, 12, 6, 190, 20), g(HUNTER, 6, 3, 160, 80) },
     { g(FORAGER, 32, 8, 90, 40), g(RAT, 32, 8, 90, 40, 128) } },
   -- 4: Wall, Rot, Shoal
-  { 10900,
+  { 16000,
     { g(RAT, 40, 8, 72, 40), g(HORROR, 2, 1, 200, 0) },
     { g(RAT, 48, 8, 60, 40), g(HORROR, 1, 1, 1, 0), g(COASTRUNNER, 4, 4, 1, 0) },
     { g(FORAGER, 40, 8, 72, 40), g(HUNTER, 6, 3, 160, 80), g(COASTRUNNER, 8, 4, 200, 0) } },
   -- 5: Murkdeep: Tide, Rattlegore: Ossuary, Old Murk-Eye: Rush
-  { 11200,
+  { 16000,
     { g(MURKDEEP, 1, 1, 1, 0), g(FORAGER, 60, 10, 60, 40), g(COASTRUNNER, 8, 4, 200, 0) },
     { g(RATTLEGORE, 1, 1, 1, 0), g(RAT, 30, 10, 120, 40), g(SKELETON, 24, 6, 95, 20) },
     { g(MURKEYE, 1, 1, 1, 0), g(FORAGER, 40, 10, 90, 40), g(COASTRUNNER, 20, 4, 80, 0) } },
   -- 6: Wail, Volley, Graveyard
-  { 11500,
+  { 16000,
     { g(FORAGER, 20, 10, 180, 40), g(BANSHEE, 6, 2, 93, 120), g(SKELETON, 16, 8, 190, 20) },
     { g(FORAGER, 50, 10, 72, 40), g(HUNTER, 9, 3, 106, 80), g(COASTRUNNER, 5, 5, 1, 0) },
     { g(RAT, 30, 10, 120, 40), g(BANSHEE, 4, 2, 140, 120), g(HORROR, 1, 1, 1, 0),
       g(SKELETON, 8, 8, 1, 20) } },
   -- 7: Oracle tide, Wail, Scramble
-  { 11800,
+  { 16000,
     { g(FORAGER, 60, 10, 60, 40), g(ORACLE, 2, 1, 130, 140), g(HUNTER, 6, 3, 160, 80) },
     { g(FORAGER, 30, 10, 120, 40), g(BANSHEE, 6, 2, 93, 120), g(SKELETON, 16, 8, 190, 20) },
     { g(RAT, 70, 10, 51, 40), g(COASTRUNNER, 15, 5, 133, 0) } },
   -- 8: Rot, Shoal, Burst
-  { 12100,
+  { 16000,
     { g(RAT, 60, 10, 60, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 3, 1, 100, 100),
       g(COASTRUNNER, 5, 5, 1, 0) },
     { g(FORAGER, 40, 10, 90, 40), g(HUNTER, 9, 3, 106, 80), g(COASTRUNNER, 10, 5, 200, 0),
       g(ORACLE, 2, 1, 130, 140) },
     { g(FORAGER, 50, 10, 72, 40), g(ZOMBIE, 3, 1, 100, 100), g(COASTRUNNER, 15, 5, 133, 0) } },
   -- 9: Necropolis, Wall, Oracle tide
-  { 12400,
+  { 16000,
     { g(RAT, 48, 12, 90, 40), g(SUMMONER, 2, 1, 130, 140), g(BANSHEE, 4, 2, 140, 120),
       g(SKELETON, 16, 8, 190, 20) },
     { g(RAT, 48, 12, 90, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 4, 2, 140, 120) },
     { g(FORAGER, 60, 12, 72, 40), g(ORACLE, 3, 1, 86, 140), g(HUNTER, 6, 3, 160, 80) } },
   -- 10: Ras Frostwhisper: Necropolis, Ras Frostwhisper: Volley, Ras Frostwhisper: Shoal
-  { 12700,
+  { 16000,
     { g(RAS, 1, 1, 1, 0), g(RAT, 48, 12, 90, 40), g(SUMMONER, 2, 1, 130, 140),
       g(BANSHEE, 4, 2, 140, 120), g(SKELETON, 16, 8, 190, 20) },
     { g(RAS, 1, 1, 1, 0), g(FORAGER, 60, 12, 72, 40), g(HUNTER, 12, 4, 106, 80),
@@ -196,32 +198,32 @@ local WAVES = {
     { g(RAS, 1, 1, 1, 0), g(FORAGER, 72, 12, 60, 40), g(HUNTER, 12, 4, 106, 80),
       g(COASTRUNNER, 10, 5, 200, 0), g(ORACLE, 2, 1, 130, 140) } },
   -- 11: Flood, Graveyard, Burst
-  { 13000,
+  { 16000,
     { g(FORAGER, 60, 12, 72, 40), g(RAT, 48, 12, 90, 40, 128) },
     { g(RAT, 48, 12, 90, 40), g(BANSHEE, 4, 2, 140, 120), g(HORROR, 1, 1, 1, 0),
       g(SKELETON, 20, 10, 190, 20) },
     { g(FORAGER, 60, 12, 72, 40), g(ZOMBIE, 4, 1, 75, 100), g(COASTRUNNER, 18, 6, 133, 0) } },
   -- 12: Spear wall, Oracle tide, Rot
-  { 13300,
+  { 16000,
     { g(RAT, 60, 12, 72, 40), g(SKELETON, 20, 10, 190, 20), g(HUNTER, 12, 4, 106, 80) },
     { g(FORAGER, 72, 12, 60, 40), g(ORACLE, 4, 2, 130, 140), g(HUNTER, 8, 4, 160, 80) },
     { g(RAT, 72, 12, 60, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 6, 2, 100, 100),
       g(COASTRUNNER, 6, 6, 1, 0) } },
   -- 13: Wall, Pincer, Wail
-  { 13600,
+  { 16000,
     { g(RAT, 70, 14, 72, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 6, 2, 93, 120) },
     { g(FORAGER, 42, 14, 120, 40), g(RAT, 56, 14, 90, 40, 128), g(ZOMBIE, 4, 2, 150, 100),
       g(HUNTER, 8, 4, 160, 80) },
     { g(FORAGER, 42, 14, 120, 40), g(BANSHEE, 8, 2, 70, 120), g(SKELETON, 20, 10, 190, 20) } },
   -- 14: Necropolis, Shoal, Burst
-  { 13900,
+  { 16000,
     { g(RAT, 56, 14, 90, 40), g(SUMMONER, 4, 2, 130, 140), g(BANSHEE, 4, 2, 140, 120),
       g(SKELETON, 20, 10, 190, 20) },
     { g(FORAGER, 56, 14, 90, 40), g(HUNTER, 12, 4, 106, 80), g(COASTRUNNER, 18, 6, 133, 0),
       g(ORACLE, 4, 2, 130, 140) },
     { g(FORAGER, 70, 14, 72, 40), g(ZOMBIE, 6, 2, 100, 100), g(COASTRUNNER, 18, 6, 133, 0) } },
   -- 15: Lady Sarevess: Rot, Murkdeep: Graveyard, Rattlegore: Oracle tide
-  { 14200,
+  { 16330,
     { g(SAREVESS, 1, 1, 1, 0), g(RAT, 98, 14, 51, 40), g(HORROR, 1, 1, 1, 0),
       g(ZOMBIE, 6, 2, 100, 100), g(COASTRUNNER, 6, 6, 1, 0) },
     { g(MURKDEEP, 1, 1, 1, 0), g(RAT, 98, 14, 51, 40), g(BANSHEE, 6, 2, 93, 120),
@@ -229,26 +231,26 @@ local WAVES = {
     { g(RATTLEGORE, 1, 1, 1, 0), g(FORAGER, 112, 14, 45, 40), g(ORACLE, 4, 2, 130, 140),
       g(HUNTER, 12, 4, 106, 80) } },
   -- 16: Pincer, Wall, Volley
-  { 14500,
+  { 16675,
     { g(FORAGER, 56, 14, 90, 40), g(RAT, 56, 14, 90, 40, 128), g(ZOMBIE, 4, 2, 150, 100),
       g(HUNTER, 8, 4, 160, 80) },
     { g(RAT, 98, 14, 51, 40), g(HORROR, 2, 1, 200, 0), g(BANSHEE, 6, 2, 93, 120) },
     { g(FORAGER, 70, 14, 72, 40), g(HUNTER, 20, 4, 64, 80), g(COASTRUNNER, 14, 7, 200, 0) } },
   -- 17: Graveyard, Oracle tide, Flood
-  { 14800,
+  { 17020,
     { g(RAT, 80, 16, 72, 40), g(BANSHEE, 6, 2, 93, 120), g(HORROR, 1, 1, 1, 0),
       g(SKELETON, 24, 12, 190, 20) },
     { g(FORAGER, 96, 16, 60, 40), g(ORACLE, 6, 2, 86, 140), g(HUNTER, 12, 4, 106, 80) },
     { g(FORAGER, 80, 16, 72, 40), g(RAT, 80, 16, 72, 40, 128) } },
   -- 18: Necropolis, Burst, Shoal
-  { 15100,
+  { 17365,
     { g(RAT, 80, 16, 72, 40), g(SUMMONER, 4, 2, 130, 140), g(BANSHEE, 6, 2, 93, 120),
       g(SKELETON, 24, 12, 190, 20) },
     { g(FORAGER, 80, 16, 72, 40), g(ZOMBIE, 8, 2, 75, 100), g(COASTRUNNER, 28, 7, 100, 0) },
     { g(FORAGER, 80, 16, 72, 40), g(HUNTER, 16, 4, 80, 80), g(COASTRUNNER, 21, 7, 133, 0),
       g(ORACLE, 4, 2, 130, 140) } },
   -- 19: Pincer, Rot, Wail
-  { 15400,
+  { 17710,
     { g(FORAGER, 48, 16, 120, 40), g(RAT, 80, 16, 72, 40, 128), g(ZOMBIE, 6, 2, 100, 100),
       g(HUNTER, 12, 4, 106, 80) },
     { g(RAT, 128, 16, 45, 40), g(HORROR, 1, 1, 1, 0), g(ZOMBIE, 8, 2, 75, 100),
@@ -257,7 +259,7 @@ local WAVES = {
   -- 20: Ramstein: Necropolis, Ramstein: Shoal, Aku'mai: Oracle tide,
   -- Aku'mai: Graveyard; four alternatives, so each end boss comes in
   -- half the runs.
-  { 15700,
+  { 18055,
     { g(RAMSTEIN, 1, 1, 1, 0), g(RAT, 80, 16, 72, 40), g(SUMMONER, 2, 2, 1, 140),
       g(BANSHEE, 4, 2, 140, 120), g(SKELETON, 12, 12, 1, 20) },
     { g(RAMSTEIN, 1, 1, 1, 0), g(FORAGER, 48, 16, 120, 40), g(HUNTER, 12, 4, 106, 80),

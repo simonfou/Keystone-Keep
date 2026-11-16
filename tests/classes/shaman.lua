@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 1326628537585761
+local SHAMAN_CONTENT_HASH = 1095285376237479
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
@@ -329,6 +329,9 @@ return {
     -- Lightning Shield answers hits on the tower: retaliation.
     support = { 324 },
     families = { "elemental", "enhancement", "restoration" },
+    -- The random picker wins 26 of the first 60 runs; the gate holds it
+    -- to 3 over that.
+    randomGate = 29,
   },
   tests = {
     { "compiles and every card has its name and face", function()
