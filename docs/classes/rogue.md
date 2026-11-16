@@ -248,11 +248,9 @@ either way; `tools/feel.lua` on 20
   heal nothing and Ras Frostwhisper leads wave 10 with 2750 health and
   blows of 48: its tower's health runs out at wave 15 to 18, at 16 in
   the median, three waves before a lost drafting run.
-- The generic Skip and greedy gate does not run (`noSkipGate`): the
-  greedy picker wins 25% of its runs over i = 5001-5240, under the
-  gate's 16 of 24. The class's own test holds instead that always-Skip
-  loses the first 8 seeds, the greedy picker wins at least 3 of 24 and
-  each family at least 2 of 12.
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  each on wave 11, and the random picker wins none of the first 60, at
+  most 3 (`randomGate`).
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1):
   Assassination puts 99.6% of its damage on ordinary enemies within 28
   (Fan of Knives 55.1%, Sinister Strike 13.6%, Eviscerate 9.1%, Deadly

@@ -330,10 +330,16 @@ with its options, then its own tests:
   entities, against the legacy test set's (at most 3 times), with no trigger
   queue entry dropped there either (a field kill whose per-hit or death
   triggers overflow the 2048 entries fails here);
-- **the gate**: at keystone 1 (`gateLevel`), an always-Skip run loses
-  on each of the first 8 seeds and a greedy one wins at least 16 of the
-  first 24, seed i being `tools/balance.lua`'s `1000 + 7919 * i`; a rate,
-  so that a shared change that moves single runs does not flip it;
+- **the gate**, at keystone 1 (`gateLevel`), seed i being
+  `tools/balance.lua`'s `1000 + 7919 * i`. On the roster, a careless
+  draft is meant to lose: an always-Skip run loses on each of the first 8
+  seeds, ending on waves 8-14, and a random one wins at most `randomGate`
+  of the first 60; these are the cheap checks of the class's balance
+  gate (`tools/gate.sh`, below), which the suite does not run. Off the
+  roster, an always-Skip run loses on each of the first 8 seeds and a
+  greedy one wins at least 16 of the first 24 (`noSkipGate` turns that
+  off); a rate, so that a shared change that moves single runs does not
+  flip it;
 - **the tree**: every node's ability fires in a run that owns the tree;
 - **the feel gates**, only for the families the `feel` option marks (see
   below).
@@ -356,8 +362,9 @@ so that changes to two classes merge apart.
 The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the
 inputs, the run length, the support cards the boss-alone build leaves out
-(`support`), the families' names (`families`) and the families' feel
-roles (`feel`). A key the list does not hold fails the load, so a
+(`support`), the families' names (`families`), the families' feel
+roles (`feel`) and, on the roster, the random gate's limit
+(`randomGate`). A key the list does not hold fails the load, so a
 misspelt option cannot leave its tests out.
 
 ### Feel gates
@@ -561,7 +568,12 @@ for one who drafts by what the cards are worth, and won by no build
 written in advance. `tools/gate.sh <class> <outdir>` measures that: it
 runs the class's whole gate at keystone 1 with nothing bought, and is run
 before a content change to a roster class is handed over. Its outputs go
-to the outdir, outside the repo.
+to the outdir, outside the repo. Its runs are too many for the suite,
+which keeps two cheap checks of it (always-Skip and random, the gate
+under Tests). The family pickers and the greedy one are builds written
+in advance: the gate holds them under the value picker (G5, below)
+rather than to a share of wins of their own, and they still drive the
+coverage tests.
 
 The stand-in for a player who drafts by value is the **value picker**
 (`value` in `tests/balance.lua`): it takes the offer its card-value table

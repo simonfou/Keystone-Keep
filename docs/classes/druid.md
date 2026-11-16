@@ -317,9 +317,9 @@ boss alone from `tools/bossalone.lua` (5 seeds):
   Frostwhisper (wave 10) and the waves after him wear the tower down,
   and the run ends between waves 13 and 16. Moonkin Form's casts start
   low and climb steeply with their Rank cards, so the draft's ranks
-  carry Balance through the end boss. The skip gate runs at keystone 1:
-  always-Skip loses each of its 8 seeds, by wave 15; greedy wins 18 of
-  24.
+  carry Balance through the end boss. The suite's gate runs at keystone
+  1: always-Skip loses each of its 8 seeds, on waves 12 to 14; the random
+  picker wins 17 of the first 60, at most 20 (`randomGate`).
 - The random picker wins more often than any family picker: its runs
   take a family's starter and then whatever the draft offers, and
   nearly every card helps a tower that fights at the ring.

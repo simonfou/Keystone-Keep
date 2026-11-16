@@ -38,9 +38,9 @@ The roster's rules (`Content.roster.rules`) are the shared rules field
 by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
 rules heal 3%). Every body that reaches the tower costs health whatever
 the build, so a free heal on each Skip would carry a tower that never
-drafts to the last waves: with the shared rules' 3%, the runs that skip
-every draft end on wave 19 (Druid) and 17 (Warrior) at the median, and
-on wave 19 or 20 in 56 and 19 of 100. The class sets on this
+drafts further: with the shared rules' 3%, the runs that skip every
+draft end on wave 15 (Druid) and 14 (Warrior) at the median over seeds
+i = 1-100, against 13 and 13 with no heal. The class sets on this
 roster read these rules; the sets on the shared roster keep the shared
 ones. A Skip on this roster gives no reward, where the design brief's
 gives a small one; the draft's Skip button reads plain "Skip", with no
@@ -78,8 +78,8 @@ cooldown.
 | --- | --- | --- | --- | --- | --- |
 | 50 | FORAGER | 20, 0 | 160 (7.2 s) | 2 every 160 | |
 | 51 | COASTRUNNER | 25, 0 | 320 (3.6 s) | 2 every 120 | |
-| 52 | HUNTER | 35, 0 | 160 (7.2 s) | 4 every 160 | Bolt 4 from 58: 0.5 s, then 5 s |
-| 53 | ORACLE | 50, 0 | 140 (8.2 s) | 4 every 160 | Heal 30 within 30, from 58: 1.5 s, then 5 s |
+| 52 | HUNTER | 35, 0 | 160 (7.2 s) | 4 every 160 | Bolt 5 from 58: 0.5 s, then 5 s |
+| 53 | ORACLE | 50, 0 | 140 (8.2 s) | 4 every 160 | Heal 36 within 30, from 58: 1.5 s, then 5 s |
 
 ### The Scourge (Undead; the rat a Beast)
 
@@ -89,7 +89,7 @@ cooldown.
 | 55 | SKELETON | 24, 25 | 128 (9.0 s) | 3 every 160 | |
 | 56 | ZOMBIE | 60, 0 | 96 (11.9 s) | 40, once | `fuse`: dies with its first attack |
 | 57 | HORROR | 160, 60 | 72 (15.6 s) | 12 every 80 | Dies into 4 rats |
-| 58 | BANSHEE | 70, 0 | 112 (10.2 s) | 4 every 160 | Bolt 8 from 50: 1.5 s, then 7 s |
+| 58 | BANSHEE | 70, 0 | 112 (10.2 s) | 4 every 160 | Bolt 10 from 50: 1.5 s, then 7 s |
 | 59 | SUMMONER | 90, 20 | 100 (11.4 s) | 4 every 160 | Summons 3 skeletons: 2 s, then 8 s |
 
 Undead carry the Undead and Unholy marks; Beasts and Humanoids carry no
@@ -107,12 +107,12 @@ screen-wide damage deals 25%.
 | Kind | Key | Tier, waves | Health, Armor | Speed (walk) | Melee | Mechanic |
 | --- | --- | --- | --- | --- | --- | --- |
 | 60 | MURKDEEP (Murkdeep) | elite, 5 and 15 | 520, 30 | 120 (9.4 s) | 12 every 30 | Summons 6 foragers at its spawn: 1.5 s, then 10 s |
-| 61 | MURKEYE (Old Murk-Eye) | elite, 5 | 450, 30 | 140 (8.0 s) | 10 every 30 | Bolt 30 from 58: 1 s, then 4 s; dies into 5 coastrunners |
+| 61 | MURKEYE (Old Murk-Eye) | elite, 5 | 450, 30 | 140 (8.0 s) | 10 every 30 | Bolt 36 from 58: 1 s, then 4 s; dies into 5 coastrunners |
 | 62 | RATTLEGORE (Rattlegore) | elite, 5 and 15 | 300, 100 | 70 (15.9 s) | 20 every 40 | Armor 100; dies into 6 skeletons |
-| 63 | SAREVESS (Lady Sarevess) | elite, 15 | 1000, 30 | 100 (11.3 s) | 8 every 30 | Bolt 30 from 58: 1.5 s, then 5 s |
-| 64 | RAS (Ras Frostwhisper) | elite, 10 | 2750, 50 | 80 (13.9 s) | 48 every 40 | Bolt 48 from 58: 2 s, then 10 s; the interrupt check and the draft check |
+| 63 | SAREVESS (Lady Sarevess) | elite, 15 | 1000, 30 | 100 (11.3 s) | 8 every 30 | Bolt 36 from 58: 1.5 s, then 5 s |
+| 64 | RAS (Ras Frostwhisper) | elite, 10 | 2750, 50 | 80 (13.9 s) | 48 every 40 | Bolt 58 from 58: 2 s, then 10 s; the interrupt check and the draft check |
 | 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
-| 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 30 from 58: 1.5 s, then 7 s |
+| 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 36 from 58: 1.5 s, then 7 s |
 
 Every add (a summon or a death spawn) is a regular enemy that spawns
 nothing itself: no boss, no chain. The two end bosses hold about the
@@ -129,9 +129,9 @@ same effective health (8160 and 8100 at scale 1).
   holds Ras Frostwhisper in all three (a Scourge escort and two murloc
   ones): the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
-  down what health it keeps: a Druid or Warrior run that never drafts
-  ends between waves 13 and 16 (median 14 or 15), while a drafted build
-  kills him first. Wave 20 holds each end boss in two of its four
+  down what health it keeps: a run of a class on this roster that never
+  drafts ends between waves 11 and 14 (median 11 to 13 by class, over
+  seeds i = 1-240), while a drafted build kills him first. Wave 20 holds each end boss in two of its four
   alternatives, so each comes in half the runs. Its bosses are the
   picked alternative's: the run is won when that boss dies, whatever
   stands.
@@ -207,26 +207,26 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
 
 | Wave | Scale | Alternatives (bodies) |
 | --- | --- | --- |
-| 1 | 10000 | Tide (52), Plague (62), Two shores (56) |
-| 2 | 10300 | Rush (48), Ossuary (50), Scramble (60) |
-| 3 | 10600 | Volley (50), Spear wall (58), Flood (64) |
-| 4 | 10900 | Wall (42), Rot (53), Shoal (54) |
-| 5 | 11200 | Murkdeep: Tide (69), Rattlegore: Ossuary (55), Old Murk-Eye: Rush (61) |
-| 6 | 11500 | Wail (42), Volley (64), Graveyard (43) |
-| 7 | 11800 | Oracle tide (68), Wail (52), Scramble (85) |
-| 8 | 12100 | Rot (69), Shoal (61), Burst (68) |
-| 9 | 12400 | Necropolis (70), Wall (54), Oracle tide (69) |
-| 10 | 12700 | Ras Frostwhisper: Necropolis (71), Ras Frostwhisper: Volley (83), Ras Frostwhisper: Shoal (97) |
-| 11 | 13000 | Flood (108), Graveyard (73), Burst (82) |
-| 12 | 13300 | Spear wall (92), Oracle tide (84), Rot (85) |
-| 13 | 13600 | Wall (78), Pincer (110), Wail (70) |
-| 14 | 13900 | Necropolis (84), Shoal (90), Burst (94) |
-| 15 | 14200 | Lady Sarevess: Rot (112), Murkdeep: Graveyard (126), Rattlegore: Oracle tide (129) |
-| 16 | 14500 | Pincer (124), Wall (106), Volley (104) |
-| 17 | 14800 | Graveyard (111), Oracle tide (114), Flood (160) |
-| 18 | 15100 | Necropolis (114), Burst (116), Shoal (121) |
-| 19 | 15400 | Pincer (146), Rot (151), Wail (112) |
-| 20 | 15700 | Ramstein: Necropolis (99), Ramstein: Shoal (77), Aku'mai: Oracle tide (93), Aku'mai: Graveyard (82) |
+| 1 | 16000 | Tide (52), Plague (62), Two shores (56) |
+| 2 | 16000 | Rush (48), Ossuary (50), Scramble (60) |
+| 3 | 16000 | Volley (50), Spear wall (58), Flood (64) |
+| 4 | 16000 | Wall (42), Rot (53), Shoal (54) |
+| 5 | 16000 | Murkdeep: Tide (69), Rattlegore: Ossuary (55), Old Murk-Eye: Rush (61) |
+| 6 | 16000 | Wail (42), Volley (64), Graveyard (43) |
+| 7 | 16000 | Oracle tide (68), Wail (52), Scramble (85) |
+| 8 | 16000 | Rot (69), Shoal (61), Burst (68) |
+| 9 | 16000 | Necropolis (70), Wall (54), Oracle tide (69) |
+| 10 | 16000 | Ras Frostwhisper: Necropolis (71), Ras Frostwhisper: Volley (83), Ras Frostwhisper: Shoal (97) |
+| 11 | 16000 | Flood (108), Graveyard (73), Burst (82) |
+| 12 | 16000 | Spear wall (92), Oracle tide (84), Rot (85) |
+| 13 | 16000 | Wall (78), Pincer (110), Wail (70) |
+| 14 | 16000 | Necropolis (84), Shoal (90), Burst (94) |
+| 15 | 16330 | Lady Sarevess: Rot (112), Murkdeep: Graveyard (126), Rattlegore: Oracle tide (129) |
+| 16 | 16675 | Pincer (124), Wall (106), Volley (104) |
+| 17 | 17020 | Graveyard (111), Oracle tide (114), Flood (160) |
+| 18 | 17365 | Necropolis (114), Burst (116), Shoal (121) |
+| 19 | 17710 | Pincer (146), Rot (151), Wail (112) |
+| 20 | 18055 | Ramstein: Necropolis (99), Ramstein: Shoal (77), Aku'mai: Oracle tide (93), Aku'mai: Graveyard (82) |
 
 ## The numbers
 
@@ -235,15 +235,23 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
   run, summons included). A wave's groups spawn within its first 20 s
   (every group's last event by tick 400), so bodies arrive at 2 to 8 a
   second, and most of the board is bodies still walking in.
-- **Health.** A wave's effective health (health x (Armor + 100) / 100 x
-  the wave's scale, death spawns included, summons not) is 1000 x
-  1.09^(w - 1), times 1.6 on wave 5, 3.5 on wave 10 and 1.5 on wave 15 with
-  their lesser boss; wave 20 holds its end boss and 0.6 times its
-  wave's share. Every alternative sits within 12% of its wave's target.
-  The scale column is the shared roster's (10000 plus 300 a wave), so
-  enemy damage grows as there.
-- **What it asks.** One base hit kills a swarm body, so a single-target
-  tower kills one or two bodies a second whatever their health. The
+- **Health.** The scale column is max(16000, 1.15 x the shared roster's
+  scale of the same wave, 10000 plus 300 a wave): 16000 on waves 1-14,
+  so that a tower holding only its starter is pressed from wave 1, then
+  16330 to 18055. It scales enemy health and damage alike. A wave's
+  effective health (health x (Armor + 100) / 100 x the wave's scale,
+  death spawns included, summons not) is 1000 x 1.09^(w - 1), times 1.6
+  on wave 5, 3.5 on wave 10 and 1.5 on wave 15 with their lesser boss,
+  times the wave's scale over the shared roster's; wave 20 holds its end
+  boss and 0.6 times its wave's share. Every alternative sits within 12%
+  of its wave's target.
+- **Casts.** The bolts and the oracle's heal (`castPower`, before the
+  wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
+  heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper).
+- **What it asks.** At wave 1's scale a forager has 32 health and a rat
+  24, and one base hit kills either; a skeleton (38 health behind Armor
+  25) can take two. So a single-target tower kills one or two bodies a
+  second whatever their health. The
   waves count on an attack that clears the contact ring every 4 to 7 s
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).

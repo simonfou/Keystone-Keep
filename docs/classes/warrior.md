@@ -378,11 +378,9 @@ of them (i = 7001-7060), since one window of 60 seeds strays from the
   every card helps a tower that fights at the ring.
 - Keystones 5 and 9 (i = 601-660, no gate): every family picker loses
   every run, at about wave 15 and 11.
-- The generic Skip and greedy gate does not run (`noSkipGate`): the
-  greedy picker wins about half its runs, under the gate's 16 of 24.
-  The class's own test holds instead that always-Skip loses the first 8
-  seeds, the greedy picker wins at least 8 of 24 and each family at
-  least 3 of 12.
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  on waves 12 and 13, and the random picker wins 4 of the first 60, at
+  most 7 (`randomGate`).
 - Beyond 28 (i = 601-660): the attacks a run (tower shots and areas)
   whose target or centre lies beyond 28, and their share of all the
   attacks fired. Each is at a caster mid-cast, an elite or a boss, or is
