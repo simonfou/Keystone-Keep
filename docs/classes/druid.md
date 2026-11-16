@@ -344,7 +344,7 @@ boss alone from `tools/bossalone.lua` (5 seeds):
   its kills fall there, and on a roster that ends in contact the default
   60% is out of its reach. Both margins sit under the 10 points a feel
   limit is tuned to clear: the alive mean is a count of enemies, not a
-  share, and the Warrior's 18 is cleared by 4 to 6; Balance's far share
+  share, and the Warrior's 18 is cleared by 3.6 to 5.9; Balance's far share
   has moved by less than a point over the roster's changes.
 - Restoration has no feel gate. Its treants walk out and hold enemies
   where they meet them, and 26% of its kills fall beyond 28: too many
@@ -399,7 +399,7 @@ boss alone from `tools/bossalone.lua` (5 seeds):
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +100% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
-  tower has 3500 health at Armor 30, beside the plate Warrior's 2450 at
+  tower has 3500 health at Armor 30, beside the plate Warrior's 2205 at
   Armor 70, and takes 3680 a run, about twice what Balance (1692) or
   Restoration (2042) takes.
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft

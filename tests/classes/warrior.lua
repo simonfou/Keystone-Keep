@@ -173,7 +173,7 @@ local tests = {
     local U = 10000
     local function ab(id) return row("abilities", id) end
     local tower = ns.Content.sets.WARRIOR.tower
-    eq(tower.hp, 2450, "tower health")
+    eq(tower.hp, 2205, "tower health")
     eq(tower.armor, 70, "tower Armor")
     eq(tower.gcd, 20, "one lane ability a second")
     eq(#tower.mods, 1, "one tower modifier")
@@ -276,8 +276,8 @@ local tests = {
     -- Victory Rush 402927: 150% and a 2% heal.
     eq(ab(1018).power, 15000, "Victory Rush 150%")
     eq(row("cards", 402927).triggers[2].a, 200, "a 2% heal")
-    -- Whirlwind 1680: 100% to 24 within 20, every 3 s, 25 Rage.
-    eq(ab(WHIRLWIND).power, U, "Whirlwind 100%")
+    -- Whirlwind 1680: 140% to 24 within 20, every 3 s, 25 Rage.
+    eq(ab(WHIRLWIND).power, 14000, "Whirlwind 140%")
     eq(ab(WHIRLWIND).cap, 24, "24 foes")
     eq(ab(WHIRLWIND).radius, 20, "within 20")
     eq(ab(WHIRLWIND).cd, 60, "every 3 s")
@@ -327,9 +327,9 @@ local tests = {
     eq(row("buffs", 1458).mods[1].value, 1000, "Gore Drinker +10%")
     eq(row("buffs", 1458).charges, 3, "3 hits")
     eq(row("cards", 1323967).triggers[3].a, 40, "a 0.4% heal")
-    -- Revenge 6572: +15% block, 120% to 3, and Thunder Clap.
+    -- Revenge 6572: +15% block, 192% to 3, and Thunder Clap.
     eq(#row("cards", 6572).mods, 4, "Revenge's block and Defensive Stance's three")
-    eq(ab(REVENGE).power, 12000, "Revenge 120%")
+    eq(ab(REVENGE).power, 19200, "Revenge 192%")
     eq(ab(REVENGE).cap, 2, "the attacker and 2 more")
     eq(ab(REVENGE).splash, 14, "within 14 of the attacker")
     eq(ab(REVENGE).splashBp, U, "at full power")
@@ -340,8 +340,8 @@ local tests = {
     -- Shield Slam 23925: 200% plus half the base Armor, 20 Rage.
     eq(ab(1032).power, 20000 + math.floor(30 * U / 72 + 0.5), "Shield Slam 200% + 30")
     eq(ab(1032).cost, 20, "20 Rage")
-    -- Thunder Clap 11581: 60% within 20, attacks 20% slower 10 s.
-    eq(ab(THUNDER_CLAP).power, 5000, "Thunder Clap 50%")
+    -- Thunder Clap 11581: 80% within 20, attacks 20% slower 10 s.
+    eq(ab(THUNDER_CLAP).power, 8000, "Thunder Clap 80%")
     eq(ab(THUNDER_CLAP).radius, 20, "within 20")
     eq(ab(THUNDER_CLAP).atkSlowBp, 2000, "20% slower")
     eq(ab(THUNDER_CLAP).atkSlowTicks, 200, "10 s")
@@ -421,7 +421,7 @@ local tests = {
     eq(ab(SHOUT_SILENCE).act, D.ACT_FIELD, "the whole field")
     eq(ab(SHOUT_SILENCE).needBuff, SHOUT_BUFF, "as Challenging Shout starts")
     eq(ab(SHOUT_SILENCE).tags, D.TAG_ULT, "an ultimate's, so the bosses are spared")
-    eq(ab(SHOUT_COUNTER).power, 12000, "100% of Revenge")
+    eq(ab(SHOUT_COUNTER).power, ab(REVENGE).power, "100% of Revenge")
     eq(ab(SHOUT_COUNTER).range, 20, "at an attacker within 20, as Revenge")
     eq(math.floor(200 * (10000 + node(15).mods[1].value) / 10000), 300, "Rallying Shout 15 s")
     eq(node(15).mods[1].tag, SHOUT, "on Challenging Shout")
@@ -1475,6 +1475,63 @@ local tests = {
     check(not offered(cands(run(1680)), 12292), "the talent only with Sweeping Strikes")
   end },
 
+  -- The ring clear that comes with each starter kills the first wave's
+  -- bodies in one rank-1 hit, Armor included, so that one pass of it
+  -- clears a wave-1 pack. Two bodies at wave 1's scale stand at 18,
+  -- inside every clear's radius of 20 and out of the swing's reach of 16;
+  -- the sweep's swing takes a sturdy enemy parked at 14 beside them. The
+  -- page states the hits.
+  { "each ring clear kills a wave-1 forager and a wave-1 skeleton in one rank-1 hit", function()
+    local R = ns.Content.roster
+    local SKELETON = 6
+    local enemies = ns.Content.sets.WARRIOR_TEST.enemies
+    eq(enemies[SWARMER].kind .. " " .. enemies[SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+      "the forager's and the skeleton's indices")
+    local said = {}
+    for _, case in ipairs({ { C_REND, SWEEP_AREA }, { C_WHIRLWIND, WHIRLWIND }, { C_REVENGE, THUNDER_CLAP } }) do
+      local w = run(case[1])
+      park(w, SWARMER, 14)
+      local function body(e, ray)
+        local s = World.spawnEnemy(w, e, ray, 18 * SUB, R.waves[1].scale)
+        w.ent.speed[s] = 0
+        w.grid.stale = true
+        return s
+      end
+      local f, k = body(SWARMER, 3), body(SKELETON, 6)
+      local fid, kid = w.ent.id[f], w.ent.id[k]
+      eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "32 38 25",
+        case[1] .. ": the forager's and the skeleton's health and Armor")
+      local fired, hit = 0, {}
+      for _ = 1, 400 do
+        setRage(w, 50)
+        Sim.step(w)
+        Sim.drainEvents(w, function(kind, a, b, x, y, v)
+          if kind == "area" and b == case[2] then fired = fired + 1 end
+          if kind == "hit" and (b == fid or b == kid) then hit[b] = (hit[b] or 0) + 1 end
+          if kind == "hit" and b == kid and not said[case[2]] then said[case[2]] = math.floor(v / 2) end
+          if kind == "hit" and (b == fid or b == kid) then check(v % 2 == 0, case[1] .. ": a plain hit, no crit") end
+        end)
+        if fired > 0 then break end
+      end
+      eq(fired, 1, case[1] .. ": its ring clear fires")
+      eq((hit[fid] or 0) .. " " .. (hit[kid] or 0), "1 1", case[1] .. ": one hit on each body")
+      check(not w.ent.alive[f] or w.ent.id[f] ~= fid, case[1] .. ": the forager falls")
+      check(not w.ent.alive[k] or w.ent.id[k] ~= kid, case[1] .. ": the skeleton falls")
+    end
+    -- The hit before Armor, from the skeleton's: what the page states.
+    local c = ns.Content.sets.WARRIOR
+    local function plain(id)
+      for _, a in ipairs(c.abilities) do if a.id == id then return a.power end end
+    end
+    local page = T.readFile(T.root .. "/docs/classes/warrior.md"):gsub("%s+", " ")
+    local stance = 10000 + row("cards", C_WHIRLWIND).mods[3].value
+    local function full(id, bp) return math.floor(c.unit * plain(id) / 10000 * (bp or 10000) / 10000) end
+    local phrase = ("the sweep deals %d (%d through the skeleton's Armor), Whirlwind %d with Berserker Stance (%d), "
+      .. "Thunder Clap %d (%d)"):format(full(SWEEP_AREA), said[SWEEP_AREA], full(WHIRLWIND, stance), said[WHIRLWIND],
+      full(THUNDER_CLAP), said[THUNDER_CLAP])
+    check(page:find(phrase, 1, true), "warrior.md does not say: " .. phrase)
+  end },
+
   { "Thunder Clap comes with Revenge; its talent raises its damage and needs it", function()
     local w = run(6572)
     check(T.ownedRow(w, THUNDER_CLAP, w.towerSlot) > 0, "Thunder Clap from the starter")
@@ -1764,7 +1821,8 @@ local tests = {
     -- Whole runs of each family (from seed i = 3; from i = 21 for
     -- Protection, whose runs on i = 4-20 fall before a boss stands), its
     -- ultimate's node owned and called once a boss stands, seed after seed
-    -- until a run calls it: every row the tower shows in those runs reads
+    -- until a run calls it, at most 20 seeds (a Fury run first reaches the
+    -- end boss on i = 16): every row the tower shows in those runs reads
     -- as above, and the starter's second spell shows under its own name.
     local names = { { "Rend", "Sweeping Strikes" }, { "Whirlwind" }, { "Revenge", "Thunder Clap" } }
     for f = 1, 3 do
@@ -1773,7 +1831,7 @@ local tests = {
       local ult, shown, wrong, rowsN = false, {}, {}, 0
       local ends = {}
       local from = f == 3 and 21 or 3
-      for i = from, from + 9 do
+      for i = from, from + 19 do
         local seed = 1000 + 7919 * i
         local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR", nodes = nodes(first), ult = first })
         local state = { r = 1 + seed % 2147483646 }
@@ -2286,8 +2344,9 @@ local tests = {
       "Shield Bash's bash deals " .. pct(bashHit.power) .. "%",
       "The plate tower has " .. n(tower.hp) .. " health and Armor " .. n(tower.armor),
       "with " .. tenth(trig(23894).a) .. "% a strike",
-      -- Balance: the feel limits.
+      -- Balance: the feel limits and the suite's gate.
       "with an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
+      "at most " .. n(T.classFile("WARRIOR").options.randomGate) .. " (`randomGate`)",
     }
     local missing = {}
     for _, p in ipairs(phrases) do
@@ -2359,9 +2418,10 @@ return {
     -- carries Thunder Clap.
     support = { 12797 },
     families = { "arms", "fury", "protection" },
-    -- The random picker wins 4 of the first 60 runs; the gate holds it
-    -- to 3 over that.
-    randomGate = 7,
+    -- The random picker wins 1 of the first 60 runs; the gate holds it
+    -- to 9, the suite's ceiling for a roster class (the balance gate
+    -- holds it to 10% of 240 seeds).
+    randomGate = 9,
     -- All three families fight at the ring. Each clears it every 3 to 9 s
     -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
     -- to 24 enemies on average, under the melee role's mean of 25, and 3

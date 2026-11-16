@@ -10,7 +10,7 @@ and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
-- Unit 72: one rank-1 Heroic Strike. Tower 2450 health, Armor 70, 5%
+- Unit 72: one rank-1 Heroic Strike. Tower 2205 health, Armor 70, 5%
   dodge, five spell slots. Ids from block 1.
 - Heroic Strike, the base attack of all three families, is the kit card
   78: a 100% melee swing every 1.2 s at reach 16, at the nearest enemy.
@@ -117,12 +117,16 @@ of each, and the feel gates hold each one to the melee role.
     Sword, Sudden Death) and Victory Rush's later strike do not sweep; an
     extra attack still spends its charge. Rend's Rank cards raise the
     sweep with Rend.
-  - Fury: Whirlwind, its starter: 100% to up to 24 enemies within 20,
+  - Fury: Whirlwind, its starter: 140% to up to 24 enemies within 20,
     needs two, every 3 s, 25 Rage.
-  - Protection: Thunder Clap, on the Revenge card: 50% within 20,
+  - Protection: Thunder Clap, on the Revenge card: 80% within 20,
     attacks 20% slower for 10 s, every 6 s, 15 Rage. Revenge's Rank cards
     raise Thunder Clap with Revenge (+35% each): the family picker takes
-    them early, and Thunder Clap is 49% of Protection's damage.
+    them early, and Thunder Clap is 51% of Protection's damage.
+  - Each ring clear kills a wave-1 forager (32 health) and a skeleton
+    (38 health, Armor 25) in one rank-1 hit: the sweep deals 72 (57
+    through the skeleton's Armor), Whirlwind 120 with Berserker Stance
+    (96), Thunder Clap 57 (45).
 - Arms: Rend (105% over 21 s on the nearest enemy in reach without it),
   Mortal Strike (500% on an elite or boss in reach first; bleeds on its
   target deal 30% more for 10 s), Overpower (350%, +25% crit chance;
@@ -148,7 +152,7 @@ of each, and the feel gates hold each one to the melee role.
   (5 Rage off Whirlwind; it needs Whirlwind, so only a Fury run is
   offered it), Improved Intercept (its leap takes elites and bosses as
   well as casters).
-- Protection: Revenge (+15% block; 120% to the attacker and the two
+- Protection: Revenge (+15% block; 192% to the attacker and the two
   enemies nearest it within 14, on each block and dodge, at most once
   per 2 s each), Shield Slam (200% plus a flat 30, an elite or boss in
   reach first), Concussion Blow (150% and a 5 s stun, elites first),
@@ -301,17 +305,22 @@ Each one is measured (see Balance); the design's number comes first.
   On 120 seeds (i = 701-820), Arms wins 53% with 9 charges, 33% with a
   cap of 6, 37% at 20 Rage, 18% every 12 s; on 60 of them
   (i = 701-760), 63% with 9 charges and 82% with 10.
-- Thunder Clap: a Protection spell card with Rank cards of its own; here
-  the Revenge starter carries it at 50%, it ranks with Revenge, and its
-  card is a talent of +30% Thunder Clap damage. Without it a Protection
-  run won only when the draft offered Thunder Clap. At 60% Protection
-  wins 57% on i = 701-760, against 60% at 50%: its power is not what
-  sets Protection's rate.
-- Whirlwind strikes up to 8 enemies every 8 s, here up to 24 every 3 s.
-  A pack of the roster's swarm fills the ring by the dozen. Fury on 40
-  seeds (i = 401-440): up to 8 every 8 s won no run (the runs end on
-  wave 12.6), up to 16 every 6 s 5%, up to 16 every 3 s 20%, up to 24
-  every 4 s 25%.
+- Thunder Clap: a Protection spell card of 60% with Rank cards of its
+  own; here the Revenge starter carries it at 80%, it ranks with Revenge,
+  and its card is a talent of +30% Thunder Clap damage. Without it a
+  Protection run won only when the draft offered Thunder Clap.
+- Revenge 120%, here 192%. With Thunder Clap's 80%, it brings the
+  Protection starter up to the others: the value picker with each
+  starter forced (i = 20001-20120, the balance gate's table, 2205
+  health) wins 48% with Protection, 43% with Fury and 43% with Arms;
+  with Revenge at 120% and Thunder Clap at 50%, Protection wins 13%.
+- Whirlwind strikes up to 8 enemies every 8 s for 100%, here up to 24
+  every 3 s for 140%. A pack of the roster's swarm fills the ring by the
+  dozen. Fury on 40 seeds (i = 401-440): up to 8 every 8 s won no run
+  (the runs end on wave 12.6), up to 16 every 6 s 5%, up to 16 every 3 s
+  20%, up to 24 every 4 s 25%. The 140% brings the Fury starter up to the
+  others: on the seeds and table of Revenge's line, Fury wins 43% with
+  it and 34% at 100%.
 - The stances are drafted in the design, one held at a time; here each
   comes with its family's starter and stays for the run.
 - Defensive Stance gives +10% block and 10% less damage taken in the
@@ -331,15 +340,16 @@ Each one is measured (see Balance); the design's number comes first.
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.
-- The plate tower has 2450 health and Armor 70, where the mail reference
+- The plate tower has 2205 health and Armor 70, where the mail reference
   is 1000 and 40. Every enemy that reaches the tower costs at least 1
   health a hit, and the roster's swarm stands there by the dozen. The
   tower does not heal between waves, and on the roster's rules a Skip
   heals nothing, so its health is the budget of the whole run, and the
-  runs are decided at the end boss on wave 20. On 60 seeds (i = 1-60),
-  with Bloodthirst's heal, Mortal Strike at 350% and Overpower at 150%,
-  Arms wins 32% at 2450 health and 42% at 2500, Fury 55% and 67%,
-  Protection 55% and 67%.
+  runs are decided at the end boss on wave 20. The health is the one the
+  balance gate places (see Balance): a run drafted by card value wins
+  about 40%. One step of 3% of it moves that by about 8 points: on
+  i = 20001-20120, with one value table, the value picker wins 44% at
+  2205 health and 36% at 2132.
 - Bloodthirst's heal: without it the Fury picker wins 25% of 20 seeds
   at 2500 health; with 0.2% a strike, 67% of 60, and 55% at 2450. A heal
   on every melee hit of the 1.x spell (5 hits a strike, Whirlwind's
@@ -347,88 +357,115 @@ Each one is measured (see Balance); the design's number comes first.
 
 ## Balance
 
-No tree nodes, keystone 1, with `tools/balance.lua`'s pickers on seeds
-no tuning looked at (tuned on i = 1-60 and others named below): for the
-families, the 240 seeds i = 7001-7240, and for every picker the first 60
-of them (i = 7001-7060), since one window of 60 seeds strays from the
-240 by up to 6 points (Arms' four windows of 60 read 43% to 52%, against
-46% over the 240);
-`tools/feel.lua` on 20 (i = 1-20) and `tools/bossalone.lua` (5 seeds):
+Keystone 1, no tree nodes, nothing bought.
 
-| Picker | Wins, i = 7001-7060 | Wins, i = 7001-7240 | Alive mean / max | Damage taken a run |
+### Balance numbers
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 7 (2.9%) |
+| G2 value picker | value: table, spread table, mean | 108 (45.0%), 100 (41.7%), mean 43.3% |
+| G3 themes | value with Rend, Whirlwind, Revenge forced | 117 (48.8%), 75 (31.2%), 108 (45.0%) |
+| G4 floor | always Skip | 0: wave 12 in 213 runs, 13 in 27 |
+| G5 scripts and rules, of 120 | arms, fury, protection, greedy, breadth | 0, 2, 2, 1, 6 |
+| G6 no prescribed build | the value picker's 300 wins pooled | 299 distinct card sets, mean Jaccard 0.40, 97.7% with two cards or more of another family |
+
+- Every row passes, and the class is placed: the mean of the two tables
+  is within 35-45%, no starter forced reads over 50%, and the two tables
+  lie 3.3 points apart.
+- The value picker opens Revenge in every run. Its wave picks fall 39%
+  in the starter's family, 39% in another family, 16% on neutral cards;
+  the random picker's 41%, 40% and 14%.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 96.7%, 84.7%, 74.6%; random 94.5%, 83.8%, 74.4%; the value picker
+  94.1%, 84.7%, 76.2%. A careless draft costs as much health as no
+  draft up to wave 9; the draft decides the runs after it. The random
+  picker's losses end on wave 17 at the median, the value picker's on
+  20.
+- Cards in at least 80% of the value picker's wins under every starter:
+  Unbridled Wrath, Mol'dar's Moxie, Dual Wield.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+
+### Runs
+
+`tools/feel.lua` on 20 seeds (i = 1-20) and `tools/bossalone.lua` (5
+seeds):
+
+| Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 53% | | 23.7 / 113 | 2278 |
-| random | 60% | | | |
-| arms | 47% | 46% | 23.9 / 112 | 2332 |
-| fury | 62% | 61% | 22.4 / 93 | 2518 |
-| protection | 60% | 58% | 24.0 / 105 | 2420 |
-| always Skip | 0 of 60, at wave 12 (15) or 13 (45) | | | |
+| greedy | 0% | 17.3 | 22.9 / 94 | 2238 |
+| arms | 0% | 17.1 | 22.9 / 105 | 2264 |
+| fury | 0% | 15.8 | 21.6 / 78 | 2270 |
+| protection | 0% | 17.5 | 23.9 / 98 | 2260 |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
-- Runs are lost late: of the families' 79 losses on i = 7001-7060, 73
-  come on wave 19 or 20, the other 6 on 15 to 18.
+- A family script loses nearly every run: it takes its family's cards in
+  card order, whatever they are worth.
 - Always-Skip holds the ring on its starter alone (the sweep is most of
   its damage), but its Skips heal nothing and Ras Frostwhisper leads
   wave 10 with 2750 health and blows of 48: its tower's health runs out
-  on wave 12 or 13 (13 in 84 of 100 runs, i = 1-100), where 89 of the
+  on wave 12 or 13 (12 in 90 of 100 runs, i = 1-100), where 85 of the
   random picker's 100 runs reach wave 14 or later.
-- The random picker wins about as often as the family pickers: its runs
-  take the first starter and then whatever the draft offers, and nearly
-  every card helps a tower that fights at the ring.
-- Keystones 5 and 9 (i = 601-660, no gate): every family picker loses
-  every run, at about wave 15 and 11.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on waves 12 and 13, and the random picker wins 4 of the first 60, at
-  most 7 (`randomGate`).
+  on waves 12 and 13, and the random picker wins 1 of the first 60, at
+  most 9 (`randomGate`).
 - Beyond 28 (i = 601-660): the attacks a run (tower shots and areas)
-  whose target or centre lies beyond 28, and their share of all the
-  attacks fired. Each is at a caster mid-cast, an elite or a boss, or is
-  Intercept at a cast.
+  whose target lies beyond 28, and their share of all the attacks fired.
+  Each is at a caster mid-cast, an elite or a boss, or is Intercept at a
+  cast.
 
   | Picker | A run | Share | What lands beyond 28, a run |
   | --- | --- | --- | --- |
-  | greedy | 28 | 3.1% | Intercept 13; Charge 8, Spearing Strike 4, the leap 2 |
-  | arms | 23 | 2.7% | Intercept 13; Charge 5, Spearing Strike 4, the leap 1 |
-  | fury | 22 | 2.8% | Intercept 12; the leap 9, Heroic Throw 0.5 |
-  | protection | 26 | 3.1% | Intercept 12; Taunt 14 |
-  | always Skip | 8 | 1.7% | Intercept 8 |
+  | greedy | 29 | 4.1% | Intercept 12; Spearing Strike 8, Charge 6, the leap 2, Heroic Throw 1 |
+  | arms | 24 | 3.6% | Intercept 11; Spearing Strike 8, Charge 4, the leap 1 |
+  | fury | 33 | 5.7% | Intercept 14; Heroic Throw 11, the leap 8 |
+  | protection | 21 | 3.2% | Intercept 10; Taunt 10 |
+  | always Skip | 6 | 1.6% | Intercept 6 |
 
-  Piercing Howl fires 15 times a run in the Fury runs that cast it (41
+  Piercing Howl fires 11 times a run in the Fury runs that cast it (36
   of 60).
 - Casts a run, in the runs that cast it (i = 601-660): Spearing Strike
-  23 (Arms, 46 runs of 60), Charge 8 (Arms, 37 runs), Heroic Throw 19
-  (Fury, 50 runs), the Improved Intercept leap 15 (Fury, 45 runs), Taunt
-  22 (Protection, 54 runs), Intercept 18 to 26 in every run (12 in an
+  18 (Arms, 41 runs of 60), Charge 8 (Arms, 32 runs), Heroic Throw 14
+  (Fury, 48 runs), the Improved Intercept leap 13 (Fury, 38 runs), Taunt
+  16 (Protection, 51 runs), Intercept 14.5 to 19 in every run (10 in an
   always-Skip run, which ends sooner). Vanguard Charge and Last
   Stand come from tree nodes (13 and 14), which these runs leave out;
   the class's tests fire both.
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1): Arms
-  puts 97.5% of its damage on ordinary enemies within 28 (the sweep
-  63.0%, Heroic Strike 19.9%, Spearing Strike 4.8%, Overpower 3.8%,
-  Mortal Strike 3.6%); Fury 95.7% (Whirlwind 58.3%, Heroic Strike 23.0%,
-  Cleave 6.6%, Dual Wield 4.3%, Bloodthirst 3.0%); Protection 98.8%
-  (Thunder Clap 47.8%, Heroic Strike 22.2%, Revenge 21.2%, Shield Slam
-  4.2%).
-- Feel, the same seeds: deaths within 28 are 99.5% (Arms), 99.0%
+  puts 97.9% of its damage on ordinary enemies within 28 (the sweep
+  69.4%, Heroic Strike 18.8%, Spearing Strike 3.7%, Mortal Strike 2.3%,
+  Overpower 1.8%); Fury 96.7% (Whirlwind 63.8%, Heroic Strike 21.4%,
+  Cleave 6.7%, Dual Wield 2.7%, Intercept 1.7%); Protection 99.0%
+  (Thunder Clap 50.6%, Revenge 22.8%, Heroic Strike 19.8%, Shield Slam
+  3.1%).
+- Feel, the same seeds: deaths within 28 are 99.6% (Arms), 99.4%
   (Fury), 99.9% (Protection), and ticks with three enemies or more
-  within 28 48.6%, 46.9%, 56.1%. The feel gates hold every family to the
+  within 28 48.2%, 49.8%, 58.0%. The feel gates hold every family to the
   melee role, with an alive mean limit of 18, not 25, and a limit of 35%
   on the ticks with three or more within 28, not 40%: each family clears
-  the ring every 3 to 9 s, so the board holds 22 to 24 enemies on
-  average (23.9, 22.4, 24.0 here) and the ring holds three for fewer
+  the ring every 3 to 9 s, so the board holds 21 to 24 enemies on
+  average (22.9, 21.6, 23.9 here) and the ring holds three for fewer
   ticks than the default limits expect. The deaths within 28 show the
-  fight is at the ring. The crowd shares clear 35% by 11.9 points or
-  more (on 40 seeds: 48.8%, 46.7%, 54.9%); the alive means clear 18 by
-  4.4 to 6.0, a count of enemies rather than a share.
+  fight is at the ring. The crowd shares clear 35% by 13.2 points or
+  more (on 40 seeds: 48.2%, 49.6%, 56.7%); the alive means clear 18 by
+  3.6 to 5.9, a count of enemies rather than a share (on 40 seeds 23.0,
+  22.1, 23.8: by 4.1 to 5.8). Fury's is the lowest because its runs end
+  soonest: the waves that hold the most enemies come late.
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
-- Boss alone, against the real tower: Ramstein, Arms margin 6.43, Fury
-  4.79, Protection 3.41; Aku'mai, Arms 5.44, Fury 6.28, Protection 4.02.
-  Every margin is above the band's 2.6. Protection's time to kill is
-  outside the 1.5x spread on both (x1.65 and x1.73 the reference). The
-  boss-alone run is not tuned:
-  the margin reads the tower's 2450 health
+- Boss alone, against the real tower: Ramstein, Arms margin 4.31, Fury
+  2.58, Protection 2.67; Aku'mai, Arms 3.51, Fury 3.11, Protection 3.29.
+  Fury's against Ramstein is the one under the band's 2.6. Fury's and
+  Protection's times to kill are outside the 1.5x spread on both (x1.61
+  and x1.64 the reference on Ramstein, x1.57 and x1.73 on Aku'mai). The
+  boss-alone run is not tuned: the margin reads the tower's 2205 health
   against the end boss's damage, and that health is sized for the swarm
-  that reaches the tower over 20 waves, so against an end boss alone it
-  holds several times what the boss deals before it dies.
+  that reaches the tower over 20 waves.

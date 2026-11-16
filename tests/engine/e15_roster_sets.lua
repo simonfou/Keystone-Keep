@@ -24,7 +24,7 @@ end
 -- such changes merge apart.
 local SKIP_SEEDS = 3
 local SKIP_ENDS = {
-  WARRIOR = "13 12 13",
+  WARRIOR = "12 12 12",
 
   PALADIN = "11 11 11",
 

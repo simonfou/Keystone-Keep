@@ -96,8 +96,10 @@ Content.warrior = {
     -- Plate: more health and Armor than the mail towers (1000 and 40),
     -- sized to stand in the swarm at the ring, where every body that
     -- reaches the tower costs at least 1 health a hit and a Skip heals
-    -- nothing; 5% dodge, as every character has.
-    hp = 2450, armor = 70,
+    -- nothing; 5% dodge, as every character has. The health is set by
+    -- the balance gate (docs/classes.md): a run drafted by card value
+    -- wins about 40% at keystone 1, a random draft 10% or less.
+    hp = 2205, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the swing.
@@ -138,8 +140,9 @@ Content.warrior = {
     -- 10 s (the ultimate's boss rule spares them).
     { id = SHOUT_SILENCE, act = D.ACT_FIELD, cd = 100000, school = D.PHYSICAL, tags = ULT, power = 0,
       lockTicks = 200, needBuff = SHOUT_BUFF },
+    -- Its counter-strike is a Revenge: Revenge's power, ranked with it.
     { id = SHOUT_COUNTER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
-      tags = MELEE + ULT + REVENGE_T, power = 12000, rankOf = REVENGE, sel = { NEAREST } },
+      tags = MELEE + ULT + REVENGE_T, power = 19200, rankOf = REVENGE, sel = { NEAREST } },
 
     -- Arms. Rend's strike deals nothing: the bleed is the damage. It goes
     -- on the nearest enemy in reach that has none.
@@ -190,9 +193,10 @@ Content.warrior = {
     { id = ANGER, act = D.ACT_BUFF, cd = 60, school = D.PHYSICAL, buff = ANGER_TICK },
 
     -- Fury. Whirlwind needs two enemies in its circle; it strikes up to 24
-    -- of the ring, a whole pack, every 3 s.
+    -- of the ring, a whole pack, every 3 s. 140%, so that a Fury run
+    -- wins within reach of the other two starters' runs.
     { id = WHIRLWIND, act = D.ACT_AREA, cd = 60, radius = 20, cap = 24, minTargets = 2, school = D.PHYSICAL,
-      tags = MELEE + SWEEP + BERSERK_T, power = 10000, lane = 1, ctr = RAGE, cost = 25 },
+      tags = MELEE + SWEEP + BERSERK_T, power = 14000, lane = 1, ctr = RAGE, cost = 25 },
     { id = BLOODTHIRST, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + BERSERK_T,
       power = 15000, lane = 1, ctr = RAGE, cost = 20, sel = { NEAREST } },
     -- Once per wave: each wave start makes it ready.
@@ -231,9 +235,10 @@ Content.warrior = {
     -- Protection. Revenge hits the attacker and the two enemies nearest it
     -- within 14: an attacker stands in contact, within 14 of the tower
     -- (its radius 8 and a roster body's 6 at most), so the splash lands
-    -- within 28.
+    -- within 28. Revenge at 192% and Thunder Clap at 80%, so that a
+    -- Protection run wins within reach of the other two starters' runs.
     { id = REVENGE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 20, school = D.PHYSICAL,
-      tags = MELEE + REVENGE_T + DEFENSE_T, power = 12000, splash = 14, splashBp = 10000, cap = 2, ctr = RAGE,
+      tags = MELEE + REVENGE_T + DEFENSE_T, power = 19200, splash = 14, splashBp = 10000, cap = 2, ctr = RAGE,
       cost = 5, sel = { NEAREST } },
     -- 200% and a flat 30 (42% of the unit) as one power, so the flat part
     -- ranks up with the rest. An elite or a boss
@@ -242,7 +247,7 @@ Content.warrior = {
     { id = SHIELD_SLAM, act = D.ACT_STRIKE, cd = 120, range = 16, school = D.PHYSICAL, tags = MELEE + DEFENSE_T,
       power = 24167, lane = 1, prio = 6, ctr = RAGE, cost = 20, sel = { ELITE_FIRST, NEAREST } },
     { id = THUNDER_CLAP, act = D.ACT_AREA, cd = 120, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
-      power = 5000, atkSlowBp = 2000, atkSlowTicks = 200, lane = 1, ctr = RAGE, cost = 15 },
+      power = 8000, atkSlowBp = 2000, atkSlowTicks = 200, lane = 1, ctr = RAGE, cost = 15 },
     -- Concussion Blow's stun comes early in the lane.
     { id = CONCUSSION, act = D.ACT_STRIKE, cd = 300, range = 16, school = D.PHYSICAL, tags = MELEE,
       power = 15000, stunTicks = 100, lane = 1, prio = 6, ctr = RAGE, cost = 15, sel = { ELITE_FIRST, NEAREST } },
@@ -264,9 +269,9 @@ Content.warrior = {
     { id = BASH_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
       tags = MELEE + DEFENSE_T, power = 5000, rankOf = SHIELD_BASH, ctr = RAGE, cost = 10, sel = { NEAREST } },
     -- Last Stand: once per wave, under 25% health, a heal and its own
-    -- Thunder Clap.
+    -- Thunder Clap, at Thunder Clap's power.
     { id = LAST_STAND, act = D.ACT_AREA, cd = 100000, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
-      power = 5000, rankOf = THUNDER_CLAP, atkSlowBp = 2000, atkSlowTicks = 200, hpBelow = 2500 },
+      power = 8000, rankOf = THUNDER_CLAP, atkSlowBp = 2000, atkSlowTicks = 200, hpBelow = 2500 },
   },
   statuses = {
     -- 7 ticks of 15%, one every 3 s.
