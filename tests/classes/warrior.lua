@@ -2337,6 +2337,9 @@ local tests = {
       "here up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s for " .. pct(ww.power) .. "%",
       "The " .. pct(ww.power) .. "% brings the Fury starter up to the others",
       "Revenge 120%, here " .. pct(rv.power) .. "%. With Thunder Clap's " .. pct(tc.power) .. "%, it brings the",
+      "with up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s at 100%, Fury wins",
+      "A faster sweep (every 8 s, not " .. sec(sweeping.cd) .. " s)",
+      "the balance gate's value table (see Balance) and the tower's " .. n(tower.hp) .. " health",
       "here " .. pct(-card(C_REV).mods[2].value) .. "% less damage taken alone (Revenge keeps its own +"
         .. pct(card(C_REV).mods[1].value) .. "% block)",
       "Bloodthrill +10% per pick, here +" .. pct(card(1289682).chanceBp) .. "%",

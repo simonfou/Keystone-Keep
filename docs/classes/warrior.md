@@ -284,52 +284,47 @@ of each, and the feel gates hold each one to the melee role.
 
 ## Departures from the design's numbers
 
-Each one is measured (see Balance); the design's number comes first.
+Each one is measured; the design's number comes first. A win rate below
+is the value picker's with the family's starter forced, on
+i = 20001-20120 with the balance gate's value table (see Balance) and
+the tower's 2205 health, with only the line's own numbers changed. With
+the numbers as they are, those seeds read 43% with Arms, 43% with Fury
+and 48% with Protection.
 
 - Mortal Strike 250% and Overpower 150%; here 500% and 350%. The Arms
   starter's sweep is most of the family's damage, and a run that never
   drafts keeps it too, so the drafted Arms cards carry the family's lead
-  over such a run. With Mortal Strike at 350% and Overpower at the
-  design's 150%, the Arms picker wins 32% of 60 seeds (i = 1-60) where
-  Fury and Protection win 55%; at 400% and
-  300%, 45%; at 500% and 350%, 50%. A faster sweep (every 8 s, not 9 s) gives Arms as much, but
-  the run that never drafts gains with it and lives a wave longer.
+  over such a run. At the design's 250% and 150%, Arms wins 30%. A
+  faster sweep (every 8 s, not 9 s) lifts Arms to 66%, with the run that
+  never drafts still ending on wave 12.
 
 - Sweeping Strikes: the next 5 melee hits strike one more enemy within
   16, every 10 s, a draftable spell; here the Arms starter carries it,
   9 hits each sweep up to 7 enemies at the ring, every 9 s, and its
   card is a talent that sweeps one more enemy per pick. It ranks with
   Rend, the card that carries it. Arms has no other attack that clears
-  the ring. On 40 seeds (i = 401-440): a sweep of 1 enemy on 5 charges
-  every 10 s won no run (the runs end on wave 7.4); a sweep of 4 won 5%.
-  On 120 seeds (i = 701-820), Arms wins 53% with 9 charges, 33% with a
-  cap of 6, 37% at 20 Rage, 18% every 12 s; on 60 of them
-  (i = 701-760), 63% with 9 charges and 82% with 10.
+  the ring: with a sweep of 1 enemy on 5 hits every 10 s, Arms wins no
+  run, and its runs end on wave 7.
 - Thunder Clap: a Protection spell card of 60% with Rank cards of its
   own; here the Revenge starter carries it at 80%, it ranks with Revenge,
-  and its card is a talent of +30% Thunder Clap damage. Without it a
-  Protection run won only when the draft offered Thunder Clap.
+  and its card is a talent of +30% Thunder Clap damage. With Thunder Clap
+  held back (it waits for 64 enemies in its circle), Protection wins no
+  run, and its runs end on wave 12.
 - Revenge 120%, here 192%. With Thunder Clap's 80%, it brings the
-  Protection starter up to the others: the value picker with each
-  starter forced (i = 20001-20120, the balance gate's table, 2205
-  health) wins 48% with Protection, 43% with Fury and 43% with Arms;
-  with Revenge at 120% and Thunder Clap at 50%, Protection wins 13%.
+  Protection starter up to the others: with Revenge at 120% and Thunder
+  Clap at 50%, Protection wins 13%.
 - Whirlwind strikes up to 8 enemies every 8 s for 100%, here up to 24
   every 3 s for 140%. A pack of the roster's swarm fills the ring by the
-  dozen. Fury on 40 seeds (i = 401-440): up to 8 every 8 s won no run
-  (the runs end on wave 12.6), up to 16 every 6 s 5%, up to 16 every 3 s
-  20%, up to 24 every 4 s 25%. The 140% brings the Fury starter up to the
-  others: on the seeds and table of Revenge's line, Fury wins 43% with
-  it and 34% at 100%.
+  dozen: with up to 8 every 8 s at 100%, Fury wins no run, and its runs
+  end on wave 12. The 140% brings the Fury starter up to the others:
+  with up to 24 every 3 s at 100%, Fury wins 34%.
 - The stances are drafted in the design, one held at a time; here each
   comes with its family's starter and stays for the run.
 - Defensive Stance gives +10% block and 10% less damage taken in the
   design, here 5% less damage taken alone (Revenge keeps its own +15%
   block). Held from the first tick with the starter, the design's
-  numbers put Protection at 76% (i = 1321-1440, 120 seeds), over the
-  band's 70%; +5% block and 5% less taken gave 57% over 360 seeds, 5%
-  less taken alone 56% (i = 1321-1500, 180 seeds). Taunt every 10 s
-  instead of 8 left it at 63-66%.
+  numbers put Protection at 69%, 26 points or more over the other two
+  starters.
 - Cleave costs 10 Rage, here none: it is the same swing on a second
   target.
 - Bloodthrill +10% per pick, here +5%: with three picks and Rend always
@@ -350,10 +345,11 @@ Each one is measured (see Balance); the design's number comes first.
   about 40%. One step of 3% of it moves that by about 8 points: on
   i = 20001-20120, with one value table, the value picker wins 44% at
   2205 health and 36% at 2132.
-- Bloodthirst's heal: without it the Fury picker wins 25% of 20 seeds
-  at 2500 health; with 0.2% a strike, 67% of 60, and 55% at 2450. A heal
-  on every melee hit of the 1.x spell (5 hits a strike, Whirlwind's
-  among them) gives Fury 85% to 95% whatever its size, from 0.05% a hit.
+- Bloodthirst heals once a strike, where the 1.x spell heals on each of
+  the next 5 melee hits (Whirlwind's among them), so that the heal does
+  not grow with the crowd at the ring. The value picker with Fury
+  forced, with 0.2% a strike, drafts Bloodthirst in 5 of its 120 runs,
+  and without the heal those seeds win as often (43%).
 
 ## Balance
 
@@ -424,7 +420,7 @@ seeds):
 
   | Picker | A run | Share | What lands beyond 28, a run |
   | --- | --- | --- | --- |
-  | greedy | 29 | 4.1% | Intercept 12; Spearing Strike 8, Charge 6, the leap 2, Heroic Throw 1 |
+  | greedy | 29 | 4.1% | Intercept 11; Spearing Strike 8, Charge 6, the leap 2, Heroic Throw 1 |
   | arms | 24 | 3.6% | Intercept 11; Spearing Strike 8, Charge 4, the leap 1 |
   | fury | 33 | 5.7% | Intercept 14; Heroic Throw 11, the leap 8 |
   | protection | 21 | 3.2% | Intercept 10; Taunt 10 |
