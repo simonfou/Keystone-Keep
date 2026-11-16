@@ -2,8 +2,8 @@
 -- draft log and its lines, the value-table learner on a hand-made log,
 -- the value pickers and breadth on hand-made drafts, the measures the
 -- gate reads from logged runs, and the tool's commands, its report rows
--- read on hand-made gates of the legacy set. Five short runs of the
--- legacy set are played, one of them in a tool process.
+-- read on hand-made gates of the legacy set. Seven short runs of the
+-- legacy set are played, two of them in a tool process.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -354,9 +354,30 @@ test("gate: tools/gate.lua play writes a run's lines once and stamps its outdir"
   check(toolStatus("play legacy random 2 1 " .. dir .. " keystone=2") ~= 0, "another keystone in that outdir")
   check(toolStatus("play legacy value 2 1 " .. dir) ~= 0, "value needs a table")
   check(toolStatus("play legacy nobody 2 1 " .. dir) ~= 0, "no such picker")
+  -- A family name of the set's options plays as its family picker.
+  local named = tool("play legacy elemental 2 1 " .. dir)
+  check(named:find("played " .. dir .. "/runs/LEGACY-elemental-2: 1 runs", 1, true), "a family name: " .. named)
+  local f1 = Balance.play(Sim, T.LEGACY, "family1", 1, 1000 + 7919 * 2)
+  local status, wave, tick, hp, picks = readFile(dir .. "/runs/LEGACY-elemental-2.runs")
+    :match("^2 (%S+) (%d+) (%d+) (%d+) T:%S+ (.*)\n$")
+  eq(("%s %s %s %s %s"):format(status, wave, tick, hp, picks), ("%s %d %d %d %s"):format(f1.status, f1.wave, f1.tick,
+    f1.hp, table.concat(f1.picks, " ")), "the run of family1")
   check(toolStatus("gate legacy " .. dir .. " runs report=1 learn=100 runs=60") ~= 0, "overlapping windows")
   os.execute("rm -r '" .. dir .. "'")
 end, nil, 1)
+
+test("gate: tools/gate.lua writes a file through a temporary file of its own", function()
+  -- A directory stands at the one temporary name processes stamping the
+  -- same new outdir would share: the stamp is written past it, whole.
+  local dir = tempDir()
+  assert(os.execute("mkdir '" .. dir .. "/stamp-LEGACY.txt.part'") == 0)
+  eq(toolStatus("play legacy skip 2 1 " .. dir .. " shard=2/2"), 0, "a stamp and no job")
+  eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s\n"):format(
+    Sim.contentHash(Sim.contentFor(T.LEGACY)), tostring(Sim.SIM_VERSION)), "the stamp")
+  eq(shell("LC_ALL=C ls '" .. dir .. "'"), "runs\nstamp-LEGACY.txt\nstamp-LEGACY.txt.part\ntables\n",
+    "no temporary file left")
+  os.execute("rm -r '" .. dir .. "'")
+end)
 
 -- Hand-made gates of the legacy set, on report=1 learn=101 runs=2
 -- spread=103 and n seeds: each cell's runs written as the tool's jobs
@@ -698,12 +719,25 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
     if g.name == "edges" then
       check(out:find("windows: report i 1-10 (scripts i 1-5); table LEGACY-T2-101.txt from random i 101-102; "
         .. "spread table LEGACY-T2-103.txt from random i 103-104\n", 1, true), "the windows")
-      eq(readFile(dir .. "/report-LEGACY-T2-101-1.txt"), out, "the report's file")
+      eq(readFile(dir .. "/report-LEGACY-T2-101-1-n10-spread103.txt"), out, "the report's file")
+      -- Other windows, another file.
+      local none = tool("report legacy " .. dir .. " report=1 n=10 learn=101 runs=2 spread=none")
+      check(none:find("spread: not learned\n", 1, true), "no spread table")
+      eq(readFile(dir .. "/report-LEGACY-T2-101-1-n10-spreadnone.txt"), none, "the report's file without a spread")
+      eq(readFile(dir .. "/report-LEGACY-T2-101-1-n10-spread103.txt"), out, "the first report's file kept")
     end
     os.execute("rm -r '" .. dir .. "'")
   end
   local empty = tempDir()
   check(toolStatus("report legacy " .. empty .. " report=1 n=10 learn=101 runs=2 spread=103") ~= 0,
     "missing jobs stop the report")
+  -- The default windows: the spread table on the seeds after the learning
+  -- window, or after the report window when those would overlap it.
+  local out = tool("report legacy " .. empty)
+  check(out:find(empty .. "/tables/LEGACY-T960-21001.txt\n", 1, true)
+    and out:find(empty .. "/tables/LEGACY-T960-21961.txt\n", 1, true), "960 runs: " .. out)
+  out = tool("report legacy " .. empty .. " runs=1920")
+  check(out:find(empty .. "/tables/LEGACY-T1920-21001.txt\n", 1, true)
+    and out:find(empty .. "/tables/LEGACY-T1920-23241.txt\n", 1, true), "1920 runs: " .. out)
   os.execute("rm -r '" .. empty .. "'")
 end, nil, 1)

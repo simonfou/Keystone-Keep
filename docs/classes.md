@@ -618,8 +618,10 @@ reading.
 format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
-  [shard=i/n] [keystone=k]` plays seeds `1000 + 7919 * i` in jobs of 60,
-  each writing the runs' lines, their draft logs and its CPU time; with
+  [shard=i/n] [keystone=k]` plays seeds `1000 + 7919 * i` with a
+  `tests/balance.lua` picker (the class's family names stand for
+  `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
+  writing the runs' lines, their draft logs and its CPU time; with
   `shard=i/n` one process plays every n-th job. A job already complete
   is not played again, so a cut gate resumes, and an outdir stamped with
   other content or another keystone is refused, so runs of two contents
@@ -629,8 +631,11 @@ format):
 - `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
   `learn`, `values`) and `report` prints and saves the rows; both take
   the windows: `report=` (default 23001), `learn=` (21001), `runs=` (960),
-  `spread=` (default `learn` + `runs`, or `none`), `n=` (240). The windows
-  must not overlap.
+  `n=` (240), `spread=` (or `none`; by default the `runs` seeds after the
+  learning window, or after the report window when those would overlap
+  it: i 21961-22920 for 960 runs, i 23241-25160 for 1920). The windows
+  must not overlap. Each set of windows saves its report under a file
+  name of its own.
 - `summary <runs file>...` prints the wins, losses and health of job files,
   for a reading outside the gate.
 

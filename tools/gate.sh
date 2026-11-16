@@ -8,7 +8,8 @@
 # other windows reuses the runs it shares.
 # Usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k]
 #   the options as tools/gate.lua's gate step reads them (defaults:
-#   report=23001 learn=21001 runs=960 spread=learn+runs n=240 keystone=1).
+#   report=23001 learn=21001 runs=960 n=240 keystone=1, spread=learn+runs,
+#   or report+n when that window would overlap the report window).
 #   KK_GATE_JOBS: the process count (default 4).
 # Each step's output goes to <outdir>/<step>-<shard>.out; the elapsed
 # seconds of each step are printed.

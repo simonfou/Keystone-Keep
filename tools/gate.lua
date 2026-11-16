@@ -5,7 +5,8 @@
 -- Usage, from the repo root (seed i is 1000 + 7919 * i):
 --   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k]
 --     plays seeds i = first .. first + count - 1 with the picker (a
---     tests/balance.lua picker; value and valueS1-3 need table=), in
+--     tests/balance.lua picker, the class's family names included; value
+--     and valueS1-3 need table=), in
 --     chunks of 60 seeds from first, each chunk one job: with shard=i/n,
 --     this process plays the jobs i, i + n, ... of the list. A job writes
 --     <outdir>/runs/<CLASS>-<label>-<chunk first>.log (one draft log line
@@ -35,18 +36,21 @@
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
 --     21001), runs=<n> (the learning runs a table, default 960),
---     spread=<i>|none (the spread table's window, default learn + runs),
 --     n=<count> (the report window's seeds, default 240; the scripts play
---     its first half). The three windows must not overlap. Jobs: random
---     on the learning and spread windows (runs seeds each) and on the
---     report window (n), skip on the report window (n), family1-3, greedy
---     and breadth on its first n/2 seeds; then value with each table and
---     valueS1-3 with the first (n each). Tables:
+--     its first half), spread=<i>|none (the spread table's window, default
+--     learn + runs, or report + n when that window would overlap the
+--     report window: with the other defaults, i 21961-22920 for 960 runs
+--     and i 23241-25160 for 1920). The three windows must not overlap.
+--     Jobs: random on the learning and spread windows (runs seeds each)
+--     and on the report window (n), skip on the report window (n),
+--     family1-3, greedy and breadth on its first n/2 seeds; then value
+--     with each table and valueS1-3 with the first (n each). Tables:
 --     <outdir>/tables/<CLASS>-T<runs>-<first>.txt.
 --   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k]
 --     the gate rows G1-G6 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step; also written to
---     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>.txt. Exit code 1
+--     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>-n<n>-spread<i or
+--     none>.txt, a name of its own for each set of windows. Exit code 1
 --     when a job is missing.
 --   lua-5.1 tools/gate.lua summary <runs file>...
 --     per file and over all: wins, the median end wave of the losses and
@@ -76,11 +80,20 @@ local function readFile(path)
   return text
 end
 
+-- Writes a file whole: the text goes to a temporary file next to it, then
+-- takes its place in one rename, so that a reader sees the whole text or
+-- what the path held before. The temporary file's name holds the name
+-- os.tmpname reserved for this process until the rename, so that
+-- processes writing one path at once (the shards of a gate stamping a new
+-- outdir) never write or rename one another's temporary file.
 local function writeFile(path, text)
-  local f = assert(io.open(path .. ".part", "wb"))
+  local reserved = os.tmpname()
+  local part = path .. "." .. reserved:match("([^/]+)$") .. ".part"
+  local f = assert(io.open(part, "wb"))
   f:write(text)
   f:close()
-  assert(os.rename(path .. ".part", path))
+  assert(os.rename(part, path))
+  os.remove(reserved)
 end
 
 local function mkdir(dir)
@@ -128,6 +141,14 @@ local function classOf(name)
   local class = (name or ""):upper()
   if not T.ns.Content.sets[class] then die("no class set named " .. tostring(name)) end
   return class
+end
+
+-- The class's family names, from its test options (tests/classes/, or
+-- the legacy set's), so that a family picker can go by its name; nil
+-- without them.
+local function familyNames(class)
+  local file = class == T.LEGACY and { options = T.LEGACY_OPTIONS } or T.classFile(class)
+  return file and file.options and file.options.families
 end
 
 local function keystoneOf(opt)
@@ -187,7 +208,7 @@ local function jobDone(base, count, tableDigest)
   return #lines(runs) == count and meta:match("table (%S+)") == tableDigest
 end
 
-local function playJob(class, outdir, job, keystone)
+local function playJob(class, outdir, job, keystone, names)
   local values, tableDigest = tableOf(job.table)
   local base = chunkBase(outdir, class, labelOf(job.picker, job.table), job.first)
   if jobDone(base, job.count, tableDigest) then
@@ -197,7 +218,8 @@ local function playJob(class, outdir, job, keystone)
   local runs, logs = {}, {}
   local t0 = os.clock()
   for i = job.first, job.first + job.count - 1 do
-    local r = Balance.play(Sim, class, job.picker, keystone, 1000 + 7919 * i, nil, { values = values, log = true })
+    local r = Balance.play(Sim, class, job.picker, keystone, 1000 + 7919 * i, nil,
+      { values = values, log = true, names = names })
     local trace = {}
     for k, wave in ipairs(TRACE_WAVES) do trace[k] = r.health[wave] and ("%d"):format(r.health[wave]) or "-" end
     runs[#runs + 1] = ("%d %s %d %d %d T:%s %s\n"):format(i, r.status, r.wave, r.tick, r.hp,
@@ -215,8 +237,9 @@ local function playJobs(class, outdir, list, opt)
   local keystone = keystoneOf(opt)
   stamp(class, outdir, keystone)
   local s, n = shardOf(opt)
+  local names = familyNames(class)
   for k, job in ipairs(list) do
-    if (k - 1) % n == s - 1 then playJob(class, outdir, job, keystone) end
+    if (k - 1) % n == s - 1 then playJob(class, outdir, job, keystone, names) end
   end
 end
 
@@ -260,12 +283,17 @@ local function windowsOf(opt)
   w.report = number(opt.report or "23001", "report")
   w.learn = number(opt.learn or "21001", "learn")
   w.runs = number(opt.runs or "960", "runs")
+  w.n = number(opt.n or "240", "n")
   if opt.spread == "none" then
     w.spread = nil
+  elseif opt.spread then
+    w.spread = number(opt.spread, "spread")
   else
-    w.spread = number(opt.spread or tostring(w.learn + w.runs), "spread")
+    -- The seeds right after the learning window, or right after the
+    -- report window when those would reach into it.
+    w.spread = w.learn + w.runs
+    if w.spread < w.report + w.n and w.report < w.spread + w.runs then w.spread = w.report + w.n end
   end
-  w.n = number(opt.n or "240", "n")
   if w.runs < 1 then die("runs must be at least 1") end
   if w.n < 2 then die("n must be at least 2") end
   w.scripts = math.floor(w.n / 2)
@@ -635,7 +663,8 @@ local function report(class, outdir, opt)
 
   local text = table.concat(out)
   io.write(text)
-  writeFile(("%s/report-%s-T%d-%d-%d.txt"):format(outdir, class, w.runs, w.learn, w.report), text)
+  writeFile(("%s/report-%s-T%d-%d-%d-n%d-spread%s.txt"):format(outdir, class, w.runs, w.learn, w.report, w.n,
+    w.spread and tostring(w.spread) or "none"), text)
 end
 
 local function summary(files)
@@ -679,7 +708,7 @@ if command == "play" or command == "log" then
   if #pos ~= 5 then die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k]") end
   local class, picker = classOf(pos[1]), pos[2]
   local values = opt.table and tableOf(opt.table)
-  if not pcall(Balance.makePicker, picker, nil, values or {}) then die("no picker " .. picker) end
+  if not pcall(Balance.makePicker, picker, familyNames(class), values or {}) then die("no picker " .. picker) end
   if picker:match("^value") and not opt.table then die("picker " .. picker .. " needs table=<file>") end
   local first, count = number(pos[3], "first"), number(pos[4], "count")
   if count < 1 then die("count must be at least 1") end
