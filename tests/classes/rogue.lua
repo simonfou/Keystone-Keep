@@ -297,8 +297,9 @@ return {
     support = { C_RIPOSTE, 13713 },
     families = { "assassination", "combat", "subtlety" },
     -- The random picker wins none of the first 60 runs; the gate holds it
-    -- to 3 over that.
-    randomGate = 3,
+    -- to 9, the suite's ceiling for a roster class (the balance gate
+    -- holds it to 10% of 240 seeds).
+    randomGate = 9,
     -- All three families fight at the ring: Fan of Knives clears it every
     -- 2 s from the kit, so the board holds 22 to 24 enemies on average,
     -- under the melee role's mean of 25, and 3 or more stand within 28 on
@@ -317,7 +318,7 @@ return {
   tests = {
     { "the kit, and a slot per kind of card: a finisher, a poison per hand, an opener", function()
       local w = Sim.newRun({ seed = 7, keystone = 1, class = "ROGUE" })
-      eq(w.ent.maxHp[w.towerSlot], 2600, "leather health")
+      eq(w.ent.maxHp[w.towerSlot], 2444, "leather health")
       eq(w.ent.armor[w.towerSlot], 30, "leather Armor")
       Sim.step(w)
       eq(w.cache.towerDodge, 500, "a rogue's 5% dodge")

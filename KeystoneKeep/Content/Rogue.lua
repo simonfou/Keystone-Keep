@@ -118,8 +118,11 @@ Content.rogue = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Leather: Armor 30, a rogue's Agility 5% dodge, and the health to
     -- stand in the swarm at the ring, where every body that reaches the
-    -- tower costs at least 1 health a hit and a Skip heals nothing.
-    hp = 2600, armor = 30,
+    -- tower costs at least 1 health a hit and a Skip heals nothing. The
+    -- health is set by the balance gate (docs/classes.md): a run drafted
+    -- by card value wins about 40% at keystone 1, a random draft 10% or
+    -- less.
+    hp = 2444, armor = 30,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the strike. Fan of Knives clears the ring for every

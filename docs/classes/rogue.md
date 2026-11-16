@@ -13,7 +13,7 @@ content departs from the 1.x spells or simplifies them.
 
 ## Kit
 
-- Unit 40. Tower 2600 health, Armor 30, 5% dodge (a rogue's Agility),
+- Unit 40. Tower 2444 health, Armor 30, 5% dodge (a rogue's Agility),
   three spell slots and four one-card slots. Ids from block 4.
 - **Sinister Strike**, the base attack of every family, and Eviscerate
   are the kit card 1752: a 100% melee strike every 0.8 s at the nearest
@@ -251,7 +251,7 @@ either way; `tools/feel.lua` on 20
   reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 11, and the random picker wins none of the first 60, at
-  most 3 (`randomGate`).
+  most 9 (`randomGate`).
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1):
   Assassination puts 99.6% of its damage on ordinary enemies within 28
   (Fan of Knives 55.1%, Sinister Strike 13.6%, Eviscerate 9.1%, Deadly
@@ -300,7 +300,7 @@ always-Skip ends at wave 11.05.
 - **No Throw.** Sinister Strike has no fallback: with no enemy in reach
   the tower waits. The roster walks every enemy into contact, so the
   strike finds one within a few seconds of each spawn.
-- **The tower** has 2600 health with leather's Armor 30 and 5% dodge:
+- **The tower** has 2444 health with leather's Armor 30 and 5% dodge:
   it stands in the swarm, where every body that reaches it costs at
   least 1 health a hit and a Skip heals nothing.
 - **Reach**: the strikes Blade Flurry carries reach 18, not a melee
