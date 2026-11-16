@@ -301,11 +301,11 @@ return {
     -- holds it to 10% of 240 seeds).
     randomGate = 9,
     -- All three families fight at the ring: Fan of Knives clears it every
-    -- 2 s from the kit, so the board holds 22 to 24 enemies on average,
+    -- 2 s from the kit, so the board holds 21 to 22 enemies on average,
     -- under the melee role's mean of 25, and 3 or more stand within 28 on
-    -- 47% to 51% of the ticks, close to the melee role's 40%: the limits
-    -- sit at 18 and 32. What shows the fight is at the ring is where the
-    -- enemies die: 99% of the ordinary deaths fall within 28.
+    -- 56% to 58% of the ticks: the limits sit at 18 and 32. What shows
+    -- the fight is at the ring is where the enemies die: 99% of the
+    -- ordinary deaths fall within 28.
     feel = {
       [1] = { role = "melee", aliveMean = 18, crowdTicks = 32 },
       [2] = { role = "melee", aliveMean = 18, crowdTicks = 32 },
@@ -1519,7 +1519,7 @@ return {
     { "Fan of Knives clears the ring for every family from wave 1, before any pick past the starter", function()
       local fan = find(ns.Content.sets.ROGUE.abilities, FAN)
       -- A light clear every 2 s: the ring fills again between two casts
-      -- (3 or more within 28 on 43% to 51% of the ticks).
+      -- (3 or more within 28 on 56% to 58% of the ticks).
       eq(fan.cd, 40, "a ring clear every 2 s")
       check(fan.radius <= 28, "at the ring")
       for _, starter in ipairs({ C_DEADLY, C_FLURRY, C_AMBUSH }) do
@@ -1542,6 +1542,40 @@ return {
         io.write(("     %d: %d Fans of Knives in %d ticks\n"):format(starter, fired, ticks))
         check(fired >= 5, starter .. ": Fan of Knives clears the ring in wave 1 (" .. fired .. ")")
       end
+    end },
+
+    { "the ring clears' rank-1 hits on a wave-1 forager and skeleton: Fan of Knives in casts, Shuriken Toss in one", function()
+      local R = ns.Content.roster
+      local SKELETON = 6
+      local c = ns.Content.sets.ROGUE
+      eq(c.enemies[SWARMER].kind .. " " .. c.enemies[SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+        "the forager's and the skeleton's indices")
+      local w = run()
+      local function body(e, ray)
+        local s = World.spawnEnemy(w, e, ray, 18 * SUB, R.waves[1].scale)
+        return w.ent.maxHp[s], w.ent.armor[s]
+      end
+      local fHp, fArmor = body(SWARMER, 3)
+      local kHp, kArmor = body(SKELETON, 6)
+      eq(fHp .. " " .. fArmor .. " " .. kHp .. " " .. kArmor, "32 0 38 25", "the forager's and the skeleton's health and Armor")
+      local function hit(id)
+        for _, a in ipairs(c.abilities) do
+          if a.id == id then return math.floor(c.unit * a.power / BP) end
+        end
+      end
+      local function taken(h, armor) return Effect.reduce(h, armor, w.spec.armorK) end
+      local function casts(h, hp, armor) return math.ceil(hp / taken(h, armor)) end
+      local fan, shu = hit(FAN), hit(SHURIKEN)
+      -- A light clear: every 2 s, each cast short of a whole body.
+      eq(casts(fan, fHp, fArmor) .. " " .. casts(fan, kHp, kArmor), "2 3", "Fan of Knives: casts to a forager, a skeleton")
+      eq(casts(shu, fHp, fArmor) .. " " .. casts(shu, kHp, kArmor), "1 1", "Shuriken Toss: one hit each")
+      local page = T.readFile(T.root .. "/docs/classes/rogue.md"):gsub("%s+", " ")
+      local words = { "one", "two", "three", "four" }
+      local phrase = ("At rank 1 Fan of Knives deals %d, %d through a skeleton's Armor %d: %s casts kill a wave-1 "
+        .. "forager (%d health), %s a skeleton (%d). Shuriken Toss deals %d (%d) and kills either in one hit.")
+        :format(fan, taken(fan, kArmor), kArmor, words[casts(fan, fHp, fArmor)], fHp, words[casts(fan, kHp, kArmor)],
+          kHp, shu, taken(shu, kArmor))
+      check(page:find(phrase, 1, true), "rogue.md does not say: " .. phrase)
     end },
 
     { "the cards that answer one card are offered only to a run that owns it", function()
@@ -1831,7 +1865,8 @@ return {
         "Thousand Cuts (Epic): each Rupture tick takes " .. sec(trig(I.C_THOUSAND_CUTS).b)
           .. " s off Backstab and Hemorrhage, at most once per " .. n(trig(I.C_THOUSAND_CUTS).icd) .. " ticks",
         "Initiative: +" .. pts(I.C_INITIATIVE) .. " point per opener, +" .. pts(I.C_INITIATIVE, 2) .. " per Ambush crit.",
-        -- Balance: the feel limits.
+        -- Balance: the suite's random gate and the feel limits.
+        "at most " .. n(T.classFile("ROGUE").options.randomGate) .. " (`randomGate`)",
         "an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
         -- Departures.
         "It is a light, fast clear: " .. pct(fan.power) .. "% every " .. sec(fan.cd) .. " s",
