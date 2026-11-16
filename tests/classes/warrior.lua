@@ -2334,7 +2334,9 @@ local tests = {
       "here the Arms starter carries it, " .. n(sweepBuff.charges) .. " hits each sweep up to " .. n(sweep.cap)
         .. " enemies at the ring, every " .. sec(sweeping.cd) .. " s",
       "here the Revenge starter carries it at " .. pct(tc.power) .. "%",
-      "here up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s",
+      "here up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s for " .. pct(ww.power) .. "%",
+      "The " .. pct(ww.power) .. "% brings the Fury starter up to the others",
+      "Revenge 120%, here " .. pct(rv.power) .. "%. With Thunder Clap's " .. pct(tc.power) .. "%, it brings the",
       "here " .. pct(-card(C_REV).mods[2].value) .. "% less damage taken alone (Revenge keeps its own +"
         .. pct(card(C_REV).mods[1].value) .. "% block)",
       "Bloodthrill +10% per pick, here +" .. pct(card(1289682).chanceBp) .. "%",
