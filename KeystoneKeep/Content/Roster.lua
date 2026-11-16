@@ -30,7 +30,7 @@ local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 -- The rules of the class sets that play this roster: the shared rules,
 -- field by field, except that a Skip heals nothing. Every body that
 -- reaches the tower costs health whatever the build, so a free heal on
--- each Skip would carry a tower that never drafts to the last waves.
+-- each Skip would carry a tower that never drafts a wave or two further.
 local shared = Content.shared.rules
 local rules = {
   spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
@@ -130,14 +130,15 @@ end
 
 -- 20 waves of 30 s, each a row of its enemy health and damage scale (bp),
 -- then its alternatives, each a list of groups. Every group's last event
--- comes by tick 400 of its wave. The scale is at least 16000 on every
--- wave, so the first waves already press a tower that holds only its
--- starter, and grows 3% a wave from wave 15. A wave's alternatives hold
--- about the same effective health (health x (Armor + 100) / 100 x scale,
--- death spawns included, summons not), which grows 9% a wave from 1000; waves
--- 5, 10 and 15 hold 1.6, 3.5 and 1.5 times that with their lesser boss,
--- wave 20 its end boss and 0.6 times it. Two-sided shapes (Two shores,
--- Flood, Pincer) turn their second group to the opposite side.
+-- comes by tick 400 of its wave. The scale is max(16000, 1.15 times the
+-- shared roster's scale): 16000 on waves 1-14, so the first waves already
+-- press a tower that holds only its starter, then 16330 on wave 15 and
+-- 345 more a wave. A wave's alternatives hold about the same effective
+-- health (health x (Armor + 100) / 100 x scale, death spawns included,
+-- summons not), which grows 9% a wave from 1000; waves 5, 10 and 15 hold
+-- 1.6, 3.5 and 1.5 times that with their lesser boss, wave 20 its end
+-- boss and 0.6 times it. Two-sided shapes (Two shores, Flood, Pincer)
+-- turn their second group to the opposite side.
 local WAVE_TICKS = 600
 local WAVES = {
   -- 1: Tide, Plague, Two shores

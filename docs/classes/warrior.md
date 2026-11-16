@@ -362,7 +362,7 @@ of them (i = 7001-7060), since one window of 60 seeds strays from the
 | arms | 47% | 46% | 23.9 / 112 | 2332 |
 | fury | 62% | 61% | 22.4 / 93 | 2518 |
 | protection | 60% | 58% | 24.0 / 105 | 2420 |
-| always Skip | 0 of 60, at wave 13 (20), 14 (21) or 15 (19) | | | |
+| always Skip | 0 of 60, at wave 12 (15) or 13 (45) | | | |
 
 - The greedy picker takes the first starter in card order, Rend, so its
   runs are Arms runs with a wider mix of cards.
@@ -371,8 +371,8 @@ of them (i = 7001-7060), since one window of 60 seeds strays from the
 - Always-Skip holds the ring on its starter alone (the sweep is most of
   its damage), but its Skips heal nothing and Ras Frostwhisper leads
   wave 10 with 2750 health and blows of 48: its tower's health runs out
-  between waves 13 and 16 (16 in 1 of 100 runs, i = 1-100), where nearly
-  every drafting run reaches wave 16 or later.
+  on wave 12 or 13 (13 in 84 of 100 runs, i = 1-100), where 89 of the
+  random picker's 100 runs reach wave 14 or later.
 - The random picker wins about as often as the family pickers: its runs
   take the first starter and then whatever the draft offers, and nearly
   every card helps a tower that fights at the ring.
@@ -400,7 +400,7 @@ of them (i = 7001-7060), since one window of 60 seeds strays from the
   23 (Arms, 46 runs of 60), Charge 8 (Arms, 37 runs), Heroic Throw 19
   (Fury, 50 runs), the Improved Intercept leap 15 (Fury, 45 runs), Taunt
   22 (Protection, 54 runs), Intercept 18 to 26 in every run (12 in an
-  always-Skip run, which ends by wave 16). Vanguard Charge and Last
+  always-Skip run, which ends sooner). Vanguard Charge and Last
   Stand come from tree nodes (13 and 14), which these runs leave out;
   the class's tests fire both.
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1): Arms

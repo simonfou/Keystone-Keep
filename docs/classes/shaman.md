@@ -120,7 +120,7 @@ the seeds from 4001 on were not used to tune.
 | elemental | 62% | 58% | 18 (1), 19 (4), 20 (18) |
 | enhancement | 68% | 64% | 18 (1), 19 (3), 20 (15) |
 | restoration | 67% | 58% | 15 (2), 16 (2), 17 (2), 18 (3), 19 (3), 20 (8) |
-| always Skip | 0% | | 13 (23), 14 (10), 15 (25), 16 (2) |
+| always Skip | 0% | | 12 (60) |
 
 - The four 60-seed windows of i = 4001-4240, a family each:
   Elemental 62%, 53%, 62%, 53%; Enhancement 68%, 63%, 62%, 62%;

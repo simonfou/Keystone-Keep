@@ -131,10 +131,10 @@ same effective health (8160 and 8100 at scale 1).
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
   drafts ends between waves 11 and 14 (median 11 to 13 by class, over
-  seeds i = 1-240), while a drafted build kills him first. Wave 20 holds each end boss in two of its four
-  alternatives, so each comes in half the runs. Its bosses are the
-  picked alternative's: the run is won when that boss dies, whatever
-  stands.
+  seeds i = 1-240), while a drafted build kills him first. Wave 20 holds
+  each end boss in two of its four alternatives, so each comes in half
+  the runs. Its bosses are the picked alternative's: the run is won when
+  that boss dies, whatever stands.
 - The picks depend on the seed alone: a wave cleared early, or a build
   that kills faster, picks the same and sends the same enemies on the
   same rays. A run replays and restores bit for bit.
@@ -236,15 +236,16 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
   (every group's last event by tick 400), so bodies arrive at 2 to 8 a
   second, and most of the board is bodies still walking in.
 - **Health.** The scale column is max(16000, 1.15 x the shared roster's
-  scale of the same wave, 10000 plus 300 a wave): 16000 on waves 1-14,
-  so that a tower holding only its starter is pressed from wave 1, then
-  16330 to 18055. It scales enemy health and damage alike. A wave's
-  effective health (health x (Armor + 100) / 100 x the wave's scale,
-  death spawns included, summons not) is 1000 x 1.09^(w - 1), times 1.6
-  on wave 5, 3.5 on wave 10 and 1.5 on wave 15 with their lesser boss,
-  times the wave's scale over the shared roster's; wave 20 holds its end
-  boss and 0.6 times its wave's share. Every alternative sits within 12%
-  of its wave's target.
+  scale of the same wave), the shared scale being 10000 on wave 1 and
+  300 more a wave: 16000 on waves 1-14, so that a tower holding only its
+  starter is pressed from wave 1, then 16330 to 18055, 345 more a wave.
+  It scales enemy health and damage alike. A wave's effective health
+  (health x (Armor + 100) / 100 x the wave's scale, death spawns
+  included, summons not) is 1000 x 1.09^(w - 1), times 1.6 on wave 5,
+  3.5 on wave 10 and 1.5 on wave 15 with their lesser boss, times the
+  wave's scale over the shared roster's; wave 20 holds its end boss and
+  0.6 times its wave's share. Every alternative sits within 12% of its
+  wave's target.
 - **Casts.** The bolts and the oracle's heal (`castPower`, before the
   wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
   heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper).

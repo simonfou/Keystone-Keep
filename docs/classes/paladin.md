@@ -237,7 +237,7 @@ i = 4001-4240; `tools/feel.lua` on 20 (i = 1-20) and
 | holy | 47% | 45% | 22.9 / 90 | 1775 |
 | protection | 55% | 58% | 21.0 / 78 | 1819 |
 | retribution | 57% | 50% | 22.3 / 79 | 1855 |
-| always Skip | 0 of 60, at wave 13 (1), 14 (21) or 15 (38) | | | |
+| always Skip | 0 of 60, at wave 11 (43) or 12 (17) | | | |
 
 - The four 60-seed windows of i = 4001-4240 give Holy 47%, 37%, 43% and
   52%, Protection 53% to 63%, Retribution 42% to 57%.
@@ -251,8 +251,8 @@ i = 4001-4240; `tools/feel.lua` on 20 (i = 1-20) and
   97% to 99% of the ordinary deaths fall within 28.
 - Always-Skip holds the ring on the kit alone (Holy Strike, Consecration
   and Judgement under Seal of Righteousness), but its Skips heal nothing:
-  its tower's health runs out between waves 13 and 15, where nearly every
-  drafting run reaches wave 17 or later.
+  its tower's health runs out on wave 11 or 12, where 43 of the random
+  picker's 60 runs on i = 4001-4060 reach wave 13 or later.
 - Protection's Fury shield takes the 1-health hits of the bodies at the
   ring (it absorbs 9% of the damage taken). With no gain at all its
   picker won 15% of i = 1-60; with a gain of 1 on every hit, 72%. Sacred

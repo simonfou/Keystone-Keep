@@ -100,7 +100,7 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   chooses, so an unattended run advances at most one wave. Departure: on
   the contact roster a Skip gives nothing, since every body that reaches
   the tower costs health and a heal on each Skip carries a tower that
-  never drafts to the last waves ([enemies.md](enemies.md#the-rules));
+  never drafts a wave or two further ([enemies.md](enemies.md#the-rules));
   the Skip button reads plain "Skip", where a set whose Skip heals reads
   its heal ("Skip: heal 3%").
 - **Slots**: 6 active slots per class, typed slots included (Seal, pet,

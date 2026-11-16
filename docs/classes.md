@@ -616,9 +616,10 @@ a Rank card), else any offer. A second table, learned the same way on a
 disjoint window of `random` runs, reads `value` again: the class's reading
 is decided when the two lie within 12 points. One table's reading moves
 by several points with the window it was learned on, and the mean of two
-tables halves that: so a class is placed when the mean of the two tables'
-wins is 35-45% (without a spread table, the first table's wins). The
-band, the gap and every other row read the first table.
+tables halves the variance of that, so its spread falls to about 0.7 of
+one table's (1 / sqrt 2): a class is placed when the mean of the two
+tables' wins is 35-45% (without a spread table, the first table's
+wins). The band, the gap and every other row read the first table.
 
 The report then prints, unjudged: the value picker's starters; how often
 its wave picks match what its starter family's picker would take from the

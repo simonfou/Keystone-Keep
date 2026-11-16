@@ -235,7 +235,7 @@ either way; `tools/feel.lua` on 20
 | assassination | 53% | 55% | 24.0 / 91 | 2535 |
 | combat | 62% | 60% | 24.2 / 108 | 2411 |
 | subtlety | 52% | 55% | 23.2 / 94 | 2323 |
-| always Skip | 0 of 60, at wave 15 (6), 16 (45) or 17 (9) | 0 of 240, at wave 15 (39), 16 (145), 17 (51) or 18 (5) | | |
+| always Skip | 0 of 60, at wave 11 (60) | 0 of 240, at wave 11 (233) or 12 (7) | | |
 
 - The greedy picker takes the first starter in card order, Deadly
   Poison, then the highest-scored card of any family: its runs mix the
@@ -246,8 +246,9 @@ either way; `tools/feel.lua` on 20
   ends on wave 19 in the median, over the 240 seeds too.
 - Always-Skip holds the ring on Fan of Knives at rank I, but its Skips
   heal nothing and Ras Frostwhisper leads wave 10 with 2750 health and
-  blows of 48: its tower's health runs out at wave 15 to 18, at 16 in
-  the median, three waves before a lost drafting run.
+  blows of 48: its tower's health runs out on wave 11 or 12, at 11 in
+  the median, where 52 of the random picker's 60 runs on i = 5001-5060
+  reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 11, and the random picker wins none of the first 60, at
   most 3 (`randomGate`).
@@ -286,7 +287,7 @@ Measures in this section are on the kit as built, no tree nodes,
 keystone 1, on i = 1-100, a window the kit was tuned on: wins of the
 Assassination / Combat / Subtlety / greedy pickers, and always-Skip's
 mean ending wave. As built the kit wins 48 / 61 / 43 / 37%, and
-always-Skip ends at wave 16.1.
+always-Skip ends at wave 11.05.
 
 - **Fan of Knives is in the kit**, for every family: a 1.x rogue has no
   area attack, but a melee tower whose enemies all walk into it needs
@@ -310,7 +311,7 @@ always-Skip ends at wave 16.1.
   to stay inside 28 at the most range.
 - **Rank cards** raise Fan of Knives and Deadly Poison's doses 70% a
   rank, twice the default 35%: at 35% the kit wins 39 / 40 / 38 / 28%,
-  and always-Skip, which drafts no Rank card, still ends at wave 16.1.
+  and always-Skip, which drafts no Rank card, still ends at wave 11.05.
 - **Poisons are stronger** than their 1.x ranks: Instant Poison procs on
   50% of hits for 150%, Vile Poisons gives 40% and Improved Poisons 20%.
   At 30% for 100%, 20% and 10%, Assassination wins 38% and the greedy

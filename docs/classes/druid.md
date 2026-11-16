@@ -304,7 +304,7 @@ boss alone from `tools/bossalone.lua` (5 seeds):
 | balance | 60% | 50% | 18 (1), 19 (4), 20 (19) |
 | feral | 48% | 47% | 18 (1), 19 (14), 20 (16) |
 | restoration | 62% | 59% | 14 (1), 18 (4), 19 (2), 20 (16) |
-| always Skip | 0% | | 13 (13), 14 (18), 15 (27), 16 (2) |
+| always Skip | 0% | | 12 (17), 13 (42), 14 (1) |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.
@@ -315,7 +315,7 @@ boss alone from `tools/bossalone.lua` (5 seeds):
 - What drafting is worth: a tower that skips every draft keeps Moonkin
   Form's rank-I Starfire and Typhoon. Typhoon holds the swarm, but Ras
   Frostwhisper (wave 10) and the waves after him wear the tower down,
-  and the run ends between waves 13 and 16. Moonkin Form's casts start
+  and the run ends on wave 12, 13 or 14. Moonkin Form's casts start
   low and climb steeply with their Rank cards, so the draft's ranks
   carry Balance through the end boss. The suite's gate runs at keystone
   1: always-Skip loses each of its 8 seeds, on waves 12 to 14; the random
