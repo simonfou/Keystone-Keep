@@ -583,7 +583,7 @@ rows sort by the unrounded value, then key, both descending, and a table
 read back from its text plays as the one learned. A starter the table never saw counts
 a value under 0.001 drawn from the run's own generator. The learning runs
 are `random`'s, on seeds no gate row is read on; their count is the
-`runs` option (960 by default).
+`runs` option (1920 by default).
 
 The rows, each on its report window of 240 seeds unless it says
 otherwise (percentages are of wins, thresholds inclusive):
@@ -591,7 +591,7 @@ otherwise (percentages are of wins, thresholds inclusive):
 | Row | Reads | Passes when |
 | --- | --- | --- |
 | G1 careless | `random` | at most 10% |
-| G2 value picker | `value` | 30-50%, and at least G1 + 30 (35-45% is the placed reading) |
+| G2 value picker | `value` | 30-50%, and at least G1 + 30 (35-45% is the placed reading, below) |
 | G3 themes | `valueS1` to `valueS3` | each at least 20%, at least G1 + 15, at most 30 points under the best of the three |
 | G4 floor | `skip` | loses every run, at least 90% of its losses on waves 8-14, the median end wave 10-13 |
 | G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
@@ -602,7 +602,11 @@ same starter, so the same draft log) counts once in G6. `breadth` takes a
 random starter, then a random one of the offers it does not own yet (not
 a Rank card), else any offer. A second table, learned the same way on a
 disjoint window of `random` runs, reads `value` again: the class's reading
-is decided when the two lie within 12 points.
+is decided when the two lie within 12 points. One table's reading moves
+by several points with the window it was learned on, and the mean of two
+tables halves that: so a class is placed when the mean of the two tables'
+wins is 35-45% (without a spread table, the first table's wins). The
+band, the gap and every other row read the first table.
 
 The report then prints, unjudged: the value picker's starters; how often
 its wave picks match what its starter family's picker would take from the
@@ -630,20 +634,20 @@ format):
   a window, every one of them logged.
 - `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
   `learn`, `values`) and `report` prints and saves the rows; both take
-  the windows: `report=` (default 23001), `learn=` (21001), `runs=` (960),
-  `n=` (240), `spread=` (or `none`; by default the `runs` seeds after the
-  learning window, or after the report window when those would overlap
-  it: i 21961-22920 for 960 runs, i 23241-25160 for 1920). The windows
-  must not overlap. Each set of windows saves its report under a file
-  name of its own.
+  the windows: `report=` (default 23001), `learn=` (21001), `runs=`
+  (1920), `n=` (240), `spread=` (30001, or `none`). The windows must not
+  overlap. Each set of windows saves its report under a file name of its
+  own.
 - `summary <runs file>...` prints the wins, losses and health of job files,
   for a reading outside the gate.
 
 `tools/gate.sh <class> <outdir> [options]` runs `runs` and `values` in 4
 processes (`KK_GATE_JOBS`) under `nice -n 19`, `learn` between them, then
-`report`. A gate is about 4200 runs with 960-run tables (3000 in `runs`,
-1200 in `values`), at 0.2 to 0.5 s of CPU a run on the roster classes: 4
-to 8 minutes with 4 processes. Tables and runs stay in the outdir, so a
+`report`. A gate on the default windows is 6120 runs (4920 in `runs`:
+1920 learning and 1920 spread runs, 240 `random` and 240 `skip` runs,
+600 script runs; 1200 in `values`), at 0.2 to 0.7 s of CPU a run on the
+roster classes (the value pickers cost the most): 5 to 18 minutes with 4
+processes. Tables and runs stay in the outdir, so a
 gate on the same content with other windows reuses what they share, and
 any table file can be played again with `play ... table=<file>`.
 

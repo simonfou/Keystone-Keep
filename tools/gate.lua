@@ -35,12 +35,10 @@
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
---     21001), runs=<n> (the learning runs a table, default 960),
+--     21001), runs=<n> (the learning runs a table, default 1920),
 --     n=<count> (the report window's seeds, default 240; the scripts play
 --     its first half), spread=<i>|none (the spread table's window, default
---     learn + runs, or report + n when that window would overlap the
---     report window: with the other defaults, i 21961-22920 for 960 runs
---     and i 23241-25160 for 1920). The three windows must not overlap.
+--     30001). The three windows must not overlap.
 --     Jobs: random on the learning and spread windows (runs seeds each)
 --     and on the report window (n), skip on the report window (n),
 --     family1-3, greedy and breadth on its first n/2 seeds; then value
@@ -48,7 +46,9 @@
 --     <outdir>/tables/<CLASS>-T<runs>-<first>.txt.
 --   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k]
 --     the gate rows G1-G6 with pass or fail, the spread, and the reported
---     rows, from the jobs of the gate step; also written to
+--     rows, from the jobs of the gate step. With a spread table, the
+--     placed reading of G2 is the mean of the two tables' wins; without
+--     one, the first table's. Also written to
 --     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>-n<n>-spread<i or
 --     none>.txt, a name of its own for each set of windows. Exit code 1
 --     when a job is missing.
@@ -282,17 +282,12 @@ local function windowsOf(opt)
   local w = {}
   w.report = number(opt.report or "23001", "report")
   w.learn = number(opt.learn or "21001", "learn")
-  w.runs = number(opt.runs or "960", "runs")
+  w.runs = number(opt.runs or "1920", "runs")
   w.n = number(opt.n or "240", "n")
   if opt.spread == "none" then
     w.spread = nil
-  elseif opt.spread then
-    w.spread = number(opt.spread, "spread")
   else
-    -- The seeds right after the learning window, or right after the
-    -- report window when those would reach into it.
-    w.spread = w.learn + w.runs
-    if w.spread < w.report + w.n and w.report < w.spread + w.runs then w.spread = w.report + w.n end
+    w.spread = number(opt.spread or "30001", "spread")
   end
   if w.runs < 1 then die("runs must be at least 1") end
   if w.n < 2 then die("n must be at least 2") end
@@ -481,12 +476,22 @@ local function report(class, outdir, opt)
   local g1 = Balance.rateAtMost(g1w, n, 0, n, 10)
   put("G1 careless: random %s; at most 10%%: %s\n", rate(random), verdict(g1))
 
+  -- The band and the gap read the first table. One table's reading moves
+  -- by several points with its learning window, so with a spread table
+  -- the placed reading is the mean of the two tables' wins.
   local g2w = wins(value)
   local band = Balance.rateAtLeast(g2w, n, 0, n, 30) and Balance.rateAtMost(g2w, n, 0, n, 50)
-  local placed = Balance.rateAtLeast(g2w, n, 0, n, 35) and Balance.rateAtMost(g2w, n, 0, n, 45)
   local gap = Balance.rateAtLeast(g2w, n, g1w, n, 30)
-  put("G2 value picker: value %s; within 30-50%%: %s; within 35-45%% (placed): %s; at least G1 + 30: %s; %s\n",
-    rate(value), band and "yes" or "no", placed and "yes" or "no", gap and "yes" or "no", verdict(band and gap))
+  local placedW, placedN = g2w, n
+  if spreadCell then placedW, placedN = g2w + wins(spreadCell), 2 * n end
+  local placed = Balance.rateAtLeast(placedW, placedN, 0, n, 35) and Balance.rateAtMost(placedW, placedN, 0, n, 45)
+  local readings = ("value %s"):format(rate(value))
+  if spreadCell then
+    readings = ("%s; spread table %s; mean %s"):format(readings, rate(spreadCell), pct(placedW, placedN))
+  end
+  put("G2 value picker: %s; within 30-50%%: %s; within 35-45%% (placed%s): %s; at least G1 + 30: %s; %s\n",
+    readings, band and "yes" or "no", spreadCell and ", on the mean" or "", placed and "yes" or "no",
+    gap and "yes" or "no", verdict(band and gap))
 
   local top = 0
   for f = 1, 3 do top = math.max(top, wins(forced[f])) end

@@ -501,7 +501,9 @@ local GATES = {
     forced = { wins(1, 2), wins(2, 3), wins(3, 4) },
     want = {
       "G1 careless: random 1/10 10.0%; at most 10%: pass\n",
-      "G2 value picker: value 4/10 40.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      -- Placed on its own table, not on the mean of the two.
+      "G2 value picker: value 4/10 40.0%; spread table 6/10 60.0%; mean 50.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): no; at least G1 + 30: yes; pass\n",
       -- valueS1 at 20% misses G1 + 15 alone.
       "G3 themes: valueS1 2/10 20.0% short, valueS2 3/10 30.0% ok, valueS3 4/10 40.0% ok; "
         .. "each at least 20%, G1 + 15 and the best - 30: FAIL\n",
@@ -517,13 +519,18 @@ local GATES = {
       "health % after waves 3 / 6 / 9 (a run ended before counts 0): skip 95.0 / 85.0 / 0.0; "
         .. "random 90.0 / 80.0 / 70.0; value 90.0 / 80.0 / 70.0\n",
     },
+    alone = {
+      "G2 value picker: value 4/10 40.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+    },
   },
   {
-    name = "close", n = 20, random = 0, value = 3, spread = 11, scripts = { 3, 0, 0, 0, 0 },
+    name = "close", n = 20, random = 0, value = 3, spread = 10, scripts = { 3, 0, 0, 0, 0 },
     forced = { wins(1, 3, "close"), wins(2, 4, "close"), wins(3, 9, "close") },
     skip = { 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15 },
     want = {
-      "G2 value picker: value 9/20 45.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      -- A mean of 47.5%, one win over the placed reading's top.
+      "G2 value picker: value 9/20 45.0%; spread table 10/20 50.0%; mean 47.5%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): no; at least G1 + 30: yes; pass\n",
       -- valueS1 at 15% misses the 20% floor alone (G1 + 15 and the best -
       -- 30 are 15).
       "G3 themes: valueS1 3/20 15.0% short, valueS2 4/20 20.0% ok, valueS3 9/20 45.0% ok;",
@@ -534,8 +541,11 @@ local GATES = {
       "G6 no prescribed build: 16 wins pooled (9 free wins were a forced run's own and count once); "
         .. "distinct card sets 16 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
         .. "2+ cards of another family 16 (100.0%, at least 90%): FAIL\n",
-      "spread: value with the spread table 11/20 55.0%, 10.0 points from G2; within 12: yes, decided\n",
+      "spread: value with the spread table 10/20 50.0%, 5.0 points from G2; within 12: yes, decided\n",
       "gate: FAIL G3 G6, reading decided\n",
+    },
+    alone = {
+      "G2 value picker: value 9/20 45.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
     },
   },
   {
@@ -544,7 +554,8 @@ local GATES = {
     skip = { 7, 7, 10, 11, 12, 12, 13, 13, 14, 15 },
     want = {
       "G1 careless: random 0/10 0.0%; at most 10%: pass\n",
-      "G2 value picker: value 3/10 30.0%; within 30-50%: yes; within 35-45% (placed): no; at least G1 + 30: yes; pass\n",
+      "G2 value picker: value 3/10 30.0%; spread table 3/10 30.0%; mean 30.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): no; at least G1 + 30: yes; pass\n",
       -- valueS1 at 30% misses the best - 30 alone.
       "G3 themes: valueS1 3/10 30.0% short, valueS2 4/10 40.0% ok, valueS3 7/10 70.0% ok;",
       "G4 floor: skip lost 10/10, 7 of the losses on waves 8-14 (70.0%, at least 90%), median end wave 12.0 (10-13): FAIL\n",
@@ -563,7 +574,8 @@ local GATES = {
     skip = { 13, 13, 13, 14, 14, 14, 14, 14, 14, 14 },
     want = {
       "G1 careless: random 2/10 20.0%; at most 10%: FAIL\n",
-      "G2 value picker: value 6/10 60.0%; within 30-50%: no; within 35-45% (placed): no; at least G1 + 30: yes; FAIL\n",
+      "G2 value picker: value 6/10 60.0%; spread table 6/10 60.0%; mean 60.0%; within 30-50%: no; "
+        .. "within 35-45% (placed, on the mean): no; at least G1 + 30: yes; FAIL\n",
       "G4 floor: skip lost 10/10, 10 of the losses on waves 8-14 (100.0%, at least 90%), median end wave 14.0 (10-13): FAIL\n",
       -- valueS3's fourth win holds its third's cards: G6 misses the
       -- distinct sets alone.
@@ -578,7 +590,7 @@ local GATES = {
     forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
     skip = { 8, 9, 10, 11, 12, 13, 14, 14, 14, 21 },
     want = {
-      "G2 value picker: value 0/10 0.0%; within 30-50%: no;",
+      "G2 value picker: value 0/10 0.0%; spread table 0/10 0.0%; mean 0.0%; within 30-50%: no;",
       "G4 floor: skip lost 9/10,",
       "G5 scripts and rules: family1 0/5 0.0%, family2 0/5 0.0%, family3 0/5 0.0%, greedy 0/5 0.0%, "
         .. "breadth 0/5 0.0%; each at most G2 - 15 (-15.0%): FAIL\n",
@@ -594,11 +606,13 @@ local GATES = {
   {
     -- valueS1's fifth win holds its first's cards, and valueS3's first two
     -- hold one card of another family.
-    name = "upper edges", n = 20, random = 2, value = 3, spread = 10, scripts = { 0, 0, 0, 0, 0 },
+    name = "upper edges", n = 20, random = 2, value = 3, spread = 8, scripts = { 0, 0, 0, 0, 0 },
     forced = { wins(1, 5), wins(2, 5), wins(3, 10, nil, 0, { "single", "single" }) },
     skip = { 10, 11, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15 },
     want = {
-      "G2 value picker: value 10/20 50.0%; within 30-50%: yes; within 35-45% (placed): no; at least G1 + 30: yes; pass\n",
+      -- Placed on the mean of the two tables, at its top, not on its own.
+      "G2 value picker: value 10/20 50.0%; spread table 8/20 40.0%; mean 45.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): yes; at least G1 + 30: yes; pass\n",
       "G3 themes: valueS1 5/20 25.0% ok, valueS2 5/20 25.0% ok, valueS3 10/20 50.0% ok; "
         .. "each at least 20%, G1 + 15 and the best - 30: pass\n",
       "G4 floor: skip lost 20/20, 18 of the losses on waves 8-14 (90.0%, at least 90%), median end wave 13.0 (10-13): pass\n",
@@ -607,14 +621,21 @@ local GATES = {
         .. "2+ cards of another family 18 (90.0%, at least 90%): pass\n",
       "gate: pass, reading decided\n",
     },
+    alone = {
+      "G2 value picker: value 10/20 50.0%; within 30-50%: yes; within 35-45% (placed): no; at least G1 + 30: yes; pass\n",
+    },
   },
   {
     name = "lower edges", n = 20, random = 0, value = 2, spread = 7, scripts = { 0, 0, 0, 0, 0 },
     forced = { wins(1, 4), wins(2, 7), wins(3, 4) },
     skip = { 8, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 11, 11, 12, 12, 13, 14, 14, 15 },
     want = {
-      "G2 value picker: value 7/20 35.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
+      "G2 value picker: value 7/20 35.0%; spread table 7/20 35.0%; mean 35.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): yes; at least G1 + 30: yes; pass\n",
       "G4 floor: skip lost 20/20, 19 of the losses on waves 8-14 (95.0%, at least 90%), median end wave 10.0 (10-13): pass\n",
+    },
+    alone = {
+      "G2 value picker: value 7/20 35.0%; within 30-50%: yes; within 35-45% (placed): yes; at least G1 + 30: yes; pass\n",
     },
   },
   {
@@ -631,17 +652,58 @@ local GATES = {
     },
   },
   {
+    -- value reads 12 points above the spread table: decided.
+    name = "spread below", n = 25, random = 0, value = wins(1, 12), spread = 9, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
+    skip = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 },
+    want = {
+      "G2 value picker: value 12/25 48.0%; spread table 9/25 36.0%; mean 42.0%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): yes; at least G1 + 30: yes; pass\n",
+      "spread: value with the spread table 9/25 36.0%, 12.0 points from G2; within 12: yes, decided\n",
+    },
+  },
+  {
+    -- value reads 15 points above the spread table: not decided; and a
+    -- mean of 32.5%, one win under the placed reading's floor, though
+    -- the first table alone reads 40%.
+    name = "placed under", n = 20, random = 0, value = wins(1, 8), spread = 5, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
+    skip = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 },
+    want = {
+      "G2 value picker: value 8/20 40.0%; spread table 5/20 25.0%; mean 32.5%; within 30-50%: yes; "
+        .. "within 35-45% (placed, on the mean): no; at least G1 + 30: yes; pass\n",
+      "spread: value with the spread table 5/20 25.0%, 15.0 points from G2; within 12: no, not decided\n",
+      "gate: FAIL G3 G6, reading not decided\n",
+    },
+  },
+  {
+    -- Two wins whose sets share 3 of their 5 cards: a mean Jaccard of
+    -- 0.60 exactly, which passes.
+    name = "jaccard edge", n = 10, random = 0, value = sharedWins(1, { "60103", "16255" }, { { "22888" }, { "16323" } }),
+    spread = 2, scripts = { 0, 0, 0, 0, 0 }, jaccardIs = 0.60,
+    forced = { wins(1, 0), wins(2, 0), wins(3, 0) },
+    want = {
+      "G6 no prescribed build: 2 wins pooled (0 free wins were a forced run's own and count once); "
+        .. "distinct card sets 2 (100.0%, at least 95%); mean Jaccard 0.60 (at most 0.60); "
+        .. "2+ cards of another family 2 (100.0%, at least 90%): pass\n",
+    },
+  },
+  {
     -- Each starter's wins hold three common cards and one of their own;
-    -- 22888 is common to all three, 16323 to the first two.
+    -- 22888 is common to all three, 16323 to the first two. 8050 is in 4
+    -- of valueS1's 5 wins (in its core), 77756 in 3 of valueS2's 4 (not
+    -- in its core).
     name = "cores", n = 10, random = 0, spread = 3, scripts = { 0, 0, 0, 0, 0 },
     forced = {
-      sharedWins(1, { "22888", "16323", "16578" }, { { "16038" }, { "16089" }, { "408438" }, { "60103" }, { "16255" } }),
-      sharedWins(2, { "22888", "16323", "16256" }, { { "16266" }, { "324" }, { "8075" }, { "8227" } }),
+      sharedWins(1, { "22888", "16323", "16578" },
+        { { "16038", "8050" }, { "16089", "8050" }, { "408438", "8050" }, { "60103", "8050" }, { "16255" } }),
+      sharedWins(2, { "22888", "16323", "16256" }, { { "16266", "77756" }, { "324", "77756" }, { "8075", "77756" }, { "8227" } }),
       sharedWins(3, { "22888", "15366", "408341" }, { { "192058" }, { "16173" }, { "16189" }, { "2484" }, { "8056" } }),
     },
     value = sharedWins(1, { "17538", "16578" }, { { "8050" }, { "77756" }, { "16166" } }),
     cores = {
-      { "16323", "16578", "22888", "421" }, { "16256", "16323", "22888", "8232" }, { "15366", "22888", "3599", "408341" },
+      { "16323", "16578", "22888", "421", "8050" }, { "16256", "16323", "22888", "8232" },
+      { "15366", "22888", "3599", "408341" },
       every = { "22888" }, value = { "16578", "17538", "421" },
     },
     want = {},
@@ -693,6 +755,7 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
     local jac = Balance.meanJaccard(sets)
     if g.name == "close" then check(jac > 0.60, "close sets: " .. jac) elseif jac then check(jac <= 0.60, g.name .. ": " .. jac) end
     if g.jaccardOver then check(jac > g.jaccardOver, g.name .. ": " .. jac) end
+    if g.jaccardIs then eq(jac, g.jaccardIs, g.name .. ": the mean Jaccard") end
     local want = {}
     for k, line in ipairs(g.want) do want[k] = line end
     if g.cores then
@@ -716,6 +779,13 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
       if line:find("mean Jaccard %s", 1, true) then line = line:gsub("%%s", ("%.2f"):format(jac)) end
       check(out:find(line, 1, true), g.name .. ": missing " .. line .. "\n" .. out)
     end
+    -- Without a spread table, the placed reading is the first table's.
+    if g.alone then
+      local alone = tool("report legacy " .. dir .. (" report=1 n=%d learn=101 runs=2 spread=none"):format(g.n))
+      for _, line in ipairs(g.alone) do
+        check(alone:find(line, 1, true), g.name .. ", no spread table: missing " .. line .. "\n" .. alone)
+      end
+    end
     if g.name == "edges" then
       check(out:find("windows: report i 1-10 (scripts i 1-5); table LEGACY-T2-101.txt from random i 101-102; "
         .. "spread table LEGACY-T2-103.txt from random i 103-104\n", 1, true), "the windows")
@@ -731,13 +801,17 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
   local empty = tempDir()
   check(toolStatus("report legacy " .. empty .. " report=1 n=10 learn=101 runs=2 spread=103") ~= 0,
     "missing jobs stop the report")
-  -- The default windows: the spread table on the seeds after the learning
-  -- window, or after the report window when those would overlap it.
+  -- The default windows: 1920-run tables from i 21001 and i 30001, the
+  -- report window from i 23001.
   local out = tool("report legacy " .. empty)
-  check(out:find(empty .. "/tables/LEGACY-T960-21001.txt\n", 1, true)
-    and out:find(empty .. "/tables/LEGACY-T960-21961.txt\n", 1, true), "960 runs: " .. out)
-  out = tool("report legacy " .. empty .. " runs=1920")
   check(out:find(empty .. "/tables/LEGACY-T1920-21001.txt\n", 1, true)
-    and out:find(empty .. "/tables/LEGACY-T1920-23241.txt\n", 1, true), "1920 runs: " .. out)
+    and out:find(empty .. "/tables/LEGACY-T1920-30001.txt\n", 1, true)
+    and out:find(empty .. "/runs/LEGACY-random-23001.runs\n", 1, true)
+    and out:find(empty .. "/runs/LEGACY-random-23181.runs\n", 1, true)
+    and not out:find(empty .. "/runs/LEGACY-random-23241.runs\n", 1, true), "the defaults: " .. out)
+  out = tool("report legacy " .. empty .. " runs=960")
+  check(out:find(empty .. "/tables/LEGACY-T960-21001.txt\n", 1, true)
+    and out:find(empty .. "/tables/LEGACY-T960-30001.txt\n", 1, true), "960 runs: " .. out)
+  check(toolStatus("report legacy " .. empty .. " learn=29001 runs=1920") ~= 0, "a learning window into the spread one")
   os.execute("rm -r '" .. empty .. "'")
 end, nil, 1)
