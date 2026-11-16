@@ -579,8 +579,8 @@ a win, and an offer's key (the card id, `<id>:R` for a Rank card,
 
 m being the mean outcome of the learning runs, so that a key seen a few
 times stays near 0. The values are rounded to 4 decimals, the table's
-rows sort by value, then key, both descending, and a table read back from
-its text plays as the one learned. A starter the table never saw counts
+rows sort by the unrounded value, then key, both descending, and a table
+read back from its text plays as the one learned. A starter the table never saw counts
 a value under 0.001 drawn from the run's own generator. The learning runs
 are `random`'s, on seeds no gate row is read on; their count is the
 `runs` option (960 by default).
@@ -637,9 +637,10 @@ format):
 `tools/gate.sh <class> <outdir> [options]` runs `runs` and `values` in 4
 processes (`KK_GATE_JOBS`) under `nice -n 19`, `learn` between them, then
 `report`. A gate is about 4200 runs with 960-run tables (3000 in `runs`,
-1200 in `values`); tables and runs stay in the outdir, so a gate on the
-same content with other windows reuses what they share, and any table
-file can be played again with `play ... table=<file>`.
+1200 in `values`), at 0.2 to 0.5 s of CPU a run on the roster classes: 4
+to 8 minutes with 4 processes. Tables and runs stay in the outdir, so a
+gate on the same content with other windows reuses what they share, and
+any table file can be played again with `play ... table=<file>`.
 
 ## Shared content
 
