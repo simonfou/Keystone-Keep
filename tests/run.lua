@@ -6124,6 +6124,45 @@ test("feel: the feel gate holds a melee fixture and fails a ranged one, and meas
   check(fp(Feel.stats(placed)) ~= fp(gated), "the auto-placer would change them")
 end, nil, 5)
 
+-- feelSets: a family's gate plays the set the option names for it, and
+-- its line names that set; the other families play the class's own.
+test("feel: a feel gate plays the set feelSets names for its family, and its line names the set", function()
+  local Feel = T.Feel
+  local melee = Feel.gates({ feel = { [1] = "melee" } })[1]
+  local seeds = Feel.seeds(Feel.GATE_SEEDS)
+  local near = Feel.stats(Feel.measure(Sim, "FX_FEELNEAR", "family1", 1, seeds))
+  local far = Feel.stats(Feel.measure(Sim, "FX_FEELFAR", "family1", 1, seeds))
+  eq(#Feel.judge(near, melee), 0, "the near set holds the melee limits")
+  check(#Feel.judge(far, melee) > 0, "the far set misses them")
+  -- The gate's result, its stats or error, and what it wrote.
+  local function gate(class, options)
+    local out, write0 = {}, io.write
+    io.write = function(...)
+      for _, v in ipairs({ ... }) do out[#out + 1] = tostring(v) end
+    end
+    local ok, got = pcall(T.feelGate, class, options, melee)
+    io.write = write0
+    return ok, got, table.concat(out)
+  end
+  local ok, s, out = gate("FX_FEELFAR", { feelSets = { [1] = "FX_FEELNEAR" } })
+  check(ok, "the far class's gate holds on the near set: " .. tostring(s))
+  eq(fp(s), fp(near), "the near set's stats")
+  eq(out, ("     keystone 1, %d seeds on FX_FEELNEAR: %s\n"):format(Feel.GATE_SEEDS, Feel.summary(near)),
+    "its line names the set")
+  ok, s = gate("FX_FEELNEAR", { feelSets = { [1] = "FX_FEELFAR" } })
+  check(not ok, "the near class's gate fails on the far set")
+  check(tostring(s):find(table.concat(Feel.judge(far, melee), "; "), 1, true), "on the far set's limits: " .. tostring(s))
+  ok, s, out = gate("FX_FEELFAR", { feelSets = { [2] = "FX_FEELNEAR" } })
+  check(not ok, "a set named for another family leaves family 1 on the class's own")
+  eq(out, ("     keystone 1, %d seeds: %s\n"):format(Feel.GATE_SEEDS, Feel.summary(far)), "and its line names none")
+  -- Family 2's gate reads family 2's entry.
+  local melee2 = Feel.gates({ feel = { [2] = "melee" } })[1]
+  local near2 = Feel.stats(Feel.measure(Sim, "FX_FEELNEAR", "family2", 1, seeds))
+  ok, s = pcall(T.feelGate, "FX_FEELFAR", { feelSets = { [1] = "FX_FEELFAR", [2] = "FX_FEELNEAR" } }, melee2)
+  check(ok, "family 2's gate holds on its own entry's set: " .. tostring(s))
+  eq(fp(s), fp(near2), "with that set's stats")
+end, nil, 2)
+
 test("feel: a measured run is the run Balance.play plays, for every class, and the wrappers come off after it", function()
   local Balance, Feel = T.Balance, T.Feel
   local Effect, Buff = Sim.Effect, Sim.Buff

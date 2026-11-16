@@ -33,7 +33,7 @@
 --   feelSets  { [family] = set key }: that family's feel gate plays the
 --             named set, a test-local copy the class's file adds to
 --             Content.sets, in place of the class's own
---   support  card ids left out of the boss-alone build (tools/bossalone.lua)
+--   support   card ids left out of the boss-alone build (tools/bossalone.lua)
 --   families  the three families' names, for the balance tools
 
 local T = ...
