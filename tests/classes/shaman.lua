@@ -343,10 +343,6 @@ return {
     -- Lightning Shield answers hits on the tower: retaliation.
     support = { 324 },
     families = { "elemental", "enhancement", "restoration" },
-    -- The random picker wins 1 of the first 60 runs; the gate holds it
-    -- to 9, the suite's ceiling for a roster class (the balance gate
-    -- holds it to 10% of 240 seeds).
-    randomGate = 9,
     -- The balance gate's floor for the Searing Totem opener (G3) is 15%:
     -- it opens the build the other two openers also reach, with a weaker
     -- first card, and wins about one run in five where they win two.
@@ -1257,7 +1253,7 @@ return {
         "the test-local tougher tower its feel gate plays (" .. (ns.Content.sets.SHAMAN_FEEL.tower.hp == 2 * c.tower.hp
           and "twice" or "?") .. " the health)",
         -- Balance.
-        "at most " .. n0(T.classFile("SHAMAN").options.randomGate) .. " (`randomGate`)",
+        "at most " .. n0(T.randomGate(T.classFile("SHAMAN").options)) .. " (`randomGate`)",
         "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "shaman.md says: " .. p) end

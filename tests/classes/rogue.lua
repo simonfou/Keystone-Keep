@@ -296,10 +296,6 @@ return {
     -- standing (defence).
     support = { C_RIPOSTE, 13713 },
     families = { "assassination", "combat", "subtlety" },
-    -- The random picker wins none of the first 60 runs; the gate holds it
-    -- to 9, the suite's ceiling for a roster class (the balance gate
-    -- holds it to 10% of 240 seeds).
-    randomGate = 9,
     -- All three families fight at the ring: Fan of Knives clears it every
     -- 2 s from the kit, so the board holds 21 to 22 enemies on average,
     -- under the melee role's mean of 25: the alive mean limit sits at 18.
@@ -1870,7 +1866,7 @@ return {
           .. " s off Backstab and Hemorrhage, at most once per " .. n(trig(I.C_THOUSAND_CUTS).icd) .. " ticks",
         "Initiative: +" .. pts(I.C_INITIATIVE) .. " point per opener, +" .. pts(I.C_INITIATIVE, 2) .. " per Ambush crit.",
         -- Balance: the suite's random gate and the feel limits.
-        "at most " .. n(T.classFile("ROGUE").options.randomGate) .. " (`randomGate`)",
+        "at most " .. n(T.randomGate(T.classFile("ROGUE").options)) .. " (`randomGate`)",
         "an alive mean limit of " .. n(feel.aliveMean) .. ", not " .. n(T.Feel.GATES.melee.aliveMean) .. ": Fan of Knives",
         "The ticks with three or more within 28 keep the role's limit of "
           .. n(T.Feel.gates({ feel = { [1] = feel } })[1].limits.crowdTicks) .. "%",

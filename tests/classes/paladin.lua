@@ -329,10 +329,6 @@ return {
     -- (defence).
     support = { C_HSHIELD, C_RET_AURA, C_RECKONING, C_FURY_BURST, C_SACRED_DUTY },
     families = { "holy", "protection", "retribution" },
-    -- The random picker wins 0 of the first 60 runs; the gate holds it
-    -- to 9, the suite's ceiling for a roster class (the balance gate
-    -- holds it to 10% of 240 seeds).
-    randomGate = 9,
     -- All three families fight at the ring, Holy too: Holy Strike is its
     -- base attack and 98% of its ordinary kills fall within 28, where the
     -- ranged role asks for 60% beyond. Consecration pulses within 28 every
@@ -2015,7 +2011,7 @@ return {
         row(16, "Light's Hammer"),
         "comes with node 7, so the Protection branch keeps " .. WORD[5] .. " nodes",
         -- Balance: the suite's gate.
-        "at most " .. n(T.classFile("PALADIN").options.randomGate) .. " (`randomGate`)",
+        "at most " .. n(T.randomGate(T.classFile("PALADIN").options)) .. " (`randomGate`)",
         -- The departures' numbers as built.
         "**Tower health** 1300, here " .. n(hp),
         "**Holy Shock** 250%, here " .. pct(shock.power) .. "%, and **Exorcism** 400%, here " .. pct(exo.power)

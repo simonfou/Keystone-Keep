@@ -6270,6 +6270,10 @@ test("feel: a feel gate test exists for each family a class's feel option marks,
   local ok, err = pcall(T.registerClass, "NOSUCHCLASS", { melee = { [1] = true } })
   check(not ok and err == "NOSUCHCLASS: unknown option melee (the feel gates' option is feel)",
     "register refuses it first: " .. tostring(err))
+  -- The random gate's limit on the roster: 9 of 60 unless a class states
+  -- its own.
+  eq(T.randomGate({}), 9, "the default limit")
+  eq(T.randomGate({ randomGate = 4 }), 4, "a class's own limit")
 end)
 
 -- What tools/feel.lua prints for args, its errors included.

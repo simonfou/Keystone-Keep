@@ -742,11 +742,14 @@ end
 function T.loadClassTests()
   local byName = {}
   for _, name in ipairs(T.testFiles("classes")) do byName[name] = true end
-  local generic, _, _, feelGate, optionProblems, crowdWorld = assert(loadfile(root .. "/tests/generic.lua"))(T)
+  local generic, _, _, feelGate, optionProblems, crowdWorld, randomGate =
+    assert(loadfile(root .. "/tests/generic.lua"))(T)
   -- What a feel gate test runs, the option check and the generic
   -- registration, for the tests of the gate and the options themselves,
-  -- and the tick time tests' crowd world.
+  -- the tick time tests' crowd world, and the random gate's limit a class
+  -- page states.
   T.feelGate, T.optionProblems, T.registerClass, T.crowdWorld = feelGate, optionProblems, generic, crowdWorld
+  T.randomGate = randomGate
   for _, class in ipairs(ns.Content.classes) do
     local name = class:lower() .. ".lua"
     if not byName[name] then error("tests/classes/" .. name .. " is missing", 0) end

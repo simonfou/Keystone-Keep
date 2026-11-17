@@ -2351,7 +2351,7 @@ local tests = {
       "with " .. tenth(trig(23894).a) .. "% a strike",
       -- Balance: the feel limits and the suite's gate.
       "with an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
-      "at most " .. n(T.classFile("WARRIOR").options.randomGate) .. " (`randomGate`)",
+      "at most " .. n(T.randomGate(T.classFile("WARRIOR").options)) .. " (`randomGate`)",
     }
     local missing = {}
     for _, p in ipairs(phrases) do
@@ -2423,10 +2423,6 @@ return {
     -- carries Thunder Clap.
     support = { 12797 },
     families = { "arms", "fury", "protection" },
-    -- The random picker wins 1 of the first 60 runs; the gate holds it
-    -- to 9, the suite's ceiling for a roster class (the balance gate
-    -- holds it to 10% of 240 seeds).
-    randomGate = 9,
     -- All three families fight at the ring. Each clears it every 3 to 9 s
     -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
     -- to 24 enemies on average, under the melee role's mean of 25, and 3

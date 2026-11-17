@@ -352,10 +352,6 @@ return {
     -- Frenzied Regeneration heals the tower (defence).
     support = { C_THORNS, C_FRENZIED },
     families = { "balance", "feral", "restoration" },
-    -- The random picker wins 1 of the first 60 runs; the gate holds it
-    -- to 9, the suite's ceiling for a roster class (the balance gate
-    -- holds it to 10% of 240 seeds).
-    randomGate = 9,
     -- The balance gate's cross-family part (G6) is gated on Moonkin
     -- Form's wins alone, and read on the other forms' wins: a form is a
     -- family by construction. Cat Form casts nothing, so its wins hold no
@@ -2591,7 +2587,7 @@ return {
           .. n(tower.hp * (BP + mod(I.C_TREE)) / BP) .. " at Armor " .. n(tower.armor),
         "the class's set with the tower at " .. n(tough.tower.hp) .. " health and the Feral card's +"
           .. pct(toughFeral) .. "% health, a Feral tower of " .. n(tough.tower.hp * (BP + toughFeral) / BP),
-        "at most " .. n(T.classFile("DRUID").options.randomGate) .. " (`randomGate`)",
+        "at most " .. n(T.randomGate(T.classFile("DRUID").options)) .. " (`randomGate`)",
         "**Thorns** answers the attacker for " .. pct(thorns.power) .. "% Nature",
         "it deals a fixed " .. pct(pulse.power) .. "% of the unit",
       }

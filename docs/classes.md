@@ -334,7 +334,8 @@ with its options, then its own tests:
   `tools/balance.lua`'s `1000 + 7919 * i`. On the roster, a careless
   draft is meant to lose: an always-Skip run loses on each of the first 8
   seeds, ending on waves 8-14, and a random one wins at most `randomGate`
-  of the first 60; these are the cheap checks of the class's balance
+  of the first 60 (9, 15%, unless the class states another limit); these
+  are the cheap checks of the class's balance
   gate (`tools/gate.sh`, below), which the suite does not run. Off the
   roster, an always-Skip run loses on each of the first 8 seeds and a
   greedy one wins at least 16 of the first 24 (`noSkipGate` turns that
@@ -363,9 +364,12 @@ The options (`tests/generic.lua` lists them) name what a class's content
 needs: abilities no event shows (`quiet`), a driver step (`step`), the
 inputs, the run length, the support cards the boss-alone build leaves out
 (`support`), the families' names (`families`), the families' feel
-roles (`feel`) and the sets their gates play (`feelSets`) and, on the
-roster, the random gate's limit (`randomGate`). A key the list does not
-hold fails the load, so a misspelt option cannot leave its tests out.
+roles (`feel`) and the sets their gates play (`feelSets`), on the
+roster the random gate's limit (`randomGate`, stated only where it
+differs from 9), and the rules the balance gate reads the class by where
+they differ from its rows (`gate`, under The balance gate below). A key
+the list does not hold, or a gate rule `Balance.gateRules` does not
+take, fails the load, so a misspelt option cannot leave its tests out.
 
 ### Feel gates
 

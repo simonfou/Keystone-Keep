@@ -4,8 +4,9 @@
 -- variants they run on (Content.sets.<CLASS>_ULT<node>, _TREE, _CROWD),
 -- the tough runs' driver(spec, options, variant), their status
 -- pressure counter, pressure(andThen), the feel gate's body,
--- feelGate(class, options, gate), optionProblems(options), and
--- crowdWorld(class, options), the world of the tick time tests. The tick
+-- feelGate(class, options, gate), optionProblems(options),
+-- crowdWorld(class, options), the world of the tick time tests, and
+-- randomGate(options), the random gate's limit for a class. The tick
 -- time is measured against the legacy set's crowd world
 -- (Content.sets.LEGACY_CROWD, added when this file loads).
 --
@@ -23,7 +24,7 @@
 --   noSkipGate "why": the always-Skip and greedy gate does not run (a
 --             class off the roster)
 --   randomGate the most runs of the first 60 a random picker may win, for
---             a class on the roster (required there)
+--             a class on the roster (default RANDOM_GATE, 9)
 --   gateLevel the keystone level of that gate and of the feel gates
 --             (default 1)
 --   feel      { [family] = "melee" | "ranged" | { role = ..., <limit> =
@@ -71,8 +72,15 @@ local CROWD = 500
 -- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
 -- A class on the roster: random plays the first RANDOM_SEEDS, about 0.4 s
--- each on a roster class.
-local RANDOM_SEEDS, RANDOM_COST = 60, 25
+-- each on a roster class, and wins at most RANDOM_GATE of them (15%)
+-- unless the class's randomGate says otherwise: the balance gate holds
+-- random to 10% of 240 seeds, and a reading of 60 seeds spreads wider.
+local RANDOM_SEEDS, RANDOM_COST, RANDOM_GATE = 60, 25, 9
+
+-- The random gate's limit for a class's options.
+local function randomGate(options)
+  return options.randomGate or RANDOM_GATE
+end
 -- The draft-use runs: Refresh 3 and Banish 3 of the shared Keep, on seed
 -- i = 1 (spending) and i = 2 (spending none, against no Keep).
 local SPEND_KEEP = { 0, 0, 3, 3 }
@@ -679,8 +687,8 @@ local function register(class, options)
   -- class's full balance gate is tools/gate.sh.
   if content.waves == ns.Content.roster.waves then
     test("an always-Skip run loses on waves 8-14 and a random one wins at most its share", function()
-      check(options.randomGate, "a class on the roster sets randomGate")
       check(not options.noSkipGate, "noSkipGate is for a class off the roster")
+      local limit = randomGate(options)
       local level = options.gateLevel or 1
       local ends = {}
       for i = 1, GATE_SKIP_SEEDS do
@@ -699,10 +707,9 @@ local function register(class, options)
         end
       end
       io.write(("     keystone %d: always-Skip loses %d of %d, on waves %s; random wins %d of %d (at most %d)\n")
-        :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, table.concat(ends, " "), wins, RANDOM_SEEDS,
-          options.randomGate))
-      check(wins <= options.randomGate, ("random wins %d of %d, over %d; won seeds %s")
-        :format(wins, RANDOM_SEEDS, options.randomGate, table.concat(won, ", ")))
+        :format(level, GATE_SKIP_SEEDS, GATE_SKIP_SEEDS, table.concat(ends, " "), wins, RANDOM_SEEDS, limit))
+      check(wins <= limit, ("random wins %d of %d, over %d; won seeds %s")
+        :format(wins, RANDOM_SEEDS, limit, table.concat(won, ", ")))
     end, RANDOM_COST)
   else
     test("an always-Skip run loses and a greedy one wins", function()
@@ -852,4 +859,4 @@ local function register(class, options)
   end, 1)
 end
 
-return register, driver, pressure, feelGate, optionProblems, crowdWorld
+return register, driver, pressure, feelGate, optionProblems, crowdWorld, randomGate
