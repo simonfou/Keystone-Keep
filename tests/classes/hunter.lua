@@ -1338,6 +1338,7 @@ local tests = {
     end
     local root
     for _, nd in ipairs(c.tree) do if nd.placeable == 1 then root = nd.id end end
+    local feel = T.classFile("HUNTER").options.feel
     local spec = Sim.compile(c)
     for a = 1, #spec.abilities do eq(spec.abilities[a].rankBp, 3500, "ability " .. spec.abilities[a].id .. "'s rank step") end
     eq(c.tower.abilities[1] .. " " .. c.tower.abilities[3], AUTO_SHOT .. " " .. MULTI, "the kit's base attack and ring clear")
@@ -1386,6 +1387,10 @@ local tests = {
       "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s rather than every 30 s",
       "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
       "It keeps the 1.x spell's " .. multi.cap .. " targets",
+      -- The feel limits and the suite's random gate.
+      ("far-death limit 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
+        .. "for Survival"):format(feel[1].farDeaths, feel[2].farDeaths, feel[3].farDeaths),
+      "at most " .. T.randomGate(T.classFile("HUNTER").options) .. " (`randomGate`)",
     }
     eq(node(4).mods[2].stat .. " " .. node(5).mods[1].stat, D.M_LEASH .. " " .. D.M_BUFF_DURATION, "nodes 4 and 5")
     eq(wrath.mods[1].value, BP, "Bestial Wrath: double damage")
@@ -1430,6 +1435,12 @@ local tests = {
     local vward = row("wards", row("abilities", VOLLEY).ward)
     local conc, sniper, sbuff = ab(CONCUSSIVE), ab(SNIPER), row("buffs", SNIPER_BUFF)
     local pulses = math.floor((vward.life - pulse.delay) / pulse.cd) + 1
+    -- The targets the page names: the marked enemy, else the toughest.
+    for _, a in ipairs({ aimed, arcane }) do
+      eq(a.sel[1].filter .. " " .. a.sel[1].param, D.F_MARK .. " " .. HUNT, a.id .. ": the marked enemy first")
+    end
+    eq(aimed.sel[2].score, D.S_HPMAX, "Aimed Shot: else the toughest")
+    eq(arcane.sel[2].score, D.S_NEAREST, "Arcane Shot: else the nearest")
     local phrases = {
       "every " .. sec(ab(SUMMON_HAWK).cd) .. " s a hawk dives for " .. pct(dive.power) .. "% on the marked enemy, else "
         .. "the nearest within " .. dive.range .. ", then fights for " .. sec(hawk.life) .. " s within " .. hawk.leash

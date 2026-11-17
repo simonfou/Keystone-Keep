@@ -224,7 +224,106 @@ never reaches another.
 
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
-BALANCE_BLOCK
+### The balance gate
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 3 (1.2%) |
+| G2 value picker | value: table, spread table, mean | 113 (47.1%), 92 (38.3%), mean 42.7% |
+| G3 themes | value with Summon Hawk, Aimed Shot, Explosive Trap forced | 93 (38.8%), 82 (34.2%), 113 (47.1%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
+| G5 scripts and rules, of 120 | beast mastery, marksmanship, survival, greedy, breadth | 0, 0, 0, 0, 2 |
+| G6 no prescribed build | the 288 wins of the value picker and the forced starters pooled | 288 distinct card sets (100%), mean Jaccard 0.39, 100% with two cards or more of another family |
+| G7 forced starters | each at most 50% | 38.8%, 34.2%, 47.1% |
+
+- The class is placed: the mean of the two tables is within 35-45%, no
+  starter forced reads over 50%, and the two tables lie 8.8 points
+  apart.
+- The value picker opens Explosive Trap in every run, so its G2 row and
+  the forced Explosive Trap row are the same runs. Its wave picks fall
+  21.2% in the starter's family, 62.4% in another family, 12.4% on
+  neutral cards and 3.9% on kit Rank cards; the random picker's 38.4%,
+  49.2%, 9.2% and 3.2%.
+- Monkey Aspect, Explosive Trap and Growl are in at least 80% of the
+  wins under every starter: the dodge, the trap at the wall, and a beast
+  that holds the wall's enemies on itself.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 95.8%, 78.3%, 63.4%; random 94.7%, 84.8%, 76.7%; the value picker
+  96.4%, 89.3%, 84.6%. The random picker's losses end on wave 14 at the
+  median, the value picker's on 20.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+
+### Runs
+
+`tools/balance.lua`'s pickers on i = 4001-4060 (60 seeds), not used to
+tune:
+
+| Picker | Wins | Losses by wave |
+| --- | --- | --- |
+| greedy | 0% | 12 (28), 13 (21), 14 (4), 15 (3), 16 (3), 17 (1) |
+| random | 2% | 12 (18), 13 (12), 14 (9), 15 (10), 16 (5), 17 (2), 18 (2), 19 (1) |
+| beast mastery | 0% | 12 (24), 13 (20), 14 (7), 15 (8), 16 (1) |
+| marksmanship | 0% | 11 (4), 12 (29), 13 (7), 14 (9), 15 (4), 16 (4), 17 (1), 18 (2) |
+| survival | 0% | 12 (21), 13 (14), 14 (7), 15 (10), 16 (3), 17 (2), 18 (2), 20 (1) |
+| always Skip | 0% | 11 (31), 12 (29) |
+
+- The greedy and always-Skip pickers take the first starter in card
+  order, Summon Hawk. A family script takes its family's cards in card
+  order, whatever they are worth, and loses every run.
+- What drafting is worth: a tower that skips every draft keeps a rank-I
+  Auto Shot, Multi-Shot, Scatter Shot, the wolf and Summon Hawk. They
+  hold the swarm on the first waves, but its Skips heal nothing and Ras
+  Frostwhisper leads wave 10: always-Skip runs end on wave 11 or 12
+  (51 on 11, 49 on 12 on i = 1-100).
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  and the random picker wins 0 of the first 60, at most 9
+  (`randomGate`).
+- Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20):
+
+| | Beast Mastery | Marksmanship | Survival |
+| --- | --- | --- | --- |
+| Wins, mean wave | 0%, 14.1 | 0%, 14.3 | 0%, 14.3 |
+| Damage on ordinary enemies within 28 | 71.8% | 75.1% | 70.6% |
+| Ordinary deaths beyond 28 | 24.4% | 18.8% | 25.7% |
+| Ticks with 3+ within 28 | 50.9% | 63.3% | 45.7% |
+| Alive per tick: mean, max | 22.4, 102 | 24.2, 115 | 20.0, 84 |
+| Damage taken a run | 2944 | 2944 | 2958 |
+| Top sources | Auto Shot 40%, Multi-Shot 14%, the hawk's talons 13%, the wolf 6%, the gorilla's stomp 6% | Auto Shot 33%, Aimed Shot 19%, Multi-Shot 16%, the wolf 13%, Volley 9% | Auto Shot 39%, the Explosive burst 20%, Multi-Shot 13%, the wolf 10%, Mongoose Bite 4% |
+
+- Every family's runs end near wave 14. Auto Shot and Multi-Shot deal
+  about half of each family's damage; most bodies die within 28, where
+  Multi-Shot clears the wall.
+- Each family holds the ranged limits with a far-death limit 10 points
+  under its share above: 14% for Beast Mastery, 8% for Marksmanship and
+  15% for Survival. On a roster that ends in contact the default 60% is
+  out of a ring-clearing kit's reach. Survival is a hybrid: its strikes
+  reach 20 and its traps land at the wall, but Auto Shot at 70 stays its
+  base attack and its melee strikes deal 6% of its damage, so its
+  gate reads the ranged limits.
+- What the kit stops, in share of the casts started (i = 4001-4040, 40
+  runs a family): Scatter Shot's 12 s cooldown is its limit, since every
+  cast the roster starts on its way in lies within 70.
+
+| Casts started (a run) | Beast Mastery | Marksmanship | Survival |
+| --- | --- | --- | --- |
+| On the approach | 58.0 | 51.9 | 65.5 |
+| In contact | 37.2 | 37.1 | 25.5 |
+| Scatter Shot stops: approach / contact | 13.9% / 18.3% | 15.1% / 17.1% | 14.3% / 22.9% |
+| The beast stops: approach / contact | 0.8% / 2.2% | 0.0% / 0.3% | 0.3% / 0.9% |
+| Freezing Trap stops: approach / contact | 0.0% / 0.0% | 0.2% / 0.1% | 0.9% / 1.6% |
+| Scatter Shots a run | 14.8 | 14.2 | 15.2 |
+
+- From wave 3 on, Multi-Shot fires every 120 ticks (6 s) at the median
+  and the 90th percentile with an enemy within 28, in every family; in
+  Survival the Explosive burst comes every 145 ticks at the median (160
+  at the 90th percentile).
 
 ## Departures from the 1.x spells
 
@@ -236,7 +335,9 @@ BALANCE_BLOCK
   runs that draft nothing.
 - **Explosive Trap** is thrown under the nearest enemy that stands, the
   wall once the swarm reaches it: the 1.x trap lies at the Hunter's
-  feet. A tower cannot walk to the enemy, so its traps are thrown.
+  feet. A tower cannot walk to the enemy, so its traps are thrown. Its
+  burst is Survival's second ring clear, every 145 ticks at the median
+  from wave 3 on (Balance numbers).
 - **Scatter Shot** comes every 12 s rather than every 30 s, so the
   interrupt answers casts in every wave; Improved Scatter Shot (node 9)
   brings it to 9 s.
