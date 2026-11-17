@@ -1392,6 +1392,8 @@ local tests = {
       "It deals " .. pct(ex.power) .. "% within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s",
       "Each missile deals " .. pct(ms.power) .. "%",
       "Counterspell** reaches " .. n0(cs.range),
+      "Frostbolt: " .. pct(ab(FROSTBOLT).power) .. "% and a " .. pct(ab(FROSTBOLT).slowBp) .. "% chill for "
+        .. sec(ab(FROSTBOLT).slowTicks) .. " s, every " .. sec(ab(FROSTBOLT).cd) .. " s",
     }
     for _, p in ipairs(phrases) do check(page:find(p, 1, true), "mage.md says: " .. p) end
     -- The Mage's row of docs/classes.md: its tower and its unit.
