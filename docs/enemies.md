@@ -40,8 +40,8 @@ rules heal 3%). Every body that reaches the tower costs health whatever
 the build, so a free heal on each Skip would carry a tower that never
 drafts further: with the shared rules' 3%, the runs that skip every
 draft end at the median over seeds i = 1-100 on wave 13 (Warrior), 12
-(Paladin), 14 (Rogue), 11 (Shaman) and 12 (Druid), against 12, 11, 11,
-11 and 11 with no heal, and 13 of the Rogue's 100 reach wave 15. The
+(Paladin), 14 (Rogue, 13 of its 100 runs reaching wave 15), 11
+(Shaman) and 12 (Druid), against 12, 11, 11, 11 and 11 with no heal. The
 class sets on this roster read these rules; the sets on the shared
 roster keep the shared ones. A Skip on this roster gives no reward,
 where the design brief's gives a small one; the draft's Skip button

@@ -358,7 +358,7 @@ inside the addon.
   11 ms and starting a run about 22 ms of headless Lua, down from 117 ms
   and 61 ms.
 - The Warrior runs on the Scourge and murloc roster as a melee tower of
-  2450 health and Armor 70. Heroic Strike has no thrown fallback: with
+  2205 health and Armor 70. Heroic Strike has no thrown fallback: with
   no enemy in reach the tower waits. Beyond 28 it strikes only a caster
   mid-cast, an elite or a boss (Heroic Throw, Taunt, Spearing Strike,
   Charge and the leaps), Intercept and Piercing Howl's slow aside. Each
@@ -367,19 +367,21 @@ inside the addon.
   Sweeping Strikes, Whirlwind, Revenge's Thunder Clap); the starters
   exclude one another, and the stance cards and their slot are removed.
   Raging Blows needs Whirlwind, and Gore Drinker needs Bloodthirst.
-  Mortal Strike deals 500% and Overpower 350%, and each Bloodthirst
-  heals the tower 0.2% of its health.
+  Mortal Strike deals 500%, Overpower 350%, Whirlwind 140%, Revenge
+  192% and Thunder Clap 80%, and each Bloodthirst heals the tower 0.2%
+  of its health.
 - Taunt pulls nothing: it stops the cast of the nearest caster mid-cast
   within 60, every 8 s, and deals no damage. The Warrior's ultimate
   Challenging Shout no longer pulls the field: as it starts, it stops
   every cast on the field but the bosses' and silences those enemies for
   10 s, and it keeps its counter-strikes. A stopped cast's caster waits
   its whole cast cooldown again (4 to 12 s on the roster).
-- The Druid runs on the same roster with 1750 health and three
+- The Druid runs on the same roster with 1225 health and three
   starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
-  Feral (Claw and combo points in Cat Form, and a Bear Form that comes
-  on by itself once 4 enemies stand within 16 and Swipes) and Tree of
-  Life (a treant every 8 s, and 30% more tower health). A form casts
+  Feral (Claw and combo points in Cat Form, a Bear Form that comes on
+  by itself once 4 enemies stand within 16 and Swipes, and 35% more
+  tower health) and Tree of Life (a treant every 8 s, and 105% more
+  tower health). A form casts
   nothing: Wrath never fires in
   Cat or Bear Form, and only a node ultimate the player calls does. The
   Feral starter is named Feral.
@@ -446,9 +448,9 @@ inside the addon.
   Light's Vigil, then a caster mid-cast, then an enemy at the ring;
   Exorcism (600% every 10 s) a caster mid-cast, an elite or a boss,
   then an enemy at the ring; with none they wait. Seal of Fury adds 20%
-  Holy and a shield point on 4 swings in 10, and each Sacred Duty adds
-  2 swings in 10.
-- The Rogue runs on the roster as a leather tower of 2600 health and
+  Holy and a shield point on 7.5% of swings, each Sacred Duty on 20%
+  more, and its judgement deals 150%.
+- The Rogue runs on the roster as a leather tower of 2444 health and
   Armor 30 that fights at its wall. Sinister Strike reaches 18 and has
   no fallback; Fan of Knives (45% to the 16 nearest within 20 every
   2 s) is in the kit as every family's ring clear; Shuriken Toss hits 5
@@ -456,40 +458,32 @@ inside the addon.
   strike still lands within 28. Beyond it only Kick, Between the Eyes
   and Sap reach out, at a caster mid-cast, an elite or a boss; Venom,
   cast by hand, poisons the whole field.
-- The Shaman runs on the roster as a mail tower of 2550 health and
-  Armor 50, with Fire Nova (80% to every enemy within 20 every 9 s) in
-  the kit as every family's ring clear. Windfury Weapon makes
-  Enhancement a melee tower: its swing (120% at the nearest within 20
-  every 2.5 s, half of it on the 5 enemies nearest its target) takes
-  Lightning Bolt's place for the run, and the card gives 35% more tower
-  health. Windfury Weapon and eight ranged cards (Chain Lightning, Flame
-  Shock, Lava Burst, Frost Shock, Elemental Alacrity, Searing Totem,
-  Capacitor Totem, Totemic Mastery) keep each other out of a run's
-  drafts. The Maelstrom bolts strike only a caster mid-cast, an elite
-  or a boss, and Strength of Earth Totem and Flametongue Totem are
-  offered only to a tower with a melee attack.
+- The Shaman runs on the roster as a mail tower of 1556 health and
+  Armor 50, with Fire Nova (72% to every enemy within 20 every 9 s) in
+  the kit as every family's ring clear; Lightning Bolt deals 90%, Earth
+  Shock 108% and Call of the Elements' burst 135%, Chain Lightning 135%
+  to its first target and the Searing Totem's bolt 137%. Windfury
+  Weapon makes Enhancement a melee tower: its swing (144% at the nearest
+  within 20 every 2.5 s, half of it on the 5 enemies nearest its
+  target) takes Lightning Bolt's place for the run, and the card gives
+  35% more tower health. Windfury Weapon and eight ranged cards (Chain
+  Lightning, Flame Shock, Lava Burst, Frost Shock, Elemental Alacrity,
+  Searing Totem, Capacitor Totem, Totemic Mastery) keep each other out
+  of a run's drafts. The Maelstrom bolts strike only a caster mid-cast,
+  an elite or a boss, and Strength of Earth Totem and Flametongue Totem
+  are offered only to a tower with a melee attack.
 - The roster is harder. Its waves scale enemy health and damage by 1.6
   on waves 1-14 and by 1.63 to 1.81 from wave 15, so a tower that holds
-  only its starter is pressed from the first wave, and their bolts and
-  heals hit harder: 5 for a hunter, 10 for a banshee, 36 for an oracle,
-  Old Murk-Eye, Lady Sarevess and Aku'mai, 58 for Ras Frostwhisper. A
-  tower that drafts cards by what they are worth wins about two runs in
-  five at keystone 1 with nothing bought; one that drafts at random
-  wins one in ten or fewer, and one that always Skips never wins.
-- Each roster class's tower health sets its difficulty, and some powers
-  moved with it:
-  - the Warrior has 2205 health; Whirlwind deals 140%, Revenge 192% and
-    Thunder Clap 80%, so that each starter's runs win within reach of
-    the others';
-  - the Paladin keeps 1900; Seal of Fury adds a shield point on 7.5% of
-    swings, each Sacred Duty on 20% more, and its judgement deals 150%;
-  - the Rogue has 2444;
-  - the Shaman has 1556; Lightning Bolt deals 90%, Earth Shock 108%,
-    Fire Nova 72% and Call of the Elements' burst 135%, with Chain
-    Lightning at 135%, the Windfury swing at 144% and the Searing Totem
-    bolt at 137%;
-  - the Druid has 1225; Feral gives 35% more health and Tree of Life
-    105% more.
+  only its starter is pressed from the first wave. Its casts carry more
+  power before that scale: a hunter's bolt 5, a banshee's 10, an
+  oracle's heal 36, the bolts of Old Murk-Eye, Lady Sarevess and
+  Aku'mai 36 and Ras Frostwhisper's 58. A tower that drafts cards by
+  what they are worth wins about two runs in five at keystone 1 with
+  nothing bought; one that drafts at random wins one in ten or fewer,
+  and one that always Skips never wins.
+- Each roster class's tower health, with some powers of its starters,
+  sets how hard the class is; each class's entry above gives its
+  numbers. Armor, not health, follows the armour type.
 - `tools/gate.sh <class> <outdir>` runs a class's balance gate at
   keystone 1: random, always-Skip, scripted and card-value drafts on
   windows of seeds, read as seven rows that pass or fail, among them no
