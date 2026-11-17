@@ -3,7 +3,7 @@
 -- tables from them and prints the gate rows (docs/classes.md, "Balance
 -- tools"). tools/gate.sh runs a whole gate, 4 processes at a time.
 -- Usage, from the repo root (seed i is 1000 + 7919 * i):
---   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout]
+--   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout] [spend=1]
 --     plays seeds i = first .. first + count - 1 with the picker (a
 --     tests/balance.lua picker, the class's family names included; value
 --     and valueS1-3 need table=), in
@@ -19,17 +19,21 @@
 --     .runs holds its count of lines and whose .meta names the same
 --     table digest is not played again, so a cut gate resumes where it
 --     stopped. <outdir>/stamp-<CLASS>.txt holds the class set's content
---     hash, the keystone, SIM_VERSION and the loadout; a play or report
---     on an outdir stamped otherwise stops, so that runs of other content
---     or another loadout are never mixed. keystone: the runs' keystone
---     level (default 1). loadout: nodes=<ids> (comma list of the tree
---     nodes owned), ult=<id> (the node whose ultimate the runs take;
---     default the first owned ultimate node) and keep=<ranks> (comma list
---     of Keep ranks in content order), as tools/balance.lua takes them:
---     the runs take the part of it the keystone level's point caps allow
---     (Balance.loadoutAt), which play prints and the stamp holds. Without
---     any of the three, nothing is bought.
---   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout]
+--     hash, the keystone, SIM_VERSION, the loadout and the spending; a
+--     play or report on an outdir stamped otherwise stops, so that runs
+--     of other content or another loadout are never mixed. keystone: the
+--     runs' keystone level (default 1). loadout: nodes=<ids> (comma list
+--     of the tree nodes owned), ult=<id> (the node whose ultimate the
+--     runs take; default the first owned ultimate node) and keep=<ranks>
+--     (comma list of Keep ranks in content order), as tools/balance.lua
+--     takes them, and top=<level> (the highest keystone level at which
+--     the profile has claimed a milestone, default 0: the Keep's cap is
+--     that level's when it is above the run's): the runs take the part of
+--     it the point caps allow (Balance.loadoutAt), which play prints and
+--     the stamp holds. Without nodes=, ult= or keep=, nothing is bought.
+--     spend=1: the runs spend their Refresh and Banish uses
+--     (Balance.spendChoice); default 0, the uses left unspent.
+--   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout] [spend=1]
 --     play with the random picker.
 --   lua-5.1 tools/gate.lua learn <table-out> <first> <last> <log>...
 --     the value table (Balance.learnValues) of the logged runs with i in
@@ -37,7 +41,7 @@
 --     twice counts once (two different lines for one i stop it). Writes
 --     the table's text (Balance.tableText) and prints the run count, the
 --     mean outcome and the key count.
---   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [shard=i/n] [keystone=k] [loadout]
+--   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [shard=i/n] [keystone=k] [loadout] [spend=1]
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
@@ -50,7 +54,7 @@
 --     family1-3, greedy and breadth on its first n/2 seeds; then value
 --     with each table and valueS1-3 with the first (n each). Tables:
 --     <outdir>/tables/<CLASS>-T<runs>-<first>.txt.
---   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k] [loadout] [rules=<file>|none]
+--   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k] [loadout] [spend=1] [rules=<file>|none]
 --     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
@@ -170,14 +174,24 @@ local function keystoneOf(opt)
   return k
 end
 
--- The runs' setting: { keystone, loadout, text }. loadout is nil when
--- none of nodes=, ult= and keep= is given (nothing bought); else the part
--- of that loadout the keystone level takes (Balance.loadoutAt, as
--- tools/balance.lua plays it), and text names it: "nodes <bits> ult <id>
--- keep <ranks>".
+-- The runs' setting: { keystone, loadout, text, spend }. loadout is nil
+-- when none of nodes=, ult= and keep= is given (nothing bought); else the
+-- part of that loadout the keystone level takes (Balance.loadoutAt, as
+-- tools/balance.lua plays it, with top= the highest level claimed), and
+-- text names it: "nodes <bits> ult <id> keep <ranks>", then "top <level>"
+-- when top is above 0. spend: true with spend=1, the runs spending their
+-- Refresh and Banish uses (Balance.spendChoice).
 local function settingOf(class, opt)
   local keystone = keystoneOf(opt)
-  if not (opt.nodes or opt.ult or opt.keep) then return { keystone = keystone, text = "" } end
+  local spend = number(opt.spend or "0", "spend")
+  if spend ~= 0 and spend ~= 1 then die("spend is 0 or 1, not " .. opt.spend) end
+  spend = spend == 1
+  local top = number(opt.top or "0", "top")
+  if top < 0 or top > Sim.Defs.KEYSTONE_MAX then die(("top is 0-%d, not %d"):format(Sim.Defs.KEYSTONE_MAX, top)) end
+  if not (opt.nodes or opt.ult or opt.keep) then
+    if opt.top then die("top= goes with a loadout: nodes=, ult= or keep=") end
+    return { keystone = keystone, text = "", spend = spend }
+  end
   local nodes, seen = 0, {}
   for id in (opt.nodes or ""):gmatch("[^,]+") do
     local n = number(id, "a node")
@@ -190,20 +204,21 @@ local function settingOf(class, opt)
     keep[#keep + 1] = number(r, "a Keep rank")
     if keep[#keep] < 0 then die("a Keep rank is at least 0") end
   end
-  local at = Balance.loadoutAt(Sim, class, { nodes = nodes, ult = number(opt.ult or "0", "ult"), keep = keep },
-    keystone)
+  local at = Balance.loadoutAt(Sim, class,
+    { nodes = nodes, ult = number(opt.ult or "0", "ult"), keep = keep, top = top }, keystone)
   local ranks = {}
   for i, r in ipairs(at.keep) do ranks[i] = ("%d"):format(r) end
-  return { keystone = keystone, loadout = at,
-    text = ("nodes %.0f ult %.0f keep %s"):format(at.nodes, at.ult, #ranks > 0 and table.concat(ranks, ",") or "-") }
+  return { keystone = keystone, loadout = at, spend = spend,
+    text = ("nodes %.0f ult %.0f keep %s%s"):format(at.nodes, at.ult, #ranks > 0 and table.concat(ranks, ",") or "-",
+      top > 0 and (" top %d"):format(top) or "") }
 end
 
 -- The outdir's stamp for class: the runs it holds are of this content,
--- keystone and loadout.
+-- keystone, loadout and spending.
 local function stamp(class, outdir, setting)
-  local text = ("class %s content %.0f keystone %d sim %s%s\n"):format(class,
+  local text = ("class %s content %.0f keystone %d sim %s%s%s\n"):format(class,
     Sim.contentHash(Sim.contentFor(class)), setting.keystone, tostring(Sim.SIM_VERSION),
-    setting.loadout and (" " .. setting.text) or "")
+    setting.loadout and (" " .. setting.text) or "", setting.spend and " spend" or "")
   local path = outdir .. "/stamp-" .. class .. ".txt"
   local old = readFile(path)
   if old == nil then
@@ -211,7 +226,7 @@ local function stamp(class, outdir, setting)
     mkdir(outdir .. "/tables")
     writeFile(path, text)
   elseif old ~= text then
-    die(("%s holds runs of other content, another keystone or another loadout:\n  %s  this checkout: %s  use another outdir")
+    die(("%s holds runs of other content, another keystone, another loadout or other spending:\n  %s  this checkout: %s  use another outdir")
       :format(outdir, old, text))
   end
 end
@@ -310,7 +325,7 @@ local function playJob(class, outdir, job, setting, names)
   local t0 = os.clock()
   for i = job.first, job.first + job.count - 1 do
     local r = Balance.play(Sim, class, job.picker, setting.keystone, 1000 + 7919 * i, setting.loadout,
-      { values = values, log = true, names = names })
+      { values = values, log = true, names = names, spend = setting.spend })
     local trace = {}
     for k, wave in ipairs(TRACE_WAVES) do trace[k] = r.health[wave] and ("%d"):format(r.health[wave]) or "-" end
     runs[#runs + 1] = ("%d %s %d %d %d T:%s %s\n"):format(i, r.status, r.wave, r.tick, r.hp,
@@ -330,6 +345,7 @@ local function playJobs(class, outdir, list, opt)
   local s, n = shardOf(opt)
   local names = familyNames(class)
   if setting.loadout then io.write(("loadout at keystone %d: %s\n"):format(setting.keystone, setting.text)) end
+  if setting.spend then io.write("the runs spend their Refresh and Banish uses\n") end
   for k, job in ipairs(list) do
     if (k - 1) % n == s - 1 then playJob(class, outdir, job, setting, names) end
   end
@@ -560,8 +576,8 @@ local function report(class, outdir, opt)
   local out = {}
   local function put(fmt, ...) out[#out + 1] = fmt:format(...) end
 
-  put("gate %s, keystone %d, content %.0f%s\n", class, keystone, Sim.contentHash(Sim.contentFor(class)),
-    setting.loadout and (", loadout " .. setting.text) or "")
+  put("gate %s, keystone %d, content %.0f%s%s\n", class, keystone, Sim.contentHash(Sim.contentFor(class)),
+    setting.loadout and (", loadout " .. setting.text) or "", setting.spend and ", Refresh and Banish spent" or "")
   put("windows: report i %d-%d (scripts i %d-%d); table %s from random i %d-%d; spread table %s\n",
     w.report, w.report + w.n - 1, w.report, w.report + w.scripts - 1, A:match("([^/]+)$"), w.learn,
     w.learn + w.runs - 1, B and (("%s from random i %d-%d"):format(B:match("([^/]+)$"), w.spread,
@@ -863,7 +879,7 @@ end
 
 -- The options each command takes; another stops it, so that a misspelt
 -- option is never read as its default.
-local LOADOUT = { "keystone", "nodes", "ult", "keep" }
+local LOADOUT = { "keystone", "nodes", "ult", "keep", "top", "spend" }
 local WINDOWS = { "report", "learn", "runs", "n", "spread" }
 local function known(opt, ...)
   local ok = {}
@@ -880,7 +896,7 @@ if command == "play" or command == "log" then
   local pos, opt = parseArgs(2)
   if command == "log" then table.insert(pos, 2, "random") end
   if #pos ~= 5 then
-    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]")
+    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1]")
   end
   known(opt, LOADOUT, { "table", "shard" })
   local class, picker = classOf(pos[1]), pos[2]
@@ -898,7 +914,7 @@ elseif command == "learn" then
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
   if #pos ~= 3 then
-    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [rules=<file>|none]")
+    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
   end
   -- rules= is the report's: taken, so that tools/gate.sh passes one set
   -- of options to every step, and not read here.
@@ -907,7 +923,7 @@ elseif command == "gate" then
 elseif command == "report" then
   local pos, opt = parseArgs(2)
   if #pos ~= 2 then
-    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [rules=<file>|none]")
+    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
   end
   known(opt, LOADOUT, WINDOWS, { "rules" })
   report(classOf(pos[1]), pos[2], opt)

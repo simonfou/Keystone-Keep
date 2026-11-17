@@ -450,16 +450,22 @@ local function cellRuns(n, winList, ends)
   return out
 end
 
-local function writeCell(dir, label, runs, tableText)
-  local runLines, logLines = {}, {}
-  for i, r in ipairs(runs) do
-    runLines[i] = ("%d %s %d 100 0 T:%s\n"):format(i, r[1], r[2], r[3] or "90,80,70,-,-")
-    logLines[i] = handRun(i, r[1], r[2], r[4], r[5]) .. "\n"
+-- The runs of a cell from i = 1, in the tool's jobs of 60 seeds. class:
+-- the class key the files are named by (default LEGACY).
+local function writeCell(dir, label, runs, tableText, class)
+  for first = 1, #runs, 60 do
+    local runLines, logLines = {}, {}
+    for i = first, math.min(#runs, first + 59) do
+      local r = runs[i]
+      runLines[#runLines + 1] = ("%d %s %d 100 0 T:%s\n"):format(i, r[1], r[2], r[3] or "90,80,70,-,-")
+      logLines[#logLines + 1] = handRun(i, r[1], r[2], r[4], r[5]) .. "\n"
+    end
+    local base = dir .. "/runs/" .. (class or T.LEGACY) .. "-" .. label .. "-" .. first
+    writeFile(base .. ".runs", table.concat(runLines))
+    writeFile(base .. ".log", table.concat(logLines))
+    writeFile(base .. ".meta", ("runs %d secs %d table %s\n"):format(#runLines, #runLines,
+      tableText and digest(tableText) or "-"))
   end
-  local base = dir .. "/runs/LEGACY-" .. label .. "-1"
-  writeFile(base .. ".runs", table.concat(runLines))
-  writeFile(base .. ".log", table.concat(logLines))
-  writeFile(base .. ".meta", ("runs %d secs %d table %s\n"):format(#runs, #runs, tableText and digest(tableText) or "-"))
 end
 
 -- k wins of family 1 with no wave picks.
@@ -976,6 +982,16 @@ test("gate: tools/gate.lua report reads a class by its gate rules: a starter's o
   local out = tool("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
     .. rulesFile(edges, "zero", "{ floors = { [1] = 0 } }"))
   check(out:find("G3 themes: valueS1 2/10 20.0% short (floor 0%),", 1, true), "G1 + 15 holds: " .. out)
+  -- A floor met keeps the best - 30: valueS1 at its 15% floor and at G1 +
+  -- 15, one win under 50% - 30 with valueS3 at 50%, stays short, where
+  -- valueS2 at 20% meets it at its edge.
+  local far = tempDir()
+  handGate(far, { n = 20, random = 0, value = 3, spread = 10, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 3), wins(2, 4), wins(3, 10) }, skip = gateNamed("close").skip })
+  out = tool("report legacy " .. far .. args .. " rules=" .. rulesFile(far, "floor", "{ floors = { [1] = 15 } }"))
+  check(out:find("G3 themes: valueS1 3/20 15.0% short (floor 15%), valueS2 4/20 20.0% ok, valueS3 10/20 50.0% ok; "
+    .. "each at least 20% (valueS1 15%), G1 + 15 and the best - 30: FAIL\n", 1, true), "the best - 30 holds: " .. out)
+  os.execute("rm -r '" .. far .. "'")
   check(toolStatus("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
     .. rulesFile(edges, "bad", "{ floors = { [3] = 150 } }")) ~= 0, "a rule refused stops the report")
   check(toolStatus("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
@@ -1058,15 +1074,91 @@ test("gate: tools/gate.lua rules names each class's own gate rules and no other'
   check(ruled > 0 or #classes == 1, "a class with rules of its own")
 end)
 
+test("gate: tools/gate.lua report, given no rules=, reads each class by the gate rules of its test options", function()
+  -- A hand-made gate of each class that states gate rules, on 100 seeds:
+  -- random never wins, a starter with a floor of its own wins exactly
+  -- that share, the others 40%. Read with no rules=, the report names the
+  -- class's rules, the floored starter reads by its own floor and the
+  -- cross part by the families the class names; rules=none reads the
+  -- same runs by the rows as written.
+  local n, args = 100, " report=1 n=100 learn=101 runs=2 spread=103"
+  local ruled = 0
+  for _, class in ipairs(T.ns.Content.classes) do
+    local options = T.ns.Content.sets[class] and T.classOptions[class] or {}
+    local rules = Balance.gateRules(options.gate)
+    if next(rules.floors) or rules.crossOn then
+      ruled = ruled + 1
+      local dir = tempDir()
+      os.execute("mkdir -p '" .. dir .. "/runs' '" .. dir .. "/tables'")
+      local A, B = "S:1 0.5 1 2\n", "S:2 0.5 1 2\n"
+      writeFile(dir .. "/tables/" .. class .. "-T2-101.txt", A)
+      writeFile(dir .. "/tables/" .. class .. "-T2-103.txt", B)
+      local share = {}
+      for f = 1, 3 do
+        share[f] = rules.floors[f] or 40
+        writeCell(dir, "valueS" .. f .. "-" .. class .. "-T2-101", cellRuns(n, count(share[f])), A, class)
+      end
+      writeCell(dir, "value-" .. class .. "-T2-101", cellRuns(n, count(40)), A, class)
+      writeCell(dir, "value-" .. class .. "-T2-103", cellRuns(n, count(40)), B, class)
+      writeCell(dir, "random", cellRuns(n), nil, class)
+      local ends = {}
+      for i = 1, n do ends[i] = 11 end
+      writeCell(dir, "skip", cellRuns(n, nil, ends), nil, class)
+      for _, label in ipairs({ "family1", "family2", "family3", "greedy", "breadth" }) do
+        writeCell(dir, label, cellRuns(n / 2), nil, class)
+      end
+      local out = tool("report " .. class:lower() .. " " .. dir .. args)
+      local named = tool("rules " .. class:lower()):match("^%S+ rules %(the class's test options%): (.*)\n$")
+      check(named and named ~= "none", class .. ": its rules")
+      check(out:find("\nrules (the class's test options): " .. tostring(named) .. "\n", 1, true),
+        class .. ": the rules line\n" .. out)
+      local none = tool("report " .. class:lower() .. " " .. dir .. args .. " rules=none")
+      -- valueS<f>'s part of the G3 line.
+      local function g3(text, f)
+        local line = text:match("\n(G3 [^\n]*)") or ""
+        return line:match("valueS" .. f .. " ([^,;]*)")
+      end
+      for f = 1, 3 do
+        local floor = rules.floors[f]
+        if floor then
+          -- G1 + 15 is 15% and the best - 30 is 10%.
+          local ok = floor >= 15
+          eq(g3(out, f), ("%d/100 %d.0%% %s (floor %d%%)"):format(floor, floor, ok and "ok" or "short", floor),
+            class .. ": valueS" .. f .. " by its own floor")
+          eq(g3(none, f), ("%d/100 %d.0%% %s"):format(floor, floor, floor >= Balance.G3_FLOOR and ok and "ok" or "short"),
+            class .. ": valueS" .. f .. " by the rows as written")
+        end
+      end
+      if rules.crossOn then
+        local on = {}
+        for f = 1, 3 do
+          if rules.crossOn[f] then on[#on + 1] = ("family %d (%s)"):format(f, options.families[f]) end
+        end
+        check(out:find("; on the wins opened by " .. table.concat(on, " and ") .. ", ", 1, true),
+          class .. ": the cross part on its families\n" .. out)
+        check(not none:find("on the wins opened by", 1, true), class .. ": rules=none, the cross part on every win")
+      end
+      eq(readFile(dir .. "/report-" .. class .. "-T2-101-1-n100-spread103.txt"), out, class .. ": the report's file")
+      os.execute("rm -r '" .. dir .. "'")
+    end
+  end
+  check(ruled > 0, "a class that states gate rules")
+end, nil, 1)
+
 test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps it", function()
   local dir = tempDir()
   local seed = 1000 + 7919 * 2
-  local at = Balance.loadoutAt(Sim, T.LEGACY, { nodes = 1, ult = 0, keep = { 3 } }, 1)
+  -- Keystone 1's caps, 4 class points and 4 Keep points, trim nodes 1, 2
+  -- and 3 (1 + 2 + 2 points) to nodes 1 and 2, and Fortitude 5 to 4.
+  local whole = { nodes = 7, ult = 0, keep = { 5 } }
+  local at = Balance.loadoutAt(Sim, T.LEGACY, whole, 1)
+  local untrimmed = Balance.loadoutAt(Sim, T.LEGACY, whole, 2)
+  eq(("%.0f %s"):format(untrimmed.nodes, table.concat(untrimmed.keep, ",")), "7 5,0,0,0", "keystone 2 takes it whole")
   local ranks = {}
   for i, r in ipairs(at.keep) do ranks[i] = ("%d"):format(r) end
   local text = ("nodes %.0f ult %.0f keep %s"):format(at.nodes, at.ult, table.concat(ranks, ","))
-  eq(text, "nodes 1 ult 1 keep 3,0,0,0", "the loadout keystone 1 takes")
-  local out = tool("play legacy random 2 1 " .. dir .. " nodes=1 keep=3")
+  eq(text, "nodes 3 ult 1 keep 4,0,0,0", "the loadout keystone 1 takes")
+  local out = tool("play legacy random 2 1 " .. dir .. " nodes=1,2,3 keep=5")
   check(out:find("loadout at keystone 1: " .. text .. "\n", 1, true), "it prints the loadout: " .. out)
   eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s %s\n"):format(
     Sim.contentHash(Sim.contentFor(T.LEGACY)), tostring(Sim.SIM_VERSION), text), "the stamp names it")
@@ -1076,15 +1168,19 @@ test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps
   eq(("%s %s %s"):format(status, wave, hp), ("%s %d %d"):format(r.status, r.wave, r.hp), "its run line")
   local plain = Balance.play(Sim, T.LEGACY, "random", 1, seed)
   check(Sim.hash(plain.world) ~= Sim.hash(r.world), "the loadout changes the run")
+  check(not pcall(Balance.play, Sim, T.LEGACY, "random", 1, seed, untrimmed), "keystone 1 refuses it untrimmed")
   -- The same loadout written otherwise is the same stamp; another, or
   -- none, is refused.
-  eq(tool("play legacy random 2 1 " .. dir .. " keep=3,0 nodes=1 ult=0"), "loadout at keystone 1: " .. text .. "\n"
-    .. "done " .. dir .. "/runs/LEGACY-random-2\n", "not played again")
+  eq(tool("play legacy random 2 1 " .. dir .. " keep=5,0 nodes=3,1,2 ult=0 top=0 spend=0"),
+    "loadout at keystone 1: " .. text .. "\n" .. "done " .. dir .. "/runs/LEGACY-random-2\n", "not played again")
   check(toolStatus("play legacy random 2 1 " .. dir) ~= 0, "nothing bought, in a loadout's outdir")
   check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1 keep=2") ~= 0, "another loadout")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1,2,3 keep=5 spend=1") ~= 0, "other spending")
   -- On an outdir of its own, so that no stamp refuses it first.
   local fresh = tempDir()
-  for _, bad in ipairs({ "nodes=17", "nodes=0", "nodes=1,1", "keep=-1", "keep=x", "ult=x", "node=1" }) do
+  for _, bad in ipairs({ "nodes=17", "nodes=0", "nodes=1,1", "keep=-1", "keep=x", "ult=x", "node=1",
+    "top=4", "keep=1 top=-1", "keep=1 top=x", ("keep=1 top=%d"):format(Sim.Defs.KEYSTONE_MAX + 1), "spend=2",
+    "spend=x" }) do
     check(toolStatus("play legacy random 2 1 " .. fresh .. " " .. bad) ~= 0, bad .. " refused")
   end
   check(readFile(fresh .. "/stamp-LEGACY.txt") == nil, "nothing stamped")
@@ -1093,9 +1189,51 @@ test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps
   local hand = tempDir()
   handGate(hand, gateNamed("edges"))
   local args = " report=1 n=10 learn=101 runs=2 spread=103"
-  out = tool("report legacy " .. hand .. args .. " nodes=1 keep=3")
+  out = tool("report legacy " .. hand .. args .. " nodes=1,2,3 keep=5")
   check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout %s\n"):format(Sim.contentHash(Sim.contentFor(T.LEGACY)),
     text:gsub("%p", "%%%0"))), "the report names the loadout: " .. out)
   check(toolStatus("report legacy " .. hand .. args) ~= 0, "the report refuses another loadout")
   os.execute("rm -r '" .. dir .. "' '" .. hand .. "'")
+end, nil, 1)
+
+test("gate: tools/gate.lua takes the whole Keep at keystone 1 below a higher claimed level, and spends uses", function()
+  local seed = 1000 + 7919 * 2
+  local content = Sim.contentHash(Sim.contentFor(T.LEGACY))
+  -- top=4: a milestone claimed at keystone 4 lifts the Keep's cap to 16
+  -- points, so that 5, 5, 3 and 3 ranks fit at keystone 1; top=0 leaves
+  -- keystone 1's 4.
+  local dir = tempDir()
+  local at = Balance.loadoutAt(Sim, T.LEGACY, { nodes = 0, ult = 0, keep = { 5, 5, 3, 3 }, top = 4 }, 1)
+  eq(table.concat(at.keep, ","), "5,5,3,3", "the whole Keep under a claim at keystone 4")
+  eq(table.concat(Balance.loadoutAt(Sim, T.LEGACY, { keep = { 5, 5, 3, 3 }, top = 0 }, 1).keep, ","), "4,0,0,0",
+    "top 0 trims it")
+  local text = "nodes 0 ult 0 keep 5,5,3,3 top 4"
+  local out = tool("play legacy random 2 1 " .. dir .. " keep=5,5,3,3 top=4")
+  check(out:find("loadout at keystone 1: " .. text .. "\n", 1, true), "it prints the loadout: " .. out)
+  eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s %s\n"):format(content,
+    tostring(Sim.SIM_VERSION), text), "the stamp names the level")
+  local r = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true })
+  eq(readFile(dir .. "/runs/LEGACY-random-2.log"), Balance.logLine(2, r) .. "\n", "the whole Keep's run")
+  local zero = tool("play legacy random 2 1 " .. dir .. "/zero keep=5,5,3,3 top=0")
+  check(zero:find("loadout at keystone 1: nodes 0 ult 0 keep 4,0,0,0\n", 1, true), "top=0: " .. zero)
+  check(toolStatus("play legacy random 2 1 " .. dir .. " keep=5,5,3,3") ~= 0, "no top= in an outdir of top 4")
+  -- spend=1: the runs spend the Refresh and Banish uses the Keep gives,
+  -- as Balance.play's spend does, and the stamp and the report say so.
+  local spent = tempDir()
+  local uses = Balance.loadoutAt(Sim, T.LEGACY, { keep = { 0, 0, 3, 3 }, top = 4 }, 1)
+  local s = Balance.play(Sim, T.LEGACY, "random", 1, seed, uses, { log = true, spend = true })
+  local u = Balance.play(Sim, T.LEGACY, "random", 1, seed, uses, { log = true })
+  check(s.refreshes + s.banishes > 0 and Balance.logLine(2, s) ~= Balance.logLine(2, u), "uses spent change the run")
+  out = tool("play legacy random 2 1 " .. spent .. " keep=0,0,3,3 top=4 spend=1")
+  check(out:find("the runs spend their Refresh and Banish uses\n", 1, true), "it says so: " .. out)
+  eq(readFile(spent .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s nodes 0 ult 0 keep 0,0,3,3 "
+    .. "top 4 spend\n"):format(content, tostring(Sim.SIM_VERSION)), "the stamp names the spending")
+  eq(readFile(spent .. "/runs/LEGACY-random-2.log"), Balance.logLine(2, s) .. "\n", "the run that spends")
+  check(toolStatus("play legacy random 2 1 " .. spent .. " keep=0,0,3,3 top=4") ~= 0, "unspent, in an outdir that spends")
+  local hand = tempDir()
+  handGate(hand, gateNamed("edges"))
+  out = tool("report legacy " .. hand .. " report=1 n=10 learn=101 runs=2 spread=103 keep=0,0,3,3 top=4 spend=1")
+  check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout nodes 0 ult 0 keep 0,0,3,3 top 4, "
+    .. "Refresh and Banish spent\n"):format(content)), "the report names both: " .. out)
+  os.execute("rm -r '" .. dir .. "' '" .. spent .. "' '" .. hand .. "'")
 end, nil, 1)

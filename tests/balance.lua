@@ -193,15 +193,19 @@ local function makePicker(name, names, values)
 end
 Balance.makePicker = makePicker
 
--- The part of a loadout { nodes, ult, keep } a run at keystone level
+-- The part of a loadout { nodes, ult, keep, top } a run at keystone level
 -- takes, trimmed as the game trims a profile's (Sim.Progress.header).
--- keep holds ranks in content order.
+-- keep holds ranks in content order; top (default 0) is the highest
+-- keystone level at which the profile has claimed a milestone, which
+-- raises the Keep's cap to that level's when it is above the run's, and
+-- is recorded as a claim of the class at that level.
 function Balance.loadoutAt(Sim, class, loadout, level)
   local spec = Sim.compile(Sim.contentFor(class))
   local P = Sim.Progress
   local p = P.load(nil)
   local c = P.class(p, class)
   c.nodes, c.ult = loadout.nodes or 0, loadout.ult or 0
+  if (loadout.top or 0) > 0 then c.claimed[loadout.top] = 1 end
   for i = 1, spec.keepN do p.keep.ranks[spec.keep[i].id] = (loadout.keep or {})[i] end
   local h = P.header(spec, p, class, level, 1)
   return { nodes = h.nodes, ult = h.ult, keep = h.keep }

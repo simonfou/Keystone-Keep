@@ -676,17 +676,26 @@ reading.
 format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
-  [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]`
-  plays seeds `1000 + 7919 * i` with a `tests/balance.lua` picker (the
-  class's family names stand for `family1` to `family3`, as in
-  `tools/balance.lua`) in jobs of 60, each writing the runs' lines,
-  their draft logs and its CPU time; with `shard=i/n` one process plays
-  every n-th job. A job already complete is not played again, so a cut gate resumes, and an outdir stamped with
-  other content, another keystone or another loadout is refused, so runs
-  of two contents never mix. `nodes=`, `ult=` and `keep=` give a loadout
-  as `tools/balance.lua` takes them: the runs take the part the
-  keystone's point caps allow (`Balance.loadoutAt`), which `play` prints;
-  without them nothing is bought. `log` is `play` with `random`.
+  [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]
+  [top=<level>] [spend=1]` plays seeds `1000 + 7919 * i` with a
+  `tests/balance.lua` picker (the class's family names stand for
+  `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
+  writing the runs' lines, their draft logs and its CPU time; with
+  `shard=i/n` one process plays every n-th job. A job already complete
+  is not played again, so a cut gate resumes, and an outdir stamped
+  with other content, another keystone, another loadout or other
+  spending is refused, so runs of two contents never mix. `nodes=`,
+  `ult=` and `keep=` give a loadout as `tools/balance.lua` takes them:
+  the runs take the part the point caps allow (`Balance.loadoutAt`),
+  which `play` prints; without them nothing is bought. The Keep's cap
+  is 4 points a level of the run's keystone, or of the highest level at
+  which the profile has claimed a milestone when that is higher:
+  `top=<level>` gives that level (default 0, none claimed), so that a
+  run at keystone 1 can hold the whole Keep. The runs leave their
+  Refresh and Banish uses unspent unless `spend=1`, which spends them as
+  `tools/balance.lua`'s spend option does (`Balance.spendChoice`); the
+  Keep's ranks that only add uses buy nothing without it. `log` is
+  `play` with `random`.
 - `learn <table> <first> <last> <log>...` learns a table from the runs of
   a window, every one of them logged.
 - `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
