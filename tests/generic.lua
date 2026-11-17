@@ -35,6 +35,10 @@
 --             Content.sets, in place of the class's own
 --   support   card ids left out of the boss-alone build (tools/bossalone.lua)
 --   families  the three families' names, for the balance tools
+--   gate      the rules the balance gate (tools/gate.lua) reads the class
+--             by where they differ from its rows as written: { floors =
+--             { [family] = percent }, crossOn = { family, ... } }
+--             (Balance.gateRules)
 
 local T = ...
 local ns, Sim, D = T.ns, T.Sim, T.D
@@ -42,7 +46,7 @@ local ns, Sim, D = T.ns, T.Sim, T.D
 -- The option keys above.
 local OPTIONS = {
   ticks = true, rotate = true, inputs = true, step = true, quiet = true, untouched = true, noSkipGate = true,
-  randomGate = true, gateLevel = true, feel = true, feelSets = true, support = true, families = true,
+  randomGate = true, gateLevel = true, feel = true, feelSets = true, support = true, families = true, gate = true,
 }
 local World = Sim.World
 local check, eq, fail, own = T.check, T.eq, T.fail, T.own
@@ -420,7 +424,7 @@ local function liveCount(w)
 end
 
 -- The problems of a class's options, as lines: each key OPTIONS does not
--- list, sorted.
+-- list, and gate rules Balance.gateRules refuses, sorted.
 local function optionProblems(options)
   local out = {}
   for k in pairs(options) do
@@ -428,6 +432,10 @@ local function optionProblems(options)
       local hint = (k == "melee" or k == "ranged") and " (the feel gates' option is feel)" or ""
       out[#out + 1] = ("unknown option %s%s"):format(tostring(k), hint)
     end
+  end
+  if options.gate ~= nil then
+    local ok, err = pcall(T.Balance.gateRules, options.gate)
+    if not ok then out[#out + 1] = tostring(err) end
   end
   table.sort(out)
   return out

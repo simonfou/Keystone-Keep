@@ -1,9 +1,10 @@
 -- The balance gate's parts (tests/balance.lua and tools/gate.lua): the
 -- draft log and its lines, the value-table learner on a hand-made log,
 -- the value pickers and breadth on hand-made drafts, the measures the
--- gate reads from logged runs, and the tool's commands, its report rows
--- read on hand-made gates of the legacy set. Seven short runs of the
--- legacy set are played, two of them in a tool process.
+-- gate reads from logged runs, the gate rules a class may declare, and
+-- the tool's commands, its report rows read on hand-made gates of the
+-- legacy set, with rules and without, and its loadouts. Ten short runs
+-- of the legacy set are played, three of them in a tool process.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -564,7 +565,10 @@ local GATES = {
       "G6 no prescribed build: 14 wins pooled (3 free wins were a forced run's own and count once); "
         .. "distinct card sets 14 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
         .. "2+ cards of another family 12 (85.7%, at least 90%): FAIL\n",
-      "gate: FAIL G3 G4 G6, reading decided\n",
+      -- valueS3 at 70% carries the class.
+      "G7 forced starters: valueS1 3/10 30.0% ok, valueS2 4/10 40.0% ok, valueS3 7/10 70.0% over; "
+        .. "each at most 50%: FAIL\n",
+      "gate: FAIL G3 G4 G6 G7, reading decided\n",
     },
   },
   {
@@ -619,6 +623,9 @@ local GATES = {
       "G6 no prescribed build: 20 wins pooled (10 free wins were a forced run's own and count once); "
         .. "distinct card sets 19 (95.0%, at least 95%); mean Jaccard %s (at most 0.60); "
         .. "2+ cards of another family 18 (90.0%, at least 90%): pass\n",
+      -- valueS3 at 50% exactly: at the cap, not over it.
+      "G7 forced starters: valueS1 5/20 25.0% ok, valueS2 5/20 25.0% ok, valueS3 10/20 50.0% ok; "
+        .. "each at most 50%: pass\n",
       "gate: pass, reading decided\n",
     },
     alone = {
@@ -689,6 +696,36 @@ local GATES = {
       "G6 no prescribed build: 2 wins pooled (0 free wins were a forced run's own and count once); "
         .. "distinct card sets 2 (100.0%, at least 95%); mean Jaccard 0.60 (at most 0.60); "
         .. "2+ cards of another family 2 (100.0%, at least 90%): pass\n",
+    },
+  },
+  {
+    -- valueS1 at 50% exactly, valueS2 one win over it: G7 at both edges
+    -- of its cap on one gate.
+    name = "cap", n = 40, random = 0, value = 1, spread = 16, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 20), wins(2, 21), wins(3, 12) },
+    skip = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+      12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 },
+    want = {
+      "G3 themes: valueS1 20/40 50.0% ok, valueS2 21/40 52.5% ok, valueS3 12/40 30.0% ok; "
+        .. "each at least 20%, G1 + 15 and the best - 30: pass\n",
+      "G7 forced starters: valueS1 20/40 50.0% ok, valueS2 21/40 52.5% over, valueS3 12/40 30.0% ok; "
+        .. "each at most 50%: FAIL\n",
+      "gate: FAIL G6 G7, reading decided\n",
+    },
+  },
+  {
+    -- The starters' wins cross families by starter: family 3's in 9 of
+    -- 10 (90%, at the limit), family 1's in none of 4, so the pooled
+    -- part reads 9 of 14; family 2 has no win. A class's gate rules read
+    -- it on some starters' wins (tools/gate.lua report rules=).
+    name = "cross by starter", n = 20, random = 0, value = 3, spread = 8, scripts = { 0, 0, 0, 0, 0 },
+    forced = { wins(1, 4, "single"), wins(2, 0), wins(3, 10, nil, 0, { "single" }) },
+    skip = { 10, 11, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15 },
+    want = {
+      "G6 no prescribed build: 14 wins pooled (10 free wins were a forced run's own and count once); "
+        .. "distinct card sets 14 (100.0%, at least 95%); mean Jaccard %s (at most 0.60); "
+        .. "2+ cards of another family 9 (64.3%, at least 90%): FAIL\n",
+      "gate: FAIL G3 G6, reading decided\n",
     },
   },
   {
@@ -825,4 +862,219 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
   check(not out:find("overlaps", 1, true) and out:find(empty .. "/tables/LEGACY-T1920-28081.txt\n", 1, true),
     "windows end to end: " .. out)
   os.execute("rm -r '" .. empty .. "'")
+end, nil, 1)
+
+test("gate: Balance.gateRules takes a starter's own G3 floor and G6's cross starters, and refuses the rest", function()
+  local none = Balance.gateRules(nil)
+  check(next(none.floors) == nil and none.crossOn == nil, "no rules")
+  local r = Balance.gateRules({ floors = { [3] = 15, [1] = 0 }, crossOn = { 2, 1 } })
+  eq(r.floors[3] .. " " .. r.floors[1], "15 0", "the floors")
+  check(r.floors[2] == nil, "no floor of its own for family 2")
+  check(r.crossOn[1] and r.crossOn[2] and not r.crossOn[3], "the cross starters")
+  eq(Balance.gateRules({ floors = { [2] = 100 } }).floors[2], 100, "a floor of 100%")
+  for _, bad in ipairs({
+    { "x", "gate: the rules are a table" },
+    { { floor = { [3] = 15 } }, "gate: unknown rule floor" },
+    { { floors = 15 }, "gate.floors: a table { [family] = percent }" },
+    { { floors = { [4] = 15 } }, "gate.floors: no family 4" },
+    { { floors = { [0] = 15 } }, "gate.floors: no family 0" },
+    { { floors = { [3] = 15.5 } }, "gate.floors[3]: a whole percent 0-100, not 15.5" },
+    { { floors = { [3] = 101 } }, "gate.floors[3]: a whole percent 0-100, not 101" },
+    { { floors = { [3] = -1 } }, "gate.floors[3]: a whole percent 0-100, not -1" },
+    { { floors = { [3] = "15" } }, "gate.floors[3]: a whole percent 0-100, not 15" },
+    { { crossOn = {} }, "gate.crossOn: a list of families" },
+    { { crossOn = 1 }, "gate.crossOn: a list of families" },
+    { { crossOn = { 1, x = 2 } }, "gate.crossOn: a list of families" },
+    { { crossOn = { 1, 4 } }, "gate.crossOn: no family 4" },
+    { { crossOn = { 1, 1 } }, "gate.crossOn: family 1 twice" },
+  }) do
+    local ok, err = pcall(Balance.gateRules, bad[1])
+    check(not ok, "refused: " .. bad[2])
+    eq(err, bad[2], "its message")
+  end
+  -- A class's options carry them under gate: a rule refused is an option
+  -- problem, so that the suite fails to load the class.
+  eq(table.concat(T.optionProblems({ gate = { floors = { [3] = 15 } } }), "; "), "", "gate is an option")
+  eq(table.concat(T.optionProblems({ gate = { crossOn = { 5 } } }), "; "), "gate.crossOn: no family 5", "a bad rule")
+end)
+
+-- A rules file in dir: the table rules as Lua source.
+local function rulesFile(dir, name, source)
+  local path = dir .. "/" .. name .. ".lua"
+  writeFile(path, "return " .. source .. "\n")
+  return path
+end
+
+local function gateNamed(name)
+  for _, g in ipairs(GATES) do
+    if g.name == name then return g end
+  end
+  error("no hand-made gate " .. name)
+end
+
+test("gate: tools/gate.lua report reads a class by its gate rules: a starter's own floor, the cross part on some starters", function()
+  local args = " report=1 n=20 learn=101 runs=2 spread=103"
+  -- G3: valueS1 at 15% misses the 20% floor alone ("close").
+  local dir = tempDir()
+  handGate(dir, gateNamed("close"))
+  local plain = tool("report legacy " .. dir .. args)
+  check(not plain:find("\nrules ", 1, true), "no rules line without rules: " .. plain)
+  local saved = readFile(dir .. "/report-LEGACY-T2-101-1-n20-spread103.txt")
+  eq(saved, plain, "the report's file")
+  local cases = {
+    { "{ floors = { [1] = 15 } }", "G3's floor for valueS1 is 15%, not 20%",
+      "G3 themes: valueS1 3/20 15.0% ok (floor 15%), valueS2 4/20 20.0% ok, valueS3 9/20 45.0% ok; "
+        .. "each at least 20% (valueS1 15%), G1 + 15 and the best - 30: pass\n", "gate: FAIL G6, reading decided\n" },
+    -- One point over its reading: short again.
+    { "{ floors = { [1] = 16 } }", "G3's floor for valueS1 is 16%, not 20%",
+      "G3 themes: valueS1 3/20 15.0% short (floor 16%), valueS2 4/20 20.0% ok, valueS3 9/20 45.0% ok; "
+        .. "each at least 20% (valueS1 16%), G1 + 15 and the best - 30: FAIL\n", "gate: FAIL G3 G6, reading decided\n" },
+    -- Another starter's floor leaves valueS1's at 20%.
+    { "{ floors = { [2] = 15 } }", "G3's floor for valueS2 is 15%, not 20%",
+      "G3 themes: valueS1 3/20 15.0% short, valueS2 4/20 20.0% ok (floor 15%), valueS3 9/20 45.0% ok; "
+        .. "each at least 20% (valueS2 15%), G1 + 15 and the best - 30: FAIL\n", "gate: FAIL G3 G6, reading decided\n" },
+  }
+  for k, case in ipairs(cases) do
+    local path = rulesFile(dir, "r" .. k, case[1])
+    local out = tool("report legacy " .. dir .. args .. " rules=" .. path)
+    for _, line in ipairs({ ("rules (%s): %s\n"):format(path, case[2]), case[3], case[4] }) do
+      check(out:find(line, 1, true), case[1] .. ": missing " .. line .. "\n" .. out)
+    end
+    eq(readFile(dir .. "/report-LEGACY-T2-101-1-n20-spread103-rules-r" .. k .. ".txt"), out, "its own file")
+  end
+  -- rules=none prints the rows as written, a line saying so added.
+  local none = tool("report legacy " .. dir .. args .. " rules=none")
+  eq(none:gsub("rules %(rules=none%): none\n", "", 1), plain, "rules=none: the rows as written")
+  check(none:find("\nrules (rules=none): none\n", 1, true), "its line")
+  eq(readFile(dir .. "/report-LEGACY-T2-101-1-n20-spread103-rulesnone.txt"), none, "its own file")
+  eq(readFile(dir .. "/report-LEGACY-T2-101-1-n20-spread103.txt"), saved, "the plain report's file kept")
+  -- A floor under 20% keeps G1 + 15: valueS1 at 20% with random at 10%
+  -- stays short ("edges").
+  local edges = tempDir()
+  handGate(edges, gateNamed("edges"))
+  local out = tool("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
+    .. rulesFile(edges, "zero", "{ floors = { [1] = 0 } }"))
+  check(out:find("G3 themes: valueS1 2/10 20.0% short (floor 0%),", 1, true), "G1 + 15 holds: " .. out)
+  check(toolStatus("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
+    .. rulesFile(edges, "bad", "{ floors = { [3] = 150 } }")) ~= 0, "a rule refused stops the report")
+  check(toolStatus("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rules="
+    .. edges .. "/nofile.lua") ~= 0, "no rules file")
+  check(toolStatus("report legacy " .. edges .. " report=1 n=10 learn=101 runs=2 spread=103 rule=none") ~= 0,
+    "a misspelt option stops it")
+  os.execute("rm -r '" .. dir .. "' '" .. edges .. "'")
+
+  -- G6's cross part by starter ("cross by starter"): gated on family 3's
+  -- wins, 9 of 10 at the 90% limit, it passes; on family 1's, or family
+  -- 2's (no win), or both 1 and 3, it fails.
+  dir = tempDir()
+  handGate(dir, gateNamed("cross by starter"))
+  local head = "G6 no prescribed build: 14 wins pooled (10 free wins were a forced run's own and count once); "
+    .. "distinct card sets 14 (100.0%, at least 95%); mean Jaccard "
+  for k, case in ipairs({
+    { "{ crossOn = { 3 } }", "G6's cross-family part is gated on the wins opened by family 3 (restoration) alone",
+      "2+ cards of another family 9 (64.3%); on the wins opened by family 3 (restoration), 9 of 10 (90.0%, at least 90%); "
+        .. "not gated: family 1 (elemental) 0 of 4 (0.0%): pass\n", "gate: FAIL G3, reading decided\n" },
+    { "{ crossOn = { 1 } }", "G6's cross-family part is gated on the wins opened by family 1 (elemental) alone",
+      "2+ cards of another family 9 (64.3%); on the wins opened by family 1 (elemental), 0 of 4 (0.0%, at least 90%); "
+        .. "not gated: family 3 (restoration) 9 of 10 (90.0%): FAIL\n", "gate: FAIL G3 G6, reading decided\n" },
+    { "{ crossOn = { 2 } }", "G6's cross-family part is gated on the wins opened by family 2 (enhancement) alone",
+      "2+ cards of another family 9 (64.3%); on the wins opened by family 2 (enhancement), 0 of 0 (-, at least 90%); "
+        .. "not gated: family 1 (elemental) 0 of 4 (0.0%), family 3 (restoration) 9 of 10 (90.0%): FAIL\n",
+      "gate: FAIL G3 G6, reading decided\n" },
+    { "{ crossOn = { 3, 1 } }",
+      "G6's cross-family part is gated on the wins opened by family 1 (elemental) and family 3 (restoration) alone",
+      "2+ cards of another family 9 (64.3%); on the wins opened by family 1 (elemental) and family 3 (restoration), "
+        .. "9 of 14 (64.3%, at least 90%): FAIL\n", "gate: FAIL G3 G6, reading decided\n" },
+  }) do
+    local path = rulesFile(dir, "c" .. k, case[1])
+    local out = tool("report legacy " .. dir .. args .. " rules=" .. path)
+    check(out:find(("rules (%s): %s\n"):format(path, case[2]), 1, true), case[1] .. ": its rules line\n" .. out)
+    local g6 = out:match("\n(G6 [^\n]*\n)")
+    check(g6 and g6:sub(1, #head) == head and g6:find("(at most 0.60); " .. case[3], 1, true),
+      case[1] .. ": its G6 line\n" .. tostring(g6))
+    check(out:find(case[4], 1, true), case[1] .. ": " .. case[4] .. out)
+  end
+  os.execute("rm -r '" .. dir .. "'")
+  -- Under the limit by one win in ten ("upper edges": family 3's wins
+  -- cross in 8 of 10), where the pooled part passes at 18 of 20.
+  dir = tempDir()
+  handGate(dir, gateNamed("upper edges"))
+  local out = tool("report legacy " .. dir .. args .. " rules=" .. rulesFile(dir, "c3", "{ crossOn = { 3 } }"))
+  check(out:find("2+ cards of another family 18 (90.0%); on the wins opened by family 3 (restoration), 8 of 10 "
+    .. "(80.0%, at least 90%); not gated: family 1 (elemental) 5 of 5 (100.0%), family 2 (enhancement) 5 of 5 (100.0%): "
+    .. "FAIL\n", 1, true), "8 of 10: " .. out)
+  check(out:find("gate: FAIL G6, reading decided\n", 1, true), "G6 alone: " .. out)
+  os.execute("rm -r '" .. dir .. "'")
+end, nil, 1)
+
+test("gate: tools/gate.lua rules names each class's own gate rules and no other's", function()
+  local L = T.ns.Content
+  local classes = { T.LEGACY }
+  for _, class in ipairs(L.classes) do
+    if L.sets[class] then classes[#classes + 1] = class end
+  end
+  local ruled = 0
+  for _, class in ipairs(classes) do
+    local options = class == T.LEGACY and T.LEGACY_OPTIONS or T.classOptions[class] or {}
+    local rules = Balance.gateRules(options.gate)
+    local names = options.families or {}
+    local parts = {}
+    for f = 1, 3 do
+      if rules.floors[f] then parts[#parts + 1] = ("G3's floor for valueS%d is %d%%, not 20%%"):format(f, rules.floors[f]) end
+    end
+    if rules.crossOn then
+      local on = {}
+      for f = 1, 3 do
+        if rules.crossOn[f] then on[#on + 1] = ("family %d (%s)"):format(f, names[f]) end
+      end
+      parts[#parts + 1] = "G6's cross-family part is gated on the wins opened by " .. table.concat(on, " and ") .. " alone"
+    end
+    if #parts > 0 then ruled = ruled + 1 end
+    eq(tool("rules " .. class:lower()), ("%s rules (the class's test options): %s\n"):format(class,
+      #parts > 0 and table.concat(parts, "; ") or "none"), class .. "'s rules")
+    eq(tool("rules " .. class:lower() .. " rules=none"), class .. " rules (rules=none): none\n", class .. ", rules=none")
+  end
+  check(ruled > 0 or #classes == 1, "a class with rules of its own")
+end)
+
+test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps it", function()
+  local dir = tempDir()
+  local seed = 1000 + 7919 * 2
+  local at = Balance.loadoutAt(Sim, T.LEGACY, { nodes = 1, ult = 0, keep = { 3 } }, 1)
+  local ranks = {}
+  for i, r in ipairs(at.keep) do ranks[i] = ("%d"):format(r) end
+  local text = ("nodes %.0f ult %.0f keep %s"):format(at.nodes, at.ult, table.concat(ranks, ","))
+  eq(text, "nodes 1 ult 1 keep 3,0,0,0", "the loadout keystone 1 takes")
+  local out = tool("play legacy random 2 1 " .. dir .. " nodes=1 keep=3")
+  check(out:find("loadout at keystone 1: " .. text .. "\n", 1, true), "it prints the loadout: " .. out)
+  eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s %s\n"):format(
+    Sim.contentHash(Sim.contentFor(T.LEGACY)), tostring(Sim.SIM_VERSION), text), "the stamp names it")
+  local r = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true })
+  eq(readFile(dir .. "/runs/LEGACY-random-2.log"), Balance.logLine(2, r) .. "\n", "the loadout's run")
+  local status, wave, hp = readFile(dir .. "/runs/LEGACY-random-2.runs"):match("^2 (%S+) (%d+) %d+ (%d+) ")
+  eq(("%s %s %s"):format(status, wave, hp), ("%s %d %d"):format(r.status, r.wave, r.hp), "its run line")
+  local plain = Balance.play(Sim, T.LEGACY, "random", 1, seed)
+  check(Sim.hash(plain.world) ~= Sim.hash(r.world), "the loadout changes the run")
+  -- The same loadout written otherwise is the same stamp; another, or
+  -- none, is refused.
+  eq(tool("play legacy random 2 1 " .. dir .. " keep=3,0 nodes=1 ult=0"), "loadout at keystone 1: " .. text .. "\n"
+    .. "done " .. dir .. "/runs/LEGACY-random-2\n", "not played again")
+  check(toolStatus("play legacy random 2 1 " .. dir) ~= 0, "nothing bought, in a loadout's outdir")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1 keep=2") ~= 0, "another loadout")
+  -- On an outdir of its own, so that no stamp refuses it first.
+  local fresh = tempDir()
+  for _, bad in ipairs({ "nodes=17", "nodes=0", "nodes=1,1", "keep=-1", "keep=x", "ult=x", "node=1" }) do
+    check(toolStatus("play legacy random 2 1 " .. fresh .. " " .. bad) ~= 0, bad .. " refused")
+  end
+  check(readFile(fresh .. "/stamp-LEGACY.txt") == nil, "nothing stamped")
+  os.execute("rm -r '" .. fresh .. "'")
+  -- The report reads the outdir by its loadout and names it.
+  local hand = tempDir()
+  handGate(hand, gateNamed("edges"))
+  local args = " report=1 n=10 learn=101 runs=2 spread=103"
+  out = tool("report legacy " .. hand .. args .. " nodes=1 keep=3")
+  check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout %s\n"):format(Sim.contentHash(Sim.contentFor(T.LEGACY)),
+    text:gsub("%p", "%%%0"))), "the report names the loadout: " .. out)
+  check(toolStatus("report legacy " .. hand .. args) ~= 0, "the report refuses another loadout")
+  os.execute("rm -r '" .. dir .. "' '" .. hand .. "'")
 end, nil, 1)

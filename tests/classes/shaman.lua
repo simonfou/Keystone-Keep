@@ -347,6 +347,10 @@ return {
     -- to 9, the suite's ceiling for a roster class (the balance gate
     -- holds it to 10% of 240 seeds).
     randomGate = 9,
+    -- The balance gate's floor for the Searing Totem opener (G3) is 15%:
+    -- it opens the build the other two openers also reach, with a weaker
+    -- first card, and wins about one run in five where they win two.
+    gate = { floors = { [3] = 15 } },
   },
   tests = {
     { "compiles and every card has its name and face", function()

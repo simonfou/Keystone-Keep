@@ -627,6 +627,55 @@ function Balance.rateAtLeast(a, an, b, bn, c)
   return 100 * a * bn >= 100 * b * an + c * an * bn
 end
 
+-- G3's floor for each forced starter, in percent, unless a class's gate
+-- rules set one of its own; G7's cap on each.
+Balance.G3_FLOOR = 20
+Balance.G7_CAP = 50
+
+-- A class's gate rules (the gate option of its test options), checked:
+--   floors   { [family] = percent }: G3's floor for that family's forced
+--            starter in place of G3_FLOOR, a whole percent 0-100
+--   crossOn  { family, ... }: G6's cross-family part is gated on the wins
+--            whose starter is of these families, and only reported on the
+--            others' (without it, gated on every win)
+-- Returns { floors = { [family] = percent }, crossOn = { [family] = true }
+-- or nil }; nil rules are none. Raises on a key or a value it does not
+-- take, so that a misspelt rule cannot leave a row read as written.
+function Balance.gateRules(rules)
+  local out = { floors = {} }
+  if rules == nil then return out end
+  if type(rules) ~= "table" then error("gate: the rules are a table", 0) end
+  local function family(f, where)
+    if f ~= 1 and f ~= 2 and f ~= 3 then error(("gate.%s: no family %s"):format(where, tostring(f)), 0) end
+    return f
+  end
+  for k, v in pairs(rules) do
+    if k == "floors" then
+      if type(v) ~= "table" then error("gate.floors: a table { [family] = percent }", 0) end
+      for f, pct in pairs(v) do
+        family(f, "floors")
+        if type(pct) ~= "number" or pct ~= math.floor(pct) or pct < 0 or pct > 100 then
+          error(("gate.floors[%d]: a whole percent 0-100, not %s"):format(f, tostring(pct)), 0)
+        end
+        out.floors[f] = pct
+      end
+    elseif k == "crossOn" then
+      if type(v) ~= "table" or #v == 0 then error("gate.crossOn: a list of families", 0) end
+      out.crossOn = {}
+      for i, f in pairs(v) do
+        if type(i) ~= "number" or i < 1 or i > #v or i ~= math.floor(i) then
+          error("gate.crossOn: a list of families", 0)
+        end
+        if out.crossOn[family(f, "crossOn")] then error(("gate.crossOn: family %d twice"):format(f), 0) end
+        out.crossOn[f] = true
+      end
+    else
+      error("gate: unknown rule " .. tostring(k), 0)
+    end
+  end
+  return out
+end
+
 ---------------------------------------------------------------------------
 -- Boss alone: how long each family takes to kill the boss on its own.
 

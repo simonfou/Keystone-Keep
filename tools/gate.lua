@@ -3,7 +3,7 @@
 -- tables from them and prints the gate rows (docs/classes.md, "Balance
 -- tools"). tools/gate.sh runs a whole gate, 4 processes at a time.
 -- Usage, from the repo root (seed i is 1000 + 7919 * i):
---   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k]
+--   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout]
 --     plays seeds i = first .. first + count - 1 with the picker (a
 --     tests/balance.lua picker, the class's family names included; value
 --     and valueS1-3 need table=), in
@@ -19,11 +19,17 @@
 --     .runs holds its count of lines and whose .meta names the same
 --     table digest is not played again, so a cut gate resumes where it
 --     stopped. <outdir>/stamp-<CLASS>.txt holds the class set's content
---     hash, the keystone and SIM_VERSION; a play or report on an outdir
---     stamped otherwise stops, so that runs of other content are never
---     mixed. keystone: the runs' keystone level (default 1), nothing
---     bought.
---   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k]
+--     hash, the keystone, SIM_VERSION and the loadout; a play or report
+--     on an outdir stamped otherwise stops, so that runs of other content
+--     or another loadout are never mixed. keystone: the runs' keystone
+--     level (default 1). loadout: nodes=<ids> (comma list of the tree
+--     nodes owned), ult=<id> (the node whose ultimate the runs take;
+--     default the first owned ultimate node) and keep=<ranks> (comma list
+--     of Keep ranks in content order), as tools/balance.lua takes them:
+--     the runs take the part of it the keystone level's point caps allow
+--     (Balance.loadoutAt), which play prints and the stamp holds. Without
+--     any of the three, nothing is bought.
+--   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout]
 --     play with the random picker.
 --   lua-5.1 tools/gate.lua learn <table-out> <first> <last> <log>...
 --     the value table (Balance.learnValues) of the logged runs with i in
@@ -31,7 +37,7 @@
 --     twice counts once (two different lines for one i stop it). Writes
 --     the table's text (Balance.tableText) and prints the run count, the
 --     mean outcome and the key count.
---   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [shard=i/n] [keystone=k]
+--   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [shard=i/n] [keystone=k] [loadout]
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
@@ -44,14 +50,21 @@
 --     family1-3, greedy and breadth on its first n/2 seeds; then value
 --     with each table and valueS1-3 with the first (n each). Tables:
 --     <outdir>/tables/<CLASS>-T<runs>-<first>.txt.
---   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k]
---     the gate rows G1-G6 with pass or fail, the spread, and the reported
+--   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k] [loadout] [rules=<file>|none]
+--     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
---     one, the first table's. Also written to
+--     one, the first table's. The rows read the class by its gate rules
+--     (the gate option of its test options, Balance.gateRules), which a
+--     line names when there are any; rules=<file> reads it by the table
+--     that Lua file returns instead, rules=none by none. Also written to
 --     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>-n<n>-spread<i or
---     none>.txt, a name of its own for each set of windows. Exit code 1
---     when a job is missing.
+--     none>.txt, a name of its own for each set of windows (and
+--     -rulesnone or -rules-<file name> after it with rules=). Exit code
+--     1 when a job is missing. Every command but learn and summary stops
+--     on an option it does not take.
+--   lua-5.1 tools/gate.lua rules <class> [rules=<file>|none]
+--     prints the gate rules the report reads the class by.
 --   lua-5.1 tools/gate.lua summary <runs file>...
 --     per file and over all: wins, the median end wave of the losses and
 --     their share on waves 8-14, the mean health percent after waves 3, 6
@@ -157,10 +170,40 @@ local function keystoneOf(opt)
   return k
 end
 
--- The outdir's stamp for class: the runs it holds are of this content.
-local function stamp(class, outdir, keystone)
-  local text = ("class %s content %.0f keystone %d sim %s\n"):format(class,
-    Sim.contentHash(Sim.contentFor(class)), keystone, tostring(Sim.SIM_VERSION))
+-- The runs' setting: { keystone, loadout, text }. loadout is nil when
+-- none of nodes=, ult= and keep= is given (nothing bought); else the part
+-- of that loadout the keystone level takes (Balance.loadoutAt, as
+-- tools/balance.lua plays it), and text names it: "nodes <bits> ult <id>
+-- keep <ranks>".
+local function settingOf(class, opt)
+  local keystone = keystoneOf(opt)
+  if not (opt.nodes or opt.ult or opt.keep) then return { keystone = keystone, text = "" } end
+  local nodes, seen = 0, {}
+  for id in (opt.nodes or ""):gmatch("[^,]+") do
+    local n = number(id, "a node")
+    if n < 1 or n > 16 then die("a node is 1-16, not " .. id) end
+    if seen[n] then die("node " .. id .. " twice") end
+    seen[n], nodes = true, nodes + 2 ^ (n - 1)
+  end
+  local keep = {}
+  for r in (opt.keep or ""):gmatch("[^,]+") do
+    keep[#keep + 1] = number(r, "a Keep rank")
+    if keep[#keep] < 0 then die("a Keep rank is at least 0") end
+  end
+  local at = Balance.loadoutAt(Sim, class, { nodes = nodes, ult = number(opt.ult or "0", "ult"), keep = keep },
+    keystone)
+  local ranks = {}
+  for i, r in ipairs(at.keep) do ranks[i] = ("%d"):format(r) end
+  return { keystone = keystone, loadout = at,
+    text = ("nodes %.0f ult %.0f keep %s"):format(at.nodes, at.ult, #ranks > 0 and table.concat(ranks, ",") or "-") }
+end
+
+-- The outdir's stamp for class: the runs it holds are of this content,
+-- keystone and loadout.
+local function stamp(class, outdir, setting)
+  local text = ("class %s content %.0f keystone %d sim %s%s\n"):format(class,
+    Sim.contentHash(Sim.contentFor(class)), setting.keystone, tostring(Sim.SIM_VERSION),
+    setting.loadout and (" " .. setting.text) or "")
   local path = outdir .. "/stamp-" .. class .. ".txt"
   local old = readFile(path)
   if old == nil then
@@ -168,9 +211,57 @@ local function stamp(class, outdir, keystone)
     mkdir(outdir .. "/tables")
     writeFile(path, text)
   elseif old ~= text then
-    die(("%s holds runs of other content or another keystone:\n  %s  this checkout: %s  use another outdir")
+    die(("%s holds runs of other content, another keystone or another loadout:\n  %s  this checkout: %s  use another outdir")
       :format(outdir, old, text))
   end
+end
+
+-- The gate rules the report reads class by (Balance.gateRules) and where
+-- they come from: the gate option of the class's test options, or with
+-- rules=<file> the table that Lua file returns, or none with rules=none.
+local function rulesOf(class, opt)
+  local raw, source
+  if opt.rules == "none" then
+    source = "rules=none"
+  elseif opt.rules then
+    local chunk, err = loadfile(opt.rules)
+    if not chunk then die("rules: " .. tostring(err)) end
+    raw, source = chunk(), opt.rules
+  else
+    local file = class == T.LEGACY and { options = T.LEGACY_OPTIONS } or T.classFile(class)
+    raw = file and file.options and file.options.gate
+    source = "the class's test options"
+  end
+  local ok, rules = pcall(Balance.gateRules, raw)
+  if not ok then die(source .. ": " .. tostring(rules)) end
+  return rules, source
+end
+
+-- A family's label in the report: "family <f>", with its name when the
+-- class's test options name it.
+local function familyLabel(f, names)
+  if f == 0 then return "no starter" end
+  if names and names[f] then return ("family %d (%s)"):format(f, names[f]) end
+  return "family " .. tostring(f)
+end
+
+-- What rules change, as one line's parts; empty for none.
+local function rulesParts(rules, names)
+  local parts = {}
+  for f = 1, 3 do
+    if rules.floors[f] then
+      parts[#parts + 1] = ("G3's floor for valueS%d is %d%%, not %d%%"):format(f, rules.floors[f], Balance.G3_FLOOR)
+    end
+  end
+  if rules.crossOn then
+    local on = {}
+    for f = 1, 3 do
+      if rules.crossOn[f] then on[#on + 1] = familyLabel(f, names) end
+    end
+    parts[#parts + 1] = ("G6's cross-family part is gated on the wins opened by %s alone"):format(
+      table.concat(on, " and "))
+  end
+  return parts
 end
 
 local function labelOf(picker, tablePath)
@@ -208,7 +299,7 @@ local function jobDone(base, count, tableDigest)
   return #lines(runs) == count and meta:match("table (%S+)") == tableDigest
 end
 
-local function playJob(class, outdir, job, keystone, names)
+local function playJob(class, outdir, job, setting, names)
   local values, tableDigest = tableOf(job.table)
   local base = chunkBase(outdir, class, labelOf(job.picker, job.table), job.first)
   if jobDone(base, job.count, tableDigest) then
@@ -218,7 +309,7 @@ local function playJob(class, outdir, job, keystone, names)
   local runs, logs = {}, {}
   local t0 = os.clock()
   for i = job.first, job.first + job.count - 1 do
-    local r = Balance.play(Sim, class, job.picker, keystone, 1000 + 7919 * i, nil,
+    local r = Balance.play(Sim, class, job.picker, setting.keystone, 1000 + 7919 * i, setting.loadout,
       { values = values, log = true, names = names })
     local trace = {}
     for k, wave in ipairs(TRACE_WAVES) do trace[k] = r.health[wave] and ("%d"):format(r.health[wave]) or "-" end
@@ -234,12 +325,13 @@ local function playJob(class, outdir, job, keystone, names)
 end
 
 local function playJobs(class, outdir, list, opt)
-  local keystone = keystoneOf(opt)
-  stamp(class, outdir, keystone)
+  local setting = settingOf(class, opt)
+  stamp(class, outdir, setting)
   local s, n = shardOf(opt)
   local names = familyNames(class)
+  if setting.loadout then io.write(("loadout at keystone %d: %s\n"):format(setting.keystone, setting.text)) end
   for k, job in ipairs(list) do
-    if (k - 1) % n == s - 1 then playJob(class, outdir, job, keystone, names) end
+    if (k - 1) % n == s - 1 then playJob(class, outdir, job, setting, names) end
   end
 end
 
@@ -341,7 +433,7 @@ local function gateStep(class, outdir, step, opt)
   if step == "runs" or step == "values" then
     playJobs(class, outdir, (gateJobs(class, outdir, w, step)), opt)
   elseif step == "learn" then
-    stamp(class, outdir, keystoneOf(opt))
+    stamp(class, outdir, settingOf(class, opt))
     local _, A, B = gateJobs(class, outdir, w, step)
     for _, t in ipairs({ { A, w.learn }, { B, w.spread } }) do
       if t[1] then
@@ -435,8 +527,10 @@ local function healthAfter(cell)
 end
 
 local function report(class, outdir, opt)
-  local keystone = keystoneOf(opt)
-  stamp(class, outdir, keystone)
+  local setting = settingOf(class, opt)
+  local keystone = setting.keystone
+  stamp(class, outdir, setting)
+  local rules, rulesSource = rulesOf(class, opt)
   local w = windowsOf(opt)
   local _, A, B = gateJobs(class, outdir, w, "values")
   local missing = {}
@@ -466,11 +560,19 @@ local function report(class, outdir, opt)
   local out = {}
   local function put(fmt, ...) out[#out + 1] = fmt:format(...) end
 
-  put("gate %s, keystone %d, content %.0f\n", class, keystone, Sim.contentHash(Sim.contentFor(class)))
+  put("gate %s, keystone %d, content %.0f%s\n", class, keystone, Sim.contentHash(Sim.contentFor(class)),
+    setting.loadout and (", loadout " .. setting.text) or "")
   put("windows: report i %d-%d (scripts i %d-%d); table %s from random i %d-%d; spread table %s\n",
     w.report, w.report + w.n - 1, w.report, w.report + w.scripts - 1, A:match("([^/]+)$"), w.learn,
     w.learn + w.runs - 1, B and (("%s from random i %d-%d"):format(B:match("([^/]+)$"), w.spread,
       w.spread + w.runs - 1)) or "not learned")
+  local names = familyNames(class)
+  local ruleParts = rulesParts(rules, names)
+  if #ruleParts > 0 then
+    put("rules (%s): %s\n", rulesSource, table.concat(ruleParts, "; "))
+  elseif opt.rules then
+    put("rules (%s): none\n", rulesSource)
+  end
 
   local g1w, n = wins(random), w.n
   local g1 = Balance.rateAtMost(g1w, n, 0, n, 10)
@@ -495,16 +597,22 @@ local function report(class, outdir, opt)
 
   local top = 0
   for f = 1, 3 do top = math.max(top, wins(forced[f])) end
+  -- A class's rules may set a forced starter's own floor (the others
+  -- keep G3_FLOOR); G1 + 15 and the best - 30 hold for every starter.
   local g3 = true
-  local parts = {}
+  local parts, ownFloors = {}, {}
   for f = 1, 3 do
     local fw = wins(forced[f])
-    local ok = Balance.rateAtLeast(fw, n, 0, n, 20) and Balance.rateAtLeast(fw, n, g1w, n, 15)
+    local floor = rules.floors[f] or Balance.G3_FLOOR
+    local ok = Balance.rateAtLeast(fw, n, 0, n, floor) and Balance.rateAtLeast(fw, n, g1w, n, 15)
       and Balance.rateAtLeast(fw, n, top, n, -30)
     g3 = g3 and ok
-    parts[#parts + 1] = ("valueS%d %s %s"):format(f, rate(forced[f]), ok and "ok" or "short")
+    parts[#parts + 1] = ("valueS%d %s %s%s"):format(f, rate(forced[f]), ok and "ok" or "short",
+      rules.floors[f] and (" (floor %d%%)"):format(floor) or "")
+    if rules.floors[f] then ownFloors[#ownFloors + 1] = ("valueS%d %d%%"):format(f, floor) end
   end
-  put("G3 themes: %s; each at least 20%%, G1 + 15 and the best - 30: %s\n", table.concat(parts, ", "), verdict(g3))
+  put("G3 themes: %s; each at least %d%%%s, G1 + 15 and the best - 30: %s\n", table.concat(parts, ", "),
+    Balance.G3_FLOOR, #ownFloors > 0 and (" (" .. table.concat(ownFloors, ", ") .. ")") or "", verdict(g3))
 
   local ends, inBand = losses(skip)
   local median = Balance.trueMedian(ends)
@@ -544,17 +652,56 @@ local function report(class, outdir, opt)
       if forcedLine[r.line] then same = same + 1 else addWin(r) end
     end
   end
+  -- The cross-family part, per starter family of the wins (0: no
+  -- starter); a class's rules may gate it on some families' wins alone,
+  -- which must then hold at least one.
   local sets, cross = {}, 0
+  local winsBy, crossBy = {}, {}
   for k, run in ipairs(pooled) do
     sets[k] = run.set
-    if Balance.crossesFamilies(run, 2) then cross = cross + 1 end
+    local f = run.family or 0
+    winsBy[f] = (winsBy[f] or 0) + 1
+    if Balance.crossesFamilies(run, 2) then
+      cross = cross + 1
+      crossBy[f] = (crossBy[f] or 0) + 1
+    end
   end
   local distinct = Balance.distinctSets(sets)
   local jac = Balance.meanJaccard(sets)
-  local g6 = #pooled >= 2 and 100 * distinct >= 95 * #pooled and jac <= 0.60 and 10 * cross >= 9 * #pooled
-  put("G6 no prescribed build: %d wins pooled (%d free wins were a forced run's own and count once); distinct card sets %d (%s, at least 95%%); mean Jaccard %s (at most 0.60); 2+ cards of another family %d (%s, at least 90%%): %s\n",
-    #pooled, same, distinct, pct(distinct, #pooled), jac and ("%.2f"):format(jac) or "-", cross, pct(cross, #pooled),
+  local crossOk, crossText
+  if rules.crossOn then
+    local gw, gc, on, off = 0, 0, {}, {}
+    for f = 0, 3 do
+      local text = ("%s %d of %d (%s)"):format(familyLabel(f, names), crossBy[f] or 0, winsBy[f] or 0,
+        pct(crossBy[f] or 0, winsBy[f] or 0))
+      if rules.crossOn[f] then
+        gw, gc, on[#on + 1] = gw + (winsBy[f] or 0), gc + (crossBy[f] or 0), familyLabel(f, names)
+      elseif winsBy[f] then
+        off[#off + 1] = text
+      end
+    end
+    crossOk = gw > 0 and 10 * gc >= 9 * gw
+    crossText = ("%d (%s); on the wins opened by %s, %d of %d (%s, at least 90%%)%s"):format(cross,
+      pct(cross, #pooled), table.concat(on, " and "), gc, gw, pct(gc, gw),
+      #off > 0 and ("; not gated: " .. table.concat(off, ", ")) or "")
+  else
+    crossOk = 10 * cross >= 9 * #pooled
+    crossText = ("%d (%s, at least 90%%)"):format(cross, pct(cross, #pooled))
+  end
+  local g6 = #pooled >= 2 and 100 * distinct >= 95 * #pooled and jac <= 0.60 and crossOk
+  put("G6 no prescribed build: %d wins pooled (%d free wins were a forced run's own and count once); distinct card sets %d (%s, at least 95%%); mean Jaccard %s (at most 0.60); 2+ cards of another family %s: %s\n",
+    #pooled, same, distinct, pct(distinct, #pooled), jac and ("%.2f"):format(jac) or "-", crossText,
     #pooled < 2 and "FAIL (fewer than 2 wins)" or verdict(g6))
+
+  -- G7: no forced starter carries the class.
+  local g7 = true
+  parts = {}
+  for f = 1, 3 do
+    local ok = Balance.rateAtMost(wins(forced[f]), n, 0, n, Balance.G7_CAP)
+    g7 = g7 and ok
+    parts[#parts + 1] = ("valueS%d %s %s"):format(f, rate(forced[f]), ok and "ok" or "over")
+  end
+  put("G7 forced starters: %s; each at most %d%%: %s\n", table.concat(parts, ", "), Balance.G7_CAP, verdict(g7))
 
   local spreadNote
   if spreadCell then
@@ -567,7 +714,7 @@ local function report(class, outdir, opt)
     put("spread: not learned\n")
   end
   local failed = {}
-  for k, ok in ipairs({ g1, band and gap, g3, g4, g5, g6 }) do
+  for k, ok in ipairs({ g1, band and gap, g3, g4, g5, g6, g7 }) do
     if not ok then failed[#failed + 1] = "G" .. k end
   end
   put("gate: %s%s\n", #failed == 0 and "pass" or ("FAIL " .. table.concat(failed, " ")),
@@ -668,8 +815,16 @@ local function report(class, outdir, opt)
 
   local text = table.concat(out)
   io.write(text)
-  writeFile(("%s/report-%s-T%d-%d-%d-n%d-spread%s.txt"):format(outdir, class, w.runs, w.learn, w.report, w.n,
-    w.spread and tostring(w.spread) or "none"), text)
+  -- A report read by other rules than the class's own gets a name of its
+  -- own too.
+  local rulesTag = ""
+  if opt.rules == "none" then
+    rulesTag = "-rulesnone"
+  elseif opt.rules then
+    rulesTag = "-rules-" .. opt.rules:match("([^/]+)$"):gsub("%.lua$", "")
+  end
+  writeFile(("%s/report-%s-T%d-%d-%d-n%d-spread%s%s.txt"):format(outdir, class, w.runs, w.learn, w.report, w.n,
+    w.spread and tostring(w.spread) or "none", rulesTag), text)
 end
 
 local function summary(files)
@@ -706,11 +861,28 @@ local function summary(files)
   if #files > 1 then line(all) end
 end
 
+-- The options each command takes; another stops it, so that a misspelt
+-- option is never read as its default.
+local LOADOUT = { "keystone", "nodes", "ult", "keep" }
+local WINDOWS = { "report", "learn", "runs", "n", "spread" }
+local function known(opt, ...)
+  local ok = {}
+  for _, list in ipairs({ ... }) do
+    for _, k in ipairs(list) do ok[k] = true end
+  end
+  for k in pairs(opt) do
+    if not ok[k] then die("no option " .. k .. "=") end
+  end
+end
+
 local command = arg[1]
 if command == "play" or command == "log" then
   local pos, opt = parseArgs(2)
   if command == "log" then table.insert(pos, 2, "random") end
-  if #pos ~= 5 then die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k]") end
+  if #pos ~= 5 then
+    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]")
+  end
+  known(opt, LOADOUT, { "table", "shard" })
   local class, picker = classOf(pos[1]), pos[2]
   local values = opt.table and tableOf(opt.table)
   if not pcall(Balance.makePicker, picker, familyNames(class), values or {}) then die("no picker " .. picker) end
@@ -725,17 +897,33 @@ elseif command == "learn" then
   learn(arg[2], number(arg[3], "first"), number(arg[4], "last"), files)
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
-  if #pos ~= 3 then die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k]") end
+  if #pos ~= 3 then
+    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [rules=<file>|none]")
+  end
+  -- rules= is the report's: taken, so that tools/gate.sh passes one set
+  -- of options to every step, and not read here.
+  known(opt, LOADOUT, WINDOWS, { "shard", "rules" })
   gateStep(classOf(pos[1]), pos[2], pos[3], opt)
 elseif command == "report" then
   local pos, opt = parseArgs(2)
-  if #pos ~= 2 then die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k]") end
+  if #pos ~= 2 then
+    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [rules=<file>|none]")
+  end
+  known(opt, LOADOUT, WINDOWS, { "rules" })
   report(classOf(pos[1]), pos[2], opt)
+elseif command == "rules" then
+  local pos, opt = parseArgs(2)
+  if #pos ~= 1 then die("usage: rules <class> [rules=<file>|none]") end
+  known(opt, { "rules" })
+  local class = classOf(pos[1])
+  local rules, source = rulesOf(class, opt)
+  local parts = rulesParts(rules, familyNames(class))
+  io.write(("%s rules (%s): %s\n"):format(class, source, #parts > 0 and table.concat(parts, "; ") or "none"))
 elseif command == "summary" then
   local files = {}
   for k = 2, #arg do files[#files + 1] = arg[k] end
   if #files == 0 then die("usage: summary <runs file>...") end
   summary(files)
 else
-  die("the command is play, log, learn, gate, report or summary")
+  die("the command is play, log, learn, gate, report, rules or summary")
 end

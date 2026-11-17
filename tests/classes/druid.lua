@@ -356,6 +356,12 @@ return {
     -- to 9, the suite's ceiling for a roster class (the balance gate
     -- holds it to 10% of 240 seeds).
     randomGate = 9,
+    -- The balance gate's cross-family part (G6) is gated on Moonkin
+    -- Form's wins alone, and read on the other forms' wins: a form is a
+    -- family by construction. Cat Form casts nothing, so its wins hold no
+    -- card of another family, and Tree of Life's wins come from its heals
+    -- and treants.
+    gate = { crossOn = { 1 } },
   },
   tests = {
     { "the kit: a leather tower of 1225 health, Wrath and Feral Charge, one form to start, six spell slots", function()
