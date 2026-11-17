@@ -468,3 +468,30 @@ inside the addon.
   drafts. The Maelstrom bolts strike only a caster mid-cast, an elite
   or a boss, and Strength of Earth Totem and Flametongue Totem are
   offered only to a tower with a melee attack.
+- The roster is harder. Its waves scale enemy health and damage by 1.6
+  on waves 1-14 and by 1.63 to 1.81 from wave 15, so a tower that holds
+  only its starter is pressed from the first wave, and their bolts and
+  heals hit harder: 5 for a hunter, 10 for a banshee, 36 for an oracle,
+  Old Murk-Eye, Lady Sarevess and Aku'mai, 58 for Ras Frostwhisper. A
+  tower that drafts cards by what they are worth wins about two runs in
+  five at keystone 1 with nothing bought; one that drafts at random
+  wins one in ten or fewer, and one that always Skips never wins.
+- Each roster class's tower health sets its difficulty, and some powers
+  moved with it:
+  - the Warrior has 2205 health; Whirlwind deals 140%, Revenge 192% and
+    Thunder Clap 80%, so that each starter's runs win within reach of
+    the others';
+  - the Paladin keeps 1900; Seal of Fury adds a shield point on 7.5% of
+    swings, each Sacred Duty on 20% more, and its judgement deals 150%;
+  - the Rogue has 2444;
+  - the Shaman has 1556; Lightning Bolt deals 90%, Earth Shock 108%,
+    Fire Nova 72% and Call of the Elements' burst 135%, with Chain
+    Lightning at 135%, the Windfury swing at 144% and the Searing Totem
+    bolt at 137%;
+  - the Druid has 1225; Feral gives 35% more health and Tree of Life
+    105% more.
+- `tools/gate.sh <class> <outdir>` runs a class's balance gate at
+  keystone 1: random, always-Skip, scripted and card-value drafts on
+  windows of seeds, read as seven rows that pass or fail, among them no
+  starter winning more than half its runs. A class may state its own
+  rule for a row, and the report names it.
