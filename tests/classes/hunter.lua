@@ -34,7 +34,7 @@ local P_WOLF, P_BOAR, P_GORILLA, P_SERPENT, P_HOUND, P_HAWK, P_WRATH_HAWK = 3701
 local K_EXPLOSIVE, K_IMMOLATION, K_VOLLEY, K_WRATH_HAWK = 3803, 3804, 3806, 3826
 -- Class-local tags and mark.
 local RANGED, SHOT, TRAP, FIRETRAP, FROSTTRAP, BEAST = 4096, 8192, 16384, 32768, 65536, 131072
-local BARR, SCATTER_T, WRATH_T, RF_T, WILD_T = 262144, 524288, 1048576, 2097152, 4194304
+local BARR, SCATTER_T, WRATH_T, RF_T, WILD_T, BITE_T = 262144, 524288, 1048576, 2097152, 4194304, 8388608
 local HUNT = 1
 -- Cards.
 local C_AUTO, C_CALL_PET, C_HAWK, C_KILL_COMMAND, C_BOAR, C_GORILLA = 75, 883, 1293241, 409379, 27685, 1264455
@@ -45,8 +45,10 @@ local C_INTIMIDATION, C_SERPENT, C_HOUND, C_FRENZY = 19577, 25012, 444681, 19621
 local C_CONCUSSIVE, C_VOLLEY, C_SNIPER = 5116, 1510, 1310687
 local C_EXPLOSIVE, C_IMMOLATION, C_FREEZING, C_MONGOOSE, C_ENTRAPMENT = 13813, 13795, 1499, 1495, 19184
 local C_RAPTOR, C_STRIDER, C_LACERATING, C_DISCIPLINE = 2973, 1317257, 1310533, 1310496
--- Roster spec indices, in the shared roster's order.
-local SWARMER, BRUISER, ARCHER, CASTER, BOSS = 1, 3, 4, 5, 10
+-- Roster enemies (Content/Roster.lua), by index: the forager, the
+-- skeleton (Armor 25), the Stitched Horror (Armor 60), the banshee (a
+-- bolt from 50) and Ramstein (an end boss).
+local SWARMER, SKELETON, HORROR, CASTER, BOSS = 1, 6, 8, 9, 16
 
 -- The entry of id in list kind of the Hunter's content.
 local function row(kind, id)
@@ -231,9 +233,9 @@ local tests = {
       local w = run()
       own(w, C_MARK)
       if case.card then own(w, case.card) end
-      local s = park(w, ARCHER, 0, case.at)
+      local s = park(w, SWARMER, 0, case.at)
       local n = #hitsBy(w, 400, s, case.id)
-      local what = ("%s on an archer at %d: %d hits"):format(case.card and "gorilla" or "wolf", case.at, n)
+      local what = ("%s on a forager at %d: %d hits"):format(case.card and "gorilla" or "wolf", case.at, n)
       check((n > 0) == case.hits, what)
     end
   end },
@@ -254,27 +256,32 @@ local tests = {
     eq(after[1][2], math.floor(before[1][2] * 12 / 10), "Auto Shot deals 20% more")
   end },
 
-  { "Multi-Shot fires in Aimed Shot's place when three enemies stand in reach", function()
+  { "Multi-Shot, the kit's, hits the 3 nearest within 70 every 6 s; Aimed Shot keeps a cooldown of its own", function()
     local w = run()
+    own(w, C_MARK)
+    local near = { park(w, SWARMER, 0, 12), park(w, SWARMER, 10, 12), park(w, SWARMER, -10, 12) }
+    local far = { park(w, SWARMER, 0, 40), park(w, SWARMER, 0, 65) }
+    local ids = {}
+    for _, s in ipairs(near) do ids[w.ent.id[s]] = "near" end
+    for _, s in ipairs(far) do ids[w.ent.id[s]] = "far" end
+    local multi, hit, cur = {}, { near = 0, far = 0 }, nil
+    playTo(w, 400, function(kind, a, b, x, y, v, t)
+      if kind == "shot" or kind == "interrupt" then cur = v elseif kind == "area" then cur = b end
+      if kind == "area" and b == MULTI then multi[#multi + 1] = t end
+      if kind == "hit" and cur == MULTI and ids[b] then hit[ids[b]] = hit[ids[b]] + 1 end
+    end)
+    check(#multi >= 3, "Multi-Shots: " .. #multi)
+    for k = 2, #multi do eq(multi[k] - multi[k - 1], 120, "Multi-Shot " .. k .. " six seconds after the one before") end
+    eq(hit.near, 3 * #multi, "each Multi-Shot hits the 3 nearest")
+    eq(hit.far, 0, "and none farther")
+    -- With Aimed Shot owned, both fire on cooldowns of their own.
     own(w, C_AIMED)
-    own(w, C_MULTI)
-    park(w, SWARMER, 0, 40)
-    local multi, aimed = 0, 0
-    playTo(w, 400, function(kind, a, b, x, y, v)
-      if kind == "area" and b == MULTI then multi = multi + 1 end
-      if kind == "shot" and v == AIMED then aimed = aimed + 1 end
+    local m, a = 0, 0
+    playTo(w, 1000, function(kind, _, b, x, y, v)
+      if kind == "area" and b == MULTI then m = m + 1 end
+      if kind == "shot" and v == AIMED then a = a + 1 end
     end)
-    eq(multi, 0, "one enemy: no Multi-Shot")
-    check(aimed >= 3, "one enemy: Aimed Shot fires, " .. aimed)
-    park(w, SWARMER, 20, 40)
-    park(w, SWARMER, -20, 40)
-    multi, aimed = 0, 0
-    playTo(w, 800, function(kind, a, b, x, y, v)
-      if kind == "area" and b == MULTI then multi = multi + 1 end
-      if kind == "shot" and v == AIMED then aimed = aimed + 1 end
-    end)
-    check(multi >= 3, "three enemies: Multi-Shot fires, " .. multi)
-    eq(aimed, 0, "three enemies: no Aimed Shot")
+    check(m >= 4 and a >= 4, ("Multi-Shot %d and Aimed Shot %d in 30 s"):format(m, a))
   end },
 
   { "Hunter's Mark marks the toughest enemy alone, and the shots aim at it", function()
@@ -340,30 +347,30 @@ local tests = {
     end
   end },
 
-  { "Explosive Trap is thrown under an enemy that stopped at range, never a boss at the wall; one waits", function()
+  { "Explosive Trap is thrown under the nearest enemy that stands, a boss at the wall first; one waits", function()
     for _, id in ipairs({ EXPLOSIVE, IMMOLATION, FREEZING }) do
       eq(row("abilities", id).wardCap, nil, "trap " .. id .. ": one waits at a time")
     end
     local w = run()
     own(w, C_EXPLOSIVE)
-    park(w, BOSS, 0, 14)
-    local archer = park(w, ARCHER, 0, 45)
-    local drops, bursts, onArcher = 0, 0, 0
-    local id = w.ent.id[archer]
+    local boss = park(w, BOSS, 0, 14)
+    park(w, SWARMER, 0, 45)
+    local drops, bursts, onBoss = 0, 0, 0
+    local id = w.ent.id[boss]
     local cur
     playTo(w, 400, function(kind, a, b, x, y, v, t)
       if kind == "spawn" and b == K_EXPLOSIVE then
         drops = drops + 1
-        local dx, dy = x / SUB, y / SUB - 45
-        check(dx * dx + dy * dy <= 16, "the trap lies under the archer, not the boss")
+        local dx, dy = x / SUB, y / SUB - 14
+        check(dx * dx + dy * dy <= 16, "the trap lies under the boss at the wall, not the forager farther out")
       end
       if kind == "shot" or kind == "area" then cur = kind == "area" and b or v end
       if kind == "area" and b == EXPLO_BURST then bursts = bursts + 1 end
-      if kind == "hit" and cur == EXPLO_BURST and b == id then onArcher = onArcher + 1 end
+      if kind == "hit" and cur == EXPLO_BURST and b == id then onBoss = onBoss + 1 end
     end)
     check(drops >= 2, "traps thrown: " .. drops)
     eq(bursts, drops, "each trap bursts")
-    eq(onArcher, drops, "each burst hits the archer")
+    eq(onBoss, drops, "each burst hits the boss")
   end },
 
   { "a trap is thrown where a walking enemy will be in 1 s", function()
@@ -385,9 +392,13 @@ local tests = {
   { "Mongoose Bite answers dodges, one bite per charge", function()
     local w = run()
     own(w, C_MONGOOSE)
-    park(w, SWARMER, 0, 10)
+    -- Foragers that walk to the wall and strike it there.
+    for k = 1, 8 do
+      local s = World.spawnEnemy(w, SWARMER, k)
+      w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
+    end
     local dodges, bites = 0, 0
-    playTo(w, 2000, function(kind, a, b, x, y, v)
+    playTo(w, 3000, function(kind, a, b, x, y, v)
       if kind == "avoid" and b == 2 then dodges = dodges + 1 end
       if kind == "shot" and v == MONGOOSE then bites = bites + 1 end
     end)
@@ -463,8 +474,8 @@ local tests = {
     own(w, C_EXPLOSIVE)
     own(w, C_IMMOLATION)
     own(w, C_FREEZING)
-    park(w, ARCHER, 0, 45)
-    park(w, ARCHER, 30, 40)
+    park(w, SWARMER, 0, 45)
+    park(w, SWARMER, 30, 40)
     playTo(w, 60)
     Sim.queueInput(w, "ult")
     local fired = {}
@@ -492,8 +503,9 @@ local tests = {
 
   { "the kit, the pet slot and the beasts hold the numbers the class is sized on", function()
     local tower = ns.Content.sets.HUNTER.tower
-    eq(tower.hp, 1000, "the mail tower's health")
-    eq(tower.armor, 40, "and Armor")
+    eq(tower.armor, 40, "the mail tower's Armor")
+    eq(table.concat(tower.abilities, " "), AUTO_SHOT .. " " .. SCATTER .. " " .. MULTI,
+      "the kit: Auto Shot first, Scatter Shot, Multi-Shot")
     eq(tower.spellSlots, 5, "five spell slots")
     eq(tower.placeable, 3003, "Frost Trap is the placeable")
     eq(tower.totems[1], W_WOLF, "the wolf holds the pet slot from the start")
@@ -543,8 +555,9 @@ local tests = {
       if b[1] == P_WOLF then
         eq(p.sel, nil, "the wolf takes the enemy nearest to it")
       else
-        eq(p.sel[1].filter, D.F_NOMARK, "a drafted beast hunts the ranged enemies first")
-        eq(p.sel[1].param, D.MARK_MELEE, "a drafted beast hunts the ranged enemies first")
+        eq(p.sel[1].filter, D.F_MARK, "a drafted beast hunts the casters first")
+        eq(p.sel[1].param, D.MARK_CASTER, "a drafted beast hunts the casters first")
+        eq(p.sel[2].filter .. " " .. p.sel[2].score, D.F_ANY .. " " .. D.S_NEAREST, "then the enemy nearest to it")
       end
     end
     eq(row("abilities", WOLF_BITE).tauntTicks, nil, "the wolf holds nobody")
@@ -572,7 +585,8 @@ local tests = {
     eq(row("pets", P_WRATH_HAWK).speed, row("pets", P_HAWK).speed, "Bestial Wrath's hawks as fast")
     eq(row("pets", P_WRATH_HAWK).life, row("buffs", WRATH_BUFF).duration, "and they stay while Bestial Wrath lasts")
     eq(row("abilities", HAWK_DIVE).sel[1], row("abilities", AIMED).sel[1], "the dive takes the mark first")
-    eq(row("abilities", HAWK_DIVE).sel[2].nomark, D.MARK_MELEE, "then an enemy stopped at range")
+    eq(#row("abilities", HAWK_DIVE).sel, 2, "the dive: the mark, then the nearest")
+    eq(row("abilities", HAWK_DIVE).sel[2].score, D.S_NEAREST, "then the nearest")
     eq(row("abilities", HAWK_TALON).power, 3500, "talons 35%")
     eq(row("cards", 1293241).triggers[1].b, 1, "each summon dives once")
     eq(row("abilities", HAWK_TALON).cd, 15, "every 15 ticks")
@@ -618,8 +632,12 @@ local tests = {
     eq(row("abilities", SNIPER).prio, 7, "Sniper Shot after Aimed Shot")
     eq(row("abilities", SNIPER).sel[1].score, D.S_FARTHEST, "at the farthest")
     local multi = row("abilities", MULTI)
-    eq(multi.minTargets, 3, "Multi-Shot with 3 enemies in reach")
-    eq(multi.orElse, AIMED, "else Aimed Shot")
+    eq(multi.cap, 3, "Multi-Shot hits 3")
+    eq(multi.radius, 70, "within 70")
+    eq(multi.minTargets, nil, "whatever stands in reach")
+    eq(multi.orElse, nil, "on a cooldown of its own")
+    eq(row("cards", C_MULTI).kit, 1, "the kit's card")
+    eq(row("cards", C_MULTI).family, nil, "of no family")
     eq(row("abilities", ARCANE).pierceBp, 10000, "Arcane Shot ignores all Armor")
     eq(row("abilities", ARCANE).sel[1].param, HUNT, "at the mark first")
     local mark = row("statuses", MARK)
@@ -655,8 +673,12 @@ local tests = {
       eq(a.range, 70, "trap " .. id .. " within 70")
     end
     local explosive = row("abilities", EXPLOSIVE)
-    eq(#explosive.sel, 2, "Explosive Trap: a walker, else one that stopped at range")
-    eq(explosive.sel[2].nomark, D.MARK_MELEE, "never an enemy at the wall")
+    eq(#explosive.sel, 2, "Explosive Trap: an enemy that stands, else a walker")
+    eq(explosive.sel[1].filter .. " " .. explosive.sel[1].param, D.F_NOMARK .. " " .. D.MARK_WALKING,
+      "under the nearest enemy that stands first")
+    eq(explosive.sel[2].filter .. " " .. explosive.sel[2].param, D.F_MARK .. " " .. D.MARK_WALKING,
+      "else ahead of the nearest walker")
+    eq(row("abilities", FREEZING).sel[3].score, D.S_HPMAX, "Freezing Trap's last stage: the toughest")
     eq(row("abilities", IMMOLATION).sel[1].score, D.S_HPMAX, "Immolation Trap at the toughest")
     -- The burn's first tick is the trap's hit, for Entrapment to hear.
     eq(row("abilities", IMMO_HIT).power, row("statuses", IMMO_DOT).power, "Immolation's hit is a burn tick")
@@ -674,7 +696,7 @@ local tests = {
     eq(row("abilities", FREEZE).freeze, 1, "Freezing Trap freezes")
     eq(row("abilities", FREEZE).breakable, 1, "and damage breaks the ice")
     for _, id in ipairs({ RAPTOR, MONGOOSE, LACERATE, STRIDER }) do
-      eq(row("abilities", id).tags, MELEE, id .. " is a melee hit")
+      eq(math.floor(row("abilities", id).tags / MELEE) % 2, 1, id .. " is a melee hit")
       eq(row("abilities", id).range, 20, id .. " at the wall")
     end
     eq(row("abilities", STRIDER).sel[1].score, D.S_HPMAX, "Strider Kick at the toughest")
@@ -682,6 +704,12 @@ local tests = {
     eq(row("counters", MONGOOSE_C).decay, 200, "Mongoose charges kept 10 s")
     eq(row("cards", C_MONGOOSE).triggers[1].on, D.ON_DODGE, "a dodge gives a charge")
     eq(row("cards", C_ENTRAPMENT).triggers[1].tag, TRAP, "Entrapment hears every trap")
+    eq(row("cards", C_ENTRAPMENT).needs, FIRETRAP, "offered with a fire trap: a Freezing Trap deals no hit")
+    eq(row("cards", C_LACERATING).needs, BITE_T, "Lacerating Strikes offered with Raptor Strike or Mongoose Bite")
+    for _, a in ipairs(ns.Content.sets.HUNTER.abilities) do
+      local hasBite = math.floor((a.tags or 0) / BITE_T) % 2 == 1
+      eq(hasBite, a.id == RAPTOR or a.id == MONGOOSE, a.id .. ": the strikes Lacerating Strikes hears")
+    end
     eq(row("cards", 19239).mods[1].tag, FIRETRAP, "Clever Traps: the fire traps' damage")
     eq(row("cards", 19239).mods[2].tag, FROSTTRAP, "and the frost traps' durations")
     eq(row("cards", C_DISCIPLINE).mods[1].tag, TRAP, "Survivalist's Discipline: every trap")
@@ -750,19 +778,19 @@ local tests = {
     check(valid(w, C_STAMINA) and valid(w, C_KILL_COMMAND), "the training and Kill Command come back")
   end },
 
-  { "a drafted beast hunts an archer before a nearer swarmer; the wolf takes the nearer", function()
-    for _, case in ipairs({ { id = WOLF_BITE, archer = false }, { card = C_GORILLA, id = GORILLA_SMASH, archer = true } }) do
+  { "a drafted beast hunts a caster before a nearer forager; the wolf takes the nearer", function()
+    for _, case in ipairs({ { id = WOLF_BITE, caster = false }, { card = C_GORILLA, id = GORILLA_SMASH, caster = true } }) do
       local w = run()
       own(w, case.card or C_MARK)
-      local swarmer = park(w, SWARMER, 0, 24)
-      local archer = park(w, ARCHER, 20, 20)
+      local forager = park(w, SWARMER, 0, 24)
+      local caster = park(w, CASTER, 20, 20)
       local first
       playTo(w, 400, function(kind, a, b, x, y, v)
         if kind == "shot" and v == case.id and not first then first = b end
       end)
       check(first, "ability " .. case.id .. " struck")
-      eq(first == w.ent.id[archer], case.archer, "ability " .. case.id .. " first on the archer")
-      check(first == w.ent.id[archer] or first == w.ent.id[swarmer], "on one of the two")
+      eq(first == w.ent.id[caster], case.caster, "ability " .. case.id .. " first on the caster")
+      check(first == w.ent.id[caster] or first == w.ent.id[forager], "on one of the two")
     end
   end },
 
@@ -810,7 +838,7 @@ local tests = {
     check(burnt[w.ent.id[boss]], "the boss burns")
   end },
 
-  { "Freezing Trap freezes a caster that stopped at range; Auto Shot spares it while frozen", function()
+  { "Freezing Trap freezes a caster mid-cast; Auto Shot spares it while frozen", function()
     local w = run()
     own(w, C_MARK)
     local caster = park(w, CASTER, 0, 45)
@@ -862,7 +890,7 @@ local tests = {
     own(w, C_EXPLOSIVE)
     own(w, C_ENTRAPMENT)
     own(w, C_DISCIPLINE)
-    local archer = park(w, ARCHER, 0, 45)
+    local forager = park(w, SWARMER, 0, 45)
     local roots, throws = 0, {}
     playTo(w, 500, function(kind, a, b, x, y, v, t)
       if kind == "control" and b == 2 then roots = roots + 1 end
@@ -871,15 +899,15 @@ local tests = {
     check(#throws >= 3, "throws: " .. #throws)
     for k = 2, #throws do eq(throws[k] - throws[k - 1], 96, "one throw every 96 ticks") end
     check(roots >= 1, "the trap's victim is rooted")
-    check(w.ent.alive[archer], "the archer stands")
+    check(w.ent.alive[forager], "the forager stands")
   end },
 
   { "Entrapment roots the enemy that sets off an Immolation Trap, for 5 s", function()
     local w = run()
     own(w, C_IMMOLATION)
     own(w, C_ENTRAPMENT)
-    local archer = park(w, ARCHER, 0, 45)
-    local id = w.ent.id[archer]
+    local forager = park(w, SWARMER, 0, 45)
+    local id = w.ent.id[forager]
     local roots, burns, rootLen = 0, 0, nil
     local cur
     playTo(w, 700, function(kind, a, b, x, y, v, t)
@@ -890,7 +918,7 @@ local tests = {
       end
       if kind == "status" and a == id and b == IMMO_DOT then burns = burns + 1 end
     end)
-    check(burns >= 2, "the archer burns: " .. burns)
+    check(burns >= 2, "the forager burns: " .. burns)
     eq(roots, burns, "a root with each trap")
     eq(rootLen, row("abilities", ENTRAP_ROOT).rootTicks, "for 5 s")
   end },
@@ -899,13 +927,13 @@ local tests = {
     local w = run({ 11, 12 }, 11)
     own(w, C_STRIDER)
     park(w, SWARMER, 6, 13)
-    local bruiser = park(w, BRUISER, 0, 14, 2000000)
+    local horror = park(w, HORROR, 0, 14, 2000000)
     local knocks = {}
     playTo(w, 250, function(kind, a, b, x, y, v)
       if kind == "knock" then knocks[#knocks + 1] = { a, v } end
     end)
     check(#knocks >= 1, "a kick")
-    eq(knocks[1][1], w.ent.id[bruiser], "the toughest")
+    eq(knocks[1][1], w.ent.id[horror], "the toughest")
   end },
 
   { "Lacerating Strikes: a Raptor Strike hit bleeds 40% of itself again over 21 s", function()
@@ -954,9 +982,9 @@ local tests = {
     eq(pulses, 6, "six pulses")
   end },
 
-  { "Arcane Shot ignores Armor: it hits a bruiser as hard as a swarmer", function()
+  { "Arcane Shot ignores Armor: it hits a Stitched Horror as hard as a forager", function()
     local dealt = {}
-    for _, e in ipairs({ SWARMER, BRUISER }) do
+    for _, e in ipairs({ SWARMER, HORROR }) do
       local w = run()
       own(w, C_ARCANE)
       local s = park(w, e, 0, 50)
@@ -984,12 +1012,12 @@ local tests = {
   { "Growl taunts the enemies near the beast onto it", function()
     local w = run()
     own(w, C_GROWL)
-    local s = park(w, BRUISER, 0, 24)
+    local s = park(w, HORROR, 0, 24)
     local taunts = 0
     playTo(w, 300, function(kind, a, b)
       if kind == "taunt" and a == w.ent.id[s] then taunts = taunts + 1 end
     end)
-    check(taunts >= 1, "the bruiser is taunted")
+    check(taunts >= 1, "the Horror is taunted")
   end },
 
   { "every card and node face reads its numbers from the data", function()
@@ -1035,19 +1063,14 @@ local tests = {
     local faces = {
       CARD_75 = pct(auto.power) .. "% shot every " .. sec1(auto.cd) .. " s, range " .. n(auto.range),
       CARD_883 = "1 wolf guards the tower, " .. pct(ab(WOLF_BITE).power) .. "% bites",
-      CARD_1293241 = "1 hawk: " .. pct(ab(HAWK_DIVE).power) .. "% dive, fights " .. sec(pet(P_HAWK).life)
-        .. " s, every " .. sec(ab(SUMMON_HAWK).cd) .. " s",
+      CARD_1293241 = "1 hawk every " .. sec(ab(SUMMON_HAWK).cd) .. " s: " .. pct(ab(HAWK_DIVE).power) .. "% dive, fights",
       CARD_409379 = "+" .. pct(kc.mods[1].value) .. "% on " .. n(kc.charges) .. " beast hits, every "
         .. sec(ab(KILL_COMMAND).cd) .. " s",
-      CARD_19577 = sec(ab(INTIMIDATION).stunTicks) .. " s beast stun on a caster, every "
-        .. sec(ab(INTIMIDATION).cd) .. " s",
-      CARD_27685 = "1 boar, holds foes, charges: " .. sec(ab(BOAR_CHARGE).stunTicks) .. " s stun",
-      CARD_1264455 = "1 gorilla, holds foes, " .. pct(ab(GORILLA_STOMP).power) .. "% " .. school(ab(GORILLA_STOMP))
-        .. " stomp",
-      CARD_25012 = "1 serpent, " .. pct(ab(SERPENT_BREATH).power) .. "% " .. school(ab(SERPENT_BREATH))
-        .. " breath, range "
-        .. n(ab(SERPENT_BREATH).range),
-      CARD_444681 = "1 hound, holds foes, Lava Breath on " .. n(ab(LAVA_BREATH).jumps),
+      CARD_19577 = sec(ab(INTIMIDATION).stunTicks) .. " s stun on a caster, every " .. sec(ab(INTIMIDATION).cd) .. " s",
+      CARD_27685 = "1 boar: holds foes, " .. sec(ab(BOAR_CHARGE).stunTicks) .. " s stun charge",
+      CARD_1264455 = "1 gorilla: holds foes, " .. pct(ab(GORILLA_STOMP).power) .. "% stomp",
+      CARD_25012 = "1 serpent: " .. pct(ab(SERPENT_BREATH).power) .. "% breath, range " .. n(ab(SERPENT_BREATH).range),
+      CARD_444681 = "1 hound: holds, Lava Breath on " .. n(ab(LAVA_BREATH).jumps),
       CARD_19616 = "+" .. pct(mod(19616)) .. "% pet damage",
       CARD_19598 = "+" .. pct(mod(19598)) .. "% pet crit chance",
       CARD_1223755 = "+" .. pct(mod(1223755)) .. "% damage",
@@ -1058,24 +1081,24 @@ local tests = {
       CARD_16827 = pct(ab(PET_CLAW).power) .. "% beast claw every " .. sec1(ab(PET_CLAW).cd) .. " s",
       CARD_23099 = "+" .. pct(mod(C_DASH)) .. "% beast speed",
       CARD_19621 = pct(card(19621).triggers[1].chance) .. "% of beast crits: +" .. pct(bf(FRENZY_BUFF).mods[1].value)
-        .. "% haste for " .. sec(bf(FRENZY_BUFF).duration) .. " s",
-      CARD_19434 = pct(ab(AIMED).power) .. "% at the marked or toughest, every " .. sec(ab(AIMED).cd) .. " s",
+        .. "% haste, " .. sec(bf(FRENZY_BUFF).duration) .. " s",
+      CARD_19434 = pct(ab(AIMED).power) .. "% to the marked or toughest foe",
       CARD_2643 = pct(ab(MULTI).power) .. "% on " .. n(ab(MULTI).cap) .. " foes, every " .. sec(ab(MULTI).cd) .. " s",
-      CARD_3044 = pct(ab(ARCANE).power) .. "% " .. school(ab(ARCANE)) .. ", ignores Armor, every "
-        .. sec(ab(ARCANE).cd) .. " s",
+      CARD_3044 = pct(ab(ARCANE).power) .. "% " .. school(ab(ARCANE)) .. " through Armor, every " .. sec(ab(ARCANE).cd)
+        .. " s",
       CARD_1978 = total(st(SERPENT_DOT)) .. "% " .. school(st(SERPENT_DOT)) .. " over "
         .. sec(st(SERPENT_DOT).duration) .. " s, every "
         .. sec(ab(SERPENT_STING).cd) .. " s",
-      CARD_1130 = "+" .. pct(st(MARK).takenBp) .. "% damage taken by the toughest foe",
-      CARD_5116 = sec(ab(3058).slowTicks) .. " s " .. pct(ab(3058).slowBp) .. "% slow on the toughest, every "
-        .. sec(ab(3058).cd) .. " s",
+      CARD_1130 = "+" .. pct(st(MARK).takenBp) .. "% damage taken by toughest foe",
+      CARD_5116 = pct(ab(3058).slowBp) .. "% slow for " .. sec(ab(3058).slowTicks) .. " s, every " .. sec(ab(3058).cd)
+        .. " s",
       CARD_1510 = n(pulses) .. " pulses of " .. pct(ab(VOLLEY_PULSE).power) .. "% " .. school(ab(VOLLEY_PULSE))
         .. ", every "
         .. sec(ab(VOLLEY).cd) .. " s",
       CARD_13165 = "+" .. pct(ward(3607).mods[1].value) .. "% ranged damage",
       CARD_19485 = "+" .. pct(mod(19485)) .. "% ranged crit damage",
       CARD_415405 = "+" .. pct(bf(RK_BUFF).mods[1].value) .. "% on the next shot after a kill",
-      CARD_19461 = "+" .. pct(barrage[1].value) .. "% Aimed, Multi and Volley, +1 target",
+      CARD_19461 = "+" .. pct(barrage[1].value) .. "% Aimed, Multi, Volley; +" .. n(barrage[2].value) .. " target",
       CARD_19498 = "+" .. n(eye[1].value) .. " range for the ranged attacks",
       CARD_415370 = "+" .. pct(ward(3606).mods[1].value) .. "% damage, no pet",
       CARD_1310687 = pct(ab(SNIPER).power) .. "% at the farthest, every " .. sec(ab(SNIPER).cd) .. " s",
@@ -1085,18 +1108,17 @@ local tests = {
       CARD_13795 = pct(ab(IMMO_HIT).power + st(IMMO_DOT).power * st(IMMO_DOT).duration / st(IMMO_DOT).period) .. "% "
         .. school(st(IMMO_DOT)) .. " over " .. sec(st(IMMO_DOT).duration) .. " s, every "
         .. sec(ab(IMMOLATION).cd) .. " s",
-      CARD_1499 = sec(ab(FREEZE).stunTicks) .. " s freeze, breaks on damage, every " .. sec(ab(FREEZING).cd) .. " s",
+      CARD_1499 = sec(ab(FREEZE).stunTicks) .. " s freeze on a caster, every " .. sec(ab(FREEZING).cd) .. " s",
       CARD_2973 = pct(ab(RAPTOR).power) .. "% within " .. n(ab(RAPTOR).range) .. ", every " .. sec(ab(RAPTOR).cd) .. " s",
       CARD_24118 = total(st(LACERATE_DOT)) .. "% bleed over " .. sec(st(LACERATE_DOT).duration) .. " s, every "
         .. sec(ab(LACERATE).cd) .. " s",
-      CARD_1495 = "+" .. pct(mod(C_MONGOOSE)) .. "% dodge; " .. pct(ab(MONGOOSE).power) .. "% per dodge, "
-        .. n(ctr(MONGOOSE_C).cap) .. " at most",
+      CARD_1495 = "+" .. pct(mod(C_MONGOOSE)) .. "% dodge; " .. pct(ab(MONGOOSE).power) .. "% bite per dodge",
       CARD_13163 = "+" .. pct(ward(3608).mods[1].value) .. "% dodge",
       CARD_19184 = sec(ab(3070).rootTicks) .. " s root on every trap hit",
-      CARD_19239 = "+" .. pct(clever[1].value) .. "% fire trap damage and frost duration",
+      CARD_19239 = "+" .. pct(clever[1].value) .. "% fire trap damage and frost time",
       CARD_1310496 = "-" .. cut(mod(1310496)) .. "% trap cooldowns",
-      CARD_1317257 = pct(ab(STRIDER).power) .. "% to the toughest, knocked back " .. n(ab(STRIDER).knock),
-      CARD_1310533 = "+" .. pct(card(1310533).triggers[1].b) .. "% of Raptor and Mongoose hits bleed",
+      CARD_1317257 = pct(ab(STRIDER).power) .. "% to the toughest, knock back " .. n(ab(STRIDER).knock),
+      CARD_1310533 = "+" .. pct(card(1310533).triggers[1].b) .. "% bleed on Raptor, Mongoose hits",
       NODE_HUNTER_1_FACE = "Ultimate: for " .. sec(wrath.duration) .. " s, pets and hawks deal "
         .. pct(wrath.mods[1].value) .. "% more and act " .. pct(wrath.mods[2].value)
         .. "% faster, the beast cannot die, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
@@ -1135,14 +1157,438 @@ local tests = {
         .. ", the ice slows enemies on it " .. pct(slick.slowBp) .. "% for " .. sec(frost.tripLife) .. " s. Every "
         .. sec(ab(3003).cd) .. " s.",
     }
-    local keys = T.localeKeys()
-    eq(keys.CARD_1223755_NOTE and keys.CARD_1223755_NOTE.text, "Offered while a beast holds the pet slot",
-      "Focused Fire's gate under its face")
+    -- The notes that carry numbers, and the gates the notes name.
+    local notes = {
+      CARD_1293241_NOTE = "It fights " .. sec(pet(P_HAWK).life) .. " s within " .. n(pet(P_HAWK).leash)
+        .. " of the tower",
+      CARD_19434_NOTE = "A " .. sec1(ab(AIMED).busy) .. " s cast, every " .. sec(ab(AIMED).cd) .. " s",
+      CARD_2643_NOTE = "The " .. n(ab(MULTI).cap) .. " nearest within " .. n(ab(MULTI).radius),
+      CARD_1495_NOTE = n(ctr(MONGOOSE_C).cap) .. " charges at most, kept " .. sec(ctr(MONGOOSE_C).decay) .. " s",
+      CARD_1223755_NOTE = "Offered while a beast holds the slot",
+      CARD_19184_NOTE = "Offered with a fire trap",
+      CARD_1310533_NOTE = "Offered with Raptor or Mongoose",
+    }
     eq(card(1223755).needs, BEAST, "Focused Fire is offered while a beast holds the slot")
+    local keys = T.localeKeys()
     for _, k in ipairs(T.sortedKeysAny(faces)) do
       local key = k:match("^CARD_") and k .. "_FACE" or k
       eq(keys[key] and keys[key].text, faces[k], key)
     end
+    for _, k in ipairs(T.sortedKeysAny(notes)) do eq(keys[k] and keys[k].text, notes[k], k) end
+  end },
+
+  { "Auto Shot is every family's base attack: the nearest within 70, and with nothing in reach the tower waits", function()
+    eq(row("abilities", AUTO_SHOT).range, 70, "Auto Shot reaches 70")
+    for _, starter in ipairs({ C_HAWK, C_AIMED, C_EXPLOSIVE }) do
+      local w = run()
+      own(w, starter)
+      park(w, SWARMER, 0, 76)
+      local n = 0
+      local function count(kind, a, b, x, y, v) if kind == "shot" and v == AUTO_SHOT then n = n + 1 end end
+      playTo(w, 200, count)
+      eq(n, 0, starter .. ": no Auto Shot with nothing within 70")
+      park(w, SWARMER, 0, 64)
+      playTo(w, 400, count)
+      check(n >= 10, starter .. ": Auto Shots at an enemy at 64: " .. n)
+    end
+  end },
+
+  { "every MELEE-tagged attack reaches 28 or less", function()
+    local melee = 0
+    for _, a in ipairs(ns.Content.sets.HUNTER.abilities) do
+      if (a.tags or 0) % (2 * MELEE) >= MELEE then
+        melee = melee + 1
+        local reach = a.act == D.ACT_AREA and a.radius or a.range
+        check(reach and reach <= 28, a.id .. ": MELEE reaches " .. tostring(reach))
+      end
+    end
+    eq(melee, 4, "Raptor Strike, Mongoose Bite, Lacerate and Strider Kick")
+  end },
+
+  { "Scatter Shot reaches every cast the roster starts on its way in", function()
+    local sc, n = row("abilities", SCATTER), 0
+    for _, e in ipairs(ns.Content.sets.HUNTER.enemies) do
+      if e.castFrom then
+        n = n + 1
+        check(e.castFrom <= sc.range, "kind " .. e.kind .. " casts from " .. e.castFrom)
+      end
+    end
+    check(n >= 3, "enemies that cast on the way in: " .. n)
+  end },
+
+  { "Entrapment is offered with a fire trap, not with Freezing Trap alone; Lacerating Strikes with Raptor Strike or Mongoose Bite", function()
+    local w = run({ 11, 12, 13 }, 11)
+    check(not valid(w, C_ENTRAPMENT), "no trap, no Entrapment")
+    own(w, C_FREEZING)
+    check(not valid(w, C_ENTRAPMENT), "not with Freezing Trap alone")
+    own(w, C_IMMOLATION)
+    check(valid(w, C_ENTRAPMENT), "with Immolation Trap")
+    check(not valid(w, C_LACERATING), "no strike, no Lacerating Strikes")
+    own(w, 24118)
+    own(w, C_STRIDER)
+    check(not valid(w, C_LACERATING), "not with Lacerate and Strider Kick")
+    own(w, C_RAPTOR)
+    check(valid(w, C_LACERATING), "with Raptor Strike")
+    w = run({ 11, 12, 13 }, 11)
+    own(w, C_MONGOOSE)
+    check(valid(w, C_LACERATING), "with Mongoose Bite")
+    own(w, C_EXPLOSIVE)
+    check(valid(w, C_ENTRAPMENT), "with Explosive Trap")
+  end },
+
+  -- Multi-Shot clears the ring for every family, and the Explosive burst
+  -- for Survival: each kills a wave-1 forager (32 health) and a wave-1
+  -- skeleton (38 health, Armor 25) in one rank-1 hit. A sturdy enemy at
+  -- 10 holds Auto Shot and the wolf; the body stands at 15 beside it.
+  -- The page states the hits.
+  { "Multi-Shot and the Explosive burst kill a wave-1 forager and a wave-1 skeleton in one rank-1 hit", function()
+    local R = ns.Content.roster
+    local c = ns.Content.sets.HUNTER
+    eq(c.enemies[SWARMER].kind .. " " .. c.enemies[SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+      "the forager's and the skeleton's indices")
+    local said = { [MULTI] = {}, [EXPLO_BURST] = {} }
+    local armorK
+    for _, e in ipairs({ SWARMER, SKELETON }) do
+      local w = run()
+      own(w, C_MARK)
+      armorK = w.spec.armorK
+      park(w, SWARMER, 0, 10)
+      local s = World.spawnEnemy(w, e, 2, 15 * SUB, R.waves[1].scale)
+      w.ent.speed[s] = 0
+      w.grid.stale = true
+      local sid, hp, armor = w.ent.id[s], w.ent.maxHp[s], w.ent.armor[s]
+      eq(hp .. " " .. armor, e == SWARMER and "32 0" or "38 25", "the body's health and Armor")
+      local cur, hits = nil, 0
+      playTo(w, 200, function(kind, a, b, x, y, v)
+        if kind == "shot" or kind == "interrupt" then cur = v elseif kind == "area" then cur = b end
+        if kind == "hit" and b == sid then
+          hits = hits + 1
+          eq(cur, MULTI, "Multi-Shot strikes the body first")
+          check(v % 2 == 0, "a plain hit, no crit")
+          said[MULTI][e] = math.floor(v / 2)
+        end
+      end)
+      eq(hits, 1, "one hit on " .. e)
+      check(not w.ent.alive[s] or w.ent.id[s] ~= sid, e .. " falls")
+      -- The burst: a rank-1 hit of its power, through the same Armor.
+      local raw = math.floor(c.unit * row("abilities", EXPLO_BURST).power / BP)
+      eq(Sim.Effect.reduce(math.floor(c.unit * row("abilities", MULTI).power / BP), armor, armorK), said[MULTI][e],
+        "Multi-Shot's hit is its rank-1 power through the Armor")
+      said[EXPLO_BURST][e] = Sim.Effect.reduce(raw, armor, armorK)
+      check(said[EXPLO_BURST][e] >= hp, e .. ": the burst kills it")
+    end
+    check(row("abilities", EXPLO_BURST).radius >= 5, "the burst reaches the body beside its target")
+    local page = T.readFile(T.root .. "/docs/classes/hunter.md"):gsub("%s+", " ")
+    local phrase = ("Multi-Shot deals %d (%d through the skeleton's Armor), the Explosive burst %d (%d)"):format(
+      said[MULTI][SWARMER], said[MULTI][SKELETON], said[EXPLO_BURST][SWARMER], said[EXPLO_BURST][SKELETON])
+    check(page:find(phrase, 1, true), "hunter.md does not say: " .. phrase)
+  end },
+
+  -- The feel gates fail only when a run misses a limit, so a loosened
+  -- limit passes them: this test holds each family's limits as the
+  -- option writes them and as the gates read them over the role's
+  -- defaults.
+  { "the feel option holds every family's role and limits: ranged, far deaths 14%, 8% and 15%", function()
+    local feel = T.classFile("HUNTER").options.feel
+    local function limits(t)
+      local parts = {}
+      for _, k in ipairs(T.sortedKeysAny(t)) do
+        if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+      end
+      return table.concat(parts, " ")
+    end
+    local written = {}
+    for _, f in ipairs(T.sortedKeysAny(feel)) do
+      written[#written + 1] = tostring(f) .. " " .. tostring(feel[f].role) .. " " .. limits(feel[f])
+    end
+    eq(table.concat(written, "; "), "1 ranged farDeaths=14; 2 ranged farDeaths=8; 3 ranged farDeaths=15",
+      "the option as written")
+    local read = {}
+    for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+      read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+    end
+    eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=14; 2 ranged aliveMax=250 farDeaths=8; "
+      .. "3 ranged aliveMax=250 farDeaths=15", "the limits the gates read")
+  end },
+
+  -- docs/classes/hunter.md states numbers that the card strings leave out;
+  -- these tests read each one from the data. A number in a measure (the
+  -- Balance numbers block, a probe) is a measure of runs, not data.
+  { "docs/classes/hunter.md states the kit, the slots, the ultimates and the tree as the data has them", function()
+    local c = ns.Content.sets.HUNTER
+    local page = T.readFile(T.root .. "/docs/classes/hunter.md"):gsub("%s+", " ")
+    local function num(v)
+      local s = ("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", "")
+      return s
+    end
+    local function pct(bp) return num(bp / 100) end
+    local function sec(t) return num(t / 20) end
+    local function ab(id) return row("abilities", id) end
+    local function node(id) return row("tree", id) end
+    local WORD = { "one", "two", "three", "four", "five", "six" }
+    local auto, scatter, multi = ab(AUTO_SHOT), ab(SCATTER), ab(MULTI)
+    local frost, slick = ab(c.tower.placeable), ab(FROST_SLICK)
+    local frostWard = row("wards", frost.ward)
+    local wolf, bite, call = row("pets", P_WOLF), ab(WOLF_BITE), ab(CALL_WOLF)
+    local slot = row("wards", W_WOLF)
+    local wrath, rf = row("buffs", WRATH_BUFF), row("buffs", RF_BUFF)
+    local from, to = 1000, 0
+    for _, e in ipairs(c.enemies) do
+      if e.castFrom then from, to = math.min(from, e.castFrom), math.max(to, e.castFrom) end
+    end
+    local root
+    for _, nd in ipairs(c.tree) do if nd.placeable == 1 then root = nd.id end end
+    local spec = Sim.compile(c)
+    for a = 1, #spec.abilities do eq(spec.abilities[a].rankBp, 3500, "ability " .. spec.abilities[a].id .. "'s rank step") end
+    eq(c.tower.abilities[1] .. " " .. c.tower.abilities[3], AUTO_SHOT .. " " .. MULTI, "the kit's base attack and ring clear")
+    eq(row("cards", C_CALL_PET).maxRank, 2, "the wolf stops at rank II")
+    local phrases = {
+      "Unit " .. c.unit .. "; a rank-1 Auto Shot deals " .. pct(auto.power) .. "% of it ("
+        .. math.floor(c.unit * auto.power / BP) .. "). Tower " .. c.tower.hp .. " health, Armor " .. c.tower.armor
+        .. " (mail), " .. WORD[c.tower.spellSlots] .. " spell slots.",
+      "**Auto Shot**, every family's base attack: " .. pct(auto.power) .. "% every " .. sec(auto.cd)
+        .. " s at the nearest enemy within " .. auto.range .. " that is not stunned, else the nearest.",
+      "With no enemy within " .. auto.range .. " the tower waits. It is the kit card " .. C_AUTO,
+      "**Multi-Shot**, every family's ring clear: every " .. sec(multi.cd) .. " s, " .. pct(multi.power) .. "% on the "
+        .. multi.cap .. " nearest enemies within " .. multi.radius,
+      "It is the kit card " .. C_MULTI .. "; its Rank cards raise it.",
+      "**Scatter Shot**, the interrupt: every " .. sec(scatter.cd) .. " s, the casting enemy within " .. scatter.range
+        .. " whose cast ends first takes " .. pct(scatter.power) .. "%, loses its cast and is disoriented for "
+        .. sec(scatter.stunTicks) .. " s",
+      "(from " .. from .. " to " .. to .. " out) are in reach",
+      "opened by the root node " .. root .. ": a mine set within " .. frost.range .. " every " .. sec(frost.cd)
+        .. " s. It waits up to " .. sec(frostWard.life) .. " s for an enemy within " .. frostWard.trip .. ", then for "
+        .. sec(frostWard.tripLife) .. " s every enemy within " .. slick.radius .. " of it is slowed " .. pct(slick.slowBp)
+        .. "%",
+      "(kit card " .. C_CALL_PET .. ") holds it from the start: " .. wolf.hp .. " health and the tower's Armor, a "
+        .. pct(bite.power) .. "% bite every " .. sec(bite.cd) .. " s at the enemy nearest to it within " .. wolf.leash
+        .. " of the tower.",
+      "calls it again " .. sec(call.cd) .. " s after it falls",
+      "gains a rank every " .. slot.growWaves .. " waves it holds the slot",
+      "(" .. row("counters", MONGOOSE_C).cap .. " at most, emptied " .. sec(row("counters", MONGOOSE_C).decay)
+        .. " s after the last gain)",
+      "for " .. sec(wrath.duration) .. " s pets and hawks deal double and act " .. pct(wrath.mods[2].value)
+        .. "% faster, the beast cannot die, and " .. ab(WRATH_HAWKS).count .. " hawks join (1)",
+      "fire " .. num(1 + rf.mods[1].value / BP) .. " times as fast for " .. sec(rf.duration) .. " s (6)",
+      "Wildfire Bomb: " .. pct(ab(ULT_WILD).power) .. "% Fire and a burn on every enemy",
+      "+" .. pct(3500) .. "% of its rank-1 power per rank",
+      -- The tree.
+      "the beast runs " .. pct(node(4).mods[1].value) .. "% faster and hunts " .. node(4).mods[2].value .. " farther",
+      "Bestial Wrath and its hawks last " .. pct(node(5).mods[1].value) .. "% longer, and " .. ab(WRATH_HAWKS).count
+        .. " more hawks",
+      "Scatter Shot every " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s |",
+      "Rapid Fire lasts " .. sec(math.floor(rf.duration * (BP + node(10).mods[1].value) / BP)) .. " s, and the pets and "
+        .. "hawks act " .. num(1 + row("buffs", TRUESHOT_BUFF).mods[1].value / BP) .. " times as fast with it",
+      "roots the enemies in it for " .. sec(ab(FROST_ROOT).rootTicks) .. " s, once per trap",
+      "Wildfire Bomb's burn lasts " .. sec(math.floor(row("statuses", WILD_BURN).duration * node(15).mods[1].value / BP))
+        .. " s longer",
+      -- The departures.
+      "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s rather than every 30 s",
+      "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
+      "It keeps the 1.x spell's " .. multi.cap .. " targets",
+    }
+    eq(node(4).mods[2].stat .. " " .. node(5).mods[1].stat, D.M_LEASH .. " " .. D.M_BUFF_DURATION, "nodes 4 and 5")
+    eq(wrath.mods[1].value, BP, "Bestial Wrath: double damage")
+    for _, p in ipairs(phrases) do check(page:find(p, 1, true), "hunter.md says: " .. p) end
+    -- A number the page states twice is held at each place.
+    local function every(pattern, want, what)
+      local n = 0
+      for got in page:gmatch(pattern) do
+        n = n + 1
+        eq(got, want, what .. ", mention " .. n)
+      end
+      check(n >= 1, what .. ": not on the page")
+    end
+    every("Tower (%d+) health", tostring(c.tower.hp), "the tower's health")
+    every("Auto Shot at (%d+)", tostring(auto.range), "Auto Shot's reach")
+    every("the wolf stops at rank (I+)", "II", "the wolf's top rank")
+    every("Multi%-Shot deals (%d+)", tostring(math.floor(c.unit * multi.power / BP)), "Multi-Shot's rank-1 hit")
+    -- The Hunter's row of docs/classes.md: its tower and its unit.
+    local line = ("| Hunter | mail | %d / %d | Beast Mastery, Marksmanship, Survival | %d (one rank-1 Auto Shot) |"):format(
+      c.tower.hp, c.tower.armor, c.unit)
+    check(T.readFile(T.root .. "/docs/classes.md"):find(line, 1, true), "docs/classes.md says: " .. line)
+  end },
+
+  { "docs/classes/hunter.md states the Beast Mastery and Marksmanship cards as the data has them", function()
+    local page = T.readFile(T.root .. "/docs/classes/hunter.md"):gsub("%s+", " ")
+    local function num(v)
+      local s = ("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", "")
+      return s
+    end
+    local function pct(bp) return num(bp / 100) end
+    local function sec(t) return num(t / 20) end
+    local function ab(id) return row("abilities", id) end
+    local function card(id) return row("cards", id) end
+    local function pet(id) return row("pets", id) end
+    local function mod(id, k) return card(id).mods[k or 1].value end
+    local hawk, dive, talon = pet(P_HAWK), ab(HAWK_DIVE), ab(HAWK_TALON)
+    local kc, intim = row("buffs", KC_BUFF), ab(INTIMIDATION)
+    local gore, charge, smash, stomp = ab(BOAR_GORE), ab(BOAR_CHARGE), ab(GORILLA_SMASH), ab(GORILLA_STOMP)
+    local breath, hbite, lava = ab(SERPENT_BREATH), ab(HOUND_BITE), ab(LAVA_BREATH)
+    local growl, pbite, claw = ab(PET_GROWL), ab(PET_BITE), ab(PET_CLAW)
+    local aimed, arcane, sting, volley, pulse = ab(AIMED), ab(ARCANE), ab(SERPENT_STING), ab(VOLLEY), ab(VOLLEY_PULSE)
+    local vward = row("wards", row("abilities", VOLLEY).ward)
+    local conc, sniper, sbuff = ab(CONCUSSIVE), ab(SNIPER), row("buffs", SNIPER_BUFF)
+    local pulses = math.floor((vward.life - pulse.delay) / pulse.cd) + 1
+    local phrases = {
+      "every " .. sec(ab(SUMMON_HAWK).cd) .. " s a hawk dives for " .. pct(dive.power) .. "% on the marked enemy, else "
+        .. "the nearest within " .. dive.range .. ", then fights for " .. sec(hawk.life) .. " s within " .. hawk.leash
+        .. " of the tower, " .. pct(talon.power) .. "% every " .. sec(talon.cd) .. " s.",
+      "**Kill Command**: every " .. sec(ab(KILL_COMMAND).cd) .. " s, the beast's next " .. kc.charges .. " hits within "
+        .. sec(kc.duration) .. " s deal +" .. pct(kc.mods[1].value) .. "%.",
+      "every " .. sec(intim.cd) .. " s the beast's sure crit for " .. pct(intim.power) .. "% stuns for "
+        .. sec(intim.stunTicks) .. " s the casting enemy within " .. intim.range .. " of it",
+      "beasts that hunt within " .. pet(P_BOAR).leash .. " of the tower and walk to the casters first",
+      "Boar: " .. pct(gore.power) .. "% gores that hold the enemy on the boar for " .. sec(gore.tauntTicks)
+        .. " s, and a charge from " .. charge.range .. " away every " .. sec(charge.cd) .. " s, " .. pct(charge.power)
+        .. "% and a " .. sec(charge.stunTicks) .. " s stun",
+      "Gorilla: " .. pct(smash.power) .. "% smashes that hold, and every " .. sec(stomp.cd) .. " s a "
+        .. pct(stomp.power) .. "% Nature stomp within " .. stomp.radius .. " of it.",
+      "a " .. pct(breath.power) .. "% Nature breath every " .. sec(breath.cd) .. " s at range " .. breath.range,
+      "Core Hound: " .. pct(hbite.power) .. "% bites that hold, and every " .. sec(lava.cd) .. " s a Lava Breath on "
+        .. lava.jumps .. " enemies, " .. pct(lava.power) .. "% Fire and a burn that slows their casts by "
+        .. pct(row("statuses", LAVA_BURN).castSlowBp) .. "%.",
+      "**Unleashed Fury**: +" .. pct(mod(19616)) .. "% pet damage per pick, " .. card(19616).maxPicks
+        .. " picks. **Ferocity**: +" .. pct(mod(19598)) .. "% pet crit chance per pick, " .. card(19598).maxPicks
+        .. " picks. **Focused Fire**: +" .. pct(mod(1223755)) .. "% damage per pick, " .. card(1223755).maxPicks
+        .. " picks",
+      "Great Stamina (+" .. pct(mod(C_STAMINA)) .. "% beast health, " .. card(C_STAMINA).maxPicks .. " picks), Natural "
+        .. "Armor (+" .. mod(C_ARMOR) .. " beast Armor, " .. card(C_ARMOR).maxPicks .. " picks) and Growl (a taunt of "
+        .. sec(growl.tauntTicks) .. " s on the enemies within " .. growl.radius .. " of the beast, every "
+        .. sec(growl.cd) .. " s) defend; Bite (" .. pct(pbite.power) .. "% every " .. sec(pbite.cd) .. " s), Claw ("
+        .. pct(claw.power) .. "% every " .. sec(claw.cd) .. " s) and Dash (+" .. pct(mod(C_DASH)) .. "% beast speed)",
+      "(node " .. card(C_FRENZY).node .. "), " .. pct(card(C_FRENZY).triggers[1].chance) .. "% of the beast's crits give "
+        .. "it +" .. pct(row("buffs", FRENZY_BUFF).mods[1].value) .. "% haste for "
+        .. sec(row("buffs", FRENZY_BUFF).duration) .. " s; **Core Hound** (node " .. card(C_HOUND).node .. ")",
+      -- Marksmanship.
+      "a " .. sec(aimed.busy) .. " s cast, then " .. pct(aimed.power) .. "% at the marked enemy, else the toughest "
+        .. "within " .. aimed.range .. ", every " .. sec(aimed.cd) .. " s",
+      "**Arcane Shot**: " .. pct(arcane.power) .. "% Arcane through " .. (arcane.pierceBp == BP and "all" or "?")
+        .. " Armor, at the marked enemy, else the nearest, every " .. sec(arcane.cd) .. " s.",
+      "a Nature sting every " .. sec(sting.cd) .. " s on the toughest enemy within " .. sting.range,
+      "marks the toughest enemy within " .. ab(HUNTERS_MARK).range,
+      "+" .. pct(row("statuses", MARK).takenBp) .. "% damage from every Hunter hit and tick",
+      "every " .. sec(volley.cd) .. " s, a rain dropped on the densest cell within " .. volley.range .. " pulses "
+        .. pulses .. " times, " .. sec(pulse.cd) .. " s apart, for " .. pct(pulse.power) .. "% Arcane within "
+        .. pulse.radius,
+      "every " .. sec(conc.cd) .. " s, the toughest enemy within " .. conc.range .. " that is still walking is slowed "
+        .. pct(conc.slowBp) .. "% for " .. sec(conc.slowTicks) .. " s",
+      "(Aspect slot): +" .. pct(row("wards", W_HAWK).mods[1].value) .. "% ranged damage. **Mortal Shots**: +"
+        .. pct(mod(19485)) .. "% crit damage",
+      "+" .. pct(row("buffs", RK_BUFF).mods[1].value) .. "%, within " .. sec(row("buffs", RK_BUFF).duration) .. " s.",
+      "**Barrage**: +" .. pct(mod(19461)) .. "% per pick to Aimed Shot, Multi-Shot and Volley, and one more target per "
+        .. "pick for Multi-Shot. " .. card(19461).maxPicks .. " picks. **Hawk Eye**: +" .. mod(19498)
+        .. " range per pick for the ranged attacks, and Multi-Shot's radius with them. " .. card(19498).maxPicks
+        .. " picks.",
+      "(node " .. card(C_LONE_WOLF).node .. ", pet slot), the pet sent off and +"
+        .. pct(row("wards", W_LONE_WOLF).mods[1].value) .. "% damage; **Sniper Shot** (node " .. card(C_SNIPER).node
+        .. "), a " .. sec(sniper.busy) .. " s cast, then " .. pct(sniper.power) .. "% at the farthest enemy within "
+        .. sniper.range .. ", every " .. sec(sniper.cd) .. " s, and +" .. sbuff.mods[1].value .. " range for the next "
+        .. sbuff.charges .. " shots within " .. sec(sbuff.duration) .. " s.",
+    }
+    for _, p in ipairs(phrases) do check(page:find(p, 1, true), "hunter.md says: " .. p) end
+  end },
+
+  { "docs/classes/hunter.md states the Survival cards and the departures as the data has them", function()
+    local page = T.readFile(T.root .. "/docs/classes/hunter.md"):gsub("%s+", " ")
+    local function num(v)
+      local s = ("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", "")
+      return s
+    end
+    local function pct(bp) return num(bp / 100) end
+    local function sec(t) return num(t / 20) end
+    local function ab(id) return row("abilities", id) end
+    local function card(id) return row("cards", id) end
+    local function mod(id, k) return card(id).mods[k or 1].value end
+    local intim, charge, sniper = ab(INTIMIDATION), ab(BOAR_CHARGE), ab(SNIPER)
+    local expl, burst, burn = ab(EXPLOSIVE), ab(EXPLO_BURST), row("statuses", EXPLO_BURN)
+    local immo, ihit, idot = ab(IMMOLATION), ab(IMMO_HIT), row("statuses", IMMO_DOT)
+    local freezing, freeze, raptor, mongoose = ab(FREEZING), ab(FREEZE), ab(RAPTOR), ab(MONGOOSE)
+    local lacerate, ldot, strider = ab(LACERATE), row("statuses", LACERATE_DOT), ab(STRIDER)
+    local tward = row("wards", expl.ward)
+    eq(tward.life .. " " .. tward.trip, row("wards", immo.ward).life .. " " .. row("wards", immo.ward).trip,
+      "every trap waits as long, set off as near")
+    local ticks = math.floor(idot.duration / idot.period)
+    local phrases = {
+      -- Survival.
+      "where the nearest walking enemy will be in " .. sec(expl.lead) .. " s.",
+      "A trap waits " .. sec(tward.life) .. " s for an enemy within " .. tward.trip .. ", then goes off",
+      "**Explosive Trap** (starter): every " .. sec(expl.cd) .. " s; " .. pct(burst.power) .. "% Fire within "
+        .. burst.radius .. ", and a burn of " .. math.floor(burn.duration / burn.period) .. " ticks of "
+        .. pct(burn.power) .. "% over " .. sec(burn.duration) .. " s.",
+      "**Immolation Trap**: every " .. sec(immo.cd) .. " s; on the one enemy that set it off, a hit of "
+        .. pct(ihit.power) .. "% Fire, then a burn of " .. ticks .. " more ticks of " .. pct(idot.power) .. "% ("
+        .. math.floor(ihit.power * (ticks + 1) / 100) .. "% in all).",
+      "**Freezing Trap**: every " .. sec(freezing.cd) .. " s,",
+      "it freezes the enemy that set it off for " .. sec(freeze.stunTicks) .. " s.",
+      "**Raptor Strike**: " .. pct(raptor.power) .. "% at the nearest enemy within " .. raptor.range .. ", every "
+        .. sec(raptor.cd) .. " s.",
+      "**Lacerate**: a bleed over " .. sec(ldot.duration) .. " s, every " .. sec(lacerate.cd)
+        .. " s, on the nearest enemy within " .. lacerate.range,
+      "**Mongoose Bite**: +" .. pct(mod(C_MONGOOSE)) .. "% dodge; each dodged hit gives a charge ("
+        .. row("counters", MONGOOSE_C).cap .. " at most), and each charge bites the nearest enemy within "
+        .. mongoose.range .. " for " .. pct(mongoose.power) .. "%, one every " .. sec(mongoose.cd) .. " s.",
+      "\"Monkey Aspect\"): +" .. pct(row("wards", W_MONKEY).mods[1].value) .. "% dodge.",
+      "**Entrapment**: every trap hit roots its target for " .. sec(ab(ENTRAP_ROOT).rootTicks) .. " s.",
+      "**Clever Traps**: +" .. pct(mod(19239)) .. "% per pick to the fire traps' damage and to the frost traps' control "
+        .. "and slow durations. " .. card(19239).maxPicks .. " picks.",
+      "-" .. num(100 - 100 * BP / (BP + mod(C_DISCIPLINE))) .. "% trap cooldowns (+" .. pct(mod(C_DISCIPLINE))
+        .. "% speed)",
+      "**Strider Kick** (node " .. card(C_STRIDER).node .. "), " .. pct(strider.power) .. "% at the toughest enemy "
+        .. "within " .. strider.range .. ", knocked back " .. strider.knock .. ", every " .. sec(strider.cd)
+        .. " s; **Lacerating Strikes** (node " .. card(C_LACERATING).node .. "), "
+        .. pct(card(C_LACERATING).triggers[1].b) .. "% of each Raptor Strike and Mongoose Bite hit bleeds again over "
+        .. sec(row("statuses", LACERATING).duration) .. " s",
+      -- The departures.
+      "a stun that the next damage it takes breaks",
+      "at a caster within " .. intim.range .. " of it, else at the enemy it fights",
+      "a fallen beast is back within " .. sec(ab(CALL_WOLF).cd) .. " s.",
+      pct(card(C_LACERATING).triggers[1].b) .. "% of each hit's damage before Armor",
+      "a charge every " .. sec(charge.cd) .. " s from " .. charge.range .. " away",
+      "Hunter source by " .. pct(row("statuses", MARK).takenBp) .. "%, rather than",
+      "**Sniper Shot** reaches " .. sniper.range .. " rather than range + 40",
+      "is the Forever talent's -" .. num(100 - 100 * BP / (BP + mod(C_DISCIPLINE))) .. "% on the trap cooldowns",
+    }
+    eq(freeze.breakable, 1, "the freeze breaks on damage")
+    for _, p in ipairs(phrases) do check(page:find(p, 1, true), "hunter.md says: " .. p) end
+  end },
+
+  -- A node's face is the tree tooltip's text, which wraps; every other
+  -- string here shows on one line.
+  { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
+    local MAX = 36
+    local keys, L = T.localeKeys()
+    local spec = Sim.compile(ns.Content.sets.HUNTER)
+    local mine, long, checked = {}, {}, 0
+    local function fits(key, text)
+      checked = checked + 1
+      if #text > MAX then long[#long + 1] = ("%s (%d) %q"):format(key, #text, text) end
+    end
+    for key, v in pairs(keys) do
+      if v.file == "Locales/enUS_Hunter.lua" then
+        local id = tonumber(key:match("^CARD_(%d+)") or "")
+        if id then mine[id] = true end
+        if id or key:match("^NODE_HUNTER_%d+$") or key:match("^ABILITY_HUNTER_") or key:match("^BRANCH_HUNTER_")
+          or key == "PLACE_HUNTER" or key == "CLASS_HUNTER" then
+          fits(key, v.text)
+        end
+      end
+    end
+    local ROMAN = { "I", "II", "III", "IV" }
+    for k = 1, spec.cardN do
+      local card = spec.cards[k]
+      if mine[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
+        local name = L["CARD_" .. card.id]
+        fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
+        fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
+      end
+    end
+    table.sort(long)
+    check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
+    for _, key in ipairs({ "CARD_2643_NOTE", "CARD_1293241_FACE", "ABILITY_HUNTER_3002", "PLACE_HUNTER" }) do
+      check(keys[key] and keys[key].file == "Locales/enUS_Hunter.lua", key .. " is checked")
+    end
+    check(checked >= 100, "strings checked: " .. checked)
   end },
 }
 
@@ -1173,6 +1619,17 @@ return {
     -- dodges (defence).
     support = { C_MONGOOSE, 13163 },
     families = { "beastmastery", "marksmanship", "survival" },
+    -- Every family is ranged: Auto Shot at 70 is its base attack. Multi-Shot
+    -- clears the ring at the wall, so most bodies fall within 28 and the
+    -- far-death limits sit 10 points under each family's share on 20
+    -- seeds. Survival's traps land under the enemies at the wall and its
+    -- strikes reach 20; its melee strikes deal a small share of its
+    -- damage, so it is read as ranged too.
+    feel = {
+      [1] = { role = "ranged", farDeaths = 14 },
+      [2] = { role = "ranged", farDeaths = 8 },
+      [3] = { role = "ranged", farDeaths = 15 },
+    },
   },
   tests = tests,
 }

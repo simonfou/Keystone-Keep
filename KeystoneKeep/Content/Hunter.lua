@@ -1,9 +1,11 @@
 local addonName, ns = ...
 
--- The Hunter: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (36, one rank-1 Auto Shot). Card ids are spell ids and
+-- The Hunter: its kit and its three families' cards, on the shared
+-- neutral cards (Content/Shared.lua) and the roster of the Scourge and
+-- the murlocs with its rules and waves (Content/Roster.lua), every enemy
+-- of which ends in contact with the tower. Distances are in arena units,
+-- times in ticks (20 per second), powers in basis points of the class
+-- unit (36, one rank-1 Auto Shot). Card ids are spell ids and
 -- icons are file ids; card names and faces live in the locale table under
 -- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 -- Ids come from block 3 (3001-3999, docs/classes.md): abilities
@@ -21,10 +23,11 @@ local MELEE, ULT, PET, PLACE = D.TAG_MELEE, D.TAG_ULT, D.TAG_PET, D.TAG_PLACE
 -- Sniper Shot's charges; the traps; the fire traps and the frost traps
 -- (Clever Traps); the hunting pet's own attacks (never a hawk's); the
 -- abilities Barrage raises; the interrupt; the three ultimates' own, for
--- the nodes that raise them.
+-- the nodes that raise them; Raptor Strike and Mongoose Bite, the strikes
+-- Lacerating Strikes hears.
 local RANGED, SHOT, TRAP, FIRETRAP = 4096, 8192, 16384, 32768
 local FROSTTRAP, BEAST, BARR, SCATTER_T = 65536, 131072, 262144, 524288
-local WRATH_T, RF_T, WILD_T = 1048576, 2097152, 4194304
+local WRATH_T, RF_T, WILD_T, BITE_T = 1048576, 2097152, 4194304, 8388608
 -- Class-local mark: Hunter's Mark.
 local HUNT = 1
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
@@ -36,15 +39,16 @@ local MARKED = { filter = D.F_MARK, score = D.S_HPMAX, param = HUNT }
 -- An enemy that is not stunned: Auto Shot spares a Scatter Shot or a
 -- Freezing Trap while another enemy is in reach.
 local FREE = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_STUNNED }
--- The traps' targets: a walking enemy, the trap thrown ahead of it; else
--- one that stopped at range, the trap under it.
+-- The traps' targets: an enemy that stands (at the wall, mostly), the
+-- trap under it; a walking enemy, the trap thrown ahead of it.
+local STANDING = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING }
 local WALKER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING }
 local TOUGH_WALKER = { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALKING }
-local STOPPED = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_MELEE }
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
--- A hunting beast's walk: the archers and casters first, else the
--- enemy nearest to it.
-local HUNTING = { { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_MELEE }, NEAREST }
+-- A hunting beast's walk: the casters first (the roster's spear
+-- throwers, oracles, banshees and summoners), else the enemy nearest to
+-- it.
+local HUNTING = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }, NEAREST }
 
 -- Abilities: the kit and the parts of the ultimates.
 local AUTO_SHOT, SCATTER, FROST_TRAP, FROST_SLICK = 3001, 3002, 3003, 3004
@@ -115,14 +119,17 @@ local function beast(id, kind, hp, speed, leash, armorBp, abilities, sel)
 end
 
 Content.hunter = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 36,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Mail: the shared 1000 health and 40 Armor.
-    hp = 1000, armor = 40,
-    -- The base attack first: no enemy may outrange it.
-    abilities = { AUTO_SHOT, SCATTER },
+    -- Mail Armor, and the health to stand the swarm that every roster
+    -- enemy brings to the wall, where every body costs at least 1 health
+    -- a hit and a Skip heals nothing. The health is set by the balance
+    -- gate (docs/classes.md).
+    hp = 2900, armor = 40,
+    -- The base attack first; Multi-Shot clears the wall for every family.
+    abilities = { AUTO_SHOT, SCATTER, MULTI },
     -- The placeable and the ultimates come from the tree.
     placeable = FROST_TRAP,
     spellSlots = 5,
@@ -130,11 +137,13 @@ Content.hunter = {
     totems = { W_WOLF },
   },
   abilities = {
-    -- The kit: Auto Shot, Scatter Shot, Frost Trap and the ultimates.
-    -- Auto Shot waits while Aimed Shot or Sniper Shot casts.
+    -- The kit: Auto Shot, Scatter Shot, Multi-Shot, Frost Trap and the
+    -- ultimates. Auto Shot waits while Aimed Shot or Sniper Shot casts.
     { id = AUTO_SHOT, act = D.ACT_STRIKE, cd = 12, range = 70, school = D.PHYSICAL, tags = RANGED, power = 9500,
       lane = 1, busy = 1, sel = { FREE, NEAREST } },
-    -- Its disorient breaks on any damage after the shot.
+    -- Scatter Shot: the casting enemy within 70, which covers every cast
+    -- the roster starts on its way in. Its disorient breaks on any damage
+    -- after the shot.
     { id = SCATTER, act = D.ACT_INTERRUPT, cd = 240, range = 70, school = D.PHYSICAL, tags = SCATTER_T,
       power = 5000, stunTicks = 80, breakable = 1 },
     { id = FROST_TRAP, act = D.ACT_PLACE, cd = 900, range = 90, school = D.FROST, tags = PLACE + TRAP,
@@ -193,10 +202,10 @@ Content.hunter = {
     { id = PET_GROWL, act = D.ACT_AREA, cd = 100, radius = 12, school = D.PHYSICAL, tauntTicks = 100 },
 
     -- Beast Mastery. A hawk dives on the marked enemy as it comes, else
-    -- on one that stopped at range, then fights the enemy nearest to it.
+    -- on the nearest, then fights the enemy nearest to it.
     { id = SUMMON_HAWK, act = D.ACT_SUMMON, cd = 120, school = D.NATURE, pet = P_HAWK, count = 1, petCap = 1 },
     { id = HAWK_DIVE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 70, school = D.PHYSICAL, tags = PET,
-      power = 13500, rankOf = SUMMON_HAWK, sel = { MARKED, STOPPED, NEAREST } },
+      power = 13500, rankOf = SUMMON_HAWK, sel = { MARKED, NEAREST } },
     { id = HAWK_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET, power = 3500,
       rankOf = SUMMON_HAWK, sel = { NEAREST } },
     { id = KILL_COMMAND, act = D.ACT_BUFF, cd = 120, school = D.PHYSICAL, buff = KC_BUFF },
@@ -207,12 +216,14 @@ Content.hunter = {
     { id = INTIM_BITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 4, school = D.PHYSICAL, tags = PET,
       power = 8000, critBp = 10000, stunTicks = 60, sel = { NEAREST } },
 
-    -- Marksmanship. Aimed Shot casts 1.5 s; Multi-Shot fires in its place
-    -- when 3 enemies stand in reach, one tempo for the pair.
+    -- Multi-Shot, the kit's: the nearest enemies within 70, the ones at
+    -- the wall first, so it clears the wall and shoots the approach.
+    { id = MULTI, act = D.ACT_AREA, cd = 120, radius = 70, cap = 3, school = D.PHYSICAL,
+      tags = RANGED + SHOT + BARR, power = 13500 },
+
+    -- Marksmanship. Aimed Shot casts 1.5 s.
     { id = AIMED, act = D.ACT_STRIKE, cd = 120, range = 70, school = D.PHYSICAL, tags = RANGED + SHOT + BARR,
-      power = 60000, lane = 1, busy = 30, prio = 6, sel = { MARKED, TOUGHEST } },
-    { id = MULTI, act = D.ACT_AREA, cd = 120, radius = 70, cap = 3, minTargets = 3, school = D.PHYSICAL,
-      tags = RANGED + SHOT + BARR, power = 13500, orElse = AIMED },
+      power = 84000, lane = 1, busy = 30, prio = 6, sel = { MARKED, TOUGHEST } },
     { id = ARCANE, act = D.ACT_STRIKE, cd = 100, range = 70, school = D.ARCANE, tags = RANGED + SHOT,
       power = 18000, pierceBp = 10000, sel = { MARKED, NEAREST } },
     { id = HUNTERS_MARK, act = D.ACT_STRIKE, cd = 20, range = 70, school = D.ARCANE, status = MARK,
@@ -230,32 +241,32 @@ Content.hunter = {
     { id = CONCUSSIVE, act = D.ACT_STRIKE, cd = 240, range = 70, school = D.PHYSICAL, tags = RANGED, slowBp = 5000,
       slowTicks = 80, sel = { TOUGH_WALKER } },
 
-    -- Survival. Explosive Trap is thrown where a walking enemy will be in
-    -- 1 s, else under an enemy that stopped at range; Immolation Trap at the
+    -- Survival. Explosive Trap is thrown under the nearest enemy that
+    -- stands, at the wall once the swarm reaches it, else where the
+    -- nearest walking enemy will be in 1 s; Immolation Trap at the
     -- toughest enemy, ahead of it while it walks. A trap waits 20 s for an
     -- enemy within 4.
     { id = EXPLOSIVE, act = D.ACT_DROP, cd = 160, range = 70, lead = 20, school = D.FIRE,
-      tags = TRAP + FIRETRAP, ward = W_EXPLOSIVE, sel = { WALKER, STOPPED } },
+      tags = TRAP + FIRETRAP, ward = W_EXPLOSIVE, sel = { STANDING, WALKER } },
     { id = EXPLO_BURST, act = D.ACT_AREA, cd = 10000, radius = 12, school = D.FIRE, tags = TRAP + FIRETRAP,
-      power = 20000, status = EXPLO_BURN },
+      power = 15000, status = EXPLO_BURN },
     { id = IMMOLATION, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, school = D.FIRE,
       tags = TRAP + FIRETRAP, ward = W_IMMOLATION, sel = { TOUGHEST } },
     -- The burn's first tick lands as a hit, which Entrapment hears, then
     -- lays the other 14.
     { id = IMMO_HIT, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FIRE, tags = TRAP + FIRETRAP,
       power = 6667, status = IMMO_DOT },
-    -- Under a caster, which it stops, else ahead of the toughest walker.
+    -- Under a caster, which it stops, else ahead of the toughest walker,
+    -- else under the toughest enemy.
     { id = FREEZING, act = D.ACT_DROP, cd = 300, range = 70, lead = 20, school = D.FROST,
-      tags = TRAP + FROSTTRAP, ward = W_FREEZING,
-      sel = { CASTING, TOUGH_WALKER, { filter = D.F_NOMARK, score = D.S_HPMAX, param = D.MARK_WALKING,
-        nomark = D.MARK_MELEE } } },
+      tags = TRAP + FROSTTRAP, ward = W_FREEZING, sel = { CASTING, TOUGH_WALKER, TOUGHEST } },
     { id = FREEZE, act = D.ACT_AREA, cd = 10000, radius = 4, cap = 1, school = D.FROST, tags = TRAP + FROSTTRAP,
       stunTicks = 200, breakable = 1, freeze = 1 },
-    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE, power = 29000,
-      sel = { NEAREST } },
+    { id = RAPTOR, act = D.ACT_STRIKE, cd = 100, range = 20, school = D.PHYSICAL, tags = MELEE + BITE_T,
+      power = 29000, sel = { NEAREST } },
     -- Mongoose Bite spends a charge a dodge gave.
-    { id = MONGOOSE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE, power = 40000,
-      ctr = MONGOOSE_C, cost = 1, sel = { NEAREST } },
+    { id = MONGOOSE, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.PHYSICAL, tags = MELEE + BITE_T,
+      power = 40000, ctr = MONGOOSE_C, cost = 1, sel = { NEAREST } },
     { id = LACERATE, act = D.ACT_STRIKE, cd = 200, range = 20, school = D.PHYSICAL, tags = MELEE,
       status = LACERATE_DOT,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = LACERATE_DOT }, NEAREST } },
@@ -268,7 +279,7 @@ Content.hunter = {
     -- Hunter's Mark: one enemy at a time, until it dies.
     { id = MARK, duration = 1000000, school = D.ARCANE, mark = HUNT, unique = 1, keep = 1, takenBp = 2000 },
     { id = SERPENT_DOT, period = 60, power = 5000, duration = 300, school = D.NATURE },
-    { id = EXPLO_BURN, period = 20, power = 1800, duration = 200, school = D.FIRE },
+    { id = EXPLO_BURN, period = 20, power = 1350, duration = 200, school = D.FIRE },
     { id = IMMO_DOT, period = 20, power = 6667, duration = 280, school = D.FIRE },
     { id = LACERATE_DOT, period = 20, power = 3190, duration = 420, school = D.PHYSICAL },
     -- Lacerating Strikes: a share of each strike bleeds over 21 s.
@@ -325,8 +336,8 @@ Content.hunter = {
     { id = W_VOLLEY, kind = K_VOLLEY, hpBp = 1000, life = 121, radius = 12, abilities = { VOLLEY_PULSE } },
   },
   pets = {
-    -- The wolf guards the tower; a drafted beast hunts as far as the
-    -- casters and archers stand.
+    -- The wolf guards the tower; a drafted beast hunts within 50, the
+    -- casters first.
     beast(P_WOLF, K_WOLF, 300, 384, 30, 10000, { WOLF_BITE }),
     beast(P_BOAR, K_BOAR, 330, 448, 50, 15000, { BOAR_GORE, BOAR_CHARGE }, HUNTING),
     beast(P_GORILLA, K_GORILLA, 400, 352, 50, 12500, { GORILLA_SMASH, GORILLA_STOMP }, HUNTING),
@@ -341,10 +352,12 @@ Content.hunter = {
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- Auto Shot is the tower's own attack: the run owns its card from the
-    -- start, for its Rank cards. The wolf holds the pet slot from the
-    -- start and grows to rank II; replaced, its card can be drafted back.
+    -- Auto Shot and Multi-Shot are the tower's own: the run owns their
+    -- cards from the start, for their Rank cards. The wolf holds the pet
+    -- slot from the start and grows to rank II; replaced, its card can be
+    -- drafted back.
     { id = 75, kind = S, kit = 1, icon = 132369, abilities = { AUTO_SHOT } },
+    { id = C_MULTI, kind = S, kit = 1, icon = 132330, abilities = { MULTI } },
     { id = 883, kind = S, kit = 1, family = BEAST_MASTERY, rarity = RARE, icon = 132161, ward = W_WOLF, maxRank = 2 },
 
     -- Beast Mastery.
@@ -386,7 +399,6 @@ Content.hunter = {
 
     -- Marksmanship.
     { id = C_AIMED, kind = S, family = MARKSMANSHIP, starter = 1, icon = 135130, abilities = { AIMED } },
-    { id = C_MULTI, kind = S, family = MARKSMANSHIP, icon = 132330, abilities = { MULTI } },
     { id = 3044, kind = S, family = MARKSMANSHIP, icon = 132218, abilities = { ARCANE } },
     { id = C_SERPENT_STING, kind = S, family = MARKSMANSHIP, icon = 132204, abilities = { SERPENT_STING } },
     { id = 1130, kind = S, family = MARKSMANSHIP, rarity = UNCOMMON, icon = 132212, maxRank = 1,
@@ -426,7 +438,8 @@ Content.hunter = {
       triggers = { { on = D.ON_DODGE, effect = D.EFF_COUNTER, a = MONGOOSE_C, b = 1 } } },
     -- Defence: dodge.
     { id = 13163, kind = S, family = SURVIVAL, icon = 132159, ward = W_MONKEY, maxRank = 1 },
-    { id = 19184, kind = T, family = SURVIVAL, rarity = UNCOMMON, icon = 136100, needs = TRAP,
+    -- Entrapment hears the fire traps' hits: a Freezing Trap deals none.
+    { id = 19184, kind = T, family = SURVIVAL, rarity = UNCOMMON, icon = 136100, needs = FIRETRAP,
       abilities = { ENTRAP_ROOT },
       triggers = { { on = D.ON_HIT, tag = TRAP, effect = D.EFF_EXTRA, a = ENTRAP_ROOT, b = 1, c = 10000 } } },
     { id = 19239, kind = T, family = SURVIVAL, icon = 136106, maxPicks = 2, needs = TRAP,
@@ -437,7 +450,7 @@ Content.hunter = {
       mods = { { stat = D.M_HASTE, tag = TRAP, value = 6667 } } },
     -- Tree-gated: Strider Kick, Lacerating Strikes.
     { id = 1317257, kind = S, family = SURVIVAL, rarity = RARE, icon = 132198, node = 12, abilities = { STRIDER } },
-    { id = 1310533, kind = T, family = SURVIVAL, rarity = RARE, icon = 132155, needs = MELEE, node = 13,
+    { id = 1310533, kind = T, family = SURVIVAL, rarity = RARE, icon = 132155, needs = BITE_T, node = 13,
       triggers = {
         { on = D.ON_HIT, ability = RAPTOR, effect = D.EFF_POOL, a = LACERATING, b = 4000, c = 1 },
         { on = D.ON_HIT, ability = MONGOOSE, effect = D.EFF_POOL, a = LACERATING, b = 4000, c = 1 },
@@ -491,8 +504,8 @@ Content.hunter = {
     { id = 16, cost = 2, icon = 135840, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}

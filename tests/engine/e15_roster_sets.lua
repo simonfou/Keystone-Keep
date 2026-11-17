@@ -28,7 +28,7 @@ local SKIP_ENDS = {
 
   PALADIN = "11 11 11",
 
-  HUNTER = false,
+  HUNTER = "11 11 11",
 
   ROGUE = "11 11 11",
 

@@ -23,7 +23,7 @@ under [Ids](#ids).
 | --- | --- | --- | --- | --- | --- | --- |
 | Warrior | plate | 2205 / 70 | Arms, Fury, Protection | 72 (one rank-1 Heroic Strike) | 1 | [warrior.md](classes/warrior.md) |
 | Paladin | plate | 1900 / 60 | Holy, Protection, Retribution | 40 (one rank-1 Holy Strike) | 2 | [paladin.md](classes/paladin.md) |
-| Hunter | mail | 1000 / 40 | Beast Mastery, Marksmanship, Survival | 36 (one rank-1 Auto Shot) | 3 | [hunter.md](classes/hunter.md) |
+| Hunter | mail | 2900 / 40 | Beast Mastery, Marksmanship, Survival | 36 (one rank-1 Auto Shot) | 3 | [hunter.md](classes/hunter.md) |
 | Rogue | leather | 2444 / 30 | Assassination, Combat, Subtlety | 40 (one rank-1 Sinister Strike) | 4 | [rogue.md](classes/rogue.md) |
 | Priest | cloth | 800 / 20 | Discipline, Holy, Shadow | 60 (one rank-1 Smite) | 5 | [priest.md](classes/priest.md) |
 | Shaman | mail | 1556 / 50 | Elemental, Enhancement, Restoration | 90 (a rank-1 Lightning Bolt deals 81) | its own small ids | [shaman.md](classes/shaman.md) |
