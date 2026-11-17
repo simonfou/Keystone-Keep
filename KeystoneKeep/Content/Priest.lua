@@ -1,7 +1,9 @@
 local addonName, ns = ...
 
--- The Priest: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
+-- The Priest: its kit and its three families' cards, on the neutral cards
+-- (Content/Shared.lua) and the roster of the Scourge and the murlocs with
+-- its rules and waves (Content/Roster.lua), every enemy of which ends in
+-- contact with the tower. Distances are in
 -- arena units, times in ticks (20 per second), powers in basis points of
 -- the class unit (60, one rank-1 Smite). Ids come from block 5
 -- (docs/classes.md); card ids are spell ids and icons are file ids. Card
@@ -17,13 +19,14 @@ local Shared = Content.shared
 local SPELL, ULT, PLACE = D.TAG_SPELL, D.TAG_ULT, D.TAG_PLACE
 -- Class-local tags. LIGHT: Smite and Holy Fire. PENITENCE and SEAR tag
 -- one ultimate each, for the nodes that raise it. SOUL: Weakened Soul.
--- EXECUTE: Shadow Word: Death.
+-- EXECUTE: Shadow Word: Death. SHADOW_HIT: what deals Shadow damage, for
+-- the talents that act on it. MARKS: what puts the pain mark on.
 local LIGHT, PENANCE, NOVA, FLAY = 4096, 8192, 16384, 32768
 local SMITE_TAG, PENITENCE, SEAR, SOUL, EXECUTE = 65536, 131072, 262144, 524288, 1048576
--- Class-local marks: PAIN on a target of Shadow Word: Pain or Holy Fire,
--- the one Penance seeks and Power in Light punishes; FIRE on a target of
--- Holy Fire alone.
-local MARK_PAIN, MARK_FIRE = 1, 2
+local SHADOW_HIT, MARKS = 2097152, 4194304
+-- Class-local mark: PAIN on a target of Shadow Word: Pain or Holy Fire,
+-- the one Penance seeks and Power in Light punishes.
+local MARK_PAIN = 1
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 
@@ -35,7 +38,7 @@ local ULT_SEAR, SEAR_PULSE, SHIELD_CAST, REFLECTION, HALO_BURN = 5009, 5010, 501
 local PENANCE_BOLT, PAIN, STARSHARDS, FOCUS, SHADOWGUARD_ZAP = 5020, 5021, 5022, 5023, 5024
 local FEEDBACK, POWER_INFUSION, AEGIS_BURST = 5025, 5026, 5027
 -- Holy.
-local HOLY_NOVA, HOLY_FIRE, CHASTISE, NOVA_REACH, MENDING_BOLT, FLASH = 5040, 5041, 5042, 5043, 5044, 5045
+local HOLY_NOVA, HOLY_FIRE, CHASTISE, MENDING_BOLT, FLASH = 5040, 5041, 5042, 5044, 5045
 -- Shadow.
 local MIND_FLAY, PLAGUE, MIND_BLAST, BLACKOUT_STUN, DOMINATE, SCREAM = 5060, 5061, 5062, 5063, 5064, 5065
 local SW_DEATH = 5066
@@ -59,30 +62,33 @@ local DISCIPLINE, HOLY, SHADOW = 1, 2, 3
 local AURA = 1
 
 Content.priest = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 60,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Cloth, under its kit shield: less health and Armor than the mail
     -- tower.
-    hp = 800, armor = 20,
-    -- The base attack first: no enemy may outrange it.
-    abilities = { SMITE, SILENCE, SHIELD_CAST },
+    hp = 900, armor = 20,
+    -- The base attack first: no enemy may outrange it. Holy Nova is every
+    -- family's ring clear.
+    abilities = { SMITE, SILENCE, SHIELD_CAST, HOLY_NOVA },
     -- The placeable and the ultimates come from the tree.
     placeable = TENDRILS,
     spellSlots = 4,
     -- Two Aura places, apart from the spell slots.
     groups = { 2 },
     -- Each Power Word: Shield leaves Weakened Soul and starts Divine
-    -- Aegis's store empty.
+    -- Aegis's store empty. Each Holy Nova, a free one included, also heals
+    -- the tower a little.
     triggers = {
       { on = D.ON_CAST, ability = SHIELD_CAST, effect = D.EFF_BUFF, a = WEAKENED_SOUL },
       { on = D.ON_CAST, ability = SHIELD_CAST, effect = D.EFF_SPEND, a = AEGIS, b = 0 },
+      { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_HEAL, a = 50 },
     },
   },
   abilities = {
-    -- The kit: Smite, Silence, Power Word: Shield, Void Tendrils and the
-    -- ultimates' parts.
+    -- The kit: Smite, Silence, Power Word: Shield, Holy Nova, Void
+    -- Tendrils and the ultimates' parts.
     { id = SMITE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SMITE_TAG,
       power = 10000, sel = { NEAREST } },
     { id = SILENCE, act = D.ACT_INTERRUPT, cd = 400, range = 60, lockTicks = 100, school = D.SHADOW, tags = SPELL },
@@ -99,7 +105,7 @@ Content.priest = {
     -- tower ascends; each volley is three Penance bolts.
     { id = ULT_PENITENCE, act = D.ACT_BUFF, cd = 1, school = D.HOLY, tags = SPELL + ULT, buff = PENITENCE_BUFF },
     { id = PENITENCE_VOLLEY, act = D.ACT_FIELD, cd = 20, school = D.HOLY, tags = SPELL + ULT + PENITENCE,
-      power = 19500, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
+      power = 22500, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
     -- Crystalline Reflection: a strike back at a melee attacker while
     -- the shield holds.
     { id = REFLECTION, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL,
@@ -114,7 +120,7 @@ Content.priest = {
       rankOf = HOLY_NOVA },
     -- Mind Sear: a Mind Flay tick on every enemy each second while it
     -- lasts.
-    { id = ULT_SEAR, act = D.ACT_BUFF, cd = 1, school = D.SHADOW, tags = SPELL + ULT, buff = SEAR_BUFF },
+    { id = ULT_SEAR, act = D.ACT_BUFF, cd = 1, school = D.SHADOW, tags = SPELL + ULT + SHADOW_HIT, buff = SEAR_BUFF },
     { id = SEAR_PULSE, act = D.ACT_FIELD, cd = 20, school = D.SHADOW, tags = SPELL + ULT + SEAR, power = 4000,
       rankOf = MIND_FLAY, slowBp = 5000, slowTicks = 25, needBuff = SEAR_BUFF },
 
@@ -122,18 +128,21 @@ Content.priest = {
     -- firings, each at the nearest enemy that carries the pain mark. The
     -- channel holds the action lane, ahead of Mind Flay.
     { id = PENANCE_BOLT, act = D.ACT_STRIKE, cd = 240, range = 72, school = D.HOLY, tags = SPELL + PENANCE,
-      power = 6500, lane = 1, busy = 60, channel = 1, prio = 6,
+      power = 7500, lane = 1, busy = 60, channel = 1, prio = 6,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_PAIN }, NEAREST } },
     -- One new target per cast, so about three live at once.
-    { id = PAIN, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.SHADOW, tags = SPELL, status = ST_PAIN,
+    { id = PAIN, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT + MARKS,
+      status = ST_PAIN,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PAIN } } },
     { id = STARSHARDS, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.ARCANE, tags = SPELL, status = ST_STAR,
       sel = { { filter = D.F_ANY, score = D.S_FARTHEST } } },
     { id = FOCUS, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.HOLY, buff = FOCUS_BUFF },
-    { id = SHADOWGUARD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW, tags = SPELL,
+    { id = SHADOWGUARD_ZAP, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW,
+      tags = SPELL + SHADOW_HIT,
       power = 5500, sel = { NEAREST } },
     -- A ready Feedback waits for a cast to start.
-    { id = FEEDBACK, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.SHADOW, tags = SPELL, power = 8500,
+    { id = FEEDBACK, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT,
+      power = 8500,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING } } },
     { id = POWER_INFUSION, act = D.ACT_BUFF, cd = 900, school = D.HOLY, buff = INFUSION_BUFF },
     -- Divine Aegis: what the broken shield absorbed, to every enemy near
@@ -141,17 +150,16 @@ Content.priest = {
     { id = AEGIS_BURST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 24, school = D.HOLY, tags = SPELL,
       addCounter = AEGIS },
 
-    -- Holy.
+    -- Holy Nova, the ring clear: every enemy within 20 of the tower, where
+    -- the roster's enemies stand in contact.
     { id = HOLY_NOVA, act = D.ACT_AREA, cd = 80, radius = 20, school = D.HOLY, tags = SPELL + NOVA, power = 5000 },
-    { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT, power = 17000,
+
+    -- Holy.
+    { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT + MARKS,
+      power = 17000,
       status = ST_FIRE, sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
     { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 29000,
       stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
-    -- Holy Reach's nova: every enemy burning with Holy Fire beyond Holy
-    -- Nova's ring, as wide as radius cards make it.
-    { id = NOVA_REACH, act = D.ACT_AREA, passive = 1, cd = 1, radius = 100, minRangeOf = HOLY_NOVA, school = D.HOLY,
-      tags = SPELL + NOVA, power = 5000, rankOf = HOLY_NOVA,
-      sel = { { filter = D.F_MARK, param = MARK_FIRE } } },
     -- Confounding Flash stuns the 8 nearest within 30 that a stun would
     -- take on, and leaves them taking more Holy damage.
     { id = FLASH, act = D.ACT_AREA, cd = 400, radius = 30, cap = 8, school = D.HOLY, tags = SPELL,
@@ -161,16 +169,19 @@ Content.priest = {
 
     -- Shadow. Mind Flay's three ticks: the cast, then two later firings,
     -- each at the nearest enemy. The channel holds the action lane.
-    { id = MIND_FLAY, act = D.ACT_STRIKE, cd = 60, range = 40, school = D.SHADOW, tags = SPELL + FLAY, power = 4000,
+    { id = MIND_FLAY, act = D.ACT_STRIKE, cd = 60, range = 40, school = D.SHADOW, tags = SPELL + FLAY + SHADOW_HIT,
+      power = 4000,
       slowBp = 5000, slowTicks = 25, lane = 1, busy = 60, channel = 1, sel = { NEAREST } },
-    { id = PLAGUE, act = D.ACT_STRIKE, cd = 480, range = 60, school = D.SHADOW, tags = SPELL, status = ST_PLAGUE,
+    { id = PLAGUE, act = D.ACT_STRIKE, cd = 480, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT,
+      status = ST_PLAGUE,
       sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PLAGUE } } },
-    { id = MIND_BLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL, power = 21000,
+    { id = MIND_BLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT,
+      power = 21000,
       sel = { ELITE_FIRST, NEAREST } },
     -- Shadow Word: Death aims only at an enemy at or under 20% health,
     -- the one with the least first. A target that lives costs the tower
     -- 5% of its health, never taking it under 10%.
-    { id = SW_DEATH, act = D.ACT_STRIKE, cd = 360, range = 60, school = D.SHADOW, tags = SPELL + EXECUTE,
+    { id = SW_DEATH, act = D.ACT_STRIKE, cd = 360, range = 60, school = D.SHADOW, tags = SPELL + EXECUTE + SHADOW_HIT,
       power = 37000, hpCostBp = 500, hpCostKill = 1, hpFloorBp = 1000,
       sel = { { filter = D.F_MARK, score = D.S_HPMIN, param = D.MARK_LOW } } },
     { id = BLACKOUT_STUN, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW, tags = SPELL,
@@ -184,7 +195,7 @@ Content.priest = {
   },
   statuses = {
     { id = ST_PAIN, period = 60, power = 3000, duration = 360, school = D.SHADOW, mark = MARK_PAIN },
-    { id = ST_FIRE, period = 40, power = 2100, duration = 200, school = D.HOLY, mark = MARK_PAIN + MARK_FIRE },
+    { id = ST_FIRE, period = 40, power = 2100, duration = 200, school = D.HOLY, mark = MARK_PAIN },
     { id = ST_PLAGUE, period = 60, power = 4250, duration = 480, school = D.SHADOW },
     { id = ST_STAR, period = 40, power = 14334, duration = 120, school = D.ARCANE },
     { id = ST_FLASH, duration = 120, school = D.HOLY, takenBp = 2500, takenSchool = D.HOLY },
@@ -217,9 +228,10 @@ Content.priest = {
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- Holy's Smite is the tower's own attack: the run owns its card from
-    -- the start, for its Rank cards.
+    -- Smite and Holy Nova are the tower's own: the run owns their Holy
+    -- cards from the start, for their Rank cards.
     { id = 585, kind = S, kit = 1, family = HOLY, icon = 135924, abilities = { SMITE } },
+    { id = 15237, kind = S, kit = 1, family = HOLY, icon = 135922, abilities = { HOLY_NOVA } },
 
     -- Discipline.
     { id = C_PENANCE, kind = S, family = DISCIPLINE, starter = 1, icon = 237545, abilities = { PENANCE_BOLT },
@@ -230,7 +242,8 @@ Content.priest = {
           c = 10000 },
       } },
     { id = 589, kind = S, family = DISCIPLINE, family2 = SHADOW, icon = 136207, abilities = { PAIN } },
-    { id = 1309969, kind = T, family = DISCIPLINE, rarity = UNCOMMON, icon = 135972, maxPicks = 3,
+    -- Power in Light acts on the pain mark: it needs a card that puts it on.
+    { id = 1309969, kind = T, family = DISCIPLINE, rarity = UNCOMMON, icon = 135972, maxPicks = 3, needs = MARKS,
       mods = {
         { stat = D.M_DAMAGE, tag = SMITE_TAG, mark = MARK_PAIN, value = 1500 },
         { stat = D.M_DAMAGE, tag = PENANCE, mark = MARK_PAIN, value = 1500 },
@@ -263,11 +276,8 @@ Content.priest = {
     { id = 10060, kind = S, family = DISCIPLINE, rarity = EPIC, icon = 135939, maxRank = 1, node = 4,
       abilities = { POWER_INFUSION } },
 
-    -- Holy. Each Holy Nova, a free one included, also heals the tower a
-    -- little.
-    { id = 15237, kind = S, family = HOLY, starter = 1, icon = 135922, abilities = { HOLY_NOVA },
-      triggers = { { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_HEAL, a = 50 } } },
-    { id = C_HOLY_FIRE, kind = S, family = HOLY, icon = 135972, abilities = { HOLY_FIRE } },
+    -- Holy.
+    { id = C_HOLY_FIRE, kind = S, family = HOLY, starter = 1, icon = 135972, abilities = { HOLY_FIRE } },
     -- At most one free nova per tick.
     { id = 14909, kind = T, family = HOLY, rarity = UNCOMMON, icon = 135973, maxPicks = 3, needs = NOVA,
       needsCard = C_HOLY_FIRE,
@@ -281,10 +291,10 @@ Content.priest = {
         { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_CUT, a = CHASTISE, b = 20 },
       } },
     { id = 1277455, kind = S, family = HOLY, rarity = UNCOMMON, icon = 135907, maxRank = 1, abilities = { FLASH } },
-    { id = 27789, kind = T, family = HOLY, rarity = UNCOMMON, icon = 135949, needs = NOVA, abilities = { NOVA_REACH },
-      mods = { { stat = D.M_RANGE_BP, tag = LIGHT, value = 1000 }, { stat = D.M_RADIUS, tag = NOVA, value = 1000 } },
-      triggers = { { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_EXTRA, a = NOVA_REACH, b = 1,
-        c = 10000 } } },
+    -- Holy Reach: Smite's and Holy Fire's range and Holy Nova's radius,
+    -- two picks.
+    { id = 27789, kind = T, family = HOLY, rarity = UNCOMMON, icon = 135949, maxPicks = 2,
+      mods = { { stat = D.M_RANGE_BP, tag = LIGHT, value = 1000 }, { stat = D.M_RADIUS, tag = NOVA, value = 1000 } } },
     { id = 14889, kind = T, family = HOLY, icon = 135967, maxPicks = 3,
       mods = { { stat = D.M_CRIT, school = D.HOLY, value = 200 } } },
     -- 10% off the cooldown: 1 / 0.9 = +11.11% speed.
@@ -310,7 +320,9 @@ Content.priest = {
     -- The Plague's host, dying, passes it on with the time it had left.
     { id = 1309950, kind = T, family = SHADOW, rarity = RARE, icon = 252996, needsCard = C_PLAGUE,
       triggers = { { on = D.ON_DEATH, status = ST_PLAGUE, effect = D.EFF_SPREAD, a = ST_PLAGUE, b = 2, c = 20 } } },
-    { id = 15257, kind = T, family = SHADOW, rarity = RARE, icon = 136123,
+    -- Shadow Weaving, Blackout and Vampiric Embrace act on Shadow damage:
+    -- each needs a card that deals it.
+    { id = 15257, kind = T, family = SHADOW, rarity = RARE, icon = 136123, needs = SHADOW_HIT,
       triggers = {
         { on = D.ON_HIT, school = D.SHADOW, effect = D.EFF_STATUS, a = ST_WEAVE },
         { on = D.ON_DOT, school = D.SHADOW, effect = D.EFF_STATUS, a = ST_WEAVE },
@@ -321,11 +333,11 @@ Content.priest = {
       mods = { { stat = D.M_CRIT, tag = EXECUTE, value = 3000 } } },
     { id = 17322, kind = T, family = SHADOW, icon = 136130,
       mods = { { stat = D.M_RANGE_BP, tag = SPELL, school = D.SHADOW, value = 2000 } } },
-    { id = 15326, kind = T, family = SHADOW, rarity = UNCOMMON, icon = 136160, maxPicks = 3,
+    { id = 15326, kind = T, family = SHADOW, rarity = UNCOMMON, icon = 136160, maxPicks = 3, needs = SHADOW_HIT,
       abilities = { BLACKOUT_STUN },
       triggers = { { on = D.ON_HIT, school = D.SHADOW, chance = 400, effect = D.EFF_EXTRA, a = BLACKOUT_STUN, b = 1,
         c = 10000 } } },
-    { id = 15286, kind = T, family = SHADOW, rarity = RARE, icon = 136230,
+    { id = 15286, kind = T, family = SHADOW, rarity = RARE, icon = 136230, needs = SHADOW_HIT,
       mods = { { stat = D.M_LEECH, school = D.SHADOW, value = 1000 } } },
     -- Tree-gated: Shadowform, Mind Control, Psychic Scream.
     { id = 15473, kind = T, family = SHADOW, rarity = EPIC, group = AURA, icon = 136200, node = 12,
@@ -382,8 +394,8 @@ Content.priest = {
     { id = 16, cost = 2, icon = 136243, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}
@@ -403,7 +415,6 @@ Content.addVisuals("PRIEST", {
   [SEAR_PULSE] = { r = 150, g = 70, b = 200 },
   [AEGIS_BURST] = { r = 255, g = 250, b = 200 },
   [HOLY_NOVA] = { r = 255, g = 235, b = 160 },
-  [NOVA_REACH] = { r = 255, g = 235, b = 160 },
   [FLASH] = { r = 255, g = 250, b = 220 },
   [SCREAM] = { r = 120, g = 60, b = 160 },
 })

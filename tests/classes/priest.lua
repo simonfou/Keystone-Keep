@@ -1,12 +1,13 @@
 -- The Priest's tests: options for the generic class tests, and its own
--- tests. See docs/classes.md and docs/classes/priest.md.
+-- tests: its kit on the roster, cards, tree, locale strings and page. See
+-- docs/classes.md and docs/classes/priest.md.
 
 local T = ...
 local ns, Sim, D = T.ns, T.Sim, T.D
 local check, eq, own = T.check, T.eq, T.own
 
 -- Ids the tests read, from Content/Priest.lua.
-local SMITE, PENANCE_BOLT, PENITENCE_VOLLEY, SEAR_PULSE = 5001, 5020, 5006, 5010
+local SMITE, SILENCE, SHIELD_CAST, PENANCE_BOLT, PENITENCE_VOLLEY, SEAR_PULSE = 5001, 5002, 5011, 5020, 5006, 5010
 local ULT_HALO, HALO_RETURN = 5007, 5008
 local PAIN, HOLY_NOVA, HOLY_FIRE, CHASTISE, TENDRIL_GRIP, DOMINATE = 5021, 5040, 5041, 5042, 5004, 5064
 local FOCUS_BUFF, PENITENCE_BUFF = 5450, 5452
@@ -15,7 +16,12 @@ local C_SHADOWGUARD, C_FEEDBACK, C_MENDING, C_SHADOWFORM, C_INNER_FOCUS = 18137,
 local C_HOLY_FIRE, C_SEARING, C_REACH, C_MIND_CONTROL, C_FLASH = 14914, 14909, 27789, 605, 1277455
 local C_AEGIS, C_MARTYRDOM, C_WARDING, C_EMBRACE = 431622, 14531, 402000, 15286
 local C_POWER_IN_LIGHT, C_WEAVING, C_PLAGUE, C_CONTAGION, C_SW_DEATH = 1309969, 15257, 2944, 1309950, 1309595
-local C_MIND_FLAY = 15407
+local C_MIND_FLAY, C_IMP_FLAY, C_SMITE, C_SHADOW_REACH, C_FURY = 15407, 1225139, 585, 17322, 18530
+local ULT_SEAR, STARSHARDS = 5009, 5022
+-- Roster enemies (Content/Roster.lua), by index: the forager, the hunter
+-- (a spear bolt from 58), the skeleton (Armor 25) and the banshee (a bolt
+-- from 50).
+local R_FORAGER, R_HUNTER, R_SKELETON, R_BANSHEE = 1, 3, 6, 9
 local FLASH, MIND_FLAY, MIND_BLAST, SW_DEATH, PLAGUE = 5045, 5060, 5062, 5066, 5061
 local ULT_PENITENCE, REFLECTION, AEGIS_BURST, SHADOWGUARD_ZAP, MENDING_BOLT = 5005, 5012, 5027, 5024, 5044
 local ST_FIRE, ST_PLAGUE, ST_WEAVE = 5401, 5402, 5405
@@ -25,7 +31,17 @@ local C_BLACKOUT, C_EARLY_DEMISE, C_SCREAM = 15326, 1310076, 8122
 local ST_PAIN, ST_STAR, ST_FLASH = 5400, 5403, 5404
 local INNER_FOCUS, SHADOWGUARD = 5500, 5501
 local World, Abil, Buff = Sim.World, Sim.Abil, Sim.Buff
-local BP = D.BP
+local BP, SUB = D.BP, World.SUB
+local function n0(v) return ("%.0f"):format(math.floor(v)) end
+local function pct(bp) return n0(bp / 100) end
+local function sec(t) return t % 20 == 0 and n0(t / 20) or ("%.1f"):format(t / 20) end
+
+local function find(list, id)
+  for _, e in ipairs(list) do
+    if e.id == id then return e end
+  end
+  error("no entry " .. id)
+end
 
 -- The power of the Priest's ability id, in bp of U.
 local function powerOf(id)
@@ -200,7 +216,7 @@ return {
     { "two Aura places stand beside the four spell slots", function()
       local w = newRun(ALL, 1)
       own(w, C_PENANCE)
-      for _, id in ipairs({ C_PAIN, C_STARSHARDS, C_NOVA }) do own(w, id) end
+      for _, id in ipairs({ C_PAIN, C_STARSHARDS, C_HOLY_FIRE }) do own(w, id) end
       check(not valid(w, C_MIND_BLAST), "four spells fill the spell slots")
       check(valid(w, C_SHADOWGUARD) and valid(w, C_SHADOWFORM), "an Aura still fits")
       own(w, C_SHADOWGUARD)
@@ -269,7 +285,7 @@ return {
 
     { "Void Tendrils roots and taunts the pack but never the boss", function()
       local w = newRun({ 1, 16 }, 1)
-      own(w, C_NOVA)
+      own(w, C_HOLY_FIRE)
       local ent, boss = w.ent, 0
       local rooted, taunted, placed = 0, 0, false
       run(w, 2600, function(kind, a, b)
@@ -304,7 +320,7 @@ return {
       ns.Content.sets.PRIEST_HYMN = content(waves, 1000)
       for _, case in ipairs({ { nodes = { 6, 7, 8 }, ready = false }, { nodes = { 6, 7, 8, 9 }, ready = true } }) do
         local w = Sim.newRun({ seed = 11, keystone = 1, class = "PRIEST_HYMN", nodes = bits(case.nodes), ult = 6 })
-        own(w, C_NOVA)
+        own(w, C_HOLY_FIRE)
         own(w, C_CHASTISE)
         local fired = {}
         run(w, 702, function(kind, a, b, x, y, v, tick)
@@ -351,23 +367,39 @@ return {
         ("a volley of %.0f against a bolt of %.0f"):format(volley[s] or 0, bolt[s] or 0))
     end },
 
-    { "Holy Reach's nova spares an enemy inside Holy Nova's ring", function()
+    { "Holy Reach: +10% a pick to Smite's and Holy Fire's range and Holy Nova's radius, two picks", function()
+      -- Whether Smite and Holy Fire reach an enemy at d, and Holy Nova one
+      -- at r, after picks of Holy Reach.
+      local function reaches(picks, d, r)
+        local w = aimRun()
+        own(w, C_HOLY_FIRE)
+        for _ = 1, picks do own(w, C_REACH) end
+        local far = park(w, K.SWARMER, d, 0)
+        local _, smite = fire(w, SMITE)
+        local _, holyFire = fire(w, HOLY_FIRE)
+        w.ent.alive[far] = false
+        w.grid.stale = true
+        local near = park(w, K.SWARMER, 0, r)
+        local _, _, n = fire(w, HOLY_NOVA)
+        return (smite == far and "smite" or "-") .. " " .. (holyFire == far and "fire" or "-") .. " "
+          .. (n[near] and "nova" or "-")
+      end
+      eq(reaches(0, 60, 20), "smite fire nova", "60 and 20 without it")
+      eq(reaches(0, 63, 21), "- - -", "not at 63 and 21")
+      eq(reaches(1, 66, 22), "smite fire nova", "one pick: 66 and 22")
+      eq(reaches(1, 69, 23), "- - -", "not at 69 and 23")
+      eq(reaches(2, 72, 24), "smite fire nova", "two picks: 72 and 24")
       local w = aimRun()
-      own(w, C_NOVA)
-      own(w, C_HOLY_FIRE)
       own(w, C_REACH)
-      local near, far = park(w, K.SWARMER, 10, 0), park(w, K.SWARMER, 50, 0)
-      local _, a = fire(w, HOLY_FIRE)
-      local _, b = fire(w, HOLY_FIRE)
-      check(a == near and b == far, "both burn")
-      local _, _, n = fire(w, HOLY_NOVA)
-      eq(n[near], 1, "the burning enemy within 20: Holy Nova alone")
-      eq(n[far], 1, "the burning enemy beyond: Holy Reach's nova")
+      own(w, C_REACH)
+      check(not valid(w, C_REACH), "two picks at most")
+      local card = find(ns.Content.sets.PRIEST.cards, C_REACH)
+      eq(card.abilities, nil, "it adds no ability")
+      eq(card.triggers, nil, "and no trigger")
     end },
 
     { "Searing Light casts at most one free nova per tick", function()
       local w = aimRun({ 6 }, 6)
-      own(w, C_NOVA)
       own(w, C_HOLY_FIRE)
       for _ = 1, 3 do own(w, C_SEARING) end
       for i = 1, 24 do park(w, K.SWARMER, 6 + i % 12, i - 12) end
@@ -421,7 +453,7 @@ return {
 
     { "Returning Light hits every enemy again 20 ticks after Halo", function()
       local w = newRun({ 6, 7, 8, 9, 10 }, 6)
-      own(w, C_NOVA)
+      own(w, C_HOLY_FIRE)
       local halo, back = {}, {}
       run(w, 400, function(kind, a, b, x, y, v, tick)
         if kind == "area" and b == ULT_HALO then halo[#halo + 1] = tick end
@@ -434,11 +466,8 @@ return {
       eq(back[1], halo[1] + 20, "20 ticks later")
     end },
 
-    { "the cloth tower: 800 health, Armor 20; every spell takes the default rank step", function()
-      local c = ns.Content.sets.PRIEST
-      eq(c.tower.hp, 800, "health")
-      eq(c.tower.armor, 20, "Armor")
-      for _, a in ipairs(c.abilities) do
+    { "every spell takes the default rank step", function()
+      for _, a in ipairs(ns.Content.sets.PRIEST.abilities) do
         eq(a.rankBp, nil, "rank step of " .. a.id)
       end
     end },
@@ -542,7 +571,7 @@ return {
 
     { "every Holy Nova heals the tower 0.5% of its health", function()
       local w = aimRun()
-      own(w, C_NOVA)
+      own(w, C_HOLY_FIRE)
       park(w, K.SWARMER, 10, 0)
       setHp(w, 5000)
       local before = w.ent.hp[w.towerSlot]
@@ -552,8 +581,8 @@ return {
 
     { "Holy Words: each Smite takes 2 s off Chastise, each Holy Nova 1 s", function()
       local w = aimRun()
+      own(w, C_HOLY_FIRE)
       own(w, C_CHASTISE)
-      own(w, C_NOVA)
       park(w, K.SWARMER, 10, 0)
       local row = T.ownedRow(w, CHASTISE, w.towerSlot)
       w.abl.acc[row] = 500 * BP
@@ -925,19 +954,20 @@ return {
         CARD_402174 = n(bolts) .. " bolts of " .. pct(ab(PENANCE_BOLT).power) .. "% Holy, every "
           .. sec(ab(PENANCE_BOLT).cd) .. " s",
         CARD_589 = pct(pain.power) .. "% Shadow every " .. sec(pain.period) .. " s for " .. sec(pain.duration) .. " s",
-        CARD_1309969 = "+" .. pct(pil[1].value) .. "% Smite and Penance on marked foes",
+        CARD_1309969 = "+" .. pct(pil[1].value) .. "% Smite, Penance on marked foes",
         CARD_1225132 = "+" .. pct(mod(1225132)) .. "% spell damage",
         CARD_10797 = total(star) .. "% Arcane over " .. sec(star.duration) .. " s, farthest foe",
         CARD_14751 = n(bf(FOCUS_BUFF).charges) .. " sure Penance crits per " .. n(ctr(INNER_FOCUS).cap) .. " casts",
-        CARD_431622 = "100% of absorb bursts within " .. n(ab(AEGIS_BURST).radius) .. " on break",
+        CARD_431622 = "100% of absorb bursts within " .. n(ab(AEGIS_BURST).radius),
         CARD_402000 = "-" .. sec(soulCut) .. " s Weakened Soul lockout",
+        CARD_14531 = "1 free Penance when shield breaks",
         CARD_18137 = pct(ab(SHADOWGUARD_ZAP).power) .. "% Shadow at attackers, " .. n(ctr(SHADOWGUARD).cap)
           .. " charges",
         CARD_13896 = pct(ab(FEEDBACK).power) .. "% Shadow to a caster, every " .. sec(ab(FEEDBACK).cd) .. " s",
         CARD_10060 = "+" .. pct(bf(INFUSION_BUFF).mods[1].value) .. "% spell damage " .. sec(bf(INFUSION_BUFF).duration)
           .. " s, every " .. sec(ab(POWER_INFUSION).cd) .. " s",
-        CARD_15237 = pct(ab(HOLY_NOVA).power) .. "% Holy within " .. n(ab(HOLY_NOVA).radius) .. ", heals "
-          .. ("%.1f"):format(trig(C_NOVA).a / 100) .. "%, every " .. sec(ab(HOLY_NOVA).cd) .. " s",
+        CARD_15237 = pct(ab(HOLY_NOVA).power) .. "% Holy within " .. n(ab(HOLY_NOVA).radius) .. ", every "
+          .. sec(ab(HOLY_NOVA).cd) .. " s",
         CARD_14914 = pct(ab(HOLY_FIRE).power) .. "% Holy plus " .. total(burn) .. "% burn, every "
           .. sec(ab(HOLY_FIRE).cd) .. " s",
         CARD_14909 = pct(trig(C_SEARING).chance) .. "% of Fire ticks cast a free Nova",
@@ -945,12 +975,12 @@ return {
           .. sec(trig(C_CHASTISE).b) .. " s",
         CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, +" .. pct(flash.takenBp) .. "% Holy taken on "
           .. n(ab(FLASH).cap),
-        CARD_27789 = "+" .. pct(reach[1].value) .. "% range and radius; Nova hits Fire foes",
+        CARD_27789 = "+" .. pct(reach[1].value) .. "% range and Holy Nova radius",
         CARD_14889 = "+" .. pct(mod(14889)) .. "% Holy crit chance",
         CARD_18530 = "-" .. pct(fury) .. "% Smite and Holy Fire cooldown",
         CARD_401859 = pct(ab(MENDING_BOLT).power) .. "% Holy, " .. n(ab(MENDING_BOLT).jumps) .. " targets, when hit, "
           .. sec(trig(C_MENDING).icd) .. " s",
-        CARD_431664 = "1 Smite reset per Holy crit, at most " .. n(20 / trig(431664).icd) .. "/s",
+        CARD_431664 = "1 Smite reset per Holy crit, " .. n(20 / trig(431664).icd) .. "/s max",
         CARD_15407 = n(flays) .. " ticks of " .. pct(ab(MIND_FLAY).power) .. "% Shadow, " .. pct(ab(MIND_FLAY).slowBp)
           .. "% slow",
         CARD_1225139 = "+" .. pct(mod(1225139)) .. "% Mind Flay damage",
@@ -959,17 +989,16 @@ return {
         CARD_1309950 = n(trig(C_CONTAGION).b) .. " jumps of the Plague on death",
         CARD_15257 = "+" .. pct(weave.takenBp) .. "% Shadow taken per stack, max " .. n(weave.stackCap),
         CARD_8092 = pct(ab(MIND_BLAST).power) .. "% Shadow, every " .. sec(ab(MIND_BLAST).cd) .. " s",
-        CARD_1309595 = pct(ab(SW_DEATH).power) .. "% Shadow to a foe under " .. pct(c.rules.lowHpBp) .. "%, every "
-          .. sec(ab(SW_DEATH).cd) .. " s",
+        CARD_1309595 = pct(ab(SW_DEATH).power) .. "% Shadow to a foe under " .. pct(c.rules.lowHpBp) .. "%",
         CARD_1310076 = "+" .. pct(mod(C_EARLY_DEMISE)) .. "% Shadow Word: Death crit chance",
         CARD_17322 = "+" .. pct(mod(17322)) .. "% Shadow spell range",
         CARD_15326 = pct(trig(C_BLACKOUT).chance) .. "% of Shadow hits stun " .. sec(ab(BLACKOUT_STUN).stunTicks) .. " s",
         CARD_15286 = pct(mod(C_EMBRACE)) .. "% of Shadow damage heals the tower",
-        CARD_15473 = "+" .. pct(form[1].value) .. "% Shadow and Smite, " .. n((15000 + form[2].value) / BP)
+        CARD_15473 = "+" .. pct(form[1].value) .. "% Shadow, Smite; " .. n((15000 + form[2].value) / BP)
           .. "x Shadow crits",
-        CARD_605 = sec(ab(DOMINATE).stunTicks) .. " s stun, healthiest non-boss, every " .. sec(ab(DOMINATE).cd) .. " s",
+        CARD_605 = sec(ab(DOMINATE).stunTicks) .. " s stun, healthiest non-boss",
         CARD_8122 = sec(ab(SCREAM).stunTicks) .. " s stun on " .. n(ab(SCREAM).cap) .. " foes within "
-          .. n(ab(SCREAM).radius) .. ", every " .. sec(ab(SCREAM).cd) .. " s",
+          .. n(ab(SCREAM).radius),
         NODE_PRIEST_1_FACE = "Ultimate: a full Power Word: Shield, then for " .. sec(ult) .. " s a volley of "
           .. n(bolts) .. " Penance bolts hits every enemy each second (bosses 25%).",
         NODE_PRIEST_3_FACE = "While Power Word: Shield holds, each melee hit on the tower answers with "
@@ -990,11 +1019,30 @@ return {
         NODE_PRIEST_15_FACE = "Mind Sear lasts " .. sec(longerSear) .. " s longer: " .. sec(longerSear)
           .. " more pulses.",
       }
+      -- The tower's own trigger: each Holy Nova heals it.
+      local heal
+      for _, t in ipairs(c.tower.triggers) do
+        if t.ability == HOLY_NOVA then heal = t end
+      end
+      eq(heal.effect, D.EFF_HEAL, "Holy Nova's heal")
+      local notes = {
+        CARD_15237_NOTE = "Each nova heals the tower " .. ("%.1f"):format(heal.a / 100) .. "%",
+        CARD_1309595_NOTE = "Every " .. sec(ab(SW_DEATH).cd) .. " s; costs " .. pct(ab(SW_DEATH).hpCostBp)
+          .. "% if it survives",
+        CARD_605_NOTE = "Every " .. sec(ab(DOMINATE).cd) .. " s, within " .. n(ab(DOMINATE).range),
+        CARD_8122_NOTE = "Every " .. sec(ab(SCREAM).cd) .. " s; the stun stops casts",
+        CARD_27789_NOTE = "Range of Smite and Holy Fire",
+        CARD_1309969_NOTE = "Marked: Shadow Word: Pain, Holy Fire",
+      }
       local keys = T.localeKeys()
       for _, k in ipairs(T.sortedKeysAny(faces)) do
         local key = k:match("^CARD_") and k .. "_FACE" or k
         eq(keys[key] and keys[key].text, faces[k], key)
       end
+      for _, k in ipairs(T.sortedKeysAny(notes)) do eq(keys[k] and keys[k].text, notes[k], k) end
+      -- The marked foes are those of the two cards that put the mark on.
+      eq(st(ST_PAIN).mark .. " " .. burn.mark, "1 1", "Pain and Holy Fire put the one mark on")
+      eq(pil[1].mark, st(ST_PAIN).mark, "the mark Power in Light reads")
     end },
 
   },

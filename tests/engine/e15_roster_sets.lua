@@ -32,7 +32,7 @@ local SKIP_ENDS = {
 
   ROGUE = "11 11 11",
 
-  PRIEST = false,
+  PRIEST = "11 11 11",
 
   SHAMAN = "11 11 11",
 
