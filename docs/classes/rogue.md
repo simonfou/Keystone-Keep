@@ -249,7 +249,8 @@ i = 30001-31920. Wins of 240:
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
   Skip 87.9%, 70.4%, 49.9%; random 88.8%, 73.6%, 58.7%; the value picker
   89.3%, 78.1%, 68.4%. The draft starts to tell by wave 6, and by wave
-  9 a drafted run holds 18 points more health than no draft. The random
+  9 a run drafted by card value holds 18.5 points more health than no
+  draft, a random draft 8.8. The random
   picker's losses end on wave 14 at the median, the value picker's on
   18.
 - Cards in at least 80% of the value picker's wins under every starter:
