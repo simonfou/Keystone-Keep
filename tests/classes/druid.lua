@@ -2383,6 +2383,13 @@ return {
       local costs = {}
       for id = 1, 5 do costs[id] = n(node(id).cost) end
       local keys = T.localeKeys()
+      -- The forms on whose wins G6's cross part is gated (the class's gate
+      -- option), by their starter cards' names.
+      local crossForms = {}
+      for k, f in ipairs(T.classFile("DRUID").options.gate.crossOn) do
+        crossForms[k] = keys["CARD_" .. ({ I.C_MOONKIN, I.C_CAT, I.C_TREE })[f]].text
+      end
+      crossForms = table.concat(crossForms, " and ")
       -- What the page states once for two rows or two forms.
       eq(is.cap .. " " .. is.splash .. " " .. is.cd, mf.cap .. " " .. mf.splash .. " " .. mf.cd,
         "Insect Swarm takes Moonfire's targets and cooldown")
@@ -2588,6 +2595,8 @@ return {
         "the class's set with the tower at " .. n(tough.tower.hp) .. " health and the Feral card's +"
           .. pct(toughFeral) .. "% health, a Feral tower of " .. n(tough.tower.hp * (BP + toughFeral) / BP),
         "at most " .. n(T.randomGate(T.classFile("DRUID").options)) .. " (`randomGate`)",
+        "The part is held on " .. crossForms .. "'s wins alone, the class's `gate` test option (`crossOn = { "
+          .. table.concat(T.classFile("DRUID").options.gate.crossOn, ", ") .. " }`)",
         "**Thorns** answers the attacker for " .. pct(thorns.power) .. "% Nature",
         "it deals a fixed " .. pct(pulse.power) .. "% of the unit",
       }
@@ -2597,6 +2606,9 @@ return {
       end
       check(#missing == 0, "druid.md does not say:\n" .. table.concat(missing, "\n"))
       check(#phrases >= 90, "phrases: " .. #phrases)
+      -- docs/classes.md names the Druid's gate rule as its option states it.
+      local rule = "The Druid states " .. crossForms .. ":"
+      check(T.readFile(T.root .. "/docs/classes.md"):gsub("%s+", " "):find(rule, 1, true), "docs/classes.md says: " .. rule)
     end },
 
     -- The feel gates fail only when a run misses a limit, so a loosened

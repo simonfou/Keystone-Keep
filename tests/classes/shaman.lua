@@ -1195,6 +1195,9 @@ return {
       for _, p in ipairs(c.pets) do kMin, kMax = math.min(kMin, p.kind), math.max(kMax, p.kind) end
       -- What a rank-1 Lightning Bolt deals against no Armor.
       local lbHit = math.floor(c.unit * lb.power / BP)
+      -- G3's floor of the Searing Totem opener (family 3), the class's gate
+      -- option.
+      local searingFloor = T.classFile("SHAMAN").options.gate.floors[3]
       local phrases = {
         -- Kit.
         "Unit " .. n0(c.unit) .. "; a rank-1 Lightning Bolt deals " .. pct(lb.power) .. "% of it (" .. n0(lbHit)
@@ -1254,6 +1257,8 @@ return {
           and "twice" or "?") .. " the health)",
         -- Balance.
         "at most " .. n0(T.randomGate(T.classFile("SHAMAN").options)) .. " (`randomGate`)",
+        "For this opener the floor is " .. n0(searingFloor) .. "%, the class's `gate` test option (`floors = { [3] = "
+          .. n0(searingFloor) .. " }`)",
         "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
       }
       for _, p in ipairs(phrases) do check(page:find(p, 1, true), "shaman.md says: " .. p) end
@@ -1261,6 +1266,9 @@ return {
       local row = ("| Shaman | mail | %s / %s | Elemental, Enhancement, Restoration | %s (a rank-1 Lightning Bolt "
         .. "deals %s) |"):format(n0(c.tower.hp), n0(c.tower.armor), n0(c.unit), n0(lbHit))
       check(T.readFile(T.root .. "/docs/classes.md"):find(row, 1, true), "docs/classes.md says: " .. row)
+      -- docs/classes.md names the Shaman's gate rule as its option states it.
+      local rule = "The Shaman states " .. n0(searingFloor) .. "% for Searing Totem."
+      check(T.readFile(T.root .. "/docs/classes.md"):gsub("%s+", " "):find(rule, 1, true), "docs/classes.md says: " .. rule)
       -- A number the page states twice is held at each place.
       local function every(pattern, want, what)
         local n = 0
