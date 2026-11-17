@@ -6,12 +6,18 @@ tables. The mechanics are in [effects.md](effects.md); the design is in
 
 ## The classes
 
-In `Content.classes` order. The tower's health and Armor follow the
-class's armour type, and its damage is sized against them: mail is the
-reference (1000 / 40), plate has more of both and deals less damage,
-leather a little less than mail, cloth the least with more damage. U is
-the class's unit (`unit`), the damage its powers are written against;
-the id block is the one under [Ids](#ids).
+In `Content.classes` order. The tower's Armor keeps the class's armour
+type: plate 60 to 70, mail 40 to 50, leather 30, cloth 20. Its health
+places the class. On the roster, a tower has the health at which the
+balance gate ([below](#the-balance-gate)) reads a run drafted by card
+value at about 40% and a random draft at 10% or less, so there the
+health follows the class's kit and not its armour type: the leather
+Rogue has the most, the leather Druid the least. The classes on the
+shared roster keep the health of their armour type, and their damage
+is sized against it: mail is the reference (1000 / 40), cloth has the
+least health and deals more damage. U is the class's unit (`unit`),
+the damage its powers are written against; the id block is the one
+under [Ids](#ids).
 
 | Class | Armour | Tower health / Armor | Families | U | Id block | Content |
 | --- | --- | --- | --- | --- | --- | --- |

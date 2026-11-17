@@ -323,7 +323,7 @@ and 48% with Protection.
 - Defensive Stance gives +10% block and 10% less damage taken in the
   design, here 5% less damage taken alone (Revenge keeps its own +15%
   block). Held from the first tick with the starter, the design's
-  numbers put Protection at 69%, 26 points or more over the other two
+  numbers put Protection at 69%, 25.8 points or more over the other two
   starters.
 - Cleave costs 10 Rage, here none: it is the same swing on a second
   target.
