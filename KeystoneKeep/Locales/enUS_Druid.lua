@@ -127,7 +127,7 @@ L.CARD_8983_NOTE = "+1 s Pounce stun, Charge 4 s sooner"
 
 L.CARD_439745 = "Tree of Life"
 L.CARD_439745_FACE = "1 treant per 8 s, max 2; 150% bloom"
-L.CARD_439745_NOTE = "+105% health; treants pin non-bosses"
+L.CARD_439745_NOTE = "+105% health; treants hold nonbosses"
 L.CARD_467079 = "Force of Nature"
 L.CARD_467079_FACE = "3 treants every 30 s"
 L.CARD_467 = "Thorns"

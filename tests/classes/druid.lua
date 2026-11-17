@@ -2209,8 +2209,8 @@ return {
         CARD_8983_NOTE = "+" .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks)
           .. " s Pounce stun, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
         CARD_439745_NOTE = "+" .. pct(mod(C_TREE)) .. "% health; "
-          .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants pin " or "")
-          .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and "non-bosses" or ""),
+          .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants hold " or "")
+          .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and "nonbosses" or ""),
         CARD_439745 = n(ab(I.TREE_SUMMON).count) .. " treant per " .. sec(ab(I.TREE_SUMMON).cd) .. " s, max "
           .. n(ab(I.TREE_SUMMON).petCap) .. "; " .. pct(ab(I.BLOOM).power) .. "% bloom",
         CARD_467079 = n(ab(I.FON).count) .. " treants every " .. sec(ab(I.FON).cd) .. " s",
