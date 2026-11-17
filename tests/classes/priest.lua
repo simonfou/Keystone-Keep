@@ -204,6 +204,66 @@ end
 
 local ALL = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
 
+-- The Priest on the roster, on a tower that does not fall and never
+-- crits, with no wave before tick 100000: the roster tests park the
+-- roster's enemies and step or fire rows by hand.
+local function rosterSet()
+  local c = T.deepCopy(ns.Content.sets.PRIEST)
+  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
+  c.tower.hp = 2000000
+  c.tower.mods = { { stat = D.M_CRIT, value = -10000 } }
+  c.waves = { { at = 100000, groups = { { enemy = c.enemies[R_FORAGER].kind, count = 1, every = 1, delay = 90000 } } } }
+  return c
+end
+ns.Content.sets.PRIEST_ROSTER = rosterSet()
+
+-- A run of PRIEST_ROSTER with cards owned in order (a starter first).
+local function rosterRun(cards, nodes, ult)
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "PRIEST_ROSTER", nodes = bits(nodes or {}), ult = ult or 0 })
+  for _, id in ipairs(cards or {}) do own(w, id) end
+  return w
+end
+
+-- Parks a still enemy of roster enemy e at dist arena units from the
+-- tower on ray a (0 by default), with health hp (1000000 by default) or
+-- at a wave's scale (waveBp).
+local function rpark(w, e, dist, a, hp, waveBp)
+  local s = World.spawnEnemy(w, e, a or 0, dist * SUB, waveBp)
+  local ent = w.ent
+  ent.speed[s] = 0
+  if not waveBp then ent.hp[s], ent.maxHp[s] = hp or 1000000, hp or 1000000 end
+  w.grid.stale = true
+  return s
+end
+
+-- Steps w ticks times and counts the firings (shots and areas) by ability
+-- id, and by ability id the enemy ids its hits landed on.
+local function watch(w, ticks)
+  local fired, on = {}, {}
+  local tower = w.ent.id[w.towerSlot]
+  for _ = 1, ticks do
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+    Sim.step(w)
+    local last
+    Sim.drainEvents(w, function(kind, a, b, x, y, v)
+      local id
+      if kind == "shot" then id = v end
+      if kind == "area" then id = b end
+      if id then
+        last = id
+        fired[id] = (fired[id] or 0) + 1
+      elseif kind == "hit" and b ~= tower and last then
+        on[last] = on[last] or {}
+        on[last][b] = true
+      end
+    end)
+  end
+  return fired, on
+end
+
+local STARTERS = { C_PENANCE, C_HOLY_FIRE, C_MIND_FLAY }
+local SHADOW_HIT, MARKS = 2097152, 4194304
+
 return {
   options = {
     -- Shadowguard, Prayer of Mending, Divine Aegis and Martyrdom answer
@@ -211,6 +271,15 @@ return {
     -- keep it standing (defence).
     support = { C_SHADOWGUARD, C_MENDING, C_AEGIS, C_MARTYRDOM, C_WARDING, C_EMBRACE },
     families = { "discipline", "holy", "shadow" },
+    -- Every family casts from range, but Holy Nova, the kit's ring clear,
+    -- kills most bodies at the ring: each family's far-death limit sits
+    -- under its measured share (about 10%), the default 60% being out of
+    -- reach on a roster that ends in contact.
+    feel = {
+      [1] = { role = "ranged", farDeaths = 3 },
+      [2] = { role = "ranged", farDeaths = 3 },
+      [3] = { role = "ranged", farDeaths = 3 },
+    },
   },
   tests = {
     { "two Aura places stand beside the four spell slots", function()
@@ -1043,6 +1112,342 @@ return {
       -- The marked foes are those of the two cards that put the mark on.
       eq(st(ST_PAIN).mark .. " " .. burn.mark, "1 1", "Pain and Holy Fire put the one mark on")
       eq(pil[1].mark, st(ST_PAIN).mark, "the mark Power in Light reads")
+    end },
+
+    { "the kit: a cloth tower of 900 health and Armor 20 on the roster; Smite, Silence, Power Word: Shield, Holy Nova", function()
+      local c = ns.Content.sets.PRIEST
+      local R = ns.Content.roster
+      eq(c.tower.hp, 900, "health")
+      eq(c.tower.armor, 20, "cloth Armor")
+      eq(c.tower.spellSlots, 4, "four spell slots")
+      check(c.enemies == R.enemies and c.waves == R.waves, "the roster's enemies and waves")
+      check(c.rules == R.rules, "the roster's rules")
+      eq(table.concat(c.tower.abilities, " "), table.concat({ SMITE, SILENCE, SHIELD_CAST, HOLY_NOVA }, " "),
+        "Smite first, then Silence, Power Word: Shield and Holy Nova")
+      local nova = find(c.abilities, HOLY_NOVA)
+      eq(nova.radius, 20, "Holy Nova within 20, the contact ring")
+      check(nova.cd >= 60 and nova.cd <= 180, "Holy Nova every 3 to 9 s: " .. nova.cd)
+      eq(find(c.cards, C_NOVA).kit, 1, "Holy Nova's card is a kit card")
+      eq(find(c.cards, C_SMITE).kit, 1, "so is Smite's")
+      local starters = {}
+      for _, card in ipairs(c.cards) do
+        if card.starter == 1 then starters[#starters + 1] = card.id .. ":" .. card.family end
+      end
+      eq(table.concat(starters, " "), C_PENANCE .. ":1 " .. C_HOLY_FIRE .. ":2 " .. C_MIND_FLAY .. ":3",
+        "Penance, Holy Fire and Mind Flay start the three families")
+      local w = rosterRun({ C_MIND_FLAY })
+      for _, id in ipairs({ SMITE, SILENCE, SHIELD_CAST, HOLY_NOVA }) do
+        check(T.ownedRow(w, id, w.towerSlot) > 0, "a row of " .. id .. " from the start")
+      end
+    end },
+
+    { "the base attack per family: Smite at the nearest within 60; past every reach the tower strikes nothing", function()
+      for _, starter in ipairs(STARTERS) do
+        local w = rosterRun({ starter })
+        local near = rpark(w, R_FORAGER, 50)
+        rpark(w, R_FORAGER, 55, 40)
+        local fired, on = watch(w, 100)
+        check((fired[SMITE] or 0) >= 4, starter .. ": Smite fires: " .. (fired[SMITE] or 0))
+        check((on[SMITE] or {})[w.ent.id[near]], starter .. ": at the nearest")
+        -- Beyond 72, Penance's reach, nothing strikes; Power Word: Shield
+        -- is cast on the tower itself.
+        w = rosterRun({ starter })
+        rpark(w, R_FORAGER, 75)
+        fired = watch(w, 300)
+        local any = {}
+        for id, k in pairs(fired) do
+          if id ~= SHIELD_CAST then any[#any + 1] = id .. "x" .. k end
+        end
+        eq(table.concat(any, " "), "", starter .. ": nothing fires at an enemy at 75")
+        check((fired[SHIELD_CAST] or 0) >= 1, starter .. ": the shield goes up")
+      end
+      eq(find(ns.Content.sets.PRIEST.abilities, SMITE).range, 60, "Smite reaches 60")
+      eq(find(ns.Content.sets.PRIEST.abilities, PENANCE_BOLT).range, 72, "Penance 72")
+    end },
+
+    { "every family is ranged: no ability carries the MELEE tag", function()
+      local n = 0
+      for _, a in ipairs(ns.Content.sets.PRIEST.abilities) do
+        n = n + 1
+        check((a.tags or 0) % (2 * D.TAG_MELEE) < D.TAG_MELEE, a.id .. " carries no MELEE tag")
+      end
+      check(n >= 30, "abilities read: " .. n)
+    end },
+
+    { "Holy Nova: 50% within 20 every 4 s, every family's ring clear from the first wave", function()
+      local w = rosterRun({ C_PENANCE })
+      local near, far = rpark(w, R_FORAGER, 15), rpark(w, R_FORAGER, 25, 30)
+      local ok, _, n, dmg = fire(w, HOLY_NOVA)
+      check(ok, "it fires")
+      eq(n[near], 1, "within 20")
+      eq(dmg[near], hitOf(HOLY_NOVA), "a rank-1 nova")
+      eq(n[far], nil, "nothing at 25")
+      for _, starter in ipairs(STARTERS) do
+        w = rosterRun({ starter })
+        rpark(w, R_FORAGER, 12)
+        local fired = watch(w, 400)
+        check((fired[HOLY_NOVA] or 0) >= 4, starter .. ": Holy Nova " .. (fired[HOLY_NOVA] or 0))
+      end
+    end },
+
+    -- The ring clear's rank-1 nova on the first wave's bodies, Armor
+    -- included: a forager keeps a sliver that a Smite takes, a skeleton
+    -- needs two novas; a rank-II nova kills a forager. The page states the
+    -- hits.
+    { "Holy Nova's rank-1 hit on a wave-1 forager and a wave-1 skeleton", function()
+      local R = ns.Content.roster
+      local enemies = ns.Content.sets.PRIEST.enemies
+      eq(enemies[R_FORAGER].kind .. " " .. enemies[R_SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+        "the forager's and the skeleton's indices")
+      local said = {}
+      for _, e in ipairs({ R_FORAGER, R_SKELETON }) do
+        local w = rosterRun({ C_PENANCE })
+        local s = rpark(w, e, 15, 0, nil, R.waves[1].scale)
+        eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == R_FORAGER and "32 0" or "38 25", e .. ": health and Armor")
+        local _, _, _, dmg, crit = fire(w, HOLY_NOVA)
+        eq(crit[s], 0, "a plain hit")
+        said[e] = dmg[s]
+        check(w.ent.alive[s], e .. ": it stands")
+        if e == R_FORAGER then
+          fire(w, SMITE)
+          check(not w.ent.alive[s], "a Smite finishes the forager")
+        end
+      end
+      eq(said[R_FORAGER], hitOf(HOLY_NOVA), "the forager takes the whole hit")
+      local w = rosterRun({ C_PENANCE })
+      own(w, C_NOVA, 2)
+      local s = rpark(w, R_FORAGER, 15, 0, nil, R.waves[1].scale)
+      local _, _, _, dmg = fire(w, HOLY_NOVA)
+      check(not w.ent.alive[s], "a rank-II nova kills a wave-1 forager")
+      local page = T.readFile(T.root .. "/docs/classes/priest.md"):gsub("%s+", " ")
+      local phrase = ("Holy Nova's rank-1 hit deals %d to a wave-1 forager (32 health) and %d through a wave-1 "
+        .. "skeleton's Armor (38 health, Armor 25); a rank-II nova deals %d"):format(said[R_FORAGER],
+        said[R_SKELETON], dmg[s])
+      check(page:find(phrase, 1, true), "priest.md does not say: " .. phrase)
+    end },
+
+    { "Silence: the casting enemy within 60, which covers every cast the roster starts on its way in", function()
+      local c = ns.Content.sets.PRIEST
+      local si = find(c.abilities, SILENCE)
+      eq(si.range, 60, "within 60")
+      for _, e in ipairs(c.enemies) do
+        if (e.castKind or 0) == D.CAST_BOLT or (e.castKind or 0) == D.CAST_HEAL then
+          check((e.castFrom or 0) <= si.range, "kind " .. e.kind .. " casts from " .. tostring(e.castFrom))
+        end
+      end
+      for _, case in ipairs({ { R_HUNTER, 58 }, { R_BANSHEE, 50 } }) do
+        local w = rosterRun({ C_PENANCE })
+        local s = rpark(w, case[1], case[2])
+        check(not fire(w, SILENCE), case[2] .. ": no cast, no Silence")
+        w.ent.castEnd[s] = w.tick + 30
+        local ok, first = fire(w, SILENCE)
+        check(ok and first == s, "at the caster at " .. case[2])
+        eq(w.ent.castEnd[s], 0, "its cast stopped")
+        eq(w.ent.lockUntil[s], w.tick + si.lockTicks, "and the caster locked out")
+      end
+      eq(si.lockTicks, 100, "for 5 s")
+      eq(si.cd, 400, "every 20 s")
+    end },
+
+    { "on the roster Shadowguard and Prayer of Mending answer a melee hit and a bolt", function()
+      for _, case in ipairs({ { card = C_SHADOWGUARD, id = SHADOWGUARD_ZAP, nodes = {}, ult = 0 },
+        { card = C_MENDING, id = MENDING_BOLT, nodes = { 6, 7 }, ult = 6 } }) do
+        -- A forager in contact: its swings.
+        local w = rosterRun({ C_PENANCE }, case.nodes, case.ult)
+        own(w, case.card)
+        local s = rpark(w, R_FORAGER, 10)
+        local fired, on = watch(w, 400)
+        check((fired[case.id] or 0) >= 1, case.card .. ": a melee hit answered")
+        check((on[case.id] or {})[w.ent.id[s]], case.card .. ": at the forager")
+        -- A hunter at 50 casts its spear bolt and never reaches the tower.
+        w = rosterRun({ C_PENANCE }, case.nodes, case.ult)
+        own(w, case.card)
+        s = rpark(w, R_HUNTER, 50)
+        local bolts = 0
+        local tower = w.ent.id[w.towerSlot]
+        local answered = false
+        for _ = 1, 300 do
+          Sim.step(w)
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            if kind == "cast" and a == w.ent.id[s] then bolts = bolts + 1 end
+            if (kind == "shot" and v == case.id) then answered = true end
+          end)
+        end
+        check(bolts >= 1, case.card .. ": the hunter's bolts: " .. bolts)
+        check(answered, case.card .. ": a bolt answered")
+        check(tower == w.ent.id[w.towerSlot], "the tower stands")
+      end
+    end },
+
+    -- A card that acts on what another brings is offered only once a run
+    -- owns it, so that no drafted card does nothing.
+    { "a card that needs another's effect is offered only with it", function()
+      local function offered(cards, id)
+        local w = rosterRun(cards)
+        return valid(w, id)
+      end
+      for _, case in ipairs({
+        { C_INNER_FOCUS, C_PENANCE }, { C_MARTYRDOM, C_PENANCE }, { C_SEARING, C_HOLY_FIRE },
+        { C_IMP_FLAY, C_MIND_FLAY }, { C_CONTAGION, C_PLAGUE }, { C_EARLY_DEMISE, C_SW_DEATH },
+      }) do
+        local id, need = case[1], case[2]
+        eq(find(ns.Content.sets.PRIEST.cards, id).needsCard, need, id .. " needs " .. need)
+        -- A run on a starter that is not the needed card.
+        local other = need == C_HOLY_FIRE and C_MIND_FLAY or C_HOLY_FIRE
+        check(not offered({ other }, id), id .. ": not without " .. need)
+        check(offered({ other, need }, id) or need == C_PENANCE and offered({ C_PENANCE }, id), id .. ": with " .. need)
+      end
+      check(offered({ C_PENANCE }, C_INNER_FOCUS), "Inner Focus in a Penance run")
+      -- Power in Light: Shadow Word: Pain or Holy Fire puts the mark on.
+      check(not offered({ C_MIND_FLAY }, C_POWER_IN_LIGHT), "Power in Light: not without a mark")
+      check(not offered({ C_PENANCE }, C_POWER_IN_LIGHT), "nor with Penance alone")
+      check(offered({ C_MIND_FLAY, C_PAIN }, C_POWER_IN_LIGHT), "with Shadow Word: Pain")
+      check(offered({ C_HOLY_FIRE }, C_POWER_IN_LIGHT), "with Holy Fire")
+      -- Shadow Weaving, Blackout, Vampiric Embrace: Shadow damage.
+      for _, id in ipairs({ C_WEAVING, C_BLACKOUT, C_EMBRACE }) do
+        check(not offered({ C_HOLY_FIRE }, id), id .. ": not without Shadow damage")
+        check(not offered({ C_PENANCE, C_STARSHARDS }, id), id .. ": nor with Penance and Starshards")
+        for _, with in ipairs({ C_PAIN, C_SHADOWGUARD, C_PLAGUE, C_MIND_BLAST, C_SW_DEATH }) do
+          check(offered({ C_HOLY_FIRE, with }, id), id .. ": with " .. with)
+        end
+        check(offered({ C_MIND_FLAY }, id), id .. ": in a Mind Flay run")
+      end
+      -- The tags follow the data: Shadow damage, and the pain mark.
+      local c = ns.Content.sets.PRIEST
+      local statusOfId = {}
+      for _, st in ipairs(c.statuses) do statusOfId[st.id] = st end
+      local hit, marks = {}, {}
+      for _, a in ipairs(c.abilities) do
+        local st = a.status and statusOfId[a.status]
+        local deals = (a.power or 0) > 0 or (st and (st.power or 0) > 0)
+        local tags = a.tags or 0
+        if Sim.Int.hasBit(tags, SHADOW_HIT) then hit[#hit + 1] = a.id end
+        if Sim.Int.hasBit(tags, MARKS) then marks[#marks + 1] = a.id end
+        -- The Sear's pulse is the ultimate's: the ultimate carries the tag,
+        -- and a rule reads the ultimate's tags. Halo's burn, an ultimate's
+        -- passive, puts the mark on only in a run that already holds it.
+        if a.school == D.SHADOW and deals and a.passive ~= 1 and a.id ~= SEAR_PULSE or a.id == SHADOWGUARD_ZAP then
+          check(Sim.Int.hasBit(tags, SHADOW_HIT), a.id .. ": Shadow damage carries the tag")
+        end
+        if Sim.Int.hasBit(tags, SHADOW_HIT) and a.id ~= ULT_SEAR then
+          check(a.school == D.SHADOW and deals, a.id .. ": the tag on Shadow damage only")
+        end
+        check(Sim.Int.hasBit(tags, MARKS) == (st ~= nil and (st.mark or 0) > 0 and a.passive ~= 1),
+          a.id .. ": the mark tag on what puts the mark on")
+      end
+      eq(table.concat(hit, " "), "5009 5021 5024 5025 5060 5061 5062 5066", "the Shadow damage")
+      eq(table.concat(marks, " "), "5021 5041", "Shadow Word: Pain and Holy Fire")
+      for _, id in ipairs({ C_WEAVING, C_BLACKOUT, C_EMBRACE }) do eq(find(c.cards, id).needs, SHADOW_HIT, id) end
+      eq(find(c.cards, C_POWER_IN_LIGHT).needs, MARKS, "Power in Light")
+    end },
+
+    -- The feel gates fail only when a run misses a limit, so a loosened
+    -- limit passes them: this test holds each family's limits as the
+    -- option writes them and as the gates read them over the role's
+    -- defaults.
+    { "the feel option holds every family to the ranged role with a far-death limit of 3%", function()
+      local feel = T.classFile("PRIEST").options.feel
+      local function limits(t)
+        local parts = {}
+        for _, k in ipairs(T.sortedKeysAny(t)) do
+          if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+        end
+        return table.concat(parts, " ")
+      end
+      local written = {}
+      for _, f in ipairs(T.sortedKeysAny(feel)) do
+        written[#written + 1] = tostring(f) .. " " .. tostring(feel[f].role) .. " " .. limits(feel[f])
+      end
+      eq(table.concat(written, "; "), "1 ranged farDeaths=3; 2 ranged farDeaths=3; 3 ranged farDeaths=3",
+        "the option as written")
+      local read = {}
+      for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+        read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+      end
+      eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=3; 2 ranged aliveMax=250 farDeaths=3; "
+        .. "3 ranged aliveMax=250 farDeaths=3", "the limits the gates read")
+      eq(T.classFile("PRIEST").options.feelSets, nil, "every gate plays the Priest's own set")
+    end },
+
+    -- The page's numbers, each read from the data, so that a change to the
+    -- data shows on the page.
+    { "priest.md states the kit, the starters and the feel limits as the data holds them", function()
+      local c = ns.Content.sets.PRIEST
+      local function ab(id) return find(c.abilities, id) end
+      local tower = c.tower
+      local nova, smite, si, pen, fireA = ab(HOLY_NOVA), ab(SMITE), ab(SILENCE), ab(PENANCE_BOLT), ab(HOLY_FIRE)
+      local heal
+      for _, t in ipairs(tower.triggers) do
+        if t.ability == HOLY_NOVA then heal = t end
+      end
+      local feel = T.classFile("PRIEST").options.feel
+      local page = T.readFile(T.root .. "/docs/classes/priest.md"):gsub("%s+", " ")
+      local phrases = {
+        "**Tower**: " .. n0(tower.hp) .. " health, Armor " .. n0(tower.armor) .. ".",
+        "**Smite**, the base attack of every family: " .. pct(smite.power) .. "% Holy every " .. smite.cd
+          .. " ticks at the nearest enemy within " .. n0(smite.range) .. ".",
+        "No Priest spell reaches past " .. n0(pen.range) .. " (Penance)",
+        "**Holy Nova**, the ring clear of every family: " .. pct(nova.power) .. "% Holy to every enemy within "
+          .. n0(nova.radius) .. " of the tower, every " .. nova.cd .. " ticks, from the first wave.",
+        "heals the tower " .. ("%.1f"):format(heal.a / 100) .. "% of its health",
+        "every " .. si.cd .. " ticks, the casting enemy within " .. n0(si.range) .. " whose cast ends first loses its cast and cannot cast for "
+          .. si.lockTicks .. " ticks",
+        "**Penance** (starter): 3 Holy bolts of " .. pct(pen.power) .. "% every " .. pen.cd .. " ticks",
+        "within " .. n0(pen.range) .. ", each at the nearest enemy that carries the pain mark",
+        "**Holy Fire** (starter): " .. pct(fireA.power) .. "% Holy",
+        "**Penance**'s bolts deal " .. pct(pen.power) .. "%",
+        "a far-death limit of " .. feel[1].farDeaths .. "%",
+        "kit card " .. C_NOVA .. " of the Holy family",
+        "kit card " .. C_SMITE .. " of the Holy family",
+      }
+      local missing = {}
+      for _, p in ipairs(phrases) do
+        if not page:find(p, 1, true) then missing[#missing + 1] = p end
+      end
+      check(#missing == 0, "priest.md does not say:\n" .. table.concat(missing, "\n"))
+      eq(feel[1].farDeaths .. " " .. feel[2].farDeaths, feel[3].farDeaths .. " " .. feel[3].farDeaths,
+        "one far-death limit for the three families")
+      local overview = T.readFile(T.root .. "/docs/classes.md")
+      check(overview:find("| Priest | cloth | " .. n0(tower.hp) .. " / " .. n0(tower.armor) .. " |", 1, true),
+        "docs/classes.md: the Priest's health and Armor")
+    end },
+
+    -- A node's face is the tree tooltip's text, which wraps; every other
+    -- string here shows on one line.
+    { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
+      local MAX = 36
+      local keys, L = T.localeKeys()
+      local spec = Sim.compile(ns.Content.sets.PRIEST)
+      local mine, long, checked = {}, {}, 0
+      local function fits(key, text)
+        checked = checked + 1
+        if #text > MAX then long[#long + 1] = ("%s (%d) %q"):format(key, #text, text) end
+      end
+      for key, v in pairs(keys) do
+        if v.file == "Locales/enUS_Priest.lua" then
+          local id = tonumber(key:match("^CARD_(%d+)") or "")
+          if id then mine[id] = true end
+          if id or key:match("^NODE_PRIEST_%d+$") or key:match("^ABILITY_PRIEST_") or key:match("^BRANCH_PRIEST_")
+            or key == "PLACE_PRIEST" or key == "CLASS_PRIEST" then
+            fits(key, v.text)
+          end
+        end
+      end
+      local ROMAN = { "I", "II", "III", "IV" }
+      for c = 1, spec.cardN do
+        local card = spec.cards[c]
+        if mine[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
+          local name = L["CARD_" .. card.id]
+          fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
+          fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
+        end
+      end
+      table.sort(long)
+      check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
+      for _, key in ipairs({ "CARD_431622_FACE", "CARD_15237_NOTE", "CARD_1309969_NOTE", "ABILITY_PRIEST_5011" }) do
+        check(keys[key] and keys[key].file == "Locales/enUS_Priest.lua", key .. " is checked")
+      end
+      check(checked >= 80, "strings checked: " .. checked)
     end },
 
   },

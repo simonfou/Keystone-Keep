@@ -2,19 +2,31 @@
 
 The Priest's class content (`Content/Priest.lua`, strings in
 `Locales/enUS_Priest.lua`, tests in `tests/classes/priest.lua`): a caster
-tower of light and shadow under its own shield. A heavy Smite at its core,
-built into Penance and Shadow Word: Pain marks (Discipline), Holy Nova and
-Holy Fire (Holy), or Mind Flay, damage over time and control (Shadow). All
-area damage comes from the tower or covers the whole field.
+tower of light and shadow under its own shield. A heavy Smite at its core
+and Holy Nova at its ring, built into Penance and Shadow Word: Pain marks
+(Discipline), Holy Fire and stuns (Holy), or Mind Flay, damage over time
+and control (Shadow). It runs on the shared neutral cards and on the
+roster of the Scourge and the murlocs (`Content/Roster.lua`) with its
+rules, every enemy of which ends in contact with the tower. This page
+holds its kit, its families, its tree, the numbers its balance rests on,
+and where the content departs from the 1.x spells.
 
 ## Kit
 
 - Unit 60: one rank-1 Smite.
-- **Tower**: 800 health, Armor 20. A cloth tower: less health and Armor
-  than the mail tower, and its kit shield in front of it.
-- **Smite**, the base attack: 100% Holy every 20 ticks at the nearest
-  enemy within 60. It is the kit card 585 of the Holy family: the run owns
-  it from the start and drafts its Rank cards.
+- **Tower**: 900 health, Armor 20. A cloth tower: less health and Armor
+  than the mail tower, and its kit shield in front of it. Every roster
+  enemy reaches the tower and a hit costs at least 1 health, so the
+  health is what the waves wear down.
+- **Smite**, the base attack of every family: 100% Holy every 20 ticks at
+  the nearest enemy within 60. It is the kit card 585 of the Holy family:
+  the run owns it from the start and drafts its Rank cards. No Priest
+  spell reaches past 72 (Penance), so a tower with every enemy beyond
+  that strikes nothing.
+- **Holy Nova**, the ring clear of every family: 50% Holy to every enemy
+  within 20 of the tower, every 80 ticks, from the first wave. Each nova,
+  a free one included, heals the tower 0.5% of its health. It is the kit
+  card 15237 of the Holy family; its Rank cards raise it.
 - **Power Word: Shield**: cast whenever the tower has neither the shield
   nor Weakened Soul. It absorbs 150 (250% of U) for up to 600 ticks, and
   each cast leaves Weakened Soul, a 300-tick lockout. It takes no slot and
@@ -25,11 +37,13 @@ area damage comes from the tower or covers the whole field.
   and Ultimate Penitence build on it.
 - **Silence**, the interrupt: every 400 ticks, the casting enemy within 60
   whose cast ends first loses its cast and cannot cast for 100 ticks. It
-  deals no damage.
+  deals no damage. The bolts and heals the roster starts on its way in
+  (from 50 and 58 out) are in reach; a summoner casts where it stands
+  (shares under Balance numbers).
 - **Void Tendrils**, the placeable, opened by the root node 16: a ward of
-  300 health (37.5% of the tower's) with the tower's Armor, dropped
-  within 90 for 300 ticks, every 1200. Every 10 ticks it roots (40 ticks)
-  and taunts (20) the enemies within 20 of it that are not bosses.
+  300 health with the tower's Armor, dropped within 90 for 300 ticks,
+  every 1200. Every 10 ticks it roots (40 ticks) and taunts (20) the
+  enemies within 20 of it that are not bosses.
 - **Slots**: four spell slots, and two Aura places (card group 1) that
   take no spell slot. Nothing replaces an Aura: once both places are
   taken, no other Aura is offered. The Auras are Shadowguard, Feedback,
@@ -41,14 +55,18 @@ area damage comes from the tower or covers the whole field.
   lane. One holds it for 60 ticks, or until its target dies; a ready
   Penance goes first.
 - The Priest has no one-card slot and no starting slot card.
+- Holy Nova's rank-1 hit deals 30 to a wave-1 forager (32 health) and 24
+  through a wave-1 skeleton's Armor (38 health, Armor 25); a rank-II nova
+  deals 40. The rank-1 ring clear leaves a forager on 2 health, which the
+  next Smite takes, and a skeleton needs two novas or a nova and a Smite.
 
 ## Families
 
-| Family | Starter | Ultimate (node) |
-| --- | --- | --- |
-| Discipline | Penance | Ultimate Penitence: a full Power Word: Shield, then a 3-bolt volley at every enemy each second for 5 s (1) |
-| Holy | Holy Nova | Halo: 10 Holy Novas on every enemy at once, and Holy Fire's burn on every enemy but a boss (6) |
-| Shadow | Mind Flay | Mind Sear: a Mind Flay tick on every enemy each second for 6 s, 50% slow (11) |
+| Family | Starter | Ring clear | Ultimate (node) |
+| --- | --- | --- | --- |
+| Discipline | Penance | Holy Nova; Divine Aegis when drafted | Ultimate Penitence: a full Power Word: Shield, then a 3-bolt volley at every enemy each second for 5 s (1) |
+| Holy | Holy Fire | Holy Nova; Searing Light's free novas | Halo: 10 Holy Novas on every enemy at once, and Holy Fire's burn on every enemy but a boss (6) |
+| Shadow | Mind Flay | Holy Nova; Mind Flay at the ring | Mind Sear: a Mind Flay tick on every enemy each second for 6 s, 50% slow (11) |
 
 Each ultimate reads the rank of its family's spell: Penance, Holy Nova and
 Mind Flay; Halo's burn reads Holy Fire's. Its hits deal 25% to a boss.
@@ -58,17 +76,21 @@ per rank.
 
 ### Discipline
 
-- **Penance** (starter): 3 Holy bolts of 65% every 240 ticks, at 0, 20
-  and 40 ticks, each at the nearest enemy that carries the pain mark (a
-  target of Shadow Word: Pain or Holy Fire), else the nearest.
+- **Penance** (starter): 3 Holy bolts of 75% every 240 ticks, at 0, 20
+  and 40 ticks, within 72, each at the nearest enemy that carries the
+  pain mark (a target of Shadow Word: Pain or Holy Fire), else the
+  nearest.
 - **Shadow Word: Pain**: a Discipline and Shadow card. 30% Shadow every
   60 ticks for 360, on one new target per cast (cooldown 120), so about
   three live at once.
 - **Power in Light**: +15% per pick to Smite, Penance and Ultimate
   Penitence's volleys on a target of the pain mark. Three picks at most.
+  It is offered once the run owns a card that puts the mark on: Shadow
+  Word: Pain or Holy Fire.
 - **Twin Disciplines**: +5% spell damage per pick.
 - **Starshards**: 430% Arcane over 120 ticks (3 ticks of 143.34%) on the
-  farthest enemy within 60, every 300 ticks.
+  farthest enemy within 60, every 300 ticks: on the roster, a walker on
+  its way in.
 - **Inner Focus**: every third Penance cast arms three sure crits for the
   Penance bolts that follow.
 - **Divine Aegis**: when the shield breaks, all it absorbed (150 at most)
@@ -77,19 +99,18 @@ per rank.
   empty, so a card drafted mid-run bursts one shield's absorb.
 - **Soul Warding**: Weakened Soul lasts 220 ticks instead of 300.
 - **Martyrdom**: a broken shield makes Penance ready at once.
-- **Shadowguard** (Aura): 55% Shadow at an attacker, melee or ranged, 3
-  charges, at most once per 20 ticks. Retaliation: a support card.
+- **Shadowguard** (Aura): 55% Shadow at an attacker, a melee hit or a
+  bolt, 3 charges, at most once per 20 ticks. Retaliation: a support
+  card.
 - Tree-gated: **Feedback** (Aura, node 2), 85% Shadow at a casting enemy
   within 60, every 40 ticks at most; **Power Infusion** (node 4), +25%
   spell damage for 300 ticks, every 900.
 
 ### Holy
 
-- **Holy Nova** (starter): 50% Holy to every enemy within 20, every 80
-  ticks. Each nova, a free one included, heals the tower 0.5% of its
-  health.
-- **Holy Fire**: 170% Holy and a burn of 5 ticks of 21%, every 160 ticks;
-  an elite or boss first, else the nearest enemy without the burn.
+- **Holy Fire** (starter): 170% Holy and a burn of 5 ticks of 21%, every
+  160 ticks, within 60; an elite or boss first, else the nearest enemy
+  without the burn. Its burn puts the pain mark on.
 - **Searing Light**: each burn tick has 10% per pick to cast a free Holy
   Nova, at most one per tick.
 - **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
@@ -100,13 +121,11 @@ per rank.
   take 25% more Holy damage for 120. Nothing in it scales with rank, so it
   has no Rank cards.
 - **Holy Reach**: +10% range for Smite and Holy Fire and +10% radius for
-  Holy Nova (20 to 22), and each Holy Nova also hits every enemy burning
-  with Holy Fire beyond its ring (within 110). That outer nova starts
-  where Holy Nova's ring ends, widened or not.
+  Holy Nova per pick, two picks: 60 to 66 and 72, 20 to 22 and 24.
 - **Specialization**: +2% Holy crit chance per pick.
 - **Divine Fury**: Smite and Holy Fire 10% faster.
 - Tree-gated: **Prayer of Mending** (Aura, node 7), when an enemy hits the
-  tower, melee or ranged, a Holy bolt of 115% at the attacker that
+  tower, a melee hit or a bolt, a Holy bolt of 115% at the attacker that
   bounces to 4 more within 30, at most once per 200 ticks (retaliation: a
   support card); **Surge of Light** (node 8), a Holy crit makes Smite
   ready at once, at most once per 20 ticks.
@@ -130,16 +149,30 @@ per rank.
   the tower 5% of its health; the cast waits while paying would leave the
   tower under 10%.
 - **Early Demise**: +30% crit chance for Shadow Word: Death.
-- **Shadow Reach**: +20% range for Shadow spells (Mind Flay reaches the
-  ranged line at 48).
+- **Shadow Reach**: +20% range for Shadow spells (Mind Flay 48, Silence
+  72).
 - **Blackout**: each Shadow hit has 4% per pick to stun its target for 60
   ticks.
 - **Vampiric Embrace**: 10% of the Shadow damage dealt heals the tower.
+- Shadow Weaving, Blackout and Vampiric Embrace are offered once the run
+  deals Shadow damage: a Shadow card owned (Shadow Word: Pain,
+  Shadowguard, Feedback, Mind Flay, Devouring Plague, Mind Blast, Shadow
+  Word: Death) or Mind Sear.
 - Tree-gated: **Shadowform** (Aura, node 12), +15% Shadow damage and Shadow
   crits at x2; **Mind Control** (node 13), the enemy with the most health
   within 40 that a stun would take on (never a boss) is stunned for 200
   ticks, every 900; **Psychic Scream** (node 14), up to 5 enemies within 20
   are stunned for 80 ticks, every 600.
+
+### What answers what
+
+| Threat | Answers |
+| --- | --- |
+| A cast (bolt, heal, summon) | Silence (kit), Chastise, Confounding Flash, Feedback, Psychic Scream, Blackout |
+| A crowd at the ring | Holy Nova (kit), Searing Light, Divine Aegis, Contagion, Holy Reach |
+| An elite or a boss | Holy Fire, Mind Blast (elite first), Chastise, Shadow Word: Death, Penance |
+| A heavy hit in contact | Power Word: Shield (kit), Soul Warding, Vampiric Embrace, Confounding Flash, Mind Control, Psychic Scream |
+| Armor | none: no Priest card lowers Armor or ignores it |
 
 ## Tree
 
@@ -169,36 +202,123 @@ pulse row on their node that fires once a second while it is up. Their
 upgrade nodes lengthen the window through a tag of that ultimate alone,
 so buff duration cards stretch them too.
 
-## Sizing
+Power Word: Shield is the kit's, in every run. Shadowform is a choice
+the Shadow branch opens (node 12): no family's numbers below count on
+it. Inner Fire is not in the content.
 
-- **Powers**: the family spells, at the default rank step, are sized for
-  the cloth tower against the shared roster: Penance 65% a bolt every 240
-  ticks, Pain 30% a tick, Starshards 430%, Feedback 85%, Holy Fire 170%
-  plus 105% of burn, Chastise 290%, Mind Flay 40% a tick, Plague 42.5% a
-  tick, Mind Blast 210%, Shadow Word: Death 370%. The tower's durability
-  and the starter's damage set how far an always-Skip run gets; the
-  other cards set how far a drafted run gets past it.
-- **Measured** (`tools/balance.lua`, 30 seeds; `tools/bossalone.lua`): at
-  keystone 1 the greedy, random, Discipline and Holy pickers win every
-  seed and the Shadow picker 97%, while an always-Skip run falls at wave
-  12. At keystone 5 the pickers win 0-13% (greedy 0%, random 3%,
-  Discipline 0%, Holy 7%, Shadow 13%) and always-Skip falls at wave 8.
-  Alone against the boss, each family's margin is 1.01 (Discipline), 1.68
-  (Holy) and 1.24 (Shadow), and its median time 1.61, 1.60 and 1.46 times
-  the reference: a slower kill than the mail tower, by a tower that holds
-  longer than the boss needs. The boss-alone build drops the tree, so
-  Ultimate Penitence's volleys, Halo's burn and Mind Sear's pulses are
-  not in those figures.
-- The shield's absorb is the class's base value for the whole run: Rank
-  cards on it would let a rank-IV shield take nearly every melee hit of
-  the boss.
+## Balance numbers
 
-## Departures and approximations
+Keystone 1, no tree nodes, nothing bought, on the roster.
+
+### The balance gate
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 4 (1.7%) |
+| G2 value picker | value: table, spread table, mean | 97 (40.4%), 88 (36.7%), mean 38.5% |
+| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 57 (23.8%), 97 (40.4%), 70 (29.2%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
+| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 1, 0, 2 |
+| G6 no prescribed build | the value picker's 224 wins pooled | 224 distinct card sets (100%), mean Jaccard 0.43, 99.6% with two cards or more of another family |
+
+- The class is placed: the mean of the two tables is within 35-45%, no
+  starter forced reads over 50%, and the two tables lie 3.7 points
+  apart.
+- The value picker opens Holy Fire in every run. Twin Disciplines and
+  Chastise are in at least 80% of the wins under every starter. Its wave
+  picks match the starter family's script in 44.9% of the drafts
+  (random: 33.6%), and fall 34.5% in the starter's family, 28.0% in
+  another family, 16.5% on neutral cards and 21.0% on kit Rank cards;
+  the random picker's 35.7%, 39.2%, 14.4% and 10.7%.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 100.0%, 84.4%, 87.3%; random 100.0%, 95.1%, 98.1%; the value
+  picker 100.0%, 98.2%, 99.5%. Power Word: Shield and Holy Nova's heal
+  keep the tower near full until Ras Frostwhisper; the random picker's
+  losses and the value picker's end on wave 11 at the median.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+
+### Runs
+
+`tools/balance.lua`'s pickers on i = 4001-4060 (60 seeds), not used to
+tune:
+
+| Picker | Wins | Losses by wave |
+| --- | --- | --- |
+| greedy | 0% | 11 (54), 12 (5), 15 (1) |
+| random | 2% | 11 (49), 12 (10) |
+| discipline | 0% | 11 (56), 12 (4) |
+| holy | 12% | 11 (39), 12 (10), 14 (1), 15 (3) |
+| shadow | 0% | 11 (56), 12 (4) |
+| always Skip | 0% | 11 (60) |
+
+- The greedy and always-Skip pickers take the first starter in card
+  order, Penance. A family script takes its family's cards in card
+  order, whatever they are worth.
+- What drafting is worth: a tower that skips every draft keeps a rank-I
+  Smite, Penance and Holy Nova. They hold the swarm, but its Skips heal
+  nothing and Ras Frostwhisper leads wave 10 with 2750 health: the
+  tower's health runs out on wave 11, on every one of i = 1-100.
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  on wave 11, and the random picker wins 1 of the first 60, at most 9
+  (`randomGate`).
+- Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
+  to kill Ramstein and Aku'mai: Discipline 2404 and 2041, Holy 2864 and
+  2523, Shadow 2424 and 2161 (1.66 to 1.98 times the reference for
+  Ramstein, 1.41 to 1.74 for Aku'mai, outside its 1.5 spread for
+  Ramstein). The margins against the boss's health: Discipline 1.09 and
+  1.43, Holy 1.19 and 1.49, Shadow 1.10 and 1.42. The boss-alone run is
+  not tuned: it reads the tower's 900 health against the end boss's
+  damage, and it drops the tree, so Ultimate Penitence's volleys,
+  Halo's burn and Mind Sear's pulses are not in those figures.
+- Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
+  family pickers' runs end on wave 11:
+
+| | Discipline | Holy | Shadow |
+| --- | --- | --- | --- |
+| Damage on ordinary enemies within 28 | 89.3% | 88.9% | 87.0% |
+| Ordinary deaths within 28 | 90.4% | 90.2% | 88.6% |
+| Ticks with 3+ within 28 | 58.0% | 56.3% | 54.6% |
+| Alive per tick: mean, max | 19.5, 73 | 19.8, 73 | 19.1, 69 |
+| Damage taken a run | 2834 | 2715 | 2640 |
+| Top sources | Holy Nova 58%, Smite 28%, Penance 8%, Divine Aegis 3%, Starshards 2% | Holy Nova 60%, Smite 30%, Holy Fire 7%, Chastise 3% | Holy Nova 49%, Smite 27%, Mind Flay 21%, Mind Blast 3% |
+
+- The kit (Smite and Holy Nova) deals 76% to 89% of each family's
+  damage at keystone 1: the families add their spells on top of it.
+  About 87% of the damage taken is melee and 13% bolts, 60-64% of it
+  absorbed by the shield.
+- Every family holds the ranged limits with a far-death limit of 3%:
+  Holy Nova kills most bodies at the ring, so about 10% of the deaths
+  fall beyond 28, and on a roster that ends in contact the default 60%
+  is out of reach. Alive per tick stays far under the role's limit of
+  250.
+- What Silence stops, in share of the casts started (i = 4001-4040, 40
+  runs a family): on the approach, an enemy still walking to its stop;
+  in contact, one at its stop. The 20 s cooldown is the limit.
+
+| Casts started | Discipline | Holy | Shadow |
+| --- | --- | --- | --- |
+| Bolts, approach / contact | 13.8% / 6.2% | 14.1% / 6.3% | 13.7% / 7.6% |
+| Heals, approach / contact | 8.1% / 15.9% | 4.1% / 20.0% | 8.0% / 17.3% |
+| Summons, approach / contact | 0.9% / 50.8% | 0.0% / 51.9% | 4.3% / 51.1% |
+
+## Departures from the 1.x spells
 
 - **Channels**: a channel's later ticks are later firings of the same row,
   so each picks its own target; one whose target died picks the nearest
   enemy, which stands for "recast at once". Mind Flay's ticks land at 0,
   20 and 40 of each cycle rather than at 20, 40 and 60: the same cadence.
+- **Holy Nova** is a kit spell, every family's ring clear, where 1.x
+  makes it a Holy talent: without it, Discipline and Shadow lose on wave
+  5 of the roster.
+- **Penance**'s bolts deal 75%: at 65%, the Penance opener's gate row
+  reads 19.2%, under its floor of 20%.
 - **Shadow Word: Pain**'s limit of three live comes from its cooldown, a
   third of its duration; haste can raise it a little.
 - **Inner Focus**: the three sure crits go to the arming cast's two later
@@ -222,15 +342,12 @@ so buff duration cards stretch them too.
   shield took.
 - **Holy Nova**'s heal is 0.5% of the tower's health per nova: a little,
   sized against the cloth tower, on free novas too.
-- **Holy Reach** keeps the talent's range and radius and adds the outer
-  nova on burning enemies. Holy Fire kills most of what it hits, so few
-  burning enemies stand beyond the ring: the outer nova fires about once
-  or twice a run, mostly on elites and bruisers.
 - **Feedback** is a strike on a casting enemy with a 40-tick cooldown, not
   an event on the cast's start; in practice it hits a cast once.
 - **Shadowguard** answers one attack per 20 ticks rather than each
   attacker once per 60.
 - **Halo**'s burn reads Holy Fire's rank and passes over a boss.
+- **Silence** reaches 60: the roster casts from 50 and 58 on its way in.
 - **Void Tendrils**: a root already taken can last up to 40 ticks after the
   ward is gone.
 - Implementation defaults: the **Starshards**, **Feedback**, **Psychic
