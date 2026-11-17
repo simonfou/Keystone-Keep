@@ -157,7 +157,7 @@ Content.paladin = {
     { id = RIGHT_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 2500,
       sel = { NEAREST } },
     { id = JUDGE_FURY, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL + JUDGE,
-      power = 30000, status = JUDGED, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
+      power = 15000, status = JUDGED, slowBp = 5000, slowTicks = 160, sel = { NEAREST } },
     { id = FURY_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 2000,
       sel = { NEAREST } },
     { id = JUDGE_COMMAND, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,
@@ -286,13 +286,15 @@ Content.paladin = {
     { id = W_RIGHT, kind = K_RIGHT, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_RIGHT, RIGHT_HIT },
       triggers = { judges(JUDGE_RIGHT), onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000),
         onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000, nil, 1) } },
-    -- Four swings in ten also add 1 to the Fury shield: every body at the
+    -- 7.5% of swings also add 1 to the Fury shield: every body at the
     -- ring costs at least 1 health a hit, so each point of shield is a
-    -- hit the tower does not take. Sacred Duty raises that chance.
+    -- hit the tower does not take. Sacred Duty raises that chance. The
+    -- chance and the judgement's 150% are set so that runs opened on Seal
+    -- of Fury win about as often as those opened on the other starters.
     { id = W_FURY, kind = K_FURY, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_FURY, FURY_HIT },
       triggers = { judges(JUDGE_FURY), onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000),
-        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 4000, 0, FURY_T),
-        onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 4000, 1, FURY_T) } },
+        onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 750, 0, FURY_T),
+        onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 750, 1, FURY_T) } },
     { id = W_COMMAND, kind = K_COMMAND, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_COMMAND, COMMAND_HIT },
       triggers = { judges(JUDGE_COMMAND), onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500),
         onSwing(D.EFF_EXTRA, COMMAND_HIT, 1, 10000, 3500, 1) } },

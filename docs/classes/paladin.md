@@ -137,10 +137,10 @@ serves best.
 
 ### Protection
 
-- **Seal of Fury** (starter): each Holy Strike hit adds 20% Holy, and 4
-  hits in 10 add 1 (2.5% of U) to a shield of at most 10% of the tower's
-  health (190), up for 30 s from its last gain. Judgement: 300%, a 50%
-  slow and the Judged mark for 8 s.
+- **Seal of Fury** (starter): each Holy Strike hit adds 20% Holy, and
+  7.5% of the hits add 1 (2.5% of U) to a shield of at most 10% of the
+  tower's health (190), up for 30 s from its last gain. Judgement: 150%,
+  a 50% slow and the Judged mark for 8 s.
 - **Holy Shield** (Uncommon): raised once an enemy stands at the ring
   (within 20), every 10 s: +30% block for 10 s or 4 blocks, and each
   block strikes the attacker for 150%.
@@ -158,8 +158,8 @@ serves best.
 - **Reckoning** (Uncommon): each hit taken has 10% to store a swing, 4 at
   most. A Holy Strike hit releases one stored swing, whose hit releases
   the next, down to the trigger depth: 3 per swing.
-- **Sacred Duty** (needs Seal of Fury): 2 more Holy Strike hits in 10
-  add 1 to the Fury shield per pick, two picks: 6 in 10 with one, 8 with
+- **Sacred Duty** (needs Seal of Fury): 20% more of the Holy Strike hits
+  add 1 to the Fury shield per pick, two picks: 27.5% with one, 47.5% with
   both.
 - Tree-gated: **Avenger's Shield** (Rare, node 7), 200% Holy every 15 s
   within 60 at a casting enemy, else an elite or a boss, else the nearest
@@ -224,57 +224,93 @@ comes with node 7, so the Protection branch keeps five nodes.
 
 ## Balance
 
-No tree nodes, keystone 1. Tuned on i = 1-100; reported on fresh seeds
-nobody tuned on: `tools/balance.lua`'s pickers on 60 seeds
-(i = 4001-4060) and, for the families, on the 240 seeds
-i = 4001-4240; `tools/feel.lua` on 20 (i = 1-20) and
-`tools/bossalone.lua` (5 seeds):
+Keystone 1, no tree nodes, nothing bought.
 
-| Picker | Wins, i = 4001-4060 | Wins, i = 4001-4240 | Alive mean / max | Damage taken a run |
+### Balance numbers
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 0 (0.0%) |
+| G2 value picker | value: table, spread table, mean | 105 (43.8%), 87 (36.2%), mean 40.0% |
+| G3 themes | value with Holy Shock, Seal of Fury, Seal of Command forced | 105 (43.8%), 92 (38.3%), 105 (43.8%) |
+| G4 floor | always Skip | 0: wave 11 in 181 runs, 12 in 59 |
+| G5 scripts and rules, of 120 | holy, protection, retribution, greedy, breadth | 2, 1, 2, 1, 0 |
+| G6 no prescribed build | the value picker's 302 wins pooled | 302 distinct card sets, mean Jaccard 0.41, 99.3% with two cards or more of another family |
+
+- Every row passes, and the class is placed: the mean of the two tables
+  is within 35-45%, no starter forced reads over 50%, and the two tables
+  lie 7.5 points apart.
+- The value picker opens Holy Shock in every run. Its wave picks fall
+  28% in the starter's family, 40% in another family, 18% on neutral
+  cards; the random picker's 32%, 39% and 22%.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 92.2%, 76.7%, 61.0%; random 92.4%, 79.1%, 67.6%; the value picker
+  92.7%, 82.6%, 74.0%. The random picker's losses end on wave 14 at the
+  median, the value picker's on 19.
+- Cards in at least 80% of the value picker's wins under every starter:
+  Holy Shock.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+
+### Runs
+
+`tools/feel.lua` on 20 seeds (i = 1-20) and `tools/bossalone.lua` (5
+seeds):
+
+| Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 27% | | 23.5 / 93 | 1867 |
-| random | 33% | | | |
-| holy | 47% | 45% | 22.9 / 90 | 1775 |
-| protection | 55% | 58% | 21.0 / 78 | 1819 |
-| retribution | 57% | 50% | 22.3 / 79 | 1855 |
-| always Skip | 0 of 60, at wave 11 (43) or 12 (17) | | | |
+| greedy | 0% | 14.7 | 21.4 / 79 | 1910 |
+| holy | 5% | 15.4 | 21.6 / 81 | 1918 |
+| protection | 0% | 13.8 | 19.6 / 67 | 1988 |
+| retribution | 0% | 14.3 | 20.7 / 78 | 1911 |
 
-- The four 60-seed windows of i = 4001-4240 give Holy 47%, 37%, 43% and
-  52%, Protection 53% to 63%, Retribution 42% to 57%.
 - The greedy picker takes the first starter in card order, Holy Shock, so
   its runs are Holy runs with a wider mix of cards.
-- Runs are lost late: of the families' 354 losses on i = 4001-4240, 288
-  come on wave 19 or 20.
-- Consecration carries about half or more of every family's damage (51%
-  to 63% on i = 4001-4060), Holy Strike 13% to 17%; Holy Shock 11% and
-  Exorcism 5% of Holy's. The ring holds 21 to 23 enemies on average, and
-  97% to 99% of the ordinary deaths fall within 28.
+- A family script loses nearly every run: it takes its family's cards in
+  card order, whatever they are worth.
 - Always-Skip holds the ring on the kit alone (Holy Strike, Consecration
   and Judgement under Seal of Righteousness), but its Skips heal nothing:
-  its tower's health runs out on wave 11 or 12, where 43 of the random
-  picker's 60 runs on i = 4001-4060 reach wave 13 or later.
-- Protection's Fury shield takes the 1-health hits of the bodies at the
-  ring (it absorbs 9% of the damage taken). With no gain at all its
-  picker won 15% of i = 1-60; with a gain of 1 on every hit, 72%. Sacred
-  Duty changes the end of 41 of the 45 Protection runs of i = 4001-4060
-  that pick it (status, wave, tick or health), against the same runs with
-  its chance at 0.
+  its tower's health runs out on wave 11 or 12 (11 in 40 of the 60 runs
+  of i = 1-60), where 47 of the random picker's 60 runs reach wave 13 or
+  later.
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  on waves 11 and 12, and the random picker wins 0 of the first 60, at
+  most 9 (`randomGate`).
+- Consecration carries about half or more of every family's damage
+  (62.4%, 51.2% and 61.8%), Holy Strike 13.9% to 17.7%; Holy Shock 9.4%
+  and Exorcism 4.4% of Holy's, Retribution Aura 9.9% of Protection's,
+  Seal of Command's judgement 9.7% of Retribution's. 98% to 99% of the
+  ordinary deaths fall within 28.
+- A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
+  4 pulses kill a wave-1 forager, 5 a skeleton. Holy Strike kills a
+  forager in one hit and a skeleton in two.
+- Protection's Fury shield takes 1-health hits of the bodies at the ring:
+  it absorbs 2.5% of the damage taken.
 - Feel gates, all three the melee role's with lower crowd limits: on the
-  20 seeds Holy holds 22.9 enemies on average and 3 or more within 28 on
-  40.9% of the ticks (limits 18 and 30), Protection 21.0 and 33.3% (16
-  and 22), Retribution 22.3 and 38.7% (18 and 26); on 40 fresh seeds
-  (i = 4001-4040) 23.0 and 42.2%, 20.7 and 32.4%, 22.1 and 37.6%.
+  20 seeds Holy holds 21.6 enemies on average and 3 or more within 28 on
+  51.2% of the ticks (limits 18 and 30), Protection 19.6 and 44.6% (16
+  and 22), Retribution 20.7 and 50.0% (18 and 26); on 40 seeds
+  (i = 1-40) 21.7 and 51.4%, 19.4 and 45.2%, 21.5 and 49.7%.
   Consecration thins the ring every second, so the role's 25 and 40%
-  would measure the kit, not the family.
-- Boss alone at keystone 7, against the real tower: margins 4.42 (Holy),
-  1.30 (Protection) and 2.44 (Retribution) on Ramstein, 4.02, 1.39 and
-  2.62 on Aku'mai. Protection kills slowly behind its retaliation cards,
-  which stay out of the measure: its time is x2.17 and x2.07 the
-  reference.
-- Casts the kit stops (i = 4001-4060), Holy, Protection and Retribution:
-  12%, 11% and 12% of the bolts started on the approach, and another
-  27%, 14% and 17% end with their caster's death; 16%, 40% and 20% of
-  those started at contact.
+  would measure the kit, not the family. The crowd shares clear their
+  limits by 21 points or more; the alive means, a count of enemies, by
+  2.7 to 3.6 on 20 seeds and 3.4 to 3.7 on 40: the family scripts' runs
+  end on wave 13.8 to 15.4 on average, before the waves that hold the
+  most enemies.
+- Boss alone at keystone 7, against the real tower: margins 3.22 (Holy),
+  0.86 (Protection) and 1.77 (Retribution) on Ramstein, 3.01, 0.96 and
+  1.96 on Aku'mai. Protection kills slowly behind its retaliation cards,
+  which stay out of the measure: its time is x2.62 and x2.53 the
+  reference, and the boss would bring its tower down first. The
+  boss-alone run is not tuned: the margin reads the tower's 1900 health
+  against the end boss's damage, and that health is sized for the swarm
+  that reaches the tower over 20 waves.
 
 ## Simplifications
 
@@ -323,35 +359,39 @@ Aura already answers the melee hits.
 
 ## Departures from the design's numbers
 
-Each one is measured (see Balance); the design's number comes first.
+Each one is measured; the design's number comes first. A win rate here
+is the value picker's (see Balance) with the family's starter forced, on
+i = 20001-20120 with the balance gate's value table, the line's own
+numbers changed and nothing else. As built it reads 42.5% with Holy
+Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command.
 
 - **Tower health** 1300, here 1900: on the roster every enemy reaches
-  the ring and a Skip heals nothing. At 1300 the Holy and Retribution
-  pickers won none of 10 seeds, and Protection 5.
+  the ring and a Skip heals nothing. At 1300 the three starters won 0%,
+  0.8% and 1.7%.
 - **Holy Shock** every 5 s, the design's number, with Light's Vigil's
-  reset on top. At 8 s the Holy picker won 23% of i = 1-60 at 1800
-  health, against 40% at 5 s.
+  reset on top. At 8 s Holy Shock's runs won 37.5%, against 42.5% at
+  5 s.
 - **Holy Shock** 250%, here 450%, and **Exorcism** 400%, here 600%
   (every 10 s): beyond 28 they take only casters mid-cast, elites and
   bosses, so more of their casts land at the ring, where one body is
-  worth less. With 250% and 400% every 15 s the Holy picker won 25% of
-  i = 1-100; with Holy Shock 450% alone 42%; with both 52%.
+  worth less. With 250% and 400% every 15 s Holy Shock's runs won 20.8%;
+  with Holy Shock 450% alone 33.3%; with both 42.5%.
 - **Seal of Fury** adds 30% Holy and 15% of U to its shield on every
-  hit, here 20% and 1 (2.5% of U) on 4 hits in 10. Every body at the
-  ring costs the tower at least 1 health a hit, so each point of shield
-  is a hit not taken: at 6 a hit the Protection picker won 90% of
-  i = 1-100, at 1 a hit 69%. With Sacred Duty's chance on top, 1 on 6
-  hits in 10 and 30% won 64%, 1 on 4 hits in 10 and 20% 55%. The
+  hit, with a 300% judgement; here 20% and 1 (2.5% of U) on 7.5% of the
+  hits, and 150%. Every body at the ring costs the tower at least 1
+  health a hit, so each point of shield is a hit not taken: at the
+  design's numbers Seal of Fury's runs won 82.5%, with 1 on every hit
+  61.7%, with 1 on 40% of the hits and a 300% judgement 61.7%. The
   shield's cap (10% of the tower's health) holds.
 - **Sacred Duty** raises the Fury shield's size by 50% a pick, here the
-  chance of a gain by 2 hits in 10 a pick: the shield seldom holds more
-  than a few points on the roster, so a larger cap never came into
+  chance of a gain by 20% of the hits a pick: the shield seldom holds
+  more than a few points on the roster, so a larger cap never came into
   play.
 - **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's numbers
-  the Retribution picker won 50% of 60 seeds on the shared roster, and
-  its boss-alone margin was 1.16.
+  Seal of Command's runs won 15.0%, and the Retribution build's
+  boss-alone margins read 1.25 and 1.49 (1.77 and 1.96 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave

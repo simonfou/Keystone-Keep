@@ -329,21 +329,22 @@ return {
     -- (defence).
     support = { C_HSHIELD, C_RET_AURA, C_RECKONING, C_FURY_BURST, C_SACRED_DUTY },
     families = { "holy", "protection", "retribution" },
-    -- The random picker wins 1 of the first 60 runs; the gate holds it
-    -- to 3 over that.
-    randomGate = 4,
+    -- The random picker wins 0 of the first 60 runs; the gate holds it
+    -- to 9, the suite's ceiling for a roster class (the balance gate
+    -- holds it to 10% of 240 seeds).
+    randomGate = 9,
     -- All three families fight at the ring, Holy too: Holy Strike is its
     -- base attack and 98% of its ordinary kills fall within 28, where the
     -- ranged role asks for 60% beyond. Consecration pulses within 28 every
     -- second from the start, so the ring rarely holds a crowd: the board
-    -- holds 21 to 23 enemies on average, under the melee role's mean of
-    -- 25, and 3 or more stand within 28 on 33% to 43% of the ticks, about
-    -- its 40%. Over the 80 seeds i = 4001-4040 and 5001-5040 pooled, the
-    -- crowd share clears its limit by 12.6, 10.9 and 11.2 points (Holy,
-    -- Protection, Retribution) and the alive mean by 5.2, 4.9 and 4.1
-    -- enemies; the tool's 20 seeds clear them by as much. What shows the
+    -- holds 19 to 22 enemies on average, under the melee role's mean of
+    -- 25. On the tool's 20 seeds the crowd share clears its limit by
+    -- 21.2, 22.6 and 24.0 points (Holy, Protection, Retribution) and the
+    -- alive mean by 3.6, 3.6 and 2.7 enemies (3.7, 3.4 and 3.5 on 40
+    -- seeds): the family scripts' runs end on wave 13.8 to 15.4 on
+    -- average, before the waves that hold the most enemies. What shows the
     -- fight is at the ring is where the enemies die and where the damage
-    -- lands: 97% to 99% of the ordinary deaths and 92% to 95% of the
+    -- lands: 98% to 99% of the ordinary deaths and 94% to 97% of the
     -- damage fall within 28.
     feel = {
       [1] = { role = "melee", aliveMean = 18, crowdTicks = 30 },
@@ -487,30 +488,39 @@ return {
       eq(dmg[s], 28, "the strike: 70% of U")
     end },
 
-    { "Seal of Fury: 20% a hit, 4 hits in 10 add 1 to a shield of 10% of health; Sacred Duty: 2 more a pick", function()
+    { "Seal of Fury: 20% a hit, 7.5% of hits add 1 to a shield of 10% of health; Sacred Duty: 20% more a pick", function()
+      local wards = ns.Content.sets.PALADIN.wards
+      for _, wd in ipairs(wards) do
+        if wd.id == W_FURY then
+          eq(wd.triggers[4].chance .. " " .. wd.triggers[5].chance, "750 750", "7.5% of hits, echoes included")
+        end
+      end
       local w = aimRun(nil, nil, "PALADIN_PLATE")
       own(w, C_FURY)
       local s = park(w, K.SWARMER, 15, 0)
       local _, _, _, dmg, _, shots = fire(w, HOLY_STRIKE)
       eq(shots[FURY_HIT], 1, "a Fury strike")
       eq(dmg[s], 40 + 8, "100% and 20% of U")
+      -- Gains within about three standard deviations of the chance: 30 in
+      -- 400 hits at 7.5%, then 27.5 and 47.5 in 100 hits with one and two
+      -- Sacred Duty.
       local gains, last = 0, 0
-      for _ = 1, 100 do
+      for _ = 1, 400 do
         fire(w, HOLY_STRIKE)
         local r = bufRow(w, FURY_SHIELD)
         local now = r > 0 and w.buf.absorb[r] or 0
         check(now - last == 0 or now - last == 1, "1 at a time: " .. (now - last))
         gains, last = gains + now - last, now
       end
-      check(gains >= 25 and gains <= 55, gains .. " gains in 100 hits, about 40")
+      check(gains >= 14 and gains <= 46, gains .. " gains in 400 hits, about 30")
       local r = bufRow(w, FURY_SHIELD)
       local cap = Sim.Effect.shieldCap(w, 0, w.spec.buffIndex[FURY_SHIELD])
       eq(cap, 190, "10% of 1900")
       w.buf.absorb[r] = cap
       for _ = 1, 10 do fire(w, HOLY_STRIKE) end
       eq(w.buf.absorb[r], cap, "held at its cap")
-      -- Sacred Duty: 2 more hits in 10 a pick.
-      for picks, range in ipairs({ { 45, 75 }, { 65, 95 } }) do
+      -- Sacred Duty: 20% more of the hits a pick, 27.5% and 47.5% in all.
+      for picks, range in ipairs({ { 14, 41 }, { 33, 62 } }) do
         own(w, C_SACRED_DUTY)
         w.buf.absorb[r] = 0
         gains, last = 0, 0
@@ -608,8 +618,14 @@ return {
       local near = park(w, K.SWARMER, 12, 0)
       local mid = park(w, K.SWARMER, 0, 26)
       local far = park(w, K.SWARMER, 0, -32)
-      fire(w, HOLY_STRIKE)
-      local r = bufRow(w, FURY_SHIELD)
+      -- Swings until one raises the shield (7.5% of hits).
+      local r = 0
+      for _ = 1, 200 do
+        fire(w, HOLY_STRIKE)
+        r = bufRow(w, FURY_SHIELD)
+        if r > 0 then break end
+      end
+      check(r > 0, "a swing raised the Fury shield")
       w.buf.absorb[r] = 1
       local bursts, hit = 0, {}
       run(w, w.tick + 100, function(kind, a, b, x, y, v)
@@ -1486,8 +1502,11 @@ return {
       local fury = card(I.C_HOLY_POWER).mods
       eq(fury[2].value, fury[1].value, "Holy Power: Shock and Strike alike")
       for _, seal in ipairs(SEALS) do
-        if seal.judge ~= I.JUDGE_COMMAND then eq(ab(seal.judge).power, 30000, "the base judgement of " .. seal.card) end
+        if seal.judge ~= I.JUDGE_COMMAND and seal.judge ~= I.JUDGE_FURY then
+          eq(ab(seal.judge).power, 30000, "the base judgement of " .. seal.card)
+        end
       end
+      eq(ab(I.JUDGE_FURY).power, 15000, "Seal of Fury's judgement: 150%")
       eq(ab(I.ULT_WRATH).vsBp, BP, "Holy Wrath: double on Undead and Demons")
       eq(ab(I.JUDGE_COMMAND).vsMark, D.MARK_STUNNED, "Judgement of Command: on a stunned enemy")
       local hsDur = bf(I.HS_BUFF).duration
@@ -1526,8 +1545,8 @@ return {
         CARD_1310904 = pct(mod(I.C_PRECISION)) .. "% of Armor ignored by Holy spells",
         CARD_287268 = pct(ab(I.GLIMMER_BURST).power) .. "% to " .. n(ab(I.GLIMMER_BURST).cap)
           .. " Glimmered foes per Shock",
-        CARD_1311649 = "+" .. pct(ab(I.FURY_HIT).power) .. "% Holy; " .. n(wtrig(I.W_FURY, 4).chance / 1000)
-          .. " in 10 swings +" .. n(c.unit * wtrig(I.W_FURY, 4).b / BP) .. " shield",
+        CARD_1311649 = "+" .. pct(ab(I.FURY_HIT).power) .. "% Holy; " .. ("%g"):format(wtrig(I.W_FURY, 4).chance / 100)
+          .. "% of swings +" .. n(c.unit * wtrig(I.W_FURY, 4).b / BP) .. " shield",
         CARD_26573 = pct(ab(I.CONSECRATION).power) .. "% within " .. n(ab(I.CONSECRATION).radius) .. " each "
           .. sec(ab(I.CONSECRATION).cd) .. " s, " .. n(ab(I.CONSEC_FIRST).cap) .. " x2 per " .. sec(ab(I.CONSEC_FIRST).cd)
           .. " s",
@@ -1540,8 +1559,8 @@ return {
           .. " as Fury shield breaks",
         CARD_20468 = "+" .. n(ab(I.RF_MARK).cap) .. " foes judged near the target",
         CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% hits taken store a swing, max " .. n(ctr(I.RECKONING).cap),
-        CARD_1224697 = "+" .. n(mod(I.C_SACRED_DUTY) / 1000) .. " in 10 swings add " .. n(c.unit * wtrig(I.W_FURY, 4).b / BP)
-          .. " Fury shield",
+        CARD_1224697 = "+" .. ("%g"):format(mod(I.C_SACRED_DUTY) / 100) .. "% of swings add "
+          .. n(c.unit * wtrig(I.W_FURY, 4).b / BP) .. " Fury shield",
         CARD_31935 = pct(ab(I.AVENGERS_SHIELD).power) .. "% to " .. n(ab(I.AVENGERS_SHIELD).jumps) .. " foes, "
           .. sec(ab(I.AVENGERS_SHIELD).lockTicks) .. " s silence, " .. sec(ab(I.AVENGERS_SHIELD).cd) .. " s",
         CARD_20375 = pct(wtrig(I.W_COMMAND, 2).chance) .. "% of swings add " .. pct(ab(I.COMMAND_HIT).power) .. "% Holy",
@@ -1925,7 +1944,7 @@ return {
           .. sec(st(I.GLIMMER).duration) .. " s, and each Holy Shock deals " .. pct(glim.power) .. "% at its rank to the "
           .. n(glim.cap) .. " nearest Glimmered enemies within " .. n(glim.radius),
         -- Protection.
-        "each Holy Strike hit adds " .. pct(ab(I.FURY_HIT).power) .. "% Holy, and " .. n(fury.chance / 1000) .. " hits in 10 add "
+        "each Holy Strike hit adds " .. pct(ab(I.FURY_HIT).power) .. "% Holy, and " .. pct(fury.chance) .. "% of the hits add "
           .. n(unit * fury.b / BP) .. " (" .. pct(fury.b) .. "% of U) to a shield of at most " .. pct(shieldBp)
           .. "% of the tower's health (" .. n(hp * shieldBp / BP) .. "), up for " .. sec(bf(I.FURY_SHIELD).duration)
           .. " s from its last gain. Judgement: " .. pct(ab(I.JUDGE_FURY).power) .. "%, a " .. pct(ab(I.JUDGE_FURY).slowBp)
@@ -1944,9 +1963,9 @@ return {
         "each hit taken has " .. pct(card(I.C_RECKONING).triggers[1].chance) .. "% to store a swing, "
           .. n(ctr(I.RECKONING).cap) .. " at most",
         "down to the trigger depth: " .. n(D.TRIGGER_DEPTH) .. " per swing",
-        "**Sacred Duty** (needs Seal of Fury): " .. n(sd / 1000) .. " more Holy Strike hits in 10 add "
+        "**Sacred Duty** (needs Seal of Fury): " .. pct(sd) .. "% more of the Holy Strike hits add "
           .. n(unit * fury.b / BP) .. " to the Fury shield per pick, " .. WORD[card(I.C_SACRED_DUTY).maxPicks] .. " picks: "
-          .. n((fury.chance + sd) / 1000) .. " in 10 with one, " .. n((fury.chance + 2 * sd) / 1000) .. " with both",
+          .. pct(fury.chance + sd) .. "% with one, " .. pct(fury.chance + 2 * sd) .. "% with both",
         "(Rare, node " .. card(I.C_AVENGERS).node .. "), " .. pct(as.power) .. "% Holy every " .. sec(as.cd) .. " s within "
           .. n(as.range),
         "bouncing to " .. n(as.jumps - 1) .. " more within " .. n(as.jumpRange) .. " of each; +" .. pct(as.vsBp)
@@ -1995,13 +2014,15 @@ return {
         row(15, "Crusade") .. "Avenging Wrath lasts " .. sec(aw.duration * node(15).mods[1].value / BP) .. " s longer",
         row(16, "Light's Hammer"),
         "comes with node 7, so the Protection branch keeps " .. WORD[5] .. " nodes",
+        -- Balance: the suite's gate.
+        "at most " .. n(T.classFile("PALADIN").options.randomGate) .. " (`randomGate`)",
         -- The departures' numbers as built.
         "**Tower health** 1300, here " .. n(hp),
         "**Holy Shock** 250%, here " .. pct(shock.power) .. "%, and **Exorcism** 400%, here " .. pct(exo.power)
           .. "% (every " .. sec(exo.cd) .. " s)",
         "here " .. pct(ab(I.FURY_HIT).power) .. "% and " .. n(unit * fury.b / BP) .. " (" .. pct(fury.b) .. "% of U) on "
-          .. n(fury.chance / 1000) .. " hits in 10",
-        "the chance of a gain by " .. n(sd / 1000) .. " hits in 10 a pick",
+          .. pct(fury.chance) .. "% of the hits, and " .. pct(ab(I.JUDGE_FURY).power) .. "%",
+        "the chance of a gain by " .. pct(sd) .. "% of the hits a pick",
         "here " .. pct(wtrig(I.W_COMMAND, 2).chance) .. "% and " .. pct(ab(I.JUDGE_COMMAND).power) .. "%",
         "-30% swing damage, here " .. pct(ward(I.W_CRUSADER).mods[2].value) .. "%",
         "here +" .. pct(mod(I.C_IMP_JUDGE)) .. "% speed per pick (" .. sec(judge.cd * BP / (BP + mod(I.C_IMP_JUDGE)))
@@ -2066,18 +2087,22 @@ return {
       -- departs from them or simplifies them.
       local DESIGN = { "Light's Vigil on the 3 strongest survivors", "not 6 charges", "\"first 4 enemies take double\"",
         "\"3 Glimmered enemies\"", "Reflected Light, 15% of each hit taken", "**Tower health** 1300",
-        "**Holy Shock** 250%", "**Exorcism** 400%", "**Seal of Fury** adds 30% Holy and 15% of U to its shield on every hit",
+        "**Holy Shock** 250%", "**Exorcism** 400%",
+        "**Seal of Fury** adds 30% Holy and 15% of U to its shield on every hit, with a 300% judgement",
         "raises the Fury shield's size by 50% a pick", "**Seal of Command** on 25% of hits with a 400% judgement",
         "**Seal of the Crusader** -30% swing damage", "**Improved Judgement** -1 s per pick",
         "The design deals the 150% to the next 4 melee attackers" }
       -- The measures a departure quotes for its choice, outside Balance.
       local MEASURED = { "carried 0.3% of the damage",
-        "At 1300 the Holy and Retribution pickers won none of 10 seeds, and Protection 5",
-        "At 8 s the Holy picker won 23% of i = 1-60 at 1800 health, against 40% at 5 s",
-        "With 250% and 400% every 15 s the Holy picker won 25% of i = 1-100; with Holy Shock 450% alone 42%; with both 52%",
-        "at 6 a hit the Protection picker won 90% of i = 1-100, at 1 a hit 69%",
-        "1 on 6 hits in 10 and 30% won 64%, 1 on 4 hits in 10 and 20% 55%",
-        "the Retribution picker won 50% of 60 seeds on the shared roster, and its boss-alone margin was 1.16" }
+        "on i = 20001-20120 with the balance gate's value table",
+        "As built it reads 42.5% with Holy Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command",
+        "At 1300 the three starters won 0%, 0.8% and 1.7%",
+        "At 8 s Holy Shock's runs won 37.5%, against 42.5% at 5 s",
+        "With 250% and 400% every 15 s Holy Shock's runs won 20.8%; with Holy Shock 450% alone 33.3%; with both 42.5%",
+        "at the design's numbers Seal of Fury's runs won 82.5%, with 1 on every hit 61.7%, with 1 on 40% of the hits and a"
+          .. " 300% judgement 61.7%",
+        "Seal of Command's runs won 15.0%, and the Retribution build's boss-alone margins read 1.25 and 1.49 (1.77 and"
+          .. " 1.96 as built)" }
       local covered = {}
       local function cover(p)
         local at = 1
@@ -2102,7 +2127,8 @@ return {
       -- Every number of the page stands in a phrase above, but for the
       -- measured rates of the Balance section.
       local balance = assert(page:find("## Balance", 1, true), "## Balance")
-      local after = assert(page:find("## ", balance + 1, true), "the section after Balance")
+      -- The next level-2 heading: its subsections (### ) stay inside.
+      local after = assert(page:find(" ## ", balance + 1, true), "the section after Balance")
       local sections = { { 1, balance }, { after, #page } }
       local loose = {}
       for _, sct in ipairs(sections) do
