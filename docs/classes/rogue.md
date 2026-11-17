@@ -306,7 +306,8 @@ seeds):
 - At rank 1 Fan of Knives deals 18, 14 through a skeleton's Armor 25:
   two casts kill a wave-1 forager (32 health), three a skeleton (38).
   Shuriken Toss deals 60 (48) and kills either in one hit. Sinister
-  Strike's 40 kills a forager in one.
+  Strike's 40 kills a forager in one hit, a skeleton in two (32 through
+  its Armor).
 - Beyond 28 (two whole runs a picker, i = 201-202, with +30% range and
   radius from the start): 2.1% to 2.8% of the tower's attacks, every one
   at a caster mid-cast, an elite or a boss, or Kick at a cast.

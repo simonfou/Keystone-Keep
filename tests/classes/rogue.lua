@@ -1544,7 +1544,7 @@ return {
       end
     end },
 
-    { "the ring clears' rank-1 hits on a wave-1 forager and skeleton: Fan of Knives in casts, Shuriken Toss in one", function()
+    { "the rank-1 hits on a wave-1 forager and skeleton: Fan of Knives in casts, Shuriken Toss in one, Sinister Strike", function()
       local R = ns.Content.roster
       local SKELETON = 6
       local c = ns.Content.sets.ROGUE
@@ -1565,16 +1565,19 @@ return {
       end
       local function taken(h, armor) return Effect.reduce(h, armor, w.spec.armorK) end
       local function casts(h, hp, armor) return math.ceil(hp / taken(h, armor)) end
-      local fan, shu = hit(FAN), hit(SHURIKEN)
+      local fan, shu, sin = hit(FAN), hit(SHURIKEN), hit(SINISTER)
       -- A light clear: every 2 s, each cast short of a whole body.
       eq(casts(fan, fHp, fArmor) .. " " .. casts(fan, kHp, kArmor), "2 3", "Fan of Knives: casts to a forager, a skeleton")
       eq(casts(shu, fHp, fArmor) .. " " .. casts(shu, kHp, kArmor), "1 1", "Shuriken Toss: one hit each")
+      eq(casts(sin, fHp, fArmor) .. " " .. casts(sin, kHp, kArmor), "1 2", "Sinister Strike: hits to a forager, a skeleton")
       local page = T.readFile(T.root .. "/docs/classes/rogue.md"):gsub("%s+", " ")
       local words = { "one", "two", "three", "four" }
       local phrase = ("At rank 1 Fan of Knives deals %d, %d through a skeleton's Armor %d: %s casts kill a wave-1 "
-        .. "forager (%d health), %s a skeleton (%d). Shuriken Toss deals %d (%d) and kills either in one hit.")
+        .. "forager (%d health), %s a skeleton (%d). Shuriken Toss deals %d (%d) and kills either in one hit. "
+        .. "Sinister Strike's %d kills a forager in %s hit, a skeleton in %s (%d through its Armor).")
         :format(fan, taken(fan, kArmor), kArmor, words[casts(fan, fHp, fArmor)], fHp, words[casts(fan, kHp, kArmor)],
-          kHp, shu, taken(shu, kArmor))
+          kHp, shu, taken(shu, kArmor), sin, words[casts(sin, fHp, fArmor)], words[casts(sin, kHp, kArmor)],
+          taken(sin, kArmor))
       check(page:find(phrase, 1, true), "rogue.md does not say: " .. phrase)
     end },
 
