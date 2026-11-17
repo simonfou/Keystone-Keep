@@ -58,6 +58,15 @@ ns.Content.sets.MAGE_CRIT = quiet(10000)
 -- The Armor slot as the class starts it.
 ns.Content.sets.MAGE_ARMORED = quiet(0, true)
 
+-- The quiet Mage whose banshees start a cast each tick after the last
+-- ends: one is casting whenever no lockout holds it.
+local function chatter()
+  local c = quiet()
+  c.enemies[CASTER].castEvery = 1
+  return c
+end
+ns.Content.sets.MAGE_CHATTER = chatter()
+
 -- The quiet Mage with the class's own tower health, for the shields.
 local function cloth()
   local c = quiet()
@@ -257,8 +266,8 @@ local tests = {
     own(w, 5143)
     local s = park(w, SWARMER, 0, 40)
     eq(firings(w, 130, MISSILES), "0 20 40 60 80 100 120", "a cast and four later missiles")
-    -- 50% of 30 is 15.
-    eq(hitsBy(w, 200, s, MISSILES), "140:15 160:15 180:15", "15 each")
+    -- 40% of 30 is 12.
+    eq(hitsBy(w, 200, s, MISSILES), "140:12 160:12 180:12", "12 each")
   end },
 
   { "Arcane Charges: one per Arcane Blast hit up to 4, +15% Arcane each, gone 300 ticks after the first",
@@ -366,7 +375,8 @@ local tests = {
       last = kind
     end)
     eq(absorbed, 130, "the shield took 130")
-    -- 65 back, less the Horror's 60 Armor.
+    -- Each of the Horror's raw blows of 10 sends half back, 5, which its
+    -- Armor 60 cuts to 3: 16 blows on the shield, 48.
     eq(reflected, 48, "half back")
     check(not Buff.active(w, w.spec.buffIndex[FW_BUFF]), "broken")
   end },
@@ -501,11 +511,14 @@ local tests = {
     eq(w.card.picks[card(w, 168)], 1, "Frost Armor holds the slot from the start")
     eq(w.ent.armor[w.towerSlot], 20, "the cloth tower's 20: Frost Armor adds none")
     local s = bruiser(w, 0, 20)
-    local chills = 0
+    local sid, tower = w.ent.id[s], w.ent.id[w.towerSlot]
+    local chills, blows = 0, 0
     playTo(w, 400, function(kind, a, b, x, y, v)
       if kind == "shot" and v == ARMOR_CHILL then chills = chills + 1 end
+      if kind == "hit" and a == sid and b == tower then blows = blows + 1 end
     end)
-    check(chills > 0, "Frost Armor answers the bruiser's hits")
+    check(blows > 5, "the bruiser's blows: " .. blows)
+    eq(chills, blows, "Frost Armor answers every one of them")
     eq(w.ent.slowBp[s], 3000, "a 30% slow")
     eq(w.ent.atkSlowBp[s], 2500, "and its attacks 25% slower")
     eq(Mods.rate(w, D.TAG_SPELL, D.ARCANE), 10000, "no haste yet")
@@ -639,6 +652,24 @@ local tests = {
     end)
     for id in pairs(idOf) do eq(stuns[id], 1, "enemy " .. id .. " frozen once") end
     for s in pairs(ids) do check(w.ent.slowUntil[s] > w.ent.stunUntil[s], "slowed past the freeze") end
+  end },
+
+  { "Ring of Frost catches at most 10 enemies a pulse; the rest at the next one", function()
+    local w = run(2 ^ 15 + 1, 1)
+    own(w, 5143)
+    local mine = {}
+    for i = 1, 12 do mine[w.ent.id[park(w, SWARMER, 26 + i, 30)]] = true end
+    Sim.queueInput(w, "place", 32 * SUB, 30 * SUB)
+    local at, order = {}, {}
+    playTo(w, 40, function(kind, a, b, x, y, v, t)
+      if kind == "control" and b == CTL_STUN and mine[a] then
+        if not at[t] then order[#order + 1] = t end
+        at[t] = (at[t] or 0) + 1
+      end
+    end)
+    local out = {}
+    for _, t in ipairs(order) do out[#out + 1] = at[t] end
+    eq(table.concat(out, " "), "10 2", "10 at the first pulse, 2 at the next")
   end },
 
   { "Blizzard pulses over the field each second for 8 s, then freezes it; Blizzard+ holds it 6 s", function()
@@ -787,18 +818,25 @@ local tests = {
   end },
 
   { "Improved Counterspell: every 15 s, and the caster it counters is stunned 4 s", function()
-    local w = run(1 + 2 + 4 + 8, 1)
+    -- Banshees that cast again as soon as no lockout holds them: one is
+    -- casting whenever the cooldown ends.
+    local w = run(1 + 2 + 4 + 8, 1, "MAGE_CHATTER")
     own(w, 5143)
-    local s = park(w, CASTER, 0, 45)
-    local id = w.ent.id[s]
-    local counters, stuns = {}, {}
+    for i = 1, 3 do park(w, CASTER, 15 * i - 30, 45) end
+    local counters, stuns, lengths, countered = {}, {}, {}, {}
     playTo(w, 1000, function(kind, a, b, x, y, v, t)
-      if kind == "interrupt" and v == COUNTERSPELL then counters[#counters + 1] = t end
-      if kind == "shot" and v == CS_STUN and b == id then stuns[#stuns + 1] = t end
+      if kind == "interrupt" and v == COUNTERSPELL then
+        counters[#counters + 1] = t
+        countered[b] = t
+      end
+      if kind == "shot" and v == CS_STUN and countered[b] == t then stuns[#stuns + 1] = t end
+      if kind == "control" and b == CTL_STUN and countered[a] == t then lengths[#lengths + 1] = v - t end
     end)
-    check(#counters >= 2, "Counterspell counters the caster")
-    eq(table.concat(stuns, " "), table.concat(counters, " "), "a stun with every counter")
-    for i = 2, #counters do check(counters[i] - counters[i - 1] >= 300, "at most every 300 ticks") end
+    -- 400 ticks at a third more speed: 300.
+    eq(table.concat(counters, " "), "0 300 600 900", "every 300 ticks")
+    eq(table.concat(stuns, " "), table.concat(counters, " "), "a stun on the caster of every counter")
+    -- 80 ticks from the next phase.
+    eq(table.concat(lengths, " "), "81 81 81 81", "a 4 s stun each")
   end },
 
   { "Counterspell: a 10 s lockout, every 20 s", function()
@@ -920,6 +958,22 @@ local tests = {
     park(c, SWARMER, 0, 20)
     playTo(c, 1200)
     eq(c.ctr.value[c.spec.counterIndex[CHARGES]], 0, "20 hits, no charge")
+  end },
+
+  { "Arcane Explosion is a cast: Clearcasting and Presence of Mind ready it", function()
+    -- Clearcasting on every cast readies it each tick.
+    local w = run(nil, nil, "MAGE_CC")
+    own(w, 11213)
+    park(w, SWARMER, 0, 20)
+    local n = 0
+    for _ in firings(w, 20, EXPLOSION):gmatch("%d+") do n = n + 1 end
+    eq(n, 20, "an Explosion every tick")
+    -- Presence of Mind finishes the longest cooldown: with Shoot alone
+    -- beside it, the Explosion's.
+    local p = run()
+    own(p, 12043)
+    park(p, SWARMER, 0, 20)
+    eq(firings(p, 62, EXPLOSION), "0 1 61", "ready again the tick after its cast")
   end },
 
   { "Arcane Explosion's rank-1 hit kills a wave-1 forager and takes two to a skeleton", function()
@@ -1064,6 +1118,27 @@ local tests = {
     eq(w.ent.slowBp[s], 4000, "chilled")
   end },
 
+  { "Living Bomb goes to the nearest enemy without one, and to the nearest when all carry one", function()
+    local w = run(2 ^ 5 + 2 ^ 6, 6)
+    local near = park(w, SWARMER, 0, 30)
+    local far = park(w, SWARMER, 0, -50)
+    Sim.Effect.applyStatus(w, near, w.spec.statusIndex[LB_DOT], 1, 1000)
+    own(w, 400613)
+    playTo(w, 1)
+    eq(stacksOf(w, far, LB_DOT), 1, "the farther enemy, which had none")
+    local a = run(2 ^ 5 + 2 ^ 6, 6)
+    local n2 = park(a, SWARMER, 0, 30)
+    local f2 = park(a, SWARMER, 0, -50)
+    Sim.Effect.applyStatus(a, n2, a.spec.statusIndex[LB_DOT], 1, 1000)
+    Sim.Effect.applyStatus(a, f2, a.spec.statusIndex[LB_DOT], 1, 1000)
+    own(a, 400613)
+    local at
+    playTo(a, 1, function(kind, x1, b, x, y, v)
+      if kind == "shot" and v == 7050 then at = b end
+    end)
+    eq(at, a.ent.id[n2], "the nearest, once every enemy carries one")
+  end },
+
   { "Living Bomb: a blast that kills its own target explodes once", function()
     local w = run(2 ^ 5 + 2 ^ 6, 6)
     own(w, 400613)
@@ -1114,6 +1189,37 @@ local tests = {
     end
   end },
 
+  { "with nothing within 60, no drafted attack fires; the shields, Presence of Mind, Cold Snap and the orb do", function()
+    local c = ns.Content.sets.MAGE
+    local shared = {}
+    for _, k in ipairs(ns.Content.shared.cards) do shared[k.id] = true end
+    local fired, n = {}, 0
+    for _, k in ipairs(c.cards) do
+      if not shared[k.id] and not k.kit and (k.abilities or k.ward) then
+        n = n + 1
+        -- No tree node: Improved Fire Blast reaches 65.
+        local w = run()
+        if k.needsCard then own(w, k.needsCard) end
+        own(w, k.id)
+        park(w, SWARMER, 0, 61)
+        local seen = {}
+        playTo(w, 800, function(kind, a, b, x, y, v)
+          local id = (kind == "shot" or kind == "interrupt") and v or kind == "area" and b
+          if id and not seen[id] then
+            seen[id] = true
+            fired[#fired + 1] = k.id .. ":" .. id
+          end
+        end)
+      end
+    end
+    eq(n, 27, "every Mage card that adds an ability or a slot ward")
+    table.sort(fired)
+    -- The three shields' casts, Presence of Mind, Cold Snap, the orb's
+    -- summon and its pulses on the enemy it chased.
+    eq(table.concat(fired, " "), "11426:7072 12043:7025 12472:7069 1463:7026 440802:7067 440802:7068 543:7052",
+      "what fires at 61")
+  end },
+
   { "Arcane Explosion comes with the kit: each family's run clears the ring in wave 1, before any pick past the starter",
     function()
     for _, starter in ipairs({ 5143, 133, 116 }) do
@@ -1141,7 +1247,9 @@ local tests = {
 
   { "a card that needs another is offered only with it", function()
     local c = ns.Content.sets.MAGE
-    local first = { [5143] = 133, [11366] = 133, [120] = 116 }
+    -- What each one also needs comes first: a spell that rolls Missile
+    -- Barrage, heats Pyroblast up, chills, or adds Winter's Chill.
+    local first = { [5143] = 133, [11366] = 133, [1312002] = 116, [120] = 116 }
     local n, needs = 0, {}
     for _, k in ipairs(c.cards) do
       if k.needsCard then
@@ -1154,9 +1262,49 @@ local tests = {
         check(valid(w, k.id), k.id .. ": offered with " .. k.needsCard)
       end
     end
-    eq(table.concat(needs, " "), "400588>5143 400624>11366 11180>120",
-      "Missile Barrage, Heating Up and Winter's Chill")
-    eq(n, 3, "the cards that need another")
+    eq(table.concat(needs, " "), "400588>5143 400624>11366 400647>1312002 11180>120",
+      "Missile Barrage, Heating Up, Fingers of Frost and Winter's Chill")
+    eq(n, 4, "the cards that need another")
+  end },
+
+  { "a card that acts only through another spell is offered once the run owns one that makes it act", function()
+    -- The card, the cards owned, and whether the draft may offer it then.
+    local cases = {
+      -- Missile Barrage hears Arcane Blast and the bolts.
+      { 400588, { 5143 }, false }, { 400588, { 133 }, false }, { 400588, { 5143, 2136 }, false },
+      { 400588, { 5143, 400574 }, true }, { 400588, { 5143, 133 }, true }, { 400588, { 5143, 116 }, true },
+      { 400588, { 5143, 1326053 }, true }, { 400588, { 5143, 401502 }, true }, { 400588, { 5143, 1326079 }, true },
+      -- Heating Up hears the crits of Fireball, Scorch and Frostfire Bolt,
+      -- and Fire Blast's hits.
+      { 400624, { 11366 }, false }, { 400624, { 133 }, false }, { 400624, { 11366, 2120 }, false },
+      { 400624, { 11366, 133 }, true }, { 400624, { 11366, 2948 }, true }, { 400624, { 11366, 2136 }, true },
+      { 400624, { 11366, 401502 }, true },
+      -- Critical Mass: a Fire spell.
+      { 11115, { 5143 }, false }, { 11115, { 116, 1312002 }, false }, { 11115, { 5143, 133 }, true },
+      { 11115, { 116, 2136 }, true }, { 11115, { 116, 2120 }, true }, { 11115, { 5143, 11113 }, true },
+      -- Fire Power: a burn.
+      { 11124, { 5143 }, false }, { 11124, { 2136 }, false }, { 11124, { 2948 }, false }, { 11124, { 2120 }, false },
+      { 11124, { 11113 }, false }, { 11124, { 401502 }, false }, { 11124, { 133 }, true }, { 11124, { 11366 }, true },
+      { 11124, { 2136, 11119 }, true }, { 11124, { 400613 }, true },
+      -- Shatter: a freeze the run keeps. Ice Barrier's slot can change hands.
+      { 11170, { 116 }, false }, { 11170, { 116, 1312002 }, false }, { 11170, { 116, 11426 }, false },
+      { 11170, { 116, 122 }, true }, { 11170, { 116, 11071 }, true }, { 11170, { 116, 1312002, 400647 }, true },
+      -- Fingers of Frost: a chill and Ice Lance.
+      { 400647, { 116 }, false }, { 400647, { 5143, 1312002 }, false }, { 400647, { 116, 1312002 }, true },
+      { 400647, { 1326053, 1312002 }, true }, { 400647, { 120, 1312002 }, true }, { 400647, { 401502, 1312002 }, true },
+      -- Winter's Chill: Cone of Cold and a hit that adds a stack.
+      { 11180, { 116 }, false }, { 11180, { 120 }, false }, { 11180, { 120, 1312002 }, false },
+      { 11180, { 120, 116 }, true }, { 11180, { 120, 1326053 }, true }, { 11180, { 120, 1312002, 400647 }, true },
+    }
+    for _, k in ipairs(cases) do
+      local w = run()
+      for _, id in ipairs(k[2]) do own(w, id) end
+      eq(valid(w, k[1]) and true or false, k[3], k[1] .. " with " .. table.concat(k[2], ","))
+    end
+    -- The Ring of Frost and the Blizzard storm freeze for Shatter.
+    eq(valid(run(2 ^ 15 + 1, 1), 11170) and true or false, true, "Shatter with the Ring")
+    eq(valid(run(2 ^ 10, 11), 11170) and true or false, true, "Shatter with the Blizzard storm")
+    eq(valid(run(1, 1), 11170) and true or false, false, "not with Arcane Power")
   end },
 
   { "no Mage attack is MELEE: every family fights at range", function()
@@ -1186,6 +1334,9 @@ local tests = {
     local fa = find(c.cards, 168)
     eq(c.tower.totems[1] .. " " .. fa.ward .. " " .. fa.kit .. " " .. fa.maxRank, W_FROST_ARMOR .. " " .. W_FROST_ARMOR
       .. " 1 1", "the slot's card and its ward")
+    -- A Frost card, as the page lists it: offered back, it weighs as
+    -- one of the Frost family.
+    eq(fa.family, 3, "Frost Armor is a Frost card")
     eq(fa.mods, nil, "the card changes no number")
     eq(find(c.wards, W_FROST_ARMOR).mods, nil, "its ward gives no Armor")
   end },
@@ -1221,7 +1372,8 @@ local tests = {
         .. sec(ms.cd) .. " s" },
       { "CARD_400574_FACE", pct(blast.power) .. "% Arcane, +" .. n0(cd(400574).triggers[1].b) .. " Charge, every "
         .. sec(blast.cd) .. " s" },
-      { "CARD_400610_FACE", pct(bar.power) .. "% Arcane, +" .. n0(bar.jumps) .. " jump a Charge, " .. sec(bar.cd) .. " s" },
+      { "CARD_400610_FACE", pct(bar.power) .. "% Arcane, +" .. n0(bar.jumpsPer or 1) .. " jump a Charge, " .. sec(bar.cd)
+        .. " s" },
       { "CARD_400610_NOTE", "On the nearest; jumps within " .. n0(bar.jumpRange) },
       { "CARD_1449_FACE", pct(ex.power) .. "% Arcane within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s" },
       { "CARD_400588_FACE", pct(mb[1].chance) .. "% Blasts, " .. pct(mb[2].chance) .. "% bolts: Missiles now" },
@@ -1303,6 +1455,56 @@ local tests = {
     eq(table.concat(missing, " "), "", "faces not read from the data")
   end },
 
+  { "every tree node's face reads its numbers from the data", function()
+    local c = ns.Content.sets.MAGE
+    local _, L = T.localeKeys()
+    local function ab(id) return find(c.abilities, id) end
+    local function bf(id) return find(c.buffs, id) end
+    local function node(id) return find(c.tree, id) end
+    -- A cooldown at bp more speed, and a length bp longer, in ticks.
+    local function hasted(cd, bp) return math.floor(cd * BP / (BP + bp) + 0.5) end
+    local function longer(t, bp) return math.floor(t * (BP + bp) / BP + 0.5) end
+    local ap, comb, bliz = bf(7451), bf(7452), bf(7453)
+    local cs, ring, rp, fbl, fr = ab(COUNTERSPELL), ab(7003), ab(RING_PULSE), ab(FIRE_BLAST), ab(FROSTBOLT)
+    local storm, freeze = ab(STORM_PULSE), ab(BLIZZ_FREEZE)
+    eq(comb.mods[1].value, BP, "Combustion: every Fire hit crits")
+    eq(storm.cd, 20, "the storm pulses each second")
+    eq(node(1).triggers[1].b, find(c.counters, CHARGES).cap, "Arcane Power fills the charges")
+    local n9, n12 = node(9).mods, node(12).mods
+    local faces = {
+      { 1, "Ultimate: for " .. sec(ap.duration) .. " s, spells deal " .. pct(ap.mods[1].value)
+        .. "% more damage, and the Arcane Charges fill to " .. n0(node(1).triggers[1].b) .. " and hold." },
+      { 2, "The draft can offer Arcane Wrath: a heavy hit on the toughest enemy." },
+      { 3, "The draft can offer Presence of Mind: every " .. sec(ab(7025).cd)
+        .. " s, the spell with the longest cooldown is ready." },
+      { 4, "Counterspell every " .. sec(hasted(cs.cd, node(4).mods[1].value)) .. " s, and it stuns its target for "
+        .. sec(ab(CS_STUN).stunTicks) .. " s." },
+      { 5, "Arcane Power lasts " .. sec(longer(ap.duration, node(5).mods[1].value)) .. " s instead of "
+        .. sec(ap.duration) .. " s." },
+      { 6, "Ultimate: for " .. sec(comb.duration) .. " s, every Fire hit crits and Pyroblast cools down "
+        .. n0((BP + comb.mods[2].value) / BP) .. " times as fast." },
+      { 7, "The draft can offer Living Bomb: a burn that explodes after " .. sec(find(c.statuses, LB_DOT).duration)
+        .. " s and burns the enemies around it." },
+      { 8, "The draft can offer Frostfire Bolt, to Fire and Frost: a bolt that burns and chills." },
+      { 9, "Fire Blast reaches " .. n0(fbl.range + n9[1].value) .. " instead of " .. n0(fbl.range)
+        .. " and comes back " .. sec(fbl.cd - hasted(fbl.cd, n9[2].value)) .. " s sooner." },
+      { 10, "Combustion lasts " .. sec(longer(comb.duration, node(10).mods[1].value)) .. " s instead of "
+        .. sec(comb.duration) .. " s." },
+      { 11, "Ultimate: for " .. sec(bliz.duration) .. " s, every enemy takes " .. pct(storm.power * BP / fr.power)
+        .. "% of Frostbolt and a " .. pct(storm.slowBp) .. "% chill each second, then freezes for "
+        .. sec(freeze.stunTicks) .. " s." },
+      { 12, "Ring of Frost every " .. sec(hasted(ring.cd, n12[1].value)) .. " s instead of " .. sec(ring.cd)
+        .. " s, radius " .. n0(longer(rp.radius, n12[2].value)) .. " instead of " .. n0(rp.radius) .. "." },
+      { 13, "The draft can offer Frozen Orb: an orb that chases enemies and chills them." },
+      { 14, "The draft can offer Cold Snap: every " .. sec(ab(COLD_SNAP).cd) .. " s, every Frost spell is ready." },
+      { 15, "Blizzard's final freeze lasts " .. sec(longer(freeze.stunTicks, node(15).mods[1].value))
+        .. " s instead of " .. sec(freeze.stunTicks) .. " s." },
+      { 16, "Click the board to drop a ring that freezes each enemy inside once. Every " .. sec(ring.cd) .. " s." },
+    }
+    eq(#faces, #c.tree, "every node")
+    for _, f in ipairs(faces) do eq(L["NODE_MAGE_" .. f[1] .. "_FACE"], f[2], "node " .. f[1]) end
+  end },
+
   -- A node's face is the tree tooltip's text, which wraps; every other
   -- string here shows on one line.
   { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
@@ -1338,6 +1540,144 @@ local tests = {
     check(checked >= 100, "strings checked: " .. checked)
   end },
 
+  { "docs/classes/mage.md's kit, family and tree lines read their numbers from the data", function()
+    local c = ns.Content.sets.MAGE
+    local page = T.readFile(T.root .. "/docs/classes/mage.md"):gsub("%s+", " ")
+    local function ab(id) return find(c.abilities, id) end
+    local function cd(id) return find(c.cards, id) end
+    local function bf(id) return find(c.buffs, id) end
+    local function st(id) return find(c.statuses, id) end
+    local function ward(id) return find(c.wards, id) end
+    local function node(id) return find(c.tree, id) end
+    local function hasted(t, bp) return math.floor(t * BP / (BP + bp) + 0.5) end
+    local function longer(t, bp) return math.floor(t * (BP + bp) / BP + 0.5) end
+    local function burn(s) return pct(s.power * s.duration / s.period) end
+    local function pulses(a, wd) return sec(wd.life - a.delay - (wd.life - a.delay) % a.cd + a.cd) end
+    local WORDS = { "one", "two", "three", "four", "five" }
+    local ms, blast, bar, wrath = ab(MISSILES), ab(ARCANE_BLAST), ab(ARCANE_BARRAGE), ab(WRATH)
+    local fb, py, fbl, sc, fs, fsb, fsn = ab(FIREBALL), ab(PYROBLAST), ab(FIRE_BLAST), ab(SCORCH), ab(7047), ab(FS_BURST),
+      ab(FS_BURN)
+    local bw, lb, lbb, ff = ab(BLAST_WAVE), ab(7050), ab(LB_BLAST), ab(FROSTFIRE)
+    local fr, fbs, il, nova, cone, bl, blp = ab(FROSTBOLT), ab(FROST_BLAST), ab(ICE_LANCE), ab(FROST_NOVA), ab(CONE),
+      ab(7070), ab(BLIZZ_PULSE)
+    local orb, op, rp, cs = find(c.pets, 7701), ab(ORB_PULSE), ab(RING_PULSE), ab(COUNTERSPELL)
+    local ap, comb, bliz, fv = bf(7451), bf(7452), bf(7453), st(FIRE_VULN)
+    local mt, mb, hu = cd(5143).triggers, cd(400588).triggers, cd(400624).triggers
+    local fp, wc = cd(11124).mods[1], cd(11180).mods[1]
+    -- The bolts the page names for Missile Barrage are its tag's.
+    local bolts = {}
+    for _, a in ipairs(c.abilities) do
+      if a.tags and a.tags % (2 * 524288) >= 524288 then bolts[#bolts + 1] = a.id end
+    end
+    eq(table.concat(bolts, " "), table.concat({ WRATH, FIREBALL, FROSTFIRE, FROSTBOLT, FROST_BLAST }, " "),
+      "Missile Barrage's bolts")
+    eq(fbs.slowBp .. " " .. fbs.slowTicks, fr.slowBp .. " " .. fr.slowTicks, "Frost Blast: Frostbolt's chill")
+    eq(bar.jumpsPer, nil, "Arcane Barrage: one more target a charge")
+    eq(cd(543).triggers[1].b, BP / 2, "Fire Ward: half back")
+    local phrases = {
+      -- Kit.
+      "at most " .. n0(rp.cap) .. " a pulse: a " .. sec(rp.stunTicks) .. " s freeze, then a " .. pct(rp.slowBp)
+        .. "% slow for " .. sec(rp.slowTicks - rp.stunTicks) .. " s more.",
+      "every " .. sec(ab(7026).cd) .. " s, lasting " .. sec(bf(MS_BUFF).duration) .. " s,",
+      "Mana Shield: its break bursts within " .. n0(ab(MS_BURST).radius) .. " of the tower for "
+        .. pct(ab(MS_BURST).power) .. "% plus everything it absorbed.",
+      "Ice Barrier: +" .. pct(bf(IB_BUFF).mods[1].value) .. "% Frost damage while it holds; its break freezes every enemy within "
+        .. n0(ab(IB_NOVA).radius) .. " of the tower for " .. sec(ab(IB_NOVA).stunTicks) .. " s.",
+      -- The families' ultimates.
+      "Arcane Power, +" .. pct(ap.mods[1].value) .. "% spell damage for " .. sec(ap.duration) .. " s",
+      "Combustion, every Fire hit crits for " .. sec(comb.duration) .. " s, Pyroblast "
+        .. n0((BP + comb.mods[2].value) / BP) .. " times as fast",
+      "Blizzard, a storm over the field for " .. sec(bliz.duration) .. " s, then a " .. sec(ab(BLIZZ_FREEZE).stunTicks)
+        .. " s freeze",
+      -- Arcane.
+      "Arcane Missiles: the cast and " .. WORDS[#mt] .. " more missiles " .. sec(mt[1].b) .. " s apart, each of "
+        .. pct(ms.power) .. "% on its own nearest target, every " .. sec(ms.cd) .. " s.",
+      "Arcane Blast: " .. pct(blast.power) .. "% and a charge, every " .. sec(blast.cd) .. " s.",
+      "Arcane Barrage: " .. pct(bar.power) .. "% on the nearest enemy, every " .. sec(bar.cd)
+        .. " s, then one more enemy within " .. n0(bar.jumpRange) .. " for each charge it spends.",
+      "bolts): " .. pct(mb[1].chance) .. "% of Arcane Blast hits and " .. pct(mb[2].chance)
+        .. "% of the hits of Fireball, Frostbolt, Frost Blast, Frostfire Bolt and Arcane Wrath ready Arcane Missiles.",
+      "Clearcasting: a spell the tower casts is ready again at once, " .. pct(cd(11213).triggers[1].chance)
+        .. "% of the time.",
+      "Arcane Instability: +" .. pct(cd(15058).mods[1].value) .. "% spell damage and crit chance, up to "
+        .. n0(cd(15058).maxPicks) .. " picks.",
+      "Wand Expertise: +" .. pct(cd(6057).mods[1].value) .. "% Shoot damage, and " .. pct(cd(6057).triggers[1].chance)
+        .. "% of Shoot hits finish the cooldown",
+      "Mage Armor (Armor slot): -" .. n0(100 - 100 * BP / (BP + ward(7603).mods[1].value) + 0.5)
+        .. "% Arcane spell cooldowns.",
+      "Arcane Wrath (node 2): " .. pct(wrath.power) .. "% on the toughest enemy, every " .. sec(wrath.cd) .. " s.",
+      "Presence of Mind (node 3): every " .. sec(ab(7025).cd) .. " s,",
+      -- Fire.
+      "Fireball: " .. pct(fb.power) .. "% and a burn of " .. burn(st(FIREBALL_DOT)) .. "% over "
+        .. sec(st(FIREBALL_DOT).duration) .. " s, every " .. sec(fb.cd) .. " s.",
+      "Pyroblast: " .. pct(py.power) .. "% and a burn of " .. burn(st(PYRO_DOT)) .. "% over " .. sec(st(PYRO_DOT).duration)
+        .. " s, every " .. sec(py.cd) .. " s,",
+      "Fire Blast: " .. pct(fbl.power) .. "%, every " .. sec(fbl.cd) .. " s, range " .. n0(fbl.range) .. ".",
+      "Scorch: " .. pct(sc.power) .. "%, every " .. sec(sc.cd) .. " s; each hit adds a stack of Fire Vulnerability (+"
+        .. pct(fv.takenBp) .. "% Fire damage taken, up to " .. n0(fv.stackCap) .. " stacks, for " .. sec(fv.duration)
+        .. " s).",
+      "Flamestrike: every " .. sec(fs.cd) .. " s, dropped on the thickest pack within " .. n0(fs.range) .. ": "
+        .. pct(fsb.power) .. "% within " .. n0(fsb.radius) .. " as it lands, then " .. pct(fsn.power)
+        .. "% there each second for " .. pulses(fsn, ward(7607)) .. " s.",
+      "Blast Wave: " .. pct(bw.power) .. "% within " .. n0(bw.radius) .. " and a " .. pct(bw.slowBp) .. "% slow for "
+        .. sec(bw.slowTicks) .. " s, every " .. sec(bw.cd) .. " s.",
+      "takes " .. sec(hu[1].b) .. " s off Pyroblast's cooldown, at most " .. WORDS[find(c.counters, 7502).cap]
+        .. " times between two Pyroblasts.",
+      "Ignite: each Fire spell crit pools " .. pct(cd(11119).triggers[1].b) .. "% of its damage into a burn over the next "
+        .. sec(st(IGNITE).duration) .. " s.",
+      "Critical Mass (needs a Fire spell): +" .. pct(cd(11115).mods[1].value) .. "% Fire crit chance, up to "
+        .. n0(cd(11115).maxPicks) .. " picks.",
+      "+" .. pct(fp.value) .. "% Fire damage per burn on the target, up to " .. n0(fp.each) .. " burns",
+      "Impact: " .. pct(cd(11103).triggers[1].chance) .. "% of Fire spell hits stun for " .. sec(ab(IMPACT_STUN).stunTicks)
+        .. " s.",
+      "Living Bomb (node 7): every " .. sec(lb.cd) .. " s, a burn of " .. pct(st(LB_DOT).power) .. "% a second for "
+        .. sec(st(LB_DOT).duration) .. " s on the nearest enemy without one; then the bomb explodes there for "
+        .. pct(lbb.power) .. "% within " .. n0(lbb.radius) .. ", and the blast burns the enemies it hits for "
+        .. burn(st(LB_SPREAD)) .. "% over " .. sec(st(LB_SPREAD).duration) .. " s.",
+      "Frostfire Bolt (node 8, also a Frost card): " .. pct(ff.power) .. "% Fire and a " .. pct(ff.slowBp)
+        .. "% chill, every " .. sec(ff.cd) .. " s.",
+      -- Frost.
+      "Frost Blast: " .. pct(fbs.power) .. "% and the same chill, every " .. sec(fbs.cd) .. " s.",
+      "Ice Lance: " .. pct(il.power) .. "%, every " .. sec(il.cd) .. " s, at a Frozen enemy first; x"
+        .. n0((BP + il.vsBp) / BP) .. " against one.",
+      "Cone of Cold: " .. pct(cone.power) .. "% on the nearest enemy and every enemy within " .. n0(cone.splash)
+        .. " of it, a " .. pct(cone.slowBp) .. "% slow for " .. sec(cone.slowTicks) .. " s, every " .. sec(cone.cd) .. " s.",
+      "Blizzard: every " .. sec(bl.cd) .. " s, dropped on the thickest pack within " .. n0(bl.range) .. ": "
+        .. pct(blp.power) .. "% and a " .. pct(blp.slowBp) .. "% chill within " .. n0(blp.radius)
+        .. " each second for " .. pulses(blp, ward(7608)) .. " s.",
+      "Frost Nova: a " .. sec(nova.stunTicks) .. " s freeze within " .. n0(nova.radius) .. ", every " .. sec(nova.cd)
+        .. " s.",
+      "Frostbite: " .. pct(cd(11071).triggers[1].chance) .. "% of chill hits freeze for " .. sec(ab(FROSTBITE).stunTicks)
+        .. " s.",
+      "+" .. pct(cd(11170).mods[1].value) .. "% crit chance against Frozen enemies.",
+      pct(cd(400647).triggers[1].chance) .. "% of chill hits grant " .. WORDS[bf(FOF_BUFF).charges]
+        .. " Ice Lances, within " .. sec(bf(FOF_BUFF).duration) .. " s, that treat their target as Frozen.",
+      "adds a stack (up to " .. n0(st(WINTERS_CHILL).stackCap) .. ", for " .. sec(st(WINTERS_CHILL).duration)
+        .. " s); Cone of Cold deals +" .. pct(wc.value) .. "% per stack on its target and clears them.",
+      "Frozen Orb (node 13): every " .. sec(ab(7067).cd) .. " s, an orb that chases the nearest enemy for "
+        .. sec(orb.life) .. " s, pulsing " .. pct(op.power) .. "% and a " .. pct(op.slowBp) .. "% chill within "
+        .. n0(op.radius) .. " each second.",
+      "Cold Snap (node 14): every " .. sec(ab(COLD_SNAP).cd) .. " s, every Frost spell on cooldown is ready.",
+      -- Tree.
+      "Node 4, Improved Counterspell: Counterspell every " .. sec(hasted(cs.cd, node(4).mods[1].value)) .. " s, and a "
+        .. sec(ab(CS_STUN).stunTicks) .. " s stun on the caster it counters.",
+      "Nodes 5 and 10 lengthen Arcane Power to " .. sec(longer(ap.duration, node(5).mods[1].value))
+        .. " s and Combustion to " .. sec(longer(comb.duration, node(10).mods[1].value)) .. " s",
+      "Node 9, Improved Fire Blast: range " .. n0(fbl.range + node(9).mods[1].value) .. ", every "
+        .. sec(hasted(fbl.cd, node(9).mods[2].value)) .. " s.",
+      "Node 12, Ring of Frost+: every " .. sec(hasted(ab(7003).cd, node(12).mods[1].value)) .. " s, radius "
+        .. n0(longer(rp.radius, node(12).mods[2].value)) .. ".",
+      "Node 15, Blizzard+: the storm's final freeze lasts "
+        .. sec(longer(ab(BLIZZ_FREEZE).stunTicks, node(15).mods[1].value)) .. " s.",
+      -- Departures.
+      "**Ring of Frost** holds at most " .. n0(rp.cap) .. " enemies a pulse",
+      "flying " .. n0(orb.speed * orb.life / SUB) .. " units in " .. sec(orb.life) .. " s",
+      "come back every " .. sec(ab(7052).cd) .. " s, Fire Ward's and Ice Barrier's cooldown",
+    }
+    eq(ab(7072).cd, ab(7052).cd, "Ice Barrier's cooldown is Fire Ward's")
+    for _, p in ipairs(phrases) do check(page:find(p, 1, true), "mage.md says: " .. p) end
+  end },
+
   { "docs/classes/mage.md states the numbers the card strings leave out as the data has them", function()
     local c = ns.Content.sets.MAGE
     local function ab(id) return find(c.abilities, id) end
@@ -1365,7 +1705,7 @@ local tests = {
       "Tower " .. n0(c.tower.hp) .. " health, Armor " .. n0(c.tower.armor) .. ": cloth",
       "the kit card 5019: " .. pct(sh.power) .. "% Physical at the nearest enemy within " .. n0(sh.range) .. " every "
         .. sec(sh.cd) .. " s",
-      "With no enemy within " .. n0(sh.range) .. ", nothing fires",
+      "With no enemy within " .. n0(sh.range) .. ", no attack fires",
       "Arcane Explosion for one within " .. n0(ex.radius),
       "the kit card 1449, owned from the start: " .. pct(ex.power) .. "% Arcane to every enemy within " .. n0(ex.radius)
         .. " of the tower every " .. sec(ex.cd) .. " s",
@@ -1386,8 +1726,8 @@ local tests = {
         .. " s",
       "Arcane " .. n0(feel[1].farDeaths) .. "%, Fire " .. n0(feel[2].farDeaths) .. "%, Frost " .. n0(feel[3].farDeaths)
         .. "%",
-      "the random picker wins 2 of the first 60, at most " .. n0(T.randomGate(T.classFile("MAGE").options))
-        .. " (`randomGate`)",
+      "the random picker wins at most " .. n0(T.randomGate(T.classFile("MAGE").options))
+        .. " of the first 60 (`randomGate`)",
       "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
       "It deals " .. pct(ex.power) .. "% within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s",
       "Each missile deals " .. pct(ms.power) .. "%",
@@ -1450,9 +1790,8 @@ return {
     -- Every family is ranged: Shoot reaches 60 and kills on the approach,
     -- but on the roster every enemy walks to the tower and Arcane
     -- Explosion, the kit's ring clear, kills at the ring, so most bodies
-    -- die within 28. Each family's far-death limit sits 10 points under
-    -- its share on 20 seeds (i = 1-20): Arcane 34.5%, Fire 40.6%, Frost
-    -- 39.2%.
+    -- die within 28. Each family's far-death limit sits under its share
+    -- on 20 seeds (i = 1-20): Arcane 29.6%, Fire 38.5%, Frost 39.7%.
     feel = {
       [1] = { role = "ranged", farDeaths = 24 },
       [2] = { role = "ranged", farDeaths = 30 },

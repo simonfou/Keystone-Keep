@@ -30,6 +30,10 @@ local INTERRUPT, CHILL, LANCE, PYRO = 4096, 8192, 16384, 32768
 local FIREBLAST, FROSTSP, FIRESP, BARRAGE = 65536, 131072, 262144, 524288
 local AP_T, COMB_T, BLIZZ_T = 1048576, 2097152, 4194304
 local HEAT, CONE_T, CAST = 8388608, 16777216, 33554432
+-- Read by the draft alone, so that a card that acts only through another
+-- is offered once the run owns it: the freezes that last the run (Shatter);
+-- the hits that add Winter's Chill; the burns (Fire Power).
+local FREEZE_T, WCS_T, BURN_T = 67108864, 134217728, 268435456
 -- Class-local marks: the burns (Fire Power counts them); Winter's Chill.
 local BURN, WCM = 1, 2
 local FROZEN = D.MARK_FROZEN
@@ -74,7 +78,7 @@ local ARMOR, WARD = D.EARTH, D.WATER
 
 -- Cards, by spell id.
 local C_MISSILES, C_FIREBALL, C_FROSTBOLT = 5143, 133, 116
-local C_PYROBLAST, C_CONE = 11366, 120
+local C_PYROBLAST, C_CONE, C_LANCE = 11366, 120, 1312002
 
 local S, T = D.CARD_SPELL, D.CARD_TALENT
 local UNCOMMON, RARE, EPIC = 2, 3, 4
@@ -111,7 +115,7 @@ Content.mage = {
     -- reach covers every cast the roster starts on its way in.
     { id = COUNTERSPELL, act = D.ACT_INTERRUPT, cd = 400, range = 60, lockTicks = 200, school = D.ARCANE,
       tags = INTERRUPT },
-    { id = RING, act = D.ACT_PLACE, cd = 1200, range = 60, school = D.FROST, tags = PLACE, ward = W_RING },
+    { id = RING, act = D.ACT_PLACE, cd = 1200, range = 60, school = D.FROST, tags = PLACE + FREEZE_T, ward = W_RING },
     -- Each enemy inside is caught once for the ring's life: a 3 s freeze,
     -- then the slow for 4 s more; at most 10 a pulse.
     { id = RING_PULSE, act = D.ACT_AREA, cd = 5, radius = 14, cap = 10, school = D.FROST, tags = PLACE,
@@ -119,7 +123,7 @@ Content.mage = {
       sel = { { filter = D.F_LACKS, param = RING_CAUGHT } } },
     { id = ULT_AP, act = D.ACT_BUFF, cd = 1, school = D.ARCANE, tags = SPELL + ULT, buff = AP_BUFF },
     { id = ULT_COMB, act = D.ACT_BUFF, cd = 1, school = D.FIRE, tags = SPELL + ULT, buff = COMB_BUFF },
-    { id = ULT_BLIZZ, act = D.ACT_BUFF, cd = 1, school = D.FROST, tags = SPELL + ULT, buff = BLIZZ_BUFF },
+    { id = ULT_BLIZZ, act = D.ACT_BUFF, cd = 1, school = D.FROST, tags = SPELL + ULT + FREEZE_T, buff = BLIZZ_BUFF },
     -- Blizzard's storm: a pulse over the field every second while its buff
     -- is up, at 85% of Frostbolt's rank; the freeze when the buff ends.
     { id = STORM_PULSE, act = D.ACT_FIELD, cd = 20, school = D.FROST, tags = SPELL + ULT + CHILL,
@@ -133,7 +137,7 @@ Content.mage = {
     -- Arcane. Missiles: the cast is the first missile, four more follow,
     -- one a second.
     { id = MISSILES, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL + CAST,
-      power = 5000, sel = { NEAREST } },
+      power = 4000, sel = { NEAREST } },
     { id = ARCANE_BLAST, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.ARCANE, tags = SPELL + CAST,
       power = 12500, sel = { NEAREST } },
     -- Arcane Explosion, the ring clear: every enemy within 24 of the
@@ -160,9 +164,9 @@ Content.mage = {
 
     -- Fire.
     { id = FIREBALL, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.FIRE,
-      tags = SPELL + CAST + FIRESP + BARRAGE + HEAT, power = 18500, status = FIREBALL_DOT, sel = { NEAREST } },
+      tags = SPELL + CAST + FIRESP + BARRAGE + HEAT + BURN_T, power = 18500, status = FIREBALL_DOT, sel = { NEAREST } },
     { id = PYROBLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE,
-      tags = SPELL + CAST + FIRESP + PYRO, power = 110000, status = PYRO_DOT,
+      tags = SPELL + CAST + FIRESP + PYRO + BURN_T, power = 110000, status = PYRO_DOT,
       sel = { { filter = D.F_ELITE, score = D.S_HPMAX }, TOUGHEST } },
     { id = FIRE_BLAST, act = D.ACT_STRIKE, cd = 120, range = 50, school = D.FIRE,
       tags = SPELL + CAST + FIRESP + FIREBLAST, power = 29000, sel = { NEAREST } },
@@ -180,7 +184,8 @@ Content.mage = {
       power = 29000, slowBp = 5000, slowTicks = 120 },
     -- The bomb burns its target 4 s, then explodes there, or where it
     -- falls if it dies first; the blast burns the ones around it, once.
-    { id = LIVING_BOMB, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE, tags = SPELL + CAST + FIRESP,
+    { id = LIVING_BOMB, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE,
+      tags = SPELL + CAST + FIRESP + BURN_T,
       status = LB_DOT, sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = LB_DOT }, NEAREST } },
     { id = LB_BLAST, act = D.ACT_AREA, passive = 1, cd = 1, radius = 12, origin = D.ORIGIN_TARGET,
       school = D.FIRE, tags = SPELL + FIRESP, power = 25000, status = LB_SPREAD },
@@ -197,18 +202,18 @@ Content.mage = {
 
     -- Frost.
     { id = FROSTBOLT, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.FROST,
-      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE, power = 17500, slowBp = 4000, slowTicks = 180,
+      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE + WCS_T, power = 17500, slowBp = 4000, slowTicks = 180,
       sel = { NEAREST } },
     { id = FROST_BLAST, act = D.ACT_STRIKE, cd = 16, range = 60, school = D.FROST,
-      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE, power = 6000, slowBp = 4000, slowTicks = 180,
+      tags = SPELL + CAST + CHILL + FROSTSP + BARRAGE + WCS_T, power = 6000, slowBp = 4000, slowTicks = 180,
       sel = { NEAREST } },
     -- x3 on a frozen enemy, which it seeks first.
     { id = ICE_LANCE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.FROST,
       tags = SPELL + CAST + LANCE + FROSTSP, power = 9000, vsMark = FROZEN, vsBp = 20000,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = FROZEN }, NEAREST } },
     -- Waits for an enemy its freeze would take, and spares the others.
-    { id = FROST_NOVA, act = D.ACT_AREA, cd = 400, radius = 24, school = D.FROST, tags = SPELL + CAST + FROSTSP,
-      stunTicks = 60, freeze = 1, sel = { { filter = D.F_ANY, hold = 1 } } },
+    { id = FROST_NOVA, act = D.ACT_AREA, cd = 400, radius = 24, school = D.FROST,
+      tags = SPELL + CAST + FROSTSP + FREEZE_T, stunTicks = 60, freeze = 1, sel = { { filter = D.F_ANY, hold = 1 } } },
     -- Its hits count the target's Winter's Chill, then clear it.
     { id = CONE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FROST,
       tags = SPELL + CAST + CHILL + FROSTSP + CONE_T, power = 19000, splash = 16, splashBp = 10000, slowBp = 5000,
@@ -218,8 +223,8 @@ Content.mage = {
       tags = SPELL + CAST + FROSTSP, ward = W_BLIZZARD, sel = { DENSEST } },
     { id = BLIZZ_PULSE, act = D.ACT_AREA, cd = 20, delay = 20, radius = 20, school = D.FROST, tags = SPELL + CHILL,
       power = 5000, slowBp = 4000, slowTicks = 30 },
-    { id = FROSTBITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FROST, stunTicks = 40,
-      freeze = 1, sel = { NEAREST } },
+    { id = FROSTBITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FROST, tags = FREEZE_T,
+      stunTicks = 40, freeze = 1, sel = { NEAREST } },
     { id = ARMOR_CHILL, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FROST,
       slowBp = 3000, slowTicks = 100, atkSlowBp = 2500, atkSlowTicks = 100, sel = { NEAREST } },
     { id = ORB_SUMMON, act = D.ACT_SUMMON, cd = 600, school = D.FROST,
@@ -317,10 +322,15 @@ Content.mage = {
         { on = D.ON_CAST, ability = MISSILES, noEcho = 1, effect = D.EFF_LATER, a = MISSILES, b = 60, c = 10000 },
         { on = D.ON_CAST, ability = MISSILES, noEcho = 1, effect = D.EFF_LATER, a = MISSILES, b = 80, c = 10000 },
       } },
+    -- The card also carries the bolts' tag, for the draft: Arcane Blast
+    -- rolls Missile Barrage too.
     { id = 400574, kind = S, family = ARCANE, icon = 135735, abilities = { ARCANE_BLAST },
+      tags = SPELL + CAST + BARRAGE,
       triggers = { { on = D.ON_HIT, ability = ARCANE_BLAST, effect = D.EFF_COUNTER, a = CHARGES, b = 1 } } },
     { id = 400610, kind = S, family = ARCANE, rarity = UNCOMMON, icon = 236205, abilities = { ARCANE_BARRAGE } },
+    -- Offered with Arcane Missiles and a spell that rolls it.
     { id = 400588, kind = T, family = ARCANE, rarity = UNCOMMON, icon = 236221, needsCard = C_MISSILES,
+      needs = BARRAGE,
       triggers = {
         { on = D.ON_HIT, ability = ARCANE_BLAST, chance = 4000, effect = D.EFF_RESET, a = MISSILES },
         { on = D.ON_HIT, tag = BARRAGE, chance = 2000, effect = D.EFF_RESET, a = MISSILES },
@@ -346,24 +356,29 @@ Content.mage = {
     -- Fire.
     { id = C_FIREBALL, kind = S, family = FIRE, starter = 1, icon = 135812, abilities = { FIREBALL } },
     { id = C_PYROBLAST, kind = S, family = FIRE, rarity = UNCOMMON, icon = 135808, abilities = { PYROBLAST } },
-    { id = 2136, kind = S, family = FIRE, icon = 135807, abilities = { FIRE_BLAST } },
+    -- The card also carries the heat tag, for the draft: a Fire Blast hit
+    -- heats Pyroblast up.
+    { id = 2136, kind = S, family = FIRE, icon = 135807, abilities = { FIRE_BLAST },
+      tags = SPELL + CAST + FIRESP + FIREBLAST + HEAT },
     { id = 2948, kind = S, family = FIRE, icon = 135827, abilities = { SCORCH } },
     { id = 2120, kind = S, family = FIRE, rarity = UNCOMMON, icon = 135826, abilities = { FLAMESTRIKE } },
     { id = 11113, kind = S, family = FIRE, rarity = RARE, icon = 135903, abilities = { BLAST_WAVE } },
     -- Each crit of Fireball, Scorch or Frostfire Bolt, and each Fire Blast
     -- hit, takes 2.5 s off Pyroblast's cooldown, three times per Pyroblast.
-    { id = 400624, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135809, needsCard = C_PYROBLAST,
+    -- Offered with Pyroblast and one of them.
+    { id = 400624, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135809, needsCard = C_PYROBLAST, needs = HEAT,
       triggers = {
         { on = D.ON_CRIT, tag = HEAT, effect = D.EFF_CUT, a = PYROBLAST, b = 50, c = HEAT_C },
         { on = D.ON_HIT, ability = FIRE_BLAST, effect = D.EFF_CUT, a = PYROBLAST, b = 50, c = HEAT_C },
         { on = D.ON_CAST, ability = PYROBLAST, effect = D.EFF_SPEND, a = HEAT_C },
       } },
-    { id = 11119, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135818, needs = FIRESP,
+    -- Ignite is a burn, for Fire Power's draft.
+    { id = 11119, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135818, needs = FIRESP, tags = BURN_T,
       triggers = { { on = D.ON_CRIT, tag = FIRESP, effect = D.EFF_POOL, a = IGNITE, b = 4000, c = 1 } } },
-    { id = 11115, kind = T, family = FIRE, icon = 136115, maxPicks = 3,
+    { id = 11115, kind = T, family = FIRE, icon = 136115, maxPicks = 3, needs = FIRESP,
       mods = { { stat = D.M_CRIT, school = D.FIRE, value = 600 } } },
-    -- +3% per burn on the target, up to four.
-    { id = 11124, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135817, needs = FIRESP,
+    -- +3% per burn on the target, up to four; offered with a burn.
+    { id = 11124, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135817, needs = BURN_T,
       mods = { { stat = D.M_DAMAGE, school = D.FIRE, mark = BURN, each = 4, value = 300 } } },
     { id = 11103, kind = T, family = FIRE, rarity = UNCOMMON, icon = 135821, needs = FIRESP,
       abilities = { IMPACT_STUN },
@@ -386,7 +401,7 @@ Content.mage = {
     -- Frost.
     { id = C_FROSTBOLT, kind = S, family = FROST, starter = 1, icon = 135846, abilities = { FROSTBOLT } },
     { id = 1326053, kind = S, family = FROST, icon = 135989, abilities = { FROST_BLAST } },
-    { id = 1312002, kind = S, family = FROST, icon = 135844, abilities = { ICE_LANCE } },
+    { id = C_LANCE, kind = S, family = FROST, icon = 135844, abilities = { ICE_LANCE } },
     { id = C_CONE, kind = S, family = FROST, rarity = UNCOMMON, icon = 135852, abilities = { CONE } },
     { id = 10, kind = S, family = FROST, rarity = UNCOMMON, icon = 135857, abilities = { BLIZZARD } },
     { id = 122, kind = S, family = FROST, icon = 135848, abilities = { FROST_NOVA }, maxRank = 1 },
@@ -395,13 +410,20 @@ Content.mage = {
       triggers = {
         { on = D.ON_HIT, tag = CHILL, chance = 1500, effect = D.EFF_EXTRA, a = FROSTBITE, b = 1, c = 10000 },
       } },
-    { id = 11170, kind = T, family = FROST, rarity = UNCOMMON, icon = 135849,
+    -- Offered with a freeze the run keeps: Frost Nova, Frostbite, Fingers
+    -- of Frost's Lances, the Ring or the Blizzard storm. Ice Barrier's
+    -- break freezes too, but another shield can take its slot.
+    { id = 11170, kind = T, family = FROST, rarity = UNCOMMON, icon = 135849, needs = FREEZE_T,
       mods = { { stat = D.M_CRIT, mark = FROZEN, value = 5000 } } },
-    { id = 400647, kind = T, family = FROST, rarity = RARE, icon = 236227, needs = CHILL,
+    -- Offered with a chill and Ice Lance, the spell it lends its Frozen
+    -- to; its Lances freeze for Shatter and add Winter's Chill.
+    { id = 400647, kind = T, family = FROST, rarity = RARE, icon = 236227, needs = CHILL, needsCard = C_LANCE,
+      tags = FREEZE_T + WCS_T,
       triggers = { { on = D.ON_HIT, tag = CHILL, chance = 1500, effect = D.EFF_BUFF, a = FOF_BUFF } } },
     -- Frostbolt, Frost Blast and an Ice Lance on Fingers of Frost add a
-    -- stack; Cone of Cold deals +10% per stack.
-    { id = 11180, kind = T, family = FROST, icon = 135836, needsCard = C_CONE,
+    -- stack; Cone of Cold deals +10% per stack. Offered with Cone of Cold
+    -- and one of them.
+    { id = 11180, kind = T, family = FROST, icon = 135836, needsCard = C_CONE, needs = WCS_T,
       mods = { { stat = D.M_DAMAGE, tag = CONE_T, mark = WCM, each = 5, perStack = 1, value = 1000 } },
       triggers = {
         { on = D.ON_HIT, ability = FROSTBOLT, effect = D.EFF_STATUS, a = WINTERS_CHILL },
