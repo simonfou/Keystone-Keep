@@ -6373,6 +6373,29 @@ T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unask
       local numbers = ("    %s, 1 seeds: %s\n"):format(set, Feel.summary(gs))
       check(o:find(numbers, 1, true), what .. ": the numbers of the set its gate plays " .. numbers .. o)
       check(not o:find("  feel gate (" .. g.role .. "): ", 1, true), what .. ": no verdict on the class's own set " .. o)
+      -- The verdict's source, at the fewest seeds (up to 4) where the
+      -- gate judges the class's own set and the named set apart: there
+      -- the line is the named set's verdict and not the class set's.
+      local verdict = function(stats)
+        local m = Feel.judge(stats, g)
+        return #m == 0 and "holds" or ("misses " .. table.concat(m, "; "))
+      end
+      local own, named = Feel.newCell(class, picker, level), Feel.newCell(set, picker, level)
+      local atOwn = T.Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, level)
+      local atNamed = T.Balance.loadoutAt(Sim, set, { nodes = 0, ult = 0, keep = {} }, level)
+      local n, vOwn, vNamed
+      for k = 1, 4 do
+        Feel.play(Sim, class, picker, level, Feel.seed(k), atOwn, { names = options.families }, own)
+        Feel.play(Sim, set, picker, level, Feel.seed(k), atNamed, { names = options.families }, named)
+        vOwn, vNamed = verdict(Feel.stats(own)), verdict(Feel.stats(named))
+        if vOwn ~= vNamed then n = k break end
+      end
+      check(n ~= nil, what .. ": a seed count of 1-4 where the class's set and " .. set .. " get different verdicts")
+      local apart = feelTool(("%s %s %d %d"):format(class:lower(), picker, level, n))
+      local want = ("  feel gate (%s) on %s: %s\n"):format(g.role, set, vNamed)
+      check(apart:find(want, 1, true), what .. ", " .. n .. " seeds: the named set's verdict " .. want .. apart)
+      check(not apart:find(("  feel gate (%s) on %s: %s\n"):format(g.role, set, vOwn), 1, true),
+        what .. ", " .. n .. " seeds: not the class set's verdict " .. apart)
     end
     eq(o:find("  fuse deaths ", 1, true) ~= nil, s.fuseDeaths > 0, what .. ": a fuse line exactly for a fuse death")
     if s.fuseDeaths > 0 then
