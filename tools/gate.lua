@@ -41,7 +41,7 @@
 --     twice counts once (two different lines for one i stop it). Writes
 --     the table's text (Balance.tableText) and prints the run count, the
 --     mean outcome and the key count.
---   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [shard=i/n] [keystone=k] [loadout] [spend=1]
+--   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [tables=<outdir>] [shard=i/n] [keystone=k] [loadout] [spend=1]
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
@@ -54,7 +54,13 @@
 --     family1-3, greedy and breadth on its first n/2 seeds; then value
 --     with each table and valueS1-3 with the first (n each). Tables:
 --     <outdir>/tables/<CLASS>-T<runs>-<first>.txt.
---   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [keystone=k] [loadout] [spend=1] [rules=<file>|none]
+--     tables=<outdir>: the tables are read from that other gate's outdir
+--     and never learned, so runs plays no job on the learning and spread
+--     windows and learn only checks that each table is there. The gate
+--     then costs the report's own runs; its tables value the cards as
+--     that other gate's content did, which holds for a change the cards'
+--     worth barely moves with, such as a step of tower health.
+--   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [tables=<outdir>] [keystone=k] [loadout] [spend=1] [rules=<file>|none]
 --     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
@@ -64,7 +70,8 @@
 --     that Lua file returns instead, rules=none by none. Also written to
 --     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>-n<n>-spread<i or
 --     none>.txt, a name of its own for each set of windows (and
---     -rulesnone or -rules-<file name> after it with rules=). Exit code
+--     -rulesnone or -rules-<file name> after it with rules=, then
+--     -borrowed with tables=, which a line of the report names). Exit code
 --     1 when a job is missing. Every command but learn and summary stops
 --     on an option it does not take.
 --   lua-5.1 tools/gate.lua rules <class> [rules=<file>|none]
@@ -418,13 +425,17 @@ local function tablePath(outdir, class, first, runs)
   return ("%s/tables/%s-T%d-%d.txt"):format(outdir, class, runs, first)
 end
 
-local function gateJobs(class, outdir, w, step)
+-- The jobs of a step and the two tables' paths. from: the outdir whose
+-- tables the gate borrows; the learning runs are then no job of its own.
+local function gateJobs(class, outdir, w, step, from)
   local list = {}
-  local A = tablePath(outdir, class, w.learn, w.runs)
-  local B = w.spread and tablePath(outdir, class, w.spread, w.runs)
+  local A = tablePath(from or outdir, class, w.learn, w.runs)
+  local B = w.spread and tablePath(from or outdir, class, w.spread, w.runs)
   if step == "runs" then
-    chunks(list, "random", w.learn, w.runs)
-    if w.spread then chunks(list, "random", w.spread, w.runs) end
+    if not from then
+      chunks(list, "random", w.learn, w.runs)
+      if w.spread then chunks(list, "random", w.spread, w.runs) end
+    end
     chunks(list, "random", w.report, w.n)
     chunks(list, "skip", w.report, w.n)
     for _, p in ipairs(SCRIPTS) do chunks(list, p, w.report, w.scripts) end
@@ -447,13 +458,16 @@ end
 local function gateStep(class, outdir, step, opt)
   local w = windowsOf(opt)
   if step == "runs" or step == "values" then
-    playJobs(class, outdir, (gateJobs(class, outdir, w, step)), opt)
+    playJobs(class, outdir, (gateJobs(class, outdir, w, step, opt.tables)), opt)
   elseif step == "learn" then
     stamp(class, outdir, settingOf(class, opt))
-    local _, A, B = gateJobs(class, outdir, w, step)
+    local _, A, B = gateJobs(class, outdir, w, step, opt.tables)
     for _, t in ipairs({ { A, w.learn }, { B, w.spread } }) do
       if t[1] then
-        if readFile(t[1]) then
+        if opt.tables then
+          if not readFile(t[1]) then die("no table " .. t[1]) end
+          io.write(("borrowed %s\n"):format(t[1]))
+        elseif readFile(t[1]) then
           io.write(("kept %s\n"):format(t[1]))
         else
           learn(t[1], t[2], t[2] + w.runs - 1, randomLogs(outdir, class, t[2], w.runs))
@@ -548,7 +562,7 @@ local function report(class, outdir, opt)
   stamp(class, outdir, setting)
   local rules, rulesSource = rulesOf(class, opt)
   local w = windowsOf(opt)
-  local _, A, B = gateJobs(class, outdir, w, "values")
+  local _, A, B = gateJobs(class, outdir, w, "values", opt.tables)
   local missing = {}
   local function cell(picker, tableFile, count)
     return readCell(outdir, class, picker, tableFile, w.report, count or w.n, missing)
@@ -582,6 +596,7 @@ local function report(class, outdir, opt)
     w.report, w.report + w.n - 1, w.report, w.report + w.scripts - 1, A:match("([^/]+)$"), w.learn,
     w.learn + w.runs - 1, B and (("%s from random i %d-%d"):format(B:match("([^/]+)$"), w.spread,
       w.spread + w.runs - 1)) or "not learned")
+  if opt.tables then put("tables: borrowed from %s, not learned on this gate's content\n", opt.tables) end
   local names = familyNames(class)
   local ruleParts = rulesParts(rules, names)
   if #ruleParts > 0 then
@@ -839,8 +854,8 @@ local function report(class, outdir, opt)
   elseif opt.rules then
     rulesTag = "-rules-" .. opt.rules:match("([^/]+)$"):gsub("%.lua$", "")
   end
-  writeFile(("%s/report-%s-T%d-%d-%d-n%d-spread%s%s.txt"):format(outdir, class, w.runs, w.learn, w.report, w.n,
-    w.spread and tostring(w.spread) or "none", rulesTag), text)
+  writeFile(("%s/report-%s-T%d-%d-%d-n%d-spread%s%s%s.txt"):format(outdir, class, w.runs, w.learn, w.report, w.n,
+    w.spread and tostring(w.spread) or "none", rulesTag, opt.tables and "-borrowed" or ""), text)
 end
 
 local function summary(files)
@@ -914,18 +929,18 @@ elseif command == "learn" then
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
   if #pos ~= 3 then
-    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
+    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
   end
   -- rules= is the report's: taken, so that tools/gate.sh passes one set
   -- of options to every step, and not read here.
-  known(opt, LOADOUT, WINDOWS, { "shard", "rules" })
+  known(opt, LOADOUT, WINDOWS, { "shard", "rules", "tables" })
   gateStep(classOf(pos[1]), pos[2], pos[3], opt)
 elseif command == "report" then
   local pos, opt = parseArgs(2)
   if #pos ~= 2 then
-    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
+    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [rules=<file>|none]")
   end
-  known(opt, LOADOUT, WINDOWS, { "rules" })
+  known(opt, LOADOUT, WINDOWS, { "rules", "tables" })
   report(classOf(pos[1]), pos[2], opt)
 elseif command == "rules" then
   local pos, opt = parseArgs(2)

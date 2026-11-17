@@ -272,7 +272,7 @@ test("gate: a logged run plays as the plain run, and its log names its picks", f
   local values = Balance.valuesOf((Balance.learnValues({ Balance.parseLogLine(line) })))
   local v = Balance.play(Sim, T.LEGACY, "value", 1, seed, nil, { values = values })
   check(v.status ~= "running", "a value run ends")
-end, nil, 1)
+end, nil, 6)
 
 ---------------------------------------------------------------------------
 -- tools/gate.lua
@@ -365,7 +365,7 @@ test("gate: tools/gate.lua play writes a run's lines once and stamps its outdir"
     f1.hp, table.concat(f1.picks, " ")), "the run of family1")
   check(toolStatus("gate legacy " .. dir .. " runs report=1 learn=100 runs=60") ~= 0, "overlapping windows")
   os.execute("rm -r '" .. dir .. "'")
-end, nil, 1)
+end, nil, 6)
 
 test("gate: tools/gate.lua writes a file through a temporary file of its own", function()
   -- A directory stands at the one temporary name processes stamping the
@@ -889,7 +889,7 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
     check(not out:find("overlaps", 1, true) and out:find(empty .. case[4], 1, true), case[3] .. ", end to end: " .. out)
   end
   os.execute("rm -r '" .. empty .. "'")
-end, nil, 1)
+end, nil, 6)
 
 test("gate: Balance.gateRules takes a starter's own G3 floor and G6's cross starters, and refuses the rest", function()
   local none = Balance.gateRules(nil)
@@ -1042,7 +1042,7 @@ test("gate: tools/gate.lua report reads a class by its gate rules: a starter's o
     .. "FAIL\n", 1, true), "8 of 10: " .. out)
   check(out:find("gate: FAIL G6, reading decided\n", 1, true), "G6 alone: " .. out)
   os.execute("rm -r '" .. dir .. "'")
-end, nil, 1)
+end, nil, 6)
 
 test("gate: tools/gate.lua rules names each class's own gate rules and no other's", function()
   local L = T.ns.Content
@@ -1143,7 +1143,7 @@ test("gate: tools/gate.lua report, given no rules=, reads each class by the gate
     end
   end
   check(ruled > 0, "a class that states gate rules")
-end, nil, 1)
+end, nil, 6)
 
 test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps it", function()
   local dir = tempDir()
@@ -1194,7 +1194,7 @@ test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps
     text:gsub("%p", "%%%0"))), "the report names the loadout: " .. out)
   check(toolStatus("report legacy " .. hand .. args) ~= 0, "the report refuses another loadout")
   os.execute("rm -r '" .. dir .. "' '" .. hand .. "'")
-end, nil, 1)
+end, nil, 6)
 
 test("gate: tools/gate.lua takes the whole Keep at keystone 1 below a higher claimed level, and spends uses", function()
   local seed = 1000 + 7919 * 2
@@ -1236,4 +1236,46 @@ test("gate: tools/gate.lua takes the whole Keep at keystone 1 below a higher cla
   check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout nodes 0 ult 0 keep 0,0,3,3 top 4, "
     .. "Refresh and Banish spent\n"):format(content)), "the report names both: " .. out)
   os.execute("rm -r '" .. dir .. "' '" .. spent .. "' '" .. hand .. "'")
-end, nil, 1)
+end, nil, 6)
+
+test("gate: tools/gate.lua with tables= borrows another gate's tables: no learning job, no table learned, a report named apart", function()
+  local dir, other, fresh = tempDir(), tempDir(), tempDir()
+  local g = GATES[1]
+  handGate(dir, g)
+  local args = (" report=1 n=%d learn=101 runs=2 spread=103"):format(g.n)
+  local own = tool("report legacy " .. dir .. args)
+  -- The same runs in an outdir that holds no table.
+  os.execute(("cp -r '%s/runs' '%s/runs'"):format(dir, other))
+  check(toolStatus("report legacy " .. other .. args) ~= 0, "no table of its own")
+  local borrowed = tool("report legacy " .. other .. args .. " tables=" .. dir)
+  local line = ("tables: borrowed from %s, not learned on this gate's content\n"):format(dir)
+  local at = borrowed:find(line, 1, true)
+  check(at, "the report names the borrowed tables: " .. borrowed)
+  eq(borrowed:sub(1, at - 1) .. borrowed:sub(at + #line), own, "the rows of the gate the tables come from")
+  local saved = ("%s/report-LEGACY-T2-101-1-n%d-spread103"):format(other, g.n)
+  eq(readFile(saved .. "-borrowed.txt"), borrowed, "saved under a name of its own")
+  check(readFile(saved .. ".txt") == nil, "not under the plain name")
+  -- The learn step checks the tables and learns none.
+  eq(tool("gate legacy " .. other .. " learn" .. args .. " tables=" .. dir),
+    ("borrowed %s/tables/LEGACY-T2-101.txt\nborrowed %s/tables/LEGACY-T2-103.txt\n"):format(dir, dir), "the learn step")
+  check(readFile(other .. "/tables/LEGACY-T2-101.txt") == nil, "no table written")
+  check(toolStatus("gate legacy " .. other .. " learn" .. args .. " tables=" .. other) ~= 0, "a table missing there")
+  -- The runs step plays the report window alone; the values step plays
+  -- with the borrowed tables, under their names.
+  local small = " report=1 n=2 learn=101 runs=2 spread=103 tables=" .. dir
+  local runs = tool("gate legacy " .. fresh .. " runs" .. small)
+  check(runs:find("played " .. fresh .. "/runs/LEGACY-random-1: 2 runs", 1, true), "the report window: " .. runs)
+  check(not runs:find("-random-101", 1, true) and not runs:find("-random-103", 1, true), "no learning job: " .. runs)
+  check(readFile(fresh .. "/runs/LEGACY-random-101.runs") == nil, "no learning run")
+  local values = tool("gate legacy " .. fresh .. " values" .. small)
+  for _, label in ipairs({ "value-LEGACY-T2-101", "value-LEGACY-T2-103", "valueS3-LEGACY-T2-101" }) do
+    check(values:find(("played %s/runs/LEGACY-%s-1: 2 runs"):format(fresh, label), 1, true), label .. ": " .. values)
+  end
+  eq(readFile(fresh .. "/runs/LEGACY-value-LEGACY-T2-103-1.meta"):match("table (%S+)"),
+    digest(readFile(dir .. "/tables/LEGACY-T2-103.txt")), "the borrowed table's digest")
+  -- Without tables=, the same step lists the learning windows.
+  local plain = tool("gate legacy " .. fresh .. " runs report=1 n=2 learn=101 runs=2 spread=103")
+  check(plain:find("/runs/LEGACY-random-101: 2 runs", 1, true) and plain:find("/runs/LEGACY-random-103: 2 runs", 1, true),
+    "the learning jobs of a gate of its own: " .. plain)
+  os.execute(("rm -r '%s' '%s' '%s'"):format(dir, other, fresh))
+end, nil, 6)

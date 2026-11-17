@@ -706,7 +706,14 @@ format):
   overlap. `report` reads the class by its gate rules; `rules=<file>`
   reads it by the table that Lua file returns, `rules=none` by none.
   Each set of windows and rules saves its report under a file name of
-  its own.
+  its own. `tables=<outdir>` borrows the two tables of another gate's
+  outdir in place of learning them: `runs` plays no learning or spread
+  run, `learn` only checks that both tables are there, and the report
+  names the borrowed outdir and is saved as `...-borrowed.txt`. Such a
+  gate is the report's own 2280 runs of the 6120. Its tables value the
+  cards as the other gate's content did, so it reads a change that
+  barely moves the cards' worth, such as a step of tower health; a gate
+  that learns its own tables closes a class.
 - `rules <class> [rules=<file>|none]` prints the rules a report would
   apply.
 - `summary <runs file>...` prints the wins, losses and health of job files,
@@ -724,6 +731,12 @@ roster classes (the value pickers cost the most): 5 to 18 minutes with 4
 processes. Tables and runs stay in the outdir, so a
 gate on the same content with other windows reuses what they share, and
 any table file can be played again with `play ... table=<file>`.
+`KK_GATE_LUA` names the interpreter of the gate's processes (default
+`lua-5.1`). The simulation computes on integers and never depends on a
+table's iteration order, so LuaJIT plays the same runs about 3.5 times
+faster: a job's `.runs` and `.log` files are the same bytes under both
+interpreters. The test suite runs under `lua-5.1`, the client's
+language version.
 
 ## Shared content
 

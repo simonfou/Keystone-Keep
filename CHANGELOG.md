@@ -487,4 +487,6 @@ inside the addon.
   keystone 1: random, always-Skip, scripted and card-value drafts on
   windows of seeds, read as seven rows that pass or fail, among them no
   starter winning more than half its runs. A class may state its own
-  rule for a row, and the report names it.
+  rule for a row, and the report names it. A gate can borrow another
+  gate's card-value tables (`tables=<outdir>`) to read a small change in
+  about a third of the runs, and run under LuaJIT (`KK_GATE_LUA`).
