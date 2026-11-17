@@ -381,10 +381,9 @@ inside the addon.
   Feral (Claw and combo points in Cat Form, a Bear Form that comes on
   by itself once 4 enemies stand within 16 and Swipes, and 35% more
   tower health) and Tree of Life (a treant every 8 s, and 105% more
-  tower health). A form casts
-  nothing: Wrath never fires in
-  Cat or Bear Form, and only a node ultimate the player calls does. The
-  Feral starter is named Feral.
+  tower health). A form casts nothing: Wrath never fires in Cat or Bear
+  Form, and only a node ultimate the player calls does. The Feral
+  starter is named Feral.
 - A Druid's shift drops what the form built, as in 1.x: Bear Form starts
   with no combo point and holds none (a builder that fires in it gains
   none), and Cat Form comes back with no Swipe toward Maul, on an empty
