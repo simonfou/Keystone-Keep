@@ -274,11 +274,12 @@ seeds):
   its runs are Holy runs with a wider mix of cards.
 - A family script loses nearly every run: it takes its family's cards in
   card order, whatever they are worth.
-- Always-Skip holds the ring on the kit alone (Holy Strike, Consecration
-  and Judgement under Seal of Righteousness), but its Skips heal nothing:
-  its tower's health runs out on wave 11 or 12 (11 in 40 of the 60 runs
-  of i = 1-60), where 47 of the random picker's 60 runs reach wave 13 or
-  later.
+- Always-Skip holds the ring on the kit (Holy Strike, Consecration and
+  Judgement under Seal of Righteousness) and the first starter, Holy
+  Shock, which it takes before it Skips every draft, but its Skips heal
+  nothing: its tower's health runs out on wave 11 or 12 (11 in 40 of the
+  60 runs of i = 1-60), where 47 of the random picker's 60 runs reach
+  wave 13 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on waves 11 and 12, and the random picker wins 0 of the first 60, at
   most 9 (`randomGate`).
@@ -288,8 +289,13 @@ seeds):
   Seal of Command's judgement 9.7% of Retribution's. 98% to 99% of the
   ordinary deaths fall within 28.
 - A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
-  4 pulses kill a wave-1 forager, 5 a skeleton. Holy Strike kills a
-  forager in one hit and a skeleton in two.
+  4 pulses kill a wave-1 forager, 5 a skeleton. One Holy Strike swing,
+  the strike and its Seal's strike, kills either: 40 under Seal of
+  Righteousness; under Seal of Fury 40 on a forager, 38 on a skeleton.
+- Casts stopped in the family scripts' runs (i = 4001-4060), Holy,
+  Protection and Retribution: 13%, 12% and 13% of the bolts started on
+  the approach, and another 23%, 10% and 14% end with their caster's
+  death; 14%, 28% and 15% of those started at contact.
 - Protection's Fury shield takes 1-health hits of the bodies at the ring:
   it absorbs 2.5% of the damage taken.
 - Feel gates, all three the melee role's with lower crowd limits: on the
