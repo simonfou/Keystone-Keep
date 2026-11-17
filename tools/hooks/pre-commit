@@ -1,7 +1,13 @@
 #!/bin/sh
 # Runs the headless simulation tests before every commit, in parallel
-# shards (tools/test.sh), with every test selected, at the lowest CPU
-# priority so the shards leave foreground programs their share.
+# shards (tools/test.sh), at the lowest CPU priority so the shards leave
+# foreground programs their share.
+# A commit that stages only files of classes (Content/<Class>.lua,
+# tests/classes/<class>.lua, docs/classes/<class>.md) and core test files
+# (tests/engine, tests/ui, tests/run.lua) runs those classes' tests and
+# the core tests (KK_CLASS). Any other staged file, or KK_HOOK_FULL=1,
+# runs every test. Both whole suites (tools/test.sh, then with
+# KK_STRICT=1) are run by hand before a branch is merged.
 # Enable once per clone: git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
 if ! command -v lua-5.1 >/dev/null 2>&1; then
@@ -13,6 +19,44 @@ if ! command -v luac-5.1 >/dev/null 2>&1; then
   exit 1
 fi
 unset KK_ONLY KK_CLASS KK_CORE KK_SHARD KK_STRICT
+
+# The class keys whose own files are staged, as a comma list; "all" when
+# a staged file belongs to no single class.
+classes=$(git diff --cached --name-only --no-renames | {
+  list=""
+  while IFS= read -r f; do
+    case "$f" in
+      KeystoneKeep/Content/*.lua|tests/classes/*.lua|docs/classes/*.md)
+        name=${f##*/}
+        name=$(printf '%s' "${name%.*}" | tr '[:upper:]' '[:lower:]')
+        if [ -f "$root/tests/classes/$name.lua" ]; then
+          key=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')
+          case ",$list," in
+            *",$key,"*) ;;
+            *) list="${list:+$list,}$key" ;;
+          esac
+        else
+          list=all
+          break
+        fi
+        ;;
+      tests/engine/*|tests/ui/*|tests/run.lua) ;;
+      *)
+        list=all
+        break
+        ;;
+    esac
+  done
+  printf '%s' "$list"
+})
+
+if [ "${KK_HOOK_FULL:-0}" = 1 ] || [ -z "$classes" ] || [ "$classes" = all ]; then
+  echo "pre-commit: every test"
+else
+  echo "pre-commit: the tests of $classes and the core tests"
+  KK_CLASS=$classes
+  export KK_CLASS
+fi
 nice -n 19 "$root/tools/test.sh" || {
   echo "pre-commit: tests failed, commit aborted" >&2
   exit 1

@@ -455,7 +455,11 @@ Filters, as environment variables of `lua-5.1 tests/run.lua`:
 | `KK_STRICT=1` | checks the whole of `Content` for writes after every test |
 
 `tools/test.sh` runs the suite in parallel shards; the pre-commit hook
-uses it.
+uses it. A commit that stages only files of classes (a class's content
+file, its test file, its page) and core test files runs those classes'
+tests and the core tests; any other staged file, or `KK_HOOK_FULL=1`,
+runs every test. Run both whole suites (`tools/test.sh`, then with
+`KK_STRICT=1`) before merging a branch.
 
 ## Balance tools
 
