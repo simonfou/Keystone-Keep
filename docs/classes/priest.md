@@ -41,7 +41,7 @@ and where the content departs from the 1.x spells.
   (from 50 and 58 out) are in reach; a summoner casts where it stands
   (shares under Balance numbers).
 - **Void Tendrils**, the placeable, opened by the root node 16: a ward of
-  300 health with the tower's Armor, dropped within 90 for 300 ticks,
+  37.5% of the tower's health (337) with the tower's Armor, dropped within 90 for 300 ticks,
   every 1200. Every 10 ticks it roots (40 ticks) and taunts (20) the
   enemies within 20 of it that are not bosses.
 - **Slots**: four spell slots, and two Aura places (card group 1) that

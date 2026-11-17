@@ -264,6 +264,163 @@ end
 local STARTERS = { C_PENANCE, C_HOLY_FIRE, C_MIND_FLAY }
 local SHADOW_HIT, MARKS = 2097152, 4194304
 
+-- The ids the page phrases read, in one table.
+local ID = {
+  AEGIS_BURST = AEGIS_BURST,
+  BLACKOUT_STUN = BLACKOUT_STUN,
+  CHASTISE = CHASTISE,
+  C_BLACKOUT = C_BLACKOUT,
+  C_CHASTISE = C_CHASTISE,
+  C_CONTAGION = C_CONTAGION,
+  C_EARLY_DEMISE = C_EARLY_DEMISE,
+  C_EMBRACE = C_EMBRACE,
+  C_FURY = C_FURY,
+  C_IMP_FLAY = C_IMP_FLAY,
+  C_MENDING = C_MENDING,
+  C_MIND_FLAY = C_MIND_FLAY,
+  C_PENANCE = C_PENANCE,
+  C_POWER_IN_LIGHT = C_POWER_IN_LIGHT,
+  C_REACH = C_REACH,
+  C_SEARING = C_SEARING,
+  C_SHADOWFORM = C_SHADOWFORM,
+  C_SHADOWGUARD = C_SHADOWGUARD,
+  C_SHADOW_REACH = C_SHADOW_REACH,
+  C_WARDING = C_WARDING,
+  DOMINATE = DOMINATE,
+  FEEDBACK = FEEDBACK,
+  FLASH = FLASH,
+  FOCUS_BUFF = FOCUS_BUFF,
+  INFUSION_BUFF = INFUSION_BUFF,
+  INNER_FOCUS = INNER_FOCUS,
+  MENDING_BOLT = MENDING_BOLT,
+  MIND_BLAST = MIND_BLAST,
+  MIND_FLAY = MIND_FLAY,
+  PAIN = PAIN,
+  PENITENCE_BUFF = PENITENCE_BUFF,
+  PENITENCE_VOLLEY = PENITENCE_VOLLEY,
+  PLAGUE = PLAGUE,
+  POWER_INFUSION = POWER_INFUSION,
+  SCREAM = SCREAM,
+  SEAR_BUFF = SEAR_BUFF,
+  SEAR_PULSE = SEAR_PULSE,
+  SHADOWGUARD = SHADOWGUARD,
+  SHADOWGUARD_ZAP = SHADOWGUARD_ZAP,
+  SHIELD = SHIELD,
+  STARSHARDS = STARSHARDS,
+  ST_FIRE = ST_FIRE,
+  ST_FLASH = ST_FLASH,
+  ST_PAIN = ST_PAIN,
+  ST_PLAGUE = ST_PLAGUE,
+  ST_STAR = ST_STAR,
+  ST_WEAVE = ST_WEAVE,
+  SW_DEATH = SW_DEATH,
+  TENDRIL_GRIP = TENDRIL_GRIP,
+  WEAKENED_SOUL = WEAKENED_SOUL,
+}
+
+-- The page's phrases on the family cards, the shield, the ward and the
+-- ultimates, each read from set c.
+local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
+  local function ab(id) return find(c.abilities, id) end
+  local function stat(id) return find(c.statuses, id) end
+  local function buff(id) return find(c.buffs, id) end
+  local function card(id) return find(c.cards, id) end
+  local function trig(id, k) return card(id).triggers[k or 1] end
+  local function mod(id, k) return card(id).mods[k or 1] end
+  local WORD = { "One", "Two", "Three" }
+  local pain, sPain, sFire = ab(ID.PAIN), stat(ID.ST_PAIN), stat(ID.ST_FIRE)
+  local sPlague, sStar = stat(ID.ST_PLAGUE), stat(ID.ST_STAR)
+  local shield, soul = buff(ID.SHIELD), buff(ID.WEAKENED_SOUL)
+  local guard, feed, pi = ab(ID.SHADOWGUARD_ZAP), ab(ID.FEEDBACK), ab(ID.POWER_INFUSION)
+  local chas, flash, mend = ab(ID.CHASTISE), ab(ID.FLASH), ab(ID.MENDING_BOLT)
+  local flay, blast, death = ab(ID.MIND_FLAY), ab(ID.MIND_BLAST), ab(ID.SW_DEATH)
+  local dom, scream = ab(ID.DOMINATE), ab(ID.SCREAM)
+  local ward = c.wards[1]
+  local grip = ab(ID.TENDRIL_GRIP)
+  local reach = mod(ID.C_REACH).value
+  local shadowReach = mod(ID.C_SHADOW_REACH).value
+  local function widen(v, bp, k) return n0(v * (BP + k * bp) / BP) end
+  eq(find(c.counters, ID.INNER_FOCUS).cap .. " " .. buff(ID.FOCUS_BUFF).charges, "3 3", "every third cast, three crits")
+  eq(ab(ID.PENITENCE_VOLLEY).power, 3 * pen.power, "a volley is three Penance bolts")
+  eq(ab(ID.PENITENCE_VOLLEY).cd .. " " .. ab(ID.SEAR_PULSE).cd, "20 20", "the ultimates fire each second")
+  return {
+    "3 Holy bolts of " .. pct(pen.power) .. "% every " .. pen.cd .. " ticks, at 0, " .. trig(ID.C_PENANCE, 1).b
+      .. " and " .. trig(ID.C_PENANCE, 2).b .. " ticks",
+    pct(sPain.power) .. "% Shadow every " .. sPain.period .. " ticks for " .. sPain.duration
+      .. ", on one new target per cast (cooldown " .. pain.cd .. ")",
+    "+" .. pct(mod(ID.C_POWER_IN_LIGHT).value) .. "% per pick to Smite, Penance and Ultimate Penitence's volleys on a "
+      .. "target of the pain mark. " .. WORD[card(ID.C_POWER_IN_LIGHT).maxPicks] .. " picks at most.",
+    "+" .. pct(mod(1225132).value) .. "% spell damage per pick",
+    n0(sStar.duration / sStar.period * sStar.power / 100) .. "% Arcane over " .. sStar.duration .. " ticks ("
+      .. n0(sStar.duration / sStar.period) .. " ticks of " .. ("%.2f"):format(sStar.power / 100) .. "%)",
+    "farthest enemy within " .. n0(ab(ID.STARSHARDS).range) .. ", every " .. ab(ID.STARSHARDS).cd .. " ticks",
+    "all it absorbed (" .. n0(shield.shieldPower * c.unit / BP) .. " at most) bursts on every enemy within "
+      .. n0(ab(ID.AEGIS_BURST).radius) .. " of the tower",
+    "Weakened Soul lasts " .. n0(soul.duration * (BP + mod(ID.C_WARDING).value) / BP) .. " ticks instead of "
+      .. soul.duration,
+    "It absorbs " .. n0(shield.shieldPower * c.unit / BP) .. " (" .. pct(shield.shieldPower) .. "% of U) for up to "
+      .. shield.duration .. " ticks",
+    "Weakened Soul, a " .. soul.duration .. "-tick lockout",
+    pct(guard.power) .. "% Shadow at an attacker, a melee hit or a bolt, "
+      .. find(c.counters, ID.SHADOWGUARD).cap .. " charges, at most once per " .. trig(ID.C_SHADOWGUARD).icd .. " ticks",
+    "refilled " .. find(c.counters, ID.SHADOWGUARD).refill .. " ticks after the last is spent",
+    pct(feed.power) .. "% Shadow at a casting enemy within " .. n0(feed.range) .. ", every " .. feed.cd
+      .. " ticks at most",
+    "+" .. pct(buff(ID.INFUSION_BUFF).mods[1].value) .. "% spell damage for " .. buff(ID.INFUSION_BUFF).duration
+      .. " ticks, every " .. pi.cd,
+    "dropped within " .. n0(ab(5003).range) .. " for " .. ward.life .. " ticks, every " .. ab(5003).cd,
+    "Every " .. grip.cd .. " ticks it roots (" .. grip.rootTicks .. " ticks) and taunts (" .. grip.tauntTicks
+      .. ") the enemies within " .. n0(grip.radius),
+    ("%.1f"):format(ward.hpBp / 100) .. "% of the tower's health (" .. n0(tower.hp * ward.hpBp / BP) .. ")",
+    pct(fireA.power) .. "% Holy and a burn of " .. n0(sFire.duration / sFire.period) .. " ticks of "
+      .. pct(sFire.power) .. "%, every " .. fireA.cd .. " ticks, within " .. n0(fireA.range),
+    pct(trig(ID.C_SEARING).chance) .. "% per pick to cast a free Holy Nova",
+    pct(chas.power) .. "% Holy and a " .. chas.stunTicks .. "-tick stun at the enemy with the most health within "
+      .. n0(chas.range) .. ", every " .. chas.cd .. " ticks",
+    "each Smite takes " .. trig(ID.C_CHASTISE, 1).b .. " ticks off its cooldown, each Holy Nova "
+      .. trig(ID.C_CHASTISE, 2).b,
+    "every " .. flash.cd .. " ticks, the " .. flash.cap .. " nearest enemies within " .. n0(flash.radius),
+    "stunned for " .. flash.stunTicks .. " ticks and take " .. pct(stat(ID.ST_FLASH).takenBp)
+      .. "% more Holy damage for " .. stat(ID.ST_FLASH).duration,
+    "+" .. pct(reach) .. "% range for Smite and Holy Fire and +" .. pct(mod(ID.C_REACH, 2).value)
+      .. "% radius for Holy Nova per pick, two picks: " .. n0(smite.range) .. " to " .. widen(smite.range, reach, 1)
+      .. " and " .. widen(smite.range, reach, 2) .. ", " .. n0(nova.radius) .. " to "
+      .. widen(nova.radius, reach, 1) .. " and " .. widen(nova.radius, reach, 2),
+    "+" .. pct(mod(14889).value) .. "% Holy crit chance per pick",
+    "Smite and Holy Fire " .. ("%.0f"):format(100 - 100 * BP / (BP + mod(ID.C_FURY).value)) .. "% faster",
+    "a Holy bolt of " .. pct(mend.power) .. "% at the attacker that bounces to " .. (mend.jumps - 1)
+      .. " more within " .. n0(mend.jumpRange) .. ", at most once per " .. trig(ID.C_MENDING).icd .. " ticks",
+    "a Holy crit makes Smite ready at once, at most once per " .. trig(431664).icd .. " ticks",
+    "3 ticks of " .. pct(flay.power) .. "% Shadow every " .. flay.cd .. " ticks, at 0, " .. trig(ID.C_MIND_FLAY, 1).b
+      .. " and " .. trig(ID.C_MIND_FLAY, 2).b .. ", each at the nearest enemy within " .. n0(flay.range)
+      .. " with a " .. pct(flay.slowBp) .. "% slow for " .. flay.slowTicks .. " ticks",
+    "+" .. pct(mod(ID.C_IMP_FLAY).value) .. "% Mind Flay damage per pick",
+    n0(sPlague.duration / sPlague.period) .. " ticks of " .. ("%.1f"):format(sPlague.power / 100)
+      .. "% Shadow over " .. sPlague.duration .. " ticks, every " .. ab(ID.PLAGUE).cd,
+    "to the " .. trig(ID.C_CONTAGION).b .. " nearest enemies within " .. trig(ID.C_CONTAGION).c .. " that lack it",
+    "a stack of +" .. pct(stat(ID.ST_WEAVE).takenBp) .. "% Shadow damage taken for " .. stat(ID.ST_WEAVE).duration
+      .. " ticks, " .. stat(ID.ST_WEAVE).stackCap .. " stacks at most",
+    pct(blast.power) .. "% Shadow every " .. blast.cd .. " ticks, an elite or boss first",
+    pct(death.power) .. "% Shadow every " .. death.cd .. " ticks at the enemy with the least health among those at or "
+      .. "under " .. pct(c.rules.lowHpBp) .. "%. A target that lives costs the tower " .. pct(death.hpCostBp)
+      .. "% of its health; the cast waits while paying would leave the tower under " .. pct(death.hpFloorBp) .. "%.",
+    "+" .. pct(mod(ID.C_EARLY_DEMISE).value) .. "% crit chance for Shadow Word: Death",
+    "+" .. pct(shadowReach) .. "% range for Shadow spells (Mind Flay " .. widen(flay.range, shadowReach, 1)
+      .. ", Silence " .. widen(si.range, shadowReach, 1) .. ")",
+    pct(trig(ID.C_BLACKOUT).chance) .. "% per pick to stun its target for " .. ab(ID.BLACKOUT_STUN).stunTicks
+      .. " ticks",
+    pct(mod(ID.C_EMBRACE).value) .. "% of the Shadow damage dealt heals the tower",
+    "+" .. pct(mod(ID.C_SHADOWFORM).value) .. "% Shadow damage and Shadow crits at x"
+      .. n0((15000 + mod(ID.C_SHADOWFORM, 2).value) / BP),
+    "within " .. n0(dom.range) .. " that a stun would take on (never a boss) is stunned for " .. dom.stunTicks
+      .. " ticks, every " .. dom.cd,
+    "up to " .. scream.cap .. " enemies within " .. n0(scream.radius) .. " are stunned for " .. scream.stunTicks
+      .. " ticks, every " .. scream.cd,
+    "volley at every enemy each second for " .. sec(buff(ID.PENITENCE_BUFF).duration) .. " s",
+    "each second for " .. sec(buff(ID.SEAR_BUFF).duration) .. " s, " .. pct(ab(ID.SEAR_PULSE).slowBp) .. "% slow",
+  }
+end
+
 return {
   options = {
     -- Shadowguard, Prayer of Mending, Divine Aegis and Martyrdom answer
@@ -1371,7 +1528,7 @@ return {
 
     -- The page's numbers, each read from the data, so that a change to the
     -- data shows on the page.
-    { "priest.md states the kit, the starters and the feel limits as the data holds them", function()
+    { "priest.md states the kit, the cards, the ward, the ultimates and the feel limits as the data holds them", function()
       local c = ns.Content.sets.PRIEST
       local function ab(id) return find(c.abilities, id) end
       local tower = c.tower
@@ -1400,6 +1557,7 @@ return {
         "kit card " .. C_NOVA .. " of the Holy family",
         "kit card " .. C_SMITE .. " of the Holy family",
       }
+      for _, p in ipairs(familyPhrases(c, pen, smite, nova, si, fireA, tower)) do phrases[#phrases + 1] = p end
       local missing = {}
       for _, p in ipairs(phrases) do
         if not page:find(p, 1, true) then missing[#missing + 1] = p end

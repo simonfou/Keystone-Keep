@@ -222,7 +222,7 @@ Content.priest = {
     { id = AEGIS, cap = 1000000, store = 1 },
   },
   wards = {
-    -- 300 health at the tower's 800, with the tower's Armor.
+    -- 37.5% of the tower's health, with the tower's Armor.
     { id = W_TENDRILS, kind = K_TENDRILS, hpBp = 3750, armorBp = 10000, life = 300, radius = 3,
       abilities = { TENDRIL_GRIP } },
   },
