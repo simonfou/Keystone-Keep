@@ -1,10 +1,12 @@
 local addonName, ns = ...
 
--- The Warlock: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (90, one rank-1 Shadow Bolt). Card ids are spell ids and
--- icons are file ids; card names and faces live in the locale table under
+-- The Warlock: its kit and its three families' cards, on the neutral cards
+-- (Content/Shared.lua) and the roster of the Scourge and the murlocs with
+-- its rules and waves (Content/Roster.lua), every enemy of which ends in
+-- contact with the tower. Distances are in arena units, times in ticks
+-- (20 per second), powers in basis points of the class unit (90, one
+-- rank-1 Shadow Bolt). Card ids are spell ids and icons are file ids;
+-- card names and faces live in the locale table under
 -- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 -- Ids come from block 8 (8001-8999, docs/classes.md): abilities
 -- 8001-8399, statuses 8400-8449, buffs 8450-8499, counters 8500-8549,
@@ -21,11 +23,11 @@ local SPELL, ULT, PET, PLACE = D.TAG_SPELL, D.TAG_ULT, D.TAG_PET, D.TAG_PLACE
 -- (Pandemic); Corruption; Drain Soul; every demon summon (the demon
 -- cards' needs); the Demon slot's own calls (Fel Domination); the Imp's
 -- Firebolt; Immolate; Conflagrate; the Destruction spells (Ruin); Soul
--- Fire and Rain of Fire (Pyroclasm); the three ultimates' own, for the
--- nodes that raise them; Shadowburn (Shadow and Flame).
+-- Fire; the three ultimates' own, for the nodes that raise them;
+-- Shadowburn (Shadow and Flame).
 local FOCUS, CORR_T, DRAIN_T, DEMON_T = 4096, 8192, 16384, 32768
 local CALL_T, FIREBOLT_T, IMMO_T, CONFLAG_T = 65536, 131072, 262144, 524288
-local DESTRO, PYRO_T, DOOM_T, INF_T, HF_T = 1048576, 2097152, 4194304, 8388608, 16777216
+local DESTRO, DOOM_T, INF_T, HF_T = 1048576, 4194304, 8388608, 16777216
 local SB_T = 33554432
 -- Class-local marks: every damage-over-time of the tower (Wrack and Soul
 -- Siphon count them); Immolate (Conflagrate, Incinerate); Demonic Brand;
@@ -35,7 +37,6 @@ local LOW = D.MARK_LOW
 local NEAREST = { filter = D.F_ANY, score = D.S_NEAREST }
 local TOUGHEST = { filter = D.F_ANY, score = D.S_HPMAX }
 local ELITE_TOUGHEST = { filter = D.F_ELITE, score = D.S_HPMAX }
-local DENSEST = { filter = D.F_ANY, score = D.S_DENSE }
 local BRANDED = { filter = D.F_MARK, score = D.S_NEAREST, param = BRAND_M }
 -- A demon hunts a branded enemy first, then the nearest; the Succubus
 -- and the Felhunter seek their quarry before either.
@@ -56,7 +57,7 @@ local CALL_SUCC, SU_LASH, CALL_FELH, FH_LOCK, FH_BITE = 8045, 8046, 8047, 8048, 
 local CALL_FELGUARD, FG_CLEAVE, FG_INTERCEPT = 8050, 8051, 8052
 local SEARING, WILD_IMPS, HAND_BURST, WILD_FIREBOLT, IMP_THORNS = 8053, 8054, 8055, 8056, 8057
 -- Destruction.
-local IMMOLATE, CONFLAG, SHADOWBURN, SOUL_FIRE, RAIN, RAIN_PULSE = 8070, 8071, 8072, 8073, 8074, 8075
+local IMMOLATE, CONFLAG, SHADOWBURN, SOUL_FIRE, RAIN_PULSE = 8070, 8071, 8072, 8073, 8075
 local HAVOC, RECKLESS, DAZE, PYRO_STUN, INCINERATE = 8076, 8077, 8078, 8079, 8080
 -- Statuses, buffs, counters.
 local CORRUPTION_DOT, AGONY_DOT, SIPHON_DOT, WRACK_DOT, SEED_ST = 8401, 8402, 8403, 8404, 8405
@@ -64,8 +65,9 @@ local ELEM_ST, DOOM_ST, EXH_MARK, BRAND, IMMOLATE_DOT = 8406, 8407, 8408, 8409, 
 local SB_MARK, HAVOC_ST, RECKLESS_ST, VULN = 8411, 8412, 8413, 8414
 local HF_BUFF, SF_SHADOW, SF_FIRE = 8451, 8452, 8453
 local SHARDS = 8501
--- Wards: the cursed ground, the rain, the Demon slot's demons and
--- Sacrifice, the Curse slot's two curses and the Bane slot's two banes.
+-- Wards: the cursed ground, the rain around the tower, the Demon slot's
+-- demons and Sacrifice, the Curse slot's two curses and the Bane slot's
+-- two banes.
 local W_EXHAUST, W_RAIN = 8601, 8602
 local W_IMP, W_VOID, W_SUCC, W_FELH, W_FELGUARD, W_SACRIFICE = 8603, 8604, 8605, 8606, 8607, 8608
 local W_ELEMENTS, W_RECKLESS, W_AGONY, W_HAVOC = 8609, 8610, 8611, 8612
@@ -79,8 +81,8 @@ local K_IMP_SLOT, K_VOID_SLOT, K_SUCC_SLOT, K_FELH_SLOT, K_FELGUARD_SLOT = 8810,
 local K_SACRIFICE, K_ELEMENTS, K_RECKLESS, K_AGONY, K_HAVOC = 8815, 8816, 8817, 8818, 8819
 local K_IMP, K_VOID, K_SUCC, K_FELH, K_FELGUARD = 8820, 8821, 8822, 8823, 8824
 local K_WILD, K_INFERNAL, K_DOOMGUARD = 8825, 8826, 8827
--- The Demon slot, the Curse slot and the Bane slot.
-local DEMON, CURSE, BANE = D.EARTH, D.FIRE_ELEM, D.WATER
+-- The Demon slot, the Curse slot, the Bane slot and the rain's slot.
+local DEMON, CURSE, BANE, RAIN_SLOT = D.EARTH, D.FIRE_ELEM, D.WATER, D.AIR
 
 -- Cards, by spell id.
 local C_CORRUPTION, C_DRAIN, C_IMP, C_SEARING, C_IMMOLATE = 172, 1120, 688, 5676, 348
@@ -101,17 +103,20 @@ local function callDemon(id, pet)
 end
 
 Content.warlock = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 90,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Cloth: less health and Armor than the shared 1000 and 40.
-    hp = 800, armor = 20,
-    -- The base attack first: no enemy may outrange it.
+    -- Cloth Armor; the health that places the class on the roster.
+    hp = 1028, armor = 20,
+    -- Shadow Bolt, the base attack, reaches 60: it kills on the approach.
     abilities = { SHADOW_BOLT, DEATH_COIL },
+    -- Rain of Fire falls around the tower from the start, every family's
+    -- ring clear.
+    totems = { W_RAIN },
     -- The placeable and the ultimates come from the tree.
     placeable = EXHAUSTION,
-    spellSlots = 3,
+    spellSlots = 4,
     -- A tenth of a soul shard on every death.
     triggers = { { on = D.ON_DEATH, effect = D.EFF_COUNTER, a = SHARDS, b = 1 } },
   },
@@ -156,10 +161,11 @@ Content.warlock = {
     { id = HF_IMMO, act = D.ACT_FIELD, cd = 20, school = D.FIRE, tags = ULT + HF_T, status = IMMOLATE_DOT,
       rankOf = IMMOLATE, needBuff = HF_BUFF },
 
-    -- Affliction. The damage-over-time spells seek the nearest enemy that
-    -- does not have theirs yet, and wait while every enemy in range has it.
+    -- Affliction. The damage-over-time spells seek an enemy that does not
+    -- have theirs yet, and wait while every enemy in range has it.
+    -- Corruption takes the farthest, so that it kills on the approach.
     { id = CORRUPTION, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.SHADOW, tags = SPELL + CORR_T,
-      status = CORRUPTION_DOT, sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = CORRUPTION_DOT } } },
+      status = CORRUPTION_DOT, sel = { { filter = D.F_LACKS, score = D.S_FARTHEST, param = CORRUPTION_DOT } } },
     -- The healthiest enemy that lacks it, so elites first.
     { id = AGONY, act = D.ACT_STRIKE, cd = 60, range = 60, school = D.SHADOW, tags = SPELL, status = AGONY_DOT,
       sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = AGONY_DOT } } },
@@ -220,10 +226,11 @@ Content.warlock = {
     { id = IMP_THORNS, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FIRE, power = 1600,
       sel = { NEAREST } },
 
-    -- Destruction.
+    -- Destruction. Immolate takes the farthest enemy not yet burning, so
+    -- that it lands on the approach, else the nearest.
     { id = IMMOLATE, act = D.ACT_STRIKE, cd = 50, range = 60, school = D.FIRE, tags = SPELL + IMMO_T + DESTRO,
       power = 6000, status = IMMOLATE_DOT,
-      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = IMMOLATE_DOT }, NEAREST } },
+      sel = { { filter = D.F_LACKS, score = D.S_FARTHEST, param = IMMOLATE_DOT }, NEAREST } },
     -- The burning enemy with the most health; the hit eats its Immolate.
     { id = CONFLAG, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.FIRE, tags = SPELL + CONFLAG_T + DESTRO,
       power = 24000, consume = IMMOLATE_DOT, sel = { { filter = D.F_MARK, score = D.S_HPMAX, param = IMMO } } },
@@ -232,13 +239,11 @@ Content.warlock = {
     { id = SHADOWBURN, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL + DESTRO + SB_T,
       power = 30000, ctr = SHARDS, cost = 10, status = SB_MARK, sel = { { filter = D.F_MARK, score = D.S_HPMAX,
       param = LOW } } },
-    { id = SOUL_FIRE, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.FIRE, tags = SPELL + DESTRO + PYRO_T,
+    { id = SOUL_FIRE, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.FIRE, tags = SPELL + DESTRO,
       power = 80000, ctr = SHARDS, cost = 10, sel = { ELITE_TOUGHEST, TOUGHEST } },
-    -- Dropped on the thickest pack: a burn every second for 8 s.
-    { id = RAIN, act = D.ACT_DROP, cd = 200, range = 60, school = D.FIRE, tags = SPELL + DESTRO + PYRO_T,
-      ward = W_RAIN, sel = { DENSEST } },
-    { id = RAIN_PULSE, act = D.ACT_AREA, cd = 20, delay = 20, radius = 15, school = D.FIRE,
-      tags = SPELL + DESTRO + PYRO_T, power = 3000 },
+    -- Rain of Fire, the ring clear: each wave burns every enemy within 20
+    -- of the tower, where the roster's bodies end.
+    { id = RAIN_PULSE, act = D.ACT_AREA, cd = 20, radius = 20, school = D.FIRE, tags = SPELL + DESTRO, power = 5500 },
     -- The toughest enemy, elites first, until it dies; one at a time.
     { id = HAVOC, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.SHADOW, status = HAVOC_ST,
       sel = { ELITE_TOUGHEST, TOUGHEST } },
@@ -252,8 +257,8 @@ Content.warlock = {
       power = 8000, vsMark = IMMO, vsBp = 2500, sel = { NEAREST } },
   },
   statuses = {
-    -- 4 ticks of 40% over 12 s.
-    { id = CORRUPTION_DOT, period = 60, power = 4000, duration = 240, school = D.SHADOW, mark = DOT },
+    -- 4 ticks of 56% over 12 s.
+    { id = CORRUPTION_DOT, period = 60, power = 5600, duration = 240, school = D.SHADOW, mark = DOT },
     -- Six ticks over 24 s that build up: one stack, then two, then three.
     { id = AGONY_DOT, period = 80, power = 1934, duration = 480, school = D.SHADOW, mark = DOT, stackCap = 3,
       growStacks = 1 },
@@ -268,7 +273,7 @@ Content.warlock = {
     { id = ELEM_ST, duration = 600, school = D.SHADOW, takenBp = 1500 },
     -- Doom: one tick of 30 Corruption ticks, 5 s after the cast; never
     -- evicted.
-    { id = DOOM_ST, period = 100, power = 120000, duration = 100, school = D.SHADOW, keep = 1 },
+    { id = DOOM_ST, period = 100, power = 168000, duration = 100, school = D.SHADOW, keep = 1 },
     -- Stood in the cursed ground within the last 12 ticks.
     { id = EXH_MARK, duration = 12, school = D.SHADOW },
     -- Demonic Brand: 3 demon hits for 10 s.
@@ -295,8 +300,10 @@ Content.warlock = {
   },
   wards = {
     { id = W_EXHAUST, kind = K_EXHAUST, hpBp = 1000, life = 240, radius = 20, abilities = { EXH_PULSE } },
-    -- Eight pulses, the first a second after the drop.
-    { id = W_RAIN, kind = K_RAIN, hpBp = 1000, life = 161, radius = 15, abilities = { RAIN_PULSE } },
+    -- Two waves a second apart, then the sky clears for 6 s: a rain every
+    -- 7 s.
+    { id = W_RAIN, kind = K_RAIN, hpBp = 1000, elem = RAIN_SLOT, life = 21, redrop = 119, radius = 20,
+      abilities = { RAIN_PULSE } },
     demonWard(W_IMP, K_IMP_SLOT, CALL_IMP),
     demonWard(W_VOID, K_VOID_SLOT, CALL_VOID),
     demonWard(W_SUCC, K_SUCC_SLOT, CALL_SUCC),
@@ -315,10 +322,10 @@ Content.warlock = {
       sel = DEMON_SEL },
     { id = P_VOID, kind = K_VOID, hp = 800, speed = 120, reach = 4, leash = 40, armorBp = 20000,
       abilities = { VW_TORMENT, VW_HIT }, sel = DEMON_SEL },
-    -- The Succubus hunts the archers and casters, the Felhunter the
-    -- casters.
+    -- The Succubus meets the enemies still walking in, and her lash turns
+    -- them on her; the Felhunter hunts the casters.
     { id = P_SUCC, kind = K_SUCC, hp = 400, speed = 180, reach = 6, leash = 50, armorBp = 10000,
-      abilities = { SU_LASH }, sel = { { filter = D.F_NOMARK, param = D.MARK_MELEE }, BRANDED, NEAREST } },
+      abilities = { SU_LASH }, sel = { { filter = D.F_MARK, param = D.MARK_WALKING }, BRANDED, NEAREST } },
     { id = P_FELH, kind = K_FELH, hp = 500, speed = 180, reach = 4, leash = 50, armorBp = 10000,
       abilities = { FH_LOCK, FH_BITE }, sel = { { filter = D.F_MARK, param = D.MARK_CASTER }, BRANDED, NEAREST } },
     { id = P_FELGUARD, kind = K_FELGUARD, hp = 700, speed = 180, reach = 4, leash = 50, armorBp = 15000,
@@ -332,9 +339,10 @@ Content.warlock = {
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- Shadow Bolt is the tower's own attack: the run owns its card from
-    -- the start, for its Rank cards.
+    -- Shadow Bolt is the tower's own attack and Rain of Fire its ring
+    -- clear: the run owns their cards from the start, for their Rank cards.
     { id = 686, kind = S, kit = 1, icon = 136197, abilities = { SHADOW_BOLT } },
+    { id = 5740, kind = S, kit = 1, icon = 136186, ward = W_RAIN },
 
     -- Affliction.
     { id = C_CORRUPTION, kind = S, family = AFFLICTION, starter = 1, icon = 136118, abilities = { CORRUPTION } },
@@ -409,7 +417,6 @@ Content.warlock = {
         { on = D.ON_DEATH, status = SB_MARK, effect = D.EFF_COUNTER, a = SHARDS, b = 10 },
       } },
     { id = 6353, kind = S, family = DESTRUCTION, rarity = RARE, icon = 135808, abilities = { SOUL_FIRE } },
-    { id = 5740, kind = S, family = DESTRUCTION, icon = 136186, abilities = { RAIN } },
     -- Nothing in Bane of Havoc scales with rank.
     { id = 1225228, kind = S, family = DESTRUCTION, rarity = RARE, icon = 136137, ward = W_HAVOC, maxRank = 1 },
     { id = 704, kind = S, family = DESTRUCTION, icon = 136225, ward = W_RECKLESS, maxRank = 1 },
@@ -422,8 +429,7 @@ Content.warlock = {
     { id = 17793, kind = T, family = DESTRUCTION, rarity = UNCOMMON, icon = 136197,
       triggers = { { on = D.ON_CRIT, ability = SHADOW_BOLT, effect = D.EFF_STATUS, a = VULN } } },
     -- Every Soul Fire hit and a quarter of Rain of Fire's stun for 3 s.
-    { id = 18073, kind = T, family = DESTRUCTION, rarity = UNCOMMON, icon = 135830, needs = PYRO_T,
-      abilities = { PYRO_STUN },
+    { id = 18073, kind = T, family = DESTRUCTION, rarity = UNCOMMON, icon = 135830, abilities = { PYRO_STUN },
       triggers = {
         { on = D.ON_HIT, ability = SOUL_FIRE, effect = D.EFF_EXTRA, a = PYRO_STUN, b = 1, c = 10000 },
         { on = D.ON_HIT, ability = RAIN_PULSE, chance = 2500, effect = D.EFF_EXTRA, a = PYRO_STUN, b = 1, c = 10000 },
@@ -480,8 +486,8 @@ Content.warlock = {
       triggers = { { on = D.ON_DEATH, status = EXH_MARK, effect = D.EFF_COUNTER, a = SHARDS, b = 10 } } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}
@@ -493,7 +499,7 @@ Content.sets.WARLOCK = Content.warlock
 Content.addVisuals("WARLOCK", {
   [K_TOWER] = { r = 140, g = 70, b = 200, size = 8 },
   [K_EXHAUST] = { r = 110, g = 60, b = 140, size = 20, ground = true },
-  [K_RAIN] = { r = 255, g = 110, b = 30, size = 15, ground = true },
+  [K_RAIN] = { r = 255, g = 110, b = 30, size = 20, ground = true },
   [K_IMP_SLOT] = { r = 255, g = 120, b = 40, size = 2, hidden = true },
   [K_VOID_SLOT] = { r = 120, g = 90, b = 220, size = 2, hidden = true },
   [K_SUCC_SLOT] = { r = 220, g = 80, b = 160, size = 2, hidden = true },

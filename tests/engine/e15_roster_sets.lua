@@ -38,7 +38,7 @@ local SKIP_ENDS = {
 
   MAGE = "10 10 10",
 
-  WARLOCK = false,
+  WARLOCK = "10 10 10",
 
   DRUID = "12 11 11",
 }

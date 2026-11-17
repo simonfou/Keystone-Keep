@@ -724,7 +724,7 @@ local PINNED_ROWS = {
 
   MAGE = { 45, 313371478 },
 
-  WARLOCK = { 51, 1271338063 },
+  WARLOCK = { 50, 1118741746 },
 
   DRUID = false,
 }

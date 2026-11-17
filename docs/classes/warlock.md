@@ -3,22 +3,33 @@
 The Warlock's class content (`Content/Warlock.lua`, strings in
 `Locales/enUS_Warlock.lua`, tests in `tests/classes/warlock.lua`): a
 caster that wins over time, through damage-over-time effects, demons and
-soul shards spent on its hardest spells. This page holds its kit, its
-three families, its tree, the numbers its balance rests on, and where the
-content departs from the 1.x spells or simplifies them.
+soul shards spent on its hardest spells. It plays the roster of the
+Scourge and the murlocs (`Content/Roster.lua`,
+[enemies.md](../enemies.md)), every enemy of which ends in contact with
+the tower. This page holds its kit, its three families, its tree, the
+numbers its balance rests on, and where the content departs from the
+1.x spells or simplifies them.
 
 ## Kit
 
-- Unit 90: one rank-1 Shadow Bolt. Three spell slots. Ids from block 8.
-- Tower 800 health, Armor 20: cloth, below the shared 1000 and 40. Its
-  sustain is leech (Death Coil, Siphon Life) and its defence the demons
-  that hold enemies off the tower.
-- Shadow Bolt, the base attack, is the kit card 686: 100% Shadow at the
-  nearest enemy every 1.5 s, range 60. The run owns its card from the
-  start and drafts its Rank cards. It carries the Shadow Bolt tag
-  (Pandemic) and the Destruction tag (Ruin).
-- Death Coil is the interrupt: every 15 s, range 60, 90% Shadow, a 3 s
-  stun on the caster, and the tower heals all it deals.
+- Unit 90: one rank-1 Shadow Bolt. Tower 1028 health, Armor 20: cloth.
+  Four spell slots. Ids from block 8.
+- **Base attack, every family**: **Shadow Bolt**, 100% Shadow at the
+  nearest enemy within 60 every 1.5 s, the kit card 686, whose Rank cards
+  the run drafts. No starter replaces it. With no enemy within 60 the
+  tower waits. It carries the Shadow Bolt tag (Pandemic) and the
+  Destruction tag (Ruin).
+- **Rain of Fire**, every family's ring clear: from the first tick it
+  falls around the tower, two pulses of 55% Fire 1 s apart on every enemy
+  within 20, then 6 s of clear sky; a rain every 7 s. It is the kit card
+  5740, whose Rank cards raise it, and a ward in the Air slot that comes
+  with the kit. At rank 1 a pulse deals 49 to a wave-1 forager (32
+  health) and 39 through a wave-1 skeleton's Armor 25 (38 health): one
+  pulse kills either.
+- **Death Coil** is the interrupt: every 15 s, the casting enemy within
+  60, 90% Shadow, a 3 s stun on the caster, and the tower heals all it
+  deals. The bolts and heals the roster starts on its way in (from 50 to
+  58 out) are in its reach.
 - Exhaustion is the placeable, opened by the root node 16: cursed ground
   of radius 20 at a clicked point within 80, for 12 s, every 60 s. Every
   0.5 s it slows the enemies inside by 50% and marks them for 12 ticks;
@@ -33,32 +44,45 @@ content departs from the 1.x spells or simplifies them.
   Voidwalker, Succubus, Felhunter or Felguard, or Demonic Sacrifice. A
   new card replaces the one there, which the draft can offer again; the
   replaced demon leaves the board. A demon that falls comes back 10 s
-  later. The run starts with the slot empty.
+  later. A run opened on Summon Imp starts with the Imp in the slot.
 - **The Curse slot** (the Fire element slot) holds Curse of the Elements
   or Curse of Recklessness; **the Bane slot** (the Water element slot)
   holds Bane of Agony or Bane of Havoc. Same rule: one at a time, a
   replaced card can be drafted back.
-- The slots' wards are states with a hidden look, not tokens on the
-  board. A slot's Rank cards reach its demon's attacks and its spell,
-  the demon already standing included.
+- The Demon, Curse and Bane slots' wards are states with a hidden look,
+  not tokens on the board. A slot's Rank cards reach its demon's attacks
+  and its spell, the demon already standing included.
 - **The demons** fight within a leash of the tower (40 for the Imp and
   the Voidwalker, 50 for the others) and are struck only when they taunt.
   Each goes for a branded enemy first, then the nearest; the Succubus
-  first hunts an archer or a caster, the Felhunter a caster.
+  first meets an enemy still walking in, the Felhunter a caster.
+- No ability is MELEE-tagged: every family fights from range.
+
+## The states the class always has
+
+- **Demonology's demon comes with its starter**: Summon Imp is the
+  family's starter card, so a Demonology run has its demon from the first
+  wave. The other demons stay draft choices: the Demon slot holds one.
+- **The curses and the banes stay cards**: a 1.x Warlock picks one curse
+  per target, and the run's choice between the two of each slot is a
+  real choice.
+- **Demon Armor is not modelled**: the cloth tower's sustain is Death
+  Coil's leech, Siphon Life and the demons that hold enemies off it.
 
 ## Families
 
-| Family | Starter | Ultimate (node) |
-| --- | --- | --- |
-| Affliction | Corruption | Bane of Doom: every enemy Doomed, 30 Corruption ticks at once 5 s later (1) |
-| Demonology | Summon Imp | Inferno: 200% Fire on the field and a 2 s stun as an Infernal rises for 30 s (6) |
-| Destruction | Immolate | Hellfire: 10 s of 300% of an Immolate tick a second, for 10% of the tower's health (11) |
+| Family | Starter | Ring clear | Ultimate (node) |
+| --- | --- | --- | --- |
+| Affliction | Corruption | the kit's Rain of Fire | Bane of Doom: every enemy Doomed, 30 Corruption ticks at once 5 s later (1) |
+| Demonology | Summon Imp | the kit's Rain of Fire | Inferno: 200% Fire on the field and a 2 s stun as an Infernal rises for 30 s (6) |
+| Destruction | Immolate | the kit's Rain of Fire | Hellfire: 10 s of 300% of an Immolate tick a second, for 10% of the tower's health (11) |
 
 ### Affliction
 
-- Corruption: 160% Shadow over 12 s (four ticks), at the nearest enemy
-  that lacks it, a new enemy every 1.5 s. It waits while every enemy in
-  range has it, so a refresh never cuts a running Corruption short.
+- Corruption: 224% Shadow over 12 s (four ticks of 56%), at the farthest
+  enemy that lacks it, a new enemy every 1.5 s. It waits while every
+  enemy in range has it, so a refresh never cuts a running Corruption
+  short.
 - Bane of Agony (Bane slot): six ticks over 24 s that build up, one stack
   then two then three (17, 34, 51, 51, 51, 51 at rank I), 290% in all, at
   the healthiest enemy that lacks it.
@@ -95,8 +119,8 @@ content departs from the 1.x spells or simplifies them.
 - Summon Voidwalker: 800 health and twice the tower's Armor; Torment
   taunts up to 12 enemies within 20 for 5 s, every 15 s, and it hits for
   30%.
-- Summon Succubus: hunts the archers and casters, 70% Shadow lash and a
-  3 s taunt.
+- Summon Succubus: meets the enemies still walking in, 70% Shadow lash
+  and a 3 s taunt that turns them on her.
 - Summon Felhunter: hunts the casters; Spell Lock every 12 s at range 40,
   a 3 s lockout, and a 40% bite.
 - Demonic Sacrifice (Demon slot, needs a demon): the demon is consumed for
@@ -121,7 +145,7 @@ content departs from the 1.x spells or simplifies them.
 ### Destruction
 
 - Immolate: 60% Fire and a burn of 100% over 15 s, every 2.5 s, at the
-  nearest enemy that is not burning, else the nearest.
+  farthest enemy that is not burning, else the nearest.
 - Conflagrate (needs Immolate): 240% Fire on the healthiest burning enemy,
   every 8 s; it eats the Immolate.
 - Shadowburn: a shard for 300% Shadow on the healthiest enemy under 20%
@@ -129,20 +153,18 @@ content departs from the 1.x spells or simplifies them.
   enemy dies within 8 s.
 - Soul Fire: a shard for 800% Fire on the toughest elite, else the
   toughest enemy, every 15 s.
-- Rain of Fire: every 10 s, dropped on the thickest pack within 60: 30%
-  Fire within 15 each second for 8 s.
 - Bane of Havoc (Bane slot): the toughest enemy, elites first, takes 20%
   more damage until it dies; one enemy at a time.
-- Curse of Recklessness (Curse slot): -67% Armor on cursed enemies, 40 of
-  the roster's 60.
+- Curse of Recklessness (Curse slot): -67% Armor on cursed enemies.
 - Ruin: Destruction spell crits deal x2. Shadow Bolt and Searing Pain are
   Destruction spells.
 - Aftermath (needs Immolate): +20% Immolate, hit and burn; each hit slows
   50% for 5 s.
 - Improved Shadow Bolt: a Shadow Bolt crit makes its target take 20% more
   Shadow damage from hits for 12 s.
-- Pyroclasm (needs Soul Fire or Rain of Fire): every Soul Fire hit and a
-  quarter of Rain of Fire's stun for 3 s.
+- Pyroclasm: every Soul Fire hit and a quarter of Rain of Fire's pulses
+  stun for 3 s. The Rain comes with the kit, so the draft offers it from
+  the start.
 - Incinerate (node 12): 80% Fire every 2 s, +25% on a burning enemy.
 - Shadow and Flame (node 13, needs Conflagrate): Conflagrate puts a fresh
   Immolate back and gives +10% Shadow damage for 20 s; Shadowburn gives
@@ -176,6 +198,105 @@ content departs from the 1.x spells or simplifies them.
   enemies, so it rises even when the meteor clears the field. The
   Infernal: 1500 health, Immolation of 40% Fire within 15 every second,
   and a 120% slam that taunts for 3 s.
+
+## Departures from the 1.x spells
+
+Measured on the builder's windows of the balance gate; "the tuning
+window" is i = 20001-20120 with the tables of the gate before the change,
+which values the cards as the older content did.
+
+- **Rain of Fire is a kit spell at the tower**, every family's ring
+  clear, in the place of 1.x's channelled Rain on a clicked spot. Before
+  it, on the roster, the three family scripts lost every run by wave 3 to
+  6 (20 seeds each), and the free picker won 5.8% of the gate.
+- **Corruption and Immolate seek the farthest enemy that lacks them**,
+  so that they land on the approach and kill there, rather than on the
+  ring the Rain already clears. On the tuning window, with four slots
+  and the stronger starters of a trial step, the Corruption opener went
+  from 14.2% to 30.8% and the Immolate opener from 23.3% to 45.8%.
+- **Four spell slots**, where the other casters have three: a spell
+  starter (Corruption, Immolate) takes one, and Summon Imp, a slot card,
+  none. On the tuning window, with the farthest-first selectors and
+  Hand of Gul'dan held to two imps, three slots read 10.8% for the
+  Corruption opener and 22.5% for the Immolate opener; four, 28.3% and
+  30.8%.
+- **Corruption's tick is 56% of the unit** (224% over 12 s), where the
+  design's was 40%: with 40% the Corruption opener read 23.3% on the full
+  gate, under its G3 floor of 25%, and 30.0% with 56%. Bane of Doom keeps
+  its 30 Corruption ticks.
+- **Pyroclasm needs no card**: the Rain of Fire it stuns with comes with
+  the kit.
+
+## Feel
+
+Every family is ranged (`feel` in the class's test options); on the
+roster's contact waves the Rain of Fire at the tower kills most bodies
+within 20, so each family's far-death limit sits a few points under its
+measured share. `tools/feel.lua`, keystone 1, the family scripts:
+
+| Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
+| --- | --- | --- | --- | --- |
+| Affliction | 8.7% | 9.4% | 6% | mean 18.7, max 81 |
+| Demonology | 11.7% | 22.4% | 9% | mean 19.0, max 75 |
+| Destruction | 17.5% | 17.1% | 14% | mean 18.2, max 72 |
+
+The feel gate reads the first 8 seeds; the alive limit is the ranged
+role's 250 for each family.
+
+## Balance numbers
+
+Keystone 1, no tree nodes, nothing bought, on the roster.
+
+### The balance gate
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its builder windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 23 (9.6%) |
+| G2 value picker | value: table, spread table, mean | 104 (43.3%), 107 (44.6%), mean 44.0% |
+| G3 themes | value with Corruption, Summon Imp, Immolate forced | 76 (31.7%), 104 (43.3%), 72 (30.0%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 10 |
+| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 0, 16, 1, 1, 11 |
+| G6 no prescribed build | the value picker's 252 wins pooled | 252 distinct card sets (100.0%), mean Jaccard 0.43, 99.2% with two cards or more of another family |
+
+- The class is placed: every row passes, the mean of the two tables is
+  within 35-45%, no starter forced reads over 50%, and the two tables
+  lie 1.2 points apart.
+- The value picker opens Summon Imp in every run, and its table values
+  Hand of Gul'dan at 5.35 waves, the next card at 1.17.
+- Random sits at the edge of G1: 23 of 240 against a limit of 24.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+
+### The recipe
+
+From the content before the roster to the placed class, each step read
+on a full gate (the mean of the two tables; the three openers):
+
+| Step | Random | Mean | Corruption, Imp, Immolate |
+| --- | --- | --- | --- |
+| Before, on the roster, tower 800 | 0.4% | 5.8% | 0.4%, 6.7%, 1.7% |
+| Rain of Fire in the kit, tower 1200 | 7.5% | 37.7% | 11.7%, 36.7%, 18.3% |
+| Corruption's and Immolate's power raised twice by 40% | 7.5% | 36.9% | 10.8%, 38.8%, 17.5% |
+| Then Hand of Gul'dan held to two imps (both steps reverted after) | 3.8% | 33.8% | 9.6%, 32.5%, 19.2% |
+| Farthest-first selectors, four slots, tower 1200 | 11.2% | 49.8% | 30.0%, 47.1%, 37.9% |
+| Tower 1060 | 10.0% | 44.2% | 23.3%, 45.4%, 26.2% |
+| Corruption's tick 40% to 56% | 10.4% | 45.0% | 30.0%, 46.7%, 27.1% |
+| Tower 1028 | 9.6% | 44.0% | 31.7%, 43.3%, 30.0% |
+
+### Runs
+
+- Always Skip, i = 1-100: no wins, the median end on wave 10 (99 runs on
+  10, one on 8). Its first three seeds end on 10, 10 and 10.
+- Random, i = 1-60: 5 wins, under the suite's limit of 9.
+- The interrupt on the family scripts, i = 1-20: Death Coil stops 14% to
+  15% of the casts started on the approach and 14% to 19% of those
+  started in contact; the Felhunter adds 1% on the Demonology script.
 
 ## Implementation defaults
 
@@ -233,8 +354,7 @@ content departs from the 1.x spells or simplifies them.
   window, rather than a second refund on the cast: a target under 20%
   health that outlives 80 s gives none back.
 - **Siphon Life** heals the tower by three quarters of its damage rather
-  than all of it, which keeps Affliction's boss-alone margin within the
-  spread of the other families.
+  than all of it.
 - **Life Tap and Dark Pact** are not cards: the game has no mana for
   them to trade.
 - **Drain Life and Fear** are not cards, by choice: the engine could
@@ -259,35 +379,6 @@ content departs from the 1.x spells or simplifies them.
   **Conflagrate** keeping its Immolate only through it.
 - **Bane of Doom**'s naming and the Doomguard its death calls: the 1.x
   Curse of Doom only deals its damage.
-
-## Balance
-
-Measured with `tools/balance.lua` (no tree nodes, 30 seeds a level) and
-`tools/bossalone.lua` (5 seeds) at the numbers above:
-
-| Picker | Keystone 1 | Keystone 5 | Keystone 10 |
-| --- | --- | --- | --- |
-| greedy | 90%, wave 19.8 | 27%, wave 14.9 | 0%, wave 3.3 |
-| affliction | 80%, wave 19.9 | 13%, wave 14.3 | 0%, wave 3.3 |
-| demonology | 93%, wave 19.5 | 30%, wave 18.1 | 0%, wave 4.6 |
-| destruction | 100% | 43%, wave 19.4 | 0%, wave 2.2 |
-| always Skip | 0%, dies at wave 11 | 0%, wave 9.0 | |
-
-- Boss alone, against the real tower: Affliction margin 1.63 (time x1.38
-  the reference), Demonology 1.30 (x0.99), Destruction 1.47 (x1.07);
-  median 1.47. No family needed a scaler. Affliction is the slowest on a
-  boss and leans on Siphon Life's heal to outlast it.
-- Immolate's 2.5 s cadence and Searing Pain's 40% are sized there: at
-  2 s and 50%, Destruction won 85% and Demonology 50% of keystone-5 runs,
-  well above every other class, with keystone 1 unchanged.
-- The greedy picker takes the first starter in card order, Corruption,
-  so its runs are Affliction runs with a wider mix of cards.
-- Every non-tree ability fires in greedy and family runs at keystone 1;
-  with the tree owned, the node cards, the ultimates and their parts fire
-  too, the Infernal and the Doomguard included.
-- Improved Imp is a support card, left out of the boss-alone build: its
-  Fire Shield only burns melee attackers at the tower.
-- The tick at 500 entities: about 1.6-1.7 times the Shaman's.
 
 ## Statuses on one enemy
 

@@ -17,7 +17,7 @@ local CORRUPTION, AGONY, SIPHON, DRAIN, WRACK, SEED, SEED_BURST, ELEM_CURSE = 80
 local IMP_FIREBOLT, VW_TORMENT, VW_HIT, SU_LASH, FH_LOCK, FH_BITE = 8041, 8043, 8044, 8046, 8048, 8049
 local FG_CLEAVE, FG_INTERCEPT, SEARING, WILD_IMPS, HAND_BURST, WILD_FIREBOLT, IMP_THORNS = 8051, 8052, 8053,
   8054, 8055, 8056, 8057
-local IMMOLATE, CONFLAG, SHADOWBURN, SOUL_FIRE, RAIN, RAIN_PULSE = 8070, 8071, 8072, 8073, 8074, 8075
+local IMMOLATE, CONFLAG, SHADOWBURN, SOUL_FIRE, RAIN_PULSE = 8070, 8071, 8072, 8073, 8075
 local HAVOC, RECKLESS, DAZE, PYRO_STUN, INCINERATE = 8076, 8077, 8078, 8079, 8080
 local CORRUPTION_DOT, AGONY_DOT, SIPHON_DOT, WRACK_DOT, SEED_ST = 8401, 8402, 8403, 8404, 8405
 local ELEM_ST, DOOM_ST, BRAND, IMMOLATE_DOT = 8406, 8407, 8409, 8410
@@ -38,8 +38,9 @@ local C_IMMOLATE, C_CONFLAG, C_SHADOWBURN, C_SOUL_FIRE, C_RAIN, C_HAVOC = 348, 1
   1225228
 local C_RECKLESS, C_RUIN, C_AFTERMATH, C_VULN, C_PYRO, C_INCINERATE, C_SHADOW_FLAME = 704, 17959, 18119, 17793,
   18073, 412758, 426316
--- Roster spec indices, in the shared roster's order.
-local SWARMER, BRUISER, CASTER, ELITE, BOSS = 1, 3, 5, 7, 10
+-- Roster spec indices, in the roster's order: the forager, the hunter,
+-- the skeleton, the banshee and Rattlegore.
+local SWARMER, HUNTER, SKELETON, CASTER, ELITE = 1, 3, 6, 9, 13
 -- The control event's slow and stun kinds.
 local CTL_SLOW, CTL_STUN = 1, 3
 -- The Demon, Curse and Bane slots.
@@ -57,9 +58,16 @@ end
 -- one far-off spawn: the board holds only the enemies a test parks. It
 -- opens on no starter draft and has room for every spell card. Mute,
 -- Shadow Bolt finds no target, so a test sees its other spells alone.
-local function quiet(mute, critBp)
+-- Rain of Fire and its kit card stay off the board unless rain is set.
+local function quiet(mute, critBp, rain)
   local c = T.deepCopy(ns.Content.sets.WARLOCK)
   c.tower.hp, c.tower.spellSlots = 2000000, 8
+  if not rain then
+    c.tower.totems = nil
+    for i = #c.cards, 1, -1 do
+      if c.cards[i].id == C_RAIN then table.remove(c.cards, i) end
+    end
+  end
   c.tower.mods = { { stat = D.M_CRIT, value = -500 + (critBp or 0) } }
   for _, k in ipairs(c.cards) do k.starter = nil end
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
@@ -77,6 +85,8 @@ ns.Content.sets.WARLOCK_MUTE = quiet(true)
 -- Every hit crits.
 ns.Content.sets.WARLOCK_CRIT = quiet(false, 10000)
 ns.Content.sets.WARLOCK_MUTE_CRIT = quiet(true, 10000)
+-- Mute, with Rain of Fire around the tower.
+ns.Content.sets.WARLOCK_RAIN = quiet(true, nil, true)
 
 local function bits(ids)
   local n = 0
@@ -258,17 +268,22 @@ local tests = {
   end },
 
   -- Affliction.
-  { "Corruption: four ticks of 36 over 12 s, then a fresh one; a new foe per 1.5 s", function()
+  { "Corruption: four ticks of 50 over 12 s, then a fresh one; a new foe per 1.5 s, the farthest first", function()
     local w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
     local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 310, s), "60:36 120:36 180:36 240:36 300:36", "the ticks")
+    eq(hitsOn(w, 310, s), "60:50 120:50 180:50 240:50 300:50", "the ticks")
     w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
-    park(w, SWARMER, 0, 40)
-    park(w, SWARMER, 0, 45)
-    park(w, SWARMER, 0, 50)
-    eq(table.concat(firings(w, 100, CORRUPTION), " "), "0 30 60", "one cast per enemy that lacks it")
+    local near, mid, far = park(w, SWARMER, 0, 40), park(w, SWARMER, 0, 45), park(w, SWARMER, 0, 50)
+    local order = {}
+    for _, t in ipairs({ 1, 31, 61 }) do
+      playTo(w, t)
+      order[#order + 1] = stacksOf(w, near, CORRUPTION_DOT) .. stacksOf(w, mid, CORRUPTION_DOT)
+        .. stacksOf(w, far, CORRUPTION_DOT)
+    end
+    eq(table.concat(order, " "), "001 011 111", "the farthest, then the next")
+    eq(table.concat(firings(w, 100, CORRUPTION), " "), "", "none while every enemy has it")
   end },
 
   { "Bane of Agony builds up over 24 s: one stack, two, then three", function()
@@ -332,7 +347,7 @@ local tests = {
     own(w, C_CORRUPTION)
     own(w, C_WRACK)
     local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 250, s), "20:54 40:54 60:43 60:54 80:54 100:54 120:43 120:54 180:36 240:36",
+    eq(hitsOn(w, 250, s), "20:54 40:54 60:60 60:54 80:54 100:54 120:60 120:54 180:50 240:50",
       "Wrack's ticks and the Corruption ticks it raises")
     -- Ticks only: Drain Soul's hits are not raised.
     w = run("WARLOCK_MUTE")
@@ -402,7 +417,7 @@ local tests = {
     local near = park(w, SWARMER, 0, 74)
     playTo(w, 30)
     kill(w, s)
-    eq(hitsOn(w, 300, near), "120:36 180:36 240:36", "the ticks left")
+    eq(hitsOn(w, 300, near), "120:50 180:50 240:50", "the ticks left")
     w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
     own(w, C_GRIM_REACH)
@@ -460,7 +475,7 @@ local tests = {
     local s = park(w, SWARMER, 0, 40)
     park(w, SWARMER, 0, 45)
     eq(table.concat(firings(w, 30, CORRUPTION), " "), "0 20", "a cast every 20 ticks")
-    eq(hitsOn(w, 70, s), "60:39", "39 a tick")
+    eq(hitsOn(w, 90, s), "80:55", "55 a tick, from the second cast at 1 s")
   end },
 
   -- Demonology.
@@ -547,9 +562,10 @@ local tests = {
     own(w, C_IMP)
     own(w, C_IMPROVED_IMP)
     park(w, SWARMER, 0, 0)
-    eq(#firings(w, 200, IMP_THORNS), 10, "a burn per swing")
+    -- The forager swings every 8 s.
+    eq(#firings(w, 800, IMP_THORNS), 5, "a burn per swing")
     own(w, C_VOID)
-    eq(#firings(w, 400, IMP_THORNS), 0, "none with the Voidwalker")
+    eq(#firings(w, 1600, IMP_THORNS), 0, "none with the Voidwalker")
   end },
 
   { "Hand of Gul'dan: a Wild Imp per shard, up to 3, and a 72 burst; the imps stay 12 s", function()
@@ -632,7 +648,8 @@ local tests = {
 
   { "the cloth tower; the demons' health, Armor, speed, leash and life", function()
     local tower = ns.Content.sets.WARLOCK.tower
-    eq(tower.hp .. "/" .. tower.armor, "800/20", "800 health, Armor 20")
+    eq(tower.hp .. "/" .. tower.armor, "1028/20", "1028 health, Armor 20")
+    eq(tower.spellSlots, 4, "four spell slots")
     local want = {
       [P_IMP] = "200 0 150 40 0", [P_VOID] = "800 20000 120 40 0", [P_SUCC] = "400 10000 180 50 0",
       [P_FELH] = "500 10000 180 50 0", [P_FELGUARD] = "700 15000 180 50 0", [P_WILD] = "50 0 200 50 240",
@@ -670,13 +687,24 @@ local tests = {
         return s
       end), d[2] .. ": the branded one")
     end
-    for _, d in ipairs({ { C_SUCC, P_SUCC }, { C_FELH, P_FELH } }) do
-      check(quarry(d[1], d[2], function(w)
-        local s = park(w, CASTER, 0, -40)
-        brand(w, park(w, SWARMER, 0, 20))
-        return s
-      end), d[2] .. ": the caster")
-    end
+    -- The Felhunter hunts a caster, the Succubus an enemy still walking in,
+    -- over a nearer branded one.
+    check(quarry(C_FELH, P_FELH, function(w)
+      local s = park(w, CASTER, 0, -40)
+      brand(w, park(w, SWARMER, 0, 20))
+      return s
+    end), P_FELH .. ": the caster")
+    check(quarry(C_SUCC, P_SUCC, function(w)
+      local s = park(w, SWARMER, 0, -40)
+      w.ent.dist[s], w.ent.speed[s] = 40 * SUB, 1
+      brand(w, park(w, SWARMER, 0, 20))
+      return s
+    end), P_SUCC .. ": the walker")
+    check(not quarry(C_SUCC, P_SUCC, function(w)
+      local s = park(w, CASTER, 0, -40)
+      brand(w, park(w, SWARMER, 0, 20))
+      return s
+    end), P_SUCC .. ": a caster standing still is no quarry")
   end },
 
   { "the Felguard cleaves two enemies within 8 for 54, and intercepts from 50", function()
@@ -745,8 +773,7 @@ local tests = {
     setShards(w, 10)
     park(w, SWARMER, 0, 40)
     local s = park(w, ELITE, 0, 50)
-    local stuns = {}
-    eq(hitsOn(w, 5, s), "0:450", "720 through 60 Armor")
+    eq(hitsOn(w, 5, s), "0:360", "720 through 100 Armor")
     eq(shards(w), 0, "a shard spent")
     w = run("WARLOCK_MUTE")
     own(w, C_SOUL_FIRE)
@@ -754,19 +781,38 @@ local tests = {
     setShards(w, 10)
     s = park(w, ELITE, 0, 50)
     eq(table.concat(controls(w, 100, s, CTL_STUN), " "), "61", "Pyroclasm's 3 s")
-    check(not valid(run(), C_PYRO), "Pyroclasm needs Soul Fire or Rain of Fire")
-    for _, id in ipairs({ C_SOUL_FIRE, C_RAIN }) do
-      w = run()
-      own(w, id)
-      check(valid(w, C_PYRO), id .. " opens Pyroclasm")
-    end
+    -- Rain of Fire comes with the kit, so Pyroclasm needs no card.
+    eq(row("cards", C_PYRO).needsCard, nil, "Pyroclasm needs no card")
+    check(valid(run(), C_PYRO), "Pyroclasm is offered from the start")
+    -- A quarter of the Rain's pulses stun what they hit 3 s.
+    local trig = row("cards", C_PYRO).triggers[2]
+    eq(trig.ability .. " " .. trig.chance .. " " .. trig.a, RAIN_PULSE .. " 2500 " .. PYRO_STUN,
+      "on a quarter of the Rain's pulses")
   end },
 
-  { "Rain of Fire: eight pulses of 27 within 15, every 10 s", function()
-    local w = run("WARLOCK_MUTE")
-    own(w, C_RAIN)
-    local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 230, s), "20:27 40:27 60:27 80:27 100:27 120:27 140:27 160:27 219:27", "the pulses")
+  { "Rain of Fire falls around the tower from the start: two pulses of 49 within 20, 1 s apart, every 7 s", function()
+    local w = run("WARLOCK_RAIN")
+    local s = park(w, SWARMER, 0, 20)
+    local out = park(w, SWARMER, 0, 22)
+    eq(hitsOn(w, 300, s), "0:49 20:49 141:49 161:49 281:49", "the pulses")
+    eq(hitsOn(w, 300, out), "", "none 22 away")
+    -- The kit card ranks it; the Rain needs no card of its own.
+    local kit = row("cards", C_RAIN)
+    eq(kit.kit .. " " .. kit.ward, "1 " .. W_RAIN, "the kit card holds the Rain")
+    local spec = Sim.compile(ns.Content.sets.WARLOCK)
+    eq(spec.cards[spec.cardIndex[C_RAIN]].hidden, 0, "the kit card shows, with its Rank cards")
+    eq(table.concat(ns.Content.sets.WARLOCK.tower.totems, " "), tostring(W_RAIN), "it starts on the board")
+    -- Rank 1 against the roster's wave-1 forager and skeleton: 49, and 39
+    -- through the skeleton's Armor 25; one pulse kills each at its wave-1
+    -- health.
+    for _, e in ipairs({ { SWARMER, 49, 32 }, { SKELETON, 39, 38 } }) do
+      w = run("WARLOCK_RAIN")
+      s = World.spawnEnemy(w, e[1], 0, 10 * SUB, ns.Content.roster.waves[1].scale)
+      w.ent.speed[s] = 0
+      eq(w.ent.hp[s], e[3], "enemy " .. e[1] .. "'s wave-1 health")
+      w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
+      eq(hitsBy(w, 5, s, RAIN_PULSE)[1], e[2], "a pulse on enemy " .. e[1])
+    end
   end },
 
   { "Bane of Havoc: the elite first, one foe at a time, 20% more damage taken", function()
@@ -811,7 +857,7 @@ local tests = {
     local w = run()
     own(w, C_RECKLESS)
     local s = park(w, ELITE, 0, 40)
-    eq(hitsOn(w, 70, s), "0:56 30:75 60:75", "60 Armor, then 20")
+    eq(hitsOn(w, 70, s), "0:45 30:67 60:67", "100 Armor, then 33")
   end },
 
   { "Vulnerability: a Shadow Bolt crit makes its target take 20% more Shadow for 12 s", function()
@@ -832,7 +878,7 @@ local tests = {
     own(w, C_CORRUPTION)
     s = park(w, SWARMER, 0, 40)
     Sim.Effect.applyStatus(w, s, w.spec.statusIndex[VULN], 0, 1000, 1)
-    eq(hitsOn(w, 70, s), "60:36", "Corruption's 36")
+    eq(hitsOn(w, 70, s), "60:50", "Corruption's 50")
   end },
 
   { "Aftermath: +20% Immolate, hit and burn; each hit slows 50% for 5 s", function()
@@ -894,13 +940,13 @@ local tests = {
   end },
 
   -- The tree.
-  { "Bane of Doom: 1080 Shadow on every enemy 5 s later; a Doomed death calls the Doomguard", function()
+  { "Bane of Doom: 1512 Shadow on every enemy 5 s later; a Doomed death calls the Doomguard", function()
     local w = run("WARLOCK_MUTE", { 1 }, 1)
     local s = park(w, SWARMER, 0, 40)
     local s2 = park(w, SWARMER, 30, 40)
     check(Sim.queueInput(w, "ult"), "cast")
-    eq(hitsOn(w, 200, s), "100:1080", "the Doom")
-    eq(w.ent.maxHp[s2] - w.ent.hp[s2], 1080, "on every enemy")
+    eq(hitsOn(w, 200, s), "100:1512", "the Doom")
+    eq(w.ent.maxHp[s2] - w.ent.hp[s2], 1512, "on every enemy")
     eq(petsOf(w, P_DOOMGUARD), 0, "no Doomguard without node 5")
     -- Doom is never evicted, though it ends first.
     w = run("WARLOCK_MUTE", { 1 }, 1)
@@ -1023,7 +1069,198 @@ local tests = {
     s = park(w, SWARMER, 0, 70)
     Sim.queueInput(w, "ult")
     playTo(w, 110)
-    eq(w.ent.maxHp[s] - w.ent.hp[s], 1458, "the Doom")
+    eq(w.ent.maxHp[s] - w.ent.hp[s], 2041, "the Doom")
+  end },
+
+  -- The kit.
+  { "every family's base attack is Shadow Bolt at the nearest within 60, beside its starter", function()
+    local c = ns.Content.sets.WARLOCK
+    eq(c.tower.abilities[1], SHADOW_BOLT, "the kit's base attack")
+    local sb = row("abilities", SHADOW_BOLT)
+    eq(sb.range .. " " .. sb.cd .. " " .. sb.school, "60 30 " .. D.SHADOW, "60 reach, every 1.5 s, Shadow")
+    local starters = {}
+    for _, k in ipairs(c.cards) do
+      if k.starter then
+        starters[#starters + 1] = k.id
+        local w = run("WARLOCK_QUIET")
+        own(w, k.id)
+        park(w, SWARMER, 0, 60)
+        check(#firings(w, 40, SHADOW_BOLT) == 2, k.id .. ": Shadow Bolt still fires at 60")
+      end
+    end
+    eq(table.concat(starters, " "), C_CORRUPTION .. " " .. C_IMP .. " " .. C_IMMOLATE, "one starter a family")
+    -- With nothing within 60 the tower waits.
+    local w = run("WARLOCK_QUIET")
+    park(w, SWARMER, 0, 62)
+    eq(#firings(w, 200, SHADOW_BOLT), 0, "no bolt at 62")
+  end },
+
+  { "no ability is MELEE-tagged: every family fights from range", function()
+    local n = 0
+    for _, a in ipairs(ns.Content.sets.WARLOCK.abilities) do
+      check((a.tags or 0) % (2 * D.TAG_MELEE) < D.TAG_MELEE, a.id .. " is MELEE-tagged")
+      n = n + 1
+    end
+    check(n >= 50, "abilities read: " .. n)
+  end },
+
+  { "a card that needs another is offered only once that card is owned", function()
+    local c = ns.Content.sets.WARLOCK
+    local byId, all = {}, {}
+    for _, k in ipairs(c.cards) do byId[k.id] = k end
+    for _, node in ipairs(c.tree) do all[#all + 1] = node.id end
+    local function ownWithNeeds(w, id)
+      local need = byId[id].needsCard
+      if need then ownWithNeeds(w, need) end
+      if picks(w, id) == 0 then own(w, id) end
+    end
+    local seen = {}
+    for _, k in ipairs(c.cards) do
+      if k.needsCard then
+        local w = run(nil, all)
+        if byId[k.needsCard].needsCard then ownWithNeeds(w, byId[k.needsCard].needsCard) end
+        check(not valid(w, k.id), k.id .. ": not offered without " .. k.needsCard)
+        ownWithNeeds(w, k.needsCard)
+        check(valid(w, k.id), k.id .. ": offered with " .. k.needsCard)
+        seen[#seen + 1] = k.id .. ">" .. k.needsCard
+      end
+    end
+    eq(table.concat(seen, " "), "18094>172 17804>1120 18218>172 17810>172 437032>1120 1293695>5676 18694>688 "
+      .. "1293817>348 18119>348 426316>1293817", "the cards that need another")
+  end },
+
+  -- The feel gates fail only when a run misses a limit, so a loosened
+  -- limit passes them: this test holds each family's limits as the
+  -- option writes them and as the gates read them over the role's
+  -- defaults.
+  { "the feel option holds every family's role and limits: all three ranged, far deaths 6%, 9% and 14%", function()
+    local feel = T.classFile("WARLOCK").options.feel
+    local function limits(t)
+      local parts = {}
+      for _, k in ipairs(T.sortedKeysAny(t)) do
+        if k ~= "role" then parts[#parts + 1] = k .. "=" .. tostring(t[k]) end
+      end
+      return table.concat(parts, " ")
+    end
+    local written = {}
+    for _, f in ipairs(T.sortedKeysAny(feel)) do written[#written + 1] = f .. " " .. feel[f].role .. " " .. limits(feel[f]) end
+    eq(table.concat(written, "; "), "1 ranged farDeaths=6; 2 ranged farDeaths=9; 3 ranged farDeaths=14", "the option")
+    local read = {}
+    for _, g in ipairs(T.Feel.gates({ feel = feel })) do
+      read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
+    end
+    eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=6; 2 ranged aliveMax=250 farDeaths=9; "
+      .. "3 ranged aliveMax=250 farDeaths=14", "the limits the gates read")
+  end },
+
+  -- A node's face is the tree tooltip's text, which wraps; every other
+  -- string here shows on one line.
+  { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
+    local MAX = 36
+    local keys, L = T.localeKeys()
+    local spec = Sim.compile(ns.Content.sets.WARLOCK)
+    local mine, long, checked = {}, {}, 0
+    local function fits(key, text)
+      checked = checked + 1
+      if #text > MAX then long[#long + 1] = ("%s (%d) %q"):format(key, #text, text) end
+    end
+    for key, v in pairs(keys) do
+      if v.file == "Locales/enUS_Warlock.lua" then
+        local id = tonumber(key:match("^CARD_(%d+)") or "")
+        if id then mine[id] = true end
+        if id or key:match("^NODE_WARLOCK_%d+$") or key:match("^ABILITY_WARLOCK_") or key:match("^BRANCH_WARLOCK_")
+          or key == "PLACE_WARLOCK" or key == "CLASS_WARLOCK" then
+          fits(key, v.text)
+        end
+      end
+    end
+    local ROMAN = { "I", "II", "III", "IV" }
+    for c = 1, spec.cardN do
+      local card = spec.cards[c]
+      if mine[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
+        local name = L["CARD_" .. card.id]
+        fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
+        fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
+      end
+    end
+    table.sort(long)
+    check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
+    for _, key in ipairs({ "CARD_5740_FACE", "CARD_17877_NOTE", "CARD_1316697_NOTE", "ABILITY_WARLOCK_8002" }) do
+      check(keys[key] and keys[key].file == "Locales/enUS_Warlock.lua", key .. " is checked")
+    end
+    check(checked >= 80, "strings checked: " .. checked)
+  end },
+
+  { "docs/classes/warlock.md states the kit's, the departures' and the feel's numbers as the data has them", function()
+    local c = ns.Content.sets.WARLOCK
+    local f = assert(io.open(T.root .. "/docs/classes/warlock.md", "r"))
+    local page = f:read("*a"):gsub("%s+", " ")
+    f:close()
+    local function n0(v) return ("%.0f"):format(v) end
+    local function p0(bp) return n0(math.floor(bp / 100 + 0.5)) end
+    local function s0(t) return n0(t / 20) end
+    local WORD = { "one", "two", "three", "four" }
+    local sb, coil, pulse = row("abilities", SHADOW_BOLT), row("abilities", DEATH_COIL), row("abilities", RAIN_PULSE)
+    local rain, corr, doom = row("wards", W_RAIN), row("statuses", CORRUPTION_DOT), row("statuses", DOOM_ST)
+    local immolate, corruption = row("abilities", IMMOLATE), row("abilities", CORRUPTION)
+    local feel = T.classFile("WARLOCK").options.feel
+    eq(sb.school .. " " .. pulse.school .. " " .. coil.school, D.SHADOW .. " " .. D.FIRE .. " " .. D.SHADOW, "the schools")
+    eq(corruption.sel[1].score .. " " .. immolate.sel[1].score, D.S_FARTHEST .. " " .. D.S_FARTHEST, "the farthest first")
+    -- Where the roster's bolts and heals start.
+    local from, to = 1000, 0
+    for _, e in ipairs(c.enemies) do
+      if e.castKind == D.CAST_BOLT or e.castKind == D.CAST_HEAL then
+        from, to = math.min(from, e.castFrom), math.max(to, e.castFrom)
+      end
+    end
+    check(coil.range >= to, "Death Coil reaches every approach cast")
+    local pulses = math.floor((rain.life - 1) / pulse.cd) + 1
+    local hit = math.floor(c.unit * pulse.power / BP)
+    local phrases = {
+      "Unit " .. n0(c.unit) .. ": one rank-1 Shadow Bolt. Tower " .. n0(c.tower.hp) .. " health, Armor "
+        .. n0(c.tower.armor) .. ": cloth. " .. WORD[c.tower.spellSlots]:gsub("^%l", string.upper) .. " spell slots.",
+      "**Shadow Bolt**, " .. p0(sb.power) .. "% Shadow at the nearest enemy within " .. n0(sb.range) .. " every "
+        .. ("%.1f"):format(sb.cd / 20) .. " s, the kit card 686",
+      "With no enemy within " .. n0(sb.range) .. " the tower waits.",
+      WORD[pulses] .. " pulses of " .. p0(pulse.power) .. "% Fire " .. s0(pulse.cd) .. " s apart on every enemy within "
+        .. n0(pulse.radius) .. ", then " .. s0(rain.life + rain.redrop - (pulses - 1) * pulse.cd) .. " s of clear sky; a rain every "
+        .. s0(rain.life + rain.redrop) .. " s",
+      "It is the kit card 5740",
+      "a pulse deals " .. n0(hit) .. " to a wave-1 forager",
+      "**Death Coil** is the interrupt: every " .. s0(coil.cd) .. " s, the casting enemy within " .. n0(coil.range) .. ", "
+        .. p0(coil.power) .. "% Shadow, a " .. s0(coil.stunTicks) .. " s stun",
+      "(from " .. n0(from) .. " to " .. n0(to) .. " out) are in its reach",
+      "Corruption: " .. p0(corr.power * corr.duration / corr.period) .. "% Shadow over " .. s0(corr.duration) .. " s (four ticks of "
+        .. p0(corr.power) .. "%), at the farthest enemy",
+      "**Corruption's tick is " .. p0(corr.power) .. "% of the unit** (" .. p0(corr.power * corr.duration / corr.period)
+        .. "% over " .. s0(corr.duration) .. " s)",
+      "Bane of Doom keeps its " .. n0(doom.power / corr.power) .. " Corruption ticks.",
+      "Immolate: " .. p0(immolate.power) .. "% Fire",
+      "at the farthest enemy that is not burning, else the nearest",
+      "**Four spell slots**",
+      "| Affliction | 8.7% | 9.4% | " .. n0(feel[1].farDeaths) .. "% |",
+      "| Demonology | 11.7% | 22.4% | " .. n0(feel[2].farDeaths) .. "% |",
+      "| Destruction | 17.5% | 17.1% | " .. n0(feel[3].farDeaths) .. "% |",
+      "the alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
+      "feel gate reads the first " .. n0(T.Feel.GATE_SEEDS) .. " seeds",
+    }
+    for _, ph in ipairs(phrases) do check(page:find(ph, 1, true), "warlock.md says: " .. ph) end
+    -- The Warlock's row of docs/classes.md: its tower and its unit.
+    local line = ("| Warlock | cloth | %s / %s | Affliction, Demonology, Destruction | %s (one rank-1 Shadow Bolt) |")
+      :format(n0(c.tower.hp), n0(c.tower.armor), n0(c.unit))
+    check(T.readFile(T.root .. "/docs/classes.md"):find(line, 1, true), "docs/classes.md says: " .. line)
+    -- A number the page states twice is held at each place.
+    local function every(pattern, want, what)
+      local k = 0
+      for got in page:gmatch(pattern) do
+        k = k + 1
+        eq(got, want, what .. ", mention " .. k)
+      end
+      check(k >= 1, what .. ": not on the page")
+    end
+    every("Tower (%d+) health", n0(c.tower.hp), "the tower's health")
+    every("a rain every (%d+) s", s0(rain.life + rain.redrop), "the Rain's period")
+    every("Corruption: (%d+)%% Shadow", p0(corr.power * corr.duration / corr.period), "Corruption's total")
   end },
 
   { "every card and node face reads its numbers from the data", function()
@@ -1085,58 +1322,56 @@ local tests = {
     eq(trig(C_HARVEST).b, trig(C_DRAIN).b, "Soul Harvest's shard is Drain Soul's")
     local faces = {
       CARD_686 = pct(ab(SHADOW_BOLT).power) .. "% Shadow every " .. sec(ab(SHADOW_BOLT).cd) .. " s",
-      CARD_172 = total(corr) .. "% Shadow over " .. sec(corr.duration) .. " s, a new foe per "
-        .. sec(ab(CORRUPTION).cd) .. " s",
+      CARD_172 = total(corr) .. "% Shadow over " .. sec(corr.duration) .. " s, every " .. sec(ab(CORRUPTION).cd) .. " s",
       CARD_980 = pct(agony.power * agonyStacks) .. "% Shadow over " .. sec(agony.duration) .. " s, building up",
-      CARD_18265 = total(siphon) .. "% Shadow over " .. sec(siphon.duration) .. " s, heals " .. pct(siphon.leechBp) .. "% of it",
+      CARD_18265 = total(siphon) .. "% Shadow over " .. sec(siphon.duration) .. " s, heals " .. pct(siphon.leechBp) .. "%",
       CARD_1120 = pct(drain.power) .. "% Shadow per s, x" .. n((BP + drain.vsBp) / BP) .. " under " .. low .. "%",
       CARD_1120_NOTE = "A kill gives " .. n(trig(C_DRAIN).b / 10) .. " soul shard",
       -- Wrack's own ticks are among those it raises.
       CARD_1316697 = pct(wrack.power * wrack.duration / wrack.period * (BP + wrack.takenBp) / BP) .. "% Shadow over "
         .. sec(wrack.duration) .. " s, +" .. pct(wrack.takenBp) .. "% DoT taken",
-      CARD_1316697_NOTE = "Every " .. sec(ab(WRACK).cd) .. " s, on the foe with the most DoTs",
+      CARD_1316697_NOTE = "Every " .. sec(ab(WRACK).cd) .. " s, the foe with most DoTs",
       CARD_27243 = n(seed.cost / 10) .. " shard: " .. pct(burst.power) .. "% within " .. n(burst.radius)
         .. " + Corruption",
       CARD_440892 = "+" .. pct(st(ELEM_ST).takenBp) .. "% damage taken by cursed foes",
-      CARD_427712 = crits(mod(C_PANDEMIC)) .. "x crits for Shadow Bolt and Drain Soul",
-      CARD_18094 = pct(trig(C_NIGHTFALL).chance) .. "% of Corruption ticks: a free Shadow Bolt",
-      CARD_17804 = "+" .. pct(mod(C_SOUL_SIPHON)) .. "% Drain Soul per DoT on it, up to "
+      CARD_427712 = crits(mod(C_PANDEMIC)) .. "x crits: Shadow Bolt and Drain Soul",
+      CARD_18094 = pct(trig(C_NIGHTFALL).chance) .. "% of Corruption ticks: a free bolt",
+      CARD_17804 = "+" .. pct(mod(C_SOUL_SIPHON)) .. "% Drain Soul per DoT, up to "
         .. n(card(C_SOUL_SIPHON).mods[1].each),
-      CARD_18218 = n(trig(C_GRIM_REACH).b) .. " Corruption jump on death, within " .. n(trig(C_GRIM_REACH).c),
+      CARD_18218 = n(trig(C_GRIM_REACH).b) .. " Corruption jump on death within " .. n(trig(C_GRIM_REACH).c),
       CARD_17810 = "+" .. pct(swift[2].value) .. "% Corruption, a new foe per " .. sec(swiftCd) .. " s",
       CARD_437032 = "+" .. n(trig(C_HARVEST).b / 10) .. " more shard per Drain Soul kill",
       CARD_688 = pct(imp.power) .. "% Fire every " .. sec(imp.cd) .. " s, never struck",
       CARD_697 = n(torment.cap) .. " foes within " .. n(torment.radius) .. " taunted every " .. sec(torment.cd) .. " s",
-      CARD_712 = pct(ab(SU_LASH).power) .. "% Shadow lash, hunts ranged foes",
-      CARD_691 = "1 interrupt every " .. sec(lock.cd) .. " s, hunts casters",
+      CARD_712 = pct(ab(SU_LASH).power) .. "% Shadow lash, hunts walking foes",
+      CARD_691 = "1 interrupt per " .. sec(lock.cd) .. " s, hunts casters",
       CARD_18788 = "+" .. pct(ward(W_SACRIFICE).mods[1].value) .. "% damage; the demon is consumed",
       CARD_5676 = pct(ab(SEARING).power) .. "% Fire every " .. sec(ab(SEARING).cd) .. " s",
-      CARD_105174 = "1 Wild Imp per shard, up to " .. n(hand.costMax / hand.costStep) .. "; "
-        .. pct(ab(HAND_BURST).power) .. "% burst",
+      CARD_105174 = pct(ab(HAND_BURST).power) .. "% burst; 1 Wild Imp a shard, max " .. n(hand.costMax / hand.costStep),
       CARD_1293695 = n(st(BRAND).charges) .. " branded demon hits, +" .. pct(imp.power * imp.vsBp / BP) .. "% each",
       CARD_18769 = "+" .. pct(mod(C_UNHOLY)) .. "% demon damage",
       CARD_23785 = "+" .. pct(mod(C_DEMONOLOGIST)) .. "% damage, tower and demons",
       CARD_18694 = "+" .. pct(mod(C_IMPROVED_IMP)) .. "% Firebolt, " .. pct(ab(IMP_THORNS).power) .. "% Fire thorns",
-      CARD_427733 = pct(cleave.power) .. "% cleave on " .. n(1 + cleave.cap) .. ", a " .. sec(intercept.stunTicks)
+      CARD_427733 = pct(cleave.power) .. "% cleave on " .. n(1 + cleave.cap) .. "; " .. sec(intercept.stunTicks)
         .. " s stun every " .. sec(intercept.cd) .. " s",
       CARD_412732 = "+" .. pct(mod(C_KNOWLEDGE)) .. "% spell damage",
-      CARD_348 = pct(imm.power) .. "% Fire + " .. total(immo) .. "% burn in " .. sec(immo.duration) .. " s, every "
-        .. sec(imm.cd) .. " s",
-      CARD_1293817 = pct(ab(CONFLAG).power) .. "% Fire on a burning foe, eats Immolate",
-      CARD_17877 = n(sb.cost / 10) .. " shard: " .. pct(sb.power) .. "% Shadow to a foe under " .. low .. "%",
-      CARD_17877_NOTE = "The shard returns if the foe dies in " .. sec(st(8411).duration) .. " s",
-      CARD_6353 = n(sf.cost / 10) .. " shard: " .. pct(sf.power) .. "% Fire to the biggest foe",
-      CARD_5740 = pct(pulse.power) .. "% Fire per s within " .. n(pulse.radius) .. " for "
-        .. n(math.floor(ward(W_RAIN).life / pulse.cd)) .. " s",
-      CARD_1225228 = "+" .. pct(st(HAVOC_ST).takenBp) .. "% damage taken by 1 foe until it dies",
+      CARD_348 = pct(imm.power) .. "% Fire + " .. total(immo) .. "% burn over " .. sec(immo.duration) .. " s",
+      CARD_1293817 = pct(ab(CONFLAG).power) .. "% Fire; eats the foe's Immolate",
+      CARD_17877 = n(sb.cost / 10) .. " shard: " .. pct(sb.power) .. "% Shadow, foe under " .. low .. "%",
+      CARD_17877_NOTE = "Shard back if the foe dies in " .. sec(st(8411).duration) .. " s",
+      CARD_6353 = n(sf.cost / 10) .. " shard: " .. pct(sf.power) .. "% Fire, the biggest foe",
+      CARD_5740 = pct(pulse.power) .. "% Fire within " .. n(pulse.radius) .. ", "
+        .. ({ "once", "twice" })[math.floor((ward(W_RAIN).life - 1) / pulse.cd) + 1] .. " every "
+        .. sec(ward(W_RAIN).life + ward(W_RAIN).redrop) .. " s",
+      CARD_1225228 = "1 foe takes +" .. pct(st(HAVOC_ST).takenBp) .. "% damage till it dies",
       CARD_704 = "-" .. pct(st(RECKLESS_ST).armorDown) .. "% Armor on cursed foes",
       CARD_17959 = crits(mod(C_RUIN)) .. "x crits for Destruction spells",
-      CARD_18119 = "+" .. pct(mod(C_AFTERMATH)) .. "% Immolate; its hits slow " .. pct(daze.slowBp) .. "% for "
+      CARD_18119 = "+" .. pct(mod(C_AFTERMATH)) .. "% Immolate; hits slow " .. pct(daze.slowBp) .. "% for "
         .. sec(daze.slowTicks) .. " s",
-      CARD_17793 = "+" .. pct(vuln.takenBp) .. "% Shadow taken for " .. sec(vuln.duration) .. " s per bolt crit",
-      CARD_18073 = sec(pyro.stunTicks) .. " s stun: Soul Fire, " .. pct(trig(C_PYRO, 2).chance) .. "% of Rain of Fire",
-      CARD_412758 = pct(inc.power) .. "% Fire every " .. sec(inc.cd) .. " s, +" .. pct(inc.vsBp) .. "% on burning foes",
-      CARD_426316 = "+" .. pct(flame.mods[1].value) .. "% Shadow or Fire " .. sec(flame.duration) .. " s, Immolate kept",
+      CARD_17793 = "+" .. pct(vuln.takenBp) .. "% Shadow taken " .. sec(vuln.duration) .. " s per bolt crit",
+      CARD_18073 = sec(pyro.stunTicks) .. " s stun: Soul Fire, " .. pct(trig(C_PYRO, 2).chance) .. "% Rain pulses",
+      CARD_412758 = pct(inc.power) .. "% Fire every " .. sec(inc.cd) .. " s, +" .. pct(inc.vsBp) .. "% if burning",
+      CARD_426316 = "+" .. pct(flame.mods[1].value) .. "% Shadow/Fire " .. sec(flame.duration) .. " s, Immolate kept",
       NODE_WARLOCK_1_FACE = "Ultimate: every enemy is Doomed; " .. sec(doom.period) .. " s later each takes "
         .. n(doom.power / corr.power) .. " Corruption ticks at once (bosses 25%).",
       NODE_WARLOCK_2_FACE = "The draft can offer Swift Corruption: Corruption every " .. sec(swiftCd)
@@ -1195,8 +1430,20 @@ return {
     -- Fire Shield.
     rotate = 500,
     ticks = 3500,
+    -- The ultimate at tick 300, the crest of the tough waves' second
+    -- group, so that Bane of Doom finds a field of enemies and one of them
+    -- dies Doomed; at tick 400 the kit has cleared the field.
+    inputs = { [300] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", -30 * 256, 0 } },
     support = { C_IMPROVED_IMP },
     families = { "affliction", "demonology", "destruction" },
+    -- Every family fights from range, and the kit's Rain of Fire kills
+    -- most bodies within 20 of the tower: each far-death limit sits a few
+    -- points under the family's share at the gate's seeds.
+    feel = {
+      [1] = { role = "ranged", farDeaths = 6 },
+      [2] = { role = "ranged", farDeaths = 9 },
+      [3] = { role = "ranged", farDeaths = 14 },
+    },
   },
   tests = tests,
 }
