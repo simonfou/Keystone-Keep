@@ -112,7 +112,7 @@ Content.druid = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Every roster enemy ends in contact, so the tower is built to take
     -- the swarm's chip damage: leather Armor, more health.
-    hp = 1750, armor = 30,
+    hp = 1225, armor = 30,
     -- Wrath first, the base attack of Balance and Restoration; the Feral
     -- card brings Feral's. The shift into Bear Form and its hold wait on Cat
     -- Form's hold, so only Cat Form shifts.
@@ -412,13 +412,13 @@ Content.druid = {
     -- Form in a crowd, with Cat Form's icon; the ability rows read each
     -- strike it lists by its own name. Every builder that fires in Cat
     -- Form gives a point; the form raises the melee strikes and the bleeds
-    -- they put, doubles the tower's health for the swarm it meets in
+    -- they put, raises the tower's health for the swarm it meets in
     -- contact, and casts nothing. Maul is Bear Form's, on its swing: one
     -- every third Swipe of one Bear Form (the count drops as Cat Form
     -- comes back).
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD, MAUL },
-      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 10000 } },
+      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 3500 } },
       -- The points are Cat Form's: the shift into Bear Form drops them, and
       -- Bear Form builds none (bearSpend), so Cat Form comes back with what
       -- its builders gain on Bear Form's end tick (Furor's gain comes on its
@@ -461,11 +461,12 @@ Content.druid = {
       mods = { { stat = D.M_DURATION, tag = BASH_T, value = 2500 }, { stat = D.M_DURATION, tag = POUNCE_T, value = 5000 },
         { stat = D.M_HASTE, tag = CHARGE_T, value = 5000 } } },
 
-    -- Restoration. A treant that wilts or falls blooms. The form's
-    -- 30% more maximum health is the family's answer to the bodies that
-    -- reach the tower: its damage comes late, through the treants.
+    -- Restoration. A treant that wilts or falls blooms. The form's added
+    -- maximum health, the largest of the three forms, is the family's
+    -- answer to the bodies that reach the tower: its damage comes late,
+    -- through the treants.
     { id = C_TREE, kind = S, family = RESTORATION, starter = 1, icon = 132145, excludes = { C_MOONKIN, C_CAT },
-      abilities = { TREE_SUMMON, BLOOM }, mods = { { stat = D.M_MAX_HP, value = 3000 } },
+      abilities = { TREE_SUMMON, BLOOM }, mods = { { stat = D.M_MAX_HP, value = 10500 } },
       triggers = { { on = D.ON_EXPIRE, tag = TREANT_T, effect = D.EFF_EXTRA, a = BLOOM, b = 1, c = 10000 } } },
     { id = 467079, kind = S, family = RESTORATION, rarity = UNCOMMON, icon = 132129, abilities = { FON } },
     -- Thorns: each melee hit on the tower or an ally answers the attacker.

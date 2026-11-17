@@ -40,7 +40,7 @@ local SKIP_ENDS = {
 
   WARLOCK = false,
 
-  DRUID = "13 13 12",
+  DRUID = "12 11 11",
 }
 
 test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()

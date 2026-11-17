@@ -69,6 +69,27 @@ ns.Content.sets.DRUID_PLAIN = set(100000, {})
 -- No crit, and a wave that starts at tick 30.
 ns.Content.sets.DRUID_WAVE = set(30, { NO_CRIT })
 
+-- The Druid with a tougher Feral tower, for the Feral feel gate
+-- (options.feelSets) and the Feral runs that call Berserk: the tower has
+-- 1750 health and Feral's card +100% health, a Feral tower of 3500 where
+-- the shipped one has 1653. On the shipped tower the Feral picker's runs
+-- end near wave 12, before the crowded waves the melee limits describe
+-- and before a boss stands for Berserk; on this one they go on to wave 19
+-- on average.
+local function feelSet()
+  local c = T.deepCopy(ns.Content.sets.DRUID)
+  c.tower.hp = 1750
+  for _, card in ipairs(c.cards) do
+    if card.id == C_CAT then
+      for _, m in ipairs(card.mods) do
+        if m.stat == D.M_MAX_HP then m.value = 10000 end
+      end
+    end
+  end
+  return c
+end
+ns.Content.sets.DRUID_FEEL = feelSet()
+
 local function bits(ids)
   local n = 0
   for _, id in ipairs(ids) do n = n + 2 ^ (id - 1) end
@@ -320,6 +341,9 @@ return {
     -- Restoration's treants fight at the ring and its blooms reach out
     -- from them, which neither role's limits describe: it has no gate.
     feel = { [1] = { role = "ranged", farDeaths = 3 }, [2] = "melee" },
+    -- Feral's gate plays the tougher Feral tower above, so that its runs
+    -- reach the waves its limits are about.
+    feelSets = { [2] = "DRUID_FEEL" },
     -- Lunar Eclipse is a tree node's alone.
     untouched = {
       ["buff:9452"] = "only the Lunar Eclipse node gives it, and the tough runs have no tree",
@@ -328,14 +352,15 @@ return {
     -- Frenzied Regeneration heals the tower (defence).
     support = { C_THORNS, C_FRENZIED },
     families = { "balance", "feral", "restoration" },
-    -- The random picker wins 17 of the first 60 runs; the gate holds it
-    -- to 3 over that.
-    randomGate = 20,
+    -- The random picker wins 1 of the first 60 runs; the gate holds it
+    -- to 9, the suite's ceiling for a roster class (the balance gate
+    -- holds it to 10% of 240 seeds).
+    randomGate = 9,
   },
   tests = {
-    { "the kit: a leather tower of 1750 health, Wrath and Feral Charge, one form to start, six spell slots", function()
+    { "the kit: a leather tower of 1225 health, Wrath and Feral Charge, one form to start, six spell slots", function()
       local w = Sim.newRun({ seed = 7, keystone = 1, class = "DRUID" })
-      eq(w.ent.maxHp[w.towerSlot], 1750, "health")
+      eq(w.ent.maxHp[w.towerSlot], 1225, "health")
       eq(w.ent.armor[w.towerSlot], 30, "leather Armor")
       eq(ns.Content.sets.DRUID.tower.spellSlots, 6, "six spell slots")
       check(ns.Content.sets.DRUID.enemies == ns.Content.roster.enemies, "the roster's enemies")
@@ -537,9 +562,10 @@ return {
         eq(file, icon[id], id .. "'s icon")
       end
       -- Whole Feral runs with Berserk, called once a boss stands, seed
-      -- after seed from i = 4 until three runs have called it: every row
-      -- the tower shows reads as above, Berserk's bites read Berserk, and
-      -- no row reads the starter's name, Feral.
+      -- after seed from i = 4 until three runs have called it, on the
+      -- tougher Feral tower (DRUID_FEEL), whose runs reach the bosses:
+      -- every row the tower shows reads as above, Berserk's bites read
+      -- Berserk, and no row reads the starter's name, Feral.
       local ULT_BERSERK = 9006
       local pick = T.Balance.makePicker("family2", { "balance", "feral", "restoration" })
       local shown, byId = {}, {}
@@ -547,7 +573,7 @@ return {
       for i = 4, 16 do
         if called == 3 then break end
         local seed = 1000 + 7919 * i
-        local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID", nodes = bits({ 6 }), ult = 6 })
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = "DRUID_FEEL", nodes = bits({ 6 }), ult = 6 })
         local state = { r = 1 + seed % 2147483646 }
         local tower = w.ent.id[w.towerSlot]
         local ult = false
@@ -996,9 +1022,88 @@ return {
       for _, c in ipairs(ns.Content.sets.DRUID.cards) do check(c.id ~= 132469, "no Typhoon card") end
     end },
 
-    { "Feral: +30% melee, +100% health; Claw 90% at Wrath's rank builds a point, Bite spends three or more at 150% each", function()
+    -- Each family's ring clear kills the first wave's bodies in one rank-1
+    -- hit, Armor included, so that one pass of it clears a wave-1 pack:
+    -- Moonkin Form's Typhoon and Bear Form's Swipe, fired from the tower at
+    -- a forager and a skeleton at wave 1's scale standing at 8, and Tree
+    -- of Life's bloom, from a treant that wilts with the two beside it. The
+    -- page states the hits.
+    { "each ring clear kills a wave-1 forager and a wave-1 skeleton in one rank-1 hit", function()
+      local R = ns.Content.roster
+      local SKELETON = 6
+      local enemies = ns.Content.sets.DRUID_AIM.enemies
+      eq(enemies[SWARMER].kind .. " " .. enemies[SKELETON].kind, R.kinds.FORAGER .. " " .. R.kinds.SKELETON,
+        "the forager's and the skeleton's indices")
+      local said = {}
+      for _, case in ipairs({ { C_MOONKIN, TYPHOON }, { C_CAT, SWIPE }, { C_TREE, BLOOM } }) do
+        local w = run({ case[1] })
+        -- Bloom's treant first: a far enemy brings the summon on.
+        local t, x0, y0 = 0, 0, 0
+        if case[2] == BLOOM then
+          local far = park(w, SWARMER, 58)
+          w.ent.atkSlowBp[far], w.ent.atkSlowUntil[far] = 10000, 100000
+          watch(w, 4)
+          t = firstPet(w, K_TREANT)
+          check(t > 0, "a treant stands")
+          x0, y0 = w.ent.x[t], w.ent.y[t]
+        end
+        local function body(e, dx, dy)
+          local s = World.spawnEnemy(w, e, 0, 8 * SUB, R.waves[1].scale)
+          w.ent.x[s], w.ent.y[s] = x0 + dx * SUB, y0 + dy * SUB
+          w.ent.speed[s] = 0
+          w.grid.stale = true
+          return s
+        end
+        local f, k = body(SWARMER, 8, 0), body(SKELETON, 0, 8)
+        local fid, kid = w.ent.id[f], w.ent.id[k]
+        -- Swipe is Bear Form's: the form comes on in a crowd.
+        if case[2] == SWIPE then give(w, BEAR_FORM) end
+        eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "32 38 25",
+          case[2] .. ": the forager's and the skeleton's health and Armor")
+        Sim.drainEvents(w, function() end)
+        -- The hits on the two, each by the ability that fired last before
+        -- it (a status tick or a treant's bite is not the ring clear's).
+        local hits, dmg, last = {}, {}, nil
+        local function drain()
+          Sim.drainEvents(w, function(kind, a, b, x, y, v)
+            if kind == "area" then last = b end
+            if kind == "shot" then last = v end
+            if kind == "hit" and last == case[2] and (b == fid or b == kid) then
+              hits[b] = (hits[b] or 0) + 1
+              dmg[b] = math.floor(v / 2)
+              check(v % 2 == 0, case[2] .. ": a plain hit, no crit")
+            end
+          end)
+        end
+        local fired
+        if case[2] == BLOOM then
+          w.ent.lifeEnd[t] = w.tick + 1
+          for _ = 1, 2 do
+            Sim.step(w)
+            drain()
+          end
+          fired = last ~= nil
+        else
+          last = case[2]
+          fired = Abil.fireAt(w, rowOf(w, case[2]), 0, BP, 0, 0)
+          drain()
+        end
+        check(fired, case[2] .. " fires")
+        eq((hits[fid] or 0) .. " " .. (hits[kid] or 0), "1 1", case[2] .. ": one hit on each body")
+        check(dmg[fid] >= 32, case[2] .. ": the forager falls to " .. tostring(dmg[fid]))
+        check(dmg[kid] >= 38, case[2] .. ": the skeleton falls to " .. tostring(dmg[kid]))
+        said[case[2]] = { dmg[fid], dmg[kid] }
+      end
+      -- The hits on the forager (no Armor) and through the skeleton's.
+      local page = T.readFile(T.root .. "/docs/classes/druid.md"):gsub("%s+", " ")
+      local phrase = ("Typhoon deals %d (%d through the skeleton's Armor), Swipe %d (%d), the bloom %d (%d)"):format(
+        said[TYPHOON][1], said[TYPHOON][2], said[SWIPE][1], said[SWIPE][2], said[BLOOM][1], said[BLOOM][2])
+      check(page:find(phrase, 1, true), "druid.md does not say: " .. phrase)
+    end },
+
+    { "Feral: +30% melee, +35% health; Claw 90% at Wrath's rank builds a point, Bite spends three or more at 150% each", function()
       local w = run({ C_CAT })
-      eq(w.ent.maxHp[w.towerSlot], 4000000, "the tower's health doubled")
+      eq(w.ent.maxHp[w.towerSlot], 2700000, "the tower's health 35% more")
       local s = park(w, SWARMER, 12)
       local fired, first, on = fire(w, CLAW)
       check(fired and first == s, "Claw")
@@ -1504,7 +1609,7 @@ return {
       eq(w.ent.hp[w.towerSlot], 1000000, "Claw is no finisher")
       setCounter(w, COMBO, 5)
       fire(w, BITE)
-      eq(w.ent.hp[w.towerSlot], 1000000 + 120000, "3% of 4000000, Feral's doubled health")
+      eq(w.ent.hp[w.towerSlot], 1000000 + 81000, "3% of 2700000, Feral's health")
       w = run({ C_CAT, C_BLOOD_FRENZY }, "DRUID_SURE")
       park(w, SWARMER, 12)
       local _, _, _, _, _, crits = fire(w, MAUL)
@@ -1561,9 +1666,9 @@ return {
       eq(Mods.sum(w, D.M_HASTE, fc.tags, fc.school), 5000, "Feral Charge 50% faster")
     end },
 
-    { "Tree of Life: +30% health, a treant every 8 s, 2 at most; a treant that wilts blooms 150% within 12", function()
+    { "Tree of Life: +105% health, a treant every 8 s, 2 at most; a treant that wilts blooms 150% within 12", function()
       local w = run({ C_TREE })
-      eq(w.ent.maxHp[w.towerSlot], 2600000, "the tower's health 30% more")
+      eq(w.ent.maxHp[w.towerSlot], 4100000, "the tower's health 105% more")
       local far = park(w, SWARMER, 58)
       w.ent.atkSlowBp[far], w.ent.atkSlowUntil[far] = 10000, 100000
       local n = watch(w, 380)
@@ -2104,7 +2209,7 @@ return {
         CARD_8983_NOTE = "+" .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks)
           .. " s Pounce stun, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
         CARD_439745_NOTE = "+" .. pct(mod(C_TREE)) .. "% health; "
-          .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants hold " or "")
+          .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants pin " or "")
           .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and "non-bosses" or ""),
         CARD_439745 = n(ab(I.TREE_SUMMON).count) .. " treant per " .. sec(ab(I.TREE_SUMMON).cd) .. " s, max "
           .. n(ab(I.TREE_SUMMON).petCap) .. "; " .. pct(ab(I.BLOOM).power) .. "% bloom",
@@ -2242,6 +2347,11 @@ return {
       local page = f:read("*a"):gsub("%s+", " ")
       f:close()
       local tower, war = c.tower, ns.Content.sets.WARRIOR.tower
+      -- The Feral feel gate's tougher tower (DRUID_FEEL).
+      local tough, toughFeral = ns.Content.sets.DRUID_FEEL
+      for _, k in ipairs(find(tough.cards, I.C_CAT).mods) do
+        if k.stat == D.M_MAX_HP then toughFeral = k.value end
+      end
       local wrath, fc, claw, swipe, bite = ab(I.WRATH), ab(I.FERAL_CHARGE), ab(I.CLAW), ab(I.SWIPE), ab(I.BITE)
       local grasp, pulse, thicket = ab(I.GRASP), ab(I.GRASP_PULSE), find(c.wards, I.W_GRASP)
       local sf, ecl, ty, mf, is, roots = ab(I.STARFIRE), ab(I.STARFIRE_ECL), ab(I.TYPHOON), ab(I.MOONFIRE), ab(I.INSECT_SWARM),
@@ -2467,7 +2577,15 @@ return {
         "Eclipse's Starfire keeps its " .. pct((ecl.power - sf.power) * BP / sf.power) .. "% over Starfire ("
           .. pct(ecl.power) .. "%)",
         "**Tree of Life** gives the tower " .. pct(mod(I.C_TREE)) .. "% more health",
-        "with a treant every " .. sec(ts.cd) .. " s, the Restoration picker",
+        "with a treant every " .. sec(ts.cd) .. " s, the value picker that opens Tree of Life",
+        "the sturdiest form: " .. n(tower.hp * (BP + mod(I.C_TREE)) / BP) .. " health, against Feral's "
+          .. n(tower.hp * (BP + mod(I.C_CAT, 2)) / BP) .. " and Moonkin Form's " .. n(tower.hp),
+        "Moonkin Form " .. n(tower.hp) .. " health at Armor " .. n(tower.armor + mod(I.C_MOONKIN, 1)) .. ", Feral "
+          .. n(tower.hp * (BP + mod(I.C_CAT, 2)) / BP) .. " at Armor " .. n(tower.armor) .. ", Tree of Life "
+          .. n(tower.hp * (BP + mod(I.C_TREE)) / BP) .. " at Armor " .. n(tower.armor),
+        "the class's set with the tower at " .. n(tough.tower.hp) .. " health and the Feral card's +"
+          .. pct(toughFeral) .. "% health, a Feral tower of " .. n(tough.tower.hp * (BP + toughFeral) / BP),
+        "at most " .. n(T.classFile("DRUID").options.randomGate) .. " (`randomGate`)",
         "**Thorns** answers the attacker for " .. pct(thorns.power) .. "% Nature",
         "it deals a fixed " .. pct(pulse.power) .. "% of the unit",
       }
@@ -2483,7 +2601,7 @@ return {
     -- limit passes them: this test holds each family's limits as the
     -- option writes them and as the gates read them over the role's
     -- defaults.
-    { "the feel option holds every family's role and limits: Balance ranged, far deaths 3%; Feral melee; Restoration none", function()
+    { "the feel option holds every family's role and limits: Balance ranged, far deaths 3%; Feral melee, on a tougher Feral tower; Restoration none", function()
       local feel = T.classFile("DRUID").options.feel
       local function limits(t)
         local parts = {}
@@ -2505,6 +2623,23 @@ return {
       end
       eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=3; "
         .. "2 melee aliveMax=250 aliveMean=25 crowdTicks=40 nearDamage=60 nearDeaths=60", "the limits the gates read")
+      -- Feral's gate alone plays the tougher Feral tower: the Druid's set
+      -- with the tower's health and Feral's health bonus raised, nothing
+      -- else changed.
+      local sets = T.classFile("DRUID").options.feelSets
+      eq(table.concat(T.sortedKeysAny(sets), " ") .. " " .. sets[2], "2 DRUID_FEEL", "the Feral gate's set")
+      local tough, shipped = T.deepCopy(ns.Content.sets.DRUID_FEEL), ns.Content.sets.DRUID
+      local function feralHp(c)
+        for _, card in ipairs(c.cards) do
+          if card.id == C_CAT then return card.mods[2] end
+        end
+      end
+      eq(feralHp(tough).stat, D.M_MAX_HP, "Feral's second modifier is its health")
+      eq(tough.tower.hp .. " " .. feralHp(tough).value, "1750 10000", "a 1750 tower, Feral +100% health")
+      eq(math.floor(tough.tower.hp * (BP + feralHp(tough).value) / BP), 3500, "a Feral tower of 3500")
+      check(tough.tower.hp > shipped.tower.hp and feralHp(tough).value > feralHp(shipped).value, "both tougher")
+      tough.tower.hp, feralHp(tough).value = shipped.tower.hp, feralHp(shipped).value
+      eq(Sim.contentHash(tough), Sim.contentHash(shipped), "and the Druid's content otherwise")
     end },
 
     -- A node's face is the tree tooltip's text, which wraps; every other
