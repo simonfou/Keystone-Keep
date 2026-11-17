@@ -226,6 +226,11 @@ local tests = {
     local w = run()
     local s = park(w, SWARMER, 0, 40)
     eq(hitsOn(w, 100, s), "0:90 30:90 60:90 90:90", "four bolts")
+    -- The nearest, over a farther and tougher enemy.
+    w = run()
+    s = park(w, SWARMER, 0, 20, 5000)
+    park(w, ELITE, 0, -50)
+    eq(hitsOn(w, 40, s), "0:90 30:90", "the nearer of two")
     for _, case in ipairs({ { y = 60, n = 2 }, { y = 62, n = 0 } }) do
       w = run()
       park(w, SWARMER, 0, case.y)
@@ -648,8 +653,8 @@ local tests = {
 
   { "the cloth tower; the demons' health, Armor, speed, leash and life", function()
     local tower = ns.Content.sets.WARLOCK.tower
-    eq(tower.hp .. "/" .. tower.armor, "1028/20", "1028 health, Armor 20")
-    eq(tower.spellSlots, 4, "four spell slots")
+    eq(tower.hp .. "/" .. tower.armor, "1300/20", "1300 health, Armor 20")
+    eq(tower.spellSlots, 3, "three spell slots")
     local want = {
       [P_IMP] = "200 0 150 40 0", [P_VOID] = "800 20000 120 40 0", [P_SUCC] = "400 10000 180 50 0",
       [P_FELH] = "500 10000 180 50 0", [P_FELGUARD] = "700 15000 180 50 0", [P_WILD] = "50 0 200 50 240",
@@ -784,10 +789,40 @@ local tests = {
     -- Rain of Fire comes with the kit, so Pyroclasm needs no card.
     eq(row("cards", C_PYRO).needsCard, nil, "Pyroclasm needs no card")
     check(valid(run(), C_PYRO), "Pyroclasm is offered from the start")
-    -- A quarter of the Rain's pulses stun what they hit 3 s.
+    -- A quarter of the Rain's hits stun 3 s: each enemy a pulse hits rolls
+    -- on its own.
     local trig = row("cards", C_PYRO).triggers[2]
-    eq(trig.ability .. " " .. trig.chance .. " " .. trig.a, RAIN_PULSE .. " 2500 " .. PYRO_STUN,
-      "on a quarter of the Rain's pulses")
+    eq(trig.on .. " " .. trig.ability .. " " .. trig.chance .. " " .. trig.a,
+      D.ON_HIT .. " " .. RAIN_PULSE .. " 2500 " .. PYRO_STUN, "on a quarter of the Rain's hits")
+    -- Eight enemies inside the ring, 35 s on four seeds: the stuns of each
+    -- pulse. A stunned enemy is held, then immune for 2 s, so a rain's
+    -- second pulse finds fewer to stun.
+    local pulses, cur = {}, nil
+    for seed = 1, 4 do
+      w = Sim.newRun({ seed = seed, keystone = 1, class = "WARLOCK_RAIN", nodes = 0, ult = 0 })
+      w.draft.n = 1
+      own(w, C_PYRO)
+      local ids = {}
+      for k = 1, 8 do
+        ids[w.ent.id[park(w, SWARMER, k % 2 == 0 and 12 or -12, 2 * k - 9)]] = true
+      end
+      playTo(w, 700, function(kind, a, b)
+        if kind == "area" and b == RAIN_PULSE then
+          cur = { n = 0 }
+          pulses[#pulses + 1] = cur
+        elseif kind == "control" and b == CTL_STUN and ids[a] and cur then
+          cur.n = cur.n + 1
+        end
+      end)
+    end
+    local stuns, mixed = 0, 0
+    for _, p in ipairs(pulses) do
+      stuns = stuns + p.n
+      if p.n >= 2 and p.n < 8 then mixed = mixed + 1 end
+    end
+    eq(#pulses, 40, "two pulses a rain, five rains a seed")
+    check(mixed >= 5, "pulses that stun two or more of the 8 and not all: " .. mixed)
+    check(stuns >= 40 and stuns <= 100, "stuns of 40 pulses on 8 enemies, about 70: " .. stuns)
   end },
 
   { "Rain of Fire falls around the tower from the start: two pulses of 49 within 20, 1 s apart, every 7 s", function()
@@ -802,17 +837,37 @@ local tests = {
     local spec = Sim.compile(ns.Content.sets.WARLOCK)
     eq(spec.cards[spec.cardIndex[C_RAIN]].hidden, 0, "the kit card shows, with its Rank cards")
     eq(table.concat(ns.Content.sets.WARLOCK.tower.totems, " "), tostring(W_RAIN), "it starts on the board")
+    -- The ring drawn on the ground is the ring the pulse burns.
+    local ward, pulse = row("wards", W_RAIN), row("abilities", RAIN_PULSE)
+    eq(ward.radius .. " " .. ns.Content.visual[ward.kind].size, pulse.radius .. " " .. pulse.radius,
+      "the Rain's ward and its look span the pulse's radius")
+    -- Its Rank cards raise the pulse.
+    w = run("WARLOCK_RAIN")
+    check(valid(w, C_RAIN, 2), "Rain of Fire II is offered")
+    own(w, C_RAIN, 2)
+    s = park(w, SWARMER, 0, 20)
+    check(hitsBy(w, 5, s, RAIN_PULSE)[1] > 49, "Rain of Fire II hits harder than rank 1")
     -- Rank 1 against the roster's wave-1 forager and skeleton: 49, and 39
     -- through the skeleton's Armor 25; one pulse kills each at its wave-1
     -- health.
+    local read = {}
     for _, e in ipairs({ { SWARMER, 49, 32 }, { SKELETON, 39, 38 } }) do
       w = run("WARLOCK_RAIN")
       s = World.spawnEnemy(w, e[1], 0, 10 * SUB, ns.Content.roster.waves[1].scale)
       w.ent.speed[s] = 0
-      eq(w.ent.hp[s], e[3], "enemy " .. e[1] .. "'s wave-1 health")
+      local hp = w.ent.hp[s]
+      eq(hp, e[3], "enemy " .. e[1] .. "'s wave-1 health")
       w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
-      eq(hitsBy(w, 5, s, RAIN_PULSE)[1], e[2], "a pulse on enemy " .. e[1])
+      local hit = hitsBy(w, 5, s, RAIN_PULSE)[1]
+      eq(hit, e[2], "a pulse on enemy " .. e[1])
+      read[#read + 1] = { hit = hit, hp = hp }
     end
+    -- The class page states the two hits as measured here.
+    local page = T.readFile(T.root .. "/docs/classes/warlock.md"):gsub("%s+", " ")
+    local armor = ns.Content.roster.enemies[SKELETON].armor
+    local ph = ("a pulse deals %d to a wave-1 forager (%d health) and %d through a wave-1 skeleton's Armor %d (%d health)")
+      :format(read[1].hit, read[1].hp, read[2].hit, armor, read[2].hp)
+    check(page:find(ph, 1, true), "warlock.md says: " .. ph)
   end },
 
   { "Bane of Havoc: the elite first, one foe at a time, 20% more damage taken", function()
@@ -1222,7 +1277,7 @@ local tests = {
       "**Shadow Bolt**, " .. p0(sb.power) .. "% Shadow at the nearest enemy within " .. n0(sb.range) .. " every "
         .. ("%.1f"):format(sb.cd / 20) .. " s, the kit card 686",
       "With no enemy within " .. n0(sb.range) .. " the tower waits.",
-      WORD[pulses] .. " pulses of " .. p0(pulse.power) .. "% Fire " .. s0(pulse.cd) .. " s apart on every enemy within "
+      "up to " .. WORD[pulses] .. " pulses of " .. p0(pulse.power) .. "% Fire " .. s0(pulse.cd) .. " s apart on every enemy within "
         .. n0(pulse.radius) .. ", then " .. s0(rain.life + rain.redrop - (pulses - 1) * pulse.cd) .. " s of clear sky; a rain every "
         .. s0(rain.life + rain.redrop) .. " s",
       "It is the kit card 5740",
@@ -1237,13 +1292,69 @@ local tests = {
       "Bane of Doom keeps its " .. n0(doom.power / corr.power) .. " Corruption ticks.",
       "Immolate: " .. p0(immolate.power) .. "% Fire",
       "at the farthest enemy that is not burning, else the nearest",
-      "**Four spell slots**",
-      "| Affliction | 8.7% | 9.4% | " .. n0(feel[1].farDeaths) .. "% |",
-      "| Demonology | 11.7% | 22.4% | " .. n0(feel[2].farDeaths) .. "% |",
-      "| Destruction | 17.5% | 17.1% | " .. n0(feel[3].farDeaths) .. "% |",
-      "the alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
+      "| Affliction | 8.5% | 8.9% | " .. n0(feel[1].farDeaths) .. "% |",
+      "| Demonology | 13.3% | 24.1% | " .. n0(feel[2].farDeaths) .. "% |",
+      "| Destruction | 17.0% | 16.6% | " .. n0(feel[3].farDeaths) .. "% |",
+      "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
       "feel gate reads the first " .. n0(T.Feel.GATE_SEEDS) .. " seeds",
     }
+    -- Six active slots: the spell slots and the one-card slots a drafted
+    -- card takes; the kit's Rain holds its slot with no card to take it.
+    local typed = {}
+    for _, card in ipairs(c.cards) do
+      if card.ward and not card.kit then typed[row("wards", card.ward).elem] = true end
+    end
+    local typedN = #T.sortedKeysAny(typed)
+    eq(c.tower.spellSlots + typedN, 6, "six active slots: " .. c.tower.spellSlots .. " spell and " .. typedN .. " typed")
+    phrases[#phrases + 1] = "**Six active slots**, as every class has: " .. WORD[c.tower.spellSlots]
+      .. " spell slots and the Demon, Curse and Bane slots."
+    -- The spells and demons the page states numbers for (local ids: Lua
+    -- 5.1's upvalue limit).
+    local siphon, imp, impPet = row("statuses", 8403), row("abilities", 8041), row("pets", 8701)
+    local lock, bite, hand, burst = row("abilities", 8048), row("abilities", 8049), row("abilities", 8054),
+      row("abilities", 8055)
+    local wild, wildPet, soulFire, pyro = row("abilities", 8056), row("pets", 8706), row("abilities", 8073),
+      row("abilities", 8079)
+    local infernal, immolation = row("pets", 8707), row("abilities", 8013)
+    local node = {}
+    for _, nd in ipairs(c.tree) do node[nd.id] = nd end
+    eq(imp.cd .. " " .. wild.cd, "20 20", "the imps' Firebolts: every second")
+    local pyroRain = row("cards", 18073).triggers[2]
+    local QUARTER = { [2500] = "a quarter" }
+    -- Ruin's Destruction spells, in the content's order.
+    local NAMES = { [8001] = "Shadow Bolt", [8053] = "Searing Pain", [8070] = "Immolate", [8071] = "Conflagrate",
+      [8072] = "Shadowburn", [8073] = "Soul Fire", [8075] = "Rain of Fire", [8080] = "Incinerate" }
+    local DESTRO_TAG = 1048576
+    local destro = {}
+    for _, a in ipairs(c.abilities) do
+      if math.floor((a.tags or 0) / DESTRO_TAG) % 2 == 1 then
+        destro[#destro + 1] = NAMES[a.id] or ("ability " .. a.id)
+      end
+    end
+    eq(#destro, 8, "the Destruction spells")
+    local list = table.concat(destro, ", ", 1, #destro - 1) .. " and " .. destro[#destro]
+    for _, ph in ipairs({
+      "Siphon Life: " .. p0(siphon.power * siphon.duration / siphon.period) .. "% Shadow over "
+        .. s0(siphon.duration) .. " s; each tick heals the tower by " .. p0(siphon.leechBp) .. "% of its damage.",
+      "Summon Imp: " .. p0(imp.power) .. "% Fire every second at range " .. n0(imp.range) .. ", within "
+        .. n0(impPet.leash) .. " of the tower.",
+      "Spell Lock every " .. s0(lock.cd) .. " s at range " .. n0(lock.range) .. ", a " .. s0(lock.lockTicks)
+        .. " s lockout, and a " .. p0(bite.power) .. "% bite.",
+      "Hand of Gul'dan: every " .. s0(hand.cd) .. " s, one to " .. WORD[hand.costMax / hand.costStep]
+        .. " shards, a Wild Imp per shard (" .. s0(wildPet.life) .. " s, " .. p0(wild.power)
+        .. "% Fire every second at range " .. n0(wild.range) .. ") and a burst of " .. p0(burst.power)
+        .. "% Shadow at the nearest enemy and within " .. n0(burst.splash) .. " of it.",
+      "Soul Fire: a shard for " .. p0(soulFire.power) .. "% Fire on the toughest elite, else the toughest enemy, every "
+        .. s0(soulFire.cd) .. " s.",
+      "Node 4, Malevolence: +" .. p0(node[4].mods[1].value) .. "% crit chance for Shadow spells.",
+      "Node 10, Greater Infernal: the Infernal stays " .. s0(infernal.life * (BP + node[10].mods[1].value) / BP)
+        .. " s, its Immolation reaches " .. n0(immolation.radius * (BP + node[10].mods[2].value) / BP) .. ".",
+      "The Destruction spells: " .. list .. ".",
+      "Pyroclasm: every Soul Fire hit stuns for " .. s0(pyro.stunTicks) .. " s, and so does "
+        .. QUARTER[pyroRain.chance] .. " of Rain of Fire's hits: each enemy a pulse hits rolls on its own.",
+    }) do
+      phrases[#phrases + 1] = ph
+    end
     for _, ph in ipairs(phrases) do check(page:find(ph, 1, true), "warlock.md says: " .. ph) end
     -- The Warlock's row of docs/classes.md: its tower and its unit.
     local line = ("| Warlock | cloth | %s / %s | Affliction, Demonology, Destruction | %s (one rank-1 Shadow Bolt) |")
@@ -1261,6 +1372,14 @@ local tests = {
     every("Tower (%d+) health", n0(c.tower.hp), "the tower's health")
     every("a rain every (%d+) s", s0(rain.life + rain.redrop), "the Rain's period")
     every("Corruption: (%d+)%% Shadow", p0(corr.power * corr.duration / corr.period), "Corruption's total")
+    -- The gate's table: each count of 240 runs beside its share.
+    local gate = assert(page:match("Wins of 240: (.-) %- G2 fails"), "the gate's table")
+    local counted = 0
+    for wins, share in gate:gmatch("(%d+) %((%d+%.%d)%%%)") do
+      counted = counted + 1
+      eq(("%.1f"):format(tonumber(wins) * 100 / 240), share, "the gate's " .. wins .. " of 240")
+    end
+    check(counted >= 6, "the gate's counts: " .. counted)
   end },
 
   { "every card and node face reads its numbers from the data", function()
@@ -1322,7 +1441,8 @@ local tests = {
     eq(trig(C_HARVEST).b, trig(C_DRAIN).b, "Soul Harvest's shard is Drain Soul's")
     local faces = {
       CARD_686 = pct(ab(SHADOW_BOLT).power) .. "% Shadow every " .. sec(ab(SHADOW_BOLT).cd) .. " s",
-      CARD_172 = total(corr) .. "% Shadow over " .. sec(corr.duration) .. " s, every " .. sec(ab(CORRUPTION).cd) .. " s",
+      CARD_172 = total(corr) .. "% Shadow over " .. sec(corr.duration) .. " s",
+      CARD_172_NOTE = "A new foe every " .. sec(ab(CORRUPTION).cd) .. " s",
       CARD_980 = pct(agony.power * agonyStacks) .. "% Shadow over " .. sec(agony.duration) .. " s, building up",
       CARD_18265 = total(siphon) .. "% Shadow over " .. sec(siphon.duration) .. " s, heals " .. pct(siphon.leechBp) .. "%",
       CARD_1120 = pct(drain.power) .. "% Shadow per s, x" .. n((BP + drain.vsBp) / BP) .. " under " .. low .. "%",
@@ -1361,7 +1481,7 @@ local tests = {
       CARD_17877_NOTE = "Shard back if the foe dies in " .. sec(st(8411).duration) .. " s",
       CARD_6353 = n(sf.cost / 10) .. " shard: " .. pct(sf.power) .. "% Fire, the biggest foe",
       CARD_5740 = pct(pulse.power) .. "% Fire within " .. n(pulse.radius) .. ", "
-        .. ({ "once", "twice" })[math.floor((ward(W_RAIN).life - 1) / pulse.cd) + 1] .. " every "
+        .. "up to " .. n(math.floor((ward(W_RAIN).life - 1) / pulse.cd) + 1) .. "x per "
         .. sec(ward(W_RAIN).life + ward(W_RAIN).redrop) .. " s",
       CARD_1225228 = "1 foe takes +" .. pct(st(HAVOC_ST).takenBp) .. "% damage till it dies",
       CARD_704 = "-" .. pct(st(RECKLESS_ST).armorDown) .. "% Armor on cursed foes",
@@ -1369,7 +1489,7 @@ local tests = {
       CARD_18119 = "+" .. pct(mod(C_AFTERMATH)) .. "% Immolate; hits slow " .. pct(daze.slowBp) .. "% for "
         .. sec(daze.slowTicks) .. " s",
       CARD_17793 = "+" .. pct(vuln.takenBp) .. "% Shadow taken " .. sec(vuln.duration) .. " s per bolt crit",
-      CARD_18073 = sec(pyro.stunTicks) .. " s stun: Soul Fire, " .. pct(trig(C_PYRO, 2).chance) .. "% Rain pulses",
+      CARD_18073 = sec(pyro.stunTicks) .. " s stun: Soul Fire, " .. pct(trig(C_PYRO, 2).chance) .. "% Rain hits",
       CARD_412758 = pct(inc.power) .. "% Fire every " .. sec(inc.cd) .. " s, +" .. pct(inc.vsBp) .. "% if burning",
       CARD_426316 = "+" .. pct(flame.mods[1].value) .. "% Shadow/Fire " .. sec(flame.duration) .. " s, Immolate kept",
       NODE_WARLOCK_1_FACE = "Ultimate: every enemy is Doomed; " .. sec(doom.period) .. " s later each takes "

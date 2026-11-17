@@ -108,7 +108,7 @@ Content.warlock = {
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Cloth Armor; the health that places the class on the roster.
-    hp = 1028, armor = 20,
+    hp = 1300, armor = 20,
     -- Shadow Bolt, the base attack, reaches 60: it kills on the approach.
     abilities = { SHADOW_BOLT, DEATH_COIL },
     -- Rain of Fire falls around the tower from the start, every family's
@@ -116,7 +116,7 @@ Content.warlock = {
     totems = { W_RAIN },
     -- The placeable and the ultimates come from the tree.
     placeable = EXHAUSTION,
-    spellSlots = 4,
+    spellSlots = 3,
     -- A tenth of a soul shard on every death.
     triggers = { { on = D.ON_DEATH, effect = D.EFF_COUNTER, a = SHARDS, b = 1 } },
   },

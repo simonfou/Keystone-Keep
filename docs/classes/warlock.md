@@ -12,16 +12,23 @@ numbers its balance rests on, and where the content departs from the
 
 ## Kit
 
-- Unit 90: one rank-1 Shadow Bolt. Tower 1028 health, Armor 20: cloth.
-  Four spell slots. Ids from block 8.
+- Unit 90: one rank-1 Shadow Bolt. Tower 1300 health, Armor 20: cloth.
+  Three spell slots. Ids from block 8.
+- **Six active slots**, as every class has: three spell slots and the
+  Demon, Curse and Bane slots. A spell starter (Corruption, Immolate)
+  takes a spell slot; Summon Imp takes the Demon slot. Rain of Fire holds
+  the Air slot from the kit, which no card can take, as the base attack
+  takes no slot.
 - **Base attack, every family**: **Shadow Bolt**, 100% Shadow at the
   nearest enemy within 60 every 1.5 s, the kit card 686, whose Rank cards
   the run drafts. No starter replaces it. With no enemy within 60 the
   tower waits. It carries the Shadow Bolt tag (Pandemic) and the
   Destruction tag (Ruin).
 - **Rain of Fire**, every family's ring clear: from the first tick it
-  falls around the tower, two pulses of 55% Fire 1 s apart on every enemy
-  within 20, then 6 s of clear sky; a rain every 7 s. It is the kit card
+  falls around the tower, up to two pulses of 55% Fire 1 s apart on every
+  enemy within 20, then 6 s of clear sky; a rain every 7 s. A pulse waits
+  for an enemy inside the ring, so a rain whose first pulse empties the
+  ring, or comes late, gives one pulse. It is the kit card
   5740, whose Rank cards raise it, and a ward in the Air slot that comes
   with the kit. At rank 1 a pulse deals 49 to a wave-1 forager (32
   health) and 39 through a wave-1 skeleton's Armor 25 (38 health): one
@@ -127,7 +134,7 @@ numbers its balance rests on, and where the content departs from the
   +15% damage, for as long as the card holds the slot.
 - Searing Pain: 40% Fire every second at the nearest enemy.
 - Hand of Gul'dan: every 10 s, one to three shards, a Wild Imp per shard
-  (12 s, 30% Fire every second at range 35) and a burst of 80% Shadow at
+  (12 s, 30% Fire every second at range 40) and a burst of 80% Shadow at
   the nearest enemy and within 12 of it.
 - Demonic Brand (needs Searing Pain): Searing Pain brands what it hits for
   10 s; the brand holds three demon hits, each adding 60% of the class
@@ -156,15 +163,16 @@ numbers its balance rests on, and where the content departs from the
 - Bane of Havoc (Bane slot): the toughest enemy, elites first, takes 20%
   more damage until it dies; one enemy at a time.
 - Curse of Recklessness (Curse slot): -67% Armor on cursed enemies.
-- Ruin: Destruction spell crits deal x2. Shadow Bolt and Searing Pain are
-  Destruction spells.
+- Ruin: Destruction spell crits deal x2. The Destruction spells: Shadow
+  Bolt, Searing Pain, Immolate, Conflagrate, Shadowburn, Soul Fire,
+  Rain of Fire and Incinerate.
 - Aftermath (needs Immolate): +20% Immolate, hit and burn; each hit slows
   50% for 5 s.
 - Improved Shadow Bolt: a Shadow Bolt crit makes its target take 20% more
   Shadow damage from hits for 12 s.
-- Pyroclasm: every Soul Fire hit and a quarter of Rain of Fire's pulses
-  stun for 3 s. The Rain comes with the kit, so the draft offers it from
-  the start.
+- Pyroclasm: every Soul Fire hit stuns for 3 s, and so does a quarter of
+  Rain of Fire's hits: each enemy a pulse hits rolls on its own. The Rain
+  comes with the kit, so the draft offers it from the start.
 - Incinerate (node 12): 80% Fire every 2 s, +25% on a burning enemy.
 - Shadow and Flame (node 13, needs Conflagrate): Conflagrate puts a fresh
   Immolate back and gives +10% Shadow damage for 20 s; Shadowburn gives
@@ -201,28 +209,26 @@ numbers its balance rests on, and where the content departs from the
 
 ## Departures from the 1.x spells
 
-Measured on the builder's windows of the balance gate; "the tuning
-window" is i = 20001-20120 with the tables of the gate before the change,
-which values the cards as the older content did.
+Measures in this section are on the kit as built, no tree nodes,
+keystone 1, each beside the same measure of one change to it: the value
+picker's wins on i = 20001-20120, the window the tower's health was
+tuned on, with the first table the balance gate learned on this content
+(a picker that opens Summon Imp in every run), then the same picker with
+Corruption and with Immolate forced as its starter. As built it wins
+31.7%, 22.5% with Corruption and 33.3% with Immolate, its losses ending
+on wave 16 at the median.
 
 - **Rain of Fire is a kit spell at the tower**, every family's ring
-  clear, in the place of 1.x's channelled Rain on a clicked spot. Before
-  it, on the roster, the three family scripts lost every run by wave 3 to
-  6 (20 seeds each), and the free picker won 5.8% of the gate.
+  clear, in the place of 1.x's channelled Rain on a clicked spot.
+  Without it (no Rain and no kit card 5740) the three read 4.2%, 1.7%
+  and 5.0%, the runs ending on wave 4 or 5 at the median.
 - **Corruption and Immolate seek the farthest enemy that lacks them**,
   so that they land on the approach and kill there, rather than on the
-  ring the Rain already clears. On the tuning window, with four slots
-  and the stronger starters of a trial step, the Corruption opener went
-  from 14.2% to 30.8% and the Immolate opener from 23.3% to 45.8%.
-- **Four spell slots**, where the other casters have three: a spell
-  starter (Corruption, Immolate) takes one, and Summon Imp, a slot card,
-  none. On the tuning window, with the farthest-first selectors and
-  Hand of Gul'dan held to two imps, three slots read 10.8% for the
-  Corruption opener and 22.5% for the Immolate opener; four, 28.3% and
-  30.8%.
+  ring the Rain already clears. With the nearest enemy that lacks them
+  instead: 28.3%, 11.7% and 21.7%.
 - **Corruption's tick is 56% of the unit** (224% over 12 s), where the
-  design's was 40%: with 40% the Corruption opener read 23.3% on the full
-  gate, under its G3 floor of 25%, and 30.0% with 56%. Bane of Doom keeps
+  design's was 40%. At 40%: 31.7%, 17.5% and 33.3%; only the Corruption
+  opener drafts Corruption often enough to feel it. Bane of Doom keeps
   its 30 Corruption ticks.
 - **Pyroclasm needs no card**: the Rain of Fire it stuns with comes with
   the kit.
@@ -231,17 +237,19 @@ which values the cards as the older content did.
 
 Every family is ranged (`feel` in the class's test options); on the
 roster's contact waves the Rain of Fire at the tower kills most bodies
-within 20, so each family's far-death limit sits a few points under its
-measured share. `tools/feel.lua`, keystone 1, the family scripts:
+within 20. The feel gate reads the first 8 seeds, and each family's
+far-death limit sits 2 to 5 points under its share there.
+`tools/feel.lua`, keystone 1, the family scripts:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
 | --- | --- | --- | --- | --- |
-| Affliction | 8.7% | 9.4% | 6% | mean 18.7, max 81 |
-| Demonology | 11.7% | 22.4% | 9% | mean 19.0, max 75 |
-| Destruction | 17.5% | 17.1% | 14% | mean 18.2, max 72 |
+| Affliction | 8.5% | 8.9% | 6% | mean 19.1, max 81 |
+| Demonology | 13.3% | 24.1% | 9% | mean 19.8, max 76 |
+| Destruction | 17.0% | 16.6% | 14% | mean 19.0, max 78 |
 
-The feel gate reads the first 8 seeds; the alive limit is the ranged
-role's 250 for each family.
+On 20 seeds the Demonology script's runs are longer (mean wave 14.1 and
+two wins, against 12.6 on the first 8), and more of its kills fall
+beyond 28. The alive limit is the ranged role's 250 for each family.
 
 ## Balance numbers
 
@@ -250,53 +258,64 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its builder windows: the rows read on i = 23001-23240
+`tools/gate.sh`) on its class windows: the rows read on i = 36001-36240
 (the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+1920 random runs on i = 37001-38920, the spread table from 1920 on
+i = 39001-40920. The tower's health was set on the tuning window
+above and on a reading of these windows at 1180 health: they are not
+fresh seeds. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 23 (9.6%) |
-| G2 value picker | value: table, spread table, mean | 104 (43.3%), 107 (44.6%), mean 44.0% |
-| G3 themes | value with Corruption, Summon Imp, Immolate forced | 76 (31.7%), 104 (43.3%), 72 (30.0%) |
+| G1 careless | random | 16 (6.7%) |
+| G2 value picker | value: table, spread table, mean | 79 (32.9%), 110 (45.8%), mean 39.4% |
+| G3 themes | value with Corruption, Summon Imp, Immolate forced | 69 (28.8%), 79 (32.9%), 74 (30.8%) |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 10 |
-| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 0, 16, 1, 1, 11 |
-| G6 no prescribed build | the value picker's 252 wins pooled | 252 distinct card sets (100.0%), mean Jaccard 0.43, 99.2% with two cards or more of another family |
+| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 1, 19, 1, 1, 4 |
+| G6 no prescribed build | the value picker's 222 wins pooled | 222 distinct card sets (100.0%), mean Jaccard 0.42, 100.0% with two cards or more of another family |
 
-- The class is placed: every row passes, the mean of the two tables is
-  within 35-45%, no starter forced reads over 50%, and the two tables
-  lie 1.2 points apart.
-- The value picker opens Summon Imp in every run, and its table values
-  Hand of Gul'dan at 5.35 waves, the next card at 1.17.
-- Random sits at the edge of G1: 23 of 240 against a limit of 24.
+- G2 fails on these windows: the first table's 32.9% is 26.2 points
+  over random, under the 30 it needs, and the two tables lie 12.9 points
+  apart, over the 12 that decide a reading. Every other row passes, and
+  the mean of the two tables is within 35-45%.
+- The same content on a second set of windows (rows on i = 56001-56240,
+  tables from i = 57001-58920 and 59001-60920, read once): random 19
+  (7.9%); the value picker 106 (44.2%) and 115 (47.9%), mean 46.0%; the
+  openers 81 (33.8%), 106 (44.2%) and 79 (32.9%). Every row passes and
+  the reading is decided, its mean 1 point over 45%. Over the four
+  tables the value picker wins 410 of 960 (42.7%), random 35 of 480
+  (7.3%).
+- Hand of Gul'dan decides most runs. Both tables value it at about 5.6
+  waves, the next card at about 1.2. On the rows' window the value
+  picker drafts it in 28% to 30% of its runs and wins 91% to 100% of
+  those; without it the first table wins 9.9% and the spread table
+  22.2%, and the two tables part there. 12 of random's 16 wins hold it.
+- The value picker opens Summon Imp in every run. Cards in at least 80%
+  of its wins under every starter: Summon Felhunter.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 84.8%, 60.8%, 41.8%; random 87.1%, 75.9%, 68.1%; the value picker
+  88.1%, 82.8%, 79.3%.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
 
 ### The recipe
 
-From the content before the roster to the placed class, each step read
-on a full gate (the mean of the two tables; the three openers):
-
-| Step | Random | Mean | Corruption, Imp, Immolate |
-| --- | --- | --- | --- |
-| Before, on the roster, tower 800 | 0.4% | 5.8% | 0.4%, 6.7%, 1.7% |
-| Rain of Fire in the kit, tower 1200 | 7.5% | 37.7% | 11.7%, 36.7%, 18.3% |
-| Corruption's and Immolate's power raised twice by 40% | 7.5% | 36.9% | 10.8%, 38.8%, 17.5% |
-| Then Hand of Gul'dan held to two imps (both steps reverted after) | 3.8% | 33.8% | 9.6%, 32.5%, 19.2% |
-| Farthest-first selectors, four slots, tower 1200 | 11.2% | 49.8% | 30.0%, 47.1%, 37.9% |
-| Tower 1060 | 10.0% | 44.2% | 23.3%, 45.4%, 26.2% |
-| Corruption's tick 40% to 56% | 10.4% | 45.0% | 30.0%, 46.7%, 27.1% |
-| Tower 1028 | 9.6% | 44.0% | 31.7%, 43.3%, 30.0% |
+The lever is the tower's health; Armor stays at cloth's 20. On the
+tuning window, with the tables of a gate on this kit at 1028 health, the
+mean of the two tables reads 26.2% at 1028 health, 27.1% at 1059, 32.1%
+at 1120, 37.5% at 1200 and 40.4% at 1280, random 2.5% to 5.0%. On the
+class windows, 1180 health reads random 4.6% and the value picker 30.4%
+and 36.2% (mean 33.3%); 1300 reads as above.
 
 ### Runs
 
-- Always Skip, i = 1-100: no wins, the median end on wave 10 (99 runs on
-  10, one on 8). Its first three seeds end on 10, 10 and 10.
+- Always Skip, i = 1-100: no wins, the median end on wave 10 (64 runs on
+  10, 36 on 11). Its first three seeds end on 10, 10 and 10.
 - Random, i = 1-60: 5 wins, under the suite's limit of 9.
-- The interrupt on the family scripts, i = 1-20: Death Coil stops 14% to
-  15% of the casts started on the approach and 14% to 19% of those
-  started in contact; the Felhunter adds 1% on the Demonology script.
+- The interrupt on the family scripts, i = 1-20: Death Coil stops 13% to
+  15% of the casts started on the approach and 15% to 20% of those
+  started in contact; on the Demonology script the Felhunter adds 1% of
+  the approach casts and 3% of the contact casts.
 
 ## Implementation defaults
 
