@@ -6396,6 +6396,17 @@ T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unask
       check(apart:find(want, 1, true), what .. ", " .. n .. " seeds: the named set's verdict " .. want .. apart)
       check(not apart:find(("  feel gate (%s) on %s: %s\n"):format(g.role, set, vOwn), 1, true),
         what .. ", " .. n .. " seeds: not the class set's verdict " .. apart)
+      -- With a role named, the verdict is read on the class's own set
+      -- against that role's default limits, and the named set is not
+      -- played.
+      for _, role in ipairs({ "melee", "ranged" }) do
+        local r = feelTool(("%s %s %d 1 %s"):format(class:lower(), picker, level, role))
+        local missed = Feel.judge(s, Feel.gates({ feel = { [g.family] = role } })[1])
+        local line = ("  feel gate (%s): %s\n"):format(role,
+          #missed == 0 and "holds" or ("misses " .. table.concat(missed, "; ")))
+        check(r:find(line, 1, true), what .. ", " .. role .. ": the class set's verdict " .. line .. r)
+        check(not r:find(" on " .. set, 1, true), what .. ", " .. role .. ": no line on " .. set .. " " .. r)
+      end
     end
     eq(o:find("  fuse deaths ", 1, true) ~= nil, s.fuseDeaths > 0, what .. ": a fuse line exactly for a fuse death")
     if s.fuseDeaths > 0 then
