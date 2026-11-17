@@ -1923,6 +1923,9 @@ return {
       end
       check(#missing == 0, "rogue.md does not say:\n" .. table.concat(missing, "\n"))
       check(#phrases >= 80, "phrases: " .. #phrases)
+      local overview = T.readFile(T.root .. "/docs/classes.md")
+      check(overview:find("| Rogue | leather | " .. n(tower.hp) .. " / " .. n(tower.armor) .. " |", 1, true),
+        "docs/classes.md: the Rogue's health and Armor")
     end },
 
     { "every Rogue card's name, face and note fits one draft line of 36", function()
