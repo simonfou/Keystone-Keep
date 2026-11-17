@@ -302,14 +302,15 @@ return {
     randomGate = 9,
     -- All three families fight at the ring: Fan of Knives clears it every
     -- 2 s from the kit, so the board holds 21 to 22 enemies on average,
-    -- under the melee role's mean of 25, and 3 or more stand within 28 on
-    -- 56% to 58% of the ticks: the limits sit at 18 and 32. What shows
-    -- the fight is at the ring is where the enemies die: 99% of the
-    -- ordinary deaths fall within 28.
+    -- under the melee role's mean of 25: the alive mean limit sits at 18.
+    -- 3 or more stand within 28 on 56% to 58% of the ticks, so the crowd
+    -- share keeps the role's limit of 40%. What shows the fight is at the
+    -- ring is where the enemies die: 99% of the ordinary deaths fall
+    -- within 28.
     feel = {
-      [1] = { role = "melee", aliveMean = 18, crowdTicks = 32 },
-      [2] = { role = "melee", aliveMean = 18, crowdTicks = 32 },
-      [3] = { role = "melee", aliveMean = 18, crowdTicks = 32 },
+      [1] = { role = "melee", aliveMean = 18 },
+      [2] = { role = "melee", aliveMean = 18 },
+      [3] = { role = "melee", aliveMean = 18 },
     },
     untouched = {
       ["status:4410"] = "only Killing Spree's strikes put it, and the tough runs have no tree",
@@ -1870,7 +1871,9 @@ return {
         "Initiative: +" .. pts(I.C_INITIATIVE) .. " point per opener, +" .. pts(I.C_INITIATIVE, 2) .. " per Ambush crit.",
         -- Balance: the suite's random gate and the feel limits.
         "at most " .. n(T.classFile("ROGUE").options.randomGate) .. " (`randomGate`)",
-        "an alive mean limit of " .. n(feel.aliveMean) .. ", not 25, and a limit of " .. n(feel.crowdTicks) .. "%",
+        "an alive mean limit of " .. n(feel.aliveMean) .. ", not " .. n(T.Feel.GATES.melee.aliveMean) .. ": Fan of Knives",
+        "The ticks with three or more within 28 keep the role's limit of "
+          .. n(T.Feel.gates({ feel = { [1] = feel } })[1].limits.crowdTicks) .. "%",
         -- Departures.
         "It is a light, fast clear: " .. pct(fan.power) .. "% every " .. sec(fan.cd) .. " s",
         "The same damage every " .. sec(fan.cd * 3 / 2) .. " s (" .. tenth(fan.power * 3 / 2) .. "%)",
@@ -1958,7 +1961,7 @@ return {
     -- The feel gates fail only when a run misses a limit, so a loosened
     -- limit passes them: this test holds each family's limits as the option
     -- writes them and as the gates read them over the role's defaults.
-    { "the feel option holds every family's role and limits: melee, alive mean 18, crowd 32%", function()
+    { "the feel option holds every family's role and limits: melee, alive mean 18, the role's crowd 40%", function()
       local feel = T.classFile("ROGUE").options.feel
       local function limits(t)
         local parts = {}
@@ -1973,13 +1976,13 @@ return {
         written[#written + 1] = tostring(f) .. " " .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e)
           or tostring(e))
       end
-      eq(table.concat(written, "; "), "1 melee aliveMean=18 crowdTicks=32; 2 melee aliveMean=18 crowdTicks=32; "
-        .. "3 melee aliveMean=18 crowdTicks=32", "the option as written")
+      eq(table.concat(written, "; "), "1 melee aliveMean=18; 2 melee aliveMean=18; 3 melee aliveMean=18",
+        "the option as written")
       local read = {}
       for _, g in ipairs(T.Feel.gates({ feel = feel })) do
         read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
       end
-      local melee = "melee aliveMax=250 aliveMean=18 crowdTicks=32 nearDamage=60 nearDeaths=60"
+      local melee = "melee aliveMax=250 aliveMean=18 crowdTicks=40 nearDamage=60 nearDeaths=60"
       eq(table.concat(read, "; "), "1 " .. melee .. "; 2 " .. melee .. "; 3 " .. melee, "the limits the gates read")
     end },
 

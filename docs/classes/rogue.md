@@ -294,10 +294,10 @@ seeds):
 - Feel, the same seeds: deaths within 28 are 100.0% (Assassination),
   99.7% (Combat), 99.9% (Subtlety), and ticks with three enemies or more
   within 28 57.5%, 56.7%, 56.1%. The feel gates hold every family to
-  the melee role, with an alive mean limit of 18, not 25, and a limit of
-  32% on the ticks with three or more within 28, not 40%: Fan of Knives
+  the melee role, with an alive mean limit of 18, not 25: Fan of Knives
   clears the ring every 2 s, so the board holds 21 to 22 enemies on
-  average. The crowd shares clear 32% by 24.1 points or more; the alive
+  average. The ticks with three or more within 28 keep the role's limit
+  of 40%, and the crowd shares clear it by 16.1 points or more; the alive
   means clear 18 by 2.9 to 4.0, a count of enemies rather than a share
   (on 40 seeds 21.3, 21.8, 21.5: by 3.3 to 3.8). They sit that close
   because the runs end soonest: a family script's run ends on wave 14
