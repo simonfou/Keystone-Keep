@@ -319,8 +319,15 @@ i = 30001-31920. Wins of 240:
   and the draft keeps the other families' casting cards from it. The
   part is held on Moonkin Form's wins alone. What it protects holds on
   the class: no script written in advance wins (G5), the winning sets
-  differ (G6's other two parts), and sets that cross families win under
-  two forms.
+  differ over all wins pooled (G6's other two parts), and sets that
+  cross families win under two forms.
+- G6's other two parts by form, on each forced form's wins: Moonkin
+  Form 92 distinct sets of 94 (97.9%), mean Jaccard 0.50; Tree of Life
+  89 of 90 (98.9%), 0.50; Feral 79 of 89 (88.8%), 0.67. Feral's wins
+  repeat their sets past both limits (95%, 0.60): with the casting
+  cards shut out of its draft, Cat Form's wins share one core, six
+  cards beside Feral in at least 80% of them (below). Only the pooled
+  reading is gated.
 - Each form's tower: Moonkin Form 1225 health at Armor 60, Feral 1653
   at Armor 30, Tree of Life 2511 at Armor 30. Each form is placed by its
   own health: the tower's sets Moonkin Form, the Feral card's bonus
