@@ -861,6 +861,27 @@ test("gate: tools/gate.lua report reads each gate row at its threshold on hand-m
   out = tool("report legacy " .. empty .. " learn=28081 runs=1920")
   check(not out:find("overlaps", 1, true) and out:find(empty .. "/tables/LEGACY-T1920-28081.txt\n", 1, true),
     "windows end to end: " .. out)
+  -- Every pair of windows, each way round: one seed shared at the start
+  -- or at the end of the other window (the default report i 23001-23240,
+  -- learn i 21001-22920, spread i 30001-31920), then the window one seed
+  -- further, end to end, which is taken (its jobs are then missing).
+  for _, case in ipairs({
+    { "learn=31920", "the learn window (i 31920-33839) overlaps the spread window (i 30001-31920)",
+      "learn=31921", "/tables/LEGACY-T1920-31921.txt\n" },
+    { "report=29762", "the report window (i 29762-30001) overlaps the spread window (i 30001-31920)",
+      "report=29761", "/runs/LEGACY-random-29761.runs\n" },
+    { "report=31920", "the report window (i 31920-32159) overlaps the spread window (i 30001-31920)",
+      "report=31921", "/runs/LEGACY-random-31921.runs\n" },
+    { "report=20762", "the report window (i 20762-21001) overlaps the learn window (i 21001-22920)",
+      "report=20761", "/runs/LEGACY-random-20761.runs\n" },
+    { "report=22920", "the report window (i 22920-23159) overlaps the learn window (i 21001-22920)",
+      "report=22921", "/runs/LEGACY-random-22921.runs\n" },
+  }) do
+    out = tool("report legacy " .. empty .. " " .. case[1])
+    check(out:find(case[2], 1, true), case[1] .. ", one seed shared: " .. out)
+    out = tool("report legacy " .. empty .. " " .. case[3])
+    check(not out:find("overlaps", 1, true) and out:find(empty .. case[4], 1, true), case[3] .. ", end to end: " .. out)
+  end
   os.execute("rm -r '" .. empty .. "'")
 end, nil, 1)
 

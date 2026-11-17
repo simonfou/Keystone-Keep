@@ -6396,6 +6396,21 @@ T.eachClass("feel: tools/feel.lua prints each marked family's gate verdict unask
       check(apart:find(want, 1, true), what .. ", " .. n .. " seeds: the named set's verdict " .. want .. apart)
       check(not apart:find(("  feel gate (%s) on %s: %s\n"):format(g.role, set, vOwn), 1, true),
         what .. ", " .. n .. " seeds: not the class set's verdict " .. apart)
+      -- The numbers line reads the named set over every seed: pinned at
+      -- the fewest seeds from 3 (up to 5) whose numbers differ from the
+      -- first seed's alone.
+      local first, m = Feel.summary(gs), n
+      for k = n + 1, 5 do
+        if m >= 3 and Feel.summary(Feel.stats(named)) ~= first then break end
+        Feel.play(Sim, set, picker, level, Feel.seed(k), atNamed, { names = options.families }, named)
+        m = k
+      end
+      local numbersAt = Feel.summary(Feel.stats(named))
+      check(m >= 3 and numbersAt ~= first, what .. ": a seed count of 3-5 where " .. set
+        .. "'s numbers differ from its first seed's")
+      local many = m == n and apart or feelTool(("%s %s %d %d"):format(class:lower(), picker, level, m))
+      local numbersLine = ("    %s, %d seeds: %s\n"):format(set, m, numbersAt)
+      check(many:find(numbersLine, 1, true), what .. ", " .. m .. " seeds: the named set's numbers " .. numbersLine .. many)
       -- With a role named, the verdict is read on the class's own set
       -- against that role's default limits, and the named set is not
       -- played.
