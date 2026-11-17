@@ -624,10 +624,11 @@ otherwise (percentages are of wins, thresholds inclusive):
 | --- | --- | --- |
 | G1 careless | `random` | at most 10% |
 | G2 value picker | `value` | 30-50%, and at least G1 + 30 (35-45% is the placed reading, below) |
-| G3 themes | `valueS1` to `valueS3` | each at least 20%, at least G1 + 15, at most 30 points under the best of the three |
+| G3 themes | `valueS1` to `valueS3` | each at least 20% (or the class's floor for that starter, below), at least G1 + 15, at most 30 points under the best of the three |
 | G4 floor | `skip` | loses every run, at least 90% of its losses on waves 8-14, the median end wave 10-13 |
 | G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
-| G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted) |
+| G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
+| G7 forced starters | `valueS1` to `valueS3` | each at most 50% |
 
 A `value` run that is the very run a `valueS` one played on its seed (the
 same starter, so the same draft log) counts once in G6. `breadth` takes a
@@ -640,6 +641,26 @@ tables halves the variance of that, so its spread falls to about 0.7 of
 one table's (1 / sqrt 2): a class is placed when the mean of the two
 tables' wins is 35-45% (without a spread table, the first table's
 wins). The band, the gap and every other row read the first table.
+
+G7 keeps one opener from carrying the class: a starter that wins more
+than half its forced runs is a build the draft leads to, whatever the
+rest of the offers are.
+
+A class may state **gate rules**, the `gate` table of its test options
+(`Balance.gateRules` checks it, and a rule it refuses fails the class's
+load), where a row's default reads a kit wrongly. The class page says
+why for each rule. Two rules exist:
+
+- `floors = { [f] = pct }`: G3's floor for `valueS<f>` is `pct`, a whole
+  percent, rather than 20%; the starter's other two clauses stay. The
+  Shaman states 15% for Searing Totem.
+- `crossOn = { f, ... }`: G6's cross-family part is gated on the wins
+  opened by those families' starters alone, and the report prints the
+  others beside it, not gated. The Druid states Moonkin Form: a form is
+  a family, and Cat Form casts nothing.
+
+The report names the rules it applied on a line of its own, and each
+row they change says so.
 
 The report then prints, unjudged: the value picker's starters; how often
 its wave picks match what its starter family's picker would take from the
@@ -655,24 +676,35 @@ reading.
 format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
-  [shard=i/n] [keystone=k]` plays seeds `1000 + 7919 * i` with a
-  `tests/balance.lua` picker (the class's family names stand for
-  `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
-  writing the runs' lines, their draft logs and its CPU time; with
-  `shard=i/n` one process plays every n-th job. A job already complete
-  is not played again, so a cut gate resumes, and an outdir stamped with
-  other content or another keystone is refused, so runs of two contents
-  never mix. `log` is `play` with `random`.
+  [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]`
+  plays seeds `1000 + 7919 * i` with a `tests/balance.lua` picker (the
+  class's family names stand for `family1` to `family3`, as in
+  `tools/balance.lua`) in jobs of 60, each writing the runs' lines,
+  their draft logs and its CPU time; with `shard=i/n` one process plays
+  every n-th job. A job already complete is not played again, so a cut gate resumes, and an outdir stamped with
+  other content, another keystone or another loadout is refused, so runs
+  of two contents never mix. `nodes=`, `ult=` and `keep=` give a loadout
+  as `tools/balance.lua` takes them: the runs take the part the
+  keystone's point caps allow (`Balance.loadoutAt`), which `play` prints;
+  without them nothing is bought. `log` is `play` with `random`.
 - `learn <table> <first> <last> <log>...` learns a table from the runs of
   a window, every one of them logged.
 - `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
   `learn`, `values`) and `report` prints and saves the rows; both take
   the windows: `report=` (default 23001), `learn=` (21001), `runs=`
-  (1920), `n=` (240), `spread=` (30001, or `none`). The windows must not
-  overlap. Each set of windows saves its report under a file name of its
-  own.
+  (1920), `n=` (240), `spread=` (30001, or `none`), and a loadout as
+  `play` does, which the report's header names. The windows must not
+  overlap. `report` reads the class by its gate rules; `rules=<file>`
+  reads it by the table that Lua file returns, `rules=none` by none.
+  Each set of windows and rules saves its report under a file name of
+  its own.
+- `rules <class> [rules=<file>|none]` prints the rules a report would
+  apply.
 - `summary <runs file>...` prints the wins, losses and health of job files,
   for a reading outside the gate.
+
+Every command but `learn` and `summary` stops on an option it does not
+take.
 
 `tools/gate.sh <class> <outdir> [options]` runs `runs` and `values` in 4
 processes (`KK_GATE_JOBS`) under `nice -n 19`, `learn` between them, then

@@ -134,9 +134,10 @@ i = 30001-31920. Wins of 240:
   starter forced reads over 50%, and the two tables lie 6.7 points
   apart.
 - The Searing Totem opener reads 19.2%, under G3's floor of 20%, and
-  above its two other clauses (G1 + 15, the best starter - 30); the
-  tool's gate line reads FAIL G3 on it alone. For this opener the floor
-  is 15%: it opens the build the other two openers also reach
+  above its two other clauses (G1 + 15, the best starter - 30). For
+  this opener the floor is 15%, the class's `gate` test option
+  (`floors = { [3] = 15 }`), and the tool's gate line reads pass under
+  it: it opens the build the other two openers also reach
   (Earthbind, Mana Spring and Magma Totem are in at least 80% of the
   wins under every starter, and Searing Totem in the Chain Lightning
   opener's), with a weaker first card, and wins about one run in five

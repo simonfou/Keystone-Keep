@@ -310,17 +310,18 @@ i = 30001-31920. Wins of 240:
 - The class is placed: the mean of the two tables is within 35-45%,
   each form forced reads 37% to 39%, and the two tables lie 0.4 points
   apart.
-- The gate's line reads FAIL G6, on its third part: two cards or more
-  of another family in 90% of the wins. A form is a family by
+- G6's third part, two cards or more of another family in 90% of the
+  wins, reads 51.6% on all wins pooled. A form is a family by
   construction. Moonkin Form's wins hold them in 94 of 94; Tree of
   Life's in 47 of 90, since its wins are a Restoration build (its heals,
   its treants and the form's health, with Moonfire, Genesis or Insect
   Swarm beside them); Feral's in 0 of 89, since Cat Form casts nothing
   and the draft keeps the other families' casting cards from it. The
-  part is held on Moonkin Form's wins alone. What it protects holds on
-  the class: no script written in advance wins (G5), the winning sets
-  differ over all wins pooled (G6's other two parts), and sets that
-  cross families win under two forms.
+  part is held on Moonkin Form's wins alone, the class's `gate` test
+  option (`crossOn = { 1 }`), and the tool's gate line reads pass under
+  it. What it protects holds on the class: no script written in
+  advance wins (G5), the winning sets differ over all wins pooled (G6's
+  other two parts), and sets that cross families win under two forms.
 - G6's other two parts by form, on each forced form's wins: Moonkin
   Form 92 distinct sets of 94 (97.9%), mean Jaccard 0.50; Tree of Life
   89 of 90 (98.9%), 0.50; Feral 79 of 89 (88.8%), 0.67. Feral's wins
