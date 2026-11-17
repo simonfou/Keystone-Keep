@@ -1,11 +1,13 @@
 local addonName, ns = ...
 
--- The Mage: its kit and its three families' cards, on the shared rules,
--- roster, waves and neutral cards (Content/Shared.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (30, one rank-1 Shoot). Card ids are spell ids and icons
--- are file ids; card names and faces live in the locale table under
--- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
+-- The Mage: its kit and its three families' cards, on the shared
+-- neutral cards (Content/Shared.lua) and the roster of the Scourge and
+-- the murlocs with its rules and waves (Content/Roster.lua), every enemy
+-- of which ends in contact with the tower. Distances are in arena units,
+-- times in ticks (20 per second), powers in basis points of the class
+-- unit (30, one rank-1 Shoot). Card ids are spell ids and icons are file
+-- ids; card names and faces live in the locale table under CARD_<id> and
+-- CARD_<id>_FACE, outside the hashed content.
 -- Ids come from block 7 (7001-7999, docs/classes.md): abilities
 -- 7001-7399, statuses 7400-7449, buffs 7450-7499, counters 7500-7549,
 -- wards 7600-7699, pets 7700-7799, kinds 7800-7999.
@@ -79,26 +81,34 @@ local UNCOMMON, RARE, EPIC = 2, 3, 4
 local ARCANE, FIRE, FROST = 1, 2, 3
 
 Content.mage = {
-  rules = Shared.rules,
+  rules = Content.roster.rules,
   unit = 30,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Cloth: less health and Armor than the shared 1000 and 40.
-    hp = 800, armor = 20,
-    -- The base attack first: no enemy may outrange it.
-    abilities = { SHOOT, COUNTERSPELL },
+    -- Cloth: the least Armor. The health is sized to stand in the swarm
+    -- that every roster enemy brings to the ring, where each hit costs at
+    -- least 1 health and a Skip heals nothing.
+    hp = 870, armor = 20,
+    -- Shoot first, the base attack, which reaches every enemy on its way
+    -- in. Arcane Explosion, a spell every Mage learns, is the kit's ring
+    -- clear.
+    abilities = { SHOOT, COUNTERSPELL, EXPLOSION },
     -- The placeable and the ultimates come from the tree.
     placeable = RING,
     spellSlots = 4,
+    -- The Armor slot starts with Frost Armor, the armor every Mage wears.
+    totems = { W_FROST_ARMOR },
     -- +15% Arcane damage per Arcane Charge.
     mods = { { stat = D.M_DAMAGE, school = D.ARCANE, value = 1500, ctr = CHARGES } },
   },
   abilities = {
-    -- The kit: Shoot, Counterspell, Ring of Frost and the ultimates.
+    -- The kit: Shoot, Counterspell, Arcane Explosion, Ring of Frost and
+    -- the ultimates.
     -- Shoot is a wand: Physical, so no school card boosts it.
     { id = SHOOT, act = D.ACT_STRIKE, cd = 10, range = 60, school = D.PHYSICAL, tags = SWING,
       power = 10000, sel = { NEAREST } },
-    -- No damage and no Spell tag: no spell card reads or hastens it.
+    -- No damage and no Spell tag: no spell card reads or hastens it. Its
+    -- reach covers every cast the roster starts on its way in.
     { id = COUNTERSPELL, act = D.ACT_INTERRUPT, cd = 400, range = 60, lockTicks = 200, school = D.ARCANE,
       tags = INTERRUPT },
     { id = RING, act = D.ACT_PLACE, cd = 1200, range = 60, school = D.FROST, tags = PLACE, ward = W_RING },
@@ -123,11 +133,14 @@ Content.mage = {
     -- Arcane. Missiles: the cast is the first missile, four more follow,
     -- one a second.
     { id = MISSILES, act = D.ACT_STRIKE, cd = 100, range = 60, school = D.ARCANE, tags = SPELL + CAST,
-      power = 9500, sel = { NEAREST } },
+      power = 5000, sel = { NEAREST } },
     { id = ARCANE_BLAST, act = D.ACT_STRIKE, cd = 40, range = 60, school = D.ARCANE, tags = SPELL + CAST,
       power = 12500, sel = { NEAREST } },
+    -- Arcane Explosion, the ring clear: every enemy within 24 of the
+    -- tower, the whole contact ring, every 3 s. A rank-1 hit kills a
+    -- forager or a rat of the first waves.
     { id = EXPLOSION, act = D.ACT_AREA, cd = 60, radius = 24, school = D.ARCANE, tags = SPELL + CAST,
-      power = 8500 },
+      power = 14000 },
     { id = WRATH, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.ARCANE, tags = SPELL + CAST + BARRAGE,
       power = 80000, sel = { TOUGHEST } },
     -- One more target per charge it spends; late, so the spells that read
@@ -288,9 +301,13 @@ Content.mage = {
   },
   -- Then the neutral cards.
   cards = Shared.join({
-    -- Shoot is the tower's own attack: the run owns its card from the
-    -- start, for its Rank cards.
+    -- Shoot and Arcane Explosion are the tower's own: the run owns their
+    -- cards from the start, for their Rank cards. Frost Armor holds the
+    -- Armor slot from the start; Mage Armor replaces it, and the draft can
+    -- offer it back.
     { id = 5019, kind = S, kit = 1, icon = 132317, abilities = { SHOOT } },
+    { id = 1449, kind = S, kit = 1, icon = 136116, abilities = { EXPLOSION } },
+    { id = 168, kind = S, kit = 1, family = FROST, icon = 135843, ward = W_FROST_ARMOR, maxRank = 1 },
 
     -- Arcane.
     { id = C_MISSILES, kind = S, family = ARCANE, starter = 1, icon = 136096, abilities = { MISSILES },
@@ -325,10 +342,6 @@ Content.mage = {
     { id = 1326079, kind = S, family = ARCANE, rarity = RARE, icon = 236222, node = 2, abilities = { WRATH } },
     { id = 12043, kind = T, family = ARCANE, rarity = EPIC, icon = 136031, node = 3, abilities = { PRESENCE },
       triggers = { { on = D.ON_CAST, ability = PRESENCE, effect = D.EFF_RESET, b = 2, c = CAST } } },
-    -- The ring clear: a charge per three enemies hit, on average.
-    { id = 1449, kind = S, family = ARCANE, icon = 136116, abilities = { EXPLOSION },
-      triggers = { { on = D.ON_HIT, ability = EXPLOSION, chance = 3333, effect = D.EFF_COUNTER, a = CHARGES,
-        b = 1 } } },
 
     -- Fire.
     { id = C_FIREBALL, kind = S, family = FIRE, starter = 1, icon = 135812, abilities = { FIREBALL } },
@@ -395,9 +408,6 @@ Content.mage = {
         { on = D.ON_HIT, ability = FROST_BLAST, effect = D.EFF_STATUS, a = WINTERS_CHILL },
         { on = D.ON_HIT, ability = ICE_LANCE, buff = FOF_BUFF, effect = D.EFF_STATUS, a = WINTERS_CHILL },
       } },
-    -- Answers melee hits on the tower: retaliation.
-    { id = 168, kind = S, family = FROST, icon = 135843, ward = W_FROST_ARMOR, maxRank = 1,
-      mods = { { stat = D.M_ARMOR, value = 20 } } },
     -- Defence: its break freezes the enemies around the tower.
     { id = 11426, kind = S, family = FROST, rarity = RARE, icon = 135988, ward = W_ICE_BARRIER, maxRank = 1 },
     -- Tree-gated: Frozen Orb, Cold Snap.
@@ -446,8 +456,8 @@ Content.mage = {
     { id = 16, cost = 2, icon = 136203, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
-  enemies = Shared.enemies,
-  waves = Shared.waves,
+  enemies = Content.roster.enemies,
+  waves = Content.roster.waves,
 }
 
 Content.sets = Content.sets or {}

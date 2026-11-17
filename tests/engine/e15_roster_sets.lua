@@ -36,7 +36,7 @@ local SKIP_ENDS = {
 
   SHAMAN = "11 11 11",
 
-  MAGE = false,
+  MAGE = "10 10 10",
 
   WARLOCK = false,
 

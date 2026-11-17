@@ -2,34 +2,49 @@
 
 The Mage's class content (`Content/Mage.lua`, strings in
 `Locales/enUS_Mage.lua`, tests in `tests/classes/mage.lua`): an artillery
-caster that sets up a state (Arcane Charges, burns, chills and freezes),
-then cashes it in. This page holds its kit, its three families, its tree,
-the numbers its balance rests on, and where the content departs from the
-1.x spells or simplifies them.
+caster that wands the approach, clears its ring with Arcane Explosion,
+and builds a state (Arcane Charges, burns, chills and freezes) to cash
+in. It runs on the shared neutral cards and on the roster of the Scourge
+and the murlocs (`Content/Roster.lua`) with its rules, every enemy of
+which ends in contact with the tower. This page holds its kit, its three
+families, its tree, the numbers its balance rests on, and where the
+content departs from the 1.x spells or simplifies them.
 
 ## Kit
 
 - Unit 30: one rank-1 Shoot. Four spell slots. Ids from block 7.
-- Tower 800 health, Armor 20: cloth, below the shared 1000 and 40. The
-  class has no heal; its defence is control (freezes, slows, a lockout)
-  and the Ward slot's shields.
-- Shoot, the base attack, is the kit card 5019: a wand shot of 100% every
-  0.5 s at range 60, Physical, so no school card boosts it. The run owns
-  its card from the start and drafts its Rank cards.
-- Counterspell is the interrupt: every 20 s, range 60, a 10 s lockout and
-  no damage. It carries no Spell tag, so no spell card reads or hastens
-  it.
+- Tower 870 health, Armor 20: cloth, the least Armor of the classes.
+  Every roster enemy reaches the tower and a hit costs at least 1
+  health, so the health is what the waves wear down. The class has no
+  heal; its defence is control (freezes, slows, a lockout) and the Ward
+  slot's shields.
+- **Base attack, every family: Shoot**, the kit card 5019: 100% Physical
+  at the nearest enemy within 60 every 0.5 s, a wand, so no school card
+  boosts it. The run owns its card from the start and drafts its Rank
+  cards. It reaches every enemy on its way in.
+- With no enemy within 60, nothing fires: Shoot, the three starters and
+  every spell the draft adds wait for a target in reach, Arcane
+  Explosion for one within 24 and Counterspell for a cast.
+- **Arcane Explosion, the ring clear of every family**: the kit card
+  1449, owned from the start: 140% Arcane to every enemy within 24 of the
+  tower every 3 s. It builds no Arcane Charge. Its rank-1 hit kills a
+  wave-1 forager (32 health) at once: 42. A wave-1 skeleton (38 health,
+  Armor 25) takes 33 a hit and falls to the second.
+- **Counterspell** is the interrupt: every 20 s, range 60, a 10 s lockout
+  and no damage. It carries no Spell tag, so no spell card reads or
+  hastens it. The bolts and heals the roster starts on its way in (from
+  50 to 58 out) are in reach; a summoner casts where it stands. The
+  cooldown is its limit (shares under Balance numbers).
 - Ring of Frost is the placeable, opened by the root node 16: a ring of
   radius 14 at a clicked point within 60, for 10 s, every 60 s. Every
   0.25 s it catches the enemies inside that it has not caught yet, at
   most 10 a pulse: a 3 s freeze, then a 50% slow for 4 s more. The catch
   is a status that outlasts the ring, so each enemy is caught once.
 - **Arcane Charges** are a counter of 0 to 4: +15% Arcane damage each.
-  An Arcane Blast hit adds one, an Arcane Explosion hit one time in
-  three, and Arcane Power fills them. They empty 300 ticks after the gain
-  that lifted them from 0, so charges built in a row fade together.
-  Arcane Power holds them while it is up, and their 300 ticks count from
-  its last tick. Arcane Barrage spends them all.
+  An Arcane Blast hit adds one and Arcane Power fills them. They empty 15
+  s after the gain that lifted them from 0, so charges built in a row
+  fade together. Arcane Power holds them while it is up, and their 15 s
+  count from its last tick. Arcane Barrage spends them all.
 - **Frozen:** every freeze (Ring of Frost, Frost Nova, Frostbite, the
   Blizzard freeze, Ice Barrier's break) is a stun that marks its target
   Frozen while it holds. On an elite it holds half its time. A boss is
@@ -37,14 +52,16 @@ the numbers its balance rests on, and where the content departs from the
   cancels its cast. Ice Lance and Shatter read the Frozen mark; a stun
   from Impact or Improved Counterspell does not give it.
 - **The Armor slot** (the Earth element slot) holds one card: Frost Armor
-  or Mage Armor. A new one replaces the other, which the draft can offer
-  again. The run starts with the slot empty.
+  or Mage Armor. **It starts with Frost Armor**, the armor spell every
+  1.x Mage wears (its kit card 168): melee hits on the tower chill the
+  attacker by 30% and slow its attacks by 25%, for 5 s. Mage Armor
+  replaces it, and the draft can offer Frost Armor back.
 - **The Ward slot** (the Water element slot) holds one of Mana Shield,
-  Fire Ward and Ice Barrier, by the same rule. Each casts a shield of 15%
-  of the tower's health (120 at 800) every 30 s, lasting 30 s, which
-  takes hits on the tower before its health does. One shield holds at a
-  time: a new card's shield waits until the replaced card's shield runs
-  out or breaks.
+  Fire Ward and Ice Barrier, by the same rule, and starts empty. Each
+  casts a shield of 15% of the tower's health (130 at 870) every 30 s,
+  lasting 30 s, which takes hits on the tower before its health does.
+  One shield holds at a time: a new card's shield waits until the
+  replaced card's shield runs out or breaks.
   - Mana Shield: its break bursts within 24 of the tower for 250% plus
     everything it absorbed.
   - Fire Ward: half of each melee hit it takes burns the attacker.
@@ -55,24 +72,25 @@ the numbers its balance rests on, and where the content departs from the
 
 ## Families
 
-| Family | Starter | Ultimate (node) |
-| --- | --- | --- |
-| Arcane | Arcane Missiles | Arcane Power, +50% spell damage for 15 s, full and held charges (1) |
-| Fire | Fireball | Combustion, every Fire hit crits for 12 s, Pyroblast 4 times as fast (6) |
-| Frost | Frostbolt | Blizzard, a storm over the field for 8 s, then a 4 s freeze (11) |
+Every family is ranged: Shoot and its spells reach 60, and Arcane
+Explosion holds the ring.
+
+| Family | Starter | Ring clear | Ultimate (node) |
+| --- | --- | --- | --- |
+| Arcane | Arcane Missiles | Arcane Explosion (kit) | Arcane Power, +50% spell damage for 15 s, full and held charges (1) |
+| Fire | Fireball | Arcane Explosion (kit); Flamestrike, Blast Wave when drafted | Combustion, every Fire hit crits for 12 s, Pyroblast 4 times as fast (6) |
+| Frost | Frostbolt | Arcane Explosion (kit); Blizzard, Cone of Cold, Frost Nova when drafted | Blizzard, a storm over the field for 8 s, then a 4 s freeze (11) |
 
 ### Arcane
 
 - Arcane Missiles: the cast and four more missiles 1 s apart, each of
-  95% on its own nearest target, every 5 s.
+  50% on its own nearest target, every 5 s.
 - Arcane Blast: 125% and a charge, every 2 s.
 - Arcane Barrage: 165% on the nearest enemy, every 6 s, then one more
   enemy within 20 for each charge it spends.
-- Arcane Explosion: 85% within 24, every 3 s; each hit adds a charge one
-  time in three.
-- Missile Barrage: 40% of Arcane Blast hits and 20% of the hits of
-  Fireball, Frostbolt, Frost Blast, Frostfire Bolt and Arcane Wrath ready
-  Arcane Missiles.
+- Missile Barrage (needs Arcane Missiles): 40% of Arcane Blast hits and
+  20% of the hits of Fireball, Frostbolt, Frost Blast, Frostfire Bolt
+  and Arcane Wrath ready Arcane Missiles.
 - Clearcasting: a spell the tower casts is ready again at once, 10% of
   the time. The pulses of Flamestrike, Blizzard, the Frozen Orb and the
   Blizzard storm are not casts: it never readies them.
@@ -96,9 +114,9 @@ the numbers its balance rests on, and where the content departs from the
 - Flamestrike: every 10 s, dropped on the thickest pack within 60: 210%
   within 16 as it lands, then 42% there each second for 8 s.
 - Blast Wave: 290% within 24 and a 50% slow for 6 s, every 10 s.
-- Heating Up (needs Pyroblast): each crit of Fireball, Scorch or Frostfire
-  Bolt and each Fire Blast hit takes 2.5 s off Pyroblast's cooldown, at
-  most three times between two Pyroblasts.
+- Heating Up (needs Pyroblast): each crit of Fireball, Scorch or
+  Frostfire Bolt and each Fire Blast hit takes 2.5 s off Pyroblast's
+  cooldown, at most three times between two Pyroblasts.
 - Ignite: each Fire spell crit pools 40% of its damage into a burn over
   the next 4 s.
 - Critical Mass: +6% Fire crit chance, up to 3 picks.
@@ -137,8 +155,7 @@ the numbers its balance rests on, and where the content departs from the
   Blast, and each Ice Lance on Fingers of Frost, adds a stack (up to 5,
   for 15 s); Cone of Cold deals +10% per stack on its target and clears
   them.
-- Frost Armor (Armor slot): +20 Armor; melee hits on the tower chill the
-  attacker by 30% and slow its attacks by 25%, for 5 s.
+- Frost Armor (Armor slot, from the start; see the kit).
 - Ice Barrier (Ward slot).
 - Frozen Orb (node 13): every 30 s, an orb that chases the nearest enemy
   for 6 s, pulsing 85% and a 40% chill within 12 each second.
@@ -165,32 +182,140 @@ chill hit.
 - Node 12, Ring of Frost+: every 45 s, radius 18.
 - Node 15, Blizzard+: the storm's final freeze lasts 6 s.
 
-## Balance
+## Feel gates
 
-Measured with `tools/balance.lua` and `tools/bossalone.lua` at the numbers
-above:
+Each family's feel gate (`tools/feel.lua`, `docs/classes.md`) is the
+ranged one, with a far-death limit of its own: Arcane 24%, Fire 30%,
+Frost 29%, each 10 points under the share of ordinary kills beyond 28
+that the family pickers read on 20 seeds (i = 1-20): Arcane 34.5%, Fire
+40.6%, Frost 39.2%. The role's default of 60% is out of reach on a
+roster that ends in contact: Shoot kills on the approach, but every
+enemy that lives walks to the tower, and Arcane Explosion kills it
+there. The other ranged limits are the role's.
 
-- Keystone 1, 30 seeds: always-Skip loses every run, at wave 11; greedy
-  wins 100%, random 97%; the Arcane, Fire and Frost pickers 100%, 97% and
-  100%. Keystone 5: greedy 20%, random 17%, the family pickers 10-23%.
-- Boss alone (keystone 7): margins 1.17 (Arcane), 1.14 (Fire) and 0.76
-  (Frost), median 1.14; times x0.82, x0.82 and x1.19 the reference.
-- The tick at 500 entities: about x1.7 the Shaman's.
-- The boss-alone build leaves out Frost Armor, Fire Ward (retaliation),
-  Mana Shield and Ice Barrier (defence). Arcane Explosion comes last in
-  the Arcane card order, so that build takes Arcane Wrath.
-- Frost is the slowest family on a boss alone: Frost Nova never reaches
-  one, and a freeze only slows it, so Ice Lance hits it at x1 outside
-  Fingers of Frost.
+## Balance numbers
+
+Keystone 1, no tree nodes, nothing bought, on the roster.
+
+### The balance gate
+
+The balance gate ([classes.md](../classes.md#the-balance-gate),
+`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+(the scripts on its first 120), the value picker's table learned from
+1920 random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. The tower's health and the two spells' powers were
+tuned on these windows. Wins of 240:
+
+| Row | Reads | Wins |
+| --- | --- | --- |
+| G1 careless | random | 5 (2.1%) |
+| G2 value picker | value: table, spread table, mean | 98 (40.8%), 82 (34.2%), mean 37.5% |
+| G3 themes | value with Arcane Missiles, Fireball, Frostbolt forced | 104 (43.3%), 98 (40.8%), 89 (37.1%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 10 |
+| G5 scripts and rules, of 120 | arcane, fire, frost, greedy, breadth | 3, 1, 2, 4, 2 |
+| G6 no prescribed build | the value picker's 291 wins pooled | 289 distinct card sets (99.3%), mean Jaccard 0.39, 99.7% with two cards or more of another family |
+| G7 forced starters | the G3 rows | each at most 50% |
+
+- The class is placed: every row passes, the mean of the two tables is
+  within 35-45%, no starter forced reads over 50%, and the two tables
+  lie 6.7 points apart.
+- The value picker opens Fireball in every run. Its wave picks fall
+  29.3% in the starter's family, 50.8% in another family, 9.7% on
+  neutral cards and 10.2% on kit Rank cards; the random picker's 40.7%,
+  39.8%, 13.7% and 5.8%.
+- Cards in 80% or more of the wins under every forced starter: Mana
+  Shield and Wand Expertise.
+- Health after waves 3, 6 and 9 (a run ended before counts 0): always
+  Skip 87.7%, 49.5%, 23.5%; random 93.7%, 78.8%, 73.2%; the value picker
+  95.2%, 88.2%, 86.6%. The random picker's and the value picker's
+  losses end on wave 11 at the median.
+- The value picker drafts by a table of what each card was worth to
+  random runs, so a player who knows the cards may win more.
+- The recipe, from the repo root:
+  `KK_GATE_LUA=luajit KK_GATE_JOBS=4 tools/gate.sh MAGE <outdir> report=23001 learn=21001 runs=1920 spread=30001`.
+
+### Runs
+
+`tools/balance.lua`'s pickers on i = 4001-4060 (60 seeds), not used to
+tune:
+
+| Picker | Wins | Losses by wave |
+| --- | --- | --- |
+| greedy | 2% | 10 (19), 11 (37), 14 (1), 15 (1), 20 (1) |
+| random | 0% | 10 (10), 11 (48), 16 (1), 20 (1) |
+| arcane | 5% | 10 (27), 11 (27), 20 (3) |
+| fire | 2% | 10 (20), 11 (35), 15 (3), 20 (1) |
+| frost | 2% | 10 (7), 11 (48), 15 (2), 19 (1), 20 (1) |
+| always Skip | 0% | 10 (60) |
+
+- The greedy and always-Skip pickers take the first starter in card
+  order, Arcane Missiles. A family script takes its family's cards in
+  card order, whatever they are worth.
+- What drafting is worth: a tower that skips every draft keeps a rank-I
+  Shoot, Arcane Missiles, Arcane Explosion and Frost Armor. They hold
+  the swarm, but its Skips heal nothing and Ras Frostwhisper leads wave
+  10 with 2750 health and blows of 48: its health runs out there. Over
+  i = 1-100 every always-Skip run ends on wave 10.
+- The suite's gate on the roster: always-Skip loses the first 8 seeds,
+  on wave 10, and the random picker wins 2 of the first 60, at most 9
+  (`randomGate`).
+- Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
+  to kill Ramstein and Aku'mai: Arcane 1486 and 1334, Fire 1325 and
+  1259, Frost 1902 and 1789 (1.31 and 1.23 times the reference, inside
+  its 1.5 spread). The margins against the boss's health: Arcane 0.84
+  and 1.06, Fire 1.14 and 1.28, Frost 0.73 and 0.81. The boss-alone run
+  is not tuned: it reads the tower's 870 health against the end boss's
+  damage. Frost is the slowest family on a boss alone: Frost Nova never
+  reaches one, and a freeze only slows it, so Ice Lance hits it at x1
+  outside Fingers of Frost.
+- The boss-alone build leaves out Fire Ward (retaliation), Mana Shield
+  and Ice Barrier (defence); Frost Armor holds the Armor slot from the
+  start in every build.
+- Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
+  family pickers' runs end near wave 11:
+
+| | Arcane | Fire | Frost |
+| --- | --- | --- | --- |
+| Damage on ordinary enemies within 28 | 57.6% | 52.6% | 54.4% |
+| Ordinary deaths within 28 | 65.5% | 59.4% | 60.8% |
+| Ticks with 3+ within 28 | 23.7% | 19.5% | 21.1% |
+| Alive per tick: mean, max | 15.6, 60 | 15.5, 67 | 15.9, 80 |
+| Damage taken a run (absorbed) | 1099 (20.4%) | 1040 (16.4%) | 1016 (13.1%) |
+| Top sources | Shoot 40%, Arcane Explosion 33%, Arcane Missiles 16%, Arcane Blast 4%, Arcane Barrage 2% | Shoot 37%, Arcane Explosion 29%, Fireball 11%, Scorch 6%, Flamestrike 5% | Shoot 38%, Arcane Explosion 30%, Frostbolt 12%, Ice Lance 8%, Frost Blast 5% |
+
+- The kit (Shoot and Arcane Explosion) deals 67-73% of every family's
+  damage over the runs, which end near wave 11.
+- Arcane Explosion fires every 3 s while an enemy stands within 24: from
+  wave 3 on its gaps read a median of 57 to 60 ticks and at most 60 in
+  every family (i = 1-20).
+- What Counterspell stops, in share of the casts started (i = 1-20, 20
+  runs a family): the 20 s cooldown is the limit, since every cast the
+  roster starts on its way in is in reach.
+
+| Casts started | Arcane | Fire | Frost |
+| --- | --- | --- | --- |
+| On the way in (beyond 15) | 14.3% | 14.7% | 14.5% |
+| At the tower (within 15) | 24.6% | 20.5% | 21.9% |
+| Summons | 8.6% | 6.7% | 8.4% |
 
 ## Departures from the 1.x spells
 
+- **Arcane Explosion is in the kit**, every family's ring clear: in 1.x
+  every Mage learns it, at no talent. It deals 140% within 24 every 3
+  s, so that its rank-1 hit kills a wave-1 forager. At 85% (25 a hit)
+  the always-Skip floor (G4) held only from 1100 health, where the value
+  picker read 60.8%. It builds no Arcane Charge (1.x has none): with a
+  charge a third of its hits, the Arcane opener read 77.9% forced at 900
+  health, and 60.8% without.
 - **Arcane Missiles** is a cast and four later firings 1 s apart, each
-  choosing its own target, rather than a channel.
+  choosing its own target, rather than a channel. Each missile deals
+  50%: at 95% the Arcane opener read 73.3% forced at 1000 health, over
+  G7's 50%, and 41.7% at 50%.
+- **Frost Armor starts in the Armor slot**, the armor spell every 1.x
+  Mage keeps up, and gives no Armor: its chill on melee attackers is
+  its part, and the tower keeps cloth's Armor 20.
 - **Missile Barrage** only finishes Arcane Missiles' cooldown; Arcane
   Power does not speed the missiles up.
-- **Arcane Explosion** adds a charge on a third of its hits, by chance,
-  rather than one per three enemies hit.
 - **Clearcasting** (the Arcane Concentration talent) readies the spell
   again, since there is no mana to save.
 - **Wand Expertise** (the Wand Specialization talent) adds the cooldown
@@ -219,8 +344,9 @@ above:
   either: their shields are a share of the tower's health, and Mana
   Shield's burst stays flat so that a rank in the slot does not favour
   one of the three shields.
-- **Counterspell** counters the cast that ends first, as every interrupt
-  does.
+- **Counterspell** reaches 60, the 1.x spell 30 yards: the roster casts
+  from 50 and 58 on its way in. It counters the cast that ends first, as
+  every interrupt does.
 - **Polymorph** is not a card.
 
 ## Statuses on one enemy

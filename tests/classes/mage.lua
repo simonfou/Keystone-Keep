@@ -23,14 +23,20 @@ local CHARGES = 7501
 local K_RING, K_FLAMESTRIKE = 7802, 7809
 -- Pyroblast's tags.
 local PYRO_TAGS = D.TAG_SPELL + 262144 + 32768
--- Roster spec indices, in the shared roster's order.
-local SWARMER, BRUISER, CASTER, ELITE, BOSS = 1, 3, 5, 7, 10
+-- Roster enemies (Content/Roster.lua), by index: the forager, the
+-- skeleton (Armor 25), the Horror (Armor 60), the banshee (a bolt from
+-- 50), Rattlegore (an elite with no cast) and Aku'mai (the boss, a bolt
+-- from 58).
+local SWARMER, SKELETON, BRUISER, CASTER, ELITE, BOSS = 1, 6, 8, 9, 13, 17
 -- The control event's slow, stun and attack slow kinds.
 local CTL_SLOW, CTL_STUN, CTL_ATK = 1, 3, 4
 
 -- The Mage with a tower that does not fall, no crits, no point cap and
--- one far-off spawn: the board holds only the enemies a test parks.
-local function quiet(critBp)
+-- one far-off spawn: the board holds only the enemies a test parks. Its
+-- Armor slot starts empty, Frost Armor a draft card again, so that no
+-- chill answers the parked enemies' blows; armored keeps the slot's
+-- Frost Armor, as the class's own set starts.
+local function quiet(critBp, armored)
   local c = T.deepCopy(ns.Content.sets.MAGE)
   c.tower.hp = 2000000
   c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
@@ -38,16 +44,24 @@ local function quiet(critBp)
   mods[#mods + 1] = { stat = D.M_CRIT, value = -500 + (critBp or 0) }
   c.waves = { { at = 0, groups = { { enemy = T.ordinaryEnemy(c), count = 1, every = 1,
     delay = 100000 } } } }
+  if not armored then
+    c.tower.totems = nil
+    for _, k in ipairs(c.cards) do
+      if k.id == 168 then k.kit = nil end
+    end
+  end
   return c
 end
 ns.Content.sets.MAGE_QUIET = quiet()
 -- Every hit crits.
 ns.Content.sets.MAGE_CRIT = quiet(10000)
+-- The Armor slot as the class starts it.
+ns.Content.sets.MAGE_ARMORED = quiet(0, true)
 
--- The quiet Mage with an 800-health tower, for the shields.
+-- The quiet Mage with the class's own tower health, for the shields.
 local function cloth()
   local c = quiet()
-  c.tower.hp = 800
+  c.tower.hp = ns.Content.sets.MAGE.tower.hp
   return c
 end
 ns.Content.sets.MAGE_CLOTH = cloth()
@@ -56,14 +70,22 @@ local function run(nodes, ult, class)
   return Sim.newRun({ seed = 7, keystone = 1, class = class or "MAGE_QUIET", nodes = nodes, ult = ult })
 end
 
--- Spawns roster enemy e and parks it at (x, y) arena units, standing still,
--- with a million health.
+-- Spawns roster enemy e and parks it at (x, y) arena units, standing still
+-- and in contact (it attacks the tower), with a million health.
 local function park(w, e, x, y)
   local s = World.spawnEnemy(w, e, 0)
   local ent = w.ent
   ent.x[s], ent.y[s] = x * SUB, y * SUB
   ent.dist[s], ent.speed[s] = 0, 0
   ent.hp[s], ent.maxHp[s] = 1000000, 1000000
+  return s
+end
+
+-- Parks a Horror (Armor 60) at (x, y) that hits the tower for 10 every
+-- 30 ticks: blows enough to break a shield within a test.
+local function bruiser(w, x, y)
+  local s = park(w, BRUISER, x, y)
+  w.ent.damage[s], w.ent.cooldown[s] = 10, 30
   return s
 end
 
@@ -207,14 +229,36 @@ local function clearcasting()
 end
 ns.Content.sets.MAGE_CC = clearcasting()
 
+local BP = D.BP
+
+local function find(list, id)
+  for _, e in ipairs(list) do
+    if e.id == id then return e end
+  end
+  error("no entry " .. id)
+end
+
+local function n0(v) return ("%.0f"):format(math.floor(v)) end
+local function pct(bp) return n0(bp / 100) end
+local function sec(t) return t % 20 == 0 and n0(t / 20) or ("%.1f"):format(t / 20) end
+
+-- Whether the draft may offer card id now.
+local function valid(w, id)
+  local n = w.draft.n
+  if n == 0 then w.draft.n = 1 end
+  local ok = Draft.valid(w, w.spec.cardIndex[id], 0)
+  w.draft.n = n
+  return ok
+end
+
 local tests = {
   { "Arcane Missiles: the cast, then four more missiles a second apart; again every 5 s", function()
     local w = run()
     own(w, 5143)
     local s = park(w, SWARMER, 0, 40)
     eq(firings(w, 130, MISSILES), "0 20 40 60 80 100 120", "a cast and four later missiles")
-    -- 95% of 30 is 28.
-    eq(hitsBy(w, 200, s, MISSILES), "140:28 160:28 180:28", "28 each")
+    -- 50% of 30 is 15.
+    eq(hitsBy(w, 200, s, MISSILES), "140:15 160:15 180:15", "15 each")
   end },
 
   { "Arcane Charges: one per Arcane Blast hit up to 4, +15% Arcane each, gone 300 ticks after the first",
@@ -296,40 +340,41 @@ local tests = {
     check(n > 32 and n < 50, "about 20 resets over " .. m .. " Shoots: " .. n)
   end },
 
-  { "Mana Shield: a 120 shield; its break bursts within 24 for 250% plus what it absorbed", function()
+  { "Mana Shield: a shield of 15% of the tower's health; its break bursts within 24 for 250% plus what it absorbed",
+    function()
     local w = run(nil, nil, "MAGE_CLOTH")
     own(w, 1463)
     local s = park(w, SWARMER, 10, 0)
-    park(w, BRUISER, 0, 12)
+    bruiser(w, 0, 12)
     playTo(w, 1)
-    eq(w.buf.absorb[1] + w.buf.absorb[2], 120, "15% of 800")
-    eq(hitsBy(w, 600, s, MS_BURST, true), "195", "75 and the 120 it took")
+    eq(w.buf.absorb[1] + w.buf.absorb[2], 130, "15% of 870")
+    eq(hitsBy(w, 600, s, MS_BURST, true), "205", "75 and the 130 it took")
     check(not Buff.active(w, w.spec.buffIndex[MS_BUFF]), "broken")
     playTo(w, 601)
     check(Buff.active(w, w.spec.buffIndex[MS_BUFF]), "cast again after 30 s")
   end },
 
-  { "Fire Ward: a 120 shield; half of each melee hit on it burns the attacker", function()
+  { "Fire Ward: a shield of 15% of the tower's health; half of each melee hit on it burns the attacker", function()
     local w = run(nil, nil, "MAGE_CLOTH")
     own(w, 543)
-    local s = park(w, BRUISER, 0, 12)
+    local s = bruiser(w, 0, 12)
     local id = w.ent.id[s]
     local absorbed, reflected, last = 0, 0, nil
-    playTo(w, 500, function(kind, a, b, x, y, v)
+    playTo(w, 600, function(kind, a, b, x, y, v)
       if kind == "absorb" and a == id then absorbed = absorbed + v end
       if kind == "hit" and b == id and last == "absorb" then reflected = reflected + (v - v % 2) / 2 end
       last = kind
     end)
-    eq(absorbed, 120, "the shield took 120")
-    -- 60 back, less the bruiser's 60 Armor.
-    eq(reflected, 42, "half back")
+    eq(absorbed, 130, "the shield took 130")
+    -- 65 back, less the Horror's 60 Armor.
+    eq(reflected, 48, "half back")
     check(not Buff.active(w, w.spec.buffIndex[FW_BUFF]), "broken")
   end },
 
-  { "Ice Barrier: a 120 shield and +3% Frost while it holds; its break freezes within 30", function()
+  { "Ice Barrier: the same shield and +3% Frost while it holds; its break freezes within 30", function()
     local w = run(nil, nil, "MAGE_CLOTH")
     own(w, 11426)
-    local b = park(w, BRUISER, 0, 12)
+    local b = bruiser(w, 0, 12)
     local far = park(w, SWARMER, 0, -35)
     playTo(w, 1)
     eq(Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FROST), 300, "+3% Frost")
@@ -450,12 +495,12 @@ local tests = {
     eq(w.ent.slowBp[s], 4000, "chilled")
   end },
 
-  { "the Armor slot: Frost Armor adds 20 Armor and chills melee attackers; Mage Armor replaces it", function()
-    local w = run()
+  { "the Armor slot starts with Frost Armor, which chills melee attackers; Mage Armor replaces it", function()
+    local w = run(nil, nil, "MAGE_ARMORED")
     own(w, 5143)
-    own(w, 168)
-    eq(w.ent.armor[w.towerSlot], 40, "20 and 20")
-    local s = park(w, BRUISER, 0, 20)
+    eq(w.card.picks[card(w, 168)], 1, "Frost Armor holds the slot from the start")
+    eq(w.ent.armor[w.towerSlot], 20, "the cloth tower's 20: Frost Armor adds none")
+    local s = bruiser(w, 0, 20)
     local chills = 0
     playTo(w, 400, function(kind, a, b, x, y, v)
       if kind == "shot" and v == ARMOR_CHILL then chills = chills + 1 end
@@ -466,7 +511,6 @@ local tests = {
     eq(Mods.rate(w, D.TAG_SPELL, D.ARCANE), 10000, "no haste yet")
     own(w, 6117)
     eq(w.card.picks[card(w, 168)], 0, "Frost Armor is no longer owned")
-    eq(w.ent.armor[w.towerSlot], 20, "its Armor gone")
     w.draft.n = 1
     check(Draft.valid(w, card(w, 168), 0), "and the draft can offer it again")
     eq(Mods.rate(w, D.TAG_SPELL, D.ARCANE), 11111, "-10% Arcane spell cooldowns")
@@ -768,9 +812,9 @@ local tests = {
     end)
     local out = {}
     for _, t in ipairs(counters) do out[#out + 1] = t .. ":" .. tostring(stops[t]) end
-    -- Locked from the next phase for 200 ticks; the next cast comes
-    -- after the cooldown.
-    eq(table.concat(out, " "), "0:201 411:612 822:1023", "locked 200 ticks after each counter")
+    -- Locked from the next phase for 200 ticks; the banshee casts again
+    -- before the next Counterspell is ready, which counters it at once.
+    eq(table.concat(out, " "), "0:201 400:601 800:1001", "locked 200 ticks after each counter")
   end },
 
   { "Blast Wave: 290% within 24 and a 50% slow for 6 s, every 10 s", function()
@@ -859,21 +903,42 @@ local tests = {
     check(m - 1 > 9 and m - 1 < 32, "Missiles reset on 10-32% of them: " .. (m - 1))
   end },
 
-  { "Arcane Explosion: 85% within 24 every 3 s; a hit adds a charge about one time in three", function()
+  { "Arcane Explosion, the kit's ring clear: 140% within 24 every 3 s, building no charge", function()
     local w = run()
-    own(w, 1449)
-    local s = park(w, SWARMER, 0, 20)
-    -- 85% of 30 is 25.
+    check(T.ownedRow(w, EXPLOSION, w.towerSlot) > 0, "the tower's own, with no card drafted")
+    eq(w.card.picks[card(w, 1449)], 1, "its kit card owned, for its Rank cards")
+    own(w, 5143)
+    park(w, SWARMER, 0, 20)
     eq(firings(w, 121, EXPLOSION), "0 60 120", "every 60 ticks")
     local h = run()
-    own(h, 1449)
-    eq(hitsBy(h, 1, park(h, SWARMER, 0, 23), EXPLOSION), "0:25", "25 at 23")
+    own(h, 5143)
+    -- 140% of 30 is 42.
+    eq(hitsBy(h, 1, park(h, SWARMER, 0, 23), EXPLOSION), "0:42", "42 at 23")
+    eq(hitsBy(h, 1, park(h, SWARMER, 0, 25), EXPLOSION), "", "none at 25")
     local c = run(nil, nil, "MAGE_HOARD")
-    own(c, 1449)
+    own(c, 5143)
     park(c, SWARMER, 0, 20)
-    playTo(c, 12000)
-    local gains = c.ctr.value[c.spec.counterIndex[CHARGES]]
-    check(gains > 50 and gains < 84, "about 67 of 200 hits: " .. gains)
+    playTo(c, 1200)
+    eq(c.ctr.value[c.spec.counterIndex[CHARGES]], 0, "20 hits, no charge")
+  end },
+
+  { "Arcane Explosion's rank-1 hit kills a wave-1 forager and takes two to a skeleton", function()
+    local R = ns.Content.roster
+    local scale = R.waves[1].scale
+    local function waveHp(e) return math.floor(R.enemies[e].hp * scale / 10000) end
+    eq(waveHp(SWARMER), 32, "a wave-1 forager's health")
+    eq(waveHp(SKELETON), 38, "a wave-1 skeleton's health")
+    local w = run()
+    own(w, 5143)
+    local fh = hitsBy(w, 1, park(w, SWARMER, 0, 20), EXPLOSION, true)
+    w = run()
+    own(w, 5143)
+    local kh = hitsBy(w, 1, park(w, SKELETON, 0, 20), EXPLOSION, true)
+    eq(fh, "42", "42 on the forager: dead in one hit")
+    check(tonumber(fh) >= waveHp(SWARMER), "one hit kills a forager")
+    -- Armor 25 takes a fifth.
+    eq(kh, "33", "33 on the skeleton behind its Armor 25")
+    check(tonumber(kh) < waveHp(SKELETON) and 2 * tonumber(kh) >= waveHp(SKELETON), "two hits kill a skeleton")
   end },
 
   { "Cold Snap: every 30 s", function()
@@ -889,10 +954,9 @@ local tests = {
   end },
 
   { "Frost Armor's chill and attack slow last 5 s; Ice Barrier's nova freezes for 3 s", function()
-    local w = run()
+    local w = run(nil, nil, "MAGE_ARMORED")
     own(w, 5143)
-    own(w, 168)
-    local s = park(w, BRUISER, 0, 12)
+    local s = bruiser(w, 0, 12)
     local id = w.ent.id[s]
     local slows, atk = {}, {}
     playTo(w, 200, function(kind, a, b, x, y, v, t)
@@ -906,7 +970,7 @@ local tests = {
 
     local c = run(nil, nil, "MAGE_CLOTH")
     own(c, 11426)
-    local b = park(c, BRUISER, 0, 12)
+    local b = bruiser(c, 0, 12)
     local stuns = controls(c, 600, b, CTL_STUN)
     eq(table.concat(stuns, " "), "61", "one freeze of 60 ticks")
   end },
@@ -1018,6 +1082,336 @@ local tests = {
       eq(w.spec.cards[card(w, id)].maxRank, 1, id .. " stays at rank 1")
     end
   end },
+
+  { "the base attack of every family is Shoot, 100% Physical at the nearest within 60 every 0.5 s", function()
+    local c = ns.Content.sets.MAGE
+    eq(c.tower.abilities[1], SHOOT, "the base attack first")
+    local sh = find(c.abilities, SHOOT)
+    eq(sh.range .. " " .. sh.cd .. " " .. sh.power .. " " .. sh.school .. " " .. sh.tags .. " " .. sh.sel[1].score,
+      "60 10 10000 " .. D.PHYSICAL .. " " .. D.TAG_SWING .. " " .. D.S_NEAREST, "Shoot")
+    for _, a in ipairs(c.abilities) do eq(a.orElse, nil, a.id .. ": nothing fires in its place") end
+    for _, starter in ipairs({ 5143, 133, 116 }) do
+      local w = run()
+      own(w, starter)
+      eq(T.ownedRow(w, SHOOT, w.towerSlot) > 0, true, starter .. ": Shoot stays")
+      park(w, SWARMER, 0, 59)
+      local t = firings(w, 200, SHOOT)
+      eq(select(2, t:gsub("%d+", "")), 20, starter .. ": a Shoot every 0.5 s at 59")
+    end
+  end },
+
+  { "with nothing within 60 nothing fires: Shoot, the starters and the kit's spells wait", function()
+    for _, starter in ipairs({ 5143, 133, 116 }) do
+      local w = run()
+      own(w, starter)
+      park(w, SWARMER, 0, 61)
+      local fired = {}
+      playTo(w, 400, function(kind, a, b, x, y, v)
+        if kind == "shot" or kind == "interrupt" then fired[#fired + 1] = v end
+        if kind == "area" then fired[#fired + 1] = b end
+      end)
+      eq(table.concat(fired, " "), "", starter .. ": nothing at 61")
+    end
+  end },
+
+  { "Arcane Explosion comes with the kit: each family's run clears the ring in wave 1, before any pick past the starter",
+    function()
+    for _, starter in ipairs({ 5143, 133, 116 }) do
+      local w = Sim.newRun({ seed = 1000 + 7919, keystone = 1, class = "MAGE" })
+      eq(w.draft.open, 1, starter .. ": the starter draft")
+      local pick
+      for i = 1, w.draft.offerN do
+        if w.spec.cards[w.draft.card[i]].id == starter then pick = i end
+      end
+      Sim.queueInput(w, "pick", pick)
+      Sim.step(w)
+      eq(w.draft.open, 0, starter .. ": picked")
+      eq(T.ownedRow(w, EXPLOSION, w.towerSlot) > 0, true, starter .. ": Arcane Explosion owned")
+      local fired = 0
+      while w.draft.open == 0 and w.status == "running" and w.wave <= 1 do
+        Sim.step(w)
+        Sim.drainEvents(w, function(kind, a, b)
+          if kind == "area" and b == EXPLOSION then fired = fired + 1 end
+        end)
+      end
+      eq(w.wave, 1, starter .. ": wave 1, before its draft")
+      check(fired >= 5, starter .. ": Arcane Explosion at the ring in wave 1 (" .. fired .. ")")
+    end
+  end },
+
+  { "a card that needs another is offered only with it", function()
+    local c = ns.Content.sets.MAGE
+    local first = { [5143] = 133, [11366] = 133, [120] = 116 }
+    local n, needs = 0, {}
+    for _, k in ipairs(c.cards) do
+      if k.needsCard then
+        n = n + 1
+        needs[#needs + 1] = k.id .. ">" .. k.needsCard
+        local w = run()
+        own(w, first[k.needsCard])
+        check(not valid(w, k.id), k.id .. ": not offered without " .. k.needsCard)
+        own(w, k.needsCard)
+        check(valid(w, k.id), k.id .. ": offered with " .. k.needsCard)
+      end
+    end
+    eq(table.concat(needs, " "), "400588>5143 400624>11366 11180>120",
+      "Missile Barrage, Heating Up and Winter's Chill")
+    eq(n, 3, "the cards that need another")
+  end },
+
+  { "no Mage attack is MELEE: every family fights at range", function()
+    local n = 0
+    for _, a in ipairs(ns.Content.sets.MAGE.abilities) do
+      if (a.tags or 0) % (2 * D.TAG_MELEE) >= D.TAG_MELEE then n = n + 1 end
+    end
+    eq(n, 0, "no MELEE tag")
+  end },
+
+  { "every family's feel gate is the ranged one, with its own far-death limit", function()
+    local feel = T.classFile("MAGE").options.feel
+    local got = {}
+    for f = 1, 3 do
+      local keys = {}
+      for k in pairs(feel[f]) do keys[#keys + 1] = k end
+      table.sort(keys)
+      got[f] = feel[f].role .. " " .. feel[f].farDeaths .. " " .. table.concat(keys, ",")
+    end
+    eq(table.concat(got, " | "), "ranged 24 farDeaths,role | ranged 30 farDeaths,role | ranged 29 farDeaths,role",
+      "Arcane 24%, Fire 30%, Frost 29%")
+  end },
+
+  { "the starting Armor slot holds Frost Armor's kit card, which gives no Armor and has no Rank card", function()
+    local c = ns.Content.sets.MAGE
+    local W_FROST_ARMOR = 7602
+    local fa = find(c.cards, 168)
+    eq(c.tower.totems[1] .. " " .. fa.ward .. " " .. fa.kit .. " " .. fa.maxRank, W_FROST_ARMOR .. " " .. W_FROST_ARMOR
+      .. " 1 1", "the slot's card and its ward")
+    eq(fa.mods, nil, "the card changes no number")
+    eq(find(c.wards, W_FROST_ARMOR).mods, nil, "its ward gives no Armor")
+  end },
+
+  { "every card face and note reads its numbers from the data", function()
+    local c = ns.Content.sets.MAGE
+    local _, L = T.localeKeys()
+    local function ab(id) return find(c.abilities, id) end
+    local function cd(id) return find(c.cards, id) end
+    local function bf(id) return find(c.buffs, id) end
+    local function st(id) return find(c.statuses, id) end
+    local function ctr(id) return find(c.counters, id) end
+    local function ward(id) return find(c.wards, id) end
+    local function burn(s) return pct(s.power * s.duration / s.period) end
+    -- A dropped ground spell pulses from its delay to the ward's life.
+    local function pulses(a, wd) return sec(wd.life - a.delay - (wd.life - a.delay) % a.cd + a.cd) end
+    local sh, ms, blast, bar, ex = ab(SHOOT), ab(MISSILES), ab(ARCANE_BLAST), ab(ARCANE_BARRAGE), ab(EXPLOSION)
+    local fb, py, fbl, sc, fs, fsn = ab(FIREBALL), ab(PYROBLAST), ab(FIRE_BLAST), ab(SCORCH), ab(7047), ab(FS_BURN)
+    local bw, lb, lbb, ff = ab(BLAST_WAVE), ab(7050), ab(LB_BLAST), ab(FROSTFIRE)
+    local fr, fbs, il, nova, cone, bl, blp = ab(FROSTBOLT), ab(FROST_BLAST), ab(ICE_LANCE), ab(FROST_NOVA), ab(CONE),
+      ab(7070), ab(BLIZZ_PULSE)
+    local chill, orb, op = ab(ARMOR_CHILL), find(c.pets, 7701), ab(ORB_PULSE)
+    local mb = cd(400588).triggers
+    local haste = ward(7603).mods[1].value
+    eq(cd(15058).mods[2].value, cd(15058).mods[1].value, "Arcane Instability: crit as damage")
+    eq(chill.atkSlowTicks, chill.slowTicks, "Frost Armor: both slows as long")
+    eq(cone.splashBp, BP, "Cone of Cold: all in its splash at full")
+    eq(op.cd, 20, "the orb pulses each second")
+    eq(py.sel[1].filter, D.F_ELITE, "Pyroblast: elites first")
+    local faces = {
+      { "CARD_5019_FACE", pct(sh.power) .. "% wand shot every " .. sec(sh.cd) .. " s" },
+      { "CARD_5143_FACE", n0(1 + #cd(5143).triggers) .. " missiles of " .. pct(ms.power) .. "% Arcane every "
+        .. sec(ms.cd) .. " s" },
+      { "CARD_400574_FACE", pct(blast.power) .. "% Arcane, +" .. n0(cd(400574).triggers[1].b) .. " Charge, every "
+        .. sec(blast.cd) .. " s" },
+      { "CARD_400610_FACE", pct(bar.power) .. "% Arcane, +" .. n0(bar.jumps) .. " jump a Charge, " .. sec(bar.cd) .. " s" },
+      { "CARD_400610_NOTE", "On the nearest; jumps within " .. n0(bar.jumpRange) },
+      { "CARD_1449_FACE", pct(ex.power) .. "% Arcane within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s" },
+      { "CARD_400588_FACE", pct(mb[1].chance) .. "% Blasts, " .. pct(mb[2].chance) .. "% bolts: Missiles now" },
+      { "CARD_400588_NOTE", "Bolts: Fireball, Frostbolt and more" },
+      { "CARD_11213_FACE", pct(cd(11213).triggers[1].chance) .. "% of spells ready again at once" },
+      { "CARD_15058_FACE", "+" .. pct(cd(15058).mods[1].value) .. "% spell damage and crit chance" },
+      { "CARD_6057_FACE", "+" .. pct(cd(6057).mods[1].value) .. "% Shoot, " .. pct(cd(6057).triggers[1].chance)
+        .. "% Shoots ready a spell" },
+      { "CARD_6117_FACE", "-" .. n0(100 - 100 * BP / (BP + haste) + 0.5) .. "% Arcane spell cooldowns" },
+      { "CARD_1463_FACE", pct(bf(MS_BUFF).shieldBp) .. "% hp shield; burst " .. pct(ab(MS_BURST).power) .. "% + absorbed" },
+      { "CARD_1463_NOTE", "Every " .. sec(ab(7026).cd) .. " s; the burst within " .. n0(ab(MS_BURST).radius) },
+      { "CARD_1326079_FACE", pct(ab(WRATH).power) .. "% Arcane at the toughest, " .. sec(ab(WRATH).cd) .. " s" },
+      { "CARD_12043_FACE", sec(ab(7025).cd) .. " s: the longest cooldown ends" },
+      { "CARD_133_FACE", pct(fb.power) .. "% Fire, " .. burn(st(FIREBALL_DOT)) .. "% burn over "
+        .. sec(st(FIREBALL_DOT).duration) .. " s, " .. sec(fb.cd) .. " s" },
+      { "CARD_11366_FACE", pct(py.power) .. "% Fire + " .. burn(st(PYRO_DOT)) .. "% burn, " .. sec(py.cd) .. " s" },
+      { "CARD_11366_NOTE", "Elites first, then the toughest" },
+      { "CARD_2136_FACE", pct(fbl.power) .. "% Fire every " .. sec(fbl.cd) .. " s, range " .. n0(fbl.range) },
+      { "CARD_2948_FACE", pct(sc.power) .. "% Fire, +" .. pct(st(FIRE_VULN).takenBp) .. "% Fire taken, " .. sec(sc.cd)
+        .. " s" },
+      { "CARD_2948_NOTE", "Up to " .. n0(st(FIRE_VULN).stackCap) .. " stacks, for " .. sec(st(FIRE_VULN).duration) .. " s" },
+      { "CARD_2120_FACE", pct(ab(FS_BURST).power) .. "% Fire on a pack, then " .. pct(fsn.power) .. "%/s "
+        .. pulses(fsn, ward(7607)) .. " s" },
+      { "CARD_11113_FACE", pct(bw.power) .. "% Fire within " .. n0(bw.radius) .. ", " .. pct(bw.slowBp) .. "% slow, "
+        .. sec(bw.cd) .. " s" },
+      { "CARD_400624_FACE", "-" .. sec(cd(400624).triggers[1].b) .. " s Pyro a crit or Fire Blast" },
+      { "CARD_400624_NOTE", "At most " .. n0(ctr(7502).cap) .. " between two Pyroblasts" },
+      { "CARD_11119_FACE", pct(cd(11119).triggers[1].b) .. "% of Fire crits burn again, " .. sec(st(IGNITE).duration)
+        .. " s" },
+      { "CARD_11115_FACE", "+" .. pct(cd(11115).mods[1].value) .. "% Fire crit chance" },
+      { "CARD_11124_FACE", "+" .. pct(cd(11124).mods[1].value) .. "% Fire damage a burn on target" },
+      { "CARD_11103_FACE", pct(cd(11103).triggers[1].chance) .. "% of Fire spell hits stun for "
+        .. sec(ab(IMPACT_STUN).stunTicks) .. " s" },
+      { "CARD_543_FACE", pct(bf(FW_BUFF).shieldBp) .. "% hp shield; melee on it takes " .. pct(cd(543).triggers[1].b)
+        .. "%" },
+      { "CARD_543_NOTE", "Every " .. sec(ab(7052).cd) .. " s" },
+      { "CARD_400613_FACE", sec(st(LB_DOT).duration) .. " s burn, then " .. pct(lbb.power) .. "% Fire in "
+        .. n0(lbb.radius) .. ", " .. sec(lb.cd) .. " s" },
+      { "CARD_401502_FACE", pct(ff.power) .. "% Fire and " .. pct(ff.slowBp) .. "% chill every " .. sec(ff.cd) .. " s" },
+      { "CARD_116_FACE", pct(fr.power) .. "% Frost and " .. pct(fr.slowBp) .. "% chill every " .. sec(fr.cd) .. " s" },
+      { "CARD_1326053_FACE", pct(fbs.power) .. "% Frost and " .. pct(fbs.slowBp) .. "% chill every " .. sec(fbs.cd)
+        .. " s" },
+      { "CARD_1312002_FACE", pct(il.power) .. "% Frost, x" .. n0((BP + il.vsBp) / BP) .. " if frozen, every "
+        .. sec(il.cd) .. " s" },
+      { "CARD_120_FACE", pct(cone.power) .. "% Frost + all in " .. n0(cone.splash) .. ", slow, " .. sec(cone.cd) .. " s" },
+      { "CARD_120_NOTE", "A " .. pct(cone.slowBp) .. "% slow for " .. sec(cone.slowTicks) .. " s" },
+      { "CARD_10_FACE", pct(blp.power) .. "% Frost + chill on a pack, " .. pulses(blp, ward(7608)) .. " s" },
+      { "CARD_10_NOTE", "Every " .. sec(bl.cd) .. " s, the thickest pack" },
+      { "CARD_122_FACE", sec(nova.stunTicks) .. " s freeze within " .. n0(nova.radius) .. ", every " .. sec(nova.cd)
+        .. " s" },
+      { "CARD_11071_FACE", pct(cd(11071).triggers[1].chance) .. "% of chills freeze for " .. sec(ab(FROSTBITE).stunTicks)
+        .. " s" },
+      { "CARD_11170_FACE", "+" .. pct(cd(11170).mods[1].value) .. "% crit chance on frozen enemies" },
+      { "CARD_400647_FACE", pct(cd(400647).triggers[1].chance) .. "% chills: " .. n0(bf(FOF_BUFF).charges)
+        .. " Lances as if frozen" },
+      { "CARD_11180_FACE", "+" .. pct(cd(11180).mods[1].value) .. "% Cone of Cold per stack, up to "
+        .. n0(cd(11180).mods[1].each) },
+      { "CARD_168_FACE", pct(chill.slowBp) .. "%/" .. pct(chill.atkSlowBp) .. "% slower melee attackers, "
+        .. sec(chill.slowTicks) .. " s" },
+      { "CARD_168_NOTE", "In the Armor slot from the start" },
+      { "CARD_11426_FACE", pct(bf(IB_BUFF).shieldBp) .. "% hp shield, +" .. pct(bf(IB_BUFF).mods[1].value) .. "% Frost" },
+      { "CARD_11426_NOTE", "Every " .. sec(ab(7072).cd) .. " s; its break freezes in " .. n0(ab(IB_NOVA).radius) },
+      { "CARD_440802_FACE", sec(orb.life) .. " s orb: " .. pct(op.power) .. "% Frost + chill a second" },
+      { "CARD_12472_FACE", sec(ab(COLD_SNAP).cd) .. " s: all Frost spells ready again" },
+    }
+    local held = {}
+    for _, f in ipairs(faces) do
+      eq(L[f[1]], f[2], f[1])
+      held[f[1]] = true
+    end
+    -- Every face and note of the Mage's cards is in the list.
+    local keys = T.localeKeys()
+    local missing = {}
+    for key, v in pairs(keys) do
+      if v.file == "Locales/enUS_Mage.lua" and (key:match("^CARD_%d+_FACE$") or key:match("^CARD_%d+_NOTE$"))
+        and not held[key] then missing[#missing + 1] = key end
+    end
+    table.sort(missing)
+    eq(table.concat(missing, " "), "", "faces not read from the data")
+  end },
+
+  -- A node's face is the tree tooltip's text, which wraps; every other
+  -- string here shows on one line.
+  { "every card string holds 36 characters at most, the draft's one-line limit at the default window", function()
+    local MAX = 36
+    local keys, L = T.localeKeys()
+    local spec = Sim.compile(ns.Content.sets.MAGE)
+    local mine, long, checked = {}, {}, 0
+    local function fits(key, text)
+      checked = checked + 1
+      if #text > MAX then long[#long + 1] = ("%s (%d) %q"):format(key, #text, text) end
+    end
+    for key, v in pairs(keys) do
+      if v.file == "Locales/enUS_Mage.lua" then
+        local id = tonumber(key:match("^CARD_(%d+)") or "")
+        if id then mine[id] = true end
+        if id or key:match("^NODE_MAGE_%d+$") or key:match("^ABILITY_MAGE_") or key:match("^BRANCH_MAGE_")
+          or key == "PLACE_MAGE" or key == "CLASS_MAGE" then
+          fits(key, v.text)
+        end
+      end
+    end
+    local ROMAN = { "I", "II", "III", "IV" }
+    for k = 1, spec.cardN do
+      local cd = spec.cards[k]
+      if mine[cd.id] and cd.hidden == 0 and cd.kind == D.CARD_SPELL and cd.maxRank > 1 then
+        local name = L["CARD_" .. cd.id]
+        fits("Rank " .. cd.id, name .. " " .. ROMAN[cd.maxRank])
+        fits("Rank face " .. cd.id, L.RANK_FACE_FMT:format(name, ROMAN[cd.maxRank]))
+      end
+    end
+    table.sort(long)
+    check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
+    check(checked >= 100, "strings checked: " .. checked)
+  end },
+
+  { "docs/classes/mage.md states the numbers the card strings leave out as the data has them", function()
+    local c = ns.Content.sets.MAGE
+    local function ab(id) return find(c.abilities, id) end
+    local page = T.readFile(T.root .. "/docs/classes/mage.md"):gsub("%s+", " ")
+    local feel = T.classFile("MAGE").options.feel
+    local sh, ex, cs, ring, rp = ab(SHOOT), ab(EXPLOSION), ab(COUNTERSPELL), ab(7003), ab(RING_PULSE)
+    local ms, chill = ab(MISSILES), ab(ARMOR_CHILL)
+    local shield = find(c.buffs, MS_BUFF).shieldBp
+    local charges = find(c.counters, CHARGES)
+    local R = ns.Content.roster
+    local scale = R.waves[1].scale
+    local function waveHp(e) return math.floor(R.enemies[e].hp * scale / 10000) end
+    local exHit = math.floor(c.unit * ex.power / BP)
+    -- Where the roster's bolts and heals start.
+    local from, to = 1000, 0
+    for _, e in ipairs(c.enemies) do
+      if e.castKind == D.CAST_BOLT or e.castKind == D.CAST_HEAL then
+        from, to = math.min(from, e.castFrom), math.max(to, e.castFrom)
+      end
+    end
+    local root
+    for _, n in ipairs(c.tree) do if n.placeable == 1 then root = n.id end end
+    local phrases = {
+      "Unit " .. n0(c.unit) .. ": one rank-1 Shoot. Four spell slots.",
+      "Tower " .. n0(c.tower.hp) .. " health, Armor " .. n0(c.tower.armor) .. ": cloth",
+      "the kit card 5019: " .. pct(sh.power) .. "% Physical at the nearest enemy within " .. n0(sh.range) .. " every "
+        .. sec(sh.cd) .. " s",
+      "With no enemy within " .. n0(sh.range) .. ", nothing fires",
+      "Arcane Explosion for one within " .. n0(ex.radius),
+      "the kit card 1449, owned from the start: " .. pct(ex.power) .. "% Arcane to every enemy within " .. n0(ex.radius)
+        .. " of the tower every " .. sec(ex.cd) .. " s",
+      "kills a wave-1 forager (" .. n0(waveHp(SWARMER)) .. " health) at once: " .. n0(exHit) .. ".",
+      "A wave-1 skeleton (" .. n0(waveHp(SKELETON)) .. " health, Armor " .. n0(R.enemies[SKELETON].armor) .. ") takes 33",
+      "**Counterspell** is the interrupt: every " .. sec(cs.cd) .. " s, range " .. n0(cs.range) .. ", a "
+        .. sec(cs.lockTicks) .. " s lockout and no damage",
+      "(from " .. n0(from) .. " to " .. n0(to) .. " out) are in reach",
+      "opened by the root node " .. n0(root) .. ": a ring of radius " .. n0(rp.radius) .. " at a clicked point within "
+        .. n0(ring.range) .. ", for " .. sec(find(c.wards, 7601).life) .. " s, every " .. sec(ring.cd) .. " s",
+      "a counter of 0 to " .. n0(charges.cap) .. ": +" .. pct(c.tower.mods[1].value) .. "% Arcane damage each",
+      "They empty " .. sec(charges.decay) .. " s after the gain",
+      "melee hits on the tower chill the attacker by " .. pct(chill.slowBp) .. "% and slow its attacks by "
+        .. pct(chill.atkSlowBp) .. "%, for " .. sec(chill.slowTicks) .. " s",
+      "a shield of " .. pct(shield) .. "% of the tower's health (" .. n0(c.tower.hp * shield / BP) .. " at "
+        .. n0(c.tower.hp) .. ") every " .. sec(ab(7026).cd) .. " s",
+      "four more missiles 1 s apart, each of " .. pct(ms.power) .. "% on its own nearest target, every " .. sec(ms.cd)
+        .. " s",
+      "Arcane " .. n0(feel[1].farDeaths) .. "%, Fire " .. n0(feel[2].farDeaths) .. "%, Frost " .. n0(feel[3].farDeaths)
+        .. "%",
+      "the random picker wins 2 of the first 60, at most " .. n0(T.randomGate(T.classFile("MAGE").options))
+        .. " (`randomGate`)",
+      "the tower's " .. n0(c.tower.hp) .. " health against the end boss's damage",
+      "It deals " .. pct(ex.power) .. "% within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s",
+      "Each missile deals " .. pct(ms.power) .. "%",
+      "Counterspell** reaches " .. n0(cs.range),
+    }
+    for _, p in ipairs(phrases) do check(page:find(p, 1, true), "mage.md says: " .. p) end
+    -- The Mage's row of docs/classes.md: its tower and its unit.
+    local row = ("| Mage | cloth | %s / %s | Arcane, Fire, Frost | %s (one rank-1 Shoot) |"):format(n0(c.tower.hp),
+      n0(c.tower.armor), n0(c.unit))
+    check(T.readFile(T.root .. "/docs/classes.md"):find(row, 1, true), "docs/classes.md says: " .. row)
+    -- A number the page states twice is held at each place.
+    local function every(pattern, want, what)
+      local n = 0
+      for got in page:gmatch(pattern) do
+        n = n + 1
+        eq(got, want, what .. ", mention " .. n)
+      end
+      check(n >= 1, what .. ": not on the page")
+    end
+    every("Tower (%d+) health", n0(c.tower.hp), "the tower's health")
+    every("tower's (%d+) health", n0(c.tower.hp), "the tower's health")
+    every("(%d+)%% within 24 every 3 s", pct(ex.power), "Arcane Explosion's power")
+    every("of (%d+)%% on its own nearest target", pct(ms.power), "a missile's power")
+  end },
 }
 
 return {
@@ -1049,8 +1443,19 @@ return {
     inputs = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", 0, 0 } },
     -- Frost Armor answers hits on the tower: retaliation. The Ward slot's
     -- shields defend.
-    support = { 168, 1463, 543, 11426 },
+    support = { 1463, 543, 11426 },
     families = { "arcane", "fire", "frost" },
+    -- Every family is ranged: Shoot reaches 60 and kills on the approach,
+    -- but on the roster every enemy walks to the tower and Arcane
+    -- Explosion, the kit's ring clear, kills at the ring, so most bodies
+    -- die within 28. Each family's far-death limit sits 10 points under
+    -- its share on 20 seeds (i = 1-20): Arcane 34.5%, Fire 40.6%, Frost
+    -- 39.2%.
+    feel = {
+      [1] = { role = "ranged", farDeaths = 24 },
+      [2] = { role = "ranged", farDeaths = 30 },
+      [3] = { role = "ranged", farDeaths = 29 },
+    },
   },
   tests = tests,
 }
