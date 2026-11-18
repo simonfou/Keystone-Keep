@@ -127,7 +127,7 @@ Content.hunter = {
     -- enemy brings to the wall, where every body costs at least 1 health
     -- a hit and a Skip heals nothing. The health is set by the balance
     -- gate (docs/classes.md).
-    hp = 2900, armor = 40,
+    hp = 2700, armor = 40,
     -- The base attack first; Multi-Shot clears the wall for every family.
     abilities = { AUTO_SHOT, SCATTER, MULTI },
     -- The placeable and the ultimates come from the tree.
@@ -205,8 +205,8 @@ Content.hunter = {
     -- on the nearest, then fights the enemy nearest to it.
     { id = SUMMON_HAWK, act = D.ACT_SUMMON, cd = 120, school = D.NATURE, pet = P_HAWK, count = 1, petCap = 1 },
     { id = HAWK_DIVE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 70, school = D.PHYSICAL, tags = PET,
-      power = 13500, rankOf = SUMMON_HAWK, sel = { MARKED, NEAREST } },
-    { id = HAWK_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET, power = 3500,
+      power = 18900, rankOf = SUMMON_HAWK, sel = { MARKED, NEAREST } },
+    { id = HAWK_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET, power = 4900,
       rankOf = SUMMON_HAWK, sel = { NEAREST } },
     { id = KILL_COMMAND, act = D.ACT_BUFF, cd = 120, school = D.PHYSICAL, buff = KC_BUFF },
     -- Intimidation: the pet's sure crit that stuns a caster within 40 of

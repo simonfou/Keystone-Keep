@@ -587,7 +587,7 @@ local tests = {
     eq(row("abilities", HAWK_DIVE).sel[1], row("abilities", AIMED).sel[1], "the dive takes the mark first")
     eq(#row("abilities", HAWK_DIVE).sel, 2, "the dive: the mark, then the nearest")
     eq(row("abilities", HAWK_DIVE).sel[2].score, D.S_NEAREST, "then the nearest")
-    eq(row("abilities", HAWK_TALON).power, 3500, "talons 35%")
+    eq(row("abilities", HAWK_TALON).power, 4900, "talons 49%")
     eq(row("cards", 1293241).triggers[1].b, 1, "each summon dives once")
     eq(row("abilities", HAWK_TALON).cd, 15, "every 15 ticks")
   end },
@@ -1469,7 +1469,7 @@ local tests = {
       "while the separate " .. sec(multi.cd) .. " s one clears it",
       "It keeps the 1.x spell's " .. multi.cap .. " targets",
       -- The feel limits and the suite's random gate.
-      ("far-death limit 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
+      ("far-death limit at least 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
         .. "for Survival"):format(feel[1].farDeaths, feel[2].farDeaths, feel[3].farDeaths),
       "at most " .. T.randomGate(T.classFile("HUNTER").options) .. " (`randomGate`)",
     }
@@ -1604,6 +1604,13 @@ local tests = {
     local phrases = {
       -- Survival.
       "where the nearest walking enemy will be in " .. sec(expl.lead) .. " s.",
+      -- The burst's period at the wall is the trap's cooldown, cut by
+      -- Trap Discipline; the runs measure the same.
+      "the Explosive burst comes every " .. expl.cd .. " ticks (its " .. sec(expl.cd) .. " s cooldown) at the median and "
+        .. "the 90th percentile, and every " .. math.floor(expl.cd * BP / (BP + mod(C_DISCIPLINE)) + 0.5) .. " ("
+        .. sec(math.floor(expl.cd * BP / (BP + mod(C_DISCIPLINE)) + 0.5)) .. " s) once Trap Discipline is owned",
+      "second ring clear, every " .. expl.cd .. " ticks from wave 3 on (" .. math.floor(expl.cd * BP / (BP
+        + mod(C_DISCIPLINE)) + 0.5) .. " with Trap Discipline",
       "A trap waits " .. sec(tward.life) .. " s for an enemy within " .. tward.trip .. ", then goes off",
       "**Explosive Trap** (starter): every " .. sec(expl.cd) .. " s; " .. pct(burst.power) .. "% Fire within "
         .. burst.radius .. ", and a burn of " .. math.floor(burn.duration / burn.period) .. " ticks of "
