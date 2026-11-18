@@ -331,15 +331,12 @@ tune:
 ## Departures from the 1.x spells
 
 - **Multi-Shot** is a kit spell for every family, the ring clear, every
-  6 s on a cooldown of its own. The 1.x spell comes every 10 s, and the
-  Forever client's Aimed Shot shares its cooldown with Multi-Shot: a
-  shared or 10 s cooldown would leave the wall standing longer than the
-  3-9 s a ring clear allows once Aimed Shot is owned, while the separate
-  6 s one clears it every 120 ticks at the median from wave 3 on, in
-  every family (Runs, above). It keeps the 1.x spell's 3 targets: at 6
-  or 10 targets (a probe at 3000 health, the family pickers, 20 seeds) the board's alive mean stays near 22 while the family
-  scripts win 5-10% and 10-35% instead of none: a stronger kit lifts the
-  runs that draft nothing.
+  6 s on a cooldown of its own. The 1.x spell comes every 10 s, longer
+  than the 3-9 s a ring clear allows, and the Forever client's Aimed
+  Shot shares its cooldown with Multi-Shot. Here Aimed Shot is a card
+  with a cooldown of its own, so owning it never delays the ring clear:
+  Multi-Shot comes every 120 ticks at the median from wave 3 on, in
+  every family (Runs, above). It keeps the 1.x spell's 3 targets.
 - **Explosive Trap** is thrown under the nearest enemy that stands, the
   wall once the swarm reaches it: the 1.x trap lies at the Hunter's
   feet. A tower cannot walk to the enemy, so its traps are thrown. Its

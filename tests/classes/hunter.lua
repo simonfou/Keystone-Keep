@@ -1465,8 +1465,8 @@ local tests = {
       "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s rather than every 30 s",
       "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
       "**Multi-Shot** is a kit spell for every family, the ring clear, every " .. sec(multi.cd) .. " s on a cooldown "
-        .. "of its own. The 1.x spell comes every 10 s, and the Forever client's Aimed Shot shares its cooldown",
-      "while the separate " .. sec(multi.cd) .. " s one clears it",
+        .. "of its own. The 1.x spell comes every 10 s, longer",
+      "Multi-Shot comes every " .. multi.cd .. " ticks at the median",
       "It keeps the 1.x spell's " .. multi.cap .. " targets",
       -- The feel limits and the suite's random gate.
       ("far-death limit at least 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
