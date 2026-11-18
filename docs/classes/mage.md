@@ -222,9 +222,9 @@ scripts on its first 120), the value picker's table learned from 1920
 random runs on i = 37001-38920, the spread table from 1920 on
 i = 39001-40920. The tower's health, Arcane Explosion's power and Arcane
 Missiles' were tuned on i = 23001-23240, with tables from
-i = 21001-22920 and 30001-31920; i = 36001-36240 was read once before
-the Missiles' last cut, when the Arcane opener read 53.8% there. Wins of
-240:
+i = 21001-22920 and 30001-31920; i = 36001-36240 also served one tuning
+read: with Arcane Missiles at 50%, the Arcane opener read 53.8% there.
+Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |

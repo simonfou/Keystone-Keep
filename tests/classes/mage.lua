@@ -557,6 +557,21 @@ local tests = {
     check(Sim.Int.hasBit(w.ent.ctlBits[s], D.CTL_FROZEN), "frozen")
   end },
 
+  { "Frost Nova waits for an enemy its freeze can take: no firing at a boss alone or at an enemy already held", function()
+    local w = run()
+    own(w, 122)
+    park(w, BOSS, 0, 20)
+    eq(firings(w, 200, FROST_NOVA), "", "a boss alone within 24: no Nova")
+    park(w, SWARMER, 0, 22)
+    eq(firings(w, 201, FROST_NOVA), "200", "it fires once a plain enemy stands within 24")
+    w = run()
+    own(w, 122)
+    local held = park(w, SWARMER, 0, 10)
+    Sim.Effect.applyControl(w, held, 0, 0, 0, 150, 0)
+    eq(firings(w, 150, FROST_NOVA), "", "an enemy already held: no Nova")
+    eq(firings(w, 400, FROST_NOVA), tostring(150 + D.CC_IMMUNE_TICKS - 1), "one Nova, once the enemy can be held again")
+  end },
+
   { "Fingers of Frost: about 15% of chills grant two Ice Lances as if the target were frozen", function()
     local w = run()
     own(w, 1312002)
