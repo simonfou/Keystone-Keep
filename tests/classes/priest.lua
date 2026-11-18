@@ -263,6 +263,17 @@ end
 
 local STARTERS = { C_PENANCE, C_HOLY_FIRE, C_MIND_FLAY }
 local SHADOW_HIT, MARKS = 2097152, 4194304
+local FAMILY = { "Discipline", "Holy", "Shadow" }
+
+-- The page's word for a selector stage's score, and its words for an
+-- ability whose first stage keeps elites.
+local SCORE = { [D.S_NEAREST] = "nearest", [D.S_FARTHEST] = "farthest", [D.S_HPMAX] = "healthiest" }
+local function scoreOf(stage)
+  return SCORE[stage.score] or error("no page word for score " .. tostring(stage.score))
+end
+local function eliteFirst(a)
+  return a.sel[1].filter == D.F_ELITE and ", an elite or boss first" or ""
+end
 
 -- The ids the page phrases read, in one table.
 local ID = {
@@ -346,14 +357,16 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
   return {
     "3 Holy bolts of " .. pct(pen.power) .. "% every " .. pen.cd .. " ticks, at 0, " .. trig(ID.C_PENANCE, 1).b
       .. " and " .. trig(ID.C_PENANCE, 2).b .. " ticks",
-    pct(sPain.power) .. "% Shadow every " .. sPain.period .. " ticks for " .. sPain.duration
-      .. ", on one new target per cast (cooldown " .. pain.cd .. ")",
+    "a " .. FAMILY[card(589).family] .. " and " .. FAMILY[card(589).family2] .. " card. " .. pct(sPain.power)
+      .. "% Shadow every " .. sPain.period .. " ticks for " .. sPain.duration .. ", cooldown " .. pain.cd .. ", on the "
+      .. scoreOf(pain.sel[1]) .. " enemy within " .. n0(pain.range) .. " without it",
     "+" .. pct(mod(ID.C_POWER_IN_LIGHT).value) .. "% per pick to Smite, Penance and Ultimate Penitence's volleys on a "
       .. "target of the pain mark. " .. WORD[card(ID.C_POWER_IN_LIGHT).maxPicks] .. " picks at most.",
     "+" .. pct(mod(1225132).value) .. "% spell damage per pick",
     n0(sStar.duration / sStar.period * sStar.power / 100) .. "% Arcane over " .. sStar.duration .. " ticks ("
       .. n0(sStar.duration / sStar.period) .. " ticks of " .. ("%.2f"):format(sStar.power / 100) .. "%)",
-    "farthest enemy within " .. n0(ab(ID.STARSHARDS).range) .. ", every " .. ab(ID.STARSHARDS).cd .. " ticks",
+    scoreOf(ab(ID.STARSHARDS).sel[1]) .. " enemy within " .. n0(ab(ID.STARSHARDS).range) .. ", every "
+      .. ab(ID.STARSHARDS).cd .. " ticks",
     "all it absorbed (" .. n0(shield.shieldPower * c.unit / BP) .. " at most) bursts on every enemy within "
       .. n0(ab(ID.AEGIS_BURST).radius) .. " of the tower",
     "Weakened Soul lasts " .. n0(soul.duration * (BP + mod(ID.C_WARDING).value) / BP) .. " ticks instead of "
@@ -373,7 +386,9 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
       .. ") the enemies within " .. n0(grip.radius),
     ("%.1f"):format(ward.hpBp / 100) .. "% of the tower's health (" .. n0(tower.hp * ward.hpBp / BP) .. ")",
     pct(fireA.power) .. "% Holy and a burn of " .. n0(sFire.duration / sFire.period) .. " ticks of "
-      .. pct(sFire.power) .. "%, every " .. fireA.cd .. " ticks, within " .. n0(fireA.range),
+      .. pct(sFire.power) .. "%, every " .. fireA.cd .. " ticks, within " .. n0(fireA.range) .. eliteFirst(fireA)
+      .. ", else the " .. scoreOf(fireA.sel[2]) .. " enemy without the burn.",
+    "Halo's burn puts it on too, for " .. sFire.duration .. " ticks after the run's Halo",
     pct(trig(ID.C_SEARING).chance) .. "% per pick to cast a free Holy Nova",
     pct(chas.power) .. "% Holy and a " .. chas.stunTicks .. "-tick stun at the enemy with the most health within "
       .. n0(chas.range) .. ", every " .. chas.cd .. " ticks",
@@ -396,11 +411,12 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
       .. " with a " .. pct(flay.slowBp) .. "% slow for " .. flay.slowTicks .. " ticks",
     "+" .. pct(mod(ID.C_IMP_FLAY).value) .. "% Mind Flay damage per pick",
     n0(sPlague.duration / sPlague.period) .. " ticks of " .. ("%.1f"):format(sPlague.power / 100)
-      .. "% Shadow over " .. sPlague.duration .. " ticks, every " .. ab(ID.PLAGUE).cd,
+      .. "% Shadow over " .. sPlague.duration .. " ticks, every " .. ab(ID.PLAGUE).cd .. ", on the "
+      .. scoreOf(ab(ID.PLAGUE).sel[1]) .. " enemy within " .. n0(ab(ID.PLAGUE).range) .. " without it.",
     "to the " .. trig(ID.C_CONTAGION).b .. " nearest enemies within " .. trig(ID.C_CONTAGION).c .. " that lack it",
     "a stack of +" .. pct(stat(ID.ST_WEAVE).takenBp) .. "% Shadow damage taken for " .. stat(ID.ST_WEAVE).duration
       .. " ticks, " .. stat(ID.ST_WEAVE).stackCap .. " stacks at most",
-    pct(blast.power) .. "% Shadow every " .. blast.cd .. " ticks, an elite or boss first",
+    pct(blast.power) .. "% Shadow every " .. blast.cd .. " ticks" .. eliteFirst(blast) .. ".",
     pct(death.power) .. "% Shadow every " .. death.cd .. " ticks at the enemy with the least health among those at or "
       .. "under " .. pct(c.rules.lowHpBp) .. "%. A target that lives costs the tower " .. pct(death.hpCostBp)
       .. "% of its health; the cast waits while paying would leave the tower under " .. pct(death.hpFloorBp) .. "%.",
@@ -408,7 +424,8 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
     "+" .. pct(shadowReach) .. "% range for Shadow spells (Mind Flay " .. widen(flay.range, shadowReach, 1)
       .. ", Silence " .. widen(si.range, shadowReach, 1) .. ")",
     pct(trig(ID.C_BLACKOUT).chance) .. "% per pick to stun its target for " .. ab(ID.BLACKOUT_STUN).stunTicks
-      .. " ticks",
+      .. " ticks. It is offered once the run owns " .. (card(ID.C_BLACKOUT).needsCard == ID.C_MIND_FLAY
+      and "Mind Flay" or "?") .. ",",
     pct(mod(ID.C_EMBRACE).value) .. "% of the Shadow damage dealt heals the tower",
     "+" .. pct(mod(ID.C_SHADOWFORM).value) .. "% Shadow damage and Shadow crits at x"
       .. n0((15000 + mod(ID.C_SHADOWFORM, 2).value) / BP),
@@ -861,12 +878,77 @@ return {
       local a, b = park(w, K.SWARMER, 20, 0), park(w, K.SWARMER, 10, 12)
       local c, far = park(w, K.SWARMER, 10, -15), park(w, K.SWARMER, 60, 0)
       local _, first = fire(w, PLAGUE)
-      eq(first, host, "the Plague on the nearest")
+      eq(first, host, "the Plague on the host: equal health, the lowest id")
       w.ent.hp[host] = 1
       fire(w, SMITE)
       check(not w.ent.alive[host], "the host died")
       eq(statusOf(w, a, ST_PLAGUE) + statusOf(w, b, ST_PLAGUE), 2, "the two nearest carry it")
       eq(statusOf(w, c, ST_PLAGUE) + statusOf(w, far, ST_PLAGUE), 0, "no one else")
+    end },
+
+    -- The ring's bodies die before a dot's first tick: the dots go on the
+    -- healthiest enemy in reach, an elite or a boss when one is there.
+    { "Shadow Word: Pain and Devouring Plague go on the healthiest enemy in reach without them", function()
+      local R = ns.Content.roster
+      local enemies = ns.Content.sets.PRIEST.enemies
+      local elite
+      for i, e in ipairs(enemies) do
+        if e.kind == R.kinds.MURKDEEP then elite = i end
+      end
+      local scale = R.waves[1].scale
+      local w = rosterRun({ C_PENANCE, C_PAIN, C_PLAGUE })
+      local forager = rpark(w, R_FORAGER, 15, 0, nil, scale)
+      local hunter = rpark(w, R_HUNTER, 30, 40, nil, scale)
+      local skeleton = rpark(w, R_SKELETON, 50, 80, nil, scale)
+      check(w.ent.hp[hunter] > w.ent.hp[skeleton] and w.ent.hp[skeleton] > w.ent.hp[forager], "the bodies' health")
+      local _, first = fire(w, PAIN)
+      eq(first, hunter, "Pain on the healthiest, neither the nearest nor the farthest")
+      _, first = fire(w, PAIN)
+      eq(first, skeleton, "the next Pain on the healthiest without it")
+      _, first = fire(w, PLAGUE)
+      eq(first, hunter, "the Plague on the healthiest")
+      local boss = rpark(w, elite, 10, 120, nil, scale)
+      _, first = fire(w, PAIN)
+      eq(first, boss, "an elite in reach takes it")
+      rpark(w, elite, 65, 160, nil, scale)
+      _, first = fire(w, PLAGUE)
+      eq(first, boss, "never one out of reach")
+    end },
+
+    -- Ticks per cast in real runs on the roster: a dot on a ring body dies
+    -- with it before its first tick, so the healthiest enemy in reach
+    -- takes more of them.
+    { "on the roster a Shadow Word: Pain cast lands 0.7 ticks or more in real runs", function()
+      local casts, ticks = 0, 0
+      local emit, push = Sim.Trigger.emit, World.pushEvent
+      local tracked
+      Sim.Trigger.emit = function(world, on, row, p, tgt, amount)
+        if world == tracked and on == D.ON_DOT and p > 0 and world.spec.statuses[p].id == ST_PAIN then
+          ticks = ticks + 1
+        end
+        return emit(world, on, row, p, tgt, amount)
+      end
+      World.pushEvent = function(world, kind, a, b, x, y, v)
+        if world == tracked and kind == "shot" and v == PAIN and a == world.ent.id[world.towerSlot] then
+          casts = casts + 1
+        end
+        return push(world, kind, a, b, x, y, v)
+      end
+      local ok, err = pcall(function()
+        for i = 201, 208 do
+          T.Balance.play(Sim, "PRIEST", "family1", 1, 1000 + 7919 * i, nil, {
+            start = function(w) tracked = w end,
+            after = function(w)
+              if w.draft.open == 0 and w.wave >= 2 and w.card.picks[w.spec.cardIndex[C_PAIN]] == 0 then own(w, C_PAIN) end
+            end,
+          })
+        end
+      end)
+      Sim.Trigger.emit, World.pushEvent = emit, push
+      if not ok then error(err, 0) end
+      io.write(("     %d Pain casts, %d ticks: %.2f a cast\n"):format(casts, ticks, ticks / math.max(1, casts)))
+      check(casts >= 200, "casts: " .. casts)
+      check(ticks * 10 >= casts * 7, ("%d ticks over %d casts, under 0.7 a cast"):format(ticks, casts))
     end },
 
     { "Shadow Word: Death: a foe under 20% only; a survivor costs 5% of the tower's health, never under 10%", function()
@@ -1153,6 +1235,13 @@ return {
       local function card(id) return find(c.cards, id) end
       local function node(id) return find(c.tree, id) end
       local function ctr(id) return find(c.counters, id) end
+      -- The name of the card whose spell is ability id.
+      local function cardName(id)
+        for _, cd in ipairs(c.cards) do
+          if cd.abilities and cd.abilities[1] == id then return T.localeKeys()["CARD_" .. cd.id].text end
+        end
+        error("no card casts " .. id)
+      end
       local function n(v) return ("%.0f"):format(math.floor(v)) end
       local function pct(bp) return n(bp / 100) end
       local function sec(t) return n(t / 20) end
@@ -1182,7 +1271,8 @@ return {
         CARD_589 = pct(pain.power) .. "% Shadow every " .. sec(pain.period) .. " s for " .. sec(pain.duration) .. " s",
         CARD_1309969 = "+" .. pct(pil[1].value) .. "% Smite, Penance on marked foes",
         CARD_1225132 = "+" .. pct(mod(1225132)) .. "% spell damage",
-        CARD_10797 = total(star) .. "% Arcane over " .. sec(star.duration) .. " s, farthest foe",
+        CARD_10797 = total(star) .. "% Arcane over " .. sec(star.duration) .. " s, " .. scoreOf(ab(STARSHARDS).sel[1])
+          .. " foe",
         CARD_14751 = n(bf(FOCUS_BUFF).charges) .. " sure Penance crits per " .. n(ctr(INNER_FOCUS).cap) .. " casts",
         CARD_431622 = "100% of absorb bursts within " .. n(ab(AEGIS_BURST).radius),
         CARD_402000 = "-" .. sec(soulCut) .. " s Weakened Soul lockout",
@@ -1244,6 +1334,14 @@ return {
           .. " enemies near the tower are stunned " .. sec(ab(SCREAM).stunTicks) .. " s.",
         NODE_PRIEST_15_FACE = "Mind Sear lasts " .. sec(longerSear) .. " s longer: " .. sec(longerSear)
           .. " more pulses.",
+        NODE_PRIEST_9_FACE = "Each wave starts with " .. cardName(node(9).triggers[1].a) .. " and "
+          .. cardName(node(9).triggers[2].a) .. " ready.",
+        NODE_PRIEST_10_FACE = "Halo sweeps back " .. sec(node(10).triggers[1].b) .. " s later and hits every enemy a "
+          .. "second time.",
+        NODE_PRIEST_12_FACE = "The draft can offer Shadowform: an Aura of +" .. pct(form[1].value)
+          .. "% Shadow and Smite damage.",
+        NODE_PRIEST_16_FACE = "Click the board to drop tendrils that root and hold nearby enemies, bosses aside. Every "
+          .. sec(ab(5003).cd) .. " s.",
       }
       -- The tower's own trigger: each Holy Nova heals it.
       local heal
@@ -1259,7 +1357,10 @@ return {
         CARD_8122_NOTE = "Every " .. sec(ab(SCREAM).cd) .. " s; the stun stops casts",
         CARD_27789_NOTE = "Range of Smite and Holy Fire",
         CARD_1309969_NOTE = "Marked: Shadow Word: Pain, Holy Fire",
+        CARD_1277331_NOTE = "Dwarf racial; each Holy Nova: -" .. sec(trig(C_CHASTISE, 2).b) .. " s",
       }
+      eq(trig(C_CHASTISE, 2).a .. " " .. trig(C_CHASTISE, 2).ability, CHASTISE .. " " .. HOLY_NOVA,
+        "Holy Nova cuts Chastise")
       local keys = T.localeKeys()
       for _, k in ipairs(T.sortedKeysAny(faces)) do
         local key = k:match("^CARD_") and k .. "_FACE" or k
@@ -1378,8 +1479,8 @@ return {
       check(not w.ent.alive[s], "a rank-II nova kills a wave-1 forager")
       local page = T.readFile(T.root .. "/docs/classes/priest.md"):gsub("%s+", " ")
       local phrase = ("Holy Nova's rank-1 hit deals %d to a wave-1 forager (32 health) and %d through a wave-1 "
-        .. "skeleton's Armor (38 health, Armor 25); a rank-II nova deals %d"):format(said[R_FORAGER],
-        said[R_SKELETON], dmg[s])
+        .. "skeleton's Armor (38 health, Armor 25); a rank-II nova deals %d. The rank-1 ring clear leaves a forager "
+        .. "on %d health"):format(said[R_FORAGER], said[R_SKELETON], dmg[s], w.ent.maxHp[s] - said[R_FORAGER])
       check(page:find(phrase, 1, true), "priest.md does not say: " .. phrase)
     end },
 
@@ -1446,6 +1547,7 @@ return {
       for _, case in ipairs({
         { C_INNER_FOCUS, C_PENANCE }, { C_MARTYRDOM, C_PENANCE }, { C_SEARING, C_HOLY_FIRE },
         { C_IMP_FLAY, C_MIND_FLAY }, { C_CONTAGION, C_PLAGUE }, { C_EARLY_DEMISE, C_SW_DEATH },
+        { C_BLACKOUT, C_MIND_FLAY },
       }) do
         local id, need = case[1], case[2]
         eq(find(ns.Content.sets.PRIEST.cards, id).needsCard, need, id .. " needs " .. need)
@@ -1460,8 +1562,16 @@ return {
       check(not offered({ C_PENANCE }, C_POWER_IN_LIGHT), "nor with Penance alone")
       check(offered({ C_MIND_FLAY, C_PAIN }, C_POWER_IN_LIGHT), "with Shadow Word: Pain")
       check(offered({ C_HOLY_FIRE }, C_POWER_IN_LIGHT), "with Holy Fire")
-      -- Shadow Weaving, Blackout, Vampiric Embrace: Shadow damage.
-      for _, id in ipairs({ C_WEAVING, C_BLACKOUT, C_EMBRACE }) do
+      -- Blackout's stun needs a Shadow hit on a target that lives: the
+      -- dots only tick, and Shadow Word: Death's hits kill.
+      for _, with in ipairs({ { C_PAIN }, { C_PLAGUE }, { C_PAIN, C_PLAGUE, C_SW_DEATH }, { C_MIND_BLAST } }) do
+        local cards = { C_HOLY_FIRE }
+        for _, id in ipairs(with) do cards[#cards + 1] = id end
+        check(not offered(cards, C_BLACKOUT), "Blackout: not with " .. table.concat(with, " and "))
+      end
+      check(offered({ C_HOLY_FIRE, C_MIND_FLAY }, C_BLACKOUT), "Blackout: with Mind Flay drafted")
+      -- Shadow Weaving, Vampiric Embrace: Shadow damage.
+      for _, id in ipairs({ C_WEAVING, C_EMBRACE }) do
         check(not offered({ C_HOLY_FIRE }, id), id .. ": not without Shadow damage")
         check(not offered({ C_PENANCE, C_STARSHARDS }, id), id .. ": nor with Penance and Starshards")
         for _, with in ipairs({ C_PAIN, C_SHADOWGUARD, C_PLAGUE, C_MIND_BLAST, C_SW_DEATH }) do
@@ -1482,7 +1592,9 @@ return {
         if Sim.Int.hasBit(tags, MARKS) then marks[#marks + 1] = a.id end
         -- The Sear's pulse is the ultimate's: the ultimate carries the tag,
         -- and a rule reads the ultimate's tags. Halo's burn, an ultimate's
-        -- passive, puts the mark on only in a run that already holds it.
+        -- passive, puts the mark on in every run that has Halo, but only
+        -- for the burn's duration after the run's Halo: too seldom for Power in
+        -- Light, which the cards that put the mark on open.
         if a.school == D.SHADOW and deals and a.passive ~= 1 and a.id ~= SEAR_PULSE or a.id == SHADOWGUARD_ZAP then
           check(Sim.Int.hasBit(tags, SHADOW_HIT), a.id .. ": Shadow damage carries the tag")
         end
@@ -1494,7 +1606,8 @@ return {
       end
       eq(table.concat(hit, " "), "5009 5021 5024 5025 5060 5061 5062 5066", "the Shadow damage")
       eq(table.concat(marks, " "), "5021 5041", "Shadow Word: Pain and Holy Fire")
-      for _, id in ipairs({ C_WEAVING, C_BLACKOUT, C_EMBRACE }) do eq(find(c.cards, id).needs, SHADOW_HIT, id) end
+      for _, id in ipairs({ C_WEAVING, C_EMBRACE }) do eq(find(c.cards, id).needs, SHADOW_HIT, id) end
+      eq(find(c.cards, C_BLACKOUT).needs, nil, "Blackout needs a card, not a tag")
       eq(find(c.cards, C_POWER_IN_LIGHT).needs, MARKS, "Power in Light")
     end },
 
@@ -1558,6 +1671,75 @@ return {
         "kit card " .. C_SMITE .. " of the Holy family",
       }
       for _, p in ipairs(familyPhrases(c, pen, smite, nova, si, fireA, tower)) do phrases[#phrases + 1] = p end
+      -- The shield's absorb, the rank step, the roster's cast distances.
+      local shield = find(c.buffs, SHIELD)
+      local absorb = n0(shield.shieldPower * c.unit / BP)
+      phrases[#phrases + 1] = "no Rank cards: the absorb stays " .. absorb .. " for the whole run"
+      local steps = {}
+      for _, a in ipairs(Sim.compile(c).abilities) do steps[a.rankBp] = true end
+      local step = next(steps)
+      eq(next(steps, step), nil, "one rank step for every Priest spell")
+      phrases[#phrases + 1] = "Every Priest spell takes the default rank step: +" .. pct(step)
+        .. "% of its rank-1 power per rank."
+      local from = {}
+      for _, e in ipairs(c.enemies) do
+        if (e.castKind or 0) == D.CAST_BOLT or (e.castKind or 0) == D.CAST_HEAL then from[e.castFrom] = true end
+      end
+      local near, far = math.huge, 0
+      for d in pairs(from) do near, far = math.min(near, d), math.max(far, d) end
+      phrases[#phrases + 1] = "(from " .. near .. " and " .. far .. " out)"
+      phrases[#phrases + 1] = "**Silence** reaches " .. n0(si.range) .. ": the roster casts from " .. near .. " and "
+        .. far .. " on its way in."
+      -- The tree table, row by row: branch and cost from the data, and the
+      -- numbers of nodes 3, 5, 10 and 15.
+      local node = {}
+      for _, nd in ipairs(c.tree) do node[nd.id] = nd end
+      local ult, sear = find(c.buffs, PENITENCE_BUFF).duration, find(c.buffs, SEAR_BUFF).duration
+      local function longer(d, id) return math.floor(d * (BP + node[id].mods[1].value) / BP) end
+      local effects = {
+        [1] = "Ultimate Penitence | the ultimate; its cast puts up a full Power Word: Shield, Weakened Soul or not",
+        [2] = "Feedback | opens the card",
+        [3] = "Crystalline Reflection | while the shield holds, each melee hit on the tower answers with "
+          .. pct(find(c.abilities, REFLECTION).power) .. "% Holy at the attacker",
+        [4] = "Power Infusion | opens the card",
+        [5] = "Lasting Penitence | " .. n0((longer(ult, 5) - ult) / 20) .. " more volleys (+"
+          .. pct(node[5].mods[1].value) .. "% to the ultimate's window)",
+        [6] = "Halo | the ultimate, with Holy Fire's burn on all but a boss",
+        [7] = "Prayer of Mending | opens the card",
+        [8] = "Surge of Light | opens the card",
+        [9] = "Divine Hymn | Holy Nova and Chastise ready as each wave starts",
+        [10] = "Returning Light | Halo hits every enemy again " .. node[10].triggers[1].b .. " ticks later",
+        [11] = "Mind Sear | the ultimate",
+        [12] = "Shadowform | opens the card",
+        [13] = "Mind Control | opens the card",
+        [14] = "Psychic Scream | opens the card",
+        [15] = "Dark Inspiration | " .. n0((longer(sear, 15) - sear) / 20) .. " more pulses (window " .. sear .. " to "
+          .. longer(sear, 15) .. " ticks)",
+        [16] = "Void Tendrils | the placeable, after any ultimate",
+      }
+      eq(#c.tree, 16, "sixteen nodes")
+      for id = 1, 16 do
+        phrases[#phrases + 1] = "| " .. id .. " | " .. (node[id].branch and FAMILY[node[id].branch] or "root") .. " | "
+          .. node[id].cost .. " | " .. effects[id] .. " |"
+      end
+      -- The departures' numbers.
+      local feed, star, scream, flash = find(c.abilities, FEEDBACK), find(c.abilities, STARSHARDS),
+        find(c.abilities, SCREAM), find(c.abilities, FLASH)
+      local dom, grip = find(c.abilities, DOMINATE), find(c.abilities, TENDRIL_GRIP)
+      local flayCard = find(c.cards, C_MIND_FLAY)
+      for _, p in ipairs({
+        "**Feedback** is a strike on a casting enemy with a " .. feed.cd .. "-tick cooldown",
+        "cooldowns (" .. star.cd .. ", " .. feed.cd .. ", " .. scream.cd .. " and " .. flash.cd .. " ticks), **Mind "
+          .. "Control**'s range (" .. n0(dom.range) .. ") and Confounding Flash's radius (" .. n0(flash.radius) .. ")",
+        "Mind Flay's ticks land at 0, " .. flayCard.triggers[1].b .. " and " .. flayCard.triggers[2].b .. " of each cycle",
+        "**Holy Nova**'s heal is " .. ("%.1f"):format(heal.a / 100) .. "% of the tower's health per nova",
+        "**Crystalline Reflection** strikes back for " .. pct(find(c.abilities, REFLECTION).power) .. "% of U",
+        "**Shadowguard** answers one attack per " .. find(c.cards, C_SHADOWGUARD).triggers[1].icd .. " ticks",
+        "**Psychic Scream** stuns up to " .. scream.cap .. " for " .. scream.stunTicks .. " ticks",
+        "a root already taken can last up to " .. grip.rootTicks .. " ticks after the ward is gone",
+      }) do
+        phrases[#phrases + 1] = p
+      end
       local missing = {}
       for _, p in ipairs(phrases) do
         if not page:find(p, 1, true) then missing[#missing + 1] = p end

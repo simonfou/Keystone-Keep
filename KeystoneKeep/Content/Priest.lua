@@ -130,10 +130,12 @@ Content.priest = {
     { id = PENANCE_BOLT, act = D.ACT_STRIKE, cd = 240, range = 72, school = D.HOLY, tags = SPELL + PENANCE,
       power = 7500, lane = 1, busy = 60, channel = 1, prio = 6,
       sel = { { filter = D.F_MARK, score = D.S_NEAREST, param = MARK_PAIN }, NEAREST } },
-    -- One new target per cast, so about three live at once.
+    -- One new target per cast: the healthiest enemy in reach without it,
+    -- an elite or a boss when one is in reach, whose life outlasts the
+    -- ticks; the ring's bodies die before the first.
     { id = PAIN, act = D.ACT_STRIKE, cd = 120, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT + MARKS,
       status = ST_PAIN,
-      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PAIN } } },
+      sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = ST_PAIN } } },
     { id = STARSHARDS, act = D.ACT_STRIKE, cd = 300, range = 60, school = D.ARCANE, tags = SPELL, status = ST_STAR,
       sel = { { filter = D.F_ANY, score = D.S_FARTHEST } } },
     { id = FOCUS, act = D.ACT_BUFF, passive = 1, cd = 1, school = D.HOLY, buff = FOCUS_BUFF },
@@ -174,7 +176,7 @@ Content.priest = {
       slowBp = 5000, slowTicks = 25, lane = 1, busy = 60, channel = 1, sel = { NEAREST } },
     { id = PLAGUE, act = D.ACT_STRIKE, cd = 480, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT,
       status = ST_PLAGUE,
-      sel = { { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_PLAGUE } } },
+      sel = { { filter = D.F_LACKS, score = D.S_HPMAX, param = ST_PLAGUE } } },
     { id = MIND_BLAST, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.SHADOW, tags = SPELL + SHADOW_HIT,
       power = 21000,
       sel = { ELITE_FIRST, NEAREST } },
@@ -320,8 +322,10 @@ Content.priest = {
     -- The Plague's host, dying, passes it on with the time it had left.
     { id = 1309950, kind = T, family = SHADOW, rarity = RARE, icon = 252996, needsCard = C_PLAGUE,
       triggers = { { on = D.ON_DEATH, status = ST_PLAGUE, effect = D.EFF_SPREAD, a = ST_PLAGUE, b = 2, c = 20 } } },
-    -- Shadow Weaving, Blackout and Vampiric Embrace act on Shadow damage:
-    -- each needs a card that deals it.
+    -- Shadow Weaving and Vampiric Embrace act on Shadow damage: each needs
+    -- a card that deals it. Blackout's stun rides a Shadow hit on a target
+    -- that lives through it, which Mind Flay's ticks give; the dots only
+    -- tick, and the other Shadow hits come too seldom or kill.
     { id = 15257, kind = T, family = SHADOW, rarity = RARE, icon = 136123, needs = SHADOW_HIT,
       triggers = {
         { on = D.ON_HIT, school = D.SHADOW, effect = D.EFF_STATUS, a = ST_WEAVE },
@@ -333,7 +337,7 @@ Content.priest = {
       mods = { { stat = D.M_CRIT, tag = EXECUTE, value = 3000 } } },
     { id = 17322, kind = T, family = SHADOW, icon = 136130,
       mods = { { stat = D.M_RANGE_BP, tag = SPELL, school = D.SHADOW, value = 2000 } } },
-    { id = 15326, kind = T, family = SHADOW, rarity = UNCOMMON, icon = 136160, maxPicks = 3, needs = SHADOW_HIT,
+    { id = 15326, kind = T, family = SHADOW, rarity = UNCOMMON, icon = 136160, maxPicks = 3, needsCard = C_MIND_FLAY,
       abilities = { BLACKOUT_STUN },
       triggers = { { on = D.ON_HIT, school = D.SHADOW, chance = 400, effect = D.EFF_EXTRA, a = BLACKOUT_STUN, b = 1,
         c = 10000 } } },

@@ -81,12 +81,15 @@ per rank.
   pain mark (a target of Shadow Word: Pain or Holy Fire), else the
   nearest.
 - **Shadow Word: Pain**: a Discipline and Shadow card. 30% Shadow every
-  60 ticks for 360, on one new target per cast (cooldown 120), so about
-  three live at once.
+  60 ticks for 360, cooldown 120, on the healthiest enemy within 60
+  without it: an elite or a boss when one is in reach, else the body
+  likeliest to outlive a tick. The ring's bodies die before the first
+  one.
 - **Power in Light**: +15% per pick to Smite, Penance and Ultimate
   Penitence's volleys on a target of the pain mark. Three picks at most.
   It is offered once the run owns a card that puts the mark on: Shadow
-  Word: Pain or Holy Fire.
+  Word: Pain or Holy Fire. Halo's burn puts it on too, for 200 ticks
+  after the run's Halo, too seldom to open the card.
 - **Twin Disciplines**: +5% spell damage per pick.
 - **Starshards**: 430% Arcane over 120 ticks (3 ticks of 143.34%) on the
   farthest enemy within 60, every 300 ticks: on the roster, a walker on
@@ -109,7 +112,7 @@ per rank.
 ### Holy
 
 - **Holy Fire** (starter): 170% Holy and a burn of 5 ticks of 21%, every
-  160 ticks, within 60; an elite or boss first, else the nearest enemy
+  160 ticks, within 60, an elite or boss first, else the nearest enemy
   without the burn. Its burn puts the pain mark on.
 - **Searing Light**: each burn tick has 10% per pick to cast a free Holy
   Nova, at most one per tick.
@@ -137,7 +140,7 @@ per rank.
   ticks.
 - **Improved Mind Flay**: +20% Mind Flay damage per pick.
 - **Devouring Plague**: 8 ticks of 42.5% Shadow over 480 ticks, every 480,
-  on an enemy without it.
+  on the healthiest enemy within 60 without it.
 - **Contagion**: a Plague host that dies passes the Plague, with the time
   it had left, to the 2 nearest enemies within 20 that lack it, bosses
   aside.
@@ -152,12 +155,16 @@ per rank.
 - **Shadow Reach**: +20% range for Shadow spells (Mind Flay 48, Silence
   72).
 - **Blackout**: each Shadow hit has 4% per pick to stun its target for 60
-  ticks.
+  ticks. It is offered once the run owns Mind Flay, whose ticks are the
+  Shadow hits that land often on a target that lives: Shadow Word: Pain
+  and Devouring Plague only tick, Shadow Word: Death's hits kill, and
+  Mind Blast, Shadowguard and Feedback hit too seldom for a stun in most
+  runs.
 - **Vampiric Embrace**: 10% of the Shadow damage dealt heals the tower.
-- Shadow Weaving, Blackout and Vampiric Embrace are offered once the run
-  deals Shadow damage: a Shadow card owned (Shadow Word: Pain,
-  Shadowguard, Feedback, Mind Flay, Devouring Plague, Mind Blast, Shadow
-  Word: Death) or Mind Sear.
+- Shadow Weaving and Vampiric Embrace are offered once the run deals
+  Shadow damage: a Shadow card owned (Shadow Word: Pain, Shadowguard,
+  Feedback, Mind Flay, Devouring Plague, Mind Blast, Shadow Word: Death)
+  or Mind Sear.
 - Tree-gated: **Shadowform** (Aura, node 12), +15% Shadow damage and Shadow
   crits at x2; **Mind Control** (node 13), the enemy with the most health
   within 40 that a stun would take on (never a boss) is stunned for 200
@@ -170,7 +177,7 @@ per rank.
 | --- | --- |
 | A cast (bolt, heal, summon) | Silence (kit), Chastise, Confounding Flash, Feedback, Psychic Scream, Blackout |
 | A crowd at the ring | Holy Nova (kit), Searing Light, Divine Aegis, Contagion, Holy Reach |
-| An elite or a boss | Holy Fire, Mind Blast (elite first), Chastise, Shadow Word: Death, Penance |
+| An elite or a boss | Holy Fire, Mind Blast (elite first), Shadow Word: Pain, Devouring Plague (healthiest first), Chastise, Shadow Word: Death, Penance |
 | A heavy hit in contact | Power Word: Shield (kit), Soul Warding, Vampiric Embrace, Confounding Flash, Mind Control, Psychic Scream |
 | Armor | none: no Priest card lowers Armor or ignores it |
 
@@ -213,34 +220,40 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
+`tools/gate.sh`) on its class windows: the rows read on i = 41001-41240
 (the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+1920 random runs on i = 42001-43920, the spread table from 1920 on
+i = 44001-45920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 4 (1.7%) |
-| G2 value picker | value: table, spread table, mean | 97 (40.4%), 88 (36.7%), mean 38.5% |
-| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 57 (23.8%), 97 (40.4%), 70 (29.2%) |
+| G1 careless | random | 9 (3.8%) |
+| G2 value picker | value: table, spread table, mean | 99 (41.2%), 94 (39.2%), mean 40.2% |
+| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 48 (20.0%), 99 (41.2%), 58 (24.2%) |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
-| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 1, 0, 2 |
-| G6 no prescribed build | the value picker's 224 wins pooled | 224 distinct card sets (100%), mean Jaccard 0.43, 99.6% with two cards or more of another family |
+| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 0, 0, 2 |
+| G6 no prescribed build | the value picker's 205 wins pooled | 204 distinct card sets (99.5%), mean Jaccard 0.45, 99.5% with two cards or more of another family |
 
 - The class is placed: the mean of the two tables is within 35-45%, no
-  starter forced reads over 50%, and the two tables lie 3.7 points
+  starter forced reads over 50%, and the two tables lie 2.1 points
   apart.
-- The value picker opens Holy Fire in every run. Twin Disciplines and
-  Chastise are in at least 80% of the wins under every starter. Its wave
-  picks match the starter family's script in 44.9% of the drafts
-  (random: 33.6%), and fall 34.5% in the starter's family, 28.0% in
-  another family, 16.5% on neutral cards and 21.0% on kit Rank cards;
-  the random picker's 35.7%, 39.2%, 14.4% and 10.7%.
+- The Penance and Mind Flay openers sit at their floor of 20%. With the
+  gates on i = 36001-36240 (tables from i = 37001-38920 and 39001-40920)
+  and on i = 46001-46240 (tables from i = 47001-48920 and 49001-50920),
+  Penance forced reads 18.3% to 24.2% from one gate to the next (20.8%
+  over the three) and Mind Flay forced 17.1% to 28.8% (23.3%), against
+  Holy Fire's 39.2% to 41.2%.
+- The value picker opens Holy Fire in every run. Chastise and Holy Fire
+  are in at least 80% of the wins under every starter. Its wave picks
+  match the starter family's script in 33.0% of the drafts (random:
+  34.6%), and fall 21.2% in the starter's family, 36.8% in another
+  family, 21.4% on neutral cards and 20.6% on kit Rank cards; the random
+  picker's 35.9%, 38.8%, 15.0% and 10.4%.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 100.0%, 84.4%, 87.3%; random 100.0%, 95.1%, 98.1%; the value
-  picker 100.0%, 98.2%, 99.5%. Power Word: Shield and Holy Nova's heal
+  Skip 100.0%, 83.8%, 86.6%; random 100.0%, 95.5%, 98.6%; the value
+  picker 100.0%, 98.4%, 99.7%. Power Word: Shield and Holy Nova's heal
   keep the tower near full until Ras Frostwhisper; the random picker's
-  losses and the value picker's end on wave 11 at the median.
+  losses end on wave 11 at the median, the value picker's on wave 12.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
 
@@ -251,10 +264,10 @@ tune:
 
 | Picker | Wins | Losses by wave |
 | --- | --- | --- |
-| greedy | 0% | 11 (54), 12 (5), 15 (1) |
-| random | 2% | 11 (49), 12 (10) |
-| discipline | 0% | 11 (56), 12 (4) |
-| holy | 12% | 11 (39), 12 (10), 14 (1), 15 (3) |
+| greedy | 0% | 11 (57), 12 (3) |
+| random | 0% | 11 (49), 12 (9), 15 (2) |
+| discipline | 0% | 11 (57), 12 (3) |
+| holy | 12% | 11 (41), 12 (8), 14 (1), 15 (3) |
 | shadow | 0% | 11 (56), 12 (4) |
 | always Skip | 0% | 11 (60) |
 
@@ -269,11 +282,12 @@ tune:
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Discipline 2404 and 2041, Holy 2864 and
-  2523, Shadow 2424 and 2161 (1.66 to 1.98 times the reference for
-  Ramstein, 1.41 to 1.74 for Aku'mai, outside its 1.5 spread for
-  Ramstein). The margins against the boss's health: Discipline 1.09 and
-  1.43, Holy 1.19 and 1.49, Shadow 1.10 and 1.42. The boss-alone run is
+  to kill Ramstein and Aku'mai: Discipline 2364 and 2041, Holy 2864 and
+  2523, Shadow 2399 and 2161 (1.63 to 1.98 times the reference for
+  Ramstein, 1.41 to 1.74 for Aku'mai: outside its 1.5 spread for every
+  family on Ramstein and for Holy on Aku'mai). The margins against the
+  boss's health: Discipline 1.09 and 1.43, Holy 1.19 and 1.49, Shadow
+  1.06 and 1.42. The boss-alone run is
   not tuned: it reads the tower's 900 health against the end boss's
   damage, and it drops the tree, so Ultimate Penitence's volleys,
   Halo's burn and Mind Sear's pulses are not in those figures.
@@ -282,14 +296,14 @@ tune:
 
 | | Discipline | Holy | Shadow |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 89.3% | 88.9% | 87.0% |
+| Damage on ordinary enemies within 28 | 89.2% | 88.9% | 86.9% |
 | Ordinary deaths within 28 | 90.4% | 90.2% | 88.6% |
-| Ticks with 3+ within 28 | 58.0% | 56.3% | 54.6% |
-| Alive per tick: mean, max | 19.5, 73 | 19.8, 73 | 19.1, 69 |
-| Damage taken a run | 2834 | 2715 | 2640 |
-| Top sources | Holy Nova 58%, Smite 28%, Penance 8%, Divine Aegis 3%, Starshards 2% | Holy Nova 60%, Smite 30%, Holy Fire 7%, Chastise 3% | Holy Nova 49%, Smite 27%, Mind Flay 21%, Mind Blast 3% |
+| Ticks with 3+ within 28 | 57.9% | 56.2% | 54.6% |
+| Alive per tick: mean, max | 19.5, 69 | 19.8, 73 | 19.1, 69 |
+| Damage taken a run | 2856 | 2716 | 2643 |
+| Top sources | Holy Nova 57%, Smite 28%, Penance 9%, Divine Aegis 2%, Shadowguard 1% | Holy Nova 59%, Smite 30%, Holy Fire 7%, Chastise 3% | Holy Nova 49%, Smite 27%, Mind Flay 21%, Mind Blast 3% |
 
-- The kit (Smite and Holy Nova) deals 76% to 89% of each family's
+- The kit (Smite and Holy Nova) deals 75% to 89% of each family's
   damage at keystone 1: the families add their spells on top of it.
   About 87% of the damage taken is melee and 13% bolts, 60-64% of it
   absorbed by the shield.
@@ -304,9 +318,9 @@ tune:
 
 | Casts started | Discipline | Holy | Shadow |
 | --- | --- | --- | --- |
-| Bolts, approach / contact | 13.8% / 6.2% | 14.1% / 6.3% | 13.7% / 7.6% |
-| Heals, approach / contact | 8.1% / 15.9% | 4.1% / 20.0% | 8.0% / 17.3% |
-| Summons, approach / contact | 0.9% / 50.8% | 0.0% / 51.9% | 4.3% / 51.1% |
+| Bolts, approach / contact | 14.4% / 6.5% | 14.0% / 6.4% | 13.8% / 7.5% |
+| Heals, approach / contact | 4.8% / 16.7% | 4.1% / 19.4% | 8.0% / 19.2% |
+| Summons, approach / contact | 0.0% / 53.8% | 0.0% / 51.9% | 4.3% / 50.0% |
 
 ## Departures from the 1.x spells
 
@@ -319,8 +333,14 @@ tune:
   5 of the roster.
 - **Penance**'s bolts deal 75%: at 65%, the Penance opener's gate row
   reads 19.2%, under its floor of 20%.
-- **Shadow Word: Pain**'s limit of three live comes from its cooldown, a
-  third of its duration; haste can raise it a little.
+- **Shadow Word: Pain** has a cooldown, a third of its duration, which
+  would keep three live at once. On the roster its target dies first: on
+  i = 1-40 (the Discipline script and the random picker) a cast lands
+  1.1 of its 6 ticks and 0.73 Pains live at once. The enemy in reach
+  that lived longest would have taken 2.0 to 2.2 ticks a cast, so no
+  choice of target lands most of them; the healthiest, which the cast
+  takes, lands three times the nearest's 0.3 to 0.4. Devouring Plague,
+  on the same choice, lands 1.2 to 2.2 of its 8.
 - **Inner Focus**: the three sure crits go to the arming cast's two later
   bolts and the next cast's first: three sure crits for every three
   casts.
