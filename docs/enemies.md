@@ -41,9 +41,10 @@ the build, so a free heal on each Skip would carry a tower that never
 drafts further: with the shared rules' 3%, the runs that skip every
 draft end at the median over seeds i = 1-100 on wave 13 (Warrior), 12
 (Paladin), 14 (Rogue, 13 of its 100 runs reaching wave 15), 11
-(Shaman) and 12 (Druid), against 12, 11, 11, 11 and 11 with no heal. The
-class sets on this roster read these rules; the sets on the shared
-roster keep the shared ones. A Skip on this roster gives no reward,
+(Shaman), 12 (Druid), 12 (Hunter), 11 (Priest), 10 (Mage) and 11
+(Warlock), against 12, 11, 11, 11, 11, 11, 11, 10 and 10 with no heal.
+Every class set reads these rules; a set on the shared roster keeps
+the shared ones. A Skip on this roster gives no reward,
 where the design brief's gives a small one; the draft's Skip button
 reads plain "Skip", with no heal.
 
@@ -131,7 +132,7 @@ same effective health (8160 and 8100 at scale 1).
   ones): the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
-  drafts ends between waves 11 and 14 (median 11 to 13 by class, over
+  drafts ends between waves 9 and 14 (median 10 to 13 by class, over
   seeds i = 1-240), while a drafted build kills him first. Wave 20 holds
   each end boss in two of its four alternatives, so each comes in half
   the runs. Its bosses are the picked alternative's: the run is won when

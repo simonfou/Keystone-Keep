@@ -12,8 +12,8 @@ Early development, not released yet.
 Nine classes are built on one deterministic simulation: Warrior,
 Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock and Druid. Each
 has its own kit, three families of cards to draft, a talent tree with
-three ultimates and a placeable, and a tower whose health and Armor
-follow its armour type. The setup screen picks the class (or
+three ultimates and a placeable, and a tower whose Armor follows its
+armour type and whose health sets how hard the class is. The setup screen picks the class (or
 `/kk class <name>`). [docs/classes.md](docs/classes.md) lists the classes,
 and `docs/classes/` describes each one.
 

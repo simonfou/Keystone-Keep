@@ -73,7 +73,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal; it
     end
   end
   check(on >= 1, "a set on the roster")
-  if ns.Content.shared.waves then check(off >= 1, "a set off the roster while the shared waves exist") end
+  eq(off, 0, "every class set plays the roster")
   for class in pairs(SKIP_ENDS) do check(listed[class], class .. " has an entry in SKIP_ENDS but is not a class") end
 end)
 

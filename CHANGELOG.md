@@ -490,3 +490,40 @@ inside the addon.
   rule for a row, and the report names it. A gate can borrow another
   gate's card-value tables (`tables=<outdir>`) to read a small change in
   about a third of the runs, and run under LuaJIT (`KK_GATE_LUA`).
+- The Hunter runs on the roster as a mail tower of 2700 health and
+  Armor 40. Auto Shot reaches 70 and waits with no enemy in reach;
+  Multi-Shot (135% to the 3 nearest within 70 every 6 s, on a cooldown
+  of its own) is in the kit as every family's ring clear. Explosive Trap
+  is thrown under the nearest enemy that stands, for 150% Fire and a
+  burn of 13.5% a second; Summon Hawk's dive deals 189% and Aimed Shot
+  840%. A drafted beast hunts the casters first; Freezing Trap and
+  Intimidation take a caster first, else the toughest enemy and the
+  beast's foe. Entrapment is offered with a fire trap, Lacerating
+  Strikes with Raptor Strike or Mongoose Bite.
+- The Priest runs on the roster as a cloth tower of 900 health and
+  Armor 20, with Holy Nova (50% Holy within 20 every 4 s, each healing
+  the tower 0.5%) in the kit as every family's ring clear; Holy Fire is
+  Holy's starter. Penance deals 3 bolts of 75%. Shadow Word: Pain and
+  Devouring Plague go on the healthiest enemy in reach without them.
+  Holy Reach is +10% range for Smite and Holy Fire and +10% Holy Nova
+  radius per pick, two picks. Power in Light is offered with Shadow
+  Word: Pain or Holy Fire, Blackout with Mind Flay, Shadow Weaving and
+  Vampiric Embrace with a card that deals Shadow damage.
+- The Mage runs on the roster as a cloth tower of 870 health and Armor
+  20, with Arcane Explosion (140% Arcane to every enemy within 24 every
+  3 s) in the kit as every family's ring clear; it builds no Arcane
+  Charge. Arcane Missiles deals 40% a missile. Frost Armor is worn from
+  the start in the Armor slot, slows melee attackers and adds no Armor;
+  Mage Armor replaces it. Seven talents are offered only once the run
+  owns what makes them act: Shatter, Fingers of Frost, Missile Barrage,
+  Heating Up, Critical Mass, Fire Power and Winter's Chill.
+- The Warlock runs on the roster as a cloth tower of 1300 health and
+  Armor 20, with three spell slots beside the Demon, Curse and Bane
+  slots. Rain of Fire falls around the tower from the kit, every
+  family's ring clear: up to two pulses of 55% Fire within 20, every
+  7 s. Corruption (224% over 12 s) and Immolate go first on the farthest
+  enemy without them; the Succubus meets the enemies still walking in.
+  Pyroclasm is offered from the start: each enemy a Rain pulse hits has
+  a 25% chance to be stunned. Hand of Gul'dan's Wild Imps stay 6 s.
+- The nine classes play the roster. The shared roster stays in the
+  content, played by no class.

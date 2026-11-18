@@ -302,10 +302,9 @@ Reasons to keep playing besides talents:
    codex, achievements and skins. There is no Shaman-only release.
 
 **Enemy rosters**: the Scourge and murloc roster follows the contact rule
-(section 4). The Druid and the Warrior run on it first. The seven other
-classes stay on the shared roster (kinds 40-49, drawn as squares, with
-archers and casters that hold a range and 20 fixed waves) until each
-moves to the Scourge and murloc roster.
+(section 4), and the nine classes run on it. The shared roster (kinds
+40-49, drawn as squares, with archers and casters that hold a range and
+20 fixed waves) stays in the content, played by no class.
 
 **The nine classes**, three families each, after the classic talent trees:
 
@@ -330,18 +329,24 @@ Class rules beyond the table:
   Judgement, at range 60 every 8 s, is its reach. Exorcism hits any enemy
   and always crits Undead and Demons.
 - **Hunter**: beasts are draft cards; a new beast replaces the pet. Survival
-  is traps first, melee counter-blows second.
+  is traps first, melee counter-blows second. Multi-Shot is in the kit as
+  every family's ring clear, and the traps are thrown under the enemies
+  at the wall.
 - **Rogue**: every family drafts the poisons; only Assassination gets the
   poison boosters. Every Rogue starts each wave in Stealth, whose first
   strike crits; an opener card can replace it. Combo points are one counter
   on the tower, kept through kills (the Feral Druid's too).
-- **Priest**: Smite is every build's base attack. Cards built on Priest
-  racial spells are open to every Priest; their tooltips name the race that
-  has the spell in the game.
-- **Mage**: Shoot (a wand) is every build's base attack.
-- **Warlock**: one demon at a time. Demonic Sacrifice follows Forever's
-  rule: a new Summon cancels the buff, and with Demonic Pact owned only a
-  new Summon of the sacrificed demon does.
+- **Priest**: Smite is every build's base attack, and Holy Nova is in the
+  kit as every family's ring clear. Cards built on Priest racial spells
+  are open to every Priest; their tooltips name the race that has the
+  spell in the game.
+- **Mage**: Shoot (a wand) is every build's base attack, and Arcane
+  Explosion is in the kit as every family's ring clear. Frost Armor is
+  worn from the start.
+- **Warlock**: Rain of Fire falls around the tower from the kit, every
+  family's ring clear. One demon at a time. Demonic Sacrifice follows
+  Forever's rule: a new Summon cancels the buff, and with Demonic Pact
+  owned only a new Summon of the sacrificed demon does.
 - **Druid**: one form per run. Feral shifts on its own, Cat with 2 or fewer
   enemies in melee and Bear with 4 or more; only Cat spends combo points.
   As in 1.x, a shift drops what the form built: Bear starts with no combo
