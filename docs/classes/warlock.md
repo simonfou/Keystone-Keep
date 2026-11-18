@@ -14,11 +14,10 @@ numbers its balance rests on, and where the content departs from the
 
 - Unit 90: one rank-1 Shadow Bolt. Tower 1300 health, Armor 20: cloth.
   Three spell slots. Ids from block 8.
-- **Six active slots**, as every class has: three spell slots and the
-  Demon, Curse and Bane slots. A spell starter (Corruption, Immolate)
-  takes a spell slot; Summon Imp takes the Demon slot. Rain of Fire holds
-  the Air slot from the kit, which no card can take, as the base attack
-  takes no slot.
+- **Six active slots**: three spell slots and the Demon, Curse and Bane
+  slots. A spell starter (Corruption, Immolate) takes a spell slot;
+  Summon Imp takes the Demon slot. Rain of Fire holds the Air slot from
+  the kit, which no card can take, as the base attack takes no slot.
 - **Base attack, every family**: **Shadow Bolt**, 100% Shadow at the
   nearest enemy within 60 every 1.5 s, the kit card 686, whose Rank cards
   the run drafts. No starter replaces it. With no enemy within 60 the
@@ -134,7 +133,7 @@ numbers its balance rests on, and where the content departs from the
   +15% damage, for as long as the card holds the slot.
 - Searing Pain: 40% Fire every second at the nearest enemy.
 - Hand of Gul'dan: every 10 s, one to three shards, a Wild Imp per shard
-  (12 s, 30% Fire every second at range 40) and a burst of 80% Shadow at
+  (6 s, 30% Fire every second at range 40) and a burst of 80% Shadow at
   the nearest enemy and within 12 of it.
 - Demonic Brand (needs Searing Pain): Searing Pain brands what it hits for
   10 s; the brand holds three demon hits, each adding 60% of the class
@@ -215,21 +214,21 @@ picker's wins on i = 20001-20120, the window the tower's health was
 tuned on, with the first table the balance gate learned on this content
 (a picker that opens Summon Imp in every run), then the same picker with
 Corruption and with Immolate forced as its starter. As built it wins
-31.7%, 22.5% with Corruption and 33.3% with Immolate, its losses ending
-on wave 16 at the median.
+34.2%, 33.3% with Corruption and 39.2% with Immolate, its losses ending
+on wave 17 at the median.
 
 - **Rain of Fire is a kit spell at the tower**, every family's ring
   clear, in the place of 1.x's channelled Rain on a clicked spot.
-  Without it (no Rain and no kit card 5740) the three read 4.2%, 1.7%
-  and 5.0%, the runs ending on wave 4 or 5 at the median.
+  Without it (no Rain and no kit card 5740) the three read 0.0%, 0.0%
+  and 0.8%, the runs ending on waves 4 to 6 at the median.
 - **Corruption and Immolate seek the farthest enemy that lacks them**,
   so that they land on the approach and kill there, rather than on the
   ring the Rain already clears. With the nearest enemy that lacks them
-  instead: 28.3%, 11.7% and 21.7%.
+  instead: 25.0%, 8.3% and 11.7%.
 - **Corruption's tick is 56% of the unit** (224% over 12 s), where the
-  design's was 40%. At 40%: 31.7%, 17.5% and 33.3%; only the Corruption
-  opener drafts Corruption often enough to feel it. Bane of Doom keeps
-  its 30 Corruption ticks.
+  design's was 40%. At 40%: 31.7%, 30.0% and 38.3%, 1 to 3 points
+  under the kit as built, the most on the Corruption opener. Bane of
+  Doom keeps its 30 Corruption ticks.
 - **Pyroclasm needs no card**: the Rain of Fire it stuns with comes with
   the kit.
 
@@ -238,18 +237,16 @@ on wave 16 at the median.
 Every family is ranged (`feel` in the class's test options); on the
 roster's contact waves the Rain of Fire at the tower kills most bodies
 within 20. The feel gate reads the first 8 seeds, and each family's
-far-death limit sits 2 to 5 points under its share there.
+far-death limit sits 2 to 3 points under its share there.
 `tools/feel.lua`, keystone 1, the family scripts:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
 | --- | --- | --- | --- | --- |
 | Affliction | 8.5% | 8.9% | 6% | mean 19.1, max 81 |
-| Demonology | 13.3% | 24.1% | 9% | mean 19.8, max 76 |
+| Demonology | 11.7% | 13.5% | 9% | mean 19.3, max 77 |
 | Destruction | 17.0% | 16.6% | 14% | mean 19.0, max 78 |
 
-On 20 seeds the Demonology script's runs are longer (mean wave 14.1 and
-two wins, against 12.6 on the first 8), and more of its kills fall
-beyond 28. The alive limit is the ranged role's 250 for each family.
+The alive limit is the ranged role's 250 for each family.
 
 ## Balance numbers
 
@@ -258,63 +255,65 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 36001-36240
+`tools/gate.sh`) on its class windows: the rows read on i = 51001-51240
 (the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 37001-38920, the spread table from 1920 on
-i = 39001-40920. The tower's health was set on the tuning window
-above and on a reading of these windows at 1180 health: they are not
-fresh seeds. Wins of 240:
+1920 random runs on i = 52001-53920, the spread table from 1920 on
+i = 54001-55920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 16 (6.7%) |
-| G2 value picker | value: table, spread table, mean | 79 (32.9%), 110 (45.8%), mean 39.4% |
-| G3 themes | value with Corruption, Summon Imp, Immolate forced | 69 (28.8%), 79 (32.9%), 74 (30.8%) |
+| G1 careless | random | 3 (1.2%) |
+| G2 value picker | value: table, spread table, mean | 79 (32.9%), 90 (37.5%), mean 35.2% |
+| G3 themes | value with Corruption, Summon Imp, Immolate forced | 73 (30.4%), 79 (32.9%), 80 (33.3%) |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 10 |
-| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 1, 19, 1, 1, 4 |
-| G6 no prescribed build | the value picker's 222 wins pooled | 222 distinct card sets (100.0%), mean Jaccard 0.42, 100.0% with two cards or more of another family |
+| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 1, 2, 0, 2, 6 |
+| G6 no prescribed build | the value picker's 232 wins pooled | 230 distinct card sets (99.1%), mean Jaccard 0.43, 99.6% with two cards or more of another family |
 
-- G2 fails on these windows: the first table's 32.9% is 26.2 points
-  over random, under the 30 it needs, and the two tables lie 12.9 points
-  apart, over the 12 that decide a reading. Every other row passes, and
-  the mean of the two tables is within 35-45%.
-- The same content on a second set of windows (rows on i = 56001-56240,
-  tables from i = 57001-58920 and 59001-60920, read once): random 19
-  (7.9%); the value picker 106 (44.2%) and 115 (47.9%), mean 46.0%; the
-  openers 81 (33.8%), 106 (44.2%) and 79 (32.9%). Every row passes and
-  the reading is decided, its mean 1 point over 45%. Over the four
-  tables the value picker wins 410 of 960 (42.7%), random 35 of 480
-  (7.3%).
-- Hand of Gul'dan decides most runs. Both tables value it at about 5.6
-  waves, the next card at about 1.2. On the rows' window the value
-  picker drafts it in 28% to 30% of its runs and wins 91% to 100% of
-  those; without it the first table wins 9.9% and the spread table
-  22.2%, and the two tables part there. 12 of random's 16 wins hold it.
+- The class is placed: the mean of the two tables is within 35-45%, no
+  starter forced reads over 50%, and the two tables lie 4.6 points
+  apart.
+- The same content on a second set of windows (rows on i = 41001-41240,
+  tables from i = 42001-43920 and 44001-45920): random 10 (4.2%); the
+  value picker 97 (40.4%) and 102 (42.5%), mean 41.5%; the openers 81
+  (33.8%), 97 (40.4%) and 89 (37.1%). Every row passes there too. Over
+  the four tables the value picker wins 368 of 960 (38.3%), random 13
+  of 480 (2.7%).
+- Hand of Gul'dan is the strongest card. Both tables value it at about
+  3.2 waves, the next card at about 1.2. On the rows' window the value
+  picker drafts it in 33% to 35% of its runs and wins 66% to 67% of
+  those; without it the first table wins 14.8% and the spread table
+  23.0%. The 3 wins of random hold it.
 - The value picker opens Summon Imp in every run. Cards in at least 80%
-  of its wins under every starter: Summon Felhunter.
+  of its wins under every starter: Demonologist, Curse of the Elements,
+  Summon Felhunter and Summon Succubus.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 84.8%, 60.8%, 41.8%; random 87.1%, 75.9%, 68.1%; the value picker
-  88.1%, 82.8%, 79.3%.
+  Skip 84.8%, 59.6%, 41.9%; random 87.3%, 74.6%, 67.1%; the value picker
+  88.2%, 82.8%, 79.3%.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
 
 ### The recipe
 
-The lever is the tower's health; Armor stays at cloth's 20. On the
-tuning window, with the tables of a gate on this kit at 1028 health, the
-mean of the two tables reads 26.2% at 1028 health, 27.1% at 1059, 32.1%
-at 1120, 37.5% at 1200 and 40.4% at 1280, random 2.5% to 5.0%. On the
-class windows, 1180 health reads random 4.6% and the value picker 30.4%
-and 36.2% (mean 33.3%); 1300 reads as above.
+The lever is the tower's health; Armor stays at cloth's 20. On
+i = 41001-41240, each with the tables its own gate learns on
+i = 42001-43920 and 44001-45920: 1300 health reads as above; 1450 reads
+random 7.1%, the value picker 50.8% and 49.2%, and two openers over
+50%.
+
+Hand of Gul'dan's lever is its Wild Imps' life. With imps that stay
+12 s, the same windows read random 9.2%, and the value picker wins 93.5%
+to 95.4% of the runs that draft Hand and 14.4% to 18.0% of the others:
+one rare card decides the run. At 6 s they read random 4.2%, and 71.0%
+to 76.2% against 21.2% to 24.5%.
 
 ### Runs
 
 - Always Skip, i = 1-100: no wins, the median end on wave 10 (64 runs on
   10, 36 on 11). Its first three seeds end on 10, 10 and 10.
-- Random, i = 1-60: 5 wins, under the suite's limit of 9.
-- The interrupt on the family scripts, i = 1-20: Death Coil stops 13% to
+- Random, i = 1-60: no wins, under the suite's limit of 9.
+- The interrupt on the family scripts, i = 1-20: Death Coil stops 14% to
   15% of the casts started on the approach and 15% to 20% of those
-  started in contact; on the Demonology script the Felhunter adds 1% of
+  started in contact; on the Demonology script the Felhunter adds 2% of
   the approach casts and 3% of the contact casts.
 
 ## Implementation defaults

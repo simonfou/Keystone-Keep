@@ -330,7 +330,7 @@ Content.warlock = {
       abilities = { FH_LOCK, FH_BITE }, sel = { { filter = D.F_MARK, param = D.MARK_CASTER }, BRANDED, NEAREST } },
     { id = P_FELGUARD, kind = K_FELGUARD, hp = 700, speed = 180, reach = 4, leash = 50, armorBp = 15000,
       abilities = { FG_CLEAVE, FG_INTERCEPT }, sel = DEMON_SEL },
-    { id = P_WILD, kind = K_WILD, hp = 50, speed = 200, reach = 35, leash = 50, life = 240,
+    { id = P_WILD, kind = K_WILD, hp = 50, speed = 200, reach = 35, leash = 50, life = 120,
       abilities = { WILD_FIREBOLT }, sel = DEMON_SEL },
     { id = P_INFERNAL, kind = K_INFERNAL, hp = 1500, speed = 120, reach = 4, leash = 50, life = 600,
       armorBp = 20000, abilities = { INF_IMMOLATION, INF_SLAM } },

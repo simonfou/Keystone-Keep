@@ -573,7 +573,7 @@ local tests = {
     eq(#firings(w, 1600, IMP_THORNS), 0, "none with the Voidwalker")
   end },
 
-  { "Hand of Gul'dan: a Wild Imp per shard, up to 3, and a 72 burst; the imps stay 12 s", function()
+  { "Hand of Gul'dan: a Wild Imp per shard, up to 3, and a 72 burst; the imps stay 6 s", function()
     local w = run("WARLOCK_MUTE")
     own(w, C_HAND)
     setShards(w, 50)
@@ -588,10 +588,10 @@ local tests = {
     eq(hitsOn(w, 22, s), "0:72 1:27 21:27", "the burst, then the imp's Firebolt")
     eq(petsOf(w, P_WILD), 1, "one imp")
     eq(shards(w), 5, "one shard spent")
-    playTo(w, 235)
+    playTo(w, 115)
     eq(petsOf(w, P_WILD), 1, "still there")
-    playTo(w, 245)
-    eq(petsOf(w, P_WILD), 0, "gone after 12 s")
+    playTo(w, 125)
+    eq(petsOf(w, P_WILD), 0, "gone after 6 s")
     -- The burst reaches 12 from its target.
     for _, case in ipairs({ { dx = 12, hit = "72" }, { dx = 13, hit = "" } }) do
       w = run("WARLOCK_MUTE")
@@ -657,7 +657,7 @@ local tests = {
     eq(tower.spellSlots, 3, "three spell slots")
     local want = {
       [P_IMP] = "200 0 150 40 0", [P_VOID] = "800 20000 120 40 0", [P_SUCC] = "400 10000 180 50 0",
-      [P_FELH] = "500 10000 180 50 0", [P_FELGUARD] = "700 15000 180 50 0", [P_WILD] = "50 0 200 50 240",
+      [P_FELH] = "500 10000 180 50 0", [P_FELGUARD] = "700 15000 180 50 0", [P_WILD] = "50 0 200 50 120",
       [P_INFERNAL] = "1500 20000 120 50 600", [P_DOOMGUARD] = "1 0 150 50 400",
     }
     eq(row("abilities", INF_SLAM).tauntTicks, 60, "the Infernal's slam taunts 3 s")
@@ -834,6 +834,7 @@ local tests = {
     -- The kit card ranks it; the Rain needs no card of its own.
     local kit = row("cards", C_RAIN)
     eq(kit.kit .. " " .. kit.ward, "1 " .. W_RAIN, "the kit card holds the Rain")
+    eq(kit.maxRank, nil, "the Rain ranks as far as a spell does")
     local spec = Sim.compile(ns.Content.sets.WARLOCK)
     eq(spec.cards[spec.cardIndex[C_RAIN]].hidden, 0, "the kit card shows, with its Rank cards")
     eq(table.concat(ns.Content.sets.WARLOCK.tower.totems, " "), tostring(W_RAIN), "it starts on the board")
@@ -1293,7 +1294,7 @@ local tests = {
       "Immolate: " .. p0(immolate.power) .. "% Fire",
       "at the farthest enemy that is not burning, else the nearest",
       "| Affliction | 8.5% | 8.9% | " .. n0(feel[1].farDeaths) .. "% |",
-      "| Demonology | 13.3% | 24.1% | " .. n0(feel[2].farDeaths) .. "% |",
+      "| Demonology | 11.7% | 13.5% | " .. n0(feel[2].farDeaths) .. "% |",
       "| Destruction | 17.0% | 16.6% | " .. n0(feel[3].farDeaths) .. "% |",
       "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
       "feel gate reads the first " .. n0(T.Feel.GATE_SEEDS) .. " seeds",
@@ -1306,7 +1307,7 @@ local tests = {
     end
     local typedN = #T.sortedKeysAny(typed)
     eq(c.tower.spellSlots + typedN, 6, "six active slots: " .. c.tower.spellSlots .. " spell and " .. typedN .. " typed")
-    phrases[#phrases + 1] = "**Six active slots**, as every class has: " .. WORD[c.tower.spellSlots]
+    phrases[#phrases + 1] = "**Six active slots**: " .. WORD[c.tower.spellSlots]
       .. " spell slots and the Demon, Curse and Bane slots."
     -- The spells and demons the page states numbers for (local ids: Lua
     -- 5.1's upvalue limit).
@@ -1373,7 +1374,7 @@ local tests = {
     every("a rain every (%d+) s", s0(rain.life + rain.redrop), "the Rain's period")
     every("Corruption: (%d+)%% Shadow", p0(corr.power * corr.duration / corr.period), "Corruption's total")
     -- The gate's table: each count of 240 runs beside its share.
-    local gate = assert(page:match("Wins of 240: (.-) %- G2 fails"), "the gate's table")
+    local gate = assert(page:match("Wins of 240: (.-) %- The class is placed"), "the gate's table")
     local counted = 0
     for wins, share in gate:gmatch("(%d+) %((%d+%.%d)%%%)") do
       counted = counted + 1
