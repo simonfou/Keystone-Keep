@@ -1066,7 +1066,8 @@ local tests = {
       CARD_1293241 = "1 hawk every " .. sec(ab(SUMMON_HAWK).cd) .. " s: " .. pct(ab(HAWK_DIVE).power) .. "% dive, fights",
       CARD_409379 = "+" .. pct(kc.mods[1].value) .. "% on " .. n(kc.charges) .. " beast hits, every "
         .. sec(ab(KILL_COMMAND).cd) .. " s",
-      CARD_19577 = sec(ab(INTIMIDATION).stunTicks) .. " s stun on a caster, every " .. sec(ab(INTIMIDATION).cd) .. " s",
+      CARD_19577 = sec(ab(INTIMIDATION).stunTicks) .. " s stun, "
+        .. (ab(INTIMIDATION).critBp == BP and "sure crit" or "?") .. ", every " .. sec(ab(INTIMIDATION).cd) .. " s",
       CARD_27685 = "1 boar: holds foes, " .. sec(ab(BOAR_CHARGE).stunTicks) .. " s stun charge",
       CARD_1264455 = "1 gorilla: holds foes, " .. pct(ab(GORILLA_STOMP).power) .. "% stomp",
       CARD_25012 = "1 serpent: " .. pct(ab(SERPENT_BREATH).power) .. "% breath, range " .. n(ab(SERPENT_BREATH).range),
@@ -1108,7 +1109,8 @@ local tests = {
       CARD_13795 = pct(ab(IMMO_HIT).power + st(IMMO_DOT).power * st(IMMO_DOT).duration / st(IMMO_DOT).period) .. "% "
         .. school(st(IMMO_DOT)) .. " over " .. sec(st(IMMO_DOT).duration) .. " s, every "
         .. sec(ab(IMMOLATION).cd) .. " s",
-      CARD_1499 = sec(ab(FREEZE).stunTicks) .. " s freeze on a caster, every " .. sec(ab(FREEZING).cd) .. " s",
+      CARD_1499 = sec(ab(FREEZE).stunTicks) .. " s " .. (ab(FREEZE).breakable == 1 and "breakable " or "")
+        .. "freeze, every " .. sec(ab(FREEZING).cd) .. " s",
       CARD_2973 = pct(ab(RAPTOR).power) .. "% within " .. n(ab(RAPTOR).range) .. ", every " .. sec(ab(RAPTOR).cd) .. " s",
       CARD_24118 = total(st(LACERATE_DOT)) .. "% bleed over " .. sec(st(LACERATE_DOT).duration) .. " s, every "
         .. sec(ab(LACERATE).cd) .. " s",
@@ -1236,6 +1238,65 @@ local tests = {
     check(valid(w, C_ENTRAPMENT), "with Explosive Trap")
   end },
 
+  -- Freezing Trap and Intimidation look for a caster first and fall back
+  -- on other enemies, which most of their uses are: the faces promise no
+  -- caster, and the notes name the fallback the selectors have.
+  { "Freezing Trap and Intimidation take a caster first and fall back, as their notes say", function()
+    local keys = T.localeKeys()
+    local freezing, intim = row("abilities", FREEZING), row("abilities", INTIMIDATION)
+    local sel = freezing.sel
+    eq(#sel, 3, "Freezing Trap: a caster, then two fallbacks")
+    eq(sel[1].filter .. " " .. sel[1].param, D.F_MARK .. " " .. D.MARK_CASTING, "Freezing Trap: a casting enemy first")
+    eq(sel[2].filter .. " " .. sel[2].param .. " " .. sel[2].score, D.F_MARK .. " " .. D.MARK_WALKING .. " "
+      .. D.S_HPMAX, "else the toughest walking enemy")
+    eq(sel[3].filter .. " " .. sel[3].score, D.F_ANY .. " " .. D.S_HPMAX, "else the toughest")
+    eq(keys.CARD_1499_NOTE.text, "A caster first, else the toughest", "Freezing Trap's note")
+    eq(intim.act, D.ACT_INTERRUPT, "Intimidation stops a cast")
+    eq(intim.orElse, INTIM_BITE, "else the beast bites its own foe")
+    eq(row("abilities", INTIM_BITE).sel[1].score, D.S_NEAREST, "the foe nearest to the beast")
+    eq(keys.CARD_19577_NOTE.text, "A caster first, else the beast's foe", "Intimidation's note")
+    for _, k in ipairs({ "CARD_1499_FACE", "CARD_19577_FACE" }) do
+      check(not keys[k].text:find("caster", 1, true), k .. " promises no caster: " .. keys[k].text)
+    end
+  end },
+
+  -- Barrage's face names Aimed Shot, Multi-Shot and Volley: each takes
+  -- +15% a pick, and Multi-Shot one more target.
+  { "Barrage raises Aimed Shot, Multi-Shot and Volley by 15%, and Multi-Shot by one target", function()
+    local function measure(barrage)
+      local w = run()
+      own(w, C_AIMED)
+      own(w, C_VOLLEY)
+      if barrage then own(w, 19461) end
+      local ids = {}
+      for _, at in ipairs({ { 0, 12 }, { 4, 12 }, { -4, 12 }, { 2, 15 }, { -2, 15 } }) do
+        ids[w.ent.id[park(w, SWARMER, at[1], at[2])]] = true
+      end
+      local cur, first, multiHits, multis = nil, {}, 0, 0
+      playTo(w, 700, function(kind, a, b, x, y, v)
+        if kind == "shot" or kind == "interrupt" or kind == "arc" then cur = v elseif kind == "area" then cur = b end
+        if kind == "area" and b == MULTI then multis = multis + 1 end
+        if kind == "hit" and ids[b] then
+          check(v % 2 == 0, "a plain hit, no crit")
+          if cur == MULTI then multiHits = multiHits + 1 end
+          if cur and not first[cur] then first[cur] = (v - v % 2) / 2 end
+        end
+      end)
+      check(multis >= 3, "Multi-Shots: " .. multis)
+      return first, multiHits / multis
+    end
+    local base, baseN = measure(false)
+    local raised, raisedN = measure(true)
+    local card = row("cards", 19461)
+    eq(card.mods[1].value .. " " .. card.mods[2].value, "1500 1", "Barrage: +15% and one target a pick")
+    for _, id in ipairs({ AIMED, MULTI, VOLLEY_PULSE }) do
+      check(base[id] and raised[id], "ability " .. id .. " hits")
+      eq(raised[id], math.floor(base[id] * 115 / 100), "ability " .. id .. ": +15% with Barrage")
+    end
+    eq(baseN, row("abilities", MULTI).cap, "Multi-Shot's targets without Barrage")
+    eq(raisedN, row("abilities", MULTI).cap + 1, "and one more with it")
+  end },
+
   -- Multi-Shot clears the ring for every family, and the Explosive burst
   -- for Survival: each kills a wave-1 forager (32 health) and a wave-1
   -- skeleton (38 health, Armor 25) in one rank-1 hit. A sturdy enemy at
@@ -1278,6 +1339,13 @@ local tests = {
       check(said[EXPLO_BURST][e] >= hp, e .. ": the burst kills it")
     end
     check(row("abilities", EXPLO_BURST).radius >= 5, "the burst reaches the body beside its target")
+    -- The margins, each rank-1 hit less the body's health: a change of a
+    -- power, an Armor or the wave scale moves them here, by name. The
+    -- skeleton's margin under Multi-Shot is 0: one point less and the ring
+    -- clear leaves it standing.
+    local margins = ("Multi-Shot %d %d, the burst %d %d"):format(said[MULTI][SWARMER] - 32,
+      said[MULTI][SKELETON] - 38, said[EXPLO_BURST][SWARMER] - 32, said[EXPLO_BURST][SKELETON] - 38)
+    eq(margins, "Multi-Shot 16 0, the burst 22 5", "the rank-1 margins over a forager and a skeleton")
     local page = T.readFile(T.root .. "/docs/classes/hunter.md"):gsub("%s+", " ")
     local phrase = ("Multi-Shot deals %d (%d through the skeleton's Armor), the Explosive burst %d (%d)"):format(
       said[MULTI][SWARMER], said[MULTI][SKELETON], said[EXPLO_BURST][SWARMER], said[EXPLO_BURST][SKELETON])
@@ -1343,7 +1411,17 @@ local tests = {
     for a = 1, #spec.abilities do eq(spec.abilities[a].rankBp, 3500, "ability " .. spec.abilities[a].id .. "'s rank step") end
     eq(c.tower.abilities[1] .. " " .. c.tower.abilities[3], AUTO_SHOT .. " " .. MULTI, "the kit's base attack and ring clear")
     eq(row("cards", C_CALL_PET).maxRank, 2, "the wolf stops at rank II")
+    -- A drafted beast's top rank: its card's, the same for every beast.
+    local ROMAN = { "I", "II", "III", "IV", "V", "VI" }
+    local beastTop
+    for _, id in ipairs({ C_BOAR, C_GORILLA, C_SERPENT, C_HOUND }) do
+      local top = spec.cards[spec.cardIndex[id]].maxRank
+      beastTop = beastTop or top
+      eq(top, beastTop, "beast card " .. id .. "'s top rank")
+    end
     local phrases = {
+      "the wolf stops at rank " .. ROMAN[row("cards", C_CALL_PET).maxRank] .. ", a drafted beast grows to "
+        .. ROMAN[beastTop] .. ".",
       "Unit " .. c.unit .. "; a rank-1 Auto Shot deals " .. pct(auto.power) .. "% of it ("
         .. math.floor(c.unit * auto.power / BP) .. "). Tower " .. c.tower.hp .. " health, Armor " .. c.tower.armor
         .. " (mail), " .. WORD[c.tower.spellSlots] .. " spell slots.",
@@ -1386,6 +1464,9 @@ local tests = {
       -- The departures.
       "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s rather than every 30 s",
       "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
+      "**Multi-Shot** is a kit spell for every family, the ring clear, every " .. sec(multi.cd) .. " s on a cooldown "
+        .. "of its own. The 1.x spell comes every 10 s, and the Forever client's Aimed Shot shares its cooldown",
+      "while the separate " .. sec(multi.cd) .. " s one clears it",
       "It keeps the 1.x spell's " .. multi.cap .. " targets",
       -- The feel limits and the suite's random gate.
       ("far-death limit 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
