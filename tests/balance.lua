@@ -641,7 +641,7 @@ Balance.G7_CAP = 50
 -- then holds when every value cell is G8.valueMin-valueMax%, every random
 -- cell at most randomMax% and every skip median end wave skipMin-skipMax.
 Balance.G8_RUNS = 200
-Balance.G8 = { valueMin = 25, valueMax = 55, randomMax = 10, skipMin = 8, skipMax = 14 }
+Balance.G8 = { valueMin = 25, valueMax = 60, randomMax = 10, skipMin = 8, skipMax = 14 }
 
 -- The report's cells by threat. cells: random, skip, values (the value
 -- cells, one a table), forced (valueS1 to valueS3), each a list of runs

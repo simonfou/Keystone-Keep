@@ -290,7 +290,7 @@ local THREAT_SHARE = { 2000, 2000, 2000, 2000 }
 -- in bp: a package of weight 20000 holds half the effective health it
 -- replaces, so that a threat whose bodies cost the tower more per point
 -- of health asks about as much as a swarm.
-local THREAT_WEIGHT = { 4500, 38000, 65000, 12000 }
+local THREAT_WEIGHT = { 6500, 38000, 65000, 12000 }
 -- Packs each group of a threat's package brings at least, so that the
 -- threat shows in every leaning wave.
 local THREAT_MIN_PACKS = 1

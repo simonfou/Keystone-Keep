@@ -361,15 +361,15 @@ local OPT_IN_GROUPS = 204
 -- under each threat differs, "+KIND {c1,c2,c3,c4}/pack every E delay D"
 -- for a group that spawns only under its threat.
 local SPOTS = {
-  ["3.1"] = "FORAGER 40 {40,24,32,24}; HUNTER 6 {0,6,6,3}; COASTRUNNER 4; +FORAGER {24,0,0,0}/8 every 180 delay 40;"
+  ["3.1"] = "FORAGER 40 {40,24,32,24}; HUNTER 6 {0,6,6,3}; COASTRUNNER 4; +FORAGER {16,0,0,0}/8 every 200 delay 40;"
     .. " +BANSHEE {0,2,0,0}/2 every 1 delay 120; +ZOMBIE {0,0,1,0}/1 every 1 delay 100;"
     .. " +HORROR {0,0,0,1}/1 every 1 delay 0",
   ["13.2"] = "FORAGER 42 {42,28,28,28}; RAT 56 {56,42,42,42}; ZOMBIE 4 {0,2,4,4}; HUNTER 8 {0,8,4,8};"
-    .. " +FORAGER {42,0,0,0}/14 every 180 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
+    .. " +FORAGER {28,0,0,0}/14 every 200 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
     .. " +HUNTER {0,3,0,0}/3 every 1 delay 80; +ZOMBIE {0,0,2,0}/2 every 1 delay 100;"
     .. " +HORROR {0,0,0,1}/1 every 1 delay 0",
   ["19.3"] = "FORAGER 64 {64,48,48,48}; BANSHEE 12 {8,12,10,8}; SKELETON 36 {24,24,24,36};"
-    .. " +FORAGER {64,0,0,0}/16 every 120 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
+    .. " +FORAGER {48,0,0,0}/16 every 180 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
     .. " +HUNTER {0,3,0,0}/3 every 1 delay 80; +ZOMBIE {0,0,2,0}/2 every 1 delay 100;"
     .. " +HORROR {0,0,0,1}/1 every 1 delay 0; +SKELETON {0,0,0,8}/8 every 1 delay 20",
 }

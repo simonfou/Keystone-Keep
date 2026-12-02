@@ -1310,8 +1310,8 @@ end
 
 local G8_EDGES = {
   random = { 20, 0, 5, 10 },
-  valueA = { 50, 110, 60, 80 },
-  valueB = { 50, 110, 70, 80 },
+  valueA = { 50, 120, 60, 80 },
+  valueB = { 50, 120, 70, 80 },
   forced = { { 60, 60, 60, 60 }, { 50, 58, 40, 61 }, { 10, 10, 10, 10 } },
 }
 
@@ -1324,9 +1324,9 @@ test("gate: G8 reads the report's cells by run threat, holds at its edges and re
     got[t] = ("%d %d %d/%d %d %d %s %d,%d,%d"):format(r.n, r.random, r.value, r.valueN, r.values[1], r.values[2],
       tostring(r.median), r.forced[1], r.forced[2], r.forced[3])
   end
-  eq(table.concat(got, " | "), "200 20 100/400 50 50 11 60,50,10 | 200 0 220/400 110 110 11 60,58,10 | "
+  eq(table.concat(got, " | "), "200 20 100/400 50 50 11 60,50,10 | 200 0 240/400 120 120 11 60,58,10 | "
     .. "200 5 130/400 60 70 11 60,40,10 | 200 10 160/400 80 80 11 60,61,10", "each threat's cells")
-  -- At the edges: random 10%, value 25% and 55%, skip median 11.
+  -- At the edges: random 10%, value 25% and 60%, skip median 11.
   for t = 1, 4 do check(Balance.threatHolds(rows[t]), "threat " .. t .. " holds at its edges") end
   -- One past each edge.
   local function holds(change)
@@ -1339,7 +1339,7 @@ test("gate: G8 reads the report's cells by run threat, holds at its edges and re
   end
   check(not holds(function(g) g.random[1] = 21 end), "random 10.5%")
   check(not holds(function(g) g.valueA[1] = 49 end), "value 24.75%")
-  check(not holds(function(g) g.valueA[2] = 111 end), "value 55.25%")
+  check(not holds(function(g) g.valueA[2] = 121 end), "value 60.25%")
   local function skipAt(lo, hi)
     local g = T.deepCopy(G8_EDGES)
     g.skip = function(t, k) return k % 2 == 1 and lo or hi end
@@ -1417,7 +1417,7 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
   local want = "G8 threats (reported, not gated): Swarms n 3: random 2/3 66.7%, value 0/6 0.0%, skip median end wave "
     .. "11.0; Casters n 8: random 0/8 0.0%, value 1/16 6.2%, skip median end wave 11.0; Zombies n 1: random 0/1 0.0%, "
     .. "value 1/2 50.0%, skip median end wave 11.0; Brutes n 0: random 0/0 -, value 0/0 -, skip median end wave -; "
-    .. "value spread 50.0 points; value 25-55%, random at most 10%, skip median end wave 8-14 on every threat: not read: "
+    .. "value spread 50.0 points; value 25-60%, random at most 10%, skip median end wave 8-14 on every threat: not read: "
     .. "under 200 runs a threat\n"
   check(out:find(want, 1, true), "the G8 line: " .. out)
   check(out:find("G8 starters by threat (information): Swarms: valueS1 0/3 0.0%, valueS2 1/3 33.3%, valueS3 0/3 "

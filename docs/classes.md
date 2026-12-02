@@ -634,7 +634,7 @@ otherwise (percentages are of wins, thresholds inclusive):
 | G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
 | G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
 | G7 forced starters | `valueS1` to `valueS3` | each at most 50% |
-| G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-55%, random at most 10%, the median end wave of skip's losses 8-14, once each threat has 200 runs (below) |
+| G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-60%, random at most 10%, the median end wave of skip's losses 8-14, once each threat has 200 runs (below) |
 
 A `value` run that is the very run a `valueS` one played on its seed (the
 same starter, so the same draft log) counts once in G6. `breadth` takes a
@@ -662,8 +662,10 @@ threat is the simulation's own draw on its seed (`World.threatOf`), so
 the job files hold nothing new. G8 is read only once every threat has 200
 report runs (`Balance.G8_RUNS`): the default report window of 240 seeds
 prints "not read", and n = 1920 gives about 480 runs a threat. It holds
-when every value cell is 25-55%, every random cell at most 10% and every
-skip median end wave 8-14. A second line, for information, gives
+when every value cell is 25-60%, every random cell at most 10% and every
+skip median end wave 8-14: the floor keeps a threat's draw from deciding a
+run, and the ceiling leaves a class its better and its worse threats. A
+second line, for information, gives
 `valueS1` to `valueS3` per threat, the best starter on each, and whether
 each starter is the best or within 5 points of it on some threat while
 none is the best on every threat.

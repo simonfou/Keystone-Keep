@@ -175,8 +175,8 @@ alternative's escort is its groups but the boss's. Under threat t:
 - **The share**: `escort EH x THREAT_SHARE[t] / 10000`, 2000 bp (20%) for
   every threat.
 - **The package**'s target is `share x 10000 / THREAT_WEIGHT[t]` of EH,
-  the weights being 4500, 38000, 65000 and 12000 bp: a swarm package
-  carries 2.22 times the EH it takes, a caster package 0.26, a zombie
+  the weights being 6500, 38000, 65000 and 12000 bp: a swarm package
+  carries 1.54 times the EH it takes, a caster package 0.26, a zombie
   package 0.15 and a brute package 0.83, since a body that costs the
   tower more per point of health asks the same answer with less of it.
   Its groups, in the whole packs nearest to their part of the target:
@@ -207,13 +207,13 @@ groups with `count` 0 and `counts` holding their count under each threat
 lists `counts` too. Content without threats reads `count` alone, so the
 same waves spawn their own groups only.
 
-Under its threat, each leaning alternative's escort EH moves by x1.14 to
-x1.50 under Swarms, x0.76 to x0.99 under Casters, x0.77 to x0.96 under
-Sappers and x0.87 to x1.08 under Brutes. Over the Warrior's random runs
-i = 81001-81960, the threat's kinds hold this share of waves 3-19's EH in
-runs of that threat, against runs of the others: Swarms 88.1% (56.8%),
-Casters 28.5% (9.9%), Sappers 8.9% (1.8%), Brutes 33.3% (10.1%); and
-each threat's enemies show in 94-100% of waves 3-19.
+Under its threat, each leaning alternative's escort EH moves by x0.99 to
+x1.34 under Swarms, x0.76 to x0.99 under Casters, x0.77 to x0.96 under
+Sappers and x0.87 to x1.08 under Brutes. Over the leaning alternatives,
+the threat's kinds hold this share of the escort's EH under that threat,
+against their mean share under the other three: Swarms 87.2% (56.3%),
+Casters 29.1% (9.6%), Sappers 8.8% (1.8%), Brutes 36.3% (11.9%); and
+every leaning alternative holds a package of each threat.
 
 ## Wave shapes
 
