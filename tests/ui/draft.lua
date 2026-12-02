@@ -1182,6 +1182,14 @@ local function starterLine(c, ans, w)
   return p, p.sub:GetText()
 end
 
+-- Each threat's line: its name, then the answer it asks of the tower.
+local THREAT_LINES = {
+  "Swarms: hit many at once",
+  "Casters: interrupt or focus them",
+  "Zombies: stop them before they burst",
+  "Brutes: armor cuts, single targets",
+}
+
 test("draft: the starter draft names a roster run's threat on its second line, and a set without threats keeps its hint", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2 = ans.L, ans.Sim
@@ -1199,6 +1207,7 @@ test("draft: the starter draft names a roster run's threat on its second line, a
     eq(w.threat, t, "seed " .. seeds[t] .. "'s threat")
     local p, line = starterLine(c, ans, w)
     eq(line, L["THREAT_LINE_" .. t], "threat " .. t .. "'s line")
+    eq(line, THREAT_LINES[t], "threat " .. t .. "'s words")
     -- Its text inside the panel's sides at the smallest window.
     ans.Panels.layout(100, 100)
     local s = p:GetEffectiveScale()
