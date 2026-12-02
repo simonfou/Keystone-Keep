@@ -1478,10 +1478,14 @@ invariants:
   group with `turn` needs a group listed before it in its wave (or its
   alternative) whose `delay` is no later than its own and that spawns
   under every threat (`count` above 0, or each of its `counts`).
-- `rules.threats` is 0 to 8. With threats, a group's `counts` is a list
-  of exactly that many counts, each 0 to 1000 and a whole number of
-  packs, and its `count` may then be 0; without counts, `count` is 1 to
-  1000.
+- `rules.threats` is 0 to 8. A group that lists `counts` may have
+  `count` 0; without counts, `count` is 1 to 1000. With threats, a
+  group's `counts` is a list of exactly that many counts, each 0 to 1000
+  and a whole number of packs, and the group spawns the count of the
+  run's threat; without threats, `counts` is not read and the group
+  spawns its `count` (nothing at 0). A group of a boss enemy spawns a
+  boss in every run: its `count` is above 0 without threats, and each of
+  its `counts` above 0 with them.
 - A wave lists `groups` or `alts`, not both; `alts` is a list of 2 to
   16 alternatives with no gap, each a table with `groups` (a list of at
   least one) and no `at` or `scale` of its own.
