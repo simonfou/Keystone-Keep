@@ -209,7 +209,7 @@ same waves spawn their own groups only.
 
 Under its threat, each leaning alternative's escort EH moves by x1.14 to
 x1.50 under Swarms, x0.76 to x0.99 under Casters, x0.77 to x0.96 under
-Sappers and x0.88 to x1.08 under Brutes. Over the Warrior's random runs
+Sappers and x0.87 to x1.08 under Brutes. Over the Warrior's random runs
 i = 81001-81960, the threat's kinds hold this share of waves 3-19's EH in
 runs of that threat, against runs of the others: Swarms 88.1% (56.8%),
 Casters 28.5% (9.9%), Sappers 8.9% (1.8%), Brutes 33.3% (10.1%); and
@@ -280,7 +280,11 @@ one before it where they do not (waves 1 and 11). Wave 16's Pincer
 shares `every` too, and all four of its rat packs land opposite a
 forager pack. The Pincers of waves 13 and 19 do not, and their zombie
 packs spawn in between: 3 of wave 13's 4 rat packs and 2 of wave 19's 5
-land opposite a forager pack, the others opposite a zombie pack.
+land opposite a forager pack, the others opposite a zombie pack. Under
+a run threat the counts of these groups move and the threat's package
+spawns among their packs, so a turned pack may land opposite a package
+pack (a banshee pair or a zombie, say) or a pack of another group: the
+groups and pairings named above are those of the waves without threats.
 
 Roles enter one by one: hunters from wave 3, the Horror from 4, bosses
 from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
