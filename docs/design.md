@@ -103,6 +103,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   never drafts a wave or two further ([enemies.md](enemies.md#the-rules));
   the Skip button reads plain "Skip", where a set whose Skip heals reads
   its heal ("Skip: heal 3%").
+  - The starter draft names the run's threat on its second line, with
+    the answer it asks of the tower ("Swarms: hit many at once"), before
+    the starter is chosen (section 5).
 - **Slots**: 6 active slots per class, typed slots included (Seal, pet,
   Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
   Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell
@@ -233,6 +236,14 @@ Combat rules shared by every class:
   a wave fell, so a run still replays and resumes bit for bit. Enemies and
   lesser bosses may come back on a later wave, with that wave's scale and
   a larger escort. No run follows a named dungeon's sequence.
+- **One threat per run**: the seed also draws one of four threats
+  (swarms, casters, zombies, brutes), never tied to the keystone level.
+  From wave 3 to wave 19, wave 10 aside, every wave leans towards it:
+  more of the enemies whose answer it asks for (area damage, an
+  interrupt or a kill order, a kill before contact, Armor cuts and
+  single-target damage), fewer of the others. The theme is known from
+  the starter draft; the waves are not
+  ([enemies.md](enemies.md#run-threats)).
 - **Keystone levels**: one ladder per class. A win unlocks the next level,
   and any unlocked level can be replayed. Each level adds about 10% enemy
   health and damage, compounding. Level 1 is an on-ramp won within a few

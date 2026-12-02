@@ -326,6 +326,15 @@ inside the addon.
   in format 14 are not resumed.
 - `tools/balance.lua` takes `spend` (1: the runs spend their Refresh and
   Banish uses) and `first` (the first seed index).
+- Run threats (simulation rules 36): content may declare `threats`, and
+  the seed draws one per run, before the starter draft, which names it
+  on its second line; a wave group may list its count under each threat.
+  The roster declares four (swarms, casters, zombies, brutes), and from
+  wave 3 to 19, wave 10 aside, every alternative leans towards the drawn
+  one: a share of its escort goes to that threat's enemies. Runs saved
+  under rules 35 are not resumed. The balance gate's report adds G8, its
+  cells by threat, reported and not gated, and the feel gates read two
+  seeds of each threat.
 - Refresh and Banish buttons beside Skip in a wave draft, with the uses
   left in the corner. Banish arms first: the next card clicked is banished
   and a new draft is dealt; Banish, Cancel or a right click stops it.

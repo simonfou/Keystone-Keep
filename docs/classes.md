@@ -389,9 +389,12 @@ feel = {
 
 A family the option leaves out has no gate, and a class without the
 option has none. Each marked family gets one test that plays the family
-picker over seeds `1000 + 7919 * i` for i = 1 to 8 (`Feel.GATE_SEEDS`) at
-`gateLevel` (default 1), with no tree nodes, ultimate or Keep ranks, and
-measures the runs as `tools/feel.lua` does. The test takes about 2.5 s
+picker over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel`
+(default 1), with no tree nodes, ultimate or Keep ranks, and measures the
+runs as `tools/feel.lua` does. On content without run threats the seeds
+are i = 1 to 8; on the roster they are the first two seeds of each threat
+in i order (`Feel.gateSeeds`), so that every threat weighs alike in the
+gate (i = 1 to 8 alone draw six caster runs). The test takes about 2.5 s
 (8 runs) and states a cost of 3 s to the shards. It fails on every limit
 the family misses, and prints the numbers it read. The default limits sit
 in `Feel.GATES` (`tests/feel.lua`); shares are in percent (of the health
@@ -631,6 +634,7 @@ otherwise (percentages are of wins, thresholds inclusive):
 | G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
 | G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
 | G7 forced starters | `valueS1` to `valueS3` | each at most 50% |
+| G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-55%, random at most 10%, skip median end wave 8-14, once each threat has 200 runs (below) |
 
 A `value` run that is the very run a `valueS` one played on its seed (the
 same starter, so the same draft log) counts once in G6. `breadth` takes a
@@ -647,6 +651,26 @@ wins). The band, the gap and every other row read the first table.
 G7 keeps one opener from carrying the class: a starter that wins more
 than half its forced runs is a build the draft leads to, whatever the
 rest of the offers are.
+
+On a set with run threats (the roster's), the report prints **G8
+threats** after G7, reported and outside the gate's verdict: per threat,
+its report runs, `random`'s wins, `value`'s wins (both tables' runs when
+there are two, as G2's placed reading), and `skip`'s median end wave,
+then the spread between the best and the worst value cell. A run's
+threat is the simulation's own draw on its seed (`World.threatOf`), so
+the job files hold nothing new. G8 is read only once every threat has 200
+report runs (`Balance.G8_RUNS`): the default report window of 240 seeds
+prints "not read", and n = 1920 gives about 480 runs a threat. It holds
+when every value cell is 25-55%, every random cell at most 10% and every
+skip median end wave 8-14. A second line, for information, gives
+`valueS1` to `valueS3` per threat, the best starter on each, and whether
+each starter is the best or within 5 points of it on some threat while
+none is the best on every threat.
+
+The value picker reads no threat. At the gate's learning runs, tables
+learned per threat hold no card-by-threat difference the learner can tell
+from noise, so a threat-aware picker plays as the blind one; G2 stays the
+blind reading and G8 carries each threat's share of the wins.
 
 A class may state **gate rules**, the `gate` table of its test options
 (`Balance.gateRules` checks it, and a rule it refuses fails the class's

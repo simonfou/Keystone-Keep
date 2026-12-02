@@ -1279,3 +1279,139 @@ test("gate: tools/gate.lua with tables= borrows another gate's tables: no learni
     "the learning jobs of a gate of its own: " .. plain)
   os.execute(("rm -r '%s' '%s' '%s'"):format(dir, other, fresh))
 end, nil, 6)
+
+---------------------------------------------------------------------------
+-- G8, the cells by run threat
+
+-- Runs i = 1 .. n of a hand-made cell where run i's threat is
+-- (i - 1) % 4 + 1, so the k-th run of threat t is i = t + 4 (k - 1): it
+-- is won when k <= won[t], and ends on wave(t, k).
+local function threatOfHand(i) return (i - 1) % 4 + 1 end
+local function threatRuns(n, won, wave)
+  local out = {}
+  for i = 1, n do
+    local t = threatOfHand(i)
+    local k = (i - t) / 4 + 1
+    local w = k <= (won[t] or 0)
+    out[i] = { i = i, status = w and "won" or "lost", wave = w and 20 or (wave and wave(t, k) or 12) }
+  end
+  return out
+end
+
+-- A hand-made report's cells: random, two value cells, skip and three
+-- forced cells, each over n runs.
+local function threatHand(n, g)
+  local skipWave = g.skip or function(t, k) return k % 2 == 1 and 8 or 14 end
+  local cells = { random = threatRuns(n, g.random), skip = threatRuns(n, {}, skipWave),
+    values = { threatRuns(n, g.valueA), threatRuns(n, g.valueB) }, forced = {} }
+  for f = 1, 3 do cells.forced[f] = threatRuns(n, g.forced[f]) end
+  return Balance.threatCells(cells, 4, threatOfHand)
+end
+
+local G8_EDGES = {
+  random = { 20, 0, 5, 10 },
+  valueA = { 50, 110, 60, 80 },
+  valueB = { 50, 110, 70, 80 },
+  forced = { { 60, 60, 60, 60 }, { 50, 58, 40, 61 }, { 10, 10, 10, 10 } },
+}
+
+test("gate: G8 reads the report's cells by run threat, holds at its edges and reads nothing under 200 runs a threat",
+  function()
+  local rows, read = threatHand(800, G8_EDGES)
+  check(read, "200 runs a threat: read")
+  local got = {}
+  for t, r in ipairs(rows) do
+    got[t] = ("%d %d %d/%d %d %d %s %d,%d,%d"):format(r.n, r.random, r.value, r.valueN, r.values[1], r.values[2],
+      tostring(r.median), r.forced[1], r.forced[2], r.forced[3])
+  end
+  eq(table.concat(got, " | "), "200 20 100/400 50 50 11 60,50,10 | 200 0 220/400 110 110 11 60,58,10 | "
+    .. "200 5 130/400 60 70 11 60,40,10 | 200 10 160/400 80 80 11 60,61,10", "each threat's cells")
+  -- At the edges: random 10%, value 25% and 55%, skip median 11.
+  for t = 1, 4 do check(Balance.threatHolds(rows[t]), "threat " .. t .. " holds at its edges") end
+  -- One past each edge.
+  local function holds(change)
+    local g = T.deepCopy(G8_EDGES)
+    change(g)
+    local r = threatHand(800, g)
+    local all = true
+    for t = 1, 4 do all = all and Balance.threatHolds(r[t]) end
+    return all
+  end
+  check(not holds(function(g) g.random[1] = 21 end), "random 10.5%")
+  check(not holds(function(g) g.valueA[1] = 49 end), "value 24.75%")
+  check(not holds(function(g) g.valueA[2] = 111 end), "value 55.25%")
+  local function skipAt(lo, hi)
+    local g = T.deepCopy(G8_EDGES)
+    g.skip = function(t, k) return k % 2 == 1 and lo or hi end
+    local cells = threatHand(800, g)
+    return Balance.threatHolds(cells[1]), cells[1].median
+  end
+  local ok, m = skipAt(7, 8)
+  check(not ok and m == 7.5, "skip median 7.5")
+  ok, m = skipAt(14, 15)
+  check(not ok and m == 14.5, "skip median 14.5")
+  ok, m = skipAt(8, 8)
+  check(ok and m == 8, "skip median 8")
+  -- 199 runs of each threat: not read.
+  local _, short = threatHand(796, G8_EDGES)
+  check(not short, "199 runs a threat: not read")
+  eq(Balance.G8_RUNS, 200, "the runs a threat G8 needs")
+  -- The starter target read literally: valueS3 is nowhere within 5 of the
+  -- best; give it threat 3 and every starter is near the best somewhere,
+  -- none the best everywhere; then let valueS1 lead on every threat.
+  local target, best = Balance.starterTarget(rows)
+  check(not target, "valueS3 never near the best")
+  eq(table.concat(best[1], ",") .. " " .. table.concat(best[4], ","), "1 2", "the best starters")
+  local g = T.deepCopy(G8_EDGES)
+  g.forced[3][3] = 62
+  check(Balance.starterTarget(threatHand(800, g)), "each starter near the best on a threat, none best on all")
+  g.forced[1] = { 70, 70, 70, 70 }
+  g.forced[2] = { 66, 66, 66, 66 }
+  g.forced[3] = { 60, 60, 66, 60 }
+  check(not Balance.starterTarget(threatHand(800, g)), "valueS1 the best on every threat")
+end)
+
+test("gate: tools/gate.lua report prints G8 by each run's threat on a set with threats, and none without", function()
+  local dir = tempDir()
+  os.execute("mkdir -p '" .. dir .. "/runs' '" .. dir .. "/tables'")
+  local A, B = "S:421 0.5 1 2\n", "S:3599 0.5 1 2\n"
+  writeFile(dir .. "/tables/WARRIOR-T2-101.txt", A)
+  writeFile(dir .. "/tables/WARRIOR-T2-103.txt", B)
+  -- Seeds i = 1 .. 12 draw threats 2 2 3 1 2 2 2 2 1 2 2 1: random wins
+  -- i 4 and 9 (Swarms), value i 3 (Zombies) on the first table and i 1
+  -- (Casters) on the second, valueS2 i 12 (Swarms).
+  local function cell(winners, n)
+    local out = {}
+    for i = 1, n or 12 do out[i] = { winners[i] and "won" or "lost", winners[i] and 20 or 11, nil, 1 } end
+    return out
+  end
+  writeCell(dir, "random", cell({ [4] = true, [9] = true }), nil, "WARRIOR")
+  writeCell(dir, "skip", cell({}), nil, "WARRIOR")
+  writeCell(dir, "value-WARRIOR-T2-101", cell({ [3] = true }), A, "WARRIOR")
+  writeCell(dir, "value-WARRIOR-T2-103", cell({ [1] = true }), B, "WARRIOR")
+  writeCell(dir, "valueS1-WARRIOR-T2-101", cell({}), A, "WARRIOR")
+  writeCell(dir, "valueS2-WARRIOR-T2-101", cell({ [12] = true }), A, "WARRIOR")
+  writeCell(dir, "valueS3-WARRIOR-T2-101", cell({}), A, "WARRIOR")
+  for _, label in ipairs({ "family1", "family2", "family3", "greedy", "breadth" }) do
+    writeCell(dir, label, cell({}, 6), nil, "WARRIOR")
+  end
+  local out = tool("report warrior " .. dir .. " report=1 n=12 learn=101 runs=2 spread=103")
+  local want = "G8 threats (reported, not gated): Swarms n 3: random 2/3 66.7%, value 0/6 0.0%, skip median end wave "
+    .. "11.0; Casters n 8: random 0/8 0.0%, value 1/16 6.2%, skip median end wave 11.0; Zombies n 1: random 0/1 0.0%, "
+    .. "value 1/2 50.0%, skip median end wave 11.0; Brutes n 0: random 0/0 -, value 0/0 -, skip median end wave -; "
+    .. "value spread 50.0 points; value 25-55%, random at most 10%, skip median end wave 8-14 on every threat: not read: "
+    .. "under 200 runs a threat\n"
+  check(out:find(want, 1, true), "the G8 line: " .. out)
+  check(out:find("G8 starters by threat (information): Swarms: valueS1 0/3 0.0%, valueS2 1/3 33.3%, valueS3 0/3 "
+    .. "0.0%, best valueS2; ", 1, true), "the starters' line: " .. out)
+  local verdictLine = out:match("\ngate: ([^\n]*)")
+  check(verdictLine and not verdictLine:find("G8", 1, true), "G8 is not part of the verdict: " .. tostring(verdictLine))
+  os.execute("rm -r '" .. dir .. "'")
+  -- The legacy set draws no threat: no G8 line.
+  local legacy = tempDir()
+  handGate(legacy, GATES[1])
+  local plain = tool("report legacy " .. legacy .. (" report=1 n=%d learn=101 runs=2 spread=103"):format(GATES[1].n))
+  check(plain:find("G7 forced starters", 1, true), "a report: " .. plain)
+  check(not plain:find("G8", 1, true), "no G8 line without threats: " .. plain)
+  os.execute("rm -r '" .. legacy .. "'")
+end, nil, 2)

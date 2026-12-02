@@ -773,6 +773,17 @@ healer and the elite caster Humanoids.
   spawns, the spawns still to come, early clear and the win test. Before
   a wave starts its alternatives count for nothing, and no win comes
   while any wave's alternative is still to pick.
+- **Run threats.** Content whose `rules.threats` is n (1 to 8) draws one
+  threat per run, 1 to n with even odds: the first draw of SPAWN
+  substream 0, which no wave uses, on a copy of that stream's words, so
+  it reads the seed alone, moves no stream of the run and is the same on
+  every replay and restore. The world holds it as `threat` (0 without
+  threats), derived from the seed and never saved. A group may then list
+  `counts`, its count under each threat: the run spawns
+  `counts[threat]` of it in place of `count` (`World.groupFull`), and the
+  schedule, the spawns still to come and a snapshot's bounds read that.
+  Content without threats ignores `counts`: every group spawns its
+  `count`.
 - A wave cleared early pulls the schedule forward: once every enemy of
   the waves so far has spawned and none is left, the next wave (and the
   draft before it) starts with the next tick, and every spawn still to
@@ -1465,7 +1476,12 @@ invariants:
   127 rays and `turn` 0 to 255. A pack's back row starts at most 140
   units out (the farthest spawn ring): with `spawnRadius` 100, 14 rows. A
   group with `turn` needs a group listed before it in its wave (or its
-  alternative) whose `delay` is no later than its own.
+  alternative) whose `delay` is no later than its own and that spawns
+  under every threat (`count` above 0, or each of its `counts`).
+- `rules.threats` is 0 to 8. With threats, a group's `counts` is a list
+  of exactly that many counts, each 0 to 1000 and a whole number of
+  packs, and its `count` may then be 0; without counts, `count` is 1 to
+  1000.
 - A wave lists `groups` or `alts`, not both; `alts` is a list of 2 to
   16 alternatives with no gap, each a table with `groups` (a list of at
   least one) and no `at` or `scale` of its own.
@@ -2100,6 +2116,7 @@ checks the combinations the compiler refuses. Units:
 | `pointsPerLevel` | points, 0 to 100 | 0 (no cap) | tree points a run may spend per keystone level |
 | `lowHpBp` | bp, 0 to 10,000 | 2000 | the health share at or below which an enemy carries LOW |
 | `blockBp` | bp, 0 to 10,000 | 5000 | the share of a blocked hit that lands |
+| `threats` | 0 to 8 | 0 (none) | run threats the seed draws one of; groups may list `counts` |
 | `rarityWeights` | list of 4, each 1 to 1000 | 60, 28, 10, 2 | offer weight per rarity, Common to Epic |
 
 ### Tower (`tower`)
@@ -2409,7 +2426,8 @@ always Nearest.
 | `groups` | list | none | its spawn groups |
 | `alts` | 2 to 16 sets, each `{ groups = ... }` | none | alternative group sets, one picked as the wave starts (in place of `groups`) |
 | `enemy` | enemy kind | required | a group's enemy |
-| `count` | 1 to 1000 | required | a group's enemies |
+| `count` | 1 to 1000 (0 to 1000 with `counts`) | required | a group's enemies |
+| `counts` | list of `rules.threats` counts, each 0 to 1000 | none | a group's enemies under each run threat, in place of `count`; ignored without threats |
 | `every` | ticks, 1 to 100,000 | required | between a group's spawn events (one enemy each, or one pack) |
 | `delay` | ticks, 0 to 100,000 | required | a group's first spawn after the wave starts |
 | `pack` | 1 to 1023, dividing `count` | 1 | enemies per spawn event |

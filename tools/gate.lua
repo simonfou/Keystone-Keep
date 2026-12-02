@@ -64,7 +64,10 @@
 --     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
---     one, the first table's. The rows read the class by its gate rules
+--     one, the first table's. On a set with run threats, G8 follows G7:
+--     the cells by each run's threat (Balance.threatCells), reported and
+--     not part of the verdict, read once every threat has
+--     Balance.G8_RUNS report runs. The rows read the class by its gate rules
 --     (the gate option of its test options, Balance.gateRules), which a
 --     line names when there are any; rules=<file> reads it by the table
 --     that Lua file returns instead, rules=none by none. Also written to
@@ -733,6 +736,53 @@ local function report(class, outdir, opt)
     parts[#parts + 1] = ("valueS%d %s %s"):format(f, rate(forced[f]), ok and "ok" or "over")
   end
   put("G7 forced starters: %s; each at most %d%%: %s\n", table.concat(parts, ", "), Balance.G7_CAP, verdict(g7))
+
+  -- G8: on a set that draws run threats, the cells by threat (a run's
+  -- threat is the simulation's draw on its seed). Reported, not gated.
+  if spec.threatN > 0 then
+    local values = { value.runs }
+    if spreadCell then values[2] = spreadCell.runs end
+    local fr = {}
+    for f = 1, 3 do fr[f] = forced[f].runs end
+    local rows, read = Balance.threatCells({ random = random.runs, skip = skip.runs, values = values, forced = fr },
+      spec.threatN, function(i) return Sim.World.threatOf(spec, 1000 + 7919 * i) end)
+    local function threatName(t)
+      local s = L["THREAT_LINE_" .. t]
+      return s and s.text:match("^([^:]+):") or ("threat " .. t)
+    end
+    local g = Balance.G8
+    local holds, top, low = true, nil, nil
+    parts = {}
+    for t, r in ipairs(rows) do
+      holds = holds and Balance.threatHolds(r)
+      if r.valueN > 0 then
+        local v = 100 * r.value / r.valueN
+        top, low = math.max(top or v, v), math.min(low or v, v)
+      end
+      parts[#parts + 1] = ("%s n %d: random %d/%d %s, value %d/%d %s, skip median end wave %s"):format(threatName(t),
+        r.n, r.random, r.n, pct(r.random, r.n), r.value, r.valueN, pct(r.value, r.valueN),
+        r.median and ("%.1f"):format(r.median) or "-")
+    end
+    local g8
+    if not read then
+      g8 = ("not read: under %d runs a threat"):format(Balance.G8_RUNS)
+    else
+      g8 = verdict(holds)
+    end
+    put("G8 threats (reported, not gated): %s; value spread %s points; value %d-%d%%, random at most %d%%, skip median end wave %d-%d on every threat: %s\n",
+      table.concat(parts, "; "), top and ("%.1f"):format(top - low) or "-", g.valueMin, g.valueMax, g.randomMax,
+      g.skipMin, g.skipMax, g8)
+    local target, best = Balance.starterTarget(rows)
+    parts = {}
+    for t, r in ipairs(rows) do
+      local cells, names = {}, {}
+      for f = 1, 3 do cells[f] = ("valueS%d %d/%d %s"):format(f, r.forced[f], r.n, pct(r.forced[f], r.n)) end
+      for k, f in ipairs(best[t]) do names[k] = "valueS" .. f end
+      parts[#parts + 1] = ("%s: %s, best %s"):format(threatName(t), table.concat(cells, ", "), table.concat(names, " and "))
+    end
+    put("G8 starters by threat (information): %s; each starter the best or within 5 points of it on a threat, none the best on every threat: %s\n",
+      table.concat(parts, "; "), target and "yes" or "no")
+  end
 
   local spreadNote
   if spreadCell then

@@ -636,6 +636,101 @@ end
 Balance.G3_FLOOR = 20
 Balance.G7_CAP = 50
 
+-- G8, the gate's report cells split by run threat (reported, not gated).
+-- A threat's cells are read once it has at least G8_RUNS report runs; it
+-- then holds when every value cell is G8.valueMin-valueMax%, every random
+-- cell at most randomMax% and every skip median end wave skipMin-skipMax.
+Balance.G8_RUNS = 200
+Balance.G8 = { valueMin = 25, valueMax = 55, randomMax = 10, skipMin = 8, skipMax = 14 }
+
+-- The report's cells by threat. cells: random, skip, values (the value
+-- cells, one a table), forced (valueS1 to valueS3), each a list of runs
+-- { i, status, wave }; threatN: the set's threats; threatOf(i): run i's
+-- threat, 1 to threatN. Returns per threat t { n, random, values (wins a
+-- value cell), value (their sum), valueN (n times the value cells),
+-- forced (wins a forced cell), ends (the skip losses' end waves), median
+-- }, and whether every threat has G8_RUNS runs.
+function Balance.threatCells(cells, threatN, threatOf)
+  local rows, of = {}, {}
+  for t = 1, threatN do
+    rows[t] = { n = 0, random = 0, values = {}, value = 0, valueN = 0, forced = {}, ends = {} }
+    for k = 1, #cells.values do rows[t].values[k] = 0 end
+    for f = 1, #cells.forced do rows[t].forced[f] = 0 end
+  end
+  local function threat(i)
+    if of[i] == nil then
+      local t = threatOf(i)
+      if rows[t] == nil then error(("run %d: threat %s out of 1-%d"):format(i, tostring(t), threatN), 0) end
+      of[i] = t
+    end
+    return rows[of[i]]
+  end
+  for _, r in ipairs(cells.random) do
+    local row = threat(r.i)
+    row.n = row.n + 1
+    if r.status == "won" then row.random = row.random + 1 end
+  end
+  for k, cell in ipairs(cells.values) do
+    for _, r in ipairs(cell) do
+      local row = threat(r.i)
+      row.valueN = row.valueN + 1
+      if r.status == "won" then
+        row.values[k] = row.values[k] + 1
+        row.value = row.value + 1
+      end
+    end
+  end
+  for f, cell in ipairs(cells.forced) do
+    for _, r in ipairs(cell) do
+      local row = threat(r.i)
+      if r.status == "won" then row.forced[f] = row.forced[f] + 1 end
+    end
+  end
+  for _, r in ipairs(cells.skip) do
+    local row = threat(r.i)
+    if r.status ~= "won" then row.ends[#row.ends + 1] = r.wave end
+  end
+  local read = threatN > 0
+  for t = 1, threatN do
+    rows[t].median = Balance.trueMedian(rows[t].ends)
+    if rows[t].n < Balance.G8_RUNS then read = false end
+  end
+  return rows, read
+end
+
+-- Whether threat row r holds G8's limits.
+function Balance.threatHolds(r)
+  local g = Balance.G8
+  return r.valueN > 0 and Balance.rateAtLeast(r.value, r.valueN, 0, 1, g.valueMin)
+    and Balance.rateAtMost(r.value, r.valueN, 0, 1, g.valueMax)
+    and r.n > 0 and Balance.rateAtMost(r.random, r.n, 0, 1, g.randomMax)
+    and r.median ~= nil and r.median >= g.skipMin and r.median <= g.skipMax
+end
+
+-- The starter target read literally, for information: every forced
+-- starter is the best or within 5 points of the best on at least one
+-- threat, and none is the best on every threat. Returns it and, per
+-- threat, the best starters' indices.
+function Balance.starterTarget(rows)
+  local best, near, onAll = {}, {}, {}
+  local starters = rows[1] and #rows[1].forced or 0
+  for f = 1, starters do near[f], onAll[f] = false, true end
+  for t, r in ipairs(rows) do
+    local top = 0
+    for f = 1, starters do top = math.max(top, r.forced[f]) end
+    best[t] = {}
+    for f = 1, starters do
+      if r.forced[f] == top then best[t][#best[t] + 1] = f else onAll[f] = false end
+      if r.n > 0 and Balance.rateAtLeast(r.forced[f], r.n, top, r.n, -5) then near[f] = true end
+    end
+  end
+  local ok = starters > 0
+  for f = 1, starters do
+    if not near[f] or onAll[f] then ok = false end
+  end
+  return ok, best
+end
+
 -- A class's gate rules (the gate option of its test options), checked:
 --   floors   { [family] = percent }: G3's floor for that family's forced
 --            starter in place of G3_FLOOR, a whole percent 0-100

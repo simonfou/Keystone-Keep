@@ -140,13 +140,91 @@ same effective health (8160 and 8100 at scale 1).
 - The picks depend on the seed alone: a wave cleared early, or a build
   that kills faster, picks the same and sends the same enemies on the
   same rays. A run replays and restores bit for bit.
+- Before any wave, the seed draws the run's threat (Run threats, below),
+  one of four with even odds: the first draw of spawn substream 0, which
+  no wave uses (wave k draws from substream k). The draw reads a copy of
+  that stream's state, so it moves no stream of the run. It is known
+  before the starter draft, which names it, and never saved: a restored
+  run draws it again from its seed. Content without threats (the tests'
+  example sets) draws none.
+
+## Run threats
+
+Every run of the roster has one threat, drawn as it starts (How a run is
+drawn) and named on the starter draft. From wave 3 to wave 19, wave 10
+aside, every alternative leans towards it: the threat's own enemies take
+a share of the alternative's escort from the other threats' enemies, and
+a package of them joins the wave. Waves 1, 2, 10 and 20 and every boss
+group are the same under every threat. A threat's enemies are those its
+answer is asked of:
+
+| Threat | Shown as | Asks for | Kinds |
+| --- | --- | --- | --- |
+| 1 Swarms | Swarms | area damage | Forager, Coastrunner, Rat |
+| 2 Casters | Casters | an interrupt or a kill order | Hunter, Oracle, Banshee, Summoner |
+| 3 Sappers | Zombies | a kill before contact, or a sure block | Zombie |
+| 4 Brutes | Brutes | Armor cuts and single-target damage | Horror, Skeleton |
+
+The lesser and end bosses (kinds 60-66) belong to no threat and never
+move.
+
+The rule works on effective health (EH): a body's health x (Armor + 100),
+plus `deathCount` x the EH of its death spawn, before the wave scale. An
+alternative's escort is its groups but the boss's. Under threat t:
+
+- **The share**: `escort EH x THREAT_SHARE[t] / 10000`, 2000 bp (20%) for
+  every threat.
+- **The package**'s target is `share x 10000 / THREAT_WEIGHT[t]` of EH,
+  the weights being 4500, 38000, 65000 and 12000 bp: a swarm package
+  carries 2.22 times the EH it takes, a caster package 0.26, a zombie
+  package 0.15 and a brute package 0.83, since a body that costs the
+  tower more per point of health asks the same answer with less of it.
+  Its groups, in the whole packs nearest to their part of the target:
+  - Swarms: the alternative's first swarm kind that is not the
+    Coastrunner (the Rat when it has none), in that group's pack size,
+    delay 40.
+  - Casters: Banshee pairs, delay 120, for half the EH, at least one
+    pair; then Hunter triples, delay 80, for the other half (none when
+    it rounds to 0).
+  - Sappers: Zombie pairs, delay 100; a single Zombie when the pairs
+    round to 0.
+  - Brutes: Horrors one at a time, delay 0, for half the EH, at least
+    one; then Skeleton packs of 8, delay 20, for the EH left, when any
+    is left.
+  - A group of e events comes every `min(200, (400 - delay) / (e - 1))`
+    ticks, so its last event is due by tick 400.
+- **The donors**, every group of another threat's kinds, give `take =
+  min(share + max(0, package EH - target), donors' EH)` in proportion,
+  the package's EH counted in its whole packs: each keeps `pack x
+  round(count x (donors - take) / donors / pack)` bodies (rounded half
+  up). What a package's minimum adds past its target, the donors give
+  health for health. The alternative's first group keeps at least one
+  pack. The threat's own groups and the boss's keep their count.
+
+Each leaning alternative lists, after its own groups, the four packages'
+groups with `count` 0 and `counts` holding their count under each threat
+(0 under the other three); a group of its own that some threat moves
+lists `counts` too. Content without threats reads `count` alone, so the
+same waves spawn their own groups only.
+
+Under its threat, each leaning alternative's escort EH moves by x1.14 to
+x1.50 under Swarms, x0.76 to x0.99 under Casters, x0.77 to x0.96 under
+Sappers and x0.88 to x1.08 under Brutes. Over the Warrior's random runs
+i = 81001-81960, the threat's kinds hold this share of waves 3-19's EH in
+runs of that threat, against runs of the others: Swarms 88.1% (56.8%),
+Casters 28.5% (9.9%), Sappers 8.9% (1.8%), Brutes 33.3% (10.1%); and
+each threat's enemies show in 94-100% of waves 3-19.
 
 ## Wave shapes
 
 A wave is a few pack events, not a stream: each group spawns its
 `count` in packs of `pack` bodies spread over `arc` rays to either side
 of the pack's centre, `rows` bodies to a row, every `every` ticks from
-`delay`. A boss opens its wave alone at tick 0.
+`delay`. A boss opens its wave alone at tick 0. The shapes and bodies
+below are the alternatives' own groups, their counts without threats;
+from wave 3 to 19, wave 10 aside, an alternative also lists its threat
+packages' groups after them, and the run's threat moves its counts (Run
+threats).
 
 Every pack spawns as one row (`rows = pack`), each body on a ray of its
 own and at least 3 rays (of 256) from its neighbours: a pack's `arc` is
