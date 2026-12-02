@@ -2284,8 +2284,10 @@ function Sim.compile(content)
       spec.anyThreatCount = 1
     end
     -- A boss group spawns at least one boss in every run, under each
-    -- threat: a run is won once its last wave's boss groups have spawned
-    -- and died, so a boss group that spawns nothing would end it at once.
+    -- threat, in whichever wave it sits. A run is won once its last wave's
+    -- boss groups have spawned and died, so an empty one there would end
+    -- the run at once; an empty one in an earlier wave would leave a boss
+    -- wave without its boss.
     if Int.hasBit(spec.enemies[e].flags, Defs.FLAG_BOSS) then
       local list = spec.groupThreatCount[n]
       if list == nil and spec.groupCount[n] == 0 then error("a boss group spawns no boss", 0) end

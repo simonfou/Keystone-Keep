@@ -198,11 +198,14 @@ end)
 
 test("threats: a boss group spawns its boss under every threat, and in content without threats", function()
   local K_BOSS = 9
-  -- Wave 2 holds the boss group, counts as given, and a walker group.
-  local function boss(threats, count, counts)
+  -- Wave 2, the last, holds the boss group, counts as given, and a walker
+  -- group. With early, wave 1 holds that group and wave 2 a boss group of
+  -- count 1.
+  local function boss(threats, count, counts, early)
+    local tried, plain = g(K_BOSS, count, 1, 0, { counts = counts }), g(K_BOSS, 1, 1, 0)
     local c = base(threats, {
-      { at = 0, groups = { g(K_WALKER, 2, 10, 0) } },
-      { at = 300, groups = { g(K_BOSS, count, 1, 0, { counts = counts }), g(K_WALKER, 2, 10, 0) } },
+      { at = 0, groups = { g(K_WALKER, 2, 10, 0), early and tried or nil } },
+      { at = 300, groups = { early and plain or tried, g(K_WALKER, 2, 10, 0) } },
     })
     c.enemies[#c.enemies + 1] = { kind = K_BOSS, hp = 1000, armor = 0, radius = 4, speed = 80, damage = 0,
       cooldown = 20, range = 0, flags = D.FLAG_BOSS }
@@ -215,6 +218,10 @@ test("threats: a boss group spawns its boss under every threat, and in content w
   eq(compileError(boss(2, 0, { 1, 1 })), nil, "count 0, a boss under every threat")
   eq(compileError(boss(nil, 1, { 0 })), nil, "without threats, a boss group of count 1 ignores its counts")
   eq(compileError(boss(2, 1, nil)), nil, "a boss group without counts")
+  -- The rule holds in every wave, not only in the last.
+  eq(compileError(boss(2, 1, { 1, 0 }, true)), NONE, "an earlier wave's boss group of 0 under a threat")
+  eq(compileError(boss(nil, 0, { 1 }, true)), NONE, "an earlier wave's boss group of count 0 without threats")
+  eq(compileError(boss(2, 0, { 1, 1 }, true)), nil, "an earlier wave's boss group, a boss under every threat")
   -- A group of another enemy may still spawn nothing.
   local walker = boss(nil, 1, nil)
   walker.waves[2].groups[2].count, walker.waves[2].groups[2].counts = 0, { 2 }
