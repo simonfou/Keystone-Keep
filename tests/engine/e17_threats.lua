@@ -169,6 +169,31 @@ test("threats: counts compile one a threat, in whole packs, and content without 
   check(compileError(base(World.THREAT_MAX, waves())) ~= nil, "eight threats, counts of four")
 end)
 
+test("threats: a boss group spawns its boss under every threat, and in content without threats", function()
+  local K_BOSS = 9
+  -- Wave 2 holds the boss group, counts as given, and a walker group.
+  local function boss(threats, count, counts)
+    local c = base(threats, {
+      { at = 0, groups = { g(K_WALKER, 2, 10, 0) } },
+      { at = 300, groups = { g(K_BOSS, count, 1, 0, { counts = counts }), g(K_WALKER, 2, 10, 0) } },
+    })
+    c.enemies[#c.enemies + 1] = { kind = K_BOSS, hp = 1000, armor = 0, radius = 4, speed = 80, damage = 0,
+      cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+    return c
+  end
+  local NONE = "a boss group spawns no boss"
+  eq(compileError(boss(2, 1, { 1, 0 })), NONE, "a boss group of 0 under a threat")
+  eq(compileError(boss(4, 1, { 1, 1, 0, 1 })), NONE, "a boss group of 0 under the third of four threats")
+  eq(compileError(boss(nil, 0, { 1 })), NONE, "a boss group of count 0 without threats")
+  eq(compileError(boss(2, 0, { 1, 1 })), nil, "count 0, a boss under every threat")
+  eq(compileError(boss(nil, 1, { 0 })), nil, "without threats, a boss group of count 1 ignores its counts")
+  eq(compileError(boss(2, 1, nil)), nil, "a boss group without counts")
+  -- A group of another enemy may still spawn nothing.
+  local walker = boss(nil, 1, nil)
+  walker.waves[2].groups[2].count, walker.waves[2].groups[2].counts = 0, { 2 }
+  eq(compileError(walker), nil, "a walker group of count 0 without threats")
+end)
+
 test("threats: a relative direction needs an earlier group that spawns under every threat", function()
   local function turning(threats, counts)
     return base(threats, {
