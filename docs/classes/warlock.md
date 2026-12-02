@@ -236,8 +236,8 @@ on wave 17 at the median.
 
 Every family is ranged (`feel` in the class's test options); on the
 roster's contact waves the Rain of Fire at the tower kills most bodies
-within 20. The feel gate reads the first 8 seeds, and each family's
-far-death limit sits 2 to 3 points under its share there.
+within 20. The feel gate reads 8 seeds, two of each run threat, and
+each family's far-death limit sits under its share there.
 `tools/feel.lua`, keystone 1, the family scripts:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |

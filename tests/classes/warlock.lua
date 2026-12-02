@@ -1297,7 +1297,7 @@ local tests = {
       "| Demonology | 11.7% | 13.5% | " .. n0(feel[2].farDeaths) .. "% |",
       "| Destruction | 17.0% | 16.6% | " .. n0(feel[3].farDeaths) .. "% |",
       "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
-      "feel gate reads the first " .. n0(T.Feel.GATE_SEEDS) .. " seeds",
+      "feel gate reads " .. n0(T.Feel.GATE_SEEDS) .. " seeds, " .. WORD[T.Feel.GATE_SEEDS / c.rules.threats] .. " of each run threat",
     }
     -- Six active slots: the spell slots and the one-card slots a drafted
     -- card takes; the kit's Rain holds its slot with no card to take it.
