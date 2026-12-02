@@ -560,3 +560,25 @@ test("threats: the feel gates read as many seeds of each threat, the first of ea
   eq(table.concat(Feel.gateSeeds(Sim, "LEGACY"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "),
     "content without threats: the first seeds")
 end)
+
+test("threats: the feel gates' seeds give up on a threat that no seed draws", function()
+  local Feel = T.Feel
+  -- A simulation whose two-threat content always draws threat 1; it
+  -- raises past twice the seeds the search may look at, so that a search
+  -- without its bound fails here instead of running on.
+  local draws = 0
+  local stub = {
+    compile = function() return { threatN = 2 } end,
+    contentFor = function() return {} end,
+    World = { threatOf = function()
+      draws = draws + 1
+      if draws > 2 * Feel.GATE_SCAN then error("unbounded", 0) end
+      return 1
+    end },
+  }
+  local ok, err = pcall(Feel.gateSeeds, stub, "ANY")
+  check(not ok, "no seed list")
+  eq(err, "no seed draws threat 2 in the first 1000", "the threat no seed draws")
+  eq(draws, 1000, "the seeds looked at")
+  eq(Feel.GATE_SCAN, 1000, "the seeds the search looks at")
+end)

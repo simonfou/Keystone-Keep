@@ -82,7 +82,9 @@ end
 -- The feel gates' seeds for content set: on content that draws run
 -- threats, the first GATE_SEEDS / threatN seeds of each threat in i
 -- order, so that every threat weighs alike; otherwise the first
--- GATE_SEEDS.
+-- GATE_SEEDS. Raises when the first GATE_SCAN seeds hold too few of a
+-- threat.
+Feel.GATE_SCAN = 1000
 function Feel.gateSeeds(Sim, set)
   local n = Feel.GATE_SEEDS
   local spec = Sim.compile(Sim.contentFor(set))
@@ -91,6 +93,11 @@ function Feel.gateSeeds(Sim, set)
   local per, out, i = {}, {}, 0
   for t = 1, spec.threatN do per[t] = 0 end
   while #out < want * spec.threatN do
+    if i == Feel.GATE_SCAN then
+      for t = 1, spec.threatN do
+        if per[t] < want then error(("no seed draws threat %d in the first %d"):format(t, i), 0) end
+      end
+    end
     i = i + 1
     local seed = Feel.seed(i)
     local t = Sim.World.threatOf(spec, seed)
