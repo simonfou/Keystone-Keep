@@ -718,6 +718,7 @@ Balance.WAVE_FIELDS = { at = true, scale = true, groups = true, alts = true }
 Balance.ALT_FIELDS = { groups = true }
 Balance.GROUP_FIELDS = {
   enemy = true, count = true, every = true, delay = true, pack = true, rows = true, arc = true, turn = true,
+  counts = true,
 }
 
 -- A wave's group lists: its groups, or each of its alternatives' groups

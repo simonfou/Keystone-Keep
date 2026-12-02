@@ -55,6 +55,13 @@ local function set()
   return c
 end
 ns.Content.sets.WARRIOR_TEST = set()
+-- The Warrior with a tower of twice the health, so that whole runs of a
+-- family picker reach the end boss and call the ultimate.
+do
+  local c = T.deepCopy(ns.Content.sets.WARRIOR)
+  c.tower.hp = 2 * c.tower.hp
+  ns.Content.sets.WARRIOR_TOUGH = c
+end
 -- Three short waves of two swarmers.
 do
   local c = set()
@@ -1824,6 +1831,9 @@ local tests = {
     -- until a run calls it, at most 20 seeds (a Fury run first reaches the
     -- end boss on i = 16): every row the tower shows in those runs reads
     -- as above, and the starter's second spell shows under its own name.
+    -- Arms plays the tower of twice the health (WARRIOR_TOUGH): under the
+    -- run threats its runs on the Warrior's own tower end before the end
+    -- boss on every one of these seeds, so its ultimate is never called.
     local names = { { "Rend", "Sweeping Strikes" }, { "Whirlwind" }, { "Revenge", "Thunder Clap" } }
     for f = 1, 3 do
       local pick = T.Balance.makePicker("family" .. f, { "arms", "fury", "protection" })
@@ -1833,7 +1843,8 @@ local tests = {
       local from = f == 3 and 21 or 3
       for i = from, from + 19 do
         local seed = 1000 + 7919 * i
-        local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR", nodes = nodes(first), ult = first })
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = f == 1 and "WARRIOR_TOUGH" or "WARRIOR",
+          nodes = nodes(first), ult = first })
         local state = { r = 1 + seed % 2147483646 }
         local tower = w.ent.id[w.towerSlot]
         while w.status == "running" and w.tick < T.Balance.LIMIT do

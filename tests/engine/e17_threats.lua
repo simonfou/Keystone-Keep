@@ -3,8 +3,12 @@
 -- threat. The draw and its spread, the streams it leaves alone, the
 -- compile checks of counts and of relative directions, the schedule each
 -- threat spawns, exact restores under every threat, and content without
--- threats read as before. Built on small content of its own, registered
--- at load as Content.sets.TH_*.
+-- threats, which ignores counts. Built on small content of its own,
+-- registered at load as Content.sets.TH_*. Then the roster's threats
+-- (Content/Roster.lua): the draw on a roster class, the base groups its
+-- waves spawn without threats, each threat's enemies in every leaning
+-- alternative, three alternatives group by group, restores of whole runs
+-- under each threat, and the feel gates' seeds.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -270,4 +274,210 @@ test("threats: restore bounds a group's spawns left by its count under the run's
   check(Sim.restore(Sim.snapshot(a)), "a good snapshot")
   a.sched.left[5] = 2
   eq(reason(a), "snapshot schedule out of range", "an alternative still to pick past its threat's count")
+end)
+
+---------------------------------------------------------------------------
+-- The roster's threats (Content/Roster.lua)
+
+local R = ns.Content.roster
+local nameOf = {}
+for name, kind in pairs(R.kinds) do nameOf[kind] = name end
+
+-- The waves that lean towards the run's threat.
+local function leans(w) return w >= 3 and w <= 19 and w ~= 10 end
+
+-- The roster's waves compiled under rules without threats: per group that
+-- spawns (count above 0), its wave, alternative, enemy index, count, pack,
+-- rows, arc, interval, first event and turn, hashed. These are the base
+-- groups alone: the groups of a run threat's package never spawn there.
+local OPT_IN_HASH = 2587208442104686
+local OPT_IN_GROUPS = 204
+
+-- Three alternatives as the roster lists them: each group, "KIND count"
+-- when no threat moves it, "KIND count {c1,c2,c3,c4}" when its count
+-- under each threat differs, "+KIND {c1,c2,c3,c4}/pack every E delay D"
+-- for a group that spawns only under its threat.
+local SPOTS = {
+  ["3.1"] = "FORAGER 40 {40,24,32,24}; HUNTER 6 {0,6,6,3}; COASTRUNNER 4; +FORAGER {24,0,0,0}/8 every 180 delay 40;"
+    .. " +BANSHEE {0,2,0,0}/2 every 1 delay 120; +ZOMBIE {0,0,1,0}/1 every 1 delay 100;"
+    .. " +HORROR {0,0,0,1}/1 every 1 delay 0",
+  ["13.2"] = "FORAGER 42 {42,28,28,28}; RAT 56 {56,42,42,42}; ZOMBIE 4 {0,2,4,4}; HUNTER 8 {0,8,4,8};"
+    .. " +FORAGER {42,0,0,0}/14 every 180 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
+    .. " +HUNTER {0,3,0,0}/3 every 1 delay 80; +ZOMBIE {0,0,2,0}/2 every 1 delay 100;"
+    .. " +HORROR {0,0,0,1}/1 every 1 delay 0",
+  ["19.3"] = "FORAGER 64 {64,48,48,48}; BANSHEE 12 {8,12,10,8}; SKELETON 36 {24,24,24,36};"
+    .. " +FORAGER {64,0,0,0}/16 every 120 delay 40; +BANSHEE {0,2,0,0}/2 every 1 delay 120;"
+    .. " +HUNTER {0,3,0,0}/3 every 1 delay 80; +ZOMBIE {0,0,2,0}/2 every 1 delay 100;"
+    .. " +HORROR {0,0,0,1}/1 every 1 delay 0; +SKELETON {0,0,0,8}/8 every 1 delay 20",
+}
+
+test("threats: the roster declares four, and draws them as any content with four does", function()
+  eq(R.rules.threats, 4, "four threats")
+  local spec = Sim.compile(Sim.contentFor("WARRIOR"))
+  eq(spec.threatN, 4, "a roster class compiles them")
+  local first = {}
+  for i = 1, 12 do first[i] = World.threatOf(spec, seedOf(i)) end
+  eq(table.concat(first, " "), "2 2 3 1 2 2 2 2 1 2 2 1", "seeds 1 to 12")
+  -- The threats' kinds: swarms, casters, sappers, brutes; the bosses none.
+  local by = { {}, {}, {}, {} }
+  for kind, t in pairs(R.threatKinds) do by[t][#by[t] + 1] = nameOf[kind] end
+  for t = 1, 4 do table.sort(by[t]) end
+  eq(table.concat(by[1], " ") .. " | " .. table.concat(by[2], " ") .. " | " .. table.concat(by[3], " ") .. " | "
+    .. table.concat(by[4], " "), "COASTRUNNER FORAGER RAT | BANSHEE HUNTER ORACLE SUMMONER | ZOMBIE | HORROR SKELETON",
+    "each threat's kinds")
+  for _, e in ipairs(R.enemies) do
+    if T.Sim.Int.hasBit(e.flags or 0, D.FLAG_ELITE) or T.Sim.Int.hasBit(e.flags or 0, D.FLAG_BOSS) then
+      eq(R.threatKinds[e.kind], nil, nameOf[e.kind] .. ": a boss has no threat")
+    end
+  end
+end)
+
+test("threats: the roster's waves read without threats spawn their base groups; the example sets keep their hashes",
+  function()
+  local spec = Sim.compile({
+    rules = { spawnRadius = 100, armorK = 100 },
+    unit = 1000,
+    tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 1000, armor = 0, abilities = { 1 } },
+    abilities = { { id = 1, act = D.ACT_STRIKE, cd = 4, range = 99, school = D.FROST, tags = D.TAG_SPELL, power = 1,
+      sel = NEAR } },
+    enemies = R.enemies,
+    waves = R.waves,
+  })
+  eq(spec.threatN, 0, "no threats")
+  local out = {}
+  for gi = 1, spec.groupN do
+    if spec.groupCount[gi] > 0 then
+      out[#out + 1] = { spec.groupWave[gi], spec.groupAlt[gi], spec.groupEnemy[gi], spec.groupCount[gi],
+        spec.groupPack[gi], spec.groupRows[gi], spec.groupArc[gi], spec.groupEvery[gi], spec.groupAt[gi],
+        spec.groupTurn[gi] }
+    end
+  end
+  eq(#out, OPT_IN_GROUPS, "the groups that spawn")
+  eq(Sim.contentHash(out), OPT_IN_HASH, "each group as before")
+  eq(Sim.contentHash(ns.Content.legacy), 1538157012484578, "the legacy set")
+  eq(Sim.contentHash(ns.Content.sets.TEST), 2100077379000669, "the fixture set")
+end)
+
+test("threats: under each threat, each leaning alternative holds the threat's enemies; the others list no counts", function()
+  for w, wave in ipairs(R.waves) do
+    for a, set in ipairs(wave.alts) do
+      local where = ("wave %d alternative %d"):format(w, a)
+      local listed = false
+      for _, grp in ipairs(set.groups) do
+        if grp.counts then listed = true end
+      end
+      eq(listed, leans(w), where .. ": lists counts")
+      if leans(w) then
+        for t = 1, 4 do
+          local bodies = 0
+          for _, grp in ipairs(set.groups) do
+            local c = grp.counts and grp.counts[t] or grp.count
+            if R.threatKinds[grp.enemy] == t then bodies = bodies + c end
+          end
+          check(bodies > 0, ("%s, threat %d: none of its enemies"):format(where, t))
+        end
+      end
+    end
+  end
+end)
+
+test("threats: three alternatives read group by group, counts included", function()
+  for spot, want in pairs(SPOTS) do
+    local w, a = spot:match("^(%d+)%.(%d+)$")
+    local parts = {}
+    for _, grp in ipairs(R.waves[tonumber(w)].alts[tonumber(a)].groups) do
+      local name = nameOf[grp.enemy]
+      if grp.counts == nil then
+        parts[#parts + 1] = name .. " " .. grp.count
+      elseif grp.count == 0 then
+        parts[#parts + 1] = ("+%s {%s}/%d every %d delay %d"):format(name, table.concat(grp.counts, ","), grp.pack,
+          grp.every, grp.delay)
+      else
+        parts[#parts + 1] = ("%s %d {%s}"):format(name, grp.count, table.concat(grp.counts, ","))
+      end
+    end
+    eq(table.concat(parts, "; "), want, "alternative " .. spot)
+  end
+end)
+
+-- Plays a roster class's run, the first offer of every draft picked, to
+-- its end or the run limit; on(w), when given, runs before every step.
+local function playRoster(w, on)
+  while w.status == "running" and w.tick < T.Balance.LIMIT do
+    if on then on(w) end
+    if w.draft.open == 1 then Sim.queueInput(w, "pick", w.draft.offerN > 0 and 1 or 0) end
+    Sim.step(w)
+    Sim.drainEvents(w, function() end)
+  end
+end
+
+-- The Warrior with a tower of ten times the health, whose runs reach wave
+-- 12 under every threat.
+do
+  local c = T.deepCopy(ns.Content.sets.WARRIOR)
+  c.tower.hp = 10 * c.tower.hp
+  sets.TH_TOUGH = c
+end
+
+test("threats: a roster run restored at the starter draft, after a draft, on waves 3, 6 and 12 and at tick 5000 "
+  .. "ends as the plain run, under every threat", function()
+  local spec = Sim.compile(Sim.contentFor("TH_TOUGH"))
+  for t = 1, 4 do
+    local seed = seedFor(spec, t)
+    local w = Sim.newRun({ seed = seed, keystone = 1, class = "TH_TOUGH" })
+    eq(w.threat, t, "the threat drawn")
+    local snaps, order = {}, {}
+    local function take(name)
+      if not snaps[name] then
+        snaps[name] = Sim.snapshot(w)
+        order[#order + 1] = name
+      end
+    end
+    take("starter")
+    local drafts = 0
+    playRoster(w, function(v)
+      if v.draft.open == 1 and v.draft.n == 1 then drafts = 1 end
+      if drafts == 1 and v.draft.open == 0 then take("draft 1") end
+      for _, k in ipairs({ 3, 6, 12 }) do
+        if v.wave == k then take("wave " .. k) end
+      end
+      if v.tick == 5000 then take("tick 5000") end
+    end)
+    local want = Sim.hash(w) .. " " .. w.status .. " " .. w.wave .. " " .. w.tick
+    eq(table.concat(order, ", "), "starter, draft 1, wave 3, wave 6, tick 5000, wave 12", "threat " .. t .. ": every point")
+    for _, name in ipairs(order) do
+      local r = assert(Sim.restore(snaps[name]))
+      eq(r.threat, t, ("threat %d, %s: the threat restored"):format(t, name))
+      playRoster(r)
+      eq(Sim.hash(r) .. " " .. r.status .. " " .. r.wave .. " " .. r.tick, want, ("threat %d: restored at %s"):format(t,
+        name))
+    end
+  end
+end, nil, 20)
+
+test("threats: the feel gates read as many seeds of each threat, the first of each in seed order", function()
+  local Feel = T.Feel
+  local spec = Sim.compile(Sim.contentFor("DRUID"))
+  local seeds = Feel.gateSeeds(Sim, "DRUID")
+  eq(#seeds, Feel.GATE_SEEDS, "the gate's seed count")
+  -- The first two seeds of each threat, in i order.
+  local want, per = {}, { 0, 0, 0, 0 }
+  local i = 0
+  while #want < 8 do
+    i = i + 1
+    local t = World.threatOf(spec, seedOf(i))
+    if per[t] < 2 then
+      per[t] = per[t] + 1
+      want[#want + 1] = seedOf(i)
+    end
+  end
+  eq(table.concat(seeds, " "), table.concat(want, " "), "two seeds of each threat")
+  local n = { 0, 0, 0, 0 }
+  for _, seed in ipairs(seeds) do
+    local t = World.threatOf(spec, seed)
+    n[t] = n[t] + 1
+  end
+  eq(table.concat(n, " "), "2 2 2 2", "each threat twice")
+  eq(table.concat(Feel.gateSeeds(Sim, "LEGACY"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "),
+    "content without threats: the first seeds")
 end)

@@ -1,7 +1,7 @@
 -- The class sets that play the roster of Content/Roster.lua: which sets
--- they are, the rules they read (the shared rules but the Skip heal) and
--- the other sets' rules; then where an always-Skip run of each ends, a
--- few seeds each, one row a class.
+-- they are, the rules they read (the shared rules but the Skip heal, and
+-- the run threats) and the other sets' rules; then where an always-Skip
+-- run of each ends, a few seeds each, one row a class.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -28,7 +28,7 @@ local SKIP_ENDS = {
 
   PALADIN = "11 11 11",
 
-  HUNTER = "11 11 11",
+  HUNTER = "12 12 12",
 
   ROGUE = "11 11 11",
 
@@ -38,22 +38,24 @@ local SKIP_ENDS = {
 
   MAGE = "10 10 10",
 
-  WARLOCK = "10 10 10",
+  WARLOCK = "11 11 10",
 
-  DRUID = "12 11 11",
+  DRUID = "12 12 11",
 }
 
-test("roster sets: the roster's rules are the shared rules with no Skip heal; its sets read them", function()
+test("roster sets: the roster's rules are the shared rules with no Skip heal, and four run threats; its sets read them",
+  function()
   local n = 0
   for k, v in pairs(SHARED) do
     n = n + 1
     if k ~= "skipHealBp" then eq(R.rules[k], v, "the roster's " .. k) end
   end
   for k in pairs(R.rules) do
-    check(k == "skipHealBp" or SHARED[k] ~= nil, "the roster's rules hold no " .. k .. " of their own")
+    check(k == "skipHealBp" or k == "threats" or SHARED[k] ~= nil, "the roster's rules hold no " .. k .. " of their own")
   end
   check(n >= 6, "the shared rules read")
   eq(R.rules.skipHealBp, 0, "a Skip heals nothing")
+  eq(R.rules.threats, 4, "four run threats")
   local on, off, listed = 0, 0, {}
   for _, class in ipairs(ns.Content.classes) do
     listed[class] = true

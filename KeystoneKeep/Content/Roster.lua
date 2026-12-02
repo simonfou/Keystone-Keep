@@ -17,6 +17,8 @@ local Content = ns.Content or {}
 ns.Content = Content
 local D = ns.Sim.Defs
 local floorDiv = ns.Sim.Int.floorDiv
+local function min(a, b) if a < b then return a end return b end
+local function max(a, b) if a > b then return a end return b end
 
 -- Enemy kinds 50-66.
 local FORAGER, COASTRUNNER, HUNTER, ORACLE, RAT = 50, 51, 52, 53, 54
@@ -270,12 +272,179 @@ local WAVES = {
     { g(AKUMAI, 1, 1, 1, 0), g(RAT, 64, 16, 90, 40), g(BANSHEE, 4, 2, 140, 120),
       g(HORROR, 1, 1, 1, 0), g(SKELETON, 12, 12, 1, 20) } },
 }
+
+-- Run threats. The run's seed draws one of four as the run starts, and
+-- the starter draft names it: from wave LEAN_FROM to LEAN_TO, every
+-- alternative gives the threat's enemies a share of its escort's
+-- effective health (its groups but the boss's), taken from the groups of
+-- the other threats in proportion and in whole packs, and given to the
+-- threat's own package. A threat's enemies are those its answer is asked
+-- of: area damage (swarms), an interrupt or a kill order (casters, the
+-- summoner among them), a kill before contact or a sure block (sappers),
+-- Armor cuts and single-target damage (brutes). THREAT_SHARE 0 reads the
+-- waves without threats.
+local SWARMS, CASTERS, SAPPERS, BRUTES = 1, 2, 3, 4
+local THREATS = 4
+local THREAT_SHARE = { 2000, 2000, 2000, 2000 }
+-- What a threat's package weighs against the effective health it takes,
+-- in bp: a package of weight 20000 holds half the effective health it
+-- replaces, so that a threat whose bodies cost the tower more per point
+-- of health asks about as much as a swarm.
+local THREAT_WEIGHT = { 4500, 38000, 65000, 12000 }
+-- Packs each group of a threat's package brings at least, so that the
+-- threat shows in every leaning wave.
+local THREAT_MIN_PACKS = 1
+local LEAN_FROM, LEAN_TO = 3, 19
+-- Waves in that span that keep their escort whatever the threat.
+local LEAN_KEEP = { [10] = true }
+local KIND_THREAT = {
+  [FORAGER] = SWARMS, [COASTRUNNER] = SWARMS, [RAT] = SWARMS,
+  [HUNTER] = CASTERS, [ORACLE] = CASTERS, [BANSHEE] = CASTERS, [SUMMONER] = CASTERS,
+  [ZOMBIE] = SAPPERS,
+  [HORROR] = BRUTES, [SKELETON] = BRUTES,
+}
+roster.threatKinds = KIND_THREAT
+
+-- Effective health of one body of a kind before the wave scale, in
+-- health x (Armor + 100), its death spawns included.
+local EH = {}
+local enemyN = 0
+while roster.enemies[enemyN + 1] do enemyN = enemyN + 1 end
+for i = 1, enemyN do
+  local e = roster.enemies[i]
+  EH[e.kind] = e.hp * (e.armor + 100)
+end
+for i = 1, enemyN do
+  local e = roster.enemies[i]
+  if e.deathEnemy then EH[e.kind] = EH[e.kind] + e.deathCount * EH[e.deathEnemy] end
+end
+
+-- A package group of n bodies in packs of pack, its events spread from
+-- delay to tick 400 at most.
+local function packGroup(kind, n, pack, delay)
+  local events = floorDiv(n, pack)
+  local every = 1
+  if events > 1 then every = min(200, floorDiv(400 - delay, events - 1)) end
+  return g(kind, n, pack, every, delay)
+end
+
+-- The whole packs of kind nearest to effective health eh.
+local function roundPacks(eh, kind, pack)
+  return pack * floorDiv(2 * eh + EH[kind] * pack, 2 * EH[kind] * pack)
+end
+
+-- Threat t's package of effective health eh in an alternative whose
+-- first swarm group is of swarmKind in packs of swarmPack: its groups, in
+-- order, and their effective health. A caster, sapper or brute package
+-- holds at least its minimum (a banshee pair, a zombie, a Horror), so
+-- that the threat shows in every leaning wave.
+local function package(t, eh, swarmKind, swarmPack)
+  local out, n, total = {}, 0, 0
+  local function add(kind, c, pack, delay)
+    if c > 0 then
+      n = n + 1
+      out[n] = packGroup(kind, c, pack, delay)
+      total = total + c * EH[kind]
+    end
+  end
+  local least = THREAT_MIN_PACKS
+  if t == SWARMS then
+    add(swarmKind, roundPacks(eh, swarmKind, swarmPack), swarmPack, 40)
+  elseif t == CASTERS then
+    local half = floorDiv(eh, 2)
+    add(BANSHEE, max(roundPacks(half, BANSHEE, 2), 2 * least), 2, 120)
+    add(HUNTER, roundPacks(eh - half, HUNTER, 3), 3, 80)
+  elseif t == SAPPERS then
+    local c = roundPacks(eh, ZOMBIE, 2)
+    if c > 0 then add(ZOMBIE, c, 2, 100) else add(ZOMBIE, least, 1, 100) end
+  else
+    local horrors = max(roundPacks(floorDiv(eh, 2), HORROR, 1), least)
+    add(HORROR, horrors, 1, 0)
+    if eh > horrors * EH[HORROR] then add(SKELETON, roundPacks(eh - horrors * EH[HORROR], SKELETON, 8), 8, 20) end
+  end
+  return out, n, total
+end
+
+-- The alternative's groups under every threat: each base group with its
+-- counts, then each threat's package groups (count 0 without threats).
+local function leanAlt(groups)
+  local gn = 0
+  while groups[gn + 1] do gn = gn + 1 end
+  local counts = {}
+  for j = 1, gn do counts[j] = {} end
+  local extra, en = {}, 0
+  local swarmKind, swarmPack = 0, 8
+  local escort = 0
+  for j = 1, gn do
+    local grp = groups[j]
+    if KIND_THREAT[grp.enemy] then escort = escort + grp.count * EH[grp.enemy] end
+    if KIND_THREAT[grp.enemy] == SWARMS and swarmKind == 0 and grp.enemy ~= COASTRUNNER then
+      swarmKind, swarmPack = grp.enemy, grp.pack
+    end
+  end
+  if swarmKind == 0 then swarmKind = RAT end
+  for t = 1, THREATS do
+    local donors = 0
+    for j = 1, gn do
+      local k = KIND_THREAT[groups[j].enemy]
+      if k and k ~= t then donors = donors + groups[j].count * EH[groups[j].enemy] end
+    end
+    -- The package weighs the share it takes; what its minimum adds past
+    -- that weight the donors give health for health.
+    local share = floorDiv(escort * THREAT_SHARE[t], 10000)
+    local want = floorDiv(share * 10000, THREAT_WEIGHT[t])
+    local list, ln, pkg = package(t, want, swarmKind, swarmPack)
+    local take = min(share + max(0, pkg - want), donors)
+    local removed = 0
+    for j = 1, gn do
+      local grp = groups[j]
+      local k = KIND_THREAT[grp.enemy]
+      local c = grp.count
+      if k and k ~= t and donors > 0 then
+        c = grp.pack * floorDiv(2 * grp.count * (donors - take) + donors * grp.pack, 2 * donors * grp.pack)
+        if j == 1 and c == 0 then c = grp.pack end
+      end
+      counts[j][t] = c
+      removed = removed + (grp.count - c) * EH[grp.enemy]
+    end
+    for i = 1, ln do
+      local pg = list[i]
+      local c = pg.count
+      pg.count = 0
+      pg.counts = {}
+      for u = 1, THREATS do pg.counts[u] = 0 end
+      pg.counts[t] = c
+      en = en + 1
+      extra[en] = pg
+    end
+  end
+  local out = {}
+  for j = 1, gn do
+    local grp = groups[j]
+    local same = true
+    for t = 1, THREATS do
+      if counts[j][t] ~= grp.count then same = false end
+    end
+    local copy = { enemy = grp.enemy, count = grp.count, pack = grp.pack, arc = grp.arc, rows = grp.rows,
+      every = grp.every, delay = grp.delay, turn = grp.turn }
+    if not same then copy.counts = counts[j] end
+    out[j] = copy
+  end
+  for i = 1, en do out[gn + i] = extra[i] end
+  return out
+end
+
+local leaning = THREAT_SHARE[1] + THREAT_SHARE[2] + THREAT_SHARE[3] + THREAT_SHARE[4] > 0
+if leaning then rules.threats = THREATS end
+
 local w = 1
 while WAVES[w] do
   local row = WAVES[w]
   local alts, a = {}, 2
   while row[a] do
-    alts[a - 1] = { groups = row[a] }
+    local groups = row[a]
+    if leaning and w >= LEAN_FROM and w <= LEAN_TO and not LEAN_KEEP[w] then groups = leanAlt(groups) end
+    alts[a - 1] = { groups = groups }
     a = a + 1
   end
   roster.waves[w] = { at = (w - 1) * WAVE_TICKS, scale = row[1], alts = alts }

@@ -45,8 +45,10 @@ Feel.BUCKET_NAMES = { "0-16", "16-28", "28-45", "45-70", "70+" }
 -- A crowd: this many enemies or more within RING.
 Feel.CROWD = 3
 
--- The feel gates' runs: seeds 1000 + 7919 * i for i = 1 .. GATE_SEEDS
--- (tools/balance.lua's), the family picker, at the class's gateLevel.
+-- The feel gates' runs: GATE_SEEDS seeds 1000 + 7919 * i (tools/balance.lua's),
+-- the first ones in i order, as many of each run threat on content that
+-- draws them (Feel.gateSeeds), the family picker, at the class's
+-- gateLevel.
 Feel.GATE_SEEDS = 8
 
 -- The gates' default limits, by role, in percent where a share. A min
@@ -74,6 +76,29 @@ function Feel.seed(i) return 1000 + 7919 * i end
 function Feel.seeds(n)
   local out = {}
   for i = 1, n do out[i] = Feel.seed(i) end
+  return out
+end
+
+-- The feel gates' seeds for content set: on content that draws run
+-- threats, the first GATE_SEEDS / threatN seeds of each threat in i
+-- order, so that every threat weighs alike; otherwise the first
+-- GATE_SEEDS.
+function Feel.gateSeeds(Sim, set)
+  local n = Feel.GATE_SEEDS
+  local spec = Sim.compile(Sim.contentFor(set))
+  if spec.threatN == 0 then return Feel.seeds(n) end
+  local want = math.floor(n / spec.threatN)
+  local per, out, i = {}, {}, 0
+  for t = 1, spec.threatN do per[t] = 0 end
+  while #out < want * spec.threatN do
+    i = i + 1
+    local seed = Feel.seed(i)
+    local t = Sim.World.threatOf(spec, seed)
+    if per[t] < want then
+      per[t] = per[t] + 1
+      out[#out + 1] = seed
+    end
+  end
   return out
 end
 

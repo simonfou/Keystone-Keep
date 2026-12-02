@@ -450,13 +450,13 @@ local function optionProblems(options)
 end
 
 -- A feel gate (Feel.gates): the gate's family, played with its family
--- picker over the first Feel.GATE_SEEDS seeds at the gate level, fails
+-- picker over Feel.GATE_SEEDS seeds (Feel.gateSeeds) at the gate level, fails
 -- on every limit of its role it misses. It plays the class's set, or the
 -- set options.feelSets names for the family. Returns the stats it read.
 local function feelGate(class, options, gate)
   local level = options.gateLevel or 1
   local set = options.feelSets and options.feelSets[gate.family] or class
-  local cell = T.Feel.measure(Sim, set, "family" .. gate.family, level, T.Feel.seeds(T.Feel.GATE_SEEDS),
+  local cell = T.Feel.measure(Sim, set, "family" .. gate.family, level, T.Feel.gateSeeds(Sim, set),
     { names = options.families })
   local s = T.Feel.stats(cell)
   local on = set == class and "" or (" on " .. set)
