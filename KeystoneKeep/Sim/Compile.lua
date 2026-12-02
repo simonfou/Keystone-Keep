@@ -1871,6 +1871,9 @@ function Sim.compile(content)
   -- mark, and the share (bp) of a blocked hit that lands.
   spec.lowHpBp = opt(rules, "lowHpBp", 0, 10000, 2000)
   spec.blockBp = opt(rules, "blockBp", 0, 10000, 5000)
+  -- Run threats: how many the run's seed draws one of (0: none). A wave
+  -- group may then list its count under each threat (counts).
+  spec.threatN = opt(rules, "threats", 0, World.THREAT_MAX, 0)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
   for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end
@@ -2231,6 +2234,8 @@ function Sim.compile(content)
   -- spec.lastAltWave: the last wave with alternatives (0: none).
   spec.waveAlts, spec.waveG1, spec.waveG2, spec.groupAlt = {}, {}, {}, {}
   spec.anyAlts, spec.lastAltWave = 0, 0
+  -- Per group, its count under each run threat (nil: count under all).
+  spec.groupThreatCount, spec.anyThreatCount = {}, 0
   -- Compiles one group of wave w (alternative alt) starting at tick at.
   local function addGroup(w, alt, at, grp)
     local kind = need(grp, "enemy", 1, 100000)
@@ -2244,7 +2249,11 @@ function Sim.compile(content)
     spec.groupWave[n] = w
     spec.groupAlt[n] = alt
     spec.groupEnemy[n] = e
-    spec.groupCount[n] = need(grp, "count", 1, 1000)
+    -- A group may list its count under each run threat (counts, one
+    -- whole number of packs a threat, 0 allowed); count is then its count
+    -- in content without threats, and may be 0. Content without threats
+    -- ignores counts: the group spawns its count.
+    spec.groupCount[n] = need(grp, "count", grp.counts ~= nil and 0 or 1, 1000)
     spec.groupEvery[n] = need(grp, "every", 1, 100000)
     spec.groupAt[n] = at + need(grp, "delay", 0, 100000)
     local pack = opt(grp, "pack", 1, World.MAX_ENT, 1)
@@ -2262,10 +2271,23 @@ function Sim.compile(content)
     spec.groupTurn[n] = opt(grp, "turn", 0, 255, -1)
     if grp.pack ~= nil or grp.rows ~= nil or grp.arc ~= nil or grp.turn ~= nil then spec.anyPack = 1 end
     if spec.groupTurn[n] >= 0 then spec.anyTurn = 1 end
+    if grp.counts ~= nil and spec.threatN > 0 then
+      if type(grp.counts) ~= "table" or listCount(grp.counts) ~= spec.threatN or grp.counts[spec.threatN + 1] ~= nil then
+        error("a group's counts are not one a threat", 0)
+      end
+      local list = {}
+      for t = 1, spec.threatN do
+        list[t] = need(grp.counts, t, 0, 1000)
+        if Int.floorMod(list[t], pack) ~= 0 then error("a group's count is not a whole number of packs", 0) end
+      end
+      spec.groupThreatCount[n] = list
+      spec.anyThreatCount = 1
+    end
   end
   -- A group that turns from the previous event of its wave needs an event
   -- that always comes first: a group listed before it in its set, whose
-  -- first event is due no later than its own. Spawns run in group order
+  -- first event is due no later than its own and which spawns under every
+  -- run threat (a count above 0 under each). Spawns run in group order
   -- and a full world holds every later group, so that group's first event
   -- always comes before this one's.
   local function checkTurns(g1, g2)
@@ -2273,7 +2295,15 @@ function Sim.compile(content)
       if spec.groupTurn[g] >= 0 then
         local before = false
         for h = g1, g - 1 do
-          if spec.groupAt[h] <= spec.groupAt[g] then before = true end
+          local spawns = spec.groupCount[h] > 0
+          local list = spec.groupThreatCount[h]
+          if list ~= nil then
+            spawns = true
+            for t = 1, spec.threatN do
+              if list[t] == 0 then spawns = false end
+            end
+          end
+          if spawns and spec.groupAt[h] <= spec.groupAt[g] then before = true end
         end
         if not before then error("a relative direction has no event before it", 0) end
       end

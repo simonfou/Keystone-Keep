@@ -119,6 +119,30 @@ World.BUF_FIELD_COUNT = 4
 World.DELAY_FIELDS = { "at", "row", "tgt", "tgtId", "power", "depth" }
 World.DELAY_FIELD_COUNT = 6
 
+-- Run threats a content set may declare (rules.threats).
+World.THREAT_MAX = 8
+
+-- The run's threat, 1 .. spec.threatN (0: content without threats): the
+-- first draw of SPAWN substream 0, which no wave uses (wave k draws from
+-- substream k). It reads the seed alone, so it is known before the
+-- starter draft opens, never saved, and the same on every replay and
+-- restore. The draw runs on a copy of the substream's words, so the run's
+-- own streams stay as they are.
+function World.threatOf(spec, seed)
+  if spec.threatN == 0 then return 0 end
+  local words = Rng.streamWords(seed, Rng.SPAWN, 0)
+  local z = Rng.nextZ(words, 0)
+  return floorDiv((z - 1) * spec.threatN, Rng.M1) + 1
+end
+
+-- Group g's spawns in this run: its count under the run's threat when it
+-- lists one a threat, else its count.
+function World.groupFull(world, g)
+  local list = world.spec.groupThreatCount[g]
+  if list ~= nil and world.threat > 0 then return list[world.threat] end
+  return world.spec.groupCount[g]
+end
+
 function World.alloc(spec, header)
   local MAX = World.MAX_ENT
   local ent = {
@@ -146,6 +170,8 @@ function World.alloc(spec, header)
   return {
     header = header,
     spec = spec,
+    -- The run's threat (World.threatOf), derived from the seed.
+    threat = header.seed and World.threatOf(spec, header.seed) or 0,
     tick = 0,
     status = "running",
     wave = 0,

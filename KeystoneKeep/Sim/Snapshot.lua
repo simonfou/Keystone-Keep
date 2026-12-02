@@ -512,7 +512,7 @@ local function badSchedule(w)
   end
   local sum = 0
   for g = 1, spec.groupN do
-    local left, count, a = sched.left[g], spec.groupCount[g], spec.groupAlt[g]
+    local left, count, a = sched.left[g], World.groupFull(w, g), spec.groupAlt[g]
     if left < 0 or left > count or Int.floorMod(left, spec.groupPack[g]) ~= 0 then
       return "snapshot schedule out of range"
     end
@@ -837,6 +837,9 @@ function Snapshot.read(s, compile)
     if not spec then return nil, cerr end
     local w = World.alloc(spec, h)
     codec(w, sink)
+    -- The run's threat reads the seed, which the codec has just decoded.
+    local seed = w.header.seed
+    if Int.isInt(seed) and seed >= 1 and seed <= Defs.SEED_MAX then w.threat = World.threatOf(spec, seed) end
     local sum = digest(sink)
     local stored = sink:int()
     local bad = Snapshot.validate(w)
