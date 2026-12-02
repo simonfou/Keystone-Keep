@@ -169,6 +169,33 @@ test("threats: counts compile one a threat, in whole packs, and content without 
   check(compileError(base(World.THREAT_MAX, waves())) ~= nil, "eight threats, counts of four")
 end)
 
+-- Eight threats, the most content may declare: one group, whose count
+-- under threat t is t.
+sets.TH_EIGHT = base(8, { { at = 0, groups = { g(K_WALKER, 2, 10, 0, { counts = { 1, 2, 3, 4, 5, 6, 7, 8 } }) } } })
+
+test("threats: content declares up to eight, and the draw reaches each of them", function()
+  eq(compileError(base(9, waves())), "content field threats out of range", "nine threats")
+  eq(compileError(sets.TH_EIGHT), nil, "eight threats, counts of eight")
+  local spec = Sim.compile(sets.TH_EIGHT)
+  eq(spec.threatN, 8, "eight threats")
+  local n, seen = {}, {}
+  for i = 1, 2000 do
+    local t = World.threatOf(spec, seedOf(i))
+    n[t] = (n[t] or 0) + 1
+    if not seen[t] then seen[t] = seedOf(i) end
+  end
+  local parts, sum = {}, 0
+  for t = 1, 8 do
+    parts[t] = n[t] or 0
+    sum = sum + (n[t] or 0)
+  end
+  eq(sum, 2000, "every draw is 1 to 8")
+  for t = 1, 8 do check((n[t] or 0) > 0, ("threat %d drawn over 2000 seeds: %s"):format(t, table.concat(parts, " "))) end
+  -- The run of a seed that draws threat 8 spawns the group's eighth count.
+  local w = run("TH_EIGHT", seen[8])
+  eq(w.threat .. " " .. w.sched.left[1], "8 8", "threat 8: its count")
+end)
+
 test("threats: a boss group spawns its boss under every threat, and in content without threats", function()
   local K_BOSS = 9
   -- Wave 2 holds the boss group, counts as given, and a walker group.
@@ -207,6 +234,10 @@ test("threats: a relative direction needs an earlier group that spawns under eve
   eq(compileError(turning(4, { 2, 2, 0, 2 })), NO, "an anchor that spawns nothing under one threat")
   eq(compileError(turning(4, { 2, 2, 2, 2 })), nil, "an anchor under every threat")
   eq(compileError(turning(4, nil)), nil, "an anchor without counts")
+  -- Under threats its counts decide, whatever its count.
+  local listed = turning(4, { 2, 2, 2, 2 })
+  listed.waves[1].groups[1].count = 0
+  eq(compileError(listed), nil, "an anchor of count 0 that spawns under every threat")
   local zero = turning(nil, { 2, 2, 2, 2 })
   zero.waves[1].groups[1].count = 0
   eq(compileError(zero), NO, "an anchor of count 0 without threats")
@@ -426,9 +457,10 @@ test("threats: three alternatives read group by group, counts included", functio
 end)
 
 -- Plays a roster class's run, the first offer of every draft picked, to
--- its end or the run limit; on(w), when given, runs before every step.
-local function playRoster(w, on)
-  while w.status == "running" and w.tick < T.Balance.LIMIT do
+-- its end or tick limit (the run limit when nil); on(w), when given, runs
+-- before every step.
+local function playRoster(w, on, limit)
+  while w.status == "running" and w.tick < (limit or T.Balance.LIMIT) do
     if on then on(w) end
     if w.draft.open == 1 then Sim.queueInput(w, "pick", w.draft.offerN > 0 and 1 or 0) end
     Sim.step(w)
@@ -479,6 +511,28 @@ test("threats: a roster run restored at the starter draft, after a draft, on wav
     end
   end
 end, nil, 20)
+
+test("threats: a roster run at the lowest and the highest seed restores its threat and plays on as the plain run",
+  function()
+  -- Seed 1 draws threat 1 and the highest seed threat 4.
+  for _, case in ipairs({ { 1, 1 }, { D.SEED_MAX, 4 } }) do
+    local seed, t = case[1], case[2]
+    local w = Sim.newRun({ seed = seed, keystone = 1, class = "WARRIOR" })
+    eq(w.threat, t, ("seed %d: the threat drawn"):format(seed))
+    local snaps = { Sim.snapshot(w) }
+    playRoster(w, function(v) if v.tick == 600 and not snaps[2] then snaps[2] = Sim.snapshot(v) end end, 1500)
+    check(snaps[2], ("seed %d: a snapshot at tick 600"):format(seed))
+    local want = Sim.hash(w) .. " " .. w.status .. " " .. w.wave .. " " .. w.tick
+    for k, snap in ipairs(snaps) do
+      local back, err = Sim.restore(snap)
+      check(back, ("seed %d, snapshot %d: restored: %s"):format(seed, k, tostring(err)))
+      eq(back.threat, t, ("seed %d, snapshot %d: the threat restored"):format(seed, k))
+      playRoster(back, nil, 1500)
+      eq(Sim.hash(back) .. " " .. back.status .. " " .. back.wave .. " " .. back.tick, want,
+        ("seed %d, snapshot %d: plays on as the plain run"):format(seed, k))
+    end
+  end
+end, nil, 4)
 
 test("threats: the feel gates read as many seeds of each threat, the first of each in seed order", function()
   local Feel = T.Feel
