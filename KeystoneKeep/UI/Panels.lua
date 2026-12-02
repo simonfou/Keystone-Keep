@@ -955,7 +955,8 @@ function refreshDraft(p)
 	end
 	if d.n == 0 then
 		p.title:SetText(L.DRAFT_STARTER)
-		p.sub:SetText(L.DRAFT_STARTER_HINT)
+		-- A run with a threat names it here, before its starter is chosen.
+		p.sub:SetText(world.threat > 0 and L["THREAT_LINE_" .. world.threat] or L.DRAFT_STARTER_HINT)
 	else
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
 		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))

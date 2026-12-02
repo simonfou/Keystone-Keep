@@ -163,6 +163,11 @@ L.KEEP_4_FACE = "+1 Banish per run per rank"
 -- The draft.
 L.DRAFT_STARTER = "Choose a starting spell"
 L.DRAFT_STARTER_HINT = "Each one leads to a different build."
+-- The run's threat, on the starter draft's second line (36 characters at most).
+L.THREAT_LINE_1 = "Swarms: hit many at once"
+L.THREAT_LINE_2 = "Casters: interrupt or focus them"
+L.THREAT_LINE_3 = "Zombies: stop them before they burst"
+L.THREAT_LINE_4 = "Brutes: armor cuts, single targets"
 L.DRAFT_TITLE = "Choose a card"
 L.DRAFT_RARE = "Rare draft"
 L.DRAFT_AFTER_FMT = "Wave %.0f of %.0f survived"

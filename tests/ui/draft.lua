@@ -1170,3 +1170,55 @@ for _, class in ipairs(ns.Content.classes) do
       w.wave, w.tick, frames, w.inputLog.n, os.clock() - t0))
   end, class, 1.5)
 end
+
+-- Hands world w to the driver at its starter draft; returns the draft
+-- panel and its second line.
+local function starterLine(c, ans, w)
+  ans.Driver.setWorld(w)
+  ans.Panels.refresh()
+  eq(ans.Panels.current(), "draft", "the starter draft")
+  local p = ans.Panels.frames.draft
+  eq(p.title:GetText(), ans.L.DRAFT_STARTER, "the starter draft's title")
+  return p, p.sub:GetText()
+end
+
+test("draft: the starter draft names a roster run's threat on its second line, and a set without threats keeps its hint", function()
+  local c, ans = draftOpen("warrior")
+  local L, Sim2 = ans.L, ans.Sim
+  local spec = ans.Driver.getWorld().spec
+  eq(spec.threatN, 4, "the roster's four threats")
+  -- Seeds 1000 + 7919 i: i 4 draws Swarms, i 1 Casters, i 3 Zombies;
+  -- then the first that draws Brutes.
+  local function seedOf(i) return 1000 + 7919 * i end
+  local seeds = { seedOf(4), seedOf(1), seedOf(3) }
+  for i = 1, 100 do
+    if not seeds[4] and Sim2.World.threatOf(spec, seedOf(i)) == 4 then seeds[4] = seedOf(i) end
+  end
+  for t = 1, 4 do
+    local w = Sim2.newRun({ seed = seeds[t], keystone = 1, class = "WARRIOR" })
+    eq(w.threat, t, "seed " .. seeds[t] .. "'s threat")
+    local p, line = starterLine(c, ans, w)
+    eq(line, L["THREAT_LINE_" .. t], "threat " .. t .. "'s line")
+    -- Its text inside the panel's sides at the smallest window.
+    ans.Panels.layout(100, 100)
+    local s = p:GetEffectiveScale()
+    local panel = box(c, p)
+    local sl = c.rect(p.sub)
+    local width = #line * 5 * s
+    check(sl - width / 2 >= panel[1] - E and sl + width / 2 <= panel[2] + E, "threat " .. t .. ": the line inside the panel")
+    ans.Panels.layout(1000, 1000)
+  end
+  -- The Warrior's set with rules that declare no threats.
+  local plain = T.deepCopy(ans.Content.sets.WARRIOR)
+  plain.rules.threats = nil
+  ans.Content.sets.TH_PLAIN_WARRIOR = plain
+  local w = Sim2.newRun({ seed = seedOf(1), keystone = 1, class = "TH_PLAIN_WARRIOR" })
+  eq(w.threat, 0, "no threat")
+  local _, line = starterLine(c, ans, w)
+  ans.Content.sets.TH_PLAIN_WARRIOR = nil
+  eq(line, L.DRAFT_STARTER_HINT, "content without threats: the hint")
+  -- Every threat line at most as long as the hint, 36 characters.
+  eq(#L.DRAFT_STARTER_HINT, 36, "the hint's length")
+  for t = 1, 4 do check(#L["THREAT_LINE_" .. t] <= 36, "THREAT_LINE_" .. t .. " fits 36 characters") end
+  eq(rawget(L, "THREAT_LINE_5"), nil, "four lines")
+end)
