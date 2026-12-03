@@ -538,5 +538,7 @@ inside the addon.
   Pyroclasm is offered from the start: each enemy a Rain pulse hits has
   a 25% chance to be stunned. Hand of Gul'dan's Wild Imps stay 6 s and
   cast a 15% Firebolt. Death Coil comes every 20 s.
+- On the roster a keystone level adds 8% enemy health, damage and cast
+  power, compounding, where the shared rules keep 10%.
 - The nine classes play the roster. The shared roster stays in the
   content, played by no class.

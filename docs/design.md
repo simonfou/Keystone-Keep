@@ -245,7 +245,7 @@ Combat rules shared by every class:
   the starter draft; the waves are not
   ([enemies.md](enemies.md#run-threats)).
 - **Keystone levels**: one ladder per class. A win unlocks the next level,
-  and any unlocked level can be replayed. Each level adds about 10% enemy
+  and any unlocked level can be replayed. Each level adds about 8% enemy
   health and damage, compounding. Level 1 is an on-ramp won within a few
   attempts; the game turns hard from about level 4-5.
 - **Affixes**: Mythic+ affixes in tower-defense form (Fortified, Tyrannical,

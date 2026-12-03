@@ -43,7 +43,7 @@ local SKIP_ENDS = {
   DRUID = "12 12 11",
 }
 
-test("roster sets: the roster's rules are the shared rules with no Skip heal, and four run threats; its sets read them",
+test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step and four run threats; its sets read them",
   function()
   local n = 0
   for k, v in pairs(SHARED) do
@@ -51,10 +51,13 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
     if k ~= "skipHealBp" then eq(R.rules[k], v, "the roster's " .. k) end
   end
   for k in pairs(R.rules) do
-    check(k == "skipHealBp" or k == "threats" or SHARED[k] ~= nil, "the roster's rules hold no " .. k .. " of their own")
+    check(k == "skipHealBp" or k == "keystoneBp" or k == "threats" or SHARED[k] ~= nil,
+      "the roster's rules hold no " .. k .. " of their own")
   end
   check(n >= 6, "the shared rules read")
   eq(R.rules.skipHealBp, 0, "a Skip heals nothing")
+  eq(SHARED.keystoneBp, nil, "the shared rules keep the default keystone step")
+  eq(R.rules.keystoneBp, 800, "a keystone level adds 8%")
   eq(R.rules.threats, 4, "four run threats")
   local on, off, listed = 0, 0, {}
   for _, class in ipairs(ns.Content.classes) do

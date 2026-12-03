@@ -36,7 +36,9 @@ per second), scales in bp.
 
 The roster's rules (`Content.roster.rules`) are the shared rules field
 by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
-rules heal 3%). Every body that reaches the tower costs health whatever
+rules heal 3%) and that a keystone level adds 8% enemy health, damage
+and cast power (`keystoneBp = 800`; the shared rules keep the default
+10%). Every body that reaches the tower costs health whatever
 the build, so a free heal on each Skip would carry a tower that never
 drafts further: with the shared rules' 3%, the runs that skip every
 draft end at the median over seeds i = 1-100 on wave 13 (Warrior), 12

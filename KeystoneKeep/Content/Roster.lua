@@ -30,14 +30,16 @@ local BOLT, HEAL, SUMMON = D.CAST_BOLT, D.CAST_HEAL, D.CAST_SUMMON
 local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 
 -- The rules of the class sets that play this roster: the shared rules,
--- field by field, except that a Skip heals nothing. Every body that
--- reaches the tower costs health whatever the build, so a free heal on
--- each Skip would carry a tower that never drafts a wave or two further.
+-- field by field, except that a Skip heals nothing and that a keystone
+-- level adds 8%, not 10%. Every body that reaches the tower costs health
+-- whatever the build, so a free heal on each Skip would carry a tower
+-- that never drafts a wave or two further. The points a level brings are
+-- worth less than a 10% step from keystone 3 on.
 local shared = Content.shared.rules
 local rules = {
   spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
   pointsPerLevel = shared.pointsPerLevel, lowHpBp = shared.lowHpBp, blockBp = shared.blockBp,
-  skipHealBp = 0,
+  skipHealBp = 0, keystoneBp = 800,
 }
 
 local roster = {

@@ -803,7 +803,8 @@ and `waves` both from the same one:
   5, 10 and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set
   on it references `Content.roster.enemies` and `Content.roster.waves`,
   and `Content.roster.rules` for its rules: the shared rules, except that
-  a Skip heals nothing ([enemies.md](enemies.md#the-rules)).
+  a Skip heals nothing and a keystone level adds 8%
+  ([enemies.md](enemies.md#the-rules)).
 
 A test over every class set checks the pair: both the shared tables or
 both the roster's, never one of each, never a copy.
