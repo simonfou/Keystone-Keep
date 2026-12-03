@@ -54,7 +54,7 @@ L.NODE_WARRIOR_16 = "Mocking Banner"
 L.NODE_WARRIOR_16_FACE = "A banner that taunts for 10 s; 60 s"
 
 L.CARD_78 = "Heroic Strike"
-L.CARD_78_FACE = "100% swing every 1.2 s at reach 16"
+L.CARD_78_FACE = "100% swing every 1.2 s at reach 20"
 
 L.CARD_772 = "Rend"
 L.CARD_772_FACE = "105% bleed over 21 s, 10 Rage"

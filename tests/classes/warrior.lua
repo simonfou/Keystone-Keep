@@ -180,16 +180,21 @@ local tests = {
     local U = 10000
     local function ab(id) return row("abilities", id) end
     local tower = ns.Content.sets.WARRIOR.tower
-    eq(tower.hp, 2161, "tower health")
+    eq(tower.hp, 1955, "tower health")
     eq(tower.armor, 70, "tower Armor")
     eq(tower.gcd, 20, "one lane ability a second")
     eq(#tower.mods, 1, "one tower modifier")
     eq(tower.mods[1].stat, D.M_DODGE, "the tower dodges")
     eq(tower.mods[1].value, 500, "5% of melee hits")
-    -- Heroic Strike 78: 100% every 1.2 s at reach 16.
+    -- Heroic Strike 78: 100% every 1.2 s at reach 20, at the strongest
+    -- enemy still walking in, else the nearest.
     eq(ab(HEROIC).power, U, "Heroic Strike 100%")
     eq(ab(HEROIC).cd, 24, "every 1.2 s")
-    eq(ab(HEROIC).range, 16, "at reach 16")
+    eq(ab(HEROIC).range, 20, "at reach 20")
+    eq(#ab(HEROIC).sel, 2, "two stages")
+    eq(ab(HEROIC).sel[1].filter .. " " .. ab(HEROIC).sel[1].param .. " " .. ab(HEROIC).sel[1].score,
+      D.F_MARK .. " " .. D.MARK_WALKING .. " " .. D.S_HPMAX, "the strongest enemy walking in first")
+    eq(ab(HEROIC).sel[2].score, D.S_NEAREST, "else the nearest")
     -- The stances on the starters. Battle (Rend 772): +5% crit, -5 Rage
     -- for Overpower and Execute. Berserker (Whirlwind 1680): +5% crit,
     -- +10% damage taken. Defensive (Revenge 6572): -5% damage taken, beside
@@ -307,7 +312,7 @@ local tests = {
     -- Cleave 20569: 100% to a second enemy on each swing.
     eq(ab(CLEAVE_HIT).power, U, "Cleave 100%")
     eq(row("cards", 20569).triggers[1].effect, D.EFF_CLEAVE, "the swing's cleave")
-    eq(row("cards", 20569).triggers[1].b, 12, "within 12 of its target")
+    eq(row("cards", 20569).triggers[1].b, 8, "within 8 of its target")
     -- Piercing Howl 12323: 50% slow within 30 for 6 s, every 20 s.
     eq(ab(PIERCING_HOWL).slowBp, 5000, "Piercing Howl 50%")
     eq(ab(PIERCING_HOWL).radius, 30, "within 30")
@@ -438,13 +443,15 @@ local tests = {
   { "the reaches, the leaps' bounds and Sweeping Strikes are the data's", function()
     local U = 10000
     local function ab(id) return row("abilities", id) end
-    -- The design's reach of 16 for the single-target melee strikes.
-    for _, id in ipairs({ HEROIC, REND, MORTAL, OVERPOWER, EXECUTE, SD_EXECUTE, 1018, BLOODTHIRST, OFFHAND,
+    -- The design's reach of 16 for the single-target melee strikes; the
+    -- swing reaches 20, the radius of the ring clears.
+    eq(ab(HEROIC).range, 20, "the swing at reach 20")
+    for _, id in ipairs({ REND, MORTAL, OVERPOWER, EXECUTE, SD_EXECUTE, 1018, BLOODTHIRST, OFFHAND,
       RAGING_BLOW, SHIELD_SLAM, 1034, BASH_HIT }) do
       eq(ab(id).range, 16, id .. " at reach 16")
     end
-    -- Cleave strikes within 12 of the swing's target, so within 28 of the
-    -- tower; its row holds the same 12.
+    -- Cleave strikes within 8 of the swing's target, so within 28 of the
+    -- tower; its row holds the same 8.
     local cleave = row("cards", 20569).triggers[1]
     eq(cleave.ability, HEROIC, "Cleave answers Heroic Strike")
     check(cleave.b + ab(HEROIC).range <= 28, "a cleave lands within 28")
@@ -462,14 +469,14 @@ local tests = {
       eq(sel[1].hold, 1, id .. ": one a stun holds")
       eq(sel[2].filter, D.F_ELITE, id .. ": then an elite or a boss")
     end
-    -- Sweeping Strikes, with Rend 772: 10 hits, every 9 s once two
+    -- Sweeping Strikes, with Rend 772: 10 hits, every 10 s once two
     -- enemies are within 20; each sweeps 100% to up to 7 within 20 of the
     -- tower, when another enemy stands within 16 of the hit's target.
     -- Its talent 12292: one more enemy swept per pick, two picks.
     eq(row("buffs", SWEEP_BUFF).charges, 9, "Sweeping 9 hits")
     eq(row("buffs", SWEEP_BUFF).duration, 200, "for 10 s")
     eq(row("buffs", SWEEP_BUFF).consumeTag, D.TAG_MELEE, "melee hits spend them")
-    eq(ab(SWEEPING).cd, 180, "every 9 s")
+    eq(ab(SWEEPING).cd, 200, "every 10 s")
     eq(ab(SWEEPING).crowdRadius, 20, "once enemies are within 20")
     eq(ab(SWEEPING).minTargets, 2, "two of them")
     eq(ab(SWEEPING).cost, 10, "10 Rage")
@@ -874,21 +881,21 @@ local tests = {
     check((n[WHIRLWIND] or 0) >= 1, "two: it spins")
   end },
 
-  { "Cleave hits the nearest other enemy within 12 of the swing's target, for no Rage", function()
+  { "Cleave hits the nearest other enemy within 8 of the swing's target, for no Rage", function()
     local w = run(1680)
     own(w, 20569)
     park(w, SWARMER, 14)
-    -- 13 apart: too far for the cleave.
-    park(w, SWARMER, 27)
+    -- 9 apart: too far for the cleave.
+    park(w, SWARMER, 23)
     local n = watch(w, 100)
     check((n[HEROIC] or 0) >= 4, "swings")
-    eq(n[CLEAVE_HIT], nil, "no Cleave with no enemy within 12")
+    eq(n[CLEAVE_HIT], nil, "no Cleave with no enemy within 8")
     w = run(1680)
     own(w, 20569)
     park(w, SWARMER, 14)
-    local near = w.ent.id[park(w, SWARMER, 25)]
+    local near = w.ent.id[park(w, SWARMER, 21)]
     n = watch(w, 100, CLEAVE_HIT)
-    check((n[CLEAVE_HIT] or 0) >= 4, "a Cleave on each swing with an enemy 11 from its target")
+    check((n[CLEAVE_HIT] or 0) >= 4, "a Cleave on each swing with an enemy 7 from its target")
     eq(n[CLEAVE_HIT], n[HEROIC], "one a swing")
     eq(n.on[near], n[CLEAVE_HIT], "at that enemy")
     eq(rage(w), 4 * n[HEROIC], "and no Rage spent")
@@ -897,10 +904,30 @@ local tests = {
     own(w, 20569)
     local s = park(w, SWARMER, 14)
     w.ent.hp[s] = 1
-    park(w, SWARMER, 25)
+    park(w, SWARMER, 21)
     n = watch(w, 20)
     eq(n[HEROIC], 1, "the killing swing")
     eq(n[CLEAVE_HIT], 1, "and its cleave")
+  end },
+
+  { "Heroic Strike takes the strongest enemy still walking in within its reach, else the nearest", function()
+    local w = run(1680)
+    local near = w.ent.id[park(w, SWARMER, 12)]
+    -- Two slow walkers 18 out, the second with more health.
+    local a, b = park(w, SWARMER, 18, 64), park(w, SWARMER, 18, 128)
+    w.ent.speed[a], w.ent.speed[b] = 1, 1
+    w.ent.hp[b], w.ent.maxHp[b] = 2000000, 2000000
+    local strong = w.ent.id[b]
+    local n = watch(w, 100, HEROIC)
+    check((n[HEROIC] or 0) >= 4, "swings")
+    eq(n.on[strong], n[HEROIC], "each at the strongest enemy walking in")
+    -- A walker beyond 20 is out of reach: the nearest enemy takes the swings.
+    w = run(1680)
+    near = w.ent.id[park(w, SWARMER, 12)]
+    w.ent.speed[park(w, SWARMER, 26, 64)] = 1
+    n = watch(w, 100, HEROIC)
+    check((n[HEROIC] or 0) >= 4, "swings")
+    eq(n.on[near], n[HEROIC], "each at the nearest with no walker in reach")
   end },
 
   { "Raging Blow strikes only while Enraged", function()
@@ -2209,7 +2236,7 @@ local tests = {
       "Unit " .. n(c.unit) .. ": one rank-1 Heroic Strike. Tower " .. n(tower.hp) .. " health, Armor "
         .. n(tower.armor) .. ", " .. pct(tower.mods[1].value) .. "% dodge, " .. word(tower.spellSlots) .. " spell slots",
       "the kit card 78: a " .. pct(hs.power) .. "% melee swing every " .. sec(hs.cd) .. " s at reach " .. n(hs.range)
-        .. ", at the nearest enemy",
+        .. ", at the strongest enemy still walking in within that reach, else the nearest",
       "Cleave hits an enemy within " .. n(trig(20569).b) .. " of a target in reach",
       "Revenge's splash, within " .. n(rv.splash) .. " of an attacker in contact",
       "Piercing Howl's slow (" .. n(ph.radius) .. " around the tower)",
@@ -2434,7 +2461,7 @@ return {
     -- carries Thunder Clap.
     support = { 12797 },
     families = { "arms", "fury", "protection" },
-    -- All three families fight at the ring. Each clears it every 3 to 9 s
+    -- All three families fight at the ring. Each clears it every 3 to 10 s
     -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
     -- to 24 enemies on average, under the melee role's mean of 25, and 3
     -- or more stand within 28 on 45% to 57% of the ticks, close to the

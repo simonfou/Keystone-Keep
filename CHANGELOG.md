@@ -367,8 +367,9 @@ inside the addon.
   11 ms and starting a run about 22 ms of headless Lua, down from 117 ms
   and 61 ms.
 - The Warrior runs on the Scourge and murloc roster as a melee tower of
-  2161 health and Armor 70. Heroic Strike has no thrown fallback: with
-  no enemy in reach the tower waits. Beyond 28 it strikes only a caster
+  1955 health and Armor 70. Heroic Strike reaches 20 and takes the
+  strongest enemy still walking in before the nearest; it has no thrown
+  fallback: with no enemy in reach the tower waits. Beyond 28 it strikes only a caster
   mid-cast, an elite or a boss (Heroic Throw, Taunt, Spearing Strike,
   Charge and the leaps), Intercept and Piercing Howl's slow aside. Each
   family's starter brings its stance (Rend Battle Stance, Whirlwind

@@ -99,7 +99,7 @@ Content.warrior = {
     -- nothing; 5% dodge, as every character has. The health is set by
     -- the balance gate (docs/classes.md): a run drafted by card value
     -- wins about 40% at keystone 1, a random draft 10% or less.
-    hp = 2161, armor = 70,
+    hp = 1955, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the swing.
@@ -120,9 +120,11 @@ Content.warrior = {
   },
   abilities = {
     -- The kit: Heroic Strike, Intercept, Mocking Banner and the parts of
-    -- the ultimates.
-    { id = HEROIC, act = D.ACT_STRIKE, cd = 24, range = 16, school = D.PHYSICAL, tags = MELEE + SWING,
-      power = 10000, sel = { NEAREST } },
+    -- the ultimates. The swing reaches 20, the radius of the ring clears,
+    -- and takes the strongest enemy still walking in before the nearest:
+    -- it meets an enemy that bursts on contact before it arrives.
+    { id = HEROIC, act = D.ACT_STRIKE, cd = 24, range = 20, school = D.PHYSICAL, tags = MELEE + SWING,
+      power = 10000, sel = { { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALKING }, NEAREST } },
     { id = INTERCEPT, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.PHYSICAL,
       tags = MELEE + LEAP + BERSERK_T, power = 5000, stunTicks = 60 },
     { id = BANNER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
@@ -170,12 +172,12 @@ Content.warrior = {
     -- that a stun holds, else at an elite or a boss.
     { id = CHARGE, act = D.ACT_STRIKE, cd = 200, range = 60, minRange = 20, school = D.PHYSICAL,
       tags = MELEE + BATTLE_T, power = 0, stunTicks = 20, ctr = RAGE, below = 20, sel = FAR_LEAP },
-    -- Sweeping Strikes: off the lane, every 9 s once two enemies stand
+    -- Sweeping Strikes: off the lane, every 10 s once two enemies stand
     -- within 20. While its buff holds charges, each melee hit with
     -- another enemy within 16 of its target sweeps the ring: 100% to up
     -- to 7 enemies within 20 of the tower. Both rank with Rend, the card
     -- that carries them.
-    { id = SWEEPING, act = D.ACT_BUFF, cd = 180, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
+    { id = SWEEPING, act = D.ACT_BUFF, cd = 200, school = D.PHYSICAL, buff = SWEEP_BUFF, ctr = RAGE, cost = 10,
       crowdRadius = 20, minTargets = 2 },
     { id = SWEEP_AREA, act = D.ACT_AREA, passive = 1, cd = 1, radius = 20, cap = 7, school = D.PHYSICAL,
       tags = MELEE + SWEEPING_T, power = 10000, rankOf = REND },
@@ -222,11 +224,11 @@ Content.warrior = {
     { id = PIERCING_HOWL, act = D.ACT_AREA, cd = 400, radius = 30, school = D.PHYSICAL, power = 0,
       slowBp = 5000, slowTicks = 120, lane = 1, prio = 12, ctr = RAGE, cost = 10 },
     -- Cleave: the same swing on a second target, the nearest other enemy
-    -- within 12 of the one it hit (a cleave of the swing, so no Rage):
-    -- with the swing's reach of 16, every cleave lands within 28 of the
-    -- tower. The card's trigger sets that 12; a strike row needs a range,
-    -- which a cleave never reads, so the row holds the same 12.
-    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 12, school = D.PHYSICAL, tags = MELEE + SWEEP,
+    -- within 8 of the one it hit (a cleave of the swing, so no Rage):
+    -- with the swing's reach of 20, every cleave lands within 28 of the
+    -- tower. The card's trigger sets that 8; a strike row needs a range,
+    -- which a cleave never reads, so the row holds the same 8.
+    { id = CLEAVE_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 8, school = D.PHYSICAL, tags = MELEE + SWEEP,
       power = 10000, sel = { NEAREST } },
     -- Off the lane: it fires on its own once three enemies press the ring.
     { id = BERSERKER_RAGE, act = D.ACT_BUFF, cd = 600, school = D.PHYSICAL, buff = BERSERK_BUFF,
@@ -387,7 +389,7 @@ Content.warrior = {
       triggers = { { on = D.ON_WAVE, effect = D.EFF_RESET, a = DEATH_WISH } } },
     { id = 57755, kind = S, family = FURY, icon = 132453, abilities = { HEROIC_THROW } },
     { id = 20569, kind = S, family = FURY, icon = 132338, abilities = { CLEAVE_HIT },
-      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 12,
+      triggers = { { on = D.ON_HIT, ability = HEROIC, noEcho = 1, effect = D.EFF_CLEAVE, a = CLEAVE_HIT, b = 8,
         c = 10000 } } },
     { id = 12323, kind = S, family = FURY, icon = 136147, maxRank = 1, abilities = { PIERCING_HOWL } },
     { id = 23584, kind = T, family = FURY, rarity = UNCOMMON, icon = 132147, abilities = { OFFHAND, OFFHAND_WW },

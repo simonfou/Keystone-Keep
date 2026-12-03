@@ -10,18 +10,19 @@ and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
-- Unit 72: one rank-1 Heroic Strike. Tower 2161 health, Armor 70, 5%
+- Unit 72: one rank-1 Heroic Strike. Tower 1955 health, Armor 70, 5%
   dodge, five spell slots. Ids from block 1.
 - Heroic Strike, the base attack of all three families, is the kit card
-  78: a 100% melee swing every 1.2 s at reach 16, at the nearest enemy.
+  78: a 100% melee swing every 1.2 s at reach 20, at the strongest
+  enemy still walking in within that reach, else the nearest.
   It has no fallback: while no enemy stands in reach, the tower waits.
   Its Rank cards raise it, and the Bladestorm pulse and the off-hand
   swings rank with it.
 - Every MELEE row reaches 28 or less (its range or radius), apart from
   the leaps (Intercept, Charge, Vanguard Charge and the Improved
   Intercept leap), which take the warrior to a target out of reach. The
-  design's melee reach of 16 is pinned on each strike that has it. A
-  test holds both. Cleave hits an enemy within 12 of a target in reach,
+  design's melee reach of 16 is pinned on each strike that has it; the
+  swing alone reaches 20 (see the departures). A test holds both. Cleave hits an enemy within 8 of a target in reach,
   so its hits land within 28; Revenge's splash, within 14 of an attacker
   in contact (14 from the tower at most: its radius 8 and a roster
   body's 6), lands within 28 too. Songflower, the neutral card of +10%
@@ -107,7 +108,7 @@ of each, and the feel gates hold each one to the melee role.
 
 - The attack that clears the ring comes with each family's starter, so
   a run has it from its first tick, before any pick:
-  - Arms: Sweeping Strikes, on the Rend card. Every 9 s, once two enemies
+  - Arms: Sweeping Strikes, on the Rend card. Every 10 s, once two enemies
     stand within 20, it spends 10 Rage on a 10 s buff of 9 charges.
     Each melee hit while a charge is left, with another enemy within 16
     of its target, sweeps the ring: 100% to up to 7 enemies within 20 of
@@ -145,7 +146,7 @@ of each, and the feel gates hold each one to the melee role.
   of its health), Death Wish (+20% damage for 30 s,
   once a wave), Heroic Throw (150% at range 16 to 60, every 6 s, at a
   caster mid-cast only), Cleave (each swing also strikes the nearest
-  other enemy within 12 of its target for 100%), Piercing Howl (50% slow
+  other enemy within 8 of its target for 100%), Piercing Howl (50% slow
   within 30 for 6 s); talents Dual Wield (a 50% off-hand swing and an
   off-hand hit on each Whirlwind target), Enrage (30% of hits taken:
   +15% damage for 12 s), Flurry, Cruelty, Unbridled Wrath, Raging Blows
@@ -264,7 +265,7 @@ of each, and the feel gates hold each one to the melee role.
   scoring health on every lane pass costs too much at 500 enemies.
 - Pummel and Intimidating Shout are not cards: Intercept and Shield Bash
   are the interrupts, and Concussion Blow and Charge the stuns.
-- Cleave reaches the nearest other enemy within 12 of the one hit,
+- Cleave reaches the nearest other enemy within 8 of the one hit,
   rather than one beside it. The Cleave row's own range is never read.
 - Sweeping Strikes' sweep is an area around the tower, fired as a cleave
   of the melee hit that sets it off: 1.x Sweeping Strikes strikes one
@@ -287,7 +288,7 @@ of each, and the feel gates hold each one to the melee role.
 Each one is measured; the design's number comes first. A win rate below
 is the value picker's with the family's starter forced, on
 i = 20001-20120 with the balance gate's value table (see Balance) and
-the tower's 2161 health, with only the line's own numbers changed. With
+the tower's 1955 health, with only the line's own numbers changed. With
 the numbers as they are, those seeds read 43% with Arms, 43% with Fury
 and 48% with Protection.
 
@@ -295,12 +296,12 @@ and 48% with Protection.
   starter's sweep is most of the family's damage, and a run that never
   drafts keeps it too, so the drafted Arms cards carry the family's lead
   over such a run. At the design's 250% and 150%, Arms wins 30%. A
-  faster sweep (every 8 s, not 9 s) lifts Arms to 66%, with the run that
+  faster sweep (every 8 s, not 10 s) lifts Arms to 66%, with the run that
   never drafts still ending on wave 12.
 
 - Sweeping Strikes: the next 5 melee hits strike one more enemy within
   16, every 10 s, a draftable spell; here the Arms starter carries it,
-  9 hits each sweep up to 7 enemies at the ring, every 9 s, and its
+  9 hits each sweep up to 7 enemies at the ring, every 10 s, and its
   card is a talent that sweeps one more enemy per pick. It ranks with
   Rend, the card that carries it. Arms has no other attack that clears
   the ring: with a sweep of 1 enemy on 5 hits every 10 s, Arms wins no
@@ -335,7 +336,15 @@ and 48% with Protection.
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.
-- The plate tower has 2161 health and Armor 70, where the mail reference
+- Heroic Strike reaches 16 and takes the nearest enemy; here it reaches
+  20, the radius of the ring clears, and takes the strongest enemy still
+  walking in before the nearest. A zombie crosses the last 5 units
+  before contact in 13 ticks, under the swing's 24, and the nearest
+  enemy is one already in contact: at reach 16 the swing never meets a
+  zombie before it bursts, and half the zombies of a Zombies run burst
+  on the tower. Cleave reaches 8 from its target, not 12, so that a
+  cleave still lands within 28.
+- The plate tower has 1955 health and Armor 70, where the mail reference
   is 1000 and 40. Every enemy that reaches the tower costs at least 1
   health a hit, and the roster's swarm stands there by the dozen. The
   tower does not heal between waves, and on the roster's rules a Skip
@@ -447,7 +456,7 @@ seeds):
   within 28 48.2%, 49.8%, 58.0%. The feel gates hold every family to the
   melee role, with an alive mean limit of 18, not 25, and a limit of 35%
   on the ticks with three or more within 28, not 40%: each family clears
-  the ring every 3 to 9 s, so the board holds 21 to 24 enemies on
+  the ring every 3 to 10 s, so the board holds 21 to 24 enemies on
   average (22.9, 21.6, 23.9 here) and the ring holds three for fewer
   ticks than the default limits expect. The deaths within 28 show the
   fight is at the ring. The crowd shares clear 35% by 13.2 points or
@@ -462,6 +471,6 @@ seeds):
   Fury's against Ramstein is the one under the band's 2.6. Fury's and
   Protection's times to kill are outside the 1.5x spread on both (x1.61
   and x1.64 the reference on Ramstein, x1.57 and x1.73 on Aku'mai). The
-  boss-alone run is not tuned: the margin reads the tower's 2161 health
+  boss-alone run is not tuned: the margin reads the tower's 1955 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves.
