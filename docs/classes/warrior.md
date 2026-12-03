@@ -457,8 +457,8 @@ seeds):
   soonest: the waves that hold the most enemies come late.
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
-- Boss alone, against the real tower: Ramstein, Arms margin 4.31, Fury
-  2.58, Protection 2.67; Aku'mai, Arms 3.51, Fury 3.11, Protection 3.29.
+- Boss alone, against the real tower: Ramstein, Arms margin 4.20, Fury
+  2.53, Protection 2.62; Aku'mai, Arms 3.44, Fury 3.05, Protection 3.22.
   Fury's against Ramstein is the one under the band's 2.6. Fury's and
   Protection's times to kill are outside the 1.5x spread on both (x1.61
   and x1.64 the reference on Ramstein, x1.57 and x1.73 on Aku'mai). The

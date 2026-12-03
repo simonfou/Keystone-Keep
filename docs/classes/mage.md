@@ -282,8 +282,8 @@ tune:
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
   to kill Ramstein and Aku'mai: Arcane 1556 and 1399, Fire 1325 and
   1259, Frost 1902 and 1789 (1.31 and 1.23 times the reference, inside
-  its 1.5 spread). The margins against the boss's health: Arcane 0.78
-  and 0.96, Fire 1.14 and 1.28, Frost 0.73 and 0.81. The boss-alone run
+  its 1.5 spread). The margins against the boss's health: Arcane 0.79
+  and 0.98, Fire 1.16 and 1.30, Frost 0.74 and 0.83. The boss-alone run
   is not tuned: it reads the tower's 887 health against the end boss's
   damage. Frost is the slowest family on a boss alone: Frost Nova never
   reaches one, and a freeze only slows it, so Ice Lance hits it at x1

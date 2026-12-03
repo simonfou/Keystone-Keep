@@ -286,8 +286,8 @@ tune:
   2523, Shadow 2399 and 2161 (1.63 to 1.98 times the reference for
   Ramstein, 1.41 to 1.74 for Aku'mai: outside its 1.5 spread for every
   family on Ramstein and for Holy on Aku'mai). The margins against the
-  boss's health: Discipline 1.09 and 1.43, Holy 1.19 and 1.49, Shadow
-  1.06 and 1.42. The boss-alone run is
+  boss's health: Discipline 1.07 and 1.40, Holy 1.17 and 1.46, Shadow
+  1.04 and 1.39. The boss-alone run is
   not tuned: it reads the tower's 882 health against the end boss's
   damage, and it drops the tree, so Ultimate Penitence's volleys,
   Halo's burn and Mind Sear's pulses are not in those figures.
