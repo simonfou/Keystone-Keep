@@ -349,9 +349,9 @@ return {
     },
   },
   tests = {
-    { "the plate tower: 1900 health, Armor 60, 5% dodge; Seal of Righteousness holds the Seal slot", function()
+    { "the plate tower: 1700 health, Armor 60, 5% dodge; Seal of Righteousness holds the Seal slot", function()
       local c = ns.Content.sets.PALADIN
-      eq(c.tower.hp, 1900, "health")
+      eq(c.tower.hp, 1700, "health")
       eq(c.tower.armor, 60, "Armor")
       eq(#c.tower.mods, 1, "one tower modifier")
       eq(c.tower.mods[1].stat, D.M_DODGE, "dodge")
@@ -406,21 +406,27 @@ return {
       end
     end },
 
-    { "Judgement takes a casting enemy first, else an elite or a boss, else the nearest at the ring, else waits", function()
+    { "Judgement takes a casting enemy first, else an elite or a boss, else the strongest enemy within 60, else waits",
+      function()
       local w = aimRun()
-      walker(w, K.SWARMER, 40, 0)
+      walker(w, K.SWARMER, 70, 0)
+      check(not fire(w, JUDGEMENT), "a walker beyond 60 alone: it waits")
+      park(w, K.SWARMER, 0, -10)
       walker(w, K.SWARMER, 0, 22)
-      check(not fire(w, JUDGEMENT), "walkers alone: it waits")
-      local held = park(w, K.SWARMER, -35, 0)
-      w.ent.stunUntil[held] = w.tick + 40
-      check(not fire(w, JUDGEMENT), "nor one held by a stun")
-      park(w, K.SWARMER, 18, 0)
-      local ring = park(w, K.SWARMER, 0, -10)
+      local bruiser = walker(w, K.BRUISER, 50, 0)
+      walker(w, K.BRUISER, 0, 65)
       local _, first = fire(w, JUDGEMENT)
-      eq(first, ring, "the nearest enemy that stands at the ring")
-      local elite = walker(w, K.ELITE, 50, 0)
+      eq(first, bruiser, "the strongest enemy within 60, walking in, before the swarmers at the ring and nearer")
+      w.ent.hp[bruiser] = 1
+      local hurt = bruiser
+      bruiser = walker(w, K.BRUISER, -55, 0)
       _, first = fire(w, JUDGEMENT)
-      eq(first, elite, "an elite before the ring")
+      eq(first, bruiser, "the one with the most health left, not the one hurt")
+      check(first ~= hurt, "the hurt one is passed over")
+      local elite = walker(w, K.ELITE, 50, 0)
+      w.ent.hp[elite] = 2
+      _, first = fire(w, JUDGEMENT)
+      eq(first, elite, "an elite before the strongest, whatever its health")
       local caster = walker(w, K.CASTER, 0, 55)
       w.ent.castEnd[caster] = w.tick + 20
       _, first = fire(w, JUDGEMENT)
@@ -511,7 +517,7 @@ return {
       check(gains >= 14 and gains <= 46, gains .. " gains in 400 hits, about 30")
       local r = bufRow(w, FURY_SHIELD)
       local cap = Sim.Effect.shieldCap(w, 0, w.spec.buffIndex[FURY_SHIELD])
-      eq(cap, 190, "10% of 1900")
+      eq(cap, 170, "10% of 1700")
       w.buf.absorb[r] = cap
       for _ = 1, 10 do fire(w, HOLY_STRIKE) end
       eq(w.buf.absorb[r], cap, "held at its cap")
@@ -1008,7 +1014,7 @@ return {
     end },
 
     { "Templar's Bulwark: a shield of the base health, bursting 300% of Holy Strike plus all it absorbed", function()
-      for _, case in ipairs({ { nodes = { 6 }, shield = 1900, burst = 120 }, { nodes = { 6, 7, 8 }, shield = 2850, burst = 180 } }) do
+      for _, case in ipairs({ { nodes = { 6 }, shield = 1700, burst = 120 }, { nodes = { 6, 7, 8 }, shield = 2550, burst = 180 } }) do
         local w = aimRun(case.nodes, 6, "PALADIN_PLATE")
         own(w, C_STORM)
         local far = park(w, K.SWARMER, 50, 0)
@@ -1662,7 +1668,8 @@ return {
       end
     end },
 
-    { "with nothing in reach the Paladin waits: no swing, no Judgement, no hammer at enemies walking in", function()
+    { "with nothing in reach the Paladin waits: no swing, no hammer at enemies walking in; Judgement alone takes one",
+      function()
       local w = aimRun()
       own(w, C_FURY)
       own(w, C_HOTR)
@@ -1670,9 +1677,10 @@ return {
       for k = 1, 6 do walker(w, K.SWARMER, 30 + 5 * k, 0) end
       local low = walker(w, K.SWARMER, 0, 40)
       w.ent.hp[low] = 1
-      for _, id in ipairs({ HOLY_STRIKE, JUDGEMENT, RIGHTEOUS_HAMMER, HAMMER_OF_WRATH, CONSECRATION, DIVINE_STORM }) do
+      for _, id in ipairs({ HOLY_STRIKE, RIGHTEOUS_HAMMER, HAMMER_OF_WRATH, CONSECRATION, DIVINE_STORM }) do
         if rowOf(w, id) > 0 then check(not fire(w, id), id .. " waits") end
       end
+      check(fire(w, JUDGEMENT), "Judgement fires at an enemy walking in within 60")
     end },
 
     { "Consecration comes with the kit: each family's run clears the ring in wave 1, before any pick past the starter", function()
@@ -1728,8 +1736,10 @@ return {
     -- family, of Protection and Retribution with the Holy cards drafted,
     -- and of a tree loadout per branch (Glimmer of Light and Twin Vigil;
     -- Avenger's Shield; Avenging Wrath, kept up a third of the time, and
-    -- the Art of War).
-    { "beyond 28 every family acts only on casters mid-cast, elites and bosses, Holy cards and tree runs included",
+    -- the Art of War). Judgement is the one ability that takes a plain
+    -- enemy out there; a Protection or Retribution run with no Holy card
+    -- still lands under 12% of its attacks beyond 28.
+    { "beyond 28 every family acts only on casters mid-cast, elites and bosses, Judgement and its answers apart",
       function()
       local Target, Effect = Sim.Target, Sim.Effect
       local push, strike, SUB = World.pushEvent, Effect.strike, World.SUB
@@ -1743,6 +1753,17 @@ return {
       -- which stops the cast before its stun lands, and the two ultimates
       -- that hit every enemy on the board at once.
       local EXEMPT = { [HOJ] = true, [ULT_WRATH] = true, [BULWARK_BURST] = true }
+      -- Judgement reaches the strongest enemy within 60, and what answers
+      -- it lands on its target: the Seal's judgement and Righteous Fury's
+      -- marks, every ability that carries Judgement's tag.
+      local JUDGE_TAG
+      for _, a in ipairs(ns.Content.sets.PALADIN.abilities) do
+        if a.id == JUDGEMENT then JUDGE_TAG = a.tags end
+      end
+      local function judges(w, row)
+        local tags = w.spec.abilities[w.abl.spec[row]].tags
+        return tags % (2 * JUDGE_TAG) >= JUDGE_TAG
+      end
       local SONGFLOWER = 15366
       local function slotOf(w, id)
         local ent = w.ent
@@ -1761,7 +1782,7 @@ return {
       }
       local fired = {}
       for _, case in ipairs(cases) do
-        local attacks, far, exempt, thrown = 0, 0, 0, 0
+        local attacks, far, exempt, thrown, judged = 0, 0, 0, 0, 0
         local plain = {}
         local shieldTick = -1
         World.pushEvent = function(w, kind, a, b, x, y, v)
@@ -1793,6 +1814,7 @@ return {
             end
             if dx * dx + dy * dy > bound * bound and not reason(w, tgt) then
               if EXEMPT[id] then exempt = exempt + 1
+              elseif judges(w, ctx.row) then judged = judged + 1
               elseif bounce then thrown = thrown + 1
               else plain[id] = (plain[id] or 0) + 1 end
             end
@@ -1820,14 +1842,15 @@ return {
         end)
         World.pushEvent, Effect.strike = push, strike
         if not ok then error(err, 0) end
-        io.write(("     %s: %d of %d attacks beyond 28 (%.1f%%), %d exempt, %d bounces\n"):format(where,
-          far, attacks, 100 * far / attacks, exempt, thrown))
+        io.write(("     %s: %d of %d attacks beyond 28 (%.1f%%), %d exempt, %d judged, %d bounces\n"):format(where,
+          far, attacks, 100 * far / attacks, exempt, judged, thrown))
+        check(judged > 0, where .. ": Judgement reaches a plain enemy beyond 28")
         check(far > 0, where .. ": the tower reaches the casters")
         local wrong = {}
         for _, id in ipairs(T.sortedKeysAny(plain)) do wrong[#wrong + 1] = id .. " x" .. plain[id] end
         eq(table.concat(wrong, ", "), "", where .. ": beyond 28 on an enemy with no cast bar or elite frame")
         if case.f > 1 and not case.own then
-          check(far * 100 < attacks * 5, ("%s: %.1f%% of attacks beyond 28, over 5%%"):format(where, 100 * far / attacks))
+          check(far * 100 < attacks * 12, ("%s: %.1f%% of attacks beyond 28, over 12%%"):format(where, 100 * far / attacks))
         end
       end
       -- The runs fire what they are there to watch.
@@ -1895,6 +1918,8 @@ return {
           .. sec(first.cd) .. " s a second pulse of " .. pct(first.power) .. "% on the " .. n(first.cap) .. " nearest within "
           .. n(first.radius),
         "**Judgement**: every " .. sec(judge.cd) .. " s within " .. n(judge.range),
+        "With none within " .. n(judge.range) .. ", it waits",
+        "the most health within " .. n(judge.range),
         "Seal of Righteousness, the kit card " .. I.C_RIGHT,
         "The " .. WORD[#SEALS] .. " Seals share `maxRank` " .. n(card(I.C_RIGHT).maxRank),
         "every " .. sec(hoj.cd) .. " s, a casting enemy within " .. n(hoj.range) .. " loses its cast and is stunned for "
@@ -2077,7 +2102,7 @@ return {
       -- What names a rule of the class's tests or of the roster, not a
       -- number of the class's data.
       local RULES = { "1.x", "the mail towers (1000 and 40)", "at least 1 health a hit", "beyond 28", "Beyond 28",
-        "28 or less", "under 5% of all", "power 0", "three runs", "a third of the time",
+        "28 or less", "under 12% of all", "power 0", "three runs", "a third of the time",
         "it is a weapon strike, so its hits land within 28", "so a throw at the ring stays within 28" }
       -- The design's own numbers, which the page quotes where the data
       -- departs from them or simplifies them.
@@ -2097,8 +2122,8 @@ return {
         "With 250% and 400% every 15 s Holy Shock's runs won 20.8%; with Holy Shock 450% alone 33.3%; with both 42.5%",
         "at the design's numbers Seal of Fury's runs won 82.5%, with 1 on every hit 61.7%, with 1 on 40% of the hits and a"
           .. " 300% judgement 61.7%",
-        "Seal of Command's runs won 15.0%, and the Retribution build's boss-alone margins read 1.25 and 1.49 (1.77 and"
-          .. " 1.96 as built)" }
+        "Seal of Command's runs won 15.0%, and the Retribution build's boss-alone margins read 1.25 and 1.49 (1.52 and"
+          .. " 1.75 as built)" }
       local covered = {}
       local function cover(p)
         local at = 1

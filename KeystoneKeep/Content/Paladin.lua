@@ -102,7 +102,7 @@ Content.paladin = {
     -- sized to stand in the swarm at the ring, where every body that
     -- reaches the tower costs at least 1 health a hit and a Skip heals
     -- nothing; 5% dodge, as every character has.
-    hp = 1900, armor = 60,
+    hp = 1700, armor = 60,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the swing waits:
     -- nothing fills it. Consecration, a spell every Paladin learns, is
@@ -119,12 +119,13 @@ Content.paladin = {
     -- Light's Hammer and the ultimates' parts. Holy Strike is the base
     -- attack. Judgement deals nothing itself: each Seal answers its cast
     -- with a judgement of its own. A casting enemy first, else an elite
-    -- or a boss, else the nearest enemy that stands at the ring; with
-    -- none, it waits.
+    -- or a boss, else the enemy with the most health within 60, walking
+    -- in or not: the tower's one answer at range to a tough enemy that
+    -- shows no cast bar or frame. With none, it waits.
     { id = HOLY_STRIKE, act = D.ACT_STRIKE, cd = 16, range = 24, school = D.HOLY, tags = MELEE + SWING,
       power = 10000, sel = { NEAREST } },
     { id = JUDGEMENT, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = JUDGE, power = 0,
-      sel = { CASTING_FIRST, ELITE_FIRST, STANDING } },
+      sel = { CASTING_FIRST, ELITE_FIRST, STRONGEST } },
     { id = HOJ, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.HOLY, tags = HOJ_T, stunTicks = 40 },
     { id = LIGHTS_HAMMER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.HOLY, tags = PLACE, ward = W_HAMMER },
     { id = HAMMER_PULSE, act = D.ACT_AREA, cd = 40, radius = 20, school = D.HOLY, tags = PLACE, power = 3000,
@@ -277,7 +278,7 @@ Content.paladin = {
     { id = SWIFT, cap = 3 },
     { id = RECKONING, cap = 4 },
     -- What Templar's Bulwark absorbed, the tower's base health at most.
-    { id = BULWARK_STORE, cap = 1900, store = 1 },
+    { id = BULWARK_STORE, cap = 1700, store = 1 },
   },
   wards = {
     { id = W_HAMMER, kind = K_HAMMER, hpBp = 1000, life = 280, radius = 3, abilities = { HAMMER_PULSE } },

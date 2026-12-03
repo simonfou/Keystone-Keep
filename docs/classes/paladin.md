@@ -4,7 +4,7 @@ The Paladin's class content (`Content/Paladin.lua`, strings in
 `Locales/enUS_Paladin.lua`, tests in `tests/classes/paladin.lua`): a plate
 tower of Holy melee. Holy Strike swings at whatever reaches the ring,
 Consecration burns the ground around it, one Seal changes every swing,
-and Judgement throws that Seal at what stands or casts. The families
+and Judgement throws that Seal at the toughest enemy in reach. The families
 build on it with Holy Shock and Exorcism (Holy), a shield, blocks and
 blows that answer the enemies at the ring (Protection), or a faster,
 heavier Judgement and execute (Retribution). It runs on `Content.roster`
@@ -14,7 +14,7 @@ and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
-- Unit 40: one rank-1 Holy Strike. Tower 1900 health, Armor 60, 5%
+- Unit 40: one rank-1 Holy Strike. Tower 1700 health, Armor 60, 5%
   dodge, five spell slots. Ids from block 2. A plate tower: more health
   and Armor than the mail towers (1000 and 40), sized to stand in the
   swarm at the ring, where every body that reaches it costs at least 1
@@ -28,10 +28,10 @@ and its ranged damage is the casts it makes on its way in.
   25% on the 4 nearest within 28. It is the ring clear of all three
   families, from the first wave on, and it drafts its Rank cards.
 - **Judgement**: every 8 s within 60, at the nearest casting enemy, else
-  the nearest elite or boss, else the nearest enemy that stands (at the
-  ring, or stopped: never one walking in, nor one held by a stun). With
-  none, it waits. It deals nothing itself: the Seal that holds the slot
-  answers its cast with a judgement of its own on the same target.
+  the nearest elite or boss, else the enemy with the most health left,
+  walking in or not. With none within 60, it waits. It deals nothing
+  itself: the Seal that holds the slot answers its cast with a judgement
+  of its own on the same target.
 - **The Seal slot**: one Seal at a time, a slot ward of the Earth element
   with no life and no look. Seal of Righteousness, the kit card 21084,
   holds it from the start and offers its Rank cards. Each Seal adds its
@@ -45,23 +45,26 @@ and its ranged damage is the casts it makes on its way in.
   within 60 loses its cast and is stunned for 2 s. A boss is never
   stunned; its cast is still cancelled.
 - **Light's Hammer**, the placeable, opened by the root node 16: a ward of
-  190 health (10% of the tower's) dropped within 80 for 14 s, every
+  170 health (10% of the tower's) dropped within 80 for 14 s, every
   60 s. Every 2 s it deals 30% Holy and a 50% slow for 2 s to every
   enemy within 20.
 - **Slots**: five spell slots. The Seals take the Seal slot, not a spell
   slot.
 - **Counters**: Swift Judgement (3 swings), Reckoning's stored swings (4)
-  and Templar's Bulwark's store (what the shield absorbed, 1900 at most).
+  and Templar's Bulwark's store (what the shield absorbed, 1700 at most).
 - Every MELEE row reaches 28 or less with its splash: Holy Strike (24),
   Hammer of the Righteous (16, its splash 12) and Divine Storm (24). A
   test holds it. Songflower, the neutral card of +10% range and area
   radius a pick, moves these bounds out with it.
 - Beyond 28 every family acts only on an enemy that shows why on the
   board: a caster mid-cast (its cast bar), an elite or a boss (its
-  frame), or an enemy a stun holds (its tint).
-  - Judgement takes a caster mid-cast, an elite or a boss, and beyond 28
-    nothing else; Righteous Fury's marks, Avenger's Shield and Hammer of
-    Wrath take only enemies that stand.
+  frame), or an enemy a stun holds (its tint). Judgement is the
+  exception: with none of those in reach it takes the enemy with the
+  most health within 60, so that a zombie or a Horror walking in is
+  struck before it reaches the tower.
+  - Judgement's own cast, its Seal's judgement and Righteous Fury's
+    mark land on Judgement's target; Righteous Fury's marks around it,
+    Avenger's Shield and Hammer of Wrath take only enemies that stand.
   - Holy Shock, Light's Vigil and Exorcism reach 60 and take a caster
     mid-cast, an elite or a boss there (see Holy); with none, an enemy
     at the ring, else they wait. They do so in any family that drafts
@@ -73,10 +76,10 @@ and its ranged damage is the casts it makes on its way in.
     Shield; Avenging Wrath kept up a third of the time, and the Art of
     War). It watches every strike of a tower ability beyond 28, power 0
     included. Hammer of Justice, the two ultimates that hit every enemy
-    on the board, the bounces of Avenger's Shield (a thrown arc) and
-    Songflower's own bound aside, each one is on an enemy that shows why;
-    Protection's and Retribution's attacks beyond 28 are under 5% of
-    all.
+    on the board, the bounces of Avenger's Shield (a thrown arc),
+    Judgement with what answers it on its target, and Songflower's own
+    bound aside, each one is on an enemy that shows why; Protection's
+    and Retribution's attacks beyond 28 are under 12% of all.
 - The states a 1.x Paladin always has: a Seal (Righteousness from the
   start, and the Protection and Retribution starters are Seals, Fury and
   Command). Retribution Aura is a card, a choice the 1.x class makes too;
@@ -139,7 +142,7 @@ serves best.
 
 - **Seal of Fury** (starter): each Holy Strike hit adds 20% Holy, and
   7.5% of the hits add 1 (2.5% of U) to a shield of at most 10% of the
-  tower's health (190), up for 30 s from its last gain. Judgement: 150%,
+  tower's health (170), up for 30 s from its last gain. Judgement: 150%,
   a 50% slow and the Judged mark for 8 s.
 - **Holy Shield** (Uncommon): raised once an enemy stands at the ring
   (within 20), every 10 s: +30% block for 10 s or 4 blocks, and each
@@ -309,12 +312,12 @@ seeds):
   2.7 to 3.6 on 20 seeds and 3.4 to 3.7 on 40: the family scripts' runs
   end on wave 13.8 to 15.4 on average, before the waves that hold the
   most enemies.
-- Boss alone at keystone 7, against the real tower: margins 3.22 (Holy),
-  0.86 (Protection) and 1.77 (Retribution) on Ramstein, 3.01, 0.96 and
-  1.96 on Aku'mai. Protection kills slowly behind its retaliation cards,
+- Boss alone at keystone 7, against the real tower: margins 2.76 (Holy),
+  0.77 (Protection) and 1.52 (Retribution) on Ramstein, 2.69, 0.86 and
+  1.75 on Aku'mai. Protection kills slowly behind its retaliation cards,
   which stay out of the measure: its time is x2.62 and x2.53 the
   reference, and the boss would bring its tower down first. The
-  boss-alone run is not tuned: the margin reads the tower's 1900 health
+  boss-alone run is not tuned: the margin reads the tower's 1700 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves.
 
@@ -371,7 +374,7 @@ i = 20001-20120 with the balance gate's value table, the line's own
 numbers changed and nothing else. As built it reads 42.5% with Holy
 Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command.
 
-- **Tower health** 1300, here 1900: on the roster every enemy reaches
+- **Tower health** 1300, here 1700: on the roster every enemy reaches
   the ring and a Skip heals nothing. At 1300 the three starters won 0%,
   0.8% and 1.7%.
 - **Holy Shock** every 5 s, the design's number, with Light's Vigil's
@@ -397,7 +400,7 @@ Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command.
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's numbers
   Seal of Command's runs won 15.0%, and the Retribution build's
-  boss-alone margins read 1.25 and 1.49 (1.77 and 1.96 as built).
+  boss-alone margins read 1.25 and 1.49 (1.52 and 1.75 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave
@@ -410,10 +413,10 @@ Departures from the design's rules, each for the reason given:
   every family needs a ring clear that hangs on no draft roll. Blessed
   Ground (node 9) stays the Protection branch's.
 - **Judgement** takes a casting enemy, else an elite or a boss, else the
-  nearest enemy that stands, where the design says a casting enemy, else
-  the farthest: on the roster every enemy walks into contact, so the
-  farthest is one still walking in, with nothing on the board to show why
-  the tower strikes it.
+  enemy with the most health within 60, where the design says a casting
+  enemy, else the farthest: the strongest is the one worth a judgement
+  before it reaches the ring (a zombie's burst, a Horror's blows), where
+  the farthest is whatever spawned last.
 - **Hammer of the Righteous** within 16, its splash 12, where the design
   gives no range: it is a weapon strike, so its hits land within 28.
 - **Avenger's Shield** bounces within 14, so a throw at the ring stays
