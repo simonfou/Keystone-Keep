@@ -72,7 +72,7 @@ ns.Content.sets.DRUID_WAVE = set(30, { NO_CRIT })
 -- The Druid with a tougher Feral tower, for the Feral feel gate
 -- (options.feelSets) and the Feral runs that call Berserk: the tower has
 -- 1750 health and Feral's card +100% health, a Feral tower of 3500 where
--- the shipped one has 1653. On the shipped tower the Feral picker's runs
+-- the shipped one has 1592. On the shipped tower the Feral picker's runs
 -- end near wave 12, before the crowded waves the melee limits describe
 -- and before a boss stands for Berserk; on this one they go on to wave 19
 -- on average.
@@ -1103,9 +1103,9 @@ return {
       check(page:find(phrase, 1, true), "druid.md does not say: " .. phrase)
     end },
 
-    { "Feral: +30% melee, +35% health; Claw 90% at Wrath's rank builds a point, Bite spends three or more at 150% each", function()
+    { "Feral: +30% melee, +30% health; Claw 90% at Wrath's rank builds a point, Bite spends three or more at 150% each", function()
       local w = run({ C_CAT })
-      eq(w.ent.maxHp[w.towerSlot], 2700000, "the tower's health 35% more")
+      eq(w.ent.maxHp[w.towerSlot], 2600000, "the tower's health 30% more")
       local s = park(w, SWARMER, 12)
       local fired, first, on = fire(w, CLAW)
       check(fired and first == s, "Claw")
@@ -1611,7 +1611,7 @@ return {
       eq(w.ent.hp[w.towerSlot], 1000000, "Claw is no finisher")
       setCounter(w, COMBO, 5)
       fire(w, BITE)
-      eq(w.ent.hp[w.towerSlot], 1000000 + 81000, "3% of 2700000, Feral's health")
+      eq(w.ent.hp[w.towerSlot], 1000000 + 78000, "3% of 2600000, Feral's health")
       w = run({ C_CAT, C_BLOOD_FRENZY }, "DRUID_SURE")
       park(w, SWARMER, 12)
       local _, _, _, _, _, crits = fire(w, MAUL)

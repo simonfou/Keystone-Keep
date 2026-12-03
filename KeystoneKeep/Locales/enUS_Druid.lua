@@ -95,7 +95,7 @@ L.CARD_439748 = "Starfall"
 L.CARD_439748_FACE = "10 s of 100% stars, 2/s, every 30 s"
 
 L.CARD_768 = "Feral"
-L.CARD_768_FACE = "+30% melee, +35% health, no casts"
+L.CARD_768_FACE = "+30% melee, +30% health, no casts"
 L.CARD_768_NOTE = "Bite 150%/pt; Bear: 70% Swipe, Maul"
 L.CARD_9904 = "Rake"
 L.CARD_9904_FACE = "50%, 30%/s bleed 9 s, +1 point, 6 s"

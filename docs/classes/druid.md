@@ -111,7 +111,7 @@ content departs from the 1.x spells or simplifies them.
 - **Feral**, the starter (card 768, Cat Form's icon): a cat alone, a
   bear in a crowd. The tower takes Cat Form as the first enemy comes and
   Bear Form in a crowd (below). +30% melee damage (the strikes and the
-  bleeds they put), +35% tower health, and three swings on the cast bar
+  bleeds they put), +30% tower health, and three swings on the cast bar
   while an enemy stands within 20: **Claw** (90% at Wrath's rank, a
   combo point), **Ferocious Bite** (150% a point, from three points, all
   spent, 750% at five, at the healthiest enemy in reach) and, in Bear
@@ -329,7 +329,7 @@ i = 30001-31920. Wins of 240:
   cards shut out of its draft, Cat Form's wins share one core, six
   cards beside Feral in at least 80% of them (below). Only the pooled
   reading is gated.
-- Each form's tower: Moonkin Form 1225 health at Armor 60, Feral 1653
+- Each form's tower: Moonkin Form 1225 health at Armor 60, Feral 1592
   at Armor 30, Tree of Life 2511 at Armor 30. Each form is placed by its
   own health: the tower's sets Moonkin Form, the Feral card's bonus
   Feral, the Tree of Life card's bonus Tree of Life, since no opener can
@@ -462,9 +462,9 @@ i = 30001-31920. Wins of 240:
 - **Bear Form** gives 25% less damage taken rather than armour: a buff
   cannot add Armor.
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
-  melee strikes and the bleeds they put. Its +35% health stands for the
+  melee strikes and the bleeds they put. Its +30% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
-  tower has 1653 health at Armor 30, beside the plate Warrior's 2161 at
+  tower has 1592 health at Armor 30, beside the plate Warrior's 2161 at
   Armor 70, and takes 1999 a run in runs that end on wave 12.3 on
   average, where Balance takes 1249 over 15.3 waves (i = 1-20).
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
@@ -528,7 +528,7 @@ i = 30001-31920. Wins of 240:
   down first: with a treant every 8 s, the value picker that opens Tree
   of Life wins none of i = 20001-20120 without the health, none with 30%
   more and 41 with 105%, with one card-value table for the three. It is
-  the sturdiest form: 2511 health, against Feral's 1653 and Moonkin
+  the sturdiest form: 2511 health, against Feral's 1592 and Moonkin
   Form's 1225.
 - **Thorns** answers the attacker for 30% Nature, the tower's and the
   treants' melee hits alike.

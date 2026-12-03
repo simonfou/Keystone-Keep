@@ -418,7 +418,7 @@ Content.druid = {
     -- comes back).
     { id = C_CAT, kind = S, family = FERAL, starter = 1, icon = 132115, excludes = CAT_EXCLUDES,
       abilities = { CLAW, BITE, SWIPE, CAT_SHIFT, FORM_HOLD, MAUL },
-      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 3500 } },
+      mods = { { stat = D.M_DAMAGE, tag = MELEE, value = 3000 }, { stat = D.M_MAX_HP, value = 3000 } },
       -- The points are Cat Form's: the shift into Bear Form drops them, and
       -- Bear Form builds none (bearSpend), so Cat Form comes back with what
       -- its builders gain on Bear Form's end tick (Furor's gain comes on its
