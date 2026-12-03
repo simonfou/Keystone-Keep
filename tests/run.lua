@@ -6349,6 +6349,31 @@ test("feel: tools/feel.lua all plays the class sets only", function()
   check(not out:find(T.LEGACY, 1, true), "no legacy cell")
 end)
 
+-- gate in place of a seed count plays the feel gates' own seeds: on a
+-- roster class, Feel.gateSeeds' two seeds of each run threat, which are
+-- not the first eight; keystone 20 keeps each run to a few waves.
+test("feel: tools/feel.lua gate plays the feel gates' seeds", function()
+  local Feel = T.Feel
+  local class = ns.Content.classes[1]
+  local seeds = Feel.gateSeeds(Sim, class)
+  eq(#seeds, Feel.GATE_SEEDS, "the gate's seed count")
+  local plain = Feel.seeds(Feel.GATE_SEEDS)
+  local differs = false
+  for k = 1, #seeds do differs = differs or seeds[k] ~= plain[k] end
+  check(differs, "on the roster the gate's seeds are not the first " .. Feel.GATE_SEEDS)
+  local function lines(s)
+    return ("%s greedy, keystone 20, %d seeds: wins %.0f%%, mean wave %.1f"):format(class, Feel.GATE_SEEDS, s.winRate,
+      s.meanWave), ("alive per tick: mean %.1f, median %d, p95 %d, max %d; ticks with 3+ within 28: %.1f%%\n"):format(
+      s.aliveMean, s.aliveMedian, s.aliveP95, s.aliveMax, s.crowdTicks)
+  end
+  local out = feelTool(("%s greedy 20 gate"):format(class:lower()))
+  local head, density = lines(Feel.stats(Feel.measure(Sim, class, "greedy", 20, seeds)))
+  check(out:find(head, 1, true), "the cell's line on the gate's seeds: " .. out)
+  check(out:find(density, 1, true), "its density on the gate's seeds: " .. out)
+  local _, plainDensity = lines(Feel.stats(Feel.measure(Sim, class, "greedy", 20, plain)))
+  check(density ~= plainDensity, "the first seeds read another density")
+end)
+
 -- A family the class's feel option marks prints its gate's verdict
 -- unasked, as Feel.judge reads it on the set the gate plays (the one
 -- feelSets names for the family, whose name and numbers the tool then

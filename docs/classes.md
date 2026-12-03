@@ -427,8 +427,10 @@ little: over five disjoint windows of eight seeds, a family's
 `nearDeaths` moves by 4 to 17 points, and its `aliveMax` reads lower
 than over 40 seeds. A family within about 10 points of a limit can flip
 with a small content change; `tools/feel.lua` over 20 or 40 seeds shows
-how far it sits. `lua-5.1 tools/feel.lua <class> <family> <level> 20
-melee` prints that verdict for a family no option marks yet.
+how far it sits, and with `gate` in place of the seed count it plays the
+gate's own seeds, so its numbers are the test's. `lua-5.1 tools/feel.lua
+<class> <family> <level> 20 melee` prints that verdict for a family no
+option marks yet.
 
 A gate plays the class's own set, unless `feelSets = { [family] = key }`
 names a test-local copy the class's test file adds to `Content.sets`,
@@ -541,7 +543,8 @@ the first boss of its last wave or of each of that wave's alternatives.
   `Balance.bossAloneReport`, which a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
-  `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`) with
+  `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`; `gate`
+  as `seeds` plays the feel gates' own, `Feel.gateSeeds`) with
   `tools/balance.lua`'s default loadout and prints, per class, picker and
   level, what the runs feel like (`tests/feel.lua` measures it):
   - the tower side's damage (health its hits, damage over time and

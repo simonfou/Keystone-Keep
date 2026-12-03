@@ -36,7 +36,9 @@
 --   class: a class key, legacy (the tests' legacy set) or all (default
 --   all, the classes only); pickers: comma list (default
 --   greedy,family1,family2,family3; a class's family names work too);
---   levels: comma list (default 1); seeds: runs per cell (default 20);
+--   levels: comma list (default 1); seeds: runs per cell (default 20),
+--   or the word gate for the feel gates' own seeds (Feel.gateSeeds of
+--   the set played: on the roster, two seeds of each run threat);
 --   verify: the word verify for the hash check; melee or ranged: the
 --   role whose default limits judge every family picker
 
@@ -54,6 +56,7 @@ end
 local which = (arg[1] or "all"):upper()
 local pickers = list(arg[2], { "greedy", "family1", "family2", "family3" })
 local levels = list(arg[3], { 1 })
+local gateSeeds = arg[4] == "gate"
 local seedN = tonumber(arg[4]) or 20
 local verify = arg[5] == "verify"
 local asRole = (arg[5] == "melee" or arg[5] == "ranged") and arg[5] or nil
@@ -73,7 +76,11 @@ if #classes == 0 then
   io.write("no class set named " .. which .. "\n")
   os.exit(1)
 end
-local seeds = Feel.seeds(seedN)
+-- The seeds of a cell on set: the feel gates' own, or the first seedN.
+local function seedsOf(set)
+  if gateSeeds then return Feel.gateSeeds(Sim, set) end
+  return Feel.seeds(seedN)
+end
 
 -- Names, for the report only.
 local L = T.localeKeys()
@@ -125,7 +132,7 @@ for _, class in ipairs(classes) do
     local at = Balance.loadoutAt(Sim, class, { nodes = 0, ult = 0, keep = {} }, level)
     for _, picker in ipairs(pickers) do
       if verify then
-        for _, seed in ipairs(seeds) do
+        for _, seed in ipairs(seedsOf(class)) do
           local plain = Balance.play(Sim, class, picker, level, seed, at, { names = names })
           local r = Feel.play(Sim, class, picker, level, seed, at, { names = names }, Feel.newCell(class, picker, level))
           local same = Sim.hash(plain.world) == Sim.hash(r.world) and plain.tick == r.tick and plain.status == r.status
@@ -133,13 +140,14 @@ for _, class in ipairs(classes) do
           io.write(("verify %s %s L%d seed %d: %s\n"):format(class, picker, level, seed, same and "same" or "DIFFERENT"))
         end
       else
-        local cell = Feel.measure(Sim, class, picker, level, seeds, { names = names })
+        local cell = Feel.measure(Sim, class, picker, level, seedsOf(class), { names = names })
         local f = Balance.familyOf(picker, names)
         local gate = f and gateOf[f]
         local gateSet = gate and setOf[f]
         if f and asRole then gate, gateSet = Feel.gates({ feel = { [f] = asRole } })[1], nil end
         Feel.report(Sim, Content, cell, names, not gateSet and gate or nil, ability, status, io.write)
         if gateSet then
+          local seeds = seedsOf(gateSet)
           local s = Feel.stats(Feel.measure(Sim, gateSet, picker, level, seeds, { names = names }))
           local missed = Feel.judge(s, gate)
           io.write(("  feel gate (%s) on %s: %s\n"):format(gate.role, gateSet,
