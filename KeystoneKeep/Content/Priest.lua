@@ -68,7 +68,7 @@ Content.priest = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Cloth, under its kit shield: less health and Armor than the mail
     -- tower.
-    hp = 882, armor = 20,
+    hp = 990, armor = 20,
     -- The base attack first: no enemy may outrange it. Holy Nova is every
     -- family's ring clear.
     abilities = { SMITE, SILENCE, SHIELD_CAST, HOLY_NOVA },
@@ -158,7 +158,7 @@ Content.priest = {
 
     -- Holy.
     { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT + MARKS,
-      power = 17000,
+      power = 14000,
       status = ST_FIRE, sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
     { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 29000,
       stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
@@ -286,8 +286,9 @@ Content.priest = {
       triggers = { { on = D.ON_DOT, status = ST_FIRE, chance = 1000, icd = 1, effect = D.EFF_EXTRA, a = HOLY_NOVA,
         b = 1, c = 10000 } } },
     -- Holy Words: each Smite and each Holy Nova bring Chastise back
-    -- sooner.
-    { id = 1277331, kind = S, family = HOLY, rarity = UNCOMMON, icon = 135886, abilities = { CHASTISE },
+    -- sooner. A racial spell, in no family: owning a Holy card does not
+    -- raise its offer weight.
+    { id = 1277331, kind = S, family = 0, rarity = UNCOMMON, icon = 135886, abilities = { CHASTISE },
       triggers = {
         { on = D.ON_CAST, ability = SMITE, effect = D.EFF_CUT, a = CHASTISE, b = 40 },
         { on = D.ON_CAST, ability = HOLY_NOVA, effect = D.EFF_CUT, a = CHASTISE, b = 20 },

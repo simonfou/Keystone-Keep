@@ -14,7 +14,7 @@ and where the content departs from the 1.x spells.
 ## Kit
 
 - Unit 60: one rank-1 Smite.
-- **Tower**: 882 health, Armor 20. A cloth tower: less health and Armor
+- **Tower**: 990 health, Armor 20. A cloth tower: less health and Armor
   than the mail tower, and its kit shield in front of it. Every roster
   enemy reaches the tower and a hit costs at least 1 health, so the
   health is what the waves wear down.
@@ -41,7 +41,7 @@ and where the content departs from the 1.x spells.
   (from 50 and 58 out) are in reach; a summoner casts where it stands
   (shares under Balance numbers).
 - **Void Tendrils**, the placeable, opened by the root node 16: a ward of
-  37.5% of the tower's health (330) with the tower's Armor, dropped within 90 for 300 ticks,
+  37.5% of the tower's health (371) with the tower's Armor, dropped within 90 for 300 ticks,
   every 1200. Every 10 ticks it roots (40 ticks) and taunts (20) the
   enemies within 20 of it that are not bosses.
 - **Slots**: four spell slots, and two Aura places (card group 1) that
@@ -111,14 +111,16 @@ per rank.
 
 ### Holy
 
-- **Holy Fire** (starter): 170% Holy and a burn of 5 ticks of 21%, every
+- **Holy Fire** (starter): 140% Holy and a burn of 5 ticks of 21%, every
   160 ticks, within 60, an elite or boss first, else the nearest enemy
   without the burn. Its burn puts the pain mark on.
 - **Searing Light**: each burn tick has 10% per pick to cast a free Holy
   Nova, at most one per tick.
 - **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
   health within 60, every 600 ticks. Holy Words: each Smite takes 40 ticks
-  off its cooldown, each Holy Nova 20.
+  off its cooldown, each Holy Nova 20. A Holy spell that belongs to no
+  family: a racial, offered at the same weight whichever family the run
+  owns.
 - **Confounding Flash**: every 400 ticks, the 8 nearest enemies within 30
   that a stun would take on (bosses aside) are stunned for 60 ticks and
   take 25% more Holy damage for 120. Nothing in it scales with rank, so it
@@ -288,7 +290,7 @@ tune:
   family on Ramstein and for Holy on Aku'mai). The margins against the
   boss's health: Discipline 1.07 and 1.40, Holy 1.17 and 1.46, Shadow
   1.04 and 1.39. The boss-alone run is
-  not tuned: it reads the tower's 882 health against the end boss's
+  not tuned: it reads the tower's 990 health against the end boss's
   damage, and it drops the tree, so Ultimate Penitence's volleys,
   Halo's burn and Mind Sear's pulses are not in those figures.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
@@ -376,7 +378,9 @@ tune:
   (30).
 - Chastise, Confounding Flash, Starshards, Shadowguard and Feedback come
   from racial spells in the game. Every Priest drafts them; each card's
-  note line names the race.
+  note line names the race. Chastise alone belongs to no family: as a
+  Holy card, a run that opened Holy Fire was offered it three times as
+  often, and the card decides most runs (it kills the wave-10 elite).
 - **Ultimate Penitence**, **Halo**, **Void Tendrils** and **Crystalline
   Reflection** have no 1.x counterpart and come from later expansions.
 

@@ -1372,10 +1372,10 @@ return {
       eq(pil[1].mark, st(ST_PAIN).mark, "the mark Power in Light reads")
     end },
 
-    { "the kit: a cloth tower of 882 health and Armor 20 on the roster; Smite, Silence, Power Word: Shield, Holy Nova", function()
+    { "the kit: a cloth tower of 990 health and Armor 20 on the roster; Smite, Silence, Power Word: Shield, Holy Nova", function()
       local c = ns.Content.sets.PRIEST
       local R = ns.Content.roster
-      eq(c.tower.hp, 882, "health")
+      eq(c.tower.hp, 990, "health")
       eq(c.tower.armor, 20, "cloth Armor")
       eq(c.tower.spellSlots, 4, "four spell slots")
       check(c.enemies == R.enemies and c.waves == R.waves, "the roster's enemies and waves")

@@ -512,7 +512,7 @@ inside the addon.
   Intimidation take a caster first, else the toughest enemy and the
   beast's foe. Entrapment is offered with a fire trap, Lacerating
   Strikes with Raptor Strike or Mongoose Bite.
-- The Priest runs on the roster as a cloth tower of 882 health and
+- The Priest runs on the roster as a cloth tower of 990 health and
   Armor 20, with Holy Nova (50% Holy within 20 every 4 s, each healing
   the tower 0.5%) in the kit as every family's ring clear; Holy Fire is
   Holy's starter. Penance deals 3 bolts of 75%. Shadow Word: Pain and
