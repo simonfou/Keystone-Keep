@@ -453,8 +453,9 @@ inside the addon.
   Seal adds its effect to every swing, and Judgement throws it at a
   caster mid-cast, else an elite or a boss, else the enemy with the most
   health within 60. Beyond 28 the rest of the tower acts only on a
-  caster mid-cast, an elite, a boss or an enemy a stun holds: Holy Shock (450% every 5 s) takes an enemy under
-  Light's Vigil, then a caster mid-cast, then an enemy at the ring;
+  caster mid-cast, an elite, a boss or an enemy a stun holds: Holy
+  Shock (450% every 5 s) takes an enemy under Light's Vigil, then a
+  caster mid-cast, then an enemy at the ring;
   Exorcism (600% every 10 s) a caster mid-cast, an elite or a boss,
   then an enemy at the ring; with none they wait. Seal of Fury adds 20%
   Holy and a shield point on 7.5% of swings, each Sacred Duty on 20%

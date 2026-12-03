@@ -4,8 +4,8 @@ The Paladin's class content (`Content/Paladin.lua`, strings in
 `Locales/enUS_Paladin.lua`, tests in `tests/classes/paladin.lua`): a plate
 tower of Holy melee. Holy Strike swings at whatever reaches the ring,
 Consecration burns the ground around it, one Seal changes every swing,
-and Judgement throws that Seal at the toughest enemy in reach. The families
-build on it with Holy Shock and Exorcism (Holy), a shield, blocks and
+and Judgement throws that Seal at a caster, an elite or the toughest
+enemy in reach. The families build on it with Holy Shock and Exorcism (Holy), a shield, blocks and
 blows that answer the enemies at the ring (Protection), or a faster,
 heavier Judgement and execute (Retribution). It runs on `Content.roster`
 (the Scourge and the murlocs, [enemies.md](../enemies.md)) with its
@@ -29,9 +29,9 @@ and its ranged damage is the casts it makes on its way in.
   families, from the first wave on, and it drafts its Rank cards.
 - **Judgement**: every 8 s within 60, at the nearest casting enemy, else
   the nearest elite or boss, else the enemy with the most health left,
-  walking in or not. With none within 60, it waits. It deals nothing
-  itself: the Seal that holds the slot answers its cast with a judgement
-  of its own on the same target.
+  walking in, standing or held by a stun. With none within 60, it
+  waits. It deals nothing itself: the Seal that holds the slot answers
+  its cast with a judgement of its own on the same target.
 - **The Seal slot**: one Seal at a time, a slot ward of the Earth element
   with no life and no look. Seal of Righteousness, the kit card 21084,
   holds it from the start and offers its Rank cards. Each Seal adds its
@@ -77,9 +77,12 @@ and its ranged damage is the casts it makes on its way in.
     War). It watches every strike of a tower ability beyond 28, power 0
     included. Hammer of Justice, the two ultimates that hit every enemy
     on the board, the bounces of Avenger's Shield (a thrown arc),
-    Judgement with what answers it on its target, and Songflower's own
-    bound aside, each one is on an enemy that shows why; Protection's
-    and Retribution's attacks beyond 28 are under 12% of all.
+    Judgement with what answers it on its target (its Seal's judgement
+    and Righteous Fury's mark on the target, by their ids), and
+    Songflower's own bound aside, each one is on an enemy that shows
+    why. In the runs of Protection and Retribution with no Holy card and
+    no tree, the attacks beyond 28 are under 12% of all, and under 5% of
+    all without Judgement's and its answers'.
 - The states a 1.x Paladin always has: a Seal (Righteousness from the
   start, and the Protection and Retribution starters are Seals, Fury and
   Command). Retribution Aura is a card, a choice the 1.x class makes too;
@@ -287,9 +290,9 @@ seeds):
   on waves 11 and 12, and the random picker wins 0 of the first 60, at
   most 9 (`randomGate`).
 - Consecration carries about half or more of every family's damage
-  (62.4%, 51.2% and 61.8%), Holy Strike 13.9% to 17.7%; Holy Shock 9.4%
-  and Exorcism 4.4% of Holy's, Retribution Aura 9.9% of Protection's,
-  Seal of Command's judgement 9.7% of Retribution's. 98% to 99% of the
+  (59.2%, 50.4% and 58.1%), Holy Strike 13.2% to 17.8%; Holy Shock 10.4%
+  and Exorcism 4.3% of Holy's, Retribution Aura 8.8% of Protection's,
+  Seal of Command's judgement 13.8% of Retribution's. 96% to 98% of the
   ordinary deaths fall within 28.
 - A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
   4 pulses kill a wave-1 forager, 5 a skeleton. One Holy Strike swing,
@@ -315,7 +318,7 @@ seeds):
 - Boss alone at keystone 7, against the real tower: margins 2.76 (Holy),
   0.77 (Protection) and 1.52 (Retribution) on Ramstein, 2.69, 0.86 and
   1.75 on Aku'mai. Protection kills slowly behind its retaliation cards,
-  which stay out of the measure: its time is x2.62 and x2.53 the
+  which stay out of the measure: its time is x2.61 and x2.53 the
   reference, and the boss would bring its tower down first. The
   boss-alone run is not tuned: the margin reads the tower's 1700 health
   against the end boss's damage, and that health is sized for the swarm
@@ -423,9 +426,10 @@ Departures from the design's rules, each for the reason given:
   within 28, and aims at a casting enemy before an elite or the ring,
   where the design says Judged first: the design counts it among the
   Paladin's extra interrupts.
-- **Righteous Fury** and **Hammer of Wrath** take only enemies that stand
-  (at the ring or stopped to cast), or that a stun holds, never one
-  walking in.
+- **Righteous Fury**'s marks around Judgement's target and **Hammer of
+  Wrath** take only enemies that stand (at the ring or stopped to cast),
+  or that a stun holds, never one walking in. Righteous Fury's first
+  mark goes on Judgement's target, wherever it is.
 - **Holy Shield** is the 1.x spell: +30% block chance for 10 s or 4
   blocks, each block striking the attacker for 150%. The design deals
   the 150% to the next 4 melee attackers, blocked or not.
@@ -439,7 +443,7 @@ Departures from the design's rules, each for the reason given:
   that already holds Seal of Command, the family's own Seal.
 - **The Holy family** keeps Holy Strike as its base attack, as the
   design has it, and its feel gate is the melee role's. Its spells reach
-  60, but beyond 28 they act only on what shows why, as Judgement does.
+  60, but beyond 28 they act only on what shows why.
   **Holy Shock** takes a Vigil-marked enemy, else the nearest caster
   mid-cast, else the farthest enemy at the ring, where the design says
   the marked enemy, else the farthest: the farthest is one still walking

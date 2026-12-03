@@ -423,6 +423,16 @@ return {
       _, first = fire(w, JUDGEMENT)
       eq(first, bruiser, "the one with the most health left, not the one hurt")
       check(first ~= hurt, "the hurt one is passed over")
+      -- The most health, not the farthest: a swarmer walks in behind.
+      walker(w, K.SWARMER, 0, 58)
+      _, first = fire(w, JUDGEMENT)
+      eq(first, bruiser, "the strongest before a weaker enemy farther out")
+      -- A stun's hold does not hide an enemy from it.
+      local held = walker(w, K.BRUISER, 0, -45)
+      w.ent.hp[bruiser] = 1
+      w.ent.stunUntil[held] = w.tick + 40
+      _, first = fire(w, JUDGEMENT)
+      eq(first, held, "the strongest, held by a stun or not")
       local elite = walker(w, K.ELITE, 50, 0)
       w.ent.hp[elite] = 2
       _, first = fire(w, JUDGEMENT)
@@ -1738,7 +1748,8 @@ return {
     -- Avenger's Shield; Avenging Wrath, kept up a third of the time, and
     -- the Art of War). Judgement is the one ability that takes a plain
     -- enemy out there; a Protection or Retribution run with no Holy card
-    -- still lands under 12% of its attacks beyond 28.
+    -- and no tree still lands under 12% of its attacks beyond 28, and
+    -- under 5% without Judgement's own and its answers'.
     { "beyond 28 every family acts only on casters mid-cast, elites and bosses, Judgement and its answers apart",
       function()
       local Target, Effect = Sim.Target, Sim.Effect
@@ -1754,16 +1765,11 @@ return {
       -- that hit every enemy on the board at once.
       local EXEMPT = { [HOJ] = true, [ULT_WRATH] = true, [BULWARK_BURST] = true }
       -- Judgement reaches the strongest enemy within 60, and what answers
-      -- it lands on its target: the Seal's judgement and Righteous Fury's
-      -- marks, every ability that carries Judgement's tag.
-      local JUDGE_TAG
-      for _, a in ipairs(ns.Content.sets.PALADIN.abilities) do
-        if a.id == JUDGEMENT then JUDGE_TAG = a.tags end
-      end
-      local function judges(w, row)
-        local tags = w.spec.abilities[w.abl.spec[row]].tags
-        return tags % (2 * JUDGE_TAG) >= JUDGE_TAG
-      end
+      -- it lands on that same target: each Seal's judgement and Righteous
+      -- Fury's mark on the target. Righteous Fury's marks around the
+      -- target stay under the rule.
+      local JUDGES = { [JUDGEMENT] = true, [RF_TARGET] = true }
+      for _, seal in ipairs(SEALS) do JUDGES[seal.judge] = true end
       local SONGFLOWER = 15366
       local function slotOf(w, id)
         local ent = w.ent
@@ -1782,7 +1788,7 @@ return {
       }
       local fired = {}
       for _, case in ipairs(cases) do
-        local attacks, far, exempt, thrown, judged = 0, 0, 0, 0, 0
+        local attacks, far, farJudged, exempt, thrown, judged = 0, 0, 0, 0, 0, 0
         local plain = {}
         local shieldTick = -1
         World.pushEvent = function(w, kind, a, b, x, y, v)
@@ -1792,7 +1798,10 @@ return {
             local s = kind == "shot" and b ~= 0 and slotOf(w, b)
             if s then
               local dx, dy = (ent.x[s] - ent.x[t]) / SUB, (ent.y[s] - ent.y[t]) / SUB
-              if dx * dx + dy * dy > 28 * 28 then far = far + 1 end
+              if dx * dx + dy * dy > 28 * 28 then
+                far = far + 1
+                if kind == "shot" and JUDGES[v] then farJudged = farJudged + 1 end
+              end
             end
           end
           return push(w, kind, a, b, x, y, v)
@@ -1814,7 +1823,7 @@ return {
             end
             if dx * dx + dy * dy > bound * bound and not reason(w, tgt) then
               if EXEMPT[id] then exempt = exempt + 1
-              elseif judges(w, ctx.row) then judged = judged + 1
+              elseif JUDGES[id] then judged = judged + 1
               elseif bounce then thrown = thrown + 1
               else plain[id] = (plain[id] or 0) + 1 end
             end
@@ -1842,8 +1851,8 @@ return {
         end)
         World.pushEvent, Effect.strike = push, strike
         if not ok then error(err, 0) end
-        io.write(("     %s: %d of %d attacks beyond 28 (%.1f%%), %d exempt, %d judged, %d bounces\n"):format(where,
-          far, attacks, 100 * far / attacks, exempt, judged, thrown))
+        io.write(("     %s: %d of %d attacks beyond 28 (%.1f%%), %d of them Judgement's, %d exempt, %d judged, %d bounces\n")
+          :format(where, far, attacks, 100 * far / attacks, farJudged, exempt, judged, thrown))
         check(judged > 0, where .. ": Judgement reaches a plain enemy beyond 28")
         check(far > 0, where .. ": the tower reaches the casters")
         local wrong = {}
@@ -1851,6 +1860,8 @@ return {
         eq(table.concat(wrong, ", "), "", where .. ": beyond 28 on an enemy with no cast bar or elite frame")
         if case.f > 1 and not case.own then
           check(far * 100 < attacks * 12, ("%s: %.1f%% of attacks beyond 28, over 12%%"):format(where, 100 * far / attacks))
+          check((far - farJudged) * 100 < attacks * 5, ("%s: %.1f%% of attacks beyond 28 are not Judgement's, over 5%%")
+            :format(where, 100 * (far - farJudged) / attacks))
         end
       end
       -- The runs fire what they are there to watch.
@@ -2102,7 +2113,7 @@ return {
       -- What names a rule of the class's tests or of the roster, not a
       -- number of the class's data.
       local RULES = { "1.x", "the mail towers (1000 and 40)", "at least 1 health a hit", "beyond 28", "Beyond 28",
-        "28 or less", "under 12% of all", "power 0", "three runs", "a third of the time",
+        "28 or less", "under 12% of all", "under 5% of all", "power 0", "three runs", "a third of the time",
         "it is a weapon strike, so its hits land within 28", "so a throw at the ring stays within 28" }
       -- The design's own numbers, which the page quotes where the data
       -- departs from them or simplifies them.

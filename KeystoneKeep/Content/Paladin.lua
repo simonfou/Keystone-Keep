@@ -38,6 +38,7 @@ local ELITE_FIRST = { filter = D.F_ELITE, score = D.S_NEAREST }
 -- roster ends, or stopped to cast; never one walking in, nor one held
 -- by a stun. What the Paladin acts on beyond its reach has its frame on
 -- the board: a caster mid-cast (its cast bar), an elite or a boss.
+-- Judgement alone goes further (see the kit).
 local STANDING = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
 local FARTHEST_STANDING = { filter = D.F_NOMARK, score = D.S_FARTHEST, param = D.MARK_WALKING, nomark = D.MARK_HELD }
 local STRONGEST_STANDING = { filter = D.F_NOMARK, score = D.S_HPMAX, param = D.MARK_WALKING, nomark = D.MARK_HELD }
@@ -176,8 +177,8 @@ Content.paladin = {
       tags = SPELL + JUDGE, power = 30000, sel = { NEAREST } },
 
     -- Holy. Its spells reach 60 and act there only on what shows why on
-    -- the board, as Judgement does: a caster mid-cast (its cast bar),
-    -- an elite or a boss (its frame); with none, an enemy that stands at
+    -- the board: a caster mid-cast (its cast bar), an elite or a boss
+    -- (its frame); with none, an enemy that stands at
     -- the ring, else they wait. Holy Shock takes a Vigil-marked enemy
     -- first (the mark goes only on an elite, a boss or an enemy at the
     -- ring), else the nearest caster mid-cast, else the farthest enemy
