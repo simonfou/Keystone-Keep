@@ -356,8 +356,8 @@ local tests = {
     local s = park(w, SWARMER, 10, 0)
     bruiser(w, 0, 12)
     playTo(w, 1)
-    eq(w.buf.absorb[1] + w.buf.absorb[2], 130, "15% of 870")
-    eq(hitsBy(w, 600, s, MS_BURST, true), "205", "75 and the 130 it took")
+    eq(w.buf.absorb[1] + w.buf.absorb[2], 133, "15% of 887")
+    eq(hitsBy(w, 600, s, MS_BURST, true), "208", "75 and the 133 it took")
     check(not Buff.active(w, w.spec.buffIndex[MS_BUFF]), "broken")
     playTo(w, 601)
     check(Buff.active(w, w.spec.buffIndex[MS_BUFF]), "cast again after 30 s")
@@ -374,7 +374,7 @@ local tests = {
       if kind == "hit" and b == id and last == "absorb" then reflected = reflected + (v - v % 2) / 2 end
       last = kind
     end)
-    eq(absorbed, 130, "the shield took 130")
+    eq(absorbed, 133, "the shield took 133")
     -- Each of the Horror's raw blows of 10 sends half back, 5, which its
     -- Armor 60 cuts to 3: 16 blows on the shield, 48.
     eq(reflected, 48, "half back")

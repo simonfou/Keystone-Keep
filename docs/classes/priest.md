@@ -14,7 +14,7 @@ and where the content departs from the 1.x spells.
 ## Kit
 
 - Unit 60: one rank-1 Smite.
-- **Tower**: 900 health, Armor 20. A cloth tower: less health and Armor
+- **Tower**: 882 health, Armor 20. A cloth tower: less health and Armor
   than the mail tower, and its kit shield in front of it. Every roster
   enemy reaches the tower and a hit costs at least 1 health, so the
   health is what the waves wear down.
@@ -41,7 +41,7 @@ and where the content departs from the 1.x spells.
   (from 50 and 58 out) are in reach; a summoner casts where it stands
   (shares under Balance numbers).
 - **Void Tendrils**, the placeable, opened by the root node 16: a ward of
-  37.5% of the tower's health (337) with the tower's Armor, dropped within 90 for 300 ticks,
+  37.5% of the tower's health (330) with the tower's Armor, dropped within 90 for 300 ticks,
   every 1200. Every 10 ticks it roots (40 ticks) and taunts (20) the
   enemies within 20 of it that are not bosses.
 - **Slots**: four spell slots, and two Aura places (card group 1) that
@@ -288,7 +288,7 @@ tune:
   family on Ramstein and for Holy on Aku'mai). The margins against the
   boss's health: Discipline 1.09 and 1.43, Holy 1.19 and 1.49, Shadow
   1.06 and 1.42. The boss-alone run is
-  not tuned: it reads the tower's 900 health against the end boss's
+  not tuned: it reads the tower's 882 health against the end boss's
   damage, and it drops the tree, so Ultimate Penitence's volleys,
   Halo's burn and Mind Sear's pulses are not in those figures.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The

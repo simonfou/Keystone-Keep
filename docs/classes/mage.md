@@ -13,7 +13,7 @@ content departs from the 1.x spells or simplifies them.
 ## Kit
 
 - Unit 30: one rank-1 Shoot. Four spell slots. Ids from block 7.
-- Tower 870 health, Armor 20: cloth, the least Armor of the classes.
+- Tower 887 health, Armor 20: cloth, the least Armor of the classes.
   Every roster enemy reaches the tower and a hit costs at least 1
   health, so the health is what the waves wear down. The class has no
   heal; its defence is control (freezes, slows, a lockout) and the Ward
@@ -61,7 +61,7 @@ content departs from the 1.x spells or simplifies them.
   replaces it, and the draft can offer Frost Armor back.
 - **The Ward slot** (the Water element slot) holds one of Mana Shield,
   Fire Ward and Ice Barrier, by the same rule, and starts empty. Each
-  casts a shield of 15% of the tower's health (130 at 870) every 30 s,
+  casts a shield of 15% of the tower's health (133 at 887) every 30 s,
   lasting 30 s, which takes hits on the tower before its health does.
   One shield holds at a time: a new card's shield waits until the
   replaced card's shield runs out or breaks.
@@ -284,7 +284,7 @@ tune:
   1259, Frost 1902 and 1789 (1.31 and 1.23 times the reference, inside
   its 1.5 spread). The margins against the boss's health: Arcane 0.78
   and 0.96, Fire 1.14 and 1.28, Frost 0.73 and 0.81. The boss-alone run
-  is not tuned: it reads the tower's 870 health against the end boss's
+  is not tuned: it reads the tower's 887 health against the end boss's
   damage. Frost is the slowest family on a boss alone: Frost Nova never
   reaches one, and a freeze only slows it, so Ice Lance hits it at x1
   outside Fingers of Frost.

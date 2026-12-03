@@ -464,7 +464,7 @@ i = 30001-31920. Wins of 240:
 - **Feral's +30%** stands for Cat Form's attack power: it raises the
   melee strikes and the bleeds they put. Its +35% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
-  tower has 1653 health at Armor 30, beside the plate Warrior's 2205 at
+  tower has 1653 health at Armor 30, beside the plate Warrior's 2161 at
   Armor 70, and takes 1999 a run in runs that end on wave 12.3 on
   average, where Balance takes 1249 over 15.3 waves (i = 1-20).
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft

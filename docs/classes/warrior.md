@@ -10,7 +10,7 @@ and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
-- Unit 72: one rank-1 Heroic Strike. Tower 2205 health, Armor 70, 5%
+- Unit 72: one rank-1 Heroic Strike. Tower 2161 health, Armor 70, 5%
   dodge, five spell slots. Ids from block 1.
 - Heroic Strike, the base attack of all three families, is the kit card
   78: a 100% melee swing every 1.2 s at reach 16, at the nearest enemy.
@@ -287,7 +287,7 @@ of each, and the feel gates hold each one to the melee role.
 Each one is measured; the design's number comes first. A win rate below
 is the value picker's with the family's starter forced, on
 i = 20001-20120 with the balance gate's value table (see Balance) and
-the tower's 2205 health, with only the line's own numbers changed. With
+the tower's 2161 health, with only the line's own numbers changed. With
 the numbers as they are, those seeds read 43% with Arms, 43% with Fury
 and 48% with Protection.
 
@@ -335,7 +335,7 @@ and 48% with Protection.
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.
-- The plate tower has 2205 health and Armor 70, where the mail reference
+- The plate tower has 2161 health and Armor 70, where the mail reference
   is 1000 and 40. Every enemy that reaches the tower costs at least 1
   health a hit, and the roster's swarm stands there by the dozen. The
   tower does not heal between waves, and on the roster's rules a Skip
@@ -462,6 +462,6 @@ seeds):
   Fury's against Ramstein is the one under the band's 2.6. Fury's and
   Protection's times to kill are outside the 1.5x spread on both (x1.61
   and x1.64 the reference on Ramstein, x1.57 and x1.73 on Aku'mai). The
-  boss-alone run is not tuned: the margin reads the tower's 2205 health
+  boss-alone run is not tuned: the margin reads the tower's 2161 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves.

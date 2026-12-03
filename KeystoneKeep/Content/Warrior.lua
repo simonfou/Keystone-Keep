@@ -99,7 +99,7 @@ Content.warrior = {
     -- nothing; 5% dodge, as every character has. The health is set by
     -- the balance gate (docs/classes.md): a run drafted by card value
     -- wins about 40% at keystone 1, a random draft 10% or less.
-    hp = 2205, armor = 70,
+    hp = 2161, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
     -- nothing fills the swing.

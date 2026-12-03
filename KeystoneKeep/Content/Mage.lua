@@ -92,7 +92,7 @@ Content.mage = {
     -- Cloth: the least Armor. The health is sized to stand in the swarm
     -- that every roster enemy brings to the ring, where each hit costs at
     -- least 1 health and a Skip heals nothing.
-    hp = 870, armor = 20,
+    hp = 887, armor = 20,
     -- Shoot first, the base attack, which reaches every enemy on its way
     -- in. Arcane Explosion, a spell every Mage learns, is the kit's ring
     -- clear.

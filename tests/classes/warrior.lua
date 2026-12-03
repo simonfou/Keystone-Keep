@@ -180,7 +180,7 @@ local tests = {
     local U = 10000
     local function ab(id) return row("abilities", id) end
     local tower = ns.Content.sets.WARRIOR.tower
-    eq(tower.hp, 2205, "tower health")
+    eq(tower.hp, 2161, "tower health")
     eq(tower.armor, 70, "tower Armor")
     eq(tower.gcd, 20, "one lane ability a second")
     eq(#tower.mods, 1, "one tower modifier")
@@ -1828,12 +1828,12 @@ local tests = {
     -- Whole runs of each family (from seed i = 3; from i = 21 for
     -- Protection, whose runs on i = 4-20 fall before a boss stands), its
     -- ultimate's node owned and called once a boss stands, seed after seed
-    -- until a run calls it, at most 20 seeds (a Fury run first reaches the
-    -- end boss on i = 16): every row the tower shows in those runs reads
-    -- as above, and the starter's second spell shows under its own name.
-    -- Arms plays the tower of twice the health (WARRIOR_TOUGH): under the
-    -- run threats its runs on the Warrior's own tower end before the end
-    -- boss on every one of these seeds, so its ultimate is never called.
+    -- until a run calls it, at most 20 seeds: every row the tower shows in
+    -- those runs reads as above, and the starter's second spell shows
+    -- under its own name. Arms and Fury play the tower of twice the
+    -- health (WARRIOR_TOUGH): under the run threats their runs on the
+    -- Warrior's own tower end before the end boss on every one of these
+    -- seeds, so their ultimate is never called.
     local names = { { "Rend", "Sweeping Strikes" }, { "Whirlwind" }, { "Revenge", "Thunder Clap" } }
     for f = 1, 3 do
       local pick = T.Balance.makePicker("family" .. f, { "arms", "fury", "protection" })
@@ -1843,7 +1843,7 @@ local tests = {
       local from = f == 3 and 21 or 3
       for i = from, from + 19 do
         local seed = 1000 + 7919 * i
-        local w = Sim.newRun({ seed = seed, keystone = 1, class = f == 1 and "WARRIOR_TOUGH" or "WARRIOR",
+        local w = Sim.newRun({ seed = seed, keystone = 1, class = f <= 2 and "WARRIOR_TOUGH" or "WARRIOR",
           nodes = nodes(first), ult = first })
         local state = { r = 1 + seed % 2147483646 }
         local tower = w.ent.id[w.towerSlot]
