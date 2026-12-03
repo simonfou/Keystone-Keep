@@ -273,11 +273,11 @@ local tests = {
   end },
 
   -- Affliction.
-  { "Corruption: four ticks of 50 over 12 s, then a fresh one; a new foe per 1.5 s, the farthest first", function()
+  { "Corruption: four ticks of 36 over 12 s, then a fresh one; a new foe per 1.5 s, the farthest first", function()
     local w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
     local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 310, s), "60:50 120:50 180:50 240:50 300:50", "the ticks")
+    eq(hitsOn(w, 310, s), "60:36 120:36 180:36 240:36 300:36", "the ticks")
     w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
     local near, mid, far = park(w, SWARMER, 0, 40), park(w, SWARMER, 0, 45), park(w, SWARMER, 0, 50)
@@ -352,7 +352,7 @@ local tests = {
     own(w, C_CORRUPTION)
     own(w, C_WRACK)
     local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 250, s), "20:54 40:54 60:60 60:54 80:54 100:54 120:60 120:54 180:50 240:50",
+    eq(hitsOn(w, 250, s), "20:54 40:54 60:43 60:54 80:54 100:54 120:43 120:54 180:36 240:36",
       "Wrack's ticks and the Corruption ticks it raises")
     -- Ticks only: Drain Soul's hits are not raised.
     w = run("WARLOCK_MUTE")
@@ -422,7 +422,7 @@ local tests = {
     local near = park(w, SWARMER, 0, 74)
     playTo(w, 30)
     kill(w, s)
-    eq(hitsOn(w, 300, near), "120:50 180:50 240:50", "the ticks left")
+    eq(hitsOn(w, 300, near), "120:36 180:36 240:36", "the ticks left")
     w = run("WARLOCK_MUTE")
     own(w, C_CORRUPTION)
     own(w, C_GRIM_REACH)
@@ -480,7 +480,7 @@ local tests = {
     local s = park(w, SWARMER, 0, 40)
     park(w, SWARMER, 0, 45)
     eq(table.concat(firings(w, 30, CORRUPTION), " "), "0 20", "a cast every 20 ticks")
-    eq(hitsOn(w, 90, s), "80:55", "55 a tick, from the second cast at 1 s")
+    eq(hitsOn(w, 90, s), "80:39", "39 a tick, from the second cast at 1 s")
   end },
 
   -- Demonology.
@@ -585,7 +585,7 @@ local tests = {
     own(w, C_HAND)
     setShards(w, 15)
     local s = park(w, SWARMER, 0, 40)
-    eq(hitsOn(w, 22, s), "0:72 1:27 21:27", "the burst, then the imp's Firebolt")
+    eq(hitsOn(w, 22, s), "0:72 1:13 21:13", "the burst, then the imp's Firebolt")
     eq(petsOf(w, P_WILD), 1, "one imp")
     eq(shards(w), 5, "one shard spent")
     playTo(w, 115)
@@ -653,7 +653,7 @@ local tests = {
 
   { "the cloth tower; the demons' health, Armor, speed, leash and life", function()
     local tower = ns.Content.sets.WARLOCK.tower
-    eq(tower.hp .. "/" .. tower.armor, "1300/20", "1300 health, Armor 20")
+    eq(tower.hp .. "/" .. tower.armor, "1680/20", "1680 health, Armor 20")
     eq(tower.spellSlots, 3, "three spell slots")
     local want = {
       [P_IMP] = "200 0 150 40 0", [P_VOID] = "800 20000 120 40 0", [P_SUCC] = "400 10000 180 50 0",
@@ -934,7 +934,7 @@ local tests = {
     own(w, C_CORRUPTION)
     s = park(w, SWARMER, 0, 40)
     Sim.Effect.applyStatus(w, s, w.spec.statusIndex[VULN], 0, 1000, 1)
-    eq(hitsOn(w, 70, s), "60:50", "Corruption's 50")
+    eq(hitsOn(w, 70, s), "60:36", "Corruption's 36")
   end },
 
   { "Aftermath: +20% Immolate, hit and burn; each hit slows 50% for 5 s", function()
@@ -996,13 +996,13 @@ local tests = {
   end },
 
   -- The tree.
-  { "Bane of Doom: 1512 Shadow on every enemy 5 s later; a Doomed death calls the Doomguard", function()
+  { "Bane of Doom: 1080 Shadow on every enemy 5 s later; a Doomed death calls the Doomguard", function()
     local w = run("WARLOCK_MUTE", { 1 }, 1)
     local s = park(w, SWARMER, 0, 40)
     local s2 = park(w, SWARMER, 30, 40)
     check(Sim.queueInput(w, "ult"), "cast")
-    eq(hitsOn(w, 200, s), "100:1512", "the Doom")
-    eq(w.ent.maxHp[s2] - w.ent.hp[s2], 1512, "on every enemy")
+    eq(hitsOn(w, 200, s), "100:1080", "the Doom")
+    eq(w.ent.maxHp[s2] - w.ent.hp[s2], 1080, "on every enemy")
     eq(petsOf(w, P_DOOMGUARD), 0, "no Doomguard without node 5")
     -- Doom is never evicted, though it ends first.
     w = run("WARLOCK_MUTE", { 1 }, 1)
@@ -1125,7 +1125,7 @@ local tests = {
     s = park(w, SWARMER, 0, 70)
     Sim.queueInput(w, "ult")
     playTo(w, 110)
-    eq(w.ent.maxHp[s] - w.ent.hp[s], 2041, "the Doom")
+    eq(w.ent.maxHp[s] - w.ent.hp[s], 1458, "the Doom")
   end },
 
   -- The kit.
@@ -1288,9 +1288,8 @@ local tests = {
       "(from " .. n0(from) .. " to " .. n0(to) .. " out) are in its reach",
       "Corruption: " .. p0(corr.power * corr.duration / corr.period) .. "% Shadow over " .. s0(corr.duration) .. " s (four ticks of "
         .. p0(corr.power) .. "%), at the farthest enemy",
-      "**Corruption's tick is " .. p0(corr.power) .. "% of the unit** (" .. p0(corr.power * corr.duration / corr.period)
-        .. "% over " .. s0(corr.duration) .. " s)",
-      "Bane of Doom keeps its " .. n0(doom.power / corr.power) .. " Corruption ticks.",
+      "**Death Coil comes every " .. s0(coil.cd) .. " s**",
+      "every enemy Doomed, " .. n0(doom.power / corr.power) .. " Corruption ticks at once",
       "Immolate: " .. p0(immolate.power) .. "% Fire",
       "at the farthest enemy that is not burning, else the nearest",
       "| Affliction | 8.5% | 8.9% | " .. n0(feel[1].farDeaths) .. "% |",
@@ -1345,6 +1344,8 @@ local tests = {
         .. " shards, a Wild Imp per shard (" .. s0(wildPet.life) .. " s, " .. p0(wild.power)
         .. "% Fire every second at range " .. n0(wild.range) .. ") and a burst of " .. p0(burst.power)
         .. "% Shadow at the nearest enemy and within " .. n0(burst.splash) .. " of it.",
+      "**A Wild Imp's Firebolt is " .. p0(wild.power) .. "% of the unit**",
+      "an enemy under Demonic Brand still takes " .. p0(wild.power * wild.vsBp / BP) .. "% more of the unit",
       "Soul Fire: a shard for " .. p0(soulFire.power) .. "% Fire on the toughest elite, else the toughest enemy, every "
         .. s0(soulFire.cd) .. " s.",
       "Node 4, Malevolence: +" .. p0(node[4].mods[1].value) .. "% crit chance for Shadow spells.",

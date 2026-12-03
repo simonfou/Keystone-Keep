@@ -529,13 +529,14 @@ inside the addon.
   Mage Armor replaces it. Seven talents are offered only once the run
   owns what makes them act: Shatter, Fingers of Frost, Missile Barrage,
   Heating Up, Critical Mass, Fire Power and Winter's Chill.
-- The Warlock runs on the roster as a cloth tower of 1300 health and
+- The Warlock runs on the roster as a cloth tower of 1680 health and
   Armor 20, with three spell slots beside the Demon, Curse and Bane
   slots. Rain of Fire falls around the tower from the kit, every
   family's ring clear: up to two pulses of 55% Fire within 20, every
-  7 s. Corruption (224% over 12 s) and Immolate go first on the farthest
+  7 s. Corruption (160% over 12 s) and Immolate go first on the farthest
   enemy without them; the Succubus meets the enemies still walking in.
   Pyroclasm is offered from the start: each enemy a Rain pulse hits has
-  a 25% chance to be stunned. Hand of Gul'dan's Wild Imps stay 6 s.
+  a 25% chance to be stunned. Hand of Gul'dan's Wild Imps stay 6 s and
+  cast a 15% Firebolt. Death Coil comes every 20 s.
 - The nine classes play the roster. The shared roster stays in the
   content, played by no class.

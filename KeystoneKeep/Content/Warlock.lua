@@ -108,7 +108,7 @@ Content.warlock = {
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     -- Cloth Armor; the health that places the class on the roster.
-    hp = 1300, armor = 20,
+    hp = 1680, armor = 20,
     -- Shadow Bolt, the base attack, reaches 60: it kills on the approach.
     abilities = { SHADOW_BOLT, DEATH_COIL },
     -- Rain of Fire falls around the tower from the start, every family's
@@ -125,7 +125,7 @@ Content.warlock = {
     { id = SHADOW_BOLT, act = D.ACT_STRIKE, cd = 30, range = 60, school = D.SHADOW, tags = SPELL + FOCUS + DESTRO,
       power = 10000, sel = { NEAREST } },
     -- The horror breaks the cast; the tower drinks what it deals.
-    { id = DEATH_COIL, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.SHADOW, tags = SPELL, power = 9000,
+    { id = DEATH_COIL, act = D.ACT_INTERRUPT, cd = 400, range = 60, school = D.SHADOW, tags = SPELL, power = 9000,
       stunTicks = 60, leechBp = 10000 },
     { id = EXHAUSTION, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.SHADOW, tags = PLACE, ward = W_EXHAUST },
     -- The cursed ground slows every enemy inside and marks it, so that a
@@ -219,8 +219,8 @@ Content.warlock = {
       petCap = 9, ctr = SHARDS, cost = 10, costMax = 30, costStep = 10, perUnit = 1 },
     { id = HAND_BURST, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.SHADOW, tags = SPELL,
       power = 8000, splash = 12, splashBp = 10000, sel = { NEAREST } },
-    { id = WILD_FIREBOLT, act = D.ACT_STRIKE, cd = 20, range = 40, school = D.FIRE, tags = PET, power = 3000,
-      vsMark = BRAND_M, vsBp = 20000, sel = { BRANDED, NEAREST } },
+    { id = WILD_FIREBOLT, act = D.ACT_STRIKE, cd = 20, range = 40, school = D.FIRE, tags = PET, power = 1500,
+      vsMark = BRAND_M, vsBp = 40000, sel = { BRANDED, NEAREST } },
     -- Improved Imp's Fire Shield: on the Imp's ward, so it burns back only
     -- while the Imp holds the slot.
     { id = IMP_THORNS, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.FIRE, power = 1600,
@@ -257,8 +257,8 @@ Content.warlock = {
       power = 8000, vsMark = IMMO, vsBp = 2500, sel = { NEAREST } },
   },
   statuses = {
-    -- 4 ticks of 56% over 12 s.
-    { id = CORRUPTION_DOT, period = 60, power = 5600, duration = 240, school = D.SHADOW, mark = DOT },
+    -- 4 ticks of 40% over 12 s.
+    { id = CORRUPTION_DOT, period = 60, power = 4000, duration = 240, school = D.SHADOW, mark = DOT },
     -- Six ticks over 24 s that build up: one stack, then two, then three.
     { id = AGONY_DOT, period = 80, power = 1934, duration = 480, school = D.SHADOW, mark = DOT, stackCap = 3,
       growStacks = 1 },
@@ -273,7 +273,7 @@ Content.warlock = {
     { id = ELEM_ST, duration = 600, school = D.SHADOW, takenBp = 1500 },
     -- Doom: one tick of 30 Corruption ticks, 5 s after the cast; never
     -- evicted.
-    { id = DOOM_ST, period = 100, power = 168000, duration = 100, school = D.SHADOW, keep = 1 },
+    { id = DOOM_ST, period = 100, power = 120000, duration = 100, school = D.SHADOW, keep = 1 },
     -- Stood in the cursed ground within the last 12 ticks.
     { id = EXH_MARK, duration = 12, school = D.SHADOW },
     -- Demonic Brand: 3 demon hits for 10 s.

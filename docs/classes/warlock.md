@@ -12,7 +12,7 @@ numbers its balance rests on, and where the content departs from the
 
 ## Kit
 
-- Unit 90: one rank-1 Shadow Bolt. Tower 1300 health, Armor 20: cloth.
+- Unit 90: one rank-1 Shadow Bolt. Tower 1680 health, Armor 20: cloth.
   Three spell slots. Ids from block 8.
 - **Six active slots**: three spell slots and the Demon, Curse and Bane
   slots. A spell starter (Corruption, Immolate) takes a spell slot;
@@ -32,7 +32,7 @@ numbers its balance rests on, and where the content departs from the
   with the kit. At rank 1 a pulse deals 49 to a wave-1 forager (32
   health) and 39 through a wave-1 skeleton's Armor 25 (38 health): one
   pulse kills either.
-- **Death Coil** is the interrupt: every 15 s, the casting enemy within
+- **Death Coil** is the interrupt: every 20 s, the casting enemy within
   60, 90% Shadow, a 3 s stun on the caster, and the tower heals all it
   deals. The bolts and heals the roster starts on its way in (from 50 to
   58 out) are in its reach.
@@ -85,7 +85,7 @@ numbers its balance rests on, and where the content departs from the
 
 ### Affliction
 
-- Corruption: 224% Shadow over 12 s (four ticks of 56%), at the farthest
+- Corruption: 160% Shadow over 12 s (four ticks of 40%), at the farthest
   enemy that lacks it, a new enemy every 1.5 s. It waits while every
   enemy in range has it, so a refresh never cuts a running Corruption
   short.
@@ -133,7 +133,7 @@ numbers its balance rests on, and where the content departs from the
   +15% damage, for as long as the card holds the slot.
 - Searing Pain: 40% Fire every second at the nearest enemy.
 - Hand of Gul'dan: every 10 s, one to three shards, a Wild Imp per shard
-  (6 s, 30% Fire every second at range 40) and a burst of 80% Shadow at
+  (6 s, 15% Fire every second at range 40) and a burst of 80% Shadow at
   the nearest enemy and within 12 of it.
 - Demonic Brand (needs Searing Pain): Searing Pain brands what it hits for
   10 s; the brand holds three demon hits, each adding 60% of the class
@@ -225,10 +225,17 @@ on wave 17 at the median.
   so that they land on the approach and kill there, rather than on the
   ring the Rain already clears. With the nearest enemy that lacks them
   instead: 25.0%, 8.3% and 11.7%.
-- **Corruption's tick is 56% of the unit** (224% over 12 s), where the
-  design's was 40%. At 40%: 31.7%, 30.0% and 38.3%, 1 to 3 points
-  under the kit as built, the most on the Corruption opener. Bane of
-  Doom keeps its 30 Corruption ticks.
+- **A Wild Imp's Firebolt is 15% of the unit**, where the design's was
+  30%; an enemy under Demonic Brand still takes 60% more of the unit
+  from it. At 30%, on the balance gate's report window with the tables
+  it learned there, the value picker won 74% to 79% of the runs that
+  owned Hand of Gul'dan and 20% to 30% of the others: one card decided
+  the run. At 15% it wins 58% and 39%.
+- **Death Coil comes every 20 s**, where the design's was 15 s. The
+  tower heals all a coil deals, and the Casters threat casts the most
+  for it to stop: with the Firebolt at 15% and the coil at 15 s, no
+  tower health held both the Swarms threat over 25% and the Casters
+  threat under 60% (25.2% and 61.9% at 1440 health).
 - **Pyroclasm needs no card**: the Rain of Fire it stuns with comes with
   the kit.
 
