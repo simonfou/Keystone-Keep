@@ -101,3 +101,88 @@ T.eachClass("roster sets: an always-Skip run ends on waves 8-14, on the wave it 
   end
   eq(table.concat(ends, " "), SKIP_ENDS[class], class .. ": the waves its always-Skip runs end on")
 end, 1)
+
+-- A card that only listens (no ability, ward or modifier of its own, each
+-- of its triggers on one named ability) does nothing in a run where none
+-- of those abilities can be owned. Beside each starter, with the whole
+-- tree: when every card that brings them is shut out by the starter, the
+-- draft must not offer the card. An ability no card brings (a pet's, a
+-- ward's own) is not judged.
+T.eachClass("roster sets: a card that only answers abilities a starter shuts out is not offered beside that starter",
+  function(class)
+    if not onRoster(class) then return end
+    local D = Sim.Defs
+    local at = T.Balance.loadoutAt(Sim, class, { nodes = 2 ^ 16 - 1, ult = 1 }, 9)
+    local function run()
+      return Sim.newRun({ seed = 3, keystone = 9, class = class, nodes = at.nodes, ult = at.ult, keep = at.keep })
+    end
+    local spec = run().spec
+    local always, from = {}, {}
+    for k = 1, spec.tower.abilityN do always[spec.tower.abilities[k]] = true end
+    for c = 1, spec.cardN do
+      local card = spec.cards[c]
+      local function brings(a)
+        if card.kit == 1 then
+          always[a] = true
+        else
+          from[a] = from[a] or {}
+          from[a][#from[a] + 1] = c
+        end
+      end
+      for k = 1, card.abilityN do brings(card.abilities[k]) end
+      if card.ward > 0 then
+        local ward = spec.wards[card.ward]
+        for k = 1, ward.abilityN do brings(ward.abilities[k]) end
+      end
+    end
+    local function excludes(a, b)
+      for k = 1, spec.cards[a].excludeN do
+        if spec.cards[a].excludes[k] == b then return true end
+      end
+      return false
+    end
+    -- Whether card c can be owned in a run that started on card s: a
+    -- starter shuts out only the cards it excludes.
+    local function beside(c, s)
+      return c == s or not excludes(c, s)
+    end
+    local starters, judged = 0, 0
+    for s = 1, spec.cardN do
+      if spec.cards[s].starter == 1 and spec.cards[s].kit == 0 then
+        starters = starters + 1
+        for c = 1, spec.cardN do
+          local card = spec.cards[c]
+          local listens = card.hidden == 0 and card.kit == 0 and card.starter == 0 and card.triggerN > 0
+            and card.abilityN == 0 and card.ward == 0 and card.modN == 0
+          local heard = false
+          if listens then
+            for k = 1, card.triggerN do
+              local a = spec.triggers[card.triggers[k]].ability
+              if a == 0 or always[a] or not from[a] then
+                heard = true
+              else
+                for _, p in ipairs(from[a]) do
+                  if beside(p, s) then heard = true end
+                end
+              end
+            end
+          end
+          if listens and not heard then
+            judged = judged + 1
+            local w = run()
+            T.own(w, spec.cards[s].id)
+            local need = card.needsCard
+            if need > 0 and need ~= s and beside(need, s) then T.own(w, spec.cards[need].id) end
+            check(not T.expectedCandidates(w)[card.id .. ":0"],
+              ("%s: card %d answers only abilities that starter %d shuts out, and is offered beside it"):format(class,
+                card.id, spec.cards[s].id))
+            T.checkCandidates(w, class .. " beside starter " .. spec.cards[s].id)
+          end
+        end
+      end
+    end
+    eq(starters, 3, class .. ": three starters")
+    -- The Shaman's Stormstrike Reset hears the Windfury swing alone: two
+    -- starters shut it out.
+    if class == "SHAMAN" then eq(judged, 2, "SHAMAN: Stormstrike Reset beside two starters") end
+  end)

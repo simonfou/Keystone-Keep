@@ -504,7 +504,9 @@ inside the addon.
   Searing Totem, Capacitor Totem, Totemic Mastery) keep each other out
   of a run's drafts. The Maelstrom bolts strike only a caster mid-cast,
   an elite or a boss, and Strength of Earth Totem and Flametongue Totem
-  are offered only to a tower with a melee attack.
+  are offered only to a tower with a melee attack. Stormstrike Reset,
+  which answers Windfury's extra swings, is offered only to a run that
+  owns Windfury Weapon and Stormstrike.
 - The roster is harder. Its waves scale enemy health and damage by 1.6
   on waves 1-14 and by 1.63 to 1.81 from wave 15, so a tower that holds
   only its starter is pressed from the first wave. Its casts carry more

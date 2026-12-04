@@ -298,11 +298,13 @@ Content.shaman = {
     { id = 8075, kind = S, family = ENHANCEMENT, icon = 136023, ward = W_STRENGTH, maxRank = 1, needs = MELEE },
     { id = 8227, kind = S, family = ENHANCEMENT, rarity = UNCOMMON, icon = 136040, ward = W_FLAMETONGUE, needs = MELEE },
     -- Tree-gated: Feral Spirit, Stormstrike Reset. Each of the two extra
-    -- swings of a Windfury proc rolls, about 20% per proc.
+    -- swings of a Windfury proc rolls, about 20% per proc. The card
+    -- needs the swing, which Windfury Weapon alone brings, and
+    -- Stormstrike: a run on another starter is never offered it.
     { id = 51533, kind = S, family = ENHANCEMENT, rarity = RARE, icon = 237577, node = 9,
       abilities = { FERAL_SPIRIT } },
-    { id = 1223031, kind = T, family = ENHANCEMENT, rarity = RARE, icon = 237581, needsCard = C_STORMSTRIKE,
-      node = 10,
+    { id = 1223031, kind = T, family = ENHANCEMENT, rarity = RARE, icon = 237581, needs = SWING,
+      needsCard = C_STORMSTRIKE, node = 10,
       triggers = { { on = D.ON_CAST, ability = WEAPON_SWING, onlyEcho = 1, chance = 1000, effect = D.EFF_RESET,
         a = STORMSTRIKE } } },
 

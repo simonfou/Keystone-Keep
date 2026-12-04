@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 2090606213481248
+local SHAMAN_CONTENT_HASH = 56216075037548
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
@@ -710,6 +710,48 @@ return {
         w = draftRun({ id })
         check(not expectedCandidates(w)[C_WINDFURY .. ":0"], "no Windfury Weapon beside " .. id)
       end
+    end },
+
+    { "Stormstrike Reset needs the Windfury swing and Stormstrike: a run on another starter is never offered it", function()
+      local c = ns.Content.sets.SHAMAN
+      local reset = find(c.cards, C_RESET)
+      eq(reset.needs, D.TAG_SWING, "needs the swing")
+      eq(reset.needsCard, C_STORMSTRIKE, "needs Stormstrike")
+      -- Its triggers hear the swing alone, and Windfury Weapon is the
+      -- only card that brings a swing.
+      for _, g in ipairs(reset.triggers) do eq(g.ability, WEAPON_SWING, "a trigger on the swing") end
+      local spec = Sim.newRun({ seed = 3, keystone = 1, class = "SHAMAN" }).spec
+      check(not Sim.Int.hasBit(spec.tower.tags, D.TAG_SWING), "the kit has no swing")
+      for i = 1, spec.cardN do
+        local card = spec.cards[i]
+        eq(Sim.Int.hasBit(card.tags, D.TAG_SWING), card.id == C_WINDFURY, card.id .. " brings a swing")
+      end
+      for i = 1, spec.abilityN do
+        local a = spec.abilities[i]
+        eq(Sim.Int.hasBit(a.tags, D.TAG_SWING), a.id == WEAPON_SWING, "ability " .. a.id .. " is a swing")
+      end
+      -- With the whole tree owned, node 10 included, at keystone 9 whose
+      -- cap holds it, beside each starter.
+      local at = T.Balance.loadoutAt(Sim, "SHAMAN", { nodes = ALL_NODES, ult = 1 }, 9)
+      local function with(cards)
+        local w = Sim.newRun({ seed = 3, keystone = 9, class = "SHAMAN", nodes = at.nodes, ult = at.ult, keep = at.keep })
+        for _, id in ipairs(cards) do own(w, id) end
+        return w
+      end
+      for _, starter in ipairs({ C_CHAIN, C_SEARING }) do
+        local w = with({ starter, C_STORMSTRIKE })
+        check(not expectedCandidates(w)[C_RESET .. ":0"], "not offered beside " .. starter .. " and Stormstrike")
+        checkCandidates(w, starter .. " and Stormstrike")
+      end
+      local w = with({ C_WINDFURY })
+      check(not expectedCandidates(w)[C_RESET .. ":0"], "not offered without Stormstrike")
+      checkCandidates(w, "Windfury Weapon")
+      w = with({ C_WINDFURY, C_STORMSTRIKE })
+      check(expectedCandidates(w)[C_RESET .. ":0"], "offered beside Windfury Weapon and Stormstrike")
+      checkCandidates(w, "Windfury Weapon and Stormstrike")
+      -- Without the node, not even there.
+      w = draftRun({ C_WINDFURY, C_STORMSTRIKE })
+      check(not expectedCandidates(w)[C_RESET .. ":0"], "not offered without its node")
     end },
 
     { "Strength of Earth and Flametongue Totem need a melee attack; Flametongue follows the tower's melee hits", function()
