@@ -388,9 +388,8 @@ and always-Skip ends at wave 11.0.
   approach, at 50 to 58. With Kick and Improved Kick's lockout at 20,
   the value picker wins 36.7%, against 44.2% at 60. Kick comes back
   every 10 s with a 5 s lockout, as in 1.x, where the design gives 12 s.
-  Improved Kick
-  takes 2 s off it and adds a 7 s lockout from a second row that fires
-  with Kick, rather than a 2 s silence.
+  Improved Kick takes 2 s off it and adds a 7 s lockout from a second
+  row that fires with Kick, rather than a 2 s silence.
 - **Between the Eyes and Sap** reach 60, at a caster mid-cast or an
   elite (Sap) or a boss (Between the Eyes): a thrown finisher and a sap
   on a target whose cast bar or frame shows on the board. The other

@@ -350,6 +350,19 @@ inside the addon.
   button resumes and pauses the run. An error in the window's layout as
   it shows no longer stops its content and HUD from drawing, and a window
   that fails to build at login stays hidden and keeps the saved run.
+- An error in a frame update (the board's events, its drawing or the
+  HUD) reaches the client's error handler once per message and is kept
+  for `/kk state`, and the run goes on: a spark or burst whose drawing
+  raised is hidden, and the frames after it draw. An error in the game
+  menu's hooks at login is handed on the same way and the saved run is
+  still restored.
+- The window is at least 200 units wide, the width at which the HUD's
+  health bar and ultimate button stand side by side, and the bar is 72
+  units wide at most, which leaves the status line the rest.
+- The HUD shows the placeable's wait at the run's own haste right after
+  a saved run comes back.
+- Saved data whose schema is not a whole number from 1 up loads as the
+  first schema.
 - `/kk state` prints the window's state in at most eight chat lines, for
   a screenshot: the version, the run, the pauses, the screen, the sizes,
   the overlay and panels, and the last error the window caught. It reads
@@ -375,28 +388,28 @@ inside the addon.
   only a caster mid-cast, an elite or a boss (Heroic Throw, Taunt,
   Spearing Strike, Charge and the leaps), Intercept and Piercing Howl's
   slow aside, and a strike a leap's hit fires (Sudden Death, the
-  Weaponmaster Sword), which lands on the leap's target. Each family's starter brings its stance (Rend Battle
-  Stance, Whirlwind Berserker Stance, Revenge Defensive Stance) and its
-  ring clear (Rend's Sweeping Strikes, Whirlwind, Revenge's Thunder
-  Clap); the starters exclude one another, and the stance cards and
-  their slot are removed. Raging Blows needs Whirlwind, and Gore Drinker
-  needs Bloodthirst. Mortal Strike deals 500%, Overpower 350%, Whirlwind
-  140%, Revenge 192% and Thunder Clap 80%, and each Bloodthirst heals
-  the tower 0.2% of its health.
+  Weaponmaster Sword), which lands on the leap's target. Each family's
+  starter brings its stance (Rend Battle Stance, Whirlwind Berserker
+  Stance, Revenge Defensive Stance) and its ring clear (Rend's Sweeping
+  Strikes, Whirlwind, Revenge's Thunder Clap); the starters exclude one
+  another, and the stance cards and their slot are removed. Raging Blows
+  needs Whirlwind, and Gore Drinker needs Bloodthirst. Mortal Strike
+  deals 500%, Overpower 350%, Whirlwind 140%, Revenge 192% and Thunder
+  Clap 80%, and each Bloodthirst heals the tower 0.2% of its health.
 - Taunt pulls nothing: it stops the cast of the nearest caster mid-cast
   within 60, every 8 s, and deals no damage. The Warrior's ultimate
   Challenging Shout no longer pulls the field: as it starts, it stops
   every cast on the field but the bosses' and silences those enemies for
   10 s, and it keeps its counter-strikes. A stopped cast's caster waits
   its whole cast cooldown again (4 to 12 s on the roster).
-- The Druid runs on the same roster with 1225 health and three
-  starters: Moonkin Form (Starfire at 200%, and Typhoon to clear the
-  ring), Feral (Claw and combo points in Cat Form, a Bear Form that comes on
-  by itself once 4 enemies stand within 16 and Swipes, and 30% more
-  tower health) and Tree of Life (a treant every 8 s, and 105% more
-  tower health). A form casts nothing: Wrath never fires in Cat or Bear
-  Form, and only a node ultimate the player calls does. The Feral
-  starter is named Feral.
+- The Druid runs on the same roster with 1225 health and three starters:
+  Moonkin Form (Starfire at 200%, and Typhoon to clear the ring), Feral
+  (Claw and combo points in Cat Form, a Bear Form that comes on by
+  itself once 4 enemies stand within 16 and Swipes, and 30% more tower
+  health) and Tree of Life (a treant every 8 s, and 105% more tower
+  health). A form casts nothing: Wrath never fires in Cat or Bear Form,
+  and only a node ultimate the player calls does. The Feral starter is
+  named Feral.
 - A Druid's shift drops what the form built, as in 1.x: Bear Form starts
   with no combo point and holds none (a builder that fires in it gains
   none), and Cat Form comes back with no Swipe toward Maul, on an empty

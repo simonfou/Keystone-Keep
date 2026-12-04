@@ -11,9 +11,9 @@ type: plate 60 to 70, mail 40 to 50, leather 30, cloth 20. Its health
 places the class. Every class plays the roster, and a tower has the
 health at which the balance gate ([below](#the-balance-gate)) reads a
 run drafted by card value within the placed band of 35-45% and a random
-draft at 10% or less, so the health follows the class's kit and not its armour type:
-the mail Hunter has the most, the cloth Mage the least. U is the
-class's unit (`unit`),
+draft at 10% or less, so the health follows the class's kit and not its
+armour type: the mail Hunter has the most, the cloth Mage the least. U
+is the class's unit (`unit`),
 the damage its powers are written against; the id block is the one
 under [Ids](#ids).
 
