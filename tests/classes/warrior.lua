@@ -1825,6 +1825,68 @@ local tests = {
     end
   end, 3 },
 
+  { "with every tree node, beyond 28 the Warrior strikes casters mid-cast, elites, bosses, its tree's areas and a leap's target", function()
+    local World, Target, Abil = Sim.World, Sim.Target, Sim.Abil
+    local strike, fireAt, SUB = Effect.strike, Abil.fireAt, World.SUB
+    local function reason(w, s)
+      local fl = w.ent.flags[s]
+      return fl % 4 >= 2 or fl % 2 == 1 or Target.hasMark(w, s, D.MARK_CASTING)
+    end
+    -- Beyond 28 on any enemy: Intercept, Piercing Howl's slow, and the
+    -- tree's areas: Bladestorm's pulse, Unending Storm's Rend and the
+    -- banner's taunt.
+    local EXEMPT = { [INTERCEPT] = true, [PIERCING_HOWL] = true, [BS_PULSE] = true, [BS_REND] = true,
+      [BANNER_TAUNT] = true }
+    -- The firings under way, by ability id: a strike fired by a leap's hit
+    -- (an extra or a cleave off it) lands on or beside the leap's target.
+    local stack, leaps = {}, 0
+    for f = 1, 3 do
+      local plain, offLeap, farthest = {}, 0, 0
+      Abil.fireAt = function(w, r, ...)
+        local id = w.spec.abilities[w.abl.spec[r]].id
+        stack[#stack + 1] = id
+        if LEAPS[id] then leaps = leaps + 1 end
+        local out = { pcall(fireAt, w, r, ...) }
+        if LEAPS[id] then leaps = leaps - 1 end
+        stack[#stack] = nil
+        if not out[1] then error(out[2], 0) end
+        return unpack(out, 2)
+      end
+      Effect.strike = function(w, ctx, tgt)
+        local ent, t = w.ent, w.towerSlot
+        if ent.alive[tgt] and ent.team[ctx.src] ~= World.TEAM_ENEMY then
+          local dx, dy = (ent.x[tgt] - ent.x[t]) / SUB, (ent.y[tgt] - ent.y[t]) / SUB
+          local d2 = dx * dx + dy * dy
+          if d2 > 28 * 28 and not reason(w, tgt) then
+            local id = w.spec.abilities[w.abl.spec[ctx.row]].id
+            if EXEMPT[id] or LEAPS[id] then
+              -- The tree's areas and the leaps themselves.
+            elseif leaps > 0 then
+              offLeap = offLeap + 1
+              if d2 > farthest then farthest = d2 end
+            else
+              plain[id] = (plain[id] or 0) + 1
+            end
+          end
+        end
+        return strike(w, ctx, tgt)
+      end
+      -- Keystone 9, whose cap holds the whole tree.
+      local at = T.Balance.loadoutAt(Sim, "WARRIOR", { nodes = 2 ^ 16 - 1, ult = 5 * (f - 1) + 1 }, 9)
+      local ok, err = pcall(function()
+        for _, i in ipairs({ 201, 202 }) do T.Balance.play(Sim, "WARRIOR", "family" .. f, 9, 1000 + 7919 * i, at) end
+      end)
+      Abil.fireAt, Effect.strike = fireAt, strike
+      if not ok then error(err, 0) end
+      io.write(("     family %d: %d strikes off a leap beyond 28 on an enemy showing nothing, the farthest at %.1f\n")
+        :format(f, offLeap, math.sqrt(farthest)))
+      local wrong = {}
+      for _, id in ipairs(T.sortedKeysAny(plain)) do wrong[#wrong + 1] = id .. " x" .. plain[id] end
+      eq(table.concat(wrong, ", "), "", "family " .. f .. ": beyond 28 on an enemy with no cast bar or elite frame")
+      check(farthest <= 60 * 60, ("family %d: a strike off a leap at %.1f, beyond 60"):format(f, math.sqrt(farthest)))
+    end
+  end, 3 },
+
   { "the ability rows: the starters' Sweeping Strikes and Thunder Clap read their own names, in whole runs", function()
     local _, L = T.localeKeys()
     local c = T.client()

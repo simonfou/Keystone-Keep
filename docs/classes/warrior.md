@@ -27,7 +27,10 @@ and its ranged damage is the casts it makes on its way in.
   Whirlwind. A test holds the 16 and the swing's 20. A strike fired by
   a hit (Overpower, Sudden Death's Execute, the Weaponmaster Sword
   swing) lands on that hit's target whatever its own range: up to 20
-  from the tower off a swing or a ring clear. Cleave hits an enemy
+  from the tower off a swing or a ring clear, and up to 60 off a leap.
+  Intercept and the Improved Intercept leap are melee hits, so Sudden
+  Death and the Weaponmaster Sword answer them, on the leap's target.
+  Cleave hits an enemy
   within 8 of a target in reach, so its hits land within 28; Revenge's
   splash, within 14 of an attacker in contact (14 from the tower at
   most: its radius 8 and a roster body's 6), lands within 28 too. Songflower, the neutral card of +10%
@@ -35,7 +38,9 @@ and its ranged damage is the casts it makes on its way in.
   it.
 - Beyond 28 the Warrior strikes only an enemy that shows why on the
   board: a caster mid-cast (its cast bar), an elite or a boss (its
-  frame). It never strikes an enemy walking in without a cast under way.
+  frame). It never strikes an enemy walking in without a cast under way,
+  apart from a strike fired by a leap's hit: it lands on the leap's
+  target, whose cast the leap may have stopped, so it can show neither.
   - Heroic Throw and Taunt take a caster mid-cast, and nothing else.
   - Spearing Strike, Charge, Vanguard Charge and the Improved Intercept
     leap take a caster mid-cast first (a leap only one that its stun
@@ -48,7 +53,10 @@ and its ranged damage is the casts it makes on its way in.
   - A test plays two runs per family and watches every application of a
     tower ability beyond 28, power 0 included: Intercept and Piercing
     Howl aside, each one is on a caster mid-cast, an elite or a boss,
-    and the attacks beyond 28 are under 8% of all.
+    and the attacks beyond 28 are under 8% of all. Two more per family
+    with every tree node hold the same, the tree's areas (Bladestorm's
+    pulse, Unending Storm's Rend, the banner's taunt) and the strikes a
+    leap's hit fires aside; those land within 60.
 - Melee and ranged hits: Heroic Throw and Spearing Strike hit at range,
   so the cards that answer melee hits or swings (Overpower, Sudden
   Death, Weaponmaster Sword, Sunder Armor, Unbridled Wrath, Gore
