@@ -485,7 +485,12 @@ function Main.onLogin()
 		ns.Window.createFailed(err)
 		return
 	end
-	ns.Api.hookGameMenu(onGameMenuShow, onGameMenuHide)
+	-- The game menu's hooks only pause the run; an error there is handed
+	-- on and the saved run is still restored.
+	ok, err = pcall(ns.Api.hookGameMenu, onGameMenuShow, onGameMenuHide)
+	if not ok then
+		ns.Window.reportError(tostring(err))
+	end
 	restoreRun()
 end
 

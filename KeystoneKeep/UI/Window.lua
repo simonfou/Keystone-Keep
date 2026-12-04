@@ -21,6 +21,15 @@ local floor, min, max, ceil = math.floor, math.min, math.max, math.ceil
 local TITLE_H = 22
 local HUD_H = 30
 local PAD = 4
+-- The HUD along the bottom edge: the tower's health bar from the left,
+-- the ultimate's button from the right, the status line between them.
+-- The bar takes 30% of the window's width between its least and most.
+local HP_LEFT, HP_MIN_W, HP_MAX_W = PAD + 2, 50, 72
+local ULT_W, ULT_RIGHT = 112, 20
+local STATUS_GAP_L, STATUS_GAP_R = 8, 4
+-- The narrowest window: the bar at its least and the button, with the
+-- status line 0 wide between them.
+local HUD_MIN_W = HP_LEFT + HP_MIN_W + STATUS_GAP_L + STATUS_GAP_R + ULT_W + ULT_RIGHT
 local DEFAULT_SHARE = 0.40
 local MIN_SHARE = 0.25
 local MAX_SHARE = 0.75
@@ -95,7 +104,7 @@ end
 local function bounds()
 	local h = uiHeight()
 	local minH, maxH = h * MIN_SHARE, h * MAX_SHARE
-	return widthFor(minH) * 0.8, minH, widthFor(maxH) * 1.25, maxH
+	return max(HUD_MIN_W, widthFor(minH) * 0.8), minH, max(HUD_MIN_W, widthFor(maxH) * 1.25), maxH
 end
 
 local function defaults()
@@ -178,7 +187,9 @@ local function layoutBoard()
 		overlayHint:SetWidth(max(MENU_W, min(HINT_W, side / scale - 40)))
 	end
 	if hpBack then
-		hpBack:SetWidth(max(50, min(110, floor(frame:GetWidth() * 0.3))))
+		-- Never so wide that the status line's width goes below 0.
+		local fw = frame:GetWidth()
+		hpBack:SetWidth(max(HP_MIN_W, min(HP_MAX_W, floor(fw * 0.3), floor(fw - HUD_MIN_W + HP_MIN_W))))
 	end
 	ns.Driver.markDirty()
 end
@@ -225,33 +236,33 @@ end
 
 local function buildHud()
 	hpBack = frame:CreateTexture(nil, "ARTWORK")
-	hpBack:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD + 2, PAD + 4)
-	hpBack:SetSize(110, HUD_H - 14)
+	hpBack:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", HP_LEFT, PAD + 4)
+	hpBack:SetSize(HP_MAX_W, HUD_H - 14)
 	hpBack:SetColorTexture(0.25, 0.05, 0.05, 1)
 
 	hpFill = frame:CreateTexture(nil, "ARTWORK", nil, 1)
 	hpFill:SetPoint("TOPLEFT", hpBack, "TOPLEFT", 0, 0)
 	hpFill:SetPoint("BOTTOMLEFT", hpBack, "BOTTOMLEFT", 0, 0)
-	hpFill:SetWidth(110)
+	hpFill:SetWidth(HP_MAX_W)
 	hpFill:SetColorTexture(0.2, 0.75, 0.25, 1)
 
 	hpText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	hpText:SetPoint("CENTER", hpBack, "CENTER", 0, 0)
 
-	ultButton = makeButton(frame, 112)
+	ultButton = makeButton(frame, ULT_W)
 	ultButton:SetHeight(HUD_H - 10)
 	ultButton:SetNormalFontObject("GameFontNormalSmall")
 	ultButton:SetHighlightFontObject("GameFontHighlightSmall")
 	ultButton:SetDisabledFontObject("GameFontDisableSmall")
-	ultButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, PAD + 1)
+	ultButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -ULT_RIGHT, PAD + 1)
 	ultButton:SetScript("OnClick", function()
 		Window.fireUltimate()
 	end)
 	ultButton:Hide()
 
 	statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	statusText:SetPoint("LEFT", hpBack, "RIGHT", 8, 0)
-	statusText:SetPoint("RIGHT", ultButton, "LEFT", -4, 0)
+	statusText:SetPoint("LEFT", hpBack, "RIGHT", STATUS_GAP_L, 0)
+	statusText:SetPoint("RIGHT", ultButton, "LEFT", -STATUS_GAP_R, 0)
 	statusText:SetJustifyH("LEFT")
 	statusText:SetWordWrap(false)
 
@@ -745,7 +756,16 @@ local function placeText(L, world)
 	if acc <= 0 then
 		return string.format(L.PLACE_READY_FMT, name)
 	end
-	local haste = max(1, world.cache.haste[r])
+	-- The row's haste is cached once a tick has run since the modifiers
+	-- changed; until then (a restored run, a draft) it is read here, which
+	-- writes nothing.
+	local haste
+	if world.cache.dirty then
+		local as = world.spec.abilities[world.abl.spec[r]]
+		haste = ns.Sim.Mods.rate(world, as.tags, as.school)
+	else
+		haste = max(1, world.cache.haste[r])
+	end
 	return string.format(L.PLACE_WAIT_FMT, name, ceil(acc / haste / (ns.Sim.TICK_RATE or 20)))
 end
 

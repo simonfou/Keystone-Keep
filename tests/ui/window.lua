@@ -923,6 +923,134 @@ test("window: a window that fails to build stays hidden, says so, and the saved 
   eq(#w.errors, 1, "and nothing else raised")
 end, nil, 0.1)
 
+test("window: the HUD's bar, status line and ultimate's button never overlap; the placeable's lines fit at 1080's default", function()
+  -- About 5 px a character in the status line's 10 px font. The lines
+  -- are checked at the default window of a 1080-unit screen; on shorter
+  -- screens the default window is narrower than they are.
+  local function textW(text) return #text * 5 end
+  for _, screenH in ipairs({ 668, 768, 1080 }) do
+    for _, size in ipairs({ "smallest", "default" }) do
+      local what = screenH .. " " .. size
+      local saved = size == "smallest" and { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 0, w = 1, h = 1 } }
+        or nil
+      local c = T.client({ saved = saved, screenH = screenH })
+      local ns = c.start()
+      c.slash("/kk")
+      local frame = c.env.KeystoneKeepFrame
+      if size == "smallest" then eq(frame:GetWidth(), frame.bounds[1], what .. ": the smallest width") end
+      local status
+      for _, r in ipairs(c.regions) do
+        if r.kind == "FontString" and r.parent == frame and r.wrap == false then status = r end
+      end
+      -- The status line runs from the bar's right to the button's left.
+      local bar, button = status.points[1].rel, status.points[2].rel
+      local fl, _, fw = c.rect(frame)
+      local bl, _, bw = c.rect(bar)
+      local sl, _, sw = c.rect(status)
+      local ul, _, uw = c.rect(button)
+      check(bl >= fl and ul + uw <= fl + fw, what .. ": the bar and the button inside the window")
+      check(bw >= 50, ("%s: the bar %.1f wide"):format(what, bw))
+      check(sw >= 0, ("%s: the status line %.1f wide"):format(what, sw))
+      check(bl + bw <= sl and sl + sw <= ul, ("%s: bar %.1f-%.1f, status %.1f-%.1f, button from %.1f"):format(what,
+        bl, bl + bw, sl, sl + sw, ul))
+      if size == "default" and screenH == 1080 then
+        local L = ns.L
+        for _, class in ipairs(ns.Content.classes) do
+          local name = L["PLACE_" .. class]
+          for _, line in ipairs({ L.PLACE_READY_FMT:format(name), L.PLACE_WAIT_FMT:format(name, 99) }) do
+            check(textW(line) <= sw, ("%s: %q, about %d px, fits the status line's %.1f"):format(what, line,
+              textW(line), sw))
+          end
+        end
+      end
+    end
+  end
+end, nil, 0.2)
+
+test("window: when hooking the game menu raises at login, the saved run is restored and kept, and the error handed", function()
+  local c, ns, w = session(true)
+  local saved = c.env.KeystoneKeepDB.run
+  check(type(saved) == "string", "a run in the saved data")
+  ns.Api.hookGameMenu = function() error("KK-BROKEN hook", 0) end
+  login(c)
+  eq(#w.errors, 1, "the error handed once")
+  eq(message(w.errors[1]), "KK-BROKEN hook", "the hook's error")
+  eq(c.clientReports, 0, "caught at login, not by the client")
+  check(ns.Driver.getWorld() ~= nil, "the run restored")
+  eq(ns.Window.lastError(), "KK-BROKEN hook", "and the error kept")
+  c.fire("PLAYER_LOGOUT")
+  check(type(ns.db.run) == "string", "a run still in the saved data at logout")
+end, nil, 0.1)
+
+test("window: a run restored with its placeable cooling shows the wait the cooldown gives, in a draft and in a wave", function()
+  -- A Warrior run that places its banner and saves in the next wave
+  -- draft, the banner still cooling.
+  local c = T.client()
+  local ns = c.start()
+  c.slash("/kk")
+  c.slash("/kk class warrior")
+  local spec = ns.Main.spec()
+  -- The placeable's node comes after an ultimate's: both, at a keystone
+  -- level whose cap fits their cost.
+  local ult, place
+  for i = 1, spec.nodeN do
+    if spec.nodes[i].ultimate > 0 and not ult then ult = i end
+    if spec.nodes[i].placeable == 1 then place = i end
+  end
+  local cost = spec.nodes[ult].cost + spec.nodes[place].cost
+  local level = math.max(1, math.ceil(cost / spec.pointsPerLevel))
+  c.slash("/kk grant " .. cost)
+  if level > 1 then
+    c.slash("/kk unlock " .. level)
+    while ns.Main.level() < level do c.click(ns.Panels.frames.setup.up) end
+  end
+  c.click(ns.Panels.frames.setup.talents)
+  c.click(ns.Panels.frames.talents.nodes[ult])
+  c.click(ns.Panels.frames.talents.nodes[place])
+  c.click(ns.Panels.frames.talents.back)
+  c.seedRandom(3)
+  c.click(ns.Panels.frames.setup.start)
+  local world = ns.Driver.getWorld()
+  local row = ns.Sim.Trigger.rowOf(world, world.spec.tower.placeable)
+  check(row > 0, "the run owns the banner")
+  local as = world.spec.abilities[world.abl.spec[row]]
+  local placed = false
+  local frames = 0
+  repeat
+    if ns.Panels.current() == "draft" then
+      local offer = ns.Panels.frames.draft.offers[1]
+      if offer.enabled then c.click(offer) end
+    elseif world.wave >= 2 and not placed and world.abl.acc[row] <= 0 then
+      local x, y = ns.Board.frame:GetCenter()
+      c.cursorX, c.cursorY = x + 24, y - 12
+      c.mouseDown(ns.Board.frame)
+      placed = true
+    end
+    c.frame(STEP)
+    frames = frames + 1
+  until (placed and world.draft.open == 1 and world.abl.acc[row] > 0) or frames > 6000
+  check(placed and world.draft.open == 1 and world.abl.acc[row] > 0, "saved in a draft with the banner cooling")
+  c.fire("PLAYER_LOGOUT")
+  local saved = deepCopy(ns.db)
+  -- The longest wait the cooldown gives, in whole seconds, at no haste.
+  local most = math.ceil(as.cd / (ns.Sim.TICK_RATE or 20))
+  local function wait(cl, what)
+    local text = statusText(cl, cl.ns) or ""
+    local s = tonumber(text:match("(%d+) s$"))
+    check(s and s >= 1 and s <= most, ("%s: %q, a wait of 1 to %d s"):format(what, text, most))
+  end
+  c = T.client({ saved = deepCopy(saved) })
+  c.ns = c.start()
+  c.slash("/kk")
+  click(c, c.ns, "RESUME")
+  for _ = 1, 5 do c.frame(STEP) end
+  eq(c.ns.Driver.getWorld().draft.open, 1, "back in the draft")
+  wait(c, "in the draft")
+  c.click(c.ns.Panels.frames.draft.offers[1])
+  for _ = 1, 5 do c.frame(STEP) end
+  wait(c, "in the wave")
+end, nil, 0.3)
+
 test("window: an error in a frame's events, render or HUD is handed once and kept, and the run reaches its draft", function()
   local c, ns, w = session()
   c.slash("/kk")
