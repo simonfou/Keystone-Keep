@@ -22,6 +22,12 @@ function ns.initDB(saved)
 	if type(db.schema) ~= "number" then
 		db.schema = ns.SCHEMA
 	end
+	-- A schema that is no whole number from 1 up reads as the first, so
+	-- the migrations run once each from there.
+	local s = db.schema
+	if s ~= s or s < 1 or s ~= math.floor(s) then
+		db.schema = 1
+	end
 	if db.schema > ns.SCHEMA then
 		ns.state.dbNewer = true
 	else

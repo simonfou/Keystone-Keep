@@ -202,3 +202,25 @@ test("classes: a run started or restarted plays its class, which becomes the one
   eq(started.header.class, "MAGE", "a new run plays the class chosen")
   eq(settings.class, "MAGE", "which stays chosen")
 end)
+
+test("saved data: a schema that is no whole number from 1 up reads as 1, a higher one as newer data, and none hangs", function()
+  local nns = {}
+  assert(loadfile(T.root .. "/KeystoneKeep/Core/Namespace.lua"))(Loader.ADDON, nns)
+  local S = nns.SCHEMA
+  -- { saved schema, schema after, newer }
+  local cases = {
+    { -1e300, S }, { -2 ^ 31, S }, { 0, S }, { 0.5, S }, { 1.5, S }, { -1, S }, { 0 / 0, S }, { -math.huge, S },
+    { 1, S }, { S, S }, { S + 1, S + 1, true }, { math.huge, math.huge, true },
+  }
+  for _, case in ipairs(cases) do
+    local v = case[1]
+    nns.state.dbNewer = nil
+    -- A loop over the schemas runs once a schema; far more is a hang.
+    debug.sethook(function() error("KK-HANG", 0) end, "", 1000000)
+    local ok, db = pcall(nns.initDB, { schema = v })
+    debug.sethook()
+    check(ok, tostring(v) .. ": " .. tostring(db))
+    eq(db.schema, case[2], tostring(v) .. ": the schema after")
+    eq(nns.state.dbNewer == true, case[3] == true, tostring(v) .. ": newer data")
+  end
+end)
