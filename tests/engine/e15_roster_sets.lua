@@ -1,7 +1,8 @@
 -- The class sets that play the roster of Content/Roster.lua: which sets
--- they are, the rules they read (the shared rules but the Skip heal, and
--- the run threats) and the other sets' rules; then where an always-Skip
--- run of each ends, a few seeds each, one row a class.
+-- they are, the rules they read (the shared rules but the Skip heal and
+-- the keystone step, and the run threats) and the other sets' rules;
+-- then where an always-Skip run of each ends, a few seeds each, one row
+-- a class.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -70,6 +71,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
         check(set.enemies == R.enemies, class .. ": the roster's enemies")
         check(set.rules == R.rules, class .. ": the roster's rules")
         eq(spec.skipHealBp, 0, class .. ": Skip heals nothing")
+        eq(spec.keystoneBp, 800, class .. ": a keystone level adds 8%")
       else
         off = off + 1
         check(set.rules == SHARED, class .. ": the shared rules")

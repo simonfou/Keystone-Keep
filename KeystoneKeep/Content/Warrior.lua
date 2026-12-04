@@ -204,7 +204,7 @@ Content.warrior = {
     -- Once per wave: each wave start makes it ready.
     { id = DEATH_WISH, act = D.ACT_BUFF, cd = 100000, school = D.PHYSICAL, buff = DW_BUFF, lane = 1, ctr = RAGE,
       cost = 10 },
-    -- Heroic Throw: a caster mid-cast out of reach, and nothing else.
+    -- Heroic Throw: a caster mid-cast at 16 to 60, and nothing else.
     -- Off the lane, as the other answers to casters.
     { id = HEROIC_THROW, act = D.ACT_STRIKE, cd = 120, range = 60, minRange = 16, school = D.PHYSICAL,
       tags = 0, power = 15000, sel = { CASTING } },

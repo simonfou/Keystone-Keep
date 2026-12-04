@@ -369,17 +369,17 @@ inside the addon.
 - The Warrior runs on the Scourge and murloc roster as a melee tower of
   1955 health and Armor 70. Heroic Strike reaches 20 and takes the
   strongest enemy still walking in before the nearest; it has no thrown
-  fallback: with no enemy in reach the tower waits. Beyond 28 it strikes only a caster
-  mid-cast, an elite or a boss (Heroic Throw, Taunt, Spearing Strike,
-  Charge and the leaps), Intercept and Piercing Howl's slow aside. Each
-  family's starter brings its stance (Rend Battle Stance, Whirlwind
-  Berserker Stance, Revenge Defensive Stance) and its ring clear (Rend's
-  Sweeping Strikes, Whirlwind, Revenge's Thunder Clap); the starters
-  exclude one another, and the stance cards and their slot are removed.
-  Raging Blows needs Whirlwind, and Gore Drinker needs Bloodthirst.
-  Mortal Strike deals 500%, Overpower 350%, Whirlwind 140%, Revenge
-  192% and Thunder Clap 80%, and each Bloodthirst heals the tower 0.2%
-  of its health.
+  fallback: with no enemy in reach the tower waits. Beyond 28 it strikes
+  only a caster mid-cast, an elite or a boss (Heroic Throw, Taunt,
+  Spearing Strike, Charge and the leaps), Intercept and Piercing Howl's
+  slow aside. Each family's starter brings its stance (Rend Battle
+  Stance, Whirlwind Berserker Stance, Revenge Defensive Stance) and its
+  ring clear (Rend's Sweeping Strikes, Whirlwind, Revenge's Thunder
+  Clap); the starters exclude one another, and the stance cards and
+  their slot are removed. Raging Blows needs Whirlwind, and Gore Drinker
+  needs Bloodthirst. Mortal Strike deals 500%, Overpower 350%, Whirlwind
+  140%, Revenge 192% and Thunder Clap 80%, and each Bloodthirst heals
+  the tower 0.2% of its health.
 - Taunt pulls nothing: it stops the cast of the nearest caster mid-cast
   within 60, every 8 s, and deals no damage. The Warrior's ultimate
   Challenging Shout no longer pulls the field: as it starts, it stops
@@ -389,7 +389,7 @@ inside the addon.
 - The Druid runs on the same roster with 1225 health and three
   starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
   Feral (Claw and combo points in Cat Form, a Bear Form that comes on
-  by itself once 4 enemies stand within 16 and Swipes, and 35% more
+  by itself once 4 enemies stand within 16 and Swipes, and 30% more
   tower health) and Tree of Life (a treant every 8 s, and 105% more
   tower health). A form casts nothing: Wrath never fires in Cat or Bear
   Form, and only a node ultimate the player calls does. The Feral
@@ -512,15 +512,17 @@ inside the addon.
   Intimidation take a caster first, else the toughest enemy and the
   beast's foe. Entrapment is offered with a fire trap, Lacerating
   Strikes with Raptor Strike or Mongoose Bite.
-- The Priest runs on the roster as a cloth tower of 990 health and
-  Armor 20, with Holy Nova (50% Holy within 20 every 4 s, each healing
-  the tower 0.5%) in the kit as every family's ring clear; Holy Fire is
-  Holy's starter. Penance deals 3 bolts of 75%. Shadow Word: Pain and
-  Devouring Plague go on the healthiest enemy in reach without them.
-  Holy Reach is +10% range for Smite and Holy Fire and +10% Holy Nova
-  radius per pick, two picks. Power in Light is offered with Shadow
-  Word: Pain or Holy Fire, Blackout with Mind Flay, Shadow Weaving and
-  Vampiric Embrace with a card that deals Shadow damage.
+- The Priest runs on the roster as a cloth tower of 990 health and Armor
+  20, with Holy Nova (50% Holy within 20 every 4 s, each healing the
+  tower 0.5%) in the kit as every family's ring clear; Holy Fire is
+  Holy's starter. Chastise belongs to no family: the draft offers it at
+  its rarity's weight whichever family the run owns. Penance deals 3
+  bolts of 75%. Shadow Word: Pain and Devouring Plague go on the
+  healthiest enemy in reach without them. Holy Reach is +10% range for
+  Smite and Holy Fire and +10% Holy Nova radius per pick, two picks.
+  Power in Light is offered with Shadow Word: Pain or Holy Fire,
+  Blackout with Mind Flay, Shadow Weaving and Vampiric Embrace with a
+  card that deals Shadow damage.
 - The Mage runs on the roster as a cloth tower of 887 health and Armor
   20, with Arcane Explosion (140% Arcane to every enemy within 24 every
   3 s) in the kit as every family's ring clear; it builds no Arcane

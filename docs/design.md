@@ -328,7 +328,7 @@ Reasons to keep playing besides talents:
 | Priest | Two schools that feed each other: channels, shields that burst, novas. | Discipline, Holy, Shadow | Ultimate Penitence, Halo, Mind Sear | Void Tendrils (root and taunt) | Silence (20 s) |
 | Shaman | Four element totems, bouncing lightning, melee hits turned into bolts. | Elemental, Enhancement, Restoration | Chain Lightning, Rage of the Farseer, Call of the Elements | Stoneclaw Totem (taunt) | Earth Shock (12 s) |
 | Mage | Sets up a state (Charges, Ignite, Frozen), then cashes it in. | Arcane, Fire, Frost | Arcane Power, Combustion, Blizzard | Ring of Frost (freeze) | Counterspell (20 s) |
-| Warlock | Kills become soul shards. DoTs jump on death. A demon to swap or sacrifice. | Affliction, Demonology, Destruction | Bane of Doom, Inferno, Hellfire | Exhaustion (slow, shard on death) | Death Coil (20 s) |
+| Warlock | Kills become soul shards. DoTs jump on death. A demon to swap or sacrifice. | Affliction, Demonology, Destruction | Bane of Doom, Inferno, Hellfire | Exhaustion (slow, shard on death) | Death Coil (15 s) |
 | Druid | The shapeshifter: one form per run; Feral shifts Cat and Bear on its own. | Balance, Feral, Restoration | Hurricane, Berserk, Tranquility | Nature's Grasp (root field) | Feral Charge (12 s) |
 
 Each family has to win by killing; none is a healing or defense build.

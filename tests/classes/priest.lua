@@ -822,6 +822,36 @@ return {
       eq(w.ent.hp[w.towerSlot] - before, w.ent.maxHp[w.towerSlot] * 50 / BP, "healed")
     end },
 
+    { "Chastise is in no family: a run that owns a Holy card is offered it at its rarity's weight", function()
+      local w = Sim.newRun({ seed = 11, keystone = 1, class = "PRIEST", nodes = 0, ult = 0 })
+      local spec = w.spec
+      local function cardOf(id) return spec.cards[spec.cardIndex[id]] end
+      -- The weights of the draft's candidates, by card id and rank.
+      local function weights()
+        local d, offers = w.draft, spec.offers
+        local k = d.n
+        spec.offers = 0
+        Sim.Draft.open(w, 1)
+        spec.offers = offers
+        d.open, d.n, d.offerN = 0, k, 0
+        Sim.drainEvents(w, function() end)
+        local out, got = {}, w.cache.cand
+        for i = 1, got.n do out[spec.cards[got.card[i]].id .. ":" .. got.rank[i]] = got.weight[i] end
+        return out
+      end
+      local chas, searing = cardOf(C_CHASTISE), cardOf(C_SEARING)
+      eq(chas.family .. " " .. chas.family2, "0 0", "no family")
+      eq(searing.family, cardOf(C_HOLY_FIRE).family, "Searing Light is a Holy card")
+      own(w, C_HOLY_FIRE)
+      local got = weights()
+      eq(got[C_SEARING .. ":0"], spec.rarityWeight[searing.rarity] * spec.familyWeight,
+        "a Holy card weighs more beside Holy Fire")
+      eq(got[C_CHASTISE .. ":0"], spec.rarityWeight[chas.rarity], "Chastise does not")
+      own(w, C_CHASTISE)
+      got = weights()
+      eq(got[C_CHASTISE .. ":2"], spec.rarityWeight[1], "nor does its Rank card")
+    end },
+
     { "Holy Words: each Smite takes 2 s off Chastise, each Holy Nova 1 s", function()
       local w = aimRun()
       own(w, C_HOLY_FIRE)

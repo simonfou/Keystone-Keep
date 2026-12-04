@@ -290,11 +290,7 @@ Content.paladin = {
         onSwing(D.EFF_EXTRA, RIGHT_HIT, 1, 10000, nil, 1) } },
     -- 7.5% of swings also add 1 to the Fury shield: every body at the
     -- ring costs at least 1 health a hit, so each point of shield is a
-    -- hit the tower does not take. Sacred Duty raises that chance. With
-    -- this chance and the judgement's 150%, the value picker's runs opened
-    -- on Seal of Fury win 28% to 45% of the time from one gate to the next
-    -- (37% over three gates), against 43% and 45% for those opened on the
-    -- other starters.
+    -- hit the tower does not take. Sacred Duty raises that chance.
     { id = W_FURY, kind = K_FURY, hpBp = 1000, elem = D.EARTH, abilities = { JUDGE_FURY, FURY_HIT },
       triggers = { judges(JUDGE_FURY), onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000),
         onSwing(D.EFF_EXTRA, FURY_HIT, 1, 10000, nil, 1), onSwing(D.EFF_SHIELD, FURY_SHIELD, 250, nil, 750, 0, FURY_T),

@@ -33,8 +33,7 @@ local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 -- field by field, except that a Skip heals nothing and that a keystone
 -- level adds 8%, not 10%. Every body that reaches the tower costs health
 -- whatever the build, so a free heal on each Skip would carry a tower
--- that never drafts a wave or two further. The points a level brings are
--- worth less than a 10% step from keystone 3 on.
+-- that never drafts a wave or two further.
 local shared = Content.shared.rules
 local rules = {
   spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
