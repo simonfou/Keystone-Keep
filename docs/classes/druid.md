@@ -52,8 +52,7 @@ content departs from the 1.x spells or simplifies them.
   roster starts on its way in (from 50 to 58 out) is within its reach.
   It fires only at a caster mid-cast: with none, it waits, and its 75%
   lands on the casters it stops alone. The 12 s cooldown is what limits
-  it: in Feral runs it stops 7% of the hunters' approach casts and 17%
-  of the banshees'.
+  it.
 - **Bear Form's shift and hold** are kit abilities, named Bear Form on
   the tower's ability rows. Both wait on Cat Form's hold, so only Cat
   Form shifts.
@@ -293,63 +292,85 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+`tools/gate.sh druid <outdir>`) on its default windows: the rows read on
+i = 23001-23240 (the scripts on its first 120), the value picker's table
+learned from 1920 random runs on i = 21001-22920, the spread table from
+1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 1 (0.4%) |
-| G2 value picker | value: table, spread table, mean | 94 (39.2%), 93 (38.8%), mean 39.0% |
-| G3 themes | value with Moonkin Form, Feral, Tree of Life forced | 94 (39.2%), 89 (37.1%), 90 (37.5%) |
-| G4 floor | always Skip | 0: wave 11 in 150 runs, 12 in 90 |
-| G5 scripts and rules, of 120 | balance, feral, restoration, greedy, breadth | 0, 0, 1, 0, 4 |
-| G6 no prescribed build | the value picker's 273 wins pooled | 260 distinct card sets (95.2%), mean Jaccard 0.33, 141 (51.6%) with two cards or more of another family |
+| G1 careless | random | 0 (0.0%) |
+| G2 value picker | value: table, spread table, mean | 87 (36.2%), 98 (40.8%), mean 38.5% |
+| G3 themes | value with Moonkin Form, Feral, Tree of Life forced | 87 (36.2%), 89 (37.1%), 90 (37.5%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11.5 |
+| G5 scripts and rules, of 120 | balance, feral, restoration, greedy, breadth | 0, 0, 3, 0, 9 |
+| G6 no prescribed build | the 266 wins of the value picker and the forced starters | 253 distinct card sets (95.1%), mean Jaccard 0.33, 128 (48.1%) with two cards or more of another family; 86 of the 87 wins opened by Moonkin Form (98.9%) |
+| G7 forced starters | each at most 50% | 36.2%, 37.1%, 37.5% |
 
-- The class is placed: the mean of the two tables is within 35-45%,
-  each form forced reads 37% to 39%, and the two tables lie 0.4 points
-  apart.
+- Every row passes on this window, and the mean of the two tables,
+  38.5%, is within 35-45%; the two tables lie 4.6 points apart. G8
+  prints "not read": 53 to 66 runs a threat. The class is placed on the
+  wide windows (below).
 - G6's third part, two cards or more of another family in 90% of the
-  wins, reads 51.6% on all wins pooled. A form is a family by
-  construction. Moonkin Form's wins hold them in 94 of 94; Tree of
-  Life's in 47 of 90, since its wins are a Restoration build (its heals,
-  its treants and the form's health, with Moonfire, Genesis or Insect
-  Swarm beside them); Feral's in 0 of 89, since Cat Form casts nothing
-  and the draft keeps the other families' casting cards from it. The
-  part is held on Moonkin Form's wins alone, the class's `gate` test
-  option (`crossOn = { 1 }`), and the tool's gate line reads pass under
-  it. What it protects holds on the class: no script written in
-  advance wins (G5), the winning sets differ over all wins pooled (G6's
-  other two parts), and sets that cross families win under two forms.
-- G6's other two parts by form, on each forced form's wins: Moonkin
-  Form 92 distinct sets of 94 (97.9%), mean Jaccard 0.50; Tree of Life
-  89 of 90 (98.9%), 0.50; Feral 79 of 89 (88.8%), 0.67. Feral's wins
-  repeat their sets past both limits (95%, 0.60): with the casting
-  cards shut out of its draft, Cat Form's wins share one core, six
-  cards beside Feral in at least 80% of them (below). Only the pooled
-  reading is gated.
+  wins, reads 48.1% on all the wins. A form is a family by
+  construction. Moonkin Form's wins hold them in 86 of 87; Tree of
+  Life's in 42 of 90, since its wins are a Restoration build (its heals,
+  its treants and the form's health); Feral's in 0 of 89, since Cat Form
+  casts nothing and the draft keeps the other families' casting cards
+  from it. The part is held on Moonkin Form's wins alone, the class's
+  `gate` test option (`crossOn = { 1 }`), and the tool's G6 line reads
+  pass under it on this window. What it protects holds on the class: no
+  script written in advance wins (G5), and sets that cross families win
+  under two forms.
 - Each form's tower: Moonkin Form 1225 health at Armor 60, Feral 1592
   at Armor 30, Tree of Life 2511 at Armor 30. Each form is placed by its
   own health: the tower's sets Moonkin Form, the Feral card's bonus
   Feral, the Tree of Life card's bonus Tree of Life, since no opener can
   draft another's form.
-- The value picker opens Moonkin Form in every run. Its wave picks fall
-  32% in the starter's family, 46% in another family, 21% on neutral
-  cards; the random picker's 54%, 26% and 18%. It takes what the
-  starter family's script would take in 28% of its wave drafts, the
-  random picker in 34%.
+- The value picker opens Moonkin Form in every run, so its G2 row and
+  the forced Moonkin Form row are the same runs. Its wave picks fall
+  29.1% in the starter's family, 47.3% in another family, 21.5% on
+  neutral cards and 2.1% on kit Rank cards; the random picker's 53.6%,
+  26.1%, 17.5% and 2.9%. It takes what the starter family's script would
+  take in 23.8% of its wave drafts, the random picker in 33.6%.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 87.5%, 66.7%, 45.9%; random 87.6%, 71.9%, 58.2%; the value picker
-  88.9%, 78.3%, 70.5%. The random picker's losses end on wave 14 at the
+  Skip 88.1%, 67.3%, 46.0%; random 87.5%, 70.7%, 57.7%; the value picker
+  89.2%, 78.5%, 71.0%. The random picker's losses end on wave 15 at the
   median, the value picker's on 20.
 - Cards in at least 80% of the value picker's wins under every starter:
-  none. Under Moonkin Form: Swiftmend, Mol'dar's Moxie, Rejuvenation,
-  Eclipse, Moonfire; under Feral: Primal Bite, Blood Frenzy, Furor,
-  Frenzied Regeneration, Thorns, Pounce; under Tree of Life: Swiftmend,
+  none. Under Moonkin Form: Swiftmend, Mol'dar's Moxie, Eclipse,
+  Moonfire; under Feral: Rend and Tear, Primal Bite, Furor, Mol'dar's
+  Moxie, Frenzied Regeneration, Pounce; under Tree of Life:
   Rejuvenation, Earthmother, Force of Nature.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
+
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)) by its mean, and three
+of its rows read outside a bound there. `tools/gate.sh druid <outdir>
+report=101001 n=1920 learn=103001 runs=3840 spread=107001` reads the
+value picker at 878 and 734 wins of 1920 for its two tables (45.7% and
+38.2%, mean 42.0%), the forced forms at 45.7% (Moonkin Form), 48.8%
+(Feral) and 51.4% (Tree of Life), and G8's cells (value, both tables)
+at 54.4% on Swarms, 28.0% on Casters, 45.0% on Zombies and 40.3% on
+Brutes. The same command with `report=161001` reads a mean of 43.2%,
+the forms at 46.9%, 50.4% and 50.5%, Swarms 57.4%, Casters 24.4% and
+Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
+46.1%, 50.8% and 49.2%, Swarms 59.4%, Casters 23.5% and Brutes 45.8%.
+
+- G7 fails on each of the three windows, by 0.4 to 1.4 points: Tree of
+  Life on the first, Feral and Tree of Life on the second, Feral on the
+  third. The three forms sit at the 50% line.
+- The Casters cell reads under G8's floor of 25% on the second and third
+  windows, and the G8 line reads fail there.
+- G6 fails on each of the three windows by its distinct-set part: 2135
+  distinct card sets of 2800 wins (76.2%), 2220 of 2838 (78.2%) and 2158
+  of 2806 (76.9%), under 95%. Its cross-family part, held on Moonkin
+  Form's wins, passes on each (878 of 878, 899 of 900, 885 of 885).
+- G8's line on the starters reads, on all three windows, each form the
+  best or within 5 points of the best on some threat, and none the best
+  on every threat: Moonkin Form leads on Swarms, Feral on Casters, Tree
+  of Life on Zombies.
 
 ### Runs
 
@@ -357,10 +378,10 @@ i = 30001-31920. Wins of 240:
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 15.8 | 23.3 / 91 | 1237 |
-| balance | 0% | 15.3 | 23.1 / 97 | 1249 |
-| feral | 5% | 12.3 | 20.7 / 86 | 1999 |
-| restoration | 5% | 15.9 | 21.2 / 95 | 2512 |
+| greedy | 0% | 15.8 | 23.6 / 115 | 1237 |
+| balance | 0% | 15.2 | 23.0 / 107 | 1249 |
+| feral | 5% | 12.1 | 19.8 / 93 | 1907 |
+| restoration | 5% | 15.9 | 20.6 / 107 | 2513 |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Moonkin Form.
@@ -373,8 +394,9 @@ i = 30001-31920. Wins of 240:
 - What drafting is worth: a tower that skips every draft keeps Moonkin
   Form's rank-I Starfire and Typhoon. Typhoon holds the swarm, but Ras
   Frostwhisper (wave 10) and the waves after him wear the tower down,
-  and the run ends on wave 11 or 12 (11 in 69 of i = 1-100, 12 in 31),
-  where 71 of the random picker's 100 runs reach wave 12 or later.
+  and the run ends on wave 11 or 12 (11 in 52 of i = 1-100, 12 in 48,
+  `tools/balance.lua skip,random 1 100 DRUID`), where 68 of the random
+  picker's 100 runs reach wave 12 or later.
   Moonkin Form's casts start low and climb steeply with their Rank
   cards, so the draft's ranks carry Balance through the end boss. The
   suite's gate runs at keystone 1: always-Skip loses each of its 8
@@ -387,42 +409,36 @@ i = 30001-31920. Wins of 240:
 
 | | Balance | Feral | Restoration |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 79% | 96% | 74% |
-| Ordinary deaths within 28 | 87% | 99% | 79% |
-| Ticks with 3+ within 28 | 61% | 58% | 51% |
-| Alive per tick: mean, max | 23.1, 97 | 20.7, 86 | 21.2, 95 |
-| Damage taken a run | 1249 | 1999 | 2512 |
-| Top sources | Typhoon 51%, Wrath 13%, Starfire 13%, Eclipse Starfire 9%, Moonfire 6% | Swipe 60%, Furor 10%, Claw 7%, Maul 7%, Bite 6% | Wrath 24%, treants' bites 21%, Thorns 16%, Rejuvenation 10%, Swiftmend 10% |
+| Damage on ordinary enemies within 28 | 77% | 95% | 72% |
+| Ordinary deaths within 28 | 87% | 98% | 78% |
+| Ticks with 3+ within 28 | 58% | 55% | 48% |
+| Alive per tick: mean, max | 23.0, 107 | 19.8, 93 | 20.6, 107 |
+| Damage taken a run | 1249 | 1907 | 2513 |
+| Top sources | Typhoon 50%, Starfire 14%, Wrath 13%, Eclipse Starfire 10%, Moonfire 6% | Swipe 58%, Furor 9%, Claw 7%, Maul 7%, Bite 7% | Wrath 25%, treants' bites 21%, Thorns 14%, Swiftmend 11%, treants' blooms 10% |
 
-- Feral's runs end near wave 12 on its tower (12.3 on average here),
+- Feral's runs end near wave 12 on its tower (12.1 on average here),
   before the crowded waves the melee limits are about, and its alive
-  mean reads 20.7, under the melee limit of 25. Its feel gate plays a
+  mean reads 19.8, under the melee limit of 25. Its feel gate plays a
   tougher Feral tower (`feelSets`): the class's set with the tower at
   1750 health and the Feral card's +100% health, a Feral tower of 3500,
-  and nothing else changed. There its runs reach wave 19.1 on average
-  (i = 1-20) and Feral holds the melee limits: damage on ordinary
-  enemies within 28 95.9%, ordinary deaths within 28 98.6%, ticks with
-  3+ within 28 66.5%, every share by 26 points or more, and the alive
-  mean 28.6, 3.6 over 25 (29.0 and 4.0 on 40 seeds).
+  and nothing else changed. There Feral wins 50% of its runs
+  (i = 1-20) and holds the melee limits: damage on ordinary enemies
+  within 28 95.2%, ordinary deaths within 28 98.4%, ticks with 3+ within
+  28 61.1%, every share by 21 points or more, and the alive mean 26.8,
+  1.8 over 25 (28.2 and 3.2 on 40 seeds).
 - Balance holds the ranged limits with a far-death limit of 3%: its
-  share beyond 28 is 12.7%, 9.7 points over on these 20 seeds (12.5%,
-  9.5 over, on 40). Typhoon clears the ring and most of its kills fall
+  share beyond 28 is 13.2%, 10.2 points over on these 20 seeds (12.4%,
+  9.4 over, on 40). Typhoon clears the ring and most of its kills fall
   there, and on a roster that ends in contact the default 60% is out of
-  its reach. Both margins sit under the 10 points a feel limit is tuned
-  to clear: the alive mean is a count of enemies, not a share, and the
-  Warrior's 18 is cleared by 3.6 to 5.9; Balance's far share has moved
-  by less than a point over the roster's changes.
+  its reach. Feral's alive mean clears its limit by less than the 10
+  points a feel limit is tuned to clear, and so does Balance's far share
+  on 40 seeds: the alive mean is a count of enemies, not a share, and
+  the Warrior's 18 is cleared by 2.1 to 4.5.
 - Restoration has no feel gate. Its treants walk out and hold enemies
-  where they meet them, and 21% of its kills fall beyond 28: too many
+  where they meet them, and 22% of its kills fall beyond 28: too many
   for the melee role, too few for the ranged one, and its alive mean
-  (21.2) is under the melee limit. It is a support family that fights
+  (20.6) is under the melee limit. It is a support family that fights
   through its allies, which neither role describes.
-- A Feral run (i = 601-660, 45 of them ending on wave 11): Swipe 112
-  casts, Claw 56, Maul 23, Feral Charge 21, Pounce 14, Primal Bite 12,
-  Ferocious Bite 11, Wrath none. Pounce fires 28 times in a run that
-  drafts it (29 of 60), Primal Bite 26 (28 of 60), Rip 7 (32 of 60).
-  Bear Form holds 57% of the ticks (54% on wave 1): the packs keep 3
-  enemies within 16 most of a wave.
 - Starfire, Moonfire and Insect Swarm take the biggest enemy (an elite
   or a boss first); Sunfire takes the densest pack; Starfall's stars
   fall at random.
@@ -465,8 +481,9 @@ i = 30001-31920. Wins of 240:
   melee strikes and the bleeds they put. Its +30% health stands for the
   forms' survival in contact, where every Feral hit is taken: a Feral
   tower has 1592 health at Armor 30, beside the plate Warrior's 1955 at
-  Armor 70, and takes 1999 a run in runs that end on wave 12.3 on
-  average, where Balance takes 1249 over 15.3 waves (i = 1-20).
+  Armor 70, and takes 1907 a run in runs that end on wave 12.1 on
+  average, where Balance takes 1249 over 15.2 waves (`tools/feel.lua`,
+  i = 1-20).
 - **A form casts nothing**: no Wrath in Cat or Bear Form, and the draft
   keeps the other families' casting cards from Feral. Wrath's Rank
   cards raise Claw instead, and in a Feral run the kit card reads as
@@ -500,9 +517,11 @@ i = 30001-31920. Wins of 240:
 - **No Regrowth card**: Restoration's heals are Rejuvenation, Wild
   Growth, Swiftmend, Lifebloom and Tranquility, all of them blooms.
 - **A treant never holds a boss**: with a hold on the boss,
-  Restoration's treants keep it from the tower for most of the fight (a
-  boss-alone margin over 60). Grove Guardians' taunt reaches a boss, 3 s per
-  treant.
+  Restoration's treants keep it from the tower for most of the fight
+  (`tools/bossalone.lua druid` reads Restoration's margin at 251 against
+  Ramstein and 30 against Aku'mai, whose bolts reach the tower, where it
+  reads 4.76 and 4.82 as built). Grove Guardians' taunt reaches a boss,
+  3 s per treant.
 - **Treants**: 40 health and a 25% bite, 2 at most from Tree of Life.
 - **Tranquility** sprouts a treant each pulse up to 3 of its own, so
   that with Tree of Life's and Force of Nature's the grove stays at 8.
@@ -519,17 +538,19 @@ i = 30001-31920. Wins of 240:
   gain 75% a rank (Typhoon 65%), not 35%: the casts start low and climb
   with their Rank cards, so the draft carries Balance. With Starfire at
   250% (Eclipse's Starfire 300%), the value picker that opens Moonkin
-  Form wins 63 of i = 20001-20120, where it wins 53 at 200%, with one
-  card-value table for both. Eclipse's Starfire keeps its 20% over
-  Starfire (240%).
+  Form wins 62 of i = 20001-20120, where it wins 46 at 200%, with the
+  balance gate's value table for both (`tools/gate.lua play druid
+  valueS<k> 20001 120 <outdir> table=<the default gate's
+  DRUID-T1920-21001.txt>`, read with `tools/gate.lua summary`).
+  Eclipse's Starfire keeps its 20% over Starfire (240%).
 - **Tree of Life** gives the tower 105% more health, which the rune spell
   does not. The family's damage comes late, through its treants, so on a
   roster whose Skip heals nothing the bodies that reach the tower wear it
   down first: with a treant every 8 s, the value picker that opens Tree
-  of Life wins none of i = 20001-20120 without the health, none with 30%
-  more and 41 with 105%, with one card-value table for the three. It is
-  the sturdiest form: 2511 health, against Feral's 1592 and Moonkin
-  Form's 1225.
+  of Life wins none of i = 20001-20120 without the health, 1 with 30%
+  more and 48 with 105%, with the same command and table for the
+  three. It is the sturdiest form: 2511 health, against Feral's 1592
+  and Moonkin Form's 1225.
 - **Thorns** answers the attacker for 30% Nature, the tower's and the
   treants' melee hits alike.
 - **Nature's Grasp** is a placeable thicket, not a buff on the tower; it

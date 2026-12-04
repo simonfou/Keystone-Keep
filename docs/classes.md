@@ -423,14 +423,18 @@ strike lands within 28 (the tool prints the share of MELEE damage that
 does).
 
 Eight seeds keep a gate cheap and its verdict fixed, but they sample
-little: over five disjoint windows of eight seeds, a family's
-`nearDeaths` moves by 4 to 17 points, and its `aliveMax` reads lower
-than over 40 seeds. A family within about 10 points of a limit can flip
-with a small content change; `tools/feel.lua` over 20 or 40 seeds shows
-how far it sits, and with `gate` in place of the seed count it plays the
-gate's own seeds, so its numbers are the test's. `lua-5.1 tools/feel.lua
-<class> <family> <level> 20 melee` prints that verdict for a family no
-option marks yet.
+little, and a family near a limit can flip with a small content change.
+`tools/feel.lua` with a seed count plays seeds i = 1 to that count
+(`Feel.seeds`), not the gate's: over 20 or 40 seeds it shows how far a
+family sits from its limits. With `gate` in place of the seed count it
+plays the gate's own seeds (`Feel.gateSeeds`; on the roster i = 1, 2,
+3, 4, 9, 17, 18 and 20), so its numbers are the test's. On the 25
+families the options mark, read on the class's own set, `gate` and 40
+seeds (which hold the gate's eight) give a family's share of ordinary
+deaths within 28 within 3.2 points of each other and its crowd share
+within 3.5, and the gate's seeds read a lower `aliveMax` for 22 of them
+and the same for 3. `lua-5.1 tools/feel.lua <class> <family> <level> 20
+melee` prints that verdict for a family no option marks yet.
 
 A gate plays the class's own set, unless `feelSets = { [family] = key }`
 names a test-local copy the class's test file adds to `Content.sets`,
@@ -498,7 +502,10 @@ the first boss of its last wave or of each of that wave's alternatives.
   prints each seed's ticks to kill and their median, and the ratio to a
   fixed reference: the median of the legacy test set's three families
   (1450 ticks; `tests/legacy.lua` holds the Shaman's kit, cards and tree
-  on the legacy roster, frozen).
+  on the legacy roster, frozen). The reference is read at the shared
+  rules' keystone step, 10% a level, and a class at its own set's: on
+  the roster's 8%, the boss of keystone 7 has about 0.90 of the health
+  and damage the same row has at 10% (1.08^6 over 1.10^6).
   A family more than 1.5 times away from it, either way, is flagged.
   The run's tower has 2,000,000 health so that it never falls, which
   alone would read a plate class's extra health as nothing. So the tool
@@ -543,8 +550,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   `Balance.bossAloneReport`, which a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
-  `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`; `gate`
-  as `seeds` plays the feel gates' own, `Feel.gateSeeds`) with
+  `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a
+  count n plays i = 1 to n, `Feel.seeds`; `gate` as `seeds` plays the
+  feel gates' own, `Feel.gateSeeds`) with
   `tools/balance.lua`'s default loadout and prints, per class, picker and
   level, what the runs feel like (`tests/feel.lua` measures it):
   - the tower side's damage (health its hits, damage over time and
@@ -677,6 +685,28 @@ The value picker reads no threat. At the gate's learning runs, tables
 learned per threat hold no card-by-threat difference the learner can tell
 from noise, so a threat-aware picker plays as the blind one; G2 stays the
 blind reading and G8 carries each threat's share of the wins.
+
+A class is **placed on the wide windows**:
+
+```text
+tools/gate.sh <class> <outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001
+```
+
+and read again on a second report window with the same tables,
+`report=161001` and `tables=<the first outdir>` beside the same
+options. The default windows give the quick verdicts (a change's first
+reading, the gate a class page quotes row by row), not the placement:
+over 240 seeds a win rate near 40% carries a standard error of about 3
+points (sqrt(0.4 x 0.6 / 240)), G8 gets about 60 runs a threat where it
+needs 200, so it prints "not read", and the two tables are learned on
+1920 runs each, half of the wide windows' 3840. On the nine roster
+classes, the default windows' G2 mean reads from 9.9 points under the
+wide reading to 0.4 over it, 3.6 points from it on average and under it
+for eight of the nine, while the two wide report windows read the nine
+means within 1.6 points of each other. A class page gives its placement
+in a paragraph headed **Placement.**: the wide reading's G2, G3 and G8
+rows, then the second window's mean and any of its readings that moves
+by more than 3 points or sits within 2 points of a bound.
 
 A class may state **gate rules**, the `gate` table of its test options
 (`Balance.gateRules` checks it, and a rule it refuses fails the class's

@@ -1292,9 +1292,9 @@ local tests = {
       "every enemy Doomed, " .. n0(doom.power / corr.power) .. " Corruption ticks at once",
       "Immolate: " .. p0(immolate.power) .. "% Fire",
       "at the farthest enemy that is not burning, else the nearest",
-      "| Affliction | 8.5% | 8.9% | " .. n0(feel[1].farDeaths) .. "% |",
-      "| Demonology | 11.7% | 13.5% | " .. n0(feel[2].farDeaths) .. "% |",
-      "| Destruction | 17.0% | 16.6% | " .. n0(feel[3].farDeaths) .. "% |",
+      "| Affliction | 8.7% | 8.3% | " .. n0(feel[1].farDeaths) .. "% |",
+      "| Demonology | 14.9% | 13.3% | " .. n0(feel[2].farDeaths) .. "% |",
+      "| Destruction | 17.0% | 15.8% | " .. n0(feel[3].farDeaths) .. "% |",
       "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
       "feel gate reads " .. n0(T.Feel.GATE_SEEDS) .. " seeds, " .. WORD[T.Feel.GATE_SEEDS / c.rules.threats] .. " of each run threat",
     }
@@ -1375,7 +1375,7 @@ local tests = {
     every("a rain every (%d+) s", s0(rain.life + rain.redrop), "the Rain's period")
     every("Corruption: (%d+)%% Shadow", p0(corr.power * corr.duration / corr.period), "Corruption's total")
     -- The gate's table: each count of 240 runs beside its share.
-    local gate = assert(page:match("Wins of 240: (.-) %- The class is placed"), "the gate's table")
+    local gate = assert(page:match("Wins of 240: (.-) %- Every row G1%-G7 passes on this gate"), "the gate's table")
     local counted = 0
     for wins, share in gate:gmatch("(%d+) %((%d+%.%d)%%%)") do
       counted = counted + 1

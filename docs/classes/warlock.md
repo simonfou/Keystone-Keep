@@ -208,34 +208,19 @@ numbers its balance rests on, and where the content departs from the
 
 ## Departures from the 1.x spells
 
-Measures in this section are on the kit as built, no tree nodes,
-keystone 1, each beside the same measure of one change to it: the value
-picker's wins on i = 20001-20120, the window the tower's health was
-tuned on, with the first table the balance gate learned on this content
-(a picker that opens Summon Imp in every run), then the same picker with
-Corruption and with Immolate forced as its starter. As built it wins
-34.2%, 33.3% with Corruption and 39.2% with Immolate, its losses ending
-on wave 17 at the median.
-
 - **Rain of Fire is a kit spell at the tower**, every family's ring
   clear, in the place of 1.x's channelled Rain on a clicked spot.
-  Without it (no Rain and no kit card 5740) the three read 0.0%, 0.0%
-  and 0.8%, the runs ending on waves 4 to 6 at the median.
 - **Corruption and Immolate seek the farthest enemy that lacks them**,
   so that they land on the approach and kill there, rather than on the
-  ring the Rain already clears. With the nearest enemy that lacks them
-  instead: 25.0%, 8.3% and 11.7%.
-- **A Wild Imp's Firebolt is 15% of the unit**, where the design's was
+  ring the Rain already clears.
+- **A Wild Imp's Firebolt is 15% of the unit**, where the design gives
   30%; an enemy under Demonic Brand still takes 60% more of the unit
-  from it. At 30%, on the balance gate's report window with the tables
-  it learned there, the value picker won 74% to 79% of the runs that
-  owned Hand of Gul'dan and 20% to 30% of the others: one card decided
-  the run. At 15% it wins 58% and 39%.
-- **Death Coil comes every 20 s**, where the design's was 15 s. The
+  from it. Balance numbers give the value the gate's tables read for
+  Hand of Gul'dan, which calls the imps.
+- **Death Coil comes every 20 s**, where the design gives 15 s. The
   tower heals all a coil deals, and the Casters threat casts the most
-  for it to stop: with the Firebolt at 15% and the coil at 15 s, no
-  tower health held both the Swarms threat over 25% and the Casters
-  threat under 60% (25.2% and 61.9% at 1440 health).
+  for it to stop: its G8 cell is the class's highest, near the ceiling
+  of 60% (Balance numbers).
 - **Pyroclasm needs no card**: the Rain of Fire it stuns with comes with
   the kit.
 
@@ -243,15 +228,19 @@ on wave 17 at the median.
 
 Every family is ranged (`feel` in the class's test options); on the
 roster's contact waves the Rain of Fire at the tower kills most bodies
-within 20. The feel gate reads 8 seeds, two of each run threat, and
-each family's far-death limit sits under its share there.
-`tools/feel.lua`, keystone 1, the family scripts:
+within 20. The feel gate reads 8 seeds, two of each run threat (the
+first seeds of i = 1, 2, ... that draw each threat, `Feel.gateSeeds`),
+and each family's far-death limit sits under its share there.
+`tools/feel.lua`, keystone 1, the family scripts: `tools/feel.lua
+warlock family1,family2,family3 1 gate` for the gate's 8 seeds, and
+`tools/feel.lua warlock` on 20 seeds (i = 1-20). A far death is an
+ordinary enemy's death beyond 28 of the tower:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
 | --- | --- | --- | --- | --- |
-| Affliction | 8.5% | 8.9% | 6% | mean 19.1, max 81 |
-| Demonology | 11.7% | 13.5% | 9% | mean 19.3, max 77 |
-| Destruction | 17.0% | 16.6% | 14% | mean 19.0, max 78 |
+| Affliction | 8.7% | 8.3% | 6% | mean 19.6, max 95 |
+| Demonology | 14.9% | 13.3% | 9% | mean 20.0, max 88 |
+| Destruction | 17.0% | 15.8% | 14% | mean 20.1, max 85 |
 
 The alive limit is the ranged role's 250 for each family.
 
@@ -262,66 +251,65 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 51001-51240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 52001-53920, the spread table from 1920 on
-i = 54001-55920. Wins of 240:
+`tools/gate.sh warlock <outdir>`) on its default windows: the rows read
+on i = 23001-23240 (the scripts on its first 120), the value picker's
+table learned from 1920 random runs on i = 21001-22920, the spread table
+from 1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 3 (1.2%) |
-| G2 value picker | value: table, spread table, mean | 79 (32.9%), 90 (37.5%), mean 35.2% |
-| G3 themes | value with Corruption, Summon Imp, Immolate forced | 73 (30.4%), 79 (32.9%), 80 (33.3%) |
-| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 10 |
-| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 1, 2, 0, 2, 6 |
-| G6 no prescribed build | the value picker's 232 wins pooled | 230 distinct card sets (99.1%), mean Jaccard 0.43, 99.6% with two cards or more of another family |
+| G1 careless | random | 7 (2.9%) |
+| G2 value picker | value: table, spread table, mean | 98 (40.8%), 89 (37.1%), mean 39.0% |
+| G3 themes | value with Corruption, Summon Imp, Immolate forced | 80 (33.3%), 67 (27.9%), 98 (40.8%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
+| G5 scripts and rules, of 120 | affliction, demonology, destruction, greedy, breadth | 0, 0, 1, 0, 4 |
+| G6 no prescribed build | the value picker's 245 wins pooled | 241 distinct card sets (98.4%), mean Jaccard 0.42, 100.0% with two cards or more of another family |
+| G7 forced starters | the G3 rows, each at most 50% | 33.3%, 27.9%, 40.8% |
 
-- The class is placed: the mean of the two tables is within 35-45%, no
-  starter forced reads over 50%, and the two tables lie 4.6 points
-  apart.
-- The same content on a second set of windows (rows on i = 41001-41240,
-  tables from i = 42001-43920 and 44001-45920): random 10 (4.2%); the
-  value picker 97 (40.4%) and 102 (42.5%), mean 41.5%; the openers 81
-  (33.8%), 97 (40.4%) and 89 (37.1%). Every row passes there too. Over
-  the four tables the value picker wins 368 of 960 (38.3%), random 13
-  of 480 (2.7%).
-- Hand of Gul'dan is the strongest card. Both tables value it at about
-  3.2 waves, the next card at about 1.2. On the rows' window the value
-  picker drafts it in 33% to 35% of its runs and wins 66% to 67% of
-  those; without it the first table wins 14.8% and the spread table
-  23.0%. The 3 wins of random hold it.
-- The value picker opens Summon Imp in every run. Cards in at least 80%
-  of its wins under every starter: Demonologist, Curse of the Elements,
-  Summon Felhunter and Summon Succubus.
+- Every row G1-G7 passes on this gate, and the two tables lie 3.8
+  points apart. G8 prints "not read" there: no threat has 200 of the
+  240 runs.
+- The value picker opens Immolate in every run. Its wave picks match
+  the starter family's script in 26.1% of the drafts (random: 33.9%),
+  and fall 24.6% in the starter's family, 58.5% in another family,
+  13.8% on neutral cards and 3.0% on kit Rank cards; the random
+  picker's 38.4%, 42.0%, 14.7% and 5.0%.
+- Cards in at least 80% of the wins under every forced starter: Summon
+  Felhunter.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 84.8%, 59.6%, 41.9%; random 87.3%, 74.6%, 67.1%; the value picker
-  88.2%, 82.8%, 79.3%.
+  Skip 88.0%, 65.9%, 49.0%; random 89.8%, 79.2%, 73.3%; the value picker
+  90.8%, 84.5%, 81.7%. The random picker's losses end on wave 15 at the
+  median, the value picker's on wave 18.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
 
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)):
+`tools/gate.sh warlock <outdir> report=101001 n=1920 learn=103001
+runs=3840 spread=107001`. The value picker wins 824 and 781 of 1920
+(42.9% and 40.7%), mean 41.8%; forced, Corruption 34.1%, Summon Imp
+33.7% and Immolate 42.9%; the G8 value cells (both tables) read Swarms
+32.6%, Casters 55.9%, Zombies 34.7% and Brutes 44.4%. Every row G1-G8
+passes there. The second report window (`report=161001`, the same
+tables) reads a mean of 43.3%, 1.7 points under the band's top of 45%,
+and the Casters cell at 59.9%, 4.0 points over the first window and 0.1
+under the ceiling of 60%; every row G1-G8 passes there too.
+
+Hand of Gul'dan on the wide windows: the gate's two tables (its
+outdir's `tables/` files) value it at 1.35 and 1.19 waves, second to
+Siphon Life's 1.51 and 1.59.
+
 ### The recipe
 
-The lever is the tower's health; Armor stays at cloth's 20. On
-i = 41001-41240, each with the tables its own gate learns on
-i = 42001-43920 and 44001-45920: 1300 health reads as above; 1450 reads
-random 7.1%, the value picker 50.8% and 49.2%, and two openers over
-50%.
-
-Hand of Gul'dan's lever is its Wild Imps' life. With imps that stay
-12 s, the same windows read random 9.2%, and the value picker wins 93.5%
-to 95.4% of the runs that draft Hand and 14.4% to 18.0% of the others:
-one rare card decides the run. At 6 s they read random 4.2%, and 71.0%
-to 76.2% against 21.2% to 24.5%.
+The lever is the tower's health; Armor stays at cloth's 20. Hand of
+Gul'dan's lever is its Wild Imps: each lives 6 s, and its Firebolt deals
+15% of the unit (Departures from the 1.x spells).
 
 ### Runs
 
-- Always Skip, i = 1-100: no wins, the median end on wave 10 (64 runs on
-  10, 36 on 11). Its first three seeds end on 10, 10 and 10.
-- Random, i = 1-60: no wins, under the suite's limit of 9.
-- The interrupt on the family scripts, i = 1-20: Death Coil stops 14% to
-  15% of the casts started on the approach and 15% to 20% of those
-  started in contact; on the Demonology script the Felhunter adds 2% of
-  the approach casts and 3% of the contact casts.
+- Always Skip, i = 1-100: no wins, the median end on wave 11 (92 runs on
+  11, 8 on 10). Its first three seeds end on 11, 11 and 11.
+- Random, i = 1-60: 1 win, under the suite's limit of 9.
 
 ## Implementation defaults
 

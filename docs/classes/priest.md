@@ -38,8 +38,7 @@ and where the content departs from the 1.x spells.
 - **Silence**, the interrupt: every 400 ticks, the casting enemy within 60
   whose cast ends first loses its cast and cannot cast for 100 ticks. It
   deals no damage. The bolts and heals the roster starts on its way in
-  (from 50 and 58 out) are in reach; a summoner casts where it stands
-  (shares under Balance numbers).
+  (from 50 and 58 out) are in reach; a summoner casts where it stands.
 - **Void Tendrils**, the placeable, opened by the root node 16: a ward of
   37.5% of the tower's health (371) with the tower's Armor, dropped within 90 for 300 ticks,
   every 1200. Every 10 ticks it roots (40 ticks) and taunts (20) the
@@ -116,11 +115,6 @@ per rank.
   without the burn. Its burn puts the pain mark on.
 - **Searing Light**: each burn tick has 10% per pick to cast a free Holy
   Nova, at most one per tick.
-- **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
-  health within 60, every 600 ticks. Holy Words: each Smite takes 40 ticks
-  off its cooldown, each Holy Nova 20. A Holy spell that belongs to no
-  family: a racial, offered at the same weight whichever family the run
-  owns.
 - **Confounding Flash**: every 400 ticks, the 8 nearest enemies within 30
   that a stun would take on (bosses aside) are stunned for 60 ticks and
   take 25% more Holy damage for 120. Nothing in it scales with rank, so it
@@ -173,6 +167,15 @@ per rank.
   ticks, every 900; **Psychic Scream** (node 14), up to 5 enemies within 20
   are stunned for 80 ticks, every 600.
 
+### No family
+
+- **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
+  health within 60, every 600 ticks. Holy Words: each Smite takes 40 ticks
+  off its cooldown, each Holy Nova 20. A Holy spell that belongs to no
+  family: a racial, offered at the same weight whichever family the run
+  owns. The gate counts it among the neutral cards, and no family's
+  boss-alone build holds it.
+
 ### What answers what
 
 | Threat | Answers |
@@ -222,42 +225,54 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 41001-41240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 42001-43920, the spread table from 1920 on
-i = 44001-45920. Wins of 240:
+`tools/gate.sh priest <outdir>`) on its default windows: the rows read on
+i = 23001-23240 (the scripts on its first 120), the value picker's table
+learned from 1920 random runs on i = 21001-22920, the spread table from
+1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 9 (3.8%) |
-| G2 value picker | value: table, spread table, mean | 99 (41.2%), 94 (39.2%), mean 40.2% |
-| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 48 (20.0%), 99 (41.2%), 58 (24.2%) |
+| G1 careless | random | 4 (1.7%) |
+| G2 value picker | value: table, spread table, mean | 97 (40.4%), 84 (35.0%), mean 37.7% |
+| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 56 (23.3%), 97 (40.4%), 79 (32.9%) |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
-| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 0, 0, 2 |
-| G6 no prescribed build | the value picker's 205 wins pooled | 204 distinct card sets (99.5%), mean Jaccard 0.45, 99.5% with two cards or more of another family |
+| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 2, 3, 4 |
+| G6 no prescribed build | the value picker's 232 wins pooled | 232 distinct card sets (100.0%), mean Jaccard 0.39, 94.8% with two cards or more of another family |
+| G7 forced starters | the G3 rows, each at most 50% | 23.3%, 40.4%, 32.9% |
 
-- The class is placed: the mean of the two tables is within 35-45%, no
-  starter forced reads over 50%, and the two tables lie 2.1 points
-  apart.
-- The Penance and Mind Flay openers sit at their floor of 20%. With the
-  gates on i = 36001-36240 (tables from i = 37001-38920 and 39001-40920)
-  and on i = 46001-46240 (tables from i = 47001-48920 and 49001-50920),
-  Penance forced reads 18.3% to 24.2% from one gate to the next (20.8%
-  over the three) and Mind Flay forced 17.1% to 28.8% (23.3%), against
-  Holy Fire's 39.2% to 41.2%.
-- The value picker opens Holy Fire in every run. Chastise and Holy Fire
-  are in at least 80% of the wins under every starter. Its wave picks
-  match the starter family's script in 33.0% of the drafts (random:
-  34.6%), and fall 21.2% in the starter's family, 36.8% in another
-  family, 21.4% on neutral cards and 20.6% on kit Rank cards; the random
-  picker's 35.9%, 38.8%, 15.0% and 10.4%.
+- Every row G1-G7 passes on this gate, and the two tables lie 5.4
+  points apart. G8 prints "not read" there: no threat has 200 of the
+  240 runs.
+- The value picker opens Holy Fire in every run. Its wave picks match
+  the starter family's script in 35.2% of the drafts (random: 32.4%),
+  and fall 7.5% in the starter's family, 40.1% in another family, 27.1%
+  on neutral cards (Chastise among them) and 25.3% on kit Rank cards;
+  the random picker's 34.5%, 39.3%, 15.5% and 10.6%.
+- Cards in at least 80% of the wins under every forced starter: Twin
+  Disciplines and Soul Warding. The Penance opener's wins add Chastise,
+  Penance and Divine Aegis; Holy Fire's, Holy Fire; Mind Flay's, Mind
+  Flay, Shadow Reach and Mind Blast.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 100.0%, 83.8%, 86.6%; random 100.0%, 95.5%, 98.6%; the value
-  picker 100.0%, 98.4%, 99.7%. Power Word: Shield and Holy Nova's heal
+  Skip 99.9%, 82.6%, 84.6%; random 100.0%, 94.5%, 97.0%; the value
+  picker 100.0%, 97.3%, 98.8%. Power Word: Shield and Holy Nova's heal
   keep the tower near full until Ras Frostwhisper; the random picker's
   losses end on wave 11 at the median, the value picker's on wave 12.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
+
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)):
+`tools/gate.sh priest <outdir> report=101001 n=1920 learn=103001
+runs=3840 spread=107001`. The value picker wins 765 and 668 of 1920
+(39.8% and 34.8%), mean 37.3%; forced, Penance 28.9%, Holy Fire 39.8%
+and Mind Flay 32.8%; the G8 value cells (both tables) read Swarms
+45.6%, Casters 39.6%, Zombies 32.2% and Brutes 31.8%. Every row G1-G8
+passes there. The second report window (`report=161001`, the same
+tables) reads a mean of 37.2%, every row G1-G8 passing.
+
+Chastise decides runs. That gate's two tables (its outdir's `tables/`
+files) value it at 2.02 and 2.46 waves, the highest of the class's
+cards; the next spell card, Divine Aegis, reads 0.55 and 0.58.
 
 ### Runs
 
@@ -266,63 +281,58 @@ tune:
 
 | Picker | Wins | Losses by wave |
 | --- | --- | --- |
-| greedy | 0% | 11 (57), 12 (3) |
-| random | 0% | 11 (49), 12 (9), 15 (2) |
-| discipline | 0% | 11 (57), 12 (3) |
-| holy | 12% | 11 (41), 12 (8), 14 (1), 15 (3) |
-| shadow | 0% | 11 (56), 12 (4) |
-| always Skip | 0% | 11 (60) |
+| greedy | 2% | 11 (45), 12 (14) |
+| random | 0% | 11 (41), 12 (18), 16 (1) |
+| discipline | 2% | 11 (46), 12 (13) |
+| holy | 7% | 11 (51), 12 (4), 15 (1) |
+| shadow | 0% | 11 (51), 12 (8), 15 (1) |
+| always Skip | 0% | 10 (1), 11 (59) |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Penance. A family script takes its family's cards in card
   order, whatever they are worth.
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Smite, Penance and Holy Nova. They hold the swarm, but its Skips heal
-  nothing and Ras Frostwhisper leads wave 10 with 2750 health: the
-  tower's health runs out on wave 11, on every one of i = 1-100.
+  nothing and Ras Frostwhisper leads wave 10 with 4400 health: the
+  tower's health runs out on wave 11 in 98 of i = 1-100, on wave 10 in
+  the other 2.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on wave 11, and the random picker wins 1 of the first 60, at most 9
+  on wave 11, and the random picker wins 2 of the first 60, at most 9
   (`randomGate`).
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Discipline 2364 and 2041, Holy 2864 and
-  2523, Shadow 2399 and 2161 (1.63 to 1.98 times the reference for
-  Ramstein, 1.41 to 1.74 for Aku'mai: outside its 1.5 spread for every
-  family on Ramstein and for Holy on Aku'mai). The margins against the
-  boss's health: Discipline 1.07 and 1.40, Holy 1.17 and 1.46, Shadow
-  1.04 and 1.39. The boss-alone run is
+  to kill Ramstein and Aku'mai: Discipline 2168 and 1841, Holy 3146 and
+  2785, Shadow 2164 and 1961 (1.49 to 2.17 times the reference for
+  Ramstein, 1.27 to 1.92 for Aku'mai: outside its 1.5 spread for Holy on
+  both). The margins against the boss's health: Discipline 2.03 and
+  2.72, Holy 1.60 and 1.78, Shadow 1.80 and 2.28. The boss-alone run is
   not tuned: it reads the tower's 990 health against the end boss's
   damage, and it drops the tree, so Ultimate Penitence's volleys,
-  Halo's burn and Mind Sear's pulses are not in those figures.
+  Halo's burn and Mind Sear's pulses are not in those figures. Holy's
+  build holds no Chastise, which belongs to no family.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
-  family pickers' runs end on wave 11:
+  family pickers' runs end on waves 11 and 12, but for one Discipline
+  win:
 
 | | Discipline | Holy | Shadow |
 | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 89.2% | 88.9% | 86.9% |
-| Ordinary deaths within 28 | 90.4% | 90.2% | 88.6% |
-| Ticks with 3+ within 28 | 57.9% | 56.2% | 54.6% |
-| Alive per tick: mean, max | 19.5, 69 | 19.8, 73 | 19.1, 69 |
-| Damage taken a run | 2856 | 2716 | 2643 |
-| Top sources | Holy Nova 57%, Smite 28%, Penance 9%, Divine Aegis 2%, Shadowguard 1% | Holy Nova 59%, Smite 30%, Holy Fire 7%, Chastise 3% | Holy Nova 49%, Smite 27%, Mind Flay 21%, Mind Blast 3% |
+| Damage on ordinary enemies within 28 | 88.6% | 88.7% | 87.0% |
+| Ordinary deaths within 28 | 89.9% | 89.7% | 88.3% |
+| Ticks with 3+ within 28 | 55.0% | 52.5% | 52.6% |
+| Alive per tick: mean, max | 18.9, 91 | 18.4, 73 | 18.4, 88 |
+| Damage taken a run | 3139 | 2720 | 2787 |
+| Top sources | Holy Nova 54%, Smite 29%, Penance 9%, Divine Aegis 4%, Chastise 1% | Holy Nova 58%, Smite 33%, Holy Fire 6% and its burn 2%, Divine Aegis 0.2% | Holy Nova 48%, Smite 27%, Mind Flay 21%, Mind Blast 3%, Devouring Plague 1% |
 
-- The kit (Smite and Holy Nova) deals 75% to 89% of each family's
+- The kit (Smite and Holy Nova) deals 75% to 92% of each family's
   damage at keystone 1: the families add their spells on top of it.
-  About 87% of the damage taken is melee and 13% bolts, 60-64% of it
+  About 86% of the damage taken is melee and 14% bolts, 59% to 64% of it
   absorbed by the shield.
 - Every family holds the ranged limits with a far-death limit of 3%:
-  Holy Nova kills most bodies at the ring, so about 10% of the deaths
+  Holy Nova kills most bodies at the ring, so 10% to 12% of the deaths
   fall beyond 28, and on a roster that ends in contact the default 60%
-  is out of reach. Alive per tick stays far under the role's limit of
-  250.
-- What Silence stops, in share of the casts started (i = 4001-4040, 40
-  runs a family): on the approach, an enemy still walking to its stop;
-  in contact, one at its stop. The 20 s cooldown is the limit.
-
-| Casts started | Discipline | Holy | Shadow |
-| --- | --- | --- | --- |
-| Bolts, approach / contact | 14.4% / 6.5% | 14.0% / 6.4% | 13.8% / 7.5% |
-| Heals, approach / contact | 4.8% / 16.7% | 4.1% / 19.4% | 8.0% / 19.2% |
-| Summons, approach / contact | 0.0% / 53.8% | 0.0% / 51.9% | 4.3% / 50.0% |
+  is out of reach. The feel gate reads 8 seeds, two of each run threat
+  (`tools/feel.lua priest family1,family2,family3 1 gate`): 9.9%, 10.6%
+  and 11.6% of the ordinary deaths beyond 28. Alive per tick stays far
+  under the role's limit of 250.
 
 ## Departures from the 1.x spells
 
@@ -331,18 +341,12 @@ tune:
   enemy, which stands for "recast at once". Mind Flay's ticks land at 0,
   20 and 40 of each cycle rather than at 20, 40 and 60: the same cadence.
 - **Holy Nova** is a kit spell, every family's ring clear, where 1.x
-  makes it a Holy talent: without it, Discipline and Shadow lose on wave
-  5 of the roster.
-- **Penance**'s bolts deal 75%: at 65%, the Penance opener's gate row
-  reads 19.2%, under its floor of 20%.
+  makes it a Holy talent.
+- **Penance**'s bolts deal 75%.
 - **Shadow Word: Pain** has a cooldown, a third of its duration, which
-  would keep three live at once. On the roster its target dies first: on
-  i = 1-40 (the Discipline script and the random picker) a cast lands
-  1.1 of its 6 ticks and 0.73 Pains live at once. The enemy in reach
-  that lived longest would have taken 2.0 to 2.2 ticks a cast, so no
-  choice of target lands most of them; the healthiest, which the cast
-  takes, lands three times the nearest's 0.3 to 0.4. Devouring Plague,
-  on the same choice, lands 1.2 to 2.2 of its 8.
+  would keep three live at once. The cast takes the healthiest enemy in
+  reach that lacks it, the body likeliest to outlive a tick; Devouring
+  Plague takes the same choice.
 - **Inner Focus**: the three sure crits go to the arming cast's two later
   bolts and the next cast's first: three sure crits for every three
   casts.
@@ -378,9 +382,11 @@ tune:
   (30).
 - Chastise, Confounding Flash, Starshards, Shadowguard and Feedback come
   from racial spells in the game. Every Priest drafts them; each card's
-  note line names the race. Chastise alone belongs to no family: as a
-  Holy card, a run that opened Holy Fire was offered it three times as
-  often, and the card decides most runs (it kills the wave-10 elite).
+  note line names the race. Chastise alone belongs to no family: the
+  draft weighs a card three times as much for a run that owns a card of
+  its family, a Holy Fire run from its first draft for a Holy card, and
+  Chastise decides runs (under Balance numbers), so every Priest is
+  offered it alike.
 - **Ultimate Penitence**, **Halo**, **Void Tendrils** and **Crystalline
   Reflection** have no 1.x counterpart and come from later expansions.
 

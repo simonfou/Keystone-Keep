@@ -98,7 +98,7 @@ content departs from the 1.x spells or simplifies them.
   and the random picker, each owning +30% range and radius from the
   start, and holds every strike on an enemy beyond 28 to a caster
   mid-cast, an elite or a boss, Kick's aside (it stops the cast before
-  it strikes): 2.1% to 2.8% of the attacks land beyond 28 there, nine
+  it strikes): 2.4% to 3.1% of the attacks land beyond 28 there, nine
   in ten of them Kicks.
 
 ## Families
@@ -226,37 +226,54 @@ Keystone 1, no tree nodes, nothing bought.
 ### Balance numbers
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+`tools/gate.sh rogue <outdir>`) on its default windows: the rows read on
+i = 23001-23240 (the scripts on its first 120), the value picker's table
+learned from 1920 random runs on i = 21001-22920, the spread table from
+1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 4 (1.7%) |
-| G2 value picker | value: table, spread table, mean | 102 (42.5%), 100 (41.7%), mean 42.1% |
-| G3 themes | value with Deadly Poison, Blade Flurry, Ambush forced | 102 (42.5%), 92 (38.3%), 88 (36.7%) |
-| G4 floor | always Skip | 0: wave 11 in 239 runs, 12 in 1 |
-| G5 scripts and rules, of 120 | assassination, combat, subtlety, greedy, breadth | 2, 0, 2, 0, 0 |
-| G6 no prescribed build | the value picker's 282 wins pooled | 281 distinct card sets, mean Jaccard 0.36, 100% with two cards or more of another family |
+| G1 careless | random | 3 (1.2%) |
+| G2 value picker | value: table, spread table, mean | 85 (35.4%), 74 (30.8%), mean 33.1% |
+| G3 themes | value with Deadly Poison, Blade Flurry, Ambush forced | 85 (35.4%), 86 (35.8%), 76 (31.7%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
+| G5 scripts and rules, of 120 | assassination, combat, subtlety, greedy, breadth | 2, 1, 2, 0, 0 |
+| G6 no prescribed build | the 247 wins of the value picker and the forced starters | 246 distinct card sets (99.6%), mean Jaccard 0.37, 100% with two cards or more of another family |
+| G7 forced starters | each at most 50% | 35.4%, 35.8%, 31.7% |
 
-- Every row passes, and the class is placed: the mean of the two tables
-  is within 35-45%, no starter forced reads over 50%, and the two tables
-  lie 0.8 points apart.
-- The value picker opens Deadly Poison in every run. Its wave picks fall
-  30% in the starter's family, 47% in another family, 15% on neutral
-  cards and 8% on Rank cards; the random picker's 38%, 49%, 11% and 3%.
+- Every row passes on this window, but the mean of the two tables,
+  33.1%, is under the placed band of 35-45%; the two tables lie 4.6
+  points apart. G8 prints "not read": 53 to 66 runs a threat. The class
+  is placed on the wide windows (below).
+- The value picker opens Deadly Poison in every run, so its G2 row and
+  the forced Deadly Poison row are the same runs. Its wave picks fall
+  30.9% in the starter's family, 47.1% in another family, 14.6% on
+  neutral cards and 7.4% on kit Rank cards; the random picker's 37.4%,
+  48.8%, 10.7% and 3.1%.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 87.9%, 70.4%, 49.9%; random 88.8%, 73.6%, 58.7%; the value picker
-  89.3%, 78.1%, 68.4%. The draft starts to tell by wave 6, and by wave
-  9 a run drafted by card value holds 18.5 points more health than no
-  draft, a random draft 8.8. The random
+  Skip 88.0%, 69.4%, 49.8%; random 88.7%, 72.7%, 57.9%; the value picker
+  89.2%, 77.0%, 67.1%. The draft starts to tell by wave 6, and by wave
+  9 a run drafted by card value holds 17.3 points more health than no
+  draft, a random draft 8.1. The random
   picker's losses end on wave 14 at the median, the value picker's on
   18.
 - Cards in at least 80% of the value picker's wins under every starter:
   Deadly Poison and Instant Poison, the two poison slots.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
+
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)): `tools/gate.sh rogue
+<outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001`
+reads the value picker at 681 and 735 wins of 1920 for its two tables
+(35.5% and 38.3%, mean 36.9%), the forced starters at 35.5% (Deadly
+Poison), 30.2% (Blade Flurry) and 32.7% (Ambush), and G8's cells
+(value, both tables) at 31.4% on Swarms, 42.9% on Casters, 34.4% on
+Zombies and 38.9% on Brutes. Every row passes there. The same command
+with `report=161001` reads a mean of 35.4%, 0.4 points over the band's
+floor, and Zombies 30.5%; every row passes there too. On both windows
+G8's line on the starters reads each one the best, or within 5 points
+of the best, on some threat, with none the best on every threat.
 
 ### Runs
 
@@ -265,10 +282,10 @@ seeds):
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 13.5 | 20.8 / 66 | 2456 |
-| assassination | 0% | 13.9 | 20.9 / 68 | 2468 |
-| combat | 0% | 14.5 | 22.0 / 98 | 2505 |
-| subtlety | 0% | 14.6 | 21.6 / 87 | 2481 |
+| greedy | 0% | 13.7 | 20.1 / 88 | 2456 |
+| assassination | 0% | 14.0 | 20.4 / 83 | 2481 |
+| combat | 0% | 14.3 | 21.2 / 89 | 2493 |
+| subtlety | 0% | 14.2 | 20.8 / 86 | 2481 |
 
 - The greedy picker takes the first starter in card order, Deadly
   Poison, then the highest-scored card of any family: its runs mix the
@@ -277,47 +294,49 @@ seeds):
 - A family script loses nearly every run: it takes its family's cards in
   card order, whatever they are worth.
 - Always-Skip holds the ring on Fan of Knives at rank I, but its Skips
-  heal nothing and Ras Frostwhisper leads wave 10 with 2750 health and
-  blows of 48: its tower's health runs out on wave 11 (100 of 100 runs,
-  i = 1-100), where 84 of the random picker's 100 runs reach wave 12 or
-  later.
+  heal nothing and Ras Frostwhisper leads wave 10 with 4400 health and
+  blows of 76: its tower's health runs out on wave 11 (100 of 100 runs,
+  i = 1-100, `tools/balance.lua skip,random 1 100 ROGUE`), where 80 of
+  the random picker's 100 runs reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 11, and the random picker wins none of the first 60, at
   most 9 (`randomGate`).
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1):
-  Assassination puts 99.7% of its damage on ordinary enemies within 28
-  (Fan of Knives 49.5%, Sinister Strike 15.6%, Deadly Poison 12.5%,
-  Eviscerate 10.5%, Envenom 4.3%); Combat 98.8% (Fan of Knives 52.3%,
-  Sinister Strike 25.2%, Eviscerate 15.4%, Between the Eyes 4.6%);
-  Subtlety 99.6% (Fan of Knives 45.5%, Shuriken Toss 17.6%, Eviscerate
-  15.1%, Sinister Strike 14.1%). Every MELEE hit lands within 28.
+  Assassination puts 99.6% of its damage on ordinary enemies within 28
+  (Fan of Knives 47.8%, Sinister Strike 15.4%, Deadly Poison 13.1%,
+  Eviscerate 11.5%, Envenom 4.8%); Combat 98.9% (Fan of Knives 50.6%,
+  Sinister Strike 25.0%, Eviscerate 17.1%, Between the Eyes 4.7%);
+  Subtlety 99.3% (Fan of Knives 44.3%, Eviscerate 16.8%, Shuriken Toss
+  16.0%, Sinister Strike 14.4%). Every MELEE hit lands within 28.
 - Feel, the same seeds: deaths within 28 are 100.0% (Assassination),
   99.7% (Combat), 99.9% (Subtlety), and ticks with three enemies or more
-  within 28 57.5%, 56.7%, 56.1%. The feel gates hold every family to
+  within 28 55.6%, 54.9%, 54.4%. The feel gates hold every family to
   the melee role, with an alive mean limit of 18, not 25: Fan of Knives
-  clears the ring every 2 s, so the board holds 21 to 22 enemies on
+  clears the ring every 2 s, so the board holds 20 to 21 enemies on
   average. The ticks with three or more within 28 keep the role's limit
-  of 40%, and the crowd shares clear it by 16.1 points or more; the alive
-  means clear 18 by 2.9 to 4.0, a count of enemies rather than a share
-  (on 40 seeds 21.3, 21.8, 21.5: by 3.3 to 3.8). They sit that close
+  of 40%, and the crowd shares clear it by 14.4 points or more; the alive
+  means clear 18 by 2.4 to 3.2, a count of enemies rather than a share
+  (on 40 seeds 21.2, 21.7, 21.3: by 3.2 to 3.7). They sit that close
   because the runs end soonest: a family script's run ends on wave 14
   on average, and the waves that hold the most enemies come late. A
-  tower of 2600 health reads 21.4, 22.4 and 22.1 on the same 20 seeds.
+  tower of 2600 health reads 20.8, 21.8 and 21.4 on the same 20 seeds.
 - At rank 1 Fan of Knives deals 18, 14 through a skeleton's Armor 25:
   two casts kill a wave-1 forager (32 health), three a skeleton (38).
   Shuriken Toss deals 60 (48) and kills either in one hit. Sinister
   Strike's 40 kills a forager in one hit, a skeleton in two (32 through
   its Armor).
-- Beyond 28 (two whole runs a picker, i = 201-202, with +30% range and
-  radius from the start): 2.1% to 2.8% of the tower's attacks, every one
-  at a caster mid-cast, an elite or a boss, or Kick at a cast.
-- Boss alone, against the real tower: margins 3.00 to 6.00 (boss kind
-  65: Assassination 6.00, Combat 3.00, Subtlety 3.67; kind 66: 5.59,
-  4.38, 3.48), against the reference's 1.59: a tower sized for the
-  swarm. Assassination kills the boss alone in 951 and 887 ticks, x0.66
-  and x0.61 the 1450-tick reference, faster than its x1.5 spread allows;
-  Combat and Subtlety take x0.88 to x0.97. The boss-alone build leaves
-  out Riposte (retaliation) and Deflection (defence).
+- Beyond 28 (the class test's two whole runs a picker, i = 201-202,
+  with +30% range and radius from the start; `KK_CLASS=ROGUE
+  tools/test.sh` prints them): 2.4% to 3.1% of the tower's attacks,
+  every one at a caster mid-cast, an elite or a boss, or Kick at a cast.
+- Boss alone, against the real tower (`tools/bossalone.lua rogue`,
+  keystone 7): margins 4.24 to 7.41 (Ramstein: Assassination 7.41,
+  Combat 4.32, Subtlety 4.63; Aku'mai: 6.68, 5.46, 4.24), against the
+  reference's 1.59: a tower sized for the swarm. Assassination kills the
+  boss alone in 894 and 855 ticks, x0.62 and x0.59 the 1450-tick
+  reference, faster than its x1.5 spread allows; Combat and Subtlety
+  take x0.81 to x0.82. The boss-alone build leaves out Riposte
+  (retaliation) and Deflection (defence).
 - The kit's Fan of Knives fires 9 to 10 times in wave 1 of a run whose
   only pick is the starter (the class test prints it).
 
@@ -325,23 +344,26 @@ seeds):
 
 Measures in this section are on the kit as built, no tree nodes,
 keystone 1, each beside the same measure of one change to it: the value
-picker's wins on i = 20001-20120, the window the tower's health was
-tuned on, with the table the balance gate learned on this content (a
-picker that opens Deadly Poison in every run); the mean wave the
-Assassination / Combat / Subtlety / greedy pickers reach on i = 1-100,
-scripts that lose nearly every run; and always-Skip's mean ending wave
-on i = 1-100. As built the value picker wins 47.5%, the scripts reach
-waves 14.5 / 14.8 / 13.8 / 14.1, and always-Skip ends at wave 11.0.
+picker's wins on i = 20001-20120 with the balance gate's value table
+(`tools/gate.lua play rogue value 20001 120 <outdir> table=<the default
+gate's ROGUE-T1920-21001.txt>`, read with `tools/gate.lua summary`; a
+picker that opens Deadly Poison in every run); the mean
+wave the Assassination / Combat / Subtlety / greedy pickers reach on
+i = 1-100 (`tools/balance.lua`), scripts that lose nearly every run;
+and always-Skip's mean ending wave on i = 1-100. As built the value
+picker wins 44.2%, the scripts reach waves 14.5 / 14.6 / 13.7 / 14.1,
+and always-Skip ends at wave 11.0.
 
 - **Fan of Knives is in the kit**, for every family: a 1.x rogue has no
   area attack, but a melee tower whose enemies all walk into it needs
   one, and Deadly Poison and Ambush, two of the three starters, are
   slot cards, which add no ability beside their ward. It is a light,
-  fast clear: 45% every 2 s, more often than a ring clear's 3 to 9 s.
-  The same damage every 3 s (67.5%) wins 37.5% with the value picker,
-  the scripts reach waves 14.8 / 15.3 / 14.6 / 14.3 and always-Skip
-  ends at wave 11.1: the value picker's Deadly Poison runs, whose
-  poisons ride on the clear's hits, lose a fifth of their wins.
+  fast clear: 45% every 2 s, more often than the Warrior's ring clears
+  (every 3 to 10 s). The same damage every 3 s (67.5%) wins 39.2% with
+  the value picker, the scripts reach waves 14.9 / 15.3 / 14.5 / 14.4
+  and always-Skip ends at wave 11.1: the value picker's Deadly Poison
+  runs, whose poisons ride on the clear's hits, win 47 of the 120
+  where they win 53.
 - **No Throw.** Sinister Strike has no fallback: with no enemy in reach
   the tower waits. The roster walks every enemy into contact, so the
   strike finds one within a few seconds of each spawn.
@@ -360,17 +382,12 @@ waves 14.5 / 14.8 / 13.8 / 14.1, and always-Skip ends at wave 11.0.
   drafts no Rank card, still ends at wave 11.0.
 - **Poisons are stronger** than their 1.x ranks: Instant Poison procs on
   50% of hits for 150%, Vile Poisons gives 40% and Improved Poisons 20%.
-  At 30% for 100%, 20% and 10%, the value picker wins 20.0%, and the
-  Assassination and greedy pickers reach waves 13.9 and 13.2.
+  At 30% for 100%, 20% and 10%, the value picker wins 20.8%, and the
+  Assassination and greedy pickers reach waves 13.8 and 13.3.
 - **Kick** reaches 60, not melee range: most roster casts start on the
-  approach, at 50 to 58. A family script's run sees 63 to 72 casts
-  started on the approach and 12 to 14 started at contact, 14 to 17 of
-  all of them within 28. Against Kick at 20 (Assassination / Combat /
-  Subtlety): approach casts kicked 18 to 20% against 1.4 to 1.5%,
-  contact casts kicked 27 / 25 / 28% against 44 / 40 / 37%, all casts
-  stopped 20 / 21 / 21% against 8 / 9 / 9%; the value picker wins 47.5%
-  against 39.2%. Kick
-  comes back every 10 s with a 5 s lockout, as in 1.x. Improved Kick
+  approach, at 50 to 58. With Kick and Improved Kick's lockout at 20,
+  the value picker wins 36.7%, against 44.2% at 60. Kick comes back
+  every 10 s with a 5 s lockout, as in 1.x. Improved Kick
   takes 2 s off it and adds a 7 s lockout from a second row that fires
   with Kick, rather than a 2 s silence.
 - **Between the Eyes and Sap** reach 60, at a caster mid-cast or an
@@ -383,9 +400,8 @@ waves 14.5 / 14.8 / 13.8 / 14.1, and always-Skip ends at wave 11.0.
 - **Shuriken Toss** is Subtlety's second ring clear: 150% to the 5
   nearest within 21 every 1.5 s, a point per enemy hit. The class design
   throws it at 5 enemies within 60; here it stays inside the ring
-  (21 x 1.3 = 27.3 at the most radius). Its points often overflow the
-  cap of 5: over 20 Subtlety runs (i = 1-20), 43% of the points it gives
-  and 25% of all the combo points land on a full cap.
+  (21 x 1.3 = 27.3 at the most radius). A toss that hits several
+  enemies can give more points than the cap of 5 holds.
 - **Blade Flurry** carries each melee strike to one more enemy within 3
   of its target. Fan of Knives, an area already, keeps its 16 targets.
 - **Riposte** gives 5% dodge, Deflection 5%: a Combat build dodges 15%.

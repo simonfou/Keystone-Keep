@@ -40,11 +40,13 @@ rules heal 3%) and that a keystone level adds 8% enemy health, damage
 and cast power (`keystoneBp = 800`; the shared rules keep the default
 10%). Every body that reaches the tower costs health whatever
 the build, so a free heal on each Skip would carry a tower that never
-drafts further: with the shared rules' 3%, the runs that skip every
-draft end at the median over seeds i = 1-100 on wave 13 (Warrior), 12
-(Paladin), 14 (Rogue, 13 of its 100 runs reaching wave 15), 11
-(Shaman), 12 (Druid), 12 (Hunter), 11 (Priest), 10 (Mage) and 11
-(Warlock), against 12, 11, 11, 11, 11, 11, 11, 10 and 10 with no heal.
+drafts further: with the shared rules' 3% (`skipHealBp = 300` in the
+roster's rules), the runs that skip every draft (`tools/balance.lua
+skip 1 100 <class>`) end at the median over seeds i = 1-100 on wave 13
+(Warrior), 12 (Paladin), 14 (Rogue, 25 of its 100 runs reaching wave
+15), 11 (Shaman), 13 (Druid), 12 (Hunter), 11 (Priest), 10 (Mage) and
+11 (Warlock), against 12, 11, 11, 11, 11, 12, 11, 10 and 11 with no
+heal.
 Every class set reads these rules; a set on the shared roster keeps
 the shared ones. A Skip on this roster gives no reward,
 where the design brief's gives a small one; the draft's Skip button
@@ -134,8 +136,9 @@ same effective health (8160 and 8100 at scale 1).
   ones): the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
-  drafts ends between waves 9 and 14 (median 10 to 13 by class, over
-  seeds i = 1-240), while a drafted build kills him first. Wave 20 holds
+  drafts ends between waves 8 and 12 (median 10 to 12 by class, over
+  seeds i = 1-240, `tools/balance.lua skip 1 240 <class>`), while a
+  drafted build kills him first. Wave 20 holds
   each end boss in two of its four alternatives, so each comes in half
   the runs. Its bosses are the picked alternative's: the run is won when
   that boss dies, whatever stands.
@@ -290,6 +293,9 @@ groups and pairings named above are those of the waves without threats.
 
 Roles enter one by one: hunters from wave 3, the Horror from 4, bosses
 from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
+The table counts each alternative's bodies without run threats; under a
+threat, waves 3 to 19 but 10 move by its package and donors (Run
+threats).
 
 | Wave | Scale | Alternatives (bodies) |
 | --- | --- | --- |
@@ -316,11 +322,12 @@ from 5, banshees from 6, oracles from 7, zombies from 8, summoners from 9.
 
 ## The numbers
 
-- **Bodies.** 42 to 160 a wave, 1468 to 1882 a run over all draws, not
-  counting summons and death spawns (the shared roster: 387 spawns a
-  run, summons included). A wave's groups spawn within its first 20 s
-  (every group's last event by tick 400), so bodies arrive at 2 to 8 a
-  second, and most of the board is bodies still walking in.
+- **Bodies.** 42 to 160 a wave, 1468 to 1882 a run over all draws,
+  without run threats, not counting summons and death spawns (the shared
+  roster: 387 spawns a run, summons included). A wave's groups spawn
+  within its first 20 s (every group's last event by tick 400), so
+  bodies arrive at 2 to 8 a second, and most of the board is bodies
+  still walking in.
 - **Health.** The scale column is max(16000, 1.15 x the shared roster's
   scale of the same wave), the shared scale being 10000 on wave 1 and
   300 more a wave: 16000 on waves 1-14, so that a tower holding only its

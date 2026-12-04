@@ -912,7 +912,10 @@ local tests = {
 
   { "Heroic Strike takes the strongest enemy still walking in within its reach, else the nearest", function()
     local w = run(1680)
-    local near = w.ent.id[park(w, SWARMER, 12)]
+    -- The enemy in contact has the most health of all: it is not walking.
+    local c = park(w, SWARMER, 12)
+    w.ent.hp[c], w.ent.maxHp[c] = 4000000, 4000000
+    local near = w.ent.id[c]
     -- Two slow walkers 18 out, the second with more health.
     local a, b = park(w, SWARMER, 18, 64), park(w, SWARMER, 18, 128)
     w.ent.speed[a], w.ent.speed[b] = 1, 1
@@ -921,6 +924,17 @@ local tests = {
     local n = watch(w, 100, HEROIC)
     check((n[HEROIC] or 0) >= 4, "swings")
     eq(n.on[strong], n[HEROIC], "each at the strongest enemy walking in")
+    -- A walker held in place is not walking in: the nearest enemy takes
+    -- the swings.
+    w = run(1680)
+    near = w.ent.id[park(w, SWARMER, 12)]
+    local h = park(w, SWARMER, 18, 64)
+    w.ent.speed[h] = 1
+    w.ent.hp[h], w.ent.maxHp[h] = 2000000, 2000000
+    w.ent.stunUntil[h] = 100000000
+    n = watch(w, 100, HEROIC)
+    check((n[HEROIC] or 0) >= 4, "swings")
+    eq(n.on[near], n[HEROIC], "each at the nearest while the walker is stunned")
     -- A walker beyond 20 is out of reach: the nearest enemy takes the swings.
     w = run(1680)
     near = w.ent.id[park(w, SWARMER, 12)]
@@ -2373,11 +2387,11 @@ local tests = {
         .. " enemies at the ring, every " .. sec(sweeping.cd) .. " s",
       "here the Revenge starter carries it at " .. pct(tc.power) .. "%",
       "here up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s for " .. pct(ww.power) .. "%",
-      "The " .. pct(ww.power) .. "% brings the Fury starter up to the others",
+      "The " .. pct(ww.power) .. "% raises the Fury starter toward the others",
       "Revenge 120%, here " .. pct(rv.power) .. "%. With Thunder Clap's " .. pct(tc.power) .. "%, it brings the",
       "with up to " .. n(ww.cap) .. " every " .. sec(ww.cd) .. " s at 100%, Fury wins",
       "A faster sweep (every 8 s, not " .. sec(sweeping.cd) .. " s)",
-      "the balance gate's value table (see Balance) and the tower's " .. n(tower.hp) .. " health",
+      "read with `tools/gate.lua summary`) and the tower's " .. n(tower.hp) .. " health",
       "here " .. pct(-card(C_REV).mods[2].value) .. "% less damage taken alone (Revenge keeps its own +"
         .. pct(card(C_REV).mods[1].value) .. "% block)",
       "Bloodthrill +10% per pick, here +" .. pct(card(1289682).chanceBp) .. "%",
@@ -2462,12 +2476,12 @@ return {
     support = { 12797 },
     families = { "arms", "fury", "protection" },
     -- All three families fight at the ring. Each clears it every 3 to 10 s
-    -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds 22
-    -- to 24 enemies on average, under the melee role's mean of 25, and 3
-    -- or more stand within 28 on 45% to 57% of the ticks, close to the
-    -- melee role's 40%: the limits sit at 18 and 35. What shows the fight
-    -- is at the ring is where the enemies die: 99% of the ordinary deaths
-    -- fall within 28.
+    -- (Sweeping Strikes, Whirlwind, Thunder Clap), so the board holds
+    -- fewer enemies than the melee role's mean of 25 and a crowd of 3 or
+    -- more within 28 on a share of the ticks close to the melee role's
+    -- 40%: the limits sit at 18 and 35. What shows the fight is at the
+    -- ring is where the enemies die: nearly every ordinary death falls
+    -- within 28.
     feel = {
       [1] = { role = "melee", aliveMean = 18, crowdTicks = 35 },
       [2] = { role = "melee", aliveMean = 18, crowdTicks = 35 },

@@ -297,12 +297,11 @@ return {
     support = { C_RIPOSTE, 13713 },
     families = { "assassination", "combat", "subtlety" },
     -- All three families fight at the ring: Fan of Knives clears it every
-    -- 2 s from the kit, so the board holds 21 to 22 enemies on average,
-    -- under the melee role's mean of 25: the alive mean limit sits at 18.
-    -- 3 or more stand within 28 on 56% to 58% of the ticks, so the crowd
-    -- share keeps the role's limit of 40%. What shows the fight is at the
-    -- ring is where the enemies die: 99% of the ordinary deaths fall
-    -- within 28.
+    -- 2 s from the kit, so the board holds fewer enemies than the melee
+    -- role's mean of 25: the alive mean limit sits at 18. 3 or more stand
+    -- within 28 on more than half the ticks, so the crowd share keeps the
+    -- role's limit of 40%. What shows the fight is at the ring is where
+    -- the enemies die: nearly every ordinary death falls within 28.
     feel = {
       [1] = { role = "melee", aliveMean = 18 },
       [2] = { role = "melee", aliveMean = 18 },
@@ -1515,8 +1514,7 @@ return {
 
     { "Fan of Knives clears the ring for every family from wave 1, before any pick past the starter", function()
       local fan = find(ns.Content.sets.ROGUE.abilities, FAN)
-      -- A light clear every 2 s: the ring fills again between two casts
-      -- (3 or more within 28 on 56% to 58% of the ticks).
+      -- A light clear every 2 s: the ring fills again between two casts.
       eq(fan.cd, 40, "a ring clear every 2 s")
       check(fan.radius <= 28, "at the ring")
       for _, starter in ipairs({ C_DEADLY, C_FLURRY, C_AMBUSH }) do
@@ -1885,7 +1883,7 @@ return {
           .. pct(mod(16513)) .. "% and Improved Poisons " .. pct(mod(14113)) .. "%.",
         "**Kick** reaches " .. n(kick.range) .. ", not melee range: most roster casts start on the approach, at "
           .. n(fromLo) .. " to " .. n(fromHi),
-        "Against Kick at " .. n(ambush.range),
+        "With Kick and Improved Kick's lockout at " .. n(ambush.range) .. ", the value picker wins",
         "Kick comes back every " .. sec(kick.cd) .. " s with a " .. sec(kick.lockTicks) .. " s lockout",
         "Improved Kick takes " .. sec(kick.cd - kickHasted) .. " s off it and adds a " .. sec(kickLock.lockTicks)
           .. " s lockout",
@@ -1896,8 +1894,8 @@ return {
         "Subtlety's second ring clear: " .. pct(shu.power) .. "% to the " .. n(shu.cap) .. " nearest within "
           .. n(shu.radius) .. " every " .. sec(shu.cd) .. " s, a point per enemy hit",
         "(" .. n(shu.radius) .. " x " .. units(f) .. " = " .. units(shu.radius * f) .. " at the most radius).",
-        "overflow the cap of " .. n(combo.cap),
-        "% of all the combo points land on a full cap",
+        "A toss that hits several enemies can give more points",
+        "than the cap of " .. n(combo.cap) .. " holds",
         "**Blade Flurry** carries each melee strike to " .. word(bfBuff.mods[2].value) .. " more enemy within "
           .. n(sin.splash) .. " of its target. Fan of Knives, an area already, keeps its " .. n(fan.cap) .. " targets.",
         "**Riposte** gives " .. pct(mod(I.C_RIPOSTE)) .. "% dodge, Deflection " .. pct(mod(13713))

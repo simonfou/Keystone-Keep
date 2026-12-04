@@ -29,7 +29,7 @@ the numbers its balance rests on, and where the content departs from the
   fires only at a caster mid-cast. The bolts and heals the roster starts
   on its way in (from 50 to 58 out) are in reach. A summoner casts where
   it stands, and its summons started beyond 60 are not: Earth Shock
-  never stops those (shares under Balance numbers).
+  never stops those.
 - **Fire Nova**: every 9 s, 72% Fire to every enemy within 20 of the
   tower, where its totems stand: the ring clear of every family from the
   first wave. It is the kit card 408341; its Rank cards raise it and
@@ -116,43 +116,59 @@ Keystone 1, no tree nodes, nothing bought, on the roster.
 ### The balance gate
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+`tools/gate.sh shaman <outdir>`) on its default windows: the rows read on
+i = 23001-23240 (the scripts on its first 120), the value picker's table
+learned from 1920 random runs on i = 21001-22920, the spread table from
+1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 7 (2.9%) |
-| G2 value picker | value: table, spread table, mean | 94 (39.2%), 110 (45.8%), mean 42.5% |
-| G3 themes | value with Chain Lightning, Windfury Weapon, Searing Totem forced | 94 (39.2%), 96 (40.0%), 46 (19.2%) |
+| G1 careless | random | 6 (2.5%) |
+| G2 value picker | value: table, spread table, mean | 89 (37.1%), 107 (44.6%), mean 40.8% |
+| G3 themes | value with Chain Lightning, Windfury Weapon, Searing Totem forced | 89 (37.1%), 88 (36.7%), 37 (15.4%): FAIL |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
-| G5 scripts and rules, of 120 | elemental, enhancement, restoration, greedy, breadth | 0, 0, 0, 0, 5 |
-| G6 no prescribed build | the value picker's 236 wins pooled | 231 distinct card sets (97.9%), mean Jaccard 0.37, 100% with two cards or more of another family |
+| G5 scripts and rules, of 120 | elemental, enhancement, restoration, greedy, breadth | 0, 0, 0, 0, 3 |
+| G6 no prescribed build | the 214 wins of the value picker and the forced starters pooled | 212 distinct card sets (99.1%), mean Jaccard 0.38, 100% with two cards or more of another family |
+| G7 forced starters | each at most 50% | 37.1%, 36.7%, 15.4% |
 
-- The class is placed: the mean of the two tables is within 35-45%, no
-  starter forced reads over 50%, and the two tables lie 6.7 points
-  apart.
-- The Searing Totem opener reads 19.2%, under G3's floor of 20%, and
-  above its two other clauses (G1 + 15, the best starter - 30). For
-  this opener the floor is 15%, the class's `gate` test option
-  (`floors = { [3] = 15 }`), and the tool's gate line reads pass under
-  it: it opens the build the other two openers also reach
-  (Earthbind, Mana Spring and Magma Totem are in at least 80% of the
-  wins under every starter, and Searing Totem in the Chain Lightning
-  opener's), with a weaker first card, and wins about one run in five
-  where they win two in five.
+- G3 fails on these windows: the Searing Totem opener reads 15.4%, over
+  its own floor of 15% but under G1 + 15 (17.5%), and the gate prints
+  "FAIL G3". Every other row passes, and the two tables lie 7.5 points
+  apart. G8 prints "not read": 53 to 66 runs a threat.
+- G3's floor is 20% for the other two openers. For this opener the
+  floor is 15%, the class's `gate` test option (`floors = { [3] = 15 }`);
+  G1 + 15 and the best starter - 30 still hold it. It opens the build
+  the other two openers also reach (Earthbind, Mana Spring and Magma
+  Totem are in at least 80% of the wins under every starter), with a
+  weaker first card: on these windows it wins 15.4% where they win 37.1%
+  and 36.7%.
 - The value picker opens Chain Lightning in every run. Its wave picks
-  match the starter family's script in 23.5% of the drafts (random:
-  33.4%), and fall 26.6% in the starter's family, 45.4% in another
-  family, 18.8% on neutral cards and 9.2% on kit Rank cards; the random
-  picker's 42.7%, 32.4%, 14.6% and 10.3%.
+  match the starter family's script in 19.4% of the drafts (random:
+  33.6%), and fall 23.6% in the starter's family, 47.9% in another
+  family, 18.3% on neutral cards and 10.3% on kit Rank cards; the random
+  picker's 42.7%, 32.0%, 14.6% and 10.6%.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 91.6%, 70.9%, 54.8%; random 89.7%, 74.2%, 63.2%; the value picker
-  93.8%, 86.8%, 83.6%. The random picker's losses end on wave 11 at the
+  Skip 91.4%, 67.6%, 51.1%; random 89.6%, 73.3%, 62.0%; the value picker
+  93.7%, 84.9%, 81.5%. The random picker's losses end on wave 11 at the
   median, the value picker's on 20.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
+
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)), `tools/gate.sh shaman
+<outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001`.
+Wins of 1920: the value picker 795 (41.4%) with its table and 853
+(44.4%) with the spread table, a mean of 42.9%; Chain Lightning,
+Windfury Weapon and Searing Totem forced 795 (41.4%), 637 (33.2%) and
+344 (17.9%: under the 20% the other openers keep, over its own floor of
+15%). G8, the value picker on both tables
+by run threat: Swarms 43.2%, Casters 36.6%, Zombies 53.5%, Brutes
+38.2%. G6 fails there: 1666 distinct card sets in the 1776 wins pooled
+(93.8%, under 95%), and the gate prints "FAIL G6". The second report
+window (`report=161001`, the same tables) reads a mean of 42.5%, Searing
+Totem forced 16.7% (over its floor of 15% again), Swarms 47.5% and
+Brutes 35.1%, and G6 fails there
+too (1596 of 1716, 93.0%). Every other row passes on both.
 
 ### Runs
 
@@ -161,48 +177,50 @@ tune:
 
 | Picker | Wins | Losses by wave |
 | --- | --- | --- |
-| greedy | 0% | 11 (55), 12 (3), 13 (1), 14 (1) |
-| random | 2% | 10 (1), 11 (31), 12 (4), 13 (2), 14 (2), 15 (9), 16 (1), 18 (1), 19 (3), 20 (5) |
-| elemental | 0% | 11 (60) |
-| enhancement | 0% | 11 (45), 12 (7), 13 (8) |
-| restoration | 0% | 10 (2), 11 (52), 12 (4), 14 (1), 16 (1) |
+| greedy | 0% | 11 (53), 12 (4), 14 (2), 15 (1) |
+| random | 2% | 10 (1), 11 (31), 12 (4), 13 (3), 14 (3), 15 (6), 16 (3), 17 (4), 19 (1), 20 (3) |
+| elemental | 0% | 11 (56), 12 (1), 13 (2), 14 (1) |
+| enhancement | 0% | 11 (46), 12 (11), 13 (3) |
+| restoration | 0% | 10 (6), 11 (49), 12 (3), 13 (1), 15 (1) |
 | always Skip | 0% | 10 (1), 11 (59) |
 
 - The greedy and always-Skip pickers take the first starter in card
   order, Chain Lightning. A family script takes its family's cards in
-  card order, whatever they are worth, and loses nearly every run.
+  card order, whatever they are worth, and loses every run.
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Lightning Bolt, Chain Lightning and Fire Nova. They hold the swarm,
   but its Skips heal nothing and Ras Frostwhisper leads wave 10 with
-  2750 health and blows of 48: its health runs out on wave 11.
+  4400 health and blows of 76: its health runs out on wave 11 in 59 of
+  the 60 runs.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Elemental 1495 and 1418, Enhancement
-  1552 and 1468, Restoration 2132 and 2080 (1.47 and 1.43 times the
+  to kill Ramstein and Aku'mai: Elemental 1341 and 1282, Enhancement
+  1432 and 1368, Restoration 1923 and 1889 (1.33 and 1.30 times the
   reference, inside its 1.5 spread). The margins against the boss's
-  health: Elemental 1.95 and 2.20, Enhancement 2.62 and 2.76,
-  Restoration 1.28 and 1.38. The boss-alone run is not tuned: it reads
+  health: Elemental 2.56 and 2.98, Enhancement 3.29 and 3.54,
+  Restoration 1.58 and 1.78. The boss-alone run is not tuned: it reads
   the tower's 1556 health against the end boss's damage.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
   family pickers' runs end near wave 11; Enhancement is also read on
   the test-local tougher tower its feel gate plays (twice the health),
-  whose runs go on to wave 18 on average:
+  whose runs win 5 of the 20 (the tool's line on that copy gives the
+  first four rows and its wins):
 
 | | Elemental | Enhancement | Enhancement, tougher tower | Restoration |
 | --- | --- | --- | --- | --- |
-| Damage on ordinary enemies within 28 | 62.7% | 97.9% | 97.2% | 78.0% |
-| Ordinary deaths within 28 | 65.4% | 99.4% | 99.2% | 81.1% |
-| Ticks with 3+ within 28 | 32.3% | 48.8% | 51.7% | 48.7% |
-| Alive per tick: mean, max | 16.7, 74 | 18.8, 77 | 23.2, 105 | 18.3, 70 |
-| Damage taken a run | 1572 | 2116 | 4215 | 1564 |
-| Top sources | Chain Lightning 46%, Lightning Bolt 25%, Fire Nova 17%, Magma Totem 4%, Frost Shock 4% | Weapon Swing 54%, Fire Nova 29%, Lava Lash 7%, Lightning Shield 3%, Earth Shock 2% | Weapon Swing 47%, Fire Nova 30%, Lava Lash 12%, Lightning Shield 3%, Maelstrom Weapon 3% | Fire Nova 30%, Lightning Bolt 25%, Searing Totem 20%, Magma Totem 16%, Capacitor Totem 5% |
+| Damage on ordinary enemies within 28 | 63.8% | 96.9% | 96.7% | 78.6% |
+| Ordinary deaths within 28 | 67.6% | 99.4% | 99.1% | 82.1% |
+| Ticks with 3+ within 28 | 33.2% | 44.2% | 47.5% | 45.6% |
+| Alive per tick: mean, max | 16.7, 89 | 18.0, 89 | 22.3, 109 | 17.7, 73 |
+| Damage taken a run | 1572 | 2116 | | 1564 |
+| Top sources | Chain Lightning 46%, Lightning Bolt 25%, Fire Nova 17%, Frost Shock 3%, Earth Shock 3% | Weapon Swing 50%, Fire Nova 31%, Lava Lash 8%, Earth Shock 3%, Lightning Shield 3% | | Fire Nova 31%, Lightning Bolt 24%, Searing Totem 21%, Magma Totem 14%, Capacitor Totem 4% |
 
-- The kit (Lightning Bolt, Earth Shock and Fire Nova) deals 43% of
-  Elemental's damage, 31% of Enhancement's and 57% of Restoration's;
-  Earth Shock's part is 2-3% in each, and under the imbue Lightning
-  Bolt does not fire.
+- The kit's Lightning Bolt and Fire Nova deal 42% of Elemental's damage
+  and 56% of Restoration's, and Fire Nova 30.5% of Enhancement's: under
+  the imbue Lightning Bolt does not fire. Earth Shock deals 2.7% of
+  Elemental's and 3.1% of Enhancement's.
 - Elemental holds the ranged limits with a far-death limit of 20%:
   Fire Nova clears its ring and Chain Lightning's jumps run through it,
   so most of its kills fall within 28, and on a roster that ends in
@@ -211,27 +229,19 @@ tune:
   the swing's cleave and Fire Nova keep fewer enemies standing than the
   role's mean of 25. Its gate plays the tougher tower, since the board
   fills on the waves after 11, which the shipped tower's family runs do
-  not reach (alive mean 18.8 there). Restoration has no feel gate: its
-  totems fight from the tower and its Searing Totem reaches 50, which
-  neither role's limits describe.
-- Enhancement's damage is 63% MELEE, the swing and Lava Lash most of it;
-  Fire Nova, its ring clear, deals 29%. Every strike it makes beyond 28
-  at an enemy with no cast bar, elite frame or boss frame is a splash of
-  the swing or Lava Lash, on an enemy within 12 of a target in reach:
-  0.65 a run, at 31.5 at most (i = 4001-4040, 40 runs). The Maelstrom
-  bolts' hits beyond 28 all land on a caster mid-cast, an elite or a
-  boss, and so do Earth Shock's. Its kills beyond 28 are 0.6%.
-- What Earth Shock stops, in share of the casts started (i = 4001-4040,
-  40 runs a family): the 12 s cooldown is the limit for bolts, and reach
-  for the summons started beyond 60.
-
-| Casts started | Elemental | Enhancement | Restoration |
-| --- | --- | --- | --- |
-| Bolts, beyond 28 | 16.7% | 14.9% | 16.9% |
-| Bolts, within 28 | 23.2% | 26.5% | 29.3% |
-| Heals, beyond 28 / within 28 | 42.9% / 24.1% | 41.7% / 19.5% | 13.3% / 14.7% |
-| Summons, 28 to 60 / within 28 | 53.3% / 63.2% | 44.0% / 53.8% | 43.1% / 69.6% |
-| Summons started beyond 60 (stopped: none) | 63 of 127 | 63 of 139 | 67 of 141 |
+  not reach (alive mean 18.0 there). On the gates' own seeds
+  (`tools/feel.lua shaman family1,family2 1 gate`) Elemental's ordinary
+  deaths beyond 28 read 33.0%, and the tougher tower's alive mean 22.6
+  and crowd share 50.0%. Restoration has no feel gate: its totems fight
+  from the tower and its Searing Totem reaches 50, which neither role's
+  limits describe.
+- Enhancement's damage is 60.5% MELEE, the swing and Lava Lash most of
+  it; Fire Nova, its ring clear, deals 30.5%. Its melee strikes take
+  targets within 20, and the swing's and Lava Lash's splashes reach 12
+  past their target, so a strike beyond 28 is such a splash; Earth Shock
+  strikes only a caster mid-cast, and the Maelstrom bolts beyond 28 land
+  on a caster mid-cast, an elite or a boss (a class test holds it). Its
+  ordinary kills beyond 28 are 0.6% on the 20 seeds above.
 
 ## Departures from the 1.x spells
 

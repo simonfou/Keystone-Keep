@@ -235,34 +235,47 @@ Keystone 1, no tree nodes, nothing bought.
 ### Balance numbers
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh`) on its class windows: the rows read on i = 23001-23240
-(the scripts on its first 120), the value picker's table learned from
-1920 random runs on i = 21001-22920, the spread table from 1920 on
-i = 30001-31920. Wins of 240:
+`tools/gate.sh paladin <outdir>`) on its default windows: the rows read
+on i = 23001-23240 (the scripts on its first 120), the value picker's
+table learned from 1920 random runs on i = 21001-22920, the spread table
+from 1920 on i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 0 (0.0%) |
-| G2 value picker | value: table, spread table, mean | 105 (43.8%), 87 (36.2%), mean 40.0% |
-| G3 themes | value with Holy Shock, Seal of Fury, Seal of Command forced | 105 (43.8%), 92 (38.3%), 105 (43.8%) |
-| G4 floor | always Skip | 0: wave 11 in 181 runs, 12 in 59 |
-| G5 scripts and rules, of 120 | holy, protection, retribution, greedy, breadth | 2, 1, 2, 1, 0 |
-| G6 no prescribed build | the value picker's 302 wins pooled | 302 distinct card sets, mean Jaccard 0.41, 99.3% with two cards or more of another family |
+| G1 careless | random | 2 (0.8%) |
+| G2 value picker | value: table, spread table, mean | 94 (39.2%), 87 (36.2%), mean 37.7% |
+| G3 themes | value with Holy Shock, Seal of Fury, Seal of Command forced | 94 (39.2%), 56 (23.3%), 106 (44.2%) |
+| G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
+| G5 scripts and rules, of 120 | holy, protection, retribution, greedy, breadth | 3, 0, 7, 2, 1 |
+| G6 no prescribed build | the 256 wins of the value picker and the forced starters pooled | 255 distinct card sets (99.6%), mean Jaccard 0.44, 99.6% with two cards or more of another family |
+| G7 forced starters | each at most 50% | 39.2%, 23.3%, 44.2% |
 
-- Every row passes, and the class is placed: the mean of the two tables
-  is within 35-45%, no starter forced reads over 50%, and the two tables
-  lie 7.5 points apart.
+- Every row passes on these windows, and the two tables lie 2.9 points
+  apart. G8 prints "not read": 53 to 66 runs a threat.
 - The value picker opens Holy Shock in every run. Its wave picks fall
-  28% in the starter's family, 40% in another family, 18% on neutral
-  cards; the random picker's 32%, 39% and 22%.
+  24.3% in the starter's family, 45.7% in another family, 19.7% on
+  neutral cards; the random picker's 32.6%, 38.5% and 21.8%.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 92.2%, 76.7%, 61.0%; random 92.4%, 79.1%, 67.6%; the value picker
-  92.7%, 82.6%, 74.0%. The random picker's losses end on wave 14 at the
+  Skip 91.7%, 73.2%, 57.7%; random 91.9%, 76.6%, 65.7%; the value picker
+  92.4%, 80.7%, 72.4%. The random picker's losses end on wave 14 at the
   median, the value picker's on 19.
 - Cards in at least 80% of the value picker's wins under every starter:
-  Holy Shock.
+  Holy Shock, Exorcism and Swift Judgement.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
+
+**Placement.** The class is placed on the wide windows
+([classes.md](../classes.md#the-balance-gate)), `tools/gate.sh paladin
+<outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001`.
+Wins of 1920: the value picker 786 (40.9%) with its table and 783
+(40.8%) with the spread table, a mean of 40.9%; Holy Shock, Seal of Fury
+and Seal of Command forced 786 (40.9%), 609 (31.7%) and 942 (49.1%). G8,
+the value picker on both tables by run threat: Swarms 58.8%, Casters
+45.6%, Zombies 30.5%, Brutes 28.7%. Every row passes there. The second
+report window (`report=161001`, the same tables) reads a mean of 41.8%,
+every row passing; two readings sit within 2 points of their bound on
+both windows: Seal of Command forced, 49.1% and 49.2% (at most 50%), and
+the Swarms cell, 58.8% and 59.3% (at most 60%).
 
 ### Runs
 
@@ -271,10 +284,10 @@ seeds):
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 14.7 | 21.4 / 79 | 1910 |
-| holy | 5% | 15.4 | 21.6 / 81 | 1918 |
-| protection | 0% | 13.8 | 19.6 / 67 | 1988 |
-| retribution | 0% | 14.3 | 20.7 / 78 | 1911 |
+| greedy | 0% | 14.3 | 20.7 / 95 | 1708 |
+| holy | 0% | 14.9 | 20.6 / 84 | 1717 |
+| protection | 0% | 13.2 | 18.5 / 81 | 1775 |
+| retribution | 0% | 13.1 | 19.5 / 85 | 1709 |
 
 - The greedy picker takes the first starter in card order, Holy Shock, so
   its runs are Holy runs with a wider mix of cards.
@@ -283,12 +296,12 @@ seeds):
 - Always-Skip holds the ring on the kit (Holy Strike, Consecration and
   Judgement under Seal of Righteousness) and the first starter, Holy
   Shock, which it takes before it Skips every draft, but its Skips heal
-  nothing: its tower's health runs out on wave 11 or 12 (11 in 40 of the
-  60 runs of i = 1-60), where 47 of the random picker's 60 runs reach
-  wave 13 or later.
+  nothing: its tower's health runs out on wave 11 in all 60 runs of
+  i = 1-60 (`tools/balance.lua skip,random 1 60 paladin`), where 35 of
+  the random picker's 60 runs reach wave 13 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on waves 11 and 12, and the random picker wins 0 of the first 60, at
-  most 9 (`randomGate`).
+  on wave 11, and the random picker wins 1 of the first 60, at most 9
+  (`randomGate`).
 - Consecration carries about half or more of every family's damage
   (59.2%, 50.4% and 58.1%), Holy Strike 13.2% to 17.8%; Holy Shock 10.4%
   and Exorcism 4.3% of Holy's, Retribution Aura 8.8% of Protection's,
@@ -298,31 +311,29 @@ seeds):
   4 pulses kill a wave-1 forager, 5 a skeleton. One Holy Strike swing,
   the strike and its Seal's strike, kills either: 40 under Seal of
   Righteousness; under Seal of Fury 40 on a forager, 38 on a skeleton.
-- Casts stopped in the family scripts' runs (i = 4001-4060), Holy,
-  Protection and Retribution: 13%, 12% and 13% of the bolts started on
-  the approach, and another 23%, 10% and 14% end with their caster's
-  death; 14%, 28% and 15% of those started at contact.
 - Protection's Fury shield takes 1-health hits of the bodies at the ring:
-  it absorbs 2.5% of the damage taken.
+  it absorbs 2.3% of the damage taken.
 - Feel gates, all three the melee role's with lower crowd limits: on the
-  20 seeds Holy holds 21.6 enemies on average and 3 or more within 28 on
-  51.2% of the ticks (limits 18 and 30), Protection 19.6 and 44.6% (16
-  and 22), Retribution 20.7 and 50.0% (18 and 26); on 40 seeds
-  (i = 1-40) 21.7 and 51.4%, 19.4 and 45.2%, 21.5 and 49.7%.
-  Consecration thins the ring every second, so the role's 25 and 40%
-  would measure the kit, not the family. The crowd shares clear their
-  limits by 21 points or more; the alive means, a count of enemies, by
-  2.7 to 3.6 on 20 seeds and 3.4 to 3.7 on 40: the family scripts' runs
-  end on wave 13.8 to 15.4 on average, before the waves that hold the
-  most enemies.
-- Boss alone at keystone 7, against the real tower: margins 2.76 (Holy),
-  0.77 (Protection) and 1.52 (Retribution) on Ramstein, 2.69, 0.86 and
-  1.75 on Aku'mai. Protection kills slowly behind its retaliation cards,
-  which stay out of the measure: its time is x2.61 and x2.53 the
-  reference, and the boss would bring its tower down first. The
-  boss-alone run is not tuned: the margin reads the tower's 1700 health
-  against the end boss's damage, and that health is sized for the swarm
-  that reaches the tower over 20 waves.
+  20 seeds Holy holds 20.6 enemies on average and 3 or more within 28 on
+  48.5% of the ticks (limits 18 and 30), Protection 18.5 and 42.3% (16
+  and 22), Retribution 19.5 and 48.4% (18 and 26); on 40 seeds
+  (i = 1-40) 21.5 and 49.2%, 18.4 and 43.7%, 21.1 and 47.8%; on the
+  gates' own seeds (`tools/feel.lua paladin family1,family2,family3 1
+  gate`) 21.3 and 49.6%, 19.3 and 41.9%, 19.9 and 48.6%. Consecration
+  thins the ring every second, so the role's 25 and 40% would measure
+  the kit, not the family. The crowd shares clear their limits by 18
+  points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
+  20 seeds and 2.4 to 3.5 on 40: the family scripts' runs end on wave
+  13.1 to 14.9 on average, before the waves that hold the most enemies.
+- Boss alone at keystone 7, against the real tower: margins 3.63 (Holy),
+  0.96 (Protection) and 1.99 (Retribution) on Ramstein, 3.28, 1.04 and
+  2.14 on Aku'mai. Protection kills slowly behind its retaliation cards,
+  which stay out of the measure: its time is x2.36 and x2.29 the
+  reference, and its margin is under 1 on Ramstein, where the boss
+  would bring its tower down first. The boss-alone run is not tuned: the
+  margin reads the tower's 1700 health against the end boss's damage,
+  and that health is sized for the swarm that reaches the tower over 20
+  waves.
 
 ## Simplifications
 
@@ -364,37 +375,38 @@ Reflected Light are not cards. The Blessings and the other Auras
 strengthen a party, and the tower fights alone; Repentance, a long
 incapacitate on one humanoid, would add a third single-target stun
 beside Hammer of Justice and Seal of Justice. Reflected Light, 15% of
-each hit taken back at its source, carried 0.3% of the damage owned
-from the start of a run on the roster: the roster's hits on the tower
-are a few health each, so its share rounds to nothing, and Retribution
-Aura already answers the melee hits.
+each hit taken back at its source, would return almost nothing: the
+roster's hits on the tower are a few health each, and Retribution Aura
+already answers the melee hits.
 
 ## Departures from the design's numbers
 
 Each one is measured; the design's number comes first. A win rate here
 is the value picker's (see Balance) with the family's starter forced, on
-i = 20001-20120 with the balance gate's value table, the line's own
-numbers changed and nothing else. As built it reads 42.5% with Holy
-Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command.
+i = 20001-20120 with the balance gate's value table (`tools/gate.lua
+play paladin valueS<k> 20001 120 <outdir> table=<the default gate's
+PALADIN-T1920-21001.txt>`, read with `tools/gate.lua summary`), the
+line's own numbers changed and nothing else. As built it reads 42.5%
+with Holy Shock, 20.0% with Seal of Fury and 39.2% with Seal of
+Command.
 
 - **Tower health** 1300, here 1700: on the roster every enemy reaches
-  the ring and a Skip heals nothing. At 1300 the three starters won 0%,
-  0.8% and 1.7%.
+  the ring and a Skip heals nothing. At 1300 the three starters win
+  2.5%, 2.5% and 5.8%.
 - **Holy Shock** every 5 s, the design's number, with Light's Vigil's
-  reset on top. At 8 s Holy Shock's runs won 37.5%, against 42.5% at
+  reset on top. At 8 s Holy Shock's runs win 31.7%, against 42.5% at
   5 s.
 - **Holy Shock** 250%, here 450%, and **Exorcism** 400%, here 600%
   (every 10 s): beyond 28 they take only casters mid-cast, elites and
   bosses, so more of their casts land at the ring, where one body is
-  worth less. With 250% and 400% every 15 s Holy Shock's runs won 20.8%;
-  with Holy Shock 450% alone 33.3%; with both 42.5%.
+  worth less. With 250% and 400% every 15 s Holy Shock's runs win 12.5%;
+  with Holy Shock 450% alone 26.7%; with both 42.5%.
 - **Seal of Fury** adds 30% Holy and 15% of U to its shield on every
   hit, with a 300% judgement; here 20% and 1 (2.5% of U) on 7.5% of the
   hits, and 150%. Every body at the ring costs the tower at least 1
   health a hit, so each point of shield is a hit not taken: at the
-  design's numbers Seal of Fury's runs won 82.5%, with 1 on every hit
-  61.7%, with 1 on 40% of the hits and a 300% judgement 61.7%. The
-  shield's cap (10% of the tower's health) holds.
+  design's numbers Seal of Fury's runs win 75.8%, against 20.0% as
+  built. The shield's cap (10% of the tower's health) holds.
 - **Sacred Duty** raises the Fury shield's size by 50% a pick, here the
   chance of a gain by 20% of the hits a pick: the shield seldom holds
   more than a few points on the roster, so a larger cap never came into
@@ -402,8 +414,8 @@ Shock, 38.3% with Seal of Fury and 41.7% with Seal of Command.
 - **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's numbers
-  Seal of Command's runs won 15.0%, and the Retribution build's
-  boss-alone margins read 1.25 and 1.49 (1.52 and 1.75 as built).
+  Seal of Command's runs win 10.8%, and the Retribution build's
+  boss-alone margins read 1.44 and 1.64 (1.99 and 2.14 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave

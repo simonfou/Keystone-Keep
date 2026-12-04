@@ -1466,7 +1466,7 @@ local tests = {
       "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
       "**Multi-Shot** is a kit spell for every family, the ring clear, every " .. sec(multi.cd) .. " s on a cooldown "
         .. "of its own. The 1.x spell comes every 10 s, longer",
-      "Multi-Shot comes every " .. multi.cd .. " ticks at the median",
+      "Multi-Shot keeps its " .. multi.cd .. "-tick cooldown in every family",
       "It keeps the 1.x spell's " .. multi.cap .. " targets",
       -- The feel limits and the suite's random gate.
       ("far-death limit at least 10 points under its share above: %d%% for Beast Mastery, %d%% for Marksmanship and %d%% "
@@ -1604,12 +1604,11 @@ local tests = {
     local phrases = {
       -- Survival.
       "where the nearest walking enemy will be in " .. sec(expl.lead) .. " s.",
-      -- The burst's period at the wall is the trap's cooldown, cut by
-      -- Trap Discipline; the runs measure the same.
-      "the Explosive burst comes every " .. expl.cd .. " ticks (its " .. sec(expl.cd) .. " s cooldown) at the median and "
-        .. "the 90th percentile, and every " .. math.floor(expl.cd * BP / (BP + mod(C_DISCIPLINE)) + 0.5) .. " ("
+      -- The trap's cooldown, cut by Trap Discipline.
+      "the Explosive Trap is thrown every " .. expl.cd .. " ticks (its " .. sec(expl.cd) .. " s cooldown), and every "
+        .. math.floor(expl.cd * BP / (BP + mod(C_DISCIPLINE)) + 0.5) .. " ("
         .. sec(math.floor(expl.cd * BP / (BP + mod(C_DISCIPLINE)) + 0.5)) .. " s) once Trap Discipline is owned",
-      "second ring clear, every " .. expl.cd .. " ticks from wave 3 on (" .. math.floor(expl.cd * BP / (BP
+      "second ring clear, thrown every " .. expl.cd .. " ticks (" .. math.floor(expl.cd * BP / (BP
         + mod(C_DISCIPLINE)) + 0.5) .. " with Trap Discipline",
       "A trap waits " .. sec(tward.life) .. " s for an enemy within " .. tward.trip .. ", then goes off",
       "**Explosive Trap** (starter): every " .. sec(expl.cd) .. " s; " .. pct(burst.power) .. "% Fire within "
