@@ -26,6 +26,9 @@ local skipRender = false
 local goodTick = -1
 local hudTimer = 0
 local faultMessage, faultStack
+-- The last error a frame's events (1), render (2) and HUD (3) raised, as
+-- handed on.
+local frameErrors = {}
 -- What the window last showed: a change of wave, draft open, Refreshes or
 -- Banishes left, or status refreshes it and claims the run's milestones.
 local seenWave, seenDraft, seenRefresh, seenBanish, seenStatus
@@ -126,6 +129,7 @@ function Driver.setWorld(newWorld, snapshot)
 	goodTick = -1
 	accumulator = 0
 	alpha = 1
+	frameErrors[1], frameErrors[2], frameErrors[3] = nil, nil, nil
 	tickSeconds = 1 / (ns.Sim.TICK_RATE or 20)
 	ns.Board.reset()
 	if world then
@@ -172,6 +176,40 @@ local function render(w, a)
 	dirty = false
 end
 
+-- A frame's events, render and HUD each run guarded: an error there is
+-- kept for /kk state and handed to the client's error handler, and the
+-- frame goes on. Each part hands a message once until it raises another,
+-- so an error in every frame shows once.
+local renderAlpha = 1
+
+local function drainFrame()
+	ns.Sim.drainEvents(world, ns.Board.onEvent)
+end
+
+local function renderFrame()
+	render(world, renderAlpha)
+end
+
+local function hudFrame()
+	ns.Window.updateHud()
+end
+
+local function guard(part)
+	return function(err)
+		local msg = tostring(err)
+		if msg ~= frameErrors[part] then
+			frameErrors[part] = msg
+			if ns.Window and ns.Window.reportError then
+				ns.Window.reportError(msg, ns.Api.stack())
+			else
+				ns.Api.reportError(msg)
+			end
+		end
+		return err
+	end
+end
+local onEventsError, onRenderError, onHudError = guard(1), guard(2), guard(3)
+
 local function onUpdate(_, elapsed)
 	if not world then
 		return
@@ -188,7 +226,8 @@ local function onUpdate(_, elapsed)
 		local Skin = ns.Skin
 		local loading = Skin and Skin.loading and Skin.loading()
 		if dirty or loading then
-			render(world, 1)
+			renderAlpha = 1
+			xpcall(renderFrame, onRenderError)
 			if loading and not Skin.loading() then
 				dirty = true
 			end
@@ -230,7 +269,7 @@ local function onUpdate(_, elapsed)
 	end
 
 	if ticks > 0 then
-		ns.Sim.drainEvents(world, ns.Board.onEvent)
+		xpcall(drainFrame, onEventsError)
 		if world.tick - goodTick >= GOOD_SNAPSHOT_TICKS then
 			takeGoodSnapshot()
 		end
@@ -238,13 +277,14 @@ local function onUpdate(_, elapsed)
 	end
 
 	alpha = accumulator / tickSeconds
-	render(world, alpha)
+	renderAlpha = alpha
+	xpcall(renderFrame, onRenderError)
 	Driver.lastCostMs = ns.Api.profileMs() - t0
 
 	hudTimer = hudTimer + elapsed
 	if hudTimer >= HUD_SECONDS then
 		hudTimer = 0
-		ns.Window.updateHud()
+		xpcall(hudFrame, onHudError)
 	end
 end
 

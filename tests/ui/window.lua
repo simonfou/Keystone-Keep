@@ -923,6 +923,49 @@ test("window: a window that fails to build stays hidden, says so, and the saved 
   eq(#w.errors, 1, "and nothing else raised")
 end, nil, 0.1)
 
+test("window: an error in a frame's events, render or HUD is handed once and kept, and the run reaches its draft", function()
+  local c, ns, w = session()
+  c.slash("/kk")
+  click(c, ns, "RESUME")
+  c.click(ns.Panels.frames.draft.offers[1])
+  local world = ns.Driver.getWorld()
+  for _ = 1, 3 do c.frame(STEP) end
+  eq(world.draft.open, 0, "the wave plays")
+  local Board, Window = ns.Board, ns.Window
+  local onEvent, render, updateHud = Board.onEvent, Board.render, Window.updateHud
+  Board.onEvent = function() error("KK-BROKEN event", 0) end
+  Board.render = function() error("KK-BROKEN render", 0) end
+  -- The HUD raises only when a frame update calls it.
+  Window.updateHud = function(...)
+    if debug.getinfo(2, "S").source:find("UI/Driver.lua", 1, true) then error("KK-BROKEN hud", 0) end
+    return updateHud(...)
+  end
+  local frames = 0
+  repeat
+    c.frame(STEP)
+    frames = frames + 1
+  until world.draft.open == 1 or frames > 4000
+  eq(world.draft.open, 1, "the run reaches its next draft")
+  eq(ns.Panels.current(), "draft", "the draft panel shows on that frame")
+  local got = {}
+  for i, e in ipairs(w.errors) do got[i] = message(e) end
+  table.sort(got)
+  eq(table.concat(got, " | "), "KK-BROKEN event | KK-BROKEN hud | KK-BROKEN render",
+    "each error handed once over " .. frames .. " frames")
+  eq(c.clientReports, 0, "caught in the frame, not by the client")
+  check(Window.lastError():find("KK-BROKEN", 1, true), "and kept: " .. tostring(Window.lastError()))
+  Board.onEvent, Board.render, Window.updateHud = onEvent, render, updateHud
+  c.click(ns.Panels.frames.draft.offers[1])
+  for _ = 1, 40 do c.frame(STEP) end
+  eq(#w.errors, 3, "the frames after draw with nothing raised")
+  -- Another error, or one in a new world, is handed again.
+  Board.render = function() error("KK-BROKEN render again", 0) end
+  for _ = 1, 3 do c.frame(STEP) end
+  eq(#w.errors, 4, "a new message handed")
+  eq(message(w.errors[4]), "KK-BROKEN render again", "the new message")
+  Board.render = render
+end, nil, 0.3)
+
 test("window: when the fallback cannot draw either, the title bar's button resumes and pauses the run", function()
   local c, ns, w = session()
   local L = ns.L

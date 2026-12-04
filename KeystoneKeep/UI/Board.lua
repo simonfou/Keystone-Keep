@@ -613,6 +613,8 @@ function Board.reset()
 			ring.ends[i] = 0
 			ring.tex[i]:Hide()
 		end
+		-- A replay of the same run takes the same textures in turn.
+		ring.next = 1
 	end
 	fieldEnd = 0
 	if field then
@@ -675,8 +677,12 @@ local function addFx(x, y, seconds, r, g, b, sizeUnits, alpha, round, floorPx)
 	end
 	local t = ring.tex[i]
 	if not t then
+		-- A new slot joins the ring as an effect already over, so a widget
+		-- call that raises below leaves it one that render hides.
 		t = newTexture(alpha and low or canvas)
 		ring.tex[i] = t
+		ring.ends[i], ring.dur[i], ring.floor[i] = 0, 1, 0
+		ring.x[i], ring.y[i], ring.a[i] = 0, 0, 1
 		ring.n = i
 	end
 	-- Areas draw round, under the entities; sparks square, over them.
@@ -733,8 +739,11 @@ local function addBurst(split, x, y, seconds, rgb, alpha, layer, sub, from, to, 
 	end
 	if not bHigh[i] then
 		-- A new slot's texture for this burst shows as created; the other
-		-- waits hidden.
+		-- waits hidden. The slot joins as a burst already over, so a
+		-- widget call that raises below leaves it one that render hides.
 		bHigh[i], bLow[i] = newTexture(canvas), newTexture(low)
+		bTex[i], bEnd[i], bDur[i] = split and bLow[i] or bHigh[i], 0, 1
+		burstCount = i
 		shape(bHigh[i], true)
 		shape(bLow[i], true)
 		if split then
@@ -742,7 +751,6 @@ local function addBurst(split, x, y, seconds, rgb, alpha, layer, sub, from, to, 
 		else
 			bLow[i]:Hide()
 		end
-		burstCount = i
 	end
 	local t = split and bLow[i] or bHigh[i]
 	local old = bTex[i]

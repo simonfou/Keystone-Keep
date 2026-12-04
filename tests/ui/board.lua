@@ -773,3 +773,79 @@ test("board: a critical hit's spark is a larger rose red, apart from a hit's pal
   end
   check(dist(col(crit), col(hit)) >= 60, "the crit apart from a hit")
 end)
+
+-- The board alone on a mock client that counts its widget calls, with
+-- an area's colour; time 1, nothing drawn yet.
+local function injectBoard()
+  local c = T.client({ inject = true })
+  local bns = { Content = { visual = LOOKS.visual, areaVisual = { [9001] = { r = 10, g = 200, b = 30 } } } }
+  c.load("UI/Board.lua", bns)
+  bns.Board.create(c.UIParent):SetSize(500, 500)
+  bns.Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  return bns.Board, c
+end
+
+test("board: a widget call that raises while an effect takes its slot leaves every later frame drawing", function()
+  -- Each effect on a board that has drawn none, so it takes a new slot:
+  -- a spark, an area, a death, an explosion's two bursts, a split.
+  local EVENTS = {
+    { "shot", 1, 2, 256, 256, 0 },
+    { "area", 1, 9001, 0, 0, 512 },
+    { "death", 3, 60, 512, 0, 0 },
+    { "explode", 4, 60, 1024, 0, 0 },
+    { "split", 5, 2, 0, 1024, 60 },
+  }
+  local swept = 0
+  for _, e in ipairs(EVENTS) do
+    local n, fired = 0, nil
+    repeat
+      n = n + 1
+      local Board, c = injectBoard()
+      local w = stateWorld({ 60 })
+      Board.render(w, 1)
+      c.inject.target, c.inject.fired = n, nil
+      c.inject.armed = true
+      local ok = pcall(Board.onEvent, unpack(e))
+      c.inject.armed = false
+      fired = c.inject.fired
+      if fired then
+        swept = swept + 1
+        check(not ok, e[1] .. " call " .. n .. ": the injected call raised")
+        -- The frames after it, the same effect again, and a frame once
+        -- every effect is over.
+        for k = 1, 4 do
+          Board.setTime(1 + 0.1 * k)
+          local okR, err = pcall(Board.render, w, 1)
+          check(okR, ("%s call %d (%s): frame %d raised %s"):format(e[1], n, fired, k, tostring(err)))
+          if k == 2 then
+            local okE, errE = pcall(Board.onEvent, unpack(e))
+            check(okE, ("%s call %d (%s): the next %s raised %s"):format(e[1], n, fired, e[1], tostring(errE)))
+          end
+        end
+        Board.setTime(9)
+        local okR, err = pcall(Board.render, w, 1)
+        check(okR, ("%s call %d (%s): the frame after the effects raised %s"):format(e[1], n, fired, tostring(err)))
+      end
+    until not fired
+    check(n > 2, e[1] .. ": its widget calls swept (" .. (n - 1) .. ")")
+  end
+  io.write(("     %d widget calls forced to raise\n"):format(swept))
+end)
+
+test("board: after a reset the same effects take the same textures, and make none", function()
+  local Board, c = injectBoard()
+  local w = stateWorld({})
+  Board.render(w, 1)
+  -- Fewer sparks than the ring holds, then the same after a reset.
+  for k = 1, 40 do Board.onEvent("shot", 1, 2, k * 256, 0, 0) end
+  for k = 1, 3 do Board.onEvent("explode", 4, 60, k * 1024, 0, 0) end
+  Board.render(w, 1)
+  local created = c.created.textures
+  Board.reset()
+  Board.render(w, 1)
+  for k = 1, 40 do Board.onEvent("shot", 1, 2, k * 256, 0, 0) end
+  for k = 1, 3 do Board.onEvent("explode", 4, 60, k * 1024, 0, 0) end
+  Board.render(w, 1)
+  eq(c.created.textures, created, "no texture made by the replay")
+end)

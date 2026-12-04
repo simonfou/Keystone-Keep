@@ -716,9 +716,16 @@ function Window.refresh()
 	end
 end
 
--- The message of the last error Window.refresh caught, or nil.
+-- The message of the last error Window.refresh or a frame update caught,
+-- or nil.
 function Window.lastError()
 	return lastError
+end
+
+-- Keeps msg for /kk state and hands it, with stack when there is one, to
+-- the client's error handler: an error a frame update caught.
+function Window.reportError(msg, stack)
+	report(msg, stack)
 end
 
 -- The overlay and the menu frame in it; nil before Window.create.
