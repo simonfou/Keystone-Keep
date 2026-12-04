@@ -180,30 +180,31 @@ inside the addon.
   whose training cards stay with that beast.
 - Eight more classes, each with its kit, three families of cards, a
   16-node tree with three ultimates and a placeable, its strings and a
-  tower whose health and Armor follow its armour type:
-  - the Warrior (plate, 1400 health, Armor 70): Rage, three stances,
-    50 cards across Arms, Fury and Protection; Bladestorm, Recklessness
+  tower whose Armor follows its armour type (its health is in the class's
+  entry under Changed):
+  - the Warrior (plate, Armor 70): Rage, a stance with each starter,
+    47 cards across Arms, Fury and Protection; Bladestorm, Recklessness
     and Challenging Shout; Mocking Banner;
-  - the Paladin (plate, 1300, Armor 60): Seals and Judgement, 35 cards
+  - the Paladin (plate, Armor 60): Seals and Judgement, 34 cards
     across Holy, Protection and Retribution; Holy Wrath, Templar's
     Bulwark and Avenging Wrath; Light's Hammer;
-  - the Hunter (mail, 1000, Armor 40): Auto Shot, a beast that levels
+  - the Hunter (mail, Armor 40): Auto Shot, a beast that levels
     with the waves, 45 cards across Beast Mastery, Marksmanship and
     Survival; Bestial Wrath, Rapid Fire and Wildfire Bomb; Frost Trap;
-  - the Rogue (leather, 1000, Armor 30): combo points, Stealth at every
+  - the Rogue (leather, Armor 30): combo points, Stealth at every
     wave start, openers and poisons, 49 cards across Assassination,
     Combat and Subtlety; Venom, Killing Spree and Shadow Dance; Distract;
-  - the Priest (cloth, 800, Armor 20): a kit Power Word: Shield, two
+  - the Priest (cloth, Armor 20): a kit Power Word: Shield, two
     Auras, 37 cards across Discipline, Holy and Shadow; Ultimate
     Penitence, Halo and Mind Sear; Void Tendrils;
-  - the Mage (cloth, 800, Armor 20): Arcane Charges, burns and freezes,
+  - the Mage (cloth, Armor 20): Arcane Charges, burns and freezes,
     a Ward slot, 41 cards across Arcane, Fire and Frost; Arcane Power,
     Combustion and Blizzard; Ring of Frost;
-  - the Warlock (cloth, 800, Armor 20): damage over time, soul shards
+  - the Warlock (cloth, Armor 20): damage over time, soul shards
     and demons, 40 cards across Affliction, Demonology and Destruction;
     Bane of Doom, Inferno and Hellfire; Exhaustion;
-  - the Druid (leather, 900, Armor 30): Wrath and three forms, treants,
-    40 cards across Balance, Feral and Restoration; Hurricane, Berserk
+  - the Druid (leather, Armor 30): Wrath and three forms, treants,
+    38 cards across Balance, Feral and Restoration; Hurricane, Berserk
     and Tranquility; Nature's Grasp.
 - Balance tools for every class: `tools/balance.lua` takes the class,
   family pickers by index or name and an auto-placer for the placeable;
@@ -313,7 +314,8 @@ inside the addon.
   alive, the damage the tower takes by source and kind, and fuse deaths;
   with `verify` it checks that measuring leaves a run unchanged. A
   class's `feel` option opts a family into a gate over 8 seeds that
-  holds it to melee or ranged limits.
+  holds it to melee or ranged limits; the seed count `gate` plays the
+  feel gates' own seeds.
 - Balance tools on a set's own roster: `tools/bossalone.lua` takes the
   end bosses of the set's last wave and its alternatives, and measures
   every family against each of them; the node margins default to the
@@ -372,7 +374,8 @@ inside the addon.
   fallback: with no enemy in reach the tower waits. Beyond 28 it strikes
   only a caster mid-cast, an elite or a boss (Heroic Throw, Taunt,
   Spearing Strike, Charge and the leaps), Intercept and Piercing Howl's
-  slow aside. Each family's starter brings its stance (Rend Battle
+  slow aside, and a strike a leap's hit fires (Sudden Death, the
+  Weaponmaster Sword), which lands on the leap's target. Each family's starter brings its stance (Rend Battle
   Stance, Whirlwind Berserker Stance, Revenge Defensive Stance) and its
   ring clear (Rend's Sweeping Strikes, Whirlwind, Revenge's Thunder
   Clap); the starters exclude one another, and the stance cards and
@@ -387,8 +390,8 @@ inside the addon.
   10 s, and it keeps its counter-strikes. A stopped cast's caster waits
   its whole cast cooldown again (4 to 12 s on the roster).
 - The Druid runs on the same roster with 1225 health and three
-  starters: Moonkin Form (Starfire, and Typhoon to clear the ring),
-  Feral (Claw and combo points in Cat Form, a Bear Form that comes on
+  starters: Moonkin Form (Starfire at 200%, and Typhoon to clear the
+  ring), Feral (Claw and combo points in Cat Form, a Bear Form that comes on
   by itself once 4 enemies stand within 16 and Swipes, and 30% more
   tower health) and Tree of Life (a treant every 8 s, and 105% more
   tower health). A form casts nothing: Wrath never fires in Cat or Bear
@@ -427,7 +430,13 @@ inside the addon.
   keep theirs.
 - Slip'kik's Savvy takes a marksman's icon (132177) in place of a
   healing spell's.
-- The pre-commit hook runs the suite at the lowest CPU priority.
+- The pre-commit hook runs the suite at the lowest CPU priority. A commit
+  that stages only class files and core test files runs those classes'
+  tests and the core tests; `KK_HOOK_FULL=1` runs every test.
+- Compile refuses a boss group that spawns no boss in some run, under
+  any threat.
+- The inputs one tick logs are capped at 32, the queue's size, the 32nd
+  only a Skip, so a draft's log always replays.
 - The class tree and The Keep share one Talents screen, each with its own
   points and Respec; the setup panel has one Talents button.
 - The window shows its new menu or panel before it hides the old one, so

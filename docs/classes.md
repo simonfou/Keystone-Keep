@@ -10,8 +10,8 @@ In `Content.classes` order. The tower's Armor keeps the class's armour
 type: plate 60 to 70, mail 40 to 50, leather 30, cloth 20. Its health
 places the class. Every class plays the roster, and a tower has the
 health at which the balance gate ([below](#the-balance-gate)) reads a
-run drafted by card value at about 40% and a random draft at 10% or
-less, so the health follows the class's kit and not its armour type:
+run drafted by card value within the placed band of 35-45% and a random
+draft at 10% or less, so the health follows the class's kit and not its armour type:
 the mail Hunter has the most, the cloth Mage the least. U is the
 class's unit (`unit`),
 the damage its powers are written against; the id block is the one
@@ -802,31 +802,37 @@ language version.
 
 ## Shared content
 
-`Content/Shared.lua` holds what every class set uses as is:
+`Content/Shared.lua` holds what every class set takes from it:
 
-- the rules (`Content.shared.rules`), including `pointsPerLevel`, which
-  the Keep reads from whichever class runs, and the thresholds every
-  class shares: `lowHpBp` (2000, the health share at or below which an
-  enemy carries the LOW mark, for every class's executes) and `blockBp`
-  (5000, the share of a blocked hit that still lands). Compile checks
-  both are 0 to 10000;
-- the enemy roster (kinds 40-49), each enemy with its creature type (see
-  [effects.md](effects.md#enemy-casts)), and its waves;
-- the ten neutral cards and the buff one of them grants (buff id 6);
-- the looks of the roster and of the default tower (kind 1);
+- the ten neutral cards and the buff one of them grants (buff id 6),
+  which a class set puts after its own cards and buffs with
+  `Shared.join`;
+- the shared rules (`Content.shared.rules`): `spawnRadius`, `armorK`,
+  `rareDraft`, `pointsPerLevel`, which the Keep reads from whichever
+  class runs, and the thresholds every class shares: `lowHpBp` (2000,
+  the health share at or below which an enemy carries the LOW mark, for
+  every class's executes) and `blockBp` (5000, the share of a blocked
+  hit that still lands). Compile checks both are 0 to 10000. No class
+  set reads this table itself: `Content/Roster.lua` copies these six
+  fields one by one into `Content.roster.rules`, which every class set
+  reads, so a field added here reaches a class only once Roster.lua
+  copies it;
+- the looks of the shared roster and of the default tower (kind 1);
 - `Content.classes`, the nine class keys in the game's order.
 
-A class set references these tables (`rules = Shared.rules`,
-`enemies = Shared.enemies`, `waves = Shared.waves`) and puts the neutral
-cards and the shared buffs after its own with `Shared.join`. It never
-writes them: a change there changes every class.
+It also holds the shared roster (kinds 40-49), each enemy with its
+creature type (see [effects.md](effects.md#enemy-casts)), and its
+waves, which no class set plays: only tests run a set on them.
 
-Two rosters exist, and a class set runs on one of them, its `enemies`
-and `waves` both from the same one:
+A class set never writes these tables: a change to the neutral cards,
+the shared buffs or a copied rule changes every class.
+
+Two rosters exist, and a set runs on one of them, its `enemies` and
+`waves` both from the same one:
 
 - the shared roster, `Content.shared.enemies` and `.waves` (kinds
   40-49): ranged archers and casters that stop at 45, and 20 fixed
-  waves of streamed spawns;
+  waves of streamed spawns, played in tests only;
 - `Content.roster` (`Content/Roster.lua`, kinds 50-66): the Scourge and
   the murlocs, every enemy walking into contact, and 20 waves of packs
   whose alternatives the run's seed draws, with lesser bosses on waves

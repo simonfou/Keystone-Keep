@@ -1462,7 +1462,7 @@ local tests = {
       "Wildfire Bomb's burn lasts " .. sec(math.floor(row("statuses", WILD_BURN).duration * node(15).mods[1].value / BP))
         .. " s longer",
       -- The departures.
-      "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s rather than every 30 s",
+      "**Scatter Shot** comes every " .. sec(scatter.cd) .. " s, where the design gives 20 s",
       "(node 9) brings it to " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s.",
       "**Multi-Shot** is a kit spell for every family, the ring clear, every " .. sec(multi.cd) .. " s on a cooldown "
         .. "of its own. The 1.x spell comes every 10 s, longer",

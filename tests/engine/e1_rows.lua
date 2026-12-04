@@ -399,8 +399,9 @@ end)
 ---------------------------------------------------------------------------
 -- Fallbacks
 
--- Heroic Strike (range 16, cooldown 24) falls back to Throw (range 60) in
--- the kit; Multi-Shot (3 within 60) falls back to Aimed Shot.
+-- Fixture rows, named in the tests after the spells they stand for, not
+-- after any class kit: "Heroic Strike" (range 16, cooldown 24) falls back
+-- to "Throw" (range 60); "Multi-Shot" (3 within 60) to "Aimed Shot".
 sets.ROWS_HEROIC = base({
   strike(1, 24, { range = 16, orElse = 2 }),
   strike(2, 1, { passive = 1 }),

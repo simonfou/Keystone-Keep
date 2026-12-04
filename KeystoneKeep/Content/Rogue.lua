@@ -120,8 +120,8 @@ Content.rogue = {
     -- stand in the swarm at the ring, where every body that reaches the
     -- tower costs at least 1 health a hit and a Skip heals nothing. The
     -- health is set by the balance gate (docs/classes.md): a run drafted
-    -- by card value wins about 40% at keystone 1, a random draft 10% or
-    -- less.
+    -- by card value wins within the placed band of 35-45% at keystone 1,
+    -- a random draft 10% or less.
     hp = 2444, armor = 30,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:

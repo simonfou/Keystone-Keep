@@ -1,2 +1,4 @@
 CLAUDE.md
 tools/local.conf
+/.claude/
+/watch_*

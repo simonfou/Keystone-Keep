@@ -1,10 +1,13 @@
 local addonName, ns = ...
 
--- Content every class shares: the rules, the enemy roster and its waves,
--- the neutral cards and the buff one of them names, the roster's looks and
--- the list of classes. A class set references these tables and never
--- writes them; each set's content hash still covers them. Distances are in
--- arena units, times in ticks (20 per second).
+-- Content every class shares: the neutral cards and the buff one of them
+-- names, which each class set joins after its own; the shared rules, which
+-- Content/Roster.lua copies field by field into the rules every class set
+-- reads; the looks and the list of classes. The enemy roster and its waves
+-- here are played by no class set, only in tests: every class plays
+-- Content.roster. A class set never writes these tables; each set's
+-- content hash covers what it takes. Distances are in arena units, times
+-- in ticks (20 per second).
 
 local Content = ns.Content or {}
 ns.Content = Content

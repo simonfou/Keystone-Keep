@@ -387,7 +387,8 @@ and always-Skip ends at wave 11.0.
 - **Kick** reaches 60, not melee range: most roster casts start on the
   approach, at 50 to 58. With Kick and Improved Kick's lockout at 20,
   the value picker wins 36.7%, against 44.2% at 60. Kick comes back
-  every 10 s with a 5 s lockout, as in 1.x. Improved Kick
+  every 10 s with a 5 s lockout, as in 1.x, where the design gives 12 s.
+  Improved Kick
   takes 2 s off it and adds a 7 s lockout from a second row that fires
   with Kick, rather than a 2 s silence.
 - **Between the Eyes and Sap** reach 60, at a caster mid-cast or an
@@ -420,9 +421,9 @@ and always-Skip ends at wave 11.0.
   cost, so they matter only with Flawless Execution, whose 4-point
   finishers keep 5-point power.
 - **Eviscerate** takes the healthiest enemy in reach, not the nearest: a
-  finisher spent on a swarmer would leave the miniboss standing. **Rupture**
-  takes elites and bosses only, for the same reason: a bleed on a
-  swarmer outlives its target.
+  finisher spent on a swarm body would leave a lesser boss standing.
+  **Rupture** takes elites and bosses only, for the same reason: a bleed
+  on a swarm body outlives its target.
 - **Envenom** deals 600% and a quarter more per dose on its target (a
   mark modifier), which spends the doses: 1350% at 5 doses. It does not
   spend Occult Poison's doses. Its poison bonus is a flat +22.5% chance

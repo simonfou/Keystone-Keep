@@ -340,8 +340,8 @@ tune:
   feet. A tower cannot walk to the enemy, so its traps are thrown. Its
   burst is Survival's second ring clear, thrown every 160 ticks (96 with
   Trap Discipline; Runs, above).
-- **Scatter Shot** comes every 12 s rather than every 30 s, so the
-  interrupt answers casts in every wave; Improved Scatter Shot (node 9)
+- **Scatter Shot** comes every 12 s, where the design gives 20 s (30 s
+  in 1.x), so the interrupt answers casts in every wave; Improved Scatter Shot (node 9)
   brings it to 9 s.
 - **Intimidation** is a talent on the beast (an interrupt with a fallback
   bite) rather than a spell: the stun comes from the beast, at a caster

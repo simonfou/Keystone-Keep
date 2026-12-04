@@ -1,8 +1,8 @@
 local addonName, ns = ...
 
 -- The Warrior: its kit and its three families' cards, on the shared
--- rules and neutral cards (Content/Shared.lua) and the Scourge and murloc
--- roster with its waves (Content/Roster.lua). Distances
+-- neutral cards (Content/Shared.lua) and the Scourge and murloc roster
+-- with its rules and waves (Content/Roster.lua). Distances
 -- are in arena units, times in ticks (20 per second), powers in basis
 -- points of the class unit (72, one rank-1 Heroic Strike). Card ids are
 -- spell ids and icons are file ids; card names and faces live in the
@@ -98,7 +98,8 @@ Content.warrior = {
     -- reaches the tower costs at least 1 health a hit and a Skip heals
     -- nothing; 5% dodge, as every character has. The health is set by
     -- the balance gate (docs/classes.md): a run drafted by card value
-    -- wins about 40% at keystone 1, a random draft 10% or less.
+    -- wins within the placed band of 35-45% at keystone 1, a random
+    -- draft 10% or less.
     hp = 1955, armor = 70,
     mods = { { stat = D.M_DODGE, value = 500 } },
     -- The base attack first. With no enemy in its reach the tower waits:
