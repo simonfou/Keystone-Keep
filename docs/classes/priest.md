@@ -272,7 +272,8 @@ tables) reads a mean of 37.2%, every row G1-G8 passing.
 
 Chastise decides runs. That gate's two tables (its outdir's `tables/`
 files) value it at 2.02 and 2.46 waves, the highest of the class's
-cards; the next spell card, Divine Aegis, reads 0.55 and 0.58.
+cards; the next card but its own Rank card, Divine Aegis, reads 0.55
+and 0.58.
 
 ### Runs
 
