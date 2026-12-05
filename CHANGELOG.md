@@ -568,3 +568,6 @@ inside the addon.
   power, compounding, where the shared rules keep 10%.
 - The nine classes play the roster. The shared roster stays in the
   content, played by no class.
+- The HUD's line for a ready placeable reads "<placeable> ready". It fits
+  the default window of a 1080-unit screen for every class, at the text
+  width measured on the client (up to 6.4 units a character).

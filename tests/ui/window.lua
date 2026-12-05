@@ -924,10 +924,11 @@ test("window: a window that fails to build stays hidden, says so, and the saved 
 end, nil, 0.1)
 
 test("window: the HUD's bar, status line and ultimate's button never overlap; the placeable's lines fit at 1080's default", function()
-  -- About 5 px a character in the status line's 10 px font. The lines
-  -- are checked at the default window of a 1080-unit screen; on shorter
-  -- screens the default window is narrower than they are.
-  local function textW(text) return #text * 5 end
+  -- Up to 6.4 px a character in the status line's 10 px font, as measured
+  -- on the client. The lines are checked at the default window of a
+  -- 1080-unit screen; on shorter screens the default window is narrower
+  -- than they are.
+  local function textW(text) return #text * 6.4 end
   for _, screenH in ipairs({ 668, 768, 1080 }) do
     for _, size in ipairs({ "smallest", "default" }) do
       local what = screenH .. " " .. size

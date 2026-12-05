@@ -97,7 +97,7 @@ L.WAVE_FMT = "Wave %.0f"
 L.RUN_TITLE_FMT = "+%.0f   %s/%.0f"
 L.ULTIMATE = "Ultimate"
 L.ULT_SPENT = "Ultimate used"
-L.PLACE_READY_FMT = "%s: click the board"
+L.PLACE_READY_FMT = "%s ready"
 L.PLACE_WAIT_FMT = "%s in %.0f s"
 L.NEXT_LEVEL_FMT = "Keystone +%.0f"
 
