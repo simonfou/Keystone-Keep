@@ -1180,7 +1180,7 @@ test("gate: tools/gate.lua plays a loadout, as the keystone trims it, and stamps
   local fresh = tempDir()
   for _, bad in ipairs({ "nodes=17", "nodes=0", "nodes=1,1", "keep=-1", "keep=x", "ult=x", "node=1",
     "top=4", "keep=1 top=-1", "keep=1 top=x", ("keep=1 top=%d"):format(Sim.Defs.KEYSTONE_MAX + 1), "spend=2",
-    "spend=x" }) do
+    "spend=x", "place=2", "place=x", "ultfrom=0", "ultfrom=x", "ultfrom=1.5" }) do
     check(toolStatus("play legacy random 2 1 " .. fresh .. " " .. bad) ~= 0, bad .. " refused")
   end
   check(readFile(fresh .. "/stamp-LEGACY.txt") == nil, "nothing stamped")
@@ -1236,6 +1236,54 @@ test("gate: tools/gate.lua takes the whole Keep at keystone 1 below a higher cla
   check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout nodes 0 ult 0 keep 0,0,3,3 top 4, "
     .. "Refresh and Banish spent\n"):format(content)), "the report names both: " .. out)
   os.execute("rm -r '" .. dir .. "' '" .. spent .. "' '" .. hand .. "'")
+end, nil, 6)
+
+test("gate: tools/gate.lua drops the placeable and fires the ultimate at an elite when told to", function()
+  local seed = 1000 + 7919 * 2
+  local content = Sim.contentHash(Sim.contentFor(T.LEGACY))
+  local at = Balance.loadoutAt(Sim, T.LEGACY, { nodes = 1 + 2 ^ 15, ult = 1, keep = {} }, 1)
+  local text = "nodes 32769 ult 1 keep 0,0,0,0"
+  local plain = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true })
+  local placed = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true, place = true })
+  local early = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true, ultFrom = 1 })
+  local both = Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true, place = true, ultFrom = 1 })
+  -- A run's line in a .runs file opens with its status, wave, tick and
+  -- the tower's health at the end.
+  local function head(r) return ("2 %s %d %d %d "):format(r.status, r.wave, r.tick, r.hp) end
+  local function ran(path, r)
+    local text = readFile(path)
+    return text ~= nil and text:sub(1, #head(r)) == head(r)
+  end
+  local lines = {}
+  for i, r in ipairs({ plain, placed, early, both }) do lines[i] = head(r) end
+  for i = 1, 4 do
+    for j = i + 1, 4 do check(lines[i] ~= lines[j], ("runs %d and %d differ"):format(i, j)) end
+  end
+  -- ultFrom above the last wave is the end boss alone.
+  eq(head(Balance.play(Sim, T.LEGACY, "random", 1, seed, at, { log = true, ultFrom = 99 })), lines[1],
+    "an elite from wave 99 on: never")
+  local dir = tempDir()
+  local out = tool("play legacy random 2 1 " .. dir .. " nodes=1,16 place=1 ultfrom=1")
+  check(out:find("the runs drop the placeable at the nearest enemy\n"
+    .. "the runs fire the ultimate at an elite from wave 1\n", 1, true), "it says so: " .. out)
+  eq(readFile(dir .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s %s place ultfrom 1\n"):format(
+    content, tostring(Sim.SIM_VERSION), text), "the stamp names both")
+  check(ran(dir .. "/runs/LEGACY-random-2.runs", both), "the run that places and fires early")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1,16") ~= 0, "neither, in an outdir of both")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1,16 place=1") ~= 0, "no timing, in an outdir of both")
+  check(toolStatus("play legacy random 2 1 " .. dir .. " nodes=1,16 place=1 ultfrom=2") ~= 0, "another wave")
+  out = tool("play legacy random 2 1 " .. dir .. "/one nodes=1,16 place=1")
+  check(ran(dir .. "/one/runs/LEGACY-random-2.runs", placed), "the run that places")
+  out = tool("play legacy random 2 1 " .. dir .. "/none nodes=1,16")
+  eq(readFile(dir .. "/none/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s %s\n"):format(content,
+    tostring(Sim.SIM_VERSION), text), "with neither, the stamp is unchanged")
+  check(ran(dir .. "/none/runs/LEGACY-random-2.runs", plain), "and the run")
+  local hand = tempDir()
+  handGate(hand, gateNamed("edges"))
+  out = tool("report legacy " .. hand .. " report=1 n=10 learn=101 runs=2 spread=103 nodes=1,16 place=1 ultfrom=10")
+  check(out:find(("^gate LEGACY, keystone 1, content %.0f, loadout " .. text .. ", placeable dropped, "
+    .. "ultimate at an elite from wave 10\n"):format(content)), "the report names both: " .. out)
+  os.execute("rm -r '" .. dir .. "' '" .. hand .. "'")
 end, nil, 6)
 
 test("gate: tools/gate.lua with tables= borrows another gate's tables: no learning job, no table learned, a report named apart", function()

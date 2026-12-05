@@ -238,6 +238,18 @@ function Balance.autoPlace(Sim, w)
   return Sim.queueInput(w, "place", w.ent.x[s], w.ent.y[s])
 end
 
+-- Whether an elite enemy stands on the field.
+local function eliteStands(Sim, w)
+  local ent = w.ent
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == Sim.World.TEAM_ENEMY and Sim.Int.hasBit(ent.flags[s], Sim.Defs.FLAG_ELITE) then
+      return true
+    end
+  end
+  return false
+end
+
 -- The family a run steers to: N for picker familyN (or a family name),
 -- otherwise the family of the most owned non-kit shown cards of a family
 -- (the lowest on a tie), 0 when there is none.
@@ -290,8 +302,10 @@ function Balance.spendChoice(w, pickerName, names)
 end
 
 -- Plays one run to its end, with loadout's nodes, ult and keep if given.
--- opts: place (true: the auto-placer drops the placeable), names (the
--- class's family names), spend (true: spend the run's Refresh and Banish
+-- The ultimate fires once, as soon as an end boss stands; with
+-- opts.ultFrom = N, also as soon as an elite stands from wave N on.
+-- opts: place (true: the auto-placer drops the placeable), ultFrom, names
+-- (the class's family names), spend (true: spend the run's Refresh and Banish
 -- uses by Balance.spendChoice, one draft input a step, before each pick;
 -- a refused one falls through to the pick), start(w) (called once with
 -- the new world) and after(w) (called after each step and its events),
@@ -307,6 +321,7 @@ end
 -- wave opens (wave 0: the starter draft).
 function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   opts = opts or {}
+  local ultFrom = opts.ultFrom
   local h = { seed = seed, keystone = keystone, class = class }
   if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
   local w = Sim.newRun(h)
@@ -346,7 +361,9 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
         Sim.queueInput(w, "pick", i)
       end
     else
-      if not ult and w.cache.bossN > 0 then ult = Sim.queueInput(w, "ult") end
+      if not ult and (w.cache.bossN > 0 or (ultFrom and w.wave >= ultFrom and eliteStands(Sim, w))) then
+        ult = Sim.queueInput(w, "ult")
+      end
       if opts.place then Balance.autoPlace(Sim, w) end
     end
     Sim.step(w)

@@ -739,14 +739,16 @@ format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
   [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]
-  [top=<level>] [spend=1]` plays seeds `1000 + 7919 * i` with a
+  [top=<level>] [spend=1] [place=1] [ultfrom=<wave>]` plays seeds
+  `1000 + 7919 * i` with a
   `tests/balance.lua` picker (the class's family names stand for
   `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
   writing the runs' lines, their draft logs and its CPU time; with
   `shard=i/n` one process plays every n-th job. A job already complete
   is not played again, so a cut gate resumes, and an outdir stamped
   with other content, another keystone, another loadout or other
-  spending is refused, so runs of two contents never mix. `nodes=`,
+  spending, placing or ultimate timing is refused, so runs of two
+  contents never mix. `nodes=`,
   `ult=` and `keep=` give a loadout as `tools/balance.lua` takes them:
   the runs take the part the point caps allow (`Balance.loadoutAt`),
   which `play` prints; without them nothing is bought. The Keep's cap
@@ -756,8 +758,14 @@ format):
   run at keystone 1 can hold the whole Keep. The runs leave their
   Refresh and Banish uses unspent unless `spend=1`, which spends them as
   `tools/balance.lua`'s spend option does (`Balance.spendChoice`); the
-  Keep's ranks that only add uses buy nothing without it. `log` is
-  `play` with `random`.
+  Keep's ranks that only add uses buy nothing without it. The runs
+  never drop the placeable unless `place=1`, which drops it at the
+  nearest enemy whenever it is ready (`Balance.autoPlace`), and they
+  fire the ultimate when an end boss stands, on wave 20: with
+  `ultfrom=<wave>` they also fire it as soon as an elite stands from
+  that wave on. Without the two, a bought placeable does nothing and an
+  ultimate nothing before wave 20, so a read of a loadout that owns them
+  measures a player who never clicks. `log` is `play` with `random`.
 - `learn <table> <first> <last> <log>...` learns a table from the runs of
   a window, every one of them logged.
 - `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,

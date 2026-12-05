@@ -525,7 +525,10 @@ inside the addon.
   starter winning more than half its runs. A class may state its own
   rule for a row, and the report names it. A gate can borrow another
   gate's card-value tables (`tables=<outdir>`) to read a small change in
-  about a third of the runs, and run under LuaJIT (`KK_GATE_LUA`).
+  about a third of the runs, and run under LuaJIT (`KK_GATE_LUA`). Its
+  runs can drop the placeable at the nearest enemy (`place=1`) and fire
+  the ultimate at an elite from a given wave (`ultfrom=<wave>`); without
+  these they never drop it and fire the ultimate on wave 20 only.
 - The Hunter runs on the roster as a mail tower of 2700 health and
   Armor 40. Auto Shot reaches 70 and waits with no enemy in reach;
   Multi-Shot (135% to the 3 nearest within 70 every 6 s, on a cooldown
