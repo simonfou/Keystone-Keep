@@ -51,7 +51,7 @@ L.NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health"
 L.NODE_WARRIOR_15 = "Rallying Shout"
 L.NODE_WARRIOR_15_FACE = "Shout lasts 15 s, counters 150%"
 L.NODE_WARRIOR_16 = "Mocking Banner"
-L.NODE_WARRIOR_16_FACE = "A banner that taunts for 10 s; 60 s"
+L.NODE_WARRIOR_16_FACE = "Click the board: taunts 10 s; 60 s"
 
 L.CARD_78 = "Heroic Strike"
 L.CARD_78_FACE = "100% swing every 1.2 s at reach 20"

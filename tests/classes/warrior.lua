@@ -2095,7 +2095,7 @@ local tests = {
       NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health",
       NODE_WARRIOR_15_FACE = "Shout lasts " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s, counters "
         .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%",
-      NODE_WARRIOR_16_FACE = "A banner that taunts for " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
+      NODE_WARRIOR_16_FACE = "Click the board: taunts " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
         .. sec(ab(BANNER).cd) .. " s",
       CARD_78 = pct(H.power) .. "% swing every " .. sec(H.cd) .. " s at reach " .. n(H.range),
       CARD_772 = pct(rend.power * rend.duration / rend.period) .. "% bleed over " .. sec(rend.duration) .. " s, "

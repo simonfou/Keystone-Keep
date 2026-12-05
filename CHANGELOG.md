@@ -571,3 +571,5 @@ inside the addon.
 - The HUD's line for a ready placeable reads "<placeable> ready". It fits
   the default window of a 1080-unit screen for every class, at the text
   width measured on the client (up to 6.4 units a character).
+  Mocking Banner's node says to click the board, as the eight other
+  placeables' nodes do.
