@@ -330,8 +330,8 @@ seeds):
   tools/test.sh` prints them): 2.4% to 3.1% of the tower's attacks,
   every one at a caster mid-cast, an elite or a boss, or Kick at a cast.
 - Boss alone, against the real tower (`tools/bossalone.lua rogue`,
-  keystone 7): margins 4.24 to 7.41 (Ramstein: Assassination 7.41,
-  Combat 4.32, Subtlety 4.63; Aku'mai: 6.68, 5.46, 4.24), against the
+  keystone 7): margins 4.32 to 7.19 (Ramstein: Assassination 7.19,
+  Combat 4.32, Subtlety 4.63; Aku'mai: 6.68, 5.66, 4.36), against the
   reference's 1.59: a tower sized for the swarm. Assassination kills the
   boss alone in 894 and 855 ticks, x0.62 and x0.59 the 1450-tick
   reference, faster than its x1.5 spread allows; Combat and Subtlety

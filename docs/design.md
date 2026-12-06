@@ -247,7 +247,10 @@ Combat rules shared by every class:
 - **Keystone levels**: one ladder per class. A win unlocks the next level,
   and any unlocked level can be replayed. Each level adds about 8% enemy
   health and damage, compounding. Level 1 is an on-ramp won within a few
-  attempts; the game turns hard from about level 4-5.
+  attempts. From level 2 the ladder is hard by pressure, never by a wall:
+  a class's main build, played with what its points buy, is meant to win
+  about one run in two at level 2, two in five at 3, three in ten at 4
+  and one in five at 5.
 - **Affixes**: Mythic+ affixes in tower-defense form (Fortified, Tyrannical,
   Bolstering, Raging, Sanguine, Teeming), fixed per keystone level from a
   data table — for example Fortified from level 2, a behaviour affix from 4,

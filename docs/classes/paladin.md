@@ -325,9 +325,9 @@ seeds):
   points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
   20 seeds and 2.4 to 3.5 on 40: the family scripts' runs end on wave
   13.1 to 14.9 on average, before the waves that hold the most enemies.
-- Boss alone at keystone 7, against the real tower: margins 3.63 (Holy),
-  0.96 (Protection) and 1.99 (Retribution) on Ramstein, 3.28, 1.04 and
-  2.14 on Aku'mai. Protection kills slowly behind its retaliation cards,
+- Boss alone at keystone 7, against the real tower: margins 3.66 (Holy),
+  0.96 (Protection) and 1.96 (Retribution) on Ramstein, 3.39, 1.08 and
+  2.15 on Aku'mai. Protection kills slowly behind its retaliation cards,
   which stay out of the measure: its time is x2.36 and x2.29 the
   reference, and its margin is under 1 on Ramstein, where the boss
   would bring its tower down first. The boss-alone run is not tuned: the
@@ -415,7 +415,7 @@ Command.
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's numbers
   Seal of Command's runs win 10.8%, and the Retribution build's
-  boss-alone margins read 1.44 and 1.64 (1.99 and 2.14 as built).
+  boss-alone margins read 1.44 and 1.64 (1.96 and 2.15 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave

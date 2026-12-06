@@ -499,10 +499,10 @@ seeds):
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
 - Boss alone, against the real tower (`tools/bossalone.lua warrior`,
-  keystone 7): Ramstein, Arms margin 4.84, Fury 2.86, Protection 2.94;
-  Aku'mai, Arms 4.29, Fury 3.28, Protection 3.49. Protection's times to
-  kill are outside the 1.5x spread on both (x1.51 the reference on
-  Ramstein, x1.60 on Aku'mai), Fury's inside (x1.46 and x1.41). The
+  keystone 7): Ramstein, Arms margin 4.67, Fury 2.83, Protection 2.83;
+  Aku'mai, Arms 4.29, Fury 3.31, Protection 3.49. Protection's times to
+  kill are outside the 1.5x spread on both (x1.53 the reference on
+  Ramstein, x1.59 on Aku'mai), Fury's inside (x1.46 and x1.45). The
   boss-alone run is not tuned: the margin reads the tower's 1955 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves.

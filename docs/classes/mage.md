@@ -296,10 +296,10 @@ tune:
   on wave 10, and the random picker wins at most 9 of the first 60
   (`randomGate`); it wins 2 of them.
 - Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Arcane 1409 and 1239, Fire 1226 and
-  1130, Frost 1742 and 1618 (0.78 to 1.20 times the reference, inside
+  to kill Ramstein and Aku'mai: Arcane 1409 and 1239, Fire 1066 and
+  979, Frost 1742 and 1618 (0.68 to 1.20 times the reference, inside
   its 1.5 spread). The margins against the boss's health: Arcane 1.03
-  and 1.34, Fire 1.46 and 1.63, Frost 0.96 and 1.07: on Ramstein the
+  and 1.34, Fire 1.78 and 1.95, Frost 0.96 and 1.07: on Ramstein the
   Frost build's real tower falls first. The boss-alone run is not
   tuned: it reads the tower's 887 health against the end boss's
   damage. Frost is the slowest family on a boss alone: Frost Nova never

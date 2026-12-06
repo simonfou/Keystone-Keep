@@ -2151,8 +2151,8 @@ return {
         "At 8 s Holy Shock's runs win 31.7%, against 42.5% at 5 s",
         "With 250% and 400% every 15 s Holy Shock's runs win 12.5%; with Holy Shock 450% alone 26.7%; with both 42.5%",
         "at the design's numbers Seal of Fury's runs win 75.8%, against 20.0% as built",
-        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 1.44 and 1.64 (1.99 and"
-          .. " 2.14 as built)" }
+        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 1.44 and 1.64 (1.96 and"
+          .. " 2.15 as built)" }
       local covered = {}
       local function cover(p)
         local at = 1
