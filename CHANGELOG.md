@@ -384,6 +384,10 @@ inside the addon.
   resumed.
 - Fortitude gives 2% tower health per rank, 10% at full ranks, in place
   of 4% and 20%.
+- Mage: Combustion lasts 36 s in place of 12 s. Combustion+ (node 10)
+  gives +100% Fire damage while Combustion lasts, in place of a longer
+  Combustion. Cold Snap (node 14) also makes Blizzard's storm last 16 s
+  in place of 8 s.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is

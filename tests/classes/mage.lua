@@ -165,7 +165,7 @@ local function buffSpan(nodes, ult)
   park(w, SWARMER, 0, 40)
   Sim.queueInput(w, "ult")
   local from, to
-  playTo(w, 600, function(kind, a, b, x, y, v, t)
+  playTo(w, 800, function(kind, a, b, x, y, v, t)
     if kind == "buff" and b == 1 and not from then from = t end
     if kind == "buff" and b == 0 and not to then to = t end
   end)
@@ -687,8 +687,8 @@ local tests = {
     eq(table.concat(out, " "), "10 2", "10 at the first pulse, 2 at the next")
   end },
 
-  { "Blizzard pulses over the field each second for 8 s, then freezes it; Blizzard+ holds it 6 s", function()
-    local function storm(nodes)
+  { "Blizzard pulses over the field each second for 8 s, 16 s with node 14, then freezes it; Blizzard+ holds it 6 s", function()
+    local function storm(nodes, limit)
       local w = run(nodes, 11)
       own(w, 116)
       local s = park(w, SWARMER, 0, 50)
@@ -696,7 +696,7 @@ local tests = {
       local id = w.ent.id[s]
       local pulses, freeze, hits = {}, {}, {}
       local on = false
-      playTo(w, 200, function(kind, a, b, x, y, v, t)
+      playTo(w, limit or 200, function(kind, a, b, x, y, v, t)
         if kind == "shot" or kind == "area" then on = kind == "area" and b == STORM_PULSE end
         if kind == "area" and b == STORM_PULSE then pulses[#pulses + 1] = t end
         if kind == "area" and b == BLIZZ_FREEZE then freeze[#freeze + 1] = t end
@@ -710,15 +710,19 @@ local tests = {
     eq(hits, "44 44 44 44 44 44 44 44", "each pulse at 85% of Frostbolt")
     eq(freeze, "160", "the freeze when it ends")
     eq(untilT, 241, "the field frozen 80 ticks from the next phase")
-    pulses, hits, freeze, untilT = storm(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13 + 2 ^ 14)
-    eq(untilT, 281, "Blizzard+: 120 ticks")
+    pulses, hits, freeze, untilT = storm(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13, 400)
+    eq(pulses, "0 20 40 60 80 100 120 140 160 180 200 220 240 260 280 300", "node 14: 16 pulses")
+    eq(freeze, "320", "the freeze after 16 s")
+    eq(untilT, 401, "still 80 ticks")
+    pulses, hits, freeze, untilT = storm(2 ^ 10 + 2 ^ 11 + 2 ^ 12 + 2 ^ 13 + 2 ^ 14, 400)
+    eq(untilT, 441, "Blizzard+: 120 ticks")
   end },
 
-  { "the ultimates' buffs: 15 s, 12 s and 8 s; nodes 5 and 10 lengthen theirs to 20 s and 16 s", function()
+  { "the ultimates' buffs: 15 s, 36 s and 8 s; node 5 lengthens Arcane Power to 20 s, node 10 leaves Combustion's span", function()
     eq(buffSpan(1, 1), "0-300", "Arcane Power")
     eq(buffSpan(1 + 2 + 4 + 8 + 16, 1), "0-400", "Arcane Power+")
-    eq(buffSpan(2 ^ 5, 6), "0-240", "Combustion")
-    eq(buffSpan(2 ^ 5 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, 6), "0-320", "Combustion+")
+    eq(buffSpan(2 ^ 5, 6), "0-720", "Combustion")
+    eq(buffSpan(2 ^ 5 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, 6), "0-720", "Combustion+")
     eq(buffSpan(2 ^ 10, 11), "0-160", "Blizzard")
   end },
 
@@ -730,14 +734,14 @@ local tests = {
     Sim.queueInput(w, "ult")
     local during, after = {}, {}
     local shot = false
-    playTo(w, 400, function(kind, a, b, x, y, v, t)
+    playTo(w, 880, function(kind, a, b, x, y, v, t)
       if kind == "shot" then shot = v == FIREBALL end
       if kind == "hit" and b == id and shot then
-        local l = t <= 240 and during or after
+        local l = t <= 720 and during or after
         l[#l + 1] = v % 2
       end
     end)
-    eq(table.concat(during, ""), "1111111", "every Fireball crits for 12 s")
+    eq(table.concat(during, ""), string.rep("1", 19), "every Fireball crits for 36 s")
     eq(table.concat(after, ""), "000", "none after, with no crit chance")
 
     local p = run(2 ^ 5, 6)
@@ -748,6 +752,31 @@ local tests = {
     playTo(p, 2)
     eq(Mods.rate(p, PYRO_TAGS, D.FIRE), 40000, "Pyroblast cools down 4 times as fast")
     eq(Mods.rate(p, D.TAG_SPELL, D.FIRE), 10000, "other Fire spells unchanged")
+  end },
+
+  { "Combustion+: +100% Fire damage for as long as Combustion, the other schools unchanged", function()
+    local function fire(w) return Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FIRE) end
+    local function frost(w) return Mods.sum(w, D.M_DAMAGE, D.TAG_SPELL, D.FROST) end
+    local w = run(2 ^ 5 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, 6)
+    own(w, 5143)
+    park(w, SWARMER, 0, 40)
+    local f0, c0 = fire(w), frost(w)
+    Sim.queueInput(w, "ult")
+    playTo(w, 2)
+    eq(fire(w) - f0, 10000, "Fire damage doubled")
+    eq(frost(w), c0, "Frost unchanged")
+    playTo(w, 719)
+    eq(fire(w) - f0, 10000, "still up on Combustion's last tick")
+    playTo(w, 722)
+    eq(fire(w), f0, "gone with Combustion")
+
+    local p = run(2 ^ 5, 6)
+    own(p, 5143)
+    park(p, SWARMER, 0, 40)
+    local p0 = fire(p)
+    Sim.queueInput(p, "ult")
+    playTo(p, 2)
+    eq(fire(p), p0, "nothing without node 10")
   end },
 
   { "Pyroblast: 1100% and a burn of 25% every second for 6 s, every 8 s", function()
@@ -1503,15 +1532,15 @@ local tests = {
       { 8, "The draft can offer Frostfire Bolt, to Fire and Frost: a bolt that burns and chills." },
       { 9, "Fire Blast reaches " .. n0(fbl.range + n9[1].value) .. " instead of " .. n0(fbl.range)
         .. " and comes back " .. sec(fbl.cd - hasted(fbl.cd, n9[2].value)) .. " s sooner." },
-      { 10, "Combustion lasts " .. sec(longer(comb.duration, node(10).mods[1].value)) .. " s instead of "
-        .. sec(comb.duration) .. " s." },
+      { 10, "+" .. pct(bf(7460).mods[1].value) .. "% Fire damage while Combustion lasts." },
       { 11, "Ultimate: for " .. sec(bliz.duration) .. " s, every enemy takes " .. pct(storm.power * BP / fr.power)
         .. "% of Frostbolt and a " .. pct(storm.slowBp) .. "% chill each second, then freezes for "
         .. sec(freeze.stunTicks) .. " s." },
       { 12, "Ring of Frost every " .. sec(hasted(ring.cd, n12[1].value)) .. " s instead of " .. sec(ring.cd)
         .. " s, radius " .. n0(longer(rp.radius, n12[2].value)) .. " instead of " .. n0(rp.radius) .. "." },
       { 13, "The draft can offer Frozen Orb: an orb that chases enemies and chills them." },
-      { 14, "The draft can offer Cold Snap: every " .. sec(ab(COLD_SNAP).cd) .. " s, every Frost spell is ready." },
+      { 14, "Blizzard lasts " .. sec(longer(bliz.duration, node(14).mods[1].value)) .. " s instead of " .. sec(bliz.duration)
+        .. " s. The draft can offer Cold Snap: every " .. sec(ab(COLD_SNAP).cd) .. " s, every Frost spell is ready." },
       { 15, "Blizzard's final freeze lasts " .. sec(longer(freeze.stunTicks, node(15).mods[1].value))
         .. " s instead of " .. sec(freeze.stunTicks) .. " s." },
       { 16, "Click the board to drop a ring that freezes each enemy inside once. Every " .. sec(ring.cd) .. " s." },
@@ -1676,12 +1705,13 @@ local tests = {
       -- Tree.
       "Node 4, Improved Counterspell: Counterspell every " .. sec(hasted(cs.cd, node(4).mods[1].value)) .. " s, and a "
         .. sec(ab(CS_STUN).stunTicks) .. " s stun on the caster it counters.",
-      "Nodes 5 and 10 lengthen Arcane Power to " .. sec(longer(ap.duration, node(5).mods[1].value))
-        .. " s and Combustion to " .. sec(longer(comb.duration, node(10).mods[1].value)) .. " s",
+      "Node 5 lengthens Arcane Power to " .. sec(longer(ap.duration, node(5).mods[1].value)) .. " s",
+      "Node 10, Combustion+: +" .. pct(bf(7460).mods[1].value) .. "% Fire damage while Combustion lasts",
       "Node 9, Improved Fire Blast: range " .. n0(fbl.range + node(9).mods[1].value) .. ", every "
         .. sec(hasted(fbl.cd, node(9).mods[2].value)) .. " s.",
       "Node 12, Ring of Frost+: every " .. sec(hasted(ab(7003).cd, node(12).mods[1].value)) .. " s, radius "
         .. n0(longer(rp.radius, node(12).mods[2].value)) .. ".",
+      "Node 14, Cold Snap: besides its card, Blizzard's storm lasts " .. sec(longer(bliz.duration, node(14).mods[1].value)) .. " s",
       "Node 15, Blizzard+: the storm's final freeze lasts "
         .. sec(longer(ab(BLIZZ_FREEZE).stunTicks, node(15).mods[1].value)) .. " s.",
       -- Departures.
@@ -1800,6 +1830,11 @@ return {
     inputs = { [400] = { "ult" }, [500] = { "place", 20 * 256, 30 * 256 }, [1700] = { "place", 0, 0 } },
     -- Frost Armor answers hits on the tower: retaliation. The Ward slot's
     -- shields defend.
+    -- Node-owned: the tough runs own only their ultimate's node. The
+    -- class tests cover it.
+    untouched = {
+      ["buff:7460"] = "Combustion+'s Fire damage (node 10)",
+    },
     support = { 1463, 543, 11426 },
     families = { "arcane", "fire", "frost" },
     -- Every family is ranged: Shoot reaches 60 and kills on the approach,

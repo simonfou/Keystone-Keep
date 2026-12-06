@@ -62,6 +62,7 @@ local FIREBALL_DOT, PYRO_DOT, RING_CAUGHT, IGNITE = 7401, 7402, 7403, 7404
 local FIRE_VULN, LB_DOT, LB_SPREAD, WINTERS_CHILL = 7405, 7406, 7407, 7408
 local AP_BUFF, COMB_BUFF, BLIZZ_BUFF, SNAP_BUFF, POM_BUFF = 7451, 7452, 7453, 7454, 7455
 local FOF_BUFF, MS_BUFF, FW_BUFF, IB_BUFF = 7456, 7457, 7458, 7459
+local COMBP_BUFF = 7460
 local CHARGES, HEAT_C, MS_STORE = 7501, 7502, 7503
 -- Wards and pets: the ring; the Armor slot's two cards; the Ward slot's
 -- three; the two ground spells.
@@ -260,10 +261,13 @@ Content.mage = {
     { id = AP_BUFF, duration = 300, ultimate = 1, tags = AP_T,
       mods = { { stat = D.M_DAMAGE, tag = SPELL, value = 5000 } } },
     -- Every Fire hit crits; Pyroblast cools down four times as fast.
-    { id = COMB_BUFF, duration = 240, ultimate = 1, tags = COMB_T,
+    { id = COMB_BUFF, duration = 720, ultimate = 1, tags = COMB_T,
       mods = { { stat = D.M_CRIT, school = D.FIRE, value = 10000 },
         { stat = D.M_HASTE, tag = PYRO, value = 30000 } } },
-    { id = BLIZZ_BUFF, duration = 160, ultimate = 1, endAbility = BLIZZ_FREEZE },
+    -- Combustion+: Fire damage doubled for as long as Combustion.
+    { id = COMBP_BUFF, duration = 720, ultimate = 1, tags = COMB_T,
+      mods = { { stat = D.M_DAMAGE, school = D.FIRE, value = 10000 } } },
+    { id = BLIZZ_BUFF, duration = 160, ultimate = 1, tags = BLIZZ_T, endAbility = BLIZZ_FREEZE },
     -- One tick: starting makes every Frost spell on cooldown ready.
     { id = SNAP_BUFF, duration = 1, cdTag = FROSTSP, cdTo = 100000 },
     -- A marker for Presence of Mind's cast.
@@ -460,9 +464,9 @@ Content.mage = {
     { id = 9, branch = FIRE, cost = 3, icon = 135807, after = { 8 },
       mods = { { stat = D.M_RANGE, tag = FIREBLAST, value = 15 },
         { stat = D.M_HASTE, tag = FIREBLAST, value = 2000 } } },
-    -- Combustion+: 16 s.
+    -- Combustion+: its own buff, cast with Combustion.
     { id = 10, branch = FIRE, cost = 3, icon = 135824, after = { 9 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = COMB_T, value = 3334 } } },
+      triggers = { { on = D.ON_CAST, ability = ULT_COMB, effect = D.EFF_BUFF, a = COMBP_BUFF } } },
     -- Blizzard: the storm's pulses belong to the node.
     { id = 11, branch = FROST, cost = 1, icon = 135857, ultimate = ULT_BLIZZ,
       abilities = { STORM_PULSE, BLIZZ_FREEZE } },
@@ -471,7 +475,9 @@ Content.mage = {
       mods = { { stat = D.M_HASTE, tag = PLACE, value = 3334 },
         { stat = D.M_RADIUS, tag = PLACE, value = 2858 } } },
     { id = 13, branch = FROST, cost = 2, icon = 135851, after = { 12 } },
-    { id = 14, branch = FROST, cost = 3, icon = 135865, after = { 13 } },
+    -- Cold Snap: its card, and the storm lasts 16 s.
+    { id = 14, branch = FROST, cost = 3, icon = 135865, after = { 13 },
+      mods = { { stat = D.M_BUFF_DURATION, tag = BLIZZ_T, value = 10000 } } },
     -- Blizzard+: the final freeze lasts 6 s.
     { id = 15, branch = FROST, cost = 3, icon = 135857, after = { 14 },
       mods = { { stat = D.M_DURATION, tag = BLIZZ_T, value = 5000 } } },

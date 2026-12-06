@@ -292,6 +292,8 @@ test("tower: each ultimate's ring shows under the tower while its buff runs, and
         class .. ": on the board, over its background")
       local len, low = buffLeft(w, e.buff), 0.5
       while buffLeft(w, e.buff) > 0 and w.status == "running" do
+        -- A long buff outlasts its wave: the draft is passed.
+        if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
         Sim.step(w)
         Sim.drainEvents(w, function() end)
         Board.render(w, 1)

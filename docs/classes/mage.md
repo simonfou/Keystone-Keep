@@ -80,7 +80,7 @@ Explosion holds the ring.
 | Family | Starter | Ring clear | Ultimate (node) |
 | --- | --- | --- | --- |
 | Arcane | Arcane Missiles | Arcane Explosion (kit) | Arcane Power, +50% spell damage for 15 s, full and held charges (1) |
-| Fire | Fireball | Arcane Explosion (kit); Flamestrike, Blast Wave when drafted | Combustion, every Fire hit crits for 12 s, Pyroblast 4 times as fast (6) |
+| Fire | Fireball | Arcane Explosion (kit); Flamestrike, Blast Wave when drafted | Combustion, every Fire hit crits for 36 s, Pyroblast 4 times as fast (6) |
 | Frost | Frostbolt | Arcane Explosion (kit); Blizzard, Cone of Cold, Frost Nova when drafted | Blizzard, a storm over the field for 8 s, then a 4 s freeze (11) |
 
 ### Arcane
@@ -190,10 +190,13 @@ drafted card waits for the rest of its run.
   Snap.
 - Node 4, Improved Counterspell: Counterspell every 15 s, and a 4 s stun
   on the caster it counters.
-- Nodes 5 and 10 lengthen Arcane Power to 20 s and Combustion to 16 s,
-  each through its own buff's tag.
+- Node 5 lengthens Arcane Power to 20 s, through its buff's tag.
+- Node 10, Combustion+: +100% Fire damage while Combustion lasts, a
+  second buff cast with it.
 - Node 9, Improved Fire Blast: range 65, every 5 s.
 - Node 12, Ring of Frost+: every 45 s, radius 18.
+- Node 14, Cold Snap: besides its card, Blizzard's storm lasts 16 s,
+  through its buff's tag.
 - Node 15, Blizzard+: the storm's final freeze lasts 6 s.
 
 ## Feel gates
