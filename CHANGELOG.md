@@ -394,6 +394,10 @@ inside the addon.
 - Priest: Ultimate Penitence throws one Penance bolt a second at every
   enemy in place of three, and Crystalline Reflection answers with 20%
   in place of 40%.
+- Paladin: Avenging Wrath lasts 13 s in place of 20 s and Crusade adds
+  7 s in place of 5 s. The Art of War also removes 8% of each hit on the
+  tower. Wrath of the Light also heals the tower 0.3% of its health on
+  each Holy Shock hit.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is

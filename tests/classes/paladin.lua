@@ -1021,6 +1021,19 @@ return {
       local _, _, _, more = fire(a, ULT_WRATH)
       eq(more[s], 360, "Wrath of the Light: 50% more")
       eq(cooldown(a, HOLY_SHOCK), 0, "and Holy Shock ready")
+      local t = a.towerSlot
+      local hurt = a.ent.maxHp[t] / 2
+      a.ent.hp[t] = hurt
+      local s2 = park(a, K.SWARMER, 30, 0)
+      local _, _, hits = fire(a, HOLY_SHOCK)
+      eq(hits[s2], 1, "Holy Shock hits")
+      eq(a.ent.hp[t], hurt + math.floor(a.ent.maxHp[t] * 30 / BP), "and heals the tower 0.3% of its health")
+      local b = aimRun({ 1 }, 1)
+      own(b, C_SHOCK)
+      park(b, K.SWARMER, 30, 0)
+      b.ent.hp[b.towerSlot] = hurt
+      fire(b, HOLY_SHOCK)
+      eq(b.ent.hp[b.towerSlot], hurt, "no heal without the node")
     end },
 
     { "Templar's Bulwark: a shield of the base health, bursting 300% of Holy Strike plus all it absorbed", function()
@@ -1059,8 +1072,8 @@ return {
       end
     end },
 
-    { "Avenging Wrath: Judgement every second and Hammer of Wrath on any enemy for 20 s, 25 s with Crusade", function()
-      for _, case in ipairs({ { nodes = { 11 }, span = 400 }, { nodes = { 11, 12, 13, 14, 15 }, span = 500 } }) do
+    { "Avenging Wrath: Judgement every second and Hammer of Wrath on any enemy for 13 s, 20 s with Crusade", function()
+      for _, case in ipairs({ { nodes = { 11 }, span = 260 }, { nodes = { 11, 12, 13, 14, 15 }, span = 400 } }) do
         local w = aimRun(case.nodes, 11)
         own(w, C_HOW)
         local s = park(w, K.SWARMER, 40, 0)
@@ -1449,6 +1462,8 @@ return {
       eq(heard(reck[2]), HOLY_STRIKE .. "/0/0/0", "of Holy Strike only")
       eq(heard(card(C_RET_AURA).triggers[1]), "0/0/0/0", "Retribution Aura on every melee hit")
       eq(heard(c.tree[13].triggers[1]), HOLY_STRIKE .. "/0/0/0", "the Art of War on a Holy Strike crit")
+      eq(aimRun({ 11, 12, 13 }, 11).cache.towerMit, 800, "and 8% of each hit on the tower removed")
+      eq(aimRun({ 11, 12 }, 11).cache.towerMit, 0, "none without it")
       eq(heard(card(C_SWIFT).triggers[1]), HOLY_STRIKE .. "/0/0/0", "Swift Judgement counts Holy Strike casts")
       eq(heard(card(C_TWIST).triggers[1]), JUDGEMENT .. "/0/0/0", "Twist of Light on Judgement")
       eq(heard(card(C_HSHIELD).triggers[1]), "0/0/0/0", "Holy Shield on every block")
@@ -1608,7 +1623,8 @@ return {
           .. n(ab(I.GLIMMER_BURST).cap) .. " Glimmered enemies.",
         NODE_PALADIN_3_FACE = "Light's Vigil marks a second enemy within " .. n(twin.range) .. twinFirst
           .. ", so 2 marks can stand.",
-        NODE_PALADIN_4_FACE = "Holy Wrath deals " .. pct(node(4).mods[1].value) .. "% more and readies Holy Shock.",
+        NODE_PALADIN_4_FACE = "Holy Wrath deals " .. pct(node(4).mods[1].value) .. "% more and readies Holy Shock. Each Holy Shock hit "
+          .. "heals the tower " .. node(4).triggers[2].a / 100 .. "%.",
         NODE_PALADIN_5_FACE = "Light's Hammer lasts " .. sec(life * lifeBp / BP) .. " s longer, and enemies under it take "
           .. pct(st(I.HALLOWED_AMP).takenBp) .. "% more Holy damage.",
         NODE_PALADIN_6_FACE = "Ultimate: for " .. sec(bf(I.BULWARK_SHIELD).duration) .. " s a shield of "
@@ -1628,10 +1644,11 @@ return {
           .. "that stands (bosses: +" .. ("%.1f"):format(bf(I.AW_BUFF).mods[1].value / 400) .. "%, Judgement every "
           .. sec(judge.cd) .. " s).",
         NODE_PALADIN_13_FACE = "A Holy Strike crit lets the next Hammer of Wrath within " .. sec(bf(I.ART_BUFF).duration)
-          .. " s hit any enemy that stands, whatever its health.",
+          .. " s hit any enemy that stands, whatever its health. The tower takes " .. pct(node(13).mods[1].value)
+          .. "% less damage.",
         NODE_PALADIN_14_FACE = "Judgement reaches " .. n(judge.range + node(14).mods[1].value) .. " instead of "
           .. n(judge.range) .. ".",
-        NODE_PALADIN_15_FACE = "Avenging Wrath lasts " .. sec(bf(I.AW_BUFF).duration * node(15).mods[1].value / BP)
+        NODE_PALADIN_15_FACE = "Avenging Wrath lasts " .. sec(math.floor(bf(I.AW_BUFF).duration * (BP + node(15).mods[1].value) / BP) - bf(I.AW_BUFF).duration)
           .. " s longer.",
         NODE_PALADIN_16_FACE = "Click the board to drop a hammer for " .. sec(life) .. " s: enemies within "
           .. n(ab(I.HAMMER_PULSE).radius) .. " are slowed " .. pct(ab(I.HAMMER_PULSE).slowBp) .. "% and take "
@@ -1844,7 +1861,7 @@ return {
                     if w.card.picks[w.spec.cardIndex[id]] == 0 then own(w, id) end
                   end
                 end
-                if case.wrath and w.tick % 1200 == 0 then Buff.apply(w, w.spec.buffIndex[AW_BUFF]) end
+                if case.wrath and w.tick % 780 == 0 then Buff.apply(w, w.spec.buffIndex[AW_BUFF]) end
               end,
             })
           end
@@ -2028,7 +2045,8 @@ return {
         "The root and " .. n((#c.tree - 1) / 3) .. " nodes per branch.",
         row(1, "Holy Wrath"), row(2, "Glimmer of Light"),
         row(3, "Twin Vigil") .. "a tick after each Light's Vigil, a second mark within " .. n(ab(I.TWIN_VIGIL).range),
-        row(4, "Wrath of the Light") .. "+" .. pct(node(4).mods[1].value) .. "% Holy Wrath",
+        row(4, "Wrath of the Light") .. "+" .. pct(node(4).mods[1].value) .. "% Holy Wrath, which makes Holy Shock ready; each Holy Shock hit "
+          .. "heals the tower " .. node(4).triggers[2].a / 100 .. "% of its health",
         row(5, "Hallowed Hammer") .. "Light's Hammer lasts " .. sec(math.floor(ward(I.W_HAMMER).life * node(5).mods[1].value / BP))
           .. " s longer, and each pulse leaves +" .. pct(st(I.HALLOWED_AMP).takenBp) .. "% Holy damage taken",
         row(6, "Templar's Bulwark"),
@@ -2041,9 +2059,9 @@ return {
         row(10, "Holy Bastion") .. "+" .. pct(node(10).mods[1].value) .. "% Holy Shield damage",
         row(11, "Avenging Wrath"), row(12, "Twist of Light"),
         row(13, "Art of War") .. "a Holy Strike crit lets the next Hammer of Wrath within " .. sec(bf(I.ART_BUFF).duration)
-          .. " s hit any enemy that stands",
+          .. " s hit any enemy that stands; the tower takes " .. pct(node(13).mods[1].value) .. "% less from each hit",
         row(14, "Long Arm of the Law") .. "Judgement reaches " .. n(judge.range + node(14).mods[1].value),
-        row(15, "Crusade") .. "Avenging Wrath lasts " .. sec(aw.duration * node(15).mods[1].value / BP) .. " s longer",
+        row(15, "Crusade") .. "Avenging Wrath lasts " .. sec(math.floor(aw.duration * (BP + node(15).mods[1].value) / BP) - aw.duration) .. " s longer",
         row(16, "Light's Hammer"),
         "comes with node 7, so the Protection branch keeps " .. WORD[5] .. " nodes",
         -- Balance: the suite's gate.

@@ -95,7 +95,7 @@ and its ranged damage is the casts it makes on its way in.
 | --- | --- | --- |
 | Holy | Holy Shock | Holy Wrath: 600% Holy to every enemy, double on Undead and Demons, and a 2 s stun (1) |
 | Protection | Seal of Fury | Templar's Bulwark: a shield of the tower's base health for 8 s; broken or run out, 300% of Holy Strike plus all it absorbed on every enemy (6) |
-| Retribution | Seal of Command | Avenging Wrath: for 20 s, +30% damage, Judgement every second and Hammer of Wrath on any enemy that stands (11) |
+| Retribution | Seal of Command | Avenging Wrath: for 13 s, +30% damage, Judgement every second and Hammer of Wrath on any enemy that stands (11) |
 
 Holy Wrath reads Holy Shock's rank and the Bulwark's burst Holy Strike's.
 An ultimate's hits deal 25% to a boss; a boss is never stunned. Against a
@@ -211,7 +211,7 @@ The root and 5 nodes per branch.
 | 1 | Holy | 1 | Holy Wrath | the ultimate |
 | 2 | Holy | 2 | Glimmer of Light | opens the card |
 | 3 | Holy | 2 | Twin Vigil | a tick after each Light's Vigil, a second mark within 28 on the elite or boss with the most health without one, else on the enemy with the most health without one that no stun holds |
-| 4 | Holy | 3 | Wrath of the Light | +50% Holy Wrath, which makes Holy Shock ready |
+| 4 | Holy | 3 | Wrath of the Light | +50% Holy Wrath, which makes Holy Shock ready; each Holy Shock hit heals the tower 0.3% of its health |
 | 5 | Holy | 3 | Hallowed Hammer | Light's Hammer lasts 4 s longer, and each pulse leaves +20% Holy damage taken until the next |
 | 6 | Protection | 1 | Templar's Bulwark | the ultimate, with its burst |
 | 7 | Protection | 2 | Avenger's Shield | opens the card; Hammer of Justice every 10 s |
@@ -220,9 +220,9 @@ The root and 5 nodes per branch.
 | 10 | Protection | 3 | Holy Bastion | +50% Holy Shield damage |
 | 11 | Retribution | 1 | Avenging Wrath | the ultimate |
 | 12 | Retribution | 2 | Twist of Light | opens the card |
-| 13 | Retribution | 2 | Art of War | a Holy Strike crit lets the next Hammer of Wrath within 20 s hit any enemy that stands |
+| 13 | Retribution | 2 | Art of War | a Holy Strike crit lets the next Hammer of Wrath within 20 s hit any enemy that stands; the tower takes 8% less from each hit (Mitigation) |
 | 14 | Retribution | 3 | Long Arm of the Law | Judgement reaches 80 |
-| 15 | Retribution | 3 | Crusade | Avenging Wrath lasts 5 s longer |
+| 15 | Retribution | 3 | Crusade | Avenging Wrath lasts 7 s longer |
 | 16 | root | 2 | Light's Hammer | the placeable, after any ultimate |
 
 Improved Hammer of Justice is no node of its own: its shorter cooldown

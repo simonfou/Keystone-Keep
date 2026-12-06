@@ -269,7 +269,7 @@ Content.paladin = {
     { id = BULWARK_SHIELD, duration = 160, ultimate = 1, tags = BULWARK, shield = 1, shieldBp = 10000,
       store = BULWARK_STORE, endAbility = BULWARK_BURST },
     -- Avenging Wrath: +30% damage, Judgement every second.
-    { id = AW_BUFF, duration = 400, ultimate = 1, tags = AVENGING, cdTo = 20, cdTag = JUDGE,
+    { id = AW_BUFF, duration = 260, ultimate = 1, tags = AVENGING, cdTo = 20, cdTag = JUDGE,
       mods = { { stat = D.M_DAMAGE, value = 3000 } } },
     { id = ART_BUFF, duration = 400, charges = 1, consumeTag = HOW },
     { id = VENGEANCE_BUFF, duration = 600, stackCap = 3, mods = { { stat = D.M_DAMAGE, value = 500 } } },
@@ -409,10 +409,12 @@ Content.paladin = {
     { id = 3, branch = HOLY, cost = 2, icon = 236256, after = { 2 }, abilities = { TWIN_VIGIL },
       triggers = { { on = D.ON_CAST, ability = LIGHTS_VIGIL, effect = D.EFF_LATER, a = TWIN_VIGIL, b = 1,
         c = 10000 } } },
-    -- Wrath of the Light: +50% Holy Wrath, which readies Holy Shock.
+    -- Wrath of the Light: +50% Holy Wrath, which readies Holy Shock; each
+    -- Holy Shock hit heals the tower 0.3% of its health.
     { id = 4, branch = HOLY, cost = 3, icon = 135902, after = { 3 },
       mods = { { stat = D.M_DAMAGE, tag = WRATH, value = 5000 } },
-      triggers = { { on = D.ON_CAST, ability = ULT_WRATH, effect = D.EFF_RESET, a = HOLY_SHOCK } } },
+      triggers = { { on = D.ON_CAST, ability = ULT_WRATH, effect = D.EFF_RESET, a = HOLY_SHOCK },
+        { on = D.ON_HIT, ability = HOLY_SHOCK, effect = D.EFF_HEAL, a = 30 } } },
     -- Hallowed Hammer: Light's Hammer lasts 4 s longer, and Holy damage
     -- taken under it rises.
     { id = 5, branch = HOLY, cost = 3, icon = 135127, after = { 4 }, onWard = W_HAMMER, abilities = { HALLOWED_PULSE },
@@ -433,15 +435,16 @@ Content.paladin = {
     { id = 11, branch = RETRIBUTION, cost = 1, icon = 135875, ultimate = ULT_AW },
     { id = 12, branch = RETRIBUTION, cost = 2, icon = 135878, after = { 11 } },
     -- Art of War: a Holy Strike crit lets the next Hammer of Wrath, within
-    -- 20 s, hit any enemy that stands.
+    -- 20 s, hit any enemy that stands; the tower takes 8% less from each hit.
     { id = 13, branch = RETRIBUTION, cost = 2, icon = 236246, after = { 12 },
-      triggers = { { on = D.ON_CRIT, ability = HOLY_STRIKE, effect = D.EFF_BUFF, a = ART_BUFF } } },
+      triggers = { { on = D.ON_CRIT, ability = HOLY_STRIKE, effect = D.EFF_BUFF, a = ART_BUFF } },
+      mods = { { stat = D.M_MITIGATION, value = 800 } } },
     -- Long Arm of the Law: Judgement reaches 80.
     { id = 14, branch = RETRIBUTION, cost = 3, icon = 135959, after = { 13 },
       mods = { { stat = D.M_RANGE, tag = JUDGE, value = 20 } } },
-    -- Crusade: Avenging Wrath lasts 5 s longer.
+    -- Crusade: Avenging Wrath lasts 7 s longer, 20 s in all.
     { id = 15, branch = RETRIBUTION, cost = 3, icon = 135875, after = { 14 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = AVENGING, value = 2500 } } },
+      mods = { { stat = D.M_BUFF_DURATION, tag = AVENGING, value = 5385 } } },
     { id = 16, cost = 2, icon = 135127, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
