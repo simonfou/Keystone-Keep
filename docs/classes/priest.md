@@ -63,7 +63,7 @@ and where the content departs from the 1.x spells.
 
 | Family | Starter | Ring clear | Ultimate (node) |
 | --- | --- | --- | --- |
-| Discipline | Penance | Holy Nova; Divine Aegis when drafted | Ultimate Penitence: a full Power Word: Shield, then a 3-bolt volley at every enemy each second for 5 s (1) |
+| Discipline | Penance | Holy Nova; Divine Aegis when drafted | Ultimate Penitence: a full Power Word: Shield, then a Penance bolt at every enemy each second for 5 s (1) |
 | Holy | Holy Fire | Holy Nova; Searing Light's free novas | Halo: 10 Holy Novas on every enemy at once, and Holy Fire's burn on every enemy but a boss (6) |
 | Shadow | Mind Flay | Holy Nova; Mind Flay at the ring | Mind Sear: a Mind Flay tick on every enemy each second for 6 s, 50% slow (11) |
 
@@ -194,7 +194,7 @@ The root and 5 nodes per branch.
 | --- | --- | --- | --- | --- |
 | 1 | Discipline | 1 | Ultimate Penitence | the ultimate; its cast puts up a full Power Word: Shield, Weakened Soul or not |
 | 2 | Discipline | 2 | Feedback | opens the card |
-| 3 | Discipline | 2 | Crystalline Reflection | while the shield holds, each melee hit on the tower answers with 40% Holy at the attacker |
+| 3 | Discipline | 2 | Crystalline Reflection | while the shield holds, each melee hit on the tower answers with 20% Holy at the attacker |
 | 4 | Discipline | 3 | Power Infusion | opens the card |
 | 5 | Discipline | 3 | Lasting Penitence | 2 more volleys (+40% to the ultimate's window) |
 | 6 | Holy | 1 | Halo | the ultimate, with Holy Fire's burn on all but a boss |
@@ -364,7 +364,7 @@ tune:
 - **Spirit of Redemption** is replaced by **Divine Hymn**, Holy Nova and
   Chastise ready as each wave starts.
 - **Surge of Light** fills the Holy branch's node 8.
-- **Crystalline Reflection** strikes back for 40% of U at each melee
+- **Crystalline Reflection** strikes back for 20% of U at each melee
   attacker while the shield holds, rather than reflecting the damage the
   shield took.
 - **Holy Nova**'s heal is 0.5% of the tower's health per nova: a little,

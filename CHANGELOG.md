@@ -391,6 +391,9 @@ inside the addon.
 - Shaman: Stoneclaw Totem comes back every 120 s in place of 30 s
   (Elemental Reach readies it 40 s sooner), and Feral Spirit every 135 s
   in place of 45 s.
+- Priest: Ultimate Penitence throws one Penance bolt a second at every
+  enemy in place of three, and Crystalline Reflection answers with 20%
+  in place of 40%.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is

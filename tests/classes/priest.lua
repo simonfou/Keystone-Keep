@@ -352,7 +352,7 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
   local shadowReach = mod(ID.C_SHADOW_REACH).value
   local function widen(v, bp, k) return n0(v * (BP + k * bp) / BP) end
   eq(find(c.counters, ID.INNER_FOCUS).cap .. " " .. buff(ID.FOCUS_BUFF).charges, "3 3", "every third cast, three crits")
-  eq(ab(ID.PENITENCE_VOLLEY).power, 3 * pen.power, "a volley is three Penance bolts")
+  eq(ab(ID.PENITENCE_VOLLEY).power, pen.power, "a volley is one Penance bolt")
   eq(ab(ID.PENITENCE_VOLLEY).cd .. " " .. ab(ID.SEAR_PULSE).cd, "20 20", "the ultimates fire each second")
   return {
     "3 Holy bolts of " .. pct(pen.power) .. "% every " .. pen.cd .. " ticks, at 0, " .. trig(ID.C_PENANCE, 1).b
@@ -433,7 +433,7 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
       .. " ticks, every " .. dom.cd,
     "up to " .. scream.cap .. " enemies within " .. n0(scream.radius) .. " are stunned for " .. scream.stunTicks
       .. " ticks, every " .. scream.cd,
-    "volley at every enemy each second for " .. sec(buff(ID.PENITENCE_BUFF).duration) .. " s",
+    "a Penance bolt at every enemy each second for " .. sec(buff(ID.PENITENCE_BUFF).duration) .. " s",
     "each second for " .. sec(buff(ID.SEAR_BUFF).duration) .. " s, " .. pct(ab(ID.SEAR_PULSE).slowBp) .. "% slow",
   }
 end
@@ -598,7 +598,7 @@ return {
       eq(first, near, "the marked one out of range: the nearest")
     end },
 
-    { "Ultimate Penitence's volley deals three Penance bolts", function()
+    { "Ultimate Penitence's volley deals one Penance bolt", function()
       local w = aimRun({ 1 }, 1)
       own(w, C_PENANCE)
       local s = park(w, K.SWARMER, 30, 0)
@@ -606,7 +606,7 @@ return {
       Buff.apply(w, w.spec.buffIndex[PENITENCE_BUFF])
       local fired, _, n, volley = fire(w, PENITENCE_VOLLEY)
       check(fired and n[s] == 1, "one volley hit")
-      check(bolt[s] > 0 and math.abs(volley[s] - 3 * bolt[s]) <= 2,
+      check(bolt[s] > 0 and math.abs(volley[s] - bolt[s]) <= 1,
         ("a volley of %.0f against a bolt of %.0f"):format(volley[s] or 0, bolt[s] or 0))
     end },
 
@@ -809,7 +809,7 @@ return {
       local s = park(w2, K.SWARMER, 10, 0)
       run(w2, 2)
       local _, _, _, dmg = fire(w2, REFLECTION)
-      eq(dmg[s], 24, "40% of U")
+      eq(dmg[s], 12, "20% of U")
     end },
 
     { "every Holy Nova heals the tower 0.5% of its health", function()
@@ -1290,7 +1290,7 @@ return {
       eq(form[3].value, form[1].value, "Shadowform's Smite and Shadow")
       local bolts, flays = #card(C_PENANCE).triggers + 1, #card(C_MIND_FLAY).triggers + 1
       eq(bf(FOCUS_BUFF).charges, bolts, "Inner Focus: a charge per bolt of a cast")
-      eq(ab(PENITENCE_VOLLEY).power, bolts * ab(PENANCE_BOLT).power, "a volley is a cast's bolts")
+      eq(ab(PENITENCE_VOLLEY).power, ab(PENANCE_BOLT).power, "a volley is one of a cast's bolts")
       eq(ab(SEAR_PULSE).power, ab(MIND_FLAY).power, "a pulse is a Mind Flay tick")
       local ult, sear = bf(PENITENCE_BUFF).duration, bf(SEAR_BUFF).duration
       local longer, longerSear = ult * node(5).mods[1].value / BP, sear * node(15).mods[1].value / BP
@@ -1345,8 +1345,7 @@ return {
         CARD_605 = sec(ab(DOMINATE).stunTicks) .. " s stun, healthiest non-boss",
         CARD_8122 = sec(ab(SCREAM).stunTicks) .. " s stun on " .. n(ab(SCREAM).cap) .. " foes within "
           .. n(ab(SCREAM).radius),
-        NODE_PRIEST_1_FACE = "Ultimate: a full Power Word: Shield, then for " .. sec(ult) .. " s a volley of "
-          .. n(bolts) .. " Penance bolts hits every enemy each second (bosses 25%).",
+        NODE_PRIEST_1_FACE = "Ultimate: a full Power Word: Shield, then for " .. sec(ult) .. " s a Penance bolt hits every enemy each second (bosses 25%).",
         NODE_PRIEST_3_FACE = "While Power Word: Shield holds, each melee hit on the tower answers with "
           .. pct(ab(REFLECTION).power) .. "% Holy at the attacker.",
         NODE_PRIEST_4_FACE = "The draft can offer Power Infusion: +" .. pct(bf(INFUSION_BUFF).mods[1].value)

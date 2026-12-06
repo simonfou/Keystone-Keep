@@ -102,14 +102,14 @@ Content.priest = {
     { id = TENDRIL_GRIP, act = D.ACT_AREA, cd = 10, radius = 20, school = D.SHADOW, rootTicks = 40, tauntTicks = 20,
       sel = { { filter = D.F_NOMARK, param = D.MARK_BOSS } } },
     -- Ultimate Penitence: a volley at every enemy each second while the
-    -- tower ascends; each volley is three Penance bolts.
+    -- tower ascends; each volley is one Penance bolt.
     { id = ULT_PENITENCE, act = D.ACT_BUFF, cd = 1, school = D.HOLY, tags = SPELL + ULT, buff = PENITENCE_BUFF },
     { id = PENITENCE_VOLLEY, act = D.ACT_FIELD, cd = 20, school = D.HOLY, tags = SPELL + ULT + PENITENCE,
-      power = 22500, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
+      power = 7500, rankOf = PENANCE_BOLT, needBuff = PENITENCE_BUFF },
     -- Crystalline Reflection: a strike back at a melee attacker while
     -- the shield holds.
     { id = REFLECTION, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, tags = SPELL,
-      power = 4000, sel = { NEAREST } },
+      power = 2000, sel = { NEAREST } },
     -- Halo: ten Holy Novas on every enemy at once, then Holy Fire's burn
     -- on every enemy but a boss, at Holy Fire's rank.
     { id = ULT_HALO, act = D.ACT_FIELD, cd = 1, school = D.HOLY, tags = SPELL + ULT, power = 50000,
