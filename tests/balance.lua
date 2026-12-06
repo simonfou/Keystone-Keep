@@ -271,15 +271,49 @@ local function steeredFamily(w, pickerName, names)
   return best
 end
 
--- The spending policy of opts.spend, in an open wave draft: with F the
--- family the run steers to, banish the first card of another family (not
--- a Rank card or a kit card, and of neither of F's families) while a
--- Banish is left; else refresh while a Refresh is left and no offer is
--- good: a Rank card of a card of F or of a kit card, or a card of F as
--- its first or second family. Returns "banish", i, "refresh" or nil.
-function Balance.spendChoice(w, pickerName, names)
+-- The value a good wave offer reaches in a value table: the value at two
+-- thirds of its wave keys, sorted (the bottom of its top third).
+local goodOf = setmetatable({}, { __mode = "k" })
+local function goodValue(values)
+  local g = goodOf[values]
+  if g then return g end
+  local list = {}
+  for k, v in pairs(values) do
+    if type(k) == "string" and k:sub(1, 2) ~= "S:" and type(v) == "number" then list[#list + 1] = v end
+  end
+  table.sort(list)
+  g = #list > 0 and list[math.max(1, math.ceil(#list * 2 / 3))] or 0
+  goodOf[values] = g
+  return g
+end
+
+-- The spending policy of opts.spend, in an open wave draft. Returns
+-- "banish", i, "refresh" or nil.
+-- A value picker with its table (values) spends by the table, as it
+-- picks: while the best offer is under a good offer's value
+-- (goodValue), it banishes the lowest-valued offer that is neither a
+-- Rank card nor a kit card (the first on a tie) while a Banish is left,
+-- else it refreshes while a Refresh is left. An unknown key counts 0.
+-- Any other picker: with F the family the run steers to, banish the
+-- first card of another family (not a Rank card or a kit card, and of
+-- neither of F's families) while a Banish is left; else refresh while a
+-- Refresh is left and no offer is good: a Rank card of a card of F or of
+-- a kit card, or a card of F as its first or second family.
+function Balance.spendChoice(w, pickerName, names, values)
   local d, spec = w.draft, w.spec
   if d.n == 0 then return nil end
+  if values and pickerName:match("^value") then
+    local best, worst, wj
+    for j = 1, d.offerN do
+      local v = values[Balance.offerKey(w, j)] or 0
+      if best == nil or v > best then best = v end
+      if d.rank[j] == 0 and spec.cards[d.card[j]].kit == 0 and (worst == nil or v < worst) then worst, wj = v, j end
+    end
+    if best == nil or best >= goodValue(values) then return nil end
+    if d.banish > 0 and wj then return "banish", wj end
+    if d.refresh > 0 then return "refresh" end
+    return nil
+  end
   local F = steeredFamily(w, pickerName, names)
   if F == 0 then return nil end
   if d.banish > 0 then
@@ -341,7 +375,7 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
     end
     if w.draft.open == 1 then
       local kind, j
-      if opts.spend then kind, j = Balance.spendChoice(w, pickerName, opts.names) end
+      if opts.spend then kind, j = Balance.spendChoice(w, pickerName, opts.names, opts.values) end
       -- A draft input taken waits for the step, which must spend a use (a
       -- draft does not advance the tick); a refused one falls through to
       -- the pick.

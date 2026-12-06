@@ -758,7 +758,11 @@ format):
   run at keystone 1 can hold the whole Keep. The runs leave their
   Refresh and Banish uses unspent unless `spend=1`, which spends them as
   `tools/balance.lua`'s spend option does (`Balance.spendChoice`); the
-  Keep's ranks that only add uses buy nothing without it. The runs
+  Keep's ranks that only add uses buy nothing without it. A value
+  picker spends by its table instead of by family: while the best offer
+  of a wave draft is under a good offer's value (the value at two thirds
+  of the table's wave keys, sorted), it banishes the lowest-valued offer
+  that is neither a Rank card nor a kit card, else it refreshes. The runs
   never drop the placeable unless `place=1`, which drops it at the
   nearest enemy whenever it is ready (`Balance.autoPlace`), and they
   fire the ultimate when an end boss stands, on wave 20: with

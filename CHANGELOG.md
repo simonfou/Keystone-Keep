@@ -382,6 +382,10 @@ inside the addon.
   gives 2% less damage taken per rank through it, in place of 3 Armor:
   10% at full ranks for every tower. Runs saved in format 15 are not
   resumed.
+- The balance driver's value pickers spend Refresh and Banish by their
+  value table (`Balance.spendChoice`): a draft whose best offer is under
+  the table's top third loses its lowest-valued card to a Banish, or is
+  refreshed. The family pickers spend as before.
 
 ### Changed
 

@@ -1359,5 +1359,42 @@ test("draft uses: the bots banish a card of another family and refresh a draft w
   check(second, "a second card of the higher family")
   w.card.picks[second] = 1
   eq(choice("greedy"), "banish 1", "the family of the most owned cards")
+
+  -- A value picker with its table spends by the table: a good offer is
+  -- worth 0.3 here, the value at two thirds of the four wave keys.
+  local function key(c) return tostring(spec.cards[c].id) end
+  local values = { [key(mine)] = 0.5, [key(other)] = -0.2, [key(dual)] = 0.1, [key(kit) .. ":R"] = 0.3, ["S:" .. key(mine)] = 9 }
+  local function byValue(name)
+    local kind, j = B.spendChoice(w, name or "valueS1", nil, values)
+    return tostring(kind) .. " " .. tostring(j)
+  end
+  d.refresh, d.banish = 3, 3
+  offer({ { mine, 0 }, { other, 0 } })
+  eq(byValue(), "nil nil", "a good offer keeps the draft")
+  eq(byValue("value"), "nil nil", "under the plain value picker too")
+  offer({ { kit, 2 }, { other, 0 } })
+  eq(byValue(), "nil nil", "a Rank card at the good value keeps it")
+  offer({ { dual, 0 }, { other, 0 } })
+  eq(byValue(), "banish 2", "nothing good: the lowest-valued offer banished")
+  offer({ { other, 0 }, { dual, 0 } })
+  eq(byValue(), "banish 1", "wherever it sits")
+  offer({ { other, 2 }, { dual, 0 } })
+  eq(byValue(), "banish 2", "never a Rank card: an unknown key counts 0")
+  offer({ { kit, 0 }, { dual, 0 } })
+  eq(byValue(), "banish 2", "never a kit card")
+  offer({ { other, 2 }, { kit, 0 } })
+  eq(byValue(), "refresh nil", "nothing to banish: refresh")
+  d.banish = 0
+  offer({ { dual, 0 }, { other, 0 } })
+  eq(byValue(), "refresh nil", "no Banish left: refresh")
+  d.refresh = 0
+  eq(byValue(), "nil nil", "nothing left to spend")
+  d.refresh, d.banish, d.n = 3, 3, 0
+  eq(byValue(), "nil nil", "nothing in the starter draft")
+  d.n = n
+  -- Without a table, or under another picker, the family rule stands.
+  offer({ { x, 0 }, { y, 0 } })
+  eq(tostring(B.spendChoice(w, "valueS1")), tostring(B.spendChoice(w, "greedy")), "no table: the family rule")
+  eq(tostring(B.spendChoice(w, "greedy", nil, values)), tostring(B.spendChoice(w, "greedy")), "a table under a family picker changes nothing")
   ns.Content.sets.DU_DUAL = nil
 end)
