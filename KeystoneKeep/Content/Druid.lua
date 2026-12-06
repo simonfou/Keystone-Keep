@@ -154,18 +154,19 @@ Content.druid = {
       tags = MELEE + BUILDER + ULT + BERSERK_T, power = 30000, rankOf = PRIMAL_BITE,
       needBuff = BERSERK_BUFF },
     -- Tranquility: every 2 s the tower and every treant with an enemy
-    -- near bloom for 150% of Wrath, and a treant sprouts, 3 at most: with
-    -- Tree of Life's 2 and Force of Nature's 3, the grove holds 8.
+    -- near bloom for 150% of Wrath, and a treant sprouts, 1 at most: with
+    -- Tree of Life's 2 and Force of Nature's 3, the grove holds 6.
     { id = TRANQ_PULSE, act = D.ACT_AREA, cd = 40, radius = 16, origin = D.ORIGIN_ALLY, allies = 16, withTower = 1,
       school = D.NATURE, tags = SPELL + ULT + BLOOM_T + TRANQ_T, power = 15000, rankOf = WRATH,
       needBuff = TRANQ_BUFF },
     { id = TRANQ_SPROUT, act = D.ACT_SUMMON, cd = 40, school = D.NATURE, tags = ULT + TRANQ_T, pet = P_TREANT_ULT,
-      count = 1, petCap = 3, refill = 1, needBuff = TRANQ_BUFF },
+      count = 1, petCap = 1, refill = 1, needBuff = TRANQ_BUFF },
     -- Improved Tranquility: each pulse also roots what it reaches.
     { id = TRANQ_ROOT, act = D.ACT_AREA, cd = 40, radius = 16, origin = D.ORIGIN_ALLY, allies = 16, withTower = 1,
       school = D.NATURE, tags = ULT + TRANQ_T, power = 0, rootTicks = 20, needBuff = TRANQ_BUFF },
-    -- Grove Guardians: a new treant taunts every enemy within 16 once.
-    { id = GROVE_TAUNT, act = D.ACT_AREA, cd = 10000, radius = 16, school = D.PHYSICAL, tags = PET, power = 0,
+    -- Grove Guardians: a new treant taunts the 3 nearest enemies within
+    -- 16 once.
+    { id = GROVE_TAUNT, act = D.ACT_AREA, cd = 10000, radius = 16, cap = 3, school = D.PHYSICAL, tags = PET, power = 0,
       tauntTicks = 400 },
 
     -- Balance.

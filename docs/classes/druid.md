@@ -227,10 +227,11 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
   5 enemies.
 - **Tranquility** (11): for 10 s, every 2 s, 150% of Wrath at its rank
   within 16 of the tower and of every treant with an enemy near; a
-  treant sprouts every 2 s while fewer than 3 of its kind stand.
+  treant sprouts every 2 s, 1 of its kind at most.
 - **Grove Guardians** (13): every treant summoned from then on taunts
-  every enemy within 16 for 20 s as it arrives, a boss for 3 s; treants
-  standing when the node is taken keep their abilities until they go.
+  the 3 nearest enemies within 16 for 20 s as it arrives, a boss for
+  3 s; treants standing when the node is taken keep their abilities
+  until they go.
 - **Improved Tranquility** (15): Tranquility lasts 14 s, 7 pulses, and
   each pulse also roots for 1 s.
 - Tranquility's pulses are blooms: Gift of Nature raises them and
@@ -454,7 +455,7 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   and holds it while the treant stands, unless it is a boss.
 - Tree of Life refills its treants to 2 every 8 s; Force of Nature's
   three come every 30 s whatever stands; Tranquility's sprouts refill to
-  3 of their own kind, so the grove holds 8 treants at most (2 + 3 + 3).
+  1 of their own kind, so the grove holds 6 treants at most (2 + 3 + 1).
 - Rejuvenation, Wild Growth, Swiftmend and Tranquility pick the allies
   with the most enemies within 16 and wait while none has one;
   Efflorescence picks among the treants alone.
@@ -520,11 +521,11 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   Restoration's treants keep it from the tower for most of the fight
   (`tools/bossalone.lua druid` reads Restoration's margin at 251 against
   Ramstein and 30 against Aku'mai, whose bolts reach the tower, where it
-  reads 4.76 and 4.82 as built). Grove Guardians' taunt reaches a boss,
+  reads 4.76 and 4.95 as built). Grove Guardians' taunt reaches a boss,
   3 s per treant.
 - **Treants**: 40 health and a 25% bite, 2 at most from Tree of Life.
-- **Tranquility** sprouts a treant each pulse up to 3 of its own, so
-  that with Tree of Life's and Force of Nature's the grove stays at 8.
+- **Tranquility** sprouts a treant each pulse up to 1 of its own, so
+  that with Tree of Life's and Force of Nature's the grove stays at 6.
 - **Wild Growth** takes 3 allies, not 5, and **Swiftmend** deals 200%:
   with the boss in every ally's area, 5 areas hit it five times.
 - **Naturalist** is +15% a pick, 3 picks.

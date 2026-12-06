@@ -219,11 +219,12 @@ end
 -- enemy id (key "on") and the top hit ("top"); by buff id the buffs
 -- started ("buffs"); by kind the spawns ("spawns"); the tower's heals
 -- ("healed"); the hits on the tower's allies ("allyHits") and by kind
--- the wards and pets that expired ("expired"). Hits before any firing in
--- a step are status ticks, under "tick".
+-- the wards and pets that expired ("expired"); by ability the taunts
+-- ("taunts"). Hits before any firing in a step are status ticks, under
+-- "tick".
 local function watch(w, ticks, each)
   local n = { fired = {}, hits = {}, dmg = {}, on = {}, top = {}, buffs = {}, spawns = {}, expired = {}, healed = 0,
-    allyHits = 0 }
+    allyHits = 0, taunts = {} }
   local tower = w.ent.id[w.towerSlot]
   local allies = {}
   for _ = 1, ticks do
@@ -246,6 +247,8 @@ local function watch(w, ticks, each)
       if id then
         last = id
         n.fired[id] = (n.fired[id] or 0) + 1
+      elseif kind == "taunt" then
+        n.taunts[last] = (n.taunts[last] or 0) + 1
       elseif kind == "hit" and b ~= tower and allies[b] then
         n.allyHits = n.allyHits + 1
       elseif kind == "hit" and b ~= tower then
@@ -1992,8 +1995,8 @@ return {
         eq(n.buffs[TRANQ_BUFF] or 0, 1, "the buff")
         check((n.fired[TRANQ_PULSE] or 0) >= case.pulses, #case.nodes .. " nodes: pulses " .. (n.fired[TRANQ_PULSE] or 0))
         eq(n.top[TRANQ_PULSE], hit(15000), "150% of Wrath")
-        check((n.spawns[K_TREANT_ULT] or 0) >= 3, "sprouts")
-        check(petsOf(w, K_TREANT_ULT) <= 3, "3 at most")
+        check((n.spawns[K_TREANT_ULT] or 0) >= 1, "sprouts")
+        check(petsOf(w, K_TREANT_ULT) <= 1, "1 at most")
         if case.pulses == 7 then check((n.fired[TRANQ_ROOT] or 0) >= 7, "a root each pulse") end
       end
       local w = run({ C_TREE, C_FON }, nil, { 11 }, 11)
@@ -2027,11 +2030,13 @@ return {
       eq(on[s], math.floor(hit(15000) * 20500 / BP), "150% of Wrath at its rank IV")
     end },
 
-    { "Grove Guardians: a treant summoned after the node taunts the enemies within 16", function()
+    { "Grove Guardians: a treant summoned after the node taunts the 3 nearest enemies within 16", function()
       local w = run({ C_TREE }, nil, { 11, 12, 13 })
-      park(w, SWARMER, 30)
+      for _ = 1, 5 do park(w, SWARMER, 30) end
       local n = watch(w, 200)
-      check((n.fired[GROVE_TAUNT] or 0) >= 1, "the taunt")
+      local fired = n.fired[GROVE_TAUNT] or 0
+      check(fired >= 1, "the taunt")
+      eq(n.taunts[GROVE_TAUNT], 3 * fired, "3 of the 5 enemies in reach a treant")
     end },
 
     { "Nature's Grasp: a thicket for 16 s, 50% Nature and a 1.5 s root within 16 every 2 s", function()
@@ -2251,8 +2256,8 @@ return {
         NODE_DRUID_11_FACE = "Ultimate: for " .. sec(tranq) .. " s, every " .. sec(ab(I.TRANQ_PULSE).cd)
           .. " s the tower and each treant with an enemy near bloom for " .. pct(ab(I.TRANQ_PULSE).power)
           .. "% of Wrath, and a treant sprouts (" .. n(ab(I.TRANQ_SPROUT).petCap) .. " at most).",
-        NODE_DRUID_13_FACE = "Every treant summoned from now on taunts the enemies within "
-          .. n(ab(I.GROVE_TAUNT).radius) .. " for " .. sec(ab(I.GROVE_TAUNT).tauntTicks) .. " s as it arrives.",
+        NODE_DRUID_13_FACE = "Every treant summoned from now on taunts the " .. n(ab(I.GROVE_TAUNT).cap)
+          .. " nearest enemies within " .. n(ab(I.GROVE_TAUNT).radius) .. " for " .. sec(ab(I.GROVE_TAUNT).tauntTicks) .. " s as it arrives.",
         NODE_DRUID_15_FACE = "Tranquility lasts " .. sec(tranqLong) .. " s: " .. n(tranqLong / ab(I.TRANQ_PULSE).cd)
           .. " pulses instead of " .. n(tranq / ab(I.TRANQ_PULSE).cd) .. ", each rooting for "
           .. sec(ab(I.TRANQ_ROOT).rootTicks) .. " s.",
@@ -2537,9 +2542,9 @@ return {
           .. n(bb.cap + node(10).mods[2].value) .. " enemies",
         "**Tranquility** (11): for " .. sec(tranq) .. " s, every " .. sec(tp.cd) .. " s, " .. pct(tp.power)
           .. "% of Wrath at its rank within " .. n(tp.radius) .. " of the tower",
-        "a treant sprouts every " .. sec(spr.cd) .. " s while fewer than " .. n(spr.petCap) .. " of its kind stand",
-        "**Grove Guardians** (13): every treant summoned from then on taunts every enemy within " .. n(gt.radius)
-          .. " for " .. sec(gt.tauntTicks) .. " s as it arrives",
+        "a treant sprouts every " .. sec(spr.cd) .. " s, " .. n(spr.petCap) .. " of its kind at most",
+        "**Grove Guardians** (13): every treant summoned from then on taunts the " .. n(gt.cap)
+          .. " nearest enemies within " .. n(gt.radius) .. " for " .. sec(gt.tauntTicks) .. " s as it arrives",
         "**Improved Tranquility** (15): Tranquility lasts " .. sec(tranqLong) .. " s, " .. n(tranqLong / tp.cd)
           .. " pulses, and each pulse also roots for " .. sec(troot.rootTicks) .. " s",
         "Nature's Swiftness hears them, once every " .. nsIcd .. " s at most",
