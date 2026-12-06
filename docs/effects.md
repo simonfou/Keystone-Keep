@@ -795,7 +795,12 @@ healer and the elite caster Humanoids.
   (bp, 100% by default) multiplies the health and melee damage of its own
   enemies and of the adds summoned or spawned on a death during it on
   top of that, under the same cap; bolts and heals take the keystone
-  level only. A full world holds a wave's spawns (and their draws) until
+  level only. Melee damage keeps the keystone level's fraction: the
+  base times the wave's scale is rounded down, and the fraction of that
+  times the keystone scale is one more point for that share of the
+  bodies, by the body's id (a hit of 3 at +8% is 3 for 76 bodies in
+  100 and 4 for 24). So a wave's damage grows with every level even
+  when a body's hit is a few points; level 1 has no fraction. A full world holds a wave's spawns (and their draws) until
   a slot frees; a pack event waits, with its draw and every spawn after
   it, until the whole pack fits. Health is at least 1 and at most 1,000,000,000; damage
   rounds down.
@@ -1103,10 +1108,17 @@ A melee hit on the tower, in order:
 2. Damage taken (`M_TAKEN`), from every source, no tag or school: the
    hit scales by 100% plus their sum, never under 10%. Then the tower's
    Armor.
-3. Shields absorb what they can, in buff-row order, each with an absorb
+3. Mitigation (`M_MITIGATION`), from every source, no tag or school:
+   their sum (90% at most) of what Armor left is removed, in whole
+   points. The fraction is carried to the tower's next hit, so the
+   share holds over a run even on hits of a few points: at 10%, a hit
+   of 1 lands nine times and is removed whole the tenth. A hit removed
+   whole removes no health, has no hit event and reaches no shield.
+   The fraction owed is saved with the run.
+4. Shields absorb what they can, in buff-row order, each with an absorb
    event; what a shield takes goes to its `store` counter. A hit
    absorbed whole removes no health and has no hit event.
-4. The rest removes health. A shield the hit emptied then breaks,
+5. The rest removes health. A shield the hit emptied then breaks,
    unless the hit killed the tower: its break triggers are queued, aimed
    at the attacker, while it still stands; then it ends and its end
    ability fires. Several break in buff-row order.
@@ -1590,8 +1602,8 @@ invariants:
 - Every modifier that can be active at once fits the list of 128: the
   tower's, every card's, the largest totem of each element and the 16
   largest buffs.
-- Tower defence: a damage taken, block or dodge modifier has no tag or
-  school, a shield modifier no school. A shield has no charges, no
+- Tower defence: a damage taken, block, dodge or mitigation modifier
+  has no tag or school, a shield modifier no school. A shield has no charges, no
   `consumeTag` and no `stackCap`; `shieldBp`, `shieldPower`,
   `shieldRank`, `shieldFill` (1 to 10,000) and `store` need a shield,
   and `shieldRank` needs a `shieldPower`. Every shield gets a cap: a
@@ -2303,6 +2315,7 @@ always Nearest.
 | pet leash | 23 | units |
 | pet movement, pet health | 24, 25 | bp |
 | pet Armor | 26 | Armor |
+| mitigation | 27 | bp |
 
 ### Triggers (`triggers`)
 

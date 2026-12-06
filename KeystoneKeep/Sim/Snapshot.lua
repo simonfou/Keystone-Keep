@@ -181,6 +181,7 @@ local function codec(w, sink)
   w.enemyCount = sink:int(w.enemyCount)
   w.testSum = sink:int(w.testSum)
   w.testLast = sink:int(w.testLast)
+  w.mitCarry = sink:int(w.mitCarry)
 
   local MAX = World.MAX_ENT
   local ent = w.ent

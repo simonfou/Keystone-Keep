@@ -373,6 +373,15 @@ inside the addon.
   to an error handler that fails the test unless it records them, and checks
   that no field the addon sets on a region takes a name it keeps state
   under.
+- Keystone damage and mitigation (simulation rules 37, save format 16):
+  an enemy's melee damage keeps the keystone level's fraction as one
+  more point for that share of the bodies, so every level adds its 8%
+  even to a hit of a few points; level 1 plays as before. A mitigation
+  modifier (`M_MITIGATION`) removes its share of each hit on the tower
+  after Armor, the fraction carried to the tower's next hit. Stoneskin
+  gives 2% less damage taken per rank through it, in place of 3 Armor:
+  10% at full ranks for every tower. Runs saved in format 15 are not
+  resumed.
 
 ### Changed
 

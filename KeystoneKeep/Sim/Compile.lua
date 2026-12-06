@@ -642,6 +642,10 @@ local function compileMods(spec, list)
       if mod.tag ~= 0 or mod.school ~= 0 then error("damage taken, block and dodge have no tag or school", 0) end
       if stat == Defs.M_TAKEN then spec.anyTowerTaken = 1 else spec.anyAvoid = 1 end
     end
+    if stat == Defs.M_MITIGATION then
+      if mod.tag ~= 0 or mod.school ~= 0 then error("mitigation has no tag or school", 0) end
+      spec.anyMitigation = 1
+    end
     if stat == Defs.M_SHIELD and mod.school ~= 0 then error("a shield modifier has no school", 0) end
     if stat == Defs.M_LEECH then spec.anyLeech = 1 end
     if (mod.stat == Defs.M_LIFE or mod.stat == Defs.M_BUFF_DURATION) and mod.school ~= 0 then
@@ -1835,6 +1839,7 @@ function Sim.compile(content)
   -- The tower's defence: shields, stacking buffs, damage taken, block and
   -- dodge, ranged hit-taken triggers, health costs and leech.
   spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
+  spec.anyMitigation = 0
   spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
   -- Enemies that cast on their approach (castFrom), that spawn others
   -- where they die (deathEnemy) and that die with their first attack
@@ -2068,9 +2073,9 @@ function Sim.compile(content)
   checkRows(spec)
   checkShields(spec)
   -- A hit on the tower takes the long path only with damage taken
-  -- modifiers or shields.
+  -- modifiers, mitigation or shields.
   spec.anyGuard = 0
-  if spec.anyShield == 1 or spec.anyTowerTaken == 1 then spec.anyGuard = 1 end
+  if spec.anyShield == 1 or spec.anyTowerTaken == 1 or spec.anyMitigation == 1 then spec.anyGuard = 1 end
   -- Every modifier that can be active at once must fit the list: the
   -- tower's, every card's, the largest totem of each element and the
   -- largest BUF_MAX buffs (a buff is active once at most).

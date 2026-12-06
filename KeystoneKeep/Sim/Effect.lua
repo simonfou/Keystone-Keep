@@ -158,16 +158,28 @@ function Effect.explode(world, s)
 end
 
 -- An enemy's hit of amount from slot src on the tower: its damage taken,
--- its Armor, then its shields. A hit they absorb whole removes no health
--- and has no hit event. The shields it empties break once the rest has
--- landed, unless it killed the tower; they stay listed as this hit's
--- breaks until the next one (Buff.brokeBy).
+-- its Armor, its mitigation, then its shields. Mitigation removes its
+-- share of what Armor left, in whole points: the fraction is carried to
+-- the tower's next hit, so that the share holds over a run even on hits
+-- of a few points, and a hit may be removed whole. A hit that mitigation
+-- or the shields take whole removes no health and has no hit event. The
+-- shields it empties break once the rest has landed, unless it killed the
+-- tower; they stay listed as this hit's breaks until the next one
+-- (Buff.brokeBy).
 local function towerHit(world, src, amount)
   local cache, ent, t = world.cache, world.ent, world.towerSlot
   cache.brokeN = 0
   local taken = cache.towerTaken
   if taken ~= BP then amount = capped(bp(amount, taken)) end
   amount = Effect.reduce(amount, ent.armor[t], world.spec.armorK)
+  local mit = cache.towerMit
+  if mit > 0 then
+    local owed = world.mitCarry + amount * mit
+    local off = floorDiv(owed, BP)
+    world.mitCarry = owed - off * BP
+    amount = amount - off
+    if amount <= 0 then return false, 0 end
+  end
   local left = amount
   if world.spec.anyShield == 1 then left = Buff.absorb(world, src, amount) end
   local died, removed = false, 0

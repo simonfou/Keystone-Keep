@@ -232,7 +232,8 @@ Defs.M_PET_HP = 25      -- bp added to a pet's max health (by the pet's tags, no
 Defs.M_PET_ARMOR = 26   -- Armor added to a pet's (by the pet's tags, no school)
 -- A damage or crit chance modifier with a mark applies only to hits on
 -- targets carrying that mark.
-Defs.MOD_STATS = 26
+Defs.M_MITIGATION = 27  -- bp of each hit on the tower removed after Armor, the fraction carried to its next hit (tag and school 0)
+Defs.MOD_STATS = 27
 
 -- Card kinds. A Spell card adds tower abilities or a totem and has ranks;
 -- a Talent or Stat card adds its modifiers and triggers once per pick.
@@ -273,6 +274,8 @@ Defs.BASE_CRIT_MULT = 15000
 -- The tower dodges at most this share of melee hits; block takes what
 -- dodge leaves of 10000.
 Defs.DODGE_MAX = 7500
+-- The largest share of a hit the tower's mitigation removes, in bp.
+Defs.MITIGATION_MAX = 9000
 
 -- Control: immunity to root and stun after either ends.
 Defs.CC_IMMUNE_TICKS = 40

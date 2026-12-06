@@ -123,6 +123,9 @@ function Mods.rebuild(world)
     if taken < 1000 then taken = 1000 end
     cache.towerTaken = taken
   end
+  if spec.anyMitigation == 1 then
+    cache.towerMit = Int.clamp(sum(world, Defs.M_MITIGATION, 0, 0, false), 0, Defs.MITIGATION_MAX)
+  end
   if spec.anyAvoid == 1 then
     local dodge = Int.clamp(sum(world, Defs.M_DODGE, 0, 0, false), 0, Defs.DODGE_MAX)
     cache.towerDodge = dodge

@@ -318,6 +318,7 @@ function Sim.restore(s, specOf)
     if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
     if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end
     if pets and not samePets(world, pets) then return nil, "snapshot pet out of range" end
+    if world.mitCarry < 0 or world.mitCarry >= Defs.BP then return nil, "snapshot mitigation out of range" end
   end
   return world, err
 end

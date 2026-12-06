@@ -276,7 +276,7 @@ Two trees, bought with points from official runs:
   opens after any one ultimate node. The tree mostly adds options rather
   than raw power.
 - **The Keep** (the account tree): nodes that work for every class —
-  Fortitude (health) and Stoneskin (Armor, damage reduction), 5 ranks each;
+  Fortitude (health) and Stoneskin (damage reduction), 5 ranks each;
   Refresh and Banish, 3 ranks each, one use per run a rank; all at 1 point
   a rank, taken in that order under the run's Keep cap. A fourth card per
   draft is still planned.

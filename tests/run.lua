@@ -22,9 +22,9 @@ local RUN_LIMIT = T.RUN_LIMIT
 -- and fmt fields at GOLDEN_SIM and GOLDEN_FMT, so a SIM_VERSION or FMT bump
 -- that leaves the fixture's run and the fields it saves as they were keeps
 -- it. Update them only when the fixture's run or its saved fields change.
-local GOLDEN_HASH = 346698842184007
-local GOLDEN_SIM = 11
-local GOLDEN_FMT = 8
+local GOLDEN_HASH = 2806264408495639
+local GOLDEN_SIM = 37
+local GOLDEN_FMT = 16
 local GOLDEN_TICKS = 1022
 local GOLDEN_STATUS = "won"
 
@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 1760970108025271,
+  WARRIOR = 1119701838205456,
 
-  PALADIN = 1973971991222261,
+  PALADIN = 1886093128655271,
 
-  HUNTER = 4305378602307901,
+  HUNTER = 2563962303358772,
 
-  ROGUE = 3927820517982695,
+  ROGUE = 2302566441729323,
 
-  PRIEST = 998456515303661,
+  PRIEST = 4101275970452719,
 
-  SHAMAN = 56216075037548,
+  SHAMAN = 647650962639806,
 
-  MAGE = 868497465912659,
+  MAGE = 4167255223693794,
 
-  WARLOCK = 352807878328040,
+  WARLOCK = 319131119549680,
 
-  DRUID = 653913945276294,
+  DRUID = 1756399656939328,
 }
 
 local GOLDEN_INPUTS = {
@@ -4743,7 +4743,7 @@ test("keystones: each level adds 10% enemy health, damage and cast power, compou
   local s = park(w, FXI_SWARM, 30, 0)
   eq(w.ent.hp[s], 363, "health")
   eq(w.ent.maxHp[s], 363, "max health")
-  eq(w.ent.damage[s], 7, "damage, rounded down")
+  eq(w.ent.damage[s], 7, "damage: 7.26, 7 for this body")
   kill(w, s)
 
   local c = park(w, FXI_CASTER, 30, 0)
@@ -4779,6 +4779,45 @@ test("keystones: each level adds 10% enemy health, damage and cast power, compou
   end
   local edge = Sim.newRun({ seed = D.SEED_MAX, keystone = D.KEYSTONE_MAX, class = "FXBOSS" })
   check(Sim.restore(Sim.snapshot(edge)), "the largest seed and level restore")
+end)
+
+test("keystones: the fraction of a hit's scaled damage is one more point for that share of the bodies", function()
+  -- The damage of the next count bodies of a swarm, summed, and how many
+  -- hit for low and for high.
+  local function bodies(w, count, low, high, waveBp)
+    local sum, lows, highs = 0, 0, 0
+    for i = 1, count do
+      local s = World.spawnEnemy(w, FXI_SWARM, 0, nil, waveBp)
+      local d = w.ent.damage[s]
+      sum = sum + d
+      if d == low then lows = lows + 1 elseif d == high then highs = highs + 1 end
+      kill(w, s)
+      if i % 100 == 0 then World.compact(w) end
+    end
+    return sum, lows, highs
+  end
+  -- A swarm body hits for 6: 7.26 at keystone 3.
+  local w = Sim.newRun({ seed = 7, keystone = 3, class = "FXBOSS" })
+  local sum, lows, highs = bodies(w, 10000, 7, 8)
+  eq(lows, 7400, "7 for 74 bodies in 100")
+  eq(highs, 2600, "8 for 26 in 100")
+  eq(sum, 72600, "7.26 a body")
+  -- The wave scale rounds down first: 6 x 1.3 is 7, then 8.47.
+  eq(bodies(w, 10000, 8, 9, 13000), 84700, "8.47 a body")
+
+  -- A body keeps its damage through a save.
+  local a, b = World.spawnEnemy(w, FXI_SWARM, 0), World.spawnEnemy(w, FXI_SWARM, 64)
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.ent.damage[a], w.ent.damage[a], "a restored body's damage")
+  eq(r.ent.damage[b], w.ent.damage[b], "and the next one's")
+
+  -- Keystone 1 has no fraction, and the cap holds.
+  local one = Sim.newRun({ seed = 7, keystone = 1, class = "FXBOSS" })
+  local _, sixes = bodies(one, 100, 6, 7)
+  eq(sixes, 100, "keystone 1: the content's number")
+  local top = Sim.newRun({ seed = 7, keystone = 1000, class = "FXSTEEP" })
+  local s = World.spawnEnemy(top, FXI_SWARM, 0, nil, 20000)
+  eq(top.ent.damage[s], top.spec.enemies[FXI_SWARM].damage * 100, "damage stays under the cap")
 end)
 
 test("waves: a wave's scale multiplies its enemies, on top of the keystone level", function()
@@ -5480,14 +5519,14 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   end
   -- Node 7 carries the Farseer ultimate and no row of its own, so owning
   -- it gives the default numbers; firing at the tower moves them.
-  eq(run("LEGACY_B2", "LEGACY_R2"), "1235 510 1208", "default")
-  eq(run("LEGACY_NB2", "LEGACY_NR2", 7), "1235 510 1208", "the Farseer ultimate's node")
-  eq(run("LEGACY_NB2", "LEGACY_NR2", 7, true), "1174 540 1218", "the node, fired at the tower")
-  eq(run("LEGACY_B2", "LEGACY_R2", nil, true), "1174 540 1218", "fired at the tower without the node")
+  eq(run("LEGACY_B2", "LEGACY_R2"), "1235 480 1201", "default")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7), "1235 480 1201", "the Farseer ultimate's node")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7, true), "1174 480 1148", "the node, fired at the tower")
+  eq(run("LEGACY_B2", "LEGACY_R2", nil, true), "1174 480 1148", "fired at the tower without the node")
   local m, t, node = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support)
-  eq(("%d %d %.4f"):format(node.id, t, m), "7 1235 1.9608", "nodeMargins, one seed")
+  eq(("%d %d %.4f"):format(node.id, t, m), "7 1235 2.0833", "nodeMargins, one seed")
   m, t = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support, true)
-  eq(("%d %.4f"):format(t, m), "1174 1.8519", "nodeMargins at the tower")
+  eq(("%d %.4f"):format(t, m), "1174 2.0833", "nodeMargins at the tower")
   check(sets[T.LEGACY .. "_NODE2"].tree[1].id == 7
     and sets[T.LEGACY .. "_NODEREAL2"].tower.hp == legacy.tower.hp, "its two sets")
   sets.LEGACY_B2, sets.LEGACY_R2, sets.LEGACY_NB2, sets.LEGACY_NR2 = nil, nil, nil, nil
@@ -5508,14 +5547,14 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   sets.LEGACY_ROWS_R2 = Balance.bossContent(rows, boss, 2, rows.tower.hp)
   sets.LEGACY_ROWS_NB2 = Balance.bossContent(rows, boss, 2, nil, true)
   sets.LEGACY_ROWS_NR2 = Balance.bossContent(rows, boss, 2, rows.tower.hp, true)
-  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2"), "1235 510 1208", "a row on node 7: default")
-  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7), "1232 540 1259", "a row on node 7: the node's rows")
-  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7, true), "1174 540 1218", "a row on node 7: the node, at the tower")
-  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2", nil, true), "1174 540 1218", "a row on node 7: at the tower, no node")
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2"), "1235 480 1201", "a row on node 7: default")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7), "1232 540 1271", "a row on node 7: the node's rows")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7, true), "1174 480 1148", "a row on node 7: the node, at the tower")
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2", nil, true), "1174 480 1148", "a row on node 7: at the tower, no node")
   m, t, node = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support)
   eq(("%d %d %.4f"):format(node.id, t, m), "7 1232 1.8519", "a row on node 7: nodeMargins, one seed")
   m, t = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support, true)
-  eq(("%d %.4f"):format(t, m), "1174 1.8519", "a row on node 7: nodeMargins at the tower")
+  eq(("%d %.4f"):format(t, m), "1174 2.0833", "a row on node 7: nodeMargins at the tower")
   check(#sets.LEGACY_ROWS_NODE2.tree[1].triggers == 1, "the node's set keeps the row")
   for _, suffix in ipairs({ "", "_B2", "_R2", "_NB2", "_NR2", "_NODE2", "_NODEREAL2" }) do
     sets["LEGACY_ROWS" .. suffix] = nil
@@ -5553,10 +5592,10 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
   -- The report's lines, on the legacy set with its own options.
   local plain, node = report(T.LEGACY, false, T.LEGACY_OPTIONS), report(T.LEGACY, true, T.LEGACY_OPTIONS)
-  local line = "  enhancement  margin 1.96, x1.23 the reference\n"
+  local line = "  enhancement  margin 2.08, x1.31 the reference\n"
   check(plain:find(line, 1, true) and not plain:find("node 7:", 1, true), "without node, the margin line alone")
-  check(node:find(line .. (" "):rep(15) .. "node 7: margin 1.96, x1.23, median 1235 ticks, x0.85; "
-    .. "fired at the tower: margin 1.85, x1.16, median 1174 ticks, x0.81\n", 1, true), "with node, its line")
+  check(node:find(line .. (" "):rep(15) .. "node 7: margin 2.08, x1.31, median 1235 ticks, x0.85; "
+    .. "fired at the tower: margin 2.08, x1.31, median 1174 ticks, x0.81\n", 1, true), "with node, its line")
   check(node:find("               node 12: ", 1, true), "every family's node line")
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
 end, nil, 3)
@@ -6574,6 +6613,59 @@ test("draft: a need met by the ultimate or an unlocked placeable holds live and 
   eq(reason(q), "snapshot offer out of range", "nor restored")
 end)
 
+-- The legacy content with a second Keep node of 20% mitigation a rank.
+do
+  local c = deepCopy(ns.Content.legacy)
+  c.keep[2].mods = { { stat = D.M_MITIGATION, value = 2000 } }
+  ns.Content.sets.FXMIT = c
+end
+
+test("mitigation: a share of each hit on the tower after Armor, the fraction carried to its next hit", function()
+  local function run(keep) return Sim.newRun({ seed = 7, keystone = 1, class = "FXMIT", keep = keep }) end
+  local function hit(w, s, amount)
+    local t = w.towerSlot
+    local before = w.ent.hp[t]
+    local died, removed = Sim.Effect.damage(w, s, t, amount, 0)
+    check(not died, "the tower stands")
+    eq(before - w.ent.hp[t], removed, "the health a hit removes")
+    return removed
+  end
+
+  local w = run({ 0, 1 })
+  local s = park(w, 1, 30, 0)
+  eq(w.cache.towerMit, 2000, "one rank: 20% of a hit")
+  -- Armor 40 leaves 7 of 10; mitigation owes 1.4 points a hit.
+  for i, left in ipairs({ 6, 6, 5, 6, 5 }) do eq(hit(w, s, 10), left, "hit " .. i .. " of 10") end
+  eq(w.mitCarry, 0, "nothing owed after five hits: 28 of 35 landed")
+  -- A hit of 1: four land, the fifth is removed whole.
+  for i = 1, 4 do eq(hit(w, s, 1), 1, "hit " .. i .. " of 1") end
+  local events = w.events.n
+  eq(hit(w, s, 1), 0, "the fifth is removed whole")
+  eq(w.events.n, events, "with no hit event")
+  eq(w.mitCarry, 0, "and nothing is owed")
+
+  -- The fraction owed survives a save.
+  eq(hit(w, s, 10), 6, "a hit that leaves 0.4 owed")
+  eq(w.mitCarry, 4000, "0.4 of a point")
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.mitCarry, 4000, "restored")
+  for i = 1, 4 do eq(hit(r, s, 10), hit(w, s, 10), "the restored run's hit " .. i) end
+  local bad = Sim.snapshot(w)
+  w.mitCarry = D.BP
+  check(not Sim.restore(Sim.snapshot(w)), "a snapshot owing a whole point is rejected")
+  w.mitCarry = 0
+  check(Sim.restore(bad), "the untouched one restores")
+
+  -- No rank, no mitigation; the ranks add up, to the cap at most.
+  local bare = run({})
+  local b = park(bare, 1, 30, 0)
+  eq(bare.cache.towerMit, 0, "no rank")
+  for i = 1, 3 do eq(hit(bare, b, 10), 7, "an unmitigated hit " .. i) end
+  eq(bare.mitCarry, 0, "nothing owed without mitigation")
+  eq(run({ 0, 3 }).cache.towerMit, 6000, "three ranks")
+  eq(run({ 0, 5 }).cache.towerMit, D.MITIGATION_MAX, "the cap")
+end)
+
 test("tree: a restore rejects tower abilities its loadout and picks do not give", function()
   local function make()
     local w = loadout({ nodes = nodeBits(1, 2, 3, 4, 5, 7, 16), ult = 1, keystone = 9 })
@@ -6789,6 +6881,9 @@ test("content: compile rejects trees, Keep nodes, Armor and later firings that c
   rejects(function(c) c.keep[2].mods = { with(ARMOR, "school", D.FIRE) } end, "Armor has no tag or school")
   rejects(function(c) c.buffs[1].mods = { ARMOR } end, "Armor comes from the tower and its cards")
   rejects(function(c) c.wards[1].mods = { ARMOR } end, "Armor comes from the tower and its cards")
+  local MIT = { stat = D.M_MITIGATION, value = 200 }
+  rejects(function(c) c.keep[2].mods = { with(MIT, "tag", D.TAG_SPELL) } end, "mitigation has no tag or school")
+  rejects(function(c) c.keep[2].mods = { with(MIT, "school", D.FIRE) } end, "mitigation has no tag or school")
   local L = { on = D.ON_CAST, ability = 8, effect = D.EFF_LATER, a = 4, b = 200, c = 10000 }
   local function later(t) return function(c) c.tree[15].triggers = { t } end end
   rejects(later(with(L, "a", 0)), "a later firing needs an ability")

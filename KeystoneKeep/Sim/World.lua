@@ -183,6 +183,9 @@ function World.alloc(spec, header)
     enemyCount = 0,
     testSum = 0,
     testLast = 0,
+    -- The fraction of a point (in bp) the tower's mitigation has yet to
+    -- remove from a hit.
+    mitCarry = 0,
     -- The first tick the tower's action lane is open again, and the slot
     -- and id of the target a channel holds it on (0: none).
     laneAt = 0,
@@ -294,8 +297,9 @@ function World.newCache(spec)
     limited = false, rankTo = 0, rankTag = 0, cdTo = 0, cdTag = 0, cdUlt = false,
     -- The tower's defence from the modifier list: the bp of a hit it takes
     -- (10000 plus its damage taken, 1000 at least), and its dodge and
-    -- block chances against melee hits.
-    towerTaken = 10000, towerDodge = 0, towerBlock = 0,
+    -- block chances against melee hits; the bp of a hit its mitigation
+    -- removes after Armor.
+    towerTaken = 10000, towerDodge = 0, towerBlock = 0, towerMit = 0,
     -- 1 while a hit taken from range is being queued; per buff row, 1 for
     -- a shield the hit being resolved emptied; the shield breaking; the
     -- shield specs the last hit on the tower broke.
@@ -554,7 +558,19 @@ function World.spawnEnemy(world, e, dir, dist, waveBp)
   end
   ent.cd[slot] = 0
   ent.cooldown[slot] = es.cooldown
-  ent.damage[slot] = Int.bp(es.damage, scale)
+  -- Damage: the base times the wave scale, rounded down, then times the
+  -- keystone scale. The fraction of that last product is one more point
+  -- for that share of the bodies, by the body's id, so that the damage
+  -- of a wave grows with every keystone level even when a body's hit is
+  -- a few points. At keystone 1 the product has no fraction.
+  local dmg = es.damage
+  if waveBp then dmg = Int.bp(dmg, Int.clamp(waveBp, 1, Defs.SCALE_MAX)) end
+  local raw = dmg * world.cache.enemyBp
+  dmg = floorDiv(raw, Defs.BP)
+  if Int.floorMod(id * 7919 + 4111, Defs.BP) < raw - dmg * Defs.BP then dmg = dmg + 1 end
+  local top = Int.bp(es.damage, Defs.SCALE_MAX)
+  if dmg > top then dmg = top end
+  ent.damage[slot] = dmg
   ent.range[slot] = es.range
   ent.spec[slot] = e
   ent.role[slot] = Defs.ROLE_ENEMY
