@@ -57,6 +57,7 @@ local SHIELD_BLOCK, SHIELD_BASH, LAST_STAND, BASH_HIT = 1037, 1038, 1039, 1044
 local REND_DOT, MS_WOUND, DEEP_WOUND, SUNDER = 1401, 1402, 1403, 1404
 local BS_BUFF, RECK_BUFF, SHOUT_BUFF, ENRAGE_BUFF, FLURRY_BUFF, DW_BUFF = 1451, 1452, 1453, 1454, 1455, 1456
 local SWEEP_BUFF, GORE_BUFF, BERSERK_BUFF, BLOCK_BUFF, UNCHAINED_BUFF, ANGER_TICK = 1457, 1458, 1459, 1460, 1461, 1462
+local RECK_LEECH = 1463
 local RAGE = 1501
 -- Wards: the banner.
 local W_BANNER = 1601
@@ -128,7 +129,7 @@ Content.warrior = {
       power = 10000, sel = { { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALKING }, NEAREST } },
     { id = INTERCEPT, act = D.ACT_INTERRUPT, cd = 300, range = 60, school = D.PHYSICAL,
       tags = MELEE + LEAP + BERSERK_T, power = 5000, stunTicks = 60 },
-    { id = BANNER, act = D.ACT_PLACE, cd = 1200, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
+    { id = BANNER, act = D.ACT_PLACE, cd = 2000, range = 80, school = D.PHYSICAL, tags = PLACE, ward = W_BANNER },
     { id = BANNER_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.PHYSICAL, tauntTicks = 200 },
     -- Bladestorm: a buff, and a pulse that fires every 20 ticks while it
     -- is up, six in all. The pulse is not a melee hit, so the cards that
@@ -310,13 +311,17 @@ Content.warrior = {
     { id = UNCHAINED_BUFF, duration = 300, ultimate = 1, tags = RECKLESS,
       mods = { { stat = D.M_TAKEN, value = -2000 } } },
     { id = ANGER_TICK, duration = 1 },
+    -- Recklessness's bloodlust: 25% of the health its hits remove heals
+    -- the tower, for the ultimate's 15 s alone (no Recklessness tag, so
+    -- Unchained Fury does not lengthen it).
+    { id = RECK_LEECH, duration = 300, ultimate = 1, mods = { { stat = D.M_LEECH, value = 2500 } } },
   }, Shared.buffs),
   counters = {
     -- Rage halves at each wave start.
     { id = RAGE, cap = 100, waveBp = 5000 },
   },
   wards = {
-    { id = W_BANNER, kind = K_BANNER, hpBp = 2000, armorBp = 10000, life = 200, radius = 3,
+    { id = W_BANNER, kind = K_BANNER, tags = PLACE, hpBp = 2000, armorBp = 10000, life = 200, radius = 3,
       abilities = { BANNER_TAUNT } },
   },
   -- Then the neutral cards.
@@ -483,7 +488,8 @@ Content.warrior = {
     -- Unending Storm: Bladestorm lasts 8 s and Rends what it hits.
     { id = 5, branch = ARMS, cost = 3, icon = 236303, after = { 4 }, abilities = { BS_REND },
       mods = { { stat = D.M_BUFF_DURATION, tag = BLADESTORM, value = 3334 } } },
-    { id = 6, branch = FURY, cost = 1, icon = 132109, ultimate = ULT_RECK },
+    { id = 6, branch = FURY, cost = 1, icon = 132109, ultimate = ULT_RECK,
+      triggers = { { on = D.ON_CAST, ability = ULT_RECK, effect = D.EFF_BUFF, a = RECK_LEECH } } },
     { id = 7, branch = FURY, cost = 2, icon = 132215, after = { 6 } },
     { id = 8, branch = FURY, cost = 2, icon = 135727, after = { 7 } },
     { id = 9, branch = FURY, cost = 3, icon = 136009, after = { 8 } },
@@ -500,10 +506,10 @@ Content.warrior = {
     { id = 12, branch = PROTECTION, cost = 2, icon = 132357, after = { 11 } },
     { id = 13, branch = PROTECTION, cost = 2, icon = 132337, after = { 12 } },
     { id = 14, branch = PROTECTION, cost = 3, icon = 135871, after = { 13 } },
-    -- Rallying Shout: Challenging Shout lasts 15 s and its counter-strikes
-    -- deal half again as much.
+    -- Rallying Shout: Challenging Shout lasts 15 s, its counter-strikes
+    -- deal half again as much, and the banner stands twice as long.
     { id = 15, branch = PROTECTION, cost = 3, icon = 132091, after = { 14 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = SHOUT, value = 5000 } },
+      mods = { { stat = D.M_BUFF_DURATION, tag = SHOUT, value = 5000 }, { stat = D.M_LIFE, tag = PLACE, value = 10000 } },
       triggers = { { on = D.ON_HIT_TAKEN, buff = SHOUT_BUFF, effect = D.EFF_EXTRA, a = SHOUT_COUNTER, b = 1,
         c = 5000 } } },
     { id = 16, cost = 2, icon = 132483, placeable = 1, after = { 1, 6, 11 } },

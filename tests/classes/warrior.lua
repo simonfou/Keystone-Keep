@@ -233,12 +233,12 @@ local tests = {
     eq(ab(LEAP_STRIKE).range, 60, "the leap within 60")
     eq(ab(LEAP_STRIKE).minRange, 20, "at a caster 20 or more out")
     -- Mocking Banner: 20% of the tower's health, all its Armor, taunts
-    -- within 30 for 10 s, stands 10 s, every 60 s.
+    -- within 30 for 10 s, stands 10 s, every 100 s.
     local banner = row("wards", W_BANNER)
     eq(banner.hpBp, 2000, "the banner's 20% health")
     eq(banner.armorBp, 10000, "and all the Armor")
     eq(banner.life, 200, "stands 10 s")
-    eq(ab(BANNER).cd, 1200, "every 60 s")
+    eq(ab(BANNER).cd, 2000, "every 100 s")
     eq(ab(BANNER_TAUNT).radius, 30, "taunts within 30")
     eq(ab(BANNER_TAUNT).tauntTicks, 200, "for 10 s")
     -- Rend 772: 105% over 21 s, 10 Rage.
@@ -425,6 +425,10 @@ local tests = {
     eq(row("buffs", RECK_BUFF).duration, 300, "Recklessness 15 s")
     eq(row("buffs", RECK_BUFF).mods[1].value, 10000, "every hit a crit")
     eq(row("buffs", RECK_BUFF).mods[2].value, 2000, "20% more damage taken")
+    eq(row("buffs", 1463).duration, row("buffs", RECK_BUFF).duration, "its leech as long")
+    eq(row("buffs", 1463).mods[1].stat .. " " .. row("buffs", 1463).mods[1].value, D.M_LEECH .. " 2500", "25% of the damage dealt heals the tower")
+    eq(row("buffs", 1463).tags or 0, 0, "which Unchained Fury does not lengthen")
+    eq(node(6).triggers[1].a, 1463, "cast with Recklessness")
     eq(math.floor(300 * (10000 + node(10).mods[1].value) / 10000), 400, "Unchained Fury 20 s")
     eq(node(10).mods[1].tag, RECKLESS, "on Recklessness")
     eq(row("buffs", UNCHAINED_BUFF).mods[1].value, -2000, "no more damage taken")
@@ -437,6 +441,7 @@ local tests = {
     eq(ab(SHOUT_COUNTER).range, 20, "at an attacker within 20, as Revenge")
     eq(math.floor(200 * (10000 + node(15).mods[1].value) / 10000), 300, "Rallying Shout 15 s")
     eq(node(15).mods[1].tag, SHOUT, "on Challenging Shout")
+    eq(node(15).mods[2].stat .. " " .. node(15).mods[2].value, D.M_LIFE .. " 10000", "and the banner stands twice as long")
     eq(node(11).triggers[1].c + node(15).triggers[1].c, 15000, "counter-strikes at 150%")
   end },
 
@@ -1338,12 +1343,17 @@ local tests = {
     check(Mods.sum(w, D.M_CRIT, D.TAG_MELEE, D.PHYSICAL) >= 10000, "every hit a crit")
     -- Whirlwind's Berserker Stance takes 10% more throughout.
     eq(Mods.sum(w, D.M_TAKEN, 0, 0), 3000, "20% more damage taken, on Berserker Stance's 10%")
+    eq(Mods.sum(w, D.M_LEECH, 0, 0), 2500, "25% of the damage dealt heals the tower")
+    watch(w, 302)
+    eq(Mods.sum(w, D.M_LEECH, 0, 0), 0, "for the ultimate's 15 s")
     w = run(1680, { nodes = nodes(6, 7, 8, 9, 10), ult = 6 })
     park(w, SWARMER, 30)
     Sim.queueInput(w, "ult")
     local n = watch(w, 2)
     eq(n["buff" .. UNCHAINED_BUFF], 1, "Unchained Fury's buff")
     eq(Mods.sum(w, D.M_TAKEN, 0, 0), 1000, "no more damage taken than the stance's")
+    watch(w, 302)
+    eq(Mods.sum(w, D.M_LEECH, 0, 0), 0, "Unchained Fury leaves the leech at 15 s")
     watch(w, 330)
     eq(Mods.sum(w, D.M_TAKEN, 0, 0), 1000, "nor once both end")
   end },
@@ -2082,8 +2092,8 @@ local tests = {
       NODE_WARRIOR_4_FACE = "Opens Victory Rush: strike on a kill",
       NODE_WARRIOR_5_FACE = "Bladestorm: " .. sec(longer(bf(BS_BUFF).duration, node(5).mods[1].value))
         .. " s, Rends all it hits",
-      NODE_WARRIOR_6_FACE = "Ultimate: " .. sec(reck.duration) .. " s, all crit, +" .. pct(reck.mods[2].value)
-        .. "% taken",
+      NODE_WARRIOR_6_FACE = "Ult " .. sec(reck.duration) .. " s crit, " .. pct(bf(1463).mods[1].value) .. "% leech, +"
+        .. pct(reck.mods[2].value) .. "% taken",
       NODE_WARRIOR_7_FACE = "Opens Raging Blow, while Enraged",
       NODE_WARRIOR_8_FACE = "Opens Gore Drinker: hits that heal",
       NODE_WARRIOR_9_FACE = "Opens Berserker Rage: double Rage",
@@ -2093,8 +2103,9 @@ local tests = {
       NODE_WARRIOR_12_FACE = "Opens Shield Bash: a ring interrupt",
       NODE_WARRIOR_13_FACE = "Opens Vanguard Charge",
       NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health",
-      NODE_WARRIOR_15_FACE = "Shout lasts " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s, counters "
-        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%",
+      NODE_WARRIOR_15_FACE = "Shout " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s, counters "
+        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%, banner "
+        .. n((BP + node(15).mods[2].value) / BP) .. "x",
       NODE_WARRIOR_16_FACE = "Click the board: taunts " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
         .. sec(ab(BANNER).cd) .. " s",
       CARD_78 = pct(H.power) .. "% swing every " .. sec(H.cd) .. " s at reach " .. n(H.range),
@@ -2352,7 +2363,8 @@ local tests = {
       "Bladestorm, " .. pct(bs.power) .. "% of Heroic Strike to every enemy within " .. n(bs.radius)
         .. " each second for " .. sec(bsBuff.duration) .. " s (1)",
       "Recklessness, every hit a critical strike and " .. pct(reck.mods[2].value) .. "% more damage taken for "
-        .. sec(reck.duration) .. " s (6)",
+        .. sec(reck.duration) .. " s (6); for those " .. sec(bf(1463).duration) .. " s, " .. pct(bf(1463).mods[1].value)
+        .. "% of the damage the tower deals heals it",
       "a Revenge counter-strike on every melee hit, for " .. sec(shout.duration) .. " s (11)",
       "Every " .. sec(sweeping.cd) .. " s, once " .. word(sweeping.minTargets) .. " enemies stand within "
         .. n(sweeping.crowdRadius) .. ", it spends " .. n(sweeping.cost) .. " Rage on a " .. sec(sweepBuff.duration)
@@ -2413,7 +2425,7 @@ local tests = {
       "Bladestorm " .. sec(longer(bsBuff.duration, node(5).mods[1].value)) .. " s and Rending every enemy it hits; "
         .. "Recklessness " .. sec(longer(reck.duration, node(10).mods[1].value)) .. " s with no extra damage taken; "
         .. "Challenging Shout " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s with counter-strikes at "
-        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%",
+        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%, and the banner",
       "the axe (+" .. pct(mod(12700)) .. "% crit), the mace (" .. pct(mod(12284)) .. "% of Armor ignored), the sword ("
         .. pct(trig(12281).chance) .. "% of melee hits add a swing)",
       "Sudden Death: " .. pct(trig(29725).chance) .. "% of melee hits add a " .. pct(sd.power) .. "% Execute",
@@ -2531,6 +2543,7 @@ return {
     end,
     untouched = {
       ["buff:" .. UNCHAINED_BUFF] = "Unchained Fury's buff comes from node 10, which no tough run owns",
+      ["buff:1463"] = "Recklessness's leech is cast by node 6's trigger, which no tough run owns",
     },
     -- Improved Revenge raises the counter-strikes on hits taken:
     -- retaliation. Revenge itself stays in the build: its starter card

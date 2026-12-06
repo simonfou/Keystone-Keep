@@ -75,7 +75,7 @@ and its ranged damage is the casts it makes on its way in.
   +10 Rage), so the leap never spends Intercept's cooldown.
 - Mocking Banner is the placeable, opened by the root node 16: a banner
   with 20% of the tower's health and all of its Armor that taunts the
-  enemies within 30 for 10 s. It stands 10 s, every 60 s.
+  enemies within 30 for 10 s. It stands 10 s, every 100 s.
 - Rage is the class counter, 0 to 100, halved at each wave start.
   - Gains: 4 per Heroic Strike hit, 2 per off-hand hit, 1 per melee hit
     taken (casts give none), 10 per Intercept or Improved Intercept leap,
@@ -112,7 +112,7 @@ and its ranged damage is the casts it makes on its way in.
 | Family | Starter | Ultimate (node) |
 | --- | --- | --- |
 | Arms | Rend, with Sweeping Strikes | Bladestorm, 100% of Heroic Strike to every enemy within 60 each second for 6 s (1) |
-| Fury | Whirlwind | Recklessness, every hit a critical strike and 20% more damage taken for 15 s (6) |
+| Fury | Whirlwind | Recklessness, every hit a critical strike and 20% more damage taken for 15 s (6); for those 15 s, 25% of the damage the tower deals heals it |
 | Protection | Revenge, with Thunder Clap | Challenging Shout, every enemy on the field but the bosses silenced and a Revenge counter-strike on every melee hit, for 10 s (11) |
 
 All three families fight at the ring: Heroic Strike is the base attack
@@ -197,7 +197,8 @@ of each, and the feel gates hold each one to the melee role.
   Stand).
 - Nodes 5, 10 and 15 raise their ultimate: Bladestorm 8 s and Rending
   every enemy it hits; Recklessness 20 s with no extra damage taken;
-  Challenging Shout 15 s with counter-strikes at 150%.
+  Challenging Shout 15 s with counter-strikes at 150%, and the banner
+  stands 20 s.
 - Each branch has five nodes after its ultimate's: Anger Management is an
   Arms talent and Piercing Howl a Fury spell, not nodes.
 - The node cards:

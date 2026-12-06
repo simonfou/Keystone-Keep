@@ -398,6 +398,9 @@ inside the addon.
   7 s in place of 5 s. The Art of War also removes 8% of each hit on the
   tower. Wrath of the Light also heals the tower 0.3% of its health on
   each Holy Shock hit.
+- Warrior: Mocking Banner comes back every 100 s in place of 60 s, and
+  Rallying Shout makes it stand 20 s. For Recklessness's 15 s, 25% of the
+  damage the tower deals heals it.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is

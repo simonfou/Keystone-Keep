@@ -37,7 +37,7 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 953197823739598,
+  WARRIOR = 4260433004189858,
 
   PALADIN = 3145378451858224,
 
