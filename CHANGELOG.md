@@ -382,6 +382,8 @@ inside the addon.
   gives 2% less damage taken per rank through it, in place of 3 Armor:
   10% at full ranks for every tower. Runs saved in format 15 are not
   resumed.
+- Fortitude gives 2% tower health per rank, 10% at full ranks, in place
+  of 4% and 20%.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is

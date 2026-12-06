@@ -281,7 +281,7 @@ Two trees, bought with points from official runs:
   a rank, taken in that order under the run's Keep cap. A fourth card per
   draft is still planned.
 - **Power stays small and capped**: maxed trees are worth about 2-3 keystone
-  levels (a full Keep gives about +20% health and 10% damage reduction).
+  levels (a full Keep gives +10% health and 10% damage reduction).
   Above that, only the build and the player's choices climb the ladder.
 - **Points** are paid once per class and keystone level, at milestones:
   waves 5, 10 and 15, and the win. A milestone already claimed pays nothing.
