@@ -95,7 +95,7 @@ the numbers its balance rests on, and where the content departs from the
   16 after any ultimate.
 - Nodes 2, 3, 9, 10 and 13 open a card for the draft.
 - Elemental Reach (node 4) adds 10 to every spell's range and readies
-  the placeable 10 s sooner. Earth Shock reaches 60 without it, and 70
+  the placeable 40 s sooner. Earth Shock reaches 60 without it, and 70
   with it. The bolts and heals the roster starts on its way in (from 50
   to 58 out) are in reach either way; the summons started beyond 60 are
   not, with it or without it, since on the roster they start beyond 70.

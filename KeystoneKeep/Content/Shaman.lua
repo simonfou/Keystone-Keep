@@ -103,7 +103,7 @@ Content.shaman = {
     { id = COTE_DROP, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.NATURE },
     { id = COTE_BURST, act = D.ACT_TOTEMS, passive = 1, cd = 1, school = D.FIRE, tags = SPELL + ULT,
       power = 13500, radius = 25, fixedRank = 4 },
-    { id = STONECLAW, act = D.ACT_PLACE, cd = 600, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
+    { id = STONECLAW, act = D.ACT_PLACE, cd = 2400, range = 80, school = D.NATURE, tags = PLACE, ward = W_STONECLAW },
     { id = STONECLAW_TAUNT, act = D.ACT_AREA, cd = 40, radius = 30, school = D.NATURE, tags = TOTEM,
       tauntTicks = 300 },
     -- Earth's Grasp: the Stoneclaw also slows what it taunts.
@@ -169,7 +169,7 @@ Content.shaman = {
     { id = RAGE_BOLT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60,
       school = D.NATURE, tags = SPELL + LIGHTNING, power = 20000, rankOf = LIGHTNING_BOLT,
       vsMark = D.MARK_STORM, vsBp = 2000, sel = { CASTING, ELITE_FIRST } },
-    { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 900, school = D.NATURE, tags = SPELL, pet = P_WOLF,
+    { id = FERAL_SPIRIT, act = D.ACT_SUMMON, cd = 2700, school = D.NATURE, tags = SPELL, pet = P_WOLF,
       count = 2, petCap = 2 },
     { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = MELEE + PET,
       power = 6000, tauntTicks = 60, sel = { NEAREST } },
@@ -335,7 +335,7 @@ Content.shaman = {
     { id = 1, branch = ELEMENTAL, cost = 1, icon = 136015, ultimate = ULT_CHAIN },
     { id = 2, branch = ELEMENTAL, cost = 2, icon = 237582, after = { 1 } },
     { id = 3, branch = ELEMENTAL, cost = 2, icon = 136115, after = { 2 } },
-    -- Elemental Reach: +10 spell range, the placeable 10 s sooner.
+    -- Elemental Reach: +10 spell range, the placeable 40 s sooner.
     { id = 4, branch = ELEMENTAL, cost = 3, icon = 136099, after = { 3 },
       mods = { { stat = D.M_RANGE, tag = SPELL, value = 10 }, { stat = D.M_HASTE, tag = PLACE, value = 5000 } } },
     { id = 5, branch = ELEMENTAL, cost = 3, icon = 135813, after = { 4 }, abilities = { OVERCHARGE },
