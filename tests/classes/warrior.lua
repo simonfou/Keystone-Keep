@@ -132,7 +132,6 @@ local function watch(w, ticks, at, hold, each)
       if kind == "hit" and b == tower and a ~= tower then k = "taken" end
       if kind == "interrupt" then k = "stopped" end
       if kind == "avoid" then k = b == 1 and "block" or "dodge" end
-      if kind == "pull" then k = "pull" end
       if kind == "heal" and b == tower then
         k = "heal"
         n.healed = n.healed + v
@@ -1329,7 +1328,6 @@ local tests = {
     Sim.queueInput(w, "ult")
     n = watch(w, 100)
     eq(n[SHOUT_SILENCE], 1, "one shout")
-    eq(n.pull, nil, "no pull")
     for _, s in ipairs({ a, c, m }) do check(w.ent.lockUntil[s] > w.tick + 50, "silenced for 10 s, far or near") end
     check(w.ent.lockUntil[boss] <= w.tick, "the boss spared")
     check((n[SHOUT_COUNTER] or 0) >= 1, "a counter-strike on a melee hit")

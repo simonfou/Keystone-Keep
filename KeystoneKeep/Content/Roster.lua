@@ -133,8 +133,8 @@ end
 
 -- 20 waves of 30 s, each a row of its enemy health and damage scale (bp),
 -- then its alternatives, each a list of groups. Every group's last event
--- comes by tick 400 of its wave. The scale is max(16000, 1.15 times the
--- shared roster's scale): 16000 on waves 1-14, so the first waves already
+-- comes by tick 400 of its wave. The scale is max(16000, 1.15 times a
+-- base scale of 10000 and 300 more a wave): 16000 on waves 1-14, so the first waves already
 -- press a tower that holds only its starter, then 16330 on wave 15 and
 -- 345 more a wave. A wave's alternatives hold about the same effective
 -- health (health x (Armor + 100) / 100 x scale, death spawns included,

@@ -326,11 +326,10 @@ local function compileAbility(spec, t)
     -- Stored power: a counter whose points each hit adds as flat damage
     -- after the damage modifiers, emptied by the firing.
     addCounter = refIndex(spec.counterIndex, opt(t, "addCounter", 0, MAX_ID, 0), "counter"),
-    -- What a hit does besides: pull 1 makes a ranged enemy melee; knock
-    -- pushes it that many units away from the tower; atkSlowBp and
-    -- atkSlowTicks slow its attacks (10000: none while it lasts); with
-    -- breakable its stun ends on any damage, with freeze it is a freeze.
-    pull = opt(t, "pull", 0, 1, 0),
+    -- What a hit does besides: knock pushes the enemy that many units
+    -- away from the tower; atkSlowBp and atkSlowTicks slow its attacks
+    -- (10000: none while it lasts); with breakable its stun ends on any
+    -- damage, with freeze it is a freeze.
     knock = opt(t, "knock", 0, 140, 0) * SUB,
     atkSlowBp = opt(t, "atkSlowBp", 0, Defs.BP, 0),
     atkSlowTicks = opt(t, "atkSlowTicks", 0, 100000, 0),
@@ -438,8 +437,7 @@ local function compileAbility(spec, t)
   if (as.breakable == 1 or as.freeze == 1) and as.stunTicks == 0 then
     error("a breakable stun or a freeze needs a stun", 0)
   end
-  if as.pull == 1 and as.knock > 0 then error("a pull and a knock pull opposite ways", 0) end
-  if not hits and (as.lockTicks > 0 or as.pull == 1 or as.knock > 0 or as.atkSlowTicks > 0) then
+  if not hits and (as.lockTicks > 0 or as.knock > 0 or as.atkSlowTicks > 0) then
     error("control needs an ability that hits", 0)
   end
   -- An Interrupt locks out the cast it stops, as a kick does (aimed at an
@@ -448,7 +446,7 @@ local function compileAbility(spec, t)
   as.silence = 0
   if act ~= Defs.ACT_INTERRUPT then as.silence = as.lockTicks end
   as.more = 0
-  if as.silence > 0 or as.pull == 1 or as.knock > 0 or as.atkSlowTicks > 0 then as.more = 1 end
+  if as.silence > 0 or as.knock > 0 or as.atkSlowTicks > 0 then as.more = 1 end
   as.ctlBits = 0
   if as.breakable == 1 then as.ctlBits = as.ctlBits + Defs.CTL_BREAKABLE end
   if as.freeze == 1 then as.ctlBits = as.ctlBits + Defs.CTL_FROZEN end
@@ -2101,16 +2099,6 @@ function Sim.compile(content)
   end
   if most > World.MOD_MAX then error("too many modifiers", 0) end
 
-  -- The base attack's reach, or its fallback's when the kit holds that
-  -- and it reaches farther: no enemy may stand beyond it.
-  local base = spec.abilities[spec.tower.abilities[1]]
-  local reach = base.range
-  if base.orElse > 0 and spec.abilities[base.orElse].range > reach then
-    for i = 1, spec.tower.abilityN do
-      if spec.tower.abilities[i] == base.orElse then reach = spec.abilities[base.orElse].range end
-    end
-  end
-
   spec.enemies = {}
   spec.enemyN = listCount(content.enemies)
   for i = 1, spec.enemyN do
@@ -2146,7 +2134,6 @@ function Sim.compile(content)
     if summon ~= (es.castEnemy > 0) or summon ~= (es.castCount > 0) then
       error("a summoner and only a summoner names an enemy and a count", 0)
     end
-    if es.range > reach then error("an enemy outranges the tower", 0) end
     -- A bolt or heal caster may cast on its approach, from at most the
     -- spawn ring; a summoner already casts wherever it stands.
     if es.castFrom > 0 then

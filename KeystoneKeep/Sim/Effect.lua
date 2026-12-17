@@ -459,7 +459,7 @@ function Effect.prepare(world, r, power)
   local more = as.more
   ctx.more = more
   if more == 1 then
-    ctx.lockTicks, ctx.pull, ctx.knock = as.silence, as.pull, as.knock
+    ctx.lockTicks, ctx.knock = as.silence, as.knock
     ctx.atkSlowBp, ctx.atkSlowTicks = as.atkSlowBp, as.atkSlowTicks
   end
   ctx.stPower, ctx.stTicks = 0, 0
@@ -856,27 +856,17 @@ function Effect.silence(world, s, lockTicks, tags)
   end
 end
 
--- Pulls enemy s in (pull 1: a ranged enemy turns melee, stopping at the
--- tower's contact ring; its cast goes on) or knocks it knock units away
--- from the tower, at most to the spawn ring: along its ray, or once it
--- has left it along the line from the tower; a knock cancels its cast. A
--- boss never moves: either only cancels its cast, unless it comes from an
--- ultimate (tags).
-function Effect.displace(world, s, pull, knock, tags)
+-- Knocks enemy s knock units away from the tower, at most to the spawn
+-- ring: along its ray, or once it has left it along the line from the
+-- tower; the knock cancels its cast. A boss never moves: the knock only
+-- cancels its cast, unless it comes from an ultimate (tags).
+function Effect.knockBack(world, s, knock, tags)
   local ent = world.ent
   if hasBit(ent.flags[s], Defs.FLAG_BOSS) then
     if not hasBit(tags, Defs.TAG_ULT) then Effect.interruptCast(world, s, 0) end
     return
   end
   local t = world.towerSlot
-  if pull == 1 then
-    if ent.range[s] > 0 then
-      ent.range[s] = 0
-      ent.stop[s] = ent.radius[t] + ent.radius[s]
-      World.pushEvent(world, "pull", ent.id[s], 0, ent.x[s], ent.y[s], ent.stop[s])
-    end
-    return
-  end
   local tx, ty = ent.x[t], ent.y[t]
   local far = world.spec.spawnDist
   local d, nd, dx, dy = ent.dist[s], 0, 0, 0
@@ -986,7 +976,7 @@ end
 
 -- One prepared hit on tgt: damage, then if the target survived the
 -- status it consumes leaves, and the ability's status, control (with its
--- lockout, attack slow and pull or knock) and taunt land. Returns true if
+-- lockout, attack slow and knock) and taunt land. Returns true if
 -- tgt died.
 function Effect.strike(world, ctx, tgt)
   if not world.ent.alive[tgt] then return false end
@@ -1002,7 +992,7 @@ function Effect.strike(world, ctx, tgt)
   if ctx.more == 1 then
     if ctx.lockTicks > 0 then Effect.silence(world, tgt, ctx.lockTicks, ctx.tags) end
     if ctx.atkSlowTicks > 0 then Effect.applyAtkSlow(world, tgt, ctx.atkSlowBp, ctx.atkSlowTicks) end
-    if ctx.pull == 1 or ctx.knock > 0 then Effect.displace(world, tgt, ctx.pull, ctx.knock, ctx.tags) end
+    if ctx.knock > 0 then Effect.knockBack(world, tgt, ctx.knock, ctx.tags) end
   end
   if ctx.tauntTicks > 0 then Effect.applyTaunt(world, tgt, ctx.src, ctx.tauntTicks) end
   return false

@@ -64,7 +64,7 @@ local function content(waves, hpX)
   return c
 end
 
-local K = ns.Content.shared.kinds
+local K = ns.Content.legacyKinds
 -- A steady pack of hardy swarmers and two casters, then the boss's wave.
 local PACK = {
   { at = 0, groups = {

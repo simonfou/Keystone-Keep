@@ -557,7 +557,7 @@ test("packs: bodies behind the spawn ring stay there under a knock, and a summon
   check(d > RING, "still behind the ring")
   local x, y = w.ent.x[back], w.ent.y[back]
   Sim.drainEvents(w, function() end)
-  Effect.displace(w, back, 0, 10 * SUB, 0)
+  Effect.knockBack(w, back, 10 * SUB, 0)
   local knocks = 0
   Sim.drainEvents(w, function(kind) if kind == "knock" then knocks = knocks + 1 end end)
   eq(table.concat({ w.ent.dist[back], w.ent.x[back], w.ent.y[back], knocks }, " "),

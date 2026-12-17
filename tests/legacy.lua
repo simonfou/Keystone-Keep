@@ -218,7 +218,7 @@ local legacy = {
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
     hp = 1000, armor = 40,
-    -- The base attack first: no enemy may outrange it.
+    -- The base attack first.
     abilities = { LIGHTNING_BOLT, EARTH_SHOCK, COTE_DROP, COTE_BURST },
     -- The placeable and the ultimates come from the tree.
     placeable = STONECLAW,

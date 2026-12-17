@@ -1125,9 +1125,6 @@ test("content hash: covers the sim data only, canonical and strict", function()
   c = copy(ns.Content.fixture)
   c.enemies[1].name = "Swarmer"
   check(not pcall(Sim.contentHash, c), "text in the sim part rejected")
-  c = copy(ns.Content.fixture)
-  c.enemies[3].range = c.abilities[1].range + 1
-  check(not pcall(Sim.compile, c), "an enemy may not outrange the tower")
   for kind, v in pairs(ns.Content.visual) do
     check(Int.isInt(kind), "visual kind")
     for _, f in ipairs({ "r", "g", "b", "size" }) do check(Int.isInt(v[f]), "visual " .. f) end
@@ -3107,9 +3104,15 @@ test("content: the tower takes up to 64 of 128 rows; tags and marks run to bit 2
   eq(ALL, 2 ^ 30 - 1, "every bit")
   eq(D.TAG_LOCAL, 2 ^ 12, "the first class-local tag")
   eq(D.MARK_LOCAL_MAX, 2 ^ 18 - 1, "class-local marks")
-  local shared = { "HELD", "STUNNED", "FROZEN", "LOW", "CASTING", "MELEE", "BOSS", "WALKING", "CASTER",
+  -- The shared marks from the top bit down; 2^24 names none.
+  local shared = { "HELD", "STUNNED", "FROZEN", "LOW", "CASTING", false, "BOSS", "WALKING", "CASTER",
     "UNDEAD", "DEMON", "UNHOLY" }
-  for i, name in ipairs(shared) do eq(D["MARK_" .. name], 2 ^ (30 - i), "MARK_" .. name) end
+  for i, name in ipairs(shared) do
+    if name then eq(D["MARK_" .. name], 2 ^ (30 - i), "MARK_" .. name) end
+  end
+  for name, v in pairs(D) do
+    if name:find("^MARK_") then check(v ~= 2 ^ 24, name .. " is not the unnamed bit") end
+  end
   -- Every shared tag is one bit below the class-local ones, and so is every
   -- tag the shared cards, the shared buffs and the Keep name: no class's
   -- local tag can stand for a shared one.
@@ -3939,16 +3942,18 @@ end)
 ---------------------------------------------------------------------------
 -- Shared content and the legacy set
 
-test("content: the shared rules, roster, waves, neutral cards and buff", function()
+test("content: the shared neutral cards and buff, and the legacy set's roster and waves", function()
   local Content = ns.Content
   local shared = Content.shared
-  eq(#shared.waves, 20, "waves")
-  eq(#shared.enemies, 10, "roster")
-  for name, kind in pairs(shared.kinds) do
-    check(kind >= 40 and kind <= 49, name .. " is a roster kind")
+  check(shared.enemies == nil and shared.waves == nil and shared.kinds == nil, "no roster in the shared content")
+  local legacy = Content.legacy
+  eq(#legacy.waves, 20, "the legacy set's waves")
+  eq(#legacy.enemies, 10, "the legacy set's roster")
+  for name, kind in pairs(Content.legacyKinds) do
+    check(kind >= 40 and kind <= 49, name .. " is a legacy kind")
     local found = false
-    for _, e in ipairs(shared.enemies) do found = found or e.kind == kind end
-    check(found, name .. " is in the roster")
+    for _, e in ipairs(legacy.enemies) do found = found or e.kind == kind end
+    check(found, name .. " is in the legacy roster")
     check(Content.visual[kind], name .. " has a look")
   end
   eq(#shared.cards, 10, "neutral cards")
@@ -4475,11 +4480,11 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
   check(#dups == 0, "locale keys set twice: " .. table.concat(dups, ", "))
 
   -- The checks themselves, on the legacy set moved into block 9, with the
-  -- shared roster, neutral cards and buff in place of its own.
+  -- roster and the shared neutral cards and buff in place of its own.
   local shared = Content.shared
   local function asClass(c)
     c = deepCopy(c)
-    c.enemies, c.waves = shared.enemies, shared.waves
+    c.enemies, c.waves = Content.roster.enemies, Content.roster.waves
     local nc, nb = #shared.cards, #shared.buffs
     for i = 1, nc do c.cards[#c.cards - nc + i] = shared.cards[i] end
     for i = 1, nb do c.buffs[#c.buffs - nb + i] = shared.buffs[i] end
@@ -4524,10 +4529,10 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
     { class = "MAGE", content = own, block = 7 } })
   check(has(odd, "DRUID: kind 45 in the roster's range"), "a kind in the roster's range")
   check(has(odd, "DRUID: card 22817 is a neutral card's id"), "a neutral card's id")
-  local MIXED = ": enemies and waves are not both the shared tables or both the roster's"
+  local MIXED = ": enemies and waves are not both the roster's"
   check(has(odd, "MAGE" .. MIXED), "a roster of its own")
-  -- Enemies and waves: both the shared tables or both the roster's, never
-  -- one of each, never a copy.
+  -- Enemies and waves: both the roster's, never a copy, never another
+  -- set's.
   local roster = Content.roster
   local function rosterProblems(enemies, waves)
     local set = asClass(sparse)
@@ -4535,12 +4540,12 @@ test("ids: card ids, ability ids, kinds and locale keys belong to one class", fu
     return classSetProblems({ { class = "DRUID", content = set, block = 9 } })
   end
   eq(#rosterProblems(roster.enemies, roster.waves), 0, "both the roster's")
-  eq(#rosterProblems(shared.enemies, shared.waves), 0, "both the shared tables")
-  for _, case in ipairs({ { shared.enemies, roster.waves, "the shared enemies, the roster's waves" },
-    { roster.enemies, shared.waves, "the roster's enemies, the shared waves" },
+  local legacy = Content.legacy
+  for _, case in ipairs({ { legacy.enemies, roster.waves, "the legacy set's enemies, the roster's waves" },
+    { roster.enemies, legacy.waves, "the roster's enemies, the legacy set's waves" },
+    { legacy.enemies, legacy.waves, "both the legacy set's" },
     { deepCopy(roster.enemies), roster.waves, "a copy of the roster's enemies" },
-    { roster.enemies, deepCopy(roster.waves), "a copy of the roster's waves" },
-    { shared.enemies, deepCopy(shared.waves), "a copy of the shared waves" } }) do
+    { roster.enemies, deepCopy(roster.waves), "a copy of the roster's waves" } }) do
     check(has(rosterProblems(case[1], case[2]), "DRUID" .. MIXED), case[3])
   end
   local d = localeDuplicates({ { name = "a", text = "L.CARD_1 = \"x\"\nL.CARD_2 = \"y\"" },
@@ -5133,19 +5138,19 @@ test("content: an enemy's creature type is a client CreatureType id; the roster'
   end
   -- Undead: archer and mini-boss; Demon: caster, elite and boss; Beast:
   -- swarmer and runner; Humanoid: bruiser, healer and elite caster.
-  local K = ns.Content.shared.kinds
+  local K = ns.Content.legacyKinds
   local want = {
     [K.ARCHER] = D.CREATURE_UNDEAD, [K.MINIBOSS] = D.CREATURE_UNDEAD,
     [K.CASTER] = D.CREATURE_DEMON, [K.ELITE] = D.CREATURE_DEMON, [K.BOSS] = D.CREATURE_DEMON,
     [K.SWARMER] = D.CREATURE_BEAST, [K.RUNNER] = D.CREATURE_BEAST,
     [K.BRUISER] = D.CREATURE_HUMANOID, [K.HEALER] = D.CREATURE_HUMANOID, [K.ELITE_CASTER] = D.CREATURE_HUMANOID,
   }
-  -- The fixture on the shared rules, roster and waves.
-  local onShared = {}
-  for k, v in pairs(ns.Content.fixture) do onShared[k] = v end
-  onShared.rules, onShared.enemies, onShared.waves = ns.Content.shared.rules, ns.Content.shared.enemies,
-    ns.Content.shared.waves
-  spec = Sim.compile(onShared)
+  -- The fixture on the shared rules and the legacy set's roster and waves.
+  local onLegacy = {}
+  for k, v in pairs(ns.Content.fixture) do onLegacy[k] = v end
+  onLegacy.rules, onLegacy.enemies, onLegacy.waves = ns.Content.shared.rules, ns.Content.legacy.enemies,
+    ns.Content.legacy.waves
+  spec = Sim.compile(onLegacy)
   eq(spec.enemyN, 10, "roster")
   for i = 1, spec.enemyN do
     local es = spec.enemies[i]
@@ -5602,20 +5607,14 @@ end, nil, 3)
 
 test("balance: the boss-alone boss is the content's own: each boss its waves bring, at its first wave's scale", function()
   local Balance = T.Balance
-  -- A class on the shared roster meets the shared boss, at the scale of
-  -- the shared wave that brings it; so does a test set on it.
-  local names = { T.LEGACY }
-  for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
-  for _, class in ipairs(names) do
-    local set = ns.Content.sets[class]
-    local onLegacy = set == ns.Content.legacy
-    if set.enemies == ns.Content.shared.enemies or onLegacy then
-      local list = Balance.bosses(Sim, set)
-      local kind = (onLegacy and ns.Content.legacyKinds or ns.Content.shared.kinds).BOSS
-      eq(#list, 1, class .. ": one boss")
-      eq(list[1].kind .. " " .. list[1].scale, kind .. " 20410", class .. "'s boss and scale")
-      eq(Balance.endBoss(Sim, set).kind, list[1].kind, class .. ": its end boss")
-    end
+  -- The legacy set meets its roster's one boss, at the scale of the wave
+  -- that brings it.
+  do
+    local set = ns.Content.legacy
+    local list = Balance.bosses(Sim, set)
+    eq(#list, 1, "the legacy set: one boss")
+    eq(list[1].kind .. " " .. list[1].scale, ns.Content.legacyKinds.BOSS .. " 20410", "the legacy set's boss and scale")
+    eq(Balance.endBoss(Sim, set).kind, list[1].kind, "the legacy set: its end boss")
   end
   -- A roster of three bosses: kind 9 on a wave with no scale and again
   -- later, kind 10 first at 15000, kind 11 on no wave; and an elite.
@@ -5737,8 +5736,8 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     if set.enemies == ns.Content.roster.enemies then
       eq(table.concat(got, ", "), rk.RAMSTEIN .. " 23471, " .. rk.AKUMAI .. " 23471", class .. "'s end bosses")
     else
-      local kind = (set == ns.Content.legacy and ns.Content.legacyKinds or ns.Content.shared.kinds).BOSS
-      eq(table.concat(got, ", "), kind .. " 20410", class .. "'s end boss")
+      check(set == ns.Content.legacy, class .. " plays the roster")
+      eq(table.concat(got, ", "), ns.Content.legacyKinds.BOSS .. " 20410", class .. "'s end boss")
     end
   end
 end)

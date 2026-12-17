@@ -49,7 +49,7 @@ local function base(extra)
   local c = {
     rules = { spawnRadius = 100, armorK = 100 },
     unit = 100,
-    tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 100000, armor = 0, abilities = { 1, 2, 3, 4, 5, 6, 7, 8 },
+    tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 100000, armor = 0, abilities = { 1, 2, 3, 4, 5, 7, 8 },
       mods = { { stat = D.M_CRIT, value = -500 } }, placeable = 9 },
     abilities = {
       button(1),
@@ -57,7 +57,6 @@ local function base(extra)
       button(3, { stunTicks = 30 }),
       button(4, { rootTicks = 200 }),
       button(5, { knock = 25 }),
-      button(6, { pull = 1 }),
       button(7, { stunTicks = 30, tags = D.TAG_SPELL + ULT }),
       button(8, { stunTicks = 30, freeze = 1 }),
       { id = 9, act = D.ACT_PLACE, ward = 601, range = 99, cd = 1, school = D.NATURE },
@@ -630,7 +629,7 @@ test("approach casts: a taunt counts from its first phase, and from touch of its
   eq(#only(evs, "hit", w.ent.id[s]), 1, "an attack")
 end)
 
-test("approach casts: a knock cancels the cast; a pulled ranged caster keeps it", function()
+test("approach casts: a knock cancels the cast", function()
   local w = run("AP_BASE")
   local s = onRay(w, BOLTER, 0, 55, 100)
   step(w)
@@ -640,23 +639,6 @@ test("approach casts: a knock cancels the cast; a pulled ranged caster keeps it"
   eq(w.ent.dist[s], 80 * SUB, "and pushes it out 25")
   step(w)
   eq(w.ent.dist[s], 80 * SUB - 100, "it walks on")
-  -- A ranged caster pulled during its cast: its bolt lands, then it walks
-  -- to contact.
-  w = run("AP_BASE")
-  s = onRay(w, SHOOTER, 0, 50, 100)
-  step(w)
-  local ends = w.ent.castEnd[s]
-  check(ends > 0, "it casts at 50, beyond its range of 30")
-  press(w, 6)
-  eq(w.ent.range[s], 0, "pulled")
-  eq(w.ent.castEnd[s], ends, "the cast goes on")
-  local landed = false
-  for _ = 1, 20 do
-    if #only(step(w), "cast", w.ent.id[s]) > 0 then landed = true end
-  end
-  check(landed, "its bolt lands")
-  for _ = 1, 200 do step(w) end
-  eq(w.ent.dist[s], CONTACT, "it walks to contact")
 end)
 
 test("approach casts: a ranged caster casts on its way in and again at its range", function()
@@ -904,16 +886,10 @@ test("approach casts: compile checks", function()
   eq(s and s.anyCastFrom, 1, "the others still cast on the approach")
   s = accepts(sets.AP_LEGACY, "no castFrom")
   eq(s and s.anyCastFrom, 0, "nothing casts on the approach")
-  -- castFrom is not a reach: a tower whose base attack reaches 16 meets
-  -- enemies that cast from 58.
-  local function short(more)
-    return base(function(c)
-      c.abilities[1].range = 16
-      c.enemies[SHOOTER].range = 0
-      for k, v in pairs(more or {}) do c.enemies[BOLTER][k] = v end
-    end)
-  end
-  s = accepts(short(), "a short base attack")
+  -- A tower whose base attack reaches 16 meets enemies that cast from 58.
+  s = accepts(base(function(c)
+    c.abilities[1].range = 16
+    c.enemies[SHOOTER].range = 0
+  end), "a short base attack")
   eq(s and s.enemies[BOLTER].castFrom, FROM, "castFrom kept")
-  rejects(short({ range = 17 }), "an enemy outranges the tower")
 end)

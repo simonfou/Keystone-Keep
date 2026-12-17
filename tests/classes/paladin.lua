@@ -119,8 +119,8 @@ local SEALS = {
 -- The Paladin on a tower that does not fall, with the given waves (the
 -- tough waves by default) on the legacy roster, and every enemy's health
 -- times hpX. The legacy archers and casters attack from within Holy
--- Strike's reach, so that no enemy outranges the base attack: they still
--- attack from range, and the casters cast.
+-- Strike's reach, so that the base attack reaches each of them: they
+-- still attack from range, and the casters cast.
 local function content(waves, hpX)
   local c = T.deepCopy(ns.Content.sets.PALADIN)
   c.tower.hp = 2000000
@@ -137,7 +137,7 @@ local function content(waves, hpX)
   return c
 end
 
-local K = ns.Content.shared.kinds
+local K = ns.Content.legacyKinds
 -- A steady pack of hardy swarmers and two casters, then the boss's wave.
 local PACK = {
   { at = 0, groups = {

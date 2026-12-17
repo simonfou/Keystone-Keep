@@ -296,8 +296,6 @@ Multi-Shot).
   the row waits as before (a timed fallback not ready yet holds it).
 - Triggers that fire the row (extra attacks, echoes, counters) never
   fall back.
-- The base attack's reach (no enemy may outrange it) is the farther of
-  its own range and its fallback's when the kit holds the fallback.
 - A fallback is not manual, has no fallback of its own and is no Area
   centred on a target; the row that names it is timed, not manual. Every
   holder of that row (the tower, or each ward or pet that lists it) holds
@@ -365,8 +363,8 @@ names (see [classes.md](classes.md#tags-and-marks)).
 
 - **Class-local marks** (2^0 to 2^17) come from status entries: an enemy
   carries one while a status carrying it is on it.
-- **Shared marks** (2^18 to 2^29) come from the enemy itself, read when
-  the query runs, never stored and never saved:
+- **Shared marks** (2^18 to 2^29; 2^24 names none) come from the enemy
+  itself, read when the query runs, never stored and never saved:
 
 | Mark | Carried while |
 | --- | --- |
@@ -375,7 +373,6 @@ names (see [classes.md](classes.md#tags-and-marks)).
 | FROZEN | stunned by a freeze (see Control) |
 | LOW | health at or below `rules.lowHpBp` (2000: 20%) of its maximum; `hp x 10000 <= maxHp x lowHpBp`, below 2^53 at any health |
 | CASTING | casting |
-| MELEE | its attack range is 0 |
 | BOSS | it is a boss |
 | WALKING | moving: not held, not casting, with speed left after its slow, and short of where it stops (its stop distance, or its reach of the source of a taunt that holds it) |
 | CASTER | its spec has a cast |
@@ -549,7 +546,7 @@ earlier enemy's hit), else the next tick's (control from abilities and
 delayed actions). The cast lockout of an interrupt and a taunt count the
 same way. A hit lands its control once its damage is done, on a target
 that survived it, after its status: slow, root or stun, then its
-lockout, attack slow, and pull or knock, then its taunt. An ability
+lockout, attack slow and knock, then its taunt. An ability
 of no power still lands them.
 
 - **Slow** (`slowBp` of its speed, for `slowTicks`): the strongest slow
@@ -595,20 +592,15 @@ of no power still lands them.
 - Boss rule: halved, so a disarm slows a boss's attacks by 50%.
 - A `control` event of kind 4 with its end.
 
-### Pull and knock
+### Knock
 
-- `pull = 1`: a ranged enemy that survives the hit turns melee: its
-  range becomes 0 and it stops at the tower's contact ring (its radius
-  and the tower's), a `pull` event. A cast under way goes on, and a bolt
-  that is then out of reach fizzles. A melee enemy is left as it is.
 - `knock` (units): the enemy moves that much farther from the tower, at
   most to the spawn ring: along its ray, or, once it has left its ray,
   along the line from the tower through it. Its cast is cancelled, the
   grid goes stale and a `knock` event gives its new distance; it walks
   back in.
-- An ability takes one of the two.
-- Boss rule: a boss never moves; a pull or a knock only cancels its
-  cast, unless it comes from an ultimate.
+- Boss rule: a boss never moves; a knock only cancels its cast, unless
+  it comes from an ultimate.
 
 ### Stun kinds
 
@@ -655,7 +647,7 @@ casting or stunned, from 0 at its spawn.
   base attack need not match it. A `castFrom` at or inside the stop
   distance changes nothing while that distance holds; it acts only once
   the stop distance shrinks, when a taunt brings a melee caster to touch
-  its source or a pull leaves a ranged caster to walk to contact.
+  its source.
 - While casting it neither moves nor attacks. The cast resolves `castTicks`
   later unless an interrupt or a stun cancels it; a cancelled cast starts
   its cast cooldown over.
@@ -686,10 +678,7 @@ An enemy's `creature` is its creature type, the client's CreatureType id
 Undead 6, Humanoid 7, Critter 8, Mechanical 9; 0 for none). The compiled
 spec keeps it and gives the enemy its shared marks from it: an Undead
 the Undead and Unholy marks, a Demon the Demon and Unholy marks, which
-filters, modifiers and crits read. No step reads the type itself. The shared roster:
-the swarmer and the runner are Beasts, the archer and the mini-boss
-Undead, the caster, the elite and the boss Demons, and the bruiser, the
-healer and the elite caster Humanoids.
+filters, modifiers and crits read. No step reads the type itself.
 
 ## Enemies that split or explode
 
@@ -1409,10 +1398,9 @@ invariants:
   Buff's one stage needs a `crowdRadius`. An Area's `minRange` is below
   its radius. `minRangeOf` sits only on an Area without a `minRange`,
   and names an ability with a radius below the Area's.
-- Control: `pull` and `breakable` and `freeze` are 0 or 1, `knock` 0 to
-  140 units, `atkSlowBp` 0 to 10,000 and `atkSlowTicks` 0 to 100,000,
-  the two set together. `breakable` and `freeze` need a `stunTicks`; an
-  ability takes a pull or a knock, not both. `lockTicks`, `pull`,
+- Control: `breakable` and `freeze` are 0 or 1, `knock` 0 to 140 units,
+  `atkSlowBp` 0 to 10,000 and `atkSlowTicks` 0 to 100,000, the two set
+  together. `breakable` and `freeze` need a `stunTicks`. `lockTicks`,
   `knock` and an attack slow need an act that hits (a Strike, Chain,
   Area, Field, Interrupt or Totems). A keep buff's `marks` (below 2^30)
   need its `consumeTag`.
@@ -1643,8 +1631,7 @@ invariants:
   alone). A card whose `needsCard` is bound is bound to the same slot.
 - Enemy, ward, pet and tower kinds are all distinct.
 - A caster needs a cast time, a cast cooldown and a power; a healer a cast
-  range. No enemy may outrange the tower's base attack. A creature type is
-  0 to 9.
+  range. A creature type is 0 to 9.
 - `castFrom` (0 to 140 units, at most the spawn radius) goes only on a
   Bolt or Heal caster: a summoner already casts wherever it stands.
 - `deathEnemy` and `deathCount` come together. The kind is some enemy's,
@@ -1988,7 +1975,6 @@ before that wave's spawns:
 | hit | source id, target id (the tower to itself: a health cost) | target position | damage x 2 + crit bit |
 | status | target id, status id | target position | end tick |
 | control | target id, 1 slow / 2 root / 3 stun / 4 attack slow / 5 lockout | target position | end tick |
-| pull | enemy id, 0 | enemy position | its new stop distance |
 | knock | enemy id, 0 | its new position | its new distance |
 | death | id, content kind | position | |
 | explode | id, content kind | position | |
@@ -2144,7 +2130,7 @@ checks the combinations the compiler refuses. Units:
 | `armor` | Armor, 0 to 100,000 | required | base Armor |
 | `radius` | units, 1 to 50 | required | body radius; melee enemies stop at it plus their own |
 | `x`, `y` | units, -100 to 100 | required | position |
-| `abilities` | ability ids | required | the kit; the first is the base attack, which no enemy may outrange |
+| `abilities` | ability ids | required | the kit; the first is the base attack |
 | `mods`, `triggers` | lists | none | modifiers and triggers that always count |
 | `totems` | ward ids | none | starting slot wards, one per element |
 | `groups` | list of 1 to 8 places each, at most 8 | none | card groups, named by position |
@@ -2193,7 +2179,7 @@ checks the combinations the compiler refuses. Units:
 | `breakable`, `freeze` | 0 or 1 | 0 | the stun's kind |
 | `atkSlowBp`, `atkSlowTicks` | bp 0 to 10,000; ticks 0 to 100,000 | 0, 0 | attack slow (10,000: disarm) |
 | `lockTicks` | ticks, 0 to 100,000 | 0 | cast lockout |
-| `pull`, `knock` | 0 or 1; units 0 to 140 | 0, 0 | a ranged enemy turns melee; pushed that far out |
+| `knock` | units, 0 to 140 | 0 | pushed that far out |
 | `tauntTicks` | ticks, 0 to 100,000 | 0 | taunt toward the owner |
 | `needBuff`, `noBuff`, `noBuff2` | buff ids | 0 | gates on keep buffs |
 | `buffLeft` | ticks, 0 to 1,000,000 | 0 | `noBuff` passes this close to that buff's end |

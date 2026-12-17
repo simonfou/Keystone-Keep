@@ -427,9 +427,8 @@ T.ROSTER_KINDS = { 40, 99 }
 -- card id, an ability id or a tower, ward or pet kind belongs to one class
 -- (kind 1, the shared tower, excepted; the neutral cards and the shared
 -- buffs are the shared tables themselves); no class kind is in the
--- roster's range; every set's enemies and waves are both the shared
--- tables (Content.shared) or both the roster's (Content.roster); a
--- class's own ids stay in its block.
+-- roster's range; every set's enemies and waves are both the roster's
+-- (Content.roster); a class's own ids stay in its block.
 function T.classSetProblems(entries)
   local shared = ns.Content.shared
   local problems = {}
@@ -454,10 +453,8 @@ function T.classSetProblems(entries)
       map[id] = class
     end
     local roster = ns.Content.roster
-    local onShared = c.enemies == shared.enemies and c.waves == shared.waves
-    local onRoster = c.enemies == roster.enemies and c.waves == roster.waves
-    if not onShared and not onRoster then
-      bad(class .. ": enemies and waves are not both the shared tables or both the roster's")
+    if c.enemies ~= roster.enemies or c.waves ~= roster.waves then
+      bad(class .. ": enemies and waves are not both the roster's")
     end
     for _, card in ipairs(c.cards or {}) do
       if not sharedTable[card] then

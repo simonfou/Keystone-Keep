@@ -2,9 +2,8 @@
 
 `Content/Roster.lua` registers `Content.roster`: the enemies of two
 families, the Scourge and the murlocs, and 20 waves whose alternatives a
-run's seed draws. `Content/Shared.lua` keeps the shared roster
-(`Content.shared`, kinds 40-49) and its fixed waves. A class set runs on
-one of the two, its `enemies` and `waves` both from the same table (see
+run's seed draws. Every class set runs on it, its `enemies` and `waves`
+both the roster's own tables (see
 [classes.md](classes.md#shared-content)). Field meanings are in
 [effects.md](effects.md#enemies-enemies): enemy casts, approach casts,
 packs, alternatives, death spawns and fuses.
@@ -47,8 +46,7 @@ skip 1 100 <class>`) end at the median over seeds i = 1-100 on wave 13
 15), 11 (Shaman), 13 (Druid), 12 (Hunter), 11 (Priest), 10 (Mage) and
 11 (Warlock), against 12, 11, 11, 11, 11, 12, 11, 10 and 11 with no
 heal.
-Every class set reads these rules; a set on the shared roster keeps
-the shared ones. A Skip on this roster gives no reward,
+Every class set reads these rules. A Skip on this roster gives no reward,
 where the design brief's gives a small one; the draft's Skip button
 reads plain "Skip", with no heal.
 
@@ -328,15 +326,14 @@ threats).
   within its first 20 s (every group's last event by tick 400), so
   bodies arrive at 2 to 8 a second, and most of the board is bodies
   still walking in.
-- **Health.** The scale column is max(16000, 1.15 x the shared roster's
-  scale of the same wave), the shared scale being 10000 on wave 1 and
-  300 more a wave: 16000 on waves 1-14, so that a tower holding only its
+- **Health.** The scale column is max(16000, 1.15 x a base scale), the
+  base scale being 10000 on wave 1 and 300 more a wave: 16000 on waves 1-14, so that a tower holding only its
   starter is pressed from wave 1, then 16330 to 18055, 345 more a wave.
   It scales enemy health and damage alike. A wave's effective health
   (health x (Armor + 100) / 100 x the wave's scale, death spawns
   included, summons not) is 1000 x 1.09^(w - 1), times 1.6 on wave 5,
   3.5 on wave 10 and 1.5 on wave 15 with their lesser boss, times the
-  wave's scale over the shared roster's; wave 20 holds its end boss and
+  wave's scale over the base scale; wave 20 holds its end boss and
   0.6 times its wave's share. Every alternative sits within 12% of its
   wave's target.
 - **Casts.** The bolts and the oracle's heal (`castPower`, before the

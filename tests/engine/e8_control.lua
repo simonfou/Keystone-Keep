@@ -1,4 +1,4 @@
--- Control: pull and knock, lockouts from any hit, attack slows and
+-- Control: knocks, lockouts from any hit, attack slows and
 -- disarms, breakable stuns and freezes with the frozen mark, marks a keep
 -- buff grants, duration modifiers on control, and an Area whose inner
 -- bound is another ability's radius. Built on small content of its own,
@@ -140,53 +140,12 @@ local function attackTicks(w, s, n)
 end
 
 ---------------------------------------------------------------------------
--- Pull and knock
+-- Knock
 
 sets.CTL_MOVE = base({
-  button(1, { pull = 1 }),
   button(2, { knock = 25 }),
   button(3, { knock = 25, tags = D.TAG_SPELL + ULT }),
-  button(4, { pull = 1, tags = D.TAG_SPELL + ULT }),
 })
-
-test("pull: a ranged enemy turns melee, walks in to the contact ring and attacks there", function()
-  local w = run("CTL_MOVE")
-  local s = onRay(w, ARCHER, 0, 40)
-  w.ent.speed[s] = 100
-  local evs = press(w, 1)
-  eq(w.ent.range[s], 0, "melee now")
-  eq(w.ent.stop[s], (8 + 2) * SUB, "it stops at the tower's contact ring")
-  local pull = only(evs, "pull")
-  eq(#pull, 1, "one pull event")
-  eq(pull[1].a .. " " .. pull[1].v, w.ent.id[s] .. " " .. 10 * SUB, "the enemy and its new stop")
-  check(Target.hasMark(w, s, D.MARK_MELEE), "it carries the melee mark")
-  local hits = attackTicks(w, s, 200)
-  check(#hits > 0, "it reaches the tower and attacks")
-  eq(w.ent.dist[s], 10 * SUB, "from the contact ring")
-  -- A melee enemy is left as it is.
-  local g = onRay(w, GRUNT, 64, 40)
-  local stop = w.ent.stop[g]
-  eq(#only(press(w, 1), "pull"), 0, "no pull event for a melee enemy")
-  eq(w.ent.stop[g], stop, "its stop unchanged")
-end)
-
-test("pull: a caster keeps its cast, and its bolt fizzles out of reach", function()
-  local w = run("CTL_MOVE")
-  local s = onRay(w, CASTER, 0, 30)
-  step(w)
-  local ends = w.ent.castEnd[s]
-  check(ends > 0, "it casts")
-  press(w, 1)
-  eq(w.ent.castEnd[s], ends, "the cast goes on")
-  local fizzled = false
-  while w.tick < ends + 1 do
-    for _, e in ipairs(step(w)) do
-      if e.kind == "castStop" and e.a == w.ent.id[s] then fizzled = true end
-      check(not (e.kind == "cast" and e.a == w.ent.id[s]), "no bolt lands")
-    end
-  end
-  check(fizzled, "the bolt fizzles")
-end)
 
 test("knock: along its ray, at most to the spawn ring; its cast is cancelled", function()
   local w = run("CTL_MOVE")
@@ -209,7 +168,7 @@ test("knock: along its ray, at most to the spawn ring; its cast is cancelled", f
   -- A direct knock leaves the grid stale.
   local g = onRay(w, GRUNT, 0, 20)
   w.grid.stale = false
-  Effect.displace(w, g, 0, 10 * SUB, 0)
+  Effect.knockBack(w, g, 10 * SUB, 0)
   check(w.grid.stale, "the grid goes stale")
 end)
 
@@ -218,12 +177,12 @@ test("knock: an enemy off its ray goes straight away from the tower", function()
   local s = park(w, GRUNT, 30, 40)
   w.ent.seek[s] = 1
   w.ent.dist[s] = 50 * SUB
-  Effect.displace(w, s, 0, 10 * SUB, 0)
+  Effect.knockBack(w, s, 10 * SUB, 0)
   eq(w.ent.x[s] .. " " .. w.ent.y[s], 36 * SUB .. " " .. 48 * SUB, "60 units out on the same line")
   eq(w.ent.dist[s], 60 * SUB, "its distance")
 end)
 
-test("pull and knock: a boss never moves; either cancels its cast unless an ultimate's", function()
+test("knock: a boss never moves; the knock cancels its cast unless an ultimate's", function()
   local w = run("CTL_MOVE")
   local s = onRay(w, BOSS_CASTER, 0, 30)
   step(w)
@@ -232,16 +191,10 @@ test("pull and knock: a boss never moves; either cancels its cast unless an ulti
   check(ends > 0, "it casts")
   press(w, 3)
   eq(w.ent.castEnd[s], ends, "an ultimate's knock leaves the cast")
-  press(w, 4)
-  eq(w.ent.castEnd[s], ends, "an ultimate's pull too")
   local evs = press(w, 2)
   eq(w.ent.castEnd[s], 0, "a knock cancels it")
   eq(w.ent.x[s] .. " " .. w.ent.y[s] .. " " .. w.ent.dist[s], x .. " " .. y .. " " .. 30 * SUB, "never moved")
   eq(#only(evs, "knock"), 0, "no knock event")
-  w.ent.castEnd[s] = w.tick + 10
-  press(w, 1)
-  eq(w.ent.castEnd[s], 0, "a pull cancels it")
-  eq(w.ent.range[s], 30 * SUB, "and leaves its range")
 end)
 
 ---------------------------------------------------------------------------
@@ -756,7 +709,7 @@ test("control columns: saved, hashed and bounded on restore; content without the
   eq(xb.ent.atkSlowBp[g] .. " " .. xb.ent.ctlBits[g], "0 0", "restore gives none")
 end)
 
--- The fixture's waves against a tower whose rows pull, knock, lock out,
+-- The fixture's waves against a tower whose rows hit, knock, lock out,
 -- slow attacks, stun breakably and freeze, with a buff granting the
 -- frozen mark and duration modifiers on control.
 sets.CTL_MIX = (function()
@@ -772,7 +725,7 @@ sets.CTL_MIX = (function()
     c.abilities[na + k] = a
     c.tower.abilities[#c.tower.abilities + 1] = a.id
   end
-  row(1, { act = D.ACT_STRIKE, cd = 31, range = 60, power = 3000, pull = 1, sel = NEAR })
+  row(1, { act = D.ACT_STRIKE, cd = 31, range = 60, power = 3000, sel = NEAR })
   row(2, { act = D.ACT_AREA, cd = 47, radius = 20, power = 2000, knock = 15 })
   row(3, { act = D.ACT_STRIKE, cd = 23, range = 60, power = 4000, lockTicks = 30, atkSlowBp = 3000,
     atkSlowTicks = 60, sel = NEAR })
@@ -809,7 +762,7 @@ test("control: replays agree and restores continue bit-identically", function()
     end)
     if w.tick % 61 == 7 then snaps[#snaps + 1] = Sim.snapshot(w) end
   end)
-  check(kinds.pull and kinds.knock and kinds.control3 and kinds.control4, "pulls, knocks, stuns and attack slows")
+  check(kinds.knock and kinds.control3 and kinds.control4, "knocks, stuns and attack slows")
   check(#snaps >= 10, "snapshots: " .. #snaps)
   for _, snap in ipairs(snaps) do
     local w = assert(Sim.restore(snap))
@@ -842,19 +795,17 @@ test("control: compile checks", function()
       c.counters = { { id = 1, cap = 10 } }
     end)
   end
-  accepts(ab({ pull = 1, lockTicks = 10, atkSlowBp = 10000, atkSlowTicks = 100000, stunTicks = 5, breakable = 1,
+  accepts(ab({ lockTicks = 10, atkSlowBp = 10000, atkSlowTicks = 100000, stunTicks = 5, breakable = 1,
     freeze = 1 }), "every new field")
   accepts(ab({ knock = 140 }), "a knock of 140")
   rejects(ab({ knock = 141 }), "content field knock out of range")
-  rejects(ab({ pull = 2 }), "content field pull out of range")
   rejects(ab({ atkSlowBp = 10001, atkSlowTicks = 1 }), "content field atkSlowBp out of range")
   rejects(ab({ atkSlowBp = 100 }), "an attack slow needs a strength and a duration")
   rejects(ab({ atkSlowTicks = 100 }), "an attack slow needs a strength and a duration")
   rejects(ab({ breakable = 1 }), "a breakable stun or a freeze needs a stun")
   rejects(ab({ freeze = 1, rootTicks = 10 }), "a breakable stun or a freeze needs a stun")
-  rejects(ab({ pull = 1, knock = 5 }), "a pull and a knock pull opposite ways")
   local buffAct = { id = 1, act = D.ACT_BUFF, cd = 10, school = D.HOLY, buff = 1 }
-  for _, f in ipairs({ { lockTicks = 5 }, { pull = 1 }, { knock = 5 }, { atkSlowBp = 100, atkSlowTicks = 5 } }) do
+  for _, f in ipairs({ { lockTicks = 5 }, { knock = 5 }, { atkSlowBp = 100, atkSlowTicks = 5 } }) do
     local a = T.deepCopy(buffAct)
     rejects(ab(f, a), "control needs an ability that hits")
   end

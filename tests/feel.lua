@@ -527,14 +527,13 @@ function Feel.judge(s, gate)
   return out
 end
 
--- A kind's name in a report: its name in Content.shared.kinds,
--- Content.roster.kinds or, when the legacy test set is loaded,
--- Content.legacyKinds, lowercased; any other kind by its number and, on
--- a boss or an elite of content's roster, that flag. A list content
--- lacks is passed over.
+-- A kind's name in a report: its name in Content.roster.kinds or, when
+-- the legacy test set is loaded, Content.legacyKinds, lowercased; any
+-- other kind by its number and, on a boss or an elite of content's
+-- roster, that flag. A list content lacks is passed over.
 function Feel.kindName(Sim, Content, k, content)
-  local lists = { (Content.shared or {}).kinds, Content.roster.kinds, Content.legacyKinds }
-  for i = 1, 3 do
+  local lists = { Content.roster.kinds, Content.legacyKinds }
+  for i = 1, 2 do
     for name, v in pairs(lists[i] or {}) do
       if v == k then return name:lower() end
     end

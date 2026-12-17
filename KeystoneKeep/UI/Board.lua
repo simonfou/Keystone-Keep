@@ -7,7 +7,7 @@ local addonName, ns = ...
 -- around its base. A kind whose visual is hidden (a slot ward that stands
 -- for a state, such as a seal or an aspect) is not drawn.
 --
--- Enemies whose look has no display (the shared roster's) draw as
+-- Enemies whose look has no display (the fixture's) draw as
 -- squares and the keep's allies other than the tower as discs, so the
 -- teams read apart where their colours are close. A ground
 -- look (visual.ground, a large ward lying under the enemies) is a

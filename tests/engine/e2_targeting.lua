@@ -159,11 +159,9 @@ test("marks: each shared mark reads the enemy's state or spec", function()
   ent.hp[g] = D.MAX_HP / 5 + 1
   check(not has(g, D.MARK_LOW), "one above it is not")
   ent.maxHp[g], ent.hp[g] = 1000000, 1000000
-  -- CASTING, MELEE, BOSS.
+  -- CASTING, BOSS.
   ent.castEnd[c] = w.tick + 10
   check(has(c, D.MARK_CASTING) and not has(a, D.MARK_CASTING), "casting while castEnd is set")
-  check(has(g, D.MARK_MELEE) and has(b, D.MARK_MELEE) and not has(a, D.MARK_MELEE) and not has(c, D.MARK_MELEE),
-    "melee: range 0")
   check(has(b, D.MARK_BOSS) and not has(e, D.MARK_BOSS) and not has(g, D.MARK_BOSS), "boss: the boss flag only")
   -- Innate: the spec's creature type and cast.
   check(has(c, D.MARK_CASTER) and not has(g, D.MARK_CASTER) and not has(b, D.MARK_CASTER), "caster: a spec with a cast")
@@ -638,14 +636,14 @@ end)
 -- Stage conditions: nomark and hold
 
 -- Roots: a 40-tick root on the nearest walker that a root would take; a
--- strike on the nearest melee enemy that is no boss; a Buff kept while two
--- such enemies are within 40; a Field that spares the boss with no other
+-- strike on the nearest enemy that is no caster and no boss; a Buff kept
+-- while two such enemies are within 40; a Field that spares the boss with no other
 -- filter.
 sets.AIM_HOLD = base({
   strike(1, { both(D.F_MARK, D.S_NEAREST, D.MARK_WALKING, 0, 1) }, { rootTicks = 40 }),
-  strike(2, { both(D.F_MARK, D.S_NEAREST, D.MARK_MELEE, D.MARK_BOSS) }),
+  strike(2, { both(D.F_NOMARK, D.S_NEAREST, D.MARK_CASTER, D.MARK_BOSS) }),
   { id = 3, act = D.ACT_BUFF, cd = 20, school = D.NATURE, buff = 1, crowdRadius = 40, minTargets = 2,
-    sel = { both(D.F_MARK, nil, D.MARK_MELEE, D.MARK_BOSS) } },
+    sel = { both(D.F_NOMARK, nil, D.MARK_CASTER, D.MARK_BOSS) } },
   { id = 4, act = D.ACT_FIELD, cd = 20, school = D.NATURE, power = 10000, sel = { both(D.F_ANY, nil, 0, D.MARK_BOSS) } },
   strike(5, { both(D.F_ANY, D.S_FARTHEST, 0, 0, 1) }, { stunTicks = 10 }),
 })
@@ -693,14 +691,14 @@ end)
 test("stage conditions: nomark refuses a mark on top of the filter", function()
   local w = run("AIM_HOLD")
   local boss = park(w, BOSS, 10, 0)
-  park(w, ARCHER, 15, 0)
+  park(w, CASTER, 15, 0)
   local _, first = fire(w, 2)
-  eq(first, 0, "a melee boss and an archer: nobody")
+  eq(first, 0, "a boss and a caster: nobody")
   local g = park(w, GRUNT, 30, 0)
   _, first = fire(w, 2)
-  eq(first, g, "the melee grunt behind them")
+  eq(first, g, "the grunt behind them")
   -- A Buff's crowd gate counts through its stage.
-  check(not fire(w, 3), "one melee non-boss within 40")
+  check(not fire(w, 3), "one enemy that is no caster and no boss within 40")
   park(w, GRUNT, 0, 20)
   check(fire(w, 3), "two")
   -- A Field with only a nomark spares the boss.

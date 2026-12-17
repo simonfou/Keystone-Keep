@@ -376,7 +376,7 @@ function World.newCache(spec)
       vsMark = 0, vsBp = 0, vsElite = 0, bossCrit = 0, bossCritMult = 0, bossVsElite = 0,
       status = 0, rank = 1, realRank = 1, durationBp = 0,
       slowBp = 0, slowTicks = 0, rootTicks = 0, stunTicks = 0, tauntTicks = 0,
-      ctlBits = 0, more = 0, lockTicks = 0, atkSlowBp = 0, atkSlowTicks = 0, pull = 0, knock = 0, marks = 0,
+      ctlBits = 0, more = 0, lockTicks = 0, atkSlowBp = 0, atkSlowTicks = 0, knock = 0, marks = 0,
       critMark = 0, pen = 0, consume = 0, stacks = 1, stPower = 0, stTicks = 0, extra = 0, leech = 0,
       mmN = 0, mmStat = filled(World.MARK_MOD_MAX, 0), mmMark = filled(World.MARK_MOD_MAX, 0),
       mmEach = filled(World.MARK_MOD_MAX, 0), mmValue = filled(World.MARK_MOD_MAX, 0),

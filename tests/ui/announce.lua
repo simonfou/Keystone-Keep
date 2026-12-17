@@ -1200,7 +1200,7 @@ end
 local LEGACY_SET = T.LEGACY
 
 test("announce: legacy content makes exactly the widget calls it made without the announcements", function()
-  -- The fixture and a class set on the shared roster.
+  -- The fixture and the legacy set.
   for _, class in ipairs({ "TEST", LEGACY_SET }) do
     local without, with = runCalls(class, false, 400), runCalls(class, true, 400)
     local same, busy = true, 0

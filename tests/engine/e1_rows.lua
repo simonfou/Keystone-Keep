@@ -436,20 +436,7 @@ test("fallbacks: Multi-Shot under three targets falls back to Aimed Shot", funct
   eq(count(ticks[4]), 0, "no Aimed Shot")
 end)
 
-test("fallbacks: the reach check and compile checks", function()
-  local function kit(fbOnCard)
-    local c = base({ strike(1, 24, { range = 16, orElse = 2 }), strike(2, 1, { passive = 1, range = 50 }) })
-    if fbOnCard then
-      c.tower.abilities = { 1 }
-      c.cards = { { id = 9001, kind = D.CARD_TALENT, icon = 1, abilities = { 2 } } }
-    end
-    return c
-  end
-  check(pcall(Sim.compile, kit(false)), "the kit's fallback reaches the archer")
-  rejects(kit(true), "an enemy outranges the tower")
-  local short = kit(false)
-  short.abilities[1].orElse = nil
-  rejects(short, "an enemy outranges the tower")
+test("fallbacks: compile checks", function()
   local function far(edit)
     local c = base({ strike(1, 10, { orElse = 2 }), strike(2, 1, { passive = 1 }), strike(3, 1, { passive = 1 }) })
     edit(c)

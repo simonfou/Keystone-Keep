@@ -570,8 +570,8 @@ the first boss of its last wave or of each of that wave's alternatives.
     share of ticks with 3 or more within 28, sampled at the end of every
     step that moves the tick;
   - the damage the tower takes, health removed and shields' soak, by
-    source (melee: an enemy with no range at the hit, a pulled archer
-    included; ranged: one with a range; bolt: a finished cast) and by
+    source (melee: an enemy with no range; ranged: one with a range;
+    bolt: a finished cast) and by
     enemy kind, and the killing blows of lost runs;
   - damage and deaths that enemies dealt to enemies, when there are any:
     they count in none of the shares above, and a death no hit reports
@@ -829,22 +829,15 @@ language version.
   fields one by one into `Content.roster.rules`, which every class set
   reads, so a field added here reaches a class only once Roster.lua
   copies it;
-- the looks of the shared roster and of the default tower (kind 1);
+- the look of the default tower (kind 1);
 - `Content.classes`, the nine class keys in the game's order.
-
-It also holds the shared roster (kinds 40-49), each enemy with its
-creature type (see [effects.md](effects.md#enemy-casts)), and its
-waves, which no class set plays: only tests run a set on them.
 
 A class set never writes these tables: a change to the neutral cards,
 the shared buffs or a copied rule changes every class.
 
-Two rosters exist, and a set runs on one of them, its `enemies` and
-`waves` both from the same one:
+Every class set runs on one roster, its `enemies` and `waves` both that
+roster's own tables:
 
-- the shared roster, `Content.shared.enemies` and `.waves` (kinds
-  40-49): ranged archers and casters that stop at 45, and 20 fixed
-  waves of streamed spawns, played in tests only;
 - `Content.roster` (`Content/Roster.lua`, kinds 50-66): the Scourge and
   the murlocs, every enemy walking into contact, and 20 waves of packs
   whose alternatives the run's seed draws, with lesser bosses on waves
@@ -897,16 +890,15 @@ Within the block:
   1-5 and 7, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-99 belong to the rosters: 40-49 are the shared roster, drawn
-  as squares; 50-66 the Scourge and murloc roster, drawn as tokens (50-59
-  regular enemies, 60-64 lesser bosses, 65-66 end bosses). Kinds 2-19 are
-  the test fixture's.
+- Kinds 40-99 belong to enemies: 50-66 are the Scourge and murloc roster,
+  drawn as tokens (50-59 regular enemies, 60-64 lesser bosses, 65-66 end
+  bosses); 40-49 are the legacy test set's roster, which no class plays
+  and the addon does not ship. Kinds 2-19 are the test fixture's.
 - Card ids are spell ids and icons are file ids, outside the blocks. A
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's
   header, not presentation keys.
-- Within the roster's range, kinds 40-49 are the shared roster's
-  (`Content.shared.kinds`) and 50-66 `Content.roster`'s
+- Within that range, kinds 50-66 are `Content.roster`'s
   (`Content.roster.kinds`: FORAGER 50, COASTRUNNER 51, HUNTER 52, ORACLE
   53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER 59,
   MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64, RAMSTEIN
@@ -1137,8 +1129,7 @@ saves no column for them.
   ultimate's leaves a boss alone.
 - **Attack slows.** `atkSlowBp` with `atkSlowTicks` (Thunder Clap);
   10000 disarms (Distract), halved on a boss.
-- **Pull and knock.** `pull = 1` turns a ranged enemy melee (no class
-  content sets it); `knock` pushes it back along its ray (Typhoon). A
+- **Knock.** `knock` pushes an enemy back along its ray (Typhoon). A
   boss never moves.
 - **Stun kinds.** `breakable = 1` on a stun that any damage ends
   (Scatter Shot, Gouge, Sap), from the next firing on: the stun's own

@@ -502,8 +502,9 @@ inside the addon.
   own at least 3 rays from its neighbours, so that no two tokens of a
   pack cover each other as they walk in. Ras Frostwhisper has 2750
   health and leads every alternative of wave 10.
-- On the roster a Skip heals nothing, and its button reads Skip. On the
-  shared roster the button reads the heal in whole percent, 1% at least.
+- On the roster a Skip heals nothing, and its button reads Skip. Under
+  rules that heal on a Skip the button reads the heal in whole percent,
+  1% at least.
 - The Paladin runs on the roster as a plate tower of Holy melee with
   1700 health and Armor 60. Holy Strike swings at the nearest enemy
   within 24 and has no fallback; Consecration is in the kit as every
@@ -604,8 +605,11 @@ inside the addon.
   cast a 15% Firebolt. Death Coil comes every 20 s.
 - On the roster a keystone level adds 8% enemy health, damage and cast
   power, compounding, where the shared rules keep 10%.
-- The nine classes play the roster. The shared roster stays in the
-  content, played by no class.
+- The nine classes play the roster, the only one the addon ships. The
+  earlier roster of ranged archers and casters (kinds 40-49) and its
+  fixed waves are gone from the content, and with them three engine
+  rules only it used: the `pull` control, the melee mark and the compile
+  check that no enemy outranges the tower's base attack.
 - The HUD's line for a ready placeable reads "<placeable> ready". It fits
   the default window of a 1080-unit screen for every class, at the text
   width measured on the client (up to 6.4 units a character).

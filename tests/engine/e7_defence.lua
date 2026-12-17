@@ -1297,7 +1297,7 @@ test("tower defence: compile checks", function()
   -- Triggers.
   local function tr(t) return with(function(c) c.tower.triggers = { t } end) end
   for _, on in ipairs({ D.ON_BREAK, D.ON_BLOCK, D.ON_DODGE }) do
-    accepts(tr({ on = on, mark = D.MARK_MELEE, buff = 1, effect = D.EFF_COUNTER, a = TALLY, b = 1 }), "event " .. on)
+    accepts(tr({ on = on, mark = D.MARK_CASTER, buff = 1, effect = D.EFF_COUNTER, a = TALLY, b = 1 }), "event " .. on)
     accepts(tr({ on = on, effect = D.EFF_ZAP, a = TALLY, b = 1 }), "a zap at the attacker on " .. on)
     rejects(tr({ on = on, ability = 1, effect = D.EFF_COUNTER, a = TALLY, b = 1 }), "this event has no ability to match")
     rejects(tr({ on = on, tag = D.TAG_SPELL, effect = D.EFF_COUNTER, a = TALLY, b = 1 }),

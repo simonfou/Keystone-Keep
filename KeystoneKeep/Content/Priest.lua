@@ -69,8 +69,7 @@ Content.priest = {
     -- Cloth, under its kit shield: less health and Armor than the mail
     -- tower.
     hp = 990, armor = 20,
-    -- The base attack first: no enemy may outrange it. Holy Nova is every
-    -- family's ring clear.
+    -- The base attack first. Holy Nova is every family's ring clear.
     abilities = { SMITE, SILENCE, SHIELD_CAST, HOLY_NOVA },
     -- The placeable and the ultimates come from the tree.
     placeable = TENDRILS,

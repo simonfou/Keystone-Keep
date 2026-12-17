@@ -810,7 +810,7 @@ sets.ALLY_MIX = base({
   }
   c.pets = {
     { id = P_HOUND, kind = K_HOUND, hp = 3000, speed = 200, reach = 3, leash = 70, abilities = { 41 },
-      sel = { { filter = D.F_MARK, param = D.MARK_MELEE }, { filter = D.F_ANY } } },
+      sel = { { filter = D.F_NOMARK, param = D.MARK_CASTER }, { filter = D.F_ANY } } },
     { id = P_MIXTREANT, kind = K_MIXTREANT, hp = 400, speed = 150, reach = 4, life = 500, burst = 1, tags = TREANT,
       abilities = { 63 } },
   }
@@ -992,7 +992,7 @@ test("allies: compile checks", function()
   local function trig(t)
     return pet({}, function(c) c.tower.triggers = { t } end)
   end
-  accepts(trig({ on = D.ON_ALLY_HIT, mark = D.MARK_MELEE, effect = D.EFF_REFLECT, b = 100 }), "an ally hit reflects")
+  accepts(trig({ on = D.ON_ALLY_HIT, mark = D.MARK_CASTER, effect = D.EFF_REFLECT, b = 100 }), "an ally hit reflects")
   rejects(trig({ on = D.ON_ALLY_HIT, tag = D.TAG_SPELL, effect = D.EFF_COUNTER, a = 1, b = 1 }),
     "this event has no ability to match")
   rejects(trig({ on = D.ON_ALLY_HIT, school = D.FIRE, effect = D.EFF_COUNTER, a = 1, b = 1 }),

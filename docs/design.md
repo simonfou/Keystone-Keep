@@ -316,9 +316,8 @@ Reasons to keep playing besides talents:
    codex, achievements and skins. There is no Shaman-only release.
 
 **Enemy rosters**: the Scourge and murloc roster follows the contact rule
-(section 4), and the nine classes run on it. The shared roster (kinds
-40-49, drawn as squares, with archers and casters that hold a range and
-20 fixed waves) stays in the content, played by no class.
+(section 4), and the nine classes run on it. It is the only roster the
+addon ships.
 
 **The nine classes**, three families each, after the classic talent trees:
 

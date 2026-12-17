@@ -186,15 +186,14 @@ Defs.MARK_LOCAL_MAX = 262143
 -- enemy's state or its spec (Target.hasMark), never from a status, so no
 -- status carries them and no hit spends them. HELD: rooted or stunned.
 -- FROZEN: stunned by a freeze. LOW: health at or below rules.lowHpBp
--- of its maximum. MELEE: an attack range of 0. WALKING: on the move, not
--- held, casting or slowed to a stop. CASTER: its spec has a cast. UNHOLY:
--- Undead or Demon.
+-- of its maximum. WALKING: on the move, not held, casting or slowed to a
+-- stop. CASTER: its spec has a cast. UNHOLY: Undead or Demon. Bit 2^24
+-- names no mark.
 Defs.MARK_HELD = 536870912
 Defs.MARK_STUNNED = 268435456
 Defs.MARK_FROZEN = 134217728
 Defs.MARK_LOW = 67108864
 Defs.MARK_CASTING = 33554432
-Defs.MARK_MELEE = 16777216
 Defs.MARK_BOSS = 8388608
 Defs.MARK_WALKING = 4194304
 Defs.MARK_CASTER = 2097152
