@@ -2,10 +2,10 @@
 -- the run's seed alone, and a wave's alternative may list the pair it
 -- belongs to. The draw and its spread beside the threat's, the streams it
 -- leaves alone, the pick among the pair's alternatives, the compile
--- checks, the schedule and the bodies each pair spawns, exact restores
--- and replays under every pair, and content without pairs picking as
--- before. Built on small content of its own, registered at load as
--- Content.sets.PR_*.
+-- checks, the bodies each pair spawns and the win its last pick decides,
+-- exact restores and replays under every pair, and content without pairs
+-- picking as before. Built on small content of its own, registered at
+-- load as Content.sets.PR_*.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -94,6 +94,25 @@ local function onePair()
 end
 sets.PR_ONE = onePair()
 
+-- A tower that kills, two threats and three pairs, and a last wave of one
+-- alternative per pair, each with a boss of its own.
+local function winning()
+  local c = base(2, 3, {
+    { at = 0, groups = { { enemy = K_WALKER, count = 1, counts = { 1, 2 }, every = 10, delay = 0 } } },
+    { at = 300, alts = {
+      alt(1, g(K_BOSS_A, 1, 1, 0), { enemy = K_WALKER, count = 0, counts = { 0, 3 }, every = 5, delay = 0 }),
+      alt(2, g(K_BOSS_B, 1, 1, 0)),
+      alt(3, g(K_BRUTE, 1, 1, 0), g(K_WALKER, 2, 5, 0)),
+    } },
+  })
+  c.tower.mods = nil
+  c.abilities[1].cd, c.abilities[1].delay, c.abilities[1].power = 3, nil, 30000
+  c.enemies[2].flags = D.FLAG_BOSS
+  for _, e in ipairs(c.enemies) do e.hp = e.flags and 300 or 100 end
+  return c
+end
+sets.PR_WIN = winning()
+
 -- Per pair, the alternatives of waves 2 and 4 it picks among.
 local LIST = {
   { { 1, 4 }, { 1 } },
@@ -133,7 +152,7 @@ local function firstZ(seed, k)
   return Rng.nextZ(words, 0)
 end
 
--- The pick of n alternatives as the engine made it before pairs.
+-- The pick among n alternatives of a wave that lists no pair.
 local function plainPick(seed, k, n)
   return Int.floorDiv((firstZ(seed, k) - 1) * n, Rng.M1) + 1
 end
@@ -265,7 +284,7 @@ test("pairs: a wave whose alternatives list pairs picks among the run's pair's, 
   end
 end, nil, 4)
 
-test("pairs: each pair's run spawns its picks' bodies, and its end boss's set decides the win", function()
+test("pairs: each pair's run spawns its picks' bodies, and its last pick holds one boss", function()
   local spec = Sim.compile(sets.PR_FIX)
   for p = 1, 3 do
     for n = 1, 2 do
@@ -287,6 +306,32 @@ test("pairs: each pair's run spawns its picks' bodies, and its end boss's set de
   for i, b in ipairs(ends) do kinds[i] = b.kind end
   eq(table.concat(kinds, " "), K_BOSS_A .. " " .. K_BOSS_B, "both end bosses")
 end)
+
+test("pairs: a run whose last wave lists pairs is won when its pair's pick is cleared", function()
+  local spec = Sim.compile(sets.PR_WIN)
+  eq(spec.lastAltWave, 2, "the last wave has alternatives")
+  local BOSS = { K_BOSS_A, K_BOSS_B, K_BRUTE }
+  local seen = {}
+  for i = 1, 30 do
+    local w = run("PR_WIN", seedOf(i))
+    local spawned = {}
+    local function note(kind, _, b)
+      if kind == "spawn" then spawned[b] = true end
+    end
+    while w.status == "running" and w.tick < 5000 do
+      Sim.step(w)
+      Sim.drainEvents(w, note)
+    end
+    local p = w.pair
+    seen[p] = (seen[p] or 0) + 1
+    eq(w.sched.pick[2], p, ("seed %d: the pair's alternative"):format(i))
+    eq(w.status, "won", ("seed %d, pair %d, threat %d"):format(i, p, w.threat))
+    for k, b in ipairs(BOSS) do
+      eq(spawned[b] == true, k == p, ("seed %d, pair %d: boss %d spawned"):format(i, p, b))
+    end
+  end
+  for p = 1, 3 do check((seen[p] or 0) > 0, "pair " .. p .. " drawn") end
+end, nil, 2)
 
 test("pairs: compile checks a pair's range, pairs without rules and a wave without a pair's alternative", function()
   local function with(pairN, mod)

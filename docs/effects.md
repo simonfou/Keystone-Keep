@@ -786,9 +786,9 @@ filters, modifiers and crits read. No step reads the type itself.
   draw of its own spawn stream picks one of the run's pair's
   alternatives, in list order, with even odds (one draw even when the
   pair has a single alternative). A wave whose alternatives list no pair
-  picks among all of them, the same draw and arithmetic as without
-  pairs, so content without pairs picks as before. A snapshot's picks
-  must be alternatives of the run's pair.
+  picks among all of them, by the same draw and arithmetic as content
+  without pairs. A snapshot's picks must be alternatives of the run's
+  pair.
 - A wave cleared early pulls the schedule forward: once every enemy of
   the waves so far has spawned and none is left, the next wave (and the
   draft before it) starts with the next tick, and every spawn still to

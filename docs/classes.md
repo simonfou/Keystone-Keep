@@ -539,14 +539,15 @@ the first boss of its last wave or of each of that wave's alternatives.
   `Balance.bosses`: each enemy of the set's roster with the boss flag
   that a wave brings, in its groups or in any of its alternatives, of
   any family pair (a wave, alternative or group field it does not read
-  stops it, so a boss cannot hide there). The node margins' default is the set's one end
-  boss (`Balance.endBoss`, which refuses a set with several, so that no
-  measure stands for one end boss of many; the pinned reference
-  likewise requires the legacy set to have one). A boss stands at the scale of
-  the first of the set's waves that brings it; when every class measured
-  has one boss at one scale, the header names it; otherwise each class
-  names each of its end bosses and measures every family against each
-  (on `Content.roster`: Ramstein and Aku'mai). The report is
+  stops it, so a boss cannot hide there). The node margins' default is
+  the set's one end boss (`Balance.endBoss`, which refuses a set with
+  several, so that no measure stands for one end boss of many; the
+  pinned reference likewise requires the legacy set to have one). A boss
+  stands at the scale of the first of the set's waves that brings it;
+  when every class measured has one boss at one scale, the header names
+  it; otherwise each class names each of its end bosses and measures
+  every family against each (on `Content.roster`: Ramstein and
+  Aku'mai). The report is
   `Balance.bossAloneReport`, which a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
