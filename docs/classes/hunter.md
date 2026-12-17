@@ -326,6 +326,23 @@ tune:
   Survival the Explosive Trap is thrown every 160 ticks (its 8 s
   cooldown), and every 96 (4.8 s) once Trap Discipline is owned.
 
+- Enemy casts and what stops them (`tools/feel.lua hunter
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Scatter Shot, and Intimidation once the run owns
+  it); stopped otherwise: by a stun, a knock or a lockout, or a bolt out
+  of reach when it resolves.
+
+| Casts | Beast Mastery | Marksmanship | Survival |
+| --- | --- | --- | --- |
+| Started a run | 109.0 | 105.2 | 92.2 |
+| Interrupted | 16.5% | 15.2% | 17.4% |
+| Stopped otherwise | 0.8% | 0.3% | 2.2% |
+| Bolts interrupted, within 28 / 28 to 60 | 19.7% / 14.7% | 12.9% / 16.2% | 22.0% / 15.4% |
+| Heals interrupted, within 28 / 28 to 60 | 18.2% / 20.0% | 15.7% / 15.5% | 10.7% / 23.7% |
+| Summons interrupted, within 28 / 28 to 60 | 43.5% / 28.2% | 36.8% / 28.0% | 50.0% / 34.4% |
+| Summons started beyond 60, a run | 2.4, none interrupted | 2.2, none interrupted | 1.9, none interrupted |
+
 ## Departures from the 1.x spells
 
 - **Multi-Shot** is a kit spell for every family, the ring clear, every

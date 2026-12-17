@@ -27,6 +27,16 @@
 -- for a fuse's: an enemy that dies with its own attack (Effect.explode)
 -- counts apart, as a fuse death, in no share, since no hit killed it.
 --
+-- Enemy casts are read from the events the run pushes: a wrapper stands
+-- in for Sim.World.pushEvent the same way. A cast counts where it starts
+-- (castStart), by its kind and its caster's distance then: within RING,
+-- from RING to CAST_REACH, beyond CAST_REACH. It ends finished (cast),
+-- interrupted (a castStop that an interrupt event names: an Interrupt
+-- ability stopped it) or stopped otherwise (any other castStop: a stun, a
+-- knock, a lockout, a bolt out of reach when it resolves); a cast with
+-- none of the three was still under way when its caster died or the run
+-- ended.
+--
 -- Distances are arena units from the tower's centre, rounded to 1/16
 -- unit (positions on a ray are floored sim units, so an archer stopped at
 -- 45 reads 45.004). Buckets are upper-inclusive: 0-16, 16-28, 28-45,
@@ -44,6 +54,11 @@ Feel.BUCKETS = { 16, 28, 45, 70 }
 Feel.BUCKET_NAMES = { "0-16", "16-28", "28-45", "45-70", "70+" }
 -- A crowd: this many enemies or more within RING.
 Feel.CROWD = 3
+-- The far bound of the middle cast zone: the reach of most interrupts.
+Feel.CAST_REACH = 60
+Feel.CAST_ZONES = 3
+-- Cast kinds in report order (Defs.CAST_BOLT, CAST_HEAL, CAST_SUMMON).
+Feel.CAST_KINDS = { "bolts", "heals", "summons" }
 
 -- The feel gates' runs: GATE_SEEDS seeds 1000 + 7919 * i (tools/balance.lua's),
 -- the first ones in i order, as many of each run threat on content that
@@ -147,7 +162,35 @@ function Feel.newCell(class, picker, level)
     -- damage the tower takes (health removed and shield absorbed) by
     -- category (melee, ranged, bolt) and by enemy kind
     taken = 0, absorbed = 0, takenCat = {}, takenKind = {}, killers = {},
+    -- enemy casts: casts[kind][zone] = { started, interrupted, stopped,
+    -- finished }
+    casts = {},
   }
+end
+
+-- The cast zone of a distance: 1 within RING, 2 up to CAST_REACH, 3
+-- beyond, rounded as bucketOf rounds.
+local function castZoneOf(d)
+  d = math.floor(d * 16 + 0.5) / 16
+  if d <= Feel.RING then return 1 end
+  if d <= Feel.CAST_REACH then return 2 end
+  return 3
+end
+Feel.castZoneOf = castZoneOf
+
+-- The record of cell for casts of kind started in zone.
+local function castRecord(cell, kind, zone)
+  local byKind = cell.casts[kind]
+  if not byKind then
+    byKind = {}
+    cell.casts[kind] = byKind
+  end
+  local rec = byKind[zone]
+  if not rec then
+    rec = { started = 0, interrupted = 0, stopped = 0, finished = 0 }
+    byKind[zone] = rec
+  end
+  return rec
 end
 
 local function upvalue(fn, name)
@@ -198,6 +241,7 @@ local function wrappers(Sim)
   local RUNSLOT_FN = upvalue(Sim.Status.run, "runSlot")
   local RESOLVE_FN = upvalue(Sim.Enemy.act, "resolveCast")
   local origHurt, origAbsorb, origExplode = Effect.hurt, Buff.absorb, Effect.explode
+  local origPush = World.pushEvent
 
   local function distOf(w, s)
     local ent, t = w.ent, w.towerSlot
@@ -314,9 +358,45 @@ local function wrappers(Sim)
     return origExplode(w, s)
   end
 
+  -- Enemy casts, from the run's own events. An interrupt's castStop comes
+  -- just before its interrupt event, which names the caster as b.
+  local function pushEvent(w, kind, a, b, x, y, v)
+    if cur and cur.w == w then
+      if kind == "castStart" then
+        local t = w.towerSlot
+        local dx, dy = x - w.ent.x[t], y - w.ent.y[t]
+        local rec = castRecord(cur.cell, b, castZoneOf(math.sqrt(dx * dx + dy * dy) / SUB))
+        rec.started = rec.started + 1
+        cur.casting[a] = rec
+      elseif kind == "cast" then
+        local rec = cur.casting[a]
+        if rec then
+          rec.finished = rec.finished + 1
+          cur.casting[a] = nil
+        end
+      elseif kind == "castStop" then
+        local rec = cur.casting[a]
+        if rec then
+          rec.stopped = rec.stopped + 1
+          cur.casting[a] = nil
+          cur.stopId, cur.stopRec = a, rec
+        end
+      elseif kind == "interrupt" then
+        if cur.stopRec and cur.stopId == b then
+          cur.stopRec.stopped = cur.stopRec.stopped - 1
+          cur.stopRec.interrupted = cur.stopRec.interrupted + 1
+        end
+        cur.stopId, cur.stopRec = nil, nil
+      end
+    end
+    return origPush(w, kind, a, b, x, y, v)
+  end
+
   return function()
-    Effect.hurt, Buff.absorb, Effect.explode = hurt, absorb, explode
-    return function() Effect.hurt, Buff.absorb, Effect.explode = origHurt, origAbsorb, origExplode end
+    Effect.hurt, Buff.absorb, Effect.explode, World.pushEvent = hurt, absorb, explode, pushEvent
+    return function()
+      Effect.hurt, Buff.absorb, Effect.explode, World.pushEvent = origHurt, origAbsorb, origExplode, origPush
+    end
   end
 end
 
@@ -330,7 +410,7 @@ function Feel.attach(Sim, w, cell)
   local ENEMY = World.TEAM_ENEMY
   -- Within RING as bucketOf rounds: under RING + 1/32 unit.
   local RING2 = (Feel.RING * World.SUB + World.SUB / 32) ^ 2
-  cur = { w = w, cell = cell, info = specInfo(Sim, w.spec) }
+  cur = { w = w, cell = cell, info = specInfo(Sim, w.spec), casting = {} }
   local restore = wrappers(Sim)()
   local function sample()
     local ent, t = w.ent, w.towerSlot
@@ -468,6 +548,31 @@ function Feel.stats(cell)
   s.taken, s.absorbed = cell.taken, cell.absorbed
   s.enemySide, s.enemySideDeaths = cell.enemySide, cell.enemySideDeaths
   s.fuseDeaths = cell.fuseDeaths
+  -- casts[kind][zone] and casts[kind].all, casts.all: started, and the
+  -- shares of them interrupted, stopped otherwise and finished.
+  local function share(rec)
+    return { started = rec.started, interrupted = pct(rec.interrupted, rec.started),
+      stopped = pct(rec.stopped, rec.started), finished = pct(rec.finished, rec.started) }
+  end
+  local function add(into, rec)
+    for _, k in ipairs({ "started", "interrupted", "stopped", "finished" }) do into[k] = into[k] + rec[k] end
+  end
+  local none = { started = 0, interrupted = 0, stopped = 0, finished = 0 }
+  local every = { started = 0, interrupted = 0, stopped = 0, finished = 0 }
+  s.casts = {}
+  for kind = 1, #Feel.CAST_KINDS do
+    local total = { started = 0, interrupted = 0, stopped = 0, finished = 0 }
+    local out = {}
+    for zone = 1, Feel.CAST_ZONES do
+      local rec = (cell.casts[kind] or {})[zone] or none
+      out[zone] = share(rec)
+      add(total, rec)
+    end
+    out.all = share(total)
+    add(every, total)
+    s.casts[kind] = out
+  end
+  s.casts.all = share(every)
   s.takenCat = {}
   for _, k in ipairs({ "melee", "ranged", "bolt" }) do s.takenCat[k] = pct(cell.takenCat[k] or 0, cell.taken) end
   return s
@@ -626,6 +731,26 @@ function Feel.report(Sim, Content, cell, names, gate, ability, status, write)
   end
   if s.fuseDeaths > 0 then
     w(("  fuse deaths (died with their own attack, in no share above): %.1f/run\n"):format(s.fuseDeaths / runs))
+  end
+  if s.casts.all.started > 0 then
+    w(("  casts %.1f/run: interrupted %.1f%%, stopped otherwise %.1f%%, finished %.1f%%\n"):format(
+      s.casts.all.started / runs, s.casts.all.interrupted, s.casts.all.stopped, s.casts.all.finished))
+    local zoneNames = { ("within %d"):format(Feel.RING), ("%d-%d"):format(Feel.RING, Feel.CAST_REACH),
+      ("beyond %d"):format(Feel.CAST_REACH) }
+    for kind, name in ipairs(Feel.CAST_KINDS) do
+      local c = s.casts[kind]
+      if c.all.started > 0 then
+        local zones = {}
+        for zone = 1, Feel.CAST_ZONES do
+          local z = c[zone]
+          if z.started > 0 then
+            zones[#zones + 1] = ("%s %.1f (interrupted %.1f%%, stopped otherwise %.1f%%)"):format(zoneNames[zone],
+              z.started / runs, z.interrupted, z.stopped)
+          end
+        end
+        w(("    %s %.1f/run: %s\n"):format(name, c.all.started / runs, table.concat(zones, "; ")))
+      end
+    end
   end
   if gate then
     local missed = Feel.judge(s, gate)

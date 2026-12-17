@@ -19,6 +19,11 @@
 --   - damage and deaths among enemies that enemies dealt, when any;
 --   - fuse deaths (enemies that died with their own attack, in no share
 --     above), per run, when any;
+--   - enemy casts, when any started: per run, and the shares an Interrupt
+--     ability stopped, that anything else stopped (a stun, a knock, a
+--     lockout, a bolt out of reach) and that finished; then a line for
+--     bolts, heals and summons, each by where the caster stood when the
+--     cast started (within 28, 28-60, beyond 60);
 --   - for a family the class's feel option marks, its feel gate's verdict
 --     at these seeds, read on the set its gate plays: the class's own,
 --     or the one the class's feelSets option names for the family, and

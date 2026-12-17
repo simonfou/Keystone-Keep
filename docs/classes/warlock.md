@@ -311,6 +311,23 @@ Gul'dan's lever is its Wild Imps: each lives 6 s, and its Firebolt deals
   11, 8 on 10). Its first three seeds end on 11, 11 and 11.
 - Random, i = 1-60: 1 win, under the suite's limit of 9.
 
+- Enemy casts and what stops them (`tools/feel.lua warlock
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Death Coil, and the Felhunter's Spell Lock once
+  the run owns it); stopped otherwise: by a stun, a knock or a lockout,
+  or a bolt out of reach when it resolves.
+
+| Casts | Affliction | Demonology | Destruction |
+| --- | --- | --- | --- |
+| Started a run | 79.5 | 94.9 | 79.3 |
+| Interrupted | 12.1% | 13.8% | 12.3% |
+| Stopped otherwise | 0.1% | 0.0% | 0.8% |
+| Bolts interrupted, within 28 / 28 to 60 | 9.9% / 13.8% | 14.0% / 14.9% | 8.0% / 14.3% |
+| Heals interrupted, within 28 / 28 to 60 | 4.9% / 3.3% | 4.7% / 4.4% | 9.7% / 8.3% |
+| Summons interrupted, within 28 / 28 to 60 | 61.5% / 0.0% | 58.3% / 3.9% | 41.7% / 0.0% |
+| Summons started beyond 60, a run | 2.4, none interrupted | 2.9, none interrupted | 2.0, none interrupted |
+
 ## Implementation defaults
 
 - Rank cards: Corruption, Agony, Siphon Life, Drain Soul, Wrack, Seed of

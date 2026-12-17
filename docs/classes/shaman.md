@@ -243,6 +243,22 @@ tune:
   on a caster mid-cast, an elite or a boss (a class test holds it). Its
   ordinary kills beyond 28 are 0.6% on the 20 seeds above.
 
+- Enemy casts and what stops them (`tools/feel.lua shaman
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Earth Shock); stopped otherwise: by a stun, a
+  knock or a lockout, or a bolt out of reach when it resolves.
+
+| Casts | Elemental | Enhancement | Restoration |
+| --- | --- | --- | --- |
+| Started a run | 50.4 | 56.6 | 49.6 |
+| Interrupted | 19.3% | 18.9% | 20.6% |
+| Stopped otherwise | 0.0% | 0.0% | 0.5% |
+| Bolts interrupted, within 28 / 28 to 60 | 21.4% / 18.5% | 18.6% / 18.0% | 26.2% / 19.1% |
+| Heals interrupted, within 28 / 28 to 60 | 18.2% / 36.4% | 35.0% / 50.0% | 11.1% / 28.6% |
+| Summons interrupted, within 28 / 28 to 60 | 66.7% / 32.1% | 46.2% / 33.3% | 50.0% / 40.7% |
+| Summons started beyond 60, a run | 1.9, none interrupted | 1.6, none interrupted | 1.6, none interrupted |
+
 ## Departures from the 1.x spells
 
 - **Chain Lightning** hits up to 16 enemies, 7% weaker a jump, for 135%

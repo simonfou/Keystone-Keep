@@ -335,6 +335,22 @@ tune:
   and 11.6% of the ordinary deaths beyond 28. Alive per tick stays far
   under the role's limit of 250.
 
+- Enemy casts and what stops them (`tools/feel.lua priest
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Silence); stopped otherwise: by a stun, a knock
+  or a lockout, or a bolt out of reach when it resolves.
+
+| Casts | Discipline | Holy | Shadow |
+| --- | --- | --- | --- |
+| Started a run | 77.2 | 63.9 | 64.7 |
+| Interrupted | 11.9% | 13.5% | 13.4% |
+| Stopped otherwise | 0.3% | 0.0% | 0.0% |
+| Bolts interrupted, within 28 / 28 to 60 | 6.4% / 14.4% | 7.1% / 17.2% | 7.3% / 16.8% |
+| Heals interrupted, within 28 / 28 to 60 | 13.5% / 5.9% | 13.9% / 3.8% | 11.4% / 3.2% |
+| Summons interrupted, within 28 / 28 to 60 | 48.6% / 3.3% | 47.1% / 3.7% | 63.2% / 0.0% |
+| Summons started beyond 60, a run | 1.8, none interrupted | 1.6, none interrupted | 1.6, none interrupted |
+
 ## Departures from the 1.x spells
 
 - **Channels**: a channel's later ticks are later firings of the same row,

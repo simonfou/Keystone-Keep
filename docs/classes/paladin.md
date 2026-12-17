@@ -335,6 +335,22 @@ seeds):
   and that health is sized for the swarm that reaches the tower over 20
   waves.
 
+- Enemy casts and what stops them (`tools/feel.lua paladin
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Hammer of Justice); stopped otherwise: by a
+  stun, a knock or a lockout, or a bolt out of reach when it resolves.
+
+| Casts | Holy | Protection | Retribution |
+| --- | --- | --- | --- |
+| Started a run | 85.2 | 68.4 | 71.5 |
+| Interrupted | 14.5% | 16.3% | 15.0% |
+| Stopped otherwise | 0.1% | 0.1% | 0.0% |
+| Bolts interrupted, within 28 / 28 to 60 | 9.7% / 16.5% | 17.0% / 16.7% | 9.3% / 16.8% |
+| Heals interrupted, within 28 / 28 to 60 | 3.2% / 3.1% | 9.1% / 7.5% | 8.7% / 1.8% |
+| Summons interrupted, within 28 / 28 to 60 | 83.3% / 20.0% | 50.0% / 25.0% | 58.3% / 28.6% |
+| Summons started beyond 60, a run | 2.7, none interrupted | 2.0, none interrupted | 2.0, none interrupted |
+
 ## Simplifications
 
 - **Hammer of Justice** stuns any casting enemy, an elite too, for 2 s:

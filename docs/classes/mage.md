@@ -323,6 +323,22 @@ tune:
 - The kit (Shoot and Arcane Explosion) deals 68-77% of every family's
   damage over the runs, which end near wave 11.
 
+- Enemy casts and what stops them (`tools/feel.lua mage
+  family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
+  counts where its caster stood when it began. Interrupted: stopped by
+  an Interrupt ability (Counterspell); stopped otherwise: by a stun, a
+  knock or a lockout, or a bolt out of reach when it resolves.
+
+| Casts | Arcane | Fire | Frost |
+| --- | --- | --- | --- |
+| Started a run | 44.5 | 48.5 | 42.6 |
+| Interrupted | 15.8% | 15.2% | 16.0% |
+| Stopped otherwise | 0.0% | 0.2% | 0.4% |
+| Bolts interrupted, within 28 / 28 to 60 | 23.2% / 16.0% | 18.6% / 15.2% | 28.3% / 15.9% |
+| Heals interrupted, within 28 / 28 to 60 | 9.1% / 18.2% | 16.7% / 15.4% | 0.0% / 15.6% |
+| Summons interrupted, within 28 / 28 to 60 | 50.0% / 0.0% | 50.0% / 15.4% | 50.0% / 8.3% |
+| Summons started beyond 60, a run | 1.6, none interrupted | 1.8, none interrupted | 1.6, none interrupted |
+
 ## Departures from the 1.x spells
 
 - **Arcane Explosion is in the kit**, every family's ring clear: in 1.x

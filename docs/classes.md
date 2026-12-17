@@ -579,19 +579,27 @@ the first boss of its last wave or of each of that wave's alternatives.
   - fuse deaths, per run, when there are any: an enemy that dies with
     its own attack (`fuse`) was killed by no hit, so it counts apart, in
     none of the shares above;
+  - enemy casts, when any started: the casts a run, and the shares that
+    an Interrupt ability stopped (interrupted), that anything else
+    stopped (a stun, a knock, a lockout, a bolt out of reach when it
+    resolves) and that finished, the rest being under way when their
+    caster died or the run ended; then bolts, heals and summons each by
+    where the caster stood when the cast began (within 28, 28 to 60,
+    beyond 60, the reach of most interrupts);
   - the win rate and the mean wave reached; for a family the class's
     `feel` option marks, its gate's verdict at these seeds, and with
     `melee` or `ranged` as the fifth argument, every family picker's
     verdict against that role's default limits.
 
   The report of a cell is `Feel.report`, and a kind's name in it
-  `Feel.kindName`: its name in `Content.shared.kinds` or
-  `Content.roster.kinds`, any other kind by its number.
+  `Feel.kindName`: its name in `Content.roster.kinds`, any other kind
+  by its number.
 
   The measuring watches the run through `Balance.play`'s `after` hook and
-  through wrappers around `Sim.Effect.hurt`, `Sim.Buff.absorb` and
-  `Sim.Effect.explode` that call the originals, put in place for the run
-  and taken off after it.
+  through wrappers around `Sim.Effect.hurt`, `Sim.Buff.absorb`,
+  `Sim.Effect.explode` and `Sim.World.pushEvent` (the casts, read from
+  the run's own events) that call the originals, put in place for the
+  run and taken off after it.
   It does not change a run: with `verify`, the tool plays each seed plain
   and measured and compares the final world hash, tick and status, and a
   test does the same for one seed of each class's first family and of

@@ -6126,6 +6126,81 @@ test("feel: a fuse death counts apart, per run, in no death share", function()
   eq(Feel.kindName(Sim, Content, FX_SAPPER, fuse), "kind " .. FX_SAPPER, "another kind by its number")
 end)
 
+test("feel: a cast counts where it starts, by kind, and ends interrupted, stopped otherwise or finished", function()
+  local Feel, World, SUB = T.Feel, Sim.World, Sim.World.SUB
+  local push0 = World.pushEvent
+  local w = Sim.newRun({ seed = 3, keystone = 1, class = "FX_FEELBOARD" })
+  local cell = Feel.newCell("FX_FEELBOARD", "skip", 1)
+  local _, detach = Feel.attach(Sim, w, cell)
+  check(World.pushEvent ~= push0, "a wrapper stands in for pushEvent")
+  local t = w.towerSlot
+  local tx, ty = w.ent.x[t], w.ent.y[t]
+  local before = w.events.n
+  local pushed = 0
+  local function push(kind, a, b, d)
+    World.pushEvent(w, kind, a, b, tx + (d or 0), ty, 0)
+    pushed = pushed + 1
+  end
+  -- A bolt started at the edge of the ring finishes.
+  push("castStart", 101, D.CAST_BOLT, 28 * SUB + 7)
+  push("cast", 101, 0)
+  -- One just past the ring is interrupted: its castStop, then the
+  -- interrupt that names it.
+  push("castStart", 102, D.CAST_BOLT, 28 * SUB + 8)
+  push("castStop", 102, 0)
+  push("interrupt", 1, 102)
+  -- One at the edge of the reach is stopped with no interrupt.
+  push("castStart", 103, D.CAST_BOLT, 60 * SUB + 7)
+  push("castStop", 103, 0)
+  -- A heal just past the reach is stopped; an interrupt that names
+  -- another caster leaves it so.
+  push("castStart", 104, D.CAST_HEAL, 60 * SUB + 8)
+  push("castStop", 104, 0)
+  push("interrupt", 1, 999)
+  -- A summon is still under way at the end.
+  push("castStart", 105, D.CAST_SUMMON, 10 * SUB)
+  -- Events with no cast under way change nothing.
+  push("interrupt", 1, 104)
+  push("cast", 777, 0)
+  push("castStop", 778, 0)
+  eq(w.events.n, before + pushed, "every event still reaches the run's queue")
+  detach()
+  check(World.pushEvent == push0, "the original is back")
+  local function rec(kind, zone)
+    local r = (cell.casts[kind] or {})[zone]
+    return r and (r.started .. " " .. r.interrupted .. " " .. r.stopped .. " " .. r.finished) or "none"
+  end
+  eq(rec(D.CAST_BOLT, 1), "1 0 0 1", "bolts within the ring")
+  eq(rec(D.CAST_BOLT, 2), "2 1 1 0", "bolts from the ring to the reach")
+  eq(rec(D.CAST_BOLT, 3), "none", "no bolt beyond the reach")
+  eq(rec(D.CAST_HEAL, 3), "1 0 1 0", "heals beyond the reach")
+  eq(rec(D.CAST_SUMMON, 1), "1 0 0 0", "a summon under way")
+  local c = Feel.stats(cell).casts
+  eq(Feel.CAST_KINDS[D.CAST_BOLT] .. " " .. Feel.CAST_KINDS[D.CAST_HEAL] .. " " .. Feel.CAST_KINDS[D.CAST_SUMMON],
+    "bolts heals summons", "the kinds' names")
+  eq(c.all.started, 5, "five casts")
+  eq(c.all.interrupted .. " " .. c.all.stopped .. " " .. c.all.finished, "20 40 20", "their shares")
+  eq(c[D.CAST_BOLT].all.started, 3, "three bolts")
+  eq(c[D.CAST_BOLT][2].interrupted .. " " .. c[D.CAST_BOLT][2].stopped, "50 50", "the middle zone's shares")
+  eq(c[D.CAST_HEAL][1].started .. " " .. c[D.CAST_HEAL][1].interrupted, "0 0", "an empty zone reads 0")
+  -- A whole run of the legacy set, whose kit holds an interrupt: casts
+  -- start, some are interrupted, and no cast ends twice.
+  local run = Feel.measure(Sim, T.LEGACY, "family1", 1, { Feel.seed(1) }, { names = T.LEGACY_OPTIONS.families })
+  local started, interrupted = 0, 0
+  for kind = 1, #Feel.CAST_KINDS do
+    for zone = 1, Feel.CAST_ZONES do
+      local r = (run.casts[kind] or {})[zone]
+      if r then
+        started, interrupted = started + r.started, interrupted + r.interrupted
+        check(r.stopped >= 0 and r.interrupted + r.stopped + r.finished <= r.started,
+          "kind " .. kind .. " zone " .. zone .. ": no more ends than starts")
+      end
+    end
+  end
+  check(started > 0, "casts start")
+  check(interrupted > 0, "the kit's interrupt stops some")
+end)
+
 test("feel: the feel gate holds a melee fixture and fails a ranged one, and measures what Feel.measure does", function()
   local Feel = T.Feel
   eq(Feel.GATE_SEEDS, 8, "eight gate seeds (docs/classes.md)")
@@ -6358,6 +6433,11 @@ test("feel: tools/feel.lua reports a cell as Feel.stats reads it, a gate line on
   end
   check(not out:find("feel gate", 1, true), "no gate line for a family no option marks")
   check(not out:find("fuse deaths", 1, true), "no fuse line on content without a fuse")
+  check(s.casts.all.started > 0, "the legacy set's casters cast")
+  check(out:find(("  casts %.1f/run: interrupted %.1f%%, stopped otherwise %.1f%%, finished %.1f%%\n"):format(
+    s.casts.all.started, s.casts.all.interrupted, s.casts.all.stopped, s.casts.all.finished), 1, true),
+    "the casts line: " .. out)
+  check(out:find("\n    bolts ", 1, true), "a line for the bolts")
   -- With a role named, that role's verdict, as Feel.judge reads it.
   for _, role in ipairs({ "melee", "ranged" }) do
     local gate = Feel.gates({ feel = { [f] = role } })[1]
