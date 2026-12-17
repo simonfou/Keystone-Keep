@@ -135,6 +135,26 @@ function World.threatOf(spec, seed)
   return floorDiv((z - 1) * spec.threatN, Rng.M1) + 1
 end
 
+-- Family pairs a content set may declare (rules.pairs): as many as the
+-- alternatives a wave may hold, so that one wave can give every pair an
+-- alternative of its own.
+World.PAIR_MAX = World.ALT_MAX
+
+-- The run's family pair, 1 .. spec.pairN (0: content without pairs): the
+-- second draw of SPAWN substream 0, the threat's being the first, on a
+-- copy of the substream's words. Like the threat it reads the seed alone,
+-- is never saved and moves no stream of the run; a seed's threat is the
+-- same whatever the pairs, and its pair whatever the threats. Content
+-- with one pair draws nothing.
+function World.pairOf(spec, seed)
+  local n = spec.pairN
+  if n <= 1 then return n end
+  local words = Rng.streamWords(seed, Rng.SPAWN, 0)
+  Rng.nextZ(words, 0)
+  local z = Rng.nextZ(words, 0)
+  return floorDiv((z - 1) * n, Rng.M1) + 1
+end
+
 -- Group g's spawns in this run: its count under the run's threat when it
 -- lists one a threat, else its count.
 function World.groupFull(world, g)
@@ -172,6 +192,8 @@ function World.alloc(spec, header)
     spec = spec,
     -- The run's threat (World.threatOf), derived from the seed.
     threat = header.seed and World.threatOf(spec, header.seed) or 0,
+    -- The run's family pair (World.pairOf), derived from the seed.
+    pair = header.seed and World.pairOf(spec, header.seed) or 0,
     tick = 0,
     status = "running",
     wave = 0,

@@ -407,6 +407,11 @@ inside the addon.
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is
   refreshed. The family pickers spend as before.
+- Family pairs: content may declare `pairs`, and the seed draws one per
+  run after the threat, from the same copy of its stream, so a seed's
+  threat does not move. A wave's alternative may list the pair it
+  belongs to, and a wave whose alternatives list pairs picks among the
+  run's pair's. The roster declares none and plays as before.
 
 ### Changed
 

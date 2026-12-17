@@ -1877,6 +1877,9 @@ function Sim.compile(content)
   -- Run threats: how many the run's seed draws one of (0: none). A wave
   -- group may then list its count under each threat (counts).
   spec.threatN = opt(rules, "threats", 0, World.THREAT_MAX, 0)
+  -- Family pairs: how many the run's seed draws one of (0: none). A wave's
+  -- alternative may then list the pair it belongs to (pair).
+  spec.pairN = opt(rules, "pairs", 0, World.PAIR_MAX, 0)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
   for r = 1, Defs.RARITIES do spec.rarityWeight[r] = need(weights, r, 1, 1000) end
@@ -2226,6 +2229,11 @@ function Sim.compile(content)
   -- spec.lastAltWave: the last wave with alternatives (0: none).
   spec.waveAlts, spec.waveG1, spec.waveG2, spec.groupAlt = {}, {}, {}, {}
   spec.anyAlts, spec.lastAltWave = 0, 0
+  -- Per wave whose alternatives list pairs (nil for any other wave): each
+  -- alternative's pair (0: every pair), and per pair the alternatives
+  -- that belong to it, in list order, their number as n.
+  -- spec.anyPairAlts: some wave has them.
+  spec.waveAltPair, spec.wavePairAlts, spec.anyPairAlts = {}, {}, 0
   -- Per group, its count under each run threat (nil: count under all).
   spec.groupThreatCount, spec.anyThreatCount = {}, 0
   -- Compiles one group of wave w (alternative alt) starting at tick at.
@@ -2337,17 +2345,43 @@ function Sim.compile(content)
         if wave.alts[a] ~= nil then error("a wave's alternatives leave a gap", 0) end
       end
       if altN < 2 or altN > World.ALT_MAX then error("a wave's alternatives are 2 to 16", 0) end
+      local altPair, paired = {}, false
       for a = 1, altN do
         local set = wave.alts[a]
         if type(set) ~= "table" or (set.groups ~= nil and type(set.groups) ~= "table") then
           error("an alternative holds no group", 0)
         end
         if set.at ~= nil or set.scale ~= nil then error("an alternative sets its wave's start or scale", 0) end
+        -- An alternative may belong to one family pair; without pair it
+        -- belongs to every pair.
+        altPair[a] = 0
+        if set.pair ~= nil then
+          if spec.pairN == 0 then error("an alternative names a pair in content without pairs", 0) end
+          altPair[a] = need(set, "pair", 1, spec.pairN)
+          paired = true
+        end
         local n = listCount(set.groups)
         if n == 0 then error("an alternative holds no group", 0) end
         local g1 = spec.groupN + 1
         for g = 1, n do addGroup(w, a, at, set.groups[g]) end
         checkTurns(g1, spec.groupN)
+      end
+      if paired then
+        local lists = {}
+        for p = 1, spec.pairN do
+          local list = { n = 0 }
+          for a = 1, altN do
+            if altPair[a] == 0 or altPair[a] == p then
+              list.n = list.n + 1
+              list[list.n] = a
+            end
+          end
+          if list.n == 0 then error("a wave holds no alternative for some pair", 0) end
+          lists[p] = list
+        end
+        spec.waveAltPair[w] = altPair
+        spec.wavePairAlts[w] = lists
+        spec.anyPairAlts = 1
       end
       spec.waveAlts[w] = altN
       spec.anyAlts = 1

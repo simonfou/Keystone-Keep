@@ -537,9 +537,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   set's own end bosses (`Balance.endBosses`: the first boss of the last
   wave, or of each of its alternatives, each boss once), drawn from
   `Balance.bosses`: each enemy of the set's roster with the boss flag
-  that a wave brings, in its groups or in any of its alternatives (a
-  wave, alternative or group field it does not read stops it, so a boss
-  cannot hide there). The node margins' default is the set's one end
+  that a wave brings, in its groups or in any of its alternatives, of
+  any family pair (a wave, alternative or group field it does not read
+  stops it, so a boss cannot hide there). The node margins' default is the set's one end
   boss (`Balance.endBoss`, which refuses a set with several, so that no
   measure stands for one end boss of many; the pinned reference
   likewise requires the legacy set to have one). A boss stands at the scale of

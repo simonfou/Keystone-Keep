@@ -498,17 +498,22 @@ local function wardRowsFit(w)
 end
 
 -- The schedule step() can run on: a wave's alternative picked exactly
--- once it has started, each group's spawns left a whole number of packs
--- up to its count, all of them for an alternative not picked yet and
--- none for one passed over, the spawns to come their sum over the waves
--- without alternatives and the picked ones, and every last direction a
--- ray.
+-- once it has started, among those of the run's family pair when the
+-- wave's alternatives list pairs, each group's spawns left a whole
+-- number of packs up to its count, all of them for an alternative not
+-- picked yet and none for one passed over, the spawns to come their sum
+-- over the waves without alternatives and the picked ones, and every
+-- last direction a ray.
 local function badSchedule(w)
   local spec, sched = w.spec, w.sched
   for k = 1, spec.waveN do
     local n, a = spec.waveAlts[k], sched.pick[k]
     if k > w.wave then n = 0 end
     if (n == 0 and a ~= 0) or (n > 0 and (a < 1 or a > n)) then return "snapshot wave alternative out of range" end
+    local altPair = spec.waveAltPair[k]
+    if n > 0 and altPair ~= nil and altPair[a] ~= 0 and altPair[a] ~= w.pair then
+      return "snapshot wave alternative out of range"
+    end
     if sched.lastDir[k] < 0 or sched.lastDir[k] > 255 then return "snapshot wave direction out of range" end
   end
   local sum = 0
@@ -838,9 +843,13 @@ function Snapshot.read(s, compile)
     if not spec then return nil, cerr end
     local w = World.alloc(spec, h)
     codec(w, sink)
-    -- The run's threat reads the seed, which the codec has just decoded.
+    -- The run's threat and family pair read the seed, which the codec has
+    -- just decoded.
     local seed = w.header.seed
-    if Int.isInt(seed) and seed >= 1 and seed <= Defs.SEED_MAX then w.threat = World.threatOf(spec, seed) end
+    if Int.isInt(seed) and seed >= 1 and seed <= Defs.SEED_MAX then
+      w.threat = World.threatOf(spec, seed)
+      w.pair = World.pairOf(spec, seed)
+    end
     local sum = digest(sink)
     local stored = sink:int()
     local bad = Snapshot.validate(w)

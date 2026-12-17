@@ -99,15 +99,23 @@ local function spawnPack(world, g, dir, n)
 end
 
 -- In content with alternatives: the first draw of wave k's SPAWN
--- substream, as it starts, picks one of its alternatives; the groups of
--- the others never spawn, and the picked one's spawns join those to
--- come. Every wave of that content is announced with its pick (0: a
--- wave without alternatives).
+-- substream, as it starts, picks one of its alternatives, with even odds
+-- among those of the run's family pair when the wave's alternatives list
+-- pairs (one draw, even when the pair has one); the groups of the others
+-- never spawn, and the picked one's spawns join those to come. Every
+-- wave of that content is announced with its pick (0: a wave without
+-- alternatives).
 local function startWave(world, k)
   local spec, sched = world.spec, world.sched
   local n, a = spec.waveAlts[k], 0
   if n > 0 then
-    a = Rng.below(world, Rng.find(world, Rng.SPAWN, k), n) + 1
+    local lists = spec.wavePairAlts[k]
+    if lists == nil then
+      a = Rng.below(world, Rng.find(world, Rng.SPAWN, k), n) + 1
+    else
+      local list = lists[world.pair]
+      a = list[Rng.below(world, Rng.find(world, Rng.SPAWN, k), list.n) + 1]
+    end
     sched.pick[k] = a
     local left, alt = sched.left, spec.groupAlt
     for g = spec.waveG1[k], spec.waveG2[k] do

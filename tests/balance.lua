@@ -866,9 +866,11 @@ Balance.BOSS_MARGIN = 1.59
 
 -- The fields of a wave, of a wave's alternative and of a group that
 -- Balance.bosses reads: it raises on any other, so that a wave format it
--- does not know cannot hide a boss from it.
+-- does not know cannot hide a boss from it. An alternative's pair is
+-- read as no restriction: the bosses are those of every pair's
+-- alternatives.
 Balance.WAVE_FIELDS = { at = true, scale = true, groups = true, alts = true }
-Balance.ALT_FIELDS = { groups = true }
+Balance.ALT_FIELDS = { groups = true, pair = true }
 Balance.GROUP_FIELDS = {
   enemy = true, count = true, every = true, delay = true, pack = true, rows = true, arc = true, turn = true,
   counts = true,

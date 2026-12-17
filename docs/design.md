@@ -579,9 +579,12 @@ modified addon can send any score.
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
 3. To confirm in game: addon messages across factions and rulesets.
-4. Enemy families beyond the Scourge and the murlocs, how a run picks the
-   families it meets, and whether the boss pools depend on the keystone
-   level.
+4. Enemy families beyond the Scourge and the murlocs, and whether the
+   boss pools depend on the keystone level. A run's seed draws the two
+   families it mixes: the engine draws a family pair per run for content
+   that declares pairs
+   ([effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run));
+   the roster declares none yet.
 5. To check in Forever's kit at launch: the ultimates taken from outside it
    (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
    Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose

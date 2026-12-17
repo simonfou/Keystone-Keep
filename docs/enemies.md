@@ -150,6 +150,15 @@ same effective health (8160 and 8100 at scale 1).
   before the starter draft, which names it, and never saved: a restored
   run draws it again from its seed. Content without threats (the tests'
   example sets) draws none.
+- The roster declares no family pairs: every run meets the Scourge and
+  the murlocs, and each wave picks among all its alternatives. Content
+  that declares pairs (`rules.pairs`, see
+  [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run))
+  also draws the run's pair from its seed: the second draw of the same
+  copy of spawn substream 0, so a seed's threat is the same with or
+  without pairs. It is never saved, and each wave whose alternatives
+  list pairs picks, by the same first draw of its stream, among the
+  alternatives of the run's pair only.
 
 ## Run threats
 
