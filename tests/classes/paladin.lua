@@ -2130,7 +2130,7 @@ return {
       eq(ab(I.JUDGE_COMMAND).vsBp, BP, "Judgement of Command: double on a stunned enemy")
       -- What names a rule of the class's tests or of the roster, not a
       -- number of the class's data.
-      local RULES = { "1.x", "the mail towers (1000 and 40)", "at least 1 health a hit", "beyond 28", "Beyond 28",
+      local RULES = { "1.x", "the mail towers (40 to 50)", "at least 1 health a hit", "beyond 28", "Beyond 28",
         "28 or less", "under 12% of all", "under 5% of all", "power 0", "three runs", "a third of the time",
         "it is a weapon strike, so its hits land within 28", "so a throw at the ring stays within 28" }
       -- The design's own numbers, which the page quotes where the data

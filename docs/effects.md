@@ -171,8 +171,7 @@ Conditions a firing must meet. Content sets any of:
   Field's or a Buff's one stage. Every other act counts every enemy: a
   Strike's or a Chain's stages are preferences tried in order, not a
   restriction, so Multi-Shot counts the whole pack whatever it aims at
-  first. A Buff's stage filters its count alone (Holy Shield once a
-  melee enemy stands within 20).
+  first. A Buff's stage filters its count alone.
 - With `crowdElite` and a count, the crowd gate passes on an elite or a
   boss within the radius, or else on the count (Adrenaline Rush: 3
   enemies or an elite within 20, so a lone boss passes). Without a count
@@ -318,8 +317,8 @@ otherwise). A buff is up as for a gate (see Gates).
 A stage's filter may carry two more conditions, each of which must hold
 as well:
 
-- `nomark` (one mark bit): the enemy does not carry it (Mark Melee with
-  `nomark` Boss: a melee enemy that is no boss).
+- `nomark` (one mark bit): the enemy does not carry it (Mark Caster with
+  `nomark` Boss: a caster that is no boss).
 - `hold = 1`: a root or a stun applied now would take on the enemy: it
   is no boss, and neither held nor immune at its next phase (see
   Control). Roots aims at Mark Walking with `hold`, so it never spends
@@ -855,7 +854,8 @@ effect.
 - Actions a trigger causes carry its depth plus one; at depth 3 they queue
   nothing more, so no loop of triggers can run away. A death at depth 3
   still queues the death triggers that fire no ability (a Counter with no
-  ability, a Buff, a Spend, a Ready, a Cut, a Reset, a Heal, a Spread):
+  ability, a Buff, a Spend, a Ready, a Cut, a Reset, a Heal, a Spread, a
+  Shield):
   each enemy dies once, so they cannot run away, and every death counts
   (a shard on every kill of a burst chain).
 - A trigger marked `noEcho` ignores echoes and extra attacks: a Windfury
@@ -880,12 +880,11 @@ effect.
 - A trigger can name a mark (`mark`, one bit, shared marks included): it
   is queued only when the event aims at an enemy carrying that mark when
   the event happens (Overpower on a Rended target). The kill's and the
-  death's target is read as it died. Hit, crit, kill, cast, tick,
-  hit-taken and death events take one; a wave start and an expiry, which
-  aim at no enemy, do not. A cast aimed at nobody (an area, a field, a
-  buff) never matches, so the compile refuses a mark on the cast of a
-  named ability that aims at nobody, and so too a Zap, a Status, a Later
-  at or a Cleave there.
+  death's target is read as it died. Every event takes one but a wave
+  start and an expiry, which aim at no enemy. A cast aimed at nobody (an
+  area, a field, a buff) never matches, so the compile refuses a mark on
+  the cast of a named ability that aims at nobody, and so too a Zap, a
+  Status, a Later at or a Cleave there.
 - A tick carries the periodic tag and its status's `tags`, and the
   status's school: a tick trigger's `tag` filter reads those tags.
 - A trigger can name a school (`school`, 1 to 7): it hears only events of
@@ -1111,7 +1110,7 @@ A melee hit on the tower, in order:
    unless the hit killed the tower: its break triggers are queued, aimed
    at the attacker, while it still stands; then it ends and its end
    ability fires. Several break in buff-row order.
-5. The hit-taken triggers, and on a block the block triggers, are
+6. The hit-taken triggers, and on a block the block triggers, are
    queued, and the queue runs. Their buff filter still matches a shield
    this hit broke.
 
@@ -1394,10 +1393,10 @@ invariants:
 - A stage's `nomark` names one bit, not the bit its Mark filter needs;
   `hold` is 0 or 1 and never joins a Mark filter on HELD, STUNNED or
   BOSS.
-- Only a Strike, a Chain, an Area, a Field and a Buff read a stage; a
-  Buff's one stage needs a `crowdRadius`. An Area's `minRange` is below
-  its radius. `minRangeOf` sits only on an Area without a `minRange`,
-  and names an ability with a radius below the Area's.
+- Only a Strike, a Chain, a Drop, an Area, a Field and a Buff read a
+  stage; a Buff's one stage needs a `crowdRadius`. An Area's `minRange`
+  is below its radius. `minRangeOf` sits only on an Area without a
+  `minRange`, and names an ability with a radius below the Area's.
 - Control: `breakable` and `freeze` are 0 or 1, `knock` 0 to 140 units,
   `atkSlowBp` 0 to 10,000 and `atkSlowTicks` 0 to 100,000, the two set
   together. `breakable` and `freeze` need a `stunTicks`. `lockTicks`,
@@ -1408,9 +1407,10 @@ invariants:
 - A trigger's `mark` needs an event aimed at an enemy (not a wave start or
   an expiry); its `school` (0 to 7) an event with an ability or a status
   (not a hit taken, a wave start or an expiry).
-- A cast trigger's `mark` with an `ability` needs a Strike, a Chain or an
-  Interrupt, whose cast has a target. A trigger's `school` equals the
-  school of the `ability` it names, and on a tick that of its `status`.
+- A cast trigger's `mark` with an `ability` needs a Strike, a Chain, a
+  Drop or an Interrupt, whose cast has a target. A trigger's `school`
+  equals the school of the `ability` it names, and on a tick that of its
+  `status`.
 - Strike, Chain and Interrupt need a range, an Area a radius, a chain with
   more than one jump a jump range.
 - Only the Field act carries the field tag; a Field act without it gets it.
@@ -1513,12 +1513,13 @@ invariants:
   Status names a status and optionally an ability `b`, and a Status or
   a Later at at the target is not on a wave start, an expiry or a death.
   On the cast of a named ability that aims at nobody (not a Strike, a
-  Chain or an Interrupt), no mark, Zap, Status, Later at or Cleave. A Reflect has a share of 1 to
-  100,000 bp and only a hit taken, a block or a dodge reflects. A Pool names a pool status,
-  takes 1 to 100,000 bp of the hit, keeps the larger or adds (`c` 0 or
-  1), and listens to a hit or a crit. A Status and a spread put no pool
-  and no unique status, and a tick's Status effect never puts the
-  ticking status itself.
+  Chain, a Drop or an Interrupt), no mark, Zap, Status, Later at or
+  Cleave. A Reflect has a share of 1 to 100,000 bp and only a hit taken,
+  a block, a dodge or a hit on an ally reflects. A Pool names a pool
+  status, takes 1 to 100,000 bp of the hit, keeps the larger or adds
+  (`c` 0 or 1), and listens to a hit or a crit. A Status and a spread
+  put no pool and no unique status, and a tick's Status effect never
+  puts the ticking status itself.
 - A chance modifier names a tag and no school, never scales with a
   counter, and matches some trigger's chance tag; a trigger's
   `chanceTag` is one bit.
@@ -1969,7 +1970,7 @@ before that wave's spawns:
 | Kind | a, b | x, y | v |
 | --- | --- | --- | --- |
 | spawn | id, content kind | position | |
-| shot | source id, target id (0: a buff, a summon or a placed ward) | source position | ability id |
+| shot | source id, target id (0: a buff, a summon or a placed ward) | source position | ability id (0: an enemy's ranged attack) |
 | arc | from id, to id | from position | ability id |
 | area | source id, ability id | centre | radius |
 | hit | source id, target id (the tower to itself: a health cost) | target position | damage x 2 + crit bit |
@@ -1980,7 +1981,7 @@ before that wave's spawns:
 | explode | id, content kind | position | |
 | split | dead enemy id, adds spawned | where it fell | the adds' content kind |
 | castStart | caster id, cast kind | caster position | end tick |
-| cast | caster id, target id | caster position | cast kind |
+| cast | caster id, target id (0: a summon) | caster position | cast kind |
 | castStop | caster id, 0 | caster position | locked until |
 | interrupt | source id, caster id | caster position | ability id |
 | heal | healer id (0: Skip; the tower for a trigger's heal or a leech), target id | target position | health restored |
@@ -2281,7 +2282,7 @@ always Nearest.
 
 | Field | Unit, range | Default | What |
 | --- | --- | --- | --- |
-| `stat` | 1 to 26 | required | what it changes (below) |
+| `stat` | 1 to 27 | required | what it changes (below) |
 | `value` | the stat's unit, -100,000 to 100,000 | required | how much |
 | `tag` | a bit | 0 (any) | abilities, buffs, allies or triggers carrying it |
 | `school` | 0 to 7 | 0 (any) | abilities of that school |

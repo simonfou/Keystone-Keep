@@ -5,7 +5,8 @@ local addonName, ns = ...
 -- A run whose content has starter cards opens on the starter draft: every
 -- starter card, in card order, and no Skip. After that a draft opens at
 -- the end of every wave but the last, with only Skip when no card is
--- eligible. An open draft freezes the run: step() only applies the pick,
+-- eligible. An open draft freezes the run: step() applies only the
+-- draft's inputs (a pick, a Refresh, a Banish) and pending death spawns,
 -- so an unattended run advances at most one wave.
 --
 -- An offer is up to rules.offers cards, drawn by weight without

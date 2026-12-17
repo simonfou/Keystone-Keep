@@ -1,7 +1,7 @@
 -- Approach casts: an enemy with castFrom casts on its way in to the
 -- tower, or to the source of a taunt, then walks on; what acts on a cast
 -- acts on one cast on the approach (interrupts, lockouts, stuns, roots,
--- freezes, knocks, pulls, cast slows, weaken, taunts, the boss rules,
+-- freezes, knocks, cast slows, weaken, taunts, the boss rules,
 -- marks, events), restores mid-cast continue exactly, a caster without
 -- castFrom is left as it was, and the compile checks. Built on small
 -- content of its own, registered at load as Content.sets.AP_*.

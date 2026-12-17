@@ -198,8 +198,8 @@ of each, and the feel gates hold each one to the melee role.
 - Nodes 5, 10 and 15 raise their ultimate: Bladestorm 8 s and Rending
   every enemy it hits; Recklessness 20 s with no extra damage taken;
   Challenging Shout 15 s with counter-strikes at 150%, and the banner
-  stands 20 s.
-- Each branch has five nodes after its ultimate's: Anger Management is an
+  stands 20 s. Recklessness's 25% leech keeps its 15 s.
+- Each branch has five nodes, its ultimate's first: Anger Management is an
   Arms talent and Piercing Howl a Fury spell, not nodes.
 - The node cards:
   - Weaponmaster is three cards, one weapon per run: the axe (+5% crit),
@@ -359,16 +359,17 @@ Fury and 36.7% with Protection.
   seldom meets a zombie before it bursts on the tower. At reach 16 on
   the nearest enemy, Rend, Whirlwind and Revenge forced win 7.5%, 8.3%
   and 12.5%.
-- The plate tower has 1955 health and Armor 70, where the mail reference
-  is 1000 and 40. Every enemy that reaches the tower costs at least 1
-  health a hit, and the roster's swarm stands there by the dozen. The
-  tower does not heal between waves, and on the roster's rules a Skip
-  heals nothing, so its health is the budget of the whole run, and the
-  runs are decided at the end boss on wave 20. The health is the one the
-  balance gate places (see Balance): a run drafted by card value wins
-  36% to 40%, by the value table. One step of 3% of it moves that by 7.5
-  to 14.1 points: on i = 20001-20120, with one value table, the value
-  picker wins 50.8% at 2014 health, 36.7% at 1955 and 29.2% at 1896.
+- The plate tower has 1955 health and Armor 70, the most Armor of any
+  tower (the mail towers carry 40 to 50). Every enemy that reaches the
+  tower costs at least 1 health a hit, and the roster's swarm stands
+  there by the dozen. The tower does not heal between waves, and on the
+  roster's rules a Skip heals nothing, so its health is the budget of
+  the whole run, and the runs are decided at the end boss on wave 20.
+  The health is the one the balance gate places (see Balance): a run
+  drafted by card value wins 36% to 40%, by the value table. One step of
+  3% of it moves that by 7.5 to 14.1 points: on i = 20001-20120, with
+  one value table, the value picker wins 50.8% at 2014 health, 36.7% at
+  1955 and 29.2% at 1896.
 - Bloodthirst heals once a strike, where the 1.x spell heals on each of
   the next 5 melee hits (Whirlwind's among them), so that the heal does
   not grow with the crowd at the ring. The value picker with Fury

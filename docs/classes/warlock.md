@@ -103,8 +103,8 @@ numbers its balance rests on, and where the content departs from the
 - Seed of Corruption: a shard for a seed on the healthiest enemy without
   one, every 10 s. After 6 s, or when its host dies first, it bursts for
   120% Shadow within 15 and leaves Corruption on everything it hits.
-- Curse of the Elements (Curse slot): cursed enemies take 15% more
-  damage, every school.
+- Curse of the Elements (Curse slot, card name "Elemental Curse"): cursed
+  enemies take 15% more damage, every school.
 - Pandemic: Shadow Bolt and Drain Soul crits deal x2 instead of x1.5.
 - Nightfall (needs Corruption): 4% of Corruption ticks loose a free
   Shadow Bolt at their carrier.
@@ -139,7 +139,8 @@ numbers its balance rests on, and where the content departs from the
   10 s; the brand holds three demon hits, each adding 60% of the class
   unit.
 - Unholy Power (needs a demon card or Hand of Gul'dan): +20% demon damage.
-- Master Demonologist (same need): +10% damage, tower and demons.
+- Master Demonologist (same need, card name "Demonologist"): +10% damage,
+  tower and demons.
 - Improved Imp (needs the Imp): +30% Firebolt, and while the Imp holds the
   slot each melee hit on the tower burns its attacker for 16% Fire.
 - Summon Felguard (node 7, Demon slot): 700 health; a 60% cleave on its
@@ -161,14 +162,15 @@ numbers its balance rests on, and where the content departs from the
   toughest enemy, every 15 s.
 - Bane of Havoc (Bane slot): the toughest enemy, elites first, takes 20%
   more damage until it dies; one enemy at a time.
-- Curse of Recklessness (Curse slot): -67% Armor on cursed enemies.
+- Curse of Recklessness (Curse slot, card name "Recklessness"): -67% Armor
+  on cursed enemies.
 - Ruin: Destruction spell crits deal x2. The Destruction spells: Shadow
   Bolt, Searing Pain, Immolate, Conflagrate, Shadowburn, Soul Fire,
   Rain of Fire and Incinerate.
 - Aftermath (needs Immolate): +20% Immolate, hit and burn; each hit slows
   50% for 5 s.
-- Improved Shadow Bolt: a Shadow Bolt crit makes its target take 20% more
-  Shadow damage from hits for 12 s.
+- Improved Shadow Bolt (card name "Vulnerability"): a Shadow Bolt crit makes
+  its target take 20% more Shadow damage from hits for 12 s.
 - Pyroclasm: every Soul Fire hit stuns for 3 s, and so does a quarter of
   Rain of Fire's hits: each enemy a pulse hits rolls on its own. The Rain
   comes with the kit, so the draft offers it from the start.

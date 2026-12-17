@@ -295,8 +295,7 @@ inside the addon.
   lesser bosses and two end bosses (Ramstein the Gorger, Aku'mai), every
   one walking into contact, and 20 waves of three alternatives, four on
   wave 20. Lesser bosses open waves 5, 10 and 15, and each end boss
-  comes in half the runs. A class set runs on this roster or on the
-  shared one, never a mix of the two.
+  comes in half the runs. Every class set runs on this roster.
 - Portrait tokens, presentation only: the roster's enemies draw as
   their creature's round portrait on a ring in their role's colour, with
   a size floor by role and rank; lesser bosses wear the target frame's gold
@@ -553,8 +552,8 @@ inside the addon.
   nothing bought; one that drafts at random wins one in ten or fewer,
   and one that always Skips never wins.
 - Each roster class's tower health, with some powers of its starters,
-  sets how hard the class is; each class's entry above gives its
-  numbers. Armor, not health, follows the armour type.
+  sets how hard the class is; each class's entry in this section gives
+  its numbers. Armor, not health, follows the armour type.
 - `tools/gate.sh <class> <outdir>` runs a class's balance gate at
   keystone 1: random, always-Skip, scripted and card-value drafts on
   windows of seeds, read as seven rows that pass or fail, among them no

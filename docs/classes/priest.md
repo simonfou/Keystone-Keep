@@ -21,8 +21,9 @@ and where the content departs from the 1.x spells.
 - **Smite**, the base attack of every family: 100% Holy every 20 ticks at
   the nearest enemy within 60. It is the kit card 585 of the Holy family:
   the run owns it from the start and drafts its Rank cards. No Priest
-  spell reaches past 72 (Penance), so a tower with every enemy beyond
-  that strikes nothing.
+  spell aimed at an enemy reaches past 72 (Penance) before a range
+  card, so a tower with every enemy beyond that strikes nothing until
+  an ultimate that takes the whole field.
 - **Holy Nova**, the ring clear of every family: 50% Holy to every enemy
   within 20 of the tower, every 80 ticks, from the first wave. Each nova,
   a free one included, heals the tower 0.5% of its health. It is the kit
@@ -122,7 +123,7 @@ per rank.
 - **Holy Reach**: +10% range for Smite and Holy Fire and +10% radius for
   Holy Nova per pick, two picks: 60 to 66 and 72, 20 to 22 and 24.
 - **Specialization**: +2% Holy crit chance per pick.
-- **Divine Fury**: Smite and Holy Fire 10% faster.
+- **Divine Fury**: Smite and Holy Fire cooldowns 10% shorter.
 - Tree-gated: **Prayer of Mending** (Aura, node 7), when an enemy hits the
   tower, a melee hit or a bolt, a Holy bolt of 115% at the attacker that
   bounces to 4 more within 30, at most once per 200 ticks (retaliation: a

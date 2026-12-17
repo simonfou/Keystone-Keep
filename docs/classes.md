@@ -583,7 +583,8 @@ the first boss of its last wave or of each of that wave's alternatives.
     an Interrupt ability stopped (interrupted), that anything else
     stopped (a stun, a knock, a lockout, a bolt out of reach when it
     resolves) and that finished, the rest being under way when their
-    caster died or the run ended; then bolts, heals and summons each by
+    caster died or the run ended, or heals that found nobody hurt in
+    reach; then bolts, heals and summons each by
     where the caster stood when the cast began (within 28, 28 to 60,
     beyond 60, the reach of most interrupts);
   - the win rate and the mean wave reached; for a family the class's
@@ -592,8 +593,9 @@ the first boss of its last wave or of each of that wave's alternatives.
     verdict against that role's default limits.
 
   The report of a cell is `Feel.report`, and a kind's name in it
-  `Feel.kindName`: its name in `Content.roster.kinds`, any other kind
-  by its number.
+  `Feel.kindName`: its name in `Content.roster.kinds` or, with the
+  legacy test set loaded, `Content.legacyKinds`; any other kind by its
+  number, marked when it is a boss or an elite.
 
   The measuring watches the run through `Balance.play`'s `after` hook and
   through wrappers around `Sim.Effect.hurt`, `Sim.Buff.absorb`,
@@ -855,8 +857,8 @@ roster's own tables:
   a Skip heals nothing and a keystone level adds 8%
   ([enemies.md](enemies.md#the-rules)).
 
-A test over every class set checks the pair: both the shared tables or
-both the roster's, never one of each, never a copy.
+A test over every class set checks the pair: both `Content.roster`'s own
+tables, never a copy.
 
 ## Ids
 
@@ -938,7 +940,7 @@ No mark stage, a stage's `nomark`) names one.
 - **Shared marks**, bits 2^18 to 2^29 (`Defs.MARK_HELD` down to
   `Defs.MARK_UNHOLY`), mean the same in every class: the engine reads
   them from an enemy's state (held, stunned, low, casting, walking), its
-  attack range (melee), its flags (boss) and its spec (caster, Undead,
+  flags (boss) and its spec (caster, Undead,
   Demon, Unholy) and the kind of its stun (frozen); see
   [effects.md](effects.md#marks). No status may carry them.
 
@@ -1035,7 +1037,7 @@ What the engine reads, from [effects.md](effects.md#deaths):
   rank, or with `b` at that ability's row's rank: a poison proc ranked
   by the poison's own card), `EFF_LATER_AT` (an
   ability at the target after a delay), `EFF_REFLECT` (a share of a hit
-  taken back at the attacker).
+  taken, blocked, dodged or landed on an ally, back at the attacker).
 - **Chances.** `M_CHANCE` modifiers raise or lower the chance of the
   triggers whose chance tag is theirs: a trigger's `chanceTag`, else its
   `tag` filter. Give each proc family a class-local tag and put it in

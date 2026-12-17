@@ -322,7 +322,9 @@ tune:
   base attack and its melee strikes deal 5% of its damage, so its gate
   reads the ranged limits.
 - Scatter Shot reaches every cast the roster starts on its way in, all
-  within 70, so its 12 s cooldown is what limits the casts it stops. In
+  within 70 (bolts and heals, begun at 50 or 58), so its 12 s cooldown
+  is what limits the casts it stops. A summoner casts where it stands,
+  out by the spawn ring: the table below shows none of those stopped. In
   Survival the Explosive Trap is thrown every 160 ticks (its 8 s
   cooldown), and every 96 (4.8 s) once Trap Discipline is owned.
 
@@ -398,8 +400,8 @@ tune:
   attackers.
 - **Concussive Shot** dazes the toughest walking enemy, so the slow lands
   on what is still coming in; a boss takes half the slow.
-- **Sniper Shot** reaches 99 rather than range + 40: no range reaches the
-  spawn ring at 100.
+- **Sniper Shot** reaches 99 rather than range + 40: no base range
+  reaches the spawn ring at 100.
 - **Immolation Trap**'s first tick lands as the trap's hit, which lays
   the burn, so Entrapment roots the enemy that set it off.
 - **Survivalist's Discipline** is the Forever talent's -40% on the trap

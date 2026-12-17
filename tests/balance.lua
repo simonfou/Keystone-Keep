@@ -1,9 +1,9 @@
 -- Scripted players for headless balance runs: a picker chooses a draft
 -- offer, and a run fires the ultimate once a boss stands and, with the
 -- auto-placer, drops the placeable at the enemy nearest the tower each
--- time it is ready. Shared by tests/run.lua, tests/generic.lua,
--- tests/feel.lua and the tools/balance.lua, tools/bossalone.lua and
--- tools/feel.lua tools.
+-- time it is ready. Shared by tests/lib.lua, tests/run.lua,
+-- tests/generic.lua, tests/feel.lua and the tools/balance.lua,
+-- tools/bossalone.lua, tools/feel.lua and tools/gate.lua tools.
 --
 -- Pickers:
 --   skip         the first starter, then always Skip
@@ -13,7 +13,7 @@
 --                with the family it owns most), then rarity
 --   family1, family2, family3
 --                that family's starter, then the Rank cards of its spells
---                and of the base attack, its cards, neutral cards, another
+--                and of the kit, its cards, neutral cards, another
 --                family only when nothing else is offered. A class's
 --                family names (its test options' families) work as well:
 --                elemental, enhancement and restoration for the Shaman.
@@ -79,7 +79,7 @@ end
 
 -- The family picker's score of an offer in a wave draft (the highest
 -- wins, the first on ties): the Rank cards of the family's spells and of
--- the base attack, then the family's cards, neutral cards, another
+-- the kit, then the family's cards, neutral cards, another
 -- family's cards, each by rarity.
 function Balance.familyScore(family, card, rank)
   if rank > 0 and (card.family == family or card.kit == 1) then return 30 end

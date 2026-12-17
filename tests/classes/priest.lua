@@ -402,7 +402,7 @@ local function familyPhrases(c, pen, smite, nova, si, fireA, tower)
       .. " and " .. widen(smite.range, reach, 2) .. ", " .. n0(nova.radius) .. " to "
       .. widen(nova.radius, reach, 1) .. " and " .. widen(nova.radius, reach, 2),
     "+" .. pct(mod(14889).value) .. "% Holy crit chance per pick",
-    "Smite and Holy Fire " .. ("%.0f"):format(100 - 100 * BP / (BP + mod(ID.C_FURY).value)) .. "% faster",
+    "Smite and Holy Fire cooldowns " .. ("%.0f"):format(100 - 100 * BP / (BP + mod(ID.C_FURY).value)) .. "% shorter",
     "a Holy bolt of " .. pct(mend.power) .. "% at the attacker that bounces to " .. (mend.jumps - 1)
       .. " more within " .. n0(mend.jumpRange) .. ", at most once per " .. trig(ID.C_MENDING).icd .. " ticks",
     "a Holy crit makes Smite ready at once, at most once per " .. trig(431664).icd .. " ticks",
@@ -1685,7 +1685,7 @@ return {
         "**Tower**: " .. n0(tower.hp) .. " health, Armor " .. n0(tower.armor) .. ".",
         "**Smite**, the base attack of every family: " .. pct(smite.power) .. "% Holy every " .. smite.cd
           .. " ticks at the nearest enemy within " .. n0(smite.range) .. ".",
-        "No Priest spell reaches past " .. n0(pen.range) .. " (Penance)",
+        "No Priest spell aimed at an enemy reaches past " .. n0(pen.range) .. " (Penance)",
         "**Holy Nova**, the ring clear of every family: " .. pct(nova.power) .. "% Holy to every enemy within "
           .. n0(nova.radius) .. " of the tower, every " .. nova.cd .. " ticks, from the first wave.",
         "heals the tower " .. ("%.1f"):format(heal.a / 100) .. "% of its health",

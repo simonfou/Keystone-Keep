@@ -264,10 +264,11 @@ function T.ordinaryEnemy(content)
   error("the roster holds no ordinary enemy")
 end
 
--- Eight short waves that bring every enemy role of the legacy roster to
--- the tower early, apart from the real waves, so that card tests do not
--- move with the balance of the real ones. T.withToughWaves puts them on
--- a content with the roster they name.
+-- Eight short waves that bring the legacy roster's swarmers, archers,
+-- bruisers, casters, healers, elites and boss to the tower early, apart
+-- from the real waves, so that card tests do not move with the balance of
+-- the real ones. T.withToughWaves puts them on a content with the roster
+-- they name.
 local K = ns.Content.legacyKinds
 T.TOUGH_WAVES = {
   { at = 0, groups = { { enemy = K.SWARMER, count = 10, every = 10, delay = 0 } } },

@@ -34,7 +34,9 @@ the numbers its balance rests on, and where the content departs from the
   tower, where its totems stand: the ring clear of every family from the
   first wave. It is the kit card 408341; its Rank cards raise it and
   Totemic Recall's burst.
-- Stoneclaw Totem is the placeable, opened by the root node 16.
+- Stoneclaw Totem is the placeable, opened by the root node 16: a totem
+  of 25% of the tower's health for 15 s, every 120 s, that taunts the
+  enemies within 30 for 15 s, every 2 s.
 - Four element slots (Earth, Fire, Water, Air) hold one totem each. A
   totem card replaces the slot's totem and keeps the slot's rank up to its
   own top rank.
@@ -93,7 +95,11 @@ the numbers its balance rests on, and where the content departs from the
 
 - Elemental: nodes 1-6; Enhancement: 7-11; Restoration: 12-15; the root
   16 after any ultimate.
-- Nodes 2, 3, 9, 10 and 13 open a card for the draft.
+- Nodes 2 (Lava Surge), 3 (Elemental Mastery), 9 (Feral Spirit: two
+  wolves for 15 s, every 135 s), 10 (Stormstrike Reset: each extra swing
+  of Windfury has 10% to make Stormstrike ready; offered only to a run
+  that owns Stormstrike and the Windfury swing) and 13 (Mana Tide
+  Totem) open a card for the draft.
 - Elemental Reach (node 4) adds 10 to every spell's range and readies
   the placeable 40 s sooner. Earth Shock reaches 60 without it, and 70
   with it. The bolts and heals the roster starts on its way in (from 50
@@ -285,7 +291,7 @@ wards 101-109, pet 201, kinds 20-30.
 
 ## Other departures from the common rules
 
-- Its Elemental branch has six nodes; the other classes take five per
-  branch.
+- Its Elemental branch has six nodes and its Restoration branch four;
+  the other classes take five per branch.
 - Lightning Shield's zaps answer hits on the tower: a retaliation card,
   left out of the boss-alone build.

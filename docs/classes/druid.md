@@ -35,10 +35,10 @@ content departs from the 1.x spells or simplifies them.
   counts none.
 - **Ring clear by wave 3.** Balance: Moonkin Form's Typhoon (70% within
   20, thrown 25 back, every 7 s). Feral: Bear Form's Swipe, which comes
-  on by itself once 4 enemies stand within 16. Restoration: none from
-  the starter; its treants hold the packs out at the ring, and the
-  drafted Rejuvenation, Wild Growth and Swiftmend are areas within 16 of
-  the tower when it holds the most enemies.
+  on by itself once 4 enemies stand within 16. Restoration: the
+  starter's treants hold the packs out at the ring and bloom where
+  they fall, and the drafted Rejuvenation, Wild Growth and Swiftmend are
+  areas within 16 of the tower when it holds the most enemies.
 - **The cast bar.** Wrath, Starfire, Claw, Ferocious Bite, Rip and
   Swipe share one lane with a 1 s global cooldown (`gcd = 20`). Each
   takes the lane in its priority order (an Eclipse Starfire, Starfire,
@@ -500,8 +500,8 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   second for 18 s, twice Rake's, as the 1.x Pounce Bleed outweighs Rake.
   With no stealth to open from, the cooldown is what paces it. It is a
   leap at an enemy on its way in, 25 to 60 out, the one MELEE attack
-  that reaches past 28. It fires in Bear Form too, as Primal Bite does,
-  and there gives no point.
+  of the tower's own that reaches past 28. It fires in Bear Form too, as
+  Primal Bite does, and there gives no point.
 - **Frenzied Regeneration** is an added card, Feral's one defensive
   pick: it turns combo points into health, 3% of the tower's maximum a
   finisher, rather than rage into health in Bear Form.

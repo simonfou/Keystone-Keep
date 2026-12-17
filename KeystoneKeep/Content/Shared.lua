@@ -30,8 +30,8 @@ local shared = {
     -- cap read it from whichever class runs, so every class shares it.
     pointsPerLevel = 4,
     -- An enemy at or below this share of its health (bp) carries the low
-    -- mark, for every class's executes; a blocked hit is to deal this share
-    -- of its damage (bp), which nothing reads yet. Compile checks both.
+    -- mark, for every class's executes; a blocked melee hit on the tower deals
+    -- blockBp of its damage (bp). Compile checks both.
     lowHpBp = 2000,
     blockBp = 5000,
   },

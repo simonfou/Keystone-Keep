@@ -1,9 +1,9 @@
 local addonName, ns = ...
 
--- Health bars over the elites, the mini-boss and the boss, and the boss's
--- strip along the board's top edge. Board.render calls entity() for each
--- drawn entity whose flags are above 0, with its canvas offsets and size,
--- then finish() once after its entity loop.
+-- Health bars over the elites, the lesser bosses and the end bosses, and
+-- an end boss's strip along the board's top edge. Board.render calls
+-- entity() for each drawn entity whose flags are above 0, with its canvas
+-- offsets and size, then finish() once after its entity loop.
 --
 -- A bar follows its entity by id, so a death elsewhere does not move the
 -- others. Anchors, widths and texts change only when what they show does.

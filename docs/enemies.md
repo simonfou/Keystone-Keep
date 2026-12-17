@@ -101,12 +101,12 @@ mark. Every caster carries the Caster mark.
 
 ## Bosses
 
-The five lesser bosses carry the elite flag: stuns, roots and pulls work
+The five lesser bosses carry the elite flag: stuns, roots and knocks work
 on them, and a freeze lasts half as long. The two end bosses carry the
 boss flag and the boss rules of [design.md](design.md): never stunned,
-frozen, rooted, pulled or knocked back, though each of these still
-interrupts a cast; a taunt holds one 3 s at most; slows are halved;
-screen-wide damage deals 25%.
+frozen, rooted or knocked back, though each of these still cancels a
+cast unless it comes from an ultimate; a taunt holds one 3 s at most;
+slows are halved; screen-wide damage deals 25%.
 
 | Kind | Key | Tier, waves | Health, Armor | Speed (walk) | Melee | Mechanic |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -321,11 +321,10 @@ threats).
 ## The numbers
 
 - **Bodies.** 42 to 160 a wave, 1468 to 1882 a run over all draws,
-  without run threats, not counting summons and death spawns (the shared
-  roster: 387 spawns a run, summons included). A wave's groups spawn
-  within its first 20 s (every group's last event by tick 400), so
-  bodies arrive at 2 to 8 a second, and most of the board is bodies
-  still walking in.
+  without run threats, not counting summons and death spawns. A wave's
+  groups spawn within its first 20 s (every group's last event by tick
+  400), so bodies arrive at 2 to 8 a second, and most of the board is
+  bodies still walking in.
 - **Health.** The scale column is max(16000, 1.15 x a base scale), the
   base scale being 10000 on wave 1 and 300 more a wave: 16000 on waves 1-14, so that a tower holding only its
   starter is pressed from wave 1, then 16330 to 18055, 345 more a wave.

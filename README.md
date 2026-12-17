@@ -30,8 +30,9 @@ The design brief is in [docs/design.md](docs/design.md).
 ## Layout
 
 - `KeystoneKeep/` is the addon folder that goes into `Interface/AddOns/`.
-  - `Core/`, `Compat/`: the addon shell, and the only code that calls the
-    game's API.
+  - `Core/`, `Compat/`: the addon shell, and the only code that touches
+    the game's globals, events and CVars; the UI creates and drives its
+    own frames.
   - `Sim/`, `Content/`: the simulation, pure Lua 5.1 with no game API.
   - `Locales/`, `UI/`: strings and presentation.
 - `tests/`: headless tests for the simulation, every class and the UI

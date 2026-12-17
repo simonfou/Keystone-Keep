@@ -369,7 +369,7 @@ function World.newCache(spec)
     -- a hit reads any of these; leech: the bp of the health its hits
     -- remove that heals the tower; flat: the stored power each hit adds;
     -- ctlBits: the kind of its stun; more: 1 when a hit also locks out
-    -- casts (lockTicks), slows attacks or displaces; marks: the marks its
+    -- casts (lockTicks), slows attacks or knocks back; marks: the marks its
     -- keep buffs grant it.
     ctx = {
       row = 0, src = 0, base = 0, bossBase = 0, flat = 0, school = 0, tags = 0, crit = 0, critMult = 0,

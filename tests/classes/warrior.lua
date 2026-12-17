@@ -114,7 +114,7 @@ end
 -- Steps w ticks times and counts what fired, by ability id (shots and
 -- areas; an interrupt shows as a shot), the hits the tower took (key
 -- "taken"), the casts interrupts stopped ("stopped"), blocks and dodges,
--- pulls, heals (and "healed", their sum), buff starts ("buff" .. id) and
+-- heals (and "healed", their sum), buff starts ("buff" .. id) and
 -- the shots of ability id at each target id (key "at", when given).
 -- hold, when given, is the Rage set before every step; each, when given,
 -- is called with w before every step.

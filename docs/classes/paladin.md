@@ -15,8 +15,8 @@ and its ranged damage is the casts it makes on its way in.
 ## Kit
 
 - Unit 40: one rank-1 Holy Strike. Tower 1700 health, Armor 60, 5%
-  dodge, five spell slots. Ids from block 2. A plate tower: more health
-  and Armor than the mail towers (1000 and 40), sized to stand in the
+  dodge, five spell slots. Ids from block 2. A plate tower: more Armor
+  than the mail towers (40 to 50), sized to stand in the
   swarm at the ring, where every body that reaches it costs at least 1
   health a hit.
 - **Holy Strike**, the base attack of all three families, is the kit
@@ -63,8 +63,10 @@ and its ranged damage is the casts it makes on its way in.
   most health within 60, so that a zombie or a Horror walking in is
   struck before it reaches the tower.
   - Judgement's own cast, its Seal's judgement and Righteous Fury's
-    mark land on Judgement's target; Righteous Fury's marks around it,
-    Avenger's Shield and Hammer of Wrath take only enemies that stand.
+    mark land on Judgement's target; Righteous Fury's marks around it
+    take only enemies that stand, Hammer of Wrath only enemies that do
+    not walk in, and Avenger's Shield, with no caster mid-cast, elite
+    or boss in reach, only one that stands.
   - Holy Shock, Light's Vigil and Exorcism reach 60 and take a caster
     mid-cast, an elite or a boss there (see Holy); with none, an enemy
     at the ring, else they wait. They do so in any family that drafts

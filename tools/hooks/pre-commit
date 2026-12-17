@@ -5,9 +5,10 @@
 # A commit that stages only files of classes (Content/<Class>.lua,
 # tests/classes/<class>.lua, docs/classes/<class>.md) and core test files
 # (tests/engine, tests/ui, tests/run.lua) runs those classes' tests and
-# the core tests (KK_CLASS). Any other staged file, or KK_HOOK_FULL=1,
-# runs every test. Both whole suites (tools/test.sh, then with
-# KK_STRICT=1) are run by hand before a branch is merged.
+# the core tests (KK_CLASS). Any other staged file, core test files with
+# no class file, or KK_HOOK_FULL=1, runs every test. Both whole suites
+# (tools/test.sh, then with KK_STRICT=1) are run by hand before a branch
+# is merged.
 # Enable once per clone: git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
 if ! command -v lua-5.1 >/dev/null 2>&1; then

@@ -94,7 +94,7 @@ Content.warrior = {
   unit = 72,
   tower = {
     kind = K_TOWER, x = 0, y = 0, radius = 8,
-    -- Plate: more health and Armor than the mail towers (1000 and 40),
+    -- Plate: more Armor than the mail towers (40 to 50), and health
     -- sized to stand in the swarm at the ring, where every body that
     -- reaches the tower costs at least 1 health a hit and a Skip heals
     -- nothing; 5% dodge, as every character has. The health is set by

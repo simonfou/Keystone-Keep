@@ -35,7 +35,7 @@
 -- ability stopped it) or stopped otherwise (any other castStop: a stun, a
 -- knock, a lockout, a bolt out of reach when it resolves); a cast with
 -- none of the three was still under way when its caster died or the run
--- ended.
+-- ended, or was a heal that found nobody hurt in reach.
 --
 -- Distances are arena units from the tower's centre, rounded to 1/16
 -- unit (positions on a ray are floored sim units, so an archer stopped at

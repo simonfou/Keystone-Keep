@@ -96,7 +96,8 @@ local function uiHeight()
 	return UIParent:GetHeight()
 end
 
--- Width that makes the arena area square for a given window height.
+-- Width that makes the arena area about square (PAD narrower than tall)
+-- for a given window height.
 local function widthFor(height)
 	return height - TITLE_H - HUD_H + PAD
 end

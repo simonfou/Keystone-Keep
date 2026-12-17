@@ -106,7 +106,7 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   - The starter draft names the run's threat on its second line, with
     the answer it asks of the tower ("Swarms: hit many at once"), before
     the starter is chosen (section 5).
-- **Slots**: 6 active slots per class, typed slots included (Seal, pet,
+- **Slots**: 6 active slots for most classes, typed slots included (Seal, pet,
   Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
   Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell
   slots with its form's starter among them, and the Warrior 5 spell slots
@@ -208,11 +208,11 @@ Combat rules shared by every class:
   it lasts half as long on an elite. A breakable stun (Gouge, Sap) ends on
   the next damage it takes. An interrupt locks out only the cast it
   stops; a silence locks out casting whether or not the enemy is casting.
-- **Bosses and control**: a boss is never stunned, frozen, rooted, pulled or
-  knocked back, but each of these still interrupts its cast. A freeze also
-  slows a boss by 25%. A taunt holds a boss 3 s at most, and a slow or an
-  attack slow on a boss is halved. A card that breaks this rule says so on
-  its face.
+- **Bosses and control**: a boss is never stunned, frozen, rooted or knocked
+  back, but each of these still interrupts its cast unless it comes from
+  an ultimate. A freeze also slows a boss by 25%. A taunt holds a boss 3 s at
+  most, and a slow or an attack slow on a boss is halved. A card that breaks
+  this rule says so on its face.
 - **Bosses and ultimates**: screen-wide damage deals 25% to a boss. During
   a buff ultimate, a hit on a boss gets a quarter of the bonus. Control from
   an ultimate never stops a boss.
@@ -374,9 +374,10 @@ Shock the interrupt, and Stoneclaw Totem, a taunting decoy, the placeable.
   Overload casts it again; Flame Shock marks targets for Lava Burst.
   Ultimate: a Chain Lightning through every enemy on the field.
 - **Enhancement**: Windfury Weapon swings at the contact ring, and Maelstrom
-  turns melee hits into free Lightning Bolts at ranged enemies. Ultimate:
-  Rage of the Farseer, Forever's own talent: every cooldown and swing timer
-  of the tower, its totems and its pets runs 50% faster for 20 s.
+  turns melee hits into free Lightning Bolts at a caster mid-cast, else
+  an elite or a boss. Ultimate: Rage of the Farseer, Forever's own talent:
+  every cooldown and swing timer of the tower, its totems and its pets runs
+  50% faster for 20 s.
 - **Restoration**: the totem family, not a healing or defense build. Fire
   totems and Fire Nova kill the waves, Earth and Air totems hold enemies in
   the fire, and Water totems are tempo: Mana Spring makes every cooldown run
@@ -386,9 +387,8 @@ Shock the interrupt, and Stoneclaw Totem, a taunting decoy, the placeable.
 
 Classes, cards, enemies, affixes, talents and achievements are **data**:
 classes are built from shared effect, targeting and status primitives, and a
-class that needs a new primitive adds it for every class. The class design
-maps all nine classes onto 46 primitives: 38 for the Shaman MVP, 8 more for
-release 1.
+class that needs a new primitive adds it for every class.
+[effects.md](effects.md) describes them.
 
 **Release 1 content budget**, a starting point:
 
@@ -441,19 +441,20 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   1 s, and the tower art changes with each form or Seal. Blizzard font
   objects above a size floor; no Unicode symbols (they render blank).
 - **Enemy tokens**: an enemy of the Scourge and murloc roster is its
-  creature's round portrait on a ring in its role's colour; the shared
-  roster's enemies are squares. At the default window the portrait is at
-  least 16 or 20 units wide for a regular enemy (by role), 28 for a
-  lesser boss and 44 for an end boss, and the ring 1.25 to 1.4 times that;
-  lesser and end bosses wear the client's elite and winged dragon frames
-  (docs/classes.md, Looks). A run's waves and bosses come from its seed,
-  so the board tells them as they arrive, never before: a lesser or end
-  boss is named in a line under the tower as it spawns, larger for an end
-  boss, and a wave of alternatives is announced as it starts. A sapper
-  that reaches the tower bursts in scarlet, and a splitter's adds appear
-  over a disc in their colour.
-- **Health bars** over elites, the mini-boss and the boss, and the boss's
-  bar in the HUD. Regular enemies have none: a wave can hold hundreds.
+  creature's round portrait on a ring in its role's colour; an enemy
+  whose look names no creature is a square. At the default window the
+  portrait is at least 16 or 20 units wide for a regular enemy (by
+  role), 28 for a lesser boss and 44 for an end boss, and the ring 1.25
+  to 1.4 times that; lesser and end bosses wear the client's elite and
+  winged dragon frames (docs/classes.md, Looks). A run's waves and
+  bosses come from its seed, so the board tells them as they arrive,
+  never before: a lesser or end boss is named in a line under the tower
+  as it spawns, larger for an end boss, and a wave of alternatives is
+  announced as it starts. A sapper that reaches the tower bursts in
+  scarlet, and a splitter's adds appear over a disc in their colour.
+- **Health bars** over elites, lesser bosses and end bosses, and an end
+  boss's health on a strip along the board's top edge. Regular enemies
+  have none: a wave can hold hundreds.
 - **States at a glance**: a stunned, rooted or slowed enemy looks it for
   as long as the state lasts, and a mine shows whether it waits or burns
   its fuse. A short area flash alone is easy to miss.
