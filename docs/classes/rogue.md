@@ -351,7 +351,7 @@ picker that opens Deadly Poison in every run); the mean
 wave the Assassination / Combat / Subtlety / greedy pickers reach on
 i = 1-100 (`tools/balance.lua`), scripts that lose nearly every run;
 and always-Skip's mean ending wave on i = 1-100. As built the value
-picker wins 44.2%, the scripts reach waves 14.5 / 14.6 / 13.7 / 14.1,
+picker wins 44.2%, the scripts reach waves 14.5 / 14.6 / 13.7 / 14.3,
 and always-Skip ends at wave 11.0.
 
 - **Fan of Knives is in the kit**, for every family: a 1.x rogue has no
@@ -360,7 +360,7 @@ and always-Skip ends at wave 11.0.
   slot cards, which add no ability beside their ward. It is a light,
   fast clear: 45% every 2 s, more often than the Warrior's ring clears
   (every 3 to 10 s). The same damage every 3 s (67.5%) wins 39.2% with
-  the value picker, the scripts reach waves 14.9 / 15.3 / 14.5 / 14.4
+  the value picker, the scripts reach waves 14.9 / 15.3 / 14.5 / 14.6
   and always-Skip ends at wave 11.1: the value picker's Deadly Poison
   runs, whose poisons ride on the clear's hits, win 47 of the 120
   where they win 53.
@@ -378,12 +378,12 @@ and always-Skip ends at wave 11.0.
   to stay inside 28 at the most range.
 - **Rank cards** raise Fan of Knives and Deadly Poison's doses 70% a
   rank, twice the default 35%: at 35% the value picker wins 40.8%, the
-  scripts reach waves 14.1 / 14.3 / 13.4 / 13.9, and always-Skip, which
+  scripts reach waves 14.1 / 14.3 / 13.4 / 14.0, and always-Skip, which
   drafts no Rank card, still ends at wave 11.0.
 - **Poisons are stronger** than their 1.x ranks: Instant Poison procs on
   50% of hits for 150%, Vile Poisons gives 40% and Improved Poisons 20%.
   At 30% for 100%, 20% and 10%, the value picker wins 20.8%, and the
-  Assassination and greedy pickers reach waves 13.8 and 13.3.
+  Assassination and greedy pickers reach waves 13.8 and 13.5.
 - **Kick** reaches 60, not melee range: most roster casts start on the
   approach, at 50 to 58. With Kick and Improved Kick's lockout at 20,
   the value picker wins 36.7%, against 44.2% at 60. Kick comes back

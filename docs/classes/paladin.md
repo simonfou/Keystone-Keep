@@ -284,7 +284,7 @@ seeds):
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 14.3 | 20.7 / 95 | 1708 |
+| greedy | 0% | 14.6 | 20.5 / 74 | 1708 |
 | holy | 0% | 14.9 | 20.6 / 84 | 1717 |
 | protection | 0% | 13.2 | 18.5 / 81 | 1775 |
 | retribution | 0% | 13.1 | 19.5 / 85 | 1709 |

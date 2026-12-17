@@ -9,7 +9,8 @@
 --   skip         the first starter, then always Skip
 --   random       any card offer, uniformly (its own generator, by seed)
 --   greedy       the card that fits the run best: Rank cards and cards of
---                the families it owns, then rarity
+--                the families it owns (a Rank card of the kit counts
+--                with the family it owns most), then rarity
 --   family1, family2, family3
 --                that family's starter, then the Rank cards of its spells
 --                and of the base attack, its cards, neutral cards, another
@@ -167,7 +168,13 @@ local function makePicker(name, names, values)
   elseif name == "greedy" then
     return function(w)
       local fam = familyCounts(w)
+      -- A Rank card of the kit serves every family: it counts with the
+      -- family the run owns most.
+      local most = fam[1]
+      if fam[2] > most then most = fam[2] end
+      if fam[3] > most then most = fam[3] end
       return best(w, function(card, rank)
+        if rank > 0 and card.family == 0 then return 6 + 2 * most end
         if rank > 0 then return 6 + 2 * fam[card.family] end
         local s = 2 * card.rarity
         if card.family > 0 then s = s + 3 * fam[card.family] else s = s + 2 end
