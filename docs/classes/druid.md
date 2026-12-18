@@ -6,12 +6,12 @@ tower that casts Wrath, takes one of three starters at the start of a
 run and builds around it: Moonkin Form's Starfire and damage over time,
 Feral's combo points in Cat Form with a Bear Form that comes on in a
 crowd, or Tree of Life's treants, which hold what they bite and bloom
-where they fall. It
-runs on the shared neutral cards and on the roster of the Scourge and
-the murlocs (`Content/Roster.lua`) with its rules, every enemy of which
-ends in contact with the tower. This page holds its kit, its three
-families, its tree, the numbers its balance rests on, and where the
-content departs from the 1.x spells or simplifies them.
+where they fall. It runs on the shared neutral cards and on the roster
+of the murlocs, the Scourge and the Defias, two families a run
+(`Content/Roster.lua`) with its rules, every enemy of which ends in
+contact with the tower. This page holds its kit, its three families, its
+tree, the numbers its balance rests on, and where the content departs
+from the 1.x spells or simplifies them.
 
 ## Kit
 

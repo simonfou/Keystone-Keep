@@ -197,7 +197,8 @@ end
 
 -- Content files read no global at all: a class set is data, with its
 -- arithmetic through ns.Sim.Int and its loops on while t[i]. The shared
--- content alone raises errors, from Content.addVisuals.
+-- content alone raises errors: Content.addVisuals, and shared.check,
+-- through which a content file refuses its own tables as it loads.
 Lint.CONTENT_GLOBALS = { ["Content/Shared.lua"] = { error = true } }
 
 -- The Lua files of a directory under the addon folder, sorted by name.

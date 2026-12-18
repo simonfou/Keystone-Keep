@@ -1,14 +1,15 @@
 # Mage
 
 The Mage's class content (`Content/Mage.lua`, strings in
-`Locales/enUS_Mage.lua`, tests in `tests/classes/mage.lua`): an artillery
-caster that wands the approach, clears its ring with Arcane Explosion,
-and builds a state (Arcane Charges, burns, chills and freezes) to cash
-in. It runs on the shared neutral cards and on the roster of the Scourge
-and the murlocs (`Content/Roster.lua`) with its rules, every enemy of
-which ends in contact with the tower. This page holds its kit, its three
-families, its tree, the numbers its balance rests on, and where the
-content departs from the 1.x spells or simplifies them.
+`Locales/enUS_Mage.lua`, tests in `tests/classes/mage.lua`): an
+artillery caster that wands the approach, clears its ring with Arcane
+Explosion, and builds a state (Arcane Charges, burns, chills and
+freezes) to cash in. It runs on the shared neutral cards and on the
+roster of the murlocs, the Scourge and the Defias, two families a run
+(`Content/Roster.lua`) with its rules, every enemy of which ends in
+contact with the tower. This page holds its kit, its three families, its
+tree, the numbers its balance rests on, and where the content departs
+from the 1.x spells or simplifies them.
 
 ## Kit
 

@@ -105,7 +105,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   its heal ("Skip: heal 3%").
   - The starter draft names the run's threat on its second line, with
     the answer it asks of the tower ("Swarms: hit many at once"), before
-    the starter is chosen (section 5).
+    the starter is chosen (section 5); its title names the run's two
+    families ("Defias and the Scourge").
 - **Slots**: 6 active slots for most classes, typed slots included (Seal, pet,
   Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
   Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell
@@ -186,9 +187,10 @@ Enemies ([enemies.md](enemies.md)):
   splitters that die into adds, and summoners. Elites and bosses add one
   or two of these mechanics. A swarm body hits for little, so damage taken
   grows with the number of bodies that arrive, and area damage matters.
-- **Families and names**: enemies come in creature families, the Scourge
-  and the murlocs first. Each enemy has its own name in the addon's
-  strings and the creature type of its creature.
+- **Families and names**: enemies come in creature families: the
+  murlocs, the Scourge and the Defias Brotherhood. A run meets two of
+  them, the family pair its seed draws. Each enemy has its own name in
+  the addon's strings and the creature type of its creature.
 
 Combat rules shared by every class:
 
@@ -237,7 +239,7 @@ Combat rules shared by every class:
   lesser bosses may come back on a later wave, with that wave's scale and
   a larger escort. No run follows a named dungeon's sequence.
 - **One threat per run**: the seed also draws one of four threats
-  (swarms, casters, zombies, brutes), never tied to the keystone level.
+  (swarms, casters, sappers, brutes), never tied to the keystone level.
   From wave 3 to wave 19, wave 10 aside, every wave leans towards it:
   more of the enemies whose answer it asks for (area damage, an
   interrupt or a kill order, a kill before contact, Armor cuts and
@@ -319,9 +321,10 @@ Reasons to keep playing besides talents:
    triggers, fade and combat pause, records and the friends leaderboard,
    codex, achievements and skins. There is no Shaman-only release.
 
-**Enemy rosters**: the Scourge and murloc roster follows the contact rule
-(section 4), and the nine classes run on it. It is the only roster the
-addon ships.
+**Enemy rosters**: the roster of the murlocs, the Scourge and the Defias
+follows the contact rule (section 4), and the nine classes run on it. It
+is the only roster the addon ships; a run meets two of its families
+([enemies.md](enemies.md)).
 
 **The nine classes**, three families each, after the classic talent trees:
 
@@ -403,9 +406,10 @@ class that needs a new primitive adds it for every class.
   Keep: about 12 nodes.
 - Enemies: the roles of section 4 (swarmer, runner, bruiser, shooter,
   caster, healer, sapper, splitter, summoner), filled by creature
-  families. The Scourge and the murlocs bring 10 regular enemies, 5
-  lesser bosses and 2 end bosses; each creature family added widens the
-  pools a run draws from.
+  families. A family pair brings 10 regular enemies, 5 lesser bosses and
+  2 end bosses, a light half and a heavy half of two families; the
+  murlocs, the Scourge and the Defias make three pairs, and each
+  creature family added widens the pairs a run draws from.
 - About 30 achievements and 13 skins.
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
@@ -444,18 +448,18 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   icon. The name and icon of each ability the tower fires show above it for
   1 s, and the tower art changes with each form or Seal. Blizzard font
   objects above a size floor; no Unicode symbols (they render blank).
-- **Enemy tokens**: an enemy of the Scourge and murloc roster is its
-  creature's round portrait on a ring in its role's colour; an enemy
-  whose look names no creature is a square. At the default window the
-  portrait is at least 16 or 20 units wide for a regular enemy (by
-  role), 28 for a lesser boss and 44 for an end boss, and the ring 1.25
-  to 1.4 times that; lesser and end bosses wear the client's elite and
-  winged dragon frames (docs/classes.md, Looks). A run's waves and
-  bosses come from its seed, so the board tells them as they arrive,
-  never before: a lesser or end boss is named in a line under the tower
-  as it spawns, larger for an end boss, and a wave of alternatives is
-  announced as it starts. A sapper that reaches the tower bursts in
-  scarlet, and a splitter's adds appear over a disc in their colour.
+- **Enemy tokens**: an enemy of the roster is its creature's round
+  portrait on a ring in its role's colour; an enemy whose look names no
+  creature is a square. At the default window the portrait is at least
+  16 or 20 units wide for a regular enemy (by role), 28 for a lesser
+  boss and 44 for an end boss, and the ring 1.25 to 1.4 times that;
+  lesser and end bosses wear the client's elite and winged dragon frames
+  (docs/classes.md, Looks). A run's waves and bosses come from its seed,
+  so the board tells them as they arrive, never before: a lesser or end
+  boss is named in a line under the tower as it spawns, larger for an
+  end boss, and a wave of alternatives is announced as it starts. A
+  sapper that reaches the tower bursts in scarlet, and a splitter's adds
+  appear over a disc in their colour.
 - **Health bars** over elites, lesser bosses and end bosses, and an end
   boss's health on a strip along the board's top edge. Regular enemies
   have none: a wave can hold hundreds.
@@ -583,12 +587,11 @@ modified addon can send any score.
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
 3. To confirm in game: addon messages across factions and rulesets.
-4. Enemy families beyond the Scourge and the murlocs, and whether the
-   boss pools depend on the keystone level. A run's seed draws the two
-   families it mixes: the engine draws a family pair per run for content
-   that declares pairs
-   ([effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run));
-   the roster declares none yet.
+4. Enemy families beyond the murlocs, the Scourge and the Defias, and
+   whether the boss pools depend on the keystone level. A run's seed
+   draws the two families it mixes, one of the roster's family pairs
+   ([enemies.md](enemies.md#how-a-run-is-drawn)); each family added
+   brings new pairs.
 5. To check in Forever's kit at launch: the ultimates taken from outside it
    (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
    Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose

@@ -5,11 +5,11 @@ The Shaman's class content (`Content/Shaman.lua`, strings in
 tower that casts Lightning Bolt and clears its ring with Fire Nova, and
 builds on one of three starters: Chain Lightning through the swarm, a
 Windfury-imbued weapon that fights in contact, or totems. It runs on the
-shared neutral cards and on the roster of the Scourge and the murlocs
-(`Content/Roster.lua`) with its rules, every enemy of which ends in
-contact with the tower. This page holds its kit, its families, its tree,
-the numbers its balance rests on, and where the content departs from the
-1.x spells.
+shared neutral cards and on the roster of the murlocs, the Scourge and
+the Defias, two families a run (`Content/Roster.lua`) with its rules,
+every enemy of which ends in contact with the tower. This page holds its
+kit, its families, its tree, the numbers its balance rests on, and where
+the content departs from the 1.x spells.
 
 ## Kit
 

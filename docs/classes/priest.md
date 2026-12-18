@@ -1,15 +1,16 @@
 # Priest
 
 The Priest's class content (`Content/Priest.lua`, strings in
-`Locales/enUS_Priest.lua`, tests in `tests/classes/priest.lua`): a caster
-tower of light and shadow under its own shield. A heavy Smite at its core
-and Holy Nova at its ring, built into Penance and Shadow Word: Pain marks
-(Discipline), Holy Fire and stuns (Holy), or Mind Flay, damage over time
-and control (Shadow). It runs on the shared neutral cards and on the
-roster of the Scourge and the murlocs (`Content/Roster.lua`) with its
-rules, every enemy of which ends in contact with the tower. This page
-holds its kit, its families, its tree, the numbers its balance rests on,
-and where the content departs from the 1.x spells.
+`Locales/enUS_Priest.lua`, tests in `tests/classes/priest.lua`): a
+caster tower of light and shadow under its own shield. A heavy Smite at
+its core and Holy Nova at its ring, built into Penance and Shadow Word:
+Pain marks (Discipline), Holy Fire and stuns (Holy), or Mind Flay,
+damage over time and control (Shadow). It runs on the shared neutral
+cards and on the roster of the murlocs, the Scourge and the Defias, two
+families a run (`Content/Roster.lua`) with its rules, every enemy of
+which ends in contact with the tower. This page holds its kit, its
+families, its tree, the numbers its balance rests on, and where the
+content departs from the 1.x spells.
 
 ## Kit
 

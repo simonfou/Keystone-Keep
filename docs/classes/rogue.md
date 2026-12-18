@@ -4,12 +4,12 @@ The Rogue's class content (`Content/Rogue.lua`, strings in
 `Locales/enUS_Rogue.lua`, tests in `tests/classes/rogue.lua`): a leather
 tower that builds combo points with melee strikes at its wall, spends
 them on finishers, coats its blades in poison and opens every wave from
-Stealth. It runs on `Content.roster` (the Scourge and the murlocs,
-[enemies.md](../enemies.md)) with its rules, under which a Skip heals
-nothing: every enemy walks into contact, and its ranged damage is the
-casts it makes on its way in. This page holds its kit, its three
-families, its tree, the numbers its balance rests on, and where the
-content departs from the 1.x spells or simplifies them.
+Stealth. It runs on `Content.roster` (the murlocs, the Scourge and the
+Defias, two families a run, [enemies.md](../enemies.md)) with its rules,
+under which a Skip heals nothing: every enemy walks into contact, and
+its ranged damage is the casts it makes on its way in. This page holds
+its kit, its three families, its tree, the numbers its balance rests on,
+and where the content departs from the 1.x spells or simplifies them.
 
 ## Kit
 

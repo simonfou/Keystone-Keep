@@ -1,14 +1,15 @@
 # Paladin
 
 The Paladin's class content (`Content/Paladin.lua`, strings in
-`Locales/enUS_Paladin.lua`, tests in `tests/classes/paladin.lua`): a plate
-tower of Holy melee. Holy Strike swings at whatever reaches the ring,
-Consecration burns the ground around it, one Seal changes every swing,
-and Judgement throws that Seal at a caster, an elite or the toughest
-enemy in reach. The families build on it with Holy Shock and Exorcism (Holy), a shield, blocks and
-blows that answer the enemies at the ring (Protection), or a faster,
-heavier Judgement and execute (Retribution). It runs on `Content.roster`
-(the Scourge and the murlocs, [enemies.md](../enemies.md)) with its
+`Locales/enUS_Paladin.lua`, tests in `tests/classes/paladin.lua`): a
+plate tower of Holy melee. Holy Strike swings at whatever reaches the
+ring, Consecration burns the ground around it, one Seal changes every
+swing, and Judgement throws that Seal at a caster, an elite or the
+toughest enemy in reach. The families build on it with Holy Shock and
+Exorcism (Holy), a shield, blocks and blows that answer the enemies at
+the ring (Protection), or a faster, heavier Judgement and execute
+(Retribution). It runs on `Content.roster` (the murlocs, the Scourge and
+the Defias, two families a run, [enemies.md](../enemies.md)) with its
 rules, under which a Skip heals nothing: every enemy walks into contact,
 and its ranged damage is the casts it makes on its way in.
 
@@ -103,6 +104,15 @@ Holy Wrath reads Holy Shock's rank and the Bulwark's burst Holy Strike's.
 An ultimate's hits deal 25% to a boss; a boss is never stunned. Against a
 boss, Avenging Wrath's damage counts for a quarter and Judgement keeps its
 own pace.
+
+Holy Wrath's double damage and Exorcism's sure crit read the Unholy mark,
+which only Undead and Demons carry. On the roster only the Scourge is
+Undead (but for its Plagued Rat, a Beast), so a run of the murlocs and
+the Defias, the one family pair without the Scourge, holds no enemy they
+read: there Holy Wrath deals its plain damage and Exorcism crits at the
+tower's crit chance alone. Their faces are the same in every run, and
+the starter draft's title names the run's two families before the first
+pick.
 
 Every Paladin ability takes the default rank step: +35% of its rank-1
 power per rank.

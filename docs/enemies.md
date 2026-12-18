@@ -1,9 +1,11 @@
 # Keystone Keep — enemies
 
-`Content/Roster.lua` registers `Content.roster`: the enemies of two
-families, the Scourge and the murlocs, and 20 waves whose alternatives a
-run's seed draws. Every class set runs on it, its `enemies` and `waves`
-both the roster's own tables (see
+`Content/Roster.lua` registers `Content.roster`: the enemies of three
+families, the murlocs, the Scourge and the Defias Brotherhood, and 20
+waves whose alternatives a run's seed draws. A run meets two of the
+families, the family pair its seed draws (Families, slots and pairs,
+below). Every class set runs on it, its `enemies` and `waves` both the
+roster's own tables (see
 [classes.md](classes.md#shared-content)). Field meanings are in
 [effects.md](effects.md#enemies-enemies): enemy casts, approach casts,
 packs, alternatives, death spawns and fuses.
@@ -19,9 +21,9 @@ per second), scales in bp.
   radius plus its own). None holds a stand-off range.
 - Ranged damage comes only from casts. A Bolt or Heal caster casts on
   its way in once it stands within its `castFrom` (58, or 50 for the
-  banshee) and its cast cooldown is over, then walks on; at contact it
-  casts on its cooldown and attacks in between. A summoner casts
-  wherever it stands, from its spawn on.
+  banshee and the evoker) and its cast cooldown is over, then walks on;
+  at contact it casts on its cooldown and attacks in between. A summoner
+  casts wherever it stands, from its spawn on.
 - Every approach cast starts within 58 of the tower. On every ray the
   rounded position of a caster stopped at 58 measures inside 60, so a
   range-60 interrupt reaches each approach cast; a melee-range
@@ -55,24 +57,76 @@ reads plain "Skip", with no heal.
 
 | Role | Enemies | What it asks of the tower |
 | --- | --- | --- |
-| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
-| Runner | Murloc Coastrunner | A reaction: it reaches the ring first, at twice a forager's speed |
-| Shooter | Murloc Hunter | A short spear bolt from 58, then melee |
-| Healer | Murloc Oracle | Kill order or an interrupt: it heals the most hurt within 30 |
-| Caster | Wailing Banshee | An interrupt: a 1.5 s bolt from 50 |
-| Sapper | Bloated Zombie | Reach: it dies with its first hit (`fuse`), a heavy one |
-| Bruiser, splitter | Stitched Horror | Armor cuts, then area damage: it dies into four rats |
-| Summoner | Skeletal Summoner | Kill order: it calls three skeletons every 10 s |
-| Lesser boss | five elites | A wave of its own on waves 5, 10 and 15 |
-| End boss | Ramstein the Gorger, Aku'mai | The last wave: the run is won when it dies |
+| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured); Defias Thug, Defias Pirate, Harvest Watcher (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
+| Runner | Murloc Coastrunner, Defias Night Runner | A reaction: it reaches the ring first, at twice a forager's speed |
+| Shooter | Murloc Hunter, Defias Highwayman | A short bolt (a spear, a knife) from 58, then melee |
+| Healer | Murloc Oracle, Defias Squallshaper | Kill order or an interrupt: it heals the most hurt within 30 |
+| Caster | Wailing Banshee, Defias Evoker | An interrupt: a 1.5 s bolt from 50 |
+| Sapper | Bloated Zombie, Goblin Engineer | Reach: it dies with its first hit (`fuse`), a heavy one |
+| Bruiser, splitter | Stitched Horror, Goblin Shredder | Armor cuts, then area damage: it dies into four swarmers of its half (rats, pirates) |
+| Summoner | Skeletal Summoner, Defias Taskmaster | Kill order: it calls three armoured swarmers (skeletons, watchers) every 10 s |
+| Lesser boss | five elites a pair | A wave of its own on waves 5, 10 and 15 |
+| End boss | two a pair: Ramstein the Gorger, Aku'mai, Captain Greenskin, Edwin VanCleef | The last wave: the run is won when it dies |
 
-## The families
+## Families, slots and pairs
 
-The murlocs are fast, fragile and many: runners, spear throws and a
-healer. The Scourge is slow and armoured, with death mechanics: a split,
-a sapper, a summoner and a real caster. Walk is the time from the spawn
-ring to contact, casts aside. Health and damage are before the wave and
-keystone scales.
+The roster's kinds fill seventeen slots, each a role in one of two
+halves. The light half is fast, fragile and many: a swarm, a runner, a
+shooter, a healer, three lesser bosses and an end boss. The heavy half
+is slow and armoured, with death mechanics: a swarm, an armoured swarm,
+a sapper, a brute that splits, a caster, a summoner, two lesser bosses
+and an end boss. A summon or a death spawn stays in its half.
+
+- The murlocs fill the light half: runners, spear throws and a healer.
+- The Scourge fills the heavy half: a split, a sapper, a summoner and a
+  real caster.
+- The Defias Brotherhood fills both: its thieves and their leaders the
+  light half, the Deadmines crew the heavy half, with its goblin
+  engineering and Westfall's harvest golems.
+
+A run meets one light half and one heavy half of two families, its
+family pair:
+
+| Pair | Light half | Heavy half | Starter draft's title |
+| --- | --- | --- | --- |
+| 1 | the murlocs | the Scourge | Murlocs and the Scourge |
+| 2 | the Defias | the Scourge | Defias and the Scourge |
+| 3 | the murlocs | the Defias | Murlocs and the Defias |
+
+| Slot | Half | Role | Murlocs or Scourge | Defias |
+| --- | --- | --- | --- | --- |
+| SW1 | light | swarm; L5S's call | Murloc Forager 50 | Defias Thug 67 |
+| RUN | light | runner; L5X's death spawn | Murloc Coastrunner 51 | Defias Night Runner 68 |
+| SHO | light | shooter | Murloc Hunter 52 | Defias Highwayman 69 |
+| HEA | light | healer | Murloc Oracle 53 | Defias Squallshaper 70 |
+| SW2 | heavy | swarm; BRU's split, H20's call | Plagued Rat 54 | Defias Pirate 71 |
+| ARM | heavy | armoured swarm; SUM's call, H5's split | Risen Skeleton 55 | Harvest Watcher 72 |
+| SAP | heavy | sapper | Bloated Zombie 56 | Goblin Engineer 73 |
+| BRU | heavy | brute, splitter | Stitched Horror 57 | Goblin Shredder 74 |
+| CAS | heavy | caster | Wailing Banshee 58 | Defias Evoker 75 |
+| SUM | heavy | summoner | Skeletal Summoner 59 | Defias Taskmaster 76 |
+| L5S | light | lesser boss, waves 5 and 15 | Murkdeep 60 | Garrick Padfoot 77 |
+| L5X | light | lesser boss, wave 5 | Old Murk-Eye 61 | Bazil Thredd 78 |
+| H5 | heavy | lesser boss, waves 5 and 15 | Rattlegore 62 | Foe Reaper 4000 79 |
+| L15 | light | lesser boss, wave 15 | Lady Sarevess 63 | Klaven Mortwake 80 |
+| H10 | heavy | lesser boss, wave 10 | Ras Frostwhisper 64 | Gilnid 81 |
+| H20 | heavy | end boss | Ramstein the Gorger 65 | Captain Greenskin 82 |
+| L20 | light | end boss | Aku'mai 66 | Edwin VanCleef 83 |
+
+Every kind of a slot holds that slot's numbers: each Defias kind is the
+murloc or Scourge kind of its slot + 17, and its row is that kind's
+field for field (health, Armor, radius, speed, melee, cast, flags,
+fuse), with its own creature type and the adds of its own family. So
+every pair plays the same counts, health, damage and timings: a seed
+draws the same waves and picks whatever its pair, and its run differs
+only where a card reads a creature type (the Paladin's, which read the
+Undead). `Content/Roster.lua` checks this as it loads and raises an
+error on a slot whose kinds differ in any field but their kind, creature
+type and adds, or in effective health, or whose adds are not the same
+pair's kinds of the add's slot.
+
+Walk is the time from the spawn ring to contact, casts aside. Health and
+damage are before the wave and keystone scales.
 
 ### Murlocs (Humanoid)
 
@@ -97,17 +151,57 @@ cooldown.
 | 58 | BANSHEE | 70, 0 | 112 (10.2 s) | 4 every 160 | Bolt 10 from 50: 1.5 s, then 7 s |
 | 59 | SUMMONER | 90, 20 | 100 (11.4 s) | 4 every 160 | Summons 3 skeletons: 2 s, then 8 s |
 
-Undead carry the Undead and Unholy marks; Beasts and Humanoids carry no
-mark. Every caster carries the Caster mark.
+### The Defias Brotherhood (Humanoid; the harvest golems and the shredder Mechanical)
+
+Each holds its slot's row above. Display is the portrait's
+CreatureDisplayInfo id (`Content/RosterLooks.lua`); each kind takes its
+slot's ring, size and frame. Icon is the icon file id chosen for the
+kind; the board draws enemies as portraits and shows no enemy icon.
+
+| Kind | Key | Name | Slot | Display | Icon |
+| --- | --- | --- | --- | --- | --- |
+| 67 | THUG | Defias Thug | SW1 | 184 | 133694 |
+| 68 | NIGHTRUNNER | Defias Night Runner | RUN | 231 | 132294 |
+| 69 | HIGHWAYMAN | Defias Highwayman | SHO | 149 | 135426 |
+| 70 | SQUALLSHAPER | Defias Squallshaper | HEA | 129 | 136042 |
+| 71 | PIRATE | Defias Pirate | SW2 | 128 | 133693 |
+| 72 | WATCHER | Harvest Watcher | ARM | 71 | 134063 |
+| 73 | ENGINEER | Goblin Engineer | SAP | 1140 | 133710 |
+| 74 | SHREDDER | Goblin Shredder | BRU | 1269 | 132996 |
+| 75 | EVOKER | Defias Evoker | CAS | 277 | 135810 |
+| 76 | TASKMASTER | Defias Taskmaster | SUM | 184 | 134708 |
+| 77 | PADFOOT | Garrick Padfoot | L5S | 508 | 133644 |
+| 78 | THREDD | Bazil Thredd | L5X | 576 | 135428 |
+| 79 | FOEREAPER | Foe Reaper 4000 | H5 | 548 | 134065 |
+| 80 | MORTWAKE | Klaven Mortwake | L15 | 208 | 135640 |
+| 81 | GILNID | Gilnid | H10 | 1302 | 135819 |
+| 82 | GREENSKIN | Captain Greenskin | H20 | 1302 | 134441 |
+| 83 | VANCLEEF | Edwin VanCleef | L20 | 210 | 134166 |
+
+The names are 1.x creatures and characters of Elwynn Forest, Westfall,
+Duskwood, the Stockade and the Deadmines, but for the Goblin Shredder.
+Their kits are their slots': the Squallshaper heals, the Engineer
+bursts, the Taskmaster calls golems and VanCleef throws daggers because
+their slots do. Klaven Mortwake is the Defias of the tower in Westfall's
+Dust Plains. The two halves never meet in a run, so the Thug and the
+Taskmaster share a display. The Goblin Engineer, Gilnid and Captain
+Greenskin share one goblin face, told apart by ring and frame (a
+sapper's ring, an elite's and an end boss's frame), and the Shredder's
+pilot wears it too.
+
+Undead carry the Undead and Unholy marks; Beasts, Humanoids and
+Mechanicals carry no mark, so a murlocs + Defias run holds no Undead.
+Every caster carries the Caster mark.
 
 ## Bosses
 
-The five lesser bosses carry the elite flag: stuns, roots and knocks work
-on them, and a freeze lasts half as long. The two end bosses carry the
-boss flag and the boss rules of [design.md](design.md): never stunned,
-frozen, rooted or knocked back, though each of these still cancels a
-cast unless it comes from an ultimate; a taunt holds one 3 s at most;
-slows are halved; screen-wide damage deals 25%.
+The lesser bosses, five a pair, carry the elite flag: stuns, roots and
+knocks work on them, and a freeze lasts half as long. The end bosses,
+two a pair, carry the boss flag and the boss rules of
+[design.md](design.md): never stunned, frozen, rooted or knocked back,
+though each of these still cancels a cast unless it comes from an
+ultimate; a taunt holds one 3 s at most; slows are halved; screen-wide
+damage deals 25%.
 
 | Kind | Key | Tier, waves | Health, Armor | Speed (walk) | Melee | Mechanic |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -119,9 +213,22 @@ slows are halved; screen-wide damage deals 25%.
 | 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
 | 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 36 from 58: 1.5 s, then 7 s |
 
+The Defias bosses hold their slot's row, with the adds of their own
+family:
+
+| Kind | Key | Slot, waves | As | Mechanic |
+| --- | --- | --- | --- | --- |
+| 77 | PADFOOT (Garrick Padfoot) | L5S, 5 and 15 | Murkdeep | Summons 6 thugs at his spawn |
+| 78 | THREDD (Bazil Thredd) | L5X, 5 | Old Murk-Eye | Bolt 36 from 58; dies into 5 night runners |
+| 79 | FOEREAPER (Foe Reaper 4000) | H5, 5 and 15 | Rattlegore | Armor 100; dies into 6 harvest watchers |
+| 80 | MORTWAKE (Klaven Mortwake) | L15, 15 | Lady Sarevess | Bolt 36 from 58 |
+| 81 | GILNID (Gilnid) | H10, 10 | Ras Frostwhisper | Bolt 58 from 58; the interrupt check and the draft check |
+| 82 | GREENSKIN (Captain Greenskin) | H20, 20 | Ramstein the Gorger | Summons 8 pirates at his spawn |
+| 83 | VANCLEEF (Edwin VanCleef) | L20, 20 | Aku'mai | Bolt 36 from 58 |
+
 Every add (a summon or a death spawn) is a regular enemy that spawns
-nothing itself: no boss, no chain. The two end bosses hold about the
-same effective health (8160 and 8100 at scale 1).
+nothing itself: no boss, no chain. A pair's two end bosses hold about
+the same effective health (8160 and 8100 at scale 1).
 
 ## How a run is drawn
 
@@ -131,16 +238,17 @@ same effective health (8160 and 8100 at scale 1).
   boss may come twice in a run (on 5, then on 15); met again, it comes
   with the later wave's scale and a larger escort.
 - Waves 5, 10 and 15 open on a lesser boss, one per alternative. Wave 10
-  holds Ras Frostwhisper in all three (a Scourge escort and two murloc
-  ones): the draft check. A tower that holds only its starter kills him
+  holds the heavy half's H10 boss in all three, Ras Frostwhisper or, in
+  a murlocs + Defias run, Gilnid (a heavy escort and two light ones):
+  the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
   drafts ends between waves 8 and 12 (median 10 to 12 by class, over
   seeds i = 1-240, `tools/balance.lua skip 1 240 <class>`), while a
-  drafted build kills him first. Wave 20 holds
-  each end boss in two of its four alternatives, so each comes in half
-  the runs. Its bosses are the picked alternative's: the run is won when
-  that boss dies, whatever stands.
+  drafted build kills him first. Wave 20 holds each of the pair's two
+  end bosses in two of its four alternatives, so each comes in half the
+  runs of its pair. Its bosses are the picked alternative's: the run is
+  won when that boss dies, whatever stands.
 - The picks depend on the seed alone: a wave cleared early, or a build
   that kills faster, picks the same and sends the same enemies on the
   same rays. A run replays and restores bit for bit.
@@ -151,20 +259,24 @@ same effective health (8160 and 8100 at scale 1).
   before the starter draft, which names it, and never saved: a restored
   run draws it again from its seed. Content without threats (the tests'
   example sets) draws none.
-- The roster declares no family pairs: every run meets the Scourge and
-  the murlocs, and each wave picks among all its alternatives. Content
-  that declares pairs (`rules.pairs`, see
-  [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run))
-  also draws the run's pair from its seed: the second draw of the same
-  copy of spawn substream 0, so a seed's threat is the same with or
-  without pairs. It is never saved. One wave table serves every pair:
-  a group may name one kind a pair (`enemies`) and spawns its run's
-  pair's kind, with the same counts, timing and packs, so a wave picks
-  its alternative by the same draw whatever the pair and the threat
-  leans it alike. A shape of one pair's own is an alternative that lists
-  that pair: each wave whose alternatives list pairs picks, by the same
-  first draw of its stream, among the alternatives of the run's pair
-  only.
+- The roster declares three family pairs (`rules.pairs = 3`, see
+  [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run)),
+  and the seed draws the run's pair with even odds: the second draw of
+  the same copy of spawn substream 0, so a seed's threat is the same
+  with or without pairs. Like the threat, the pair is known before the
+  starter draft, whose title names it, and never saved: a restored run
+  draws it again from its seed.
+- One wave table serves every pair. The waves are written in slots, and
+  each group names one kind a pair (`enemies`, its slot's kind under
+  pairs 1, 2 and 3) and spawns its run's pair's kind, with the same
+  counts, timing and packs. So a wave picks its alternative by the same
+  draw whatever the pair, and the threat leans it alike. A shape of one
+  pair's own would be an alternative that lists that pair, picked by
+  the same first draw among the run's pair's alternatives only; the
+  roster lists none.
+- Content that declares no pairs draws none: the tests' example sets,
+  and the one-pair copies the balance tools play (`pair=<p>`,
+  `Balance.pairContent`), which spawn one pair's kinds on every seed.
 
 ## Run threats
 
@@ -174,17 +286,22 @@ aside, every alternative leans towards it: the threat's own enemies take
 a share of the alternative's escort from the other threats' enemies, and
 a package of them joins the wave. Waves 1, 2, 10 and 20 and every boss
 group are the same under every threat. A threat's enemies are those its
-answer is asked of:
+answer is asked of, by slot, so each threat holds its slots' kinds in
+every pair:
 
-| Threat | Shown as | Asks for | Kinds |
-| --- | --- | --- | --- |
-| 1 Swarms | Swarms | area damage | Forager, Coastrunner, Rat |
-| 2 Casters | Casters | an interrupt or a kill order | Hunter, Oracle, Banshee, Summoner |
-| 3 Sappers | Zombies | a kill before contact, or a sure block | Zombie |
-| 4 Brutes | Brutes | Armor cuts and single-target damage | Horror, Skeleton |
+| Threat | Shown as | Asks for | Slots | Kinds |
+| --- | --- | --- | --- | --- |
+| 1 Swarms | Swarms | area damage | SW1, RUN, SW2 | Forager, Coastrunner, Rat; Thug, Night Runner, Pirate |
+| 2 Casters | Casters | an interrupt or a kill order | SHO, HEA, CAS, SUM | Hunter, Oracle, Banshee, Summoner; Highwayman, Squallshaper, Evoker, Taskmaster |
+| 3 Sappers | Zombies; Sappers in a murlocs + Defias run | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer |
+| 4 Brutes | Brutes | Armor cuts and single-target damage | BRU, ARM | Horror, Skeleton; Shredder, Harvest Watcher |
 
-The lesser and end bosses (kinds 60-66) belong to no threat and never
-move.
+The starter draft's second line names the threat: "Swarms: hit many at
+once", "Casters: interrupt or focus them", "Zombies: stop them before
+they burst" (in a murlocs + Defias run, whose sapper is the Goblin
+Engineer, "Sappers: stop them before they burst") and "Brutes: armor
+cuts, single targets". The lesser and end bosses (kinds 60-66 and 77-83)
+belong to no threat and never move.
 
 The rule works on effective health (EH): a body's health x (Armor + 100),
 plus `deathCount` x the EH of its death spawn, before the wave scale. An
@@ -194,13 +311,15 @@ alternative's escort is its groups but the boss's. Under threat t:
   every threat.
 - **The package**'s target is `share x 10000 / THREAT_WEIGHT[t]` of EH,
   the weights being 6500, 38000, 65000 and 12000 bp: a swarm package
-  carries 1.54 times the EH it takes, a caster package 0.26, a zombie
+  carries 1.54 times the EH it takes, a caster package 0.26, a sapper
   package 0.15 and a brute package 0.83, since a body that costs the
   tower more per point of health asks the same answer with less of it.
-  Its groups, in the whole packs nearest to their part of the target:
-  - Swarms: the alternative's first swarm kind that is not the
-    Coastrunner (the Rat when it has none), in that group's pack size,
-    delay 40.
+  Its groups name slots, so each spawns its slot's kind in the run's
+  pair; below, the kinds of pair 1 name them. Its groups, in the whole
+  packs nearest to their part of the target:
+  - Swarms: the alternative's first swarm group that is not the runner
+    (the heavy swarm, the Rat, when it has none), in that group's pack
+    size, delay 40.
   - Casters: Banshee pairs, delay 120, for half the EH, at least one
     pair; then Hunter triples, delay 80, for the other half (none when
     it rounds to 0).
@@ -230,8 +349,9 @@ x1.34 under Swarms, x0.76 to x0.99 under Casters, x0.77 to x0.96 under
 Sappers and x0.87 to x1.08 under Brutes. Over the leaning alternatives,
 the threat's kinds hold this share of the escort's EH under that threat,
 against their mean share under the other three: Swarms 87.2% (56.3%),
-Casters 29.1% (9.6%), Sappers 8.8% (1.8%), Brutes 36.3% (11.9%); and
-every leaning alternative holds a package of each threat.
+Casters 29.1% (9.6%), Sappers 8.8% (1.8%), Brutes 36.3% (11.9%), the
+same in every pair; and every leaning alternative holds a package of
+each threat.
 
 ## Wave shapes
 
@@ -243,6 +363,13 @@ below are the alternatives' own groups, their counts without threats;
 from wave 3 to 19, wave 10 aside, an alternative also lists its threat
 packages' groups after them, and the run's threat moves its counts (Run
 threats).
+
+The shapes, the wave table and the counts below name pair 1's kinds.
+Each group is a slot and spawns its slot's kind in the run's pair, so a
+shape belongs to no pair: in a Defias + Scourge run a Tide is thugs and
+Two shores sets thugs against rats, in a murlocs + Defias run foragers
+against pirates. A shape's half is the half its groups' slots belong
+to.
 
 Every pack spawns as one row (`rows = pack`), each body on a ray of its
 own and at least 3 rays (of 256) from its neighbours: a pack's `arc` is
@@ -274,21 +401,21 @@ a pixel apart within about 25 units of the centre on a 768 UI (a
 107-pixel board) and within about 16 on a 1080 UI (170 pixels), and
 packmates there can share a drawn position.
 
-| Shape | Family | What it is |
+| Shape | Half | What it is |
 | --- | --- | --- |
-| Tide | murlocs | Forager packs every 3 s, a runner pack first |
-| Plague, Scramble | Scourge, mixed | Rat packs; Scramble adds runners |
+| Tide | light | Forager packs every 3 s, a runner pack first |
+| Plague, Scramble | heavy, mixed | Rat packs; Scramble adds runners |
 | Two shores, Flood, Pincer | both | Forager packs and rat packs from opposite sides (`turn = 128` on the rat group), the first two on the same tick; Pincer adds zombies and hunters |
-| Rush | murlocs | Runners in front, foragers behind |
-| Ossuary | Scourge | Rats with slow skeleton packs |
-| Volley, Spear wall | murlocs, mixed | Hunters behind a swarm (Spear wall: behind skeletons) |
-| Wall | Scourge | Horrors at tick 0, rats around them, banshees behind |
+| Rush | light | Runners in front, foragers behind |
+| Ossuary | heavy | Rats with slow skeleton packs |
+| Volley, Spear wall | light, mixed | Hunters behind a swarm (Spear wall: behind skeletons) |
+| Wall | heavy | Horrors at tick 0, rats around them, banshees behind |
 | Rot, Burst | mixed | Sappers walking in a swarm (Rot: with a Horror) |
-| Shoal | murlocs | Hunters, runners and oracles in a forager tide |
+| Shoal | light | Hunters, runners and oracles in a forager tide |
 | Wail | mixed | Banshees behind skeleton packs: interrupt waves |
-| Oracle tide | murlocs | Oracles behind forager packs: kill order |
-| Graveyard | Scourge | One Horror, banshees, skeletons, rats |
-| Necropolis | Scourge | Summoners behind skeleton packs and rats |
+| Oracle tide | light | Oracles behind forager packs: kill order |
+| Graveyard | heavy | One Horror, banshees, skeletons, rats |
+| Necropolis | heavy | Summoners behind skeleton packs and rats |
 
 A turn pairs a pack with the pack spawned just before it in its wave,
 whatever its group. Two shores and the Floods hold foragers and rats
@@ -352,7 +479,8 @@ threats).
   wave's target.
 - **Casts.** The bolts and the oracle's heal (`castPower`, before the
   wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
-  heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper).
+  heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper);
+  each Defias kind casts its slot's.
 - **What it asks.** At wave 1's scale a forager has 32 health and a rat
   24, and one base hit kills either; a skeleton (38 health behind Armor
   25) can take two. So a single-target tower kills one or two bodies a
@@ -360,8 +488,9 @@ threats).
   waves count on an attack that clears the contact ring every 4 to 7 s
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).
-- The tests pin every row, every alternative's bodies and effective
-  health, which boss each alternative holds, each group's enemy, count,
+- The tests pin every row, each Defias row against its slot's, every
+  alternative's bodies and effective health, which boss each
+  alternative holds, each group's kind under each pair, count,
   pack, delay, interval and turn, the packs' timing, rows, arcs and the
   rays their bodies spawn on, the two-sided shapes and which pack each
   turned one lands opposite, and the roster's content hash

@@ -2,11 +2,12 @@
 
 The Warrior's class content (`Content/Warrior.lua`, strings in
 `Locales/enUS_Warrior.lua`, tests in `tests/classes/warrior.lua`): a
-plate tower that fights at its wall, spends Rage on one ability a second,
-and stands in the swarm that walks into it. It runs on `Content.roster`
-(the Scourge and the murlocs, [enemies.md](../enemies.md)) with its
-rules, under which a Skip heals nothing: every enemy walks into contact,
-and its ranged damage is the casts it makes on its way in.
+plate tower that fights at its wall, spends Rage on one ability a
+second, and stands in the swarm that walks into it. It runs on
+`Content.roster` (the murlocs, the Scourge and the Defias, two families
+a run, [enemies.md](../enemies.md)) with its rules, under which a Skip
+heals nothing: every enemy walks into contact, and its ranged damage is
+the casts it makes on its way in.
 
 ## Kit
 

@@ -413,7 +413,7 @@ inside the addon.
   run after the threat, from the same copy of its stream, so a seed's
   threat does not move. A wave's alternative may list the pair it
   belongs to, and a wave whose alternatives list pairs picks among the
-  run's pair's. The roster declares none and plays as before.
+  run's pair's.
 - A wave group may name its enemy under each family pair (`enemies`, one
   kind a pair, all bosses or none), so one wave table serves every pair:
   the run spawns its pair's kind with the group's counts, timing and
@@ -428,6 +428,24 @@ inside the addon.
   pairs compare seed for seed. The feel gates' seeds weigh the pairs as
   alike as eight seeds allow beside the threats, and the boss lists and
   `tools/bossalone.lua` measure the end bosses of every pair.
+- The Defias Brotherhood, the roster's third family (simulation rules
+  38): kinds 67-83. Its thieves and their leaders (Garrick Padfoot,
+  Bazil Thredd, Klaven Mortwake, Edwin VanCleef) fill the light half,
+  the Deadmines crew with its goblins and Westfall's harvest golems (the
+  Foe Reaper 4000, Gilnid, Captain Greenskin) the heavy half. Each Defias
+  kind holds the numbers of the murloc or Scourge kind of its slot, so
+  every pair plays the same counts, health, damage and timings; its
+  creature type, portrait and name are its own. `Content/Roster.lua`
+  refuses at load a slot whose kinds differ in a number or whose adds
+  leave their family.
+- The roster draws one of three family pairs from the seed, with even
+  odds: the murlocs and the Scourge, the Defias and the Scourge, or the
+  murlocs and the Defias. Its waves are written in seventeen slots, and
+  each group names its slot's kind under each pair.
+- The starter draft's title names the run's two families on content
+  that draws pairs ("Defias and the Scourge"), and the Sappers threat's
+  line names the run's sapper: "Zombies: stop them before they burst",
+  or "Sappers: stop them before they burst" in a murlocs + Defias run.
 
 ### Changed
 

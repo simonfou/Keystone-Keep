@@ -4,11 +4,11 @@ The Warlock's class content (`Content/Warlock.lua`, strings in
 `Locales/enUS_Warlock.lua`, tests in `tests/classes/warlock.lua`): a
 caster that wins over time, through damage-over-time effects, demons and
 soul shards spent on its hardest spells. It plays the roster of the
-Scourge and the murlocs (`Content/Roster.lua`,
-[enemies.md](../enemies.md)), every enemy of which ends in contact with
-the tower. This page holds its kit, its three families, its tree, the
-numbers its balance rests on, and where the content departs from the
-1.x spells or simplifies them.
+murlocs, the Scourge and the Defias, two families a run
+(`Content/Roster.lua`, [enemies.md](../enemies.md)), every enemy of
+which ends in contact with the tower. This page holds its kit, its three
+families, its tree, the numbers its balance rests on, and where the
+content departs from the 1.x spells or simplifies them.
 
 ## Kit
 
