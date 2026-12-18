@@ -438,14 +438,22 @@ inside the addon.
   creature type, portrait and name are its own. `Content/Roster.lua`
   refuses at load a slot whose kinds differ in a number or whose adds
   leave their family.
-- The roster draws one of three family pairs from the seed, with even
-  odds: the murlocs and the Scourge, the Defias and the Scourge, or the
-  murlocs and the Defias. Its waves are written in seventeen slots, and
-  each group names its slot's kind under each pair.
+- The gnolls and kobolds, the roster's fourth family: kinds 84-87, 94,
+  95, 97 and 100, the light half only. The Kobold Miner, the Riverpaw
+  Outrunner, Scout and Mystic, the lesser bosses Narg the Taskmaster,
+  Gruff Swiftbite and Sergeant Brashclaw, and Hogger as the end boss.
+  Each holds the numbers of the murloc kind of its slot; its creature
+  type (Humanoid), portrait and name are its own.
+- The roster draws one of five family pairs from the seed, with even
+  odds: the murlocs and the Scourge, the Defias and the Scourge, the
+  murlocs and the Defias, the gnolls and kobolds and the Scourge, or the
+  gnolls and kobolds and the Defias. Its waves are written in seventeen
+  slots, and each group names its slot's kind under each pair.
 - The starter draft's title names the run's two families on content
-  that draws pairs ("Defias and the Scourge"), and the Sappers threat's
-  line names the run's sapper: "Zombies: stop them before they burst",
-  or "Sappers: stop them before they burst" in a murlocs + Defias run.
+  that draws pairs ("Defias and the Scourge", "Gnolls and the Scourge"),
+  and the Sappers threat's line names the run's sapper: "Zombies: stop
+  them before they burst", or "Sappers: stop them before they burst" in
+  a run whose heavy half is the Defias.
 
 ### Changed
 

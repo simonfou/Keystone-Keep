@@ -7,11 +7,11 @@ run and builds around it: Moonkin Form's Starfire and damage over time,
 Feral's combo points in Cat Form with a Bear Form that comes on in a
 crowd, or Tree of Life's treants, which hold what they bite and bloom
 where they fall. It runs on the shared neutral cards and on the roster
-of the murlocs, the Scourge and the Defias, two families a run
-(`Content/Roster.lua`) with its rules, every enemy of which ends in
-contact with the tower. This page holds its kit, its three families, its
-tree, the numbers its balance rests on, and where the content departs
-from the 1.x spells or simplifies them.
+of the murlocs, the Scourge, the Defias and the gnolls and kobolds, two
+families a run (`Content/Roster.lua`) with its rules, every enemy of
+which ends in contact with the tower. This page holds its kit, its three
+families, its tree, the numbers its balance rests on, and where the
+content departs from the 1.x spells or simplifies them.
 
 ## Kit
 
@@ -394,16 +394,15 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   the run. A Skip heals nothing on the roster's rules.
 - What drafting is worth: a tower that skips every draft keeps Moonkin
   Form's rank-I Starfire and Typhoon. Typhoon holds the swarm, but Ras
-  Frostwhisper (wave 10; Gilnid in a murlocs + Defias run) and the
-  waves after him wear the tower down,
-  and the run ends on wave 11 or 12 (11 in 52 of i = 1-100, 12 in 48,
-  `tools/balance.lua skip,random 1 100 DRUID`), where 68 of the random
-  picker's 100 runs reach wave 12 or later.
-  Moonkin Form's casts start low and climb steeply with their Rank
-  cards, so the draft's ranks carry Balance through the end boss. The
-  suite's gate runs at keystone 1: always-Skip loses each of its 8
-  seeds, on waves 11 and 12; the random picker wins 1 of the first 60,
-  at most 9 (`randomGate`).
+  Frostwhisper (wave 10; Gilnid where the Defias hold the heavy half)
+  and the waves after him wear the tower down, and the run ends on
+  wave 11 or 12 (11 in 52 of i = 1-100, 12 in 48, `tools/balance.lua
+  skip,random 1 100 DRUID`), where 68 of the random picker's 100 runs
+  reach wave 12 or later. Moonkin Form's casts start low and climb
+  steeply with their Rank cards, so the draft's ranks carry Balance
+  through the end boss. The suite's gate runs at keystone 1:
+  always-Skip loses each of its 8 seeds, on waves 11 and 12; the
+  random picker wins 1 of the first 60, at most 9 (`randomGate`).
 - Each family's ring clear kills a wave-1 forager (32 health) and a
   wave-1 skeleton (38 health, Armor 25) in one rank-1 hit: Typhoon deals
   50 (40 through the skeleton's Armor), Swipe 54 (43), the bloom 90 (72).

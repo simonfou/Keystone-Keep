@@ -188,9 +188,10 @@ Enemies ([enemies.md](enemies.md)):
   or two of these mechanics. A swarm body hits for little, so damage taken
   grows with the number of bodies that arrive, and area damage matters.
 - **Families and names**: enemies come in creature families: the
-  murlocs, the Scourge and the Defias Brotherhood. A run meets two of
-  them, the family pair its seed draws. Each enemy has its own name in
-  the addon's strings and the creature type of its creature.
+  murlocs, the Scourge, the Defias Brotherhood and the gnolls and
+  kobolds. A run meets two of them, the family pair its seed draws. Each
+  enemy has its own name in the addon's strings and the creature type of
+  its creature.
 
 Combat rules shared by every class:
 
@@ -321,10 +322,10 @@ Reasons to keep playing besides talents:
    triggers, fade and combat pause, records and the friends leaderboard,
    codex, achievements and skins. There is no Shaman-only release.
 
-**Enemy rosters**: the roster of the murlocs, the Scourge and the Defias
-follows the contact rule (section 4), and the nine classes run on it. It
-is the only roster the addon ships; a run meets two of its families
-([enemies.md](enemies.md)).
+**Enemy rosters**: the roster of the murlocs, the Scourge, the Defias and
+the gnolls and kobolds follows the contact rule (section 4), and the
+nine classes run on it. It is the only roster the addon ships; a run
+meets two of its families ([enemies.md](enemies.md)).
 
 **The nine classes**, three families each, after the classic talent trees:
 
@@ -408,8 +409,9 @@ class that needs a new primitive adds it for every class.
   caster, healer, sapper, splitter, summoner), filled by creature
   families. A family pair brings 10 regular enemies, 5 lesser bosses and
   2 end bosses, a light half and a heavy half of two families; the
-  murlocs, the Scourge and the Defias make three pairs, and each
-  creature family added widens the pairs a run draws from.
+  murlocs, the Scourge, the Defias and the gnolls and kobolds make five
+  pairs, and each creature family added widens the pairs a run draws
+  from.
 - About 30 achievements and 13 skins.
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
@@ -587,11 +589,11 @@ modified addon can send any score.
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
 3. To confirm in game: addon messages across factions and rulesets.
-4. Enemy families beyond the murlocs, the Scourge and the Defias, and
-   whether the boss pools depend on the keystone level. A run's seed
-   draws the two families it mixes, one of the roster's family pairs
-   ([enemies.md](enemies.md#how-a-run-is-drawn)); each family added
-   brings new pairs.
+4. Enemy families beyond the murlocs, the Scourge, the Defias and the
+   gnolls and kobolds, and whether the boss pools depend on the
+   keystone level. A run's seed draws the two families it mixes, one of
+   the roster's family pairs ([enemies.md](enemies.md#how-a-run-is-drawn));
+   each family added brings new pairs.
 5. To check in Forever's kit at launch: the ultimates taken from outside it
    (Bladestorm, Avenging Wrath, Mind Sear, and Retail's Wildfire Bomb,
    Killing Spree, Shadow Dance, Ultimate Penitence and Halo); spells whose

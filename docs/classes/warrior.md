@@ -4,10 +4,10 @@ The Warrior's class content (`Content/Warrior.lua`, strings in
 `Locales/enUS_Warrior.lua`, tests in `tests/classes/warrior.lua`): a
 plate tower that fights at its wall, spends Rage on one ability a
 second, and stands in the swarm that walks into it. It runs on
-`Content.roster` (the murlocs, the Scourge and the Defias, two families
-a run, [enemies.md](../enemies.md)) with its rules, under which a Skip
-heals nothing: every enemy walks into contact, and its ranged damage is
-the casts it makes on its way in.
+`Content.roster` (the murlocs, the Scourge, the Defias and the gnolls
+and kobolds, two families a run, [enemies.md](../enemies.md)) with its
+rules, under which a Skip heals nothing: every enemy walks into contact,
+and its ranged damage is the casts it makes on its way in.
 
 ## Kit
 
@@ -468,13 +468,13 @@ seeds):
   runs are Arms runs with a wider mix of cards.
 - A family script loses nearly every run: it takes its family's cards in
   card order, whatever they are worth.
-- Always-Skip holds the ring on its starter alone (the sweep is most of
-  its damage), but its Skips heal nothing and Ras Frostwhisper (Gilnid
-  in a murlocs + Defias run) leads wave 10 with 4400 health and blows
-  of 76: its tower's health runs out
-  on wave 12 (100 of 100 runs, i = 1-100, `tools/balance.lua
-  skip,random 1 100 WARRIOR`), where 72 of the random picker's 100 runs
-  reach wave 14 or later.
+- Always-Skip holds the ring on its starter alone (the sweep is most
+  of its damage), but its Skips heal nothing and Ras Frostwhisper
+  (Gilnid where the Defias hold the heavy half) leads wave 10 with
+  4400 health and blows of 76: its tower's health runs out on wave 12
+  (100 of 100 runs, i = 1-100, `tools/balance.lua skip,random 1 100
+  WARRIOR`), where 72 of the random picker's 100 runs reach wave 14 or
+  later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 12, and the random picker wins none of the first 60, at
   most 9 (`randomGate`).

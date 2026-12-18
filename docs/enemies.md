@@ -1,11 +1,11 @@
 # Keystone Keep — enemies
 
-`Content/Roster.lua` registers `Content.roster`: the enemies of three
-families, the murlocs, the Scourge and the Defias Brotherhood, and 20
-waves whose alternatives a run's seed draws. A run meets two of the
-families, the family pair its seed draws (Families, slots and pairs,
-below). Every class set runs on it, its `enemies` and `waves` both the
-roster's own tables (see
+`Content/Roster.lua` registers `Content.roster`: the enemies of four
+families, the murlocs, the Scourge, the Defias Brotherhood and the
+gnolls and kobolds, and 20 waves whose alternatives a run's seed draws.
+A run meets two of the families, the family pair its seed draws
+(Families, slots and pairs, below). Every class set runs on it, its
+`enemies` and `waves` both the roster's own tables (see
 [classes.md](classes.md#shared-content)). Field meanings are in
 [effects.md](effects.md#enemies-enemies): enemy casts, approach casts,
 packs, alternatives, death spawns and fuses.
@@ -57,16 +57,16 @@ reads plain "Skip", with no heal.
 
 | Role | Enemies | What it asks of the tower |
 | --- | --- | --- |
-| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured); Defias Thug, Defias Pirate, Harvest Watcher (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
-| Runner | Murloc Coastrunner, Defias Night Runner | A reaction: it reaches the ring first, at twice a forager's speed |
-| Shooter | Murloc Hunter, Defias Highwayman | A short bolt (a spear, a knife) from 58, then melee |
-| Healer | Murloc Oracle, Defias Squallshaper | Kill order or an interrupt: it heals the most hurt within 30 |
+| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured); Defias Thug, Defias Pirate, Harvest Watcher (armoured); Kobold Miner | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
+| Runner | Murloc Coastrunner, Defias Night Runner, Riverpaw Outrunner | A reaction: it reaches the ring first, at twice a forager's speed |
+| Shooter | Murloc Hunter, Defias Highwayman, Riverpaw Scout | A short bolt (a spear, a knife, an arrow) from 58, then melee |
+| Healer | Murloc Oracle, Defias Squallshaper, Riverpaw Mystic | Kill order or an interrupt: it heals the most hurt within 30 |
 | Caster | Wailing Banshee, Defias Evoker | An interrupt: a 1.5 s bolt from 50 |
 | Sapper | Bloated Zombie, Goblin Engineer | Reach: it dies with its first hit (`fuse`), a heavy one |
 | Bruiser, splitter | Stitched Horror, Goblin Shredder | Armor cuts, then area damage: it dies into four swarmers of its half (rats, pirates) |
 | Summoner | Skeletal Summoner, Defias Taskmaster | Kill order: it calls three armoured swarmers (skeletons, watchers) every 10 s |
 | Lesser boss | five elites a pair | A wave of its own on waves 5, 10 and 15 |
-| End boss | two a pair: Ramstein the Gorger, Aku'mai, Captain Greenskin, Edwin VanCleef | The last wave: the run is won when it dies |
+| End boss | two a pair: Ramstein the Gorger, Aku'mai, Captain Greenskin, Edwin VanCleef, Hogger | The last wave: the run is won when it dies |
 
 ## Families, slots and pairs
 
@@ -83,6 +83,8 @@ and an end boss. A summon or a death spawn stays in its half.
 - The Defias Brotherhood fills both: its thieves and their leaders the
   light half, the Deadmines crew the heavy half, with its goblin
   engineering and Westfall's harvest golems.
+- The gnolls and kobolds fill the light half only: the Riverpaw gnolls
+  of Elwynn Forest and Westfall, and the kobolds of the Elwynn mines.
 
 A run meets one light half and one heavy half of two families, its
 family pair:
@@ -92,29 +94,33 @@ family pair:
 | 1 | the murlocs | the Scourge | Murlocs and the Scourge |
 | 2 | the Defias | the Scourge | Defias and the Scourge |
 | 3 | the murlocs | the Defias | Murlocs and the Defias |
+| 4 | the gnolls and kobolds | the Scourge | Gnolls and the Scourge |
+| 5 | the gnolls and kobolds | the Defias | Gnolls and the Defias |
 
-| Slot | Half | Role | Murlocs or Scourge | Defias |
-| --- | --- | --- | --- | --- |
-| SW1 | light | swarm; L5S's call | Murloc Forager 50 | Defias Thug 67 |
-| RUN | light | runner; L5X's death spawn | Murloc Coastrunner 51 | Defias Night Runner 68 |
-| SHO | light | shooter | Murloc Hunter 52 | Defias Highwayman 69 |
-| HEA | light | healer | Murloc Oracle 53 | Defias Squallshaper 70 |
-| SW2 | heavy | swarm; BRU's split, H20's call | Plagued Rat 54 | Defias Pirate 71 |
-| ARM | heavy | armoured swarm; SUM's call, H5's split | Risen Skeleton 55 | Harvest Watcher 72 |
-| SAP | heavy | sapper | Bloated Zombie 56 | Goblin Engineer 73 |
-| BRU | heavy | brute, splitter | Stitched Horror 57 | Goblin Shredder 74 |
-| CAS | heavy | caster | Wailing Banshee 58 | Defias Evoker 75 |
-| SUM | heavy | summoner | Skeletal Summoner 59 | Defias Taskmaster 76 |
-| L5S | light | lesser boss, waves 5 and 15 | Murkdeep 60 | Garrick Padfoot 77 |
-| L5X | light | lesser boss, wave 5 | Old Murk-Eye 61 | Bazil Thredd 78 |
-| H5 | heavy | lesser boss, waves 5 and 15 | Rattlegore 62 | Foe Reaper 4000 79 |
-| L15 | light | lesser boss, wave 15 | Lady Sarevess 63 | Klaven Mortwake 80 |
-| H10 | heavy | lesser boss, wave 10 | Ras Frostwhisper 64 | Gilnid 81 |
-| H20 | heavy | end boss | Ramstein the Gorger 65 | Captain Greenskin 82 |
-| L20 | light | end boss | Aku'mai 66 | Edwin VanCleef 83 |
+| Slot | Half | Role | Murlocs or Scourge | Defias | Gnolls and kobolds |
+| --- | --- | --- | --- | --- | --- |
+| SW1 | light | swarm; L5S's call | Murloc Forager 50 | Defias Thug 67 | Kobold Miner 84 |
+| RUN | light | runner; L5X's death spawn | Murloc Coastrunner 51 | Defias Night Runner 68 | Riverpaw Outrunner 85 |
+| SHO | light | shooter | Murloc Hunter 52 | Defias Highwayman 69 | Riverpaw Scout 86 |
+| HEA | light | healer | Murloc Oracle 53 | Defias Squallshaper 70 | Riverpaw Mystic 87 |
+| SW2 | heavy | swarm; BRU's split, H20's call | Plagued Rat 54 | Defias Pirate 71 | |
+| ARM | heavy | armoured swarm; SUM's call, H5's split | Risen Skeleton 55 | Harvest Watcher 72 | |
+| SAP | heavy | sapper | Bloated Zombie 56 | Goblin Engineer 73 | |
+| BRU | heavy | brute, splitter | Stitched Horror 57 | Goblin Shredder 74 | |
+| CAS | heavy | caster | Wailing Banshee 58 | Defias Evoker 75 | |
+| SUM | heavy | summoner | Skeletal Summoner 59 | Defias Taskmaster 76 | |
+| L5S | light | lesser boss, waves 5 and 15 | Murkdeep 60 | Garrick Padfoot 77 | Narg the Taskmaster 94 |
+| L5X | light | lesser boss, wave 5 | Old Murk-Eye 61 | Bazil Thredd 78 | Gruff Swiftbite 95 |
+| H5 | heavy | lesser boss, waves 5 and 15 | Rattlegore 62 | Foe Reaper 4000 79 | |
+| L15 | light | lesser boss, wave 15 | Lady Sarevess 63 | Klaven Mortwake 80 | Sergeant Brashclaw 97 |
+| H10 | heavy | lesser boss, wave 10 | Ras Frostwhisper 64 | Gilnid 81 | |
+| H20 | heavy | end boss | Ramstein the Gorger 65 | Captain Greenskin 82 | |
+| L20 | light | end boss | Aku'mai 66 | Edwin VanCleef 83 | Hogger 100 |
 
 Every kind of a slot holds that slot's numbers: each Defias kind is the
-murloc or Scourge kind of its slot + 17, and its row is that kind's
+murloc or Scourge kind of its slot + 17, each gnoll or kobold kind the
+murloc kind of its slot + 34 (the heavy slots' kinds of that block, 88
+to 93, 96, 98 and 99, are free), and its row is that kind's
 field for field (health, Armor, radius, speed, melee, cast, flags,
 fuse), with its own creature type and the adds of its own family. So
 every pair plays the same counts, health, damage and timings: a seed
@@ -189,9 +195,37 @@ Greenskin share one goblin face, told apart by ring and frame (a
 sapper's ring, an elite's and an end boss's frame), and the Shredder's
 pilot wears it too.
 
+### The gnolls and kobolds (Humanoid, light half only)
+
+Each holds its slot's murloc row, the regulars' in the Murlocs table
+above, the bosses' under Bosses below; display and look as for the
+Defias.
+
+| Kind | Key | Name | Slot | Display |
+| --- | --- | --- | --- | --- |
+| 84 | KOBOLD | Kobold Miner | SW1 | 373 |
+| 85 | OUTRUNNER | Riverpaw Outrunner | RUN | 512 |
+| 86 | SCOUT | Riverpaw Scout | SHO | 374 |
+| 87 | MYSTIC | Riverpaw Mystic | HEA | 502 |
+| 94 | NARG | Narg the Taskmaster | L5S | 774 |
+| 95 | SWIFTBITE | Gruff Swiftbite | L5X | 493 |
+| 97 | BRASHCLAW | Sergeant Brashclaw | L15 | 609 |
+| 100 | HOGGER | Hogger | L20 | 384 |
+
+The names are 1.x creatures of Elwynn Forest and Westfall: the Riverpaw
+gnolls of Hogger's camp and the Westfall farms, and the kobolds of the
+Fargodeep and Jasperlode mines. Hogger is an elite in 1.x; Narg the
+Taskmaster, Gruff Swiftbite and Sergeant Brashclaw are rares. Their kits
+are their slots': the Mystic heals, Narg calls his miners, and Gruff
+Swiftbite, Sergeant Brashclaw and Hogger throw from 58 because their
+slots do. Gruff Swiftbite and Sergeant Brashclaw wear another clan's
+skin than their own, so that no two of the half's regulars and lesser
+bosses share a face. Hogger and the Riverpaw Outrunner share one face,
+told apart by size and frame (an end boss's).
+
 Undead carry the Undead and Unholy marks; Beasts, Humanoids and
-Mechanicals carry no mark, so a murlocs + Defias run holds no Undead.
-Every caster carries the Caster mark.
+Mechanicals carry no mark, so a run whose heavy half is the Defias
+(pairs 3 and 5) holds no Undead. Every caster carries the Caster mark.
 
 ## Bosses
 
@@ -213,8 +247,8 @@ damage deals 25%.
 | 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
 | 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 36 from 58: 1.5 s, then 7 s |
 
-The Defias bosses hold their slot's row, with the adds of their own
-family:
+The Defias and the gnoll and kobold bosses hold their slot's row, with
+the adds of their own family:
 
 | Kind | Key | Slot, waves | As | Mechanic |
 | --- | --- | --- | --- | --- |
@@ -225,6 +259,10 @@ family:
 | 81 | GILNID (Gilnid) | H10, 10 | Ras Frostwhisper | Bolt 58 from 58; the interrupt check and the draft check |
 | 82 | GREENSKIN (Captain Greenskin) | H20, 20 | Ramstein the Gorger | Summons 8 pirates at his spawn |
 | 83 | VANCLEEF (Edwin VanCleef) | L20, 20 | Aku'mai | Bolt 36 from 58 |
+| 94 | NARG (Narg the Taskmaster) | L5S, 5 and 15 | Murkdeep | Summons 6 kobold miners at his spawn |
+| 95 | SWIFTBITE (Gruff Swiftbite) | L5X, 5 | Old Murk-Eye | Bolt 36 from 58; dies into 5 Riverpaw outrunners |
+| 97 | BRASHCLAW (Sergeant Brashclaw) | L15, 15 | Lady Sarevess | Bolt 36 from 58 |
+| 100 | HOGGER (Hogger) | L20, 20 | Aku'mai | Bolt 36 from 58 |
 
 Every add (a summon or a death spawn) is a regular enemy that spawns
 nothing itself: no boss, no chain. A pair's two end bosses hold about
@@ -239,7 +277,8 @@ the same effective health (8160 and 8100 at scale 1).
   with the later wave's scale and a larger escort.
 - Waves 5, 10 and 15 open on a lesser boss, one per alternative. Wave 10
   holds the heavy half's H10 boss in all three, Ras Frostwhisper or, in
-  a murlocs + Defias run, Gilnid (a heavy escort and two light ones):
+  a run whose heavy half is the Defias, Gilnid (a heavy escort and two
+  light ones):
   the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
@@ -259,7 +298,7 @@ the same effective health (8160 and 8100 at scale 1).
   before the starter draft, which names it, and never saved: a restored
   run draws it again from its seed. Content without threats (the tests'
   example sets) draws none.
-- The roster declares three family pairs (`rules.pairs = 3`, see
+- The roster declares five family pairs (`rules.pairs = 5`, see
   [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run)),
   and the seed draws the run's pair with even odds: the second draw of
   the same copy of spawn substream 0, so a seed's threat is the same
@@ -268,7 +307,7 @@ the same effective health (8160 and 8100 at scale 1).
   draws it again from its seed.
 - One wave table serves every pair. The waves are written in slots, and
   each group names one kind a pair (`enemies`, its slot's kind under
-  pairs 1, 2 and 3) and spawns its run's pair's kind, with the same
+  pairs 1 to 5) and spawns its run's pair's kind, with the same
   counts, timing and packs. So a wave picks its alternative by the same
   draw whatever the pair, and the threat leans it alike. A shape of one
   pair's own would be an alternative that lists that pair, picked by
@@ -291,17 +330,18 @@ every pair:
 
 | Threat | Shown as | Asks for | Slots | Kinds |
 | --- | --- | --- | --- | --- |
-| 1 Swarms | Swarms | area damage | SW1, RUN, SW2 | Forager, Coastrunner, Rat; Thug, Night Runner, Pirate |
-| 2 Casters | Casters | an interrupt or a kill order | SHO, HEA, CAS, SUM | Hunter, Oracle, Banshee, Summoner; Highwayman, Squallshaper, Evoker, Taskmaster |
-| 3 Sappers | Zombies; Sappers in a murlocs + Defias run | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer |
+| 1 Swarms | Swarms | area damage | SW1, RUN, SW2 | Forager, Coastrunner, Rat; Thug, Night Runner, Pirate; Kobold Miner, Outrunner |
+| 2 Casters | Casters | an interrupt or a kill order | SHO, HEA, CAS, SUM | Hunter, Oracle, Banshee, Summoner; Highwayman, Squallshaper, Evoker, Taskmaster; Scout, Mystic |
+| 3 Sappers | Zombies; Sappers where the Defias hold the heavy half | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer |
 | 4 Brutes | Brutes | Armor cuts and single-target damage | BRU, ARM | Horror, Skeleton; Shredder, Harvest Watcher |
 
 The starter draft's second line names the threat: "Swarms: hit many at
 once", "Casters: interrupt or focus them", "Zombies: stop them before
-they burst" (in a murlocs + Defias run, whose sapper is the Goblin
-Engineer, "Sappers: stop them before they burst") and "Brutes: armor
-cuts, single targets". The lesser and end bosses (kinds 60-66 and 77-83)
-belong to no threat and never move.
+they burst" (in a run whose heavy half is the Defias, pairs 3 and 5,
+whose sapper is the Goblin Engineer, "Sappers: stop them before they
+burst") and "Brutes: armor cuts, single targets". The lesser and end
+bosses (kinds 60-66, 77-83, 94, 95, 97 and 100) belong to no threat and
+never move.
 
 The rule works on effective health (EH): a body's health x (Armor + 100),
 plus `deathCount` x the EH of its death spawn, before the wave scale. An
@@ -368,7 +408,8 @@ The shapes, the wave table and the counts below name pair 1's kinds.
 Each group is a slot and spawns its slot's kind in the run's pair, so a
 shape belongs to no pair: in a Defias + Scourge run a Tide is thugs and
 Two shores sets thugs against rats, in a murlocs + Defias run foragers
-against pirates. A shape's half is the half its groups' slots belong
+against pirates, in a gnolls + Defias run kobold miners against
+pirates. A shape's half is the half its groups' slots belong
 to.
 
 Every pack spawns as one row (`rows = pack`), each body on a ray of its
@@ -480,7 +521,7 @@ threats).
 - **Casts.** The bolts and the oracle's heal (`castPower`, before the
   wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
   heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper);
-  each Defias kind casts its slot's.
+  each Defias, gnoll or kobold kind casts its slot's.
 - **What it asks.** At wave 1's scale a forager has 32 health and a rat
   24, and one base hit kills either; a skeleton (38 health behind Armor
   25) can take two. So a single-target tower kills one or two bodies a
@@ -488,7 +529,8 @@ threats).
   waves count on an attack that clears the contact ring every 4 to 7 s
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).
-- The tests pin every row, each Defias row against its slot's, every
+- The tests pin every row, each Defias, gnoll or kobold row against its
+  slot's, every
   alternative's bodies and effective health, which boss each
   alternative holds, each group's kind under each pair, count,
   pack, delay, interval and turn, the packs' timing, rows, arcs and the

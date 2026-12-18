@@ -1,16 +1,15 @@
 local addonName, ns = ...
 
 -- The Rogue: its kit and its three families' cards, on the shared neutral
--- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge
--- and the Defias, two families a run, with its rules and waves
--- (Content/Roster.lua). Distances are in arena units,
--- times in ticks (20 per second), powers in basis points of the class
--- unit (40). Card ids are spell ids
--- and icons are file ids; card names and faces live in the locale table
--- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.
--- Ids come from block 4 (4001-4999, docs/classes.md): abilities
--- 4001-4399, statuses 4400-4449, buffs 4450-4499, counters 4500-4549,
--- wards 4600-4699, kinds 4800-4999.
+-- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge,
+-- the Defias and the gnolls and kobolds, two families a run, with its
+-- rules and waves (Content/Roster.lua). Distances are in arena units,
+-- times in ticks (20 per second), powers in basis points of the class unit
+-- (40). Card ids are spell ids and icons are file ids; card names and
+-- faces live in the locale table under CARD_<id> and CARD_<id>_FACE,
+-- outside the hashed content. Ids come from block 4 (4001-4999,
+-- docs/classes.md): abilities 4001-4399, statuses 4400-4449, buffs
+-- 4450-4499, counters 4500-4549, wards 4600-4699, kinds 4800-4999.
 
 local Content = ns.Content or {}
 ns.Content = Content

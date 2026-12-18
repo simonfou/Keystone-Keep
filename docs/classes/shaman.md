@@ -5,11 +5,12 @@ The Shaman's class content (`Content/Shaman.lua`, strings in
 tower that casts Lightning Bolt and clears its ring with Fire Nova, and
 builds on one of three starters: Chain Lightning through the swarm, a
 Windfury-imbued weapon that fights in contact, or totems. It runs on the
-shared neutral cards and on the roster of the murlocs, the Scourge and
-the Defias, two families a run (`Content/Roster.lua`) with its rules,
-every enemy of which ends in contact with the tower. This page holds its
-kit, its families, its tree, the numbers its balance rests on, and where
-the content departs from the 1.x spells.
+shared neutral cards and on the roster of the murlocs, the Scourge, the
+Defias and the gnolls and kobolds, two families a run
+(`Content/Roster.lua`) with its rules, every enemy of which ends in
+contact with the tower. This page holds its kit, its families, its tree,
+the numbers its balance rests on, and where the content departs from the
+1.x spells.
 
 ## Kit
 
@@ -193,11 +194,11 @@ tune:
 - The greedy and always-Skip pickers take the first starter in card
   order, Chain Lightning. A family script takes its family's cards in
   card order, whatever they are worth, and loses every run.
-- What drafting is worth: a tower that skips every draft keeps a rank-I
-  Lightning Bolt, Chain Lightning and Fire Nova. They hold the swarm,
-  but its Skips heal nothing and Ras Frostwhisper (Gilnid in a murlocs +
-  Defias run) leads wave 10 with 4400 health and blows of 76: its health
-  runs out on wave 11 in 59 of the 60 runs.
+- What drafting is worth: a tower that skips every draft keeps a
+  rank-I Lightning Bolt, Chain Lightning and Fire Nova. They hold the
+  swarm, but its Skips heal nothing and Ras Frostwhisper (Gilnid where
+  the Defias hold the heavy half) leads wave 10 with 4400 health and
+  blows of 76: its health runs out on wave 11 in 59 of the 60 runs.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).

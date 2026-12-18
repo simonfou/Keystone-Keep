@@ -5,11 +5,11 @@ The Mage's class content (`Content/Mage.lua`, strings in
 artillery caster that wands the approach, clears its ring with Arcane
 Explosion, and builds a state (Arcane Charges, burns, chills and
 freezes) to cash in. It runs on the shared neutral cards and on the
-roster of the murlocs, the Scourge and the Defias, two families a run
-(`Content/Roster.lua`) with its rules, every enemy of which ends in
-contact with the tower. This page holds its kit, its three families, its
-tree, the numbers its balance rests on, and where the content departs
-from the 1.x spells or simplifies them.
+roster of the murlocs, the Scourge, the Defias and the gnolls and
+kobolds, two families a run (`Content/Roster.lua`) with its rules, every
+enemy of which ends in contact with the tower. This page holds its kit,
+its three families, its tree, the numbers its balance rests on, and
+where the content departs from the 1.x spells or simplifies them.
 
 ## Kit
 
@@ -287,12 +287,12 @@ tune:
 - The greedy and always-Skip pickers take the first starter in card
   order, Arcane Missiles. A family script takes its family's cards in
   card order, whatever they are worth.
-- What drafting is worth: a tower that skips every draft keeps a rank-I
-  Shoot, Arcane Missiles, Arcane Explosion and Frost Armor. They hold
-  the swarm, but its Skips heal nothing and Ras Frostwhisper (Gilnid in
-  a murlocs + Defias run) leads wave 10 with 4400 health and blows of
-  76: its health runs out there. Over
-  i = 1-100, 82 always-Skip runs end on wave 10, 17 on wave 9 and one on
+- What drafting is worth: a tower that skips every draft keeps a
+  rank-I Shoot, Arcane Missiles, Arcane Explosion and Frost Armor.
+  They hold the swarm, but its Skips heal nothing and Ras Frostwhisper
+  (Gilnid where the Defias hold the heavy half) leads wave 10 with
+  4400 health and blows of 76: its health runs out there. Over i =
+  1-100, 82 always-Skip runs end on wave 10, 17 on wave 9 and one on
   wave 8.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 10, and the random picker wins at most 9 of the first 60

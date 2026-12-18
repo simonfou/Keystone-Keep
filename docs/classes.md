@@ -891,9 +891,9 @@ the shared buffs or a copied rule changes every class.
 Every class set runs on one roster, its `enemies` and `waves` both that
 roster's own tables:
 
-- `Content.roster` (`Content/Roster.lua`, kinds 50-83): three families,
-  the murlocs, the Scourge and the Defias, of which a run meets the two
-  of the family pair its seed draws, every enemy walking into contact,
+- `Content.roster` (`Content/Roster.lua`, kinds 50-100): four families,
+  the murlocs, the Scourge, the Defias and the gnolls and kobolds, of
+  which a run meets the two of the family pair its seed draws, every enemy walking into contact,
   and 20 waves of packs whose alternatives the run's seed draws, with
   lesser bosses on waves 5, 10 and 15 and an end boss on 20
   ([enemies.md](enemies.md)). A set on it references
@@ -945,24 +945,26 @@ Within the block:
   1-5 and 7, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-99 belong to enemies: 50-83 are the roster's, drawn as
+- Kinds 40-199 belong to enemies: 50-100 are the roster's, drawn as
   tokens: 50-66 the murlocs and the Scourge (50-59 regular enemies,
   60-64 lesser bosses, 65-66 end bosses), 67-83 the Defias, each its
-  slot's kind + 17 (67-76, 77-81, 82-83); 40-49 are the legacy test
-  set's roster, which no class plays and the addon does not ship. Kinds
-  2-19 are the test fixture's.
+  slot's kind + 17 (67-76, 77-81, 82-83), and 84-87, 94, 95, 97 and 100
+  the gnolls and kobolds, each its light slot's kind + 34; 40-49 are the
+  legacy test set's roster, which no class plays and the addon does not
+  ship. Kinds 2-19 are the test fixture's.
 - Card ids are spell ids and icons are file ids, outside the blocks. A
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's
   header, not presentation keys.
-- Within that range, kinds 50-83 are `Content.roster`'s
+- Within that range, kinds 50-100 are `Content.roster`'s
   (`Content.roster.kinds`: FORAGER 50, COASTRUNNER 51, HUNTER 52, ORACLE
   53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER 59,
   MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64, RAMSTEIN
   65, AKUMAI 66, THUG 67, NIGHTRUNNER 68, HIGHWAYMAN 69, SQUALLSHAPER 70,
   PIRATE 71, WATCHER 72, ENGINEER 73, SHREDDER 74, EVOKER 75, TASKMASTER
   76, PADFOOT 77, THREDD 78, FOEREAPER 79, MORTWAKE 80, GILNID 81,
-  GREENSKIN 82, VANCLEEF 83).
+  GREENSKIN 82, VANCLEEF 83, KOBOLD 84, OUTRUNNER 85, SCOUT 86, MYSTIC
+  87, NARG 94, SWIFTBITE 95, BRASHCLAW 97, HOGGER 100).
 
 A test over every class set in `Content.classes` checks the blocks, that
 no card id, ability id or tower, ward or pet kind appears in two classes,

@@ -1,14 +1,14 @@
 local addonName, ns = ...
 
--- The Shaman: its kit and its three families' cards, on the shared
--- neutral cards (Content/Shared.lua) and the roster of the murlocs, the
--- Scourge and the Defias, two families a run, with its rules and waves
--- (Content/Roster.lua), every enemy
--- of which ends in contact with the tower. Distances are in arena units,
--- times in ticks (20 per second), powers in basis points of the class
--- unit (90, one rank-1 Lightning Bolt). Card ids are spell ids and icons
--- are file ids; card names and faces live in the locale table under
--- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
+-- The Shaman: its kit and its three families' cards, on the shared neutral
+-- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge,
+-- the Defias and the gnolls and kobolds, two families a run, with its
+-- rules and waves (Content/Roster.lua), every enemy of which ends in
+-- contact with the tower. Distances are in arena units, times in ticks (20
+-- per second), powers in basis points of the class unit (90, one rank-1
+-- Lightning Bolt). Card ids are spell ids and icons are file ids; card
+-- names and faces live in the locale table under CARD_<id> and
+-- CARD_<id>_FACE, outside the hashed content.
 
 local Content = ns.Content or {}
 ns.Content = Content
