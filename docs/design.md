@@ -198,12 +198,13 @@ Combat rules shared by every class:
 - **Who enemies attack**: the tower, or an ally that taunted them; a melee
   pet's bite counts as a taunt. Other allies (totems, wards, pets) are never
   attacked.
-- **Retaliation is support only**: damage dealt when enemies hit the tower
-  never carries a family. Each family must kill a lone boss mostly with its
-  own damage; a headless "boss alone" test checks every family against
-  each end boss its roster can bring. Effects that
-  turn Armor, max health or a shield into damage read the class's base
-  values only, never The Keep or Stat cards.
+- **Retaliation is support only**: damage dealt when enemies hit the
+  tower never carries a family. Each family must kill a lone boss mostly
+  with its own damage; a headless "boss alone" report measures every
+  family against each end boss its roster can bring, at keystone 5,
+  against the median of every class's families. Effects that turn Armor,
+  max health or a shield into damage read the class's base values only,
+  never The Keep or Stat cards.
 - **Crits**: 5% base chance for x1.5 damage. Direct hits can crit;
   damage-over-time ticks never do.
 - **Control**: when a root, stun or freeze ends, the enemy is immune to all

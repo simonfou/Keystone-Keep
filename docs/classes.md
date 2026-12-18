@@ -503,23 +503,25 @@ the first boss of its last wave or of each of that wave's alternatives.
   level's Keep cap (4 points a level, nodes in content order), so
   `0,0,3,3` takes `0,0,3,1` at keystone 1.
 - `lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]` measures each family
-  alone against the boss at keystone 7, at its own wave's scale with
-  Tyrannical's 30% more health and damage on top. The build is the
+  alone against each end boss at keystone 5, at the scale of the wave
+  that brings it, with no affix on top. The build is the
   family's starter and cards in card order, each only when the draft
   could offer it to the build so far (spells up to the spell slots, one
   card per slot, talents at their pick limit), spells and the base
   attack at rank IV, the family's ultimate fired as soon as the boss
   stands, and the auto-placer on; the class's `support` cards (defence
   and retaliation) stay out. It
-  prints each seed's ticks to kill and their median, and the ratio to a
-  fixed reference: the median of the legacy test set's three families
-  (1450 ticks; `tests/legacy.lua` holds the Shaman's kit, cards and tree
-  on the legacy roster, frozen). The reference is read at the shared
-  rules' keystone step, 10% a level, and a class at its own set's: on
-  the roster's steps, the boss of keystone 7 has about 0.81 of the
-  health and damage the same row has at 10% (1.08^4 x 1.025^2 over
-  1.10^6).
-  A family more than 1.5 times away from it, either way, is flagged.
+  prints each seed's ticks to kill and their median, and the ratio to
+  that boss's reference: the median, over every family of the nine
+  classes, of the family's median time against that boss, pinned in
+  `tests/balance.lua` (`Balance.BOSS_REFERENCE`, one entry per end boss
+  of `Content.roster`) so that one class's tuning never moves another's
+  reference. A family past 1.5 times its boss's reference is marked
+  "past x1.5": the mark is a report, not a failure, and a faster family
+  is not marked. The end bosses of one slot hold rows equal but for
+  their creature type and that of the adds they call, so every class
+  reads the same numbers against them but the Paladin, whose Holy Wrath
+  and Exorcism read the Unholy mark that Undead and Demons carry.
   The run's tower has 2,000,000 health so that it never falls, which
   alone would read a plate class's extra health as nothing. So the tool
   also prints each family's **margin**, from a second run per seed with
@@ -533,11 +535,12 @@ the first boss of its last wave or of each of that wave's alternatives.
   10% or less then opens only when one step's damage crosses it). The margin is the time the boss would
   need to kill the real tower, at the net health per tick it lost, over
   the time the run took to kill the boss; that is, its maximum health
-  over the health the kill cost it, health costs included. A margin
-  under 1 means the real tower falls first; a tower that falls from
-  above the floor in one tick has none ("-"). The median over the seeds
-  is printed with its ratio to the reference margin, the median of the
-  legacy test set's three families' (1.59).
+  over the health the kill cost it, health costs included. The median
+  over the seeds is printed. A margin under 1 means the real tower
+  falls first, and the line says so; a tower that loses no health reads
+  "none lost". A seed whose tower falls from above the floor in one
+  tick, or whose boss outlives the run's limit, has no margin, and the
+  line then reads "-" alone.
   The build drops the tree, so the rows an ultimate's own node carries
   (a Bladestorm pulse, a Challenging Shout counter-strike) are missing
   from these numbers. With `node`, each family adds a line with two more
@@ -545,7 +548,7 @@ the first boss of its last wave or of each of that wave's alternatives.
   sits on: one with the ultimate fired as above, so that only the node's
   rows differ, and one with it fired once the boss stands at the tower
   rather than as it appears, so that a pulse with a radius reaches it.
-  The first margin, the times and the flags stay as they are without
+  The first margin, the times and the marks stay as they are without
   `node`; the node margins are reported, not gated. The bosses are the
   set's own end bosses (`Balance.endBosses`: the first boss of the last
   wave, or of each of its alternatives, each boss once; on a set with
@@ -557,15 +560,18 @@ the first boss of its last wave or of each of that wave's alternatives.
   group field it does not read stops it, so a boss cannot hide there).
   The node margins' default is the set's one end boss
   (`Balance.endBoss`, which refuses a set with several, so that no
-  measure stands for one end boss of many; the pinned reference likewise
-  requires the legacy set to have one). A boss stands at the scale of
-  the first of the set's waves that brings it; when every class measured
-  has one boss at one scale, the header names it; otherwise each class
-  names each of its end bosses (and on a set with pairs, the pairs it
-  ends) and measures every family against each (on `Content.roster`:
+  measure stands for one end boss of many). An end boss stands at the
+  last wave's scale, where every pair it ends meets it, even when a wave
+  before brings it under another pair. Each class names each of its end
+  bosses, with the pairs it ends on a set with pairs and its reference,
+  and measures every family against each (on `Content.roster`:
   Ramstein, Captain Greenskin, King Gordok, Lord Kazzak, Aku'mai, Edwin
-  VanCleef and Hogger). The report is `Balance.bossAloneReport`, which
-  a test also runs on a set of its own.
+  VanCleef and Hogger). The report ends with the read: per end boss,
+  the median of every family it measured (a family with no median
+  counts as the slowest) and how many of them lie past x1.5; with
+  `all`, that median is the one `Balance.BOSS_REFERENCE` pins. The
+  report is `Balance.bossAloneReport`, which a test also runs on a set
+  of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a

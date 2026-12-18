@@ -208,9 +208,9 @@ inside the addon.
     and Tranquility; Nature's Grasp.
 - Balance tools for every class: `tools/balance.lua` takes the class,
   family pickers by index or name and an auto-placer for the placeable;
-  `tools/bossalone.lua` measures each family alone against a keystone-7
-  boss, with its time to kill and its margin against the class's real
-  tower.
+  `tools/bossalone.lua` measures each family alone against each end boss
+  at keystone 5, with its time to kill against the median of every
+  class's families and its margin against the class's real tower.
 - Headless tests for every class set, run in parallel shards by
   `tools/test.sh`: budgets and id blocks, strings, tough runs that fire
   every ability, exact restores, zero allocation and tick time at 500
