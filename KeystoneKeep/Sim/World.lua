@@ -135,10 +135,14 @@ function World.threatOf(spec, seed)
   return floorDiv((z - 1) * spec.threatN, Rng.M1) + 1
 end
 
--- Family pairs a content set may declare (rules.pairs): as many as the
--- alternatives a wave may hold, so that one wave can give every pair an
--- alternative of its own.
-World.PAIR_MAX = World.ALT_MAX
+-- Family pairs a content set may declare (rules.pairs). Eight families
+-- make 28 pairs. Nothing in a run needs fewer: the pair draw is exact far
+-- past it, and a wave's alternatives do not bound the pairs, since a
+-- group names one kind a pair (enemies) and an alternative without pair
+-- belongs to every pair. The bound keeps small what grows with the pairs
+-- at compile: each such group's kinds and, per wave whose alternatives
+-- list pairs, a list of alternatives a pair.
+World.PAIR_MAX = 32
 
 -- The run's family pair, 1 .. spec.pairN (0: content without pairs): the
 -- second draw of SPAWN substream 0, the threat's being the first, on a
@@ -161,6 +165,14 @@ function World.groupFull(world, g)
   local list = world.spec.groupThreatCount[g]
   if list ~= nil and world.threat > 0 then return list[world.threat] end
   return world.spec.groupCount[g]
+end
+
+-- Group g's enemy (an index into spec.enemies) in this run: its kind
+-- under the run's family pair when it names one a pair, else its enemy.
+function World.groupEnemy(world, g)
+  local list = world.spec.groupPairEnemy[g]
+  if list ~= nil then return list[world.pair] end
+  return world.spec.groupEnemy[g]
 end
 
 function World.alloc(spec, header)

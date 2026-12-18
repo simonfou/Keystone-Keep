@@ -761,8 +761,8 @@ filters, modifiers and crits read. No step reads the type itself.
   spawns, the spawns still to come, early clear and the win test. Before
   a wave starts its alternatives count for nothing, and no win comes
   while any wave's alternative is still to pick. With family pairs, an
-  alternative that lists `pair` belongs to that pair alone (Family pairs,
-  below).
+  alternative that lists `pair` belongs to that pair alone, and a group
+  may name its enemy under each pair (Family pairs, below).
 - **Run threats.** Content whose `rules.threats` is n (1 to 8) draws one
   threat per run, 1 to n with even odds: the first draw of SPAWN
   substream 0, which no wave uses, on a copy of that stream's words, so
@@ -774,21 +774,30 @@ filters, modifiers and crits read. No step reads the type itself.
   schedule, the spawns still to come and a snapshot's bounds read that.
   Content without threats ignores `counts`: every group spawns its
   `count`.
-- **Family pairs.** Content whose `rules.pairs` is n (1 to 16) draws one
+- **Family pairs.** Content whose `rules.pairs` is n (1 to 32) draws one
   family pair per run, 1 to n with even odds: the second draw of SPAWN
   substream 0, the threat's being the first, on a copy of that stream's
   words. It reads the seed alone, moves no stream of the run and leaves
   a seed's threat as it is, whatever the pairs; with one pair it draws
   nothing. The world holds it as `pair` (0 without pairs), derived from
-  the seed and never saved. A wave's alternative may then list `pair`,
-  the pair it belongs to; an alternative without it belongs to every
-  pair. As a wave whose alternatives list pairs starts, the same first
-  draw of its own spawn stream picks one of the run's pair's
-  alternatives, in list order, with even odds (one draw even when the
-  pair has a single alternative). A wave whose alternatives list no pair
-  picks among all of them, by the same draw and arithmetic as content
-  without pairs. A snapshot's picks must be alternatives of the run's
-  pair.
+  the seed and never saved. Content with pairs writes one wave table for
+  every pair:
+  - A group may list `enemies`, its enemy under each pair, in place of
+    `enemy`: the run spawns `enemies[pair]` (`World.groupEnemy`), with
+    the group's counts, timing and pack. A group with `enemy` spawns that
+    kind under every pair. A group's kinds are all bosses or none, so it
+    is a boss group under every pair or under none, and the last wave's
+    boss groups decide the win alike under each pair: the run is won
+    once its own pair's bosses have spawned and died.
+  - A wave's alternative may list `pair`, the pair it belongs to, for a
+    shape of that pair's own; an alternative without it belongs to every
+    pair. As a wave whose alternatives list pairs starts, the same first
+    draw of its own spawn stream picks one of the run's pair's
+    alternatives, in list order, with even odds (one draw even when the
+    pair has a single alternative). A wave whose alternatives list no
+    pair picks among all of them, by the same draw and arithmetic as
+    content without pairs, whatever its groups' `enemies`.
+  - A snapshot's picks must be alternatives of the run's pair.
 - A wave cleared early pulls the schedule forward: once every enemy of
   the waves so far has spawned and none is left, the next wave (and the
   draft before it) starts with the next tick, and every spawn still to
@@ -1506,10 +1515,14 @@ invariants:
 - A wave lists `groups` or `alts`, not both; `alts` is a list of 2 to
   16 alternatives with no gap, each a table with `groups` (a list of at
   least one) and no `at` or `scale` of its own.
-- `rules.pairs` is 0 to 16. An alternative's `pair` is 1 to
-  `rules.pairs`; content without pairs lists none. A wave whose
-  alternatives list pairs holds at least one alternative for each pair
-  (its own or one without `pair`).
+- `rules.pairs` is 0 to 32. An alternative's `pair` is 1 to
+  `rules.pairs`; content without pairs lists none, and no wave or group
+  lists one. A wave whose alternatives list pairs holds at least one
+  alternative for each pair (its own or one without `pair`).
+- A group lists `enemy` or `enemies`, not both. `enemies` needs pairs:
+  it is a list of exactly `rules.pairs` kinds with no gap, each a kind of
+  the content's enemies, and either all of them carry the boss flag or
+  none does.
 - An echo needs a delay of at least 1 tick and a power; an extra attack
   a power. Both powers are at most 1000%. A later firing, at its own
   target or at the trigger's, needs an ability, a delay of 1 to 100,000
@@ -2141,7 +2154,7 @@ checks the combinations the compiler refuses. Units:
 | `lowHpBp` | bp, 0 to 10,000 | 2000 | the health share at or below which an enemy carries LOW |
 | `blockBp` | bp, 0 to 10,000 | 5000 | the share of a blocked hit that lands |
 | `threats` | 0 to 8 | 0 (none) | run threats the seed draws one of; groups may list `counts` |
-| `pairs` | 0 to 16 | 0 (none) | family pairs the seed draws one of; alternatives may list `pair` |
+| `pairs` | 0 to 32 | 0 (none) | family pairs the seed draws one of; alternatives may list `pair`, groups `enemies` |
 | `rarityWeights` | list of 4, each 1 to 1000 | 60, 28, 10, 2 | offer weight per rarity, Common to Epic |
 
 ### Tower (`tower`)
@@ -2452,7 +2465,8 @@ always Nearest.
 | `groups` | list | none | its spawn groups |
 | `alts` | 2 to 16 sets, each `{ groups = ... }` | none | alternative group sets, one picked as the wave starts (in place of `groups`) |
 | `pair` | 1 to `rules.pairs` | none (every pair) | an alternative's family pair: it is picked only in that pair's runs |
-| `enemy` | enemy kind | required | a group's enemy |
+| `enemy` | enemy kind | required (or `enemies`) | a group's enemy |
+| `enemies` | list of `rules.pairs` enemy kinds | none | a group's enemy under each family pair, in place of `enemy`; all bosses or none |
 | `count` | 1 to 1000 (0 to 1000 with `counts`) | required | a group's enemies |
 | `counts` | list of `rules.threats` counts, each 0 to 1000 | none | a group's enemies under each run threat, in place of `count`; ignored without threats |
 | `every` | ticks, 1 to 100,000 | required | between a group's spawn events (one enemy each, or one pack) |

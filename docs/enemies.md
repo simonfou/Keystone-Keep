@@ -156,9 +156,14 @@ same effective health (8160 and 8100 at scale 1).
   [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run))
   also draws the run's pair from its seed: the second draw of the same
   copy of spawn substream 0, so a seed's threat is the same with or
-  without pairs. It is never saved, and each wave whose alternatives
-  list pairs picks, by the same first draw of its stream, among the
-  alternatives of the run's pair only.
+  without pairs. It is never saved. One wave table serves every pair:
+  a group may name one kind a pair (`enemies`) and spawns its run's
+  pair's kind, with the same counts, timing and packs, so a wave picks
+  its alternative by the same draw whatever the pair and the threat
+  leans it alike. A shape of one pair's own is an alternative that lists
+  that pair: each wave whose alternatives list pairs picks, by the same
+  first draw of its stream, among the alternatives of the run's pair
+  only.
 
 ## Run threats
 

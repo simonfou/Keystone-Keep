@@ -83,7 +83,7 @@ end
 -- lowest offset up.
 local function spawnPack(world, g, dir, n)
   local spec = world.spec
-  local e, arc, per = spec.groupEnemy[g], spec.groupArc[g], spec.groupRows[g]
+  local e, arc, per = World.groupEnemy(world, g), spec.groupArc[g], spec.groupRows[g]
   local scale = spec.waveScale[spec.groupWave[g]]
   local dist = spec.spawnDist
   local m = 0
@@ -190,7 +190,7 @@ local function runSchedule(world)
       if not World.hasRoom(world) then return end
       local h = Rng.find(world, Rng.SPAWN, spec.groupWave[g])
       local dir = Rng.below(world, h, 256)
-      World.spawnEnemy(world, spec.groupEnemy[g], dir, nil, spec.waveScale[spec.groupWave[g]])
+      World.spawnEnemy(world, World.groupEnemy(world, g), dir, nil, spec.waveScale[spec.groupWave[g]])
       left[g] = left[g] - 1
       nextAt[g] = nextAt[g] + spec.groupEvery[g]
       sched.remaining = sched.remaining - 1

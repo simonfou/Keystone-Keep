@@ -412,6 +412,13 @@ inside the addon.
   threat does not move. A wave's alternative may list the pair it
   belongs to, and a wave whose alternatives list pairs picks among the
   run's pair's. The roster declares none and plays as before.
+- A wave group may name its enemy under each family pair (`enemies`, one
+  kind a pair, all bosses or none), so one wave table serves every pair:
+  the run spawns its pair's kind with the group's counts, timing and
+  packs. Content may declare up to 32 pairs. Compile refuses a list of
+  the wrong length, a list in content without pairs, a group naming both
+  forms, an unknown kind, bosses mixed with other enemies, and a `pair`
+  on a wave or a group.
 
 ### Changed
 

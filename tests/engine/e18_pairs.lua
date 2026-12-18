@@ -1,11 +1,12 @@
 -- Family pairs: content whose rules declare pairs draws one of them from
--- the run's seed alone, and a wave's alternative may list the pair it
--- belongs to. The draw and its spread beside the threat's, the streams it
--- leaves alone, the pick among the pair's alternatives, the compile
--- checks, the bodies each pair spawns and the win its last pick decides,
--- exact restores and replays under every pair, and content without pairs
--- picking as before. Built on small content of its own, registered at
--- load as Content.sets.PR_*.
+-- the run's seed alone, a wave's alternative may list the pair it belongs
+-- to, and a group may name its enemy under each pair. The draw and its
+-- spread beside the threat's, the streams it leaves alone, the pick among
+-- the pair's alternatives, the kind a group spawns under each pair, the
+-- compile checks, the bodies each pair spawns and the win its last wave
+-- decides, exact restores and replays under every pair, no allocation in
+-- step, and content without pairs picking as before. Built on small
+-- content of its own, registered at load as Content.sets.PR_*.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -436,4 +437,288 @@ test("pairs: restore refuses a wave's pick outside the run's pair", function()
   eq(reason(4), nil, "the shared alternative")
   eq(reason(2), "snapshot wave alternative out of range", "pair 2's alternative")
   eq(reason(3), "snapshot wave alternative out of range", "pair 3's alternative")
+end)
+
+---------------------------------------------------------------------------
+-- A group's enemy under each pair (enemies)
+
+local K_BOSS_C = 7
+
+-- base() with a third boss kind.
+local function fillBase(threats, pairN, waves)
+  local c = base(threats, pairN, waves)
+  c.enemies[#c.enemies + 1] = { kind = K_BOSS_C, hp = 1000, armor = 0, radius = 4, speed = 100, damage = 0,
+    cooldown = 20, range = 0, flags = D.FLAG_BOSS }
+  return c
+end
+
+-- The waves of the fill sets, each group's kind given by kinds(list): a
+-- group naming one kind a pair ({ enemies = list }) or a single kind. A
+-- plain first wave, a second of three alternatives (one a threat lists
+-- counts in), a last of two that each hold a boss group. With packs, the
+-- groups spawn in packs and the second wave turns.
+local function fillWaves(kinds, packs)
+  local function grp(list, count, every, delay, extra)
+    local out = kinds(list)
+    out.count, out.every, out.delay = count, every, delay
+    for k, v in pairs(extra or {}) do out[k] = v end
+    if packs and not out.pack then out.pack = 1 end
+    return out
+  end
+  return {
+    { at = 0, groups = {
+      grp({ K_WALKER, K_BRUTE, K_ARCHER }, 4, 10, 0, packs and { pack = 2, arc = 4 } or nil),
+      grp({ K_ARCHER }, 1, 10, 5),
+    } },
+    { at = 300, alts = {
+      { groups = { grp({ K_ARCHER, K_WALKER, K_BRUTE }, 1, 10, 0, { counts = { 1, 3 } }),
+        grp({ K_BRUTE }, 2, 10, 0, packs and { turn = 128 } or nil) } },
+      { groups = { grp({ K_BRUTE, K_BRUTE, K_WALKER }, 2, 20, 0) } },
+      { groups = { grp({ K_WALKER, K_ARCHER, K_ARCHER }, 3, 10, 0) } },
+    } },
+    { at = 600, alts = {
+      { groups = { grp({ K_BOSS_A, K_BOSS_B, K_BOSS_C }, 1, 1, 0), grp({ K_WALKER, K_BRUTE, K_ARCHER }, 2, 5, 0) } },
+      { groups = { grp({ K_BOSS_C, K_BOSS_A, K_BOSS_B }, 1, 1, 0) } },
+    } },
+  }
+end
+
+-- A group of fill waves: every pair's kind, or only pair p's (a list of
+-- one kind is that kind under every pair).
+local function filled(list)
+  if #list == 1 then return { enemy = list[1] } end
+  return { enemies = list }
+end
+local function onlyPair(p)
+  return function(list) return { enemy = list[#list == 1 and 1 or p] } end
+end
+
+sets.PR_FILL = fillBase(2, 3, fillWaves(filled))
+sets.PR_FILLPACK = fillBase(2, 3, fillWaves(filled, true))
+for p = 1, 3 do
+  sets["PR_FILL_P" .. p] = fillBase(2, nil, fillWaves(onlyPair(p)))
+  sets["PR_FILLPACK_P" .. p] = fillBase(2, nil, fillWaves(onlyPair(p), true))
+end
+
+-- Run seed's spawns to tick limit: one line a spawn event (tick, kind,
+-- position), and the run.
+local function spawnLines(class, seed, limit)
+  local w = run(class, seed)
+  local out = {}
+  local function note(kind, id, b, x, y)
+    if kind == "spawn" then out[#out + 1] = ("%d %d %d %d %d"):format(w.tick, id, b, x, y) end
+  end
+  while w.status == "running" and w.tick < limit do
+    Sim.step(w)
+    Sim.drainEvents(w, note)
+  end
+  return out, w
+end
+
+test("pairs: a group naming one kind a pair spawns its run's pair's kind, where one naming it alone would", function()
+  local spec = Sim.compile(sets.PR_FILL)
+  eq(spec.anyPairEnemy, 1, "fills compiled")
+  eq(spec.groupEnemy[1] .. " " .. table.concat(spec.groupPairEnemy[1], " "), "0 1 2 3", "group 1: one index a pair")
+  eq(spec.groupPairEnemy[2], nil, "group 2 names one enemy")
+  eq(Sim.compile(sets.PR_FILL_P1).anyPairEnemy, 0, "no fills")
+  local seen = {}
+  for _, set in ipairs({ "PR_FILL", "PR_FILLPACK" }) do
+    for i = 1, 60 do
+      local seed = seedOf(i)
+      local lines, w = spawnLines(set, seed, 1000)
+      local p = w.pair
+      seen[set .. p] = true
+      local want, alone = spawnLines(set:gsub("^(PR_FILL%a*)$", "%1_P" .. p), seed, 1000)
+      eq(#lines, #want, ("%s, seed %d, pair %d: the spawns"):format(set, i, p))
+      eq(table.concat(lines, "\n"), table.concat(want, "\n"), ("%s, seed %d, pair %d: each spawn"):format(set, i, p))
+      eq(w.threat, alone.threat, "the same threat")
+      for k = 2, 3 do eq(w.sched.pick[k], alone.sched.pick[k], "the same pick") end
+      -- Wave 1's bodies: group 1's four of the pair's kind, and no other
+      -- pair's, beside group 2's archer.
+      local kinds = {}
+      for _, line in ipairs(lines) do
+        local tick, kind = line:match("^(%d+) %d+ (%d+)")
+        if tonumber(tick) < 300 and tonumber(kind) ~= 1 then kinds[#kinds + 1] = tonumber(kind) end
+      end
+      table.sort(kinds)
+      local own = ({ K_WALKER, K_BRUTE, K_ARCHER })[p]
+      local wave1 = { own, own, own, own, K_ARCHER }
+      table.sort(wave1)
+      eq(table.concat(kinds, " "), table.concat(wave1, " "), ("%s, seed %d: wave 1's bodies"):format(set, i))
+    end
+  end
+  for p = 1, 3 do check(seen["PR_FILL" .. p] and seen["PR_FILLPACK" .. p], "pair " .. p .. " drawn on both sets") end
+end, nil, 5)
+
+test("pairs: a run whose last wave's boss groups name one boss a pair is won once its pair's bosses die", function()
+  local function winningFill()
+    local c = fillBase(2, 3, {
+      { at = 0, groups = { { enemies = { K_WALKER, K_BRUTE, K_ARCHER }, count = 1, counts = { 1, 2 }, every = 10,
+        delay = 0 } } },
+      { at = 300, alts = {
+        { groups = { { enemies = { K_BOSS_A, K_BOSS_B, K_BOSS_C }, count = 1, every = 1, delay = 0 },
+          { enemies = { K_WALKER, K_BRUTE, K_ARCHER }, count = 0, counts = { 0, 3 }, every = 5, delay = 0 } } },
+        { groups = { { enemies = { K_BOSS_C, K_BOSS_A, K_BOSS_B }, count = 1, every = 1, delay = 0 },
+          { enemies = { K_BOSS_B, K_BOSS_C, K_BOSS_A }, count = 1, every = 1, delay = 30 } } },
+      } },
+    })
+    c.tower.mods = nil
+    c.abilities[1].cd, c.abilities[1].delay, c.abilities[1].power = 3, nil, 30000
+    for _, e in ipairs(c.enemies) do e.hp = e.flags and 300 or 100 end
+    return c
+  end
+  sets.PR_FILLWIN = winningFill()
+  local spec = Sim.compile(sets.PR_FILLWIN)
+  eq(spec.bossGroupN .. " " .. spec.altBossN[1] .. " " .. spec.altBossN[2], "3 1 2", "the last wave's boss groups")
+  -- Per pair, the bosses of each alternative.
+  local BOSSES = {
+    { { K_BOSS_A }, { K_BOSS_C, K_BOSS_B } },
+    { { K_BOSS_B }, { K_BOSS_A, K_BOSS_C } },
+    { { K_BOSS_C }, { K_BOSS_B, K_BOSS_A } },
+  }
+  local seen = {}
+  for i = 1, 30 do
+    local w = run("PR_FILLWIN", seedOf(i))
+    local spawned = {}
+    local function note(kind, _, b)
+      if kind == "spawn" and b >= K_BOSS_A then spawned[#spawned + 1] = b end
+    end
+    while w.status == "running" and w.tick < 5000 do
+      Sim.step(w)
+      Sim.drainEvents(w, note)
+    end
+    local p, a = w.pair, w.sched.pick[2]
+    seen[p .. ":" .. a] = true
+    eq(w.status, "won", ("seed %d, pair %d, alternative %d"):format(i, p, a))
+    eq(table.concat(spawned, " "), table.concat(BOSSES[p][a], " "), ("seed %d, pair %d: the bosses spawned"):format(i, p))
+    eq(w.cache.bossN, 0, "no boss stands")
+  end
+  for p = 1, 3 do check(seen[p .. ":1"] or seen[p .. ":2"], "pair " .. p .. " drawn") end
+  sets.PR_FILLWIN = nil
+end, nil, 2)
+
+test("pairs: fills leave the threat and each group's count under it as they are", function()
+  local spec, alone = Sim.compile(sets.PR_FILL), Sim.compile(sets.PR_FILL_P2)
+  eq(spec.groupN, alone.groupN, "the same groups")
+  for i = 1, 200 do
+    local seed = seedOf(i)
+    eq(World.threatOf(spec, seed), World.threatOf(alone, seed), "threat, seed " .. i)
+  end
+  for i = 1, 24 do
+    local w, a = run("PR_FILL", seedOf(i)), run("PR_FILL_P2", seedOf(i))
+    eq(w.threat, a.threat, "the run's threat, seed " .. i)
+    for gi = 1, spec.groupN do
+      eq(World.groupFull(w, gi), World.groupFull(a, gi), ("seed %d, group %d's count"):format(i, gi))
+      eq(w.sched.left[gi], a.sched.left[gi], ("seed %d, group %d's spawns"):format(i, gi))
+    end
+    -- The group that lists counts spawns its threat's.
+    eq(World.groupFull(w, 3), ({ 1, 3 })[w.threat], "seed " .. i .. ": counts[threat]")
+  end
+end)
+
+test("pairs: a run with fills restored or replayed at any point plays as the plain run, under every pair", function()
+  for _, set in ipairs({ "PR_FILL", "PR_FILLPACK" }) do
+    local spec = Sim.compile(sets[set])
+    for p = 1, 3 do
+      local seed = seedFor(spec, p)
+      local w = run(set, seed)
+      local hashes = {}
+      playTo(w, 900, hashes)
+      local want = Sim.hash(w) .. " " .. w.status .. " " .. w.wave .. " " .. w.tick
+      local again = run(set, seed)
+      playTo(again, 900)
+      eq(Sim.hash(again) .. " " .. again.status .. " " .. again.wave .. " " .. again.tick, want,
+        ("%s, pair %d: replayed"):format(set, p))
+      for _, at in ipairs({ 0, 3, 25, 305, 340, 605, 640 }) do
+        local r = run(set, seed)
+        playTo(r, at)
+        local snap = Sim.snapshot(r)
+        local back = assert(Sim.restore(snap))
+        eq(back.pair, p, ("%s, pair %d, tick %d: the pair restored"):format(set, p, at))
+        eq(Sim.snapshot(back), snap, ("%s, pair %d, tick %d: re-snapshot"):format(set, p, at))
+        while back.status == "running" and back.tick < 900 do
+          Sim.step(back)
+          Sim.drainEvents(back, function() end)
+          if hashes[back.tick] then
+            eq(Sim.hash(back), hashes[back.tick], ("%s, pair %d, from %d: tick %d"):format(set, p, at, back.tick))
+          end
+        end
+        eq(Sim.hash(back) .. " " .. back.status .. " " .. back.wave .. " " .. back.tick, want,
+          ("%s, pair %d, restored at tick %d"):format(set, p, at))
+      end
+    end
+  end
+end, nil, 3)
+
+test("pairs: step() allocates nothing while groups naming one kind a pair spawn", function()
+  local noop = function() end
+  for _, set in ipairs({ "PR_FILL", "PR_FILLPACK" }) do
+    for i = 1, 3 do
+      local w = run(set, seedOf(i))
+      local kb = T.allocatedKB(function()
+        for _ = 1, 700 do
+          Sim.step(w)
+          Sim.drainEvents(w, noop)
+        end
+      end)
+      eq(w.wave, 3, set .. ": every wave started")
+      check(w.enemyCount > 0, set .. ": spawns made")
+      check(kb == 0, ("%s, seed %d: step allocated %.3f KB"):format(set, i, kb))
+    end
+  end
+end)
+
+test("pairs: compile checks a group's enemies and refuses a pair on a wave or a group", function()
+  local function with(pairN, mod, threats)
+    local c = fillBase(threats or 2, pairN, fillWaves(filled))
+    mod(c.waves)
+    return c
+  end
+  eq(compileError(with(3, function() end)), nil, "the fill set")
+  local LENGTH = "a group's enemies are not one a pair"
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies = { K_WALKER, K_BRUTE } end)), LENGTH, "one short")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[4] = K_WALKER end)), LENGTH, "one over")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[2] = nil end)), LENGTH, "a gap")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies = {} end)), LENGTH, "empty")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies = K_WALKER end)), LENGTH, "not a list")
+  eq(compileError(with(2, function() end)), LENGTH, "three kinds, two pairs")
+  eq(compileError(with(3, function(w) w[2].alts[2].groups[1].enemies = { K_BRUTE } end)), LENGTH,
+    "an alternative's group")
+  local NONE = "a group names enemies in content without pairs"
+  eq(compileError(with(nil, function() end)), NONE, "no pairs")
+  eq(compileError(with(0, function() end)), NONE, "pairs 0")
+  eq(compileError(with(nil, function() end, 0)), NONE, "no pairs, no threats")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemy = K_WALKER end)), "a group names both enemy and enemies",
+    "both forms")
+  local UNKNOWN = "wave group names an unknown enemy"
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[2] = 99 end)), UNKNOWN, "an unknown kind")
+  eq(compileError(with(3, function(w) w[3].alts[1].groups[1].enemies[3] = 98 end)), UNKNOWN, "an unknown boss kind")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[3] = 0 end)), "content field 3 out of range", "kind 0")
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[3] = "4" end)), "content values must be integers",
+    "not a number")
+  local MIX = "a group's enemies mix bosses and other enemies"
+  eq(compileError(with(3, function(w) w[1].groups[1].enemies[2] = K_BOSS_A end)), MIX, "a boss among others")
+  eq(compileError(with(3, function(w) w[3].alts[2].groups[1].enemies[1] = K_WALKER end)), MIX, "another among bosses")
+  -- One pair: a list of one kind.
+  local one = Sim.compile(fillBase(nil, 1, { { at = 0, groups = { { enemies = { K_BRUTE }, count = 1, every = 1,
+    delay = 0 } } } }))
+  eq(one.groupPairEnemy[1][1], 2, "one pair, one kind")
+  -- The most pairs, with a group naming one kind each.
+  local most = {}
+  for p = 1, World.PAIR_MAX do most[p] = p % 2 == 0 and K_BRUTE or K_WALKER end
+  local big = Sim.compile(fillBase(nil, World.PAIR_MAX, { { at = 0, groups = { { enemies = most, count = 1,
+    every = 1, delay = 0 } } } }))
+  eq(big.pairN .. " " .. big.groupPairEnemy[1][World.PAIR_MAX], World.PAIR_MAX .. " 2", "32 pairs")
+  eq(World.PAIR_MAX, 32, "the most pairs")
+  check(World.PAIR_MAX > World.ALT_MAX, "more pairs than a wave's alternatives")
+  -- A pair belongs to an alternative alone.
+  eq(compileError(with(3, function(w) w[1].groups[2].pair = 1 end)), "a group names a pair", "a plain wave's group")
+  eq(compileError(with(3, function(w) w[2].alts[2].groups[1].pair = 2 end)), "a group names a pair",
+    "an alternative's group")
+  eq(compileError(with(3, function(w) w[1].pair = 1 end)), "a wave names a pair", "a plain wave")
+  eq(compileError(with(3, function(w) w[2].pair = 1 end)), "a wave names a pair", "a wave of alternatives")
+  eq(compileError(with(nil, function(w)
+    w[1].groups[1] = { enemy = K_WALKER, count = 1, every = 1, delay = 0, pair = 1 }
+  end)), "a group names a pair", "a group, in content without pairs")
+  eq(compileError(with(3, function(w) w[2].alts[2].pair = 2 end)), nil, "an alternative's pair")
 end)

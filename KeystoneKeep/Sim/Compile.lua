@@ -1878,7 +1878,8 @@ function Sim.compile(content)
   -- group may then list its count under each threat (counts).
   spec.threatN = opt(rules, "threats", 0, World.THREAT_MAX, 0)
   -- Family pairs: how many the run's seed draws one of (0: none). A wave's
-  -- alternative may then list the pair it belongs to (pair).
+  -- alternative may then list the pair it belongs to (pair), and a group
+  -- its kind under each pair (enemies).
   spec.pairN = opt(rules, "pairs", 0, World.PAIR_MAX, 0)
   spec.rarityWeight = {}
   local weights = rules.rarityWeights or RARITY_WEIGHTS
@@ -2236,19 +2237,52 @@ function Sim.compile(content)
   spec.waveAltPair, spec.wavePairAlts, spec.anyPairAlts = {}, {}, 0
   -- Per group, its count under each run threat (nil: count under all).
   spec.groupThreatCount, spec.anyThreatCount = {}, 0
-  -- Compiles one group of wave w (alternative alt) starting at tick at.
-  local function addGroup(w, alt, at, grp)
-    local kind = need(grp, "enemy", 1, 100000)
+  -- Per group, its enemy under each family pair (nil: its enemy under
+  -- all; groupEnemy is then 0). spec.anyPairEnemy: some group has one.
+  spec.groupPairEnemy, spec.anyPairEnemy = {}, 0
+  -- Per group, whether it spawns bosses (under every pair alike).
+  local groupBoss = {}
+  -- The index of the enemy of that kind; raises when none has it.
+  local function enemyOf(kind)
     local e = 0
     for i = 1, spec.enemyN do
       if spec.enemies[i].kind == kind then e = i end
     end
     if e == 0 then error("wave group names an unknown enemy", 0) end
+    return e
+  end
+  local function isBoss(e) return Int.hasBit(spec.enemies[e].flags, Defs.FLAG_BOSS) end
+  -- Compiles one group of wave w (alternative alt) starting at tick at.
+  local function addGroup(w, alt, at, grp)
+    if grp.pair ~= nil then error("a group names a pair", 0) end
     local n = spec.groupN + 1
     spec.groupN = n
     spec.groupWave[n] = w
     spec.groupAlt[n] = alt
-    spec.groupEnemy[n] = e
+    -- A group names its enemy, or its enemy under each family pair
+    -- (enemies, one kind a pair): the run spawns its pair's. The kinds of
+    -- one group are all bosses or none, so a group is a boss group under
+    -- every pair or under none.
+    if grp.enemies ~= nil then
+      if grp.enemy ~= nil then error("a group names both enemy and enemies", 0) end
+      if spec.pairN == 0 then error("a group names enemies in content without pairs", 0) end
+      if type(grp.enemies) ~= "table" or listCount(grp.enemies) ~= spec.pairN or grp.enemies[spec.pairN + 1] ~= nil then
+        error("a group's enemies are not one a pair", 0)
+      end
+      local list = {}
+      for p = 1, spec.pairN do
+        list[p] = enemyOf(need(grp.enemies, p, 1, 100000))
+        if isBoss(list[p]) ~= isBoss(list[1]) then error("a group's enemies mix bosses and other enemies", 0) end
+      end
+      spec.groupEnemy[n] = 0
+      spec.groupPairEnemy[n] = list
+      spec.anyPairEnemy = 1
+      groupBoss[n] = isBoss(list[1])
+    else
+      local e = enemyOf(need(grp, "enemy", 1, 100000))
+      spec.groupEnemy[n] = e
+      groupBoss[n] = isBoss(e)
+    end
     -- A group may list its count under each run threat (counts, one
     -- whole number of packs a threat, 0 allowed); count is then its count
     -- in content without threats, and may be 0. Content without threats
@@ -2288,7 +2322,7 @@ function Sim.compile(content)
     -- boss groups have spawned and died, so an empty one there would end
     -- the run at once; an empty one in an earlier wave would leave a boss
     -- wave without its boss.
-    if Int.hasBit(spec.enemies[e].flags, Defs.FLAG_BOSS) then
+    if groupBoss[n] then
       local list = spec.groupThreatCount[n]
       if list == nil and spec.groupCount[n] == 0 then error("a boss group spawns no boss", 0) end
       for t = 1, list and spec.threatN or 0 do
@@ -2324,6 +2358,8 @@ function Sim.compile(content)
   local last = 0
   for w = 1, spec.waveN do
     local wave = content.waves[w]
+    -- A pair belongs to an alternative, never to a wave.
+    if wave.pair ~= nil then error("a wave names a pair", 0) end
     local at = need(wave, "at", last, 10000000)
     if spec.cardN > 0 and w > 1 and at == last then error("with cards, waves start one at a time", 0) end
     last = at
@@ -2400,7 +2436,7 @@ function Sim.compile(content)
     for a = 1, spec.waveAlts[spec.waveN] do spec.altBossN[a] = 0 end
   end
   for g = 1, spec.groupN do
-    if spec.groupWave[g] == spec.waveN and Int.hasBit(spec.enemies[spec.groupEnemy[g]].flags, Defs.FLAG_BOSS) then
+    if spec.groupWave[g] == spec.waveN and groupBoss[g] then
       spec.bossGroupN = spec.bossGroupN + 1
       spec.bossGroups[spec.bossGroupN] = g
       local a = spec.groupAlt[g]
