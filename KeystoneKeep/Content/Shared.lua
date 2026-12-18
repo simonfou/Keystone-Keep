@@ -78,6 +78,12 @@ function shared.join(a, b)
   return out
 end
 
+-- Raises message unless ok: a content file's checks of its own tables
+-- as it loads.
+function shared.check(ok, message)
+  if not ok then error(message, 2) end
+end
+
 Content.shared = shared
 
 -- Every class key, in the order the game lists classes. A key names a set

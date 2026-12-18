@@ -1,13 +1,16 @@
 -- The roster of Content/Roster.lua as content: its rows (kinds, flags,
--- creature types, the contact rule), its summons and death spawns, each
--- wave's alternatives with their bodies, effective health and bosses,
+-- creature types, the contact rule), its summons and death spawns, the
+-- kinds each group names under each family pair, each wave's
+-- alternatives with their bodies, effective health and bosses (read
+-- under pair 1, the murlocs and the Scourge; the other pairs fill the
+-- same slots),
 -- each group's schedule, the packs' timing and spacing, the two-sided
 -- shapes and which pack each turned one lands opposite, a pinned hash,
 -- the bosses the balance tools read; then whole runs on fixture towers
 -- (one that cannot fall and kills, one that falls early, one that never
 -- kills):
 -- determinism, exact restores, the alternatives two seeds draw, the
--- world's entity limit, the win on the drawn end boss; the tick time
+-- world's entity limit, the win on the drawn pair's end boss; the tick time
 -- with 500 bodies of the busiest wave; and the boss-alone margin against
 -- each end boss. Every tower is a fixture of its own, registered at load
 -- as Content.sets.RO_*; no class content is read.
@@ -20,12 +23,15 @@ local Balance = T.Balance
 
 local R = ns.Content.roster
 local K = R.kinds
+-- The roster under family pair 1 alone (Balance.pairContent): each group
+-- names its pair 1 kind as its enemy.
+local R1 = Balance.pairContent(R, 1)
 local SUB = World.SUB
 local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
 
 -- The roster's pinned content hash (Sim.contentHash of Content.roster).
 -- Update only with a deliberate change to the roster.
-local ROSTER_HASH = 3582706846840601
+local ROSTER_HASH = 2640836868792178
 
 -- Every row, field by field: kind, hp, armor, radius, speed, damage,
 -- cooldown, range, flags, creature, castKind, castTicks, castEvery,
@@ -52,6 +58,35 @@ local ROWS = {
   "RAS 64 2750 50 5 80 48 40 0 1 6 1 40 200 58 0 0 0 58 0 0 0",
   "RAMSTEIN 65 4800 70 6 56 12 40 0 2 6 3 40 240 0 0 54 8 0 0 0 0",
   "AKUMAI 66 6000 35 6 64 10 40 0 2 1 1 30 140 36 0 0 0 58 0 0 0",
+  "THUG 67 20 0 2 160 2 160 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
+  "NIGHTRUNNER 68 25 0 2 320 2 120 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
+  "HIGHWAYMAN 69 35 0 2 160 4 160 0 0 7 1 10 100 5 0 0 0 58 0 0 0",
+  "SQUALLSHAPER 70 50 0 3 140 4 160 0 0 7 2 30 100 36 30 0 0 58 0 0 0",
+  "PIRATE 71 15 0 2 176 2 160 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
+  "WATCHER 72 24 25 2 128 3 160 0 0 9 0 0 0 0 0 0 0 0 0 0 0",
+  "ENGINEER 73 60 0 3 96 40 20 0 0 7 0 0 0 0 0 0 0 0 0 0 1",
+  "SHREDDER 74 160 60 4 72 12 80 0 0 9 0 0 0 0 0 0 0 0 71 4 0",
+  "EVOKER 75 70 0 3 112 4 160 0 0 7 1 30 140 10 0 0 0 50 0 0 0",
+  "TASKMASTER 76 90 20 3 100 4 160 0 0 7 3 40 160 0 0 72 3 0 0 0 0",
+  "PADFOOT 77 520 30 4 120 12 30 0 1 7 3 30 200 0 0 67 6 0 0 0 0",
+  "THREDD 78 450 30 4 140 10 30 0 1 7 1 20 80 36 0 0 0 58 68 5 0",
+  "FOEREAPER 79 300 100 5 70 20 40 0 1 9 0 0 0 0 0 0 0 0 72 6 0",
+  "MORTWAKE 80 1000 30 4 100 8 30 0 1 7 1 30 100 36 0 0 0 58 0 0 0",
+  "GILNID 81 2750 50 5 80 48 40 0 1 7 1 40 200 58 0 0 0 58 0 0 0",
+  "GREENSKIN 82 4800 70 6 56 12 40 0 2 7 3 40 240 0 0 71 8 0 0 0 0",
+  "VANCLEEF 83 6000 35 6 64 10 40 0 2 7 1 30 140 36 0 0 0 58 0 0 0",
+}
+
+-- The slots' kinds under family pairs 1, 2 and 3 (the murlocs and the
+-- Scourge, the Defias and the Scourge, the murlocs and the Defias): the
+-- light half's slots, then the heavy half's.
+local FILLS = {
+  "FORAGER THUG FORAGER", "COASTRUNNER NIGHTRUNNER COASTRUNNER", "HUNTER HIGHWAYMAN HUNTER",
+  "ORACLE SQUALLSHAPER ORACLE", "MURKDEEP PADFOOT MURKDEEP", "MURKEYE THREDD MURKEYE", "SAREVESS MORTWAKE SAREVESS",
+  "AKUMAI VANCLEEF AKUMAI",
+  "RAT RAT PIRATE", "SKELETON SKELETON WATCHER", "ZOMBIE ZOMBIE ENGINEER", "HORROR HORROR SHREDDER",
+  "BANSHEE BANSHEE EVOKER", "SUMMONER SUMMONER TASKMASTER", "RATTLEGORE RATTLEGORE FOEREAPER", "RAS RAS GILNID",
+  "RAMSTEIN RAMSTEIN GREENSKIN",
 }
 
 -- Each wave's enemy health and damage scale (bp).
@@ -286,8 +321,8 @@ end
 ---------------------------------------------------------------------------
 -- Fixture towers
 
--- A tower on the roster: hp health, no Armor or crits, and abilities;
--- extra(c) adjusts the content.
+-- A tower on the roster under family pair 1: hp health, no Armor or
+-- crits, and abilities; extra(c) adjusts the content.
 local function tower(hp, abilities, extra)
   local ids = {}
   for i, a in ipairs(abilities) do ids[i] = a.id end
@@ -298,7 +333,7 @@ local function tower(hp, abilities, extra)
       mods = { { stat = D.M_CRIT, value = -500 } } },
     abilities = abilities,
     enemies = R.enemies,
-    waves = R.waves,
+    waves = R1.waves,
   }
   if extra then extra(c) end
   return c
@@ -313,10 +348,15 @@ end
 
 local sets = ns.Content.sets
 -- Cannot fall, and kills the nearest enemy within 99 every 4 ticks with
--- one hit; a draft after every wave.
+-- one hit; a draft after every wave. It plays the roster's own waves
+-- under its family pairs, the run's pair drawn from its seed.
 sets.RO_HOLD = tower(1000000000, {
   { id = 1, act = D.ACT_STRIKE, cd = 4, range = 99, school = D.FROST, tags = D.TAG_SPELL, power = 1000000, sel = NEAR },
-}, withCard)
+}, function(c)
+  withCard(c)
+  c.rules.pairs = R.rules.pairs
+  c.waves = R.waves
+end)
 -- Falls early: 300 health and a weak strike.
 sets.RO_FALL = tower(300, {
   { id = 1, act = D.ACT_STRIKE, cd = 30, range = 40, school = D.FROST, tags = D.TAG_SPELL, power = 20, sel = NEAR },
@@ -333,7 +373,7 @@ end)
 -- The alternative with the most bodies: its wave and index.
 local function busiest()
   local bw, ba, most = 0, 0, 0
-  for w, wave in ipairs(R.waves) do
+  for w, wave in ipairs(R1.waves) do
     for a, set in ipairs(wave.alts) do
       local bodies = measure(set.groups, wave.scale)
       if bodies > most then bw, ba, most = w, a, bodies end
@@ -345,7 +385,7 @@ end
 -- tower that never kills.
 do
   local bw, ba = busiest()
-  local wave = R.waves[bw]
+  local wave = R1.waves[bw]
   local waves = {}
   for i = 1, 4 do waves[i] = { at = (i - 1) * 150, scale = wave.scale, groups = wave.alts[ba].groups } end
   sets.RO_BUSY = tower(1000000000, { IDLE }, function(c) c.waves = waves end)
@@ -383,13 +423,13 @@ end
 test("roster: every row's kind, flags, creature type and numbers; none holds a range", function()
   local seen, n = {}, 0
   for name, kind in pairs(K) do
-    check(kind >= 50 and kind <= 66, name .. " in kinds 50-66")
+    check(kind >= 50 and kind <= 83, name .. " in kinds 50-83")
     check(not seen[kind], "kind " .. kind .. " named twice")
     seen[kind] = true
     n = n + 1
   end
-  eq(n, 17, "seventeen kinds")
-  eq(#R.enemies, 17, "seventeen rows")
+  eq(n, 34, "thirty-four kinds")
+  eq(#R.enemies, 34, "thirty-four rows")
   local known = {}
   for _, f in ipairs(FIELDS) do known[f] = true end
   for i, e in ipairs(R.enemies) do
@@ -401,7 +441,8 @@ test("roster: every row's kind, flags, creature type and numbers; none holds a r
     check(seen[e.kind], "row " .. i .. " is a named kind")
     seen[e.kind] = false
   end
-  -- Ten regulars, five lesser bosses (elites), two end bosses.
+  -- Per family half and pair: ten regulars, five lesser bosses
+  -- (elites), two end bosses; twice that over the two blocks of kinds.
   local regular, elite, boss = 0, 0, 0
   for _, e in ipairs(R.enemies) do
     if hasFlag(e, D.FLAG_BOSS) then boss = boss + 1
@@ -409,7 +450,21 @@ test("roster: every row's kind, flags, creature type and numbers; none holds a r
     else regular = regular + 1 end
     check(not (hasFlag(e, D.FLAG_BOSS) and hasFlag(e, D.FLAG_ELITE)), nameOf[e.kind] .. ": one tier")
   end
-  eq(regular .. " " .. elite .. " " .. boss, "10 5 2", "regulars, lesser and end bosses")
+  eq(regular .. " " .. elite .. " " .. boss, "20 10 4", "regulars, lesser and end bosses")
+  -- Each Defias row is the row 17 kinds below it, field for field, but
+  -- its kind, its creature type and its adds (the Defias 17 above).
+  for i = 18, 34 do
+    local e, twin = R.enemies[i], R.enemies[i - 17]
+    eq(e.kind, twin.kind + 17, "row " .. i .. ": its twin's kind + 17")
+    for _, f in ipairs(FIELDS) do
+      if f == "castEnemy" or f == "deathEnemy" then
+        eq(e[f], twin[f] and twin[f] + 17, nameOf[e.kind] .. ": its " .. f)
+      elseif f ~= "kind" and f ~= "creature" then
+        eq(e[f], twin[f], nameOf[e.kind] .. ": its " .. f .. " is " .. nameOf[twin.kind] .. "'s")
+      end
+    end
+    check(e.creature ~= D.CREATURE_UNDEAD and e.creature ~= D.CREATURE_DEMON, nameOf[e.kind] .. ": no Unholy mark")
+  end
   -- Every approach cast starts within a range-60 interrupt on every ray.
   for _, e in ipairs(R.enemies) do
     check((e.castFrom or 0) <= 58, nameOf[e.kind] .. ": castFrom at most 58")
@@ -419,7 +474,7 @@ end)
 test("roster: every enemy stops at contact with the tower, whatever it casts", function()
   local w = run("RO_STILL", 1)
   local spec = w.spec
-  eq(spec.enemyN, 17, "the roster compiles whole")
+  eq(spec.enemyN, 34, "the roster compiles whole")
   for i = 1, spec.enemyN do
     local s = World.spawnEnemy(w, i, Int.floorMod(i * 13, 256), 100 * SUB)
     eq(w.ent.range[s], 0, nameOf[spec.enemies[i].kind] .. ": no range")
@@ -456,16 +511,63 @@ test("roster: summons and death spawns name a roster enemy, none a boss, none ch
     end
   end
   eq(table.concat(adds, " "), "HORROR>RATx4 SUMMONER>SKELETONx3 MURKDEEP>FORAGERx6 MURKEYE>COASTRUNNERx5 "
-    .. "RATTLEGORE>SKELETONx6 RAMSTEIN>RATx8", "every add")
+    .. "RATTLEGORE>SKELETONx6 RAMSTEIN>RATx8 SHREDDER>PIRATEx4 TASKMASTER>WATCHERx3 PADFOOT>THUGx6 "
+    .. "THREDD>NIGHTRUNNERx5 FOEREAPER>WATCHERx6 GREENSKIN>PIRATEx8", "every add")
+end)
+
+test("roster: three family pairs; each group names its slot's kind under each, every other field shared", function()
+  eq(R.rules.pairs, 3, "three family pairs")
+  local fillOf, slots = {}, 0
+  for _, f in ipairs(FILLS) do
+    local first = f:match("^(%S+)")
+    check(fillOf[first] == nil, first .. ": one slot")
+    fillOf[first] = f
+    slots = slots + 1
+  end
+  eq(slots, 17, "seventeen slots")
+  local used, groups = {}, 0
+  for w, wave in ipairs(R.waves) do
+    for a, set in ipairs(wave.alts) do
+      for i, g in ipairs(set.groups) do
+        local where = ("wave %d alternative %d group %d"):format(w, a, i)
+        eq(g.enemy, nil, where .. ": no single enemy")
+        eq(#g.enemies, 3, where .. ": one kind a pair")
+        local names = {}
+        for p = 1, 3 do names[p] = nameOf[g.enemies[p]] or "?" end
+        local got = table.concat(names, " ")
+        eq(got, fillOf[names[1]], where .. ": its slot's fill")
+        used[got] = true
+        -- Pair 1's copy holds the same group, its pair 1 kind as enemy.
+        local g1 = R1.waves[w].alts[a].groups[i]
+        eq(g1.enemy, g.enemies[1], where .. ": pair 1's kind")
+        for _, f in ipairs({ "count", "pack", "arc", "rows", "every", "delay", "turn" }) do
+          eq(g1[f], g[f], where .. ": " .. f)
+        end
+        eq(fp(g1.counts), fp(g.counts), where .. ": counts")
+        groups = groups + 1
+      end
+    end
+  end
+  eq(groups, 428, "every group")
+  for _, f in ipairs(FILLS) do check(used[f], f .. ": some group fills it") end
+  -- The halves: pair 2 swaps the light half for the Defias, pair 3 the
+  -- heavy half; no slot holds a Defias kind under pair 1.
+  for _, f in ipairs(FILLS) do
+    local k1, k2, k3 = f:match("^(%S+) (%S+) (%S+)$")
+    check(K[k1] <= 66, f .. ": pair 1 is the murlocs and the Scourge")
+    check((K[k2] == K[k1] + 17) ~= (K[k3] == K[k1] + 17), f .. ": the Defias in pair 2 or pair 3, not both")
+    check(K[k2] == K[k1] or K[k2] == K[k1] + 17, f .. ": pair 2 keeps the kind or takes its Defias twin")
+    check(K[k3] == K[k1] or K[k3] == K[k1] + 17, f .. ": pair 3 keeps the kind or takes its Defias twin")
+  end
 end)
 
 ---------------------------------------------------------------------------
 -- The waves
 
 test("roster: each wave's alternatives, bodies and effective health, within 12% of its target", function()
-  eq(#R.waves, 20, "twenty waves")
+  eq(#R1.waves, 20, "twenty waves")
   local legacy = ns.Content.legacy.waves
-  for w, wave in ipairs(R.waves) do
+  for w, wave in ipairs(R1.waves) do
     eq(wave.at, legacy[w].at, "wave " .. w .. ": the legacy start")
     -- At least 16000, so that a tower holding only its starter is pressed
     -- from wave 1; 1.15 times the legacy wave's scale above that.
@@ -497,7 +599,7 @@ test("roster: each wave's alternatives, bodies and effective health, within 12% 
 end)
 
 test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two of wave 20's four", function()
-  for w, wave in ipairs(R.waves) do
+  for w, wave in ipairs(R1.waves) do
     local names = {}
     for a, set in ipairs(wave.alts) do
       local b = bossesIn(set.groups)
@@ -516,17 +618,32 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
     end
     if BOSS_PINS[w] then eq(table.concat(names, " "), BOSS_PINS[w], "wave " .. w .. "'s bosses") end
   end
-  -- The end bosses the balance tools read: both, at wave 20's scale.
-  local content = { enemies = R.enemies, waves = R.waves }
+  -- The end bosses the balance tools read under pair 1: both, at wave
+  -- 20's scale.
+  local content = { enemies = R.enemies, waves = R1.waves }
   local ends = Balance.endBosses(Sim, content)
   eq(#ends .. " " .. nameOf[ends[1].kind] .. " " .. nameOf[ends[2].kind], "2 RAMSTEIN AKUMAI", "two end bosses")
   eq(ends[1].scale .. " " .. ends[2].scale, "23471 23471", "at wave 20's scale and Tyrannical's")
   eq(fp(Balance.bosses(Sim, content)), fp(ends), "the roster's bosses are its end bosses")
+  -- Under its three pairs: four end bosses, each with the pairs it ends,
+  -- all at wave 20's scale, and they are the roster's bosses.
+  local paired = { rules = R.rules, enemies = R.enemies, waves = R.waves }
+  local got, kinds = {}, {}
+  for i, b in ipairs(Balance.endBosses(Sim, paired)) do
+    got[i] = nameOf[b.kind] .. ":" .. table.concat(b.pairs, ",") .. " " .. b.scale
+    kinds[i] = b.kind
+  end
+  eq(table.concat(got, ", "), "RAMSTEIN:1,2 23471, GREENSKIN:3 23471, AKUMAI:1,3 23471, VANCLEEF:2 23471",
+    "the end bosses of every pair")
+  local all = {}
+  for i, b in ipairs(Balance.bosses(Sim, paired)) do all[i] = b.kind end
+  table.sort(kinds)
+  eq(table.concat(all, " "), table.concat(kinds, " "), "the roster's bosses are its end bosses, in every pair")
 end)
 
 test("roster: packs are whole, every group's last event comes by tick 400, the two-sided shapes turn", function()
   local turned = {}
-  for w, wave in ipairs(R.waves) do
+  for w, wave in ipairs(R1.waves) do
     for a, set in ipairs(wave.alts) do
       for i, g in ipairs(set.groups) do
         local where = ("wave %d alternative %d group %d"):format(w, a, i)
@@ -549,6 +666,7 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
   -- The compiled roster: every group, the turns, the packs.
   local spec = run("RO_HOLD", 1).spec
   eq(spec.waveN .. " " .. spec.groupN .. " " .. spec.anyAlts .. " " .. spec.lastAltWave, "20 428 1 20", "compiled")
+  eq(spec.pairN .. " " .. spec.anyPairEnemy .. " " .. spec.anyPairAlts, "3 1 0", "three pairs, every group a kind a pair")
   eq(spec.anyPack .. " " .. spec.anyTurn .. " " .. spec.anyCastFrom .. " " .. spec.anyDeathSpawn .. " " .. spec.anyFuse,
     "1 1 1 1 1", "the fields the roster uses")
   eq(#spec.altBossN, 4, "wave 20's alternatives")
@@ -557,7 +675,7 @@ end)
 
 test("roster: each group's enemy, count, pack, delay, interval and turn, alternative by alternative", function()
   local k, wrong = 0, {}
-  for w, wave in ipairs(R.waves) do
+  for w, wave in ipairs(R1.waves) do
     for a, set in ipairs(wave.alts) do
       k = k + 1
       local parts = {}
@@ -577,7 +695,7 @@ test("roster: every pack spawns as one row, its bodies on rays of their own at l
   -- Per pack size, the first group of that size that does not turn, alone
   -- as a one-wave run against the tower that never kills.
   local firstOf, sizes = {}, {}
-  for _, wave in ipairs(R.waves) do
+  for _, wave in ipairs(R1.waves) do
     for _, set in ipairs(wave.alts) do
       for _, g in ipairs(set.groups) do
         if not firstOf[g.pack] and not g.turn and g.count > 0 then
@@ -653,7 +771,7 @@ test("roster: each two-sided alternative's turned packs land opposite the pack s
   local spawn0 = World.spawnEnemy
   for spot in TWO_SIDED:gmatch("%S+") do
     local w, a = spot:match("^(%d+):(%d+)$")
-    local wave = R.waves[tonumber(w)]
+    local wave = R1.waves[tonumber(w)]
     -- The groups that spawn in content without threats, as the fixture
     -- tower reads them.
     local groups = {}
@@ -776,10 +894,12 @@ test("roster runs: a tower that cannot fall wins on the drawn end boss; replays 
     eq(w.wave, 20, "seed " .. seed .. ": on wave 20")
     check(splits > 0 and explodes > 0, ("seed %d: deaths that split (%d) and fuses (%d)"):format(seed, splits, explodes))
     check(most < World.MAX_ENT, "seed " .. seed .. ": within the world, at most " .. most)
-    -- The win: the picked alternative's end boss died on the last tick.
+    -- The win: the picked alternative's end boss, under the run's pair,
+    -- died on the last tick.
     local a = w.sched.pick[20]
     eq(a, predicted(seed, 20), "seed " .. seed .. ": the predicted end boss")
-    local boss = R.waves[20].alts[a].groups[1].enemy
+    eq(w.pair, World.pairOf(w.spec, seed), "seed " .. seed .. ": the pair its seed draws")
+    local boss = R.waves[20].alts[a].groups[1].enemies[w.pair]
     local died = false
     for _, e in ipairs(lastEvents) do
       if e.kind == "death" and e.b == boss then died = true end
@@ -792,8 +912,8 @@ test("roster runs: a tower that cannot fall wins on the drawn end boss; replays 
       p[k] = w.sched.pick[k]
     end
     picks[#picks + 1] = table.concat(p, " ")
-    io.write(("     seed %d: won at tick %d on %s; picks %s; %d splits, %d fuses, at most %d alive\n"):format(seed,
-      w.tick, nameOf[boss], picks[#picks], splits, explodes, most))
+    io.write(("     seed %d, pair %d: won at tick %d on %s; picks %s; %d splits, %d fuses, at most %d alive\n"):format(
+      seed, w.pair, w.tick, nameOf[boss], picks[#picks], splits, explodes, most))
     -- The same seed, the same run.
     local again = run("RO_HOLD", seed)
     while again.status == "running" and again.tick < 20000 do step(again) end
@@ -839,7 +959,7 @@ test("roster runs: against a tower that never kills, the board fills the world a
   -- Full: at most every slot but the tower's, and no room left for the
   -- roster's largest pack.
   local pack = 0
-  for _, wave in ipairs(R.waves) do
+  for _, wave in ipairs(R1.waves) do
     for _, set in ipairs(wave.alts) do
       for _, g in ipairs(set.groups) do pack = math.max(pack, g.pack) end
     end

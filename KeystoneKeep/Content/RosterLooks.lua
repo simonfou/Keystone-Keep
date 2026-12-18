@@ -1,13 +1,15 @@
 local addonName, ns = ...
 
--- Presentation only, outside the hashed content: the looks of the Scourge
--- and murloc roster, kinds 50-66, which the board draws as tokens
+-- Presentation only, outside the hashed content: the looks of the
+-- roster's three families, the murlocs and the Scourge (kinds 50-66) and
+-- the Defias (kinds 67-83), which the board draws as tokens
 -- (UI/Board.lua). r, g and b are the ring's colour, by the enemy's role;
 -- size the simulation's radius in arena units; display the
 -- CreatureDisplayInfo id of the portrait; px the portrait's smallest side
 -- at the default window; frame the rank whose elite frame surrounds the
 -- portrait: "elite" for a lesser boss, "boss" for an end boss. Each kind's
--- name is the locale key ENEMY_<kind>.
+-- name is the locale key ENEMY_<kind>. A Defias kind fills the slot of
+-- the kind 17 below it, and takes that kind's ring, size, px and frame.
 
 local Content = ns.Content
 
@@ -43,4 +45,21 @@ Content.addVisuals("ROSTER", {
   [64] = look(GOLD, 5, 7919, 28, "elite"), -- Ras Frostwhisper
   [65] = look(GOLD, 6, 12818, 44, "boss"), -- Ramstein the Gorger
   [66] = look(GOLD, 6, 2837, 44, "boss"), -- Aku'mai
+  [67] = look(SWARMER, 2, 184, 16), -- Defias Thug
+  [68] = look(RUNNER, 2, 231, 16), -- Defias Night Runner
+  [69] = look(SHOOTER, 2, 149, 20), -- Defias Highwayman
+  [70] = look(HEALER, 3, 129, 20), -- Defias Squallshaper
+  [71] = look(SWARMER, 2, 128, 16), -- Defias Pirate
+  [72] = look(SWARMER, 2, 71, 16), -- Harvest Watcher
+  [73] = look(SAPPER, 3, 1140, 20), -- Goblin Engineer
+  [74] = look(BRUISER, 4, 1269, 20), -- Goblin Shredder
+  [75] = look(CASTER, 3, 277, 20), -- Defias Evoker
+  [76] = look(SUMMONER, 3, 184, 20), -- Defias Taskmaster
+  [77] = look(GOLD, 4, 508, 28, "elite"), -- Garrick Padfoot
+  [78] = look(GOLD, 4, 576, 28, "elite"), -- Bazil Thredd
+  [79] = look(GOLD, 5, 548, 28, "elite"), -- Foe Reaper 4000
+  [80] = look(GOLD, 4, 208, 28, "elite"), -- Klaven Mortwake
+  [81] = look(GOLD, 5, 1302, 28, "elite"), -- Gilnid
+  [82] = look(GOLD, 6, 1302, 44, "boss"), -- Captain Greenskin
+  [83] = look(GOLD, 6, 210, 44, "boss"), -- Edwin VanCleef
 })

@@ -392,17 +392,22 @@ has none. Each marked family gets one test that plays the family picker
 over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel` (default
 1), with no tree nodes, ultimate or Keep ranks, and measures the runs as
 `tools/feel.lua` does. On content without run threats the seeds are i = 1
-to 8; on the roster they are the first two seeds of each threat in i order
-(`Feel.gateSeeds`), so that every threat weighs alike in the gate (i = 1
-to 8 alone draw six caster runs). On content that draws two or more family
-pairs, a seed is also passed over once its pair has its share of the
-eight: the eight over the pairs rounded down, one more for the first pairs
-to reach it while the remainder lasts (3, 3 and 2 with three pairs; 2, 2,
-1, 1, 1, 1 with six). The pairs' counts differ by one at most: up to eight
-pairs, every pair gets a seed; past eight, eight pairs get one each and
-the others none. The test takes about 2.5 s (8 runs) and states a cost of
-3 s to the shards. It fails on every limit the family misses, and prints
-the numbers it read.
+to 8; on content with threats they are the first seeds of each threat in i
+order, eight over the threat count rounded down of each, so that every
+threat weighs alike in the gate: two of each of the roster's four (i = 1
+to 8 alone draw six caster runs). The gate then reads eight seeds when the
+threat count divides eight (1, 2, 4 or 8 threats, or none), fewer
+otherwise (six with three threats). On content that draws two or more
+family pairs, a seed is also passed over once its pair has its share of
+those seeds: their number over the pairs rounded down, one more for the
+first pairs to reach it while the remainder lasts (3, 3 and 2 for eight
+seeds over three pairs, as on the roster; 2, 2, 1, 1, 1, 1 over six
+pairs). The pairs' counts differ by one at most: up to as many pairs as
+the gate reads seeds, every pair gets one; past that, that many pairs get
+one each and the others none. The test takes about 2.5 s (8 runs) and
+states a cost of 3 s to the shards. It fails on every limit the family
+misses, and prints the numbers it read.
+
 The default limits sit in `Feel.GATES` (`tests/feel.lua`); shares are in
 percent (of the health the tower side removes, for damage), and an
 ordinary enemy carries neither the boss nor the elite flag. Every enemy

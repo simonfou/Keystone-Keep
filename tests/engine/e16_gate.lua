@@ -1472,7 +1472,20 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
     .. "0.0%, best valueS2; ", 1, true), "the starters' line: " .. out)
   local verdictLine = out:match("\ngate: ([^\n]*)")
   check(verdictLine and not verdictLine:find("G8", 1, true), "G8 is not part of the verdict: " .. tostring(verdictLine))
-  check(not out:find("G9", 1, true), "no G9 line without family pairs: " .. out)
+  -- The Warrior's set draws the roster's three family pairs: G9 follows
+  -- G8, the same cells by each run's pair.
+  local war = Sim.compile(Sim.contentFor("WARRIOR"))
+  local function runsOf(winners)
+    local out = {}
+    for i = 1, 12 do out[i] = { i = i, status = winners[i] and "won" or "lost", wave = winners[i] and 20 or 11 } end
+    return out
+  end
+  local rows, read = Balance.pairCells({ random = runsOf({ [4] = true, [9] = true }), skip = runsOf({}),
+    values = { runsOf({ [3] = true }), runsOf({ [1] = true }) },
+    forced = { runsOf({}), runsOf({ [12] = true }), runsOf({}) } }, 3,
+    function(i) return Sim.World.pairOf(war, 1000 + 7919 * i) end)
+  local g8, g9 = out:find("\nG8 threats", 1, true), out:find("\n" .. Balance.pairLines(rows, read), 1, true)
+  check(g8 and g9 and g8 < g9, "the G9 lines of the roster's three pairs, after G8: " .. out)
   -- Without a spread table each value cell reads the first table alone:
   -- Zombies 1 of 1, Swarms and Casters none, so the spread is 100 points.
   local one = tool("report warrior " .. dir .. " report=1 n=12 learn=101 runs=2 spread=none")
@@ -1485,13 +1498,15 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
   local plain = tool("report legacy " .. legacy .. (" report=1 n=%d learn=101 runs=2 spread=103"):format(GATES[1].n))
   check(plain:find("G7 forced starters", 1, true), "a report: " .. plain)
   check(not plain:find("G8", 1, true), "no G8 line without threats: " .. plain)
+  check(not plain:find("G9", 1, true), "no G9 line without family pairs: " .. plain)
   os.execute("rm -r '" .. legacy .. "'")
 end, nil, 2)
 
 -- G9 and pair=, through the tool itself on a set with family pairs: the
--- Warrior's set under two pairs, the Forager and the Rat swapped in pair
--- 2. One source builds it here and, through a preload that wraps the
--- tool's load of tests/lib.lua, in the tool's process.
+-- Warrior's set under two pairs, pair 1 its waves under the roster's pair
+-- 1, the Forager and the Rat swapped in pair 2. One source builds it here
+-- and, through a preload that wraps the tool's load of tests/lib.lua, in
+-- the tool's process.
 local PAIRED_WARRIOR = [=[
 return function(T)
   local war, k = T.ns.Content.sets.WARRIOR, T.ns.Content.roster.kinds
@@ -1499,7 +1514,7 @@ return function(T)
   for key, v in pairs(war) do set[key] = v end
   set.rules = T.deepCopy(war.rules)
   set.rules.pairs = 2
-  set.waves = T.deepCopy(war.waves)
+  set.waves = T.Balance.pairContent(war, 1).waves
   local swap = { [k.FORAGER] = k.RAT, [k.RAT] = k.FORAGER }
   for _, wave in ipairs(set.waves) do
     for _, groups in ipairs(T.Balance.groupLists(wave)) do

@@ -349,17 +349,18 @@ for name, kind in pairs(R.kinds) do nameOf[kind] = name end
 -- The waves that lean towards the run's threat.
 local function leans(w) return w >= 3 and w <= 19 and w ~= 10 end
 
--- The roster's waves compiled under rules without threats: per group that
--- spawns (count above 0), its wave, alternative, enemy index, count, pack,
--- rows, arc, interval, first event and turn, hashed. These are the base
--- groups alone: the groups of a run threat's package never spawn there.
+-- The roster's waves compiled under rules without threats (with its
+-- family pairs): per group that spawns (count above 0), its wave,
+-- alternative, enemy index under pair 1, count, pack, rows, arc,
+-- interval, first event and turn, hashed. These are the base groups
+-- alone: the groups of a run threat's package never spawn there.
 local OPT_IN_HASH = 2587208442104686
 local OPT_IN_GROUPS = 204
 
--- Three alternatives as the roster lists them: each group, "KIND count"
--- when no threat moves it, "KIND count {c1,c2,c3,c4}" when its count
--- under each threat differs, "+KIND {c1,c2,c3,c4}/pack every E delay D"
--- for a group that spawns only under its threat.
+-- Three alternatives as the roster lists them, by pair 1's kinds: each
+-- group, "KIND count" when no threat moves it, "KIND count {c1,c2,c3,c4}"
+-- when its count under each threat differs, "+KIND {c1,c2,c3,c4}/pack
+-- every E delay D" for a group that spawns only under its threat.
 local SPOTS = {
   ["3.1"] = "FORAGER 40 {40,24,32,24}; HUNTER 6 {0,6,6,3}; COASTRUNNER 4; +FORAGER {16,0,0,0}/8 every 200 delay 40;"
     .. " +BANSHEE {0,2,0,0}/2 every 1 delay 120; +ZOMBIE {0,0,1,0}/1 every 1 delay 100;"
@@ -386,8 +387,14 @@ test("threats: the roster declares four, and draws them as any content with four
   for kind, t in pairs(R.threatKinds) do by[t][#by[t] + 1] = nameOf[kind] end
   for t = 1, 4 do table.sort(by[t]) end
   eq(table.concat(by[1], " ") .. " | " .. table.concat(by[2], " ") .. " | " .. table.concat(by[3], " ") .. " | "
-    .. table.concat(by[4], " "), "COASTRUNNER FORAGER RAT | BANSHEE HUNTER ORACLE SUMMONER | ZOMBIE | HORROR SKELETON",
+    .. table.concat(by[4], " "), "COASTRUNNER FORAGER NIGHTRUNNER PIRATE RAT THUG | BANSHEE EVOKER HIGHWAYMAN HUNTER "
+    .. "ORACLE SQUALLSHAPER SUMMONER TASKMASTER | ENGINEER ZOMBIE | HORROR SHREDDER SKELETON WATCHER",
     "each threat's kinds")
+  -- A Defias kind holds the threat of the kind 17 below it, whose slot
+  -- it fills.
+  for kind, t in pairs(R.threatKinds) do
+    if kind >= 67 then eq(t, R.threatKinds[kind - 17], nameOf[kind] .. ": its twin's threat") end
+  end
   for _, e in ipairs(R.enemies) do
     if T.Sim.Int.hasBit(e.flags or 0, D.FLAG_ELITE) or T.Sim.Int.hasBit(e.flags or 0, D.FLAG_BOSS) then
       eq(R.threatKinds[e.kind], nil, nameOf[e.kind] .. ": a boss has no threat")
@@ -398,7 +405,7 @@ end)
 test("threats: the roster's waves read without threats spawn their base groups; the example sets keep their hashes",
   function()
   local spec = Sim.compile({
-    rules = { spawnRadius = 100, armorK = 100 },
+    rules = { spawnRadius = 100, armorK = 100, pairs = R.rules.pairs },
     unit = 1000,
     tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 1000, armor = 0, abilities = { 1 } },
     abilities = { { id = 1, act = D.ACT_STRIKE, cd = 4, range = 99, school = D.FROST, tags = D.TAG_SPELL, power = 1,
@@ -410,7 +417,7 @@ test("threats: the roster's waves read without threats spawn their base groups; 
   local out = {}
   for gi = 1, spec.groupN do
     if spec.groupCount[gi] > 0 then
-      out[#out + 1] = { spec.groupWave[gi], spec.groupAlt[gi], spec.groupEnemy[gi], spec.groupCount[gi],
+      out[#out + 1] = { spec.groupWave[gi], spec.groupAlt[gi], spec.groupPairEnemy[gi][1], spec.groupCount[gi],
         spec.groupPack[gi], spec.groupRows[gi], spec.groupArc[gi], spec.groupEvery[gi], spec.groupAt[gi],
         spec.groupTurn[gi] }
     end
@@ -421,7 +428,7 @@ test("threats: the roster's waves read without threats spawn their base groups; 
   eq(Sim.contentHash(ns.Content.sets.TEST), 2100077379000669, "the fixture set")
 end)
 
-test("threats: under each threat, each leaning alternative holds the threat's enemies; the others list no counts", function()
+test("threats: under each threat and pair, each leaning alternative holds the threat's enemies; the others list no counts", function()
   for w, wave in ipairs(R.waves) do
     for a, set in ipairs(wave.alts) do
       local where = ("wave %d alternative %d"):format(w, a)
@@ -432,12 +439,14 @@ test("threats: under each threat, each leaning alternative holds the threat's en
       eq(listed, leans(w), where .. ": lists counts")
       if leans(w) then
         for t = 1, 4 do
-          local bodies = 0
-          for _, grp in ipairs(set.groups) do
-            local c = grp.counts and grp.counts[t] or grp.count
-            if R.threatKinds[grp.enemy] == t then bodies = bodies + c end
+          for p = 1, R.rules.pairs do
+            local bodies = 0
+            for _, grp in ipairs(set.groups) do
+              local c = grp.counts and grp.counts[t] or grp.count
+              if R.threatKinds[grp.enemies[p]] == t then bodies = bodies + c end
+            end
+            check(bodies > 0, ("%s, threat %d, pair %d: none of its enemies"):format(where, t, p))
           end
-          check(bodies > 0, ("%s, threat %d: none of its enemies"):format(where, t))
         end
       end
     end
@@ -449,7 +458,7 @@ test("threats: three alternatives read group by group, counts included", functio
     local w, a = spot:match("^(%d+)%.(%d+)$")
     local parts = {}
     for _, grp in ipairs(R.waves[tonumber(w)].alts[tonumber(a)].groups) do
-      local name = nameOf[grp.enemy]
+      local name = nameOf[grp.enemies[1]]
       if grp.counts == nil then
         parts[#parts + 1] = name .. " " .. grp.count
       elseif grp.count == 0 then
@@ -541,29 +550,40 @@ test("threats: a roster run at the lowest and the highest seed restores its thre
   end
 end, nil, 4)
 
-test("threats: the feel gates read as many seeds of each threat, the first of each in seed order", function()
+test("threats: the feel gates read as many seeds of each threat, the first of each in seed order, the roster's "
+  .. "three pairs as alike as eight seeds allow", function()
   local Feel = T.Feel
   local spec = Sim.compile(Sim.contentFor("DRUID"))
   local seeds = Feel.gateSeeds(Sim, "DRUID")
   eq(#seeds, Feel.GATE_SEEDS, "the gate's seed count")
-  -- The first two seeds of each threat, in i order.
-  local want, per = {}, { 0, 0, 0, 0 }
+  eq(spec.pairN, 3, "the roster's three family pairs")
+  -- The first two seeds of each threat, in i order, each taken while its
+  -- pair holds fewer than two (eight over three pairs, rounded down), or
+  -- two while fewer than two pairs (the remainder) hold three.
+  local want, per, perPair, over = {}, { 0, 0, 0, 0 }, { 0, 0, 0 }, 2
   local i = 0
   while #want < 8 do
     i = i + 1
     local t = World.threatOf(spec, seedOf(i))
-    if per[t] < 2 then
+    local p = World.pairOf(spec, seedOf(i))
+    if per[t] < 2 and (perPair[p] < 2 or perPair[p] == 2 and over > 0) then
+      if perPair[p] == 2 then over = over - 1 end
       per[t] = per[t] + 1
+      perPair[p] = perPair[p] + 1
       want[#want + 1] = seedOf(i)
     end
   end
   eq(table.concat(seeds, " "), table.concat(want, " "), "two seeds of each threat")
-  local n = { 0, 0, 0, 0 }
+  local n, np = { 0, 0, 0, 0 }, { 0, 0, 0 }
   for _, seed in ipairs(seeds) do
     local t = World.threatOf(spec, seed)
     n[t] = n[t] + 1
+    local p = World.pairOf(spec, seed)
+    np[p] = np[p] + 1
   end
   eq(table.concat(n, " "), "2 2 2 2", "each threat twice")
+  table.sort(np, function(a, b) return a > b end)
+  eq(table.concat(np, " "), "3 3 2", "the pairs as alike as eight seeds allow")
   eq(table.concat(Feel.gateSeeds(Sim, "LEGACY"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "),
     "content without threats: the first seeds")
 end)

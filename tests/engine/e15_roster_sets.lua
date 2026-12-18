@@ -1,8 +1,8 @@
 -- The class sets that play the roster of Content/Roster.lua: which sets
 -- they are, the rules they read (the shared rules but the Skip heal and
--- the keystone step, and the run threats) and the other sets' rules;
--- then where an always-Skip run of each ends, a few seeds each, one row
--- a class.
+-- the keystone step, the run threats and the family pairs) and the other
+-- sets' rules; then where an always-Skip run of each ends, a few seeds
+-- each, one row a class.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -44,7 +44,7 @@ local SKIP_ENDS = {
   DRUID = "12 12 11",
 }
 
-test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step to level 5 and 2.5% above, and four run threats; its sets read them",
+test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step to level 5 and 2.5% above, four run threats and three family pairs; its sets read them",
   function()
   local n = 0
   for k, v in pairs(SHARED) do
@@ -53,7 +53,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   end
   for k in pairs(R.rules) do
     check(k == "skipHealBp" or k == "keystoneBp" or k == "keystoneHighFrom" or k == "keystoneHighBp"
-      or k == "threats" or SHARED[k] ~= nil,
+      or k == "threats" or k == "pairs" or SHARED[k] ~= nil,
       "the roster's rules hold no " .. k .. " of their own")
   end
   check(n >= 6, "the shared rules read")
@@ -63,6 +63,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   eq(R.rules.keystoneHighFrom, 5, "up to level 5")
   eq(R.rules.keystoneHighBp, 250, "and 2.5% a level above it")
   eq(R.rules.threats, 4, "four run threats")
+  eq(R.rules.pairs, 3, "three family pairs")
   local on, off, listed = 0, 0, {}
   for _, class in ipairs(ns.Content.classes) do
     listed[class] = true
@@ -77,6 +78,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
         eq(spec.keystoneBp, 800, class .. ": a keystone level adds 8%")
         eq(spec.keystoneHighFrom, 5, class .. ": up to level 5")
         eq(spec.keystoneHighBp, 250, class .. ": 2.5% a level above it")
+        eq(spec.pairN, 3, class .. ": three family pairs")
         local f = 10000
         for k = 1, 9 do
           if k > 1 then f = Sim.Int.bp(f, 10000 + (k > 5 and 250 or 800)) end

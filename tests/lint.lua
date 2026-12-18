@@ -159,14 +159,19 @@ local function sourceChecks(rel, src, problems)
     end
   end
 
+  -- A field named pairs (t.pairs, or the key of pairs = in a table) is
+  -- not the global.
   local pairsCount = 0
   for pos in code:gmatch("()%f[%w_]pairs%f[^%w_]") do
-    pairsCount = pairsCount + 1
-    local before = code:sub(1, pos)
-    local lastFn
-    for name in before:gmatch("function%s+([%w_%.:]+)") do lastFn = name end
-    if not isInt or lastFn ~= "Int.sortedKeys" then
-      report(pos, "pairs outside Int.sortedKeys")
+    local field = code:sub(pos - 1, pos - 1) == "." or code:find("^pairs%s*=[^=]", pos) ~= nil
+    if not field then
+      pairsCount = pairsCount + 1
+      local before = code:sub(1, pos)
+      local lastFn
+      for name in before:gmatch("function%s+([%w_%.:]+)") do lastFn = name end
+      if not isInt or lastFn ~= "Int.sortedKeys" then
+        report(pos, "pairs outside Int.sortedKeys")
+      end
     end
   end
   return pairsCount

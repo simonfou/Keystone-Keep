@@ -34,6 +34,23 @@ local ROSTER = {
   [64] = { "elite", 7919, 28, 5, "Ras Frostwhisper" },
   [65] = { "boss", 12818, 44, 6, "Ramstein the Gorger" },
   [66] = { "boss", 2837, 44, 6, "Aku'mai" },
+  [67] = { "swarmer", 184, 16, 2, "Defias Thug" },
+  [68] = { "runner", 231, 16, 2, "Defias Night Runner" },
+  [69] = { "shooter", 149, 20, 2, "Defias Highwayman" },
+  [70] = { "healer", 129, 20, 3, "Defias Squallshaper" },
+  [71] = { "swarmer", 128, 16, 2, "Defias Pirate" },
+  [72] = { "swarmer", 71, 16, 2, "Harvest Watcher" },
+  [73] = { "sapper", 1140, 20, 3, "Goblin Engineer" },
+  [74] = { "bruiser", 1269, 20, 4, "Goblin Shredder" },
+  [75] = { "caster", 277, 20, 3, "Defias Evoker" },
+  [76] = { "summoner", 184, 20, 3, "Defias Taskmaster" },
+  [77] = { "elite", 508, 28, 4, "Garrick Padfoot" },
+  [78] = { "elite", 576, 28, 4, "Bazil Thredd" },
+  [79] = { "elite", 548, 28, 5, "Foe Reaper 4000" },
+  [80] = { "elite", 208, 28, 4, "Klaven Mortwake" },
+  [81] = { "elite", 1302, 28, 5, "Gilnid" },
+  [82] = { "boss", 1302, 44, 6, "Captain Greenskin" },
+  [83] = { "boss", 210, 44, 6, "Edwin VanCleef" },
 }
 local RINGS = {
   swarmer = "200,70,60", runner = "255,140,30", bruiser = "170,110,70", shooter = "30,200,190",
@@ -143,9 +160,9 @@ local function box(c, r)
   return w, l + w / 2, b + h / 2, h
 end
 
-test("tokens: every roster kind 50-66 has a look with a display, a px floor, its ring and frame, and a name", function()
+test("tokens: every roster kind 50-83 has a look with a display, a px floor, its ring and frame, and a name", function()
   local visual, set = ns.Content.visual, T.localeKeys()
-  for kind = 50, 66 do
+  for kind = 50, 83 do
     local e, v = ROSTER[kind], visual[kind]
     check(v, kind .. ": a look")
     eq(v.display, e[2], kind .. ": its display")
@@ -164,7 +181,13 @@ test("tokens: every roster kind 50-66 has a look with a display, a px floor, its
       check(set["ENEMY_" .. kind] == nil, kind .. ": no name")
     end
   end
-  for kind = 67, 99 do check(visual[kind] == nil, kind .. ": no look yet") end
+  -- A Defias kind takes the ring, px floor, radius and frame of the kind
+  -- 17 below it, whose slot it fills.
+  for kind = 67, 83 do
+    local e, twin = ROSTER[kind], ROSTER[kind - 17]
+    eq(e[1] .. " " .. e[3] .. " " .. e[4], twin[1] .. " " .. twin[3] .. " " .. twin[4], kind .. ": its twin's look")
+  end
+  for kind = 84, 99 do check(visual[kind] == nil, kind .. ": no look yet") end
 end)
 
 test("tokens: every enemy of Content.roster has a token look of its radius, the frame of its rank and a name", function()

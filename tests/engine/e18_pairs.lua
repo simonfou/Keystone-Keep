@@ -813,9 +813,10 @@ test("pairs: Balance.bosses and endBosses read every pair's bosses, and the end 
   eq(kinds(Balance.endBosses(Sim, c)), ("6:1,2 %d"):format(s), "one end boss for both pairs")
 end)
 
--- The Warrior's set under two pairs: pair 1 its own waves, pair 2 with
--- the Forager and the Rat swapped and Aku'mai's place taken by a boss of
--- its own (kind 99, Aku'mai's row with twice the health).
+-- The Warrior's set under two pairs: pair 1 its waves under the roster's
+-- pair 1 (the murlocs and the Scourge), pair 2 with the Forager and the
+-- Rat swapped and Aku'mai's place taken by a boss of its own (kind 99,
+-- Aku'mai's row with twice the health).
 local function warriorPairs()
   local roster, war = ns.Content.roster, ns.Content.sets.WARRIOR
   local k = roster.kinds
@@ -832,7 +833,7 @@ local function warriorPairs()
       set.enemies[#set.enemies + 1] = boss
     end
   end
-  set.waves = T.deepCopy(war.waves)
+  set.waves = Balance.pairContent(war, 1).waves
   for _, wave in ipairs(set.waves) do
     for _, groups in ipairs(Balance.groupLists(wave)) do
       for _, g in ipairs(groups) do
@@ -1020,11 +1021,18 @@ test("pairs: a class set's copy under each pair plays its runs seed for seed, pa
     check(Balance.play(Sim, "FXP_WAR_P" .. p, "greedy", 1, seedOf(41)).status ~= "running", "pair " .. p .. " on seed 41")
   end
   check(seen[1] == 3 and seen[2] == 3, "both pairs read")
-  -- Pair 1 holds the Warrior's own waves: its copy plays as the Warrior.
-  for i = 1, 3 do
-    eq(line(Balance.play(Sim, "FXP_WAR_P1", "greedy", 1, seedOf(i))), line(Balance.play(Sim, "WARRIOR", "greedy", 1,
-      seedOf(i))), "seed " .. i .. ": the Warrior's run")
+  -- Pair 1 holds the Warrior's waves under the roster's pair 1: its copy
+  -- plays as the Warrior's runs that draw the roster's pair 1.
+  local war = Sim.compile(Sim.contentFor("WARRIOR"))
+  local n = 0
+  for i = 1, 40 do
+    if n < 3 and World.pairOf(war, seedOf(i)) == 1 then
+      n = n + 1
+      eq(line(Balance.play(Sim, "FXP_WAR_P1", "greedy", 1, seedOf(i))), line(Balance.play(Sim, "WARRIOR", "greedy", 1,
+        seedOf(i))), "seed " .. i .. ": the Warrior's run")
+    end
   end
+  eq(n, 3, "three Warrior runs on the roster's pair 1")
   for name in pairs(sets) do
     if name:find("^FXP_WAR") then sets[name] = nil end
   end

@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 1305724187737102,
+  WARRIOR = 2676113745726996,
 
-  PALADIN = 1060025201668203,
+  PALADIN = 4149898806168519,
 
-  HUNTER = 1368349498104445,
+  HUNTER = 644313761866378,
 
-  ROGUE = 4021748677919954,
+  ROGUE = 2675524709905237,
 
-  PRIEST = 578466301750960,
+  PRIEST = 3360266266879895,
 
-  SHAMAN = 2778316226858249,
+  SHAMAN = 2101928242073650,
 
-  MAGE = 4488354453370901,
+  MAGE = 3547034201724648,
 
-  WARLOCK = 3082508603680604,
+  WARLOCK = 850375782653974,
 
-  DRUID = 2423160672271894,
+  DRUID = 3791429734642645,
 }
 
 local GOLDEN_INPUTS = {
@@ -345,6 +345,8 @@ test("lint: each rule fires on a bad sample", function()
     { "local s = string.format('%d', 1)", "string.format" },
     { "local s = x:format(1)", ":format" },
     { "for k in pairs(t) do end", "pairs outside" },
+    { "local f = pairs", "pairs outside" },
+    { "if pairs == f then end", "pairs outside" },
     { "local f = next", "next" },
     { "local x = os.time()", "'os'" },
     { "local x = 2 * .5", "literal" },
@@ -366,8 +368,9 @@ test("lint: each rule fires on a bad sample", function()
   local clean = {}
   Lint.sourceChecks("Sim/Sample.lua", "local addonName, ns = ...\n-- 0.5 # ^ / tostring\nlocal s = \"a/b#c\"\n"
     .. "local m = \"a\"..5 .. t.x\nlocal function f(...) return ... end\ntable.sort(keys, less)\n"
-    .. "if a < b and s == \"x\" and 'y' ~= s then end\n", clean)
-  eq(#clean, 0, "comments, strings and clean idioms are ignored; problems: " .. table.concat(clean, "; "))
+    .. "if a < b and s == \"x\" and 'y' ~= s then end\nlocal r = { pairs = 3 }\nr.pairs = r.pairs + 1\n", clean)
+  eq(#clean, 0, "comments, strings, a field named pairs and clean idioms are ignored; problems: "
+    .. table.concat(clean, "; "))
 
   local toc = "## Title: X\n\n# Sim and Content\nSim\\A.lua\n\n# UI\nUI\\B.lua\nSim\\Late.lua\ncontent\\Extra.lua\n"
   local misplaced = Lint.tocPlacement(toc, { "Sim/A.lua" })
@@ -5749,7 +5752,9 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   ok, err = pcall(Balance.bosses, Sim, c)
   check(not ok and err == "wave 2 alternative 2 group 2: Balance.bosses does not read alts", "its group's: " .. tostring(err))
   -- The shared content's end boss is its one boss, as is the legacy
-  -- set's; Content.roster's are Ramstein and Aku'mai.
+  -- set's; Content.roster's are Ramstein and Aku'mai under pair 1,
+  -- Ramstein and Edwin VanCleef under pair 2, Captain Greenskin and
+  -- Aku'mai under pair 3.
   local rk = ns.Content.roster.kinds
   local names = { T.LEGACY }
   for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
@@ -5757,9 +5762,10 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     local set = ns.Content.sets[class]
     local e = Balance.endBosses(Sim, set)
     local got = {}
-    for i, b in ipairs(e) do got[i] = b.kind .. " " .. b.scale end
+    for i, b in ipairs(e) do got[i] = b.kind .. (b.pairs and (":" .. table.concat(b.pairs, ",")) or "") .. " " .. b.scale end
     if set.enemies == ns.Content.roster.enemies then
-      eq(table.concat(got, ", "), rk.RAMSTEIN .. " 23471, " .. rk.AKUMAI .. " 23471", class .. "'s end bosses")
+      eq(table.concat(got, ", "), ("%d:1,2 23471, %d:3 23471, %d:1,3 23471, %d:2 23471"):format(rk.RAMSTEIN,
+        rk.GREENSKIN, rk.AKUMAI, rk.VANCLEEF), class .. "'s end bosses")
     else
       check(set == ns.Content.legacy, class .. " plays the roster")
       eq(table.concat(got, ", "), ns.Content.legacyKinds.BOSS .. " 20410", class .. "'s end boss")
@@ -5769,10 +5775,9 @@ end)
 
 test("balance: a set with two end bosses measures each: endBoss refuses it, nodeMargins needs the boss, the report measures both", function()
   local Balance, sets, roster = T.Balance, ns.Content.sets, ns.Content.roster
-  -- The Warrior's set on Content.roster: Ramstein and Aku'mai.
-  local set = {}
-  for k, v in pairs(sets.WARRIOR) do set[k] = v end
-  set.enemies, set.waves = roster.enemies, roster.waves
+  -- The Warrior's set on Content.roster under family pair 1: Ramstein
+  -- and Aku'mai.
+  local set = Balance.pairContent(sets.WARRIOR, 1)
   sets.FXR_WAR = set
   local options = T.classFile("WARRIOR").options
   local ends = Balance.endBosses(Sim, set)

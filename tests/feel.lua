@@ -95,15 +95,16 @@ function Feel.seeds(n)
 end
 
 -- The feel gates' seeds for content set: on content that draws run
--- threats, the first GATE_SEEDS / threatN seeds of each threat in i
--- order, so that every threat weighs alike; otherwise the first
--- GATE_SEEDS. On content that draws family pairs too (two or more), a
--- seed is taken only while its pair has fewer than its share: the seeds
--- over the pairs rounded down, and one more for the first pairs to reach
--- it while the remainder lasts. So the pairs' counts differ by one at
--- most: eight seeds read each of up to eight pairs once at least, and
--- eight distinct pairs of more. Raises when the first GATE_SCAN seeds
--- hold too few.
+-- threats, the first GATE_SEEDS / threatN seeds (rounded down) of each
+-- threat in i order, so that every threat weighs alike; otherwise the
+-- first GATE_SEEDS. That makes GATE_SEEDS seeds when threatN divides it,
+-- fewer otherwise (6 of 8 with three threats). On content that draws
+-- family pairs too (two or more), a seed is taken only while its pair has
+-- fewer than its share: those seeds over the pairs rounded down, and one
+-- more for the first pairs to reach it while the remainder lasts. So the
+-- pairs' counts differ by one at most: n seeds read each of up to n pairs
+-- once at least, and n distinct pairs of more. Raises when the first
+-- GATE_SCAN seeds hold too few.
 Feel.GATE_SCAN = 1000
 function Feel.gateSeeds(Sim, set)
   local n = Feel.GATE_SEEDS
