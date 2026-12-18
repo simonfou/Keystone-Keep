@@ -329,12 +329,14 @@ end
 local CHAT_TYPES = { GUILD = true, PARTY = true, SAY = true }
 local CHAT_MAX_BYTES = 255
 
--- The addon's one chat send. It sends only while the saved data holds
--- bragMuted == false exactly, on Forever, to one of CHAT_TYPES, a single
--- plain line of 1 to CHAT_MAX_BYTES bytes. Returns whether the client
--- took the call; the client gives no other answer.
+-- The addon's one chat send. It sends only while the saved data loaded
+-- this session and holds bragMuted == false exactly, on Forever, to one
+-- of CHAT_TYPES, a single plain line of 1 to CHAT_MAX_BYTES bytes.
+-- Returns whether the client took the call; the client gives no other
+-- answer.
 function Api.sendChat(text, chatType)
-	if type(ns.db) ~= "table" or type(ns.db.settings) ~= "table" or ns.db.settings.bragMuted ~= false then
+	if ns.state.savedUnread ~= false or ns.state.dbNewer or type(ns.db) ~= "table"
+		or type(ns.db.settings) ~= "table" or ns.db.settings.bragMuted ~= false then
 		return false
 	end
 	if Client.key ~= "forever" then

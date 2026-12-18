@@ -8,6 +8,10 @@ ns.SCHEMA = 1
 ns.state = {
 	inCombat = false,
 	reopenAfterCombat = false,
+	-- Set when the saved data did not load as this version reads it (too
+	-- large to load, damaged, or from a newer version); nothing clears it
+	-- for the session, and the brag stays muted while it is set.
+	savedUnread = false,
 }
 
 local migrations = {
@@ -17,6 +21,9 @@ local migrations = {
 function ns.initDB(saved)
 	local db = saved
 	if type(db) ~= "table" then
+		if db ~= nil then
+			ns.state.savedUnread = true
+		end
 		db = {}
 	end
 	if type(db.schema) ~= "number" then
@@ -30,6 +37,7 @@ function ns.initDB(saved)
 	end
 	if db.schema > ns.SCHEMA then
 		ns.state.dbNewer = true
+		ns.state.savedUnread = true
 	else
 		for v = db.schema + 1, ns.SCHEMA do
 			local migrate = migrations[v]
@@ -40,11 +48,24 @@ function ns.initDB(saved)
 		end
 	end
 	if type(db.settings) ~= "table" then
+		if db.settings ~= nil then
+			ns.state.savedUnread = true
+		end
 		db.settings = {}
 	end
 	-- The class last chosen; read against the content, which may lack it.
 	if type(db.settings.class) ~= "string" then
 		db.settings.class = nil
+	end
+	-- The brag: on at install; a value that is not a boolean reads as muted.
+	if db.settings.bragMuted == nil then
+		db.settings.bragMuted = false
+	elseif type(db.settings.bragMuted) ~= "boolean" then
+		db.settings.bragMuted = true
+	end
+	local channel = db.settings.bragChannel
+	if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "SAY" then
+		db.settings.bragChannel = "GUILD"
 	end
 	if type(db.window) ~= "table" then
 		db.window = nil
@@ -95,10 +116,21 @@ handlers.ADDON_LOADED = function(name)
 	ns.Api.setSaved("KeystoneKeepDB", ns.db)
 	ns.version = ns.Api.addonMetadata("Version") or "unknown"
 	ns.Api.selfCheck()
+	if ns.Brag then
+		ns.Brag.registerSettings()
+	end
 	ns.Api.registerSlash("KEYSTONEKEEP", { "/kk", "/keystonekeep" }, ns.onSlash)
 	ns.Api.setGlobal("KeystoneKeep_OnAddonCompartmentClick", function()
 		ns.Main.toggle()
 	end)
+end
+
+-- Saved data too large to load: the addon runs on fresh data this
+-- session, and the brag stays muted whatever that data says.
+handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
+	if name == addonName then
+		ns.state.savedUnread = true
+	end
 end
 
 handlers.PLAYER_LOGIN = function()
@@ -168,6 +200,12 @@ function ns.onSlash(msg)
 		ns.Main.unlock(smallInt(arg))
 	elseif cmd == "class" then
 		ns.Main.chooseClass(arg)
+	elseif cmd == "settings" and ns.Brag then
+		ns.Brag.openSettings()
+	elseif cmd == "mute" and ns.Brag then
+		ns.Brag.setMuted(true, true)
+	elseif cmd == "unmute" and ns.Brag then
+		ns.Brag.setMuted(false, true)
 	else
 		ns.Api.print(ns.L.SLASH_USAGE)
 	end

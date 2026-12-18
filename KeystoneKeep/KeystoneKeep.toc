@@ -70,5 +70,6 @@ UI\Skin.lua
 UI\Announce.lua
 UI\Driver.lua
 UI\Panels.lua
+UI\Brag.lua
 UI\Window.lua
 UI\Main.lua
