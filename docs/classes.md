@@ -400,9 +400,9 @@ threat count divides eight (1, 2, 4 or 8 threats, or none), fewer
 otherwise (six with three threats). On content that draws two or more
 family pairs, a seed is also passed over once its pair has its share of
 those seeds: their number over the pairs rounded down, one more for the
-first pairs to reach it while the remainder lasts (2, 2, 2, 1 and 1
-for eight seeds over five pairs, as on the roster; 2, 2, 1, 1, 1, 1 over
-six pairs). The pairs' counts differ by one at most: up to as many pairs as
+first pairs to reach it while the remainder lasts (1 each for eight
+seeds over eight pairs, as on the roster; 2, 2, 2, 1 and 1 over five
+pairs; 2, 2, 1, 1, 1, 1 over six). The pairs' counts differ by one at most: up to as many pairs as
 the gate reads seeds, every pair gets one; past that, that many pairs get
 one each and the others none. The test takes about 2.5 s (8 runs) and
 states a cost of 3 s to the shards. It fails on every limit the family
@@ -439,12 +439,12 @@ little, and a family near a limit can flip with a small content change.
 (`Feel.seeds`), not the gate's: over 20 or 40 seeds it shows how far a
 family sits from its limits. With `gate` in place of the seed count it
 plays the gate's own seeds (`Feel.gateSeeds`; on the roster i = 1, 2,
-3, 4, 9, 19, 21 and 30), so its numbers are the test's. On the 25
+3, 4, 9, 29, 37 and 116), so its numbers are the test's. On the 25
 families the options mark, read on the class's own set, `gate` and 40
-seeds (which hold the gate's eight) give a family's share of ordinary
-deaths within 28 within 1.5 points of each other and its crowd share
-within 2.9, and the gate's seeds read a lower `aliveMax` for 22 of them
-and the same for 3. `lua-5.1 tools/feel.lua <class> <family> <level> 20
+seeds (which hold seven of the gate's eight) give a family's share of
+ordinary deaths within 28 within 3.3 points of each other and its crowd
+share within 4.1, and the gate's seeds read a lower `aliveMax` for 22 of
+them and the same for 3. `lua-5.1 tools/feel.lua <class> <family> <level> 20
 melee` prints that verdict for a family no option marks yet.
 
 A gate plays the class's own set, unless `feelSets = { [family] = key }`

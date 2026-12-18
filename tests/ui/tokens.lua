@@ -59,6 +59,15 @@ local ROSTER = {
   [95] = { "elite", 493, 28, 4, "Gruff Swiftbite" },
   [97] = { "elite", 609, 28, 4, "Sergeant Brashclaw" },
   [100] = { "boss", 384, 44, 6, "Hogger" },
+  [105] = { "swarmer", 1122, 16, 2, "Mo'grosh Ogre" },
+  [106] = { "swarmer", 10706, 16, 2, "Mo'grosh Enforcer" },
+  [107] = { "sapper", 11549, 20, 3, "Firegut Ogre" },
+  [108] = { "bruiser", 10710, 20, 4, "Mo'grosh Brute" },
+  [109] = { "caster", 1045, 20, 3, "Mo'grosh Shaman" },
+  [110] = { "summoner", 11569, 20, 3, "Mosh'Ogg Lord" },
+  [113] = { "elite", 14403, 28, 5, "Rhahk'Zor" },
+  [115] = { "elite", 3250, 28, 5, "Hamhock" },
+  [116] = { "boss", 11583, 44, 6, "King Gordok" },
 }
 local RINGS = {
   swarmer = "200,70,60", runner = "255,140,30", bruiser = "170,110,70", shooter = "30,200,190",
@@ -171,7 +180,7 @@ end
 test("tokens: every roster kind has a look with a display, a px floor, its ring and frame, and a name", function()
   local visual, set = ns.Content.visual, T.localeKeys()
   local kinds = T.sortedKeysAny(ROSTER)
-  eq(#kinds, 42, "the roster's kinds")
+  eq(#kinds, 51, "the roster's kinds")
   for _, kind in ipairs(kinds) do
     local e, v = ROSTER[kind], visual[kind]
     check(v, kind .. ": a look")
@@ -193,7 +202,7 @@ test("tokens: every roster kind has a look with a display, a px floor, its ring 
   end
   -- A kind of a later family takes the ring, px floor, radius and frame
   -- of its twin, the kind 17 x its block below it (block 1 the Defias, 2
-  -- the gnolls and kobolds), whose slot it fills.
+  -- the gnolls and kobolds, 3 the ogres), whose slot it fills.
   for _, kind in ipairs(kinds) do
     local block = math.floor((kind - 50) / 17)
     if block >= 1 then

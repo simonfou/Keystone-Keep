@@ -335,8 +335,8 @@ tune:
   Holy Nova kills most bodies at the ring, so 10% to 12% of the deaths
   fall beyond 28, and on a roster that ends in contact the default 60%
   is out of reach. The feel gate reads 8 seeds, two of each run threat
-  (`tools/feel.lua priest family1,family2,family3 1 gate`): 9.9%, 10.2%
-  and 11.5% of the ordinary deaths beyond 28. Alive per tick stays far
+  (`tools/feel.lua priest family1,family2,family3 1 gate`): 9.8%, 9.7%
+  and 11.6% of the ordinary deaths beyond 28. Alive per tick stays far
   under the role's limit of 250.
 
 - Enemy casts and what stops them (`tools/feel.lua priest

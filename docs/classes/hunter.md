@@ -317,8 +317,8 @@ tune:
 - Each family holds the ranged limits with a far-death limit at least
   10 points under its share above: 14% for Beast Mastery, 8% for
   Marksmanship and 15% for Survival. Its gate's own seeds
-  (`tools/feel.lua hunter family1,family2,family3 1 gate`) read 25.6%,
-  19.2% and 27.6%. On a roster that ends in contact the default 60% is
+  (`tools/feel.lua hunter family1,family2,family3 1 gate`) read 26.4%,
+  20.2% and 27.1%. On a roster that ends in contact the default 60% is
   out of a ring-clearing kit's reach. Survival is a hybrid: its strikes
   reach 20 and its traps land at the wall, but Auto Shot at 70 stays its
   base attack and its melee strikes deal 5% of its damage, so its gate

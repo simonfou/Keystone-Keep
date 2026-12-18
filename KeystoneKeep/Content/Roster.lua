@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- The enemy roster of four families, with its 20 waves. Its kinds fill
+-- The enemy roster of five families, with its 20 waves. Its kinds fill
 -- seventeen slots, each a role in one of two halves: the light half (a
 -- swarm, a runner, a shooter, a healer, three lesser bosses and an end
 -- boss) and the heavy half (a swarm, an armoured swarm, a sapper, a brute,
@@ -10,22 +10,26 @@ local addonName, ns = ...
 -- thieves and their leaders the light half and the Deadmines crew, with
 -- its goblin engineering and Westfall's harvest golems, the heavy half;
 -- the Riverpaw gnolls and the kobolds of the Elwynn mines the light half
--- only. The run's seed draws one of five family pairs, each a light half
--- and a heavy half of two families: the murlocs and the Scourge, the
--- Defias and the Scourge, the murlocs and the Defias, the gnolls and
--- kobolds and the Scourge, the gnolls and kobolds and the Defias. A wave
--- names slots, and each group spawns its slot's kind under the run's pair;
--- every kind of a slot holds that slot's numbers, so every pair plays the
--- same counts, health, damage and timings. Every enemy walks into contact
--- with the tower: none holds a range, so its ranged damage comes only from
--- the casts it makes on its way in (castFrom). Each wave lists
--- alternatives, one of which the run's seed picks as the wave starts;
--- waves 5, 10 and 15 open on a lesser boss and wave 20 on an end boss,
--- each alternative its own. A class set that runs on this roster
--- references both Content.roster.enemies and Content.roster.waves. Looks
--- and names are presentation, outside this file. docs/enemies.md describes
--- the roster. Distances are in arena units, speeds in 1/256 unit per tick,
--- times in ticks (20 per second).
+-- only; the ogres (Loch Modan's Mo'grosh clan, a Firegut of the Burning
+-- Steppes, a Mosh'Ogg lord and the ogre bosses of the Deadmines, the
+-- Stockade and Dire Maul) the heavy half only. The run's seed draws one of
+-- eight family pairs, each a light half and a heavy half of two families:
+-- the murlocs and the Scourge, the Defias and the Scourge, the murlocs and
+-- the Defias, the gnolls and kobolds and the Scourge, the gnolls and
+-- kobolds and the Defias, the murlocs and the ogres, the Defias and the
+-- ogres, the gnolls and kobolds and the ogres. A wave names slots, and
+-- each group spawns its slot's kind under the run's pair; every kind of a
+-- slot holds that slot's numbers, so every pair plays the same counts,
+-- health, damage and timings. Every enemy walks into contact with the
+-- tower: none holds a range, so its ranged damage comes only from the
+-- casts it makes on its way in (castFrom). Each wave lists alternatives,
+-- one of which the run's seed picks as the wave starts; waves 5, 10 and 15
+-- open on a lesser boss and wave 20 on an end boss, each alternative its
+-- own. A class set that runs on this roster references both
+-- Content.roster.enemies and Content.roster.waves. Looks and names are
+-- presentation, outside this file. docs/enemies.md describes the roster.
+-- Distances are in arena units, speeds in 1/256 unit per tick, times in
+-- ticks (20 per second).
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -48,6 +52,10 @@ local PADFOOT, THREDD, FOEREAPER, MORTWAKE, GILNID, GREENSKIN, VANCLEEF = 77, 78
 -- kind of its slot above + 34.
 local KOBOLD, OUTRUNNER, SCOUT, MYSTIC = 84, 85, 86, 87
 local NARG, SWIFTBITE, BRASHCLAW, HOGGER = 94, 95, 97, 100
+-- Enemy kinds 105-110, 113, 115 and 116: the ogres, each the kind of its
+-- slot above + 51.
+local OGRE, ENFORCER, FIREGUT, OGREBRUTE, OGRESHAMAN, OGRELORD = 105, 106, 107, 108, 109, 110
+local RHAHKZOR, HAMHOCK, GORDOK = 113, 115, 116
 
 local BEAST, UNDEAD, HUMANOID = D.CREATURE_BEAST, D.CREATURE_UNDEAD, D.CREATURE_HUMANOID
 local MECHANICAL = D.CREATURE_MECHANICAL
@@ -83,6 +91,8 @@ local roster = {
     GREENSKIN = GREENSKIN, VANCLEEF = VANCLEEF,
     KOBOLD = KOBOLD, OUTRUNNER = OUTRUNNER, SCOUT = SCOUT, MYSTIC = MYSTIC, NARG = NARG, SWIFTBITE = SWIFTBITE,
     BRASHCLAW = BRASHCLAW, HOGGER = HOGGER,
+    OGRE = OGRE, ENFORCER = ENFORCER, FIREGUT = FIREGUT, OGREBRUTE = OGREBRUTE, OGRESHAMAN = OGRESHAMAN,
+    OGRELORD = OGRELORD, RHAHKZOR = RHAHKZOR, HAMHOCK = HAMHOCK, GORDOK = GORDOK,
   },
   enemies = {
     -- Murlocs. The forager and the runner come in packs, the runner
@@ -233,44 +243,75 @@ local roster = {
     { kind = HOGGER, hp = 6000, armor = 35, radius = 6, speed = 64, damage = 10, cooldown = 40, range = 0,
       flags = BOSS, creature = HUMANOID, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 36,
       castFrom = 58 },
+    -- Ogres (heavy half only), each row its slot's Scourge row with its
+    -- own kind, its adds the ogres of the add's slot: the Mo'grosh ogre is
+    -- the swarm, the brute's split and King Gordok's call; the enforcer an
+    -- armoured swarm, the Mosh'Ogg lord's and Rhahk'Zor's adds; the Firegut
+    -- ogre a sapper that dies with its first hit; the brute dies into four
+    -- ogres; the shaman's bolt starts at 50; the lord calls three
+    -- enforcers wherever he stands. Lesser bosses: Rhahk'Zor carries Armor
+    -- 100 and dies into six enforcers; Hamhock holds Ras Frostwhisper's
+    -- numbers and leads wave 10 in his place. End boss: King Gordok calls
+    -- eight ogres at his spawn and every 14 s.
+    { kind = OGRE, hp = 15, armor = 0, radius = 2, speed = 176, damage = 2, cooldown = 160, range = 0,
+      creature = HUMANOID },
+    { kind = ENFORCER, hp = 24, armor = 25, radius = 2, speed = 128, damage = 3, cooldown = 160, range = 0,
+      creature = HUMANOID },
+    { kind = FIREGUT, hp = 60, armor = 0, radius = 3, speed = 96, damage = 40, cooldown = 20, range = 0,
+      creature = HUMANOID, fuse = 1 },
+    { kind = OGREBRUTE, hp = 160, armor = 60, radius = 4, speed = 72, damage = 12, cooldown = 80, range = 0,
+      creature = HUMANOID, deathEnemy = OGRE, deathCount = 4 },
+    { kind = OGRESHAMAN, hp = 70, armor = 0, radius = 3, speed = 112, damage = 4, cooldown = 160, range = 0,
+      creature = HUMANOID, castKind = BOLT, castTicks = 30, castEvery = 140, castPower = 10, castFrom = 50 },
+    { kind = OGRELORD, hp = 90, armor = 20, radius = 3, speed = 100, damage = 4, cooldown = 160, range = 0,
+      creature = HUMANOID, castKind = SUMMON, castTicks = 40, castEvery = 160, castEnemy = ENFORCER, castCount = 3 },
+    { kind = RHAHKZOR, hp = 300, armor = 100, radius = 5, speed = 70, damage = 20, cooldown = 40, range = 0,
+      flags = ELITE, creature = HUMANOID, deathEnemy = ENFORCER, deathCount = 6 },
+    { kind = HAMHOCK, hp = 2750, armor = 50, radius = 5, speed = 80, damage = 48, cooldown = 40, range = 0,
+      flags = ELITE, creature = HUMANOID, castKind = BOLT, castTicks = 40, castEvery = 200, castPower = 58,
+      castFrom = 58 },
+    { kind = GORDOK, hp = 4800, armor = 70, radius = 6, speed = 56, damage = 12, cooldown = 40, range = 0,
+      flags = BOSS, creature = HUMANOID, castKind = SUMMON, castTicks = 40, castEvery = 240, castEnemy = OGRE,
+      castCount = 8 },
   },
   waves = {},
 }
 
 -- The slots, and the kind that fills each under each family pair, pair 1
 -- first: the murlocs and the Scourge, then the Defias and the Scourge, the
--- murlocs and the Defias, the gnolls and kobolds and the Scourge, and the
--- gnolls and kobolds and the Defias. The light half: SW1 the swarm, RUN
--- the runner (twice a swarmer's speed), SHO the shooter, HEA the healer;
--- L5S and L5X the lesser bosses of wave 5 (a summoner, a shooter that dies
--- into runners), L15 wave 15's, L20 an end boss. The heavy half: SW2 the
--- swarm, ARM the armoured swarm, SAP the sapper, BRU the brute (dies into
--- SW2), CAS the caster, SUM the summoner (calls ARM); H5 wave 5's lesser
--- boss (dies into ARM), H10 wave 10's, H20 an end boss (calls SW2). A
--- summon or death spawn stays in its half, so a pair's fill of a half is
--- one family's.
+-- murlocs and the Defias, the gnolls and kobolds and the Scourge, the
+-- gnolls and kobolds and the Defias, the murlocs and the ogres, the Defias
+-- and the ogres, and the gnolls and kobolds and the ogres. The light half:
+-- SW1 the swarm, RUN the runner (twice a swarmer's speed), SHO the
+-- shooter, HEA the healer; L5S and L5X the lesser bosses of wave 5 (a
+-- summoner, a shooter that dies into runners), L15 wave 15's, L20 an end
+-- boss. The heavy half: SW2 the swarm, ARM the armoured swarm, SAP the
+-- sapper, BRU the brute (dies into SW2), CAS the caster, SUM the summoner
+-- (calls ARM); H5 wave 5's lesser boss (dies into ARM), H10 wave 10's, H20
+-- an end boss (calls SW2). A summon or death spawn stays in its half, so a
+-- pair's fill of a half is one family's.
 local SW1, RUN, SHO, HEA, SW2, ARM, SAP, BRU, CAS, SUM = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 local L5S, L5X, H5, L15, H10, H20, L20 = 11, 12, 13, 14, 15, 16, 17
 local SLOTS = 17
-local PAIRS = 5
+local PAIRS = 8
 local FILL = {
-  [SW1] = { FORAGER, THUG, FORAGER, KOBOLD, KOBOLD },
-  [RUN] = { COASTRUNNER, NIGHTRUNNER, COASTRUNNER, OUTRUNNER, OUTRUNNER },
-  [SHO] = { HUNTER, HIGHWAYMAN, HUNTER, SCOUT, SCOUT },
-  [HEA] = { ORACLE, SQUALLSHAPER, ORACLE, MYSTIC, MYSTIC },
-  [SW2] = { RAT, RAT, PIRATE, RAT, PIRATE },
-  [ARM] = { SKELETON, SKELETON, WATCHER, SKELETON, WATCHER },
-  [SAP] = { ZOMBIE, ZOMBIE, ENGINEER, ZOMBIE, ENGINEER },
-  [BRU] = { HORROR, HORROR, SHREDDER, HORROR, SHREDDER },
-  [CAS] = { BANSHEE, BANSHEE, EVOKER, BANSHEE, EVOKER },
-  [SUM] = { SUMMONER, SUMMONER, TASKMASTER, SUMMONER, TASKMASTER },
-  [L5S] = { MURKDEEP, PADFOOT, MURKDEEP, NARG, NARG },
-  [L5X] = { MURKEYE, THREDD, MURKEYE, SWIFTBITE, SWIFTBITE },
-  [H5] = { RATTLEGORE, RATTLEGORE, FOEREAPER, RATTLEGORE, FOEREAPER },
-  [L15] = { SAREVESS, MORTWAKE, SAREVESS, BRASHCLAW, BRASHCLAW },
-  [H10] = { RAS, RAS, GILNID, RAS, GILNID },
-  [H20] = { RAMSTEIN, RAMSTEIN, GREENSKIN, RAMSTEIN, GREENSKIN },
-  [L20] = { AKUMAI, VANCLEEF, AKUMAI, HOGGER, HOGGER },
+  [SW1] = { FORAGER, THUG, FORAGER, KOBOLD, KOBOLD, FORAGER, THUG, KOBOLD },
+  [RUN] = { COASTRUNNER, NIGHTRUNNER, COASTRUNNER, OUTRUNNER, OUTRUNNER, COASTRUNNER, NIGHTRUNNER, OUTRUNNER },
+  [SHO] = { HUNTER, HIGHWAYMAN, HUNTER, SCOUT, SCOUT, HUNTER, HIGHWAYMAN, SCOUT },
+  [HEA] = { ORACLE, SQUALLSHAPER, ORACLE, MYSTIC, MYSTIC, ORACLE, SQUALLSHAPER, MYSTIC },
+  [SW2] = { RAT, RAT, PIRATE, RAT, PIRATE, OGRE, OGRE, OGRE },
+  [ARM] = { SKELETON, SKELETON, WATCHER, SKELETON, WATCHER, ENFORCER, ENFORCER, ENFORCER },
+  [SAP] = { ZOMBIE, ZOMBIE, ENGINEER, ZOMBIE, ENGINEER, FIREGUT, FIREGUT, FIREGUT },
+  [BRU] = { HORROR, HORROR, SHREDDER, HORROR, SHREDDER, OGREBRUTE, OGREBRUTE, OGREBRUTE },
+  [CAS] = { BANSHEE, BANSHEE, EVOKER, BANSHEE, EVOKER, OGRESHAMAN, OGRESHAMAN, OGRESHAMAN },
+  [SUM] = { SUMMONER, SUMMONER, TASKMASTER, SUMMONER, TASKMASTER, OGRELORD, OGRELORD, OGRELORD },
+  [L5S] = { MURKDEEP, PADFOOT, MURKDEEP, NARG, NARG, MURKDEEP, PADFOOT, NARG },
+  [L5X] = { MURKEYE, THREDD, MURKEYE, SWIFTBITE, SWIFTBITE, MURKEYE, THREDD, SWIFTBITE },
+  [H5] = { RATTLEGORE, RATTLEGORE, FOEREAPER, RATTLEGORE, FOEREAPER, RHAHKZOR, RHAHKZOR, RHAHKZOR },
+  [L15] = { SAREVESS, MORTWAKE, SAREVESS, BRASHCLAW, BRASHCLAW, SAREVESS, MORTWAKE, BRASHCLAW },
+  [H10] = { RAS, RAS, GILNID, RAS, GILNID, HAMHOCK, HAMHOCK, HAMHOCK },
+  [H20] = { RAMSTEIN, RAMSTEIN, GREENSKIN, RAMSTEIN, GREENSKIN, GORDOK, GORDOK, GORDOK },
+  [L20] = { AKUMAI, VANCLEEF, AKUMAI, HOGGER, HOGGER, AKUMAI, VANCLEEF, HOGGER },
 }
 rules.pairs = PAIRS
 

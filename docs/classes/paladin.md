@@ -302,8 +302,8 @@ seeds):
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 14.6 | 20.4 / 75 | 1708 |
-| holy | 0% | 14.9 | 20.6 / 84 | 1717 |
+| greedy | 0% | 14.4 | 20.4 / 75 | 1708 |
+| holy | 0% | 14.8 | 20.5 / 84 | 1717 |
 | protection | 0% | 13.2 | 18.5 / 81 | 1775 |
 | retribution | 0% | 13.1 | 19.5 / 85 | 1709 |
 
@@ -322,7 +322,7 @@ seeds):
   (`randomGate`).
 - Consecration carries about half or more of every family's damage
   (59.3%, 50.4% and 58.1%), Holy Strike 13.2% to 17.8%; Holy Shock 10.4%
-  and Exorcism 4.2% of Holy's, Retribution Aura 8.8% of Protection's,
+  and Exorcism 4.1% of Holy's, Retribution Aura 8.8% of Protection's,
   Seal of Command's judgement 13.8% of Retribution's. 96% to 98% of the
   ordinary deaths fall within 28.
 - A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
@@ -332,17 +332,17 @@ seeds):
 - Protection's Fury shield takes 1-health hits of the bodies at the ring:
   it absorbs 2.3% of the damage taken.
 - Feel gates, all three the melee role's with lower crowd limits: on the
-  20 seeds Holy holds 20.6 enemies on average and 3 or more within 28 on
+  20 seeds Holy holds 20.5 enemies on average and 3 or more within 28 on
   48.5% of the ticks (limits 18 and 30), Protection 18.5 and 42.3% (16
   and 22), Retribution 19.5 and 48.4% (18 and 26); on 40 seeds
   (i = 1-40) 21.4 and 49.3%, 18.4 and 43.7%, 21.1 and 47.8%; on the
   gates' own seeds (`tools/feel.lua paladin family1,family2,family3 1
-  gate`) 21.0 and 49.4%, 19.6 and 43.0%, 20.7 and 48.2%. Consecration
+  gate`) 21.5 and 51.8%, 19.7 and 43.1%, 20.3 and 49.8%. Consecration
   thins the ring every second, so the role's 25 and 40% would measure
   the kit, not the family. The crowd shares clear their limits by 18
-  points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
+  points or more; the alive means, a count of enemies, by 1.5 to 2.5 on
   20 seeds and 2.4 to 3.4 on 40: the family scripts' runs end on wave
-  13.1 to 14.9 on average, before the waves that hold the most enemies.
+  13.1 to 14.8 on average, before the waves that hold the most enemies.
 - Boss alone at keystone 7, against the real tower: margins 3.66 (Holy),
   0.96 (Protection) and 1.96 (Retribution) on Ramstein, 3.39, 1.08 and
   2.15 on Aku'mai. Protection kills slowly behind its retaliation cards,
@@ -361,13 +361,13 @@ seeds):
 
 | Casts | Holy | Protection | Retribution |
 | --- | --- | --- | --- |
-| Started a run | 85.0 | 68.4 | 71.5 |
+| Started a run | 84.3 | 68.4 | 71.5 |
 | Interrupted | 14.6% | 16.3% | 15.0% |
 | Stopped otherwise | 0.1% | 0.1% | 0.0% |
-| Bolts interrupted, within 28 / 28 to 60 | 10.1% / 16.4% | 17.0% / 16.7% | 9.3% / 16.8% |
-| Heals interrupted, within 28 / 28 to 60 | 6.5% / 3.1% | 9.1% / 7.5% | 8.7% / 1.8% |
+| Bolts interrupted, within 28 / 28 to 60 | 10.0% / 16.5% | 17.0% / 16.7% | 9.3% / 16.8% |
+| Heals interrupted, within 28 / 28 to 60 | 3.6% / 3.1% | 9.1% / 7.5% | 8.7% / 1.8% |
 | Summons interrupted, within 28 / 28 to 60 | 75.0% / 20.5% | 50.0% / 25.0% | 58.3% / 28.6% |
-| Summons started beyond 60, a run | 2.7, none interrupted | 2.0, none interrupted | 2.0, none interrupted |
+| Summons started beyond 60, a run | 2.5, none interrupted | 2.0, none interrupted | 2.0, none interrupted |
 
 ## Simplifications
 
