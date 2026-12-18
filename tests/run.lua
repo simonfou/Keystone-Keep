@@ -5603,18 +5603,25 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
     return out
   end
   -- The report the tool prints (Balance.bossAloneReport), made here with
-  -- one seed and the given options for the set named key; the sets it
-  -- adds are taken off again.
-  local function report(key, withNode, options)
+  -- one seed and the given options for the set named key; with
+  -- reference, the legacy boss's reference is that many ticks while it
+  -- runs. The sets it adds are taken off again and the reference put
+  -- back, whether it ends or fails.
+  local function report(key, withNode, options, reference)
     local sets, had, out = ns.Content.sets, {}, {}
+    local refs, kind = T.Balance.BOSS_REFERENCE, ns.Content.legacyKinds.BOSS
+    local kept = refs[kind]
+    if reference then refs[kind] = reference end
     for k in pairs(sets) do had[k] = true end
-    T.Balance.bossAloneReport(Sim, ns.Content, { key }, function() return options end, 1, withNode,
-      function(s) out[#out + 1] = s end)
+    local ok, err = pcall(T.Balance.bossAloneReport, Sim, ns.Content, { key }, function() return options end, 1,
+      withNode, function(s) out[#out + 1] = s end)
+    refs[kind] = kept
     local added = {}
     for k in pairs(sets) do
       if not had[k] then added[#added + 1] = k end
     end
     for _, k in ipairs(added) do sets[k] = nil end
+    check(ok, "the report: " .. tostring(err))
     return table.concat(out)
   end
   -- The tool prints that report for the class it names.
@@ -5632,6 +5639,11 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   check(plain:find("  boss kind " .. ns.Content.legacyKinds.BOSS .. ", wave scale 15700 bp, reference none\n", 1, true),
     "the legacy boss: no reference")
   check(not plain:find("s%) x%d") and not plain:find("  past x", 1, true), "no ratio without a reference")
+  -- With a reference, each node line reads its two medians against it.
+  local withRef = report(T.LEGACY, true, T.LEGACY_OPTIONS, 1000)
+  check(withRef:find((" "):rep(15) .. "node 7: margin 4.63, median 954 ticks, x0.95; "
+    .. "fired at the tower: margin 5.05, median 870 ticks, x0.87\n", 1, true), "with a reference, the node line's ratios")
+  check(T.Balance.BOSS_REFERENCE[ns.Content.legacyKinds.BOSS] == nil, "the legacy boss's reference put back")
   check(node:find("               node 12: ", 1, true), "every family's node line")
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
 end, nil, 12)
@@ -5912,8 +5924,10 @@ test("balance: every end boss of every class set has a pinned boss-alone referen
         .. ") are the pinned ones")
     end
   end
-  -- The end bosses of one slot hold equal rows and only the Paladin
-  -- reads a creature type, so their references are equal.
+  -- The end bosses of one slot hold rows equal but for their creature
+  -- type and that of the adds they call; only the Paladin reads a
+  -- creature type, and each of its families stays on one side of the
+  -- median against them all, so their references are equal.
   local bySlot = {}
   for _, e in ipairs(ns.Content.roster.enemies) do
     if Balance.BOSS_REFERENCE[e.kind] then
