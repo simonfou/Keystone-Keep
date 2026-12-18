@@ -474,6 +474,12 @@ inside the addon.
   half is the Defias, "Fireguts: stop them before they blow" in a run
   whose heavy half is the ogres, or "Infernals: stop them before they
   hit" in a run whose heavy half is the demons.
+- The brag, on WoW Forever: a new personal best (a win at a keystone
+  above the class's best) posts one line in guild, party or say chat, on
+  from install and muted by a checkbox in the game's settings under
+  AddOns; muted, the addon sends no chat line at all, and the settings'
+  Defaults button can only mute. `/kk settings`, `/kk mute` and
+  `/kk unmute`.
 
 ### Changed
 

@@ -314,6 +314,29 @@ Reasons to keep playing besides talents:
 - A **codex** to complete: one entry per card, enemy, boss and affix, from
   unseen to seen, then picked or killed.
 
+**Brag** (WoW Forever only): when a run sets a new personal best (a win
+at a keystone above the class's best), the addon posts one line in
+guild, party or say chat, chosen in its settings; guild by default. The
+line reads "[Keystone Keep] New personal best: keystone +4 cleared with
+the Warrior. Beat that." and claims nothing else. It is on from install.
+One checkbox in the game's settings, under AddOns, mutes it: muted, the
+addon sends no line to any chat channel, by any path, and prints none of
+the brag's own notes; its other lines in the player's own chat window
+(points earned, a level unlocked) stay. The checkbox's default is
+muted, so the panel's Defaults button can only mute. Nothing is posted
+on a loss, on a replay of a level already won, for a run marked
+unranked or stopped by an error, or when the player is not in the guild
+or group chosen; no other channel is then tried. At most one line goes
+out per run end and per class and level. `/kk settings` opens the
+settings; `/kk mute` and `/kk unmute` work from chat. If the game
+refuses a post, the brag stops until the next login or `/reload`. Saved
+data that does not load (too large to load, damaged, or from a newer
+version of the addon) keeps the brag muted for the session. Two limits
+remain: a saved-variables file that is deleted reads as a new install,
+so the brag is on again; and a mute set since the last logout or
+`/reload` is lost if the client crashes, since saved variables are
+written only then.
+
 ## 7. Content rollout
 
 1. **MVP** (internal): the Shaman alone, placeholders allowed, to validate
@@ -507,6 +530,8 @@ modified addon can send any score.
   messages once the guild is opted in. Off by default and toggled in
   settings. A score is sent only on a new personal best, and
   friends' scores are requested only when the leaderboard opens.
+  The brag (section 6) is a plain chat line, not part of this messaging,
+  and has its own switch.
 - **Enabled only once tested**: the protocol stays disabled until a test
   between two clients passes in game, which also compares replay hashes
   across machines. Until then the leaderboard shows the player's own records
