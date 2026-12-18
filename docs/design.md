@@ -334,10 +334,12 @@ data that does not load (too large to load, damaged, or from a newer
 version of the addon) keeps the brag muted for the session. Fresh data
 that replaces data too large or damaged is saved muted, so the brag
 stays muted in later sessions until the player unmutes it; data from a
-newer version is left as it is and mutes each session that reads it.
-Two limits remain: a saved-variables file that is deleted reads as a new install,
-so the brag is on again; and a mute set since the last logout or
-`/reload` is lost if the client crashes, since saved variables are
+newer version keeps the mute value it holds and mutes each session that
+reads it. A saved channel other than guild, party or say mutes the
+brag, so no line goes to a channel the player did not choose. Two
+limits remain: a saved-variables file that is deleted reads as a new
+install, so the brag is on again; and a mute set since the last logout
+or `/reload` is lost if the client crashes, since saved variables are
 written only then.
 
 ## 7. Content rollout

@@ -798,3 +798,23 @@ test("brag: saved data that did not load keeps the brag muted in the next sessio
   win(c, ns, "MAGE", 2)
   eq(#c.sent, 0, "a newer version: nothing sent in the next session")
 end, nil, 3)
+
+test("brag: a saved channel the addon does not know mutes the brag", function()
+  for _, v in ipairs({ "RAID", "INSTANCE_CHAT", "WHISPER", 5, "party", "guild", "", {} }) do
+    local what = "a saved channel " .. type(v) .. " " .. tostring(v)
+    local c, ns = client({ saved = { schema = 1, settings = { bragMuted = false, bragChannel = v } } })
+    eq(tostring(ns.db.settings.bragMuted) .. " " .. ns.db.settings.bragChannel, "true GUILD", what .. ": muted, shown as Guild")
+    check(ns.Brag.muted(), what .. ": muted")
+    win(c, ns, "MAGE", 1)
+    eq(#c.sent, 0, what .. ": nothing sent")
+  end
+  local c, ns = client({ saved = { schema = 99, settings = { bragMuted = false, bragChannel = "RAID" } } })
+  eq(ns.db.settings.bragMuted, true, "a newer version's unknown channel: the mute is saved")
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "a newer version's unknown channel: nothing sent")
+  c, ns = client({ saved = { schema = 1, settings = { bragMuted = false } } })
+  eq(tostring(ns.db.settings.bragMuted) .. " " .. ns.db.settings.bragChannel, "false GUILD", "no saved channel: Guild")
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 1, "no saved channel: one line")
+  eq(c.sent[1].chatType, "GUILD", "no saved channel: to Guild")
+end, nil, 2)

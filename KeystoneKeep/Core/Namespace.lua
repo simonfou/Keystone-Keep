@@ -74,8 +74,14 @@ function ns.initDB(saved)
 	if replaced then
 		db.settings.bragMuted = true
 	end
+	-- No saved channel reads as Guild. A saved channel this version does
+	-- not know is no channel the player chose here: it mutes the brag,
+	-- and the dropdown shows Guild.
 	local channel = db.settings.bragChannel
 	if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "SAY" then
+		if channel ~= nil then
+			db.settings.bragMuted = true
+		end
 		db.settings.bragChannel = "GUILD"
 	end
 	if type(db.window) ~= "table" then
