@@ -36,16 +36,17 @@ per second), scales in bp.
 The roster's rules (`Content.roster.rules`) are the shared rules field
 by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
 rules heal 3%) and that a keystone level adds 8% enemy health, damage
-and cast power (`keystoneBp = 800`; the shared rules keep the default
-10%). Every body that reaches the tower costs health whatever
-the build, so a free heal on each Skip would carry a tower that never
-drafts further: with the shared rules' 3% (`skipHealBp = 300` in the
-roster's rules), the runs that skip every draft (`tools/balance.lua
-skip 1 100 <class>`) end at the median over seeds i = 1-100 on wave 13
-(Warrior), 12 (Paladin), 14 (Rogue, 25 of its 100 runs reaching wave
-15), 11 (Shaman), 13 (Druid), 12 (Hunter), 11 (Priest), 10 (Mage) and
-11 (Warlock), against 12, 11, 11, 11, 11, 12, 11, 10 and 11 with no
-heal.
+and cast power up to level 5 (`keystoneBp = 800`; the shared rules keep
+the default 10%) and 2.5% a level above it (`keystoneHighFrom = 5`,
+`keystoneHighBp = 250`; the shared rules have no such step). Every body
+that reaches the tower costs health whatever the build, so a free heal
+on each Skip would carry a tower that never drafts further: with the
+shared rules' 3% (`skipHealBp = 300` in the roster's rules), the runs
+that skip every draft (`tools/balance.lua skip 1 100 <class>`) end at
+the median over seeds i = 1-100 on wave 13 (Warrior), 12 (Paladin), 14
+(Rogue, 25 of its 100 runs reaching wave 15), 11 (Shaman), 13 (Druid),
+12 (Hunter), 11 (Priest), 10 (Mage) and 11 (Warlock), against 12, 11,
+11, 11, 11, 12, 11, 10 and 11 with no heal.
 Every class set reads these rules. A Skip on this roster gives no reward,
 where the design brief's gives a small one; the draft's Skip button
 reads plain "Skip", with no heal.

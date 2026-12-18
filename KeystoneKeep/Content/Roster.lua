@@ -31,14 +31,17 @@ local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 
 -- The rules of the class sets that play this roster: the shared rules,
 -- field by field, except that a Skip heals nothing and that a keystone
--- level adds 8%, not 10%. Every body that reaches the tower costs health
--- whatever the build, so a free heal on each Skip would carry a tower
--- that never drafts a wave or two further.
+-- level adds 8%, not 10%, up to level 5, and 2.5% a level above it.
+-- Every body that reaches the tower costs health whatever the build, so
+-- a free heal on each Skip would carry a tower that never drafts a wave
+-- or two further. Above level 5 the Keep and a build's own branch are
+-- full and a level buys only nodes of the other branches, so a smaller
+-- step keeps the levels past 5 hard by pressure rather than a wall.
 local shared = Content.shared.rules
 local rules = {
   spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
   pointsPerLevel = shared.pointsPerLevel, lowHpBp = shared.lowHpBp, blockBp = shared.blockBp,
-  skipHealBp = 0, keystoneBp = 800,
+  skipHealBp = 0, keystoneBp = 800, keystoneHighFrom = 5, keystoneHighBp = 250,
 }
 
 local roster = {

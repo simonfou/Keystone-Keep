@@ -510,8 +510,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   (1450 ticks; `tests/legacy.lua` holds the Shaman's kit, cards and tree
   on the legacy roster, frozen). The reference is read at the shared
   rules' keystone step, 10% a level, and a class at its own set's: on
-  the roster's 8%, the boss of keystone 7 has about 0.90 of the health
-  and damage the same row has at 10% (1.08^6 over 1.10^6).
+  the roster's steps, the boss of keystone 7 has about 0.81 of the
+  health and damage the same row has at 10% (1.08^4 x 1.025^2 over
+  1.10^6).
   A family more than 1.5 times away from it, either way, is flagged.
   The run's tower has 2,000,000 health so that it never falls, which
   alone would read a plate class's extra health as nothing. So the tool
@@ -890,7 +891,8 @@ roster's own tables:
   5, 10 and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set
   on it references `Content.roster.enemies` and `Content.roster.waves`,
   and `Content.roster.rules` for its rules: the shared rules, except that
-  a Skip heals nothing and a keystone level adds 8%
+  a Skip heals nothing and a keystone level adds 8% up to level 5 and
+  2.5% above it
   ([enemies.md](enemies.md#the-rules)).
 
 A test over every class set checks the pair: both `Content.roster`'s own

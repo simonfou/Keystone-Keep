@@ -45,11 +45,15 @@ function Sim.contentFor(class)
 end
 
 -- Enemy health and damage at keystone level k: keystoneBp more per level
--- above 1, compounding, at most Defs.SCALE_MAX.
+-- above 1, keystoneHighBp per level above keystoneHighFrom when it is set,
+-- compounding, at most Defs.SCALE_MAX.
 local function enemyScale(spec, k)
   local f = Defs.BP
-  for _ = 2, k do
-    f = Int.bp(f, Defs.BP + spec.keystoneBp)
+  local high = spec.keystoneHighFrom
+  for level = 2, k do
+    local step = spec.keystoneBp
+    if high > 0 and level > high then step = spec.keystoneHighBp end
+    f = Int.bp(f, Defs.BP + step)
     if f >= Defs.SCALE_MAX then return Defs.SCALE_MAX end
   end
   return f

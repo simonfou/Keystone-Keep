@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 4260433004189858,
+  WARRIOR = 2622274000510979,
 
-  PALADIN = 3145378451858224,
+  PALADIN = 1060025201668203,
 
-  HUNTER = 1504169394916499,
+  HUNTER = 1368349498104445,
 
-  ROGUE = 3730509587054422,
+  ROGUE = 4021748677919954,
 
-  PRIEST = 2769317363007548,
+  PRIEST = 578466301750960,
 
-  SHAMAN = 4275529598179618,
+  SHAMAN = 2778316226858249,
 
-  MAGE = 2121818535014795,
+  MAGE = 4488354453370901,
 
-  WARLOCK = 1864139479352712,
+  WARLOCK = 3082508603680604,
 
-  DRUID = 1070123102400598,
+  DRUID = 2423160672271894,
 }
 
 local GOLDEN_INPUTS = {
@@ -4720,6 +4720,10 @@ ns.Content.sets.FXBOSS = fxBoss()
 local steep = fxBoss()
 steep.rules.keystoneBp = 10000
 ns.Content.sets.FXSTEEP = steep
+local high = fxBoss()
+high.rules.keystoneHighFrom = 3
+high.rules.keystoneHighBp = 200
+ns.Content.sets.FXHIGH = high
 local rare = fxCards()
 rare.rules.rareDraft = 1
 -- A Rare spell: its Rank card still counts as Common.
@@ -4784,6 +4788,24 @@ test("keystones: each level adds 10% enemy health, damage and cast power, compou
   end
   local edge = Sim.newRun({ seed = D.SEED_MAX, keystone = D.KEYSTONE_MAX, class = "FXBOSS" })
   check(Sim.restore(Sim.snapshot(edge)), "the largest seed and level restore")
+end)
+
+test("keystones: above keystoneHighFrom each level adds keystoneHighBp in place of keystoneBp", function()
+  local function scale(class, k) return Sim.newRun({ seed = 7, keystone = k, class = class }).cache.enemyBp end
+  for k = 1, 3 do eq(scale("FXHIGH", k), scale("FXBOSS", k), "level " .. k .. ": the keystone step") end
+  eq(scale("FXHIGH", 3), 12100, "level 3: 1.1 x 1.1")
+  eq(scale("FXHIGH", 4), 12342, "level 4: then 2%")
+  eq(scale("FXHIGH", 5), 12588, "level 5: 2% again, rounded down")
+  eq(scale("FXBOSS", 5), 14641, "content without the rule: 10% at every level")
+  local spec = Sim.compile(Sim.contentFor("FXBOSS"))
+  eq(spec.keystoneHighFrom, 0, "the rule is off by default")
+  eq(spec.keystoneHighBp, 0, "with no step of its own")
+  local w = Sim.newRun({ seed = 7, keystone = 5, class = "FXHIGH" })
+  local s = park(w, FXI_SWARM, 30, 0)
+  eq(w.ent.maxHp[s], Int.bp(300, 12588), "a body's health at level 5")
+  Sim.step(w)
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.cache.enemyBp, 12588, "a restore keeps the level's scale")
 end)
 
 test("keystones: the fraction of a hit's scaled damage is one more point for that share of the bodies", function()
@@ -5208,6 +5230,9 @@ test("content: compile rejects summons, wave scales, levels and rare drafts that
   end, "a summoner calls a summoner or a boss")
   rejects(fxBoss, function(c) c.waves[2].scale = 0 end, "content field scale out of range")
   rejects(fxBoss, function(c) c.rules.keystoneBp = 10001 end, "content field keystoneBp out of range")
+  rejects(fxBoss, function(c) c.rules.keystoneHighBp = 10001 end, "content field keystoneHighBp out of range")
+  rejects(fxBoss, function(c) c.rules.keystoneHighFrom = D.KEYSTONE_MAX + 1 end,
+    "content field keystoneHighFrom out of range")
   rejects(fxCards, function(c) c.rules.rareDraft = 8 end, "the rare draft comes after no wave")
   local last = fxCards()
   last.rules.rareDraft = 7

@@ -808,21 +808,23 @@ filters, modifiers and crits read. No step reads the type itself.
   draft before it) starts with the next tick, and every spawn still to
   come moves as much earlier. The run keeps the total shift; a snapshot's
   shift is at most the last wave's `at`.
-- Keystone level k multiplies enemy health, damage and cast power by
-  (1 + `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
-  product rounded down at each level, and capped at x100. A wave's `scale`
-  (bp, 100% by default) multiplies the health and melee damage of its own
-  enemies and of the adds summoned or spawned on a death during it on
-  top of that, under the same cap; bolts and heals take the keystone
-  level only. Melee damage keeps the keystone level's fraction: the
-  base times the wave's scale is rounded down, and the fraction of that
-  times the keystone scale is one more point for that share of the
-  bodies, by the body's id (a hit of 3 at +8% is 3 for 76 bodies in
-  100 and 4 for 24). So a wave's damage grows with every level even
-  when a body's hit is a few points; level 1 has no fraction. A full world holds a wave's spawns (and their draws) until
-  a slot frees; a pack event waits, with its draw and every spawn after
-  it, until the whole pack fits. Health is at least 1 and at most 1,000,000,000; damage
-  rounds down.
+- Keystone level k multiplies enemy health, damage and cast power by (1 +
+  `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
+  product rounded down at each level, and capped at x100. With
+  `keystoneHighFrom` set, each level above it adds `keystoneHighBp` in
+  place of `keystoneBp`. A wave's `scale` (bp, 100% by default) multiplies
+  the health and melee damage of its own enemies and of the adds summoned
+  or spawned on a death during it on top of that, under the same cap;
+  bolts and heals take the keystone level only. Melee damage keeps the
+  keystone level's fraction: the base times the wave's scale is rounded
+  down, and the fraction of that times the keystone scale is one more
+  point for that share of the bodies, by the body's id (a hit of 3 at +8%
+  is 3 for 76 bodies in 100 and 4 for 24). So a wave's damage grows with
+  every level even when a body's hit is a few points; level 1 has no
+  fraction. A full world holds a wave's spawns (and their draws) until a
+  slot frees; a pack event waits, with its draw and every spawn after it,
+  until the whole pack fits. Health is at least 1 and at most
+  1,000,000,000; damage rounds down.
 - The run is lost when the tower dies. It is won when every scheduled
   enemy has spawned and none is left, or, when the last wave has boss
   groups, once those have all spawned and no boss stands: the adds left
@@ -1475,7 +1477,8 @@ invariants:
 - A summoner, and only a summoner, names an enemy kind and a count (at
   most 10); it needs a cast time and a cast cooldown but no power. The
   enemy it calls exists and is neither a summoner nor a boss. A wave's
-  scale is 1 to 100000 bp; `keystoneBp` at most 10000.
+  scale is 1 to 100000 bp; `keystoneBp` and `keystoneHighBp` at most
+  10000; `keystoneHighFrom` at most 1000.
 - The rare draft comes after a wave other than the last.
 - A Spell card adds abilities or a totem, not both, and is picked once;
   only a Spell card adds a totem or starts a run. A Talent's own
@@ -2154,6 +2157,8 @@ checks the combinations the compiler refuses. Units:
 | `skipHealBp` | bp, 0 to 10,000 | 300 | the tower's health a Skip restores |
 | `familyWeight` | 1 to 10 | 3 | weight factor of a card of an owned family |
 | `keystoneBp` | bp, 0 to 10,000 | 1000 | enemy health, damage and cast power per keystone level above 1, compounding |
+| `keystoneHighFrom` | level, 0 to 1,000 | 0 (none) | the level above which a level adds `keystoneHighBp` in place of `keystoneBp` |
+| `keystoneHighBp` | bp, 0 to 10,000 | 0 | enemy health, damage and cast power per keystone level above `keystoneHighFrom` |
 | `rareDraft` | wave, 0 to 1000 | 0 (none) | the draft after this wave opens on a Rare or better card |
 | `pointsPerLevel` | points, 0 to 100 | 0 (no cap) | tree points a run may spend per keystone level |
 | `lowHpBp` | bp, 0 to 10,000 | 2000 | the health share at or below which an enemy carries LOW |

@@ -622,7 +622,10 @@ inside the addon.
   a 25% chance to be stunned. Hand of Gul'dan's Wild Imps stay 6 s and
   cast a 15% Firebolt. Death Coil comes every 20 s.
 - On the roster a keystone level adds 8% enemy health, damage and cast
-  power, compounding, where the shared rules keep 10%.
+  power up to level 5 and 2.5% a level above it, compounding, where the
+  shared rules keep 10% at every level. Content sets the step above a
+  level with `keystoneHighFrom` and `keystoneHighBp`; without them every
+  level adds `keystoneBp`.
 - The nine classes play the roster, the only one the addon ships. The
   earlier roster of ranged archers and casters (kinds 40-49) and its
   fixed waves are gone from the content, and with them three engine

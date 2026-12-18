@@ -1865,6 +1865,10 @@ function Sim.compile(content)
   spec.familyWeight = opt(rules, "familyWeight", 1, 10, 3)
   -- Enemy health and damage per keystone level above 1, compounding.
   spec.keystoneBp = opt(rules, "keystoneBp", 0, 10000, 1000)
+  -- Each level above keystoneHighFrom adds keystoneHighBp in place of
+  -- keystoneBp (keystoneHighFrom 0: every level adds keystoneBp).
+  spec.keystoneHighFrom = opt(rules, "keystoneHighFrom", 0, Defs.KEYSTONE_MAX, 0)
+  spec.keystoneHighBp = opt(rules, "keystoneHighBp", 0, 10000, 0)
   -- The draft (after that wave; 0: none) whose first offer is Rare or
   -- better when the pool has one.
   spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)
