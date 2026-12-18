@@ -1487,3 +1487,117 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
   check(not plain:find("G8", 1, true), "no G8 line without threats: " .. plain)
   os.execute("rm -r '" .. legacy .. "'")
 end, nil, 2)
+
+-- G9 and pair=, through the tool itself on a set with family pairs: the
+-- Warrior's set under two pairs, the Forager and the Rat swapped in pair
+-- 2. One source builds it here and, through a preload that wraps the
+-- tool's load of tests/lib.lua, in the tool's process.
+local PAIRED_WARRIOR = [=[
+return function(T)
+  local war, k = T.ns.Content.sets.WARRIOR, T.ns.Content.roster.kinds
+  local set = {}
+  for key, v in pairs(war) do set[key] = v end
+  set.rules = T.deepCopy(war.rules)
+  set.rules.pairs = 2
+  set.waves = T.deepCopy(war.waves)
+  local swap = { [k.FORAGER] = k.RAT, [k.RAT] = k.FORAGER }
+  for _, wave in ipairs(set.waves) do
+    for _, groups in ipairs(T.Balance.groupLists(wave)) do
+      for _, g in ipairs(groups) do g.enemies, g.enemy = { g.enemy, swap[g.enemy] or g.enemy }, nil end
+    end
+  end
+  return set
+end
+]=]
+
+test("gate: tools/gate.lua prints G9 by each run's pair, and plays, stamps and reports one pair alone with pair=", function()
+  local paired = assert(loadstring(PAIRED_WARRIOR))()(T)
+  local dir = tempDir()
+  local preload = dir .. "/preload.lua"
+  writeFile(preload, ("local build = assert(loadstring(%q))()\n"):format(PAIRED_WARRIOR) .. [[
+local load = loadfile
+loadfile = function(path, ...)
+  local chunk, err = load(path, ...)
+  if chunk and path:match("tests/lib%.lua$") then
+    return function(...)
+      local T = chunk(...)
+      T.ns.Content.sets.WARRIOR = build(T)
+      return T
+    end
+  end
+  return chunk, err
+end
+]])
+  local function pairedTool(args)
+    return shell(("(cd '%s' && lua-5.1 -e 'dofile(\"%s\")' tools/gate.lua %s) 2>&1; echo \"exit $?\""):format(
+      root:gsub("'", "'\\''"), preload, args))
+  end
+  -- The report of hand-made cells on the paired set: G9 after G8, its
+  -- counts by the simulation's pair draw.
+  local hand = dir .. "/hand"
+  os.execute("mkdir -p '" .. hand .. "/runs' '" .. hand .. "/tables'")
+  local A, B = "S:421 0.5 1 2\n", "S:3599 0.5 1 2\n"
+  writeFile(hand .. "/tables/WARRIOR-T2-101.txt", A)
+  writeFile(hand .. "/tables/WARRIOR-T2-103.txt", B)
+  local function cell(winners, n)
+    local out = {}
+    for i = 1, n or 12 do out[i] = { winners[i] and "won" or "lost", winners[i] and 20 or 11, nil, 1 } end
+    return out
+  end
+  local won = { random = { [4] = true }, value = { [3] = true, [8] = true }, valueS2 = { [12] = true } }
+  writeCell(hand, "random", cell(won.random), nil, "WARRIOR")
+  writeCell(hand, "skip", cell({}), nil, "WARRIOR")
+  writeCell(hand, "value-WARRIOR-T2-101", cell(won.value), A, "WARRIOR")
+  writeCell(hand, "value-WARRIOR-T2-103", cell({}), B, "WARRIOR")
+  writeCell(hand, "valueS1-WARRIOR-T2-101", cell({}), A, "WARRIOR")
+  writeCell(hand, "valueS2-WARRIOR-T2-101", cell(won.valueS2), A, "WARRIOR")
+  writeCell(hand, "valueS3-WARRIOR-T2-101", cell({}), A, "WARRIOR")
+  for _, label in ipairs({ "family1", "family2", "family3", "greedy", "breadth" }) do
+    writeCell(hand, label, cell({}, 6), nil, "WARRIOR")
+  end
+  local spec = Sim.compile(paired)
+  local function runs(winners)
+    local out = {}
+    for i = 1, 12 do out[i] = { i = i, status = winners[i] and "won" or "lost", wave = winners[i] and 20 or 11 } end
+    return out
+  end
+  local rows, read = Balance.pairCells({ random = runs(won.random), skip = runs({}),
+    values = { runs(won.value), runs({}) }, forced = { runs({}), runs(won.valueS2), runs({}) } }, 2,
+    function(i) return Sim.World.pairOf(spec, 1000 + 7919 * i) end)
+  local lines = Balance.pairLines(rows, read)
+  check(rows[1].n > 0 and rows[2].n > 0 and rows[1].n + rows[2].n == 12, "both pairs in the window")
+  local out = pairedTool("report warrior '" .. hand .. "' report=1 n=12 learn=101 runs=2 spread=103")
+  check(out:find("\nexit 0\n", 1, true), "the report: " .. out)
+  local g8, g9 = out:find("\nG8 threats", 1, true), out:find("\n" .. lines, 1, true)
+  check(g8 and g9 and g8 < g9, "the G9 lines, after G8: " .. out)
+  local verdictLine = out:match("\ngate: ([^\n]*)")
+  check(verdictLine and not verdictLine:find("G9", 1, true), "G9 is not part of the verdict: " .. tostring(verdictLine))
+  eq(readFile(hand .. "/stamp-WARRIOR.txt"), ("class WARRIOR content %.0f keystone 1 sim %s\n"):format(
+    Sim.contentHash(paired), tostring(Sim.SIM_VERSION)), "the paired set's stamp")
+  -- pair=2: the copy plays, the stamp names the pair, and an outdir of
+  -- the copy refuses the set itself.
+  local alone = Balance.pairContent(paired, 2)
+  ns.Content.sets.FXG_P2 = alone
+  local played = dir .. "/p2"
+  out = pairedTool("play warrior random 2 1 '" .. played .. "' pair=2")
+  check(out:find("played " .. played .. "/runs/WARRIOR-random-2: 1 runs", 1, true), "played: " .. out)
+  local r = Balance.play(Sim, "FXG_P2", "random", 1, 1000 + 7919 * 2, nil, { log = true })
+  ns.Content.sets.FXG_P2 = nil
+  local trace = {}
+  for k, wave in ipairs({ 3, 6, 9, 12, 15 }) do trace[k] = r.health[wave] and tostring(r.health[wave]) or "-" end
+  eq(readFile(played .. "/runs/WARRIOR-random-2.runs"), ("2 %s %d %d %d T:%s %s\n"):format(r.status, r.wave, r.tick,
+    r.hp, table.concat(trace, ","), table.concat(r.picks, " ")), "the run of pair 2 alone")
+  eq(readFile(played .. "/stamp-WARRIOR.txt"), ("class WARRIOR content %.0f keystone 1 sim %s pair 2\n"):format(
+    Sim.contentHash(alone), tostring(Sim.SIM_VERSION)), "the stamp names the pair")
+  out = pairedTool("play warrior random 2 1 '" .. played .. "'")
+  check(out:find("holds runs of other content", 1, true) and out:find("\nexit 2\n", 1, true),
+    "the set itself refused there: " .. out)
+  -- A report under pair=2: its header names the pair, and no G9.
+  local single = dir .. "/single"
+  os.execute("cp -r '" .. hand .. "' '" .. single .. "' && rm '" .. single .. "/stamp-WARRIOR.txt'")
+  out = pairedTool("report warrior '" .. single .. "' report=1 n=12 learn=101 runs=2 spread=103 pair=2")
+  check(out:find(("gate WARRIOR, keystone 1, content %.0f, family pair 2 alone\n"):format(Sim.contentHash(alone)),
+    1, true), "the header: " .. out)
+  check(out:find("\nG8 threats", 1, true) and not out:find("G9", 1, true), "G8 and no G9 under one pair: " .. out)
+  os.execute("rm -r '" .. dir .. "'")
+end, nil, 3)

@@ -80,7 +80,8 @@
 --     one, the first table's. On a set with run threats, G8 follows G7:
 --     the cells by each run's threat (Balance.threatCells), reported and
 --     not part of the verdict, read once every threat has
---     Balance.G8_RUNS report runs. On a set with family pairs, G9 follows:
+--     Balance.G8_RUNS report runs. On a set with two or more family
+--     pairs, G9 follows:
 --     the same cells by each run's pair (Balance.pairCells and
 --     Balance.pairLines), reported and read by G8's limits once every
 --     pair has Balance.G9_RUNS report runs. The rows read the class by its gate rules
