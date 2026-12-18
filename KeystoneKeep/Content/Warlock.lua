@@ -2,17 +2,17 @@ local addonName, ns = ...
 
 -- The Warlock: its kit and its three families' cards, on the neutral cards
 -- (Content/Shared.lua) and the roster of the murlocs, the Scourge, the
--- Defias, the gnolls and kobolds and the ogres, two families a run, with
--- its rules and waves (Content/Roster.lua), every enemy of which ends in
--- contact with the tower. Distances are in arena units, times in ticks (20
--- per second), powers in basis points of the class unit (90, one rank-1
--- Shadow Bolt). Card ids are spell ids and icons are file ids; card names
--- and faces live in the locale table under CARD_<id> and CARD_<id>_FACE,
--- outside the hashed content. Ids come from block 8 (8001-8999,
--- docs/classes.md): abilities 8001-8399, statuses 8400-8449, buffs
--- 8450-8499, counters 8500-8549, wards 8600-8699, pets 8700-8799, kinds
--- 8800-8999. docs/classes/warlock.md lists where the content approximates
--- the design.
+-- Defias, the gnolls and kobolds, the ogres and the demons, two families a
+-- run, with its rules and waves (Content/Roster.lua), every enemy of which
+-- ends in contact with the tower. Distances are in arena units, times in
+-- ticks (20 per second), powers in basis points of the class unit (90, one
+-- rank-1 Shadow Bolt). Card ids are spell ids and icons are file ids; card
+-- names and faces live in the locale table under CARD_<id> and
+-- CARD_<id>_FACE, outside the hashed content. Ids come from block 8
+-- (8001-8999, docs/classes.md): abilities 8001-8399, statuses 8400-8449,
+-- buffs 8450-8499, counters 8500-8549, wards 8600-8699, pets 8700-8799,
+-- kinds 8800-8999. docs/classes/warlock.md lists where the content
+-- approximates the design.
 
 local Content = ns.Content or {}
 ns.Content = Content

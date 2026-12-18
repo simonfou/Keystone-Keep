@@ -1,17 +1,17 @@
 local addonName, ns = ...
 
--- The Paladin: its kit and its three families' cards, on the shared
--- neutral cards (Content/Shared.lua) and the roster of the murlocs, the
--- Scourge, the Defias, the gnolls and kobolds and the ogres, two families
--- a run, with its waves and rules (Content/Roster.lua). Distances are in
--- arena units, times in ticks (20 per second), powers in basis points of
--- the class unit (40, one rank-1 Holy Strike). Card ids are spell ids and
--- icons are file ids; card names and faces live in the locale table under
--- CARD_<id> and CARD_<id>_FACE, outside the hashed content.
+-- The Paladin: its kit and its three families' cards, on the shared neutral
+-- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge,
+-- the Defias, the gnolls and kobolds, the ogres and the demons, two
+-- families a run, with its waves and rules (Content/Roster.lua). Distances
+-- are in arena units, times in ticks (20 per second), powers in basis
+-- points of the class unit (40, one rank-1 Holy Strike). Card ids are spell
+-- ids and icons are file ids; card names and faces live in the locale table
+-- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.
 -- docs/classes/paladin.md lists where the content approximates the design.
 -- Ids come from block 2 (2001-2999, docs/classes.md): abilities 2001-2399,
--- statuses 2400-2449, buffs 2450-2499, counters 2500-2549, wards
--- 2600-2699, kinds 2800-2999.
+-- statuses 2400-2449, buffs 2450-2499, counters 2500-2549, wards 2600-2699,
+-- kinds 2800-2999.
 
 local Content = ns.Content or {}
 ns.Content = Content

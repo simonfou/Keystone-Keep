@@ -450,20 +450,30 @@ inside the addon.
   Rhahk'Zor and Hamhock, and King Gordok as the end boss. Each holds the
   numbers of the Scourge kind of its slot; its creature type (Humanoid),
   portrait and name are its own.
-- The roster draws one of eight family pairs from the seed, with even
+- The demons of the Burning Legion, the roster's sixth family: kinds
+  122-127, 130, 132 and 133, the heavy half only. The Legion Hound, the
+  Lesser Felguard, the Searing Infernal, the Felguard, the Mannoroc
+  Lasher and the Xavian Hellcaller, the lesser bosses Lord Azrethoc and
+  Lord Banehollow, and Lord Kazzak as the end boss. Each holds the
+  numbers of the Scourge kind of its slot; its portrait and name are its
+  own, and every one is a Demon, the hound swarm included, so the
+  Paladin's Holy Wrath and Exorcism read their Unholy mark.
+- The roster draws one of eleven family pairs from the seed, with even
   odds: the murlocs and the Scourge, the Defias and the Scourge, the
   murlocs and the Defias, the gnolls and kobolds and the Scourge, the
   gnolls and kobolds and the Defias, the murlocs and the ogres, the
-  Defias and the ogres, or the gnolls and kobolds and the ogres. Its
-  waves are written in seventeen slots, and each group names its slot's
-  kind under each pair.
+  Defias and the ogres, the gnolls and kobolds and the ogres, the murlocs
+  and the demons, the Defias and the demons, or the gnolls and kobolds
+  and the demons. Its waves are written in seventeen slots, and each
+  group names its slot's kind under each pair.
 - The starter draft's title names the run's two families on content
   that draws pairs ("Defias and the Scourge", "Gnolls and the Scourge",
-  "Murlocs and ogres"), and the Sappers threat's line names the run's
-  sapper: "Zombies: stop them before they burst", "Sappers: stop them
-  before they burst" in a run whose heavy half is the Defias, or
-  "Fireguts: stop them before they blow" in a run whose heavy half is the
-  ogres.
+  "Murlocs and ogres", "Murlocs and the Legion"), and the Sappers
+  threat's line names the run's sapper: "Zombies: stop them before they
+  burst", "Sappers: stop them before they burst" in a run whose heavy
+  half is the Defias, "Fireguts: stop them before they blow" in a run
+  whose heavy half is the ogres, or "Infernals: stop them before they
+  hit" in a run whose heavy half is the demons.
 
 ### Changed
 

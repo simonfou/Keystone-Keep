@@ -6,8 +6,8 @@ tower that casts Lightning Bolt and clears its ring with Fire Nova, and
 builds on one of three starters: Chain Lightning through the swarm, a
 Windfury-imbued weapon that fights in contact, or totems. It runs on the
 shared neutral cards and on the roster of the murlocs, the Scourge, the
-Defias, the gnolls and kobolds and the ogres, two families a run
-(`Content/Roster.lua`) with its rules, every enemy of which ends in
+Defias, the gnolls and kobolds, the ogres and the demons, two families a
+run (`Content/Roster.lua`) with its rules, every enemy of which ends in
 contact with the tower. This page holds its kit, its families, its tree,
 the numbers its balance rests on, and where the content departs from the
 1.x spells.
@@ -197,9 +197,9 @@ tune:
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Lightning Bolt, Chain Lightning and Fire Nova. They hold the swarm,
   but its Skips heal nothing and Ras Frostwhisper (Gilnid where the
-  Defias hold the heavy half, Hamhock where the ogres do) leads wave 10
-  with 4400 health and blows of 76: its health runs out on wave 11 in 59
-  of the 60 runs.
+  Defias hold the heavy half, Hamhock where the ogres do, Lord
+  Banehollow where the demons do) leads wave 10 with 4400 health and
+  blows of 76: its health runs out on wave 11 in 59 of the 60 runs.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).

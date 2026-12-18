@@ -5,11 +5,12 @@ The Mage's class content (`Content/Mage.lua`, strings in
 artillery caster that wands the approach, clears its ring with Arcane
 Explosion, and builds a state (Arcane Charges, burns, chills and
 freezes) to cash in. It runs on the shared neutral cards and on the
-roster of the murlocs, the Scourge, the Defias, the gnolls and kobolds
-and the ogres, two families a run (`Content/Roster.lua`) with its rules,
-every enemy of which ends in contact with the tower. This page holds its
-kit, its three families, its tree, the numbers its balance rests on, and
-where the content departs from the 1.x spells or simplifies them.
+roster of the murlocs, the Scourge, the Defias, the gnolls and kobolds,
+the ogres and the demons, two families a run (`Content/Roster.lua`) with
+its rules, every enemy of which ends in contact with the tower. This
+page holds its kit, its three families, its tree, the numbers its
+balance rests on, and where the content departs from the 1.x spells or
+simplifies them.
 
 ## Kit
 
@@ -290,10 +291,10 @@ tune:
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Shoot, Arcane Missiles, Arcane Explosion and Frost Armor. They hold
   the swarm, but its Skips heal nothing and Ras Frostwhisper (Gilnid
-  where the Defias hold the heavy half, Hamhock where the ogres do)
-  leads wave 10 with 4400 health and blows of 76: its health runs out
-  there. Over i = 1-100, 82 always-Skip runs end on wave 10, 17 on wave
-  9 and one on wave 8.
+  where the Defias hold the heavy half, Hamhock where the ogres do, Lord
+  Banehollow where the demons do) leads wave 10 with 4400 health and
+  blows of 76: its health runs out there. Over i = 1-100, 82 always-Skip
+  runs end on wave 10, 17 on wave 9 and one on wave 8.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 10, and the random picker wins at most 9 of the first 60
   (`randomGate`); it wins 2 of them.

@@ -1,9 +1,9 @@
 # Keystone Keep — enemies
 
-`Content/Roster.lua` registers `Content.roster`: the enemies of five
+`Content/Roster.lua` registers `Content.roster`: the enemies of six
 families, the murlocs, the Scourge, the Defias Brotherhood, the gnolls
-and kobolds and the ogres, and 20 waves whose alternatives a run's seed
-draws.
+and kobolds, the ogres and the demons of the Burning Legion, and 20
+waves whose alternatives a run's seed draws.
 A run meets two of the families, the family pair its seed draws
 (Families, slots and pairs, below). Every class set runs on it, its
 `enemies` and `waves` both the roster's own tables (see
@@ -22,9 +22,10 @@ per second), scales in bp.
   radius plus its own). None holds a stand-off range.
 - Ranged damage comes only from casts. A Bolt or Heal caster casts on
   its way in once it stands within its `castFrom` (58, or 50 for the
-  banshee, the evoker and the Mo'grosh shaman) and its cast cooldown is
-  over, then walks on; at contact it casts on its cooldown and attacks
-  in between. A summoner casts wherever it stands, from its spawn on.
+  banshee, the evoker, the Mo'grosh shaman and the Mannoroc lasher) and
+  its cast cooldown is over, then walks on; at contact it casts on its
+  cooldown and attacks in between. A summoner casts wherever it stands,
+  from its spawn on.
 - Every approach cast starts within 58 of the tower. On every ray the
   rounded position of a caster stopped at 58 measures inside 60, so a
   range-60 interrupt reaches each approach cast; a melee-range
@@ -58,16 +59,16 @@ reads plain "Skip", with no heal.
 
 | Role | Enemies | What it asks of the tower |
 | --- | --- | --- |
-| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured); Defias Thug, Defias Pirate, Harvest Watcher (armoured); Kobold Miner; Mo'grosh Ogre, Mo'grosh Enforcer (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
+| Swarmer | Murloc Forager, Plagued Rat, Risen Skeleton (armoured); Defias Thug, Defias Pirate, Harvest Watcher (armoured); Kobold Miner; Mo'grosh Ogre, Mo'grosh Enforcer (armoured); Legion Hound, Lesser Felguard (armoured) | Area damage: packs of 8 to 16 bodies of 15 to 30 effective health |
 | Runner | Murloc Coastrunner, Defias Night Runner, Riverpaw Outrunner | A reaction: it reaches the ring first, at twice a forager's speed |
 | Shooter | Murloc Hunter, Defias Highwayman, Riverpaw Scout | A short bolt (a spear, a knife, an arrow) from 58, then melee |
 | Healer | Murloc Oracle, Defias Squallshaper, Riverpaw Mystic | Kill order or an interrupt: it heals the most hurt within 30 |
-| Caster | Wailing Banshee, Defias Evoker, Mo'grosh Shaman | An interrupt: a 1.5 s bolt from 50 |
-| Sapper | Bloated Zombie, Goblin Engineer, Firegut Ogre | Reach: it dies with its first hit (`fuse`), a heavy one |
-| Bruiser, splitter | Stitched Horror, Goblin Shredder, Mo'grosh Brute | Armor cuts, then area damage: it dies into four swarmers of its half (rats, pirates, ogres) |
-| Summoner | Skeletal Summoner, Defias Taskmaster, Mosh'Ogg Lord | Kill order: it calls three armoured swarmers (skeletons, watchers, enforcers) every 10 s |
+| Caster | Wailing Banshee, Defias Evoker, Mo'grosh Shaman, Mannoroc Lasher | An interrupt: a 1.5 s bolt from 50 |
+| Sapper | Bloated Zombie, Goblin Engineer, Firegut Ogre, Searing Infernal | Reach: it dies with its first hit (`fuse`), a heavy one |
+| Bruiser, splitter | Stitched Horror, Goblin Shredder, Mo'grosh Brute, Felguard | Armor cuts, then area damage: it dies into four swarmers of its half (rats, pirates, ogres, hounds) |
+| Summoner | Skeletal Summoner, Defias Taskmaster, Mosh'Ogg Lord, Xavian Hellcaller | Kill order: it calls three armoured swarmers (skeletons, watchers, enforcers, lesser felguards) every 10 s |
 | Lesser boss | five elites a pair | A wave of its own on waves 5, 10 and 15 |
-| End boss | two a pair: Ramstein the Gorger, Aku'mai, Captain Greenskin, Edwin VanCleef, Hogger, King Gordok | The last wave: the run is won when it dies |
+| End boss | two a pair: Ramstein the Gorger, Aku'mai, Captain Greenskin, Edwin VanCleef, Hogger, King Gordok, Lord Kazzak | The last wave: the run is won when it dies |
 
 ## Families, slots and pairs
 
@@ -89,6 +90,10 @@ and an end boss. A summon or a death spawn stays in its half.
 - The ogres fill the heavy half only: Loch Modan's Mo'grosh clan, a
   Firegut of the Burning Steppes, a Mosh'Ogg lord of Stranglethorn Vale,
   and the ogre bosses of the Deadmines, the Stockade and Dire Maul.
+- The demons of the Burning Legion fill the heavy half only:
+  Ashenvale's felhounds, felguards, infernals, Mannoroc lashers and
+  Xavian satyrs, with Lord Azrethoc of Desolace, Felwood's Lord
+  Banehollow and Lord Kazzak of the Blasted Lands.
 
 A run meets one light half and one heavy half of two families, its
 family pair:
@@ -103,42 +108,46 @@ family pair:
 | 6 | the murlocs | the ogres | Murlocs and ogres |
 | 7 | the Defias | the ogres | Defias and ogres |
 | 8 | the gnolls and kobolds | the ogres | Gnolls and ogres |
+| 9 | the murlocs | the demons | Murlocs and the Legion |
+| 10 | the Defias | the demons | Defias and the Legion |
+| 11 | the gnolls and kobolds | the demons | Gnolls and the Legion |
 
-| Slot | Half | Role | Murlocs or Scourge | Defias | Gnolls and kobolds | Ogres |
-| --- | --- | --- | --- | --- | --- | --- |
-| SW1 | light | swarm; L5S's call | Murloc Forager 50 | Defias Thug 67 | Kobold Miner 84 | |
-| RUN | light | runner; L5X's death spawn | Murloc Coastrunner 51 | Defias Night Runner 68 | Riverpaw Outrunner 85 | |
-| SHO | light | shooter | Murloc Hunter 52 | Defias Highwayman 69 | Riverpaw Scout 86 | |
-| HEA | light | healer | Murloc Oracle 53 | Defias Squallshaper 70 | Riverpaw Mystic 87 | |
-| SW2 | heavy | swarm; BRU's split, H20's call | Plagued Rat 54 | Defias Pirate 71 | | Mo'grosh Ogre 105 |
-| ARM | heavy | armoured swarm; SUM's call, H5's split | Risen Skeleton 55 | Harvest Watcher 72 | | Mo'grosh Enforcer 106 |
-| SAP | heavy | sapper | Bloated Zombie 56 | Goblin Engineer 73 | | Firegut Ogre 107 |
-| BRU | heavy | brute, splitter | Stitched Horror 57 | Goblin Shredder 74 | | Mo'grosh Brute 108 |
-| CAS | heavy | caster | Wailing Banshee 58 | Defias Evoker 75 | | Mo'grosh Shaman 109 |
-| SUM | heavy | summoner | Skeletal Summoner 59 | Defias Taskmaster 76 | | Mosh'Ogg Lord 110 |
-| L5S | light | lesser boss, waves 5 and 15 | Murkdeep 60 | Garrick Padfoot 77 | Narg the Taskmaster 94 | |
-| L5X | light | lesser boss, wave 5 | Old Murk-Eye 61 | Bazil Thredd 78 | Gruff Swiftbite 95 | |
-| H5 | heavy | lesser boss, waves 5 and 15 | Rattlegore 62 | Foe Reaper 4000 79 | | Rhahk'Zor 113 |
-| L15 | light | lesser boss, wave 15 | Lady Sarevess 63 | Klaven Mortwake 80 | Sergeant Brashclaw 97 | |
-| H10 | heavy | lesser boss, wave 10 | Ras Frostwhisper 64 | Gilnid 81 | | Hamhock 115 |
-| H20 | heavy | end boss | Ramstein the Gorger 65 | Captain Greenskin 82 | | King Gordok 116 |
-| L20 | light | end boss | Aku'mai 66 | Edwin VanCleef 83 | Hogger 100 | |
+| Slot | Half | Role | Murlocs or Scourge | Defias | Gnolls and kobolds | Ogres | Demons |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SW1 | light | swarm; L5S's call | Murloc Forager 50 | Defias Thug 67 | Kobold Miner 84 | | |
+| RUN | light | runner; L5X's death spawn | Murloc Coastrunner 51 | Defias Night Runner 68 | Riverpaw Outrunner 85 | | |
+| SHO | light | shooter | Murloc Hunter 52 | Defias Highwayman 69 | Riverpaw Scout 86 | | |
+| HEA | light | healer | Murloc Oracle 53 | Defias Squallshaper 70 | Riverpaw Mystic 87 | | |
+| SW2 | heavy | swarm; BRU's split, H20's call | Plagued Rat 54 | Defias Pirate 71 | | Mo'grosh Ogre 105 | Legion Hound 122 |
+| ARM | heavy | armoured swarm; SUM's call, H5's split | Risen Skeleton 55 | Harvest Watcher 72 | | Mo'grosh Enforcer 106 | Lesser Felguard 123 |
+| SAP | heavy | sapper | Bloated Zombie 56 | Goblin Engineer 73 | | Firegut Ogre 107 | Searing Infernal 124 |
+| BRU | heavy | brute, splitter | Stitched Horror 57 | Goblin Shredder 74 | | Mo'grosh Brute 108 | Felguard 125 |
+| CAS | heavy | caster | Wailing Banshee 58 | Defias Evoker 75 | | Mo'grosh Shaman 109 | Mannoroc Lasher 126 |
+| SUM | heavy | summoner | Skeletal Summoner 59 | Defias Taskmaster 76 | | Mosh'Ogg Lord 110 | Xavian Hellcaller 127 |
+| L5S | light | lesser boss, waves 5 and 15 | Murkdeep 60 | Garrick Padfoot 77 | Narg the Taskmaster 94 | | |
+| L5X | light | lesser boss, wave 5 | Old Murk-Eye 61 | Bazil Thredd 78 | Gruff Swiftbite 95 | | |
+| H5 | heavy | lesser boss, waves 5 and 15 | Rattlegore 62 | Foe Reaper 4000 79 | | Rhahk'Zor 113 | Lord Azrethoc 130 |
+| L15 | light | lesser boss, wave 15 | Lady Sarevess 63 | Klaven Mortwake 80 | Sergeant Brashclaw 97 | | |
+| H10 | heavy | lesser boss, wave 10 | Ras Frostwhisper 64 | Gilnid 81 | | Hamhock 115 | Lord Banehollow 132 |
+| H20 | heavy | end boss | Ramstein the Gorger 65 | Captain Greenskin 82 | | King Gordok 116 | Lord Kazzak 133 |
+| L20 | light | end boss | Aku'mai 66 | Edwin VanCleef 83 | Hogger 100 | | |
 
 Every kind of a slot holds that slot's numbers: each Defias kind is the
 murloc or Scourge kind of its slot + 17, each gnoll or kobold kind the
 murloc kind of its slot + 34 (the heavy slots' kinds of that block, 88
 to 93, 96, 98 and 99, are free), each ogre kind the Scourge kind of its
 slot + 51 (the light slots' kinds of that block, 101 to 104, 111, 112,
-114 and 117, are free), and its row is that kind's
+114 and 117, are free), each demon kind the Scourge kind of its slot +
+68 (118 to 121, 128, 129, 131 and 134 free), and its row is that kind's
 field for field (health, Armor, radius, speed, melee, cast, flags,
 fuse), with its own creature type and the adds of its own family. So
 every pair plays the same counts, health, damage and timings: a seed
 draws the same waves and picks whatever its pair, and its run differs
 only where a card reads a creature type (the Paladin's, which read the
-Undead). `Content/Roster.lua` checks this as it loads and raises an
-error on a slot whose kinds differ in any field but their kind, creature
-type and adds, or in effective health, or whose adds are not the same
-pair's kinds of the add's slot.
+Undead and the Demons). `Content/Roster.lua` checks this as it loads and
+raises an error on a slot whose kinds differ in any field but their
+kind, creature type and adds, or in effective health, or whose adds are
+not the same pair's kinds of the add's slot.
 
 Walk is the time from the spawn ring to contact, casts aside. Health and
 damage are before the wave and keystone scales.
@@ -264,10 +273,46 @@ rather than their own beige. Rhahk'Zor and the Mo'grosh Ogre share the
 beige face, told apart by size and frame (an elite's). Hamhock is a
 two-headed ogre mage, King Gordok an armoured warlord.
 
-Undead carry the Undead and Unholy marks; Beasts, Humanoids and
-Mechanicals carry no mark, so a run whose heavy half is the Defias or
-the ogres (pairs 3 and 5 to 8) holds no Undead. Every caster carries the
-Caster mark.
+### The demons (Demon, heavy half only)
+
+Each holds its slot's Scourge row, the regulars' in the Scourge table
+above, the bosses' under Bosses below; display and look as for the
+Defias.
+
+| Kind | Key | Name | Slot | Display |
+| --- | --- | --- | --- | --- |
+| 122 | HOUND | Legion Hound | SW2 | 7949 |
+| 123 | LESSERFEL | Lesser Felguard | ARM | 5049 |
+| 124 | INFERNAL | Searing Infernal | SAP | 10905 |
+| 125 | FELGUARD | Felguard | BRU | 5048 |
+| 126 | LASHER | Mannoroc Lasher | CAS | 2834 |
+| 127 | HELLCALLER | Xavian Hellcaller | SUM | 11345 |
+| 130 | AZRETHOC | Lord Azrethoc | H5 | 4426 |
+| 132 | BANEHOLLOW | Lord Banehollow | H10 | 8611 |
+| 133 | KAZZAK | Lord Kazzak | H20 | 12449 |
+
+The names are 1.x creatures and characters of the Burning Legion:
+Ashenvale's Legion hounds (felhounds), lesser felguards, searing
+infernals, felguards and Mannoroc lashers (succubi), a hellcaller of
+Ashenvale's Xavian satyrs, Lord Azrethoc of the Mannoroc Coven in
+Desolace (a doomguard), Lord Banehollow of Felwood (a dreadlord) and
+Lord Kazzak of the Blasted Lands. The regulars are normal creatures in
+1.x, Lord Azrethoc and Lord Banehollow elites and Lord Kazzak a world
+boss; every one is a Demon, the satyr too. Their kits are their slots':
+the lasher's bolt starts at 50, the infernal bursts at contact, the
+hellcaller calls lesser felguards, the felguard dies into hounds and
+Lord Azrethoc into lesser felguards, Lord Banehollow bolts from 58 and
+Lord Kazzak calls hounds because their slots do. Each wears its own 1.x
+display; the two felguards are one body told apart by skin, yellow for
+the lesser felguard and blue for the felguard.
+
+Undead carry the Undead and Unholy marks, Demons the Demon and Unholy
+marks; Beasts, Humanoids and Mechanicals carry no mark. So the Unholy
+mark that the Paladin's Holy Wrath and Exorcism read stands in a run's
+heavy half only: on every Scourge kind but the rat (pairs 1, 2 and 4)
+and on every demon kind (pairs 9, 10 and 11). A run whose heavy half is
+the Defias or the ogres (pairs 3 and 5 to 8) holds no enemy that
+carries it. Every caster carries the Caster mark.
 
 ## Bosses
 
@@ -289,8 +334,8 @@ damage deals 25%.
 | 65 | RAMSTEIN (Ramstein the Gorger) | boss, 20 | 4800, 70 | 56 (19.7 s) | 12 every 40 | Summons 8 rats at his spawn: 2 s, then 12 s |
 | 66 | AKUMAI (Aku'mai) | boss, 20 (Beast) | 6000, 35 | 64 (17.2 s) | 10 every 40 | Bolt 36 from 58: 1.5 s, then 7 s |
 
-The Defias, the gnoll and kobold and the ogre bosses hold their slot's
-row, with the adds of their own family:
+The Defias, the gnoll and kobold, the ogre and the demon bosses hold
+their slot's row, with the adds of their own family:
 
 | Kind | Key | Slot, waves | As | Mechanic |
 | --- | --- | --- | --- | --- |
@@ -308,6 +353,9 @@ row, with the adds of their own family:
 | 113 | RHAHKZOR (Rhahk'Zor) | H5, 5 and 15 | Rattlegore | Armor 100; dies into 6 Mo'grosh enforcers |
 | 115 | HAMHOCK (Hamhock) | H10, 10 | Ras Frostwhisper | Bolt 58 from 58; the interrupt check and the draft check |
 | 116 | GORDOK (King Gordok) | H20, 20 | Ramstein the Gorger | Summons 8 Mo'grosh ogres at his spawn |
+| 130 | AZRETHOC (Lord Azrethoc) | H5, 5 and 15 | Rattlegore | Armor 100; dies into 6 lesser felguards |
+| 132 | BANEHOLLOW (Lord Banehollow) | H10, 10 | Ras Frostwhisper | Bolt 58 from 58; the interrupt check and the draft check |
+| 133 | KAZZAK (Lord Kazzak) | H20, 20 | Ramstein the Gorger | Summons 8 Legion hounds at his spawn |
 
 Every add (a summon or a death spawn) is a regular enemy that spawns
 nothing itself: no boss, no chain. A pair's two end bosses hold about
@@ -322,8 +370,8 @@ the same effective health (8160 and 8100 at scale 1).
   with the later wave's scale and a larger escort.
 - Waves 5, 10 and 15 open on a lesser boss, one per alternative. Wave 10
   holds the heavy half's H10 boss in all three, Ras Frostwhisper or, in
-  a run whose heavy half is the Defias, Gilnid, or the ogres, Hamhock (a
-  heavy escort and two light ones):
+  a run whose heavy half is the Defias, Gilnid, the ogres, Hamhock, or
+  the demons, Lord Banehollow (a heavy escort and two light ones):
   the draft check. A tower that holds only its starter kills him
   slowly and takes his blows all the while, and the waves after him wear
   down what health it keeps: a run of a class on this roster that never
@@ -343,7 +391,7 @@ the same effective health (8160 and 8100 at scale 1).
   before the starter draft, which names it, and never saved: a restored
   run draws it again from its seed. Content without threats (the tests'
   example sets) draws none.
-- The roster declares eight family pairs (`rules.pairs = 8`, see
+- The roster declares eleven family pairs (`rules.pairs = 11`, see
   [effects.md](effects.md#waves-keystone-levels-and-the-end-of-a-run)),
   and the seed draws the run's pair with even odds: the second draw of
   the same copy of spawn substream 0, so a seed's threat is the same
@@ -352,7 +400,7 @@ the same effective health (8160 and 8100 at scale 1).
   draws it again from its seed.
 - One wave table serves every pair. The waves are written in slots, and
   each group names one kind a pair (`enemies`, its slot's kind under
-  pairs 1 to 8) and spawns its run's pair's kind, with the same
+  pairs 1 to 11) and spawns its run's pair's kind, with the same
   counts, timing and packs. So a wave picks its alternative by the same
   draw whatever the pair, and the threat leans it alike. A shape of one
   pair's own would be an alternative that lists that pair, picked by
@@ -375,20 +423,22 @@ every pair:
 
 | Threat | Shown as | Asks for | Slots | Kinds |
 | --- | --- | --- | --- | --- |
-| 1 Swarms | Swarms | area damage | SW1, RUN, SW2 | Forager, Coastrunner, Rat; Thug, Night Runner, Pirate; Kobold Miner, Outrunner; Mo'grosh Ogre |
-| 2 Casters | Casters | an interrupt or a kill order | SHO, HEA, CAS, SUM | Hunter, Oracle, Banshee, Summoner; Highwayman, Squallshaper, Evoker, Taskmaster; Scout, Mystic; Mo'grosh Shaman, Mosh'Ogg Lord |
-| 3 Sappers | Zombies; Sappers where the Defias hold the heavy half; Fireguts where the ogres do | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer; Firegut Ogre |
-| 4 Brutes | Brutes | Armor cuts and single-target damage | BRU, ARM | Horror, Skeleton; Shredder, Harvest Watcher; Mo'grosh Brute, Mo'grosh Enforcer |
+| 1 Swarms | Swarms | area damage | SW1, RUN, SW2 | Forager, Coastrunner, Rat; Thug, Night Runner, Pirate; Kobold Miner, Outrunner; Mo'grosh Ogre; Legion Hound |
+| 2 Casters | Casters | an interrupt or a kill order | SHO, HEA, CAS, SUM | Hunter, Oracle, Banshee, Summoner; Highwayman, Squallshaper, Evoker, Taskmaster; Scout, Mystic; Mo'grosh Shaman, Mosh'Ogg Lord; Mannoroc Lasher, Xavian Hellcaller |
+| 3 Sappers | Zombies; Sappers where the Defias hold the heavy half; Fireguts where the ogres do; Infernals where the demons do | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer; Firegut Ogre; Searing Infernal |
+| 4 Brutes | Brutes | Armor cuts and single-target damage | BRU, ARM | Horror, Skeleton; Shredder, Harvest Watcher; Mo'grosh Brute, Mo'grosh Enforcer; Felguard, Lesser Felguard |
 
 The starter draft's second line names the threat: "Swarms: hit many at
 once", "Casters: interrupt or focus them", "Zombies: stop them before
 they burst" (in a run whose heavy half is the Defias, pairs 3 and 5,
 whose sapper is the Goblin Engineer, "Sappers: stop them before they
 burst"; in a run whose heavy half is the ogres, pairs 6 to 8, whose
-sapper is the Firegut Ogre, "Fireguts: stop them before they blow") and
-"Brutes: armor cuts, single targets". The lesser and end bosses (kinds
-60-66, 77-83, 94, 95, 97, 100, 113, 115 and 116) belong to no threat and
-never move.
+sapper is the Firegut Ogre, "Fireguts: stop them before they blow"; in a
+run whose heavy half is the demons, pairs 9 to 11, whose sapper is the
+Searing Infernal, "Infernals: stop them before they hit") and "Brutes:
+armor cuts, single targets". The lesser and end bosses (kinds 60-66,
+77-83, 94, 95, 97, 100, 113, 115, 116, 130, 132 and 133) belong to no
+threat and never move.
 
 The rule works on effective health (EH): a body's health x (Armor + 100),
 plus `deathCount` x the EH of its death spawn, before the wave scale. An
@@ -455,10 +505,10 @@ The shapes, the wave table and the counts below name pair 1's kinds.
 Each group is a slot and spawns its slot's kind in the run's pair, so a
 shape belongs to no pair: in a Defias + Scourge run a Tide is thugs and
 Two shores sets thugs against rats, in a murlocs + Defias run foragers
-against pirates, in a gnolls + Defias run kobold miners against
-pirates, in a Defias + ogres run thugs against Mo'grosh ogres. A
-shape's half is the half its groups' slots belong
-to.
+against pirates, in a gnolls + Defias run kobold miners against pirates,
+in a Defias + ogres run thugs against Mo'grosh ogres, in a gnolls +
+demons run kobold miners against Legion hounds. A shape's half is the
+half its groups' slots belong to.
 
 Every pack spawns as one row (`rows = pack`), each body on a ray of its
 own and at least 3 rays (of 256) from its neighbours: a pack's `arc` is
@@ -569,7 +619,7 @@ threats).
 - **Casts.** The bolts and the oracle's heal (`castPower`, before the
   wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
   heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper);
-  each Defias, gnoll, kobold or ogre kind casts its slot's.
+  each Defias, gnoll, kobold, ogre or demon kind casts its slot's.
 - **What it asks.** At wave 1's scale a forager has 32 health and a rat
   24, and one base hit kills either; a skeleton (38 health behind Armor
   25) can take two. So a single-target tower kills one or two bodies a
@@ -577,13 +627,12 @@ threats).
   waves count on an attack that clears the contact ring every 4 to 7 s
   from wave 3 on; without one the board fills (against a tower that never
   kills, the world's 1023 enemy slots fill before the last wave).
-- The tests pin every row, each Defias, gnoll, kobold or ogre row
-  against its slot's, every
-  alternative's bodies and effective health, which boss each
-  alternative holds, each group's kind under each pair, count,
-  pack, delay, interval and turn, the packs' timing, rows, arcs and the
-  rays their bodies spawn on, the two-sided shapes and which pack each
-  turned one lands opposite, and the roster's content hash
+- The tests pin every row, each Defias, gnoll, kobold, ogre or demon row
+  against its slot's, every alternative's bodies and effective health,
+  which boss each alternative holds, each group's kind under each pair,
+  count, pack, delay, interval and turn, the packs' timing, rows, arcs
+  and the rays their bodies spawn on, the two-sided shapes and which
+  pack each turned one lands opposite, and the roster's content hash
   (`tests/engine/e13_roster.lua`); the rules the sets on the roster read
   and the wave a few always-Skip runs of each end on
   (`tests/engine/e15_roster_sets.lua`).

@@ -563,9 +563,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   has one boss at one scale, the header names it; otherwise each class
   names each of its end bosses (and on a set with pairs, the pairs it
   ends) and measures every family against each (on `Content.roster`:
-  Ramstein, Captain Greenskin, King Gordok, Aku'mai, Edwin VanCleef and
-  Hogger). The report is `Balance.bossAloneReport`, which a test also
-  runs on a set of its own.
+  Ramstein, Captain Greenskin, King Gordok, Lord Kazzak, Aku'mai, Edwin
+  VanCleef and Hogger). The report is `Balance.bossAloneReport`, which
+  a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a
@@ -892,16 +892,17 @@ the shared buffs or a copied rule changes every class.
 Every class set runs on one roster, its `enemies` and `waves` both that
 roster's own tables:
 
-- `Content.roster` (`Content/Roster.lua`, kinds 50-116): five families,
-  the murlocs, the Scourge, the Defias, the gnolls and kobolds and the
-  ogres, of which a run meets the two of the family pair its seed draws,
-  every enemy walking into contact, and 20 waves of packs whose
-  alternatives the run's seed draws, with lesser bosses on waves 5, 10
-  and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set on it
-  references `Content.roster.enemies` and `Content.roster.waves`, and
-  `Content.roster.rules` for its rules: the shared rules, except that a
-  Skip heals nothing and a keystone level adds 8% up to level 5 and 2.5%
-  above it ([enemies.md](enemies.md#the-rules)).
+- `Content.roster` (`Content/Roster.lua`, kinds 50-133): six families,
+  the murlocs, the Scourge, the Defias, the gnolls and kobolds, the
+  ogres and the demons, of which a run meets the two of the family pair
+  its seed draws, every enemy walking into contact, and 20 waves of
+  packs whose alternatives the run's seed draws, with lesser bosses on
+  waves 5, 10 and 15 and an end boss on 20 ([enemies.md](enemies.md)). A
+  set on it references `Content.roster.enemies` and
+  `Content.roster.waves`, and `Content.roster.rules` for its rules: the
+  shared rules, except that a Skip heals nothing and a keystone level
+  adds 8% up to level 5 and 2.5% above it
+  ([enemies.md](enemies.md#the-rules)).
 
 A test over every class set checks the pair: both `Content.roster`'s own
 tables, never a copy.
@@ -946,29 +947,32 @@ Within the block:
   1-5 and 7, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-199 belong to enemies: 50-116 are the roster's, drawn as
+- Kinds 40-199 belong to enemies: 50-133 are the roster's, drawn as
   tokens: 50-66 the murlocs and the Scourge (50-59 regular enemies,
   60-64 lesser bosses, 65-66 end bosses), 67-83 the Defias, each its
   slot's kind + 17 (67-76, 77-81, 82-83), 84-87, 94, 95, 97 and 100 the
-  gnolls and kobolds, each its light slot's kind + 34, and 105-110, 113,
-  115 and 116 the ogres, each its heavy slot's kind + 51; 40-49 are the
+  gnolls and kobolds, each its light slot's kind + 34, 105-110, 113, 115
+  and 116 the ogres, each its heavy slot's kind + 51, and 122-127, 130,
+  132 and 133 the demons, each its heavy slot's kind + 68; 40-49 are the
   legacy test set's roster, which no class plays and the addon does not
   ship. Kinds 2-19 are the test fixture's.
 - Card ids are spell ids and icons are file ids, outside the blocks. A
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's
   header, not presentation keys.
-- Within that range, kinds 50-116 are `Content.roster`'s
+- Within that range, kinds 50-133 are `Content.roster`'s
   (`Content.roster.kinds`: FORAGER 50, COASTRUNNER 51, HUNTER 52, ORACLE
-  53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER 59,
-  MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64, RAMSTEIN
-  65, AKUMAI 66, THUG 67, NIGHTRUNNER 68, HIGHWAYMAN 69, SQUALLSHAPER 70,
-  PIRATE 71, WATCHER 72, ENGINEER 73, SHREDDER 74, EVOKER 75, TASKMASTER
-  76, PADFOOT 77, THREDD 78, FOEREAPER 79, MORTWAKE 80, GILNID 81,
-  GREENSKIN 82, VANCLEEF 83, KOBOLD 84, OUTRUNNER 85, SCOUT 86, MYSTIC
-  87, NARG 94, SWIFTBITE 95, BRASHCLAW 97, HOGGER 100, OGRE 105,
-  ENFORCER 106, FIREGUT 107, OGREBRUTE 108, OGRESHAMAN 109, OGRELORD
-  110, RHAHKZOR 113, HAMHOCK 115, GORDOK 116).
+  53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER
+  59, MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64,
+  RAMSTEIN 65, AKUMAI 66, THUG 67, NIGHTRUNNER 68, HIGHWAYMAN 69,
+  SQUALLSHAPER 70, PIRATE 71, WATCHER 72, ENGINEER 73, SHREDDER 74,
+  EVOKER 75, TASKMASTER 76, PADFOOT 77, THREDD 78, FOEREAPER 79,
+  MORTWAKE 80, GILNID 81, GREENSKIN 82, VANCLEEF 83, KOBOLD 84,
+  OUTRUNNER 85, SCOUT 86, MYSTIC 87, NARG 94, SWIFTBITE 95, BRASHCLAW
+  97, HOGGER 100, OGRE 105, ENFORCER 106, FIREGUT 107, OGREBRUTE 108,
+  OGRESHAMAN 109, OGRELORD 110, RHAHKZOR 113, HAMHOCK 115, GORDOK 116,
+  HOUND 122, LESSERFEL 123, INFERNAL 124, FELGUARD 125, LASHER 126,
+  HELLCALLER 127, AZRETHOC 130, BANEHOLLOW 132, KAZZAK 133).
 
 A test over every class set in `Content.classes` checks the blocks, that
 no card id, ability id or tower, ward or pet kind appears in two classes,
