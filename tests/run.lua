@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 3119092454930733,
+  WARRIOR = 631449986438432,
 
-  PALADIN = 4468266074882282,
+  PALADIN = 359118253639425,
 
-  HUNTER = 1164513216513501,
+  HUNTER = 79204123958010,
 
-  ROGUE = 2985469083450287,
+  ROGUE = 4244998616882621,
 
-  PRIEST = 4376871691752232,
+  PRIEST = 875541519711086,
 
-  SHAMAN = 3934431004367348,
+  SHAMAN = 2358260924418221,
 
-  MAGE = 212213624730024,
+  MAGE = 983220865212750,
 
-  WARLOCK = 963598273521560,
+  WARLOCK = 1191681460603124,
 
-  DRUID = 2519159217021778,
+  DRUID = 2120396119964817,
 }
 
 local GOLDEN_INPUTS = {
@@ -5757,7 +5757,8 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   -- Aku'mai under pair 3, Ramstein and Hogger under pair 4, Captain
   -- Greenskin and Hogger under pair 5, King Gordok and Aku'mai under pair
   -- 6, King Gordok and Edwin VanCleef under pair 7, King Gordok and Hogger
-  -- under pair 8.
+  -- under pair 8, Lord Kazzak and Aku'mai under pair 9, Lord Kazzak and
+  -- Edwin VanCleef under pair 10, Lord Kazzak and Hogger under pair 11.
   local rk = ns.Content.roster.kinds
   local names = { T.LEGACY }
   for _, class in ipairs(ns.Content.classes) do names[#names + 1] = class end
@@ -5767,9 +5768,9 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     local got = {}
     for i, b in ipairs(e) do got[i] = b.kind .. (b.pairs and (":" .. table.concat(b.pairs, ",")) or "") .. " " .. b.scale end
     if set.enemies == ns.Content.roster.enemies then
-      eq(table.concat(got, ", "), ("%d:1,2,4 23471, %d:3,5 23471, %d:6,7,8 23471, %d:1,3,6 23471, %d:2,7 23471, "
-        .. "%d:4,5,8 23471"):format(rk.RAMSTEIN, rk.GREENSKIN, rk.GORDOK, rk.AKUMAI, rk.VANCLEEF, rk.HOGGER),
-        class .. "'s end bosses")
+      eq(table.concat(got, ", "), ("%d:1,2,4 23471, %d:3,5 23471, %d:6,7,8 23471, %d:9,10,11 23471, "
+        .. "%d:1,3,6,9 23471, %d:2,7,10 23471, %d:4,5,8,11 23471"):format(rk.RAMSTEIN, rk.GREENSKIN, rk.GORDOK,
+        rk.KAZZAK, rk.AKUMAI, rk.VANCLEEF, rk.HOGGER), class .. "'s end bosses")
     else
       check(set == ns.Content.legacy, class .. " plays the roster")
       eq(table.concat(got, ", "), ns.Content.legacyKinds.BOSS .. " 20410", class .. "'s end boss")

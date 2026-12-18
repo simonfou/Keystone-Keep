@@ -1191,18 +1191,24 @@ local THREAT_LINES = {
 
 -- The roster's family pairs, as the starter draft's title names them.
 local PAIR_TITLES = { "Murlocs and the Scourge", "Defias and the Scourge", "Murlocs and the Defias",
-  "Gnolls and the Scourge", "Gnolls and the Defias", "Murlocs and ogres", "Defias and ogres", "Gnolls and ogres" }
+  "Gnolls and the Scourge", "Gnolls and the Defias", "Murlocs and ogres", "Defias and ogres", "Gnolls and ogres",
+  "Murlocs and the Legion", "Defias and the Legion", "Gnolls and the Legion" }
 
 -- Threat 3's line where the Defias hold the heavy half (pairs 3 and 5).
 local DEFIAS_SAPPERS = "Sappers: stop them before they burst"
 -- Threat 3's line where the ogres hold the heavy half (pairs 6, 7 and 8).
 local OGRE_FIREGUTS = "Fireguts: stop them before they blow"
+-- Threat 3's line where the demons hold the heavy half (pairs 9, 10 and
+-- 11).
+local DEMON_INFERNALS = "Infernals: stop them before they hit"
 
 -- Threat 3's line under each pair: the Scourge's zombies, the Defias'
--- sappers or the ogres' Fireguts, by the pair's heavy half.
+-- sappers, the ogres' Fireguts or the demons' Infernals, by the pair's
+-- heavy half.
 local ZOMBIES_LINES = {
   "Zombies: stop them before they burst", "Zombies: stop them before they burst", DEFIAS_SAPPERS,
   "Zombies: stop them before they burst", DEFIAS_SAPPERS, OGRE_FIREGUTS, OGRE_FIREGUTS, OGRE_FIREGUTS,
+  DEMON_INFERNALS, DEMON_INFERNALS, DEMON_INFERNALS,
 }
 
 local function seedOf(i) return 1000 + 7919 * i end
@@ -1228,7 +1234,7 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   local spec = ans.Driver.getWorld().spec
   eq(spec.threatN, 4, "the roster's four threats")
   -- Seeds 1000 + 7919 i: i 4 draws Swarms, i 1 Casters, i 3 Zombies;
-  -- then the first that draws Brutes. Their pairs (8, 6, 2 and 1) keep
+  -- then the first that draws Brutes. Their pairs (10, 8, 2 and 1) keep
   -- the shipped words of these threats.
   local seeds = { seedOf(4), seedOf(1), seedOf(3) }
   for i = 1, 100 do
@@ -1253,21 +1259,22 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   local _, line, title = starterLine(c, ans, w)
   ans.Content.sets.TH_PLAIN_WARRIOR = nil
   eq(line, L.DRAFT_STARTER_HINT, "content without threats: the hint")
-  eq(title .. " " .. w.pair, PAIR_TITLES[6] .. " 6", "its pair's title still")
+  eq(title .. " " .. w.pair, PAIR_TITLES[8] .. " 8", "its pair's title still")
   -- Every threat line at most as long as the hint, 36 characters.
   eq(#L.DRAFT_STARTER_HINT, 36, "the hint's length")
   for t = 1, 4 do check(#L["THREAT_LINE_" .. t] <= 36, "THREAT_LINE_" .. t .. " fits 36 characters") end
   check(#L.THREAT_LINE_3_DEFIAS <= 36, "THREAT_LINE_3_DEFIAS fits 36 characters")
   check(#L.THREAT_LINE_3_OGRES <= 36, "THREAT_LINE_3_OGRES fits 36 characters")
+  check(#L.THREAT_LINE_3_DEMONS <= 36, "THREAT_LINE_3_DEMONS fits 36 characters")
   eq(rawget(L, "THREAT_LINE_5"), nil, "four lines")
 end)
 
-test("draft: on the roster the starter draft's title names the run's family pair, and a run whose heavy half is the Defias or the ogres names its sappers apart", function()
+test("draft: on the roster the starter draft's title names the run's family pair, and a run whose heavy half is the Defias, the ogres or the demons names its sappers apart", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2, Content = ans.L, ans.Sim, ans.Content
   local spec = ans.Driver.getWorld().spec
   local pairN = spec.pairN
-  eq(pairN, 8, "the roster's eight pairs")
+  eq(pairN, 11, "the roster's eleven pairs")
   eq(#Content.pairLines, Content.roster.rules.pairs, "the starter's words for every pair, and no more")
   eq(#PAIR_TITLES .. " " .. #ZOMBIES_LINES, pairN .. " " .. pairN, "the words pinned for every pair")
   -- Per pair and threat, the first seed 1000 + 7919 i of i 1-240 that

@@ -239,8 +239,8 @@ tune:
   fills on the waves after 11, which the shipped tower's family runs do
   not reach (alive mean 18.0 there). On the gates' own seeds
   (`tools/feel.lua shaman family1,family2 1 gate`) Elemental's ordinary
-  deaths beyond 28 read 30.6%, and the tougher tower's alive mean 22.7
-  and crowd share 48.6%. Restoration has no feel gate: its totems fight
+  deaths beyond 28 read 29.7%, and the tougher tower's alive mean 22.8
+  and crowd share 47.3%. Restoration has no feel gate: its totems fight
   from the tower and its Searing Totem reaches 50, which neither role's
   limits describe.
 - Enhancement's damage is 60.5% MELEE, the swing and Lava Lash most of

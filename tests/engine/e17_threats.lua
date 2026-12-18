@@ -387,13 +387,14 @@ test("threats: the roster declares four, and draws them as any content with four
   for kind, t in pairs(R.threatKinds) do by[t][#by[t] + 1] = nameOf[kind] end
   for t = 1, 4 do table.sort(by[t]) end
   eq(table.concat(by[1], " ") .. " | " .. table.concat(by[2], " ") .. " | " .. table.concat(by[3], " ") .. " | "
-    .. table.concat(by[4], " "), "COASTRUNNER FORAGER KOBOLD NIGHTRUNNER OGRE OUTRUNNER PIRATE RAT THUG | BANSHEE "
-    .. "EVOKER HIGHWAYMAN HUNTER MYSTIC OGRELORD OGRESHAMAN ORACLE SCOUT SQUALLSHAPER SUMMONER TASKMASTER | ENGINEER "
-    .. "FIREGUT ZOMBIE | ENFORCER HORROR OGREBRUTE SHREDDER SKELETON WATCHER",
+    .. table.concat(by[4], " "), "COASTRUNNER FORAGER HOUND KOBOLD NIGHTRUNNER OGRE OUTRUNNER PIRATE RAT THUG | "
+    .. "BANSHEE EVOKER HELLCALLER HIGHWAYMAN HUNTER LASHER MYSTIC OGRELORD OGRESHAMAN ORACLE SCOUT SQUALLSHAPER "
+    .. "SUMMONER TASKMASTER | ENGINEER FIREGUT INFERNAL ZOMBIE | ENFORCER FELGUARD HORROR LESSERFEL OGREBRUTE SHREDDER "
+    .. "SKELETON WATCHER",
     "each threat's kinds")
   -- A kind of a later family holds the threat of its twin, the kind 17 x
   -- its block below it (block 1 the Defias, 2 the gnolls and kobolds, 3
-  -- the ogres), whose slot it fills.
+  -- the ogres, 4 the demons), whose slot it fills.
   for kind, t in pairs(R.threatKinds) do
     local block = math.floor((kind - 50) / 17)
     if block >= 1 then eq(t, R.threatKinds[kind - 17 * block], nameOf[kind] .. ": its twin's threat") end
@@ -560,7 +561,7 @@ test("threats: the feel gates read as many seeds of each threat, the first of ea
   local seeds = Feel.gateSeeds(Sim, "DRUID")
   local pairN = spec.pairN
   eq(#seeds, Feel.GATE_SEEDS, "the gate's seed count")
-  eq(pairN, 8, "the roster's eight family pairs")
+  eq(pairN, 11, "the roster's eleven family pairs")
   -- The first two seeds of each threat, in i order, each taken while its
   -- pair holds fewer than its share (eight over the pairs, rounded down),
   -- or its share while fewer pairs than the remainder hold one more.
@@ -590,7 +591,7 @@ test("threats: the feel gates read as many seeds of each threat, the first of ea
   end
   eq(table.concat(n, " "), "2 2 2 2", "each threat twice")
   table.sort(np, function(a, b) return a > b end)
-  eq(table.concat(np, " "), "1 1 1 1 1 1 1 1", "the pairs as alike as eight seeds allow")
+  eq(table.concat(np, " "), "1 1 1 1 1 1 1 1 0 0 0", "the pairs as alike as eight seeds allow")
   -- docs/classes.md lists the roster's gate seeds by their index i.
   local idx = {}
   for k, seed in ipairs(seeds) do idx[k] = ("%d"):format((seed - 1000) / 7919) end

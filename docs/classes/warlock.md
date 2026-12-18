@@ -242,9 +242,9 @@ ordinary enemy's death beyond 28 of the tower:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
 | --- | --- | --- | --- | --- |
-| Affliction | 8.0% | 8.3% | 6% | mean 19.6, max 95 |
-| Demonology | 14.3% | 13.3% | 9% | mean 20.0, max 88 |
-| Destruction | 16.6% | 15.8% | 14% | mean 20.1, max 85 |
+| Affliction | 7.8% | 8.3% | 6% | mean 19.6, max 95 |
+| Demonology | 11.7% | 13.3% | 9% | mean 20.0, max 88 |
+| Destruction | 17.2% | 15.8% | 14% | mean 20.1, max 85 |
 
 The alive limit is the ranged role's 250 for each family.
 

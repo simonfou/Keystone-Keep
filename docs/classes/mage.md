@@ -207,8 +207,8 @@ ranged one, with a far-death limit of its own: Arcane 24%, Fire 30%,
 Frost 29%, under the share of ordinary kills beyond 28 that the family
 pickers read. The gate reads 8 seeds, two of each run threat
 (`Feel.gateSeeds`; `tools/feel.lua mage family1,family2,family3 1
-gate`): Arcane 30.0%, Fire 31.1%, Frost 36.8%, so Frost clears its limit
-by 7.8 points, Arcane by 6.0 and Fire by 1.1. On 20 seeds (i = 1-20,
+gate`): Arcane 28.8%, Fire 33.3%, Frost 35.3%, so Frost clears its limit
+by 6.3 points, Arcane by 4.8 and Fire by 3.3. On 20 seeds (i = 1-20,
 `tools/feel.lua mage`) they read 26.8%, 35.0% and 36.4%. Arcane
 Missiles at 40% leave more of the Arcane family's kills to Arcane
 Explosion at the ring. The role's default of 60% is out of reach on a

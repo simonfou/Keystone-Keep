@@ -1292,9 +1292,9 @@ local tests = {
       "every enemy Doomed, " .. n0(doom.power / corr.power) .. " Corruption ticks at once",
       "Immolate: " .. p0(immolate.power) .. "% Fire",
       "at the farthest enemy that is not burning, else the nearest",
-      "| Affliction | 8.0% | 8.3% | " .. n0(feel[1].farDeaths) .. "% |",
-      "| Demonology | 14.3% | 13.3% | " .. n0(feel[2].farDeaths) .. "% |",
-      "| Destruction | 16.6% | 15.8% | " .. n0(feel[3].farDeaths) .. "% |",
+      "| Affliction | 7.8% | 8.3% | " .. n0(feel[1].farDeaths) .. "% |",
+      "| Demonology | 11.7% | 13.3% | " .. n0(feel[2].farDeaths) .. "% |",
+      "| Destruction | 17.2% | 15.8% | " .. n0(feel[3].farDeaths) .. "% |",
       "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
       "feel gate reads " .. n0(T.Feel.GATE_SEEDS) .. " seeds, " .. WORD[T.Feel.GATE_SEEDS / c.rules.threats] .. " of each run threat",
     }
