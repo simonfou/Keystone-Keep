@@ -1262,7 +1262,7 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   eq(rawget(L, "THREAT_LINE_5"), nil, "four lines")
 end)
 
-test("draft: on the roster the starter draft's title names the run's family pair, and a run against the Defias or the ogres names its sappers apart", function()
+test("draft: on the roster the starter draft's title names the run's family pair, and a run whose heavy half is the Defias or the ogres names its sappers apart", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2, Content = ans.L, ans.Sim, ans.Content
   local spec = ans.Driver.getWorld().spec

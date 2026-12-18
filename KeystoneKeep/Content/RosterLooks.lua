@@ -3,14 +3,14 @@ local addonName, ns = ...
 -- Presentation only, outside the hashed content: the looks of the roster's
 -- families, the murlocs and the Scourge (kinds 50-66), the Defias (67-83),
 -- the gnolls and kobolds (84-100, light slots only) and the ogres (105-116,
--- heavy slots only), which the board draws as tokens (UI/Board.lua). r, g and b are the ring's colour, by the
--- enemy's role; size the simulation's radius in arena units; display the
--- CreatureDisplayInfo id of the portrait; px the portrait's smallest side
--- at the default window; frame the rank whose elite frame surrounds the
--- portrait: "elite" for a lesser boss, "boss" for an end boss. Each kind's
--- name is the locale key ENEMY_<kind>. A kind of a later family fills the
--- slot of the kind 17 x its block below it, and takes that kind's ring,
--- size, px and frame.
+-- heavy slots only), which the board draws as tokens (UI/Board.lua). r, g
+-- and b are the ring's colour, by the enemy's role; size the simulation's
+-- radius in arena units; display the CreatureDisplayInfo id of the
+-- portrait; px the portrait's smallest side at the default window; frame
+-- the rank whose elite frame surrounds the portrait: "elite" for a lesser
+-- boss, "boss" for an end boss. Each kind's name is the locale key
+-- ENEMY_<kind>. A kind of a later family fills the slot of the kind 17 x
+-- its block below it, and takes that kind's ring, size, px and frame.
 -- Content.pairLines, after the looks, holds the starter draft's words for
 -- each family pair.
 
