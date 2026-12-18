@@ -347,15 +347,18 @@ seeds):
   points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
   20 seeds and 2.4 to 3.4 on 40: the family scripts' runs end on wave
   13.1 to 14.8 on average, before the waves that hold the most enemies.
-- Boss alone at keystone 7, against the real tower: margins 3.66 (Holy),
-  0.96 (Protection) and 1.96 (Retribution) on Ramstein, 3.39, 1.08 and
-  2.15 on Aku'mai. Protection kills slowly behind its retaliation cards,
-  which stay out of the measure: its time is x2.36 and x2.29 the
-  reference, and its margin is under 1 on Ramstein, where the boss
-  would bring its tower down first. The boss-alone run is not tuned: the
-  margin reads the tower's 1700 health against the end boss's damage,
-  and that health is sized for the swarm that reaches the tower over 20
-  waves.
+- Boss alone at keystone 5 (`tools/bossalone.lua paladin`, 5 seeds),
+  against the real tower: margins 11.18 (Holy), 2.28 (Protection) and
+  5.07 (Retribution) on Ramstein and Lord Kazzak, who carry the Unholy
+  mark that Holy Wrath and Exorcism read; the same but Holy's 8.50 on
+  Captain Greenskin and King Gordok, where Holy kills in 997 ticks
+  against 897; 8.10, 2.22 and 4.72 on Aku'mai, Edwin VanCleef and
+  Hogger. Protection kills slowly behind its retaliation cards, which
+  stay out of the measure: its time is x2.29 and x2.23 the roster's
+  references of 1071 and 1037 ticks, past x1.5. The boss-alone run is
+  not tuned: the margin reads the tower's 1700 health against the end
+  boss's damage, and that health is sized for the swarm that reaches the
+  tower over 20 waves.
 
 - Enemy casts and what stops them (`tools/feel.lua paladin
   family1,family2,family3 1 20`: i = 1-20, 20 runs a family). A cast
@@ -421,12 +424,12 @@ already answers the melee hits.
 
 Each one is measured; the design's number comes first. A win rate here
 is the value picker's (see Balance) with the family's starter forced, on
-i = 20001-20120 with the balance gate's value table (`tools/gate.lua
-play paladin valueS<k> 20001 120 <outdir> table=<the default gate's
-PALADIN-T1920-21001.txt>`, read with `tools/gate.lua summary`), the
-line's own numbers changed and nothing else. As built it reads 42.5%
-with Holy Shock, 20.0% with Seal of Fury and 39.2% with Seal of
-Command.
+i = 20001-20120, every run under the murlocs and the Scourge, with the
+balance gate's value table (`tools/gate.lua play paladin valueS<k> 20001
+120 <outdir> table=<the default gate's PALADIN-T1920-21001.txt> pair=1`,
+read with `tools/gate.lua summary`), the line's own numbers changed and
+nothing else. As built it reads 42.5% with Holy Shock, 20.0% with Seal
+of Fury and 39.2% with Seal of Command.
 
 - **Tower health** 1300, here 1700: on the roster every enemy reaches
   the ring and a Skip heals nothing. At 1300 the three starters win
@@ -451,9 +454,9 @@ Command.
   play.
 - **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
   500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
-  Judgement** every fifth swing, here every third. At the design's numbers
-  Seal of Command's runs win 10.8%, and the Retribution build's
-  boss-alone margins read 1.44 and 1.64 (1.96 and 2.15 as built).
+  Judgement** every fifth swing, here every third. At the design's
+  numbers Seal of Command's runs win 10.8%, and the Retribution build's
+  boss-alone margins read 3.62 and 3.43 (5.07 and 4.72 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave

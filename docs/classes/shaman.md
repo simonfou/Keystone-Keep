@@ -203,13 +203,15 @@ tune:
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).
-- Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Elemental 1341 and 1282, Enhancement
-  1372 and 1368, Restoration 1976 and 1889 (1.36 and 1.30 times the
-  reference, inside its 1.5 spread). The margins against the boss's
-  health: Elemental 2.33 and 2.62, Enhancement 3.02 and 3.27,
-  Restoration 1.36 and 1.55. The boss-alone run is not tuned: it reads
-  the tower's 1556 health against the end boss's damage.
+- Boss alone (`tools/bossalone.lua shaman`, keystone 5, 5 seeds), median
+  ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King
+  Gordok or Lord Kazzak) and a light one (Aku'mai, Edwin VanCleef or
+  Hogger), the same against each boss of a slot: Elemental 952 and 930,
+  Enhancement 1071 and 1037, Restoration 1382 and 1302 (x0.89 to x1.29
+  the roster's references of 1071 and 1037 ticks; none past x1.5). The
+  margins against the real tower: Elemental 6.65 and 5.72, Enhancement
+  7.29 and 6.91, Restoration 3.56 and 3.47. The boss-alone run is not
+  tuned: it reads the tower's 1556 health against the end boss's damage.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
   family pickers' runs end near wave 11; Enhancement is also read on
   the test-local tougher tower its feel gate plays (twice the health),

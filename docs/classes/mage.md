@@ -298,16 +298,17 @@ tune:
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 10, and the random picker wins at most 9 of the first 60
   (`randomGate`); it wins 2 of them.
-- Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Arcane 1409 and 1239, Fire 1066 and
-  979, Frost 1742 and 1618 (0.68 to 1.20 times the reference, inside
-  its 1.5 spread). The margins against the boss's health: Arcane 1.03
-  and 1.34, Fire 1.78 and 1.95, Frost 0.96 and 1.07: on Ramstein the
-  Frost build's real tower falls first. The boss-alone run is not
-  tuned: it reads the tower's 887 health against the end boss's
-  damage. Frost is the slowest family on a boss alone: Frost Nova never
-  reaches one, and a freeze only slows it, so Ice Lance hits it at x1
-  outside Fingers of Frost.
+- Boss alone (`tools/bossalone.lua mage`, keystone 5, 5 seeds), median
+  ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King
+  Gordok or Lord Kazzak) and a light one (Aku'mai, Edwin VanCleef or
+  Hogger), the same against each boss of a slot: Arcane 973 and 907,
+  Fire 786 and 699, Frost 1216 and 1122 (x0.67 to x1.14 the roster's
+  references of 1071 and 1037 ticks; none past x1.5). The margins
+  against the real tower: Arcane 2.98 and 2.96, Fire 4.96 and 4.93,
+  Frost 2.75 and 2.61. The boss-alone run is not tuned: it reads the
+  tower's 887 health against the end boss's damage. Frost is the slowest
+  family on a boss alone: Frost Nova never reaches one, and a freeze
+  only slows it, so Ice Lance hits it at x1 outside Fingers of Frost.
 - The boss-alone build leaves out Fire Ward (retaliation), Mana Shield
   and Ice Barrier (defence); Frost Armor holds the Armor slot from the
   start in every build.

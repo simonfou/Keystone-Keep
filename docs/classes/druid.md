@@ -520,11 +520,11 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
 - **No Regrowth card**: Restoration's heals are Rejuvenation, Wild
   Growth, Swiftmend, Lifebloom and Tranquility, all of them blooms.
 - **A treant never holds a boss**: with a hold on the boss,
-  Restoration's treants keep it from the tower for most of the fight
-  (`tools/bossalone.lua druid` reads Restoration's margin at 251 against
-  Ramstein and 30 against Aku'mai, whose bolts reach the tower, where it
-  reads 4.76 and 4.95 as built). Grove Guardians' taunt reaches a boss,
-  3 s per treant.
+  Restoration's treants keep it from the tower (`tools/bossalone.lua
+  druid` then reads no health lost against any end boss, where
+  Restoration's margin reads 14.95 against a heavy one and 11.62 against
+  a light one as built). Grove Guardians' taunt reaches a boss, 3 s per
+  treant.
 - **Treants**: 40 health and a 25% bite, 2 at most from Tree of Life.
 - **Tranquility** sprouts a treant each pulse up to 1 of its own, so
   that with Tree of Life's and Force of Nature's the grove stays at 6.

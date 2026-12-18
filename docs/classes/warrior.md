@@ -291,9 +291,10 @@ of each, and the feel gates hold each one to the melee role.
   caster, which stops and starts its cast cooldown over. It deals no
   damage.
 - A stopped cast's caster waits its whole cast cooldown again, 4 to 12 s
-  on the roster (Murk-Eye's 4 s the shortest). Taunt's and Shield Bash's
-  3 s lockouts end inside it, so on this roster they change nothing and
-  the faces leave them out.
+  on the roster (the 4 s of Old Murk-Eye, Bazil Thredd and Gruff
+  Swiftbite the shortest). Taunt's and Shield Bash's 3 s lockouts end
+  inside it, so on this roster they change nothing and the faces leave
+  them out.
 - Challenging Shout makes every monster around attack the warrior: on a
   field where all of them already walk in, it stops every cast on the
   field but the bosses' and locks them out for 10 s, the class's one
@@ -509,10 +510,13 @@ seeds):
 - Execute fires little against the swarm: an ordinary enemy dies in one
   hit, so few stand at 20% health.
 - Boss alone, against the real tower (`tools/bossalone.lua warrior`,
-  keystone 7): Ramstein, Arms margin 4.67, Fury 2.83, Protection 2.83;
-  Aku'mai, Arms 4.29, Fury 3.31, Protection 3.49. Protection's times to
-  kill are outside the 1.5x spread on both (x1.53 the reference on
-  Ramstein, x1.59 on Aku'mai), Fury's inside (x1.46 and x1.45). The
+  keystone 5, 5 seeds), the same against each end boss of a slot:
+  against a heavy end boss (Ramstein, Captain Greenskin, King Gordok or
+  Lord Kazzak), Arms margin 11.57, Fury 10.40, Protection 6.47; against
+  a light one (Aku'mai, Edwin VanCleef or Hogger), Arms 8.73, Fury
+  10.13, Protection 8.35. Protection's times to kill are past x1.5 the
+  roster's references of 1071 and 1037 ticks on both (x1.51 and x1.58),
+  Fury's and Arms's inside (x1.40 and x1.42, x1.01 and x0.93). The
   boss-alone run is not tuned: the margin reads the tower's 1955 health
   against the end boss's damage, and that health is sized for the swarm
   that reaches the tower over 20 waves.

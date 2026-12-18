@@ -333,13 +333,15 @@ seeds):
   tools/test.sh` prints them): 2.4% to 3.1% of the tower's attacks,
   every one at a caster mid-cast, an elite or a boss, or Kick at a cast.
 - Boss alone, against the real tower (`tools/bossalone.lua rogue`,
-  keystone 7): margins 4.32 to 7.19 (Ramstein: Assassination 7.19,
-  Combat 4.32, Subtlety 4.63; Aku'mai: 6.68, 5.66, 4.36), against the
-  reference's 1.59: a tower sized for the swarm. Assassination kills the
-  boss alone in 894 and 855 ticks, x0.62 and x0.59 the 1450-tick
-  reference, faster than its x1.5 spread allows; Combat and Subtlety
-  take x0.81 to x0.82. The boss-alone build leaves out Riposte
-  (retaliation) and Deflection (defence).
+  keystone 5, 5 seeds): margins 9.05 to 16.29, the same against each end
+  boss of a slot: Assassination 15.87, Combat 10.44 and Subtlety 10.58
+  against a heavy end boss (Ramstein, Captain Greenskin, King Gordok or
+  Lord Kazzak), 16.29, 12.34 and 9.05 against a light one (Aku'mai,
+  Edwin VanCleef or Hogger): a tower sized for the swarm. Assassination
+  kills the boss alone in 727 and 679 ticks, x0.68 and x0.65 the
+  roster's references of 1071 and 1037 ticks, the fastest family of the
+  nine classes; Combat and Subtlety take x0.83 to x0.87. The boss-alone
+  build leaves out Riposte (retaliation) and Deflection (defence).
 - The kit's Fan of Knives fires 9 to 10 times in wave 1 of a run whose
   only pick is the starter (the class test prints it).
 

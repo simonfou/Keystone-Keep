@@ -2143,16 +2143,17 @@ return {
         "**Seal of the Crusader** -30% swing damage", "**Improved Judgement** -1 s per pick",
         "The design deals the 150% to the next 4 melee attackers" }
       -- The measures a departure quotes for its choice, outside Balance.
-      local MEASURED = { "on i = 20001-20120 with the balance gate's value table",
-        "(`tools/gate.lua play paladin valueS<k> 20001 120 <outdir> table=<the default gate's PALADIN-T1920-21001.txt>`,"
-          .. " read with `tools/gate.lua summary`)",
+      local MEASURED = {
+        "on i = 20001-20120, every run under the murlocs and the Scourge, with the balance gate's value table",
+        "(`tools/gate.lua play paladin valueS<k> 20001 120 <outdir> table=<the default gate's PALADIN-T1920-21001.txt>"
+          .. " pair=1`, read with `tools/gate.lua summary`)",
         "As built it reads 42.5% with Holy Shock, 20.0% with Seal of Fury and 39.2% with Seal of Command",
         "At 1300 the three starters win 2.5%, 2.5% and 5.8%",
         "At 8 s Holy Shock's runs win 31.7%, against 42.5% at 5 s",
         "With 250% and 400% every 15 s Holy Shock's runs win 12.5%; with Holy Shock 450% alone 26.7%; with both 42.5%",
         "at the design's numbers Seal of Fury's runs win 75.8%, against 20.0% as built",
-        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 1.44 and 1.64 (1.96 and"
-          .. " 2.15 as built)" }
+        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 3.62 and 3.43 (5.07 and"
+          .. " 4.72 as built)" }
       local covered = {}
       local function cover(p)
         local at = 1

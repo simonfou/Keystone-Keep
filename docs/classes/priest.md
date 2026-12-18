@@ -306,16 +306,18 @@ tune:
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 2 of the first 60, at most 9
   (`randomGate`).
-- Boss alone (`tools/bossalone.lua`, keystone 7, 5 seeds), median ticks
-  to kill Ramstein and Aku'mai: Discipline 2168 and 1841, Holy 3146 and
-  2785, Shadow 2164 and 1961 (1.49 to 2.17 times the reference for
-  Ramstein, 1.27 to 1.92 for Aku'mai: outside its 1.5 spread for Holy on
-  both). The margins against the boss's health: Discipline 2.03 and
-  2.72, Holy 1.60 and 1.78, Shadow 1.80 and 2.28. The boss-alone run is
-  not tuned: it reads the tower's 990 health against the end boss's
-  damage, and it drops the tree, so Ultimate Penitence's volleys,
-  Halo's burn and Mind Sear's pulses are not in those figures. Holy's
-  build holds no Chastise, which belongs to no family.
+- Boss alone (`tools/bossalone.lua priest`, keystone 5, 5 seeds), median
+  ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King
+  Gordok or Lord Kazzak) and a light one (Aku'mai, Edwin VanCleef or
+  Hogger), the same against each boss of a slot: Discipline 1542 and
+  1269, Holy 2116 and 1843, Shadow 1504 and 1349 (x1.22 to x1.98 the
+  roster's references of 1071 and 1037 ticks: Holy past x1.5 on both).
+  The margins against the real tower: Discipline 39.60 and 55.00, Holy
+  no health lost and 495.00, Shadow 13.56 and 14.78. The boss-alone run
+  is not tuned: it reads the tower's 990 health against the end boss's
+  damage, and it drops the tree, so Ultimate Penitence's volleys, Halo's
+  burn and Mind Sear's pulses are not in those figures. Holy's build
+  holds no Chastise, which belongs to no family.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
   family pickers' runs end on waves 11 and 12, but for one Discipline
   win:
