@@ -222,10 +222,10 @@ of each, and the feel gates hold each one to the melee role.
     instead, which spends the cooldown.
   - Vanguard Charge: Charge for Protection builds, with its own id and
     Charge's icon and targets; each excludes the other.
-  - Last Stand: once a wave, under 25% health, a 30% heal and a Thunder
-    Clap at Thunder Clap's rank (Revenge's). Its Thunder Clap needs an
-    enemy within 20, so it waits for one. Winning runs seldom fall under
-    25%, so it is an emergency button that most runs never press.
+  - Last Stand: once a run, under 25% health, a heal of 8% and a
+    Thunder Clap at Thunder Clap's rank (Revenge's). Its Thunder Clap
+    needs an enemy within 20, so it waits for one. It is the run's one
+    emergency heal: a run that falls under 25% gets it once.
 
 ## Ability rows
 
@@ -255,7 +255,8 @@ of each, and the feel gates hold each one to the melee role.
   health: one heal a strike stays the same size whatever the hits that
   follow.
 - Gore Drinker answers Bloodthirst and Death Wish only, not Enrage.
-- Last Stand is a 30% heal with a Thunder Clap, not a health increase.
+- Last Stand heals 8% with a Thunder Clap, once a run, where the spell
+  adds 30% health for 20 s on a cooldown of minutes.
 - Shield Bash locks out from its first pick, with no talent for it.
 - Overpower, Revenge, Sudden Death and Victory Rush strike as soon as
   their event happens, at its enemy or the nearest one, instead of
@@ -348,6 +349,11 @@ Fury and 36.7% with Protection.
 - Shield Block 2 sure blocks, here 1.
 - Gore Drinker heals 1% per hit, here 0.4%: at 1% the Fury tower healed
   nearly all the boss's damage.
+- Last Stand once a wave for 30%; here once a run for 8%. A 30% heal at
+  every wave decided the run: over 480 runs of the Protection build at
+  keystone 5 with its nodes and its Keep bought (`tools/gate.lua play
+  warrior valueS3`, seeds i = 152001-152480), the build won 77% with the
+  card and 26% with the card removed. At 8% once a run it wins 33%.
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.

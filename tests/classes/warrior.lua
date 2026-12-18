@@ -396,9 +396,12 @@ local tests = {
     eq(row("statuses", SUNDER).armorDown, 1000, "Sunder -10% Armor")
     eq(row("statuses", SUNDER).stackCap, 5, "5 stacks")
     eq(row("statuses", SUNDER).duration, 600, "for 30 s")
-    -- Last Stand 12975: a 30% heal under 25%.
+    -- Last Stand 12975: an 8% heal under 25%, once a run: no wave-start
+    -- reset, and a cooldown no run reaches.
     eq(ab(LAST_STAND).hpBelow, 2500, "under 25%")
-    eq(row("cards", 12975).triggers[1].a, 3000, "a 30% heal")
+    eq(row("cards", 12975).triggers[1].a, 800, "an 8% heal")
+    eq(#row("cards", 12975).triggers, 1, "no wave-start reset")
+    eq(ab(LAST_STAND).cd, 100000, "a cooldown no run reaches")
     -- Its Thunder Clap is Thunder Clap: the same power, radius and slow.
     for _, k in ipairs({ "power", "radius", "atkSlowBp", "atkSlowTicks" }) do
       eq(ab(LAST_STAND)[k], ab(THUNDER_CLAP)[k], "Last Stand's clap: " .. k)
@@ -1298,7 +1301,7 @@ local tests = {
     check(locked >= 1, "with a 3 s lockout")
   end },
 
-  { "Last Stand: under 25% health, a 30% heal and a Thunder Clap, once a wave", function()
+  { "Last Stand: under 25% health, an 8% heal and a Thunder Clap, once a run", function()
     local w = run(6572, { nodes = nodes(11, 12, 13, 14) })
     own(w, 12975)
     local t = w.towerSlot
@@ -1309,10 +1312,30 @@ local tests = {
     w.ent.hp[t] = math.floor(max / 5)
     n = watch(w, 20)
     eq(n[LAST_STAND], 1, "under 25%: it fires")
-    eq(n.healed, math.floor(max * 3000 / 10000), "a 30% heal")
+    eq(n.healed, math.floor(max * 800 / 10000), "an 8% heal")
     w.ent.hp[t] = math.floor(max / 5)
     n = watch(w, 400)
-    eq(n[LAST_STAND], nil, "once a wave")
+    eq(n[LAST_STAND], nil, "not again in the wave")
+    -- Three short waves with the tower held under 25%: one Last Stand in
+    -- the whole run, none at the later wave starts.
+    w = Sim.newRun({ seed = 7, keystone = 1, class = "WARRIOR_WAVES", nodes = nodes(11, 12, 13, 14) })
+    own(w, 6572)
+    own(w, 12975)
+    t = w.towerSlot
+    local starts, stands, wave = 0, 0, w.wave
+    while w.status == "running" and w.tick < 4000 do
+      if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+      local low = math.floor(w.ent.maxHp[t] / 5)
+      if w.ent.hp[t] > low then w.ent.hp[t] = low end
+      Sim.step(w)
+      if w.wave ~= wave then starts, wave = starts + 1, w.wave end
+      Sim.drainEvents(w, function(kind, a, b)
+        if kind == "area" and b == LAST_STAND then stands = stands + 1 end
+      end)
+    end
+    eq(w.status, "won", "the three waves cleared")
+    eq(starts, 3, "three wave starts")
+    eq(stands, 1, "one Last Stand in the run")
   end },
 
   { "Challenging Shout silences every enemy but the bosses for 10 s, only once cast, and answers melee hits", function()
@@ -2265,7 +2288,9 @@ local tests = {
     local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
     local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end
     -- "once a wave" for an ability whose cooldown outlasts a wave and that
-    -- the card's wave-start trigger makes ready again; else its cooldown.
+    -- the card's wave-start trigger makes ready again; "once a run" for
+    -- one whose cooldown outlasts the balance driver's longest run with no
+    -- such trigger; else its cooldown.
     local waves = ns.Content.roster.waves
     local waveTicks = waves[2].at - waves[1].at
     local function perWave(a, cardId)
@@ -2274,6 +2299,7 @@ local tests = {
           return "once a wave"
         end
       end
+      if a.cd >= T.Balance.LIMIT then return "once a run" end
       return "every " .. sec(a.cd) .. " s"
     end
     local f = assert(io.open(T.root .. "/docs/classes/warrior.md", "r"))
@@ -2438,13 +2464,13 @@ local tests = {
         .. word(br.minTargets) .. " enemies are at the ring, every " .. sec(br.cd) .. " s",
       "Shield Bash: every " .. sec(bash.cd) .. " s, an interrupt at the ring (range " .. n(bash.range) .. ")",
       "a " .. pct(bashHit.power) .. "% bash at the nearest enemy in reach instead",
-      "Last Stand: " .. perWave(ls, 12975) .. ", under " .. pct(ls.hpBelow) .. "% health, a " .. pct(trig(12975).a)
-        .. "% heal and a Thunder Clap",
+      "Last Stand: " .. perWave(ls, 12975) .. ", under " .. pct(ls.hpBelow) .. "% health, a heal of "
+        .. pct(trig(12975).a) .. "% and a Thunder Clap",
       "Its Thunder Clap needs an enemy within " .. n(ls.radius) .. ", so it waits for one",
-      "seldom fall under " .. pct(ls.hpBelow) .. "%",
+      "a run that falls under " .. pct(ls.hpBelow) .. "% gets it once",
       -- Simplifications.
       "Bloodthirst heals the tower " .. tenth(trig(23894).a) .. "% of its health each time it strikes",
-      "Last Stand is a " .. pct(trig(12975).a) .. "% heal with a Thunder Clap",
+      "Last Stand heals " .. pct(trig(12975).a) .. "% with a Thunder Clap, " .. perWave(ls, 12975),
       "Revenge's " .. sec(trig(C_REV).icd) .. " s limit",
       "a block and a dodge in the same " .. sec(trig(C_REV).icd) .. " s both answer",
       "on its own " .. sec(leap.cd) .. " s timer",
@@ -2469,6 +2495,7 @@ local tests = {
       "Bloodthrill +10% per pick, here +" .. pct(card(1289682).chanceBp) .. "%",
       "Shield Block 2 sure blocks, here " .. n(block.charges),
       "Gore Drinker heals 1% per hit, here " .. tenth(trig(1323967, 3).a) .. "%",
+      "Last Stand once a wave for 30%; here " .. perWave(ls, 12975) .. " for " .. pct(trig(12975).a) .. "%",
       "Berserker Rage at five enemies at the ring, here " .. word(br.minTargets),
       "Shield Bash's bash deals " .. pct(bashHit.power) .. "%",
       "The plate tower has " .. n(tower.hp) .. " health and Armor " .. n(tower.armor),

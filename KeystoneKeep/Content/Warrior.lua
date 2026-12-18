@@ -272,8 +272,8 @@ Content.warrior = {
       tags = MELEE + DEFENSE_T, power = 5000, lockTicks = 60, ctr = RAGE, cost = 10, orElse = BASH_HIT },
     { id = BASH_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 16, school = D.PHYSICAL,
       tags = MELEE + DEFENSE_T, power = 5000, rankOf = SHIELD_BASH, ctr = RAGE, cost = 10, sel = { NEAREST } },
-    -- Last Stand: once per wave, under 25% health, a heal and its own
-    -- Thunder Clap, at Thunder Clap's power.
+    -- Last Stand: once a run (its cooldown outlasts any run), under 25%
+    -- health, a heal and its own Thunder Clap, at Thunder Clap's power.
     { id = LAST_STAND, act = D.ACT_AREA, cd = 100000, radius = 20, school = D.PHYSICAL, tags = MELEE + CLAP,
       power = 8000, rankOf = THUNDER_CLAP, atkSlowBp = 2000, atkSlowTicks = 200, hpBelow = 2500 },
   },
@@ -471,8 +471,7 @@ Content.warrior = {
     { id = 12975, kind = S, family = PROTECTION, rarity = RARE, icon = 135871, maxRank = 1, node = 14,
       abilities = { LAST_STAND },
       triggers = {
-        { on = D.ON_CAST, ability = LAST_STAND, effect = D.EFF_HEAL, a = 3000 },
-        { on = D.ON_WAVE, effect = D.EFF_RESET, a = LAST_STAND },
+        { on = D.ON_CAST, ability = LAST_STAND, effect = D.EFF_HEAL, a = 800 },
       } },
   }, Shared.cards),
   -- The class tree: a branch per family, each opening with its ultimate,

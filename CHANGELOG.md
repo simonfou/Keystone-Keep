@@ -403,6 +403,8 @@ inside the addon.
 - Druid: Tranquility keeps 1 treant of its own in place of 3, so the
   grove holds 6 treants at most, and Grove Guardians' taunt takes the 3
   nearest enemies within 16 in place of all of them.
+- Warrior: Last Stand heals 8% of the tower's health once a run, in
+  place of 30% once a wave.
 - The balance driver's value pickers spend Refresh and Banish by their
   value table (`Balance.spendChoice`): a draft whose best offer is under
   the table's top third loses its lowest-valued card to a Banish, or is
