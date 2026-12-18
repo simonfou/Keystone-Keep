@@ -1,8 +1,9 @@
 local addonName, ns = ...
 
 -- The Paladin: its kit and its three families' cards, on the shared
--- neutral cards (Content/Shared.lua) and the Scourge and murloc roster
--- with its waves and rules (Content/Roster.lua). Distances are in
+-- neutral cards (Content/Shared.lua) and the roster of the murlocs, the
+-- Scourge and the Defias, two families a run, with its waves and rules
+-- (Content/Roster.lua). Distances are in
 -- arena units, times in ticks (20 per second), powers in basis points of
 -- the class unit (40, one rank-1 Holy Strike). Card ids are spell ids and
 -- icons are file ids; card names and faces live in the locale table under

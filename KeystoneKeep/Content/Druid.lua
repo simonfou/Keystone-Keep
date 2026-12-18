@@ -1,8 +1,9 @@
 local addonName, ns = ...
 
 -- The Druid: its kit and its three families' cards, on the shared
--- neutral cards (Content/Shared.lua) and the roster of the Scourge and
--- the murlocs with its rules and waves (Content/Roster.lua), every enemy
+-- neutral cards (Content/Shared.lua) and the roster of the murlocs, the
+-- Scourge and the Defias, two families a run, with its rules and waves
+-- (Content/Roster.lua), every enemy
 -- of which ends in contact with the tower. Distances are in arena units,
 -- times in ticks (20 per second), powers in basis points of the class
 -- unit (60, one rank-1 Wrath). Card ids are spell ids and icons are file

@@ -1,8 +1,9 @@
 local addonName, ns = ...
 
 -- The Rogue: its kit and its three families' cards, on the shared neutral
--- cards (Content/Shared.lua) and the Scourge and murloc roster with its
--- rules and waves (Content/Roster.lua). Distances are in arena units,
+-- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge
+-- and the Defias, two families a run, with its rules and waves
+-- (Content/Roster.lua). Distances are in arena units,
 -- times in ticks (20 per second), powers in basis points of the class
 -- unit (40). Card ids are spell ids
 -- and icons are file ids; card names and faces live in the locale table

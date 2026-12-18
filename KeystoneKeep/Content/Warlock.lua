@@ -1,8 +1,9 @@
 local addonName, ns = ...
 
 -- The Warlock: its kit and its three families' cards, on the neutral cards
--- (Content/Shared.lua) and the roster of the Scourge and the murlocs with
--- its rules and waves (Content/Roster.lua), every enemy of which ends in
+-- (Content/Shared.lua) and the roster of the murlocs, the Scourge and the
+-- Defias, two families a run, with its rules and waves
+-- (Content/Roster.lua), every enemy of which ends in
 -- contact with the tower. Distances are in arena units, times in ticks
 -- (20 per second), powers in basis points of the class unit (90, one
 -- rank-1 Shadow Bolt). Card ids are spell ids and icons are file ids;
