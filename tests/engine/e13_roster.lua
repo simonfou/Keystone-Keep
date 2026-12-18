@@ -700,7 +700,7 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
   local content = { enemies = R.enemies, waves = R1.waves }
   local ends = Balance.endBosses(Sim, content)
   eq(#ends .. " " .. nameOf[ends[1].kind] .. " " .. nameOf[ends[2].kind], "2 RAMSTEIN AKUMAI", "two end bosses")
-  eq(ends[1].scale .. " " .. ends[2].scale, "23471 23471", "at wave 20's scale and Tyrannical's")
+  eq(ends[1].scale .. " " .. ends[2].scale, "18055 18055", "at wave 20's scale")
   eq(fp(Balance.bosses(Sim, content)), fp(ends), "the roster's bosses are its end bosses")
   -- Under its eleven pairs: seven end bosses, each with the pairs it ends,
   -- all at wave 20's scale, and they are the roster's bosses.
@@ -710,8 +710,8 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
     got[i] = nameOf[b.kind] .. ":" .. table.concat(b.pairs, ",") .. " " .. b.scale
     kinds[i] = b.kind
   end
-  eq(table.concat(got, ", "), "RAMSTEIN:1,2,4 23471, GREENSKIN:3,5 23471, GORDOK:6,7,8 23471, KAZZAK:9,10,11 23471, "
-    .. "AKUMAI:1,3,6,9 23471, VANCLEEF:2,7,10 23471, HOGGER:4,5,8,11 23471",
+  eq(table.concat(got, ", "), "RAMSTEIN:1,2,4 18055, GREENSKIN:3,5 18055, GORDOK:6,7,8 18055, KAZZAK:9,10,11 18055, "
+    .. "AKUMAI:1,3,6,9 18055, VANCLEEF:2,7,10 18055, HOGGER:4,5,8,11 18055",
     "the end bosses of every pair")
   local all = {}
   for i, b in ipairs(Balance.bosses(Sim, paired)) do all[i] = b.kind end
@@ -1081,7 +1081,7 @@ end)
 
 test("roster: the boss-alone time and margin are measured against each end boss", function()
   -- A tower that strikes within 20 for a tenth of an end boss's health
-  -- at keystone 7, so each boss reaches it and hurts it before it falls.
+  -- at keystone 5, so each boss reaches it and hurts it before it falls.
   local c = tower(20000, {
     { id = 1, act = D.ACT_STRIKE, cd = 20, range = 20, school = D.FROST, tags = D.TAG_SPELL, power = 2000, sel = NEAR },
   }, function(x) x.cards = {} end)
@@ -1091,7 +1091,7 @@ test("roster: the boss-alone time and margin are measured against each end boss"
   for i, boss in ipairs(ends) do
     sets.RO_ALONE = Balance.bossContent(c, boss, 1)
     sets.RO_REAL = Balance.bossContent(c, boss, 1, c.tower.hp)
-    eq(sets.RO_ALONE.waves[1].groups[1].enemy .. " " .. sets.RO_ALONE.waves[1].scale, boss.kind .. " 23471",
+    eq(sets.RO_ALONE.waves[1].groups[1].enemy .. " " .. sets.RO_ALONE.waves[1].scale, boss.kind .. " 18055",
       nameOf[boss.kind] .. " alone, at its scale")
     local ticks = Balance.bossAlone(Sim, "RO_ALONE", 1, 101)
     local m, lost, maxHp, mt = Balance.bossMargin(Sim, "RO_REAL", 1, 101)

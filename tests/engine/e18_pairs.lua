@@ -795,7 +795,7 @@ test("pairs: Balance.bosses and endBosses read every pair's bosses, and the end 
     end
     return table.concat(out, ", ")
   end
-  local s = Balance.TYRANNICAL_BP
+  local s = 10000
   eq(kinds(Balance.bosses(Sim, sets.PR_FILL)), ("5 %d, 6 %d, 7 %d"):format(s, s, s), "the fill set's bosses")
   eq(kinds(Balance.endBosses(Sim, sets.PR_FILL)), ("5:1,2 %d, 6:2,3 %d, 7:1,3 %d"):format(s, s, s),
     "each alternative's boss under each pair")
@@ -811,6 +811,14 @@ test("pairs: Balance.bosses and endBosses read every pair's bosses, and the end 
   })
   eq(kinds(Balance.bosses(Sim, c)), ("5 %d, 6 %d, 7 %d"):format(2 * s, s, 2 * s), "a fill's bosses and scales")
   eq(kinds(Balance.endBosses(Sim, c)), ("6:1,2 %d"):format(s), "one end boss for both pairs")
+  -- An end boss a wave before brings under another pair stands at the
+  -- last wave's scale, where its pairs meet it as the end boss.
+  c = fillBase(nil, 2, {
+    { at = 0, scale = 20000, groups = { { enemies = { K_BOSS_A, K_BOSS_B }, count = 1, every = 1, delay = 0 } } },
+    { at = 100, groups = { { enemies = { K_BOSS_B, K_BOSS_B }, count = 1, every = 1, delay = 0 } } },
+  })
+  eq(kinds(Balance.bosses(Sim, c)), ("5 %d, 6 %d"):format(2 * s, 2 * s), "the boss list: each at its first wave's scale")
+  eq(kinds(Balance.endBosses(Sim, c)), ("6:1,2 %d"):format(s), "the end boss: at the last wave's scale")
 end)
 
 -- The Warrior's set under two pairs: pair 1 its waves under the roster's
@@ -859,7 +867,9 @@ test("pairs: tools/bossalone.lua's report measures the end bosses of every pair 
   local _, blocks = out:gsub("\n  median of the families: ", "")
   eq(blocks, 3, "one block per end boss")
   for _, b in ipairs(ends) do
-    local head = ("  boss kind %d, wave scale %d bp, pairs %s\n"):format(b.kind, b.scale, table.concat(b.pairs, ", "))
+    local ref = Balance.BOSS_REFERENCE[b.kind]
+    local head = ("  boss kind %d, wave scale %d bp, pairs %s, reference %s\n"):format(b.kind, b.scale,
+      table.concat(b.pairs, ", "), ref and ("%d ticks (%.1f s)"):format(ref, ref / 20) or "none")
     check(out:find(head, 1, true), "its block: " .. head)
     eq(sets[("FXP_WAR_BOSS1_%d"):format(b.kind)].waves[1].groups[1].enemy, b.kind, "measured against kind " .. b.kind)
   end

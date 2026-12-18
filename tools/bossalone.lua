@@ -1,32 +1,34 @@
--- Boss alone: for each family of a class, the ticks the boss takes to die
--- on its own at keystone 7, at its own wave's scale times Tyrannical's
--- 130% (health and damage), against that family's build: its starter and
--- cards, spells and the base attack at rank IV, its ultimate fired as
+-- Boss alone: for each family of a class, the ticks each end boss takes
+-- to die on its own at keystone 5, at the scale of the wave that brings
+-- it and with no affix on top, against that family's build: its starter
+-- and cards, spells and the base attack at rank IV, its ultimate fired as
 -- soon as the boss stands, the placeable dropped at the boss whenever it
 -- is ready. The class's support cards (its test options) stay out. Each
 -- card is taken only when the draft could offer it to the build so far.
--- Prints each seed's time, the median, and the ratio to the pinned
--- reference (tests/balance.lua), flagging a family outside its spread.
+-- Prints each seed's time, the median, and its ratio to that boss's
+-- reference (BOSS_REFERENCE in tests/balance.lua: the median of every
+-- class family's time against it, pinned), marking a family past x1.5.
+-- The mark is a report, not a failure.
 -- Then each family's margin, from a second run per seed against the
 -- class's real tower (its own health and Armor, its heals, shields,
 -- health costs and health gates working as in play), kept standing by
 -- the tool, which tops it up and counts the health it adds as lost: the
 -- time the boss would need to kill that tower, at the net health per
 -- tick it lost, over the time to kill the boss; its median over the
--- seeds, and its ratio to the pinned reference margin. A margin under 1
--- means the real tower falls first. With node, each family adds a line
--- with two more margins and times, from runs that own the tree node the
--- family's ultimate sits on, so that node's own rows (pulses, procs)
--- count: the first fires the ultimate as without node, the second once
--- the boss stands at the tower rather than as it appears. The first
--- margin, the times and the gate stay as without node.
+-- seeds. A margin under 1 means the real tower falls first, and the line
+-- says so. With node, each family adds a line with two more margins and
+-- times, from runs that own the tree node the family's ultimate sits on,
+-- so that node's own rows (pulses, procs) count: the first fires the
+-- ultimate as without node, the second once the boss stands at the tower
+-- rather than as it appears. The first margin, the times and the marks
+-- stay as without node.
 -- The bosses are the class set's own end bosses (Balance.endBosses): the
 -- first boss of its last wave, or of each of that wave's alternatives,
--- under each family pair on a set that declares pairs, each at the scale
--- of the first of its waves that brings it. When every class measured
--- has one boss at one scale, the header names that scale; otherwise each
--- class names each of its bosses, with the pairs it ends on a set with
--- pairs, and measures every family against each one in turn.
+-- under each family pair on a set that declares pairs, at that wave's
+-- scale. Each class names each of its bosses, with the pairs it ends on
+-- a set with pairs, and measures every family against each one in turn.
+-- The report ends with the read: per end boss, the median of every
+-- family it measured; with all, that is the median BOSS_REFERENCE pins.
 -- The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]

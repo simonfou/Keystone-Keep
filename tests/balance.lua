@@ -899,17 +899,22 @@ end
 ---------------------------------------------------------------------------
 -- Boss alone: how long each family takes to kill the boss on its own.
 
--- Keystone level of the boss-alone run, and Tyrannical's 30% more boss
--- health in bp: the boss stands at its own wave's scale times
--- TYRANNICAL_BP (a wave scale raises damage too, which a tower that does
--- not fall never feels).
-Balance.BOSS_KEYSTONE = 7
-Balance.TYRANNICAL_BP = 13000
+-- Keystone level of the boss-alone run: the last level of the ladder's
+-- tuned line. The boss stands at the scale of the wave that brings it,
+-- with no affix on top.
+Balance.BOSS_KEYSTONE = 5
 Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
--- The reference every family is held to: the median of the legacy set's
--- three families' times (tests/legacy.lua), in ticks, fixed so that one
--- class's tuning never moves another's gate. A family within BOSS_SPREAD times it passes.
-Balance.BOSS_MEDIAN = 1450
+-- The reference each family's time is read against, per end boss of
+-- Content.roster (keyed by kind): the median, over every family of the
+-- nine classes, of the family's median ticks to kill that boss alone
+-- (tools/bossalone.lua all 5 prints it as "the read"). It is fixed here,
+-- so that one class's tuning never moves another's reference. A family
+-- past BOSS_SPREAD times it is reported, never failed. A boss with no
+-- entry is measured with no reference.
+Balance.BOSS_REFERENCE = {
+  [65] = 1071, [82] = 1071, [116] = 1071, [133] = 1071, -- Ramstein, Captain Greenskin, King Gordok, Lord Kazzak
+  [66] = 1037, [83] = 1037, [100] = 1037, -- Aku'mai, Edwin VanCleef, Hogger
+}
 Balance.BOSS_SPREAD = 1.5
 -- The boss-alone tower's health: enough that no boss kills it, so the run
 -- measures the time to kill the boss.
@@ -921,12 +926,6 @@ Balance.BOSS_TOWER_HP = 2000000
 -- opens as in play; one at or under it opens only when a step's damage
 -- takes the tower that low.
 Balance.MARGIN_FLOOR_BP = 1000
--- The reference margin (Balance.bossMargin): the median of the legacy
--- set's three families' median margins, fixed as BOSS_MEDIAN is. A family's
--- margin is read against it, so tower health, Armor and defensive cards
--- count whatever a class's armour type.
-Balance.BOSS_MARGIN = 1.59
-
 -- The fields of a wave, of a wave's alternative and of a group that
 -- Balance.bosses reads: it raises on any other, so that a wave format it
 -- does not know cannot hide a boss from it. An alternative's pair is
@@ -999,8 +998,8 @@ end
 -- order: { kind, scale }, kind an enemy with the boss flag, scale its
 -- boss-alone wave scale in bp (the scale of the first of the content's
 -- waves that holds it, in its groups or in any of its alternatives,
--- under any family pair, 10000 when the wave sets none, times
--- TYRANNICAL_BP). A boss no wave holds is left out. Raises when none is
+-- under any family pair, 10000 when the wave sets none). A boss no wave
+-- holds is left out. Raises when none is
 -- left, and on a wave, alternative or group field outside WAVE_FIELDS,
 -- ALT_FIELDS and GROUP_FIELDS.
 function Balance.bosses(Sim, content)
@@ -1013,7 +1012,7 @@ function Balance.bosses(Sim, content)
         for _, groups in ipairs(groupLists(wave)) do
           for _, g in ipairs(groups) do
             if not scale and brings(g, e.kind) then
-              scale = math.floor((wave.scale or 10000) * Balance.TYRANNICAL_BP / 10000)
+              scale = wave.scale or 10000
             end
           end
         end
@@ -1031,7 +1030,10 @@ end
 -- come; the first of the list when the last wave brings none. On
 -- content that declares family pairs, a list's first boss under each
 -- pair it belongs to (every pair, or its alternative's pair), pair by
--- pair, and each boss found lists those pairs in order (pairs).
+-- pair, and each boss found lists those pairs in order (pairs). Each
+-- end boss stands at the last wave's scale (10000 when it sets none),
+-- where every pair it lists meets it, even when a wave before brings it
+-- under another pair; the first of the list keeps its own wave's.
 function Balance.endBosses(Sim, content)
   local list = Balance.bosses(Sim, content)
   local last = content.waves[#content.waves]
@@ -1051,6 +1053,7 @@ function Balance.endBosses(Sim, content)
       end
       if found and not seen[found.kind] then
         seen[found.kind] = true
+        found.scale = last.scale or 10000
         out[#out + 1] = found
       end
       if found and pairN > 0 then
@@ -1078,17 +1081,6 @@ function Balance.endBoss(Sim, content)
     error(("%d end bosses: measure each of Balance.endBosses"):format(#ends), 0)
   end
   return ends[1]
-end
-
--- The one boss-alone scale that every list of bosses given (each a
--- Balance.bosses result) shares when each holds a single boss, else nil.
-function Balance.sharedScale(lists)
-  local common
-  for i, list in ipairs(lists) do
-    if #list ~= 1 or (i > 1 and list[1].scale ~= common) then return nil end
-    common = list[1].scale
-  end
-  return common
 end
 
 -- The boss-alone wave scale, in bp, of the content's boss of that kind
@@ -1368,35 +1360,46 @@ end
 -- sets named in classes, Content being the namespace's: seedN seeds per
 -- family, the node lines with withNode. optionsOf(class) gives a class's
 -- test options (families, support); write takes each piece of text. The
--- bosses are each set's Balance.endBosses. It adds the sets it measures
--- with to Content.sets, each named after its class.
+-- bosses are each set's Balance.endBosses, each read against its
+-- BOSS_REFERENCE entry. It adds the sets it measures with to
+-- Content.sets, each named after its class. Returns the read: per end
+-- boss kind, in the order first measured, { kind, median, n, past }: the
+-- median of the n family medians measured against it (a family with no
+-- median, one of its seeds past LIMIT, counts as the slowest; nil when
+-- that is the median),
+-- and how many of them lie past BOSS_SPREAD times its reference.
 function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNode, write)
-  -- Each class's end bosses, and the one scale they all share, if they do.
-  local bossesOf, lists = {}, {}
-  for i, class in ipairs(classes) do
-    bossesOf[class] = Balance.endBosses(Sim, Content.sets[class])
-    lists[i] = bossesOf[class]
+  local function ticks(t) return t and ("%d ticks (%.1f s)"):format(t, t / 20) or "none" end
+  -- A margin: none lost when the tower lost no health; - when there is
+  -- none (a seed's boss outlives LIMIT or the tower falls between two
+  -- top-ups).
+  local function margin(m)
+    if m == nil then return "-" end
+    if m == math.huge then return "none lost" end
+    return ("%.2f"):format(m)
   end
-  local common = Balance.sharedScale(lists)
-
-  local ref = Balance.BOSS_MEDIAN
-  write(("keystone %d, %sreference %d ticks (%.1f s), spread x%.1f, reference margin %.2f\n")
-    :format(Balance.BOSS_KEYSTONE, common and ("boss wave scale %d bp, "):format(common) or "", ref, ref / 20,
-      Balance.BOSS_SPREAD, Balance.BOSS_MARGIN))
+  write(("keystone %d, no affix; each end boss's reference is its pinned median, past x%.1f reported\n")
+    :format(Balance.BOSS_KEYSTONE, Balance.BOSS_SPREAD))
+  local read, byKind = {}, {}
   for _, class in ipairs(classes) do
     local options = optionsOf(class)
     local names = options.families or {}
     local hp = Content.sets[class].tower.hp
     write(("\n%s, tower %d health, Armor %d\n"):format(class, hp, Content.sets[class].tower.armor or 0))
-    local bosses = bossesOf[class]
+    local bosses = Balance.endBosses(Sim, Content.sets[class])
     for _, boss in ipairs(bosses) do
+      local ref = Balance.BOSS_REFERENCE[boss.kind]
+      local r = byKind[boss.kind]
+      if not r then
+        r = { kind = boss.kind, times = {}, n = 0, past = 0 }
+        byKind[boss.kind] = r
+        read[#read + 1] = r
+      end
       local medians = {}
       local marginLines = {}
       local suffix = #bosses > 1 and ("_" .. boss.kind) or ""
-      if not common then
-        write(("  boss kind %d, wave scale %d bp%s\n"):format(boss.kind, boss.scale,
-          boss.pairs and (", pairs " .. table.concat(boss.pairs, ", ")) or ""))
-      end
+      write(("  boss kind %d, wave scale %d bp%s, reference %s\n"):format(boss.kind, boss.scale,
+        boss.pairs and (", pairs " .. table.concat(boss.pairs, ", ")) or "", ticks(ref)))
       for f = 1, 3 do
         local set = class .. "_BOSS" .. f .. suffix
         Content.sets[set] = Balance.bossContent(Content.sets[class], boss, f)
@@ -1411,30 +1414,35 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
           margins[i] = Balance.bossMargin(Sim, real, f, Balance.BOSS_SEEDS[i], options.support)
         end
         local mm = Balance.median(margins, seedN)
-        marginLines[f] = ("  %-12s margin %s, x%s the reference"):format(names[f] or ("family" .. f),
-          mm and ("%.2f"):format(mm) or "-", mm and ("%.2f"):format(mm / Balance.BOSS_MARGIN) or "-")
+        marginLines[f] = ("  %-12s margin %s%s"):format(names[f] or ("family" .. f), margin(mm),
+          (mm and mm < 1) and "  the real tower falls first" or "")
         if withNode then
           local parts = {}
           for k, atTower in ipairs({ false, true }) do
             local m2, t2, node = Balance.nodeMargins(Sim, Content, class, f, seedN, options.support, atTower, boss)
             if not node then break end
-            parts[k] = ("%s: margin %s, x%s, median %s ticks, x%s"):format(
+            parts[k] = ("%s: margin %s, median %s ticks%s"):format(
               atTower and "fired at the tower" or ("node %d"):format(node.id),
-              m2 and ("%.2f"):format(m2) or "-", m2 and ("%.2f"):format(m2 / Balance.BOSS_MARGIN) or "-",
-              t2 and ("%d"):format(t2) or "-", t2 and ref > 0 and ("%.2f"):format(t2 / ref) or "-")
+              margin(m2), t2 and ("%d"):format(t2) or "-",
+              t2 and ref and (", x%.2f"):format(t2 / ref) or "")
           end
           marginLines[f] = marginLines[f] .. "\n" .. ("%-15s"):format("") ..
             (#parts > 0 and table.concat(parts, "; ") or "no ultimate node")
         end
         local m = Balance.median(times, seedN)
         medians[f] = m
+        r.n = r.n + 1
+        r.times[r.n] = m or math.huge
         local ratio, flag = "", ""
-        if m and ref > 0 then
-          local x = m / ref
-          ratio = ("x%.2f"):format(x)
-          if x > Balance.BOSS_SPREAD or x < 1 / Balance.BOSS_SPREAD then flag = "  outside the spread" end
+        if ref then
+          local x = (m or math.huge) / ref
+          if m then ratio = (" x%.2f"):format(x) end
+          if x > Balance.BOSS_SPREAD then
+            flag = ("  past x%.1f"):format(Balance.BOSS_SPREAD)
+            r.past = r.past + 1
+          end
         end
-        write(("  %-12s %s   median %s ticks (%s s) %s%s\n"):format(names[f] or ("family" .. f),
+        write(("  %-12s %s   median %s ticks (%s s)%s%s\n"):format(names[f] or ("family" .. f),
           table.concat(cells, " "), m and ("%6d"):format(m) or "     -", m and ("%.1f"):format(m / 20) or "-",
           ratio, flag))
       end
@@ -1443,6 +1451,16 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
       for f = 1, 3 do write(marginLines[f] .. "\n") end
     end
   end
+  write("\nthe read, per end boss: the median of the families measured\n")
+  for _, r in ipairs(read) do
+    local m = Balance.median(r.times, r.n)
+    if m == math.huge then m = nil end
+    r.median, r.times = m, nil
+    local ref = Balance.BOSS_REFERENCE[r.kind]
+    write(("  kind %d: %s over %d families, reference %s, %d past x%.1f\n"):format(r.kind, ticks(m), r.n,
+      ticks(ref), r.past, Balance.BOSS_SPREAD))
+  end
+  return read
 end
 
 return Balance

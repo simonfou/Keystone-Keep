@@ -5261,7 +5261,7 @@ test("balance: an always-Skip run loses at keystone level 1, a greedy one wins",
 end)
 
 -- The legacy set's boss-alone sets, one per family, against its end boss
--- (the reference test requires it to be the set's only one).
+-- (the legacy test measures its one end boss).
 local LEGACY_ENDS = T.Balance.endBosses(Sim, ns.Content.legacy)
 local LEGACY_BOSS = LEGACY_ENDS[1]
 for f = 1, 3 do
@@ -5321,18 +5321,18 @@ test("balance: family pickers by index or name; the auto-placer drops the placea
   check(places(on) >= 3, "the auto-placer drops it again and again: " .. places(on))
 end)
 
-test("balance: the boss alone dies to each family of the legacy set, and the reference is its median", function()
+test("balance: the boss alone dies to each family of the legacy set, at its wave's scale with no affix", function()
   local Balance = T.Balance
   local support = T.LEGACY_OPTIONS.support
   local c = ns.Content.sets.LEGACY_BOSS1
   check(c.tree == nil and c.keep == nil, "no tree or Keep")
   eq(#c.waves, 1, "one wave")
   eq(#c.waves[1].groups, 1, "one group")
-  eq(#LEGACY_ENDS, 1, "the reference is measured against the legacy set's one end boss")
+  eq(#LEGACY_ENDS, 1, "the legacy set has one end boss")
   eq(c.waves[1].groups[1].enemy, LEGACY_BOSS.kind, "the boss of the legacy set's roster")
   eq(LEGACY_BOSS.kind, ns.Content.legacyKinds.BOSS, "the legacy boss")
   eq(c.waves[1].groups[1].count, 1, "alone")
-  eq(c.waves[1].scale, 20410, "the boss wave's scale (15700) and Tyrannical's 30% more")
+  eq(c.waves[1].scale, 15700, "the boss wave's scale, no affix on top")
   local ults = {}
   for f = 1, 3 do ults[f] = ns.Content.sets["LEGACY_BOSS" .. f].tower.ultimate end
   eq(table.concat(ults, " "), "6 7 8", "each family's ultimate")
@@ -5397,11 +5397,10 @@ test("balance: the boss alone dies to each family of the legacy set, and the ref
     io.write(("     family %d: %s, median %d ticks, margin %.2f\n"):format(f, table.concat(times, " "), medians[f],
       margins[f]))
   end
-  eq(math.floor(Balance.median(margins, 3) * 100 + 0.5), math.floor(Balance.BOSS_MARGIN * 100 + 0.5),
-    "the pinned reference margin")
+  eq(Balance.median(medians, 3), 995, "the legacy set's median")
+  eq(math.floor(Balance.median(margins, 3) * 100 + 0.5), 427, "the legacy set's median margin")
   eq(Balance.bossAlone(Sim, "LEGACY_BOSS1", 1, 101, support), Balance.bossAlone(Sim, "LEGACY_BOSS1", 1, 101, support),
     "the same run twice")
-  eq(Balance.median(medians, 3), Balance.BOSS_MEDIAN, "the pinned reference")
   eq(Balance.median({ 3, 1, 2 }, 3), 2, "median of three")
   eq(Balance.median({ 4, 1, 3, 2 }, 4), 2, "the lower middle of four")
   check(Balance.median({ 1, nil, 3 }, 3) == nil, "no median with a missing time")
@@ -5552,14 +5551,14 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   end
   -- Node 7 carries the Farseer ultimate and no row of its own, so owning
   -- it gives the default numbers; firing at the tower moves them.
-  eq(run("LEGACY_B2", "LEGACY_R2"), "1235 480 1201", "default")
-  eq(run("LEGACY_NB2", "LEGACY_NR2", 7), "1235 480 1201", "the Farseer ultimate's node")
-  eq(run("LEGACY_NB2", "LEGACY_NR2", 7, true), "1174 480 1148", "the node, fired at the tower")
-  eq(run("LEGACY_B2", "LEGACY_R2", nil, true), "1174 480 1148", "fired at the tower without the node")
+  eq(run("LEGACY_B2", "LEGACY_R2"), "954 216 954", "default")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7), "954 216 954", "the Farseer ultimate's node")
+  eq(run("LEGACY_NB2", "LEGACY_NR2", 7, true), "870 198 880", "the node, fired at the tower")
+  eq(run("LEGACY_B2", "LEGACY_R2", nil, true), "870 198 880", "fired at the tower without the node")
   local m, t, node = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support)
-  eq(("%d %d %.4f"):format(node.id, t, m), "7 1235 2.0833", "nodeMargins, one seed")
+  eq(("%d %d %.4f"):format(node.id, t, m), "7 954 4.6296", "nodeMargins, one seed")
   m, t = Balance.nodeMargins(Sim, ns.Content, T.LEGACY, 2, 1, support, true)
-  eq(("%d %.4f"):format(t, m), "1174 2.0833", "nodeMargins at the tower")
+  eq(("%d %.4f"):format(t, m), "870 5.0505", "nodeMargins at the tower")
   check(sets[T.LEGACY .. "_NODE2"].tree[1].id == 7
     and sets[T.LEGACY .. "_NODEREAL2"].tower.hp == legacy.tower.hp, "its two sets")
   sets.LEGACY_B2, sets.LEGACY_R2, sets.LEGACY_NB2, sets.LEGACY_NR2 = nil, nil, nil, nil
@@ -5580,14 +5579,14 @@ test("balance: the node's rows and firing at the tower each move the boss-alone 
   sets.LEGACY_ROWS_R2 = Balance.bossContent(rows, boss, 2, rows.tower.hp)
   sets.LEGACY_ROWS_NB2 = Balance.bossContent(rows, boss, 2, nil, true)
   sets.LEGACY_ROWS_NR2 = Balance.bossContent(rows, boss, 2, rows.tower.hp, true)
-  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2"), "1235 480 1201", "a row on node 7: default")
-  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7), "1232 540 1271", "a row on node 7: the node's rows")
-  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7, true), "1174 480 1148", "a row on node 7: the node, at the tower")
-  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2", nil, true), "1174 480 1148", "a row on node 7: at the tower, no node")
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2"), "954 216 954", "a row on node 7: default")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7), "964 216 945", "a row on node 7: the node's rows")
+  eq(run("LEGACY_ROWS_NB2", "LEGACY_ROWS_NR2", 7, true), "870 198 880", "a row on node 7: the node, at the tower")
+  eq(run("LEGACY_ROWS_B2", "LEGACY_ROWS_R2", nil, true), "870 198 880", "a row on node 7: at the tower, no node")
   m, t, node = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support)
-  eq(("%d %d %.4f"):format(node.id, t, m), "7 1232 1.8519", "a row on node 7: nodeMargins, one seed")
+  eq(("%d %d %.4f"):format(node.id, t, m), "7 964 4.6296", "a row on node 7: nodeMargins, one seed")
   m, t = Balance.nodeMargins(Sim, ns.Content, "LEGACY_ROWS", 2, 1, support, true)
-  eq(("%d %.4f"):format(t, m), "1174 2.0833", "a row on node 7: nodeMargins at the tower")
+  eq(("%d %.4f"):format(t, m), "870 5.0505", "a row on node 7: nodeMargins at the tower")
   check(#sets.LEGACY_ROWS_NODE2.tree[1].triggers == 1, "the node's set keeps the row")
   for _, suffix in ipairs({ "", "_B2", "_R2", "_NB2", "_NR2", "_NODE2", "_NODEREAL2" }) do
     sets["LEGACY_ROWS" .. suffix] = nil
@@ -5625,15 +5624,19 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
   -- The report's lines, on the legacy set with its own options.
   local plain, node = report(T.LEGACY, false, T.LEGACY_OPTIONS), report(T.LEGACY, true, T.LEGACY_OPTIONS)
-  local line = "  enhancement  margin 2.08, x1.31 the reference\n"
+  local line = "  enhancement  margin 4.63\n"
   check(plain:find(line, 1, true) and not plain:find("node 7:", 1, true), "without node, the margin line alone")
-  check(node:find(line .. (" "):rep(15) .. "node 7: margin 2.08, x1.31, median 1235 ticks, x0.85; "
-    .. "fired at the tower: margin 2.08, x1.31, median 1174 ticks, x0.81\n", 1, true), "with node, its line")
+  check(node:find(line .. (" "):rep(15) .. "node 7: margin 4.63, median 954 ticks; "
+    .. "fired at the tower: margin 5.05, median 870 ticks\n", 1, true), "with node, its line")
+  -- The legacy set's boss has no reference: no ratio, no mark.
+  check(plain:find("  boss kind " .. ns.Content.legacyKinds.BOSS .. ", wave scale 15700 bp, reference none\n", 1, true),
+    "the legacy boss: no reference")
+  check(not plain:find("s%) x%d") and not plain:find("  past x", 1, true), "no ratio without a reference")
   check(node:find("               node 12: ", 1, true), "every family's node line")
   eq(node:gsub("\n               node [^\n]*", ""), plain, "the rest as without node")
-end, nil, 3)
+end, nil, 12)
 
-test("balance: the boss-alone boss is the content's own: each boss its waves bring, at its first wave's scale", function()
+test("balance: Balance.bosses: each boss the content's waves bring, at its first wave's scale", function()
   local Balance = T.Balance
   -- The legacy set meets its roster's one boss, at the scale of the wave
   -- that brings it.
@@ -5641,7 +5644,7 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
     local set = ns.Content.legacy
     local list = Balance.bosses(Sim, set)
     eq(#list, 1, "the legacy set: one boss")
-    eq(list[1].kind .. " " .. list[1].scale, ns.Content.legacyKinds.BOSS .. " 20410", "the legacy set's boss and scale")
+    eq(list[1].kind .. " " .. list[1].scale, ns.Content.legacyKinds.BOSS .. " 15700", "the legacy set's boss and scale")
     eq(Balance.endBoss(Sim, set).kind, list[1].kind, "the legacy set: its end boss")
   end
   -- A roster of three bosses: kind 9 on a wave with no scale and again
@@ -5662,16 +5665,16 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   }
   local list = Balance.bosses(Sim, c)
   eq(#list, 2, "the two bosses a wave brings")
-  eq(list[1].kind .. " " .. list[1].scale, "9 13000", "roster order; no scale is 10000, then Tyrannical's")
-  eq(list[2].kind .. " " .. list[2].scale, "10 19500", "the first wave that holds it")
-  eq(Balance.bossScale(Sim, c), 13000, "the first boss's scale")
-  eq(Balance.bossScale(Sim, c, 10), 19500, "a boss by kind")
+  eq(list[1].kind .. " " .. list[1].scale, "9 10000", "roster order; no scale is 10000")
+  eq(list[2].kind .. " " .. list[2].scale, "10 15000", "the first wave that holds it")
+  eq(Balance.bossScale(Sim, c), 10000, "the first boss's scale")
+  eq(Balance.bossScale(Sim, c, 10), 15000, "a boss by kind")
   check(not pcall(Balance.bossScale, Sim, c, 11), "a boss no wave brings has no scale")
   eq(Balance.endBoss(Sim, c).kind, 10, "the end boss: the last wave's first boss, not the roster's first")
   local alone = Balance.bossContent(c, list[2], 1)
   eq(#alone.waves .. " " .. #alone.waves[1].groups, "1 1", "one wave, one group")
   local g = alone.waves[1].groups[1]
-  eq(g.enemy .. " " .. g.count .. " " .. alone.waves[1].scale, "10 1 19500", "that boss alone, at its scale")
+  eq(g.enemy .. " " .. g.count .. " " .. alone.waves[1].scale, "10 1 15000", "that boss alone, at its scale")
   eq(#c.waves, 4, "the content's own waves untouched")
   -- A wave or group field Balance.bosses does not read stops it, so a
   -- boss cannot hide in it.
@@ -5687,12 +5690,6 @@ test("balance: the boss-alone boss is the content's own: each boss its waves bri
   eq(Balance.endBoss(Sim, c).kind, 9, "no boss on the last wave: the first boss")
   c.waves = { { scale = 12000, groups = { { enemy = 2 } } } }
   check(not pcall(Balance.bosses, Sim, c), "no wave brings a boss")
-  -- The scale a boss-alone header names: one boss per list, one scale.
-  local function b(kind, scale) return { kind = kind, scale = scale } end
-  eq(Balance.sharedScale({ { b(1, 500) }, { b(2, 500) } }), 500, "one boss each at one scale")
-  check(Balance.sharedScale({ { b(1, 500) }, { b(2, 600) } }) == nil, "two scales")
-  check(Balance.sharedScale({ { b(1, 500) }, { b(1, 500), b(2, 500) } }) == nil, "a list of two bosses")
-  check(Balance.sharedScale({ { b(1, 500), b(2, 500) } }) == nil, "the first list of two bosses")
 end)
 
 test("balance: Balance.bosses reads alternatives and pack fields; the end bosses are each last alternative's first boss", function()
@@ -5726,12 +5723,19 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
   check(pcall(Sim.compile, c), "the content compiles")
   local list = Balance.bosses(Sim, c)
   eq(#list, 3, "three bosses, one only in an alternative")
-  eq(list[1].kind .. " " .. list[1].scale, "9 19500", "kind 9 at the last wave's scale")
-  eq(list[2].kind .. " " .. list[2].scale, "10 19500", "kind 10 at the last wave's scale")
-  eq(list[3].kind .. " " .. list[3].scale, "11 15600", "kind 11, from its alternative, at its wave's scale")
+  eq(list[1].kind .. " " .. list[1].scale, "9 15000", "kind 9 at the last wave's scale")
+  eq(list[2].kind .. " " .. list[2].scale, "10 15000", "kind 10 at the last wave's scale")
+  eq(list[3].kind .. " " .. list[3].scale, "11 12000", "kind 11, from its alternative, at its wave's scale")
   local ends = Balance.endBosses(Sim, c)
   eq(#ends .. " " .. ends[1].kind .. " " .. ends[2].kind, "2 10 9", "each alternative's first boss, once, in order")
-  eq(ends[1].scale, 19500, "at its scale")
+  eq(ends[1].scale, 15000, "at its scale")
+  -- An end boss that a wave before brings too: its first wave's scale in
+  -- the boss list, the last wave's as an end boss.
+  table.insert(c.waves[1].groups, grp(10, { count = 1 }))
+  eq(Balance.bossScale(Sim, c, 10), 11000, "in the boss list, its first wave's scale")
+  eq(Balance.endBosses(Sim, c)[1].kind .. " " .. Balance.endBosses(Sim, c)[1].scale, "10 15000",
+    "as an end boss, the last wave's")
+  table.remove(c.waves[1].groups)
   local ok, err = pcall(Balance.endBoss, Sim, c)
   check(not ok and err == "2 end bosses: measure each of Balance.endBosses", "the one end boss refuses two: "
     .. tostring(err))
@@ -5768,12 +5772,12 @@ test("balance: Balance.bosses reads alternatives and pack fields; the end bosses
     local got = {}
     for i, b in ipairs(e) do got[i] = b.kind .. (b.pairs and (":" .. table.concat(b.pairs, ",")) or "") .. " " .. b.scale end
     if set.enemies == ns.Content.roster.enemies then
-      eq(table.concat(got, ", "), ("%d:1,2,4 23471, %d:3,5 23471, %d:6,7,8 23471, %d:9,10,11 23471, "
-        .. "%d:1,3,6,9 23471, %d:2,7,10 23471, %d:4,5,8,11 23471"):format(rk.RAMSTEIN, rk.GREENSKIN, rk.GORDOK,
+      eq(table.concat(got, ", "), ("%d:1,2,4 18055, %d:3,5 18055, %d:6,7,8 18055, %d:9,10,11 18055, "
+        .. "%d:1,3,6,9 18055, %d:2,7,10 18055, %d:4,5,8,11 18055"):format(rk.RAMSTEIN, rk.GREENSKIN, rk.GORDOK,
         rk.KAZZAK, rk.AKUMAI, rk.VANCLEEF, rk.HOGGER), class .. "'s end bosses")
     else
       check(set == ns.Content.legacy, class .. " plays the roster")
-      eq(table.concat(got, ", "), ns.Content.legacyKinds.BOSS .. " 20410", class .. "'s end boss")
+      eq(table.concat(got, ", "), ns.Content.legacyKinds.BOSS .. " 15700", class .. "'s end boss")
     end
   end
 end)
@@ -5802,20 +5806,22 @@ test("balance: a set with two end bosses measures each: endBoss refuses it, node
   end
   check(got[1] ~= got[2], "the two end bosses measure apart: " .. got[1] .. ", " .. got[2])
   -- The boss-alone report: one block per end boss, each family measured
-  -- against that boss, and no shared scale in the header.
+  -- against that boss, each block naming its boss's reference.
   local parts = {}
   Balance.bossAloneReport(Sim, ns.Content, { "FXR_WAR" }, function(class)
     eq(class, "FXR_WAR", "the options of the class measured")
     return options
   end, 1, false, function(text) parts[#parts + 1] = text end)
   local out = table.concat(parts)
-  check(out:find("^keystone 7, reference 1450 ticks"), "the header names no shared scale: " .. out)
+  check(out:find("^keystone 5, no affix;"), "the header: " .. out)
   local _, blocks = out:gsub("\n  boss kind ", "")
   local _, medians = out:gsub("\n  median of the families: ", "")
   eq(blocks .. " " .. medians, "2 2", "one block per end boss")
   local at = {}
   for i, boss in ipairs(ends) do
-    local head = ("  boss kind %d, wave scale %d bp\n"):format(boss.kind, boss.scale)
+    local ref = Balance.BOSS_REFERENCE[boss.kind]
+    local head = ("  boss kind %d, wave scale %d bp, reference %d ticks (%.1f s)\n"):format(boss.kind, boss.scale,
+      ref, ref / 20)
     at[i] = out:find(head, 1, true)
     check(at[i], "its block: " .. head)
     for f = 1, 3 do
@@ -5833,7 +5839,125 @@ test("balance: a set with two end bosses measures each: endBoss refuses it, node
   for name in pairs(sets) do
     if name:find("^FXR_WAR") then sets[name] = nil end
   end
+end, nil, 3)
+
+test("balance: a family past x1.5 of its boss's reference is marked and counted, and the report goes on", function()
+  local Balance, sets = T.Balance, ns.Content.sets
+  sets.FXR_WAR = Balance.pairContent(sets.WARRIOR, 1)
+  local options = T.classFile("WARRIOR").options
+  local ends = Balance.endBosses(Sim, sets.FXR_WAR)
+  local kept = {}
+  for k, v in pairs(Balance.BOSS_REFERENCE) do kept[k] = v end
+  -- The first end boss's reference 1 tick: every family past it; the
+  -- second's far above every time: none; no reference: no ratio, no mark.
+  local function report(refs)
+    for k in pairs(Balance.BOSS_REFERENCE) do Balance.BOSS_REFERENCE[k] = nil end
+    for k, v in pairs(refs) do Balance.BOSS_REFERENCE[k] = v end
+    local parts = {}
+    local ok, read = pcall(Balance.bossAloneReport, Sim, ns.Content, { "FXR_WAR" }, function() return options end, 1,
+      false, function(text) parts[#parts + 1] = text end)
+    for k in pairs(Balance.BOSS_REFERENCE) do Balance.BOSS_REFERENCE[k] = nil end
+    for k, v in pairs(kept) do Balance.BOSS_REFERENCE[k] = v end
+    check(ok, "the report: " .. tostring(read))
+    return table.concat(parts), read
+  end
+  local out, read = report({ [ends[1].kind] = 1, [ends[2].kind] = 1000000 })
+  eq(#read .. " " .. read[1].kind .. " " .. read[2].kind, "2 " .. ends[1].kind .. " " .. ends[2].kind, "the read, in order")
+  -- The read's median is the median of the three families' times.
+  for i, boss in ipairs(ends) do
+    local times = {}
+    for f = 1, 3 do
+      times[f] = Balance.bossAlone(Sim, ("FXR_WAR_BOSS%d_%d"):format(f, boss.kind), f, Balance.BOSS_SEEDS[1],
+        options.support)
+    end
+    eq(read[i].median, Balance.median(times, 3), "the read's median against kind " .. boss.kind)
+  end
+  eq(read[1].n .. " " .. read[1].past .. " " .. read[2].n .. " " .. read[2].past, "3 3 3 0", "families read and past")
+  local _, marks = out:gsub("  past x1%.5\n", "")
+  eq(marks, 3, "three marks, all on the first boss")
+  check(out:find("x0.00\n", 1, true), "a ratio far under 1, unmarked")
+  out, read = report({})
+  check(not out:find("s%) x%d") and not out:find("  past x", 1, true) and read[1].past == 0,
+    "no reference: no ratio, no mark")
+  check(out:find(("  boss kind %d, wave scale %d bp, reference none\n"):format(ends[1].kind, ends[1].scale), 1, true),
+    "the block says so")
+  check(read[1].median and read[1].median > 0, "the read's median, with no reference")
+  for name in pairs(sets) do
+    if name:find("^FXR_WAR") then sets[name] = nil end
+  end
 end, nil, 2)
+
+test("balance: every end boss of every class set has a pinned boss-alone reference, the same within a slot's twins", function()
+  local Balance = T.Balance
+  local rk = ns.Content.roster.kinds
+  local nameOf = {}
+  for name, kind in pairs(rk) do nameOf[kind] = name end
+  local pinned = {}
+  for kind, ticks in pairs(Balance.BOSS_REFERENCE) do
+    pinned[#pinned + 1] = kind
+    check(type(ticks) == "number" and ticks > 0 and ticks == math.floor(ticks), "kind " .. kind .. ": whole ticks")
+  end
+  table.sort(pinned)
+  -- Every class set plays the roster: its end bosses are the pinned
+  -- kinds, no more, no fewer, so a new end boss cannot go unread.
+  for _, class in ipairs(ns.Content.classes) do
+    local set = ns.Content.sets[class]
+    if set then
+      local kinds = {}
+      for i, b in ipairs(Balance.endBosses(Sim, set)) do kinds[i] = b.kind end
+      table.sort(kinds)
+      local names = {}
+      for i, k in ipairs(kinds) do names[i] = nameOf[k] or tostring(k) end
+      eq(table.concat(kinds, " "), table.concat(pinned, " "), class .. "'s end bosses (" .. table.concat(names, ", ")
+        .. ") are the pinned ones")
+    end
+  end
+  -- The end bosses of one slot hold equal rows and only the Paladin
+  -- reads a creature type, so their references are equal.
+  local bySlot = {}
+  for _, e in ipairs(ns.Content.roster.enemies) do
+    if Balance.BOSS_REFERENCE[e.kind] then
+      local key = ("%d %d %d %d"):format(e.hp, e.armor, e.damage, e.castKind or 0)
+      bySlot[key] = bySlot[key] or {}
+      table.insert(bySlot[key], e.kind)
+    end
+  end
+  for _, kinds in pairs(bySlot) do
+    for _, k in ipairs(kinds) do
+      eq(Balance.BOSS_REFERENCE[k], Balance.BOSS_REFERENCE[kinds[1]],
+        nameOf[k] .. "'s reference, as " .. nameOf[kinds[1]] .. "'s")
+    end
+  end
+end)
+
+test("balance: the boss-alone boss has the health a keystone-5 run gives it on its last wave, with no affix", function()
+  local Balance, sets = T.Balance, ns.Content.sets
+  eq(Balance.BOSS_KEYSTONE, 5, "keystone 5")
+  local set = sets.WARRIOR
+  local last = set.waves[#set.waves]
+  local run = Sim.newRun({ seed = 101, keystone = 5, class = "WARRIOR" })
+  local enemyBp = run.cache.enemyBp
+  local rowOf = {}
+  for _, e in ipairs(set.enemies) do rowOf[e.kind] = e end
+  for _, boss in ipairs(Balance.endBosses(Sim, set)) do
+    eq(boss.scale, last.scale, "kind " .. boss.kind .. " at the last wave's scale")
+    sets.FXK_ALONE = Balance.bossContent(set, boss, 1)
+    local w = Sim.newRun({ seed = 101, keystone = Balance.BOSS_KEYSTONE, class = "FXK_ALONE" })
+    Balance.bossBuild(Sim, w, 1, T.classFile("WARRIOR").options.support)
+    local hp
+    for _ = 1, 2000 do
+      Sim.step(w)
+      for i = 1, w.ent.orderN do
+        local s = w.ent.order[i]
+        if w.ent.alive[s] and w.ent.kind[s] == boss.kind then hp = hp or w.ent.maxHp[s] end
+      end
+      if hp then break end
+    end
+    sets.FXK_ALONE = nil
+    local scale = Int.clamp(Int.bp(enemyBp, last.scale), 1, D.SCALE_MAX)
+    eq(hp, Int.clamp(Int.bp(rowOf[boss.kind].hp, scale), 1, D.MAX_HP), "kind " .. boss.kind .. "'s health")
+  end
+end)
 
 test("lib: T.ordinaryEnemy takes the roster's first enemy with no boss or elite flag", function()
   local c = { enemies = {
