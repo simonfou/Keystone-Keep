@@ -461,9 +461,7 @@ test("brag: muted, no code path sends a chat line", function()
   local function none(what)
     eq(#c.sent, 0, what .. ": chat lines sent")
     eq(table.concat(bragLines(c.takePrinted()), " | "), "", what .. ": brag lines printed")
-    if not Brag.muted() then
-      Brag.setMuted(true)
-    end
+    check(Brag.muted(), what .. ": still muted")
   end
   local level = 0
   for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
