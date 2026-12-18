@@ -424,12 +424,14 @@ already answers the melee hits.
 
 Each one is measured; the design's number comes first. A win rate here
 is the value picker's (see Balance) with the family's starter forced, on
-i = 20001-20120, every run under the murlocs and the Scourge, with the
-balance gate's value table (`tools/gate.lua play paladin valueS<k> 20001
-120 <outdir> table=<the default gate's PALADIN-T1920-21001.txt> pair=1`,
-read with `tools/gate.lua summary`), the line's own numbers changed and
-nothing else. As built it reads 42.5% with Holy Shock, 20.0% with Seal
-of Fury and 39.2% with Seal of Command.
+i = 20001-20120, every run under the murlocs and the Scourge, with a
+value table learned under that pair (`tools/gate.lua log paladin 21001
+1920 <dir> pair=1`, then `tools/gate.lua learn <table> 21001 22920
+<dir>/runs/PALADIN-random-*.log`; played with `tools/gate.lua play
+paladin valueS<k> 20001 120 <outdir> table=<table> pair=1`, read with
+`tools/gate.lua summary`), the line's own numbers changed and nothing
+else. As built it reads 42.5% with Holy Shock, 20.0% with Seal of Fury
+and 39.2% with Seal of Command.
 
 - **Tower health** 1300, here 1700: on the roster every enemy reaches
   the ring and a Skip heals nothing. At 1300 the three starters win
