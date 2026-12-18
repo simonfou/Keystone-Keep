@@ -22,10 +22,11 @@
 -- margin, the times and the gate stay as without node.
 -- The bosses are the class set's own end bosses (Balance.endBosses): the
 -- first boss of its last wave, or of each of that wave's alternatives,
--- each at the scale of the first of its waves that brings it. When every
--- class measured has one boss at one scale, the header names that scale;
--- otherwise each class names each of its bosses and measures every
--- family against each one in turn.
+-- under each family pair on a set that declares pairs, each at the scale
+-- of the first of its waves that brings it. When every class measured
+-- has one boss at one scale, the header names that scale; otherwise each
+-- class names each of its bosses, with the pairs it ends on a set with
+-- pairs, and measures every family against each one in turn.
 -- The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]

@@ -6,11 +6,11 @@
 # same command again, and the jobs already complete are not played again.
 # The outdir keeps every run and table, so a gate on the same content with
 # other windows reuses the runs it shares.
-# Usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [rules=<file>|none]
+# Usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]
 #   the options as tools/gate.lua's gate step and report read them
 #   (defaults: report=23001 learn=21001 runs=1920 spread=30001 n=240
-#   keystone=1, nothing bought, draft uses unspent, the class's own gate
-#   rules).
+#   keystone=1, nothing bought, draft uses unspent, every family pair as
+#   its seed draws it, the class's own gate rules).
 #   KK_GATE_JOBS: the process count (default 4).
 #   KK_GATE_LUA: the Lua 5.1 interpreter of the gate's processes (default
 #   lua-5.1). The simulation uses integers only and no table order, so a
@@ -21,7 +21,7 @@
 # each step are printed.
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 if [ $# -lt 2 ]; then
-  echo "usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [rules=<file>|none]" >&2
+  echo "usage: tools/gate.sh <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]" >&2
   exit 2
 fi
 class=$1

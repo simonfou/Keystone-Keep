@@ -1472,6 +1472,7 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
     .. "0.0%, best valueS2; ", 1, true), "the starters' line: " .. out)
   local verdictLine = out:match("\ngate: ([^\n]*)")
   check(verdictLine and not verdictLine:find("G8", 1, true), "G8 is not part of the verdict: " .. tostring(verdictLine))
+  check(not out:find("G9", 1, true), "no G9 line without family pairs: " .. out)
   -- Without a spread table each value cell reads the first table alone:
   -- Zombies 1 of 1, Swarms and Casters none, so the spread is 100 points.
   local one = tool("report warrior " .. dir .. " report=1 n=12 learn=101 runs=2 spread=none")

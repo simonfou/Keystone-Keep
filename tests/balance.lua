@@ -701,36 +701,33 @@ Balance.G7_CAP = 50
 Balance.G8_RUNS = 200
 Balance.G8 = { valueMin = 25, valueMax = 60, randomMax = 10, skipMin = 8, skipMax = 14 }
 
--- The report's cells by threat. cells: random, skip, values (the value
--- cells, one a table), forced (valueS1 to valueS3), each a list of runs
--- { i, status, wave }; threatN: the set's threats; threatOf(i): run i's
--- threat, 1 to threatN. Returns per threat t { n, random, values (wins a
--- value cell), value (their sum), valueN (n times the value cells),
--- forced (wins a forced cell), ends (the skip losses' end waves), median
--- }, and whether every threat has G8_RUNS runs.
-function Balance.threatCells(cells, threatN, threatOf)
+-- The report's cells by a draw on each run's seed (its threat or its
+-- family pair): drawOf(i) is run i's, 1 to n, and what names the draw in
+-- an error. Returns the rows (threatCells describes them) and whether
+-- every draw has at least least runs.
+local function drawCells(cells, n, drawOf, what, least)
   local rows, of = {}, {}
-  for t = 1, threatN do
+  for t = 1, n do
     rows[t] = { n = 0, random = 0, values = {}, value = 0, valueN = 0, forced = {}, ends = {} }
     for k = 1, #cells.values do rows[t].values[k] = 0 end
     for f = 1, #cells.forced do rows[t].forced[f] = 0 end
   end
-  local function threat(i)
+  local function rowOf(i)
     if of[i] == nil then
-      local t = threatOf(i)
-      if rows[t] == nil then error(("run %d: threat %s out of 1-%d"):format(i, tostring(t), threatN), 0) end
+      local t = drawOf(i)
+      if rows[t] == nil then error(("run %d: %s %s out of 1-%d"):format(i, what, tostring(t), n), 0) end
       of[i] = t
     end
     return rows[of[i]]
   end
   for _, r in ipairs(cells.random) do
-    local row = threat(r.i)
+    local row = rowOf(r.i)
     row.n = row.n + 1
     if r.status == "won" then row.random = row.random + 1 end
   end
   for k, cell in ipairs(cells.values) do
     for _, r in ipairs(cell) do
-      local row = threat(r.i)
+      local row = rowOf(r.i)
       row.valueN = row.valueN + 1
       if r.status == "won" then
         row.values[k] = row.values[k] + 1
@@ -740,20 +737,86 @@ function Balance.threatCells(cells, threatN, threatOf)
   end
   for f, cell in ipairs(cells.forced) do
     for _, r in ipairs(cell) do
-      local row = threat(r.i)
+      local row = rowOf(r.i)
       if r.status == "won" then row.forced[f] = row.forced[f] + 1 end
     end
   end
   for _, r in ipairs(cells.skip) do
-    local row = threat(r.i)
+    local row = rowOf(r.i)
     if r.status ~= "won" then row.ends[#row.ends + 1] = r.wave end
   end
-  local read = threatN > 0
-  for t = 1, threatN do
+  local read = n > 0
+  for t = 1, n do
     rows[t].median = Balance.trueMedian(rows[t].ends)
-    if rows[t].n < Balance.G8_RUNS then read = false end
+    if rows[t].n < least then read = false end
   end
   return rows, read
+end
+
+-- The report's cells by threat. cells: random, skip, values (the value
+-- cells, one a table), forced (valueS1 to valueS3), each a list of runs
+-- { i, status, wave }; threatN: the set's threats; threatOf(i): run i's
+-- threat, 1 to threatN. Returns per threat t { n, random, values (wins a
+-- value cell), value (their sum), valueN (n times the value cells),
+-- forced (wins a forced cell), ends (the skip losses' end waves), median
+-- }, and whether every threat has G8_RUNS runs.
+function Balance.threatCells(cells, threatN, threatOf)
+  return drawCells(cells, threatN, threatOf, "threat", Balance.G8_RUNS)
+end
+
+-- G9, the report's cells by family pair (reported, not gated): as
+-- threatCells, per pair, pairOf(i) being run i's pair, 1 to pairN; read
+-- once every pair has G9_RUNS runs. A pair's row holds by G8's limits
+-- (Balance.threatHolds).
+Balance.G9_RUNS = 200
+function Balance.pairCells(cells, pairN, pairOf)
+  return drawCells(cells, pairN, pairOf, "pair", Balance.G9_RUNS)
+end
+
+local function pct(a, n)
+  if n == 0 then return "-" end
+  return ("%.1f%%"):format(100 * a / n)
+end
+
+-- The gate report's two G9 lines from pairCells' rows and read: per
+-- pair, its report runs, random's and value's wins and skip's median end
+-- wave, the value cells' spread and whether every pair holds G8's
+-- limits; then, for information, each forced starter's wins per pair and
+-- the best on each (Balance.starterTarget).
+function Balance.pairLines(rows, read)
+  local g = Balance.G8
+  local holds, top, low = true, nil, nil
+  local parts = {}
+  for p, r in ipairs(rows) do
+    holds = holds and Balance.threatHolds(r)
+    if r.valueN > 0 then
+      local v = 100 * r.value / r.valueN
+      top, low = math.max(top or v, v), math.min(low or v, v)
+    end
+    parts[#parts + 1] = ("pair %d n %d: random %d/%d %s, value %d/%d %s, skip median end wave %s"):format(p, r.n,
+      r.random, r.n, pct(r.random, r.n), r.value, r.valueN, pct(r.value, r.valueN),
+      r.median and ("%.1f"):format(r.median) or "-")
+  end
+  local verdict
+  if not read then
+    verdict = ("not read: under %d runs a pair"):format(Balance.G9_RUNS)
+  else
+    verdict = holds and "pass" or "FAIL"
+  end
+  local first = ("G9 pairs (reported, not gated): %s; value spread %s points; value %d-%d%%, random at most %d%%, skip median end wave %d-%d on every pair: %s\n")
+    :format(table.concat(parts, "; "), top and ("%.1f"):format(top - low) or "-", g.valueMin, g.valueMax, g.randomMax,
+      g.skipMin, g.skipMax, verdict)
+  local target, best = Balance.starterTarget(rows)
+  parts = {}
+  for p, r in ipairs(rows) do
+    local cells, names = {}, {}
+    for f = 1, 3 do cells[f] = ("valueS%d %d/%d %s"):format(f, r.forced[f], r.n, pct(r.forced[f], r.n)) end
+    for k, f in ipairs(best[p]) do names[k] = "valueS" .. f end
+    parts[#parts + 1] = ("pair %d: %s, best %s"):format(p, table.concat(cells, ", "), table.concat(names, " and "))
+  end
+  local second = ("G9 starters by pair (information): %s; each starter the best or within 5 points of it on a pair, none the best on every pair: %s\n")
+    :format(table.concat(parts, "; "), target and "yes" or "no")
+  return first .. second
 end
 
 -- Whether threat row r holds G8's limits.
@@ -867,14 +930,30 @@ Balance.BOSS_MARGIN = 1.59
 -- The fields of a wave, of a wave's alternative and of a group that
 -- Balance.bosses reads: it raises on any other, so that a wave format it
 -- does not know cannot hide a boss from it. An alternative's pair is
--- read as no restriction: the bosses are those of every pair's
--- alternatives.
+-- read as no restriction, and a group's enemies as each of its kinds:
+-- the bosses are those of every pair.
 Balance.WAVE_FIELDS = { at = true, scale = true, groups = true, alts = true }
 Balance.ALT_FIELDS = { groups = true, pair = true }
 Balance.GROUP_FIELDS = {
   enemy = true, count = true, every = true, delay = true, pack = true, rows = true, arc = true, turn = true,
-  counts = true,
+  counts = true, enemies = true,
 }
+
+-- Group g's kind under family pair p: its enemy, or enemies[p] when it
+-- names one kind a pair.
+local function kindUnder(g, p)
+  if g.enemies ~= nil then return g.enemies[p] end
+  return g.enemy
+end
+
+-- Whether group g brings kind under some pair.
+local function brings(g, kind)
+  if g.enemies == nil then return g.enemy == kind end
+  for _, k in ipairs(g.enemies) do
+    if k == kind then return true end
+  end
+  return false
+end
 
 -- A wave's group lists: its groups, or each of its alternatives' groups
 -- in alternative order.
@@ -920,10 +999,10 @@ end
 -- order: { kind, scale }, kind an enemy with the boss flag, scale its
 -- boss-alone wave scale in bp (the scale of the first of the content's
 -- waves that holds it, in its groups or in any of its alternatives,
--- 10000 when the wave sets none, times TYRANNICAL_BP). A boss no wave
--- holds is left out. Raises when none is left, and on a wave,
--- alternative or group field outside WAVE_FIELDS, ALT_FIELDS and
--- GROUP_FIELDS.
+-- under any family pair, 10000 when the wave sets none, times
+-- TYRANNICAL_BP). A boss no wave holds is left out. Raises when none is
+-- left, and on a wave, alternative or group field outside WAVE_FIELDS,
+-- ALT_FIELDS and GROUP_FIELDS.
 function Balance.bosses(Sim, content)
   checkWaves(content)
   local out = {}
@@ -933,7 +1012,7 @@ function Balance.bosses(Sim, content)
       for _, wave in ipairs(content.waves) do
         for _, groups in ipairs(groupLists(wave)) do
           for _, g in ipairs(groups) do
-            if not scale and g.enemy == e.kind then
+            if not scale and brings(g, e.kind) then
               scale = math.floor((wave.scale or 10000) * Balance.TYRANNICAL_BP / 10000)
             end
           end
@@ -949,21 +1028,42 @@ end
 -- The run's end bosses among Balance.bosses: the first boss of each of
 -- the last wave's group lists (its groups, or each of its alternatives
 -- in turn), in group order, each boss once, in the order they first
--- come; the first of the list when the last wave brings none.
+-- come; the first of the list when the last wave brings none. On
+-- content that declares family pairs, a list's first boss under each
+-- pair it belongs to (every pair, or its alternative's pair), pair by
+-- pair, and each boss found lists those pairs in order (pairs).
 function Balance.endBosses(Sim, content)
   local list = Balance.bosses(Sim, content)
   local last = content.waves[#content.waves]
+  local pairN = content.rules and content.rules.pairs or 0
   local out, seen = {}, {}
-  for _, groups in ipairs(last and groupLists(last) or {}) do
-    local found
-    for _, g in ipairs(groups) do
-      for _, b in ipairs(list) do
-        if not found and b.kind == g.enemy then found = b end
+  for a, groups in ipairs(last and groupLists(last) or {}) do
+    local own = last.alts and last.alts[a].pair
+    for p = 1, math.max(pairN, 1) do
+      local found
+      if own == nil or own == p then
+        for _, g in ipairs(groups) do
+          local kind = kindUnder(g, p)
+          for _, b in ipairs(list) do
+            if not found and b.kind == kind then found = b end
+          end
+        end
       end
-    end
-    if found and not seen[found.kind] then
-      seen[found.kind] = true
-      out[#out + 1] = found
+      if found and not seen[found.kind] then
+        seen[found.kind] = true
+        out[#out + 1] = found
+      end
+      if found and pairN > 0 then
+        found.pairs = found.pairs or {}
+        local has = false
+        for _, q in ipairs(found.pairs) do
+          if q == p then has = true end
+        end
+        if not has then
+          found.pairs[#found.pairs + 1] = p
+          table.sort(found.pairs)
+        end
+      end
     end
   end
   if #out == 0 then out[1] = list[1] end
@@ -1005,6 +1105,53 @@ local function copy(v)
   local t = {}
   for k, item in pairs(v) do t[k] = copy(item) end
   return t
+end
+
+-- Content played under family pair p alone, for the tools: a copy of
+-- content whose rules declare no pairs, each group naming its kind under
+-- p (enemy in place of enemies), and each wave whose alternatives list
+-- pairs keeping only p's (those listing p or none), in list order, none
+-- listing a pair. A run of seed s on the copy plays as a run of seed s on
+-- content that drew p: the same threat, the same alternative on every
+-- wave (renumbered where the alternatives list pairs), the same spawns,
+-- the same drafts. Its content hash is its own. Raises on content without
+-- pairs, on p outside 1 to its pairs, and on a wave that holds one
+-- alternative for p: the copy's wave would hold groups, and a wave
+-- without alternatives draws nothing as it starts, so its spawns would
+-- not be content's.
+function Balance.pairContent(content, p)
+  local n = content.rules and content.rules.pairs or 0
+  if n == 0 then error("the content declares no family pairs", 0) end
+  if type(p) ~= "number" or p ~= math.floor(p) or p < 1 or p > n then
+    error(("pair %s is not 1 to %d"):format(tostring(p), n), 0)
+  end
+  local c = copy(content)
+  c.rules.pairs = nil
+  local function project(groups)
+    for _, g in ipairs(groups or {}) do
+      if g.enemies ~= nil then g.enemy, g.enemies = g.enemies[p], nil end
+    end
+  end
+  for w, wave in ipairs(c.waves) do
+    if wave.alts == nil then
+      project(wave.groups)
+    else
+      local kept, listed = {}, false
+      for _, set in ipairs(wave.alts) do
+        if set.pair ~= nil then listed = true end
+        if set.pair == nil or set.pair == p then
+          set.pair = nil
+          project(set.groups)
+          kept[#kept + 1] = set
+        end
+      end
+      if listed and #kept < 2 then
+        error(("wave %d holds one alternative for pair %d"):format(w, p), 0)
+      end
+      wave.alts = kept
+    end
+  end
+  return c
 end
 
 -- The tree node family f's ultimate sits on: the first node of branch f
@@ -1246,7 +1393,10 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
       local medians = {}
       local marginLines = {}
       local suffix = #bosses > 1 and ("_" .. boss.kind) or ""
-      if not common then write(("  boss kind %d, wave scale %d bp\n"):format(boss.kind, boss.scale)) end
+      if not common then
+        write(("  boss kind %d, wave scale %d bp%s\n"):format(boss.kind, boss.scale,
+          boss.pairs and (", pairs " .. table.concat(boss.pairs, ", ")) or ""))
+      end
       for f = 1, 3 do
         local set = class .. "_BOSS" .. f .. suffix
         Content.sets[set] = Balance.bossContent(Content.sets[class], boss, f)

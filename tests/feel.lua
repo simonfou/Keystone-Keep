@@ -97,27 +97,39 @@ end
 -- The feel gates' seeds for content set: on content that draws run
 -- threats, the first GATE_SEEDS / threatN seeds of each threat in i
 -- order, so that every threat weighs alike; otherwise the first
--- GATE_SEEDS. Raises when the first GATE_SCAN seeds hold too few of a
--- threat.
+-- GATE_SEEDS. On content that draws family pairs too (two or more), a
+-- seed is taken only while its pair has fewer than its share, the seeds
+-- over the pairs rounded up, so that the pairs weigh as alike as the
+-- count allows: eight seeds read each of up to eight pairs once, not
+-- every pair of more. Raises when the first GATE_SCAN seeds hold too
+-- few.
 Feel.GATE_SCAN = 1000
 function Feel.gateSeeds(Sim, set)
   local n = Feel.GATE_SEEDS
   local spec = Sim.compile(Sim.contentFor(set))
-  if spec.threatN == 0 then return Feel.seeds(n) end
-  local want = math.floor(n / spec.threatN)
-  local per, out, i = {}, {}, 0
-  for t = 1, spec.threatN do per[t] = 0 end
-  while #out < want * spec.threatN do
+  local pairN = spec.pairN or 0
+  if spec.threatN == 0 and pairN <= 1 then return Feel.seeds(n) end
+  local threatN = math.max(spec.threatN, 1)
+  local want = math.floor(n / threatN)
+  local total = want * threatN
+  local share = pairN > 1 and math.ceil(total / pairN) or total
+  local per, perPair, out, i = {}, {}, {}, 0
+  for t = 1, threatN do per[t] = 0 end
+  for p = 1, math.max(pairN, 1) do perPair[p] = 0 end
+  while #out < total do
     if i == Feel.GATE_SCAN then
-      for t = 1, spec.threatN do
-        if per[t] < want then error(("no seed draws threat %d in the first %d"):format(t, i), 0) end
+      for t = 1, threatN do
+        if per[t] < want and pairN <= 1 then error(("no seed draws threat %d in the first %d"):format(t, i), 0) end
       end
+      error(("too few seeds of some threat and pair in the first %d"):format(i), 0)
     end
     i = i + 1
     local seed = Feel.seed(i)
-    local t = Sim.World.threatOf(spec, seed)
-    if per[t] < want then
+    local t = spec.threatN > 0 and Sim.World.threatOf(spec, seed) or 1
+    local p = pairN > 1 and Sim.World.pairOf(spec, seed) or 1
+    if per[t] < want and perPair[p] < share then
       per[t] = per[t] + 1
+      perPair[p] = perPair[p] + 1
       out[#out + 1] = seed
     end
   end

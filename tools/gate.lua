@@ -3,7 +3,7 @@
 -- tables from them and prints the gate rows (docs/classes.md, "Balance
 -- tools"). tools/gate.sh runs a whole gate, 4 processes at a time.
 -- Usage, from the repo root (seed i is 1000 + 7919 * i):
---   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>]
+--   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
 --     plays seeds i = first .. first + count - 1 with the picker (a
 --     tests/balance.lua picker, the class's family names included; value
 --     and valueS1-3 need table=), in
@@ -38,7 +38,15 @@
 --     ultfrom=<wave>: the runs fire the ultimate as soon as an elite
 --     stands from that wave on, as well as when an end boss stands;
 --     default: when an end boss stands only. The stamp holds both.
---   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>]
+--     pair=<p>: on a set that declares family pairs, every run plays
+--     pair p, whatever its seed draws: the set is replaced, in this
+--     process, by its copy under that pair alone (Balance.pairContent,
+--     which says what it keeps and what it refuses). A seed then plays
+--     as on the set when it draws p, so a pair reads on the window's
+--     every seed and two pairs compare seed for seed. The copy's content
+--     hash is its own and the stamp names the pair, so its runs need an
+--     outdir of their own, and a value picker's tables learned on it.
+--   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
 --     play with the random picker.
 --   lua-5.1 tools/gate.lua learn <table-out> <first> <last> <log>...
 --     the value table (Balance.learnValues) of the logged runs with i in
@@ -46,7 +54,7 @@
 --     twice counts once (two different lines for one i stop it). Writes
 --     the table's text (Balance.tableText) and prints the run count, the
 --     mean outcome and the key count.
---   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [tables=<outdir>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>]
+--   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [tables=<outdir>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
@@ -65,14 +73,17 @@
 --     then costs the report's own runs; its tables value the cards as
 --     that other gate's content did, which holds for a change the cards'
 --     worth barely moves with, such as a step of tower health.
---   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [tables=<outdir>] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [rules=<file>|none]
+--   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [tables=<outdir>] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]
 --     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
 --     one, the first table's. On a set with run threats, G8 follows G7:
 --     the cells by each run's threat (Balance.threatCells), reported and
 --     not part of the verdict, read once every threat has
---     Balance.G8_RUNS report runs. The rows read the class by its gate rules
+--     Balance.G8_RUNS report runs. On a set with family pairs, G9 follows:
+--     the same cells by each run's pair (Balance.pairCells and
+--     Balance.pairLines), reported and read by G8's limits once every
+--     pair has Balance.G9_RUNS report runs. The rows read the class by its gate rules
 --     (the gate option of its test options, Balance.gateRules), which a
 --     line names when there are any; rules=<file> reads it by the table
 --     that Lua file returns instead, rules=none by none. Also written to
@@ -175,6 +186,15 @@ local function classOf(name)
   return class
 end
 
+-- With pair=<p>, the class's set becomes its copy under pair p alone
+-- (Balance.pairContent), for every later read in this process.
+local function usePair(class, opt)
+  if not opt.pair then return end
+  local ok, c = pcall(Balance.pairContent, T.ns.Content.sets[class], number(opt.pair, "pair"))
+  if not ok then die("pair=" .. opt.pair .. ": " .. tostring(c)) end
+  T.ns.Content.sets[class] = c
+end
+
 -- The class's family names, from its test options (tests/classes/, or
 -- the legacy set's), so that a family picker can go by its name; nil
 -- without them.
@@ -189,7 +209,7 @@ local function keystoneOf(opt)
   return k
 end
 
--- The runs' setting: { keystone, loadout, text, spend, place, ultFrom }. loadout is nil
+-- The runs' setting: { keystone, loadout, text, spend, place, ultFrom, pair }. loadout is nil
 -- when none of nodes=, ult= and keep= is given (nothing bought); else the
 -- part of that loadout the keystone level takes (Balance.loadoutAt, as
 -- tools/balance.lua plays it, with top= the highest level claimed), and
@@ -198,9 +218,10 @@ end
 -- Refresh and Banish uses (Balance.spendChoice). place: true with
 -- place=1, the runs dropping the placeable (Balance.autoPlace). ultFrom:
 -- the wave of ultfrom=, from which a standing elite fires the ultimate;
--- nil without it.
+-- nil without it. pair: the pair of pair=, nil without it.
 local function settingOf(class, opt)
   local keystone = keystoneOf(opt)
+  local pair = opt.pair and number(opt.pair, "pair")
   local spend = number(opt.spend or "0", "spend")
   if spend ~= 0 and spend ~= 1 then die("spend is 0 or 1, not " .. opt.spend) end
   spend = spend == 1
@@ -216,7 +237,7 @@ local function settingOf(class, opt)
   if top < 0 or top > Sim.Defs.KEYSTONE_MAX then die(("top is 0-%d, not %d"):format(Sim.Defs.KEYSTONE_MAX, top)) end
   if not (opt.nodes or opt.ult or opt.keep) then
     if opt.top then die("top= goes with a loadout: nodes=, ult= or keep=") end
-    return { keystone = keystone, text = "", spend = spend, place = place, ultFrom = ultFrom }
+    return { keystone = keystone, text = "", spend = spend, place = place, ultFrom = ultFrom, pair = pair }
   end
   local nodes, seen = 0, {}
   for id in (opt.nodes or ""):gmatch("[^,]+") do
@@ -234,18 +255,19 @@ local function settingOf(class, opt)
     { nodes = nodes, ult = number(opt.ult or "0", "ult"), keep = keep, top = top }, keystone)
   local ranks = {}
   for i, r in ipairs(at.keep) do ranks[i] = ("%d"):format(r) end
-  return { keystone = keystone, loadout = at, spend = spend, place = place, ultFrom = ultFrom,
+  return { keystone = keystone, loadout = at, spend = spend, place = place, ultFrom = ultFrom, pair = pair,
     text = ("nodes %.0f ult %.0f keep %s%s"):format(at.nodes, at.ult, #ranks > 0 and table.concat(ranks, ",") or "-",
       top > 0 and (" top %d"):format(top) or "") }
 end
 
 -- The outdir's stamp for class: the runs it holds are of this content,
--- keystone, loadout, spending, placing and ultimate timing.
+-- keystone, loadout, spending, placing, ultimate timing and pair.
 local function stamp(class, outdir, setting)
-  local text = ("class %s content %.0f keystone %d sim %s%s%s%s%s\n"):format(class,
+  local text = ("class %s content %.0f keystone %d sim %s%s%s%s%s%s\n"):format(class,
     Sim.contentHash(Sim.contentFor(class)), setting.keystone, tostring(Sim.SIM_VERSION),
     setting.loadout and (" " .. setting.text) or "", setting.spend and " spend" or "",
-    setting.place and " place" or "", setting.ultFrom and (" ultfrom %d"):format(setting.ultFrom) or "")
+    setting.place and " place" or "", setting.ultFrom and (" ultfrom %d"):format(setting.ultFrom) or "",
+    setting.pair and (" pair %d"):format(setting.pair) or "")
   local path = outdir .. "/stamp-" .. class .. ".txt"
   local old = readFile(path)
   if old == nil then
@@ -253,7 +275,7 @@ local function stamp(class, outdir, setting)
     mkdir(outdir .. "/tables")
     writeFile(path, text)
   elseif old ~= text then
-    die(("%s holds runs of other content, another keystone, another loadout or other spending, placing or ultimate timing:\n  %s  this checkout: %s  use another outdir")
+    die(("%s holds runs of other content, another keystone, another loadout or other spending, placing, ultimate timing or pair:\n  %s  this checkout: %s  use another outdir")
       :format(outdir, old, text))
   end
 end
@@ -615,10 +637,11 @@ local function report(class, outdir, opt)
   local out = {}
   local function put(fmt, ...) out[#out + 1] = fmt:format(...) end
 
-  put("gate %s, keystone %d, content %.0f%s%s%s%s\n", class, keystone, Sim.contentHash(Sim.contentFor(class)),
+  put("gate %s, keystone %d, content %.0f%s%s%s%s%s\n", class, keystone, Sim.contentHash(Sim.contentFor(class)),
     setting.loadout and (", loadout " .. setting.text) or "", setting.spend and ", Refresh and Banish spent" or "",
     setting.place and ", placeable dropped" or "",
-    setting.ultFrom and (", ultimate at an elite from wave %d"):format(setting.ultFrom) or "")
+    setting.ultFrom and (", ultimate at an elite from wave %d"):format(setting.ultFrom) or "",
+    setting.pair and (", family pair %d alone"):format(setting.pair) or "")
   put("windows: report i %d-%d (scripts i %d-%d); table %s from random i %d-%d; spread table %s\n",
     w.report, w.report + w.n - 1, w.report, w.report + w.scripts - 1, A:match("([^/]+)$"), w.learn,
     w.learn + w.runs - 1, B and (("%s from random i %d-%d"):format(B:match("([^/]+)$"), w.spread,
@@ -808,6 +831,18 @@ local function report(class, outdir, opt)
       table.concat(parts, "; "), target and "yes" or "no")
   end
 
+  -- G9: on a set that draws family pairs, the cells by pair (a run's
+  -- pair is the simulation's draw on its seed). Reported, not gated.
+  if spec.pairN > 1 then
+    local values = { value.runs }
+    if spreadCell then values[2] = spreadCell.runs end
+    local fr = {}
+    for f = 1, 3 do fr[f] = forced[f].runs end
+    local rows, read = Balance.pairCells({ random = random.runs, skip = skip.runs, values = values, forced = fr },
+      spec.pairN, function(i) return Sim.World.pairOf(spec, 1000 + 7919 * i) end)
+    out[#out + 1] = Balance.pairLines(rows, read)
+  end
+
   local spreadNote
   if spreadCell then
     local sw = wins(spreadCell)
@@ -968,7 +1003,7 @@ end
 
 -- The options each command takes; another stops it, so that a misspelt
 -- option is never read as its default.
-local LOADOUT = { "keystone", "nodes", "ult", "keep", "top", "spend", "place", "ultfrom" }
+local LOADOUT = { "keystone", "nodes", "ult", "keep", "top", "spend", "place", "ultfrom", "pair" }
 local WINDOWS = { "report", "learn", "runs", "n", "spread" }
 local function known(opt, ...)
   local ok = {}
@@ -985,10 +1020,11 @@ if command == "play" or command == "log" then
   local pos, opt = parseArgs(2)
   if command == "log" then table.insert(pos, 2, "random") end
   if #pos ~= 5 then
-    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>]")
+    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]")
   end
   known(opt, LOADOUT, { "table", "shard" })
   local class, picker = classOf(pos[1]), pos[2]
+  usePair(class, opt)
   local values = opt.table and tableOf(opt.table)
   if not pcall(Balance.makePicker, picker, familyNames(class), values or {}) then die("no picker " .. picker) end
   if picker:match("^value") and not opt.table then die("picker " .. picker .. " needs table=<file>") end
@@ -1003,19 +1039,23 @@ elseif command == "learn" then
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
   if #pos ~= 3 then
-    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [rules=<file>|none]")
+    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]")
   end
   -- rules= is the report's: taken, so that tools/gate.sh passes one set
   -- of options to every step, and not read here.
   known(opt, LOADOUT, WINDOWS, { "shard", "rules", "tables" })
-  gateStep(classOf(pos[1]), pos[2], pos[3], opt)
+  local class = classOf(pos[1])
+  usePair(class, opt)
+  gateStep(class, pos[2], pos[3], opt)
 elseif command == "report" then
   local pos, opt = parseArgs(2)
   if #pos ~= 2 then
-    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [rules=<file>|none]")
+    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]")
   end
   known(opt, LOADOUT, WINDOWS, { "rules", "tables" })
-  report(classOf(pos[1]), pos[2], opt)
+  local class = classOf(pos[1])
+  usePair(class, opt)
+  report(class, pos[2], opt)
 elseif command == "rules" then
   local pos, opt = parseArgs(2)
   if #pos ~= 1 then die("usage: rules <class> [rules=<file>|none]") end

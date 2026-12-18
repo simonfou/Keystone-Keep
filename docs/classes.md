@@ -387,20 +387,23 @@ feel = {
 }
 ```
 
-A family the option leaves out has no gate, and a class without the
-option has none. Each marked family gets one test that plays the family
-picker over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel`
-(default 1), with no tree nodes, ultimate or Keep ranks, and measures the
-runs as `tools/feel.lua` does. On content without run threats the seeds
-are i = 1 to 8; on the roster they are the first two seeds of each threat
-in i order (`Feel.gateSeeds`), so that every threat weighs alike in the
-gate (i = 1 to 8 alone draw six caster runs). The test takes about 2.5 s
-(8 runs) and states a cost of 3 s to the shards. It fails on every limit
-the family misses, and prints the numbers it read. The default limits sit
-in `Feel.GATES` (`tests/feel.lua`); shares are in percent (of the health
-the tower side removes, for damage), and an ordinary enemy carries
-neither the boss nor the elite flag. Every enemy alive counts toward the
-density limits, bosses and elites included:
+A family the option leaves out has no gate, and a class without the option
+has none. Each marked family gets one test that plays the family picker
+over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel` (default
+1), with no tree nodes, ultimate or Keep ranks, and measures the runs as
+`tools/feel.lua` does. On content without run threats the seeds are i = 1
+to 8; on the roster they are the first two seeds of each threat in i order
+(`Feel.gateSeeds`), so that every threat weighs alike in the gate (i = 1
+to 8 alone draw six caster runs). On content that draws two or more family
+pairs, a seed is also passed over while its pair already has its share of
+the eight, rounded up (3 of 8 with three pairs), so the pairs weigh as
+alike as eight seeds allow: past eight pairs, some pairs get no seed. The
+test takes about 2.5 s (8 runs) and states a cost of 3 s to the shards. It
+fails on every limit the family misses, and prints the numbers it read.
+The default limits sit in `Feel.GATES` (`tests/feel.lua`); shares are in
+percent (of the health the tower side removes, for damage), and an
+ordinary enemy carries neither the boss nor the elite flag. Every enemy
+alive counts toward the density limits, bosses and elites included:
 
 | Limit | Melee | Ranged | Fails when it is |
 | --- | --- | --- | --- |
@@ -535,20 +538,23 @@ the first boss of its last wave or of each of that wave's alternatives.
   The first margin, the times and the flags stay as they are without
   `node`; the node margins are reported, not gated. The bosses are the
   set's own end bosses (`Balance.endBosses`: the first boss of the last
-  wave, or of each of its alternatives, each boss once), drawn from
+  wave, or of each of its alternatives, each boss once; on a set with
+  family pairs, that first boss under each pair, so every pair's end
+  bosses are measured, and each names the pairs it ends), drawn from
   `Balance.bosses`: each enemy of the set's roster with the boss flag
-  that a wave brings, in its groups or in any of its alternatives, of
-  any family pair (a wave, alternative or group field it does not read
-  stops it, so a boss cannot hide there). The node margins' default is
-  the set's one end boss (`Balance.endBoss`, which refuses a set with
-  several, so that no measure stands for one end boss of many; the
-  pinned reference likewise requires the legacy set to have one). A boss
-  stands at the scale of the first of the set's waves that brings it;
-  when every class measured has one boss at one scale, the header names
-  it; otherwise each class names each of its end bosses and measures
-  every family against each (on `Content.roster`: Ramstein and
-  Aku'mai). The report is
-  `Balance.bossAloneReport`, which a test also runs on a set of its own.
+  that a wave brings, in its groups or in any of its alternatives, under
+  any family pair (a group's `enemies` included; a wave, alternative or
+  group field it does not read stops it, so a boss cannot hide there).
+  The node margins' default is the set's one end boss
+  (`Balance.endBoss`, which refuses a set with several, so that no
+  measure stands for one end boss of many; the pinned reference likewise
+  requires the legacy set to have one). A boss stands at the scale of
+  the first of the set's waves that brings it; when every class measured
+  has one boss at one scale, the header names it; otherwise each class
+  names each of its end bosses (and on a set with pairs, the pairs it
+  ends) and measures every family against each (on `Content.roster`:
+  Ramstein and Aku'mai). The report is `Balance.bossAloneReport`, which
+  a test also runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a
@@ -657,6 +663,7 @@ otherwise (percentages are of wins, thresholds inclusive):
 | G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
 | G7 forced starters | `valueS1` to `valueS3` | each at most 50% |
 | G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-60%, random at most 10%, the median end wave of skip's losses 8-14, once each threat has 200 runs (below) |
+| G9 pairs (reported) | the same, per family pair | not gated: G8's limits per pair, once each pair has 200 runs (below) |
 
 A `value` run that is the very run a `valueS` one played on its seed (the
 same starter, so the same draft log) counts once in G6. `breadth` takes a
@@ -696,6 +703,15 @@ The value picker reads no threat. At the gate's learning runs, tables
 learned per threat hold no card-by-threat difference the learner can tell
 from noise, so a threat-aware picker plays as the blind one; G2 stays the
 blind reading and G8 carries each threat's share of the wins.
+
+On a set that draws two or more family pairs, **G9 pairs** follows G8,
+reported and outside the verdict: the same cells and the same two lines,
+per pair (`Balance.pairCells`, `Balance.pairLines`), a run's pair being
+the simulation's draw on its seed (`World.pairOf`). It is read once
+every pair has 200 report runs (`Balance.G9_RUNS`) and holds by G8's
+limits on every pair. With 15 pairs that takes 3000 report runs; to read
+one pair at full size, or two pairs on the same seeds, play the set
+under that pair alone with `pair=` (below).
 
 A class is **placed on the wide windows**:
 
@@ -750,15 +766,15 @@ format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
   [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]
-  [top=<level>] [spend=1] [place=1] [ultfrom=<wave>]` plays seeds
-  `1000 + 7919 * i` with a
+  [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]` plays
+  seeds `1000 + 7919 * i` with a
   `tests/balance.lua` picker (the class's family names stand for
   `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
   writing the runs' lines, their draft logs and its CPU time; with
   `shard=i/n` one process plays every n-th job. A job already complete
   is not played again, so a cut gate resumes, and an outdir stamped
   with other content, another keystone, another loadout or other
-  spending, placing or ultimate timing is refused, so runs of two
+  spending, placing, ultimate timing or pair is refused, so runs of two
   contents never mix. `nodes=`,
   `ult=` and `keep=` give a loadout as `tools/balance.lua` takes them:
   the runs take the part the point caps allow (`Balance.loadoutAt`),
@@ -780,25 +796,39 @@ format):
   `ultfrom=<wave>` they also fire it as soon as an elite stands from
   that wave on. Without the two, a bought placeable does nothing and an
   ultimate nothing before wave 20, so a read of a loadout that owns them
-  measures a player who never clicks. `log` is `play` with `random`.
+  measures a player who never clicks. With `pair=<p>`, on a set that
+  declares family pairs, every run plays pair p whatever its seed draws:
+  the process plays the set's copy under that pair alone
+  (`Balance.pairContent`: its rules declare no pairs, each group names
+  its kind under p, and each wave whose alternatives list pairs keeps
+  p's). A seed plays there as it does on the set when it draws p, so a
+  new pair compares with the shipped one seed for seed, on any window
+  and at its full size. The copy is content of its own, with its own
+  hash: the stamp names the pair, its runs need an outdir of their own,
+  and a value picker needs tables learned on it. The engine knows no
+  forced pair, so a copy's run replays and restores as any run does;
+  the cost is that a pair holding a single alternative of some wave has
+  no copy (its wave would hold groups, which draw nothing as the wave
+  starts), and the copy's wave picks are numbered among that pair's
+  alternatives. `log` is `play` with `random`.
 - `learn <table> <first> <last> <log>...` learns a table from the runs of
   a window, every one of them logged.
-- `gate <class> <outdir> <step>` runs the steps of the whole gate (`runs`,
-  `learn`, `values`) and `report` prints and saves the rows; both take
-  the windows: `report=` (default 23001), `learn=` (21001), `runs=`
-  (1920), `n=` (240), `spread=` (30001, or `none`), and a loadout as
-  `play` does, which the report's header names. The windows must not
-  overlap. `report` reads the class by its gate rules; `rules=<file>`
-  reads it by the table that Lua file returns, `rules=none` by none.
-  Each set of windows and rules saves its report under a file name of
-  its own. `tables=<outdir>` borrows the two tables of another gate's
-  outdir in place of learning them: `runs` plays no learning or spread
-  run, `learn` only checks that both tables are there, and the report
-  names the borrowed outdir and is saved as `...-borrowed.txt`. Such a
-  gate is the report's own 2280 runs of the 6120. Its tables value the
-  cards as the other gate's content did, so it reads a change that
-  barely moves the cards' worth, such as a step of tower health; a gate
-  that learns its own tables closes a class.
+- `gate <class> <outdir> <step>` runs the steps of the whole gate
+  (`runs`, `learn`, `values`) and `report` prints and saves the rows;
+  both take the windows: `report=` (default 23001), `learn=` (21001),
+  `runs=` (1920), `n=` (240), `spread=` (30001, or `none`), and a
+  loadout and `pair=` as `play` does, which the report's header names.
+  The windows must not overlap. `report` reads the class by its gate
+  rules; `rules=<file>` reads it by the table that Lua file returns,
+  `rules=none` by none. Each set of windows and rules saves its report
+  under a file name of its own. `tables=<outdir>` borrows the two tables
+  of another gate's outdir in place of learning them: `runs` plays no
+  learning or spread run, `learn` only checks that both tables are
+  there, and the report names the borrowed outdir and is saved as
+  `...-borrowed.txt`. Such a gate is the report's own 2280 runs of the
+  6120. Its tables value the cards as the other gate's content did, so
+  it reads a change that barely moves the cards' worth, such as a step
+  of tower health; a gate that learns its own tables closes a class.
 - `rules <class> [rules=<file>|none]` prints the rules a report would
   apply.
 - `summary <runs file>...` prints the wins, losses and health of job files,

@@ -419,6 +419,13 @@ inside the addon.
   the wrong length, a list in content without pairs, a group naming both
   forms, an unknown kind, bosses mixed with other enemies, and a `pair`
   on a wave or a group.
+- Balance tools and family pairs: the gate's report adds G9, its cells by
+  pair, reported and not gated, on a set that draws two or more pairs;
+  `pair=<p>` plays a set under one pair alone (`Balance.pairContent`, a
+  copy of the set), so a pair reads on every seed of a window and two
+  pairs compare seed for seed. The feel gates' seeds weigh the pairs as
+  alike as eight seeds allow beside the threats, and the boss lists and
+  `tools/bossalone.lua` measure the end bosses of every pair.
 
 ### Changed
 

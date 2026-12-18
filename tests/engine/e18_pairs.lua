@@ -722,3 +722,296 @@ test("pairs: compile checks a group's enemies and refuses a pair on a wave or a 
   end)), "a group names a pair", "a group, in content without pairs")
   eq(compileError(with(3, function(w) w[2].alts[2].pair = 2 end)), nil, "an alternative's pair")
 end)
+
+---------------------------------------------------------------------------
+-- The tools: cells by pair, the boss lists, the feel gates' seeds, a pair
+-- played alone
+
+test("pairs: G9 reads the report's cells by pair and prints them as G8 does by threat", function()
+  -- Run i's pair is (i - 1) % 2 + 1.
+  local function pairOfHand(i) return (i - 1) % 2 + 1 end
+  local function cell(won)
+    local out = {}
+    for i = 1, 6 do out[i] = { i = i, status = won[i] and "won" or "lost", wave = won[i] and 20 or 11 } end
+    return out
+  end
+  local cells = { random = cell({ [1] = true }), skip = cell({}), values = { cell({ [2] = true }), cell({}) },
+    forced = { cell({ [1] = true }), cell({ [4] = true }), cell({}) } }
+  local rows, read = Balance.pairCells(cells, 2, pairOfHand)
+  check(not read, "3 runs a pair: not read")
+  eq(rows[1].n .. " " .. rows[1].random .. " " .. rows[2].value .. "/" .. rows[2].valueN, "3 1 1/6", "the rows")
+  eq(Balance.pairLines(rows, read),
+    "G9 pairs (reported, not gated): pair 1 n 3: random 1/3 33.3%, value 0/6 0.0%, skip median end wave 11.0; "
+    .. "pair 2 n 3: random 0/3 0.0%, value 1/6 16.7%, skip median end wave 11.0; value spread 16.7 points; value "
+    .. "25-60%, random at most 10%, skip median end wave 8-14 on every pair: not read: under 200 runs a pair\n"
+    .. "G9 starters by pair (information): pair 1: valueS1 1/3 33.3%, valueS2 0/3 0.0%, valueS3 0/3 0.0%, best "
+    .. "valueS1; pair 2: valueS1 0/3 0.0%, valueS2 1/3 33.3%, valueS3 0/3 0.0%, best valueS2; each starter the best "
+    .. "or within 5 points of it on a pair, none the best on every pair: no\n", "the lines")
+  -- Read at 200 runs a pair, by G8's limits.
+  local function many(n, wins)
+    local out = {}
+    for i = 1, n do
+      local w = wins(pairOfHand(i), math.floor((i - 1) / 2) + 1)
+      out[i] = { i = i, status = w and "won" or "lost", wave = w and 20 or 11 }
+    end
+    return out
+  end
+  local none = function() return false end
+  local function hand(n, valueWins)
+    return Balance.pairCells({ random = many(n, none), skip = many(n, none),
+      values = { many(n, valueWins) }, forced = { many(n, none), many(n, none), many(n, none) } }, 2, pairOfHand)
+  end
+  local okRows, okRead = hand(400, function(_, k) return k <= 50 end)
+  check(okRead, "200 runs a pair: read")
+  check(Balance.pairLines(okRows, okRead):find("on every pair: pass\n", 1, true), "value 25% on each pair holds")
+  local lowRows, lowRead = hand(400, function(p, k) return k <= (p == 1 and 49 or 50) end)
+  check(Balance.pairLines(lowRows, lowRead):find("on every pair: FAIL\n", 1, true), "value 24.5% on pair 1 fails")
+  local _, short = hand(398, function() return true end)
+  check(not short, "199 runs a pair: not read")
+  eq(Balance.G9_RUNS, 200, "the runs a pair G9 needs")
+  local ok, err = pcall(Balance.pairCells, cells, 1, pairOfHand)
+  check(not ok and err == "run 2: pair 2 out of 1-1", "a pair outside the set's: " .. tostring(err))
+  -- The draw G9 reads is the simulation's own.
+  local spec = Sim.compile(sets.PR_FILL)
+  local byPair = Balance.pairCells({ random = many(30, none), skip = {}, values = {}, forced = {} }, 3,
+    function(i) return World.pairOf(spec, seedOf(i)) end)
+  local n = { 0, 0, 0 }
+  for i = 1, 30 do
+    local p = World.pairOf(spec, seedOf(i))
+    n[p] = n[p] + 1
+  end
+  eq(byPair[1].n .. " " .. byPair[2].n .. " " .. byPair[3].n, table.concat(n, " "), "runs a pair")
+end)
+
+test("pairs: Balance.bosses and endBosses read every pair's bosses, and the end bosses name their pairs", function()
+  local function kinds(list)
+    local out = {}
+    for i, b in ipairs(list) do
+      out[i] = b.kind .. (b.pairs and (":" .. table.concat(b.pairs, ",")) or "") .. " " .. b.scale
+    end
+    return table.concat(out, ", ")
+  end
+  local s = Balance.TYRANNICAL_BP
+  eq(kinds(Balance.bosses(Sim, sets.PR_FILL)), ("5 %d, 6 %d, 7 %d"):format(s, s, s), "the fill set's bosses")
+  eq(kinds(Balance.endBosses(Sim, sets.PR_FILL)), ("5:1,2 %d, 6:2,3 %d, 7:1,3 %d"):format(s, s, s),
+    "each alternative's boss under each pair")
+  -- Alternatives that list pairs: each under its own pair only.
+  eq(kinds(Balance.endBosses(Sim, sets.PR_FIX)), ("5:1,2,3 %d, 6:3 %d"):format(s, s), "the paired alternatives' bosses")
+  -- Content without pairs: no pair lists.
+  eq(kinds(Balance.endBosses(Sim, sets.PR_PLAIN)), ("5 %d, 6 %d"):format(s, s), "no pairs")
+  eq(kinds(Balance.endBosses(Sim, sets.PR_FILL_P2)), ("6 %d, 5 %d"):format(s, s), "pair 2's waves alone")
+  -- A boss only a fill brings is still found, at its first wave's scale.
+  local c = fillBase(nil, 2, {
+    { at = 0, scale = 20000, groups = { { enemies = { K_BOSS_A, K_BOSS_C }, count = 1, every = 1, delay = 0 } } },
+    { at = 100, groups = { { enemies = { K_BOSS_B, K_BOSS_B }, count = 1, every = 1, delay = 0 } } },
+  })
+  eq(kinds(Balance.bosses(Sim, c)), ("5 %d, 6 %d, 7 %d"):format(2 * s, s, 2 * s), "a fill's bosses and scales")
+  eq(kinds(Balance.endBosses(Sim, c)), ("6:1,2 %d"):format(s), "one end boss for both pairs")
+end)
+
+-- The Warrior's set under two pairs: pair 1 its own waves, pair 2 with
+-- the Forager and the Rat swapped and Aku'mai's place taken by a boss of
+-- its own (kind 99, Aku'mai's row with twice the health).
+local function warriorPairs()
+  local roster, war = ns.Content.roster, ns.Content.sets.WARRIOR
+  local k = roster.kinds
+  local swap = { [k.FORAGER] = k.RAT, [k.RAT] = k.FORAGER, [k.AKUMAI] = 99 }
+  local set = {}
+  for key, v in pairs(war) do set[key] = v end
+  set.rules = T.deepCopy(war.rules)
+  set.rules.pairs = 2
+  set.enemies = T.deepCopy(war.enemies)
+  for _, e in ipairs(war.enemies) do
+    if e.kind == k.AKUMAI then
+      local boss = T.deepCopy(e)
+      boss.kind, boss.hp = 99, 2 * e.hp
+      set.enemies[#set.enemies + 1] = boss
+    end
+  end
+  set.waves = T.deepCopy(war.waves)
+  for _, wave in ipairs(set.waves) do
+    for _, groups in ipairs(Balance.groupLists(wave)) do
+      for _, g in ipairs(groups) do
+        g.enemies, g.enemy = { g.enemy, swap[g.enemy] or g.enemy }, nil
+      end
+    end
+  end
+  return set
+end
+
+test("pairs: tools/bossalone.lua's report measures the end bosses of every pair and names their pairs", function()
+  local k = ns.Content.roster.kinds
+  sets.FXP_WAR = warriorPairs()
+  local ends = Balance.endBosses(Sim, sets.FXP_WAR)
+  local got = {}
+  for i, b in ipairs(ends) do got[i] = b.kind .. ":" .. table.concat(b.pairs, ",") end
+  eq(table.concat(got, " "), k.RAMSTEIN .. ":1,2 " .. k.AKUMAI .. ":1 99:2", "the end bosses and their pairs")
+  local options = T.classFile("WARRIOR").options
+  local parts = {}
+  Balance.bossAloneReport(Sim, ns.Content, { "FXP_WAR" }, function() return options end, 1, false,
+    function(text) parts[#parts + 1] = text end)
+  local out = table.concat(parts)
+  local _, blocks = out:gsub("\n  median of the families: ", "")
+  eq(blocks, 3, "one block per end boss")
+  for _, b in ipairs(ends) do
+    local head = ("  boss kind %d, wave scale %d bp, pairs %s\n"):format(b.kind, b.scale, table.concat(b.pairs, ", "))
+    check(out:find(head, 1, true), "its block: " .. head)
+    eq(sets[("FXP_WAR_BOSS1_%d"):format(b.kind)].waves[1].groups[1].enemy, b.kind, "measured against kind " .. b.kind)
+  end
+  -- The boss of pair 2 alone, at twice Aku'mai's health, takes longer.
+  local t1 = Balance.bossAlone(Sim, ("FXP_WAR_BOSS1_%d"):format(k.AKUMAI), 1, Balance.BOSS_SEEDS[1], options.support)
+  local t2 = Balance.bossAlone(Sim, "FXP_WAR_BOSS1_99", 1, Balance.BOSS_SEEDS[1], options.support)
+  check(t1 and t2 and t2 > t1, ("pair 2's boss outlives pair 1's: %s, %s"):format(tostring(t1), tostring(t2)))
+  for name in pairs(sets) do
+    if name:find("^FXP_WAR") then sets[name] = nil end
+  end
+end, nil, 2)
+
+test("pairs: the feel gates' seeds weigh the pairs as alike as eight seeds allow, beside the threats", function()
+  local Feel = T.Feel
+  sets.PR_PAIRONLY = base(nil, 3, waves(true))
+  -- The rule spelled out: in i order, a seed is taken while its threat
+  -- has fewer than want and its pair fewer than share.
+  local function expect(set, threatN, pairN, want, share)
+    local spec = Sim.compile(sets[set])
+    local out, perT, perP, i = {}, {}, {}, 0
+    while #out < want * threatN do
+      i = i + 1
+      local seed = seedOf(i)
+      local t = threatN > 1 and World.threatOf(spec, seed) or 1
+      local p = World.pairOf(spec, seed)
+      if (perT[t] or 0) < want and (perP[p] or 0) < share then
+        perT[t], perP[p] = (perT[t] or 0) + 1, (perP[p] or 0) + 1
+        out[#out + 1] = seed
+      end
+    end
+    return out, perT, perP
+  end
+  local cases = {
+    { "PR_FILL", 2, 3, 4, 3, "4 4", "3 3 2" },
+    { "PR_FIX", 4, 3, 2, 3, "2 2 2 2", "3 3 2" },
+    { "PR_PAIRONLY", 1, 3, 8, 3, "8", "3 3 2" },
+  }
+  for _, case in ipairs(cases) do
+    local set = case[1]
+    local seeds = Feel.gateSeeds(Sim, set)
+    local want, perT, perP = expect(set, case[2], case[3], case[4], case[5])
+    eq(table.concat(seeds, " "), table.concat(want, " "), set .. ": the seeds")
+    local pt, pp = {}, {}
+    for t = 1, case[2] do pt[t] = perT[t] end
+    for p = 1, case[3] do pp[p] = perP[p] end
+    table.sort(pp, function(a, b) return a > b end)
+    eq(table.concat(pt, " ") .. " | " .. table.concat(pp, " "), case[6] .. " | " .. case[7], set .. ": per threat | per pair")
+  end
+  -- One pair: as content without pairs.
+  eq(table.concat(Feel.gateSeeds(Sim, "PR_ONE"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "), "one pair")
+  sets.PR_PAIRONLY = nil
+  -- Pairs no seed draws give up, within the bound.
+  local draws = 0
+  local stub = {
+    compile = function() return { threatN = 0, pairN = 2 } end,
+    contentFor = function() return {} end,
+    World = { pairOf = function()
+      draws = draws + 1
+      if draws > 2 * Feel.GATE_SCAN then error("unbounded", 0) end
+      return 1
+    end },
+  }
+  local ok, err = pcall(Feel.gateSeeds, stub, "ANY")
+  check(not ok and err == "too few seeds of some threat and pair in the first 1000", "gives up: " .. tostring(err))
+  eq(draws, 1000, "the seeds looked at")
+end)
+
+test("pairs: a set's copy under one pair plays as the set's runs that draw it, seed for seed", function()
+  -- The fill set's copy is its waves under that pair, as written.
+  for p = 1, 3 do
+    eq(Sim.contentHash(Balance.pairContent(sets.PR_FILL, p)), Sim.contentHash(sets["PR_FILL_P" .. p]),
+      "fill set, pair " .. p)
+    eq(Sim.contentHash(Balance.pairContent(sets.PR_FILLPACK, p)), Sim.contentHash(sets["PR_FILLPACK_P" .. p]),
+      "fill set with packs, pair " .. p)
+  end
+  check(sets.PR_FILL.waves[1].groups[1].enemies and sets.PR_FILL.rules.pairs == 3, "the set itself is left as it was")
+  -- Alternatives that list pairs: pair 3's, renumbered, play as pair 3's
+  -- runs; a pair holding one alternative of a wave is refused.
+  sets.PR_FIX_P3 = Balance.pairContent(sets.PR_FIX, 3)
+  local alone = sets.PR_FIX_P3
+  eq(#alone.waves[2].alts .. " " .. #alone.waves[4].alts .. " " .. tostring(alone.waves[4].alts[1].pair), "2 2 nil",
+    "pair 3's alternatives")
+  local spec = Sim.compile(sets.PR_FIX)
+  local n = 0
+  for i = 1, 60 do
+    if World.pairOf(spec, seedOf(i)) == 3 then
+      n = n + 1
+      local lines, w = spawnLines("PR_FIX", seedOf(i), 1200)
+      local want, a = spawnLines("PR_FIX_P3", seedOf(i), 1200)
+      eq(table.concat(lines, "\n"), table.concat(want, "\n"), "seed " .. i .. ": the spawns")
+      eq(w.threat, a.threat, "the threat")
+      eq(w.sched.pick[2] .. " " .. w.sched.pick[4], LIST[3][1][a.sched.pick[2]] .. " " .. LIST[3][2][a.sched.pick[4]],
+        "seed " .. i .. ": the picks, renumbered")
+    end
+  end
+  check(n >= 10, "pair 3 drawn: " .. n)
+  sets.PR_FIX_P3 = nil
+  local function refused(c, p)
+    local ok, err = pcall(Balance.pairContent, c, p)
+    return not ok and err
+  end
+  eq(refused(sets.PR_FIX, 1), "wave 4 holds one alternative for pair 1", "pair 1")
+  eq(refused(sets.PR_FIX, 2), "wave 4 holds one alternative for pair 2", "pair 2")
+  eq(refused(sets.PR_PLAIN, 1), "the content declares no family pairs", "no pairs")
+  eq(refused(sets.PR_FILL, 0), "pair 0 is not 1 to 3", "pair 0")
+  eq(refused(sets.PR_FILL, 4), "pair 4 is not 1 to 3", "pair 4")
+  eq(refused(sets.PR_FILL, 1.5), "pair 1.5 is not 1 to 3", "pair 1.5")
+end)
+
+test("pairs: a class set's copy under each pair plays its runs seed for seed, pair 1 as the set it was made from", function()
+  sets.FXP_WAR = warriorPairs()
+  local spec = Sim.compile(sets.FXP_WAR)
+  local function line(r) return ("%s %d %d %d %s"):format(r.status, r.wave, r.tick, r.hp, table.concat(r.picks, " ")) end
+  local seen = {}
+  for p = 1, 2 do
+    sets["FXP_WAR_P" .. p] = Balance.pairContent(sets.FXP_WAR, p)
+    local n = 0
+    for i = 1, 40 do
+      local seed = seedOf(i)
+      if World.pairOf(spec, seed) == p and n < 3 then
+        n = n + 1
+        local paired = Balance.play(Sim, "FXP_WAR", "greedy", 1, seed)
+        eq(line(Balance.play(Sim, "FXP_WAR_P" .. p, "greedy", 1, seed)), line(paired),
+          ("seed %d, pair %d"):format(i, p))
+        seen[p] = (seen[p] or 0) + 1
+      end
+    end
+    -- Every seed, whatever pair it draws, plays the copy.
+    check(Balance.play(Sim, "FXP_WAR_P" .. p, "greedy", 1, seedOf(41)).status ~= "running", "pair " .. p .. " on seed 41")
+  end
+  check(seen[1] == 3 and seen[2] == 3, "both pairs read")
+  -- Pair 1 holds the Warrior's own waves: its copy plays as the Warrior.
+  for i = 1, 3 do
+    eq(line(Balance.play(Sim, "FXP_WAR_P1", "greedy", 1, seedOf(i))), line(Balance.play(Sim, "WARRIOR", "greedy", 1,
+      seedOf(i))), "seed " .. i .. ": the Warrior's run")
+  end
+  for name in pairs(sets) do
+    if name:find("^FXP_WAR") then sets[name] = nil end
+  end
+end, nil, 9)
+
+test("pairs: tools/gate.lua takes pair= and refuses it on a set without pairs", function()
+  local function tool(args)
+    local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && lua-5.1 tools/gate.lua " .. args .. " 2>&1; echo \"exit $?\"")
+    local out = p:read("*a")
+    p:close()
+    return out
+  end
+  local dir = os.tmpname()
+  os.remove(dir)
+  local out = tool("play legacy random 2 1 '" .. dir .. "' pair=1")
+  check(out:find("gate: pair=1: the content declares no family pairs\n", 1, true) and out:find("exit 2\n", 1, true),
+    "no pairs: " .. out)
+  out = tool("play legacy random 2 1 '" .. dir .. "' pair=x")
+  check(out:find("gate: pair must be a whole number, not x\n", 1, true), "not a number: " .. out)
+  out = tool("report legacy '" .. dir .. "' pair=2")
+  check(out:find("gate: pair=2: the content declares no family pairs\n", 1, true), "report: " .. out)
+  check(io.open(dir .. "/stamp-LEGACY.txt") == nil, "no outdir stamped")
+  os.execute("rm -rf '" .. dir .. "'")
+end)
