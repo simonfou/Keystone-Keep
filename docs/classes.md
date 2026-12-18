@@ -562,9 +562,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   has one boss at one scale, the header names it; otherwise each class
   names each of its end bosses (and on a set with pairs, the pairs it
   ends) and measures every family against each (on `Content.roster`:
-  Ramstein, Captain Greenskin, Aku'mai and Edwin VanCleef). The report
-  is `Balance.bossAloneReport`, which a test also runs on a set of its
-  own.
+  Ramstein, Captain Greenskin, Aku'mai, Edwin VanCleef and Hogger). The
+  report is `Balance.bossAloneReport`, which a test also runs on a set
+  of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a
