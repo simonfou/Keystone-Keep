@@ -388,3 +388,370 @@ test("brag: the mute survives a reload", function()
   eq(ns.db.settings.bragMuted, true, "still muted after the reload")
   eq(controls(c, ns):GetValue(), true, "the checkbox reads checked")
 end, nil, 0.4)
+
+local STEP = 0.05
+
+-- Starts a run of class at keystone level, opened first, and returns its
+-- world. A run in progress is abandoned first.
+local function start(c, ns, class, level)
+  level = level or 1
+  if ns.Main.runInProgress() then ns.Main.abandon() end
+  check(ns.Main.setClass(class), "the class " .. class .. " chosen")
+  ns.Sim.Progress.unlock(ns.db.profile, class, level)
+  ns.Main.setLevel(level, class)
+  ns.Main.newRun()
+  local world = ns.Driver.getWorld()
+  check(world and world.status == "running", "a run of " .. class .. " started")
+  eq(world.header.class .. " " .. world.header.keystone, class .. " " .. level, "the run's class and level")
+  return world
+end
+
+-- Ends the running world with status through the Driver's frames.
+local function endByDriver(c, ns, world, status)
+  local step = ns.Sim.step
+  ns.Sim.step = function(w)
+    step(w)
+    w.status = status
+  end
+  for _ = 1, 5 do
+    if world.status ~= "running" then break end
+    c.frame(STEP)
+  end
+  ns.Sim.step = step
+  eq(world.status, status, "the run ended " .. status)
+end
+
+-- A win at level for class, through the Driver.
+local function win(c, ns, class, level)
+  local world = start(c, ns, class, level)
+  endByDriver(c, ns, world, "won")
+  return world
+end
+
+local function best(ns, class)
+  return ns.Sim.Progress.class(ns.db.profile, class).best
+end
+
+-- The brag's own local lines, all of which open with these words.
+local function bragLines(printed)
+  local out = {}
+  for _, msg in ipairs(printed) do
+    if msg:find("Your new best", 1, true) then out[#out + 1] = msg end
+  end
+  return out
+end
+
+local PREFIX = "|cff66bbffKeystone Keep|r: "
+
+-- Whether the end screen shows text.
+local function shows(c, text)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.text == text and r:IsVisible() then return true end
+  end
+  return false
+end
+
+test("brag: muted, no code path sends a chat line", function()
+  local c, ns = client()
+  local L, Brag, Main = ns.L, ns.Brag, ns.Main
+  local mute, channel = controls(c, ns)
+  mute:SetValue(true)
+  local function none(what)
+    eq(#c.sent, 0, what .. ": chat lines sent")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), "", what .. ": brag lines printed")
+    if not Brag.muted() then
+      Brag.setMuted(true)
+    end
+  end
+  local level = 0
+  for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    channel:SetValue(ch)
+    level = level + 1
+    win(c, ns, "MAGE", level)
+    eq(best(ns, "MAGE"), level, ch .. ": the Driver's win raised the best")
+    none(ch .. ": a new best through the Driver")
+    level = level + 1
+    local world = start(c, ns, "MAGE", level)
+    world.status = "won"
+    Main.onProgress(world)
+    eq(best(ns, "MAGE"), level, ch .. ": the direct win raised the best")
+    none(ch .. ": a new best called directly")
+    world = start(c, ns, "MAGE", level)
+    world.status = "won"
+    Main.onProgress(world)
+    none(ch .. ": the same level won again")
+    world = start(c, ns, "MAGE", level)
+    endByDriver(c, ns, world, "lost")
+    none(ch .. ": a loss")
+    world = start(c, ns, "MAGE", level)
+    ns.Driver.markFaulted("test fault", world.tick)
+    c.frame(STEP)
+    Main.onProgress(world)
+    none(ch .. ": a faulted run")
+    start(c, ns, "MAGE", level)
+    Main.abandon()
+    check(ns.Driver.getWorld() == nil, ch .. ": abandoned")
+    none(ch .. ": an abandon")
+    level = level + 1
+    world = start(c, ns, "MAGE", level)
+    Main.unranked = true
+    endByDriver(c, ns, world, "won")
+    none(ch .. ": an unranked win")
+    level = level + 1
+    c.slash("/kk class mage")
+    c.slash("/kk unlock " .. level)
+    world = win(c, ns, "MAGE", level)
+    none(ch .. ": a win after /kk unlock " .. level)
+    c.chatLockdown = true
+    level = level + 1
+    win(c, ns, "MAGE", level)
+    none(ch .. ": a new best in a chat lockdown")
+    c.chatLockdown = false
+    level = level + 1
+    win(c, ns, "MAGE", level)
+    none(ch .. ": a new best after the lockdown")
+  end
+  for _, cmd in ipairs({ "", "new", "reset", "perf", "state", "grant 1", "unlock 2", "class mage", "settings", "mute",
+    "junk" }) do
+    c.slash("/kk " .. cmd)
+    none("/kk " .. cmd)
+  end
+  local events = {}
+  for e in pairs(c.EVENTS) do events[#events + 1] = e end
+  table.sort(events)
+  check(#events >= 9, "the events: " .. #events)
+  local args = { ADDON_LOADED = ADDON, ADDON_ACTION_FORBIDDEN = ADDON, ADDON_ACTION_BLOCKED = ADDON,
+    SAVED_VARIABLES_TOO_LARGE = "OtherAddon" }
+  for _, e in ipairs(events) do
+    c.fire(e, args[e], "C_ChatInfo.SendChatMessage")
+    none("the event " .. e)
+  end
+  for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    channel:SetValue(ch)
+    level = level + 1
+    win(c, ns, "MAGE", level)
+    none(ch .. ": a new best after every event")
+  end
+  local world = ns.Driver.getWorld()
+  local calls = {
+    channel = { {} }, channelLabel = { { "SAY" } }, enabled = { {} }, line = { { "MAGE", 5 } }, muted = { {} },
+    onNewBest = { { world, "MAGE", 99 }, { world, "WARRIOR", 1 } }, onRefused = { {} }, openSettings = { {} },
+    registerSettings = { {} }, setChannel = { { "GUILD" }, { "PARTY" }, { "SAY" }, { "RAID" } },
+    setMuted = { { true }, { true, true } },
+  }
+  local names = {}
+  for name, v in pairs(Brag) do
+    if type(v) == "function" then names[#names + 1] = name end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    check(calls[name], "Brag." .. name .. " has its plausible arguments here")
+    for _, a in ipairs(calls[name]) do
+      Brag[name](unpack(a, 1, 3))
+      none("Brag." .. name)
+    end
+  end
+  for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    eq(ns.Api.sendChat(Brag.line("MAGE", 5), ch), false, ch .. ": Api.sendChat refuses")
+    none(ch .. ": Api.sendChat")
+  end
+  level = level + 1
+  world = win(c, ns, "MAGE", level)
+  none("a new best won muted")
+  c.slash("/kk unmute")
+  check(not Brag.muted(), "unmuted")
+  for _ = 1, 5 do c.frame(STEP) end
+  Main.onProgress(world)
+  eq(#c.sent, 0, "a best won muted is not posted later")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), "", "nor told later")
+end, nil, 8)
+
+test("brag: the pin is not vacuous: unmuted, each channel's new best sends one line", function()
+  local c, ns = client()
+  local _, channel = controls(c, ns)
+  local level = 0
+  for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    channel:SetValue(ch)
+    level = level + 1
+    local before = #c.sent
+    win(c, ns, "MAGE", level)
+    eq(#c.sent, before + 1, ch .. ": one line")
+    eq(c.sent[#c.sent].chatType, ch, ch .. ": its chat type")
+  end
+end, nil, 1)
+
+test("brag: a new install posts a new best to Guild", function()
+  local c, ns = client()
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 1, "one line")
+  eq(c.sent[1].chatType, "GUILD", "to Guild")
+end, nil, 0.6)
+
+test("brag: each channel posts one line to its own chat type", function()
+  local c, ns = client()
+  local L, Brag = ns.L, ns.Brag
+  local _, channel = controls(c, ns)
+  for i, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    channel:SetValue(ch)
+    c.takePrinted()
+    win(c, ns, "WARRIOR", i)
+    eq(#c.sent, i, ch .. ": one line more")
+    local s = c.sent[i]
+    eq(s.api .. " " .. s.chatType, "C_ChatInfo.SendChatMessage " .. ch, ch .. ": the send")
+    eq(s.text, Brag.line("WARRIOR", i), ch .. ": the line")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_SENT_FMT:format(Brag.channelLabel(ch)),
+      ch .. ": the local line names the channel")
+  end
+  eq(c.sent[1].text, "[Keystone Keep] New personal best: keystone +1 cleared with the Warrior. Beat that.", "the words")
+end, nil, 1.2)
+
+test("brag: no guild or no group posts nothing and tries no other channel", function()
+  local c, ns = client()
+  local L = ns.L
+  local _, channel = controls(c, ns)
+  c.inGuild = false
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "Guild, no guild: nothing sent")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_NO_GUILD, "one local line")
+  c.inGuild, c.inGroup = true, false
+  channel:SetValue("PARTY")
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 0, "Party, no group, in a guild: nothing sent")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_NO_GROUP, "one local line")
+end, nil, 0.8)
+
+test("brag: a second best in the same session posts again; the same best twice once", function()
+  local c, ns = client()
+  win(c, ns, "MAGE", 1)
+  win(c, ns, "MAGE", 2)
+  local world = win(c, ns, "MAGE", 2)
+  ns.Main.onProgress(world)
+  ns.Brag.onNewBest(world, "MAGE", 2)
+  eq(#c.sent, 2, "two lines")
+  check(c.sent[1].text:find("+1 ", 1, true) and c.sent[2].text:find("+2 ", 1, true), "+1, then +2")
+end, nil, 1)
+
+test("brag: a run that is no new best posts nothing", function()
+  local c, ns = client()
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 1, "the first win at +2 posts")
+  c.takePrinted()
+  local world = start(c, ns, "MAGE", 2)
+  endByDriver(c, ns, world, "lost")
+  win(c, ns, "MAGE", 1)
+  win(c, ns, "MAGE", 2)
+  world = start(c, ns, "MAGE", 3)
+  ns.Driver.markFaulted("test fault", world.tick)
+  c.frame(STEP)
+  ns.Main.onProgress(world)
+  world = start(c, ns, "MAGE", 3)
+  ns.Main.unranked = true
+  endByDriver(c, ns, world, "won")
+  eq(#c.sent, 1, "a loss, a win below and at the best, a fault and an unranked win post nothing")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), "", "and print no brag line")
+end, nil, 1.5)
+
+test("brag: at most one line per run end", function()
+  local c, ns = client()
+  local world = win(c, ns, "MAGE", 1)
+  for _ = 1, 5 do ns.Main.onProgress(world) end
+  for _ = 1, 5 do c.frame(STEP) end
+  eq(#c.sent, 1, "one line")
+end, nil, 0.6)
+
+test("brag: without a settings panel nothing is posted", function()
+  local c, ns = client({ settings = false })
+  check(not ns.Brag.muted(), "unmuted")
+  win(c, ns, "MAGE", 1)
+  eq(best(ns, "MAGE"), 1, "a new best")
+  eq(#c.sent, 0, "nothing sent")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), "", "no brag line")
+end, nil, 0.6)
+
+test("brag: the line fits a chat line for every class and keystone", function()
+  local c, ns = client()
+  local L, Brag = ns.L, ns.Brag
+  local longest = 0
+  for _, class in ipairs(ns.Content.classes) do
+    for _, level in ipairs({ 1, 9, 10, 99, 100, 999, ns.Sim.Defs.KEYSTONE_MAX }) do
+      local line = Brag.line(class, level)
+      check(#line <= 255, class .. " +" .. level .. ": " .. #line .. " bytes")
+      check(not line:find("[|\r\n]"), class .. " +" .. level .. ": no escape, CR or LF")
+      check(line:find(L.TITLE, 1, true) and line:find("+" .. level .. " ", 1, true), class .. ": " .. line)
+      check(line:find(L["CLASS_" .. class], 1, true) and line:sub(-10) == "Beat that.", class .. ": " .. line)
+      if #line > longest then longest = #line end
+    end
+  end
+  eq(ns.Sim.Defs.KEYSTONE_MAX, 1000, "keystones go to +1000")
+  check(longest < 255, "the longest line: " .. longest .. " bytes")
+  eq(Brag.line("WARRIOR", 4), "[Keystone Keep] New personal best: keystone +4 cleared with the Warrior. Beat that.",
+    "the line")
+  eq(#c.sent, 0, "nothing sent")
+end)
+
+test("brag: a refusal or a lockdown posts nothing more and the run end goes on", function()
+  local L
+  for _, how in ipairs({ "chatRefuse", "chatForbid", "chatBlock" }) do
+    local c, ns = client()
+    L = ns.L
+    c[how] = true
+    local errors = c.recordErrors()
+    local world = win(c, ns, "MAGE", 1)
+    eq(#c.sent, 1, how .. ": one attempt")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_REFUSED, how .. ": told once")
+    check(shows(c, L.VICTORY), how .. ": the end screen shows")
+    eq(world.status, "won", how .. ": the run won")
+    eq(#errors, 0, how .. ": no error handed on")
+    win(c, ns, "WARRIOR", 1)
+    eq(#c.sent, 1, how .. ": a second best makes no attempt")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), "", how .. ": and tells nothing more")
+  end
+  local c, ns = client()
+  c.chatLockdown = true
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "lockdown: no attempt")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_RESTRICTED, "lockdown: told")
+  c.chatLockdown = false
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 1, "after the lockdown a new best posts")
+end, nil, 2.5)
+
+test("brag: an error in the brag is handed to the client's handler and sends nothing", function()
+  local c, ns = client()
+  local errors = c.recordErrors()
+  ns.L.BRAG_LINE_FMT = {}
+  local world = win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "nothing sent")
+  eq(#errors, 1, "one error handed on")
+  eq(best(ns, "MAGE"), 1, "the best is kept")
+  check(shows(c, ns.L.VICTORY), "the end screen shows")
+  eq(world.status, "won", "the run won")
+end, nil, 0.6)
+
+test("brag: on Classic Era, saved data that did not load, or after a Defaults reset, a new best sends nothing", function()
+  local c, ns = client({ classic = true })
+  ns.db.settings.bragMuted = false
+  win(c, ns, "MAGE", 1)
+  eq(best(ns, "MAGE"), 1, "Classic Era: a new best")
+  eq(#c.sent, 0, "Classic Era: nothing sent")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), "", "Classic Era: no brag line")
+  c, ns = client({ events = { { "SAVED_VARIABLES_TOO_LARGE", ADDON }, unpack(LOGIN) } })
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "too large: nothing sent")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), "", "too large: no brag line")
+  c, ns = client({ saved = { schema = ns.SCHEMA + 1, settings = { bragMuted = false } } })
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "newer data: nothing sent")
+  for _, saved in ipairs({ 5, { schema = 1, settings = "x" } }) do
+    c, ns = client({ saved = saved })
+    win(c, ns, "MAGE", 1)
+    eq(#c.sent, 0, "damaged saved data: nothing sent")
+  end
+  c, ns = client()
+  c.settingsDefaults(ns.Brag.panel)
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "after Defaults: nothing sent")
+  c.settingsDefaults()
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 0, "after Defaults for every category: nothing sent")
+end, nil, 2.5)

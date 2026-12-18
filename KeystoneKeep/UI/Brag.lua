@@ -140,3 +140,98 @@ function Brag.openSettings()
 		ns.Api.print(L.SETTINGS_OPEN_FAILED)
 	end
 end
+
+local sentLevel = {} -- [class] = the level last posted this session
+local handledWorld -- the run whose end was last handled
+local sending = false -- a send is in progress
+local refused = false -- the client refused a send this session
+
+-- The line posted: plain text, no escape sequence.
+function Brag.line(class, level)
+	return string.format(ns.L.BRAG_LINE_FMT, level, ns.L["CLASS_" .. class])
+end
+
+-- ADDON_ACTION_FORBIDDEN and ADDON_ACTION_BLOCKED: either one during a
+-- send stops the brag until the next login or /reload, so the client's
+-- notice shows once at most.
+function Brag.onRefused()
+	if sending then
+		refused = true
+	end
+end
+
+-- Why nothing was posted, or nil when the client took the line. The
+-- guards run in this order: mute, new best, already handled, panel,
+-- channel, restriction. No channel stands in for another.
+local function post(world, class, level)
+	if Brag.muted() then
+		return "muted"
+	end
+	if type(world) ~= "table" or world.status ~= "won" or ns.Main.unranked then
+		return "rank"
+	end
+	if type(level) ~= "number" or handledWorld == world or (sentLevel[class] or 0) >= level then
+		return "done"
+	end
+	if not Brag.panel then
+		return "panel"
+	end
+	if refused then
+		return "stopped"
+	end
+	handledWorld = world
+	local ch = Brag.channel()
+	if ch == "GUILD" and not ns.Api.inGuild() then
+		return "noGuild"
+	end
+	if ch == "PARTY" and not ns.Api.inGroup() then
+		return "noGroup"
+	end
+	if ns.Api.chatRestricted() then
+		return "restricted"
+	end
+	sending = true
+	local ok = ns.Api.sendChat(Brag.line(class, level), ch)
+	sending = false
+	if not ok or refused then
+		refused = true
+		return "refused"
+	end
+	sentLevel[class] = level
+	return nil
+end
+
+-- Posts, then tells the player in their own chat frame what happened;
+-- muted, it tells nothing.
+local function handle(world, class, level)
+	local why = post(world, class, level)
+	local L = ns.L
+	if why == nil then
+		ns.Api.print(string.format(L.BRAG_SENT_FMT, Brag.channelLabel(Brag.channel())))
+	elseif why == "noGuild" then
+		ns.Api.print(L.BRAG_NO_GUILD)
+	elseif why == "noGroup" then
+		ns.Api.print(L.BRAG_NO_GROUP)
+	elseif why == "restricted" then
+		ns.Api.print(L.BRAG_RESTRICTED)
+	elseif why == "refused" then
+		ns.Api.print(L.BRAG_REFUSED)
+	end
+end
+
+local function reportError(err)
+	ns.Api.reportError(tostring(err))
+	return err
+end
+
+-- Called by Main.onProgress when a won run raised the class's best to
+-- level. Never raises: an error is handed to the client's error handler
+-- and the run's end goes on.
+function Brag.onNewBest(world, class, level)
+	local ok = xpcall(function()
+		handle(world, class, level)
+	end, reportError)
+	if not ok then
+		sending = false
+	end
+end

@@ -133,6 +133,14 @@ handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	end
 end
 
+-- A protected call refused: during the brag's send, it stops the brag.
+handlers.ADDON_ACTION_FORBIDDEN = function()
+	if ns.Brag then
+		ns.Brag.onRefused()
+	end
+end
+handlers.ADDON_ACTION_BLOCKED = handlers.ADDON_ACTION_FORBIDDEN
+
 handlers.PLAYER_LOGIN = function()
 	ns.Client.reportWarnings()
 	if ns.state.dbNewer then

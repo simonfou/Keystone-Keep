@@ -360,6 +360,7 @@ function Main.onProgress(world)
 	local P = ns.Sim.Progress
 	local c = P.class(profile, h.class)
 	local unlocked = c.unlocked
+	local best = c.best
 	local won = world.status == "won"
 	local paid = P.claim(profile, h.class, h.keystone, P.waveOf(world), won)
 	if paid > 0 then
@@ -372,6 +373,11 @@ function Main.onProgress(world)
 		saveRunPoints()
 		levels()[h.class] = c.unlocked
 		ns.Api.print(string.format(ns.L.UNLOCKED_FMT, c.unlocked))
+	end
+	-- A new personal best, after the claim so the profile holds it
+	-- whatever the brag does.
+	if won and c.best > best and ns.Brag then
+		ns.Brag.onNewBest(world, h.class, c.best)
 	end
 end
 
