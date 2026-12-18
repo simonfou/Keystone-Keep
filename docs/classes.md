@@ -387,26 +387,27 @@ feel = {
 }
 ```
 
-A family the option leaves out has no gate, and a class without the option
-has none. Each marked family gets one test that plays the family picker
-over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel` (default
-1), with no tree nodes, ultimate or Keep ranks, and measures the runs as
-`tools/feel.lua` does. On content without run threats the seeds are i = 1
-to 8; on content with threats they are the first seeds of each threat in i
-order, eight over the threat count rounded down of each, so that every
-threat weighs alike in the gate: two of each of the roster's four (i = 1
-to 8 alone draw six caster runs). The gate then reads eight seeds when the
-threat count divides eight (1, 2, 4 or 8 threats, or none), fewer
-otherwise (six with three threats). On content that draws two or more
-family pairs, a seed is also passed over once its pair has its share of
-those seeds: their number over the pairs rounded down, one more for the
-first pairs to reach it while the remainder lasts (1 each for eight
-seeds over eight pairs, as on the roster; 2, 2, 2, 1 and 1 over five
-pairs; 2, 2, 1, 1, 1, 1 over six). The pairs' counts differ by one at most: up to as many pairs as
-the gate reads seeds, every pair gets one; past that, that many pairs get
-one each and the others none. The test takes about 2.5 s (8 runs) and
-states a cost of 3 s to the shards. It fails on every limit the family
-misses, and prints the numbers it read.
+A family the option leaves out has no gate, and a class without the
+option has none. Each marked family gets one test that plays the family
+picker over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel`
+(default 1), with no tree nodes, ultimate or Keep ranks, and measures
+the runs as `tools/feel.lua` does. On content without run threats the
+seeds are i = 1 to 8; on content with threats they are the first seeds
+of each threat in i order, eight over the threat count rounded down of
+each, so that every threat weighs alike in the gate: two of each of the
+roster's four (i = 1 to 8 alone draw six caster runs). The gate then
+reads eight seeds when the threat count divides eight (1, 2, 4 or 8
+threats, or none), fewer otherwise (six with three threats). On content
+that draws two or more family pairs, a seed is also passed over once its
+pair has its share of those seeds: their number over the pairs rounded
+down, one more for the first pairs to reach it while the remainder lasts
+(1 each for eight seeds over eight pairs, as on the roster; 2, 2, 2, 1
+and 1 over five pairs; 2, 2, 1, 1, 1, 1 over six). The pairs' counts
+differ by one at most: up to as many pairs as the gate reads seeds,
+every pair gets one; past that, that many pairs get one each and the
+others none. The test takes about 2.5 s (8 runs) and states a cost of
+3 s to the shards. It fails on every limit the family misses, and prints
+the numbers it read.
 
 The default limits sit in `Feel.GATES` (`tests/feel.lua`); shares are in
 percent (of the health the tower side removes, for damage), and an
@@ -562,9 +563,9 @@ the first boss of its last wave or of each of that wave's alternatives.
   has one boss at one scale, the header names it; otherwise each class
   names each of its end bosses (and on a set with pairs, the pairs it
   ends) and measures every family against each (on `Content.roster`:
-  Ramstein, Captain Greenskin, Aku'mai, Edwin VanCleef and Hogger). The
-  report is `Balance.bossAloneReport`, which a test also runs on a set
-  of its own.
+  Ramstein, Captain Greenskin, King Gordok, Aku'mai, Edwin VanCleef and
+  Hogger). The report is `Balance.bossAloneReport`, which a test also
+  runs on a set of its own.
 - `lua-5.1 tools/feel.lua [class|all] [pickers] [levels] [seeds] [verify|melee|ranged]`
   plays seeds of runs (default: every class, `greedy` and `family1` to
   `family3`, keystone 1, 20 seeds, seed i being `1000 + 7919 * i`: a
@@ -891,13 +892,13 @@ the shared buffs or a copied rule changes every class.
 Every class set runs on one roster, its `enemies` and `waves` both that
 roster's own tables:
 
-- `Content.roster` (`Content/Roster.lua`, kinds 50-100): four families,
-  the murlocs, the Scourge, the Defias and the gnolls and kobolds, of
-  which a run meets the two of the family pair its seed draws, every enemy walking into contact,
-  and 20 waves of packs whose alternatives the run's seed draws, with
-  lesser bosses on waves 5, 10 and 15 and an end boss on 20
-  ([enemies.md](enemies.md)). A set on it references
-  `Content.roster.enemies` and `Content.roster.waves`, and
+- `Content.roster` (`Content/Roster.lua`, kinds 50-116): five families,
+  the murlocs, the Scourge, the Defias, the gnolls and kobolds and the
+  ogres, of which a run meets the two of the family pair its seed draws,
+  every enemy walking into contact, and 20 waves of packs whose
+  alternatives the run's seed draws, with lesser bosses on waves 5, 10
+  and 15 and an end boss on 20 ([enemies.md](enemies.md)). A set on it
+  references `Content.roster.enemies` and `Content.roster.waves`, and
   `Content.roster.rules` for its rules: the shared rules, except that a
   Skip heals nothing and a keystone level adds 8% up to level 5 and 2.5%
   above it ([enemies.md](enemies.md#the-rules)).
@@ -945,18 +946,19 @@ Within the block:
   1-5 and 7, counters 1-2, wards 101-109, pet 201, kinds 20-30.
 - Kind 1 is the default tower, which any class may use; a class that wants
   its own tower look gives its tower a kind from its block.
-- Kinds 40-199 belong to enemies: 50-100 are the roster's, drawn as
+- Kinds 40-199 belong to enemies: 50-116 are the roster's, drawn as
   tokens: 50-66 the murlocs and the Scourge (50-59 regular enemies,
   60-64 lesser bosses, 65-66 end bosses), 67-83 the Defias, each its
-  slot's kind + 17 (67-76, 77-81, 82-83), and 84-87, 94, 95, 97 and 100
-  the gnolls and kobolds, each its light slot's kind + 34; 40-49 are the
+  slot's kind + 17 (67-76, 77-81, 82-83), 84-87, 94, 95, 97 and 100 the
+  gnolls and kobolds, each its light slot's kind + 34, and 105-110, 113,
+  115 and 116 the ogres, each its heavy slot's kind + 51; 40-49 are the
   legacy test set's roster, which no class plays and the addon does not
   ship. Kinds 2-19 are the test fixture's.
 - Card ids are spell ids and icons are file ids, outside the blocks. A
   card id belongs to one class only, apart from the neutral cards.
 - Tree node ids are 1 to 30 in every class: they are bits of a run's
   header, not presentation keys.
-- Within that range, kinds 50-100 are `Content.roster`'s
+- Within that range, kinds 50-116 are `Content.roster`'s
   (`Content.roster.kinds`: FORAGER 50, COASTRUNNER 51, HUNTER 52, ORACLE
   53, RAT 54, SKELETON 55, ZOMBIE 56, HORROR 57, BANSHEE 58, SUMMONER 59,
   MURKDEEP 60, MURKEYE 61, RATTLEGORE 62, SAREVESS 63, RAS 64, RAMSTEIN
@@ -964,7 +966,9 @@ Within the block:
   PIRATE 71, WATCHER 72, ENGINEER 73, SHREDDER 74, EVOKER 75, TASKMASTER
   76, PADFOOT 77, THREDD 78, FOEREAPER 79, MORTWAKE 80, GILNID 81,
   GREENSKIN 82, VANCLEEF 83, KOBOLD 84, OUTRUNNER 85, SCOUT 86, MYSTIC
-  87, NARG 94, SWIFTBITE 95, BRASHCLAW 97, HOGGER 100).
+  87, NARG 94, SWIFTBITE 95, BRASHCLAW 97, HOGGER 100, OGRE 105,
+  ENFORCER 106, FIREGUT 107, OGREBRUTE 108, OGRESHAMAN 109, OGRELORD
+  110, RHAHKZOR 113, HAMHOCK 115, GORDOK 116).
 
 A test over every class set in `Content.classes` checks the blocks, that
 no card id, ability id or tower, ward or pet kind appears in two classes,

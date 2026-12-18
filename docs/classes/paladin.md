@@ -9,7 +9,7 @@ toughest enemy in reach. The families build on it with Holy Shock and
 Exorcism (Holy), a shield, blocks and blows that answer the enemies at
 the ring (Protection), or a faster, heavier Judgement and execute
 (Retribution). It runs on `Content.roster` (the murlocs, the Scourge,
-the Defias and the gnolls and kobolds, two families a run,
+the Defias, the gnolls and kobolds and the ogres, two families a run,
 [enemies.md](../enemies.md)) with its rules, under which a Skip heals
 nothing: every enemy walks into contact, and its ranged damage is the
 casts it makes on its way in.
@@ -106,13 +106,13 @@ An ultimate's hits deal 25% to a boss; a boss is never stunned. Against a
 boss, Avenging Wrath's damage counts for a quarter and Judgement keeps its
 own pace.
 
-Holy Wrath's double damage and Exorcism's sure crit read the Unholy mark,
-which only Undead and Demons carry. On the roster only the Scourge is
-Undead (but for its Plagued Rat, a Beast), and it holds the heavy half
-of every family pair but those whose heavy half is the Defias. A run of
-the murlocs or the gnolls and kobolds against the Defias holds no enemy
-they read: there Holy Wrath deals its plain damage and Exorcism crits at
-the tower's crit chance alone. Their faces are the same in every run, and
+Holy Wrath's double damage and Exorcism's sure crit read the Unholy
+mark, which only Undead and Demons carry. On the roster only the Scourge
+is Undead (but for its Plagued Rat, a Beast), and it holds the heavy
+half of every family pair where neither the Defias nor the ogres hold
+it. A run against the Defias or the ogres holds no enemy they read:
+there Holy Wrath deals its plain damage and Exorcism crits at the
+tower's crit chance alone. Their faces are the same in every run, and
 the starter draft's title names the run's two families before the first
 pick.
 
@@ -251,8 +251,10 @@ Keystone 1, no tree nodes, nothing bought.
 The balance gate ([classes.md](../classes.md#the-balance-gate),
 `tools/gate.sh paladin <outdir> pair=1`) on its default windows, every
 run under the murlocs and the Scourge, whose Undead carry the mark that
-Holy Wrath and Exorcism read (as in pairs 2 and 4); a run whose heavy
-half is the Defias (pairs 3 and 5) holds no such enemy and wins less.
+Holy Wrath and Exorcism read (as in pairs 2 and 4, the other two of the
+eight pairs whose heavy half is the Scourge); a run whose heavy half is
+the Defias or the ogres (pairs 3 and 5 to 8) holds no such enemy and
+wins less.
 The rows read on i = 23001-23240 (the scripts on its first 120), the
 value picker's table learned from 1920 random runs on i = 21001-22920,
 the spread table from 1920 on i = 30001-31920. Wins of 240:

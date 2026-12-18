@@ -5,7 +5,7 @@ The Rogue's class content (`Content/Rogue.lua`, strings in
 tower that builds combo points with melee strikes at its wall, spends
 them on finishers, coats its blades in poison and opens every wave from
 Stealth. It runs on `Content.roster` (the murlocs, the Scourge, the
-Defias and the gnolls and kobolds, two families a run,
+Defias, the gnolls and kobolds and the ogres, two families a run,
 [enemies.md](../enemies.md)) with its rules, under which a Skip heals
 nothing: every enemy walks into contact, and its ranged damage is the
 casts it makes on its way in. This page holds its kit, its three
@@ -296,10 +296,10 @@ seeds):
   card order, whatever they are worth.
 - Always-Skip holds the ring on Fan of Knives at rank I, but its Skips
   heal nothing and Ras Frostwhisper (Gilnid where the Defias hold the
-  heavy half) leads wave 10 with 4400 health and blows of 76: its
-  tower's health runs out on wave 11 (100 of 100 runs, i = 1-100,
-  `tools/balance.lua skip,random 1 100 ROGUE`), where 80 of the random
-  picker's 100 runs reach wave 12 or later.
+  heavy half, Hamhock where the ogres do) leads wave 10 with 4400 health
+  and blows of 76: its tower's health runs out on wave 11 (100 of 100
+  runs, i = 1-100, `tools/balance.lua skip,random 1 100 ROGUE`), where
+  80 of the random picker's 100 runs reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 11, and the random picker wins none of the first 60, at
   most 9 (`randomGate`).

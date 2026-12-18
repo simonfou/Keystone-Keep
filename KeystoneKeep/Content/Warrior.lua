@@ -2,14 +2,15 @@ local addonName, ns = ...
 
 -- The Warrior: its kit and its three families' cards, on the shared
 -- neutral cards (Content/Shared.lua) and the roster of the murlocs, the
--- Scourge, the Defias and the gnolls and kobolds, two families a run, with
--- its rules and waves (Content/Roster.lua). Distances are in arena units,
--- times in ticks (20 per second), powers in basis points of the class unit
--- (72, one rank-1 Heroic Strike). Card ids are spell ids and icons are
--- file ids; card names and faces live in the locale table under CARD_<id>
--- and CARD_<id>_FACE, outside the hashed content. Ids come from block 1
--- (1001-1999, docs/classes.md): abilities 1001-1399, statuses 1400-1449,
--- buffs 1450-1499, counters 1500-1549, wards 1600-1699, kinds 1800-1999.
+-- Scourge, the Defias, the gnolls and kobolds and the ogres, two families
+-- a run, with its rules and waves (Content/Roster.lua). Distances are in
+-- arena units, times in ticks (20 per second), powers in basis points of
+-- the class unit (72, one rank-1 Heroic Strike). Card ids are spell ids
+-- and icons are file ids; card names and faces live in the locale table
+-- under CARD_<id> and CARD_<id>_FACE, outside the hashed content. Ids come
+-- from block 1 (1001-1999, docs/classes.md): abilities 1001-1399, statuses
+-- 1400-1449, buffs 1450-1499, counters 1500-1549, wards 1600-1699, kinds
+-- 1800-1999.
 
 local Content = ns.Content or {}
 ns.Content = Content

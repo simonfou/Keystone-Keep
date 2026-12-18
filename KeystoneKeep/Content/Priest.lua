@@ -2,10 +2,10 @@ local addonName, ns = ...
 
 -- The Priest: its kit and its three families' cards, on the neutral cards
 -- (Content/Shared.lua) and the roster of the murlocs, the Scourge, the
--- Defias and the gnolls and kobolds, two families a run, with its rules
--- and waves (Content/Roster.lua), every enemy of which ends in contact
--- with the tower. Distances are in arena units, times in ticks (20 per
--- second), powers in basis points of the class unit (60, one rank-1
+-- Defias, the gnolls and kobolds and the ogres, two families a run, with
+-- its rules and waves (Content/Roster.lua), every enemy of which ends in
+-- contact with the tower. Distances are in arena units, times in ticks (20
+-- per second), powers in basis points of the class unit (60, one rank-1
 -- Smite). Ids come from block 5 (docs/classes.md); card ids are spell ids
 -- and icons are file ids. Card names and faces live in the locale table
 -- under CARD_<id> and CARD_<id>_FACE, outside the hashed content.

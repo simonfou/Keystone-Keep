@@ -4,8 +4,8 @@ The Warlock's class content (`Content/Warlock.lua`, strings in
 `Locales/enUS_Warlock.lua`, tests in `tests/classes/warlock.lua`): a
 caster that wins over time, through damage-over-time effects, demons and
 soul shards spent on its hardest spells. It plays the roster of the
-murlocs, the Scourge, the Defias and the gnolls and kobolds, two
-families a run (`Content/Roster.lua`, [enemies.md](../enemies.md)),
+murlocs, the Scourge, the Defias, the gnolls and kobolds and the ogres,
+two families a run (`Content/Roster.lua`, [enemies.md](../enemies.md)),
 every enemy of which ends in contact with the tower. This page holds its
 kit, its three families, its tree, the numbers its balance rests on, and
 where the content departs from the 1.x spells or simplifies them.

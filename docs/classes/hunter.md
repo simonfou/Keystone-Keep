@@ -7,10 +7,10 @@ its ring and a wolf at its side, built into hawks, a hunting beast and
 Kill Command (Beast Mastery), cast shots on the marked or toughest enemy
 (Marksmanship), or traps thrown under the enemies and strikes at the
 wall (Survival). It runs on the shared neutral cards and on the roster
-of the murlocs, the Scourge, the Defias and the gnolls and kobolds, two
-families a run (`Content/Roster.lua`) with its rules, every enemy of
-which ends in contact with the tower. This page holds its kit, its
-families, its tree, the numbers its balance rests on, and where the
+of the murlocs, the Scourge, the Defias, the gnolls and kobolds and the
+ogres, two families a run (`Content/Roster.lua`) with its rules, every
+enemy of which ends in contact with the tower. This page holds its kit,
+its families, its tree, the numbers its balance rests on, and where the
 content departs from the 1.x spells.
 
 ## Kit
@@ -290,12 +290,12 @@ tune:
 - The greedy and always-Skip pickers take the first starter in card
   order, Summon Hawk. A family script takes its family's cards in card
   order, whatever they are worth: the three win 1 of their 180 runs.
-- What drafting is worth: a tower that skips every draft keeps a
-  rank-I Auto Shot, Multi-Shot, Scatter Shot, the wolf and Summon
-  Hawk. They hold the swarm on the first waves, but its Skips heal
-  nothing and Ras Frostwhisper (Gilnid where the Defias hold the heavy
-  half) leads wave 10: always-Skip runs end on wave 11 or 12 (46 on
-  11, 54 on 12 on i = 1-100).
+- What drafting is worth: a tower that skips every draft keeps a rank-I
+  Auto Shot, Multi-Shot, Scatter Shot, the wolf and Summon Hawk. They
+  hold the swarm on the first waves, but its Skips heal nothing and Ras
+  Frostwhisper (Gilnid where the Defias hold the heavy half, Hamhock
+  where the ogres do) leads wave 10: always-Skip runs end on wave 11 or
+  12 (46 on 11, 54 on 12 on i = 1-100).
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   and the random picker wins 0 of the first 60, at most 9
   (`randomGate`).

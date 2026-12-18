@@ -2,16 +2,16 @@ local addonName, ns = ...
 
 -- The Hunter: its kit and its three families' cards, on the shared neutral
 -- cards (Content/Shared.lua) and the roster of the murlocs, the Scourge,
--- the Defias and the gnolls and kobolds, two families a run, with its
--- rules and waves (Content/Roster.lua), every enemy of which ends in
--- contact with the tower. Distances are in arena units, times in ticks (20
--- per second), powers in basis points of the class unit (36, one rank-1
--- Auto Shot). Card ids are spell ids and icons are file ids; card names
--- and faces live in the locale table under CARD_<id> and CARD_<id>_FACE,
--- outside the hashed content. Ids come from block 3 (3001-3999,
--- docs/classes.md): abilities 3001-3399, statuses 3400-3449, buffs
--- 3450-3499, counters 3500-3549, wards 3600-3699, pets 3700-3799, kinds
--- 3800-3999.
+-- the Defias, the gnolls and kobolds and the ogres, two families a run,
+-- with its rules and waves (Content/Roster.lua), every enemy of which ends
+-- in contact with the tower. Distances are in arena units, times in ticks
+-- (20 per second), powers in basis points of the class unit (36, one
+-- rank-1 Auto Shot). Card ids are spell ids and icons are file ids; card
+-- names and faces live in the locale table under CARD_<id> and
+-- CARD_<id>_FACE, outside the hashed content. Ids come from block 3
+-- (3001-3999, docs/classes.md): abilities 3001-3399, statuses 3400-3449,
+-- buffs 3450-3499, counters 3500-3549, wards 3600-3699, pets 3700-3799,
+-- kinds 3800-3999.
 
 local Content = ns.Content or {}
 ns.Content = Content

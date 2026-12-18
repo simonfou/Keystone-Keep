@@ -6,11 +6,12 @@ caster tower of light and shadow under its own shield. A heavy Smite at
 its core and Holy Nova at its ring, built into Penance and Shadow Word:
 Pain marks (Discipline), Holy Fire and stuns (Holy), or Mind Flay,
 damage over time and control (Shadow). It runs on the shared neutral
-cards and on the roster of the murlocs, the Scourge, the Defias and the
-gnolls and kobolds, two families a run (`Content/Roster.lua`) with its
-rules, every enemy of which ends in contact with the tower. This page
-holds its kit, its families, its tree, the numbers its balance rests on,
-and where the content departs from the 1.x spells.
+cards and on the roster of the murlocs, the Scourge, the Defias, the
+gnolls and kobolds and the ogres, two families a run
+(`Content/Roster.lua`) with its rules, every enemy of which ends in
+contact with the tower. This page holds its kit, its families, its tree,
+the numbers its balance rests on, and where the content departs from the
+1.x spells.
 
 ## Kit
 
@@ -258,8 +259,9 @@ learned from 1920 random runs on i = 21001-22920, the spread table from
   Skip 99.9%, 82.6%, 84.6%; random 100.0%, 94.5%, 97.0%; the value
   picker 100.0%, 97.3%, 98.8%. Power Word: Shield and Holy Nova's heal
   keep the tower near full until Ras Frostwhisper (Gilnid where the
-  Defias hold the heavy half); the random picker's losses end on wave
-  11 at the median, the value picker's on wave 12.
+  Defias hold the heavy half, Hamhock where the ogres do); the random
+  picker's losses end on wave 11 at the median, the value picker's on
+  wave 12.
 - The value picker drafts by a table of what each card was worth to
   random runs, so a player who knows the cards may win more.
 
@@ -295,12 +297,12 @@ tune:
 - The greedy and always-Skip pickers take the first starter in card
   order, Penance. A family script takes its family's cards in card
   order, whatever they are worth.
-- What drafting is worth: a tower that skips every draft keeps a
-  rank-I Smite, Penance and Holy Nova. They hold the swarm, but its
-  Skips heal nothing and Ras Frostwhisper (Gilnid where the Defias
-  hold the heavy half) leads wave 10 with 4400 health: the tower's
-  health runs out on wave 11 in 98 of i = 1-100, on wave 10 in the
-  other 2.
+- What drafting is worth: a tower that skips every draft keeps a rank-I
+  Smite, Penance and Holy Nova. They hold the swarm, but its Skips heal
+  nothing and Ras Frostwhisper (Gilnid where the Defias hold the heavy
+  half, Hamhock where the ogres do) leads wave 10 with 4400 health: the
+  tower's health runs out on wave 11 in 98 of i = 1-100, on wave 10 in
+  the other 2.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 2 of the first 60, at most 9
   (`randomGate`).
