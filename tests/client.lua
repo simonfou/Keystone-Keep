@@ -51,6 +51,30 @@
 -- sets inject.fired to that text. c.fieldProblems() lists every region
 -- field the mock keeps its own state under that holds a value of another
 -- kind.
+--
+-- Chat: every entry point that posts a line (C_ChatInfo.SendChatMessage,
+-- the global of the same name, C_ChatInfo.SendAddonMessage) appends
+-- { api, text, chatType } to c.sent, on every client. During the
+-- C_ChatInfo send, c.chatForbid fires ADDON_ACTION_FORBIDDEN and
+-- c.chatBlock ADDON_ACTION_BLOCKED for the addon, and c.chatRefuse makes
+-- it raise. C_ChatInfo.InChatMessagingLockdown answers c.chatLockdown,
+-- IsInGuild c.inGuild, IsInGroup c.inGroup for the home category
+-- (LE_PARTY_CATEGORY_HOME, 1) or no category. c.EVENTS is the set of
+-- events a frame may register.
+--
+-- With opts.settings the client has the game's settings panel, Settings:
+-- c.panel.categories lists each vertical-list category (name, id,
+-- registered as an AddOn category, its settings), c.panel.settings maps
+-- each variable to its proxy setting (varType, label, default, GetValue,
+-- SetValue, SetValueToDefault), c.panel.controls lists each checkbox and
+-- dropdown (kind, setting, tooltip, options, parent, predicate) and
+-- c.panel.opened the ids OpenToCategory opened (it raises with
+-- c.settingsOpenFails). Arguments are checked as the client checks them,
+-- a setting's setter runs only for a value that differs from its getter's
+-- and is of the setting's type, and a variable registers once.
+-- c.settingsDefaults(id) is the panel's Defaults button for category id,
+-- or for every category when id is nil: each setting with a default is
+-- set to it, a setting with a nil default is left.
 
 local T = ...
 local Loader = T.Loader
@@ -75,6 +99,7 @@ local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true }
 local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
+  ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
@@ -584,6 +609,151 @@ function Client.new(opts)
   end
   env.print = function(msg) c.printed[#c.printed + 1] = msg end
   env.KeystoneKeepDB = opts.saved
+  c.EVENTS = EVENTS
+
+  -- Chat.
+  c.sent = {}
+  local function sent(api, text, chatType)
+    c.sent[#c.sent + 1] = { api = api, text = text, chatType = chatType }
+  end
+  env.C_ChatInfo = {
+    SendChatMessage = function(text, chatType)
+      sent("C_ChatInfo.SendChatMessage", text, chatType)
+      if c.chatForbid then c.fire("ADDON_ACTION_FORBIDDEN", Loader.ADDON, "C_ChatInfo.SendChatMessage") end
+      if c.chatBlock then c.fire("ADDON_ACTION_BLOCKED", Loader.ADDON, "C_ChatInfo.SendChatMessage") end
+      if c.chatRefuse then error("SendChatMessage: refused", 2) end
+    end,
+    SendAddonMessage = function(_, text, chatType) sent("C_ChatInfo.SendAddonMessage", text, chatType) end,
+    InChatMessagingLockdown = function() return c.chatLockdown == true end,
+  }
+  env.SendChatMessage = function(text, chatType) sent("SendChatMessage", text, chatType) end
+  env.IsInGuild = function() return c.inGuild == true end
+  env.LE_PARTY_CATEGORY_HOME = 1
+  env.IsInGroup = function(category) return c.inGroup == true and (category == nil or category == 1) end
+
+  -- The game's settings panel (Blizzard_Settings_Shared).
+  if opts.settings then
+    local panel = { categories = {}, settings = {}, controls = {}, opened = {} }
+    c.panel = panel
+    local function valueOf(v)
+      if type(v) == "function" then return v() end
+      return v
+    end
+    local Setting = {}
+    Setting.__index = Setting
+    function Setting:GetVariable() return self.variable end
+    function Setting:GetVariableType() return self.varType end
+    function Setting:GetName() return self.label end
+    function Setting:GetValue() return self.getValue() end
+    function Setting:GetDefaultValue() return valueOf(self.default) end
+    function Setting:ApplyValue(value)
+      if self.getValue() ~= value then
+        if type(value) ~= self.varType then
+          error(("SetValue '%s' requires '%s' type, not '%s' type."):format(self.label, self.varType, type(value)), 2)
+        end
+        self.setValue(value)
+      end
+    end
+    function Setting:SetValue(value) self:ApplyValue(value) end
+    function Setting:SetValueToDefault()
+      local default = valueOf(self.default)
+      if default == nil then return false end
+      self:ApplyValue(default)
+      return true
+    end
+    local Control = {}
+    Control.__index = Control
+    function Control:SetParentInitializer(parent, predicate) self.parent, self.predicate = parent, predicate end
+    local nextId = 0
+    local function category(cat)
+      for _, x in ipairs(panel.categories) do
+        if x == cat then return x end
+      end
+      error("not a settings category", 3)
+    end
+    local function control(kind, cat, setting, options, tooltip)
+      category(cat)
+      if getmetatable(setting) ~= Setting then error(kind .. ": not a setting", 3) end
+      local ctl = setmetatable({ kind = kind, category = cat, setting = setting, options = options, tooltip = tooltip },
+        Control)
+      panel.controls[#panel.controls + 1] = ctl
+      return ctl
+    end
+    env.Settings = {
+      VarType = { Boolean = "boolean", String = "string", Number = "number" },
+      Default = { True = true, False = false },
+      RegisterVerticalLayoutCategory = function(name)
+        if type(name) ~= "string" then error("RegisterVerticalLayoutCategory: the name is not a string", 2) end
+        nextId = nextId + 1
+        local cat = { name = name, id = nextId, registered = false, settings = {} }
+        function cat:GetID() return self.id end
+        function cat:GetName() return self.name end
+        panel.categories[#panel.categories + 1] = cat
+        return cat, { category = cat }
+      end,
+      RegisterProxySetting = function(cat, variable, variableType, name, defaultValue, getValue, setValue)
+        category(cat)
+        if variableType == nil then
+          assert(defaultValue ~= nil, "RegisterProxySetting: no type and no default")
+          variableType = type(valueOf(defaultValue))
+        end
+        if type(valueOf(name)) ~= "string" then error("RegisterProxySetting: the name is not a string", 2) end
+        if type(variable) ~= "string" then error("RegisterProxySetting: the variable is not a string", 2) end
+        if type(variableType) ~= "string" then error("RegisterProxySetting: the variable type is not a string", 2) end
+        if defaultValue ~= nil and type(valueOf(defaultValue)) ~= variableType then
+          error("RegisterProxySetting: the default's type is not the variable type", 2)
+        end
+        if type(getValue) ~= "function" or type(setValue) ~= "function" then
+          error("RegisterProxySetting: the getter or the setter is not a function", 2)
+        end
+        if panel.settings[variable] then error("RegisterProxySetting: " .. variable .. " is registered already", 2) end
+        local setting = setmetatable({ variable = variable, varType = variableType, label = valueOf(name),
+          default = defaultValue, getValue = getValue, setValue = setValue, category = cat }, Setting)
+        panel.settings[variable] = setting
+        cat.settings[#cat.settings + 1] = setting
+        return setting
+      end,
+      CreateCheckbox = function(cat, setting, tooltip)
+        if getmetatable(setting) == Setting and setting.varType ~= "boolean" then
+          error("CreateCheckbox: the setting is not a boolean", 2)
+        end
+        return control("checkbox", cat, setting, nil, tooltip)
+      end,
+      CreateDropdown = function(cat, setting, options, tooltip)
+        if options == nil then error("CreateDropdown: no options", 2) end
+        return control("dropdown", cat, setting, options, tooltip)
+      end,
+      CreateControlTextContainer = function()
+        local container = { data = {} }
+        function container:Add(value, label, tip)
+          local d = { text = label, label = label, tooltip = tip, value = value }
+          self.data[#self.data + 1] = d
+          return d
+        end
+        function container:GetData() return self.data end
+        return container
+      end,
+      RegisterAddOnCategory = function(cat)
+        category(cat)
+        if cat.registered then error("RegisterAddOnCategory: registered already", 2) end
+        cat.registered = true
+      end,
+      OpenToCategory = function(id)
+        if c.settingsOpenFails then error("OpenSettingsPanel: refused", 2) end
+        panel.opened[#panel.opened + 1] = id
+      end,
+    }
+    function c.settingsDefaults(id)
+      local list = {}
+      for _, cat in ipairs(panel.categories) do
+        if id == nil or cat.id == id then
+          for _, s in ipairs(cat.settings) do list[#list + 1] = s end
+        end
+      end
+      for _, s in ipairs(list) do s:SetValueToDefault() end
+      return #list
+    end
+  end
 
   function c.load(rel, ns)
     local chunk = assert(loadfile(T.root .. "/KeystoneKeep/" .. rel))
