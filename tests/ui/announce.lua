@@ -124,7 +124,7 @@ local function handWorld(kinds)
     local i = ent.count + 1
     ent.count = i
     ent.alive[i], ent.id[i], ent.kind[i] = true, 100 + i, kind
-    ent.team[i] = kind >= 40 and kind <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.team[i] = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
     ent.x[i], ent.y[i], ent.radius[i] = -20480 + (i - 1) * 2560, 6400, 512
   end
   add(1)

@@ -1472,8 +1472,8 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
     .. "0.0%, best valueS2; ", 1, true), "the starters' line: " .. out)
   local verdictLine = out:match("\ngate: ([^\n]*)")
   check(verdictLine and not verdictLine:find("G8", 1, true), "G8 is not part of the verdict: " .. tostring(verdictLine))
-  -- The Warrior's set draws the roster's three family pairs: G9 follows
-  -- G8, the same cells by each run's pair.
+  -- The Warrior's set draws the roster's family pairs: G9 follows G8,
+  -- the same cells by each run's pair.
   local war = Sim.compile(Sim.contentFor("WARRIOR"))
   local function runsOf(winners)
     local out = {}
@@ -1482,10 +1482,10 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
   end
   local rows, read = Balance.pairCells({ random = runsOf({ [4] = true, [9] = true }), skip = runsOf({}),
     values = { runsOf({ [3] = true }), runsOf({ [1] = true }) },
-    forced = { runsOf({}), runsOf({ [12] = true }), runsOf({}) } }, 3,
+    forced = { runsOf({}), runsOf({ [12] = true }), runsOf({}) } }, war.pairN,
     function(i) return Sim.World.pairOf(war, 1000 + 7919 * i) end)
   local g8, g9 = out:find("\nG8 threats", 1, true), out:find("\n" .. Balance.pairLines(rows, read), 1, true)
-  check(g8 and g9 and g8 < g9, "the G9 lines of the roster's three pairs, after G8: " .. out)
+  check(g8 and g9 and g8 < g9, "the G9 lines of the roster's pairs, after G8: " .. out)
   -- Without a spread table each value cell reads the first table alone:
   -- Zombies 1 of 1, Swarms and Casters none, so the spread is 100 points.
   local one = tool("report warrior " .. dir .. " report=1 n=12 learn=101 runs=2 spread=none")

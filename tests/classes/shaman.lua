@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 2101928242073650
+local SHAMAN_CONTENT_HASH = 1932418462290537
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10

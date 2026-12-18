@@ -333,13 +333,13 @@ seeds):
   20 seeds Holy holds 20.6 enemies on average and 3 or more within 28 on
   48.5% of the ticks (limits 18 and 30), Protection 18.5 and 42.3% (16
   and 22), Retribution 19.5 and 48.4% (18 and 26); on 40 seeds
-  (i = 1-40) 21.5 and 49.2%, 18.4 and 43.7%, 21.1 and 47.8%; on the
+  (i = 1-40) 21.4 and 49.3%, 18.4 and 43.7%, 21.1 and 47.8%; on the
   gates' own seeds (`tools/feel.lua paladin family1,family2,family3 1
-  gate`) 21.3 and 51.1%, 19.6 and 44.9%, 20.8 and 49.2%. Consecration
+  gate`) 21.0 and 49.4%, 19.6 and 43.0%, 20.7 and 48.2%. Consecration
   thins the ring every second, so the role's 25 and 40% would measure
   the kit, not the family. The crowd shares clear their limits by 18
   points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
-  20 seeds and 2.4 to 3.5 on 40: the family scripts' runs end on wave
+  20 seeds and 2.4 to 3.4 on 40: the family scripts' runs end on wave
   13.1 to 14.9 on average, before the waves that hold the most enemies.
 - Boss alone at keystone 7, against the real tower: margins 3.66 (Holy),
   0.96 (Protection) and 1.96 (Retribution) on Ramstein, 3.39, 1.08 and

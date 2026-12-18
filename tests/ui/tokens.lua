@@ -51,6 +51,14 @@ local ROSTER = {
   [81] = { "elite", 1302, 28, 5, "Gilnid" },
   [82] = { "boss", 1302, 44, 6, "Captain Greenskin" },
   [83] = { "boss", 210, 44, 6, "Edwin VanCleef" },
+  [84] = { "swarmer", 373, 16, 2, "Kobold Miner" },
+  [85] = { "runner", 512, 16, 2, "Riverpaw Outrunner" },
+  [86] = { "shooter", 374, 20, 2, "Riverpaw Scout" },
+  [87] = { "healer", 502, 20, 3, "Riverpaw Mystic" },
+  [94] = { "elite", 774, 28, 4, "Narg the Taskmaster" },
+  [95] = { "elite", 493, 28, 4, "Gruff Swiftbite" },
+  [97] = { "elite", 609, 28, 4, "Sergeant Brashclaw" },
+  [100] = { "boss", 384, 44, 6, "Hogger" },
 }
 local RINGS = {
   swarmer = "200,70,60", runner = "255,140,30", bruiser = "170,110,70", shooter = "30,200,190",
@@ -106,7 +114,7 @@ local function tokenWorld(kinds)
     local i = ent.count + 1
     ent.count = i
     ent.alive[i], ent.id[i], ent.kind[i] = true, 100 + i, kind
-    ent.team[i] = kind >= 40 and kind <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.team[i] = kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
     ent.x[i], ent.y[i], ent.radius[i] = -20480 + (i - 1) * 2560, 0, 512
     ent.stunUntil[i], ent.rootUntil[i], ent.slowUntil[i], ent.ctlBits[i], ent.wait[i] = 0, 0, 0, 0, 0
   end
@@ -160,9 +168,11 @@ local function box(c, r)
   return w, l + w / 2, b + h / 2, h
 end
 
-test("tokens: every roster kind 50-83 has a look with a display, a px floor, its ring and frame, and a name", function()
+test("tokens: every roster kind has a look with a display, a px floor, its ring and frame, and a name", function()
   local visual, set = ns.Content.visual, T.localeKeys()
-  for kind = 50, 83 do
+  local kinds = T.sortedKeysAny(ROSTER)
+  eq(#kinds, 42, "the roster's kinds")
+  for _, kind in ipairs(kinds) do
     local e, v = ROSTER[kind], visual[kind]
     check(v, kind .. ": a look")
     eq(v.display, e[2], kind .. ": its display")
@@ -181,13 +191,20 @@ test("tokens: every roster kind 50-83 has a look with a display, a px floor, its
       check(set["ENEMY_" .. kind] == nil, kind .. ": no name")
     end
   end
-  -- A Defias kind takes the ring, px floor, radius and frame of the kind
-  -- 17 below it, whose slot it fills.
-  for kind = 67, 83 do
-    local e, twin = ROSTER[kind], ROSTER[kind - 17]
-    eq(e[1] .. " " .. e[3] .. " " .. e[4], twin[1] .. " " .. twin[3] .. " " .. twin[4], kind .. ": its twin's look")
+  -- A kind of a later family takes the ring, px floor, radius and frame
+  -- of its twin, the kind 17 x its block below it (block 1 the Defias, 2
+  -- the gnolls and kobolds), whose slot it fills.
+  for _, kind in ipairs(kinds) do
+    local block = math.floor((kind - 50) / 17)
+    if block >= 1 then
+      local e, twin = ROSTER[kind], ROSTER[kind - 17 * block]
+      check(twin, kind .. ": a twin in the first block")
+      eq(e[1] .. " " .. e[3] .. " " .. e[4], twin[1] .. " " .. twin[3] .. " " .. twin[4], kind .. ": its twin's look")
+    end
   end
-  for kind = 84, 99 do check(visual[kind] == nil, kind .. ": no look yet") end
+  for kind = 50, T.ROSTER_KINDS[2] do
+    if not ROSTER[kind] then check(visual[kind] == nil, kind .. ": no look yet") end
+  end
 end)
 
 test("tokens: every enemy of Content.roster has a token look of its radius, the frame of its rank and a name", function()
@@ -820,7 +837,7 @@ test("tokens: a pooled texture reused in any direction keeps nothing of its last
       check(not shown(p) and not shown(f), k[3] .. ": its parts hidden with it")
     end
     ent.alive[2], ent.id[2], ent.kind[2], ent.stunUntil[2] = true, 700, k[2], 0
-    ent.team[2] = k[2] >= 40 and k[2] <= 99 and World.TEAM_ENEMY or World.TEAM_KEEP
+    ent.team[2] = k[2] >= T.ROSTER_KINDS[1] and k[2] <= T.ROSTER_KINDS[2] and World.TEAM_ENEMY or World.TEAM_KEEP
     Board.render(w, 1)
     local tex = texOf(c, Board, 700)
     if k[5] then

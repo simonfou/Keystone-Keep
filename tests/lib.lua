@@ -421,7 +421,7 @@ T.BLOCK_RANGES = {
   ability = { 1, 399 }, status = { 400, 449 }, buff = { 450, 499 }, counter = { 500, 549 },
   ward = { 600, 699 }, pet = { 700, 799 }, kind = { 800, 999 },
 }
-T.ROSTER_KINDS = { 40, 99 }
+T.ROSTER_KINDS = { 40, 199 }
 
 -- What breaks the rules that let class sets live side by side, for
 -- entries { class, content, block } (block nil: the Shaman's own ids). A

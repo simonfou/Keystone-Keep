@@ -1,15 +1,16 @@
 local addonName, ns = ...
 
--- Presentation only, outside the hashed content: the looks of the
--- roster's three families, the murlocs and the Scourge (kinds 50-66) and
--- the Defias (kinds 67-83), which the board draws as tokens
--- (UI/Board.lua). r, g and b are the ring's colour, by the enemy's role;
--- size the simulation's radius in arena units; display the
+-- Presentation only, outside the hashed content: the looks of the roster's
+-- families, the murlocs and the Scourge (kinds 50-66), the Defias (67-83)
+-- and the gnolls and kobolds (84-100, light slots only), which the board
+-- draws as tokens (UI/Board.lua). r, g and b are the ring's colour, by the
+-- enemy's role; size the simulation's radius in arena units; display the
 -- CreatureDisplayInfo id of the portrait; px the portrait's smallest side
 -- at the default window; frame the rank whose elite frame surrounds the
 -- portrait: "elite" for a lesser boss, "boss" for an end boss. Each kind's
--- name is the locale key ENEMY_<kind>. A Defias kind fills the slot of
--- the kind 17 below it, and takes that kind's ring, size, px and frame.
+-- name is the locale key ENEMY_<kind>. A kind of a later family fills the
+-- slot of the kind 17 x its block below it, and takes that kind's ring,
+-- size, px and frame.
 -- Content.pairLines, after the looks, holds the starter draft's words for
 -- each family pair.
 
@@ -64,16 +65,27 @@ Content.addVisuals("ROSTER", {
   [81] = look(GOLD, 5, 1302, 28, "elite"), -- Gilnid
   [82] = look(GOLD, 6, 1302, 44, "boss"), -- Captain Greenskin
   [83] = look(GOLD, 6, 210, 44, "boss"), -- Edwin VanCleef
+  [84] = look(SWARMER, 2, 373, 16), -- Kobold Miner
+  [85] = look(RUNNER, 2, 512, 16), -- Riverpaw Outrunner
+  [86] = look(SHOOTER, 2, 374, 20), -- Riverpaw Scout
+  [87] = look(HEALER, 3, 502, 20), -- Riverpaw Mystic
+  [94] = look(GOLD, 4, 774, 28, "elite"), -- Narg the Taskmaster
+  [95] = look(GOLD, 4, 493, 28, "elite"), -- Gruff Swiftbite
+  [97] = look(GOLD, 4, 609, 28, "elite"), -- Sergeant Brashclaw
+  [100] = look(GOLD, 6, 384, 44, "boss"), -- Hogger
 })
 
 -- The roster's family pairs as the starter draft names them, in the
 -- roster's pair order (rules.pairs): per pair, the locale key of the
 -- title that names its two families, and by threat the key of a threat
 -- line the pair words its own way. Threat 3's line names the heavy half's
--- sapper: the Scourge's zombie in pairs 1 and 2 (THREAT_LINE_3), the
--- Defias' goblin engineer in pair 3. Every other line is THREAT_LINE_<t>.
+-- sapper: the Scourge's zombie in pairs 1, 2 and 4 (THREAT_LINE_3), the
+-- Defias' goblin engineer in pairs 3 and 5. Every other line is
+-- THREAT_LINE_<t>.
 Content.pairLines = {
   { title = "PAIR_1" },
   { title = "PAIR_2" },
   { title = "PAIR_3", threat = { [3] = "THREAT_LINE_3_DEFIAS" } },
+  { title = "PAIR_4" },
+  { title = "PAIR_5", threat = { [3] = "THREAT_LINE_3_DEFIAS" } },
 }

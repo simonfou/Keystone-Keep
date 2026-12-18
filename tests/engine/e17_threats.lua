@@ -387,13 +387,16 @@ test("threats: the roster declares four, and draws them as any content with four
   for kind, t in pairs(R.threatKinds) do by[t][#by[t] + 1] = nameOf[kind] end
   for t = 1, 4 do table.sort(by[t]) end
   eq(table.concat(by[1], " ") .. " | " .. table.concat(by[2], " ") .. " | " .. table.concat(by[3], " ") .. " | "
-    .. table.concat(by[4], " "), "COASTRUNNER FORAGER NIGHTRUNNER PIRATE RAT THUG | BANSHEE EVOKER HIGHWAYMAN HUNTER "
-    .. "ORACLE SQUALLSHAPER SUMMONER TASKMASTER | ENGINEER ZOMBIE | HORROR SHREDDER SKELETON WATCHER",
+    .. table.concat(by[4], " "), "COASTRUNNER FORAGER KOBOLD NIGHTRUNNER OUTRUNNER PIRATE RAT THUG | BANSHEE EVOKER "
+    .. "HIGHWAYMAN HUNTER MYSTIC ORACLE SCOUT SQUALLSHAPER SUMMONER TASKMASTER | ENGINEER ZOMBIE | HORROR SHREDDER "
+    .. "SKELETON WATCHER",
     "each threat's kinds")
-  -- A Defias kind holds the threat of the kind 17 below it, whose slot
-  -- it fills.
+  -- A kind of a later family holds the threat of its twin, the kind 17 x
+  -- its block below it (block 1 the Defias, 2 the gnolls and kobolds),
+  -- whose slot it fills.
   for kind, t in pairs(R.threatKinds) do
-    if kind >= 67 then eq(t, R.threatKinds[kind - 17], nameOf[kind] .. ": its twin's threat") end
+    local block = math.floor((kind - 50) / 17)
+    if block >= 1 then eq(t, R.threatKinds[kind - 17 * block], nameOf[kind] .. ": its twin's threat") end
   end
   for _, e in ipairs(R.enemies) do
     if T.Sim.Int.hasBit(e.flags or 0, D.FLAG_ELITE) or T.Sim.Int.hasBit(e.flags or 0, D.FLAG_BOSS) then
@@ -551,30 +554,34 @@ test("threats: a roster run at the lowest and the highest seed restores its thre
 end, nil, 4)
 
 test("threats: the feel gates read as many seeds of each threat, the first of each in seed order, the roster's "
-  .. "three pairs as alike as eight seeds allow", function()
+  .. "pairs as alike as eight seeds allow", function()
   local Feel = T.Feel
   local spec = Sim.compile(Sim.contentFor("DRUID"))
   local seeds = Feel.gateSeeds(Sim, "DRUID")
+  local pairN = spec.pairN
   eq(#seeds, Feel.GATE_SEEDS, "the gate's seed count")
-  eq(spec.pairN, 3, "the roster's three family pairs")
+  eq(pairN, 5, "the roster's five family pairs")
   -- The first two seeds of each threat, in i order, each taken while its
-  -- pair holds fewer than two (eight over three pairs, rounded down), or
-  -- two while fewer than two pairs (the remainder) hold three.
-  local want, per, perPair, over = {}, { 0, 0, 0, 0 }, { 0, 0, 0 }, 2
+  -- pair holds fewer than its share (eight over the pairs, rounded down),
+  -- or its share while fewer pairs than the remainder hold one more.
+  local share, over = math.floor(8 / pairN), 8 % pairN
+  local want, per, perPair = {}, { 0, 0, 0, 0 }, {}
+  for p = 1, pairN do perPair[p] = 0 end
   local i = 0
   while #want < 8 do
     i = i + 1
     local t = World.threatOf(spec, seedOf(i))
     local p = World.pairOf(spec, seedOf(i))
-    if per[t] < 2 and (perPair[p] < 2 or perPair[p] == 2 and over > 0) then
-      if perPair[p] == 2 then over = over - 1 end
+    if per[t] < 2 and (perPair[p] < share or perPair[p] == share and over > 0) then
+      if perPair[p] == share then over = over - 1 end
       per[t] = per[t] + 1
       perPair[p] = perPair[p] + 1
       want[#want + 1] = seedOf(i)
     end
   end
   eq(table.concat(seeds, " "), table.concat(want, " "), "two seeds of each threat")
-  local n, np = { 0, 0, 0, 0 }, { 0, 0, 0 }
+  local n, np = { 0, 0, 0, 0 }, {}
+  for p = 1, pairN do np[p] = 0 end
   for _, seed in ipairs(seeds) do
     local t = World.threatOf(spec, seed)
     n[t] = n[t] + 1
@@ -583,7 +590,7 @@ test("threats: the feel gates read as many seeds of each threat, the first of ea
   end
   eq(table.concat(n, " "), "2 2 2 2", "each threat twice")
   table.sort(np, function(a, b) return a > b end)
-  eq(table.concat(np, " "), "3 3 2", "the pairs as alike as eight seeds allow")
+  eq(table.concat(np, " "), "2 2 2 1 1", "the pairs as alike as eight seeds allow")
   -- docs/classes.md lists the roster's gate seeds by their index i.
   local idx = {}
   for k, seed in ipairs(seeds) do idx[k] = ("%d"):format((seed - 1000) / 7919) end

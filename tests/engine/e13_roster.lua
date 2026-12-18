@@ -31,7 +31,7 @@ local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
 
 -- The roster's pinned content hash (Sim.contentHash of Content.roster).
 -- Update only with a deliberate change to the roster.
-local ROSTER_HASH = 2640836868792178
+local ROSTER_HASH = 3332741407597222
 
 -- Every row, field by field: kind, hp, armor, radius, speed, damage,
 -- cooldown, range, flags, creature, castKind, castTicks, castEvery,
@@ -75,19 +75,41 @@ local ROWS = {
   "GILNID 81 2750 50 5 80 48 40 0 1 7 1 40 200 58 0 0 0 58 0 0 0",
   "GREENSKIN 82 4800 70 6 56 12 40 0 2 7 3 40 240 0 0 71 8 0 0 0 0",
   "VANCLEEF 83 6000 35 6 64 10 40 0 2 7 1 30 140 36 0 0 0 58 0 0 0",
+  "KOBOLD 84 20 0 2 160 2 160 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
+  "OUTRUNNER 85 25 0 2 320 2 120 0 0 7 0 0 0 0 0 0 0 0 0 0 0",
+  "SCOUT 86 35 0 2 160 4 160 0 0 7 1 10 100 5 0 0 0 58 0 0 0",
+  "MYSTIC 87 50 0 3 140 4 160 0 0 7 2 30 100 36 30 0 0 58 0 0 0",
+  "NARG 94 520 30 4 120 12 30 0 1 7 3 30 200 0 0 84 6 0 0 0 0",
+  "SWIFTBITE 95 450 30 4 140 10 30 0 1 7 1 20 80 36 0 0 0 58 85 5 0",
+  "BRASHCLAW 97 1000 30 4 100 8 30 0 1 7 1 30 100 36 0 0 0 58 0 0 0",
+  "HOGGER 100 6000 35 6 64 10 40 0 2 7 1 30 140 36 0 0 0 58 0 0 0",
 }
 
--- The slots' kinds under family pairs 1, 2 and 3 (the murlocs and the
--- Scourge, the Defias and the Scourge, the murlocs and the Defias): the
--- light half's slots, then the heavy half's.
+-- The slots' kinds under each family pair, in pair order (the murlocs
+-- and the Scourge, the Defias and the Scourge, the murlocs and the
+-- Defias, the gnolls and kobolds and the Scourge, the gnolls and kobolds
+-- and the Defias): the light half's slots, then the heavy half's.
 local FILLS = {
-  "FORAGER THUG FORAGER", "COASTRUNNER NIGHTRUNNER COASTRUNNER", "HUNTER HIGHWAYMAN HUNTER",
-  "ORACLE SQUALLSHAPER ORACLE", "MURKDEEP PADFOOT MURKDEEP", "MURKEYE THREDD MURKEYE", "SAREVESS MORTWAKE SAREVESS",
-  "AKUMAI VANCLEEF AKUMAI",
-  "RAT RAT PIRATE", "SKELETON SKELETON WATCHER", "ZOMBIE ZOMBIE ENGINEER", "HORROR HORROR SHREDDER",
-  "BANSHEE BANSHEE EVOKER", "SUMMONER SUMMONER TASKMASTER", "RATTLEGORE RATTLEGORE FOEREAPER", "RAS RAS GILNID",
-  "RAMSTEIN RAMSTEIN GREENSKIN",
+  "FORAGER THUG FORAGER KOBOLD KOBOLD", "COASTRUNNER NIGHTRUNNER COASTRUNNER OUTRUNNER OUTRUNNER",
+  "HUNTER HIGHWAYMAN HUNTER SCOUT SCOUT", "ORACLE SQUALLSHAPER ORACLE MYSTIC MYSTIC",
+  "MURKDEEP PADFOOT MURKDEEP NARG NARG", "MURKEYE THREDD MURKEYE SWIFTBITE SWIFTBITE",
+  "SAREVESS MORTWAKE SAREVESS BRASHCLAW BRASHCLAW", "AKUMAI VANCLEEF AKUMAI HOGGER HOGGER",
+  "RAT RAT PIRATE RAT PIRATE", "SKELETON SKELETON WATCHER SKELETON WATCHER", "ZOMBIE ZOMBIE ENGINEER ZOMBIE ENGINEER",
+  "HORROR HORROR SHREDDER HORROR SHREDDER", "BANSHEE BANSHEE EVOKER BANSHEE EVOKER",
+  "SUMMONER SUMMONER TASKMASTER SUMMONER TASKMASTER", "RATTLEGORE RATTLEGORE FOEREAPER RATTLEGORE FOEREAPER",
+  "RAS RAS GILNID RAS GILNID", "RAMSTEIN RAMSTEIN GREENSKIN RAMSTEIN GREENSKIN",
 }
+-- The first eight FILLS are the light half's slots.
+local LIGHT_SLOTS = 8
+-- The block of kinds each half takes under each pair: a slot's kind
+-- under pair p is its pair 1 kind + 17 x the half's block (block 0 the
+-- murlocs and the Scourge, 1 the Defias, 2 the gnolls and kobolds).
+local LIGHT_BLOCK = { 0, 1, 0, 2, 2 }
+local HEAVY_BLOCK = { 0, 0, 1, 0, 1 }
+
+-- A roster kind's block, and the kind of its slot under pair 1.
+local function blockOf(kind) return math.floor((kind - 50) / 17) end
+local function twinOf(kind) return kind - 17 * blockOf(kind) end
 
 -- Each wave's enemy health and damage scale (bp).
 local SCALES = {
@@ -422,14 +444,17 @@ end
 
 test("roster: every row's kind, flags, creature type and numbers; none holds a range", function()
   local seen, n = {}, 0
+  local pairOne = {}
+  for _, f in ipairs(FILLS) do pairOne[K[f:match("^(%S+)")]] = true end
   for name, kind in pairs(K) do
-    check(kind >= 50 and kind <= 83, name .. " in kinds 50-83")
+    check(kind >= 50 and kind <= T.ROSTER_KINDS[2], name .. " in the roster's kinds")
+    check(pairOne[twinOf(kind)], name .. ": its block's slot holds a pair 1 kind")
     check(not seen[kind], "kind " .. kind .. " named twice")
     seen[kind] = true
     n = n + 1
   end
-  eq(n, 34, "thirty-four kinds")
-  eq(#R.enemies, 34, "thirty-four rows")
+  eq(n, 42, "forty-two kinds")
+  eq(#R.enemies, 42, "forty-two rows")
   local known = {}
   for _, f in ipairs(FIELDS) do known[f] = true end
   for i, e in ipairs(R.enemies) do
@@ -441,8 +466,10 @@ test("roster: every row's kind, flags, creature type and numbers; none holds a r
     check(seen[e.kind], "row " .. i .. " is a named kind")
     seen[e.kind] = false
   end
-  -- Per family half and pair: ten regulars, five lesser bosses
-  -- (elites), two end bosses; twice that over the two blocks of kinds.
+  -- Ten regulars, five lesser bosses (elites) and two end bosses in each
+  -- of the two blocks that fill both halves (the murlocs and the
+  -- Scourge, the Defias); four regulars, three lesser bosses and an end
+  -- boss in the gnolls and kobolds' block, which fills the light half.
   local regular, elite, boss = 0, 0, 0
   for _, e in ipairs(R.enemies) do
     if hasFlag(e, D.FLAG_BOSS) then boss = boss + 1
@@ -450,15 +477,19 @@ test("roster: every row's kind, flags, creature type and numbers; none holds a r
     else regular = regular + 1 end
     check(not (hasFlag(e, D.FLAG_BOSS) and hasFlag(e, D.FLAG_ELITE)), nameOf[e.kind] .. ": one tier")
   end
-  eq(regular .. " " .. elite .. " " .. boss, "20 10 4", "regulars, lesser and end bosses")
-  -- Each Defias row is the row 17 kinds below it, field for field, but
-  -- its kind, its creature type and its adds (the Defias 17 above).
-  for i = 18, 34 do
-    local e, twin = R.enemies[i], R.enemies[i - 17]
-    eq(e.kind, twin.kind + 17, "row " .. i .. ": its twin's kind + 17")
+  eq(regular .. " " .. elite .. " " .. boss, "24 13 5", "regulars, lesser and end bosses")
+  -- Each row past the first block is its twin's, the row of its slot's
+  -- pair 1 kind (17 x its block below it), field for field, but its
+  -- kind, its creature type and its adds (its own block's).
+  for i = 18, #R.enemies do
+    local e = R.enemies[i]
+    local block = blockOf(e.kind)
+    local twin = rowOf(twinOf(e.kind))
+    check(block >= 1 and twin ~= nil, "row " .. i .. ": a twin in block 0")
+    eq(e.kind, twin.kind + 17 * block, "row " .. i .. ": its twin's kind + 17 x its block")
     for _, f in ipairs(FIELDS) do
       if f == "castEnemy" or f == "deathEnemy" then
-        eq(e[f], twin[f] and twin[f] + 17, nameOf[e.kind] .. ": its " .. f)
+        eq(e[f], twin[f] and twin[f] + 17 * block, nameOf[e.kind] .. ": its " .. f)
       elseif f ~= "kind" and f ~= "creature" then
         eq(e[f], twin[f], nameOf[e.kind] .. ": its " .. f .. " is " .. nameOf[twin.kind] .. "'s")
       end
@@ -474,7 +505,7 @@ end)
 test("roster: every enemy stops at contact with the tower, whatever it casts", function()
   local w = run("RO_STILL", 1)
   local spec = w.spec
-  eq(spec.enemyN, 34, "the roster compiles whole")
+  eq(spec.enemyN, 42, "the roster compiles whole")
   for i = 1, spec.enemyN do
     local s = World.spawnEnemy(w, i, Int.floorMod(i * 13, 256), 100 * SUB)
     eq(w.ent.range[s], 0, nameOf[spec.enemies[i].kind] .. ": no range")
@@ -512,11 +543,13 @@ test("roster: summons and death spawns name a roster enemy, none a boss, none ch
   end
   eq(table.concat(adds, " "), "HORROR>RATx4 SUMMONER>SKELETONx3 MURKDEEP>FORAGERx6 MURKEYE>COASTRUNNERx5 "
     .. "RATTLEGORE>SKELETONx6 RAMSTEIN>RATx8 SHREDDER>PIRATEx4 TASKMASTER>WATCHERx3 PADFOOT>THUGx6 "
-    .. "THREDD>NIGHTRUNNERx5 FOEREAPER>WATCHERx6 GREENSKIN>PIRATEx8", "every add")
+    .. "THREDD>NIGHTRUNNERx5 FOEREAPER>WATCHERx6 GREENSKIN>PIRATEx8 NARG>KOBOLDx6 SWIFTBITE>OUTRUNNERx5", "every add")
 end)
 
-test("roster: three family pairs; each group names its slot's kind under each, every other field shared", function()
-  eq(R.rules.pairs, 3, "three family pairs")
+test("roster: the family pairs; each group names its slot's kind under each, every other field shared", function()
+  local pairN = R.rules.pairs
+  eq(pairN, 5, "five family pairs")
+  eq(#LIGHT_BLOCK .. " " .. #HEAVY_BLOCK, pairN .. " " .. pairN, "a block of each half for every pair")
   local fillOf, slots = {}, 0
   for _, f in ipairs(FILLS) do
     local first = f:match("^(%S+)")
@@ -531,9 +564,9 @@ test("roster: three family pairs; each group names its slot's kind under each, e
       for i, g in ipairs(set.groups) do
         local where = ("wave %d alternative %d group %d"):format(w, a, i)
         eq(g.enemy, nil, where .. ": no single enemy")
-        eq(#g.enemies, 3, where .. ": one kind a pair")
+        eq(#g.enemies, pairN, where .. ": one kind a pair")
         local names = {}
-        for p = 1, 3 do names[p] = nameOf[g.enemies[p]] or "?" end
+        for p = 1, pairN do names[p] = nameOf[g.enemies[p]] or "?" end
         local got = table.concat(names, " ")
         eq(got, fillOf[names[1]], where .. ": its slot's fill")
         used[got] = true
@@ -550,14 +583,17 @@ test("roster: three family pairs; each group names its slot's kind under each, e
   end
   eq(groups, 428, "every group")
   for _, f in ipairs(FILLS) do check(used[f], f .. ": some group fills it") end
-  -- The halves: pair 2 swaps the light half for the Defias, pair 3 the
-  -- heavy half; no slot holds a Defias kind under pair 1.
-  for _, f in ipairs(FILLS) do
-    local k1, k2, k3 = f:match("^(%S+) (%S+) (%S+)$")
-    check(K[k1] <= 66, f .. ": pair 1 is the murlocs and the Scourge")
-    check((K[k2] == K[k1] + 17) ~= (K[k3] == K[k1] + 17), f .. ": the Defias in pair 2 or pair 3, not both")
-    check(K[k2] == K[k1] or K[k2] == K[k1] + 17, f .. ": pair 2 keeps the kind or takes its Defias twin")
-    check(K[k3] == K[k1] or K[k3] == K[k1] + 17, f .. ": pair 3 keeps the kind or takes its Defias twin")
+  -- The halves: under each pair a slot holds its pair 1 kind + 17 x its
+  -- half's block of that pair; pair 1 is the murlocs and the Scourge.
+  for s, f in ipairs(FILLS) do
+    local names = {}
+    for name in f:gmatch("%S+") do names[#names + 1] = name end
+    eq(#names, pairN, f .. ": a kind for every pair")
+    check(K[names[1]] <= 66, f .. ": pair 1 is the murlocs and the Scourge")
+    local blocks = s <= LIGHT_SLOTS and LIGHT_BLOCK or HEAVY_BLOCK
+    for p = 1, pairN do
+      eq(K[names[p]], K[names[1]] + 17 * blocks[p], f .. ": pair " .. p .. "'s block")
+    end
   end
 end)
 
@@ -625,7 +661,7 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
   eq(#ends .. " " .. nameOf[ends[1].kind] .. " " .. nameOf[ends[2].kind], "2 RAMSTEIN AKUMAI", "two end bosses")
   eq(ends[1].scale .. " " .. ends[2].scale, "23471 23471", "at wave 20's scale and Tyrannical's")
   eq(fp(Balance.bosses(Sim, content)), fp(ends), "the roster's bosses are its end bosses")
-  -- Under its three pairs: four end bosses, each with the pairs it ends,
+  -- Under its five pairs: five end bosses, each with the pairs it ends,
   -- all at wave 20's scale, and they are the roster's bosses.
   local paired = { rules = R.rules, enemies = R.enemies, waves = R.waves }
   local got, kinds = {}, {}
@@ -633,7 +669,7 @@ test("roster: waves 5, 10, 15 and 20 open on their bosses, each end boss in two 
     got[i] = nameOf[b.kind] .. ":" .. table.concat(b.pairs, ",") .. " " .. b.scale
     kinds[i] = b.kind
   end
-  eq(table.concat(got, ", "), "RAMSTEIN:1,2 23471, GREENSKIN:3 23471, AKUMAI:1,3 23471, VANCLEEF:2 23471",
+  eq(table.concat(got, ", "), "RAMSTEIN:1,2,4 23471, GREENSKIN:3,5 23471, AKUMAI:1,3 23471, VANCLEEF:2 23471, HOGGER:4,5 23471",
     "the end bosses of every pair")
   local all = {}
   for i, b in ipairs(Balance.bosses(Sim, paired)) do all[i] = b.kind end
@@ -666,7 +702,7 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
   -- The compiled roster: every group, the turns, the packs.
   local spec = run("RO_HOLD", 1).spec
   eq(spec.waveN .. " " .. spec.groupN .. " " .. spec.anyAlts .. " " .. spec.lastAltWave, "20 428 1 20", "compiled")
-  eq(spec.pairN .. " " .. spec.anyPairEnemy .. " " .. spec.anyPairAlts, "3 1 0", "three pairs, every group a kind a pair")
+  eq(spec.pairN .. " " .. spec.anyPairEnemy .. " " .. spec.anyPairAlts, "5 1 0", "five pairs, every group a kind a pair")
   eq(spec.anyPack .. " " .. spec.anyTurn .. " " .. spec.anyCastFrom .. " " .. spec.anyDeathSpawn .. " " .. spec.anyFuse,
     "1 1 1 1 1", "the fields the roster uses")
   eq(#spec.altBossN, 4, "wave 20's alternatives")

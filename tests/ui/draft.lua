@@ -1190,10 +1190,18 @@ local THREAT_LINES = {
 }
 
 -- The roster's family pairs, as the starter draft's title names them.
-local PAIR_TITLES = { "Murlocs and the Scourge", "Defias and the Scourge", "Murlocs and the Defias" }
+local PAIR_TITLES = { "Murlocs and the Scourge", "Defias and the Scourge", "Murlocs and the Defias",
+  "Gnolls and the Scourge", "Gnolls and the Defias" }
 
--- Threat 3's line where the Defias hold the heavy half (pair 3).
+-- Threat 3's line where the Defias hold the heavy half (pairs 3 and 5).
 local DEFIAS_SAPPERS = "Sappers: stop them before they burst"
+
+-- Threat 3's line under each pair: the Scourge's zombies or the Defias'
+-- sappers, by the pair's heavy half.
+local ZOMBIES_LINES = {
+  "Zombies: stop them before they burst", "Zombies: stop them before they burst", DEFIAS_SAPPERS,
+  "Zombies: stop them before they burst", DEFIAS_SAPPERS,
+}
 
 local function seedOf(i) return 1000 + 7919 * i end
 
@@ -1218,7 +1226,7 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   local spec = ans.Driver.getWorld().spec
   eq(spec.threatN, 4, "the roster's four threats")
   -- Seeds 1000 + 7919 i: i 4 draws Swarms, i 1 Casters, i 3 Zombies;
-  -- then the first that draws Brutes. Their pairs (3, 2, 1 and 1) keep
+  -- then the first that draws Brutes. Their pairs (5, 4, 1 and 1) keep
   -- the shipped words of these threats.
   local seeds = { seedOf(4), seedOf(1), seedOf(3) }
   for i = 1, 100 do
@@ -1243,7 +1251,7 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   local _, line, title = starterLine(c, ans, w)
   ans.Content.sets.TH_PLAIN_WARRIOR = nil
   eq(line, L.DRAFT_STARTER_HINT, "content without threats: the hint")
-  eq(title .. " " .. w.pair, PAIR_TITLES[2] .. " 2", "its pair's title still")
+  eq(title .. " " .. w.pair, PAIR_TITLES[4] .. " 4", "its pair's title still")
   -- Every threat line at most as long as the hint, 36 characters.
   eq(#L.DRAFT_STARTER_HINT, 36, "the hint's length")
   for t = 1, 4 do check(#L["THREAT_LINE_" .. t] <= 36, "THREAT_LINE_" .. t .. " fits 36 characters") end
@@ -1251,17 +1259,30 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   eq(rawget(L, "THREAT_LINE_5"), nil, "four lines")
 end)
 
-test("draft: on the roster the starter draft's title names the run's family pair, and a murlocs + Defias run names its sappers apart", function()
+test("draft: on the roster the starter draft's title names the run's family pair, and a run against the Defias names its sappers apart", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2, Content = ans.L, ans.Sim, ans.Content
   local spec = ans.Driver.getWorld().spec
-  eq(spec.pairN, 3, "the roster's three pairs")
+  local pairN = spec.pairN
+  eq(pairN, 5, "the roster's five pairs")
   eq(#Content.pairLines, Content.roster.rules.pairs, "the starter's words for every pair, and no more")
-  -- Seeds 1000 + 7919 i that draw the Zombies threat: i 3 under pair 1,
-  -- i 29 under pair 2, i 21 under pair 3.
-  local seeds = { seedOf(3), seedOf(29), seedOf(21) }
-  local want = { THREAT_LINES[3], THREAT_LINES[3], DEFIAS_SAPPERS }
-  for pair = 1, 3 do
+  eq(#PAIR_TITLES .. " " .. #ZOMBIES_LINES, pairN .. " " .. pairN, "the words pinned for every pair")
+  -- Per pair and threat, the first seed 1000 + 7919 i of i 1-240 that
+  -- draws them.
+  local first = {}
+  for p = 1, pairN do first[p] = {} end
+  for i = 1, 240 do
+    local p, t = Sim2.World.pairOf(spec, seedOf(i)), Sim2.World.threatOf(spec, seedOf(i))
+    first[p][t] = first[p][t] or seedOf(i)
+  end
+  -- The Zombies threat under each pair.
+  local seeds = {}
+  for pair = 1, pairN do
+    seeds[pair] = first[pair][3]
+    check(seeds[pair], "pair " .. pair .. ": a seed of i 1-240 draws the Zombies threat")
+  end
+  local want = ZOMBIES_LINES
+  for pair = 1, pairN do
     local w = Sim2.newRun({ seed = seeds[pair], keystone = 1, class = "WARRIOR" })
     eq(w.threat .. " " .. w.pair, "3 " .. pair, "seed " .. seeds[pair] .. "'s threat and pair")
     local p, line, title = starterLine(c, ans, w)
@@ -1282,17 +1303,19 @@ test("draft: on the roster the starter draft's title names the run's family pair
     local _, line2, title2 = starterLine(c, ans, copy)
     eq(title2 .. " | " .. line2, title .. " | " .. line, "pair " .. pair .. ": the restored run's lines")
   end
-  -- Every other threat keeps its shipped line in every pair: i 4 draws
-  -- Swarms under pair 3, i 10 Casters under pair 3, i 37 Brutes under
-  -- pair 3.
-  for _, i in ipairs({ 4, 10, 37 }) do
-    local w = Sim2.newRun({ seed = seedOf(i), keystone = 1, class = "WARRIOR" })
-    eq(w.pair, 3, "i " .. i .. "'s pair")
-    local _, line = starterLine(c, ans, w)
-    eq(line, THREAT_LINES[w.threat], "i " .. i .. ": threat " .. w.threat .. "'s shipped line")
+  -- Every other threat keeps its shipped line in every pair.
+  for pair = 1, pairN do
+    for _, t in ipairs({ 1, 2, 4 }) do
+      local seed = first[pair][t]
+      check(seed, "pair " .. pair .. ": a seed of i 1-240 draws threat " .. t)
+      local w = Sim2.newRun({ seed = seed, keystone = 1, class = "WARRIOR" })
+      eq(w.pair .. " " .. w.threat, pair .. " " .. t, "seed " .. seed .. "'s pair and threat")
+      local _, line = starterLine(c, ans, w)
+      eq(line, THREAT_LINES[t], "pair " .. pair .. ": threat " .. t .. "'s shipped line")
+    end
   end
   -- The title fits where the plain starter title fits: no longer.
-  for pair = 1, 3 do
+  for pair = 1, pairN do
     check(#L["PAIR_" .. pair] <= #L.DRAFT_STARTER, "PAIR_" .. pair .. " no longer than DRAFT_STARTER")
   end
   -- A one-pair copy declares no pairs: both shipped lines.
