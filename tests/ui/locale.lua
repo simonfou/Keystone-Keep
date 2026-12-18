@@ -18,8 +18,9 @@ local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 -- names, every draft card's name and face, every node's name and face,
 -- every Keep node's name and face, the abilities named apart
 -- (Content.towerAbility), every card look's name and face
--- (Content.cardLook), the run statuses, and the line of each run threat
--- its content draws.
+-- (Content.cardLook), the run statuses, the line of each run threat its
+-- content draws, and for each family pair it draws the starter draft's
+-- title and the pair's own threat lines (Content.pairLines).
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
@@ -46,6 +47,15 @@ local function classKeys(class, content)
   end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   for t = 1, spec.threatN do keys[#keys + 1] = "THREAT_LINE_" .. t end
+  if spec.pairN > 1 then
+    for p = 1, spec.pairN do
+      local lines = assert(ns.Content.pairLines[p], class .. ": no starter words for family pair " .. p)
+      keys[#keys + 1] = lines.title
+      for t = 1, spec.threatN do
+        if lines.threat and lines.threat[t] then keys[#keys + 1] = lines.threat[t] end
+      end
+    end
+  end
   return keys, spec
 end
 

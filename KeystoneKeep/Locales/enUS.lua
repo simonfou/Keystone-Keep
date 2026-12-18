@@ -185,6 +185,13 @@ L.THREAT_LINE_1 = "Swarms: hit many at once"
 L.THREAT_LINE_2 = "Casters: interrupt or focus them"
 L.THREAT_LINE_3 = "Zombies: stop them before they burst"
 L.THREAT_LINE_4 = "Brutes: armor cuts, single targets"
+-- Threat 3's line where the Defias hold the heavy half (Content.pairLines).
+L.THREAT_LINE_3_DEFIAS = "Sappers: stop them before they burst"
+-- The roster's family pairs, the starter draft's title in their runs
+-- (Content.pairLines; no longer than DRAFT_STARTER).
+L.PAIR_1 = "Murlocs and the Scourge"
+L.PAIR_2 = "Defias and the Scourge"
+L.PAIR_3 = "Murlocs and the Defias"
 L.DRAFT_TITLE = "Choose a card"
 L.DRAFT_RARE = "Rare draft"
 L.DRAFT_AFTER_FMT = "Wave %.0f of %.0f survived"

@@ -954,9 +954,17 @@ function refreshDraft(p)
 		armed = nil
 	end
 	if d.n == 0 then
-		p.title:SetText(L.DRAFT_STARTER)
-		-- A run with a threat names it here, before its starter is chosen.
-		p.sub:SetText(world.threat > 0 and L["THREAT_LINE_" .. world.threat] or L.DRAFT_STARTER_HINT)
+		-- A run of content that draws family pairs names its pair as the
+		-- title (Content.pairLines); a run with a threat names it on the
+		-- second line, in its pair's own words where the pair has them.
+		local lines = spec.pairN > 1 and ns.Content.pairLines and ns.Content.pairLines[world.pair] or nil
+		p.title:SetText(lines and L[lines.title] or L.DRAFT_STARTER)
+		local own = lines and lines.threat and lines.threat[world.threat]
+		if own then
+			p.sub:SetText(L[own])
+		else
+			p.sub:SetText(world.threat > 0 and L["THREAT_LINE_" .. world.threat] or L.DRAFT_STARTER_HINT)
+		end
 	else
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
 		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))

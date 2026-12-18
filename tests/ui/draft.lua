@@ -1172,14 +1172,13 @@ for _, class in ipairs(ns.Content.classes) do
 end
 
 -- Hands world w to the driver at its starter draft; returns the draft
--- panel and its second line.
+-- panel, its title and its second line.
 local function starterLine(c, ans, w)
   ans.Driver.setWorld(w)
   ans.Panels.refresh()
   eq(ans.Panels.current(), "draft", "the starter draft")
   local p = ans.Panels.frames.draft
-  eq(p.title:GetText(), ans.L.DRAFT_STARTER, "the starter draft's title")
-  return p, p.sub:GetText()
+  return p, p.sub:GetText(), p.title:GetText()
 end
 
 -- Each threat's line: its name, then the answer it asks of the tower.
@@ -1190,14 +1189,37 @@ local THREAT_LINES = {
   "Brutes: armor cuts, single targets",
 }
 
+-- The roster's family pairs, as the starter draft's title names them.
+local PAIR_TITLES = { "Murlocs and the Scourge", "Defias and the Scourge", "Murlocs and the Defias" }
+
+-- Threat 3's line where the Defias hold the heavy half (pair 3).
+local DEFIAS_SAPPERS = "Sappers: stop them before they burst"
+
+local function seedOf(i) return 1000 + 7919 * i end
+
+-- Checks that font string f's text fits inside panel p's sides at the
+-- smallest window, in f's own font: the client's default font runs about
+-- 5 units a character at 10 px, in proportion to the font's size.
+local function fitsPanel(c, ans, p, f, what)
+  ans.Panels.layout(100, 100)
+  local s = p:GetEffectiveScale()
+  local panel = box(c, p)
+  local sl = c.rect(f)
+  local width = #f:GetText() * 5 * f.lineHeight / 10 * s
+  check(sl - width / 2 >= panel[1] - E and sl + width / 2 <= panel[2] + E,
+    ("%s: %q, about %.1f px, inside the panel's %.1f"):format(what, f:GetText(), width, panel[2] - panel[1]))
+  ans.Panels.layout(1000, 1000)
+  return width, panel[2] - panel[1]
+end
+
 test("draft: the starter draft names a roster run's threat on its second line, and a set without threats keeps its hint", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2 = ans.L, ans.Sim
   local spec = ans.Driver.getWorld().spec
   eq(spec.threatN, 4, "the roster's four threats")
   -- Seeds 1000 + 7919 i: i 4 draws Swarms, i 1 Casters, i 3 Zombies;
-  -- then the first that draws Brutes.
-  local function seedOf(i) return 1000 + 7919 * i end
+  -- then the first that draws Brutes. Their pairs (3, 2, 1 and 1) keep
+  -- the shipped words of these threats.
   local seeds = { seedOf(4), seedOf(1), seedOf(3) }
   for i = 1, 100 do
     if not seeds[4] and Sim2.World.threatOf(spec, seedOf(i)) == 4 then seeds[4] = seedOf(i) end
@@ -1205,29 +1227,79 @@ test("draft: the starter draft names a roster run's threat on its second line, a
   for t = 1, 4 do
     local w = Sim2.newRun({ seed = seeds[t], keystone = 1, class = "WARRIOR" })
     eq(w.threat, t, "seed " .. seeds[t] .. "'s threat")
-    local p, line = starterLine(c, ans, w)
+    local p, line, title = starterLine(c, ans, w)
+    eq(title, L["PAIR_" .. w.pair], "seed " .. seeds[t] .. ": its pair's title")
     eq(line, L["THREAT_LINE_" .. t], "threat " .. t .. "'s line")
     eq(line, THREAT_LINES[t], "threat " .. t .. "'s words")
-    -- Its text inside the panel's sides at the smallest window.
-    ans.Panels.layout(100, 100)
-    local s = p:GetEffectiveScale()
-    local panel = box(c, p)
-    local sl = c.rect(p.sub)
-    local width = #line * 5 * s
-    check(sl - width / 2 >= panel[1] - E and sl + width / 2 <= panel[2] + E, "threat " .. t .. ": the line inside the panel")
-    ans.Panels.layout(1000, 1000)
+    fitsPanel(c, ans, p, p.sub, "threat " .. t .. "'s line")
   end
-  -- The Warrior's set with rules that declare no threats.
+  -- The Warrior's set with rules that declare no threats: it still draws
+  -- pairs, so the title names the pair over the hint.
   local plain = T.deepCopy(ans.Content.sets.WARRIOR)
   plain.rules.threats = nil
   ans.Content.sets.TH_PLAIN_WARRIOR = plain
   local w = Sim2.newRun({ seed = seedOf(1), keystone = 1, class = "TH_PLAIN_WARRIOR" })
   eq(w.threat, 0, "no threat")
-  local _, line = starterLine(c, ans, w)
+  local _, line, title = starterLine(c, ans, w)
   ans.Content.sets.TH_PLAIN_WARRIOR = nil
   eq(line, L.DRAFT_STARTER_HINT, "content without threats: the hint")
+  eq(title .. " " .. w.pair, PAIR_TITLES[2] .. " 2", "its pair's title still")
   -- Every threat line at most as long as the hint, 36 characters.
   eq(#L.DRAFT_STARTER_HINT, 36, "the hint's length")
   for t = 1, 4 do check(#L["THREAT_LINE_" .. t] <= 36, "THREAT_LINE_" .. t .. " fits 36 characters") end
+  check(#L.THREAT_LINE_3_DEFIAS <= 36, "THREAT_LINE_3_DEFIAS fits 36 characters")
   eq(rawget(L, "THREAT_LINE_5"), nil, "four lines")
+end)
+
+test("draft: on the roster the starter draft's title names the run's family pair, and a murlocs + Defias run names its sappers apart", function()
+  local c, ans = draftOpen("warrior")
+  local L, Sim2, Content = ans.L, ans.Sim, ans.Content
+  local spec = ans.Driver.getWorld().spec
+  eq(spec.pairN, 3, "the roster's three pairs")
+  eq(#Content.pairLines, Content.roster.rules.pairs, "the starter's words for every pair, and no more")
+  -- Seeds 1000 + 7919 i that draw the Zombies threat: i 3 under pair 1,
+  -- i 29 under pair 2, i 21 under pair 3.
+  local seeds = { seedOf(3), seedOf(29), seedOf(21) }
+  local want = { THREAT_LINES[3], THREAT_LINES[3], DEFIAS_SAPPERS }
+  for pair = 1, 3 do
+    local w = Sim2.newRun({ seed = seeds[pair], keystone = 1, class = "WARRIOR" })
+    eq(w.threat .. " " .. w.pair, "3 " .. pair, "seed " .. seeds[pair] .. "'s threat and pair")
+    local p, line, title = starterLine(c, ans, w)
+    eq(title, L["PAIR_" .. pair], "pair " .. pair .. "'s title key")
+    eq(title, PAIR_TITLES[pair], "pair " .. pair .. "'s families")
+    eq(line, want[pair], "pair " .. pair .. ": the Zombies threat's line")
+    -- Both lines inside the panel's sides at the smallest window, the
+    -- title in its large font.
+    eq(p.title.lineHeight, 16, "the title's font")
+    local tw, pw = fitsPanel(c, ans, p, p.title, "pair " .. pair .. "'s title")
+    local lw = fitsPanel(c, ans, p, p.sub, "pair " .. pair .. "'s line")
+    print(("     pair %d at the smallest window: title %q %.1f px, line %q %.1f px, panel %.1f px"):format(pair,
+      title, tw, line, lw, pw))
+    -- A run restored from its snapshot draws its pair again from the
+    -- seed and shows the same lines.
+    local copy = assert(Sim2.restore(Sim2.snapshot(w), ans.Main.spec))
+    eq(copy.pair, pair, "pair " .. pair .. " restored")
+    local _, line2, title2 = starterLine(c, ans, copy)
+    eq(title2 .. " | " .. line2, title .. " | " .. line, "pair " .. pair .. ": the restored run's lines")
+  end
+  -- Every other threat keeps its shipped line in every pair: i 4 draws
+  -- Swarms under pair 3, i 10 Casters under pair 3, i 37 Brutes under
+  -- pair 3.
+  for _, i in ipairs({ 4, 10, 37 }) do
+    local w = Sim2.newRun({ seed = seedOf(i), keystone = 1, class = "WARRIOR" })
+    eq(w.pair, 3, "i " .. i .. "'s pair")
+    local _, line = starterLine(c, ans, w)
+    eq(line, THREAT_LINES[w.threat], "i " .. i .. ": threat " .. w.threat .. "'s shipped line")
+  end
+  -- The title fits where the plain starter title fits: no longer.
+  for pair = 1, 3 do
+    check(#L["PAIR_" .. pair] <= #L.DRAFT_STARTER, "PAIR_" .. pair .. " no longer than DRAFT_STARTER")
+  end
+  -- A one-pair copy declares no pairs: both shipped lines.
+  Content.sets.TH_PAIR3_WARRIOR = T.Balance.pairContent(Content.sets.WARRIOR, 3)
+  local w = Sim2.newRun({ seed = seeds[3], keystone = 1, class = "TH_PAIR3_WARRIOR" })
+  local _, line, title = starterLine(c, ans, w)
+  Content.sets.TH_PAIR3_WARRIOR = nil
+  eq(w.pair .. " | " .. title .. " | " .. line, "0 | " .. L.DRAFT_STARTER .. " | " .. THREAT_LINES[3],
+    "content without pairs: the plain title and the threat's shipped line")
 end)
