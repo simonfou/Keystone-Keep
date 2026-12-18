@@ -325,6 +325,110 @@ function Api.hideTooltip(owner)
 	end
 end
 
+-- Chat. A line leaves the addon only through Api.sendChat.
+local CHAT_TYPES = { GUILD = true, PARTY = true, SAY = true }
+local CHAT_MAX_BYTES = 255
+
+-- The addon's one chat send. It sends only while the saved data holds
+-- bragMuted == false exactly, on Forever, to one of CHAT_TYPES, a single
+-- plain line of 1 to CHAT_MAX_BYTES bytes. Returns whether the client
+-- took the call; the client gives no other answer.
+function Api.sendChat(text, chatType)
+	if type(ns.db) ~= "table" or type(ns.db.settings) ~= "table" or ns.db.settings.bragMuted ~= false then
+		return false
+	end
+	if Client.key ~= "forever" then
+		return false
+	end
+	if not CHAT_TYPES[chatType] or type(text) ~= "string" or text == ""
+		or #text > CHAT_MAX_BYTES or string.find(text, "[|\r\n]") then
+		return false
+	end
+	local send = Client.getFunction("C_ChatInfo.SendChatMessage")
+	if not send then
+		return false
+	end
+	return (pcall(send, text, chatType))
+end
+
+-- Whether the player is in a guild; false when unknown.
+function Api.inGuild()
+	local fn = Client.getFunction("IsInGuild")
+	if not fn then
+		return false
+	end
+	local ok, v = pcall(fn)
+	return ok and Client.unsecret(v) == true
+end
+
+-- Whether the player is in a party or raid of their own, not an instance
+-- group; false when unknown.
+function Api.inGroup()
+	local fn = Client.getFunction("IsInGroup")
+	local home = Client.lookup("LE_PARTY_CATEGORY_HOME")
+	if not fn or home == nil then
+		return false
+	end
+	local ok, v = pcall(fn, home)
+	return ok and Client.unsecret(v) == true
+end
+
+-- Whether the client restricts chat sent by addons right now; true when
+-- it cannot say.
+function Api.chatRestricted()
+	local fn = Client.getFunction("C_ChatInfo.InChatMessagingLockdown")
+	if not fn then
+		return true
+	end
+	local ok, v = pcall(fn)
+	return not ok or Client.unsecret(v) ~= false
+end
+
+-- Registers the addon's category in the game's settings, on Forever only:
+-- a checkbox and a dropdown in a vertical list. def = { name, check =
+-- { variable, label, tooltip, default, get, set }, choice = { variable,
+-- label, tooltip, default, get, set, options = { { value, label }, ... } } }.
+-- Returns the category's id, or nil when the client has no settings panel.
+-- Raises when the panel refuses an argument.
+function Api.registerSettings(def)
+	if Client.key ~= "forever" then
+		return nil
+	end
+	local S = Client.lookup("Settings")
+	if type(S) ~= "table" then
+		return nil
+	end
+	local category = S.RegisterVerticalLayoutCategory(def.name)
+	local c = def.check
+	local checkSetting = S.RegisterProxySetting(category, c.variable, "boolean", c.label, c.default, c.get, c.set)
+	S.CreateCheckbox(category, checkSetting, c.tooltip)
+	local d = def.choice
+	local choiceSetting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
+	local function options()
+		local container = S.CreateControlTextContainer()
+		for i = 1, #d.options do
+			container:Add(d.options[i].value, d.options[i].label)
+		end
+		return container:GetData()
+	end
+	S.CreateDropdown(category, choiceSetting, options, d.tooltip)
+	S.RegisterAddOnCategory(category)
+	return category:GetID()
+end
+
+-- Opens the game's settings at category id, on Forever only. false when
+-- it cannot.
+function Api.openSettings(id)
+	if Client.key ~= "forever" or id == nil then
+		return false
+	end
+	local open = Client.getFunction("Settings.OpenToCategory")
+	if not open then
+		return false
+	end
+	return (pcall(open, id))
+end
+
 -- A fresh run seed in 1 .. 2^31 - 2. Draws stay at 16 bits each: stock
 -- Lua 5.1 overflows on ranges of 2^31, and the client's generator cannot be
 -- seeded, so the seed is the only randomness that leaves this layer.
