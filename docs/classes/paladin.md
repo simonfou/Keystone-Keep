@@ -110,11 +110,11 @@ Holy Wrath's double damage and Exorcism's sure crit read the Unholy
 mark, which only Undead and Demons carry. On the roster only the Scourge
 is Undead (but for its Plagued Rat, a Beast), and it holds the heavy
 half of every family pair where neither the Defias nor the ogres hold
-it. A run against the Defias or the ogres holds no enemy they read:
-there Holy Wrath deals its plain damage and Exorcism crits at the
-tower's crit chance alone. Their faces are the same in every run, and
-the starter draft's title names the run's two families before the first
-pick.
+it. A run whose heavy half is the Defias or the ogres holds no enemy
+they read: there Holy Wrath deals its plain damage and Exorcism crits
+at the tower's crit chance alone. Their faces are the same in every
+run, and the starter draft's title names the run's two families before
+the first pick.
 
 Every Paladin ability takes the default rank step: +35% of its rank-1
 power per rank.
