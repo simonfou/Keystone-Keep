@@ -406,14 +406,16 @@ function Api.registerSettings(def)
 	S.CreateCheckbox(category, checkSetting, c.tooltip)
 	local d = def.choice
 	local choiceSetting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
-	local function options()
-		local container = S.CreateControlTextContainer()
-		for i = 1, #d.options do
-			container:Add(d.options[i].value, d.options[i].label)
-		end
-		return container:GetData()
+	-- The options are built here, so a call that fails leaves no category;
+	-- the panel then only reads them.
+	local container = S.CreateControlTextContainer()
+	for i = 1, #d.options do
+		container:Add(d.options[i].value, d.options[i].label)
 	end
-	S.CreateDropdown(category, choiceSetting, options, d.tooltip)
+	local data = container:GetData()
+	S.CreateDropdown(category, choiceSetting, function()
+		return data
+	end, d.tooltip)
 	S.RegisterAddOnCategory(category)
 	return category:GetID()
 end

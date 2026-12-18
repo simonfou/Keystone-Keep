@@ -74,7 +74,8 @@
 -- and is of the setting's type, and a variable registers once.
 -- c.settingsDefaults(id) is the panel's Defaults button for category id,
 -- or for every category when id is nil: each setting with a default is
--- set to it, a setting with a nil default is left.
+-- set to it, a setting with a nil default is left. While
+-- c.settingsRaise names a function of Settings, that function raises.
 
 local T = ...
 local Loader = T.Loader
@@ -743,6 +744,14 @@ function Client.new(opts)
         panel.opened[#panel.opened + 1] = id
       end,
     }
+    for name, fn in pairs(env.Settings) do
+      if type(fn) == "function" then
+        env.Settings[name] = function(...)
+          if c.settingsRaise == name then error(name .. ": refused", 2) end
+          return fn(...)
+        end
+      end
+    end
     function c.settingsDefaults(id)
       local list = {}
       for _, cat in ipairs(panel.categories) do

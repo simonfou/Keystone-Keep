@@ -6,11 +6,13 @@ local test, eq, check = T.test, T.eq, T.check
 
 -- A logged-in client, Forever unless opts.classic, with the game's
 -- settings panel unless opts.settings is false, in a guild and a group.
+-- opts.settingsRaise names a Settings function that raises.
 -- With opts.events, the addon is loaded and those events are fired in
 -- order instead of the login's own.
 local function client(opts)
   opts = opts or {}
   local c = T.client({ settings = opts.settings ~= false, saved = opts.saved })
+  c.settingsRaise = opts.settingsRaise
   if not opts.classic then
     c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
     c.env.issecretvalue = function() return false end
@@ -817,4 +819,25 @@ test("brag: a saved channel the addon does not know mutes the brag", function()
   win(c, ns, "MAGE", 1)
   eq(#c.sent, 1, "no saved channel: one line")
   eq(c.sent[1].chatType, "GUILD", "no saved channel: to Guild")
+end, nil, 2)
+
+test("brag: a settings call that fails at registration leaves no panel and posts nothing", function()
+  for _, name in ipairs({ "RegisterVerticalLayoutCategory", "RegisterProxySetting", "CreateCheckbox", "CreateDropdown",
+    "CreateControlTextContainer", "RegisterAddOnCategory" }) do
+    local c, ns = client({ settingsRaise = name })
+    eq(ns.Brag.panel, nil, name .. ": no panel id")
+    local registered = 0
+    for _, cat in ipairs(c.panel.categories) do
+      if cat.registered then registered = registered + 1 end
+    end
+    eq(registered, 0, name .. ": no category registered")
+    check(not ns.Brag.muted(), name .. ": unmuted")
+    win(c, ns, "MAGE", 1)
+    eq(#c.sent, 0, name .. ": nothing sent")
+  end
+  local c, ns = client()
+  c.settingsRaise = "CreateControlTextContainer"
+  local got = {}
+  for _, o in ipairs(c.panel.controls[2].options()) do got[#got + 1] = o.value end
+  eq(table.concat(got, " "), "GUILD PARTY SAY", "the dropdown's options need no settings call once registered")
 end, nil, 2)
