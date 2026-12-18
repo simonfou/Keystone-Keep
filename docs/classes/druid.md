@@ -394,7 +394,8 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   the run. A Skip heals nothing on the roster's rules.
 - What drafting is worth: a tower that skips every draft keeps Moonkin
   Form's rank-I Starfire and Typhoon. Typhoon holds the swarm, but Ras
-  Frostwhisper (wave 10) and the waves after him wear the tower down,
+  Frostwhisper (wave 10; Gilnid in a murlocs + Defias run) and the
+  waves after him wear the tower down,
   and the run ends on wave 11 or 12 (11 in 52 of i = 1-100, 12 in 48,
   `tools/balance.lua skip,random 1 100 DRUID`), where 68 of the random
   picker's 100 runs reach wave 12 or later.

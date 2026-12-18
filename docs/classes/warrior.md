@@ -469,8 +469,9 @@ seeds):
 - A family script loses nearly every run: it takes its family's cards in
   card order, whatever they are worth.
 - Always-Skip holds the ring on its starter alone (the sweep is most of
-  its damage), but its Skips heal nothing and Ras Frostwhisper leads
-  wave 10 with 4400 health and blows of 76: its tower's health runs out
+  its damage), but its Skips heal nothing and Ras Frostwhisper (Gilnid
+  in a murlocs + Defias run) leads wave 10 with 4400 health and blows
+  of 76: its tower's health runs out
   on wave 12 (100 of 100 runs, i = 1-100, `tools/balance.lua
   skip,random 1 100 WARRIOR`), where 72 of the random picker's 100 runs
   reach wave 14 or later.

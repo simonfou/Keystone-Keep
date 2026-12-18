@@ -294,10 +294,11 @@ seeds):
 - A family script loses nearly every run: it takes its family's cards in
   card order, whatever they are worth.
 - Always-Skip holds the ring on Fan of Knives at rank I, but its Skips
-  heal nothing and Ras Frostwhisper leads wave 10 with 4400 health and
-  blows of 76: its tower's health runs out on wave 11 (100 of 100 runs,
-  i = 1-100, `tools/balance.lua skip,random 1 100 ROGUE`), where 80 of
-  the random picker's 100 runs reach wave 12 or later.
+  heal nothing and Ras Frostwhisper (Gilnid in a murlocs + Defias run)
+  leads wave 10 with 4400 health and blows of 76: its tower's health
+  runs out on wave 11 (100 of 100 runs, i = 1-100, `tools/balance.lua
+  skip,random 1 100 ROGUE`), where 80 of the random picker's 100 runs
+  reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   each on wave 11, and the random picker wins none of the first 60, at
   most 9 (`randomGate`).

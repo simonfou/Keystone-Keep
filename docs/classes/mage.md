@@ -289,8 +289,9 @@ tune:
   card order, whatever they are worth.
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Shoot, Arcane Missiles, Arcane Explosion and Frost Armor. They hold
-  the swarm, but its Skips heal nothing and Ras Frostwhisper leads wave
-  10 with 4400 health and blows of 76: its health runs out there. Over
+  the swarm, but its Skips heal nothing and Ras Frostwhisper (Gilnid in
+  a murlocs + Defias run) leads wave 10 with 4400 health and blows of
+  76: its health runs out there. Over
   i = 1-100, 82 always-Skip runs end on wave 10, 17 on wave 9 and one on
   wave 8.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,

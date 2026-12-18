@@ -293,7 +293,8 @@ tune:
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Auto Shot, Multi-Shot, Scatter Shot, the wolf and Summon Hawk. They
   hold the swarm on the first waves, but its Skips heal nothing and Ras
-  Frostwhisper leads wave 10: always-Skip runs end on wave 11 or 12
+  Frostwhisper (Gilnid in a murlocs + Defias run) leads wave 10:
+  always-Skip runs end on wave 11 or 12
   (46 on 11, 54 on 12 on i = 1-100).
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   and the random picker wins 0 of the first 60, at most 9

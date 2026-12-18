@@ -195,9 +195,9 @@ tune:
   card order, whatever they are worth, and loses every run.
 - What drafting is worth: a tower that skips every draft keeps a rank-I
   Lightning Bolt, Chain Lightning and Fire Nova. They hold the swarm,
-  but its Skips heal nothing and Ras Frostwhisper leads wave 10 with
-  4400 health and blows of 76: its health runs out on wave 11 in 59 of
-  the 60 runs.
+  but its Skips heal nothing and Ras Frostwhisper (Gilnid in a murlocs +
+  Defias run) leads wave 10 with 4400 health and blows of 76: its health
+  runs out on wave 11 in 59 of the 60 runs.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).
