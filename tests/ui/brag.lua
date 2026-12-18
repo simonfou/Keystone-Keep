@@ -210,9 +210,9 @@ test("brag: on at install, and for a profile made before the feature", function(
   eq(tostring(ns.db.settings.bragMuted) .. " " .. ns.db.settings.bragChannel, "false GUILD", "a profile from before")
   eq(ns.db.settings.class, "MAGE", "its class kept")
   for _, v in ipairs({ "yes", 0, {}, "false" }) do
-    c, ns = client({ saved = { schema = 1, settings = { bragMuted = v, bragChannel = "RAID" } } })
+    c, ns = client({ saved = { schema = 1, settings = { bragMuted = v, bragChannel = "SAY" } } })
     eq(ns.db.settings.bragMuted, true, "a saved mute of " .. type(v) .. " " .. tostring(v) .. " reads as muted")
-    eq(ns.db.settings.bragChannel, "GUILD", "a saved channel RAID reads as Guild")
+    eq(ns.db.settings.bragChannel, "SAY", "the saved channel kept")
     check(ns.Brag.muted(), "muted")
   end
   c, ns = client({ saved = { schema = 1, settings = { bragMuted = false, bragChannel = "SAY" } } })
@@ -343,6 +343,11 @@ test("brag: saved data that did not load keeps the brag muted for the session", 
     c, ns = client({ saved = case[2] })
     eq(ns.db.settings.bragMuted, true, case[1] .. ": the fresh settings hold the mute")
     shut(c, ns, case[1])
+    c.slash("/kk unmute")
+    eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.BRAG_SAVED_UNREAD, case[1] .. ": /kk unmute says why not")
+    controls(c, ns):SetValue(false)
+    eq(ns.db.settings.bragMuted, true, case[1] .. ": unchecking is refused")
+    shut(c, ns, case[1] .. ", after an unmute")
   end
 end, nil, 1.2)
 
