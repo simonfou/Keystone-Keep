@@ -316,7 +316,7 @@ test("brag: saved data that did not load keeps the brag muted for the session", 
   after[#after + 1] = { "SAVED_VARIABLES_TOO_LARGE", ADDON }
   for what, events in pairs({ ["too large, before ADDON_LOADED"] = before, ["too large, after login"] = after }) do
     local c, ns = client({ events = events })
-    eq(ns.db.settings.bragMuted, false, what .. ": the fresh data reads unmuted")
+    eq(ns.db.settings.bragMuted, true, what .. ": the fresh data holds the mute")
     shut(c, ns, what)
     c.slash("/kk unmute")
     eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.BRAG_SAVED_UNREAD, what .. ": /kk unmute says why not")
@@ -339,7 +339,7 @@ test("brag: saved data that did not load keeps the brag muted for the session", 
   eq(ns.db.settings.bragMuted, true, "muting is taken")
   for _, case in ipairs({ { "a save that is no table", 5 }, { "settings that are no table", { schema = 1, settings = "x" } } }) do
     c, ns = client({ saved = case[2] })
-    eq(ns.db.settings.bragMuted, false, case[1] .. ": the fresh settings read unmuted")
+    eq(ns.db.settings.bragMuted, true, case[1] .. ": the fresh settings hold the mute")
     shut(c, ns, case[1])
   end
 end, nil, 1.2)
@@ -755,3 +755,46 @@ test("brag: on Classic Era, saved data that did not load, or after a Defaults re
   win(c, ns, "MAGE", 2)
   eq(#c.sent, 0, "after Defaults for every category: nothing sent")
 end, nil, 2.5)
+
+test("brag: saved data that did not load keeps the brag muted in the next session", function()
+  local before = { { "SAVED_VARIABLES_TOO_LARGE", ADDON } }
+  for _, e in ipairs(LOGIN) do before[#before + 1] = e end
+  local after = {}
+  for _, e in ipairs(LOGIN) do after[#after + 1] = e end
+  after[#after + 1] = { "SAVED_VARIABLES_TOO_LARGE", ADDON }
+  local cases = {
+    { "a save that is no table", { saved = 5 } },
+    { "settings that are no table", { saved = { schema = 1, settings = "x" } } },
+    { "too large, before ADDON_LOADED", { events = before } },
+    { "too large, after login", { events = after } },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local c, ns = client(case[2])
+    win(c, ns, "MAGE", 1)
+    eq(#c.sent, 0, what .. ": nothing sent in the session that read it")
+    c.fire("PLAYER_LOGOUT")
+    local saved = c.env.KeystoneKeepDB
+    eq(saved.settings.bragMuted, true, what .. ": the mute is saved")
+    c, ns = client({ saved = saved })
+    check(ns.Brag.muted(), what .. ": muted in the next session")
+    eq(controls(c, ns):GetValue(), true, what .. ": the checkbox reads checked")
+    win(c, ns, "MAGE", 2)
+    eq(#c.sent, 0, what .. ": nothing sent in the next session")
+    c.slash("/kk unmute")
+    check(not ns.Brag.muted(), what .. ": the player can unmute it then")
+    win(c, ns, "MAGE", 3)
+    eq(#c.sent, 1, what .. ": unmuted, a new best posts")
+  end
+  local c, ns = client({ saved = { schema = 99, settings = { bragMuted = false, bragChannel = "SAY" } } })
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "a newer version: nothing sent")
+  c.fire("PLAYER_LOGOUT")
+  local saved = c.env.KeystoneKeepDB
+  eq(saved.schema .. " " .. tostring(saved.settings.bragMuted) .. " " .. saved.settings.bragChannel, "99 false SAY",
+    "a newer version's data is left as it is")
+  c, ns = client({ saved = saved })
+  check(ns.Brag.muted(), "a newer version: muted again in the next session")
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 0, "a newer version: nothing sent in the next session")
+end, nil, 3)

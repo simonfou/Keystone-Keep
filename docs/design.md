@@ -331,8 +331,11 @@ out per run end and per class and level. `/kk settings` opens the
 settings; `/kk mute` and `/kk unmute` work from chat. If the game
 refuses a post, the brag stops until the next login or `/reload`. Saved
 data that does not load (too large to load, damaged, or from a newer
-version of the addon) keeps the brag muted for the session. Two limits
-remain: a saved-variables file that is deleted reads as a new install,
+version of the addon) keeps the brag muted for the session. Fresh data
+that replaces data too large or damaged is saved muted, so the brag
+stays muted in later sessions until the player unmutes it; data from a
+newer version is left as it is and mutes each session that reads it.
+Two limits remain: a saved-variables file that is deleted reads as a new install,
 so the brag is on again; and a mute set since the last logout or
 `/reload` is lost if the client crashes, since saved variables are
 written only then.

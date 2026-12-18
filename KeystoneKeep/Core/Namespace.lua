@@ -10,7 +10,9 @@ ns.state = {
 	reopenAfterCombat = false,
 	-- Set when the saved data did not load as this version reads it (too
 	-- large to load, damaged, or from a newer version); nothing clears it
-	-- for the session, and the brag stays muted while it is set.
+	-- for the session, and the brag stays muted while it is set. Fresh
+	-- data that replaces data too large or damaged holds the mute too, so
+	-- the next session reads it muted.
 	savedUnread = false,
 }
 
@@ -20,9 +22,13 @@ local migrations = {
 
 function ns.initDB(saved)
 	local db = saved
+	-- Whether the saved data or its settings are replaced by fresh ones:
+	-- too large to load, or damaged.
+	local replaced = ns.state.savedUnread == true
 	if type(db) ~= "table" then
 		if db ~= nil then
 			ns.state.savedUnread = true
+			replaced = true
 		end
 		db = {}
 	end
@@ -50,6 +56,7 @@ function ns.initDB(saved)
 	if type(db.settings) ~= "table" then
 		if db.settings ~= nil then
 			ns.state.savedUnread = true
+			replaced = true
 		end
 		db.settings = {}
 	end
@@ -57,10 +64,14 @@ function ns.initDB(saved)
 	if type(db.settings.class) ~= "string" then
 		db.settings.class = nil
 	end
-	-- The brag: on at install; a value that is not a boolean reads as muted.
+	-- The brag: on at install; a value that is not a boolean, or fresh
+	-- settings that replace saved ones, read as muted.
 	if db.settings.bragMuted == nil then
 		db.settings.bragMuted = false
 	elseif type(db.settings.bragMuted) ~= "boolean" then
+		db.settings.bragMuted = true
+	end
+	if replaced then
 		db.settings.bragMuted = true
 	end
 	local channel = db.settings.bragChannel
@@ -126,10 +137,15 @@ handlers.ADDON_LOADED = function(name)
 end
 
 -- Saved data too large to load: the addon runs on fresh data this
--- session, and the brag stays muted whatever that data says.
+-- session, and the brag stays muted whatever that data says. The fresh
+-- data holds the mute, whether it was built before or after this event.
 handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	if name == addonName then
 		ns.state.savedUnread = true
+		local s = type(ns.db) == "table" and ns.db.settings
+		if type(s) == "table" then
+			s.bragMuted = true
+		end
 	end
 end
 
