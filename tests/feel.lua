@@ -98,11 +98,12 @@ end
 -- threats, the first GATE_SEEDS / threatN seeds of each threat in i
 -- order, so that every threat weighs alike; otherwise the first
 -- GATE_SEEDS. On content that draws family pairs too (two or more), a
--- seed is taken only while its pair has fewer than its share, the seeds
--- over the pairs rounded up, so that the pairs weigh as alike as the
--- count allows: eight seeds read each of up to eight pairs once, not
--- every pair of more. Raises when the first GATE_SCAN seeds hold too
--- few.
+-- seed is taken only while its pair has fewer than its share: the seeds
+-- over the pairs rounded down, and one more for the first pairs to reach
+-- it while the remainder lasts. So the pairs' counts differ by one at
+-- most: eight seeds read each of up to eight pairs once at least, and
+-- eight distinct pairs of more. Raises when the first GATE_SCAN seeds
+-- hold too few.
 Feel.GATE_SCAN = 1000
 function Feel.gateSeeds(Sim, set)
   local n = Feel.GATE_SEEDS
@@ -112,7 +113,8 @@ function Feel.gateSeeds(Sim, set)
   local threatN = math.max(spec.threatN, 1)
   local want = math.floor(n / threatN)
   local total = want * threatN
-  local share = pairN > 1 and math.ceil(total / pairN) or total
+  local share = pairN > 1 and math.floor(total / pairN) or total
+  local over = pairN > 1 and total % pairN or 0
   local per, perPair, out, i = {}, {}, {}, 0
   for t = 1, threatN do per[t] = 0 end
   for p = 1, math.max(pairN, 1) do perPair[p] = 0 end
@@ -127,7 +129,8 @@ function Feel.gateSeeds(Sim, set)
     local seed = Feel.seed(i)
     local t = spec.threatN > 0 and Sim.World.threatOf(spec, seed) or 1
     local p = pairN > 1 and Sim.World.pairOf(spec, seed) or 1
-    if per[t] < want and perPair[p] < share then
+    if per[t] < want and (perPair[p] < share or perPair[p] == share and over > 0) then
+      if perPair[p] == share then over = over - 1 end
       per[t] = per[t] + 1
       perPair[p] = perPair[p] + 1
       out[#out + 1] = seed

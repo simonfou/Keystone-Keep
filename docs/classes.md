@@ -395,11 +395,14 @@ over 8 seeds `1000 + 7919 * i` (`Feel.GATE_SEEDS`) at `gateLevel` (default
 to 8; on the roster they are the first two seeds of each threat in i order
 (`Feel.gateSeeds`), so that every threat weighs alike in the gate (i = 1
 to 8 alone draw six caster runs). On content that draws two or more family
-pairs, a seed is also passed over while its pair already has its share of
-the eight, rounded up (3 of 8 with three pairs), so the pairs weigh as
-alike as eight seeds allow: past eight pairs, some pairs get no seed. The
-test takes about 2.5 s (8 runs) and states a cost of 3 s to the shards. It
-fails on every limit the family misses, and prints the numbers it read.
+pairs, a seed is also passed over once its pair has its share of the
+eight: the eight over the pairs rounded down, one more for the first pairs
+to reach it while the remainder lasts (3, 3 and 2 with three pairs; 2, 2,
+1, 1, 1, 1 with six). The pairs' counts differ by one at most: up to eight
+pairs, every pair gets a seed; past eight, eight pairs get one each and
+the others none. The test takes about 2.5 s (8 runs) and states a cost of
+3 s to the shards. It fails on every limit the family misses, and prints
+the numbers it read.
 The default limits sit in `Feel.GATES` (`tests/feel.lua`); shares are in
 percent (of the health the tower side removes, for damage), and an
 ordinary enemy carries neither the boss nor the elite flag. Every enemy

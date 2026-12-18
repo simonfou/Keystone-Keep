@@ -871,8 +871,9 @@ test("pairs: the feel gates' seeds weigh the pairs as alike as eight seeds allow
   local Feel = T.Feel
   sets.PR_PAIRONLY = base(nil, 3, waves(true))
   -- The rule spelled out: in i order, a seed is taken while its threat
-  -- has fewer than want and its pair fewer than share.
-  local function expect(set, threatN, pairN, want, share)
+  -- has fewer than want and its pair fewer than share, or share while
+  -- fewer than over pairs have gone past it.
+  local function expect(set, threatN, want, share, over)
     local spec = Sim.compile(sets[set])
     local out, perT, perP, i = {}, {}, {}, 0
     while #out < want * threatN do
@@ -880,29 +881,58 @@ test("pairs: the feel gates' seeds weigh the pairs as alike as eight seeds allow
       local seed = seedOf(i)
       local t = threatN > 1 and World.threatOf(spec, seed) or 1
       local p = World.pairOf(spec, seed)
-      if (perT[t] or 0) < want and (perP[p] or 0) < share then
-        perT[t], perP[p] = (perT[t] or 0) + 1, (perP[p] or 0) + 1
+      local had = perP[p] or 0
+      if (perT[t] or 0) < want and (had < share or had == share and over > 0) then
+        if had == share then over = over - 1 end
+        perT[t], perP[p] = (perT[t] or 0) + 1, had + 1
         out[#out + 1] = seed
       end
     end
-    return out, perT, perP
+    return out
+  end
+  -- What the seeds come to: their count by threat and by pair (sorted,
+  -- largest first, pairs with none included).
+  local function counts(set, seeds)
+    local spec = Sim.compile(sets[set])
+    local perT, perP = {}, {}
+    for t = 1, math.max(spec.threatN, 1) do perT[t] = 0 end
+    for p = 1, spec.pairN do perP[p] = 0 end
+    for _, seed in ipairs(seeds) do
+      local t = spec.threatN > 0 and World.threatOf(spec, seed) or 1
+      local p = World.pairOf(spec, seed)
+      perT[t], perP[p] = perT[t] + 1, perP[p] + 1
+    end
+    table.sort(perP, function(a, b) return a > b end)
+    return table.concat(perT, " ") .. " | " .. table.concat(perP, " ")
   end
   local cases = {
-    { "PR_FILL", 2, 3, 4, 3, "4 4", "3 3 2" },
-    { "PR_FIX", 4, 3, 2, 3, "2 2 2 2", "3 3 2" },
-    { "PR_PAIRONLY", 1, 3, 8, 3, "8", "3 3 2" },
+    { "PR_FILL", 2, 4, 2, 2, "4 4 | 3 3 2" },
+    { "PR_FIX", 4, 2, 2, 2, "2 2 2 2 | 3 3 2" },
+    { "PR_PAIRONLY", 1, 8, 2, 2, "8 | 3 3 2" },
   }
   for _, case in ipairs(cases) do
     local set = case[1]
     local seeds = Feel.gateSeeds(Sim, set)
-    local want, perT, perP = expect(set, case[2], case[3], case[4], case[5])
-    eq(table.concat(seeds, " "), table.concat(want, " "), set .. ": the seeds")
-    local pt, pp = {}, {}
-    for t = 1, case[2] do pt[t] = perT[t] end
-    for p = 1, case[3] do pp[p] = perP[p] end
-    table.sort(pp, function(a, b) return a > b end)
-    eq(table.concat(pt, " ") .. " | " .. table.concat(pp, " "), case[6] .. " | " .. case[7], set .. ": per threat | per pair")
+    eq(table.concat(seeds, " "), table.concat(expect(set, case[2], case[3], case[4], case[5]), " "), set .. ": the seeds")
+    eq(counts(set, seeds), case[6], set .. ": per threat | per pair")
   end
+  -- From five pairs on, each pair's count is eight seeds over the pairs
+  -- rounded down or up, every threat keeping its own: up to eight pairs
+  -- each get one at least, past eight, eight pairs one each.
+  local spread = {
+    [5] = "2 2 2 1 1", [6] = "2 2 1 1 1 1", [7] = "2 1 1 1 1 1 1", [8] = "1 1 1 1 1 1 1 1",
+    [9] = "1 1 1 1 1 1 1 1 0", [15] = "1 1 1 1 1 1 1 1 0 0 0 0 0 0 0",
+  }
+  for _, pairN in ipairs({ 5, 6, 7, 8, 9, 15 }) do
+    for _, threats in ipairs({ 0, 4 }) do
+      sets.PR_SPREAD = base(threats > 0 and threats or nil, pairN, waves(false))
+      local seeds = Feel.gateSeeds(Sim, "PR_SPREAD")
+      local byThreat = threats > 0 and "2 2 2 2" or "8"
+      eq(counts("PR_SPREAD", seeds), byThreat .. " | " .. spread[pairN],
+        ("%d pairs, %d threats: per threat | per pair"):format(pairN, threats))
+    end
+  end
+  sets.PR_SPREAD = nil
   -- One pair: as content without pairs.
   eq(table.concat(Feel.gateSeeds(Sim, "PR_ONE"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "), "one pair")
   sets.PR_PAIRONLY = nil
