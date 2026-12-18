@@ -216,7 +216,9 @@ test("budget: a full pool of bursts and three fading announcement lines stay wit
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they are over") end
 end, nil, 1)
 
--- The roster's token kinds, regular, lesser bosses and end bosses.
+-- Token kinds of the murlocs and the Scourge, regular, lesser bosses and
+-- end bosses: every roster slot once. A Defias kind takes its slot's
+-- ring, size, px and frame, and differs only by its display.
 local TOKEN_KINDS = { 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66 }
 
 test("budget: 500 entities drawn as tokens hold the same budget, a token moved costing one SetPoint as a square", function()

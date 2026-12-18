@@ -439,11 +439,11 @@ little, and a family near a limit can flip with a small content change.
 (`Feel.seeds`), not the gate's: over 20 or 40 seeds it shows how far a
 family sits from its limits. With `gate` in place of the seed count it
 plays the gate's own seeds (`Feel.gateSeeds`; on the roster i = 1, 2,
-3, 4, 9, 17, 18 and 20), so its numbers are the test's. On the 25
+3, 4, 9, 17, 21 and 30), so its numbers are the test's. On the 25
 families the options mark, read on the class's own set, `gate` and 40
 seeds (which hold the gate's eight) give a family's share of ordinary
-deaths within 28 within 3.2 points of each other and its crowd share
-within 3.5, and the gate's seeds read a lower `aliveMax` for 22 of them
+deaths within 28 within 1.6 points of each other and its crowd share
+within 4.3, and the gate's seeds read a lower `aliveMax` for 22 of them
 and the same for 3. `lua-5.1 tools/feel.lua <class> <family> <level> 20
 melee` prints that verdict for a family no option marks yet.
 

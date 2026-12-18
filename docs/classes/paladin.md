@@ -247,10 +247,13 @@ Keystone 1, no tree nodes, nothing bought.
 ### Balance numbers
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
-`tools/gate.sh paladin <outdir>`) on its default windows: the rows read
-on i = 23001-23240 (the scripts on its first 120), the value picker's
-table learned from 1920 random runs on i = 21001-22920, the spread table
-from 1920 on i = 30001-31920. Wins of 240:
+`tools/gate.sh paladin <outdir> pair=1`) on its default windows, every
+run under the murlocs and the Scourge, whose Undead carry the mark that
+Holy Wrath and Exorcism read; a run of the murlocs and the Defias holds
+no such enemy and wins less. The rows read on i = 23001-23240 (the
+scripts on its first 120), the value picker's table learned from 1920
+random runs on i = 21001-22920, the spread table from 1920 on
+i = 30001-31920. Wins of 240:
 
 | Row | Reads | Wins |
 | --- | --- | --- |
@@ -278,16 +281,17 @@ from 1920 on i = 30001-31920. Wins of 240:
 
 **Placement.** The class is placed on the wide windows
 ([classes.md](../classes.md#the-balance-gate)), `tools/gate.sh paladin
-<outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001`.
-Wins of 1920: the value picker 786 (40.9%) with its table and 783
-(40.8%) with the spread table, a mean of 40.9%; Holy Shock, Seal of Fury
-and Seal of Command forced 786 (40.9%), 609 (31.7%) and 942 (49.1%). G8,
-the value picker on both tables by run threat: Swarms 58.8%, Casters
-45.6%, Zombies 30.5%, Brutes 28.7%. Every row passes there. The second
-report window (`report=161001`, the same tables) reads a mean of 41.8%,
-every row passing; two readings sit within 2 points of their bound on
-both windows: Seal of Command forced, 49.1% and 49.2% (at most 50%), and
-the Swarms cell, 58.8% and 59.3% (at most 60%).
+<outdir> report=101001 n=1920 learn=103001 runs=3840 spread=107001
+pair=1`. Wins of 1920: the value picker 786 (40.9%) with its table and
+783 (40.8%) with the spread table, a mean of 40.9%; Holy Shock, Seal of
+Fury and Seal of Command forced 786 (40.9%), 609 (31.7%) and 942
+(49.1%). G8, the value picker on both tables by run threat: Swarms
+58.8%, Casters 45.6%, Zombies 30.5%, Brutes 28.7%. Every row passes
+there. The second report window (`report=161001`, the same tables and
+pair) reads a mean of 41.8%, every row passing; two readings sit within
+2 points of their bound on both windows: Seal of Command forced, 49.1%
+and 49.2% (at most 50%), and the Swarms cell, 58.8% and 59.3% (at most
+60%).
 
 ### Runs
 
@@ -296,7 +300,7 @@ seeds):
 
 | Picker | Wins, i = 1-20 | Mean wave | Alive mean / max | Damage taken a run |
 | --- | --- | --- | --- | --- |
-| greedy | 0% | 14.6 | 20.5 / 74 | 1708 |
+| greedy | 0% | 14.6 | 20.4 / 75 | 1708 |
 | holy | 0% | 14.9 | 20.6 / 84 | 1717 |
 | protection | 0% | 13.2 | 18.5 / 81 | 1775 |
 | retribution | 0% | 13.1 | 19.5 / 85 | 1709 |
@@ -315,8 +319,8 @@ seeds):
   on wave 11, and the random picker wins 1 of the first 60, at most 9
   (`randomGate`).
 - Consecration carries about half or more of every family's damage
-  (59.2%, 50.4% and 58.1%), Holy Strike 13.2% to 17.8%; Holy Shock 10.4%
-  and Exorcism 4.3% of Holy's, Retribution Aura 8.8% of Protection's,
+  (59.3%, 50.4% and 58.1%), Holy Strike 13.2% to 17.8%; Holy Shock 10.4%
+  and Exorcism 4.2% of Holy's, Retribution Aura 8.8% of Protection's,
   Seal of Command's judgement 13.8% of Retribution's. 96% to 98% of the
   ordinary deaths fall within 28.
 - A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
@@ -331,7 +335,7 @@ seeds):
   and 22), Retribution 19.5 and 48.4% (18 and 26); on 40 seeds
   (i = 1-40) 21.5 and 49.2%, 18.4 and 43.7%, 21.1 and 47.8%; on the
   gates' own seeds (`tools/feel.lua paladin family1,family2,family3 1
-  gate`) 21.3 and 49.6%, 19.3 and 41.9%, 19.9 and 48.6%. Consecration
+  gate`) 21.3 and 51.1%, 19.6 and 44.9%, 20.8 and 49.2%. Consecration
   thins the ring every second, so the role's 25 and 40% would measure
   the kit, not the family. The crowd shares clear their limits by 18
   points or more; the alive means, a count of enemies, by 1.5 to 2.6 on
@@ -355,12 +359,12 @@ seeds):
 
 | Casts | Holy | Protection | Retribution |
 | --- | --- | --- | --- |
-| Started a run | 85.2 | 68.4 | 71.5 |
-| Interrupted | 14.5% | 16.3% | 15.0% |
+| Started a run | 85.0 | 68.4 | 71.5 |
+| Interrupted | 14.6% | 16.3% | 15.0% |
 | Stopped otherwise | 0.1% | 0.1% | 0.0% |
-| Bolts interrupted, within 28 / 28 to 60 | 9.7% / 16.5% | 17.0% / 16.7% | 9.3% / 16.8% |
-| Heals interrupted, within 28 / 28 to 60 | 3.2% / 3.1% | 9.1% / 7.5% | 8.7% / 1.8% |
-| Summons interrupted, within 28 / 28 to 60 | 83.3% / 20.0% | 50.0% / 25.0% | 58.3% / 28.6% |
+| Bolts interrupted, within 28 / 28 to 60 | 10.1% / 16.4% | 17.0% / 16.7% | 9.3% / 16.8% |
+| Heals interrupted, within 28 / 28 to 60 | 6.5% / 3.1% | 9.1% / 7.5% | 8.7% / 1.8% |
+| Summons interrupted, within 28 / 28 to 60 | 75.0% / 20.5% | 50.0% / 25.0% | 58.3% / 28.6% |
 | Summons started beyond 60, a run | 2.7, none interrupted | 2.0, none interrupted | 2.0, none interrupted |
 
 ## Simplifications

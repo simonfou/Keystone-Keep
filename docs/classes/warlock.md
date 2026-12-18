@@ -230,9 +230,11 @@ content departs from the 1.x spells or simplifies them.
 
 Every family is ranged (`feel` in the class's test options); on the
 roster's contact waves the Rain of Fire at the tower kills most bodies
-within 20. The feel gate reads 8 seeds, two of each run threat (the
-first seeds of i = 1, 2, ... that draw each threat, `Feel.gateSeeds`),
-and each family's far-death limit sits under its share there.
+within 20. The feel gate reads 8 seeds, two of each run threat
+(`Feel.gateSeeds`: the first seeds in i order that draw each threat,
+passing over a seed whose family pair already has its share of the
+eight, [classes.md](../classes.md)), and each family's far-death limit
+sits under its share there.
 `tools/feel.lua`, keystone 1, the family scripts: `tools/feel.lua
 warlock family1,family2,family3 1 gate` for the gate's 8 seeds, and
 `tools/feel.lua warlock` on 20 seeds (i = 1-20). A far death is an
@@ -240,9 +242,9 @@ ordinary enemy's death beyond 28 of the tower:
 
 | Family | Far deaths, 8 seeds | Far deaths, 20 seeds | Far-death limit | Alive at once, 20 seeds |
 | --- | --- | --- | --- | --- |
-| Affliction | 8.7% | 8.3% | 6% | mean 19.6, max 95 |
-| Demonology | 14.9% | 13.3% | 9% | mean 20.0, max 88 |
-| Destruction | 17.0% | 15.8% | 14% | mean 20.1, max 85 |
+| Affliction | 8.6% | 8.3% | 6% | mean 19.6, max 95 |
+| Demonology | 14.1% | 13.3% | 9% | mean 20.0, max 88 |
+| Destruction | 17.2% | 15.8% | 14% | mean 20.1, max 85 |
 
 The alive limit is the ranged role's 250 for each family.
 

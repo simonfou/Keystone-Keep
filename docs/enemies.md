@@ -153,30 +153,30 @@ cooldown.
 
 ### The Defias Brotherhood (Humanoid; the harvest golems and the shredder Mechanical)
 
-Each holds its slot's row above. Display is the portrait's
-CreatureDisplayInfo id (`Content/RosterLooks.lua`); each kind takes its
-slot's ring, size and frame. Icon is the icon file id chosen for the
-kind; the board draws enemies as portraits and shows no enemy icon.
+Each holds its slot's row: a regular's in the tables above, a boss's
+under Bosses below. Display is the portrait's CreatureDisplayInfo id
+(`Content/RosterLooks.lua`); each kind takes its slot's ring, size,
+portrait side (px) and frame.
 
-| Kind | Key | Name | Slot | Display | Icon |
-| --- | --- | --- | --- | --- | --- |
-| 67 | THUG | Defias Thug | SW1 | 184 | 133694 |
-| 68 | NIGHTRUNNER | Defias Night Runner | RUN | 231 | 132294 |
-| 69 | HIGHWAYMAN | Defias Highwayman | SHO | 149 | 135426 |
-| 70 | SQUALLSHAPER | Defias Squallshaper | HEA | 129 | 136042 |
-| 71 | PIRATE | Defias Pirate | SW2 | 128 | 133693 |
-| 72 | WATCHER | Harvest Watcher | ARM | 71 | 134063 |
-| 73 | ENGINEER | Goblin Engineer | SAP | 1140 | 133710 |
-| 74 | SHREDDER | Goblin Shredder | BRU | 1269 | 132996 |
-| 75 | EVOKER | Defias Evoker | CAS | 277 | 135810 |
-| 76 | TASKMASTER | Defias Taskmaster | SUM | 184 | 134708 |
-| 77 | PADFOOT | Garrick Padfoot | L5S | 508 | 133644 |
-| 78 | THREDD | Bazil Thredd | L5X | 576 | 135428 |
-| 79 | FOEREAPER | Foe Reaper 4000 | H5 | 548 | 134065 |
-| 80 | MORTWAKE | Klaven Mortwake | L15 | 208 | 135640 |
-| 81 | GILNID | Gilnid | H10 | 1302 | 135819 |
-| 82 | GREENSKIN | Captain Greenskin | H20 | 1302 | 134441 |
-| 83 | VANCLEEF | Edwin VanCleef | L20 | 210 | 134166 |
+| Kind | Key | Name | Slot | Display |
+| --- | --- | --- | --- | --- |
+| 67 | THUG | Defias Thug | SW1 | 184 |
+| 68 | NIGHTRUNNER | Defias Night Runner | RUN | 231 |
+| 69 | HIGHWAYMAN | Defias Highwayman | SHO | 149 |
+| 70 | SQUALLSHAPER | Defias Squallshaper | HEA | 129 |
+| 71 | PIRATE | Defias Pirate | SW2 | 128 |
+| 72 | WATCHER | Harvest Watcher | ARM | 71 |
+| 73 | ENGINEER | Goblin Engineer | SAP | 1140 |
+| 74 | SHREDDER | Goblin Shredder | BRU | 1269 |
+| 75 | EVOKER | Defias Evoker | CAS | 277 |
+| 76 | TASKMASTER | Defias Taskmaster | SUM | 184 |
+| 77 | PADFOOT | Garrick Padfoot | L5S | 508 |
+| 78 | THREDD | Bazil Thredd | L5X | 576 |
+| 79 | FOEREAPER | Foe Reaper 4000 | H5 | 548 |
+| 80 | MORTWAKE | Klaven Mortwake | L15 | 208 |
+| 81 | GILNID | Gilnid | H10 | 1302 |
+| 82 | GREENSKIN | Captain Greenskin | H20 | 1302 |
+| 83 | VANCLEEF | Edwin VanCleef | L20 | 210 |
 
 The names are 1.x creatures and characters of Elwynn Forest, Westfall,
 Duskwood, the Stockade and the Deadmines, but for the Goblin Shredder.

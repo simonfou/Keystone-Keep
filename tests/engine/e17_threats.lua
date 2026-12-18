@@ -584,6 +584,12 @@ test("threats: the feel gates read as many seeds of each threat, the first of ea
   eq(table.concat(n, " "), "2 2 2 2", "each threat twice")
   table.sort(np, function(a, b) return a > b end)
   eq(table.concat(np, " "), "3 3 2", "the pairs as alike as eight seeds allow")
+  -- docs/classes.md lists the roster's gate seeds by their index i.
+  local idx = {}
+  for k, seed in ipairs(seeds) do idx[k] = ("%d"):format((seed - 1000) / 7919) end
+  local list = table.concat(idx, ", ", 1, #idx - 1) .. " and " .. idx[#idx]
+  local page = T.readFile(T.root .. "/docs/classes.md"):gsub("%s+", " ")
+  check(page:find("on the roster i = " .. list .. ")", 1, true), "docs/classes.md lists the gate's seeds: i = " .. list)
   eq(table.concat(Feel.gateSeeds(Sim, "LEGACY"), " "), table.concat(Feel.seeds(Feel.GATE_SEEDS), " "),
     "content without threats: the first seeds")
 end)
