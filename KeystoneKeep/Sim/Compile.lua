@@ -2266,7 +2266,7 @@ function Sim.compile(content)
     if grp.enemies ~= nil then
       if grp.enemy ~= nil then error("a group names both enemy and enemies", 0) end
       if spec.pairN == 0 then error("a group names enemies in content without pairs", 0) end
-      if type(grp.enemies) ~= "table" or listCount(grp.enemies) ~= spec.pairN or grp.enemies[spec.pairN + 1] ~= nil then
+      if type(grp.enemies) ~= "table" or listCount(grp.enemies) ~= spec.pairN then
         error("a group's enemies are not one a pair", 0)
       end
       local list = {}

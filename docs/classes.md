@@ -712,9 +712,11 @@ reported and outside the verdict: the same cells and the same two lines,
 per pair (`Balance.pairCells`, `Balance.pairLines`), a run's pair being
 the simulation's draw on its seed (`World.pairOf`). It is read once
 every pair has 200 report runs (`Balance.G9_RUNS`) and holds by G8's
-limits on every pair. With 15 pairs that takes 3000 report runs; to read
-one pair at full size, or two pairs on the same seeds, play the set
-under that pair alone with `pair=` (below).
+limits on every pair. The draw spreads the runs unevenly, so 200 runs a
+pair takes more than 200 times the pairs: on the seeds i = 260001-263840,
+2610 report runs with 11 pairs and 3414 with 15 (at 3000, the smallest of
+15 pairs holds 173). To read one pair at full size, or two pairs on the
+same seeds, play the set under that pair alone with `pair=` (below).
 
 A class is **placed on the wide windows**:
 

@@ -81,13 +81,13 @@
 --     the cells by each run's threat (Balance.threatCells), reported and
 --     not part of the verdict, read once every threat has
 --     Balance.G8_RUNS report runs. On a set with two or more family
---     pairs, G9 follows:
---     the same cells by each run's pair (Balance.pairCells and
---     Balance.pairLines), reported and read by G8's limits once every
---     pair has Balance.G9_RUNS report runs. The rows read the class by its gate rules
---     (the gate option of its test options, Balance.gateRules), which a
---     line names when there are any; rules=<file> reads it by the table
---     that Lua file returns instead, rules=none by none. Also written to
+--     pairs, G9 follows: the same cells by each run's pair
+--     (Balance.pairCells and Balance.pairLines), reported and read by
+--     G8's limits once every pair has Balance.G9_RUNS report runs. The
+--     rows read the class by its gate rules (the gate option of its test
+--     options, Balance.gateRules), which a line names when there are
+--     any; rules=<file> reads it by the table that Lua file returns
+--     instead, rules=none by none. Also written to
 --     <outdir>/report-<CLASS>-T<runs>-<learn>-<report>-n<n>-spread<i or
 --     none>.txt, a name of its own for each set of windows (and
 --     -rulesnone or -rules-<file name> after it with rules=, then

@@ -788,7 +788,12 @@ filters, modifiers and crits read. No step reads the type itself.
     kind under every pair. A group's kinds are all bosses or none, so it
     is a boss group under every pair or under none, and the last wave's
     boss groups decide the win alike under each pair: the run is won
-    once its own pair's bosses have spawned and died.
+    once its own pair's bosses have spawned and died. Elites are not held
+    alike: a group may name an elite under one pair and an ordinary enemy
+    under another. Whatever reads the elite flag (the elite bonus, the
+    frozen hold, the tools' `ultfrom`) reads each spawned enemy's own
+    kind, so it holds per pair; keeping a slot elite under every pair is
+    the content's choice.
   - A wave's alternative may list `pair`, the pair it belongs to, for a
     shape of that pair's own; an alternative without it belongs to every
     pair. As a wave whose alternatives list pairs starts, the same first

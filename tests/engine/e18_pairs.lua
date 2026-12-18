@@ -699,6 +699,10 @@ test("pairs: compile checks a group's enemies and refuses a pair on a wave or a 
   local MIX = "a group's enemies mix bosses and other enemies"
   eq(compileError(with(3, function(w) w[1].groups[1].enemies[2] = K_BOSS_A end)), MIX, "a boss among others")
   eq(compileError(with(3, function(w) w[3].alts[2].groups[1].enemies[1] = K_WALKER end)), MIX, "another among bosses")
+  -- Elites may mix: group 1 names an elite under pair 3 alone.
+  local elite = with(3, function() end)
+  elite.enemies[3].flags = D.FLAG_ELITE
+  eq(compileError(elite), nil, "an elite among others")
   -- One pair: a list of one kind.
   local one = Sim.compile(fillBase(nil, 1, { { at = 0, groups = { { enemies = { K_BRUTE }, count = 1, every = 1,
     delay = 0 } } } }))
