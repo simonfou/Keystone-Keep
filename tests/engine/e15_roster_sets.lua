@@ -63,7 +63,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   eq(R.rules.keystoneHighFrom, 5, "up to level 5")
   eq(R.rules.keystoneHighBp, 250, "and 2.5% a level above it")
   eq(R.rules.keystoneSteps[6], 0, "level 6 takes no hidden step: Fortified is its pressure")
-  eq(#R.rules.affixes, 3, "three affixes")
+  eq(#R.rules.affixes, 4, "four affixes")
   local fortified = R.rules.affixes[1]
   eq(fortified.id .. " " .. fortified.from .. " " .. fortified.who .. " " .. fortified.hpBp .. " " .. fortified.dmgBp,
     "1 6 " .. Sim.Defs.AFFIX_REGULAR .. " 400 400", "Fortified: regular enemies, +4% health and damage, from level 6")
@@ -73,6 +73,10 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   local shout = R.rules.affixes[3]
   eq(shout.id .. " " .. shout.kind .. " " .. shout.from .. " " .. shout.bp .. " " .. shout.stacks .. " " .. shout.radius,
     "3 " .. Sim.Defs.AFFIX_BOLSTER .. " 7 300 5 20", "Bolstering: 3% a stack, from level 7")
+  local tyrant = R.rules.affixes[4]
+  eq(tyrant.id .. " " .. tyrant.kind .. " " .. tyrant.from .. " " .. tyrant.who .. " " .. tyrant.hpBp .. " " .. tyrant.dmgBp,
+    "4 " .. Sim.Defs.AFFIX_SCALE .. " 8 " .. Sim.Defs.AFFIX_BOSSES .. " 1000 1000", "Tyrannical: elites and bosses, +10%, from level 8")
+  eq(R.rules.keystoneSteps[7] .. R.rules.keystoneSteps[8], "00", "levels 7 and 8 take no hidden step")
   eq(R.rules.threats, 4, "four run threats")
   eq(R.rules.pairs, 11, "eleven family pairs")
   local on, off, listed = 0, 0, {}
@@ -92,11 +96,12 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
         eq(spec.pairN, 11, class .. ": eleven family pairs")
         local f = 10000
         for k = 1, 9 do
-          if k > 1 then f = Sim.Int.bp(f, 10000 + (k == 6 and 0 or k > 5 and 250 or 800)) end
+          if k > 1 then f = Sim.Int.bp(f, 10000 + (k >= 6 and k <= 8 and 0 or k > 5 and 250 or 800)) end
           local run = Sim.newRun({ seed = 7, keystone = k, class = class })
           eq(run.cache.enemyBp, f, class .. ": the scale at level " .. k)
           eq(run.cache.hpReg, k >= 6 and Sim.Int.bp(f, 10400) or f, class .. ": regular health at level " .. k)
-          eq(run.cache.hpBig, f, class .. ": elite and boss health at level " .. k)
+          eq(run.cache.hpBig, k >= 8 and Sim.Int.bp(f, 11000) or f, class .. ": elite and boss health at level " .. k)
+          eq(run.cache.dmgBig, k >= 8 and Sim.Int.bp(f, 11000) or f, class .. ": elite and boss damage at level " .. k)
         end
       else
         off = off + 1

@@ -31,10 +31,11 @@
 -- family it measured; with all, that is the median BOSS_REFERENCE pins.
 -- The same arguments print the same numbers.
 -- Usage, from the repo root:
---   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]
+--   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node] [keystone=N]
 --   class: a class key (default SHAMAN), or all for every class with a
 --   set; seeds: runs per family (default 5, at most 5); node: the word
---   node for the node margins
+--   node for the node margins; keystone=N: measure at level N with its
+--   affixes (default 5, where the references are pinned)
 
 local root = (arg and arg[0] or ""):match("^(.*)/tools/[^/]*$") or "."
 local T = loadfile(root .. "/tests/lib.lua")(root)
@@ -42,10 +43,17 @@ local Sim, Balance, Content = T.Sim, T.Balance, T.ns.Content
 
 local which = (arg[1] or "SHAMAN"):upper()
 local seedN = math.min(tonumber(arg[2]) or #Balance.BOSS_SEEDS, #Balance.BOSS_SEEDS)
-local withNode = arg[3] == "node"
-if arg[3] and not withNode then
-  io.write("the third argument is node or nothing\n")
-  os.exit(1)
+local withNode = false
+for i = 3, #arg do
+  local level = arg[i]:match("^keystone=(%d+)$")
+  if arg[i] == "node" then
+    withNode = true
+  elseif level and tonumber(level) >= 1 and tonumber(level) <= T.Sim.Defs.KEYSTONE_MAX then
+    Balance.bossKeystone = tonumber(level)
+  else
+    io.write("the arguments after the seeds are node and keystone=N\n")
+    os.exit(1)
+  end
 end
 local classes = {}
 for _, class in ipairs(Content.classes) do

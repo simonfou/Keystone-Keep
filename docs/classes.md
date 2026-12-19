@@ -505,8 +505,8 @@ the first boss of its last wave or of each of that wave's alternatives.
   `i = first .. first + seeds - 1`. The keep ranks are trimmed to the
   level's Keep cap (4 points a level, nodes in content order), so
   `0,0,3,3` takes `0,0,3,1` at keystone 1.
-- `lua-5.1 tools/bossalone.lua [class|all] [seeds] [node]` measures each family
-  alone against each end boss at keystone 5, at the scale of the wave
+- `lua-5.1 tools/bossalone.lua [class|all] [seeds] [node] [keystone=N]` measures each family
+  alone against each end boss at keystone 5 (or at level N with its affixes, a report with no pinned reference), at the scale of the wave
   that brings it, with no affix on top. The build is the
   family's starter and cards in card order, each only when the draft
   could offer it to the build so far (spells up to the spell slots, one

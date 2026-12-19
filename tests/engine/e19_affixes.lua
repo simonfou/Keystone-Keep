@@ -464,3 +464,24 @@ test("bolster: the compile checks refuse a bad row", function()
   eq(bad(function(r) r.radius = 141 end), "content field radius out of range", "radius too wide")
   eq(bad(function(r) r.radius = nil end), "content field radius out of range", "no radius")
 end)
+
+test("boss alone: a keystone argument measures at that level and says its references are the keystone 5 ones", function()
+  local Balance = T.Balance
+  local function header(level)
+    Balance.bossKeystone = level
+    local out = {}
+    local ok, err = pcall(Balance.bossAloneReport, Sim, ns.Content, {}, function() return {} end, 1, false,
+      function(s) out[#out + 1] = s end)
+    Balance.bossKeystone = nil
+    check(ok, tostring(err))
+    return table.concat(out):match("^[^\n]*")
+  end
+  eq(header(nil), "keystone 5, no affix; each end boss's reference is its pinned median, past x1.5 reported", "as before")
+  eq(header(8),
+    "keystone 8 with its affixes; the references below are the keystone 5 medians, shown for comparison, past x1.5 reported",
+    "at 8")
+  local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && lua-5.1 tools/bossalone.lua SHAMAN 1 keystone=0 2>&1")
+  local out = p:read("*a")
+  p:close()
+  check(out:find("keystone=N", 1, true) and not out:find("with its affixes", 1, true), "level 0 is refused: " .. out)
+end)

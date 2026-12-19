@@ -260,8 +260,9 @@ Combat rules shared by every class:
   buys only nodes of the other branches, hence the smaller step there.
   Affixes, once built, change these numbers: they start at level 6, each
   level above 5 naming what makes it harder in place of the hidden 2.5%
-  step. Fortified (level 6), Mortal Wound and Bolstering (level 7) are built; levels 8 and 9
-  keep the 2.5% step until their own affix is built and tuned.
+  step. Fortified (level 6), Mortal Wound and Bolstering (level 7) and Tyrannical
+  (level 8) are built, and levels 6 to 8 take no hidden step; level 9 keeps
+  the 2.5% step until its own affix is built and tuned.
 - **Affixes**: Mythic+ affixes in tower-defense form, fixed per keystone
   level from a data table (`rules.affixes`: a row is active from its level
   up). The schedule, decided with the owner: none from +1 to +5; Fortified

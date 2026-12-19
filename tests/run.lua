@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 3440459859050600,
+  WARRIOR = 87669478794767,
 
-  PALADIN = 2364831446658104,
+  PALADIN = 3890313304123344,
 
-  HUNTER = 588617130800415,
+  HUNTER = 1856945361287733,
 
-  ROGUE = 307204548922745,
+  ROGUE = 672202744514056,
 
-  PRIEST = 1445221602624806,
+  PRIEST = 3360905873365081,
 
-  SHAMAN = 1297608830823269,
+  SHAMAN = 16915916561021,
 
-  MAGE = 887350129496735,
+  MAGE = 3259246463783085,
 
-  WARLOCK = 2925088243215442,
+  WARLOCK = 1987223799129726,
 
-  DRUID = 4445022995906187,
+  DRUID = 4348398081416293,
 }
 
 local GOLDEN_INPUTS = {
@@ -5628,7 +5628,7 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   local rogue = T.classFile("ROGUE").options
   eq(tool("rogue 1"), report("ROGUE", false, rogue), "rogue 1: the report")
   eq(tool("rogue 1 node"), report("ROGUE", true, rogue), "rogue 1 node: the report with the node lines")
-  check(tool("rogue 1 nodes"):find("the third argument is node or nothing", 1, true), "a wrong third argument")
+  check(tool("rogue 1 nodes"):find("the arguments after the seeds are node and keystone=N", 1, true), "a wrong third argument")
   -- The report's lines, on the legacy set with its own options.
   local plain, node = report(T.LEGACY, false, T.LEGACY_OPTIONS), report(T.LEGACY, true, T.LEGACY_OPTIONS)
   local line = "  enhancement  margin 4.63\n"

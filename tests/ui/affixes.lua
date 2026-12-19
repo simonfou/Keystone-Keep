@@ -67,7 +67,8 @@ test("affixes: the end screen of a win that opens a level names the affixes that
   end
   eq(hint(5, "won", 6), "Keystone +6 unlocked\n+6 adds Fortified", "a win at +5 opens +6")
   eq(hint(6, "won", 7), "Keystone +7 unlocked\n+7 adds Mortal Wound, Battle Shout", "a win at +6 opens +7")
-  eq(hint(7, "won", 8):find("adds", 1, true), nil, "+8 adds no new affix")
+  eq(hint(7, "won", 8), "Keystone +8 unlocked\n+8 adds Tyrannical", "a win at +7 opens +8")
+  eq(hint(8, "won", 9):find("adds", 1, true), nil, "+9 adds no new affix")
   check(not hint(5, "lost", 0):find("adds", 1, true), "a loss names none")
   check(not hint(5, "won", 0):find("adds", 1, true), "a win that opens nothing names none")
   Main.runUnlocked = 0

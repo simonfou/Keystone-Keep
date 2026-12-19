@@ -903,6 +903,10 @@ end
 -- tuned line. The boss stands at the scale of the wave that brings it,
 -- with no affix on top.
 Balance.BOSS_KEYSTONE = 5
+-- The keystone tools/bossalone.lua measures at when it is asked for another
+-- level (nil: BOSS_KEYSTONE). Only a report: the pinned references stay at
+-- BOSS_KEYSTONE.
+Balance.bossKeystone = nil
 Balance.BOSS_SEEDS = { 101, 202, 303, 404, 505 }
 -- The reference each family's time is read against, per end boss of
 -- Content.roster (keyed by kind): the median, over every family of the
@@ -1275,7 +1279,7 @@ end
 -- atTower, the ultimate waits until the boss stands at the tower, so that
 -- a pulse with a radius reaches it. Returns the world.
 function Balance.bossRun(Sim, class, f, seed, support, after, node, atTower)
-  local h = { seed = seed, keystone = Balance.BOSS_KEYSTONE, class = class }
+  local h = { seed = seed, keystone = Balance.bossKeystone or Balance.BOSS_KEYSTONE, class = class }
   if node then h.nodes, h.ult = 2 ^ (node - 1), node end
   local w = Sim.newRun(h)
   Balance.bossBuild(Sim, w, f, support)
@@ -1394,8 +1398,13 @@ function Balance.bossAloneReport(Sim, Content, classes, optionsOf, seedN, withNo
     if m == math.huge then return "none lost" end
     return ("%.2f"):format(m)
   end
-  write(("keystone %d, no affix; each end boss's reference is its pinned median, past x%.1f reported\n")
-    :format(Balance.BOSS_KEYSTONE, Balance.BOSS_SPREAD))
+  if Balance.bossKeystone and Balance.bossKeystone ~= Balance.BOSS_KEYSTONE then
+    write(("keystone %d with its affixes; the references below are the keystone %d medians, shown for comparison, past x%.1f reported\n")
+      :format(Balance.bossKeystone, Balance.BOSS_KEYSTONE, Balance.BOSS_SPREAD))
+  else
+    write(("keystone %d, no affix; each end boss's reference is its pinned median, past x%.1f reported\n")
+      :format(Balance.BOSS_KEYSTONE, Balance.BOSS_SPREAD))
+  end
   local read, byKind = {}, {}
   for _, class in ipairs(classes) do
     local options = optionsOf(class)

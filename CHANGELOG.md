@@ -543,6 +543,11 @@ inside the addon.
   tick, a fuse's own explosion, elites and bosses neither give nor take.
   A run in progress from an earlier version is dropped. The number is a
   starting value, untuned.
+- Tyrannical from +8 (simulation rules 42): elites and bosses have 10% more
+  health, melee damage and cast power. Levels 7 and 8 no longer take the
+  hidden 2.5% step, their affixes being their pressure. `tools/bossalone.lua`
+  takes `keystone=N` to measure at another level with its affixes. The
+  number is a starting value, untuned.
 
 ### Changed
 

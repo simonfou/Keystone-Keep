@@ -97,8 +97,10 @@ local rules = {
     -- gives each regular enemy within 20 units a stack, +3% health and melee
     -- damage, up to 5.
     { id = 3, kind = D.AFFIX_BOLSTER, from = 7, bp = 300, stacks = 5, radius = 20 },
+    -- Tyrannical (id 4): elites and bosses, +10% health and damage.
+    { id = 4, kind = D.AFFIX_SCALE, from = 8, who = D.AFFIX_BOSSES, hpBp = 1000, dmgBp = 1000 },
   },
-  keystoneSteps = { [6] = 0 },
+  keystoneSteps = { [6] = 0, [7] = 0, [8] = 0 },
 }
 
 local roster = {
