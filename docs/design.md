@@ -342,6 +342,45 @@ install, so the brag is on again; and a mute set since the last logout
 or `/reload` is lost if the client crashes, since saved variables are
 written only then.
 
+**Version notice** (WoW Forever only): the addon's version is the
+leading a.b.c of the TOC's `## Version` field; without one the notice
+stays silent. A few seconds after the first loading screen of a session,
+in a guild, the addon sends that version to the guild's copies of the
+addon: one addon message under its own prefix, `KeystoneKeep`, on the
+guild channel only, which no chat window shows. A message is read only
+from the guild channel, under that prefix, as a strict a.b.c (at most 16
+characters, a up to 99, b and c up to 999); anything else, and the
+player's own echo, is ignored.
+
+- A newer version prints "Keystone Keep 0.2.0 is available; this is
+  0.1.0." in the player's own chat window, once per session at most.
+  The newest version heard is saved with the server's time, and the
+  next login prints the line again while that version is newer than the
+  installed one and was heard within three days; otherwise it is
+  dropped.
+- An equal version does nothing, whoever sent it.
+- An older version schedules one reply with this version after a random
+  1 to 5 seconds. The reply is dropped when anyone sends a version equal
+  to or newer than this one meanwhile. Every send, the login's included,
+  goes through one throttle: one attempt per 10 seconds, whatever the
+  client answers, and a refused or throttled send is dropped, never
+  retried. No timer, no reply.
+
+So N players online cannot set off a storm or a loop: a reply only ever
+follows a strictly older version and carries a strictly newer one, so
+the versions along any chain of replies rise and the chain ends. After
+one login, a guild sends at most 1 + the number of distinct versions
+newer than the newcomer's when messages arrive faster than the delays
+spread, and at most 1 + the number of members running a newer version
+when replies cross. A checkbox in the addon's settings, on from install,
+turns the notice off: off, the addon sends, answers and prints nothing.
+It is independent of the brag's mute, which governs what other players
+see in chat; this message is invisible to them. A value that is not a
+boolean, fresh settings that replace damaged or too-large saved data,
+and saved data that did not load read as off, as the brag reads muted.
+Defaults turns it on. The notice works only while the settings panel
+that holds its switch is registered.
+
 ## 7. Content rollout
 
 1. **MVP** (internal): the Shaman alone, placeholders allowed, to validate
@@ -582,7 +621,9 @@ modified addon can send any score.
   settings. A score is sent only on a new personal best, and
   friends' scores are requested only when the leaderboard opens.
   The brag (section 6) is a plain chat line, not part of this messaging,
-  and has its own switch.
+  and has its own switch. The version notice (section 6) is a guild addon
+  message that carries the version alone, on from install with its own
+  switch; it is not part of this messaging either.
 - **Enabled only once tested**: the protocol stays disabled until a test
   between two clients passes in game, which also compares replay hashes
   across machines. Until then the leaderboard shows the player's own records
