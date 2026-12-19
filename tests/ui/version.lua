@@ -430,6 +430,7 @@ test("version: a kept version that is damaged, from the future or unreadable is 
     { "a malformed version", { version = "0.2", at = now } }, { "a version out of bounds", { version = "100.0.0", at = now } },
     { "a numeric version", { version = 2, at = now } }, { "a time ahead of the server", { version = "0.2.0", at = now + 10 } },
     { "an older version", { version = "0.0.9", at = now } }, { "the same version", { version = "0.1.0", at = now } },
+    { "a time that is not a number value", { version = "0.2.0", at = 0 / 0 } },
   }
   for _, case in ipairs(cases) do
     local c, ns = client({ saved = { schema = 1, settings = {}, versionSeen = case[2] }, keepPrinted = true })

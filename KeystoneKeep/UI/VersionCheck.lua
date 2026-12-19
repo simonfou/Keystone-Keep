@@ -179,7 +179,8 @@ end
 local function keptKey(seen, now)
 	local key = type(seen) == "table" and VersionCheck.key(seen.version)
 	local at = type(seen) == "table" and seen.at
-	if not key or key <= ownKey or type(at) ~= "number" or at > now or now - at > VersionCheck.KEEP_SECONDS then
+	if not key or key <= ownKey or type(at) ~= "number" or at ~= at or at > now
+		or now - at > VersionCheck.KEEP_SECONDS then
 		return nil
 	end
 	return key
@@ -288,8 +289,12 @@ local function heard(prefix, text, channel, sender)
 	end
 end
 
--- CHAT_MSG_ADDON, registered on Forever only.
+-- CHAT_MSG_ADDON, registered on Forever only. It fires for every addon's
+-- messages: another prefix returns before anything is allocated.
 function VersionCheck.onAddonMessage(prefix, text, channel, sender)
+	if ns.Client.unsecret(prefix) ~= ns.Api.ADDON_PREFIX then
+		return
+	end
 	guarded(heard, prefix, text, channel, sender)
 end
 
