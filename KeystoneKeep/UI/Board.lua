@@ -172,7 +172,9 @@ local FRAMES = {
 local FRAME_FLASH = 0.45
 
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
-local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW = 3, 4, 5, 6
+local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW, TINT_BOLSTER = 3, 4, 5, 6, 7
+-- The stacks of Bolstering (Battle Shout) from which an enemy shows its tint.
+local BOLSTER_TINT_AT = 3
 -- What each tint paints over a look, as r, g, b in 0-1, by name. The
 -- control states stay apart from the flash, the cast and every enemy look
 -- they paint: tokenStun is a token's stun, paler than a square's so it
@@ -185,6 +187,7 @@ local TINTS = {
 	frozen = { 0.6, 0.9, 1 },
 	root = { 0.43, 0.55, 0.16 },
 	slow = { 0.27, 0.43, 1 },
+	bolster = { 0.61, 1, 0 },
 }
 Board.TINTS = TINTS
 local TINT_RGB = {
@@ -194,6 +197,7 @@ local TINT_RGB = {
 	[TINT_FROZEN] = TINTS.frozen,
 	[TINT_ROOT] = TINTS.root,
 	[TINT_SLOW] = TINTS.slow,
+	[TINT_BOLSTER] = TINTS.bolster,
 }
 -- A token's tints: a square's, but for the stun.
 local TOKEN_RGB = {}
@@ -994,6 +998,7 @@ function Board.render(world, alpha)
 	-- Each nil on a hand-built world that lacks the column.
 	local stunU, rootU, slowU, ctlBits = ent.stunUntil, ent.rootUntil, ent.slowUntil, ent.ctlBits
 	local states = stunU and rootU and slowU
+	local bolsterU = ent.bolster
 	local waits, lifeEnds = ent.wait, ent.lifeEnd
 	local mines = waits and minesOf(world)
 	local blink = floor(tick / MINE_BLINK_TICKS) % 2 == 1
@@ -1143,6 +1148,10 @@ function Board.render(world, alpha)
 				if mine and blink and under == TINT_NONE and waits[i] == 0
 					and (not lifeEnds or lifeEnds[i] - tick <= MINE_BLINK_LEFT) then
 					under = TINT_FLASH
+				end
+				-- Under every other state: a body rallied to the tint's stacks.
+				if under == TINT_NONE and bolsterU and bolsterU[i] >= BOLSTER_TINT_AT then
+					under = TINT_BOLSTER
 				end
 			end
 			local tint = flashing and TINT_FLASH or under

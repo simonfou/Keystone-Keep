@@ -115,6 +115,11 @@ local function rebuildCache(world)
     local a = list[i]
     if a.kind == Defs.AFFIX_WOUND then cache.woundBp, cache.woundMax, cache.woundTicks = a.stepBp, a.stacks, a.ticks end
   end
+  cache.bolBp, cache.bolMax, cache.bolRadius = 0, 0, 0
+  for i = 1, n do
+    local a = list[i]
+    if a.kind == Defs.AFFIX_BOLSTER then cache.bolBp, cache.bolMax, cache.bolRadius = a.bp, a.stacks, a.radius end
+  end
   cache.ultimate = Sim.ultimateOf(world.spec, world.header)
   local ent = world.ent
   cache.bossN = 0
@@ -372,6 +377,10 @@ function Sim.restore(s, specOf)
     if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end
     if pets and not samePets(world, pets) then return nil, "snapshot pet out of range" end
     local c = world.cache
+    local bolster = world.ent.bolster
+    for i = 1, world.ent.top do
+      if bolster[i] < 0 or bolster[i] > c.bolMax then return nil, "snapshot bolster out of range" end
+    end
     if world.woundN < 0 or world.woundN > c.woundMax or world.woundUntil < 0 or world.woundUntil > world.tick + c.woundTicks
       or world.woundCarry < 0 or world.woundCarry >= Defs.BP then
       return nil, "snapshot wound out of range"

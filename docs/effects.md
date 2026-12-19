@@ -2194,6 +2194,20 @@ tower (leech, a trigger's heal) is cut by `stepBp` a stack of what
 heals, rounded down with the lost fraction carried to the next heal. The
 stacks, their lapse tick and the carry are saved (snapshot format 17).
 
+An `AFFIX_BOLSTER` row (Bolstering) has `bp` (1 to 2,000), `stacks` (1 to
+10) and `radius` (units, 1 to 140). A regular enemy (neither elite nor
+boss) that dies of a hit (a tower, ward, pet or status hit; not its own
+explosion) gives one stack to each living regular enemy within `radius` of
+where it fell, at the end of the tick once the dead are freed and before the
+tick's death spawns, so a body killed in the same tick gives nothing and a
+split's adds are never rallied by it. A stack adds `bp` of the body's
+health, rounded down with a point more for the share of the bodies its id
+names (the spawn's rule), to its maximum and its current health, and `bp`
+to its melee hit by the same rule. Stacks stop at `stacks`, are saved in
+a per-enemy column (snapshot format 18, written only in content with such
+a row) and are zeroed with the slot. The board tints a body at three stacks
+or more.
+
 ### Tower (`tower`)
 
 | Field | Unit, range | Default | What |

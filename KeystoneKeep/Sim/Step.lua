@@ -249,6 +249,7 @@ function Step.run(world)
   applyQueue(world)
   local splits = world.spec.anyDeathSpawn == 1
   if world.draft.open == 1 then
+    Enemy.bolsterAll(world)
     if splits then Enemy.splitAll(world) end
     return
   end
@@ -263,6 +264,7 @@ function Step.run(world)
   if world.status == "running" then Buff.run(world) end
   if world.status == "running" then Ally.run(world) end
   World.compact(world)
+  Enemy.bolsterAll(world)
   if splits then Enemy.splitAll(world) end
   if world.status == "running" and won(world) then world.status = "won" end
   world.tick = world.tick + 1

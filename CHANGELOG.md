@@ -536,6 +536,13 @@ inside the addon.
   hit. The tower's health bar shows the stacks it bears, and the setup
   panel and the tooltip name the affix. A run in progress from an earlier
   version is dropped. The number is a starting value, untuned.
+- Battle Shout (Bolstering) from +7 (simulation rules 41, snapshot format
+  18): when a regular enemy dies of a hit, each regular enemy within 20
+  units gains a stack, 3% more health and melee damage, up to 5. A body
+  at three stacks is tinted green on the board. Enemies killed in the same
+  tick, a fuse's own explosion, elites and bosses neither give nor take.
+  A run in progress from an earlier version is dropped. The number is a
+  starting value, untuned.
 
 ### Changed
 

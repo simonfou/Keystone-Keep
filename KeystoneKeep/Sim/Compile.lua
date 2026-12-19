@@ -1886,13 +1886,14 @@ function Sim.compile(content)
   end
   -- Affixes: rows active from a keystone level up. At most one row per
   -- (kind, who), so two rows of one kind never multiply.
+  spec.anyBolster = 0
   spec.affixN = listCount(rules.affixes)
   if spec.affixN > Defs.AFFIX_MAX then error("too many affixes", 0) end
   spec.affixes = {}
   local affixSeen = {}
   for i = 1, spec.affixN do
     local row = rules.affixes[i]
-    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_WOUND), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
+    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_BOLSTER), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
     if affixSeen["id" .. a.id] then error("duplicate affix id", 0) end
     affixSeen["id" .. a.id] = true
     if a.kind == Defs.AFFIX_SCALE then
@@ -1907,6 +1908,14 @@ function Sim.compile(content)
       a.stacks = need(row, "stacks", 1, 15)
       a.ticks = need(row, "ticks", 1, 1200)
       if a.stepBp * a.stacks > Defs.BP then error("wound cuts more than all healing", 0) end
+    end
+    if a.kind == Defs.AFFIX_BOLSTER then
+      -- A regular enemy's death gives each regular enemy within radius one
+      -- stack of bp more health and melee damage, up to stacks.
+      a.bp = need(row, "bp", 1, 2000)
+      a.stacks = need(row, "stacks", 1, 10)
+      a.radius = need(row, "radius", 1, 140) * SUB
+      spec.anyBolster = 1
     end
     local key = a.kind * 10 + (a.who or 0)
     if affixSeen[key] then error("two affixes of one kind and target", 0) end

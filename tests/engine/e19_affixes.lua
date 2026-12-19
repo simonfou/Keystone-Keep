@@ -64,6 +64,10 @@ sets.AF_WOUND.waves = { { at = 0, groups = {} } }
 sets.AF_WOUND_DODGE = base({ wound(2) })
 sets.AF_WOUND_DODGE.tower.mods[2] = { stat = D.M_DODGE, value = 10000 }
 
+-- Bolstering from 2: +3% a stack, up to 3 stacks, radius 20 units.
+sets.AF_BOLSTER = base({ { id = 3, kind = D.AFFIX_BOLSTER, from = 2, bp = 300, stacks = 3, radius = 20 } })
+sets.AF_BOLSTER.waves = { { at = 0, groups = {} } }
+
 -- Levels 3 and 5 named in the table; and a level 6 named past the high rule.
 sets.AF_STEPS = base(nil, { [3] = 0, [5] = 5000 })
 sets.AF_STEPS.rules.keystoneBp = 1000
@@ -348,4 +352,115 @@ test("wound: a save of the earlier format is refused, as the stacks it lacks cha
   local bad, err = Sim.restore(Sim.snapshot(w))
   eq(bad, nil, "refused")
   eq(err, "unsupported snapshot format", "named")
+end)
+
+-- Bodies of spec index i standing still on the ring at the rays dirs (4 rays
+-- are about 10 units apart there, 40 about 98), then the world.
+local function pack(class, i, dirs)
+  local w = run(class, 2)
+  local slots = {}
+  for k, dir in ipairs(dirs) do
+    local s = World.spawnEnemy(w, i, dir)
+    w.ent.speed[s] = 0
+    slots[k] = s
+  end
+  return w, slots
+end
+
+local function kill(w, s) Sim.Effect.hurt(w, w.towerSlot, s, 1000000, 0) end
+
+test("bolster: a regular enemy killed by a hit gives one stack to each regular within the radius, and its health and hit grow", function()
+  local w, s = pack("AF_BOLSTER", I_WALKER, { 0, 4, 8, 40 })
+  kill(w, s[1])
+  Sim.step(w)
+  local ent = w.ent
+  eq(ent.bolster[s[2]] .. " " .. ent.bolster[s[3]] .. " " .. ent.bolster[s[4]], "1 1 0", "10 and 20 units away rallied, 98 not")
+  eq(ent.maxHp[s[2]] .. " " .. ent.hp[s[2]], "1030 1030", "+3% health, in both")
+  eq(ent.maxHp[s[4]], 1000, "the far one untouched")
+end)
+
+test("bolster: the stacks stop at the row's most, and a killed body rallies once", function()
+  local w, s = pack("AF_BOLSTER", I_WALKER, { 0, 1, 2, 3, 4, 5, 6 })
+  for k = 1, 5 do
+    kill(w, s[k])
+    Sim.step(w)
+  end
+  eq(w.ent.bolster[s[6]] .. " " .. w.ent.bolster[s[7]], "3 3", "five kills, three stacks at most")
+  eq(w.ent.maxHp[s[6]], 1000 + 30 + 30 + 31, "each stack on the grown health")
+end)
+
+test("bolster: elites and bosses neither give nor take, and a pack killed in one tick rallies no one", function()
+  local w = run("AF_BOLSTER", 2)
+  local walkers, big = {}, {}
+  for k, dir in ipairs({ 0, 2 }) do walkers[k] = World.spawnEnemy(w, I_WALKER, dir) end
+  big[1] = World.spawnEnemy(w, I_ELITE, 1)
+  big[2] = World.spawnEnemy(w, I_BOSS, 3)
+  for _, s in ipairs({ walkers[1], walkers[2], big[1], big[2] }) do w.ent.speed[s] = 0 end
+  kill(w, big[1])
+  Sim.step(w)
+  eq(w.ent.bolster[walkers[1]] .. w.ent.bolster[walkers[2]], "00", "an elite's death rallies no one")
+  kill(w, walkers[1])
+  Sim.step(w)
+  eq(w.ent.bolster[big[2]], 0, "a boss takes none")
+  eq(w.ent.bolster[walkers[2]], 1, "a regular does")
+  local w2, s2 = pack("AF_BOLSTER", I_WALKER, { 0, 2, 4 })
+  kill(w2, s2[1])
+  kill(w2, s2[2])
+  Sim.step(w2)
+  eq(w2.ent.bolster[s2[3]], 2, "the survivor takes one for each of the two that fell")
+end)
+
+test("bolster: a body that explodes rallies no one", function()
+  local w, s = pack("AF_BOLSTER", I_WALKER, { 0, 4 })
+  Sim.Effect.explode(w, s[1])
+  Sim.step(w)
+  eq(w.ent.bolster[s[2]], 0, "a fuse's own death")
+end)
+
+test("bolster: a hit grows with the stacks by the fraction-by-id rule, and a reused slot starts clean", function()
+  local w, s = pack("AF_BOLSTER", I_WALKER, { 0, 4 })
+  kill(w, s[1])
+  Sim.step(w)
+  local victim = s[2]
+  w.ent.speed[victim] = 100
+  w.ent.dist[victim] = 0
+  local t = w.towerSlot
+  local before = w.ent.hp[t]
+  for _ = 1, 25 do
+    Sim.step(w)
+    if w.ent.hp[t] < before then break end
+  end
+  eq(before - w.ent.hp[t], 103, "100 x 1.03")
+  kill(w, victim)
+  Sim.step(w)
+  local fresh = World.spawnEnemy(w, I_WALKER, 10)
+  eq(w.ent.bolster[fresh], 0, "a new body takes no stacks of the one before it")
+end)
+
+test("bolster: a restore keeps the stacks and refuses ones the content cannot have", function()
+  local w, s = pack("AF_BOLSTER", I_WALKER, { 0, 4, 8 })
+  kill(w, s[1])
+  Sim.step(w)
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.ent.bolster[s[2]] .. r.ent.bolster[s[3]], "11", "kept")
+  eq(Sim.snapshot(r), Sim.snapshot(w), "the same world")
+  w.ent.bolster[s[2]] = 4
+  local bad, err = Sim.restore(Sim.snapshot(w))
+  eq(bad, nil, "more stacks than the row's most")
+  eq(err, "snapshot bolster out of range", "named")
+  local none = Sim.newRun({ seed = 7, keystone = 1, class = "AF_BOLSTER" })
+  none.ent.bolster[1] = 1
+  eq((Sim.restore(Sim.snapshot(none))), nil, "a stack where the level has no affix")
+end)
+
+test("bolster: the compile checks refuse a bad row", function()
+  local function bad(mutate)
+    local row = { id = 3, kind = D.AFFIX_BOLSTER, from = 2, bp = 300, stacks = 3, radius = 20 }
+    mutate(row)
+    return compileError(base({ row }))
+  end
+  eq(bad(function(r) r.bp = 0 end), "content field bp out of range", "no bp")
+  eq(bad(function(r) r.stacks = 11 end), "content field stacks out of range", "stacks over 10")
+  eq(bad(function(r) r.radius = 141 end), "content field radius out of range", "radius too wide")
+  eq(bad(function(r) r.radius = nil end), "content field radius out of range", "no radius")
 end)

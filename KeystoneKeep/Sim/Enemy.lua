@@ -60,6 +60,15 @@ local function besideRay(dir, k)
 end
 
 -- Enemy s's damage after its weaken.
+-- A bolstered enemy's hit: its damage times (1 + stacks x bp), a point more
+-- for the share of the bodies the fraction names (the spawn's rule).
+local function bolstered(world, s, dmg, stacks)
+  local raw = dmg * (Defs.BP + stacks * world.cache.bolBp)
+  local out = floorDiv(raw, Defs.BP)
+  if Int.floorMod(world.ent.id[s] * 7919 + 4111, Defs.BP) < raw - out * Defs.BP then out = out + 1 end
+  return out
+end
+
 local function weakened(world, s, dmg)
   local w = Effect.strongest(world, s, "weakenBp")
   if w > 0 then dmg = bp(dmg, Defs.BP - w) end
@@ -309,6 +318,8 @@ function Enemy.act(world)
                   cd[slot] = ent.cooldown[slot] - 1
                   if slowA > 0 then cd[slot] = cd[slot] + bp(ent.cooldown[slot], slowA) end
                   local dmg = ent.damage[slot]
+                  local stacks = ent.bolster[slot]
+                  if stacks > 0 then dmg = bolstered(world, slot, dmg, stacks) end
                   if weaken then dmg = weakened(world, slot, dmg) end
                   local how = 0
                   if avoid and melee and tg == t then how = avoidRoll(world) end
@@ -372,6 +383,38 @@ end
 -- split event. Runs once the tick's phases are over and its dead slots
 -- are freed (and while a draft holds the run, after its inputs), so no
 -- list a phase walks ever meets them; a run already over spawns nothing.
+function Enemy.bolsterAll(world)
+  local q = world.cache.rally
+  local n = q.n
+  if n == 0 then return end
+  local cache, ent = world.cache, world.ent
+  local r2, max, step = cache.bolRadius * cache.bolRadius, cache.bolMax, cache.bolBp
+  local bolster, maxHp, hp = ent.bolster, ent.maxHp, ent.hp
+  for i = 1, n do
+    local x, y = q.x[i], q.y[i]
+    for k = 1, ent.orderN do
+      local s = ent.order[k]
+      if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY and bolster[s] < max
+        and not Int.hasBit(ent.flags[s], Defs.FLAG_BOSS) and not Int.hasBit(ent.flags[s], Defs.FLAG_ELITE) then
+        local dx, dy = ent.x[s] - x, ent.y[s] - y
+        if dx * dx + dy * dy <= r2 then
+          bolster[s] = bolster[s] + 1
+          -- The gain is a share of the body's health, a point more for the
+          -- share of the bodies its fraction names, as at the spawn.
+          local raw = maxHp[s] * step
+          local gain = floorDiv(raw, Defs.BP)
+          if Int.floorMod(ent.id[s] * 7919 + 4111, Defs.BP) < raw - gain * Defs.BP then gain = gain + 1 end
+          local top = Defs.MAX_HP - maxHp[s]
+          if gain > top then gain = top end
+          maxHp[s] = maxHp[s] + gain
+          hp[s] = hp[s] + gain
+        end
+      end
+    end
+  end
+  q.n = 0
+end
+
 function Enemy.splitAll(world)
   local q = world.cache.split
   local n = q.n

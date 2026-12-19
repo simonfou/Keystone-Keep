@@ -63,13 +63,16 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   eq(R.rules.keystoneHighFrom, 5, "up to level 5")
   eq(R.rules.keystoneHighBp, 250, "and 2.5% a level above it")
   eq(R.rules.keystoneSteps[6], 0, "level 6 takes no hidden step: Fortified is its pressure")
-  eq(#R.rules.affixes, 2, "two affixes")
+  eq(#R.rules.affixes, 3, "three affixes")
   local fortified = R.rules.affixes[1]
   eq(fortified.id .. " " .. fortified.from .. " " .. fortified.who .. " " .. fortified.hpBp .. " " .. fortified.dmgBp,
     "1 6 " .. Sim.Defs.AFFIX_REGULAR .. " 400 400", "Fortified: regular enemies, +4% health and damage, from level 6")
   local mortal = R.rules.affixes[2]
   eq(mortal.id .. " " .. mortal.kind .. " " .. mortal.from .. " " .. mortal.stepBp .. " " .. mortal.stacks .. " " .. mortal.ticks,
     "2 " .. Sim.Defs.AFFIX_WOUND .. " 7 900 10 100", "Mortal Wound: 9% a stack, ten stacks, 5 s, from level 7")
+  local shout = R.rules.affixes[3]
+  eq(shout.id .. " " .. shout.kind .. " " .. shout.from .. " " .. shout.bp .. " " .. shout.stacks .. " " .. shout.radius,
+    "3 " .. Sim.Defs.AFFIX_BOLSTER .. " 7 300 5 20", "Bolstering: 3% a stack, from level 7")
   eq(R.rules.threats, 4, "four run threats")
   eq(R.rules.pairs, 11, "eleven family pairs")
   local on, off, listed = 0, 0, {}

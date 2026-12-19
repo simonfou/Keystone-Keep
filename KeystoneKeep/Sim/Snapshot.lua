@@ -204,6 +204,7 @@ local function codec(w, sink)
   -- every used entry otherwise).
   local fields = World.ENT_FIELDS
   local ctl, cf = w.spec.anyCtl == 1, World.ENT_CTL_FIELDS
+  local bol = w.spec.anyBolster == 1
   local st, sf = w.st, World.ST_FIELDS
   local SLOTS = World.STATUS_SLOTS
   local stacked = w.spec.anyStacks == 1
@@ -222,6 +223,7 @@ local function codec(w, sink)
           arr[slot] = sink:int(arr[slot])
         end
       end
+      if bol then ent.bolster[slot] = sink:int(ent.bolster[slot]) end
       local base = (slot - 1) * SLOTS
       local used = 0
       if not sink.reading then

@@ -93,6 +93,10 @@ local rules = {
     -- Mortal Wound (id 2): each melee hit the tower takes that is not dodged
     -- cuts its healing 9% more, up to 10 stacks, all lapsing 5 s after the last.
     { id = 2, kind = D.AFFIX_WOUND, from = 7, stepBp = 900, stacks = 10, ticks = 100 },
+    -- Bolstering, shown as Battle Shout (id 3): a regular enemy killed by a hit
+    -- gives each regular enemy within 20 units a stack, +3% health and melee
+    -- damage, up to 5.
+    { id = 3, kind = D.AFFIX_BOLSTER, from = 7, bp = 300, stacks = 5, radius = 20 },
   },
   keystoneSteps = { [6] = 0 },
 }

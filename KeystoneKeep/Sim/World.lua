@@ -185,6 +185,7 @@ function World.alloc(spec, header)
   local fields = World.ENT_FIELDS
   for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]] = filled(MAX, 0) end
   for f = 1, World.ENT_CTL_FIELD_COUNT do ent[World.ENT_CTL_FIELDS[f]] = filled(MAX, 0) end
+  ent.bolster = filled(MAX, 0)
   local st = {}
   for f = 1, World.ST_FIELD_COUNT do st[World.ST_FIELDS[f]] = filled(MAX * World.STATUS_SLOTS, 0) end
   local abl = { n = 0 }
@@ -389,6 +390,10 @@ function World.newCache(spec)
       n = 0, id = filled(MAX, 0), e = filled(MAX, 0), dir = filled(MAX, 0), dist = filled(MAX, 0),
       x = filled(MAX, 0), y = filled(MAX, 0),
     },
+    -- The regular enemies that fell this tick by a hit, where, for Bolstering
+    -- (Enemy.bolsterAll); empty between ticks.
+    rally = { n = 0, x = filled(MAX, 0), y = filled(MAX, 0) },
+    bolBp = 0, bolMax = 0, bolRadius = 0,
     -- A one-slot skip list for target queries.
     skip = filled(1, 0),
     mods = {
@@ -635,6 +640,7 @@ local function clearSlot(world, slot)
   local fields = World.ENT_FIELDS
   for f = 1, World.ENT_FIELD_COUNT do ent[fields[f]][slot] = 0 end
   for f = 1, World.ENT_CTL_FIELD_COUNT do ent[World.ENT_CTL_FIELDS[f]][slot] = 0 end
+  ent.bolster[slot] = 0
   local SLOTS = World.STATUS_SLOTS
   local base = (slot - 1) * SLOTS
   local sf = World.ST_FIELDS

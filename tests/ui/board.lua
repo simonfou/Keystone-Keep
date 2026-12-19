@@ -297,6 +297,24 @@ test("board: a stun shows over a root and a slow, a hit's flash over all, and th
   eq(rgb(t), tint(Board, "cast"), "a cast over the slow")
 end)
 
+test("board: a rallied enemy shows the bolstered tint from three stacks, under every state and the flash", function()
+  local Board, _, c = boardOn(LOOKS)
+  local w = stateWorld({ 60, 60, 60 })
+  local ent = w.ent
+  ent.bolster = { 0, 2, 3, 5 }
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[2])), ENEMY, "two stacks: its own look")
+  eq(rgb(texOf(c, Board, ent.id[3])), tint(Board, "bolster"), "three stacks")
+  eq(rgb(texOf(c, Board, ent.id[4])), tint(Board, "bolster"), "five stacks")
+  ent.slowUntil[3] = w.tick + 20
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[3])), tint(Board, "slow"), "a state over the rally")
+  ent.bolster[3] = 0
+  ent.slowUntil[3] = 0
+  Board.render(w, 1)
+  eq(rgb(texOf(c, Board, ent.id[3])), ENEMY, "gone with the stacks")
+end)
+
 test("board: a frozen stun shows the frozen colour, and only while the stun lasts", function()
   local Board, _, c = boardOn(LOOKS)
   local w = stateWorld({ 60, 60 })
@@ -338,7 +356,7 @@ test("board: the state tints stay apart from the flash, the cast, each other and
   check(#names > 10, "the enemy looks")
   -- A square's stun never paints a token, nor a token's stun a square;
   -- each other state paints both.
-  local states = { "stun", "tokenStun", "frozen", "root", "slow" }
+  local states = { "stun", "tokenStun", "frozen", "root", "slow", "bolster" }
   local apart = { stun = { tokenStun = true }, tokenStun = { stun = true } }
   for i, s in ipairs(states) do
     local col = Board.TINTS[s]

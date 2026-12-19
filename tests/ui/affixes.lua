@@ -24,7 +24,7 @@ test("affixes: the setup panel names the level's affixes, and at +5 where they b
     c.click(setup.up)
     lines[#lines + 1] = setup.affixes:GetText()
   end
-  eq(table.concat(lines, "|"), "|||" .. "|Affixes begin at +6|Fortified|Fortified, Mortal Wound", "levels 1 to 7")
+  eq(table.concat(lines, "|"), "|||" .. "|Affixes begin at +6|Fortified|Fortified, Mortal Wound, Battle Shout", "levels 1 to 7")
 end)
 
 test("affixes: hovering the setup panel's affix line lists each affix with its rule's numbers from the content", function()
@@ -47,7 +47,7 @@ test("affixes: hovering the setup panel's affix line lists each affix with its r
 end)
 
 test("affixes: the starter draft names the run's affixes on its own line, at an affixed level only", function()
-  for _, case in ipairs({ { 5, "" }, { 6, "+6: Fortified" }, { 7, "+7: Fortified, Mortal Wound" } }) do
+  for _, case in ipairs({ { 5, "" }, { 6, "+6: Fortified" }, { 7, "+7: Fortified, Mortal Wound, Battle Shout" } }) do
     local c, ans = session(case[1])
     ans.Main.setLevel(case[1])
     c.seedRandom(3)
@@ -66,7 +66,7 @@ test("affixes: the end screen of a win that opens a level names the affixes that
       spec = Main.spec() })
   end
   eq(hint(5, "won", 6), "Keystone +6 unlocked\n+6 adds Fortified", "a win at +5 opens +6")
-  eq(hint(6, "won", 7), "Keystone +7 unlocked\n+7 adds Mortal Wound", "a win at +6 opens +7")
+  eq(hint(6, "won", 7), "Keystone +7 unlocked\n+7 adds Mortal Wound, Battle Shout", "a win at +6 opens +7")
   eq(hint(7, "won", 8):find("adds", 1, true), nil, "+8 adds no new affix")
   check(not hint(5, "lost", 0):find("adds", 1, true), "a loss names none")
   check(not hint(5, "won", 0):find("adds", 1, true), "a win that opens nothing names none")

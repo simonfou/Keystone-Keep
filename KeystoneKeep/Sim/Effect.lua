@@ -71,10 +71,18 @@ end
 -- deathEnemy joins the tick's deaths that spawn, with its ray (its spawn
 -- ray, or the ray nearest where it stands once it has left it) and its
 -- distance from the tower (at most the spawn distance).
-local function fell(world, s)
+local function fell(world, s, rally)
   local ent = world.ent
   world.enemyCount = world.enemyCount - 1
   if hasBit(ent.flags[s], Defs.FLAG_BOSS) then world.cache.bossN = world.cache.bossN - 1 end
+  if rally == 1 and world.cache.bolBp > 0 and not hasBit(ent.flags[s], Defs.FLAG_BOSS)
+    and not hasBit(ent.flags[s], Defs.FLAG_ELITE) then
+    -- A regular enemy that fell to a hit rallies the pack at the end of the tick.
+    local q = world.cache.rally
+    local n = q.n + 1
+    q.n = n
+    q.x[n], q.y[n] = ent.x[s], ent.y[s]
+  end
   if world.spec.anyDeathSpawn == 1 then
     local e = ent.spec[s]
     if world.spec.enemies[e].deathEnemy > 0 then
@@ -128,7 +136,7 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   if tgt == world.towerSlot then
     world.status = "lost"
   elseif ent.team[tgt] == World.TEAM_ENEMY then
-    fell(world, tgt)
+    fell(world, tgt, 1)
   else
     Sim.Ally.died(world, tgt)
   end
@@ -153,7 +161,7 @@ function Effect.explode(world, s)
   ent.alive[s] = false
   World.pushEvent(world, "explode", ent.id[s], ent.kind[s], x, y)
   World.pushEvent(world, "death", ent.id[s], ent.kind[s], x, y)
-  fell(world, s)
+  fell(world, s, 0)
   Effect.died(world, s)
 end
 
