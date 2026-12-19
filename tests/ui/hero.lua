@@ -715,7 +715,7 @@ test("hero: on Classic Era nothing of the hero is asked for or made", function()
   eq(unitLoads(c), 0, "no unit model")
   eq(c.itemCalls, 0, "no item asked for")
   check(hero(bns, c) == nil, "no hero made")
-  eq(displayShown(bns, c), 5908, "the display as before")
+  eq(displayShown(bns, c), 5908, "the skin's display")
 end)
 
 test("hero: the addon registers the player's model changes on Forever only", function()
@@ -905,7 +905,7 @@ test("hero: each class's hero plays its own animation when the tower fires", fun
   eq(anims(displayScene(bns, c).log), "16", "in Cat Form: the form's attack")
 end, nil, 0.4)
 
-test("hero: on Classic Era the real content shows every class's display as before, and nothing of the hero", function()
+test("hero: on Classic Era the real content shows every class's display, and nothing of the hero", function()
   local c = T.client()
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
