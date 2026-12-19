@@ -253,7 +253,9 @@ inside the addon.
   - the name and icon of each ability the tower fires, above it for 1 s,
     at most four rows, the base attack left out;
   - the Warrior's tower in its class colour;
-  - on Forever, the player's own character on the tower as its hero,
+  - on Forever, the player's own character on the tower as its hero (a
+    race of their faction that can play the class when theirs cannot, such
+    as an Orc for an Undead Hunter),
     dressed in the played class's outfit: white vendor pieces of its
     armour type and a plain weapon at first, then one piece of the
     class's dungeon set per keystone won (wrist, waist, feet, hands,

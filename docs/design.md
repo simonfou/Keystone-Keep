@@ -520,8 +520,14 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   builds (the Shaman totems 4587-4590 share their model file in both). 2D
   textures are the fallback.
 - **The tower's hero** on Forever: the player's own character (its race
-  and sex) on an actor of its own scene (`SetModelByUnit("player")`),
-  undressed and dressed by the addon (`Undress`, `TryOn("item:<id>")`)
+  and sex) on an actor of its own scene (`SetModelByUnit("player")`).
+  A race that cannot play the chosen class there (Forever's
+  `CharBaseInfo`, build 71542) shows as a race of the player's faction
+  that can, passed as the call's seventh argument (`Content.heroRaces`,
+  `Skin.heroRace`): an Undead Hunter or Shaman is an Orc, an Undead
+  Druid a Tauren. The Warrior never changes; an unknown race or faction,
+  or a client that refuses the argument, shows the player's own. The
+  hero is undressed and dressed by the addon (`Undress`, `TryOn("item:<id>")`)
   in the played class's outfit. The outfit follows the class's best
   keystone won: a starting look of white vendor pieces of its armour
   type with a plain weapon, head and shoulders bare; one piece of its
