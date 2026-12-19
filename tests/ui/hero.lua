@@ -749,3 +749,291 @@ test("hero: 300 steady renders of a shown hero make no model, item or widget cal
     check(heroShows(bns, c), class .. ": still shown")
   end
 end, nil, 0.4)
+
+-- The real content.
+
+-- Whether the tower's square shows on bns's board for world w.
+local function squareShown(c, w)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.kkId == w.ent.id[w.towerSlot] then return r:IsVisible() end
+  end
+  return false
+end
+
+test("hero: every class's hero shows whole on the real content at best 0 and 9, the display and the square out", function()
+  for _, class in ipairs(ns.Content.classes) do
+    for _, best in ipairs({ 0, 9 }) do
+      local what = class .. " at " .. best
+      local bns, c = heroed(nil, best, nil, ns.Content)
+      local w = run(class)
+      local worn = outfit(bns, c, class, best)
+      check(untilShown(bns, c, w, worn), what .. ": shown")
+      play(bns, c, w, 1, worn, what)
+      local _, _, a = hero(bns, c)
+      eq(T.fp(a.worn), T.fp(worn), what .. ": wearing the outfit")
+      eq(displayShown(bns, c), nil, what .. ": no display")
+      check(bns.Skin.shown() and not squareShown(c, w), what .. ": the square out")
+      local holder = hero(bns, c)
+      eq(holder:GetFrameLevel(), bns.Board.frame:GetFrameLevel() + 2, what .. ": the holder's level")
+    end
+  end
+end, nil, 1.5)
+
+test("hero: each class's outfit is its starting look, one set piece per keystone in order, the prestige weapon from 9", function()
+  local Skin = heroed().Skin
+  for _, class in ipairs(ns.Content.classes) do
+    local h = ns.Content.skins[class].hero
+    for _, best in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, false, -3 }) do
+      local b = best or 0
+      local what = class .. " at " .. tostring(best)
+      local ids, hands, slots = {}, {}, {}
+      local n = Skin.outfit(h, best or nil, ids, hands, slots)
+      local want = {}
+      for k, slot in ipairs(Skin.SLOTS) do
+        local id
+        if b >= k then id = h.set[slot] else id = h.start[slot] end
+        if id then want[#want + 1] = id end
+      end
+      local weapon = b >= 9 and h.prestige or h.plain
+      want[#want + 1] = weapon.main
+      if weapon.off then want[#want + 1] = weapon.off end
+      eq(table.concat(ids, " ", 1, n), table.concat(want, " "), what)
+      local seen = {}
+      for i = 1, n do
+        check(not seen[slots[i]], what .. ": slot " .. slots[i] .. " once")
+        seen[slots[i]] = true
+      end
+      if b == 0 then check(not seen[1] and not seen[3], what .. ": head and shoulders bare") end
+      eq(seen[17] == true, class == "ROGUE", what .. ": an off hand for the Rogue only")
+    end
+  end
+end)
+
+test("hero: the Hunter shows its hero, and the wolf when an item never loads", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content)
+  local w = run("HUNTER")
+  check(untilShown(bns, c, w, outfit(bns, c, "HUNTER")), "the hero")
+  bns, c = heroed(nil, nil, nil, ns.Content)
+  c.itemNever[16681] = true
+  c.itemNever[2427] = true
+  w = run("HUNTER")
+  play(bns, c, w, 200, outfit(bns, c, "HUNTER"))
+  check(not heroShows(bns, c), "never shown")
+  eq(displayShown(bns, c), 165, "the wolf")
+end, nil, 0.3)
+
+test("hero: on the real content a Druid's Cat shows over its hero, which comes back untouched", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content)
+  local w = run("DRUID")
+  local worn = outfit(bns, c, "DRUID")
+  check(untilShown(bns, c, w, worn), "the hero shows")
+  local holder = hero(bns, c)
+  local loads, tries = unitLoads(c), heroCalls(bns, c, "TryOn")
+  T.own(w, CAT)
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  eq(displayShown(bns, c), 892, "Cat Form")
+  eq(holder.alpha, 0, "the hero under it")
+  w.card.picks[w.spec.cardIndex[CAT]] = 0
+  Sim.step(w)
+  play(bns, c, w, 1, worn)
+  check(heroShows(bns, c), "back in one render")
+  eq(unitLoads(c) .. " " .. heroCalls(bns, c, "TryOn"), loads .. " " .. tries, "untouched")
+end)
+
+test("hero: each class's hero plays its own animation when the tower fires", function()
+  for class, want in pairs({ WARRIOR = "18", HUNTER = "46", MAGE = "53", ROGUE = "17", PRIEST = "53" }) do
+    local bns, c = heroed(nil, nil, nil, ns.Content)
+    local w = run(class)
+    local worn = outfit(bns, c, class)
+    check(untilShown(bns, c, w, worn), class .. ": shown")
+    local ability
+    for a = 1, w.spec.abilityN do
+      local ab = w.spec.abilities[a]
+      if ab.act ~= Sim.Defs.ACT_BUFF and not Sim.Int.hasBit(ab.tags, Sim.Defs.TAG_MELEE) then
+        ability = ab.id
+        break
+      end
+    end
+    check(ability, class .. ": an ability that is no buff")
+    c.time = c.time + 1
+    bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, ability)
+    play(bns, c, w, 1, worn)
+    local _, scene = hero(bns, c)
+    eq(anims(scene.log), want, class .. ": its cast")
+  end
+  local bns, c = heroed(nil, nil, nil, ns.Content)
+  local w = run("DRUID")
+  local worn = outfit(bns, c, "DRUID")
+  check(untilShown(bns, c, w, worn), "the Druid shows")
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, CLAW)
+  play(bns, c, w, 1, worn)
+  eq(anims(select(2, hero(bns, c)).log), "18", "the Druid's hero: Claw's attack")
+  T.own(w, CAT)
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, CLAW)
+  play(bns, c, w, 1, worn)
+  eq(anims(displayScene(bns, c).log), "16", "in Cat Form: the form's attack")
+end, nil, 0.4)
+
+test("hero: on Classic Era the real content shows every class's display as before, and nothing of the hero", function()
+  local c = T.client()
+  local bns = { Content = ns.Content, Sim = Sim }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
+    "UI/Board.lua", "UI/Skin.lua" }) do
+    c.load(rel, bns)
+  end
+  local board = bns.Board.create(c.UIParent)
+  board:SetSize(500, 500)
+  board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  local want = { WARRIOR = 14541, PALADIN = 14584, HUNTER = 165, ROGUE = 5908, PRIEST = 16031, SHAMAN = 4588,
+    MAGE = 525, WARLOCK = 14554 }
+  for _, class in ipairs(ns.Content.classes) do
+    bns.Board.reset()
+    local w = run(class)
+    for _ = 1, 10 do
+      c.time = c.time + STEP
+      bns.Board.render(w, 1)
+    end
+    eq(displayShown(bns, c), want[class], class .. ": its display")
+  end
+  eq(unitLoads(c), 0, "no unit model")
+  eq(c.itemCalls, 0, "no item asked for")
+  check(hero(bns, c) == nil, "no hero made")
+end, nil, 0.4)
+
+test("hero: 300 steady renders of a real class's shown hero make no call and allocate nothing", function()
+  for _, class in ipairs({ "WARRIOR", "HUNTER", "DRUID" }) do
+    local bns, c = heroed(nil, 4, nil, ns.Content)
+    local w = run(class)
+    check(untilShown(bns, c, w, outfit(bns, c, class, 4)), class .. ": shown")
+    c.modelCalls, c.itemCalls = 0, 0
+    local Skin = bns.Skin
+    local real, scale, px = Skin.render, nil, nil
+    Skin.render = function(world, s, p)
+      scale, px = s, p
+      return real(world, s, p)
+    end
+    bns.Board.render(w, 1)
+    Skin.render = real
+    local tick = w.tick
+    local kb = T.allocatedKB(function()
+      for i = 1, 300 do
+        w.tick = tick + i
+        Skin.render(w, scale, px)
+      end
+    end)
+    w.tick = tick
+    eq(kb, 0, class .. ": KB allocated")
+    eq(c.modelCalls + c.itemCalls, 0, class .. ": calls")
+    check(heroShows(bns, c), class .. ": still shown")
+  end
+end, nil, 0.3)
+
+-- The whole addon logged in on a Forever mock, its window open.
+local function foreverAddon(opts)
+  local c = T.client(opts)
+  c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
+  c.env.issecretvalue = function(v) return v == c.SECRET end
+  local ans = c.start()
+  c.fitOutfits(ans.Skin, ans.Content.skins)
+  c.slash("/kk")
+  c.takePrinted()
+  return c, ans
+end
+
+-- Wins a run of class at keystone level for a profile whose best for the
+-- class is best, through the Driver; returns its world.
+local function winAt(c, ans, class, level, best)
+  local Main, P = ans.Main, ans.Sim.Progress
+  if Main.runInProgress() then Main.abandon() end
+  check(Main.setClass(class), class .. " chosen")
+  P.unlock(ans.db.profile, class, level)
+  P.class(ans.db.profile, class).best = best
+  Main.setLevel(level, class)
+  Main.newRun()
+  local world = ans.Driver.getWorld()
+  eq(world.header.keystone, level, "the run's keystone")
+  -- The run's first frame asks for its items; the win comes later.
+  c.frame(STEP)
+  c.time = c.time + 1
+  local step = ans.Sim.step
+  ans.Sim.step = function(w)
+    step(w)
+    w.status = "won"
+  end
+  for _ = 1, 10 do
+    if world.status ~= "running" then break end
+    c.frame(STEP)
+  end
+  ans.Sim.step = step
+  eq(world.status, "won", "the run won")
+  return world
+end
+
+local function heroLines(text)
+  local n = 0
+  for _ in text:gmatch("Your hero earned") do n = n + 1 end
+  return n
+end
+
+test("hero: a win that raises the class's best names the piece it earned on the end screen, once", function()
+  local c, ans = foreverAddon()
+  c.itemNames[16737] = "Gauntlets of Valor"
+  local world = winAt(c, ans, "WARRIOR", 4, 3)
+  eq(ans.Sim.Progress.class(ans.db.profile, "WARRIOR").best, 4, "the best raised to 4")
+  local hint = ans.Main.endHint(world)
+  check(hint:find("Your hero earned: Gauntlets of Valor", 1, true), hint)
+  eq(heroLines(hint), 1, "one line")
+  eq(c.itemRequests[16737], 1, "the piece asked for as the world started")
+
+  c.itemNever[16712] = true
+  world = winAt(c, ans, "ROGUE", 4, 3)
+  hint = ans.Main.endHint(world)
+  check(hint:find(ans.L.END_HERO, 1, true), "its name not in: the plain line, " .. hint)
+  eq(heroLines(hint), 1, "one line")
+
+  world = winAt(c, ans, "WARRIOR", 4, 4)
+  eq(heroLines(ans.Main.endHint(world)), 0, "a win that raises no best: no line")
+  world = winAt(c, ans, "WARRIOR", 9, 8)
+  check(ans.Main.endHint(world):find("Your hero earned: Item 12592", 1, true), "9: the prestige weapon")
+  world = winAt(c, ans, "WARRIOR", 10, 9)
+  eq(heroLines(ans.Main.endHint(world)), 0, "10: nothing new to wear")
+  eq(ans.Main.runReward, 10, "the win's best")
+  ans.Main.restart()
+  eq(ans.Main.runReward, 0, "a new run starts with none")
+
+  local e = T.client()
+  local ens = e.start()
+  e.slash("/kk")
+  world = winAt(e, ens, "WARRIOR", 4, 3)
+  eq(heroLines(ens.Main.endHint(world)), 0, "Classic Era: no line")
+end, nil, 1)
+
+test("hero: /kk outfit dresses the hero as a keystone would from the next run, for the session; alone it clears", function()
+  local c, ans = foreverAddon()
+  c.slash("/kk outfit 9")
+  check(table.concat(c.takePrinted(), " "):find("keystone +9", 1, true), "said")
+  eq(ans.Main.best("WARRIOR"), 9, "the hero dresses for 9")
+  check(ans.Main.setClass("WARRIOR"), "the Warrior")
+  ans.Main.newRun()
+  local worn = c.outfitWorn(ans.Skin, ans.Content.skins.WARRIOR.hero, 9)
+  local shown = false
+  for _ = 1, 100 do
+    c.frame(STEP)
+    local problem = c.heroProblem(worn)
+    if problem then T.fail(problem) end
+    if heroShows({ Board = ans.Board }, c) then shown = true end
+  end
+  check(shown, "the full set and the prestige weapon show")
+  c.slash("/kk outfit")
+  eq(ans.Main.best("WARRIOR"), 0, "cleared: the class's own best")
+  check(c.takePrinted()[1]:find("own outfit", 1, true), "said")
+  c.slash("/kk outfit 12")
+  check(c.takePrinted()[1] == "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE, "out of range: the usage line")
+  eq(ans.Main.best("WARRIOR"), 0, "unchanged")
+  check(not ans.db.outfit and not ans.db.settings.outfit, "nothing saved")
+end, nil, 0.4)

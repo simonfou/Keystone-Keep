@@ -1,7 +1,8 @@
 -- UI/Skin.lua and Compat/Model.lua on the mock client: the creature
 -- display each class's tower shows and when it changes, the camera a
 -- bounding box gives, what a steady frame costs, and the 2D square that
--- comes back whenever the model cannot show.
+-- comes back whenever the model cannot show. The client reports itself
+-- as Classic Era, where no hero shows (tests/ui/hero.lua).
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -122,8 +123,50 @@ local function slotWard(content, id)
 end
 
 local function isDisplay(d) return type(d) == "number" and d > 0 and d == math.floor(d) end
+local function isId(v) return type(v) == "number" and v > 0 and v == math.floor(v) end
+local function isAnim(v) return type(v) == "number" and v >= 0 and v == math.floor(v) end
 
-test("skin: every skin is keyed by a class, and each state names a buff, a card or a slot ward its class owns", function()
+-- What is wrong with a class's hero entry, or nil.
+local function heroProblem(hero, slots)
+  local known = {}
+  for _, slot in ipairs(slots) do known[slot] = true end
+  if type(hero) ~= "table" then return "no hero" end
+  for slot, id in pairs(hero.start or {}) do
+    if not known[slot] then return "start: an unknown slot " .. tostring(slot) end
+    if not isId(id) then return "start " .. slot .. ": not an item id" end
+  end
+  for _, slot in ipairs({ "chest", "legs", "feet", "hands" }) do
+    if not (hero.start and hero.start[slot]) then return "start: no " .. slot end
+  end
+  for _, slot in ipairs({ "head", "shoulder" }) do
+    if hero.start and hero.start[slot] then return "start: a " .. slot .. " piece" end
+  end
+  local n = 0
+  for slot, id in pairs(hero.set or {}) do
+    n = n + 1
+    if not known[slot] then return "set: an unknown slot " .. tostring(slot) end
+    if not isId(id) then return "set " .. slot .. ": not an item id" end
+    if hero.start and hero.start[slot] == id then return "set " .. slot .. ": the starting piece" end
+  end
+  if n ~= #slots then return "set: " .. n .. " pieces" end
+  for _, look in ipairs({ "plain", "prestige" }) do
+    local w = hero[look]
+    if type(w) ~= "table" or not isId(w.main) then return look .. ": no main hand" end
+    if w.off ~= nil and not isId(w.off) then return look .. ": an off hand that is no item id" end
+    for k in pairs(w) do
+      if k ~= "main" and k ~= "off" then return look .. ": an unknown hand " .. tostring(k) end
+    end
+  end
+  if (hero.plain.off == nil) ~= (hero.prestige.off == nil) then return "an off hand in one look only" end
+  if hero.plain.main == hero.prestige.main then return "the same weapon at 9" end
+  if hero.attack ~= nil and not isAnim(hero.attack) then return "attack: not an animation id" end
+  if hero.cast ~= nil and not isAnim(hero.cast) then return "cast: not an animation id" end
+  if hero.zoom ~= nil and not (type(hero.zoom) == "number" and hero.zoom > 0) then return "zoom: not above 0" end
+  return nil
+end
+
+test("skin: every skin is keyed by a class, each state names a buff, a card or a slot ward its class owns, and each hero a whole outfit", function()
+  local slots = skinned().Skin.SLOTS
   local classes = {}
   for _, class in ipairs(ns.Content.classes) do classes[class] = true end
   local n = 0
@@ -150,32 +193,55 @@ test("skin: every skin is keyed by a class, and each state names a buff, a card 
       check(s.zoom == nil or (type(s.zoom) == "number" and s.zoom > 0), what .. ": a zoom above 0")
     end
     check(skin.display or skin.states, class .. ": a display or states")
+    local problem = heroProblem(skin.hero, slots)
+    check(problem == nil, class .. ": its hero, " .. tostring(problem))
   end
   eq(n, #ns.Content.classes, "every class has a skin")
   for _, class in ipairs(ns.Content.classes) do
     check(ns.Content.skins[class], class .. ": has a skin")
   end
   check(isDisplay(ns.Content.skins.HUNTER.display), "the Hunter: a display of its own, for any beast or none")
+  check(ns.Content.skins.HUNTER.states == nil, "the Hunter: no beast states, its hero shows")
 end)
 
 test("skin: each class's displays, faction and race ones included", function()
+  local CLOTH = { wrist = 3588, waist = 3587, feet = 2438, hands = 2440, legs = 2437, chest = 2435 }
+  local LEATHER = { wrist = 2474, waist = 2471, feet = 2473, hands = 2475, legs = 2472, chest = 2470 }
+  local MAIL = { wrist = 2427, waist = 2424, feet = 2426, hands = 2428, legs = 2425, chest = 2423 }
+  local PLATE = { wrist = 8090, waist = 8088, feet = 8089, hands = 8091, legs = 8093, chest = 8094 }
   eq(T.fp(ns.Content.skins), T.fp({
-    WARRIOR = { display = 14541, faction = { Horde = 14542 } },
-    PALADIN = { display = 14584 },
-    HUNTER = {
-      display = 165,
-      states = {
-        { ward = 3602, display = 704 },
-        { ward = 3603, display = 838 },
-        { ward = 3604, display = 1336 },
-        { ward = 3605, display = 12168 },
-      },
-    },
-    ROGUE = { display = 5908, faction = { Horde = 2684 } },
-    PRIEST = { display = 16031 },
-    SHAMAN = { display = 4588 },
-    MAGE = { display = 525 },
-    WARLOCK = { display = 14554 },
+    WARRIOR = { display = 14541, faction = { Horde = 14542 }, hero = { start = PLATE,
+      set = { wrist = 16735, waist = 16736, feet = 16734, hands = 16737, legs = 16732, shoulder = 16733,
+        chest = 16730, head = 16731 },
+      plain = { main = 2529 }, prestige = { main = 12592 }, cast = 18 } },
+    PALADIN = { display = 14584, hero = { start = PLATE,
+      set = { wrist = 16722, waist = 16723, feet = 16725, hands = 16724, legs = 16728, shoulder = 16729,
+        chest = 16726, head = 16727 },
+      plain = { main = 2533 }, prestige = { main = 22333 }, attack = 18, cast = 53 } },
+    HUNTER = { display = 165, hero = { start = MAIL,
+      set = { wrist = 16681, waist = 16680, feet = 16675, hands = 16676, legs = 16678, shoulder = 16679,
+        chest = 16674, head = 16677 },
+      plain = { main = 3027 }, prestige = { main = 18680 }, cast = 46 } },
+    ROGUE = { display = 5908, faction = { Horde = 2684 }, hero = { start = LEATHER,
+      set = { wrist = 16710, waist = 16713, feet = 16711, hands = 16712, legs = 16709, shoulder = 16708,
+        chest = 16721, head = 16707 },
+      plain = { main = 2534, off = 2526 }, prestige = { main = 12590, off = 13368 }, cast = 17 } },
+    PRIEST = { display = 16031, hero = { start = CLOTH,
+      set = { wrist = 16697, waist = 16696, feet = 16691, hands = 16692, legs = 16694, shoulder = 16695,
+        chest = 16690, head = 16693 },
+      plain = { main = 2535 }, prestige = { main = 22394 }, cast = 53 } },
+    SHAMAN = { display = 4588, hero = { start = MAIL,
+      set = { wrist = 16671, waist = 16673, feet = 16670, hands = 16672, legs = 16668, shoulder = 16669,
+        chest = 16666, head = 16667 },
+      plain = { main = 2535 }, prestige = { main = 20556 }, attack = 18, cast = 53 } },
+    MAGE = { display = 525, hero = { start = CLOTH,
+      set = { wrist = 16683, waist = 16685, feet = 16682, hands = 16684, legs = 16687, shoulder = 16689,
+        chest = 16688, head = 16686 },
+      plain = { main = 2535 }, prestige = { main = 13161 }, cast = 53 } },
+    WARLOCK = { display = 14554, hero = { start = CLOTH,
+      set = { wrist = 16703, waist = 16702, feet = 16704, hands = 16705, legs = 16699, shoulder = 16701,
+        chest = 16700, head = 16698 },
+      plain = { main = 2527 }, prestige = { main = 20536 }, cast = 53 } },
     DRUID = {
       attack = 16, cast = 53,
       states = {
@@ -184,6 +250,10 @@ test("skin: each class's displays, faction and race ones included", function()
         { card = TREE, display = 864 },
         { card = MOONKIN, display = 15374, race = { Tauren = 15375 } },
       },
+      hero = { start = LEATHER,
+        set = { wrist = 16714, waist = 16716, feet = 16715, hands = 16717, legs = 16719, shoulder = 16718,
+          chest = 16706, head = 16720 },
+        plain = { main = 2527 }, prestige = { main = 22458 }, attack = 18, cast = 53 },
     },
   }), "the skins")
 end)
@@ -729,57 +799,20 @@ end)
 
 local C_SERPENT, C_HOUND = 25012, 444681
 
-test("skin: the Hunter shows its beast: the wolf with no beast card, the boar, then the gorilla, the wolf drafted back", function()
-  local bns, c = skinned()
-  local w = run("HUNTER")
-  render(bns, w, 2)
-  eq(showing(bns, c), 165, "the wolf")
-  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
-  T.own(w, C_BOAR)
-  step(w)
-  render(bns, w, 2)
-  eq(showing(bns, c), 704, "the boar")
-  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_BOAR], "the boar's ward state")
-  T.own(w, C_GORILLA)
-  step(w)
-  render(bns, w, 2)
-  eq(showing(bns, c), 838, "the gorilla after the boar")
-  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_GORILLA], "the gorilla's ward state")
-  T.own(w, C_WOLF)
-  step(w)
-  render(bns, w, 2)
-  eq(showing(bns, c), 165, "the wolf drafted back")
-  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
-end)
-
-test("skin: the Hunter's wind serpent and core hound", function()
-  for card, want in pairs({ [C_SERPENT] = 1336, [C_HOUND] = 12168 }) do
+test("skin: the Hunter's tower shows the wolf whatever beast holds the pet slot, and through its falls, with no new load", function()
+  for _, card in ipairs({ false, C_BOAR, C_GORILLA, C_SERPENT, C_HOUND, C_LONE_WOLF }) do
+    local what = card and ("card " .. card) or "no beast card"
     local bns, c = skinned()
     local w = run("HUNTER")
-    T.own(w, card)
-    step(w)
+    if card then
+      T.own(w, card)
+      step(w)
+    end
     render(bns, w, 2)
-    eq(showing(bns, c), want, "card " .. card)
-    check(bns.Skin.shown(), "card " .. card .. ": shows")
+    eq(showing(bns, c), 165, what .. ": the wolf")
+    check(bns.Skin.shown() and bns.Skin.state() == nil, what .. ": shows, in no state")
   end
-end)
-
-test("skin: the Hunter's boar falling keeps its model, with no new load", function()
-  petFalls(ns.Content, 704)
-end)
-
-test("skin: the Hunter's Lone Wolf shows the wolf", function()
-  local bns, c = skinned()
-  local w = run("HUNTER")
-  T.own(w, C_BOAR)
-  step(w)
-  render(bns, w, 2)
-  eq(showing(bns, c), 704, "the boar")
-  T.own(w, C_LONE_WOLF)
-  step(w)
-  render(bns, w, 2)
-  eq(showing(bns, c), 165, "the wolf for Lone Wolf")
-  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+  petFalls(withSkins({ HUNTER = ns.Content.skins.HUNTER }), 165)
 end)
 
 test("skin: the model follows the tower's alpha and the run's pause, one call per change", function()

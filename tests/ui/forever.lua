@@ -1,7 +1,9 @@
 -- The whole addon on a mock client that reports itself as Forever
--- (interface 16001, with issecretvalue): every class plays a short run
--- with every board module loaded, and an abandon leaves nothing shown on
--- the board, no warning in chat and no locale key unset.
+-- (interface 16001, with issecretvalue, C_Item): every class plays a
+-- short run with every board module loaded, its tower showing the
+-- player's character dressed whole and never otherwise, and an abandon
+-- leaves nothing shown on the board, no warning in chat and no locale
+-- key unset.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -29,6 +31,7 @@ local function forever()
   c.env.Enum = { AddOnProfilerMetric = metric }
   c.env.C_AddOnProfiler = { GetAddOnMetric = function(_, m) return m == metric.CountTimeOver5Ms and 0 or 0.25 end }
   local ns = c.start()
+  c.fitOutfits(ns.Skin, ns.Content.skins)
   c.missing = {}
   getmetatable(ns.L).__index = function(_, key)
     c.missing[#c.missing + 1] = tostring(key)
@@ -37,11 +40,15 @@ local function forever()
   return c, ns
 end
 
--- Gives the running world card id, as a draft pick would.
-local function own(ns, world, id)
-  local d = world.draft
-  d.open, d.offerN, d.card[1], d.rank[1] = 1, 1, world.spec.cardIndex[id], 0
-  check(ns.Sim.Draft.pick(world, 1), "picked " .. id)
+-- Whether the tower's hero shows: a scene off the board's own, visible
+-- at an alpha above 0.
+local function heroShows(c, board)
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" and f.parent ~= board and f:IsVisible() and f:GetEffectiveAlpha() > 0 then
+      return true
+    end
+  end
+  return false
 end
 
 -- The regions under the board whose own shown flag is set.
@@ -69,6 +76,7 @@ test("forever: each class plays a short run with every board module and an aband
     c.click(Panels.frames.setup.start)
     local world = Driver.getWorld()
     eq(world.header.class, class, class .. ": the run's class")
+    local worn = c.outfitWorn(Skin, ns.Content.skins[class].hero, ns.Main.best(class))
     local enemies, drew = 0, false
     while world.tick < TICKS do
       check(world.status == "running", class .. ": the run goes on, status " .. world.status)
@@ -77,24 +85,29 @@ test("forever: each class plays a short run with every board module and an aband
         if offer.enabled then c.click(offer) end
       end
       c.frame(STEP)
+      local problem = c.heroProblem(worn)
+      if problem then T.fail(class .. ", tick " .. world.tick .. ": " .. problem) end
       if world.enemyCount > enemies then enemies = world.enemyCount end
-      if Skin.shown() then modelled[class] = true end
+      if heroShows(c, board) then modelled[class] = true end
       if not drew and c.drawn(board) > 0 then drew = true end
     end
     check(enemies > 0, class .. ": enemies came")
-    -- A skin that shows only in a form: the run owns the first form card
-    -- it names when the drafts did not offer one.
+    -- A form drafted shows over the hero: the run gives its form cards
+    -- back, and the hero shows once the form ends.
     local skin = ns.Content.skins[class]
-    if skin and not modelled[class] and not skin.display and skin.states then
-      for _, s in ipairs(skin.states) do
-        if s.card then
-          own(ns, world, s.card)
+    if not modelled[class] and skin.states then
+      for _, st in ipairs(skin.states) do
+        local index = st.card and world.spec.cardIndex[st.card]
+        if index then world.card.picks[index] = 0 end
+      end
+      for _ = 1, 200 do
+        c.frame(STEP)
+        local problem = c.heroProblem(worn)
+        if problem then T.fail(class .. ", tick " .. world.tick .. ": " .. problem) end
+        if heroShows(c, board) then
+          modelled[class] = true
           break
         end
-      end
-      for _ = 1, 10 do
-        c.frame(STEP)
-        if Skin.shown() then modelled[class] = true end
       end
     end
     for _, msg in ipairs(c.takePrinted()) do printed[#printed + 1] = msg end
@@ -118,6 +131,7 @@ test("forever: each class plays a short run with every board module and an aband
     end
     eq(left, 0, class .. ": regions under the board still shown after the abandon")
     check(not Skin.shown(), class .. ": no model shown")
+    check(not heroShows(c, board), class .. ": no hero shown")
   end
   eq(table.concat(c.missing, " "), "", "locale keys read and set nowhere")
   for _, msg in ipairs(c.takePrinted()) do printed[#printed + 1] = msg end
@@ -126,6 +140,6 @@ test("forever: each class plays a short run with every board module and an aband
       and not msg:find("could not", 1, true), "printed: " .. msg)
   end
   for class in pairs(ns.Content.skins) do
-    check(modelled[class], class .. ": its model shows")
+    check(modelled[class], class .. ": its hero shows")
   end
 end, nil, 1.5)

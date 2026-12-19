@@ -230,6 +230,10 @@ function ns.onSlash(msg)
 		ns.Main.unlock(smallInt(arg))
 	elseif cmd == "class" then
 		ns.Main.chooseClass(arg)
+	elseif cmd == "outfit" and arg == "" then
+		ns.Main.setOutfitLevel(nil)
+	elseif cmd == "outfit" and smallInt(arg) and smallInt(arg) >= 0 and smallInt(arg) <= 9 then
+		ns.Main.setOutfitLevel(smallInt(arg))
 	elseif cmd == "settings" and ns.Brag then
 		ns.Brag.openSettings()
 	elseif cmd == "mute" and ns.Brag then
