@@ -468,6 +468,27 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   opaque. Display IDs come from CreatureDisplayInfo, checked against both
   builds (the Shaman totems 4587-4590 share their model file in both). 2D
   textures are the fallback.
+- **The tower's hero** on Forever: the player's own character (its race
+  and sex) on an actor of its own scene (`SetModelByUnit("player")`),
+  undressed and dressed by the addon (`Undress`, `TryOn("item:<id>")`)
+  in the played class's outfit. The outfit follows the class's best
+  keystone won: a starting look of white vendor pieces of its armour
+  type with a plain weapon, head and shoulders bare; one piece of its
+  dungeon set per keystone, in the order wrist, waist, feet, hands,
+  legs, shoulder, chest, head; the prestige weapon (a dungeon drop or a
+  class quest reward, of the same kind as the plain one) from keystone
+  9. A win that raises the class's best names the piece earned on the
+  end screen. Only items the client holds records for can draw, after a
+  load request: every piece's data is requested and waited for before
+  the model is touched, and the hero shows only once every try-on was
+  taken, the model and its geometry are ready, the slots read back
+  where the client can, and the framing took. Until then, or when any
+  step fails, the class's creature display stands in. A board hidden or
+  the player's model changing (gear, a mount, a form) drops the hero to
+  alpha 0 at once and dresses it again, so a bare or half-dressed body
+  never shows. A Druid form's display shows over the hero. Later
+  outfits (the second dungeon set, the tier sets) are rewards of later
+  modes, one more slot-keyed table of item ids each.
 - **Cards carry their own text**: each card holds its face name, tooltip
   and icon FileDataID, and uses an icon both clients have. A spell id is
   only an optional reference for a tooltip link: many Forever ids are

@@ -215,11 +215,11 @@ The badge leaves out a state the tower's model shows: while the model
 (`UI/Skin.lua`) shows the display of a state of `Content.skins`, a badge
 for that same buff or card does not show (a Druid in Cat Form needs no
 Cat Form icon). A tower drawn without a model, a model still loading or
-failed, or a model showing something else (the Warrior's standard, the
-Hunter's beast under an Aspect badge) keeps its badge. A skin state
+failed, or a model showing something else (the player's character as
+the tower's hero, the Warrior's standard) keeps its badge. A skin state
 names a buff, a card or a slot ward; a ward state holds while its ward
-holds the slot, so the Hunter's beast stays on the tower while its pet
-is down.
+holds the slot, so its display stays on the tower while the ward's pet
+or totem is down.
 
 ### The ability rows
 

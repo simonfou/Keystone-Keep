@@ -253,16 +253,29 @@ inside the addon.
   - the name and icon of each ability the tower fires, above it for 1 s,
     at most four rows, the base attack left out;
   - the Warrior's tower in its class colour;
-  - a 3D model on the tower for every class in a ModelScene (the
-    Shaman's Earth totem, the Warrior's battle standard of the player's
-    faction, the Paladin's charger, the Priest's Spirit of Redemption,
-    the Warlock's dreadsteed, the Druid's current form, the Hunter's
-    current beast (wolf, boar, gorilla, wind serpent or core hound; the
-    wolf with Lone Wolf), the Mage's water elemental and the Rogue's SI:7
-    agent, or a Deathstalker for the Horde), with the 2D tower whenever
-    the model API, the load or its framing fails;
-  - the Druid's form model plays its attack animation when the tower
-    fires a melee ability and its cast animation for any other;
+  - on Forever, the player's own character on the tower as its hero,
+    dressed in the played class's outfit: white vendor pieces of its
+    armour type and a plain weapon at first, then one piece of the
+    class's dungeon set per keystone won (wrist, waist, feet, hands,
+    legs, shoulder, chest, head) and its prestige weapon from keystone
+    9; it shows only once the whole outfit is on, and dresses again
+    behind alpha 0 when the board was hidden or the player's model
+    changed. A win that raises the class's best names the piece earned
+    on the end screen. Test command `/kk outfit <0-9>` dresses it as a
+    keystone would for the session, and `/kk outfit` gives back the
+    class's own;
+  - a 3D model on the tower for every class in a ModelScene, shown on
+    Classic Era and on Forever while the hero loads or when it cannot
+    show (the Shaman's Earth totem, the Warrior's battle standard of the
+    player's faction, the Paladin's charger, the Priest's Spirit of
+    Redemption, the Warlock's dreadsteed, the Druid's current form, over
+    the hero too, the Hunter's wolf, the Mage's water elemental and the
+    Rogue's SI:7 agent, or a Deathstalker for the Horde), with the 2D
+    tower whenever the model API, the load or its framing fails;
+  - the tower's model plays an attack animation when the tower fires a
+    melee ability and a cast animation for any other: the Druid's form,
+    and every class's hero (a two-handed swing, a bow shot, a dagger
+    strike or a spell cast);
   - draft offers framed by card kind, a tooltip with the card's full
     name, face and note, and Rank faces that read "+1 rank: <name>
     <numeral>".
