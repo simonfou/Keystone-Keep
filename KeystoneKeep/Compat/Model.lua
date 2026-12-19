@@ -159,18 +159,22 @@ function Model.loadUnit(actor)
 	return ok and Client.unsecret(success) ~= false
 end
 
+-- The try-on answers Success and DataPending, looked up once.
+local trySuccess, tryPending
 local function tryOnReasons()
-	local reasons = Client.lookup("Enum.ItemTryOnReason")
-	local success, pending = TRY_ON_SUCCESS, TRY_ON_PENDING
-	if type(reasons) == "table" then
-		if type(reasons.Success) == "number" then
-			success = reasons.Success
-		end
-		if type(reasons.DataPending) == "number" then
-			pending = reasons.DataPending
+	if not trySuccess then
+		local reasons = Client.lookup("Enum.ItemTryOnReason")
+		trySuccess, tryPending = TRY_ON_SUCCESS, TRY_ON_PENDING
+		if type(reasons) == "table" then
+			if type(reasons.Success) == "number" then
+				trySuccess = reasons.Success
+			end
+			if type(reasons.DataPending) == "number" then
+				tryPending = reasons.DataPending
+			end
 		end
 	end
-	return success, pending
+	return trySuccess, tryPending
 end
 
 -- Undresses actor and tries on links[1..n] in order, each in the hand

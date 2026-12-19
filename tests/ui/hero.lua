@@ -858,6 +858,48 @@ test("hero: 300 steady renders of a shown hero make no model, item or widget cal
   end
 end, nil, 0.4)
 
+test("hero: renders of a hero that loads allocate nothing: waiting for items, the unit's model, pending data", function()
+  for _, stage in ipairs({ "items", "unit", "pending" }) do
+    local bns, c = heroed()
+    if stage == "items" then c.itemNever[START.legs] = true end
+    if stage == "unit" then c.unitLoadFrames = math.huge end
+    if stage == "pending" then c.tryOnAnswer[START.legs] = 3 end
+    local w = run("SHAMAN")
+    play(bns, c, w, 8, outfit(bns, c, "SHAMAN"), stage)
+    local _, _, a = hero(bns, c)
+    -- The mock's own model calls allocate (their log, a fresh body):
+    -- the actor's are replaced by calls that keep the stage as it is.
+    local undress = 0
+    if a then
+      a.IsLoaded = function() return false end
+      a.Undress = function() undress = undress + 1 end
+      a.TryOn = function() return 3 end
+    end
+    local Skin = bns.Skin
+    local real, scale, px = Skin.render, nil, nil
+    Skin.render = function(world, s, p)
+      scale, px = s, p
+      return real(world, s, p)
+    end
+    bns.Board.render(w, 1)
+    Skin.render = real
+    local tick = w.tick
+    local kb = T.allocatedKB(function()
+      for i = 1, 80 do
+        c.time = c.time + 0.02
+        w.tick = tick + i
+        Skin.render(w, scale, px)
+      end
+    end)
+    w.tick = tick
+    eq(kb, 0, stage .. ": KB allocated by 80 renders (1.6 s)")
+    check(Skin.loading() and not heroShows(bns, c), stage .. ": still loading")
+    if stage == "items" then eq(unitLoads(c), 0, "items: no unit model yet") end
+    if stage == "unit" then eq(unitLoads(c) .. " " .. heroCalls(bns, c, "Undress"), "1 0", "unit: loading, not dressed") end
+    if stage == "pending" then check(undress >= 3, "pending: dressed again " .. undress .. " times") end
+  end
+end, nil, 0.4)
+
 -- The real content.
 
 -- Whether the tower's square shows on bns's board for world w.
