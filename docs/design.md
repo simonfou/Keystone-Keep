@@ -483,15 +483,18 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   the model is touched, and the hero shows only once no try-on was
   refused, the model and its geometry are ready, every slot reads back
   as the outfit dresses it (`GetItemTransmogInfo`: each worn slot holds
-  an appearance, each bare one none) or, on a client without that
-  reader, every try-on answered Success, and the framing took. Until
-  then, or when any step fails, the class's creature display stands in,
-  or the 2D square for the Druid out of form, which has none. A board
-  hidden or the player's model changing (gear, a mount, a form) drops
-  the hero to alpha 0 at once and dresses it again before it shows. A
-  try-on that answers Success yet draws nothing, on a client without
-  the reader, is the one case these gates cannot see. A Druid form's
-  display shows over the hero. Later outfits (the second dungeon set,
+  an appearance; the head and shoulders while the outfit leaves them
+  bare, and the shirt, back and tabard, hold none) or, on a client
+  without that reader, every try-on answered Success, and the framing
+  took. Until then, or when any step fails, the class's creature display
+  stands in, or the 2D square for the Druid out of form, which has none.
+  A board hidden or the player's model changing (gear, a mount, a form)
+  drops the hero to alpha 0 at once and dresses it again before it
+  shows. The gates tell that a slot holds an item, not which one: a
+  try-on that answers Success yet draws nothing on a client without the
+  reader passes them, and so does a body back in the player's own gear
+  that leaves every slot read as bare empty. A Druid form's display
+  shows over the hero. Later outfits (the second dungeon set,
   the tier sets) are rewards of later modes, one more slot-keyed table
   of item ids each.
 - **Cards carry their own text**: each card holds its face name, tooltip
