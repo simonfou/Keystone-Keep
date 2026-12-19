@@ -262,6 +262,62 @@ function Api.playerRace()
 	return type(race) == "string" and race or nil
 end
 
+-- Item data, for the tower's hero: C_Item's request and lookups, looked
+-- up once. The client loads an item's record on request, asynchronously.
+local itemFns
+local function itemApi()
+	if not itemFns then
+		itemFns = {
+			request = Client.getFunction("C_Item.RequestLoadItemDataByID") or false,
+			cached = Client.getFunction("C_Item.IsItemDataCachedByID") or false,
+			name = Client.getFunction("C_Item.GetItemNameByID") or false,
+		}
+	end
+	return itemFns
+end
+
+-- Whether the client can request an item's data and tell when it is in.
+function Api.canLoadItems()
+	local f = itemApi()
+	return f.request ~= false and (f.cached ~= false or f.name ~= false)
+end
+
+-- Asks the client to load item id's data; whether the call took.
+function Api.requestItem(id)
+	local request = itemApi().request
+	if not request then
+		return false
+	end
+	return (pcall(request, id))
+end
+
+-- The item's name once its data is in, or nil.
+function Api.itemName(id)
+	local get = itemApi().name
+	if not get then
+		return nil
+	end
+	local ok, name = pcall(get, id)
+	name = ok and Client.unsecret(name) or nil
+	if type(name) ~= "string" or name == "" then
+		return nil
+	end
+	return name
+end
+
+-- Whether item id's data is in: the client's own answer, or else a name
+-- the client gives for it.
+function Api.itemCached(id)
+	local cached = itemApi().cached
+	if cached then
+		local ok, v = pcall(cached, id)
+		if ok and Client.unsecret(v) == true then
+			return true
+		end
+	end
+	return Api.itemName(id) ~= nil
+end
+
 -- Whether the client draws a creature's portrait on a plain texture.
 function Api.hasPortrait()
 	return Client.getFunction("SetPortraitTextureFromCreatureDisplayID") ~= nil

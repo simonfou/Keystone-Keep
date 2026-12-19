@@ -1,0 +1,751 @@
+-- The tower's hero (UI/Skin.lua, Compat/Model.lua) on a mock client that
+-- reports itself as Forever, with hero skins of the tests' own: the
+-- player's character never shows undressed or half dressed (checked
+-- after every render, c.heroProblem), whatever loads late, fails or
+-- changes under it; the skin's display stands in until it shows.
+
+local T = ...
+local Sim, ns = T.Sim, T.ns
+local Buff = Sim.Buff
+local test, eq, check = T.test, T.eq, T.check
+
+local CAT, BEAR_BUFF = 768, 9454
+local CLAW, WRATH = 9041, 9001
+local STEP = 0.05
+
+-- A set of eight pieces whose ids start after base.
+local function set(base)
+  return { wrist = base + 1, waist = base + 2, feet = base + 3, hands = base + 4, legs = base + 5,
+    shoulder = base + 6, chest = base + 7, head = base + 8 }
+end
+local START = { wrist = 101, waist = 102, feet = 103, hands = 104, legs = 105, chest = 106 }
+
+local SKINS = {
+  SHAMAN = { display = 4588, hero = { start = START, set = set(200), plain = { main = 301 }, prestige = { main = 302 },
+    attack = 18, cast = 53 } },
+  WARRIOR = { display = 14541, hero = { start = START, set = set(400), plain = { main = 501 },
+    prestige = { main = 502 }, cast = 18 } },
+  MAGE = { display = 525, hero = { start = START, set = set(600), plain = { main = 701 }, prestige = { main = 702 },
+    cast = 53 } },
+  ROGUE = { display = 5908, hero = { start = START, set = set(800), plain = { main = 901, off = 902 },
+    prestige = { main = 903, off = 904 }, cast = 17 } },
+  HUNTER = { display = 165, hero = { start = START, set = set(1000), plain = { main = 1101 },
+    prestige = { main = 1102 }, cast = 46 } },
+  DRUID = { attack = 16, cast = 53, states = ns.Content.skins.DRUID.states, hero = { start = START, set = set(1200),
+    plain = { main = 1301 }, prestige = { main = 1302 }, attack = 18, cast = 53 } },
+  PALADIN = { display = 14584 },
+}
+local OWN = setmetatable({ skins = SKINS }, { __index = ns.Content })
+
+-- The board and the skin on a Forever mock client made with opts,
+-- reading content (the tests' own skins by default); best is the class's
+-- best keystone Main gives (none: no Main). before(c) runs before any
+-- file loads.
+local function heroed(opts, best, before, content, extra)
+  local c = T.client(opts)
+  c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
+  c.env.issecretvalue = function(v) return v == c.SECRET end
+  if before then before(c) end
+  local bns = { Content = content or OWN, Sim = Sim }
+  if best then bns.Main = { best = function() return best end } end
+  for k, v in pairs(extra or {}) do bns[k] = v end
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
+    "UI/Board.lua", "UI/Skin.lua" }) do
+    c.load(rel, bns)
+  end
+  local board = bns.Board.create(c.UIParent)
+  board:SetSize(500, 500)
+  board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  c.fitOutfits(bns.Skin, bns.Content.skins)
+  return bns, c
+end
+
+-- A run of class a few ticks in.
+local function run(class, seed)
+  local w = Sim.newRun({ seed = seed or 3, keystone = 1, class = class })
+  for _ = 1, 3 do Sim.step(w) end
+  return w
+end
+
+-- What class's hero wears at best on the mock's actor.
+local function outfit(bns, c, class, best)
+  return c.outfitWorn(bns.Skin, bns.Content.skins[class].hero, best or 0)
+end
+
+-- Renders w n times, STEP apart, and fails at the first render after
+-- which a unit's model shows without wearing expected whole.
+local function play(bns, c, w, n, expected, what)
+  for i = 1, n or 1 do
+    c.time = c.time + STEP
+    bns.Board.render(w, 1)
+    local problem = c.heroProblem(expected)
+    if problem then T.fail((what or "the hero") .. ", render " .. i .. ": " .. problem, 2) end
+  end
+end
+
+-- The hero's holder, scene and actor, or nil before the first is made.
+local function hero(bns, c)
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" and f.parent ~= bns.Board.frame then return f.parent, f, f.actors[1] end
+  end
+  return nil
+end
+
+-- The display's scene and actor, or nil.
+local function displayScene(bns, c)
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" and f.parent == bns.Board.frame then return f, f.actors[1] end
+  end
+  return nil
+end
+
+-- Whether the hero shows: its scene visible at an alpha above 0.
+local function heroShows(bns, c)
+  local _, scene = hero(bns, c)
+  return scene ~= nil and scene:IsVisible() and scene:GetEffectiveAlpha() > 0
+end
+
+-- The display shown, or nil.
+local function displayShown(bns, c)
+  local scene, actor = displayScene(bns, c)
+  if scene and scene:IsVisible() and scene:GetEffectiveAlpha() > 0 then return actor.display end
+  return nil
+end
+
+-- How many times the model calls in log were name.
+local function calls(log, name)
+  local n = 0
+  for _, e in ipairs(log or {}) do
+    if e[1] == name then n = n + 1 end
+  end
+  return n
+end
+
+-- The hero actor's calls of name, 0 before it is made.
+local function heroCalls(bns, c, name)
+  local _, scene = hero(bns, c)
+  return scene and calls(scene.log, name) or 0
+end
+
+-- Every SetModelByUnit any scene took.
+local function unitLoads(c)
+  local n = 0
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" then n = n + calls(f.log, "SetModelByUnit") end
+  end
+  return n
+end
+
+-- Plays until the hero shows, at most n renders.
+local function untilShown(bns, c, w, expected, n)
+  for _ = 1, n or 200 do
+    play(bns, c, w, 1, expected)
+    if heroShows(bns, c) then return true end
+  end
+  return false
+end
+
+test("hero: a piece whose data never comes keeps the display, never loads the unit and asks once a world", function()
+  local bns, c = heroed()
+  c.itemNever[START.chest] = true
+  local w = run("SHAMAN")
+  local worn = outfit(bns, c, "SHAMAN")
+  play(bns, c, w, 600, worn)
+  check(not heroShows(bns, c), "the hero never shows")
+  eq(unitLoads(c), 0, "no unit model loaded")
+  for _, id in pairs(worn) do eq(c.itemRequests[id], 1, "item " .. id .. " asked for once") end
+  eq(displayShown(bns, c), 4588, "the Earth totem stands in")
+  check(bns.Skin.shown() and not bns.Skin.loading(), "a model shows, and nothing loads any more")
+  local holder, scene = hero(bns, c)
+  check(not holder:IsShown() and not scene:IsShown(), "the hero's holder and scene hidden")
+
+  local w2 = run("SHAMAN", 5)
+  play(bns, c, w2, 10, worn)
+  eq(c.itemRequests[START.chest], 2, "the next world asks again")
+  eq(c.itemRequests[START.wrist], 2, "for every piece")
+  eq(unitLoads(c), 0, "still no unit model")
+end, nil, 0.6)
+
+test("hero: a refused try-on, or data still pending past the settle, keeps the display; pending once then taken shows", function()
+  for _, answer in ipairs({ 1, 2, 7 }) do
+    local bns, c = heroed()
+    c.tryOnAnswer[START.legs] = answer
+    local w = run("SHAMAN")
+    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), "answer " .. answer)
+    check(not heroShows(bns, c), answer .. ": never shown")
+    eq(unitLoads(c), 1, answer .. ": one unit model, no second")
+    eq(displayShown(bns, c), 4588, answer .. ": the display")
+    check(not bns.Skin.loading(), answer .. ": given up")
+  end
+
+  local bns, c = heroed()
+  c.tryOnAnswer[START.legs] = 3
+  local w = run("SHAMAN")
+  play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), "pending")
+  check(not heroShows(bns, c), "pending: never shown")
+  local tries = heroCalls(bns, c, "Undress")
+  check(tries >= 5 and tries <= 8, "pending: dressed again every 0.5 s until 3 s, " .. tries .. " times")
+  eq(displayShown(bns, c), 4588, "pending: the display")
+
+  bns, c = heroed()
+  c.tryOnAnswer[START.legs] = { 3, 0 }
+  w = run("SHAMAN")
+  local worn = outfit(bns, c, "SHAMAN")
+  check(untilShown(bns, c, w, worn), "pending once, then taken: shown")
+  eq(heroCalls(bns, c, "Undress"), 2, "dressed twice")
+end, nil, 0.6)
+
+test("hero: an answer of nothing or a secret is no refusal", function()
+  for _, answer in ipairs({ "nothing", "secret" }) do
+    local bns, c = heroed()
+    c.tryOnDefault = answer
+    c.unitAnswer = answer
+    local w = run("SHAMAN")
+    check(untilShown(bns, c, w, outfit(bns, c, "SHAMAN")), answer .. ": shown")
+  end
+end)
+
+test("hero: an outfit loading late after the class or the world changed never shows; the new one shows only whole", function()
+  -- The Warrior's items come late; a Mage world starts before they do,
+  -- with a reset or without.
+  for _, reset in ipairs({ true, false }) do
+    local what = reset and "after a reset" or "a new world"
+    local bns, c = heroed()
+    local warrior = outfit(bns, c, "WARRIOR")
+    for _, id in pairs(warrior) do c.itemDelay[id] = 1 end
+    local w = run("WARRIOR")
+    play(bns, c, w, 5, warrior, what)
+    if reset then bns.Board.reset() end
+    local mage = outfit(bns, c, "MAGE")
+    local m = run("MAGE")
+    play(bns, c, m, 60, mage, what)
+    check(heroShows(bns, c), what .. ": the Mage shows")
+    eq(unitLoads(c), 1, what .. ": one unit model, the Mage's")
+  end
+
+  -- The world changes while the Warrior's outfit settles.
+  local bns, c = heroed()
+  local warrior, mage = outfit(bns, c, "WARRIOR"), outfit(bns, c, "MAGE")
+  local w = run("WARRIOR")
+  for _ = 1, 40 do
+    play(bns, c, w, 1, warrior)
+    if heroCalls(bns, c, "TryOn") > 0 then break end
+  end
+  check(heroCalls(bns, c, "TryOn") > 0 and not heroShows(bns, c), "dressed, settling")
+  local m = run("MAGE")
+  play(bns, c, m, 1, mage)
+  check(not heroShows(bns, c), "the Warrior's outfit does not show")
+  check(untilShown(bns, c, m, mage), "the Mage shows")
+
+  -- An abandon while the unit's model loads.
+  bns, c = heroed()
+  c.unitLoadFrames = 6
+  warrior = outfit(bns, c, "WARRIOR")
+  w = run("WARRIOR")
+  for _ = 1, 40 do
+    play(bns, c, w, 1, warrior)
+    if unitLoads(c) > 0 then break end
+  end
+  eq(unitLoads(c), 1, "the unit's model loads")
+  bns.Board.reset()
+  local holder, scene = hero(bns, c)
+  check(holder.alpha == 0 and not holder:IsShown() and not scene:IsShown(), "nothing of the hero after the abandon")
+  check(not bns.Skin.shown() and not bns.Skin.loading(), "no model, nothing loading")
+  local w2 = run("WARRIOR", 9)
+  check(untilShown(bns, c, w2, warrior), "the next world dresses afresh and shows")
+  eq(unitLoads(c), 2, "with its own unit model")
+end, nil, 0.8)
+
+test("hero: a unit model that fails, raises or never loads keeps the display", function()
+  local cases = {
+    { "fails", function(c) c.unitFails = true end },
+    { "raises", function(c) c.unitRaises = true end },
+    { "never loads", function(c) c.unitLoadFrames = math.huge end },
+  }
+  for _, case in ipairs(cases) do
+    local bns, c = heroed()
+    case[2](c)
+    local w = run("SHAMAN")
+    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), case[1])
+    check(not heroShows(bns, c), case[1] .. ": never shown")
+    eq(heroCalls(bns, c, "TryOn"), 0, case[1] .. ": never dressed")
+    eq(displayShown(bns, c), 4588, case[1] .. ": the display")
+    check(not bns.Skin.loading(), case[1] .. ": given up")
+  end
+end, nil, 0.4)
+
+test("hero: geometry never ready or a slot not read back keeps the display", function()
+  local cases = {
+    { "geometry never ready", function(c) c.geoStuck = true end },
+    { "the chest not read back", function(c) c.readbackNil[5] = true end },
+  }
+  for _, case in ipairs(cases) do
+    local bns, c = heroed()
+    case[2](c)
+    local w = run("SHAMAN")
+    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), case[1])
+    check(not heroShows(bns, c), case[1] .. ": never shown")
+    eq(displayShown(bns, c), 4588, case[1] .. ": the display")
+    check(not bns.Skin.loading(), case[1] .. ": given up")
+  end
+end)
+
+test("hero: shown only after every gate: items, unit, dress, geometry, read back, settle, framing", function()
+  local bns, c = heroed()
+  local w = run("SHAMAN")
+  local worn = outfit(bns, c, "SHAMAN")
+  play(bns, c, w, 1, worn)
+  check(bns.Skin.loading() and not heroShows(bns, c), "loading, not shown")
+  eq(displayShown(bns, c), nil, "the display loads")
+  play(bns, c, w, 1, worn)
+  eq(displayShown(bns, c), 4588, "the display stands in")
+  check(untilShown(bns, c, w, worn), "the hero shows")
+  check(not bns.Skin.loading(), "done loading")
+  local _, actor = displayScene(bns, c)
+  local holder, scene, a = hero(bns, c)
+  eq(displayShown(bns, c), nil, "the display leaves the tower to the hero")
+  check(not displayScene(bns, c):IsShown(), "its scene hidden")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "a model shows, in no state")
+  eq(holder.alpha, 1, "the holder at the tower's alpha")
+  eq(scene.alpha, 1, "the scene's own alpha untouched")
+  eq(a.unit, "player", "the player's character")
+  local args = a.last.SetModelByUnit
+  eq(table.concat({ tostring(args[1]), tostring(args[2]), tostring(args[3]), tostring(args[4]), tostring(args[5]),
+    tostring(args[6]) }, " "), "player false true false true false", "in its own gear, weapons in hand, native form")
+  eq(calls(scene.log, "Undress"), 1, "undressed once")
+  -- Armour in the earning order, then the weapon, each slot once.
+  local order = {}
+  for _, e in ipairs(scene.log) do
+    if e[1] == "TryOn" then order[#order + 1] = e[2] end
+  end
+  eq(table.concat(order, " "), "item:101 item:102 item:103 item:104 item:105 item:106 item:301", "the try-ons")
+  check(actor ~= a, "the display's actor never holds the unit")
+  local board = bns.Board.frame
+  eq(holder.parent, board, "the holder under the board")
+  eq(holder:GetFrameLevel(), board:GetFrameLevel() + 2, "the holder between the enemies and the canvas")
+  eq(scene:GetFrameLevel(), board:GetFrameLevel() + 2, "and its scene")
+  check(holder.mouse == nil and scene.mouse == nil, "never taking the mouse")
+  local d = displayScene(bns, c)
+  eq(scene.w, d.w, "the display's size")
+  eq(table.concat({ scene:GetPoint(1) }, " ", 4), table.concat({ d:GetPoint(1) }, " ", 4), "and place")
+end)
+
+test("hero: the board hidden drops the hero at once and dresses it again before it shows", function()
+  local bns, c = heroed()
+  local w = run("SHAMAN")
+  local worn = outfit(bns, c, "SHAMAN")
+  check(untilShown(bns, c, w, worn), "shown")
+  local holder, _, a = hero(bns, c)
+  local board = bns.Board.frame
+  local undress, tries = heroCalls(bns, c, "Undress"), heroCalls(bns, c, "TryOn")
+  board:Hide()
+  eq(holder.alpha, 0, "alpha 0 at the hide")
+  -- Whatever the hidden model holds when it shows again.
+  a.worn = "player"
+  board:Show()
+  check(not heroShows(bns, c), "not shown on the show")
+  check(untilShown(bns, c, w, worn), "shown again, dressed")
+  eq(heroCalls(bns, c, "Undress") - undress, 1, "undressed again")
+  eq(heroCalls(bns, c, "TryOn") - tries, 7, "every piece tried on again")
+  eq(unitLoads(c), 1, "the same unit model")
+end)
+
+test("hero: the player's model changing drops the hero at once and loads it again; another unit's changes nothing", function()
+  for _, follow in ipairs({ false, true }) do
+    local what = follow and "following" or "not following"
+    local bns, c = heroed()
+    c.followUnit = follow
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN")
+    check(untilShown(bns, c, w, worn), what .. ": shown")
+    local holder = hero(bns, c)
+    local log = #select(2, hero(bns, c)).log
+    bns.Skin.onUnitModel("target")
+    play(bns, c, w, 5, worn, what)
+    eq(#select(2, hero(bns, c)).log, log, what .. ": the target's model changes nothing")
+    check(heroShows(bns, c), what .. ": still shown")
+    if follow then c.followModel("player") end
+    bns.Skin.onUnitModel("player")
+    eq(holder.alpha, 0, what .. ": alpha 0 at once")
+    play(bns, c, w, 1, worn, what)
+    check(not heroShows(bns, c), what .. ": not shown")
+    check(untilShown(bns, c, w, worn), what .. ": shown again")
+    eq(unitLoads(c), 2, what .. ": the unit's model loaded again")
+    eq(heroCalls(bns, c, "Undress"), 2, what .. ": and dressed again")
+  end
+end, nil, 0.3)
+
+test("hero: a client lacking a hero method or C_Item never tries it; one without the geometry or read back skips those gates", function()
+  -- An actor without TryOn: the hero is never made again, the display
+  -- stands in, one warning.
+  local bns, c = heroed(nil, nil, function(c0)
+    local create = c0.env.CreateFrame
+    c0.env.CreateFrame = function(kind, ...)
+      local f = create(kind, ...)
+      if kind == "ModelScene" then
+        local createActor = f.CreateActor
+        f.CreateActor = function(self)
+          local a = createActor(self)
+          a.TryOn = false
+          return a
+        end
+      end
+      return f
+    end
+  end)
+  local w = run("SHAMAN")
+  play(bns, c, w, 60, {})
+  eq(unitLoads(c), 0, "no TryOn: no unit model")
+  eq(displayShown(bns, c), 4588, "no TryOn: the display")
+  local printed = c.takePrinted()
+  eq(#printed, 1, "one warning")
+  check(printed[1]:find("the tower's hero is disabled", 1, true), tostring(printed[1]))
+  local made = #c.frames
+  play(bns, c, run("SHAMAN", 4), 30, {})
+  eq(#c.frames, made, "never asked again")
+  eq(#c.takePrinted(), 0, "no second warning")
+
+  bns, c = heroed({ noItems = true })
+  play(bns, c, run("SHAMAN"), 60, {})
+  check(hero(bns, c) == nil, "no C_Item: no hero made")
+  eq(displayShown(bns, c), 4588, "no C_Item: the display")
+
+  for _, opt in ipairs({ "noGeo", "noReadback", "noCachedCheck" }) do
+    bns, c = heroed({ [opt] = true })
+    w = run("SHAMAN")
+    check(untilShown(bns, c, w, outfit(bns, c, "SHAMAN")), opt .. ": shown")
+  end
+end, nil, 0.4)
+
+test("hero: framed from the front, from its box or the fixed camera; a box holding no body keeps the display", function()
+  local function framed(box)
+    local bns, c = heroed()
+    if box ~= nil then c.unitBox = box end
+    local w = run("SHAMAN")
+    return bns, c, untilShown(bns, c, w, outfit(bns, c, "SHAMAN"))
+  end
+  for _, case in ipairs({ { "flat", { 0, 0, 0, 1, 1, 0 } }, { "too tall", { -1, -1, 0, 1, 1, 9 } },
+    { "too short", { -0.1, -0.1, 0, 0.1, 0.1, 0.3 } }, { "with a hole", { -1, -1, 0, 1, 0 / 0, 2 } } }) do
+    local bns, c, shown = framed(case[2])
+    check(not shown, case[1] .. ": never shown")
+    eq(displayShown(bns, c), 4588, case[1] .. ": the display")
+  end
+
+  local bns, c, shown = framed(false)
+  check(shown, "no box: shown")
+  local _, scene, a = hero(bns, c)
+  eq(table.concat(scene.last.SetCameraPosition, " "), "-4.2 0 1.1", "no box: the fixed camera")
+  eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
+  eq(scene.last.SetCameraFieldOfView[1], 0.7, "the field of view")
+  eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
+  eq(tostring(a.last.SetUseCenterForOrigin[1]), "false", "its feet at the origin")
+  eq(table.concat(scene.last.SetLightAmbientColor, ","), "0.7,0.7,0.7", "the displays' light")
+
+  bns, c, shown = framed(nil)
+  check(shown, "a human's box: shown")
+  _, scene, a = hero(bns, c)
+  local b = c.unitBox
+  local dx, dy, dz = b[4] - b[1], b[5] - b[2], b[6] - b[3]
+  local d = math.sqrt(dx * dx + dy * dy + dz * dz) / 2 / math.sin(0.35)
+  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-d),
+    "the box: level, at the sphere's distance")
+  check(d > 3.5 and d < 4.3, "near the distance seen working: " .. d)
+  eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
+  eq(tostring(a.last.SetUseCenterForOrigin[1]), "true", "centred")
+  eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
+end, nil, 0.4)
+
+test("hero: a bow in the ranged slot reads back; a pair of weapons names its hands, a single one none", function()
+  local bns, c = heroed()
+  c.rangedSlot[1101] = true
+  local w = run("HUNTER")
+  local worn = outfit(bns, c, "HUNTER")
+  eq(worn[18], 1101, "the bow in slot 18")
+  check(untilShown(bns, c, w, worn), "the Hunter shows")
+  local _, scene = hero(bns, c)
+  for _, e in ipairs(scene.log) do
+    if e[1] == "TryOn" then eq(e[3], nil, e[2] .. ": no hand named") end
+  end
+  eq(calls(scene.log, "ResetNextHandSlot"), 0, "no hand slot reset")
+
+  bns, c = heroed(nil, 9)
+  w = run("ROGUE")
+  worn = outfit(bns, c, "ROGUE", 9)
+  check(untilShown(bns, c, w, worn), "the Rogue shows")
+  _, scene = hero(bns, c)
+  local seq = {}
+  for _, e in ipairs(scene.log) do
+    if e[1] == "ResetNextHandSlot" then seq[#seq + 1] = "reset" end
+    if e[1] == "TryOn" and e[3] then seq[#seq + 1] = e[2] .. "=" .. e[3] end
+  end
+  eq(table.concat(seq, " "), "reset item:903=MAINHANDSLOT item:904=SECONDARYHANDSLOT", "the pair in its hands")
+  eq(worn[16] .. " " .. worn[17], "903 904", "both hands worn")
+end)
+
+test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9", function()
+  local bns = heroed()
+  local Skin = bns.Skin
+  local h = SKINS.ROGUE.hero
+  local function list(best)
+    local ids, hands, slots = {}, {}, {}
+    local n = Skin.outfit(h, best, ids, hands, slots)
+    local out = {}
+    for i = 1, n do out[i] = ids[i] .. "@" .. slots[i] .. (hands[i] and ("/" .. hands[i]) or "") end
+    return table.concat(out, " ")
+  end
+  local plain = "901@16/MAINHANDSLOT 902@17/SECONDARYHANDSLOT"
+  local start = "101@9 102@6 103@8 104@10 105@7 106@5 "
+  eq(list(0), start .. plain, "0: the starting look, head and shoulders bare")
+  eq(list(nil), list(0), "nil reads as 0")
+  eq(list(-3), list(0), "-3 reads as 0")
+  eq(list(0 / 0), list(0), "NaN reads as 0")
+  eq(list(1), "801@9 102@6 103@8 104@10 105@7 106@5 " .. plain, "1: the set's wrists")
+  eq(list(4.7), "801@9 802@6 803@8 804@10 105@7 106@5 " .. plain, "4: wrists, waist, feet, hands")
+  eq(list(5), "801@9 802@6 803@8 804@10 805@7 106@5 " .. plain, "5: the legs")
+  eq(list(6), "801@9 802@6 803@8 804@10 805@7 806@3 106@5 " .. plain, "6: the shoulders")
+  eq(list(8), "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. plain, "8: the whole set, the plain weapons")
+  local full = "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT"
+  eq(list(9), full, "9: the prestige weapons")
+  eq(list(12), full, "12 dresses as 9")
+  eq(table.concat(Skin.SLOTS, " "), "wrist waist feet hands legs shoulder chest head", "the earning order")
+  eq(Skin.BEST_MAX, 9, "the prestige weapon at 9")
+  -- A single weapon names no hand.
+  local ids, hands, slots = {}, {}, {}
+  local n = Skin.outfit(SKINS.MAGE.hero, 9, ids, hands, slots)
+  eq(ids[n] .. " " .. slots[n] .. " " .. tostring(hands[n]), "702 16 nil", "the Mage's prestige staff")
+end)
+
+test("hero: the reward item is the set's piece of the keystone's slot, the prestige main hand at 9, nil off Forever", function()
+  local bns = heroed()
+  local Skin = bns.Skin
+  eq(Skin.rewardItem("ROGUE", 1), 801, "1: the wrists")
+  eq(Skin.rewardItem("ROGUE", 4), 804, "4: the hands")
+  eq(Skin.rewardItem("ROGUE", 8), 808, "8: the head")
+  eq(Skin.rewardItem("ROGUE", 9), 903, "9: the main hand")
+  eq(Skin.rewardItem("ROGUE", 10), nil, "10: nothing new")
+  eq(Skin.rewardItem("ROGUE", 0), nil, "0: nothing")
+  eq(Skin.rewardItem("PALADIN", 1), nil, "no hero")
+  local cns, c = heroed(nil, nil, function(c0) c0.env.GetBuildInfo = function() return "1.15.9", "70576", "", 11509 end end)
+  eq(cns.Skin.rewardItem("ROGUE", 1), nil, "Classic Era: nil")
+  -- A world requests the piece its win would earn.
+  bns, c = heroed(nil, 3)
+  local w = Sim.newRun({ seed = 3, keystone = 4, class = "ROGUE" })
+  play(bns, c, w, 1, {})
+  eq(c.itemRequests[804], 1, "keystone 4 over best 3: the hands asked for")
+  bns, c = heroed(nil, 5)
+  play(bns, c, Sim.newRun({ seed = 3, keystone = 4, class = "ROGUE" }), 1, {})
+  eq(c.itemRequests[804], 1, "keystone 4 under best 5: the hands worn, asked for once")
+  eq(c.itemRequests[805], 1, "the legs worn")
+  eq(c.itemRequests[806], nil, "nothing to earn: the shoulders not asked for")
+end)
+
+test("hero: a Druid's form shows over the hero, which comes back in one render untouched", function()
+  local bns, c = heroed()
+  local w = run("DRUID")
+  local worn = outfit(bns, c, "DRUID")
+  check(untilShown(bns, c, w, worn), "the hero shows out of form")
+  check(displayScene(bns, c) == nil, "no display made: the Druid has none out of form")
+  local holder = hero(bns, c)
+  local loads, tries = unitLoads(c), heroCalls(bns, c, "TryOn")
+  T.own(w, CAT)
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  eq(displayShown(bns, c), 892, "Cat Form shows")
+  eq(holder.alpha, 0, "the hero at alpha 0 under it")
+  check(bns.Skin.shown() and select(2, bns.Skin.state()), "the Cat's state")
+  w.card.picks[w.spec.cardIndex[CAT]] = 0
+  Sim.step(w)
+  play(bns, c, w, 1, worn)
+  check(heroShows(bns, c), "the hero back in one render")
+  eq(displayShown(bns, c), nil, "the Cat gone")
+  for i = 1, 5 do
+    T.own(w, CAT)
+    Sim.step(w)
+    play(bns, c, w, 3, worn)
+    eq(displayShown(bns, c), 892, "Cat " .. i)
+    check(not heroShows(bns, c), "Cat " .. i .. ": the hero under it")
+    w.card.picks[w.spec.cardIndex[CAT]] = 0
+    Sim.step(w)
+    play(bns, c, w, 1, worn)
+    check(heroShows(bns, c), "Cat " .. i .. " dropped: the hero back")
+  end
+  Buff.apply(w, w.spec.buffIndex[BEAR_BUFF])
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  eq(displayShown(bns, c), 2281, "Bear Form")
+  check(not heroShows(bns, c), "the hero under Bear")
+  local guard = 0
+  while Buff.left(w, w.spec.buffIndex[BEAR_BUFF]) > 0 do
+    guard = guard + 1
+    check(guard < 400, "the Bear buff ends")
+    Sim.step(w)
+    play(bns, c, w, 1, worn)
+  end
+  play(bns, c, w, 1, worn)
+  check(heroShows(bns, c), "Bear over: the hero back")
+  eq(unitLoads(c), loads, "no unit model loaded again")
+  eq(heroCalls(bns, c, "TryOn"), tries, "no try-on again")
+end, nil, 0.4)
+
+test("hero: the holder follows the tower's alpha and the run's pause, one call per change", function()
+  local alpha, paused = 1, false
+  local tower = { alpha = function() return alpha end }
+  for _, name in ipairs({ "create", "reset", "onEvent", "noteHidden", "render", "entity", "finish" }) do
+    tower[name] = function() end
+  end
+  local driver = { isPaused = function() return paused end }
+  local bns, c = heroed(nil, nil, nil, nil, { Tower = tower, Driver = driver })
+  local w = run("ROGUE")
+  check(untilShown(bns, c, w, outfit(bns, c, "ROGUE")), "shown")
+  local holder, scene = hero(bns, c)
+  local sets = 0
+  local setAlpha = holder.SetAlpha
+  holder.SetAlpha = function(...)
+    sets = sets + 1
+    return setAlpha(...)
+  end
+  eq(holder.alpha, 1, "opaque")
+  alpha = 0.5
+  play(bns, c, w, 3, outfit(bns, c, "ROGUE"))
+  eq(holder.alpha, 0.5, "half transparent in Stealth")
+  eq(scene.alpha, 1, "the scene's own alpha untouched")
+  alpha = 1
+  play(bns, c, w, 3, outfit(bns, c, "ROGUE"))
+  eq(holder.alpha, 1, "opaque again")
+  eq(sets, 2, "one SetAlpha per change")
+  paused = true
+  play(bns, c, w, 2, outfit(bns, c, "ROGUE"))
+  eq(tostring(scene.last.SetPaused[1]) .. " " .. tostring(scene.last.SetPaused[2]), "true false", "paused")
+end)
+
+-- The animations an actor's log holds, in order.
+local function anims(log)
+  local out = {}
+  for _, e in ipairs(log) do
+    if e[1] == "SetAnimation" then out[#out + 1] = tostring(e[2]) end
+  end
+  return table.concat(out, " ")
+end
+
+test("hero: the hero plays its own attack and cast; a form plays the skin's, and the actor left stands", function()
+  local bns, c = heroed()
+  local w = run("DRUID")
+  local worn = outfit(bns, c, "DRUID")
+  check(untilShown(bns, c, w, worn), "shown")
+  local _, scene = hero(bns, c)
+  local tower = w.ent.id[w.towerSlot]
+  local Board = bns.Board
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "Claw: the hero's attack")
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18 53", "Wrath: the hero's cast")
+  T.own(w, CAT)
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  eq(anims(scene.log), "18 53 0", "the hero stands as the Cat takes the tower")
+  local d = displayScene(bns, c)
+  c.time = c.time + 1
+  Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  play(bns, c, w, 1, worn)
+  eq(anims(d.log), "16", "Claw in Cat Form: the skin's attack on the form")
+  eq(anims(scene.log), "18 53 0", "nothing more on the hero")
+
+  local b2, c2 = heroed()
+  local w2 = run("WARRIOR")
+  local worn2 = outfit(b2, c2, "WARRIOR")
+  check(untilShown(b2, c2, w2, worn2), "the Warrior shows")
+  c2.time = c2.time + 1
+  b2.Board.onEvent("shot", w2.ent.id[w2.towerSlot], nil, nil, nil, w2.spec.abilities[1].id)
+  play(b2, c2, w2, 1, worn2)
+  local _, s2 = hero(b2, c2)
+  eq(anims(s2.log), "18", "the Warrior's cast")
+  eq(anims(displayScene(b2, c2).log), "", "none on the display")
+end)
+
+test("hero: on Classic Era nothing of the hero is asked for or made", function()
+  local c = T.client()
+  local bns = { Content = OWN, Sim = Sim }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
+    "UI/Board.lua", "UI/Skin.lua" }) do
+    c.load(rel, bns)
+  end
+  local board = bns.Board.create(c.UIParent)
+  board:SetSize(500, 500)
+  board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  eq(bns.Client.key, "classic_era", "Classic Era")
+  for _, class in ipairs({ "DRUID", "SHAMAN", "ROGUE" }) do
+    bns.Board.reset()
+    local w = run(class)
+    for _ = 1, 60 do
+      c.time = c.time + STEP
+      bns.Board.render(w, 1)
+    end
+  end
+  eq(unitLoads(c), 0, "no unit model")
+  eq(c.itemCalls, 0, "no item asked for")
+  check(hero(bns, c) == nil, "no hero made")
+  eq(displayShown(bns, c), 5908, "the display as before")
+end)
+
+test("hero: the addon registers the player's model changes on Forever only", function()
+  local c = T.client()
+  c.start()
+  local f = T.client()
+  f.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
+  f.env.issecretvalue = function() return false end
+  f.start()
+  local function registered(client)
+    for _, fr in ipairs(client.frames) do
+      if fr.events.UNIT_MODEL_CHANGED then return true end
+    end
+    return false
+  end
+  check(not registered(c), "Classic Era: not registered")
+  check(registered(f), "Forever: registered")
+end)
+
+test("hero: 300 steady renders of a shown hero make no model, item or widget call and allocate nothing", function()
+  for _, class in ipairs({ "SHAMAN", "HUNTER", "DRUID" }) do
+    local bns, c = heroed()
+    local w = run(class)
+    local worn = outfit(bns, c, class)
+    check(untilShown(bns, c, w, worn), class .. ": shown")
+    local holder, scene = hero(bns, c)
+    local widget = 0
+    for _, f in ipairs({ holder, scene, displayScene(bns, c) or false }) do
+      if f then
+        for _, name in ipairs({ "SetAlpha", "SetPoint", "SetSize", "Show", "Hide", "SetFrameLevel" }) do
+          local fn = f[name]
+          f[name] = function(...) widget = widget + 1 return fn(...) end
+        end
+      end
+    end
+    c.modelCalls, c.itemCalls = 0, 0
+    local Skin = bns.Skin
+    local real, scale, px = Skin.render, nil, nil
+    Skin.render = function(world, s, p)
+      scale, px = s, p
+      return real(world, s, p)
+    end
+    bns.Board.render(w, 1)
+    Skin.render = real
+    local tick = w.tick
+    local kb = T.allocatedKB(function()
+      for i = 1, 300 do
+        w.tick = tick + i
+        Skin.render(w, scale, px)
+      end
+    end)
+    w.tick = tick
+    eq(kb, 0, class .. ": KB allocated by 300 renders on new ticks")
+    eq(c.modelCalls, 0, class .. ": model calls")
+    eq(c.itemCalls, 0, class .. ": item calls")
+    eq(widget, 0, class .. ": widget calls")
+    check(heroShows(bns, c), class .. ": still shown")
+  end
+end, nil, 0.4)

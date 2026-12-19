@@ -27,6 +27,41 @@
 -- answers c.faction, then a localized name; UnitRace a localized name,
 -- then c.race as the race file, then an id.
 --
+-- The player's character on an actor (the tower's hero):
+-- SetModelByUnit(unit, ...) sets actor.unit and actor.worn = "player"
+-- (the player's own gear) and answers true, or c.unitAnswer ("nothing":
+-- no value; "secret": c.SECRET); it answers false with c.unitFails and
+-- raises with c.unitRaises. IsLoaded answers false to the first
+-- c.unitLoadFrames polls after it. Undress() sets worn to {}.
+-- TryOn("item:<id>", hand) answers 3 (DataPending) and wears nothing for
+-- an item whose data is not in; else the answer c.tryOnAnswer[id] gives
+-- (a value, or a list taken one per call, the last kept), by default
+-- c.tryOnDefault (0): 1, 2 and 3 wear nothing, "nothing" and "secret"
+-- wear it and answer no value or c.SECRET, any other value wears it and
+-- is answered. An item goes in its hand's slot (MAINHANDSLOT 16,
+-- SECONDARYHANDSLOT 17) or in c.itemSlot[id] (c.fitOutfits fills it
+-- from the skins' heroes), the main hand of an item in c.rangedSlot in
+-- 18; worn[slot] = id, and a body still in the player's gear keeps
+-- worn.player. IsGeoReady (none with opts.noGeo) answers true from the
+-- c.geoFrames + 1th poll after the last change of dress, never with
+-- c.geoStuck. GetItemTransmogInfo(slot) (none with opts.noReadback)
+-- answers { appearanceID = id } for a worn slot, nil for an empty one or
+-- one in c.readbackNil. A unit's GetActiveBoundingBox answers c.unitBox
+-- (a human's by default; false: nothing). c.unitActors lists the actors
+-- that took a unit. c.followModel("player") (and UNIT_MODEL_CHANGED fired
+-- for it, with c.followUnit) puts every unit actor back in the player's
+-- gear. c.heroProblem(expected) tells what is wrong when a unit actor
+-- shows (its scene visible at an effective alpha above 0) without
+-- wearing exactly expected (slot -> id), with its geometry not ready, or
+-- in the player's own gear.
+--
+-- C_Item (none with opts.noItems): RequestLoadItemDataByID counts in
+-- c.itemRequests and puts the item's data in c.itemDelay[id] (0.2 by
+-- default) seconds later, never for c.itemNever[id];
+-- IsItemDataCachedByID (none with opts.noCachedCheck) and
+-- GetItemNameByID (c.itemNames[id] or "Item <id>") answer once it is in.
+-- c.itemCalls counts every C_Item call.
+--
 -- SetPortraitTextureFromCreatureDisplayID (none with opts.noPortrait)
 -- puts r.portrait on a texture r and counts in c.calls; a texture's
 -- SetAtlas sets r.atlas to the name it is given, for the atlases in
@@ -101,6 +136,7 @@ local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
+  UNIT_MODEL_CHANGED = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
@@ -519,14 +555,147 @@ function Client.new(opts)
   end
   function Actor:SetModelByCreatureDisplayID(display)
     logCall(self, "SetModelByCreatureDisplayID", display)
-    self.display, self.polls = display, 0
+    self.display, self.polls, self.unit = display, 0, nil
     self.ok = not c.badDisplays[display]
     return self.ok
   end
   function Actor:IsLoaded()
     logCall(self, "IsLoaded")
     self.polls = self.polls + 1
-    return self.ok == true and self.polls > c.loadFrames
+    return self.ok == true and self.polls > (self.unit and c.unitLoadFrames or c.loadFrames)
+  end
+
+  -- Items' data.
+  c.items, c.itemRequests, c.itemDelay, c.itemNever, c.itemNames, c.itemCalls = {}, {}, {}, {}, {}, 0
+  local function itemIn(id)
+    local t = c.items[id]
+    return t ~= nil and c.time >= t
+  end
+
+  -- The player's character.
+  c.SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+  c.unitLoadFrames, c.unitBox, c.geoFrames, c.unitActors = 1, { -0.425, -0.55, 0, 0.425, 0.55, 2.1 }, 1, {}
+  c.itemSlot, c.rangedSlot, c.tryOnAnswer, c.tryOnDefault, c.readbackNil = {}, {}, {}, 0, {}
+  local HANDS = { MAINHANDSLOT = 16, SECONDARYHANDSLOT = 17 }
+  function Actor:SetModelByUnit(unit, ...)
+    logCall(self, "SetModelByUnit", unit, ...)
+    if c.unitRaises then error("SetModelByUnit failed", 2) end
+    if type(unit) ~= "string" then error("SetModelByUnit: the unit is not a string", 2) end
+    if not self.unitActor then
+      self.unitActor = true
+      c.unitActors[#c.unitActors + 1] = self
+    end
+    self.unit, self.display, self.polls, self.geoPolls, self.worn = unit, nil, 0, 0, "player"
+    self.ok = not c.unitFails
+    if c.unitFails then return false end
+    if c.unitAnswer == "nothing" then return end
+    if c.unitAnswer == "secret" then return c.SECRET end
+    return true
+  end
+  function Actor:Undress()
+    logCall(self, "Undress")
+    self.worn, self.geoPolls = {}, 0
+  end
+  function Actor:ResetNextHandSlot()
+    logCall(self, "ResetNextHandSlot")
+  end
+  function Actor:TryOn(link, hand)
+    logCall(self, "TryOn", link, hand)
+    if type(link) ~= "string" then error("TryOn: the item is not a link", 2) end
+    local id = tonumber(link:match("^item:(%d+)$"))
+    if not id then error("TryOn: a bad link " .. link, 2) end
+    if hand ~= nil and not HANDS[hand] then error("TryOn: a bad hand " .. tostring(hand), 2) end
+    if not self.unit then error("TryOn: no unit's model", 2) end
+    self.geoPolls = 0
+    if not itemIn(id) then return 3 end
+    local answer = c.tryOnAnswer[id]
+    if type(answer) == "table" then
+      local first = answer[1]
+      if #answer > 1 then table.remove(answer, 1) end
+      answer = first
+    end
+    if answer == nil then answer = c.tryOnDefault end
+    if answer == 1 or answer == 2 or answer == 3 then return answer end
+    local slot = hand and HANDS[hand] or c.itemSlot[id]
+    if not slot then error("TryOn: no slot known for item " .. id, 2) end
+    if slot == 16 and c.rangedSlot[id] then slot = 18 end
+    if self.worn == "player" then self.worn = { player = true } end
+    self.worn[slot] = id
+    if answer == "nothing" then return end
+    if answer == "secret" then return c.SECRET end
+    return answer
+  end
+  if not opts.noGeo then
+    function Actor:IsGeoReady()
+      logCall(self, "IsGeoReady")
+      self.geoPolls = (self.geoPolls or 0) + 1
+      return not c.geoStuck and self.geoPolls > c.geoFrames
+    end
+  end
+  if not opts.noReadback then
+    function Actor:GetItemTransmogInfo(slot)
+      logCall(self, "GetItemTransmogInfo", slot)
+      local id = type(self.worn) == "table" and self.worn[slot]
+      if not id or c.readbackNil[slot] then return nil end
+      return { appearanceID = id }
+    end
+  end
+
+  function c.followModel(unit)
+    if unit ~= "player" then return end
+    for _, a in ipairs(c.unitActors) do
+      if a.unit then a.worn, a.geoPolls = "player", 0 end
+    end
+  end
+
+  -- What is wrong with a unit actor that shows, or nil.
+  function c.heroProblem(expected)
+    for i, a in ipairs(c.unitActors) do
+      local scene = a.scene
+      if scene:IsVisible() and scene:GetEffectiveAlpha() > 0 then
+        local worn = a.worn
+        if type(worn) ~= "table" then return ("actor %d shows in %s's gear"):format(i, tostring(worn)) end
+        if worn.player then return ("actor %d shows partly in the player's gear"):format(i) end
+        for slot, id in pairs(expected) do
+          if worn[slot] ~= id then
+            return ("actor %d shows slot %d holding %s, not %d"):format(i, slot, tostring(worn[slot]), id)
+          end
+        end
+        for slot, id in pairs(worn) do
+          if expected[slot] == nil then return ("actor %d shows slot %s holding %s"):format(i, tostring(slot), id) end
+        end
+        if not opts.noGeo and (c.geoStuck or (a.geoPolls or 0) <= c.geoFrames) then
+          return ("actor %d shows before its geometry is ready"):format(i)
+        end
+      end
+    end
+    return nil
+  end
+
+  -- c.itemSlot from the slots Skin.outfit gives each hero of skins at
+  -- every best.
+  function c.fitOutfits(Skin, skins)
+    local ids, hands, slots = {}, {}, {}
+    for _, skin in pairs(skins) do
+      if skin.hero then
+        for best = 0, Skin.BEST_MAX do
+          for i = 1, Skin.outfit(skin.hero, best, ids, hands, slots) do
+            if not hands[i] then c.itemSlot[ids[i]] = slots[i] end
+          end
+        end
+      end
+    end
+  end
+
+  -- The slots and items hero's outfit at best puts on the mock's actor.
+  function c.outfitWorn(Skin, hero, best)
+    local ids, hands, slots, out = {}, {}, {}, {}
+    for i = 1, Skin.outfit(hero, best, ids, hands, slots) do
+      local slot = slots[i]
+      if slot == 16 and not hands[i] and c.rangedSlot[ids[i]] then slot = 18 end
+      out[slot] = ids[i]
+    end
+    return out
   end
   local function vector(x, y, z)
     if c.boxForm == "fields" then return { x = x, y = y, z = z } end
@@ -534,7 +703,12 @@ function Client.new(opts)
   end
   function Actor:GetActiveBoundingBox()
     logCall(self, "GetActiveBoundingBox")
-    local b = self.ok and c.boxes[self.display]
+    local b
+    if self.unit then
+      b = self.ok and c.unitBox
+    else
+      b = self.ok and c.boxes[self.display]
+    end
     if not b then return nil end
     if c.boxForm == "numbers" then return b[1], b[2], b[3], b[4], b[5], b[6] end
     return vector(b[1], b[2], b[3]), vector(b[4], b[5], b[6])
@@ -615,6 +789,27 @@ function Client.new(opts)
       end
       c.calls.SetPortraitTextureFromCreatureDisplayID = c.calls.SetPortraitTextureFromCreatureDisplayID + 1
       image(t, nil, nil, display)
+    end
+  end
+  if not opts.noItems then
+    env.C_Item = {
+      RequestLoadItemDataByID = function(id)
+        c.itemCalls = c.itemCalls + 1
+        if type(id) ~= "number" then error("RequestLoadItemDataByID: the item is not a number", 2) end
+        c.itemRequests[id] = (c.itemRequests[id] or 0) + 1
+        if c.items[id] == nil and not c.itemNever[id] then c.items[id] = c.time + (c.itemDelay[id] or 0.2) end
+      end,
+      GetItemNameByID = function(id)
+        c.itemCalls = c.itemCalls + 1
+        if itemIn(id) then return c.itemNames[id] or ("Item " .. id) end
+        return nil
+      end,
+    }
+    if not opts.noCachedCheck then
+      env.C_Item.IsItemDataCachedByID = function(id)
+        c.itemCalls = c.itemCalls + 1
+        return itemIn(id)
+      end
     end
   end
   env.print = function(msg) c.printed[#c.printed + 1] = msg end
@@ -793,6 +988,7 @@ function Client.new(opts)
 
   -- Sends event to every frame registered for it, in creation order.
   function c.fire(event, ...)
+    if event == "UNIT_MODEL_CHANGED" and c.followUnit then c.followModel(...) end
     for _, f in ipairs(c.frames) do
       if f.events[event] then run(f.scripts.OnEvent, f, event, ...) end
     end

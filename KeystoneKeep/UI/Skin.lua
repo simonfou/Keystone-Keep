@@ -20,6 +20,20 @@ local addonName, ns = ...
 -- A skin with attack or cast animations plays one when the tower fires
 -- anything but a buff, at most one start per ANIM_GAP, and stands again
 -- STAND_AFTER after the last start.
+--
+-- The hero, on Forever: a skin's hero entry draws the player's own
+-- character, dressed in the outfit the class's best keystone gives
+-- (Skin.outfit), on a scene of its own under a holder frame. Each world
+-- dresses it afresh: every item's data is requested and waited for, then
+-- the unit's model is loaded, undressed and dressed, and the gates (each
+-- try-on taken, the model and its geometry ready, the slots read back
+-- where the client can, a settle, a framing) pass before the holder's
+-- alpha rises above 0, in sync() only. Anything that may have touched the
+-- model (a new world, the board hidden, the player's model changing)
+-- drops the alpha to 0 at once and dresses it again. A failure keeps the
+-- skin's display, or the square, until the next world. A state that
+-- holds shows its display over the hero, which stays dressed under alpha
+-- 0. While the hero shows, the hero's own attack and cast play on it.
 
 local Skin = {}
 ns.Skin = Skin
@@ -38,7 +52,29 @@ local STAND_AFTER = 1.5
 local STAND = 0
 local PENDING_MAX = 16
 
-local min = math.min
+-- The hero's waits, in seconds of renders: its items' data, the unit's
+-- model, and the settle after dressing (at least, at most). A try-on
+-- that waits on data is tried again every REDRESS_GAP.
+local ITEM_SECONDS = 6
+local UNIT_SECONDS = 3
+local SETTLE_MIN = 0.5
+local SETTLE_MAX = 3
+local REDRESS_GAP = 0.5
+
+-- The armour slots, in the order keystones 1 to 8 earn them; keystone 9
+-- earns the prestige weapon, and a best above it dresses as 9.
+Skin.SLOTS = { "wrist", "waist", "feet", "hands", "legs", "shoulder", "chest", "head" }
+local SLOTS = Skin.SLOTS
+local SLOT_N = #SLOTS
+Skin.BEST_MAX = SLOT_N + 1
+local BEST_MAX = Skin.BEST_MAX
+-- Each slot's INVSLOT, read back once dressed.
+local INVSLOT = { head = 1, shoulder = 3, chest = 5, waist = 6, legs = 7, feet = 8, wrist = 9, hands = 10 }
+local MAIN_HAND, OFF_HAND = 16, 17
+local MAIN_NAME, OFF_NAME = "MAINHANDSLOT", "SECONDARYHANDSLOT"
+local EMPTY = {}
+
+local min, floor = math.min, math.floor
 
 local board, canvas
 local scene, actor
@@ -64,15 +100,293 @@ local framed
 local sceneVisible, sceneAlpha, sceneScale, scenePaused
 
 -- The skin's animations, the shots fired since the last render (source
--- entity id and ability content id, oldest first), when the last
--- animation started and whether it still plays.
+-- entity id and ability content id, oldest first), the actor animated,
+-- when its last animation started and whether it still plays.
 local animAttack, animCast
 local pendSrc, pendAbility, pendN = {}, {}, 0
+local animActor
 local animAt, animating = 0, false
+
+-- The hero: its holder, scene and actor, made on the first hero to dress
+-- and reused. heroState is "none", "items" (waiting for the items' data),
+-- "unit" (the unit's model loading), "dress" (dressed, settling),
+-- "shown" or "failed". The outfit: item ids, "item:<id>" links, the hand
+-- each takes (nil: wherever it goes) and the slot read back.
+local holder, heroScene, heroActor
+local heroState = "none"
+local heroN = 0
+local heroId, heroLink, heroHand, heroSlot = {}, {}, {}, {}
+local heroZoom, heroAttack, heroCast
+local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
+local heroPending, heroRedress = false, false
+-- Whether the hero shows this render, and what the holder and the scene
+-- were last given.
+local heroOn = false
+local heroVisible, heroAlpha, heroScale, heroPaused = false, 0, nil, nil
 
 local function now()
 	local Api = ns.Api
 	return Api and Api.time() or 0
+end
+
+local function heroClient()
+	local Client = ns.Client
+	return Client ~= nil and Client.key == "forever"
+end
+
+-- Fills ids, hands and slots with the outfit hero gives at best: slot k
+-- of SLOTS from the earned set when best >= k, else from the starting
+-- look (none: bare), then the prestige weapon when best reaches BEST_MAX,
+-- else the plain one, its main hand then its off hand. Returns how many.
+-- A best that is no number reads as 0. Pure.
+function Skin.outfit(hero, best, ids, hands, slots)
+	if type(best) ~= "number" or best ~= best then
+		best = 0
+	end
+	best = floor(best)
+	if best < 0 then
+		best = 0
+	elseif best > BEST_MAX then
+		best = BEST_MAX
+	end
+	local start, set = hero.start or EMPTY, hero.set or EMPTY
+	local n = 0
+	for k = 1, SLOT_N do
+		local slot = SLOTS[k]
+		local id
+		if best >= k then
+			id = set[slot]
+		else
+			id = start[slot]
+		end
+		if id then
+			n = n + 1
+			ids[n], hands[n], slots[n] = id, nil, INVSLOT[slot]
+		end
+	end
+	local weapon = best >= BEST_MAX and hero.prestige or hero.plain
+	local main = weapon and weapon.main
+	if main then
+		local off = weapon.off
+		n = n + 1
+		ids[n], hands[n], slots[n] = main, off and MAIN_NAME or nil, MAIN_HAND
+		if off then
+			n = n + 1
+			ids[n], hands[n], slots[n] = off, OFF_NAME, OFF_HAND
+		end
+	end
+	return n
+end
+
+-- The class's hero entry, or nil.
+local function heroOf(class)
+	local skins = ns.Content and ns.Content.skins
+	local skin = skins and skins[class]
+	return skin and skin.hero
+end
+
+-- The item a class's hero earns at keystone level: the set's piece of
+-- that slot, or the prestige main hand at BEST_MAX. nil off Forever.
+function Skin.rewardItem(class, level)
+	if not heroClient() then
+		return nil
+	end
+	local hero = heroOf(class)
+	if not hero or type(level) ~= "number" then
+		return nil
+	end
+	if level >= 1 and level <= SLOT_N then
+		local set = hero.set
+		return set and set[SLOTS[level]]
+	end
+	if level == BEST_MAX then
+		local weapon = hero.prestige
+		return weapon and weapon.main
+	end
+	return nil
+end
+
+-- The class's best keystone as the saved progress holds it; 0 without
+-- one.
+local function bestOf(class)
+	local Main = ns.Main
+	local best = Main and Main.best and Main.best(class)
+	return type(best) == "number" and best or 0
+end
+
+-- The holder's alpha to 0, at once: nothing the hero holds shows.
+local function heroDim()
+	heroOn = false
+	if holder and heroAlpha ~= 0 then
+		holder:SetAlpha(0)
+		heroAlpha = 0
+	end
+	-- The display is resolved again, for the fallback.
+	lastTick = nil
+end
+
+local function heroHide()
+	heroDim()
+	if heroVisible then
+		heroScene:Hide()
+		holder:Hide()
+		heroVisible = false
+	end
+end
+
+-- The holder and the scene shown, at alpha 0: a hidden scene may not
+-- load its model.
+local function heroUnhide()
+	if not heroVisible then
+		holder:Show()
+		heroScene:Show()
+		heroVisible = true
+	end
+end
+
+local function heroStop()
+	heroHide()
+	heroState, heroN = "none", 0
+	heroAttack, heroCast = nil, nil
+end
+
+local function heroFail()
+	heroHide()
+	heroState = "failed"
+end
+
+-- Starts dressing class's hero for a world of keystone: requests every
+-- item of its outfit, and the item a win of keystone would earn.
+local function heroStart(class, hero, keystone)
+	if not hero or not heroClient() then
+		return
+	end
+	local Model, Api = ns.Model, ns.Api
+	if not Model or not Api or not Api.canLoadItems() then
+		return
+	end
+	if not holder then
+		holder, heroScene, heroActor = Model.newHero(board)
+		if not holder then
+			return
+		end
+		local level = board:GetFrameLevel() + 2
+		holder:SetFrameLevel(level)
+		holder:SetAllPoints(board)
+		heroScene:SetFrameLevel(level)
+		heroScene:Hide()
+		holder:Hide()
+		heroVisible, heroAlpha = false, 0
+	end
+	local best = bestOf(class)
+	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot)
+	if n == 0 then
+		return
+	end
+	for i = 1, n do
+		heroLink[i] = "item:" .. heroId[i]
+		Api.requestItem(heroId[i])
+	end
+	heroN = n
+	if type(keystone) == "number" and keystone > best then
+		local reward = Skin.rewardItem(class, keystone)
+		if reward then
+			Api.requestItem(reward)
+		end
+	end
+	heroZoom, heroAttack, heroCast = hero.zoom, hero.attack, hero.cast
+	heroState, heroWaited, heroPolledAt, heroRedress = "items", 0, now(), false
+end
+
+-- Seconds of renders the hero's current step has waited.
+local function heroWait()
+	local t = now()
+	heroWaited = heroWaited + min(t - heroPolledAt, POLL_GAP)
+	heroPolledAt = t
+	return heroWaited
+end
+
+local function heroDress()
+	local result = ns.Model.dress(heroActor, heroLink, heroHand, heroN)
+	if result == "failed" then
+		heroFail()
+		return
+	end
+	heroPending, heroRedress, heroDressedAt = result == "pending", false, heroWaited
+end
+
+-- One render of the hero's load, while it is under way.
+local function heroStep()
+	local Model = ns.Model
+	if heroState == "items" then
+		local Api = ns.Api
+		for i = 1, heroN do
+			if not Api.itemCached(heroId[i]) then
+				if heroWait() >= ITEM_SECONDS then
+					heroFail()
+				end
+				return
+			end
+		end
+		heroUnhide()
+		if not Model.loadUnit(heroActor) then
+			heroFail()
+			return
+		end
+		heroState, heroWaited, heroPolledAt = "unit", 0, now()
+	elseif heroState == "unit" then
+		if Model.loaded(heroActor) then
+			heroState, heroWaited, heroPolledAt = "dress", 0, now()
+			heroDress()
+		elseif heroWait() >= UNIT_SECONDS then
+			heroFail()
+		end
+	elseif heroState == "dress" then
+		if heroRedress then
+			heroWaited, heroPolledAt = 0, now()
+			heroDress()
+			return
+		end
+		local waited = heroWait()
+		if heroPending then
+			if waited - heroDressedAt >= REDRESS_GAP then
+				heroDress()
+			end
+		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor)
+			and Model.wears(heroActor, heroSlot, heroN) ~= false then
+			if Model.frameHero(heroScene, heroActor, heroZoom) then
+				heroState = "shown"
+			else
+				heroFail()
+			end
+			return
+		end
+		if heroState == "dress" and waited >= SETTLE_MAX then
+			heroFail()
+		end
+	end
+end
+
+-- The board hidden: whatever the hero wears is dressed again before it
+-- shows.
+local function onBoardHide()
+	if heroState == "shown" or heroState == "dress" then
+		heroDim()
+		heroState, heroRedress = "dress", true
+		heroWaited, heroPolledAt = 0, now()
+	end
+end
+
+-- The player's model changed (gear, a mount, a form): the hero's unit
+-- model is loaded and dressed again before it shows.
+function Skin.onUnitModel(unit)
+	if unit ~= "player" then
+		return
+	end
+	if heroState == "unit" or heroState == "dress" or heroState == "shown" then
+		heroDim()
+		heroState, heroWaited, heroPolledAt = "items", 0, now()
+	end
 end
 
 -- A skin or state's display for the player's faction and race.
@@ -81,11 +395,13 @@ local function displayOf(entry, faction, race)
 	return byRace and race and byRace[race] or byFaction and faction and byFaction[faction] or entry.display
 end
 
--- Reads the class's skin for world into the state lists.
+-- Reads the class's skin for world into the state lists, and starts
+-- dressing its hero.
 local function compile(world)
 	stateN = 0
 	baseDisplay, baseZoom = nil, 1
 	animAttack, animCast = nil, nil
+	heroStop()
 	local header = world.header
 	local skins = ns.Content and ns.Content.skins
 	local skin = header and skins and skins[header.class]
@@ -93,6 +409,7 @@ local function compile(world)
 		return
 	end
 	animAttack, animCast = skin.attack, skin.cast
+	heroStart(header.class, skin.hero, header.keystone)
 	local Api = ns.Api
 	local faction = Api and Api.playerFaction()
 	local race = Api and Api.playerRace()
@@ -142,7 +459,6 @@ end
 -- A new display wanted: shown at once if the actor holds it, else loaded.
 local function change()
 	loading = false
-	animating = false
 	if not want then
 		shown = false
 		return
@@ -198,20 +514,20 @@ local function poll()
 end
 
 -- Centred on the tower, raised so the model stands on it.
-local function anchor(world, scale)
-	sceneScale = scale
+local function anchor(s, world, scale)
 	local px = SIZE_UNITS * UNIT * scale
-	scene:SetSize(px, px)
+	s:SetSize(px, px)
 	local slot, ent = world.towerSlot, world.ent
 	local x = slot and ent.x and ent.x[slot] or 0
 	local y = slot and ent.y and ent.y[slot] or 0
-	scene:SetPoint("CENTER", board, "CENTER", x * scale, (y + RAISE_UNITS * UNIT) * scale)
+	s:SetPoint("CENTER", board, "CENTER", x * scale, (y + RAISE_UNITS * UNIT) * scale)
 end
 
 -- The scene shows while the model does, and while it loads at alpha 0:
--- a hidden scene may not load its model.
-local function sync(world, scale)
-	local visible = shown or loading
+-- a hidden scene may not load its model. It leaves the tower to the hero
+-- while the hero shows.
+local function sync(world, scale, paused)
+	local visible = (shown or loading) and not heroOn
 	if visible ~= sceneVisible then
 		sceneVisible = visible
 		if visible then
@@ -233,20 +549,43 @@ local function sync(world, scale)
 		sceneAlpha = alpha
 	end
 	if scale ~= sceneScale then
-		anchor(world, scale)
+		sceneScale = scale
+		anchor(scene, world, scale)
 	end
-	local Driver = ns.Driver
-	local paused = Driver and Driver.isPaused() or false
 	if paused ~= scenePaused then
 		ns.Model.pause(scene, paused)
 		scenePaused = paused
 	end
 end
 
--- The tower's latest shot since the last render starts its animation: an
--- attack for a melee ability, a cast otherwise. Without a new shot, the
--- model stands again once the last animation has had its time.
-local function animate(world, n)
+-- The hero's scene stands where the display's does; the holder's alpha
+-- is the tower's while the hero shows, else 0.
+local function syncHero(world, scale, paused)
+	if heroVisible then
+		if scale ~= heroScale then
+			heroScale = scale
+			anchor(heroScene, world, scale)
+		end
+		if paused ~= heroPaused then
+			ns.Model.pause(heroScene, paused)
+			heroPaused = paused
+		end
+	end
+	local alpha = 0
+	if heroOn then
+		local Tower = ns.Tower
+		alpha = Tower and Tower.alpha() or 1
+	end
+	if alpha ~= heroAlpha then
+		holder:SetAlpha(alpha)
+		heroAlpha = alpha
+	end
+end
+
+-- The tower's latest shot since the last render starts its animation on
+-- target: attack for a melee ability, cast otherwise. Without a new shot,
+-- the model stands again once the last animation has had its time.
+local function animate(world, n, target, attack, cast)
 	local t = now()
 	if n > 0 and t - animAt >= ANIM_GAP then
 		local slot, ent, spec = world.towerSlot, world.ent, world.spec
@@ -266,16 +605,16 @@ local function animate(world, n)
 		end
 		if index then
 			local melee = Sim.Int.hasBit(spec.abilities[index].tags, Sim.Defs.TAG_MELEE)
-			local anim = melee and animAttack or animCast
+			local anim = melee and attack or cast
 			if anim then
-				ns.Model.animate(actor, anim)
+				ns.Model.animate(target, anim)
 				animAt, animating = t, true
 				return
 			end
 		end
 	end
 	if animating and t - animAt >= STAND_AFTER then
-		ns.Model.animate(actor, STAND)
+		ns.Model.animate(target, STAND)
 		animating = false
 	end
 end
@@ -284,6 +623,9 @@ end
 -- the scene takes the level between.
 function Skin.create(c, b)
 	canvas, board = c, b
+	if type(b.HookScript) == "function" then
+		b:HookScript("OnHide", onBoardHide)
+	end
 end
 
 -- Keeps the shots and areas fired, to animate the model at the next
@@ -309,12 +651,15 @@ function Skin.reset()
 	stateN, baseDisplay = 0, nil
 	animAttack, animCast = nil, nil
 	pendN, animAt, animating = 0, 0, false
+	animActor = nil
 	shown, loading = false, false
 	if scene then
 		sceneVisible = false
 		sceneScale = nil
 		scene:Hide()
 	end
+	heroStop()
+	heroScale, heroPaused = nil, nil
 end
 
 -- towerPx is nil while the tower is not on the board.
@@ -326,6 +671,9 @@ function Skin.render(world, scale, towerPx)
 		lastWorld, lastTick = world, nil
 		compile(world)
 	end
+	if heroState == "items" or heroState == "unit" or heroState == "dress" then
+		heroStep()
+	end
 	local tick = world.tick
 	if tick ~= lastTick then
 		lastTick = tick
@@ -334,6 +682,10 @@ function Skin.render(world, scale, towerPx)
 			display, zoom, state = resolve(world)
 		end
 		wantState = state or 0
+		-- No fallback display loads while the hero shows.
+		if heroState == "shown" and wantState == 0 then
+			display = nil
+		end
 		if display ~= want then
 			want, wantZoom = display, zoom
 			change()
@@ -341,26 +693,47 @@ function Skin.render(world, scale, towerPx)
 	end
 	local n = pendN
 	pendN = 0
-	if not scene then
+	if not scene and not holder then
 		return
 	end
 	if loading then
 		poll()
 	end
-	sync(world, scale)
-	if shown and not scenePaused and (animAttack or animCast) then
-		animate(world, n)
+	heroOn = heroState == "shown" and wantState == 0 and towerPx ~= nil
+	local Driver = ns.Driver
+	local paused = Driver and Driver.isPaused() or false
+	if scene then
+		sync(world, scale, paused)
+	end
+	if holder then
+		syncHero(world, scale, paused)
+	end
+	local target, attack, cast
+	if heroOn then
+		target, attack, cast = heroActor, heroAttack, heroCast
+	elseif shown then
+		target, attack, cast = actor, animAttack, animCast
+	end
+	-- The actor left stands: an animation holds its last frame.
+	if target ~= animActor then
+		if animating and animActor then
+			ns.Model.animate(animActor, STAND)
+		end
+		animActor, animating = target, false
+	end
+	if target and not paused and (attack or cast) then
+		animate(world, n, target, attack, cast)
 	end
 end
 
 function Skin.shown()
-	return shown
+	return shown or heroOn
 end
 
 -- Whether a model load is under way: it needs renders to finish, the run
 -- paused or not.
 function Skin.loading()
-	return loading
+	return loading or heroState == "items" or heroState == "unit" or heroState == "dress"
 end
 
 -- The buff, card and ward indices (false where the state is not of that
@@ -376,4 +749,11 @@ end
 -- How far the scene's top stands above the tower's centre, at scale.
 function Skin.top(scale)
 	return (RAISE_UNITS + SIZE_UNITS / 2) * UNIT * scale
+end
+
+-- The player's model changing, on Forever only: the hero dresses again.
+if ns.events and heroClient() then
+	ns.events.UNIT_MODEL_CHANGED = function(unit)
+		Skin.onUnitModel(unit)
+	end
 end

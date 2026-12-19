@@ -7,6 +7,13 @@ local addonName, ns = ...
 -- Framing: the actor's bounding box is centred on the origin and the
 -- camera stands back far enough to hold the sphere around it, looking
 -- down at Model.PITCH, with a directional light along its view.
+--
+-- The hero: the player's own character on an actor of its own scene,
+-- under a plain holder frame (Model.newHero). The unit's model is
+-- loaded (Model.loadUnit), then undressed and dressed one item at a time
+-- (Model.dress), and framed from the front (Model.frameHero). Model.ready
+-- and Model.wears tell when the dressed model is drawn whole, as far as
+-- the client says.
 
 local Model = {}
 ns.Model = Model
@@ -24,6 +31,20 @@ local LIGHT_DIRECTIONAL = 0
 -- A box whose half diagonal is under this is no model to frame.
 local MIN_RADIUS = 0.01
 
+-- The hero's camera: level, with a wider field of view, and the fixed
+-- place that frames a whole body when the actor gives no box.
+local HERO_FOV = 0.7
+local HERO_PITCH = 0
+local HERO_YAW = math.pi
+local HERO_CAMERA_X, HERO_CAMERA_Z = -4.2, 1.1
+-- A unit model's box whose height is outside these is no body to frame.
+local HERO_HEIGHT_MIN, HERO_HEIGHT_MAX = 0.5, 5
+-- Item slots (INVSLOT_*): the main hand, and the ranged slot a bow may
+-- take instead of it.
+local MAIN_HAND, RANGED = 16, 18
+-- Enum.ItemTryOnReason when the client lacks the enum.
+local TRY_ON_SUCCESS, TRY_ON_PENDING = 0, 3
+
 local SCENE_METHODS = {
 	"CreateActor", "SetCameraPosition", "SetCameraOrientationByYawPitchRoll", "SetCameraFieldOfView",
 	"SetCameraNearClip", "SetCameraFarClip", "SetLightVisible", "SetLightType", "SetLightDirection",
@@ -34,9 +55,15 @@ local ACTOR_METHODS = {
 	"SetModelByCreatureDisplayID", "IsLoaded", "GetActiveBoundingBox", "SetUseCenterForOrigin",
 	"SetPosition", "SetYaw",
 }
+local HOLDER_METHODS = { "SetFrameLevel", "SetAllPoints", "SetAlpha", "Show", "Hide" }
+local HERO_METHODS = {
+	"SetModelByUnit", "Undress", "TryOn", "IsLoaded", "SetUseCenterForOrigin", "SetPosition", "SetYaw",
+}
 
 -- Set once a scene could not be made: the client lacks the API.
 local missing = false
+-- Set once a hero could not be made.
+local heroMissing = false
 
 local function hasAll(obj, methods)
 	if type(obj) ~= "table" then
@@ -80,10 +107,166 @@ function Model.newScene(parent)
 	return nil
 end
 
+-- A plain holder frame under parent at alpha 0, a scene in it and the
+-- hero's actor, or nil. A client without the API is warned about once
+-- and never asked again.
+function Model.newHero(parent)
+	if heroMissing or missing then
+		return nil
+	end
+	local ok, holder = pcall(_G.CreateFrame, "Frame", nil, parent)
+	local scene, actor
+	if ok and hasAll(holder, HOLDER_METHODS) then
+		holder:SetAlpha(0)
+		local made, s = pcall(_G.CreateFrame, "ModelScene", nil, holder)
+		if made and hasAll(s, SCENE_METHODS) then
+			scene = s
+			local got, a = pcall(s.CreateActor, s)
+			if got and hasAll(a, HERO_METHODS) then
+				actor = a
+			end
+		end
+	end
+	if actor then
+		return holder, scene, actor
+	end
+	heroMissing = true
+	if scene then
+		scene:Hide()
+	end
+	if ok and type(holder) == "table" and type(holder.Hide) == "function" then
+		holder:Hide()
+	end
+	Client.warn("MISSING_API", "ModelScene:SetModelByUnit", "the tower's hero")
+	if ns.L and ns.Api then
+		Client.reportWarnings()
+	end
+	return nil
+end
+
 -- Whether actor took the creature display.
 function Model.load(actor, display)
 	local ok, success = pcall(actor.SetModelByCreatureDisplayID, actor, display)
 	return ok and Client.unsecret(success) ~= false
+end
+
+-- Loads the player's character on actor, in its own gear, weapons in
+-- hand and in its native form; whether the call took (nil or a secret
+-- counts as started).
+function Model.loadUnit(actor)
+	local ok, success = pcall(actor.SetModelByUnit, actor, "player", false, true, false, true, false)
+	return ok and Client.unsecret(success) ~= false
+end
+
+local function tryOnReasons()
+	local reasons = Client.lookup("Enum.ItemTryOnReason")
+	local success, pending = TRY_ON_SUCCESS, TRY_ON_PENDING
+	if type(reasons) == "table" then
+		if type(reasons.Success) == "number" then
+			success = reasons.Success
+		end
+		if type(reasons.DataPending) == "number" then
+			pending = reasons.DataPending
+		end
+	end
+	return success, pending
+end
+
+-- Undresses actor and tries on links[1..n] in order, each in the hand
+-- hands[i] names (nil: wherever the item goes). "failed" when a call
+-- raised or the client refused an item, "pending" when it still waits
+-- for an item's data, else "ok". An answer of nil or a secret is no
+-- refusal.
+function Model.dress(actor, links, hands, n)
+	if not pcall(actor.Undress, actor) then
+		return "failed"
+	end
+	local success, waits = tryOnReasons()
+	local pending, handReset = false, false
+	for i = 1, n do
+		local hand = hands[i]
+		local ok, reason
+		if hand then
+			if not handReset then
+				handReset = true
+				local reset = actor.ResetNextHandSlot
+				if type(reset) == "function" then
+					pcall(reset, actor)
+				end
+			end
+			ok, reason = pcall(actor.TryOn, actor, links[i], hand)
+		else
+			ok, reason = pcall(actor.TryOn, actor, links[i])
+		end
+		if not ok then
+			return "failed"
+		end
+		reason = Client.unsecret(reason)
+		if reason == waits then
+			pending = true
+		elseif reason ~= nil and reason ~= success then
+			return "failed"
+		end
+	end
+	return pending and "pending" or "ok"
+end
+
+-- Whether the actor's model is loaded and, where the client tells, its
+-- geometry is ready.
+function Model.ready(actor)
+	if not Model.loaded(actor) then
+		return false
+	end
+	local geo = actor.IsGeoReady
+	if type(geo) ~= "function" then
+		return true
+	end
+	local ok, ready = pcall(geo, actor)
+	return ok and Client.unsecret(ready) == true
+end
+
+local function appearance(get, actor, slot)
+	local ok, info = pcall(get, actor, slot)
+	info = ok and Client.unsecret(info) or nil
+	if type(info) ~= "table" then
+		return nil
+	end
+	local id = Client.unsecret(info.appearanceID)
+	return type(id) == "number" and id or 0
+end
+
+-- Whether actor wears an item in each of slots[1..n], read back from the
+-- client: nil when it cannot say (no reader, or no answer for any slot),
+-- false when a slot is empty while others answer. A main hand may sit in
+-- the ranged slot.
+function Model.wears(actor, slots, n)
+	local get = actor.GetItemTransmogInfo
+	if type(get) ~= "function" then
+		return nil
+	end
+	local answered, empty = false, false
+	for i = 1, n do
+		local slot = slots[i]
+		local id = appearance(get, actor, slot)
+		if (id == nil or id <= 0) and slot == MAIN_HAND then
+			local ranged = appearance(get, actor, RANGED)
+			if ranged and (id == nil or ranged > 0) then
+				id = ranged
+			end
+		end
+		if id == nil then
+			empty = true
+		else
+			answered = true
+			if id <= 0 then
+				empty = true
+			end
+		end
+	end
+	if not answered then
+		return nil
+	end
+	return not empty
 end
 
 -- Whether the actor's model has finished loading.
@@ -111,15 +294,8 @@ local function xyz(v)
 	return v.x, v.y, v.z
 end
 
--- The actor's bounding box as a table of six numbers (the low corner,
--- then the high one), or nil. The client answers six numbers or two
--- vectors, and nothing for a model with no geometry; a box that is flat
--- on its height or holds no volume is no box.
-function Model.box(actor)
-	local ok, x1, y1, z1, x2, y2, z2 = pcall(actor.GetActiveBoundingBox, actor)
-	if not ok then
-		return nil
-	end
+-- The box of six numbers a client's answer gives, or nil.
+local function parseBox(x1, y1, z1, x2, y2, z2)
 	if type(x1) == "table" then
 		local low, high = x1, y1
 		x1, y1, z1 = xyz(low)
@@ -138,26 +314,57 @@ function Model.box(actor)
 	return { x1, y1, z1, x2, y2, z2 }
 end
 
+-- The actor's bounding box as a table of six numbers (the low corner,
+-- then the high one), or nil. The client answers six numbers or two
+-- vectors, and nothing for a model with no geometry; a box that is flat
+-- on its height or holds no volume is no box.
+function Model.box(actor)
+	local ok, x1, y1, z1, x2, y2, z2 = pcall(actor.GetActiveBoundingBox, actor)
+	if not ok then
+		return nil
+	end
+	return parseBox(x1, y1, z1, x2, y2, z2)
+end
+
+-- The hero's box: nil when the client gives none, false when it gives
+-- one that holds no body.
+local function heroBox(actor)
+	local get = actor.GetActiveBoundingBox
+	if type(get) ~= "function" then
+		return nil
+	end
+	local ok, x1, y1, z1, x2, y2, z2 = pcall(get, actor)
+	if not ok or x1 == nil then
+		return nil
+	end
+	local box = parseBox(x1, y1, z1, x2, y2, z2)
+	if not box then
+		return false
+	end
+	local height = box[6] - box[3]
+	if height < HERO_HEIGHT_MIN or height > HERO_HEIGHT_MAX then
+		return false
+	end
+	return box
+end
+
 -- The camera position for a box and its distance from the box's centre:
 -- zoom times the distance at which the field of view holds the sphere
 -- around the box. Pure.
-function Model.camera(box, zoom, pitch)
+function Model.camera(box, zoom, pitch, fov)
 	local dx, dy, dz = box[4] - box[1], box[5] - box[2], box[6] - box[3]
 	local r = sqrt(dx * dx + dy * dy + dz * dz) / 2
-	local d = (zoom or 1) * r / sin(Model.FOV / 2)
+	local d = (zoom or 1) * r / sin((fov or Model.FOV) / 2)
 	local p = pitch or Model.PITCH
 	return -d * cos(p), 0, d * sin(p), d
 end
 
-local function place(scene, actor, box, zoom)
-	local p = Model.PITCH
-	local x, y, z = Model.camera(box, zoom, p)
-	actor:SetUseCenterForOrigin(true, true, true)
-	actor:SetPosition(0, 0, 0)
-	actor:SetYaw(YAW)
+-- The camera at x, y, z looking along pitch, and the light along its
+-- view.
+local function aim(scene, x, y, z, p, fov)
 	scene:SetCameraPosition(x, y, z)
 	scene:SetCameraOrientationByYawPitchRoll(0, p, 0)
-	scene:SetCameraFieldOfView(Model.FOV)
+	scene:SetCameraFieldOfView(fov)
 	scene:SetCameraNearClip(NEAR_CLIP)
 	scene:SetCameraFarClip(FAR_CLIP)
 	scene:SetLightVisible(true)
@@ -167,9 +374,45 @@ local function place(scene, actor, box, zoom)
 	scene:SetLightDiffuseColor(DIFFUSE, DIFFUSE, DIFFUSE)
 end
 
+local function place(scene, actor, box, zoom)
+	local p = Model.PITCH
+	local x, y, z = Model.camera(box, zoom, p)
+	actor:SetUseCenterForOrigin(true, true, true)
+	actor:SetPosition(0, 0, 0)
+	actor:SetYaw(YAW)
+	aim(scene, x, y, z, p, Model.FOV)
+end
+
 -- Frames the loaded actor's box in the scene; whether every call took.
 function Model.frame(scene, actor, box, zoom)
 	return (pcall(place, scene, actor, box, zoom))
+end
+
+-- The whole body from the front: centred from its box when the client
+-- gives one, else from the fixed camera with the model's feet at the
+-- origin.
+local function placeHero(scene, actor, box, zoom)
+	local x, y, z
+	if box then
+		x, y, z = Model.camera(box, zoom, HERO_PITCH, HERO_FOV)
+		actor:SetUseCenterForOrigin(true, true, true)
+	else
+		x, y, z = HERO_CAMERA_X * (zoom or 1), 0, HERO_CAMERA_Z
+		actor:SetUseCenterForOrigin(false, false, false)
+	end
+	actor:SetPosition(0, 0, 0)
+	actor:SetYaw(HERO_YAW)
+	aim(scene, x, y, z, HERO_PITCH, HERO_FOV)
+end
+
+-- Frames the dressed hero; false when its box holds no body or a call
+-- failed.
+function Model.frameHero(scene, actor, zoom)
+	local box = heroBox(actor)
+	if box == false then
+		return false
+	end
+	return (pcall(placeHero, scene, actor, box, zoom))
 end
 
 -- Pauses or resumes the scene's animations, never the game's own pause.
