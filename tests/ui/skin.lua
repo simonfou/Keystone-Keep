@@ -151,18 +151,30 @@ test("skin: every skin is keyed by a class, and each state names a buff, a card 
     end
     check(skin.display or skin.states, class .. ": a display or states")
   end
-  eq(n, 6, "six classes have a skin")
-  for _, class in ipairs({ "HUNTER", "ROGUE", "MAGE" }) do
-    check(ns.Content.skins[class] == nil, class .. ": keeps the 2D tower")
+  eq(n, #ns.Content.classes, "every class has a skin")
+  for _, class in ipairs(ns.Content.classes) do
+    check(ns.Content.skins[class], class .. ": has a skin")
   end
+  check(isDisplay(ns.Content.skins.HUNTER.display), "the Hunter: a display of its own, for any beast or none")
 end)
 
 test("skin: each class's displays, faction and race ones included", function()
   eq(T.fp(ns.Content.skins), T.fp({
     WARRIOR = { display = 14541, faction = { Horde = 14542 } },
     PALADIN = { display = 14584 },
+    HUNTER = {
+      display = 165,
+      states = {
+        { ward = 3602, display = 704 },
+        { ward = 3603, display = 838 },
+        { ward = 3604, display = 1336 },
+        { ward = 3605, display = 12168 },
+      },
+    },
+    ROGUE = { display = 5908, faction = { Horde = 2684 } },
     PRIEST = { display = 16031 },
     SHAMAN = { display = 4588 },
+    MAGE = { display = 525 },
     WARLOCK = { display = 14554 },
     DRUID = {
       attack = 16, cast = 53,
@@ -238,6 +250,20 @@ test("skin: the Warrior's banner follows the player's faction, Alliance without 
     render(bns, run("WARRIOR"))
     eq(showing(bns, c), case[2], tostring(case[1]))
   end
+end)
+
+test("skin: the Rogue's model follows the player's faction, Alliance without one; the Mage's water elemental", function()
+  for _, case in ipairs({ { "Horde", 2684 }, { "Alliance", 5908 }, { false, 5908 } }) do
+    local bns, c = skinned()
+    c.faction = case[1] or nil
+    render(bns, run("ROGUE"), 2)
+    eq(showing(bns, c), case[2], tostring(case[1]))
+    check(bns.Skin.shown(), tostring(case[1]) .. ": shows")
+  end
+  local bns, c = skinned()
+  render(bns, run("MAGE"), 2)
+  eq(showing(bns, c), 525, "the Water Elemental")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
 end)
 
 test("skin: the camera holds the box's sphere: the Earth totem at d 5.22, from (-4.90, 0, 1.79)", function()
@@ -472,11 +498,14 @@ test("skin: a Cat Druid run strikes with its model as the tower fires, at most o
 end)
 
 test("skin: 300 steady renders make no model, camera, light or widget call", function()
-  for _, class in ipairs({ "SHAMAN", "DRUID" }) do
+  for _, class in ipairs({ "SHAMAN", "DRUID", "HUNTER" }) do
     local bns, c = skinned()
     local w = run(class)
     if class == "DRUID" then
       T.own(w, CAT)
+      step(w)
+    elseif class == "HUNTER" then
+      T.own(w, 27685) -- the boar
       step(w)
     end
     render(bns, w, 2)
@@ -489,7 +518,7 @@ test("skin: 300 steady renders make no model, camera, light or widget call", fun
     end
     c.modelCalls = 0
     for i = 1, 300 do
-      if i % 10 == 0 and class == "SHAMAN" then step(w) end
+      if i % 10 == 0 and class ~= "DRUID" then step(w) end
       render(bns, w)
     end
     eq(c.modelCalls, 0, class .. ": model calls")
@@ -588,8 +617,11 @@ test("skin: a ward state reads the slot's holder, not the slot cards' picks", fu
   eq(showing(bns, c), 14584, "the boar once it holds the slot, the gorilla's card picked")
 end)
 
-test("skin: a falling pet and a fallen slot ward keep the model, with no new load", function()
-  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+-- Plays a Hunter owning the boar on content, whose skin shows display
+-- boar for it: the model holds while the boar falls and comes back, then
+-- while the slot's ward is down, with no new load.
+local function petFalls(content, boar)
+  local bns, c = skinned(nil, { Content = content })
   local w = run("HUNTER")
   T.own(w, C_BOAR)
   local guard = 0
@@ -600,7 +632,7 @@ test("skin: a falling pet and a fallen slot ward keep the model, with no new loa
   until livePet(w) or guard > 400
   local pet = livePet(w)
   check(pet, "the boar stands")
-  eq(showing(bns, c), 14584, "the boar's display")
+  eq(showing(bns, c), boar, "the boar's display")
   check(bns.Skin.shown(), "shows")
   local _, actor = theScene(c)
   local before = loads(actor)
@@ -611,7 +643,7 @@ test("skin: a falling pet and a fallen slot ward keep the model, with no new loa
     step(w)
     render(bns, w)
     if livePet(w) then back = true elseif not back then dead = dead + 1 end
-    eq(showing(bns, c), 14584, "the boar's display while it is down and back")
+    eq(showing(bns, c), boar, "the boar's display while it is down and back")
     check(bns.Skin.shown(), "the model shows while the boar is down and back")
   end
   check(dead > 0, "renders while the boar was down: " .. dead)
@@ -627,11 +659,15 @@ test("skin: a falling pet and a fallen slot ward keep the model, with no new loa
     step(w)
     render(bns, w)
     if w.elem.slot[PET_SLOT] == 0 then down = down + 1 end
-    eq(showing(bns, c), 14584, "the boar's display while the slot's ward is down")
+    eq(showing(bns, c), boar, "the boar's display while the slot's ward is down")
     check(bns.Skin.shown(), "the model shows while the slot's ward is down")
   end
   check(down > 0, "renders while the slot's ward was down: " .. down)
   eq(loads(actor) - before, 0, "still no new load")
+end
+
+test("skin: a falling pet and a fallen slot ward keep the model, with no new load", function()
+  petFalls(BEAST_SKINS, 14584)
 end)
 
 test("skin: Lone Wolf holds the pet slot with no state: the skin's own display", function()
@@ -691,6 +727,61 @@ test("skin: resolving a ward state each new tick allocates nothing", function()
   eq(showing(bns, c), 14584, "still the boar")
 end)
 
+local C_SERPENT, C_HOUND = 25012, 444681
+
+test("skin: the Hunter shows its beast: the wolf with no beast card, the boar, then the gorilla, the wolf drafted back", function()
+  local bns, c = skinned()
+  local w = run("HUNTER")
+  render(bns, w, 2)
+  eq(showing(bns, c), 165, "the wolf")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+  T.own(w, C_BOAR)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 704, "the boar")
+  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_BOAR], "the boar's ward state")
+  T.own(w, C_GORILLA)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 838, "the gorilla after the boar")
+  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_GORILLA], "the gorilla's ward state")
+  T.own(w, C_WOLF)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 165, "the wolf drafted back")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+end)
+
+test("skin: the Hunter's wind serpent and core hound", function()
+  for card, want in pairs({ [C_SERPENT] = 1336, [C_HOUND] = 12168 }) do
+    local bns, c = skinned()
+    local w = run("HUNTER")
+    T.own(w, card)
+    step(w)
+    render(bns, w, 2)
+    eq(showing(bns, c), want, "card " .. card)
+    check(bns.Skin.shown(), "card " .. card .. ": shows")
+  end
+end)
+
+test("skin: the Hunter's boar falling keeps its model, with no new load", function()
+  petFalls(ns.Content, 704)
+end)
+
+test("skin: the Hunter's Lone Wolf shows the wolf", function()
+  local bns, c = skinned()
+  local w = run("HUNTER")
+  T.own(w, C_BOAR)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 704, "the boar")
+  T.own(w, C_LONE_WOLF)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 165, "the wolf for Lone Wolf")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+end)
+
 test("skin: the model follows the tower's alpha and the run's pause, one call per change", function()
   local alpha, paused = 1, false
   local tower = fakeModule({ alpha = function() return alpha end })
@@ -726,7 +817,12 @@ local function squareShown(bns, c, w)
 end
 
 test("skin: the tower's square leaves the board while the model shows, and a reset into another class swaps it", function()
-  local bns, c = skinned()
+  -- The real skins but the Mage's, for a class with none.
+  local noMage = {}
+  for class, skin in pairs(ns.Content.skins) do
+    if class ~= "MAGE" then noMage[class] = skin end
+  end
+  local bns, c = skinned(nil, { Content = withSkins(noMage) })
   local w = run("SHAMAN")
   render(bns, w)
   local drawn = c.drawn(bns.Board.frame)
@@ -749,8 +845,8 @@ test("skin: the tower's square leaves the board while the model shows, and a res
   bns.Board.reset()
   local w3 = run("MAGE")
   render(bns, w3, 3)
-  check(not bns.Skin.shown() and not scene:IsShown(), "no model for the Mage")
-  check(squareShown(bns, c, w3), "the Mage's square")
+  check(not bns.Skin.shown() and not scene:IsShown(), "no model for a class with no skin")
+  check(squareShown(bns, c, w3), "its square")
 
   -- The same display after a reset shows again with no new load.
   bns.Board.reset()

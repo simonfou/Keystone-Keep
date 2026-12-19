@@ -1,8 +1,8 @@
 local addonName, ns = ...
 
 -- Presentation only, outside the hashed content: the creature displays
--- the tower's 3D model shows, keyed by class. A class with no entry keeps
--- the 2D tower.
+-- the tower's 3D model shows, keyed by class. Every class has an entry;
+-- a class without one keeps the 2D tower.
 --
 -- A skin's display is a CreatureDisplayInfo id. faction and race give
 -- another display for the player's faction (UnitFactionGroup) or race
@@ -18,8 +18,9 @@ local addonName, ns = ...
 -- for any other (or for a melee one when attack is unset); without them
 -- the model only stands.
 --
--- The Hunter, the Rogue and the Mage have no class creature in the 1.x
--- tables, so they keep the 2D tower; a display added here gives them one.
+-- The Hunter's model is the beast that holds its pet slot: the skin's
+-- own display is the wolf, which the slot starts with, and stands for
+-- Lone Wolf too.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -27,8 +28,19 @@ ns.Content = Content
 Content.skins = {
   WARRIOR = { display = 14541, faction = { Horde = 14542 } }, -- Battle Standard
   PALADIN = { display = 14584 }, -- Charger
+  HUNTER = {
+    display = 165, -- Wolf: the pet slot's first beast, and Lone Wolf
+    states = {
+      { ward = 3602, display = 704 }, -- Boar
+      { ward = 3603, display = 838 }, -- Gorilla
+      { ward = 3604, display = 1336 }, -- Wind Serpent
+      { ward = 3605, display = 12168 }, -- Core Hound
+    },
+  },
+  ROGUE = { display = 5908, faction = { Horde = 2684 } }, -- Flint Shadowmore of SI:7; Deathstalker Erland
   PRIEST = { display = 16031 }, -- Spirit of Redemption
   SHAMAN = { display = 4588 }, -- Earth totem
+  MAGE = { display = 525 }, -- Water Elemental
   WARLOCK = { display = 14554 }, -- Dreadsteed
   DRUID = {
     attack = 16, cast = 53, -- AttackUnarmed, SpellCastDirected
