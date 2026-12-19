@@ -15,13 +15,14 @@ local addonName, ns = ...
 -- matching, the skin's display shows, or the 2D tower when the skin has
 -- none. attack and cast are AnimationData ids the model plays once when
 -- the tower fires anything but a buff: attack for a melee ability, cast
--- for any other (or for a melee one when attack is unset); without them
--- the model only stands.
+-- for any other (or for a melee one when attack is unset), paced by
+-- UI/Skin.lua; without them the model only stands.
 --
 -- hero, on Forever: the player's own character, dressed by the class's
--- best keystone, shows in place of the skin's display once the whole
--- outfit is on; a state that holds still shows its display over it, and
--- the display stands in while the outfit loads or when it cannot show.
+-- best keystone, shows in place of the skin's display once every gate
+-- of UI/Skin.lua passed; a state that holds still shows its display over
+-- it, the 2D tower stands in while the outfit loads, and the display
+-- once it failed.
 -- Its looks are item ids keyed by slot: start, the starting look of a
 -- class with no keystone won (white vendor pieces of its armour type,
 -- head and shoulders bare); set, its dungeon set, one piece earned per

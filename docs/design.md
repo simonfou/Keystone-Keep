@@ -486,17 +486,34 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   an appearance; the head and shoulders while the outfit leaves them
   bare, and the shirt, back and tabard, hold none) or, on a client
   without that reader, every try-on answered Success, and the framing
-  took. Until then, or when any step fails, the class's creature display
-  stands in, or the 2D square for the Druid out of form, which has none.
+  took. Until then the 2D square stands in; once a step fails, the
+  class's creature display stands in for the rest of the world, or the
+  2D square for the Druid out of form, which has none. `/kk state` names
+  the hero's state and the step a failure stopped at.
   A board hidden or the player's model changing (gear, a mount, a form)
   drops the hero to alpha 0 at once and dresses it again before it
   shows. The gates tell that a slot holds an item, not which one: a
   try-on that answers Success yet draws nothing on a client without the
   reader passes them, and so does a body back in the player's own gear
   that leaves every slot read as bare empty. A Druid form's display
-  shows over the hero. Later outfits (the second dungeon set,
-  the tier sets) are rewards of later modes, one more slot-keyed table
-  of item ids each.
+  shows over the hero, while it loads too. Later outfits (the second
+  dungeon set, the tier sets) are rewards of later modes, one more
+  slot-keyed table of item ids each.
+- **Gestures**: the tower's model, hero or creature, plays its attack or
+  cast animation (`SetAnimation`) when the tower fires anything but a
+  buff, for the ability with the longest cooldown among the shots of one
+  frame. On Forever 1.60.1 a gesture plays once and then holds its last
+  frame until animation 0, so the pacing comes first: a gesture is never
+  restarted before it had its time, never left held, and follows the
+  tower's rhythm where it can. Its time is 1 s at speed 1; when the
+  tower's last two shots came closer, it plays faster, up to 1.5 times,
+  with a tenth of the gap to spare; a shot that lands within it starts
+  no gesture; and the model stands half a second after it, both scaled
+  by the speed. The speed is the client's optional `animSpeed`
+  argument: a client that raises on it gets the plain call, and no speed
+  again. A pause of the run stands a gesture first and pauses the scene
+  from the next frame, so a paused scene never holds one; the end screen
+  and a draft let it finish and stand.
 - **Cards carry their own text**: each card holds its face name, tooltip
   and icon FileDataID, and uses an icon both clients have. A spell id is
   only an optional reference for a tooltip link: many Forever ids are

@@ -258,15 +258,17 @@ inside the addon.
     armour type and a plain weapon at first, then one piece of the
     class's dungeon set per keystone won (wrist, waist, feet, hands,
     legs, shoulder, chest, head) and its prestige weapon from keystone
-    9; it shows only once the whole outfit is on, and dresses again
-    behind alpha 0 when the board was hidden or the player's model
-    changed. A win that raises the class's best names the piece earned
+    9; it shows only once no try-on was refused and every slot reads
+    back as the outfit dresses it (or, on a client without that reader,
+    every try-on answered Success), and dresses again behind alpha 0
+    when the board was hidden or the player's model changed. The 2D
+    tower stands in while it dresses, and the class's display once it
+    failed. A win that raises the class's best names the piece earned
     on the end screen. Test command `/kk outfit <0-9>` dresses it as a
     keystone would for the session, and `/kk outfit` gives back the
     class's own;
   - a 3D model on the tower for every class in a ModelScene, shown on
-    Classic Era and on Forever while the hero loads or when it cannot
-    show (the Shaman's Earth totem, the Warrior's battle standard of the
+    Classic Era and on Forever when the hero cannot show (the Shaman's Earth totem, the Warrior's battle standard of the
     player's faction, the Paladin's charger, the Priest's Spirit of
     Redemption, the Warlock's dreadsteed, the Druid's current form, over
     the hero too, the Hunter's wolf, the Mage's water elemental and the
@@ -275,7 +277,13 @@ inside the addon.
   - the tower's model plays an attack animation when the tower fires a
     melee ability and a cast animation for any other: the Druid's form,
     and every class's hero (a two-handed swing, a bow shot, a dagger
-    strike or a spell cast);
+    strike or a spell cast). Of the shots of one frame, the ability with
+    the longest cooldown gestures. A gesture is never restarted before
+    it had its time: it plays up to 1.5 times faster when the tower's
+    shots come closer than its length, a shot that lands earlier starts
+    none, and the model stands again shortly after. A pause stands a
+    gesture before the model pauses, and the end screen lets it finish
+    and stand;
   - draft offers framed by card kind, a tooltip with the card's full
     name, face and note, and Rank faces that read "+1 rank: <name>
     <numeral>".
@@ -378,9 +386,11 @@ inside the addon.
   a saved run comes back.
 - Saved data whose schema is not a whole number from 1 up loads as the
   first schema.
-- `/kk state` prints the window's state in at most eight chat lines, for
+- `/kk state` prints the window's state in at most nine chat lines, for
   a screenshot: the version, the run, the pauses, the screen, the sizes,
-  the overlay and panels, and the last error the window caught. It reads
+  the overlay and panels, the tower's hero (none, loading, shown, or
+  failed and the step it failed at: item data, unit model, try-on
+  refused, settle or framing), and the last error the window caught. It reads
   only, and a part it cannot read prints why on its own line.
 - Headless UI tests that force each widget call the window's refresh
   makes, through every transition of the window, to raise one at a time;
