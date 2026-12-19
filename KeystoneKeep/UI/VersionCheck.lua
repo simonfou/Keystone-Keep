@@ -14,8 +14,8 @@ local addonName, ns = ...
 -- one reply at most is pending; an equal version triggers nothing; a
 -- newer one triggers only the local line; an older version heard within
 -- ANSWERED seconds of an equal or newer one gets no reply, so a reply
--- that crosses another never sets off a third. Off in the settings,
--- nothing is sent, answered or shown.
+-- that crosses an answer does not re-arm the reply that answer
+-- cancelled. Off in the settings, nothing is sent, answered or shown.
 
 local VersionCheck = {}
 ns.VersionCheck = VersionCheck

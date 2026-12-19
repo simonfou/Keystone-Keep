@@ -373,24 +373,25 @@ along any chain of replies rise, and a chain holds at most D + 1
 messages, D being the number of distinct versions online newer than the
 newcomer's. After one login, only the n members running a newer version
 send. Whoever hears a version at or above its own takes the older ones
-heard in the next 10 seconds as answered, so a reply that crosses
-another does not set off a third. While every message arrives within 2.5
-seconds, no member sends more than once after one login, so the guild
-sends at most 1 + n messages, and at most 1 + D when messages arrive
-faster than the delays spread. A second send from one member would need,
-10 seconds after its first, an older version from a member that heard
-the first and did not count it as an answer, and every link of the chain
-below that one meets the same wall down to the login. With slower
-delivery, L seconds, every send still falls within D x (5 + L) seconds
-of the login and each newer member sends once per 10 seconds at most: at
-most 1 + n x (1 + floor(D x (5 + L) / 10)) messages. A checkbox in the
-addon's settings, on from install, turns the notice off: off, the addon
-sends, answers and prints nothing. It is independent of the brag's mute,
-which governs what other players see in chat; this message is invisible
-to them. A value that is not a boolean, fresh settings that replace
-damaged or too-large saved data, and saved data that did not load read
-as off, as the brag reads muted. Defaults turns it on. The notice works
-only while the settings panel that holds its switch is registered.
+heard in the next 10 seconds as answered, so a reply that crosses an
+answer does not re-arm the reply that answer cancelled. While every
+message arrives within 2.5 seconds, no member sends more than once after
+one login, so the guild sends at most 1 + n messages, and at most 1 + D
+when messages arrive faster than the delays spread. A second send from
+one member would need, 10 seconds after its first, an older version from
+a member that heard the first and did not count it as an answer, and
+every link of the chain below that one meets the same wall down to the
+login. With slower delivery, L seconds, every send still falls within D
+x (5 + L) seconds of the login and each newer member sends once per 10
+seconds at most: at most 1 + n x (1 + floor(D x (5 + L) / 10)) messages.
+A checkbox in the addon's settings, on from install, turns the notice
+off: off, the addon sends, answers and prints nothing. It is independent
+of the brag's mute, which governs what other players see in chat; this
+message is invisible to them. A value that is not a boolean, fresh
+settings that replace damaged or too-large saved data, and saved data
+that did not load read as off, as the brag reads muted. Defaults turns
+it on. The notice works only while the settings panel that holds its
+switch is registered.
 
 ## 7. Content rollout
 
