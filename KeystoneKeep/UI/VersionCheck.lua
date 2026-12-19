@@ -12,8 +12,10 @@ local addonName, ns = ...
 -- seconds and is the only caller of Api.sendAddonVersion; a reply is
 -- scheduled only for a version older than this one and carries this one;
 -- one reply at most is pending; an equal version triggers nothing; a
--- newer one triggers only the local line. Off in the settings, nothing is
--- sent, answered or shown.
+-- newer one triggers only the local line; an older version heard within
+-- ANSWERED seconds of an equal or newer one gets no reply, so a reply
+-- that crosses another never sets off a third. Off in the settings,
+-- nothing is sent, answered or shown.
 
 local VersionCheck = {}
 ns.VersionCheck = VersionCheck
@@ -23,6 +25,7 @@ VersionCheck.LOGIN_DELAY = 5
 VersionCheck.REPLY_MIN_MS = 1000
 VersionCheck.REPLY_MAX_MS = 5000
 VersionCheck.THROTTLE = 10
+VersionCheck.ANSWERED = 10
 VersionCheck.KEEP_SECONDS = 3 * 24 * 3600
 VersionCheck.TEXT_MAX = 16
 VersionCheck.A_MAX = 99
@@ -84,6 +87,7 @@ local entered = false -- the first loading screen of the session is past
 local noticeShown = false -- the newer-version line was printed this session
 local lastSend -- the GetTime of the last send attempted
 local pending -- the token of the reply waiting on its timer, or nil
+local answeredAt -- the GetTime of the last version heard equal or newer
 local tokens = 0
 
 local function settings()
@@ -269,14 +273,17 @@ local function heard(prefix, text, channel, sender)
 	if not key then
 		return
 	end
+	local now = ns.Api.time()
 	if key >= ownKey then
-		-- Somebody answered: a reply waiting says nothing more.
+		-- Somebody answered: a reply waiting says nothing more, and an
+		-- older version heard within ANSWERED seconds counts as answered.
 		pending = nil
+		answeredAt = now
 	end
 	if key > ownKey then
 		remember(key)
 		notify(textOf(key))
-	elseif key < ownKey then
+	elseif key < ownKey and not (answeredAt and now - answeredAt < VersionCheck.ANSWERED) then
 		scheduleReply()
 	end
 end

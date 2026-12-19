@@ -500,6 +500,31 @@ test("version: a pending reply is cancelled when somebody answers with this vers
   eq(#c.sent, base + 1, "an older answer cancels nothing")
 end, nil, 1)
 
+test("version: an older version heard within ten seconds of an answer gets no reply", function()
+  for _, answer in ipairs({ "0.1.0", "0.2.0" }) do
+    local c = client()
+    c.advance(30)
+    local base = #c.sent
+    hear(c, "0.0.9")
+    c.advance(0.5)
+    hear(c, answer, { sender = "Third Member" })
+    c.advance(9)
+    hear(c, "0.0.8", { sender = "Fourth Member" })
+    c.advance(30)
+    eq(#c.sent, base, answer .. ", then an older version 9 s later: counted as answered, no reply")
+    hear(c, "0.0.8", { sender = "Fourth Member" })
+    c.advance(10)
+    eq(#c.sent, base + 1, answer .. ": an older version heard later than that gets its reply")
+  end
+  local c = client()
+  c.advance(30)
+  local base = #c.sent
+  hear(c, "0.0.10", { sender = "Third Member" })
+  hear(c, "0.0.9")
+  c.advance(10)
+  eq(#c.sent, base + 1, "an older version heard first counts as no answer")
+end, nil, 1)
+
 test("version: one send per ten seconds at most, whatever triggers it", function()
   local c, ns = client()
   local times = {}
@@ -770,10 +795,10 @@ test("version: the bound 1 + the newer versions is reached when the least new an
   eq(g.problems(), "", "no member sent twice in ten seconds, no error")
 end, nil, 3)
 
-test("version: a reply cancelled then set off again lets a member send twice, ten seconds apart, within the bound", function()
+test("version: a reply cancelled by an answer is not set off again by a crossing reply", function()
   -- Z (0.3.0) answers first; X (0.1.0) answers before Z's message reaches
-  -- it; Z's message cancels Y's (0.2.0) reply, X's sets Y off again, and
-  -- Y's late 0.2.0 sets Z off past its throttle.
+  -- it; Z's message cancels Y's (0.2.0) reply, and X's, heard just after,
+  -- counts as answered: Y never sends, so nothing sets Z off again.
   local g = guild(0.3)
   g.join("0.1.0", { 1200 })
   g.join("0.2.0", { 5000, 5000 })
@@ -783,12 +808,49 @@ test("version: a reply cancelled then set off again lets a member send twice, te
   local sent = login(g, "0.0.1", 3000)
   local got = {}
   for i = before + 1, #g.log do got[#got + 1] = g.log[i].from .. ":" .. g.log[i].text end
-  eq(table.concat(got, " "), "4:0.0.1 3:0.3.0 1:0.1.0 2:0.2.0 3:0.3.0", "the login, Z, X, Y, then Z again")
-  eq(sent, 5, "five messages: more than one per newer member")
-  check(sent <= anyLatencyBound(3, 3, 0.3), "within the bound for any latency: " .. anyLatencyBound(3, 3, 0.3))
-  check(g.log[#g.log].at - g.log[before + 2].at >= 10, "Z's two sends ten seconds apart")
+  eq(table.concat(got, " "), "4:0.0.1 3:0.3.0 1:0.1.0", "the login, Z, X; Y stays quiet")
+  eq(sent, 3, "three messages: at most one per newer member")
   eq(g.problems(), "", "no member sent twice in ten seconds, no error")
 end, nil, 1)
+
+test("version: replies answering replies, newest first in waves: each newer member sends once at most", function()
+  -- Every other version answers at once, newest first, 20 ms apart; the
+  -- rest wait the longest delay; every later draw waits the longest delay
+  -- that clears the member's throttle, newest first. A reply answered by
+  -- a reply would make the count grow with the square of the members.
+  for _, n in ipairs({ 6, 10 }) do
+    local g = guild(0.2)
+    for i = 1, n do g.join(string.format("0.%d.0", 10 + n - i)) end
+    g.run(30)
+    for i, m in ipairs(g.members) do
+      local draws = 0
+      m.c.env.math.random = function(a, b)
+        draws = draws + 1
+        if draws == 1 then return i % 2 == 1 and a + 20 * i or b end
+        local last
+        for _, e in ipairs(g.log) do
+          if e.from == i then last = e.at end
+        end
+        local d = b - 20 * (n + 1 - i)
+        return (not last or g.time + d / 1000 - last >= 10) and d or a + 20 * i
+      end
+    end
+    local before = #g.log
+    local x = g.join("0.0.1", 3000)
+    g.run(120, 0.01)
+    check(g.quiet(), n .. " members: quiet two minutes after the login")
+    local sent = #g.log - before
+    check(sent <= 1 + n, ("%d members: %d messages, at most 1 + %d"):format(n, sent, n))
+    local by = {}
+    for i = before + 1, #g.log do
+      local from = g.log[i].from
+      by[from] = (by[from] or 0) + 1
+      check(by[from] == 1, ("%d members: member %d sent twice"):format(n, from))
+    end
+    eq(#notices(x.c), 1, n .. " members: the newcomer is told a newer version")
+    eq(g.problems(), "", n .. " members: no member sent twice in ten seconds, no error")
+  end
+end, nil, 6)
 
 test("version: twenty members of random versions and delays settle with no storm", function()
   local versions = { "0.1.0", "0.1.1", "0.2.0", "0.3.0", "1.0.0" }
@@ -805,8 +867,9 @@ test("version: twenty members of random versions and delays settle with no storm
     for _, v in ipairs({ versions[pick(#versions)], "0.0.1" }) do
       local n, distinct = newer(g, v)
       local sent = login(g, v)
-      local bound = round == 1 and 1 + distinct or anyLatencyBound(n, distinct, g.latency)
+      local bound = round == 1 and 1 + distinct or 1 + n
       check(sent <= bound, ("round %d, %s: %d messages, bound %d"):format(round, v, sent, bound))
+      check(sent <= anyLatencyBound(n, distinct, g.latency), ("round %d, %s: within the bound for any latency"):format(round, v))
       g.run(30)
     end
     eq(g.problems(), "", "round " .. round .. ": no member sent twice in ten seconds, no error")
