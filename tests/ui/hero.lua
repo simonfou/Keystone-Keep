@@ -147,8 +147,9 @@ local function untilShown(bns, c, w, expected, n)
 end
 
 test("hero: a piece whose data never comes keeps the display, never loads the unit and asks once a world", function()
-  -- A piece amid the armour, then the weapon, the last piece dressed.
-  for _, never in ipairs({ START.chest, SKINS.SHAMAN.hero.plain.main }) do
+  -- The first piece dressed, a piece amid the armour, then the weapon,
+  -- the last piece dressed.
+  for _, never in ipairs({ START.wrist, START.chest, SKINS.SHAMAN.hero.plain.main }) do
     local what = "item " .. never
     local bns, c = heroed()
     c.itemNever[never] = true
@@ -172,15 +173,27 @@ test("hero: a piece whose data never comes keeps the display, never loads the un
 end, nil, 1.2)
 
 test("hero: a refused try-on, or data still pending past the settle, keeps the display; pending once then taken shows", function()
-  for _, answer in ipairs({ 1, 2, 7 }) do
-    local bns, c = heroed()
-    c.tryOnAnswer[START.legs] = answer
-    local w = run("SHAMAN")
-    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), "answer " .. answer)
-    check(not heroShows(bns, c), answer .. ": never shown")
-    eq(unitLoads(c), 1, answer .. ": one unit model, no second")
-    eq(displayShown(bns, c), 4588, answer .. ": the display")
-    check(not bns.Skin.loading(), answer .. ": given up")
+  -- A refusal gives up in the render that dresses, the reader there or
+  -- not.
+  for _, opts in ipairs({ false, { noReadback = true } }) do
+    for _, answer in ipairs({ 1, 2, 7 }) do
+      local what = "answer " .. answer .. (opts and ", no reader" or "")
+      local bns, c = heroed(opts or nil)
+      c.tryOnAnswer[START.legs] = answer
+      local w = run("SHAMAN")
+      local worn = outfit(bns, c, "SHAMAN")
+      for _ = 1, 200 do
+        play(bns, c, w, 1, worn, what)
+        if heroCalls(bns, c, "TryOn") > 0 then break end
+      end
+      check(heroCalls(bns, c, "TryOn") > 0, what .. ": dressed")
+      check(not bns.Skin.loading(), what .. ": given up at the dress")
+      play(bns, c, w, 200, worn, what)
+      check(not heroShows(bns, c), what .. ": never shown")
+      eq(unitLoads(c), 1, what .. ": one unit model, no second")
+      eq(displayShown(bns, c), 4588, what .. ": the display")
+      check(not bns.Skin.loading(), what .. ": given up")
+    end
   end
 
   local bns, c = heroed()
