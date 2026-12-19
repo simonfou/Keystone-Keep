@@ -392,6 +392,31 @@ test("hero: a body back in the player's own gear after the dress never shows, ev
   end
 end, nil, 0.4)
 
+test("hero: an item in a slot the outfit leaves bare keeps the display", function()
+  -- The head and shoulders while bare, and the shirt, back and tabard.
+  for _, case in ipairs({ { 0, 1 }, { 0, 3 }, { 6, 1 }, { 9, 4 }, { 9, 15 }, { 9, 19 } }) do
+    local best, slot = case[1], case[2]
+    local what = "best " .. best .. ", slot " .. slot
+    local bns, c = heroed(nil, best)
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN", best)
+    local n = 0
+    for _ in pairs(worn) do n = n + 1 end
+    local held = false
+    for _ = 1, 200 do
+      local _, _, a = hero(bns, c)
+      if not held and a and heroCalls(bns, c, "TryOn") >= n then
+        a.worn[slot] = 999
+        held = true
+      end
+      play(bns, c, w, 1, worn, what)
+    end
+    check(held, what .. ": dressed, then holding an item there")
+    check(not heroShows(bns, c), what .. ": never shown")
+    eq(displayShown(bns, c), 4588, what .. ": the display")
+  end
+end, nil, 0.4)
+
 test("hero: shown only after every gate: items, unit, dress, geometry, read back, settle, framing", function()
   local bns, c = heroed()
   local w = run("SHAMAN")
