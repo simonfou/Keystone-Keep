@@ -12,8 +12,9 @@ local addonName, ns = ...
 -- under a plain holder frame (Model.newHero). The unit's model is
 -- loaded (Model.loadUnit), then undressed and dressed one item at a time
 -- (Model.dress), and framed from the front (Model.frameHero). Model.ready
--- and Model.wears tell when the dressed model is drawn whole, as far as
--- the client says.
+-- tells when the dressed model is drawn, and Model.wears whether every
+-- slot reads back an item; a client without that reader has only the
+-- try-ons' own answers to tell.
 
 local Model = {}
 ns.Model = Model
@@ -175,14 +176,15 @@ end
 -- Undresses actor and tries on links[1..n] in order, each in the hand
 -- hands[i] names (nil: wherever the item goes). "failed" when a call
 -- raised or the client refused an item, "pending" when it still waits
--- for an item's data, else "ok". An answer of nil or a secret is no
--- refusal.
+-- for an item's data, else "ok". The second result is true when every
+-- try-on answered Success; an answer of nil or a secret is no refusal
+-- and no success, and leaves it false.
 function Model.dress(actor, links, hands, n)
 	if not pcall(actor.Undress, actor) then
-		return "failed"
+		return "failed", false
 	end
 	local success, waits = tryOnReasons()
-	local pending, handReset = false, false
+	local pending, sure, handReset = false, true, false
 	for i = 1, n do
 		local hand = hands[i]
 		local ok, reason
@@ -199,16 +201,18 @@ function Model.dress(actor, links, hands, n)
 			ok, reason = pcall(actor.TryOn, actor, links[i])
 		end
 		if not ok then
-			return "failed"
+			return "failed", false
 		end
 		reason = Client.unsecret(reason)
 		if reason == waits then
 			pending = true
-		elseif reason ~= nil and reason ~= success then
-			return "failed"
+		elseif reason == nil then
+			sure = false
+		elseif reason ~= success then
+			return "failed", false
 		end
 	end
-	return pending and "pending" or "ok"
+	return pending and "pending" or "ok", sure
 end
 
 -- Whether the actor's model is loaded and, where the client tells, its
@@ -236,37 +240,26 @@ local function appearance(get, actor, slot)
 end
 
 -- Whether actor wears an item in each of slots[1..n], read back from the
--- client: nil when it cannot say (no reader, or no answer for any slot),
--- false when a slot is empty while others answer. A main hand may sit in
--- the ranged slot.
+-- client: nil when the client has no reader, false when a slot answers
+-- nothing, a secret or no appearance (the client's own UI reads an
+-- answer of nothing as an empty slot). A main hand may sit in the ranged
+-- slot.
 function Model.wears(actor, slots, n)
 	local get = actor.GetItemTransmogInfo
 	if type(get) ~= "function" then
 		return nil
 	end
-	local answered, empty = false, false
 	for i = 1, n do
 		local slot = slots[i]
 		local id = appearance(get, actor, slot)
 		if (id == nil or id <= 0) and slot == MAIN_HAND then
-			local ranged = appearance(get, actor, RANGED)
-			if ranged and (id == nil or ranged > 0) then
-				id = ranged
-			end
+			id = appearance(get, actor, RANGED)
 		end
-		if id == nil then
-			empty = true
-		else
-			answered = true
-			if id <= 0 then
-				empty = true
-			end
+		if id == nil or id <= 0 then
+			return false
 		end
 	end
-	if not answered then
-		return nil
-	end
-	return not empty
+	return true
 end
 
 -- Whether the actor's model has finished loading.

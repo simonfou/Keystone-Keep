@@ -36,7 +36,8 @@
 -- TryOn("item:<id>", hand) answers 3 (DataPending) and wears nothing for
 -- an item whose data is not in; else the answer c.tryOnAnswer[id] gives
 -- (a value, or a list taken one per call, the last kept), by default
--- c.tryOnDefault (0): 1, 2 and 3 wear nothing, "nothing" and "secret"
+-- c.tryOnDefault (0): 1, 2 and 3 wear nothing, "silent" and "silentok"
+-- wear nothing and answer no value or 0, "nothing" and "secret"
 -- wear it and answer no value or c.SECRET, any other value wears it and
 -- is answered. An item goes in its hand's slot (MAINHANDSLOT 16,
 -- SECONDARYHANDSLOT 17) or in c.itemSlot[id] (c.fitOutfits fills it
@@ -616,6 +617,8 @@ function Client.new(opts)
     end
     if answer == nil then answer = c.tryOnDefault end
     if answer == 1 or answer == 2 or answer == 3 then return answer end
+    if answer == "silent" then return end
+    if answer == "silentok" then return 0 end
     local slot = hand and HANDS[hand] or c.itemSlot[id]
     if not slot then error("TryOn: no slot known for item " .. id, 2) end
     if slot == 16 and c.rangedSlot[id] then slot = 18 end

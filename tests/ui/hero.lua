@@ -200,15 +200,53 @@ test("hero: a refused try-on, or data still pending past the settle, keeps the d
   eq(heroCalls(bns, c, "Undress"), 2, "dressed twice")
 end, nil, 0.6)
 
-test("hero: an answer of nothing or a secret is no refusal", function()
+test("hero: an answer of nothing or a secret is no refusal, and shows only when every slot reads back", function()
   for _, answer in ipairs({ "nothing", "secret" }) do
     local bns, c = heroed()
     c.tryOnDefault = answer
     c.unitAnswer = answer
     local w = run("SHAMAN")
     check(untilShown(bns, c, w, outfit(bns, c, "SHAMAN")), answer .. ": shown")
+
+    bns, c = heroed({ noReadback = true })
+    c.tryOnDefault = answer
+    w = run("SHAMAN")
+    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), answer .. ", no reader")
+    check(not heroShows(bns, c), answer .. ", no reader: never shown")
+    eq(displayShown(bns, c), 4588, answer .. ", no reader: the display")
+    check(not bns.Skin.loading(), answer .. ", no reader: given up")
   end
-end)
+end, nil, 0.4)
+
+test("hero: try-ons that draw nothing never show a bare body, with the reader or without", function()
+  -- Every try-on draws nothing, answering nothing or Success; or one
+  -- piece answers nothing and draws nothing.
+  local cases = {
+    { "silent, reader", nil, function(c) c.tryOnDefault = "silent" end },
+    { "silent, no reader", { noReadback = true }, function(c) c.tryOnDefault = "silent" end },
+    { "Success, reader", nil, function(c) c.tryOnDefault = "silentok" end },
+    { "the chest silent, no reader", { noReadback = true }, function(c) c.tryOnAnswer[START.chest] = "silent" end },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local bns, c = heroed(case[2])
+    case[3](c)
+    local w = run("SHAMAN")
+    play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), what)
+    check(not heroShows(bns, c), what .. ": never shown")
+    eq(heroCalls(bns, c, "Undress") > 0, true, what .. ": dressed")
+    eq(displayShown(bns, c), 4588, what .. ": the display")
+    check(not bns.Skin.loading(), what .. ": given up")
+  end
+  -- The real content, every class at its starting look.
+  for _, class in ipairs(ns.Content.classes) do
+    local bns, c = heroed(nil, 0, nil, ns.Content)
+    c.tryOnDefault = "silent"
+    local w = run(class)
+    play(bns, c, w, 200, outfit(bns, c, class, 0), class .. " silent")
+    check(not heroShows(bns, c), class .. " silent: never shown")
+  end
+end, nil, 1.5)
 
 test("hero: an outfit loading late after the class or the world changed never shows; the new one shows only whole", function()
   -- The Warrior's items come late; a Mage world starts before they do,

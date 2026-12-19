@@ -25,10 +25,11 @@ local addonName, ns = ...
 -- character, dressed in the outfit the class's best keystone gives
 -- (Skin.outfit), on a scene of its own under a holder frame. Each world
 -- dresses it afresh: every item's data is requested and waited for, then
--- the unit's model is loaded, undressed and dressed, and the gates (each
--- try-on taken, the model and its geometry ready, the slots read back
--- where the client can, a settle, a framing) pass before the holder's
--- alpha rises above 0, in sync() only. Anything that may have touched the
+-- the unit's model is loaded, undressed and dressed, and the gates (no
+-- try-on refused, the model and its geometry ready, every slot read
+-- back, or every try-on answered Success where the client has no
+-- reader, a settle, a framing) pass before the holder's alpha rises
+-- above 0, in syncHero() only. Anything that may have touched the
 -- model (a new world, the board hidden, the player's model changing)
 -- drops the alpha to 0 at once and dresses it again. A failure keeps the
 -- skin's display, or the square, until the next world. A state that
@@ -118,7 +119,9 @@ local heroN = 0
 local heroId, heroLink, heroHand, heroSlot = {}, {}, {}, {}
 local heroZoom, heroAttack, heroCast
 local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
-local heroPending, heroRedress = false, false
+-- Whether the last dress waits on data, whether every try-on of it
+-- answered Success, and whether the next render dresses again.
+local heroPending, heroSure, heroRedress = false, false, false
 -- Whether the hero shows this render, and what the holder and the scene
 -- were last given.
 local heroOn = false
@@ -307,12 +310,22 @@ local function heroWait()
 end
 
 local function heroDress()
-	local result = ns.Model.dress(heroActor, heroLink, heroHand, heroN)
+	local result, sure = ns.Model.dress(heroActor, heroLink, heroHand, heroN)
 	if result == "failed" then
 		heroFail()
 		return
 	end
-	heroPending, heroRedress, heroDressedAt = result == "pending", false, heroWaited
+	heroPending, heroSure, heroRedress, heroDressedAt = result == "pending", sure, false, heroWaited
+end
+
+-- Whether the dressed hero wears its whole outfit: every slot read back,
+-- or, on a client without the reader, every try-on answered Success.
+local function heroWorn()
+	local worn = ns.Model.wears(heroActor, heroSlot, heroN)
+	if worn == nil then
+		return heroSure
+	end
+	return worn
 end
 
 -- One render of the hero's load, while it is under way.
@@ -352,8 +365,7 @@ local function heroStep()
 			if waited - heroDressedAt >= REDRESS_GAP then
 				heroDress()
 			end
-		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor)
-			and Model.wears(heroActor, heroSlot, heroN) ~= false then
+		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor) and heroWorn() then
 			if Model.frameHero(heroScene, heroActor, heroZoom) then
 				heroState = "shown"
 			else
