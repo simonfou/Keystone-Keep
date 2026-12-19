@@ -32,6 +32,16 @@ local addonName, ns = ...
 -- only for a pair. Its attack and cast play on the hero; its zoom scales
 -- the camera's distance as a skin's does. Only items the client holds
 -- records for can draw.
+--
+-- heroRaces, on Forever: the race the hero shows, by race id (the third
+-- result of UnitRace, which tells the two Skyborne apart). known lists
+-- the race ids the content knows; any other race keeps the player's own
+-- character. canPlay lists,
+-- by class, the race ids Forever lets play it (its CharBaseInfo, build
+-- 71542); a player whose race is listed keeps their own character. Any
+-- other race's hero takes stand[class][faction], a race id of the
+-- player's faction that can play it. A class without a stand entry never
+-- changes.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -247,5 +257,32 @@ Content.skins = {
       prestige = { main = 22458 }, -- Moonshadow Stave
       attack = 18, cast = 53, -- Attack2H, SpellCastDirected
     },
+  },
+}
+
+-- Race ids: Human 1, Orc 2, Dwarf 3, Night Elf 4, Undead 5, Tauren 6,
+-- Gnome 7, Troll 8, Skyborne 95 (Alliance) and 96 (Horde).
+Content.heroRaces = {
+  known = { 1, 2, 3, 4, 5, 6, 7, 8, 95, 96 },
+  canPlay = {
+    WARRIOR = { 1, 2, 3, 4, 5, 6, 7, 8, 95, 96 },
+    PALADIN = { 1, 3, 5 },
+    HUNTER = { 1, 2, 3, 4, 6, 8, 95, 96 },
+    ROGUE = { 1, 2, 3, 4, 5, 7, 8, 95, 96 },
+    PRIEST = { 1, 3, 4, 5, 7, 8 },
+    SHAMAN = { 2, 3, 6, 8, 96 },
+    MAGE = { 1, 2, 5, 7, 8, 95 },
+    WARLOCK = { 1, 2, 5, 7, 8 },
+    DRUID = { 4, 6, 95, 96 },
+  },
+  stand = {
+    PALADIN = { Alliance = 1, Horde = 5 }, -- Human, Undead
+    HUNTER = { Alliance = 3, Horde = 2 }, -- Dwarf, Orc
+    ROGUE = { Alliance = 1, Horde = 5 }, -- Human, Undead
+    PRIEST = { Alliance = 1, Horde = 5 }, -- Human, Undead
+    SHAMAN = { Alliance = 3, Horde = 2 }, -- Dwarf, Orc
+    MAGE = { Alliance = 1, Horde = 5 }, -- Human, Undead
+    WARLOCK = { Alliance = 1, Horde = 5 }, -- Human, Undead
+    DRUID = { Alliance = 4, Horde = 6 }, -- Night Elf, Tauren
   },
 }

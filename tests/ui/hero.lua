@@ -1547,3 +1547,155 @@ test("hero: /kk state's hero line reads loading, shown, or failed and the step a
   for _ = 1, 100 do c.frame(STEP) end
   eq(heroLine(c), "Hero: shown", "shown")
 end, nil, 0.4)
+
+-- The race the hero shows (the captain's ruling of 2026-12-19: the
+-- player's race when it can play the class on Forever, else a race of
+-- their faction that can). The races and their classes are Forever's
+-- CharBaseInfo of build 71542; race ids are the third result of UnitRace.
+local RACES = { -- id, faction, the classes it can play
+  { 1, "Alliance", "WARRIOR PALADIN HUNTER ROGUE PRIEST MAGE WARLOCK" }, -- Human
+  { 2, "Horde", "WARRIOR HUNTER ROGUE SHAMAN MAGE WARLOCK" }, -- Orc
+  { 3, "Alliance", "WARRIOR PALADIN HUNTER ROGUE PRIEST SHAMAN" }, -- Dwarf
+  { 4, "Alliance", "WARRIOR HUNTER ROGUE PRIEST DRUID" }, -- Night Elf
+  { 5, "Horde", "WARRIOR PALADIN ROGUE PRIEST MAGE WARLOCK" }, -- Undead
+  { 6, "Horde", "WARRIOR HUNTER SHAMAN DRUID" }, -- Tauren
+  { 7, "Alliance", "WARRIOR ROGUE PRIEST MAGE WARLOCK" }, -- Gnome
+  { 8, "Horde", "WARRIOR HUNTER ROGUE PRIEST SHAMAN MAGE WARLOCK" }, -- Troll
+  { 95, "Alliance", "WARRIOR HUNTER ROGUE MAGE DRUID" }, -- Skyborne
+  { 96, "Horde", "WARRIOR HUNTER ROGUE SHAMAN DRUID" }, -- Skyborne
+}
+local function plays(race, class)
+  return (" " .. race[3] .. " "):find(" " .. class .. " ", 1, true) ~= nil
+end
+local function raceById(id)
+  for _, r in ipairs(RACES) do
+    if r[1] == id then return r end
+  end
+end
+
+test("hero: every class of every race and faction gets its own race when it can play the class, else a legal race of its faction", function()
+  local Skin = ns.Skin or heroed().Skin
+  for _, class in ipairs(ns.Content.classes) do
+    for _, race in ipairs(RACES) do
+      local what = class .. " of race " .. race[1]
+      local got = Skin.heroRace(class, race[1], race[2])
+      if plays(race, class) then
+        eq(got, nil, what .. ": its own character")
+      else
+        local shown = raceById(got)
+        check(shown, what .. ": a known race, got " .. tostring(got))
+        check(plays(shown, class), what .. ": race " .. tostring(got) .. " can play it")
+        eq(shown[2], race[2], what .. ": of the same faction")
+      end
+    end
+  end
+  -- The replacements the ruling names, Alliance then Horde.
+  local want = { PALADIN = { 1, 5 }, HUNTER = { 3, 2 }, ROGUE = { 1, 5 }, PRIEST = { 1, 5 }, SHAMAN = { 3, 2 },
+    MAGE = { 1, 5 }, WARLOCK = { 1, 5 }, DRUID = { 4, 6 } }
+  for class, ids in pairs(want) do
+    local races = ns.Content.heroRaces.stand[class]
+    if not races then T.fail(class .. ": no replacement") end
+    eq(races.Alliance .. " " .. races.Horde, ids[1] .. " " .. ids[2], class .. ": the ruling's replacements")
+  end
+  for class in pairs(want) do
+    eq(Skin.heroRace(class, 10, "Alliance"), nil, class .. ": an unknown race keeps the player")
+    eq(Skin.heroRace(class, nil, "Alliance"), nil, class .. ": no race keeps the player")
+  end
+  eq(Skin.heroRace("HUNTER", 5, "Horde"), 2, "an Undead Hunter is an Orc")
+  eq(Skin.heroRace("SHAMAN", 5, "Horde"), 2, "an Undead Shaman is an Orc")
+  eq(Skin.heroRace("DRUID", 5, "Horde"), 6, "an Undead Druid is a Tauren")
+  eq(Skin.heroRace("SHAMAN", 1, "Alliance"), 3, "a Human Shaman is a Dwarf")
+  eq(Skin.heroRace("DRUID", 7, "Alliance"), 4, "a Gnome Druid is a Night Elf")
+  eq(Skin.heroRace("PALADIN", 96, "Horde"), 5, "a Horde Skyborne Paladin is Undead")
+  for _, class in ipairs({ "WARRIOR", "ROGUE", "MAGE" }) do
+    eq(Skin.heroRace(class, 5, "Horde"), nil, class .. ": an Undead keeps the player")
+  end
+  for _, race in ipairs(RACES) do
+    eq(Skin.heroRace("WARRIOR", race[1], race[2]), nil, "the Warrior of race " .. race[1] .. " never changes")
+  end
+  -- Unknown faction, faction nil, unknown class: the player's own.
+  eq(Skin.heroRace("HUNTER", 5, nil), nil, "no faction")
+  eq(Skin.heroRace("HUNTER", 5, "Neutral"), nil, "an unknown faction")
+  eq(Skin.heroRace("TINKER", 5, "Horde"), nil, "an unknown class")
+  eq(Skin.heroRace("HUNTER", 0 / 0, "Horde"), nil, "a race id that is NaN")
+end)
+
+-- The race id the hero's unit was loaded as, every call in order: nil
+-- for a call without it.
+local function loadedRaces(c)
+  local out = {}
+  for _, f in ipairs(c.frames) do
+    if f.kind == "ModelScene" then
+      for _, e in ipairs(f.log) do
+        if e[1] == "SetModelByUnit" then
+          local arg = e[8]
+          out[#out + 1] = arg == nil and "own" or tostring(arg)
+        end
+      end
+    end
+  end
+  return table.concat(out, " ")
+end
+
+-- A hero of class for a player of race id and faction, rendered until it
+-- shows or gives up.
+local function raced(class, id, faction, before)
+  local bns, c = heroed(nil, nil, function(cl)
+    cl.raceID, cl.faction = id, faction
+    if before then before(cl) end
+  end, ns.Content)
+  local w = run(class)
+  local shown = untilShown(bns, c, w, outfit(bns, c, class))
+  return bns, c, shown
+end
+
+test("hero: an Undead Hunter loads as an Orc and a Human Mage as themself, the race the unit's seventh argument", function()
+  local _, c, shown = raced("HUNTER", 5, "Horde")
+  check(shown, "the Orc Hunter shows")
+  eq(loadedRaces(c), "2", "loaded as an Orc")
+  local bns, c2, shown2 = raced("MAGE", 5, "Horde")
+  check(shown2, "the Undead Mage shows")
+  eq(loadedRaces(c2), "own", "loaded as the player")
+  local _, _, a = hero(bns, c2)
+  eq(#a.last.SetModelByUnit, 6, "with the six arguments of before")
+  local _, c3, shown3 = raced("DRUID", 5, "Horde")
+  check(shown3, "the Tauren Druid shows")
+  eq(loadedRaces(c3), "6", "loaded as a Tauren")
+end)
+
+test("hero: a race, a faction or an id the client does not give shows the player's own character", function()
+  for _, case in ipairs({
+    { "no race id", nil, "Horde" }, { "an unknown race id", 10, "Horde" }, { "no faction", 5, nil },
+    { "an unknown faction", 5, "Neutral" },
+  }) do
+    local _, c, shown = raced("HUNTER", case[2], case[3])
+    check(shown, case[1] .. ": the hero shows")
+    eq(loadedRaces(c), "own", case[1] .. ": the player's own")
+  end
+  local _, c, shown = raced("HUNTER", 5, "Horde", function(cl) cl.env.UnitRace = nil end)
+  check(shown, "no UnitRace: the hero shows")
+  eq(loadedRaces(c), "own", "no UnitRace: the player's own")
+end)
+
+test("hero: a client that refuses the race argument shows the player's own character, never no hero", function()
+  local bns, c, shown = raced("HUNTER", 5, "Horde", function(cl) cl.raceArgRaises = true end)
+  check(shown, "the hero shows")
+  eq(loadedRaces(c), "2 own", "the race asked, then the player's own")
+  local _, _, a = hero(bns, c)
+  eq(#a.last.SetModelByUnit, 6, "the last load has the six arguments")
+  eq(status(bns), "shown 0", "no failure")
+end)
+
+test("hero: /kk class dresses the hero again and changes its race with the class", function()
+  local c, ans = foreverAddon()
+  c.raceID, c.faction = 5, "Horde"
+  for _, case in ipairs({ { "HUNTER", "2" }, { "MAGE", "own" }, { "DRUID", "6" }, { "WARRIOR", "own" } }) do
+    check(ans.Main.setClass(case[1]), case[1] .. " chosen")
+    ans.Main.newRun()
+    for _ = 1, 100 do c.frame(STEP) end
+    eq(ans.Skin.heroStatus(), "shown", case[1] .. " shown")
+    local seen = loadedRaces(c)
+    eq(seen:match("%S+$"), case[2], case[1] .. ": the race it loaded as, of " .. seen)
+    ans.Main.abandon()
+  end
+end, nil, 0.6)

@@ -161,6 +161,8 @@ local heroFailed = 0
 local heroN, heroBareN = 0, 0
 local heroId, heroLink, heroHand, heroSlot, heroBare = {}, {}, {}, {}, {}
 local heroZoom, heroAttack, heroCast
+-- The race id the hero's unit loads as, nil for the player's own.
+local heroRace
 local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
 -- Whether the last dress waits on data, whether every try-on of it
 -- answered Success, and whether the next render dresses again.
@@ -222,6 +224,34 @@ function Skin.outfit(hero, best, ids, hands, slots)
 		end
 	end
 	return n
+end
+
+-- The race id a hero of class shows for a player of raceID and faction
+-- ("Alliance" or "Horde"): nil, the player's own character, when raceID
+-- can play the class; else the race of the player's faction that stands
+-- for it (Content.heroRaces). nil too for a class, race or faction the
+-- content does not know, so the hero never goes missing for it. Pure.
+function Skin.heroRace(class, raceID, faction)
+	local races = ns.Content and ns.Content.heroRaces
+	local can = races and races.canPlay and races.canPlay[class]
+	if type(can) ~= "table" or type(raceID) ~= "number" then
+		return nil
+	end
+	for i = 1, #can do
+		if can[i] == raceID then
+			return nil
+		end
+	end
+	local known = races.known
+	local isKnown = false
+	for i = 1, type(known) == "table" and #known or 0 do
+		isKnown = isKnown or known[i] == raceID
+	end
+	if not isKnown then
+		return nil
+	end
+	local stand = races.stand and races.stand[class]
+	return type(stand) == "table" and type(faction) == "string" and stand[faction] or nil
 end
 
 -- The class's hero entry, or nil.
@@ -362,6 +392,7 @@ local function heroStart(class, hero, keystone)
 		end
 	end
 	heroZoom, heroAttack, heroCast = hero.zoom, hero.attack, hero.cast
+	heroRace = Skin.heroRace(class, Api.playerRaceID(), Api.playerFaction())
 	heroState, heroWaited, heroPolledAt, heroRedress, heroFailed = "items", 0, now(), false, 0
 end
 
@@ -407,7 +438,7 @@ local function heroStep()
 			end
 		end
 		heroUnhide()
-		if not Model.loadUnit(heroActor) then
+		if not Model.loadUnit(heroActor, heroRace) then
 			heroFail(FAILED_UNIT)
 			return
 		end

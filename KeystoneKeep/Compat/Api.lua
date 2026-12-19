@@ -262,6 +262,17 @@ function Api.playerRace()
 	return type(race) == "string" and race or nil
 end
 
+-- The player's race id (UnitRace's third result), or nil.
+function Api.playerRaceID()
+	local fn = Client.getFunction("UnitRace")
+	if not fn then
+		return nil
+	end
+	local ok, _, _, id = pcall(fn, "player")
+	id = ok and Client.unsecret(id) or nil
+	return type(id) == "number" and id == id and id or nil
+end
+
 -- Item data, for the tower's hero: C_Item's request and lookups, looked
 -- up once. The client loads an item's record on request, asynchronously.
 local itemFns

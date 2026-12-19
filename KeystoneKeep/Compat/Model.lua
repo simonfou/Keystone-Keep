@@ -152,9 +152,17 @@ function Model.load(actor, display)
 end
 
 -- Loads the player's character on actor, in its own gear, weapons in
--- hand and in its native form; whether the call took (nil or a secret
--- counts as started).
-function Model.loadUnit(actor)
+-- hand and in its native form, as the race customRaceID names when given;
+-- whether the call took (nil or a secret counts as started). A client
+-- that raises on the race argument loads the player's own character
+-- instead, so a hero never goes missing for it.
+function Model.loadUnit(actor, customRaceID)
+	if customRaceID then
+		local ok, success = pcall(actor.SetModelByUnit, actor, "player", false, true, false, true, false, customRaceID)
+		if ok then
+			return Client.unsecret(success) ~= false
+		end
+	end
 	local ok, success = pcall(actor.SetModelByUnit, actor, "player", false, true, false, true, false)
 	return ok and Client.unsecret(success) ~= false
 end

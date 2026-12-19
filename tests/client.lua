@@ -25,7 +25,7 @@
 -- as six numbers or, with c.boxForm "vectors" or "fields", as two
 -- vectors with GetXYZ only or with x, y and z only. UnitFactionGroup
 -- answers c.faction, then a localized name; UnitRace a localized name,
--- then c.race as the race file, then an id.
+-- then c.race as the race file, then c.raceID (1 by default).
 --
 -- The player's character on an actor (the tower's hero):
 -- SetModelByUnit(unit, ...) sets actor.unit and actor.worn = "player"
@@ -599,6 +599,7 @@ function Client.new(opts)
   function Actor:SetModelByUnit(unit, ...)
     logCall(self, "SetModelByUnit", unit, ...)
     if c.unitRaises then error("SetModelByUnit failed", 2) end
+    if c.raceArgRaises and select("#", ...) >= 6 then error("SetModelByUnit: too many arguments", 2) end
     if type(unit) ~= "string" then error("SetModelByUnit: the unit is not a string", 2) end
     if not self.unitActor then
       self.unitActor = true
@@ -803,7 +804,8 @@ function Client.new(opts)
   env.debugstack = function() return "stack" end
   env.GetCursorPosition = function() return c.cursorX, c.cursorY end
   env.UnitFactionGroup = function() return c.faction, c.faction and "Localized " .. c.faction end
-  env.UnitRace = function() return c.race and "Localized " .. c.race, c.race, 1 end
+  c.raceID = 1
+  env.UnitRace = function() return c.race and "Localized " .. c.race, c.race, c.raceID end
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
   c.tocVersion = "test"
   env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and c.tocVersion or nil end }
