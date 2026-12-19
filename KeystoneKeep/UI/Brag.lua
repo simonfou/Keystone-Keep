@@ -35,6 +35,10 @@ function Brag.muted()
 		or type(s) ~= "table" or s.bragMuted ~= false
 end
 
+function Brag.unreadSaved()
+	return ns.state.savedUnread ~= false or ns.state.dbNewer == true
+end
+
 function Brag.channel()
 	local s = settings()
 	local ch = s and s.bragChannel
@@ -78,12 +82,13 @@ function Brag.setMuted(muted, tell)
 	s.bragMuted = muted
 	if tell then
 		if muted then
-			ns.Api.print(L.MUTED_ON)
+			-- Saved data that did not load is not the data the mute is saved
+			-- into, so "saved at logout" would be untrue of it.
+			ns.Api.print(Brag.unreadSaved() and L.BRAG_SAVED_UNREAD or L.MUTED_ON)
+		elseif not Brag.panel then
+			ns.Api.print(L.MUTED_OFF_NO_PANEL)
 		else
 			ns.Api.print(string.format(L.MUTED_OFF_FMT, Brag.channelLabel(Brag.channel())))
-			if not Brag.panel then
-				ns.Api.print(L.SETTINGS_MISSING)
-			end
 		end
 	end
 	return true

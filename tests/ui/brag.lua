@@ -401,8 +401,7 @@ test("brag: without a settings panel the slash commands say so", function()
   c.slash("/kk settings")
   eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.SETTINGS_MISSING, "/kk settings")
   c.slash("/kk unmute")
-  eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.MUTED_OFF_FMT:format(ns.L.BRAG_GUILD)
-    .. " | |cff66bbffKeystone Keep|r: " .. ns.L.SETTINGS_MISSING, "/kk unmute")
+  eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.MUTED_OFF_NO_PANEL, "/kk unmute says one thing: unmuted, nothing posted")
   eq(#c.sent, 0, "nothing sent")
 end, nil, 0.3)
 
@@ -564,6 +563,7 @@ test("brag: muted, no code path sends a chat line", function()
     onNewBest = { { world, "MAGE", 99 }, { world, "WARRIOR", 1 } }, onRefused = { {} }, openSettings = { {} },
     registerSettings = { {} }, setChannel = { { "GUILD" }, { "PARTY" }, { "SAY" }, { "RAID" } },
     setMuted = { { true }, { true, true } },
+    unreadSaved = { {} },
   }
   local names = {}
   for name, v in pairs(Brag) do
@@ -865,3 +865,65 @@ test("brag: a settings call that fails at registration leaves no panel and posts
   for _, o in ipairs(c.panel.controls[2].options()) do got[#got + 1] = o.value end
   eq(table.concat(got, " "), "GUILD PARTY SAY", "the dropdown's options need no settings call once registered")
 end, nil, 2)
+
+test("brag: a chat restriction the client cannot report is a restriction, and only a plain false lifts it", function()
+  local c, ns = client()
+  local Api = ns.Api
+  local lock = c.env.C_ChatInfo.InChatMessagingLockdown
+  eq(Api.chatRestricted(), false, "the client says no lockdown")
+  c.chatLockdown = true
+  eq(Api.chatRestricted(), true, "the client says lockdown")
+  c.chatLockdown = false
+  c.env.C_ChatInfo.InChatMessagingLockdown = nil
+  eq(Api.chatRestricted(), true, "no lockdown call: restricted")
+  c.env.C_ChatInfo.InChatMessagingLockdown = function() error("boom") end
+  eq(Api.chatRestricted(), true, "a call that raises: restricted")
+  c.env.C_ChatInfo.InChatMessagingLockdown = function() return nil end
+  eq(Api.chatRestricted(), true, "an answer that is no boolean: restricted")
+  c.env.C_ChatInfo.InChatMessagingLockdown = lock
+  eq(Api.chatRestricted(), false, "back to a plain false")
+  c.env.C_ChatInfo.InChatMessagingLockdown = nil
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "a new best sends nothing while the client cannot say")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. ns.L.BRAG_RESTRICTED, "and the player is told")
+end, nil, 1)
+
+test("brag: a refused-call event outside the brag's own send stops nothing", function()
+  local c, ns = client()
+  c.fire("ADDON_ACTION_FORBIDDEN", ADDON, "SomethingElse")
+  c.fire("ADDON_ACTION_BLOCKED", ADDON, "SomethingElse")
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 1, "the brag still posts")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. string.format(ns.L.BRAG_SENT_FMT, ns.L.BRAG_GUILD), "told it posted")
+  c.chatForbid = true
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 2, "a refusal during the send stops it")
+  c.chatForbid = false
+  win(c, ns, "MAGE", 3)
+  eq(#c.sent, 2, "and it stays stopped")
+end, nil, 1.5)
+
+test("brag: a second ADDON_LOADED after another addon cleared the saved global keeps the mute and the data", function()
+  local c, ns = client()
+  c.slash("/kk mute")
+  local db = ns.db
+  c.env.KeystoneKeepDB = nil
+  c.fire("ADDON_LOADED", ADDON)
+  check(ns.db == db, "the session's data is kept")
+  check(c.env.KeystoneKeepDB == db, "the saved global is put back")
+  eq(db.settings.bragMuted, true, "still muted")
+  check(ns.Brag.muted(), "muted")
+  c.fire("PLAYER_LOGOUT")
+  eq(c.env.KeystoneKeepDB.settings.bragMuted, true, "the mute is saved at logout")
+  win(c, ns, "MAGE", 1)
+  eq(#c.sent, 0, "nothing sent")
+end, nil, 0.6)
+
+test("brag: /kk mute says the saved data did not load, not that the mute is saved, when it did not", function()
+  local c, ns = client({ saved = 5 })
+  c.slash("/kk mute")
+  eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.BRAG_SAVED_UNREAD, "unreadable saved data")
+  c, ns = client()
+  c.slash("/kk mute")
+  eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.MUTED_ON, "data that loaded: saved at logout")
+end, nil, 0.4)

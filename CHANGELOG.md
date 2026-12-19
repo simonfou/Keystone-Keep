@@ -507,7 +507,10 @@ inside the addon.
   from install and muted by a checkbox in the game's settings under
   AddOns; muted, the addon sends no chat line at all, and the settings'
   Defaults button can only mute. `/kk settings`, `/kk mute` and
-  `/kk unmute`.
+  `/kk unmute`. A second load event for the addon keeps the session's
+  data, so another addon clearing the saved variable cannot unmute the
+  brag; `/kk unmute` without a settings panel prints one line, not two
+  that contradict.
 - The version notice, on WoW Forever: a few seconds after login, in a
   guild, the addon sends its version to the guild's copies of the addon
   in one addon message that no chat window shows. A newer version heard
