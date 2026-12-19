@@ -84,6 +84,22 @@ function ns.initDB(saved)
 		end
 		db.settings.bragChannel = "GUILD"
 	end
+	-- The version notice: on at install; a value that is not a boolean, or
+	-- fresh settings that replace saved ones, read as off.
+	if db.settings.versionNotice == nil then
+		db.settings.versionNotice = true
+	elseif type(db.settings.versionNotice) ~= "boolean" then
+		db.settings.versionNotice = false
+	end
+	if replaced then
+		db.settings.versionNotice = false
+	end
+	-- The newest version heard, and when; its text and age are read at the
+	-- first loading screen.
+	local seen = db.versionSeen
+	if type(seen) ~= "table" or type(seen.version) ~= "string" or type(seen.at) ~= "number" then
+		db.versionSeen = nil
+	end
 	if type(db.window) ~= "table" then
 		db.window = nil
 	end
@@ -133,6 +149,9 @@ handlers.ADDON_LOADED = function(name)
 	ns.Api.setSaved("KeystoneKeepDB", ns.db)
 	ns.version = ns.Api.addonMetadata("Version") or "unknown"
 	ns.Api.selfCheck()
+	if ns.VersionCheck then
+		ns.VersionCheck.init()
+	end
 	if ns.Brag then
 		ns.Brag.registerSettings()
 	end
@@ -143,14 +162,16 @@ handlers.ADDON_LOADED = function(name)
 end
 
 -- Saved data too large to load: the addon runs on fresh data this
--- session, and the brag stays muted whatever that data says. The fresh
--- data holds the mute, whether it was built before or after this event.
+-- session, the brag stays muted and the version notice off whatever that
+-- data says. The fresh data holds both, whether it was built before or
+-- after this event.
 handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	if name == addonName then
 		ns.state.savedUnread = true
 		local s = type(ns.db) == "table" and ns.db.settings
 		if type(s) == "table" then
 			s.bragMuted = true
+			s.versionNotice = false
 		end
 	end
 end
@@ -190,6 +211,9 @@ end
 handlers.PLAYER_ENTERING_WORLD = function()
 	if ns.Api.inCombat() then
 		enterCombat()
+	end
+	if ns.VersionCheck then
+		ns.VersionCheck.onEnteringWorld()
 	end
 end
 

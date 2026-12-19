@@ -9,7 +9,8 @@ local test, eq, check = T.test, T.eq, T.check
 -- settings panel unless opts.settings is false, in a guild unless
 -- opts.noGuild. opts.version is the TOC's Version field ("0.1.0-dev" by
 -- default), opts.saved the saved data, opts.noTimer and opts.noServerTime
--- drop those APIs; opts.before(c) runs before the addon loads.
+-- drop those APIs; opts.before(c) runs before the addon loads. The login's
+-- prints are kept for c.takePrinted only with opts.keepPrinted.
 local function client(opts)
   opts = opts or {}
   local c = T.client({ settings = opts.settings ~= false, saved = opts.saved, noTimer = opts.noTimer,
@@ -29,7 +30,7 @@ local function client(opts)
   else
     ns = c.start()
   end
-  c.takePrinted()
+  if not opts.keepPrinted then c.takePrinted() end
   return c, ns
 end
 
@@ -180,3 +181,571 @@ test("version: the compatibility layer's timer, server clock and player name", f
   eq(c.ns.Api.serverTime(), nil, "no server clock")
   eq(#c.sent, 0, "nothing sent")
 end)
+
+local ADDON = T.Loader.ADDON
+local PREFIX = "KeystoneKeep"
+local PRINT = "|cff66bbffKeystone Keep|r: "
+local LOGIN_AT = 5.1 -- seconds after the login's loading screen, past the login send
+
+-- The version notice's own lines among the messages printed since the
+-- last call.
+local function notices(c)
+  local out = {}
+  for _, msg in ipairs(c.takePrinted()) do
+    if msg:find(" is available; this is ", 1, true) then out[#out + 1] = msg end
+  end
+  return out
+end
+
+local function line(ns, newer)
+  return PRINT .. ns.L.VERSION_NEWER_FMT:format(newer, ns.VersionCheck.own())
+end
+
+-- A guild member's version message, as the client delivers it.
+local function hear(c, text, opts)
+  opts = opts or {}
+  c.addonMessage(opts.prefix or PREFIX, text, opts.channel or "GUILD", opts.sender or "Other Member")
+end
+
+-- The saved data a logout leaves, and a client logged in on it,
+-- opts.later seconds of server time later.
+local function reload(c, opts)
+  opts = opts or {}
+  c.fire("PLAYER_LOGOUT")
+  local saved = c.env.KeystoneKeepDB
+  local serverTime = c.serverTime + math.floor(c.time) + (opts.later or 0)
+  local before = opts.before
+  opts.saved = saved
+  opts.before = function(c2)
+    c2.serverTime = serverTime
+    if before then before(c2) end
+  end
+  return client(opts)
+end
+
+test("version: the TOC's version reads as its leading a.b.c; parse takes a strict a.b.c within its bounds", function()
+  local _, ns = client({ version = "test" })
+  local V = ns.VersionCheck
+  for field, want in pairs({ ["0.1.0-dev"] = "0.1.0", ["1.2.3"] = "1.2.3", ["10.20.30 beta"] = "10.20.30",
+    ["2.0.0a"] = "2.0.0", ["007.000.001"] = "7.0.1", ["99.999.999"] = "99.999.999" }) do
+    eq(V.fromToc(field), want, "the field " .. field)
+  end
+  for _, field in ipairs({ "test", "", "v1.2.3", "1.2", "1.2.3.4", "100.0.0", "1.1000.0", "1.0.1000", "-1.2.3",
+    " 1.2.3", "1.2.3.", "0000000000001.2.3" }) do
+    eq(V.fromToc(field), nil, "the field '" .. field .. "'")
+  end
+  eq(V.fromToc(nil), nil, "no field")
+  eq(V.fromToc(5), nil, "a number")
+  for _, text in ipairs({ "0.0.0", "99.999.999", "1.2.3", "007.1.1", "000000000000.1.1" }) do
+    check(V.parse(text), "parses " .. text)
+  end
+  eq(select("#", V.parse("1.20.300")) .. " " .. table.concat({ V.parse("1.20.300") }, " "), "3 1 20 300", "the numbers")
+  for _, text in ipairs({ "100.1.1", "1.1000.1", "1.1.1000", "1.2", "1.2.3.4", "1.2.3-dev", "-1.2.3", " 1.2.3",
+    "1.2.3 ", "1. 2.3", "a.b.c", "", "0000000000001.2.3", "1.2.3\n", "1.2.3|r", "1,2,3", "1.2.3\0" }) do
+    eq(V.parse(text), nil, "refuses '" .. text .. "'")
+  end
+  for _, v in ipairs({ 1, true, {} }) do eq(V.parse(v), nil, "refuses a " .. type(v)) end
+  check(V.key("1.2.3") < V.key("1.10.0") and V.key("1.10.0") < V.key("2.0.0") and V.key("0.9.999") < V.key("1.0.0"),
+    "versions order by their numbers, not their text")
+  eq(V.key("01.02.03"), V.key("1.2.3"), "leading zeros change nothing")
+end)
+
+test("version: one guild message a few seconds after login, none again on a later loading screen", function()
+  local c, ns = client()
+  eq(ns.VersionCheck.own(), "0.1.0", "the version, from 0.1.0-dev")
+  check(c.prefixes[PREFIX], "the prefix registered")
+  local registered = false
+  for _, f in ipairs(c.frames) do
+    if f.events.CHAT_MSG_ADDON then registered = true end
+  end
+  check(registered, "CHAT_MSG_ADDON registered")
+  eq(#c.sent, 0, "nothing at once")
+  c.advance(4.9)
+  eq(#c.sent, 0, "nothing before the delay")
+  c.advance(0.2)
+  eq(#c.sent, 1, "one message")
+  local s = c.sent[1]
+  eq(s.api .. " " .. s.prefix .. " " .. s.text .. " " .. s.chatType, "C_ChatInfo.SendAddonMessage KeystoneKeep 0.1.0 GUILD",
+    "the version alone, to the guild, under the prefix")
+  c.fire("PLAYER_ENTERING_WORLD")
+  c.fire("ADDON_LOADED", ADDON)
+  c.fire("PLAYER_ENTERING_WORLD")
+  c.advance(60)
+  eq(#c.sent, 1, "no second message in the session")
+  eq(#c.timers, 0, "no timer left")
+  eq(#notices(c), 0, "no line")
+end, nil, 0.5)
+
+test("version: no message outside a guild, with the setting off, without a version, a timer or the panel", function()
+  local cases = {
+    { "outside a guild", { noGuild = true } },
+    { "the setting off", { saved = { schema = 1, settings = { versionNotice = false } } } },
+    { "a TOC version that is no a.b.c", { version = "test" } },
+    { "a TOC version 1.2", { version = "1.2" } },
+    { "no timer", { noTimer = true } },
+    { "no settings panel", { settings = false } },
+    { "a settings call that fails", { before = function(c) c.settingsRaise = "RegisterAddOnCategory" end } },
+    { "the prefix refused", { before = function(c) c.prefixResult = 3 end } },
+    { "the prefix registration raising", { before = function(c) c.prefixRaise = true end } },
+    { "no prefix registration", { before = function(c) c.env.C_ChatInfo.RegisterAddonMessagePrefix = nil end } },
+    { "no guild API", { before = function(c) c.env.IsInGuild = nil end } },
+    { "a chat lockdown", { before = function(c) c.chatLockdown = true end } },
+    { "no lockdown API", { before = function(c) c.env.C_ChatInfo.InChatMessagingLockdown = nil end } },
+  }
+  for _, case in ipairs(cases) do
+    local c, ns = client(case[2])
+    local errors = c.recordErrors()
+    c.advance(30)
+    hear(c, "0.0.1")
+    hear(c, "0.1.0")
+    c.advance(30)
+    eq(#c.sent, 0, case[1] .. ": nothing sent")
+    eq(#errors, 0, case[1] .. ": no error")
+  end
+  local c = client({ noGuild = true })
+  c.advance(4)
+  c.inGuild = true
+  c.advance(1.2)
+  eq(#c.sent, 1, "in a guild by the time the delay ends: one message")
+end, nil, 2)
+
+test("version: on Classic Era nothing registers, nothing is sent and nothing raises", function()
+  local c, ns = client({ classic = true, saved = { schema = 1, settings = { versionNotice = true } } })
+  local errors = c.recordErrors()
+  eq(ns.Client.key, "classic_era", "Classic Era")
+  eq(next(c.prefixes), nil, "no prefix")
+  for _, f in ipairs(c.frames) do
+    check(not f.events.CHAT_MSG_ADDON, "CHAT_MSG_ADDON not registered")
+  end
+  eq(#c.panel.categories, 0, "no settings")
+  eq(ns.VersionCheck.isOn(), false, "reads off")
+  eq(ns.VersionCheck.setOn(true), false, "cannot be turned on")
+  c.advance(30)
+  hear(c, "0.0.1")
+  hear(c, "9.9.9")
+  ns.VersionCheck.onAddonMessage(PREFIX, "0.0.1", "GUILD", "Other Member")
+  ns.VersionCheck.onAddonMessage(PREFIX, "9.9.9", "GUILD", "Other Member")
+  c.advance(30)
+  eq(#c.sent, 0, "nothing sent")
+  eq(#notices(c), 0, "no line")
+  eq(ns.db.versionSeen, nil, "nothing kept")
+  eq(#errors, 0, "no error")
+end, nil, 0.5)
+
+test("version: a send the client refuses, raises or throttles is dropped, never retried", function()
+  for _, how in ipairs({ "raise", 3, 5, 8, 11, 12, false, "secret", "none" }) do
+    local c = client({ before = function(c0)
+      if how == "raise" then c0.addonRaise = true
+      elseif how == "secret" then c0.addonResult = c0.SECRET
+      elseif how == "none" then c0.addonResult = nil
+      else c0.addonResult = how end
+    end })
+    local errors = c.recordErrors()
+    c.advance(LOGIN_AT)
+    eq(#c.sent, 1, tostring(how) .. ": one attempt")
+    c.advance(60)
+    eq(#c.sent, 1, tostring(how) .. ": no retry")
+    hear(c, "0.0.1")
+    c.advance(10)
+    eq(#c.sent, 2, tostring(how) .. ": an older version later gets its one reply attempt")
+    c.advance(60)
+    eq(#c.sent, 2, tostring(how) .. ": and no retry")
+    eq(#errors, 0, tostring(how) .. ": no error")
+    eq(#c.timers, 0, tostring(how) .. ": no timer left")
+  end
+  local c = client()
+  c.env.C_ChatInfo.SendAddonMessage = nil
+  local errors = c.recordErrors()
+  c.advance(30)
+  hear(c, "0.0.1")
+  c.advance(30)
+  eq(#c.sent .. " " .. #errors, "0 0", "no send API: nothing sent, no error")
+end, nil, 2)
+
+test("version: a newer version is told once per session and kept", function()
+  local c, ns = client()
+  c.advance(LOGIN_AT)
+  hear(c, "0.2.0")
+  eq(table.concat(notices(c), " | "), line(ns, "0.2.0"), "one line")
+  eq(ns.L.VERSION_NEWER_FMT:format("0.2.0", "0.1.0"), "Keystone Keep 0.2.0 is available; this is 0.1.0.", "the words")
+  eq(ns.db.versionSeen.version .. " " .. ns.db.versionSeen.at, "0.2.0 " .. (c.serverTime + math.floor(c.time)), "kept with the time")
+  hear(c, "0.2.0", { sender = "Third Member" })
+  hear(c, "0.3.0")
+  hear(c, "0.2.5")
+  c.advance(30)
+  eq(#notices(c), 0, "no second line in the session")
+  eq(ns.db.versionSeen.version, "0.3.0", "the newest kept")
+  eq(#c.sent, 1, "only the login message: a newer version gets no reply")
+end, nil, 0.5)
+
+test("version: a kept newer version is told again at the next login while newer and fresh, else dropped", function()
+  local c, ns = client()
+  c.advance(LOGIN_AT)
+  hear(c, "0.2.0")
+  notices(c)
+  local at = ns.db.versionSeen.at
+  -- The next login, a day later: told once, at its first loading screen.
+  local c2, ns2 = reload(c, { later = 24 * 3600, keepPrinted = true })
+  eq(table.concat(notices(c2), " | "), line(ns2, "0.2.0"), "told at the login")
+  eq(ns2.db.versionSeen.at, at, "kept with the time it was heard")
+  c2.fire("PLAYER_ENTERING_WORLD")
+  hear(c2, "0.2.0")
+  eq(#notices(c2), 0, "a later loading screen, or hearing it again, tells nothing more")
+  eq(ns2.db.versionSeen.at, c2.serverTime + math.floor(c2.time), "hearing it again refreshes the time")
+  -- Stale: more than three days after it was last heard.
+  local c3, ns3 = reload(c2, { later = 3 * 24 * 3600 + 1, keepPrinted = true })
+  eq(#notices(c3), 0, "stale: not told")
+  eq(ns3.db.versionSeen, nil, "stale: dropped")
+  -- Within three days: told.
+  c, ns = client()
+  hear(c, "0.2.0")
+  c2, ns2 = reload(c, { later = 3 * 24 * 3600 - 10, keepPrinted = true })
+  eq(#notices(c2), 1, "three days less ten seconds: told")
+  -- No longer newer: the installed copy caught up.
+  for _, v in ipairs({ "0.2.0", "0.3.0" }) do
+    c, ns = client()
+    hear(c, "0.2.0")
+    c2, ns2 = reload(c, { version = v, keepPrinted = true })
+    eq(#notices(c2), 0, "installed " .. v .. ": not told")
+    eq(ns2.db.versionSeen, nil, "installed " .. v .. ": dropped")
+  end
+  -- A newer one kept stays when a less new one is heard; a stale one does not.
+  c, ns = client()
+  hear(c, "0.3.0")
+  hear(c, "0.2.0")
+  eq(ns.db.versionSeen.version, "0.3.0", "the newest stays")
+  ns.db.versionSeen.at = ns.db.versionSeen.at - 3 * 24 * 3600 - 1
+  hear(c, "0.2.0")
+  eq(ns.db.versionSeen.version, "0.2.0", "a stale newest is replaced")
+end, nil, 1.5)
+
+test("version: a kept version that is damaged, from the future or unreadable is dropped", function()
+  local now = 1800000000
+  local cases = {
+    { "a string", "0.2.0" }, { "no time", { version = "0.2.0" } }, { "a text time", { version = "0.2.0", at = "x" } },
+    { "a malformed version", { version = "0.2", at = now } }, { "a version out of bounds", { version = "100.0.0", at = now } },
+    { "a numeric version", { version = 2, at = now } }, { "a time ahead of the server", { version = "0.2.0", at = now + 10 } },
+    { "an older version", { version = "0.0.9", at = now } }, { "the same version", { version = "0.1.0", at = now } },
+  }
+  for _, case in ipairs(cases) do
+    local c, ns = client({ saved = { schema = 1, settings = {}, versionSeen = case[2] }, keepPrinted = true })
+    eq(#notices(c), 0, case[1] .. ": not told")
+    eq(ns.db.versionSeen, nil, case[1] .. ": dropped")
+  end
+  local c, ns = client({ saved = { schema = 1, settings = {}, versionSeen = { version = "0.2.0", at = now - 10 } },
+    keepPrinted = true })
+  eq(table.concat(notices(c), " | "), line(ns, "0.2.0"), "a good one is told")
+  c, ns = client({ noServerTime = true, saved = { schema = 1, settings = {}, versionSeen = { version = "0.2.0", at = now } } })
+  eq(ns.db.versionSeen.version, "0.2.0", "no server clock: left as it is")
+  hear(c, "0.3.0")
+  eq(ns.db.versionSeen.version, "0.2.0", "no server clock: nothing new kept")
+end, nil, 1.5)
+
+test("version: an older version gets one reply after 1 to 5 seconds", function()
+  local c, ns = client()
+  c.advance(30)
+  local base = #c.sent
+  hear(c, "0.0.9")
+  hear(c, "0.0.8", { sender = "Third Member" })
+  hear(c, "0.0.9")
+  c.advance(0.95, 0.05)
+  eq(#c.sent, base, "nothing within the first second")
+  c.advance(4.1, 0.05)
+  eq(#c.sent, base + 1, "one reply within five seconds")
+  eq(c.sent[#c.sent].text .. " " .. c.sent[#c.sent].chatType, "0.1.0 GUILD", "this version, to the guild")
+  c.advance(60)
+  eq(#c.sent, base + 1, "one reply for the three messages")
+  eq(#notices(c), 0, "no line")
+  -- The delay spreads over 1 to 5 seconds.
+  local delays = {}
+  for seed = 1, 40 do
+    local c2 = client({ seed = seed })
+    c2.advance(30)
+    hear(c2, "0.0.9")
+    local t0 = c2.time
+    for _ = 1, 120 do
+      c2.frame(0.05)
+      if #c2.sent > 1 then break end
+    end
+    eq(#c2.sent, 2, "seed " .. seed .. ": the reply")
+    delays[#delays + 1] = c2.time - t0
+  end
+  table.sort(delays)
+  check(delays[1] >= 1 - 1e-9 and delays[#delays] <= 5.05 + 1e-9, "every delay in 1 to 5 s: " .. delays[1] .. " .. " .. delays[#delays])
+  check(delays[#delays] - delays[1] > 2, "the delays spread: " .. delays[1] .. " .. " .. delays[#delays])
+end, nil, 3)
+
+test("version: a pending reply is cancelled when somebody answers with this version or a newer one", function()
+  for _, answer in ipairs({ "0.1.0", "0.2.0", "0.1.1" }) do
+    local c, ns = client()
+    c.advance(30)
+    local base = #c.sent
+    hear(c, "0.0.9")
+    c.advance(0.5)
+    hear(c, answer, { sender = "Third Member" })
+    c.advance(30)
+    eq(#c.sent, base, answer .. ": no reply")
+  end
+  local c = client()
+  c.advance(30)
+  local base = #c.sent
+  hear(c, "0.0.9")
+  c.advance(0.5)
+  hear(c, "0.0.10", { sender = "Third Member" })
+  c.advance(30)
+  eq(#c.sent, base + 1, "an older answer cancels nothing")
+end, nil, 1)
+
+test("version: one send per ten seconds at most, whatever triggers it", function()
+  local c, ns = client()
+  local times = {}
+  c.onAddonSend = function() times[#times + 1] = c.time end
+  c.advance(LOGIN_AT)
+  eq(#times, 1, "the login message")
+  hear(c, "0.0.9")
+  c.advance(30)
+  eq(#times, 1, "an older version heard just after the login message: its reply falls in the window and is dropped")
+  for i = 1, 40 do
+    hear(c, "0.0." .. i)
+    c.advance(1)
+  end
+  c.advance(30)
+  check(#times >= 3, "older versions every second for 40 s: answered, " .. (#times - 1) .. " replies")
+  for i = 2, #times do
+    check(times[i] - times[i - 1] >= 10 - 1e-9, ("sends %d and %d: %.2f s apart"):format(i - 1, i, times[i] - times[i - 1]))
+  end
+end, nil, 0.5)
+
+test("version: an equal version, the player's own echo and a reply's echo trigger nothing", function()
+  local c, ns = client()
+  c.advance(30)
+  local base = #c.sent
+  hear(c, "0.1.0")
+  hear(c, "000.001.000")
+  for _, me in ipairs({ "Tester Mock", "Tester-Mock", "Tester" }) do
+    hear(c, "0.0.9", { sender = me })
+    hear(c, "0.9.0", { sender = me })
+  end
+  c.advance(30)
+  eq(#c.sent, base, "nothing sent")
+  eq(#notices(c), 0, "no line")
+  eq(ns.db.versionSeen, nil, "nothing kept")
+  c.playerSurname = nil
+  hear(c, "0.0.9", { sender = "Tester Other" })
+  c.advance(10)
+  eq(#c.sent, base + 1, "another player sharing the first name is no echo")
+end, nil, 0.5)
+
+test("version: a malformed, secret, wrong-channel or wrong-prefix message is ignored without error", function()
+  local c, ns = client()
+  local errors = c.recordErrors()
+  c.advance(30)
+  local base = #c.sent
+  local bad = { "0.0", "0.0.9.1", "0.0.9-dev", "v0.0.9", "1000.0.0", "0.0.9 ", "", "0.0.0000000000009", "9.9.9.9", "x" }
+  for _, text in ipairs(bad) do hear(c, text) end
+  for _, text in ipairs({ "9.9.9", "0.0.9" }) do
+    hear(c, text, { channel = "PARTY" })
+    hear(c, text, { channel = "RAID" })
+    hear(c, text, { channel = "WHISPER" })
+    hear(c, text, { channel = "guild" })
+    hear(c, text, { prefix = "KeystoneKeepX" })
+    hear(c, text, { prefix = "keystonekeep" })
+    hear(c, text, { prefix = "Other" })
+    hear(c, text, { channel = c.SECRET })
+    hear(c, text, { prefix = c.SECRET })
+    c.addonMessage(PREFIX, c.SECRET, "GUILD", "Other Member")
+    c.addonMessage(PREFIX, text, "GUILD", c.SECRET)
+  end
+  c.addonMessage(nil, nil, nil, nil)
+  c.addonMessage(PREFIX, 5, "GUILD", "Other Member")
+  c.addonMessage(PREFIX, {}, "GUILD", {})
+  c.addonMessage(PREFIX, "0.0.9", "GUILD", nil)
+  c.advance(30)
+  -- The last two: a sender that is secret or missing is no echo.
+  eq(#c.sent, base + 1, "only the messages with a good version on the guild under the prefix count")
+  eq(#notices(c) .. " " .. #errors, "1 0", "the secret-sender 9.9.9 is told; no error")
+end, nil, 0.5)
+
+test("version: an error in the notice goes to the client's handler and the caller goes on", function()
+  local c, ns = client()
+  local errors = c.recordErrors()
+  c.advance(LOGIN_AT)
+  ns.L.VERSION_NEWER_FMT = {}
+  hear(c, "0.2.0")
+  eq(#errors, 1, "one error handed on")
+  c.advance(30)
+  hear(c, "0.0.9")
+  c.advance(10)
+  eq(#c.sent, 2, "the notice still answers")
+end, nil, 0.3)
+
+-- A guild of mock clients on one channel: an addon message reaches every
+-- member, the sender's own echo included, latency seconds after it is
+-- sent. g.log lists every send, { from, text, at }.
+local function guild(latency)
+  local g = { members = {}, queue = {}, time = 0, latency = latency or 0, log = {} }
+  -- A member logs in with version; with delayMs its reply delay is fixed.
+  function g.join(version, delayMs)
+    local i = #g.members + 1
+    local m = { version = version, name = "Member" .. i .. " Guild" }
+    local c, ns = client({ version = version, seed = 17 * i + 5, before = function(c0)
+      c0.playerName, c0.playerSurname = "Member" .. i, "Guild"
+      c0.onAddonSend = function(prefix, text, chatType)
+        g.log[#g.log + 1] = { from = i, text = text, at = g.time }
+        for _, to in ipairs(g.members) do
+          g.queue[#g.queue + 1] = { at = g.time + g.latency, to = to, prefix = prefix, text = text, chatType = chatType,
+            sender = m.name }
+        end
+      end
+    end })
+    if delayMs then c.env.math.random = function() return delayMs end end
+    m.c, m.ns, m.errors = c, ns, c.recordErrors()
+    g.members[i] = m
+    return m
+  end
+  local function flush()
+    local due, keep = {}, {}
+    for _, q in ipairs(g.queue) do
+      if q.at <= g.time + 1e-9 then due[#due + 1] = q else keep[#keep + 1] = q end
+    end
+    g.queue = keep
+    for _, q in ipairs(due) do q.to.c.addonMessage(q.prefix, q.text, q.chatType, q.sender) end
+  end
+  -- Every member's frames, in turn, for seconds; a message due is
+  -- delivered after each member's frame.
+  function g.run(seconds, step)
+    step = step or 0.1
+    for _ = 1, math.floor(seconds / step + 0.5) do
+      g.time = g.time + step
+      for _, m in ipairs(g.members) do
+        m.c.frame(step)
+        flush()
+      end
+    end
+  end
+  -- Whether nothing more can happen: no message in flight, no timer left.
+  function g.quiet()
+    if #g.queue > 0 then return false end
+    for _, m in ipairs(g.members) do
+      if #m.c.timers > 0 then return false end
+    end
+    return true
+  end
+  -- Problems: a member that sent twice within ten seconds, an error.
+  function g.problems()
+    local out, last = {}, {}
+    for _, e in ipairs(g.log) do
+      if last[e.from] and e.at - last[e.from] < 10 - 1e-9 then
+        out[#out + 1] = ("member %d sent at %.1f and %.1f"):format(e.from, last[e.from], e.at)
+      end
+      last[e.from] = e.at
+    end
+    for i, m in ipairs(g.members) do
+      if #m.errors > 0 then out[#out + 1] = ("member %d: %s"):format(i, m.errors[1]) end
+    end
+    return table.concat(out, "; ")
+  end
+  return g
+end
+
+local function keyOf(ns, v) return ns.VersionCheck.key(ns.VersionCheck.fromToc(v)) end
+
+-- The members already online whose version is newer than v: how many, and
+-- how many distinct versions they run.
+local function newer(g, v)
+  local ns = g.members[1].ns
+  local n, distinct, seen = 0, 0, {}
+  for _, m in ipairs(g.members) do
+    if keyOf(ns, m.version) > keyOf(ns, v) then
+      n = n + 1
+      if not seen[m.version] then seen[m.version], distinct = true, distinct + 1 end
+    end
+  end
+  return n, distinct
+end
+
+-- Logs in a member of version v into g once the others are quiet; returns
+-- how many messages the login set off, the newcomer included.
+local function login(g, v, delayMs)
+  local before = #g.log
+  local m = g.join(v, delayMs)
+  g.run(60)
+  check(g.quiet(), v .. ": quiet a minute after the login")
+  return #g.log - before, m
+end
+
+local MIXED = { "0.1.0", "0.1.0", "0.2.0", "0.2.0", "0.3.0", "0.1.5", "0.2.0", "0.1.0" }
+
+test("version: a guild of mixed versions, delivery at once: a login sets off at most 1 + the newer versions online", function()
+  for _, v in ipairs({ "0.0.9", "0.1.0", "0.1.2", "0.2.0", "0.2.5", "0.3.0", "0.4.0" }) do
+    local g = guild(0)
+    for _, mv in ipairs(MIXED) do g.join(mv) end
+    g.run(30)
+    check(g.quiet(), v .. ": the guild settles")
+    eq(#g.log, #MIXED, v .. ": eight members logging in together: one message each, the replies fall in the window")
+    local _, distinct = newer(g, v)
+    local sent, m = login(g, v)
+    check(sent <= 1 + distinct, ("%s: %d messages, bound 1 + %d"):format(v, sent, distinct))
+    check(sent >= 1, v .. ": the login message")
+    if distinct > 0 then
+      eq(#notices(m.c), 1, v .. ": the newcomer is told a newer version")
+      check(sent >= 2, v .. ": somebody newer answered")
+    else
+      eq(#notices(m.c), 0, v .. ": the newcomer runs the newest: no line")
+    end
+    eq(g.problems(), "", v .. ": no member sent twice in ten seconds, no error")
+  end
+end, nil, 8)
+
+test("version: crossing replies, every member drawing the same delay: at most 1 + the newer members online", function()
+  for _, v in ipairs({ "0.0.9", "0.1.0", "0.2.0", "0.3.0" }) do
+    for _, latency in ipairs({ 0.3, 1 }) do
+      local g = guild(latency)
+      for _, mv in ipairs(MIXED) do g.join(mv, 3000) end
+      g.run(30)
+      local n = newer(g, v)
+      local sent = login(g, v, 3000)
+      check(sent <= 1 + n, ("%s, %.1f s: %d messages, bound 1 + %d"):format(v, latency, sent, n))
+      eq(g.problems(), "", v .. ": no member sent twice in ten seconds, no error")
+    end
+  end
+end, nil, 8)
+
+test("version: the bound 1 + the newer versions is reached when the least new answer first, and no further", function()
+  local g = guild(0)
+  for i, mv in ipairs({ "0.1.0", "0.2.0", "0.3.0", "0.4.0" }) do g.join(mv, 1000 * i) end
+  g.run(30)
+  local sent = login(g, "0.0.1")
+  eq(sent, 5, "the login and one answer per newer version, each least new first")
+  local order = {}
+  for i = #g.log - 3, #g.log do order[#order + 1] = g.log[i].text end
+  eq(table.concat(order, " "), "0.1.0 0.2.0 0.3.0 0.4.0", "each answer newer than the last")
+  g = guild(0)
+  for i, mv in ipairs({ "0.1.0", "0.2.0", "0.3.0", "0.4.0" }) do g.join(mv, 5000 - 1000 * i) end
+  g.run(30)
+  eq(login(g, "0.0.1"), 2, "the newest answers first: the others' replies are cancelled")
+  eq(g.problems(), "", "no member sent twice in ten seconds, no error")
+end, nil, 3)
+
+test("version: twenty members of random versions and delays settle with no storm", function()
+  local versions = { "0.1.0", "0.1.1", "0.2.0", "0.3.0", "1.0.0" }
+  for round = 1, 3 do
+    local state = round * 7919
+    local function pick(n)
+      state = (state * 1103515245 + 12345) % 2147483648
+      return 1 + state % n
+    end
+    local g = guild(0.2 * (round - 1))
+    for _ = 1, 19 do g.join(versions[pick(#versions)]) end
+    g.run(30)
+    check(#g.log <= 19, "round " .. round .. ": nineteen members logging in together: " .. #g.log)
+    for _, v in ipairs({ versions[pick(#versions)], "0.0.1" }) do
+      local n, distinct = newer(g, v)
+      local sent = login(g, v)
+      local bound = round == 1 and 1 + distinct or 1 + n
+      check(sent <= bound, ("round %d, %s: %d messages, bound %d"):format(round, v, sent, bound))
+      g.run(30)
+    end
+    eq(g.problems(), "", "round " .. round .. ": no member sent twice in ten seconds, no error")
+  end
+end, nil, 10)

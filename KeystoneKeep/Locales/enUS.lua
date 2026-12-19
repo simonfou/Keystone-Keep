@@ -315,4 +315,5 @@ L.BRAG_SENT_FMT = "Your new best was posted in %s chat. /kk mute stops these pos
 L.BRAG_NO_GUILD = "Your new best was not posted: you are not in a guild."
 L.BRAG_NO_GROUP = "Your new best was not posted: you are not in a group."
 L.BRAG_RESTRICTED = "Your new best was not posted: the game restricts chat right now."
+L.VERSION_NEWER_FMT = "Keystone Keep %s is available; this is %s."
 L.BRAG_REFUSED = "Your new best was not posted: the game refused the message. Nothing more is posted until the next login or /reload."
