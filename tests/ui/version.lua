@@ -602,7 +602,8 @@ end, nil, 0.3)
 -- sent. g.log lists every send, { from, text, at }.
 local function guild(latency)
   local g = { members = {}, queue = {}, time = 0, latency = latency or 0, log = {} }
-  -- A member logs in with version; with delayMs its reply delay is fixed.
+  -- A member logs in with version; with delayMs its reply delay is fixed,
+  -- or, a list, taken one per draw with the last kept.
   function g.join(version, delayMs)
     local i = #g.members + 1
     local m = { version = version, name = "Member" .. i .. " Guild" }
@@ -616,7 +617,16 @@ local function guild(latency)
         end
       end
     end })
-    if delayMs then c.env.math.random = function() return delayMs end end
+    if type(delayMs) == "table" then
+      local list = { unpack(delayMs) }
+      c.env.math.random = function()
+        local d = list[1]
+        if #list > 1 then table.remove(list, 1) end
+        return d
+      end
+    elseif delayMs then
+      c.env.math.random = function() return delayMs end
+    end
     m.c, m.ns, m.errors = c, ns, c.recordErrors()
     g.members[i] = m
     return m
@@ -715,15 +725,30 @@ test("version: a guild of mixed versions, delivery at once: a login sets off at 
   end
 end, nil, 8)
 
-test("version: crossing replies, every member drawing the same delay: at most 1 + the newer members online", function()
+-- The bound for any latency: every send falls within distinct * (5 +
+-- latency) seconds of the login, one link of a chain at a time, and each
+-- newer member sends once per ten seconds at most.
+local function anyLatencyBound(n, distinct, latency)
+  return 1 + n * (1 + math.floor(distinct * (5 + latency) / 10))
+end
+
+test("version: crossing replies, every member drawing the same delay: each newer member sends once", function()
   for _, v in ipairs({ "0.0.9", "0.1.0", "0.2.0", "0.3.0" }) do
     for _, latency in ipairs({ 0.3, 1 }) do
       local g = guild(latency)
       for _, mv in ipairs(MIXED) do g.join(mv, 3000) end
       g.run(30)
-      local n = newer(g, v)
+      local n, distinct = newer(g, v)
+      local before = #g.log
       local sent = login(g, v, 3000)
-      check(sent <= 1 + n, ("%s, %.1f s: %d messages, bound 1 + %d"):format(v, latency, sent, n))
+      check(sent <= 1 + n, ("%s, %.1f s: %d messages, one per newer member: 1 + %d"):format(v, latency, sent, n))
+      check(sent <= anyLatencyBound(n, distinct, latency), v .. ": within the bound for any latency")
+      local by = {}
+      for i = before + 1, #g.log do
+        local from = g.log[i].from
+        by[from] = (by[from] or 0) + 1
+        check(by[from] == 1, ("%s, %.1f s: member %d sent twice"):format(v, latency, from))
+      end
       eq(g.problems(), "", v .. ": no member sent twice in ten seconds, no error")
     end
   end
@@ -745,6 +770,26 @@ test("version: the bound 1 + the newer versions is reached when the least new an
   eq(g.problems(), "", "no member sent twice in ten seconds, no error")
 end, nil, 3)
 
+test("version: a reply cancelled then set off again lets a member send twice, ten seconds apart, within the bound", function()
+  -- Z (0.3.0) answers first; X (0.1.0) answers before Z's message reaches
+  -- it; Z's message cancels Y's (0.2.0) reply, X's sets Y off again, and
+  -- Y's late 0.2.0 sets Z off past its throttle.
+  local g = guild(0.3)
+  g.join("0.1.0", { 1200 })
+  g.join("0.2.0", { 5000, 5000 })
+  g.join("0.3.0", { 1000, 1000, 5000 })
+  g.run(30)
+  local before = #g.log
+  local sent = login(g, "0.0.1", 3000)
+  local got = {}
+  for i = before + 1, #g.log do got[#got + 1] = g.log[i].from .. ":" .. g.log[i].text end
+  eq(table.concat(got, " "), "4:0.0.1 3:0.3.0 1:0.1.0 2:0.2.0 3:0.3.0", "the login, Z, X, Y, then Z again")
+  eq(sent, 5, "five messages: more than one per newer member")
+  check(sent <= anyLatencyBound(3, 3, 0.3), "within the bound for any latency: " .. anyLatencyBound(3, 3, 0.3))
+  check(g.log[#g.log].at - g.log[before + 2].at >= 10, "Z's two sends ten seconds apart")
+  eq(g.problems(), "", "no member sent twice in ten seconds, no error")
+end, nil, 1)
+
 test("version: twenty members of random versions and delays settle with no storm", function()
   local versions = { "0.1.0", "0.1.1", "0.2.0", "0.3.0", "1.0.0" }
   for round = 1, 3 do
@@ -760,7 +805,7 @@ test("version: twenty members of random versions and delays settle with no storm
     for _, v in ipairs({ versions[pick(#versions)], "0.0.1" }) do
       local n, distinct = newer(g, v)
       local sent = login(g, v)
-      local bound = round == 1 and 1 + distinct or 1 + n
+      local bound = round == 1 and 1 + distinct or anyLatencyBound(n, distinct, g.latency)
       check(sent <= bound, ("round %d, %s: %d messages, bound %d"):format(round, v, sent, bound))
       g.run(30)
     end
@@ -949,3 +994,21 @@ test("version: off, no code path sends an addon message or tells a version", fun
   c.advance(10)
   eq(#addonSends(c), 1, "turned on: an older version gets its reply")
 end, nil, 2)
+
+test("version: turned off while the login message or a reply waits, nothing is sent", function()
+  local c, ns = client()
+  c.advance(2)
+  settingOf(c, ns):SetValue(false)
+  c.advance(30)
+  eq(#c.sent, 0, "off before the login delay ends: no login message")
+  c, ns = client()
+  c.advance(30)
+  hear(c, "0.0.9")
+  c.advance(0.5)
+  settingOf(c, ns):SetValue(false)
+  c.advance(10)
+  eq(#c.sent, 1, "off while a reply waits: only the login message")
+  settingOf(c, ns):SetValue(true)
+  c.advance(10)
+  eq(#c.sent, 1, "on again: the cancelled reply stays cancelled")
+end, nil, 0.3)

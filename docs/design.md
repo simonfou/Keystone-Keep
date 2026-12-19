@@ -368,11 +368,16 @@ player's own echo, is ignored.
 
 So N players online cannot set off a storm or a loop: a reply only ever
 follows a strictly older version and carries a strictly newer one, so
-the versions along any chain of replies rise and the chain ends. After
-one login, a guild sends at most 1 + the number of distinct versions
-newer than the newcomer's when messages arrive faster than the delays
-spread, and at most 1 + the number of members running a newer version
-when replies cross. A checkbox in the addon's settings, on from install,
+the versions along any chain of replies rise, and a chain holds at most
+D + 1 messages, D being the number of distinct versions online newer
+than the newcomer's. After one login, only members running a newer
+version send. When messages arrive faster than the delays spread, each
+send cancels every reply waiting at or below its version, and the guild
+sends at most 1 + D messages. With a delivery latency of L seconds,
+every send falls within D x (5 + L) seconds of the login and each of the
+n newer members sends once per 10 seconds at most, so the guild sends at
+most 1 + n x (1 + floor(D x (5 + L) / 10)) messages; replies that cross
+can make a member send twice. A checkbox in the addon's settings, on from install,
 turns the notice off: off, the addon sends, answers and prints nothing.
 It is independent of the brag's mute, which governs what other players
 see in chat; this message is invisible to them. A value that is not a
