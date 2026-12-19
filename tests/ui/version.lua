@@ -267,10 +267,12 @@ test("version: one guild message a few seconds after login, none again on a late
   local s = c.sent[1]
   eq(s.api .. " " .. s.prefix .. " " .. s.text .. " " .. s.chatType, "C_ChatInfo.SendAddonMessage KeystoneKeep 0.1.0 GUILD",
     "the version alone, to the guild, under the prefix")
+  c.advance(30)
   c.fire("PLAYER_ENTERING_WORLD")
   c.fire("ADDON_LOADED", ADDON)
+  c.advance(30)
   c.fire("PLAYER_ENTERING_WORLD")
-  c.advance(60)
+  c.advance(30)
   eq(#c.sent, 1, "no second message in the session")
   eq(#c.timers, 0, "no timer left")
   eq(#notices(c), 0, "no line")
@@ -297,7 +299,6 @@ test("version: no message outside a guild, with the setting off, without a versi
     local errors = c.recordErrors()
     c.advance(30)
     hear(c, "0.0.1")
-    hear(c, "0.1.0")
     c.advance(30)
     eq(#c.sent, 0, case[1] .. ": nothing sent")
     eq(#errors, 0, case[1] .. ": no error")
@@ -343,6 +344,9 @@ test("version: a send the client refuses, raises or throttles is dropped, never 
     local errors = c.recordErrors()
     c.advance(LOGIN_AT)
     eq(#c.sent, 1, tostring(how) .. ": one attempt")
+    hear(c, "0.0.1")
+    c.advance(30)
+    eq(#c.sent, 1, tostring(how) .. ": the attempt opened the window: a reply within it is dropped")
     c.advance(60)
     eq(#c.sent, 1, tostring(how) .. ": no retry")
     hear(c, "0.0.1")
@@ -537,34 +541,48 @@ test("version: an equal version, the player's own echo and a reply's echo trigge
 end, nil, 0.5)
 
 test("version: a malformed, secret, wrong-channel or wrong-prefix message is ignored without error", function()
-  local c, ns = client()
-  local errors = c.recordErrors()
-  c.advance(30)
-  local base = #c.sent
-  local bad = { "0.0", "0.0.9.1", "0.0.9-dev", "v0.0.9", "1000.0.0", "0.0.9 ", "", "0.0.0000000000009", "9.9.9.9", "x" }
-  for _, text in ipairs(bad) do hear(c, text) end
-  for _, text in ipairs({ "9.9.9", "0.0.9" }) do
-    hear(c, text, { channel = "PARTY" })
-    hear(c, text, { channel = "RAID" })
-    hear(c, text, { channel = "WHISPER" })
-    hear(c, text, { channel = "guild" })
-    hear(c, text, { prefix = "KeystoneKeepX" })
-    hear(c, text, { prefix = "keystonekeep" })
-    hear(c, text, { prefix = "Other" })
-    hear(c, text, { channel = c.SECRET })
-    hear(c, text, { prefix = c.SECRET })
-    c.addonMessage(PREFIX, c.SECRET, "GUILD", "Other Member")
-    c.addonMessage(PREFIX, text, "GUILD", c.SECRET)
+  -- Each message alone, on a client of its own, as an older and as a
+  -- newer version: no reply, no line, nothing kept.
+  local cases = {}
+  for _, text in ipairs({ "0.0", "0.0.9.1", "0.0.9-dev", "v0.0.9", "1000.0.0", "0.0.9 ", "", "0.0.0000000000009",
+    "9.9.9.9", "x", "9.9.9-dev", "9.9.1000", "9.9", 5, {} }) do
+    cases[#cases + 1] = { "text " .. tostring(text), PREFIX, text, "GUILD", "Other Member" }
   end
-  c.addonMessage(nil, nil, nil, nil)
-  c.addonMessage(PREFIX, 5, "GUILD", "Other Member")
-  c.addonMessage(PREFIX, {}, "GUILD", {})
-  c.addonMessage(PREFIX, "0.0.9", "GUILD", nil)
-  c.advance(30)
-  -- The last two: a sender that is secret or missing is no echo.
-  eq(#c.sent, base + 1, "only the messages with a good version on the guild under the prefix count")
-  eq(#notices(c) .. " " .. #errors, "1 0", "the secret-sender 9.9.9 is told; no error")
-end, nil, 0.5)
+  for _, text in ipairs({ "9.9.9", "0.0.9" }) do
+    for _, ch in ipairs({ "PARTY", "RAID", "WHISPER", "OFFICER", "guild", "SAY" }) do
+      cases[#cases + 1] = { text .. " on " .. ch, PREFIX, text, ch, "Other Member" }
+    end
+    for _, prefix in ipairs({ "KeystoneKeepX", "keystonekeep", "Other", "" }) do
+      cases[#cases + 1] = { text .. " under " .. prefix, prefix, text, "GUILD", "Other Member" }
+    end
+    cases[#cases + 1] = { text .. ", a secret channel", PREFIX, text, "SECRET", "Other Member" }
+    cases[#cases + 1] = { text .. ", a secret prefix", "SECRET", text, "GUILD", "Other Member" }
+    cases[#cases + 1] = { text .. ", no prefix", nil, text, "GUILD", "Other Member" }
+    cases[#cases + 1] = { text .. ", no channel", PREFIX, text, nil, "Other Member" }
+  end
+  cases[#cases + 1] = { "a secret text", PREFIX, "SECRET", "GUILD", "Other Member" }
+  cases[#cases + 1] = { "nothing at all" }
+  for _, case in ipairs(cases) do
+    local c, ns = client()
+    local errors = c.recordErrors()
+    c.advance(30)
+    local function v(x) return x == "SECRET" and c.SECRET or x end
+    c.addonMessage(v(case[2]), v(case[3]), v(case[4]), case[5])
+    c.advance(30)
+    eq(#c.sent, 1, case[1] .. ": only the login message")
+    eq(#notices(c), 0, case[1] .. ": no line")
+    eq(ns.db.versionSeen, nil, case[1] .. ": nothing kept")
+    eq(#errors, 0, case[1] .. ": no error")
+  end
+  -- A sender that is secret, missing or no string is no echo.
+  for _, sender in ipairs({ "SECRET", false, 5 }) do
+    local c = client()
+    c.advance(30)
+    c.addonMessage(PREFIX, "0.0.9", "GUILD", sender == "SECRET" and c.SECRET or sender or nil)
+    c.advance(30)
+    eq(#c.sent, 2, "a sender " .. tostring(sender) .. ": the reply")
+  end
+end, nil, 3)
 
 test("version: an error in the notice goes to the client's handler and the caller goes on", function()
   local c, ns = client()
