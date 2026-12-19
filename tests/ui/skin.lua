@@ -608,7 +608,7 @@ test("skin: a gesture is never restarted before its time, over shots at every rh
     local what = "a shot every " .. gap .. " s"
     local bns, c, w, actor = catBoard()
     local Skin = bns.Skin
-    local G, H, MAX = Skin.GESTURE_SECONDS, Skin.SPEED_MAX, Skin.SPEED_MAX
+    local G, H, MAX = Skin.GESTURE_SECONDS, Skin.HOLD_SECONDS, Skin.SPEED_MAX
     local tower = w.ent.id[w.towerSlot]
     local start = c.time
     local frame = 1 / 60
