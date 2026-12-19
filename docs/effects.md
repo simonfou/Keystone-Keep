@@ -2185,6 +2185,15 @@ level are a function of its keystone and the content, so they are not
 stored in a run; the rows are part of the content hash, so a saved run
 made under other rows is refused.
 
+A `AFFIX_WOUND` row (Mortal Wound) has `stepBp` (1 to 10,000), `stacks`
+(1 to 15) and `ticks` (1 to 1200), with `stepBp * stacks` at most 10,000.
+Each melee hit the tower takes that is not dodged (a blocked one counts)
+adds a stack up to `stacks` and sets all of them to lapse `ticks` after
+it; ranged hits and casts add none. While stacks stand, every heal of the
+tower (leech, a trigger's heal) is cut by `stepBp` a stack of what
+heals, rounded down with the lost fraction carried to the next heal. The
+stacks, their lapse tick and the carry are saved (snapshot format 17).
+
 ### Tower (`tower`)
 
 | Field | Unit, range | Default | What |

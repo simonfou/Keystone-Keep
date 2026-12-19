@@ -17,7 +17,7 @@ local test, eq, check = T.test, T.eq, T.check
 -- the header's sim and fmt fields at GOLDEN_USES_SIM and GOLDEN_USES_FMT,
 -- as the golden replay's. Update them only when that run or the fields it
 -- saves change.
-local GOLDEN_USES = 4220622331096467
+local GOLDEN_USES = 2640024338498444
 local GOLDEN_USES_SIM = 37
 local GOLDEN_USES_FMT = 16
 local GOLDEN_USES_TICKS = 2654

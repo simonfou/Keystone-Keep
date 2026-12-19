@@ -815,7 +815,10 @@ function Window.updateHud()
 	else
 		hpFill:Hide()
 	end
-	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
+	local hpLabel = string.format(L.TOWER_HP_FMT, max(0, hp), maxHp)
+	local stacks = ns.Sim.woundStacks(world)
+	if stacks > 0 then hpLabel = string.format(L.TOWER_WOUND_FMT, hpLabel, stacks) end
+	hpText:SetText(hpLabel)
 
 	local wave = string.format(L.WAVE_FMT, max(1, world.wave))
 	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, wave, world.spec.waveN))

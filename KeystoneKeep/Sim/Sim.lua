@@ -93,6 +93,12 @@ local function affixScale(spec, k, base, who)
   return Int.clamp(Int.bp(base, hp), 1, Defs.SCALE_MAX), Int.clamp(Int.bp(base, dmg), 1, Defs.SCALE_MAX)
 end
 
+-- The Mortal Wound stacks on the tower now (0 once they have lapsed).
+function Sim.woundStacks(world)
+  if world.woundN > 0 and world.woundUntil > world.tick then return world.woundN end
+  return 0
+end
+
 -- Rebuilds the values a world derives from its saved state.
 local function rebuildCache(world)
   local cache = world.cache
@@ -103,6 +109,12 @@ local function rebuildCache(world)
   cache.enemyBp = enemyScale(world.spec, k)
   cache.hpReg, cache.dmgReg = affixScale(world.spec, k, cache.enemyBp, Defs.AFFIX_REGULAR)
   cache.hpBig, cache.dmgBig = affixScale(world.spec, k, cache.enemyBp, Defs.AFFIX_BOSSES)
+  cache.woundBp, cache.woundMax, cache.woundTicks = 0, 0, 0
+  local list, n = Sim.affixesAt(world.spec, k)
+  for i = 1, n do
+    local a = list[i]
+    if a.kind == Defs.AFFIX_WOUND then cache.woundBp, cache.woundMax, cache.woundTicks = a.stepBp, a.stacks, a.ticks end
+  end
   cache.ultimate = Sim.ultimateOf(world.spec, world.header)
   local ent = world.ent
   cache.bossN = 0
@@ -359,6 +371,11 @@ function Sim.restore(s, specOf)
     if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
     if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end
     if pets and not samePets(world, pets) then return nil, "snapshot pet out of range" end
+    local c = world.cache
+    if world.woundN < 0 or world.woundN > c.woundMax or world.woundUntil < 0 or world.woundUntil > world.tick + c.woundTicks
+      or world.woundCarry < 0 or world.woundCarry >= Defs.BP then
+      return nil, "snapshot wound out of range"
+    end
     if world.mitCarry < 0 or world.mitCarry >= Defs.BP then return nil, "snapshot mitigation out of range" end
   end
   return world, err

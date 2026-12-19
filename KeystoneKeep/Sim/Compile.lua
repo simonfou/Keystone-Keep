@@ -1892,13 +1892,21 @@ function Sim.compile(content)
   local affixSeen = {}
   for i = 1, spec.affixN do
     local row = rules.affixes[i]
-    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_SCALE), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
+    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_WOUND), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
     if affixSeen["id" .. a.id] then error("duplicate affix id", 0) end
     affixSeen["id" .. a.id] = true
     if a.kind == Defs.AFFIX_SCALE then
       a.who = need(row, "who", Defs.AFFIX_REGULAR, Defs.AFFIX_BOSSES)
       a.hpBp = need(row, "hpBp", 0, 10000)
       a.dmgBp = need(row, "dmgBp", 0, 10000)
+    end
+    if a.kind == Defs.AFFIX_WOUND then
+      -- Healing the tower gets stepBp less per stack; the stacks together
+      -- never cut below nothing, so healing stays within 0..100%.
+      a.stepBp = need(row, "stepBp", 1, 10000)
+      a.stacks = need(row, "stacks", 1, 15)
+      a.ticks = need(row, "ticks", 1, 1200)
+      if a.stepBp * a.stacks > Defs.BP then error("wound cuts more than all healing", 0) end
     end
     local key = a.kind * 10 + (a.who or 0)
     if affixSeen[key] then error("two affixes of one kind and target", 0) end

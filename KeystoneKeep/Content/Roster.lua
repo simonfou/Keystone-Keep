@@ -90,6 +90,9 @@ local rules = {
   -- Fortified (id 1): regular enemies, adds included, +4% health and damage.
   affixes = {
     { id = 1, kind = D.AFFIX_SCALE, from = 6, who = D.AFFIX_REGULAR, hpBp = 400, dmgBp = 400 },
+    -- Mortal Wound (id 2): each melee hit the tower takes that is not dodged
+    -- cuts its healing 9% more, up to 10 stacks, all lapsing 5 s after the last.
+    { id = 2, kind = D.AFFIX_WOUND, from = 7, stepBp = 900, stacks = 10, ticks = 100 },
   },
   keystoneSteps = { [6] = 0 },
 }

@@ -220,6 +220,12 @@ function World.alloc(spec, header)
     -- The fraction of a point (in bp) the tower's mitigation has yet to
     -- remove from a hit.
     mitCarry = 0,
+    -- Mortal Wound: the stacks on the tower, the first tick they have all
+    -- lapsed, and the fraction of a point (in 1/10000) the healing cut has
+    -- yet to remove.
+    woundN = 0,
+    woundUntil = 0,
+    woundCarry = 0,
     -- The first tick the tower's action lane is open again, and the slot
     -- and id of the target a channel holds it on (0: none).
     laneAt = 0,
@@ -295,7 +301,7 @@ function World.newCache(spec)
     -- The same with the keystone's scale affixes folded in, as health and as
     -- damage, for regular enemies and for elites and bosses.
     enemyBp = 10000, bossN = 0,
-    hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
+    woundBp = 0, woundMax = 0, woundTicks = 0, hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
     haste = filled(World.ABL_MAX, 0),
     -- The rows of the early (prio below normal) and late (above) passes,
     -- by priority then row; stale once a row is added or freed.

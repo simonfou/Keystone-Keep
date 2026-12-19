@@ -22,7 +22,7 @@ local RUN_LIMIT = T.RUN_LIMIT
 -- and fmt fields at GOLDEN_SIM and GOLDEN_FMT, so a SIM_VERSION or FMT bump
 -- that leaves the fixture's run and the fields it saves as they were keeps
 -- it. Update them only when the fixture's run or its saved fields change.
-local GOLDEN_HASH = 2806264408495639
+local GOLDEN_HASH = 2697363588933901
 local GOLDEN_SIM = 37
 local GOLDEN_FMT = 16
 local GOLDEN_TICKS = 1022
@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 4361711444768873,
+  WARRIOR = 367761472269707,
 
-  PALADIN = 1905940867308009,
+  PALADIN = 1099319613419092,
 
-  HUNTER = 121720488772597,
+  HUNTER = 510685134485063,
 
-  ROGUE = 3207553205303113,
+  ROGUE = 912176143542029,
 
-  PRIEST = 3688675723631308,
+  PRIEST = 1421074173159405,
 
-  SHAMAN = 186036432181399,
+  SHAMAN = 2044064633711677,
 
-  MAGE = 809664511207924,
+  MAGE = 2152695004757868,
 
-  WARLOCK = 1900468879168634,
+  WARLOCK = 2996134117013876,
 
-  DRUID = 1107304860095456,
+  DRUID = 2466393230097666,
 }
 
 local GOLDEN_INPUTS = {

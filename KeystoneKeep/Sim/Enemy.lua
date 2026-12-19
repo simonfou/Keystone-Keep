@@ -324,6 +324,13 @@ function Enemy.act(world)
                       World.pushEvent(world, "avoid", ent.id[slot], BLOCKED, tx, ty, dmg)
                     end
                     if Effect.damage(world, slot, tg, landed, 0) and tg == t then return end
+                    if tg == t and melee and world.cache.woundMax > 0 then
+                      -- Every melee hit that was not dodged adds a stack and
+                      -- renews the lapse of all of them.
+                      if world.woundN < world.cache.woundMax and world.woundUntil > tick then world.woundN = world.woundN + 1
+                      elseif world.woundUntil <= tick then world.woundN = 1 end
+                      world.woundUntil = tick + world.cache.woundTicks
+                    end
                     if tg == t then
                       if melee then
                         Trigger.emit(world, Defs.ON_HIT_TAKEN, 0, 0, slot, landed)

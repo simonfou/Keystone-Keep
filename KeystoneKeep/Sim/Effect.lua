@@ -203,6 +203,19 @@ end
 function Effect.healTower(world, amount)
   local ent, t = world.ent, world.towerSlot
   if amount <= 0 or not ent.alive[t] then return end
+  local wn = world.woundN
+  if wn > 0 then
+    if world.woundUntil <= world.tick then
+      world.woundN = 0
+    else
+      -- The cut takes stepBp per stack of what heals; the part of a point
+      -- it leaves over carries to the next heal.
+      local owed = world.woundCarry + amount * (BP - wn * world.cache.woundBp)
+      amount = floorDiv(owed, BP)
+      world.woundCarry = owed - amount * BP
+      if amount <= 0 then return end
+    end
+  end
   local before, top = ent.hp[t], ent.maxHp[t]
   local hp = before + amount
   if hp > top then hp = top end

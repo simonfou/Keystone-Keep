@@ -530,6 +530,12 @@ inside the addon.
   version is dropped. Content may now declare affix rows and a step per
   keystone level; `tools/gate.lua` takes `affixes=<file>|none` to play a
   set with other rows.
+- Mortal Wound from +7 (simulation rules 40, snapshot format 17): each
+  melee hit the tower takes that is not dodged adds a stack, up to ten,
+  each cutting the tower's healing by 9% for five seconds after the last
+  hit. The tower's health bar shows the stacks it bears, and the setup
+  panel and the tooltip name the affix. A run in progress from an earlier
+  version is dropped. The number is a starting value, untuned.
 
 ### Changed
 

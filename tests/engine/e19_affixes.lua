@@ -57,6 +57,13 @@ sets.AF_SET = base({ fortified(6, 400), tyrannical(8, 1000) })
 -- Health and damage that differ.
 sets.AF_SPLIT = base({ { id = 1, kind = D.AFFIX_SCALE, from = 2, who = D.AFFIX_REGULAR, hpBp = 1000, dmgBp = 2500 } })
 
+-- Mortal Wound from 2: 9% a stack, up to 5 stacks, lapsing 30 ticks after the last hit.
+local function wound(from) return { id = 2, kind = D.AFFIX_WOUND, from = from, stepBp = 900, stacks = 5, ticks = 30 } end
+sets.AF_WOUND = base({ wound(2) })
+sets.AF_WOUND.waves = { { at = 0, groups = {} } }
+sets.AF_WOUND_DODGE = base({ wound(2) })
+sets.AF_WOUND_DODGE.tower.mods[2] = { stat = D.M_DODGE, value = 10000 }
+
 -- Levels 3 and 5 named in the table; and a level 6 named past the high rule.
 sets.AF_STEPS = base(nil, { [3] = 0, [5] = 5000 })
 sets.AF_STEPS.rules.keystoneBp = 1000
@@ -232,4 +239,113 @@ test("affixes: the rows and steps are part of the content hash", function()
   check(h(base({ fortified(6, 400) })) ~= h(base({ fortified(6, 500) })), "a size changes it")
   check(h(base(nil, { [6] = 0 })) ~= h(base()), "steps change it")
   eq(h(base({ fortified(6, 400) })), h(base({ fortified(6, 400) })), "the same rows, the same hash")
+end)
+
+-- A walker or a caster on the tower, its first attack landing within the
+-- cooldown; the tower's stacks after n ticks.
+local function woundAfter(class, i, n)
+  local w = run(class, 2)
+  local s = World.spawnEnemy(w, i, 0)
+  w.ent.speed[s] = 0
+  if i == I_WALKER then w.ent.dist[s] = 0 else w.ent.dist[s] = 20 * 256 end
+  for _ = 1, n do Sim.step(w) end
+  return w
+end
+
+test("wound: each melee hit the tower takes adds a stack, up to the row's most", function()
+  local w = run("AF_WOUND", 2)
+  local s = World.spawnEnemy(w, I_WALKER, 0)
+  w.ent.speed[s], w.ent.dist[s] = 0, 0
+  local seen, last = {}, 0
+  for _ = 1, 200 do
+    Sim.step(w)
+    local n = Sim.woundStacks(w)
+    if n ~= last then seen[#seen + 1] = n last = n end
+  end
+  eq(table.concat(seen, ","), "1,2,3,4,5", "one stack a hit, none past the most")
+end)
+
+test("wound: a dodged hit and a ranged hit add no stack, and a keystone below the row has none", function()
+  local dodged, hit = woundAfter("AF_WOUND_DODGE", I_WALKER, 70), woundAfter("AF_WOUND", I_WALKER, 70)
+  -- Four attacks land on the tower in 70 ticks; at the dodge cap of 75% this seed dodges all four.
+  eq(hit.woundN, 4, "four hits, four stacks")
+  eq(dodged.ent.hp[dodged.towerSlot], dodged.ent.maxHp[dodged.towerSlot], "all four dodged")
+  eq(dodged.woundN, 0, "a dodge adds no stack")
+  local caster = woundAfter("AF_WOUND", I_CASTER, 100)
+  check(caster.ent.hp[caster.towerSlot] < caster.ent.maxHp[caster.towerSlot], "the bolt landed")
+  eq(caster.woundN, 0, "a bolt")
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "AF_WOUND" })
+  eq(w.cache.woundMax, 0, "below the row's level the world has no wound")
+end)
+
+test("wound: the stacks lapse ticks after the last hit, and heal then in full", function()
+  local w = woundAfter("AF_WOUND", I_WALKER, 25)
+  check(Sim.woundStacks(w) > 0, "stacks under attack")
+  local t = w.towerSlot
+  for i = 1, w.ent.orderN do
+    local s = w.ent.order[i]
+    if w.ent.team[s] == World.TEAM_ENEMY then w.ent.speed[s] = 0 w.ent.damage[s] = 0 end
+  end
+  local until_ = w.woundUntil
+  w.woundN = 4
+  w.woundUntil = w.tick + 30
+  w.ent.hp[t] = 1000
+  Sim.Effect.healTower(w, 1000)
+  eq(w.ent.hp[t], 1000 + 640, "4 stacks cut 36%")
+  w.tick = w.woundUntil
+  eq(Sim.woundStacks(w), 0, "lapsed")
+  w.ent.hp[t] = 1000
+  Sim.Effect.healTower(w, 1000)
+  eq(w.ent.hp[t], 2000, "full heal once lapsed")
+  eq(w.woundN, 0, "and the count cleared")
+  check(until_ > 0, "the hits had set a lapse")
+end)
+
+test("wound: the cut carries the part of a point it leaves over", function()
+  local w = run("AF_WOUND", 2)
+  local t = w.towerSlot
+  w.woundN, w.woundUntil = 5, w.tick + 1000
+  w.ent.hp[t] = 1000
+  local got = {}
+  for i = 1, 3 do
+    local before = w.ent.hp[t]
+    Sim.Effect.healTower(w, 3)
+    got[i] = w.ent.hp[t] - before
+  end
+  eq(table.concat(got, ","), "1,2,1", "55% of 3 three times: 1, 2, 1 with the carry")
+  eq(w.woundCarry, 9500, "the remainder")
+end)
+
+test("wound: a restore keeps the stacks and refuses ones the content cannot have", function()
+  local w = run("AF_WOUND", 2)
+  w.woundN, w.woundUntil, w.woundCarry = 3, w.tick + 20, 1234
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.woundN .. " " .. r.woundUntil .. " " .. r.woundCarry, "3 20 1234", "kept")
+  eq(Sim.snapshot(r), Sim.snapshot(w), "the same world")
+  w.woundN = 6
+  local bad, err = Sim.restore(Sim.snapshot(w))
+  eq(bad, nil, "more stacks than the row's most")
+  eq(err, "snapshot wound out of range", "named")
+end)
+
+test("wound: the compile checks refuse a row that cuts more than all healing or has no stacks", function()
+  local function bad(mutate)
+    local row = wound(2)
+    mutate(row)
+    return compileError(base({ row }))
+  end
+  eq(bad(function(r) r.stepBp = 2100 end), "wound cuts more than all healing", "21% x 5 stacks is over all")
+  eq(bad(function(r) r.stacks = 0 end), "content field stacks out of range", "no stacks")
+  eq(bad(function(r) r.ticks = 0 end), "content field ticks out of range", "no time")
+  eq(bad(function(r) r.stepBp = nil end), "content field stepBp out of range", "no step")
+  eq(compileError(base({ wound(2), { id = 3, kind = D.AFFIX_WOUND, from = 3, stepBp = 1, stacks = 1, ticks = 1 } })),
+    "two affixes of one kind and target", "two wounds")
+end)
+
+test("wound: a save of the earlier format is refused, as the stacks it lacks change the world", function()
+  local w = run("AF_WOUND", 2)
+  w.header.fmt = Sim.FMT - 1
+  local bad, err = Sim.restore(Sim.snapshot(w))
+  eq(bad, nil, "refused")
+  eq(err, "unsupported snapshot format", "named")
 end)
