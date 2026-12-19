@@ -1146,6 +1146,22 @@ function Balance.pairContent(content, p)
   return c
 end
 
+-- A copy of content whose rules.affixes are rows (a list of affix rows,
+-- as Content/Roster.lua declares them; nil or empty: none). Rows may carry
+-- a keystoneSteps table that replaces the rules' own; without one the
+-- content's stands. The copy's content hash is its own, so its runs never
+-- mix with the content's in an outdir, and its cells are the content's
+-- seed for seed where no affix is active.
+function Balance.affixContent(content, rows)
+  if type(rows) ~= "table" then error("affix rows must be a table", 0) end
+  local c = copy(content)
+  local list = {}
+  for i, row in ipairs(rows) do list[i] = copy(row) end
+  c.rules.affixes = list
+  if rows.keystoneSteps ~= nil then c.rules.keystoneSteps = copy(rows.keystoneSteps) end
+  return c
+end
+
 -- The tree node family f's ultimate sits on: the first node of branch f
 -- with an ultimate, or nil.
 function Balance.ultimateNode(content, f)

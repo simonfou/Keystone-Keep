@@ -1869,6 +1869,42 @@ function Sim.compile(content)
   -- keystoneBp (keystoneHighFrom 0: every level adds keystoneBp).
   spec.keystoneHighFrom = opt(rules, "keystoneHighFrom", 0, Defs.KEYSTONE_MAX, 0)
   spec.keystoneHighBp = opt(rules, "keystoneHighBp", 0, 10000, 0)
+  -- The step into a keystone level in bp, in place of the rule above where
+  -- the table names the level: a level whose affixes are its pressure takes 0.
+  spec.keystoneSteps = {}
+  local steps = rules.keystoneSteps
+  if steps ~= nil then
+    if type(steps) ~= "table" then error("content field keystoneSteps out of range", 0) end
+    local levels, levelN = Int.sortedKeys(steps)
+    for i = 1, levelN do
+      local level = levels[i]
+      if not Int.isInt(level) or level < 2 or level > Defs.KEYSTONE_MAX then
+        error("keystoneSteps level out of range", 0)
+      end
+      spec.keystoneSteps[level] = need(steps, level, 0, 10000)
+    end
+  end
+  -- Affixes: rows active from a keystone level up. At most one row per
+  -- (kind, who), so two rows of one kind never multiply.
+  spec.affixN = listCount(rules.affixes)
+  if spec.affixN > Defs.AFFIX_MAX then error("too many affixes", 0) end
+  spec.affixes = {}
+  local affixSeen = {}
+  for i = 1, spec.affixN do
+    local row = rules.affixes[i]
+    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_SCALE), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
+    if affixSeen["id" .. a.id] then error("duplicate affix id", 0) end
+    affixSeen["id" .. a.id] = true
+    if a.kind == Defs.AFFIX_SCALE then
+      a.who = need(row, "who", Defs.AFFIX_REGULAR, Defs.AFFIX_BOSSES)
+      a.hpBp = need(row, "hpBp", 0, 10000)
+      a.dmgBp = need(row, "dmgBp", 0, 10000)
+    end
+    local key = a.kind * 10 + (a.who or 0)
+    if affixSeen[key] then error("two affixes of one kind and target", 0) end
+    affixSeen[key] = true
+    spec.affixes[i] = a
+  end
   -- The draft (after that wave; 0: none) whose first offer is Rare or
   -- better when the pool has one.
   spec.rareDraft = opt(rules, "rareDraft", 0, 1000, 0)

@@ -1,0 +1,235 @@
+-- Keystone affixes (rules.affixes and rules.keystoneSteps), the scale kind:
+-- a row active from its level up multiplies the health, melee damage and
+-- cast power of the regular enemies, or of the elites and bosses, into the
+-- keystone's scale. The factors per body kind, the level a row starts at,
+-- adds and summons by their own flags, the step a level takes from
+-- keystoneSteps, the compile checks, exact restores, and content without
+-- affixes scaling as before. Built on small content of its own, registered
+-- at load as Content.sets.AF_*.
+
+local T = ...
+local Sim, D, ns = T.Sim, T.D, T.ns
+local World, Int = Sim.World, Sim.Int
+local test, eq, check = T.test, T.eq, T.check
+
+local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
+local K_WALKER, K_ELITE, K_BOSS, K_CASTER, K_BOSSCALLER, K_BOSSCASTER = 2, 3, 4, 5, 6, 7
+local I_WALKER, I_ELITE, I_BOSS, I_CASTER, I_CALLER, I_BOSSCASTER = 1, 2, 3, 4, 5, 6
+
+-- A tower that never falls and never fires, with no armour; enemies of
+-- health 1000 and melee damage 100, so that a factor of x% shows whole in
+-- the damage; keystoneBp 0, so that the keystone's own scale stays 1.
+local function base(affixes, steps)
+  return {
+    rules = { spawnRadius = 100, armorK = 100, keystoneBp = 0, affixes = affixes, keystoneSteps = steps },
+    unit = 100,
+    tower = { kind = 1, x = 0, y = 0, radius = 8, hp = 1000000, armor = 0, abilities = { 1 },
+      mods = { { stat = D.M_CRIT, value = -500 } } },
+    abilities = {
+      { id = 1, act = D.ACT_STRIKE, cd = 1000, delay = 100000, range = 90, school = D.FROST, tags = D.TAG_SPELL,
+        power = 0, sel = NEAR },
+    },
+    enemies = {
+      { kind = K_WALKER, hp = 1000, armor = 0, radius = 2, speed = 100, damage = 100, cooldown = 20, range = 0 },
+      { kind = K_ELITE, hp = 1000, armor = 0, radius = 3, speed = 100, damage = 100, cooldown = 20, range = 0,
+        flags = D.FLAG_ELITE },
+      { kind = K_BOSS, hp = 1000, armor = 0, radius = 4, speed = 100, damage = 100, cooldown = 20, range = 0,
+        flags = D.FLAG_BOSS },
+      { kind = K_CASTER, hp = 1000, armor = 0, radius = 3, speed = 100, damage = 100, cooldown = 20, range = 40,
+        castKind = D.CAST_BOLT, castTicks = 2, castEvery = 1000, castPower = 100 },
+      { kind = K_BOSSCALLER, hp = 1000, armor = 0, radius = 4, speed = 100, damage = 100, cooldown = 20, range = 0,
+        flags = D.FLAG_BOSS, castKind = D.CAST_SUMMON, castTicks = 2, castEvery = 1000, castEnemy = K_WALKER,
+        castCount = 1 },
+      { kind = K_BOSSCASTER, hp = 1000, armor = 0, radius = 4, speed = 100, damage = 100, cooldown = 20, range = 40,
+        flags = D.FLAG_BOSS, castKind = D.CAST_BOLT, castTicks = 2, castEvery = 1000, castPower = 100 },
+    },
+    waves = { { at = 0, groups = { { enemy = K_WALKER, count = 1, every = 10, delay = 0 } } } },
+  }
+end
+
+local function fortified(from, bp) return { id = 1, kind = D.AFFIX_SCALE, from = from, who = D.AFFIX_REGULAR, hpBp = bp, dmgBp = bp } end
+local function tyrannical(from, bp) return { id = 4, kind = D.AFFIX_SCALE, from = from, who = D.AFFIX_BOSSES, hpBp = bp, dmgBp = bp } end
+
+local sets = ns.Content.sets
+sets.AF_NONE = base()
+-- Fortified at 6 (+4%), Tyrannical at 8 (+10%).
+sets.AF_SET = base({ fortified(6, 400), tyrannical(8, 1000) })
+-- Health and damage that differ.
+sets.AF_SPLIT = base({ { id = 1, kind = D.AFFIX_SCALE, from = 2, who = D.AFFIX_REGULAR, hpBp = 1000, dmgBp = 2500 } })
+
+-- Levels 3 and 5 named in the table; and a level 6 named past the high rule.
+sets.AF_STEPS = base(nil, { [3] = 0, [5] = 5000 })
+sets.AF_STEPS.rules.keystoneBp = 1000
+sets.AF_STEPS2 = base(nil, { [6] = 0 })
+sets.AF_STEPS2.rules.keystoneBp, sets.AF_STEPS2.rules.keystoneHighFrom, sets.AF_STEPS2.rules.keystoneHighBp = 1000, 4, 200
+
+local function run(class, k) return Sim.newRun({ seed = 7, keystone = k, class = class }) end
+
+-- A body of spec index i placed on the spawn ring, hp and damage read.
+local function body(w, i)
+  local s = World.spawnEnemy(w, i, 0)
+  return w.ent.maxHp[s], w.ent.damage[s], s
+end
+
+test("affixes: content without any scales every body by the keystone alone, as before", function()
+  for _, k in ipairs({ 1, 6, 9, 12 }) do
+    local w = run("AF_NONE", k)
+    eq(w.cache.enemyBp, 10000, "keystoneBp 0: no scale at " .. k)
+    eq(w.cache.hpReg .. " " .. w.cache.dmgReg .. " " .. w.cache.hpBig .. " " .. w.cache.dmgBig,
+      "10000 10000 10000 10000", "no factor at " .. k)
+  end
+  local spec = Sim.compile(sets.AF_NONE)
+  eq(spec.affixN, 0, "no rows")
+  local _, n = Sim.affixesAt(spec, 9)
+  eq(n, 0, "none active")
+end)
+
+test("affixes: a row is active from its level up, and below it nothing moves", function()
+  local spec = Sim.compile(sets.AF_SET)
+  local function ids(k)
+    local list, n = Sim.affixesAt(spec, k)
+    local out = {}
+    for i = 1, n do out[i] = list[i].id end
+    return table.concat(out, ",")
+  end
+  eq(ids(5), "", "level 5")
+  eq(ids(6), "1", "level 6: Fortified")
+  eq(ids(7), "1", "level 7")
+  eq(ids(8), "1,4", "level 8: and Tyrannical")
+  eq(ids(40), "1,4", "and above")
+  local hp, dmg = body(run("AF_SET", 5), I_WALKER)
+  eq(hp .. " " .. dmg, "1000 100", "a regular at 5")
+  hp, dmg = body(run("AF_SET", 6), I_WALKER)
+  eq(hp .. " " .. dmg, "1040 104", "a regular at 6: +4% health and damage")
+  hp, dmg = body(run("AF_SET", 6), I_BOSS)
+  eq(hp .. " " .. dmg, "1000 100", "a boss at 6: not reached")
+  hp, dmg = body(run("AF_SET", 7), I_ELITE)
+  eq(hp .. " " .. dmg, "1000 100", "an elite at 7: not reached")
+end)
+
+test("affixes: Tyrannical reaches elites and bosses only, and Fortified stands beside it", function()
+  local w = run("AF_SET", 8)
+  local hp, dmg = body(w, I_WALKER)
+  eq(hp .. " " .. dmg, "1040 104", "a regular: Fortified only")
+  hp, dmg = body(w, I_ELITE)
+  eq(hp .. " " .. dmg, "1100 110", "an elite: +10%")
+  hp, dmg = body(w, I_BOSS)
+  eq(hp .. " " .. dmg, "1100 110", "a boss: +10%, not both rows")
+end)
+
+test("affixes: health and damage take their own bp, and a wave's scale multiplies the folded scale", function()
+  local w = run("AF_SPLIT", 2)
+  local hp, dmg = body(w, I_WALKER)
+  eq(hp .. " " .. dmg, "1100 125", "+10% health, +25% damage")
+  local s = World.spawnEnemy(w, I_WALKER, 0, nil, 20000)
+  eq(w.ent.maxHp[s] .. " " .. w.ent.damage[s], "2200 250", "a wave of x2")
+end)
+
+test("affixes: a summoned add takes its own kind's factor, not its summoner's", function()
+  local w = run("AF_SET", 8)
+  local caller = World.spawnEnemy(w, I_CALLER, 0)
+  w.ent.speed[caller] = 0
+  w.ent.dist[caller] = 0
+  local before = w.enemyCount
+  for _ = 1, 60 do
+    Sim.step(w)
+    if w.enemyCount > before then break end
+  end
+  local found = false
+  local ent = w.ent
+  for i = 1, ent.orderN do
+    local s = ent.order[i]
+    if ent.alive[s] and ent.team[s] == World.TEAM_ENEMY and ent.spec[s] == I_WALKER and ent.id[s] > ent.id[caller] then
+      eq(ent.maxHp[s], 1040, "the add's health: Fortified, not Tyrannical")
+      found = true
+    end
+  end
+  check(found, "the caller summoned an add")
+end)
+
+test("affixes: a bolt's power takes its caster's factor", function()
+  local function bolt(class, k, i)
+    local w = run(class, k)
+    local c = World.spawnEnemy(w, i, 0, 20 * 256)
+    local ent = w.ent
+    ent.speed[c] = 0
+    local t = w.towerSlot
+    local hp = ent.hp[t]
+    for _ = 1, 40 do
+      Sim.step(w)
+      if ent.hp[t] < hp then break end
+    end
+    return hp - ent.hp[t]
+  end
+  eq(bolt("AF_SET", 5, I_CASTER), 100, "a caster at 5: its power")
+  eq(bolt("AF_SET", 8, I_CASTER), 104, "a caster at 8: Fortified")
+  eq(bolt("AF_SET", 8, I_BOSSCASTER), 110, "a boss caster at 8: Tyrannical")
+end)
+
+test("affixes: a restore keeps the factors and the same world", function()
+  local w = run("AF_SET", 8)
+  body(w, I_BOSS)
+  Sim.step(w)
+  local r = assert(Sim.restore(Sim.snapshot(w)))
+  eq(r.cache.hpReg .. " " .. r.cache.dmgBig, "10400 11000", "the folded scales")
+  eq(Sim.snapshot(r), Sim.snapshot(w), "and the same world")
+end)
+
+test("affixes: a level named in keystoneSteps takes that step, others the rule", function()
+  local function scale(k) return run("AF_STEPS", k).cache.enemyBp end
+  eq(scale(2), 11000, "level 2: the rule")
+  eq(scale(3), 11000, "level 3: a step of 0")
+  eq(scale(4), 12100, "level 4: the rule again")
+  eq(scale(5), 18150, "level 5: 50%")
+  eq(run("AF_STEPS2", 5).cache.enemyBp, 13576, "level 5: the high rule")
+  eq(run("AF_STEPS2", 6).cache.enemyBp, 13576, "level 6: 0, in place of the high rule")
+  eq(run("AF_STEPS2", 7).cache.enemyBp, 13847, "level 7: the high rule resumes")
+end)
+
+local function compileError(c)
+  local ok, err = pcall(Sim.compile, c)
+  if ok then return nil end
+  return err
+end
+
+test("affixes: the compile checks refuse a bad row, two rows of one kind and target, and a bad step", function()
+  local function with(rows, steps) return base(rows, steps) end
+  check(compileError(with({ fortified(6, 400), tyrannical(8, 1000) })) == nil, "Fortified and Tyrannical compile together")
+  local function badRow(mutate)
+    local row = fortified(6, 400)
+    mutate(row)
+    return compileError(with({ row }))
+  end
+  eq(badRow(function(r) r.from = 0 end), "content field from out of range", "from 0")
+  eq(badRow(function(r) r.from = D.KEYSTONE_MAX + 1 end), "content field from out of range", "from too high")
+  eq(badRow(function(r) r.hpBp = 10001 end), "content field hpBp out of range", "hpBp over 10000")
+  eq(badRow(function(r) r.dmgBp = -1 end), "content field dmgBp out of range", "dmgBp negative")
+  eq(badRow(function(r) r.dmgBp = nil end), "content field dmgBp out of range", "dmgBp missing")
+  eq(badRow(function(r) r.who = 3 end), "content field who out of range", "who unknown")
+  eq(badRow(function(r) r.who = nil end), "content field who out of range", "who missing")
+  eq(badRow(function(r) r.kind = 0 end), "content field kind out of range", "kind 0")
+  eq(badRow(function(r) r.kind = 9 end), "content field kind out of range", "a kind not built")
+  eq(badRow(function(r) r.id = 0 end), "content field id out of range", "id 0")
+  eq(badRow(function(r) r.id = D.AFFIX_MAX + 1 end), "content field id out of range", "id over the bound")
+  eq(compileError(with({ fortified(6, 400), { id = 2, kind = D.AFFIX_SCALE, from = 7, who = D.AFFIX_REGULAR, hpBp = 1, dmgBp = 1 } })),
+    "two affixes of one kind and target", "two scale rows on the regulars")
+  eq(compileError(with({ fortified(6, 400), fortified(7, 400) })), "duplicate affix id", "one id twice")
+  local many = {}
+  for i = 1, D.AFFIX_MAX + 1 do many[i] = fortified(6, 1) end
+  eq(compileError(with(many)), "too many affixes", "past the bound")
+  eq(compileError(with(nil, { [1] = 0 })), "keystoneSteps level out of range", "level 1 has no step")
+  eq(compileError(with(nil, { [D.KEYSTONE_MAX + 1] = 0 })), "keystoneSteps level out of range", "level past the maximum")
+  eq(compileError(with(nil, { [3] = 10001 })), "content field 3 out of range", "a step over 10000")
+  eq(compileError(with(nil, { [3] = -1 })), "content field 3 out of range", "a negative step")
+  check(tostring(compileError(with(nil, { [3] = 1.5 }))):find("non-integer", 1, true), "a fractional step")
+  check(tostring(compileError(with(nil, { [2.5] = 0 }))):find("non-integer", 1, true), "a fractional level")
+  check(compileError(with(nil, {})) == nil, "an empty table of steps compiles")
+end)
+
+test("affixes: the rows and steps are part of the content hash", function()
+  local h = Sim.contentHash
+  check(h(sets.AF_NONE) ~= h(sets.AF_SET), "rows change the hash")
+  check(h(base({ fortified(6, 400) })) ~= h(base({ fortified(6, 500) })), "a size changes it")
+  check(h(base(nil, { [6] = 0 })) ~= h(base()), "steps change it")
+  eq(h(base({ fortified(6, 400) })), h(base({ fortified(6, 400) })), "the same rows, the same hash")
+end)

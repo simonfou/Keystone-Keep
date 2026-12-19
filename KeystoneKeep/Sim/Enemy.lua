@@ -151,7 +151,10 @@ local function resolveCast(world, s, es, tg, stopD)
     end
     return false
   end
-  local power = bp(es.castPower, world.cache.enemyBp)
+  local cache = world.cache
+  local scale = cache.dmgReg
+  if Int.hasBit(es.flags, Defs.FLAG_ELITE) or Int.hasBit(es.flags, Defs.FLAG_BOSS) then scale = cache.dmgBig end
+  local power = bp(es.castPower, scale)
   if es.castKind == Defs.CAST_BOLT then
     if world.spec.anyWeaken == 1 then power = weakened(world, s, power) end
     local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]

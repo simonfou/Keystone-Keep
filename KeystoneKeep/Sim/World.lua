@@ -292,7 +292,10 @@ function World.newCache(spec)
     hCrit = 0, hProc = 0, hPick = 0,
     -- Enemy health and damage at the run's keystone level, in bp, and the
     -- live bosses.
+    -- The same with the keystone's scale affixes folded in, as health and as
+    -- damage, for regular enemies and for elites and bosses.
     enemyBp = 10000, bossN = 0,
+    hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
     haste = filled(World.ABL_MAX, 0),
     -- The rows of the early (prio below normal) and late (above) passes,
     -- by priority then row; stale once a row is added or freed.
@@ -566,7 +569,10 @@ function World.spawnEnemy(world, e, dir, dist, waveBp)
   local tower = world.towerSlot
   local tx, ty = ent.x[tower], ent.y[tower]
   dist = dist or spec.spawnDist
-  local scale = world.cache.enemyBp
+  local big = Int.hasBit(es.flags, Defs.FLAG_ELITE) or Int.hasBit(es.flags, Defs.FLAG_BOSS)
+  local cache = world.cache
+  local scale, dscale = cache.hpReg, cache.dmgReg
+  if big then scale, dscale = cache.hpBig, cache.dmgBig end
   if waveBp then scale = Int.clamp(Int.bp(scale, waveBp), 1, Defs.SCALE_MAX) end
   local hp = Int.clamp(Int.bp(es.hp, scale), 1, Defs.MAX_HP)
   local id = world.nextId
@@ -599,7 +605,7 @@ function World.spawnEnemy(world, e, dir, dist, waveBp)
   -- a few points. At keystone 1 the product has no fraction.
   local dmg = es.damage
   if waveBp then dmg = Int.bp(dmg, Int.clamp(waveBp, 1, Defs.SCALE_MAX)) end
-  local raw = dmg * world.cache.enemyBp
+  local raw = dmg * dscale
   dmg = floorDiv(raw, Defs.BP)
   if Int.floorMod(id * 7919 + 4111, Defs.BP) < raw - dmg * Defs.BP then dmg = dmg + 1 end
   local top = Int.bp(es.damage, Defs.SCALE_MAX)

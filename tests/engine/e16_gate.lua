@@ -1616,3 +1616,39 @@ end
   check(out:find("\nG8 threats", 1, true) and not out:find("G9", 1, true), "G8 and no G9 under one pair: " .. out)
   os.execute("rm -r '" .. dir .. "'")
 end, nil, 3)
+
+test("gate: tools/gate.lua affixes= plays a copy with the rows given, stamps its own content hash and refuses a mix", function()
+  local plain = tempDir()
+  tool("play legacy random 2 1 " .. plain)
+  -- No rows is the same runs on a copy whose hash is its own: the runs
+  -- file is byte for byte the plain one's, and the stamp names the copy.
+  local none = tempDir()
+  tool("play legacy random 2 1 " .. none .. " affixes=none")
+  local noneHash = Sim.contentHash(Balance.affixContent(Sim.contentFor(T.LEGACY), {}))
+  check(noneHash ~= Sim.contentHash(Sim.contentFor(T.LEGACY)), "the copy's hash is not the tree's")
+  eq(readFile(none .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s\n"):format(
+    noneHash, tostring(Sim.SIM_VERSION)), "the stamp names the copy's hash")
+  eq(readFile(none .. "/runs/LEGACY-random-2.runs"), readFile(plain .. "/runs/LEGACY-random-2.runs"), "affixes=none plays the same run")
+  check(toolStatus("play legacy random 2 1 " .. none) ~= 0, "the tree's content in the copy's outdir")
+  check(toolStatus("play legacy random 2 1 " .. plain .. " affixes=none") ~= 0, "the copy in the tree's outdir")
+  -- A file of rows: +100% health and damage on the regular enemies from
+  -- level 1 makes another run, and its stamp holds its own hash.
+  local rows = tempDir()
+  writeFile(rows .. "/rows.lua", "return { { id = 1, kind = 1, from = 1, who = 1, hpBp = 10000, dmgBp = 10000 } }\n")
+  local fortified = tempDir()
+  tool("play legacy random 2 1 " .. fortified .. " affixes=" .. rows .. "/rows.lua")
+  local copyHash = Sim.contentHash(Balance.affixContent(Sim.contentFor(T.LEGACY),
+    { { id = 1, kind = 1, from = 1, who = 1, hpBp = 10000, dmgBp = 10000 } }))
+  eq(readFile(fortified .. "/stamp-LEGACY.txt"), ("class LEGACY content %.0f keystone 1 sim %s\n"):format(
+    copyHash, tostring(Sim.SIM_VERSION)), "the stamp of a file of rows")
+  local c = Balance.affixContent(Sim.contentFor(T.LEGACY), { { id = 1, kind = 1, from = 1, who = 1, hpBp = 10000, dmgBp = 10000 } })
+  eq(c.rules.affixes[1].hpBp, 10000, "the copy holds the rows")
+  check(Sim.contentFor(T.LEGACY).rules.affixes == nil, "the tree's content is untouched")
+  -- Refusals: a missing file, rows the compile refuses, a table that is not a list.
+  local fresh = tempDir()
+  check(toolStatus("play legacy random 2 1 " .. fresh .. " affixes=" .. rows .. "/none.lua") ~= 0, "no such file")
+  writeFile(rows .. "/bad.lua", "return { { id = 1, kind = 1, from = 1, who = 1, hpBp = 10001, dmgBp = 0 } }\n")
+  local out = tool("play legacy random 2 1 " .. fresh .. " affixes=" .. rows .. "/bad.lua")
+  check(out:find("content field hpBp out of range", 1, true), "bad rows: " .. out)
+  os.execute("rm -r '" .. plain .. "' '" .. none .. "' '" .. rows .. "' '" .. fortified .. "' '" .. fresh .. "'")
+end)

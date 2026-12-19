@@ -46,17 +46,51 @@ end
 
 -- Enemy health and damage at keystone level k: keystoneBp more per level
 -- above 1, keystoneHighBp per level above keystoneHighFrom when it is set,
--- compounding, at most Defs.SCALE_MAX.
+-- compounding, at most Defs.SCALE_MAX. A level named in keystoneSteps takes
+-- that step instead.
 local function enemyScale(spec, k)
   local f = Defs.BP
   local high = spec.keystoneHighFrom
   for level = 2, k do
-    local step = spec.keystoneBp
-    if high > 0 and level > high then step = spec.keystoneHighBp end
+    local step = spec.keystoneSteps[level]
+    if step == nil then
+      step = spec.keystoneBp
+      if high > 0 and level > high then step = spec.keystoneHighBp end
+    end
     f = Int.bp(f, Defs.BP + step)
     if f >= Defs.SCALE_MAX then return Defs.SCALE_MAX end
   end
   return f
+end
+
+-- The affix rows active at keystone level k, in content order.
+function Sim.affixesAt(spec, k)
+  local list, n = {}, 0
+  for i = 1, spec.affixN do
+    local a = spec.affixes[i]
+    if a.from <= k then
+      n = n + 1
+      list[n] = a
+    end
+  end
+  return list, n
+end
+
+-- The keystone scale with the scale affixes of one target class (regular
+-- enemies, or elites and bosses) folded in, as health and as damage. The
+-- factors multiply into the keystone scale, never a second rounding after
+-- the wave scale, so a small hit keeps its share (see World.spawnEnemy).
+local function affixScale(spec, k, base, who)
+  local hp, dmg = Defs.BP, Defs.BP
+  local list, n = Sim.affixesAt(spec, k)
+  for i = 1, n do
+    local a = list[i]
+    if a.kind == Defs.AFFIX_SCALE and a.who == who then
+      hp = Int.bp(hp, Defs.BP + a.hpBp)
+      dmg = Int.bp(dmg, Defs.BP + a.dmgBp)
+    end
+  end
+  return Int.clamp(Int.bp(base, hp), 1, Defs.SCALE_MAX), Int.clamp(Int.bp(base, dmg), 1, Defs.SCALE_MAX)
 end
 
 -- Rebuilds the values a world derives from its saved state.
@@ -65,7 +99,10 @@ local function rebuildCache(world)
   cache.hCrit = Rng.find(world, Rng.CRIT, 0)
   cache.hProc = Rng.find(world, Rng.PROC, 0)
   cache.hPick = Rng.find(world, Rng.PICK, 0)
-  cache.enemyBp = enemyScale(world.spec, world.header.keystone)
+  local k = world.header.keystone
+  cache.enemyBp = enemyScale(world.spec, k)
+  cache.hpReg, cache.dmgReg = affixScale(world.spec, k, cache.enemyBp, Defs.AFFIX_REGULAR)
+  cache.hpBig, cache.dmgBig = affixScale(world.spec, k, cache.enemyBp, Defs.AFFIX_BOSSES)
   cache.ultimate = Sim.ultimateOf(world.spec, world.header)
   local ent = world.ent
   cache.bossN = 0

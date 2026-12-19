@@ -3,7 +3,7 @@
 -- tables from them and prints the gate rows (docs/classes.md, "Balance
 -- tools"). tools/gate.sh runs a whole gate, 4 processes at a time.
 -- Usage, from the repo root (seed i is 1000 + 7919 * i):
---   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
+--   lua-5.1 tools/gate.lua play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none]
 --     plays seeds i = first .. first + count - 1 with the picker (a
 --     tests/balance.lua picker, the class's family names included; value
 --     and valueS1-3 need table=), in
@@ -46,7 +46,12 @@
 --     every seed and two pairs compare seed for seed. The copy's content
 --     hash is its own and the stamp names the pair, so its runs need an
 --     outdir of their own, and a value picker's tables learned on it.
---   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
+--     affixes=<file>|none: the set's keystone affixes are replaced, in this
+--     process, by the rows that Lua file returns (Balance.affixContent;
+--     a keystoneSteps field on the returned table replaces the set's
+--     steps), or all taken away with none. The copy's content hash is its
+--     own and the stamp holds it, so its runs need an outdir of their own.
+--   lua-5.1 tools/gate.lua log <class> <first> <count> <outdir> [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none]
 --     play with the random picker.
 --   lua-5.1 tools/gate.lua learn <table-out> <first> <last> <log>...
 --     the value table (Balance.learnValues) of the logged runs with i in
@@ -54,7 +59,7 @@
 --     twice counts once (two different lines for one i stop it). Writes
 --     the table's text (Balance.tableText) and prints the run count, the
 --     mean outcome and the key count.
---   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [tables=<outdir>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]
+--   lua-5.1 tools/gate.lua gate <class> <outdir> <step> [windows] [tables=<outdir>] [shard=i/n] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none]
 --     one step of a whole gate: runs (every table-free job), learn (the
 --     tables, each unless its file exists), values (the value pickers'
 --     jobs). windows: report=<i> (default 23001), learn=<i> (default
@@ -73,7 +78,7 @@
 --     then costs the report's own runs; its tables value the cards as
 --     that other gate's content did, which holds for a change the cards'
 --     worth barely moves with, such as a step of tower health.
---   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [tables=<outdir>] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]
+--   lua-5.1 tools/gate.lua report <class> <outdir> [windows] [tables=<outdir>] [keystone=k] [loadout] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none] [rules=<file>|none]
 --     the gate rows G1-G7 with pass or fail, the spread, and the reported
 --     rows, from the jobs of the gate step. With a spread table, the
 --     placed reading of G2 is the mean of the two tables' wins; without
@@ -193,6 +198,24 @@ local function usePair(class, opt)
   if not opt.pair then return end
   local ok, c = pcall(Balance.pairContent, T.ns.Content.sets[class], number(opt.pair, "pair"))
   if not ok then die("pair=" .. opt.pair .. ": " .. tostring(c)) end
+  T.ns.Content.sets[class] = c
+end
+
+-- With affixes=<file>, the class's set becomes its copy with the rows that
+-- Lua file returns as its affixes (Balance.affixContent); affixes=none
+-- takes them all away. For "this level without that affix" and for the
+-- candidate sizes of a grid, with no edit to the tree: the copy's content
+-- hash is its own and the stamp holds it.
+local function useAffixes(class, opt)
+  if not opt.affixes then return end
+  local rows = {}
+  if opt.affixes ~= "none" then
+    local chunk, err = loadfile(opt.affixes)
+    if not chunk then die("affixes: " .. tostring(err)) end
+    rows = chunk()
+  end
+  local ok, c = pcall(Balance.affixContent, T.ns.Content.sets[class], rows)
+  if not ok then die("affixes=" .. opt.affixes .. ": " .. tostring(c)) end
   T.ns.Content.sets[class] = c
 end
 
@@ -1004,7 +1027,7 @@ end
 
 -- The options each command takes; another stops it, so that a misspelt
 -- option is never read as its default.
-local LOADOUT = { "keystone", "nodes", "ult", "keep", "top", "spend", "place", "ultfrom", "pair" }
+local LOADOUT = { "keystone", "nodes", "ult", "keep", "top", "spend", "place", "ultfrom", "pair", "affixes" }
 local WINDOWS = { "report", "learn", "runs", "n", "spread" }
 local function known(opt, ...)
   local ok = {}
@@ -1021,11 +1044,12 @@ if command == "play" or command == "log" then
   local pos, opt = parseArgs(2)
   if command == "log" then table.insert(pos, 2, "random") end
   if #pos ~= 5 then
-    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]")
+    die("usage: play <class> <picker> <first> <count> <outdir> [table=<file>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none]")
   end
   known(opt, LOADOUT, { "table", "shard" })
   local class, picker = classOf(pos[1]), pos[2]
   usePair(class, opt)
+  useAffixes(class, opt)
   local values = opt.table and tableOf(opt.table)
   if not pcall(Balance.makePicker, picker, familyNames(class), values or {}) then die("no picker " .. picker) end
   if picker:match("^value") and not opt.table then die("picker " .. picker .. " needs table=<file>") end
@@ -1040,22 +1064,24 @@ elseif command == "learn" then
 elseif command == "gate" then
   local pos, opt = parseArgs(2)
   if #pos ~= 3 then
-    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]")
+    die("usage: gate <class> <outdir> <step> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none] [rules=<file>|none]")
   end
   -- rules= is the report's: taken, so that tools/gate.sh passes one set
   -- of options to every step, and not read here.
   known(opt, LOADOUT, WINDOWS, { "shard", "rules", "tables" })
   local class = classOf(pos[1])
   usePair(class, opt)
+  useAffixes(class, opt)
   gateStep(class, pos[2], pos[3], opt)
 elseif command == "report" then
   local pos, opt = parseArgs(2)
   if #pos ~= 2 then
-    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [rules=<file>|none]")
+    die("usage: report <class> <outdir> [report=<i>] [learn=<i>] [runs=<n>] [spread=<i>|none] [n=<count>] [tables=<outdir>] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>] [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none] [rules=<file>|none]")
   end
   known(opt, LOADOUT, WINDOWS, { "rules", "tables" })
   local class = classOf(pos[1])
   usePair(class, opt)
+  useAffixes(class, opt)
   report(class, pos[2], opt)
 elseif command == "rules" then
   local pos, opt = parseArgs(2)

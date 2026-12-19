@@ -788,7 +788,7 @@ format):
 
 - `play <class> <picker> <first> <count> <outdir> [table=<file>]
   [shard=i/n] [keystone=k] [nodes=<ids>] [ult=<id>] [keep=<ranks>]
-  [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>]` plays
+  [top=<level>] [spend=1] [place=1] [ultfrom=<wave>] [pair=<p>] [affixes=<file>|none]` plays
   seeds `1000 + 7919 * i` with a
   `tests/balance.lua` picker (the class's family names stand for
   `family1` to `family3`, as in `tools/balance.lua`) in jobs of 60, each
@@ -832,7 +832,13 @@ format):
   the cost is that a pair holding a single alternative of some wave has
   no copy (its wave would hold groups, which draw nothing as the wave
   starts), and the copy's wave picks are numbered among that pair's
-  alternatives. `log` is `play` with `random`.
+  alternatives. With `affixes=<file>` the set's keystone affixes are
+  replaced by the rows that Lua file returns (a `keystoneSteps` field on
+  the returned table replaces the set's steps), or all taken away with
+  `affixes=none` (`Balance.affixContent`): for a level without one
+  affix, or a grid of sizes, with no edit to the tree. The copy's
+  content hash is its own and the stamp holds it, so its runs need an
+  outdir of their own. `log` is `play` with `random`.
 - `learn <table> <first> <last> <log>...` learns a table from the runs of
   a window, every one of them logged.
 - `gate <class> <outdir> <step>` runs the steps of the whole gate

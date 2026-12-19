@@ -263,6 +263,12 @@ Defs.MAX_HP = 1000000000
 Defs.MAX_TICKS = 1000000
 -- The largest keystone scaling of enemy health and damage, in bp (x100).
 Defs.SCALE_MAX = 1000000
+-- Keystone affixes (rules.affixes): the engine rule a row runs, and for a
+-- scale row the enemies it reaches (regular ones, or elites and bosses).
+-- 5 and 6 stay free for alternates; AFFIX_MAX bounds a row's id.
+Defs.AFFIX_SCALE, Defs.AFFIX_WOUND, Defs.AFFIX_BOLSTER, Defs.AFFIX_RAGE = 1, 2, 3, 4
+Defs.AFFIX_REGULAR, Defs.AFFIX_BOSSES = 1, 2
+Defs.AFFIX_MAX = 8
 -- The rarity a guaranteed draft offer has at least.
 Defs.RARE = 3
 

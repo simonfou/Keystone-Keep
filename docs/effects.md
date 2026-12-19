@@ -812,7 +812,11 @@ filters, modifiers and crits read. No step reads the type itself.
   `keystoneBp`)^(k - 1) (10% by default), compounding in bp with the
   product rounded down at each level, and capped at x100. With
   `keystoneHighFrom` set, each level above it adds `keystoneHighBp` in
-  place of `keystoneBp`. A wave's `scale` (bp, 100% by default) multiplies
+  place of `keystoneBp`; a level named in `keystoneSteps` takes that
+  step (0 to 10,000 bp) in place of either. Each affix row of kind scale
+  active at the level (`rules.affixes`, below) multiplies that scale for
+  the regular enemies, or for the elites and bosses, as health and as
+  damage, before the wave's scale. A wave's `scale` (bp, 100% by default) multiplies
   the health and melee damage of its own enemies and of the adds summoned
   or spawned on a death during it on top of that, under the same cap;
   bolts and heals take the keystone level only. Melee damage keeps the
@@ -2159,6 +2163,8 @@ checks the combinations the compiler refuses. Units:
 | `keystoneBp` | bp, 0 to 10,000 | 1000 | enemy health, damage and cast power per keystone level above 1, compounding |
 | `keystoneHighFrom` | level, 0 to 1,000 | 0 (none) | the level above which a level adds `keystoneHighBp` in place of `keystoneBp` |
 | `keystoneHighBp` | bp, 0 to 10,000 | 0 | enemy health, damage and cast power per keystone level above `keystoneHighFrom` |
+| `keystoneSteps` | table, level (2 to 1,000) to bp (0 to 10,000) | none | the step into a named level, in place of `keystoneBp` or `keystoneHighBp` |
+| `affixes` | list of at most 8 rows | none | keystone affixes: a row is active from its `from` level up (see below) |
 | `rareDraft` | wave, 0 to 1000 | 0 (none) | the draft after this wave opens on a Rare or better card |
 | `pointsPerLevel` | points, 0 to 100 | 0 (no cap) | tree points a run may spend per keystone level |
 | `lowHpBp` | bp, 0 to 10,000 | 2000 | the health share at or below which an enemy carries LOW |
@@ -2166,6 +2172,18 @@ checks the combinations the compiler refuses. Units:
 | `threats` | 0 to 8 | 0 (none) | run threats the seed draws one of; groups may list `counts` |
 | `pairs` | 0 to 32 | 0 (none) | family pairs the seed draws one of; alternatives may list `pair`, groups `enemies` |
 | `rarityWeights` | list of 4, each 1 to 1000 | 60, 28, 10, 2 | offer weight per rarity, Common to Epic |
+
+An affix row is `{ id, kind, from, ... }`: `id` 1 to 8, unique; `kind` the
+rule it runs; `from` the first keystone level it is active at, 1 to 1,000
+(it stays active at every level above). At most one row per kind and
+target. Kind `AFFIX_SCALE` takes `who` (`AFFIX_REGULAR`: enemies with
+neither the elite nor the boss flag, adds and summons included;
+`AFFIX_BOSSES`: elites and bosses), `hpBp` and `dmgBp` (0 to 10,000): the
+health, melee damage and cast power of those enemies are multiplied by
+(1 + bp) once, in the keystone scale, under the same cap. The affixes of a
+level are a function of its keystone and the content, so they are not
+stored in a run; the rows are part of the content hash, so a saved run
+made under other rows is refused.
 
 ### Tower (`tower`)
 
