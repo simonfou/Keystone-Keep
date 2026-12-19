@@ -186,8 +186,24 @@ local function buildSetup(parent)
 	p.up:SetText(">")
 	p.up:SetPoint("LEFT", p.levelText, "RIGHT", 10, 0)
 
+	p.affixes = label(p, "GameFontNormalSmall")
+	p.affixes:SetPoint("TOP", p.levelText, "BOTTOM", 0, -4)
+	p.affixes:SetWidth(W - 24)
+	-- The affix line's tooltip: each affix's name and rule, in its numbers.
+	p.affixHover = CreateFrame("Button", nil, p)
+	p.affixHover:SetAllPoints(p.affixes)
+	p.affixHover:SetScript("OnEnter", function(self)
+		local lines = {}
+		for i, text in ipairs(ns.Main.affixTipLines(ns.Main.spec(), ns.Main.level())) do
+			lines[i] = line(text, WHITE)
+		end
+		if #lines > 0 then
+			showTooltip(self, ns.L.AFFIXES, lines)
+		end
+	end)
+	p.affixHover:SetScript("OnLeave", hideTooltip)
 	p.best = label(p)
-	p.best:SetPoint("TOP", p.levelText, "BOTTOM", 0, -10)
+	p.best:SetPoint("TOP", p.affixes, "BOTTOM", 0, -6)
 	p.ult = label(p)
 	p.ult:SetPoint("TOP", p.best, "BOTTOM", 0, -8)
 	p.ult:SetWidth(W - 24)
@@ -242,6 +258,7 @@ local function refreshSetup(p)
 	if not spec or not profile then
 		p.class:SetText("")
 		p.levelText:SetText("")
+		p.affixes:SetText("")
 		p.best:SetText("")
 		p.ult:SetText("")
 		p.pointsText:SetText("")
@@ -259,6 +276,7 @@ local function refreshSetup(p)
 	p.levelText:SetText(string.format(L.LEVEL_FMT, level))
 	p.down:SetEnabled(level > 1)
 	p.up:SetEnabled(level < c.unlocked)
+	p.affixes:SetText(Main.affixSetupText(spec, level))
 	if c.best > 0 then
 		p.best:SetText(string.format(L.BEST_FMT, c.best))
 	else
@@ -880,11 +898,14 @@ local function buildDraft(parent)
 	p.title:SetPoint("TOP", p, "TOP", 0, -12)
 	p.sub = label(p)
 	p.sub:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
+	-- The run's affixes, on the starter draft only.
+	p.affixes = label(p, "GameFontNormalSmall")
+	p.affixes:SetPoint("TOP", p.sub, "BOTTOM", 0, -2)
 	p.offers = {}
 	for i = 1, 4 do
 		local b = CreateFrame("Button", nil, p)
 		b:SetSize(W - 16, 50)
-		b:SetPoint("TOP", p, "TOP", 0, -50 - (i - 1) * 56)
+		b:SetPoint("TOP", p, "TOP", 0, -58 - (i - 1) * 56)
 		b.border = b:CreateTexture(nil, "BACKGROUND", nil, -1)
 		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
 		b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
@@ -965,7 +986,10 @@ function refreshDraft(p)
 		else
 			p.sub:SetText(world.threat > 0 and L["THREAT_LINE_" .. world.threat] or L.DRAFT_STARTER_HINT)
 		end
+		local names = ns.Main.affixNames(spec, world.header.keystone)
+		p.affixes:SetText(names and string.format(L.AFFIX_LINE_FMT, world.header.keystone, names) or "")
 	else
+		p.affixes:SetText("")
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
 		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))
 	end

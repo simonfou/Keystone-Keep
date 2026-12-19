@@ -11,7 +11,7 @@ local test, eq, check = T.test, T.eq, T.check
 -- keys are listed below (ENEMY_, the roster's names, by the test after
 -- the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
-  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_LINE_ = true }
+  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_LINE_ = true, AFFIX_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
@@ -20,7 +20,8 @@ local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 -- (Content.towerAbility), every card look's name and face
 -- (Content.cardLook), the run statuses, the line of each run threat its
 -- content draws, and for each family pair it draws the starter draft's
--- title and the pair's own threat lines (Content.pairLines).
+-- title and the pair's own threat lines (Content.pairLines), and the name and
+-- tooltip of each affix its rules declare.
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
@@ -47,6 +48,10 @@ local function classKeys(class, content)
   end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   for t = 1, spec.threatN do keys[#keys + 1] = "THREAT_LINE_" .. t end
+  for a = 1, spec.affixN do
+    keys[#keys + 1] = "AFFIX_" .. spec.affixes[a].id
+    keys[#keys + 1] = "AFFIX_" .. spec.affixes[a].id .. "_TIP_FMT"
+  end
   if spec.pairN > 1 then
     for p = 1, spec.pairN do
       local lines = assert(ns.Content.pairLines[p], class .. ": no starter words for family pair " .. p)

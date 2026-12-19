@@ -258,11 +258,17 @@ Combat rules shared by every class:
   five at 5, and about 15%, 10%, 7% and 5% at levels 6 to 9. By level 5
   the Keep and the build's own branch are full, and a level above it
   buys only nodes of the other branches, hence the smaller step there.
-  Affixes, once built, change these numbers.
-- **Affixes**: Mythic+ affixes in tower-defense form (Fortified, Tyrannical,
-  Bolstering, Raging, Sanguine, Teeming), fixed per keystone level from a
-  data table — for example Fortified from level 2, a behaviour affix from 4,
-  Tyrannical from 7, a second behaviour affix from 10.
+  Affixes, once built, change these numbers: they start at level 6, each
+  level above 5 naming what makes it harder in place of the hidden 2.5%
+  step. Fortified is built (level 6); levels 7 to 9 keep the 2.5% step
+  until their own affix is built and tuned.
+- **Affixes**: Mythic+ affixes in tower-defense form, fixed per keystone
+  level from a data table (`rules.affixes`: a row is active from its level
+  up). The schedule, decided with the owner: none from +1 to +5; Fortified
+  at +6 (regular enemies, +4% health and damage); Mortal Wound (tower
+  healing cut) and Bolstering, shown as Battle Shout, at +7; Tyrannical
+  (elites and bosses) at +8; Raging, shown as Wild Rage, at +9. Sanguine
+  and Teeming are not in the set.
 - **Endless**: any win opens it. The same run continues after the boss dies,
   with the same build; the official result is saved at the kill.
   - Drafts continue; each wave adds about 6% enemy health and damage,

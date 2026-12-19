@@ -119,7 +119,7 @@ L.NOT_AVAILABLE = "n/a"
 -- /kk state: one line each, for a screenshot. Frames read as
 -- shown/visible/scale/alpha, the last two with every parent's.
 L.STATE_VERSION_FMT = "Version %s, SIM_VERSION %s, FMT %s"
-L.STATE_RUN_FMT = "Run %s +%s tick %s wave %s %s; %s; Refresh %s Banish %s"
+L.STATE_RUN_FMT = "Run %s +%s%s tick %s wave %s %s; %s; Refresh %s Banish %s"
 L.STATE_DRAFT_FMT = "draft open, %s offers"
 L.STATE_NO_DRAFT = "no draft"
 L.STATE_NO_RUN = "Run: none"
@@ -145,6 +145,7 @@ L.STATE_ERROR_FMT = "Last error: %s"
 L.STATE_NO_ERROR = "Last error: none"
 L.STATE_BROKEN_FMT = "%s: unreadable (%s)"
 L.STATE_NONE = "none"
+L.STATE_AFFIXES_FMT = " affixes %s"
 L.STATE_YES = "yes"
 L.STATE_NO = "no"
 
@@ -157,6 +158,17 @@ L.ULT_SPENT = "Ultimate used"
 L.PLACE_READY_FMT = "%s ready"
 L.PLACE_WAIT_FMT = "%s in %.0f s"
 L.NEXT_LEVEL_FMT = "Keystone +%.0f"
+
+-- Keystone affixes: each id's name (14 characters at most) and the rule's
+-- numbers, formatted from the compiled content. The setup panel and the
+-- starter draft name the level's affixes; the end screen names those the
+-- next level adds.
+L.AFFIXES = "Affixes"
+L.AFFIX_1 = "Fortified"
+L.AFFIX_1_TIP_FMT = "Regular enemies: +%.0f%% health and damage"
+L.AFFIX_LINE_FMT = "+%.0f: %s"
+L.AFFIX_FROM_FMT = "Affixes begin at +%.0f"
+L.AFFIX_NEXT_FMT = "+%.0f adds %s"
 
 -- Run setup and progress.
 L.START_RUN = "Start run"

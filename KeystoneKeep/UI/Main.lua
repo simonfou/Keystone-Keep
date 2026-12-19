@@ -417,6 +417,81 @@ function Main.onProgress(world)
 	end
 end
 
+-- The names of the affixes active at keystone level k of spec, joined, or
+-- nil when none is.
+function Main.affixNames(spec, k)
+	local L = ns.L
+	local list, n = ns.Sim.affixesAt(spec, k)
+	if n == 0 then
+		return nil
+	end
+	local names = {}
+	for i = 1, n do
+		names[i] = L["AFFIX_" .. list[i].id]
+	end
+	return table.concat(names, ", ")
+end
+
+-- The numbers a rule's tooltip string formats, in percent: the size of a
+-- scale row, a wound's step, a bolster's stack, a rage's mark and size.
+local function affixNumbers(spec, a)
+	if a.kind == ns.Sim.Defs.AFFIX_SCALE then
+		return a.hpBp / 100
+	elseif a.kind == ns.Sim.Defs.AFFIX_WOUND then
+		return a.stepBp / 100
+	elseif a.kind == ns.Sim.Defs.AFFIX_BOLSTER then
+		return a.bp / 100
+	end
+	return spec.lowHpBp / 100, a.bp / 100
+end
+
+-- One line a tooltip shows for each affix active at level k: its name and
+-- its rule's numbers, from the compiled content.
+function Main.affixTipLines(spec, k)
+	local L = ns.L
+	local list, n = ns.Sim.affixesAt(spec, k)
+	local out = {}
+	for i = 1, n do
+		local id = list[i].id
+		out[i] = L["AFFIX_" .. id] .. ": " .. string.format(L["AFFIX_" .. id .. "_TIP_FMT"], affixNumbers(spec, list[i]))
+	end
+	return out
+end
+
+-- The names of the affixes that start at level k, joined, or nil.
+function Main.affixesNewAt(spec, k)
+	local L = ns.L
+	local names = {}
+	for i = 1, spec.affixN do
+		local a = spec.affixes[i]
+		if a.from == k then
+			names[#names + 1] = L["AFFIX_" .. a.id]
+		end
+	end
+	return #names > 0 and table.concat(names, ", ") or nil
+end
+
+-- The setup panel's affix line for level k: the names, or at the level
+-- before the first affix where it starts.
+function Main.affixSetupText(spec, k)
+	local L = ns.L
+	local names = Main.affixNames(spec, k)
+	if names then
+		return names
+	end
+	local first
+	for i = 1, spec.affixN do
+		local from = spec.affixes[i].from
+		if not first or from < first then
+			first = from
+		end
+	end
+	if first and k == first - 1 then
+		return string.format(L.AFFIX_FROM_FMT, first)
+	end
+	return ""
+end
+
 -- The end screen's line: what the run earned.
 function Main.endHint(world)
 	local L = ns.L
@@ -434,6 +509,14 @@ function Main.endHint(world)
 	if item then
 		local name = ns.Api.itemName(item)
 		parts[#parts + 1] = name and string.format(L.END_HERO_FMT, name) or L.END_HERO
+	end
+	-- A win that opens the next level names the affixes it brings.
+	if world.status == "won" and Main.runUnlocked > 0 then
+		local k = world.header.keystone + 1
+		local added = Main.affixesNewAt(world.spec, k)
+		if added then
+			parts[#parts + 1] = string.format(L.AFFIX_NEXT_FMT, k, added)
+		end
 	end
 	if #parts == 0 then
 		return world.status == "won" and L.END_WON or L.END_NOTHING

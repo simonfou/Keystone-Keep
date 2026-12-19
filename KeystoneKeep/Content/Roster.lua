@@ -84,6 +84,14 @@ local rules = {
   spawnRadius = shared.spawnRadius, armorK = shared.armorK, rareDraft = shared.rareDraft,
   pointsPerLevel = shared.pointsPerLevel, lowHpBp = shared.lowHpBp, blockBp = shared.blockBp,
   skipHealBp = 0, keystoneBp = 800, keystoneHighFrom = 5, keystoneHighBp = 250,
+  -- Keystone affixes: no affix up to +5, and a level that names its affixes
+  -- takes no hidden step of its own (keystoneSteps), so that each level is
+  -- harder by exactly what it names. Levels past the list keep the rule above.
+  -- Fortified (id 1): regular enemies, adds included, +4% health and damage.
+  affixes = {
+    { id = 1, kind = D.AFFIX_SCALE, from = 6, who = D.AFFIX_REGULAR, hpBp = 400, dmgBp = 400 },
+  },
+  keystoneSteps = { [6] = 0 },
 }
 
 local roster = {

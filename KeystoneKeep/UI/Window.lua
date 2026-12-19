@@ -916,7 +916,13 @@ local STATE = {
 		if d.open == 1 then
 			draft = string.format(L.STATE_DRAFT_FMT, tostring(d.offerN))
 		end
-		return string.format(L.STATE_RUN_FMT, tostring(h.class), tostring(h.keystone), tostring(world.tick),
+		local list, n = ns.Sim.affixesAt(world.spec, h.keystone)
+		local ids = {}
+		for i = 1, n do
+			ids[i] = tostring(list[i].id)
+		end
+		return string.format(L.STATE_RUN_FMT, tostring(h.class), tostring(h.keystone),
+			n > 0 and string.format(L.STATE_AFFIXES_FMT, table.concat(ids, ",")) or "", tostring(world.tick),
 			tostring(world.wave), tostring(world.status), draft, tostring(d.refresh), tostring(d.banish))
 	end },
 	{ "pauses", function(L)

@@ -44,7 +44,7 @@ local SKIP_ENDS = {
   DRUID = "12 12 11",
 }
 
-test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step to level 5 and 2.5% above, four run threats and eleven family pairs; its sets read them",
+test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step to level 5 and 2.5% above, Fortified at level 6 in place of that step, four run threats and eleven family pairs; its sets read them",
   function()
   local n = 0
   for k, v in pairs(SHARED) do
@@ -53,7 +53,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   end
   for k in pairs(R.rules) do
     check(k == "skipHealBp" or k == "keystoneBp" or k == "keystoneHighFrom" or k == "keystoneHighBp"
-      or k == "threats" or k == "pairs" or SHARED[k] ~= nil,
+      or k == "affixes" or k == "keystoneSteps" or k == "threats" or k == "pairs" or SHARED[k] ~= nil,
       "the roster's rules hold no " .. k .. " of their own")
   end
   check(n >= 6, "the shared rules read")
@@ -62,6 +62,11 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   eq(R.rules.keystoneBp, 800, "a keystone level adds 8%")
   eq(R.rules.keystoneHighFrom, 5, "up to level 5")
   eq(R.rules.keystoneHighBp, 250, "and 2.5% a level above it")
+  eq(R.rules.keystoneSteps[6], 0, "level 6 takes no hidden step: Fortified is its pressure")
+  eq(#R.rules.affixes, 1, "one affix")
+  local fortified = R.rules.affixes[1]
+  eq(fortified.id .. " " .. fortified.from .. " " .. fortified.who .. " " .. fortified.hpBp .. " " .. fortified.dmgBp,
+    "1 6 " .. Sim.Defs.AFFIX_REGULAR .. " 400 400", "Fortified: regular enemies, +4% health and damage, from level 6")
   eq(R.rules.threats, 4, "four run threats")
   eq(R.rules.pairs, 11, "eleven family pairs")
   local on, off, listed = 0, 0, {}
@@ -81,8 +86,11 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
         eq(spec.pairN, 11, class .. ": eleven family pairs")
         local f = 10000
         for k = 1, 9 do
-          if k > 1 then f = Sim.Int.bp(f, 10000 + (k > 5 and 250 or 800)) end
-          eq(Sim.newRun({ seed = 7, keystone = k, class = class }).cache.enemyBp, f, class .. ": the scale at level " .. k)
+          if k > 1 then f = Sim.Int.bp(f, 10000 + (k == 6 and 0 or k > 5 and 250 or 800)) end
+          local run = Sim.newRun({ seed = 7, keystone = k, class = class })
+          eq(run.cache.enemyBp, f, class .. ": the scale at level " .. k)
+          eq(run.cache.hpReg, k >= 6 and Sim.Int.bp(f, 10400) or f, class .. ": regular health at level " .. k)
+          eq(run.cache.hpBig, f, class .. ": elite and boss health at level " .. k)
         end
       else
         off = off + 1

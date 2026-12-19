@@ -520,6 +520,16 @@ inside the addon.
   within 2.5 seconds. On from install; a checkbox in the addon's settings
   turns it off, independently of the brag's mute, and off it sends,
   answers and prints nothing.
+- Keystone affixes (simulation rules 39), the first: Fortified from +6,
+  which gives regular enemies, adds included, 4% more health and damage.
+  It takes the place of level 6's 2.5% step; levels 7 to 9 keep their 2.5%
+  step until their own affixes are built, and +1 to +5 play as before. The
+  setup panel names a level's affixes ("Affixes begin at +6" at +5), the
+  starter draft names the run's, a win that opens a level names what it
+  adds, and `/kk state` lists their ids. A run in progress from an earlier
+  version is dropped. Content may now declare affix rows and a step per
+  keystone level; `tools/gate.lua` takes `affixes=<file>|none` to play a
+  set with other rows.
 
 ### Changed
 

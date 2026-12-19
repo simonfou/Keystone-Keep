@@ -42,7 +42,11 @@ by field, except that a Skip heals nothing (`skipHealBp = 0`; the shared
 rules heal 3%) and that a keystone level adds 8% enemy health, damage
 and cast power up to level 5 (`keystoneBp = 800`; the shared rules keep
 the default 10%) and 2.5% a level above it (`keystoneHighFrom = 5`,
-`keystoneHighBp = 250`; the shared rules have no such step). Every body
+`keystoneHighBp = 250`; the shared rules have no such step), except that
+level 6 takes no step of its own (`keystoneSteps = { [6] = 0 }`): its
+pressure is Fortified (`affixes`), which gives every regular enemy, adds
+included, 4% more health, melee damage and cast power from level 6 up.
+Every body
 that reaches the tower costs health whatever the build, so a free heal
 on each Skip would carry a tower that never drafts further: with the
 shared rules' 3% (`skipHealBp = 300` in the roster's rules), the runs
