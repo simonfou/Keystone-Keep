@@ -60,16 +60,23 @@ local function count(text, plain)
 end
 
 -- Names that would put a line in chat, or run one, by another way than
--- the one send.
-local FORBIDDEN = { "SendAddonMessage", "C_Club", "BNSendWhisper", "SendGameData", "ChatEdit_", "ChatFrame_OpenChat",
+-- the one send. The one addon message is pinned below.
+local FORBIDDEN = { "C_Club", "BNSendWhisper", "SendGameData", "ChatEdit_", "ChatFrame_OpenChat",
   "RunMacro", "DoEmote", "PerformEmote" }
 
 test("brag: the chat send is named in one place only, and the mute is its first test", function()
   local sources = addonSources()
   check(#sources > 40, "the addon's files: " .. #sources)
-  local where = {}
+  local where, addonWhere = {}, {}
   for _, f in ipairs(sources) do
     for _ = 1, count(f.text, "SendChatMessage") do where[#where + 1] = f.rel end
+    -- The send's own name; its result enum's name is counted apart.
+    for _ = 1, count(f.text, "SendAddonMessage") - count(f.text, "SendAddonMessageResult") do
+      addonWhere[#addonWhere + 1] = f.rel
+    end
+    if f.rel ~= "Compat/Api.lua" then
+      eq(count(f.text, "SendAddonMessageResult"), 0, f.rel .. " names the addon message result")
+    end
     for _, name in ipairs(FORBIDDEN) do
       eq(count(f.text, name), 0, f.rel .. " names " .. name)
     end
@@ -91,6 +98,19 @@ test("brag: the chat send is named in one place only, and the mute is its first 
   check(cond:find("ns.state.savedUnread ~= false", 1, true) and cond:find("ns.state.dbNewer", 1, true),
     "saved data that did not load fails that first test: " .. cond)
   check(not cond:gsub("type%(", ""):find("%("), "that first test calls no function but type: " .. cond)
+  -- The one addon message: named once, in Api.sendAddonVersion, whose
+  -- first test reads the version setting, to the guild only.
+  eq(table.concat(addonWhere, " "), "Compat/Api.lua", "the files naming the addon message send, once each time")
+  eq(count(api, '"C_ChatInfo.SendAddonMessage"'), 1, "C_ChatInfo's addon message send, looked up by path")
+  local abody = api:match("\nfunction Api%.sendAddonVersion%(text%)\n(.-)\nend\n")
+  check(abody, "Api.sendAddonVersion(text) is defined")
+  local acond = abody:match("^%s*if%s+(.-)%s+then%s+return false%s+end")
+  check(acond and acond:find("ns.db.settings.versionNotice ~= true", 1, true), "its first test reads versionNotice ~= true")
+  check(acond:find("ns.state.savedUnread ~= false", 1, true) and acond:find("ns.state.dbNewer", 1, true),
+    "saved data that did not load fails that first test: " .. acond)
+  check(not acond:gsub("type%(", ""):find("%("), "that first test calls no function but type: " .. acond)
+  check(abody:find('pcall(send, Api.ADDON_PREFIX, text, "GUILD")', 1, true), "the send takes the prefix and GUILD only")
+  eq(count(api, "send, Api.ADDON_PREFIX"), 1, "one addon message call")
 end)
 
 test("brag: the compatibility layer's send takes a good line once each and refuses every bad case", function()

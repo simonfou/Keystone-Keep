@@ -409,6 +409,105 @@ function Api.sendChat(text, chatType)
 	return (pcall(send, text, chatType))
 end
 
+-- Addon messages: the version notice's one prefix, to the guild only. They
+-- never show in any chat window.
+Api.ADDON_PREFIX = "KeystoneKeep"
+local ADDON_TEXT_MAX = 16
+
+-- Registers ADDON_PREFIX with the client, on Forever only. Whether the
+-- prefix is registered: newly, or already.
+function Api.registerAddonPrefix()
+	if Client.key ~= "forever" then
+		return false
+	end
+	local register = Client.getFunction("C_ChatInfo.RegisterAddonMessagePrefix")
+	if not register then
+		return false
+	end
+	local ok, result = pcall(register, Api.ADDON_PREFIX)
+	if not ok then
+		return false
+	end
+	result = Client.unsecret(result)
+	local success = Client.lookup("Enum.RegisterAddonMessagePrefixResult.Success")
+	local duplicate = Client.lookup("Enum.RegisterAddonMessagePrefixResult.DuplicatePrefix")
+	return result == (success or 0) or result == (duplicate or 1) or result == true
+end
+
+-- The addon's one addon message. It sends only while the saved data
+-- loaded this session and holds versionNotice == true exactly, on Forever,
+-- under ADDON_PREFIX to the guild, a text that is a version "a.b.c" alone.
+-- Returns whether the client queued it; a refusal, a throttle, a lockdown
+-- or an error is false, and nothing is retried.
+function Api.sendAddonVersion(text)
+	if ns.state.savedUnread ~= false or ns.state.dbNewer or type(ns.db) ~= "table"
+		or type(ns.db.settings) ~= "table" or ns.db.settings.versionNotice ~= true then
+		return false
+	end
+	if Client.key ~= "forever" then
+		return false
+	end
+	if type(text) ~= "string" or #text > ADDON_TEXT_MAX or not string.find(text, "^%d+%.%d+%.%d+$") then
+		return false
+	end
+	local send = Client.getFunction("C_ChatInfo.SendAddonMessage")
+	if not send then
+		return false
+	end
+	local ok, result = pcall(send, Api.ADDON_PREFIX, text, "GUILD")
+	if not ok then
+		return false
+	end
+	result = Client.unsecret(result)
+	local success = Client.lookup("Enum.SendAddonMessageResult.Success")
+	return result == (success or 0) or result == true
+end
+
+-- Runs fn once, seconds from now, on the client's timer. false when the
+-- client has no timer or refuses the call: then fn never runs.
+function Api.delay(seconds, fn)
+	local after = Client.getFunction("C_Timer.After")
+	if not after then
+		return false
+	end
+	return (pcall(after, seconds, fn))
+end
+
+-- The server's clock in whole seconds, or nil.
+function Api.serverTime()
+	local fn = Client.getFunction("GetServerTime")
+	if not fn then
+		return nil
+	end
+	local ok, v = pcall(fn)
+	v = ok and Client.unsecret(v) or nil
+	if type(v) ~= "number" or v ~= v or v < 0 or v ~= floor(v) then
+		return nil
+	end
+	return v
+end
+
+-- The player's name and its second part (a surname or a realm), each a
+-- string or nil.
+function Api.playerName()
+	local fn = Client.getFunction("UnitName")
+	if not fn then
+		return nil
+	end
+	local ok, name, second = pcall(fn, "player")
+	if not ok then
+		return nil
+	end
+	name, second = Client.unsecret(name), Client.unsecret(second)
+	if type(name) ~= "string" or name == "" then
+		return nil
+	end
+	if type(second) ~= "string" or second == "" then
+		second = nil
+	end
+	return name, second
+end
+
 -- Whether the player is in a guild; false when unknown.
 function Api.inGuild()
 	local fn = Client.getFunction("IsInGuild")
@@ -443,9 +542,10 @@ function Api.chatRestricted()
 end
 
 -- Registers the addon's category in the game's settings, on Forever only:
--- a checkbox and a dropdown in a vertical list. def = { name, check =
--- { variable, label, tooltip, default, get, set }, choice = { variable,
--- label, tooltip, default, get, set, options = { { value, label }, ... } } }.
+-- a checkbox, a dropdown and, with def.check2, a second checkbox, in a
+-- vertical list. def = { name, check = { variable, label, tooltip,
+-- default, get, set }, choice = { variable, label, tooltip, default, get,
+-- set, options = { { value, label }, ... } }, check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
 function Api.registerSettings(def)
@@ -472,6 +572,11 @@ function Api.registerSettings(def)
 	S.CreateDropdown(category, choiceSetting, function()
 		return data
 	end, d.tooltip)
+	local c2 = def.check2
+	if c2 then
+		local setting2 = S.RegisterProxySetting(category, c2.variable, "boolean", c2.label, c2.default, c2.get, c2.set)
+		S.CreateCheckbox(category, setting2, c2.tooltip)
+	end
 	S.RegisterAddOnCategory(category)
 	return category:GetID()
 end

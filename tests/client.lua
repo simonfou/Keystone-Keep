@@ -93,13 +93,28 @@
 --
 -- Chat: every entry point that posts a line (C_ChatInfo.SendChatMessage,
 -- the global of the same name, C_ChatInfo.SendAddonMessage) appends
--- { api, text, chatType } to c.sent, on every client. During the
+-- { api, text, chatType } to c.sent, on every client; an addon message
+-- adds its prefix and target. SendAddonMessage raises with c.addonRaise,
+-- else answers c.addonResult (Enum.SendAddonMessageResult, Success 0 by
+-- default) and calls c.onAddonSend(prefix, text, chatType) when set.
+-- RegisterAddonMessagePrefix keeps the prefix in c.prefixes and answers
+-- 0, or 1 for a prefix registered already, 2 for a bad one, c.prefixResult
+-- when set; it raises with c.prefixRaise. c.addonMessage(prefix, text,
+-- channel, sender) fires CHAT_MSG_ADDON as the client does. During the
 -- C_ChatInfo send, c.chatForbid fires ADDON_ACTION_FORBIDDEN and
 -- c.chatBlock ADDON_ACTION_BLOCKED for the addon, and c.chatRefuse makes
 -- it raise. C_ChatInfo.InChatMessagingLockdown answers c.chatLockdown,
 -- IsInGuild c.inGuild, IsInGroup c.inGroup for the home category
 -- (LE_PARTY_CATEGORY_HOME, 1) or no category. c.EVENTS is the set of
 -- events a frame may register.
+--
+-- C_Timer.After (none with opts.noTimer) queues its function on the
+-- mock's clock: c.frame(elapsed) runs every timer due once the clock has
+-- moved; c.advance(seconds, step) runs frames until seconds have passed.
+-- GetServerTime (none with opts.noServerTime) answers c.serverTime plus
+-- the clock's whole seconds. GetAddOnMetadata answers c.tocVersion for
+-- the Version field ("test" by default: no version number). UnitName
+-- answers c.playerName and c.playerSurname for "player".
 --
 -- With opts.settings the client has the game's settings panel, Settings:
 -- c.panel.categories lists each vertical-list category (name, id,
@@ -140,7 +155,7 @@ local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
-  UNIT_MODEL_CHANGED = true,
+  UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
@@ -770,7 +785,19 @@ function Client.new(opts)
   env.GetTime = function() return c.time end
   env.InCombatLockdown = function() return c.inCombat end
   env.SlashCmdList = {}
-  env.C_Timer = { After = function(_, fn) run(fn) end }
+  -- Timers run on the mock's clock: c.frame runs each one due, in the
+  -- order of its due time, then of its creation.
+  c.timers, c.timerCount = {}, 0
+  if not opts.noTimer then
+    env.C_Timer = {
+      After = function(seconds, fn)
+        if type(seconds) ~= "number" or seconds ~= seconds or seconds < 0 then error("C_Timer.After: bad delay", 2) end
+        if type(fn) ~= "function" then error("C_Timer.After: not a function", 2) end
+        c.timerCount = c.timerCount + 1
+        c.timers[#c.timers + 1] = { due = c.time + seconds, n = c.timerCount, fn = fn }
+      end,
+    }
+  end
   env.geterrorhandler = function() return handler end
   env.debugprofilestop = function() return c.time * 1000 end
   env.debugstack = function() return "stack" end
@@ -778,7 +805,17 @@ function Client.new(opts)
   env.UnitFactionGroup = function() return c.faction, c.faction and "Localized " .. c.faction end
   env.UnitRace = function() return c.race and "Localized " .. c.race, c.race, 1 end
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
-  env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "test" or nil end }
+  c.tocVersion = "test"
+  env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and c.tocVersion or nil end }
+  c.serverTime = 1800000000
+  if not opts.noServerTime then
+    env.GetServerTime = function() return c.serverTime + math.floor(c.time) end
+  end
+  c.playerName, c.playerSurname = "Tester", "Mock"
+  env.UnitName = function(unit)
+    if unit == "player" then return c.playerName, c.playerSurname end
+    return nil
+  end
   c.atlases = setmetatable({}, { __index = ATLASES })
   env.C_Texture = {
     GetAtlasInfo = function(name)
@@ -838,10 +875,37 @@ function Client.new(opts)
       if c.chatBlock then c.fire("ADDON_ACTION_BLOCKED", Loader.ADDON, "C_ChatInfo.SendChatMessage") end
       if c.chatRefuse then error("SendChatMessage: refused", 2) end
     end,
-    SendAddonMessage = function(_, text, chatType) sent("C_ChatInfo.SendAddonMessage", text, chatType) end,
+    SendAddonMessage = function(prefix, text, chatType, target)
+      if type(prefix) ~= "string" or #prefix > 16 then error("SendAddonMessage: bad prefix", 2) end
+      if type(text) ~= "string" or #text > 255 then error("SendAddonMessage: bad text", 2) end
+      sent("C_ChatInfo.SendAddonMessage", text, chatType)
+      c.sent[#c.sent].prefix, c.sent[#c.sent].target = prefix, target
+      if c.addonRaise then error("SendAddonMessage: refused", 2) end
+      local result = c.addonResult
+      if c.onAddonSend then c.onAddonSend(prefix, text, chatType) end
+      return result
+    end,
+    RegisterAddonMessagePrefix = function(prefix)
+      if c.prefixRaise then error("RegisterAddonMessagePrefix: refused", 2) end
+      if type(prefix) ~= "string" or prefix == "" or #prefix > 16 then return 2 end
+      if c.prefixResult ~= nil then return c.prefixResult end
+      if c.prefixes[prefix] then return 1 end
+      c.prefixes[prefix] = true
+      return 0
+    end,
     InChatMessagingLockdown = function() return c.chatLockdown == true end,
   }
   env.SendChatMessage = function(text, chatType) sent("SendChatMessage", text, chatType) end
+  c.prefixes, c.addonResult = {}, 0
+  env.Enum = {
+    SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, NotInGroup = 5, ChannelThrottle = 8,
+      AddOnMessageLockdown = 11, TargetOffline = 12 },
+    RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1, InvalidPrefix = 2, MaxPrefixes = 3 },
+  }
+  -- An addon message as the client delivers it.
+  function c.addonMessage(prefix, text, channel, sender)
+    c.fire("CHAT_MSG_ADDON", prefix, text, channel, sender, "", 0, 0, "", 0)
+  end
   env.IsInGuild = function() return c.inGuild == true end
   env.LE_PARTY_CATEGORY_HOME = 1
   env.IsInGroup = function(category) return c.inGroup == true and (category == nil or category == 1) end
@@ -1020,6 +1084,25 @@ function Client.new(opts)
       local fn = f.scripts.OnUpdate
       if fn and f:IsVisible() then run(fn, f, elapsed) end
     end
+    local due, keep = {}, {}
+    for _, t in ipairs(c.timers) do
+      if t.due <= c.time then due[#due + 1] = t else keep[#keep + 1] = t end
+    end
+    if #due > 0 then
+      c.timers = keep
+      table.sort(due, function(a, b)
+        if a.due ~= b.due then return a.due < b.due end
+        return a.n < b.n
+      end)
+      for _, t in ipairs(due) do run(t.fn) end
+    end
+  end
+
+  -- Frames of step seconds (0.1 by default) until seconds have passed.
+  function c.advance(seconds, step)
+    step = step or 0.1
+    local n = math.floor(seconds / step + 0.5)
+    for _ = 1, n do c.frame(step) end
   end
 
   -- Types a slash command into the chat box.
