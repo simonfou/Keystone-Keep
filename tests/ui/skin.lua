@@ -739,6 +739,46 @@ test("skin: a client that raises on a speed gets the plain call at once, and nev
   for _, e in ipairs(gestures(actor)) do eq(e.speed, 1, "every gesture at the plain call") end
 end)
 
+test("skin: a client that raises on the plain call gets the speed at 1 instead, and its gestures still stand", function()
+  local raised = 0
+  local bns, c, w, actor = catBoard(function(c0)
+    c0.recordErrors()
+    onActors(c0, function(a)
+      local set = a.SetAnimation
+      rawset(a, "SetAnimation", function(self, ...)
+        if select("#", ...) == 1 then
+          raised = raised + 1
+          error("SetAnimation: bad argument #2", 2)
+        end
+        return set(self, ...)
+      end)
+    end)
+  end)
+  local Skin = bns.Skin
+  local G, H = Skin.GESTURE_SECONDS, Skin.HOLD_SECONDS
+  local tower = w.ent.id[w.towerSlot]
+  local function fire(dt)
+    c.time = c.time + dt
+    bns.Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+    render(bns, w)
+  end
+  fire(1)
+  local g = gestures(actor)
+  eq(#g, 1, "the first shot gestures")
+  eq(g[1].anim .. " " .. tostring(actor.log[#actor.log][4]), "53 1", "through the speed at 1")
+  c.time = c.time + G + H + 0.01
+  render(bns, w)
+  eq(anims(actor), "53 0", "and stands once it had its time")
+  for _ = 1, 6 do fire(0.8) end
+  c.time = c.time + (G + H) + 0.01
+  render(bns, w)
+  g = gestures(actor)
+  check(#g > 4, "gestures still play: " .. #g)
+  eq(g[#g].anim, 0, "standing at the end")
+  eq(raised, 1, "the plain call tried once")
+  eq(#c.errors, 0, "nothing handed to the error handler")
+end)
+
 test("skin: a pause stands a gesture first and pauses the scene from the next render; resuming replays nothing", function()
   local bns, c, w, actor, paused = catBoard()
   local scene = theScene(c)

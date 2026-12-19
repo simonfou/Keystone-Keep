@@ -426,25 +426,33 @@ function Model.pause(scene, paused)
 	pcall(scene.SetPaused, scene, paused, false)
 end
 
--- Set once the client raised on a speed: no speed is passed again.
-local speedRefused = false
+-- Set once the client raised on a speed: no speed is passed again. Set
+-- once the client raised on the plain call and took a speed of 1: every
+-- call passes a speed from then on, 1 for a stand.
+local speedRefused, plainRefused = false, false
 
 -- Plays AnimationData id anim on the actor at speed (1 when nil), and
 -- returns the speed the call was given: a client that raises on a speed
--- gets the plain call at once, and never a speed again. Optional: an
--- actor without SetAnimation keeps its model as it is, and the answer is
--- nil.
+-- gets the plain call at once, and never a speed again; a client that
+-- raises on the plain call gets a speed of 1 instead. Optional: an actor
+-- without SetAnimation keeps its model as it is, and the answer is nil.
 function Model.animate(actor, anim, speed)
 	local set = actor.SetAnimation
 	if type(set) ~= "function" then
 		return nil
 	end
-	if speed and speed ~= 1 and not speedRefused then
+	speed = speed or 1
+	if not speedRefused and (speed ~= 1 or plainRefused) then
 		if pcall(set, actor, anim, nil, speed) then
 			return speed
 		end
 		speedRefused = true
 	end
-	pcall(set, actor, anim)
+	if plainRefused or pcall(set, actor, anim) then
+		return 1
+	end
+	if not speedRefused and pcall(set, actor, anim, nil, 1) then
+		plainRefused = true
+	end
 	return 1
 end
