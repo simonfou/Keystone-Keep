@@ -9,9 +9,11 @@ local addonName, ns = ...
 -- enemies and the ultimate's ring draw under the model, the keep's allies
 -- and the tower's overlay over it, and the window's overlay over
 -- everything; it never takes the mouse. The skin's state is resolved
--- once per new tick, and the model is loaded and framed only when the
--- display changes. state() tells which of the class's states the model
--- shows, so the tower's badge leaves out what the model already shows.
+-- once per new tick, from a buff that is up, a card the run owns or the
+-- ward that holds an element slot, and the model is loaded and framed
+-- only when the display changes. state() tells which of the class's
+-- states the model shows, so the tower's badge leaves out what the model
+-- already shows.
 -- A display that fails to load, loads too slowly or has no box leaves
 -- the square showing until the next change.
 --
@@ -44,10 +46,12 @@ local shown = false
 local loading = false
 local waited, polledAt = 0, 0
 
--- The class's states for the current world: buff or card index (false
--- when the state is not of that kind), display and zoom.
+-- The class's states for the current world: buff, card or ward index
+-- (false when the state is not of that kind), the element slot that ward
+-- holds (0 for the other kinds), display and zoom.
 local stateN = 0
 local stateBuff, stateCard, stateDisplay, stateZoom = {}, {}, {}, {}
+local stateWard, stateElem = {}, {}
 local baseDisplay, baseZoom
 -- The state the display wanted stands for (0: the skin's own display).
 local wantState = 0
@@ -97,13 +101,21 @@ local function compile(world)
 	if not states or not spec then
 		return
 	end
+	local wardIndex, wards = spec.wardIndex, spec.wards
 	for i = 1, #states do
 		local s = states[i]
 		local b = s.buff and spec.buffIndex and spec.buffIndex[s.buff]
 		local c = s.card and spec.cardIndex and spec.cardIndex[s.card]
-		if b or c then
+		-- A ward counts only where it holds an element slot.
+		local w = s.ward and wardIndex and wardIndex[s.ward]
+		local e = w and wards[w].elem or 0
+		if e == 0 then
+			w = nil
+		end
+		if b or c or w then
 			stateN = stateN + 1
 			stateBuff[stateN], stateCard[stateN] = b or false, c or false
+			stateWard[stateN], stateElem[stateN] = w or false, e
 			stateDisplay[stateN] = displayOf(s, faction, race)
 			stateZoom[stateN] = s.zoom or skin.zoom or 1
 		end
@@ -114,9 +126,13 @@ local function resolve(world)
 	local Sim = ns.Sim
 	local Buff = world.buf and Sim and Sim.Buff
 	local picks = world.card and world.card.picks
+	-- The ward holding each element slot: it stays while the slot's totem
+	-- or pet falls and comes back.
+	local held = world.elem and world.elem.spec
 	for i = 1, stateN do
-		local b, c = stateBuff[i], stateCard[i]
-		if (b and Buff and Buff.left(world, b) > 0) or (c and picks and picks[c] > 0) then
+		local b, c, w = stateBuff[i], stateCard[i], stateWard[i]
+		if (b and Buff and Buff.left(world, b) > 0) or (c and picks and picks[c] > 0)
+			or (w and held and held[stateElem[i]] == w) then
 			return stateDisplay[i], stateZoom[i], i
 		end
 	end
@@ -347,14 +363,14 @@ function Skin.loading()
 	return loading
 end
 
--- The buff and card indices (false where the state is not of that kind)
--- of the class's state whose display the model shows, or nil while it
--- shows the skin's own display, loads another or does not show.
+-- The buff, card and ward indices (false where the state is not of that
+-- kind) of the class's state whose display the model shows, or nil while
+-- it shows the skin's own display, loads another or does not show.
 function Skin.state()
 	if not shown or framed ~= want or wantState == 0 then
 		return nil
 	end
-	return stateBuff[wantState], stateCard[wantState]
+	return stateBuff[wantState], stateCard[wantState], stateWard[wantState]
 end
 
 -- How far the scene's top stands above the tower's centre, at scale.

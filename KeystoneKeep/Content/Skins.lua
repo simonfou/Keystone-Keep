@@ -8,12 +8,15 @@ local addonName, ns = ...
 -- another display for the player's faction (UnitFactionGroup) or race
 -- file (UnitRace). zoom scales the camera's distance from the model (1 by
 -- default; under 1 frames it closer). states, first match wins, each name
--- a buff of the class that is up or a card it owns, with their own
--- display; with none matching, the skin's display shows, or the 2D tower
--- when the skin has none. attack and cast are AnimationData ids the model
--- plays once when the tower fires anything but a buff: attack for a melee
--- ability, cast for any other (or for a melee one when attack is unset);
--- without them the model only stands.
+-- exactly one of buff (a buff of the class, while it is up), card (a card
+-- of the class, while the run owns it) or ward (a ward of the class with
+-- an element slot, elem above 0, while it holds that slot, whether its
+-- totem or pet stands or not). Each has its own display; with none
+-- matching, the skin's display shows, or the 2D tower when the skin has
+-- none. attack and cast are AnimationData ids the model plays once when
+-- the tower fires anything but a buff: attack for a melee ability, cast
+-- for any other (or for a melee one when attack is unset); without them
+-- the model only stands.
 --
 -- The Hunter, the Rogue and the Mage have no class creature in the 1.x
 -- tables, so they keep the 2D tower; a display added here gives them one.

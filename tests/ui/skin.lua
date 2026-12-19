@@ -113,9 +113,17 @@ local function owns(content, field, id)
   return false
 end
 
+-- Whether the class's content has ward id holding an element slot.
+local function slotWard(content, id)
+  for _, e in ipairs(content.wards or {}) do
+    if e.id == id then return (e.elem or 0) > 0 end
+  end
+  return false
+end
+
 local function isDisplay(d) return type(d) == "number" and d > 0 and d == math.floor(d) end
 
-test("skin: every skin is keyed by a class, and each state names a buff or card its class owns", function()
+test("skin: every skin is keyed by a class, and each state names a buff, a card or a slot ward its class owns", function()
   local classes = {}
   for _, class in ipairs(ns.Content.classes) do classes[class] = true end
   local n = 0
@@ -132,9 +140,11 @@ test("skin: every skin is keyed by a class, and each state names a buff or card 
     for race, d in pairs(skin.race or {}) do check(type(race) == "string" and isDisplay(d), class .. ": a race's display") end
     for i, s in ipairs(skin.states or {}) do
       local what = class .. " state " .. i
-      check((s.buff == nil) ~= (s.card == nil), what .. ": a buff or a card")
+      eq((s.buff ~= nil and 1 or 0) + (s.card ~= nil and 1 or 0) + (s.ward ~= nil and 1 or 0), 1,
+        what .. ": one of a buff, a card or a ward")
       if s.buff then check(owns(content, "buffs", s.buff), what .. ": its class's buff " .. s.buff) end
       if s.card then check(owns(content, "cards", s.card), what .. ": its class's card " .. s.card) end
+      if s.ward then check(slotWard(content, s.ward), what .. ": its class's slot ward " .. s.ward) end
       check(isDisplay(s.display), what .. ": a display id")
       for race, d in pairs(s.race or {}) do check(type(race) == "string" and isDisplay(d), what .. ": a race's display") end
       check(s.zoom == nil or (type(s.zoom) == "number" and s.zoom > 0), what .. ": a zoom above 0")
@@ -486,6 +496,199 @@ test("skin: 300 steady renders make no model, camera, light or widget call", fun
     eq(widget, 0, class .. ": scene widget calls")
     check(bns.Skin.shown(), class .. ": still shows")
   end
+end)
+
+-- The Hunter's pet slot: its wards and the cards that place them.
+local W_BOAR, W_GORILLA, W_FROST = 3602, 3603, 3609
+local C_WOLF, C_BOAR, C_GORILLA, C_LONE_WOLF = 883, 27685, 1264455, 415370
+local PET_SLOT = 1
+
+-- A Hunter skin of the tests' own: the Earth totem for the wolf, the
+-- Charger for the boar, the Dreadsteed for the gorilla; the Druid's own.
+local BEAST_SKINS = withSkins({
+  HUNTER = { display = 4588, states = { { ward = W_BOAR, display = 14584 }, { ward = W_GORILLA, display = 14554 } } },
+  DRUID = ns.Content.skins.DRUID,
+})
+
+-- The model's state as text: its buff, card and ward indices.
+local function stateText(bns)
+  local b, c, w = bns.Skin.state()
+  return tostring(b) .. " " .. tostring(c) .. " " .. tostring(w)
+end
+
+-- The live pet's slot, or nil.
+local function livePet(w)
+  local ent = w.ent
+  for i = 1, ent.orderN do
+    local o = ent.order[i]
+    if ent.alive[o] and ent.role[o] == Sim.Defs.ROLE_PET then return o end
+  end
+  return nil
+end
+
+-- The SetModelByCreatureDisplayID calls in actor's log.
+local function loads(actor)
+  local n = 0
+  for _, e in ipairs(actor.log) do
+    if e[1] == "SetModelByCreatureDisplayID" then n = n + 1 end
+  end
+  return n
+end
+
+test("skin: a ward state follows the slot's holder: the base for the wolf, the boar, the gorilla, the wolf drafted back", function()
+  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+  local w = run("HUNTER")
+  render(bns, w, 2)
+  eq(w.elem.spec[PET_SLOT], w.spec.wardIndex[3601], "the wolf holds the pet slot")
+  eq(showing(bns, c), 4588, "the skin's own display for the wolf")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+  T.own(w, C_BOAR)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14584, "the boar's display")
+  check(bns.Skin.shown(), "shows")
+  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_BOAR], "the boar's ward state")
+  T.own(w, C_GORILLA)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14554, "the gorilla's display")
+  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_GORILLA], "the gorilla's ward state")
+  T.own(w, C_WOLF)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 4588, "the wolf drafted back: the skin's own display")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "in no state")
+
+  -- The next world's states hold no ward of the last.
+  bns.Board.reset()
+  local d = run("DRUID")
+  T.own(d, CAT)
+  step(d)
+  render(bns, d, 3)
+  eq(showing(bns, c), 892, "a Druid next: Cat Form")
+  eq(select(3, bns.Skin.state()), false, "a card state, no ward")
+end)
+
+test("skin: a ward state reads the slot's holder, not the slot cards' picks", function()
+  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+  local w = run("HUNTER")
+  T.own(w, C_GORILLA)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14554, "the gorilla")
+  local picks, cardIndex = w.card.picks, w.spec.cardIndex
+  picks[cardIndex[C_BOAR]], picks[cardIndex[C_GORILLA]] = 1, 0
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14554, "the gorilla while it holds the slot, the boar's card picked")
+  w.elem.spec[PET_SLOT] = w.spec.wardIndex[W_BOAR]
+  picks[cardIndex[C_BOAR]], picks[cardIndex[C_GORILLA]] = 0, 1
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14584, "the boar once it holds the slot, the gorilla's card picked")
+end)
+
+test("skin: a falling pet and a fallen slot ward keep the model, with no new load", function()
+  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+  local w = run("HUNTER")
+  T.own(w, C_BOAR)
+  local guard = 0
+  repeat
+    guard = guard + 1
+    step(w)
+    render(bns, w)
+  until livePet(w) or guard > 400
+  local pet = livePet(w)
+  check(pet, "the boar stands")
+  eq(showing(bns, c), 14584, "the boar's display")
+  check(bns.Skin.shown(), "shows")
+  local _, actor = theScene(c)
+  local before = loads(actor)
+  Sim.Effect.damage(w, w.towerSlot, pet, 1000000, 0)
+  check(livePet(w) == nil, "the boar fell")
+  local dead, back = 0, false
+  for _ = 1, 300 do
+    step(w)
+    render(bns, w)
+    if livePet(w) then back = true elseif not back then dead = dead + 1 end
+    eq(showing(bns, c), 14584, "the boar's display while it is down and back")
+    check(bns.Skin.shown(), "the model shows while the boar is down and back")
+  end
+  check(dead > 0, "renders while the boar was down: " .. dead)
+  check(back, "the boar came back")
+  eq(loads(actor) - before, 0, "no new load")
+
+  local ward = w.elem.slot[PET_SLOT]
+  check(ward > 0, "the slot's ward stands")
+  Sim.Effect.damage(w, w.towerSlot, ward, 1000000, 0)
+  eq(w.elem.slot[PET_SLOT], 0, "the slot's ward fell")
+  local down = 0
+  for _ = 1, 30 do
+    step(w)
+    render(bns, w)
+    if w.elem.slot[PET_SLOT] == 0 then down = down + 1 end
+    eq(showing(bns, c), 14584, "the boar's display while the slot's ward is down")
+    check(bns.Skin.shown(), "the model shows while the slot's ward is down")
+  end
+  check(down > 0, "renders while the slot's ward was down: " .. down)
+  eq(loads(actor) - before, 0, "still no new load")
+end)
+
+test("skin: Lone Wolf holds the pet slot with no state: the skin's own display", function()
+  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+  local w = run("HUNTER")
+  T.own(w, C_BOAR)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 14584, "the boar")
+  T.own(w, C_LONE_WOLF)
+  step(w)
+  render(bns, w, 2)
+  eq(w.elem.spec[PET_SLOT], w.spec.wardIndex[3606], "Lone Wolf holds the pet slot")
+  eq(showing(bns, c), 4588, "the skin's own display")
+  check(bns.Skin.shown() and bns.Skin.state() == nil, "shows, in no state")
+end)
+
+test("skin: a ward state naming a ward with no slot or one the class lacks never holds; the next state still does", function()
+  local bns, c = skinned(nil, { Content = withSkins({ HUNTER = { display = 4588, states = {
+    { ward = W_FROST, display = 14584 }, { ward = 999999, display = 14554 }, { ward = W_BOAR, display = 16031 },
+  } } }) })
+  local w = run("HUNTER")
+  render(bns, w, 2)
+  eq(showing(bns, c), 4588, "the skin's own display")
+  T.own(w, C_BOAR)
+  step(w)
+  render(bns, w, 2)
+  eq(showing(bns, c), 16031, "the boar's state, third")
+  eq(stateText(bns), "false false " .. w.spec.wardIndex[W_BOAR], "the boar's ward state")
+end)
+
+test("skin: resolving a ward state each new tick allocates nothing", function()
+  local bns, c = skinned(nil, { Content = BEAST_SKINS })
+  local w = run("HUNTER")
+  T.own(w, C_BOAR)
+  step(w)
+  local Skin = bns.Skin
+  local real, scale, px = Skin.render, nil, nil
+  Skin.render = function(world, s, p)
+    scale, px = s, p
+    return real(world, s, p)
+  end
+  render(bns, w, 2)
+  Skin.render = real
+  check(Skin.shown() and px, "the boar shows on the tower")
+  eq(showing(bns, c), 14584, "the boar")
+  local tick = w.tick
+  local kb = T.allocatedKB(function()
+    for i = 1, 300 do
+      w.tick = tick + i
+      Skin.render(w, scale, px)
+    end
+  end)
+  w.tick = tick
+  eq(kb, 0, "KB allocated by 300 renders on new ticks")
+  check(Skin.shown(), "still shows")
+  eq(showing(bns, c), 14584, "still the boar")
 end)
 
 test("skin: the model follows the tower's alpha and the run's pause, one call per change", function()
