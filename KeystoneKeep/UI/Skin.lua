@@ -27,9 +27,10 @@ local addonName, ns = ...
 -- dresses it afresh: every item's data is requested and waited for, then
 -- the unit's model is loaded, undressed and dressed, and the gates (no
 -- try-on refused, the model and its geometry ready, every slot read
--- back, or every try-on answered Success where the client has no
--- reader, a settle, a framing) pass before the holder's alpha rises
--- above 0, in syncHero() only. Anything that may have touched the
+-- back as the outfit dresses it, or every try-on answered Success where
+-- the client has no reader, a settle, a framing) pass before the
+-- holder's alpha rises above 0, in syncHero() only. Anything that may
+-- have touched the
 -- model (a new world, the board hidden, the player's model changing)
 -- drops the alpha to 0 at once and dresses it again. A failure keeps the
 -- skin's display, or the square, until the next world. A state that
@@ -73,6 +74,10 @@ local BEST_MAX = Skin.BEST_MAX
 local INVSLOT = { head = 1, shoulder = 3, chest = 5, waist = 6, legs = 7, feet = 8, wrist = 9, hands = 10 }
 local MAIN_HAND, OFF_HAND = 16, 17
 local MAIN_NAME, OFF_NAME = "MAINHANDSLOT", "SECONDARYHANDSLOT"
+-- The slots read back empty on a dressed hero when its outfit leaves
+-- them bare: the head, the shoulders, and the shirt, back and tabard no
+-- outfit holds.
+local BARE = { INVSLOT.head, INVSLOT.shoulder, 4, 15, 19 }
 local EMPTY = {}
 
 local min, floor = math.min, math.floor
@@ -112,11 +117,12 @@ local animAt, animating = 0, false
 -- and reused. heroState is "none", "items" (waiting for the items' data),
 -- "unit" (the unit's model loading), "dress" (dressed, settling),
 -- "shown" or "failed". The outfit: item ids, "item:<id>" links, the hand
--- each takes (nil: wherever it goes) and the slot read back.
+-- each takes (nil: wherever it goes) and the slot read back; and the
+-- slots of BARE it leaves empty.
 local holder, heroScene, heroActor
 local heroState = "none"
-local heroN = 0
-local heroId, heroLink, heroHand, heroSlot = {}, {}, {}, {}
+local heroN, heroBareN = 0, 0
+local heroId, heroLink, heroHand, heroSlot, heroBare = {}, {}, {}, {}, {}
 local heroZoom, heroAttack, heroCast
 local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
 -- Whether the last dress waits on data, whether every try-on of it
@@ -291,6 +297,20 @@ local function heroStart(class, hero, keystone)
 		Api.requestItem(heroId[i])
 	end
 	heroN = n
+	local m = 0
+	for k = 1, #BARE do
+		local slot, held = BARE[k], false
+		for i = 1, n do
+			if heroSlot[i] == slot then
+				held = true
+			end
+		end
+		if not held then
+			m = m + 1
+			heroBare[m] = slot
+		end
+	end
+	heroBareN = m
 	if type(keystone) == "number" and keystone > best then
 		local reward = Skin.rewardItem(class, keystone)
 		if reward then
@@ -318,10 +338,11 @@ local function heroDress()
 	heroPending, heroSure, heroRedress, heroDressedAt = result == "pending", sure, false, heroWaited
 end
 
--- Whether the dressed hero wears its whole outfit: every slot read back,
--- or, on a client without the reader, every try-on answered Success.
+-- Whether the dressed hero wears its whole outfit: every slot read back
+-- and the bare ones empty, or, on a client without the reader, every
+-- try-on answered Success.
 local function heroWorn()
-	local worn = ns.Model.wears(heroActor, heroSlot, heroN)
+	local worn = ns.Model.wears(heroActor, heroSlot, heroN, heroBare, heroBareN)
 	if worn == nil then
 		return heroSure
 	end

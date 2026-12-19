@@ -47,7 +47,10 @@
 -- c.geoFrames + 1th poll after the last change of dress, never with
 -- c.geoStuck. GetItemTransmogInfo(slot) (none with opts.noReadback)
 -- answers { appearanceID = id } for a worn slot, nil for an empty one or
--- one in c.readbackNil. A unit's GetActiveBoundingBox answers c.unitBox
+-- one in c.readbackNil; with c.readbackPlayer, a slot the player's own
+-- gear holds (every slot of a body in it, every slot not tried on of a
+-- body partly in it) answers { appearanceID = 77777 }. A unit's
+-- GetActiveBoundingBox answers c.unitBox
 -- (a human's by default; false: nothing). c.unitActors lists the actors
 -- that took a unit. c.followModel("player") (and UNIT_MODEL_CHANGED fired
 -- for it, with c.followUnit) puts every unit actor back in the player's
@@ -638,7 +641,11 @@ function Client.new(opts)
   if not opts.noReadback then
     function Actor:GetItemTransmogInfo(slot)
       logCall(self, "GetItemTransmogInfo", slot)
-      local id = type(self.worn) == "table" and self.worn[slot]
+      local worn = self.worn
+      if c.readbackPlayer and (worn == "player" or type(worn) == "table" and worn.player and worn[slot] == nil) then
+        return { appearanceID = 77777 }
+      end
+      local id = type(worn) == "table" and worn[slot]
       if not id or c.readbackNil[slot] then return nil end
       return { appearanceID = id }
     end

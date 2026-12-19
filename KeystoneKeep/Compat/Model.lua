@@ -243,8 +243,10 @@ end
 -- client: nil when the client has no reader, false when a slot answers
 -- nothing, a secret or no appearance (the client's own UI reads an
 -- answer of nothing as an empty slot). A main hand may sit in the ranged
--- slot.
-function Model.wears(actor, slots, n)
+-- slot. Also false when one of bare[1..m], slots the outfit leaves
+-- empty, reads back an appearance: the body holds an item it was not
+-- dressed in, such as the player's own.
+function Model.wears(actor, slots, n, bare, m)
 	local get = actor.GetItemTransmogInfo
 	if type(get) ~= "function" then
 		return nil
@@ -256,6 +258,12 @@ function Model.wears(actor, slots, n)
 			id = appearance(get, actor, RANGED)
 		end
 		if id == nil or id <= 0 then
+			return false
+		end
+	end
+	for i = 1, m or 0 do
+		local id = appearance(get, actor, bare[i])
+		if id and id > 0 then
 			return false
 		end
 	end

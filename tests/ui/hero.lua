@@ -348,6 +348,37 @@ test("hero: geometry never ready or a slot not read back keeps the display", fun
   end
 end)
 
+test("hero: a body back in the player's own gear after the dress never shows, every slot of it read back", function()
+  -- The player's gear reads back in every slot: the outfit's slots all
+  -- answer, and only the slots the outfit leaves bare tell it apart.
+  for _, best in ipairs({ 0, 9 }) do
+    local what = "best " .. best
+    local bns, c = heroed(nil, best)
+    c.readbackPlayer = true
+    c.geoFrames = 0
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN", best)
+    local n = 0
+    for _ in pairs(worn) do n = n + 1 end
+    local reverted = false
+    for _ = 1, 200 do
+      local _, _, a = hero(bns, c)
+      if not reverted and a and heroCalls(bns, c, "TryOn") >= n then
+        a.worn = "player"
+        reverted = true
+      end
+      play(bns, c, w, 1, worn, what)
+    end
+    check(reverted, what .. ": dressed, then back in the player's gear")
+    check(not heroShows(bns, c), what .. ": never shown")
+    eq(displayShown(bns, c), 4588, what .. ": the display")
+
+    bns, c = heroed(nil, best)
+    c.readbackPlayer = true
+    check(untilShown(bns, c, run("SHAMAN"), worn), what .. ": dressed whole and left so, shown")
+  end
+end, nil, 0.4)
+
 test("hero: shown only after every gate: items, unit, dress, geometry, read back, settle, framing", function()
   local bns, c = heroed()
   local w = run("SHAMAN")
