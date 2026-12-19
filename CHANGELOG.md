@@ -253,11 +253,14 @@ inside the addon.
   - the name and icon of each ability the tower fires, above it for 1 s,
     at most four rows, the base attack left out;
   - the Warrior's tower in its class colour;
-  - a 3D model on the tower for six classes in a ModelScene (the Shaman's
-    Earth totem, the Warrior's battle standard of the player's faction,
-    the Paladin's charger, the Priest's Spirit of Redemption, the
-    Warlock's dreadsteed and the Druid's current form), with the 2D tower
-    whenever the model API, the load or its framing fails;
+  - a 3D model on the tower for every class in a ModelScene (the
+    Shaman's Earth totem, the Warrior's battle standard of the player's
+    faction, the Paladin's charger, the Priest's Spirit of Redemption,
+    the Warlock's dreadsteed, the Druid's current form, the Hunter's
+    current beast (wolf, boar, gorilla, wind serpent or core hound; the
+    wolf with Lone Wolf), the Mage's water elemental and the Rogue's SI:7
+    agent, or a Deathstalker for the Horde), with the 2D tower whenever
+    the model API, the load or its framing fails;
   - the Druid's form model plays its attack animation when the tower
     fires a melee ability and its cast animation for any other;
   - draft offers framed by card kind, a tooltip with the card's full
