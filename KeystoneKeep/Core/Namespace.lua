@@ -145,6 +145,14 @@ handlers.ADDON_LOADED = function(name)
 	if name ~= addonName then
 		return
 	end
+	-- A second event for the addon keeps the data the session runs on: reading
+	-- the saved global again after another addon wrote nil to it would build
+	-- fresh settings, with the brag unmuted. The global is put back so logout
+	-- saves what the session holds.
+	if type(ns.db) == "table" then
+		ns.Api.setSaved("KeystoneKeepDB", ns.db)
+		return
+	end
 	ns.db = ns.initDB(ns.Api.getSaved("KeystoneKeepDB"))
 	ns.Api.setSaved("KeystoneKeepDB", ns.db)
 	ns.version = ns.Api.addonMetadata("Version") or "unknown"

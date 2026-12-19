@@ -325,6 +325,7 @@ L.SETTING_MUTE_TIP = "Checked, Keystone Keep sends no line to any chat channel. 
 L.SETTING_CHANNEL = "Post a new best in"
 L.SETTING_CHANNEL_TIP = "Guild and Party post nothing when you are not in a guild or a group; no other channel is tried. Say reaches players near you."
 L.MUTED_ON = "Muted: Keystone Keep posts nothing in chat. Saved at logout or /reload."
+L.MUTED_OFF_NO_PANEL = "Unmuted, but the game's settings panel is not available, so Keystone Keep posts nothing in chat."
 L.MUTED_OFF_FMT = "Unmuted: a new personal best is posted in %s chat."
 L.SETTINGS_IN_COMBAT = "The settings cannot open in combat."
 L.SETTINGS_MISSING = "The game's settings panel is not available, so Keystone Keep posts nothing in chat."
