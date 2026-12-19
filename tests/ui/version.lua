@@ -749,3 +749,185 @@ test("version: twenty members of random versions and delays settle with no storm
     eq(g.problems(), "", "round " .. round .. ": no member sent twice in ten seconds, no error")
   end
 end, nil, 10)
+
+-- The version notice's setting and the brag's mute setting.
+local function settingOf(c, ns)
+  return c.panel.settings[ns.VersionCheck.VARIABLE], c.panel.settings[ns.Brag.MUTE_VARIABLE]
+end
+
+test("version: its checkbox, last in the addon's settings, is on by default and drives the saved field", function()
+  local c, ns = client()
+  local L = ns.L
+  local setting, mute = settingOf(c, ns)
+  check(setting, "the setting registered")
+  eq(setting.varType .. " " .. setting.label .. " " .. tostring(setting.default), "boolean " .. L.SETTING_VERSION .. " true",
+    "a boolean, on by default")
+  local box = c.panel.controls[#c.panel.controls]
+  eq(box.kind, "checkbox", "a checkbox")
+  check(box.setting == setting, "the last control")
+  eq(box.tooltip, L.SETTING_VERSION_TIP, "its tooltip")
+  check(box.parent == nil, "no parent initializer")
+  eq(ns.db.settings.versionNotice, true, "on at install")
+  eq(setting:GetValue(), true, "the checkbox reads checked")
+  setting:SetValue(false)
+  eq(ns.db.settings.versionNotice, false, "unchecking turns it off")
+  eq(setting:GetValue(), false, "the checkbox reads unchecked")
+  eq(ns.db.settings.bragMuted, false, "the brag's mute untouched")
+  setting:SetValue(true)
+  eq(ns.db.settings.versionNotice, true, "checking turns it on")
+  mute:SetValue(true)
+  eq(ns.db.settings.versionNotice, true, "muting the brag leaves it on")
+  c.advance(LOGIN_AT)
+  eq(#addonSends(c), 1, "the brag muted: the version message still goes")
+  eq(#c.sent, 1, "and nothing else")
+  setting:SetValue(false)
+  c.fire("PLAYER_LOGOUT")
+  eq(c.env.KeystoneKeepDB.settings.versionNotice, false, "saved off")
+  local c2, ns2 = client({ saved = c.env.KeystoneKeepDB })
+  eq(settingOf(c2, ns2):GetValue(), false, "off after a reload")
+  c2, ns2 = client({ saved = { schema = 1, settings = { class = "MAGE" } } })
+  eq(ns2.db.settings.versionNotice, true, "a profile from before the feature: on")
+  for _, v in ipairs({ "yes", 0, {}, "true" }) do
+    c2, ns2 = client({ saved = { schema = 1, settings = { versionNotice = v } } })
+    eq(ns2.db.settings.versionNotice, false, "a saved " .. type(v) .. " reads as off")
+    c2.advance(30)
+    eq(#c2.sent, 0, "a saved " .. type(v) .. ": nothing sent")
+  end
+  for _, which in ipairs({ "this category", "every category" }) do
+    setting:SetValue(false)
+    c.settingsDefaults(which == "this category" and ns.Brag.panel or nil)
+    eq(ns.db.settings.versionNotice, true, which .. ": Defaults turns it on, its default")
+  end
+end, nil, 1)
+
+test("version: saved data that did not load keeps the notice off for the session, and saved off", function()
+  local LOGIN = { { "ADDON_LOADED", ADDON }, { "PLAYER_LOGIN" }, { "PLAYER_ENTERING_WORLD" } }
+  local before = { { "SAVED_VARIABLES_TOO_LARGE", ADDON } }
+  for _, e in ipairs(LOGIN) do before[#before + 1] = e end
+  local after = {}
+  for _, e in ipairs(LOGIN) do after[#after + 1] = e end
+  after[#after + 1] = { "SAVED_VARIABLES_TOO_LARGE", ADDON }
+  local cases = {
+    { "a save that is no table", { saved = 5 } },
+    { "settings that are no table", { saved = { schema = 1, settings = "x", versionSeen = { version = "0.2.0", at = 1 } } } },
+    { "too large, before ADDON_LOADED", { events = before } },
+    { "too large, after login", { events = after } },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local c, ns = client(case[2])
+    local setting = settingOf(c, ns)
+    eq(ns.db.settings.versionNotice, false, what .. ": the fresh data holds it off")
+    eq(setting:GetValue(), false, what .. ": the checkbox reads unchecked")
+    setting:SetValue(true)
+    eq(ns.VersionCheck.setOn(true), false, what .. ": turning it on is refused")
+    c.settingsDefaults()
+    eq(ns.db.settings.versionNotice, false, what .. ": still off, Defaults included")
+    c.advance(30)
+    hear(c, "0.0.1")
+    hear(c, "9.9.9")
+    c.advance(30)
+    eq(#c.sent, 0, what .. ": nothing sent")
+    eq(#notices(c), 0, what .. ": no line")
+    c.fire("PLAYER_LOGOUT")
+    local c2, ns2 = client({ saved = c.env.KeystoneKeepDB })
+    eq(ns2.db.settings.versionNotice, false, what .. ": off in the next session")
+    c2.advance(30)
+    eq(#c2.sent, 0, what .. ": nothing sent in the next session")
+    settingOf(c2, ns2):SetValue(true)
+    eq(ns2.db.settings.versionNotice, true, what .. ": the player can turn it on then")
+  end
+  local c, ns = client({ saved = { schema = 99, settings = { versionNotice = true } } })
+  check(ns.state.dbNewer, "data from a newer version")
+  eq(ns.VersionCheck.isOn(), false, "a newer version: off for the session")
+  eq(settingOf(c, ns):GetValue(), false, "a newer version: the checkbox reads unchecked")
+  c.advance(30)
+  hear(c, "0.0.1")
+  hear(c, "9.9.9")
+  c.advance(30)
+  eq(#c.sent .. " " .. #notices(c), "0 0", "a newer version: nothing sent, no line")
+  eq(ns.db.versionSeen, nil, "a newer version: nothing kept")
+  c.fire("PLAYER_LOGOUT")
+  eq(c.env.KeystoneKeepDB.settings.versionNotice, true, "a newer version's data is left as it is")
+end, nil, 2)
+
+test("version: off, no code path sends an addon message or tells a version", function()
+  local c, ns = client({ saved = { schema = 1, settings = { versionNotice = false } } })
+  local V = ns.VersionCheck
+  local setting, mute = settingOf(c, ns)
+  local function none(what)
+    eq(#addonSends(c), 0, what .. ": addon messages sent")
+    eq(#notices(c), 0, what .. ": version lines printed")
+    eq(ns.db.settings.versionNotice, false, what .. ": still off")
+    eq(ns.db.versionSeen, nil, what .. ": nothing kept")
+  end
+  eq(setting:GetValue(), false, "the checkbox reads unchecked")
+  c.advance(30)
+  none("the login")
+  for _, ch in ipairs({ "GUILD", "PARTY", "RAID", "WHISPER" }) do
+    for _, v in ipairs({ "0.0.1", "0.1.0", "9.9.9", "x", "0.0.1-dev" }) do
+      hear(c, v, { channel = ch })
+      c.advance(10)
+      none(ch .. " " .. v)
+    end
+  end
+  c.fire("PLAYER_ENTERING_WORLD")
+  c.fire("ADDON_LOADED", ADDON)
+  c.fire("PLAYER_ENTERING_WORLD")
+  c.advance(30)
+  none("loading screens and ADDON_LOADED again")
+  local events = {}
+  for e in pairs(c.EVENTS) do events[#events + 1] = e end
+  table.sort(events)
+  local args = { ADDON_LOADED = ADDON, ADDON_ACTION_FORBIDDEN = ADDON, ADDON_ACTION_BLOCKED = ADDON,
+    SAVED_VARIABLES_TOO_LARGE = "OtherAddon", CHAT_MSG_ADDON = PREFIX }
+  for _, e in ipairs(events) do
+    c.fire(e, args[e], "0.0.1", "GUILD", "Other Member")
+    c.advance(10)
+    none("the event " .. e)
+  end
+  for _, cmd in ipairs({ "", "", "new", "reset", "perf", "state", "settings", "mute", "unmute", "class mage", "junk" }) do
+    c.slash("/kk " .. cmd)
+    c.advance(10)
+    none("/kk " .. cmd)
+  end
+  mute:SetValue(true)
+  mute:SetValue(false)
+  c.panel.settings[ns.Brag.CHANNEL_VARIABLE]:SetValue("SAY")
+  c.advance(10)
+  none("the brag's settings")
+  local calls = {
+    parse = { { "1.2.3" } }, key = { { "1.2.3" } }, fromToc = { { "0.1.0-dev" } }, enabled = { {} }, own = { {} },
+    isOn = { {} }, setOn = { { false }, { "yes" }, { 1 } }, init = { {} }, onEnteringWorld = { {} },
+    onAddonMessage = { { PREFIX, "0.0.1", "GUILD", "Other Member" }, { PREFIX, "9.9.9", "GUILD", "Other Member" },
+      { PREFIX, "0.1.0", "GUILD", "Other Member" } },
+  }
+  local names = {}
+  for name, v in pairs(V) do
+    if type(v) == "function" then names[#names + 1] = name end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    check(calls[name], "VersionCheck." .. name .. " has its plausible arguments here")
+    for _, a in ipairs(calls[name]) do
+      V[name](unpack(a, 1, 4))
+      c.advance(10)
+      none("VersionCheck." .. name)
+    end
+  end
+  eq(ns.Api.sendAddonVersion("0.1.0"), false, "the compatibility layer refuses")
+  none("Api.sendAddonVersion")
+  c.fire("PLAYER_LOGOUT")
+  local c2, ns2 = client({ saved = c.env.KeystoneKeepDB })
+  c, ns = c2, ns2
+  c.advance(30)
+  hear(c, "0.0.1")
+  hear(c, "9.9.9")
+  c.advance(30)
+  none("the next session")
+  -- Not vacuous: on, the same client sends and answers.
+  settingOf(c, ns):SetValue(true)
+  hear(c, "0.0.1")
+  c.advance(10)
+  eq(#addonSends(c), 1, "turned on: an older version gets its reply")
+end, nil, 2)

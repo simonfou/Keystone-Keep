@@ -315,5 +315,7 @@ L.BRAG_SENT_FMT = "Your new best was posted in %s chat. /kk mute stops these pos
 L.BRAG_NO_GUILD = "Your new best was not posted: you are not in a guild."
 L.BRAG_NO_GROUP = "Your new best was not posted: you are not in a group."
 L.BRAG_RESTRICTED = "Your new best was not posted: the game restricts chat right now."
+L.SETTING_VERSION = "Tell me when a newer version exists"
+L.SETTING_VERSION_TIP = "Checked, Keystone Keep tells you in your own chat window when a guild member runs a newer version. To learn it, it sends its version number to your guild's copies of the addon once per login, and answers a member who runs an older one; these messages show in no chat window. Unchecked, it sends and answers nothing."
 L.VERSION_NEWER_FMT = "Keystone Keep %s is available; this is %s."
 L.BRAG_REFUSED = "Your new best was not posted: the game refused the message. Nothing more is posted until the next login or /reload."

@@ -98,10 +98,11 @@ function Brag.setChannel(ch)
 	return true
 end
 
--- Registers the category once per session, on Forever. The mute's
--- default is true: the panel's Defaults button sets each setting to its
--- default, so a reset can only mute. A panel that refuses the
--- registration leaves Brag.panel nil, and nothing is posted.
+-- Registers the category once per session, on Forever, with the version
+-- notice's checkbox last. The mute's default is true: the panel's
+-- Defaults button sets each setting to its default, so a reset can only
+-- mute. A panel that refuses the registration leaves Brag.panel nil, and
+-- nothing is posted and no version message sent.
 function Brag.registerSettings()
 	if registerTried or not Brag.enabled() then
 		return Brag.panel ~= nil
@@ -123,6 +124,10 @@ function Brag.registerSettings()
 			default = Brag.DEFAULT_CHANNEL, get = Brag.channel, set = function(v) Brag.setChannel(v) end,
 			options = options,
 		},
+		check2 = ns.VersionCheck and {
+			variable = ns.VersionCheck.VARIABLE, label = L.SETTING_VERSION, tooltip = L.SETTING_VERSION_TIP, default = true,
+			get = ns.VersionCheck.isOn, set = function(v) ns.VersionCheck.setOn(v) end,
+		} or nil,
 	})
 	Brag.panel = ok and id or nil
 	return Brag.panel ~= nil
