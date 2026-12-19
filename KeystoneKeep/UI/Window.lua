@@ -833,12 +833,17 @@ function Window.updateHud()
 end
 
 ---------------------------------------------------------------------------
--- /kk state: the window's state in at most eight chat lines, each at most
+-- /kk state: the window's state in at most nine chat lines, each at most
 -- STATE_CHARS characters after the chat prefix, for a screenshot. Reads
 -- only; a line that raises prints why instead.
 
 local STATE_CHARS = 85
 local PAUSE_ORDER = { "user", "menu", "combat" }
+-- The locale key of each hero state, and of each step a hero fails at
+-- (Skin's FAILED_* values, in order).
+local HERO_STATES = { none = "STATE_HERO_NONE", loading = "STATE_HERO_LOADING", shown = "STATE_HERO_SHOWN" }
+local HERO_STEPS = { "STATE_HERO_ITEMS", "STATE_HERO_UNIT", "STATE_HERO_TRY_ON", "STATE_HERO_SETTLE",
+	"STATE_HERO_FRAMING" }
 
 local function flag(L, v)
 	if v == nil then
@@ -937,6 +942,19 @@ local STATE = {
 			local p = ns.Panels.frames
 			return string.format(L.STATE_PANELS_FMT, looks(p.setup), looks(p.talents), looks(p.draft))
 		end
+	end },
+	{ "hero", function(L)
+		local Skin = ns.Skin
+		local state, step = "none", 0
+		if Skin and Skin.heroStatus then
+			state, step = Skin.heroStatus()
+		end
+		if state == "failed" then
+			local key = HERO_STEPS[step]
+			return string.format(L.STATE_HERO_FAILED_FMT, key and L[key] or tostring(step))
+		end
+		local key = HERO_STATES[state]
+		return string.format(L.STATE_HERO_FMT, key and L[key] or tostring(state))
 	end },
 	{ "error", function(L)
 		if not lastError then

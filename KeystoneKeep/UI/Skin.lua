@@ -17,9 +17,19 @@ local addonName, ns = ...
 -- A display that fails to load, loads too slowly or has no box leaves
 -- the square showing until the next change.
 --
--- A skin with attack or cast animations plays one when the tower fires
--- anything but a buff, at most one start per ANIM_GAP, and stands again
--- STAND_AFTER after the last start.
+-- Gestures: a skin with attack or cast animations plays one when the
+-- tower fires anything but a buff, for the rarest ability among the
+-- shots of a render (the longest cooldown, the latest on a tie). A
+-- gesture lasts GESTURE_SECONDS at speed 1; when the tower's last two
+-- such shots came closer than that, it plays faster, up to SPEED_MAX, so
+-- that it ends before the next shot. A new gesture starts only once the
+-- current one has had its time: a shot that lands earlier starts none.
+-- The model stands again HOLD_SECONDS after the gesture's time, both
+-- scaled by its speed, unless another gesture replaced it. When the run
+-- pauses, a model that gestures stands first and its scene pauses from
+-- the next render on, so a paused scene never holds a gesture; on resume
+-- nothing replays. settling() asks for the renders a run that does not
+-- step owes until then.
 --
 -- The hero, on Forever: a skin's hero entry draws the player's own
 -- character, dressed in the outfit the class's best keystone gives
@@ -30,12 +40,15 @@ local addonName, ns = ...
 -- back as the outfit dresses it, or every try-on answered Success where
 -- the client has no reader, a settle, a framing) pass before the
 -- holder's alpha rises above 0, in syncHero() only. Anything that may
--- have touched the
--- model (a new world, the board hidden, the player's model changing)
--- drops the alpha to 0 at once and dresses it again. A failure keeps the
--- skin's display, or the square, until the next world. A state that
--- holds shows its display over the hero, which stays dressed under alpha
--- 0. While the hero shows, the hero's own attack and cast play on it.
+-- have touched the model (a new world, the board hidden, the player's
+-- model changing) drops the alpha to 0 at once and dresses it again.
+-- While the hero is under way the skin's display neither loads nor
+-- shows: the square stands in. Once the hero has failed, for the rest of
+-- the world, the skin's display stands in, or the square without one;
+-- heroStatus() names the step that failed. A state that holds shows its
+-- display over the hero, loading or shown, which stays dressed under
+-- alpha 0. While the hero shows, the hero's own attack and cast play on
+-- it.
 
 local Skin = {}
 ns.Skin = Skin
@@ -49,9 +62,19 @@ local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the window is hidden.
 local POLL_GAP = 0.25
-local ANIM_GAP = 0.5
-local STAND_AFTER = 1.5
 local STAND = 0
+-- A gesture's length at speed 1, the fastest it plays, and how long its
+-- last frame holds before the model stands, in seconds at speed 1. The
+-- speed leaves SPEED_MARGIN of the gap between two shots spare, so that
+-- a shot a frame early on a steady rhythm still finds the gesture done.
+-- SCALE_SPEED false plays every gesture at speed 1.
+local GESTURE_SECONDS = 1.0
+local SPEED_MAX = 1.5
+local SPEED_MARGIN = 0.1
+local HOLD_SECONDS = 0.5
+local SCALE_SPEED = true
+Skin.GESTURE_SECONDS, Skin.SPEED_MAX, Skin.SPEED_MARGIN = GESTURE_SECONDS, SPEED_MAX, SPEED_MARGIN
+Skin.HOLD_SECONDS, Skin.SCALE_SPEED = HOLD_SECONDS, SCALE_SPEED
 local PENDING_MAX = 16
 
 -- The hero's waits, in seconds of renders: its items' data, the unit's
@@ -62,6 +85,12 @@ local UNIT_SECONDS = 3
 local SETTLE_MIN = 0.5
 local SETTLE_MAX = 3
 local REDRESS_GAP = 0.5
+
+-- The steps a hero fails at: its items' data, the unit's model, a try-on
+-- refused (or a dress call that raised), the settle, the framing.
+Skin.FAILED_ITEMS, Skin.FAILED_UNIT, Skin.FAILED_TRY_ON, Skin.FAILED_SETTLE, Skin.FAILED_FRAMING = 1, 2, 3, 4, 5
+local FAILED_ITEMS, FAILED_UNIT, FAILED_TRY_ON = Skin.FAILED_ITEMS, Skin.FAILED_UNIT, Skin.FAILED_TRY_ON
+local FAILED_SETTLE, FAILED_FRAMING = Skin.FAILED_SETTLE, Skin.FAILED_FRAMING
 
 -- The armour slots, in the order keystones 1 to 8 earn them; keystone 9
 -- earns the prestige weapon, and a best above it dresses as 9.
@@ -107,11 +136,16 @@ local sceneVisible, sceneAlpha, sceneScale, scenePaused
 
 -- The skin's animations, the shots fired since the last render (source
 -- entity id and ability content id, oldest first), the actor animated,
--- when its last animation started and whether it still plays.
+-- when its gesture started, the speed it plays at and whether it plays
+-- or holds, not yet stood. shotAt is when the tower's last shot worth a
+-- gesture landed (nil before one), pauseOwed whether a scene's pause
+-- waits for the render after a stand.
 local animAttack, animCast
 local pendSrc, pendAbility, pendN = {}, {}, 0
 local animActor
-local animAt, animating = 0, false
+local animAt, animSpeed, animating = 0, 1, false
+local shotAt
+local pauseOwed = false
 
 -- The hero: its holder, scene and actor, made on the first hero to dress
 -- and reused. heroState is "none", "items" (waiting for the items' data),
@@ -121,6 +155,9 @@ local animAt, animating = 0, false
 -- slots of BARE it leaves empty.
 local holder, heroScene, heroActor
 local heroState = "none"
+-- The step a failed hero stopped at (one of the Skin.FAILED_* below), 0
+-- while none failed.
+local heroFailed = 0
 local heroN, heroBareN = 0, 0
 local heroId, heroLink, heroHand, heroSlot, heroBare = {}, {}, {}, {}, {}
 local heroZoom, heroAttack, heroCast
@@ -255,13 +292,20 @@ end
 
 local function heroStop()
 	heroHide()
-	heroState, heroN = "none", 0
+	heroState, heroN, heroFailed = "none", 0, 0
 	heroAttack, heroCast = nil, nil
 end
 
-local function heroFail()
+-- Gives the hero up for this world at step (a FAILED_* value).
+local function heroFail(step)
 	heroHide()
-	heroState = "failed"
+	heroState, heroFailed = "failed", step
+end
+
+-- Whether the hero of the current world is under way: neither shown,
+-- failed nor absent.
+local function heroBusy()
+	return heroState == "items" or heroState == "unit" or heroState == "dress"
 end
 
 -- Starts dressing class's hero for a world of keystone: requests every
@@ -318,7 +362,7 @@ local function heroStart(class, hero, keystone)
 		end
 	end
 	heroZoom, heroAttack, heroCast = hero.zoom, hero.attack, hero.cast
-	heroState, heroWaited, heroPolledAt, heroRedress = "items", 0, now(), false
+	heroState, heroWaited, heroPolledAt, heroRedress, heroFailed = "items", 0, now(), false, 0
 end
 
 -- Seconds of renders the hero's current step has waited.
@@ -332,7 +376,7 @@ end
 local function heroDress()
 	local result, sure = ns.Model.dress(heroActor, heroLink, heroHand, heroN)
 	if result == "failed" then
-		heroFail()
+		heroFail(FAILED_TRY_ON)
 		return
 	end
 	heroPending, heroSure, heroRedress, heroDressedAt = result == "pending", sure, false, heroWaited
@@ -357,14 +401,14 @@ local function heroStep()
 		for i = 1, heroN do
 			if not Api.itemCached(heroId[i]) then
 				if heroWait() >= ITEM_SECONDS then
-					heroFail()
+					heroFail(FAILED_ITEMS)
 				end
 				return
 			end
 		end
 		heroUnhide()
 		if not Model.loadUnit(heroActor) then
-			heroFail()
+			heroFail(FAILED_UNIT)
 			return
 		end
 		heroState, heroWaited, heroPolledAt = "unit", 0, now()
@@ -373,7 +417,7 @@ local function heroStep()
 			heroState, heroWaited, heroPolledAt = "dress", 0, now()
 			heroDress()
 		elseif heroWait() >= UNIT_SECONDS then
-			heroFail()
+			heroFail(FAILED_UNIT)
 		end
 	elseif heroState == "dress" then
 		if heroRedress then
@@ -390,12 +434,12 @@ local function heroStep()
 			if Model.frameHero(heroScene, heroActor, heroZoom) then
 				heroState = "shown"
 			else
-				heroFail()
+				heroFail(FAILED_FRAMING)
 			end
 			return
 		end
 		if heroState == "dress" and waited >= SETTLE_MAX then
-			heroFail()
+			heroFail(FAILED_SETTLE)
 		end
 	end
 end
@@ -434,6 +478,7 @@ local function compile(world)
 	stateN = 0
 	baseDisplay, baseZoom = nil, 1
 	animAttack, animCast = nil, nil
+	shotAt = nil
 	heroStop()
 	local header = world.header
 	local skins = ns.Content and ns.Content.skins
@@ -615,38 +660,55 @@ local function syncHero(world, scale, paused)
 	end
 end
 
--- The tower's latest shot since the last render starts its animation on
--- target: attack for a melee ability, cast otherwise. Without a new shot,
--- the model stands again once the last animation has had its time.
+-- The tower's shots since the last render start a gesture on target:
+-- the rarest ability's, attack for a melee ability, cast otherwise, once
+-- the current gesture has had its time. Without one, the model stands
+-- once the gesture and its hold have had theirs.
 local function animate(world, n, target, attack, cast)
 	local t = now()
-	if n > 0 and t - animAt >= ANIM_GAP then
-		local slot, ent, spec = world.towerSlot, world.ent, world.spec
+	local spec = world.spec
+	local index = spec and spec.abilityIndex
+	if n > 0 and index then
+		local slot, ent = world.towerSlot, world.ent
 		local tower = slot and ent and ent.id and ent.id[slot]
-		-- The tower's latest shot that is no buff: a buff is neither a strike
-		-- nor a cast at anything, so the model keeps what it plays.
+		-- A buff is neither a strike nor a cast at anything: it starts
+		-- nothing, and the model keeps what it plays.
 		local Sim = ns.Sim
-		local index
-		for i = n, 1, -1 do
+		local Defs = Sim.Defs
+		local anim, cd
+		for i = 1, n do
 			if pendSrc[i] == tower then
-				index = spec and spec.abilityIndex and spec.abilityIndex[pendAbility[i]]
-				if not index or spec.abilities[index].act ~= Sim.Defs.ACT_BUFF then
-					break
+				local a = index[pendAbility[i]]
+				local as = a and spec.abilities[a]
+				if as and as.act ~= Defs.ACT_BUFF then
+					local gesture = Sim.Int.hasBit(as.tags, Defs.TAG_MELEE) and attack or cast
+					if gesture and (not cd or as.cd >= cd) then
+						anim, cd = gesture, as.cd
+					end
 				end
-				index = nil
 			end
 		end
-		if index then
-			local melee = Sim.Int.hasBit(spec.abilities[index].tags, Sim.Defs.TAG_MELEE)
-			local anim = melee and attack or cast
-			if anim then
-				ns.Model.animate(target, anim)
+		if anim then
+			local gap = shotAt and t - shotAt
+			shotAt = t
+			if not animating or t - animAt >= GESTURE_SECONDS / animSpeed then
+				local speed = 1
+				if SCALE_SPEED and gap then
+					local room = gap * (1 - SPEED_MARGIN)
+					speed = room > 0 and GESTURE_SECONDS / room or SPEED_MAX
+					if speed > SPEED_MAX then
+						speed = SPEED_MAX
+					elseif speed < 1 then
+						speed = 1
+					end
+				end
+				animSpeed = ns.Model.animate(target, anim, speed) or 1
 				animAt, animating = t, true
 				return
 			end
 		end
 	end
-	if animating and t - animAt >= STAND_AFTER then
+	if animating and t - animAt >= (GESTURE_SECONDS + HOLD_SECONDS) / animSpeed then
 		ns.Model.animate(target, STAND)
 		animating = false
 	end
@@ -683,7 +745,13 @@ function Skin.reset()
 	want, wantZoom, wantState = nil, nil, 0
 	stateN, baseDisplay = 0, nil
 	animAttack, animCast = nil, nil
-	pendN, animAt, animating = 0, 0, false
+	-- An actor kept for the next display stands: a gesture holds its last
+	-- frame.
+	if animating and animActor then
+		ns.Model.animate(animActor, STAND)
+	end
+	pendN, animAt, animSpeed, animating = 0, 0, 1, false
+	shotAt, pauseOwed = nil, false
 	animActor = nil
 	shown, loading = false, false
 	if scene then
@@ -704,7 +772,7 @@ function Skin.render(world, scale, towerPx)
 		lastWorld, lastTick = world, nil
 		compile(world)
 	end
-	if heroState == "items" or heroState == "unit" or heroState == "dress" then
+	if heroBusy() then
 		heroStep()
 	end
 	local tick = world.tick
@@ -715,8 +783,8 @@ function Skin.render(world, scale, towerPx)
 			display, zoom, state = resolve(world)
 		end
 		wantState = state or 0
-		-- No fallback display loads while the hero shows.
-		if heroState == "shown" and wantState == 0 then
+		-- No fallback display loads while the hero shows or is under way.
+		if (heroState == "shown" or heroBusy()) and wantState == 0 then
 			display = nil
 		end
 		if display ~= want then
@@ -735,24 +803,32 @@ function Skin.render(world, scale, towerPx)
 	heroOn = heroState == "shown" and wantState == 0 and towerPx ~= nil
 	local Driver = ns.Driver
 	local paused = Driver and Driver.isPaused() or false
-	if scene then
-		sync(world, scale, paused)
-	end
-	if holder then
-		syncHero(world, scale, paused)
-	end
 	local target, attack, cast
 	if heroOn then
 		target, attack, cast = heroActor, heroAttack, heroCast
 	elseif shown then
 		target, attack, cast = actor, animAttack, animCast
 	end
-	-- The actor left stands: an animation holds its last frame.
+	-- The actor left stands: a gesture holds its last frame.
 	if target ~= animActor then
 		if animating and animActor then
 			ns.Model.animate(animActor, STAND)
 		end
 		animActor, animating = target, false
+	end
+	-- A pause stands a gesture first, and the scenes pause from the next
+	-- render: a paused scene would hold the gesture's frame.
+	local pauseNow = paused
+	if paused and animating then
+		ns.Model.animate(animActor, STAND)
+		animating, pauseNow = false, false
+	end
+	pauseOwed = paused and not pauseNow
+	if scene then
+		sync(world, scale, pauseNow)
+	end
+	if holder then
+		syncHero(world, scale, pauseNow)
 	end
 	if target and not paused and (attack or cast) then
 		animate(world, n, target, attack, cast)
@@ -766,7 +842,23 @@ end
 -- Whether a model load is under way: it needs renders to finish, the run
 -- paused or not.
 function Skin.loading()
-	return loading or heroState == "items" or heroState == "unit" or heroState == "dress"
+	return loading or heroBusy()
+end
+
+-- Whether the model needs renders while the run does not step: a gesture
+-- plays or holds, or a scene's pause waits for the render after a stand.
+function Skin.settling()
+	return animating or pauseOwed
+end
+
+-- The hero's state for /kk state: "none" (no hero for this world),
+-- "loading", "shown" or "failed", and the step it failed at (a FAILED_*
+-- value; 0 unless it failed).
+function Skin.heroStatus()
+	if heroBusy() then
+		return "loading", 0
+	end
+	return heroState, heroFailed
 end
 
 -- The buff, card and ward indices (false where the state is not of that

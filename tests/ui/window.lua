@@ -699,7 +699,7 @@ local function visible(msg)
 end
 
 -- The lines /kk state prints, as the chat shows them, past its prefix;
--- at most 8, each at most 100 characters shown in full.
+-- at most 9, each at most 100 characters shown in full.
 local PREFIX = "Keystone Keep: "
 local function stateLines(c, what)
   c.takePrinted()
@@ -711,7 +711,7 @@ local function stateLines(c, what)
     eq(v:sub(1, #PREFIX), PREFIX, what .. ": the chat prefix")
     out[#out + 1] = v:sub(#PREFIX + 1)
   end
-  check(#out >= 1 and #out <= 8, what .. ": " .. #out .. " lines")
+  check(#out >= 1 and #out <= 9, what .. ": " .. #out .. " lines")
   return out
 end
 
@@ -749,7 +749,7 @@ local function has(lines, text)
   return false
 end
 
-test("/kk state: at most eight lines of at most 100 characters in every state, and it changes nothing", function()
+test("/kk state: at most nine lines of at most 100 characters in every state, and it changes nothing", function()
   -- Before the window exists.
   local c = T.client()
   local ns = c.loadAddon()
@@ -757,14 +757,16 @@ test("/kk state: at most eight lines of at most 100 characters in every state, a
   local L = ns.L
   local lines = readState(c, ns, "before login")
   check(has(lines, L.STATE_NO_WINDOW) and has(lines, L.STATE_NO_RUN), "before login: no window, no run")
-  eq(#lines, 6, "before login: the frame lines left out")
+  eq(#lines, 7, "before login: the frame lines left out")
+  eq(lines[6], "Hero: none", "before login: no hero")
   -- No run, never shown, then shown.
   c.fire("PLAYER_LOGIN")
   lines = readState(c, ns, "no run, never shown")
   check(has(lines, "Window shown no") and has(lines, L.STATE_NO_RUN), "no run, never shown")
   c.slash("/kk")
   lines = readState(c, ns, "no run, shown")
-  eq(#lines, 8, "no run, shown: eight lines")
+  eq(#lines, 9, "no run, shown: nine lines")
+  eq(lines[8], "Hero: none", "the hero line: no hero on Classic Era")
   check(lines[7]:find("^Panels: setup 1/1/"), "the setup panel shown: " .. lines[7])
   eq(lines[1], "Version test, SIM_VERSION " .. ns.Sim.SIM_VERSION .. ", FMT " .. ns.Sim.FMT, "the version line")
 
@@ -778,7 +780,7 @@ test("/kk state: at most eight lines of at most 100 characters in every state, a
     world.tick, world.wave, d.offerN, d.refresh, d.banish), "the run line")
   eq(lines[3], "Pauses: user; in combat no; game menu shown no", "the pauses line")
   eq(lines[4], "Window.mainMenu false, Window.screen nil, confirmation no", "the screen line")
-  eq(lines[8], L.STATE_NO_ERROR, "no error kept")
+  eq(lines[9], L.STATE_NO_ERROR, "no error kept")
   for _, tr in ipairs(TRANSITIONS) do
     c, ns = play(tr, 0)
     readState(c, ns, tr.name)
@@ -795,7 +797,7 @@ test("/kk state: at most eight lines of at most 100 characters in every state, a
   -- An error kept, cut to fit.
   c, ns, w = play(TRANSITIONS[3], 1)
   lines = readState(c, ns, "an error kept")
-  check(lines[8]:find("Last error: .-UI/Window%.lua:%d+: KK%-INJECTED 1"), "the error line: " .. lines[8])
+  check(lines[9]:find("Last error: .-UI/Window%.lua:%d+: KK%-INJECTED 1"), "the error line: " .. lines[9])
   eq(#w.errors, 1, "the error itself was handed once")
   -- A long error is cut; a "|" in one is doubled for the chat.
   local hide = ns.Panels.hide
@@ -803,8 +805,8 @@ test("/kk state: at most eight lines of at most 100 characters in every state, a
     ns.Panels.hide = function() error("KK-LONG " .. string.rep("x", n), 0) end
     ns.Window.refresh()
     lines = readState(c, ns, "a long error kept")
-    eq(#lines[8], 85, n .. ": the error line cut to fit")
-    check(lines[8]:find("^Last error: KK%-LONG xxx.*%.%.%.$"), n .. ": with an ellipsis: " .. lines[8])
+    eq(#lines[9], 85, n .. ": the error line cut to fit")
+    check(lines[9]:find("^Last error: KK%-LONG xxx.*%.%.%.$"), n .. ": with an ellipsis: " .. lines[9])
   end
   ns.Panels.hide = function() error("KK|PIPE", 0) end
   ns.Window.refresh()
@@ -822,7 +824,7 @@ test("/kk state: a part that raises prints why on its own line, and the command 
   local frame = c.env.KeystoneKeepFrame
   local overlay = ns.Window.overlayFrames()
   local draft = ns.Panels.frames.draft
-  local getWorld, gameMenuShown = ns.Driver.getWorld, ns.Api.gameMenuShown
+  local getWorld, gameMenuShown, heroStatus = ns.Driver.getWorld, ns.Api.gameMenuShown, ns.Skin.heroStatus
   local function raise() error("KK-BROKEN part", 0) end
   local parts = {
     { "sizes", function() frame.GetWidth = raise end, function() frame.GetWidth = nil end },
@@ -830,12 +832,13 @@ test("/kk state: a part that raises prints why on its own line, and the command 
     { "panels", function() draft.IsVisible = raise end, function() draft.IsVisible = nil end },
     { "run", function() ns.Driver.getWorld = raise end, function() ns.Driver.getWorld = getWorld end },
     { "pauses", function() ns.Api.gameMenuShown = raise end, function() ns.Api.gameMenuShown = gameMenuShown end },
+    { "hero", function() ns.Skin.heroStatus = raise end, function() ns.Skin.heroStatus = heroStatus end },
   }
   for _, part in ipairs(parts) do
     local name = part[1]
     part[2]()
     local lines = stateLines(c, name)
-    eq(#lines, 8, name .. ": eight lines")
+    eq(#lines, 9, name .. ": nine lines")
     local hit = 0
     for _, line in ipairs(lines) do
       if line:find("unreadable", 1, true) then
@@ -846,13 +849,13 @@ test("/kk state: a part that raises prints why on its own line, and the command 
     eq(hit, 1, name .. ": one line broken")
     part[3]()
     lines = stateLines(c, name .. " mended")
-    eq(#lines, 8, name .. " mended: eight lines")
+    eq(#lines, 9, name .. " mended: nine lines")
     check(not has(lines, "unreadable"), name .. " mended")
   end
   -- The locale table gone: each line prints its name.
   local L = ns.L
   ns.L = nil
-  eq(table.concat(stateLines(c, "no locale"), " "), "version run pauses screen sizes overlay panels error",
+  eq(table.concat(stateLines(c, "no locale"), " "), "version run pauses screen sizes overlay panels hero error",
     "each part's name")
   ns.L = L
   eq(#w.errors, 0, "nothing raised")

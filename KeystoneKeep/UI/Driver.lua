@@ -218,14 +218,15 @@ local function onUpdate(_, elapsed)
 	ns.Board.setTime(now)
 
 	-- The pause set is checked before any time is accounted.
-	-- A paused run renders when its view changed, and while the tower's
-	-- model loads, so the model shows; the render after the load ends
-	-- takes the square and the badge out.
+	-- A paused run renders when its view changed, while the tower's model
+	-- loads, so the model shows, and while it settles, so a gesture stands
+	-- and its scene pauses; the render after the load ends takes the
+	-- square and the badge out.
 	if next(pauses) ~= nil or world.status ~= "running" then
 		accumulator = 0
 		local Skin = ns.Skin
 		local loading = Skin and Skin.loading and Skin.loading()
-		if dirty or loading then
+		if dirty or loading or (Skin and Skin.settling and Skin.settling()) then
 			renderAlpha = 1
 			xpcall(renderFrame, onRenderError)
 			if loading and not Skin.loading() then

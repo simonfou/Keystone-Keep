@@ -246,7 +246,8 @@ end
 -- Whether actor wears an item in each of slots[1..n], read back from the
 -- client: nil when the client has no reader, false when a slot answers
 -- nothing, a secret or no appearance (the client's own UI reads an
--- answer of nothing as an empty slot). A main hand may sit in the ranged
+-- answer of nothing as an empty slot); an appearance that is not a
+-- number above 0, NaN included, is none. A main hand may sit in the ranged
 -- slot. Also false when one of bare[1..m], slots the outfit leaves
 -- empty, reads back an appearance: the body holds an item it was not
 -- dressed in, such as the player's own.
@@ -258,10 +259,10 @@ function Model.wears(actor, slots, n, bare, m)
 	for i = 1, n do
 		local slot = slots[i]
 		local id = appearance(get, actor, slot)
-		if (id == nil or id <= 0) and slot == MAIN_HAND then
+		if not (id and id > 0) and slot == MAIN_HAND then
 			id = appearance(get, actor, RANGED)
 		end
-		if id == nil or id <= 0 then
+		if not (id and id > 0) then
 			return false
 		end
 	end
@@ -425,11 +426,25 @@ function Model.pause(scene, paused)
 	pcall(scene.SetPaused, scene, paused, false)
 end
 
--- Plays AnimationData id anim on the actor. Optional: an actor without
--- SetAnimation keeps its model as it is.
-function Model.animate(actor, anim)
+-- Set once the client raised on a speed: no speed is passed again.
+local speedRefused = false
+
+-- Plays AnimationData id anim on the actor at speed (1 when nil), and
+-- returns the speed the call was given: a client that raises on a speed
+-- gets the plain call at once, and never a speed again. Optional: an
+-- actor without SetAnimation keeps its model as it is, and the answer is
+-- nil.
+function Model.animate(actor, anim, speed)
 	local set = actor.SetAnimation
-	if type(set) == "function" then
-		pcall(set, actor, anim)
+	if type(set) ~= "function" then
+		return nil
 	end
+	if speed and speed ~= 1 and not speedRefused then
+		if pcall(set, actor, anim, nil, speed) then
+			return speed
+		end
+		speedRefused = true
+	end
+	pcall(set, actor, anim)
+	return 1
 end

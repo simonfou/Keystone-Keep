@@ -444,16 +444,56 @@ local function anims(actor)
   return table.concat(out, " ")
 end
 
-local CLAW, WRATH, SWIPE, KEEP_BEAR = 9041, 9001, 9043, 9045
+-- The gestures the actor was asked for, in order: each SetAnimation's
+-- animation, the speed passed (1 without one) and the clock then.
+local function gestures(actor)
+  local out = {}
+  for _, e in ipairs(actor.log) do
+    if e[1] == "SetAnimation" then out[#out + 1] = { anim = e[2], speed = e[4] or 1, at = e.at } end
+  end
+  return out
+end
 
-test("skin: the Druid's model plays an attack for a melee shot and a cast for any other, then stands", function()
-  local bns, c = skinned()
+-- The speed the skin gives a gesture after a gap between two shots (nil:
+-- no shot before), from its constants.
+local function speedFor(Skin, gap)
+  if not Skin.SCALE_SPEED or not gap then return 1 end
+  local room = gap * (1 - Skin.SPEED_MARGIN)
+  local speed = room > 0 and Skin.GESTURE_SECONDS / room or Skin.SPEED_MAX
+  return math.max(1, math.min(Skin.SPEED_MAX, speed))
+end
+
+-- A Cat Druid's board on a mock whose actors stamp each SetAnimation
+-- with the clock (e.at), driver paused while paused[1] is true; before(c)
+-- runs before any file loads.
+local function catBoard(before)
+  local paused = { false }
+  local driver = { isPaused = function() return paused[1] end }
+  local bns, c = skinned(nil, { Driver = driver }, function(c0)
+    onActors(c0, function(a)
+      local set = a.SetAnimation
+      rawset(a, "SetAnimation", function(self, ...)
+        set(self, ...)
+        self.log[#self.log].at = c0.time
+      end)
+    end)
+    if before then before(c0) end
+  end)
   local w = run("DRUID")
   T.own(w, CAT)
   step(w)
   render(bns, w, 2)
   check(bns.Skin.shown(), "the Cat shows")
   local _, actor = theScene(c)
+  return bns, c, w, actor, paused
+end
+
+local CLAW, WRATH, SWIPE, KEEP_BEAR, MOONFIRE = 9041, 9001, 9043, 9045, 9002
+
+test("skin: the Druid's model plays an attack for a melee shot and a cast for any other, then stands", function()
+  local bns, c, w, actor, paused = catBoard()
+  local Skin = bns.Skin
+  local G, H = Skin.GESTURE_SECONDS, Skin.HOLD_SECONDS
   local tower = w.ent.id[w.towerSlot]
   local Board = bns.Board
   eq(anims(actor), "", "no animation before a shot")
@@ -466,28 +506,30 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   c.time = c.time + 0.2
   Board.onEvent("shot", tower, nil, nil, nil, WRATH)
   render(bns, w)
-  eq(anims(actor), "16", "a shot within 0.5 s of the last start starts nothing")
-  c.time = c.time + 0.3
+  eq(anims(actor), "16", "a shot before the gesture had its time starts nothing")
+  c.time = c.time + G - 0.2
   Board.onEvent("shot", tower, nil, nil, nil, CLAW)
   Board.onEvent("shot", 999999, nil, nil, nil, CLAW)
   Board.onEvent("shot", tower, nil, nil, nil, WRATH)
   Board.onEvent("hit", 999999, tower, nil, nil, 2)
   render(bns, w)
-  eq(anims(actor), "16 53", "the tower's latest shot: Wrath, a cast")
-  c.time = c.time + 0.5
+  eq(anims(actor), "16 53", "the gesture had its time: the tower's latest of two equal cooldowns, Wrath, a cast")
+  c.time = c.time + 1
   Board.onEvent("area", tower, SWIPE, nil, nil, nil)
   render(bns, w)
   eq(anims(actor), "16 53 16", "Swipe's area: the attack")
+  local speed = speedFor(Skin, 1)
+  eq(gestures(actor)[3].speed, speed, "a second apart: its speed")
   c.time = c.time + 0.5
   Board.onEvent("shot", 999999, nil, nil, nil, WRATH)
   render(bns, w)
   eq(anims(actor), "16 53 16", "another entity's shot starts nothing")
-  c.time = c.time + 0.9
+  c.time = c.time + (G + H) / speed - 0.5 - 0.01
   render(bns, w)
-  eq(anims(actor), "16 53 16", "still playing 1.4 s after the start")
-  c.time = c.time + 0.2
+  eq(anims(actor), "16 53 16", "still holding just before the gesture and its hold had their time")
+  c.time = c.time + 0.02
   render(bns, w, 3)
-  eq(anims(actor), "16 53 16 0", "stands again 1.5 s after the last start, once")
+  eq(anims(actor), "16 53 16 0", "stands again once they had it, once")
 
   -- A buff the tower fires is no strike and no cast: nothing starts, and
   -- a strike fired before it on the same frame still plays.
@@ -499,12 +541,12 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   Board.onEvent("shot", tower, nil, nil, nil, KEEP_BEAR)
   render(bns, w)
   eq(anims(actor), "16 53 16 0 16", "the strike before the buff plays")
-  c.time = c.time + 1.5
+  c.time = c.time + (G + H) + 0.01
   render(bns, w)
   eq(anims(actor), "16 53 16 0 16 0", "and stands again")
 
   -- Paused, nothing starts; a class without animations never asks.
-  bns.Driver = { isPaused = function() return true end }
+  paused[1] = true
   c.time = c.time + 1
   Board.onEvent("shot", tower, nil, nil, nil, WRATH)
   render(bns, w)
@@ -528,11 +570,251 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   c3.time = c3.time + 1
   b3.Board.onEvent("shot", w3.ent.id[w3.towerSlot], nil, nil, nil, CLAW)
   render(b3, w3)
+  c3.time = c3.time + 0.3
+  b3.Board.onEvent("shot", w3.ent.id[w3.towerSlot], nil, nil, nil, CLAW)
+  render(b3, w3)
   check(b3.Skin.shown(), "no SetAnimation: the model still shows")
 end)
 
-test("skin: a Cat Druid run strikes with its model as the tower fires, at most one start per 0.5 s", function()
-  local bns, c = skinned()
+test("skin: of a render's shots the rarest ability gestures, the latest on a tie", function()
+  local bns, c, w, actor = catBoard()
+  local tower = w.ent.id[w.towerSlot]
+  local spec = w.spec
+  local function cd(id) return spec.abilities[spec.abilityIndex[id]].cd end
+  check(cd(MOONFIRE) > cd(CLAW) and cd(CLAW) == cd(WRATH), "Moonfire's cooldown the longest, Claw's and Wrath's equal")
+  local cases = {
+    { { MOONFIRE, CLAW }, 53, "Moonfire before Claw: Moonfire's cast" },
+    { { CLAW, MOONFIRE }, 53, "Claw before Moonfire: Moonfire's cast" },
+    { { CLAW, MOONFIRE, CLAW, CLAW }, 53, "Moonfire amid Claws: its cast" },
+    { { SWIPE, WRATH }, 16, "Swipe's longer cooldown over Wrath: the attack" },
+    { { CLAW, WRATH }, 53, "a tie: the latest, Wrath" },
+    { { WRATH, CLAW }, 16, "a tie: the latest, Claw" },
+    { { MOONFIRE, KEEP_BEAR }, 53, "a buff after it changes nothing" },
+  }
+  for _, case in ipairs(cases) do
+    c.time = c.time + 5
+    render(bns, w)
+    local before = #gestures(actor)
+    for _, id in ipairs(case[1]) do bns.Board.onEvent("shot", tower, nil, nil, nil, id) end
+    render(bns, w)
+    local g = gestures(actor)
+    eq(#g, before + 1, case[3] .. ": one gesture")
+    eq(g[#g].anim, case[2], case[3])
+  end
+end)
+
+test("skin: a gesture is never restarted before its time, over shots at every rhythm, and never left held", function()
+  for _, gap in ipairs({ 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 1.3, 2.0 }) do
+    local what = "a shot every " .. gap .. " s"
+    local bns, c, w, actor = catBoard()
+    local Skin = bns.Skin
+    local G, H, MAX = Skin.GESTURE_SECONDS, Skin.SPEED_MAX, Skin.SPEED_MAX
+    local tower = w.ent.id[w.towerSlot]
+    local start = c.time
+    local frame = 1 / 60
+    -- Shots on a rhythm a frame's worth uneven, for 12 s; renders at 60
+    -- per second, 2 s more after the last shot.
+    local shots, k, nextShot = 0, 0, start
+    while c.time < start + 14 do
+      c.time = c.time + frame
+      if c.time < start + 12 and c.time >= nextShot then
+        bns.Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+        shots = shots + 1
+        k = k + 1
+        nextShot = start + k * gap + ((k % 3) - 1) * 0.012
+      end
+      render(bns, w)
+    end
+    local g = gestures(actor)
+    local last
+    local starts = 0
+    for i, e in ipairs(g) do
+      if e.anim ~= 0 then
+        starts = starts + 1
+        check(e.speed >= 1 and e.speed <= MAX + 1e-9, what .. ": a speed of " .. e.speed .. " within 1 to " .. MAX)
+        if last then
+          check(e.at - last.at >= G / last.speed - 1e-9,
+            ("%s: a gesture at %.3f restarted %.3f s after one at speed %.3f"):format(what, e.at - start,
+            e.at - last.at, last.speed))
+          -- A gap long enough for the gesture and its hold saw a stand.
+          if e.at - last.at > (G + H) / last.speed + frame + 1e-9 then
+            eq(g[i - 1].anim, 0, what .. ": stood between gestures " .. (e.at - last.at) .. " s apart")
+          end
+        end
+        last = e
+      end
+    end
+    eq(g[#g].anim, 0, what .. ": standing at the end")
+    check(g[#g].at - last.at <= (G + H) / last.speed + frame + 1e-9, what .. ": stood once the last had its time")
+    -- The rhythm followed: every shot gestures when the fastest speed
+    -- fits a gesture in the gap, else one every few shots. The first
+    -- gesture has no gap to go by and plays at speed 1: the second shot
+    -- may land within it.
+    if gap * (1 - Skin.SPEED_MARGIN) >= G / MAX + 0.03 then
+      check(starts >= shots - 1 and starts <= shots, what .. ": " .. starts .. " gestures for " .. shots .. " shots")
+      if gap >= G + 0.05 then eq(starts, shots, what .. ": every shot gestured") end
+    else
+      local each = math.ceil((G / MAX) / gap - 1e-9) + 1
+      check(starts >= math.floor(shots / each), what .. ": " .. starts .. " gestures for " .. shots .. " shots")
+    end
+  end
+end, nil, 0.6)
+
+test("skin: a gesture's speed follows the gap between the tower's last two shots, within its range", function()
+  local bns, c, w, actor = catBoard()
+  local Skin = bns.Skin
+  local tower = w.ent.id[w.towerSlot]
+  local function fire(dt)
+    c.time = c.time + dt
+    bns.Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+    render(bns, w)
+  end
+  fire(1)
+  local function lastCall()
+    local e = actor.log[#actor.log]
+    return e[1] == "SetAnimation" and e or nil
+  end
+  local e = lastCall()
+  eq(e[2] .. " " .. tostring(e[4]), "53 nil", "the first shot: speed 1, the plain call")
+  eq(select("#", unpack(e)), 2, "one argument")
+  local n0 = #gestures(actor)
+  fire(0.8)
+  eq(#gestures(actor), n0, "0.8 s after a gesture at speed 1: none starts")
+  fire(0.8)
+  e = lastCall()
+  eq(e[4], speedFor(Skin, 0.8), "0.8 s after: faster")
+  check(e[4] > 1 and e[4] < Skin.SPEED_MAX, "within the range: " .. e[4])
+  eq(e[3], nil, "no variation")
+  local n = #gestures(actor)
+  fire(0.4)
+  eq(#gestures(actor), n, "0.4 s after: the gesture had not had its time, none starts")
+  fire(0.4)
+  eq(lastCall()[4], Skin.SPEED_MAX, "0.4 s gap: the fastest speed, not past it")
+  fire(3)
+  e = lastCall()
+  eq(e[2] .. " " .. tostring(e[4]), "53 nil", "3 s after: speed 1 again")
+  fire(Skin.GESTURE_SECONDS * 2)
+  eq(tostring(lastCall()[4]), "nil", "a gap past the gesture's length: speed 1")
+end)
+
+test("skin: a client that raises on a speed gets the plain call at once, and never a speed again", function()
+  local raised = 0
+  local bns, c, w, actor = catBoard(function(c0)
+    onActors(c0, function(a)
+      local set = a.SetAnimation
+      rawset(a, "SetAnimation", function(self, anim, variation, speed)
+        if speed ~= nil then
+          self.log[#self.log + 1] = { "SetAnimationRaised", anim, variation, speed }
+          raised = raised + 1
+          error("SetAnimation: bad argument #3", 2)
+        end
+        return set(self, anim)
+      end)
+    end)
+  end)
+  local Skin = bns.Skin
+  local tower = w.ent.id[w.towerSlot]
+  local function fire(dt)
+    c.time = c.time + dt
+    bns.Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+    render(bns, w)
+  end
+  fire(1)
+  fire(0.8)
+  fire(0.8)
+  eq(raised, 1, "the speed tried once")
+  local log = {}
+  for _, e in ipairs(actor.log) do
+    if e[1] == "SetAnimation" or e[1] == "SetAnimationRaised" then log[#log + 1] = e[1] .. ":" .. tostring(e[4]) end
+  end
+  eq(table.concat(log, " "), "SetAnimation:nil SetAnimationRaised:" .. speedFor(Skin, 0.8) .. " SetAnimation:nil",
+    "raised, then the plain call at once")
+  -- The gesture plays at speed 1, so it has its whole length.
+  local n = #gestures(actor)
+  fire(Skin.GESTURE_SECONDS * 0.9)
+  eq(#gestures(actor), n, "at speed 1 the gesture takes its whole length")
+  for _ = 1, 20 do fire(0.3) end
+  eq(raised, 1, "never a speed again")
+  check(#gestures(actor) > n + 3, "gestures still play")
+  for _, e in ipairs(gestures(actor)) do eq(e.speed, 1, "every gesture at the plain call") end
+end)
+
+test("skin: a pause stands a gesture first and pauses the scene from the next render; resuming replays nothing", function()
+  local bns, c, w, actor, paused = catBoard()
+  local scene = theScene(c)
+  local Skin = bns.Skin
+  local tower = w.ent.id[w.towerSlot]
+  local function pauseState() return tostring(scene.last.SetPaused and scene.last.SetPaused[1]) end
+  eq(pauseState(), "false", "running")
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  render(bns, w)
+  eq(anims(actor), "53", "a gesture plays")
+  c.time = c.time + 0.1
+  paused[1] = true
+  bns.Board.onEvent("shot", tower, nil, nil, nil, CLAW)
+  render(bns, w)
+  eq(anims(actor), "53 0", "the pause stands it")
+  eq(pauseState(), "false", "the scene not paused in the render that stands it")
+  check(Skin.settling(), "a render still owed")
+  c.time = c.time + 0.05
+  render(bns, w)
+  eq(pauseState(), "true", "paused from the next render")
+  check(not Skin.settling(), "nothing owed")
+  local log = #scene.log
+  for _ = 1, 40 do
+    c.time = c.time + 0.05
+    render(bns, w)
+  end
+  eq(#scene.log, log, "no model call while paused")
+  paused[1] = false
+  c.time = c.time + 0.05
+  render(bns, w, 5)
+  eq(pauseState(), "false", "resumed")
+  eq(anims(actor), "53 0", "nothing replays")
+  bns.Board.onEvent("shot", tower, nil, nil, nil, WRATH)
+  render(bns, w)
+  eq(anims(actor), "53 0 53", "the next shot gestures at once")
+
+  -- A pause while the model stands pauses the scene in its own render.
+  c.time = c.time + 5
+  render(bns, w)
+  eq(anims(actor), "53 0 53 0", "stood")
+  paused[1] = true
+  render(bns, w)
+  eq(pauseState(), "true", "paused at once")
+  eq(anims(actor), "53 0 53 0", "no stand asked again")
+  check(not Skin.settling(), "nothing owed")
+end)
+
+test("skin: a reset mid-gesture stands the actor, which the next run's same display reuses", function()
+  local bns, c, w, actor = catBoard()
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, CLAW)
+  render(bns, w)
+  eq(anims(actor), "16", "a gesture plays")
+  bns.Board.reset()
+  eq(anims(actor), "16 0", "the reset stands it")
+  check(not bns.Skin.settling(), "nothing owed")
+  local w2 = run("DRUID", 5)
+  T.own(w2, CAT)
+  step(w2)
+  c.modelCalls = 0
+  render(bns, w2, 3)
+  check(bns.Skin.shown() and theScene(c).actors[1] == actor, "the same actor shows the Cat")
+  eq(anims(actor), "16 0", "standing, nothing replayed")
+end)
+
+test("skin: a Cat Druid run strikes with its model as the tower fires, never restarting a gesture early", function()
+  local bns, c = skinned(nil, nil, function(c0)
+    onActors(c0, function(a)
+      local set = a.SetAnimation
+      rawset(a, "SetAnimation", function(self, ...)
+        set(self, ...)
+        self.log[#self.log].at = c0.time
+      end)
+    end)
+  end)
   local w = run("DRUID")
   local starts = 0
   local _, actor
@@ -552,18 +834,21 @@ test("skin: a Cat Druid run strikes with its model as the tower fires, at most o
     if not actor and #scenes(c) > 0 then _, actor = theScene(c) end
   end
   check(actor, "the model was made")
-  local seen = {}
-  for _, e in ipairs(actor.log) do
-    if e[1] == "SetAnimation" then
-      seen[e[2]] = (seen[e[2]] or 0) + 1
-      if e[2] ~= 0 then starts = starts + 1 end
+  local seen, last = {}, nil
+  local G = bns.Skin.GESTURE_SECONDS
+  for _, e in ipairs(gestures(actor)) do
+    seen[e.anim] = (seen[e.anim] or 0) + 1
+    if e.anim ~= 0 then
+      starts = starts + 1
+      if last then check(e.at - last.at >= G / last.speed - 1e-9, "restarted early at " .. e.at) end
+      last = e
     end
   end
   -- A form strikes and casts nothing: the model plays the attack, and
   -- the buffs that hold the form start no animation.
   check((seen[16] or 0) > 10, "the strikes played the attack, " .. tostring(seen[16]) .. " times")
   check((seen[53] or 0) <= 2, "next to no cast played, " .. tostring(seen[53]) .. " times")
-  check(starts <= 1600 * 0.05 / 0.5 + 1, "at most one start per 0.5 s: " .. starts)
+  check(starts <= 1600 * 0.05 / (G / bns.Skin.SPEED_MAX) + 1, "at most one start per fastest gesture: " .. starts)
   eq(w.status, "running", "the run went on")
 end)
 

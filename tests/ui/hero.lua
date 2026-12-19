@@ -2,7 +2,8 @@
 -- reports itself as Forever, with hero skins of the tests' own: the
 -- player's character never shows undressed or half dressed (checked
 -- after every render, c.heroProblem), whatever loads late, fails or
--- changes under it; the skin's display stands in until it shows.
+-- changes under it; the square stands in while it loads, and the skin's
+-- display once it failed.
 
 local T = ...
 local Sim, ns = T.Sim, T.ns
@@ -137,6 +138,20 @@ local function unitLoads(c)
   return n
 end
 
+-- Whether the tower's square shows on bns's board for world w.
+local function squareShown(c, w)
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Texture" and r.kkId == w.ent.id[w.towerSlot] then return r:IsVisible() end
+  end
+  return false
+end
+
+-- The hero's state and failed step, as one string.
+local function status(bns)
+  local state, step = bns.Skin.heroStatus()
+  return state .. " " .. step
+end
+
 -- Plays until the hero shows, at most n renders.
 local function untilShown(bns, c, w, expected, n)
   for _ = 1, n or 200 do
@@ -187,7 +202,7 @@ test("hero: a refused try-on, or data still pending past the settle, keeps the d
         if heroCalls(bns, c, "TryOn") > 0 then break end
       end
       check(heroCalls(bns, c, "TryOn") > 0, what .. ": dressed")
-      check(not bns.Skin.loading(), what .. ": given up at the dress")
+      eq(status(bns), "failed " .. bns.Skin.FAILED_TRY_ON, what .. ": given up at the dress")
       play(bns, c, w, 200, worn, what)
       check(not heroShows(bns, c), what .. ": never shown")
       eq(unitLoads(c), 1, what .. ": one unit model, no second")
@@ -423,22 +438,25 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   local worn = outfit(bns, c, "SHAMAN")
   play(bns, c, w, 1, worn)
   check(bns.Skin.loading() and not heroShows(bns, c), "loading, not shown")
-  eq(displayShown(bns, c), nil, "the display loads")
-  play(bns, c, w, 1, worn)
-  eq(displayShown(bns, c), 4588, "the display stands in")
-  local dressedAt
+  eq(status(bns), "loading 0", "the hero's state")
+  local dressedAt, renders = nil, 1
   for _ = 1, 200 do
+    eq(displayScene(bns, c), nil, "no creature display made while the hero loads, render " .. renders)
+    check(squareShown(c, w) and not bns.Skin.shown(), "the square while the hero loads, render " .. renders)
     play(bns, c, w, 1, worn)
+    renders = renders + 1
     if not dressedAt and heroCalls(bns, c, "Undress") > 0 then dressedAt = c.time end
     if heroShows(bns, c) then break end
   end
   check(heroShows(bns, c), "the hero shows")
+  check(renders >= 10, "after " .. renders .. " renders of the square")
   check(dressedAt and c.time - dressedAt >= 0.5 - 1e-9, "at least 0.5 s after the dress")
   check(not bns.Skin.loading(), "done loading")
-  local _, actor = displayScene(bns, c)
+  eq(status(bns), "shown 0", "the hero's state shown")
   local holder, scene, a = hero(bns, c)
-  eq(displayShown(bns, c), nil, "the display leaves the tower to the hero")
-  check(not displayScene(bns, c):IsShown(), "its scene hidden")
+  eq(displayScene(bns, c), nil, "no creature display ever made")
+  play(bns, c, w, 1, worn)
+  check(not squareShown(c, w), "the square out from the next render")
   check(bns.Skin.shown() and bns.Skin.state() == nil, "a model shows, in no state")
   eq(holder.alpha, 1, "the holder at the tower's alpha")
   eq(scene.alpha, 1, "the scene's own alpha untouched")
@@ -453,13 +471,20 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
     if e[1] == "TryOn" then order[#order + 1] = e[2] end
   end
   eq(table.concat(order, " "), "item:101 item:102 item:103 item:104 item:105 item:106 item:301", "the try-ons")
-  check(actor ~= a, "the display's actor never holds the unit")
   local board = bns.Board.frame
   eq(holder.parent, board, "the holder under the board")
   eq(holder:GetFrameLevel(), board:GetFrameLevel() + 2, "the holder between the enemies and the canvas")
   eq(scene:GetFrameLevel(), board:GetFrameLevel() + 2, "and its scene")
   check(holder.mouse == nil and scene.mouse == nil, "never taking the mouse")
-  local d = displayScene(bns, c)
+  -- The display a failed hero leaves stands where the hero did.
+  local fns, fc = heroed()
+  fc.unitFails = true
+  local fw = run("SHAMAN")
+  play(fns, fc, fw, 10, {})
+  local d, da = displayScene(fns, fc)
+  eq(status(fns), "failed " .. fns.Skin.FAILED_UNIT, "a unit model that fails")
+  eq(da.display, 4588, "its display stands in")
+  check(da.unit == nil and a.display == nil, "the display's actor never holds the unit, nor the hero's a display")
   eq(scene.w, d.w, "the display's size")
   eq(table.concat({ scene:GetPoint(1) }, " ", 4), table.concat({ d:GetPoint(1) }, " ", 4), "and place")
 end)
@@ -761,6 +786,33 @@ local function anims(log)
   return table.concat(out, " ")
 end
 
+test("hero: a pause stands the hero's gesture first and pauses its scene from the next render; resuming replays nothing", function()
+  local paused = false
+  local driver = { isPaused = function() return paused end }
+  local bns, c = heroed(nil, nil, nil, nil, { Driver = driver })
+  local w = run("WARRIOR")
+  local worn = outfit(bns, c, "WARRIOR")
+  check(untilShown(bns, c, w, worn), "shown")
+  local _, scene = hero(bns, c)
+  local function pauseState() return tostring(scene.last.SetPaused and scene.last.SetPaused[1]) end
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, w.spec.abilities[1].id)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "the hero swings")
+  paused = true
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18 0", "the pause stands it")
+  check(pauseState() ~= "true", "its scene not paused in that render")
+  play(bns, c, w, 1, worn)
+  eq(pauseState(), "true", "paused from the next render")
+  play(bns, c, w, 30, worn)
+  eq(anims(scene.log), "18 0", "nothing more while paused")
+  paused = false
+  play(bns, c, w, 30, worn)
+  eq(pauseState(), "false", "resumed")
+  eq(anims(scene.log), "18 0", "nothing replays")
+end)
+
 test("hero: the hero plays its own attack and cast; a form plays the skin's, and the actor left stands", function()
   local bns, c = heroed()
   local w = run("DRUID")
@@ -797,7 +849,7 @@ test("hero: the hero plays its own attack and cast; a form plays the skin's, and
   play(b2, c2, w2, 1, worn2)
   local _, s2 = hero(b2, c2)
   eq(anims(s2.log), "18", "the Warrior's cast")
-  eq(anims(displayScene(b2, c2).log), "", "none on the display")
+  eq(displayScene(b2, c2), nil, "no display made, none animated")
 end)
 
 test("hero: on Classic Era nothing of the hero is asked for or made", function()
@@ -842,6 +894,136 @@ test("hero: the addon registers the player's model changes on Forever only", fun
   check(registered(f), "Forever: registered")
 end)
 
+test("hero: the hero's state names the step a failure stopped at, and the next world starts afresh", function()
+  local cases = {
+    { "an item's data never comes", "FAILED_ITEMS", function(c) c.itemNever[START.legs] = true end },
+    { "the unit's model fails", "FAILED_UNIT", function(c) c.unitFails = true end },
+    { "the unit's model raises", "FAILED_UNIT", function(c) c.unitRaises = true end },
+    { "the unit's model never loads", "FAILED_UNIT", function(c) c.unitLoadFrames = math.huge end },
+    { "a try-on refused", "FAILED_TRY_ON", function(c) c.tryOnAnswer[START.legs] = 2 end },
+    { "data pending past the settle", "FAILED_SETTLE", function(c) c.tryOnAnswer[START.legs] = 3 end },
+    { "geometry never ready", "FAILED_SETTLE", function(c) c.geoStuck = true end },
+    { "a slot not read back", "FAILED_SETTLE", function(c) c.readbackNil[5] = true end },
+    { "a box holding no body", "FAILED_FRAMING", function(c) c.unitBox = { 0, 0, 0, 1, 1, 0 } end },
+  }
+  for _, case in ipairs(cases) do
+    local what = case[1]
+    local bns, c = heroed()
+    case[3](c)
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN")
+    play(bns, c, w, 1, worn, what)
+    eq(status(bns), "loading 0", what .. ": loading")
+    play(bns, c, w, 200, worn, what)
+    eq(status(bns), "failed " .. bns.Skin[case[2]], what .. ": failed at its step")
+    eq(displayShown(bns, c), 4588, what .. ": the display stands in")
+  end
+  local bns, c = heroed()
+  c.unitFails = true
+  local w = run("SHAMAN")
+  play(bns, c, w, 60, {})
+  eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, "failed")
+  c.unitFails = false
+  local w2 = run("SHAMAN", 5)
+  play(bns, c, w2, 1, {})
+  eq(status(bns), "loading 0", "the next world loads afresh, no step left")
+  check(untilShown(bns, c, w2, outfit(bns, c, "SHAMAN")), "and shows")
+  eq(status(bns), "shown 0", "shown")
+  bns.Board.reset()
+  eq(status(bns), "none 0", "none after a reset")
+  local p = run("PALADIN")
+  play(bns, c, p, 5, {})
+  eq(status(bns), "none 0", "none for a class with no hero")
+end, nil, 0.6)
+
+test("hero: no creature display loads while the hero dresses again; a Druid's form shows over a hero that loads", function()
+  -- The board hidden, then the player's model changing, while the hero
+  -- shows: the square stands in until it shows again.
+  for _, how in ipairs({ "hidden", "model" }) do
+    local bns, c = heroed()
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN")
+    check(untilShown(bns, c, w, worn), how .. ": shown")
+    if how == "hidden" then
+      bns.Board.frame:Hide()
+      bns.Board.frame:Show()
+    else
+      bns.Skin.onUnitModel("player")
+    end
+    local renders = 0
+    for _ = 1, 200 do
+      play(bns, c, w, 1, worn, how)
+      if heroShows(bns, c) then break end
+      renders = renders + 1
+      eq(status(bns), "loading 0", how .. ": loading again")
+      eq(displayScene(bns, c), nil, how .. ": no creature display made, render " .. renders)
+      check(squareShown(c, w), how .. ": the square, render " .. renders)
+    end
+    check(heroShows(bns, c) and renders >= 5, how .. ": shown again after " .. renders .. " renders")
+  end
+
+  -- A Druid in Cat Form from its first render: the Cat shows while the
+  -- hero loads under it; the Cat dropped before the hero shows leaves
+  -- the square.
+  local bns, c = heroed()
+  local w = run("DRUID")
+  T.own(w, CAT)
+  Sim.step(w)
+  local worn = outfit(bns, c, "DRUID")
+  play(bns, c, w, 3, worn)
+  eq(status(bns), "loading 0", "the hero loads")
+  eq(displayShown(bns, c), 892, "Cat Form shows over it")
+  w.card.picks[w.spec.cardIndex[CAT]] = 0
+  Sim.step(w)
+  play(bns, c, w, 1, worn)
+  eq(status(bns), "loading 0", "still loading")
+  eq(displayShown(bns, c), nil, "the Cat gone, no display")
+  play(bns, c, w, 1, worn)
+  if not heroShows(bns, c) then check(squareShown(c, w), "the square stands in") end
+  check(untilShown(bns, c, w, worn), "the hero shows")
+end, nil, 0.4)
+
+test("hero: a slot that reads back a NaN or a negative appearance counts as empty", function()
+  local bns = heroed()
+  local Model = bns.Model
+  local answers = {}
+  local actor = { GetItemTransmogInfo = function(_, slot) return answers[slot] end }
+  for _, case in ipairs({ { 0 / 0, false, "NaN" }, { -1, false, "-1" }, { 0, false, "0" }, { "7", false, "a string" },
+    { 7, true, "7" } }) do
+    answers[5] = { appearanceID = case[1] }
+    eq(Model.wears(actor, { 5 }, 1, {}, 0), case[2], case[3] .. " in the chest")
+  end
+  -- The main hand falls back on the ranged slot when it reads none.
+  answers[16], answers[18] = { appearanceID = 0 / 0 }, { appearanceID = 9 }
+  eq(Model.wears(actor, { 16 }, 1, {}, 0), true, "a NaN main hand, a bow in the ranged slot")
+  answers[18] = { appearanceID = 0 / 0 }
+  eq(Model.wears(actor, { 16 }, 1, {}, 0), false, "NaN in both")
+  -- A bare slot reading NaN holds nothing.
+  answers[1] = { appearanceID = 0 / 0 }
+  answers[5] = { appearanceID = 7 }
+  eq(Model.wears(actor, { 5 }, 1, { 1 }, 1), true, "NaN in the bare head: empty")
+
+  -- On the mock: the chest reading NaN after the dress never shows.
+  local b2, c2 = heroed()
+  local w = run("SHAMAN")
+  local worn = outfit(b2, c2, "SHAMAN")
+  for _ = 1, 200 do
+    local _, _, a = hero(b2, c2)
+    if a and not a.nan then
+      a.nan = true
+      local get = a.GetItemTransmogInfo
+      a.GetItemTransmogInfo = function(self, slot)
+        local info = get(self, slot)
+        if slot == 5 and info then return { appearanceID = 0 / 0 } end
+        return info
+      end
+    end
+    play(b2, c2, w, 1, worn)
+  end
+  check(not heroShows(b2, c2), "a NaN chest: never shown")
+  eq(status(b2), "failed " .. b2.Skin.FAILED_SETTLE, "given up at the settle")
+end)
+
 test("hero: 300 steady renders of a shown hero make no model, item or widget call and allocate nothing", function()
   for _, class in ipairs({ "SHAMAN", "HUNTER", "DRUID" }) do
     local bns, c = heroed()
@@ -880,6 +1062,72 @@ test("hero: 300 steady renders of a shown hero make no model, item or widget cal
     eq(c.itemCalls, 0, class .. ": item calls")
     eq(widget, 0, class .. ": widget calls")
     check(heroShows(bns, c), class .. ": still shown")
+  end
+end, nil, 0.4)
+
+test("hero: renders that gesture, skip shots, stand, pause and resume allocate nothing, on the hero and on a form", function()
+  for _, case in ipairs({ { "WARRIOR", false }, { "DRUID", true } }) do
+    local class, form = case[1], case[2]
+    local paused = false
+    local driver = { isPaused = function() return paused end }
+    local bns, c = heroed(nil, nil, nil, nil, { Driver = driver })
+    local w = run(class)
+    check(untilShown(bns, c, w, outfit(bns, c, class)), class .. ": shown")
+    if form then
+      T.own(w, CAT)
+      Sim.step(w)
+      play(bns, c, w, 3, {})
+      eq(displayShown(bns, c), 892, "the Cat shows")
+    end
+    -- The mock's model calls allocate (their log): the scenes' and actors'
+    -- calls this path makes are replaced by counters.
+    local sets, pauses, speeds = 0, 0, 0
+    for _, f in ipairs(c.frames) do
+      if f.kind == "ModelScene" then
+        f.SetPaused = function() pauses = pauses + 1 end
+        for _, a in ipairs(f.actors) do
+          a.SetAnimation = function(_, _, _, speed)
+            sets = sets + 1
+            if speed then speeds = speeds + 1 end
+          end
+        end
+      end
+    end
+    local Skin = bns.Skin
+    local real, scale, px = Skin.render, nil, nil
+    Skin.render = function(world, sc, p)
+      scale, px = sc, p
+      return real(world, sc, p)
+    end
+    bns.Board.render(w, 1)
+    Skin.render = real
+    local tower = w.ent.id[w.towerSlot]
+    local ability = form and CLAW or w.spec.abilities[1].id
+    local tick = w.tick
+    local function renders()
+      for i = 1, 600 do
+        c.time = c.time + 0.02
+        w.tick = tick + i
+        -- Shots at a few rhythms, a buff among them, a pause, and a quiet
+        -- last second in which the model stands.
+        if i < 550 and (i % 17 == 0 or i % 23 == 0) then Skin.onEvent("shot", tower, nil, nil, nil, ability) end
+        if i < 550 and i % 41 == 0 then
+          Skin.onEvent("shot", tower, nil, nil, nil, BEAR_BUFF)
+          Skin.onEvent("shot", tower, nil, nil, nil, WRATH)
+        end
+        paused = i > 300 and i < 330
+        Skin.render(w, scale, px)
+      end
+    end
+    -- A first pass grows the lists of shots to their size.
+    renders()
+    sets, pauses, speeds = 0, 0, 0
+    local kb = T.allocatedKB(renders)
+    w.tick = tick
+    eq(kb, 0, class .. ": KB allocated by 600 renders")
+    check(sets > 10 and speeds > 5 and pauses >= 2, ("%s: %d animations, %d with a speed, %d pauses"):format(class,
+      sets, speeds, pauses))
+    check(not Skin.settling(), class .. ": stood at the end")
   end
 end, nil, 0.4)
 
@@ -926,14 +1174,6 @@ test("hero: renders of a hero that loads allocate nothing: waiting for items, th
 end, nil, 0.4)
 
 -- The real content.
-
--- Whether the tower's square shows on bns's board for world w.
-local function squareShown(c, w)
-  for _, r in ipairs(c.regions) do
-    if r.kind == "Texture" and r.kkId == w.ent.id[w.towerSlot] then return r:IsVisible() end
-  end
-  return false
-end
 
 test("hero: every class's hero shows whole on the real content at best 0 and 9, the display and the square out", function()
   for _, class in ipairs(ns.Content.classes) do
@@ -1191,7 +1431,10 @@ end, nil, 1)
 test("hero: /kk outfit dresses the hero as a keystone would from the next run, for the session; alone it clears", function()
   local c, ans = foreverAddon()
   c.slash("/kk outfit 9")
-  check(table.concat(c.takePrinted(), " "):find("keystone +9", 1, true), "said")
+  local said = c.takePrinted()
+  eq(#said, 1, "one line")
+  check(said[1]:find("keystone +9", 1, true), "said")
+  check(said[1]:find("|r: Test command: ", 1, true), "labelled a test command: " .. said[1])
   eq(ans.Main.best("WARRIOR"), 9, "the hero dresses for 9")
   check(ans.Main.setClass("WARRIOR"), "the Warrior")
   ans.Main.newRun()
@@ -1206,9 +1449,95 @@ test("hero: /kk outfit dresses the hero as a keystone would from the next run, f
   check(shown, "the full set and the prestige weapon show")
   c.slash("/kk outfit")
   eq(ans.Main.best("WARRIOR"), 0, "cleared: the class's own best")
-  check(c.takePrinted()[1]:find("own outfit", 1, true), "said")
+  said = c.takePrinted()
+  check(said[1]:find("own outfit", 1, true), "said")
+  check(said[1]:find("|r: Test command: ", 1, true), "labelled a test command: " .. said[1])
   c.slash("/kk outfit 12")
   check(c.takePrinted()[1] == "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE, "out of range: the usage line")
   eq(ans.Main.best("WARRIOR"), 0, "unchanged")
   check(not ans.db.outfit and not ans.db.settings.outfit, "nothing saved")
+end, nil, 0.4)
+
+test("hero: in the whole addon a pause or the end screen mid-gesture stands the hero, then the renders stop", function()
+  for _, how in ipairs({ "pause", "end" }) do
+    local c, ans = foreverAddon()
+    check(ans.Main.setClass("WARRIOR"), how .. ": the Warrior")
+    ans.Main.newRun()
+    local world = ans.Driver.getWorld()
+    local worn = c.outfitWorn(ans.Skin, ans.Content.skins.WARRIOR.hero, 0)
+    local shown = false
+    for _ = 1, 100 do
+      c.frame(STEP)
+      local problem = c.heroProblem(worn)
+      if problem then T.fail(problem) end
+      if heroShows({ Board = ans.Board }, c) then
+        shown = true
+        break
+      end
+    end
+    check(shown, how .. ": the hero shows")
+    local _, scene = hero({ Board = ans.Board }, c)
+    ans.Board.onEvent("shot", world.ent.id[world.towerSlot], nil, nil, nil, world.spec.abilities[1].id)
+    c.frame(STEP)
+    check(anims(scene.log):find("18$"), how .. ": the hero swings, " .. anims(scene.log))
+    if how == "pause" then
+      c.click(c.button(ans.L.PAUSE))
+    else
+      world.status = "lost"
+    end
+    local frames = 0
+    while ans.Skin.settling() and frames < 200 do
+      c.frame(STEP)
+      frames = frames + 1
+    end
+    check(not ans.Skin.settling(), how .. ": settled after " .. frames .. " frames")
+    check(anims(scene.log):find("18 0$"), how .. ": stood, " .. anims(scene.log))
+    if how == "pause" then
+      eq(frames, 2, "pause: stood in one frame, its scene paused in the next")
+      eq(scene.last.SetPaused[1], true, "pause: the scene paused")
+    else
+      check(frames >= 10, "end: the gesture and its hold had their time, " .. frames .. " frames")
+    end
+    local log = #scene.log
+    for _ = 1, 40 do c.frame(STEP) end
+    eq(#scene.log, log, how .. ": no model call once settled")
+  end
+end, nil, 0.4)
+
+test("hero: /kk state's hero line reads loading, shown, or failed and the step a failure stopped at", function()
+  -- The hero line of /kk state, past the chat prefix.
+  local function heroLine(c)
+    c.takePrinted()
+    c.slash("/kk state")
+    for _, line in ipairs(c.takePrinted()) do
+      local text = line:match("Hero: .*$")
+      if text then return text end
+    end
+    return nil
+  end
+  local cases = {
+    { "item data", function(c, ans)
+      for _, id in pairs(c.outfitWorn(ans.Skin, ans.Content.skins.WARRIOR.hero, 0)) do c.itemNever[id] = true end
+    end },
+    { "unit model", function(c) c.unitFails = true end },
+    { "try-on refused", function(c) c.tryOnDefault = 2 end },
+    { "settle", function(c) c.geoStuck = true end },
+    { "framing", function(c) c.unitBox = { 0, 0, 0, 1, 1, 0 } end },
+  }
+  for _, case in ipairs(cases) do
+    local c, ans = foreverAddon()
+    eq(heroLine(c), "Hero: none", case[1] .. ": none before a run")
+    case[2](c, ans)
+    check(ans.Main.setClass("WARRIOR"), "the Warrior")
+    ans.Main.newRun()
+    c.frame(STEP)
+    eq(heroLine(c), "Hero: loading", case[1] .. ": loading")
+    for _ = 1, 200 do c.frame(STEP) end
+    eq(heroLine(c), "Hero: failed at " .. case[1], case[1])
+  end
+  local c, ans = foreverAddon()
+  check(ans.Main.setClass("WARRIOR"), "the Warrior")
+  ans.Main.newRun()
+  for _ = 1, 100 do c.frame(STEP) end
+  eq(heroLine(c), "Hero: shown", "shown")
 end, nil, 0.4)
