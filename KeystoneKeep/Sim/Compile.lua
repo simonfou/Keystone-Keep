@@ -1893,7 +1893,7 @@ function Sim.compile(content)
   local affixSeen = {}
   for i = 1, spec.affixN do
     local row = rules.affixes[i]
-    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_BOLSTER), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
+    local a = { id = need(row, "id", 1, Defs.AFFIX_MAX), kind = need(row, "kind", 1, Defs.AFFIX_RAGE), from = need(row, "from", 1, Defs.KEYSTONE_MAX) }
     if affixSeen["id" .. a.id] then error("duplicate affix id", 0) end
     affixSeen["id" .. a.id] = true
     if a.kind == Defs.AFFIX_SCALE then
@@ -1916,6 +1916,11 @@ function Sim.compile(content)
       a.stacks = need(row, "stacks", 1, 10)
       a.radius = need(row, "radius", 1, 140) * SUB
       spec.anyBolster = 1
+    end
+    if a.kind == Defs.AFFIX_RAGE then
+      -- A regular or elite enemy at or under the low mark (rules.lowHpBp)
+      -- hits and bolts bp harder; end bosses are spared.
+      a.bp = need(row, "bp", 1, 10000)
     end
     local key = a.kind * 10 + (a.who or 0)
     if affixSeen[key] then error("two affixes of one kind and target", 0) end

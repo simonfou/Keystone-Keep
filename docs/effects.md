@@ -2208,6 +2208,13 @@ a per-enemy column (snapshot format 18, written only in content with such
 a row) and are zeroed with the slot. The board tints a body at three stacks
 or more.
 
+An `AFFIX_RAGE` row (Raging) has `bp` (1 to 10,000). A regular or elite
+enemy (never one with the boss flag) whose health is at or under the low
+mark (`rules.lowHpBp`) hits `bp` harder in melee and with a bolt. Its melee
+hit multiplies into the same product as Bolstering's stacks, then takes the
+one-point share by id; a bolt's power takes a plain `bp` inside the bolt
+branch, so an enemy heal never grows. Nothing is saved.
+
 ### Tower (`tower`)
 
 | Field | Unit, range | Default | What |

@@ -68,7 +68,8 @@ test("affixes: the end screen of a win that opens a level names the affixes that
   eq(hint(5, "won", 6), "Keystone +6 unlocked\n+6 adds Fortified", "a win at +5 opens +6")
   eq(hint(6, "won", 7), "Keystone +7 unlocked\n+7 adds Mortal Wound, Battle Shout", "a win at +6 opens +7")
   eq(hint(7, "won", 8), "Keystone +8 unlocked\n+8 adds Tyrannical", "a win at +7 opens +8")
-  eq(hint(8, "won", 9):find("adds", 1, true), nil, "+9 adds no new affix")
+  eq(hint(8, "won", 9), "Keystone +9 unlocked\n+9 adds Wild Rage", "a win at +8 opens +9")
+  eq(hint(9, "won", 10):find("adds", 1, true), nil, "+10 adds no new affix")
   check(not hint(5, "lost", 0):find("adds", 1, true), "a loss names none")
   check(not hint(5, "won", 0):find("adds", 1, true), "a win that opens nothing names none")
   Main.runUnlocked = 0
@@ -114,4 +115,23 @@ test("affixes: the tower's health bar carries the Mortal Wound stacks it bears, 
   eq(label(), plain .. " x3", "three stacks")
   world.woundUntil = world.tick
   eq(label(), plain, "lapsed")
+end)
+
+test("affixes: at +9 the tooltip lists the five affixes with their numbers from the content", function()
+  local c, ans = session(9)
+  local setup = ans.Panels.frames.setup
+  ans.Main.setLevel(9)
+  local lines, real = {}, ans.Api.showTooltip
+  ans.Api.showTooltip = function(owner, title, rows)
+    for i, row in ipairs(rows) do lines[i] = row.text end
+    return real(owner, title, rows)
+  end
+  c.hover(setup.affixHover)
+  eq(table.concat(lines, "|"), table.concat({
+    "Fortified: Regular enemies: +4% health and damage",
+    "Mortal Wound: Melee hits on the tower: -9% healing a stack",
+    "Battle Shout: A death rallies the pack: +3% a stack",
+    "Tyrannical: Elites and bosses: +10% health and damage",
+    "Wild Rage: Enemies under 20% health: +40% damage",
+  }, "|"), "one line each")
 end)

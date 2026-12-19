@@ -115,6 +115,10 @@ local function rebuildCache(world)
     local a = list[i]
     if a.kind == Defs.AFFIX_WOUND then cache.woundBp, cache.woundMax, cache.woundTicks = a.stepBp, a.stacks, a.ticks end
   end
+  cache.rageBp = 0
+  for i = 1, n do
+    if list[i].kind == Defs.AFFIX_RAGE then cache.rageBp = list[i].bp end
+  end
   cache.bolBp, cache.bolMax, cache.bolRadius = 0, 0, 0
   for i = 1, n do
     local a = list[i]

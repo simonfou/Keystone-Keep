@@ -393,7 +393,7 @@ function World.newCache(spec)
     -- The regular enemies that fell this tick by a hit, where, for Bolstering
     -- (Enemy.bolsterAll); empty between ticks.
     rally = { n = 0, x = filled(MAX, 0), y = filled(MAX, 0) },
-    bolBp = 0, bolMax = 0, bolRadius = 0,
+    bolBp = 0, bolMax = 0, bolRadius = 0, rageBp = 0,
     -- A one-slot skip list for target queries.
     skip = filled(1, 0),
     mods = {

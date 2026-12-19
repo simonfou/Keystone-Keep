@@ -548,6 +548,10 @@ inside the addon.
   hidden 2.5% step, their affixes being their pressure. `tools/bossalone.lua`
   takes `keystone=N` to measure at another level with its affixes. The
   number is a starting value, untuned.
+- Wild Rage (Raging) from +9 (simulation rules 43): a regular or elite enemy
+  at or under the low mark (20% health) hits and bolts 40% harder; end
+  bosses are spared. Level 9 no longer takes the hidden 2.5% step. The
+  number is a starting value, untuned.
 
 ### Changed
 

@@ -62,10 +62,22 @@ end
 -- Enemy s's damage after its weaken.
 -- A bolstered enemy's hit: its damage times (1 + stacks x bp), a point more
 -- for the share of the bodies the fraction names (the spawn's rule).
+-- Wild Rage (Raging) joins the same product: a regular or elite enemy at or
+-- under the low mark hits rageBp harder; an end boss never does.
+local function raging(world, s)
+  local cache, ent = world.cache, world.ent
+  return cache.rageBp > 0 and ent.hp[s] * Defs.BP <= ent.maxHp[s] * world.spec.lowHpBp
+    and not Int.hasBit(ent.flags[s], Defs.FLAG_BOSS)
+end
+
 local function bolstered(world, s, dmg, stacks)
-  local raw = dmg * (Defs.BP + stacks * world.cache.bolBp)
-  local out = floorDiv(raw, Defs.BP)
-  if Int.floorMod(world.ent.id[s] * 7919 + 4111, Defs.BP) < raw - out * Defs.BP then out = out + 1 end
+  local cache = world.cache
+  local f1 = Defs.BP + stacks * cache.bolBp
+  local f2 = raging(world, s) and Defs.BP + cache.rageBp or Defs.BP
+  local raw = dmg * f1 * f2
+  local den = Defs.BP * Defs.BP
+  local out = floorDiv(raw, den)
+  if Int.floorMod(world.ent.id[s] * 7919 + 4111, Defs.BP) * Defs.BP < raw - out * den then out = out + 1 end
   return out
 end
 
@@ -165,6 +177,7 @@ local function resolveCast(world, s, es, tg, stopD)
   if Int.hasBit(es.flags, Defs.FLAG_ELITE) or Int.hasBit(es.flags, Defs.FLAG_BOSS) then scale = cache.dmgBig end
   local power = bp(es.castPower, scale)
   if es.castKind == Defs.CAST_BOLT then
+    if cache.rageBp > 0 and raging(world, s) then power = bp(power, Defs.BP + cache.rageBp) end
     if world.spec.anyWeaken == 1 then power = weakened(world, s, power) end
     local dx, dy = ent.x[tg] - ent.x[s], ent.y[tg] - ent.y[s]
     local reach = stopD
@@ -319,7 +332,7 @@ function Enemy.act(world)
                   if slowA > 0 then cd[slot] = cd[slot] + bp(ent.cooldown[slot], slowA) end
                   local dmg = ent.damage[slot]
                   local stacks = ent.bolster[slot]
-                  if stacks > 0 then dmg = bolstered(world, slot, dmg, stacks) end
+                  if stacks > 0 or world.cache.rageBp > 0 then dmg = bolstered(world, slot, dmg, stacks) end
                   if weaken then dmg = weakened(world, slot, dmg) end
                   local how = 0
                   if avoid and melee and tg == t then how = avoidRoll(world) end

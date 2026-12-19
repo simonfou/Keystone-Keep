@@ -68,6 +68,13 @@ sets.AF_WOUND_DODGE.tower.mods[2] = { stat = D.M_DODGE, value = 10000 }
 sets.AF_BOLSTER = base({ { id = 3, kind = D.AFFIX_BOLSTER, from = 2, bp = 300, stacks = 3, radius = 20 } })
 sets.AF_BOLSTER.waves = { { at = 0, groups = {} } }
 
+-- Raging from 2: +40% at or under the low mark (20%).
+sets.AF_RAGE = base({ { id = 5, kind = D.AFFIX_RAGE, from = 2, bp = 4000 } })
+sets.AF_RAGE.waves = { { at = 0, groups = {} } }
+sets.AF_RAGE_BOLSTER = base({ { id = 5, kind = D.AFFIX_RAGE, from = 2, bp = 4000 },
+  { id = 3, kind = D.AFFIX_BOLSTER, from = 2, bp = 300, stacks = 3, radius = 20 } })
+sets.AF_RAGE_BOLSTER.waves = { { at = 0, groups = {} } }
+
 -- Levels 3 and 5 named in the table; and a level 6 named past the high rule.
 sets.AF_STEPS = base(nil, { [3] = 0, [5] = 5000 })
 sets.AF_STEPS.rules.keystoneBp = 1000
@@ -484,4 +491,63 @@ test("boss alone: a keystone argument measures at that level and says its refere
   local out = p:read("*a")
   p:close()
   check(out:find("keystone=N", 1, true) and not out:find("with its affixes", 1, true), "level 0 is refused: " .. out)
+end)
+
+-- What the first hit or bolt of an enemy of spec index i, left at hp, takes
+-- off the tower.
+local function firstHit(class, i, hp, stacks)
+  local w = run(class, 2)
+  local caster = i == I_CASTER or i == I_BOSSCASTER
+  local s = World.spawnEnemy(w, i, 0, caster and 20 * 256 or nil)
+  local ent = w.ent
+  ent.speed[s] = 0
+  if not caster then ent.dist[s] = 0 end
+  -- A caster's plain attack deals nothing, so only its bolt takes health.
+  if i == I_CASTER or i == I_BOSSCASTER then ent.damage[s], ent.castCd[s] = 0, 0 end
+  if hp then ent.hp[s] = hp end
+  if stacks then ent.bolster[s] = stacks end
+  local t = w.towerSlot
+  local before = ent.hp[t]
+  for _ = 1, 100 do
+    Sim.step(w)
+    if ent.hp[t] < before then break end
+  end
+  return before - ent.hp[t]
+end
+
+test("rage: a regular or elite enemy at or under the low mark hits and bolts 40% harder, an end boss never", function()
+  eq(firstHit("AF_RAGE", I_WALKER, 1000), 100, "above the mark")
+  eq(firstHit("AF_RAGE", I_WALKER, 201), 100, "one point above 20%")
+  eq(firstHit("AF_RAGE", I_WALKER, 200), 140, "at 20%")
+  eq(firstHit("AF_RAGE", I_WALKER, 1), 140, "near death")
+  eq(firstHit("AF_RAGE", I_ELITE, 100), 140, "an elite")
+  eq(firstHit("AF_RAGE", I_BOSS, 100), 100, "a boss is spared")
+  eq(firstHit("AF_RAGE", I_CASTER, 1000), 100, "a bolt above the mark")
+  eq(firstHit("AF_RAGE", I_CASTER, 100), 140, "a bolt under it")
+  eq(firstHit("AF_RAGE", I_BOSSCASTER, 100), 100, "a boss's bolt is spared")
+  eq(firstHit("AF_NONE", I_WALKER, 100), 100, "no affix, no rage")
+end)
+
+test("rage: with Battle Shout the factors multiply in one product before the share of a point", function()
+  -- 100 x 1.03 x 1.40 = 144.2: 144, and one point more for the share of bodies the 0.2 names.
+  local hits = {}
+  for k = 1, 8 do
+    local w = run("AF_RAGE_BOLSTER", 2)
+    local s = World.spawnEnemy(w, I_WALKER, 0)
+    w.ent.speed[s], w.ent.dist[s], w.ent.hp[s], w.ent.bolster[s] = 0, 0, 100, 1
+    local t, before = w.towerSlot, w.ent.hp[w.towerSlot]
+    for _ = 1, 25 do
+      Sim.step(w)
+      if w.ent.hp[t] < before then break end
+    end
+    hits[#hits + 1] = before - w.ent.hp[t]
+  end
+  for _, h in ipairs(hits) do check(h == 144 or h == 145, "a hit of 144 or 145, got " .. h) end
+  eq(firstHit("AF_RAGE_BOLSTER", I_WALKER, 1000, 0), 100, "neither")
+  eq(firstHit("AF_RAGE_BOLSTER", I_WALKER, 1000, 3), 109, "three stacks alone: 109")
+end)
+
+test("rage: the compile check refuses a row with no bp", function()
+  eq(compileError(base({ { id = 5, kind = D.AFFIX_RAGE, from = 2, bp = 0 } })), "content field bp out of range", "bp 0")
+  eq(compileError(base({ { id = 5, kind = D.AFFIX_RAGE, from = 2, bp = 4000 } })), nil, "a good row")
 end)
