@@ -147,25 +147,29 @@ local function untilShown(bns, c, w, expected, n)
 end
 
 test("hero: a piece whose data never comes keeps the display, never loads the unit and asks once a world", function()
-  local bns, c = heroed()
-  c.itemNever[START.chest] = true
-  local w = run("SHAMAN")
-  local worn = outfit(bns, c, "SHAMAN")
-  play(bns, c, w, 600, worn)
-  check(not heroShows(bns, c), "the hero never shows")
-  eq(unitLoads(c), 0, "no unit model loaded")
-  for _, id in pairs(worn) do eq(c.itemRequests[id], 1, "item " .. id .. " asked for once") end
-  eq(displayShown(bns, c), 4588, "the Earth totem stands in")
-  check(bns.Skin.shown() and not bns.Skin.loading(), "a model shows, and nothing loads any more")
-  local holder, scene = hero(bns, c)
-  check(not holder:IsShown() and not scene:IsShown(), "the hero's holder and scene hidden")
+  -- A piece amid the armour, then the weapon, the last piece dressed.
+  for _, never in ipairs({ START.chest, SKINS.SHAMAN.hero.plain.main }) do
+    local what = "item " .. never
+    local bns, c = heroed()
+    c.itemNever[never] = true
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN")
+    play(bns, c, w, 600, worn, what)
+    check(not heroShows(bns, c), what .. ": the hero never shows")
+    eq(unitLoads(c), 0, what .. ": no unit model loaded")
+    for _, id in pairs(worn) do eq(c.itemRequests[id], 1, what .. ": item " .. id .. " asked for once") end
+    eq(displayShown(bns, c), 4588, what .. ": the Earth totem stands in")
+    check(bns.Skin.shown() and not bns.Skin.loading(), what .. ": a model shows, and nothing loads any more")
+    local holder, scene = hero(bns, c)
+    check(not holder:IsShown() and not scene:IsShown(), what .. ": the hero's holder and scene hidden")
 
-  local w2 = run("SHAMAN", 5)
-  play(bns, c, w2, 10, worn)
-  eq(c.itemRequests[START.chest], 2, "the next world asks again")
-  eq(c.itemRequests[START.wrist], 2, "for every piece")
-  eq(unitLoads(c), 0, "still no unit model")
-end, nil, 0.6)
+    local w2 = run("SHAMAN", 5)
+    play(bns, c, w2, 10, worn, what)
+    eq(c.itemRequests[never], 2, what .. ": the next world asks again")
+    eq(c.itemRequests[START.wrist], 2, what .. ": for every piece")
+    eq(unitLoads(c), 0, what .. ": still no unit model")
+  end
+end, nil, 1.2)
 
 test("hero: a refused try-on, or data still pending past the settle, keeps the display; pending once then taken shows", function()
   for _, answer in ipairs({ 1, 2, 7 }) do
@@ -222,6 +226,21 @@ test("hero: an outfit loading late after the class or the world changed never sh
     play(bns, c, m, 60, mage, what)
     check(heroShows(bns, c), what .. ": the Mage shows")
     eq(unitLoads(c), 1, what .. ": one unit model, the Mage's")
+  end
+
+  -- The Warrior's items come late; the next world's class has no hero.
+  do
+    local bns, c = heroed()
+    local warrior = outfit(bns, c, "WARRIOR")
+    for _, id in pairs(warrior) do c.itemDelay[id] = 1 end
+    local w = run("WARRIOR")
+    play(bns, c, w, 5, warrior, "a class with no hero")
+    local p = run("PALADIN")
+    play(bns, c, p, 60, warrior, "a class with no hero")
+    check(not heroShows(bns, c), "a class with no hero: the Warrior's outfit never shows")
+    eq(unitLoads(c), 0, "a class with no hero: no unit model")
+    eq(displayShown(bns, c), 14584, "a class with no hero: its display")
+    check(not bns.Skin.loading(), "a class with no hero: nothing loading")
   end
 
   -- The world changes while the Warrior's outfit settles.
@@ -300,7 +319,14 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   eq(displayShown(bns, c), nil, "the display loads")
   play(bns, c, w, 1, worn)
   eq(displayShown(bns, c), 4588, "the display stands in")
-  check(untilShown(bns, c, w, worn), "the hero shows")
+  local dressedAt
+  for _ = 1, 200 do
+    play(bns, c, w, 1, worn)
+    if not dressedAt and heroCalls(bns, c, "Undress") > 0 then dressedAt = c.time end
+    if heroShows(bns, c) then break end
+  end
+  check(heroShows(bns, c), "the hero shows")
+  check(dressedAt and c.time - dressedAt >= 0.5 - 1e-9, "at least 0.5 s after the dress")
   check(not bns.Skin.loading(), "done loading")
   local _, actor = displayScene(bns, c)
   local holder, scene, a = hero(bns, c)
