@@ -632,6 +632,7 @@ test("skin: a gesture is never restarted before its time, over shots at every rh
       if e.anim ~= 0 then
         starts = starts + 1
         check(e.speed >= 1 and e.speed <= MAX + 1e-9, what .. ": a speed of " .. e.speed .. " within 1 to " .. MAX)
+        if not Skin.SCALE_SPEED then eq(e.speed, 1, what .. ": without scaling, speed 1") end
         if last then
           check(e.at - last.at >= G / last.speed - 1e-9,
             ("%s: a gesture at %.3f restarted %.3f s after one at speed %.3f"):format(what, e.at - start,
@@ -649,12 +650,13 @@ test("skin: a gesture is never restarted before its time, over shots at every rh
     -- The rhythm followed: every shot gestures when the fastest speed
     -- fits a gesture in the gap, else one every few shots. The first
     -- gesture has no gap to go by and plays at speed 1: the second shot
-    -- may land within it.
-    if gap * (1 - Skin.SPEED_MARGIN) >= G / MAX + 0.03 then
+    -- may land within it. Without scaling every gesture plays at speed 1.
+    local top = Skin.SCALE_SPEED and MAX or 1
+    if gap * (1 - Skin.SPEED_MARGIN) >= G / top + 0.03 then
       check(starts >= shots - 1 and starts <= shots, what .. ": " .. starts .. " gestures for " .. shots .. " shots")
       if gap >= G + 0.05 then eq(starts, shots, what .. ": every shot gestured") end
     else
-      local each = math.ceil((G / MAX) / gap - 1e-9) + 1
+      local each = math.ceil((G / top) / gap - 1e-9) + 1
       check(starts >= math.floor(shots / each), what .. ": " .. starts .. " gestures for " .. shots .. " shots")
     end
   end
@@ -677,6 +679,23 @@ test("skin: a gesture's speed follows the gap between the tower's last two shots
   local e = lastCall()
   eq(e[2] .. " " .. tostring(e[4]), "53 nil", "the first shot: speed 1, the plain call")
   eq(select("#", unpack(e)), 2, "one argument")
+  if not Skin.SCALE_SPEED then
+    -- Without scaling every call is the plain one, and no gesture starts
+    -- before the last had its whole length.
+    for _ = 1, 12 do fire(0.4) end
+    for _, x in ipairs(actor.log) do
+      if x[1] == "SetAnimation" then eq(select("#", unpack(x)), 2, "without scaling: one argument") end
+    end
+    local starts, last = 0, nil
+    for _, x in ipairs(gestures(actor)) do
+      if x.anim ~= 0 then
+        if last then check(x.at - last >= Skin.GESTURE_SECONDS - 1e-9, "without scaling: restarted early") end
+        starts, last = starts + 1, x.at
+      end
+    end
+    check(starts >= 4, "without scaling: gestures still play, " .. starts)
+    return
+  end
   local n0 = #gestures(actor)
   fire(0.8)
   eq(#gestures(actor), n0, "0.8 s after a gesture at speed 1: none starts")
@@ -722,19 +741,24 @@ test("skin: a client that raises on a speed gets the plain call at once, and nev
   fire(1)
   fire(0.8)
   fire(0.8)
-  eq(raised, 1, "the speed tried once")
+  -- Without scaling no speed is ever passed.
+  local tried = Skin.SCALE_SPEED and 1 or 0
+  eq(raised, tried, "the speed tried once")
   local log = {}
   for _, e in ipairs(actor.log) do
     if e[1] == "SetAnimation" or e[1] == "SetAnimationRaised" then log[#log + 1] = e[1] .. ":" .. tostring(e[4]) end
   end
-  eq(table.concat(log, " "), "SetAnimation:nil SetAnimationRaised:" .. speedFor(Skin, 0.8) .. " SetAnimation:nil",
-    "raised, then the plain call at once")
+  local expected = "SetAnimation:nil SetAnimation:nil"
+  if Skin.SCALE_SPEED then
+    expected = "SetAnimation:nil SetAnimationRaised:" .. speedFor(Skin, 0.8) .. " SetAnimation:nil"
+  end
+  eq(table.concat(log, " "), expected, "raised, then the plain call at once")
   -- The gesture plays at speed 1, so it has its whole length.
   local n = #gestures(actor)
   fire(Skin.GESTURE_SECONDS * 0.9)
   eq(#gestures(actor), n, "at speed 1 the gesture takes its whole length")
   for _ = 1, 20 do fire(0.3) end
-  eq(raised, 1, "never a speed again")
+  eq(raised, tried, "never a speed again")
   check(#gestures(actor) > n + 3, "gestures still play")
   for _, e in ipairs(gestures(actor)) do eq(e.speed, 1, "every gesture at the plain call") end
 end)

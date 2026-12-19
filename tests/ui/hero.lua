@@ -1104,14 +1104,17 @@ test("hero: renders that gesture, skip shots, stand, pause and resume allocate n
     local tower = w.ent.id[w.towerSlot]
     local ability = form and CLAW or w.spec.abilities[1].id
     local tick = w.tick
+    -- The last renders are quiet for longer than a gesture and its hold
+    -- at speed 1.
+    local lastShot = 600 - math.ceil((Skin.GESTURE_SECONDS + Skin.HOLD_SECONDS) / 0.02) - 1
     local function renders()
       for i = 1, 600 do
         c.time = c.time + 0.02
         w.tick = tick + i
         -- Shots at a few rhythms, a buff among them, a pause, and a quiet
-        -- last second in which the model stands.
-        if i < 550 and (i % 17 == 0 or i % 23 == 0) then Skin.onEvent("shot", tower, nil, nil, nil, ability) end
-        if i < 550 and i % 41 == 0 then
+        -- end in which the model stands.
+        if i < lastShot and (i % 17 == 0 or i % 23 == 0) then Skin.onEvent("shot", tower, nil, nil, nil, ability) end
+        if i < lastShot and i % 41 == 0 then
           Skin.onEvent("shot", tower, nil, nil, nil, BEAR_BUFF)
           Skin.onEvent("shot", tower, nil, nil, nil, WRATH)
         end
@@ -1125,7 +1128,10 @@ test("hero: renders that gesture, skip shots, stand, pause and resume allocate n
     local kb = T.allocatedKB(renders)
     w.tick = tick
     eq(kb, 0, class .. ": KB allocated by 600 renders")
-    check(sets > 10 and speeds > 5 and pauses >= 2, ("%s: %d animations, %d with a speed, %d pauses"):format(class,
+    -- Without scaling no call carries a speed.
+    local speedsSeen = speeds > 5
+    if not Skin.SCALE_SPEED then speedsSeen = speeds == 0 end
+    check(sets > 10 and speedsSeen and pauses >= 2, ("%s: %d animations, %d with a speed, %d pauses"):format(class,
       sets, speeds, pauses))
     check(not Skin.settling(), class .. ": stood at the end")
   end
