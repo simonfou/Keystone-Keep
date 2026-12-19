@@ -512,10 +512,11 @@ inside the addon.
   prints "Keystone Keep 0.2.0 is available; this is 0.1.0." once per
   session in the player's own chat window, and is kept three days so the
   next login tells it again. An older version heard gets one reply after
-  a random 1 to 5 seconds, dropped when somebody answers first; one send
-  per 10 seconds at most. On from install; a checkbox in the addon's
-  settings turns it off, independently of the brag's mute, and off it
-  sends, answers and prints nothing.
+  a random 1 to 5 seconds, dropped when somebody answers first, and none
+  within 10 seconds of an answer; one send per 10 seconds at most, and
+  one message per newer copy at most after a login. On from install; a
+  checkbox in the addon's settings turns it off, independently of the
+  brag's mute, and off it sends, answers and prints nothing.
 
 ### Changed
 
