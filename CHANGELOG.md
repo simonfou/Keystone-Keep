@@ -514,9 +514,10 @@ inside the addon.
   next login tells it again. An older version heard gets one reply after
   a random 1 to 5 seconds, dropped when somebody answers first, and none
   within 10 seconds of an answer; one send per 10 seconds at most, and
-  one message per newer copy at most after a login. On from install; a
-  checkbox in the addon's settings turns it off, independently of the
-  brag's mute, and off it sends, answers and prints nothing.
+  one message per newer copy at most after a login while messages arrive
+  within 2.5 seconds. On from install; a checkbox in the addon's settings
+  turns it off, independently of the brag's mute, and off it sends,
+  answers and prints nothing.
 
 ### Changed
 
