@@ -899,9 +899,9 @@ end
 ---------------------------------------------------------------------------
 -- Boss alone: how long each family takes to kill the boss on its own.
 
--- Keystone level of the boss-alone run: the last level of the ladder's
--- tuned line. The boss stands at the scale of the wave that brings it,
--- with no affix on top.
+-- Keystone level of the boss-alone run: the last level before the
+-- affixes, which start at 6 (docs/design.md, "Keystone levels"). The boss
+-- stands at the scale of the wave that brings it, with no affix on top.
 Balance.BOSS_KEYSTONE = 5
 -- The keystone tools/bossalone.lua measures at when it is asked for another
 -- level (nil: BOSS_KEYSTONE). Only a report: the pinned references stay at
@@ -999,13 +999,14 @@ local function checkWaves(content)
 end
 
 -- The bosses of a content's own roster that its waves bring, in roster
--- order: { kind, scale }, kind an enemy with the boss flag, scale its
--- boss-alone wave scale in bp (the scale of the first of the content's
--- waves that holds it, in its groups or in any of its alternatives,
--- under any family pair, 10000 when the wave sets none). A boss no wave
--- holds is left out. Raises when none is
--- left, and on a wave, alternative or group field outside WAVE_FIELDS,
--- ALT_FIELDS and GROUP_FIELDS.
+-- order: { kind, scale }, kind an enemy with the boss flag, scale in bp
+-- the scale of the first of the content's waves that holds it, in its
+-- groups or in any of its alternatives, under any family pair (10000
+-- when the wave sets none). The boss-alone run reads Balance.endBosses
+-- instead, which puts each end boss at the last wave's scale. A boss no
+-- wave holds is left out. Raises when none is left, and on a wave,
+-- alternative or group field outside WAVE_FIELDS, ALT_FIELDS and
+-- GROUP_FIELDS.
 function Balance.bosses(Sim, content)
   checkWaves(content)
   local out = {}
@@ -1087,8 +1088,9 @@ function Balance.endBoss(Sim, content)
   return ends[1]
 end
 
--- The boss-alone wave scale, in bp, of the content's boss of that kind
--- (nil: its first boss).
+-- The scale in bp of the first wave that holds the content's boss of
+-- that kind (nil: its first boss), as Balance.bosses reads it; the
+-- boss-alone run's scale is Balance.endBosses'.
 function Balance.bossScale(Sim, content, kind)
   for _, b in ipairs(Balance.bosses(Sim, content)) do
     if kind == nil or b.kind == kind then return b.scale end

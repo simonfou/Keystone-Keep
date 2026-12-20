@@ -312,12 +312,14 @@ tune:
   Hogger), the same against each boss of a slot: Discipline 1542 and
   1269, Holy 2116 and 1843, Shadow 1504 and 1349 (x1.22 to x1.98 the
   roster's references of 1071 and 1037 ticks: Holy past x1.5 on both).
-  The margins against the real tower: Discipline 39.60 and 55.00, Holy
-  no health lost and 495.00, Shadow 13.56 and 14.78. The boss-alone run
-  is not tuned: it reads the tower's 990 health against the end boss's
-  damage, and it drops the tree, so Ultimate Penitence's volleys, Halo's
-  burn and Mind Sear's pulses are not in those figures. Holy's build
-  holds no Chastise, which belongs to no family.
+  The margins against the real tower, each the median of its five
+  seeds: Discipline 39.60 and 55.00, Holy none lost and 495.00, Shadow
+  13.56 and 14.78. Holy's "none lost" against a heavy boss is that
+  median: three seeds lose no health, the other two lose 3 and 7. The
+  boss-alone run is not tuned: it reads the tower's 990 health against
+  the end boss's damage, and it drops the tree, so Ultimate Penitence's
+  volleys, Halo's burn and Mind Sear's pulses are not in those figures.
+  Holy's build holds no Chastise, which belongs to no family.
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20). The
   family pickers' runs end on waves 11 and 12, but for one Discipline
   win:
