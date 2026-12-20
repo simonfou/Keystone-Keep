@@ -478,7 +478,7 @@ return {
       for k = 2, #t do eq(t[k] - t[k - 1], 16, "a swing every 16 ticks") end
     end },
 
-    { "Seal of Command: a 70% strike on about 35% of hits; its judgement deals 500%, double on a stunned enemy", function()
+    { "Seal of Command: a 70% strike on about 35% of hits; its judgement deals 450%, double on a stunned enemy", function()
       local w = newRun()
       own(w, C_COMMAND)
       local swings, procs = 0, 0
@@ -492,10 +492,10 @@ return {
       own(a, C_COMMAND)
       local s = park(a, K.SWARMER, 15, 0)
       local _, _, _, dmg = fire(a, JUDGE_COMMAND)
-      eq(dmg[s], 200, "500% of U")
+      eq(dmg[s], 180, "450% of U")
       a.ent.stunUntil[s] = a.tick + 40
       _, _, _, dmg = fire(a, JUDGE_COMMAND)
-      eq(dmg[s], 400, "double on a stunned enemy")
+      eq(dmg[s], 360, "double on a stunned enemy")
       _, _, _, dmg = fire(a, COMMAND_HIT)
       eq(dmg[s], 28, "the strike: 70% of U")
     end },
@@ -2153,8 +2153,8 @@ return {
         "At 8 s Holy Shock's runs win 31.7%, against 42.5% at 5 s",
         "With 250% and 400% every 15 s Holy Shock's runs win 12.5%; with Holy Shock 450% alone 26.7%; with both 42.5%",
         "at the design's numbers Seal of Fury's runs win 75.8%, against 20.0% as built",
-        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 3.62 and 3.43 (5.07 and"
-          .. " 4.72 as built)" }
+        "Seal of Command's runs win 10.8%, and the Retribution build's boss-alone margins read 3.62 and 3.43 (4.70 and"
+          .. " 4.53 as built)" }
       local covered = {}
       local function cover(p)
         local at = 1

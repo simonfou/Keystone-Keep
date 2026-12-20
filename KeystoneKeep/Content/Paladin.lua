@@ -164,7 +164,7 @@ Content.paladin = {
     { id = FURY_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 2000,
       sel = { NEAREST } },
     { id = JUDGE_COMMAND, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,
-      tags = SPELL + JUDGE, power = 50000, vsMark = D.MARK_STUNNED, vsBp = 10000, sel = { NEAREST } },
+      tags = SPELL + JUDGE, power = 45000, vsMark = D.MARK_STUNNED, vsBp = 10000, sel = { NEAREST } },
     { id = COMMAND_HIT, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY, power = 7000,
       sel = { NEAREST } },
     { id = JUDGE_CRUSADER, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 60, school = D.HOLY,

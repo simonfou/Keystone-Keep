@@ -575,6 +575,9 @@ inside the addon.
 
 ### Changed
 
+- Seal of Command's Judgement deals 450% of U, down from 500%, so the
+  Paladin's forced Seal of Command wins 45.5% of its runs on the balance
+  gate's independent tables, under the 50% bound.
 - A class's content compiles when the class is first chosen, shown or
   played, not all nine at the first window open, and a run's random
   streams jump from its first stream: opening the window takes about
