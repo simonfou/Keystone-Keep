@@ -580,6 +580,10 @@ inside the addon.
 
 ### Changed
 
+- The tower's model, the hero or a creature, draws 1.5 times larger: its
+  scene is 42 arena units on a side, up from 28. It stands where it
+  stood, its feet near the tower's bottom edge, and grows upward; the
+  ability rows stay above it.
 - A class's content compiles in less than half the time, to the same
   content hash: the hash reads each integer without a helper call, and a
   wave group finds its enemy by kind in a table. Opening the window takes

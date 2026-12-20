@@ -54,10 +54,13 @@ local Skin = {}
 ns.Skin = Skin
 
 local UNIT = 256
--- The scene's side and how far it stands above the tower's centre, in
--- arena units.
-local SIZE_UNITS = 28
-local RAISE_UNITS = 4
+-- The scene's side and how far its bottom edge lies under the tower's
+-- centre, in arena units. A standing body fills the scene's height, so
+-- its feet rest near the tower's bottom edge (the tower look's radius,
+-- 8), and a larger side grows the model upward only.
+local SIZE_UNITS = 42
+local FOOT_UNITS = 10
+local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the window is hidden.

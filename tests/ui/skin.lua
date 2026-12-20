@@ -417,13 +417,16 @@ test("skin: the scene sits between the board's enemies and its canvas, never tak
   eq(scene:GetFrameLevel(), board:GetFrameLevel() + 2, "the scene above the enemies")
   eq(canvas:GetFrameLevel(), board:GetFrameLevel() + 3, "the canvas above the scene")
   check(scene.mouse == nil, "the scene never takes the mouse")
+  -- An in-game review found the tower's model too small on a 28-unit
+  -- scene: the scene is 1.5 times that, its bottom edge kept 10 units
+  -- under the tower's centre, where the model stood on the tower.
   local scale = 500 / (2 * w.arenaHalf)
-  eq(scene.w, 28 * 256 * scale, "28 arena units wide")
-  eq(scene.h, 28 * 256 * scale, "and high")
+  eq(scene.w, 42 * 256 * scale, "42 arena units wide")
+  eq(scene.h, 42 * 256 * scale, "and high")
   local point, rel, relPoint, x, y = scene:GetPoint(1)
   check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
   eq(x, w.ent.x[w.towerSlot] * scale, "on the tower")
-  eq(y, (w.ent.y[w.towerSlot] + 4 * 256) * scale, "raised 4 units")
+  eq(y, (w.ent.y[w.towerSlot] + 11 * 256) * scale, "raised 11 units, its bottom edge 10 under the tower's centre")
   local sizes = 0
   local setSize = scene.SetSize
   scene.SetSize = function(...) sizes = sizes + 1 return setSize(...) end
@@ -432,7 +435,7 @@ test("skin: the scene sits between the board's enemies and its canvas, never tak
   board:SetSize(400, 400)
   render(bns, w, 5)
   eq(sizes, 1, "re-anchored once on a new scale")
-  eq(scene.w, 28 * 256 * 400 / (2 * w.arenaHalf), "to the new scale")
+  eq(scene.w, 42 * 256 * 400 / (2 * w.arenaHalf), "to the new scale")
 end)
 
 -- The animations the scene's actors were asked for, in order.
