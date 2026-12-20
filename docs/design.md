@@ -106,7 +106,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   - The starter draft names the run's threat on its second line, with
     the answer it asks of the tower ("Swarms: hit many at once"), before
     the starter is chosen (section 5); its title names the run's two
-    families ("Defias and the Scourge").
+    families ("Defias and the Scourge"). The same words stay along the
+    board's top edge as the run's title through every wave, in outlined
+    letters under the enemies, and step under an end boss's strip.
 - **Slots**: 6 active slots for most classes, typed slots included (Seal, pet,
   Finisher, Poison, Opener, Aura, Armor, Ward, Demon, Curse, Bane). The
   Shaman has 3 spell slots plus 4 element totem slots, the Druid 6 spell

@@ -8,7 +8,9 @@ local addonName, ns = ...
 -- A bar follows its entity by id, so a death elsewhere does not move the
 -- others. Anchors, widths and texts change only when what they show does.
 -- The strip names its boss by the locale key ENEMY_<kind> when one is
--- set, and shows its health alone otherwise.
+-- set, and shows its health alone otherwise. Bars.stripBottom tells how
+-- far down it reaches, so the run's title (UI/RunTitle.lua) steps under
+-- it.
 
 local Bars = {}
 ns.Bars = Bars
@@ -21,6 +23,10 @@ local BAR_MIN_W = 8
 local BAR_GAP = 1
 local STRIP_H = 6
 local STRIP_PAD = 4
+-- The strip's name line, NAME_GAP under its bar: its font and that
+-- font's size in px (FontStyles.xml: GameFontHighlightSmall, 10).
+local NAME_FONT, NAME_PX = "GameFontHighlightSmall", 10
+local NAME_GAP = 1
 local BACK = { 0.08, 0.04, 0.04, 0.85 }
 local FILL = { 0.9, 0.25, 0.15, 1 }
 local BOSS_FILL = { 0.75, 0.2, 0.85, 1 }
@@ -115,8 +121,8 @@ local function newStrip()
 	color(fill, BOSS_FILL)
 	fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
 	fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)
-	local text = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	text:SetPoint("TOP", back, "BOTTOM", 0, -1)
+	local text = canvas:CreateFontString(nil, "OVERLAY", NAME_FONT)
+	text:SetPoint("TOP", back, "BOTTOM", 0, -NAME_GAP)
 	back:Hide()
 	fill:Hide()
 	text:Hide()
@@ -192,6 +198,16 @@ function Bars.entity(id, flags, hp, maxHp, x, y, px, kind, top)
 		bar.back:SetPoint("BOTTOMLEFT", canvas, "CENTER", bx, by)
 		bar.x, bar.y = bx, by
 	end
+end
+
+-- How far down from the board's top edge the end boss's strip reaches,
+-- its name line included, while it shows; nil while it does not. As of
+-- the last Bars.finish.
+function Bars.stripBottom()
+	if strip and strip.shown then
+		return STRIP_PAD + STRIP_H + NAME_GAP + NAME_PX
+	end
+	return nil
 end
 
 -- The number of entity bars shown, for the tests.

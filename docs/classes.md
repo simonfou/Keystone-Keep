@@ -125,7 +125,12 @@ no enemy's token or square covers the tower, its model or its overlay;
 what the canvas draws for an enemy (its health bar, a bolt, a spark, a
 death or an explosion) can still cross them. Over the canvas, the
 ability rows (`UI/Labels.lua`) draw under the wave and boss
-announcements (`UI/Announce.lua`), both under the window's overlay. A
+announcements (`UI/Announce.lua`), both under the window's overlay.
+Under both frames, on the board's own frame, the run's title
+(`UI/RunTitle.lua`) names the run's family pair along the top edge in
+`GameFontNormalLargeOutline` (16 px, gold, outlined) while the run plays,
+so every entity draws over it; it steps under the boss's health strip
+while that shows. A
 token is never drawn over the tower either: where its ring's disc would overlap the disc
 of the tower's square (the tower look's size, whether the square or the
 model shows), the token is drawn pushed out along the ray from the

@@ -150,8 +150,14 @@ local V_PART = { TOPLEFT = "TOP", TOP = "TOP", TOPRIGHT = "TOP", LEFT = "CENTER"
 local FONTS = {
   GameFontNormal = 12, GameFontNormalSmall = 10, GameFontNormalLarge = 16,
   GameFontHighlight = 12, GameFontHighlightSmall = 10, GameFontHighlightLarge = 16,
-  GameFontDisableSmall = 10, NumberFontNormalSmall = 10,
+  GameFontDisableSmall = 10, NumberFontNormalSmall = 10, GameFontNormalLargeOutline = 16,
 }
+-- What GetFont answers for a font string of each font: Friz Quadrata's
+-- file, and the font's flags ("" for none). GameFontNormalLargeOutline's
+-- is SystemFont_Shadow_Large_Outline's (Fonts.xml): outline NORMAL, which
+-- the client reads back as OUTLINE.
+local FONT_FILE = "Fonts\\FRIZQT__.TTF"
+local FONT_FLAGS = { GameFontNormalLargeOutline = "OUTLINE" }
 local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true, UICheckButtonTemplate = true,
   UIRadioButtonTemplate = true }
 local EVENTS = {
@@ -162,7 +168,7 @@ local EVENTS = {
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
-  "SetTexture", "SetText", "Show", "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID" }
+  "SetTexture", "SetText", "Show", "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID", "SetFont" }
 -- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888: the
 -- -c60 members of the elite frames, the 1x members of the settings gear).
 local ATLASES = {
@@ -462,6 +468,16 @@ function Client.new(opts)
   FontString.SetJustifyH, FontString.SetJustifyV = noop, noop
   -- wrap: false once SetWordWrap(false) asks for one line.
   function FontString:SetWordWrap(on) self.wrap = on end
+  -- The font's file, size in px and flags; SetFont replaces all three, and
+  -- lineHeight follows the size.
+  function FontString:GetFont() return self.fontFile, self.lineHeight, self.fontFlags end
+  function FontString:SetFont(file, height, flags)
+    if type(file) ~= "string" then error("SetFont: the file is not a string", 2) end
+    if type(height) ~= "number" or height <= 0 then error("SetFont: bad height " .. tostring(height), 2) end
+    if flags ~= nil and type(flags) ~= "string" then error("SetFont: the flags are not a string", 2) end
+    self.fontFile, self.lineHeight, self.fontFlags = file, height, flags or ""
+    return true
+  end
 
   -- Frames and buttons.
   local Frame = setmetatable({}, { __index = Region })
@@ -481,6 +497,7 @@ function Client.new(opts)
     if font and not FONTS[font] then error("CreateFontString: unknown font " .. tostring(font), 2) end
     local f = region("FontString", self, FontString)
     f.font, f.lineHeight = font, font and FONTS[font]
+    if font then f.fontFile, f.fontFlags = FONT_FILE, FONT_FLAGS[font] or "" end
     c.created.fonts = c.created.fonts + 1
     return f
   end

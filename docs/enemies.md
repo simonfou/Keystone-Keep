@@ -403,8 +403,9 @@ the same effective health (8160 and 8100 at scale 1).
   and the seed draws the run's pair with even odds: the second draw of
   the same copy of spawn substream 0, so a seed's threat is the same
   with or without pairs. Like the threat, the pair is known before the
-  starter draft, whose title names it, and never saved: a restored run
-  draws it again from its seed.
+  starter draft, whose title names it, as the board's title does through
+  every wave, and never saved: a restored run draws it again from its
+  seed.
 - One wave table serves every pair. The waves are written in slots, and
   each group names one kind a pair (`enemies`, its slot's kind under
   pairs 1 to 11) and spawns its run's pair's kind, with the same

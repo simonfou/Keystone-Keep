@@ -569,6 +569,14 @@ inside the addon.
   Shield's orbs and Shadowguard's charges, which start full, show only once
   their card is owned; before, the Shaman and the Priest showed them from
   the first tick without it.
+- The run's family pair as a title on the board, presentation only: a run
+  that draws a family pair names it along the board's top edge
+  ("Defias and the Scourge") through every wave, in gold letters with a
+  dark outline, under the enemies that walk across it. It hides while a
+  draft, the pause menu or the end screen covers the board, shrinks with
+  the board below the default window, and steps under an end boss's
+  health strip while that shows. Before, the pair was named only as the
+  starter draft's title.
 
 ### Changed
 
