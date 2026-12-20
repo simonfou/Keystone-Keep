@@ -69,11 +69,11 @@ local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 -- game.
 local HERO_ROOM = 1.4
 local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
--- Framed from its box at zoom 1, the body's soles drew about this share
--- of the scene's side under its centre (an in-game capture). The hero's
--- scene is raised so they stand FOOT_UNITS under the tower's centre.
-local HERO_SOLES = 0.55
-local HERO_RAISE_UNITS = HERO_SOLES * SIZE_UNITS - FOOT_UNITS
+-- How far the hero's scene's centre stands over the tower's. Its soles
+-- then draw about 14 units under the tower's centre and 2.5 over the
+-- scene's bottom edge (an in-game capture): where they stood before the
+-- scene grew, when the scene's bottom edge cut them at 10.
+local HERO_RAISE_UNITS = 13.1
 local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the window is hidden.

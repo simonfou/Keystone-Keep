@@ -588,8 +588,10 @@ inside the addon.
   bottom edge, nor its bow at a side. The client draws a body larger than
   the box the camera frames, so the hero's camera stands 1.4 times as far
   on a scene 1.4 times as wide (58.8 arena units), which keeps the body
-  at the same size with room around it, its soles near the tower's bottom
-  edge. The ability rows stand above that scene.
+  at the same size with room around it. Its soles stand where they stood
+  before, about 14 arena units under the tower's centre, where the scene's
+  bottom edge used to cut them at 10. The ability rows stand above that
+  scene.
 - A class's content compiles in less than half the time, to the same
   content hash: the hash reads each integer without a helper call, and a
   wave group finds its enemy by kind in a table. Opening the window takes
