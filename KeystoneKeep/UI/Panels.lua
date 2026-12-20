@@ -18,6 +18,13 @@ local floor, min, max = math.floor, math.min, math.max
 
 local W, H = 280, 320
 local CLASS_W = 120
+-- The draft's offers, from the panel's top: the first's top OFFER_TOP
+-- down, one every OFFER_STEP. A starter draft that names its run's threat
+-- stacks one line more above them (title, threat, answer, affixes), so
+-- its offers start STARTER_TOP down; it deals three offers and no Skip,
+-- which still end inside the panel.
+local OFFER_TOP, OFFER_STEP = 58, 56
+local STARTER_TOP = 74
 local MIN_SCALE = 0.7
 local ROMAN = { "I", "II", "III", "IV" }
 -- The Talents screen, in units from its top centre: the class tree left
@@ -67,6 +74,8 @@ local USE_GAP = 16
 local BUSY_SECONDS = 0.4
 local GOOD = { 0.2, 1, 0.2 }
 local BAD = { 1, 0.4, 0.4 }
+-- The run's threat, in outlined letters.
+local THREAT = { 1, 0.5, 0.1 }
 local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
@@ -897,16 +906,24 @@ local function buildDraft(parent)
 	local p = panel(parent, "draft")
 	p.title = label(p, "GameFontNormalLarge")
 	p.title:SetPoint("TOP", p, "TOP", 0, -12)
+	-- The run's threat, on the starter draft only, between the title and
+	-- the second line, which then holds the threat's answer
+	-- (stackDraft).
+	p.threat = label(p, "GameFontNormalOutline")
+	p.threat:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
+	p.threat:SetTextColor(THREAT[1], THREAT[2], THREAT[3])
+	p.threat:Hide()
 	p.sub = label(p)
 	p.sub:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
 	-- The run's affixes, on the starter draft only.
 	p.affixes = label(p, "GameFontNormalSmall")
 	p.affixes:SetPoint("TOP", p.sub, "BOTTOM", 0, -2)
+	p.kkThreat = false
 	p.offers = {}
 	for i = 1, 4 do
 		local b = CreateFrame("Button", nil, p)
 		b:SetSize(W - 16, 50)
-		b:SetPoint("TOP", p, "TOP", 0, -58 - (i - 1) * 56)
+		b:SetPoint("TOP", p, "TOP", 0, -OFFER_TOP - (i - 1) * OFFER_STEP)
 		b.border = b:CreateTexture(nil, "BACKGROUND", nil, -1)
 		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
 		b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
@@ -965,6 +982,41 @@ function Panels.skipLabel(bp)
 	return string.format(L.SKIP_FMT, math.max(1, math.floor((bp + 50) / 100)))
 end
 
+-- The locale id of world's threat words, THREAT_NAME_<id> and
+-- THREAT_ANSWER_<id>: its pair's own (Content.pairLines) where the pair
+-- words it its own way, else the threat's number. nil for a run without
+-- a threat.
+function Panels.threatId(world)
+	local t = world.threat
+	if t <= 0 then
+		return nil
+	end
+	local lines = world.spec.pairN > 1 and ns.Content.pairLines and ns.Content.pairLines[world.pair] or nil
+	return lines and lines.threat and lines.threat[t] or tostring(t)
+end
+
+-- Lays draft panel p out with the threat's line above the second line,
+-- or the second line under the title, and the offers below either; only
+-- when that changes.
+local function stackDraft(p, threat)
+	if p.kkThreat == threat then
+		return
+	end
+	p.kkThreat = threat
+	p.sub:ClearAllPoints()
+	if threat then
+		p.threat:Show()
+		p.sub:SetPoint("TOP", p.threat, "BOTTOM", 0, -2)
+	else
+		p.threat:Hide()
+		p.sub:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
+	end
+	local top = threat and STARTER_TOP or OFFER_TOP
+	for i = 1, #p.offers do
+		p.offers[i]:SetPoint("TOP", p, "TOP", 0, -top - (i - 1) * OFFER_STEP)
+	end
+end
+
 function refreshDraft(p)
 	local L = ns.L
 	local world = ns.Driver.getWorld()
@@ -977,19 +1029,23 @@ function refreshDraft(p)
 	end
 	if d.n == 0 then
 		-- A run of content that draws family pairs names its pair as the
-		-- title (Content.pairLines); a run with a threat names it on the
-		-- second line, in its pair's own words where the pair has them.
+		-- title (Content.pairLines); a run with a threat names it under
+		-- the title and its answer on the second line, in its pair's own
+		-- words where the pair has them.
 		local lines = spec.pairN > 1 and ns.Content.pairLines and ns.Content.pairLines[world.pair] or nil
 		p.title:SetText(lines and L[lines.title] or L.DRAFT_STARTER)
-		local own = lines and lines.threat and lines.threat[world.threat]
-		if own then
-			p.sub:SetText(L[own])
+		local id = Panels.threatId(world)
+		stackDraft(p, id ~= nil)
+		if id then
+			p.threat:SetText(string.format(L.THREAT_FMT, L["THREAT_NAME_" .. id]))
+			p.sub:SetText(L["THREAT_ANSWER_" .. id])
 		else
-			p.sub:SetText(world.threat > 0 and L["THREAT_LINE_" .. world.threat] or L.DRAFT_STARTER_HINT)
+			p.sub:SetText(L.DRAFT_STARTER_HINT)
 		end
 		local names = ns.Main.affixNames(spec, world.header.keystone)
 		p.affixes:SetText(names and string.format(L.AFFIX_LINE_FMT, world.header.keystone, names) or "")
 	else
+		stackDraft(p, false)
 		p.affixes:SetText("")
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
 		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))

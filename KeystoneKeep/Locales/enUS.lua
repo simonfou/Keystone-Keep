@@ -247,17 +247,26 @@ L.KEEP_4_FACE = "+1 Banish per run per rank"
 -- The draft.
 L.DRAFT_STARTER = "Choose a starting spell"
 L.DRAFT_STARTER_HINT = "Each one leads to a different build."
--- The run's threat, on the starter draft's second line (36 characters at most).
-L.THREAT_LINE_1 = "Swarms: hit many at once"
-L.THREAT_LINE_2 = "Casters: interrupt or focus them"
-L.THREAT_LINE_3 = "Zombies: stop them before they burst"
-L.THREAT_LINE_4 = "Brutes: armor cuts, single targets"
--- Threat 3's line where the Defias hold the heavy half (Content.pairLines).
-L.THREAT_LINE_3_DEFIAS = "Sappers: stop them before they burst"
--- Threat 3's line where the ogres hold the heavy half (Content.pairLines).
-L.THREAT_LINE_3_OGRES = "Fireguts: stop them before they blow"
--- Threat 3's line where the demons hold the heavy half (Content.pairLines).
-L.THREAT_LINE_3_DEMONS = "Infernals: stop them before they hit"
+-- The run's threat on the starter draft, under its title: THREAT_FMT with
+-- the threat's name, then the answer it asks of the tower on the line
+-- below (36 characters at most). By threat, then threat 3's own words
+-- where the Defias, the ogres or the demons hold the heavy half
+-- (Content.pairLines).
+L.THREAT_FMT = "Threat: %s"
+L.THREAT_NAME_1 = "Swarms"
+L.THREAT_ANSWER_1 = "Hit many at once"
+L.THREAT_NAME_2 = "Casters"
+L.THREAT_ANSWER_2 = "Interrupt or focus them"
+L.THREAT_NAME_3 = "Zombies"
+L.THREAT_ANSWER_3 = "Stop them before they burst"
+L.THREAT_NAME_4 = "Brutes"
+L.THREAT_ANSWER_4 = "Armor cuts, single targets"
+L.THREAT_NAME_3_DEFIAS = "Sappers"
+L.THREAT_ANSWER_3_DEFIAS = "Stop them before they burst"
+L.THREAT_NAME_3_OGRES = "Fireguts"
+L.THREAT_ANSWER_3_OGRES = "Stop them before they blow"
+L.THREAT_NAME_3_DEMONS = "Infernals"
+L.THREAT_ANSWER_3_DEMONS = "Stop them before they hit"
 -- The roster's family pairs, the starter draft's title in their runs
 -- (Content.pairLines; no longer than DRAFT_STARTER).
 L.PAIR_1 = "Murlocs and the Scourge"

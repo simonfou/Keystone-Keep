@@ -818,8 +818,8 @@ local function report(class, outdir, opt)
     local rows, read = Balance.threatCells({ random = random.runs, skip = skip.runs, values = values, forced = fr },
       spec.threatN, function(i) return Sim.World.threatOf(spec, 1000 + 7919 * i) end)
     local function threatName(t)
-      local s = L["THREAT_LINE_" .. t]
-      return s and s.text:match("^([^:]+):") or ("threat " .. t)
+      local s = L["THREAT_NAME_" .. t]
+      return s and s.text or ("threat " .. t)
     end
     local g = Balance.G8
     local holds, top, low = true, nil, nil

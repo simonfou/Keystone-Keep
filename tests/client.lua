@@ -151,13 +151,15 @@ local FONTS = {
   GameFontNormal = 12, GameFontNormalSmall = 10, GameFontNormalLarge = 16,
   GameFontHighlight = 12, GameFontHighlightSmall = 10, GameFontHighlightLarge = 16,
   GameFontDisableSmall = 10, NumberFontNormalSmall = 10, GameFontNormalLargeOutline = 16,
+  GameFontNormalOutline = 12,
 }
 -- What GetFont answers for a font string of each font: Friz Quadrata's
 -- file, and the font's flags ("" for none). GameFontNormalLargeOutline's
--- is SystemFont_Shadow_Large_Outline's (Fonts.xml): outline NORMAL, which
--- the client reads back as OUTLINE.
+-- is SystemFont_Shadow_Large_Outline's and GameFontNormalOutline's is
+-- SystemFont_Shadow_Med1_Outline's (Fonts.xml): outline NORMAL, which the
+-- client reads back as OUTLINE.
 local FONT_FILE = "Fonts\\FRIZQT__.TTF"
-local FONT_FLAGS = { GameFontNormalLargeOutline = "OUTLINE" }
+local FONT_FLAGS = { GameFontNormalLargeOutline = "OUTLINE", GameFontNormalOutline = "OUTLINE" }
 local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true, UICheckButtonTemplate = true,
   UIRadioButtonTemplate = true }
 local EVENTS = {

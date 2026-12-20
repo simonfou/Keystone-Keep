@@ -95,22 +95,23 @@ Content.addVisuals("ROSTER", {
 
 -- The roster's family pairs as the starter draft names them, in the
 -- roster's pair order (rules.pairs): per pair, the locale key of the
--- title that names its two families, and by threat the key of a threat
--- line the pair words its own way. Threat 3's line names the heavy half's
--- sapper: the Scourge's zombie in pairs 1, 2 and 4 (THREAT_LINE_3), the
--- Defias' goblin engineer in pairs 3 and 5, the ogres' Firegut in pairs 6,
--- 7 and 8, the demons' searing infernal in pairs 9, 10 and 11. Every other
--- line is THREAT_LINE_<t>.
+-- title that names its two families, and by threat the id of the threat's
+-- words where the pair words it its own way: the threat shows as
+-- THREAT_NAME_<id> and THREAT_ANSWER_<id>. Threat 3 names the heavy half's
+-- sapper: the Scourge's zombie in pairs 1, 2 and 4 (id 3), the Defias'
+-- goblin engineer in pairs 3 and 5, the ogres' Firegut in pairs 6, 7 and
+-- 8, the demons' searing infernal in pairs 9, 10 and 11. Every other
+-- threat t's id is t.
 Content.pairLines = {
   { title = "PAIR_1" },
   { title = "PAIR_2" },
-  { title = "PAIR_3", threat = { [3] = "THREAT_LINE_3_DEFIAS" } },
+  { title = "PAIR_3", threat = { [3] = "3_DEFIAS" } },
   { title = "PAIR_4" },
-  { title = "PAIR_5", threat = { [3] = "THREAT_LINE_3_DEFIAS" } },
-  { title = "PAIR_6", threat = { [3] = "THREAT_LINE_3_OGRES" } },
-  { title = "PAIR_7", threat = { [3] = "THREAT_LINE_3_OGRES" } },
-  { title = "PAIR_8", threat = { [3] = "THREAT_LINE_3_OGRES" } },
-  { title = "PAIR_9", threat = { [3] = "THREAT_LINE_3_DEMONS" } },
-  { title = "PAIR_10", threat = { [3] = "THREAT_LINE_3_DEMONS" } },
-  { title = "PAIR_11", threat = { [3] = "THREAT_LINE_3_DEMONS" } },
+  { title = "PAIR_5", threat = { [3] = "3_DEFIAS" } },
+  { title = "PAIR_6", threat = { [3] = "3_OGRES" } },
+  { title = "PAIR_7", threat = { [3] = "3_OGRES" } },
+  { title = "PAIR_8", threat = { [3] = "3_OGRES" } },
+  { title = "PAIR_9", threat = { [3] = "3_DEMONS" } },
+  { title = "PAIR_10", threat = { [3] = "3_DEMONS" } },
+  { title = "PAIR_11", threat = { [3] = "3_DEMONS" } },
 }

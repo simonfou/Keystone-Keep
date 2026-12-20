@@ -580,6 +580,11 @@ inside the addon.
 
 ### Changed
 
+- The starter draft names the run's threat on a line of its own under
+  the title, in outlined orange letters ("Threat: Brutes"), and the
+  answer it asks of the tower on the line below ("Armor cuts, single
+  targets"), where one small white line read "Brutes: armor cuts, single
+  targets". The three starters sit lower to make room.
 - The tower's model, the hero or a creature, draws 1.5 times larger: its
   scene is 42 arena units on a side, up from 28. It stands where it
   stood, its feet near the tower's bottom edge, and grows upward; the
