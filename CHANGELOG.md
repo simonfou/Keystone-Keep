@@ -563,6 +563,15 @@ inside the addon.
   saved data did not load, the mute stays checked and the notice off, and
   the panel says why. The window's title now stops short of the title bar's
   buttons.
+- The tower's counters say what they are: each row of pips starts with the
+  icon of the card that fills its counter and lights its pips in the
+  counter's own colour (Maelstrom Weapon violet, Lightning Shield blue),
+  Rage stays a red bar, and the state badge has a black edge and a thin
+  gold line. Hovering the tower shows a tooltip: its state's name, then
+  each shown counter's name, value over cap and what it does. Lightning
+  Shield's orbs and Shadowguard's charges, which start full, show only once
+  their card is owned; before, the Shaman and the Priest showed them from
+  the first tick without it.
 
 ### Changed
 

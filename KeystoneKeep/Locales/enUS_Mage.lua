@@ -143,3 +143,11 @@ L.CARD_440802 = "Frozen Orb"
 L.CARD_440802_FACE = "6 s orb: 85% Frost + chill a second"
 L.CARD_12472 = "Cold Snap"
 L.CARD_12472_FACE = "30 s: all Frost spells ready again"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_MAGE_7803 = "Frost Armor"
+L.HEROSTATE_MAGE_7804 = "Mage Armor"
+L.PIP_MAGE_7501 = "Arcane Charges"
+L.PIP_MAGE_7501_TIP = "Arcane Blast adds one; each makes Arcane hit harder."
+L.PIP_MAGE_7502 = "Heating Up"
+L.PIP_MAGE_7502_TIP = "Crits and Fire Blast build it; Pyroblast spends it."

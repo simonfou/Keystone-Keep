@@ -19,7 +19,15 @@ local addonName, ns = ...
 --
 -- A counter shows as a row of pips, or as a bar: the tower's width, thin,
 -- filled by the counter's share of its cap in the entry's colour. A bar
--- whose value changes costs one SetWidth.
+-- whose value changes costs one SetWidth. A pip row starts with the icon
+-- of the card that fills its counter and lights its pips in the entry's
+-- colour, so that a row says which counter it is; a row whose entry names
+-- cards shows only while one is owned. The badge has a black edge and a
+-- thin gold line, which tell it from a counter.
+--
+-- Hovering the tower shows a GameTooltip: its state's name, then each
+-- shown counter's name, value over cap and what it does. The tooltip
+-- reads what the last render drew, and redraws when that changes.
 --
 -- The rows stand inside the tower's square, stacked up from its bottom
 -- edge, and the badge takes its top left quarter, beside the pole of a
@@ -42,7 +50,13 @@ local RING_ALPHA = 0.5
 local PIP_SHARE = 0.16
 local PIP_GAP = 0.3
 local PIP_MAX = 5
-local PIP_ON_R, PIP_ON_G, PIP_ON_B = 1, 0.82, 0.25
+-- A row's icon side as a multiple of a pip's.
+local ICON_SHARE = 1.15
+-- The badge's black edge and the gold line outside it, as shares of the
+-- tower's side.
+local EDGE_BLACK = 0.02
+local EDGE_GOLD = 0.012
+local GOLD_R, GOLD_G, GOLD_B = 1, 0.82, 0.25
 local PIP_OFF_R, PIP_OFF_G, PIP_OFF_B = 0.15, 0.15, 0.15
 -- A bar's height as a share of the tower's side.
 local BAR_SHARE = 0.12
@@ -53,8 +67,11 @@ local ROW_SUB = 2
 local floor = math.floor
 
 local canvas
-local badge, ring
+local badge, ring, badgeGold, badgeBlack
+local hover
 local pipTex = {}
+-- A pip row's icon, by row.
+local iconTex = {}
 -- A bar row's textures: its back and its fill, anchored to the back's
 -- left edge.
 local barBack, barFill = {}, {}
@@ -62,12 +79,17 @@ local barBack, barFill = {}, {}
 -- What the current world's class shows, resolved against its spec:
 -- states[i] = { buff = index, card = index, kind = kind, icon, alpha },
 -- one of buff, card and kind set; rings[i] = { buff = index, r, g, b };
--- pipRows[i] = { ctr = index, n, per } for pips, or { ctr = index, bar =
--- true, cap, r, g, b } for a bar.
-local builtFor
+-- pipRows[i] = { ctr = index, id, cap, n, per, icon, r, g, b, cards } for
+-- pips, or { ctr = index, id, cap, bar = true, r, g, b } for a bar; cards
+-- is the indexes of the cards that show the row, or nil. id is the
+-- counter's content id, the tooltip's key. sideShare is a pip's side as a
+-- share of the tower's: PIP_SHARE, less where the class's widest row
+-- would overrun the tower's width.
+local builtFor, builtClass
 local states, stateN = {}, 0
 local rings, ringN = {}, 0
 local pipRows, pipRowN = {}, 0
+local sideShare = PIP_SHARE
 
 -- The kinds noteHidden saw, by the number of the render they were seen in.
 local kindSeen = {}
@@ -79,6 +101,12 @@ local badgeIcon
 local anchoredTo, anchoredPx
 local ringOn, ringLen, ringAlpha
 local rowShown, rowLit, rowPos = {}, {}, {}
+-- What the last render showed, for the tooltip: the state, and each row's
+-- value, 0 for a row not shown.
+local shownState, shownValue = nil, {}
+local worldNow
+local hovering = false
+local tipState, tipValue = nil, {}
 -- A bar's fill as drawn: its width, which the fill keeps while hidden.
 local rowFill = {}
 
@@ -90,10 +118,59 @@ local function newTexture(layer, sub, on)
 	return t
 end
 
+local function showTip()
+	local Api, L = ns.Api, ns.L
+	if not (Api and L and worldNow) then
+		return
+	end
+	local lines = {}
+	if shownState then
+		local key = "HEROSTATE_" .. builtClass .. "_" .. shownState.key
+		lines[#lines + 1] = { text = L[key], r = GOLD_R, g = GOLD_G, b = GOLD_B }
+	end
+	tipState = shownState
+	for j = 1, pipRowN do
+		local v = shownValue[j] or 0
+		tipValue[j] = v
+		if v > 0 then
+			local p = pipRows[j]
+			local key = "PIP_" .. builtClass .. "_" .. p.id
+			lines[#lines + 1] = { text = L.PIP_VALUE_FMT:format(L[key], v, p.cap), r = GOLD_R, g = GOLD_G, b = GOLD_B }
+			lines[#lines + 1] = { text = L[key .. "_TIP"], r = 0.8, g = 0.8, b = 0.8 }
+		end
+	end
+	if #lines > 0 then
+		Api.showTooltip(hover, L.HERO_TIP, lines)
+	else
+		Api.hideTooltip(hover)
+	end
+end
+
+local function stopHover()
+	if hovering then
+		hovering = false
+		if ns.Api then
+			ns.Api.hideTooltip(hover)
+		end
+	end
+end
+
 function Tower.create(parent, board)
 	canvas = parent
 	badge = newTexture("OVERLAY", 1)
 	badge:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+	badgeBlack = newTexture("OVERLAY", 0)
+	badgeBlack:SetColorTexture(0, 0, 0, 1)
+	badgeGold = newTexture("OVERLAY", -1)
+	badgeGold:SetColorTexture(GOLD_R, GOLD_G, GOLD_B, 1)
+	hover = CreateFrame("Frame", nil, parent)
+	hover:EnableMouse(true)
+	hover:Hide()
+	hover:SetScript("OnEnter", function()
+		hovering = true
+		showTip()
+	end)
+	hover:SetScript("OnLeave", stopHover)
 	-- On the board over its background, so under the canvas and the
 	-- tower's model alike: a frame level above draws over any layer.
 	ring = newTexture("BORDER", 0, board)
@@ -108,6 +185,9 @@ local function hideRow(j)
 				row[k]:Hide()
 			end
 		end
+		if iconTex[j] then
+			iconTex[j]:Hide()
+		end
 		if barBack[j] then
 			barBack[j]:Hide()
 			barFill[j]:Hide()
@@ -116,13 +196,21 @@ local function hideRow(j)
 	rowShown[j] = false
 	rowLit[j] = nil
 	rowPos[j] = nil
+	shownValue[j] = 0
 end
 
 local function hideAll()
 	if badge and badgeIcon then
 		badge:Hide()
+		badgeBlack:Hide()
+		badgeGold:Hide()
 	end
 	badgeIcon = nil
+	shownState = nil
+	if hover and hover:IsShown() then
+		stopHover()
+		hover:Hide()
+	end
 	if ring and ringOn then
 		ring:Hide()
 	end
@@ -136,7 +224,7 @@ end
 
 function Tower.reset()
 	hideAll()
-	builtFor = nil
+	builtFor, builtClass, worldNow = nil, nil, nil
 	stateN, ringN, pipRowN = 0, 0, 0
 	frame = frame + 1
 end
@@ -167,8 +255,10 @@ local function build(world)
 	local spec = world.spec
 	builtFor = spec
 	stateN, ringN, pipRowN = 0, 0, 0
+	sideShare = PIP_SHARE
 	local header, content = world.header, ns.Content
 	local class = header and header.class
+	builtClass = class
 	if not class or not content then
 		return
 	end
@@ -176,7 +266,8 @@ local function build(world)
 	local list = content.towerState and content.towerState[class]
 	for i = 1, list and #list or 0 do
 		local e = list[i]
-		local s = { buff = 0, card = 0, kind = 0, icon = e.icon, alpha = (e.alpha or 100) / 100 }
+		local s = { buff = 0, card = 0, kind = 0, icon = e.icon, alpha = (e.alpha or 100) / 100,
+			key = e.buff or e.card or e.kind }
 		local ok = false
 		if e.buff then
 			s.buff = buffIndex[e.buff] or 0
@@ -207,17 +298,34 @@ local function build(world)
 	for i = 1, list and #list or 0 do
 		local e = list[i]
 		local c = counterIndex[e.ctr]
+		local cards
+		if c and e.cards then
+			cards = {}
+			for k = 1, #e.cards do
+				cards[#cards + 1] = cardIndex[e.cards[k]]
+			end
+			-- Cards the spec lacks leave the row out.
+			if #cards == 0 then
+				c = nil
+			end
+		end
 		if c then
 			pipRowN = pipRowN + 1
+			local r, g, b = (e.r or 255) / 255, (e.g or 255) / 255, (e.b or 255) / 255
+			local cap = spec.counters[c].cap
 			if e.bar then
-				pipRows[pipRowN] = { ctr = c, bar = true, cap = spec.counters[c].cap,
-					r = (e.r or 255) / 255, g = (e.g or 255) / 255, b = (e.b or 255) / 255 }
+				pipRows[pipRowN] = { ctr = c, id = e.ctr, bar = true, cap = cap, r = r, g = g, b = b, cards = cards }
 			else
 				local n = e.n or 1
 				if n > PIP_MAX then
 					n = PIP_MAX
 				end
-				pipRows[pipRowN] = { ctr = c, n = n, per = e.per or 1 }
+				pipRows[pipRowN] = { ctr = c, id = e.ctr, cap = cap, n = n, per = e.per or 1, icon = e.icon,
+					r = r, g = g, b = b, cards = cards }
+				local share = 1 / (ICON_SHARE + PIP_GAP + n + (n - 1) * PIP_GAP)
+				if share < sideShare then
+					sideShare = share
+				end
 			end
 		end
 	end
@@ -299,6 +407,29 @@ local function pipRow(j, n)
 	return row
 end
 
+-- Row j's icon, made on first use.
+local function rowIcon(j, file)
+	local t = iconTex[j]
+	if not t then
+		t = newTexture("OVERLAY", ROW_SUB)
+		t:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+		t:SetTexture(file)
+		iconTex[j] = t
+	end
+	return t
+end
+
+-- Whether one of the cards that show a row is owned.
+local function cardsOwned(world, cards)
+	local picks = world.card and world.card.picks
+	for k = 1, #cards do
+		if picks and (picks[cards[k]] or 0) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- Bar row j's textures, made on first use.
 local function barRow(j)
 	local back = barBack[j]
@@ -341,30 +472,41 @@ local function renderBar(j, p, v, towerTex, px, y, relayout)
 end
 
 -- Rows of pips and bars inside the tower's square, one per counter above
--- 0, stacked up from its bottom edge in order with no gap for the rows
--- that do not show.
+-- 0 (and, where the entry names cards, with one owned), stacked up from its
+-- bottom edge in order with no gap for the rows that do not show. A pip
+-- row is its icon, then its pips, centred on the tower's width.
 local function renderPips(world, towerTex, px, relayout)
 	local values = world.ctr and world.ctr.value
-	local side = px * PIP_SHARE
+	local side = px * sideShare
 	local gap = side * PIP_GAP
+	local iconSide = side * ICON_SHARE
 	local y = gap
 	for j = 1, pipRowN do
 		local p = pipRows[j]
 		local v = values and values[p.ctr] or 0
+		if v > 0 and p.cards and not cardsOwned(world, p.cards) then
+			v = 0
+		end
 		if v > 0 and p.bar then
 			renderBar(j, p, v, towerTex, px, y, relayout)
 			y = y + px * BAR_SHARE + gap
 		elseif v > 0 then
 			local row = pipRow(j, p.n)
+			local icon = rowIcon(j, p.icon)
 			if relayout or rowPos[j] ~= y then
+				local left = -(iconSide + gap + p.n * side + (p.n - 1) * gap) / 2
+				icon:SetSize(iconSide, iconSide)
+				icon:SetPoint("BOTTOMLEFT", towerTex, "BOTTOM", left, y)
+				local x = left + iconSide + gap + side / 2
 				for k = 1, p.n do
 					local t = row[k]
 					t:SetSize(side, side)
-					t:SetPoint("BOTTOM", towerTex, "BOTTOM", (k - (p.n + 1) / 2) * (side + gap), y)
+					t:SetPoint("BOTTOM", towerTex, "BOTTOM", x + (k - 1) * (side + gap), y + (iconSide - side) / 2)
 				end
 				rowPos[j] = y
 			end
 			if not rowShown[j] then
+				icon:Show()
 				for k = 1, p.n do
 					row[k]:Show()
 				end
@@ -377,17 +519,18 @@ local function renderPips(world, towerTex, px, relayout)
 			if rowLit[j] ~= lit then
 				for k = 1, p.n do
 					if k <= lit then
-						row[k]:SetColorTexture(PIP_ON_R, PIP_ON_G, PIP_ON_B, 1)
+						row[k]:SetColorTexture(p.r, p.g, p.b, 1)
 					else
 						row[k]:SetColorTexture(PIP_OFF_R, PIP_OFF_G, PIP_OFF_B, 1)
 					end
 				end
 				rowLit[j] = lit
 			end
-			y = y + side + gap
+			y = y + iconSide + gap
 		elseif rowShown[j] then
 			hideRow(j)
 		end
+		shownValue[j] = v
 	end
 end
 
@@ -411,7 +554,14 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 			badge:ClearAllPoints()
 			badge:SetPoint("BOTTOMRIGHT", towerTex, "CENTER", 0, 0)
 			badge:SetPoint("TOPLEFT", towerTex, "TOPLEFT", 0, 0)
+			hover:ClearAllPoints()
+			hover:SetAllPoints(towerTex)
 		end
+		local black, gold = towerPx * EDGE_BLACK, towerPx * (EDGE_BLACK + EDGE_GOLD)
+		badgeBlack:SetPoint("TOPLEFT", badge, "TOPLEFT", -black, black)
+		badgeBlack:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", black, -black)
+		badgeGold:SetPoint("TOPLEFT", badge, "TOPLEFT", -gold, gold)
+		badgeGold:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", gold, -gold)
 		placeRing(towerTex, towerPx)
 		anchoredTo, anchoredPx = towerTex, towerPx
 	end
@@ -436,15 +586,34 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 			badge:SetTexture(icon)
 			if not badgeIcon then
 				badge:Show()
+				badgeBlack:Show()
+				badgeGold:Show()
 			end
 		else
 			badge:Hide()
+			badgeBlack:Hide()
+			badgeGold:Hide()
 		end
 		badgeIcon = icon
 	end
 
 	renderRing(world)
 	renderPips(world, towerTex, towerPx, relayout)
+	worldNow, shownState = world, s
+	if not hover:IsShown() then
+		hover:Show()
+	end
+	if hovering then
+		local changed = tipState ~= s
+		for j = 1, pipRowN do
+			if tipValue[j] ~= shownValue[j] then
+				changed = true
+			end
+		end
+		if changed then
+			showTip()
+		end
+	end
 	frame = frame + 1
 end
 

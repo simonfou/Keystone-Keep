@@ -134,3 +134,10 @@ L.CARD_605_NOTE = "Every 45 s, within 40"
 L.CARD_8122 = "Psychic Scream"
 L.CARD_8122_FACE = "4 s stun on 5 foes within 20"
 L.CARD_8122_NOTE = "Every 30 s; the stun stops casts"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_PRIEST_15473 = "Shadowform"
+L.PIP_PRIEST_5500 = "Inner Focus"
+L.PIP_PRIEST_5500_TIP = "Penance casts build it, for sure Penance crits."
+L.PIP_PRIEST_5501 = "Shadowguard"
+L.PIP_PRIEST_5501_TIP = "A charge hits an attacker with Shadow; they refill."

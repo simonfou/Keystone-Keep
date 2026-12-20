@@ -11,14 +11,16 @@ local test, eq, check = T.test, T.eq, T.check
 -- keys are listed below (ENEMY_, the roster's names, by the test after
 -- the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
-  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_LINE_ = true, AFFIX_ = true }
+  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_LINE_ = true, AFFIX_ = true, PIP_ = true,
+  HEROSTATE_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
 -- names, every draft card's name and face, every node's name and face,
 -- every Keep node's name and face, the abilities named apart
 -- (Content.towerAbility), every card look's name and face
--- (Content.cardLook), the run statuses, the line of each run threat its
+-- (Content.cardLook), the name and line of each counter the tower shows
+-- (Content.pips) and the name of each tower state (Content.towerState), the run statuses, the line of each run threat its
 -- content draws, and for each family pair it draws the starter draft's
 -- title and the pair's own threat lines (Content.pairLines), and the name and
 -- tooltip of each affix its rules declare.
@@ -45,6 +47,13 @@ local function classKeys(class, content)
   for id in pairs(ns.Content.cardLook[class] or {}) do
     keys[#keys + 1] = "LOOK_" .. class .. "_" .. id
     keys[#keys + 1] = "LOOK_" .. class .. "_" .. id .. "_FACE"
+  end
+  for _, e in ipairs(ns.Content.pips[class] or {}) do
+    keys[#keys + 1] = "PIP_" .. class .. "_" .. e.ctr
+    keys[#keys + 1] = "PIP_" .. class .. "_" .. e.ctr .. "_TIP"
+  end
+  for _, e in ipairs(ns.Content.towerState[class] or {}) do
+    keys[#keys + 1] = "HEROSTATE_" .. class .. "_" .. (e.buff or e.card or e.kind)
   end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   for t = 1, spec.threatN do keys[#keys + 1] = "THREAT_LINE_" .. t end

@@ -16,7 +16,13 @@ local addonName, ns = ...
 -- - pips: the counters shown on the tower, in rows in this order: n
 --   pips of per points each, or with bar = true a thin bar the tower's
 --   width, filled by the counter's share of its cap, in r, g and b
---   (0-255).
+--   (0-255). A pip row starts with icon, a FileDataID (the card or node
+--   that fills the counter), and its lit pips take r, g and b. cards,
+--   when given, are card ids of which one must be owned for the row to
+--   show: a counter that starts above 0 would otherwise show before its
+--   card. A row's name and its line on the tooltip are the locale keys
+--   PIP_<CLASS>_<ctr> and PIP_<CLASS>_<ctr>_TIP; a state's name,
+--   HEROSTATE_<CLASS>_<buff, card or kind>.
 --
 -- Content.towerAbility gives an ability the tower fires a name and icon
 -- of its own on the ability rows (UI/Labels.lua), in place of the card's
@@ -117,35 +123,35 @@ Content.pips = {
     { ctr = 1501, bar = true, r = 255, g = 0, b = 0 }, -- Rage
   },
   PALADIN = {
-    { ctr = 2500, n = 3, per = 1 }, -- Swift Retribution
-    { ctr = 2501, n = 4, per = 1 }, -- Reckoning
+    { ctr = 2500, n = 3, per = 1, icon = 236258, r = 120, g = 220, b = 255 }, -- Swift Retribution
+    { ctr = 2501, n = 4, per = 1, icon = 135882, r = 240, g = 90, b = 60 }, -- Reckoning
   },
   HUNTER = {
-    { ctr = 3500, n = 3, per = 1 }, -- Mongoose Bite
+    { ctr = 3500, n = 3, per = 1, icon = 132215, r = 120, g = 210, b = 80 }, -- Mongoose Bite
   },
   ROGUE = {
-    { ctr = 4501, n = 5, per = 1 }, -- combo points
+    { ctr = 4501, n = 5, per = 1, icon = 132292, r = 235, g = 70, b = 70 }, -- combo points
   },
   PRIEST = {
-    { ctr = 5500, n = 3, per = 1 }, -- Inner Focus
-    { ctr = 5501, n = 3, per = 1 }, -- Shadowguard
+    { ctr = 5500, n = 3, per = 1, icon = 135863, r = 230, g = 230, b = 255 }, -- Inner Focus
+    { ctr = 5501, n = 3, per = 1, icon = 136051, r = 160, g = 90, b = 220, cards = { 18137 } }, -- Shadowguard
   },
   SHAMAN = {
-    { ctr = 1, n = 3, per = 1 }, -- Maelstrom Weapon
-    { ctr = 2, n = 3, per = 1 }, -- Lightning Shield orbs
+    { ctr = 1, n = 3, per = 1, icon = 237584, r = 170, g = 110, b = 255 }, -- Maelstrom Weapon
+    { ctr = 2, n = 3, per = 1, icon = 136051, r = 80, g = 170, b = 255, cards = { 324 } }, -- Lightning Shield orbs
   },
   MAGE = {
-    { ctr = 7501, n = 4, per = 1 }, -- Arcane Charges
-    { ctr = 7502, n = 3, per = 1 }, -- Heat
+    { ctr = 7501, n = 4, per = 1, icon = 135735, r = 190, g = 110, b = 255 }, -- Arcane Charges
+    { ctr = 7502, n = 3, per = 1, icon = 135809, r = 255, g = 130, b = 40 }, -- Heat
   },
   WARLOCK = {
-    { ctr = 8501, n = 5, per = 10 }, -- soul shards
+    { ctr = 8501, n = 5, per = 10, icon = 136163, r = 190, g = 80, b = 220 }, -- soul shards
   },
   DRUID = {
-    { ctr = 9501, n = 5, per = 1 }, -- combo points
-    { ctr = 9502, n = 4, per = 1 }, -- Eclipse
-    { ctr = 9503, n = 3, per = 1 }, -- Swipes toward Maul
-    { ctr = 9504, n = 3, per = 1 }, -- Lifebloom
+    { ctr = 9501, n = 5, per = 1, icon = 132115, r = 235, g = 70, b = 70 }, -- combo points
+    { ctr = 9502, n = 4, per = 1, icon = 236151, r = 130, g = 170, b = 255 }, -- Eclipse
+    { ctr = 9503, n = 3, per = 1, icon = 134296, r = 200, g = 140, b = 70 }, -- Swipes toward Maul
+    { ctr = 9504, n = 3, per = 1, icon = 134206, r = 110, g = 220, b = 110 }, -- Lifebloom
   },
 }
 

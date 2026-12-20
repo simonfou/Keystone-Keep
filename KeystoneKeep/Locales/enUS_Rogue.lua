@@ -172,3 +172,9 @@ L.CARD_1310721_NOTE = "Hemorrhage's cooldown too"
 L.CARD_13976 = "Initiative"
 L.CARD_13976_FACE = "+1 point per opener"
 L.CARD_13976_NOTE = "+1 per Ambush crit"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_ROGUE_4451 = "Stealth"
+L.HEROSTATE_ROGUE_4460 = "Shadow Dance"
+L.PIP_ROGUE_4501 = "Combo points"
+L.PIP_ROGUE_4501_TIP = "Builders add points; a finisher spends them."

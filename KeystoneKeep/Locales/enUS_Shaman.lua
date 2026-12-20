@@ -123,3 +123,10 @@ L.CARD_16190_FACE = "+100% cooldown speed 12 s per 45 s"
 L.LOOK_SHAMAN_403 = "Weapon Swing"
 L.LOOK_SHAMAN_403_FACE = "144% within 20 every 2.5 s, cleaves"
 L.LOOK_SHAMAN_403_NOTE = "Each rank +35% swing, 295% at IV"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_SHAMAN_8232 = "Windfury Weapon"
+L.PIP_SHAMAN_1 = "Maelstrom Weapon"
+L.PIP_SHAMAN_1_TIP = "Melee hits add one; at 3, a bolt strikes a caster or an elite."
+L.PIP_SHAMAN_2 = "Lightning Shield"
+L.PIP_SHAMAN_2_TIP = "An orb zaps the attacker when the tower is hit."

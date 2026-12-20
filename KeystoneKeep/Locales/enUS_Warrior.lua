@@ -162,3 +162,10 @@ L.CARD_1310317_FACE = "+15 Rage, 1 s stun: casting or elite"
 L.CARD_1310317_NOTE = "Only while under 20 Rage"
 L.CARD_12975 = "Last Stand"
 L.CARD_12975_FACE = "8% heal, Thunder Clap under 25%"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_WARRIOR_772 = "Battle Stance"
+L.HEROSTATE_WARRIOR_1680 = "Berserker Stance"
+L.HEROSTATE_WARRIOR_6572 = "Defensive Stance"
+L.PIP_WARRIOR_1501 = "Rage"
+L.PIP_WARRIOR_1501_TIP = "Builds as the tower fights; its abilities spend it."

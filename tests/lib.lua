@@ -394,6 +394,9 @@ function T.strayLocaleKeys(class, content, keys, file)
     nodes[node.id] = true
     if node.branch then branches[node.branch] = true end
   end
+  local pipOf, stateOf = {}, {}
+  for _, e in ipairs(ns.Content.pips[class] or {}) do pipOf[e.ctr] = true end
+  for _, e in ipairs(ns.Content.towerState[class] or {}) do stateOf[e.buff or e.card or e.kind] = true end
   local out = {}
   for _, key in ipairs(sortedKeysAny(keys)) do
     if keys[key].file == file then
@@ -405,7 +408,10 @@ function T.strayLocaleKeys(class, content, keys, file)
       local ability = tonumber(key:match("^ABILITY_" .. class .. "_(%d+)$") or "")
       local look = tonumber(key:match("^LOOK_" .. class .. "_(%d+)$") or key:match("^LOOK_" .. class .. "_(%d+)_FACE$")
         or key:match("^LOOK_" .. class .. "_(%d+)_TIP$") or key:match("^LOOK_" .. class .. "_(%d+)_NOTE$") or "")
+      local pip = key:match("^PIP_" .. class .. "_(%d+)$") or key:match("^PIP_" .. class .. "_(%d+)_TIP$")
+      local state = key:match("^HEROSTATE_" .. class .. "_(%d+)$")
       local ok = key == "CLASS_" .. class or key == "PLACE_" .. class
+        or (pip and pipOf[tonumber(pip)]) or (state and stateOf[tonumber(state)])
         or (id and cards[id]) or (node and nodes[node]) or (branch and branches[branch])
         or (ability and own[ability]) or (look and cards[look] and looks[look])
       if not ok then out[#out + 1] = key end

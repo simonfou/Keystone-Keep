@@ -7,7 +7,21 @@ local Sim, ns = T.Sim, T.ns
 local test, eq, check = T.test, T.eq, T.check
 
 local RING_FILE = 130924
+-- Layout and look constants of UI/Tower.lua that these tests read as the
+-- design states them: a pip is 0.16 of the tower's side unless the
+-- widest row would overrun it, a row's icon is 1.15 pips, the gap 0.3 pip.
+local PIP_SHARE, ICON_SHARE, PIP_GAP, OFF = 0.16, 1.15, 0.3, 0.15
+
+-- A pip's side as a share of the tower's, for rows of at most n pips: a
+-- row is its icon, a gap and n pips with a gap between them.
+local function sideShare(n)
+  return math.min(PIP_SHARE, 1 / (ICON_SHARE + PIP_GAP + n + (n - 1) * PIP_GAP))
+end
 local LAYER_RANK = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+
+local function near(a, b, what)
+  check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
+end
 
 -- The board and the tower overlay on a mock client, with the addon's
 -- content (or content) and simulation.
@@ -24,12 +38,14 @@ local function towerOn(content)
 end
 
 -- The overlay's textures under the board: the badge (anchored by its
--- bottom right corner to the tower's centre), the ring (the round
--- mask on two anchors), the bars (a back anchored by its bottom, its fill
--- anchored to the back's left edge) and the pips (the other textures
--- anchored by their bottom), shown or not.
+-- bottom right corner to the tower's centre) and its two edge textures
+-- (anchored to the badge, the black one over the gold), the ring (the
+-- round mask on two anchors), the bars (a back anchored by its bottom,
+-- its fill anchored to the back's left edge), the rows' icons (anchored by
+-- their bottom left corner) and the pips (the other textures anchored by
+-- their bottom), shown or not.
 local function parts(c, Board)
-  local out = { pips = {}, bars = {} }
+  local out = { pips = {}, bars = {}, icons = {}, edges = {} }
   local backs = {}
   for _, r in ipairs(c.regions) do
     local p = r.points
@@ -45,6 +61,10 @@ local function parts(c, Board)
         out.badge = r
       elseif #p == 2 and r.file == RING_FILE then
         out.ring = r
+      elseif #p == 2 and p[1].rel == out.badge then
+        out.edges[#out.edges + 1] = r
+      elseif #p == 1 and p[1].point == "BOTTOMLEFT" and p[1].relPoint == "BOTTOM" then
+        out.icons[#out.icons + 1] = r
       elseif #p == 1 and p[1].point == "BOTTOM" and backs[r] then
         out.bars[#out.bars + 1] = { back = r, fill = backs[r] }
       elseif #p == 1 and p[1].point == "BOTTOM" then
@@ -89,7 +109,7 @@ local function pipRows(c, Board)
     local row = rows[y]
     table.sort(row, function(a, b) return a.points[1].x < b.points[1].x end)
     local s = {}
-    for k, t in ipairs(row) do s[k] = t.color[1] == 1 and "x" or "o" end
+    for k, t in ipairs(row) do s[k] = t.color[1] ~= OFF and "x" or "o" end
     out[#out + 1] = table.concat(s)
   end
   return table.concat(out, " ")
@@ -345,26 +365,26 @@ test("tower: counters show as pips inside the tower's square, a row only while i
   eq(pips("WARLOCK", { [8501] = 30 }), "xxxoo", "Warlock: 3 shards")
   eq(pips("WARLOCK", { [8501] = 35 }), "xxxoo", "Warlock: 35, a fourth shard not yet whole")
   eq(pips("PALADIN", { [2500] = 0, [2501] = 0, [2502] = 500 }), "", "a store shows none")
-  local druid, Db, dc = pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 })
+  local druid, Db, dc, dw = pips("DRUID", { [9501] = 0, [9502] = 2, [9503] = 0, [9504] = 3 })
   eq(druid, "xxoo xxx", "rows stacked")
-  local ys, xs, side = {}, {}, nil
+  -- Each row's icon stands on the row's line: the first one gap over the
+  -- tower's bottom edge, the second a gap over the first icon's top.
+  local tb, th = select(2, dc.rect(towerTexture(dc, Db, dw))), select(4, dc.rect(towerTexture(dc, Db, dw)))
+  local side
   for _, t in ipairs(parts(dc, Db).pips) do
-    if t:IsVisible() then
-      local y = t.points[1].y
-      if not ys[y] then
-        ys[y] = true
-        ys[#ys + 1] = y
-      end
-      if #ys == 1 then xs[#xs + 1] = t.points[1].x end
-      side = select(3, dc.rect(t))
-    end
+    if t:IsVisible() then side = select(3, dc.rect(t)) end
   end
-  table.sort(ys)
-  table.sort(xs)
-  local pitch = xs[2] - xs[1]
-  eq(#ys, 2, "two rows")
-  check(math.abs(ys[1] - (pitch - side)) < 1e-6, "the first row one gap over the tower's bottom edge")
-  check(math.abs(ys[2] - (ys[1] + pitch)) < 1e-6, "the second right over the first, no gap for the hidden rows")
+  local gap, iconSide = side * PIP_GAP, side * ICON_SHARE
+  local icons = {}
+  for _, t in ipairs(parts(dc, Db).icons) do
+    if t:IsVisible() then icons[#icons + 1] = t end
+  end
+  table.sort(icons, function(a, b) return select(2, dc.rect(a)) < select(2, dc.rect(b)) end)
+  eq(#icons, 2, "two rows")
+  near(side, sideShare(5) * th, "a pip: the Druid's widest row, 5 pips, sets the share")
+  near(select(3, dc.rect(icons[1])), iconSide, "an icon 1.15 pips wide")
+  near(select(2, dc.rect(icons[1])), tb + gap, "the first row one gap over the tower's bottom edge")
+  near(select(2, dc.rect(icons[2])), tb + gap + iconSide + gap, "the second right over the first, no gap for the hidden rows")
 
   local rows, Board, c, w = pips("PALADIN", { [2500] = 1, [2501] = 2 })
   eq(rows, "xoo xxoo", "Paladin: two rows")
@@ -522,21 +542,23 @@ T.eachClass("every tower look names a ward kind, buff, card or counter it owns",
     for _, e in ipairs(C.pips[class] or {}) do
       local i = spec.counterIndex[e.ctr]
       check(i, where(e) .. ": a counter of the class")
+      for _, id in ipairs(e.cards or {}) do check(spec.cardIndex[id], where(e) .. ": card " .. id .. " is a card of the class") end
+      if i and spec.counters[i].start > 0 and not e.bar then
+        check(e.cards, where(e) .. ": a counter that starts above 0 shows only with its card")
+      end
       check(i and spec.counters[i].store == 0, where(e) .. ": not a store")
       if e.bar then
         check(e.bar == true and e.n == nil and e.per == nil, where(e) .. ": a bar, without pips")
         for _, k in ipairs({ "r", "g", "b" }) do check(e[k] >= 0 and e[k] <= 255, where(e) .. ": a colour") end
       else
         check(e.n >= 1 and e.n <= 5 and e.per >= 1, where(e) .. ": 1 to 5 pips of 1 point or more")
+        check(e.icon and e.icon > 0, where(e) .. ": the icon of the card or node that fills the counter")
+        for _, k in ipairs({ "r", "g", "b" }) do check(e[k] >= 0 and e[k] <= 255, where(e) .. ": a colour") end
         check(i and e.n * e.per <= spec.counters[i].cap, where(e) .. ": within the counter's cap")
       end
     end
   end
 end)
-
-local function near(a, b, what)
-  check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
-end
 
 test("tower: a bar entry draws the Warrior's Rage as a thin red bar on the tower, filled by its share of the cap", function()
   local Board, c, Tower = towerOn()
@@ -665,15 +687,20 @@ test("tower: bars and pips stack up from the tower's bottom edge in entry order,
   -- A bar, then pips of the same counter.
   local Board, c, w = stacked({ { ctr = 1501, bar = true, r = 10, g = 20, b = 30 }, { ctr = 1501, n = 4, per = 25 } })
   local _, tb, _, th = c.rect(towerTexture(c, Board, w))
-  local side, gap = 0.16 * th, 0.16 * 0.3 * th
+  local side = sideShare(4) * th
+  local gap, iconSide = side * PIP_GAP, side * ICON_SHARE
   local p = parts(c, Board)
   eq(#p.bars, 1, "one bar")
   local fill = p.bars[1].fill.color
   eq(("%.0f,%.0f,%.0f"):format(fill[1] * 255, fill[2] * 255, fill[3] * 255), "10,20,30", "in its colour")
   eq(pipRows(c, Board), "xxoo", "then the pips")
   near(bottom(c, p.bars[1].back), tb + gap, "the bar first, one gap over the tower's bottom edge")
+  eq(#p.icons, 1, "one icon")
+  near(bottom(c, p.icons[1]), tb + gap + 0.12 * th + gap, "the row's icon one gap over the bar")
   for _, t in ipairs(p.pips) do
-    if t:IsVisible() then near(bottom(c, t), tb + gap + 0.12 * th + gap, "the pips one gap over the bar") end
+    if t:IsVisible() then
+      near(bottom(c, t), tb + gap + 0.12 * th + gap + (iconSide - side) / 2, "the pips level with the icon's middle")
+    end
   end
   -- The badge and the health bars of UI/Bars.lua draw on the OVERLAY
   -- layer's sublevels 0 and 1: the rows draw over both.
@@ -683,12 +710,13 @@ test("tower: bars and pips stack up from the tower's bottom edge in entry order,
   for _, t in ipairs(p.pips) do
     check(t.layer == "OVERLAY" and t.sublevel > 1, "a pip over the badge and the health bars")
   end
+  check(p.icons[1].layer == "OVERLAY" and p.icons[1].sublevel > 1, "an icon over the badge and the health bars")
   check(p.badge and p.badge.layer == "OVERLAY" and p.badge.sublevel < back.sublevel, "the badge under the rows")
   -- Pips, then a bar.
   Board, c, w = stacked({ { ctr = 1501, n = 4, per = 25 }, { ctr = 1501, bar = true, r = 10, g = 20, b = 30 } })
   _, tb, _, th = c.rect(towerTexture(c, Board, w))
   p = parts(c, Board)
-  near(bottom(c, p.bars[1].back), tb + gap + side + gap, "the bar one gap over the pips")
+  near(bottom(c, p.bars[1].back), tb + gap + iconSide + gap, "the bar one gap over the row")
   -- A larger board: the bar keeps the tower's width and its place.
   Board.frame:SetSize(1000, 1000)
   Board.render(w, 1)
@@ -697,8 +725,186 @@ test("tower: bars and pips stack up from the tower's bottom edge in entry order,
   local _, _, bw, bh = c.rect(p.bars[1].back)
   near(bw, tw, "resized: the tower's width")
   near(bh, 0.12 * th, "resized: thin")
-  near(bottom(c, p.bars[1].back), tb + 0.16 * 0.3 * th + 0.16 * th + 0.16 * 0.3 * th, "resized: over the pips")
+  side = sideShare(4) * th
+  near(bottom(c, p.bars[1].back), tb + side * PIP_GAP + side * ICON_SHARE + side * PIP_GAP, "resized: over the row")
   near(select(3, c.rect(p.bars[1].fill)), 0.5 * tw, "resized: still half full")
+end)
+
+-- The pips of a row, left to right, and the colours they are drawn in.
+local function rowPips(c, Board)
+  local list = {}
+  for _, t in ipairs(parts(c, Board).pips) do
+    if t:IsVisible() then list[#list + 1] = t end
+  end
+  table.sort(list, function(a, b) return a.points[1].x < b.points[1].x end)
+  return list
+end
+
+local function colour(t)
+  return ("%.0f,%.0f,%.0f"):format(t.color[1] * 255, t.color[2] * 255, t.color[3] * 255)
+end
+
+-- Each row starts with the icon of the card or node that fills its counter
+-- (about 1.15 times a pip's side), and its lit pips take the counter's own
+-- colour instead of the shared gold.
+test("tower: a pip row starts with its counter's icon, 1.15 pips wide, and lights its pips in the counter's colour", function()
+  local Board, c = towerOn()
+  local w = newRun("SHAMAN")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[1]] = 2
+  Board.render(w, 1)
+  eq(pipRows(c, Board), "xxo", "Maelstrom Weapon at 2 of 3")
+  local p = parts(c, Board)
+  eq(#p.icons, 1, "one icon")
+  check(p.icons[1]:IsVisible(), "shown")
+  eq(p.icons[1].file, 237584, "the icon of the Maelstrom Weapon card")
+  local pips = rowPips(c, Board)
+  local side = select(3, c.rect(pips[1]))
+  local il, _, iw, ih = c.rect(p.icons[1])
+  near(iw, ICON_SHARE * side, "an icon 1.15 pips wide")
+  near(ih, iw, "square")
+  check(il + iw <= c.rect(pips[1]) + 1e-6, "left of the first pip")
+  eq(colour(pips[1]) .. " " .. colour(pips[2]), "170,110,255 170,110,255", "lit pips in Maelstrom's violet")
+  near(pips[3].color[1], OFF, "the unlit pip dark")
+  local tl, _, tw = c.rect(towerTexture(c, Board, w))
+  check(il >= tl - 1e-6, "the row inside the tower's left edge")
+  local lastL, _, lastW = c.rect(pips[3])
+  check(lastL + lastW <= tl + tw + 1e-6, "and its right edge")
+
+  -- The widest row, five pips, still stands inside the tower's width.
+  Board, c = towerOn()
+  w = newRun("ROGUE")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[4501]] = 5
+  Board.render(w, 1)
+  eq(pipRows(c, Board), "xxxxx", "five combo points")
+  tl, _, tw = c.rect(towerTexture(c, Board, w))
+  il = c.rect(parts(c, Board).icons[1])
+  lastL, _, lastW = c.rect(rowPips(c, Board)[5])
+  check(il >= tl - 1e-6 and lastL + lastW <= tl + tw + 1e-6, "inside the tower's width")
+
+  -- A bar has no icon.
+  Board, c = towerOn()
+  w = newRun("WARRIOR")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[1501]] = 50
+  Board.render(w, 1)
+  eq(#parts(c, Board).icons, 0, "Rage draws no icon")
+  eq(colour(parts(c, Board).bars[1].fill), "255,0,0", "and stays red")
+end)
+
+-- Lightning Shield's orbs (card 324) and Shadowguard (card 18137)
+-- start full and showed from the first tick without their card.
+test("tower: Lightning Shield's and Shadowguard's rows show only once their card is owned", function()
+  for _, case in ipairs({ { class = "SHAMAN", ctr = 2, card = 324 }, { class = "PRIEST", ctr = 5501, card = 18137 } }) do
+    local Board, c = towerOn()
+    local w = newRun(case.class)
+    start(w)
+    local idx = w.spec.counterIndex[case.ctr]
+    for _, tick in ipairs({ 1, 499 }) do
+      for _ = 1, 2000 do
+        if w.tick >= tick then break end
+        if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
+        Sim.step(w)
+        Sim.drainEvents(w, function() end)
+      end
+      eq(w.tick, tick, "reached the tick")
+      check(w.card.picks[w.spec.cardIndex[case.card]] == 0, case.class .. " tick " .. tick .. ": without the card")
+      eq(w.ctr.value[idx], 3, case.class .. ": the counter holds its full start")
+      Board.render(w, 1)
+      eq(pipRows(c, Board), "", case.class .. " tick " .. tick .. ": no row")
+    end
+    T.own(w, case.card)
+    Sim.step(w)
+    Board.render(w, 1)
+    eq(pipRows(c, Board), "xxx", case.class .. ": the row, full, with the card")
+  end
+end)
+
+-- The state badge keeps its place with a black edge and a thin gold line
+-- so it reads as an icon.
+test("tower: the state badge has a black edge and a thin gold line round it, shown and hidden with it", function()
+  local Board, c = towerOn()
+  local w = newRun("SHAMAN")
+  Sim.step(w)
+  local p = parts(c, Board)
+  for _, e in ipairs(p.edges) do check(not e:IsVisible(), "no edge without a state") end
+  T.own(w, 8232)
+  Sim.step(w)
+  Board.render(w, 1)
+  p = parts(c, Board)
+  check(p.badge:IsVisible(), "the badge")
+  eq(#p.edges, 2, "two edge textures")
+  local black, gold = p.edges[1], p.edges[2]
+  if colour(black) ~= "0,0,0" then black, gold = gold, black end
+  eq(colour(black), "0,0,0", "black, over")
+  eq(colour(gold), "255,209,64", "gold, under")
+  check(black.sublevel < p.badge.sublevel and gold.sublevel < black.sublevel, "the badge over the black over the gold")
+  check(black:IsVisible() and gold:IsVisible(), "both shown")
+  local bl, bb, bw, bh = c.rect(p.badge)
+  local kl, kb, kw = c.rect(black)
+  local gl, gb, gw = c.rect(gold)
+  local th = select(4, c.rect(towerTexture(c, Board, w)))
+  near(bl - kl, 0.02 * th, "the black edge")
+  near(kl - gl, 0.012 * th, "the gold line outside it, thinner")
+  near(kw, bw + 2 * 0.02 * th, "the black edge on both sides")
+  near(gw, bw + 2 * 0.032 * th, "the gold line on both sides")
+  Board.reset()
+  check(not black:IsVisible() and not gold:IsVisible(), "a reset hides the edges")
+end)
+
+-- Hovering the tower shows a GameTooltip: the state's name, then each
+-- shown counter's name, value / cap and one line on what it does.
+test("tower: hovering the tower shows its state, then each shown counter's name, value over cap and line", function()
+  local c = T.client()
+  local _, L = T.localeKeys()
+  local bns = { Content = ns.Content, Sim = Sim, L = L }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "UI/Board.lua", "UI/Tower.lua" }) do c.load(rel, bns) end
+  local Board = bns.Board
+  Board.create(c.UIParent):SetSize(500, 500)
+  Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  Board.setTime(1)
+  local w = newRun("SHAMAN")
+  T.own(w, 8232)
+  Sim.step(w)
+  local function set(id, v) w.ctr.value[w.spec.counterIndex[id]] = v end
+  set(1, 2)
+  set(2, 0)
+  Board.render(w, 1)
+  local hover
+  for _, f in ipairs(c.frames) do
+    if f.mouse and f.scripts.OnEnter then hover = f end
+  end
+  check(hover, "a mouse frame over the tower")
+  local tl, tb, tw, th = c.rect(towerTexture(c, Board, w))
+  local hl, hb, hw, hh = c.rect(hover)
+  near(hl, tl, "on the tower: left")
+  near(hb, tb, "bottom")
+  near(hw, tw, "width")
+  near(hh, th, "height")
+  hover.scripts.OnEnter(hover)
+  local tip = c.tooltip
+  check(tip:IsShown() and tip.owner == hover, "the tooltip, owned by the hover frame")
+  eq(tip.title, L.HERO_TIP, "the title")
+  eq(table.concat(tip.lines, "|"), table.concat({ "Windfury Weapon", "Maelstrom Weapon  2 / 3", L.PIP_SHAMAN_1_TIP }, "|"),
+    "the state, then the counter with its value over its cap and its line")
+  set(1, 3)
+  Board.render(w, 1)
+  eq(tip.lines[2], "Maelstrom Weapon  3 / 3", "the value follows while hovered")
+  T.own(w, 324)
+  set(2, 3)
+  Board.render(w, 1)
+  eq(#tip.lines, 5, "Lightning Shield joins once its card is owned")
+  eq(tip.lines[4], "Lightning Shield  3 / 3", "its name and value")
+  eq(tip.lines[5], L.PIP_SHAMAN_2_TIP, "and its line")
+  hover.scripts.OnLeave(hover)
+  check(not tip:IsShown(), "gone once the pointer leaves")
+  set(1, 1)
+  Board.render(w, 1)
+  check(not tip:IsShown(), "and not drawn again while the pointer is away")
+  Board.reset()
+  hover.scripts.OnEnter(hover)
+  check(not tip:IsShown(), "no tooltip with no tower")
 end)
 
 -- The board, the overlay and the model on a mock client with Compat.

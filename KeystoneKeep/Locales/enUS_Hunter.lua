@@ -157,3 +157,9 @@ L.CARD_1317257_FACE = "220% to the toughest, knock back 30"
 L.CARD_1310533 = "Lacerating Strikes"
 L.CARD_1310533_FACE = "+40% bleed on Raptor, Mongoose hits"
 L.CARD_1310533_NOTE = "Offered with Raptor or Mongoose"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_HUNTER_3816 = "Aspect of the Hawk"
+L.HEROSTATE_HUNTER_3817 = "Aspect of the Monkey"
+L.PIP_HUNTER_3500 = "Mongoose Bite"
+L.PIP_HUNTER_3500_TIP = "A dodge adds one; each bite spends one."

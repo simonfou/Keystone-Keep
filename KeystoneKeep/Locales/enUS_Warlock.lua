@@ -138,3 +138,8 @@ L.CARD_412758 = "Incinerate"
 L.CARD_412758_FACE = "80% Fire every 2 s, +25% if burning"
 L.CARD_426316 = "Shadow and Flame"
 L.CARD_426316_FACE = "+10% Shadow/Fire 20 s, Immolate kept"
+
+-- The tower's tooltip: its state's name, then each counter's name and line.
+L.HEROSTATE_WARLOCK_8815 = "Demonic Sacrifice"
+L.PIP_WARLOCK_8501 = "Soul Shards"
+L.PIP_WARLOCK_8501_TIP = "Kills build shards; spells spend them."
