@@ -555,6 +555,14 @@ inside the addon.
   at or under the low mark (20% health) hits and bolts 40% harder; end
   bosses are spared. Level 9 no longer takes the hidden 2.5% step. The
   number is a starting value, untuned.
+- An options panel, on WoW Forever: a gear left of the title bar's Pause
+  button opens it over the window and pauses the run; Back shows what it
+  covered, so a run goes on only on Resume. It holds the brag's mute, its chat channel and the
+  version notice's switch, the same settings the game's panel under
+  AddOns shows, and either place shows a change made in the other. While
+  saved data did not load, the mute stays checked and the notice off, and
+  the panel says why. The window's title now stops short of the title bar's
+  buttons.
 
 ### Changed
 

@@ -78,9 +78,10 @@ In game: `/kk` toggles the window, `/kk new` starts a run, `/kk reset`
 restores the window's size and position, `/kk perf` prints the addon's
 frame cost, `/kk state` prints the window's state in a few chat lines,
 for a screenshot when the window shows something wrong.
-On WoW Forever, `/kk settings` opens the addon's settings, where a
-checkbox mutes the chat post of a new personal best; `/kk mute` and
-`/kk unmute` do the same from chat.
+On WoW Forever, the gear left of the window's Pause button opens the
+addon's options, where a checkbox mutes the chat post of a new personal
+best; `/kk settings` opens the same settings in the game's settings panel,
+and `/kk mute` and `/kk unmute` do the same from chat.
 
 ## Licence
 

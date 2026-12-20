@@ -305,7 +305,7 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
       others = others + 1
     end
   end
-  eq(others, 2, "setup and the draft")
+  eq(others, 3, "setup, the draft and the options")
   ns.Panels.layout(1000, 1000)
   for name, p in pairs(frames) do eq(p:GetScale(), 1, name .. ": at most 1") end
   ns.Panels.layout(100, 100)

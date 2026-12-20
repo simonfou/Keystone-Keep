@@ -332,6 +332,7 @@ local function startRun(header)
 	ns.db.settings.class = header.class
 	ns.Window.mainMenu = false
 	ns.Window.screen = nil
+	ns.Window.options = false
 	ns.Driver.setWorld(world)
 	ns.Window.show()
 	-- Starting a run is the player's action, so it starts running.

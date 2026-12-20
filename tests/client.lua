@@ -12,7 +12,9 @@
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
 -- c.click(b, mouseButton) raises on a button that is hidden, disabled or
 -- not registered for that mouse button (RegisterForClicks; the left
--- button's by default), as the client delivers no such click.
+-- button's by default), as the client delivers no such click. A
+-- CheckButton's click flips its checked state before its OnClick runs,
+-- as the client's does; SetHitRectInsets keeps its insets in hitInsets.
 -- c.calls[name] counts the calls of the widget methods that cost the most
 -- per frame (COUNTED), on every region; c.resetCalls() zeroes them.
 --
@@ -150,7 +152,8 @@ local FONTS = {
   GameFontHighlight = 12, GameFontHighlightSmall = 10, GameFontHighlightLarge = 16,
   GameFontDisableSmall = 10, NumberFontNormalSmall = 10,
 }
-local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true }
+local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true, UICheckButtonTemplate = true,
+  UIRadioButtonTemplate = true }
 local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
@@ -160,11 +163,13 @@ local EVENTS = {
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
   "SetTexture", "SetText", "Show", "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID" }
--- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888, the
--- -c60 members).
+-- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888: the
+-- -c60 members of the elite frames, the 1x members of the settings gear).
 local ATLASES = {
   ["ui-hud-unitframe-target-portraiton-boss-gold"] = { width = 100, height = 100 },
   ["ui-hud-unitframe-target-portraiton-boss-gold-winged"] = { width = 110, height = 90 },
+  ["gm-icon-settings"] = { width = 40, height = 40 },
+  ["gm-icon-settings-hover"] = { width = 40, height = 40 },
 }
 
 local function noop() end
@@ -508,6 +513,10 @@ function Client.new(opts)
   Frame.SetMovable, Frame.SetResizable, Frame.SetClampedToScreen, Frame.SetDontSavePosition = noop, noop, noop, noop
   Frame.RegisterForDrag, Frame.StartMoving, Frame.StartSizing, Frame.StopMovingOrSizing = noop, noop, noop, noop
   Frame.SetClipsChildren = noop
+  function Frame:SetHitRectInsets(l, r, t, b)
+    numbers("SetHitRectInsets", l, r, t, b)
+    self.hitInsets = { l, r, t, b }
+  end
 
   function Button:SetText(text) self.text = text end
   function Button:GetText() return self.text end
@@ -528,6 +537,11 @@ function Client.new(opts)
   end
   Button.SetNormalTexture, Button.SetHighlightTexture, Button.SetPushedTexture = noop, noop, noop
   Button.SetNormalFontObject, Button.SetHighlightFontObject, Button.SetDisabledFontObject = noop, noop, noop
+
+  local CheckButton = setmetatable({}, { __index = Button })
+  CheckButton.__index = CheckButton
+  function CheckButton:SetChecked(on) self.checked = on and true or false end
+  function CheckButton:GetChecked() return self.checked end
 
   c.calls = {}
   function c.resetCalls()
@@ -742,13 +756,15 @@ function Client.new(opts)
 
   local function createFrame(kind, name, parent, template)
     if kind == "ModelScene" and opts.noModelScene then error("CreateFrame: unknown frame type ModelScene", 2) end
-    if kind ~= "Frame" and kind ~= "Button" and kind ~= "ModelScene" then
+    if kind ~= "Frame" and kind ~= "Button" and kind ~= "CheckButton" and kind ~= "ModelScene" then
       error("CreateFrame: unexpected type " .. tostring(kind), 2)
     end
     if template and not TEMPLATES[template] then error("CreateFrame: unknown template " .. tostring(template), 2) end
     if parent == nil then parent = c.UIParent end
-    local f = region(kind, parent, kind == "Button" and Button or kind == "ModelScene" and ModelScene or Frame)
+    local proto = ({ Button = Button, CheckButton = CheckButton, ModelScene = ModelScene })[kind] or Frame
+    local f = region(kind, parent, proto)
     if kind == "ModelScene" then f.log, f.last, f.actors = {}, {}, {} end
+    if kind == "CheckButton" then f.checked = false end
     f.scripts, f.events, f.enabled, f.template = {}, {}, true, template
     c.frames[#c.frames + 1] = f
     c.created.frames = c.created.frames + 1
@@ -1138,6 +1154,7 @@ function Client.new(opts)
     if not b:IsVisible() then error("click on a button that is not shown: " .. tostring(b.text), 2) end
     if not b.enabled then error("click on a disabled button: " .. tostring(b.text), 2) end
     if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
+    if b.kind == "CheckButton" then b.checked = not b.checked end
     local fn = b.scripts.OnClick
     if fn then run(fn, b, mouseButton, false) end
   end
@@ -1258,6 +1275,7 @@ function Client.new(opts)
     file = optional("string", "number"), color = optionalPlain, portrait = optional("number"),
     atlas = optional("string"), desaturated = optional("boolean"), layer = optional("string"),
     sublevel = optional("number"), vertex = optionalPlain, texCoord = optionalPlain,
+    checked = optional("boolean"), hitInsets = function(v) return v == nil or list(v, number) end,
     clicks = function(v) return v == nil or list(v, function(x) return type(x) == "string" end) end,
     log = function(v) return v == nil or list(v, plain) end, last = optionalPlain,
     actors = function(v) return v == nil or list(v) end,
@@ -1308,7 +1326,7 @@ function Client.new(opts)
         end
       end
     end
-    for _, proto in ipairs({ Region, Texture, FontString, Frame, Button, ModelScene, Actor }) do wrap(proto) end
+    for _, proto in ipairs({ Region, Texture, FontString, Frame, Button, CheckButton, ModelScene, Actor }) do wrap(proto) end
   end
 
   return c

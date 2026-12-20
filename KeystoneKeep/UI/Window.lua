@@ -12,6 +12,10 @@ local addonName, ns = ...
 -- to a fallback menu, then reaches the client's error handler. When the
 -- fallback cannot draw either, the overlay hides and the title bar's
 -- button pauses and resumes the run.
+--
+-- On Forever, a gear left of that button opens the options panel over
+-- whatever the overlay held: the brag's and the version notice's
+-- settings, the same ones the game's settings panel shows.
 
 local Window = {}
 ns.Window = Window
@@ -48,6 +52,13 @@ local MENU_H = MENU_TEXT + MENU_BUTTONS * BUTTON_H + (MENU_BUTTONS - 1) * BUTTON
 local MENU_MARGIN = 6
 local MIN_MENU_SCALE = 0.1
 local HINT_W = 320
+-- The title bar's gear: Forever's own settings icon (the raid frame
+-- manager's), or the gear item icon, FileDataID 134063, on a client
+-- without that atlas.
+local GEAR = TITLE_H - 4
+local GEAR_ATLAS = "GM-icon-settings"
+local GEAR_HOVER_ATLAS = "GM-icon-settings-hover"
+local GEAR_ICON = 134063
 
 local ANCHORS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -56,7 +67,7 @@ local ANCHORS = {
 }
 
 local frame, area, board, overlay, menu
-local titleText, pauseButton
+local titleText, pauseButton, gearButton
 local overlayTitle, overlayHint
 local overlayButtons = {}
 local hpBack, hpFill, hpText, statusText, ultButton
@@ -87,6 +98,10 @@ Window.mainMenu = false
 -- The menu panel shown while the main menu is open: "setup" or "talents";
 -- nil means "setup". Never saved.
 Window.screen = nil
+-- True while the options panel shows over whatever the overlay holds
+-- otherwise. Never saved; hiding the window, starting a run or the
+-- fallback menu closes it.
+Window.options = false
 
 local function round(v)
 	return floor(v + 0.5)
@@ -195,6 +210,40 @@ local function layoutBoard()
 	ns.Driver.markDirty()
 end
 
+-- Whether the window offers the options panel: the settings it holds
+-- exist on Forever only.
+function Window.hasOptions()
+	return ns.Brag ~= nil and ns.Brag.enabled()
+end
+
+local function buildGear(bar)
+	gearButton = CreateFrame("Button", nil, bar)
+	gearButton:SetSize(GEAR, GEAR)
+	gearButton:SetPoint("RIGHT", pauseButton, "LEFT", -4, 0)
+	local icon = gearButton:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints(gearButton)
+	if ns.Api.setAtlas(icon, GEAR_ATLAS) then
+		local glow = gearButton:CreateTexture(nil, "HIGHLIGHT")
+		glow:SetAllPoints(gearButton)
+		if not ns.Api.setAtlas(glow, GEAR_HOVER_ATLAS) then
+			glow:Hide()
+		end
+	else
+		icon:SetTexture(GEAR_ICON)
+		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		gearButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	end
+	gearButton:SetScript("OnClick", function()
+		Window.toggleOptions()
+	end)
+	gearButton:SetScript("OnEnter", function(self)
+		ns.Api.showTooltip(self, ns.L.OPTIONS, {})
+	end)
+	gearButton:SetScript("OnLeave", function(self)
+		ns.Api.hideTooltip(self)
+	end)
+end
+
 local function buildTitleBar()
 	local bar = CreateFrame("Frame", nil, frame)
 	bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -233,6 +282,17 @@ local function buildTitleBar()
 			ns.Driver.pause("user")
 		end
 	end)
+
+	-- The title ends where the buttons begin; the client cuts a longer one
+	-- short.
+	local rightmost = pauseButton
+	if Window.hasOptions() then
+		buildGear(bar)
+		rightmost = gearButton
+	end
+	titleText:SetPoint("RIGHT", rightmost, "LEFT", -4, 0)
+	titleText:SetJustifyH("LEFT")
+	titleText:SetWordWrap(false)
 end
 
 local function buildHud()
@@ -394,6 +454,41 @@ local function showTalents()
 	Window.refresh()
 end
 
+-- Opens the options panel. The run pauses as it does for the main menu:
+-- the panel covers the board, and closing it shows the pause menu, so the
+-- run resumes only on the player's Resume.
+function Window.openOptions()
+	if not Window.hasOptions() then
+		return
+	end
+	confirm = nil
+	Window.options = true
+	ns.Driver.pause("user")
+	Window.refresh()
+end
+
+-- Closes the options panel and shows what it covered.
+function Window.closeOptions()
+	Window.options = false
+	Window.refresh()
+end
+
+function Window.toggleOptions()
+	if Window.options then
+		Window.closeOptions()
+	else
+		Window.openOptions()
+	end
+end
+
+-- Called after an option changed anywhere (the options panel, the game's
+-- settings panel, a slash command): a shown options panel reads it again.
+function Window.optionsChanged()
+	if Window.options then
+		Window.refresh()
+	end
+end
+
 -- Leaves the main menu for the run in progress.
 function Window.back()
 	Window.mainMenu = false
@@ -501,6 +596,7 @@ function Window.create()
 	-- Hiding always pauses and never abandons the run.
 	frame:SetScript("OnHide", function()
 		confirm = nil
+		Window.options = false
 		ns.Driver.pause("user")
 	end)
 	-- The layout runs under a guard, so the content and the HUD refresh
@@ -589,7 +685,9 @@ local function showContent()
 	pauseButton:SetText(L.PAUSE)
 	pauseButton:SetEnabled((running and not Driver.isPaused() and not Window.mainMenu) and true or false)
 
-	if confirm then
+	if Window.options then
+		showPanel("options")
+	elseif confirm then
 		setButton(1, confirm.label, confirmed)
 		setButton(2, L.CANCEL, cancel)
 		setButton(3, nil)
@@ -658,11 +756,14 @@ end
 -- content is not needed: a run in progress, paused here, can resume or be
 -- dropped without a question; an ended run can restart; the window can
 -- close. Abandon run sits last, where no other menu has a button that
--- costs nothing, and takes no click at first (FALLBACK_LOCK).
+-- costs nothing, and takes no click at first (FALLBACK_LOCK). It closes
+-- the options panel, which may be the content that failed: else every
+-- button would lead back to it.
 local function showFallback()
+	confirm = nil
+	Window.options = false
 	local L, Driver = ns.L, ns.Driver
 	local world = Driver.getWorld()
-	confirm = nil
 	if world and world.status == "running" then
 		if not Driver.pauses.user then
 			inFallback = true
@@ -932,7 +1033,8 @@ local STATE = {
 		return string.format(L.STATE_PAUSES_FMT, pauseNames(L), flag(L, ns.state.inCombat), flag(L, ns.Api.gameMenuShown()))
 	end },
 	{ "screen", function(L)
-		return string.format(L.STATE_SCREEN_FMT, tostring(Window.mainMenu), tostring(Window.screen), flag(L, confirm ~= nil))
+		return string.format(L.STATE_SCREEN_FMT, tostring(Window.mainMenu), tostring(Window.screen), flag(L, confirm ~= nil),
+			flag(L, Window.options))
 	end },
 	{ "sizes", function(L)
 		if not frame then

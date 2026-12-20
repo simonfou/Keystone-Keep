@@ -47,8 +47,14 @@ end
 -- watched: the overlay's rule is checked whenever an outermost call
 -- returns, and w.inRefresh() says whether a call runs in Window.refresh
 -- itself rather than in a script it set off. Logs in unless noLogin.
-local function session(noLogin)
-  local c = T.client({ saved = deepCopy(draftSave()), scriptErrors = true, inject = true })
+-- With forever, the client is Forever with the game's settings panel,
+-- so the title bar has the options' gear.
+local function session(noLogin, forever)
+  local c = T.client({ saved = deepCopy(draftSave()), scriptErrors = true, inject = true, settings = forever })
+  if forever then
+    c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
+    c.env.issecretvalue = function() return false end
+  end
   local errors = c.recordErrors()
   local ns = c.loadAddon()
   local w = { problems = {}, errors = errors }
@@ -179,12 +185,33 @@ local TRANSITIONS = {
       c.slash("/kk")
       click(c, ns, "RESTART")
     end, act = function(c, ns) click(c, ns, "RESTART") end },
+  -- The options panel (the gear's, on Forever), asked for on 2026-12-19
+  -- to hold the brag's mute in the addon itself.
+  { name = "Options from the pause menu", cost = 1.0, forever = true, prep = function(c) c.slash("/kk") end,
+    act = function(c) c.click(T.gear(c)) end },
+  { name = "Options over a running run", cost = 1.0, forever = true, prep = function(c, ns)
+      c.slash("/kk")
+      click(c, ns, "RESUME")
+      pickAndPlay(c, ns)
+    end, act = function(c) c.click(T.gear(c)) end },
+  { name = "Back from Options", cost = 0.85, forever = true, prep = function(c)
+      c.slash("/kk")
+      c.click(T.gear(c))
+    end, act = function(c, ns) c.click(ns.Panels.frames.options.back) end },
+  { name = "the gear again closing Options", cost = 0.85, forever = true, prep = function(c)
+      c.slash("/kk")
+      c.click(T.gear(c))
+    end, act = function(c) c.click(T.gear(c)) end },
+  { name = "a click on Options' mute", cost = 0.95, forever = true, prep = function(c)
+      c.slash("/kk")
+      c.click(T.gear(c))
+    end, act = function(c, ns) c.click(ns.Panels.frames.options.mute) end },
 }
 
 -- Runs transition tr with the injection's target (0: none). Returns the
 -- session after it.
 local function play(tr, target)
-  local c, ns, w = session(tr.noLogin)
+  local c, ns, w = session(tr.noLogin, tr.forever)
   if tr.prep then tr.prep(c, ns) end
   check(#w.errors == 0, tr.name .. ": the way there raises nothing: " .. table.concat(w.errors, " | "))
   local inj = c.inject
@@ -727,6 +754,7 @@ local function everything(c, ns)
   return table.concat({
     world and tostring(ns.Sim.hash(world)) or "no world", world and ns.Sim.snapshot(world) or "",
     fp(ns.Driver.pauses), fp(ns.db), fp(ns.state), tostring(ns.Window.mainMenu), tostring(ns.Window.screen),
+    tostring(ns.Window.options),
     tostring(ns.Window.lastError()), tostring(ns.Panels.current()), tostring(#c.regions), table.concat(regions, ";"),
   }, "|")
 end
@@ -779,7 +807,7 @@ test("/kk state: at most nine lines of at most 100 characters in every state, an
   eq(lines[2], ("Run MAGE +1 tick %.0f wave %.0f running; draft open, %.0f offers; Refresh %.0f Banish %.0f"):format(
     world.tick, world.wave, d.offerN, d.refresh, d.banish), "the run line")
   eq(lines[3], "Pauses: user; in combat no; game menu shown no", "the pauses line")
-  eq(lines[4], "Window.mainMenu false, Window.screen nil, confirmation no", "the screen line")
+  eq(lines[4], "Window.mainMenu false, Window.screen nil, confirmation no, options no", "the screen line")
   eq(lines[9], L.STATE_NO_ERROR, "no error kept")
   for _, tr in ipairs(TRANSITIONS) do
     c, ns = play(tr, 0)
@@ -793,6 +821,10 @@ test("/kk state: at most nine lines of at most 100 characters in every state, an
   eq(lines[3], "Pauses: user menu combat; in combat yes; game menu shown yes", "the pauses in their order")
   c, ns = play(TRANSITIONS[15], 0)
   check(has(readState(c, ns, "a question"), "confirmation yes"), "a question pending")
+  for _, tr in ipairs(TRANSITIONS) do
+    if tr.name == "Options from the pause menu" then c, ns = play(tr, 0) end
+  end
+  check(has(readState(c, ns, "the options open"), "options yes"), "the options panel open")
 
   -- An error kept, cut to fit.
   c, ns, w = play(TRANSITIONS[3], 1)

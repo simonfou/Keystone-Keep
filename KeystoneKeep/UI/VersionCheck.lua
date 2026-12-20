@@ -133,6 +133,9 @@ function VersionCheck.setOn(on)
 	if not on then
 		pending = nil
 	end
+	if ns.Window then
+		ns.Window.optionsChanged()
+	end
 	return true
 end
 

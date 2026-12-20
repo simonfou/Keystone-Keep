@@ -617,6 +617,16 @@ function T.enabledButtons(c, f)
   return out
 end
 
+-- The window's title bar gear, which opens the options panel: the button
+-- that draws the settings atlas, or nil.
+function T.gear(c)
+  for _, f in ipairs(c.frames) do
+    for _, r in ipairs(f.children) do
+      if f.kind == "Button" and r.kind == "Texture" and r.atlas == "GM-icon-settings" then return f end
+    end
+  end
+end
+
 -- Why the window's overlay breaks its rule, or nil: a shown overlay holds
 -- the menu or exactly one panel, shown in it (visible too while the window
 -- is), with at least one enabled button.
@@ -629,7 +639,7 @@ function T.overlayProblem(c, ns)
     held[#held + 1] = menu
     names[#names + 1] = "menu"
   end
-  for _, name in ipairs({ "setup", "talents", "draft" }) do
+  for _, name in ipairs({ "setup", "talents", "draft", "options" }) do
     local p = ns.Panels.frames[name]
     if p:IsShown() then
       held[#held + 1] = p

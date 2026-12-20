@@ -58,6 +58,14 @@ function Brag.channelLabel(ch)
 	return L.BRAG_GUILD
 end
 
+-- Tells the window's options panel that a setting changed, whichever
+-- control changed it.
+local function changed()
+	if ns.Window then
+		ns.Window.optionsChanged()
+	end
+end
+
 -- Sets the mute and, when tell is set (the slash commands), prints its
 -- state. Unmuting is refused while the saved data did not load: the
 -- value would land in data this session does not read.
@@ -80,6 +88,7 @@ function Brag.setMuted(muted, tell)
 		return false
 	end
 	s.bragMuted = muted
+	changed()
 	if tell then
 		if muted then
 			-- Saved data that did not load is not the data the mute is saved
@@ -100,6 +109,7 @@ function Brag.setChannel(ch)
 		return false
 	end
 	s.bragChannel = ch
+	changed()
 	return true
 end
 

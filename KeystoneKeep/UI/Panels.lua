@@ -1,9 +1,10 @@
 local addonName, ns = ...
 
--- The overlay's panels: run setup, talents (the class tree and The Keep)
--- and the draft. Each is a fixed-size frame scaled down to fit the arena;
--- the window shows one at a time. Progress changes go through
--- Sim.Progress, picks, Refreshes and Banishes through queued inputs.
+-- The overlay's panels: run setup, talents (the class tree and The Keep),
+-- the draft and the options. Each is a fixed-size frame scaled down to
+-- fit the arena; the window shows one at a time. Progress changes go
+-- through Sim.Progress, picks, Refreshes and Banishes through queued
+-- inputs.
 --
 -- A card in a list (a draft offer) shows each of its texts on one line of
 -- a fixed width, which the client cuts short where the text is longer;
@@ -70,7 +71,7 @@ local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
 
--- The panels by name: setup, talents and draft.
+-- The panels by name: setup, talents, draft and options.
 local frames = {}
 Panels.frames = frames
 local shown
@@ -1083,17 +1084,143 @@ function Panels.pick(i)
 end
 
 ---------------------------------------------------------------------------
+-- Options: the brag's mute and channel and the version notice's switch,
+-- opened by the title bar's gear. Each control writes through Brag or
+-- VersionCheck, the same calls the game's settings panel makes, and every
+-- refresh reads the setting back: a change they refuse shows as refused,
+-- and one made elsewhere shows here.
+
+local OPTION_LEFT = 16
+local OPTION_CHECK = 24
+local OPTION_GAP = 2
+local OPTION_LABEL_W = W - 2 * OPTION_LEFT - OPTION_CHECK - OPTION_GAP
+local OPTION_RADIO = 16
+local RADIO_STEP = 80
+local RADIO_LABEL_W = RADIO_STEP - OPTION_RADIO - 8
+local MUTE_Y, CHANNEL_Y, RADIO_Y, VERSION_Y, OPTION_HINT_Y = -56, -96, -116, -150, -190
+
+-- A check button of template at x, y from the panel's top left, its label
+-- right of it over width units; clicks on the label count as on the box.
+local function optionButton(p, template, size, x, y, width, onClick)
+	local b = CreateFrame("CheckButton", nil, p, template)
+	b:SetSize(size, size)
+	b:SetPoint("TOPLEFT", p, "TOPLEFT", x, y)
+	b.labelText = cardLine(p)
+	b.labelText:SetPoint("LEFT", b, "RIGHT", OPTION_GAP, 0)
+	b.labelText:SetWidth(width)
+	b:SetHitRectInsets(0, -(OPTION_GAP + width), 0, 0)
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnLeave", hideTooltip)
+	return b
+end
+
+-- Why a change here may not take, or "": the settings exist on Forever
+-- only, saved data that did not load keeps the brag muted, and nothing is
+-- posted without the game's settings panel that holds the switch too.
+local function optionsHint()
+	local L, Brag = ns.L, ns.Brag
+	if not Brag.enabled() then
+		return L.BRAG_FOREVER_ONLY
+	elseif Brag.unreadSaved() then
+		return L.BRAG_SAVED_UNREAD
+	elseif not Brag.panel then
+		return L.SETTINGS_MISSING
+	end
+	return ""
+end
+
+local function setOptionEnabled(b, on)
+	b:SetEnabled(on)
+	local c = on and WHITE or GREY
+	b.labelText:SetTextColor(c[1], c[2], c[3])
+end
+
+local function refreshOptions(p)
+	local L, Brag, VersionCheck = ns.L, ns.Brag, ns.VersionCheck
+	-- Saved data that did not load takes neither an unmute nor the notice
+	-- turned on, so their boxes cannot change while it holds.
+	local open = Brag.enabled() and not Brag.unreadSaved()
+	p.title:SetText(L.OPTIONS)
+	p.mute.labelText:SetText(L.SETTING_MUTE)
+	p.mute:SetChecked(Brag.muted())
+	setOptionEnabled(p.mute, open)
+	p.channel:SetText(L.SETTING_CHANNEL)
+	local chosen = Brag.channel()
+	for _, r in ipairs(p.channels) do
+		r.labelText:SetText(Brag.channelLabel(r.kkChannel))
+		r:SetChecked(r.kkChannel == chosen)
+		setOptionEnabled(r, Brag.enabled())
+	end
+	p.version.labelText:SetText(L.SETTING_VERSION)
+	p.version:SetChecked(VersionCheck.isOn())
+	setOptionEnabled(p.version, open)
+	p.hint:SetText(optionsHint())
+	p.back:SetText(L.BACK)
+end
+
+local function buildOptions(parent)
+	local p = panel(parent, "options")
+	p.title = label(p, "GameFontNormalLarge")
+	p.title:SetPoint("TOP", p, "TOP", 0, -14)
+
+	p.mute = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, MUTE_Y, OPTION_LABEL_W, function(self)
+		ns.Brag.setMuted(self:GetChecked() and true or false)
+		refreshOptions(p)
+	end)
+	p.mute:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.SETTING_MUTE, { line(ns.L.OPTION_MUTE_TIP, WHITE) })
+	end)
+
+	p.channel = cardLine(p, "GameFontNormalSmall")
+	p.channel:SetPoint("TOPLEFT", p, "TOPLEFT", OPTION_LEFT + 4, CHANNEL_Y)
+	p.channel:SetWidth(W - 2 * OPTION_LEFT)
+	p.channels = {}
+	local function onChannel(self)
+		ns.Brag.setChannel(self.kkChannel)
+		refreshOptions(p)
+	end
+	local function channelTip(self)
+		showTooltip(self, ns.L.SETTING_CHANNEL, { line(ns.L.SETTING_CHANNEL_TIP, WHITE) })
+	end
+	for i, ch in ipairs(ns.Brag.CHANNELS) do
+		local r = optionButton(p, "UIRadioButtonTemplate", OPTION_RADIO, OPTION_LEFT + 8 + (i - 1) * RADIO_STEP, RADIO_Y,
+			RADIO_LABEL_W, onChannel)
+		r.kkChannel = ch
+		r:SetScript("OnEnter", channelTip)
+		p.channels[i] = r
+	end
+
+	p.version = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y, OPTION_LABEL_W, function(self)
+		ns.VersionCheck.setOn(self:GetChecked() and true or false)
+		refreshOptions(p)
+	end)
+	p.version:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.SETTING_VERSION, { line(ns.L.SETTING_VERSION_TIP, WHITE) })
+	end)
+
+	p.hint = label(p)
+	p.hint:SetPoint("TOP", p, "TOP", 0, OPTION_HINT_Y)
+	p.hint:SetWidth(W - 2 * OPTION_LEFT)
+	p.back = button(p, 150, function()
+		ns.Window.closeOptions()
+	end)
+	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 14)
+end
+
+---------------------------------------------------------------------------
 
 local REFRESH = {
 	setup = refreshSetup,
 	talents = refreshTalents,
 	draft = refreshDraft,
+	options = refreshOptions,
 }
 
 function Panels.create(parent)
 	buildSetup(parent)
 	buildTalents(parent)
 	buildDraft(parent)
+	buildOptions(parent)
 end
 
 -- Fits each panel in an area of w by h pixels by its own size, never below

@@ -334,8 +334,13 @@ muted, so the panel's Defaults button can only mute. Nothing is posted
 on a loss, on a replay of a level already won, for a run marked
 unranked or stopped by an error, or when the player is not in the guild
 or group chosen; no other channel is then tried. At most one line goes
-out per run end and per class and level. `/kk settings` opens the
-settings; `/kk mute` and `/kk unmute` work from chat. If the game
+out per run end and per class and level. The same checkbox, the channel
+and the version notice's switch sit in the addon's own options panel,
+which a gear left of the window's Pause button opens; it pauses the run,
+and closing it shows what it covered, so the run goes on only on Resume.
+Both places write the same saved settings and each shows a change made
+in the other. `/kk settings` opens the game's settings; `/kk mute` and
+`/kk unmute` work from chat. If the game
 refuses a post, the brag stops until the next login or `/reload`. Saved
 data that does not load (too large to load, damaged, or from a newer
 version of the addon) keeps the brag muted for the session. Fresh data
