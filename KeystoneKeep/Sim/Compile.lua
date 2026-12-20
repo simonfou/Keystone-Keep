@@ -32,38 +32,46 @@ local LEAD_MAX = 200
 local WARD_CAP_MAX = 8
 local ALLIES_MAX = 16
 
-local function hashValue(sink, v)
-  local tv = type(v)
-  if tv == "number" then
-    sink:int(1)
-    sink:int(v)
-  elseif tv == "string" then
-    sink:int(2)
-    local n = string.len(v)
-    sink:int(n)
-    for i = 1, n do sink:int(string.byte(v, i)) end
-  elseif tv == "table" then
-    local keys, n = Int.sortedKeys(v)
-    sink:int(3)
-    sink:int(n)
-    for i = 1, n do
-      local k = keys[i]
-      local item = v[k]
-      if type(item) == "string" then error("content values must be integers", 0) end
-      hashValue(sink, k)
-      hashValue(sink, item)
-    end
-  else
-    error("content holds a " .. tv, 0)
-  end
-end
-
 -- Canonical hash of the simulation content: keys in byte order, integers
--- only. Presentation data (names, icons, colours) is not part of it.
+-- only. Presentation data (names, icons, colours) is not part of it. The
+-- stream and its digest are Snapshot's hasher's (Snapshot.newHasher,
+-- Snapshot.digest), with its two lanes and count held in locals rather
+-- than a sink's fields: see Int.hashSteps for why.
 function Sim.contentHash(content)
-  local sink = Snapshot.newHasher()
-  hashValue(sink, content)
-  return Snapshot.digest(sink)
+  local hashSteps, byte = Int.hashSteps, string.byte
+  local h1, h2, count = 0, 0, 0
+  local function int(v)
+    local s1, s2 = hashSteps(h1, h2, v)
+    if not s1 then error("non-integer value in world state", 3) end
+    h1, h2, count = s1, s2, count + 1
+  end
+  local function walk(v)
+    local tv = type(v)
+    if tv == "number" then
+      int(1)
+      int(v)
+    elseif tv == "string" then
+      int(2)
+      local n = string.len(v)
+      int(n)
+      for i = 1, n do int(byte(v, i)) end
+    elseif tv == "table" then
+      local keys, n = Int.sortedKeys(v)
+      int(3)
+      int(n)
+      for i = 1, n do
+        local k = keys[i]
+        local item = v[k]
+        if type(item) == "string" then error("content values must be integers", 0) end
+        walk(k)
+        walk(item)
+      end
+    else
+      error("content holds a " .. tv, 0)
+    end
+  end
+  walk(content)
+  return Snapshot.digest({ h1 = h1, h2 = h2, count = count })
 end
 
 local function need(t, key, lo, hi)
@@ -2304,13 +2312,14 @@ function Sim.compile(content)
   spec.groupPairEnemy, spec.anyPairEnemy = {}, 0
   -- Per group, whether it spawns bosses (under every pair alike).
   local groupBoss = {}
-  -- The index of the enemy of that kind; raises when none has it.
+  -- The index of the enemy of that kind; raises when none has it. Every
+  -- group asks it under each family pair, so it reads a map built once
+  -- instead of scanning the enemies: kinds are unique (checked above).
+  local enemyByKind = {}
+  for i = 1, spec.enemyN do enemyByKind[spec.enemies[i].kind] = i end
   local function enemyOf(kind)
-    local e = 0
-    for i = 1, spec.enemyN do
-      if spec.enemies[i].kind == kind then e = i end
-    end
-    if e == 0 then error("wave group names an unknown enemy", 0) end
+    local e = enemyByKind[kind]
+    if e == nil then error("wave group names an unknown enemy", 0) end
     return e
   end
   local function isBoss(e) return Int.hasBit(spec.enemies[e].flags, Defs.FLAG_BOSS) end

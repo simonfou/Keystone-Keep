@@ -135,6 +135,25 @@ function Int.hashStep2(h, v)
   return Int.floorMod(h * G2 + Int.floorMod(v, P2) + 3, P2)
 end
 
+-- hashStep1(h1, v) and hashStep2(h2, v) in one call, for lanes as those
+-- return them (0 <= h < P), and nil when v is not an integer (Int.isInt).
+-- The content hash runs it on each of a class set's 80,000 or so integers
+-- in the frame that first opens the window, so it calls no helper on the
+-- common path: v in [0, P2) is its own residue in both lanes, and a lane's
+-- sum stays below 2^48, where the float quotient's floor is exact, so "%"
+-- (a - floor(a / m) * m) gives floorMod's number. The two corrections are
+-- floorDiv's own step, for a sum past that bound.
+function Int.hashSteps(h1, h2, v)
+  if type(v) ~= "number" or v < -MAX_SAFE or v > MAX_SAFE or v % 1 ~= 0 then return nil end
+  local m1, m2 = v, v
+  if v < 0 or v >= P2 then m1, m2 = Int.floorMod(v, P1), Int.floorMod(v, P2) end
+  local a, b = h1 * G1 + m1 + 1, h2 * G2 + m2 + 3
+  local s1, s2 = a % P1, b % P2
+  if s1 < 0 then s1 = s1 + P1 elseif s1 >= P1 then s1 = s1 - P1 end
+  if s2 < 0 then s2 = s2 + P2 elseif s2 >= P2 then s2 = s2 - P2 end
+  return s1, s2
+end
+
 -- Combines both lanes into one integer below 2^52.
 function Int.hashJoin(h1, h2)
   return h1 * 2097152 + Int.floorMod(h2, 2097152)

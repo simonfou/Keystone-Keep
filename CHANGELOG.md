@@ -572,6 +572,11 @@ inside the addon.
 
 ### Changed
 
+- A class's content compiles in less than half the time, to the same
+  content hash: the hash reads each integer without a helper call, and a
+  wave group finds its enemy by kind in a table. Opening the window takes
+  about 30 ms and starting a run about 44 ms of headless Lua, down from
+  66 ms and 81 ms.
 - Seal of Command's Judgement deals 450% of U, down from 500%, so the
   Paladin's forced Seal of Command wins 45.5% of its runs on the balance
   gate's independent tables, under the 50% bound.
