@@ -250,6 +250,12 @@ ordinary enemy's death beyond 28 of the tower:
 
 The alive limit is the ranged role's 250 for each family.
 
+Affliction's limit of 6% sits 1.8 points under its share on the gate's
+seeds, and the draw of those 8 seeds is what a content change moves.
+Over i = 1-100 its share reads 8.1%, and of 10,000 draws of 8 of those
+seeds the lowest 1 in 100 read 6.12% or less: a gate reading other
+seeds stays over the limit about 99 times in 100.
+
 ## Balance numbers
 
 Keystone 1, no tree nodes, nothing bought, on the roster.

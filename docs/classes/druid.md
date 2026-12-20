@@ -421,22 +421,26 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
 
 - Feral's runs end near wave 12 on its tower (12.1 on average here),
   before the crowded waves the melee limits are about, and its alive
-  mean reads 19.8, under the melee limit of 25. Its feel gate plays a
-  tougher Feral tower (`feelSets`): the class's set with the tower at
+  mean reads 19.8, under even its alive limit of 22. Its feel gate plays
+  a tougher Feral tower (`feelSets`): the class's set with the tower at
   1750 health and the Feral card's +100% health, a Feral tower of 3500,
   and nothing else changed. There Feral wins 50% of its runs
   (i = 1-20) and holds the melee limits: damage on ordinary enemies
   within 28 95.2%, ordinary deaths within 28 98.4%, ticks with 3+ within
-  28 61.1%, every share by 21 points or more, and the alive mean 26.8,
-  1.8 over 25 (28.2 and 3.2 on 40 seeds).
+  28 61.1%, every share by 21 points or more, and the alive mean 26.8
+  (28.2 on 40 seeds, 27.7 on the gate's 8).
+- Feral's alive limit is 22, under the melee role's 25. The alive mean
+  is a count of enemies, not a share, and its limit sits 4 or more under
+  the 20-seed reading (4.8 here). It also sits under nearly every draw
+  of 8 seeds, so that a change to which seeds the gate reads does not
+  cross it: over i = 1-100 the alive mean reads 29.1, and of 10,000
+  draws of 8 of those seeds the lowest 1 in 100 read 23.05 or less.
 - Balance holds the ranged limits with a far-death limit of 3%: its
   share beyond 28 is 13.2%, 10.2 points over on these 20 seeds (12.4%,
   9.4 over, on 40). Typhoon clears the ring and most of its kills fall
   there, and on a roster that ends in contact the default 60% is out of
-  its reach. Feral's alive mean clears its limit by less than the 10
-  points a feel limit is tuned to clear, and so does Balance's far share
-  on 40 seeds: the alive mean is a count of enemies, not a share, and
-  the Warrior's 18 is cleared by 2.1 to 4.5.
+  its reach. On 40 seeds Balance's far share clears its limit by less
+  than the 10 points a share's limit is tuned to clear.
 - Restoration has no feel gate. Its treants walk out and hold enemies
   where they meet them, and 22% of its kills fall beyond 28: too many
   for the melee role, too few for the ranged one, and its alive mean

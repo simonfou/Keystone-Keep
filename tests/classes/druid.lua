@@ -338,12 +338,17 @@ return {
         end
       end
     end,
-    -- Feral fights in contact. Balance kills from range with Wrath and
-    -- Starfire but clears its ring with Typhoon, so most of its kills fall
-    -- within 28: its far-death limit sits under its measured share.
-    -- Restoration's treants fight at the ring and its blooms reach out
-    -- from them, which neither role's limits describe: it has no gate.
-    feel = { [1] = { role = "ranged", farDeaths = 3 }, [2] = "melee" },
+    -- Feral fights in contact. Its alive mean, a count, is held to 22
+    -- rather than the melee role's 25: 4 or more under its 20-seed reading
+    -- on the tougher tower below (26.8), and under 99 in 100 draws of 8 of
+    -- the first 100 seeds (the lowest 1 in 100 read 23.05 or less), so
+    -- that a reshuffle of the gate's seeds does not cross it.
+    -- Balance kills from range with Wrath and Starfire but clears its ring
+    -- with Typhoon, so most of its kills fall within 28: its far-death
+    -- limit sits under its measured share. Restoration's treants fight at
+    -- the ring and its blooms reach out from them, which neither role's
+    -- limits describe: it has no gate.
+    feel = { [1] = { role = "ranged", farDeaths = 3 }, [2] = { role = "melee", aliveMean = 22 } },
     -- Feral's gate plays the tougher Feral tower above, so that its runs
     -- reach the waves its limits are about.
     feelSets = { [2] = "DRUID_FEEL" },
@@ -2558,6 +2563,8 @@ return {
           .. n(ts.petCap) .. " + " .. n(fon.petCap) .. " + " .. n(spr.petCap) .. ")",
         "Nature's Swiftness fires at most once every " .. nsIcd .. " s",
         "with a far-death limit of " .. n(T.classFile("DRUID").options.feel[1].farDeaths) .. "%",
+        "Feral's alive limit is " .. n(T.classFile("DRUID").options.feel[2].aliveMean) .. ", under the melee role's "
+          .. n(T.Feel.GATES.melee.aliveMean),
         "Bear Form's " .. pct(-bear.mods[1].value) .. "% less taken",
         -- Departures.
         "(+" .. n(mod(I.C_MOONKIN, 1)) .. " Armor, on the card's note) and adds +" .. pct(mod(I.C_MOONKIN, 2))
@@ -2620,7 +2627,7 @@ return {
     -- limit passes them: this test holds each family's limits as the
     -- option writes them and as the gates read them over the role's
     -- defaults.
-    { "the feel option holds every family's role and limits: Balance ranged, far deaths 3%; Feral melee, on a tougher Feral tower; Restoration none", function()
+    { "the feel option holds every family's role and limits: Balance ranged, far deaths 3%; Feral melee, alive mean 22, on a tougher Feral tower; Restoration none", function()
       local feel = T.classFile("DRUID").options.feel
       local function limits(t)
         local parts = {}
@@ -2635,13 +2642,13 @@ return {
         written[#written + 1] = tostring(f) .. " "
           .. (type(e) == "table" and tostring(e.role) .. " " .. limits(e) or tostring(e))
       end
-      eq(table.concat(written, "; "), "1 ranged farDeaths=3; 2 melee", "the option as written")
+      eq(table.concat(written, "; "), "1 ranged farDeaths=3; 2 melee aliveMean=22", "the option as written")
       local read = {}
       for _, g in ipairs(T.Feel.gates({ feel = feel })) do
         read[#read + 1] = g.family .. " " .. g.role .. " " .. limits(g.limits)
       end
       eq(table.concat(read, "; "), "1 ranged aliveMax=250 farDeaths=3; "
-        .. "2 melee aliveMax=250 aliveMean=25 crowdTicks=40 nearDamage=60 nearDeaths=60", "the limits the gates read")
+        .. "2 melee aliveMax=250 aliveMean=22 crowdTicks=40 nearDamage=60 nearDeaths=60", "the limits the gates read")
       -- Feral's gate alone plays the tougher Feral tower: the Druid's set
       -- with the tower's health and Feral's health bonus raised, nothing
       -- else changed.

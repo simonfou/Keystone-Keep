@@ -1296,6 +1296,7 @@ local tests = {
       "| Demonology | 11.7% | 13.3% | " .. n0(feel[2].farDeaths) .. "% |",
       "| Destruction | 17.2% | 15.8% | " .. n0(feel[3].farDeaths) .. "% |",
       "The alive limit is the ranged role's " .. n0(T.Feel.gates({ feel = feel })[1].limits.aliveMax),
+      "Affliction's limit of " .. n0(feel[1].farDeaths) .. "% sits 1.8 points under its share on the gate's seeds",
       "feel gate reads " .. n0(T.Feel.GATE_SEEDS) .. " seeds, " .. WORD[T.Feel.GATE_SEEDS / c.rules.threats] .. " of each run threat",
     }
     -- Six active slots: the spell slots and the one-card slots a drafted
