@@ -436,15 +436,18 @@ every pair:
 | 3 Sappers | Zombies; Sappers where the Defias hold the heavy half; Fireguts where the ogres do; Infernals where the demons do | a kill before contact, or a sure block | SAP | Zombie; Goblin Engineer; Firegut Ogre; Searing Infernal |
 | 4 Brutes | Brutes | Armor cuts and single-target damage | BRU, ARM | Horror, Skeleton; Shredder, Harvest Watcher; Mo'grosh Brute, Mo'grosh Enforcer; Felguard, Lesser Felguard |
 
-The starter draft's second line names the threat: "Swarms: hit many at
-once", "Casters: interrupt or focus them", "Zombies: stop them before
-they burst" (in a run whose heavy half is the Defias, pairs 3 and 5,
-whose sapper is the Goblin Engineer, "Sappers: stop them before they
-burst"; in a run whose heavy half is the ogres, pairs 6 to 8, whose
-sapper is the Firegut Ogre, "Fireguts: stop them before they blow"; in a
-run whose heavy half is the demons, pairs 9 to 11, whose sapper is the
-Searing Infernal, "Infernals: stop them before they hit") and "Brutes:
-armor cuts, single targets". The lesser and end bosses (kinds 60-66,
+The starter draft names the threat under its title, "Threat: <name>" in
+outlined orange letters, and the answer it asks of the tower on the line
+below: Swarms, "Hit many at once"; Casters, "Interrupt or focus them";
+Zombies, "Stop them before they burst" (in a run whose heavy half is the
+Defias, pairs 3 and 5, whose sapper is the Goblin Engineer, Sappers with
+the same answer; in a run whose heavy half is the ogres, pairs 6 to 8,
+whose sapper is the Firegut Ogre, Fireguts, "Stop them before they
+blow"; in a run whose heavy half is the demons, pairs 9 to 11, whose
+sapper is the Searing Infernal, Infernals, "Stop them before they
+hit"); and Brutes, "Armor cuts, single targets". Through every wave the
+"Threat: <name>" line stays under the run's title at the top of the
+board, hidden with the title. The lesser and end bosses (kinds 60-66,
 77-83, 94, 95, 97, 100, 113, 115, 116, 130, 132 and 133) belong to no
 threat and never move.
 

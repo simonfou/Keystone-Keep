@@ -69,6 +69,7 @@ UI\Bolts.lua
 UI\Skin.lua
 UI\Announce.lua
 UI\RunTitle.lua
+UI\RunThreat.lua
 UI\Driver.lua
 UI\Panels.lua
 UI\Brag.lua

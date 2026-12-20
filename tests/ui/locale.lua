@@ -11,8 +11,8 @@ local test, eq, check = T.test, T.eq, T.check
 -- keys are listed below (ENEMY_, the roster's names, by the test after
 -- the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
-  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_LINE_ = true, AFFIX_ = true, PIP_ = true,
-  HEROSTATE_ = true }
+  ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_NAME_ = true, THREAT_ANSWER_ = true, AFFIX_ = true,
+  PIP_ = true, HEROSTATE_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
@@ -20,10 +20,10 @@ local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 -- every Keep node's name and face, the abilities named apart
 -- (Content.towerAbility), every card look's name and face
 -- (Content.cardLook), the name and line of each counter the tower shows
--- (Content.pips) and the name of each tower state (Content.towerState), the run statuses, the line of each run threat its
--- content draws, and for each family pair it draws the starter draft's
--- title and the pair's own threat lines (Content.pairLines), and the name and
--- tooltip of each affix its rules declare.
+-- (Content.pips) and the name of each tower state (Content.towerState), the run statuses, the name and answer of each run
+-- threat its content draws, and for each family pair it draws the starter
+-- draft's title and the pair's own threat words (Content.pairLines), and the
+-- name and tooltip of each affix its rules declare.
 local function classKeys(class, content)
   local spec = Sim.compile(content)
   local keys = { "CLASS_" .. class, "BRANCH_" .. class .. "_1", "BRANCH_" .. class .. "_2", "BRANCH_" .. class .. "_3" }
@@ -56,7 +56,10 @@ local function classKeys(class, content)
     keys[#keys + 1] = "HEROSTATE_" .. class .. "_" .. (e.buff or e.card or e.kind)
   end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
-  for t = 1, spec.threatN do keys[#keys + 1] = "THREAT_LINE_" .. t end
+  for t = 1, spec.threatN do
+    keys[#keys + 1] = "THREAT_NAME_" .. t
+    keys[#keys + 1] = "THREAT_ANSWER_" .. t
+  end
   for a = 1, spec.affixN do
     keys[#keys + 1] = "AFFIX_" .. spec.affixes[a].id
     keys[#keys + 1] = "AFFIX_" .. spec.affixes[a].id .. "_TIP_FMT"
@@ -66,7 +69,10 @@ local function classKeys(class, content)
       local lines = assert(ns.Content.pairLines[p], class .. ": no starter words for family pair " .. p)
       keys[#keys + 1] = lines.title
       for t = 1, spec.threatN do
-        if lines.threat and lines.threat[t] then keys[#keys + 1] = lines.threat[t] end
+        if lines.threat and lines.threat[t] then
+          keys[#keys + 1] = "THREAT_NAME_" .. lines.threat[t]
+          keys[#keys + 1] = "THREAT_ANSWER_" .. lines.threat[t]
+        end
       end
     end
   end

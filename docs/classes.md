@@ -130,7 +130,9 @@ Under both frames, on the board's own frame, the run's title
 (`UI/RunTitle.lua`) names the run's family pair along the top edge in
 `GameFontNormalLargeOutline` (16 px, gold, outlined) while the run plays,
 so every entity draws over it; it steps under the boss's health strip
-while that shows. A
+while that shows. The run's threat (`UI/RunThreat.lua`) hangs right under
+it, "Threat: <name>" in `GameFontNormalOutline` (12 px, orange,
+outlined), shown and sized as the title is. A
 token is never drawn over the tower either: where its ring's disc would overlap the disc
 of the tower's square (the tower look's size, whether the square or the
 model shows), the token is drawn pushed out along the ray from the
