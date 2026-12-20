@@ -10,6 +10,10 @@ local Sim, ns = T.Sim, T.ns
 local Buff = Sim.Buff
 local test, eq, check = T.test, T.eq, T.check
 
+local function near(a, b, what)
+  check(math.abs(a - b) < 1e-6, ("%s: %.6f, expected %.6f"):format(what, a, b))
+end
+
 local CAT, BEAR_BUFF = 768, 9454
 local CLAW, WRATH = 9041, 9001
 local STEP = 0.05
@@ -476,7 +480,7 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   eq(holder:GetFrameLevel(), board:GetFrameLevel() + 2, "the holder between the enemies and the canvas")
   eq(scene:GetFrameLevel(), board:GetFrameLevel() + 2, "and its scene")
   check(holder.mouse == nil and scene.mouse == nil, "never taking the mouse")
-  -- The display a failed hero leaves stands where the hero did.
+  -- The display a failed hero leaves stands on the tower the hero stood on.
   local fns, fc = heroed()
   fc.unitFails = true
   local fw = run("SHAMAN")
@@ -485,8 +489,7 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   eq(status(fns), "failed " .. fns.Skin.FAILED_UNIT, "a unit model that fails")
   eq(da.display, 4588, "its display stands in")
   check(da.unit == nil and a.display == nil, "the display's actor never holds the unit, nor the hero's a display")
-  eq(scene.w, d.w, "the display's size")
-  eq(table.concat({ scene:GetPoint(1) }, " ", 4), table.concat({ d:GetPoint(1) }, " ", 4), "and place")
+  eq(select(4, scene:GetPoint(1)), select(4, d:GetPoint(1)), "centred on the same tower")
 end)
 
 test("hero: the board hidden drops the hero at once and dresses it again before it shows", function()
@@ -593,7 +596,9 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local bns, c, shown = framed(false)
   check(shown, "no box: shown")
   local _, scene, a = hero(bns, c)
-  eq(table.concat(scene.last.SetCameraPosition, " "), "-4.2 0 1.1", "no box: the fixed camera")
+  -- The hero's room (the test below) sets every hero's camera 1.4 times
+  -- as far as its framing asks.
+  eq(table.concat(scene.last.SetCameraPosition, " "), "-5.88 0 1.1", "no box: the fixed camera, 1.4 times as far")
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(scene.last.SetCameraFieldOfView[1], 0.7, "the field of view")
   eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
@@ -606,13 +611,39 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local b = c.unitBox
   local dx, dy, dz = b[4] - b[1], b[5] - b[2], b[6] - b[3]
   local d = math.sqrt(dx * dx + dy * dy + dz * dz) / 2 / math.sin(0.35)
-  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-d),
-    "the box: level, at the sphere's distance")
+  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-1.4 * d),
+    "the box: level, at 1.4 times the sphere's distance")
   check(d > 3.5 and d < 4.3, "near the distance seen working: " .. d)
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(tostring(a.last.SetUseCenterForOrigin[1]), "true", "centred")
   eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
 end, nil, 0.4)
+
+-- An in-game capture of the larger tower showed the hero's boots cut at its
+-- scene's bottom edge, and its player saw the bow cut at times: the client
+-- draws a body larger than its box, which the camera frames.
+test("hero: its scene leaves room around the body at the display's size, its soles 10 units under the tower's centre", function()
+  local bns, c = heroed()
+  local w = run("SHAMAN")
+  check(untilShown(bns, c, w, outfit(bns, c, "SHAMAN")), "shown")
+  local holder, scene = hero(bns, c)
+  local board = bns.Board.frame
+  local scale = 500 / (2 * w.arenaHalf)
+  -- The display's scene is 42 units on a side (tests/ui/skin.lua): the
+  -- hero's is 1.4 times that, and its camera 1.4 times as far as the
+  -- framing test above reads, so the body draws at the display's size.
+  eq(scene.w, 42 * 1.4 * 256 * scale, "58.8 arena units wide")
+  eq(scene.h, scene.w, "and as high")
+  local point, rel, relPoint, x, y = scene:GetPoint(1)
+  check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
+  eq(x, w.ent.x[w.towerSlot] * scale, "on the tower")
+  -- Framed from its box, the capture's soles drew 0.55 of the side under
+  -- the scene's centre: 0.55 * 42 = 23.1 units, raised 13.1 so they stand
+  -- 10 under the tower's centre, where the display's bottom edge lies.
+  near(y, (w.ent.y[w.towerSlot] + 13.1 * 256) * scale, "raised 13.1 units")
+  check(holder:GetEffectiveAlpha() > 0, "the hero shows")
+  near(bns.Skin.top(scale), (13.1 + 29.4) * 256 * scale, "the ability rows above the hero's scene, 42.5 units up")
+end)
 
 test("hero: a bow in the ranged slot reads back; a pair of weapons names its hands, a single one none", function()
   local bns, c = heroed()

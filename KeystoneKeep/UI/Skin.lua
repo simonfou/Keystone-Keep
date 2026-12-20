@@ -54,13 +54,26 @@ local Skin = {}
 ns.Skin = Skin
 
 local UNIT = 256
--- The scene's side and how far its bottom edge lies under the tower's
--- centre, in arena units. A standing body fills the scene's height, so
--- its feet rest near the tower's bottom edge (the tower look's radius,
--- 8), and a larger side grows the model upward only.
+-- The display's scene: its side and how far its bottom edge lies under
+-- the tower's centre, in arena units. A standing body fills the scene's
+-- height, so its feet rest near the tower's bottom edge (the tower look's
+-- radius, 8), and a larger side grows the model upward only.
 local SIZE_UNITS = 42
 local FOOT_UNITS = 10
 local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
+-- The hero's room: its camera stands this many times as far as its box
+-- asks, on a scene as many times the display's side, so the body draws
+-- at the size it has on the display's scene with room around it. The box
+-- is smaller than the body the client draws: framed from it alone, the
+-- boots fell past the scene's bottom edge and the bow reached a side, in
+-- game.
+local HERO_ROOM = 1.4
+local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
+-- Framed from its box at zoom 1, the body's soles drew about this share
+-- of the scene's side under its centre (an in-game capture). The hero's
+-- scene is raised so they stand FOOT_UNITS under the tower's centre.
+local HERO_SOLES = 0.55
+local HERO_RAISE_UNITS = HERO_SOLES * SIZE_UNITS - FOOT_UNITS
 local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the window is hidden.
@@ -465,7 +478,7 @@ local function heroStep()
 				heroDress()
 			end
 		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor) and heroWorn() then
-			if Model.frameHero(heroScene, heroActor, heroZoom) then
+			if Model.frameHero(heroScene, heroActor, (heroZoom or 1) * HERO_ROOM) then
 				heroState = "shown"
 			else
 				heroFail(FAILED_FRAMING)
@@ -626,13 +639,13 @@ local function poll()
 end
 
 -- Centred on the tower, raised so the model stands on it.
-local function anchor(s, world, scale)
-	local px = SIZE_UNITS * UNIT * scale
+local function anchor(s, world, scale, size, raise)
+	local px = size * UNIT * scale
 	s:SetSize(px, px)
 	local slot, ent = world.towerSlot, world.ent
 	local x = slot and ent.x and ent.x[slot] or 0
 	local y = slot and ent.y and ent.y[slot] or 0
-	s:SetPoint("CENTER", board, "CENTER", x * scale, (y + RAISE_UNITS * UNIT) * scale)
+	s:SetPoint("CENTER", board, "CENTER", x * scale, (y + raise * UNIT) * scale)
 end
 
 -- The scene shows while the model does, and while it loads at alpha 0:
@@ -662,7 +675,7 @@ local function sync(world, scale, paused)
 	end
 	if scale ~= sceneScale then
 		sceneScale = scale
-		anchor(scene, world, scale)
+		anchor(scene, world, scale, SIZE_UNITS, RAISE_UNITS)
 	end
 	if paused ~= scenePaused then
 		ns.Model.pause(scene, paused)
@@ -670,13 +683,13 @@ local function sync(world, scale, paused)
 	end
 end
 
--- The hero's scene stands where the display's does; the holder's alpha
--- is the tower's while the hero shows, else 0.
+-- The hero's scene stands on the tower with room around the body; the
+-- holder's alpha is the tower's while the hero shows, else 0.
 local function syncHero(world, scale, paused)
 	if heroVisible then
 		if scale ~= heroScale then
 			heroScale = scale
-			anchor(heroScene, world, scale)
+			anchor(heroScene, world, scale, HERO_SIZE_UNITS, HERO_RAISE_UNITS)
 		end
 		if paused ~= heroPaused then
 			ns.Model.pause(heroScene, paused)
@@ -905,8 +918,12 @@ function Skin.state()
 	return stateBuff[wantState], stateCard[wantState], stateWard[wantState]
 end
 
--- How far the scene's top stands above the tower's centre, at scale.
+-- How far the top of the scene that shows stands above the tower's
+-- centre, at scale: the hero's while the hero shows, else the display's.
 function Skin.top(scale)
+	if heroOn then
+		return (HERO_RAISE_UNITS + HERO_SIZE_UNITS / 2) * UNIT * scale
+	end
 	return (RAISE_UNITS + SIZE_UNITS / 2) * UNIT * scale
 end
 
