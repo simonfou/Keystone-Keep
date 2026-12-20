@@ -1464,35 +1464,22 @@ test("hero: a win that raises the class's best names the piece it earned on the 
   eq(heroLines(ens.Main.endHint(world)), 0, "Classic Era: no line")
 end, nil, 1)
 
-test("hero: /kk outfit dresses the hero as a keystone would from the next run, for the session; alone it clears", function()
+-- /kk outfit is no command: it changes no outfit and prints the usage line.
+test("hero: /kk outfit is no longer a command: it prints the usage line and the hero keeps its class's best", function()
   local c, ans = foreverAddon()
-  c.slash("/kk outfit 9")
-  local said = c.takePrinted()
-  eq(#said, 1, "one line")
-  check(said[1]:find("keystone +9", 1, true), "said")
-  check(said[1]:find("|r: Test command: ", 1, true), "labelled a test command: " .. said[1])
-  eq(ans.Main.best("WARRIOR"), 9, "the hero dresses for 9")
-  check(ans.Main.setClass("WARRIOR"), "the Warrior")
-  ans.Main.newRun()
-  local worn = c.outfitWorn(ans.Skin, ans.Content.skins.WARRIOR.hero, 9)
-  local shown = false
-  for _ = 1, 100 do
-    c.frame(STEP)
-    local problem = c.heroProblem(worn)
-    if problem then T.fail(problem) end
-    if heroShows({ Board = ans.Board }, c) then shown = true end
+  local usage = "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE
+  for _, typed in ipairs({ "/kk outfit 9", "/kk outfit", "/kk outfit 12" }) do
+    c.slash(typed)
+    local said = c.takePrinted()
+    eq(#said, 1, typed .. ": one line")
+    check(said[1] == usage, typed .. ": the usage line")
+    eq(ans.Main.best("WARRIOR"), 0, typed .. ": the class's own best, not an outfit")
   end
-  check(shown, "the full set and the prestige weapon show")
-  c.slash("/kk outfit")
-  eq(ans.Main.best("WARRIOR"), 0, "cleared: the class's own best")
-  said = c.takePrinted()
-  check(said[1]:find("own outfit", 1, true), "said")
-  check(said[1]:find("|r: Test command: ", 1, true), "labelled a test command: " .. said[1])
-  c.slash("/kk outfit 12")
-  check(c.takePrinted()[1] == "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE, "out of range: the usage line")
-  eq(ans.Main.best("WARRIOR"), 0, "unchanged")
+  check(not ans.L.SLASH_USAGE:find("/kk outfit", 1, true), "the usage line does not list /kk outfit")
+  check(ans.L.SLASH_USAGE:find("/kk grant <n>", 1, true), "the usage line still lists /kk grant")
+  check(ans.L.SLASH_USAGE:find("/kk unlock <n>", 1, true), "the usage line still lists /kk unlock")
   check(not ans.db.outfit and not ans.db.settings.outfit, "nothing saved")
-end, nil, 0.4)
+end)
 
 test("hero: in the whole addon a pause or the end screen mid-gesture stands the hero, then the renders stop", function()
   for _, how in ipairs({ "pause", "end" }) do

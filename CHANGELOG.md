@@ -266,9 +266,7 @@ inside the addon.
     when the board was hidden or the player's model changed. The 2D
     tower stands in while it dresses, and the class's display once it
     failed. A win that raises the class's best names the piece earned
-    on the end screen. Test command `/kk outfit <0-9>` dresses it as a
-    keystone would for the session, and `/kk outfit` gives back the
-    class's own;
+    on the end screen;
   - a 3D model on the tower for every class in a ModelScene, shown on
     Classic Era and on Forever when the hero cannot show (the Shaman's Earth totem, the Warrior's battle standard of the
     player's faction, the Paladin's charger, the Priest's Spirit of

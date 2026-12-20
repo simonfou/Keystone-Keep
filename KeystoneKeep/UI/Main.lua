@@ -19,9 +19,6 @@ Main.runUnlocked = 0
 -- end screen's line on the tower's hero; 0 when it raised none. Not
 -- saved.
 Main.runReward = 0
--- The keystone whose outfit the tower's hero wears whatever the class's
--- best, set by /kk outfit for this session only; nil: the class's best.
-Main.outfitLevel = nil
 
 local function saveRunPoints()
 	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
@@ -243,27 +240,13 @@ local function levels()
 end
 
 -- The highest keystone the class has won, which the tower's hero dresses
--- for (Main.outfitLevel instead while set); 0 without a profile.
+-- for; 0 without a profile.
 function Main.best(class)
-	if Main.outfitLevel then
-		return Main.outfitLevel
-	end
 	local profile = Main.profile(class)
 	local classes = profile and profile.classes
 	local c = type(classes) == "table" and classes[class]
 	local best = type(c) == "table" and c.best
 	return type(best) == "number" and best or 0
-end
-
--- Sets the keystone whose outfit the hero wears from the next world, or
--- clears it with nil.
-function Main.setOutfitLevel(level)
-	Main.outfitLevel = level
-	if level then
-		ns.Api.print(string.format(ns.L.OUTFIT_FMT, level))
-	else
-		ns.Api.print(ns.L.OUTFIT_OFF)
-	end
 end
 
 -- The keystone level the next run of the class starts at: the one last
