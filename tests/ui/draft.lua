@@ -1229,23 +1229,6 @@ local function fitsPanel(c, ans, p, f, what)
   return width, panel[2] - panel[1]
 end
 
--- The screen height of font string f's bottom edge in the client. The
--- mock draws a font string at no height, where the client sizes it to
--- one line of its font, so f and each line it hangs under (anchored by
--- its top to the bottom of another font string) sit one line higher in
--- the mock than in game.
-local function lineBottom(c, f)
-  local _, b = c.rect(f)
-  local r = f
-  while r.kind == "FontString" do
-    b = b - r.lineHeight * r:GetEffectiveScale()
-    local pt = r.points[1]
-    if #r.points ~= 1 or pt.point ~= "TOP" or pt.relPoint ~= "BOTTOM" then break end
-    r = pt.rel
-  end
-  return b
-end
-
 test("draft: the starter draft names a roster run's threat under its title in outlined orange, its answer on the second line, and a set without threats keeps its hint", function()
   local c, ans = draftOpen("warrior")
   local L, Sim2 = ans.L, ans.Sim
@@ -1302,7 +1285,7 @@ test("draft: the starter draft's title, threat, answer and affixes stand clear o
   for _, size in ipairs({ 1000, 100 }) do
     ans.Panels.layout(size, size)
     local _, ob, _, oh = c.rect(p.offers[1])
-    local bottom = lineBottom(c, p.affixes)
+    local bottom = c.textBottom(p.affixes)
     check(bottom >= ob + oh - E, ("window %d: the affixes' line ends at %.1f, over the first offer's top %.1f"):format(
       size, bottom, ob + oh))
   end
@@ -1317,7 +1300,7 @@ test("draft: the starter draft's title, threat, answer and affixes stand clear o
   eq(p2.sub.points[1].rel, p2.title, "the wave draft's second line under its title")
   local _, wb, _, wh = c2.rect(p2.offers[1])
   check(wb + wh > sb + sh + E, ("the wave draft's first offer at %.1f, above the starter's %.1f"):format(wb + wh, sb + sh))
-  check(lineBottom(c2, p2.sub) >= wb + wh - E, "the wave draft's second line clear of its first offer")
+  check(c2.textBottom(p2.sub) >= wb + wh - E, "the wave draft's second line clear of its first offer")
 end)
 
 test("draft: on the roster the starter draft's title names the run's family pair, and a run whose heavy half is the Defias, the ogres or the demons names its sappers apart", function()

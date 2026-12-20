@@ -75,8 +75,9 @@ local addonName, ns = ...
 --
 -- The overlay modules (Bars, Tower, Labels, Bolts, Skin and Announce)
 -- hang off the board's create, reset, onEvent and render. The run's title
--- (RunTitle) hangs off its create, reset and render, and draws on the
--- board's own frame, under both frames, so every entity draws over it.
+-- (RunTitle) and its threat's line under it (RunThreat) hang off its
+-- create, reset and render, and draw on the board's own frame, under both
+-- frames, so every entity draws over them.
 -- Each is optional: a module that is not loaded is skipped, and so is a
 -- column a world lacks.
 
@@ -211,7 +212,7 @@ TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 local max, floor, sqrt = math.max, math.floor, math.sqrt
 
 -- The modules created and reset with the board, in call order.
-local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin", "Announce", "RunTitle" }
+local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin", "Announce", "RunTitle", "RunThreat" }
 
 local board, canvas, low
 -- The free entity textures of each frame: the canvas's and the low one's.
@@ -1254,6 +1255,11 @@ function Board.render(world, alpha)
 	local RunTitle = ns.RunTitle
 	if RunTitle then
 		RunTitle.render(world, width, grow)
+	end
+	-- After the title: it hangs under the title as the title stands now.
+	local RunThreat = ns.RunThreat
+	if RunThreat then
+		RunThreat.render(world, width, grow)
 	end
 
 	-- Flashes and casts on entities that left without a death event expire here.

@@ -74,8 +74,6 @@ local USE_GAP = 16
 local BUSY_SECONDS = 0.4
 local GOOD = { 0.2, 1, 0.2 }
 local BAD = { 1, 0.4, 0.4 }
--- The run's threat, in outlined letters.
-local THREAT = { 1, 0.5, 0.1 }
 local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
@@ -911,7 +909,8 @@ local function buildDraft(parent)
 	-- (stackDraft).
 	p.threat = label(p, "GameFontNormalOutline")
 	p.threat:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
-	p.threat:SetTextColor(THREAT[1], THREAT[2], THREAT[3])
+	local rgb = ns.RunThreat.RGB
+	p.threat:SetTextColor(rgb[1], rgb[2], rgb[3])
 	p.threat:Hide()
 	p.sub = label(p)
 	p.sub:SetPoint("TOP", p.title, "BOTTOM", 0, -3)
@@ -982,19 +981,6 @@ function Panels.skipLabel(bp)
 	return string.format(L.SKIP_FMT, math.max(1, math.floor((bp + 50) / 100)))
 end
 
--- The locale id of world's threat words, THREAT_NAME_<id> and
--- THREAT_ANSWER_<id>: its pair's own (Content.pairLines) where the pair
--- words it its own way, else the threat's number. nil for a run without
--- a threat.
-function Panels.threatId(world)
-	local t = world.threat
-	if t <= 0 then
-		return nil
-	end
-	local lines = world.spec.pairN > 1 and ns.Content.pairLines and ns.Content.pairLines[world.pair] or nil
-	return lines and lines.threat and lines.threat[t] or tostring(t)
-end
-
 -- Lays draft panel p out with the threat's line above the second line,
 -- or the second line under the title, and the offers below either; only
 -- when that changes.
@@ -1034,10 +1020,11 @@ function refreshDraft(p)
 		-- words where the pair has them.
 		local lines = spec.pairN > 1 and ns.Content.pairLines and ns.Content.pairLines[world.pair] or nil
 		p.title:SetText(lines and L[lines.title] or L.DRAFT_STARTER)
-		local id = Panels.threatId(world)
+		local Threat = ns.RunThreat
+		local id = Threat.idOf(world)
 		stackDraft(p, id ~= nil)
 		if id then
-			p.threat:SetText(string.format(L.THREAT_FMT, L["THREAT_NAME_" .. id]))
+			p.threat:SetText(Threat.line(id))
 			p.sub:SetText(L["THREAT_ANSWER_" .. id])
 		else
 			p.sub:SetText(L.DRAFT_STARTER_HINT)

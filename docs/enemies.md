@@ -445,7 +445,9 @@ the same answer; in a run whose heavy half is the ogres, pairs 6 to 8,
 whose sapper is the Firegut Ogre, Fireguts, "Stop them before they
 blow"; in a run whose heavy half is the demons, pairs 9 to 11, whose
 sapper is the Searing Infernal, Infernals, "Stop them before they
-hit"); and Brutes, "Armor cuts, single targets". The lesser and end bosses (kinds 60-66,
+hit"); and Brutes, "Armor cuts, single targets". Through every wave the
+"Threat: <name>" line stays under the run's title at the top of the
+board, hidden with the title. The lesser and end bosses (kinds 60-66,
 77-83, 94, 95, 97, 100, 113, 115, 116, 130, 132 and 133) belong to no
 threat and never move.
 

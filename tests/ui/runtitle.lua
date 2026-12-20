@@ -4,6 +4,12 @@
 -- pair's title showed only as the starter draft's title, nothing named the
 -- pair during the waves, and the title is asked for at the top, as a
 -- title, with an outline on its letters so they stand out.
+--
+-- Then UI/RunThreat.lua's line under that title, "Threat: <name>". Intent,
+-- from the in-game review of the threats: the one small white line on the
+-- starter draft went unseen, and the threat is asked to stand out and to
+-- stay in sight during the waves, on a line under the run's title that
+-- fits the smallest window and steps under an end boss's strip.
 
 local T = ...
 local Sim, D = T.Sim, T.D
@@ -20,6 +26,11 @@ local FONT, FONT_PX, FONT_FLAGS = "GameFontNormalLargeOutline", 16, "OUTLINE"
 -- The end boss's strip's name line: its font's size in px
 -- (GameFontHighlightSmall, 10).
 local STRIP_NAME_PX = 10
+-- The threat's line: GameFontNormalOutline inherits
+-- SystemFont_Shadow_Med1_Outline, Friz Quadrata 12 with outline NORMAL
+-- (Forever's FontStyles.xml and Fonts.xml), in orange.
+local THREAT_FONT, THREAT_PX = "GameFontNormalOutline", 12
+local ORANGE = "1.00,0.50,0.10"
 
 local function near(a, b, what, tol)
   check(math.abs(a - b) < (tol or E), ("%s: %.4f, expected %.4f"):format(what, a, b))
@@ -43,14 +54,29 @@ local function startRun(size)
   return c, ans, w
 end
 
--- The font strings of the board's own frame: the title's, alone.
+-- The title: the one font string of the board's own frame in its font.
 local function titleString(c, ans)
   local found = {}
   for _, r in ipairs(c.regions) do
-    if r.kind == "FontString" and r.parent == ans.Board.frame then found[#found + 1] = r end
+    if r.kind == "FontString" and r.parent == ans.Board.frame and r.font == FONT then found[#found + 1] = r end
   end
-  eq(#found, 1, "one font string on the board's own frame")
+  eq(#found, 1, "one font string on the board's own frame in the title's font")
   return found[1]
+end
+
+-- The threat's line: the one font string of the board's own frame in its
+-- font.
+local function threatString(c, ans)
+  local found = {}
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and r.parent == ans.Board.frame and r.font == THREAT_FONT then found[#found + 1] = r end
+  end
+  eq(#found, 1, "one font string on the board's own frame in the threat's font")
+  return found[1]
+end
+
+local function colour(rgb)
+  return ("%.2f,%.2f,%.2f"):format(rgb[1], rgb[2], rgb[3])
 end
 
 -- Frames of 0.15 s until done() holds or the run leaves "running",
@@ -256,7 +282,7 @@ test("run title: a steady frame makes no widget call for it, a resize sets its s
   Board.frame:SetSize(side, side)
   c.resetCalls()
   Board.render(w, 1)
-  eq(c.calls.SetFont, 1, "the font set once")
+  eq(c.callsOf(f, "SetFont"), 1, "the font set once")
   near(f.lineHeight, math.floor(FONT_PX * 0.8 + 0.5), "the font at the board's share")
   local placed = place(c, f, Board.frame)
   check(placed.w < placed.side and placed.w > 0.9 * placed.side, "the title's width inside the board")
@@ -265,4 +291,136 @@ test("run title: a steady frame makes no widget call for it, a resize sets its s
   c.resetCalls()
   Board.render(w, 1)
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on the next steady frame") end
+end, nil, 1)
+
+-- Where the threat's line f sits under title t: its text's top under the
+-- title text's bottom, and its distance from the board's centre line.
+local function underTitle(c, f, t, b)
+  local bl, _, bw = c.rect(b)
+  local fl, _, fw = c.rect(f)
+  local top = c.textBottom(f) + f.lineHeight * f:GetEffectiveScale()
+  return { gap = c.textBottom(t) - top, off = fl + fw / 2 - (bl + bw / 2), w = fw, top = top }
+end
+
+test("run threat: a roster run names its threat under the run's title through every wave, in outlined orange letters, shown exactly while the title shows", function()
+  local c, ans, w = startRun()
+  local Board, p = ans.Board, ans.Panels.frames.draft
+  local f, title = threatString(c, ans), titleString(c, ans)
+  -- The starter draft's own threat line (the draft tests own its words).
+  local words = p.threat:GetText()
+  check(p.threat:IsVisible() and words ~= "", "the starter draft names the run's threat")
+  check(not f:IsVisible(), "the board's line hidden under the starter draft")
+  eq(f.font, THREAT_FONT, "the outlined font")
+  local _, px, flags = f:GetFont()
+  eq(px .. " " .. flags, THREAT_PX .. " " .. FONT_FLAGS, "its size and its outline")
+  eq(colour(f.textColor), ORANGE, "in orange")
+  eq(f.wrap, false, "one line, never wrapped")
+  for wave = 1, 2 do
+    c.click(p.offers[1])
+    local shown = 0
+    playUntil(c, w, function() return w.draft.open == 1 end, function(n)
+      eq(f:IsVisible(), title:IsVisible(), ("wave %d, frame %d: shown exactly while the title shows"):format(wave, n))
+      if f:IsVisible() then
+        shown = shown + 1
+        eq(f:GetText(), words, "the starter draft's words")
+      end
+      if n == 1 then
+        local s = f:GetEffectiveScale()
+        local at = underTitle(c, f, title, Board.frame)
+        check(at.gap >= 0 and at.gap <= 3 * s, ("wave %d: right under the title, %.1f px under it"):format(wave, at.gap))
+        near(at.off, 0, "wave " .. wave .. ": centred on the board")
+        near(f.lineHeight * s, THREAT_PX * s, "wave " .. wave .. ": at full size on the default window")
+      end
+    end)
+    check(shown > 20, ("wave %d: shown for %d frames"):format(wave, shown))
+    check(not f:IsVisible(), "wave " .. wave .. ": hidden under its draft")
+  end
+  c.click(p.offers[1])
+  c.advance(1, 0.15)
+  check(f:IsVisible(), "shown as the third wave plays")
+  ans.Driver.pause("user")
+  c.frame(0.15)
+  check(not f:IsVisible() and not title:IsVisible(), "hidden with the title while paused")
+  ans.Driver.unpause("user")
+  c.frame(0.15)
+  check(f:IsVisible() and title:IsVisible(), "back with the title once resumed")
+end, nil, 1)
+
+test("run threat: under an end boss's strip the threat's line steps down with the title, still right under it", function()
+  local c, ans, w = startRun()
+  local Board = ans.Board
+  local f, title = threatString(c, ans), titleString(c, ans)
+  c.click(ans.Panels.frames.draft.offers[1])
+  local boss
+  playUntil(c, w, function()
+    for i = 1, w.ent.count do
+      if w.ent.alive[i] and w.ent.team[i] == Sim.World.TEAM_ENEMY then boss = i end
+    end
+    return boss ~= nil
+  end)
+  check(f:IsVisible(), "shown")
+  local s = f:GetEffectiveScale()
+  local before = underTitle(c, f, title, Board.frame)
+  local titleDrop = place(c, title, Board.frame).drop
+  local flags = w.ent.flags[boss]
+  w.ent.flags[boss] = D.FLAG_BOSS
+  Board.render(w, 1)
+  local name = ans.L["ENEMY_" .. w.ent.kind[boss]]
+  local strip
+  for _, r in ipairs(c.regions) do
+    if r.kind == "FontString" and c.under(r, Board.frame) and r:IsVisible() and (r:GetText() or ""):find(name, 1, true) then
+      strip = r
+    end
+  end
+  check(strip, "the strip's line names the boss")
+  local stepped = place(c, title, Board.frame).drop - titleDrop
+  check(stepped > 0, "the title stepped down under the strip")
+  local at = underTitle(c, f, title, Board.frame)
+  check(f:IsVisible(), "still shown")
+  near(before.top - at.top, stepped, "the threat's line stepped down as far as the title")
+  check(at.gap >= 0 and at.gap <= 3 * s, ("still right under the title, %.1f px under it"):format(at.gap))
+  check(at.top < c.textBottom(strip), "under the strip's line")
+  w.ent.flags[boss] = flags
+  Board.render(w, 1)
+  near(underTitle(c, f, title, Board.frame).top, before.top, "back up with the title once the boss is gone")
+end, nil, 1)
+
+test("run threat: at the smallest window and on a resize the threat's line shrinks in the title's proportion with one font call, and every threat's name fits on one line", function()
+  local c, ans, w = startRun("smallest")
+  local Board, L, Content = ans.Board, ans.L, ans.Content
+  local f, title = threatString(c, ans), titleString(c, ans)
+  c.click(ans.Panels.frames.draft.offers[1])
+  c.advance(1, 0.15)
+  check(f:IsVisible(), "shown")
+  local at = place(c, f, Board.frame)
+  check(at.side / at.s < REF, ("a board under the default side: %.1f"):format(at.side / at.s))
+  local titlePx = math.floor(FONT_PX * at.side / at.s / REF + 0.5)
+  near(title.lineHeight, titlePx, "the title shrunk with the board")
+  local want = math.floor(THREAT_PX * titlePx / FONT_PX + 0.5)
+  near(f.lineHeight, want, "the threat's font in the title's proportion")
+  local _, _, flags = f:GetFont()
+  eq(flags, FONT_FLAGS, "still outlined")
+  check(at.w < at.side and at.w > 0.9 * at.side, ("the line's width inside the board: %.1f of %.1f"):format(at.w, at.side))
+  check(underTitle(c, f, title, Board.frame).gap >= 0, "still under the title")
+  -- Every threat's words, the pairs' own among them, in that font: the
+  -- client's default font runs about 5 units a character at 10 px, in
+  -- proportion to the font's size.
+  local ids = { 1, 2, 3, 4 }
+  for pair = 1, w.spec.pairN do
+    for _, id in pairs(Content.pairLines[pair].threat or {}) do ids[#ids + 1] = id end
+  end
+  check(#ids > 4, "the pairs' own threat words")
+  for _, id in ipairs(ids) do
+    local words = L.THREAT_FMT:format(L["THREAT_NAME_" .. id])
+    local width = #words * 5 * want / 10 * at.s
+    check(width <= at.w + E, ("threat %s: %q about %.1f px in %.1f"):format(id, words, width, at.w))
+  end
+  -- A board at 0.8 of the default side: the title at 13 px, the line at
+  -- 12 x 13 / 16, 10 px, its font set once.
+  Board.frame:SetSize(REF * 0.8, REF * 0.8)
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.callsOf(f, "SetFont"), 1, "the line's font set once")
+  near(title.lineHeight, 13, "the title at 13 px")
+  near(f.lineHeight, 10, "the line at 10 px")
 end, nil, 1)

@@ -247,10 +247,11 @@ L.KEEP_4_FACE = "+1 Banish per run per rank"
 -- The draft.
 L.DRAFT_STARTER = "Choose a starting spell"
 L.DRAFT_STARTER_HINT = "Each one leads to a different build."
--- The run's threat on the starter draft, under its title: THREAT_FMT with
--- the threat's name, then the answer it asks of the tower on the line
--- below (36 characters at most). By threat, then threat 3's own words
--- where the Defias, the ogres or the demons hold the heavy half
+-- The run's threat: THREAT_FMT with the threat's name, on the starter
+-- draft under its title and through every wave under the run's title on
+-- the board; on the starter draft, the answer it asks of the tower on the
+-- line below (36 characters at most). By threat, then threat 3's own
+-- words where the Defias, the ogres or the demons hold the heavy half
 -- (Content.pairLines).
 L.THREAT_FMT = "Threat: %s"
 L.THREAT_NAME_1 = "Swarms"

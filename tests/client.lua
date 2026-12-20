@@ -16,7 +16,8 @@
 -- CheckButton's click flips its checked state before its OnClick runs,
 -- as the client's does; SetHitRectInsets keeps its insets in hitInsets.
 -- c.calls[name] counts the calls of the widget methods that cost the most
--- per frame (COUNTED), on every region; c.resetCalls() zeroes them.
+-- per frame (COUNTED), on every region, and c.callsOf(r, name) those on
+-- region r alone; c.resetCalls() zeroes them.
 --
 -- A ModelScene (none with opts.noModelScene: CreateFrame raises) logs
 -- every model call it and its actors take in log, as { method, args... },
@@ -379,6 +380,23 @@ function Client.new(opts)
   end
   c.rect = rect
 
+  -- The bottom of font string f's text on the screen. The mock gives a
+  -- font string no height from its text, where the client gives it its
+  -- lines' height: f's text ends a line of its font under its top, and
+  -- a font string that hangs by its TOP from another's BOTTOM sits that
+  -- other's line lower, down the whole chain.
+  function c.textBottom(f)
+    local _, b = rect(f)
+    local r = f
+    while r.kind == "FontString" do
+      b = b - r.lineHeight * r:GetEffectiveScale()
+      local pt = r.points[1]
+      if #r.points ~= 1 or pt.point ~= "TOP" or pt.relPoint ~= "BOTTOM" then break end
+      r = pt.rel
+    end
+    return b
+  end
+
   -- Sizes and positions read back in the region's own scale.
   function Region:GetWidth()
     local _, _, w = rect(self)
@@ -563,17 +581,30 @@ function Client.new(opts)
   function CheckButton:GetChecked() return self.checked end
 
   c.calls = {}
+  -- By region, then by method; weak, so it holds no region.
+  local callsOn
   function c.resetCalls()
     for _, name in ipairs(COUNTED) do c.calls[name] = 0 end
+    callsOn = setmetatable({}, { __mode = "k" })
+  end
+  function c.callsOf(r, name)
+    local own = callsOn[r]
+    return own and own[name] or 0
   end
   c.resetCalls()
   for _, proto in ipairs({ Region, Texture, FontString, Frame, Button }) do
     for _, name in ipairs(COUNTED) do
       local fn = rawget(proto, name)
       if fn then
-        proto[name] = function(...)
+        proto[name] = function(self, ...)
           c.calls[name] = c.calls[name] + 1
-          return fn(...)
+          local own = callsOn[self]
+          if not own then
+            own = {}
+            callsOn[self] = own
+          end
+          own[name] = (own[name] or 0) + 1
+          return fn(self, ...)
         end
       end
     end
