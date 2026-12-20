@@ -17,7 +17,8 @@ local addonName, ns = ...
 --   pips of per points each, or with bar = true a thin bar the tower's
 --   width, filled by the counter's share of its cap, in r, g and b
 --   (0-255). A pip row starts with icon, a FileDataID (the card or node
---   that fills the counter), and its lit pips take r, g and b. cards,
+--   that fills the counter, or the ability that fills or spends it where
+--   no one card does), and its lit pips take r, g and b. cards,
 --   when given, are card ids of which one must be owned for the row to
 --   show: a counter that starts above 0 would otherwise show before its
 --   card. A row's name and its line on the tooltip are the locale keys
@@ -130,7 +131,7 @@ Content.pips = {
     { ctr = 3500, n = 3, per = 1, icon = 132215, r = 120, g = 210, b = 80 }, -- Mongoose Bite
   },
   ROGUE = {
-    { ctr = 4501, n = 5, per = 1, icon = 132292, r = 235, g = 70, b = 70 }, -- combo points
+    { ctr = 4501, n = 5, per = 1, icon = 132292, r = 235, g = 70, b = 70 }, -- combo points, Eviscerate's icon: no one card fills them
   },
   PRIEST = {
     { ctr = 5500, n = 3, per = 1, icon = 135863, r = 230, g = 230, b = 255 }, -- Inner Focus
@@ -150,7 +151,7 @@ Content.pips = {
   DRUID = {
     { ctr = 9501, n = 5, per = 1, icon = 132115, r = 235, g = 70, b = 70 }, -- combo points
     { ctr = 9502, n = 4, per = 1, icon = 236151, r = 130, g = 170, b = 255 }, -- Eclipse
-    { ctr = 9503, n = 3, per = 1, icon = 134296, r = 200, g = 140, b = 70 }, -- Swipes toward Maul
+    { ctr = 9503, n = 3, per = 1, icon = 134296, r = 200, g = 140, b = 70 }, -- Swipes toward Maul, the Swipe ability's icon
     { ctr = 9504, n = 3, per = 1, icon = 134206, r = 110, g = 220, b = 110 }, -- Lifebloom
   },
 }

@@ -205,7 +205,7 @@ token out of the tower's disc, so no token draws where they are. A
 | --- | --- |
 | `ctr` | the counter's content id |
 | `n`, `per` | a row of `n` pips (at most 5), one lit per `per` points |
-| `icon` | a pip row's icon, a FileDataID: the card or node that fills the counter. It leads the row, 1.15 pips wide |
+| `icon` | a pip row's icon, a FileDataID: the card or node that fills the counter, or the ability that fills or spends it where no one card does. It leads the row, 1.15 pips wide |
 | `cards` | card ids, one of which must be owned for the row to show. Required for a counter that starts above 0 |
 | `bar` | `true`: a bar in place of pips, the tower's width and 0.12 of its side high, filled by the counter's share of its `cap` |
 | `r`, `g`, `b` | a bar's fill, or a row's lit pips, colour, 0-255 (white when absent) |

@@ -907,6 +907,63 @@ test("tower: hovering the tower shows its state, then each shown counter's name,
   check(not tip:IsShown(), "no tooltip with no tower")
 end)
 
+-- The textures of a board outlive its worlds: a class chosen after another
+-- in one session draws its own icons.
+test("tower: a row's icon is its own counter's after the class changes on the same board", function()
+  local Board, c = towerOn()
+  local w = newRun("SHAMAN")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[1]] = 1
+  Board.render(w, 1)
+  eq(parts(c, Board).icons[1].file, 237584, "the Shaman's Maelstrom Weapon")
+  Board.reset()
+  w = newRun("ROGUE")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[4501]] = 3
+  Board.render(w, 1)
+  local icons = parts(c, Board).icons
+  eq(icons[1].file, 132292, "the Rogue's combo row, on the same texture")
+  eq(#icons, 1, "no new texture")
+end)
+
+-- The hover frame sits over the tower, where a left click places the
+-- placeable: the board's click reaches it from there.
+test("tower: a click on the tower reaches the board's click handler", function()
+  local Board, c = towerOn()
+  local got
+  Board.frame:SetScript("OnMouseDown", function(self, button) got = { self, button } end)
+  local w = newRun("SHAMAN")
+  Sim.step(w)
+  Board.render(w, 1)
+  local hover
+  for _, f in ipairs(c.frames) do
+    if f.mouse and f.scripts.OnEnter then hover = f end
+  end
+  c.mouseDown(hover, "LeftButton")
+  check(got and got[1] == Board.frame and got[2] == "LeftButton", "the board's handler, with the button")
+end)
+
+test("tower: the tooltip counts the Warlock's shards whole, in tenths of one", function()
+  local c = T.client()
+  local _, L = T.localeKeys()
+  local bns = { Content = ns.Content, Sim = Sim, L = L }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "UI/Board.lua", "UI/Tower.lua" }) do c.load(rel, bns) end
+  bns.Board.create(c.UIParent):SetSize(500, 500)
+  bns.Board.frame:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  bns.Board.setTime(1)
+  local w = newRun("WARLOCK")
+  Sim.step(w)
+  w.ctr.value[w.spec.counterIndex[8501]] = 37
+  bns.Board.render(w, 1)
+  local hover
+  for _, f in ipairs(c.frames) do
+    if f.mouse and f.scripts.OnEnter then hover = f end
+  end
+  hover.scripts.OnEnter(hover)
+  eq(c.tooltip.lines[1], "Soul Shards  3.7 / 5", "the value and cap in shards, as the pips")
+  eq(pipRows(c, bns.Board), "xxxoo", "3 of 5 pips lit")
+end)
+
 -- The board, the overlay and the model on a mock client with Compat.
 local function skinnedTower(opts)
   local c = T.client(opts)

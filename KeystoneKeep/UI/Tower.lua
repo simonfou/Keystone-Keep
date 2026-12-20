@@ -20,7 +20,8 @@ local addonName, ns = ...
 -- A counter shows as a row of pips, or as a bar: the tower's width, thin,
 -- filled by the counter's share of its cap in the entry's colour. A bar
 -- whose value changes costs one SetWidth. A pip row starts with the icon
--- of the card that fills its counter and lights its pips in the entry's
+-- of the card (or, where no one card fills it, the ability) that fills its
+-- counter and lights its pips in the entry's
 -- colour, so that a row says which counter it is; a row whose entry names
 -- cards shows only while one is owned. The badge has a black edge and a
 -- thin gold line, which tell it from a counter.
@@ -71,7 +72,7 @@ local badge, ring, badgeGold, badgeBlack
 local hover
 local pipTex = {}
 -- A pip row's icon, by row.
-local iconTex = {}
+local iconTex, iconFile = {}, {}
 -- A bar row's textures: its back and its fill, anchored to the back's
 -- left edge.
 local barBack, barFill = {}, {}
@@ -118,6 +119,13 @@ local function newTexture(layer, sub, on)
 	return t
 end
 
+-- A counter's value or cap in the row's own unit, one pip's worth being
+-- per points: the Warlock's shards count tenths, the tooltip says shards.
+local function unit(x, per)
+	x = x / per
+	return x == floor(x) and ("%.0f"):format(x) or ("%.1f"):format(x)
+end
+
 local function showTip()
 	local Api, L = ns.Api, ns.L
 	if not (Api and L and worldNow) then
@@ -135,7 +143,7 @@ local function showTip()
 		if v > 0 then
 			local p = pipRows[j]
 			local key = "PIP_" .. builtClass .. "_" .. p.id
-			lines[#lines + 1] = { text = L.PIP_VALUE_FMT:format(L[key], v, p.cap), r = GOLD_R, g = GOLD_G, b = GOLD_B }
+			lines[#lines + 1] = { text = L.PIP_VALUE_FMT:format(L[key], unit(v, p.per or 1), unit(p.cap, p.per or 1)), r = GOLD_R, g = GOLD_G, b = GOLD_B }
 			lines[#lines + 1] = { text = L[key .. "_TIP"], r = 0.8, g = 0.8, b = 0.8 }
 		end
 	end
@@ -171,6 +179,14 @@ function Tower.create(parent, board)
 		showTip()
 	end)
 	hover:SetScript("OnLeave", stopHover)
+	-- The frame takes the mouse over the tower, which the board's click
+	-- (placing the placeable) used to receive there: pass it on.
+	hover:SetScript("OnMouseDown", function(_, button)
+		local click = board:GetScript("OnMouseDown")
+		if click then
+			click(board, button)
+		end
+	end)
 	-- On the board over its background, so under the canvas and the
 	-- tower's model alike: a frame level above draws over any layer.
 	ring = newTexture("BORDER", 0, board)
@@ -407,14 +423,18 @@ local function pipRow(j, n)
 	return row
 end
 
--- Row j's icon, made on first use.
+-- Row j's icon, made on first use. The textures outlive a world and its
+-- class, so the file is set again whenever it differs.
 local function rowIcon(j, file)
 	local t = iconTex[j]
 	if not t then
 		t = newTexture("OVERLAY", ROW_SUB)
 		t:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
-		t:SetTexture(file)
 		iconTex[j] = t
+	end
+	if iconFile[j] ~= file then
+		t:SetTexture(file)
+		iconFile[j] = file
 	end
 	return t
 end

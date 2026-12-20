@@ -564,7 +564,7 @@ inside the addon.
   the panel says why. The window's title now stops short of the title bar's
   buttons.
 - The tower's counters say what they are: each row of pips starts with the
-  icon of the card that fills its counter and lights its pips in the
+  icon of the card (or the ability) that fills its counter and lights its pips in the
   counter's own colour (Maelstrom Weapon violet, Lightning Shield blue),
   Rage stays a red bar, and the state badge has a black edge and a thin
   gold line. Hovering the tower shows a tooltip: its state's name, then

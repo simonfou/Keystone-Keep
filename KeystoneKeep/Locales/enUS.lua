@@ -40,7 +40,7 @@ L.TOWER_HP_FMT = "%.0f / %.0f"
 -- The tower's tooltip: its title, and a counter's name with its value over
 -- its cap.
 L.HERO_TIP = "Your hero"
-L.PIP_VALUE_FMT = "%s  %.0f / %.0f"
+L.PIP_VALUE_FMT = "%s  %s / %s"
 -- The boss strip: the boss's name, then its health as TOWER_HP_FMT.
 L.BOSS_NAME_FMT = "%s   %s"
 

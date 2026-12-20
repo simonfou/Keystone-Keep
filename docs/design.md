@@ -157,7 +157,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   like are spent by the tower on its own. Any counter of 5 or less shows as
   small read-only pips along the tower's bottom edge, inside its square;
   Rage shows as a bar there. A row of pips is labelled: it starts with the
-  icon of the card or node that fills its counter and lights its pips in
+  icon of the card or node that fills its counter (an ability's, where no
+  one card does) and lights its pips in
   the counter's own colour, so that no row passes for something the hero
   holds. A counter that starts above 0 (Lightning Shield's orbs,
   Shadowguard's charges) shows only once its card is owned. The state
