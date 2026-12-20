@@ -538,23 +538,20 @@ inside the addon.
   each cutting the tower's healing by 9% for five seconds after the last
   hit. The tower's health bar shows the stacks it bears, and the setup
   panel and the tooltip name the affix. A run in progress from an earlier
-  version is dropped. The number is a starting value, untuned.
+  version is dropped.
 - Battle Shout (Bolstering) from +7 (simulation rules 41, snapshot format
   18): when a regular enemy dies of a hit, each regular enemy within 20
   units gains a stack, 3% more health and melee damage, up to 5. A body
   at three stacks is tinted green on the board. Enemies killed in the same
   tick, a fuse's own explosion, elites and bosses neither give nor take.
-  A run in progress from an earlier version is dropped. The number is a
-  starting value, untuned.
+  A run in progress from an earlier version is dropped.
 - Tyrannical from +8 (simulation rules 42): elites and bosses have 10% more
   health, melee damage and cast power. Levels 7 and 8 no longer take the
   hidden 2.5% step, their affixes being their pressure. `tools/bossalone.lua`
-  takes `keystone=N` to measure at another level with its affixes. The
-  number is a starting value, untuned.
+  takes `keystone=N` to measure at another level with its affixes.
 - Wild Rage (Raging) from +9 (simulation rules 43): a regular or elite enemy
   at or under the low mark (20% health) hits and bolts 40% harder; end
-  bosses are spared. Level 9 no longer takes the hidden 2.5% step. The
-  number is a starting value, untuned.
+  bosses are spared. Level 9 no longer takes the hidden 2.5% step.
 - An options panel, on WoW Forever: a gear left of the title bar's Pause
   button opens it over the window and pauses the run; Back shows what it
   covered, so a run goes on only on Resume. It holds the brag's mute, its chat channel and the
@@ -785,3 +782,10 @@ inside the addon.
   width measured on the client (up to 6.4 units a character).
   Mocking Banner's node says to click the board, as the eight other
   placeables' nodes do.
+- The affixes are sized against the ladder's targets for levels 6 to 9
+  (simulation rules 44): Fortified gives 3% (was 4%), a Battle Shout
+  stack 2% (was 3%) and Tyrannical 6% (was 10%); Mortal Wound keeps 9% a
+  stack and Wild Rage 40%. The Warlock's Malevolence node also gives the
+  tower 40% more health, so that its main build is not stopped at +7,
+  where Mortal Wound cuts the healing it lives on. A run in progress from
+  an earlier version is dropped.

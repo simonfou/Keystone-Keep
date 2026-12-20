@@ -189,7 +189,8 @@ spells or simplifies them.
 - Nodes 2, 3, 7, 9, 12 and 13 open a card for the draft: Swift
   Corruption, Soul Harvest, Summon Felguard, Demonic Knowledge,
   Incinerate and Shadow and Flame.
-- Node 4, Malevolence: +5% crit chance for Shadow spells.
+- Node 4, Malevolence: +5% crit chance for Shadow spells, +40% tower health.
+  The health holds the tower at +7, where Mortal Wound cuts its leech.
 - Node 5, Doomguard: the first enemy to die while Doomed calls a
   Doomguard for 20 s: 80% Shadow every 1.5 s at range 50, at Corruption's
   rank. At most one call per 10 s.

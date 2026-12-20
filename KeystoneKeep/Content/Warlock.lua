@@ -454,9 +454,12 @@ Content.warlock = {
     { id = 1, branch = AFFLICTION, cost = 1, icon = 136122, ultimate = ULT_DOOM },
     { id = 2, branch = AFFLICTION, cost = 2, icon = 136118, after = { 1 } },
     { id = 3, branch = AFFLICTION, cost = 2, icon = 132851, after = { 2 } },
-    -- Malevolence: +5% crit chance for Shadow spells.
+    -- Malevolence: +5% crit chance for Shadow spells and +40% tower health.
+    -- The health keeps the tower standing at +7, where Mortal Wound cuts the
+    -- leech it lives on: the main build first buys this node there, and the
+    -- crit alone left it near 0.
     { id = 4, branch = AFFLICTION, cost = 3, icon = 136158, after = { 3 },
-      mods = { { stat = D.M_CRIT, tag = SPELL, school = D.SHADOW, value = 500 } } },
+      mods = { { stat = D.M_CRIT, tag = SPELL, school = D.SHADOW, value = 500 }, { stat = D.M_MAX_HP, value = 4000 } } },
     -- Doomguard: the first enemy to die while Doomed calls it.
     { id = 5, branch = AFFLICTION, cost = 3, icon = 136122, after = { 4 }, abilities = { SUMMON_DG },
       triggers = { { on = D.ON_DEATH, status = DOOM_ST, icd = 200, effect = D.EFF_EXTRA, a = SUMMON_DG, b = 1,

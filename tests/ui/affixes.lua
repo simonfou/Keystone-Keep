@@ -38,7 +38,7 @@ test("affixes: hovering the setup panel's affix line lists each affix with its r
   end
   c.hover(setup.affixHover)
   eq(tip.title, "Affixes", "the title")
-  eq(tip.line, "Fortified: Regular enemies: +4% health and damage", "Fortified's rule at its size")
+  eq(tip.line, "Fortified: Regular enemies: +3% health and damage", "Fortified's rule at its size")
   eq(tip.owner, setup.affixHover, "on the line")
   c.click(setup.down)
   tip.title = nil
@@ -128,10 +128,10 @@ test("affixes: at +9 the tooltip lists the five affixes with their numbers from 
   end
   c.hover(setup.affixHover)
   eq(table.concat(lines, "|"), table.concat({
-    "Fortified: Regular enemies: +4% health and damage",
+    "Fortified: Regular enemies: +3% health and damage",
     "Mortal Wound: Melee hits on the tower: -9% healing a stack",
-    "Battle Shout: A death rallies the pack: +3% a stack",
-    "Tyrannical: Elites and bosses: +10% health and damage",
+    "Battle Shout: A death rallies the pack: +2% a stack",
+    "Tyrannical: Elites and bosses: +6% health and damage",
     "Wild Rage: Enemies under 20% health: +40% damage",
   }, "|"), "one line each")
 end)

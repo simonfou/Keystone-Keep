@@ -31,7 +31,7 @@ local NEAR = { { filter = D.F_ANY, score = D.S_NEAREST } }
 
 -- The roster's pinned content hash (Sim.contentHash of Content.roster).
 -- Update only with a deliberate change to the roster.
-local ROSTER_HASH = 2559343769683996
+local ROSTER_HASH = 4310055199100900
 
 -- Every row, field by field: kind, hp, armor, radius, speed, damage,
 -- cooldown, range, flags, creature, castKind, castTicks, castEvery,

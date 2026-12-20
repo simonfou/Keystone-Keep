@@ -1348,7 +1348,8 @@ local tests = {
       "an enemy under Demonic Brand still takes " .. p0(wild.power * wild.vsBp / BP) .. "% more of the unit",
       "Soul Fire: a shard for " .. p0(soulFire.power) .. "% Fire on the toughest elite, else the toughest enemy, every "
         .. s0(soulFire.cd) .. " s.",
-      "Node 4, Malevolence: +" .. p0(node[4].mods[1].value) .. "% crit chance for Shadow spells.",
+      "Node 4, Malevolence: +" .. p0(node[4].mods[1].value) .. "% crit chance for Shadow spells, +"
+        .. p0(node[4].mods[2].value) .. "% tower health.",
       "Node 10, Greater Infernal: the Infernal stays " .. s0(infernal.life * (BP + node[10].mods[1].value) / BP)
         .. " s, its Immolation reaches " .. n0(immolation.radius * (BP + node[10].mods[2].value) / BP) .. ".",
       "The Destruction spells: " .. list .. ".",
@@ -1498,7 +1499,8 @@ local tests = {
         .. n(doom.power / corr.power) .. " Corruption ticks at once (bosses 25%).",
       NODE_WARLOCK_2_FACE = "The draft can offer Swift Corruption: Corruption every " .. sec(swiftCd)
         .. " s instead of " .. sec(ab(CORRUPTION).cd) .. " s, and " .. pct(swift[2].value) .. "% stronger.",
-      NODE_WARLOCK_4_FACE = "+" .. pct(node(4).mods[1].value) .. "% crit chance for Shadow spells.",
+      NODE_WARLOCK_4_FACE = "+" .. pct(node(4).mods[1].value) .. "% crit chance for Shadow spells, +"
+        .. pct(node(4).mods[2].value) .. "% tower health.",
       NODE_WARLOCK_5_FACE = "The first enemy to die while Doomed calls a Doomguard for " .. sec(pet(P_DOOMGUARD).life)
         .. " s: " .. pct(ab(DG_BOLT).power) .. "% Shadow every " .. sec(ab(DG_BOLT).cd) .. " s.",
       NODE_WARLOCK_6_FACE = "Ultimate: " .. pct(ab(INF_METEOR).power) .. "% Fire on every enemy and a "

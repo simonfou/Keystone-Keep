@@ -87,18 +87,18 @@ local rules = {
   -- Keystone affixes: no affix up to +5, and a level that names its affixes
   -- takes no hidden step of its own (keystoneSteps), so that each level is
   -- harder by exactly what it names. Levels past the list keep the rule above.
-  -- Fortified (id 1): regular enemies, adds included, +4% health and damage.
+  -- Fortified (id 1): regular enemies, adds included, +3% health and damage.
   affixes = {
-    { id = 1, kind = D.AFFIX_SCALE, from = 6, who = D.AFFIX_REGULAR, hpBp = 400, dmgBp = 400 },
+    { id = 1, kind = D.AFFIX_SCALE, from = 6, who = D.AFFIX_REGULAR, hpBp = 300, dmgBp = 300 },
     -- Mortal Wound (id 2): each melee hit the tower takes that is not dodged
     -- cuts its healing 9% more, up to 10 stacks, all lapsing 5 s after the last.
     { id = 2, kind = D.AFFIX_WOUND, from = 7, stepBp = 900, stacks = 10, ticks = 100 },
     -- Bolstering, shown as Battle Shout (id 3): a regular enemy killed by a hit
-    -- gives each regular enemy within 20 units a stack, +3% health and melee
+    -- gives each regular enemy within 20 units a stack, +2% health and melee
     -- damage, up to 5.
-    { id = 3, kind = D.AFFIX_BOLSTER, from = 7, bp = 300, stacks = 5, radius = 20 },
-    -- Tyrannical (id 4): elites and bosses, +10% health and damage.
-    { id = 4, kind = D.AFFIX_SCALE, from = 8, who = D.AFFIX_BOSSES, hpBp = 1000, dmgBp = 1000 },
+    { id = 3, kind = D.AFFIX_BOLSTER, from = 7, bp = 200, stacks = 5, radius = 20 },
+    -- Tyrannical (id 4): elites and bosses, +6% health and damage.
+    { id = 4, kind = D.AFFIX_SCALE, from = 8, who = D.AFFIX_BOSSES, hpBp = 600, dmgBp = 600 },
     -- Raging, shown as Wild Rage (id 5): a regular or elite enemy at or under the
     -- low mark hits and bolts 40% harder; end bosses are spared.
     { id = 5, kind = D.AFFIX_RAGE, from = 9, bp = 4000 },

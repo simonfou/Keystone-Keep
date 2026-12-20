@@ -266,18 +266,21 @@ Combat rules shared by every class:
   five at 5, and about 15%, 10%, 7% and 5% at levels 6 to 9. By level 5
   the Keep and the build's own branch are full, and a level above it
   buys only nodes of the other branches, hence the smaller step there.
-  Affixes, once built, change these numbers: they start at level 6, each
-  level above 5 naming what makes it harder in place of the hidden 2.5%
-  step. Fortified (level 6), Mortal Wound and Bolstering (level 7), Tyrannical
-  (level 8) and Raging, shown as Wild Rage (level 9) are built, and levels 6
-  to 9 take no hidden step; levels above 9 keep the 2.5% step.
+  From level 6 the affixes take the place of that step: levels 6 to 9
+  each name what makes them harder and take no hidden step, and levels
+  above 9 keep the 2.5% step. The affix sizes put the nine main builds'
+  median on those four targets (15.8%, 9.6%, 5.6% and 5.0% on 480 fresh
+  seeds a class). Single classes still miss their band, the Warrior
+  most: well over it from level 7.
 - **Affixes**: Mythic+ affixes in tower-defense form, fixed per keystone
   level from a data table (`rules.affixes`: a row is active from its level
   up). The schedule, decided with the owner: none from +1 to +5; Fortified
-  at +6 (regular enemies, +4% health and damage); Mortal Wound (tower
-  healing cut) and Bolstering, shown as Battle Shout, at +7; Tyrannical
-  (elites and bosses) at +8; Raging, shown as Wild Rage, at +9. Sanguine
-  and Teeming are not in the set.
+  at +6 (regular enemies, +3% health and damage); Mortal Wound (each melee
+  hit on the tower cuts its healing 9% more, up to 10 stacks) and
+  Bolstering, shown as Battle Shout (+2% health and melee damage a stack,
+  up to 5), at +7; Tyrannical (elites and bosses, +6% health and damage)
+  at +8; Raging, shown as Wild Rage (+40% damage under the low mark), at
+  +9. Sanguine and Teeming are not in the set.
 - **Endless**: any win opens it. The same run continues after the boss dies,
   with the same build; the official result is saved at the kill.
   - Drafts continue; each wave adds about 6% enemy health and damage,
@@ -740,9 +743,10 @@ modified addon can send any score.
 ## 11. Open points
 
 1. Tuning: wave count and timing, the scaling per keystone level and per
-   Endless wave, the Endless enrage wave, affix values and schedule, point
-   payouts and prices, the trees' power caps, every card's numbers. The
-   values above are starting points for play and headless balance runs.
+   Endless wave, the Endless enrage wave, point payouts and prices, the
+   trees' power caps, every card's numbers. The values above are starting
+   points for play and headless balance runs; the affix sizes of levels 6
+   to 9 are read against the ladder's targets (section 5).
 2. Release 1's content budget (section 7) is a starting point; each class
    branch is trimmed to 5 nodes.
 3. To confirm in game: addon messages across factions and rulesets.
