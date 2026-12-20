@@ -7899,6 +7899,50 @@ test("step() allocates no memory with drafts and picks", function()
   check(kb == 0, ("step allocated %.3f KB with drafts"):format(kb))
 end, nil, 5.5)
 
+-- Battle Shout's pass at the end of a tick (Enemy.bolsterAll) allocates
+-- nothing: a Hunter run at +9, every affix active, its drafts picked,
+-- through its first 1500 ticks. A tick rallied a body when an enemy holds
+-- more stacks than it did after the last tick; the arrays that remember
+-- them are filled ahead, so reading them inside the measure allocates
+-- nothing.
+test("step() allocates no memory at +9 while Battle Shout rallies the packs", function()
+  local w = Sim.newRun({ seed = 1, keystone = 9, class = "HUNTER" })
+  check(w.cache.bolMax > 0 and w.cache.rageBp > 0, "Battle Shout and Wild Rage at +9")
+  local ent, ENEMY = w.ent, World.TEAM_ENEMY
+  local lastId, lastStacks = {}, {}
+  for i = 1, World.MAX_ENT do lastId[i], lastStacks[i] = 0, 0 end
+  local rallies = 0
+  local function ticks()
+    while w.status == "running" and w.tick < 1500 and w.draft.open == 0 do
+      Sim.step(w)
+      local ids, alive, teams, stacks = ent.id, ent.alive, ent.team, ent.bolster
+      local rallied = false
+      for i = 1, ent.count do
+        local id = alive[i] and teams[i] == ENEMY and ids[i] or 0
+        local n = id ~= 0 and stacks[i] or 0
+        if n > (lastId[i] == id and lastStacks[i] or 0) then rallied = true end
+        lastId[i], lastStacks[i] = id, n
+      end
+      if rallied then rallies = rallies + 1 end
+    end
+  end
+  local one = function() Sim.step(w) end
+  local kb = 0
+  while w.status == "running" and w.tick < 1500 do
+    if w.draft.open == 1 then
+      -- Queuing the pick grows the input log, so the tick that takes it is
+      -- measured on its own, after it.
+      Sim.queueInput(w, "pick", 1 + w.tick % w.draft.offerN)
+      kb = kb + allocatedKB(one)
+    else
+      kb = kb + allocatedKB(ticks)
+    end
+  end
+  eq(w.tick, 1500, "the run stands")
+  check(rallies >= 20, "ticks that rallied a body: " .. rallies)
+  check(kb == 0, ("step allocated %.3f KB at +9"):format(kb))
+end, nil, 0.5)
+
 -- From the last wave on: expiries, drops with ward talents, pets, timed
 -- buffs and every card's triggers, with no input or draft.
 test("step() allocates no memory with the legacy set's cards", function()
