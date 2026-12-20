@@ -110,7 +110,7 @@ L.CARD_31935_FACE = "200% to 3 foes, 3 s silence, 15 s"
 
 L.CARD_20375 = "Seal of Command"
 L.CARD_20375_FACE = "35% of swings add 70% Holy"
-L.CARD_20375_NOTE = "Judgement: 500%, x2 on a stunned foe"
+L.CARD_20375_NOTE = "Judgement: 450%, x2 on a stunned foe"
 L.CARD_21082 = "Crusader Seal"
 L.CARD_21082_FACE = "+40% swing speed, -20% swing damage"
 L.CARD_21082_TIP = "Seal of the Crusader"

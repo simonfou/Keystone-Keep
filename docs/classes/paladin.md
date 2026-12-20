@@ -194,7 +194,7 @@ retaliation and defence cards: the boss-alone measure leaves them out.
 ### Retribution
 
 - **Seal of Command** (starter): each Holy Strike hit has 35% to add 70%
-  Holy. Judgement: 500%, double on a stunned enemy.
+  Holy. Judgement: 450%, double on a stunned enemy.
 - **Seal of the Crusader** (no family): Holy Strike 40% faster and 20%
   weaker. Judgement: 300% and 20% more Holy damage taken for 40 s.
 - **Seal of Justice** (no family): each Holy Strike hit has 10% to stun
@@ -298,6 +298,13 @@ pair) reads a mean of 41.8%, every row passing; two readings sit within
 2 points of their bound on both windows: Seal of Command forced, 49.1%
 and 49.2% (at most 50%), and the Swarms cell, 58.8% and 59.3% (at most
 60%).
+With Seal of Command's judgement at 450% (here, from 500%), the gate's
+independent tables (`tools/gate.sh paladin <outdir> report=101001 n=1920
+learn=30001 runs=3840 spread=33841`) read Seal of Command forced 45.5% and
+Seal of Fury forced 20.4%, both within G7 and G3 (at most 50%, and at least
+20%); the value picker reads 41.2% and 34.4% on the two tables, mean 37.8%.
+Seal of Fury sits 0.4 points over its floor, so a change to the Seals or
+the cards around them can take it under.
 
 ### Runs
 
@@ -349,10 +356,10 @@ seeds):
   13.1 to 14.8 on average, before the waves that hold the most enemies.
 - Boss alone at keystone 5 (`tools/bossalone.lua paladin`, 5 seeds),
   against the real tower: margins 11.18 (Holy), 2.28 (Protection) and
-  5.07 (Retribution) on Ramstein and Lord Kazzak, who carry the Unholy
+  4.70 (Retribution) on Ramstein and Lord Kazzak, who carry the Unholy
   mark that Holy Wrath and Exorcism read; the same but Holy's 8.50 on
   Captain Greenskin and King Gordok, where Holy kills in 997 ticks
-  against 897; 8.10, 2.22 and 4.72 on Aku'mai, Edwin VanCleef and
+  against 897; 8.10, 2.22 and 4.53 on Aku'mai, Edwin VanCleef and
   Hogger. Protection kills slowly behind its retaliation cards, which
   stay out of the measure: its time is x2.29 and x2.23 the roster's
   references of 1071 and 1037 ticks, past x1.5. The boss-alone run is
@@ -455,10 +462,10 @@ and 39.2% with Seal of Command.
   more than a few points on the roster, so a larger cap never came into
   play.
 - **Seal of Command** on 25% of hits with a 400% judgement, here 35% and
-  500%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
+  450%; **Seal of the Crusader** -30% swing damage, here -20%; **Swift
   Judgement** every fifth swing, here every third. At the design's
   numbers Seal of Command's runs win 10.8%, and the Retribution build's
-  boss-alone margins read 3.62 and 3.43 (5.07 and 4.72 as built).
+  boss-alone margins read 3.62 and 3.43 (4.70 and 4.53 as built).
 - **Improved Judgement** -1 s per pick, here +25% speed per pick (6.4 s
   and 5.3 s): no modifier cuts a cooldown by a fixed amount.
 - **Vengeance** lasts 30 s, Forever's duration, where the design gave
