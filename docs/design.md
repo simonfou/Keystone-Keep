@@ -562,7 +562,14 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   dungeon set per keystone, in the order wrist, waist, feet, hands,
   legs, shoulder, chest, head; the prestige weapon (a dungeon drop or a
   class quest reward, of the same kind as the plain one) from keystone
-  9. A win that raises the class's best names the piece earned on the
+  9; then one piece of Forever's own tier 1 set of the class per
+  keystone from 10 to 15, over the dungeon set's piece of its slot, in
+  the order feet, hands, legs, shoulder, chest, head. Forever's tier 1
+  has six pieces, none for the wrists or the waist, which keep the
+  dungeon set's; a class's role variants of it share one look. Keystones
+  10 to 15 grant tier 1 until the achievements exist; then their unlock
+  path grants it. A win that raises the class's best names the piece
+  earned on the
   end screen. Only items the client holds records for can draw, after a
   load request: every piece's data is requested and waited for before
   the model is touched, and the hero shows only once no try-on was
@@ -582,8 +589,8 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   reader passes them, and so does a body back in the player's own gear
   that leaves every slot read as bare empty. A Druid form's display
   shows over the hero, while it loads too. Later outfits (the second
-  dungeon set, the tier sets) are rewards of later modes, one more
-  slot-keyed table of item ids each.
+  dungeon set, the later tier sets) are rewards of later modes, one
+  more slot-keyed table of item ids each.
 - **Gestures**: the tower's model, hero or creature, plays its attack or
   cast animation (`SetAnimation`) when the tower fires anything but a
   buff, for the ability with the longest cooldown among the shots of one

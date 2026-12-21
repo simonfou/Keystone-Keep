@@ -29,9 +29,13 @@ local addonName, ns = ...
 -- keystone won in the order of Skin.SLOTS (wrist, waist, feet, hands,
 -- legs, shoulder, chest, head); plain, the weapon until keystone 9, and
 -- prestige from keystone 9 on, each { main = id, off = id } with off
--- only for a pair. Its attack and cast play on the hero; its zoom scales
--- the camera's distance as a skin's does. Only items the client holds
--- records for can draw.
+-- only for a pair; tier1, Forever's own tier 1 set of the class, one
+-- piece per keystone won from 10 in the order of Skin.TIER1_SLOTS, each
+-- over the set's piece of its slot. Forever's tier 1 has no wrist or
+-- waist piece, and a class's role variants share one look, so one
+-- variant stands for all. Its attack and cast play on the hero; its
+-- zoom scales the camera's distance as a skin's does. Only items the
+-- client holds records for can draw.
 --
 -- heroRaces, on Forever: the race the hero shows, by race id (the third
 -- result of UnitRace, which tells the two Skyborne apart). known lists
@@ -95,6 +99,14 @@ Content.skins = {
         chest = 16730, -- Breastplate of Valor
         head = 16731, -- Helm of Valor
       },
+      tier1 = { -- Battlegear of Glory
+        feet = 280900, -- Greaves of Glory
+        hands = 280899, -- Gauntlets of Glory
+        legs = 280901, -- Legplates of Glory
+        shoulder = 280903, -- Shoulders of Glory
+        chest = 280902, -- Breastplate of Glory
+        head = 280904, -- Helm of Glory
+      },
       plain = { main = 2529 }, -- Zweihander
       prestige = { main = 12592 }, -- Blackblade of Shahram
       cast = 18, -- Attack2H
@@ -113,6 +125,14 @@ Content.skins = {
         shoulder = 16729, -- Lightforge Spaulders
         chest = 16726, -- Lightforge Breastplate
         head = 16727, -- Lightforge Helm
+      },
+      tier1 = { -- Justice Battlegear
+        feet = 280926, -- Justice Greaves
+        hands = 280925, -- Justice Gauntlets
+        legs = 280927, -- Justice Leggings
+        shoulder = 280929, -- Justice Spaulders
+        chest = 280928, -- Justice Breastplate
+        head = 280930, -- Justice Crown
       },
       plain = { main = 2533 }, -- War Maul
       prestige = { main = 22333 }, -- Hammer of Divine Might
@@ -133,6 +153,14 @@ Content.skins = {
         chest = 16674, -- Beaststalker's Tunic
         head = 16677, -- Beaststalker's Cap
       },
+      tier1 = { -- Wildstalker Armor
+        feet = 280894, -- Wildstalker's Greaves
+        hands = 280893, -- Wildstalker's Gauntlets
+        legs = 280895, -- Wildstalker's Legguards
+        shoulder = 280897, -- Wildstalker's Spaulders
+        chest = 280896, -- Wildstalker's Breastplate
+        head = 280898, -- Wildstalker's Helm
+      },
       plain = { main = 3027 }, -- Heavy Recurve Bow
       prestige = { main = 18680 }, -- Ancient Bone Bow
       cast = 46, -- AttackBow
@@ -151,6 +179,14 @@ Content.skins = {
         shoulder = 16708, -- Shadowcraft Spaulders
         chest = 16721, -- Shadowcraft Tunic
         head = 16707, -- Shadowcraft Cap
+      },
+      tier1 = { -- Grimstitch Armor
+        feet = 280878, -- Grimstitch Boots
+        hands = 280875, -- Grimstitch Gloves
+        legs = 280872, -- Grimstitch Pants
+        shoulder = 280876, -- Grimstitch Spaulders
+        chest = 280879, -- Grimstitch Chestpiece
+        head = 280877, -- Grimstitch Mask
       },
       plain = { main = 2534, off = 2526 }, -- Rondel; Main Gauche
       prestige = { main = 12590, off = 13368 }, -- Felstriker; Bonescraper
@@ -171,6 +207,14 @@ Content.skins = {
         chest = 16690, -- Devout Robe
         head = 16693, -- Devout Crown
       },
+      tier1 = { -- Vestments of Conviction
+        feet = 280914, -- Boots of Conviction
+        hands = 280913, -- Handguards of Conviction
+        legs = 280915, -- Leggings of Conviction
+        shoulder = 280917, -- Pauldrons of Conviction
+        chest = 280912, -- Robes of Conviction
+        head = 280918, -- Halo of Conviction
+      },
       plain = { main = 2535 }, -- War Staff
       prestige = { main = 22394 }, -- Staff of Metanoia
       cast = 53, -- SpellCastDirected
@@ -189,6 +233,14 @@ Content.skins = {
         shoulder = 16669, -- Pauldrons of Elements
         chest = 16666, -- Vest of Elements
         head = 16667, -- Coif of Elements
+      },
+      tier1 = { -- The Spiritcaller
+        feet = 280945, -- Spiritcaller Greaves
+        hands = 280949, -- Spiritcaller Gauntlets
+        legs = 280947, -- Spiritcaller Pants
+        shoulder = 280944, -- Spiritcaller Epaulets
+        chest = 280950, -- Spiritcaller Breastplate
+        head = 280951, -- Spiritcaller Helmet
       },
       plain = { main = 2535 }, -- War Staff
       prestige = { main = 20556 }, -- Wildstaff
@@ -209,6 +261,14 @@ Content.skins = {
         chest = 16688, -- Magister's Robes
         head = 16686, -- Magister's Crown
       },
+      tier1 = { -- Manaflare Regalia
+        feet = 280452, -- Manaflare Boots
+        hands = 280451, -- Manaflare Gloves
+        legs = 280453, -- Manaflare Pants
+        shoulder = 280454, -- Manaflare Mantle
+        chest = 280450, -- Manaflare Robes
+        head = 280455, -- Manaflare Crown
+      },
       plain = { main = 2535 }, -- War Staff
       prestige = { main = 13161 }, -- Trindlehaven Staff
       cast = 53, -- SpellCastDirected
@@ -227,6 +287,14 @@ Content.skins = {
         shoulder = 16701, -- Dreadmist Mantle
         chest = 16700, -- Dreadmist Robe
         head = 16698, -- Dreadmist Mask
+      },
+      tier1 = { -- Demonheart Raiment
+        feet = 280889, -- Demonheart Boots
+        hands = 280888, -- Demonheart Gloves
+        legs = 280886, -- Demonheart Leggings
+        shoulder = 280882, -- Demonheart Spaulders
+        chest = 280883, -- Demonheart Robes
+        head = 280887, -- Demonheart Skullcap
       },
       plain = { main = 2527 }, -- Battle Staff
       prestige = { main = 20536 }, -- Soul Harvester
@@ -252,6 +320,14 @@ Content.skins = {
         shoulder = 16718, -- Wildheart Spaulders
         chest = 16706, -- Wildheart Vest
         head = 16720, -- Wildheart Cowl
+      },
+      tier1 = { -- Grovekeeper Raiment
+        feet = 280967, -- Grovekeeper Boots
+        hands = 280965, -- Grovekeeper Handguards
+        legs = 280971, -- Grovekeeper Legguards
+        shoulder = 280976, -- Grovekeeper Pauldrons
+        chest = 280974, -- Grovekeeper Chestguard
+        head = 280977, -- Grovekeeper Cover
       },
       plain = { main = 2527 }, -- Battle Staff
       prestige = { main = 22458 }, -- Moonshadow Stave

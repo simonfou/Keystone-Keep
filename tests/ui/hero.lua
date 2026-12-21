@@ -24,6 +24,10 @@ local function set(base)
     shoulder = base + 6, chest = base + 7, head = base + 8 }
 end
 local START = { wrist = 101, waist = 102, feet = 103, hands = 104, legs = 105, chest = 106 }
+-- A tier 1 set of six pieces, Forever's: no wrist or waist.
+local function tier1(base)
+  return { feet = base + 1, hands = base + 2, legs = base + 3, shoulder = base + 4, chest = base + 5, head = base + 6 }
+end
 
 local SKINS = {
   SHAMAN = { display = 4588, hero = { start = START, set = set(200), plain = { main = 301 }, prestige = { main = 302 },
@@ -32,7 +36,7 @@ local SKINS = {
     prestige = { main = 502 }, cast = 18 } },
   MAGE = { display = 525, hero = { start = START, set = set(600), plain = { main = 701 }, prestige = { main = 702 },
     cast = 53 } },
-  ROGUE = { display = 5908, hero = { start = START, set = set(800), plain = { main = 901, off = 902 },
+  ROGUE = { display = 5908, hero = { start = START, set = set(800), tier1 = tier1(850), plain = { main = 901, off = 902 },
     prestige = { main = 903, off = 904 }, cast = 17 } },
   HUNTER = { display = 165, hero = { start = START, set = set(1000), plain = { main = 1101 },
     prestige = { main = 1102 }, cast = 46 } },
@@ -671,7 +675,7 @@ test("hero: a bow in the ranged slot reads back; a pair of weapons names its han
   eq(worn[16] .. " " .. worn[17], "903 904", "both hands worn")
 end)
 
-test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9", function()
+test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9, then tier 1 piece by piece from 10", function()
   local bns = heroed()
   local Skin = bns.Skin
   local h = SKINS.ROGUE.hero
@@ -693,25 +697,39 @@ test("hero: the outfit is the starting look, the set earned piece by piece, the 
   eq(list(5), "801@9 802@6 803@8 804@10 805@7 106@5 " .. plain, "5: the legs")
   eq(list(6), "801@9 802@6 803@8 804@10 805@7 806@3 106@5 " .. plain, "6: the shoulders")
   eq(list(8), "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. plain, "8: the whole set, the plain weapons")
-  local full = "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT"
-  eq(list(9), full, "9: the prestige weapons")
-  eq(list(12), full, "12 dresses as 9")
+  local prestige = "903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT"
+  eq(list(9), "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. prestige, "9: the prestige weapons")
+  -- Forever's tier 1 has no wrist or waist piece: the set's stay.
+  eq(list(10), "801@9 802@6 851@8 804@10 805@7 806@3 807@5 808@1 " .. prestige, "10: the tier 1 feet")
+  eq(list(11), "801@9 802@6 851@8 852@10 805@7 806@3 807@5 808@1 " .. prestige, "11: the tier 1 hands")
+  eq(list(13), "801@9 802@6 851@8 852@10 853@7 854@3 807@5 808@1 " .. prestige, "13: the tier 1 legs and shoulders")
+  local full = "801@9 802@6 851@8 852@10 853@7 854@3 855@5 856@1 " .. prestige
+  eq(list(15), full, "15: the whole tier 1, the set's wrists and waist")
+  eq(list(17), full, "17 dresses as 15")
   eq(table.concat(Skin.SLOTS, " "), "wrist waist feet hands legs shoulder chest head", "the earning order")
-  eq(Skin.BEST_MAX, 9, "the prestige weapon at 9")
-  -- A single weapon names no hand.
+  eq(table.concat(Skin.TIER1_SLOTS, " "), "feet hands legs shoulder chest head", "the tier 1 earning order")
+  eq(Skin.PRESTIGE, 9, "the prestige weapon at 9")
+  eq(Skin.BEST_MAX, 15, "the tier 1 head at 15, the last piece")
   local ids, hands, slots = {}, {}, {}
-  local n = Skin.outfit(SKINS.MAGE.hero, 9, ids, hands, slots)
+  local n = Skin.outfit(SKINS.WARRIOR.hero, 15, ids, hands, slots)
+  eq(table.concat(ids, " ", 1, n), "401 402 403 404 405 406 407 408 502", "no tier 1: the set at 15")
+  -- A single weapon names no hand.
+  n = Skin.outfit(SKINS.MAGE.hero, 9, ids, hands, slots)
   eq(ids[n] .. " " .. slots[n] .. " " .. tostring(hands[n]), "702 16 nil", "the Mage's prestige staff")
 end)
 
-test("hero: the reward item is the set's piece of the keystone's slot, the prestige main hand at 9, nil off Forever", function()
+test("hero: the reward item is the set's piece of the keystone's slot, the prestige main hand at 9, the tier 1 piece from 10 to 15, nil off Forever", function()
   local bns = heroed()
   local Skin = bns.Skin
   eq(Skin.rewardItem("ROGUE", 1), 801, "1: the wrists")
   eq(Skin.rewardItem("ROGUE", 4), 804, "4: the hands")
   eq(Skin.rewardItem("ROGUE", 8), 808, "8: the head")
   eq(Skin.rewardItem("ROGUE", 9), 903, "9: the main hand")
-  eq(Skin.rewardItem("ROGUE", 10), nil, "10: nothing new")
+  eq(Skin.rewardItem("ROGUE", 10), 851, "10: the tier 1 feet")
+  eq(Skin.rewardItem("ROGUE", 14), 855, "14: the tier 1 chest")
+  eq(Skin.rewardItem("ROGUE", 15), 856, "15: the tier 1 head")
+  eq(Skin.rewardItem("ROGUE", 16), nil, "16: nothing new")
+  eq(Skin.rewardItem("WARRIOR", 10), nil, "10, no tier 1: nothing")
   eq(Skin.rewardItem("ROGUE", 0), nil, "0: nothing")
   eq(Skin.rewardItem("PALADIN", 1), nil, "no hero")
   local cns, c = heroed(nil, nil, function(c0) c0.env.GetBuildInfo = function() return "1.15.9", "70576", "", 11509 end end)
@@ -726,6 +744,10 @@ test("hero: the reward item is the set's piece of the keystone's slot, the prest
   eq(c.itemRequests[804], 1, "keystone 4 under best 5: the hands worn, asked for once")
   eq(c.itemRequests[805], 1, "the legs worn")
   eq(c.itemRequests[806], nil, "nothing to earn: the shoulders not asked for")
+  bns, c = heroed(nil, 9)
+  play(bns, c, Sim.newRun({ seed = 3, keystone = 10, class = "ROGUE" }), 1, {})
+  eq(c.itemRequests[851], 1, "keystone 10 over best 9: the tier 1 feet asked for")
+  eq(c.itemRequests[852], nil, "the tier 1 hands not asked for")
 end)
 
 test("hero: a Druid's form shows over the hero, which comes back in one render untouched", function()
@@ -1211,9 +1233,9 @@ end, nil, 0.4)
 
 -- The real content.
 
-test("hero: every class's hero shows whole on the real content at best 0 and 9, the display and the square out", function()
+test("hero: every class's hero shows whole on the real content at best 0, 9 and 15, the display and the square out", function()
   for _, class in ipairs(ns.Content.classes) do
-    for _, best in ipairs({ 0, 9 }) do
+    for _, best in ipairs({ 0, 9, 15 }) do
       local what = class .. " at " .. best
       local bns, c = heroed(nil, best, nil, ns.Content)
       local w = run(class)
@@ -1228,21 +1250,29 @@ test("hero: every class's hero shows whole on the real content at best 0 and 9, 
       eq(holder:GetFrameLevel(), bns.Board.frame:GetFrameLevel() + 2, what .. ": the holder's level")
     end
   end
-end, nil, 1.5)
+end, nil, 2.2)
 
-test("hero: each class's outfit is its starting look, one set piece per keystone in order, the prestige weapon from 9", function()
+test("hero: each class's outfit is its starting look, one set piece per keystone in order, the prestige weapon from 9, a tier 1 piece per keystone from 10", function()
   local Skin = heroed().Skin
   for _, class in ipairs(ns.Content.classes) do
     local h = ns.Content.skins[class].hero
-    for _, best in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, false, -3 }) do
+    for _, best in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, false, -3 }) do
       local b = best or 0
       local what = class .. " at " .. tostring(best)
       local ids, hands, slots = {}, {}, {}
       local n = Skin.outfit(h, best or nil, ids, hands, slots)
       local want = {}
+      -- Typed, not read from Skin.TIER1_SLOTS, so that the order is checked.
+      local tierAt = { feet = 10, hands = 11, legs = 12, shoulder = 13, chest = 14, head = 15 }
       for k, slot in ipairs(Skin.SLOTS) do
         local id
-        if b >= k then id = h.set[slot] else id = h.start[slot] end
+        if tierAt[slot] and b >= tierAt[slot] then
+          id = h.tier1[slot]
+        elseif b >= k then
+          id = h.set[slot]
+        else
+          id = h.start[slot]
+        end
         if id then want[#want + 1] = id end
       end
       local weapon = b >= 9 and h.prestige or h.plain
@@ -1451,9 +1481,15 @@ test("hero: a win that raises the class's best names the piece it earned on the 
   eq(heroLines(ans.Main.endHint(world)), 0, "a win that raises no best: no line")
   world = winAt(c, ans, "WARRIOR", 9, 8)
   check(ans.Main.endHint(world):find("Your hero earned: Item 12592", 1, true), "9: the prestige weapon")
+  c.itemNames[280900] = "Greaves of Glory"
   world = winAt(c, ans, "WARRIOR", 10, 9)
-  eq(heroLines(ans.Main.endHint(world)), 0, "10: nothing new to wear")
+  check(ans.Main.endHint(world):find("Your hero earned: Greaves of Glory", 1, true), "10: the tier 1 feet")
   eq(ans.Main.runReward, 10, "the win's best")
+  c.itemNames[280904] = "Helm of Glory"
+  world = winAt(c, ans, "WARRIOR", 15, 14)
+  check(ans.Main.endHint(world):find("Your hero earned: Helm of Glory", 1, true), "15: the tier 1 head")
+  world = winAt(c, ans, "WARRIOR", 16, 15)
+  eq(heroLines(ans.Main.endHint(world)), 0, "16: nothing new to wear")
   ans.Main.restart()
   eq(ans.Main.runReward, 0, "a new run starts with none")
 

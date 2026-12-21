@@ -127,7 +127,7 @@ local function isId(v) return type(v) == "number" and v > 0 and v == math.floor(
 local function isAnim(v) return type(v) == "number" and v >= 0 and v == math.floor(v) end
 
 -- What is wrong with a class's hero entry, or nil.
-local function heroProblem(hero, slots)
+local function heroProblem(hero, slots, tier1)
   local known = {}
   for _, slot in ipairs(slots) do known[slot] = true end
   if type(hero) ~= "table" then return "no hero" end
@@ -149,6 +149,15 @@ local function heroProblem(hero, slots)
     if hero.start and hero.start[slot] == id then return "set " .. slot .. ": the starting piece" end
   end
   if n ~= #slots then return "set: " .. n .. " pieces" end
+  local tier1Slots, m = {}, 0
+  for _, slot in ipairs(tier1) do tier1Slots[slot] = true end
+  for slot, id in pairs(hero.tier1 or {}) do
+    m = m + 1
+    if not tier1Slots[slot] then return "tier1: a slot no keystone earns, " .. tostring(slot) end
+    if not isId(id) then return "tier1 " .. slot .. ": not an item id" end
+    if hero.set[slot] == id then return "tier1 " .. slot .. ": the set's piece" end
+  end
+  if m ~= #tier1 then return "tier1: " .. m .. " pieces" end
   for _, look in ipairs({ "plain", "prestige" }) do
     local w = hero[look]
     if type(w) ~= "table" or not isId(w.main) then return look .. ": no main hand" end
@@ -165,8 +174,9 @@ local function heroProblem(hero, slots)
   return nil
 end
 
-test("skin: every skin is keyed by a class, each state names a buff, a card or a slot ward its class owns, and each hero a whole outfit", function()
-  local slots = skinned().Skin.SLOTS
+test("skin: every skin is keyed by a class, each state names a buff, a card or a slot ward its class owns, and each hero a whole outfit and a whole tier 1", function()
+  local Skin = skinned().Skin
+  local slots, tier1 = Skin.SLOTS, Skin.TIER1_SLOTS
   local classes = {}
   for _, class in ipairs(ns.Content.classes) do classes[class] = true end
   local n = 0
@@ -193,7 +203,7 @@ test("skin: every skin is keyed by a class, each state names a buff, a card or a
       check(s.zoom == nil or (type(s.zoom) == "number" and s.zoom > 0), what .. ": a zoom above 0")
     end
     check(skin.display or skin.states, class .. ": a display or states")
-    local problem = heroProblem(skin.hero, slots)
+    local problem = heroProblem(skin.hero, slots, tier1)
     check(problem == nil, class .. ": its hero, " .. tostring(problem))
   end
   eq(n, #ns.Content.classes, "every class has a skin")
@@ -213,34 +223,42 @@ test("skin: each class's displays, faction and race ones included", function()
     WARRIOR = { display = 14541, faction = { Horde = 14542 }, hero = { start = PLATE,
       set = { wrist = 16735, waist = 16736, feet = 16734, hands = 16737, legs = 16732, shoulder = 16733,
         chest = 16730, head = 16731 },
+      tier1 = { feet = 280900, hands = 280899, legs = 280901, shoulder = 280903, chest = 280902, head = 280904 },
       plain = { main = 2529 }, prestige = { main = 12592 }, cast = 18 } },
     PALADIN = { display = 14584, hero = { start = PLATE,
       set = { wrist = 16722, waist = 16723, feet = 16725, hands = 16724, legs = 16728, shoulder = 16729,
         chest = 16726, head = 16727 },
+      tier1 = { feet = 280926, hands = 280925, legs = 280927, shoulder = 280929, chest = 280928, head = 280930 },
       plain = { main = 2533 }, prestige = { main = 22333 }, attack = 18, cast = 53 } },
     HUNTER = { display = 165, hero = { start = MAIL,
       set = { wrist = 16681, waist = 16680, feet = 16675, hands = 16676, legs = 16678, shoulder = 16679,
         chest = 16674, head = 16677 },
+      tier1 = { feet = 280894, hands = 280893, legs = 280895, shoulder = 280897, chest = 280896, head = 280898 },
       plain = { main = 3027 }, prestige = { main = 18680 }, cast = 46 } },
     ROGUE = { display = 5908, faction = { Horde = 2684 }, hero = { start = LEATHER,
       set = { wrist = 16710, waist = 16713, feet = 16711, hands = 16712, legs = 16709, shoulder = 16708,
         chest = 16721, head = 16707 },
+      tier1 = { feet = 280878, hands = 280875, legs = 280872, shoulder = 280876, chest = 280879, head = 280877 },
       plain = { main = 2534, off = 2526 }, prestige = { main = 12590, off = 13368 }, cast = 17 } },
     PRIEST = { display = 16031, hero = { start = CLOTH,
       set = { wrist = 16697, waist = 16696, feet = 16691, hands = 16692, legs = 16694, shoulder = 16695,
         chest = 16690, head = 16693 },
+      tier1 = { feet = 280914, hands = 280913, legs = 280915, shoulder = 280917, chest = 280912, head = 280918 },
       plain = { main = 2535 }, prestige = { main = 22394 }, cast = 53 } },
     SHAMAN = { display = 4588, hero = { start = MAIL,
       set = { wrist = 16671, waist = 16673, feet = 16670, hands = 16672, legs = 16668, shoulder = 16669,
         chest = 16666, head = 16667 },
+      tier1 = { feet = 280945, hands = 280949, legs = 280947, shoulder = 280944, chest = 280950, head = 280951 },
       plain = { main = 2535 }, prestige = { main = 20556 }, attack = 18, cast = 53 } },
     MAGE = { display = 525, hero = { start = CLOTH,
       set = { wrist = 16683, waist = 16685, feet = 16682, hands = 16684, legs = 16687, shoulder = 16689,
         chest = 16688, head = 16686 },
+      tier1 = { feet = 280452, hands = 280451, legs = 280453, shoulder = 280454, chest = 280450, head = 280455 },
       plain = { main = 2535 }, prestige = { main = 13161 }, cast = 53 } },
     WARLOCK = { display = 14554, hero = { start = CLOTH,
       set = { wrist = 16703, waist = 16702, feet = 16704, hands = 16705, legs = 16699, shoulder = 16701,
         chest = 16700, head = 16698 },
+      tier1 = { feet = 280889, hands = 280888, legs = 280886, shoulder = 280882, chest = 280883, head = 280887 },
       plain = { main = 2527 }, prestige = { main = 20536 }, cast = 53 } },
     DRUID = {
       attack = 16, cast = 53,
@@ -253,6 +271,7 @@ test("skin: each class's displays, faction and race ones included", function()
       hero = { start = LEATHER,
         set = { wrist = 16714, waist = 16716, feet = 16715, hands = 16717, legs = 16719, shoulder = 16718,
           chest = 16706, head = 16720 },
+        tier1 = { feet = 280967, hands = 280965, legs = 280971, shoulder = 280976, chest = 280974, head = 280977 },
         plain = { main = 2527 }, prestige = { main = 22458 }, attack = 18, cast = 53 },
     },
   }), "the skins")

@@ -259,8 +259,11 @@ inside the addon.
     dressed in the played class's outfit: white vendor pieces of its
     armour type and a plain weapon at first, then one piece of the
     class's dungeon set per keystone won (wrist, waist, feet, hands,
-    legs, shoulder, chest, head) and its prestige weapon from keystone
-    9; it shows only once no try-on was refused and every slot reads
+    legs, shoulder, chest, head), its prestige weapon from keystone
+    9, then one piece of Forever's own tier 1 set of the class per
+    keystone from 10 to 15 (feet, hands, legs, shoulder, chest, head,
+    each over the dungeon set's piece; the wrists and waist keep it);
+    it shows only once no try-on was refused and every slot reads
     back as the outfit dresses it (or, on a client without that reader,
     every try-on answered Success), and dresses again behind alpha 0
     when the board was hidden or the player's model changed. The 2D
