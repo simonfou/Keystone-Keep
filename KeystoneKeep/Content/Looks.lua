@@ -42,9 +42,23 @@ local addonName, ns = ...
 -- where set, _NOTE and _TIP, with the look's icon, in the draft (its Rank
 -- cards included) and on the ability rows (UI/Labels.lua, Labels.cardKey).
 -- The card's id, numbers and ranks stay its own.
+--
+-- Content.affixIcon gives each keystone affix its icon, a FileDataID, by
+-- the affix's id (rules.affixes): the window's title bar shows the run's
+-- affixes by these, and the tower's health bar Mortal Wound's while its
+-- stacks stand (UI/Window.lua). Each one's name is the locale key
+-- AFFIX_<id>. Icons both clients have that no card uses.
 
 local Content = ns.Content or {}
 ns.Content = Content
+
+Content.affixIcon = {
+  [1] = 136098, -- Fortified: Interface\Icons\Spell_Nature_StoneSkinTotem
+  [2] = 132334, -- Mortal Wound: Interface\Icons\Ability_Warrior_BloodFrenzy
+  [3] = 132333, -- Battle Shout: Interface\Icons\Ability_Warrior_BattleShout
+  [4] = 133730, -- Tyrannical: Interface\Icons\INV_Misc_Bone_HumanSkull_01
+  [5] = 132277, -- Wild Rage: Interface\Icons\Ability_Racial_BloodRage
+}
 
 Content.towerColor = {
   WARRIOR = { r = 199, g = 156, b = 110 },

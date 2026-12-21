@@ -356,7 +356,7 @@ test("board: the state tints stay apart from the flash, the cast, each other and
   check(#names > 10, "the enemy looks")
   -- A square's stun never paints a token, nor a token's stun a square;
   -- each other state paints both.
-  local states = { "stun", "tokenStun", "frozen", "root", "slow", "bolster" }
+  local states = { "stun", "tokenStun", "frozen", "root", "slow", "bolster", "rage" }
   local apart = { stun = { tokenStun = true }, tokenStun = { stun = true } }
   for i, s in ipairs(states) do
     local col = Board.TINTS[s]

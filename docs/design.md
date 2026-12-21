@@ -628,7 +628,16 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   have none: a wave can hold hundreds.
 - **States at a glance**: a stunned, rooted or slowed enemy looks it for
   as long as the state lasts, and a mine shows whether it waits or burns
-  its fuse. A short area flash alone is easy to miss.
+  its fuse. Under those states, an enemy Wild Rage drives at the low mark
+  is red and one Battle Shout rallied to three stacks or more is green. A
+  short area flash alone is easy to miss.
+- **Affixes in the window**: the setup panel and the starter draft name
+  the level's affixes, and hovering the window's title lists the run's
+  with each one's rule. Their icons follow the title on its bar where the
+  window leaves the widest title its whole room, all of them or none: the
+  icons never cut the wave count short. The tower's health bar shows
+  Mortal Wound's icon and stack count while its stacks stand. Each is set
+  when what it shows changes, never on a frame that changes nothing.
 - **Language**: English only.
 
 ## 9. Integrity and leaderboard

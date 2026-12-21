@@ -2213,7 +2213,8 @@ enemy (never one with the boss flag) whose health is at or under the low
 mark (`rules.lowHpBp`) hits `bp` harder in melee and with a bolt. Its melee
 hit multiplies into the same product as Bolstering's stacks, then takes the
 one-point share by id; a bolt's power takes a plain `bp` inside the bolt
-branch, so an enemy heal never grows. Nothing is saved.
+branch, so an enemy heal never grows. Nothing is saved. The board tints
+such an enemy red, over the Bolstering tint.
 
 ### Tower (`tower`)
 

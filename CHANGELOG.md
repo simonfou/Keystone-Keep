@@ -526,17 +526,19 @@ inside the addon.
   It takes the place of level 6's 2.5% step; levels 7 to 9 keep their 2.5%
   step until their own affixes are built, and +1 to +5 play as before. The
   setup panel names a level's affixes ("Affixes begin at +6" at +5), the
-  starter draft names the run's, a win that opens a level names what it
-  adds, and `/kk state` lists their ids. A run in progress from an earlier
-  version is dropped. Content may now declare affix rows and a step per
-  keystone level; `tools/gate.lua` takes `affixes=<file>|none` to play a
-  set with other rows.
+  starter draft names the run's, the window's title bar shows the run's as
+  icons where the window is wide enough to keep the whole title, and
+  hovering the title lists them with their rules; a win that opens a level
+  names what it adds, and `/kk state` lists their ids. A run in progress
+  from an earlier version is dropped. Content may now declare affix rows
+  and a step per keystone level; `tools/gate.lua` takes
+  `affixes=<file>|none` to play a set with other rows.
 - Mortal Wound from +7 (simulation rules 40, snapshot format 17): each
   melee hit the tower takes that is not dodged adds a stack, up to ten,
   each cutting the tower's healing by 9% for five seconds after the last
-  hit. The tower's health bar shows the stacks it bears, and the setup
-  panel and the tooltip name the affix. A run in progress from an earlier
-  version is dropped.
+  hit. The tower's health bar shows the affix's icon with the number of
+  stacks it bears, and the setup panel and the tooltip name the affix. A
+  run in progress from an earlier version is dropped.
 - Battle Shout (Bolstering) from +7 (simulation rules 41, snapshot format
   18): when a regular enemy dies of a hit, each regular enemy within 20
   units gains a stack, 3% more health and melee damage, up to 5. A body
@@ -549,7 +551,9 @@ inside the addon.
   takes `keystone=N` to measure at another level with its affixes.
 - Wild Rage (Raging) from +9 (simulation rules 43): a regular or elite enemy
   at or under the low mark (20% health) hits and bolts 40% harder; end
-  bosses are spared. Level 9 no longer takes the hidden 2.5% step.
+  bosses are spared. Such an enemy is tinted red on the board, under the
+  hit flash, a cast and a control state and over Battle Shout's green.
+  Level 9 no longer takes the hidden 2.5% step.
 - An options panel, on WoW Forever: a gear left of the title bar's Pause
   button opens it over the window and pauses the run; Back shows what it
   covered, so a run goes on only on Resume. It holds the brag's mute, its chat channel and the

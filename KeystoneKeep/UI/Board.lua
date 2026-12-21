@@ -24,7 +24,11 @@ local addonName, ns = ...
 -- them.
 --
 -- Control states tint an enemy for as long as its columns hold them; a
--- mine is dim while it waits and blinks while its fuse burns.
+-- mine is dim while it waits and blinks while its fuse burns. Under them
+-- an enemy that Wild Rage (Raging) drives at the low mark is red, and
+-- under that one rallied to three stacks of Battle Shout (Bolstering) is
+-- green: both read from the world every frame, so a restored world shows
+-- them, and repainted only when the tint changes.
 --
 -- A look with a display draws as a token: the creature's round portrait
 -- (the client's portrait of that display, a face on a black disc) on a
@@ -175,7 +179,7 @@ local FRAMES = {
 local FRAME_FLASH = 0.45
 
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
-local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW, TINT_BOLSTER = 3, 4, 5, 6, 7
+local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW, TINT_BOLSTER, TINT_RAGE = 3, 4, 5, 6, 7, 8
 -- The stacks of Bolstering (Battle Shout) from which an enemy shows its tint.
 local BOLSTER_TINT_AT = 3
 -- What each tint paints over a look, as r, g, b in 0-1, by name. The
@@ -191,6 +195,8 @@ local TINTS = {
 	root = { 0.43, 0.55, 0.16 },
 	slow = { 0.27, 0.43, 1 },
 	bolster = { 0.61, 1, 0 },
+	-- A deep red: the sapper's ring is the bright one.
+	rage = { 0.75, 0, 0 },
 }
 Board.TINTS = TINTS
 local TINT_RGB = {
@@ -201,6 +207,7 @@ local TINT_RGB = {
 	[TINT_ROOT] = TINTS.root,
 	[TINT_SLOW] = TINTS.slow,
 	[TINT_BOLSTER] = TINTS.bolster,
+	[TINT_RAGE] = TINTS.rage,
 }
 -- A token's tints: a square's, but for the stun.
 local TOKEN_RGB = {}
@@ -976,6 +983,26 @@ local function renderBursts(scale, grow)
 	end
 end
 
+-- Flashes and casts on entities that left without a death event expire
+-- here, every SWEEP_FRAMES renders. Apart from Board.render, which holds
+-- Lua 5.1's most upvalues a function may have (60).
+local function sweep()
+	sweepCounter = sweepCounter + 1
+	if sweepCounter >= SWEEP_FRAMES then
+		sweepCounter = 0
+		for id, t in pairs(flashEnd) do
+			if t <= now then
+				flashEnd[id] = nil
+			end
+		end
+		for id, t in pairs(castEnd) do
+			if t <= lastTick then
+				castEnd[id] = nil
+			end
+		end
+	end
+end
+
 function Board.render(world, alpha)
 	if not board then
 		return
@@ -1002,6 +1029,11 @@ function Board.render(world, alpha)
 	local stunU, rootU, slowU, ctlBits = ent.stunUntil, ent.rootUntil, ent.slowUntil, ent.ctlBits
 	local states = stunU and rootU and slowU
 	local bolsterU = ent.bolster
+	-- Sim.raging, while the run's affixes hold Wild Rage; nil on a world
+	-- without them, or a hand-built one that lacks what it reads.
+	local cache, Sim = world.cache, ns.Sim
+	local raging = Sim and cache and cache.rageBp and cache.rageBp > 0 and world.spec and hps and maxHps and ent.flags
+		and Sim.raging
 	local waits, lifeEnds = ent.wait, ent.lifeEnd
 	local mines = waits and minesOf(world)
 	local blink = floor(tick / MINE_BLINK_TICKS) % 2 == 1
@@ -1152,7 +1184,11 @@ function Board.render(world, alpha)
 					and (not lifeEnds or lifeEnds[i] - tick <= MINE_BLINK_LEFT) then
 					under = TINT_FLASH
 				end
-				-- Under every other state: a body rallied to the tint's stacks.
+				-- Under the control states: an enemy Wild Rage drives at the low
+				-- mark; under that, a body rallied to the tint's stacks.
+				if under == TINT_NONE and raging and teams[i] ~= TEAM_KEEP and raging(world, i) then
+					under = TINT_RAGE
+				end
 				if under == TINT_NONE and bolsterU and bolsterU[i] >= BOLSTER_TINT_AT then
 					under = TINT_BOLSTER
 				end
@@ -1262,19 +1298,5 @@ function Board.render(world, alpha)
 		RunThreat.render(world, width, grow)
 	end
 
-	-- Flashes and casts on entities that left without a death event expire here.
-	sweepCounter = sweepCounter + 1
-	if sweepCounter >= SWEEP_FRAMES then
-		sweepCounter = 0
-		for id, t in pairs(flashEnd) do
-			if t <= now then
-				flashEnd[id] = nil
-			end
-		end
-		for id, t in pairs(castEnd) do
-			if t <= lastTick then
-				castEnd[id] = nil
-			end
-		end
-	end
+	sweep()
 end

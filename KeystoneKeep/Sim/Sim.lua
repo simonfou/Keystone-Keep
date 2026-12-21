@@ -99,6 +99,14 @@ function Sim.woundStacks(world)
   return 0
 end
 
+-- Whether enemy slot s hits and bolts harder under Wild Rage (Raging) now:
+-- the affix is active and s is at or under the low mark, an end boss
+-- excepted. The rule the enemy's attacks read (Enemy.lua); a keep slot is
+-- never asked there, so its answer for one means nothing.
+function Sim.raging(world, s)
+  return Sim.Enemy.raging(world, s)
+end
+
 -- Rebuilds the values a world derives from its saved state.
 local function rebuildCache(world)
   local cache = world.cache

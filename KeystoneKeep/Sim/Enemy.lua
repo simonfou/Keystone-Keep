@@ -69,6 +69,7 @@ local function raging(world, s)
   return cache.rageBp > 0 and ent.hp[s] * Defs.BP <= ent.maxHp[s] * world.spec.lowHpBp
     and not Int.hasBit(ent.flags[s], Defs.FLAG_BOSS)
 end
+Enemy.raging = raging
 
 local function bolstered(world, s, dmg, stacks)
   local cache = world.cache
