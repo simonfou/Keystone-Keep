@@ -75,10 +75,11 @@ local function encodeInt(sink, v)
   return v
 end
 
-local function newWriter()
+-- prefix: the two letters the text opens with, "KK" by default.
+local function newWriter(prefix)
   local sink = newHasher()
   sink.int = encodeInt
-  sink.parts = { "KK" }
+  sink.parts = { prefix or "KK" }
   sink.np = 1
   sink.digits = {}
   return sink
@@ -157,6 +158,15 @@ local function enum(sink, name, codes, names, n)
   if code < 1 or code > n then error("snapshot code out of range", 0) end
   return names[code]
 end
+
+-- The text format and its schema helpers, which Sim.Records writes and
+-- reads a record with: a writer opening with its own prefix, a reader
+-- past any two-letter prefix, and the count, string and code checks.
+Snapshot.newWriter = newWriter
+Snapshot.newReader = newReader
+Snapshot.count = count
+Snapshot.str = str
+Snapshot.enum = enum
 
 -- Everything after the fmt, sim and content tokens. The order here is the
 -- save format: changing it requires a new FMT.

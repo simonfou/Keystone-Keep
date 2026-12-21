@@ -32,6 +32,39 @@ function T.loadLegacy(into)
 end
 T.loadLegacy(ns)
 
+-- Real runs of the legacy set, which the records tests play again
+-- (tests/engine/e20_records.lua owns what they are), as the balance bot
+-- plays them (tests/balance.lua, placing and spending): its greedy picker
+-- on seed 8919 at keystone 1, also with every talent and Keep rank the
+-- level allows (full), and at keystone 2; its second family's picker on
+-- seed 16838 at keystone 1.
+T.LEGACY_RUNS = {
+  win = { picker = "greedy", keystone = 1, seed = 8919 },
+  fullWin = { picker = "greedy", keystone = 1, seed = 8919, full = true },
+  win2 = { picker = "greedy", keystone = 2, seed = 8919 },
+  loss = { picker = "family2", keystone = 1, seed = 16838 },
+}
+local legacyRuns = {}
+
+-- The ended world of T.LEGACY_RUNS[name], played once a process: callers
+-- read it and never change it.
+function T.legacyRun(name)
+  local w = legacyRuns[name]
+  if w then return w end
+  local run = assert(T.LEGACY_RUNS[name], name)
+  local loadout
+  if run.full then
+    local spec = Sim.compile(Sim.contentFor(T.LEGACY))
+    local nodes, keep = 0, {}
+    for i = 1, spec.nodeN do nodes = nodes + spec.nodes[i].bit end
+    for i = 1, spec.keepN do keep[i] = spec.keep[i].ranks end
+    loadout = T.Balance.loadoutAt(Sim, T.LEGACY, { nodes = nodes, keep = keep, top = 1 }, run.keystone)
+  end
+  w = T.Balance.play(Sim, T.LEGACY, run.picker, run.keystone, run.seed, loadout, { place = true, spend = true }).world
+  legacyRuns[name] = w
+  return w
+end
+
 -- The legacy set's options for the measures and the class-test helpers
 -- (tests/generic.lua lists the keys).
 T.LEGACY_OPTIONS = {
@@ -633,6 +666,67 @@ function T.gear(c)
   end
 end
 
+---------------------------------------------------------------------------
+-- Geometry, in screen pixels from the mock's anchors: the panels' layout
+-- checks.
+
+local E = 1e-6
+
+-- The width a text takes in a font of px pixels, in units: the client's
+-- default font runs about 5 units a character at 10 px, in proportion to
+-- the font's size.
+function T.textUnits(text, px)
+  return #text * 5 * px / 10
+end
+
+local function textWidth(f)
+  return T.textUnits(f:GetText() or "", f.lineHeight or 10)
+end
+
+-- Region r's sides on the screen: left, right, bottom, top. A font string
+-- has no height of its own: its box runs one line down from its top. One
+-- anchored at a single point with no width of its own is as wide as its
+-- text, on the side its point gives.
+function T.sides(c, r)
+  local l, b, w, h = c.rect(r)
+  if not l then return nil end
+  if r.kind == "FontString" then
+    local top = b + h
+    if #r.points == 1 and not r.w then
+      w = textWidth(r) * r:GetEffectiveScale()
+      local point = r.points[1].point
+      if point:find("RIGHT") then
+        l = l - w
+      elseif not point:find("LEFT") then
+        l = l - w / 2
+      end
+    end
+    return l, l + w, top - (r.lineHeight or 0) * r:GetEffectiveScale(), top
+  end
+  return l, l + w, b, b + h
+end
+
+function T.within(c, r, l, rt, b, t)
+  local rl, rr, rb, rtop = T.sides(c, r)
+  return rl ~= nil and rl >= l - E and rr <= rt + E and rb >= b - E and rtop <= t + E
+end
+
+-- A line that the client cuts short rather than wraps: one line, a fixed
+-- width from both its ends, inside the box l..rt.
+function T.oneLineInside(c, f, l, rt, what)
+  T.eq(f.wrap, false, what .. ": one line, never wrapped")
+  local fl, fr = T.sides(c, f)
+  T.check(#f.points == 2 and fr - fl > 0, what .. ": a fixed width, from both ends")
+  T.check(fl >= l - E and fr <= rt + E, what .. ": inside its box")
+  T.check(textWidth(f) * f:GetEffectiveScale() <= fr - fl + E,
+    ("%s: its text %q, about %.0f units, fits its box"):format(what, f:GetText() or "", textWidth(f)))
+end
+
+-- Whether two rectangles { left, right, bottom, top } overlap.
+function T.overlap(a, b)
+  return a[1] < b[2] - E and b[1] < a[2] - E and a[3] < b[4] - E and b[3] < a[4] - E
+end
+
 -- Why the window's overlay breaks its rule, or nil: a shown overlay holds
 -- the menu or exactly one panel, shown in it (visible too while the window
 -- is), with at least one enabled button.
@@ -645,7 +739,7 @@ function T.overlayProblem(c, ns)
     held[#held + 1] = menu
     names[#names + 1] = "menu"
   end
-  for _, name in ipairs({ "setup", "talents", "draft", "options" }) do
+  for _, name in ipairs({ "setup", "talents", "records", "draft", "options" }) do
     local p = ns.Panels.frames[name]
     if p:IsShown() then
       held[#held + 1] = p

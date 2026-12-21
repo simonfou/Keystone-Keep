@@ -125,6 +125,17 @@ function ns.initDB(saved)
 			db.profile = Progress.load(nil)
 		end
 	end
+	-- The leaderboard's records, the same way.
+	local Records = ns.Sim and ns.Sim.Records
+	if Records then
+		local ok, records = pcall(Records.load, db.records)
+		if ok then
+			db.records = records
+		else
+			db.recordsBroken = db.records
+			db.records = Records.load(nil)
+		end
+	end
 	return db
 end
 

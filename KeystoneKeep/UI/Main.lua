@@ -19,6 +19,8 @@ Main.runUnlocked = 0
 -- end screen's line on the tower's hero; 0 when it raised none. Not
 -- saved.
 Main.runReward = 0
+-- The ended world whose run the records noted, so a run is noted once.
+local noted
 
 local function saveRunPoints()
 	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
@@ -397,6 +399,13 @@ function Main.onProgress(world)
 		Main.runReward = c.best
 		if ns.Brag then
 			ns.Brag.onNewBest(world, h.class, c.best)
+		end
+	end
+	-- An ended run goes to the records, once; an unranked one does not.
+	if (won or world.status == "lost") and noted ~= world and not Main.unranked then
+		noted = world
+		if ns.Leaderboard then
+			ns.Leaderboard.onRunEnd(world)
 		end
 	end
 end

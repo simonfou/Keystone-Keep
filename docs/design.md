@@ -657,9 +657,28 @@ modified addon can send any score.
 - **Leaderboard menu** in the addon: the player's own records (highest
   keystone per class, best Endless ranked by keystone level then wave,
   recent runs) and friends' best scores, each marked verified or unverified.
+  - Built so far: the own records' keystone part, opened from the setup
+    panel. Each class's best win is kept whole enough to play again (its
+    header, how it ended, the world's hash at the end and its input log,
+    under a checksum) with the last five runs that ended; a run the player
+    abandons, or one that stopped on an error, is not kept. A row shows
+    the class's best keystone and its state: Verified, Checking (with its
+    percent), Not checked yet, Replay differs, Older rules (won under an
+    earlier rules version), Unverified (a win the profile holds from before
+    runs were kept) or No win yet. Rows rank the records under the current
+    rules first, then those that cannot be verified, then classes with no
+    win; within each, the higher keystone first. The verifier plays one
+    record at a time, at most 50 ticks a frame and fewer once 2 ms have
+    passed; its verdict is saved with the record, so a record plays again
+    once. The Endless column comes once Endless is built.
 - **Rules versions**: records are ranked per rules version, like a Mythic+
   season. A new version starts only when a change alters outcomes; older
   records show as unverified until beaten.
+  - The rules version is the simulation version (`SIM_VERSION`), with the
+    class content's hash: a record plays again only under both as they
+    were. A best that cannot be verified (other rules, or a replay that
+    differs) gives way to a win at its keystone or above; a verified or
+    unchecked one only to a higher keystone.
 - **Audience**: the friends list plus Battle.net friends on the same game.
   The guild is opt-in and gets one-message summaries only.
 - **Messaging**: addon whispers and Battle.net game data, plus guild addon

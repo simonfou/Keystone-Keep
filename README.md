@@ -17,6 +17,10 @@ armour type and whose health sets how hard the class is. The setup screen picks 
 `/kk class <name>`). [docs/classes.md](docs/classes.md) lists the classes,
 and `docs/classes/` describes each one.
 
+The setup screen's Leaderboard lists the player's own best win with each
+class and plays it again to verify it. Records are not exchanged with
+friends yet: that waits for a test between two clients in game.
+
 Target clients:
 
 - WoW Forever (1.60.x)

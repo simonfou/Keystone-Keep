@@ -144,10 +144,13 @@ end
 -- is optional: nodes, the class tree nodes owned (the sum of 2^(id - 1));
 -- keep, each Keep node's rank in content order; ult, the id of the owned
 -- node whose ultimate the run takes (0: the tower's own, if any). The
--- world keeps a copy with fmt, sim and content added.
-function Sim.newRun(header)
+-- world keeps a copy with fmt, sim and content added. spec, optional, is
+-- the class's compiled content, which a caller that keeps its compiled
+-- specs passes to skip the compile; without it the class's set is
+-- compiled.
+function Sim.newRun(header, spec)
   checkHeader(header)
-  local spec = Sim.compile(Sim.contentFor(header.class))
+  spec = spec or Sim.compile(Sim.contentFor(header.class))
   local keep = {}
   if header.keep then
     local keys, n = Int.sortedKeys(header.keep)
