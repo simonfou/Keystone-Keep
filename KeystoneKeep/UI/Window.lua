@@ -90,11 +90,11 @@ local CLOSE_OUT = 1
 local TITLE_ROOM = 103
 -- Every icon in this file is trimmed of its border by ICON_TRIM a side.
 local ICON_TRIM = 0.08
--- Mortal Wound's icon, centred on the health bar's right end: its right
--- half stands in the status line's gap, 1 short of the line, so the
--- health's text keeps the bar's width less the left half ("2500 / 2500"
--- is 61 units in the game's font at its size, 10).
-local WOUND_ICON = 2 * (STATUS_GAP_L - 1)
+-- Mortal Wound's icon at the health bar's right end, standing WOUND_OUT
+-- past it into the status line's gap: the health's text keeps the bar
+-- less the rest, room at the bar's widest for "2500 / 2500" (61 units in
+-- the game's font at its size, 10), and the status line keeps a gap.
+local WOUND_ICON, WOUND_OUT = 14, 4
 
 local ANCHORS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -433,7 +433,7 @@ local function showWound(count, spec)
 			end
 			woundIcon:Show()
 			woundCount:Show()
-			hpText:SetPoint("CENTER", hpBack, "CENTER", -WOUND_ICON / 4, 0)
+			hpText:SetPoint("CENTER", hpBack, "CENTER", -(WOUND_ICON - WOUND_OUT) / 2, 0)
 		end
 		woundCount:SetText(tostring(count))
 	else
@@ -461,7 +461,7 @@ local function buildHud()
 
 	woundIcon = frame:CreateTexture(nil, "ARTWORK", nil, 2)
 	woundIcon:SetSize(WOUND_ICON, WOUND_ICON)
-	woundIcon:SetPoint("CENTER", hpBack, "RIGHT", 0, 0)
+	woundIcon:SetPoint("RIGHT", hpBack, "RIGHT", WOUND_OUT, 0)
 	woundIcon:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
 	woundIcon:Hide()
 	woundCount = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
