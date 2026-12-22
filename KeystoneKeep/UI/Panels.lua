@@ -1491,7 +1491,10 @@ local function resetItems()
 	if ns.Main.runInProgress() then
 		items[1] = L.RESET_ITEM_RUN
 	end
-	items[#items + 1] = string.format(L.RESET_ITEM_CLASSES_FMT, classes, highest)
+	if highest > 0 then
+		items[#items + 1] = string.format(L.RESET_ITEM_BEST_FMT, highest)
+	end
+	items[#items + 1] = string.format(L.RESET_ITEM_CLASSES_FMT, classes)
 	items[#items + 1] = string.format(L.RESET_ITEM_RECORDS_FMT, wins, recent)
 	items[#items + 1] = string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, earned, total)
 	items[#items + 1] = string.format(L.RESET_ITEM_CODEX_FMT, entries)
@@ -1620,7 +1623,7 @@ local function buildOptions(p)
 	for i = 1, RESET_LINES do
 		local f = cardLine(p)
 		f:SetPoint("TOPLEFT", p, "TOPLEFT", OPTION_LEFT, -76 - (i - 1) * 16)
-		f:SetWidth(W - 2 * OPTION_LEFT)
+		f:SetPoint("TOPRIGHT", p, "TOPRIGHT", -OPTION_LEFT, -76 - (i - 1) * 16)
 		p.askItems[i] = f
 	end
 	p.askWarning = label(p)

@@ -213,7 +213,8 @@ test("reset: the question lists the counts, the best keystone, and the run only 
   local c, ns = session(fullSave())
   local L = ns.L
   ask(c, ns)
-  check(shows(c, "- " .. string.format(L.RESET_ITEM_CLASSES_FMT, 3, 7)), "three classes played, best +7")
+  check(shows(c, "- " .. string.format(L.RESET_ITEM_CLASSES_FMT, 3)), "three classes played")
+  check(shows(c, "- " .. string.format(L.RESET_ITEM_BEST_FMT, 7)), "best +7")
   check(shows(c, "- " .. string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, ns.Achievements.totals(), 30)), "the achievements")
   check(not shows(c, "- " .. L.RESET_ITEM_RUN), "no run in progress: no line about one")
   c.click(c.button(L.CANCEL))
@@ -221,8 +222,15 @@ test("reset: the question lists the counts, the best keystone, and the run only 
   ns.Main.setClass("MAGE")
   ns.Main.newRun()
   c.frame(0.05)
-  ask(c, ns)
+  local p = ask(c, ns)
   check(shows(c, "- " .. L.RESET_ITEM_RUN), "a run in progress: its line")
+  -- Every line the question can hold at once, cut short rather than
+  -- wrapped by the client, must fit its box.
+  local left, right = T.sides(c, p)
+  for i, f in ipairs(p.askItems) do
+    check(f:GetText() ~= "", "line " .. i .. " is filled with a run in progress and a best")
+    T.oneLineInside(c, f, left, right, "question line " .. i)
+  end
 end)
 
 test("reset: no slash command wipes, and /kk reset still only puts the window back", function()
