@@ -1514,6 +1514,12 @@ local function talentsStatus()
 	return string.format(ns.L.TALENTS_STATUS_FMT, earned - spent, kEarned - kSpent)
 end
 
+-- As the setup screen's Talents and Leaderboard buttons were: shut while
+-- no class content or profile is loaded.
+local function contentLoaded()
+	return ns.Main.spec() ~= nil and ns.Main.profile() ~= nil
+end
+
 ns.Menu.register({
 	id = "talents",
 	order = 10,
@@ -1525,11 +1531,7 @@ ns.Menu.register({
 	build = buildTalents,
 	refresh = refreshTalents,
 	status = talentsStatus,
-	-- As the setup screen's Talents button was: shut while no class content
-	-- or profile is loaded.
-	enabled = function()
-		return ns.Main.spec() ~= nil and ns.Main.profile() ~= nil
-	end,
+	enabled = contentLoaded,
 })
 
 ns.Menu.register({
@@ -1540,6 +1542,7 @@ ns.Menu.register({
 	icon = "Interface\\Icons\\INV_Misc_Note_06",
 	build = buildRecords,
 	refresh = refreshRecords,
+	enabled = contentLoaded,
 })
 
 -- The options are on Forever only, where the brag's settings exist; the

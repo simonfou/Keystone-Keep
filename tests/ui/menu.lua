@@ -171,7 +171,7 @@ end)
 test("menu: tiles sit three to a row by order, each row centred, and the top of the setup screen stays", function()
   local c, ns = client()
   local Menu = ns.Menu
-  for i = 1, 5 do
+  for _, i in ipairs({ 1, 2, 3, 5 }) do
     local def = standIn({ id = "s" .. i, order = 10 + i * 5 + (i == 5 and 100 or 0), label = "TITLE", tip = "TITLE" })
     Menu.register(def)
   end
@@ -179,7 +179,7 @@ test("menu: tiles sit three to a row by order, each row centred, and the top of 
   local shown = Menu.visible()
   local ids = {}
   for i, s in ipairs(shown) do ids[i] = s.id end
-  eq(table.concat(ids, " "), "talents s1 s2 s3 s4 options s5", "the visible sections by order: orders 10, 15..30, 90, 115")
+  eq(table.concat(ids, " "), "talents s1 s2 s3 records options s5", "the visible sections by order: orders 10, 15, 20, 25, 50, 90, 115")
   local first = tileTop(c, ns, "talents")
   eq(tileTop(c, ns, "s1"), first, "the second tile is on the first row")
   eq(tileTop(c, ns, "s2"), first, "the third tile too")
@@ -276,6 +276,7 @@ test("menu: the Talents tile carries the points lines in its status line and too
   Main.spec = function() return nil end
   ns.Menu.refresh()
   check(not tile.enabled, "the tile is shut without class content")
+  check(not ns.Menu.tile("records").enabled, "so is the Leaderboard's, as its button was")
   eq(tile.status:GetText(), "", "with no status line")
   Main.spec = realSpec
 end)
