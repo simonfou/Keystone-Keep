@@ -12,7 +12,7 @@ local test, eq, check = T.test, T.eq, T.check
 -- the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
   ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_NAME_ = true, THREAT_ANSWER_ = true, AFFIX_ = true,
-  PIP_ = true, HEROSTATE_ = true }
+  PIP_ = true, HEROSTATE_ = true, OUTFIT_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
@@ -20,7 +20,9 @@ local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 -- every Keep node's name and face, the abilities named apart
 -- (Content.towerAbility), every card look's name and face
 -- (Content.cardLook), the name and line of each counter the tower shows
--- (Content.pips) and the name of each tower state (Content.towerState), the run statuses, the name and answer of each run
+-- (Content.pips) and the name of each tower state (Content.towerState), the
+-- name of each outfit its hero may wear (Content.outfits; a class outfit
+-- in each faction's version), the run statuses, the name and answer of each run
 -- threat its content draws, and for each family pair it draws the starter
 -- draft's title and the pair's own threat words (Content.pairLines), and the
 -- name and tooltip of each affix its rules declare.
@@ -54,6 +56,13 @@ local function classKeys(class, content)
   end
   for _, e in ipairs(ns.Content.towerState[class] or {}) do
     keys[#keys + 1] = "HEROSTATE_" .. class .. "_" .. (e.buff or e.card or e.kind)
+  end
+  for _, o in ipairs(ns.Content.outfits) do
+    if o.class == class then
+      for faction in pairs(o.faction) do keys[#keys + 1] = "OUTFIT_" .. o.key .. "_" .. faction end
+    elseif o.armour and o.armour == ns.Content.classArmour[class] then
+      keys[#keys + 1] = "OUTFIT_" .. o.key
+    end
   end
   for _, status in ipairs(STATUSES) do keys[#keys + 1] = "STATUS_" .. status end
   for t = 1, spec.threatN do

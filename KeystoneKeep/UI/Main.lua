@@ -22,6 +22,10 @@ Main.runReward = 0
 -- The ended world whose run the records noted, so a run is noted once.
 local noted
 
+-- The hero's outfits that win unlocked (UI/Outfit.lua), for the end
+-- screen; empty when it unlocked none. Not saved.
+Main.runOutfits = {}
+
 local function saveRunPoints()
 	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
 end
@@ -103,6 +107,7 @@ local function dropRun()
 	Main.runPaid = 0
 	Main.runUnlocked = 0
 	Main.runReward = 0
+	Main.runOutfits = {}
 	ns.db.runPoints = nil
 	ns.db.run = nil
 	ns.db.fault = nil
@@ -312,6 +317,7 @@ local function startRun(header)
 	Main.runPaid = 0
 	Main.runUnlocked = 0
 	Main.runReward = 0
+	Main.runOutfits = {}
 	saveRunPoints()
 	ns.db.fault = nil
 	ns.db.settings.class = header.class
@@ -397,6 +403,10 @@ function Main.onProgress(world)
 	-- whatever the brag does.
 	if won and c.best > best then
 		Main.runReward = c.best
+		local Outfit = ns.Outfit
+		if Outfit and Outfit.enabled() then
+			Outfit.unlockedBy(h.class, best, c.best, Main.runOutfits)
+		end
 		if ns.Brag then
 			ns.Brag.onNewBest(world, h.class, c.best)
 		end
@@ -502,6 +512,14 @@ function Main.endHint(world)
 	if item then
 		local name = ns.Api.itemName(item)
 		parts[#parts + 1] = name and string.format(L.END_HERO_FMT, name) or L.END_HERO
+	end
+	-- Each outfit the win unlocked, by its name for the player's faction.
+	local outfits = Main.runOutfits
+	if #outfits > 0 then
+		local faction = ns.Api.playerFaction()
+		for i = 1, #outfits do
+			parts[#parts + 1] = string.format(L.END_OUTFIT_FMT, ns.Outfit.name(outfits[i], faction))
+		end
 	end
 	-- A win that opens the next level names the affixes it brings.
 	if world.status == "won" and Main.runUnlocked > 0 then

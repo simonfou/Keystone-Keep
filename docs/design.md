@@ -331,7 +331,9 @@ Two trees, bought with points from official runs:
 
 Reasons to keep playing besides talents:
 
-- **Achievements unlock tower skins** (cosmetic only).
+- **Achievements unlock tower skins** (cosmetic only): outfits the
+  tower's hero wears (section 8). Until the achievements exist, keystone
+  wins unlock them.
 - The highest keystone level, tracked per class.
 - New classes to level.
 - A **codex** to complete: one entry per card, enemy, boss and affix, from
@@ -521,7 +523,8 @@ class that needs a new primitive adds it for every class.
   murlocs, the Scourge, the Defias, the gnolls and kobolds, the ogres
   and the demons make eleven pairs, and each creature family added
   widens the pairs a run draws from.
-- About 30 achievements and 13 skins.
+- About 30 achievements and 13 skins: an outfit of its own per class
+  and one per armour type (section 8).
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
 
@@ -591,6 +594,27 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   shows over the hero, while it loads too. Later outfits (the second
   dungeon set, the later tier sets) are rewards of later modes, one
   more slot-keyed table of item ids each.
+- **Tower skins** on Forever: thirteen outfits the hero can wear in
+  place of the keystone's (`Content.outfits`). Each class has one of its
+  own, its rank 13 honour set in the player's faction's version
+  (Field Marshal's for the Alliance, Warlord's for the Horde, the
+  Alliance one for a player of neither); each armour type has one any
+  class of that type wears, a Scholomance set (Necropile Raiment,
+  Cadaverous Garb, Bloodmail Regalia, Deathbone Guardian). An outfit
+  dresses every armour slot from its pieces, bare where it has none,
+  and the weapon stays the keystone's; the hero's gates are the same.
+  Every piece has a valid server-sent record (build 71542) and an
+  appearance row. Until the achievements exist, a win unlocks them, by
+  a rule `UI/Outfit.lua` alone holds so that the achievements can
+  replace it: a class outfit at keystone +5 with its class, a shared
+  one at +7 with any class of its armour type. The rule reads the bests
+  the profile already holds, so nothing of it is saved. Run setup shows
+  the outfit under the class, with arrows over the keystone's and each
+  unlocked outfit and a tooltip naming how each unlocks. The choice is
+  saved per class (`settings.outfits`, by key); a locked or unknown one
+  dresses the keystone's outfit and stays saved, and a new choice
+  dresses the hero again at the next frame. A win that unlocks an
+  outfit names it on the end screen.
 - **Gestures**: the tower's model, hero or creature, plays its attack or
   cast animation (`SetAnimation`) when the tower fires anything but a
   buff, for the ability with the longest cooldown among the shots of one

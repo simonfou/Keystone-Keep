@@ -64,6 +64,11 @@ function ns.initDB(saved)
 	if type(db.settings.class) ~= "string" then
 		db.settings.class = nil
 	end
+	-- The hero's outfit chosen for each class, by key; UI/Outfit.lua reads
+	-- each against the content and the unlocks.
+	if type(db.settings.outfits) ~= "table" then
+		db.settings.outfits = nil
+	end
 	-- The brag: on at install; a value that is not a boolean, or fresh
 	-- settings that replace saved ones, read as muted.
 	if db.settings.bragMuted == nil then

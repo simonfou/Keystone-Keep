@@ -162,8 +162,39 @@ end
 ---------------------------------------------------------------------------
 -- Run setup
 
+-- The outfit line's width: the longest outfit name and its label, its
+-- arrows still inside the panel. The panel grows by the line's gap and
+-- its small font's 10 units, so the lines under it keep the room they had.
+local OUTFIT_W = 200
+local OUTFIT_GAP = 14
+local OUTFIT_ROW = OUTFIT_GAP + 10
+
+local function cycleOutfit(step)
+	if ns.Outfit.cycle(ns.Main.class(), step) then
+		ns.Window.refresh()
+	end
+end
+
+-- The outfit line's tooltip: the keystone's outfit, then each outfit the
+-- class may wear, unlocked in green, else how to unlock it, in grey.
+local outfitFit = {}
+local function outfitTooltip(self)
+	local L, Outfit = ns.L, ns.Outfit
+	local class, faction = ns.Main.class(), ns.Api.playerFaction()
+	local lines = { line(L.OUTFIT_TIP, WHITE),
+		line(string.format(L.OUTFIT_LINE_FMT, L.OUTFIT_KEYSTONE, L.OUTFIT_KEYSTONE_HOW), WHITE) }
+	for i = 1, Outfit.list(class, outfitFit) do
+		local o = outfitFit[i]
+		local open = Outfit.unlocked(o)
+		lines[#lines + 1] = line(string.format(L.OUTFIT_LINE_FMT, Outfit.name(o, faction),
+			open and L.OUTFIT_UNLOCKED or Outfit.howTo(o)), open and GOOD or GREY)
+	end
+	showTooltip(self, L.OUTFIT, lines)
+end
+
 local function buildSetup(parent)
-	local p = panel(parent, "setup")
+	local outfits = ns.Outfit and ns.Outfit.enabled()
+	local p = panel(parent, "setup", W, outfits and H + OUTFIT_ROW or H)
 	p.title = label(p, "GameFontNormalLarge")
 	p.title:SetPoint("TOP", p, "TOP", 0, -14)
 	-- The class line keeps one width, so its arrows stay put as names change.
@@ -181,8 +212,33 @@ local function buildSetup(parent)
 	p.nextClass:SetText(">")
 	p.nextClass:SetPoint("LEFT", p.class, "RIGHT", 10, 0)
 
+	-- The hero's outfit, on Forever only: a line of its own under the
+	-- class, its arrows outside a width that holds the longest name, and
+	-- a tooltip naming each outfit the class may wear and how it unlocks.
+	local above = p.class
+	if outfits then
+		p.outfit = label(p)
+		p.outfit:SetPoint("TOP", p.class, "BOTTOM", 0, -OUTFIT_GAP)
+		p.outfit:SetWidth(OUTFIT_W)
+		p.prevOutfit = button(p, 26, function()
+			cycleOutfit(-1)
+		end)
+		p.prevOutfit:SetText("<")
+		p.prevOutfit:SetPoint("RIGHT", p.outfit, "LEFT", -10, 0)
+		p.nextOutfit = button(p, 26, function()
+			cycleOutfit(1)
+		end)
+		p.nextOutfit:SetText(">")
+		p.nextOutfit:SetPoint("LEFT", p.outfit, "RIGHT", 10, 0)
+		p.outfitHover = CreateFrame("Button", nil, p)
+		p.outfitHover:SetAllPoints(p.outfit)
+		p.outfitHover:SetScript("OnEnter", outfitTooltip)
+		p.outfitHover:SetScript("OnLeave", hideTooltip)
+		above = p.outfit
+	end
+
 	p.levelText = label(p, "GameFontHighlightLarge")
-	p.levelText:SetPoint("TOP", p.class, "BOTTOM", 0, -14)
+	p.levelText:SetPoint("TOP", above, "BOTTOM", 0, -14)
 	p.down = button(p, 26, function()
 		ns.Main.setLevel(ns.Main.level() - 1)
 	end)
@@ -281,6 +337,11 @@ local function refreshSetup(p)
 		p.pointsText:SetText("")
 		p.keep:SetText("")
 		p.hint:SetText(L.NO_SIM)
+		if p.outfit then
+			p.outfit:SetText("")
+			p.prevOutfit:Disable()
+			p.nextOutfit:Disable()
+		end
 		p.down:Disable()
 		p.up:Disable()
 		p.start:Disable()
@@ -291,6 +352,18 @@ local function refreshSetup(p)
 	local c = P.class(profile, class)
 	local level = Main.level()
 	p.class:SetText(L["CLASS_" .. class])
+	if p.outfit then
+		local Outfit = ns.Outfit
+		p.outfit:SetText(string.format(L.OUTFIT_FMT, Outfit.name(Outfit.chosen(class), ns.Api.playerFaction())))
+		local open = 0
+		for i = 1, Outfit.list(class, outfitFit) do
+			if Outfit.unlocked(outfitFit[i]) then
+				open = open + 1
+			end
+		end
+		p.prevOutfit:SetEnabled(open > 0)
+		p.nextOutfit:SetEnabled(open > 0)
+	end
 	p.levelText:SetText(string.format(L.LEVEL_FMT, level))
 	p.down:SetEnabled(level > 1)
 	p.up:SetEnabled(level < c.unlocked)

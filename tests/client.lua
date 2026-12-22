@@ -763,24 +763,29 @@ function Client.new(opts)
   end
 
   -- c.itemSlot from the slots Skin.outfit gives each hero of skins at
-  -- every best.
-  function c.fitOutfits(Skin, skins)
+  -- every best, and with each version of every outfit's pieces worn.
+  function c.fitOutfits(Skin, skins, outfits)
     local ids, hands, slots = {}, {}, {}
+    local fit = function(hero, best, wear)
+      for i = 1, Skin.outfit(hero, best, ids, hands, slots, wear) do
+        if not hands[i] then c.itemSlot[ids[i]] = slots[i] end
+      end
+    end
     for _, skin in pairs(skins) do
       if skin.hero then
-        for best = 0, Skin.BEST_MAX do
-          for i = 1, Skin.outfit(skin.hero, best, ids, hands, slots) do
-            if not hands[i] then c.itemSlot[ids[i]] = slots[i] end
-          end
+        for best = 0, Skin.BEST_MAX do fit(skin.hero, best) end
+        for _, o in ipairs(outfits or {}) do
+          for _, wear in pairs(o.faction or { o.pieces }) do fit(skin.hero, 0, wear) end
         end
       end
     end
   end
 
-  -- The slots and items hero's outfit at best puts on the mock's actor.
-  function c.outfitWorn(Skin, hero, best)
+  -- The slots and items hero's outfit at best puts on the mock's actor,
+  -- in wear's pieces when given.
+  function c.outfitWorn(Skin, hero, best, wear)
     local ids, hands, slots, out = {}, {}, {}, {}
-    for i = 1, Skin.outfit(hero, best, ids, hands, slots) do
+    for i = 1, Skin.outfit(hero, best, ids, hands, slots, wear) do
       local slot = slots[i]
       if slot == 16 and not hands[i] and c.rangedSlot[ids[i]] then slot = 18 end
       out[slot] = ids[i]

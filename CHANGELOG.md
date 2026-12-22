@@ -270,6 +270,14 @@ inside the addon.
     tower stands in while it dresses, and the class's display once it
     failed. A win that raises the class's best names the piece earned
     on the end screen;
+  - on Forever, thirteen tower skins: outfits the hero wears instead of
+    its keystone outfit, one per class (its rank 13 honour set, in the
+    player's faction's version) and one per armour type (a Scholomance
+    set), with the keystone's weapon still in hand. For now a win
+    unlocks them: a class outfit at keystone +5 with its class, a
+    shared one at +7 with a class of its armour type. Run setup chooses
+    one per class, with a tooltip naming how each unlocks, and the end
+    screen names an outfit a win unlocked;
   - a 3D model on the tower for every class in a ModelScene, shown on
     Classic Era and on Forever when the hero cannot show (the Shaman's Earth totem, the Warrior's battle standard of the
     player's faction, the Paladin's charger, the Priest's Spirit of

@@ -59,14 +59,14 @@ local function heroed(opts, best, before, content, extra)
   if best then bns.Main = { best = function() return best end } end
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua" }) do
+    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)
   board:SetSize(500, 500)
   board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
   bns.Board.setTime(1)
-  c.fitOutfits(bns.Skin, bns.Content.skins)
+  c.fitOutfits(bns.Skin, bns.Content.skins, bns.Content.outfits)
   return bns, c
 end
 
@@ -675,17 +675,21 @@ test("hero: a bow in the ranged slot reads back; a pair of weapons names its han
   eq(worn[16] .. " " .. worn[17], "903 904", "both hands worn")
 end)
 
+-- Skin.outfit's list for hero h at best, in wear's pieces when given:
+-- id@slot each, /hand where it names one.
+local function outfitList(Skin, h, best, wear)
+  local ids, hands, slots = {}, {}, {}
+  local n = Skin.outfit(h, best, ids, hands, slots, wear)
+  local out = {}
+  for i = 1, n do out[i] = ids[i] .. "@" .. slots[i] .. (hands[i] and ("/" .. hands[i]) or "") end
+  return table.concat(out, " ")
+end
+
 test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9, then tier 1 piece by piece from 10", function()
   local bns = heroed()
   local Skin = bns.Skin
   local h = SKINS.ROGUE.hero
-  local function list(best)
-    local ids, hands, slots = {}, {}, {}
-    local n = Skin.outfit(h, best, ids, hands, slots)
-    local out = {}
-    for i = 1, n do out[i] = ids[i] .. "@" .. slots[i] .. (hands[i] and ("/" .. hands[i]) or "") end
-    return table.concat(out, " ")
-  end
+  local function list(best) return outfitList(Skin, h, best) end
   local plain = "901@16/MAINHANDSLOT 902@17/SECONDARYHANDSLOT"
   local start = "101@9 102@6 103@8 104@10 105@7 106@5 "
   eq(list(0), start .. plain, "0: the starting look, head and shoulders bare")
@@ -908,7 +912,7 @@ test("hero: on Classic Era nothing of the hero is asked for or made", function()
   local c = T.client()
   local bns = { Content = OWN, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua" }) do
+    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)
@@ -1364,7 +1368,7 @@ test("hero: on Classic Era the real content shows every class's display, and not
   local c = T.client()
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua" }) do
+    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)
@@ -1420,7 +1424,7 @@ local function foreverAddon(opts)
   c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
   c.env.issecretvalue = function(v) return v == c.SECRET end
   local ans = c.start()
-  c.fitOutfits(ans.Skin, ans.Content.skins)
+  c.fitOutfits(ans.Skin, ans.Content.skins, ans.Content.outfits)
   c.slash("/kk")
   c.takePrinted()
   return c, ans
@@ -1752,3 +1756,291 @@ test("hero: /kk class dresses the hero again and changes its race with the class
     ans.Main.abandon()
   end
 end, nil, 0.6)
+
+---------------------------------------------------------------------------
+-- Outfits (Content/Outfits.lua, UI/Outfit.lua). Intent (docs/design.md,
+-- "Tower skins"): a skin is an outfit the hero wears in place of the
+-- keystone's, one of its own per class and one per armour type; until the
+-- achievements exist, a class outfit unlocks at a win at keystone +5 with
+-- its class, a shared one at a win at +7 with a class of its armour type,
+-- and the player chooses one per class in run setup.
+
+local function outfitOf(key)
+  for _, o in ipairs(ns.Content.outfits) do
+    if o.key == key then return o end
+  end
+  error("no outfit " .. key, 2)
+end
+
+-- A Forever board on the real content whose classes have the bests of
+-- bests (0 for any other) and the saved outfit choices of chosen; before
+-- runs as heroed's does.
+local function outfitted(bests, chosen, before)
+  return heroed(nil, nil, before, ns.Content, {
+    Main = { best = function(class) return bests[class] or 0 end },
+    db = { settings = { outfits = chosen } },
+  })
+end
+
+test("outfit: thirteen outfits, one of its own per class in each faction's version and one per armour type, each piece in a slot the hero dresses", function()
+  local Content, Skin = ns.Content, heroed().Skin
+  local slot = {}
+  for _, s in ipairs(Skin.SLOTS) do slot[s] = true end
+  local function pieces(what, p)
+    local n = 0
+    for s, id in pairs(p) do
+      check(slot[s], what .. ": " .. tostring(s) .. ", a slot the hero dresses")
+      check(type(id) == "number" and id > 0 and id == math.floor(id), what .. ": an item id in " .. tostring(s))
+      n = n + 1
+    end
+    check(n > 0, what .. ": a piece at least")
+  end
+  local own, shared, keys, types = {}, {}, {}, {}
+  for _, o in ipairs(Content.outfits) do
+    check(type(o.key) == "string" and not keys[o.key], tostring(o.key) .. ": a key of its own")
+    keys[o.key] = true
+    if o.class then
+      check(o.armour == nil and o.pieces == nil, o.key .. ": a class outfit, its pieces by faction")
+      check(not own[o.class], o.key .. ": its class's only one")
+      own[o.class] = true
+      local versions = {}
+      for faction, p in pairs(o.faction) do
+        versions[#versions + 1] = faction
+        pieces(o.key .. " " .. faction, p)
+      end
+      table.sort(versions)
+      eq(table.concat(versions, " "), "Alliance Horde", o.key .. ": a version for each faction")
+    else
+      check(o.armour and o.faction == nil and o.pieces, o.key .. ": a shared outfit, one version")
+      check(not shared[o.armour], o.key .. ": its armour type's only one")
+      shared[o.armour] = true
+      types[#types + 1] = o.armour
+      pieces(o.key, o.pieces)
+    end
+  end
+  eq(#Content.outfits, 13, "thirteen outfits")
+  table.sort(types)
+  eq(table.concat(types, " "), "CLOTH LEATHER MAIL PLATE", "one per armour type")
+  for _, class in ipairs(Content.classes) do
+    check(own[class], class .. ": an outfit of its own")
+    check(shared[Content.classArmour[class]], class .. ": a shared outfit of its armour type")
+  end
+end)
+
+test("outfit: a class outfit unlocks at a win at +5 with its class; a shared one at +7 with a class of its armour type, never another's", function()
+  local bests = {}
+  local O = outfitted(bests).Outfit
+  local warrior, paladin, plate, cloth = outfitOf("WARRIOR"), outfitOf("PALADIN"), outfitOf("PLATE"), outfitOf("CLOTH")
+  check(not O.unlocked(warrior) and not O.unlocked(plate), "no win: locked")
+  bests.WARRIOR = 4
+  check(not O.unlocked(warrior), "the Warrior at +4: its outfit locked")
+  bests.WARRIOR = 5
+  check(O.unlocked(warrior), "the Warrior at +5: its outfit unlocked")
+  check(not O.unlocked(paladin), "the Warrior's win unlocks no Paladin outfit")
+  bests.WARRIOR, bests.MAGE = 6, 9
+  check(not O.unlocked(plate), "the Warrior at +6, the Mage at +9: plate still locked")
+  check(O.unlocked(cloth), "the Mage at +9: cloth unlocked")
+  bests.PALADIN = 7
+  check(O.unlocked(plate), "the Paladin at +7: plate unlocked")
+  check(O.unlocked(paladin), "the Paladin at +7: its own outfit too")
+end)
+
+test("outfit: a saved choice dresses only an outfit the class may wear and has unlocked; anything else, the keystone's", function()
+  local bests, chosen = { WARRIOR = 6, MAGE = 9 }, {}
+  local bns = outfitted(bests, chosen)
+  local O = bns.Outfit
+  local function worn() local o = O.chosen("WARRIOR") return o and o.key or "keystone" end
+  eq(worn(), "keystone", "nothing chosen")
+  chosen.WARRIOR = "WARRIOR"
+  eq(worn(), "WARRIOR", "its own, unlocked at +6")
+  chosen.WARRIOR = "PLATE"
+  eq(worn(), "keystone", "plate, still locked at +6")
+  bests.WARRIOR = 7
+  eq(worn(), "PLATE", "plate once the Warrior wins +7: the saved key kept meanwhile")
+  for _, key in ipairs({ "MAGE", "CLOTH", "NO_SUCH", 5 }) do
+    chosen.WARRIOR = key
+    eq(worn(), "keystone", tostring(key) .. ": not the Warrior's to wear")
+  end
+  check(not O.choose("WARRIOR", outfitOf("MAGE")), "the Mage's outfit refused for the Warrior")
+  eq(chosen.WARRIOR, 5, "the refusal saves nothing")
+  check(O.choose("WARRIOR", outfitOf("PLATE")), "plate taken")
+  eq(chosen.WARRIOR, "PLATE", "plate saved")
+  check(O.choose("WARRIOR", nil), "the keystone's taken")
+  eq(chosen.WARRIOR, nil, "the keystone's saves no key")
+  local _, ans = foreverAddon()
+  eq(ans.initDB({ settings = { outfits = "WARRIOR" } }).settings.outfits, nil, "saved outfits that are no table read as none")
+  eq(ans.initDB({ settings = { outfits = { MAGE = "CLOTH" } } }).settings.outfits.MAGE, "CLOTH", "a table kept")
+end)
+
+test("outfit: an outfit's pieces dress every armour slot in their place, over the set and tier 1, bare where it has none, the weapon still the keystone's", function()
+  local Skin = heroed().Skin
+  local h = SKINS.ROGUE.hero
+  local wear = { feet = 2003, chest = 2002, head = 2001 }
+  eq(outfitList(Skin, h, 0, wear), "2003@8 2002@5 2001@1 901@16/MAINHANDSLOT 902@17/SECONDARYHANDSLOT",
+    "0: the outfit, the plain weapons")
+  eq(outfitList(Skin, h, 9, wear), "2003@8 2002@5 2001@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT",
+    "9: the outfit, the prestige weapons")
+  eq(outfitList(Skin, h, Skin.BEST_MAX, wear), "2003@8 2002@5 2001@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT",
+    "the whole tier 1 earned: the outfit still, no tier 1 piece")
+end)
+
+test("outfit: the hero wears the chosen outfit in its faction's version with the keystone's weapon, whole, and dresses again when the choice changes", function()
+  local h = ns.Content.skins.WARRIOR.hero
+  for _, faction in ipairs({ "Alliance", "Horde" }) do
+    local bns, c = outfitted({ WARRIOR = 9 }, { WARRIOR = "WARRIOR" }, function(c0) c0.faction = faction end)
+    local wear = outfitOf("WARRIOR").faction[faction]
+    local worn = c.outfitWorn(bns.Skin, h, 9, wear)
+    eq(T.fp(worn), T.fp({ [1] = wear.head, [3] = wear.shoulder, [5] = wear.chest, [10] = wear.hands, [7] = wear.legs,
+      [8] = wear.feet, [16] = h.prestige.main }), faction .. ": the six pieces and the prestige weapon")
+    local w = run("WARRIOR")
+    check(untilShown(bns, c, w, worn), faction .. ": shown")
+    local _, _, a = hero(bns, c)
+    eq(T.fp(a.worn), T.fp(worn), faction .. ": wearing the outfit")
+    check(bns.Outfit.choose("WARRIOR", nil), faction .. ": the keystone's chosen")
+    local keystone = c.outfitWorn(bns.Skin, h, 9)
+    play(bns, c, w, 1, keystone, faction .. " after the choice")
+    check(not heroShows(bns, c), faction .. ": the next render drops the hero")
+    check(untilShown(bns, c, w, keystone), faction .. ": shown again")
+    eq(T.fp(a.worn), T.fp(keystone), faction .. ": wearing the keystone's outfit")
+  end
+end)
+
+test("outfit: every outfit shows whole on each class that may wear it, in each of its versions", function()
+  local armour = ns.Content.classArmour
+  for _, class in ipairs(ns.Content.classes) do
+    for _, o in ipairs(ns.Content.outfits) do
+      if o.class == class or (o.armour and o.armour == armour[class]) then
+        for faction, wear in pairs(o.faction or { Alliance = o.pieces }) do
+          local what = class .. " in " .. o.key .. " (" .. faction .. ")"
+          local bns, c = outfitted({ [class] = 7 }, { [class] = o.key }, function(c0) c0.faction = faction end)
+          local worn = c.outfitWorn(bns.Skin, ns.Content.skins[class].hero, 7, wear)
+          check(untilShown(bns, c, run(class), worn), what .. ": shown")
+          local _, _, a = hero(bns, c)
+          eq(T.fp(a.worn), T.fp(worn), what .. ": wearing it")
+        end
+      end
+    end
+  end
+end, nil, 2)
+
+-- How many outfits an end screen's text names.
+local function outfitLines(text)
+  local n = 0
+  for _ in text:gmatch("Outfit unlocked") do n = n + 1 end
+  return n
+end
+
+test("outfit: a win that unlocks an outfit names it on the end screen, in the player's faction's version", function()
+  local c, ans = foreverAddon()
+  local hint = ans.Main.endHint(winAt(c, ans, "WARRIOR", 5, 4))
+  check(hint:find("Outfit unlocked: Field Marshal's Battlegear", 1, true), hint)
+  eq(outfitLines(hint), 1, "+5: the Warrior's own")
+  hint = ans.Main.endHint(winAt(c, ans, "WARRIOR", 7, 6))
+  check(hint:find("Outfit unlocked: Deathbone Guardian", 1, true), hint)
+  eq(outfitLines(hint), 1, "+7: plate")
+  eq(outfitLines(ans.Main.endHint(winAt(c, ans, "WARRIOR", 8, 7))), 0, "+8: nothing new")
+  c.faction = "Horde"
+  hint = ans.Main.endHint(winAt(c, ans, "PALADIN", 7, 4))
+  check(hint:find("Outfit unlocked: Warlord's Aegis", 1, true), hint)
+  eq(outfitLines(hint), 1, "the Paladin from +4 to +7: its own, plate already unlocked by the Warrior")
+  hint = ans.Main.endHint(winAt(c, ans, "MAGE", 9, 4))
+  check(hint:find("Outfit unlocked: Warlord's Regalia", 1, true) and hint:find("Outfit unlocked: Necropile Raiment", 1, true),
+    hint)
+  eq(outfitLines(hint), 2, "the Mage from +4 to +9: its own and cloth")
+  ans.Main.restart()
+  eq(#ans.Main.runOutfits, 0, "a new run starts with none")
+
+  local e = T.client()
+  local ens = e.start()
+  e.slash("/kk")
+  eq(outfitLines(ens.Main.endHint(winAt(e, ens, "WARRIOR", 5, 4))), 0, "Classic Era: no line")
+end, nil, 1)
+
+test("outfit: run setup's outfit line offers the keystone's and each unlocked outfit in turn, keeps a choice per class, and its tooltip says how each unlocks", function()
+  local c, ans = foreverAddon()
+  local P = ans.Sim.Progress
+  local setup = ans.Panels.frames.setup
+  check(ans.Main.setClass("WARRIOR"), "the Warrior chosen")
+  eq(setup.outfit:GetText(), "Outfit: Keystone outfit", "nothing unlocked")
+  check(not setup.prevOutfit.enabled and not setup.nextOutfit.enabled, "nothing else to choose: the arrows off")
+  c.hover(setup.outfitHover)
+  eq(c.tooltip.title, "Outfit", "the tooltip's title")
+  eq(table.concat(c.tooltip.lines, " | ", 2), "Keystone outfit: a piece for each keystone won | "
+    .. "Field Marshal's Battlegear: win keystone +5 with the Warrior | "
+    .. "Deathbone Guardian: win keystone +7 with a Warrior or Paladin", "each outfit and how it unlocks")
+  P.class(ans.db.profile, "WARRIOR").best = 5
+  ans.Window.refresh()
+  c.click(setup.nextOutfit)
+  eq(setup.outfit:GetText(), "Outfit: Field Marshal's Battlegear", "+5: the Warrior's own")
+  eq(ans.db.settings.outfits.WARRIOR, "WARRIOR", "saved")
+  c.click(setup.nextOutfit)
+  eq(setup.outfit:GetText(), "Outfit: Keystone outfit", "the only other: back to the keystone's")
+  eq(ans.db.settings.outfits.WARRIOR, nil, "the keystone's: no key")
+  P.class(ans.db.profile, "PALADIN").best = 7
+  ans.Window.refresh()
+  c.click(setup.prevOutfit)
+  eq(setup.outfit:GetText(), "Outfit: Deathbone Guardian", "back from the keystone's: the last, plate")
+  c.hover(setup.outfitHover)
+  eq(c.tooltip.lines[3], "Field Marshal's Battlegear: unlocked", "an unlocked outfit")
+  eq(c.tooltip.lines[4], "Deathbone Guardian: unlocked", "plate, by the Paladin's win")
+  check(ans.Main.setClass("MAGE"), "the Mage chosen")
+  eq(setup.outfit:GetText(), "Outfit: Keystone outfit", "the Mage's own choice")
+  P.class(ans.db.profile, "MAGE").best = 5
+  ans.Window.refresh()
+  c.click(setup.nextOutfit)
+  eq(setup.outfit:GetText(), "Outfit: Field Marshal's Regalia", "the Mage's own, at +5")
+  check(ans.Main.setClass("WARRIOR"), "the Warrior again")
+  eq(setup.outfit:GetText(), "Outfit: Deathbone Guardian", "the Warrior's choice kept")
+  eq(ans.db.settings.outfits.MAGE, "MAGE", "each class's choice saved apart")
+  c.faction = "Horde"
+  c.click(setup.prevOutfit)
+  eq(setup.outfit:GetText(), "Outfit: Warlord's Battlegear", "a Horde player's name for it")
+
+  local e = T.client()
+  local ens = e.start()
+  e.slash("/kk")
+  eq(ens.Panels.frames.setup.outfit, nil, "Classic Era: no outfit line")
+  check(not ens.Outfit.choose("WARRIOR", nil), "Classic Era: nothing to choose")
+end, nil, 1)
+
+test("outfit: run setup's outfit line holds the longest outfit name between its arrows, inside the panel at any window size, and the lines under it keep their room", function()
+  local c, ans = foreverAddon()
+  local p = ans.Panels.frames.setup
+  local longest = ""
+  for _, o in ipairs(ans.Content.outfits) do
+    for _, faction in ipairs({ "Alliance", "Horde" }) do
+      local name = ans.Outfit.name(o, faction)
+      if #name > #longest then longest = name end
+    end
+  end
+  local text = string.format(ans.L.OUTFIT_FMT, longest)
+  for _, size in ipairs({ { 1000, 1000 }, { 100, 100 } }) do
+    ans.Panels.layout(size[1], size[2])
+    local what = size[1] .. ": "
+    local s = p:GetEffectiveScale()
+    -- The client's default font runs about 5 units a character at 10 px.
+    local width = #text * 5 * p.outfit.lineHeight / 10 * s
+    local ol, _, ow = c.rect(p.outfit)
+    check(width <= ow + 1e-6, ("%s%q, about %.1f px, inside the line's %.1f"):format(what, text, width, ow))
+    local pl, _, pw = c.rect(p)
+    local al, _, aw = c.rect(p.prevOutfit)
+    local bl, _, bw = c.rect(p.nextOutfit)
+    check(al >= pl - 1e-6 and al + aw <= ol + 1e-6, what .. "the left arrow between the panel's side and the line")
+    check(bl >= ol + ow - 1e-6 and bl + bw <= pl + pw + 1e-6, what .. "the right arrow between the line and the panel's side")
+  end
+  -- The room from the hint's top to the panel's bottom, as on Classic Era
+  -- where no outfit line shows. The mock draws a line of text with no
+  -- height, so the outfit line's own height is its font's size.
+  local function room(cc, ns)
+    ns.Panels.layout(1000, 1000)
+    local setup = ns.Panels.frames.setup
+    local _, pb = cc.rect(setup)
+    local _, hb = cc.rect(setup.hint)
+    return hb - pb
+  end
+  local e = T.client()
+  local ens = e.start()
+  e.slash("/kk")
+  local _, lineHeight = ans.Panels.frames.setup.outfit:GetFont()
+  eq(("%.1f"):format(room(c, ans) - lineHeight), ("%.1f"):format(room(e, ens)), "the room under the hint, with the outfit line and without")
+end)

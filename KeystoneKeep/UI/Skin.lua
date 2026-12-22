@@ -33,7 +33,9 @@ local addonName, ns = ...
 --
 -- The hero, on Forever: a skin's hero entry draws the player's own
 -- character, dressed in the outfit the class's best keystone gives
--- (Skin.outfit), on a scene of its own under a holder frame. Each world
+-- (Skin.outfit), or the armour of the outfit the player chose for the
+-- class (UI/Outfit.lua), on a scene of its own under a holder frame. A
+-- new choice dresses it again at the next render. Each world
 -- dresses it afresh: every item's data is requested and waited for, then
 -- the unit's model is loaded, undressed and dressed, and the gates (no
 -- try-on refused, the model and its geometry ready, every slot read
@@ -213,8 +215,11 @@ end
 -- its tier 1 piece, else from the earned set when best >= k, else from
 -- the starting look (none: bare), then the prestige weapon when best
 -- reaches PRESTIGE, else the plain one, its main hand then its off hand.
--- Returns how many. A best that is no number reads as 0. Pure.
-function Skin.outfit(hero, best, ids, hands, slots)
+-- wear, an outfit's pieces keyed by slot (UI/Outfit.lua), dresses every
+-- armour slot in their place instead, bare where it has none; the weapon
+-- stays best's. Returns how many. A best that is no number reads as 0.
+-- Pure.
+function Skin.outfit(hero, best, ids, hands, slots, wear)
 	if type(best) ~= "number" or best ~= best then
 		best = 0
 	end
@@ -230,7 +235,9 @@ function Skin.outfit(hero, best, ids, hands, slots)
 		local slot = SLOTS[k]
 		local at = TIER1_AT[slot]
 		local id
-		if at and best >= at and tier1[slot] then
+		if wear then
+			id = wear[slot]
+		elseif at and best >= at and tier1[slot] then
 			id = tier1[slot]
 		elseif best >= k then
 			id = set[slot]
@@ -398,7 +405,9 @@ local function heroStart(class, hero, keystone)
 		heroVisible, heroAlpha = false, 0
 	end
 	local best = bestOf(class)
-	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot)
+	local Outfit = ns.Outfit
+	local wear = Outfit and Outfit.wear(class, Api.playerFaction())
+	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear)
 	if n == 0 then
 		return
 	end
@@ -804,6 +813,16 @@ function Skin.onEvent(kind, a, b, x, y, v)
 	if id and id > 0 and pendN < PENDING_MAX then
 		pendN = pendN + 1
 		pendSrc[pendN], pendAbility[pendN] = a, id
+	end
+end
+
+-- The outfit chosen changed: the next render reads the world afresh, and
+-- its hero dresses again.
+function Skin.restyle()
+	lastWorld = nil
+	local Driver = ns.Driver
+	if Driver and Driver.markDirty then
+		Driver.markDirty()
 	end
 end
 
