@@ -470,10 +470,11 @@ Content.hunter = {
     -- Bestial Swiftness: the beast runs 30% faster and hunts 20 farther.
     { id = 4, branch = BEAST_MASTERY, cost = 3, icon = 132242, after = { 3 },
       mods = { { stat = D.M_MOVE, tag = BEAST, value = 3000 }, { stat = D.M_LEASH, tag = BEAST, value = 20 } } },
-    -- Improved Wrath: 25 s, and two more hawks.
+    -- Improved Wrath: 1.5 s longer, and two more hawks. At 5 s longer
+    -- (2500) the keystone 5 line build won above its band.
     { id = 5, branch = BEAST_MASTERY, cost = 3, icon = 132127, after = { 4 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = WRATH_T, value = 2500 },
-        { stat = D.M_LIFE, tag = WRATH_T, value = 2500 } },
+      mods = { { stat = D.M_BUFF_DURATION, tag = WRATH_T, value = 750 },
+        { stat = D.M_LIFE, tag = WRATH_T, value = 750 } },
       triggers = { { on = D.ON_CAST, ability = ULT_WRATH, effect = D.EFF_EXTRA, a = WRATH_HAWKS, b = 1,
         c = 10000 } } },
     { id = 6, branch = MARKSMANSHIP, cost = 1, icon = 132208, ultimate = ULT_RF },

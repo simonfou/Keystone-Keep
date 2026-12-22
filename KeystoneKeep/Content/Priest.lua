@@ -89,7 +89,7 @@ Content.priest = {
     -- The kit: Smite, Silence, Power Word: Shield, Holy Nova, Void
     -- Tendrils and the ultimates' parts.
     { id = SMITE, act = D.ACT_STRIKE, cd = 20, range = 60, school = D.HOLY, tags = SPELL + LIGHT + SMITE_TAG,
-      power = 10000, sel = { NEAREST } },
+      power = 11500, sel = { NEAREST } },
     { id = SILENCE, act = D.ACT_INTERRUPT, cd = 400, range = 60, lockTicks = 100, school = D.SHADOW, tags = SPELL },
     -- Cast whenever the tower has neither the shield nor Weakened Soul;
     -- the shield's own power sets its absorb.
@@ -159,8 +159,8 @@ Content.priest = {
     { id = HOLY_FIRE, act = D.ACT_STRIKE, cd = 160, range = 60, school = D.HOLY, tags = SPELL + LIGHT + MARKS,
       power = 14000,
       status = ST_FIRE, sel = { ELITE_FIRST, { filter = D.F_LACKS, score = D.S_NEAREST, param = ST_FIRE }, NEAREST } },
-    { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 29000,
-      stunTicks = 40, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
+    { id = CHASTISE, act = D.ACT_STRIKE, cd = 600, range = 60, school = D.HOLY, tags = SPELL, power = 15000,
+      stunTicks = 30, sel = { { filter = D.F_ANY, score = D.S_HPMAX } } },
     -- Confounding Flash stuns the 8 nearest within 30 that a stun would
     -- take on, and leaves them taking more Holy damage.
     { id = FLASH, act = D.ACT_AREA, cd = 400, radius = 30, cap = 8, school = D.HOLY, tags = SPELL,
@@ -370,9 +370,9 @@ Content.priest = {
       triggers = { { on = D.ON_HIT_TAKEN, buff = SHIELD, effect = D.EFF_EXTRA, a = REFLECTION, b = 1,
         c = 10000 } } },
     { id = 4, branch = DISCIPLINE, cost = 3, icon = 135939, after = { 3 } },
-    -- Lasting Penitence: 2 more volleys.
+    -- Lasting Penitence: 4 more volleys.
     { id = 5, branch = DISCIPLINE, cost = 3, icon = 237545, after = { 4 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = PENITENCE, value = 4000 } } },
+      mods = { { stat = D.M_BUFF_DURATION, tag = PENITENCE, value = 8000 } } },
     { id = 6, branch = HOLY, cost = 1, icon = 135925, ultimate = ULT_HALO, abilities = { HALO_BURN },
       triggers = { { on = D.ON_CAST, ability = ULT_HALO, effect = D.EFF_EXTRA, a = HALO_BURN, b = 1,
         c = 10000 } } },

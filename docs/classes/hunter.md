@@ -204,7 +204,7 @@ The root and 5 nodes per branch.
 | 2 | Beast Mastery | 2 | Frenzy | opens the card |
 | 3 | Beast Mastery | 2 | Core Hound | opens the card |
 | 4 | Beast Mastery | 3 | Bestial Swiftness | the beast runs 30% faster and hunts 20 farther |
-| 5 | Beast Mastery | 3 | Improved Wrath | Bestial Wrath and its hawks last 25% longer, and 2 more hawks |
+| 5 | Beast Mastery | 3 | Improved Wrath | Bestial Wrath and its hawks last 7.5% longer, and 2 more hawks |
 | 6 | Marksmanship | 1 | Rapid Fire | the ultimate |
 | 7 | Marksmanship | 2 | Lone Wolf | opens the card |
 | 8 | Marksmanship | 2 | Sniper Shot | opens the card |

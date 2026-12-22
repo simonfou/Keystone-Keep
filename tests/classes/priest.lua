@@ -503,8 +503,8 @@ return {
       eq(ends[1], casts[4], "the third charge goes to the next cast")
     end },
 
-    { "Ultimate Penitence volleys 5 times, 7 with Lasting Penitence", function()
-      for _, case in ipairs({ { nodes = { 1 }, volleys = 5 }, { nodes = { 1, 2, 3, 4, 5 }, volleys = 7 } }) do
+    { "Ultimate Penitence volleys 5 times, 9 with Lasting Penitence", function()
+      for _, case in ipairs({ { nodes = { 1 }, volleys = 5 }, { nodes = { 1, 2, 3, 4, 5 }, volleys = 9 } }) do
         local w = newRun(case.nodes, 1)
         own(w, C_PENANCE)
         local t = firings(w, 400, PENITENCE_VOLLEY, function(x)
@@ -872,10 +872,10 @@ return {
       own(w, C_POWER_IN_LIGHT)
       local s = park(w, K.SWARMER, 30, 0)
       local _, _, _, a = fire(w, SMITE)
-      eq(a[s], 60, "unmarked")
+      eq(a[s], 69, "unmarked")
       fire(w, PAIN)
       local _, _, _, b = fire(w, SMITE)
-      eq(b[s], 69, "marked")
+      eq(b[s], 79, "marked")
       own(w, C_POWER_IN_LIGHT)
       own(w, C_POWER_IN_LIGHT)
       local _, _, _, c = fire(w, PENANCE_BOLT)
@@ -1029,8 +1029,8 @@ return {
       local _, _, _, a = fire(w, SMITE)
       fire(w, FLASH)
       local _, _, _, b = fire(w, SMITE)
-      eq(a[s], 60, "before")
-      eq(b[s], 75, "after")
+      eq(a[s], 69, "before")
+      eq(b[s], 86, "after")
     end },
 
     { "Penance holds the action lane ahead of Mind Flay", function()
@@ -1137,8 +1137,8 @@ return {
     { "Shadowform: +15% Shadow and Smite damage, Shadow crits at x2", function()
       local blast = hitOf(MIND_BLAST)
       local formed = math.floor(blast * 115 / 100)
-      for _, case in ipairs({ { form = false, blast = math.floor(blast * 3 / 2), smite = 90 },
-        { form = true, blast = formed * 2, smite = math.floor(69 * 3 / 2) } }) do
+      for _, case in ipairs({ { form = false, blast = math.floor(blast * 3 / 2), smite = 103 },
+        { form = true, blast = formed * 2, smite = 118 } }) do
         local w = aimRun({ 11, 12 }, 11, "PRIEST_SURE")
         own(w, C_MIND_BLAST)
         if case.form then own(w, C_SHADOWFORM) end
@@ -1317,7 +1317,7 @@ return {
         CARD_14914 = pct(ab(HOLY_FIRE).power) .. "% Holy plus " .. total(burn) .. "% burn, every "
           .. sec(ab(HOLY_FIRE).cd) .. " s",
         CARD_14909 = pct(trig(C_SEARING).chance) .. "% of Fire ticks cast a free Nova",
-        CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. sec(ab(CHASTISE).stunTicks) .. " s stun; Smite: -"
+        CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. ("%.1f"):format(ab(CHASTISE).stunTicks / 20) .. " s stun; Smite: -"
           .. sec(trig(C_CHASTISE).b) .. " s",
         CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, +" .. pct(flash.takenBp) .. "% Holy taken on "
           .. n(ab(FLASH).cap),

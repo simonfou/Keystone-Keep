@@ -1132,7 +1132,7 @@ local tests = {
         .. "% more damage for everything else.",
       NODE_HUNTER_4_FACE = "The beast runs " .. pct(node(4).mods[1].value) .. "% faster and hunts "
         .. n(node(4).mods[2].value) .. " farther from the tower.",
-      NODE_HUNTER_5_FACE = "Bestial Wrath lasts " .. sec(wrath.duration * node(5).mods[1].value / BP)
+      NODE_HUNTER_5_FACE = "Bestial Wrath lasts " .. sec1(wrath.duration * node(5).mods[1].value / BP)
         .. " s longer, its hawks stay as long, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
       NODE_HUNTER_6_FACE = "Ultimate: for " .. sec(rf.duration) .. " s, Auto Shot and the shots fire "
         .. n((BP + rf.mods[1].value) / BP) .. " times as fast.",

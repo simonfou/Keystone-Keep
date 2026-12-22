@@ -20,7 +20,7 @@ the numbers its balance rests on, and where the content departs from the
   than the mail tower, and its kit shield in front of it. Every roster
   enemy reaches the tower and a hit costs at least 1 health, so the
   health is what the waves wear down.
-- **Smite**, the base attack of every family: 100% Holy every 20 ticks at
+- **Smite**, the base attack of every family: 115% Holy every 20 ticks at
   the nearest enemy within 60. It is the kit card 585 of the Holy family:
   the run owns it from the start and drafts its Rank cards. No Priest
   spell aimed at an enemy reaches past 72 (Penance) before a range
@@ -172,7 +172,7 @@ per rank.
 
 ### No family
 
-- **Chastise**: 290% Holy and a 40-tick stun at the enemy with the most
+- **Chastise**: 150% Holy and a 30-tick stun at the enemy with the most
   health within 60, every 600 ticks. Holy Words: each Smite takes 40 ticks
   off its cooldown, each Holy Nova 20. A Holy spell that belongs to no
   family: a racial, offered at the same weight whichever family the run
@@ -199,7 +199,7 @@ The root and 5 nodes per branch.
 | 2 | Discipline | 2 | Feedback | opens the card |
 | 3 | Discipline | 2 | Crystalline Reflection | while the shield holds, each melee hit on the tower answers with 20% Holy at the attacker |
 | 4 | Discipline | 3 | Power Infusion | opens the card |
-| 5 | Discipline | 3 | Lasting Penitence | 2 more volleys (+40% to the ultimate's window) |
+| 5 | Discipline | 3 | Lasting Penitence | 4 more volleys (+80% to the ultimate's window) |
 | 6 | Holy | 1 | Halo | the ultimate, with Holy Fire's burn on all but a boss |
 | 7 | Holy | 2 | Prayer of Mending | opens the card |
 | 8 | Holy | 2 | Surge of Light | opens the card |
@@ -235,29 +235,32 @@ learned from 1920 random runs on i = 21001-22920, the spread table from
 
 | Row | Reads | Wins |
 | --- | --- | --- |
-| G1 careless | random | 4 (1.7%) |
-| G2 value picker | value: table, spread table, mean | 97 (40.4%), 84 (35.0%), mean 37.7% |
-| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 56 (23.3%), 97 (40.4%), 79 (32.9%) |
+| G1 careless | random | 5 (2.1%) |
+| G2 value picker | value: table, spread table, mean | 90 (37.5%), 92 (38.3%), mean 37.9% |
+| G3 themes | value with Penance, Holy Fire, Mind Flay forced | 43 (17.9%), 90 (37.5%), 73 (30.4%) |
 | G4 floor | always Skip | 0: every loss on waves 8-14, the median on 11 |
-| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 6, 2, 3, 4 |
-| G6 no prescribed build | the value picker's 232 wins pooled | 232 distinct card sets (100.0%), mean Jaccard 0.39, 94.8% with two cards or more of another family |
-| G7 forced starters | the G3 rows, each at most 50% | 23.3%, 40.4%, 32.9% |
+| G5 scripts and rules, of 120 | discipline, holy, shadow, greedy, breadth | 0, 2, 2, 2, 3 |
+| G6 no prescribed build | the value picker's 206 wins pooled | 206 distinct card sets (100.0%), mean Jaccard 0.39, 97.6% with two cards or more of another family |
+| G7 forced starters | the G3 rows, each at most 50% | 17.9%, 37.5%, 30.4% |
 
-- Every row G1-G7 passes on this gate, and the two tables lie 5.4
-  points apart. G8 prints "not read" there: no threat has 200 of the
+- Every row G1-G7 passes on this gate but G3: forced to Penance, the
+  value picker wins 43 of 240 (17.9%) against the row's 20%. The wide
+  windows below read that cell at 29.6% to 30.2%, so the miss is this
+  window's, and the class is placed on the wide ones. The two tables lie
+  0.8 points apart. G8 prints "not read" there: no threat has 200 of the
   240 runs.
 - The value picker opens Holy Fire in every run. Its wave picks match
-  the starter family's script in 35.2% of the drafts (random: 32.4%),
-  and fall 7.5% in the starter's family, 40.1% in another family, 27.1%
-  on neutral cards (Chastise among them) and 25.3% on kit Rank cards;
-  the random picker's 34.5%, 39.3%, 15.5% and 10.6%.
+  the starter family's script in 34.8% of the drafts (random: 32.3%),
+  and fall 14.1% in the starter's family, 39.3% in another family, 23.7%
+  on neutral cards (Chastise among them) and 22.9% on kit Rank cards;
+  the random picker's 34.5%, 39.4%, 15.5% and 10.6%.
 - Cards in at least 80% of the wins under every forced starter: Twin
-  Disciplines and Soul Warding. The Penance opener's wins add Chastise,
-  Penance and Divine Aegis; Holy Fire's, Holy Fire; Mind Flay's, Mind
-  Flay, Shadow Reach and Mind Blast.
+  Disciplines. The Penance opener's wins add Soul Warding, Penance and
+  Divine Aegis; Holy Fire's, Confounding Flash and Holy Fire; Mind
+  Flay's, Blackout and Mind Flay.
 - Health after waves 3, 6 and 9 (a run ended before counts 0): always
-  Skip 99.9%, 82.6%, 84.6%; random 100.0%, 94.5%, 97.0%; the value
-  picker 100.0%, 97.3%, 98.8%. Power Word: Shield and Holy Nova's heal
+  Skip 99.9%, 85.2%, 87.7%; random 100.0%, 94.8%, 97.5%; the value
+  picker 100.0%, 97.3%, 98.9%. Power Word: Shield and Holy Nova's heal
   keep the tower near full until Ras Frostwhisper (Gilnid where the
   Defias hold the heavy half, Hamhock where the ogres do, Lord
   Banehollow where the demons do); the random picker's losses end on
@@ -268,17 +271,19 @@ learned from 1920 random runs on i = 21001-22920, the spread table from
 **Placement.** The class is placed on the wide windows
 ([classes.md](../classes.md#the-balance-gate)):
 `tools/gate.sh priest <outdir> report=101001 n=1920 learn=103001
-runs=3840 spread=107001`. The value picker wins 765 and 668 of 1920
-(39.8% and 34.8%), mean 37.3%; forced, Penance 28.9%, Holy Fire 39.8%
-and Mind Flay 32.8%; the G8 value cells (both tables) read Swarms
-45.6%, Casters 39.6%, Zombies 32.2% and Brutes 31.8%. Every row G1-G8
+runs=3840 spread=107001`. The value picker wins 814 and 834 of 1920
+(42.4% and 43.4%), mean 42.9%; forced, Penance 30.2%, Holy Fire 42.4%
+and Mind Flay 36.6%; the G8 value cells (both tables) read Swarms
+52.6%, Casters 46.7%, Zombies 34.5% and Brutes 38.0%. Every row G1-G8
 passes there. The second report window (`report=161001`, the same
-tables) reads a mean of 37.2%, every row G1-G8 passing.
+tables) reads a mean of 38.5%, every row G1-G8 passing.
 
 Chastise decides runs. That gate's two tables (its outdir's `tables/`
-files) value it at 2.02 and 2.46 waves, the highest of the class's
-cards; the next card but its own Rank card, Divine Aegis, reads 0.55
-and 0.58.
+files) value it at 1.06 and 1.24 waves, the highest of the class's
+cards; the next card but its own Rank card, Divine Aegis, reads 0.58
+and 0.54. Chastise is a 150% bolt with a 1.5 s stun, and Smite 115%,
+because the Discipline line build won 49 points at keystone 4 and 28 at
+keystone 5 more with Chastise than without; the gaps are now 30 and 20.
 
 ### Runs
 
