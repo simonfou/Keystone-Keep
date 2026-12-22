@@ -638,6 +638,28 @@ test("roster: the family pairs; each group names its slot's kind under each, eve
   end
 end)
 
+-- A fill row one cell short, as a row left behind when a family pair is
+-- added, stops the load on the check that names the row's slot: SW2 is
+-- slot 5, and its missing cell is its last pair's.
+test("roster: a fill row missing a cell stops the load on the message naming its slot", function()
+  local Loader = T.Loader
+  local src = T.readFile(T.root .. "/KeystoneKeep/Content/Roster.lua")
+  local short, cut = src:gsub("(%[SW2%] = {[^}]-),%s*[%w_]+%s*}", "%1 }")
+  eq(cut, 1, "SW2's fill row loses its last cell")
+  local lns = {}
+  for _, rel in ipairs(Loader.tocFiles(T.root)) do
+    if rel == "Content/Roster.lua" then break end
+    local chunk = assert(loadfile(T.root .. "/KeystoneKeep/" .. rel))
+    setfenv(chunk, Loader.makeEnv())
+    chunk(Loader.ADDON, lns)
+  end
+  local chunk = assert(loadstring(short, "=Content/Roster.lua"))
+  setfenv(chunk, Loader.makeEnv())
+  local ok, err = pcall(chunk, Loader.ADDON, lns)
+  check(not ok, "the load stops")
+  check(err:find(": slot 5: kind nil has no row", 1, true), "the load stops on: " .. err)
+end)
+
 ---------------------------------------------------------------------------
 -- The waves
 

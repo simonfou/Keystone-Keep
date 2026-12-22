@@ -397,7 +397,9 @@ end
 for s = 1, SLOTS do
   for p = 1, PAIRS do
     local kind = FILL[s][p]
-    check(ROW[kind] ~= nil, "slot " .. s .. ": kind " .. kind .. " has no row")
+    -- A row a cell short leaves kind nil, which ".." cannot join; the
+    -- simulation's sandbox and lint forbid tostring.
+    check(ROW[kind] ~= nil, "slot " .. s .. ": kind " .. (kind or "nil") .. " has no row")
     check(KIND_SLOT[kind] == nil or KIND_SLOT[kind] == s, "kind " .. kind .. " fills two slots")
     KIND_SLOT[kind] = s
   end
