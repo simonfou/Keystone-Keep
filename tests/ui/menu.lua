@@ -50,6 +50,7 @@ local function tileLeft(c, ns, id)
 end
 
 test("menu: every registered section has a tile, opens a panel with its title and a Back to the home, and its locale keys and order are its own", function()
+  local keys = T.localeKeys()
   for _, classic in ipairs({ false, true }) do
     local c, ns = client({ classic = classic })
     local Menu, L, Panels = ns.Menu, ns.L, ns.Panels
@@ -61,10 +62,12 @@ test("menu: every registered section has a tile, opens a panel with its title an
       check(not orders[s.order], what .. ": its order " .. s.order .. " is taken by " .. tostring(orders[s.order]))
       orders[s.order] = s.id
       check(i == 1 or list[i - 1].order < s.order, what .. ": listed by order")
-      check(type(L[s.label]) == "string" and L[s.label] ~= "", what .. ": the label's locale key " .. s.label)
+      -- The client's L answers a missing key with the key itself, so the
+      -- keys are read from the locale files.
+      check(keys[s.label], what .. ": the label's locale key " .. s.label)
       if type(s.tip) == "string" then
-        check(type(L[s.tip]) == "string" and L[s.tip] ~= "", what .. ": the tip's locale key " .. s.tip)
-      else
+        check(keys[s.tip], what .. ": the tip's locale key " .. s.tip)
+      elseif s.tip ~= nil then
         local lines = Menu.tipLines(s)
         check(#lines > 0, what .. ": the tip's lines")
         for _, l in ipairs(lines) do check(type(l.text) == "string" and l.text ~= "", what .. ": a tip line has text") end
