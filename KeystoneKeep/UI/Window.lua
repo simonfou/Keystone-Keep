@@ -145,12 +145,12 @@ local built = false
 local caughtStack
 
 Window.mainMenu = false
--- The menu panel shown while the main menu is open: "setup" or "talents";
--- nil means "setup". Never saved.
+-- The menu panel shown while the main menu is open: a section's id (see
+-- UI/Menu.lua); nil means the home, "setup". Never saved.
 Window.screen = nil
--- True while the options panel shows over whatever the overlay holds
--- otherwise. Never saved; hiding the window, starting a run or the
--- fallback menu closes it.
+-- True while the options panel the gear opened shows over whatever the
+-- overlay holds otherwise. Never saved; hiding the window, starting a run
+-- or the fallback menu closes it.
 Window.options = false
 
 local function round(v)
@@ -642,7 +642,7 @@ end
 -- Called after an option changed anywhere (the options panel, the game's
 -- settings panel, a slash command): a shown options panel reads it again.
 function Window.optionsChanged()
-	if Window.options then
+	if Window.options or Window.screen == "options" then
 		Window.refresh()
 	end
 end
@@ -1210,7 +1210,7 @@ local STATE = {
 	{ "panels", function(L)
 		if frame then
 			local p = ns.Panels.frames
-			return string.format(L.STATE_PANELS_FMT, looks(p.setup), looks(p.talents), looks(p.draft))
+			return string.format(L.STATE_PANELS_FMT, looks(p.setup), p.talents and looks(p.talents) or "-", looks(p.draft))
 		end
 	end },
 	{ "hero", function(L)

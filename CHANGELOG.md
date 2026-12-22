@@ -602,6 +602,15 @@ inside the addon.
 
 ### Changed
 
+- The main menu is a home of tiles. The setup screen keeps its top (class,
+  keystone level, affixes, best win, ultimate, Start run, and Back beside
+  Start run while a run is in progress) and shows a grid of tiles under it,
+  three to a row, one for each section: Talents, Leaderboard, and Options on Forever.
+  A click opens the section's screen, with a title and a Back to the home.
+  The two free-points lines left the home: they are the Talents tile's
+  status line and tooltip. Sections register through `ns.Menu.register`
+  (`UI/Menu.lua`), which later screens use to add their own tile. The gear
+  beside Pause still opens Options. Nothing is saved for it.
 - Warrior: Rallying Shout makes Mocking Banner stand 17.5 s, down from
   20 s. With 20 s the Protection build won about a third of its runs at
   keystone 5 (33.1% and 35.6% on two windows of 480 seeds), where the

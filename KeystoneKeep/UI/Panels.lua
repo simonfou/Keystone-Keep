@@ -1,10 +1,11 @@
 local addonName, ns = ...
 
--- The overlay's panels: run setup, talents (the class tree and The Keep),
--- the leaderboard, the draft and the options. Each is a fixed-size frame
--- scaled down to fit the arena; the window shows one at a time. Progress changes go
--- through Sim.Progress, picks, Refreshes and Banishes through queued
--- inputs.
+-- The overlay's panels: run setup, which is also the main menu's home
+-- (UI/Menu.lua adds a tile for each section), the draft, and the sections
+-- registered with Menu: talents (the class tree and The Keep) and the
+-- options here. Each is a fixed-size frame scaled down to fit the arena;
+-- the window shows one at a time. Progress changes go through
+-- Sim.Progress, picks, Refreshes and Banishes through queued inputs.
 --
 -- A card in a list (a draft offer) shows each of its texts on one line of
 -- a fixed width, which the client cuts short where the text is longer;
@@ -27,6 +28,17 @@ local OFFER_TOP, OFFER_STEP = 58, 56
 local STARTER_TOP = 74
 local MIN_SCALE = 0.7
 local ROMAN = { "I", "II", "III", "IV" }
+-- The setup screen: Start run centred, or left of Back while a run is in
+-- progress, each BESIDE_W wide, START_GAP under the ultimate's line; the
+-- hint takes HINT_ROOM under them, then come the section tiles. The tiles
+-- start GRID_TOP units from the panel's top when the ultimate's line
+-- takes two lines, the most it does; the panel is as high as they need,
+-- never below H.
+local BESIDE_W, BESIDE_GAP = 120, 8
+local START_GAP, BUTTON_H = 12, 22
+local HINT_ROOM = 26
+local GRID_TOP = 200
+local GRID_BOTTOM = 10
 -- The Talents screen, in units from its top centre: the class tree left
 -- of a divider at DIVIDER_X, The Keep in a column centred on KEEP_X right
 -- of it, and a strip of buttons under both.
@@ -78,15 +90,20 @@ local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
 
--- The panels by name: setup, talents, records, draft and options.
+-- The panels by name: setup and draft, then each section once opened.
 local frames = {}
 Panels.frames = frames
 local shown
 local tipOwner
+-- The overlay the panels sit in, and the area Panels.layout last fitted
+-- them to.
+local host
+local fitW, fitH
 
 local function label(parent, font)
 	return parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
 end
+Panels.label = label
 
 -- A card's line, left-aligned and never wrapped: anchored at both ends,
 -- the client cuts it short where its text is longer.
@@ -103,15 +120,27 @@ local function button(parent, width, onClick)
 	b:SetScript("OnClick", onClick)
 	return b
 end
+Panels.button = button
 
 local function hideTooltip(self)
 	ns.Api.hideTooltip(self)
 	tipOwner = nil
 end
+Panels.hideTooltip = hideTooltip
 
 local function showTooltip(owner, title, lines)
 	tipOwner = owner
 	ns.Api.showTooltip(owner, title, lines)
+end
+Panels.showTooltip = showTooltip
+
+-- The scale that fits p in the area Panels.layout last saw, never below
+-- MIN_SCALE: a smaller window lets it overflow rather than shrink past
+-- legibility.
+local function fit(p)
+	if fitW then
+		p:SetScale(max(MIN_SCALE, min(1, fitW / p.kkW, fitH / p.kkH)))
+	end
 end
 
 -- A panel of w by h units (W by H when nil), which Panels.layout scales by
@@ -128,7 +157,13 @@ local function panel(parent, name, w, h)
 		end
 	end)
 	frames[name] = p
+	fit(p)
 	return p
+end
+
+-- A section's panel, built by Menu on the section's first open.
+function Panels.newPanel(name, w, h)
+	return panel(host, name, w, h)
 end
 
 -- A square icon with a coloured border and a corner number.
@@ -146,6 +181,7 @@ local function iconButton(parent, size)
 	b:SetScript("OnLeave", hideTooltip)
 	return b
 end
+Panels.iconButton = iconButton
 
 local function setBorder(b, c)
 	b.border:SetColorTexture(c[1], c[2], c[3], 1)
@@ -271,40 +307,21 @@ local function buildSetup(parent)
 	p.ult = label(p)
 	p.ult:SetPoint("TOP", p.best, "BOTTOM", 0, -8)
 	p.ult:SetWidth(W - 24)
-	p.pointsText = label(p)
-	p.pointsText:SetPoint("TOP", p.ult, "BOTTOM", 0, -4)
-	p.pointsText:SetWidth(W - 24)
-	p.keep = label(p)
-	p.keep:SetPoint("TOP", p.pointsText, "BOTTOM", 0, -4)
-	p.keep:SetWidth(W - 24)
 
+	-- Start run, with Back beside it while a run is in progress; the
+	-- hint under them, then the section tiles.
 	p.start = button(p, 150, function()
 		ns.Window.confirmLoss(ns.L.START_RUN, ns.Main.newRun)
 	end)
-	p.start:SetPoint("TOP", p.keep, "BOTTOM", 0, -12)
-	p.talents = button(p, 150, function()
-		Panels.open("talents")
-	end)
-	p.talents:SetPoint("TOP", p.start, "BOTTOM", 0, -4)
-	p.talents:SetScript("OnEnter", function(self)
-		showTooltip(self, ns.L.TALENTS, { line(ns.L.TALENTS_TIP, WHITE) })
-	end)
-	p.talents:SetScript("OnLeave", hideTooltip)
-	p.records = button(p, 150, function()
-		Panels.open("records")
-	end)
-	p.records:SetPoint("TOP", p.talents, "BOTTOM", 0, -4)
-	p.records:SetScript("OnEnter", function(self)
-		showTooltip(self, ns.L.LEADERBOARD, { line(ns.L.LEADERBOARD_TIP, WHITE) })
-	end)
-	p.records:SetScript("OnLeave", hideTooltip)
-	p.back = button(p, 150, function()
+	p.back = button(p, BESIDE_W, function()
 		ns.Window.back()
 	end)
-	p.back:SetPoint("TOP", p.records, "BOTTOM", 0, -4)
 	p.hint = label(p)
-	p.hint:SetPoint("TOP", p.back, "BOTTOM", 0, -8)
+	p.hint:SetPoint("TOP", p.ult, "BOTTOM", 0, -(START_GAP + BUTTON_H + 6))
 	p.hint:SetWidth(W - 24)
+	p.grid = CreateFrame("Frame", nil, p)
+	p.grid:SetSize(ns.Menu.gridWidth(), 1)
+	p.grid:SetPoint("TOP", p.ult, "BOTTOM", 0, -(START_GAP + BUTTON_H + 6 + HINT_ROOM))
 end
 
 local function refreshSetup(p)
@@ -312,14 +329,23 @@ local function refreshSetup(p)
 	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
 	p.title:SetText(L.TITLE)
 	p.start:SetText(L.START_RUN)
-	p.talents:SetText(L.TALENTS)
-	p.records:SetText(L.LEADERBOARD)
 	p.back:SetText(L.BACK)
+	p.start:ClearAllPoints()
+	p.back:ClearAllPoints()
 	if ns.Driver.getWorld() then
+		p.start:SetWidth(BESIDE_W)
+		p.start:SetPoint("TOP", p.ult, "BOTTOM", -(BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
+		p.back:SetPoint("TOP", p.ult, "BOTTOM", (BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
 		p.back:Show()
 	else
+		p.start:SetWidth(150)
+		p.start:SetPoint("TOP", p.ult, "BOTTOM", 0, -START_GAP)
 		p.back:Hide()
 	end
+	local tiles = ns.Menu.drawGrid(p.grid)
+	p.kkH = max(H, GRID_TOP + ns.Menu.gridHeight(tiles) + GRID_BOTTOM)
+	p:SetSize(p.kkW, p.kkH)
+	fit(p)
 	-- A run in progress keeps its class, so no other is offered meanwhile.
 	if spec and profile and not Main.runInProgress() and #Main.classes() > 1 then
 		p.prevClass:Show()
@@ -334,8 +360,6 @@ local function refreshSetup(p)
 		p.affixes:SetText("")
 		p.best:SetText("")
 		p.ult:SetText("")
-		p.pointsText:SetText("")
-		p.keep:SetText("")
 		p.hint:SetText(L.NO_SIM)
 		if p.outfit then
 			p.outfit:SetText("")
@@ -345,8 +369,6 @@ local function refreshSetup(p)
 		p.down:Disable()
 		p.up:Disable()
 		p.start:Disable()
-		p.talents:Disable()
-		p.records:Disable()
 		return
 	end
 	local c = P.class(profile, class)
@@ -381,13 +403,7 @@ local function refreshSetup(p)
 	else
 		p.ult:SetText(L.NO_ULTIMATE)
 	end
-	local earned, spent = P.points(spec, profile, class)
-	p.pointsText:SetText(string.format(L.CLASS_POINTS_FMT, earned - spent, spec.pointsPerLevel * level))
-	local kEarned, kSpent = P.keepPoints(spec, profile)
-	p.keep:SetText(string.format(L.KEEP_POINTS_FMT, kEarned - kSpent))
 	p.start:SetEnabled(Main.simReady())
-	p.talents:Enable()
-	p.records:Enable()
 	if Main.restoreFailed then
 		p.hint:SetText(L.RESTORE_KEPT)
 	elseif ns.Driver.getWorld() then
@@ -525,10 +541,7 @@ local function respecButton(p, w, point, x, refund, tooltip)
 	return b
 end
 
-local function buildTalents(parent)
-	local p = panel(parent, "talents", TALENTS_W, TALENTS_H)
-	p.title = label(p, "GameFontNormalLarge")
-	p.title:SetPoint("TOP", p, "TOP", 0, -10)
+local function buildTalents(p)
 	p.className = label(p, "GameFontNormal")
 	p.className:SetPoint("TOP", p, "TOP", TREE_X, -30)
 	p.treePoints = boxLine(p, "GameFontHighlightSmall", TREE_LEFT, TREE_RIGHT, -44)
@@ -550,10 +563,6 @@ local function buildTalents(parent)
 	p.respecTree = respecButton(p, 100, "BOTTOMLEFT", 4, function(profile)
 		ns.Sim.Progress.respec(profile, ns.Main.class())
 	end, respecTreeTooltip)
-	p.back = button(p, 72, function()
-		Panels.open("setup")
-	end)
-	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 6)
 	p.respecKeep = respecButton(p, 90, "BOTTOMRIGHT", -4, function(profile)
 		ns.Sim.Progress.respecKeep(profile)
 	end, respecKeepTooltip)
@@ -643,12 +652,10 @@ end
 local function refreshTalents(p)
 	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
 	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
-	p.title:SetText(L.TALENTS)
 	p.keepTitle:SetText(L.THE_KEEP)
 	p.keepHint:SetText(L.KEEP_HINT)
 	p.respecTree:SetText(L.RESPEC_TREE)
 	p.respecKeep:SetText(L.RESPEC_KEEP)
-	p.back:SetText(L.BACK)
 	if not spec or not profile then
 		p.respecTree:Disable()
 		p.respecKeep:Disable()
@@ -1288,7 +1295,6 @@ end
 
 local function refreshRecords(p)
 	local L, Leaderboard = ns.L, ns.Leaderboard
-	p.title:SetText(L.LEADERBOARD)
 	p.rules:SetText(string.format(L.LEADERBOARD_RULES_FMT, ns.Sim.SIM_VERSION))
 	p.headClass:SetText(L.RECORD_CLASS)
 	p.headKey:SetText(L.RECORD_BEST)
@@ -1325,17 +1331,13 @@ local function refreshRecords(p)
 		end
 		p.recent[i]:SetText(text)
 	end
-	p.back:SetText(L.BACK)
 	-- The tooltip under the pointer follows its row.
 	if tipOwner and tipOwner.kkRow and tipOwner:IsShown() then
 		recordTooltip(tipOwner)
 	end
 end
 
-local function buildRecords(parent)
-	local p = panel(parent, "records")
-	p.title = label(p, "GameFontNormalLarge")
-	p.title:SetPoint("TOP", p, "TOP", 0, -12)
+local function buildRecords(p)
 	p.rules = label(p, "GameFontDisableSmall")
 	p.rules:SetPoint("TOP", p, "TOP", 0, -32)
 	p.headClass = cardLine(p, "GameFontNormalSmall")
@@ -1358,10 +1360,6 @@ local function buildRecords(parent)
 		f:SetWidth(RECORD_RIGHT - RECORD_LEFT)
 		p.recent[i] = f
 	end
-	p.back = button(p, 100, function()
-		Panels.open("setup")
-	end)
-	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 8)
 	p:SetScript("OnUpdate", function(self)
 		if ns.Leaderboard.update() then
 			refreshRecords(self)
@@ -1426,7 +1424,6 @@ local function refreshOptions(p)
 	-- Saved data that did not load takes neither an unmute nor the notice
 	-- turned on, so their boxes cannot change while it holds.
 	local open = Brag.enabled() and not Brag.unreadSaved()
-	p.title:SetText(L.OPTIONS)
 	p.mute.labelText:SetText(L.SETTING_MUTE)
 	p.mute:SetChecked(Brag.muted())
 	setOptionEnabled(p.mute, open)
@@ -1441,14 +1438,9 @@ local function refreshOptions(p)
 	p.version:SetChecked(VersionCheck.isOn())
 	setOptionEnabled(p.version, open)
 	p.hint:SetText(optionsHint())
-	p.back:SetText(L.BACK)
 end
 
-local function buildOptions(parent)
-	local p = panel(parent, "options")
-	p.title = label(p, "GameFontNormalLarge")
-	p.title:SetPoint("TOP", p, "TOP", 0, -14)
-
+local function buildOptions(p)
 	p.mute = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, MUTE_Y, OPTION_LABEL_W, function(self)
 		ns.Brag.setMuted(self:GetChecked() and true or false)
 		refreshOptions(p)
@@ -1487,36 +1479,104 @@ local function buildOptions(parent)
 	p.hint = label(p)
 	p.hint:SetPoint("TOP", p, "TOP", 0, OPTION_HINT_Y)
 	p.hint:SetWidth(W - 2 * OPTION_LEFT)
-	p.back = button(p, 150, function()
-		ns.Window.closeOptions()
-	end)
-	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 14)
 end
 
 ---------------------------------------------------------------------------
 
 local REFRESH = {
 	setup = refreshSetup,
-	talents = refreshTalents,
-	records = refreshRecords,
 	draft = refreshDraft,
-	options = refreshOptions,
 }
 
+-- The lines of the Talents tile's tooltip: what the screen is, then the
+-- free points of the class tree and The Keep.
+local function talentsTip()
+	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
+	local lines = { L.TALENTS_TIP }
+	local spec, profile = Main.spec(), Main.profile()
+	if spec and profile then
+		local earned, spent = P.points(spec, profile, Main.class())
+		local kEarned, kSpent = P.keepPoints(spec, profile)
+		lines[2] = string.format(L.CLASS_POINTS_FMT, earned - spent, spec.pointsPerLevel * Main.level())
+		lines[3] = string.format(L.KEEP_POINTS_FMT, kEarned - kSpent)
+	end
+	return lines
+end
+
+local function talentsStatus()
+	local Main, P = ns.Main, ns.Sim.Progress
+	local spec, profile = Main.spec(), Main.profile()
+	if not spec or not profile then
+		return nil
+	end
+	local earned, spent = P.points(spec, profile, Main.class())
+	local kEarned, kSpent = P.keepPoints(spec, profile)
+	return string.format(ns.L.TALENTS_STATUS_FMT, earned - spent, kEarned - kSpent)
+end
+
+ns.Menu.register({
+	id = "talents",
+	order = 10,
+	label = "TALENTS",
+	tip = talentsTip,
+	icon = "Interface\\Icons\\INV_Misc_Book_09",
+	width = TALENTS_W,
+	height = TALENTS_H,
+	build = buildTalents,
+	refresh = refreshTalents,
+	status = talentsStatus,
+})
+
+ns.Menu.register({
+	id = "records",
+	order = 50,
+	label = "LEADERBOARD",
+	tip = "LEADERBOARD_TIP",
+	icon = "Interface\\Icons\\INV_Misc_Note_06",
+	build = buildRecords,
+	refresh = refreshRecords,
+})
+
+-- The options are on Forever only, where the brag's settings exist; the
+-- title bar's gear opens the same panel.
+ns.Menu.register({
+	id = "options",
+	order = 90,
+	label = "OPTIONS",
+	tip = "OPTIONS_TIP",
+	icon = 134063,
+	width = W,
+	height = H,
+	build = buildOptions,
+	refresh = refreshOptions,
+	shown = function()
+		return ns.Window.hasOptions()
+	end,
+})
+
+-- Fills panel name: a section by Menu, the others by their own refresh.
+local function refreshPanel(name)
+	local refresh = REFRESH[name]
+	if refresh then
+		refresh(frames[name])
+	else
+		ns.Menu.refreshPanel(name)
+	end
+end
+
 function Panels.create(parent)
+	host = parent
 	buildSetup(parent)
-	buildTalents(parent)
-	buildRecords(parent)
 	buildDraft(parent)
-	buildOptions(parent)
 end
 
 -- Fits each panel in an area of w by h pixels by its own size, never below
 -- MIN_SCALE: a smaller window lets it overflow rather than shrink past
 -- legibility.
 function Panels.layout(w, h)
+	fitW, fitH = w, h
 	for _, p in pairs(frames) do
-		p:SetScale(max(MIN_SCALE, min(1, w / p.kkW, h / p.kkH)))
+		fit(p)
 	end
 end
 
@@ -1534,9 +1594,9 @@ function Panels.show(name)
 		armed = nil
 	end
 	shown = name
-	local p = frames[name]
+	local p = frames[name] or ns.Menu.panel(name)
 	p:Show()
-	REFRESH[name](p)
+	refreshPanel(name)
 	for key, other in pairs(frames) do
 		if key ~= name and other:IsShown() then
 			other:Hide()
@@ -1565,6 +1625,6 @@ end
 
 function Panels.refresh()
 	if shown then
-		REFRESH[shown](frames[shown])
+		refreshPanel(shown)
 	end
 end

@@ -63,6 +63,19 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   Besides combat, the run pauses on landing, while the window is hidden or
   the game menu is open, on a loading screen, a group invite, a ready
   check, AFK and death.
+- **The main menu is a home of tiles.** The setup screen keeps the run's
+  setup on top (class, keystone level, affixes, best win, ultimate, Start
+  run, and Back beside it while a run is in progress) and holds, under it,
+  one tile for each section, three to a row by order: an icon, a name, an
+  optional line of state and an optional dot, with a tooltip. A click opens
+  the section's screen, built on that first click, with a title and a Back
+  to the home. A section lives in its own file and registers once with
+  `ns.Menu.register` (`UI/Menu.lua` lists the fields); a section not built
+  yet registers nothing and shows no tile. The orders are Talents 10,
+  Achievements 20, Codex 30, Appearance 40, Leaderboard 50 and Options 90,
+  which shows on Forever only. Endless has no tile: it is a button on the
+  victory screen. The pause menu, the end screen and the draft are not
+  sections.
 - **One run per account**: progression and the run in progress are
   account-wide, so a paused run resumes on any character of the account.
   Starting a new run abandons the current one, recorded as a loss at its
@@ -356,8 +369,9 @@ out per run end and per class and level. The same checkbox, the channel
 and the version notice's switch sit in the addon's own options panel,
 which a gear left of the window's Pause button opens; it pauses the run,
 and closing it shows what it covered, so the run goes on only on Resume.
-Both places write the same saved settings and each shows a change made
-in the other. `/kk settings` opens the game's settings; `/kk mute` and
+The options panel also has a tile on the main menu's home, which opens it
+as a screen with a Back to the home. Both places write the same saved
+settings and each shows a change made in the other. `/kk settings` opens the game's settings; `/kk mute` and
 `/kk unmute` work from chat. If the game
 refuses a post, the brag stops until the next login or `/reload`. Saved
 data that does not load (too large to load, damaged, or from a newer

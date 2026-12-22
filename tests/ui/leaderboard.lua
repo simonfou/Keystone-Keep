@@ -53,7 +53,7 @@ end
 local function open(c, ns)
   if not ns.Window.isShown() then c.slash("/kk") end
   eq(ns.Panels.current(), "setup", "the setup panel")
-  c.click(ns.Panels.frames.setup.records)
+  c.click(ns.Menu.tile("records"))
   eq(ns.Panels.current(), "records", "the Leaderboard")
   return ns.Panels.frames.records
 end
@@ -100,13 +100,13 @@ local function untilVerdict(c, ns, p, count)
   return frames, most
 end
 
-test("leaderboard: Leaderboard on the setup panel opens it with the rules version; Back returns to setup", function()
+test("leaderboard: Leaderboard's tile on the setup panel opens it with the rules version; Back returns to setup", function()
   local c, ns = session()
   local L = ns.L
   c.slash("/kk")
-  local setup = ns.Panels.frames.setup
-  eq(setup.records:GetText(), L.LEADERBOARD, "the button's label")
-  c.hover(setup.records)
+  local tile = ns.Menu.tile("records")
+  eq(tile.name:GetText(), L.LEADERBOARD, "the tile's name")
+  c.hover(tile)
   eq(c.tooltip.title .. " | " .. c.tooltip.lines[1], L.LEADERBOARD .. " | " .. L.LEADERBOARD_TIP, "its tooltip")
   local p = open(c, ns)
   eq(ns.Window.screen, "records", "the window's screen")
@@ -189,7 +189,7 @@ test("leaderboard: the replay plays only while the panel shows, never in combat,
   c.click(p.back)
   for _ = 1, 5 do c.frame(STEP) end
   eq(count.ticks, MAX_TICKS, "on the setup panel: none")
-  c.click(ns.Panels.frames.setup.records)
+  c.click(ns.Menu.tile("records"))
   c.frame(STEP)
   eq(count.ticks, 2 * MAX_TICKS, "the panel again: it goes on")
   c.slash("/kk")

@@ -120,11 +120,11 @@ local TRANSITIONS = {
   { name = "Talents", cost = 2.0, prep = function(c, ns)
       c.slash("/kk")
       click(c, ns, "MAIN_MENU")
-    end, act = function(c, ns) c.click(ns.Panels.frames.setup.talents) end },
+    end, act = function(c, ns) c.click(ns.Menu.tile("talents")) end },
   { name = "Back from Talents", cost = 1.3, prep = function(c, ns)
       c.slash("/kk")
       click(c, ns, "MAIN_MENU")
-      c.click(ns.Panels.frames.setup.talents)
+      c.click(ns.Menu.tile("talents"))
     end, act = function(c, ns) c.click(ns.Panels.frames.talents.back) end },
   { name = "Back to the run", cost = 0.8, prep = function(c, ns)
       c.slash("/kk")
@@ -590,7 +590,7 @@ test("window: a Talents layout stopped by an error lays out in full the next tim
   local tr = { name = "Talents", prep = function(c, ns)
     c.slash("/kk")
     click(c, ns, "MAIN_MENU")
-  end, act = function(c, ns) c.click(ns.Panels.frames.setup.talents) end }
+  end, act = function(c, ns) c.click(ns.Menu.tile("talents")) end }
   -- The last icon's texture raises: every icon before it is laid out.
   local dry = play(tr, 0)
   local target
@@ -603,7 +603,7 @@ test("window: a Talents layout stopped by an error lays out in full the next tim
   click(c, ns, "RESUME")
   click(c, ns, "PAUSE")
   click(c, ns, "MAIN_MENU")
-  c.click(ns.Panels.frames.setup.talents)
+  c.click(ns.Menu.tile("talents"))
   eq(ns.Panels.current(), "talents", "the Talents screen")
   local p, spec = ns.Panels.frames.talents, ns.Main.spec()
   for i = 1, spec.nodeN do check(p.nodes[i] and p.nodes[i]:IsVisible(), "tree node " .. i .. " laid out") end
@@ -641,6 +641,9 @@ end, nil, 0.2)
 test("window: switching the overlay's content shows the new before it hides the old", function()
   local c, ns, w = session()
   local overlay, menu = ns.Window.overlayFrames()
+  -- A section's panel is built on its first open; this one is built
+  -- before the watch starts, so the watch sees its shows and hides.
+  ns.Menu.panel("talents")
   local content = { menu = menu }
   for name, p in pairs(ns.Panels.frames) do content[name] = p end
   local empty, log = {}, {}
@@ -672,7 +675,7 @@ test("window: switching the overlay's content shows the new before it hides the 
   local steps = {
     { "show", function() c.slash("/kk") end },
     { "main menu", function() click(c, ns, "MAIN_MENU") end, "+setup -menu" },
-    { "talents", function() c.click(ns.Panels.frames.setup.talents) end, "+talents -setup" },
+    { "talents", function() c.click(ns.Menu.tile("talents")) end, "+talents -setup" },
     { "back", function() c.click(ns.Panels.frames.talents.back) end, "+setup -talents" },
     { "back to the run", function() c.click(ns.Panels.frames.setup.back) end, "+menu -setup" },
     { "resume", function() click(c, ns, "RESUME") end, "+draft -menu" },
@@ -1040,7 +1043,7 @@ test("window: a run restored with its placeable cooling shows the wait the coold
     c.slash("/kk unlock " .. level)
     while ns.Main.level() < level do c.click(ns.Panels.frames.setup.up) end
   end
-  c.click(ns.Panels.frames.setup.talents)
+  c.click(ns.Menu.tile("talents"))
   c.click(ns.Panels.frames.talents.nodes[ult])
   c.click(ns.Panels.frames.talents.nodes[place])
   c.click(ns.Panels.frames.talents.back)
@@ -1233,7 +1236,7 @@ test("the mock: no field the addon sets on a region holds a value of a kind the 
   for _ = 1, 40 do c.frame(STEP) end
   click(c, ns, "PAUSE")
   click(c, ns, "MAIN_MENU")
-  c.click(P.setup.talents)
+  c.click(ns.Menu.tile("talents"))
   for _, b in ipairs(P.talents.nodes) do c.hover(b) end
   for _, b in ipairs(P.talents.keepIcons) do c.hover(b) end
   c.click(P.talents.back)

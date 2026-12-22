@@ -59,9 +59,8 @@ local function tipLines(tip)
 end
 
 local function openTalents(c, ns)
-  local setup = ns.Panels.frames.setup
   if not ns.Window.isShown() then c.slash("/kk") end
-  c.click(setup.talents)
+  c.click(ns.Menu.tile("talents"))
   eq(ns.Panels.current(), "talents", "the Talents screen")
   return ns.Panels.frames.talents
 end
@@ -159,21 +158,18 @@ end
 
 ---------------------------------------------------------------------------
 
-test("talents screen: setup has one Talents button and no Keep button; Talents and Back move between the two screens", function()
+test("talents screen: setup has one Talents tile and no Keep tile; the tile and Back move between the two screens", function()
   local c, ns = session()
   local L, Panels, Window = ns.L, ns.Panels, ns.Window
   c.slash("/kk")
   local setup = Panels.frames.setup
   eq(Panels.current(), "setup", "the setup panel")
-  eq(#c.buttons(L.TALENTS), 1, "one Talents button")
-  eq(#c.buttons(L.THE_KEEP), 0, "no button labelled The Keep")
+  eq(#c.buttons(L.TALENTS), 0, "no button labelled Talents on the setup screen: the tile is the way in")
+  eq(ns.Menu.tile("talents").name:GetText(), L.TALENTS, "one Talents tile")
+  eq(ns.Menu.tile("keep"), nil, "no Keep tile")
   check(setup.keepButton == nil and Panels.frames.keep == nil and Panels.frames.tree == nil, "no Keep button, no old panels")
-  local _, rel = setup.records:GetPoint(1)
-  check(rel == setup.talents, "Leaderboard hangs under Talents")
-  _, rel = setup.back:GetPoint(1)
-  check(rel == setup.records, "Back hangs under Leaderboard")
-  c.click(c.button(L.TALENTS))
-  eq(Panels.current(), "talents", "Talents opens the Talents screen")
+  c.click(ns.Menu.tile("talents"))
+  eq(Panels.current(), "talents", "the tile opens the Talents screen")
   eq(Window.screen, "talents", "the screen's name")
   local p = Panels.frames.talents
   eq(p.title:GetText(), L.TALENTS, "its title")
@@ -243,6 +239,10 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
   c.slash("/kk")
   ns.Panels.layout(251, 255)
   local frames = ns.Panels.frames
+  -- A section's panel is built on its first open, after the layout: it
+  -- takes the scale the area asks for.
+  c.click(ns.Menu.tile("talents"))
+  c.click(frames.talents.back)
   eq(frames.talents.kkW .. " x " .. frames.talents.kkH, "328 x 320", "the Talents screen's size")
   eq(("%.4f"):format(frames.talents:GetScale()), ("%.4f"):format(251 / 328), "the Talents screen's scale")
   eq(("%.3f"):format(frames.talents:GetScale()), "0.765", "0.765")
@@ -254,7 +254,7 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
       others = others + 1
     end
   end
-  eq(others, 4, "setup, the leaderboard, the draft and the options")
+  eq(others, 2, "setup and the draft")
   ns.Panels.layout(1000, 1000)
   for name, p in pairs(frames) do eq(p:GetScale(), 1, name .. ": at most 1") end
   ns.Panels.layout(100, 100)
@@ -433,17 +433,18 @@ test("talents screen: the Keep's cap, in the tooltip and the borders, counts the
   end
 end)
 
-test("talents screen: the tooltips of a node, a Keep icon, both Respecs and the Talents button, and the next-run line", function()
+test("talents screen: the tooltips of a node, a Keep icon, both Respecs and the Talents tile, and the next-run line", function()
   local c, ns = session()
   local L, Main, Panels = ns.L, ns.Main, ns.Panels
   local tip = recordTips(ns)
   c.slash("/kk")
   local setup = Panels.frames.setup
-  c.hover(setup.talents)
-  eq(tip.title, L.TALENTS, "the Talents button's title")
-  eq(table.concat(tipLines(tip), " / "), L.TALENTS_TIP .. "|" .. WHITE, "and its line")
-  check(tip.owner == setup.talents, "on the button")
-  check(not c.tooltip.shown, "leaving the button hides its tooltip")
+  local tile = ns.Menu.tile("talents")
+  c.hover(tile)
+  eq(tip.title, L.TALENTS, "the Talents tile's title")
+  eq(tipLines(tip)[1], L.TALENTS_TIP .. "|" .. WHITE, "and its line")
+  check(tip.owner == tile, "on the tile")
+  check(not c.tooltip.shown, "leaving the tile hides its tooltip")
   c.slash("/kk grant 10")
   local p = openTalents(c, ns)
   local spec = Main.spec()

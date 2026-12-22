@@ -69,7 +69,7 @@ end
 -- Returns the inputs the run logged, by kind.
 local function play(c, ns, class, index)
   local Main, Panels, L, Sim = ns.Main, ns.Panels, ns.L, ns.Sim
-  local setup, talents = Panels.frames.setup, Panels.frames.talents
+  local setup = Panels.frames.setup
   eq(Panels.current(), "setup", class .. ": the setup panel")
   if index % 2 == 1 then
     arrowsTo(c, ns, class, index % 4 == 1 and 1 or -1)
@@ -91,8 +91,9 @@ local function play(c, ns, class, index)
     c.slash("/kk unlock " .. level)
     while Main.level() < level do c.click(setup.up) end
   end
-  c.click(setup.talents)
+  c.click(ns.Menu.tile("talents"))
   eq(Panels.current(), "talents", class .. ": the Talents screen")
+  local talents = Panels.frames.talents
   for i = 1, spec.nodeN do c.hover(talents.nodes[i]) end
   c.click(talents.nodes[ult])
   c.click(talents.nodes[place])
@@ -244,13 +245,14 @@ end, nil, 1)
 -- What the setup panel and the Talents screen show for the class chosen.
 local function panelLines(c, ns)
   local frames = ns.Panels.frames
-  local setup, talents = frames.setup, frames.talents
+  local setup = frames.setup
   local out = {
     class = setup.class:GetText(), level = setup.levelText:GetText(), best = setup.best:GetText(),
-    ult = setup.ult:GetText(), points = setup.pointsText:GetText(), keep = setup.keep:GetText(),
+    ult = setup.ult:GetText(), points = ns.Menu.tile("talents").status:GetText(),
     up = setup.up.enabled, down = setup.down.enabled,
   }
-  c.click(setup.talents)
+  c.click(ns.Menu.tile("talents"))
+  local talents = frames.talents
   out.className = talents.className:GetText()
   out.treePoints = talents.treePoints:GetText()
   out.heads = table.concat({ talents.heads[1]:GetText(), talents.heads[2]:GetText(), talents.heads[3]:GetText() }, " ")
@@ -272,8 +274,7 @@ local function expectedLines(ns, class, level)
     class = L["CLASS_" .. class], level = L.LEVEL_FMT:format(level),
     best = c.best > 0 and L.BEST_FMT:format(c.best) or L.NO_BEST,
     ult = h.ult > 0 and L.ULTIMATE_FMT:format(L["NODE_" .. class .. "_" .. h.ult]) or L.NO_ULTIMATE,
-    points = L.CLASS_POINTS_FMT:format(earned - spent, ppl * level),
-    keep = L.KEEP_POINTS_FMT:format(kEarned - kSpent),
+    points = L.TALENTS_STATUS_FMT:format(earned - spent, kEarned - kSpent),
     up = level < c.unlocked, down = level > 1,
     className = L["CLASS_" .. class],
     treePoints = L.TALENT_POINTS_FMT:format(earned - spent, ppl * level, level),
@@ -287,7 +288,7 @@ test("ui: a class switch shows the class's level, best win, ultimate, points and
   local c, ns = session()
   c.slash("/kk")
   local Main, P = ns.Main, ns.Sim.Progress
-  local setup, talents = ns.Panels.frames.setup, ns.Panels.frames.talents
+  local setup = ns.Panels.frames.setup
   -- The Mage at +2 of three levels open, with a best win, points and its
   -- ultimate; the Shaman as a new profile has it.
   c.slash("/kk class mage")
@@ -296,14 +297,15 @@ test("ui: a class switch shows the class's level, best win, ultimate, points and
   P.class(ns.db.profile, "MAGE").best = 2
   c.click(setup.up)
   local ult = treeNodes(Main.spec(), 1)
-  c.click(setup.talents)
+  c.click(ns.Menu.tile("talents"))
+  local talents = ns.Panels.frames.talents
   c.click(talents.nodes[ult])
   c.click(talents.back)
   local mage = expectedLines(ns, "MAGE", 2)
   local shaman = expectedLines(ns, "SHAMAN", 1)
   -- The Keep's points are every class's.
   for key, line in pairs(mage) do
-    check(line ~= shaman[key] or key == "keep" or key == "keepFree", key .. ": the two classes read apart")
+    check(line ~= shaman[key] or key == "keepFree", key .. ": the two classes read apart")
   end
   eq(mage.keepFree, shaman.keepFree, "the same Keep points for both")
   check(mage.up and mage.down, "the Mage between its first and last level")
@@ -358,7 +360,7 @@ test("ui: no Abandon run on the end or fault screen; another class chosen after 
   local c, ns = session()
   c.slash("/kk")
   local L, Main, Driver = ns.L, ns.Main, ns.Driver
-  local setup, talents = ns.Panels.frames.setup, ns.Panels.frames.talents
+  local setup = ns.Panels.frames.setup
   check(L.SLASH_USAGE:find("/kk class <name>", 1, true) ~= nil, "the usage line lists /kk class")
 
   local world = pausedAndResumed(c, ns, "MAGE")
@@ -367,6 +369,7 @@ test("ui: no Abandon run on the end or fault screen; another class chosen after 
   eq(#c.buttons(L.ABANDON), 0, "no Abandon run on the end screen")
   eq(#c.buttons(L.RESTART) + #c.buttons(L.TALENTS) + #c.buttons(L.MAIN_MENU), 3, "Restart, Talents, Main menu")
   c.click(c.button(L.TALENTS))
+  local talents = ns.Panels.frames.talents
   eq(talents.heads[1]:GetText(), L.BRANCH_MAGE_1, "the end screen's tree is the run's class")
   c.click(talents.back)
   check(setup.prevClass:IsShown() and setup.back:IsShown(), "the arrows, and Back to the end screen")
@@ -382,7 +385,8 @@ test("ui: no Abandon run on the end or fault screen; another class chosen after 
   check(Driver.getWorld() == nil, "the ended run dropped")
   eq(ns.Panels.current(), "setup", "still on the setup panel")
   check(not setup.back:IsShown(), "no Back to an end screen")
-  c.click(setup.talents)
+  c.click(ns.Menu.tile("talents"))
+  talents = ns.Panels.frames.talents
   eq(talents.heads[1]:GetText(), L.BRANCH_WARLOCK_1, "the tree follows the class chosen")
   c.click(talents.back)
 

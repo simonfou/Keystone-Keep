@@ -739,7 +739,11 @@ function T.overlayProblem(c, ns)
     held[#held + 1] = menu
     names[#names + 1] = "menu"
   end
-  for _, name in ipairs({ "setup", "talents", "records", "draft", "options" }) do
+  -- Every panel built so far: a section's is built on its first open.
+  local panels = {}
+  for name in pairs(ns.Panels.frames) do panels[#panels + 1] = name end
+  table.sort(panels)
+  for _, name in ipairs(panels) do
     local p = ns.Panels.frames[name]
     if p:IsShown() then
       held[#held + 1] = p
