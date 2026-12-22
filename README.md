@@ -90,6 +90,32 @@ addon's options, where a checkbox mutes the chat post of a new personal
 best; `/kk settings` opens the same settings in the game's settings panel,
 and `/kk mute` and `/kk unmute` do the same from chat.
 
+### Typing test lines into the game
+
+`tools/gamebridge.py` is a development aid for in-game checks on KDE Plasma
+under Wayland. During a session the player starts, it types filtered chat
+lines (`/run`, `/script`, `/dump`, `/kk`, `/reload`, `/console scriptErrors`)
+into the running client through the desktop's RemoteDesktop portal and
+captures the game window after each one. It needs Python 3 with
+`python3-dbus` and `gi`, libX11, Spectacle, wl-clipboard and `luac-5.1`.
+
+    tools/gamebridge.py start        # KDE asks to Allow keyboard control
+    tools/gamebridge.py send '/run print("hello")'
+    tools/gamebridge.py stop
+
+Only Return, Control and v are ever pressed, and never a pointer. Any other
+key, or a pointer move or button over the game window, from the player, or the game losing the
+keyboard, ends the session at once; so do 2 idle minutes and 10 minutes in
+all. `GAMEBRIDGE_OUT` sets where captures and the transcript go (by default
+beside the session's socket, outside the working copy),
+`GAMEBRIDGE_STATE` where the session keeps its socket. The line filter is
+tested headless: `python3 -m unittest tests/gamebridge_test.py`.
+
+The filter refuses the protected calls seen in test lines, such as
+`CopyToClipboard`, but cannot list them all. Any other protected call from a
+typed line shows a "blocked from an action only available to the Blizzard UI"
+popup; click Ignore (Disable reloads the interface).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
