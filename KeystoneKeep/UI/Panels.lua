@@ -1455,8 +1455,85 @@ local function setOptionEnabled(b, on)
 	b.labelText:SetTextColor(c[1], c[2], c[3])
 end
 
+-- The seconds Reset everything stays shut after the question shows, so a
+-- double click on Reset progress cannot answer it.
+local RESET_DELAY = 3
+local RESET_LINES = 5
+local RESET_BUTTON_W, RESET_BUTTON_BOTTOM = 130, 34
+
+local function resetWait(p)
+	return p.askedAt + RESET_DELAY - ns.Api.time()
+end
+
+-- The lines of what the reset erases, with the counts the saved data holds.
+local function resetItems()
+	local L, db = ns.L, ns.db
+	local classes, wins, recent, entries = 0, 0, 0, 0
+	local profile = db and db.profile
+	for _, c in pairs(profile and type(profile.classes) == "table" and profile.classes or {}) do
+		if type(c) == "table" and ((c.best or 0) > 0 or (c.unlocked or 1) > 1 or (c.nodes or 0) > 0 or next(c.claimed or {})) then
+			classes = classes + 1
+		end
+	end
+	local records = db and db.records
+	if records then
+		for _ in pairs(records.best) do
+			wins = wins + 1
+		end
+		recent = #records.recent
+	end
+	if ns.Codex then
+		entries = ns.Codex.totals()
+	end
+	local earned, total = ns.Achievements.totals()
+	return {
+		L.RESET_ITEM_RUN,
+		string.format(L.RESET_ITEM_CLASSES_FMT, classes),
+		string.format(L.RESET_ITEM_RECORDS_FMT, wins, recent),
+		string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, earned, total),
+		string.format(L.RESET_ITEM_CODEX_FMT, entries),
+	}
+end
+
+local function refreshReset(p)
+	local L = ns.L
+	p.askTitle:SetText(L.RESET_TITLE)
+	local items = resetItems()
+	for i = 1, RESET_LINES do
+		p.askItems[i]:SetText(items[i] and ("- " .. items[i]) or "")
+	end
+	p.askWarning:SetText(L.RESET_WARNING)
+	p.askConfirm:SetText(L.RESET_CONFIRM)
+	p.askCancel:SetText(L.CANCEL)
+	local wait = resetWait(p)
+	p.askConfirm:SetEnabled(wait <= 0)
+	p.askedLeft = math.max(0, math.ceil(wait))
+	p.askWait:SetText(wait > 0 and string.format(L.RESET_WAIT_FMT, p.askedLeft) or "")
+end
+
 local function refreshOptions(p)
 	local L, Brag, VersionCheck = ns.L, ns.Brag, ns.VersionCheck
+	-- The question replaces the settings while it shows.
+	for _, w in ipairs(p.settingsWidgets) do
+		if p.asking then
+			w:Hide()
+		else
+			w:Show()
+		end
+	end
+	for _, w in ipairs(p.askWidgets) do
+		if p.asking then
+			w:Show()
+		else
+			w:Hide()
+		end
+	end
+	if p.asking then
+		refreshReset(p)
+		return
+	end
+	p.reset:SetText(L.RESET_BUTTON)
+	p.reset:SetEnabled(not Brag.unreadSaved())
 	-- Saved data that did not load takes neither an unmute nor the notice
 	-- turned on, so their boxes cannot change while it holds.
 	local open = Brag.enabled() and not Brag.unreadSaved()
@@ -1515,6 +1592,67 @@ local function buildOptions(p)
 	p.hint = label(p)
 	p.hint:SetPoint("TOP", p, "TOP", 0, OPTION_HINT_Y)
 	p.hint:SetWidth(W - 2 * OPTION_LEFT)
+
+	p.reset = button(p, RESET_BUTTON_W, function()
+		p.asking, p.askedAt = true, ns.Api.time()
+		refreshOptions(p)
+	end)
+	p.reset:SetPoint("BOTTOM", p, "BOTTOM", 0, RESET_BUTTON_BOTTOM)
+	p.reset:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.RESET_BUTTON, { line(ns.L.RESET_BUTTON_TIP, WHITE) })
+	end)
+	p.reset:SetScript("OnLeave", hideTooltip)
+
+	-- A box's label is the panel's own text, not the box's child, so it
+	-- hides on its own.
+	p.settingsWidgets = { p.mute, p.mute.labelText, p.channel, p.version, p.version.labelText, p.hint, p.reset }
+	for _, r in ipairs(p.channels) do
+		p.settingsWidgets[#p.settingsWidgets + 1] = r
+		p.settingsWidgets[#p.settingsWidgets + 1] = r.labelText
+	end
+
+	p.askTitle = label(p, "GameFontNormal")
+	p.askTitle:SetPoint("TOP", p, "TOP", 0, -48)
+	p.askItems = {}
+	for i = 1, RESET_LINES do
+		local f = cardLine(p)
+		f:SetPoint("TOPLEFT", p, "TOPLEFT", OPTION_LEFT, -76 - (i - 1) * 16)
+		f:SetWidth(W - 2 * OPTION_LEFT)
+		p.askItems[i] = f
+	end
+	p.askWarning = label(p)
+	p.askWarning:SetPoint("TOP", p, "TOP", 0, -168)
+	p.askWarning:SetWidth(W - 2 * OPTION_LEFT)
+	p.askWait = label(p)
+	p.askWait:SetPoint("BOTTOM", p, "BOTTOM", 0, RESET_BUTTON_BOTTOM + 28)
+	-- The click checks the time itself: the button's own state is only
+	-- redrawn a frame later.
+	p.askConfirm = button(p, RESET_BUTTON_W, function()
+		if resetWait(p) > 0 then
+			return
+		end
+		p.asking = false
+		ns.Main.resetProgress()
+	end)
+	p.askConfirm:SetPoint("BOTTOMRIGHT", p, "BOTTOM", -4, RESET_BUTTON_BOTTOM)
+	p.askCancel = button(p, RESET_BUTTON_W, function()
+		p.asking = false
+		refreshOptions(p)
+	end)
+	p.askCancel:SetPoint("BOTTOMLEFT", p, "BOTTOM", 4, RESET_BUTTON_BOTTOM)
+	p.askWidgets = { p.askTitle, p.askWarning, p.askWait, p.askConfirm, p.askCancel }
+	for _, f in ipairs(p.askItems) do
+		p.askWidgets[#p.askWidgets + 1] = f
+	end
+	-- The countdown ends on its own; leaving the panel drops the question.
+	p:SetScript("OnUpdate", function(self)
+		if self.asking and self.askedLeft ~= math.max(0, math.ceil(resetWait(self))) then
+			refreshOptions(self)
+		end
+	end)
+	p:SetScript("OnHide", function(self)
+		self.asking = false
+	end)
 end
 
 ---------------------------------------------------------------------------

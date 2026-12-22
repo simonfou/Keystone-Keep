@@ -35,6 +35,15 @@ function Brag.muted()
 		or type(s) ~= "table" or s.bragMuted ~= false
 end
 
+-- The highest keystone the class had won before a reset: the brag posts
+-- only a win above it, so the guild never reads a "new best" from someone
+-- who has done more. 0 when the player never reset.
+function Brag.floor(class)
+	local s = ns.db and ns.db.resetBest
+	local n = type(s) == "table" and s[class]
+	return type(n) == "number" and n or 0
+end
+
 function Brag.unreadSaved()
 	return ns.state.savedUnread ~= false or ns.state.dbNewer == true
 end
@@ -181,7 +190,8 @@ function Brag.onRefused()
 end
 
 -- Why nothing was posted, or nil when the client took the line. The
--- guards run in this order: mute, new best, already handled, panel,
+-- guards run in this order: mute, new best (above the best before any
+-- reset too), already handled, panel,
 -- channel, restriction. No channel stands in for another.
 local function post(world, class, level)
 	if Brag.muted() then
@@ -190,7 +200,8 @@ local function post(world, class, level)
 	if type(world) ~= "table" or world.status ~= "won" or ns.Main.unranked then
 		return "rank"
 	end
-	if type(level) ~= "number" or handledWorld == world or (sentLevel[class] or 0) >= level then
+	if type(level) ~= "number" or handledWorld == world or (sentLevel[class] or 0) >= level
+		or Brag.floor(class) >= level then
 		return "done"
 	end
 	if not Brag.panel then

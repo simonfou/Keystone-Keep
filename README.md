@@ -103,7 +103,13 @@ progress waits on its pause menu until Resume.
 On WoW Forever, the gear left of the window's Pause button opens the
 addon's options, where a checkbox mutes the chat post of a new personal
 best; `/kk settings` opens the same settings in the game's settings panel,
-and `/kk mute` and `/kk unmute` do the same from chat.
+and `/kk mute` and `/kk unmute` do the same from chat. At the bottom of the
+options, Reset progress… erases all your progress (unlocks, talents,
+achievements, records, the codex and the run in progress) after a
+confirmation whose Reset everything button works three seconds after it
+shows. Your settings stay, and the chat post of a new best stays quiet until
+a win beats your best from before the reset. `/kk reset` still only puts the
+window back.
 
 ### Typing test lines into the game
 

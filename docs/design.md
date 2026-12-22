@@ -386,7 +386,8 @@ Reasons to keep playing besides talents:
   Survivor its class's second dungeon set, each Champion step one piece
   of the class's tier 1 set. The steps earned are kept for the account
   (`db.achievements`: each achievement's steps by id, an id this
-  version does not know kept) and never fall. The Endless ones count
+  version does not know kept) and never fall, nor does the codex, except
+  by the player's own reset (section 9). The Endless ones count
   the furthest Endless wave each class reached at each keystone, kept
   as `db.endlessWaves` as the run reaches it (the Leaderboard's best
   Endless ranks by keystone first, so it may hold a shorter run). They
@@ -794,6 +795,19 @@ modified addon can send any score.
     keystone in the same group rank by their best Endless. The recent
     runs mark an Endless run's line. A replay also checks the wave
     recorded, which an Endless record ranks by.
+- **Reset**: the Options panel's Reset progress… (WoW Forever, never a
+  slash command: `/kk reset` only puts the window back) erases, after a
+  question in the window whose Reset everything button works three seconds
+  after it shows, the run in progress, the profile, the records (best wins,
+  Endless bests and recent runs, so the leaderboard and its Endless column
+  start empty), the furthest Endless waves, the
+  achievements and the codex, and keeps the settings, the window and the
+  version notice's memory. The brag must not announce a "new best" the
+  guild knows was beaten: `db.resetBest` keeps, per class, the highest of
+  the best keystone before the reset and the value from earlier resets, and
+  the brag posts only a win above it. The leaderboard and the achievements
+  never read it. A reset is local and unrecorded: no rank or stat carries
+  over, so it adds no power and needs no check.
 - **Rules versions**: records are ranked per rules version, like a Mythic+
   season. A new version starts only when a change alters outcomes; older
   records show as unverified until beaten.

@@ -559,7 +559,7 @@ test("brag: muted, no code path sends a chat line", function()
   end
   local world = ns.Driver.getWorld()
   local calls = {
-    channel = { {} }, channelLabel = { { "SAY" } }, enabled = { {} }, line = { { "MAGE", 5 } }, muted = { {} },
+    channel = { {} }, channelLabel = { { "SAY" } }, enabled = { {} }, floor = { { "MAGE" } }, line = { { "MAGE", 5 } }, muted = { {} },
     onNewBest = { { world, "MAGE", 99 }, { world, "WARRIOR", 1 } }, onRefused = { {} }, openSettings = { {} },
     registerSettings = { {} }, setChannel = { { "GUILD" }, { "PARTY" }, { "SAY" }, { "RAID" } },
     setMuted = { { true }, { true, true } },

@@ -361,6 +361,63 @@ function Main.abandon()
 	dropRun()
 end
 
+-- The highest keystone the class had won before any reset: the profile's
+-- best now or an earlier reset's, whichever is higher. The brag posts only
+-- above it (Brag.floor); nothing else reads it.
+local function bragFloor(class)
+	local profile, kept = ns.db.profile, ns.db.resetBest
+	local c = profile and type(profile.classes) == "table" and profile.classes[class]
+	local best = type(c) == "table" and type(c.best) == "number" and c.best or 0
+	local before = type(kept) == "table" and type(kept[class]) == "number" and kept[class] or 0
+	return math.max(best, before)
+end
+
+-- Erases the account's progress: the run in progress, the profile, the
+-- records, the achievements and the codex. The settings, the window, the
+-- version notice's memory and the schema stay. The resetBest floor is
+-- taken first, from the profile about to go. Returns false without saved
+-- data that loaded: data this session does not read is not erased here.
+function Main.resetProgress()
+	local db = ns.db
+	if not db or ns.state.savedUnread ~= false or ns.state.dbNewer then
+		return false
+	end
+	local floors, classes = {}, {}
+	for class in pairs(type(db.profile) == "table" and type(db.profile.classes) == "table" and db.profile.classes or {}) do
+		classes[class] = true
+	end
+	for class in pairs(type(db.resetBest) == "table" and db.resetBest or {}) do
+		classes[class] = true
+	end
+	for class in pairs(classes) do
+		local f = bragFloor(class)
+		if f > 0 then
+			floors[class] = f
+		end
+	end
+	dropRun()
+	if ns.Leaderboard then
+		ns.Leaderboard.stop()
+	end
+	noted = nil
+	db.resetBest = floors
+	db.profile = ns.Sim.Progress.load(nil)
+	db.records = ns.Sim.Records.load(nil)
+	db.profileBroken, db.recordsBroken = nil, nil
+	db.settings.levels = nil
+	if ns.Codex then
+		db.codex = ns.Codex.load(nil)
+	end
+	if ns.Achievements then
+		db.achievements = ns.Achievements.load(nil)
+		ns.Achievements.update()
+	end
+	ns.Window.options = false
+	ns.Api.print(ns.L.RESET_DONE)
+	ns.Window.refresh()
+	return true
+end
+
 -- Whether the ended run's win opened the next level: a win, or an
 -- Endless run, which only a win opens.
 function Main.canAdvance(world)

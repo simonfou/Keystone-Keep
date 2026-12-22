@@ -124,6 +124,19 @@ function ns.initDB(saved)
 	if type(points) ~= "table" or type(points.paid) ~= "number" or type(points.unlocked) ~= "number" then
 		db.runPoints = nil
 	end
+	-- The best keystone of each class before a reset (UI/Brag.lua): class
+	-- names to whole numbers from 1 up; anything else is dropped.
+	if type(db.resetBest) == "table" then
+		local kept = {}
+		for class, n in pairs(db.resetBest) do
+			if type(class) == "string" and type(n) == "number" and n >= 1 and n == math.floor(n) then
+				kept[class] = n
+			end
+		end
+		db.resetBest = kept
+	else
+		db.resetBest = nil
+	end
 	-- Progress between runs: repaired in place, or started over when the
 	-- simulation that reads it did not load.
 	local Progress = ns.Sim and ns.Sim.Progress

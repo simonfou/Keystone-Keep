@@ -8,6 +8,11 @@ inside the addon.
 
 ### Added
 
+- Reset progress… at the bottom of the Options panel (WoW Forever): after a
+  confirmation in the window, erases the run in progress, the profile, the
+  records, the achievements and the codex, and keeps the settings. The chat
+  post of a new best stays silent until a win beats the best from before the
+  reset.
 - Addon shell: one TOC for Classic Era and Forever, client detection by
   interface number, and a compatibility layer that wraps every game API the
   addon uses.
