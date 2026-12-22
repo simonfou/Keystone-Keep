@@ -420,8 +420,10 @@ class Session:
         if keysym in (KEYSYM_RETURN, KEYSYM_CONTROL_L, KEYSYM_V):
             self.portal.NotifyKeyboardKeysym(self.session_path, {}, keysym, 0)
 
-    def tap(self, keysym, keycode):
+    def tap(self, keysym, keycode, on_down=None):
         self.press(keysym, keycode, True)
+        if on_down:
+            on_down()
         try:
             self.pause(KEY_GAP)
         finally:
@@ -678,8 +680,10 @@ class Daemon:
                     s.own[kc[KEYSYM_CONTROL_L]] = (
                         time.monotonic() + OWN_PRESS_GRACE)
             s.pause(KEY_GAP)
-            s.tap(KEYSYM_RETURN, kc[KEYSYM_RETURN])
-            entry["typed"] = True
+            # The chat box sends the line when this key goes down, so the
+            # line counts as typed from then on, not from the release.
+            s.tap(KEYSYM_RETURN, kc[KEYSYM_RETURN],
+                  lambda: entry.update(typed=True))
             wait = RELOAD_WAIT if line.split()[0].lower() == "/reload" \
                 else CAPTURE_WAIT
             s.pause(wait)
@@ -760,7 +764,7 @@ class Daemon:
         try:
             if s.clip_touched:
                 clip_write(s.saved_clip)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.SubprocessError):
             pass
         transcript = os.path.join(s.out, "transcript-%s.json" % time.strftime(
             "%H%M%S", time.localtime(s.started)))

@@ -70,16 +70,16 @@ class FilterRefuses(unittest.TestCase):
         # 130 accented letters are 260 bytes: the chat box would cut them.
         self.refused('/run print("' + "é" * 130 + '")', "bytes")
 
-    def test_lookups_that_rebuild_a_refused_name_and_account_calls(self):
-        for line in (
-            '/run getglobal("Send".."ChatMessage")("hi", "SAY")',
-            '/run GetClickFrame("x")',
-            '/run DoEmote("dance")',
-            "/run RandomRoll(1, 100)",
-            "/run RepopMe()",
+    def test_account_calls_and_lookup_of_a_refused_name(self):
+        for line, word in (
+            ('/run GetClickFrame("x")', "GetClickFrame"),
+            ('/run DoEmote("dance")', "DoEmote"),
+            ("/run RandomRoll(1, 100)", "RandomRoll"),
+            ("/run RepopMe()", "RepopMe"),
+            ('/run getglobal("Qu".."it")()', "getglobal"),
         ):
             with self.subTest(line=line):
-                self.refused(line)
+                self.refused(line, repr(word))
 
     def test_luac_syntax(self):
         self.refused("/run print(", "luac")
@@ -126,19 +126,24 @@ class FilterRefuses(unittest.TestCase):
                 self.refused(line)
 
     def test_names_built_at_run_time(self):
-        for line in (
-            '/run _G["Send".."ChatMessage"]("x")',
-            '/run getfenv(0)["SendChatMessage"]("x")',
-            '/run loadstring("Quit()")()',
-            '/run load("Quit()")()',
-            '/run RunScript("Quit()")',
-            '/run securecall("Quit")',
-            '/run local f = _ENV["Quit"] f()',
-            '/run print("\\81uit")',
-            '/run setmetatable(_G, {})',
+        # Each line is neutral but for the one word that builds a name, so
+        # each fails when its own word leaves the list.
+        for line, word in (
+            ('/run getfenv(0)["Qu".."it"]()', "getfenv"),
+            ('/run setfenv(1, {})', "setfenv"),
+            ('/run loadstring("Qu".."it()")()', "loadstring"),
+            ('/run load("a")()', "load"),
+            ('/run RunScript("a")', "RunScript"),
+            ('/run securecall("a")', "securecall"),
+            ('/run print(_ENV["Qu".."it"])', "_ENV"),
+            ('/run _G["Qu".."it"]()', "_G"),
+            ('/run rawget(x, "a")', "rawget"),
+            ('/run setmetatable(x, {})', "setmetatable"),
+            ('/run print("\\81")', "backslash"),
         ):
             with self.subTest(line=line):
-                self.refused(line)
+                self.refused(line, repr(word) if word != "backslash"
+                             else word)
 
 
 class WatchDecision(unittest.TestCase):
@@ -294,6 +299,36 @@ class SendOrder(unittest.TestCase):
         self.assertEqual(self.s.entries[0]["line"], line)
         self.assertTrue(self.s.entries[0]["typed"])
 
+    def test_a_stop_while_the_last_return_is_down_counts_as_typed(self):
+        line = '/run print(1)'
+        calls = []
+
+        def pause(seconds):
+            calls.append(seconds)
+            # The seventh pause is the hold of the final Return.
+            if len(calls) == 7:
+                self.s.reason = "key 50 changed state"
+                self.s.ended.set()
+                raise gb.SessionEnded(self.s.reason)
+
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read", return_value=line), \
+                mock.patch.object(self.s, "pause", side_effect=pause):
+            reply = self.fake.daemon.send(line)
+        self.assertIn("the line was typed", reply["error"])
+        self.assertTrue(self.s.entries[0]["typed"])
+
+    def test_a_failed_clipboard_restore_still_writes_the_transcript(self):
+        self.s.clip_touched = True
+        self.s.saved_clip = "mine"
+        self.s.portal = None
+        with mock.patch.object(gb, "clip_write", side_effect=subprocess.
+                               CalledProcessError(1, "wl-copy")):
+            self.fake.daemon.finish()
+        status = gb.read_status(self.s.state_dir)
+        self.assertEqual(status["state"], "ended")
+        self.assertTrue(os.path.exists(status["transcript"]))
+
     def test_clipboard_is_read_back_only_for_copytoclipboard_lines(self):
         reads = []
 
@@ -319,17 +354,36 @@ class SendOrder(unittest.TestCase):
 
 
 class Environment(unittest.TestCase):
-    def test_sandbox_cookie_that_is_missing_falls_back_to_xwaylands(self):
+    def test_xwayland_auth_file_is_read_from_its_command_line(self):
         with tempfile.TemporaryDirectory() as root:
             d = os.path.join(root, "5")
             os.mkdir(d)
             cookie = os.path.join(root, "xauth_abc")
-            open(cookie, "w").close()
             with open(os.path.join(d, "cmdline"), "wb") as f:
                 f.write(b"\0".join([b"/usr/bin/Xwayland", b":0", b"-auth",
                                     cookie.encode(), b"-rootless"]) + b"\0")
             self.assertEqual(gb.find_xwayland_auth(":0", root), cookie)
             self.assertIsNone(gb.find_xwayland_auth(":1", root))
+
+    def test_desktop_env_keeps_a_cookie_that_exists_else_uses_xwaylands(self):
+        with tempfile.TemporaryDirectory() as run:
+            host = os.path.join(run, "host_cookie")
+            xwl = os.path.join(run, "xwayland_cookie")
+            for path in (host, xwl):
+                open(path, "w").close()
+            with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": run,
+                                              "XAUTHORITY": "/private"}), \
+                    mock.patch.object(gb, "find_xwayland_auth",
+                                      return_value=xwl):
+                kept = gb.desktop_env({"DISPLAY": ":0", "XAUTHORITY": host})
+                sandbox = gb.desktop_env(
+                    {"DISPLAY": ":0", "XAUTHORITY": "/run/flatpak/nothing"})
+                none = gb.desktop_env({})
+        self.assertEqual(kept["XAUTHORITY"], host)
+        self.assertEqual(sandbox["XAUTHORITY"], xwl)
+        self.assertEqual(sandbox["DISPLAY"], ":0")
+        self.assertNotIn("XAUTHORITY", none)
+        self.assertNotIn("DISPLAY", none)
 
     def test_default_output_folder_is_not_the_working_copy(self):
         with tempfile.TemporaryDirectory() as state, \
