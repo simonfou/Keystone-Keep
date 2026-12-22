@@ -29,6 +29,7 @@ local REQUIREMENTS = {
 	{ feature = "cursor", path = "GetCursorPosition" },
 	{ feature = "faction", path = "UnitFactionGroup" },
 	{ feature = "race", path = "UnitRace" },
+	{ feature = "flight", path = "UnitOnTaxi" },
 }
 
 local features = {}
@@ -224,6 +225,33 @@ function Api.hookGameMenu(onShow, onHide)
 	menu:HookScript("OnShow", onShow)
 	menu:HookScript("OnHide", onHide)
 	return true
+end
+
+-- Whether the player is on a flight; false when unknown. Any value but
+-- nil and false is on, as Blizzard's own code reads it.
+function Api.onTaxi()
+	local fn = Client.getFunction("UnitOnTaxi")
+	if not fn then
+		return false
+	end
+	local ok, v = pcall(fn, "player")
+	if not ok then
+		return false
+	end
+	v = Client.unsecret(v)
+	return v ~= nil and v ~= false
+end
+
+-- Calls fn after each TakeTaxiNode, the call every flight map makes when
+-- the player picks a destination: the flight may still be refused. A
+-- post-hook, so Blizzard's function stays its own. false when the client
+-- has no such call.
+function Api.hookTaxiTaken(fn)
+	local hook = Client.getFunction("hooksecurefunc")
+	if not hook or not Client.getFunction("TakeTaxiNode") then
+		return false
+	end
+	return (pcall(hook, "TakeTaxiNode", fn))
 end
 
 -- The cursor in frame's coordinates, or nil.

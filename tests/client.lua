@@ -111,6 +111,13 @@
 -- (LE_PARTY_CATEGORY_HOME, 1) or no category. c.EVENTS is the set of
 -- events a frame may register.
 --
+-- Flights: UnitOnTaxi("player") answers c.onTaxi == true. TakeTaxiNode
+-- (the call a flight map makes when the player picks a destination)
+-- appends its slot to c.taxiTaken; c.takeTaxi(slot) calls it through the
+-- global, as the flight map does, so a hook on it runs.
+-- hooksecurefunc(name, fn) runs fn after the global function name, with
+-- its arguments, and raises for a name that holds no function.
+--
 -- C_Timer.After (none with opts.noTimer) queues its function on the
 -- mock's clock: c.frame(elapsed) runs every timer due once the clock has
 -- moved; c.advance(seconds, step) runs frames until seconds have passed.
@@ -167,7 +174,7 @@ local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
-  UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true,
+  UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true, PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
@@ -856,6 +863,21 @@ function Client.new(opts)
   env.CreateFrame = createFrame
   env.GetTime = function() return c.time end
   env.InCombatLockdown = function() return c.inCombat end
+  env.UnitOnTaxi = function(unit) return unit == "player" and c.onTaxi == true end
+  c.taxiTaken = {}
+  env.TakeTaxiNode = function(slot) c.taxiTaken[#c.taxiTaken + 1] = slot end
+  function c.takeTaxi(slot) env.TakeTaxiNode(slot) end
+  env.hooksecurefunc = function(name, fn)
+    local f = env[name]
+    if type(f) ~= "function" then error("hooksecurefunc: " .. tostring(name) .. " is not a function", 2) end
+    if type(fn) ~= "function" then error("hooksecurefunc: the hook is not a function", 2) end
+    local function pack(...) return { n = select("#", ...), ... } end
+    env[name] = function(...)
+      local out = pack(f(...))
+      fn(...)
+      return unpack(out, 1, out.n)
+    end
+  end
   env.SlashCmdList = {}
   -- Timers run on the mock's clock: c.frame runs each one due, in the
   -- order of its due time, then of its creation.

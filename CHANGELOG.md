@@ -610,6 +610,10 @@ inside the addon.
   in grey and a completed one in colour with a gold border, with a tooltip
   for each. The tile counts the entries completed over the total. Kept for
   the account in the saved data; only the run played in the window counts.
+- Taking off on a flight path opens the window, once a flight: a run in
+  progress waits paused on its pause menu, and with no run the setup screen
+  shows. A take-off in combat opens it when combat ends; a fear or a
+  refused flight opens nothing.
 
 ### Changed
 

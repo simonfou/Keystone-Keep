@@ -158,6 +158,51 @@ local function enterCombat()
 	end
 end
 
+-- A flight's take-off opens the window, once a flight. No event names the
+-- take-off: UnitOnTaxi turns true then, and Blizzard's own
+-- PLAYER_CONTROL_LOST handler expects it true already, an order never
+-- seen in game. So a watch reads it every FLIGHT_STEP seconds, at most
+-- FLIGHT_READS times, from two starts: PLAYER_CONTROL_LOST, for a flight
+-- no flight map started, and a flight map's TakeTaxiNode, for a client
+-- that fires no PLAYER_CONTROL_LOST at take-off.
+local FLIGHT_READS = 20
+local FLIGHT_STEP = 0.25
+-- on: the last read found the player on a flight. watch: the newest
+-- watch; an older one stops at its next read.
+local flight = { on = false, watch = 0 }
+
+local function flightStarted()
+	if ns.state.inCombat then
+		ns.state.reopenAfterCombat = true
+	else
+		ns.Window.show()
+	end
+end
+
+local function readFlight(watch, left)
+	if watch ~= flight.watch then
+		return
+	end
+	if ns.Api.onTaxi() then
+		if not flight.on then
+			flight.on = true
+			flightStarted()
+		end
+	else
+		flight.on = false
+		if left > 1 then
+			ns.Api.delay(FLIGHT_STEP, function()
+				readFlight(watch, left - 1)
+			end)
+		end
+	end
+end
+
+local function watchFlight()
+	flight.watch = flight.watch + 1
+	readFlight(flight.watch, FLIGHT_READS)
+end
+
 local handlers = {}
 ns.events = handlers
 
@@ -187,6 +232,7 @@ handlers.ADDON_LOADED = function(name)
 	ns.Api.setGlobal("KeystoneKeep_OnAddonCompartmentClick", function()
 		ns.Main.toggle()
 	end)
+	ns.Api.hookTaxiTaken(watchFlight)
 end
 
 -- Saved data too large to load: the addon runs on fresh data this
@@ -232,6 +278,17 @@ handlers.PLAYER_REGEN_ENABLED = function()
 	if ns.state.reopenAfterCombat then
 		ns.state.reopenAfterCombat = false
 		ns.Window.show()
+	end
+end
+
+handlers.PLAYER_CONTROL_LOST = watchFlight
+
+-- Fear and mind control also end on PLAYER_CONTROL_GAINED: only a read
+-- off the flight is a landing. It lets the next flight open the window
+-- when that flight's first read already finds the player on it.
+handlers.PLAYER_CONTROL_GAINED = function()
+	if not ns.Api.onTaxi() then
+		flight.on = false
 	end
 end
 

@@ -44,9 +44,13 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - **Triggers**: starting a flight, a slash command and a key binding. There
   is no queue trigger: neither client has a Dungeon Finder. A run can be
   opened at any time.
-- **Trigger behaviour**: each trigger is set to Off, Prompt or Open. A flight
-  with a run in progress opens the window paused; one click resumes. With no
-  run in progress, a flight shows a prompt for about 10 s.
+- **Trigger behaviour**: a flight's take-off opens the window, once a
+  flight. With a run in progress it opens paused on the pause menu; one
+  click resumes. With no run in progress it opens on the setup screen. A
+  take-off in combat opens it when combat ends. No event names the
+  take-off: the addon reads `UnitOnTaxi` for a few seconds after the
+  player loses control and after a flight map's `TakeTaxiNode`. A
+  setting for each trigger (Off, Prompt or Open) is not built.
 - **Pause/resume anywhere.** The full run state is written to
   SavedVariables, so a run survives landing, `/reload` and logout, and can
   resume on the next flight or while fishing.
