@@ -62,23 +62,24 @@ FIRST_WORDS = ("/run", "/script", "/dump", "/kk", "/reload")
 
 # Identifiers (and so any word of the line) containing one of these are
 # refused, matched case-insensitively. Strict on purpose: a refused harmless
-# line costs a rewrite, a typed harmful one costs the account. The first
-# group is the reset/default and speak-or-act calls; the second closes
-# the indirection that would build a name the first group refuses.
+# line costs a rewrite, a typed harmful one costs the account. Three groups:
+# the reset/default and speak-or-act calls; the indirection that would build
+# a name the first group refuses; and protected calls. Every typed line runs
+# untrusted, so any protected call opens the client's blocked-action popup;
+# the last group holds only those seen or likely in test lines, and no list
+# can hold them all.
 DENIED_WORDS = (
     "reset", "default", "consoleexec", "binding",
     "chat", "editbox", "slashcmd", "bnsend", "mail", "trade",
     "item", "container", "merchant", "repair", "guild", "group", "invite",
     "logout", "quit", "delete", "destroy", "abandon", "leave",
     "kick", "disband", "castspell", "useaction", "runmacro",
+    "doemote", "randomroll", "repopme",
     "getfenv", "setfenv", "loadstring", "runscript", "securecall",
     "rawget", "rawset", "getmetatable", "setmetatable",
     "getglobal", "getclickframe",
-    # Calls the client restricts to its own UI: from a typed line the game
-    # opens a blocked-action popup that the player must click away.
     "copytoclipboard", "targetunit", "assistunit", "focusunit",
     "startattack", "petattack", "jumporascendstart",
-    "doemote", "randomroll", "repopme",
 )
 # Words too short to refuse as a part of a longer name.
 DENIED_EXACT = ("_g", "_env", "load", "dofile", "require")

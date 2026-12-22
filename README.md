@@ -108,6 +108,11 @@ beside the session's socket, outside the working copy),
 `GAMEBRIDGE_STATE` where the session keeps its socket. The line filter is
 tested headless: `python3 -m unittest tests/gamebridge_test.py`.
 
+The filter refuses the protected calls seen in test lines, such as
+`CopyToClipboard`, but cannot list them all. Any other protected call from a
+typed line shows a "blocked from an action only available to the Blizzard UI"
+popup; click Ignore (Disable reloads the interface).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
