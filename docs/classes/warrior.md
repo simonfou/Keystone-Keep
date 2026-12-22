@@ -200,7 +200,22 @@ of each, and the feel gates hold each one to the melee role.
 - Nodes 5, 10 and 15 raise their ultimate: Bladestorm 8 s and Rending
   every enemy it hits; Recklessness 20 s with no extra damage taken;
   Challenging Shout 15 s with counter-strikes at 150%, and the banner
-  stands 20 s. Recklessness's 25% leech keeps its 15 s.
+  stands 17.5 s. Recklessness's 25% leech keeps its 15 s.
+- Rallying Shout's banner stands 17.5 s, not 20 s. Keystone 5 is the
+  first level whose points buy node 15 for the Protection build, and no
+  Arms or Fury build buys it at any level. Over 480 runs of that build
+  at keystone 5 with its nodes and its Keep bought (`tools/gate.lua play
+  warrior valueS3`, each tree on a value table learned on it at keystone
+  5 from 3840 random runs on i = 260001-263840), seeds i = 152001-152480
+  and 153001-153480 win 33.1% and 35.6% with a 20 s banner, where the
+  ladder aims at one in five ([design.md](../design.md), section 5,
+  "Keystone levels"); 24.2% and 24.2% at 17.5 s, 21.2% and 22.9% at
+  15 s, 21.9% and 24.4% at 12.5 s, and 20.0% and 20.8% with the banner's
+  own 10 s. Without its second counter-strike the node reads 34.0% and
+  34.4%, and without its longer shout 29.6% and 32.3%: the banner is
+  nearly all of its worth. At 17.5 s, seeds i = 240961-241440 read 24.4%
+  (33.1% at 20 s), and keystone 6 reads 12.9% and 16.7% on the first two
+  windows, on tables learned at that level.
 - Each branch has five nodes, its ultimate's first: Anger Management is an
   Arms talent and Piercing Howl a Fury spell, not nodes.
 - The node cards:
@@ -356,7 +371,8 @@ Fury and 36.7% with Protection.
   every wave decided the run: over 480 runs of the Protection build at
   keystone 5 with its nodes and its Keep bought (`tools/gate.lua play
   warrior valueS3`, seeds i = 152001-152480), the build won 77% with the
-  card and 26% with the card removed. At 8% once a run it wins 33%.
+  card and 26% with the card removed. At 8% once a run it won 33%, and
+  24% once Rallying Shout's banner stood 17.5 s, not 20 s (see Tree).
 - Berserker Rage at five enemies at the ring, here three, so it fires in
   normal play.
 - Shield Bash's bash deals 50%: the design gives Shield Bash no damage.

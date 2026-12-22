@@ -506,9 +506,11 @@ Content.warrior = {
     { id = 13, branch = PROTECTION, cost = 2, icon = 132337, after = { 12 } },
     { id = 14, branch = PROTECTION, cost = 3, icon = 135871, after = { 13 } },
     -- Rallying Shout: Challenging Shout lasts 15 s, its counter-strikes
-    -- deal half again as much, and the banner stands twice as long.
+    -- deal half again as much, and the banner stands 17.5 s. With a 20 s
+    -- banner the Protection build won a third of its runs at keystone 5,
+    -- over that level's band (docs/classes/warrior.md, Tree).
     { id = 15, branch = PROTECTION, cost = 3, icon = 132091, after = { 14 },
-      mods = { { stat = D.M_BUFF_DURATION, tag = SHOUT, value = 5000 }, { stat = D.M_LIFE, tag = PLACE, value = 10000 } },
+      mods = { { stat = D.M_BUFF_DURATION, tag = SHOUT, value = 5000 }, { stat = D.M_LIFE, tag = PLACE, value = 7500 } },
       triggers = { { on = D.ON_HIT_TAKEN, buff = SHOUT_BUFF, effect = D.EFF_EXTRA, a = SHOUT_COUNTER, b = 1,
         c = 5000 } } },
     { id = 16, cost = 2, icon = 132483, placeable = 1, after = { 1, 6, 11 } },
