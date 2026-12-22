@@ -317,6 +317,21 @@ Combat rules shared by every class:
   - The Refresh and Banish uses left carry over into Endless; none is
     refilled.
   - Endless achievements may unlock **cosmetic** rewards (tower skins).
+  - Built: a win's end screen offers Endless after the next level (or
+    after Restart), with its rules on the button's tooltip. Its waves
+    replay the last ten official waves in turn, each drawn again from
+    that wave's alternatives, so a lesser boss opens waves 25, 35 and 45
+    and an end boss waves 30 and 40. Each lasts as long as wave 20's gap,
+    and one cleared early brings the next at once; enemies still coming
+    from the wave it replays give way to its own. The scale starts from
+    wave 20's and adds 6% a wave. The enrage at wave 50, 30 waves past
+    the last, ends the run as lost. A draft follows each Endless wave up
+    to wave 48, and the run's title names the Endless wave. Endless
+    claims no milestone; once it ends, its end screen names the wave it
+    fell on and the run is kept as the class's best Endless when it
+    beats it (section 9). These numbers are engine constants
+    (`Sim/Endless.lua`), not content, so Endless changed no official run,
+    no content hash and no rules version.
 - **Seed**: each run draws a fresh random seed, stored with the run.
   Replaying a level draws a new one, and with it other waves.
 
@@ -753,7 +768,16 @@ modified addon can send any score.
     win; within each, the higher keystone first. The verifier plays one
     record at a time, at most 50 ticks a frame and fewer once 2 ms have
     passed; its verdict is saved with the record, so a record plays again
-    once. The Endless column comes once Endless is built.
+    once.
+  - The Endless column: each class's best Endless run is kept whole the
+    same way (the win and the Endless after it), ranked by keystone level
+    then wave, and played again after the class's best win. Its cell
+    shows the keystone and the wave it fell on (+3 w31) in its state's
+    colour, and the row's tooltip names it with its state; a kept record
+    that holds no Endless run is Replay differs. Rows of the same best
+    keystone in the same group rank by their best Endless. The recent
+    runs mark an Endless run's line. A replay also checks the wave
+    recorded, which an Endless record ranks by.
 - **Rules versions**: records are ranked per rules version, like a Mythic+
   season. A new version starts only when a change alters outcomes; older
   records show as unverified until beaten.

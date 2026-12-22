@@ -17,9 +17,13 @@ armour type and whose health sets how hard the class is. The setup screen picks 
 `/kk class <name>`). [docs/classes.md](docs/classes.md) lists the classes,
 and `docs/classes/` describes each one.
 
-The setup screen's Leaderboard lists the player's own best win with each
-class and plays it again to verify it. Records are not exchanged with
-friends yet: that waits for a test between two clients in game.
+Any win can go on into Endless from its end screen: the same run and
+build against waves that keep growing until an enrage ends it.
+
+The setup screen's Leaderboard lists the player's own best win and best
+Endless run with each class and plays each again to verify it. Records
+are not exchanged with friends yet: that waits for a test between two
+clients in game.
 
 The setup screen's Codex lists every card, enemy, boss and affix,
 unseen until a run shows it, then picked, killed or beaten.

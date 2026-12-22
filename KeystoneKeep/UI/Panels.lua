@@ -1129,7 +1129,11 @@ function refreshDraft(p)
 		stackDraft(p, false)
 		p.affixes:SetText("")
 		p.title:SetText(d.n == spec.rareDraft and L.DRAFT_RARE or L.DRAFT_TITLE)
-		p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))
+		if world.endless then
+			p.sub:SetText(string.format(L.DRAFT_ENDLESS_FMT, d.n))
+		else
+			p.sub:SetText(string.format(L.DRAFT_AFTER_FMT, d.n, spec.waveN))
+		end
 	end
 	if armed then
 		p.sub:SetText(L.BANISH_PICK)
@@ -1222,16 +1226,21 @@ end
 
 ---------------------------------------------------------------------------
 -- Leaderboard: the player's own records, one row a class (its best win
--- and what playing that run again found), ranked as Leaderboard.rows
--- ranks them, then the last runs played. While the panel shows, its
--- OnUpdate runs the verifier (UI/Leaderboard.lua) and refreshes the rows
--- when a verdict or a percent changed. Hovering a row explains its state.
+-- and what playing that run again found, then its best Endless run in
+-- the colour of what playing that one again found), ranked as
+-- Leaderboard.rows ranks them, then the last runs played. While the panel
+-- shows, its OnUpdate runs the verifier (UI/Leaderboard.lua) and
+-- refreshes the rows when a verdict or a percent changed. Hovering a row
+-- explains its states.
 
 -- In units from the panel's top left: the columns' left edges, the rows'
--- tops and steps. Up to ten classes' rows end above the recent runs' head,
--- and the fifth recent run ends above Back.
+-- tops and steps. Each column is as wide as its longest text at the
+-- cards' 10 px (the test client's measure): a class's name up to 12
+-- characters, "+1000", "Not checked yet" and "+1000 w50". Up to ten
+-- classes' rows end above the recent runs' head, and the fifth recent
+-- run ends above Back.
 local RECORD_LEFT, RECORD_RIGHT = 16, 264
-local RECORD_KEY_X, RECORD_STATE_X = 120, 156
+local RECORD_KEY_X, RECORD_STATE_X, RECORD_ENDLESS_X = 80, 112, 196
 local HEAD_Y, RECORD_TOP, RECORD_STEP = -52, -66, 14
 local RECENT_HEAD_Y, RECENT_TOP, RECENT_STEP = -212, -226, 12
 local RECORD_COLOUR = {
@@ -1254,7 +1263,7 @@ local function recordStateText(row)
 	return L[RECORD_TEXT[row.state]]
 end
 
--- The hovered row's state, explained.
+-- The hovered row's state, explained, then its best Endless run's.
 local function recordTooltip(b)
 	local row = b.kkRow
 	if not row then
@@ -1267,11 +1276,18 @@ local function recordTooltip(b)
 	else
 		text = L[RECORD_TIP[row.state]]
 	end
-	showTooltip(b, L["CLASS_" .. row.class] or row.class, { line(text, WHITE) })
+	local lines = { line(text, WHITE) }
+	local e = row.endless
+	if e then
+		local c = RECORD_COLOUR[e.state]
+		lines[2] = line(string.format(L.RECORD_ENDLESS_TIP_FMT, e.keystone, e.wave, recordStateText(e)), c)
+	end
+	showTooltip(b, L["CLASS_" .. row.class] or row.class, lines)
 end
 
--- Row i of the records, made on first use: the class, its best keystone
--- and its state across one line the pointer can hover.
+-- Row i of the records, made on first use: the class, its best keystone,
+-- its state and its best Endless run across one line the pointer can
+-- hover.
 local function recordRow(p, i)
 	local b = p.rows[i]
 	if b then
@@ -1289,7 +1305,10 @@ local function recordRow(p, i)
 	b.key:SetWidth(RECORD_STATE_X - RECORD_KEY_X - 4)
 	b.state = cardLine(b)
 	b.state:SetPoint("TOPLEFT", b, "TOPLEFT", RECORD_STATE_X - RECORD_LEFT, -2)
-	b.state:SetWidth(RECORD_RIGHT - RECORD_STATE_X)
+	b.state:SetWidth(RECORD_ENDLESS_X - RECORD_STATE_X - 4)
+	b.endless = cardLine(b)
+	b.endless:SetPoint("TOPLEFT", b, "TOPLEFT", RECORD_ENDLESS_X - RECORD_LEFT, -2)
+	b.endless:SetWidth(RECORD_RIGHT - RECORD_ENDLESS_X)
 	b:SetScript("OnEnter", recordTooltip)
 	b:SetScript("OnLeave", hideTooltip)
 	p.rows[i] = b
@@ -1302,6 +1321,7 @@ local function refreshRecords(p)
 	p.headClass:SetText(L.RECORD_CLASS)
 	p.headKey:SetText(L.RECORD_BEST)
 	p.headState:SetText(L.RECORD_REPLAY)
+	p.headEndless:SetText(L.RECORD_ENDLESS)
 	local rows = Leaderboard.rows()
 	for i = 1, #rows do
 		local row = rows[i]
@@ -1312,6 +1332,14 @@ local function refreshRecords(p)
 		local c = RECORD_COLOUR[row.state]
 		b.state:SetText(recordStateText(row))
 		b.state:SetTextColor(c[1], c[2], c[3])
+		local e = row.endless
+		if e then
+			local ec = RECORD_COLOUR[e.state]
+			b.endless:SetText(string.format(L.RECORD_ENDLESS_FMT, e.keystone, e.wave))
+			b.endless:SetTextColor(ec[1], ec[2], ec[3])
+		else
+			b.endless:SetText("")
+		end
 		b:Show()
 	end
 	for i = #rows + 1, #p.rows do
@@ -1324,7 +1352,9 @@ local function refreshRecords(p)
 		local text = ""
 		if e then
 			local name = L["CLASS_" .. e.class] or e.class
-			if e.status == "won" then
+			if e.endless then
+				text = string.format(L.RECENT_ENDLESS_FMT, name, e.keystone, e.wave)
+			elseif e.status == "won" then
 				text = string.format(L.RECENT_WON_FMT, name, e.keystone)
 			else
 				text = string.format(L.RECENT_LOST_FMT, name, e.keystone, e.wave)
@@ -1351,7 +1381,10 @@ local function buildRecords(p)
 	p.headKey:SetWidth(RECORD_STATE_X - RECORD_KEY_X - 4)
 	p.headState = cardLine(p, "GameFontNormalSmall")
 	p.headState:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_STATE_X, HEAD_Y)
-	p.headState:SetWidth(RECORD_RIGHT - RECORD_STATE_X)
+	p.headState:SetWidth(RECORD_ENDLESS_X - RECORD_STATE_X - 4)
+	p.headEndless = cardLine(p, "GameFontNormalSmall")
+	p.headEndless:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_ENDLESS_X, HEAD_Y)
+	p.headEndless:SetWidth(RECORD_RIGHT - RECORD_ENDLESS_X)
 	p.rows = {}
 	p.recentHead = cardLine(p, "GameFontNormalSmall")
 	p.recentHead:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_HEAD_Y)

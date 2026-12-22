@@ -526,6 +526,14 @@ local function buildOverlay()
 				self.kkAction(asked)
 			end
 		end)
+		b:SetScript("OnEnter", function(self)
+			if self.kkTip then
+				ns.Api.showTooltip(self, self:GetText(), { { text = self.kkTip, r = 1, g = 1, b = 1 } })
+			end
+		end)
+		b:SetScript("OnLeave", function(self)
+			ns.Api.hideTooltip(self)
+		end)
 		overlayButtons[i] = b
 	end
 
@@ -539,8 +547,11 @@ local function buildOverlay()
 	ns.Panels.create(overlay)
 end
 
-local function setButton(i, text, action, enabled)
+-- Shows overlay button i with text, its click running action, and tip as
+-- its tooltip (none when nil); hides it when text is nil.
+local function setButton(i, text, action, enabled, tip)
 	local b = overlayButtons[i]
+	b.kkTip = tip
 	if not text then
 		b:Hide()
 		return
@@ -561,6 +572,10 @@ end
 
 local function nextLevel()
 	ns.Main.nextLevel()
+end
+
+local function endless()
+	ns.Driver.endless()
 end
 
 local function abandon()
@@ -865,16 +880,34 @@ local function showContent()
 		setButton(4, nil)
 		showMenu(L.FAULTED, L.FAULT_HINT)
 	elseif world.status ~= "running" then
-		if ns.Main.canAdvance(world) then
-			setButton(1, string.format(L.NEXT_LEVEL_FMT, world.header.keystone + 1), nextLevel)
-			setButton(2, L.RESTART, restart)
-		else
-			setButton(1, L.RESTART, restart)
-			setButton(2, L.TALENTS, showTalents)
+		-- A win offers Endless second, after the next level or Restart.
+		local i = 1
+		local function add(text, action, tip)
+			setButton(i, text, action, nil, tip)
+			i = i + 1
 		end
-		setButton(3, L.MAIN_MENU, showMainMenu)
-		setButton(4, nil)
-		showMenu(world.status == "won" and L.VICTORY or L.DEFEAT, ns.Main.endHint(world))
+		if ns.Main.canAdvance(world) then
+			add(string.format(L.NEXT_LEVEL_FMT, world.header.keystone + 1), nextLevel)
+			if ns.Main.canEndless(world) then
+				add(L.ENDLESS, endless, ns.Main.endlessTip(world))
+			end
+			add(L.RESTART, restart)
+		else
+			add(L.RESTART, restart)
+			if ns.Main.canEndless(world) then
+				add(L.ENDLESS, endless, ns.Main.endlessTip(world))
+			end
+			add(L.TALENTS, showTalents)
+		end
+		add(L.MAIN_MENU, showMainMenu)
+		for j = i, MENU_BUTTONS do
+			setButton(j, nil)
+		end
+		local title = world.status == "won" and L.VICTORY or L.DEFEAT
+		if world.endless then
+			title = L.ENDLESS_OVER
+		end
+		showMenu(title, ns.Main.endHint(world))
 	elseif Driver.pauses.user then
 		setButton(1, L.RESUME, resume, not inCombat)
 		setButton(2, L.RESTART, askRestart)
@@ -1086,8 +1119,13 @@ function Window.updateHud()
 	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
 	showWound(ns.Sim.woundStacks(world), world.spec)
 
-	local wave = string.format(L.WAVE_FMT, max(1, world.wave))
-	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, wave, world.spec.waveN))
+	if world.endless then
+		local wave = string.format(L.ENDLESS_WAVE_FMT, world.wave)
+		titleText:SetText(string.format(L.RUN_TITLE_ENDLESS_FMT, world.header.keystone, wave))
+	else
+		local wave = string.format(L.WAVE_FMT, max(1, world.wave))
+		titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, wave, world.spec.waveN))
+	end
 	showAffixes(world.spec, world.header.keystone)
 	updateUltimate(L, world)
 
@@ -1096,6 +1134,9 @@ function Window.updateHud()
 		key = "paused"
 	end
 	local text = key == "running" and placeText(L, world) or L["STATUS_" .. key]
+	if key == "lost" and world.endless then
+		text = L.ENDLESS_OVER
+	end
 	if ns.Main.unranked then
 		text = text .. "   " .. L.UNRANKED
 	end

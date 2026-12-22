@@ -103,6 +103,19 @@ local function progressed()
 	changed()
 end
 
+-- Carries the won run on into Endless: the endless input applies at once
+-- (a won world never steps), so the window and the milestones follow it
+-- now, and a fault there falls back to a snapshot taken in Endless.
+-- Returns whether the run went on.
+function Driver.endless()
+	if not world or not ns.Sim.queueInput(world, "endless") then
+		return false
+	end
+	takeGoodSnapshot()
+	progressed()
+	return true
+end
+
 function Driver.pause(reason)
 	pauses[reason] = true
 	changed()

@@ -222,6 +222,9 @@ end, nil, 1.0)
 -- them: a verified win; under the Mage, another class's win raised to +4
 -- by hand, which differs before it plays; one won under the last rules
 -- version; a best won before records were kept; and five recent runs.
+-- The best Endless runs likewise: the legacy one verified, the Mage's
+-- another class's raised to +4 and wave 33, the Priest's under the last
+-- rules version.
 local function everyState()
   return savedWith(function(s)
     local P = T.Sim.Progress
@@ -233,6 +236,11 @@ local function everyState()
         [T.LEGACY] = { s = record("win"), verdict = "verified" },
         MAGE = { s = record("win", function(r) r.keystone = 4 end) },
         PRIEST = { s = record("win", function(r) r.class, r.keystone, r.sim = "PRIEST", 3, r.sim - 1 end) },
+      },
+      endless = {
+        [T.LEGACY] = { s = record("endless"), verdict = "verified" },
+        MAGE = { s = record("endless", function(r) r.keystone, r.wave = 4, 33 end) },
+        PRIEST = { s = record("endless", function(r) r.class, r.keystone, r.sim = "PRIEST", 3, r.sim - 1 end) },
       },
       recent = {
         { class = "LEGACY", keystone = 1, status = "won", wave = 20, sim = T.Sim.SIM_VERSION },
@@ -290,6 +298,61 @@ test("leaderboard: a row a class, verified records first, then those that cannot
     " | "), "the recent runs, newest first, as saved")
 end, nil, 0.8)
 
+test("leaderboard: the Endless column shows each class's best Endless run in its replay's colour, the row's tooltip names it, and rows of equal best keystone rank by it", function()
+  -- Beside everyState's, two more +5 wins kept before records were, the
+  -- Hunter's with an Endless to wave 30 at +2 and the Warlock's to wave
+  -- 25: both rank above the Warrior's, which has none.
+  local saved = everyState()
+  local P = T.Sim.Progress
+  for class, wave in pairs({ HUNTER = 30, WARLOCK = 25 }) do
+    P.class(saved.profile, class).best = 5
+    saved.records.endless[class] = { s = record("endless", function(r) r.class, r.keystone, r.wave = class, 2, wave end) }
+  end
+  local c, ns = session(saved)
+  local L = ns.L
+  local p = open(c, ns)
+  for _ = 1, 8 do c.frame(STEP) end
+  eq(p.headEndless:GetText(), L.RECORD_ENDLESS, "the column's head")
+  local want = {
+    { T.LEGACY, "+1 w31", GOOD, L.RECORD_VERIFIED },
+    { "HUNTER", "+2 w30", GREY, L.RECORD_OLDER },
+    { "WARLOCK", "+2 w25", GREY, L.RECORD_OLDER },
+    { "WARRIOR", "", nil },
+    { "MAGE", "+4 w33", BAD, L.RECORD_DIFFERS },
+    { "PRIEST", "+3 w31", GREY, L.RECORD_OLDER },
+  }
+  local names, got = {}, {}
+  for i, row in ipairs(want) do
+    names[i] = L["CLASS_" .. row[1]]
+    local b = p.rows[i]
+    got[i] = b.name:GetText()
+    eq(b.endless:GetText(), row[2], row[1] .. ": its Endless cell")
+    c.hover(b)
+    if row[3] then
+      eq(rgb(b.endless.textColor), row[3], row[1] .. ": in its replay's colour")
+      eq(c.tooltip.lines[2], L.RECORD_ENDLESS_TIP_FMT:format(tonumber(row[2]:match("%+(%d+)")),
+        tonumber(row[2]:match("w(%d+)")), row[4]), row[1] .. ": the tooltip's second line")
+    else
+      eq(c.tooltip.lines[2], nil, row[1] .. ": no second line")
+    end
+  end
+  eq(table.concat(got, " | "), table.concat(names, " | "), "the rows, the +5 wins ranked by their Endless runs")
+end, nil, 0.7)
+
+test("leaderboard: a win kept as a class's best Endless plays no tick and ends Replay differs", function()
+  local saved = savedWith(function(s)
+    s.records = { endless = { [T.LEGACY] = { s = record("win") } } }
+  end)
+  local c, ns = session(saved)
+  local count = countTicks(ns)
+  local p = open(c, ns)
+  for _ = 1, 3 do c.frame(STEP) end
+  eq(count.ticks, 0, "no tick played")
+  eq(ns.db.records.endless[T.LEGACY].verdict, "differs", "its verdict kept")
+  local row = rowOf(p, ns, T.LEGACY)
+  eq(row.endless:GetText() .. " " .. rgb(row.endless.textColor), "+1 w20 " .. BAD, "the win's wave, in red")
+end, nil, 0.6)
+
 test("leaderboard: every head, row, recent run and Back sit inside the panel, each line's text fits it, and none overlap", function()
   local c, ns = session(everyState())
   local p = open(c, ns)
@@ -313,9 +376,10 @@ test("leaderboard: every head, row, recent run and Back sit inside the panel, ea
     add("the class head", p.headClass)
     add("the best head", p.headKey)
     add("the replay head", p.headState)
+    add("the Endless head", p.headEndless)
     for i, b in ipairs(p.rows) do
       if b:IsShown() then
-        for _, part in ipairs({ "name", "key", "state" }) do add("row " .. i .. "'s " .. part, b[part]) end
+        for _, part in ipairs({ "name", "key", "state", "endless" }) do add("row " .. i .. "'s " .. part, b[part]) end
       end
     end
     add("the recent runs head", p.recentHead)

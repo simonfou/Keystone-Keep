@@ -5,13 +5,13 @@ local addonName, ns = ...
 -- (design.md section 9) stays off until a test between two clients passes
 -- in game, so nothing here sends or reads a message.
 --
--- The verifier plays each class's best record again, headless: a few
--- ticks a frame within BUDGET_MS, and never more than MAX_TICKS (a client
--- without its profiling clock reads no time passing), from the
--- leaderboard panel's OnUpdate, so only while that panel shows, and never
--- in combat. A record waits
--- its turn in the classes' order; starting one takes a frame of its own.
--- The verdict is kept in the saved record, so each record plays once.
+-- The verifier plays each class's best record, then its best Endless
+-- run, again, headless: a few ticks a frame within BUDGET_MS, and never
+-- more than MAX_TICKS (a client without its profiling clock reads no
+-- time passing), from the leaderboard panel's OnUpdate, so only while
+-- that panel shows, and never in combat. A record waits its turn in the
+-- classes' order; starting one takes a frame of its own. The verdict is
+-- kept in the saved record, so each record plays once.
 
 local Leaderboard = {}
 ns.Leaderboard = Leaderboard
@@ -19,8 +19,9 @@ ns.Leaderboard = Leaderboard
 local BUDGET_MS = 2
 local MAX_TICKS = 50
 
--- The replay under way: { class, entry, r, rp }. entry is the saved best
--- it plays; a new best for the class replaces the entry and drops it.
+-- The replay under way: { class, kind, entry, r, rp }. entry is the saved
+-- best it plays, from the store's map kind ("best" or "endless"); a new
+-- best there for the class replaces the entry and drops it.
 local current
 -- Records whose content no longer matches the class's, or whose class no
 -- longer compiles, found this session: they show as played under older
@@ -53,20 +54,28 @@ local function recordOf(entry)
 	return r or nil
 end
 
--- Called by Main.onProgress once per ended run that counts: notes it, and
--- drops the replay of a best it replaced.
+-- Whether the replay under way still plays the saved entry it started on.
+local function currentStands(s)
+	return current and s[current.kind][current.class] == current.entry
+end
+
+-- Called by Main.onProgress once per ended run that counts (a win that
+-- goes on into Endless counts at the win, then once its Endless ends):
+-- notes it, and drops the replay of a best it replaced. Returns true when
+-- it became its class's best (or best Endless).
 function Leaderboard.onRunEnd(world)
 	local s = store()
 	if not s then
-		return
+		return false
 	end
-	local ok, err = pcall(ns.Sim.Records.note, s, world)
+	local ok, res = pcall(ns.Sim.Records.note, s, world)
 	if not ok then
-		ns.Window.reportError(tostring(err))
+		ns.Window.reportError(tostring(res))
 	end
-	if current and s.best[current.class] ~= current.entry then
+	if current and not currentStands(s) then
 		current = nil
 	end
+	return ok and res == true
 end
 
 -- The class's highest win as the profile holds it (the setup panel's
@@ -92,14 +101,36 @@ local function recordState(entry, r)
 	return Leaderboard.WAITING
 end
 
+local function percent()
+	local at, of = ns.Sim.Records.progress(current.rp)
+	return math.floor(100 * at / math.max(1, of))
+end
+
+-- The class's best Endless run as its row's Endless cell shows it:
+-- { keystone, wave, state, percent (while checking), sim }, or nil for
+-- none (or one that no longer decodes).
+local function endlessCell(s, class)
+	local entry = s and s.endless[class]
+	local r = entry and recordOf(entry)
+	if not r then
+		return nil
+	end
+	local cell = { keystone = r.keystone, wave = r.wave, state = recordState(entry, r), sim = r.sim }
+	if cell.state == Leaderboard.CHECKING then
+		cell.percent = percent()
+	end
+	return cell
+end
+
 -- One row a class on offer: { class, keystone (0: no win), state,
--- percent (while checking), sim (the record's rules version) }. A win
--- the profile holds above the class's record, or with none, is a win whose
--- run was not kept (won before records kept runs). Ranked: records under
--- the current rules not found to differ, then those that cannot be
--- verified (found to differ, under older rules, or not kept), then classes
--- with no win; within each, the higher keystone first, then the classes'
--- order.
+-- percent (while checking), sim (the record's rules version), endless
+-- (the class's best Endless run, endlessCell) }. A win the profile holds
+-- above the class's record, or with none, is a win whose run was not kept
+-- (won before records kept runs). Ranked: records under the current rules
+-- not found to differ, then those that cannot be verified (found to
+-- differ, under older rules, or not kept), then classes with no win;
+-- within each, the higher keystone first, then the better Endless run
+-- (keystone, then wave), then the classes' order.
 function Leaderboard.rows()
 	local s = store()
 	local rows = {}
@@ -109,14 +140,13 @@ function Leaderboard.rows()
 		local entry = s and s.best[class]
 		local r = entry and recordOf(entry)
 		local best = profileBest(class)
-		local row = { class = class, order = i, keystone = best }
+		local row = { class = class, order = i, keystone = best, endless = endlessCell(s, class) }
 		if r and r.keystone >= best then
 			row.keystone = r.keystone
 			row.state = recordState(entry, r)
 			row.sim = r.sim
 			if row.state == Leaderboard.CHECKING then
-				local at, of = ns.Sim.Records.progress(current.rp)
-				row.percent = math.floor(100 * at / math.max(1, of))
+				row.percent = percent()
 			end
 		elseif best > 0 then
 			row.state = Leaderboard.UNKEPT
@@ -132,6 +162,15 @@ function Leaderboard.rows()
 		elseif a.keystone ~= b.keystone then
 			return a.keystone > b.keystone
 		end
+		local ea, eb = a.endless, b.endless
+		local ka, kb = ea and ea.keystone or 0, eb and eb.keystone or 0
+		if ka ~= kb then
+			return ka > kb
+		end
+		local wa, wb = ea and ea.wave or 0, eb and eb.wave or 0
+		if wa ~= wb then
+			return wa > wb
+		end
 		return a.order < b.order
 	end)
 	return rows
@@ -142,6 +181,8 @@ function Leaderboard.recent()
 	local s = store()
 	return s and s.recent or {}
 end
+
+local KINDS = { "best", "endless" }
 
 -- The next record to play again, started; nil when none waits. A record
 -- under other rules is marked older on the way.
@@ -154,26 +195,30 @@ local function startNext()
 	local classes = ns.Main.classes()
 	for i = 1, #classes do
 		local class = classes[i]
-		local entry = s.best[class]
-		local r = entry and not entry.verdict and not older[entry] and recordOf(entry)
-		if r and r.sim == ns.Sim.SIM_VERSION then
-			local spec = ns.Main.spec(class)
-			local rp, why
-			if r.class ~= class then
-				-- Records.note files a record under its own class.
-				why = Records.DIFFERS
-			elseif spec then
-				rp, why = Records.replay(r, spec)
+		for k = 1, #KINDS do
+			local kind = KINDS[k]
+			local entry = s[kind][class]
+			local r = entry and not entry.verdict and not older[entry] and recordOf(entry)
+			if r and r.sim == ns.Sim.SIM_VERSION then
+				local spec = ns.Main.spec(class)
+				local rp, why
+				if r.class ~= class or (kind == "endless" and not Records.isEndless(r)) then
+					-- Records.note files a record under its own class, and
+					-- only an Endless run's as a best Endless.
+					why = Records.DIFFERS
+				elseif spec then
+					rp, why = Records.replay(r, spec)
+				end
+				if rp then
+					return { class = class, kind = kind, entry = entry, r = r, rp = rp }
+				elseif why == Records.DIFFERS then
+					entry.verdict = why
+				else
+					older[entry] = true
+				end
+				-- One start, or one compile, a frame.
+				return false
 			end
-			if rp then
-				return { class = class, entry = entry, r = r, rp = rp }
-			elseif why == Records.DIFFERS then
-				entry.verdict = why
-			else
-				older[entry] = true
-			end
-			-- One start, or one compile, a frame.
-			return false
 		end
 	end
 	return nil
@@ -189,7 +234,7 @@ function Leaderboard.update()
 	if not s then
 		return false
 	end
-	if current and s.best[current.class] ~= current.entry then
+	if current and not currentStands(s) then
 		current = nil
 	end
 	if not current then

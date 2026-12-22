@@ -635,6 +635,24 @@ inside the addon.
   the minimap's edge, and the angle it stops at is kept in the saved
   settings, so it stands there again after a reload. A client without a
   minimap gets no button and keeps `/kk`.
+- Endless: a win's end screen offers Endless after the next level (or
+  after Restart), with its rules on the button's tooltip. The run goes on
+  with the same build. Its waves replay the last ten official waves in
+  turn, each drawn again from that wave's alternatives, so a lesser boss
+  opens waves 25, 35 and 45 and an end boss waves 30 and 40; each is 6%
+  stronger than the one before, compounding from wave 20's scale, and the
+  enrage at wave 50 ends the run. A draft follows each wave, the ultimate
+  starts charged again and the Refresh and Banish uses left carry over.
+  The title names the Endless wave, and the end screen the wave the run
+  fell on and a new best Endless. Endless claims no milestone and changes
+  no official run: the simulation and save format versions stay as they
+  were, and a run saved in Endless resumes there. The Leaderboard keeps
+  each class's best Endless run, ranked by keystone level then wave,
+  plays it again after the class's best win and shows it in an Endless
+  column ("+3 w31") in its state's colour, with a line of its own on the
+  row's tooltip; rows of the same best keystone rank by it, and the
+  recent runs mark an Endless run. A replay now also checks the wave its
+  record claims.
 
 ### Changed
 

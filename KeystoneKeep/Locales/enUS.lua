@@ -21,6 +21,16 @@ L.CONFIRM_LOSE_RUN = "Lose the run in progress? Milestones and points it claimed
 L.BACK = "Back"
 L.VICTORY = "Victory"
 L.DEFEAT = "Defeat"
+-- Endless (design.md section 5): the victory screen's button and its
+-- tooltip (the last official wave, the percent each Endless wave adds,
+-- the waves between bosses and the enrage's wave), and the end screen
+-- once an Endless run is over.
+L.ENDLESS = "Endless"
+L.ENDLESS_TIP_FMT = "This run goes on past wave %.0f with the same build. Drafts go on, each wave is about %.0f%% stronger and a boss comes every %.0f waves, until the enrage at wave %.0f ends it. It earns no points: your best Endless goes to the Leaderboard."
+L.ENDLESS_OVER = "Endless over"
+L.ENDLESS_FELL_FMT = "Fell on wave %.0f"
+L.ENDLESS_ENRAGED_FMT = "The enrage at wave %.0f ended the run"
+L.ENDLESS_BEST_FMT = "New best Endless: +%.0f, wave %.0f"
 L.FAULTED = "Run stopped"
 L.PAUSED_HINT = "The run waits for you."
 L.COMBAT_HINT = "Resume after combat."
@@ -158,6 +168,11 @@ L.STATE_NO = "no"
 -- wave count. The board announces a wave start with WAVE_FMT's text alone.
 L.WAVE_FMT = "Wave %.0f"
 L.RUN_TITLE_FMT = "+%.0f   %s/%.0f"
+-- In Endless: the keystone level and ENDLESS_WAVE_FMT's text, kept no
+-- longer than the official title, whose widest form sets the title's
+-- room (UI/Window.lua TITLE_ROOM).
+L.RUN_TITLE_ENDLESS_FMT = "+%.0f   %s"
+L.ENDLESS_WAVE_FMT = "Endless %.0f"
 L.ULTIMATE = "Ultimate"
 L.ULT_SPENT = "Ultimate used"
 L.PLACE_READY_FMT = "%s ready"
@@ -292,12 +307,17 @@ L.ACH_CODEX_AFFIXES_DESC = "win a run under every affix"
 
 -- The leaderboard: the player's own records and the replay verifier.
 L.LEADERBOARD = "Leaderboard"
-L.LEADERBOARD_TIP = "Your best win with each class, checked by playing it again, and your last runs."
+L.LEADERBOARD_TIP = "Your best win and best Endless run with each class, each checked by playing it again, and your last runs."
 L.LEADERBOARD_RULES_FMT = "Your own records, rules version %.0f"
 L.RECORD_CLASS = "Class"
 L.RECORD_BEST = "Best"
 L.RECORD_REPLAY = "Replay"
 L.RECORD_KEY_FMT = "+%.0f"
+-- The Endless column: a class's best Endless run as its keystone and the
+-- wave it ended on, and the row tooltip's line on it with its state.
+L.RECORD_ENDLESS = "Endless"
+L.RECORD_ENDLESS_FMT = "+%.0f w%.0f"
+L.RECORD_ENDLESS_TIP_FMT = "Best Endless: +%.0f, wave %.0f (%s)"
 L.RECORD_VERIFIED = "Verified"
 L.RECORD_VERIFIED_TIP = "Played again from its seed and your choices, this run ended as it was recorded."
 L.RECORD_CHECKING_FMT = "Checking %.0f%%"
@@ -315,6 +335,7 @@ L.RECORD_NOWIN_TIP = "A win with this class sets its record."
 L.RECENT_RUNS = "Recent runs"
 L.RECENT_WON_FMT = "%s +%.0f: won"
 L.RECENT_LOST_FMT = "%s +%.0f: fell on wave %.0f"
+L.RECENT_ENDLESS_FMT = "%s +%.0f Endless: wave %.0f"
 L.RECENT_NONE = "No runs yet"
 L.END_POINTS_FMT = "+%.0f talent point(s) for the tree and The Keep"
 L.END_UNLOCKED_FMT = "Keystone +%.0f unlocked"
@@ -438,6 +459,7 @@ L.PAIR_11 = "Gnolls and the Legion"
 L.DRAFT_TITLE = "Choose a card"
 L.DRAFT_RARE = "Rare draft"
 L.DRAFT_AFTER_FMT = "Wave %.0f of %.0f survived"
+L.DRAFT_ENDLESS_FMT = "Endless: wave %.0f survived"
 L.RANK_FACE_FMT = "+1 rank: %s %s"
 L.SKIP_FMT = "Skip: heal %.0f%%"
 L.SKIP = "Skip"

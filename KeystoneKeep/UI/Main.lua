@@ -19,8 +19,12 @@ Main.runUnlocked = 0
 -- end screen's line on the tower's hero; 0 when it raised none. Not
 -- saved.
 Main.runReward = 0
--- The ended world whose run the records noted, so a run is noted once.
-local noted
+-- The ended world whose run the records noted, so a run is noted once,
+-- and the world whose Endless run they noted, so that is noted once too.
+local noted, notedEndless
+-- Whether the current run's Endless became its class's best Endless, for
+-- the end screen. Not saved: an Endless run that ended is not resumed.
+Main.runEndlessBest = false
 
 -- The achievement steps the run earned (UI/Achievements.lua), each
 -- { row, from, to }, for the end screen; empty when it earned none. Not
@@ -319,6 +323,7 @@ local function startRun(header)
 	Main.runUnlocked = 0
 	Main.runReward = 0
 	Main.runAchievements = {}
+	Main.runEndlessBest = false
 	saveRunPoints()
 	ns.db.fault = nil
 	ns.db.settings.class = header.class
@@ -356,13 +361,26 @@ function Main.abandon()
 	dropRun()
 end
 
--- Whether the ended run's win opened the next level.
+-- Whether the ended run's win opened the next level: a win, or an
+-- Endless run, which only a win opens.
 function Main.canAdvance(world)
 	local profile = Main.profile(world.header.class)
-	if world.status ~= "won" or not profile or not Main.spec(world.header.class) then
+	if (world.status ~= "won" and not world.endless) or not profile or not Main.spec(world.header.class) then
 		return false
 	end
 	return ns.Sim.Progress.class(profile, world.header.class).unlocked > world.header.keystone
+end
+
+-- Whether the ended run can go on into Endless: any win can, where its
+-- content allows (Sim.Endless.canStart).
+function Main.canEndless(world)
+	return ns.Sim.Endless.canStart(world)
+end
+
+-- The Endless button's tooltip, with its numbers from the rules.
+function Main.endlessTip(world)
+	local E = ns.Sim.Endless
+	return string.format(ns.L.ENDLESS_TIP_FMT, world.spec.waveN, E.WAVE_BP / 100, E.CYCLE, E.enrageWave(world.spec))
 end
 
 function Main.nextLevel()
@@ -376,11 +394,22 @@ function Main.nextLevel()
 end
 
 -- Claims the milestones the run has reached. Called when its wave, draft
--- or status changes; a claim pays once per class and level.
+-- or status changes; a claim pays once per class and level. Endless
+-- claims nothing (design.md section 5: only official runs earn points);
+-- its end goes to the records.
 function Main.onProgress(world)
 	local h = world.header
 	local profile = Main.profile(h.class)
 	if not profile or world.status == "faulted" or not Main.spec(h.class) then
+		return
+	end
+	if world.endless then
+		if world.status == "lost" and notedEndless ~= world and not Main.unranked then
+			notedEndless = world
+			if ns.Leaderboard then
+				Main.runEndlessBest = ns.Leaderboard.onRunEnd(world)
+			end
+		end
 		return
 	end
 	local P = ns.Sim.Progress
@@ -508,10 +537,22 @@ function Main.affixSetupText(spec, k)
 	return ""
 end
 
--- The end screen's line: what the run earned.
+-- The end screen's line: what the run earned; for an Endless run, how it
+-- ended and whether it is its class's new best Endless.
 function Main.endHint(world)
 	local L = ns.L
 	local parts = {}
+	if world.endless then
+		if world.wave >= ns.Sim.Endless.enrageWave(world.spec) then
+			parts[1] = string.format(L.ENDLESS_ENRAGED_FMT, world.wave)
+		else
+			parts[1] = string.format(L.ENDLESS_FELL_FMT, world.wave)
+		end
+		if Main.runEndlessBest then
+			parts[2] = string.format(L.ENDLESS_BEST_FMT, world.header.keystone, world.wave)
+		end
+		return table.concat(parts, "\n")
+	end
 	if Main.runPaid > 0 then
 		parts[#parts + 1] = string.format(L.END_POINTS_FMT, Main.runPaid)
 	end
