@@ -582,6 +582,15 @@ inside the addon.
   the board below the default window, and steps under an end boss's
   health strip while that shows. Before, the pair was named only as the
   starter draft's title.
+- A Leaderboard, opened from the setup panel: the player's own best win
+  with each class and the last five runs, under the rules version
+  (the simulation version). Each new best win is kept with its seed and
+  inputs and played again in the background while the panel is open and
+  out of combat, a few ticks a frame, then marked Verified or Replay
+  differs. A best won under earlier rules shows Older rules, and a best
+  won before this version, which kept no run, shows Unverified, until a
+  win at that keystone replaces it. The exchange of records with friends
+  stays off until a test between two clients passes in game.
 
 ### Changed
 

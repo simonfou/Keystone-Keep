@@ -74,60 +74,7 @@ end
 ---------------------------------------------------------------------------
 -- Geometry, in screen pixels from the mock's anchors.
 
--- The width a text takes in a font of px pixels, in units: the client's
--- default font runs about 5 units a character at 10 px, in proportion to
--- the font's size.
-local function textUnits(text, px)
-  return #text * 5 * px / 10
-end
-
-local function textWidth(f)
-  return textUnits(f:GetText() or "", f.lineHeight or 10)
-end
-
--- Region r's sides on the screen: left, right, bottom, top. A font string
--- has no height of its own: its box runs one line down from its top. One
--- anchored at a single point with no width of its own is as wide as its
--- text, on the side its point gives.
-local function sides(c, r)
-  local l, b, w, h = c.rect(r)
-  if not l then return nil end
-  if r.kind == "FontString" then
-    local top = b + h
-    if #r.points == 1 and not r.w then
-      w = textWidth(r) * r:GetEffectiveScale()
-      local point = r.points[1].point
-      if point:find("RIGHT") then
-        l = l - w
-      elseif not point:find("LEFT") then
-        l = l - w / 2
-      end
-    end
-    return l, l + w, top - (r.lineHeight or 0) * r:GetEffectiveScale(), top
-  end
-  return l, l + w, b, b + h
-end
-
-local function within(c, r, l, rt, b, t)
-  local rl, rr, rb, rtop = sides(c, r)
-  return rl ~= nil and rl >= l - E and rr <= rt + E and rb >= b - E and rtop <= t + E
-end
-
--- A line that the client cuts short rather than wraps: one line, a fixed
--- width from both its ends, inside the box l..rt.
-local function oneLineInside(c, f, l, rt, what)
-  eq(f.wrap, false, what .. ": one line, never wrapped")
-  local fl, fr = sides(c, f)
-  check(#f.points == 2 and fr - fl > 0, what .. ": a fixed width, from both ends")
-  check(fl >= l - E and fr <= rt + E, what .. ": inside its box")
-  check(textWidth(f) * f:GetEffectiveScale() <= fr - fl + E,
-    ("%s: its text %q, about %.0f units, fits its box"):format(what, f:GetText() or "", textWidth(f)))
-end
-
--- Whether two rectangles { left, right, bottom, top } overlap.
-local function overlap(a, b)
-  return a[1] < b[2] - E and b[1] < a[2] - E and a[3] < b[4] - E and b[3] < a[4] - E
-end
+local textUnits, sides, within, oneLineInside, overlap = T.textUnits, T.sides, T.within, T.oneLineInside, T.overlap
 
 -- Every layout check of the Talents screen at the size it shows now: each
 -- widget inside its side of the divider, the tree's and The Keep's above
@@ -221,8 +168,10 @@ test("talents screen: setup has one Talents button and no Keep button; Talents a
   eq(#c.buttons(L.TALENTS), 1, "one Talents button")
   eq(#c.buttons(L.THE_KEEP), 0, "no button labelled The Keep")
   check(setup.keepButton == nil and Panels.frames.keep == nil and Panels.frames.tree == nil, "no Keep button, no old panels")
-  local _, rel = setup.back:GetPoint(1)
-  check(rel == setup.talents, "Back hangs under Talents")
+  local _, rel = setup.records:GetPoint(1)
+  check(rel == setup.talents, "Leaderboard hangs under Talents")
+  _, rel = setup.back:GetPoint(1)
+  check(rel == setup.records, "Back hangs under Leaderboard")
   c.click(c.button(L.TALENTS))
   eq(Panels.current(), "talents", "Talents opens the Talents screen")
   eq(Window.screen, "talents", "the screen's name")
@@ -305,7 +254,7 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
       others = others + 1
     end
   end
-  eq(others, 3, "setup, the draft and the options")
+  eq(others, 4, "setup, the leaderboard, the draft and the options")
   ns.Panels.layout(1000, 1000)
   for name, p in pairs(frames) do eq(p:GetScale(), 1, name .. ": at most 1") end
   ns.Panels.layout(100, 100)

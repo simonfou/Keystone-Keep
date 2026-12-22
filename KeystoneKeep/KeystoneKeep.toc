@@ -33,6 +33,7 @@ Sim\Snapshot.lua
 Sim\Compile.lua
 Sim\Sim.lua
 Sim\Progress.lua
+Sim\Records.lua
 Content\Fixture.lua
 Content\Keep.lua
 Content\Shared.lua
@@ -74,5 +75,6 @@ UI\Driver.lua
 UI\Panels.lua
 UI\Brag.lua
 UI\VersionCheck.lua
+UI\Leaderboard.lua
 UI\Window.lua
 UI\Main.lua

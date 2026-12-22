@@ -1,8 +1,8 @@
 local addonName, ns = ...
 
 -- The overlay's panels: run setup, talents (the class tree and The Keep),
--- the draft and the options. Each is a fixed-size frame scaled down to
--- fit the arena; the window shows one at a time. Progress changes go
+-- the leaderboard, the draft and the options. Each is a fixed-size frame
+-- scaled down to fit the arena; the window shows one at a time. Progress changes go
 -- through Sim.Progress, picks, Refreshes and Banishes through queued
 -- inputs.
 --
@@ -78,7 +78,7 @@ local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.75, 0.75, 0.75 }
 local WHITE = { 1, 1, 1 }
 
--- The panels by name: setup, talents, draft and options.
+-- The panels by name: setup, talents, records, draft and options.
 local frames = {}
 Panels.frames = frames
 local shown
@@ -234,10 +234,18 @@ local function buildSetup(parent)
 		showTooltip(self, ns.L.TALENTS, { line(ns.L.TALENTS_TIP, WHITE) })
 	end)
 	p.talents:SetScript("OnLeave", hideTooltip)
+	p.records = button(p, 150, function()
+		Panels.open("records")
+	end)
+	p.records:SetPoint("TOP", p.talents, "BOTTOM", 0, -4)
+	p.records:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.LEADERBOARD, { line(ns.L.LEADERBOARD_TIP, WHITE) })
+	end)
+	p.records:SetScript("OnLeave", hideTooltip)
 	p.back = button(p, 150, function()
 		ns.Window.back()
 	end)
-	p.back:SetPoint("TOP", p.talents, "BOTTOM", 0, -4)
+	p.back:SetPoint("TOP", p.records, "BOTTOM", 0, -4)
 	p.hint = label(p)
 	p.hint:SetPoint("TOP", p.back, "BOTTOM", 0, -8)
 	p.hint:SetWidth(W - 24)
@@ -249,6 +257,7 @@ local function refreshSetup(p)
 	p.title:SetText(L.TITLE)
 	p.start:SetText(L.START_RUN)
 	p.talents:SetText(L.TALENTS)
+	p.records:SetText(L.LEADERBOARD)
 	p.back:SetText(L.BACK)
 	if ns.Driver.getWorld() then
 		p.back:Show()
@@ -276,6 +285,7 @@ local function refreshSetup(p)
 		p.up:Disable()
 		p.start:Disable()
 		p.talents:Disable()
+		p.records:Disable()
 		return
 	end
 	local c = P.class(profile, class)
@@ -304,6 +314,7 @@ local function refreshSetup(p)
 	p.keep:SetText(string.format(L.KEEP_POINTS_FMT, kEarned - kSpent))
 	p.start:SetEnabled(Main.simReady())
 	p.talents:Enable()
+	p.records:Enable()
 	if Main.restoreFailed then
 		p.hint:SetText(L.RESTORE_KEPT)
 	elseif ns.Driver.getWorld() then
@@ -1127,6 +1138,165 @@ function Panels.pick(i)
 end
 
 ---------------------------------------------------------------------------
+-- Leaderboard: the player's own records, one row a class (its best win
+-- and what playing that run again found), ranked as Leaderboard.rows
+-- ranks them, then the last runs played. While the panel shows, its
+-- OnUpdate runs the verifier (UI/Leaderboard.lua) and refreshes the rows
+-- when a verdict or a percent changed. Hovering a row explains its state.
+
+-- In units from the panel's top left: the columns' left edges, the rows'
+-- tops and steps. Up to ten classes' rows end above the recent runs' head,
+-- and the fifth recent run ends above Back.
+local RECORD_LEFT, RECORD_RIGHT = 16, 264
+local RECORD_KEY_X, RECORD_STATE_X = 120, 156
+local HEAD_Y, RECORD_TOP, RECORD_STEP = -52, -66, 14
+local RECENT_HEAD_Y, RECENT_TOP, RECENT_STEP = -212, -226, 12
+local RECORD_COLOUR = {
+	verified = GOOD, checking = GOLD, waiting = GREY, differs = BAD, older = GREY, unkept = GREY, nowin = GREY,
+}
+local RECORD_TEXT = {
+	verified = "RECORD_VERIFIED", waiting = "RECORD_WAITING", differs = "RECORD_DIFFERS", older = "RECORD_OLDER",
+	unkept = "RECORD_UNKEPT", nowin = "RECORD_NO_WIN",
+}
+local RECORD_TIP = {
+	verified = "RECORD_VERIFIED_TIP", checking = "RECORD_CHECKING_TIP", waiting = "RECORD_WAITING_TIP",
+	differs = "RECORD_DIFFERS_TIP", unkept = "RECORD_UNKEPT_TIP", nowin = "RECORD_NOWIN_TIP",
+}
+
+local function recordStateText(row)
+	local L = ns.L
+	if row.state == "checking" then
+		return string.format(L.RECORD_CHECKING_FMT, row.percent or 0)
+	end
+	return L[RECORD_TEXT[row.state]]
+end
+
+-- The hovered row's state, explained.
+local function recordTooltip(b)
+	local row = b.kkRow
+	if not row then
+		return
+	end
+	local L = ns.L
+	local text
+	if row.state == "older" then
+		text = string.format(L.RECORD_OLDER_TIP_FMT, row.sim or 0)
+	else
+		text = L[RECORD_TIP[row.state]]
+	end
+	showTooltip(b, L["CLASS_" .. row.class] or row.class, { line(text, WHITE) })
+end
+
+-- Row i of the records, made on first use: the class, its best keystone
+-- and its state across one line the pointer can hover.
+local function recordRow(p, i)
+	local b = p.rows[i]
+	if b then
+		return b
+	end
+	local y = RECORD_TOP - (i - 1) * RECORD_STEP
+	b = CreateFrame("Button", nil, p)
+	b:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, y)
+	b:SetSize(RECORD_RIGHT - RECORD_LEFT, RECORD_STEP)
+	b.name = cardLine(b)
+	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -2)
+	b.name:SetWidth(RECORD_KEY_X - RECORD_LEFT - 4)
+	b.key = cardLine(b)
+	b.key:SetPoint("TOPLEFT", b, "TOPLEFT", RECORD_KEY_X - RECORD_LEFT, -2)
+	b.key:SetWidth(RECORD_STATE_X - RECORD_KEY_X - 4)
+	b.state = cardLine(b)
+	b.state:SetPoint("TOPLEFT", b, "TOPLEFT", RECORD_STATE_X - RECORD_LEFT, -2)
+	b.state:SetWidth(RECORD_RIGHT - RECORD_STATE_X)
+	b:SetScript("OnEnter", recordTooltip)
+	b:SetScript("OnLeave", hideTooltip)
+	p.rows[i] = b
+	return b
+end
+
+local function refreshRecords(p)
+	local L, Leaderboard = ns.L, ns.Leaderboard
+	p.title:SetText(L.LEADERBOARD)
+	p.rules:SetText(string.format(L.LEADERBOARD_RULES_FMT, ns.Sim.SIM_VERSION))
+	p.headClass:SetText(L.RECORD_CLASS)
+	p.headKey:SetText(L.RECORD_BEST)
+	p.headState:SetText(L.RECORD_REPLAY)
+	local rows = Leaderboard.rows()
+	for i = 1, #rows do
+		local row = rows[i]
+		local b = recordRow(p, i)
+		b.kkRow = row
+		b.name:SetText(L["CLASS_" .. row.class] or row.class)
+		b.key:SetText(row.keystone > 0 and string.format(L.RECORD_KEY_FMT, row.keystone) or "")
+		local c = RECORD_COLOUR[row.state]
+		b.state:SetText(recordStateText(row))
+		b.state:SetTextColor(c[1], c[2], c[3])
+		b:Show()
+	end
+	for i = #rows + 1, #p.rows do
+		p.rows[i]:Hide()
+	end
+	p.recentHead:SetText(L.RECENT_RUNS)
+	local recent = Leaderboard.recent()
+	for i = 1, #p.recent do
+		local e = recent[i]
+		local text = ""
+		if e then
+			local name = L["CLASS_" .. e.class] or e.class
+			if e.status == "won" then
+				text = string.format(L.RECENT_WON_FMT, name, e.keystone)
+			else
+				text = string.format(L.RECENT_LOST_FMT, name, e.keystone, e.wave)
+			end
+		elseif i == 1 then
+			text = L.RECENT_NONE
+		end
+		p.recent[i]:SetText(text)
+	end
+	p.back:SetText(L.BACK)
+	-- The tooltip under the pointer follows its row.
+	if tipOwner and tipOwner.kkRow and tipOwner:IsShown() then
+		recordTooltip(tipOwner)
+	end
+end
+
+local function buildRecords(parent)
+	local p = panel(parent, "records")
+	p.title = label(p, "GameFontNormalLarge")
+	p.title:SetPoint("TOP", p, "TOP", 0, -12)
+	p.rules = label(p, "GameFontDisableSmall")
+	p.rules:SetPoint("TOP", p, "TOP", 0, -32)
+	p.headClass = cardLine(p, "GameFontNormalSmall")
+	p.headClass:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, HEAD_Y)
+	p.headClass:SetWidth(RECORD_KEY_X - RECORD_LEFT - 4)
+	p.headKey = cardLine(p, "GameFontNormalSmall")
+	p.headKey:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_KEY_X, HEAD_Y)
+	p.headKey:SetWidth(RECORD_STATE_X - RECORD_KEY_X - 4)
+	p.headState = cardLine(p, "GameFontNormalSmall")
+	p.headState:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_STATE_X, HEAD_Y)
+	p.headState:SetWidth(RECORD_RIGHT - RECORD_STATE_X)
+	p.rows = {}
+	p.recentHead = cardLine(p, "GameFontNormalSmall")
+	p.recentHead:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_HEAD_Y)
+	p.recentHead:SetWidth(RECORD_RIGHT - RECORD_LEFT)
+	p.recent = {}
+	for i = 1, ns.Sim.Records.RECENT_MAX do
+		local f = cardLine(p)
+		f:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_TOP - (i - 1) * RECENT_STEP)
+		f:SetWidth(RECORD_RIGHT - RECORD_LEFT)
+		p.recent[i] = f
+	end
+	p.back = button(p, 100, function()
+		Panels.open("setup")
+	end)
+	p.back:SetPoint("BOTTOM", p, "BOTTOM", 0, 8)
+	p:SetScript("OnUpdate", function(self)
+		if ns.Leaderboard.update() then
+			refreshRecords(self)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
 -- Options: the brag's mute and channel and the version notice's switch,
 -- opened by the title bar's gear. Each control writes through Brag or
 -- VersionCheck, the same calls the game's settings panel makes, and every
@@ -1255,6 +1425,7 @@ end
 local REFRESH = {
 	setup = refreshSetup,
 	talents = refreshTalents,
+	records = refreshRecords,
 	draft = refreshDraft,
 	options = refreshOptions,
 }
@@ -1262,6 +1433,7 @@ local REFRESH = {
 function Panels.create(parent)
 	buildSetup(parent)
 	buildTalents(parent)
+	buildRecords(parent)
 	buildDraft(parent)
 	buildOptions(parent)
 end
