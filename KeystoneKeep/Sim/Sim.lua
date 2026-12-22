@@ -15,6 +15,7 @@ local Trigger = Sim.Trigger
 local Ally = Sim.Ally
 local Draft = Sim.Draft
 local Defs = Sim.Defs
+local Endless = Sim.Endless
 
 local INPUT_LIMIT = World.INPUT_LIMIT
 
@@ -265,6 +266,9 @@ local function loggedNow(world)
 end
 
 -- Queues an input for the start of the next tick and logs it with that tick.
+-- An endless input is the exception: taken only by a won run that can go
+-- on (Endless.canStart), with no argument, it is logged with the world's
+-- tick and applied at once, since a won world never steps.
 -- Returns false when the run is over, the input does not fit the draft,
 -- or the log already holds World.QUEUE_MAX inputs of this tick: while a
 -- draft is open only a pick, a refresh or a banish is taken, each only
@@ -281,6 +285,15 @@ function Sim.queueInput(world, kind, a, b)
   local code = Step.INPUT_CODE[kind]
   if not code then error("unknown input kind", 2) end
   if not checkArg(a) or not checkArg(b) then error("input arguments must be integers or nil", 2) end
+  if kind == "endless" then
+    if a ~= nil or b ~= nil or not Endless.canStart(world) then return false end
+    local log = world.inputLog
+    local m = log.n + 1
+    log.n = m
+    log.tick[m], log.kind[m], log.mask[m], log.a[m], log.b[m] = world.tick, kind, 0, nil, nil
+    Endless.start(world)
+    return true
+  end
   if world.status ~= "running" then return false end
   if kind == "pick" then
     if not Draft.canPick(world, a) then return false end

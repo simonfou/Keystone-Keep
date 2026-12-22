@@ -33,14 +33,16 @@ end
 T.loadLegacy(ns)
 
 -- Real runs of the legacy set, which the records tests play again
--- (tests/engine/e20_records.lua owns what they are), as the balance bot
--- plays them (tests/balance.lua, placing and spending): its greedy picker
--- on seed 8919 at keystone 1, also with every talent and Keep rank the
--- level allows (full), and at keystone 2; its second family's picker on
--- seed 16838 at keystone 1.
+-- (tests/engine/e20_records.lua owns what they are, and
+-- tests/engine/e21_endless.lua what the Endless one is), as the balance
+-- bot plays them (tests/balance.lua, placing and spending): its greedy
+-- picker on seed 8919 at keystone 1, also with every talent and Keep rank
+-- the level allows (full), also carried on into Endless (endless), and at
+-- keystone 2; its second family's picker on seed 16838 at keystone 1.
 T.LEGACY_RUNS = {
   win = { picker = "greedy", keystone = 1, seed = 8919 },
   fullWin = { picker = "greedy", keystone = 1, seed = 8919, full = true },
+  endless = { picker = "greedy", keystone = 1, seed = 8919, endless = true },
   win2 = { picker = "greedy", keystone = 2, seed = 8919 },
   loss = { picker = "family2", keystone = 1, seed = 16838 },
 }
@@ -60,7 +62,8 @@ function T.legacyRun(name)
     for i = 1, spec.keepN do keep[i] = spec.keep[i].ranks end
     loadout = T.Balance.loadoutAt(Sim, T.LEGACY, { nodes = nodes, keep = keep, top = 1 }, run.keystone)
   end
-  w = T.Balance.play(Sim, T.LEGACY, run.picker, run.keystone, run.seed, loadout, { place = true, spend = true }).world
+  w = T.Balance.play(Sim, T.LEGACY, run.picker, run.keystone, run.seed, loadout,
+    { place = true, spend = true, endless = run.endless }).world
   legacyRuns[name] = w
   return w
 end

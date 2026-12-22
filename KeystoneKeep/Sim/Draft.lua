@@ -73,6 +73,7 @@ local Mods = Sim.Mods
 local Trigger = Sim.Trigger
 local Abil = Sim.Abil
 local Ally = Sim.Ally
+local Endless = Sim.Endless
 local hasBit = Int.hasBit
 local bp = Int.bp
 
@@ -433,11 +434,14 @@ function Draft.banish(world, i)
   return true
 end
 
--- At the end of a step: opens a draft when the next tick starts a wave.
+-- At the end of a step: opens a draft when the next tick starts a wave
+-- (in Endless, one before the enrage's wave).
 function Draft.waveEnd(world)
   local spec = world.spec
   local k = world.wave
-  if spec.cardN == 0 or k < 1 or k >= spec.waveN or spec.waveAt[k + 1] - world.shift ~= world.tick then return end
+  local last = spec.waveN
+  if world.endless then last = Endless.enrageWave(spec) - 1 end
+  if spec.cardN == 0 or k < 1 or k >= last or Endless.waveAt(spec, k + 1) - world.shift ~= world.tick then return end
   Draft.open(world, k)
 end
 

@@ -17,6 +17,7 @@ local Rng = Sim.Rng
 local World = Sim.World
 local Step = Sim.Step
 local Defs = Sim.Defs
+local Endless = Sim.Endless
 local floorDiv = Int.floorDiv
 local byte, char, len, sub = string.byte, string.char, string.len, string.sub
 local concat = table.concat
@@ -432,14 +433,21 @@ function Snapshot.write(w)
   return concat(sink.parts, "", 1, sink.np)
 end
 
--- Whether every stream a run draws from is there.
+-- Whether every stream a run draws from is there, in Endless those of
+-- its waves and drafts too (Endless.start).
 local function hasStreams(w)
   for p = Rng.DRAFT, Rng.PICK do
     if Rng.find(w, p, 0) == 0 then return false end
   end
-  for wave = 1, w.spec.waveN do
+  local spec = w.spec
+  local last, drafts = spec.waveN, spec.waveN - 1
+  if w.endless then
+    last = Endless.enrageWave(spec) - 1
+    drafts = last - 1
+  end
+  for wave = 1, last do
     if Rng.find(w, Rng.SPAWN, wave) == 0 then return false end
-    if w.spec.cardN > 0 and wave < w.spec.waveN and Rng.find(w, Rng.DRAFT, wave) == 0 then return false end
+    if spec.cardN > 0 and wave <= drafts and Rng.find(w, Rng.DRAFT, wave) == 0 then return false end
   end
   return true
 end
@@ -559,9 +567,19 @@ function Snapshot.validate(w)
   local h = w.header
   if h.seed < 1 or h.seed > Defs.SEED_MAX then return "snapshot seed out of range" end
   if h.keystone < 1 or h.keystone > Defs.KEYSTONE_MAX then return "snapshot keystone out of range" end
-  if w.wave < 0 or w.wave > spec.waveN then return "snapshot wave out of range" end
-  if w.shift < 0 or (spec.waveN > 0 and w.shift > spec.waveAt[spec.waveN]) or (spec.waveN == 0 and w.shift > 0) then
-    return "snapshot wave shift out of range"
+  if w.endless then
+    -- An Endless run's next wave is due from now to one Endless wave on.
+    local e = Endless.enrageWave(spec)
+    if w.wave < spec.waveN or w.wave > e then return "snapshot wave out of range" end
+    local nextAt = Endless.waveAt(spec, w.wave + 1) - w.shift
+    if w.wave < e and (nextAt < w.tick or nextAt > w.tick + Endless.waveAt(spec, e) - Endless.waveAt(spec, e - 1)) then
+      return "snapshot wave shift out of range"
+    end
+  else
+    if w.wave < 0 or w.wave > spec.waveN then return "snapshot wave out of range" end
+    if w.shift < 0 or (spec.waveN > 0 and w.shift > spec.waveAt[spec.waveN]) or (spec.waveN == 0 and w.shift > 0) then
+      return "snapshot wave shift out of range"
+    end
   end
   local bad = badSchedule(w)
   if bad then return bad end
@@ -638,6 +656,7 @@ function Snapshot.validate(w)
   local pick, refresh, banish = code.pick, code.refresh, code.banish
   for i = 1, q.n do
     local k = q.kind[i]
+    if k == code.endless then return "snapshot input out of range" end
     if (k == pick or k == refresh or k == banish) ~= (w.draft.open == 1) then return "snapshot input out of range" end
   end
   local log = w.inputLog
@@ -813,7 +832,9 @@ function Snapshot.validate(w)
   end
   if bannedN ~= bMax - d.banish then return "snapshot banned out of range" end
   -- Only Skip is offered when no card is eligible, never in the starter draft.
-  if d.n < 0 or (d.n > 0 and d.n >= spec.waveN) or (d.open == 0 and d.offerN > 0)
+  local lastDraft = spec.waveN - 1
+  if w.endless then lastDraft = Endless.enrageWave(spec) - 2 end
+  if d.n < 0 or (d.n > 0 and d.n > lastDraft) or (d.open == 0 and d.offerN > 0)
     or (d.open == 1 and d.n == 0 and d.offerN == 0) then
     return "snapshot draft out of range"
   end
@@ -858,6 +879,7 @@ function Snapshot.read(s, compile)
     if not spec then return nil, cerr end
     local w = World.alloc(spec, h)
     codec(w, sink)
+    w.endless = spec.waveN > 0 and Rng.find(w, Rng.SPAWN, spec.waveN + 1) ~= 0
     -- The run's threat and family pair read the seed, which the codec has
     -- just decoded.
     local seed = w.header.seed

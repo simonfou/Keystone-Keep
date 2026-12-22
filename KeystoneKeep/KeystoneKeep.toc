@@ -18,6 +18,7 @@ Sim\Int.lua
 Sim\Rng.lua
 Sim\Defs.lua
 Sim\World.lua
+Sim\Endless.lua
 Sim\Target.lua
 Sim\Mods.lua
 Sim\Buff.lua

@@ -1689,8 +1689,9 @@ invariants:
 
 A run whose content has starter cards opens on the starter draft: every
 starter card, in card order, with no Skip. With any cards, a draft opens
-at the end of every wave but the last, offering only Skip when no card is
-eligible. An open draft freezes the run: a step applies only the draft's
+at the end of every wave but the last (in Endless, every wave up to the
+one before the enrage's, design.md section 5), offering only Skip when no
+card is eligible. An open draft freezes the run: a step applies only the draft's
 inputs (picks, refreshes and banishes) and the tick does not advance, so
 an unattended run advances at most one wave; the step whose pick closes
 the draft plays its tick. While a draft is open only a pick, a refresh or
@@ -1998,7 +1999,11 @@ none for a relative direction). Card offers draw from DRAFT,
 one substream per draft, so the offers of a draft do not depend on how
 many draws earlier drafts made. A refresh or a banish redeals from its
 draft's own substream, after that draft's deal, so a run that spends no
-use draws as one without them. Chance modifiers change a trigger's
+use draws as one without them. A run that goes on into Endless adds a
+SPAWN substream for each Endless wave and a DRAFT substream for each
+Endless draft as it goes on, never inside a step: an Endless wave draws
+its replayed wave's pick and spawns from its own, so the waves it
+replays draw anew. Chance modifiers change a trigger's
 chance, not its stream: a trigger they lift to 100% or drop to 0 stops
 drawing. A Random selector stage draws from PICK,
 once per pick among two or more enemies. The tower's block and dodge

@@ -210,8 +210,13 @@ function World.alloc(spec, header)
     tick = 0,
     status = "running",
     wave = 0,
-    -- Ticks the wave schedule has moved earlier for waves cleared early.
+    -- Ticks the wave schedule has moved earlier for waves cleared early
+    -- (in Endless, also the ticks it moved to start the first Endless wave
+    -- as Endless began: any integer there).
     shift = 0,
+    -- Whether the run has gone on into Endless (Sim.Endless): derived from
+    -- its streams, never saved.
+    endless = false,
     arenaHalf = World.ARENA_HALF,
     nextId = 1,
     towerSlot = 0,

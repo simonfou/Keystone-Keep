@@ -12,6 +12,7 @@ local Buff = Sim.Buff
 local Trigger = Sim.Trigger
 local Ally = Sim.Ally
 local Draft = Sim.Draft
+local Endless = Sim.Endless
 
 local floorDiv, floorMod = Int.floorDiv, Int.floorMod
 
@@ -26,9 +27,12 @@ Sim.Step = Step
 --   refresh: deal a new wave draft in place of the shown one
 --   banish i: take offer i's card out of the run's drafts and deal a new
 --   wave draft
-Step.INPUT_CODE = { test = 1, place = 2, ult = 3, pick = 4, refresh = 5, banish = 6 }
-Step.INPUT_NAME = { "test", "place", "ult", "pick", "refresh", "banish" }
-Step.INPUT_KINDS = 6
+--   endless: carry a won run on into Endless (Endless.start), applied as
+--   it is queued since a won world never steps; it never waits in the
+--   queue
+Step.INPUT_CODE = { test = 1, place = 2, ult = 3, pick = 4, refresh = 5, banish = 6, endless = 7 }
+Step.INPUT_NAME = { "test", "place", "ult", "pick", "refresh", "banish", "endless" }
+Step.INPUT_KINDS = 7
 
 local TEST_MOD = 2147483647
 
@@ -81,10 +85,10 @@ end
 -- groupRows bodies, the first on the spawn ring and each next one
 -- PACK_ROW_STEP farther out, front row first and each row from its
 -- lowest offset up.
-local function spawnPack(world, g, dir, n)
+local function spawnPack(world, g, run, dir, n)
   local spec = world.spec
   local e, arc, per = World.groupEnemy(world, g), spec.groupArc[g], spec.groupRows[g]
-  local scale = spec.waveScale[spec.groupWave[g]]
+  local scale = Endless.scaleAt(spec, run)
   local dist = spec.spawnDist
   local m = 0
   while m < n do
@@ -145,14 +149,15 @@ local function spawnPacks(world)
       local n = pack[g]
       if not World.hasRoomFor(world, n) then return end
       local w = wave[g]
+      local run = Endless.runOf(world, w)
       local dir
       if turn[g] >= 0 then
         dir = floorMod(lastDir[w] + turn[g], 256)
       else
-        dir = Rng.below(world, Rng.find(world, Rng.SPAWN, w), 256)
+        dir = Rng.below(world, Rng.find(world, Rng.SPAWN, run), 256)
       end
       if turns then lastDir[w] = dir end
-      spawnPack(world, g, dir, n)
+      spawnPack(world, g, run, dir, n)
       left[g] = left[g] - n
       nextAt[g] = nextAt[g] + every[g]
       sched.remaining = sched.remaining - n
@@ -164,7 +169,9 @@ end
 -- pack with packs), so nothing the build does can change which enemies a
 -- wave sends or where. A wave start picks its alternative, scales the
 -- counters that keep a share across waves and grows the slots whose ward
--- grows, then runs the wave-start triggers, before the wave's spawns.
+-- grows, then runs the wave-start triggers, before the wave's spawns. In
+-- Endless the waves past the last official one start the same way, until
+-- the enrage's wave ends the run.
 local function runSchedule(world)
   local spec, sched = world.spec, world.sched
   local tick = world.tick
@@ -177,6 +184,21 @@ local function runSchedule(world)
     Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0, 0)
     started = true
   end
+  if world.endless then
+    while world.wave >= spec.waveN and Endless.waveAt(spec, world.wave + 1) - world.shift <= tick do
+      local w = world.wave + 1
+      if w >= Endless.enrageWave(spec) then
+        Endless.enrage(world)
+        return
+      end
+      world.wave = w
+      Endless.startWave(world, w)
+      if spec.anyWaveBp == 1 then Buff.waveStart(world) end
+      if spec.anyGrow == 1 then Ally.grow(world) end
+      Trigger.emit(world, Defs.ON_WAVE, 0, 0, 0, 0)
+      started = true
+    end
+  end
   if started then Trigger.drain(world) end
   if sched.remaining == 0 then return end
   if spec.anyPack == 1 then
@@ -188,9 +210,10 @@ local function runSchedule(world)
     while left[g] > 0 and nextAt[g] <= tick do
       -- A full world holds the spawn, and its draw, until a slot frees.
       if not World.hasRoom(world) then return end
-      local h = Rng.find(world, Rng.SPAWN, spec.groupWave[g])
+      local run = Endless.runOf(world, spec.groupWave[g])
+      local h = Rng.find(world, Rng.SPAWN, run)
       local dir = Rng.below(world, h, 256)
-      World.spawnEnemy(world, World.groupEnemy(world, g), dir, nil, spec.waveScale[spec.groupWave[g]])
+      World.spawnEnemy(world, World.groupEnemy(world, g), dir, nil, Endless.scaleAt(spec, run))
       left[g] = left[g] - 1
       nextAt[g] = nextAt[g] + spec.groupEvery[g]
       sched.remaining = sched.remaining - 1
@@ -200,12 +223,18 @@ end
 
 -- A wave cleared early pulls the schedule forward: once every enemy of the
 -- waves so far has spawned and none is left, the next wave starts with the
--- next tick, and every spawn still to come moves as much earlier.
+-- next tick, and every spawn still to come moves as much earlier. In
+-- Endless that holds up to the enrage's wave.
 local function clearEarly(world)
   local spec, sched = world.spec, world.sched
   local k = world.wave
-  if k < 1 or k >= spec.waveN or world.enemyCount > 0 then return end
-  local d = spec.waveAt[k + 1] - world.shift - world.tick
+  if k < 1 or world.enemyCount > 0 then return end
+  if world.endless then
+    if k >= Endless.enrageWave(spec) then return end
+  elseif k >= spec.waveN then
+    return
+  end
+  local d = Endless.waveAt(spec, k + 1) - world.shift - world.tick
   if d <= 0 then return end
   local left = sched.left
   for g = 1, spec.groupN do
@@ -266,7 +295,7 @@ function Step.run(world)
   World.compact(world)
   Enemy.bolsterAll(world)
   if splits then Enemy.splitAll(world) end
-  if world.status == "running" and won(world) then world.status = "won" end
+  if world.status == "running" and not world.endless and won(world) then world.status = "won" end
   world.tick = world.tick + 1
   if world.status == "running" then clearEarly(world) end
   if world.status == "running" then Draft.waveEnd(world) end

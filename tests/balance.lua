@@ -351,15 +351,17 @@ end
 -- a refused one falls through to the pick), start(w) (called once with
 -- the new world) and after(w) (called after each step and its events),
 -- which watch the run and must not change it, values (the value table of
--- the value pickers) and log (true: the run keeps its draft log and its
--- health trace). Returns { status, wave, tick, hp, picks, refreshes,
--- banishes, world }, picks being the card ids taken (Rank cards as
--- "id:rank") and refreshes and banishes the uses spent; with log, also
--- drafts, one { n, pick, keys } per pick in draft order (n the draft
--- number, 0 the starter draft; pick the offer index taken, 0 a Skip;
--- keys each offer's Balance.offerKey), and health, by wave, the tower's
--- health in percent of its maximum (rounded down) as the draft after that
--- wave opens (wave 0: the starter draft).
+-- the value pickers), log (true: the run keeps its draft log and its
+-- health trace) and endless (true: a win goes on into Endless, where the
+-- ultimate fires once more as it does in the official run). Returns
+-- { status, wave, tick, hp, picks, refreshes, banishes, world, wonAt },
+-- wonAt being the tick a win ended on (nil for none), picks the card ids
+-- taken (Rank cards as "id:rank") and refreshes and banishes the uses
+-- spent; with log, also drafts, one { n, pick, keys } per pick in draft
+-- order (n the draft number, 0 the starter draft; pick the offer index
+-- taken, 0 a Skip; keys each offer's Balance.offerKey), and health, by
+-- wave, the tower's health in percent of its maximum (rounded down) as
+-- the draft after that wave opens (wave 0: the starter draft).
 function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   opts = opts or {}
   local ultFrom = opts.ultFrom
@@ -375,6 +377,7 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   if opts.log then drafts, health = {}, {} end
   local ult = false
   local noop = function() end
+  local wonAt
   while w.status == "running" and w.tick < Balance.LIMIT do
     local left
     if health and w.draft.open == 1 and health[w.wave] == nil then
@@ -411,12 +414,17 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
     if left and w.draft.refresh + w.draft.banish >= left then error("a draft input spent no use", 0) end
     Sim.drainEvents(w, noop)
     if after then after(w) end
+    if w.status == "won" and wonAt == nil then
+      wonAt = w.tick
+      -- Endless takes its input at once and runs on.
+      if opts.endless and Sim.queueInput(w, "endless") then ult = false end
+    end
   end
   local refresh, banish = Sim.draftUses(w.spec, w.header)
   return {
     status = w.status, wave = w.wave, tick = w.tick, hp = w.ent.hp[w.towerSlot], picks = picks,
     refreshes = refresh - w.draft.refresh, banishes = banish - w.draft.banish, world = w,
-    drafts = drafts, health = health,
+    drafts = drafts, health = health, wonAt = wonAt,
   }
 end
 

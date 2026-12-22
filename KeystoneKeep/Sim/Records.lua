@@ -14,11 +14,15 @@ local addonName, ns = ...
 --
 -- store = {
 --   best = { [class] = { s = record, verdict = "verified" | "differs" | nil } },
---   recent = { { class, keystone, status, wave, sim }, ... },
+--   endless = { [class] = { s = record, verdict = ... } },
+--   recent = { { class, keystone, status, wave, sim, endless }, ... },
 -- }
 -- verdict is what playing the record again found, kept once found; nil
--- until then. recent lists the last RECENT_MAX runs that ended, newest
--- first.
+-- until then. endless holds each class's best Endless run (Sim.Endless),
+-- ranked by keystone then wave: the whole run, its win and the Endless
+-- after it, which always ends lost. recent lists the last RECENT_MAX
+-- runs that ended, newest first, an Endless run's with endless true (nil
+-- for any other).
 
 local Sim = ns.Sim
 local Int = Sim.Int
@@ -133,6 +137,16 @@ function Records.decode(s)
   return r
 end
 
+-- Whether record r is of an Endless run: its log carries the win on into
+-- Endless. Playing it again checks that input was taken.
+function Records.isEndless(r)
+  local log = r.log
+  for i = 1, log.n do
+    if log.kind[i] == "endless" then return true end
+  end
+  return false
+end
+
 -- Replays ------------------------------------------------------------------
 
 -- Starts playing record r again on spec, its class's compiled content: a
@@ -152,8 +166,12 @@ end
 -- Plays one tick of replay rp: before the step, every logged input of the
 -- world's tick in log order, as the run queued them (design.md section 9).
 -- Returns nil while the run plays on, else the verdict: VERIFIED when it
--- ended as recorded, with every input taken again, the same status at the
--- same tick and the same world hash; DIFFERS otherwise.
+-- ended as recorded, with every input taken again, the same status on the
+-- same wave at the same tick and the same world hash; DIFFERS otherwise.
+-- (The hash holds the wave but r.wave is not hashed: an Endless record
+-- ranks by it.) A win the log
+-- carries on into Endless at the tick it ended plays on: the next call
+-- takes the endless input with that tick's other inputs.
 function Records.advance(rp)
   local w, r = rp.world, rp.r
   local log, c = r.log, rp.cursor
@@ -170,7 +188,8 @@ function Records.advance(rp)
     if w.tick > r.tick then return DIFFERS end
     return nil
   end
-  if w.status == r.status and w.tick == r.tick and rp.cursor > log.n and Sim.hash(w) == r.hash then
+  if w.status == "won" and c <= log.n and log.kind[c] == "endless" and log.tick[c] == w.tick then return nil end
+  if w.status == r.status and w.wave == r.wave and w.tick == r.tick and rp.cursor > log.n and Sim.hash(w) == r.hash then
     return VERIFIED
   end
   return DIFFERS
@@ -193,33 +212,41 @@ local function natural(v, max)
   return Int.isInt(v) and v >= 0 and v <= max
 end
 
+-- A saved map of class to { s, verdict }, made whole: an entry that is
+-- no such pair is dropped.
+local function loadBests(m)
+  local out = {}
+  if type(m) ~= "table" then return out end
+  local keys, n = keysOf(m)
+  for i = 1, n do
+    local class, e = keys[i], m[keys[i]]
+    if type(class) == "string" and type(e) == "table" and type(e.s) == "string" and len(e.s) <= MAX_TEXT then
+      local v = e.verdict
+      if v ~= VERIFIED and v ~= DIFFERS then v = nil end
+      out[class] = { s = e.s, verdict = v }
+    end
+  end
+  return out
+end
+
 -- The saved records, made whole: a malformed part starts over. A best
 -- record's string is decoded only when it is read.
 function Records.load(t)
   if type(t) ~= "table" then t = {} end
-  local best = {}
-  if type(t.best) == "table" then
-    local keys, n = keysOf(t.best)
-    for i = 1, n do
-      local class, e = keys[i], t.best[keys[i]]
-      if type(class) == "string" and type(e) == "table" and type(e.s) == "string" and len(e.s) <= MAX_TEXT then
-        local v = e.verdict
-        if v ~= VERIFIED and v ~= DIFFERS then v = nil end
-        best[class] = { s = e.s, verdict = v }
-      end
-    end
-  end
-  t.best = best
+  t.best = loadBests(t.best)
+  t.endless = loadBests(t.endless)
   local recent = {}
   if type(t.recent) == "table" then
     for i = 1, Records.RECENT_MAX do
       local e = t.recent[i]
       if type(e) ~= "table" or type(e.class) ~= "string" or len(e.class) > MAX_CLASS
         or not natural(e.keystone, Defs.KEYSTONE_MAX) or e.keystone < 1
-        or (e.status ~= "won" and e.status ~= "lost") or not natural(e.wave, MAX_WAVE) or not Int.isInt(e.sim) then
+        or (e.status ~= "won" and e.status ~= "lost") or not natural(e.wave, MAX_WAVE) or not Int.isInt(e.sim)
+        or (e.endless ~= nil and (e.endless ~= true or e.status ~= "lost")) then
         break
       end
-      recent[i] = { class = e.class, keystone = e.keystone, status = e.status, wave = e.wave, sim = e.sim }
+      recent[i] = { class = e.class, keystone = e.keystone, status = e.status, wave = e.wave, sim = e.sim,
+        endless = e.endless }
     end
   end
   t.recent = recent
@@ -236,19 +263,37 @@ local function beats(r, old, verdict)
   return old.sim ~= r.sim or old.content ~= r.content or verdict == DIFFERS
 end
 
+-- The same for an Endless run against its class's best Endless, ranked
+-- by keystone then wave: an Endless best that cannot be verified gives
+-- way to one that reaches its keystone and wave.
+local function beatsEndless(r, old, verdict)
+  if r.keystone ~= old.keystone then return r.keystone > old.keystone end
+  if r.wave ~= old.wave then return r.wave > old.wave end
+  return old.sim ~= r.sim or old.content ~= r.content or verdict == DIFFERS
+end
+
 -- Notes the ended run of world w in store: first among the recent runs,
 -- and, for a win that beats its class's best record (or a class with
 -- none, or whose record no longer decodes), as that best, with no verdict
--- yet. Returns true when it became the best.
+-- yet; an Endless run likewise against the class's best Endless. A win
+-- that goes on into Endless is noted twice: at the win, then as the
+-- Endless run once that ends. Returns true when it became the best.
 function Records.note(store, w)
   local r = Records.fromWorld(w)
+  local endless = w.endless or nil
   local recent = store.recent
   for i = Records.RECENT_MAX, 2, -1 do recent[i] = recent[i - 1] end
-  recent[1] = { class = r.class, keystone = r.keystone, status = r.status, wave = r.wave, sim = r.sim }
-  if r.status ~= "won" then return false end
-  local cur = store.best[r.class]
+  recent[1] = { class = r.class, keystone = r.keystone, status = r.status, wave = r.wave, sim = r.sim,
+    endless = endless }
+  local bests, better = store.best, beats
+  if endless then
+    bests, better = store.endless, beatsEndless
+  elseif r.status ~= "won" then
+    return false
+  end
+  local cur = bests[r.class]
   local old = cur and Records.decode(cur.s)
-  if old and not beats(r, old, cur.verdict) then return false end
-  store.best[r.class] = { s = Records.encode(r) }
+  if old and not better(r, old, cur.verdict) then return false end
+  bests[r.class] = { s = Records.encode(r) }
   return true
 end

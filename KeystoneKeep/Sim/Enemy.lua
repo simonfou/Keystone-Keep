@@ -46,6 +46,7 @@ local Effect = Sim.Effect
 local Trigger = Sim.Trigger
 local Rng = Sim.Rng
 local Buff = Sim.Buff
+local Endless = Sim.Endless
 local floorDiv = Int.floorDiv
 local bp = Int.bp
 
@@ -167,7 +168,7 @@ local function resolveCast(world, s, es, tg, stopD)
     local dir = ent.dir[s]
     if ent.seek[s] == 1 then dir = Int.rayOf(dx, dy) end
     for k = 1, es.castCount do
-      local a = World.spawnEnemy(world, es.castEnemy, besideRay(dir, k), d, world.spec.waveScale[world.wave])
+      local a = World.spawnEnemy(world, es.castEnemy, besideRay(dir, k), d, Endless.scaleAt(world.spec, world.wave))
       -- Called mid-phase, an add runs its first phase next tick.
       if a > 0 then world.cache.acted[a] = world.tick + 1 end
     end
@@ -435,7 +436,7 @@ function Enemy.splitAll(world)
   if n == 0 then return end
   local spec, ent = world.spec, world.ent
   local specs = spec.enemies
-  local scale = spec.waveScale[world.wave]
+  local scale = Endless.scaleAt(spec, world.wave)
   local running = world.status == "running"
   for i = 1, n do
     if running then
