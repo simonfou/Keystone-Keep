@@ -396,10 +396,6 @@ function Main.resetProgress()
 		end
 	end
 	dropRun()
-	if ns.Leaderboard then
-		ns.Leaderboard.stop()
-	end
-	noted = nil
 	db.resetBest = floors
 	db.profile = ns.Sim.Progress.load(nil)
 	db.records = ns.Sim.Records.load(nil)

@@ -5,7 +5,8 @@ local addonName, ns = ...
 -- enemy or boss killed, an affix beaten by a won run. The window's live
 -- run feeds it (UI/Driver.lua); the leaderboard's replays and the balance
 -- tools step worlds the window never holds, so they add nothing. States
--- only rise, and the saved data keeps them for the account:
+-- only rise, except by the player's reset (Main.resetProgress), and the
+-- saved data keeps them for the account:
 --
 -- db.codex = {
 --   cards = { [card id] = state },      -- class and neutral cards

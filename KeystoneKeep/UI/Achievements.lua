@@ -7,7 +7,7 @@ local addonName, ns = ...
 --
 -- and what those steps unlock: the hero's outfits (UI/Outfit.lua) and its
 -- tier 1 pieces (UI/Skin.lua) unlock here and nowhere else. Steps only
--- rise. They are weighed against the saved progress, codex and Endless
+-- rise, except by the player's reset (Main.resetProgress). They are weighed against the saved progress, codex and Endless
 -- waves silently at login, so a profile keeps whatever its bests and
 -- codex already reach, and after each step of the live run
 -- (Main.onProgress), which names the steps it earned in the chat and on

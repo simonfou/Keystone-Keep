@@ -1458,7 +1458,7 @@ end
 -- The seconds Reset everything stays shut after the question shows, so a
 -- double click on Reset progress cannot answer it.
 local RESET_DELAY = 3
-local RESET_LINES = 5
+local RESET_LINES = 6
 local RESET_BUTTON_W, RESET_BUTTON_BOTTOM = 130, 34
 
 local function resetWait(p)
@@ -1468,11 +1468,12 @@ end
 -- The lines of what the reset erases, with the counts the saved data holds.
 local function resetItems()
 	local L, db = ns.L, ns.db
-	local classes, wins, recent, entries = 0, 0, 0, 0
+	local classes, highest, wins, recent, entries = 0, 0, 0, 0, 0
 	local profile = db and db.profile
 	for _, c in pairs(profile and type(profile.classes) == "table" and profile.classes or {}) do
 		if type(c) == "table" and ((c.best or 0) > 0 or (c.unlocked or 1) > 1 or (c.nodes or 0) > 0 or next(c.claimed or {})) then
 			classes = classes + 1
+			highest = math.max(highest, c.best or 0)
 		end
 	end
 	local records = db and db.records
@@ -1486,13 +1487,15 @@ local function resetItems()
 		entries = ns.Codex.totals()
 	end
 	local earned, total = ns.Achievements.totals()
-	return {
-		L.RESET_ITEM_RUN,
-		string.format(L.RESET_ITEM_CLASSES_FMT, classes),
-		string.format(L.RESET_ITEM_RECORDS_FMT, wins, recent),
-		string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, earned, total),
-		string.format(L.RESET_ITEM_CODEX_FMT, entries),
-	}
+	local items = {}
+	if ns.Main.runInProgress() then
+		items[1] = L.RESET_ITEM_RUN
+	end
+	items[#items + 1] = string.format(L.RESET_ITEM_CLASSES_FMT, classes, highest)
+	items[#items + 1] = string.format(L.RESET_ITEM_RECORDS_FMT, wins, recent)
+	items[#items + 1] = string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, earned, total)
+	items[#items + 1] = string.format(L.RESET_ITEM_CODEX_FMT, entries)
+	return items
 end
 
 local function refreshReset(p)
@@ -1621,7 +1624,7 @@ local function buildOptions(p)
 		p.askItems[i] = f
 	end
 	p.askWarning = label(p)
-	p.askWarning:SetPoint("TOP", p, "TOP", 0, -168)
+	p.askWarning:SetPoint("TOP", p, "TOP", 0, -184)
 	p.askWarning:SetWidth(W - 2 * OPTION_LEFT)
 	p.askWait = label(p)
 	p.askWait:SetPoint("BOTTOM", p, "BOTTOM", 0, RESET_BUTTON_BOTTOM + 28)
@@ -1650,7 +1653,7 @@ local function buildOptions(p)
 			refreshOptions(self)
 		end
 	end)
-	p:SetScript("OnHide", function(self)
+	p:HookScript("OnHide", function(self)
 		self.asking = false
 	end)
 end

@@ -113,6 +113,8 @@ test("reset: a full profile empties part by part, the settings, the window and t
   c.frame(0.05)
   check(ns.Main.runInProgress(), "a run is in progress")
   db.fault = { message = "x", tick = 1, version = "v" }
+  db.run = ns.Sim.snapshot(ns.Driver.getWorld())
+  db.runPoints = { paid = 3, unlocked = 0 }
   local kept = { settings = fp({ class = db.settings.class, bragMuted = db.settings.bragMuted,
     bragChannel = db.settings.bragChannel, versionNotice = db.settings.versionNotice,
     outfits = db.settings.outfits, minimapAngle = db.settings.minimapAngle }),
@@ -160,11 +162,13 @@ test("reset: the replay under way and the run in progress stop", function()
   end
   eq(ns.Leaderboard.checking(), "WARRIOR", "the best win's replay runs")
   reset(c, ns)
-  eq(ns.Leaderboard.checking(), nil, "no replay after the reset")
+  c.click(ns.Menu.tile("records"))
+  for _ = 1, 20 do c.frame(0.05) end
+  eq(ns.Leaderboard.checking(), nil, "no replay after the reset, the records shown")
   for _, row in ipairs(ns.Leaderboard.rows()) do
     eq(row.keystone, 0, row.class .. ": no win on the leaderboard")
+    check(row.state ~= ns.Leaderboard.CHECKING, row.class .. ": not checking")
   end
-  for _ = 1, 20 do c.frame(0.05) end
   eq(fp(ns.db.records), fp(ns.Sim.Records.load(nil)), "nothing wrote the erased records again")
 end)
 
@@ -205,13 +209,31 @@ test("reset: the window asks first, Reset everything works after three seconds, 
     settings = db.settings }), before, "nothing erased")
 end)
 
+test("reset: the question lists the counts, the best keystone, and the run only when one is in progress", function()
+  local c, ns = session(fullSave())
+  local L = ns.L
+  ask(c, ns)
+  check(shows(c, "- " .. string.format(L.RESET_ITEM_CLASSES_FMT, 3, 7)), "three classes played, best +7")
+  check(shows(c, "- " .. string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, ns.Achievements.totals(), 30)), "the achievements")
+  check(not shows(c, "- " .. L.RESET_ITEM_RUN), "no run in progress: no line about one")
+  c.click(c.button(L.CANCEL))
+  c.click(c.button(L.BACK))
+  ns.Main.setClass("MAGE")
+  ns.Main.newRun()
+  c.frame(0.05)
+  ask(c, ns)
+  check(shows(c, "- " .. L.RESET_ITEM_RUN), "a run in progress: its line")
+end)
+
 test("reset: no slash command wipes, and /kk reset still only puts the window back", function()
   local c, ns = session(fullSave())
   local db = ns.db
   local before = fp({ profile = db.profile, codex = db.codex, achievements = db.achievements, settings = db.settings })
+  check(db.window ~= nil, "a window place is saved")
   c.slash("/kk reset")
   c.slash("/kk reset progress")
   c.slash("/kk reset everything")
+  eq(db.window, nil, "the window's saved place is cleared: /kk reset kept its meaning")
   eq(fp({ profile = db.profile, codex = db.codex, achievements = db.achievements, settings = db.settings }),
     before, "the saved progress is whole")
 end)

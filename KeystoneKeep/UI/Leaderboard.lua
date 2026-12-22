@@ -266,11 +266,6 @@ function Leaderboard.update()
 	return math.floor(100 * at / math.max(1, of)) ~= before
 end
 
--- Stops the replay under way, when the records it reads are erased.
-function Leaderboard.stop()
-	current = nil
-end
-
 -- The class whose record plays again now, or nil.
 function Leaderboard.checking()
 	return current and current.class
