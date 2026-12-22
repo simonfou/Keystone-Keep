@@ -4,7 +4,8 @@ local addonName, ns = ...
 -- hero can wear on Forever in place of the one its class's best keystone
 -- gives (Content.skins), each a set of armour pieces keyed by the slot
 -- names of Skin.SLOTS. A slot an outfit has no piece for is bare; the
--- weapon stays the keystone's. UI/Outfit.lua says which are unlocked and
+-- weapon stays the keystone's. Achievements unlock them
+-- (Content/Achievements.lua); UI/Outfit.lua says which are unlocked and
 -- which the player chose.
 --
 -- Thirteen outfits: one per class (class), its rank 13 honour set, in

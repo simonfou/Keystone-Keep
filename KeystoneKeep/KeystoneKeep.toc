@@ -50,6 +50,7 @@ Content\Druid.lua
 Content\Looks.lua
 Content\RosterLooks.lua
 Content\Outfits.lua
+Content\Achievements.lua
 Content\Skins.lua
 
 # Locales and UI: presentation.
@@ -80,5 +81,6 @@ UI\Brag.lua
 UI\VersionCheck.lua
 UI\Leaderboard.lua
 UI\Codex.lua
+UI\Achievements.lua
 UI\Window.lua
 UI\Main.lua

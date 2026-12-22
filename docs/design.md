@@ -348,9 +348,22 @@ Two trees, bought with points from official runs:
 
 Reasons to keep playing besides talents:
 
-- **Achievements unlock tower skins** (cosmetic only): outfits the
-  tower's hero wears (section 8). Until the achievements exist, keystone
-  wins unlock them.
+- **Achievements** (`Content.achievements`, `UI/Achievements.lua`):
+  goals a profile reaches once for good, thirty of them on a panel of
+  three tabs. Each class has an Adept (a win at keystone +5 with it) and
+  a Champion of six steps (wins at +10 to +15); each armour type a
+  Veteran (a win at +7 with any class of that type); the codex has
+  eight (100 and 220 entries completed, every entry, every card of one
+  class, every neutral card, every enemy, every boss, every affix
+  beaten). They are the only path that unlocks the tower's cosmetic
+  rewards (section 8): an Adept its class's outfit, a Veteran its armour
+  type's, each Champion step one piece of the class's tier 1 set. The
+  steps earned are kept for the account (`db.achievements`: each
+  achievement's steps by id, an id this version does not know kept) and
+  never fall. They are weighed silently at login, so a profile keeps
+  what its bests and codex already reach, and after each step of a run,
+  which names each step it earned in the chat and on its end screen.
+  Endless brings achievements of its own.
 - The highest keystone level, tracked per class.
 - New classes to level.
 - A **codex** to complete: one entry per card, enemy, boss and affix, from
@@ -551,8 +564,8 @@ class that needs a new primitive adds it for every class.
   murlocs, the Scourge, the Defias, the gnolls and kobolds, the ogres
   and the demons make eleven pairs, and each creature family added
   widens the pairs a run draws from.
-- About 30 achievements and 13 skins: an outfit of its own per class
-  and one per armour type (section 8).
+- Thirty achievements (section 6), Endless's to come, and 13 skins: an
+  outfit of its own per class and one per armour type (section 8).
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
 
@@ -593,15 +606,14 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   dungeon set per keystone, in the order wrist, waist, feet, hands,
   legs, shoulder, chest, head; the prestige weapon (a dungeon drop or a
   class quest reward, of the same kind as the plain one) from keystone
-  9; then one piece of Forever's own tier 1 set of the class per
-  keystone from 10 to 15, over the dungeon set's piece of its slot, in
-  the order feet, hands, legs, shoulder, chest, head. Forever's tier 1
-  has six pieces, none for the wrists or the waist, which keep the
-  dungeon set's; a class's role variants of it share one look. Keystones
-  10 to 15 grant tier 1 until the achievements exist; then their unlock
-  path grants it. A win that raises the class's best names the piece
-  earned on the
-  end screen. Only items the client holds records for can draw, after a
+  9; then each piece of Forever's own tier 1 set of the class that its
+  Champion achievement unlocked (section 6), one a step from a win at
+  keystone 10 to one at 15 in the order feet, hands, legs, shoulder,
+  chest, head, over the dungeon set's piece of its slot. Forever's tier
+  1 has six pieces, none for the wrists or the waist, which keep the
+  dungeon set's; a class's role variants of it share one look. A win
+  names on the end screen the piece it earned, a tier 1 piece under its
+  Champion step. Only items the client holds records for can draw, after a
   load request: every piece's data is requested and waited for before
   the model is touched, and the hero shows only once no try-on was
   refused, the model and its geometry are ready, every slot reads back
@@ -632,17 +644,16 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   dresses every armour slot from its pieces, bare where it has none,
   and the weapon stays the keystone's; the hero's gates are the same.
   Every piece has a valid server-sent record (build 71542) and an
-  appearance row. Until the achievements exist, a win unlocks them, by
-  a rule `UI/Outfit.lua` alone holds so that the achievements can
-  replace it: a class outfit at keystone +5 with its class, a shared
-  one at +7 with any class of its armour type. The rule reads the bests
-  the profile already holds, so nothing of it is saved. Run setup shows
-  the outfit under the class, with arrows over the keystone's and each
-  unlocked outfit and a tooltip naming how each unlocks. The choice is
+  appearance row. The achievements unlock them (section 6): a class
+  outfit with its class's Adept, a win at keystone +5 with it; a shared
+  one with its armour type's Veteran, a win at +7 with any class of
+  that type. Run setup shows the outfit under the class, with arrows
+  over the keystone's and each unlocked outfit and a tooltip naming the
+  achievement that unlocks each. The choice is
   saved per class (`settings.outfits`, by key); a locked or unknown one
   dresses the keystone's outfit and stays saved, and a new choice
   dresses the hero again at the next frame. A win that unlocks an
-  outfit names it on the end screen.
+  outfit names it on the end screen, under its achievement.
 - **Gestures**: the tower's model, hero or creature, plays its attack or
   cast animation (`SetAnimation`) when the tower fires anything but a
   buff, for the ability with the longest cooldown among the shots of one

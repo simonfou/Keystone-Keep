@@ -22,9 +22,10 @@ Main.runReward = 0
 -- The ended world whose run the records noted, so a run is noted once.
 local noted
 
--- The hero's outfits that win unlocked (UI/Outfit.lua), for the end
--- screen; empty when it unlocked none. Not saved.
-Main.runOutfits = {}
+-- The achievement steps the run earned (UI/Achievements.lua), each
+-- { row, from, to }, for the end screen; empty when it earned none. Not
+-- saved.
+Main.runAchievements = {}
 
 local function saveRunPoints()
 	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
@@ -107,7 +108,7 @@ local function dropRun()
 	Main.runPaid = 0
 	Main.runUnlocked = 0
 	Main.runReward = 0
-	Main.runOutfits = {}
+	Main.runAchievements = {}
 	ns.db.runPoints = nil
 	ns.db.run = nil
 	ns.db.fault = nil
@@ -317,7 +318,7 @@ local function startRun(header)
 	Main.runPaid = 0
 	Main.runUnlocked = 0
 	Main.runReward = 0
-	Main.runOutfits = {}
+	Main.runAchievements = {}
 	saveRunPoints()
 	ns.db.fault = nil
 	ns.db.settings.class = header.class
@@ -403,12 +404,19 @@ function Main.onProgress(world)
 	-- whatever the brag does.
 	if won and c.best > best then
 		Main.runReward = c.best
-		local Outfit = ns.Outfit
-		if Outfit and Outfit.enabled() then
-			Outfit.unlockedBy(h.class, best, c.best, Main.runOutfits)
-		end
 		if ns.Brag then
 			ns.Brag.onNewBest(world, h.class, c.best)
+		end
+	end
+	-- The achievement steps the claim and the codex (noted just before)
+	-- reach now, each named once in the chat.
+	local Achievements = ns.Achievements
+	if Achievements then
+		local news = Main.runAchievements
+		local first = #news + 1
+		Achievements.update(news)
+		for i = first, #news do
+			ns.Api.print(Achievements.newsLine(news[i], true))
 		end
 	end
 	-- An ended run goes to the records, once; an unranked one does not.
@@ -518,12 +526,18 @@ function Main.endHint(world)
 		local name = ns.Api.itemName(item)
 		parts[#parts + 1] = name and string.format(L.END_HERO_FMT, name) or L.END_HERO
 	end
-	-- Each outfit the win unlocked, by its name for the player's faction.
-	local outfits = Main.runOutfits
-	if #outfits > 0 then
+	-- Each achievement step the run earned, then what each step unlocked:
+	-- an outfit by its name for the player's faction, a tier 1 piece by
+	-- the client's name for it once its data is in.
+	local news, Achievements = Main.runAchievements, ns.Achievements
+	if #news > 0 then
 		local faction = ns.Api.playerFaction()
-		for i = 1, #outfits do
-			parts[#parts + 1] = string.format(L.END_OUTFIT_FMT, ns.Outfit.name(outfits[i], faction))
+		for i = 1, #news do
+			local n = news[i]
+			parts[#parts + 1] = Achievements.newsLine(n)
+			for k = n.from + 1, n.to do
+				parts[#parts + 1] = Achievements.rewardLine(n.row, k, faction)
+			end
 		end
 	end
 	-- A win that opens the next level names the affixes it brings.

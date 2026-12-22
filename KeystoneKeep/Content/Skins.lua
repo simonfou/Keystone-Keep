@@ -29,13 +29,13 @@ local addonName, ns = ...
 -- keystone won in the order of Skin.SLOTS (wrist, waist, feet, hands,
 -- legs, shoulder, chest, head); plain, the weapon until keystone 9, and
 -- prestige from keystone 9 on, each { main = id, off = id } with off
--- only for a pair; tier1, Forever's own tier 1 set of the class, one
--- piece per keystone won from 10 in the order of Skin.TIER1_SLOTS, each
--- over the set's piece of its slot. Forever's tier 1 has no wrist or
--- waist piece, and a class's role variants share one look, so one
--- variant stands for all. Its attack and cast play on the hero; its
--- zoom scales the camera's distance as a skin's does. Only items the
--- client holds records for can draw.
+-- only for a pair; tier1, Forever's own tier 1 set of the class, each
+-- piece worn once a step of the class's Champion achievement unlocked it
+-- (Content/Achievements.lua), over the set's piece of its slot.
+-- Forever's tier 1 has no wrist or waist piece, and a class's role
+-- variants share one look, so one variant stands for all. Its attack and
+-- cast play on the hero; its zoom scales the camera's distance as a
+-- skin's does. Only items the client holds records for can draw.
 --
 -- heroRaces, on Forever: the race the hero shows, by race id (the third
 -- result of UnitRace, which tells the two Skyborne apart). known lists

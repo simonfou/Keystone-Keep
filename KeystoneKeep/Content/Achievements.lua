@@ -1,0 +1,148 @@
+local addonName, ns = ...
+
+-- Presentation only, outside the hashed content: the achievements
+-- (design.md section 6), goals a profile reaches once for good, and what
+-- reaching them unlocks. UI/Achievements.lua weighs them against the saved
+-- progress and codex, saves the steps earned, and is the only place the
+-- hero's outfits (Content/Outfits.lua) and tier 1 pieces (Content/Skins.lua)
+-- unlock from.
+--
+-- A row:
+--   id       its key in the saved steps: kept for good, never given to
+--            another goal.
+--   tab      the panel's tab it shows in: "class", "armour" or "codex".
+--   name     the locale key of its name; a class row's names the class
+--            (%s), the others are whole.
+--   icon     a file id under Interface/Icons the Forever client holds.
+--   class    a class row's class; armour, an armour row's type, as
+--            Content.classArmour gives it.
+--   kind     what it counts: "best", the highest keystone won with its
+--            class or, for an armour row, with any class of its type;
+--            "codex", the codex entries of its part done (UI/Codex.lua).
+--   part     a codex row's entries: "all", every entry; "class", the cards
+--            of one class, the class closest to all of them; "neutral",
+--            the neutral cards; "enemies", "bosses" or "affixes".
+--   desc     a codex row's locale key for its goal, formatted with its
+--            step's count when it has steps. A best row's goal is said
+--            from its kind, class or armour and steps.
+--   steps    the count each step needs, rising. A codex row without steps
+--            has one: every entry of its part, however many the content
+--            holds.
+--   rewards  by step, what that step unlocks: { outfit = key } of
+--            Content.outfits, or { tier1 = slot }, the row's class's tier 1
+--            piece of that slot.
+--
+-- The rewards keep the keystone rules that granted them before the
+-- achievements: a class's outfit at a win at +5 with it, an armour type's
+-- at +7 with any class of that type, and the tier 1 pieces at +10 to +15
+-- in the order of Skin.TIER1_SLOTS; a profile's bests earn them again.
+
+local Content = ns.Content or {}
+ns.Content = Content
+
+-- Each class's icon (interface/icons/classicon_<class>).
+local CLASS_ICON = {
+	WARRIOR = 626008,
+	PALADIN = 626003,
+	HUNTER = 626000,
+	ROGUE = 626005,
+	PRIEST = 626004,
+	SHAMAN = 626006,
+	MAGE = 626001,
+	WARLOCK = 626007,
+	DRUID = 625999,
+}
+-- achievement_challengemode_gold
+local CHAMPION_ICON = 618858
+
+-- The rows in the panel's order. The lint of this file's section bars the
+-- length operator, so they are counted as they are added.
+local rows, n = {}, 0
+local function add(row)
+	n = n + 1
+	rows[n] = row
+end
+
+-- The classes in the order of Content.classes, loaded before this file.
+local classes = Content.classes
+local i = 1
+while classes[i] do
+	local class = classes[i]
+	add({
+		id = class .. "_ADEPT",
+		tab = "class",
+		name = "ACH_ADEPT_FMT",
+		icon = CLASS_ICON[class],
+		class = class,
+		kind = "best",
+		steps = { 5 },
+		rewards = { { outfit = class } },
+	})
+	add({
+		id = class .. "_CHAMPION",
+		tab = "class",
+		name = "ACH_CHAMPION_FMT",
+		icon = CHAMPION_ICON,
+		class = class,
+		kind = "best",
+		steps = { 10, 11, 12, 13, 14, 15 },
+		rewards = {
+			{ tier1 = "feet" },
+			{ tier1 = "hands" },
+			{ tier1 = "legs" },
+			{ tier1 = "shoulder" },
+			{ tier1 = "chest" },
+			{ tier1 = "head" },
+		},
+	})
+	i = i + 1
+end
+
+local function veteran(key, icon)
+	add({
+		id = key .. "_VETERAN",
+		tab = "armour",
+		name = "ACH_" .. key .. "_VETERAN",
+		icon = icon,
+		armour = key,
+		kind = "best",
+		steps = { 7 },
+		rewards = { { outfit = key } },
+	})
+end
+-- inv_chest_cloth_04, inv_chest_leather_03, inv_chest_chain_05,
+-- inv_chest_plate03
+veteran("CLOTH", 132645)
+veteran("LEATHER", 132718)
+veteran("MAIL", 132627)
+veteran("PLATE", 132738)
+
+local codex = {
+	-- inv_misc_book_09
+	{ id = "CODEX_100", icon = 133741, part = "all", desc = "ACH_CODEX_N_FMT", steps = { 100 } },
+	-- inv_misc_book_10
+	{ id = "CODEX_220", icon = 133742, part = "all", desc = "ACH_CODEX_N_FMT", steps = { 220 } },
+	-- inv_misc_book_11
+	{ id = "CODEX_ALL", icon = 133743, part = "all", desc = "ACH_CODEX_ALL_DESC" },
+	-- inv_misc_ticket_tarot_stack_01
+	{ id = "CODEX_CLASS", icon = 134493, part = "class", desc = "ACH_CODEX_CLASS_DESC" },
+	-- inv_misc_bag_10
+	{ id = "CODEX_NEUTRAL", icon = 133639, part = "neutral", desc = "ACH_CODEX_NEUTRAL_DESC" },
+	-- inv_misc_monsterhead_01
+	{ id = "CODEX_ENEMIES", icon = 134299, part = "enemies", desc = "ACH_CODEX_ENEMIES_DESC" },
+	-- inv_misc_head_dragon_black
+	{ id = "CODEX_BOSSES", icon = 134154, part = "bosses", desc = "ACH_CODEX_BOSSES_DESC" },
+	-- inv_misc_bone_humanskull_01
+	{ id = "CODEX_AFFIXES", icon = 133730, part = "affixes", desc = "ACH_CODEX_AFFIXES_DESC" },
+}
+i = 1
+while codex[i] do
+	local row = codex[i]
+	row.tab = "codex"
+	row.name = "ACH_" .. row.id
+	row.kind = "codex"
+	add(row)
+	i = i + 1
+end
+
+Content.achievements = rows

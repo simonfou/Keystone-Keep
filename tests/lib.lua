@@ -767,6 +767,48 @@ function T.overlayProblem(c, ns)
 end
 
 ---------------------------------------------------------------------------
+-- A won run in the window
+
+-- Wins a run of class at keystone level, on client c whose addon is ans,
+-- for a profile whose best for the class is best, through the Driver;
+-- returns its world. What that best reaches of the achievements is earned
+-- before the run, as the wins that raised it would have earned it. With
+-- pick, the first offer of the draft the run opens with is picked first,
+-- which reports the run's progress as a step of it.
+function T.winAt(c, ans, class, level, best, pick)
+  local Main, P = ans.Main, ans.Sim.Progress
+  if Main.runInProgress() then Main.abandon() end
+  T.check(Main.setClass(class), class .. " chosen")
+  P.unlock(ans.db.profile, class, level)
+  P.class(ans.db.profile, class).best = best
+  ans.Achievements.update()
+  Main.setLevel(level, class)
+  Main.newRun()
+  local world = ans.Driver.getWorld()
+  T.eq(world.header.keystone, level, "the run's keystone")
+  -- The run's first frame asks for its items; the win comes later.
+  c.frame(0.05)
+  if pick then
+    T.eq(ans.Panels.current(), "draft", "the run's first draft open")
+    c.click(ans.Panels.frames.draft.offers[1])
+    c.frame(0.05)
+  end
+  c.time = c.time + 1
+  local step = ans.Sim.step
+  ans.Sim.step = function(w)
+    step(w)
+    w.status = "won"
+  end
+  for _ = 1, 10 do
+    if world.status ~= "running" then break end
+    c.frame(0.05)
+  end
+  ans.Sim.step = step
+  T.eq(world.status, "won", "the run won")
+  return world
+end
+
+---------------------------------------------------------------------------
 -- Registry and runner
 
 T.tests = {}

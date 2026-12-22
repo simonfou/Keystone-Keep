@@ -234,7 +234,7 @@ T.eachClass("the Talents screen shows its tree left of the divider and The Keep 
   eq(sizes, 4, "four sizes")
 end)
 
-test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 and the other panels to 0.797", function()
+test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765, the home to 0.787 and the draft to 0.797", function()
   local c, ns = session()
   c.slash("/kk")
   ns.Panels.layout(251, 255)
@@ -246,11 +246,13 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765 an
   eq(frames.talents.kkW .. " x " .. frames.talents.kkH, "328 x 320", "the Talents screen's size")
   eq(("%.4f"):format(frames.talents:GetScale()), ("%.4f"):format(251 / 328), "the Talents screen's scale")
   eq(("%.3f"):format(frames.talents:GetScale()), "0.765", "0.765")
+  -- The home's four tiles, Talents, Achievements, Codex and Leaderboard,
+  -- take two rows, which make it 4 units taller than the draft.
+  local want = { setup = "280 x 324: 0.787", draft = "280 x 320: 0.797" }
   local others = 0
   for name, p in pairs(frames) do
     if name ~= "talents" then
-      eq(p.kkW .. " x " .. p.kkH, "280 x 320", name .. ": its size")
-      eq(("%.3f"):format(p:GetScale()), "0.797", name .. ": its scale")
+      eq(("%s x %s: %.3f"):format(p.kkW, p.kkH, p:GetScale()), want[name], name .. ": its size and scale")
       others = others + 1
     end
   end

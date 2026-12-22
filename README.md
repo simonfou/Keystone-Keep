@@ -24,6 +24,11 @@ friends yet: that waits for a test between two clients in game.
 The setup screen's Codex lists every card, enemy, boss and affix,
 unseen until a run shows it, then picked, killed or beaten.
 
+Its Achievements list thirty goals reached once for good: wins at
+keystone +5 and +10 to +15 with each class, at +7 with each armour type,
+and parts of the codex completed. On Forever they unlock the hero's
+outfits and the pieces of its tier 1 set.
+
 Target clients:
 
 - WoW Forever (1.60.x)

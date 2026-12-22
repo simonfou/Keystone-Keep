@@ -47,21 +47,30 @@ local SKINS = {
 local OWN = setmetatable({ skins = SKINS }, { __index = ns.Content })
 
 -- The board and the skin on a Forever mock client made with opts,
--- reading content (the tests' own skins by default); best is the class's
--- best keystone Main gives (none: no Main). before(c) runs before any
--- file loads.
+-- reading content (the tests' own skins by default); best is every
+-- class's best keystone, as Main gives it and the saved profile holds it,
+-- with what it reaches of the achievements earned, as the wins that
+-- raised it would have (none: no Main and no saved data). extra's fields
+-- go on the namespace, a db among them earning what its profile reaches.
+-- before(c) runs before any file loads.
 local function heroed(opts, best, before, content, extra)
   local c = T.client(opts)
   c.env.GetBuildInfo = function() return "1.60.1", "71542", "Dec 17 2026", 16001 end
   c.env.issecretvalue = function(v) return v == c.SECRET end
   if before then before(c) end
   local bns = { Content = content or OWN, Sim = Sim }
-  if best then bns.Main = { best = function() return best end } end
+  if best then
+    bns.Main = { best = function() return best end }
+    local classes = {}
+    for _, class in ipairs(ns.Content.classes) do classes[class] = { best = best } end
+    bns.db = { profile = { classes = classes }, achievements = {} }
+  end
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua", "UI/Menu.lua", "UI/Achievements.lua" }) do
     c.load(rel, bns)
   end
+  if bns.db then bns.Achievements.update() end
   local board = bns.Board.create(c.UIParent)
   board:SetSize(500, 500)
   board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
@@ -77,9 +86,11 @@ local function run(class, seed)
   return w
 end
 
--- What class's hero wears at best on the mock's actor.
+-- What class's hero wears at best on the mock's actor, with the tier 1
+-- pieces its achievements unlocked.
 local function outfit(bns, c, class, best)
-  return c.outfitWorn(bns.Skin, bns.Content.skins[class].hero, best or 0)
+  local tier1 = bns.Achievements.tier1(class, {})
+  return c.outfitWorn(bns.Skin, bns.Content.skins[class].hero, best or 0, nil, tier1)
 end
 
 -- Renders w n times, STEP apart, and fails at the first render after
@@ -675,21 +686,25 @@ test("hero: a bow in the ranged slot reads back; a pair of weapons names its han
   eq(worn[16] .. " " .. worn[17], "903 904", "both hands worn")
 end)
 
--- Skin.outfit's list for hero h at best, in wear's pieces when given:
--- id@slot each, /hand where it names one.
-local function outfitList(Skin, h, best, wear)
+-- Skin.outfit's list for hero h at best, in wear's pieces when given,
+-- with the tier 1 slots of tier1 unlocked: id@slot each, /hand where it
+-- names one.
+local function outfitList(Skin, h, best, wear, tier1)
   local ids, hands, slots = {}, {}, {}
-  local n = Skin.outfit(h, best, ids, hands, slots, wear)
+  local n = Skin.outfit(h, best, ids, hands, slots, wear, tier1)
   local out = {}
   for i = 1, n do out[i] = ids[i] .. "@" .. slots[i] .. (hands[i] and ("/" .. hands[i]) or "") end
   return table.concat(out, " ")
 end
 
-test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9, then tier 1 piece by piece from 10", function()
+-- Intent (docs/design.md, "Tower skins"): the hero dresses for its class's
+-- best keystone, a set piece per keystone and the prestige weapon at 9,
+-- and wears each tier 1 piece its achievements unlocked over the set's.
+test("hero: the outfit is the starting look, the set earned piece by piece, the prestige weapon at 9, and each tier 1 piece unlocked over its slot", function()
   local bns = heroed()
   local Skin = bns.Skin
   local h = SKINS.ROGUE.hero
-  local function list(best) return outfitList(Skin, h, best) end
+  local function list(best, tier1) return outfitList(Skin, h, best, nil, tier1) end
   local plain = "901@16/MAINHANDSLOT 902@17/SECONDARYHANDSLOT"
   local start = "101@9 102@6 103@8 104@10 105@7 106@5 "
   eq(list(0), start .. plain, "0: the starting look, head and shoulders bare")
@@ -702,43 +717,47 @@ test("hero: the outfit is the starting look, the set earned piece by piece, the 
   eq(list(6), "801@9 802@6 803@8 804@10 805@7 806@3 106@5 " .. plain, "6: the shoulders")
   eq(list(8), "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. plain, "8: the whole set, the plain weapons")
   local prestige = "903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT"
-  eq(list(9), "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. prestige, "9: the prestige weapons")
+  local whole = "801@9 802@6 803@8 804@10 805@7 806@3 807@5 808@1 " .. prestige
+  eq(list(9), whole, "9: the prestige weapons")
+  eq(list(15), whole, "15 with no tier 1 unlocked dresses as 9")
   -- Forever's tier 1 has no wrist or waist piece: the set's stay.
-  eq(list(10), "801@9 802@6 851@8 804@10 805@7 806@3 807@5 808@1 " .. prestige, "10: the tier 1 feet")
-  eq(list(11), "801@9 802@6 851@8 852@10 805@7 806@3 807@5 808@1 " .. prestige, "11: the tier 1 hands")
-  eq(list(13), "801@9 802@6 851@8 852@10 853@7 854@3 807@5 808@1 " .. prestige, "13: the tier 1 legs and shoulders")
-  local full = "801@9 802@6 851@8 852@10 853@7 854@3 855@5 856@1 " .. prestige
-  eq(list(15), full, "15: the whole tier 1, the set's wrists and waist")
-  eq(list(17), full, "17 dresses as 15")
+  eq(list(9, { feet = true }), "801@9 802@6 851@8 804@10 805@7 806@3 807@5 808@1 " .. prestige, "the tier 1 feet")
+  eq(list(12, { feet = true, legs = true, shoulder = true }),
+    "801@9 802@6 851@8 804@10 853@7 854@3 807@5 808@1 " .. prestige, "the feet, legs and shoulders, the hands still the set's")
+  local all = { feet = true, hands = true, legs = true, shoulder = true, chest = true, head = true }
+  eq(list(15, all), "801@9 802@6 851@8 852@10 853@7 854@3 855@5 856@1 " .. prestige,
+    "the whole tier 1, the set's wrists and waist")
+  eq(list(3, { feet = true, head = true }), "801@9 802@6 851@8 104@10 105@7 106@5 856@1 " .. plain,
+    "unlocked at a lower best, as a best that fell: each piece over the start, the plain weapons")
   eq(table.concat(Skin.SLOTS, " "), "wrist waist feet hands legs shoulder chest head", "the earning order")
-  eq(table.concat(Skin.TIER1_SLOTS, " "), "feet hands legs shoulder chest head", "the tier 1 earning order")
   eq(Skin.PRESTIGE, 9, "the prestige weapon at 9")
-  eq(Skin.BEST_MAX, 15, "the tier 1 head at 15, the last piece")
   local ids, hands, slots = {}, {}, {}
-  local n = Skin.outfit(SKINS.WARRIOR.hero, 15, ids, hands, slots)
-  eq(table.concat(ids, " ", 1, n), "401 402 403 404 405 406 407 408 502", "no tier 1: the set at 15")
+  local n = Skin.outfit(SKINS.WARRIOR.hero, 15, ids, hands, slots, nil, all)
+  eq(table.concat(ids, " ", 1, n), "401 402 403 404 405 406 407 408 502", "a hero with no tier 1: the set")
   -- A single weapon names no hand.
   n = Skin.outfit(SKINS.MAGE.hero, 9, ids, hands, slots)
   eq(ids[n] .. " " .. slots[n] .. " " .. tostring(hands[n]), "702 16 nil", "the Mage's prestige staff")
 end)
 
-test("hero: the reward item is the set's piece of the keystone's slot, the prestige main hand at 9, the tier 1 piece from 10 to 15, nil off Forever", function()
+test("hero: the reward item is the set's piece of the keystone's slot, the prestige main hand at 9, a tier 1 piece by its slot, nil off Forever", function()
   local bns = heroed()
   local Skin = bns.Skin
   eq(Skin.rewardItem("ROGUE", 1), 801, "1: the wrists")
   eq(Skin.rewardItem("ROGUE", 4), 804, "4: the hands")
   eq(Skin.rewardItem("ROGUE", 8), 808, "8: the head")
   eq(Skin.rewardItem("ROGUE", 9), 903, "9: the main hand")
-  eq(Skin.rewardItem("ROGUE", 10), 851, "10: the tier 1 feet")
-  eq(Skin.rewardItem("ROGUE", 14), 855, "14: the tier 1 chest")
-  eq(Skin.rewardItem("ROGUE", 15), 856, "15: the tier 1 head")
-  eq(Skin.rewardItem("ROGUE", 16), nil, "16: nothing new")
-  eq(Skin.rewardItem("WARRIOR", 10), nil, "10, no tier 1: nothing")
+  eq(Skin.rewardItem("ROGUE", 10), nil, "10: no keystone piece, tier 1 comes with the achievements")
   eq(Skin.rewardItem("ROGUE", 0), nil, "0: nothing")
   eq(Skin.rewardItem("PALADIN", 1), nil, "no hero")
-  local cns, c = heroed(nil, nil, function(c0) c0.env.GetBuildInfo = function() return "1.15.9", "70576", "", 11509 end end)
+  eq(Skin.tier1Item("ROGUE", "feet"), 851, "the tier 1 feet")
+  eq(Skin.tier1Item("ROGUE", "head"), 856, "the tier 1 head")
+  eq(Skin.tier1Item("ROGUE", "wrist"), nil, "no tier 1 wrists")
+  eq(Skin.tier1Item("WARRIOR", "feet"), nil, "a hero with no tier 1")
+  local cns = heroed(nil, nil, function(c0) c0.env.GetBuildInfo = function() return "1.15.9", "70576", "", 11509 end end)
   eq(cns.Skin.rewardItem("ROGUE", 1), nil, "Classic Era: nil")
-  -- A world requests the piece its win would earn.
+  eq(cns.Skin.tier1Item("ROGUE", "feet"), nil, "Classic Era: no tier 1")
+  -- A world requests the pieces its win would earn.
+  local c
   bns, c = heroed(nil, 3)
   local w = Sim.newRun({ seed = 3, keystone = 4, class = "ROGUE" })
   play(bns, c, w, 1, {})
@@ -750,8 +769,13 @@ test("hero: the reward item is the set's piece of the keystone's slot, the prest
   eq(c.itemRequests[806], nil, "nothing to earn: the shoulders not asked for")
   bns, c = heroed(nil, 9)
   play(bns, c, Sim.newRun({ seed = 3, keystone = 10, class = "ROGUE" }), 1, {})
-  eq(c.itemRequests[851], 1, "keystone 10 over best 9: the tier 1 feet asked for")
+  eq(c.itemRequests[851], 1, "keystone 10 over best 9: the tier 1 feet its Champion's first step unlocks asked for")
   eq(c.itemRequests[852], nil, "the tier 1 hands not asked for")
+  bns, c = heroed(nil, 11)
+  play(bns, c, Sim.newRun({ seed = 3, keystone = 13, class = "ROGUE" }), 1, {})
+  eq(c.itemRequests[851] .. " " .. c.itemRequests[852], "1 1", "best 11: the feet and hands worn")
+  eq(c.itemRequests[853] .. " " .. c.itemRequests[854], "1 1", "keystone 13: the legs and shoulders it would unlock asked for")
+  eq(c.itemRequests[855], nil, "the chest not asked for")
 end)
 
 test("hero: a Druid's form shows over the hero, which comes back in one render untouched", function()
@@ -1256,40 +1280,42 @@ test("hero: every class's hero shows whole on the real content at best 0, 9 and 
   end
 end, nil, 2.2)
 
-test("hero: each class's outfit is its starting look, one set piece per keystone in order, the prestige weapon from 9, a tier 1 piece per keystone from 10", function()
+test("hero: each class's outfit is its starting look, one set piece per keystone in order, the prestige weapon from 9, each unlocked tier 1 piece over its slot", function()
   local Skin = heroed().Skin
+  local unlocks = { {}, { feet = true }, { feet = true, hands = true, legs = true },
+    { feet = true, hands = true, legs = true, shoulder = true, chest = true, head = true } }
   for _, class in ipairs(ns.Content.classes) do
     local h = ns.Content.skins[class].hero
-    for _, best in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, false, -3 }) do
-      local b = best or 0
-      local what = class .. " at " .. tostring(best)
-      local ids, hands, slots = {}, {}, {}
-      local n = Skin.outfit(h, best or nil, ids, hands, slots)
-      local want = {}
-      -- Typed, not read from Skin.TIER1_SLOTS, so that the order is checked.
-      local tierAt = { feet = 10, hands = 11, legs = 12, shoulder = 13, chest = 14, head = 15 }
-      for k, slot in ipairs(Skin.SLOTS) do
-        local id
-        if tierAt[slot] and b >= tierAt[slot] then
-          id = h.tier1[slot]
-        elseif b >= k then
-          id = h.set[slot]
-        else
-          id = h.start[slot]
+    for u, tier1 in ipairs(unlocks) do
+      for _, best in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 17, false, -3 }) do
+        local b = best or 0
+        local what = class .. " at " .. tostring(best) .. ", tier 1 unlocks " .. u
+        local ids, hands, slots = {}, {}, {}
+        local n = Skin.outfit(h, best or nil, ids, hands, slots, nil, tier1)
+        local want = {}
+        for k, slot in ipairs(Skin.SLOTS) do
+          local id
+          if tier1[slot] then
+            id = h.tier1[slot]
+          elseif b >= k then
+            id = h.set[slot]
+          else
+            id = h.start[slot]
+          end
+          if id then want[#want + 1] = id end
         end
-        if id then want[#want + 1] = id end
+        local weapon = b >= 9 and h.prestige or h.plain
+        want[#want + 1] = weapon.main
+        if weapon.off then want[#want + 1] = weapon.off end
+        eq(table.concat(ids, " ", 1, n), table.concat(want, " "), what)
+        local seen = {}
+        for i = 1, n do
+          check(not seen[slots[i]], what .. ": slot " .. slots[i] .. " once")
+          seen[slots[i]] = true
+        end
+        if b == 0 and u < 4 then check(not seen[1] and not seen[3], what .. ": head and shoulders bare") end
+        eq(seen[17] == true, class == "ROGUE", what .. ": an off hand for the Rogue only")
       end
-      local weapon = b >= 9 and h.prestige or h.plain
-      want[#want + 1] = weapon.main
-      if weapon.off then want[#want + 1] = weapon.off end
-      eq(table.concat(ids, " ", 1, n), table.concat(want, " "), what)
-      local seen = {}
-      for i = 1, n do
-        check(not seen[slots[i]], what .. ": slot " .. slots[i] .. " once")
-        seen[slots[i]] = true
-      end
-      if b == 0 then check(not seen[1] and not seen[3], what .. ": head and shoulders bare") end
-      eq(seen[17] == true, class == "ROGUE", what .. ": an off hand for the Rogue only")
     end
   end
 end)
@@ -1430,34 +1456,7 @@ local function foreverAddon(opts)
   return c, ans
 end
 
--- Wins a run of class at keystone level for a profile whose best for the
--- class is best, through the Driver; returns its world.
-local function winAt(c, ans, class, level, best)
-  local Main, P = ans.Main, ans.Sim.Progress
-  if Main.runInProgress() then Main.abandon() end
-  check(Main.setClass(class), class .. " chosen")
-  P.unlock(ans.db.profile, class, level)
-  P.class(ans.db.profile, class).best = best
-  Main.setLevel(level, class)
-  Main.newRun()
-  local world = ans.Driver.getWorld()
-  eq(world.header.keystone, level, "the run's keystone")
-  -- The run's first frame asks for its items; the win comes later.
-  c.frame(STEP)
-  c.time = c.time + 1
-  local step = ans.Sim.step
-  ans.Sim.step = function(w)
-    step(w)
-    w.status = "won"
-  end
-  for _ = 1, 10 do
-    if world.status ~= "running" then break end
-    c.frame(STEP)
-  end
-  ans.Sim.step = step
-  eq(world.status, "won", "the run won")
-  return world
-end
+local winAt = T.winAt
 
 local function heroLines(text)
   local n = 0
@@ -1487,11 +1486,18 @@ test("hero: a win that raises the class's best names the piece it earned on the 
   check(ans.Main.endHint(world):find("Your hero earned: Item 12592", 1, true), "9: the prestige weapon")
   c.itemNames[280900] = "Greaves of Glory"
   world = winAt(c, ans, "WARRIOR", 10, 9)
-  check(ans.Main.endHint(world):find("Your hero earned: Greaves of Glory", 1, true), "10: the tier 1 feet")
+  hint = ans.Main.endHint(world)
+  check(hint:find("Achievement step: Warrior Champion, 1 of 6\nYour hero earned: Greaves of Glory", 1, true),
+    "10: the Champion's first step, then the tier 1 feet it unlocked: " .. hint)
+  eq(heroLines(hint), 1, "10: one line")
+  eq(c.itemRequests[280900], 1, "the feet asked for as the world started")
   eq(ans.Main.runReward, 10, "the win's best")
   c.itemNames[280904] = "Helm of Glory"
   world = winAt(c, ans, "WARRIOR", 15, 14)
-  check(ans.Main.endHint(world):find("Your hero earned: Helm of Glory", 1, true), "15: the tier 1 head")
+  hint = ans.Main.endHint(world)
+  check(hint:find("Achievement earned: Warrior Champion\nYour hero earned: Helm of Glory", 1, true),
+    "15: the Champion's last step, then the tier 1 head: " .. hint)
+  eq(heroLines(hint), 1, "15: one line")
   world = winAt(c, ans, "WARRIOR", 16, 15)
   eq(heroLines(ans.Main.endHint(world)), 0, "16: nothing new to wear")
   ans.Main.restart()
@@ -1760,10 +1766,10 @@ end, nil, 0.6)
 ---------------------------------------------------------------------------
 -- Outfits (Content/Outfits.lua, UI/Outfit.lua). Intent (docs/design.md,
 -- "Tower skins"): a skin is an outfit the hero wears in place of the
--- keystone's, one of its own per class and one per armour type; until the
--- achievements exist, a class outfit unlocks at a win at keystone +5 with
--- its class, a shared one at a win at +7 with a class of its armour type,
--- and the player chooses one per class in run setup.
+-- keystone's, one of its own per class and one per armour type; each
+-- unlocks with an achievement (a class's Adept, at a win at keystone +5
+-- with it; an armour type's Veteran, at a win at +7 with a class of that
+-- type), and the player chooses one per class in run setup.
 
 local function outfitOf(key)
   for _, o in ipairs(ns.Content.outfits) do
@@ -1773,13 +1779,22 @@ local function outfitOf(key)
 end
 
 -- A Forever board on the real content whose classes have the bests of
--- bests (0 for any other) and the saved outfit choices of chosen; before
--- runs as heroed's does.
+-- bests (0 for any other), with the achievements they reach earned, and
+-- the saved outfit choices of chosen; before runs as heroed's does.
 local function outfitted(bests, chosen, before)
+  local classes = {}
+  for class, best in pairs(bests) do classes[class] = { best = best } end
   return heroed(nil, nil, before, ns.Content, {
     Main = { best = function(class) return bests[class] or 0 end },
-    db = { settings = { outfits = chosen } },
+    db = { settings = { outfits = chosen }, profile = { classes = classes }, achievements = {} },
   })
+end
+
+-- A win that raises class's best to best on outfitted's board, and the
+-- achievements it reaches earned, as Main.onProgress earns them.
+local function won(bns, class, best)
+  bns.db.profile.classes[class] = { best = best }
+  bns.Achievements.update()
 end
 
 test("outfit: thirteen outfits, one of its own per class in each faction's version and one per armour type, each piece in a slot the hero dresses", function()
@@ -1827,27 +1842,28 @@ test("outfit: thirteen outfits, one of its own per class in each faction's versi
   end
 end)
 
-test("outfit: a class outfit unlocks at a win at +5 with its class; a shared one at +7 with a class of its armour type, never another's", function()
-  local bests = {}
-  local O = outfitted(bests).Outfit
+test("outfit: a class outfit unlocks with its Adept achievement, at a win at +5 with its class; a shared one with its Veteran, at +7 with a class of its armour type, never another's", function()
+  local bns = outfitted({})
+  local O = bns.Outfit
   local warrior, paladin, plate, cloth = outfitOf("WARRIOR"), outfitOf("PALADIN"), outfitOf("PLATE"), outfitOf("CLOTH")
   check(not O.unlocked(warrior) and not O.unlocked(plate), "no win: locked")
-  bests.WARRIOR = 4
+  won(bns, "WARRIOR", 4)
   check(not O.unlocked(warrior), "the Warrior at +4: its outfit locked")
-  bests.WARRIOR = 5
+  won(bns, "WARRIOR", 5)
   check(O.unlocked(warrior), "the Warrior at +5: its outfit unlocked")
   check(not O.unlocked(paladin), "the Warrior's win unlocks no Paladin outfit")
-  bests.WARRIOR, bests.MAGE = 6, 9
+  won(bns, "WARRIOR", 6)
+  won(bns, "MAGE", 9)
   check(not O.unlocked(plate), "the Warrior at +6, the Mage at +9: plate still locked")
   check(O.unlocked(cloth), "the Mage at +9: cloth unlocked")
-  bests.PALADIN = 7
+  won(bns, "PALADIN", 7)
   check(O.unlocked(plate), "the Paladin at +7: plate unlocked")
   check(O.unlocked(paladin), "the Paladin at +7: its own outfit too")
 end)
 
 test("outfit: a saved choice dresses only an outfit the class may wear and has unlocked; anything else, the keystone's", function()
-  local bests, chosen = { WARRIOR = 6, MAGE = 9 }, {}
-  local bns = outfitted(bests, chosen)
+  local chosen = {}
+  local bns = outfitted({ WARRIOR = 6, MAGE = 9 }, chosen)
   local O = bns.Outfit
   local function worn() local o = O.chosen("WARRIOR") return o and o.key or "keystone" end
   eq(worn(), "keystone", "nothing chosen")
@@ -1855,7 +1871,7 @@ test("outfit: a saved choice dresses only an outfit the class may wear and has u
   eq(worn(), "WARRIOR", "its own, unlocked at +6")
   chosen.WARRIOR = "PLATE"
   eq(worn(), "keystone", "plate, still locked at +6")
-  bests.WARRIOR = 7
+  won(bns, "WARRIOR", 7)
   eq(worn(), "PLATE", "plate once the Warrior wins +7: the saved key kept meanwhile")
   for _, key in ipairs({ "MAGE", "CLOTH", "NO_SUCH", 5 }) do
     chosen.WARRIOR = key
@@ -1876,12 +1892,13 @@ test("outfit: an outfit's pieces dress every armour slot in their place, over th
   local Skin = heroed().Skin
   local h = SKINS.ROGUE.hero
   local wear = { feet = 2003, chest = 2002, head = 2001 }
+  local all = { feet = true, hands = true, legs = true, shoulder = true, chest = true, head = true }
   eq(outfitList(Skin, h, 0, wear), "2003@8 2002@5 2001@1 901@16/MAINHANDSLOT 902@17/SECONDARYHANDSLOT",
     "0: the outfit, the plain weapons")
   eq(outfitList(Skin, h, 9, wear), "2003@8 2002@5 2001@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT",
     "9: the outfit, the prestige weapons")
-  eq(outfitList(Skin, h, Skin.BEST_MAX, wear), "2003@8 2002@5 2001@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT",
-    "the whole tier 1 earned: the outfit still, no tier 1 piece")
+  eq(outfitList(Skin, h, 15, wear, all), "2003@8 2002@5 2001@1 903@16/MAINHANDSLOT 904@17/SECONDARYHANDSLOT",
+    "the whole tier 1 unlocked: the outfit still, no tier 1 piece")
 end)
 
 test("outfit: the hero wears the chosen outfit in its faction's version with the keystone's weapon, whole, and dresses again when the choice changes", function()
@@ -1930,13 +1947,13 @@ local function outfitLines(text)
   return n
 end
 
-test("outfit: a win that unlocks an outfit names it on the end screen, in the player's faction's version", function()
+test("outfit: a win that unlocks an outfit names it on the end screen under its achievement, in the player's faction's version", function()
   local c, ans = foreverAddon()
   local hint = ans.Main.endHint(winAt(c, ans, "WARRIOR", 5, 4))
-  check(hint:find("Outfit unlocked: Field Marshal's Battlegear", 1, true), hint)
+  check(hint:find("Achievement earned: Warrior Adept\nOutfit unlocked: Field Marshal's Battlegear", 1, true), hint)
   eq(outfitLines(hint), 1, "+5: the Warrior's own")
   hint = ans.Main.endHint(winAt(c, ans, "WARRIOR", 7, 6))
-  check(hint:find("Outfit unlocked: Deathbone Guardian", 1, true), hint)
+  check(hint:find("Achievement earned: Plate Veteran\nOutfit unlocked: Deathbone Guardian", 1, true), hint)
   eq(outfitLines(hint), 1, "+7: plate")
   eq(outfitLines(ans.Main.endHint(winAt(c, ans, "WARRIOR", 8, 7))), 0, "+8: nothing new")
   c.faction = "Horde"
@@ -1948,15 +1965,17 @@ test("outfit: a win that unlocks an outfit names it on the end screen, in the pl
     hint)
   eq(outfitLines(hint), 2, "the Mage from +4 to +9: its own and cloth")
   ans.Main.restart()
-  eq(#ans.Main.runOutfits, 0, "a new run starts with none")
+  eq(#ans.Main.runAchievements, 0, "a new run starts with none")
 
   local e = T.client()
   local ens = e.start()
   e.slash("/kk")
-  eq(outfitLines(ens.Main.endHint(winAt(e, ens, "WARRIOR", 5, 4))), 0, "Classic Era: no line")
+  hint = ens.Main.endHint(winAt(e, ens, "WARRIOR", 5, 4))
+  check(hint:find("Achievement earned: Warrior Adept", 1, true), "Classic Era: the achievement, " .. hint)
+  eq(outfitLines(hint), 0, "Classic Era: no outfit line")
 end, nil, 1)
 
-test("outfit: run setup's outfit line offers the keystone's and each unlocked outfit in turn, keeps a choice per class, and its tooltip says how each unlocks", function()
+test("outfit: run setup's outfit line offers the keystone's and each unlocked outfit in turn, keeps a choice per class, and its tooltip names the achievement that unlocks each", function()
   local c, ans = foreverAddon()
   local P = ans.Sim.Progress
   local setup = ans.Panels.frames.setup
@@ -1966,18 +1985,23 @@ test("outfit: run setup's outfit line offers the keystone's and each unlocked ou
   c.hover(setup.outfitHover)
   eq(c.tooltip.title, "Outfit", "the tooltip's title")
   eq(table.concat(c.tooltip.lines, " | ", 2), "Keystone outfit: a piece for each keystone won | "
-    .. "Field Marshal's Battlegear: win keystone +5 with the Warrior | "
-    .. "Deathbone Guardian: win keystone +7 with a Warrior or Paladin", "each outfit and how it unlocks")
-  P.class(ans.db.profile, "WARRIOR").best = 5
-  ans.Window.refresh()
+    .. "Field Marshal's Battlegear: win keystone +5 with the Warrior (Warrior Adept) | "
+    .. "Deathbone Guardian: win keystone +7 with a Warrior or Paladin (Plate Veteran)",
+    "each outfit and the achievement that unlocks it")
+  -- A best raised as a win raises it, its achievements earned.
+  local function reach(class, best)
+    P.class(ans.db.profile, class).best = best
+    ans.Achievements.update()
+    ans.Window.refresh()
+  end
+  reach("WARRIOR", 5)
   c.click(setup.nextOutfit)
   eq(setup.outfit:GetText(), "Outfit: Field Marshal's Battlegear", "+5: the Warrior's own")
   eq(ans.db.settings.outfits.WARRIOR, "WARRIOR", "saved")
   c.click(setup.nextOutfit)
   eq(setup.outfit:GetText(), "Outfit: Keystone outfit", "the only other: back to the keystone's")
   eq(ans.db.settings.outfits.WARRIOR, nil, "the keystone's: no key")
-  P.class(ans.db.profile, "PALADIN").best = 7
-  ans.Window.refresh()
+  reach("PALADIN", 7)
   c.click(setup.prevOutfit)
   eq(setup.outfit:GetText(), "Outfit: Deathbone Guardian", "back from the keystone's: the last, plate")
   c.hover(setup.outfitHover)
@@ -1985,8 +2009,7 @@ test("outfit: run setup's outfit line offers the keystone's and each unlocked ou
   eq(c.tooltip.lines[4], "Deathbone Guardian: unlocked", "plate, by the Paladin's win")
   check(ans.Main.setClass("MAGE"), "the Mage chosen")
   eq(setup.outfit:GetText(), "Outfit: Keystone outfit", "the Mage's own choice")
-  P.class(ans.db.profile, "MAGE").best = 5
-  ans.Window.refresh()
+  reach("MAGE", 5)
   c.click(setup.nextOutfit)
   eq(setup.outfit:GetText(), "Outfit: Field Marshal's Regalia", "the Mage's own, at +5")
   check(ans.Main.setClass("WARRIOR"), "the Warrior again")

@@ -260,9 +260,10 @@ inside the addon.
     armour type and a plain weapon at first, then one piece of the
     class's dungeon set per keystone won (wrist, waist, feet, hands,
     legs, shoulder, chest, head), its prestige weapon from keystone
-    9, then one piece of Forever's own tier 1 set of the class per
-    keystone from 10 to 15 (feet, hands, legs, shoulder, chest, head,
-    each over the dungeon set's piece; the wrists and waist keep it);
+    9, then the pieces of Forever's own tier 1 set of the class its
+    Champion achievement unlocked, one a win from keystone 10 to 15
+    (feet, hands, legs, shoulder, chest, head, each over the dungeon
+    set's piece; the wrists and waist keep it);
     it shows only once no try-on was refused and every slot reads
     back as the outfit dresses it (or, on a client without that reader,
     every try-on answered Success), and dresses again behind alpha 0
@@ -273,11 +274,12 @@ inside the addon.
   - on Forever, thirteen tower skins: outfits the hero wears instead of
     its keystone outfit, one per class (its rank 13 honour set, in the
     player's faction's version) and one per armour type (a Scholomance
-    set), with the keystone's weapon still in hand. For now a win
-    unlocks them: a class outfit at keystone +5 with its class, a
-    shared one at +7 with a class of its armour type. Run setup chooses
-    one per class, with a tooltip naming how each unlocks, and the end
-    screen names an outfit a win unlocked;
+    set), with the keystone's weapon still in hand. The achievements
+    unlock them: a class outfit with its class's Adept, a win at
+    keystone +5 with it, a shared one with its armour type's Veteran,
+    a win at +7 with a class of that type. Run setup chooses one per
+    class, with a tooltip naming the achievement that unlocks each, and
+    the end screen names an outfit a win unlocked under its achievement;
   - a 3D model on the tower for every class in a ModelScene, shown on
     Classic Era and on Forever when the hero cannot show (the Shaman's Earth totem, the Warrior's battle standard of the
     player's faction, the Paladin's charger, the Priest's Spirit of
@@ -610,6 +612,19 @@ inside the addon.
   in grey and a completed one in colour with a gold border, with a tooltip
   for each. The tile counts the entries completed over the total. Kept for
   the account in the saved data; only the run played in the window counts.
+- Achievements, opened from their tile on the home: thirty goals a profile
+  reaches once for good, on three tabs. Each class has an Adept, a win at
+  keystone +5 with it, and a Champion of six steps, wins at +10 to +15;
+  each armour type a Veteran, a win at +7 with a class of that type; the
+  codex eight (100 and 220 entries completed, every entry, every card of
+  one class, every neutral card, every enemy, every boss, every affix
+  beaten). Each row shows its goal, its progress and, on Forever, what it
+  unlocks: the Adepts and Veterans the tower skins, each Champion step a
+  tier 1 piece of its class, the only way either unlocks now. A run names
+  each step it earns in the chat and on its end screen. Kept for the
+  account in the saved data; at the first login a profile earns, without a
+  word, what its bests and codex already reach, so it keeps every outfit
+  and tier 1 piece it had.
 - Taking off on a flight path opens the window, once a flight: a run in
   progress waits paused on its pause menu, and with no run the setup screen
   shows. A take-off in combat opens it when combat ends; a fear or a
@@ -620,7 +635,7 @@ inside the addon.
 - The main menu is a home of tiles. The setup screen keeps its top (class,
   keystone level, affixes, best win, ultimate, Start run, and Back beside
   Start run while a run is in progress) and shows a grid of tiles under it,
-  three to a row, one for each section: Talents, Codex, Leaderboard, and Options on Forever.
+  three to a row, one for each section: Talents, Achievements, Codex, Leaderboard, and Options on Forever.
   A click opens the section's screen, with a title and a Back to the home.
   The two free-points lines left the home: they are the Talents tile's
   status line and tooltip. Sections register through `ns.Menu.register`

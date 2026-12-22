@@ -1,0 +1,733 @@
+local addonName, ns = ...
+
+-- The achievements (Content/Achievements.lua, design.md section 6): the
+-- steps each one has earned, saved for the profile as
+--
+-- db.achievements = { [id] = steps earned }
+--
+-- and what those steps unlock: the hero's outfits (UI/Outfit.lua) and its
+-- tier 1 pieces (UI/Skin.lua) unlock here and nowhere else. Steps only
+-- rise. They are weighed against the saved progress and codex silently at
+-- login, so a profile keeps whatever its bests and codex already reach,
+-- and after each step of the live run (Main.onProgress), which names the
+-- steps it earned in the chat and on its end screen. A saved step stays
+-- earned whatever the content later counts: a codex that grows takes no
+-- achievement back.
+
+local Achievements = {}
+ns.Achievements = Achievements
+
+local floor, max = math.floor, math.max
+
+local EMPTY = {}
+-- The most steps a saved entry keeps: a whole number the saved file
+-- writes back as one.
+local STEPS_MAX = 2147483647
+
+-- The panel, in units: a summary and a tab row under the title, then the
+-- tab's rows, each an icon beside its name, state, goal and, on Forever,
+-- reward. The class tab puts the class's arrows over its two rows and the
+-- Champion's step cells under them.
+local W, H = 320, 360
+-- achievement_general: the tile's.
+local ICON = 236544
+local TABS = { "class", "armour", "codex" }
+local TAB_W, TAB_H, TAB_GAP, TAB_TOP = 90, 18, 4, -42
+local ARROW_TOP = -68
+local CLASS_TOP, LIST_TOP = -100, -70
+local ROW_ICON, ROW_X, TEXT_X, RIGHT_X = 26, 14, 48, -14
+local STATE_W = 72
+local GOAL_Y, REWARD_Y = -15, -28
+-- A row's height with a reward line and without one: the codex tab's
+-- eight short rows end clear of Back.
+local ROW_STEP, ROW_STEP_SHORT = 44, 32
+local CELL_W, CELL_H, CELL_STEP = 38, 20, 42
+
+local BORDER_NONE = { 0.22, 0.22, 0.22 }
+local BORDER_PART = { 0.5, 0.5, 0.5 }
+local BORDER_DONE = { 1, 0.82, 0 }
+local GOLD = { 1, 0.82, 0 }
+local GREY = { 0.6, 0.6, 0.6 }
+local WHITE = { 1, 1, 1 }
+local GOOD = { 0.2, 1, 0.2 }
+
+local function rows()
+	local Content = ns.Content
+	return Content and Content.achievements or EMPTY
+end
+
+-- What unlocks each reward, read from the content once: outfit[key] and
+-- tier1[class][slot], each { row = row, step = k }.
+local index
+
+local function indexOf()
+	if not index then
+		index = { outfit = {}, tier1 = {} }
+		local list = rows()
+		for i = 1, #list do
+			local row = list[i]
+			local rewards = row.rewards or EMPTY
+			for k = 1, #rewards do
+				local r = rewards[k]
+				if r.outfit then
+					index.outfit[r.outfit] = { row = row, step = k }
+				elseif r.tier1 and row.class then
+					local t = index.tier1[row.class] or {}
+					index.tier1[row.class] = t
+					t[r.tier1] = { row = row, step = k }
+				end
+			end
+		end
+	end
+	return index
+end
+
+local function onForever()
+	local Client = ns.Client
+	return Client ~= nil and Client.key == "forever"
+end
+
+---------------------------------------------------------------------------
+-- The saved steps
+
+-- The steps the saved data holds, as this version reads them: string ids
+-- to whole numbers from 1 to STEPS_MAX; anything else is dropped. An id no
+-- row has stays, so a version without the row loses nothing of it.
+function Achievements.load(saved)
+	local out = {}
+	if type(saved) ~= "table" then
+		return out
+	end
+	for id, n in pairs(saved) do
+		if type(id) == "string" and type(n) == "number" and n >= 1 and n <= STEPS_MAX and n == floor(n) then
+			out[id] = n
+		end
+	end
+	return out
+end
+
+local function store()
+	local db = ns.db
+	local t = db and db.achievements
+	return type(t) == "table" and t or nil
+end
+
+local function stepCount(row)
+	return row.steps and #row.steps or 1
+end
+
+-- The steps row has earned, from 0 to all of them.
+function Achievements.earned(row)
+	local t = store()
+	local n = t and t[row.id] or 0
+	local most = stepCount(row)
+	return n > most and most or n
+end
+
+---------------------------------------------------------------------------
+-- What the profile and the codex reach
+
+-- The class's best win as the saved profile holds it, read raw:
+-- Main.best compiles the class's content to repair the profile first,
+-- which a number Progress.load has already checked does not need, and
+-- the login's weighing would compile every class.
+local function bestOf(class)
+	local db = ns.db
+	local profile = db and db.profile
+	local classes = type(profile) == "table" and profile.classes
+	local c = type(classes) == "table" and classes[class]
+	local best = type(c) == "table" and c.best
+	return type(best) == "number" and best or 0
+end
+
+local function bestCount(row)
+	if row.class then
+		return bestOf(row.class)
+	end
+	local n = 0
+	for class, a in pairs(ns.Content.classArmour) do
+		if a == row.armour then
+			n = max(n, bestOf(class))
+		end
+	end
+	return n
+end
+
+-- Done and total of a codex part; for "class", of the class with the
+-- fewest cards left, the one with more done on a tie. 0, 0 without the
+-- codex.
+local function codexCount(part)
+	local Codex = ns.Codex
+	if not Codex then
+		return 0, 0
+	end
+	if part == "all" then
+		local _, done, total = Codex.totals()
+		return done, total
+	end
+	if part == "enemies" or part == "bosses" or part == "affixes" then
+		local _, done, total = Codex.count(part)
+		return done, total
+	end
+	local bestDone, bestTotal
+	for g, group in ipairs(Codex.cardGroups()) do
+		if (group.key == "NEUTRAL") == (part == "neutral") then
+			local _, done, total = Codex.count("cards", g)
+			if total > 0 and (not bestTotal or total - done < bestTotal - bestDone
+				or (total - done == bestTotal - bestDone and done > bestDone)) then
+				bestDone, bestTotal = done, total
+			end
+		end
+	end
+	return bestDone or 0, bestTotal or 0
+end
+
+-- The count row stands at, and the count its last step needs.
+function Achievements.progress(row)
+	local count, total
+	if row.kind == "best" then
+		count = bestCount(row)
+	else
+		count, total = codexCount(row.part)
+	end
+	local steps = row.steps
+	return count, steps and steps[#steps] or total
+end
+
+-- The steps a count reaches, total being the count of a row without
+-- steps; none of an empty part.
+local function reached(row, count, total)
+	local steps = row.steps
+	if not steps then
+		return (total > 0 and count >= total) and 1 or 0
+	end
+	local n = 0
+	for k = 1, #steps do
+		if count >= steps[k] then
+			n = k
+		end
+	end
+	return n
+end
+
+-- Raises each row's saved steps to those it reaches now. Appends to news,
+-- when given, { row = row, from = steps before, to = steps now } for each
+-- row raised, in the content's order; returns how many rose.
+function Achievements.update(news)
+	local t = store()
+	if not t then
+		return 0
+	end
+	local list, n = rows(), 0
+	for i = 1, #list do
+		local row = list[i]
+		local was = Achievements.earned(row)
+		local now = reached(row, Achievements.progress(row))
+		if now > was then
+			t[row.id] = now
+			n = n + 1
+			if news then
+				news[#news + 1] = { row = row, from = was, to = now }
+			end
+		end
+	end
+	return n
+end
+
+-- How many achievements have every step earned, and how many there are.
+function Achievements.totals()
+	local list, n = rows(), 0
+	for i = 1, #list do
+		if Achievements.earned(list[i]) == stepCount(list[i]) then
+			n = n + 1
+		end
+	end
+	return n, #list
+end
+
+---------------------------------------------------------------------------
+-- The rewards
+
+-- The row and step that unlock outfit key, or nil.
+function Achievements.outfitStep(key)
+	local at = indexOf().outfit[key]
+	if at then
+		return at.row, at.step
+	end
+	return nil
+end
+
+function Achievements.outfitUnlocked(key)
+	local row, step = Achievements.outfitStep(key)
+	return row ~= nil and Achievements.earned(row) >= step
+end
+
+local function clear(t)
+	for k in pairs(t) do
+		t[k] = nil
+	end
+	return t
+end
+
+-- Fills out, emptied first, with class's tier 1 slots unlocked:
+-- out[slot] = true. Returns out.
+function Achievements.tier1(class, out)
+	clear(out)
+	for slot, at in pairs(indexOf().tier1[class] or EMPTY) do
+		if Achievements.earned(at.row) >= at.step then
+			out[slot] = true
+		end
+	end
+	return out
+end
+
+-- Fills out, emptied first, with class's tier 1 slots still locked that a
+-- win of keystone would unlock. Returns out.
+function Achievements.tier1By(class, keystone, out)
+	clear(out)
+	if type(keystone) ~= "number" then
+		return out
+	end
+	local count = max(bestOf(class), keystone)
+	for slot, at in pairs(indexOf().tier1[class] or EMPTY) do
+		local row = at.row
+		if row.kind == "best" and Achievements.earned(row) < at.step and reached(row, count) >= at.step then
+			out[slot] = true
+		end
+	end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- In words
+
+-- A phrase as the start of a line: its first letter, a single byte in
+-- every locale this version has, in capitals.
+local function capital(s)
+	return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+function Achievements.name(row)
+	local L = ns.L
+	if row.class then
+		return string.format(L[row.name], L["CLASS_" .. row.class])
+	end
+	return L[row.name]
+end
+
+-- The classes of armour type a, in Content.classes order, as a list:
+-- "Warrior or Paladin".
+local function classList(a)
+	local L, names = ns.L, {}
+	local classes = ns.Content.classes
+	for i = 1, #classes do
+		if ns.Content.classArmour[classes[i]] == a then
+			names[#names + 1] = L["CLASS_" .. classes[i]]
+		end
+	end
+	local n = #names
+	if n < 2 then
+		return names[1] or ""
+	end
+	return table.concat(names, L.LIST_SEP, 1, n - 1) .. L.LIST_LAST .. names[n]
+end
+
+-- What row asks, as a phrase: "win keystone +5 with the Warrior"; of its
+-- step k alone when given.
+function Achievements.goal(row, k)
+	local L = ns.L
+	local steps = row.steps
+	if row.kind == "best" then
+		local first, last = steps[k or 1], steps[k or #steps]
+		if row.armour then
+			return string.format(L.ACH_WIN_ANY_FMT, first, classList(row.armour))
+		end
+		local class = L["CLASS_" .. row.class]
+		if first ~= last then
+			return string.format(L.ACH_WINS_FMT, first, last, class)
+		end
+		return string.format(L.ACH_WIN_FMT, first, class)
+	end
+	if steps then
+		return string.format(L[row.desc], steps[k or #steps])
+	end
+	return L[row.desc]
+end
+
+-- The item of class's tier 1 piece of slot, nil off Forever.
+local function tier1Item(class, slot)
+	local Skin = ns.Skin
+	return Skin and Skin.tier1Item and Skin.tier1Item(class, slot)
+end
+
+-- The reward of row's step k, for a player of faction, as the end screen
+-- names it: the outfit unlocked, or the tier 1 piece by the client's name
+-- once its data is in. nil when the step has none, and off Forever.
+function Achievements.rewardLine(row, k, faction)
+	local L = ns.L
+	local r = row.rewards and row.rewards[k]
+	if not r or not onForever() then
+		return nil
+	end
+	if r.outfit then
+		local Outfit = ns.Outfit
+		local o = Outfit and Outfit.find(r.outfit)
+		return o and string.format(L.END_OUTFIT_FMT, Outfit.name(o, faction)) or nil
+	end
+	local item = tier1Item(row.class, r.tier1)
+	if not item then
+		return nil
+	end
+	local name = ns.Api.itemName(item)
+	return name and string.format(L.END_HERO_FMT, name) or L.END_HERO
+end
+
+-- What a run earned, as its chat line (period ended) and end screen line:
+-- the achievement whole, or how many of its steps.
+function Achievements.newsLine(n, chat)
+	local L = ns.L
+	local name, all = Achievements.name(n.row), stepCount(n.row)
+	if n.to == all then
+		return string.format(chat and L.ACH_EARNED_FMT or L.END_ACH_FMT, name)
+	end
+	return string.format(chat and L.ACH_STEP_FMT or L.END_ACH_STEP_FMT, name, n.to, all)
+end
+
+---------------------------------------------------------------------------
+-- The panel
+
+local function line(text, c)
+	return { text = text, r = c[1], g = c[2], b = c[3] }
+end
+
+local function setColor(f, c)
+	f:SetTextColor(c[1], c[2], c[3])
+end
+
+local function setBorder(b, c)
+	b.border:SetColorTexture(c[1], c[2], c[3], 1)
+end
+
+-- The reward row's line names: its outfit for the player's faction, or
+-- its tier 1 pieces; nil without a reward or off Forever.
+local function rewardText(row)
+	local r = row.rewards and row.rewards[1]
+	if not r or not onForever() then
+		return nil
+	end
+	local L = ns.L
+	if r.outfit then
+		local Outfit = ns.Outfit
+		local o = Outfit and Outfit.find(r.outfit)
+		return o and string.format(L.ACH_REWARD_OUTFIT_FMT, Outfit.name(o, ns.Api.playerFaction())) or nil
+	end
+	return L.ACH_REWARD_TIER1
+end
+
+local function stateLine(row)
+	local L = ns.L
+	local earned, all = Achievements.earned(row), stepCount(row)
+	if earned == all then
+		return line(L.ACH_EARNED, GOOD)
+	elseif earned > 0 then
+		return line(string.format(L.ACH_STEPS_FMT, earned, all), GREY)
+	end
+	return line(L.ACH_NOT_EARNED, GREY)
+end
+
+-- A row's tooltip: its name, goal, reward on Forever and state.
+local function rowTooltip(self)
+	local row = self.kkRow
+	if not row then
+		return
+	end
+	local lines = { line(capital(Achievements.goal(row)), WHITE) }
+	local reward = rewardText(row)
+	if reward then
+		lines[#lines + 1] = line(reward, GREY)
+	end
+	lines[#lines + 1] = stateLine(row)
+	ns.Panels.showTooltip(self, Achievements.name(row), lines)
+end
+
+-- A step cell's tooltip: on Forever its tier 1 piece, by name once the
+-- client has its data, else the achievement; the step's goal; its state.
+local function stepTooltip(self)
+	local row, k = self.kkRow, self.kkStep
+	if not row then
+		return
+	end
+	local L = ns.L
+	local title = Achievements.name(row)
+	local r = row.rewards and row.rewards[k]
+	local item = r and r.tier1 and onForever() and tier1Item(row.class, r.tier1)
+	if item then
+		ns.Api.requestItem(item)
+		title = ns.Api.itemName(item) or L.ACH_TIER1_PIECE
+	end
+	local done = Achievements.earned(row) >= k
+	ns.Panels.showTooltip(self, title, {
+		line(capital(Achievements.goal(row, k)), WHITE),
+		done and line(L.ACH_EARNED, GOOD) or line(L.ACH_NOT_EARNED, GREY),
+	})
+end
+
+local function rowWidgets(p, i)
+	local r = p.rows[i]
+	if not r then
+		local Panels = ns.Panels
+		r = {}
+		r.icon = Panels.iconButton(p, ROW_ICON)
+		r.icon:SetScript("OnEnter", rowTooltip)
+		r.name = Panels.label(p, "GameFontNormal")
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWordWrap(false)
+		r.state = Panels.label(p, "GameFontHighlightSmall")
+		r.state:SetJustifyH("RIGHT")
+		r.state:SetWordWrap(false)
+		r.goal = Panels.label(p, "GameFontHighlightSmall")
+		r.goal:SetJustifyH("LEFT")
+		r.goal:SetWordWrap(false)
+		r.reward = Panels.label(p, "GameFontHighlightSmall")
+		r.reward:SetJustifyH("LEFT")
+		r.reward:SetWordWrap(false)
+		p.rows[i] = r
+	end
+	return r
+end
+
+local function stepCell(p, i)
+	local b = p.cells[i]
+	if not b then
+		b = CreateFrame("Button", nil, p)
+		b:SetSize(CELL_W, CELL_H)
+		b.border = b:CreateTexture(nil, "BACKGROUND")
+		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
+		b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+		b.back = b:CreateTexture(nil, "BORDER")
+		b.back:SetAllPoints(b)
+		b.back:SetColorTexture(0.08, 0.08, 0.08, 1)
+		b.text = ns.Panels.label(b, "GameFontHighlightSmall")
+		b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		b:SetScript("OnEnter", stepTooltip)
+		b:SetScript("OnLeave", ns.Panels.hideTooltip)
+		p.cells[i] = b
+	end
+	return b
+end
+
+-- Draws row on the panel's i-th row at y; returns the y of the next.
+local function drawRow(p, i, row, y)
+	local L = ns.L
+	local r = rowWidgets(p, i)
+	local earned, all = Achievements.earned(row), stepCount(row)
+	local icon = r.icon
+	icon.kkRow = row
+	icon.icon:SetTexture(row.icon)
+	icon.icon:SetDesaturated(earned == 0)
+	setBorder(icon, earned == all and BORDER_DONE or earned > 0 and BORDER_PART or BORDER_NONE)
+	icon:ClearAllPoints()
+	icon:SetPoint("TOPLEFT", p, "TOPLEFT", ROW_X, y)
+	r.name:ClearAllPoints()
+	r.name:SetPoint("TOPLEFT", p, "TOPLEFT", TEXT_X, y)
+	r.name:SetPoint("TOPRIGHT", p, "TOPRIGHT", RIGHT_X - STATE_W, y)
+	r.name:SetText(Achievements.name(row))
+	r.state:ClearAllPoints()
+	r.state:SetPoint("TOPRIGHT", p, "TOPRIGHT", RIGHT_X, y - 1)
+	r.state:SetWidth(STATE_W)
+	if earned == all then
+		r.state:SetText(L.ACH_EARNED)
+		setColor(r.state, GOOD)
+	else
+		local count, need = Achievements.progress(row)
+		r.state:SetText(string.format(row.kind == "best" and L.ACH_BEST_FMT or L.ACH_COUNT_FMT, count, need))
+		setColor(r.state, GREY)
+	end
+	r.goal:ClearAllPoints()
+	r.goal:SetPoint("TOPLEFT", p, "TOPLEFT", TEXT_X, y + GOAL_Y)
+	r.goal:SetPoint("TOPRIGHT", p, "TOPRIGHT", RIGHT_X, y + GOAL_Y)
+	r.goal:SetText(capital(Achievements.goal(row)))
+	local reward = rewardText(row)
+	r.reward:ClearAllPoints()
+	r.reward:SetPoint("TOPLEFT", p, "TOPLEFT", TEXT_X, y + REWARD_Y)
+	r.reward:SetPoint("TOPRIGHT", p, "TOPRIGHT", RIGHT_X, y + REWARD_Y)
+	r.reward:SetText(reward or "")
+	setColor(r.reward, earned == all and GOOD or GREY)
+	icon:Show()
+	r.name:Show()
+	r.state:Show()
+	r.goal:Show()
+	if reward then
+		r.reward:Show()
+		return y - ROW_STEP
+	end
+	r.reward:Hide()
+	return y - ROW_STEP_SHORT
+end
+
+-- Draws a cell for each of row's steps from y; returns how many.
+local function drawSteps(p, row, y)
+	local earned = Achievements.earned(row)
+	for k, need in ipairs(row.steps) do
+		local b = stepCell(p, k)
+		b.kkRow, b.kkStep = row, k
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", p, "TOPLEFT", TEXT_X + (k - 1) * CELL_STEP, y)
+		b.text:SetText(string.format(ns.L.RECORD_KEY_FMT, need))
+		local done = earned >= k
+		setBorder(b, done and BORDER_DONE or BORDER_NONE)
+		setColor(b.text, done and GOLD or GREY)
+		b:Show()
+	end
+	return #row.steps
+end
+
+local function selectTab(p, tab)
+	p.kkTab = tab
+	ns.Panels.refresh()
+end
+
+local function stepClass(p, step)
+	local n = #ns.Content.classes
+	p.kkClass = (p.kkClass - 1 + step) % n + 1
+	ns.Panels.refresh()
+end
+
+-- The class the next run plays, as an index of Content.classes, or the
+-- first.
+local function classIndex()
+	local class = ns.Main.class()
+	for i, c in ipairs(ns.Content.classes) do
+		if c == class then
+			return i
+		end
+	end
+	return 1
+end
+
+local function build(p)
+	local Panels, L = ns.Panels, ns.L
+	local names = { class = L.ACH_TAB_CLASSES, armour = L.ACH_TAB_ARMOUR, codex = L.CODEX }
+	p.summary = Panels.label(p, "GameFontDisableSmall")
+	p.summary:SetPoint("TOP", p, "TOP", 0, -30)
+	p.summary:SetWidth(W - 24)
+	p.tabs = {}
+	local left = -(#TABS * TAB_W + (#TABS - 1) * TAB_GAP) / 2
+	for i, tab in ipairs(TABS) do
+		local t = CreateFrame("Button", nil, p)
+		t:SetSize(TAB_W, TAB_H)
+		t:SetPoint("TOPLEFT", p, "TOP", left + (i - 1) * (TAB_W + TAB_GAP), TAB_TOP)
+		t.back = t:CreateTexture(nil, "BACKGROUND")
+		t.back:SetAllPoints(t)
+		t.back:SetColorTexture(0.1, 0.1, 0.1, 0.8)
+		t.line = t:CreateTexture(nil, "ARTWORK")
+		t.line:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, 0)
+		t.line:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
+		t.line:SetHeight(2)
+		t.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+		t.text = Panels.label(t, "GameFontNormalSmall")
+		t.text:SetPoint("CENTER", t, "CENTER", 0, 1)
+		t.text:SetText(names[tab])
+		t:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		t:SetScript("OnClick", function()
+			selectTab(p, tab)
+		end)
+		t.kkTab = tab
+		p.tabs[i] = t
+	end
+	p.class = Panels.label(p, "GameFontNormal")
+	p.class:SetPoint("TOP", p, "TOP", 0, ARROW_TOP - 4)
+	p.class:SetWidth(120)
+	p.prevClass = Panels.button(p, 26, function()
+		stepClass(p, -1)
+	end)
+	p.prevClass:SetText("<")
+	p.prevClass:SetPoint("RIGHT", p.class, "LEFT", -10, 0)
+	p.nextClass = Panels.button(p, 26, function()
+		stepClass(p, 1)
+	end)
+	p.nextClass:SetText(">")
+	p.nextClass:SetPoint("LEFT", p.class, "RIGHT", 10, 0)
+	p.rows, p.cells = {}, {}
+	p.kkTab = "class"
+	p.kkClass = classIndex()
+end
+
+local function refresh(p)
+	local L = ns.L
+	p.summary:SetText(string.format(L.ACH_SUMMARY_FMT, Achievements.totals()))
+	for _, t in ipairs(p.tabs) do
+		if t.kkTab == p.kkTab then
+			t.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+			t.line:Show()
+		else
+			t.text:SetTextColor(GREY[1], GREY[2], GREY[3])
+			t.line:Hide()
+		end
+	end
+	local onClass = p.kkTab == "class"
+	local class = ns.Content.classes[p.kkClass]
+	for _, f in ipairs({ p.class, p.prevClass, p.nextClass }) do
+		if onClass then
+			f:Show()
+		else
+			f:Hide()
+		end
+	end
+	p.class:SetText(L["CLASS_" .. class])
+	local n, cells = 0, 0
+	local y = onClass and CLASS_TOP or LIST_TOP
+	for _, row in ipairs(rows()) do
+		if row.tab == p.kkTab and (not onClass or row.class == class) then
+			n = n + 1
+			y = drawRow(p, n, row, y)
+			if onClass and row.steps and #row.steps > 1 then
+				cells = drawSteps(p, row, y + 2)
+				y = y - CELL_H - 4
+			end
+		end
+	end
+	for i = n + 1, #p.rows do
+		local r = p.rows[i]
+		r.icon:Hide()
+		r.icon.kkRow = nil
+		r.name:Hide()
+		r.state:Hide()
+		r.goal:Hide()
+		r.reward:Hide()
+	end
+	for i = cells + 1, #p.cells do
+		p.cells[i]:Hide()
+		p.cells[i].kkRow = nil
+	end
+end
+
+-- The tile: achievements earned over all of them.
+local function status()
+	return string.format(ns.L.ACH_STATUS_FMT, Achievements.totals())
+end
+
+local function tip()
+	local L = ns.L
+	local out = { L.ACHIEVEMENTS_TIP }
+	if onForever() then
+		out[#out + 1] = L.ACH_TIP_REWARDS
+	end
+	local earned, total = Achievements.totals()
+	out[#out + 1] = string.format(L.ACH_EARNED_COUNT_FMT, earned, total)
+	return out
+end
+
+ns.Menu.register({
+	id = "achievements",
+	order = 20,
+	label = "ACHIEVEMENTS",
+	tip = tip,
+	icon = ICON,
+	width = W,
+	height = H,
+	build = build,
+	refresh = refresh,
+	status = status,
+})

@@ -7,17 +7,11 @@ local addonName, ns = ...
 -- does not hold for the class, or one still locked dresses the keystone's
 -- outfit; the saved key stays, so it dresses again once unlocked.
 --
--- For now an outfit unlocks by keystone, a rule of this file alone that
--- the achievements are to replace: a class outfit at a win at keystone
--- CLASS_AT with its class, a shared one at a win at SHARED_AT with a class
--- of its armour type. Both read the bests the profile already holds:
--- nothing of the unlock is saved.
+-- An outfit unlocks with the achievement step whose reward it is
+-- (UI/Achievements.lua); nothing of the unlock is saved here.
 
 local Outfit = {}
 ns.Outfit = Outfit
-
-Outfit.CLASS_AT = 5
-Outfit.SHARED_AT = 7
 
 local function outfits()
 	local Content = ns.Content
@@ -61,55 +55,21 @@ function Outfit.list(class, out)
 	return n
 end
 
--- The keystone a win unlocks outfit at.
-function Outfit.at(outfit)
-	return outfit.class and Outfit.CLASS_AT or Outfit.SHARED_AT
-end
-
-local function bestOf(class, which, best)
-	if class == which then
-		return best
-	end
-	local Main = ns.Main
-	local b = Main and Main.best and Main.best(class)
-	return type(b) == "number" and b or 0
-end
-
--- Whether outfit is unlocked when class which has best and every other
--- class the best its profile holds.
-local function unlockedWith(outfit, which, best)
-	local at = Outfit.at(outfit)
-	if outfit.class then
-		return bestOf(outfit.class, which, best) >= at
-	end
-	local armour = ns.Content.classArmour
-	for class, a in pairs(armour) do
-		if a == outfit.armour and bestOf(class, which, best) >= at then
-			return true
-		end
-	end
-	return false
-end
-
+-- Whether outfit is unlocked: its achievement step earned.
 function Outfit.unlocked(outfit)
-	return unlockedWith(outfit, nil, nil)
+	local Achievements = ns.Achievements
+	return Achievements ~= nil and Achievements.outfitUnlocked(outfit.key)
 end
 
--- The outfits a win of class's that raised its best from before to after
--- unlocked, in the content's order, into out; returns how many.
-function Outfit.unlockedBy(class, before, after, out)
-	local list, n = outfits(), 0
+-- The outfit of key, or nil.
+function Outfit.find(key)
+	local list = outfits()
 	for i = 1, list and #list or 0 do
-		local o = list[i]
-		if fits(o, class) and not unlockedWith(o, class, before) and unlockedWith(o, class, after) then
-			n = n + 1
-			out[n] = o
+		if list[i].key == key then
+			return list[i]
 		end
 	end
-	for i = n + 1, #out do
-		out[i] = nil
-	end
-	return n
+	return nil
 end
 
 local function saved()
@@ -225,20 +185,13 @@ function Outfit.cycle(class, step)
 	return Outfit.choose(class, options[(at - 1 + step) % n + 1] or nil)
 end
 
--- How outfit unlocks, for the setup panel's tooltip.
+-- How outfit unlocks, for the setup panel's tooltip: its achievement's
+-- goal and name; "" when no achievement unlocks it.
 function Outfit.howTo(outfit)
-	local L = ns.L
-	if outfit.class then
-		return string.format(L.OUTFIT_CLASS_HOW_FMT, Outfit.at(outfit), L["CLASS_" .. outfit.class])
+	local Achievements = ns.Achievements
+	local row = Achievements and Achievements.outfitStep(outfit.key)
+	if not row then
+		return ""
 	end
-	local names = {}
-	local classes = ns.Content.classes
-	for i = 1, #classes do
-		if armourOf(classes[i]) == outfit.armour then
-			names[#names + 1] = L["CLASS_" .. classes[i]]
-		end
-	end
-	local n = #names
-	local who = n > 1 and table.concat(names, L.LIST_SEP, 1, n - 1) .. L.LIST_LAST .. names[n] or names[1] or ""
-	return string.format(L.OUTFIT_SHARED_HOW_FMT, Outfit.at(outfit), who)
+	return string.format(ns.L.OUTFIT_HOW_FMT, Achievements.goal(row), Achievements.name(row))
 end

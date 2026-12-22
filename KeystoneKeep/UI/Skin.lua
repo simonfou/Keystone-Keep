@@ -111,22 +111,15 @@ local FAILED_ITEMS, FAILED_UNIT, FAILED_TRY_ON = Skin.FAILED_ITEMS, Skin.FAILED_
 local FAILED_SETTLE, FAILED_FRAMING = Skin.FAILED_SETTLE, Skin.FAILED_FRAMING
 
 -- The armour slots, in the order keystones 1 to 8 earn the set's pieces;
--- keystone PRESTIGE earns the prestige weapon, and keystones 10 to 15
--- the tier 1 pieces in the order of TIER1_SLOTS. A best above BEST_MAX
--- dresses as BEST_MAX.
+-- keystone PRESTIGE earns the prestige weapon, and a best above it
+-- dresses as PRESTIGE. The tier 1 pieces, of the slots in TIER1_SLOTS,
+-- unlock with the achievements (UI/Achievements.lua), in that order.
 Skin.SLOTS = { "wrist", "waist", "feet", "hands", "legs", "shoulder", "chest", "head" }
 local SLOTS = Skin.SLOTS
 local SLOT_N = #SLOTS
 Skin.PRESTIGE = SLOT_N + 1
 local PRESTIGE = Skin.PRESTIGE
 Skin.TIER1_SLOTS = { "feet", "hands", "legs", "shoulder", "chest", "head" }
-local TIER1_SLOTS = Skin.TIER1_SLOTS
-local TIER1_AT = {}
-for k, slot in ipairs(TIER1_SLOTS) do
-	TIER1_AT[slot] = PRESTIGE + k
-end
-Skin.BEST_MAX = PRESTIGE + #TIER1_SLOTS
-local BEST_MAX = Skin.BEST_MAX
 -- Each slot's INVSLOT, read back once dressed.
 local INVSLOT = { head = 1, shoulder = 3, chest = 5, waist = 6, legs = 7, feet = 8, wrist = 9, hands = 10 }
 local MAIN_HAND, OFF_HAND = 16, 17
@@ -188,6 +181,9 @@ local heroState = "none"
 local heroFailed = 0
 local heroN, heroBareN = 0, 0
 local heroId, heroLink, heroHand, heroSlot, heroBare = {}, {}, {}, {}, {}
+-- The tier 1 slots the class has unlocked, then those its run's win
+-- would unlock: heroStart's, filled again at each start.
+local heroTier1 = {}
 local heroZoom, heroAttack, heroCast
 -- The race id the hero's unit loads as, nil for the player's own.
 local heroRace
@@ -211,33 +207,33 @@ local function heroClient()
 end
 
 -- Fills ids, hands and slots with the outfit hero gives at best: slot k
--- of SLOTS from the tier 1 set once best reaches the keystone that earns
--- its tier 1 piece, else from the earned set when best >= k, else from
--- the starting look (none: bare), then the prestige weapon when best
--- reaches PRESTIGE, else the plain one, its main hand then its off hand.
--- wear, an outfit's pieces keyed by slot (UI/Outfit.lua), dresses every
--- armour slot in their place instead, bare where it has none; the weapon
--- stays best's. Returns how many. A best that is no number reads as 0.
--- Pure.
-function Skin.outfit(hero, best, ids, hands, slots, wear)
+-- of SLOTS from the tier 1 set when unlocked, a set of slots
+-- (Achievements.tier1), holds it, else from the earned set when best >= k,
+-- else from the starting look (none: bare), then the prestige weapon when
+-- best reaches PRESTIGE, else the plain one, its main hand then its off
+-- hand. wear, an outfit's pieces keyed by slot (UI/Outfit.lua), dresses
+-- every armour slot in their place instead, bare where it has none; the
+-- weapon stays best's. Returns how many. A best that is no number reads
+-- as 0. Pure.
+function Skin.outfit(hero, best, ids, hands, slots, wear, unlocked)
 	if type(best) ~= "number" or best ~= best then
 		best = 0
 	end
 	best = floor(best)
 	if best < 0 then
 		best = 0
-	elseif best > BEST_MAX then
-		best = BEST_MAX
+	elseif best > PRESTIGE then
+		best = PRESTIGE
 	end
 	local start, set, tier1 = hero.start or EMPTY, hero.set or EMPTY, hero.tier1 or EMPTY
+	unlocked = unlocked or EMPTY
 	local n = 0
 	for k = 1, SLOT_N do
 		local slot = SLOTS[k]
-		local at = TIER1_AT[slot]
 		local id
 		if wear then
 			id = wear[slot]
-		elseif at and best >= at and tier1[slot] then
+		elseif unlocked[slot] and tier1[slot] then
 			id = tier1[slot]
 		elseif best >= k then
 			id = set[slot]
@@ -299,8 +295,7 @@ local function heroOf(class)
 end
 
 -- The item a class's hero earns at keystone level: the set's piece of
--- that slot, the prestige main hand at PRESTIGE, or above it the tier 1
--- piece of its slot in TIER1_SLOTS. nil off Forever.
+-- that slot, or the prestige main hand at PRESTIGE. nil off Forever.
 function Skin.rewardItem(class, level)
 	if not heroClient() then
 		return nil
@@ -317,12 +312,17 @@ function Skin.rewardItem(class, level)
 		local weapon = hero.prestige
 		return weapon and weapon.main
 	end
-	local slot = TIER1_SLOTS[level - PRESTIGE]
-	if slot then
-		local tier1 = hero.tier1
-		return tier1 and tier1[slot]
-	end
 	return nil
+end
+
+-- The item of a class's hero's tier 1 piece of slot; nil off Forever.
+function Skin.tier1Item(class, slot)
+	if not heroClient() then
+		return nil
+	end
+	local hero = heroOf(class)
+	local tier1 = hero and hero.tier1
+	return tier1 and tier1[slot]
 end
 
 -- The class's best keystone as the saved progress holds it; 0 without
@@ -382,7 +382,9 @@ local function heroBusy()
 end
 
 -- Starts dressing class's hero for a world of keystone: requests every
--- item of its outfit, and the item a win of keystone would earn.
+-- item of its outfit, and those a win of keystone would earn, the set's
+-- piece or weapon and the tier 1 pieces it would unlock, for the end
+-- screen to name.
 local function heroStart(class, hero, keystone)
 	if not hero or not heroClient() then
 		return
@@ -405,9 +407,10 @@ local function heroStart(class, hero, keystone)
 		heroVisible, heroAlpha = false, 0
 	end
 	local best = bestOf(class)
-	local Outfit = ns.Outfit
+	local Outfit, Achievements = ns.Outfit, ns.Achievements
 	local wear = Outfit and Outfit.wear(class, Api.playerFaction())
-	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear)
+	local unlocked = Achievements and Achievements.tier1(class, heroTier1)
+	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear, unlocked)
 	if n == 0 then
 		return
 	end
@@ -434,6 +437,14 @@ local function heroStart(class, hero, keystone)
 		local reward = Skin.rewardItem(class, keystone)
 		if reward then
 			Api.requestItem(reward)
+		end
+	end
+	if Achievements and hero.tier1 then
+		for slot in pairs(Achievements.tier1By(class, keystone, heroTier1)) do
+			local id = hero.tier1[slot]
+			if id then
+				Api.requestItem(id)
+			end
 		end
 	end
 	heroZoom, heroAttack, heroCast = hero.zoom, hero.attack, hero.cast
