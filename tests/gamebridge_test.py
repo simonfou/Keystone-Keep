@@ -1,0 +1,210 @@
+"""Headless tests of tools/gamebridge.py: its line filter, its stop-watch
+decision and its start precondition. Nothing here touches a desktop.
+
+Run: python3 -m unittest tests/gamebridge_test.py
+Intents: the spec of the filter ("one line, at most 250 characters,
+first word /run /script /dump /kk /reload or /console scriptErrors, /run
+bodies pass luac-5.1 -p, no reset or default call except GetCVarDefault,
+no chat, mail, trade, item, group, guild, binding, logout or quit call"),
+of the stop watch (any key, pointer move or button outside the bridge's own
+presses, or the game losing the keyboard) and of start (refuse unless
+Wow.exe runs).
+"""
+import importlib.util
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location(
+    "gamebridge", os.path.join(HERE, "..", "tools", "gamebridge.py"))
+gb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gb)
+
+
+class FilterAccepts(unittest.TestCase):
+    def test_probe_lines_of_the_first_go(self):
+        for line in (
+            "/console scriptErrors 1",
+            '/run print("KKB1 bridge ok", GetTime())',
+            "/dump select(4, GetBuildInfo()), WOW_PROJECT_ID",
+            '/run print("KKB2", pcall(CopyToClipboard, "KKB2 clipboard ok"))',
+            "/reload",
+            "/kk state",
+            "/script local a = 1 print(a)",
+            "/RUN print(1)",
+            '/run print(GetCVarDefault("scriptErrors"))',
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(gb.filter_line(line))
+
+    def test_line_of_exactly_250_characters(self):
+        line = '/run print("' + "a" * (250 - len('/run print("') - 2) + '")'
+        self.assertEqual(len(line), 250)
+        self.assertIsNone(gb.filter_line(line))
+
+
+class FilterRefuses(unittest.TestCase):
+    def refused(self, line, why=None):
+        got = gb.filter_line(line)
+        self.assertIsNotNone(got, line)
+        if why:
+            self.assertIn(why, got)
+
+    def test_shape(self):
+        self.refused("", "empty")
+        self.refused("/run print(1)\n/run print(2)", "line break")
+        self.refused("/run print(1)\r", "line break")
+        self.refused(" /run print(1)", "space")
+        self.refused("/run print('" + "a" * 250 + "')", "longer")
+        self.refused("print(1)", "first word")
+        self.refused("/say hello", "first word")
+        self.refused("/console cvar_default", "scriptErrors")
+        self.refused("/console scriptErrors 5", "0 or 1")
+        self.refused("/run", "no body")
+
+    def test_luac_syntax(self):
+        self.refused("/run print(", "luac")
+        self.refused("/dump 1 +", "luac")
+        self.refused("/run if x then", "luac")
+
+    def test_reset_and_default_calls(self):
+        for line in (
+            '/run ResetCVar("scriptErrors")',
+            "/run RestoreDefaults()",
+            "/run SetCVar_default()",
+            "/run C_CVar.ResetCVar_x()",
+            '/run ConsoleExec("cvar_reset")',
+            "/run InterfaceOptionsFrame_SetAllToDefaults()",
+            '/run SetBinding("A")',
+            "/run SaveBindings(1)",
+            "/run LoadBindings(1)",
+            "/kk reset",
+        ):
+            with self.subTest(line=line):
+                self.refused(line)
+
+    def test_calls_that_speak_or_act_for_the_account(self):
+        for line in (
+            '/run SendChatMessage("hi", "SAY")',
+            '/run BNSendWhisper(1, "hi")',
+            '/run SendMail("a", "b", "c")',
+            "/run C_Mail.SendMail()",
+            "/run AcceptTrade()",
+            "/run InitiateTrade('player')",
+            "/run UseContainerItem(0, 1)",
+            "/run PickupItem(1)",
+            "/run C_Item.UseItem()",
+            "/run BuyMerchantItem(1)",
+            "/run RepairAllItems()",
+            "/run GuildInvite('x')",
+            "/run InviteUnit('x')",
+            "/run LeaveParty()",
+            "/run Logout()",
+            "/run Quit()",
+            "/run ForceQuit()",
+        ):
+            with self.subTest(line=line):
+                self.refused(line)
+
+    def test_names_built_at_run_time(self):
+        for line in (
+            '/run _G["Send".."ChatMessage"]("x")',
+            '/run getfenv(0)["SendChatMessage"]("x")',
+            '/run loadstring("Quit()")()',
+            '/run load("Quit()")()',
+            '/run RunScript("Quit()")',
+            '/run securecall("Quit")',
+            '/run local f = _ENV["Quit"] f()',
+            '/run print("\\81uit")',
+            '/run setmetatable(_G, {})',
+        ):
+            with self.subTest(line=line):
+                self.refused(line)
+
+
+class WatchDecision(unittest.TestCase):
+    """judge() on readings (keymap, pointer x, y, buttons, game has focus)."""
+
+    def keymap(self, *down):
+        bits = bytearray(32)
+        for code in down:
+            bits[code // 8] |= 1 << code % 8
+        return bytes(bits)
+
+    def test_quiet_readings_continue(self):
+        a = (self.keymap(), 100, 200, 0, True)
+        self.assertIsNone(gb.judge(a, a, set()))
+
+    def test_shift_press_ends_the_session(self):
+        shift_l = 50
+        a = (self.keymap(), 100, 200, 0, True)
+        b = (self.keymap(shift_l), 100, 200, 0, True)
+        self.assertIn("key 50", gb.judge(a, b, {36, 37, 55}))
+
+    def test_the_bridges_own_keys_are_ignored(self):
+        a = (self.keymap(), 100, 200, 0, True)
+        b = (self.keymap(36, 37, 55), 100, 200, 0, True)
+        self.assertIsNone(gb.judge(a, b, {36, 37, 55}))
+
+    def test_own_keys_do_not_hide_another_key(self):
+        a = (self.keymap(), 100, 200, 0, True)
+        b = (self.keymap(36, 50), 100, 200, 0, True)
+        self.assertIn("key 50", gb.judge(a, b, {36}))
+
+    def test_pointer_move_and_button(self):
+        a = (self.keymap(), 100, 200, 0, True)
+        self.assertIn("pointer moved",
+                      gb.judge(a, (self.keymap(), 101, 200, 0, True), set()))
+        self.assertIn("button",
+                      gb.judge(a, (self.keymap(), 100, 200, 0x100, True), set()))
+
+    def test_game_losing_the_keyboard(self):
+        a = (self.keymap(), 100, 200, 0, True)
+        b = (self.keymap(), 100, 200, 0, False)
+        self.assertIn("lost the keyboard", gb.judge(a, b, set()))
+
+
+class StartPrecondition(unittest.TestCase):
+    """The command lines are those of the real client under Proton."""
+
+    def proc(self, entries):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        for pid, argv, env in entries:
+            d = os.path.join(root.name, str(pid))
+            os.mkdir(d)
+            with open(os.path.join(d, "cmdline"), "wb") as f:
+                f.write("\0".join(argv).encode() + b"\0")
+            with open(os.path.join(d, "environ"), "wb") as f:
+                f.write("\0".join(env).encode() + b"\0")
+        return root.name
+
+    def test_no_game_process(self):
+        root = self.proc([(10, ["./Utils/WowVoiceProxy.exe"], ["DISPLAY=:1"])])
+        self.assertIsNone(gb.find_game_process(root))
+
+    def test_game_process_found_with_its_display(self):
+        root = self.proc([
+            (10, ["./Utils/WowVoiceProxy.exe"], ["DISPLAY=:9"]),
+            (20, ["Z:\\mnt\\games\\World of Warcraft\\_forever_\\Wow.exe",
+                  "-launcherlogin"], ["DISPLAY=:0", "XAUTHORITY=/x/auth"]),
+        ])
+        pid, env = gb.find_game_process(root)
+        self.assertEqual(pid, 20)
+        self.assertEqual(env["DISPLAY"], ":0")
+        self.assertEqual(env["XAUTHORITY"], "/x/auth")
+
+    def test_start_refuses_and_starts_nothing_without_the_game(self):
+        with tempfile.TemporaryDirectory() as state, \
+                mock.patch.dict(os.environ, {"GAMEBRIDGE_STATE": state}), \
+                mock.patch.object(gb, "find_game_process", return_value=None), \
+                mock.patch.object(gb.subprocess, "Popen") as popen:
+            self.assertEqual(gb.cmd_start(), 1)
+            popen.assert_not_called()
+            self.assertEqual(os.listdir(state), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
