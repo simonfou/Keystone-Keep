@@ -2,7 +2,7 @@
 decision and its start precondition. Nothing here touches a desktop.
 
 Run: python3 -m unittest tests/gamebridge_test.py
-Intents: the spec of the filter ("one line, at most 250 characters,
+Intents: the design of the filter ("one line, at most 250 bytes,
 first word /run /script /dump /kk /reload or /console scriptErrors, /run
 bodies pass luac-5.1 -p, no reset or default call except GetCVarDefault,
 no chat, mail, trade, item, group, guild, binding, logout or quit call"),
@@ -12,6 +12,8 @@ Wow.exe runs).
 """
 import importlib.util
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -63,6 +65,21 @@ class FilterRefuses(unittest.TestCase):
         self.refused("/console cvar_default", "scriptErrors")
         self.refused("/console scriptErrors 5", "0 or 1")
         self.refused("/run", "no body")
+
+    def test_length_is_counted_in_bytes(self):
+        # 130 accented letters are 260 bytes: the chat box would cut them.
+        self.refused('/run print("' + "é" * 130 + '")', "bytes")
+
+    def test_lookups_that_rebuild_a_refused_name_and_account_calls(self):
+        for line in (
+            '/run getglobal("Send".."ChatMessage")("hi", "SAY")',
+            '/run GetClickFrame("x")',
+            '/run DoEmote("dance")',
+            "/run RandomRoll(1, 100)",
+            "/run RepopMe()",
+        ):
+            with self.subTest(line=line):
+                self.refused(line)
 
     def test_luac_syntax(self):
         self.refused("/run print(", "luac")
@@ -188,7 +205,7 @@ class StartPrecondition(unittest.TestCase):
     def test_game_process_found_with_its_display(self):
         root = self.proc([
             (10, ["./Utils/WowVoiceProxy.exe"], ["DISPLAY=:9"]),
-            (20, ["Z:\\mnt\\games\\World of Warcraft\\_forever_\\Wow.exe",
+            (20, ["Z:\\games\\World of Warcraft\\_forever_\\Wow.exe",
                   "-launcherlogin"], ["DISPLAY=:0", "XAUTHORITY=/x/auth"]),
         ])
         pid, env = gb.find_game_process(root)
@@ -204,6 +221,135 @@ class StartPrecondition(unittest.TestCase):
             self.assertEqual(gb.cmd_start(), 1)
             popen.assert_not_called()
             self.assertEqual(os.listdir(state), [])
+
+
+class FakeSession:
+    """A session whose portal and desktop are stand-ins; the daemon's send
+    is the code under test."""
+
+    def __init__(self, out):
+        self.session = gb.Session(out, out, {})
+        s = self.session
+        s.x = mock.Mock()
+        s.x.holds_focus.return_value = True
+        s.games = {1}
+        s.keycodes = {gb.KEYSYM_RETURN: 36, gb.KEYSYM_CONTROL_L: 37,
+                      gb.KEYSYM_V: 55}
+        s.portal = mock.Mock()
+        s.session_path = "/session"
+        self.daemon = gb.Daemon(out, out)
+        self.daemon.session = s
+
+
+class SendOrder(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.fake = FakeSession(tmp.name)
+        self.s = self.fake.session
+        patches = [mock.patch.object(gb, "KEY_GAP", 0),
+                   mock.patch.object(gb, "CAPTURE_WAIT", 0)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_line_that_is_not_on_the_clipboard_presses_nothing(self):
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read", return_value="old text"):
+            reply = self.fake.daemon.send('/run print(1)')
+        self.assertFalse(reply["ok"])
+        self.s.portal.NotifyKeyboardKeysym.assert_not_called()
+        self.assertTrue(self.s.ended.is_set())
+
+    def test_a_failed_clipboard_write_presses_nothing(self):
+        with mock.patch.object(gb, "clip_write", side_effect=subprocess.
+                               CalledProcessError(1, "wl-copy")):
+            reply = self.fake.daemon.send('/run print(1)')
+        self.assertFalse(reply["ok"])
+        self.s.portal.NotifyKeyboardKeysym.assert_not_called()
+
+    def test_the_three_presses_in_order(self):
+        line = '/run print(1)'
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read", return_value=line), \
+                mock.patch.object(self.fake.daemon, "capture",
+                                  return_value="/x.png"):
+            reply = self.fake.daemon.send(line)
+        self.assertEqual(reply, {"ok": True, "capture": "/x.png"})
+        calls = [c.args[2:] for c in
+                 self.s.portal.NotifyKeyboardKeysym.call_args_list]
+        R, C, V = gb.KEYSYM_RETURN, gb.KEYSYM_CONTROL_L, gb.KEYSYM_V
+        self.assertEqual(calls, [(R, 1), (R, 0), (C, 1), (V, 1), (V, 0),
+                                 (C, 0), (R, 1), (R, 0)])
+
+    def test_a_typed_line_stays_in_the_transcript_when_the_capture_fails(self):
+        line = '/run print(1)'
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read", return_value=line), \
+                mock.patch.object(self.fake.daemon, "capture",
+                                  side_effect=OSError("no spectacle")):
+            reply = self.fake.daemon.send(line)
+        self.assertFalse(reply["ok"])
+        self.assertIn("typed", reply["error"])
+        self.assertEqual(self.s.entries[0]["line"], line)
+        self.assertTrue(self.s.entries[0]["typed"])
+
+    def test_clipboard_is_read_back_only_for_copytoclipboard_lines(self):
+        reads = []
+
+        def read():
+            reads.append(1)
+            return '/run print(1)'
+
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read", side_effect=read), \
+                mock.patch.object(self.fake.daemon, "capture",
+                                  return_value="/x.png"):
+            self.fake.daemon.send('/run print(1)')
+            self.assertEqual(len(reads), 1)  # only the check before typing
+        line = '/run CopyToClipboard("a")'
+        got = iter([line, "a"])
+        with mock.patch.object(gb, "clip_write"), \
+                mock.patch.object(gb, "clip_read",
+                                  side_effect=lambda: next(got)), \
+                mock.patch.object(self.fake.daemon, "capture",
+                                  return_value="/x.png"):
+            reply = self.fake.daemon.send(line)
+        self.assertEqual(reply["clipboard"], "a")
+
+
+class Environment(unittest.TestCase):
+    def test_sandbox_cookie_that_is_missing_falls_back_to_xwaylands(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = os.path.join(root, "5")
+            os.mkdir(d)
+            cookie = os.path.join(root, "xauth_abc")
+            open(cookie, "w").close()
+            with open(os.path.join(d, "cmdline"), "wb") as f:
+                f.write(b"\0".join([b"/usr/bin/Xwayland", b":0", b"-auth",
+                                    cookie.encode(), b"-rootless"]) + b"\0")
+            self.assertEqual(gb.find_xwayland_auth(":0", root), cookie)
+            self.assertIsNone(gb.find_xwayland_auth(":1", root))
+
+    def test_default_output_folder_is_not_the_working_copy(self):
+        with tempfile.TemporaryDirectory() as state, \
+                mock.patch.dict(os.environ, {"GAMEBRIDGE_STATE": state}):
+            os.environ.pop("GAMEBRIDGE_OUT", None)
+            self.assertEqual(gb.out_dir(), os.path.join(state, "out"))
+
+
+@unittest.skipUnless(os.environ.get("DISPLAY"), "needs an X display")
+class XErrors(unittest.TestCase):
+    def test_a_missing_window_does_not_end_the_process(self):
+        code = ("import importlib.util as u, os;"
+                "s=u.spec_from_file_location('g','%s');"
+                "g=u.module_from_spec(s);s.loader.exec_module(g);"
+                "x=g.X11(os.environ['DISPLAY']);"
+                "x.tree(0x7ffffff0);x.title(0x7ffffff0);print('alive')"
+                % gb.__file__)
+        done = subprocess.run([sys.executable, "-c", code],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.stdout.strip(), "alive", done.stderr)
 
 
 if __name__ == "__main__":

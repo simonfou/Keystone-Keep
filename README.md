@@ -101,9 +101,10 @@ captures the game window after each one. It needs Python 3 with
     tools/gamebridge.py stop
 
 Only Return, Control and v are ever pressed, and never a pointer. Any other
-key, pointer move or button from the player, or the game losing the
+key, or a pointer move or button over the game window, from the player, or the game losing the
 keyboard, ends the session at once; so do 2 idle minutes and 10 minutes in
-all. `GAMEBRIDGE_OUT` sets where captures and the transcript go,
+all. `GAMEBRIDGE_OUT` sets where captures and the transcript go (by default
+beside the session's socket, outside the working copy),
 `GAMEBRIDGE_STATE` where the session keeps its socket. The line filter is
 tested headless: `python3 -m unittest tests/gamebridge_test.py`.
 

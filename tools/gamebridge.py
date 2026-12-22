@@ -14,13 +14,14 @@ with python3-dbus and gi, libX11, Spectacle, wl-clipboard and luac-5.1.
 Keys come from the desktop's RemoteDesktop portal, keyboard device only,
 and only Return, Control and v are ever pressed; there is no pointer. A
 watch on the game's Xwayland display ends the session at once on any other
-key, pointer move or button, or when the game loses the keyboard.
+key, a pointer move or button over the game window, or when the game
+loses the keyboard.
 
 Environment:
   GAMEBRIDGE_STATE  folder of the session's socket and status (default:
                     gamebridge under XDG_RUNTIME_DIR)
-  GAMEBRIDGE_OUT    folder of captures and transcripts (default:
-                    gamebridge-out in the current folder)
+  GAMEBRIDGE_OUT    folder of captures and transcripts (default: out
+                    beside the session's socket)
 """
 import ctypes
 import ctypes.util
@@ -48,7 +49,8 @@ GAME_TITLE = "World of Warcraft"
 GAME_PROCESS = "Wow.exe"
 
 # persist_mode 0: the portal asks the player to Allow at every session and
-# remembers nothing. The player chose this; 2 would keep a restore token.
+# remembers nothing, so no saved permission can start a session; 2 would
+# keep a restore token.
 PERSIST_MODE = 0
 KEYBOARD_DEVICE = 1
 
@@ -61,7 +63,7 @@ FIRST_WORDS = ("/run", "/script", "/dump", "/kk", "/reload")
 # Identifiers (and so any word of the line) containing one of these are
 # refused, matched case-insensitively. Strict on purpose: a refused harmless
 # line costs a rewrite, a typed harmful one costs the account. The first
-# group is the spec's reset/default and speak-or-act list; the second closes
+# group is the reset/default and speak-or-act calls; the second closes
 # the indirection that would build a name the first group refuses.
 DENIED_WORDS = (
     "reset", "default", "consoleexec", "binding",
@@ -71,6 +73,8 @@ DENIED_WORDS = (
     "kick", "disband", "castspell", "useaction", "runmacro",
     "getfenv", "setfenv", "loadstring", "runscript", "securecall",
     "rawget", "rawset", "getmetatable", "setmetatable",
+    "getglobal", "getclickframe",
+    "doemote", "randomroll", "repopme",
 )
 # Words too short to refuse as a part of a longer name.
 DENIED_EXACT = ("_g", "_env", "load", "dofile", "require")
@@ -84,8 +88,9 @@ def filter_line(line):
         return "the line is not text"
     if line == "":
         return "the line is empty"
-    if len(line) > MAX_LINE:
-        return "the line is longer than %d characters" % MAX_LINE
+    # The chat box cuts at 255 bytes, so bytes are counted, not characters.
+    if len(line.encode("utf-8")) > MAX_LINE:
+        return "the line is longer than %d bytes" % MAX_LINE
     if any(ord(c) < 32 or ord(c) == 127 for c in line):
         return "the line holds a control character or a line break"
     if line != line.strip():
@@ -179,7 +184,7 @@ def find_game_process(proc="/proc"):
 
 def desktop_env(game_env):
     """The environment of the real desktop, never the shell's own display:
-    crew shells run on a private display."""
+    a shell may run on a private one."""
     uid = os.getuid()
     run = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % uid
     env = dict(os.environ)
@@ -189,12 +194,43 @@ def desktop_env(game_env):
                      if re.fullmatch(r"wayland-\d+", n))
     if sockets:
         env["WAYLAND_DISPLAY"] = sockets[0]
-    for key in ("DISPLAY", "XAUTHORITY"):
-        if game_env.get(key):
-            env[key] = game_env[key]
-        else:
-            env.pop(key, None)
+    env.pop("XAUTHORITY", None)
+    if game_env.get("DISPLAY"):
+        env["DISPLAY"] = game_env["DISPLAY"]
+    else:
+        env.pop("DISPLAY", None)
+    # A game in a sandbox names a cookie file that only exists inside it;
+    # the host's Xwayland was started with its own.
+    auth = game_env.get("XAUTHORITY")
+    if not (auth and os.path.exists(auth)) and env.get("DISPLAY"):
+        auth = find_xwayland_auth(env["DISPLAY"])
+    if auth and os.path.exists(auth):
+        env["XAUTHORITY"] = auth
     return env
+
+
+def find_xwayland_auth(display, proc="/proc"):
+    """The -auth file of the Xwayland server that serves the display."""
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except OSError:
+        return None
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
+                argv = [a.decode(errors="replace")
+                        for a in f.read().split(b"\0")]
+        except OSError:
+            continue
+        if (argv and os.path.basename(argv[0]) == "Xwayland"
+                and display in argv and "-auth" in argv[:-1]):
+            return argv[argv.index("-auth") + 1]
+    return None
+
+
+_HANDLER_TYPE = ctypes.CFUNCTYPE(
+    ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+_ERROR_HANDLER = None
 
 
 class X11:
@@ -205,6 +241,11 @@ class X11:
             os.environ["XAUTHORITY"] = xauthority
         name = ctypes.util.find_library("X11") or "libX11.so.6"
         self.lib = lib = ctypes.CDLL(name)
+        # Xlib's default handler exits the process on a window that closed
+        # mid-call; a failed call is enough here.
+        global _ERROR_HANDLER
+        _ERROR_HANDLER = _HANDLER_TYPE(lambda dpy, event: 0)
+        lib.XSetErrorHandler(_ERROR_HANDLER)
         lib.XOpenDisplay.restype = ctypes.c_void_p
         lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
         lib.XDefaultRootWindow.restype = ctypes.c_ulong
@@ -407,9 +448,10 @@ def clip_read():
 
 def clip_write(text):
     if text is None:
-        subprocess.run(["wl-copy", "--clear"], timeout=5)
+        subprocess.run(["wl-copy", "--clear"], timeout=5, check=True)
     else:
-        subprocess.run(["wl-copy"], input=text.encode(), timeout=5)
+        subprocess.run(["wl-copy"], input=text.encode(), timeout=5,
+                       check=True)
 
 
 class Daemon:
@@ -608,9 +650,20 @@ class Daemon:
             return {"ok": False, "error": "session ended: %s" % s.reason}
         s.last_use = time.monotonic()
         s.clip_touched = True
-        clip_write(line)
+        # A line that did not reach the clipboard would paste whatever the
+        # clipboard held before, so nothing is pressed unless it reads back.
+        try:
+            clip_write(line)
+            on_clipboard = clip_read()
+        except (OSError, subprocess.TimeoutExpired,
+                subprocess.CalledProcessError):
+            on_clipboard = None
+        if on_clipboard != line:
+            s.end("the line did not reach the clipboard")
+            return {"ok": False, "error": "session ended: %s" % s.reason}
         kc = s.keycodes
-        started = time.time()
+        entry = {"line": line, "time": time.time(), "capture": None}
+        s.entries.append(entry)
         try:
             s.tap(KEYSYM_RETURN, kc[KEYSYM_RETURN])
             s.pause(KEY_GAP)
@@ -626,23 +679,32 @@ class Daemon:
                         time.monotonic() + OWN_PRESS_GRACE)
             s.pause(KEY_GAP)
             s.tap(KEYSYM_RETURN, kc[KEYSYM_RETURN])
+            entry["typed"] = True
             wait = RELOAD_WAIT if line.split()[0].lower() == "/reload" \
                 else CAPTURE_WAIT
             s.pause(wait)
+            path = self.capture("line")
         except SessionEnded:
-            s.entries.append({"line": line, "time": started,
-                              "capture": None, "stopped": s.reason})
-            return {"ok": False, "error": "session ended: %s" % s.reason}
-        path = self.capture("line")
+            entry["stopped"] = s.reason
+            return {"ok": False, "error": "session ended: %s%s" % (
+                s.reason, "; the line was typed" if entry.get("typed")
+                else "")}
+        except Exception as err:
+            s.end("error: %r" % err)
+            entry["stopped"] = s.reason
+            return {"ok": False, "error": "session ended: %s%s" % (
+                s.reason, "; the line was typed" if entry.get("typed")
+                else "; the line may have been typed")}
+        entry["capture"] = path
         reply = {"ok": True, "capture": path}
-        try:
-            clip = clip_read()
-        except (OSError, subprocess.TimeoutExpired):
-            clip = None
-        if clip is not None and clip != line:
-            reply["clipboard"] = clip
-        s.entries.append({"line": line, "time": started, "capture": path,
-                          "clipboard": reply.get("clipboard")})
+        # The clipboard is read back only where the line meant to change it.
+        if "copytoclipboard" in line.lower():
+            try:
+                clip = clip_read()
+            except (OSError, subprocess.TimeoutExpired):
+                clip = None
+            if clip is not None and clip != line:
+                reply["clipboard"] = entry["clipboard"] = clip
         s.last_use = time.monotonic()
         return reply
 
@@ -673,7 +735,7 @@ class Daemon:
                 if request.get("cmd") == "send":
                     reply = self.send(request.get("line"))
                 elif request.get("cmd") == "stop":
-                    s.end("stopped by the crew")
+                    s.end("stopped by request")
                     reply = {"ok": True}
                 else:
                     reply = {"ok": False, "error": "unknown command"}
@@ -726,7 +788,9 @@ def state_dir():
 
 
 def out_dir():
-    return os.path.abspath(os.environ.get("GAMEBRIDGE_OUT") or "gamebridge-out")
+    # Outside any working copy: captures show the live game.
+    return os.path.abspath(os.environ.get("GAMEBRIDGE_OUT") or
+                           os.path.join(state_dir(), "out"))
 
 
 def read_status(state):
