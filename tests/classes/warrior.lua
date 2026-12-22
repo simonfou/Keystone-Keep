@@ -443,7 +443,8 @@ local tests = {
     eq(ab(SHOUT_COUNTER).range, 20, "at an attacker within 20, as Revenge")
     eq(math.floor(200 * (10000 + node(15).mods[1].value) / 10000), 300, "Rallying Shout 15 s")
     eq(node(15).mods[1].tag, SHOUT, "on Challenging Shout")
-    eq(node(15).mods[2].stat .. " " .. node(15).mods[2].value, D.M_LIFE .. " 10000", "and the banner stands twice as long")
+    eq(node(15).mods[2].stat .. " " .. node(15).mods[2].tag, D.M_LIFE .. " " .. D.TAG_PLACE, "and the banner")
+    eq(math.floor(row("wards", W_BANNER).life * (10000 + node(15).mods[2].value) / 10000), 350, "stands 17.5 s")
     eq(node(11).triggers[1].c + node(15).triggers[1].c, 15000, "counter-strikes at 150%")
   end },
 
@@ -2124,9 +2125,11 @@ local tests = {
       NODE_WARRIOR_12_FACE = "Opens Shield Bash: a ring interrupt",
       NODE_WARRIOR_13_FACE = "Opens Vanguard Charge",
       NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health",
-      NODE_WARRIOR_15_FACE = "Shout " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s, counters "
-        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%, banner "
-        .. n((BP + node(15).mods[2].value) / BP) .. "x",
+      -- One share for the shout's duration and its counter-strikes: the
+      -- face names them together, so two shares need another face.
+      NODE_WARRIOR_15_FACE = node(15).mods[1].value * node(11).triggers[1].c == node(15).triggers[1].c * BP
+        and "Shout and counters +" .. pct(node(15).mods[1].value) .. "%, banner +" .. pct(node(15).mods[2].value) .. "%"
+        or "the shout and its counter-strikes rise by different shares",
       NODE_WARRIOR_16_FACE = "Click the board: taunts " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
         .. sec(ab(BANNER).cd) .. " s",
       CARD_78 = pct(H.power) .. "% swing every " .. sec(H.cd) .. " s at reach " .. n(H.range),
@@ -2449,7 +2452,8 @@ local tests = {
       "Bladestorm " .. sec(longer(bsBuff.duration, node(5).mods[1].value)) .. " s and Rending every enemy it hits; "
         .. "Recklessness " .. sec(longer(reck.duration, node(10).mods[1].value)) .. " s with no extra damage taken; "
         .. "Challenging Shout " .. sec(longer(shout.duration, node(15).mods[1].value)) .. " s with counter-strikes at "
-        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%, and the banner",
+        .. pct(node(11).triggers[1].c + node(15).triggers[1].c) .. "%, and the banner stands "
+        .. sec(longer(ward.life, node(15).mods[2].value)) .. " s",
       "the axe (+" .. pct(mod(12700)) .. "% crit), the mace (" .. pct(mod(12284)) .. "% of Armor ignored), the sword ("
         .. pct(trig(12281).chance) .. "% of melee hits add a swing)",
       "Sudden Death: " .. pct(trig(29725).chance) .. "% of melee hits add a " .. pct(sd.power) .. "% Execute",

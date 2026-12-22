@@ -49,7 +49,7 @@ L.NODE_WARRIOR_13_FACE = "Opens Vanguard Charge"
 L.NODE_WARRIOR_14 = "Last Stand"
 L.NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health"
 L.NODE_WARRIOR_15 = "Rallying Shout"
-L.NODE_WARRIOR_15_FACE = "Shout 15 s, counters 150%, banner 2x"
+L.NODE_WARRIOR_15_FACE = "Shout and counters +50%, banner +75%"
 L.NODE_WARRIOR_16 = "Mocking Banner"
 L.NODE_WARRIOR_16_FACE = "Click the board: taunts 10 s; 100 s"
 

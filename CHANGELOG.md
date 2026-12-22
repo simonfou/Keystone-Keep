@@ -578,6 +578,11 @@ inside the addon.
 
 ### Changed
 
+- Warrior: Rallying Shout makes Mocking Banner stand 17.5 s, down from
+  20 s. With 20 s the Protection build won about a third of its runs at
+  keystone 5 (33.1% and 35.6% on two windows of 480 seeds), where the
+  ladder aims at one in five; at 17.5 s it wins 24.2% on both, and
+  24.4% on a third window read once.
 - The starter draft names the run's threat on a line of its own under
   the title, in outlined orange letters ("Threat: Brutes"), and the
   answer it asks of the tower on the line below ("Armor cuts, single
