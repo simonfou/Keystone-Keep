@@ -74,6 +74,10 @@ DENIED_WORDS = (
     "getfenv", "setfenv", "loadstring", "runscript", "securecall",
     "rawget", "rawset", "getmetatable", "setmetatable",
     "getglobal", "getclickframe",
+    # Calls the client restricts to its own UI: from a typed line the game
+    # opens a blocked-action popup that the player must click away.
+    "copytoclipboard", "targetunit", "assistunit", "focusunit",
+    "startattack", "petattack", "jumporascendstart",
     "doemote", "randomroll", "repopme",
 )
 # Words too short to refuse as a part of a longer name.
@@ -706,14 +710,6 @@ class Daemon:
                 else "; the line may have been typed")}
         entry["capture"] = path
         reply = {"ok": True, "capture": path}
-        # The clipboard is read back only where the line meant to change it.
-        if "copytoclipboard" in line.lower():
-            try:
-                clip = clip_read()
-            except (OSError, subprocess.TimeoutExpired):
-                clip = None
-            if clip is not None and clip != line:
-                reply["clipboard"] = entry["clipboard"] = clip
         s.last_use = time.monotonic()
         return reply
 
@@ -910,8 +906,6 @@ def cmd_send(line):
         print(reply["error"])
         return 1
     print("capture: %s" % reply["capture"])
-    if "clipboard" in reply:
-        print("clipboard: %s" % reply["clipboard"])
     return 0
 
 

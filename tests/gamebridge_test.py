@@ -31,7 +31,7 @@ class FilterAccepts(unittest.TestCase):
             "/console scriptErrors 1",
             '/run print("KKB1 bridge ok", GetTime())',
             "/dump select(4, GetBuildInfo()), WOW_PROJECT_ID",
-            '/run print("KKB2", pcall(CopyToClipboard, "KKB2 clipboard ok"))',
+            '/run print("KKB2", pcall(GetCVar, "scriptErrors"))',
             "/reload",
             "/kk state",
             "/script local a = 1 print(a)",
@@ -77,6 +77,21 @@ class FilterRefuses(unittest.TestCase):
             ("/run RandomRoll(1, 100)", "RandomRoll"),
             ("/run RepopMe()", "RepopMe"),
             ('/run getglobal("Qu".."it")()', "getglobal"),
+        ):
+            with self.subTest(line=line):
+                self.refused(line, repr(word))
+
+    def test_calls_the_client_restricts_to_its_own_ui(self):
+        # In game, CopyToClipboard from a typed line opens a blocked-action
+        # popup the player has to click away.
+        for line, word in (
+            ('/run print(pcall(CopyToClipboard, "a"))', "CopyToClipboard"),
+            ('/run TargetUnit("player")', "TargetUnit"),
+            ('/run AssistUnit("target")', "AssistUnit"),
+            ('/run FocusUnit("target")', "FocusUnit"),
+            ('/run StartAttack()', "StartAttack"),
+            ('/run PetAttack()', "PetAttack"),
+            ('/run JumpOrAscendStart()', "JumpOrAscendStart"),
         ):
             with self.subTest(line=line):
                 self.refused(line, repr(word))
@@ -328,29 +343,6 @@ class SendOrder(unittest.TestCase):
         status = gb.read_status(self.s.state_dir)
         self.assertEqual(status["state"], "ended")
         self.assertTrue(os.path.exists(status["transcript"]))
-
-    def test_clipboard_is_read_back_only_for_copytoclipboard_lines(self):
-        reads = []
-
-        def read():
-            reads.append(1)
-            return '/run print(1)'
-
-        with mock.patch.object(gb, "clip_write"), \
-                mock.patch.object(gb, "clip_read", side_effect=read), \
-                mock.patch.object(self.fake.daemon, "capture",
-                                  return_value="/x.png"):
-            self.fake.daemon.send('/run print(1)')
-            self.assertEqual(len(reads), 1)  # only the check before typing
-        line = '/run CopyToClipboard("a")'
-        got = iter([line, "a"])
-        with mock.patch.object(gb, "clip_write"), \
-                mock.patch.object(gb, "clip_read",
-                                  side_effect=lambda: next(got)), \
-                mock.patch.object(self.fake.daemon, "capture",
-                                  return_value="/x.png"):
-            reply = self.fake.daemon.send(line)
-        self.assertEqual(reply["clipboard"], "a")
 
 
 class RaiseGame(unittest.TestCase):
