@@ -612,19 +612,24 @@ inside the addon.
   in grey and a completed one in colour with a gold border, with a tooltip
   for each. The tile counts the entries completed over the total. Kept for
   the account in the saved data; only the run played in the window counts.
-- Achievements, opened from their tile on the home: thirty goals a profile
-  reaches once for good, on three tabs. Each class has an Adept, a win at
-  keystone +5 with it, and a Champion of six steps, wins at +10 to +15;
-  each armour type a Veteran, a win at +7 with a class of that type; the
-  codex eight (100 and 220 entries completed, every entry, every card of
-  one class, every neutral card, every enemy, every boss, every affix
-  beaten). Each row shows its goal, its progress and, on Forever, what it
-  unlocks: the Adepts and Veterans the tower skins, each Champion step a
-  tier 1 piece of its class, the only way either unlocks now. A run names
+- Achievements, opened from their tile on the home: forty-one goals a
+  profile reaches once for good, on four tabs. Each class has an Adept, a
+  win at keystone +5 with it, a Champion of six steps, wins at +10 to +15,
+  and a Survivor, Endless wave 30 with it; each armour type a Veteran, a
+  win at +7 with a class of that type; the codex eight (100 and 220
+  entries completed, every entry, every card of one class, every neutral
+  card, every enemy, every boss, every affix beaten); Endless two, with
+  any class (the enrage at wave 50, and wave 30 at keystone +10 or
+  higher). Each row shows its goal, its progress and, on Forever, what it
+  unlocks: the Adepts, Survivors and Veterans the tower skins, each
+  Champion step a tier 1 piece of its class, the only way either unlocks
+  now. A run names
   each step it earns in the chat and on its end screen. Kept for the
   account in the saved data; at the first login a profile earns, without a
   word, what its bests and codex already reach, so it keeps every outfit
-  and tier 1 piece it had.
+  and tier 1 piece it had. Each class's second dungeon set (Battlegear of
+  Heroism, Soulforge Armor and the rest, in Forever's own copy) is a tower
+  skin of its own, which the class's Survivor unlocks.
 - Taking off on a flight path opens the window, once a flight: a run in
   progress waits paused on its pause menu, and with no run the setup screen
   shows. A take-off in combat opens it when combat ends; a fear or a
@@ -652,7 +657,9 @@ inside the addon.
   column ("+3 w31") in its state's colour, with a line of its own on the
   row's tooltip; rows of the same best keystone rank by it, and the
   recent runs mark an Endless run. A replay now also checks the wave its
-  record claims.
+  record claims. Endless's waves count for the achievements as the run
+  reaches them: the furthest wave each class reached at each keystone is
+  kept for the account.
 
 ### Changed
 

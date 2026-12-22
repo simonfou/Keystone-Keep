@@ -7,12 +7,20 @@ local addonName, ns = ...
 --
 -- and what those steps unlock: the hero's outfits (UI/Outfit.lua) and its
 -- tier 1 pieces (UI/Skin.lua) unlock here and nowhere else. Steps only
--- rise. They are weighed against the saved progress and codex silently at
--- login, so a profile keeps whatever its bests and codex already reach,
--- and after each step of the live run (Main.onProgress), which names the
--- steps it earned in the chat and on its end screen. A saved step stays
--- earned whatever the content later counts: a codex that grows takes no
--- achievement back.
+-- rise. They are weighed against the saved progress, codex and Endless
+-- waves silently at login, so a profile keeps whatever its bests and
+-- codex already reach, and after each step of the live run
+-- (Main.onProgress), which names the steps it earned in the chat and on
+-- its end screen. A saved step stays earned whatever the content later
+-- counts: a codex that grows takes no achievement back.
+--
+-- The Endless rows count the furthest wave the live run reached in
+-- Endless, saved here as
+--
+-- db.endlessWaves = { [class] = { [keystone] = furthest wave } }
+--
+-- The Leaderboard's best Endless cannot stand in: it ranks by keystone
+-- first, so it may hold a shorter run than one played at a lower one.
 
 local Achievements = {}
 ns.Achievements = Achievements
@@ -31,8 +39,8 @@ local STEPS_MAX = 2147483647
 local W, H = 320, 360
 -- achievement_general: the tile's.
 local ICON = 236544
-local TABS = { "class", "armour", "codex" }
-local TAB_W, TAB_H, TAB_GAP, TAB_TOP = 90, 18, 4, -42
+local TABS = { "class", "armour", "codex", "endless" }
+local TAB_W, TAB_H, TAB_GAP, TAB_TOP = 70, 18, 4, -42
 local ARROW_TOP = -68
 local CLASS_TOP, LIST_TOP = -100, -70
 local ROW_ICON, ROW_X, TEXT_X, RIGHT_X = 26, 14, 48, -14
@@ -90,6 +98,10 @@ end
 ---------------------------------------------------------------------------
 -- The saved steps
 
+local function whole(n)
+	return type(n) == "number" and n >= 1 and n <= STEPS_MAX and n == floor(n)
+end
+
 -- The steps the saved data holds, as this version reads them: string ids
 -- to whole numbers from 1 to STEPS_MAX; anything else is dropped. An id no
 -- row has stays, so a version without the row loses nothing of it.
@@ -99,7 +111,7 @@ function Achievements.load(saved)
 		return out
 	end
 	for id, n in pairs(saved) do
-		if type(id) == "string" and type(n) == "number" and n >= 1 and n <= STEPS_MAX and n == floor(n) then
+		if type(id) == "string" and whole(n) then
 			out[id] = n
 		end
 	end
@@ -110,6 +122,50 @@ local function store()
 	local db = ns.db
 	local t = db and db.achievements
 	return type(t) == "table" and t or nil
+end
+
+-- The Endless waves the saved data holds, as this version reads them:
+-- class names to keystones to waves, each a whole number from 1 to
+-- STEPS_MAX; anything else is dropped.
+function Achievements.loadWaves(saved)
+	local out = {}
+	if type(saved) ~= "table" then
+		return out
+	end
+	for class, byKey in pairs(saved) do
+		if type(class) == "string" and type(byKey) == "table" then
+			local t
+			for k, wave in pairs(byKey) do
+				if whole(k) and whole(wave) then
+					t = t or {}
+					t[k] = wave
+				end
+			end
+			out[class] = t
+		end
+	end
+	return out
+end
+
+local function waves()
+	local db = ns.db
+	local t = db and db.endlessWaves
+	return type(t) == "table" and t or nil
+end
+
+-- Raises the furthest Endless wave saved for world's class and keystone
+-- to the wave world is on, when it is in Endless.
+function Achievements.noteEndless(world)
+	local t = waves()
+	if not t or not world.endless then
+		return
+	end
+	local h = world.header
+	local byKey = t[h.class] or {}
+	t[h.class] = byKey
+	if world.wave > (byKey[h.keystone] or 0) then
+		byKey[h.keystone] = world.wave
+	end
 end
 
 local function stepCount(row)
@@ -182,11 +238,29 @@ local function codexCount(part)
 	return bestDone or 0, bestTotal or 0
 end
 
+-- The furthest Endless wave row counts: with its class or any, at its
+-- keystone or higher.
+local function endlessCount(row)
+	local n, lowest = 0, row.keystone or 0
+	for class, byKey in pairs(waves() or EMPTY) do
+		if not row.class or class == row.class then
+			for k, wave in pairs(byKey) do
+				if k >= lowest then
+					n = max(n, wave)
+				end
+			end
+		end
+	end
+	return n
+end
+
 -- The count row stands at, and the count its last step needs.
 function Achievements.progress(row)
 	local count, total
 	if row.kind == "best" then
 		count = bestCount(row)
+	elseif row.kind == "endless" then
+		count = endlessCount(row)
 	else
 		count, total = codexCount(row.part)
 	end
@@ -348,8 +422,11 @@ function Achievements.goal(row, k)
 		end
 		return string.format(L.ACH_WIN_FMT, first, class)
 	end
+	if row.kind == "endless" and row.class then
+		return string.format(L.ACH_REACH_FMT, steps[k or #steps], L["CLASS_" .. row.class])
+	end
 	if steps then
-		return string.format(L[row.desc], steps[k or #steps])
+		return string.format(L[row.desc], steps[k or #steps], row.keystone)
 	end
 	return L[row.desc]
 end
@@ -541,7 +618,8 @@ local function drawRow(p, i, row, y)
 		setColor(r.state, GOOD)
 	else
 		local count, need = Achievements.progress(row)
-		r.state:SetText(string.format(row.kind == "best" and L.ACH_BEST_FMT or L.ACH_COUNT_FMT, count, need))
+		local fmt = row.kind == "best" and L.ACH_BEST_FMT or row.kind == "endless" and L.ACH_WAVE_FMT or L.ACH_COUNT_FMT
+		r.state:SetText(string.format(fmt, count, need))
 		setColor(r.state, GREY)
 	end
 	r.goal:ClearAllPoints()
@@ -608,7 +686,7 @@ end
 
 local function build(p)
 	local Panels, L = ns.Panels, ns.L
-	local names = { class = L.ACH_TAB_CLASSES, armour = L.ACH_TAB_ARMOUR, codex = L.CODEX }
+	local names = { class = L.ACH_TAB_CLASSES, armour = L.ACH_TAB_ARMOUR, codex = L.CODEX, endless = L.ACH_TAB_ENDLESS }
 	p.summary = Panels.label(p, "GameFontDisableSmall")
 	p.summary:SetPoint("TOP", p, "TOP", 0, -30)
 	p.summary:SetWidth(W - 24)

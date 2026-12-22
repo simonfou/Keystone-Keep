@@ -304,6 +304,14 @@ L.ACH_CODEX_NEUTRAL_DESC = "pick every neutral card"
 L.ACH_CODEX_ENEMIES_DESC = "kill every enemy"
 L.ACH_CODEX_BOSSES_DESC = "kill every lesser and end boss"
 L.ACH_CODEX_AFFIXES_DESC = "win a run under every affix"
+L.ACH_TAB_ENDLESS = "Endless"
+L.ACH_WAVE_FMT = "w%.0f / w%.0f"
+L.ACH_SURVIVOR_FMT = "%s Survivor"
+L.ACH_REACH_FMT = "reach Endless wave %.0f with the %s"
+L.ACH_ENDLESS_ENRAGE = "Until the Enrage"
+L.ACH_ENDLESS_ENRAGE_DESC = "hold out in Endless to the enrage at wave %.0f"
+L.ACH_ENDLESS_HIGH = "Endless Master"
+L.ACH_ENDLESS_HIGH_DESC = "reach Endless wave %.0f at keystone +%.0f or higher"
 
 -- The leaderboard: the player's own records and the replay verifier.
 L.LEADERBOARD = "Leaderboard"
@@ -351,7 +359,7 @@ L.CLASS_IN_RUN = "A run is in progress: it keeps its class until it ends or is a
 
 -- The hero's outfits (Content/Outfits.lua, UI/Outfit.lua): the setup
 -- panel's line and its tooltip, and each outfit's name, OUTFIT_<key> or,
--- for a class outfit, OUTFIT_<key>_<faction>.
+-- for an outfit with a faction version, OUTFIT_<key>_<faction>.
 L.OUTFIT = "Outfit"
 L.OUTFIT_FMT = "Outfit: %s"
 L.OUTFIT_KEYSTONE = "Keystone outfit"
@@ -385,6 +393,15 @@ L.OUTFIT_CLOTH = "Necropile Raiment"
 L.OUTFIT_LEATHER = "Cadaverous Garb"
 L.OUTFIT_MAIL = "Bloodmail Regalia"
 L.OUTFIT_PLATE = "Deathbone Guardian"
+L.OUTFIT_WARRIOR_SET2 = "Battlegear of Heroism"
+L.OUTFIT_PALADIN_SET2 = "Soulforge Armor"
+L.OUTFIT_HUNTER_SET2 = "Beastmaster Armor"
+L.OUTFIT_ROGUE_SET2 = "Darkmantle Armor"
+L.OUTFIT_PRIEST_SET2 = "Vestments of the Virtuous"
+L.OUTFIT_SHAMAN_SET2 = "The Five Thunders"
+L.OUTFIT_MAGE_SET2 = "Sorcerer's Regalia"
+L.OUTFIT_WARLOCK_SET2 = "Deathmist Raiment"
+L.OUTFIT_DRUID_SET2 = "Feralheart Raiment"
 
 -- The Talents screen, the class tree and The Keep: NODE_<class>_<id> and
 -- KEEP_<id>, with _FACE.

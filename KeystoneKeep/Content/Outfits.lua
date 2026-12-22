@@ -8,12 +8,15 @@ local addonName, ns = ...
 -- (Content/Achievements.lua); UI/Outfit.lua says which are unlocked and
 -- which the player chose.
 --
--- Thirteen outfits: one per class (class), its rank 13 honour set, in
+-- Twenty-two outfits: one per class (class), its rank 13 honour set, in
 -- the player's faction's version (faction; a player of neither faction
--- wears the Alliance one), and one per armour type (armour), a
--- Scholomance set any class of that type wears. classArmour gives each
--- class's armour type. key names the outfit in the saved choice and in
--- the locale's OUTFIT_<key> (OUTFIT_<key>_<faction> for a class outfit).
+-- wears the Alliance one); one per armour type (armour), a Scholomance
+-- set any class of that type wears; and a second per class, its dungeon
+-- set 2 in Forever's own copy (items 226815-227040), the same for both
+-- factions, which Endless unlocks. classArmour gives each class's armour
+-- type. key names the outfit in the saved choice and in the locale's
+-- OUTFIT_<key> (OUTFIT_<key>_<faction> for an outfit with a faction
+-- version).
 --
 -- Every piece has a valid ItemSparse record among those the server sent
 -- the client (Cache/ADB/enUS/DBCache.bin, build 71542) and an
@@ -170,6 +173,78 @@ Content.outfits = {
     armour = "PLATE",
     pieces = { -- Deathbone Guardian
       waist = 14620, hands = 14622, feet = 14621, legs = 14623, chest = 14624,
+    },
+  },
+  {
+    key = "WARRIOR_SET2",
+    class = "WARRIOR",
+    pieces = { -- Battlegear of Heroism
+      wrist = 226873, waist = 226874, feet = 226879, hands = 226878,
+      legs = 226876, shoulder = 226875, chest = 226880, head = 226877,
+    },
+  },
+  {
+    key = "PALADIN_SET2",
+    class = "PALADIN",
+    pieces = { -- Soulforge Armor
+      wrist = 226993, waist = 226994, feet = 226999, hands = 226998,
+      legs = 226996, shoulder = 226995, chest = 227000, head = 226997,
+    },
+  },
+  {
+    key = "HUNTER_SET2",
+    class = "HUNTER",
+    pieces = { -- Beastmaster Armor
+      wrist = 226897, waist = 226898, feet = 226903, hands = 226902,
+      legs = 226900, shoulder = 226899, chest = 226904, head = 226901,
+    },
+  },
+  {
+    key = "ROGUE_SET2",
+    class = "ROGUE",
+    pieces = { -- Darkmantle Armor
+      wrist = 226845, waist = 226846, feet = 226851, hands = 226850,
+      legs = 226848, shoulder = 226847, chest = 226852, head = 226849,
+    },
+  },
+  {
+    key = "PRIEST_SET2",
+    class = "PRIEST",
+    pieces = { -- Vestments of the Virtuous
+      wrist = 226961, waist = 226962, feet = 226967, hands = 226966,
+      legs = 226964, shoulder = 226963, chest = 226968, head = 226965,
+    },
+  },
+  {
+    key = "SHAMAN_SET2",
+    class = "SHAMAN",
+    pieces = { -- The Five Thunders
+      wrist = 227033, waist = 227034, feet = 227039, hands = 227038,
+      legs = 227036, shoulder = 227035, chest = 227040, head = 227037,
+    },
+  },
+  {
+    key = "MAGE_SET2",
+    class = "MAGE",
+    pieces = { -- Sorcerer's Regalia
+      wrist = 226937, waist = 226938, feet = 226943, hands = 226942,
+      legs = 226940, shoulder = 226939, chest = 226944, head = 226941,
+    },
+  },
+  {
+    key = "WARLOCK_SET2",
+    class = "WARLOCK",
+    pieces = { -- Deathmist Raiment
+      wrist = 226921, waist = 226922, feet = 226927, hands = 226926,
+      legs = 226924, shoulder = 226923, chest = 226928, head = 226925,
+    },
+  },
+  {
+    key = "DRUID_SET2",
+    class = "DRUID",
+    pieces = { -- Feralheart Raiment
+      wrist = 226815, waist = 226816, feet = 226821, hands = 226820,
+      legs = 226818, shoulder = 226817, chest = 226822, head = 226819,
     },
   },
 }

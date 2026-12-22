@@ -28,10 +28,12 @@ clients in game.
 The setup screen's Codex lists every card, enemy, boss and affix,
 unseen until a run shows it, then picked, killed or beaten.
 
-Its Achievements list thirty goals reached once for good: wins at
+Its Achievements list forty-one goals reached once for good: wins at
 keystone +5 and +10 to +15 with each class, at +7 with each armour type,
-and parts of the codex completed. On Forever they unlock the hero's
-outfits and the pieces of its tier 1 set.
+parts of the codex completed, and Endless waves reached (wave 30 with
+each class, the enrage at wave 50, wave 30 at +10 or higher). On Forever
+they unlock the hero's outfits, each class's second dungeon set among
+them, and the pieces of its tier 1 set.
 
 Target clients:
 

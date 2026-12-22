@@ -151,9 +151,11 @@ function ns.initDB(saved)
 	if ns.Codex then
 		db.codex = ns.Codex.load(db.codex)
 	end
-	-- The achievement steps earned, the same way.
+	-- The achievement steps earned, and the Endless waves reached, the
+	-- same way.
 	if ns.Achievements then
 		db.achievements = ns.Achievements.load(db.achievements)
+		db.endlessWaves = ns.Achievements.loadWaves(db.endlessWaves)
 	end
 	return db
 end
@@ -230,9 +232,10 @@ handlers.ADDON_LOADED = function(name)
 	end
 	ns.db = ns.initDB(ns.Api.getSaved("KeystoneKeepDB"))
 	ns.Api.setSaved("KeystoneKeepDB", ns.db)
-	-- What the saved bests and codex already reach, earned without a word:
-	-- a profile from before the achievements keeps what it had unlocked,
-	-- and the first run's lines name only what that run earns.
+	-- What the saved bests, codex and Endless waves already reach, earned
+	-- without a word: a profile from before the achievements keeps what it
+	-- had unlocked, and the first run's lines name only what that run
+	-- earns.
 	if ns.Achievements then
 		ns.Achievements.update()
 	end

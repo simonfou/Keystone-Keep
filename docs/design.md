@@ -316,7 +316,9 @@ Combat rules shared by every class:
   - Endless grants **no progression points**; only official runs do.
   - The Refresh and Banish uses left carry over into Endless; none is
     refilled.
-  - Endless achievements may unlock **cosmetic** rewards (tower skins).
+  - Endless achievements may unlock **cosmetic** rewards (tower skins):
+    each class's Survivor, Endless wave 30 with it, unlocks its second
+    dungeon set as an outfit (sections 6 and 8).
   - Built: a win's end screen offers Endless after the next level (or
     after Restart), with its rules on the button's tooltip. Its waves
     replay the last ten official waves in turn, each drawn again from
@@ -331,7 +333,9 @@ Combat rules shared by every class:
     fell on and the run is kept as the class's best Endless when it
     beats it (section 9). These numbers are engine constants
     (`Sim/Endless.lua`), not content, so Endless changed no official run,
-    no content hash and no rules version.
+    no content hash and no rules version. Its waves count for the
+    achievements as the run reaches them (section 6), and the end screen
+    names each step the run earned, its win's included.
 - **Seed**: each run draws a fresh random seed, stored with the run.
   Replaying a level draws a new one, and with it other waves.
 
@@ -368,21 +372,28 @@ Two trees, bought with points from official runs:
 Reasons to keep playing besides talents:
 
 - **Achievements** (`Content.achievements`, `UI/Achievements.lua`):
-  goals a profile reaches once for good, thirty of them on a panel of
-  three tabs. Each class has an Adept (a win at keystone +5 with it) and
-  a Champion of six steps (wins at +10 to +15); each armour type a
-  Veteran (a win at +7 with any class of that type); the codex has
-  eight (100 and 220 entries completed, every entry, every card of one
-  class, every neutral card, every enemy, every boss, every affix
-  beaten). They are the only path that unlocks the tower's cosmetic
-  rewards (section 8): an Adept its class's outfit, a Veteran its armour
-  type's, each Champion step one piece of the class's tier 1 set. The
-  steps earned are kept for the account (`db.achievements`: each
-  achievement's steps by id, an id this version does not know kept) and
-  never fall. They are weighed silently at login, so a profile keeps
-  what its bests and codex already reach, and after each step of a run,
-  which names each step it earned in the chat and on its end screen.
-  Endless brings achievements of its own.
+  goals a profile reaches once for good, forty-one of them on a panel of
+  four tabs. Each class has an Adept (a win at keystone +5 with it), a
+  Champion of six steps (wins at +10 to +15) and a Survivor (Endless
+  wave 30 with it, at any keystone); each armour type a Veteran (a win
+  at +7 with any class of that type); the codex has eight (100 and 220
+  entries completed, every entry, every card of one class, every
+  neutral card, every enemy, every boss, every affix beaten); Endless
+  two more, with any class (Until the Enrage, holding out to the enrage
+  at wave 50; Endless Master, wave 30 at keystone +10 or higher). They
+  are the only path that unlocks the tower's cosmetic rewards (section
+  8): an Adept its class's outfit, a Veteran its armour type's, a
+  Survivor its class's second dungeon set, each Champion step one piece
+  of the class's tier 1 set. The steps earned are kept for the account
+  (`db.achievements`: each achievement's steps by id, an id this
+  version does not know kept) and never fall. The Endless ones count
+  the furthest Endless wave each class reached at each keystone, kept
+  as `db.endlessWaves` as the run reaches it (the Leaderboard's best
+  Endless ranks by keystone first, so it may hold a shorter run). They
+  are weighed silently at login, so a profile keeps what its bests,
+  codex and Endless waves already reach, and after each step of a run,
+  Endless included, which names each step it earned in the chat and on
+  its end screen.
 - The highest keystone level, tracked per class.
 - New classes to level.
 - A **codex** to complete: one entry per card, enemy, boss and affix, from
@@ -583,8 +594,8 @@ class that needs a new primitive adds it for every class.
   murlocs, the Scourge, the Defias, the gnolls and kobolds, the ogres
   and the demons make eleven pairs, and each creature family added
   widens the pairs a run draws from.
-- Thirty achievements (section 6), Endless's to come, and 13 skins: an
-  outfit of its own per class and one per armour type (section 8).
+- Forty-one achievements (section 6) and 22 skins: two outfits of its
+  own per class and one per armour type (section 8).
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
 
@@ -650,28 +661,33 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   try-on that answers Success yet draws nothing on a client without the
   reader passes them, and so does a body back in the player's own gear
   that leaves every slot read as bare empty. A Druid form's display
-  shows over the hero, while it loads too. Later outfits (the second
-  dungeon set, the later tier sets) are rewards of later modes, one
-  more slot-keyed table of item ids each.
-- **Tower skins** on Forever: thirteen outfits the hero can wear in
-  place of the keystone's (`Content.outfits`). Each class has one of its
-  own, its rank 13 honour set in the player's faction's version
+  shows over the hero, while it loads too. Later outfits (the later
+  tier sets) are rewards of later modes, one more slot-keyed table of
+  item ids each; the second dungeon set is Endless's (next item).
+- **Tower skins** on Forever: twenty-two outfits the hero can wear in
+  place of the keystone's (`Content.outfits`). Each class has two of
+  its own: its rank 13 honour set in the player's faction's version
   (Field Marshal's for the Alliance, Warlord's for the Horde, the
-  Alliance one for a player of neither); each armour type has one any
+  Alliance one for a player of neither), and its second dungeon set in
+  Forever's own copy, eight pieces, the same for both factions (Battlegear
+  of Heroism, Soulforge Armor, Beastmaster Armor, Darkmantle Armor,
+  Vestments of the Virtuous, The Five Thunders, Sorcerer's Regalia,
+  Deathmist Raiment, Feralheart Raiment); each armour type has one any
   class of that type wears, a Scholomance set (Necropile Raiment,
   Cadaverous Garb, Bloodmail Regalia, Deathbone Guardian). An outfit
   dresses every armour slot from its pieces, bare where it has none,
   and the weapon stays the keystone's; the hero's gates are the same.
   Every piece has a valid server-sent record (build 71542) and an
-  appearance row. The achievements unlock them (section 6): a class
-  outfit with its class's Adept, a win at keystone +5 with it; a shared
-  one with its armour type's Veteran, a win at +7 with any class of
-  that type. Run setup shows the outfit under the class, with arrows
+  appearance row. The achievements unlock them (section 6): a class's
+  honour set with its Adept, a win at keystone +5 with it; its second
+  dungeon set with its Survivor, Endless wave 30 with it; a shared one
+  with its armour type's Veteran, a win at +7 with any class of that
+  type. Run setup shows the outfit under the class, with arrows
   over the keystone's and each unlocked outfit and a tooltip naming the
   achievement that unlocks each. The choice is
   saved per class (`settings.outfits`, by key); a locked or unknown one
   dresses the keystone's outfit and stays saved, and a new choice
-  dresses the hero again at the next frame. A win that unlocks an
+  dresses the hero again at the next frame. A run that unlocks an
   outfit names it on the end screen, under its achievement.
 - **Gestures**: the tower's model, hero or creature, plays its attack or
   cast animation (`SetAnimation`) when the tower fires anything but a

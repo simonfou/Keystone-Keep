@@ -1779,14 +1779,17 @@ local function outfitOf(key)
 end
 
 -- A Forever board on the real content whose classes have the bests of
--- bests (0 for any other), with the achievements they reach earned, and
--- the saved outfit choices of chosen; before runs as heroed's does.
-local function outfitted(bests, chosen, before)
+-- bests (0 for any other) and the Endless waves of waves, saved as
+-- Achievements.noteEndless saves them, with the achievements they reach
+-- earned, and the saved outfit choices of chosen; before runs as
+-- heroed's does.
+local function outfitted(bests, chosen, before, waves)
   local classes = {}
   for class, best in pairs(bests) do classes[class] = { best = best } end
   return heroed(nil, nil, before, ns.Content, {
     Main = { best = function(class) return bests[class] or 0 end },
-    db = { settings = { outfits = chosen }, profile = { classes = classes }, achievements = {} },
+    db = { settings = { outfits = chosen }, profile = { classes = classes }, achievements = {},
+      endlessWaves = waves or {} },
   })
 end
 
@@ -1797,7 +1800,7 @@ local function won(bns, class, best)
   bns.Achievements.update()
 end
 
-test("outfit: thirteen outfits, one of its own per class in each faction's version and one per armour type, each piece in a slot the hero dresses", function()
+test("outfit: twenty-two outfits, one of its own per class in each faction's version, one per armour type and each class's dungeon set 2, each piece in a slot the hero dresses", function()
   local Content, Skin = ns.Content, heroed().Skin
   local slot = {}
   for _, s in ipairs(Skin.SLOTS) do slot[s] = true end
@@ -1810,12 +1813,20 @@ test("outfit: thirteen outfits, one of its own per class in each faction's versi
     end
     check(n > 0, what .. ": a piece at least")
   end
-  local own, shared, keys, types = {}, {}, {}, {}
+  local own, set2, shared, keys, types = {}, {}, {}, {}, {}
   for _, o in ipairs(Content.outfits) do
     check(type(o.key) == "string" and not keys[o.key], tostring(o.key) .. ": a key of its own")
     keys[o.key] = true
-    if o.class then
-      check(o.armour == nil and o.pieces == nil, o.key .. ": a class outfit, its pieces by faction")
+    if o.class and o.pieces then
+      check(o.armour == nil and o.faction == nil, o.key .. ": a class's dungeon set 2, one version")
+      check(not set2[o.class], o.key .. ": its class's only one")
+      set2[o.class] = true
+      local n = 0
+      for _ in pairs(o.pieces) do n = n + 1 end
+      eq(n, #Skin.SLOTS, o.key .. ": a piece in every armour slot the hero dresses")
+      pieces(o.key, o.pieces)
+    elseif o.class then
+      check(o.armour == nil, o.key .. ": a class outfit, its pieces by faction")
       check(not own[o.class], o.key .. ": its class's only one")
       own[o.class] = true
       local versions = {}
@@ -1833,11 +1844,12 @@ test("outfit: thirteen outfits, one of its own per class in each faction's versi
       pieces(o.key, o.pieces)
     end
   end
-  eq(#Content.outfits, 13, "thirteen outfits")
+  eq(#Content.outfits, 22, "twenty-two outfits")
   table.sort(types)
   eq(table.concat(types, " "), "CLOTH LEATHER MAIL PLATE", "one per armour type")
   for _, class in ipairs(Content.classes) do
     check(own[class], class .. ": an outfit of its own")
+    check(set2[class], class .. ": its dungeon set 2")
     check(shared[Content.classArmour[class]], class .. ": a shared outfit of its armour type")
   end
 end)
@@ -1929,7 +1941,8 @@ test("outfit: every outfit shows whole on each class that may wear it, in each o
       if o.class == class or (o.armour and o.armour == armour[class]) then
         for faction, wear in pairs(o.faction or { Alliance = o.pieces }) do
           local what = class .. " in " .. o.key .. " (" .. faction .. ")"
-          local bns, c = outfitted({ [class] = 7 }, { [class] = o.key }, function(c0) c0.faction = faction end)
+          local bns, c = outfitted({ [class] = 7 }, { [class] = o.key }, function(c0) c0.faction = faction end,
+            { [class] = { [7] = 30 } })
           local worn = c.outfitWorn(bns.Skin, ns.Content.skins[class].hero, 7, wear)
           check(untilShown(bns, c, run(class), worn), what .. ": shown")
           local _, _, a = hero(bns, c)
@@ -1986,7 +1999,8 @@ test("outfit: run setup's outfit line offers the keystone's and each unlocked ou
   eq(c.tooltip.title, "Outfit", "the tooltip's title")
   eq(table.concat(c.tooltip.lines, " | ", 2), "Keystone outfit: a piece for each keystone won | "
     .. "Field Marshal's Battlegear: win keystone +5 with the Warrior (Warrior Adept) | "
-    .. "Deathbone Guardian: win keystone +7 with a Warrior or Paladin (Plate Veteran)",
+    .. "Deathbone Guardian: win keystone +7 with a Warrior or Paladin (Plate Veteran) | "
+    .. "Battlegear of Heroism: reach Endless wave 30 with the Warrior (Warrior Survivor)",
     "each outfit and the achievement that unlocks it")
   -- A best raised as a win raises it, its achievements earned.
   local function reach(class, best)

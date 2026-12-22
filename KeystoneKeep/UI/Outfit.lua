@@ -30,8 +30,8 @@ function Outfit.enabled()
 	return Client ~= nil and Client.key == "forever" and outfits() ~= nil
 end
 
--- Whether class may wear outfit: its own class outfit, or the shared one
--- of its armour type.
+-- Whether class may wear outfit: one of its class's own, or the shared
+-- one of its armour type.
 local function fits(outfit, class)
 	if outfit.class then
 		return outfit.class == class

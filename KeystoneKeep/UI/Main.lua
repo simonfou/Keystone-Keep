@@ -393,10 +393,24 @@ function Main.nextLevel()
 	startRun(headerFor(h.class, h.keystone + 1))
 end
 
+-- The achievement steps the saved progress, codex and Endless waves reach
+-- now, each named once in the chat.
+local function weighAchievements()
+	local Achievements = ns.Achievements
+	if Achievements then
+		local news = Main.runAchievements
+		local first = #news + 1
+		Achievements.update(news)
+		for i = first, #news do
+			ns.Api.print(Achievements.newsLine(news[i], true))
+		end
+	end
+end
+
 -- Claims the milestones the run has reached. Called when its wave, draft
 -- or status changes; a claim pays once per class and level. Endless
--- claims nothing (design.md section 5: only official runs earn points);
--- its end goes to the records.
+-- claims nothing (design.md section 5: only official runs earn points),
+-- but its waves count for the achievements; its end goes to the records.
 function Main.onProgress(world)
 	local h = world.header
 	local profile = Main.profile(h.class)
@@ -404,6 +418,10 @@ function Main.onProgress(world)
 		return
 	end
 	if world.endless then
+		if ns.Achievements then
+			ns.Achievements.noteEndless(world)
+		end
+		weighAchievements()
 		if world.status == "lost" and notedEndless ~= world and not Main.unranked then
 			notedEndless = world
 			if ns.Leaderboard then
@@ -437,17 +455,8 @@ function Main.onProgress(world)
 			ns.Brag.onNewBest(world, h.class, c.best)
 		end
 	end
-	-- The achievement steps the claim and the codex (noted just before)
-	-- reach now, each named once in the chat.
-	local Achievements = ns.Achievements
-	if Achievements then
-		local news = Main.runAchievements
-		local first = #news + 1
-		Achievements.update(news)
-		for i = first, #news do
-			ns.Api.print(Achievements.newsLine(news[i], true))
-		end
-	end
+	-- After the claim; the codex was noted just before.
+	weighAchievements()
 	-- An ended run goes to the records, once; an unranked one does not.
 	if (won or world.status == "lost") and noted ~= world and not Main.unranked then
 		noted = world
@@ -537,8 +546,26 @@ function Main.affixSetupText(spec, k)
 	return ""
 end
 
+-- Appends to parts each achievement step the run earned, then what each
+-- step unlocked: an outfit by its name for the player's faction, a tier 1
+-- piece by the client's name for it once its data is in.
+local function newsLines(parts)
+	local news, Achievements = Main.runAchievements, ns.Achievements
+	if #news > 0 then
+		local faction = ns.Api.playerFaction()
+		for i = 1, #news do
+			local n = news[i]
+			parts[#parts + 1] = Achievements.newsLine(n)
+			for k = n.from + 1, n.to do
+				parts[#parts + 1] = Achievements.rewardLine(n.row, k, faction)
+			end
+		end
+	end
+end
+
 -- The end screen's line: what the run earned; for an Endless run, how it
--- ended and whether it is its class's new best Endless.
+-- ended, whether it is its class's new best Endless and the achievement
+-- steps the run earned, its win's included.
 function Main.endHint(world)
 	local L = ns.L
 	local parts = {}
@@ -551,6 +578,7 @@ function Main.endHint(world)
 		if Main.runEndlessBest then
 			parts[2] = string.format(L.ENDLESS_BEST_FMT, world.header.keystone, world.wave)
 		end
+		newsLines(parts)
 		return table.concat(parts, "\n")
 	end
 	if Main.runPaid > 0 then
@@ -567,20 +595,7 @@ function Main.endHint(world)
 		local name = ns.Api.itemName(item)
 		parts[#parts + 1] = name and string.format(L.END_HERO_FMT, name) or L.END_HERO
 	end
-	-- Each achievement step the run earned, then what each step unlocked:
-	-- an outfit by its name for the player's faction, a tier 1 piece by
-	-- the client's name for it once its data is in.
-	local news, Achievements = Main.runAchievements, ns.Achievements
-	if #news > 0 then
-		local faction = ns.Api.playerFaction()
-		for i = 1, #news do
-			local n = news[i]
-			parts[#parts + 1] = Achievements.newsLine(n)
-			for k = n.from + 1, n.to do
-				parts[#parts + 1] = Achievements.rewardLine(n.row, k, faction)
-			end
-		end
-	end
+	newsLines(parts)
 	-- A win that opens the next level names the affixes it brings.
 	if world.status == "won" and Main.runUnlocked > 0 then
 		local k = world.header.keystone + 1

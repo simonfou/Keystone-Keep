@@ -10,7 +10,8 @@ local addonName, ns = ...
 -- A row:
 --   id       its key in the saved steps: kept for good, never given to
 --            another goal.
---   tab      the panel's tab it shows in: "class", "armour" or "codex".
+--   tab      the panel's tab it shows in: "class", "armour", "codex" or
+--            "endless".
 --   name     the locale key of its name; a class row's names the class
 --            (%s), the others are whole.
 --   icon     a file id under Interface/Icons the Forever client holds.
@@ -18,13 +19,19 @@ local addonName, ns = ...
 --            Content.classArmour gives it.
 --   kind     what it counts: "best", the highest keystone won with its
 --            class or, for an armour row, with any class of its type;
---            "codex", the codex entries of its part done (UI/Codex.lua).
+--            "codex", the codex entries of its part done (UI/Codex.lua);
+--            "endless", the furthest Endless wave reached with its class,
+--            or with any class for a row without one.
+--   keystone an Endless row's lowest keystone: only Endless runs of that
+--            keystone or higher count; any when unset.
 --   part     a codex row's entries: "all", every entry; "class", the cards
 --            of one class, the class closest to all of them; "neutral",
 --            the neutral cards; "enemies", "bosses" or "affixes".
---   desc     a codex row's locale key for its goal, formatted with its
---            step's count when it has steps. A best row's goal is said
---            from its kind, class or armour and steps.
+--   desc     a codex or class-free Endless row's locale key for its
+--            goal, formatted with its step's count when it has steps, then
+--            an Endless row's keystone. A best row's goal, and a class
+--            Endless row's, is said from its kind, class or armour and
+--            steps.
 --   steps    the count each step needs, rising. A codex row without steps
 --            has one: every entry of its part, however many the content
 --            holds.
@@ -36,6 +43,8 @@ local addonName, ns = ...
 -- achievements: a class's outfit at a win at +5 with it, an armour type's
 -- at +7 with any class of that type, and the tier 1 pieces at +10 to +15
 -- in the order of Skin.TIER1_SLOTS; a profile's bests earn them again.
+-- A class's dungeon set 2 outfit is Endless's reward (design.md section
+-- 5): its Survivor, Endless wave 30 with the class.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -54,6 +63,8 @@ local CLASS_ICON = {
 }
 -- achievement_challengemode_gold
 local CHAMPION_ICON = 618858
+-- spell_nature_timestop
+local SURVIVOR_ICON = 136106
 
 -- The rows in the panel's order. The lint of this file's section bars the
 -- length operator, so they are counted as they are added.
@@ -94,6 +105,16 @@ while classes[i] do
 			{ tier1 = "chest" },
 			{ tier1 = "head" },
 		},
+	})
+	add({
+		id = class .. "_SURVIVOR",
+		tab = "class",
+		name = "ACH_SURVIVOR_FMT",
+		icon = SURVIVOR_ICON,
+		class = class,
+		kind = "endless",
+		steps = { 30 },
+		rewards = { { outfit = class .. "_SET2" } },
 	})
 	i = i + 1
 end
@@ -144,5 +165,29 @@ while codex[i] do
 	add(row)
 	i = i + 1
 end
+
+-- The enrage's wave is Sim/Endless.lua's, 30 waves past the last of the
+-- roster's 20.
+add({
+	id = "ENDLESS_ENRAGE",
+	tab = "endless",
+	name = "ACH_ENDLESS_ENRAGE",
+	-- racial_troll_berserk
+	icon = 135727,
+	kind = "endless",
+	desc = "ACH_ENDLESS_ENRAGE_DESC",
+	steps = { 50 },
+})
+add({
+	id = "ENDLESS_HIGH",
+	tab = "endless",
+	name = "ACH_ENDLESS_HIGH",
+	-- inv_misc_pocketwatch_01
+	icon = 134376,
+	kind = "endless",
+	keystone = 10,
+	desc = "ACH_ENDLESS_HIGH_DESC",
+	steps = { 30 },
+})
 
 Content.achievements = rows

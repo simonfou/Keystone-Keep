@@ -96,7 +96,7 @@ end
 ---------------------------------------------------------------------------
 -- The achievements and their rewards
 
-test("achievements: thirty, an Adept and a Champion of each class, a Veteran of each armour type and eight of the codex, each named with its goal in words", function()
+test("achievements: forty-one, an Adept, a Champion and a Survivor of each class, a Veteran of each armour type, eight of the codex and two of Endless, each named with its goal in words", function()
   local _, ns = session()
   local A = ns.Achievements
   local keys = T.localeKeys()
@@ -106,14 +106,15 @@ test("achievements: thirty, an Adept and a Champion of each class, a Veteran of 
     ids[row.id] = row
     tabs[row.tab] = (tabs[row.tab] or 0) + 1
     check(keys[row.name], row.id .. ": its name is set")
-    check(row.kind == "best" or keys[row.desc], row.id .. ": its goal is set")
+    check(row.kind == "best" or (row.kind == "endless" and row.class) or keys[row.desc], row.id .. ": its goal is set")
     check(type(row.icon) == "number", row.id .. ": an icon")
   end
-  eq(#ns.Content.achievements, 30, "thirty achievements")
-  eq(("%d %d %d"):format(tabs.class or 0, tabs.armour or 0, tabs.codex or 0), "18 4 8",
-    "on the Classes, Armour and Codex tabs")
+  eq(#ns.Content.achievements, 41, "forty-one achievements")
+  eq(("%d %d %d %d"):format(tabs.class or 0, tabs.armour or 0, tabs.codex or 0, tabs.endless or 0), "27 4 8 2",
+    "on the Classes, Armour, Codex and Endless tabs")
   for _, class in ipairs(ns.Content.classes) do
-    check(ids[class .. "_ADEPT"] and ids[class .. "_CHAMPION"], class .. ": an Adept and a Champion")
+    check(ids[class .. "_ADEPT"] and ids[class .. "_CHAMPION"] and ids[class .. "_SURVIVOR"],
+      class .. ": an Adept, a Champion and a Survivor")
   end
 
   local function said(id, k) return A.name(ids[id]) .. ": " .. A.goal(ids[id], k) end
@@ -125,9 +126,16 @@ test("achievements: thirty, an Adept and a Champion of each class, a Veteran of 
   eq(said("CODEX_220"), "Scholar of the Keep: pick, kill or beat 220 codex entries", "a codex count")
   eq(said("CODEX_ALL"), "Keeper of the Codex: pick, kill or beat every codex entry", "the whole codex")
   eq(said("CODEX_AFFIXES"), "Unbowed: win a run under every affix", "the affixes")
+  eq(said("MAGE_SURVIVOR"), "Mage Survivor: reach Endless wave 30 with the Mage", "a Survivor")
+  eq(said("ENDLESS_ENRAGE"), "Until the Enrage: hold out in Endless to the enrage at wave 50", "the enrage")
+  eq(said("ENDLESS_HIGH"), "Endless Master: reach Endless wave 30 at keystone +10 or higher", "Endless at +10")
+  for _, class in ipairs(ns.Content.classes) do
+    eq(ids.ENDLESS_ENRAGE.steps[1], ns.Sim.Endless.enrageWave(ns.Main.spec(class)),
+      class .. ": Until the Enrage's wave, the enrage's")
+  end
 end)
 
-test("achievements: each outfit unlocks at one achievement step, a class's at +5, an armour type's at +7, and each class's tier 1 pieces at its Champion's steps, feet at +10 to head at +15", function()
+test("achievements: each outfit unlocks at one achievement step, a class's at +5, an armour type's at +7, a class's dungeon set 2 at Endless wave 30 with it, and each class's tier 1 pieces at its Champion's steps, feet at +10 to head at +15", function()
   local _, ns = session()
   local A = ns.Achievements
   local at = {}
@@ -135,7 +143,7 @@ test("achievements: each outfit unlocks at one achievement step, a class's at +5
     for k, r in ipairs(row.rewards or {}) do
       if r.outfit then
         check(not at[r.outfit], r.outfit .. ": unlocked at one step")
-        at[r.outfit] = A.name(row) .. " +" .. row.steps[k]
+        at[r.outfit] = A.name(row) .. (row.kind == "endless" and " w" or " +") .. row.steps[k]
       end
     end
   end
@@ -144,7 +152,10 @@ test("achievements: each outfit unlocks at one achievement step, a class's at +5
   eq(table.concat(list, ", "), "WARRIOR: Warrior Adept +5, PALADIN: Paladin Adept +5, HUNTER: Hunter Adept +5, "
     .. "ROGUE: Rogue Adept +5, PRIEST: Priest Adept +5, SHAMAN: Shaman Adept +5, MAGE: Mage Adept +5, "
     .. "WARLOCK: Warlock Adept +5, DRUID: Druid Adept +5, CLOTH: Cloth Veteran +7, LEATHER: Leather Veteran +7, "
-    .. "MAIL: Mail Veteran +7, PLATE: Plate Veteran +7", "each outfit and the step that unlocks it")
+    .. "MAIL: Mail Veteran +7, PLATE: Plate Veteran +7, WARRIOR_SET2: Warrior Survivor w30, "
+    .. "PALADIN_SET2: Paladin Survivor w30, HUNTER_SET2: Hunter Survivor w30, ROGUE_SET2: Rogue Survivor w30, "
+    .. "PRIEST_SET2: Priest Survivor w30, SHAMAN_SET2: Shaman Survivor w30, MAGE_SET2: Mage Survivor w30, "
+    .. "WARLOCK_SET2: Warlock Survivor w30, DRUID_SET2: Druid Survivor w30", "each outfit and the step that unlocks it")
 
   for _, class in ipairs(ns.Content.classes) do
     local row = rowById(ns, class .. "_CHAMPION")
@@ -314,21 +325,23 @@ local function tabOf(ns, p, name)
   end
 end
 
-test("achievements panel: its tile counts the earned; the Classes tab shows the chosen class's two with their state, goal, reward and the Champion's steps", function()
+test("achievements panel: its tile counts the earned; the Classes tab shows the chosen class's three with their state, goal, reward and the Champion's steps", function()
   local c, ns, p = opened()
   local tile = ns.Menu.tile("achievements")
   eq(tile.name:GetText(), "Achievements", "the tile's name")
-  eq(tile.status:GetText(), "2 / 30", "the tile: the Warrior's Adept and the Plate Veteran earned")
+  eq(tile.status:GetText(), "2 / 41", "the tile: the Warrior's Adept and the Plate Veteran earned")
   c.hover(tile)
   eq(table.concat(c.tooltip.lines, " | "), ns.L.ACHIEVEMENTS_TIP
-    .. " | Some unlock your hero's outfits and its tier 1 pieces. | Earned: 2 of 30", "its tooltip")
+    .. " | Some unlock your hero's outfits and its tier 1 pieces. | Earned: 2 of 41", "its tooltip")
 
-  eq(p.summary:GetText(), "Earned 2 of 30", "the summary")
+  eq(p.summary:GetText(), "Earned 2 of 41", "the summary")
   eq(p.class:GetText(), "Warrior", "the class chosen")
   eq(table.concat(rowTexts(p), " / "),
     "Warrior Adept | Earned | Win keystone +5 with the Warrior | Unlocks the outfit Field Marshal's Battlegear / "
     .. "Warrior Champion | +11 / +15 | Win keystones +10 to +15 with the Warrior "
-    .. "| Unlocks a tier 1 piece at each step", "the Warrior's two")
+    .. "| Unlocks a tier 1 piece at each step / "
+    .. "Warrior Survivor | w0 / w30 | Reach Endless wave 30 with the Warrior | Unlocks the outfit Battlegear of Heroism",
+    "the Warrior's three")
   eq(cellLooks(p), ("+10 %s, +11 %s, +12 %s, +13 %s, +14 %s, +15 %s"):format(GOLD, GOLD, NONE, NONE, NONE, NONE),
     "the Champion's steps, the first two earned in gold")
   local adept, champion = p.rows[1].icon, p.rows[2].icon
@@ -355,7 +368,9 @@ test("achievements panel: its tile counts the earned; the Classes tab shows the 
   eq(table.concat(rowTexts(p), " / "),
     "Paladin Adept | +0 / +5 | Win keystone +5 with the Paladin | Unlocks the outfit Field Marshal's Aegis / "
     .. "Paladin Champion | +0 / +15 | Win keystones +10 to +15 with the Paladin "
-    .. "| Unlocks a tier 1 piece at each step", "the Paladin's, nothing won")
+    .. "| Unlocks a tier 1 piece at each step / "
+    .. "Paladin Survivor | w0 / w30 | Reach Endless wave 30 with the Paladin | Unlocks the outfit Soulforge Armor",
+    "the Paladin's, nothing won")
   local paladin = p.rows[1].icon
   eq(("%s %s"):format(tostring(paladin.icon.desaturated), rgb(paladin.border.color)), "true " .. NONE,
     "an icon not earned: grey")
@@ -388,12 +403,13 @@ test("achievements panel: the Armour and Codex tabs list theirs with their count
   local e, ens, ep = opened(true)
   eq(table.concat(rowTexts(ep), " / "),
     "Warrior Adept | Earned | Win keystone +5 with the Warrior / "
-    .. "Warrior Champion | +11 / +15 | Win keystones +10 to +15 with the Warrior", "Classic Era: no reward line")
+    .. "Warrior Champion | +11 / +15 | Win keystones +10 to +15 with the Warrior / "
+    .. "Warrior Survivor | w0 / w30 | Reach Endless wave 30 with the Warrior", "Classic Era: no reward line")
   eq(tipOf(e, ep.cells[1]), "Warrior Champion | Win keystone +10 with the Warrior | Earned",
     "a step: the achievement, no piece")
   eq(next(e.itemRequests), nil, "no item asked for")
   e.hover(ens.Menu.tile("achievements"))
-  eq(table.concat(e.tooltip.lines, " | "), ens.L.ACHIEVEMENTS_TIP .. " | Earned: 2 of 30",
+  eq(table.concat(e.tooltip.lines, " | "), ens.L.ACHIEVEMENTS_TIP .. " | Earned: 2 of 41",
     "the tile's tooltip names no reward")
 end, nil, 1)
 
@@ -454,4 +470,96 @@ test("achievements panel: every tab and every class's rows fit the panel, nothin
     c.click(p.back)
     eq(ns.Panels.current(), "setup", where .. "Back: the setup panel")
   end
+end, nil, 1)
+
+---------------------------------------------------------------------------
+-- Endless (design.md section 5): a class's Survivor, Endless wave 30 with
+-- it, unlocks its dungeon set 2; two more count any class.
+
+-- The Priest's real Endless run, snapshot at the draft after Endless wave
+-- 29: the first of its runs at +1 with the whole loadout, family1's picks
+-- and the seeds 1000 + 7919 i that, carried on into Endless, reaches wave
+-- 30 (i = 1 on this content). The draft's pick starts wave 30.
+local function priestAt29()
+  local Sim = T.Sim
+  local spec = Sim.compile(Sim.contentFor("PRIEST"))
+  local nodes, keep = 0, {}
+  for i = 1, spec.nodeN do nodes = nodes + spec.nodes[i].bit end
+  for i = 1, spec.keepN do keep[i] = spec.keep[i].ranks end
+  local loadout = T.Balance.loadoutAt(Sim, "PRIEST", { nodes = nodes, keep = keep, top = 1 }, 1)
+  for i = 1, 20 do
+    local snap
+    local r = T.Balance.play(Sim, "PRIEST", "family1", 1, 1000 + 7919 * i, loadout, {
+      place = true, spend = true, endless = true,
+      after = function(w)
+        if not snap and w.endless and w.wave == 29 and w.draft.open == 1 then snap = Sim.snapshot(w) end
+      end,
+    })
+    if snap and r.wave >= 30 then return snap end
+  end
+  error("no Priest run of the fixture reached Endless wave 30")
+end
+
+test("achievements: an Endless run names its class's Survivor in the chat once, as wave 30 starts, and on its end screen with the dungeon set 2 it unlocks; the Endless tab counts its waves", function()
+  local c, ns = session({ run = priestAt29(), settings = { class = "PRIEST" } })
+  c.click(c.button(ns.L.RESUME))
+  local world = ns.Driver.getWorld()
+  eq(("%s %d %d"):format(tostring(world.endless), world.wave, world.draft.open), "true 29 1",
+    "resumed in Endless at the draft after wave 29")
+  eq(achievementLines(c.takePrinted()), "", "nothing named before wave 30")
+  check(not ns.Outfit.unlocked(ns.Outfit.find("PRIEST_SET2")), "the Priest's dungeon set 2 locked")
+  c.click(ns.Panels.frames.draft.offers[1])
+  for _ = 1, 400 do
+    if world.wave >= 30 then break end
+    c.frame(0.05)
+  end
+  eq(world.wave, 30, "wave 30 started")
+  eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Priest Survivor.", "named as it starts")
+  check(ns.Outfit.unlocked(ns.Outfit.find("PRIEST_SET2")), "the Priest's dungeon set 2 unlocked")
+  local frames = 0
+  while world.status == "running" do
+    if world.draft.open == 1 then c.click(ns.Panels.frames.draft.offers[1]) end
+    c.frame(0.15)
+    frames = frames + 1
+    check(frames < 20000, "the run ends")
+  end
+  eq(world.status, "lost", "the Endless run fell")
+  eq(achievementLines(c.takePrinted()), "", "named once")
+  local hint = ns.Main.endHint(world)
+  check(hint:find("\nAchievement earned: Priest Survivor\nOutfit unlocked: Vestments of the Virtuous", 1, true),
+    "the end screen names it and its outfit: " .. hint)
+  eq(T.fp(ns.db.endlessWaves), T.fp({ PRIEST = { [1] = world.wave } }), "the wave it fell on kept for the Priest at +1")
+  c.fire("PLAYER_LOGOUT")
+  eq(T.fp(c.env.KeystoneKeepDB.endlessWaves), T.fp(ns.db.endlessWaves), "saved")
+
+  c.click(c.button(ns.L.MAIN_MENU))
+  c.click(ns.Menu.tile("achievements"))
+  local p = ns.Panels.frames.achievements
+  c.click(tabOf(ns, p, "Endless"))
+  eq(table.concat(rowTexts(p), " / "),
+    ("Until the Enrage | w%d / w50 | Hold out in Endless to the enrage at wave 50 / "):format(world.wave)
+    .. "Endless Master | w0 / w30 | Reach Endless wave 30 at keystone +10 or higher",
+    "the enrage one counts the Priest's wave; the +10 one no run at +1")
+end, nil, 3)
+
+test("achievements: at login the saved Endless waves earn, without a word, each Survivor, the enrage one and the +10 one they reach; a wave reached below +10 does not count for that one", function()
+  local _, ns, printed = session({ endlessWaves = { WARRIOR = { [1] = 31, [10] = 29 }, MAGE = { [12] = 30 },
+    ROGUE = { [2] = 50 } } })
+  eq(achievementLines(printed), "", "login names none")
+  eq(T.fp(ns.db.achievements), T.fp({ WARRIOR_SURVIVOR = 1, MAGE_SURVIVOR = 1, ROGUE_SURVIVOR = 1,
+    ENDLESS_ENRAGE = 1, ENDLESS_HIGH = 1 }), "the Survivors of wave 30 and past, the Rogue's enrage, the Mage's +12")
+  local unlocked = {}
+  for _, o in ipairs(ns.Content.outfits) do
+    if ns.Outfit.unlocked(o) then unlocked[#unlocked + 1] = o.key end
+  end
+  eq(table.concat(unlocked, " "), "WARRIOR_SET2 ROGUE_SET2 MAGE_SET2", "their classes' dungeon set 2 unlocked")
+
+  local _, ns2 = session({ endlessWaves = { WARRIOR = { [1] = 31, [10] = 29 } } })
+  eq(T.fp(ns2.db.achievements), T.fp({ WARRIOR_SURVIVOR = 1 }),
+    "the Warrior's wave 31 at +1 earns no +10 one: its run at +10 fell on wave 29")
+
+  local _, ns3 = session({ endlessWaves = { WARRIOR = { [1] = 31, [2] = 1.5, x = 3 }, MAGE = "w30",
+    [5] = { [1] = 40 }, PRIEST = { [3] = 0 } } })
+  eq(T.fp(ns3.db.endlessWaves), T.fp({ WARRIOR = { [1] = 31 } }),
+    "whole waves by class name and keystone kept, anything else dropped")
 end, nil, 1)

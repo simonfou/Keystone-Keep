@@ -58,9 +58,9 @@ local function classKeys(class, content)
     keys[#keys + 1] = "HEROSTATE_" .. class .. "_" .. (e.buff or e.card or e.kind)
   end
   for _, o in ipairs(ns.Content.outfits) do
-    if o.class == class then
+    if o.class == class and o.faction then
       for faction in pairs(o.faction) do keys[#keys + 1] = "OUTFIT_" .. o.key .. "_" .. faction end
-    elseif o.armour and o.armour == ns.Content.classArmour[class] then
+    elseif o.class == class or o.armour and o.armour == ns.Content.classArmour[class] then
       keys[#keys + 1] = "OUTFIT_" .. o.key
     end
   end
