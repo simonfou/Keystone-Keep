@@ -614,6 +614,12 @@ inside the addon.
   progress waits paused on its pause menu, and with no run the setup screen
   shows. A take-off in combat opens it when combat ends; a fear or a
   refused flight opens nothing.
+- A minimap button: a round button with the addon's icon on the minimap's
+  edge, at its lower left at first. A click opens or closes the window as
+  `/kk` does, in combat too; its tooltip says so. A drag slides it along
+  the minimap's edge, and the angle it stops at is kept in the saved
+  settings, so it stands there again after a reload. A client without a
+  minimap gets no button and keeps `/kk`.
 
 ### Changed
 

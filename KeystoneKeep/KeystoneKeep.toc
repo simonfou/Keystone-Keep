@@ -81,4 +81,5 @@ UI\VersionCheck.lua
 UI\Leaderboard.lua
 UI\Codex.lua
 UI\Window.lua
+UI\MinimapButton.lua
 UI\Main.lua
