@@ -102,14 +102,15 @@ local function looks()
   return { visual = visual }
 end
 
--- The board on a mock client with Compat loaded, side units wide.
--- opts go to the client; opts.atlases replaces its atlases, and
--- opts.noCompat leaves Compat out. Returns Board, the client and the ns.
+-- The board on a mock client with Compat and the simulation's API loaded,
+-- side units wide. opts go to the client; opts.atlases replaces its
+-- atlases, and opts.noCompat leaves Compat out. Returns Board, the client
+-- and the ns.
 local function tokenBoard(opts, side)
   opts = opts or {}
   local c = T.client(opts)
   if opts.atlases then c.atlases = opts.atlases end
-  local bns = { Content = opts.content or looks(), L = opts.L }
+  local bns = { Content = opts.content or looks(), L = opts.L, Sim = Sim }
   if not opts.noCompat then
     c.load("Compat/Client.lua", bns)
     c.load("Compat/Api.lua", bns)
@@ -523,6 +524,88 @@ test("tokens: each control state tints the ring and the portrait until its tick;
   Board.render(w, 1)
   eq(colourOf(regular), tint(Board, "tokenStun"), "the stun on the ring after the flash")
   eq(colourOf(parts(c, regular)), tint(Board, "tokenStun"), "and on the face")
+end)
+
+-- A Warrior run of the roster at keystone level k, its first starter
+-- owned, played until n regular enemies stand on the board. Returns the
+-- world and their slots.
+local function rosterRun(k, n)
+  local w = Sim.newRun({ seed = 3, keystone = k, class = "WARRIOR" })
+  for i = 1, w.spec.cardN do
+    local card = w.spec.cards[i]
+    if card.starter == 1 and card.hidden == 0 then
+      T.own(w, card.id)
+      break
+    end
+  end
+  local ent = w.ent
+  for _ = 1, 2000 do
+    Sim.step(w)
+    local foes = {}
+    for i = 1, ent.count do
+      if ent.alive[i] and ent.team[i] == World.TEAM_ENEMY and ent.flags[i] == 0 then foes[#foes + 1] = i end
+    end
+    if #foes >= n then return w, foes end
+  end
+  error(("fewer than %d regular enemies on the board"):format(n))
+end
+
+-- Wild Rage (Raging) on the board: an enemy the affix drives at the low
+-- mark takes a red tint in the tint pass, under the flash, the cast and
+-- the control states and over Battle Shout's; an end boss, which the rule
+-- spares, never does.
+test("tokens: at +9 Wild Rage turns a regular or elite enemy at or under the low mark red, ring and portrait, under a state, over Battle Shout, never an end boss", function()
+  local Board, c = tokenBoard()
+  local w, foes = rosterRun(9, 4)
+  local ent = w.ent
+  local atMark, elite, over, boss = foes[1], foes[2], foes[3], foes[4]
+  ent.flags[elite], ent.flags[boss] = D.FLAG_ELITE, D.FLAG_BOSS
+  -- The most health at the low mark.
+  local function mark(i) return math.floor(ent.maxHp[i] * w.spec.lowHpBp / D.BP) end
+  ent.hp[atMark], ent.hp[elite], ent.hp[over], ent.hp[boss] = mark(atMark), 1, mark(over) + 1, 1
+  local function ring(i) return colourOf(texOf(c, Board, ent.id[i])) end
+  local function face(i) return colourOf(parts(c, texOf(c, Board, ent.id[i]))) end
+  -- Slot i's own ring, its kind's look.
+  local function own(world, i)
+    local v = ns.Content.visual[world.ent.kind[i]]
+    return ("%.0f,%.0f,%.0f"):format(v.r, v.g, v.b)
+  end
+  local RAGE = tint(Board, "rage")
+  Board.render(w, 1)
+  eq(ring(atMark) .. " " .. face(atMark), RAGE .. " " .. RAGE, "at the mark: ring and portrait")
+  eq(ring(elite) .. " " .. face(elite), RAGE .. " " .. RAGE, "an elite under it")
+  eq(ring(over) .. " " .. face(over), own(w, over) .. " 255,255,255", "a point over it: its own look")
+  eq(ring(boss) .. " " .. face(boss), own(w, boss) .. " 255,255,255", "an end boss under it: its own look")
+
+  ent.stunUntil[atMark] = w.tick + 20
+  Board.render(w, 1)
+  eq(ring(atMark) .. " " .. face(atMark), tint(Board, "tokenStun") .. " " .. tint(Board, "tokenStun"),
+    "a stun over the red")
+  ent.stunUntil[atMark] = 0
+  ent.bolster[atMark], ent.bolster[over] = w.cache.bolMax, w.cache.bolMax
+  Board.render(w, 1)
+  eq(ring(atMark) .. " " .. face(atMark), RAGE .. " " .. RAGE, "the red over Battle Shout's stacks")
+  eq(ring(over), tint(Board, "bolster"), "the same stacks over the mark: Battle Shout's tint")
+  Board.onEvent("hit", 0, ent.id[atMark], nil, nil, 2)
+  Board.render(w, 1)
+  eq(ring(atMark) .. " " .. face(atMark), "255,255,255 " .. RAGE, "a hit's flash on the ring, the red on the face")
+  Board.setTime(1.2)
+  Board.render(w, 1)
+  eq(ring(atMark), RAGE, "the red after the flash")
+  -- Healed out of it, as an Oracle's heal may.
+  ent.bolster[atMark] = 0
+  ent.hp[atMark] = mark(atMark) + 1
+  Board.render(w, 1)
+  eq(ring(atMark) .. " " .. face(atMark), own(w, atMark) .. " 255,255,255", "over the mark again: its own look")
+
+  -- At +8 the affix is not active: the mark alone tints nothing.
+  local Board8, c8 = tokenBoard()
+  local w8, foes8 = rosterRun(8, 1)
+  local low = foes8[1]
+  w8.ent.hp[low] = 1
+  Board8.render(w8, 1)
+  local t8 = texOf(c8, Board8, w8.ent.id[low])
+  eq(colourOf(t8) .. " " .. colourOf(parts(c8, t8)), own(w8, low) .. " 255,255,255", "+8: its own look")
 end)
 
 test("tokens: a token over the tower is drawn pushed out along its ray until the discs touch; squares and the rest stay", function()

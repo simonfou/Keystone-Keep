@@ -152,19 +152,24 @@ end, nil, 1)
 -- A busy frame at +9: a run with every affix, its regular enemies spread
 -- over Battle Shout's stack counts from none to the row's most (elites
 -- take none, as the rule gives them none), and one enemy in four at Wild
--- Rage's low mark. The board tints a body from three stacks on
--- (UI/Board.lua); the low mark has no look of its own there, so its
--- bodies are on the board to show they cost nothing.
+-- Rage's low mark: the slots LOW_AT past a multiple of four, which are
+-- odd, so none of them is at CROSS_FROM's stacks (even slots). The board
+-- tints a body from three stacks on, and a body at the low mark red over
+-- that (UI/Board.lua). The slots RAGE_AT past a multiple of four fall to
+-- the low mark later.
 local CROSS_FROM = 2
+local LOW_AT, RAGE_AT = 1, 3
 -- A token's state shows on its ring and on its portrait: a token crossing
--- into the bolstered tint repaints both.
+-- into a tint repaints both.
 local TOKEN_RECOLOURS = 2
 
-test("budget: at +9 bolstered and low-mark bodies hold the budget, and a body crossing into the bolstered tint repaints only its ring and portrait", function()
+test("budget: at +9 bolstered and low-mark bodies hold the budget, and a body crossing into the bolstered tint or the low mark repaints only its ring and portrait", function()
   local c, ns, w = busyBoard(9)
   local Board, ent, cache = ns.Board, w.ent, w.cache
   local ENEMY = Sim.World.TEAM_ENEMY
   check(cache.bolMax > CROSS_FROM and cache.rageBp > 0, "Battle Shout and Wild Rage at +9")
+  -- The most health at Wild Rage's low mark.
+  local function lowMark(i) return math.floor(ent.maxHp[i] * w.spec.lowHpBp / D.BP) end
   local stacked, low = 0, 0
   for i = 1, ent.count do
     if ent.team[i] == ENEMY then
@@ -172,8 +177,8 @@ test("budget: at +9 bolstered and low-mark bodies hold the budget, and a body cr
         ent.bolster[i] = i % (cache.bolMax + 1)
         if ent.bolster[i] > CROSS_FROM then stacked = stacked + 1 end
       end
-      if i % 4 == 0 then
-        ent.hp[i] = math.floor(ent.maxHp[i] * w.spec.lowHpBp / D.BP)
+      if i % 4 == LOW_AT then
+        ent.hp[i] = lowMark(i)
         low = low + 1
       end
     end
@@ -185,9 +190,8 @@ test("budget: at +9 bolstered and low-mark bodies hold the budget, and a body cr
   check(tokens >= ENTITIES - 10, "the enemies drawn as tokens: " .. tokens)
   holdsBudget(c, ns, w)
 
-  -- Once the hits' flashes, the bolts and the rows are over: two busy
-  -- frames, every entity moved one unit in each, and in the first each
-  -- body at two stacks gains a third.
+  -- Once the hits' flashes, the bolts and the rows are over: busy frames,
+  -- every entity moved one unit in each.
   local function busyFrame()
     Board.capture(w)
     for i = 1, ENTITIES do
@@ -199,33 +203,56 @@ test("budget: at +9 bolstered and low-mark bodies hold the budget, and a body cr
     for name, k in pairs(c.calls) do calls[name] = k end
     return calls
   end
+  -- what bodies cross into a tint before the first of two busy frames:
+  -- that frame repaints a ring and a portrait per body, the next none, and
+  -- the crossing adds no other call.
+  local function crossing(what, cross)
+    local n = cross()
+    check(n >= 50, ("%s: %d bodies crossing"):format(what, n))
+    local crossed = busyFrame()
+    local after = busyFrame()
+    eq(after.SetColorTexture + after.SetVertexColor, 0, what .. ": no recolour on the frame after")
+    check(after.SetPoint >= ENTITIES - 1, what .. ": that frame moved them: " .. after.SetPoint)
+    eq(crossed.SetColorTexture + crossed.SetVertexColor, n * TOKEN_RECOLOURS,
+      what .. ": a ring and a portrait repainted per body crossing")
+    -- SetPoint is left to the total: two busy frames of the same move, with
+    -- no crossing, already differ by a call or two (510 to 512 measured).
+    local total, allowed = 0, n * TOKEN_RECOLOURS
+    for name, k in pairs(crossed) do
+      if name ~= "SetColorTexture" and name ~= "SetVertexColor" and name ~= "SetPoint" then
+        eq(k, after[name], ("%s: %s calls, the crossing adds none"):format(what, name))
+      end
+      total = total + k
+    end
+    for _, k in pairs(ALLOWED) do allowed = allowed + k end
+    check(total <= allowed, ("%s: widget calls with bodies crossing: %.0f, at most %.0f"):format(what, total, allowed))
+  end
   Board.setTime(20)
   Board.render(w, 1)
-  local crossing = 0
-  for i = 1, ent.count do
-    if ent.team[i] == ENEMY and ent.bolster[i] == CROSS_FROM then
-      ent.bolster[i] = CROSS_FROM + 1
-      crossing = crossing + 1
+  -- Each body at two stacks gains a third.
+  crossing("Battle Shout", function()
+    local n = 0
+    for i = 1, ent.count do
+      if ent.team[i] == ENEMY and ent.bolster[i] == CROSS_FROM then
+        ent.bolster[i] = CROSS_FROM + 1
+        n = n + 1
+      end
     end
-  end
-  check(crossing >= 50, "bodies crossing: " .. crossing)
-  local crossed = busyFrame()
-  local after = busyFrame()
-  eq(after.SetColorTexture + after.SetVertexColor, 0, "no recolour on the frame after")
-  check(after.SetPoint >= ENTITIES - 1, "that frame moved them: " .. after.SetPoint)
-  eq(crossed.SetColorTexture + crossed.SetVertexColor, crossing * TOKEN_RECOLOURS,
-    "a ring and a portrait repainted per body crossing")
-  -- SetPoint is left to the total: two busy frames of the same move, with
-  -- no crossing, already differ by a call or two (510 to 512 measured).
-  local total, allowed = 0, crossing * TOKEN_RECOLOURS
-  for name, k in pairs(crossed) do
-    if name ~= "SetColorTexture" and name ~= "SetVertexColor" and name ~= "SetPoint" then
-      eq(k, after[name], name .. " calls: the crossing adds none")
+    return n
+  end)
+  -- Regular bodies, tinted bolstered or untinted, fall to the low mark. An
+  -- elite's fall would also move its health bar's fill, a cost of the bars
+  -- that a fall without the tint makes too.
+  crossing("Wild Rage", function()
+    local n = 0
+    for i = 1, ent.count do
+      if ent.team[i] == ENEMY and i % 4 == RAGE_AT and not Sim.Int.hasBit(ent.flags[i], D.FLAG_ELITE) then
+        ent.hp[i] = lowMark(i)
+        n = n + 1
+      end
     end
-    total = total + k
-  end
-  for _, k in pairs(ALLOWED) do allowed = allowed + k end
-  check(total <= allowed, ("widget calls with bodies crossing: %.0f, at most %.0f"):format(total, allowed))
+    return n
+  end)
 end, nil, 1)
 
 -- The bursts and the announcement rows: what a busy frame may spend on

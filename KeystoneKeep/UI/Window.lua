@@ -16,6 +16,15 @@ local addonName, ns = ...
 -- On Forever, a gear left of that button opens the options panel over
 -- whatever the overlay held: the brag's and the version notice's
 -- settings, the same ones the game's settings panel shows.
+--
+-- The run's keystone affixes show as their icons (Content.affixIcon) at
+-- the title's right end, before the buttons, where the window is wide
+-- enough to leave the whole title (TITLE_ROOM), and the title bar's
+-- tooltip lists each one's name and rule; the tower's health bar carries
+-- Mortal Wound's icon and stack count while its stacks stand. Each is set
+-- only when what it shows changes (another run or level, another count,
+-- a resize across the width they need), never on a frame that changes
+-- nothing.
 
 local Window = {}
 ns.Window = Window
@@ -59,6 +68,33 @@ local GEAR = TITLE_H - 4
 local GEAR_ATLAS = "GM-icon-settings"
 local GEAR_HOVER_ATLAS = "GM-icon-settings-hover"
 local GEAR_ICON = 134063
+-- The title bar, left to right: the title from TITLE_X; the run's affix
+-- icons, AFFIX_GAP apart, the last one TITLE_GAP short of the buttons;
+-- the gear, GEAR_GAP short of Pause; Pause, PAUSE_GAP short of the close
+-- button, which stands CLOSE_OUT past the bar's right edge. The title
+-- ends TITLE_GAP short of the first icon, or of the buttons while none
+-- shows.
+local TITLE_X = 8
+local AFFIX_ICON = TITLE_H - 6
+local AFFIX_GAP = 2
+local TITLE_GAP = 4
+local GEAR_GAP = 4
+local PAUSE_W = 60
+local PAUSE_GAP = 2
+local CLOSE_OUT = 1
+-- The room the icons leave the title, or none shows: the widest run
+-- title, "+99   Wave 20/20", is 102.6 units in the game's own font at
+-- GameFontNormal's size (12). A window of default size on a 768-unit
+-- tall screen keeps that beside one icon on Forever, so a longer list
+-- waits for a wider window; the title's tooltip lists them at any width.
+local TITLE_ROOM = 103
+-- Every icon in this file is trimmed of its border by ICON_TRIM a side.
+local ICON_TRIM = 0.08
+-- Mortal Wound's icon at the health bar's right end, standing WOUND_OUT
+-- past it into the status line's gap: the health's text keeps the bar
+-- less the rest, room at the bar's widest for "2500 / 2500" (61 units in
+-- the game's font at its size, 10), and the status line keeps a gap.
+local WOUND_ICON, WOUND_OUT = 14, 4
 
 local ANCHORS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -67,10 +103,24 @@ local ANCHORS = {
 }
 
 local frame, area, board, overlay, menu
-local titleText, pauseButton, gearButton
+local titleBar, titleText, pauseButton, gearButton
+-- The buttons' leftmost, which the title and its affix icons end before,
+-- and how far its left edge stands from the bar's right one.
+local titleEnd, buttonsW
+-- The affix icons' textures, made as a run first needs them; the spec
+-- and level whose affixes they show, those affixes, and how many icons
+-- show (all of them, or none).
+local affixIcons = {}
+local affixSpec, affixLevel, affixList, affixN = nil, nil, nil, 0
+local affixShown = 0
+local showAffixes
 local overlayTitle, overlayHint
 local overlayButtons = {}
 local hpBack, hpFill, hpText, statusText, ultButton
+-- Mortal Wound's icon and count on the health bar, and the count shown
+-- (0: none).
+local woundIcon, woundCount
+local woundShown = 0
 -- The question asked before a click that would lose the run in progress:
 -- the action's label, the action and the run it would lose. Never saved;
 -- any other click, hiding the window or a resume drops it.
@@ -207,6 +257,9 @@ local function layoutBoard()
 		local fw = frame:GetWidth()
 		hpBack:SetWidth(max(HP_MIN_W, min(HP_MAX_W, floor(fw * 0.3), floor(fw - HUD_MIN_W + HP_MIN_W))))
 	end
+	if titleBar then
+		showAffixes(affixSpec, affixLevel)
+	end
 	ns.Driver.markDirty()
 end
 
@@ -219,7 +272,7 @@ end
 local function buildGear(bar)
 	gearButton = CreateFrame("Button", nil, bar)
 	gearButton:SetSize(GEAR, GEAR)
-	gearButton:SetPoint("RIGHT", pauseButton, "LEFT", -4, 0)
+	gearButton:SetPoint("RIGHT", pauseButton, "LEFT", -GEAR_GAP, 0)
 	local icon = gearButton:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints(gearButton)
 	if ns.Api.setAtlas(icon, GEAR_ATLAS) then
@@ -262,19 +315,37 @@ local function buildTitleBar()
 	bg:SetAllPoints(bar)
 	bg:SetColorTexture(0.18, 0.16, 0.12, 1)
 
+	titleBar = bar
 	titleText = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	titleText:SetPoint("LEFT", bar, "LEFT", 8, 0)
+	titleText:SetPoint("LEFT", bar, "LEFT", TITLE_X, 0)
+	-- The title's tooltip: the run's affixes, while it has any.
+	bar:SetScript("OnEnter", function(self)
+		local world = ns.Driver.getWorld()
+		if not world then
+			return
+		end
+		local lines = {}
+		for i, text in ipairs(ns.Main.affixTipLines(world.spec, world.header.keystone)) do
+			lines[i] = { text = text, r = 1, g = 1, b = 1 }
+		end
+		if #lines > 0 then
+			ns.Api.showTooltip(self, ns.L.AFFIXES, lines)
+		end
+	end)
+	bar:SetScript("OnLeave", function(self)
+		ns.Api.hideTooltip(self)
+	end)
 
 	local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
 	close:SetSize(TITLE_H + 2, TITLE_H + 2)
-	close:SetPoint("RIGHT", bar, "RIGHT", 1, 0)
+	close:SetPoint("RIGHT", bar, "RIGHT", CLOSE_OUT, 0)
 	close:SetScript("OnClick", function()
 		Window.hide()
 	end)
 
-	pauseButton = makeButton(bar, 60)
+	pauseButton = makeButton(bar, PAUSE_W)
 	pauseButton:SetHeight(TITLE_H - 4)
-	pauseButton:SetPoint("RIGHT", close, "LEFT", -2, 0)
+	pauseButton:SetPoint("RIGHT", close, "LEFT", -PAUSE_GAP, 0)
 	pauseButton:SetScript("OnClick", function()
 		if stuck and ns.Driver.pauses.user then
 			ns.Driver.unpause("user")
@@ -283,16 +354,94 @@ local function buildTitleBar()
 		end
 	end)
 
-	-- The title ends where the buttons begin; the client cuts a longer one
-	-- short.
+	-- The title ends where the buttons begin, or the affix icons before
+	-- them; the client cuts a longer one short.
 	local rightmost = pauseButton
+	buttonsW = TITLE_H + 2 - CLOSE_OUT + PAUSE_GAP + PAUSE_W
 	if Window.hasOptions() then
 		buildGear(bar)
 		rightmost = gearButton
+		buttonsW = buttonsW + GEAR_GAP + GEAR
 	end
-	titleText:SetPoint("RIGHT", rightmost, "LEFT", -4, 0)
+	titleEnd = rightmost
+	titleText:SetPoint("RIGHT", rightmost, "LEFT", -TITLE_GAP, 0)
 	titleText:SetJustifyH("LEFT")
 	titleText:SetWordWrap(false)
+end
+
+-- Shows the icons of the affixes active at level k of spec (none for a
+-- nil spec) at the title's right end, the title ending before them; none
+-- where they would leave the title less than TITLE_ROOM. Asked with the
+-- HUD and as the window resizes, so a paused run's icons follow too.
+function showAffixes(spec, k)
+	local fresh = spec ~= affixSpec or k ~= affixLevel
+	if fresh then
+		affixSpec, affixLevel, affixList, affixN = spec, k, nil, 0
+		if spec then
+			affixList, affixN = ns.Sim.affixesAt(spec, k)
+		end
+	end
+	local n = affixN
+	local step = AFFIX_ICON + AFFIX_GAP
+	if n > 0 and titleBar:GetWidth() < TITLE_X + TITLE_ROOM + TITLE_GAP + n * step - AFFIX_GAP + TITLE_GAP + buttonsW then
+		n = 0
+	end
+	if not fresh and n == affixShown then
+		return
+	end
+	local list, icons = affixList, ns.Content.affixIcon
+	for i = 1, n do
+		local t = affixIcons[i]
+		if not t then
+			t = titleBar:CreateTexture(nil, "ARTWORK")
+			t:SetSize(AFFIX_ICON, AFFIX_ICON)
+			t:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+			affixIcons[i] = t
+		end
+		t:SetTexture(icons[list[i].id])
+		t:SetPoint("RIGHT", titleEnd, "LEFT", -TITLE_GAP - (n - i) * step, 0)
+		t:Show()
+	end
+	for i = n + 1, affixShown do
+		affixIcons[i]:Hide()
+	end
+	if (n > 0) ~= (affixShown > 0) then
+		if n > 0 then
+			titleText:SetPoint("RIGHT", affixIcons[1], "LEFT", -TITLE_GAP, 0)
+		else
+			titleText:SetPoint("RIGHT", titleEnd, "LEFT", -TITLE_GAP, 0)
+		end
+	end
+	affixShown = n
+end
+
+-- Shows the icon of spec's Mortal Wound on the health bar with count
+-- stacks, or hides it at 0, the health's text centred in what the icon
+-- leaves.
+local function showWound(count, spec)
+	if count == woundShown then
+		return
+	end
+	if count > 0 then
+		if woundShown == 0 then
+			local wound = ns.Sim.Defs.AFFIX_WOUND
+			for i = 1, spec.affixN do
+				local a = spec.affixes[i]
+				if a.kind == wound then
+					woundIcon:SetTexture(ns.Content.affixIcon[a.id])
+				end
+			end
+			woundIcon:Show()
+			woundCount:Show()
+			hpText:SetPoint("CENTER", hpBack, "CENTER", -(WOUND_ICON - WOUND_OUT) / 2, 0)
+		end
+		woundCount:SetText(tostring(count))
+	else
+		woundIcon:Hide()
+		woundCount:Hide()
+		hpText:SetPoint("CENTER", hpBack, "CENTER", 0, 0)
+	end
+	woundShown = count
 end
 
 local function buildHud()
@@ -309,6 +458,15 @@ local function buildHud()
 
 	hpText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	hpText:SetPoint("CENTER", hpBack, "CENTER", 0, 0)
+
+	woundIcon = frame:CreateTexture(nil, "ARTWORK", nil, 2)
+	woundIcon:SetSize(WOUND_ICON, WOUND_ICON)
+	woundIcon:SetPoint("RIGHT", hpBack, "RIGHT", WOUND_OUT, 0)
+	woundIcon:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+	woundIcon:Hide()
+	woundCount = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	woundCount:SetPoint("BOTTOMRIGHT", woundIcon, "BOTTOMRIGHT", 0, -1)
+	woundCount:Hide()
 
 	ultButton = makeButton(frame, ULT_W)
 	ultButton:SetHeight(HUD_H - 10)
@@ -898,9 +1056,11 @@ function Window.updateHud()
 	local world = ns.Driver.getWorld()
 	if not world then
 		titleText:SetText(L.TITLE)
+		showAffixes(nil)
 		hpBack:Hide()
 		hpFill:Hide()
 		hpText:SetText("")
+		showWound(0)
 		statusText:SetText("")
 		ultButton:Hide()
 		return
@@ -916,13 +1076,12 @@ function Window.updateHud()
 	else
 		hpFill:Hide()
 	end
-	local hpLabel = string.format(L.TOWER_HP_FMT, max(0, hp), maxHp)
-	local stacks = ns.Sim.woundStacks(world)
-	if stacks > 0 then hpLabel = string.format(L.TOWER_WOUND_FMT, hpLabel, stacks) end
-	hpText:SetText(hpLabel)
+	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
+	showWound(ns.Sim.woundStacks(world), world.spec)
 
 	local wave = string.format(L.WAVE_FMT, max(1, world.wave))
 	titleText:SetText(string.format(L.RUN_TITLE_FMT, world.header.keystone, wave, world.spec.waveN))
+	showAffixes(world.spec, world.header.keystone)
 	updateUltimate(L, world)
 
 	local key = world.status

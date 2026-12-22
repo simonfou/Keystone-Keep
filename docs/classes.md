@@ -100,9 +100,9 @@ disc in the look's colour that shows as a ring around it, 1.25 times the
 portrait's side (1.4 for an end boss). The portrait's side is the radius's
 or `px` grown with the board (`px` holds at the default board side of 251
 units and doubles with a board twice that), whichever is larger. The
-ring takes the hit flash, the cast and the control tints as a square
-does; the portrait takes the cast and the control tints too, so a state
-reads on the face. A token's stun is paler than a square's, so a stunned
+ring takes the hit flash, the cast, the control and the affix tints as a
+square does; the portrait takes all but the flash too, so a state reads
+on the face. A token's stun is paler than a square's, so a stunned
 elite stays apart from its gold. A lesser boss wears the target frame's
 elite dragon (atlas `UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold`) and an end boss
 the winged one (`...-Gold-Winged`), sized and placed around the portrait
