@@ -231,6 +231,8 @@ end
 local function buildSetup(parent)
 	local outfits = ns.Outfit and ns.Outfit.enabled()
 	local p = panel(parent, "setup", W, outfits and H + OUTFIT_ROW or H)
+	-- The outfit line pushes everything under the class down by this much.
+	p.kkExtra = outfits and OUTFIT_ROW or 0
 	p.title = label(p, "GameFontNormalLarge")
 	p.title:SetPoint("TOP", p, "TOP", 0, -14)
 	-- The class line keeps one width, so its arrows stay put as names change.
@@ -343,7 +345,7 @@ local function refreshSetup(p)
 		p.back:Hide()
 	end
 	local tiles = ns.Menu.drawGrid(p.grid)
-	p.kkH = max(H, GRID_TOP + ns.Menu.gridHeight(tiles) + GRID_BOTTOM)
+	p.kkH = max(H + p.kkExtra, GRID_TOP + p.kkExtra + ns.Menu.gridHeight(tiles) + GRID_BOTTOM)
 	p:SetSize(p.kkW, p.kkH)
 	fit(p)
 	-- A run in progress keeps its class, so no other is offered meanwhile.
