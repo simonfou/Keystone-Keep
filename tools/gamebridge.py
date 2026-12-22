@@ -568,12 +568,17 @@ class Daemon:
         name = "gamebridge%d" % os.getpid()
         kwin = self.bus.get_object("org.kde.KWin", "/Scripting")
         iface = self.dbus.Interface(kwin, "org.kde.kwin.Scripting")
-        number = int(iface.loadScript(script, name))
-        obj = self.bus.get_object("org.kde.KWin", "/Scripting/Script%d" % number)
-        self.dbus.Interface(obj, "org.kde.kwin.Script").run()
-        time.sleep(0.5)
-        iface.unloadScript(name)
-        os.unlink(script)
+        # KWin has two loadScript overloads; dbus-python needs the one it
+        # is to call named by signature.
+        number = int(iface.loadScript(script, name, signature="ss"))
+        try:
+            obj = self.bus.get_object("org.kde.KWin",
+                                      "/Scripting/Script%d" % number)
+            self.dbus.Interface(obj, "org.kde.kwin.Script").run()
+            time.sleep(0.5)
+        finally:
+            iface.unloadScript(name)
+            os.unlink(script)
 
     # --- stop watch ------------------------------------------------------
     def start_watch(self, env):

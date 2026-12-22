@@ -353,6 +353,24 @@ class SendOrder(unittest.TestCase):
         self.assertEqual(reply["clipboard"], "a")
 
 
+class RaiseGame(unittest.TestCase):
+    def test_kwin_load_script_is_called_by_its_two_argument_signature(self):
+        # KWin has a one-argument and a two-argument loadScript; dbus-python
+        # picks the first by default and raises TypeError on two arguments.
+        with tempfile.TemporaryDirectory() as tmp:
+            daemon = gb.Daemon(tmp, tmp)
+            daemon.session = gb.Session(tmp, tmp, {})
+            daemon.dbus = mock.Mock()
+            daemon.bus = mock.Mock()
+            iface = daemon.dbus.Interface.return_value
+            iface.loadScript.return_value = 7
+            with mock.patch.object(gb.time, "sleep"):
+                daemon.raise_game()
+        args, kwargs = iface.loadScript.call_args
+        self.assertEqual(kwargs.get("signature"), "ss")
+        iface.unloadScript.assert_called_once()
+
+
 class Environment(unittest.TestCase):
     def test_xwayland_auth_file_is_read_from_its_command_line(self):
         with tempfile.TemporaryDirectory() as root:
