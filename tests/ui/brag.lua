@@ -253,9 +253,10 @@ test("brag: the settings panel's controls drive the saved fields", function()
     "the checkbox's setting, muted by default")
   eq(channel.varType .. " " .. channel.label .. " " .. channel.default, "string " .. L.SETTING_CHANNEL .. " GUILD",
     "the dropdown's setting")
-  eq(#c.panel.controls, 3, "three controls: the brag's two, then the version notice's checkbox")
-  local box, drop = c.panel.controls[1], c.panel.controls[2]
-  eq(c.panel.controls[3].setting, c.panel.settings[ns.VersionCheck.VARIABLE], "the version notice's last")
+  eq(#c.panel.controls, 4, "four controls: the brag's mute, the spell-sound mute beside it, the channel, then the version notice's checkbox")
+  local box, drop = c.panel.controls[1], c.panel.controls[3]
+  eq(c.panel.controls[2].setting, c.panel.settings[ns.Skin.SOUND_VARIABLE], "the spell-sound mute beside the brag's")
+  eq(c.panel.controls[4].setting, c.panel.settings[ns.VersionCheck.VARIABLE], "the version notice's last")
   eq(box.kind .. " " .. drop.kind, "checkbox dropdown", "a checkbox, then a dropdown")
   check(box.setting == mute and drop.setting == channel, "each on its setting")
   eq(box.tooltip .. "|" .. drop.tooltip, L.SETTING_MUTE_TIP .. "|" .. L.SETTING_CHANNEL_TIP, "the tooltips")
@@ -307,7 +308,7 @@ test("brag: the panel's Defaults button never unmutes", function()
   c.slash("/kk mute")
   channel:SetValue("SAY")
   for _, which in ipairs({ "this category", "every category" }) do
-    eq(c.settingsDefaults(which == "this category" and id or nil), 3, which .. ": three settings reset")
+    eq(c.settingsDefaults(which == "this category" and id or nil), 4, which .. ": four settings reset")
     eq(ns.db.settings.bragMuted, true, which .. ": still muted")
     eq(mute:GetValue(), true, which .. ": the checkbox still checked")
     eq(ns.db.settings.bragChannel, "GUILD", which .. ": the channel back to Guild")
@@ -862,7 +863,7 @@ test("brag: a settings call that fails at registration leaves no panel and posts
   local c, ns = client()
   c.settingsRaise = "CreateControlTextContainer"
   local got = {}
-  for _, o in ipairs(c.panel.controls[2].options()) do got[#got + 1] = o.value end
+  for _, o in ipairs(c.panel.controls[3].options()) do got[#got + 1] = o.value end
   eq(table.concat(got, " "), "GUILD PARTY SAY", "the dropdown's options need no settings call once registered")
 end, nil, 2)
 

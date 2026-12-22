@@ -1,0 +1,250 @@
+local addonName, ns = ...
+
+-- Presentation only, outside the hashed content, like Content/Looks.lua.
+-- Content.spellKit gives an ability the tower fires the spell visual kit
+-- the game plays on the tower's hero when the tower fires it, keyed by
+-- class: ability content id -> kit id (UI/Skin.lua, through Compat/Model.lua).
+-- A kit is the caster's cast kit (StartEvent 3, TargetType 1) of the spell
+-- visual of the first card that lists the ability, a spell card before a
+-- talent, from Forever 1.60.1.71619's SpellXSpellVisual and SpellVisualEvent
+-- tables. Never a precast kit: every precast sound checked loops, and a
+-- cast kit's sounds do not (SoundKit flag 512 is absent on them all).
+-- Passives, buffs and the base attack have no entry and play nothing.
+-- An ability whose own spell has no visual on that build borrows a related
+-- spell's kit, named on its line; the abilities that fire a ward or a summon
+-- (Capacitor Totem, Envenom, Feral Spirit), Heroic Throw and the base
+-- attacks (Holy Strike) play nothing.
+-- Content.spellKitSound names the kits that carry a sound (a
+-- SpellVisualKitEffect of type 5): the spell-sound mute plays none of
+-- them.
+
+local Content = ns.Content or {}
+ns.Content = Content
+
+Content.spellKit = {
+  WARRIOR = {
+    [1011] = 324, -- Rend
+    [1012] = 235311, -- Mortal Strike
+    [1013] = 324, -- Overpower
+    [1014] = 394, -- Execute
+    [1015] = 276113, -- Spearing Strike
+    [1016] = 44, -- Charge
+    [1018] = 263039, -- Victory Rush
+    [1021] = 369, -- Whirlwind
+    [1022] = 324, -- Bloodthirst
+    [1028] = 324, -- Raging Blow
+    [1029] = 235308, -- Piercing Howl
+    [1031] = 506, -- Revenge
+    [1032] = 468, -- Shield Slam
+    [1033] = 506, -- Revenge
+    [1034] = 1664, -- Concussion Blow
+    [1035] = 259, -- Taunt
+    [1038] = 468, -- Shield Bash
+    [1041] = 366, -- Cleave
+    [1044] = 468, -- Shield Bash
+    [1045] = 324, -- Rend
+  },
+  PALADIN = {
+    [2040] = 119, -- Holy Shock (borrows Exorcism)
+    [2041] = 191, -- Light's Vigil
+    [2042] = 119, -- Exorcism
+    [2060] = 165, -- Consecration
+    [2061] = 165, -- Consecration
+    [2063] = 5010, -- Holy Shield
+    [2064] = 753, -- Retribution Aura
+    [2065] = 11015, -- Righteous Hammer
+    [2066] = 5010, -- Avenger's Shield (borrows Holy Shield)
+    [2080] = 6409, -- Hammer of Wrath
+    [2081] = 11088, -- Divine Storm
+  },
+  HUNTER = {
+    [3035] = 266931, -- Bite
+    [3036] = 6090, -- Claw
+    [3037] = 259, -- Growl
+    [3040] = 264009, -- Summon Hawk
+    [3041] = 264009, -- Summon Hawk
+    [3044] = 189, -- Intimidation
+    [3045] = 189, -- Intimidation
+    [3053] = 478, -- Hunter's Mark
+    [3060] = 277225, -- Explosive Trap
+    [3062] = 277225, -- Immolation Trap
+    [3064] = 277225, -- Freezing Trap
+    [3066] = 324, -- Raptor Strike
+    [3067] = 506, -- Mongoose Bite
+    [3068] = 324, -- Lacerate
+    [3069] = 162, -- Strider Kick
+  },
+  ROGUE = {
+    [4003] = 399, -- Sinister Strike
+    [4025] = 253, -- Mutilate (borrows Backstab)
+    [4026] = 11409, -- Fan of Knives
+    [4042] = 547, -- Riposte
+    [4048] = 407, -- Gouge
+    [4061] = 253, -- Backstab
+    [4062] = 4491, -- Hemorrhage
+    [4063] = 194473, -- Shuriken Toss
+  },
+  PRIEST = {
+    [5020] = 11528, -- Penance
+    [5021] = 218, -- Shadow Word: Pain
+    [5022] = 5670, -- Starshards
+    [5024] = 237275, -- Shadowguard
+    [5025] = 218, -- Feedback
+    [5040] = 3154, -- Holy Nova
+    [5041] = 61, -- Holy Fire
+    [5042] = 267, -- Chastise
+    [5044] = 188, -- Prayer of Mending
+    [5045] = 263056, -- Confounding Flash
+    [5060] = 429, -- Mind Flay
+    [5061] = 218, -- Devouring Plague
+    [5062] = 218, -- Mind Blast
+    [5064] = 4910, -- Mind Control
+    [5065] = 389, -- Psychic Scream
+    [5066] = 6778, -- Shadow Word: Death
+  },
+  SHAMAN = {
+    [10] = 321, -- Chain Lightning
+    [11] = 38, -- Flame Shock
+    [12] = 38, -- Lava Burst
+    [13] = 204, -- Frost Shock
+    [20] = 181, -- Windfury Weapon
+    [21] = 243245, -- Stormstrike
+    [22] = 38, -- Lava Lash (borrows Flame Shock)
+    [23] = 237275, -- Lightning Shield
+    [32] = 38, -- Fire Nova (borrows Flame Shock)
+    [35] = 181, -- Totemic Recall
+  },
+  MAGE = {
+    [7021] = 730, -- Arcane Blast
+    [7022] = 1004, -- Arcane Explosion
+    [7023] = 730, -- Arcane Wrath
+    [7024] = 730, -- Arcane Barrage
+    [7040] = 38, -- Fireball
+    [7041] = 38, -- Pyroblast
+    [7042] = 38, -- Fire Blast
+    [7043] = 984, -- Blast Wave
+    [7045] = 194828, -- Frostfire Bolt
+    [7046] = 38, -- Scorch
+    [7047] = 61, -- Flamestrike
+    [7050] = 61, -- Living Bomb
+    [7051] = 61, -- Living Bomb
+    [7060] = 202, -- Frostbolt
+    [7061] = 202, -- Frost Blast
+    [7062] = 202, -- Ice Lance
+    [7063] = 160, -- Frost Nova
+    [7064] = 1027, -- Cone of Cold
+    [7067] = 203, -- Frozen Orb
+    [7070] = 5390, -- Blizzard
+  },
+  WARLOCK = {
+    [8020] = 118, -- Corruption
+    [8022] = 118, -- Siphon Life
+    [8023] = 948, -- Drain Soul
+    [8024] = 280346, -- Wrack
+    [8025] = 118, -- Seed of Corruption (borrows Corruption or Shadow Bolt)
+    [8026] = 118, -- Seed of Corruption (borrows Corruption or Shadow Bolt)
+    [8053] = 38, -- Searing Pain
+    [8054] = 118, -- Hand of Gul'dan (borrows Corruption or Shadow Bolt)
+    [8055] = 118, -- Hand of Gul'dan (borrows Corruption or Shadow Bolt)
+    [8070] = 61, -- Immolate
+    [8071] = 38, -- Conflagrate
+    [8072] = 280599, -- Shadowburn
+    [8073] = 38, -- Soul Fire
+    [8080] = 38, -- Incinerate
+  },
+  DRUID = {
+    [9023] = 730, -- Moonfire
+    [9024] = 37, -- Insect Swarm
+    [9025] = 181, -- Entangling Roots
+    [9027] = 61, -- Sunfire
+    [9029] = 8712, -- Starfall
+    [9047] = 269, -- Rake
+    [9048] = 3330, -- Rip
+    [9049] = 3331, -- Pounce
+    [9050] = 182, -- Lacerate
+    [9052] = 277891, -- Primal Bite
+    [9054] = 3373, -- Shred
+    [9055] = 3369, -- Bash
+    [9064] = 181, -- Force of Nature
+    [9065] = 181, -- Thorns
+    [9066] = 181, -- Rejuvenation
+    [9067] = 181, -- Rejuvenation
+    [9068] = 181, -- Wild Growth
+    [9069] = 183, -- Swiftmend
+    [9070] = 242997, -- Nature's Swiftness
+    [9072] = 181, -- Lifebloom
+  },
+}
+
+Content.spellKitSound = {
+  [37] = true,
+  [38] = true,
+  [44] = true,
+  [61] = true,
+  [118] = true,
+  [119] = true,
+  [160] = true,
+  [162] = true,
+  [165] = true,
+  [181] = true,
+  [182] = true,
+  [183] = true,
+  [188] = true,
+  [189] = true,
+  [191] = true,
+  [202] = true,
+  [203] = true,
+  [204] = true,
+  [218] = true,
+  [253] = true,
+  [259] = true,
+  [267] = true,
+  [269] = true,
+  [321] = true,
+  [324] = true,
+  [366] = true,
+  [369] = true,
+  [389] = true,
+  [394] = true,
+  [399] = true,
+  [407] = true,
+  [429] = true,
+  [478] = true,
+  [506] = true,
+  [547] = true,
+  [730] = true,
+  [753] = true,
+  [948] = true,
+  [984] = true,
+  [1004] = true,
+  [1027] = true,
+  [1664] = true,
+  [3154] = true,
+  [3330] = true,
+  [3331] = true,
+  [3369] = true,
+  [3373] = true,
+  [4491] = true,
+  [4910] = true,
+  [5010] = true,
+  [5390] = true,
+  [6090] = true,
+  [6778] = true,
+  [11015] = true,
+  [11088] = true,
+  [11409] = true,
+  [194473] = true,
+  [194828] = true,
+  [235308] = true,
+  [235311] = true,
+  [242997] = true,
+  [243245] = true,
+  [263039] = true,
+  [263056] = true,
+  [264009] = true,
+  [266931] = true,
+  [276113] = true,
+  [277891] = true,
+  [280346] = true,
+  [280599] = true,
+}

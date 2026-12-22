@@ -592,9 +592,10 @@ function Api.chatRestricted()
 end
 
 -- Registers the addon's category in the game's settings, on Forever only:
--- a checkbox, a dropdown and, with def.check2, a second checkbox, in a
--- vertical list. def = { name, check = { variable, label, tooltip,
--- default, get, set }, choice = { variable, label, tooltip, default, get,
+-- a checkbox, with def.spellSound a second one beside it, a dropdown and,
+-- with def.check2, another checkbox, in a vertical list. def = { name,
+-- check = { variable, label, tooltip, default, get, set }, spellSound =
+-- (as check), choice = { variable, label, tooltip, default, get,
 -- set, options = { { value, label }, ... } }, check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
@@ -610,6 +611,11 @@ function Api.registerSettings(def)
 	local c = def.check
 	local checkSetting = S.RegisterProxySetting(category, c.variable, "boolean", c.label, c.default, c.get, c.set)
 	S.CreateCheckbox(category, checkSetting, c.tooltip)
+	local c3 = def.spellSound
+	if c3 then
+		local setting3 = S.RegisterProxySetting(category, c3.variable, "boolean", c3.label, c3.default, c3.get, c3.set)
+		S.CreateCheckbox(category, setting3, c3.tooltip)
+	end
 	local d = def.choice
 	local choiceSetting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
 	-- The options are built here, so a call that fails leaves no category;

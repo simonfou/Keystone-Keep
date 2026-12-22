@@ -95,6 +95,16 @@ function ns.initDB(saved)
 		end
 		db.settings.bragChannel = "GUILD"
 	end
+	-- The spell-sound mute: off at install; a value that is not a boolean,
+	-- or fresh settings that replace saved ones, read as muted.
+	if db.settings.spellSoundMuted == nil then
+		db.settings.spellSoundMuted = false
+	elseif type(db.settings.spellSoundMuted) ~= "boolean" then
+		db.settings.spellSoundMuted = true
+	end
+	if replaced then
+		db.settings.spellSoundMuted = true
+	end
 	-- The version notice: on at install; a value that is not a boolean, or
 	-- fresh settings that replace saved ones, read as off.
 	if db.settings.versionNotice == nil then
@@ -277,6 +287,7 @@ handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 		local s = type(ns.db) == "table" and ns.db.settings
 		if type(s) == "table" then
 			s.bragMuted = true
+			s.spellSoundMuted = true
 			s.versionNotice = false
 		end
 	end

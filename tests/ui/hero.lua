@@ -2089,3 +2089,203 @@ test("outfit: run setup's outfit line holds the longest outfit name between its 
   local _, lineHeight = ans.Panels.frames.setup.outfit:GetFont()
   eq(("%.1f"):format(room(c, ans) - lineHeight), ("%.1f"):format(room(e, ens)), "the room under the hint, with the outfit line and without")
 end)
+
+-- The spell visuals on the hero, asked for on 2026-12-22: "possible de
+-- mettre le visuel des speel quand ils sont caster?". Kits are Forever
+-- 71619's cast kits (Content/SpellKits.lua).
+local WHIRLWIND_ID, WHIRLWIND_KIT = 1021, 369
+local SHIELD_SLAM_ID, SHIELD_SLAM_KIT = 1032, 468
+local HEROIC_ID = 1001
+
+-- A Warrior's hero shown on the real content, the spell-sound mute off
+-- (saved data read, setting false) unless muted.
+local function kitHero(muted, driver)
+  local bns, c = heroed(nil, nil, nil, ns.Content, {
+    state = { savedUnread = false }, db = { settings = { spellSoundMuted = muted == true } }, Driver = driver,
+  })
+  local w = run("WARRIOR")
+  local worn = outfit(bns, c, "WARRIOR")
+  check(untilShown(bns, c, w, worn), "the Warrior's hero shows")
+  local _, scene, actor = hero(bns, c)
+  return bns, c, w, worn, scene, actor
+end
+
+local function fire(bns, c, w, ability)
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, ability)
+end
+
+-- The kit calls the actor took, in order: "0" for a clear, "id/true" for
+-- a kit played once.
+local function kits(log)
+  local out = {}
+  for _, e in ipairs(log) do
+    if e[1] == "SetSpellVisualKit" then out[#out + 1] = tostring(e[2]) .. (e[3] and "/" .. tostring(e[3]) or "") end
+  end
+  return table.concat(out, " ")
+end
+
+test("hero kits: the ability the gesture picks plays its own cast kit once on the hero, after clearing the last", function()
+  local bns, c, w, worn, scene, actor = kitHero()
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true", "Whirlwind: its kit, once")
+  eq(anims(scene.log), "18", "the gesture plays beside it")
+  fire(bns, c, w, SHIELD_SLAM_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0 468/true", "the next cast replaces it: one kit at a time")
+end)
+
+test("hero kits: the rarest ability of a render gives the kit", function()
+  local bns, c, w, worn, scene = kitHero()
+  local spec = w.spec
+  local slam, whirl = spec.abilities[spec.abilityIndex[SHIELD_SLAM_ID]], spec.abilities[spec.abilityIndex[WHIRLWIND_ID]]
+  local rarer = slam.cd >= whirl.cd and SHIELD_SLAM_ID or WHIRLWIND_ID
+  local want = rarer == SHIELD_SLAM_ID and "468" or "369"
+  c.time = c.time + 1
+  local tower = w.ent.id[w.towerSlot]
+  bns.Board.onEvent("shot", tower, nil, nil, nil, WHIRLWIND_ID)
+  bns.Board.onEvent("shot", tower, nil, nil, nil, SHIELD_SLAM_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 " .. want .. "/true", "one kit, the rarer ability's")
+end)
+
+test("hero kits: a buff, the base attack and an ability with no kit play none", function()
+  local bns, c, w, worn, scene = kitHero()
+  local buff
+  for a = 1, w.spec.abilityN do
+    if w.spec.abilities[a].act == Sim.Defs.ACT_BUFF then buff = w.spec.abilities[a].id break end
+  end
+  check(buff, "the Warrior has a buff")
+  for _, id in ipairs({ buff, HEROIC_ID }) do
+    fire(bns, c, w, id)
+    play(bns, c, w, 1, worn)
+  end
+  eq(kits(scene.log), "", "no kit call at all")
+  -- Every ability of every class the table names is a real one that is no buff.
+  for class, byAbility in pairs(ns.Content.spellKit) do
+    local set = ns.Content.sets[class]
+    local byId = {}
+    for _, a in ipairs(set.abilities) do byId[a.id] = a end
+    for id, kit in pairs(byAbility) do
+      check(byId[id] and byId[id].act ~= Sim.Defs.ACT_BUFF, class .. " " .. id .. ": an ability that is no buff")
+      check(id ~= set.tower.abilities[1], class .. " " .. id .. ": not the base attack")
+      check(type(kit) == "number" and kit > 0, class .. " " .. id .. ": a kit")
+    end
+  end
+end)
+
+test("hero kits: a kit is cleared after its time, and not before", function()
+  local bns, c, w, worn, scene = kitHero()
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  c.time = c.time + bns.Skin.KIT_SECONDS - 0.5
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true", "still playing")
+  check(bns.Skin.settling(), "the gesture is over, and the kit still asks for renders")
+  c.time = c.time + 1
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0", "cleared")
+  check(not bns.Skin.settling(), "nothing left to render for")
+  play(bns, c, w, 5, worn)
+  eq(kits(scene.log), "0 369/true 0", "cleared once")
+end)
+
+test("hero kits: a pause, a reset, a hidden board and a new world clear the kit at once", function()
+  local paused = false
+  local driver = { isPaused = function() return paused end }
+  local function playing()
+    local bns, c, w, worn, scene = kitHero(false, driver)
+    fire(bns, c, w, WHIRLWIND_ID)
+    play(bns, c, w, 1, worn)
+    eq(kits(scene.log), "0 369/true", "a kit plays")
+    return bns, c, w, worn, scene
+  end
+
+  local bns, c, w, worn, scene = playing()
+  paused = true
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0", "the pause clears it")
+  paused = false
+  play(bns, c, w, 3, worn)
+  eq(kits(scene.log), "0 369/true 0", "resuming replays nothing")
+
+  bns, c, w, worn, scene = playing()
+  bns.Skin.reset()
+  eq(kits(scene.log), "0 369/true 0", "the reset clears it")
+  check(not bns.Skin.settling(), "and nothing plays")
+
+  bns, c, w, worn, scene = playing()
+  bns.Board.frame:Hide()
+  eq(kits(scene.log), "0 369/true 0", "the hidden board clears it")
+
+  bns, c, w, worn, scene = playing()
+  play(bns, c, run("WARRIOR", 9), 1, worn)
+  eq(kits(scene.log), "0 369/true 0", "a new world clears it")
+end)
+
+test("hero kits: a client without the call or one that raises on it plays none and the gesture goes on", function()
+  local bns, c, w, worn, scene, actor = kitHero()
+  rawset(actor, "SetSpellVisualKit", false)
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "the gesture plays")
+  eq(kits(scene.log), "", "no kit asked of an actor without it")
+  c.time = c.time + 5
+  play(bns, c, w, 3, worn)
+
+  bns, c, w, worn, scene, actor = kitHero()
+  local raised = 0
+  rawset(actor, "SetSpellVisualKit", function() raised = raised + 1 error("SetSpellVisualKit failed", 2) end)
+  local errors = c.recordErrors()
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "the gesture plays")
+  eq(#errors, 0, "nothing raised out of the render")
+  check(raised >= 1, "the call was tried")
+  local before = raised
+  c.time = c.time + 5
+  play(bns, c, w, 3, worn)
+  eq(raised, before, "and not cleared later")
+  check(bns.Skin.shown(), "the hero still shows")
+end)
+
+test("hero kits: the spell-sound mute leaves out a kit that carries a sound and keeps one that does not", function()
+  local bns, c, w, worn, scene = kitHero(true)
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "", "Whirlwind's kit has a sound: not played while muted")
+  eq(anims(scene.log), "18", "its gesture is")
+  fire(bns, c, w, SHIELD_SLAM_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 468/true", "Shield Slam's has none: played")
+
+  bns, c, w, worn, scene = kitHero(false)
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true", "unmuted: played")
+  eq(bns.Skin.setSoundMuted(true), true, "muting")
+  eq(kits(scene.log), "0 369/true 0", "muting stops a kit that has a sound at once")
+  fire(bns, c, w, SHIELD_SLAM_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0 0 468/true", "and a silent kit plays")
+  eq(bns.Skin.setSoundMuted(true), true, "muting again")
+  eq(kits(scene.log), "0 369/true 0 0 468/true", "leaves a silent kit playing")
+end)
+
+test("hero kits: every kit in the table is a cast kit of its spell with no looping sound, from the table's own flags", function()
+  -- Kits whose sound loops (every precast kit of Forever 71619) are in no entry.
+  local looping = { [30] = true, [194] = true, [114] = true, [124] = true, [184] = true }
+  for class, byAbility in pairs(ns.Content.spellKit) do
+    for id, kit in pairs(byAbility) do
+      check(not looping[kit], class .. " " .. id .. ": kit " .. kit .. " is a precast kit")
+    end
+  end
+  for kit in pairs(ns.Content.spellKitSound) do
+    local used = false
+    for _, byAbility in pairs(ns.Content.spellKit) do
+      for _, k in pairs(byAbility) do used = used or k == kit end
+    end
+    check(used, "sound flag on kit " .. kit .. " that no ability plays")
+  end
+end)

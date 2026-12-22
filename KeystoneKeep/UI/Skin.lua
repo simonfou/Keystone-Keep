@@ -31,6 +31,14 @@ local addonName, ns = ...
 -- nothing replays. settling() asks for the renders a run that does not
 -- step owes until then.
 --
+-- Spell visuals: the ability the gesture picks also plays its spell
+-- visual kit (Content.spellKit, by class) on the same actor, once, and
+-- clears it KIT_SECONDS later; one kit plays at a time. A pause, a reset,
+-- a new world, a hidden board and another actor clear it at once. With
+-- the spell-sound mute on, a kit that carries a sound (Content.spellKitSound)
+-- is not played. A client without the call, or one that raises on it,
+-- plays none.
+--
 -- The hero, on Forever: a skin's hero entry draws the player's own
 -- character, dressed in the outfit the class's best keystone gives
 -- (Skin.outfit), or the armour of the outfit the player chose for the
@@ -91,9 +99,14 @@ local SPEED_MAX = 1.5
 local SPEED_MARGIN = 0.1
 local HOLD_SECONDS = 0.5
 local SCALE_SPEED = true
+Skin.SOUND_VARIABLE = "KEYSTONEKEEP_SPELL_SOUND_MUTED"
 Skin.GESTURE_SECONDS, Skin.SPEED_MAX, Skin.SPEED_MARGIN = GESTURE_SECONDS, SPEED_MAX, SPEED_MARGIN
 Skin.HOLD_SECONDS, Skin.SCALE_SPEED = HOLD_SECONDS, SCALE_SPEED
 local PENDING_MAX = 16
+-- How long a spell visual kit plays before it is cleared: a one-shot cast
+-- kit ended by about 2.2 s in game, and the client still names it after.
+local KIT_SECONDS = 3
+Skin.KIT_SECONDS = KIT_SECONDS
 
 -- The hero's waits, in seconds of renders: its items' data, the unit's
 -- model, and the settle after dressing (at least, at most). A try-on
@@ -167,6 +180,19 @@ local animActor
 local animAt, animSpeed, animating = 0, 1, false
 local shotAt
 local pauseOwed = false
+
+-- The spell visual kit the tower's cast plays on its actor, one at a time:
+-- the actor, when it ends (renders' time) and whether it carries a sound,
+-- all nil while none plays.
+local kitActor, kitUntil, kitSound
+
+-- Clears the kit that plays, if one does.
+local function stopKit()
+	if kitActor then
+		ns.Model.clearKit(kitActor)
+	end
+	kitActor, kitUntil, kitSound = nil, nil, nil
+end
 
 -- The hero: its holder, scene and actor, made on the first hero to dress
 -- and reused. heroState is "none", "items" (waiting for the items' data),
@@ -336,6 +362,7 @@ end
 -- The holder's alpha to 0, at once: nothing the hero holds shows.
 local function heroDim()
 	heroOn = false
+	stopKit()
 	if holder and heroAlpha ~= 0 then
 		holder:SetAlpha(0)
 		heroAlpha = 0
@@ -534,6 +561,7 @@ end
 -- The board hidden: whatever the hero wears is dressed again before it
 -- shows.
 local function onBoardHide()
+	stopKit()
 	if heroState == "shown" or heroState == "dress" then
 		heroDim()
 		heroState, heroRedress = "dress", true
@@ -624,6 +652,7 @@ end
 -- A new display wanted: shown at once if the actor holds it, else loaded.
 local function change()
 	loading = false
+	stopKit()
 	if not want then
 		shown = false
 		return
@@ -753,6 +782,9 @@ end
 -- once the gesture and its hold have had theirs.
 local function animate(world, n, target, attack, cast)
 	local t = now()
+	if kitUntil and t >= kitUntil then
+		stopKit()
+	end
 	local spec = world.spec
 	local index = spec and spec.abilityIndex
 	if n > 0 and index then
@@ -762,7 +794,9 @@ local function animate(world, n, target, attack, cast)
 		-- nothing, and the model keeps what it plays.
 		local Sim = ns.Sim
 		local Defs = Sim.Defs
-		local anim, cd
+		local anim, cd, kit, kitOf
+		local kits = ns.Content and ns.Content.spellKit
+		kits = kits and world.header and kits[world.header.class]
 		for i = 1, n do
 			if pendSrc[i] == tower then
 				local a = index[pendAbility[i]]
@@ -771,6 +805,7 @@ local function animate(world, n, target, attack, cast)
 					local gesture = Sim.Int.hasBit(as.tags, Defs.TAG_MELEE) and attack or cast
 					if gesture and (not cd or as.cd >= cd) then
 						anim, cd = gesture, as.cd
+						kit = kits and kits[pendAbility[i]]
 					end
 				end
 			end
@@ -791,6 +826,17 @@ local function animate(world, n, target, attack, cast)
 				end
 				animSpeed = ns.Model.animate(target, anim, speed) or 1
 				animAt, animating = t, true
+				local sounds = ns.Content.spellKitSound
+				local sound = kit and sounds and sounds[kit] == true
+				if kit and not (sound and Skin.soundMuted()) then
+					-- playKit clears the kit the actor held first.
+					kitActor, kitUntil, kitSound = nil, nil, nil
+					if ns.Model.playKit(target, kit) then
+						kitActor, kitUntil, kitSound = target, t + KIT_SECONDS, sound
+					end
+				else
+					stopKit()
+				end
 				return
 			end
 		end
@@ -847,6 +893,7 @@ function Skin.reset()
 	if animating and animActor then
 		ns.Model.animate(animActor, STAND)
 	end
+	stopKit()
 	pendN, animAt, animSpeed, animating = 0, 0, 1, false
 	shotAt, pauseOwed = nil, false
 	animActor = nil
@@ -908,6 +955,7 @@ function Skin.render(world, scale, towerPx)
 	end
 	-- The actor left stands: a gesture holds its last frame.
 	if target ~= animActor then
+		stopKit()
 		if animating and animActor then
 			ns.Model.animate(animActor, STAND)
 		end
@@ -916,6 +964,9 @@ function Skin.render(world, scale, towerPx)
 	-- A pause stands a gesture first, and the scenes pause from the next
 	-- render: a paused scene would hold the gesture's frame.
 	local pauseNow = paused
+	if paused then
+		stopKit()
+	end
 	if paused and animating then
 		ns.Model.animate(animActor, STAND)
 		animating, pauseNow = false, false
@@ -932,6 +983,36 @@ function Skin.render(world, scale, towerPx)
 	end
 end
 
+-- Whether the spell visuals that carry a sound are left out: muted
+-- unless the player left it off and that can be read (no saved data, data
+-- that did not load this session, or another client than Forever reads as
+-- muted).
+function Skin.soundMuted()
+	local s, state = ns.db and ns.db.settings, ns.state
+	return not heroClient() or not state or state.savedUnread ~= false or state.dbNewer == true
+		or type(s) ~= "table" or s.spellSoundMuted ~= false
+end
+
+-- Sets the spell-sound mute; a kit with a sound that plays stops at once.
+-- Unmuting is refused while the saved data did not load, as the brag's.
+function Skin.setSoundMuted(muted)
+	local s, state = ns.db and ns.db.settings, ns.state
+	if not heroClient() or type(s) ~= "table" or type(muted) ~= "boolean" or not state then
+		return false
+	end
+	if not muted and (state.savedUnread ~= false or state.dbNewer) then
+		return false
+	end
+	s.spellSoundMuted = muted
+	if muted and kitSound then
+		stopKit()
+	end
+	if ns.Window then
+		ns.Window.optionsChanged()
+	end
+	return true
+end
+
 function Skin.shown()
 	return shown or heroOn
 end
@@ -945,7 +1026,7 @@ end
 -- Whether the model needs renders while the run does not step: a gesture
 -- plays or holds, or a scene's pause waits for the render after a stand.
 function Skin.settling()
-	return animating or pauseOwed
+	return animating or pauseOwed or kitUntil ~= nil
 end
 
 -- The hero's state for /kk state: "none" (no hero for this world),

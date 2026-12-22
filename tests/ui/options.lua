@@ -199,6 +199,50 @@ test("options: the channel buttons pick one channel and the version box the noti
   eq(p.hint:GetText(), "", "no hint while every change takes")
 end, nil, 0.45)
 
+-- The spell-sound mute, asked for on 2026-12-22: "Il va falloir mettre un
+-- mute sur le son des spell dans les options", beside the chat mute, in
+-- the addon's panel and the game's settings.
+test("options: the spell-sound mute sits beside the chat mute and is the game's checkbox too", function()
+  local c, ns = client()
+  local setting = c.panel.settings[ns.Skin.SOUND_VARIABLE]
+  check(setting, "the game's panel has it")
+  eq(setting.varType .. " " .. setting.label .. " " .. tostring(setting.default), "boolean " .. ns.L.SETTING_SPELL_SOUND .. " true",
+    "a boolean, defaulting to muted as the chat mute does")
+  local p = open(c, ns)
+  eq(p.spellSound.labelText:GetText(), ns.L.SETTING_SPELL_SOUND, "its label")
+  eq(ns.db.settings.spellSoundMuted, false, "off at install")
+  eq(p.spellSound:GetChecked(), false, "unchecked")
+  c.click(p.spellSound)
+  eq(ns.db.settings.spellSoundMuted, true, "a click mutes")
+  eq(setting:GetValue(), true, "the game's checkbox reads it")
+  eq(p.mute:GetChecked(), false, "the chat mute stays as it was")
+  setting:SetValue(false)
+  eq(p.spellSound:GetChecked(), false, "the game's checkbox moves the open panel's box")
+  eq(ns.db.settings.spellSoundMuted, false, "unmuted")
+  c.click(p.spellSound)
+  c.fire("PLAYER_LOGOUT")
+  c, ns = client({ saved = c.env.KeystoneKeepDB })
+  eq(open(c, ns).spellSound:GetChecked(), true, "muted after a reload")
+end, nil, 0.6)
+
+test("options: saved data that did not load or a damaged value keeps the spell sounds muted", function()
+  local c, ns = client({ events = TOO_LARGE })
+  local p = open(c, ns)
+  eq(p.spellSound:GetChecked(), true, "reads muted")
+  check(not p.spellSound.enabled, "and takes no click")
+  eq(ns.Skin.setSoundMuted(false), false, "unmuting is refused")
+  eq(ns.db.settings.spellSoundMuted, true, "the fresh data holds it muted")
+  for _, v in ipairs({ "yes", 1 }) do
+    local c2, ns2 = client({ saved = { schema = 1, settings = { spellSoundMuted = v } } })
+    eq(ns2.db.settings.spellSoundMuted, true, "a saved " .. type(v) .. " reads as muted")
+    eq(ns2.Skin.soundMuted(), true, "and mutes")
+  end
+  local c3, ns3 = client({ saved = { schema = 1, settings = { spellSoundMuted = false } } })
+  eq(ns3.Skin.soundMuted(), false, "a saved false plays")
+  local c4, ns4 = client({ classic = true })
+  eq(ns4.Skin.soundMuted(), true, "Classic Era reads as muted")
+end, nil, 0.6)
+
 test("options: saved data that did not load holds the mute on, and the hint says why", function()
   local c, ns = client({ events = TOO_LARGE })
   local p = open(c, ns)

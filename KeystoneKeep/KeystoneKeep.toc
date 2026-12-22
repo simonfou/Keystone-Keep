@@ -52,6 +52,7 @@ Content\Looks.lua
 Content\RosterLooks.lua
 Content\Outfits.lua
 Content\Achievements.lua
+Content\SpellKits.lua
 Content\Skins.lua
 
 # Locales and UI: presentation.

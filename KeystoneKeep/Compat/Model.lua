@@ -464,3 +464,25 @@ function Model.animate(actor, anim, speed)
 	end
 	return 1
 end
+
+-- Plays spell visual kit on actor once (oneShot), after clearing the kit
+-- it held: the actor keeps one kit at a time. Whether the kit was given:
+-- an actor without SetSpellVisualKit, or a call that raises, plays none
+-- and the model keeps what it plays.
+function Model.playKit(actor, kit)
+	local set = actor.SetSpellVisualKit
+	if type(set) ~= "function" then
+		return false
+	end
+	pcall(set, actor, 0)
+	return (pcall(set, actor, kit, true))
+end
+
+-- Clears the actor's kit. A oneShot kit ends by itself, but the client
+-- goes on answering its number, so a kit is cleared by the caller.
+function Model.clearKit(actor)
+	local set = actor.SetSpellVisualKit
+	if type(set) == "function" then
+		pcall(set, actor, 0)
+	end
+end

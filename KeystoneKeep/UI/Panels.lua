@@ -1417,7 +1417,7 @@ local OPTION_LABEL_W = W - 2 * OPTION_LEFT - OPTION_CHECK - OPTION_GAP
 local OPTION_RADIO = 16
 local RADIO_STEP = 80
 local RADIO_LABEL_W = RADIO_STEP - OPTION_RADIO - 8
-local MUTE_Y, CHANNEL_Y, RADIO_Y, VERSION_Y, OPTION_HINT_Y = -56, -96, -116, -150, -190
+local MUTE_Y, SOUND_Y, CHANNEL_Y, RADIO_Y, VERSION_Y, OPTION_HINT_Y = -56, -86, -126, -146, -180, -220
 
 -- A check button of template at x, y from the panel's top left, its label
 -- right of it over width units; clicks on the label count as on the box.
@@ -1546,6 +1546,9 @@ local function refreshOptions(p)
 	p.mute.labelText:SetText(L.SETTING_MUTE)
 	p.mute:SetChecked(Brag.muted())
 	setOptionEnabled(p.mute, open)
+	p.spellSound.labelText:SetText(L.SETTING_SPELL_SOUND)
+	p.spellSound:SetChecked(ns.Skin.soundMuted())
+	setOptionEnabled(p.spellSound, open)
 	p.channel:SetText(L.SETTING_CHANNEL)
 	local chosen = Brag.channel()
 	for _, r in ipairs(p.channels) do
@@ -1566,6 +1569,14 @@ local function buildOptions(p)
 	end)
 	p.mute:SetScript("OnEnter", function(self)
 		showTooltip(self, ns.L.SETTING_MUTE, { line(ns.L.OPTION_MUTE_TIP, WHITE) })
+	end)
+
+	p.spellSound = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, SOUND_Y, OPTION_LABEL_W, function(self)
+		ns.Skin.setSoundMuted(self:GetChecked() and true or false)
+		refreshOptions(p)
+	end)
+	p.spellSound:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.SETTING_SPELL_SOUND, { line(ns.L.OPTION_SPELL_SOUND_TIP, WHITE) })
 	end)
 
 	p.channel = cardLine(p, "GameFontNormalSmall")

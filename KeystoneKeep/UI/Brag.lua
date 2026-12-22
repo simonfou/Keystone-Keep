@@ -143,6 +143,10 @@ function Brag.registerSettings()
 			variable = Brag.MUTE_VARIABLE, label = L.SETTING_MUTE, tooltip = L.SETTING_MUTE_TIP, default = true,
 			get = Brag.muted, set = function(v) Brag.setMuted(v) end,
 		},
+		spellSound = ns.Skin and {
+			variable = ns.Skin.SOUND_VARIABLE, label = L.SETTING_SPELL_SOUND, tooltip = L.SETTING_SPELL_SOUND_TIP, default = true,
+			get = ns.Skin.soundMuted, set = function(v) ns.Skin.setSoundMuted(v) end,
+		} or nil,
 		choice = {
 			variable = Brag.CHANNEL_VARIABLE, label = L.SETTING_CHANNEL, tooltip = L.SETTING_CHANNEL_TIP,
 			default = Brag.DEFAULT_CHANNEL, get = Brag.channel, set = function(v) Brag.setChannel(v) end,

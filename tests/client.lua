@@ -241,7 +241,7 @@ local BOXES = {
 local SCENE_METHODS = { "SetCameraPosition", "SetCameraOrientationByYawPitchRoll", "SetCameraFieldOfView",
   "SetCameraNearClip", "SetCameraFarClip", "SetLightVisible", "SetLightType", "SetLightDirection",
   "SetLightAmbientColor", "SetLightDiffuseColor", "SetPaused" }
-local ACTOR_METHODS = { "SetUseCenterForOrigin", "SetPosition", "SetYaw", "SetAnimation" }
+local ACTOR_METHODS = { "SetUseCenterForOrigin", "SetPosition", "SetYaw", "SetAnimation", "SetSpellVisualKit" }
 
 function Client.new(opts)
   opts = opts or {}
