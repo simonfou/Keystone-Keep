@@ -132,6 +132,31 @@ test("menu: the contract's fields draw, and the registry refuses a missing field
   c.click(ns.Panels.frames.standin.back)
   c.click(tile)
   eq((counts()), 1, "built once whatever the opens")
+  c.click(ns.Panels.frames.standin.back)
+
+  -- Only the badge hides on 0; a disabled tile greys and does not open.
+  badge = 0
+  Menu.refresh()
+  check(not tile.badge:IsShown(), "a badge of 0 shows none")
+  local enabled = true
+  local bareDef = standIn({ id = "bare", order = 36, enabled = function() return enabled end })
+  bareDef.tip, bareDef.width, bareDef.height = nil, nil, nil
+  Menu.register(bareDef)
+  Menu.refresh()
+  local bare = Menu.tile("bare")
+  check(bare.enabled, "an enabled tile takes clicks")
+  enabled = false
+  Menu.refresh()
+  check(not bare.enabled, "enabled() false shuts the tile")
+  check(not pcall(c.click, bare), "and a click on it opens nothing")
+  eq(ns.Panels.current(), "setup", "still on the home")
+  enabled = true
+  Menu.refresh()
+  c.hover(bare)
+  check(#Menu.tipLines(bareDef) == 0, "a section with no tip has an empty tooltip")
+  c.click(bare)
+  eq(ns.Panels.frames.bare.kkW .. "x" .. ns.Panels.frames.bare.kkH, "280x320", "a section with no size takes 280 by 320")
+  c.click(ns.Panels.frames.bare.back)
 
   local ok = pcall(Menu.register, standIn())
   check(not ok, "a second section with the same id is refused")
@@ -158,6 +183,10 @@ test("menu: tiles sit three to a row by order, each row centred, and the top of 
   check(tileTop(c, ns, "s3") < first, "the fourth tile starts the second row")
   check(tileLeft(c, ns, "s1") > tileLeft(c, ns, "talents"), "left to right")
   eq(tileLeft(c, ns, "s3"), tileLeft(c, ns, "talents"), "the second row starts under the first")
+  -- The lone tile of the last row sits on the panel's centre.
+  local pl, _, pw = c.rect(ns.Panels.frames.setup)
+  local l, _, w = c.rect(Menu.tile("s5"))
+  check(math.abs((l + w / 2) - (pl + pw / 2)) < 1e-6, "a row of one is centred on the setup panel")
   local p = ns.Panels.frames.setup
   for _, id in ipairs(ids) do
     local l, b, w, h = c.rect(Menu.tile(id))
@@ -200,8 +229,10 @@ test("menu: Options opened from its tile goes back to the home, opened by the ge
   c.click(Menu.tile("options"))
   eq(Window.screen, "options", "its tile opens it as a screen")
   check(not Window.options, "the gear's flag stays off")
+  c.click(T.gear(c))
+  check(not Window.options, "the gear changes nothing on the Options screen")
   c.click(ns.Panels.frames.options.back)
-  eq(Window.screen, "setup", "Back returns to the home")
+  eq(Window.screen, "setup", "one Back returns to the home")
   eq(ns.Panels.current(), "setup", "the home shows")
   c.click(T.gear(c))
   check(Window.options, "the gear opens it over the screen")
@@ -236,6 +267,14 @@ test("menu: the Talents tile carries the points lines in its status line and too
   eq(table.concat(texts, "|"), table.concat({
     L.TALENTS_TIP, L.CLASS_POINTS_FMT:format(free, spec.pointsPerLevel * Main.level()), L.KEEP_POINTS_FMT:format(keep),
   }, "|"), "its lines: the tip, then both points lines")
+  -- As the old Talents button was: shut while no class content loads.
+  check(tile.enabled, "the tile opens with content loaded")
+  local realSpec = Main.spec
+  Main.spec = function() return nil end
+  ns.Menu.refresh()
+  check(not tile.enabled, "the tile is shut without class content")
+  eq(tile.status:GetText(), "", "with no status line")
+  Main.spec = realSpec
 end)
 
 test("menu: opening the home and its sections saves nothing and the home's tiles change no run", function()
@@ -276,8 +315,12 @@ test("menu: a section whose build raises leaves no half-built panel, shows the w
   check((ns.Window.lastError() or ""):find("broken build", 1, true), "the window kept the error")
   eq(ns.Panels.frames.standin, nil, "no half-built panel stays")
   eq(T.overlayProblem(c, ns), nil, "the overlay holds its fallback menu")
+  eq(ns.Window.screen, nil, "the fallback forgets the failed screen")
+  c.slash("/kk")
+  c.slash("/kk")
+  eq(ns.Panels.current(), "setup", "the window reopens on the home, not on the section")
   broken = false
-  ns.Window.refresh()
+  c.click(ns.Menu.tile("standin"))
   eq(ns.Panels.frames.standin.title:GetText(), "Stand-in", "built afresh, with its title")
   c.click(ns.Panels.frames.standin.back)
   eq(ns.Panels.current(), "setup", "and Back works")

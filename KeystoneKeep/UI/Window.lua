@@ -619,6 +619,11 @@ function Window.openOptions()
 	if not Window.hasOptions() then
 		return
 	end
+	-- Opened from its tile, Options already shows as the screen: the gear
+	-- changes nothing, so one Back still returns to the home.
+	if Window.screen == "options" and ns.Panels.current() == "options" then
+		return
+	end
 	confirm = nil
 	Window.options = true
 	ns.Driver.pause("user")
@@ -915,11 +920,13 @@ end
 -- dropped without a question; an ended run can restart; the window can
 -- close. Abandon run sits last, where no other menu has a button that
 -- costs nothing, and takes no click at first (FALLBACK_LOCK). It closes
--- the options panel, which may be the content that failed: else every
--- button would lead back to it.
+-- the options panel and the menu screen, which may be the content that
+-- failed: else every button, and every reopening of the window, would lead
+-- back to it.
 local function showFallback()
 	confirm = nil
 	Window.options = false
+	Window.screen = nil
 	local L, Driver = ns.L, ns.Driver
 	local world = Driver.getWorld()
 	if world and world.status == "running" then

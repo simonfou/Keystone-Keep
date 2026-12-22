@@ -13,17 +13,21 @@ local addonName, ns = ...
 --                                 -- Appearance, 50 Leaderboard, 90 Options
 --     label = "ACHIEVEMENTS",     -- the L key of the tile's name and the
 --                                 -- panel's title
---     tip = "ACHIEVEMENTS_TIP",   -- the L key of the tooltip's text, or a
---                                 -- function returning its lines
 --     icon = 134063,              -- a file id or path
---     width = 280, height = 320,  -- the panel's size in units
+--     tip = "ACHIEVEMENTS_TIP",   -- optional: the L key of the tooltip's
+--                                 -- text, or a function returning its lines
+--     width = 280, height = 320,  -- optional: the panel's size in units
+--                                 -- (these are the defaults)
 --     build = function(p) end,    -- fills the panel once; p has p.title
 --                                 -- and p.back already
 --     refresh = function(p) end,  -- fills it with the state, at each show
 --     shown = function() end,     -- optional: false hides the tile
+--     enabled = function() end,   -- optional: false greys the tile and
+--                                 -- keeps it from opening the section
 --     status = function() end,    -- optional: the tile's line of text
---     badge = function() end,     -- optional: a short text in a dot on the
---                                 -- tile's corner, nil for none
+--     badge = function() end,     -- optional: a short text or number in a
+--                                 -- dot on the tile's corner; nil, false
+--                                 -- and 0 show none
 --   })
 --
 -- A section that is not built yet registers nothing and shows no tile.
@@ -43,7 +47,7 @@ local BADGE = 14
 local TITLE_TOP = -10
 local BACK_W, BACK_BOTTOM = 72, 6
 
-local FIELDS = { "id", "order", "label", "tip", "icon", "width", "height", "build", "refresh" }
+local FIELDS = { "id", "order", "label", "icon", "build", "refresh" }
 
 local byId = {}
 local sorted
@@ -90,10 +94,6 @@ function Menu.list()
 	return out
 end
 
-function Menu.get(id)
-	return byId[id]
-end
-
 local function visible(s)
 	return s.shown == nil or s.shown() and true or false
 end
@@ -113,7 +113,7 @@ end
 -- function returns.
 function Menu.tipLines(s)
 	local tip = s.tip
-	local texts = type(tip) == "function" and tip() or { ns.L[tip] }
+	local texts = tip == nil and {} or type(tip) == "function" and tip() or { ns.L[tip] }
 	local out = {}
 	for i, text in ipairs(texts) do
 		out[i] = { text = text, r = 1, g = 1, b = 1 }
@@ -193,8 +193,16 @@ function Menu.drawGrid(grid)
 		t:SetPoint("TOPLEFT", grid, "TOPLEFT", left + col * (TILE_W + TILE_GAP), -row * (TILE_H + TILE_GAP))
 		t.name:SetText(L[s.label])
 		t.status:SetText(s.status and s.status() or "")
+		local on = s.enabled == nil or s.enabled() and true or false
+		t:SetEnabled(on)
+		t.icon:SetDesaturated(not on)
+		if on then
+			t.name:SetTextColor(1, 0.82, 0)
+		else
+			t.name:SetTextColor(0.5, 0.5, 0.5)
+		end
 		local badge = s.badge and s.badge()
-		if badge ~= nil and badge ~= false then
+		if badge ~= nil and badge ~= false and badge ~= 0 and badge ~= "0" then
 			t.badge.number:SetText(tostring(badge))
 			t.badge:Show()
 		else
@@ -285,7 +293,3 @@ function Menu.refreshPanel(id)
 	s.refresh(p)
 end
 
--- Whether name is a registered section.
-function Menu.isSection(name)
-	return byId[name] ~= nil
-end

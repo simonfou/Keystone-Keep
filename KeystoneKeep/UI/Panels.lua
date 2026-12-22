@@ -1525,6 +1525,11 @@ ns.Menu.register({
 	build = buildTalents,
 	refresh = refreshTalents,
 	status = talentsStatus,
+	-- As the setup screen's Talents button was: shut while no class content
+	-- or profile is loaded.
+	enabled = function()
+		return ns.Main.spec() ~= nil and ns.Main.profile() ~= nil
+	end,
 })
 
 ns.Menu.register({
