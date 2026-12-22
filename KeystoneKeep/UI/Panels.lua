@@ -2,8 +2,8 @@ local addonName, ns = ...
 
 -- The overlay's panels: run setup, which is also the main menu's home
 -- (UI/Menu.lua adds a tile for each section), the draft, and the sections
--- registered with Menu: talents (the class tree and The Keep) and the
--- options here. Each is a fixed-size frame scaled down to fit the arena;
+-- registered with Menu: talents (the class tree and The Keep), the
+-- leaderboard (the player's own records) and the options here. Each is a fixed-size frame scaled down to fit the arena;
 -- the window shows one at a time. Progress changes go through
 -- Sim.Progress, picks, Refreshes and Banishes through queued inputs.
 --
