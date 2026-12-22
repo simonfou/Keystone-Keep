@@ -448,6 +448,12 @@ local function affixNumbers(spec, a)
 	return spec.lowHpBp / 100, a.bp / 100
 end
 
+-- Affix row a's rule in words, with its numbers. rules holds lowHpBp: a
+-- compiled spec, or the roster's rules, whose rows a spec copies.
+function Main.affixRule(rules, a)
+	return string.format(ns.L["AFFIX_" .. a.id .. "_TIP_FMT"], affixNumbers(rules, a))
+end
+
 -- One line a tooltip shows for each affix active at level k: its name and
 -- its rule's numbers, from the compiled content.
 function Main.affixTipLines(spec, k)
@@ -455,8 +461,7 @@ function Main.affixTipLines(spec, k)
 	local list, n = ns.Sim.affixesAt(spec, k)
 	local out = {}
 	for i = 1, n do
-		local id = list[i].id
-		out[i] = L["AFFIX_" .. id] .. ": " .. string.format(L["AFFIX_" .. id .. "_TIP_FMT"], affixNumbers(spec, list[i]))
+		out[i] = L["AFFIX_" .. list[i].id] .. ": " .. Main.affixRule(spec, list[i])
 	end
 	return out
 end

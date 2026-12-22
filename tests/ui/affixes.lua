@@ -106,9 +106,11 @@ test("affixes: the tower's health bar shows Mortal Wound's icon and stack count 
   c.click(ans.Panels.frames.setup.start)
   local world = ans.Driver.getWorld()
   ans.Window.updateHud()
+  -- Shown alone: the setup panel's tiles, hidden now, hold counts of
+  -- the same shape.
   local label
   for _, r in ipairs(c.regions) do
-    local text = r.kind == "FontString" and r.text
+    local text = r.kind == "FontString" and r:IsVisible() and r.text
     if type(text) == "string" and text:find("^%d+ / %d+") then label = r end
   end
   local plain = label.text

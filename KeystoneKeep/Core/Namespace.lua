@@ -141,6 +141,10 @@ function ns.initDB(saved)
 			db.records = Records.load(nil)
 		end
 	end
+	-- The codex's states: what this version reads of them, the rest dropped.
+	if ns.Codex then
+		db.codex = ns.Codex.load(db.codex)
+	end
 	return db
 end
 

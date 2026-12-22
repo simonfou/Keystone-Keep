@@ -599,13 +599,24 @@ inside the addon.
   won before this version, which kept no run, shows Unverified, until a
   win at that keystone replaces it. The exchange of records with friends
   stays off until a test between two clients passes in game.
+- A Codex, opened from its tile on the home: one entry for every card,
+  enemy, boss and affix, each unseen, then seen, then picked, killed or
+  beaten. A card is seen when a draft offers it and picked once a run owns
+  it; an enemy or boss is seen when it appears and killed when it dies,
+  except by its own explosion; an affix is seen when a run is played at a
+  keystone it is active at and beaten when such a run is won. Four tabs
+  (Cards by class and the neutral ones, Enemies and Bosses by family, and
+  Affixes) show an unseen entry as a question mark with no name, a seen one
+  in grey and a completed one in colour with a gold border, with a tooltip
+  for each. The tile counts the entries completed over the total. Kept for
+  the account in the saved data; only the run played in the window counts.
 
 ### Changed
 
 - The main menu is a home of tiles. The setup screen keeps its top (class,
   keystone level, affixes, best win, ultimate, Start run, and Back beside
   Start run while a run is in progress) and shows a grid of tiles under it,
-  three to a row, one for each section: Talents, Leaderboard, and Options on Forever.
+  three to a row, one for each section: Talents, Codex, Leaderboard, and Options on Forever.
   A click opens the section's screen, with a title and a Back to the home.
   The two free-points lines left the home: they are the Talents tile's
   status line and tooltip. Sections register through `ns.Menu.register`

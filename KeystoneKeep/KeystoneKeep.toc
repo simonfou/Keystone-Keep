@@ -79,5 +79,6 @@ UI\Panels.lua
 UI\Brag.lua
 UI\VersionCheck.lua
 UI\Leaderboard.lua
+UI\Codex.lua
 UI\Window.lua
 UI\Main.lua

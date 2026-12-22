@@ -171,24 +171,35 @@ end)
 test("menu: tiles sit three to a row by order, each row centred, and the top of the setup screen stays", function()
   local c, ns = client()
   local Menu = ns.Menu
-  for _, i in ipairs({ 1, 2, 3, 5 }) do
-    local def = standIn({ id = "s" .. i, order = 10 + i * 5 + (i == 5 and 100 or 0), label = "TITLE", tip = "TITLE" })
-    Menu.register(def)
+  -- The sections the session registers, then stand-ins between them and
+  -- after them until the last row holds one tile.
+  local all = {}
+  for _, s in ipairs(Menu.visible()) do all[#all + 1] = { id = s.id, order = s.order } end
+  local function add(id, order)
+    Menu.register(standIn({ id = id, order = order, label = "TITLE", tip = "TITLE" }))
+    all[#all + 1] = { id = id, order = order }
   end
+  for i = 1, 3 do add("s" .. i, 10 + i * 5 - 1) end
+  local n = 0
+  repeat
+    n = n + 1
+    add("last" .. n, 100 + n)
+  until #all % 3 == 1
+  table.sort(all, function(a, b) return a.order < b.order end)
   Menu.refresh()
-  local shown = Menu.visible()
-  local ids = {}
-  for i, s in ipairs(shown) do ids[i] = s.id end
-  eq(table.concat(ids, " "), "talents s1 s2 s3 records options s5", "the visible sections by order: orders 10, 15, 20, 25, 50, 90, 115")
-  local first = tileTop(c, ns, "talents")
-  eq(tileTop(c, ns, "s1"), first, "the second tile is on the first row")
-  eq(tileTop(c, ns, "s2"), first, "the third tile too")
-  check(tileTop(c, ns, "s3") < first, "the fourth tile starts the second row")
-  check(tileLeft(c, ns, "s1") > tileLeft(c, ns, "talents"), "left to right")
-  eq(tileLeft(c, ns, "s3"), tileLeft(c, ns, "talents"), "the second row starts under the first")
+  local ids, want = {}, {}
+  for i, s in ipairs(Menu.visible()) do ids[i] = s.id end
+  for i, s in ipairs(all) do want[i] = s.id end
+  eq(table.concat(ids, " "), table.concat(want, " "), "the visible sections by order")
+  local first = tileTop(c, ns, want[1])
+  eq(tileTop(c, ns, want[2]), first, "the second tile is on the first row")
+  eq(tileTop(c, ns, want[3]), first, "the third tile too")
+  check(tileTop(c, ns, want[4]) < first, "the fourth tile starts the second row")
+  check(tileLeft(c, ns, want[2]) > tileLeft(c, ns, want[1]), "left to right")
+  eq(tileLeft(c, ns, want[4]), tileLeft(c, ns, want[1]), "the second row starts under the first")
   -- The lone tile of the last row sits on the panel's centre.
   local pl, _, pw = c.rect(ns.Panels.frames.setup)
-  local l, _, w = c.rect(Menu.tile("s5"))
+  local l, _, w = c.rect(Menu.tile(want[#want]))
   check(math.abs((l + w / 2) - (pl + pw / 2)) < 1e-6, "a row of one is centred on the setup panel")
   local p = ns.Panels.frames.setup
   for _, id in ipairs(ids) do

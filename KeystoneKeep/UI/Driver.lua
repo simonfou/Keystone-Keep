@@ -94,6 +94,9 @@ local function progressed()
 		return
 	end
 	remember(world)
+	if ns.Codex then
+		ns.Codex.noteWorld(world)
+	end
 	if ns.Main then
 		ns.Main.onProgress(world)
 	end
@@ -137,6 +140,10 @@ function Driver.setWorld(newWorld, snapshot)
 		-- setup, a replayed or restored world's past) is no news to show.
 		if world.events then
 			ns.Sim.drainEvents(world, ignoreEvent)
+		end
+		-- The codex reads that past from the world's state instead.
+		if ns.Codex then
+			ns.Codex.noteWorld(world)
 		end
 		remember(world)
 		ns.Board.capture(world)
@@ -182,8 +189,15 @@ end
 -- so an error in every frame shows once.
 local renderAlpha = 1
 
+local function onFrameEvent(kind, a, b, x, y, v)
+	ns.Board.onEvent(kind, a, b, x, y, v)
+	if ns.Codex then
+		ns.Codex.onEvent(kind, a, b)
+	end
+end
+
 local function drainFrame()
-	ns.Sim.drainEvents(world, ns.Board.onEvent)
+	ns.Sim.drainEvents(world, onFrameEvent)
 end
 
 local function renderFrame()

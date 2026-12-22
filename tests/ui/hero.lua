@@ -2040,7 +2040,15 @@ test("outfit: run setup's outfit line holds the longest outfit name between its 
   end
   local e = T.client()
   local ens = e.start()
+  -- Classic Era shows fewer section tiles (no Options); sections standing
+  -- in for those keep both grids at the same rows, which then move
+  -- neither room.
+  for i = #ens.Menu.visible() + 1, #ans.Menu.visible() do
+    ens.Menu.register({ id = "in-place-" .. i, order = 100 + i, label = "OPTIONS", icon = 134063,
+      build = function() end, refresh = function() end })
+  end
   e.slash("/kk")
+  eq(#ens.Menu.visible(), #ans.Menu.visible(), "as many tiles on both")
   local _, lineHeight = ans.Panels.frames.setup.outfit:GetFont()
   eq(("%.1f"):format(room(c, ans) - lineHeight), ("%.1f"):format(room(e, ens)), "the room under the hint, with the outfit line and without")
 end)

@@ -350,7 +350,17 @@ Reasons to keep playing besides talents:
 - The highest keystone level, tracked per class.
 - New classes to level.
 - A **codex** to complete: one entry per card, enemy, boss and affix, from
-  unseen to seen, then picked or killed.
+  unseen to seen, then picked or killed. A card is seen when a draft
+  offers it and picked once a run owns it, so a class's kit cards are
+  picked from its first run. An enemy or a boss is seen when it appears on
+  the board and killed when it dies there, except by its own explosion: a
+  sapper that bursts on the tower is seen, not killed. An affix is seen
+  when a run is played at a keystone it is active at, and beaten when such
+  a run is won. An unseen entry shows a question mark and no name; a seen
+  one its icon or portrait in grey; a completed one in colour with a gold
+  border. Only the run played in the window counts: the leaderboard's
+  replays add nothing. The codex is account-wide, kept in the saved data,
+  and its tile on the home counts the entries completed over the total.
 
 **Brag** (WoW Forever only): when a run sets a new personal best (a win
 at a keystone above the class's best), the addon posts one line in

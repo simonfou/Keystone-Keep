@@ -21,6 +21,9 @@ The setup screen's Leaderboard lists the player's own best win with each
 class and plays it again to verify it. Records are not exchanged with
 friends yet: that waits for a test between two clients in game.
 
+The setup screen's Codex lists every card, enemy, boss and affix,
+unseen until a run shows it, then picked, killed or beaten.
+
 Target clients:
 
 - WoW Forever (1.60.x)

@@ -93,6 +93,20 @@ Content.addVisuals("ROSTER", {
   [133] = look(GOLD, 6, 12449, 44, "boss"), -- Lord Kazzak
 })
 
+-- The roster's six families as the codex lists them (UI/Codex.lua), each
+-- with the locale key of its name and its kinds in roster order: a
+-- family of the light half holds the light slots' kinds of its block, a
+-- family of the heavy half the heavy slots', and the Defias, who fill
+-- both halves, their whole block. Every roster kind is in one family.
+Content.families = {
+  { name = "FAMILY_MURLOCS", kinds = { 50, 51, 52, 53, 60, 61, 63, 66 } },
+  { name = "FAMILY_SCOURGE", kinds = { 54, 55, 56, 57, 58, 59, 62, 64, 65 } },
+  { name = "FAMILY_DEFIAS", kinds = { 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83 } },
+  { name = "FAMILY_GNOLLS", kinds = { 84, 85, 86, 87, 94, 95, 97, 100 } },
+  { name = "FAMILY_OGRES", kinds = { 105, 106, 107, 108, 109, 110, 113, 115, 116 } },
+  { name = "FAMILY_DEMONS", kinds = { 122, 123, 124, 125, 126, 127, 130, 132, 133 } },
+}
+
 -- The roster's family pairs as the starter draft names them, in the
 -- roster's pair order (rules.pairs): per pair, the locale key of the
 -- title that names its two families, and by threat the id of the threat's
