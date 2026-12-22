@@ -27,6 +27,9 @@ L.COMBAT_HINT = "Resume after combat."
 L.FAULT_HINT = "An error stopped the run. It was kept at its last good state."
 L.UNRANKED = "unranked"
 L.CLOSE = "Close"
+-- The minimap button's tooltip, under L.TITLE.
+L.MINIMAP_CLICK = "Click to open or close the window."
+L.MINIMAP_DRAG = "Drag to move this button around the minimap."
 -- The fallback menu, shown when the window's content raised a Lua error.
 L.UI_ERROR = "Display error"
 L.UI_ERROR_HINT = "This screen could not be drawn. /kk state shows why."

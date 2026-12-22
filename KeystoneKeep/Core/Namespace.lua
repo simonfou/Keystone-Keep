@@ -69,6 +69,12 @@ function ns.initDB(saved)
 	if type(db.settings.outfits) ~= "table" then
 		db.settings.outfits = nil
 	end
+	-- The minimap button's angle, in whole degrees from 0 to 359; anything
+	-- else puts the button back at its default.
+	local angle = db.settings.minimapAngle
+	if type(angle) ~= "number" or angle ~= math.floor(angle) or angle < 0 or angle >= 360 then
+		db.settings.minimapAngle = nil
+	end
 	-- The brag: on at install; a value that is not a boolean, or fresh
 	-- settings that replace saved ones, read as muted.
 	if db.settings.bragMuted == nil then

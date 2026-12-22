@@ -83,4 +83,5 @@ UI\Leaderboard.lua
 UI\Codex.lua
 UI\Achievements.lua
 UI\Window.lua
+UI\MinimapButton.lua
 UI\Main.lua

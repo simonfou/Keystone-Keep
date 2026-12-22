@@ -12,7 +12,13 @@
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
 -- c.click(b, mouseButton) raises on a button that is hidden, disabled or
 -- not registered for that mouse button (RegisterForClicks; the left
--- button's by default), as the client delivers no such click. A
+-- button's by default), as the client delivers no such click.
+-- c.drag(f, path) drags frame f with the left button, which f must have
+-- registered (RegisterForDrag): OnDragStart, a frame at each cursor
+-- position of path ({ x, y } in UIParent's pixels), then OnDragStop.
+-- Minimap (none with opts.noMinimap) is a frame the size of Forever's,
+-- 198 by 198, where Forever's minimap cluster puts it at UIParent's top
+-- right. GameTooltip keeps SetOwner's anchor in anchor. A
 -- CheckButton's click flips its checked state before its OnClick runs,
 -- as the client's does; SetHitRectInsets keeps its insets in hitInsets.
 -- c.calls[name] counts the calls of the widget methods that cost the most
@@ -555,7 +561,16 @@ function Client.new(opts)
     self.events[event] = true
   end
   Frame.SetMovable, Frame.SetResizable, Frame.SetClampedToScreen, Frame.SetDontSavePosition = noop, noop, noop, noop
-  Frame.RegisterForDrag, Frame.StartMoving, Frame.StartSizing, Frame.StopMovingOrSizing = noop, noop, noop, noop
+  Frame.StartMoving, Frame.StartSizing, Frame.StopMovingOrSizing = noop, noop, noop
+  function Frame:RegisterForDrag(...)
+    local list = {}
+    for i = 1, select("#", ...) do
+      local name = select(i, ...)
+      if type(name) ~= "string" then error("RegisterForDrag: argument " .. i .. " is not a string", 2) end
+      list[i] = name
+    end
+    self.drags = list
+  end
   Frame.SetClipsChildren = noop
   function Frame:SetHitRectInsets(l, r, t, b)
     numbers("SetHitRectInsets", l, r, t, b)
@@ -844,13 +859,21 @@ function Client.new(opts)
 
   local tooltip = createFrame("Frame", "GameTooltip")
   tooltip.shown = false
-  function tooltip:SetOwner(owner) self.owner = owner self.lines = {} end
+  function tooltip:SetOwner(owner, anchor) self.owner, self.anchor, self.lines = owner, anchor, {} end
   function tooltip:GetOwner() return self.owner end
   function tooltip:SetText(text) self.title = text end
   function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
   local menu = createFrame("Frame", "GameMenuFrame")
   menu.shown = false
   c.tooltip, c.gameMenu = tooltip, menu
+  -- Forever's Minimap.xml: a 198 by 198 Minimap centred in a 215 by 226
+  -- container whose top sits 30 below the top of a 256-wide cluster at
+  -- UIParent's top right, 10 right of the cluster's centre.
+  if not opts.noMinimap then
+    c.minimap = createFrame("Frame", "Minimap", c.UIParent)
+    c.minimap:SetSize(198, 198)
+    c.minimap:SetPoint("CENTER", c.UIParent, "TOPRIGHT", -256 / 2 + 10, -30 - 226 / 2)
+  end
 
   -- A seeded generator for the run seeds the addon draws.
   local state = 1
@@ -1240,6 +1263,25 @@ function Client.new(opts)
     if fn then run(fn, b, mouseButton, false) end
   end
 
+  -- A drag of frame f with the left button, through each cursor position
+  -- of path, one frame of 0.05 s at each.
+  function c.drag(f, path)
+    if not f:IsVisible() then error("drag of a frame that is not shown", 2) end
+    local registered = false
+    for _, name in ipairs(f.drags or {}) do
+      if name == "LeftButton" then registered = true end
+    end
+    if not registered then error("drag of a frame that does not take the left button's", 2) end
+    local fn = f.scripts.OnDragStart
+    if fn then run(fn, f, "LeftButton") end
+    for _, p in ipairs(path) do
+      c.cursorX, c.cursorY = p[1], p[2]
+      c.frame(0.05)
+    end
+    fn = f.scripts.OnDragStop
+    if fn then run(fn, f) end
+  end
+
   -- The mouse pressed on frame f.
   function c.mouseDown(f, mouseButton)
     if not f:IsVisible() then error("mouse down on a frame that is not shown", 2) end
@@ -1358,6 +1400,7 @@ function Client.new(opts)
     sublevel = optional("number"), vertex = optionalPlain, texCoord = optionalPlain,
     checked = optional("boolean"), hitInsets = function(v) return v == nil or list(v, number) end,
     clicks = function(v) return v == nil or list(v, function(x) return type(x) == "string" end) end,
+    drags = function(v) return v == nil or list(v, function(x) return type(x) == "string" end) end,
     log = function(v) return v == nil or list(v, plain) end, last = optionalPlain,
     actors = function(v) return v == nil or list(v) end,
   }

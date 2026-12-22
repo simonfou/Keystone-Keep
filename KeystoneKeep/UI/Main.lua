@@ -640,9 +640,15 @@ local function restoreRun()
 end
 
 function Main.onLogin()
+	-- The minimap button stands apart from the window: one that fails to
+	-- build is handed on, and /kk still opens the window.
+	local ok, err = pcall(ns.MinimapButton.create)
+	if not ok then
+		ns.Window.reportError(tostring(err))
+	end
 	-- A window that fails to build can play no run: the saved one is not
 	-- restored, and stays in the saved data at logout.
-	local ok, err = pcall(ns.Window.create)
+	ok, err = pcall(ns.Window.create)
 	if not ok then
 		Main.restoreFailed = true
 		ns.Window.createFailed(err)

@@ -27,6 +27,7 @@ local REQUIREMENTS = {
 	{ feature = "errorhandler", path = "geterrorhandler" },
 	{ feature = "tooltip", path = "GameTooltip" },
 	{ feature = "cursor", path = "GetCursorPosition" },
+	{ feature = "minimap", path = "Minimap" },
 	{ feature = "faction", path = "UnitFactionGroup" },
 	{ feature = "race", path = "UnitRace" },
 	{ feature = "flight", path = "UnitOnTaxi" },
@@ -268,6 +269,15 @@ function Api.cursor(frame)
 	return x / scale, y / scale
 end
 
+-- The client's minimap frame, or nil when it has none.
+function Api.minimap()
+	local m = _G.Minimap
+	if type(m) ~= "table" or type(m.GetWidth) ~= "function" then
+		return nil
+	end
+	return m
+end
+
 -- The player's faction, "Alliance" or "Horde", or nil.
 function Api.playerFaction()
 	local fn = Client.getFunction("UnitFactionGroup")
@@ -398,13 +408,14 @@ function Api.setAtlas(texture, name)
 	return (pcall(texture.SetAtlas, texture, name, false))
 end
 
--- lines: { text, r, g, b } each, wrapped to the tooltip's width.
-function Api.showTooltip(owner, title, lines)
+-- lines: { text, r, g, b } each, wrapped to the tooltip's width. anchor
+-- is SetOwner's ("ANCHOR_RIGHT" when nil).
+function Api.showTooltip(owner, title, lines, anchor)
 	local tip = _G.GameTooltip
 	if not tip then
 		return
 	end
-	tip:SetOwner(owner, "ANCHOR_RIGHT")
+	tip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
 	tip:SetText(title, 1, 0.82, 0)
 	for i = 1, #lines do
 		local l = lines[i]

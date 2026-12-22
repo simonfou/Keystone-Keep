@@ -41,9 +41,13 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 
 ## 3. Sessions, pause and window behaviour
 
-- **Triggers**: starting a flight, a slash command and a key binding. There
-  is no queue trigger: neither client has a Dungeon Finder. A run can be
-  opened at any time.
+- **Triggers**: starting a flight, a slash command, a minimap button and a
+  key binding. There is no queue trigger: neither client has a Dungeon
+  Finder. A run can be opened at any time.
+- **Minimap button**: a round button with the addon's icon on the
+  minimap's edge, at its lower left until the player moves it. A click
+  does what `/kk` does; a drag slides it along the edge, and the angle it
+  stops at is saved, in whole degrees.
 - **Trigger behaviour**: a flight's take-off opens the window, once a
   flight. With a run in progress it opens paused on the pause menu; one
   click resumes. With no run in progress it opens on the setup screen. A
