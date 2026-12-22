@@ -33,7 +33,8 @@ local ROMAN = { "I", "II", "III", "IV" }
 -- hint takes HINT_ROOM under them, then come the section tiles. The tiles
 -- start GRID_TOP units from the panel's top when the ultimate's line
 -- takes two lines, the most it does; the panel is as high as they need,
--- never below H.
+-- never below H. On Forever the outfit line pushes all of it down by
+-- p.kkExtra, which both the grid's top and the floor include.
 local BESIDE_W, BESIDE_GAP = 120, 8
 local START_GAP, BUTTON_H = 12, 22
 local HINT_ROOM = 26
