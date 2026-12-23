@@ -785,7 +785,8 @@ modified addon can send any score.
     win; within each, the higher keystone first. The verifier plays one
     record at a time, at most 50 ticks a frame and fewer once 2 ms have
     passed; its verdict is saved with the record, so a record plays again
-    once.
+    once. A kept best that is not a win is Replay differs without
+    playing: a replay checks only that a run ends as recorded.
   - The Endless column: each class's best Endless run is kept whole the
     same way (the win and the Endless after it), ranked by keystone level
     then wave, and played again after the class's best win. Its cell

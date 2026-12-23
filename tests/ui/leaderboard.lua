@@ -353,6 +353,25 @@ test("leaderboard: a win kept as a class's best Endless plays no tick and ends R
   eq(row.endless:GetText() .. " " .. rgb(row.endless.textColor), "+1 w20 " .. BAD, "the win's wave, in red")
 end, nil, 0.6)
 
+-- An honest lost run copied by hand into the best map: its replay ends as
+-- recorded, so only its status tells it from a win (Records.note keeps
+-- wins alone there).
+test("leaderboard: a lost run kept as a class's best win plays no tick and ends Replay differs", function()
+  local saved = savedWith(function(s)
+    s.records = { best = { [T.LEGACY] = { s = record("loss") } } }
+  end)
+  local c, ns = session(saved)
+  local L = ns.L
+  local count = countTicks(ns)
+  local p = open(c, ns)
+  for _ = 1, 3 do c.frame(STEP) end
+  eq(count.ticks, 0, "no tick played")
+  eq(ns.db.records.best[T.LEGACY].verdict, "differs", "its verdict kept")
+  local row = rowOf(p, ns, T.LEGACY)
+  eq(row.key:GetText() .. " " .. row.state:GetText() .. " " .. rgb(row.state.textColor),
+    "+1 " .. L.RECORD_DIFFERS .. " " .. BAD, "the loss's keystone, Replay differs in red")
+end, nil, 0.6)
+
 test("leaderboard: every head, row, recent run and Back sit inside the panel, each line's text fits it, and none overlap", function()
   local c, ns = session(everyState())
   local p = open(c, ns)

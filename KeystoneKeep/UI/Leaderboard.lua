@@ -202,9 +202,12 @@ local function startNext()
 			if r and r.sim == ns.Sim.SIM_VERSION then
 				local spec = ns.Main.spec(class)
 				local rp, why
-				if r.class ~= class or (kind == "endless" and not Records.isEndless(r)) then
-					-- Records.note files a record under its own class, and
-					-- only an Endless run's as a best Endless.
+				if r.class ~= class or (kind == "endless" and not Records.isEndless(r))
+					or (kind == "best" and r.status ~= "won") then
+					-- Records.note files a record under its own class, only
+					-- an Endless run's as a best Endless, and only a win as
+					-- a best. A replay checks that the run ends as recorded,
+					-- so an honest loss would otherwise play to verified.
 					why = Records.DIFFERS
 				elseif spec then
 					rp, why = Records.replay(r, spec)
