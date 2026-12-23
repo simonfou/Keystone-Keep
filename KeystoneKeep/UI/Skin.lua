@@ -78,7 +78,7 @@ local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 -- is smaller than the body the client draws: framed from it alone, the
 -- boots fell past the scene's bottom edge and the bow reached a side, in
 -- game.
-local HERO_ROOM = 2.2
+local HERO_ROOM = 3.0
 local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
 -- How far the hero's scene's centre stands over the tower's. Its soles
 -- then draw about 14 units under the tower's centre (an in-game capture
@@ -989,7 +989,7 @@ function Skin.render(world, scale, towerPx)
 	if holder then
 		syncHero(world, scale, pauseNow)
 	end
-	if target and not paused and (attack or cast) then
+	if target and not paused then
 		animate(world, n, target, attack, cast)
 	end
 end
