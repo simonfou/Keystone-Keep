@@ -9,16 +9,19 @@ local addonName, ns = ...
 -- talent, from Forever 1.60.1.71619's SpellXSpellVisual and SpellVisualEvent
 -- tables. Never a precast kit: every precast sound checked loops, and a
 -- cast kit's sounds do not (SoundKit flag 512 is absent on them all).
--- Passives, buffs and the base attack have no entry and play nothing.
+-- Passives, buffs and the base attack have no entry and play nothing. Nor
+-- has an ability whose kit holds only an animation and at most a sound
+-- (Shield Slam, Hunter's Mark): it draws nothing, and playing it would clear
+-- the visual the hero is showing.
 -- An ability whose own spell has no visual on that build borrows a related
 -- spell's kit, named on its line; so do the Hunter's traps, whose own kit
 -- (277225) holds no model and drew nothing in game; the abilities that
--- fire a ward or a summon (Capacitor Totem, Envenom, Feral Spirit), Heroic Throw and the base
--- attacks (Holy Strike) play nothing.
+-- fire a ward or a summon (Capacitor Totem, Envenom, Feral Spirit), Heroic
+-- Throw and the base attacks (Holy Strike) play nothing.
 -- Content.spellKitSound names the kits that carry a sound (a
 -- SpellVisualKitEffect of type 5): the spell-sound mute plays none of
--- them. Content.spellKitMs shortens a kit, in milliseconds: the client gives a kit no
--- speed, only an end. Whirlwind's is a state that turns until it is cleared,
+-- them. Content.spellKitMs shortens a kit, in milliseconds: the client
+-- gives a kit no speed, only an end. Whirlwind's is a state that turns until it is cleared,
 -- so it ends with the swing (UI/Skin.lua, GESTURE_SECONDS). Fan of Knives
 -- throws its knives 22 yards out over a second, whatever the size of its
 -- particles: it ends as the first ones reach the board's edge, about 5
@@ -41,13 +44,8 @@ Content.spellKit = {
     [1028] = 324, -- Raging Blow
     [1029] = 235308, -- Piercing Howl
     [1031] = 506, -- Revenge
-    [1032] = 468, -- Shield Slam
     [1033] = 506, -- Revenge
-    [1034] = 1664, -- Concussion Blow
-    [1035] = 259, -- Taunt
-    [1038] = 468, -- Shield Bash
     [1041] = 366, -- Cleave
-    [1044] = 468, -- Shield Bash
     [1045] = 324, -- Rend
   },
   PALADIN = {
@@ -64,18 +62,14 @@ Content.spellKit = {
     [2081] = 11088, -- Divine Storm
   },
   HUNTER = {
-    [3040] = 264009, -- Summon Hawk
-    [3041] = 264009, -- Summon Hawk
     [3044] = 189, -- Intimidation
     [3045] = 189, -- Intimidation
-    [3053] = 478, -- Hunter's Mark
     [3060] = 38, -- Explosive Trap (borrows Fire Blast)
     [3062] = 38, -- Immolation Trap (borrows Fire Blast)
     [3064] = 202, -- Freezing Trap (borrows Frostbolt)
     [3066] = 324, -- Raptor Strike
     [3067] = 506, -- Mongoose Bite
     [3068] = 324, -- Lacerate
-    [3069] = 162, -- Strider Kick
   },
   ROGUE = {
     [4003] = 399, -- Sinister Strike
@@ -85,10 +79,8 @@ Content.spellKit = {
     [4048] = 407, -- Gouge
     [4061] = 253, -- Backstab
     [4062] = 4491, -- Hemorrhage
-    [4063] = 194473, -- Shuriken Toss
   },
   PRIEST = {
-    [5020] = 11528, -- Penance
     [5021] = 218, -- Shadow Word: Pain
     [5022] = 5670, -- Starshards
     [5024] = 237275, -- Shadowguard
@@ -163,11 +155,9 @@ Content.spellKit = {
     [9029] = 8712, -- Starfall
     [9047] = 269, -- Rake
     [9048] = 3330, -- Rip
-    [9049] = 3331, -- Pounce
     [9050] = 182, -- Lacerate
     [9052] = 277891, -- Primal Bite
     [9054] = 3373, -- Shred
-    [9055] = 3369, -- Bash
     [9064] = 181, -- Force of Nature
     [9065] = 181, -- Thorns
     [9066] = 181, -- Rejuvenation
@@ -192,7 +182,6 @@ Content.spellKitSound = {
   [118] = true,
   [119] = true,
   [160] = true,
-  [162] = true,
   [165] = true,
   [181] = true,
   [182] = true,
@@ -205,7 +194,6 @@ Content.spellKitSound = {
   [204] = true,
   [218] = true,
   [253] = true,
-  [259] = true,
   [267] = true,
   [269] = true,
   [321] = true,
@@ -217,7 +205,6 @@ Content.spellKitSound = {
   [399] = true,
   [407] = true,
   [429] = true,
-  [478] = true,
   [506] = true,
   [547] = true,
   [730] = true,
@@ -226,11 +213,8 @@ Content.spellKitSound = {
   [984] = true,
   [1004] = true,
   [1027] = true,
-  [1664] = true,
   [3154] = true,
   [3330] = true,
-  [3331] = true,
-  [3369] = true,
   [3373] = true,
   [4491] = true,
   [4910] = true,
@@ -240,7 +224,6 @@ Content.spellKitSound = {
   [11015] = true,
   [11088] = true,
   [11409] = true,
-  [194473] = true,
   [194828] = true,
   [235308] = true,
   [235311] = true,
@@ -248,7 +231,6 @@ Content.spellKitSound = {
   [243245] = true,
   [263039] = true,
   [263056] = true,
-  [264009] = true,
   [276113] = true,
   [277891] = true,
   [280346] = true,

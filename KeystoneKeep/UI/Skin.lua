@@ -34,7 +34,7 @@ local addonName, ns = ...
 -- Spell visuals: the rarest ability of a render that has a spell visual
 -- kit (Content.spellKit, by class) plays it on the same actor, once,
 -- whether or not its shot starts a gesture, and clears it KIT_SECONDS
--- later; one kit plays at a time, and a gesture without a kit leaves it
+-- later, or sooner for the kits Content.spellKitMs names; one kit plays at a time, and a gesture without a kit leaves it
 -- playing. A pause, a reset, a new world, a hidden board and another actor
 -- clear it at once. With the spell-sound mute on, a kit that carries a
 -- sound (Content.spellKitSound) is not played. A client without the call,

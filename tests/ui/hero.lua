@@ -2098,18 +2098,21 @@ end)
 -- mettre le visuel des speel quand ils sont caster?". Kits are Forever
 -- 71619's cast kits (Content/SpellKits.lua).
 local WHIRLWIND_ID, WHIRLWIND_KIT = 1021, 369
-local SHIELD_SLAM_ID, SHIELD_SLAM_KIT = 1032, 468
+local CLEAVE_ID = 1041
+-- The Paladin has a kit with a sound and one without.
+local EXORCISM_ID, HAMMER_ID, HAMMER_KIT = 2042, 2080, 6409
 local HEROIC_ID = 1001
 
--- A Warrior's hero shown on the real content, the spell-sound mute off
+-- A Warrior's hero, or class's, shown on the real content, the spell-sound mute off
 -- (saved data read, setting false) unless muted.
-local function kitHero(muted, driver)
+local function kitHero(muted, driver, class)
+  class = class or "WARRIOR"
   local bns, c = heroed(nil, nil, nil, ns.Content, {
     state = { savedUnread = false }, db = { settings = { spellSoundMuted = muted == true } }, Driver = driver,
   })
-  local w = run("WARRIOR")
-  local worn = outfit(bns, c, "WARRIOR")
-  check(untilShown(bns, c, w, worn), "the Warrior's hero shows")
+  local w = run(class)
+  local worn = outfit(bns, c, class)
+  check(untilShown(bns, c, w, worn), class .. "'s hero shows")
   local _, scene, actor = hero(bns, c)
   return bns, c, w, worn, scene, actor
 end
@@ -2131,25 +2134,25 @@ end
 
 test("hero kits: the ability the gesture picks plays its own cast kit once on the hero, after clearing the last", function()
   local bns, c, w, worn, scene, actor = kitHero()
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  fire(bns, c, w, CLEAVE_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true", "Shield Slam: its kit, once")
+  eq(kits(scene.log), "0 366/true", "Cleave: its kit, once")
   eq(anims(scene.log), "18", "the gesture plays beside it")
   fire(bns, c, w, WHIRLWIND_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true 0 369/true", "the next cast replaces it: one kit at a time")
+  eq(kits(scene.log), "0 366/true 0 369/true", "the next cast replaces it: one kit at a time")
 end)
 
 test("hero kits: the rarest ability of a render gives the kit", function()
   local bns, c, w, worn, scene = kitHero()
   local spec = w.spec
-  local slam, whirl = spec.abilities[spec.abilityIndex[SHIELD_SLAM_ID]], spec.abilities[spec.abilityIndex[WHIRLWIND_ID]]
-  local rarer = slam.cd >= whirl.cd and SHIELD_SLAM_ID or WHIRLWIND_ID
-  local want = rarer == SHIELD_SLAM_ID and "468" or "369"
+  local cleave, whirl = spec.abilities[spec.abilityIndex[CLEAVE_ID]], spec.abilities[spec.abilityIndex[WHIRLWIND_ID]]
+  local rarer = cleave.cd >= whirl.cd and CLEAVE_ID or WHIRLWIND_ID
+  local want = rarer == CLEAVE_ID and "366" or "369"
   c.time = c.time + 1
   local tower = w.ent.id[w.towerSlot]
   bns.Board.onEvent("shot", tower, nil, nil, nil, WHIRLWIND_ID)
-  bns.Board.onEvent("shot", tower, nil, nil, nil, SHIELD_SLAM_ID)
+  bns.Board.onEvent("shot", tower, nil, nil, nil, CLEAVE_ID)
   play(bns, c, w, 1, worn)
   eq(kits(scene.log), "0 " .. want .. "/true", "one kit, the rarer ability's")
 end)
@@ -2181,32 +2184,32 @@ end)
 
 test("hero kits: a kit is cleared after its time, and not before", function()
   local bns, c, w, worn, scene = kitHero()
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  fire(bns, c, w, CLEAVE_ID)
   play(bns, c, w, 1, worn)
   c.time = c.time + bns.Skin.KIT_SECONDS - 0.5
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true", "still playing")
+  eq(kits(scene.log), "0 366/true", "still playing")
   check(bns.Skin.settling(), "the gesture is over, and the kit still asks for renders")
   c.time = c.time + 1
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true 0", "cleared")
+  eq(kits(scene.log), "0 366/true 0", "cleared")
   check(not bns.Skin.settling(), "nothing left to render for")
   play(bns, c, w, 5, worn)
-  eq(kits(scene.log), "0 468/true 0", "cleared once")
+  eq(kits(scene.log), "0 366/true 0", "cleared once")
 end)
 
 test("hero kits: a later base attack leaves the kit playing until its time", function()
   local bns, c, w, worn, scene = kitHero()
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  fire(bns, c, w, CLEAVE_ID)
   play(bns, c, w, 1, worn)
   c.time = c.time + 1
   bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, HEROIC_ID)
   play(bns, c, w, 1, worn)
   eq(anims(scene.log), "18 18", "the base attack gestures")
-  eq(kits(scene.log), "0 468/true", "and the kit plays on")
+  eq(kits(scene.log), "0 366/true", "and the kit plays on")
   c.time = c.time + bns.Skin.KIT_SECONDS
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true 0", "until its time")
+  eq(kits(scene.log), "0 366/true 0", "until its time")
 end)
 
 -- Asked for after a look in game on 2026-12-23: "pour le warrior le spell
@@ -2223,15 +2226,20 @@ test("hero kits: Whirlwind's kit ends with its swing, after one second", functio
   eq(kits(scene.log), "0 369/true 0", "cleared by 1.1 s")
 end)
 
+-- A kit that draws nothing would clear the one the hero shows.
+test("hero kits: Hunter's Mark leaves a trap's visual playing", function()
+  local bns, c, w, worn, scene = kitHero(false, nil, "HUNTER")
+  fire(bns, c, w, 3064)
+  play(bns, c, w, 1, worn)
+  c.time = c.time + 0.5
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, 3053)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 202/true", "the frost plays on")
+end)
+
 -- The next look, the same day: Fan of Knives covered too much of the board.
 test("hero kits: Fan of Knives' kit ends after a quarter of a second", function()
-  local bns, c = heroed(nil, nil, nil, ns.Content, {
-    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
-  })
-  local w = run("ROGUE")
-  local worn = outfit(bns, c, "ROGUE")
-  check(untilShown(bns, c, w, worn), "the Rogue's hero shows")
-  local _, scene = hero(bns, c)
+  local bns, c, w, worn, scene = kitHero(false, nil, "ROGUE")
   fire(bns, c, w, 4026)
   play(bns, c, w, 1, worn)
   c.time = c.time + 0.1
@@ -2244,13 +2252,7 @@ end)
 
 -- An earlier look: "Le hunter, je ne vois pas d'animation pour les trap".
 test("hero kits: a Hunter's traps play a fire or frost cast, not their own empty kit", function()
-  local bns, c = heroed(nil, nil, nil, ns.Content, {
-    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
-  })
-  local w = run("HUNTER")
-  local worn = outfit(bns, c, "HUNTER")
-  check(untilShown(bns, c, w, worn), "the Hunter's hero shows")
-  local _, scene = hero(bns, c)
+  local bns, c, w, worn, scene = kitHero(false, nil, "HUNTER")
   for _, id in ipairs({ 3060, 3062, 3064 }) do
     fire(bns, c, w, id)
     play(bns, c, w, 1, worn)
@@ -2374,26 +2376,26 @@ test("hero kits: a client without the call or one that raises on it plays none a
 end)
 
 test("hero kits: the spell-sound mute leaves out a kit that carries a sound and keeps one that does not", function()
-  local bns, c, w, worn, scene = kitHero(true)
-  fire(bns, c, w, WHIRLWIND_ID)
+  local bns, c, w, worn, scene = kitHero(true, nil, "PALADIN")
+  fire(bns, c, w, EXORCISM_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "", "Whirlwind's kit has a sound: not played while muted")
-  eq(anims(scene.log), "18", "its gesture is")
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  eq(kits(scene.log), "", "Exorcism's kit has a sound: not played while muted")
+  eq(anims(scene.log), "53", "its gesture is")
+  fire(bns, c, w, HAMMER_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 468/true", "Shield Slam's has none: played")
+  eq(kits(scene.log), "0 6409/true", "Hammer of Wrath's has none: played")
 
-  bns, c, w, worn, scene = kitHero(false)
-  fire(bns, c, w, WHIRLWIND_ID)
+  bns, c, w, worn, scene = kitHero(false, nil, "PALADIN")
+  fire(bns, c, w, EXORCISM_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true", "unmuted: played")
+  eq(kits(scene.log), "0 119/true", "unmuted: played")
   eq(bns.Skin.setSoundMuted(true), true, "muting")
-  eq(kits(scene.log), "0 369/true 0", "muting stops a kit that has a sound at once")
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  eq(kits(scene.log), "0 119/true 0", "muting stops a kit that has a sound at once")
+  fire(bns, c, w, HAMMER_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true 0 0 468/true", "and a silent kit plays")
+  eq(kits(scene.log), "0 119/true 0 0 6409/true", "and a silent kit plays")
   eq(bns.Skin.setSoundMuted(true), true, "muting again")
-  eq(kits(scene.log), "0 369/true 0 0 468/true", "leaves a silent kit playing")
+  eq(kits(scene.log), "0 119/true 0 0 6409/true", "leaves a silent kit playing")
 end)
 
 test("hero kits: no entry uses a known precast kit, and every sound flag names a kit an ability plays", function()
@@ -2461,11 +2463,11 @@ test("hero kits: on Classic Era the skin's display plays none, not even a kit wi
   local board = bns.Board.create(c.UIParent)
   board:SetSize(500, 500)
   board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
-  local w = run("WARRIOR")
+  local w = run("PALADIN")
   play(bns, c, w, 10)
-  eq(displayShown(bns, c), 14541, "the Warrior's display shows")
-  check(not ns.Content.spellKitSound[SHIELD_SLAM_KIT], "Shield Slam's kit carries no sound, so no mute hides it")
-  fire(bns, c, w, SHIELD_SLAM_ID)
+  eq(displayShown(bns, c), 14584, "the Paladin's display shows")
+  check(not ns.Content.spellKitSound[HAMMER_KIT], "Hammer of Wrath's kit carries no sound, so no mute hides it")
+  fire(bns, c, w, HAMMER_ID)
   play(bns, c, w, 1)
   eq(kits(displayScene(bns, c).log), "", "no kit")
 end)
