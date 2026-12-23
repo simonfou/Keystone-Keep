@@ -2095,6 +2095,7 @@ local tests = {
     end
     local flat = math.floor((ss.power - 20000) * c.unit / BP + 0.5)
     eq(20000 + math.floor(flat * BP / c.unit + 0.5), ss.power, "Shield Slam: 200% and a whole flat part")
+    local bossUlt, leech, banner = pct(D.BOSS_ULT_SHARE), bf(1463), row("wards", W_BANNER)
     eq(ab(BS_PULSE).cd, 20, "a Bladestorm pulse a second")
     eq(ab(SHOUT_SILENCE).lockTicks, shout.duration, "the silence lasts the shout")
     local wm = 0
@@ -2107,42 +2108,53 @@ local tests = {
         .. phrase(sel(a.sel) == "casting! elite", "casting or elite")
     end
     local faces = {
-      NODE_WARRIOR_1_FACE = "Ultimate: " .. sec(bf(BS_BUFF).duration) .. " s of " .. pct(ab(BS_PULSE).power)
-        .. "%/s within " .. n(ab(BS_PULSE).radius),
+      NODE_WARRIOR_1_FACE = "Ultimate: for " .. sec(bf(BS_BUFF).duration) .. " s, " .. pct(ab(BS_PULSE).power * BP / H.power)
+        .. "% of Heroic Strike each second to every enemy within " .. n(ab(BS_PULSE).radius) .. " (bosses " .. bossUlt
+        .. "%).",
       NODE_WARRIOR_2_FACE = "Opens Weaponmaster: axe, mace, sword",
       NODE_WARRIOR_3_FACE = "Opens Sudden Death: hits can Execute",
       NODE_WARRIOR_4_FACE = "Opens Victory Rush: strike on a kill",
       NODE_WARRIOR_5_FACE = "Bladestorm: " .. sec(longer(bf(BS_BUFF).duration, node(5).mods[1].value))
         .. " s, Rends all it hits",
-      NODE_WARRIOR_6_FACE = "Ult " .. sec(reck.duration) .. " s crit, " .. pct(bf(1463).mods[1].value) .. "% leech, +"
-        .. pct(reck.mods[2].value) .. "% taken",
+      NODE_WARRIOR_6_FACE = "Ultimate: for " .. sec(reck.duration) .. " s, every hit crits (bosses: +"
+        .. pct(reck.mods[1].value * D.BOSS_ULT_SHARE / BP) .. "% crit chance) and heals the tower for "
+        .. pct(leech.mods[1].value) .. "% of its damage, but the tower takes " .. pct(reck.mods[2].value)
+        .. "% more damage.",
       NODE_WARRIOR_7_FACE = "Opens Raging Blow, while Enraged",
       NODE_WARRIOR_8_FACE = "Opens Gore Drinker: hits that heal",
       NODE_WARRIOR_9_FACE = "Opens Berserker Rage: double Rage",
-      NODE_WARRIOR_10_FACE = "Recklessness: " .. sec(longer(reck.duration, node(10).mods[1].value)) .. " s, no +"
-        .. pct(-bf(UNCHAINED_BUFF).mods[1].value) .. "% taken",
-      NODE_WARRIOR_11_FACE = "Ultimate: " .. sec(shout.duration) .. " s silence, counter hits",
+      NODE_WARRIOR_10_FACE = "Recklessness lasts " .. sec(longer(reck.duration, node(10).mods[1].value))
+        .. " s without its " .. pct(-bf(UNCHAINED_BUFF).mods[1].value)
+        .. "% more damage taken; its healing still ends after " .. sec(leech.duration) .. " s.",
+      NODE_WARRIOR_11_FACE = "Ultimate: every enemy but a boss casts nothing for " .. sec(shout.duration)
+        .. " s, and each melee hit on the tower meanwhile is answered with a " .. pct(ab(SHOUT_COUNTER).power)
+        .. "% strike at Revenge's rank (bosses " .. bossUlt .. "%).",
       NODE_WARRIOR_12_FACE = "Opens Shield Bash: a ring interrupt",
       NODE_WARRIOR_13_FACE = "Opens Vanguard Charge",
-      NODE_WARRIOR_14_FACE = "Opens Last Stand: heal at low health",
-      -- One share for the shout's duration and its counter-strikes: the
-      -- face names them together, so two shares need another face.
-      NODE_WARRIOR_15_FACE = node(15).mods[1].value * node(11).triggers[1].c == node(15).triggers[1].c * BP
-        and "Shout and counters +" .. pct(node(15).mods[1].value) .. "%, banner +" .. pct(node(15).mods[2].value) .. "%"
-        or "the shout and its counter-strikes rise by different shares",
-      NODE_WARRIOR_16_FACE = "Click the board: taunts " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s; "
-        .. sec(ab(BANNER).cd) .. " s",
+      NODE_WARRIOR_14_FACE = "Opens Last Stand: once a run, under " .. pct(ls.hpBelow) .. "% health, an "
+        .. pct(trig(12975).a) .. "% heal and an " .. pct(ls.power) .. "% Thunder Clap.",
+      NODE_WARRIOR_15_FACE = "Challenging Shout lasts " .. sec(longer(shout.duration, node(15).mods[1].value))
+        .. " s instead of " .. sec(shout.duration) .. " s and its strikes deal "
+        .. pct(node(15).triggers[1].c * BP / node(11).triggers[1].c) .. "% more. Mocking Banner stands "
+        .. sec(longer(banner.life, node(15).mods[2].value)) .. " s instead of " .. sec(banner.life) .. " s.",
+      NODE_WARRIOR_16_FACE = "Click the board to plant a banner that taunts the enemies within " .. n(ab(BANNER_TAUNT).radius)
+        .. " for " .. sec(ab(BANNER_TAUNT).tauntTicks) .. " s. Every " .. sec(ab(BANNER).cd) .. " s.",
       CARD_78 = pct(H.power) .. "% swing every " .. sec(H.cd) .. " s at reach " .. n(H.range),
       CARD_772 = pct(rend.power * rend.duration / rend.period) .. "% bleed over " .. sec(rend.duration) .. " s, "
         .. n(ab(REND).cost) .. " Rage",
       CARD_772_NOTE = "Battle Stance; sweeps " .. n(ab(SWEEP_AREA).cap) .. " at the ring",
       CARD_21553 = pct(ms.power) .. "% hit, its bleeds +" .. pct(st(1402).takenBp) .. "% for "
         .. sec(st(1402).duration) .. " s",
+      CARD_21553_NOTE = "Every " .. sec(ms.cd) .. " s, " .. n(ms.cost) .. " Rage"
+        .. phrase(ms.sel[1].filter == D.F_ELITE, ", elites first"),
       CARD_11585 = pct(op.power) .. "%, +" .. pct(op.critBp) .. "% crit; " .. pct(trig(11585).chance)
         .. "% on Rend, dodge",
-      CARD_20662 = pct(ex.power) .. "% on foes at 20%; +" .. pct(ex.perPoint) .. "% per Rage",
+      CARD_20662 = pct(ex.power) .. "% on foes at " .. pct(c.rules.lowHpBp) .. "%; "
+        .. phrase(ex.spendAll == 1, "spends all Rage"),
+      CARD_20662_NOTE = n(ex.cost) .. " Rage; each one above adds " .. pct(ex.perPoint) .. "%",
       CARD_1310222 = pct(sp.power) .. "% at a " .. phrase(sel(sp.sel) == "casting elite", "casting foe or elite")
         .. " (x" .. n((BP + sp.eliteBp) / BP) .. ")",
+      CARD_1310222_NOTE = "Every " .. sec(sp.cd) .. " s within " .. n(sp.range) .. ", " .. n(sp.cost) .. " Rage",
       CARD_11578 = charge(ch, 11578),
       CARD_11578_NOTE = "Only while under " .. n(ch.below) .. " Rage",
       CARD_12292 = "+" .. n(mod(12292)) .. " foe hit by each sweep",
@@ -2178,16 +2190,20 @@ local tests = {
         .. sec(ab(LEAP_STRIKE).cd) .. " s leap at " .. phrase(sel(ab(LEAP_STRIKE).sel) == "casting! elite", "casts"),
       CARD_20504_NOTE = phrase(sel(ab(LEAP_STRIKE).sel) == "casting! elite", "Its leap takes elites and bosses too"),
       CARD_402911 = pct(ab(RAGING_BLOW).power) .. "% while Enraged; casts cut " .. sec(trig(402911).b) .. " s",
+      CARD_402911_NOTE = "Every " .. sec(ab(RAGING_BLOW).cd) .. " s",
       CARD_1323967 = n(gore.charges) .. " hits +" .. pct(gore.mods[1].value) .. "% and "
         .. ("%.1f"):format(trig(1323967, 3).a / 100) .. "% heal each",
       CARD_1323967_NOTE = "After Bloodthirst or Death Wish",
       CARD_18499 = "2x Rage from hits for " .. sec(bf(1459).duration) .. " s at " .. n(ab(1042).minTargets) .. " foes",
+      CARD_18499_NOTE = "Every " .. sec(ab(1042).cd) .. " s",
       CARD_6572 = "+" .. pct(stance(C_REVENGE, D.M_BLOCK)) .. "% block; " .. pct(rv.power) .. "% to " .. n(rv.cap + 1)
         .. " on block/dodge",
       CARD_6572_NOTE = "Defensive Stance; Thunder Clap " .. pct(tc.power) .. "%",
       CARD_23925 = "200% plus " .. n(flat) .. " damage, " .. n(ss.cost) .. " Rage",
+      CARD_23925_NOTE = "Every " .. sec(ss.cd) .. " s" .. phrase(ss.sel[1].filter == D.F_ELITE, ", elites first"),
       CARD_11581 = "+" .. pct(mod(11581)) .. "% Thunder Clap damage",
       CARD_12809 = pct(cb.power) .. "% hit and " .. sec(cb.stunTicks) .. " s stun, elites first",
+      CARD_12809_NOTE = "Every " .. sec(cb.cd) .. " s, " .. n(cb.cost) .. " Rage",
       CARD_2565 = n(bf(BLOCK_BUFF).charges) .. " sure block every " .. sec(sb.cd) .. " s, " .. n(sb.cost) .. " Rage",
       CARD_355 = "1 " .. phrase(sel(tt.sel) == "casting", "cast") .. " stopped within " .. n(tt.range)
         .. ", every " .. sec(tt.cd) .. " s",
@@ -2197,12 +2213,14 @@ local tests = {
       CARD_16538 = "+" .. pct(mod(16538)) .. "% damage dealt",
       CARD_12287 = "-" .. sec(tc.cd - faster(tc.cd, mod(12287))) .. " s Thunder Clap cooldown",
       CARD_7386 = "-" .. pct(st(SUNDER).armorDown) .. "% Armor per strike, " .. n(st(SUNDER).stackCap) .. " stacks",
+      CARD_7386_NOTE = "Melee hits; it lasts " .. sec(st(SUNDER).duration) .. " s",
       CARD_1672 = pct(ab(BASH_HIT).power) .. "% bash or a " .. phrase(bash.act == D.ACT_INTERRUPT, "cast stopped")
         .. "; " .. sec(bash.cd) .. " s",
       CARD_1672_NOTE = phrase(bash.lockTicks < minCastEvery, "The caster's cooldown starts over"),
       CARD_1310317 = charge(cv, 1310317),
       CARD_1310317_NOTE = "Only while under " .. n(cv.below) .. " Rage",
-      CARD_12975 = pct(trig(12975).a) .. "% heal, Thunder Clap under " .. pct(ls.hpBelow) .. "%",
+      CARD_12975 = pct(trig(12975).a) .. "% heal, " .. pct(ls.power) .. "% Clap under " .. pct(ls.hpBelow) .. "% health",
+      CARD_12975_NOTE = "Once a run",
     }
     local keys = T.localeKeys()
     local wrong, covered = {}, {}
@@ -2227,7 +2245,9 @@ local tests = {
     eq(table.concat(missing, ", "), "", "faces not built from the data")
   end },
 
-  { "every face and note of a Warrior card or node fits one draft line of 36", function()
+  -- A node's face is the tree tooltip's text, which wraps, so its length is
+  -- free: the draft never shows one.
+  { "every face and note of a Warrior card fits one draft line of 36", function()
     local keys, L = T.localeKeys()
     local shared, n = {}, 0
     for _, c in ipairs(ns.Content.shared.cards) do shared[c.id] = true end
@@ -2248,9 +2268,8 @@ local tests = {
     end
     for _, node in ipairs(ns.Content.sets.WARRIOR.tree) do
       check(keys["NODE_WARRIOR_" .. node.id .. "_FACE"], node.id .. " has a face")
-      fits("NODE_WARRIOR_" .. node.id .. "_FACE")
     end
-    check(n >= 47 + 16, "every face counted (" .. n .. ")")
+    check(n >= 47, "every face counted (" .. n .. ")")
   end },
 
   { "the slow class tests state their cost to the shards", function()

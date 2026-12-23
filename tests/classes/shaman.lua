@@ -21,7 +21,7 @@ local WEAPON_SWING, STORMSTRIKE, MAELSTROM_BOLT, SEARING, FIRE_NOVA, RECALL_NOVA
 local CAPACITOR, MANA_TIDE, MASTERY = 34, 37, 14
 local FROST_SHOCK, FLAME_SHOCK, LAVA_BURST, RAGE_BOLT, ULT_CHAIN = 13, 11, 12, 17, 6
 local LAVA_LASH, SHIELD_ZAP, FERAL_SPIRIT, FLAMETONGUE, MAGMA, EARTHBIND, EARTHBOUND_ROOT = 22, 23, 25, 27, 31, 33, 36
-local STONECLAW = 5
+local STONECLAW, STONECLAW_TAUNT, GRASP_SLOW, WOLF_BITE, EYE_BOLT, COTE_BURST = 5, 38, 39, 26, 16, 4
 local FLAME_DOT, STORM_MARK = 1, 3
 local FARSEER_BUFF, COTE_BUFF = 1, 2
 local MAELSTROM, ORBS = 1, 2
@@ -29,7 +29,7 @@ local W_FLAMETONGUE, W_STRENGTH, W_SPRING, P_WOLF = 103, 105, 106, 201
 local C_STRENGTH, C_FLAMETONGUE, C_STORMSTRIKE, C_LAVA_LASH, C_SHIELD = 8075, 8227, 17364, 60103, 324
 local ENHANCEMENT = 2
 local FLURRY_BUFF, MASTERY_BUFF, TIDE_BUFF, IMBUE = 3, 4, 5, 7
-local W_CAPACITOR = 108
+local W_CAPACITOR, W_STONECLAW = 108, 109
 local C_LB, C_NOVA, C_CHAIN, C_WINDFURY, C_SEARING = 403, 408341, 421, 8232, 3599
 local C_MAELSTROM, C_RECALL, C_TIDE, C_CAPACITOR, C_MASTERY = 408498, 36936, 16190, 192058, 16166
 local C_SURGE, C_FLURRY, C_RESET, C_FROST = 77756, 16256, 1223031, 8056
@@ -1034,7 +1034,7 @@ return {
       eq(state[1].card, C_WINDFURY, "the imbued weapon, while Windfury Weapon is owned")
     end },
 
-    { "every card face and note reads its numbers from the data", function()
+    { "every card and node face and every note reads its numbers from the data", function()
       local c = ns.Content.sets.SHAMAN
       local _, L = T.localeKeys()
       local function ab(id) return find(c.abilities, id) end
@@ -1049,6 +1049,8 @@ return {
       local dot, ss, ll, zap = st(FLAME_DOT), ab(STORMSTRIKE), ab(LAVA_LASH), ab(SHIELD_ZAP)
       local sear, magma, bind, spirit = ab(SEARING), ab(MAGMA), ab(EARTHBIND), ab(FERAL_SPIRIT)
       local overload = card(408438).triggers[1]
+      local function node(id) return find(c.tree, id) end
+      local bossUlt = pct(D.BOSS_ULT_SHARE)
       eq(overload.b, 5000, "Lightning Overload recasts at half damage")
       for _, id in ipairs({ LIGHTNING_BOLT, MAELSTROM_BOLT, RAGE_BOLT, SHIELD_ZAP, EARTH_SHOCK, CHAIN_LIGHTNING }) do
         eq(ab(id).vsMark .. " " .. ab(id).vsBp, D.MARK_STORM .. " " .. lb.vsBp, id .. " reads Stormstrike's mark")
@@ -1057,63 +1059,113 @@ return {
         { "CARD_403_FACE", pct(lb.power) .. "% Nature bolt every " .. sec(lb.cd) .. " s" },
         { "CARD_408341_FACE", pct(nova.power) .. "% fire within " .. n0(nova.radius) .. " every " .. sec(nova.cd) .. " s" },
         { "CARD_421_FACE", pct(cl.power) .. "%, " .. n0(cl.jumps) .. " targets, -" .. pct(cl.falloff) .. "% per jump" },
-        { "CARD_8050_FACE", pct(dot.power * dot.duration / dot.period) .. "% fire over " .. sec(dot.duration)
-          .. " s, marks target" },
-        { "CARD_408490_FACE", pct(ab(LAVA_BURST).power) .. "% fire, +" .. pct(ab(LAVA_BURST).vsBp) .. "% if Flame Shocked" },
+        { "CARD_421_NOTE", "Every " .. sec(cl.cd) .. " s; each jump reaches " .. n0(cl.jumpRange) },
+        { "CARD_8050_FACE", pct(ab(FLAME_SHOCK).power) .. "% fire, " .. pct(dot.power * dot.duration / dot.period)
+          .. "% burn " .. sec(dot.duration) .. " s, every " .. sec(ab(FLAME_SHOCK).cd) .. " s" },
+        { "CARD_8050_NOTE", "Marks its target for Lava Burst" },
+        { "CARD_408490_FACE", pct(ab(LAVA_BURST).power) .. "% fire every " .. sec(ab(LAVA_BURST).cd) .. " s, +"
+          .. pct(ab(LAVA_BURST).vsBp) .. "% if marked" },
+        { "CARD_408490_NOTE", "Marked: Flame Shock, Frost Shock" },
         { "CARD_408438_FACE", pct(overload.chance) .. "% chance to recast at half damage" },
+        { "CARD_408438_NOTE", "Lightning Bolt and Chain Lightning" },
         { "CARD_16578_FACE", "+" .. pct(mod(16578)) .. "% Lightning cast speed" },
         { "CARD_16038_FACE", "+" .. pct(mod(16038)) .. "% Fire damage, +" .. sec(dot.duration * mod(16038, 2) / BP)
           .. " s Flame Shock" },
         { "CARD_16089_FACE", "+" .. pct(mod(16089)) .. "% critical strike damage" },
-        { "CARD_8232_FACE", pct(sw.power) .. "% swing, " .. pct(wf.triggers[1].chance) .. "%: " .. n0(wf.triggers[1].b)
-          .. " extra swings" },
+        { "CARD_8232_FACE", pct(sw.power) .. "% swing; " .. pct(wf.triggers[1].chance) .. "%: " .. n0(wf.triggers[1].b)
+          .. " more, " .. pct(wf.triggers[1].c - BP) .. "% harder" },
         { "CARD_8232_NOTE", "Lightning Bolt stops; +" .. pct(wf.mods[1].value) .. "% health" },
         { "LOOK_SHAMAN_403_FACE", pct(sw.power) .. "% within " .. n0(sw.range) .. " every " .. sec(sw.cd) .. " s, cleaves" },
         { "LOOK_SHAMAN_403_NOTE", "Each rank +35% swing, " .. pct(rank4) .. "% at IV" },
-        { "CARD_17364_FACE", pct(ss.power) .. "% strike, next " .. n0(st(STORM_MARK).charges) .. " bolts +"
-          .. pct(lb.vsBp) .. "%" },
-        { "CARD_60103_FACE", pct(ll.power) .. "% fire strike, " .. pct(ll.splashBp) .. "% splash" },
+        { "CARD_17364_FACE", pct(ss.power) .. "% every " .. sec(ss.cd) .. " s; next " .. n0(st(STORM_MARK).charges)
+          .. " Nature +" .. pct(lb.vsBp) .. "%" },
+        { "CARD_17364_NOTE", "On its target, an elite first" },
+        { "CARD_60103_FACE", pct(ll.power) .. "% fire every " .. sec(ll.cd) .. " s, " .. pct(ll.splashBp) .. "% within "
+          .. n0(ll.splash) },
         { "CARD_324_FACE", n0(find(c.counters, ORBS).cap) .. " orbs zap melee attackers for " .. pct(zap.power) .. "%" },
+        { "CARD_324_NOTE", "One per " .. sec(card(C_SHIELD).triggers[1].icd) .. " s; one back every "
+          .. sec(find(c.counters, ORBS).refill) .. " s" },
         { "CARD_408498_FACE", "+" .. pct(card(C_MAELSTROM).triggers[1].chance) .. "% Maelstrom chance per melee hit" },
-        { "CARD_16256_FACE", "+" .. pct(bf(FLURRY_BUFF).mods[1].value) .. "% speed for " .. n0(bf(FLURRY_BUFF).charges)
-          .. " swings after a crit" },
+        { "CARD_408498_NOTE", "At " .. n0(find(c.counters, MAELSTROM).cap) .. ": a " .. pct(ab(MAELSTROM_BOLT).power)
+          .. "% bolt, caster or elite" },
+        { "CARD_16256_FACE", "+" .. pct(bf(FLURRY_BUFF).mods[1].value) .. "% speed, " .. n0(bf(FLURRY_BUFF).charges)
+          .. " swings, per melee crit" },
         { "CARD_16266_FACE", "+" .. pct(card(16266).chanceBp) .. "% Windfury chance" },
         { "CARD_16255_FACE", "+" .. pct(mod(16255)) .. "% critical strike chance" },
         { "CARD_8075_FACE", "+" .. pct(ward(W_STRENGTH).mods[1].value) .. "% melee damage" },
         { "CARD_8227_FACE", "+" .. pct(ab(FLAMETONGUE).power) .. "% fire hit on each melee hit" },
+        { "CARD_8227_NOTE", "The tower's own melee hits only" },
         { "CARD_51533_FACE", n0(spirit.count) .. " wolves for " .. sec(find(c.pets, P_WOLF).life) .. " s, every "
           .. sec(spirit.cd) .. " s" },
-        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% Stormstrike reset per Windfury" },
+        { "CARD_51533_NOTE", "Each bites for " .. pct(ab(WOLF_BITE).power * 20 / ab(WOLF_BITE).cd) .. "% a second, taunts" },
+        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% reset per Windfury extra swing" },
         { "CARD_3599_FACE", pct(sear.power) .. "% fire bolt every " .. sec(sear.cd) .. " s" },
         { "CARD_8190_FACE", pct(magma.power) .. "% fire to all within " .. n0(magma.radius) .. ", per " .. sec(magma.cd)
           .. " s" },
-        { "CARD_2484_FACE", pct(bind.slowBp) .. "% slow around totems, pulses " .. sec(bind.cd) .. " s" },
+        { "CARD_2484_FACE", pct(bind.slowBp) .. "% slow within " .. n0(bind.radius) .. " of the totem" },
         { "CARD_5675_FACE", "+" .. pct(ward(W_SPRING).mods[1].value) .. "% cooldown speed for all" },
         { "CARD_16173_FACE", "+" .. pct(mod(16173)) .. "% totem duration" },
         { "CARD_16189_FACE", "+" .. pct(mod(16189)) .. "% totem radius" },
-        { "CARD_36936_FACE", pct(ab(RECALL_NOVA).power) .. "% Fire Nova when a Fire totem ends" },
+        { "CARD_36936_FACE", pct(ab(RECALL_NOVA).power) .. "% fire burst as a Fire totem ends" },
+        { "CARD_36936_NOTE", "Within " .. n0(ab(RECALL_NOVA).radius) .. " of the totem" },
         { "CARD_1222988_FACE", sec(ab(EARTHBOUND_ROOT).rootTicks) .. " s root when Earthbind drops" },
         { "CARD_16190_FACE", "+" .. pct(bf(TIDE_BUFF).mods[1].value) .. "% cooldown speed " .. sec(bf(TIDE_BUFF).duration)
           .. " s per 45 s" },
         { "CARD_192058_FACE", sec(ab(CAPACITOR).stunTicks) .. " s stun, " .. sec(find(c.wards, W_CAPACITOR).trip)
           .. " s after an enemy nears" },
-        { "CARD_16166_FACE", sec(bf(MASTERY_BUFF).duration) .. " s free Chain Lightning per " .. sec(ab(MASTERY).cd)
+        { "CARD_192058_NOTE", pct(ab(CAPACITOR).power) .. "% Nature within " .. n0(ab(CAPACITOR).radius) .. "; back in "
+          .. sec(ward(W_CAPACITOR).tripLife + ward(W_CAPACITOR).redrop) .. " s" },
+        { "CARD_16166_FACE", sec(bf(MASTERY_BUFF).duration) .. " s: Chain Lightning every " .. sec(bf(MASTERY_BUFF).cdTo)
           .. " s" },
+        { "CARD_16166_NOTE", "Every " .. sec(ab(MASTERY).cd) .. " s" },
         { "CARD_77756_FACE", pct(card(C_SURGE).triggers[1].chance) .. "% per burn tick: Lava Burst ready" },
-        { "CARD_8056_FACE", pct(ab(FROST_SHOCK).power) .. "% Frost, " .. pct(ab(FROST_SHOCK).slowBp)
-          .. "% slow, marks target" },
+        { "CARD_77756_NOTE", "Each tick of Flame Shock's burn" },
+        { "CARD_8056_FACE", pct(ab(FROST_SHOCK).power) .. "% Frost, " .. pct(ab(FROST_SHOCK).slowBp) .. "% slow "
+          .. sec(ab(FROST_SHOCK).slowTicks) .. " s, every " .. sec(ab(FROST_SHOCK).cd) .. " s" },
+        { "CARD_8056_NOTE", "Marks its target for Lava Burst" },
+        -- The ultimates' percentages are of the class's unit, never of the
+        -- spell an ultimate is named after.
+        { "NODE_SHAMAN_1_FACE", "Ultimate: one bolt hits every enemy for " .. pct(ab(ULT_CHAIN).power)
+          .. "% Nature, at Chain Lightning's rank (bosses " .. bossUlt .. "%)." },
+        { "NODE_SHAMAN_3_FACE", "The draft can offer Elemental Mastery: for " .. sec(bf(MASTERY_BUFF).duration) .. " s, every "
+          .. sec(ab(MASTERY).cd) .. " s, Chain Lightning comes every " .. sec(bf(MASTERY_BUFF).cdTo) .. " s instead of "
+          .. sec(cl.cd) .. " s." },
+        { "NODE_SHAMAN_4_FACE", "+" .. n0(node(4).mods[1].value) .. " spell range, and Stoneclaw Totem is ready "
+          .. sec(ab(STONECLAW).cd - ab(STONECLAW).cd * BP / (BP + node(4).mods[2].value)) .. " s sooner." },
+        { "NODE_SHAMAN_6_FACE", pct(node(6).triggers[1].chance) .. "% of the Chain Lightning ultimate's hits add a "
+          .. pct(ab(EYE_BOLT).power) .. "% bolt (bosses " .. bossUlt .. "%)." },
+        { "NODE_SHAMAN_7_FACE", "Ultimate: for " .. sec(bf(FARSEER_BUFF).duration)
+          .. " s, the tower, its totems and its wolves act " .. pct(bf(FARSEER_BUFF).mods[1].value)
+          .. "% faster (bosses: a quarter of the gain)." },
+        { "NODE_SHAMAN_8_FACE", "Stoneclaw Totem also slows the enemies near it by " .. pct(ab(GRASP_SLOW).slowBp) .. "%." },
+        { "NODE_SHAMAN_9_FACE", "The draft can offer Feral Spirit: two wolves every " .. sec(spirit.cd) .. " s." },
+        { "NODE_SHAMAN_11_FACE", "During Rage of the Farseer, every melee hit builds Maelstrom: at "
+          .. n0(find(c.counters, MAELSTROM).cap) .. ", a " .. pct(ab(RAGE_BOLT).power)
+          .. "% Nature bolt strikes a caster or an elite." },
+        { "NODE_SHAMAN_12_FACE", "Ultimate: every totem drops fresh at rank IV for " .. sec(bf(COTE_BUFF).duration)
+          .. " s, then bursts for " .. pct(ab(COTE_BURST).power) .. "% Fire at rank IV within " .. n0(ab(COTE_BURST).radius)
+          .. " (bosses " .. bossUlt .. "%)." },
+        -- The burst comes every 900 ticks (Mana Tide's own test), 45 s.
+        { "NODE_SHAMAN_13_FACE", "The draft can offer Mana Tide Totem: +" .. pct(bf(TIDE_BUFF).mods[1].value)
+          .. "% cooldown speed for " .. sec(bf(TIDE_BUFF).duration) .. " s, every 45 s." },
+        { "NODE_SHAMAN_15_FACE", "Call of the Elements also bursts the totems " .. sec(node(15).triggers[1].b)
+          .. " s after it is cast." },
+        { "NODE_SHAMAN_16_FACE", "Click the board to drop a totem that taunts the enemies within "
+          .. n0(ab(STONECLAW_TAUNT).radius) .. " for " .. sec(ward(W_STONECLAW).life) .. " s. Every " .. sec(ab(STONECLAW).cd)
+          .. " s." },
       }
       local held = {}
       for _, f in ipairs(faces) do
         eq(L[f[1]], f[2], f[1])
         held[f[1]] = true
       end
-      -- Every face and note of the Shaman's cards is in the list.
+      -- Every face and note of the Shaman's cards is in the list, and every
+      -- node face with a number.
       local keys = T.localeKeys()
       local missing = {}
       for key, v in pairs(keys) do
         if v.file == "Locales/enUS_Shaman.lua" and (key:match("^CARD_%d+_FACE$") or key:match("^CARD_%d+_NOTE$")
-          or key:match("^LOOK_SHAMAN_%d+_")) and not held[key] then missing[#missing + 1] = key end
+          or key:match("^LOOK_SHAMAN_%d+_") or key:match("^NODE_SHAMAN_%d+_FACE$") and v.text:match("%d")) and not held[key] then missing[#missing + 1] = key end
       end
       table.sort(missing)
       eq(table.concat(missing, " "), "", "faces not read from the data")

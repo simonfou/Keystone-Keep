@@ -2139,6 +2139,7 @@ return {
       -- The class-local tags of the builders and the finishers.
       local BUILDER, FINISHER = 65536, 131072
       local function hasTag(as, tag) return math.floor((as.tags or 0) / tag) % 2 == 1 end
+      local bossUlt = pct(D.BOSS_ULT_SHARE)
       eq(trig(I.C_ECLIPSE).b, 1, "Eclipse: one charge a hit")
       eq(trig(I.C_CAT).b, 1, "Feral: one point a builder")
       eq(trig(I.C_BLOOD_FRENZY).b, 1, "Blood Frenzy: one point")
@@ -2167,6 +2168,7 @@ return {
           .. n(mf.cap + 1) .. ", every " .. sec(mf.cd) .. " s",
         CARD_24977 = perSec(isDot) .. "%/s " .. sec(isDot.duration) .. " s to " .. n(is.cap + 1) .. ", -"
           .. pct(isDot.weakenBp) .. "% damage dealt",
+        CARD_24977_NOTE = "Every " .. sec(is.cd) .. " s",
         CARD_9853 = sec(roots.rootTicks) .. " s root, " .. perSec(rootsDot) .. "%/s " .. sec(rootsDot.duration)
           .. " s, every " .. sec(roots.cd) .. " s",
         CARD_408248 = "+" .. n(trig(I.C_ECLIPSE).b) .. " charge a Wrath hit, " .. n(find(c.counters, I.ECLIPSE).cap)
@@ -2183,6 +2185,7 @@ return {
           .. " s in " .. n(ab(I.SUNFIRE).splash) .. ", every " .. sec(ab(I.SUNFIRE).cd) .. " s",
         CARD_439748 = sec(bf(I.STARFALL_BUFF).duration) .. " s of " .. pct(ab(I.STAR).power) .. "% stars, "
           .. n(20 / ab(I.STAR).cd) .. "/s, every " .. sec(ab(I.STARFALL_START).cd) .. " s",
+        CARD_439748_NOTE = "Each star: " .. pct(ab(I.STAR).splashBp) .. "% to foes within " .. n(ab(I.STAR).splash),
         CARD_768 = "+" .. pct(mod(I.C_CAT)) .. "% melee, +" .. pct(mod(I.C_CAT, 2)) .. "% health, no casts",
         CARD_768_NOTE = "Bite " .. pct(bite.perPoint) .. "%/pt; Bear: " .. pct(ab(I.SWIPE).power) .. "% Swipe"
           .. (maulCount.c == I.MAUL and ", Maul" or ""),
@@ -2218,8 +2221,8 @@ return {
           .. pct(ab(I.SHRED).power * (BP + ab(I.SHRED).vsBp) / BP) .. "% on held enemies",
         CARD_8983 = sec(longer(ab(I.BASH).stunTicks, mod(I.C_BASH))) .. " s stun every " .. sec(ab(I.BASH).cd)
           .. " s, " .. (ab(I.BASH).sel[1].param == D.MARK_CASTING and "stops a cast" or ""),
-        CARD_8983_NOTE = "+" .. sec(longer(ab(I.POUNCE).stunTicks, mod(I.C_BASH, 2)) - ab(I.POUNCE).stunTicks)
-          .. " s Pounce stun, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
+        -- The longer time is the stun's and the bleed's alike.
+        CARD_8983_NOTE = "Pounce +" .. pct(mod(I.C_BASH, 2)) .. "% time, Charge " .. sec(fc.cd - faster(fc.cd, mod(I.C_BASH, 3))) .. " s sooner",
         CARD_439745_NOTE = "+" .. pct(mod(C_TREE)) .. "% health; "
           .. (ab(I.TREANT_HOLD).tauntTicks > 0 and "treants hold " or "")
           .. (hold.filter == D.F_NOMARK and hold.param == D.MARK_BOSS and "nonbosses" or ""),
@@ -2238,6 +2241,7 @@ return {
         CARD_1309631 = "+" .. pct(mod(I.C_LIVING_SPIRIT, 2)) .. "% treant life, +" .. pct(mod(I.C_LIVING_SPIRIT))
           .. "% treant health",
         CARD_414673 = "+" .. pct(mod(I.C_EARTHMOTHER)) .. "% heal-over-time speed",
+        CARD_414673_NOTE = "Rejuv, Growth, Swiftmend, Lifebloom",
         CARD_17116 = sec(ab(I.NS_ROOT).rootTicks) .. " s root within " .. n(ab(I.NS_ROOT).radius) .. " of a bloom",
         CARD_17116_NOTE = "Once every " .. sec(trig(I.C_NS).icd) .. " s at most",
         CARD_408124 = pct(ab(I.LB_BLOOM).power) .. "% in " .. n(ab(I.LB_BLOOM).radius) .. " of the tower, every "
@@ -2245,7 +2249,7 @@ return {
         CARD_417148 = sec(bf(I.EFFLO_BUFF).duration) .. " s of " .. pct(ab(I.EFFLO_PULSE).power * 20 / ab(I.EFFLO_PULSE).cd)
           .. "%/s at a treant, every " .. sec(ab(I.EFFLO_START).cd) .. " s",
         NODE_DRUID_1_FACE = "Ultimate: for " .. sec(hurricane) .. " s, " .. pct(ab(I.HURR_PULSE).power)
-          .. "% of Wrath on every enemy each second, and their attacks " .. pct(ab(I.HURR_PULSE).atkSlowBp)
+          .. "% of Wrath on every enemy each second (bosses " .. bossUlt .. "%), and their attacks " .. pct(ab(I.HURR_PULSE).atkSlowBp)
           .. "% slower.",
         NODE_DRUID_3_FACE = "The draft can offer Starfall: " .. sec(bf(I.STARFALL_BUFF).duration)
           .. " s of falling stars, " .. n(20 / ab(I.STAR).cd) .. " a second.",
@@ -2255,12 +2259,15 @@ return {
           .. " s and slows what it hits by " .. pct(ab(I.EYE_SLOW).slowBp) .. "%.",
         NODE_DRUID_6_FACE = "Ultimate: for " .. sec(berserk) .. " s, a Primal Bite at the " .. n(ab(I.BERSERK_BITE).cap)
           .. " nearest within " .. n(ab(I.BERSERK_BITE).radius)
-          .. " every second; builders crit and give a second point.",
+          .. " every second (bosses " .. bossUlt .. "%); builders crit (bosses: +"
+          .. pct(bf(I.BERSERK_BUFF).mods[1].value * D.BOSS_ULT_SHARE / BP) .. "% crit chance) and give a second point.",
+        NODE_DRUID_8_FACE = "The draft can offer Bash: a " .. sec(longer(ab(I.BASH).stunTicks, mod(I.C_BASH)))
+          .. " s stun that stops a cast. It also lengthens Pounce and brings Feral Charge back sooner.",
         NODE_DRUID_10_FACE = "Berserk lasts " .. sec(berserkLong) .. " s instead of " .. sec(berserk)
           .. " s, and its bites take up to " .. n(ab(I.BERSERK_BITE).cap + node(10).mods[2].value) .. " enemies.",
         NODE_DRUID_11_FACE = "Ultimate: for " .. sec(tranq) .. " s, every " .. sec(ab(I.TRANQ_PULSE).cd)
           .. " s the tower and each treant with an enemy near bloom for " .. pct(ab(I.TRANQ_PULSE).power)
-          .. "% of Wrath, and a treant sprouts (" .. n(ab(I.TRANQ_SPROUT).petCap) .. " at most).",
+          .. "% of Wrath (bosses " .. bossUlt .. "%), and a treant sprouts (" .. n(ab(I.TRANQ_SPROUT).petCap) .. " at most).",
         NODE_DRUID_13_FACE = "Every treant summoned from now on taunts the " .. n(ab(I.GROVE_TAUNT).cap)
           .. " nearest enemies within " .. n(ab(I.GROVE_TAUNT).radius) .. " for " .. sec(ab(I.GROVE_TAUNT).tauntTicks) .. " s as it arrives.",
         NODE_DRUID_15_FACE = "Tranquility lasts " .. sec(tranqLong) .. " s: " .. n(tranqLong / ab(I.TRANQ_PULSE).cd)

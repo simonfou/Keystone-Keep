@@ -1233,11 +1233,11 @@ return {
           .. " every " .. sec(ab(I.FAN).cd) .. " s",
         CARD_409240_NOTE = "+" .. n(fanPoint) .. " point a cast",
         CARD_32645 = pct(ab(I.ENVENOM).power) .. "% +" .. pct(mod(I.C_ENVENOM)) .. "% per dose, finisher",
-        CARD_32645_NOTE = "Then +" .. ("%.1f"):format(bf(I.ENVENOM_BUFF).mods[1].value / 100) .. "% poison chance for "
+        CARD_32645_NOTE = "Eats doses; +" .. ("%.1f"):format(bf(I.ENVENOM_BUFF).mods[1].value / 100) .. "% poison chance "
           .. sec(bf(I.ENVENOM_BUFF).duration) .. " s",
         CARD_703 = sec(ab(I.GARROTE).lockTicks) .. " s silence, " .. perSec(garrote) .. "%/s bleed for "
           .. sec(garrote.duration) .. " s",
-        CARD_703_NOTE = "+" .. n(ward(I.W_GARROTE).triggers[1].b) .. " point",
+        CARD_703_NOTE = "From Stealth, +" .. n(ward(I.W_GARROTE).triggers[1].b) .. " point",
         CARD_16513 = "+" .. pct(mod(16513)) .. "% poison damage",
         CARD_14113 = "+" .. pct(mod(14113)) .. "% poison chance",
         CARD_14186 = "+" .. pts(I.C_SEAL_FATE) .. " point on a builder crit",
@@ -1255,10 +1255,12 @@ return {
           .. " s, finisher",
         CARD_14251 = "+" .. pct(mod(I.C_RIPOSTE)) .. "% dodge; a dodge: " .. pct(ab(I.RIPOSTE_HIT).power) .. "%, "
           .. sec(ab(I.RIPOSTE_HIT).atkSlowTicks) .. " s disarm",
+        CARD_14251_NOTE = "Once every " .. sec(trig(I.C_RIPOSTE).icd) .. " s at most",
         CARD_400009 = pct(ab(I.BTE).power) .. "%, " .. sec(ab(I.BTE).stunTicks) .. " s stun, finisher",
         CARD_400009_NOTE = "A caster mid-cast or an elite, to " .. n(ab(I.BTE).range),
         CARD_8647 = pct(st(I.EXPOSE_ST).armorDown) .. "% of elite Armor ignored, " .. sec(st(I.EXPOSE_ST).duration)
           .. " s",
+        CARD_8647_NOTE = "A finisher, on an elite or a boss",
         CARD_1833 = sec(ab(I.CHEAP_SHOT).stunTicks) .. " s stun from Stealth, +" .. n(ward(I.W_CHEAP).triggers[1].b)
           .. " points",
         CARD_1776 = pct(ab(I.GOUGE).power) .. "%, " .. sec(ab(I.GOUGE).stunTicks) .. " s stun until hit, +"
@@ -1273,6 +1275,7 @@ return {
         CARD_13705 = "+" .. pct(mod(I.C_PRECISION)) .. "% melee damage",
         CARD_13750 = "+" .. pct(bf(I.AR_BUFF).mods[1].value) .. "% swing speed " .. sec(bf(I.AR_BUFF).duration)
           .. " s, every " .. sec(ab(I.ADRENALINE).cd) .. " s",
+        CARD_13750_NOTE = "Once " .. n(ab(I.ADRENALINE).minTargets) .. " foes or an elite are near",
         CARD_1310711 = n(5 + mod(I.C_FLAWLESS)) .. "-point finishers with 5-point power",
         CARD_14179 = "-" .. sec(trig(I.C_RELENTLESS).b) .. " s builder cooldowns per finisher",
         CARD_8676 = pct(ab(I.AMBUSH).power) .. "% from Stealth, +" .. pct(ab(I.AMBUSH).critBp) .. "% crit",
@@ -1292,12 +1295,12 @@ return {
         CARD_14185_NOTE = "On " .. (trig(I.C_PREPARATION).ability == I.VANISH and "Vanish" or "?"),
         CARD_1310721_NOTE = cutsHemo and "Hemorrhage's cooldown too" or "?",
         CARD_6770 = sec(ab(I.SAP).stunTicks) .. " s stun from Stealth until hit",
-        CARD_6770_NOTE = "A caster mid-cast or an elite, to " .. n(ab(I.SAP).range),
+        CARD_6770_NOTE = "Casting or elite, unpoisoned, to " .. n(ab(I.SAP).range),
         CARD_14183 = "+" .. pts(I.C_PREMEDITATION) .. " points per opener",
         CARD_14079 = "+" .. pct(mod(14079)) .. "% Ambush crit chance",
         CARD_462708 = pct(trig(I.C_CUTTHROAT).chance) .. "% of Backstabs: Stealth again",
         CARD_1310728 = "+" .. pct(mod(1310728)) .. "% melee damage below " .. pct(c.rules.lowHpBp) .. "% health",
-        CARD_14171 = pct(mod(14171)) .. "% Armor ignored",
+        CARD_14171 = pct(mod(14171)) .. "% Armor ignored by melee hits",
         CARD_14171_NOTE = "+" .. pct(mod(14171, 2)) .. "% Rupture damage",
         CARD_1310721 = "-" .. sec(trig(I.C_THOUSAND_CUTS).b) .. " s off Backstab per bleed tick",
         CARD_13976 = "+" .. pts(I.C_INITIATIVE) .. " point per opener",
@@ -1318,9 +1321,9 @@ return {
           .. sec(trig(I.C_RELENTLESS).b) .. " s sooner.",
         NODE_ROGUE_10_FACE = "Killing Spree lasts " .. sec(spreeLong) .. " s: " .. n(spreeLong / ab(I.SPREE_HIT).cd)
           .. " strikes instead of " .. n(spree / ab(I.SPREE_HIT).cd) .. ".",
-        NODE_ROGUE_11_FACE = "Ultimate: Stealth at once, then for " .. sec(dance) .. " s each Sinister Strike comes"
-          .. " with an Ambush at the healthiest enemy within " .. n(ab(I.DANCE_HIT).range)
-          .. " (bosses 25% of its extra).",
+        NODE_ROGUE_11_FACE = "Ultimate: Stealth at once, then for " .. sec(dance) .. " s a " .. pct(ab(I.DANCE_HIT).power)
+          .. "% strike at Ambush's rank, +" .. pct(ab(I.DANCE_HIT).critBp) .. "% crit, hits the healthiest enemy within "
+          .. n(ab(I.DANCE_HIT).range) .. " every " .. sec(ab(I.DANCE_HIT).cd) .. " s (bosses " .. pct(D.BOSS_ULT_SHARE) .. "%).",
         NODE_ROGUE_12_FACE = "Distract reaches " .. n(radius * (BP + node(12).mods[1].value) / BP) .. " instead of "
           .. n(radius) .. ", and distracted enemies take " .. pct(node(12).mods[2].value)
           .. "% more from the tower's hits.",

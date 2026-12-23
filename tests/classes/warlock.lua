@@ -1457,6 +1457,7 @@ local tests = {
       CARD_1316697_NOTE = "Every " .. sec(ab(WRACK).cd) .. " s, the foe with most DoTs",
       CARD_27243 = n(seed.cost / 10) .. " shard: " .. pct(burst.power) .. "% within " .. n(burst.radius)
         .. " + Corruption",
+      CARD_27243_NOTE = "Every " .. sec(seed.cd) .. " s; a " .. sec(st(seed.status).duration) .. " s fuse, or its death",
       CARD_440892 = "+" .. pct(st(ELEM_ST).takenBp) .. "% damage taken by cursed foes",
       CARD_427712 = crits(mod(C_PANDEMIC)) .. "x crits: Shadow Bolt and Drain Soul",
       CARD_18094 = pct(trig(C_NIGHTFALL).chance) .. "% of Corruption ticks: a free bolt",
@@ -1472,7 +1473,9 @@ local tests = {
       CARD_18788 = "+" .. pct(ward(W_SACRIFICE).mods[1].value) .. "% damage; the demon is consumed",
       CARD_5676 = pct(ab(SEARING).power) .. "% Fire every " .. sec(ab(SEARING).cd) .. " s",
       CARD_105174 = pct(ab(HAND_BURST).power) .. "% burst; 1 Wild Imp a shard, max " .. n(hand.costMax / hand.costStep),
+      CARD_105174_NOTE = "Every " .. sec(hand.cd) .. " s; the imps stay " .. sec(pet(hand.pet).life) .. " s",
       CARD_1293695 = n(st(BRAND).charges) .. " branded demon hits, +" .. pct(imp.power * imp.vsBp / BP) .. "% each",
+      CARD_1293695_NOTE = "Searing Pain brands a foe for " .. sec(st(BRAND).duration) .. " s",
       CARD_18769 = "+" .. pct(mod(C_UNHOLY)) .. "% demon damage",
       CARD_23785 = "+" .. pct(mod(C_DEMONOLOGIST)) .. "% damage, tower and demons",
       CARD_18694 = "+" .. pct(mod(C_IMPROVED_IMP)) .. "% Firebolt, " .. pct(ab(IMP_THORNS).power) .. "% Fire thorns",
@@ -1481,9 +1484,11 @@ local tests = {
       CARD_412732 = "+" .. pct(mod(C_KNOWLEDGE)) .. "% spell damage",
       CARD_348 = pct(imm.power) .. "% Fire + " .. total(immo) .. "% burn over " .. sec(immo.duration) .. " s",
       CARD_1293817 = pct(ab(CONFLAG).power) .. "% Fire; eats the foe's Immolate",
+      CARD_1293817_NOTE = "Every " .. sec(ab(CONFLAG).cd) .. " s, the toughest burning foe",
       CARD_17877 = n(sb.cost / 10) .. " shard: " .. pct(sb.power) .. "% Shadow, foe under " .. low .. "%",
       CARD_17877_NOTE = "Shard back if the foe dies in " .. sec(st(8411).duration) .. " s",
       CARD_6353 = n(sf.cost / 10) .. " shard: " .. pct(sf.power) .. "% Fire, the biggest foe",
+      CARD_6353_NOTE = "Every " .. sec(sf.cd) .. " s, elites and bosses first",
       CARD_5740 = pct(pulse.power) .. "% Fire within " .. n(pulse.radius) .. ", "
         .. "up to " .. n(math.floor((ward(W_RAIN).life - 1) / pulse.cd) + 1) .. "x per "
         .. sec(ward(W_RAIN).life + ward(W_RAIN).redrop) .. " s",
@@ -1493,9 +1498,11 @@ local tests = {
       CARD_18119 = "+" .. pct(mod(C_AFTERMATH)) .. "% Immolate; hits slow " .. pct(daze.slowBp) .. "% for "
         .. sec(daze.slowTicks) .. " s",
       CARD_17793 = "+" .. pct(vuln.takenBp) .. "% Shadow taken " .. sec(vuln.duration) .. " s per bolt crit",
+      CARD_17793_NOTE = "Hits only, not damage over time",
       CARD_18073 = sec(pyro.stunTicks) .. " s stun: Soul Fire, " .. pct(trig(C_PYRO, 2).chance) .. "% Rain hits",
       CARD_412758 = pct(inc.power) .. "% Fire every " .. sec(inc.cd) .. " s, +" .. pct(inc.vsBp) .. "% if burning",
       CARD_426316 = "+" .. pct(flame.mods[1].value) .. "% Shadow/Fire " .. sec(flame.duration) .. " s, Immolate kept",
+      CARD_426316_NOTE = "After Conflagrate / after Shadowburn",
       NODE_WARLOCK_1_FACE = "Ultimate: every enemy is Doomed; " .. sec(doom.period) .. " s later each takes "
         .. n(doom.power / corr.power) .. " Corruption ticks at once (bosses 25%).",
       NODE_WARLOCK_2_FACE = "The draft can offer Swift Corruption: Corruption every " .. sec(swiftCd)
@@ -1518,8 +1525,12 @@ local tests = {
       NODE_WARLOCK_11_FACE = "Ultimate: for " .. sec(bf(HF_BUFF).duration) .. " s, "
         .. pct(hfPulse.power * BP / immo.power) .. "% of an Immolate tick on every enemy each second (bosses 25%), for "
         .. pct(hf.hpCostBp) .. "% of the tower's health.",
+      NODE_WARLOCK_13_FACE = "The draft can offer Shadow and Flame: Conflagrate keeps Immolate and gives +"
+        .. pct(flame.mods[1].value) .. "% Shadow damage for " .. sec(flame.duration) .. " s; Shadowburn gives +"
+        .. pct(bf(SF_FIRE).mods[1].value) .. "% Fire damage, and its shard returns on a death within "
+        .. sec(st(8411).duration * (BP + mod(426316)) / BP) .. " s.",
       NODE_WARLOCK_14_FACE = "+" .. pct(node(14).mods[1].value) .. "% crit chance for Conflagrate.",
-      NODE_WARLOCK_16_FACE = "Click the board to curse the ground for " .. sec(ward(W_EXHAUST).life) .. " s: "
+      NODE_WARLOCK_16_FACE = "Click the board to curse the ground within " .. n(ward(W_EXHAUST).radius) .. " for " .. sec(ward(W_EXHAUST).life) .. " s: "
         .. pct(exhPulse.slowBp) .. "% slower enemies, a soul shard per death. Every " .. sec(exh.cd) .. " s.",
     }
     local keys = T.localeKeys()

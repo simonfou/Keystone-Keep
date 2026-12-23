@@ -111,7 +111,7 @@ test("achievements: forty-one, an Adept, a Champion and a Survivor of each class
   end
   eq(#ns.Content.achievements, 41, "forty-one achievements")
   eq(("%d %d %d %d"):format(tabs.class or 0, tabs.armour or 0, tabs.codex or 0, tabs.endless or 0), "27 4 8 2",
-    "on the Classes, Armour, Codex and Endless tabs")
+    "on the Classes, Armor, Codex and Endless tabs")
   for _, class in ipairs(ns.Content.classes) do
     check(ids[class .. "_ADEPT"] and ids[class .. "_CHAMPION"] and ids[class .. "_SURVIVOR"],
       class .. ": an Adept, a Champion and a Survivor")
@@ -331,7 +331,7 @@ test("achievements panel: its tile counts the earned; the Classes tab shows the 
   eq(tile.name:GetText(), "Achievements", "the tile's name")
   eq(tile.status:GetText(), "2 / 41", "the tile: the Warrior's Adept and the Plate Veteran earned")
   c.hover(tile)
-  eq(table.concat(c.tooltip.lines, " | "), ns.L.ACHIEVEMENTS_TIP
+  eq(table.concat(c.tooltip.lines, " | "), "Goals reached once for good: keystone wins with each class and armor type, the codex and Endless."
     .. " | Some unlock your hero's outfits and its tier 1 pieces. | Earned: 2 of 41", "its tooltip")
 
   eq(p.summary:GetText(), "Earned 2 of 41", "the summary")
@@ -379,10 +379,10 @@ test("achievements panel: its tile counts the earned; the Classes tab shows the 
   eq(p.class:GetText(), "Druid", "< from the first class: the last")
 end, nil, 1)
 
-test("achievements panel: the Armour and Codex tabs list theirs with their counts; on Classic Era no reward is named", function()
+test("achievements panel: the Armor and Codex tabs list theirs with their counts; on Classic Era no reward is named", function()
   local c, ns, p = opened()
-  c.click(tabOf(ns, p, "Armour"))
-  check(not p.class:IsShown() and not p.nextClass:IsShown(), "no class on the Armour tab")
+  c.click(tabOf(ns, p, "Armor"))
+  check(not p.class:IsShown() and not p.nextClass:IsShown(), "no class on the Armor tab")
   eq(table.concat(rowTexts(p), " / "),
     "Cloth Veteran | +0 / +7 | Win keystone +7 with a Priest, Mage or Warlock | Unlocks the outfit Necropile Raiment / "
     .. "Leather Veteran | +0 / +7 | Win keystone +7 with a Rogue or Druid | Unlocks the outfit Cadaverous Garb / "

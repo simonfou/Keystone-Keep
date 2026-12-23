@@ -946,3 +946,13 @@ inside the addon.
   tower 40% more health, so that its main build is not stopped at +7,
   where Mortal Wound cuts the healing it lives on. A run in progress from
   an earlier version is dropped.
+- The texts of cards, talents, affixes and achievements say what each
+  ability does. Wrong numbers and effects are corrected: the Shaman's
+  ultimate Chain Lightning deals 600% at Chain Lightning's rank, not 600%
+  of the spell; Shadow Dance's strikes deal 400%, not an Ambush's 500%;
+  Frostfire Bolt chills and leaves no burn. Limits a text left out are
+  on it: what an effect works on, how often it acts, what it costs, its
+  stack cap and the quarter a boss takes of an ultimate. The Mage's
+  talents Cold Snap and Blizzard+ name the Blizzard ultimate, the
+  Achievements tooltip names Endless, and "Armor" has one spelling. No
+  rule changed.

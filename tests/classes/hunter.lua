@@ -1116,15 +1116,16 @@ local tests = {
         .. sec(ab(LACERATE).cd) .. " s",
       CARD_1495 = "+" .. pct(mod(C_MONGOOSE)) .. "% dodge; " .. pct(ab(MONGOOSE).power) .. "% bite per dodge",
       CARD_13163 = "+" .. pct(ward(3608).mods[1].value) .. "% dodge",
-      CARD_19184 = sec(ab(3070).rootTicks) .. " s root on every trap hit",
+      CARD_19184 = sec(ab(3070).rootTicks) .. " s root on every fire trap hit",
       CARD_19239 = "+" .. pct(clever[1].value) .. "% fire trap damage and frost time",
       CARD_1310496 = "-" .. cut(mod(1310496)) .. "% trap cooldowns",
       CARD_1317257 = pct(ab(STRIDER).power) .. "% to the toughest, knock back " .. n(ab(STRIDER).knock),
       CARD_1310533 = "+" .. pct(card(1310533).triggers[1].b) .. "% bleed on Raptor, Mongoose hits",
       NODE_HUNTER_1_FACE = "Ultimate: for " .. sec(wrath.duration) .. " s, pets and hawks deal "
         .. pct(wrath.mods[1].value) .. "% more and act " .. pct(wrath.mods[2].value)
-        .. "% faster, the beast cannot die, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
-      NODE_HUNTER_2_FACE = "The draft can offer Frenzy: the beast's crits can quicken it by "
+        .. "% faster (bosses: a quarter of both), the beast cannot die, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
+      NODE_HUNTER_2_FACE = "The draft can offer Frenzy: " .. pct(card(19621).triggers[1].chance)
+        .. "% of the beast's crits quicken it by "
         .. pct(bf(FRENZY_BUFF).mods[1].value) .. "% for " .. sec(bf(FRENZY_BUFF).duration) .. " s.",
       NODE_HUNTER_3_FACE = "The draft can offer the Core Hound: a beast whose Lava Breath burns "
         .. n(ab(LAVA_BREATH).jumps) .. " enemies and slows their casts.",
@@ -1135,7 +1136,7 @@ local tests = {
       NODE_HUNTER_5_FACE = "Bestial Wrath lasts " .. sec1(wrath.duration * node(5).mods[1].value / BP)
         .. " s longer, its hawks stay as long, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
       NODE_HUNTER_6_FACE = "Ultimate: for " .. sec(rf.duration) .. " s, Auto Shot and the shots fire "
-        .. n((BP + rf.mods[1].value) / BP) .. " times as fast.",
+        .. n((BP + rf.mods[1].value) / BP) .. " times as fast (bosses: a quarter of the gain).",
       NODE_HUNTER_8_FACE = "The draft can offer Sniper Shot: a " .. sec(ab(SNIPER).busy)
         .. " s cast that hits the farthest enemy for " .. pct(ab(SNIPER).power) .. "%.",
       NODE_HUNTER_9_FACE = "Scatter Shot comes every " .. sec(scatter) .. " s.",
@@ -1159,7 +1160,11 @@ local tests = {
         .. ", the ice slows enemies on it " .. pct(slick.slowBp) .. "% for " .. sec(frost.tripLife) .. " s. Every "
         .. sec(ab(3003).cd) .. " s.",
     }
-    -- The notes that carry numbers, and the gates the notes name.
+    -- The notes that carry numbers, and the gates the notes name. Lua 5.1
+    -- allows a function 60 upvalues, so the boar's and the gorilla's plain
+    -- attacks are read by number here.
+    local gore, smash, lava = ab(3023), ab(3026), st(ab(LAVA_BREATH).status)
+    local sniped = bf(card(1310687).triggers[1].a)
     local notes = {
       CARD_1293241_NOTE = "It fights " .. sec(pet(P_HAWK).life) .. " s within " .. n(pet(P_HAWK).leash)
         .. " of the tower",
@@ -1169,6 +1174,18 @@ local tests = {
       CARD_1223755_NOTE = "Offered while a beast holds the slot",
       CARD_19184_NOTE = "Offered with a fire trap",
       CARD_1310533_NOTE = "Offered with Raptor or Mongoose",
+      CARD_27685_NOTE = pct(gore.power * 20 / gore.cd) .. "% a second; a " .. pct(ab(BOAR_CHARGE).power)
+        .. "% charge per " .. sec(ab(BOAR_CHARGE).cd) .. " s",
+      CARD_1264455_NOTE = pct(smash.power * 20 / smash.cd) .. "% a second; a stomp per "
+        .. sec(ab(GORILLA_STOMP).cd) .. " s",
+      CARD_25012_NOTE = "Every " .. sec1(ab(SERPENT_BREATH).cd) .. " s; it holds no foe",
+      CARD_444681_NOTE = pct(ab(LAVA_BREATH).power) .. "% + " .. total(lava) .. "% burn "
+        .. sec(lava.duration) .. " s, casts " .. pct(lava.castSlowBp) .. "% slower",
+      CARD_415405_NOTE = "Or a death under Serpent Sting",
+      CARD_19461_NOTE = "The extra target is Multi-Shot's",
+      CARD_1310687_NOTE = sec(ab(SNIPER).busy) .. " s cast, then +" .. n(sniped.mods[1].value) .. " range on "
+        .. n(sniped.charges) .. " shots",
+      CARD_1317257_NOTE = "Every " .. sec(ab(STRIDER).cd) .. " s, within " .. n(ab(STRIDER).range),
     }
     eq(card(1223755).needs, BEAST, "Focused Fire is offered while a beast holds the slot")
     local keys = T.localeKeys()

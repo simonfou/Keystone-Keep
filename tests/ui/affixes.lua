@@ -1,7 +1,6 @@
 -- The keystone affixes where the player reads them: the setup panel's
 -- line under the level, the starter draft's line, the end screen's line
--- for the level a win opens, and /kk state's line. Fortified, from +6,
--- is the one affix the roster declares.
+-- for the level a win opens, and /kk state's line.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -177,7 +176,9 @@ test("affixes: the tower's health bar shows Mortal Wound's icon and stack count 
   check(math.abs(centre(label) - (bl + bw / 2)) < 0.01, "lapsed: centred on the bar again")
 end)
 
-test("affixes: at +9 the tooltip lists the five affixes with their numbers from the content", function()
+-- The ask: every affix text a player reads says what the affix does, with
+-- its numbers and its limits.
+test("affixes: at +9 the tooltip lists the five affixes with their numbers and limits from the content", function()
   local c, ans = session(9)
   local setup = ans.Panels.frames.setup
   ans.Main.setLevel(9)
@@ -189,10 +190,10 @@ test("affixes: at +9 the tooltip lists the five affixes with their numbers from 
   c.hover(setup.affixHover)
   eq(table.concat(lines, "|"), table.concat({
     "Fortified: Regular enemies: +3% health and damage",
-    "Mortal Wound: Melee hits on the tower: -9% healing a stack",
-    "Battle Shout: A death rallies the pack: +2% a stack",
+    "Mortal Wound: Each melee hit on the tower: -9% healing for 5 s, up to 10 stacks",
+    "Battle Shout: A regular enemy killed: +2% health and melee damage to regular enemies within 20, up to 5 stacks",
     "Tyrannical: Elites and bosses: +6% health and damage",
-    "Wild Rage: Enemies under 20% health: +40% damage",
+    "Wild Rage: Enemies under 20% health, end bosses aside: +40% damage",
   }, "|"), "one line each")
 end)
 

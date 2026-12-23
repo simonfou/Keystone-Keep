@@ -288,8 +288,16 @@ fixed width inside the card; the client cuts a longer text short, and
 the card's tooltip shows it in full. The character limits do not
 guarantee a fit: in the 10 px font a face or note holds about 36
 characters at the default window, fewer where wide letters or digits
-crowd it. The Warrior's and the Druid's tests hold every face and note
-to that measured line; the generic limit of 42 is looser.
+crowd it. The class tests hold every card's face and note to that
+measured line; the generic limit of 42 is looser. A node's face shows
+only in the talent's tooltip, which wraps, and has no limit.
+
+A text says what the ability does, with its numbers and its limits: how
+often it acts, what it costs, its stack cap, what it leaves out, and the
+quarter a boss takes of an ultimate. A percentage of damage is of the
+class's unit; one that is of another spell names that spell, and only
+when it is true of its number. The class tests build the numbers of
+these texts from the content data.
 
 ## Tree
 

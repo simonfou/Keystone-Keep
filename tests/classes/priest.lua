@@ -1288,6 +1288,7 @@ return {
       for k = 2, 3 do eq(pil[k].value, pil[1].value, "Power in Light, row " .. k) end
       eq(reach[2].value, reach[1].value, "Holy Reach's range and radius")
       eq(form[3].value, form[1].value, "Shadowform's Smite and Shadow")
+      eq(15000 + form[2].value, 2 * BP, "Shadowform: Shadow crits deal double")
       local bolts, flays = #card(C_PENANCE).triggers + 1, #card(C_MIND_FLAY).triggers + 1
       eq(bf(FOCUS_BUFF).charges, bolts, "Inner Focus: a charge per bolt of a cast")
       eq(ab(PENITENCE_VOLLEY).power, ab(PENANCE_BOLT).power, "a volley is one of a cast's bolts")
@@ -1317,10 +1318,10 @@ return {
         CARD_14914 = pct(ab(HOLY_FIRE).power) .. "% Holy plus " .. total(burn) .. "% burn, every "
           .. sec(ab(HOLY_FIRE).cd) .. " s",
         CARD_14909 = pct(trig(C_SEARING).chance) .. "% of Fire ticks cast a free Nova",
-        CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. ("%.1f"):format(ab(CHASTISE).stunTicks / 20) .. " s stun; Smite: -"
-          .. sec(trig(C_CHASTISE).b) .. " s",
-        CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, +" .. pct(flash.takenBp) .. "% Holy taken on "
-          .. n(ab(FLASH).cap),
+        CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. ("%.1f"):format(ab(CHASTISE).stunTicks / 20) .. " s stun, every "
+          .. sec(ab(CHASTISE).cd) .. " s",
+        CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, " .. sec(flash.duration) .. " s +" .. pct(flash.takenBp)
+          .. "% Holy taken, on " .. n(ab(FLASH).cap),
         CARD_27789 = "+" .. pct(reach[1].value) .. "% range and Holy Nova radius",
         CARD_14889 = "+" .. pct(mod(14889)) .. "% Holy crit chance",
         CARD_18530 = "-" .. pct(fury) .. "% Smite and Holy Fire cooldown",
@@ -1368,8 +1369,9 @@ return {
         NODE_PRIEST_10_FACE = "Halo sweeps back " .. sec(node(10).triggers[1].b) .. " s later and hits every enemy a "
           .. "second time.",
         NODE_PRIEST_12_FACE = "The draft can offer Shadowform: an Aura of +" .. pct(form[1].value)
-          .. "% Shadow and Smite damage.",
-        NODE_PRIEST_16_FACE = "Click the board to drop tendrils that root and hold nearby enemies, bosses aside. Every "
+          .. "% Shadow and Smite damage and double Shadow crits.",
+        NODE_PRIEST_16_FACE = "Click the board to drop tendrils that root and hold the enemies within "
+          .. n(ab(TENDRIL_GRIP).radius) .. " for " .. sec(find(c.wards, ab(5003).ward).life) .. " s, bosses aside. Every "
           .. sec(ab(5003).cd) .. " s.",
       }
       -- The tower's own trigger: each Holy Nova heals it.
@@ -1386,7 +1388,14 @@ return {
         CARD_8122_NOTE = "Every " .. sec(ab(SCREAM).cd) .. " s; the stun stops casts",
         CARD_27789_NOTE = "Range of Smite and Holy Fire",
         CARD_1309969_NOTE = "Marked: Shadow Word: Pain, Holy Fire",
-        CARD_1277331_NOTE = "Dwarf racial; each Holy Nova: -" .. sec(trig(C_CHASTISE, 2).b) .. " s",
+        CARD_1277331_NOTE = "Smite -" .. sec(trig(C_CHASTISE).b) .. " s, Nova -" .. sec(trig(C_CHASTISE, 2).b)
+          .. " s; Dwarf racial",
+        CARD_589_NOTE = "Every " .. sec(ab(PAIN).cd) .. " s, on a foe without it",
+        CARD_10797_NOTE = "Every " .. sec(ab(STARSHARDS).cd) .. " s; Night Elf racial spell",
+        CARD_431622_NOTE = "When Power Word: Shield breaks",
+        CARD_1277455_NOTE = "Every " .. sec(ab(FLASH).cd) .. " s; Gnome racial spell",
+        CARD_15407_NOTE = "Every " .. sec(ab(MIND_FLAY).cd) .. " s, the nearest within " .. n(ab(MIND_FLAY).range),
+        PIP_PRIEST_5501_TIP = "A charge hits an attacker with Shadow; one returns every " .. sec(ctr(SHADOWGUARD).refill) .. " s.",
       }
       eq(trig(C_CHASTISE, 2).a .. " " .. trig(C_CHASTISE, 2).ability, CHASTISE .. " " .. HOLY_NOVA,
         "Holy Nova cuts Chastise")

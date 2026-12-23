@@ -20,6 +20,7 @@ local FIREBALL_DOT, PYRO_DOT = 7401, 7402
 local IGNITE, FIRE_VULN, LB_DOT, LB_SPREAD, WINTERS_CHILL = 7404, 7405, 7406, 7407, 7408
 local SNAP_BUFF, FOF_BUFF, MS_BUFF, FW_BUFF, IB_BUFF = 7454, 7456, 7457, 7458, 7459
 local CHARGES = 7501
+local ORB_SUMMON = 7067
 local K_RING, K_FLAMESTRIKE = 7802, 7809
 -- Pyroblast's tags.
 local PYRO_TAGS = D.TAG_SPELL + 262144 + 32768
@@ -1405,11 +1406,14 @@ local tests = {
     local chill, orb, op = ab(ARMOR_CHILL), find(c.pets, 7701), ab(ORB_PULSE)
     local mb = cd(400588).triggers
     local haste = ward(7603).mods[1].value
+    local perCharge
+    for _, m in ipairs(c.tower.mods) do if m.stat == D.M_DAMAGE and m.ctr == CHARGES then perCharge = m end end
     eq(cd(15058).mods[2].value, cd(15058).mods[1].value, "Arcane Instability: crit as damage")
     eq(chill.atkSlowTicks, chill.slowTicks, "Frost Armor: both slows as long")
     eq(cone.splashBp, BP, "Cone of Cold: all in its splash at full")
     eq(op.cd, 20, "the orb pulses each second")
     eq(py.sel[1].filter, D.F_ELITE, "Pyroblast: elites first")
+    eq(burn(st(LB_SPREAD)) .. " " .. burn(st(LB_DOT)), "40 40", "Living Bomb: the blast's burn as its own")
     local faces = {
       { "CARD_5019_FACE", pct(sh.power) .. "% wand shot every " .. sec(sh.cd) .. " s" },
       { "CARD_5143_FACE", n0(1 + #cd(5143).triggers) .. " missiles of " .. pct(ms.power) .. "% Arcane every "
@@ -1418,7 +1422,8 @@ local tests = {
         .. sec(blast.cd) .. " s" },
       { "CARD_400610_FACE", pct(bar.power) .. "% Arcane, +" .. n0(bar.jumpsPer or 1) .. " jump a Charge, " .. sec(bar.cd)
         .. " s" },
-      { "CARD_400610_NOTE", "On the nearest; jumps within " .. n0(bar.jumpRange) },
+      { "CARD_400574_NOTE", "+" .. pct(perCharge.value) .. "% Arcane damage a Charge, up to " .. n0(ctr(CHARGES).cap) },
+      { "CARD_400610_NOTE", "Spends the Charges; jumps within " .. n0(bar.jumpRange) },
       { "CARD_1449_FACE", pct(ex.power) .. "% Arcane within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s" },
       { "CARD_400588_FACE", pct(mb[1].chance) .. "% Blasts, " .. pct(mb[2].chance) .. "% bolts: Missiles now" },
       { "CARD_400588_NOTE", "Bolts: Fireball, Frostbolt and more" },
@@ -1427,6 +1432,7 @@ local tests = {
       { "CARD_6057_FACE", "+" .. pct(cd(6057).mods[1].value) .. "% Shoot, " .. pct(cd(6057).triggers[1].chance)
         .. "% Shoots ready a spell" },
       { "CARD_6117_FACE", "-" .. n0(100 - 100 * BP / (BP + haste) + 0.5) .. "% Arcane spell cooldowns" },
+      { "CARD_6117_NOTE", "Takes Frost Armor's place" },
       { "CARD_1463_FACE", pct(bf(MS_BUFF).shieldBp) .. "% hp shield; burst " .. pct(ab(MS_BURST).power) .. "% + absorbed" },
       { "CARD_1463_NOTE", "Every " .. sec(ab(7026).cd) .. " s; the burst within " .. n0(ab(MS_BURST).radius) },
       { "CARD_1326079_FACE", pct(ab(WRATH).power) .. "% Arcane at the toughest, " .. sec(ab(WRATH).cd) .. " s" },
@@ -1441,21 +1447,25 @@ local tests = {
       { "CARD_2948_NOTE", "Up to " .. n0(st(FIRE_VULN).stackCap) .. " stacks, for " .. sec(st(FIRE_VULN).duration) .. " s" },
       { "CARD_2120_FACE", pct(ab(FS_BURST).power) .. "% Fire on a pack, then " .. pct(fsn.power) .. "%/s "
         .. pulses(fsn, ward(7607)) .. " s" },
+      { "CARD_2120_NOTE", "Every " .. sec(fs.cd) .. " s, the thickest pack" },
       { "CARD_11113_FACE", pct(bw.power) .. "% Fire within " .. n0(bw.radius) .. ", " .. pct(bw.slowBp) .. "% slow, "
         .. sec(bw.cd) .. " s" },
       { "CARD_400624_FACE", "-" .. sec(cd(400624).triggers[1].b) .. " s Pyro a crit or Fire Blast" },
       { "CARD_400624_NOTE", "At most " .. n0(ctr(7502).cap) .. " between two Pyroblasts" },
-      { "CARD_11119_FACE", pct(cd(11119).triggers[1].b) .. "% of Fire crits burn again, " .. sec(st(IGNITE).duration)
+      { "CARD_11119_FACE", pct(cd(11119).triggers[1].b) .. "% of each Fire crit burns over " .. sec(st(IGNITE).duration)
         .. " s" },
       { "CARD_11115_FACE", "+" .. pct(cd(11115).mods[1].value) .. "% Fire crit chance" },
-      { "CARD_11124_FACE", "+" .. pct(cd(11124).mods[1].value) .. "% Fire damage a burn on target" },
+      { "CARD_11124_FACE", "+" .. pct(cd(11124).mods[1].value) .. "% Fire damage per burn, up to "
+        .. n0(cd(11124).mods[1].each) },
+      { "CARD_11124_NOTE", "Counts the burns on the target" },
       { "CARD_11103_FACE", pct(cd(11103).triggers[1].chance) .. "% of Fire spell hits stun for "
         .. sec(ab(IMPACT_STUN).stunTicks) .. " s" },
-      { "CARD_543_FACE", pct(bf(FW_BUFF).shieldBp) .. "% hp shield; melee on it takes " .. pct(cd(543).triggers[1].b)
-        .. "%" },
+      { "CARD_543_FACE", pct(bf(FW_BUFF).shieldBp) .. "% hp shield; reflects " .. pct(cd(543).triggers[1].b)
+        .. "% of melee" },
       { "CARD_543_NOTE", "Every " .. sec(ab(7052).cd) .. " s" },
       { "CARD_400613_FACE", sec(st(LB_DOT).duration) .. " s burn, then " .. pct(lbb.power) .. "% Fire in "
         .. n0(lbb.radius) .. ", " .. sec(lb.cd) .. " s" },
+      { "CARD_400613_NOTE", "A " .. burn(st(LB_DOT)) .. "% burn; the blast burns the same" },
       { "CARD_401502_FACE", pct(ff.power) .. "% Fire and " .. pct(ff.slowBp) .. "% chill every " .. sec(ff.cd) .. " s" },
       { "CARD_116_FACE", pct(fr.power) .. "% Frost and " .. pct(fr.slowBp) .. "% chill every " .. sec(fr.cd) .. " s" },
       { "CARD_1326053_FACE", pct(fbs.power) .. "% Frost and " .. pct(fbs.slowBp) .. "% chill every " .. sec(fbs.cd)
@@ -1475,12 +1485,14 @@ local tests = {
         .. " Lances as if frozen" },
       { "CARD_11180_FACE", "+" .. pct(cd(11180).mods[1].value) .. "% Cone of Cold per stack, up to "
         .. n0(cd(11180).mods[1].each) },
+      { "CARD_11180_NOTE", "Frostbolt, Frost Blast hits add one" },
       { "CARD_168_FACE", pct(chill.slowBp) .. "%/" .. pct(chill.atkSlowBp) .. "% slower melee attackers, "
         .. sec(chill.slowTicks) .. " s" },
       { "CARD_168_NOTE", "In the Armor slot from the start" },
       { "CARD_11426_FACE", pct(bf(IB_BUFF).shieldBp) .. "% hp shield, +" .. pct(bf(IB_BUFF).mods[1].value) .. "% Frost" },
       { "CARD_11426_NOTE", "Every " .. sec(ab(7072).cd) .. " s; its break freezes in " .. n0(ab(IB_NOVA).radius) },
       { "CARD_440802_FACE", sec(orb.life) .. " s orb: " .. pct(op.power) .. "% Frost + chill a second" },
+      { "CARD_440802_NOTE", "Every " .. sec(ab(ORB_SUMMON).cd) .. " s, within " .. n0(op.radius) .. " of the orb" },
       { "CARD_12472_FACE", sec(ab(COLD_SNAP).cd) .. " s: all Frost spells ready again" },
     }
     local held = {}
@@ -1488,6 +1500,8 @@ local tests = {
       eq(L[f[1]], f[2], f[1])
       held[f[1]] = true
     end
+    eq(L.PIP_MAGE_7501_TIP, "Arcane Blast adds one; each makes Arcane hit " .. pct(perCharge.value) .. "% harder.",
+      "the Charges' tooltip")
     -- Every face and note of the Mage's cards is in the list.
     local keys = T.localeKeys()
     local missing = {}
@@ -1529,21 +1543,24 @@ local tests = {
         .. n0((BP + comb.mods[2].value) / BP) .. " times as fast." },
       { 7, "The draft can offer Living Bomb: a burn that explodes after " .. sec(find(c.statuses, LB_DOT).duration)
         .. " s and burns the enemies around it." },
-      { 8, "The draft can offer Frostfire Bolt, to Fire and Frost: a bolt that burns and chills." },
+      { 8, "The draft can offer Frostfire Bolt, to Fire and Frost: a Fire bolt that chills." },
       { 9, "Fire Blast reaches " .. n0(fbl.range + n9[1].value) .. " instead of " .. n0(fbl.range)
         .. " and comes back " .. sec(fbl.cd - hasted(fbl.cd, n9[2].value)) .. " s sooner." },
       { 10, "+" .. pct(bf(7460).mods[1].value) .. "% Fire damage while Combustion lasts." },
       { 11, "Ultimate: for " .. sec(bliz.duration) .. " s, every enemy takes " .. pct(storm.power * BP / fr.power)
-        .. "% of Frostbolt and a " .. pct(storm.slowBp) .. "% chill each second, then freezes for "
+        .. "% of Frostbolt (bosses " .. pct(D.BOSS_ULT_SHARE) .. "%) and a " .. pct(storm.slowBp) .. "% chill each second, then freezes for "
         .. sec(freeze.stunTicks) .. " s." },
       { 12, "Ring of Frost every " .. sec(hasted(ring.cd, n12[1].value)) .. " s instead of " .. sec(ring.cd)
         .. " s, radius " .. n0(longer(rp.radius, n12[2].value)) .. " instead of " .. n0(rp.radius) .. "." },
       { 13, "The draft can offer Frozen Orb: an orb that chases enemies and chills them." },
-      { 14, "Blizzard lasts " .. sec(longer(bliz.duration, node(14).mods[1].value)) .. " s instead of " .. sec(bliz.duration)
+      -- A card is called Blizzard too; these two nodes change the ultimate.
+      { 14, "The Blizzard ultimate lasts " .. sec(longer(bliz.duration, node(14).mods[1].value)) .. " s instead of " .. sec(bliz.duration)
         .. " s. The draft can offer Cold Snap: every " .. sec(ab(COLD_SNAP).cd) .. " s, every Frost spell is ready." },
-      { 15, "Blizzard's final freeze lasts " .. sec(longer(freeze.stunTicks, node(15).mods[1].value))
+      { 15, "The Blizzard ultimate's final freeze lasts " .. sec(longer(freeze.stunTicks, node(15).mods[1].value))
         .. " s instead of " .. sec(freeze.stunTicks) .. " s." },
-      { 16, "Click the board to drop a ring that freezes each enemy inside once. Every " .. sec(ring.cd) .. " s." },
+      { 16, "Click the board to drop a ring for " .. sec(find(c.wards, ring.ward).life) .. " s: it freezes each enemy within "
+        .. n0(rp.radius) .. " once, for " .. sec(rp.stunTicks) .. " s, then slows it " .. pct(rp.slowBp) .. "% for "
+        .. sec(rp.slowTicks - rp.stunTicks) .. " s. Every " .. sec(ring.cd) .. " s." },
     }
     eq(#faces, #c.tree, "every node")
     for _, f in ipairs(faces) do eq(L["NODE_MAGE_" .. f[1] .. "_FACE"], f[2], "node " .. f[1]) end

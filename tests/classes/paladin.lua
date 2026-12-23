@@ -1600,12 +1600,14 @@ return {
           .. sec(ab(I.DIVINE_STORM).cd) .. " s",
         CARD_25956 = "+" .. pct(mod(I.C_IMP_JUDGE)) .. "% Judgement speed",
         CARD_1310994 = n(ctr(I.SWIFT).cap) .. "rd swing readies Judgement",
-        CARD_1311087 = "+" .. pct(mod(I.C_ARBITER)) .. "% swing dmg, Judgement debuffs x"
-          .. n((BP + mod(I.C_ARBITER, 2)) / BP),
+        CARD_1311087 = "+" .. pct(mod(I.C_ARBITER)) .. "% swings, judged debuffs last "
+          .. n((BP + mod(I.C_ARBITER, 2)) / BP) .. "x",
         CARD_20049 = "+" .. pct(bf(I.VENGEANCE_BUFF).mods[1].value) .. "% damage " .. sec(bf(I.VENGEANCE_BUFF).duration)
           .. " s per crit, " .. n(bf(I.VENGEANCE_BUFF).stackCap) .. " stacks",
         CARD_20117 = "+" .. pct(mod(I.C_CONVICTION)) .. "% Holy Strike crit chance",
         CARD_1310735 = "2x Seal on the swing after Judgement",
+        CARD_20210_NOTE = "Holy Shock and Exorcism crits only",
+        CARD_20468_NOTE = "Judged: " .. pct(ab(I.RF_MARK).slowBp) .. "% slow for " .. sec(ab(I.RF_MARK).slowTicks) .. " s",
         CARD_21084_NOTE = "Judgement: " .. pct(ab(I.JUDGE_RIGHT).power) .. "% Holy",
         CARD_20166_NOTE = "Judgement: " .. pct(ab(I.JUDGE_WISDOM).power) .. "% Holy",
         CARD_1311649_NOTE = "Judgement: " .. pct(ab(I.JUDGE_FURY).power) .. "%, " .. pct(ab(I.JUDGE_FURY).slowBp)

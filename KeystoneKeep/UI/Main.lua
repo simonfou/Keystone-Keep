@@ -546,33 +546,38 @@ function Main.affixNames(spec, k)
 	return table.concat(names, ", ")
 end
 
--- The numbers a rule's tooltip string formats, in percent: the size of a
--- scale row, a wound's step, a bolster's stack, a rage's mark and size.
-local function affixNumbers(spec, a)
+-- The numbers a rule's tooltip string formats, in the string's order; sizes
+-- are in percent, times in seconds at 20 ticks each.
+local function affixNumbers(rules, a)
 	if a.kind == ns.Sim.Defs.AFFIX_SCALE then
 		return a.hpBp / 100
 	elseif a.kind == ns.Sim.Defs.AFFIX_WOUND then
-		return a.stepBp / 100
+		return a.stepBp / 100, a.ticks / 20, a.stacks
 	elseif a.kind == ns.Sim.Defs.AFFIX_BOLSTER then
-		return a.bp / 100
+		return a.bp / 100, a.radius, a.stacks
 	end
-	return spec.lowHpBp / 100, a.bp / 100
+	return rules.lowHpBp / 100, a.bp / 100
 end
 
--- Affix row a's rule in words, with its numbers. rules holds lowHpBp: a
--- compiled spec, or the roster's rules, whose rows a spec copies.
+-- Affix row a's rule in words, with its numbers. rules are the roster's and
+-- a is one of their rows: a compiled spec holds the radius in 1/256 units.
 function Main.affixRule(rules, a)
 	return string.format(ns.L["AFFIX_" .. a.id .. "_TIP_FMT"], affixNumbers(rules, a))
 end
 
 -- One line a tooltip shows for each affix active at level k: its name and
--- its rule's numbers, from the compiled content.
+-- its rule's numbers.
 function Main.affixTipLines(spec, k)
 	local L = ns.L
+	local rules, row = ns.Content.roster.rules, {}
+	for _, a in ipairs(rules.affixes) do
+		row[a.id] = a
+	end
 	local list, n = ns.Sim.affixesAt(spec, k)
 	local out = {}
 	for i = 1, n do
-		out[i] = L["AFFIX_" .. list[i].id] .. ": " .. Main.affixRule(spec, list[i])
+		local id = list[i].id
+		out[i] = L["AFFIX_" .. id] .. ": " .. Main.affixRule(rules, row[id])
 	end
 	return out
 end
