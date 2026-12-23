@@ -3,43 +3,77 @@
 A World of Warcraft addon: a Warcraft-themed, survivor-style tower defense
 mini-game for downtime such as flights, waiting for a group or fishing. One
 tower stands in the middle of the arena, enemies come from every edge, and
-upgrades come from a card draft at the end of each wave.
+upgrades come from a card draft at the end of each wave. The tower fights on
+its own; your decisions are the build.
 
 ## Status
 
-Early development, not released yet.
+First release in preparation. It runs on WoW Forever (1.60.x), the only
+client of the first release: `KeystoneKeep.toc` lists interface 16001 only,
+and a Classic Era client shows the addon as out of date.
 
-Nine classes are built on one deterministic simulation: Warrior,
-Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock and Druid. Each
-has its own kit, three families of cards to draft, a talent tree with
-three ultimates and a placeable, and a tower whose Armor follows its
-armour type and whose health sets how hard the class is. The setup screen picks the class (or
-`/kk class <name>`). [docs/classes.md](docs/classes.md) lists the classes,
-and `docs/classes/` describes each one.
+## Install
 
-Any win can go on into Endless from its end screen: the same run and
-build against waves that keep growing until an enrage ends it. The win
-waits there through a `/reload` or a logout.
+1. Download this repository (the green Code button, then Download ZIP) and
+   unpack it.
+2. Copy the `KeystoneKeep` folder inside it, not the whole repository, into
+   the client's addons folder: `World of Warcraft/_forever_/Interface/AddOns/`.
+   The result is `.../AddOns/KeystoneKeep/KeystoneKeep.toc`.
+3. Start the game and enable Keystone Keep in the AddOns list at character
+   selection.
 
-The setup screen's Leaderboard lists the player's own best win and best
-Endless run with each class and plays each again to verify it. Records
-are not exchanged with friends yet: that waits for a test between two
-clients in game.
+To update, replace the folder with the new one.
 
-The setup screen's Codex lists every card, enemy, boss and affix,
-unseen until a run shows it, then picked, killed or beaten.
+## Playing
 
-Its Achievements list forty-one goals reached once for good: wins at
-keystone +5 and +10 to +15 with each class, at +7 with each armour type,
-parts of the codex completed, and Endless waves reached (wave 30 with
-each class, the enrage at wave 50, wave 30 at +10 or higher). On Forever
-they unlock the hero's outfits, each class's second dungeon set among
-them, and the pieces of its tier 1 set.
+Open the window with the round button on the minimap's edge or with `/kk`
+(`/keystonekeep` works too). Taking off on a flight path opens it as well,
+once a flight; a run in progress waits on its pause menu until Resume. The
+run also pauses in combat and when the window is hidden.
 
-Target client: WoW Forever (1.60.x), the only client of the first release.
-`KeystoneKeep.toc` lists interface 16001 only. The Classic Era (1.15.x)
-compatibility code stays in the addon but is no longer tested or listed as
-compatible; a Classic Era client shows the addon as out of date.
+- **A run** is 20 waves of about 30 seconds. After each wave you pick one of
+  three cards or Skip. Waves 5, 10 and 15 open on a lesser boss and wave 20
+  on an end boss. The run you leave is saved and picks up where it stopped,
+  also after a `/reload` or a logout.
+- **Nine classes**: Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage,
+  Warlock and Druid. Each has its own kit, three families of cards to draft, a
+  talent tree with three ultimates and a placeable, and a tower whose Armor
+  follows its armour type. Pick the class on the setup screen or with
+  `/kk class <name>`. [docs/classes.md](docs/classes.md) lists them.
+- **Keystone levels** are the difficulty. A win unlocks the next level of the
+  class, and any unlocked level can be replayed. Each level up to +5 adds
+  about 8% enemy health and damage, and each level above it about 2.5%.
+  From +6 affixes name what makes a level harder: Fortified (+6), Mortal
+  Wound and Battle Shout (+7), Tyrannical (+8) and Wild Rage (+9).
+- **Talents and The Keep**: runs pay points at waves 5, 10 and 15 and at the
+  win. They buy a class's talent tree and The Keep, the account-wide tree
+  that works for every class: Fortitude (2% health a rank) and Stoneskin
+  (2% less damage a rank), 5 ranks each, and Refresh and Banish, 3 ranks
+  each. Refresh deals a new draft; Banish removes an offered card from the
+  run. Each rank gives one use a run. The power stays small: the game stays
+  hard.
+- **Endless**: any win can go on into Endless from its end screen, with the
+  same run and build, against waves that keep growing until an enrage at
+  wave 50 ends it. Endless pays no points. A won run waits on its victory
+  screen, with Endless on offer, through a `/reload` or a logout.
+- **Leaderboard**: your own best win and best Endless run with each class,
+  each replayed to verify it. Records are not exchanged with friends yet.
+- **Codex**: every card, enemy, boss and affix, unseen until a run shows it,
+  then picked, killed or beaten.
+- **Achievements**: forty-one goals reached once for good: wins at keystone
+  +5 and +10 to +15 with each class, at +7 with each armour type, parts of
+  the codex completed, and Endless waves reached. They unlock the hero's
+  outfits (22), each class's second dungeon set among them, and the pieces of
+  its tier 1 set.
+- **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
+  of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
+  spell sounds. Reset progress… erases all your progress after a
+  confirmation.
+
+Other commands: `/kk new` starts a run, `/kk reset` restores the window's
+size and position, `/kk perf` prints the addon's frame cost, `/kk state`
+prints the window's state in a few chat lines, for a screenshot when the
+window shows something wrong.
 
 The design brief is in [docs/design.md](docs/design.md).
 
