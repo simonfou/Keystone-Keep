@@ -1,4 +1,4 @@
-## Interface: 11509, 16001
+## Interface: 16001
 ## Title: Keystone Keep
 ## Notes: A survivor-style tower defense mini-game for flights and other downtime.
 ## Version: 0.1.0-dev

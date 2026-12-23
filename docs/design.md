@@ -21,18 +21,18 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 | Client | Role | Version |
 | --- | --- | --- |
 | WoW Forever (`_forever_`, product `wowf`) | Target | 1.60.x: Mainline-family client (Retail 12.x UI and API, game type `camelot`, alias `forever`) running a 1.x ruleset; Midnight's addon restrictions, secret values included, apply |
-| Classic Era (`_classic_era_`) | Supported through release 1 at least; development and test client | 1.15.x |
+| Classic Era (`_classic_era_`) | Not a target (decision of 2026-11-05): no test effort; the compatibility code stays, and the TOC no longer lists its interface | 1.15.x |
 
 - Addon folder and TOC: `KeystoneKeep/KeystoneKeep.toc`, title "Keystone
-  Keep". One unsuffixed TOC lists both interface numbers:
-  `## Interface: 11509, 16001`. There are no per-client TOC files and no
+  Keep". One unsuffixed TOC lists the Forever interface number only:
+  `## Interface: 16001`. There are no per-client TOC files and no
   game-type load conditions; the client is identified at runtime. Forever
   1.60.1 reports interface 16001 and `WOW_PROJECT_ID` 18; Classic Era
   1.15.9 reports 11509 and 2.
 - Every difference between the clients is handled in one compatibility layer
   (section 10). A test that passes on Classic Era does not prove Forever: a
   feature counts as working on a client only once it has run there, and every
-  release is smoke-tested on both.
+  release is smoke-tested on Forever.
 - Forever uses rulesets (Normal, PvP, Roleplay, Roleplay PvP; Hardcore later)
   instead of chosen realms. Friends on the same ruleset can probably reach
   each other by whisper; friends on other rulesets only through Battle.net.
@@ -843,8 +843,8 @@ modified addon can send any score.
   between two clients passes in game, which also compares replay hashes
   across machines. Until then the leaderboard shows the player's own records
   only, and the replay verifier re-simulates the player's own best runs.
-  Release 1 ships only once this test has passed; a second player on Classic
-  Era is enough to run it.
+  Release 1 ships only once this test has passed; a second player on Forever
+  is enough to run it.
 - **Limits**: SavedVariables are written only at logout, `/reload`,
   disconnect and quit, so a crash loses, and killing the game rewinds,
   everything since the last write. Replay verification proves that a run

@@ -35,13 +35,10 @@ each class, the enrage at wave 50, wave 30 at +10 or higher). On Forever
 they unlock the hero's outfits, each class's second dungeon set among
 them, and the pieces of its tier 1 set.
 
-Target clients:
-
-- WoW Forever (1.60.x)
-- Classic Era (1.15.x)
-
-One `KeystoneKeep.toc` lists both interface numbers; the client is identified
-at runtime.
+Target client: WoW Forever (1.60.x), the only client of the first release.
+`KeystoneKeep.toc` lists interface 16001 only. The Classic Era (1.15.x)
+compatibility code stays in the addon but is no longer tested or listed as
+compatible; a Classic Era client shows the addon as out of date.
 
 The design brief is in [docs/design.md](docs/design.md).
 
@@ -75,7 +72,7 @@ in game.
 `tools/link.sh` links `KeystoneKeep/` into a client's AddOns folder, so that
 a `/reload` in game picks up edits:
 
-    KK_WOW_DIR=/path/to/World\ of\ Warcraft tools/link.sh            # Classic Era
+    KK_WOW_DIR=/path/to/World\ of\ Warcraft tools/link.sh            # Classic Era (development only, untested)
     KK_WOW_DIR=/path/to/World\ of\ Warcraft tools/link.sh _forever_  # Forever
 
 The install root can also be written once to `tools/local.conf` as

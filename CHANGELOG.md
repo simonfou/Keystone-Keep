@@ -6,6 +6,12 @@ inside the addon.
 
 ## Unreleased
 
+### Changed
+
+- WoW Forever is the only client of the first release: the TOC lists interface
+  16001 only, and the README and design brief no longer name Classic Era as a
+  target. The Classic Era compatibility code stays.
+
 ### Added
 
 - Reset progress… at the bottom of the Options panel (WoW Forever): after a
