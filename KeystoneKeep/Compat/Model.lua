@@ -466,9 +466,8 @@ function Model.animate(actor, anim, speed)
 end
 
 -- How large a kit's particles draw while it plays, against their own
--- size. A cast kit's particles reach past the scene's rectangle, which
--- cuts them along a straight edge in game, even with the hero's scene at
--- three times the body; the scene's size is kept and the particles shrink.
+-- size. At their own size a cast kit's particles were too large around the
+-- hero in game, which stands far smaller on the board than in the world.
 Model.KIT_PARTICLE_SCALE = 0.5
 
 -- Sets or, with nil, lifts the actor's particle scale. Optional: a client

@@ -611,9 +611,9 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local bns, c, shown = framed(false)
   check(shown, "no box: shown")
   local _, scene, a = hero(bns, c)
-  -- The hero's room (the test below) sets every hero's camera 3.0 times
+  -- The hero's room (the test below) sets every hero's camera 5.5 times
   -- as far as its framing asks.
-  eq(table.concat(scene.last.SetCameraPosition, " "), "-12.6 0 1.1", "no box: the fixed camera, 3.0 times as far")
+  eq(table.concat(scene.last.SetCameraPosition, " "), "-23.1 0 1.1", "no box: the fixed camera, 5.5 times as far")
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(scene.last.SetCameraFieldOfView[1], 0.7, "the field of view")
   eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
@@ -626,8 +626,8 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local b = c.unitBox
   local dx, dy, dz = b[4] - b[1], b[5] - b[2], b[6] - b[3]
   local d = math.sqrt(dx * dx + dy * dy + dz * dz) / 2 / math.sin(0.35)
-  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-3.0 * d),
-    "the box: level, at 3.0 times the sphere's distance")
+  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-5.5 * d),
+    "the box: level, at 5.5 times the sphere's distance")
   check(d > 3.5 and d < 4.3, "near the distance seen working: " .. d)
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(tostring(a.last.SetUseCenterForOrigin[1]), "true", "centred")
@@ -645,16 +645,20 @@ test("hero: its scene leaves room around the body at the display's size, raised 
   local board = bns.Board.frame
   local scale = 500 / (2 * w.arenaHalf)
   -- The display's scene is 42 units on a side (tests/ui/skin.lua): the
-  -- hero's is 3.0 times that, and its camera 3.0 times as far as the
+  -- hero's is 5.5 times that, and its camera 5.5 times as far as the
   -- framing test above reads, so the body draws at the display's size.
-  eq(scene.w, 42 * 3.0 * 256 * scale, "126 arena units wide")
+  eq(scene.w, 42 * 5.5 * 256 * scale, "231 arena units wide")
   eq(scene.h, scene.w, "and as high")
   local point, rel, relPoint, x, y = scene:GetPoint(1)
   check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
   eq(x, w.ent.x[w.towerSlot] * scale, "on the tower")
   -- Raised 13.1 units, a capture in game showed the soles whole, about
-  -- 14 units under the tower's centre; the scene's bottom edge is now 49.9 units under it.
+  -- 14 units under the tower's centre.
   near(y, (w.ent.y[w.towerSlot] + 13.1 * 256) * scale, "raised 13.1 units")
+  -- A look in game on 2026-12-23 still saw the scene's edge around a wide
+  -- visual ("montre tres clairement la limite du cadre"): the scene covers
+  -- the whole board, 500 on a side here, which clips it.
+  check(math.abs(x) + 250 <= scene.w / 2 and math.abs(y) + 250 <= scene.h / 2, "no scene edge inside the board")
   check(holder:GetEffectiveAlpha() > 0, "the hero shows")
   near(bns.Skin.top(scale), (13.1 + 29.4) * 256 * scale, "the ability rows' reference, 42.5 units up, not the scene's own top")
 end)
@@ -2127,13 +2131,13 @@ end
 
 test("hero kits: the ability the gesture picks plays its own cast kit once on the hero, after clearing the last", function()
   local bns, c, w, worn, scene, actor = kitHero()
-  fire(bns, c, w, WHIRLWIND_ID)
-  play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true", "Whirlwind: its kit, once")
-  eq(anims(scene.log), "18", "the gesture plays beside it")
   fire(bns, c, w, SHIELD_SLAM_ID)
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true 0 468/true", "the next cast replaces it: one kit at a time")
+  eq(kits(scene.log), "0 468/true", "Shield Slam: its kit, once")
+  eq(anims(scene.log), "18", "the gesture plays beside it")
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 468/true 0 369/true", "the next cast replaces it: one kit at a time")
 end)
 
 test("hero kits: the rarest ability of a render gives the kit", function()
@@ -2177,32 +2181,62 @@ end)
 
 test("hero kits: a kit is cleared after its time, and not before", function()
   local bns, c, w, worn, scene = kitHero()
-  fire(bns, c, w, WHIRLWIND_ID)
+  fire(bns, c, w, SHIELD_SLAM_ID)
   play(bns, c, w, 1, worn)
   c.time = c.time + bns.Skin.KIT_SECONDS - 0.5
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true", "still playing")
+  eq(kits(scene.log), "0 468/true", "still playing")
   check(bns.Skin.settling(), "the gesture is over, and the kit still asks for renders")
   c.time = c.time + 1
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true 0", "cleared")
+  eq(kits(scene.log), "0 468/true 0", "cleared")
   check(not bns.Skin.settling(), "nothing left to render for")
   play(bns, c, w, 5, worn)
-  eq(kits(scene.log), "0 369/true 0", "cleared once")
+  eq(kits(scene.log), "0 468/true 0", "cleared once")
 end)
 
 test("hero kits: a later base attack leaves the kit playing until its time", function()
   local bns, c, w, worn, scene = kitHero()
-  fire(bns, c, w, WHIRLWIND_ID)
+  fire(bns, c, w, SHIELD_SLAM_ID)
   play(bns, c, w, 1, worn)
   c.time = c.time + 1
   bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, HEROIC_ID)
   play(bns, c, w, 1, worn)
   eq(anims(scene.log), "18 18", "the base attack gestures")
-  eq(kits(scene.log), "0 369/true", "and the kit plays on")
+  eq(kits(scene.log), "0 468/true", "and the kit plays on")
   c.time = c.time + bns.Skin.KIT_SECONDS
   play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 369/true 0", "until its time")
+  eq(kits(scene.log), "0 468/true 0", "until its time")
+end)
+
+-- Asked for after a look in game on 2026-12-23: "pour le warrior le spell
+-- whirlwind, possible de le faire un peu plus vite?".
+test("hero kits: Whirlwind's kit ends with its swing, after one second", function()
+  local bns, c, w, worn, scene = kitHero()
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  c.time = c.time + 0.8
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true", "still turning at 0.8 s")
+  c.time = c.time + 0.3
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0", "cleared by 1.1 s")
+end)
+
+-- The same look: "Le hunter, je ne vois pas d'animation pour les trap".
+test("hero kits: a Hunter's traps play a fire or frost cast, not their own empty kit", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content, {
+    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
+  })
+  local w = run("HUNTER")
+  local worn = outfit(bns, c, "HUNTER")
+  check(untilShown(bns, c, w, worn), "the Hunter's hero shows")
+  local _, scene = hero(bns, c)
+  for _, id in ipairs({ 3060, 3062, 3064 }) do
+    fire(bns, c, w, id)
+    play(bns, c, w, 1, worn)
+  end
+  eq(kits(scene.log), "0 38/true 0 38/true 0 202/true", "Explosive and Immolation in fire, Freezing in frost")
 end)
 
 test("hero kits: a cast that lands while the last gesture still plays shows its kit", function()

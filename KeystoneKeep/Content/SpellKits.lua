@@ -11,12 +11,15 @@ local addonName, ns = ...
 -- cast kit's sounds do not (SoundKit flag 512 is absent on them all).
 -- Passives, buffs and the base attack have no entry and play nothing.
 -- An ability whose own spell has no visual on that build borrows a related
--- spell's kit, named on its line; the abilities that fire a ward or a summon
--- (Capacitor Totem, Envenom, Feral Spirit), Heroic Throw and the base
+-- spell's kit, named on its line; so do the Hunter's traps, whose own kit
+-- (277225) holds no model and drew nothing in game; the abilities that
+-- fire a ward or a summon (Capacitor Totem, Envenom, Feral Spirit), Heroic Throw and the base
 -- attacks (Holy Strike) play nothing.
 -- Content.spellKitSound names the kits that carry a sound (a
 -- SpellVisualKitEffect of type 5): the spell-sound mute plays none of
--- them.
+-- them. Content.spellKitSeconds shortens a kit: the client gives a kit no
+-- speed, only an end. Whirlwind's is a state that turns until it is cleared,
+-- so it ends with the swing (UI/Skin.lua, GESTURE_SECONDS).
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -63,9 +66,9 @@ Content.spellKit = {
     [3044] = 189, -- Intimidation
     [3045] = 189, -- Intimidation
     [3053] = 478, -- Hunter's Mark
-    [3060] = 277225, -- Explosive Trap
-    [3062] = 277225, -- Immolation Trap
-    [3064] = 277225, -- Freezing Trap
+    [3060] = 38, -- Explosive Trap (borrows Fire Blast)
+    [3062] = 38, -- Immolation Trap (borrows Fire Blast)
+    [3064] = 202, -- Freezing Trap (borrows Frostbolt)
     [3066] = 324, -- Raptor Strike
     [3067] = 506, -- Mongoose Bite
     [3068] = 324, -- Lacerate
@@ -171,6 +174,10 @@ Content.spellKit = {
     [9070] = 242997, -- Nature's Swiftness
     [9072] = 181, -- Lifebloom
   },
+}
+
+Content.spellKitSeconds = {
+  [369] = 1, -- Whirlwind
 }
 
 Content.spellKitSound = {

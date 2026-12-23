@@ -77,8 +77,11 @@ local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 -- at the size it has on the display's scene with room around it. The box
 -- is smaller than the body the client draws: framed from it alone, the
 -- boots fell past the scene's bottom edge and the bow reached a side, in
--- game.
-local HERO_ROOM = 3.0
+-- game. The scene reaches past every edge of the board (200 units on a
+-- side), which clips its children: the client cuts a visual at its scene's
+-- rectangle, and a scene edge inside the board showed in game as a
+-- straight cut around Whirlwind and Fan of Knives.
+local HERO_ROOM = 5.5
 local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
 -- How far the hero's scene's centre stands over the tower's. Its soles
 -- then draw about 14 units under the tower's centre (an in-game capture
@@ -111,6 +114,7 @@ Skin.HOLD_SECONDS, Skin.SCALE_SPEED = HOLD_SECONDS, SCALE_SPEED
 local PENDING_MAX = 16
 -- How long a spell visual kit plays before it is cleared: a one-shot cast
 -- kit ended by about 2.2 s in game, and the client still names it after.
+-- Content.spellKitSeconds gives a kit a time of its own.
 local KIT_SECONDS = 3
 Skin.KIT_SECONDS = KIT_SECONDS
 
@@ -823,13 +827,13 @@ local function animate(world, n, target, attack, cast)
 			end
 		end
 		if kit then
-			local sounds = ns.Content.spellKitSound
+			local sounds, seconds = ns.Content.spellKitSound, ns.Content.spellKitSeconds
 			local sound = sounds and sounds[kit] == true
 			if not (sound and Skin.soundMuted()) then
 				-- playKit clears the kit the actor held first.
 				kitActor, kitUntil, kitSound = nil, nil, nil
 				if ns.Model.playKit(target, kit) then
-					kitActor, kitUntil, kitSound = target, t + KIT_SECONDS, sound
+					kitActor, kitUntil, kitSound = target, t + (seconds and seconds[kit] or KIT_SECONDS), sound
 				end
 			end
 		end

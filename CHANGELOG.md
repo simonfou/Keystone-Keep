@@ -305,7 +305,7 @@ inside the addon.
   - on Forever, the rarest ability of a render that has a spell visual
     plays its cast kit on the hero, or on the creature display that
     stands in for it, once, gesture or not, its particles at half size,
-    cleared after three seconds and on a pause, a reset,
+    cleared after three seconds (Whirlwind's after one) and on a pause, a reset,
     a hidden board or a new world (Content/SpellKits.lua,
     presentation only: no simulation or content change). Buffs, the base
     attack and abilities without a visual play none; a spell-sound mute
@@ -707,9 +707,10 @@ inside the addon.
   ability rows stay above it.
 - The tower's hero draws whole: its boots no longer end at the scene's
   bottom edge, nor its bow at a side. The client draws a body larger than
-  the box the camera frames, so the hero's camera stands 3.0 times as far
-  on a scene 3.0 times as wide (126 arena units), which keeps the body
-  at the same size with room around it, and room for a cast visual. Its soles stand where they stood
+  the box the camera frames, so the hero's camera stands 5.5 times as far
+  on a scene 5.5 times as wide (231 arena units), which keeps the body
+  at the same size and reaches past the board's edges, so no edge of the
+  scene cuts a cast visual. Its soles stand where they stood
   before, about 14 arena units under the tower's centre, where the scene's
   bottom edge used to cut them at 10. The ability rows stay where they were,
   drawn over the scene.

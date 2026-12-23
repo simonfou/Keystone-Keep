@@ -114,8 +114,8 @@ window back.
 
 On WoW Forever, the tower's hero, or the creature shown in its place (a
 Druid's form, or a hero that cannot load), also plays the cast visual of the
-spell the tower fires (the game's own spell visual kit, once, for about three
-seconds; buffs, the base attack and abilities with no visual play none). A
+spell the tower fires (the game's own spell visual kit, once, for three seconds
+at most; buffs, the base attack and abilities with no visual play none). A
 second mute under the chat one, in the addon's options and in the game's
 settings, leaves out every visual whose kit carries a sound.
 
