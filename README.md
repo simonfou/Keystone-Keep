@@ -18,7 +18,8 @@ armour type and whose health sets how hard the class is. The setup screen picks 
 and `docs/classes/` describes each one.
 
 Any win can go on into Endless from its end screen: the same run and
-build against waves that keep growing until an enrage ends it.
+build against waves that keep growing until an enrage ends it. The win
+waits there through a `/reload` or a logout.
 
 The setup screen's Leaderboard lists the player's own best win and best
 Endless run with each class and plays each again to verify it. Records

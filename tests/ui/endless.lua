@@ -102,6 +102,38 @@ test("endless: the victory screen offers Endless after the next level, its rules
   eq(title(c, ns), "+1   " .. L.ENDLESS_WAVE_FMT:format(21), "and the title follows it")
 end, nil, 0.9)
 
+-- The offer outlives a /reload, a logout or a disconnect: the run is saved
+-- on its victory screen and comes back to it, and the player's click there
+-- needs no Resume after it (design.md section 5).
+test("endless: a run won before a reload comes back to its victory screen, its lines and buttons the same; Endless there runs at once, and the win stays paid and recorded once", function()
+  local c0, ns0 = won()
+  local texts = endScreen(c0, ns0)
+  c0.fire("PLAYER_LOGOUT")
+  local saved = c0.env.KeystoneKeepDB
+  local profile = T.fp(saved.profile)
+  local c, ns = session(saved)
+  local L = ns.L
+  c.slash("/kk")
+  local world = ns.Driver.getWorld()
+  eq(world and world.status, "won", "the won run is back")
+  local again, buttons = endScreen(c, ns)
+  eq(again, texts, "the title and what the run earned")
+  eq(buttons, table.concat({ L.NEXT_LEVEL_FMT:format(2), L.ENDLESS, L.RESTART, L.MAIN_MENU }, " | "), "the buttons")
+  c.click(c.button(L.MAIN_MENU))
+  local setup = ns.Panels.frames.setup
+  eq(setup.hint:GetText(), L.WON_RUN_HINT, "run setup says the won run waits")
+  c.click(setup.back)
+  c.click(c.button(L.ENDLESS))
+  eq(("%s %s %s"):format(world.status, tostring(world.endless), tostring(ns.Panels.current())), "running true draft",
+    "Endless, at the draft after wave 20")
+  c.click(ns.Panels.frames.draft.offers[1])
+  for _ = 1, 10 do c.frame(STEP) end
+  eq(world.wave, 21, "the first Endless wave started")
+  eq(T.fp(ns.db.profile), profile, "the win paid once")
+  local recent = ns.db.records.recent
+  eq(#recent .. " " .. recent[1].status, "1 won", "and recorded once")
+end, nil, 1)
+
 test("endless: played to its end in the window, an Endless run names the wave it fell on and is kept beside the win as the class's best Endless, which plays again to Verified", function()
   local c, ns, world, win = won()
   local L = ns.L
@@ -148,8 +180,8 @@ test("endless: played to its end in the window, an Endless run names the wave it
 end, nil, 2.5)
 
 -- A run saved in Endless resumes in Endless after a reload; once it ends,
--- the records note it once, as an Endless run.
-test("endless: an Endless run resumed after a reload is noted once when it ends", function()
+-- the records note it once, as an Endless run, and it is saved no more.
+test("endless: an Endless run resumed after a reload is noted once when it ends, and leaves no run to resume", function()
   local r = assert(Records.decode(Records.encode(Records.fromWorld(T.legacyRun("endless")))))
   local rp = assert(Records.replay(r, T.Sim.compile(T.Sim.contentFor(T.LEGACY))))
   local last = r.log.tick[r.log.n]
@@ -173,4 +205,6 @@ test("endless: an Endless run resumed after a reload is noted once when it ends"
   eq(#recent, 1, "noted once")
   eq(("%s %d %s"):format(recent[1].status, recent[1].wave, tostring(recent[1].endless)), "lost 31 true", "as an Endless run")
   eq(ns.db.records.endless[T.LEGACY].s, Records.encode(r), "its record, the class's best Endless")
+  c.fire("PLAYER_LOGOUT")
+  check(c.env.KeystoneKeepDB.run == nil, "ended, it is not resumed again")
 end, nil, 1.3)

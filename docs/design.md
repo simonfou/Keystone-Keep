@@ -50,14 +50,18 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   stops at is saved, in whole degrees.
 - **Trigger behaviour**: a flight's take-off opens the window, once a
   flight. With a run in progress it opens paused on the pause menu; one
-  click resumes. With no run in progress it opens on the setup screen. A
-  take-off in combat opens it when combat ends. No event names the
-  take-off: the addon reads `UnitOnTaxi` for a few seconds after the
-  player loses control and after a flight map's `TakeTaxiNode`. A
-  setting for each trigger (Off, Prompt or Open) is not built.
+  click resumes. A won run that waits opens on its victory screen. With no
+  run it opens on the setup screen. A take-off in combat opens it when
+  combat ends. No event names the take-off: the addon reads `UnitOnTaxi`
+  for a few seconds after the player loses control and after a flight
+  map's `TakeTaxiNode`. A setting for each trigger (Off, Prompt or Open)
+  is not built.
 - **Pause/resume anywhere.** The full run state is written to
   SavedVariables, so a run survives landing, `/reload` and logout, and can
-  resume on the next flight or while fishing.
+  resume on the next flight or while fishing. A won run is kept the same
+  way: it comes back to its victory screen, what it earned still listed,
+  until Endless takes it on or a new run or another class drops it. A lost
+  run, and an Endless run that ended, are not kept.
 - **Resume is always the player's action**: a paused run never resumes on
   its own. A paused run opens on a pause menu: Resume, Restart, Main menu,
   Abandon run. Restart, Abandon run and the setup screen's Start run while
@@ -320,10 +324,12 @@ Combat rules shared by every class:
     each class's Survivor, Endless wave 30 with it, unlocks its second
     dungeon set as an outfit (sections 6 and 8).
   - Built: a win's end screen offers Endless after the next level (or
-    after Restart), with its rules on the button's tooltip. Its waves
-    replay the last ten official waves in turn, each drawn again from
-    that wave's alternatives, so a lesser boss opens waves 25, 35 and 45
-    and an end boss waves 30 and 40. Each lasts as long as wave 20's gap,
+    after Restart), with its rules on the button's tooltip. The offer
+    outlives a `/reload` or a logout (section 3), and one click runs it,
+    with no Resume to press after it. Its waves replay the last ten
+    official waves in turn, each drawn again from that wave's
+    alternatives, so a lesser boss opens waves 25, 35 and 45 and an end
+    boss waves 30 and 40. Each lasts as long as wave 20's gap,
     and one cleared early brings the next at once; enemies still coming
     from the wave it replays give way to its own. The scale starts from
     wave 20's and adds 6% a wave. The enrage at wave 50, 30 waves past

@@ -30,7 +30,10 @@ inside the addon.
 - Fixed-tick driver at 20 ticks per second with capped catch-up; a Lua error
   during a tick stops the run and keeps its last good state.
 - Board drawn from pooled textures, interpolated between ticks.
-- The run in progress is saved at logout and restored paused at login.
+- The run in progress is saved at logout and restored paused at login. A
+  won run is saved too and comes back to its victory screen, with what it
+  earned and Endless still on offer, until a new run or another class
+  drops it; the setup screen says so while it waits.
 - Slash commands `/kk`, `/kk new`, `/kk reset` and `/kk perf`.
 - MIT licence.
 - Effect system core (simulation rules 2, save format 2): abilities defined

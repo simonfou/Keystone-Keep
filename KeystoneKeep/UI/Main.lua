@@ -16,8 +16,8 @@ Main.restoreFailed = false
 Main.runPaid = 0
 Main.runUnlocked = 0
 -- The best keystone the current run's win raised its class to, for the
--- end screen's line on the tower's hero; 0 when it raised none. Not
--- saved.
+-- end screen's line on the tower's hero; 0 when it raised none. Kept with
+-- the two above.
 Main.runReward = 0
 -- The ended world whose run the records noted, so a run is noted once,
 -- and the world whose Endless run they noted, so that is noted once too.
@@ -27,12 +27,17 @@ local noted, notedEndless
 Main.runEndlessBest = false
 
 -- The achievement steps the run earned (UI/Achievements.lua), each
--- { row, from, to }, for the end screen; empty when it earned none. Not
--- saved.
+-- { row, from, to }, for the end screen; empty when it earned none. Kept
+-- with the points.
 Main.runAchievements = {}
 
-local function saveRunPoints()
-	ns.db.runPoints = { paid = Main.runPaid, unlocked = Main.runUnlocked }
+local function saveEarned()
+	ns.db.runPoints = {
+		paid = Main.runPaid,
+		unlocked = Main.runUnlocked,
+		reward = Main.runReward,
+		news = ns.Achievements and ns.Achievements.saveNews(Main.runAchievements),
+	}
 end
 
 local specs = {}
@@ -324,7 +329,7 @@ local function startRun(header)
 	Main.runReward = 0
 	Main.runAchievements = {}
 	Main.runEndlessBest = false
-	saveRunPoints()
+	saveEarned()
 	ns.db.fault = nil
 	ns.db.settings.class = header.class
 	ns.Window.mainMenu = false
@@ -460,6 +465,9 @@ local function weighAchievements()
 		for i = first, #news do
 			ns.Api.print(Achievements.newsLine(news[i], true))
 		end
+		if #news >= first then
+			saveEarned()
+		end
 	end
 end
 
@@ -494,12 +502,12 @@ function Main.onProgress(world)
 	local paid = P.claim(profile, h.class, h.keystone, P.waveOf(world), won)
 	if paid > 0 then
 		Main.runPaid = Main.runPaid + paid
-		saveRunPoints()
+		saveEarned()
 		ns.Api.print(string.format(ns.L.MILESTONE_FMT, paid, ns.L["CLASS_" .. h.class]))
 	end
 	if c.unlocked > unlocked then
 		Main.runUnlocked = c.unlocked
-		saveRunPoints()
+		saveEarned()
 		levels()[h.class] = c.unlocked
 		ns.Api.print(string.format(ns.L.UNLOCKED_FMT, c.unlocked))
 	end
@@ -507,6 +515,7 @@ function Main.onProgress(world)
 	-- whatever the brag does.
 	if won and c.best > best then
 		Main.runReward = c.best
+		saveEarned()
 		if ns.Brag then
 			ns.Brag.onNewBest(world, h.class, c.best)
 		end
@@ -731,6 +740,10 @@ local function restoreRun()
 	local points = ns.db.runPoints
 	if points then
 		Main.runPaid, Main.runUnlocked = points.paid, points.unlocked
+		Main.runReward = type(points.reward) == "number" and points.reward or 0
+		if ns.Achievements then
+			Main.runAchievements = ns.Achievements.loadNews(points.news)
+		end
 	end
 	-- The run plays the class its snapshot names, whatever was chosen
 	-- since; the panels follow it while it is in progress.
@@ -801,7 +814,9 @@ function Main.onLogout()
 		}
 		return
 	end
-	if world.status == "running" then
+	-- A won run is kept for the Endless its victory screen offers. A lost
+	-- one, an Endless run that ended included, has nothing left to resume.
+	if world.status == "running" or world.status == "won" then
 		local ok, snap = pcall(ns.Sim.snapshot, world)
 		if ok and type(snap) == "string" then
 			db.run = snap

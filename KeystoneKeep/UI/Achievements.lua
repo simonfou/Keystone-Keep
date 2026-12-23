@@ -308,6 +308,38 @@ function Achievements.update(news)
 	return n
 end
 
+-- The news of Achievements.update as the saved data keeps it, a row by its
+-- id: { id = id, from = from, to = to }.
+function Achievements.saveNews(news)
+	local out = {}
+	for i = 1, #news do
+		local n = news[i]
+		out[i] = { id = n.row.id, from = n.from, to = n.to }
+	end
+	return out
+end
+
+-- The news saveNews kept, as this version reads it: an entry whose row or
+-- steps the content does not have is dropped.
+function Achievements.loadNews(saved)
+	local out = {}
+	if type(saved) ~= "table" then
+		return out
+	end
+	local byId, list = {}, rows()
+	for i = 1, #list do
+		byId[list[i].id] = list[i]
+	end
+	for i = 1, #saved do
+		local n = saved[i]
+		local row = type(n) == "table" and n.id ~= nil and byId[n.id]
+		if row and whole(n.to) and n.to <= stepCount(row) and (n.from == 0 or whole(n.from)) and n.from < n.to then
+			out[#out + 1] = { row = row, from = n.from, to = n.to }
+		end
+	end
+	return out
+end
+
 -- How many achievements have every step earned, and how many there are.
 function Achievements.totals()
 	local list, n = rows(), 0

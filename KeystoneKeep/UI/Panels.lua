@@ -335,7 +335,8 @@ local function refreshSetup(p)
 	p.back:SetText(L.BACK)
 	p.start:ClearAllPoints()
 	p.back:ClearAllPoints()
-	if ns.Driver.getWorld() then
+	local world = ns.Driver.getWorld()
+	if world then
 		p.start:SetWidth(BESIDE_W)
 		p.start:SetPoint("TOP", p.ult, "BOTTOM", -(BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
 		p.back:SetPoint("TOP", p.ult, "BOTTOM", (BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
@@ -409,8 +410,8 @@ local function refreshSetup(p)
 	p.start:SetEnabled(Main.simReady())
 	if Main.restoreFailed then
 		p.hint:SetText(L.RESTORE_KEPT)
-	elseif ns.Driver.getWorld() then
-		p.hint:SetText(L.NEW_RUN_HINT)
+	elseif world then
+		p.hint:SetText(Main.canEndless(world) and L.WON_RUN_HINT or L.NEW_RUN_HINT)
 	else
 		p.hint:SetText("")
 	end

@@ -214,6 +214,8 @@ L.CLASS_POINTS_FMT = "Talent points free: %.0f (a run uses up to %.0f)"
 L.KEEP_POINTS_FMT = "Keep points free: %.0f"
 L.RESTORE_KEPT = "A saved run could not be resumed. It stays saved until a new run starts."
 L.NEW_RUN_HINT = "Starting a run abandons the one in progress."
+-- The same line while a won run still offers Endless.
+L.WON_RUN_HINT = "Back keeps Endless. A new run or class drops it."
 L.MILESTONE_FMT = "+%.0f talent point(s) for the %s tree and The Keep."
 L.UNLOCKED_FMT = "Keystone +%.0f unlocked."
 

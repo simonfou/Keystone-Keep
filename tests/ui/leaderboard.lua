@@ -168,6 +168,9 @@ test("leaderboard: a win the window plays to its end is kept, plays again to Ver
   c.fire("PLAYER_LOGOUT")
   local c2, ns2 = session(c.env.KeystoneKeepDB)
   local count2 = countTicks(ns2)
+  -- The won run is back on its victory screen (tests/ui/endless.lua).
+  c2.slash("/kk")
+  c2.click(c2.button(L.MAIN_MENU))
   local p2 = open(c2, ns2)
   eq(rowOf(p2, ns2, T.LEGACY).state:GetText(), L.RECORD_VERIFIED, "after a reload: Verified")
   for _ = 1, 5 do c2.frame(STEP) end

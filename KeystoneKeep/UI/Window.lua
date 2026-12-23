@@ -580,8 +580,12 @@ local function nextLevel()
 	ns.Main.nextLevel()
 end
 
+-- Endless runs at once, though a reload, a hidden window or the main menu
+-- left the won run paused: the click is the player's Resume.
 local function endless()
-	ns.Driver.endless()
+	if ns.Driver.endless() then
+		ns.Driver.unpause("user")
+	end
 end
 
 local function abandon()

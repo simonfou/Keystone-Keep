@@ -1515,6 +1515,22 @@ test("hero: a win that raises the class's best names the piece it earned on the 
 end, nil, 1)
 
 -- /kk outfit is no command: it changes no outfit and prints the usage line.
+-- The victory screen a won run comes back to after a reload (design.md
+-- section 5) says all it said before.
+test("hero: after a reload the victory screen still names the achievement step and the piece the win earned", function()
+  local c, ans = foreverAddon()
+  c.itemNames[280900] = "Greaves of Glory"
+  winAt(c, ans, "WARRIOR", 10, 9)
+  c.fire("PLAYER_LOGOUT")
+  local c2, ans2 = foreverAddon({ saved = c.env.KeystoneKeepDB })
+  c2.itemNames[280900] = "Greaves of Glory"
+  c2.advance(1)
+  local world = ans2.Driver.getWorld()
+  eq(world and world.status, "won", "the won run is back")
+  local hint = ans2.Main.endHint(world)
+  check(hint:find("Achievement step: Warrior Champion, 1 of 6\nYour hero earned: Greaves of Glory", 1, true), hint)
+end, nil, 0.5)
+
 test("hero: /kk outfit is no longer a command: it prints the usage line and the hero keeps its class's best", function()
   local c, ans = foreverAddon()
   local usage = "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE
