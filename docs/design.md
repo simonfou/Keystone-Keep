@@ -436,8 +436,8 @@ content): the cast kit of the spell visual of the card that lists the
 ability, played on the hero's actor (or the creature display standing in
 for it) on Forever only, by UI/Skin.lua through Compat/Model.lua, its
 particles at half size, on a scene wider than the board so that no scene
-edge cuts them, cleared after three seconds (Content.spellKitSeconds gives
-Whirlwind's one) and on a pause, a reset, a hidden board or a new
+edge cuts them, cleared after three seconds (Content.spellKitMs ends
+Whirlwind's and Fan of Knives' sooner) and on a pause, a reset, a hidden board or a new
 world. No precast kit is used: their sounds loop.
 The options panel also has a tile on the main menu's home, which opens it
 as a screen with a Back to the home. Both places write the same saved

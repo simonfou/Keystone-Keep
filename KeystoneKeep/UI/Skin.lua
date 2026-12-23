@@ -114,7 +114,7 @@ Skin.HOLD_SECONDS, Skin.SCALE_SPEED = HOLD_SECONDS, SCALE_SPEED
 local PENDING_MAX = 16
 -- How long a spell visual kit plays before it is cleared: a one-shot cast
 -- kit ended by about 2.2 s in game, and the client still names it after.
--- Content.spellKitSeconds gives a kit a time of its own.
+-- Content.spellKitMs gives a kit a time of its own.
 local KIT_SECONDS = 3
 Skin.KIT_SECONDS = KIT_SECONDS
 
@@ -827,13 +827,13 @@ local function animate(world, n, target, attack, cast)
 			end
 		end
 		if kit then
-			local sounds, seconds = ns.Content.spellKitSound, ns.Content.spellKitSeconds
+			local sounds, ms = ns.Content.spellKitSound, ns.Content.spellKitMs
 			local sound = sounds and sounds[kit] == true
 			if not (sound and Skin.soundMuted()) then
 				-- playKit clears the kit the actor held first.
 				kitActor, kitUntil, kitSound = nil, nil, nil
 				if ns.Model.playKit(target, kit) then
-					kitActor, kitUntil, kitSound = target, t + (seconds and seconds[kit] or KIT_SECONDS), sound
+					kitActor, kitUntil, kitSound = target, t + (ms and ms[kit] and ms[kit] / 1000 or KIT_SECONDS), sound
 				end
 			end
 		end

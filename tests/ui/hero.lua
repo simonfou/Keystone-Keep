@@ -2223,7 +2223,26 @@ test("hero kits: Whirlwind's kit ends with its swing, after one second", functio
   eq(kits(scene.log), "0 369/true 0", "cleared by 1.1 s")
 end)
 
--- The same look: "Le hunter, je ne vois pas d'animation pour les trap".
+-- The next look, the same day: Fan of Knives covered too much of the board.
+test("hero kits: Fan of Knives' kit ends after a quarter of a second", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content, {
+    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
+  })
+  local w = run("ROGUE")
+  local worn = outfit(bns, c, "ROGUE")
+  check(untilShown(bns, c, w, worn), "the Rogue's hero shows")
+  local _, scene = hero(bns, c)
+  fire(bns, c, w, 4026)
+  play(bns, c, w, 1, worn)
+  c.time = c.time + 0.1
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 11409/true", "the knives fly at 0.1 s")
+  c.time = c.time + 0.2
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 11409/true 0", "cleared by 0.3 s")
+end)
+
+-- An earlier look: "Le hunter, je ne vois pas d'animation pour les trap".
 test("hero kits: a Hunter's traps play a fire or frost cast, not their own empty kit", function()
   local bns, c = heroed(nil, nil, nil, ns.Content, {
     state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },

@@ -17,9 +17,12 @@ local addonName, ns = ...
 -- attacks (Holy Strike) play nothing.
 -- Content.spellKitSound names the kits that carry a sound (a
 -- SpellVisualKitEffect of type 5): the spell-sound mute plays none of
--- them. Content.spellKitSeconds shortens a kit: the client gives a kit no
+-- them. Content.spellKitMs shortens a kit, in milliseconds: the client gives a kit no
 -- speed, only an end. Whirlwind's is a state that turns until it is cleared,
--- so it ends with the swing (UI/Skin.lua, GESTURE_SECONDS).
+-- so it ends with the swing (UI/Skin.lua, GESTURE_SECONDS). Fan of Knives
+-- throws its knives 22 yards out over a second, whatever the size of its
+-- particles: it ends as the first ones reach the board's edge, about 5
+-- yards from the hero at the hero's size there.
 
 local Content = ns.Content or {}
 ns.Content = Content
@@ -176,8 +179,9 @@ Content.spellKit = {
   },
 }
 
-Content.spellKitSeconds = {
-  [369] = 1, -- Whirlwind
+Content.spellKitMs = {
+  [369] = 1000, -- Whirlwind
+  [11409] = 250, -- Fan of Knives
 }
 
 Content.spellKitSound = {
