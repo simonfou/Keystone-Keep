@@ -40,7 +40,7 @@ local Impacts = {}
 ns.Impacts = Impacts
 
 local UNIT = 256
-local SLOTS, LAYERS = 6, 3
+local SLOTS, LAYERS = 6, 4
 -- A look's unit is its target's drawn width, within these two at the
 -- default board (px, grown with it), so an impact on a boss does not
 -- cover the board; a ground look's is its area's width, at least GROUND_PX.
@@ -66,7 +66,9 @@ local FINE_RING = 167074 -- t_vfx_ring_ff, on black
 local GLOW = 166283 -- greyglowball64, on black
 local FIRE_BOOK = 1624470 -- flipbook_fire_style_a, 4 by 4
 local FIRE_RING = 8533106 -- moltenblast_impact_chest, on black
-local CLOUD_BOOK = 8533010 -- pestilence_impact_chest, 8 by 8
+local LAVA = 166445 -- lavaground
+local COLUMN = 166722 -- ribbonblur1d, lying: its foot at the left
+local FLAME_JET = 166715 -- ribbonblur1bea, on black
 local FLAME_BOOK = 4620760 -- flamelicksmall, 4 by 4
 local SHADOW_BOOK = 166183 -- flamelick_purple, 4 by 4
 local SHADOW_RING = 166825 -- shadowring, on black
@@ -203,11 +205,18 @@ local LOOKS = {
 		{ file = GOLD_STAR, ms = 440, w = 1.4, w2 = 2.8, hold = 0.3, tilt = true },
 	},
 	-- On the ground, in the area's width.
+	-- After the model both spells play on the ground, flamestrike_impact_base:
+	-- a column of fire with ragged tips over cracked lava that outlasts it.
+	-- The column's file ends in a bright straight edge at its foot, which
+	-- the cloud, drawn over it and lasting longer, hides.
 	blast = {
 		ground = true,
-		{ file = CLOUD_BOOK, ms = 700, w = 1, w2 = 1.35, side = 8, frames = 32, r = 1, g = 0.5, b = 0.12, hold = 0.45 },
-		{ file = FIRE_RING, ms = 520, w = 0.35, w2 = 1.4, r = 1, g = 0.55, b = 0.12, hold = 0.25, spin = 30 },
-		{ file = GLOW, ms = 380, w = 0.8, w2 = 1.6, r = 1, g = 0.62, b = 0.2 },
+		{ file = LAVA, ms = 1500, w = 1.5, hold = 0.5 },
+		{ file = COLUMN, ms = 760, w = 0.35, h = 0.5, w2 = 0.7, h2 = 2, y = -0.05, foot = true, r = 0.9, g = 0.55, b = 0.25,
+			hold = 0.4, turn = 90 },
+		{ file = SMOKE_BOOK, ms = 1000, w = 1, h = 0.85, w2 = 1.6, h2 = 1.2, y = -0.12, side = 8, frames = 32, mix = true,
+			r = 1, g = 0.42, b = 0.05, hold = 0.65 },
+		{ file = FLAME_JET, ms = 900, w = 0.6, h = 0.55, w2 = 1.2, h2 = 1.6, y = -0.5, foot = true, r = 1, g = 0.6, b = 0.25, hold = 0.45 },
 	},
 	flames = {
 		ground = true,

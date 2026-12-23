@@ -250,7 +250,8 @@ Content.spellKitSound = {
 -- blast, flames, icetrap and frostnova lie on the ground: they show once,
 -- where the ability's area is centred and as wide as it, in place of a
 -- look on each enemy in it. The Hunter's traps take theirs on the area
--- they set off, not on the drop.
+-- they set off, not on the drop. blast follows the kit Explosive Trap and
+-- Flamestrike play on the ground itself (TargetType 3).
 Content.impactMelee = "slash"
 
 Content.impactSchool = {

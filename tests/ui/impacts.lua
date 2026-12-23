@@ -258,6 +258,31 @@ test("impacts: each of the Hunter's traps goes off on the ground, where it was l
   end
 end, nil, 1)
 
+-- Intent: a Hunter's player found that Explosive Trap's burst was not the
+-- game's: there, a column of fire shoots up over cracked ground, which
+-- glows on after it.
+test("impacts: Explosive Trap sends a column of fire up from its area, and the ground there glows on after it", function()
+  local s = still("HUNTER", nil, 1)
+  local EXPLOSIVE_TRAP, CRACKED_GROUND = 3061, 166445
+  local radius = 12 * UNIT
+  s.ns.Board.onEvent("area", s.tower, EXPLOSIVE_TRAP, 0, 0, radius)
+  local highest = 0
+  for _ = 1, 10 do
+    s.render(0.05)
+    local list = pictures(s.c, s.ns)
+    check(#list > 0, "it shows")
+    local _, _, _, top, side = box(s.c, s.ns, list)
+    highest = math.max(highest, top / (2 * radius * side / (2 * s.w.arenaHalf)))
+  end
+  check(highest >= 1.5, ("the fire's top: %.2f of the area's width over its middle, at least 1.5"):format(highest))
+  s.render(0.7)
+  local after = pictures(s.c, s.ns)
+  eq(#after, 1, "pictures 1.2 s after it went off")
+  eq(after[1].file, CRACKED_GROUND, "the one left, the cracked ground")
+  s.render(0.4)
+  eq(#pictures(s.c, s.ns), 0, "pictures 1.6 s after")
+end, nil, 0.5)
+
 -- The look the content gives an ability's hits: its own entry's, else none
 -- for a pet's own attack, else its kind's.
 local function lookOf(class, as)
