@@ -870,7 +870,6 @@ def cmd_start():
                      start_new_session=True, env=env)
     print("session starting: click Allow in KDE's dialog, then keep your "
           "hands off the keyboard and mouse", flush=True)
-    stop = ("python3 %s stop" % os.path.abspath(__file__))
     deadline = time.time() + ALLOW_LIMIT + SETTLE_LIMIT + 40
     shown = None
     while time.time() < deadline:

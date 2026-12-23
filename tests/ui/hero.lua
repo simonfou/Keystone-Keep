@@ -1615,7 +1615,7 @@ test("hero: /kk state's hero line reads loading, shown, or failed and the step a
   eq(heroLine(c), "Hero: shown", "shown")
 end, nil, 0.4)
 
--- The race the hero shows (the captain's ruling of 2026-12-19: the
+-- The race the hero shows (the rule: the
 -- player's race when it can play the class on Forever, else a race of
 -- their faction that can). The races and their classes are Forever's
 -- CharBaseInfo of build 71542; race ids are the third result of UnitRace.
@@ -1656,13 +1656,13 @@ test("hero: every class of every race and faction gets its own race when it can 
       end
     end
   end
-  -- The replacements the ruling names, Alliance then Horde.
+  -- The replacements the rule names, Alliance then Horde.
   local want = { PALADIN = { 1, 5 }, HUNTER = { 3, 2 }, ROGUE = { 1, 5 }, PRIEST = { 1, 5 }, SHAMAN = { 3, 2 },
     MAGE = { 1, 5 }, WARLOCK = { 1, 5 }, DRUID = { 4, 6 } }
   for class, ids in pairs(want) do
     local races = ns.Content.heroRaces.stand[class]
     if not races then T.fail(class .. ": no replacement") end
-    eq(races.Alliance .. " " .. races.Horde, ids[1] .. " " .. ids[2], class .. ": the ruling's replacements")
+    eq(races.Alliance .. " " .. races.Horde, ids[1] .. " " .. ids[2], class .. ": the rule's replacements")
   end
   for class in pairs(want) do
     eq(Skin.heroRace(class, 10, "Alliance"), nil, class .. ": an unknown race keeps the player")

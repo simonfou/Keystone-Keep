@@ -300,7 +300,7 @@ Combat rules shared by every class:
   most: well over it from level 7.
 - **Affixes**: Mythic+ affixes in tower-defense form, fixed per keystone
   level from a data table (`rules.affixes`: a row is active from its level
-  up). The schedule, decided with the owner: none from +1 to +5; Fortified
+  up). The schedule: none from +1 to +5; Fortified
   at +6 (regular enemies, +3% health and damage); Mortal Wound (each melee
   hit on the tower cuts its healing 9% more, up to 10 stacks) and
   Bolstering, shown as Battle Shout (+2% health and melee damage a stack,
