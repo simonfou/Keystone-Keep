@@ -645,7 +645,7 @@ test("hero: its scene leaves room around the body at the display's size, raised 
   local board = bns.Board.frame
   local scale = 500 / (2 * w.arenaHalf)
   -- The display's scene is 42 units on a side (tests/ui/skin.lua): the
-  -- hero's is 3.0 times that, and its camera 2.2 times as far as the
+  -- hero's is 3.0 times that, and its camera 3.0 times as far as the
   -- framing test above reads, so the body draws at the display's size.
   eq(scene.w, 42 * 3.0 * 256 * scale, "126 arena units wide")
   eq(scene.h, scene.w, "and as high")
@@ -2251,6 +2251,49 @@ test("hero kits: a pause, a reset, a hidden board and a new world clear the kit 
   eq(kits(scene.log), "0 369/true 0", "a new world clears it")
 end)
 
+-- Asked for after a look in game on 2026-12-23, where the effect still met
+-- the edge of a scene three times the body: "si tu garde le meme frame, mais
+-- que tu réduit la grosseur de l'animation sa serait parfait".
+test("hero kits: a kit's particles draw at half size while it plays, and their own size after", function()
+  local bns, c, w, worn, scene, actor = kitHero()
+  local function calls()
+    local out = {}
+    for _, e in ipairs(scene.log) do
+      if e[1] == "SetSpellVisualKit" then
+        out[#out + 1] = "kit " .. tostring(e[2])
+      elseif e[1] == "SetParticleOverrideScale" then
+        out[#out + 1] = "scale " .. tostring(e[2])
+      end
+    end
+    return table.concat(out, ", ")
+  end
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(calls(), "kit 0, scale 0.5, kit 369", "half size before the kit starts")
+  c.time = c.time + bns.Skin.KIT_SECONDS
+  play(bns, c, w, 1, worn)
+  eq(calls(), "kit 0, scale 0.5, kit 369, kit 0, scale nil", "lifted when the kit clears")
+
+  -- A client that refuses nil gets their own size, 1.
+  bns, c, w, worn, scene, actor = kitHero()
+  local scales = {}
+  rawset(actor, "SetParticleOverrideScale", function(_, v)
+    if v == nil then error("bad argument", 2) end
+    scales[#scales + 1] = v
+  end)
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  bns.Board.frame:Hide()
+  eq(table.concat(scales, " "), "0.5 1", "half size, then 1 when nil is refused")
+
+  -- A client without the call still plays the kit.
+  bns, c, w, worn, scene, actor = kitHero()
+  rawset(actor, "SetParticleOverrideScale", false)
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true", "the kit plays at its own size")
+end)
+
 test("hero kits: a client without the call or one that raises on it plays none and the gesture goes on", function()
   local bns, c, w, worn, scene, actor = kitHero()
   rawset(actor, "SetSpellVisualKit", false)
@@ -2352,6 +2395,26 @@ test("hero kits: a stand-in display of a class with no display-level gesture sti
   play(bns, c, w, 1)
   eq(anims(d.log), "", "no gesture plays on it")
   eq(kits(d.log), "0 369/true", "Whirlwind's kit plays all the same")
+end)
+
+-- The visuals were asked for on Forever, and their kits are its own.
+test("hero kits: on Classic Era the skin's display plays none, not even a kit without a sound", function()
+  local c = T.client()
+  local bns = { Content = ns.Content, Sim = Sim }
+  for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
+    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    c.load(rel, bns)
+  end
+  local board = bns.Board.create(c.UIParent)
+  board:SetSize(500, 500)
+  board:SetPoint("CENTER", c.UIParent, "CENTER", 0, 0)
+  local w = run("WARRIOR")
+  play(bns, c, w, 10)
+  eq(displayShown(bns, c), 14541, "the Warrior's display shows")
+  check(not ns.Content.spellKitSound[SHIELD_SLAM_KIT], "Shield Slam's kit carries no sound, so no mute hides it")
+  fire(bns, c, w, SHIELD_SLAM_ID)
+  play(bns, c, w, 1)
+  eq(kits(displayScene(bns, c).log), "", "no kit")
 end)
 
 test("hero kits: a form over a hero that failed plays the kit, and a hidden board clears it", function()

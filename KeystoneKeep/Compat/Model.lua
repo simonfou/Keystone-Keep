@@ -465,24 +465,51 @@ function Model.animate(actor, anim, speed)
 	return 1
 end
 
+-- How large a kit's particles draw while it plays, against their own
+-- size. A cast kit's particles reach past the scene's rectangle, which
+-- cuts them along a straight edge in game, even with the hero's scene at
+-- three times the body; the scene's size is kept and the particles shrink.
+Model.KIT_PARTICLE_SCALE = 0.5
+
+-- Sets or, with nil, lifts the actor's particle scale. Optional: a client
+-- without the call, or one that raises, keeps the particles' size; one
+-- that refuses nil gets 1, their own size.
+local function particleScale(actor, scale)
+	local set = actor.SetParticleOverrideScale
+	if type(set) ~= "function" then
+		return
+	end
+	if not pcall(set, actor, scale) and scale == nil then
+		pcall(set, actor, 1)
+	end
+end
+
 -- Plays spell visual kit on actor once (oneShot), after clearing the kit
--- it held: the actor keeps one kit at a time. Whether the kit was given:
--- an actor without SetSpellVisualKit, or a call that raises, plays none
--- and the model keeps what it plays.
+-- it held: the actor keeps one kit at a time. Its particles draw at
+-- KIT_PARTICLE_SCALE until clearKit. Whether the kit was given: an actor
+-- without SetSpellVisualKit, or a call that raises, plays none and the
+-- model keeps what it plays.
 function Model.playKit(actor, kit)
 	local set = actor.SetSpellVisualKit
 	if type(set) ~= "function" then
 		return false
 	end
 	pcall(set, actor, 0)
-	return (pcall(set, actor, kit, true))
+	particleScale(actor, Model.KIT_PARTICLE_SCALE)
+	if pcall(set, actor, kit, true) then
+		return true
+	end
+	particleScale(actor, nil)
+	return false
 end
 
--- Clears the actor's kit. A oneShot kit ends by itself, but the client
--- goes on answering its number, so a kit is cleared by the caller.
+-- Clears the actor's kit and its particle scale. A oneShot kit ends by
+-- itself, but the client goes on answering its number, so a kit is
+-- cleared by the caller.
 function Model.clearKit(actor)
 	local set = actor.SetSpellVisualKit
 	if type(set) == "function" then
 		pcall(set, actor, 0)
+		particleScale(actor, nil)
 	end
 end

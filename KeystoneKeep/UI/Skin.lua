@@ -801,7 +801,8 @@ local function animate(world, n, target, attack, cast)
 		local Sim = ns.Sim
 		local Defs = Sim.Defs
 		local anim, cd, kit, kitCd
-		local kits = ns.Content and ns.Content.spellKit
+		-- The kits are Forever's own numbers: another client plays none.
+		local kits = heroClient() and ns.Content and ns.Content.spellKit
 		kits = kits and world.header and kits[world.header.class]
 		for i = 1, n do
 			if pendSrc[i] == tower then

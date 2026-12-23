@@ -303,8 +303,10 @@ inside the addon.
     gesture before the model pauses, and the end screen lets it finish
     and stand;
   - on Forever, the rarest ability of a render that has a spell visual
-    plays its cast kit on the hero, or on the creature display that stands in for it, once, gesture or not, cleared after three seconds and on a
-    pause, a reset, a hidden board or a new world (Content/SpellKits.lua,
+    plays its cast kit on the hero, or on the creature display that
+    stands in for it, once, gesture or not, its particles at half size,
+    cleared after three seconds and on a pause, a reset,
+    a hidden board or a new world (Content/SpellKits.lua,
     presentation only: no simulation or content change). Buffs, the base
     attack and abilities without a visual play none; a spell-sound mute
     in the options, beside the chat mute, leaves out the kits that carry a

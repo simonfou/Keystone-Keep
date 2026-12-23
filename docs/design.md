@@ -433,8 +433,10 @@ saved data that does not load keeps it on. Muted, the hero leaves out the cast
 visuals whose kit carries a sound (Content.spellKitSound). The visuals
 themselves are presentation only (Content/SpellKits.lua, outside the hashed
 content): the cast kit of the spell visual of the card that lists the
-ability, played on the hero's actor by UI/Skin.lua through Compat/Model.lua,
-cleared after three seconds and on a pause, a reset, a hidden board or a new
+ability, played on the hero's actor (or the creature display standing in
+for it) on Forever only, by UI/Skin.lua through Compat/Model.lua, its
+particles at half size to keep them inside the scene's rectangle, cleared
+after three seconds and on a pause, a reset, a hidden board or a new
 world. No precast kit is used: their sounds loop.
 The options panel also has a tile on the main menu's home, which opens it
 as a screen with a Back to the home. Both places write the same saved
