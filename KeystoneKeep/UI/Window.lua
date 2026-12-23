@@ -509,9 +509,15 @@ local function buildOverlay()
 	bg:SetAllPoints(overlay)
 	bg:SetColorTexture(0, 0, 0, 0.85)
 
+	-- The overlay's centre is the board's. Anchored to the board, which has
+	-- no size until the window's first show, the menu was laid out with no
+	-- rectangle while the window was hidden, and the client did not lay it
+	-- out again when the board got its size: the first open after a login
+	-- or /reload drew no menu until the window was moved (Forever 1.60,
+	-- 2026-12-22).
 	menu = CreateFrame("Frame", nil, overlay)
 	menu:SetSize(MENU_W, MENU_H)
-	menu:SetPoint("CENTER", board, "CENTER", 0, 0)
+	menu:SetPoint("CENTER", overlay, "CENTER", 0, 0)
 
 	for i = 1, MENU_BUTTONS do
 		local b = makeButton(menu, BUTTON_W)

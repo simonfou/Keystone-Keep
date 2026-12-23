@@ -2,10 +2,13 @@
 -- flight path shows the game), on the mock client: whatever order the
 -- client reads the take-off in, once a flight, on the pause menu of a
 -- run in progress (design.md section 3), never for a fear or a refused
--- flight, and after combat when the flight starts in it.
+-- flight, and after combat when the flight starts in it. The first flight
+-- after login draws the saved run's pause menu (asked for on 2026-12-22:
+-- that window opened with a dark board and no menu until it was moved),
+-- on a client that lays regions out as the game does.
 
 local T = ...
-local test, eq, check = T.test, T.eq, T.check
+local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
 
 local STEP = 0.05
 
@@ -79,6 +82,37 @@ test("flight: a run in progress opens paused on its pause menu, and one click re
   for _ = 1, 20 do c.frame(STEP) end
   eq(world.tick, tick, "the run stays paused")
   check(Driver.getWorld() == world, "the same run")
+  c.click(c.button(L.RESUME))
+  for _ = 1, 20 do c.frame(STEP) end
+  check(world.tick > tick, "Resume plays it on")
+end, nil, 0.6)
+
+test("flight: the first flight after login draws the saved run's pause menu, and one click resumes", function()
+  local first = T.client()
+  local fns = first.start()
+  first.seedRandom(5)
+  first.slash("/kk new")
+  first.click(fns.Panels.frames.draft.offers[1])
+  for _ = 1, 20 do first.frame(STEP) end
+  first.fire("PLAYER_LOGOUT")
+  local saved = deepCopy(first.env.KeystoneKeepDB)
+  check(type(saved.run) == "string", "the run saved at logout")
+
+  local c = T.client({ saved = saved, lazyRects = true })
+  local ns = c.start()
+  local L, Driver = ns.L, ns.Driver
+  c.advance(1, STEP)
+  check(not ns.Window.isShown(), "hidden at login")
+  c.takeTaxi(3)
+  c.advance(0.4, STEP)
+  c.onTaxi = true
+  c.fire("PLAYER_CONTROL_LOST")
+  check(ns.Window.isShown(), "the flight opens the window")
+  c.frame(STEP)
+  eq(menuLabels(c, ns), "RESUME RESTART MAIN_MENU ABANDON", "on the saved run's pause menu")
+  eq(T.overlayProblem(c, ns), nil, "the pause menu drawn")
+  local world = Driver.getWorld()
+  local tick = world.tick
   c.click(c.button(L.RESUME))
   for _ = 1, 20 do c.frame(STEP) end
   check(world.tick > tick, "Resume plays it on")

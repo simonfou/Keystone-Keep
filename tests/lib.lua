@@ -731,8 +731,8 @@ function T.overlap(a, b)
 end
 
 -- Why the window's overlay breaks its rule, or nil: a shown overlay holds
--- the menu or exactly one panel, shown in it (visible too while the window
--- is), with at least one enabled button.
+-- the menu or exactly one panel, shown in it (visible and laid out with a
+-- rectangle too while the window is), with at least one enabled button.
 function T.overlayProblem(c, ns)
   local overlay, menu = ns.Window.overlayFrames()
   if not overlay then return nil end
@@ -756,6 +756,7 @@ function T.overlayProblem(c, ns)
   if #held ~= 1 then return ("the overlay holds %d of the menu and the panels: %s"):format(#held, table.concat(names, " ")) end
   local content = held[1]
   if overlay:IsVisible() and not content:IsVisible() then return names[1] .. " is shown but not visible" end
+  if overlay:IsVisible() and not c.rect(content) then return names[1] .. " has no rectangle: the client draws none of it" end
   local buttons = T.enabledButtons(c, content)
   if #buttons == 0 then return names[1] .. " shows no enabled button" end
   if content == menu then

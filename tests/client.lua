@@ -146,6 +146,22 @@
 -- or for every category when id is nil: each setting with a default is
 -- set to it, a setting with a nil default is left. While
 -- c.settingsRaise names a function of Settings, that function raises.
+--
+-- Without options the mock resolves every rectangle afresh on each read.
+-- With opts.lazyRects it lays regions out as Forever 1.60 did in game on
+-- 2026-12-22, when the pause menu of a window first shown after a
+-- /reload drew nothing (IsRectValid false, GetRect no value) until the
+-- window was anchored again. A region is laid out at the end of a frame,
+-- or when its rectangle is read, once it or an ancestor was anchored,
+-- sized or given a new scale, or moved with StopMovingOrSizing (a drag
+-- ends there); a SetScale to the scale it has lays nothing out. A region
+-- laid out with no rectangle keeps none, whatever happens later to a
+-- region it is anchored to that is not its ancestor: the client draws
+-- nothing of it and c.click refuses its buttons. A region laid out with
+-- a rectangle follows every region it is anchored to. Inferred, not read:
+-- a region other than a font string has no rectangle without a size or
+-- two opposite anchors (the board, which has neither until the window's
+-- first show, is the only region the menu hung from).
 
 local T = ...
 local Loader = T.Loader
@@ -251,6 +267,22 @@ function Client.new(opts)
     return r
   end
 
+  -- With opts.lazyRects, r and its descendants wait for their next
+  -- layout (laidOut nil).
+  local lazy = opts.lazyRects
+  local function relayout(r)
+    if not lazy then return end
+    r.laidOut = nil
+    for _, child in ipairs(r.children) do relayout(child) end
+  end
+  -- Sets r's explicit size, laying it out again when it changed.
+  local function resize(r, w, h)
+    if w ~= r.w or h ~= r.h then
+      r.w, r.h = w, h
+      relayout(r)
+    end
+  end
+
   function Region:IsShown() return self.shown end
   function Region:IsVisible()
     local r = self
@@ -332,6 +364,7 @@ function Client.new(opts)
     if not H_PART[relPoint] then error("SetPoint: bad relative anchor " .. tostring(relPoint), 2) end
     if rel == self then error("SetPoint: a region anchored to itself", 2) end
     local p = { point = point, rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 }
+    relayout(self)
     for i, q in ipairs(self.points) do
       if q.point == point then
         self.points[i] = p
@@ -341,7 +374,10 @@ function Client.new(opts)
     self.points[#self.points + 1] = p
   end
   Region.SetPoint = setPoint
-  function Region:ClearAllPoints() self.points = {} end
+  function Region:ClearAllPoints()
+    self.points = {}
+    relayout(self)
+  end
   function Region:SetAllPoints(rel)
     rel = relative(self, rel)
     self.points = {}
@@ -353,17 +389,17 @@ function Client.new(opts)
     if not p then return nil end
     return p.point, p.rel, p.relPoint, p.x, p.y
   end
-  function Region:SetSize(w, h) self.w, self.h = w, h end
-  function Region:SetWidth(w) self.w = w end
-  function Region:SetHeight(h) self.h = h end
+  function Region:SetSize(w, h) resize(self, w, h) end
+  function Region:SetWidth(w) resize(self, w, self.h) end
+  function Region:SetHeight(h) resize(self, self.w, h) end
   function Region:SetAlpha(a) self.alpha = a end
   function Region:GetAlpha() return self.alpha end
 
   -- The rectangle a region's anchors and size give, as left, bottom,
   -- width, height on the screen: its offsets and size count in its own
   -- effective scale. nil when its anchors do not fix it.
-  local function rect(r, depth)
-    if r == c.UIParent then return 0, 0, c.screenW, c.screenH end
+  local rect
+  local function place(r, depth)
     depth = (depth or 0) + 1
     if depth > 50 then error("anchor loop", 0) end
     local s = r:GetEffectiveScale()
@@ -379,17 +415,28 @@ function Client.new(opts)
       if v == "BOTTOM" then bottom = ay elseif v == "TOP" then top = ay else cy = ay end
     end
     local w, h = (r.w or 0) * s, (r.h or 0) * s
+    if lazy and r.kind ~= "FontString" then w, h = r.w and r.w * s, r.h and r.h * s end
     if left and right then w = right - left
+    elseif not w then return nil
     elseif left then right = left + w
     elseif right then left = right - w
     elseif cx then left = cx - w / 2
     else return nil end
     if bottom and top then h = top - bottom
+    elseif not h then return nil
     elseif bottom then top = bottom + h
     elseif top then bottom = top - h
     elseif cy then bottom = cy - h / 2
     else return nil end
     return left, bottom, w, h
+  end
+  rect = function(r, depth)
+    if r == c.UIParent then return 0, 0, c.screenW, c.screenH end
+    if not lazy then return place(r, depth) end
+    if r.laidOut == false then return nil end
+    local l, b, w, h = place(r, depth)
+    if r.laidOut == nil then r.laidOut = l ~= nil end
+    return l, b, w, h
   end
   c.rect = rect
 
@@ -475,7 +522,7 @@ function Client.new(opts)
     local info = c.atlases[name:lower()]
     if not info then error("SetAtlas: no atlas " .. name, 2) end
     image(self, nil, nil, nil, name)
-    if useAtlasSize then self.w, self.h = info.width, info.height end
+    if useAtlasSize then resize(self, info.width, info.height) end
   end
   function Texture:SetDesaturated(on) self.desaturated = on end
   function Texture:SetDrawLayer(layer, sub)
@@ -545,7 +592,12 @@ function Client.new(opts)
       fn(...)
     end
   end
-  function Frame:SetScale(s) self.scale = s end
+  function Frame:SetScale(s)
+    if s ~= self.scale then
+      self.scale = s
+      relayout(self)
+    end
+  end
   function Frame:GetScale() return self.scale end
   function Frame:SetFrameLevel(n) self.level = n end
   -- A frame not given a level stands one above its parent.
@@ -561,7 +613,8 @@ function Client.new(opts)
     self.events[event] = true
   end
   Frame.SetMovable, Frame.SetResizable, Frame.SetClampedToScreen, Frame.SetDontSavePosition = noop, noop, noop, noop
-  Frame.StartMoving, Frame.StartSizing, Frame.StopMovingOrSizing = noop, noop, noop
+  Frame.StartMoving, Frame.StartSizing = noop, noop
+  Frame.StopMovingOrSizing = relayout
   function Frame:RegisterForDrag(...)
     local list = {}
     for i = 1, select("#", ...) do
@@ -1218,6 +1271,11 @@ function Client.new(opts)
       end)
       for _, t in ipairs(due) do run(t.fn) end
     end
+    if lazy then
+      for _, r in ipairs(c.regions) do
+        if r.laidOut == nil then rect(r) end
+      end
+    end
   end
 
   -- Frames of step seconds (0.1 by default) until seconds have passed.
@@ -1257,6 +1315,7 @@ function Client.new(opts)
     mouseButton = mouseButton or "LeftButton"
     if not b:IsVisible() then error("click on a button that is not shown: " .. tostring(b.text), 2) end
     if not b.enabled then error("click on a disabled button: " .. tostring(b.text), 2) end
+    if lazy and not rect(b) then error("click on a button the client does not draw: " .. tostring(b.text), 2) end
     if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
     if b.kind == "CheckButton" then b.checked = not b.checked end
     local fn = b.scripts.OnClick
@@ -1388,7 +1447,8 @@ function Client.new(opts)
     points = function(v) return list(v, anchor) end,
     alpha = number, scale = number,
     children = function(v) return list(v, isRegion) end,
-    w = optional("number"), h = optional("number"), level = optional("number"), strata = optional("string"),
+    w = optional("number"), h = optional("number"), laidOut = optional("boolean"),
+    level = optional("number"), strata = optional("string"),
     mouse = optional("boolean"), bounds = function(v) return v == nil or list(v, number) end,
     scripts = function(v) return v == nil or map(v, "function") end,
     events = function(v) return v == nil or map(v, "boolean") end,
