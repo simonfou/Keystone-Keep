@@ -184,7 +184,8 @@ test("reset: the window asks first, Reset everything works after three seconds, 
   local confirm = c.button(L.RESET_CONFIRM)
   check(#c.buttons(L.CANCEL) == 1, "Cancel beside it")
   check(not confirm.enabled, "Reset everything is shut at first")
-  check(shows(c, L.RESET_TITLE) and not shows(c, L.SETTING_MUTE) and #c.buttons(L.RESET_BUTTON) == 0,
+  check(shows(c, L.RESET_TITLE) and not shows(c, L.SETTING_MUTE) and not shows(c, L.SETTING_SPELL_SOUND)
+    and #c.buttons(L.RESET_BUTTON) == 0,
     "the question replaces the settings")
   -- A click that lands before the button's state is redrawn.
   confirm.scripts.OnClick(confirm, "LeftButton", false)

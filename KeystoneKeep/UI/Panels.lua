@@ -1622,7 +1622,7 @@ local function buildOptions(p)
 
 	-- A box's label is the panel's own text, not the box's child, so it
 	-- hides on its own.
-	p.settingsWidgets = { p.mute, p.mute.labelText, p.channel, p.version, p.version.labelText, p.hint, p.reset }
+	p.settingsWidgets = { p.mute, p.mute.labelText, p.spellSound, p.spellSound.labelText, p.channel, p.version, p.version.labelText, p.hint, p.reset }
 	for _, r in ipairs(p.channels) do
 		p.settingsWidgets[#p.settingsWidgets + 1] = r
 		p.settingsWidgets[#p.settingsWidgets + 1] = r.labelText

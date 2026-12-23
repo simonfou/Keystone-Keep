@@ -428,8 +428,8 @@ and the version notice's switch sit in the addon's own options panel,
 which a gear left of the window's Pause button opens; it pauses the run,
 and closing it shows what it covered, so the run goes on only on Resume.
 The same panel holds the spell-sound mute, under the chat one and in the
-game's settings too: off at install, a reset only turns it on, and saved
-data that does not load keeps it on. Muted, the hero leaves out the cast
+game's settings too: off at install; the settings panel's Defaults button turns it on, and
+saved data that does not load keeps it on. Muted, the hero leaves out the cast
 visuals whose kit carries a sound (Content.spellKitSound). The visuals
 themselves are presentation only (Content/SpellKits.lua, outside the hashed
 content): the cast kit of the spell visual of the card that lists the
