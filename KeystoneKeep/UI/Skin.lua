@@ -78,8 +78,12 @@ local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 -- is smaller than the body the client draws: framed from it alone, the
 -- boots fell past the scene's bottom edge and the bow reached a side, in
 -- game.
-local HERO_ROOM = 1.4
+local HERO_ROOM = 2.2
 local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
+-- Where the ability rows stand above the hero's scene: the top the scene
+-- had at room 1.4. Widening the room for the cast visuals, which the
+-- scene's edge cut off in game, must not push the rows up.
+local HERO_TOP_UNITS = 13.1 + SIZE_UNITS * 1.4 / 2
 -- How far the hero's scene's centre stands over the tower's. Its soles
 -- then draw about 14 units under the tower's centre and 2.5 over the
 -- scene's bottom edge (an in-game capture): where they stood before the
@@ -1060,7 +1064,7 @@ end
 -- centre, at scale: the hero's while the hero shows, else the display's.
 function Skin.top(scale)
 	if heroOn then
-		return (HERO_RAISE_UNITS + HERO_SIZE_UNITS / 2) * UNIT * scale
+		return HERO_TOP_UNITS * UNIT * scale
 	end
 	return (RAISE_UNITS + SIZE_UNITS / 2) * UNIT * scale
 end

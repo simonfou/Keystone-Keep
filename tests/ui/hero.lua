@@ -611,9 +611,9 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local bns, c, shown = framed(false)
   check(shown, "no box: shown")
   local _, scene, a = hero(bns, c)
-  -- The hero's room (the test below) sets every hero's camera 1.4 times
+  -- The hero's room (the test below) sets every hero's camera 2.2 times
   -- as far as its framing asks.
-  eq(table.concat(scene.last.SetCameraPosition, " "), "-5.88 0 1.1", "no box: the fixed camera, 1.4 times as far")
+  eq(table.concat(scene.last.SetCameraPosition, " "), "-9.24 0 1.1", "no box: the fixed camera, 2.2 times as far")
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(scene.last.SetCameraFieldOfView[1], 0.7, "the field of view")
   eq(("%.4f"):format(a.last.SetYaw[1]), ("%.4f"):format(math.pi), "facing the camera")
@@ -626,8 +626,8 @@ test("hero: framed from the front, from its box or the fixed camera; a box holdi
   local b = c.unitBox
   local dx, dy, dz = b[4] - b[1], b[5] - b[2], b[6] - b[3]
   local d = math.sqrt(dx * dx + dy * dy + dz * dz) / 2 / math.sin(0.35)
-  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-1.4 * d),
-    "the box: level, at 1.4 times the sphere's distance")
+  eq(("%.4f %.4f %.4f"):format(unpack(scene.last.SetCameraPosition)), ("%.4f 0.0000 0.0000"):format(-2.2 * d),
+    "the box: level, at 2.2 times the sphere's distance")
   check(d > 3.5 and d < 4.3, "near the distance seen working: " .. d)
   eq(table.concat(scene.last.SetCameraOrientationByYawPitchRoll, " "), "0 0 0", "level")
   eq(tostring(a.last.SetUseCenterForOrigin[1]), "true", "centred")
@@ -645,9 +645,9 @@ test("hero: its scene leaves room around the body at the display's size, raised 
   local board = bns.Board.frame
   local scale = 500 / (2 * w.arenaHalf)
   -- The display's scene is 42 units on a side (tests/ui/skin.lua): the
-  -- hero's is 1.4 times that, and its camera 1.4 times as far as the
+  -- hero's is 2.2 times that, and its camera 2.2 times as far as the
   -- framing test above reads, so the body draws at the display's size.
-  eq(scene.w, 42 * 1.4 * 256 * scale, "58.8 arena units wide")
+  eq(scene.w, 42 * 2.2 * 256 * scale, "92.4 arena units wide")
   eq(scene.h, scene.w, "and as high")
   local point, rel, relPoint, x, y = scene:GetPoint(1)
   check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
