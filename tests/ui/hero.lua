@@ -2191,6 +2191,33 @@ test("hero kits: a kit is cleared after its time, and not before", function()
   eq(kits(scene.log), "0 369/true 0", "cleared once")
 end)
 
+test("hero kits: a later base attack leaves the kit playing until its time", function()
+  local bns, c, w, worn, scene = kitHero()
+  fire(bns, c, w, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, HEROIC_ID)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18 18", "the base attack gestures")
+  eq(kits(scene.log), "0 369/true", "and the kit plays on")
+  c.time = c.time + bns.Skin.KIT_SECONDS
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 369/true 0", "until its time")
+end)
+
+test("hero kits: a cast that lands while the last gesture still plays shows its kit", function()
+  local bns, c, w, worn, scene = kitHero()
+  c.time = c.time + 1
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, HEROIC_ID)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "the base attack gestures")
+  c.time = c.time + 0.5
+  bns.Board.onEvent("shot", w.ent.id[w.towerSlot], nil, nil, nil, WHIRLWIND_ID)
+  play(bns, c, w, 1, worn)
+  eq(anims(scene.log), "18", "no second gesture: the first still has its time")
+  eq(kits(scene.log), "0 369/true", "Whirlwind's kit plays all the same")
+end)
+
 test("hero kits: a pause, a reset, a hidden board and a new world clear the kit at once", function()
   local paused = false
   local driver = { isPaused = function() return paused end }
@@ -2273,7 +2300,7 @@ test("hero kits: the spell-sound mute leaves out a kit that carries a sound and 
   eq(kits(scene.log), "0 369/true 0 0 468/true", "leaves a silent kit playing")
 end)
 
-test("hero kits: every kit in the table is a cast kit of its spell with no looping sound, from the table's own flags", function()
+test("hero kits: no entry uses a known precast kit, and every sound flag names a kit an ability plays", function()
   -- Kits whose sound loops (every precast kit of Forever 71619) are in no entry.
   local looping = { [30] = true, [194] = true, [114] = true, [124] = true, [184] = true }
   for class, byAbility in pairs(ns.Content.spellKit) do
@@ -2290,7 +2317,7 @@ test("hero kits: every kit in the table is a cast kit of its spell with no loopi
   end
 end)
 
-test("hero kits: a form's creature display plays the kit too, and a hidden board clears it", function()
+test("hero kits: a form's creature display plays the kit too, and none shows on the hero", function()
   local bns, c = heroed(nil, nil, nil, ns.Content, {
     state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
   })

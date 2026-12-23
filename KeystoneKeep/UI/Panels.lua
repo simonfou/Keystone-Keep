@@ -1404,9 +1404,9 @@ local function buildRecords(p)
 end
 
 ---------------------------------------------------------------------------
--- Options: the brag's mute and channel and the version notice's switch,
--- opened by the title bar's gear. Each control writes through Brag or
--- VersionCheck, the same calls the game's settings panel makes, and every
+-- Options: the brag's mute and channel, the spell-sound mute and the
+-- version notice's switch, opened by the title bar's gear. Each control
+-- writes through Brag, Skin or VersionCheck, the same calls the game's settings panel makes, and every
 -- refresh reads the setting back: a change they refuse shows as refused,
 -- and one made elsewhere shows here.
 

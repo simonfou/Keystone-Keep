@@ -104,7 +104,7 @@ On WoW Forever, the gear left of the window's Pause button opens the
 addon's options, where a checkbox mutes the chat post of a new personal
 best, and a second one mutes the spell sounds (below); `/kk settings` opens
 the same settings in the game's settings panel, and `/kk mute` and
-`/kk unmute` do the same from chat. At the bottom of the
+`/kk unmute` do the same for the chat mute from chat. At the bottom of the
 options, Reset progress… erases all your progress (unlocks, talents,
 achievements, records, the codex and the run in progress) after a
 confirmation whose Reset everything button works three seconds after it

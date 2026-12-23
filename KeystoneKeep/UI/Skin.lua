@@ -31,13 +31,14 @@ local addonName, ns = ...
 -- nothing replays. settling() asks for the renders a run that does not
 -- step owes until then.
 --
--- Spell visuals: the ability the gesture picks also plays its spell
--- visual kit (Content.spellKit, by class) on the same actor, once, and
--- clears it KIT_SECONDS later; one kit plays at a time. A pause, a reset,
--- a new world, a hidden board and another actor clear it at once. With
--- the spell-sound mute on, a kit that carries a sound (Content.spellKitSound)
--- is not played. A client without the call, or one that raises on it,
--- plays none.
+-- Spell visuals: the rarest ability of a render that has a spell visual
+-- kit (Content.spellKit, by class) plays it on the same actor, once,
+-- whether or not its shot starts a gesture, and clears it KIT_SECONDS
+-- later; one kit plays at a time, and a gesture without a kit leaves it
+-- playing. A pause, a reset, a new world, a hidden board and another actor
+-- clear it at once. With the spell-sound mute on, a kit that carries a
+-- sound (Content.spellKitSound) is not played. A client without the call,
+-- or one that raises on it, plays none.
 --
 -- The hero, on Forever: a skin's hero entry draws the player's own
 -- character, dressed in the outfit the class's best keystone gives
@@ -794,7 +795,7 @@ local function animate(world, n, target, attack, cast)
 		-- nothing, and the model keeps what it plays.
 		local Sim = ns.Sim
 		local Defs = Sim.Defs
-		local anim, cd, kit, kitOf
+		local anim, cd, kit, kitCd
 		local kits = ns.Content and ns.Content.spellKit
 		kits = kits and world.header and kits[world.header.class]
 		for i = 1, n do
@@ -805,8 +806,24 @@ local function animate(world, n, target, attack, cast)
 					local gesture = Sim.Int.hasBit(as.tags, Defs.TAG_MELEE) and attack or cast
 					if gesture and (not cd or as.cd >= cd) then
 						anim, cd = gesture, as.cd
-						kit = kits and kits[pendAbility[i]]
 					end
+					-- The kit is the rarest kit-bearing cast's, whether or not
+					-- its shot starts a gesture.
+					local k = kits and kits[pendAbility[i]]
+					if k and (not kitCd or as.cd >= kitCd) then
+						kit, kitCd = k, as.cd
+					end
+				end
+			end
+		end
+		if kit then
+			local sounds = ns.Content.spellKitSound
+			local sound = sounds and sounds[kit] == true
+			if not (sound and Skin.soundMuted()) then
+				-- playKit clears the kit the actor held first.
+				kitActor, kitUntil, kitSound = nil, nil, nil
+				if ns.Model.playKit(target, kit) then
+					kitActor, kitUntil, kitSound = target, t + KIT_SECONDS, sound
 				end
 			end
 		end
@@ -826,17 +843,6 @@ local function animate(world, n, target, attack, cast)
 				end
 				animSpeed = ns.Model.animate(target, anim, speed) or 1
 				animAt, animating = t, true
-				local sounds = ns.Content.spellKitSound
-				local sound = kit and sounds and sounds[kit] == true
-				if kit and not (sound and Skin.soundMuted()) then
-					-- playKit clears the kit the actor held first.
-					kitActor, kitUntil, kitSound = nil, nil, nil
-					if ns.Model.playKit(target, kit) then
-						kitActor, kitUntil, kitSound = target, t + KIT_SECONDS, sound
-					end
-				else
-					stopKit()
-				end
 				return
 			end
 		end
@@ -1024,7 +1030,8 @@ function Skin.loading()
 end
 
 -- Whether the model needs renders while the run does not step: a gesture
--- plays or holds, or a scene's pause waits for the render after a stand.
+-- plays or holds, a scene's pause waits for the render after a stand, or a
+-- spell visual kit waits for its time to clear.
 function Skin.settling()
 	return animating or pauseOwed or kitUntil ~= nil
 end
