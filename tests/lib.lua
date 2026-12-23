@@ -773,6 +773,17 @@ end
 ---------------------------------------------------------------------------
 -- A won run in the window
 
+-- Frames until a cleared wave's draft is over its pause and its panel
+-- shows; none for a draft that does not wait.
+function T.showDraft(c, ans)
+  local frames = 0
+  while ans.Driver.holdsDraft() do
+    T.check(frames < 20, "the draft's pause ends")
+    c.frame(0.05)
+    frames = frames + 1
+  end
+end
+
 -- Wins a run of class at keystone level, on client c whose addon is ans,
 -- for a profile whose best for the class is best, through the Driver;
 -- returns its world. What that best reaches of the achievements is earned

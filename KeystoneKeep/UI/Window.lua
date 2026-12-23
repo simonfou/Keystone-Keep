@@ -924,7 +924,7 @@ local function showContent()
 		setButton(3, L.MAIN_MENU, showMainMenu)
 		setButton(4, L.ABANDON, askAbandon)
 		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)
-	elseif world.draft.open == 1 then
+	elseif world.draft.open == 1 and not Driver.holdsDraft() then
 		showPanel("draft")
 	else
 		overlay:Hide()

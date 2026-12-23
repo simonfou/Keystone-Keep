@@ -354,6 +354,7 @@ test("draft: a whole Feral run on the mock client shows no Wrath: offers, toolti
   end
   while w.status == "running" and frames < 200000 do
     if w.draft.open == 1 then
+      T.showDraft(c, ans)
       eq(Panels.current(), "draft", "the draft shows at tick " .. w.tick)
       local d = w.draft
       for i = 1, d.offerN do
@@ -440,6 +441,7 @@ local function toWaveDraft(c, ans, w)
     frames = frames + 1
   until (w.draft.open == 1 and w.draft.n > 0) or w.status ~= "running" or frames > 20000
   check(w.draft.open == 1 and w.draft.n > 0, "a wave draft opens")
+  T.showDraft(c, ans)
   eq(ans.Panels.current(), "draft", "on the draft panel")
   return p
 end
@@ -1128,6 +1130,7 @@ for _, class in ipairs(ns.Content.classes) do
     while w.status == "running" and frames < 200000 do
       local d = w.draft
       if d.open == 1 and w.queue.n == 0 then
+        T.showDraft(c, ans)
         eq(ans.Panels.current(), "draft", "the draft shows at tick " .. w.tick)
         if spentIn ~= d.n and look(p.banish) == "use" then
           c.click(p.banish)
@@ -1373,4 +1376,88 @@ test("draft: on the roster the starter draft's title names the run's family pair
   eq(w.pair .. " | " .. title .. " | " .. tostring(threat) .. " | " .. answer,
     "0 | " .. L.DRAFT_STARTER .. " | " .. THREATS[3][1] .. " | " .. THREATS[3][2],
     "content without pairs: the plain title and the threat's shipped words")
+end)
+
+-- The draft pause. Intent: a wave's last deaths show before the draft
+-- covers the board, for 0.6 s with no text; no other draft waits.
+
+local STEP = 0.05 -- one tick a frame
+
+-- A Warrior run from the setup panel, its starter draft taken, played to
+-- its first wave draft that passes wanted(world).
+local function playToDraft(wanted)
+  local c = T.client()
+  local ans = c.start()
+  c.slash("/kk")
+  c.slash("/kk class warrior")
+  c.seedRandom(1)
+  c.click(ans.Panels.frames.setup.start)
+  local w = ans.Driver.getWorld()
+  local offers = ans.Panels.frames.draft.offers
+  c.click(offers[1])
+  for _ = 1, 20000 do
+    c.frame(STEP)
+    if w.draft.open == 1 then
+      if wanted(w) then return c, ans, w end
+      c.advance(2, STEP)
+      c.click(offers[1])
+    end
+  end
+  error("no such draft: the run is " .. w.status .. " at wave " .. w.wave)
+end
+
+local function cleared(w) return w.enemyCount == 0 end
+
+-- "board", "draft" or "menu": what the window shows over the arena.
+local function inView(ans)
+  local overlay, menu = ans.Window.overlayFrames()
+  if not overlay:IsVisible() then return "board" end
+  if menu:IsVisible() then return "menu" end
+  return ans.Panels.frames.draft:IsVisible() and "draft" or "another panel"
+end
+
+test("draft pause: a cleared wave's board stays in view for 0.6 s, then the draft opens", function()
+  local c, ans, w = playToDraft(cleared)
+  eq(w.wave, 1, "the first wave, cleared")
+  eq(inView(ans), "board", "the frame the draft opens")
+  c.advance(0.55, STEP)
+  eq(inView(ans), "board", "0.55 s on")
+  c.advance(0.1, STEP)
+  eq(inView(ans), "draft", "0.65 s on")
+end)
+
+test("draft pause: a draft that opens with enemies alive, and the starter draft, do not wait", function()
+  local _, ans = draftOpen("warrior")
+  eq(inView(ans), "draft", "the starter draft, the frame it opens")
+  local _, ans2 = playToDraft(function(w) return w.enemyCount > 0 end)
+  eq(inView(ans2), "draft", "enemies alive, the frame the draft opens")
+end)
+
+test("draft pause: the pause menu shows over it, and a resume after the 0.6 s shows the draft", function()
+  local c, ans = playToDraft(cleared)
+  ans.Driver.pause("user")
+  eq(inView(ans), "menu", "paused while the board is in view")
+  c.advance(1, STEP)
+  eq(inView(ans), "menu", "still paused")
+  ans.Driver.unpause("user")
+  eq(inView(ans), "draft", "resumed")
+end)
+
+test("draft pause: a new run's starter draft does not wait for the old run's pause", function()
+  local c, ans, w = playToDraft(cleared)
+  ans.Main.newRun()
+  check(ans.Driver.getWorld() ~= w, "another run")
+  eq(inView(ans), "draft", "the new run's starter draft")
+end)
+
+test("draft pause: a run restored with its wave draft open shows the draft on Resume", function()
+  local c, ans = playToDraft(cleared)
+  c.fire("PLAYER_LOGOUT")
+  local c2 = T.client({ saved = c.env.KeystoneKeepDB })
+  local ans2 = c2.start()
+  c2.slash("/kk")
+  local w = ans2.Driver.getWorld()
+  eq(("%d %d %d"):format(w.wave, w.draft.open, w.enemyCount), "1 1 0", "restored in the cleared wave's draft")
+  ans2.Driver.unpause("user")
+  eq(inView(ans2), "draft", "the frame of the resume")
 end)

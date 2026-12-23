@@ -270,6 +270,10 @@ Combat rules shared by every class:
 - **Official run**: 20 waves. Waves are timed (about 30 s, and a wave
   cleared early brings the next one at once) and survivors carry over, so
   pressure builds on a weak build. A wave is a few packs, not a stream.
+  When a wave's draft opens with no enemy alive, the board stays in view
+  for 0.6 s, so the last deaths show, and then the draft panel opens. The
+  run is already frozen then. The starter draft, a draft that opens with
+  enemies alive and a restored run's open draft do not wait.
   Waves 5, 10 and 15 open on a lesser boss (an elite), wave 20 on an end
   boss. The last wave ends only when its end boss or the tower dies. A run
   lasts about 11 minutes, two or three flights.
