@@ -302,6 +302,13 @@ inside the addon.
     none, and the model stands again shortly after. A pause stands a
     gesture before the model pauses, and the end screen lets it finish
     and stand;
+  - on Forever, the ability a gesture picks also plays its spell's cast
+    visual kit on the hero, once, cleared after three seconds and on a
+    pause, a reset, a hidden board or a new world (Content/SpellKits.lua,
+    presentation only: no simulation or content change). Buffs, the base
+    attack and abilities without a visual play none; a spell-sound mute
+    in the options, beside the chat mute, leaves out the kits that carry a
+    sound;
   - draft offers framed by card kind, a tooltip with the card's full
     name, face and note, and Rank faces that read "+1 rank: <name>
     <numeral>".

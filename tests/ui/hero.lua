@@ -2289,3 +2289,42 @@ test("hero kits: every kit in the table is a cast kit of its spell with no loopi
     check(used, "sound flag on kit " .. kit .. " that no ability plays")
   end
 end)
+
+test("hero kits: a form's creature display plays the kit too, and a hidden board clears it", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content, {
+    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
+  })
+  local w = run("DRUID")
+  local worn = outfit(bns, c, "DRUID")
+  check(untilShown(bns, c, w, worn), "the Druid's hero shows")
+  T.own(w, CAT)
+  Sim.step(w)
+  play(bns, c, w, 3, worn)
+  local d, actor = displayScene(bns, c)
+  check(displayShown(bns, c), "the form shows")
+  fire(bns, c, w, 9047)
+  play(bns, c, w, 1, worn)
+  eq(kits(d.log), "0 269/true", "Rake's kit on the form, once")
+  eq(kits(select(2, hero(bns, c)).log), "", "none on the hero")
+end)
+
+test("hero kits: a form over a hero that failed plays the kit, and a hidden board clears it", function()
+  local bns, c = heroed(nil, nil, nil, ns.Content, {
+    state = { savedUnread = false }, db = { settings = { spellSoundMuted = false } },
+  })
+  c.unitFails = true
+  local w = run("DRUID")
+  T.own(w, CAT)
+  Sim.step(w)
+  for _ = 1, 200 do
+    play(bns, c, w, 1)
+    if displayShown(bns, c) then break end
+  end
+  check(displayShown(bns, c), "the form shows")
+  local d = displayScene(bns, c)
+  fire(bns, c, w, 9047)
+  play(bns, c, w, 1)
+  eq(kits(d.log), "0 269/true", "the display's actor plays Rake's kit")
+  bns.Board.frame:Hide()
+  eq(kits(d.log), "0 269/true 0", "the hidden board clears it")
+end)
