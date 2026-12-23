@@ -15,16 +15,16 @@ local addonName, ns = ...
 --
 -- A hit event names no ability. The shot or arc pushed right before it
 -- does, by its target, and an area event names the hits that follow it,
--- one per enemy inside its radius; any other hit (a burn's tick, the
--- tower's own cost) draws nothing. A shot whose ability deals no damage
--- pushes no hit: its look lands on the target at the next render.
+-- one per enemy that stands inside its radius; any other hit (a burn's
+-- tick, the tower's own cost) draws nothing. A shot whose ability deals no
+-- damage pushes no hit: its look lands on the target at the next render.
 --
 -- SLOTS impacts show at once. When all are taken, a new one replaces the
--- commonest (the shortest cooldown, then the oldest) if its own ability is
--- rarer, or as rare and from a later render: an area that hits a crowd
--- keeps the first enemies it hit. The same look on the same enemy starts
--- over in its own slot. One impact stands for all the enemies an area hits
--- within NEAR of each other: added up, their lights would be a white blot.
+-- commonest (rankOf, then the oldest) if its own ability is rarer, or as
+-- rare and from a later render: an area that hits a crowd keeps the first
+-- enemies it hit. The same look on the same enemy starts over in its own
+-- slot. One impact stands for all the enemies an area hits within NEAR of
+-- each other: added up, their lights would be a white blot.
 --
 -- A look is up to LAYERS pictures. Frames are texture coordinates stepped
 -- at each render, and a turn is texture coordinates too: both clients have
@@ -46,11 +46,12 @@ local SLOTS, LAYERS = 6, 3
 -- cover the board; a ground look's is its area's width, at least GROUND_PX.
 local TARGET_MIN_PX, TARGET_MAX_PX = 20, 44
 local GROUND_PX = 28
--- How far past its radius an area's hit is still its own, in 1/256 units:
--- a pushed-out token's hit is drawn away from its position.
-local AREA_SLACK = 8 * UNIT
 -- Half a token's width at the default board, in 1/256 units.
 local NEAR = 7 * UNIT
+
+-- The least rank, in ticks, of an ability something else than its cooldown
+-- paces: over every base attack's cooldown (at most 50).
+local UNTIMED = 60
 
 local cos, sin, floor, max, min, rad = math.cos, math.sin, math.floor, math.max, math.min, math.rad
 
@@ -240,7 +241,7 @@ local high, low
 local highTex, lowTex, tex = {}, {}, {}
 -- Per slot: its look (nil: free), its target's id (0: none), its place in
 -- arena units, its unit in px at the default board (nil on the ground) or
--- its area's width in arena units, its ability's cooldown, its start
+-- its area's width in arena units, its ability's rank (rankOf), its start
 -- (false until its first render), the render it came in, its turn and its
 -- end in ms.
 local look, target, atX, atY, unitPx, wide = {}, {}, {}, {}, {}, {}
@@ -251,15 +252,15 @@ local lastWorld, lastScale, lastGrow
 
 -- The shots no hit has answered yet: ability by target id, and the ids.
 local pend, pendList, pendN = {}, {}, 0
--- The area whose hits are coming: its ability's look (nil: none), its
--- cooldown, centre and squared reach (false: the whole field), and the
--- enemies it has already hit.
-local areaLook, areaCd, areaX, areaY, areaReach
+-- The area whose hits are coming: its ability's look (nil: none) and rank,
+-- its centre and squared radius (false: the whole field), and the enemies
+-- it has already hit.
+local areaLook, areaRank, areaX, areaY, areaReach
 local areaHit = {}
 
--- Each ability's look (false: none) and cooldown, for the compiled content
--- and class they were read from.
-local lookOf, cdOf = {}, {}
+-- Each ability's look (false: none) and rank, for the compiled content and
+-- class they were read from.
+local looks, ranks = {}, {}
 local readSpec, readClass
 
 local function clearPending()
@@ -304,8 +305,20 @@ local function worldNow()
 	return lastWorld or Driver and Driver.getWorld()
 end
 
--- What ability id shows: its look's name in LOOKS, or nil, and its
--- cooldown.
+-- How rare ability as is, for the pool: an ultimate over all others, then
+-- by cooldown. The cooldown does not tell how often a triggered ability
+-- comes, nor one that spends points or waits for a buff (stealth, a form):
+-- the content gives most of them 1.
+local function rankOf(as)
+	if ns.Sim.Int.hasBit(as.tags, ns.Sim.Defs.TAG_ULT) then
+		return math.huge
+	elseif as.passive == 1 or as.cost > 0 or as.needBuff > 0 then
+		return max(as.cd, UNTIMED)
+	end
+	return as.cd
+end
+
+-- What ability id shows: its look's name in LOOKS, or nil, and its rank.
 local function read(spec, class, id)
 	local Content, Sim = ns.Content, ns.Sim
 	local index = spec.abilityIndex and spec.abilityIndex[id]
@@ -315,9 +328,8 @@ local function read(spec, class, id)
 	end
 	local Defs = Sim.Defs
 	local act = as.act
-	if act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON or act == Defs.ACT_TOTEMS
-		or act == Defs.ACT_DROP then
-		return nil, as.cd
+	if act == Defs.ACT_BUFF or act == Defs.ACT_PLACE or act == Defs.ACT_SUMMON or act == Defs.ACT_DROP then
+		return nil, 0
 	end
 	local own = Content.impactOf and Content.impactOf[class]
 	local name = own and own[id]
@@ -328,10 +340,10 @@ local function read(spec, class, id)
 			name = Content.impactSchool[as.school]
 		end
 	end
-	return name or nil, as.cd
+	return name or nil, rankOf(as)
 end
 
--- Ability id's look and cooldown in the run under way; false for none.
+-- Ability id's look and rank in the run under way; false for none.
 local function resolve(id)
 	local world = worldNow()
 	local spec = world and world.spec
@@ -341,22 +353,22 @@ local function resolve(id)
 	local class = world.header and world.header.class
 	if spec ~= readSpec or class ~= readClass then
 		readSpec, readClass = spec, class
-		for k in pairs(lookOf) do
-			lookOf[k], cdOf[k] = nil, nil
+		for k in pairs(looks) do
+			looks[k], ranks[k] = nil, nil
 		end
 	end
-	local l = lookOf[id]
+	local l = looks[id]
 	if l == nil then
-		local name, cd = read(spec, class, id)
+		local name, rank = read(spec, class, id)
 		l = name and LOOKS[name] or false
-		lookOf[id], cdOf[id] = l, cd
+		looks[id], ranks[id] = l, rank
 	end
-	return l, cdOf[id]
+	return l, ranks[id]
 end
 
--- The slot a new impact of cooldown cd takes, or nil: the one that shows
--- the same look on the same enemy, a free one, or the commonest one's.
-local function slotFor(l, id, cd)
+-- The slot a new impact of that rank takes, or nil: the one that shows the
+-- same look on the same enemy, a free one, or the commonest one's.
+local function slotFor(l, id, rank)
 	local pick
 	for i = 1, SLOTS do
 		if look[i] == nil then
@@ -373,7 +385,7 @@ local function slotFor(l, id, cd)
 			pick = i
 		end
 	end
-	if rarity[pick] < cd or (rarity[pick] == cd and bornAt[pick] < renders) then
+	if rarity[pick] < rank or (rarity[pick] == rank and bornAt[pick] < renders) then
 		return pick
 	end
 end
@@ -438,9 +450,9 @@ local function crowded(l, id, x, y)
 	return false
 end
 
--- Shows look l of cooldown cd at x, y (arena units) on enemy id (0: on the
+-- Shows look l of that rank at x, y (arena units) on enemy id (0: on the
 -- ground, width across in arena units).
-local function spawn(l, cd, id, x, y, width)
+local function spawn(l, rank, id, x, y, width)
 	local px
 	if not width and lastGrow then
 		local tx, ty
@@ -452,7 +464,7 @@ local function spawn(l, cd, id, x, y, width)
 			return
 		end
 	end
-	local i = slotFor(l, id, cd)
+	local i = slotFor(l, id, rank)
 	if not i then
 		return
 	end
@@ -464,7 +476,7 @@ local function spawn(l, cd, id, x, y, width)
 	tex[i] = row
 	blows = blows % #TILTS + 1
 	look[i], target[i], atX[i], atY[i] = l, id, x, y
-	rarity[i], startAt[i], bornAt[i], tilt[i] = cd, false, renders, TILTS[blows]
+	rarity[i], startAt[i], bornAt[i], tilt[i] = rank, false, renders, TILTS[blows]
 	wide[i], unitPx[i] = width, nil
 	if not width then
 		unitPx[i] = max(TARGET_MIN_PX, min(TARGET_MAX_PX, px and px / lastGrow or 0))
@@ -497,7 +509,7 @@ end
 -- shot and arc: b is the target id (0: none), v the ability id (0: an
 -- enemy's attack). area: b is the ability id, x and y its centre, v its
 -- radius in 1/256 units (0: the whole field). hit: b is the target id, x
--- and y where the board draws it.
+-- and y where it stands, which the board may draw farther out.
 function Impacts.onEvent(kind, a, b, x, y, v)
 	if not high then
 		return
@@ -510,9 +522,9 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 		if id then
 			-- Only the first hit after the shot: a burn's tick is no impact.
 			pend[b] = false
-			local l, cd = resolve(id)
+			local l, rank = resolve(id)
 			if l then
-				spawn(l, cd, b, x, y)
+				spawn(l, rank, b, x, y)
 			end
 		elseif areaLook and not areaHit[b] then
 			if areaReach then
@@ -522,7 +534,7 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 				end
 			end
 			areaHit[b] = true
-			spawn(areaLook, areaCd, b, x, y)
+			spawn(areaLook, areaRank, b, x, y)
 		end
 	elseif kind == "shot" or kind == "arc" then
 		if b and b > 0 and v then
@@ -539,17 +551,17 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 		end
 	elseif kind == "area" then
 		clearArea()
-		local l, cd
+		local l, rank
 		if b and b > 0 then
-			l, cd = resolve(b)
+			l, rank = resolve(b)
 		end
 		if l and l.ground then
 			if x and y and v and v > 0 then
-				spawn(l, cd, 0, x, y, 2 * v)
+				spawn(l, rank, 0, x, y, 2 * v)
 			end
 		elseif l then
-			areaLook, areaCd, areaX, areaY = l, cd, x, y
-			areaReach = v and v > 0 and x and y and (v + AREA_SLACK) * (v + AREA_SLACK) or false
+			areaLook, areaRank, areaX, areaY = l, rank, x, y
+			areaReach = v and v > 0 and x and y and v * v or false
 		end
 	end
 end
@@ -614,9 +626,9 @@ function Impacts.render(world, scale, now, grow)
 		local ability = pend[id]
 		if ability then
 			local x, y = tokenAt(id)
-			local l, cd = resolve(ability)
+			local l, rank = resolve(ability)
 			if x and l then
-				spawn(l, cd, id, x / scale, y / scale)
+				spawn(l, rank, id, x / scale, y / scale)
 			end
 		end
 	end

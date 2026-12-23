@@ -118,15 +118,15 @@ bosses over regular tokens; ground looks and area flashes lie under every
 enemy.
 
 The board draws on two frames. The low one, under the tower's model
-(`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes
-and the splits; the canvas, over the model, holds the tower, the keep's
-allies, the sparks, deaths and explosions, the abilities' impacts, and
-the tower's overlay. So no enemy's token or square covers the tower, its
-model or its overlay; what the canvas draws for an enemy (its health bar,
-a bolt, a spark, a death, an explosion or an impact) can still cross
-them. Over the canvas, the
-ability rows (`UI/Labels.lua`) draw under the wave and boss
-announcements (`UI/Announce.lua`), both under the window's overlay.
+(`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes,
+the splits and Frost Nova's impact; the canvas, over the model, holds
+the tower, the keep's allies, the sparks, deaths and explosions, the
+other impacts, and the tower's overlay. So no enemy's token or square
+covers the tower, its model or its overlay; what the canvas draws for an
+enemy (its health bar, a bolt, a spark, a death, an explosion or an
+impact) can still cross them. Over the canvas, the ability rows
+(`UI/Labels.lua`) draw under the wave and boss announcements
+(`UI/Announce.lua`), both under the window's overlay.
 Under both frames, on the board's own frame, the run's title
 (`UI/RunTitle.lua`) names the run's family pair along the top edge in
 `GameFontNormalLargeOutline` (16 px, gold, outlined) while the run plays,
@@ -218,13 +218,18 @@ look closer to its spell. A buff, a drop, a ward and a summon show none.
 once, as wide as the ability's area and centred on it, at least 28 px at
 the default board (a Hunter's trap as it goes off, Frost Nova). Frost
 Nova's, centred on the tower, draws under its model. An area with any
-other look shows it on each enemy it hits.
+other look shows it on each enemy it hits, wherever the board draws that
+enemy: an end boss at the tower is drawn past the radius that reaches
+it.
 
 A look is as large as its target is drawn, between 20 and 44 px at the
 default board, follows it, and stays where it died. Six impacts show at
-once. When they all do, a new one takes the place of the commonest (the
-shortest cooldown, then the oldest) if its ability is rarer, or as rare
-and from a later render, else it does not show. Enemies the same look
+once. When they all do, a new one takes the place of the commonest (then
+the oldest) if its ability is rarer, or as rare and from a later render,
+else it does not show. An ultimate's ability is the rarest; the others
+rank by their cooldown, but one that is triggered, spends points or
+needs a buff ranks at three seconds at least, over every base attack:
+its cooldown does not tell how often it comes. Enemies the same look
 hits in one render, less than 7 arena units apart, share one impact: the
 pictures add light, and a pile of them is a white blot. A hit that no
 strike came before (a burn's tick, a cost the tower pays itself) shows

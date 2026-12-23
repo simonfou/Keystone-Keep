@@ -16,12 +16,13 @@ local addonName, ns = ...
 --
 -- The board's textures sit on two frames. The low one, under the tower's
 -- model, holds the enemies with the ground looks, area flashes and splits
--- beneath them; the canvas, over the model, holds the tower, the keep's
--- allies, the hit sparks, deaths and explosions, and the overlay modules.
--- So the tower, its model and its overlay draw over every enemy's own
--- textures; what the canvas draws for an enemy (its health bar from
--- UI/Bars.lua, a bolt, a spark, a death or an explosion) can still cross
--- them.
+-- beneath them, and over them the impacts centred on the tower (Frost
+-- Nova's, UI/Impacts.lua); the canvas, over the model, holds the tower,
+-- the keep's allies, the hit sparks, deaths and explosions, the other
+-- impacts, and the other overlay modules. So the tower, its model and its
+-- overlay draw over every enemy's own textures; what the canvas draws for
+-- an enemy (its health bar from UI/Bars.lua, a bolt, a spark, a death, an
+-- explosion or an impact) can still cross them.
 --
 -- Control states tint an enemy for as long as its columns hold them; a
 -- mine is dim while it waits and blinks while its fuse burns. Under them
@@ -828,6 +829,8 @@ end
 
 -- Presentation events only: nothing here feeds back into the simulation.
 function Board.onEvent(kind, a, b, x, y, v)
+	-- Where the simulation has it, before a token's push out of the tower.
+	local simX, simY = x, y
 	if kind == "hit" then
 		if b then
 			flashEnd[b] = now + FLASH_SECONDS
@@ -917,7 +920,9 @@ function Board.onEvent(kind, a, b, x, y, v)
 	end
 	M = ns.Impacts
 	if M then
-		M.onEvent(kind, a, b, x, y, v)
+		-- An area takes its enemies by where they stand, and an impact
+		-- finds its enemy's token by itself (Board.tokenAt).
+		M.onEvent(kind, a, b, simX, simY, v)
 	end
 	M = ns.Skin
 	if M and M.onEvent then

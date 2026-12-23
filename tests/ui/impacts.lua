@@ -15,12 +15,25 @@ local UNIT = 256
 local STEP = 0.05
 -- Druid cards and abilities.
 local MOONKIN, MOONFIRE_CARD, MOONFIRE = 24858, 9835, 9023
--- Warrior abilities: the base attack, Mortal Strike and Execute, by their
--- cooldowns from the commonest to the rarest.
-local ATTACK, MORTAL_STRIKE = 1001, 1012
+-- Warrior abilities: the base attack, Mortal Strike, Overpower (triggered,
+-- its cooldown 1 in the content), an ultimate's strike (1 too) and
+-- Whirlwind, an area around the tower.
+local ATTACK, MORTAL_STRIKE, OVERPOWER, ULTIMATE, WHIRLWIND = 1001, 1012, 1013, 1010, 1021
+-- The Shaman's burst around every totem, as it drops them fresh.
+local TOTEM_BURST = 4
+-- An end boss, by its kind.
+local END_BOSS = 65
 -- The beam's texture, spells\t_vfx_beam_up2.
 local BEAM = 241050
 local POOL = 6
+-- How near two enemies share an impact, in arena units.
+local SHARED = 7
+-- By class, a starter card and one whose ability hits an area.
+local AREA_CARDS = {
+  WARRIOR = { 78, 1680 }, PALADIN = { 679, 26573 }, HUNTER = { 75, 2643 }, ROGUE = { 1752, 399986 },
+  PRIEST = { 585, 15237 }, SHAMAN = { 403, 408341 }, MAGE = { 116, 1449 }, WARLOCK = { 686, 27243 },
+  DRUID = { 24858, 1238215 },
+}
 
 local function near(a, b, slack, what)
   check(math.abs(a - b) <= slack, ("%s: %.3f, expected %.3f"):format(what, a, b))
@@ -71,8 +84,17 @@ local function ringOf(c, ns, id)
   end
 end
 
+-- The centre of enemy id's token, in px from the board's centre, or nil.
+local function middleOf(c, ns, id)
+  local ring = ringOf(c, ns, id)
+  if not ring then return nil end
+  local l, r, b, t = box(c, ns, { ring })
+  return (l + r) / 2, (b + t) / 2
+end
+
 -- A run started in the window as class, with cards picked, and the list
--- of the events its last frame drew.
+-- of the events its last frame drew; a hit's drawnX and drawnY are where
+-- its enemy's token stood as it landed.
 local function played(class, cards, seed)
   local c, ns = client()
   c.slash("/kk class " .. class:lower())
@@ -82,7 +104,9 @@ local function played(class, cards, seed)
   for _, id in ipairs(cards or {}) do T.own(w, id) end
   local events, real = {}, ns.Board.onEvent
   ns.Board.onEvent = function(kind, a, b, x, y, v)
-    events[#events + 1] = { kind = kind, a = a, b = b, x = x, y = y, v = v }
+    local e = { kind = kind, a = a, b = b, x = x, y = y, v = v }
+    if kind == "hit" and a ~= b then e.drawnX, e.drawnY = middleOf(c, ns, b) end
+    events[#events + 1] = e
     return real(kind, a, b, x, y, v)
   end
   local function frame(elapsed)
@@ -114,7 +138,9 @@ local function strikes(ability)
 end
 
 -- A board of real enemies of a class's run standing still, driven one
--- event at a time: at(k) is the k-th enemy, and say pushes an event.
+-- event at a time: strike(k, ability) hits the k-th enemy, render draws
+-- the board some seconds later, and on(k) reads whether an impact shows
+-- on that enemy.
 local function still(class, era, n)
   local c, ns = client(era)
   local w = Sim.newRun({ seed = 3, keystone = 1, class = class })
@@ -232,34 +258,130 @@ test("impacts: each of the Hunter's traps goes off on the ground, where it was l
   end
 end, nil, 1)
 
--- Every class plays a minute and a half of a real run: each strike of the
--- tower's own shows an impact, but those Content.impactOf turns off (a
--- taunt, a mark) and a pet's own.
-T.eachClass("impacts: a run's strikes show on the enemies they hit", function(class)
-  local c, ns, w, frame = played(class)
-  local Defs, off = Sim.Defs, Content.impactOf[class]
-  local seen, kinds = 0, 0
-  local drawn = {}
+-- The look the content gives an ability's hits: its own entry's, else none
+-- for a pet's own attack, else its kind's.
+local function lookOf(class, as)
+  local own = Content.impactOf[class][as.id]
+  if own ~= nil then return own or nil end
+  local has, Defs = Sim.Int.hasBit, Sim.Defs
+  if has(as.tags, Defs.TAG_PET) then return nil end
+  return has(as.tags, Defs.TAG_MELEE) and Content.impactMelee or Content.impactSchool[as.school]
+end
+
+-- Every class plays a minute and a half of a real run with an ability that
+-- hits an area: each hit of the tower's own abilities shows its ability's
+-- look on the enemy it hits, on its token or where that stood as it died.
+-- Only a full pool, or an enemy hit by the same look close by, may stand
+-- for it.
+T.eachClass("impacts: a run's hits, one by one and by area, show on the enemies they hit", function(class)
+  local c, ns, w, frame = played(class, AREA_CARDS[class])
+  local looks = ns.Impacts.LOOKS
+  local near2 = (SHARED * UNIT * ns.Board.frame:GetWidth() / (2 * w.arenaHalf)) ^ 2
+  local strikesSeen, areasSeen = 0, 0
+  -- Whether look name has a picture centred on x, y (px from the board's
+  -- centre), among those showing.
+  local function shows(list, name, x, y)
+    for _, r in ipairs(list) do
+      for _, layer in ipairs(looks[name]) do
+        if layer.file == r.file then
+          local l, rt, b, t = box(c, ns, { r })
+          if math.abs((l + rt) / 2 - x) <= 1 and math.abs((b + t) / 2 - y) <= 1 then return true end
+        end
+      end
+    end
+    return false
+  end
   while w.tick < 1800 and w.status == "running" do
     local events = frame()
+    if w.status ~= "running" then break end
+    -- The frame's hits by an ability that has a look on its target.
+    local hits = {}
     for k, e in ipairs(events) do
-      local after = events[k + 1]
-      if w.status == "running" and (e.kind == "shot" or e.kind == "arc") and e.v > 0 and after and after.kind == "hit"
-        and after.b == e.b and after.b ~= after.a and e.b ~= w.ent.id[w.towerSlot] then
-        local as = w.spec.abilities[w.spec.abilityIndex[e.v]]
-        if off[e.v] ~= false and not Sim.Int.hasBit(as.tags, Defs.TAG_PET) then
-          seen = seen + 1
-          if not drawn[e.v] then
-            drawn[e.v] = true
-            kinds = kinds + 1
+      local as = (e.v or 0) > 0 and (e.kind == "shot" or e.kind == "arc") and w.spec.abilities[w.spec.abilityIndex[e.v]]
+        or e.kind == "area" and w.spec.abilities[w.spec.abilityIndex[e.b]]
+      local name = as and lookOf(class, as)
+      if name and e.kind ~= "area" then
+        local after = events[k + 1]
+        if not looks[name].ground and after and after.kind == "hit" and after.b == e.b and after.a ~= after.b then
+          hits[#hits + 1] = { look = name, hit = after, ability = e.v }
+        end
+      elseif name and not looks[name].ground then
+        for n = k + 1, #events do
+          local h = events[n]
+          if h.kind == "shot" or h.kind == "arc" or h.kind == "area" then break end
+          if h.kind == "hit" and h.a == e.a and h.a ~= h.b
+            and (e.v == 0 or (h.x - e.x) ^ 2 + (h.y - e.y) ^ 2 <= e.v ^ 2) then
+            hits[#hits + 1] = { look = name, hit = h, ability = e.b, area = true }
           end
-          check(#pictures(c, ns) > 0, ("%s, tick %.0f: ability %.0f's hit shows nothing"):format(class, w.tick, e.v))
+        end
+      end
+    end
+    if #hits > 0 then
+      local list = pictures(c, ns)
+      for _, h in ipairs(hits) do
+        h.x, h.y = middleOf(c, ns, h.hit.b)
+        if not h.x then h.x, h.y = h.hit.drawnX, h.hit.drawnY end
+        h.shown = h.x and shows(list, h.look, h.x, h.y)
+      end
+      for _, h in ipairs(hits) do
+        if h.shown then
+          if h.area then areasSeen = areasSeen + 1 else strikesSeen = strikesSeen + 1 end
+        elseif h.x and ns.Impacts.live() < POOL then
+          local shared = false
+          for _, o in ipairs(hits) do
+            shared = shared or o.shown and o.look == h.look and (o.x - h.x) ^ 2 + (o.y - h.y) ^ 2 < near2
+          end
+          check(shared, ("%s, tick %.0f: ability %.0f's hit shows nothing on enemy %.0f"):format(class, w.tick,
+            h.ability, h.hit.b))
         end
       end
     end
   end
-  check(seen >= 20 and kinds >= 1, ("%s: %d strikes of %d abilities"):format(class, seen, kinds))
+  check(strikesSeen >= 20, ("%s: %d strikes shown on their enemies"):format(class, strikesSeen))
+  check(areasSeen >= 10, ("%s: %d area hits shown on their enemies"):format(class, areasSeen))
 end, 1)
+
+-- Intent: an end boss's token is wide, so the board draws it pushed out of
+-- the tower, past the radius of an area that still hits it where it stands.
+test("impacts: an area that hits an end boss at the tower shows on its token, and nothing on an enemy out of reach", function()
+  local s = still("WARRIOR", nil, 2)
+  local ent, boss, tower = s.w.ent, s.foes[1], s.w.towerSlot
+  ent.id[boss], ent.kind[boss], ent.flags[boss] = 100000, END_BOSS, T.D.FLAG_BOSS
+  ent.radius[boss] = 6 * UNIT
+  ent.x[boss], ent.y[boss] = ent.x[tower] + ent.radius[tower] + ent.radius[boss], ent.y[tower]
+  local radius = s.w.spec.abilities[s.w.spec.abilityIndex[WHIRLWIND]].radius
+  -- The other stands two units out of it: a burn ticks on it.
+  local far = s.foes[2]
+  ent.x[far], ent.y[far] = ent.x[tower], ent.y[tower] - radius - 2 * UNIT
+  s.render()
+  s.ns.Board.onEvent("area", s.tower, WHIRLWIND, ent.x[tower], ent.y[tower], radius)
+  for _, i in ipairs({ boss, far }) do
+    s.ns.Board.onEvent("hit", s.tower, ent.id[i], ent.x[i], ent.y[i], 20)
+  end
+  s.render()
+  local bossX = middleOf(s.c, s.ns, ent.id[boss])
+  local scale = s.ns.Board.frame:GetWidth() / (2 * s.w.arenaHalf)
+  check(ent.x[boss] - ent.x[tower] <= radius, "the boss stands inside the area")
+  check(bossX > (radius + 8 * UNIT) * scale, "and is drawn well outside it")
+  local shown = pictures(s.c, s.ns)
+  check(#shown > 0, "the area shows on it")
+  for _, p in ipairs(shown) do
+    local l, r = box(s.c, s.ns, { p })
+    near((l + r) / 2, bossX, 1, "each picture's middle, the boss's token's")
+  end
+end)
+
+test("impacts: the Shaman's burst around a totem shows on the enemy it hits", function()
+  local s = still("SHAMAN", nil, 1)
+  local ent, foe = s.w.ent, s.foes[1]
+  -- A totem ten units beside the enemy.
+  local x, y = ent.x[foe] + 10 * UNIT, ent.y[foe]
+  local radius = s.w.spec.abilities[s.w.spec.abilityIndex[TOTEM_BURST]].radius
+  s.ns.Board.onEvent("area", s.tower, TOTEM_BURST, x, y, radius)
+  s.ns.Board.onEvent("hit", s.tower, s.id(1), ent.x[foe], ent.y[foe], 20)
+  s.render()
+  check(s.on(1), "the burst shows on it")
+end)
 
 test("impacts: every look an ability is given is one the board draws, and the ability is its class's", function()
   local _, ns = client()
@@ -314,18 +436,27 @@ test("impacts: six show at once, and a full board gives its commonest up to a ra
   s.render()
   eq(count(), POOL, "enemies of seven struck at once that show an impact")
   check(not s.on(POOL + 1), "the seventh, no rarer, shows none")
-  s.strike(POOL + 2, MORTAL_STRIKE)
-  s.render(0.02)
-  check(s.on(POOL + 2), "a rarer ability's shows")
-  eq(count(), POOL, "in a common one's place")
-  -- A board full of the rarer one's leaves none to the common one.
-  s.render(1)
-  for k = 1, POOL do s.strike(k, MORTAL_STRIKE) end
-  s.render()
-  s.strike(POOL + 1, ATTACK)
-  s.render(0.02)
-  check(not s.on(POOL + 1), "a commoner ability's waits")
-  eq(count(), POOL, "and the rarer ones stay")
+  -- Each pair, the commoner first. An ability with no timer of its own has
+  -- the content's least cooldown, and an ultimate's strike too.
+  for _, pair in ipairs({ { ATTACK, MORTAL_STRIKE }, { ATTACK, OVERPOWER }, { MORTAL_STRIKE, ULTIMATE } }) do
+    local common, rare = unpack(pair)
+    local what = ("%.0f and %.0f: "):format(common, rare)
+    s.render(1)
+    for k = 1, POOL do s.strike(k, common) end
+    s.render()
+    s.strike(POOL + 2, rare)
+    s.render(0.02)
+    check(s.on(POOL + 2), what .. "the rarer ability's shows")
+    eq(count(), POOL, what .. "in a common one's place")
+    -- A board full of the rarer one's leaves none to the common one.
+    s.render(1)
+    for k = 1, POOL do s.strike(k, rare) end
+    s.render()
+    s.strike(POOL + 1, common)
+    s.render(0.02)
+    check(not s.on(POOL + 1), what .. "the commoner ability's waits")
+    eq(count(), POOL, what .. "and the rarer ones stay")
+  end
 end)
 
 test("impacts: enemies hit at once on the same spot share one beam, and those apart have their own", function()
