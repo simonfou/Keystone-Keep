@@ -653,10 +653,10 @@ test("hero: its scene leaves room around the body at the display's size, raised 
   check(point == "CENTER" and rel == board and relPoint == "CENTER", "centred on the board")
   eq(x, w.ent.x[w.towerSlot] * scale, "on the tower")
   -- Raised 13.1 units, a capture in game showed the soles whole, about
-  -- 14 units under the tower's centre and 2.5 over the scene's bottom edge.
+  -- 14 units under the tower's centre; the scene's bottom edge is now 33.1 units under it.
   near(y, (w.ent.y[w.towerSlot] + 13.1 * 256) * scale, "raised 13.1 units")
   check(holder:GetEffectiveAlpha() > 0, "the hero shows")
-  near(bns.Skin.top(scale), (13.1 + 29.4) * 256 * scale, "the ability rows above the hero's scene, 42.5 units up")
+  near(bns.Skin.top(scale), (13.1 + 29.4) * 256 * scale, "the ability rows' reference, 42.5 units up, not the scene's own top")
 end)
 
 test("hero: a bow in the ranged slot reads back; a pair of weapons names its hands, a single one none", function()

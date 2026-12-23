@@ -80,15 +80,16 @@ local RAISE_UNITS = SIZE_UNITS / 2 - FOOT_UNITS
 -- game.
 local HERO_ROOM = 2.2
 local HERO_SIZE_UNITS = SIZE_UNITS * HERO_ROOM
--- Where the ability rows stand above the hero's scene: the top the scene
--- had at room 1.4. Widening the room for the cast visuals, which the
--- scene's edge cut off in game, must not push the rows up.
-local HERO_TOP_UNITS = 13.1 + SIZE_UNITS * 1.4 / 2
 -- How far the hero's scene's centre stands over the tower's. Its soles
--- then draw about 14 units under the tower's centre and 2.5 over the
--- scene's bottom edge (an in-game capture): where they stood before the
--- scene grew, when the scene's bottom edge cut them at 10.
+-- then draw about 14 units under the tower's centre (an in-game capture
+-- at room 1.4, 2.5 over the scene's bottom edge then): where they stood
+-- before the scene grew, when its bottom edge cut them at 10. A wider
+-- room keeps them there, since the camera scales with the scene.
 local HERO_RAISE_UNITS = 13.1
+-- The hero's reference for the ability rows: the top the scene had at
+-- room 1.4. The scene now reaches higher and the rows are drawn over it,
+-- so widening the room for the cast visuals does not push them up.
+local HERO_TOP_UNITS = HERO_RAISE_UNITS + SIZE_UNITS * 1.4 / 2
 local LOAD_SECONDS = 2
 -- The longest gap between two polls a load's wait counts: renders stop
 -- while the window is hidden.
@@ -1060,8 +1061,9 @@ function Skin.state()
 	return stateBuff[wantState], stateCard[wantState], stateWard[wantState]
 end
 
--- How far the top of the scene that shows stands above the tower's
--- centre, at scale: the hero's while the hero shows, else the display's.
+-- How far above the tower's centre the ability rows' reference stands, at
+-- scale: HERO_TOP_UNITS while the hero shows (not its scene's own top,
+-- which is higher), else the display's scene top.
 function Skin.top(scale)
 	if heroOn then
 		return HERO_TOP_UNITS * UNIT * scale

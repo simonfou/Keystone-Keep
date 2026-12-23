@@ -705,12 +705,12 @@ inside the addon.
   ability rows stay above it.
 - The tower's hero draws whole: its boots no longer end at the scene's
   bottom edge, nor its bow at a side. The client draws a body larger than
-  the box the camera frames, so the hero's camera stands 1.4 times as far
-  on a scene 1.4 times as wide (58.8 arena units), which keeps the body
-  at the same size with room around it. Its soles stand where they stood
+  the box the camera frames, so the hero's camera stands 2.2 times as far
+  on a scene 2.2 times as wide (92.4 arena units), which keeps the body
+  at the same size with room around it, and room for a cast visual. Its soles stand where they stood
   before, about 14 arena units under the tower's centre, where the scene's
-  bottom edge used to cut them at 10. The ability rows stand above that
-  scene.
+  bottom edge used to cut them at 10. The ability rows stay where they were,
+  drawn over the scene.
 - A class's content compiles in less than half the time, to the same
   content hash: the hash reads each integer without a helper call, and a
   wave group finds its enemy by kind in a table. Opening the window takes
