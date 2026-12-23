@@ -406,6 +406,7 @@ function Main.resetProgress()
 	end
 	if ns.Achievements then
 		db.achievements = ns.Achievements.load(nil)
+		db.endlessWaves = ns.Achievements.loadWaves(nil)
 		ns.Achievements.update()
 	end
 	ns.Window.options = false

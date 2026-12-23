@@ -52,6 +52,7 @@ local function fullSave(ns)
   return {
     profile = profileOf({ WARRIOR = 5, PALADIN = 7, MAGE = 4 }),
     codex = affixCodex(ns or T.ns),
+    endlessWaves = { WARRIOR = { [7] = 31 } },
     settings = { class = "MAGE", bragMuted = false, bragChannel = "SAY", versionNotice = false,
       outfits = { WARRIOR = "PLATE" }, levels = { MAGE = 3 }, minimapAngle = 120 },
     window = { point = "CENTER", relPoint = "CENTER", x = 40, y = -30, w = 600, h = 420 },
@@ -106,6 +107,7 @@ test("reset: a full profile empties part by part, the settings, the window and t
   c.takePrinted()
   check(next(db.records.best) ~= nil and #db.records.recent > 0, "the win is in the records")
   check(next(db.achievements) ~= nil, "achievements were earned")
+  eq(db.achievements.WARRIOR_SURVIVOR, 1, "the Warrior's Endless wave 31 earned its Survivor")
   -- A run in progress, paused, its snapshot and points saved.
   c.click(T.gear(c))
   ns.Main.setClass("MAGE")
@@ -128,7 +130,8 @@ test("reset: a full profile empties part by part, the settings, the window and t
   end
   eq(fp(db.profile.keep), fp({ ranks = {}, bonus = 0 }), "no Keep rank or point")
   eq(fp(db.records), fp(ns.Sim.Records.load(nil)), "no best wins, no Endless bests, no recent runs")
-  eq(fp(db.achievements), fp({}), "no achievement")
+  eq(fp(db.achievements), fp({}), "no achievement, the Endless ones included")
+  eq(fp(db.endlessWaves), fp({}), "no Endless wave reached")
   eq(fp(db.codex), fp(ns.Codex.load(nil)), "no codex entry")
   eq(db.profileBroken, nil, "the damaged profile copy goes")
   eq(db.recordsBroken, nil, "the damaged records copy goes")
@@ -215,7 +218,9 @@ test("reset: the question lists the counts, the best keystone, and the run only 
   ask(c, ns)
   check(shows(c, "- " .. string.format(L.RESET_ITEM_CLASSES_FMT, 3)), "three classes played")
   check(shows(c, "- " .. string.format(L.RESET_ITEM_BEST_FMT, 7)), "best +7")
-  check(shows(c, "- " .. string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, ns.Achievements.totals(), 30)), "the achievements")
+  local earned, total = ns.Achievements.totals()
+  eq(total, #ns.Content.achievements, "every achievement is counted")
+  check(shows(c, "- " .. string.format(L.RESET_ITEM_ACHIEVEMENTS_FMT, earned, total)), "the achievements")
   check(not shows(c, "- " .. L.RESET_ITEM_RUN), "no run in progress: no line about one")
   c.click(c.button(L.CANCEL))
   c.click(c.button(L.BACK))
