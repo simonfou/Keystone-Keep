@@ -243,6 +243,21 @@ function Api.onTaxi()
 	return v ~= nil and v ~= false
 end
 
+-- Whether the player is AFK; nil when unknown: Forever can keep the answer
+-- secret in a dungeon or a raid.
+function Api.isAfk()
+	local fn = Client.getFunction("UnitIsAFK")
+	if not fn then
+		return nil
+	end
+	local ok, v = pcall(fn, "player")
+	v = Client.unsecret(v)
+	if not ok or type(v) ~= "boolean" then
+		return nil
+	end
+	return v
+end
+
 -- Calls fn after each TakeTaxiNode, the call every flight map makes when
 -- the player picks a destination: the flight may still be refused. A
 -- post-hook, so Blizzard's function stays its own. false when the client

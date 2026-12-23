@@ -124,6 +124,8 @@
 -- hooksecurefunc(name, fn) runs fn after the global function name, with
 -- its arguments, and raises for a name that holds no function.
 --
+-- UnitIsAFK("player") answers c.afk == true.
+--
 -- C_Timer.After (none with opts.noTimer) queues its function on the
 -- mock's clock: c.frame(elapsed) runs every timer due once the clock has
 -- moved; c.advance(seconds, step) runs frames until seconds have passed.
@@ -197,6 +199,8 @@ local EVENTS = {
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
   UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true, PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
+  LOADING_SCREEN_ENABLED = true, PARTY_INVITE_REQUEST = true, PLAYER_DEAD = true, PLAYER_FLAGS_CHANGED = true,
+  READY_CHECK = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
@@ -945,6 +949,7 @@ function Client.new(opts)
   env.GetTime = function() return c.time end
   env.InCombatLockdown = function() return c.inCombat end
   env.UnitOnTaxi = function(unit) return unit == "player" and c.onTaxi == true end
+  env.UnitIsAFK = function(unit) return unit == "player" and c.afk == true end
   c.taxiTaken = {}
   env.TakeTaxiNode = function(slot) c.taxiTaken[#c.taxiTaken + 1] = slot end
   function c.takeTaxi(slot) env.TakeTaxiNode(slot) end

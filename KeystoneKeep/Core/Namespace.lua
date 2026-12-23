@@ -335,6 +335,34 @@ handlers.PLAYER_CONTROL_GAINED = function()
 	end
 end
 
+-- Stops a run that plays on its pause menu, as the Pause button does.
+local function pauseRun()
+	if ns.Main.runInProgress() and not ns.Driver.pauses.user then
+		ns.Driver.pause("user")
+	end
+end
+
+handlers.LOADING_SCREEN_ENABLED = pauseRun
+handlers.PARTY_INVITE_REQUEST = pauseRun
+handlers.PLAYER_DEAD = pauseRun
+-- Its payload can be secret on Forever: it is never read.
+handlers.READY_CHECK = pauseRun
+
+-- Only going AFK pauses. The event also fires for other flags and other
+-- players, and a click on Resume may leave the player AFK: pausing on
+-- each read would stop the run again. An unknown answer changes nothing.
+local afk = false
+handlers.PLAYER_FLAGS_CHANGED = function()
+	local now = ns.Api.isAfk()
+	if now == nil then
+		return
+	end
+	if now and not afk then
+		pauseRun()
+	end
+	afk = now
+end
+
 -- PLAYER_REGEN_DISABLED does not fire after a /reload or reconnect in combat.
 handlers.PLAYER_ENTERING_WORLD = function()
 	if ns.Api.inCombat() then

@@ -25,6 +25,9 @@ local dirty = true
 local skipRender = false
 local goodTick = -1
 local hudTimer = 0
+-- Whether the last read found the player on a flight; false while the
+-- run waits.
+local aloft = false
 local faultMessage, faultStack
 -- The last error a frame's events (1), render (2) and HUD (3) raised, as
 -- handed on.
@@ -237,6 +240,16 @@ local function guard(part)
 end
 local onEventsError, onRenderError, onHudError = guard(1), guard(2), guard(3)
 
+-- Whether the player landed since the last read. No event names a landing,
+-- and whether UnitOnTaxi is already false at PLAYER_CONTROL_GAINED was
+-- never seen in game: so it is read while the run plays, which also covers
+-- a run resumed after a /reload on a flight.
+local function landed()
+	local was = aloft
+	aloft = ns.Api.onTaxi()
+	return was and not aloft
+end
+
 local function onUpdate(_, elapsed)
 	if not world then
 		return
@@ -251,6 +264,8 @@ local function onUpdate(_, elapsed)
 	-- square and the badge out.
 	if next(pauses) ~= nil or world.status ~= "running" then
 		accumulator = 0
+		-- A landing while the run waits must not stop it after Resume.
+		aloft = false
 		local Skin = ns.Skin
 		local loading = Skin and Skin.loading and Skin.loading()
 		if dirty or loading or (Skin and Skin.settling and Skin.settling()) then
@@ -312,7 +327,11 @@ local function onUpdate(_, elapsed)
 	hudTimer = hudTimer + elapsed
 	if hudTimer >= HUD_SECONDS then
 		hudTimer = 0
-		xpcall(hudFrame, onHudError)
+		if landed() then
+			Driver.pause("user")
+		else
+			xpcall(hudFrame, onHudError)
+		end
 	end
 end
 

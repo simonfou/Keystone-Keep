@@ -74,7 +74,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   window lost focus.
   Besides combat, the run pauses on landing, while the window is hidden or
   the game menu is open, on a loading screen, a group invite, a ready
-  check, AFK and death.
+  check, AFK and death. No event names a landing: the addon reads `UnitOnTaxi`
+  while the run plays. Where Forever keeps the AFK flag from addons, as it
+  can in a dungeon or a raid, going AFK does not pause.
 - **The main menu is a home of tiles.** The setup screen keeps the run's
   setup on top (class, keystone level, affixes, best win, ultimate, Start
   run, and Back beside it while a run is in progress) and holds, under it,

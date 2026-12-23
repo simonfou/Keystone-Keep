@@ -53,6 +53,8 @@ listed in the TOC.
   pauses and hides in combat. Taking off on a flight opens it, once a flight.
   A run in progress is saved at logout and restored paused at login; a won
   run comes back to its victory screen, with Endless still on offer.
+- A run in progress stops on its pause menu, until Resume, on landing, a
+  loading screen, a group invite, a ready check, going AFK and death.
 - The minimap button and the commands `/kk`, `/kk new`, `/kk reset`,
   `/kk perf`, `/kk state`, `/kk class <name>`, `/kk settings`, `/kk mute` and
   `/kk unmute`.
