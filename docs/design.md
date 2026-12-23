@@ -451,6 +451,12 @@ particles at half size, on a scene wider than the board so that no scene
 edge cuts them, cleared after three seconds (Content.spellKitMs ends
 Whirlwind's and Fan of Knives' sooner) and on a pause, a reset, a hidden board or a new
 world. No precast kit is used: their sounds loop.
+The same hits show on the board, on Forever only too: UI/Impacts.lua draws
+each strike of the tower's as flat pictures of the client's spell textures
+on the enemy it hits (Content.impactOf, Content.impactMelee and
+Content.impactSchool, also in Content/SpellKits.lua), six impacts at most,
+the rarest ability's first, with no sound and no 3D scene
+([classes.md](classes.md#impacts)).
 The options panel also has a tile on the main menu's home, which opens it
 as a screen with a Back to the home. Both places write the same saved
 settings and each shows a change made in the other. `/kk settings` opens the game's settings; `/kk mute` and

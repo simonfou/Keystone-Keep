@@ -75,6 +75,7 @@ UI\Bars.lua
 UI\Tower.lua
 UI\Labels.lua
 UI\Bolts.lua
+UI\Impacts.lua
 UI\Skin.lua
 UI\Outfit.lua
 UI\Announce.lua

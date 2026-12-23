@@ -47,6 +47,10 @@ listed in the TOC.
   pieces of its tier 1 set.
 - The tower's hero, or a creature in its place, with the cast visual of the
   spell it fires, and a mute for visuals that carry a sound.
+- Each strike of the tower shows on the enemy it hits as a short, silent
+  animation of the spell's own kind: a beam of light for Moonfire, slashes
+  and blood for blades, a column of fire where an Explosive Trap or a
+  Flamestrike lands. Six show at once, the rarest ability's first.
 - Options (the gear beside Pause, or `/kk settings`): a mute for the chat post
   of a new personal best, a mute for spell sounds, and Reset progress…,
   which erases all progress after a confirmation.

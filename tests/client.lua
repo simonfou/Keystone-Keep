@@ -204,8 +204,14 @@ local EVENTS = {
   READY_CHECK = true,
 }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
+-- The blend modes and wrap modes the client knows (the strings of its
+-- executable, on Forever and Classic Era).
+local BLENDS = { DISABLE = true, BLEND = true, ALPHAKEY = true, ADD = true, MOD = true }
+local WRAPS = { CLAMP = true, REPEAT = true, MIRROR = true, CLAMPTOBLACK = true, CLAMPTOBLACKADDITIVE = true,
+  CLAMPTOWHITE = true }
 local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
-  "SetTexture", "SetText", "Show", "Hide", "SetAtlas", "SetPortraitTextureFromCreatureDisplayID", "SetFont" }
+  "SetTexture", "SetTexCoord", "SetBlendMode", "SetText", "Show", "Hide", "SetAtlas",
+  "SetPortraitTextureFromCreatureDisplayID", "SetFont" }
 -- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888: the
 -- -c60 members of the elite frames, the 1x members of the settings gear).
 local ATLASES = {
@@ -518,9 +524,13 @@ function Client.new(opts)
     if a ~= nil then numbers("SetColorTexture", a) end
     image(self, nil, { r, g, b, a })
   end
-  function Texture:SetTexture(file)
+  function Texture:SetTexture(file, wrapH, wrapV)
     if file ~= nil and type(file) ~= "number" and type(file) ~= "string" then error("SetTexture: bad file", 2) end
+    if wrapH ~= nil and not WRAPS[wrapH] or wrapV ~= nil and not WRAPS[wrapV] then
+      error("SetTexture: bad wrap mode", 2)
+    end
     image(self, file)
+    self.wrapH, self.wrapV = wrapH, wrapV
   end
   function Texture:GetTexture() return self.file end
   function Texture:SetAtlas(name, useAtlasSize)
@@ -542,7 +552,16 @@ function Client.new(opts)
     if a ~= nil then numbers("SetVertexColor", a) end
     self.vertex = { r, g, b, a or 1 }
   end
-  function Texture:SetTexCoord(...) self.texCoord = { ... } end
+  function Texture:SetTexCoord(...)
+    local n = select("#", ...)
+    if n ~= 4 and n ~= 8 then error("SetTexCoord: takes 4 or 8 coordinates", 2) end
+    numbers("SetTexCoord", ...)
+    self.texCoord = { ... }
+  end
+  function Texture:SetBlendMode(mode)
+    if not BLENDS[mode] then error("SetBlendMode: bad mode " .. tostring(mode), 2) end
+    self.blendMode = mode
+  end
   Texture.SetSnapToPixelGrid, Texture.SetTexelSnappingBias = noop, noop
 
   -- Font strings.

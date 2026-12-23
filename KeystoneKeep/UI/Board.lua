@@ -77,11 +77,11 @@ local addonName, ns = ...
 -- burst's, and a split takes the oldest split's or shows nothing, so
 -- splits never hide an explosion.
 --
--- The overlay modules (Bars, Tower, Labels, Bolts, Skin and Announce)
--- hang off the board's create, reset, onEvent and render. The run's title
--- (RunTitle) and its threat's line under it (RunThreat) hang off its
--- create, reset and render, and draw on the board's own frame, under both
--- frames, so every entity draws over them.
+-- The overlay modules (Bars, Tower, Labels, Bolts, Impacts, Skin and
+-- Announce) hang off the board's create, reset, onEvent and render. The
+-- run's title (RunTitle) and its threat's line under it (RunThreat) hang
+-- off its create, reset and render, and draw on the board's own frame,
+-- under both frames, so every entity draws over them.
 -- Each is optional: a module that is not loaded is skipped, and so is a
 -- column a world lacks.
 
@@ -219,7 +219,7 @@ TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 local max, floor, sqrt = math.max, math.floor, math.sqrt
 
 -- The modules created and reset with the board, in call order.
-local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Skin", "Announce", "RunTitle", "RunThreat" }
+local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Impacts", "Skin", "Announce", "RunTitle", "RunThreat" }
 
 local board, canvas, low
 -- The free entity textures of each frame: the canvas's and the low one's.
@@ -577,7 +577,7 @@ function Board.create(parent)
 	for i = 1, #HOOKED do
 		local M = ns[HOOKED[i]]
 		if M then
-			M.create(canvas, board)
+			M.create(canvas, board, low)
 		end
 	end
 	return board
@@ -801,6 +801,15 @@ local function areaColor(ability)
 	return areas and areas[ability] or DEFAULT_AREA
 end
 
+-- Where the last render drew the token of enemy id: its centre in px from
+-- the board's centre, and its width. Nil without a token of that id.
+function Board.tokenAt(id)
+	local t = tokenTex[id]
+	if t and t.kkId == id and t.kkPx then
+		return t.kkX, t.kkY, t.kkPx
+	end
+end
+
 -- Where an effect at x, y (arena units) on entity id draws: where the
 -- token of that id would be drawn there, pushed out from the tower as the
 -- last frame drew it, else x, y.
@@ -903,6 +912,10 @@ function Board.onEvent(kind, a, b, x, y, v)
 		M.onEvent(kind, a, b, x, y, v)
 	end
 	M = ns.Bolts
+	if M then
+		M.onEvent(kind, a, b, x, y, v)
+	end
+	M = ns.Impacts
 	if M then
 		M.onEvent(kind, a, b, x, y, v)
 	end
@@ -1280,6 +1293,10 @@ function Board.render(world, alpha)
 	local Bolts = ns.Bolts
 	if Bolts then
 		Bolts.render(scale, now)
+	end
+	local Impacts = ns.Impacts
+	if Impacts then
+		Impacts.render(world, scale, now, grow)
 	end
 	if Skin then
 		Skin.render(world, scale, towerPx)

@@ -120,10 +120,11 @@ enemy.
 The board draws on two frames. The low one, under the tower's model
 (`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes
 and the splits; the canvas, over the model, holds the tower, the keep's
-allies, the sparks, deaths and explosions, and the tower's overlay. So
-no enemy's token or square covers the tower, its model or its overlay;
-what the canvas draws for an enemy (its health bar, a bolt, a spark, a
-death or an explosion) can still cross them. Over the canvas, the
+allies, the sparks, deaths and explosions, the abilities' impacts, and
+the tower's overlay. So no enemy's token or square covers the tower, its
+model or its overlay; what the canvas draws for an enemy (its health bar,
+a bolt, a spark, a death, an explosion or an impact) can still cross
+them. Over the canvas, the
 ability rows (`UI/Labels.lua`) draw under the wave and boss
 announcements (`UI/Announce.lua`), both under the window's overlay.
 Under both frames, on the board's own frame, the run's title
@@ -195,6 +196,44 @@ the hit's gold and the explosion's scarlet. Sparks take a ring of 96
 textures in turn. Area flashes take a ring of their own, at most 32: a
 texture whose flash is over, else a new one, else the next in turn, so
 the ring grows no larger than the flashes shown at once.
+
+### Impacts
+
+On Forever, a strike of the tower's own also shows what hit
+(`UI/Impacts.lua`): up to three flat pictures of the client's spell
+textures on the enemy, over its spark and its death disc and under the
+health bars, that turn, grow, step through a sheet's frames and fade
+within a second. Classic Era shows none. Its look is a name of that
+file's `LOOKS`, read from `Content/SpellKits.lua`, outside the hashed
+content:
+
+- `Content.impactOf[CLASS][ability]`: the ability's own look, or `false`
+  for none;
+- else none for a pet's attack, `Content.impactMelee` for a melee ability
+  and `Content.impactSchool[school]` for any other.
+
+A new class's abilities show an impact with no entry; an entry gives one a
+look closer to its spell. A buff, a drop, a ward and a summon show none.
+`blast`, `flames`, `icetrap` and `frostnova` lie on the ground: they show
+once, as wide as the ability's area and centred on it, at least 28 px at
+the default board (a Hunter's trap as it goes off, Frost Nova). Frost
+Nova's, centred on the tower, draws under its model. An area with any
+other look shows it on each enemy it hits.
+
+A look is as large as its target is drawn, between 20 and 44 px at the
+default board, follows it, and stays where it died. Six impacts show at
+once. When they all do, a new one takes the place of the commonest (the
+shortest cooldown, then the oldest) if its ability is rarer, or as rare
+and from a later render, else it does not show. Enemies the same look
+hits in one render, less than 7 arena units apart, share one impact: the
+pictures add light, and a pile of them is a white blot. A hit that no
+strike came before (a burn's tick, a cost the tower pays itself) shows
+none, and a pause, a run's end, a reset and a new world hide them all.
+
+The frames and the turns are texture coordinates set at each render, which
+both clients have, so an impact follows the board's clock and allocates
+nothing. A full pool costs at most 72 widget calls a frame, and none once
+it is over.
 
 ### The tower's overlay
 

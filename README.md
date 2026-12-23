@@ -67,6 +67,11 @@ AFK and death.
   the codex completed, and Endless waves reached. They unlock the hero's
   outfits (22), each class's second dungeon set among them, and the pieces of
   its tier 1 set.
+- **Impacts**: each hit of the tower's abilities shows on the enemy it lands
+  on, as a short flat animation of the game's own spell art: a beam of light
+  under Moonfire, a slash and blood under a blade, a burst over its area where
+  a Hunter's trap goes off. At most six show at once, the rarest ability's
+  first; they make no sound.
 - **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
   of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
   spell sounds, with the hero's cast visuals that carry one. Reset progress…

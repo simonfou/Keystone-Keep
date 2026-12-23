@@ -236,3 +236,178 @@ Content.spellKitSound = {
   [280346] = true,
   [280599] = true,
 }
+
+-- What an ability's hit looks like on the enemy it lands on, by name: each
+-- name is a look of UI/Impacts.lua, which draws it on the board, on Forever
+-- only. An ability of the tower's side that hits takes its entry in
+-- Content.impactOf, keyed by class like Content.spellKit; false shows
+-- nothing. Without an entry, a pet's own attack shows nothing, a melee
+-- ability takes Content.impactMelee and any other its school's look. The
+-- entries follow the impact kit of the ability's own spell visual on
+-- Forever 1.60.1.71619 (TargetType 2), several kits sharing a look: the
+-- red burst of Rend and Rip, the violet flash of Mortal Strike, the
+-- magic burst of Aimed Shot, the lightning of Thunder Clap.
+-- blast, flames, icetrap and frostnova lie on the ground: they show once,
+-- where the ability's area is centred and as wide as it, in place of a
+-- look on each enemy in it. The Hunter's traps take theirs on the area
+-- they set off, not on the drop.
+Content.impactMelee = "slash"
+
+Content.impactSchool = {
+  [1] = "shot", -- Physical, not melee
+  [2] = "nature",
+  [3] = "fire",
+  [4] = "frost",
+  [5] = "holy",
+  [6] = "shadow",
+  [7] = "arcane",
+}
+
+Content.impactOf = {
+  WARRIOR = {
+    [1003] = "bash", -- Intercept
+    [1011] = "bleed", -- Rend
+    [1012] = "heavy", -- Mortal Strike
+    [1013] = "heavy", -- Overpower
+    [1014] = "heavy", -- Execute
+    [1015] = "heavy", -- Spearing Strike
+    [1016] = "bash", -- Charge
+    [1017] = "heavy", -- Execute
+    [1018] = "heavy", -- Victory Rush
+    [1019] = "bleed", -- Bladestorm's Rend
+    [1022] = "bleed", -- Bloodthirst
+    [1024] = "slash", -- Heroic Throw
+    [1027] = "bash", -- Improved Intercept
+    [1028] = "heavy", -- Raging Blow
+    [1031] = "heavy", -- Revenge
+    [1032] = "bash", -- Shield Slam
+    [1033] = "lightning", -- Thunder Clap
+    [1034] = "bash", -- Concussion Blow
+    [1035] = false, -- Taunt
+    [1036] = "bash", -- Charge
+    [1038] = "bash", -- Shield Bash
+    [1044] = "bash", -- Shield Bash
+  },
+  PALADIN = {
+    [2002] = "holystrike", -- Holy Strike
+    [2003] = "smite", -- Hammer of Justice
+    [2020] = "smite", -- Judgement of Righteousness
+    [2021] = "holylow", -- Seal of Righteousness
+    [2022] = "smite", -- Judgement of Fury
+    [2023] = "holylow", -- Seal of Fury
+    [2024] = "smite", -- Judgement of Command
+    [2025] = "holylow", -- Seal of Command
+    [2026] = "smite", -- Judgement of the Crusader
+    [2027] = "smite", -- Judgement of Justice
+    [2029] = "smite", -- Judgement of Wisdom
+    [2042] = "smite", -- Exorcism
+    [2060] = "holylow", -- Consecration
+    [2061] = "holylow", -- Consecration
+    [2063] = "holylow", -- Holy Shield
+    [2064] = "holylow", -- Retribution Aura
+    [2065] = "holystrike", -- Righteous Hammer
+    [2069] = false, -- Righteous Fury's taunt
+    [2080] = "smite", -- Hammer of Wrath
+    [2081] = "holystrike", -- Divine Storm
+  },
+  HUNTER = {
+    [3010] = "icetrap", -- Frost Trap's root
+    [3044] = "bash", -- Intimidation
+    [3045] = "bleed", -- Intimidation
+    [3050] = "arcane", -- Aimed Shot
+    [3053] = false, -- Hunter's Mark
+    [3054] = "arcane", -- Sniper Shot
+    [3057] = "poison", -- Serpent Sting
+    [3058] = "arcane", -- Concussive Shot
+    [3061] = "blast", -- Explosive Trap
+    [3063] = "flames", -- Immolation Trap
+    [3065] = "icetrap", -- Freezing Trap
+    [3066] = "heavy", -- Raptor Strike
+    [3067] = "heavy", -- Mongoose Bite
+    [3068] = "bleed", -- Lacerate
+    [3069] = "bash", -- Strider Kick
+    [3070] = "nature", -- Entrapment
+  },
+  ROGUE = {
+    [4003] = "heavy", -- Eviscerate
+    [4004] = "bash", -- Kick
+    [4011] = "poison", -- the venom ultimate
+    [4020] = "poison", -- Deadly Poison
+    [4021] = "poison", -- Instant Poison
+    [4022] = "poison", -- Crippling Poison
+    [4023] = "poison", -- Mind-numbing Poison
+    [4024] = "poison", -- Occult Poison
+    [4025] = "heavy", -- Mutilate
+    [4027] = "poison", -- Envenom
+    [4028] = "bleed", -- Garrote
+    [4030] = "bash", -- Kidney Shot
+    [4042] = "slash", -- Riposte
+    [4045] = "bash", -- Cheap Shot
+    [4046] = false, -- Kick's lockout
+    [4048] = "bash", -- Gouge
+    [4060] = "heavy", -- Ambush
+    [4061] = "heavy", -- Backstab
+    [4062] = "bleed", -- Hemorrhage
+    [4065] = "bleed", -- Rupture
+    [4066] = "bash", -- Sap
+  },
+  PRIEST = {
+    [5012] = "holylow", -- Reflective Shield
+    [5022] = "star", -- Starshards
+    [5041] = "smite", -- Holy Fire
+    [5042] = "smite", -- Chastise
+    [5044] = "holylow", -- Prayer of Mending
+  },
+  SHAMAN = {
+    [1] = "lightning", -- Lightning Bolt
+    [6] = "lightning", -- the lightning ultimate
+    [10] = "lightning", -- Chain Lightning
+    [12] = "fireburst", -- Lava Burst
+    [16] = "lightning", -- Eye of the Storm
+    [17] = "lightning", -- Elemental Rage
+    [21] = "lightning", -- Stormstrike
+    [22] = "fire", -- Lava Lash
+    [23] = "lightning", -- Lightning Shield
+    [24] = "lightning", -- Maelstrom Weapon
+    [34] = "lightning", -- Capacitor Totem
+  },
+  MAGE = {
+    [7040] = "fireburst", -- Fireball
+    [7041] = "fireburst", -- Pyroblast
+    [7044] = false, -- Impact's stun
+    [7048] = "blast", -- Flamestrike
+    [7051] = "fireburst", -- Living Bomb
+    [7063] = "frostnova", -- Frost Nova
+    [7073] = "frostnova", -- Ice Barrier's nova
+  },
+  WARLOCK = {
+    [8012] = "fireburst", -- Infernal's landing
+    [8071] = "fireburst", -- Conflagrate
+    [8073] = "fireburst", -- Soul Fire
+    [8078] = false, -- Aftermath's daze
+    [8079] = false, -- Pyroclasm's stun
+  },
+  DRUID = {
+    [9002] = "bash", -- Feral Charge
+    [9012] = "claw", -- Berserk
+    [9021] = "star", -- Starfire
+    [9022] = "star", -- Eclipse Starfire
+    [9023] = "moonbeam", -- Moonfire
+    [9024] = "poison", -- Insect Swarm
+    [9026] = false, -- Starfire's stun
+    [9027] = "sunbeam", -- Sunfire
+    [9029] = "star", -- Starfall
+    [9041] = "claw", -- Claw
+    [9042] = "bleed", -- Ferocious Bite
+    [9043] = "claw", -- Swipe
+    [9047] = "claw", -- Rake
+    [9048] = "bleed", -- Rip
+    [9049] = "bleed", -- Pounce
+    [9050] = "bleed", -- Lacerate
+    [9051] = "heavy", -- Maul
+    [9052] = "bleed", -- Primal Bite
+    [9053] = "claw", -- Furor
+    [9054] = "claw", -- Shred
+    [9055] = "bash", -- Bash
+  },
+}

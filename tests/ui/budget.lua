@@ -30,9 +30,11 @@ local ALLOWED = {
 -- The addon logged in on the mock, its window open, and a Warrior run at
 -- keystone level keystone (1 by default) on the board's first wave, grown
 -- to 500 entities by copying an enemy: 16 of them elites. Returns the
--- client, ns and the world.
-local function busyBoard(keystone)
+-- client, ns and the world. build is what GetBuildInfo reports, in a
+-- list (the mock's own by default).
+local function busyBoard(keystone, build)
   local c = T.client()
+  if build then c.env.GetBuildInfo = function() return unpack(build) end end
   local ns = c.start()
   c.slash("/kk")
   local Board = ns.Board
@@ -320,6 +322,84 @@ test("budget: a full pool of bursts and three fading announcement lines stay wit
   render()
   c.resetCalls()
   render()
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they are over") end
+end, nil, 1)
+
+-- The impacts (UI/Impacts.lua), on Forever only: what a busy frame may
+-- spend on them on top of ALLOWED, for each picture of a full pool a
+-- SetPoint, a SetSize, a SetAlpha and a SetTexCoord.
+local FOREVER = { "1.60.1", "71619", "Dec 22 2026", 16001 }
+local IMPACTS, PICTURES = 6, 3
+local IMPACT_ALLOWED = 4 * IMPACTS * PICTURES
+
+-- Intent: the impacts' cost in the render loop is bounded and allocates
+-- nothing, so a crowded board stays smooth.
+test("budget: a full pool of impacts stays within its allowance and allocates nothing, then costs nothing", function()
+  local c, ns, w = busyBoard(1, FOREVER)
+  local Board, Impacts, ent = ns.Board, ns.Impacts, w.ent
+  local MORTAL_STRIKE = 1012
+  local t = 10
+  local function render()
+    Board.setTime(t)
+    Board.render(w, 1)
+  end
+  -- Past the hero's load and the fade of its scene.
+  for _ = 1, 10 do
+    c.time = c.time + 2.5
+    Board.capture(w)
+    render()
+  end
+  c.resetCalls()
+  render()
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls on a steady frame") end
+  local before = #c.regions
+  local struck = 0
+  for i = 1, ENTITIES do
+    -- Every fourth: far enough apart to have an impact each.
+    if i ~= w.towerSlot and i % 4 == 0 and struck < IMPACTS then
+      struck = struck + 1
+      Board.onEvent("shot", ent.id[w.towerSlot], ent.id[i], 0, 0, MORTAL_STRIKE)
+      Board.onEvent("hit", ent.id[w.towerSlot], ent.id[i], ent.x[i], ent.y[i], 20)
+    end
+  end
+  render()
+  eq(Impacts.live(), IMPACTS, "a full pool of impacts")
+  local made = {}
+  for i = before + 1, #c.regions do
+    if c.regions[i].blendMode then made[#made + 1] = c.regions[i] end
+  end
+  eq(#made, IMPACTS * PICTURES, "their pictures")
+  t = t + 0.05
+  Board.capture(w)
+  for i = 1, ENTITIES do
+    if i ~= w.towerSlot then ent.x[i] = ent.x[i] + UNIT end
+  end
+  c.resetCalls()
+  render()
+  local total, allowed = 0, IMPACT_ALLOWED
+  for _, k in pairs(c.calls) do total = total + k end
+  for _, k in pairs(ALLOWED) do allowed = allowed + k end
+  check(c.calls.SetTexCoord > 0 and c.calls.SetSize > 0, "the pictures turn and grow")
+  check(total <= allowed, ("widget calls with impacts: %.0f, at most %.0f"):format(total, allowed))
+  eq(c.calls.SetTexture + c.calls.SetBlendMode + c.calls.SetVertexColor + c.calls.SetColorTexture, 0,
+    "no texture, blend or colour set while they play")
+
+  -- The mock's own setters allocate, so the pictures' do nothing here.
+  local function nothing() end
+  for _, r in ipairs(made) do
+    r.SetPoint, r.SetSize, r.SetAlpha, r.SetTexCoord = nothing, nothing, nothing, nothing
+  end
+  local scale = Board.frame:GetWidth() / (2 * w.arenaHalf)
+  local kb = T.allocatedKB(function()
+    for k = 1, 100 do Impacts.render(w, scale, t + k * 0.001, 1) end
+  end)
+  eq(Impacts.live(), IMPACTS, "still playing")
+  eq(kb, 0, "KB allocated by 100 renders of a full pool")
+  t = t + 5
+  render()
+  c.resetCalls()
+  render()
+  eq(Impacts.live(), 0, "all over")
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they are over") end
 end, nil, 1)
 
