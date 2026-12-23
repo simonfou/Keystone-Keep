@@ -1031,4 +1031,9 @@ test("tower: no badge while the model shows the tower's state; a 2D tower or a m
   check(wns.Skin.shown(), "the standard shows")
   eq(wns.Skin.state(), nil, "the skin's own display, no state")
   eq(badgeIcon(wc, War), 132349, "the Battle Stance badge over the standard")
+  -- Beside its pole, in the square's top left quarter (docs/classes.md).
+  local bl, bb, _, bh = wc.rect(parts(wc, War).badge)
+  local tl, tb, _, th = wc.rect(towerTexture(wc, War, ww))
+  near(bl, tl, "on the square's left edge")
+  near(bb + bh, tb + th, "on its top edge")
 end)

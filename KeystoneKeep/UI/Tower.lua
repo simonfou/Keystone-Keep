@@ -34,7 +34,10 @@ local addonName, ns = ...
 -- edge, and the badge takes its top left quarter, beside the pole of a
 -- standard whose cloth hangs on the right: the board keeps every enemy
 -- token out of the tower's disc, so none draws where they are. The rows
--- draw over the badge's sublevel and an enemy's health bar.
+-- draw over the badge's sublevel and an enemy's health bar. While the
+-- hero shows, whose legs fill that quarter, the badge stands over its
+-- head instead, right under the ability rows, and the hover area reaches
+-- up to it.
 
 local Tower = {}
 ns.Tower = Tower
@@ -100,6 +103,8 @@ local frame = 1
 local towerAlpha = 1
 local badgeIcon
 local anchoredTo, anchoredPx
+-- How far the badge stands above its quarter of the square, as placed.
+local badgeUp
 local ringOn, ringLen, ringAlpha
 local rowShown, rowLit, rowPos = {}, {}, {}
 -- What the last render showed, for the tooltip: the state, and each row's
@@ -369,6 +374,18 @@ local function currentState(world)
 	return nil
 end
 
+-- How far the badge stands above its quarter of the square: 0, or while
+-- the hero shows, what brings its gold line up to Skin.top, where the
+-- ability rows start. In game a bare head ended 10 to 11 arena units
+-- under Skin.top, and the badge with its edges is 9 high.
+local function badgeLift(scale, px)
+	local Skin = ns.Skin
+	if not Skin or not Skin.shown() or Skin.state() ~= nil or Skin.heroStatus() ~= "shown" then
+		return 0
+	end
+	return Skin.top(scale) - px * (0.5 + EDGE_BLACK + EDGE_GOLD)
+end
+
 local function placeRing(towerTex, px)
 	local d = px * (RING_SCALE - 1) / 2
 	ring:ClearAllPoints()
@@ -572,8 +589,6 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 	if relayout then
 		if anchoredTo ~= towerTex then
 			badge:ClearAllPoints()
-			badge:SetPoint("BOTTOMRIGHT", towerTex, "CENTER", 0, 0)
-			badge:SetPoint("TOPLEFT", towerTex, "TOPLEFT", 0, 0)
 			hover:ClearAllPoints()
 			hover:SetAllPoints(towerTex)
 		end
@@ -584,6 +599,15 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 		badgeGold:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", gold, -gold)
 		placeRing(towerTex, towerPx)
 		anchoredTo, anchoredPx = towerTex, towerPx
+	end
+	local up = badgeLift(scale, towerPx)
+	if relayout or badgeUp ~= up then
+		-- Over the head it is centred on the tower.
+		local x = up > 0 and towerPx / 4 or 0
+		badge:SetPoint("BOTTOMRIGHT", towerTex, "CENTER", x, up)
+		badge:SetPoint("TOPLEFT", towerTex, "TOPLEFT", x, up)
+		hover:SetPoint("TOPLEFT", towerTex, "TOPLEFT", 0, up)
+		badgeUp = up
 	end
 
 	local s = currentState(world)

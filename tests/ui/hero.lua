@@ -1631,6 +1631,76 @@ test("hero: /kk state's hero line reads loading, shown, or failed and the step a
   eq(heroLine(c), "Hero: shown", "shown")
 end, nil, 0.4)
 
+-- A look in game on 2026-12-23 found the state badge covering the hero of
+-- these three classes, and asked for it over the head. In an in-game
+-- capture, a bare Undead hero's head ends 32.6 arena units over the
+-- tower's centre.
+test("hero: the state badge of the Warrior, the Paladin and the Rogue stands over the hero's head, under the ability rows", function()
+  local HEAD_UNITS = 32.6
+  -- A starter card, the badge's icon and state, and an ability with a row.
+  for _, case in ipairs({
+    { "WARRIOR", 772, 132349, "Battle Stance", "Intercept", 1003 },
+    { "PALADIN", 1311606, 132325, "Seal of Righteousness", "Judgement", 2001 },
+    { "ROGUE", 13877, 132320, "Stealth", "Eviscerate", 4003 },
+  }) do
+    local class, starter, icon, name, ability, id = unpack(case)
+    local c, ans = foreverAddon()
+    local Board = ans.Board
+    check(ans.Main.setClass(class), class)
+    ans.Main.newRun()
+    local w = ans.Driver.getWorld()
+    T.own(w, starter)
+    for _ = 1, 100 do
+      if ans.Skin.heroStatus() == "shown" then break end
+      c.frame(STEP)
+    end
+    eq(ans.Skin.heroStatus(), "shown", class .. ": the hero")
+    if class == "ROGUE" then Buff.apply(w, w.spec.buffIndex[4451]) end
+    for _, side in ipairs({ Board.frame:GetWidth(), 480 }) do
+      local what = ("%s, a board of %.0f: "):format(class, side)
+      Board.frame:SetSize(side, side)
+      Board.onEvent("shot", w.ent.id[w.towerSlot], 0, nil, nil, id)
+      Board.render(w, 1)
+      Board.render(w, 1)
+      -- The badge, its two edges round it, the ability's row and the
+      -- tower's mouse area.
+      local badge, row, hover
+      for _, r in ipairs(c.regions) do
+        if r.kind == "Texture" and r.file == icon and #r.points == 2 and c.under(r, Board.frame) and r:IsVisible() then
+          badge = r
+        elseif r.kind == "FontString" and r.text == ability and c.under(r, Board.frame) and r:IsVisible() then
+          row = r.parent
+        end
+      end
+      for _, f in ipairs(c.frames) do
+        if f.mouse and f.scripts.OnEnter and c.under(f, Board.frame) and #f.points == 2 and f:IsVisible() then hover = f end
+      end
+      check(badge, what .. name .. "'s badge")
+      check(row, what .. ability .. "'s row")
+      local left, low, width, height = c.rect(badge)
+      local right, high = left + width, low + height
+      for _, r in ipairs(c.regions) do
+        if r.kind == "Texture" and r.points[1] and r.points[1].rel == badge and r:IsVisible() then
+          local l, b, rw, rh = c.rect(r)
+          left, low, right, high = math.min(left, l), math.min(low, b), math.max(right, l + rw), math.max(high, b + rh)
+        end
+      end
+      local bl, bb, bw = c.rect(Board.frame)
+      local unit = bw / 200
+      check(low > bb + bw / 2 + HEAD_UNITS * unit, what .. "over the head")
+      check(high <= select(2, c.rect(row)), what .. "under the ability rows")
+      near((left + right) / 2, bl + bw / 2, what .. "centred on the hero")
+      -- The pointer on the badge still names the state.
+      local hl, hb, hw, hh = c.rect(hover)
+      local x, y, tw, th = c.rect(badge)
+      check(hl <= x and hb <= y and hl + hw >= x + tw and hb + hh >= y + th - 1e-6, what .. "inside the mouse area")
+      hover.scripts.OnEnter(hover)
+      eq(c.tooltip.lines[1], name, what .. "named by the tooltip")
+      hover.scripts.OnLeave(hover)
+    end
+  end
+end, nil, 1)
+
 -- The race the hero shows (the rule: the
 -- player's race when it can play the class on Forever, else a race of
 -- their faction that can). The races and their classes are Forever's

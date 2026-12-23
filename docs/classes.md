@@ -205,8 +205,10 @@ counters, one row per counter above 0, in the list's order, stacked one
 gap apart with no gap for a row that does not show. The rows stand
 inside the tower's square, stacked up from its bottom edge, and the
 badge takes the square's top left quarter: the board keeps every enemy
-token out of the tower's disc, so no token draws where they are. A
-`pips` entry is
+token out of the tower's disc, so no token draws where they are. While
+the tower's hero shows, whose legs fill that quarter, the badge stands
+over its head instead, its top at `Skin.top`, right under the ability
+rows, and the tooltip's mouse area reaches up to it. A `pips` entry is
 
 | Field | Meaning |
 | --- | --- |
