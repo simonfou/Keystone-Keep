@@ -373,7 +373,9 @@ local function bragFloor(class)
 end
 
 -- Erases the account's progress: the run in progress, the profile, the
--- records, the achievements and the codex. The settings, the window, the
+-- records (Endless bests included), the achievements with the Endless
+-- waves they are weighed from, and the codex. The waves must go with the
+-- achievements: left, the next weighing gives the Endless ones back. The settings, the window, the
 -- version notice's memory and the schema stay. The resetBest floor is
 -- taken first, from the profile about to go. Returns false without saved
 -- data that loaded: data this session does not read is not erased here.
