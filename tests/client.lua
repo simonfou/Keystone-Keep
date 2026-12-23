@@ -6,7 +6,8 @@
 -- with T and returns Client.new as T.client.
 --
 -- Client.new(opts) gives a client c; opts.saved is the KeystoneKeepDB
--- table the client starts with, opts.screenW and opts.screenH the size of
+-- table the client starts with, opts.root the folder whose KeystoneKeep/
+-- it loads (the repository by default), opts.screenW and opts.screenH the size of
 -- UIParent (1920 by 1080 by default). c.loadAddon() loads every file the TOC
 -- lists, the Sim and Content ones under the simulation's sandbox, and
 -- returns the addon's ns; c.load(rel, ns) loads one file into ns.
@@ -1224,7 +1225,7 @@ function Client.new(opts)
   end
 
   function c.load(rel, ns)
-    local chunk = assert(loadfile(T.root .. "/KeystoneKeep/" .. rel))
+    local chunk = assert(loadfile((opts.root or T.root) .. "/KeystoneKeep/" .. rel))
     if rel:match("^Sim/") or rel:match("^Content/") then
       setfenv(chunk, Loader.makeEnv())
     else
@@ -1235,7 +1236,7 @@ function Client.new(opts)
 
   function c.loadAddon()
     local ns = {}
-    local toc = T.readFile(T.root .. "/KeystoneKeep/KeystoneKeep.toc")
+    local toc = T.readFile((opts.root or T.root) .. "/KeystoneKeep/KeystoneKeep.toc")
     for _, rel in ipairs(T.Lint.addonFiles(toc)) do c.load(rel, ns) end
     c.ns = ns
     return ns

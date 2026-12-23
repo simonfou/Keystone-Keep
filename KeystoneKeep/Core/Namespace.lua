@@ -4,6 +4,10 @@ local addonName, ns = ...
 -- a handler, which runs after every file of the addon has loaded.
 
 ns.name = addonName
+-- A development copy takes the test commands. git archive, which builds a
+-- released copy, rewrites this placeholder to the commit's hash
+-- (export-subst in .gitattributes); a checkout keeps it as written.
+ns.dev = string.sub("$Format:%H$", 1, 1) == "$"
 ns.SCHEMA = 1
 ns.state = {
 	inCombat = false,
@@ -404,9 +408,9 @@ function ns.onSlash(msg)
 		if ns.Window and ns.Window.printState then
 			ns.Window.printState()
 		end
-	elseif cmd == "grant" and smallInt(arg) then
+	elseif cmd == "grant" and ns.dev and smallInt(arg) then
 		ns.Main.grant(smallInt(arg))
-	elseif cmd == "unlock" and smallInt(arg) then
+	elseif cmd == "unlock" and ns.dev and smallInt(arg) then
 		ns.Main.unlock(smallInt(arg))
 	elseif cmd == "class" then
 		ns.Main.chooseClass(arg)
@@ -417,6 +421,6 @@ function ns.onSlash(msg)
 	elseif cmd == "unmute" and ns.Brag then
 		ns.Brag.setMuted(false, true)
 	else
-		ns.Api.print(ns.L.SLASH_USAGE)
+		ns.Api.print(ns.L.SLASH_USAGE .. (ns.dev and " " .. ns.L.SLASH_USAGE_DEV or ""))
 	end
 end
