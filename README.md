@@ -26,11 +26,12 @@ To update, replace the folder with the new one.
 
 ## Playing
 
-Open the window with the round button on the minimap's edge or with `/kk`
-(`/keystonekeep` works too). Taking off on a flight path opens it as well,
-once a flight; a run in progress waits on its pause menu until Resume. The
-run also pauses in combat, when the window is hidden, and on landing, a
-loading screen, a group invite, a ready check, going AFK and death.
+Open the window with the round button on the minimap's edge, which can be
+dragged around it, or with `/kk` (`/keystonekeep` works too). Taking off on a
+flight path opens it as well, once a flight; a run in progress waits on its
+pause menu until Resume. The run also pauses in combat, when the window is
+hidden, and on landing, a loading screen, a group invite, a ready check, going
+AFK and death.
 
 - **A run** is 20 waves of about 30 seconds. After each wave you pick one of
   three cards or Skip. Waves 5, 10 and 15 open on a lesser boss and wave 20
@@ -68,8 +69,8 @@ loading screen, a group invite, a ready check, going AFK and death.
   its tier 1 set.
 - **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
   of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
-  spell sounds. Reset progress… erases all your progress after a
-  confirmation.
+  spell sounds, with the hero's cast visuals that carry one. Reset progress…
+  erases all your progress after a confirmation and keeps your settings.
 
 Other commands: `/kk new` starts a run, `/kk reset` restores the window's
 size and position, `/kk perf` prints the addon's frame cost, `/kk state`
@@ -96,6 +97,8 @@ The simulation runs outside the game with a stock Lua 5.1 interpreter (the
 language version the game client embeds):
 
     lua-5.1 tests/run.lua
+
+The release tests also build the zip, with `git` and `unzip`.
 
 `tools/test.sh` runs the same suite in parallel shards.
 
@@ -127,36 +130,10 @@ Lua errors show in game after `/console scriptErrors 1`.
 
 A checkout, linked or copied, is a development copy: it also takes the test
 commands `/kk grant <n>` (talent points) and `/kk unlock <n>` (keystone
-levels). A released copy is built with `git archive <tag> KeystoneKeep`,
-which stamps the commit's hash into `Core/Namespace.lua`; it has neither
-command and does not list them. Zipping a checkout's folder would ship them.
-
-In game: the round button on the minimap's edge, or `/kk`, toggles the
-window; drag the button to move it around the minimap. `/kk new` starts
-a run, `/kk reset` restores the window's size and position, `/kk perf`
-prints the addon's frame cost, `/kk state` prints the window's state in
-a few chat lines, for a screenshot when the window shows something
-wrong.
-Taking off on a flight path opens the window, once a flight; a run in
-progress waits on its pause menu until Resume.
-On WoW Forever, the gear left of the window's Pause button opens the
-addon's options, where a checkbox mutes the chat post of a new personal
-best, and a second one mutes the spell sounds (below); `/kk settings` opens
-the same settings in the game's settings panel, and `/kk mute` and
-`/kk unmute` do the same for the chat mute from chat. At the bottom of the
-options, Reset progress… erases all your progress (unlocks, talents,
-achievements, records, the codex and the run in progress) after a
-confirmation whose Reset everything button works three seconds after it
-shows. Your settings stay, and the chat post of a new best stays quiet until
-a win beats your best from before the reset. `/kk reset` still only puts the
-window back.
-
-On WoW Forever, the tower's hero, or the creature shown in its place (a
-Druid's form, or a hero that cannot load), also plays the cast visual of the
-spell the tower fires (the game's own spell visual kit, once, for three seconds
-at most; buffs, the base attack and abilities with no visual play none). A
-second mute under the chat one, in the addon's options and in the game's
-settings, leaves out every visual whose kit carries a sound.
+levels). A released copy, built by `tools/package.sh` ([Releasing](#releasing)),
+has neither command and does not list them: `git archive` stamps the commit's
+hash into `Core/Namespace.lua`. GitHub's Download ZIP is stamped the same way.
+Zipping a checkout's folder would ship the commands.
 
 ### Typing test lines into the game
 
@@ -183,6 +160,34 @@ The filter refuses the protected calls seen in test lines, such as
 `CopyToClipboard`, but cannot list them all. Any other protected call from a
 typed line shows a "blocked from an action only available to the Blizzard UI"
 popup; click Ignore (Disable reloads the interface).
+
+## Releasing
+
+A version is a plain `a.b.c`, and one release carries the same one in three
+places: the `## Version` line of `KeystoneKeep.toc`, the first heading of
+`CHANGELOG.md`, and the tag, which puts a `v` before it.
+
+- **Nothing else in the TOC's version.** The guild's version notice compares
+  the leading `a.b.c` only: `0.1.0-beta.1` reads the same as `0.1.0`, and
+  `v0.1.0` or `1.0` turns the notice off.
+- **Every build handed out gets a new version**, a hotfix included. A run
+  stopped by an error stays stopped until the version changes.
+- **The version changes only in the commit that is released.** A copy with a
+  higher one tells the guild that an update is out. Until then, new changelog
+  entries go under a `## Unreleased` heading above the last version.
+
+To release:
+
+1. Set the TOC's version, name the changelog's first heading after it, and
+   commit.
+2. Tag that commit: `git tag v0.1.0`.
+3. Build the zip: `tools/package.sh v0.1.0`. It writes
+   `dist/KeystoneKeep.zip`, the addon folder alone, from the tagged commit
+   and not from the working tree. It refuses a tag that the TOC or the
+   changelog contradicts. It needs `unzip`.
+
+[docs/store.md](docs/store.md) holds the text for a release page or an addon
+site.
 
 ## Licence
 

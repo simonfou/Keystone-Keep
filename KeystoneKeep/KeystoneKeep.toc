@@ -1,10 +1,14 @@
 ## Interface: 16001
 ## Title: Keystone Keep
 ## Notes: A survivor-style tower defense mini-game for flights and other downtime.
-## Version: 0.1.0-dev
+## Author: Keystone Keep contributors
+## Version: 0.1.0
+## Category: Minigames
 ## SavedVariables: KeystoneKeepDB
 ## IconTexture: Interface\Icons\Spell_Nature_BloodLust
 ## AddonCompartmentFunc: KeystoneKeep_OnAddonCompartmentClick
+## X-License: MIT
+## X-Website: https://github.com/simonfou/Keystone-Keep
 
 # Core and Compat: the addon shell and every client-specific API call.
 Core\Namespace.lua
