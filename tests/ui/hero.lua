@@ -1533,7 +1533,7 @@ end, nil, 0.5)
 
 test("hero: /kk outfit is no longer a command: it prints the usage line and the hero keeps its class's best", function()
   local c, ans = foreverAddon()
-  local usage = "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE
+  local usage = "|cff66bbffKeystone Keep|r: " .. ans.L.SLASH_USAGE .. " " .. ans.L.SLASH_USAGE_DEV
   for _, typed in ipairs({ "/kk outfit 9", "/kk outfit", "/kk outfit 12" }) do
     c.slash(typed)
     local said = c.takePrinted()
@@ -1541,9 +1541,7 @@ test("hero: /kk outfit is no longer a command: it prints the usage line and the 
     check(said[1] == usage, typed .. ": the usage line")
     eq(ans.Main.best("WARRIOR"), 0, typed .. ": the class's own best, not an outfit")
   end
-  check(not ans.L.SLASH_USAGE:find("/kk outfit", 1, true), "the usage line does not list /kk outfit")
-  check(ans.L.SLASH_USAGE:find("/kk grant <n>", 1, true), "the usage line still lists /kk grant")
-  check(ans.L.SLASH_USAGE:find("/kk unlock <n>", 1, true), "the usage line still lists /kk unlock")
+  check(not usage:find("/kk outfit", 1, true), "the usage line does not list /kk outfit")
   check(not ans.db.outfit and not ans.db.settings.outfit, "nothing saved")
 end)
 

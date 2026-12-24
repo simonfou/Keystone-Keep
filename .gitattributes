@@ -1,0 +1,2 @@
+# git archive stamps a released copy, which drops the test commands.
+KeystoneKeep/Core/Namespace.lua export-subst

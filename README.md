@@ -125,6 +125,12 @@ and restart Steam:
 
 Lua errors show in game after `/console scriptErrors 1`.
 
+A checkout, linked or copied, is a development copy: it also takes the test
+commands `/kk grant <n>` (talent points) and `/kk unlock <n>` (keystone
+levels). A released copy is built with `git archive <tag> KeystoneKeep`,
+which stamps the commit's hash into `Core/Namespace.lua`; it has neither
+command and does not list them. Zipping a checkout's folder would ship them.
+
 In game: the round button on the minimap's edge, or `/kk`, toggles the
 window; drag the button to move it around the minimap. `/kk new` starts
 a run, `/kk reset` restores the window's size and position, `/kk perf`
