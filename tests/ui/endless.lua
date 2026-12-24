@@ -140,7 +140,10 @@ test("endless: played to its end in the window, an Endless run names the wave it
   c.click(c.button(L.ENDLESS))
   local frames = 0
   while world.status == "running" do
-    if world.draft.open == 1 then c.click(ns.Panels.frames.draft.offers[1]) end
+    if world.draft.open == 1 then
+      T.showDraft(c, ns)
+      c.click(ns.Panels.frames.draft.offers[1])
+    end
     c.frame(3 * STEP)
     frames = frames + 1
     check(frames < 20000, "the run ends")

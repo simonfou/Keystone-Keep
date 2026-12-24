@@ -13,6 +13,9 @@ local TICK_BUDGET_MS = 4
 local RENDER_BUDGET_MS = 1
 local GOOD_SNAPSHOT_TICKS = 600
 local HUD_SECONDS = 0.2
+-- A wave's last enemies die on the tick its draft opens, so without this
+-- wait the draft covers their death effects before they are seen.
+local DRAFT_HOLD_SECONDS = 0.6
 
 local pauses = {}
 Driver.pauses = pauses
@@ -35,6 +38,8 @@ local frameErrors = {}
 -- What the window last showed: a change of wave, draft open, Refreshes or
 -- Banishes left, or status refreshes it and claims the run's milestones.
 local seenWave, seenDraft, seenRefresh, seenBanish, seenStatus
+-- Api.time until which the board stays in view over an open draft.
+local holdUntil
 
 Driver.lastCostMs = 0
 
@@ -71,6 +76,10 @@ function Driver.getWorld()
 	return world
 end
 
+function Driver.holdsDraft()
+	return holdUntil ~= nil
+end
+
 function Driver.markDirty()
 	dirty = true
 end
@@ -95,6 +104,11 @@ local function progressed()
 	if world.wave == seenWave and d.open == seenDraft and d.refresh == seenRefresh and d.banish == seenBanish
 		and world.status == seenStatus then
 		return
+	end
+	-- Only a draft seen to open waits: setWorld remembers the one a new or
+	-- restored world already has open.
+	if d.open == 1 and seenDraft == 0 and world.enemyCount == 0 then
+		holdUntil = ns.Api.time() + DRAFT_HOLD_SECONDS
 	end
 	remember(world)
 	if ns.Codex then
@@ -146,6 +160,7 @@ function Driver.setWorld(newWorld, snapshot)
 	Driver.fault = nil
 	Driver.lastGood = snapshot
 	goodTick = -1
+	holdUntil = nil
 	accumulator = 0
 	alpha = 1
 	frameErrors[1], frameErrors[2], frameErrors[3] = nil, nil, nil
@@ -256,6 +271,10 @@ local function onUpdate(_, elapsed)
 	end
 	local now = ns.Api.time()
 	ns.Board.setTime(now)
+	if holdUntil and now >= holdUntil then
+		holdUntil = nil
+		changed()
+	end
 
 	-- The pause set is checked before any time is accounted.
 	-- A paused run renders when its view changed, while the tower's model

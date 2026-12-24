@@ -24,7 +24,8 @@ listed in the TOC.
   armour type.
 - Cards and the draft: a starter draft, then one of three cards or Skip
   after each wave. Spell, Rank, Talent and Stat cards, weighted by rarity
-  and owned families.
+  and owned families. After a cleared wave, the board stays in view for
+  0.6 s before the draft opens, so the last deaths show.
 - Keystone levels: a win unlocks the next level of the class, and any
   unlocked level can be replayed. Each level up to +5 adds about 8% enemy
   health and damage, and each level above it about 2.5%, compounding.

@@ -115,6 +115,7 @@ test("run title: a roster run names its family pair at the top of the board thro
   eq(f.wrap, false, "one line, never wrapped")
   local p = ans.Panels.frames.draft
   for wave = 1, 3 do
+    T.showDraft(c, ans)
     c.click(p.offers[1])
     local shown, hidden = 0, 0
     playUntil(c, w, function() return w.draft.open == 1 end, function(n)
@@ -316,6 +317,7 @@ test("run threat: a roster run names its threat under the run's title through ev
   eq(colour(f.textColor), ORANGE, "in orange")
   eq(f.wrap, false, "one line, never wrapped")
   for wave = 1, 2 do
+    T.showDraft(c, ans)
     c.click(p.offers[1])
     local shown = 0
     playUntil(c, w, function() return w.draft.open == 1 end, function(n)
@@ -335,6 +337,7 @@ test("run threat: a roster run names its threat under the run's title through ev
     check(shown > 20, ("wave %d: shown for %d frames"):format(wave, shown))
     check(not f:IsVisible(), "wave " .. wave .. ": hidden under its draft")
   end
+  T.showDraft(c, ans)
   c.click(p.offers[1])
   c.advance(1, 0.15)
   check(f:IsVisible(), "shown as the third wave plays")

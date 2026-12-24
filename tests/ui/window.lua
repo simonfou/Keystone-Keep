@@ -1113,7 +1113,8 @@ test("window: an error in a frame's events, render or HUD is handed once and kep
     frames = frames + 1
   until world.draft.open == 1 or frames > 4000
   eq(world.draft.open, 1, "the run reaches its next draft")
-  eq(ns.Panels.current(), "draft", "the draft panel shows on that frame")
+  T.showDraft(c, ns)
+  eq(ns.Panels.current(), "draft", "the draft panel shows")
   local got = {}
   for i, e in ipairs(w.errors) do got[i] = message(e) end
   table.sort(got)
