@@ -229,7 +229,7 @@ end, nil, 0.5)
 
 -- Intent: a Hunter's player saw the traps' cast and nothing of the trap
 -- itself; they expect its own effect on the board once it goes off.
-test("impacts: each of the Hunter's traps goes off on the ground, where it was laid and as wide as its area", function()
+test("impacts: each of the Hunter's traps goes off on the ground, where it was laid and at least as wide as its area", function()
   local s = still("HUNTER", nil, 1)
   -- By card, the ability whose area the trap sets off.
   local traps = { { 13813, 3061, "Explosive Trap" }, { 13795, 3063, "Immolation Trap" }, { 1499, 3065, "Freezing Trap" } }

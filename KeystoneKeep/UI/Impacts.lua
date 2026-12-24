@@ -11,7 +11,8 @@ local addonName, ns = ...
 -- impactSchool's to say (Content/SpellKits.lua). A buff, a drop, a ward,
 -- a summon and an enemy's attack have none. A look on the target follows
 -- the enemy as the board draws it and stays where it died; a look on the
--- ground (ground) lies where the ability's area is centred, as wide as it.
+-- ground (ground) lies where the ability's area is centred, sized by the
+-- area's width.
 --
 -- A hit event names no ability. The shot or arc pushed right before it
 -- does, by its target, and an area event names the hits that follow it,
@@ -204,13 +205,13 @@ local LOOKS = {
 		{ file = FINE_RING, ms = 560, w = 0.9, h = 0.4, w2 = 3.4, h2 = 1.5, y = -0.45, r = 1, g = 0.7, b = 0.25, hold = 0.2 },
 		{ file = GOLD_STAR, ms = 440, w = 1.4, w2 = 2.8, hold = 0.3, tilt = true },
 	},
-	-- On the ground, in the area's width.
+	-- On the ground: the unit is the area's width.
 	-- After the model both spells play on the ground, flamestrike_impact_base:
 	-- a column of fire with ragged tips over cracked lava that outlasts it.
 	-- The column's file ends in a bright straight edge at its foot, which
-	-- the cloud, drawn over it and lasting longer, hides. The cloud skips
-	-- the sheet's first four frames, too thin to hide it, and its last ones,
-	-- which drift off to a side.
+	-- the cloud, drawn over it and lasting longer, hides until it thins. The
+	-- cloud skips the sheet's first four frames, too thin to hide it, and
+	-- its last ones, which drift off to a side.
 	blast = {
 		ground = true,
 		{ file = LAVA, ms = 2100, w = 2.1, hold = 0.5 },
