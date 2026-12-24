@@ -208,15 +208,18 @@ local LOOKS = {
 	-- After the model both spells play on the ground, flamestrike_impact_base:
 	-- a column of fire with ragged tips over cracked lava that outlasts it.
 	-- The column's file ends in a bright straight edge at its foot, which
-	-- the cloud, drawn over it and lasting longer, hides.
+	-- the cloud, drawn over it and lasting longer, hides. The cloud skips
+	-- the sheet's first four frames, too thin to hide it, and its last ones,
+	-- which drift off to a side.
 	blast = {
 		ground = true,
-		{ file = LAVA, ms = 1500, w = 1.5, hold = 0.5 },
-		{ file = COLUMN, ms = 760, w = 0.35, h = 0.5, w2 = 0.7, h2 = 2, y = -0.05, foot = true, r = 0.9, g = 0.55, b = 0.25,
+		{ file = LAVA, ms = 2100, w = 2.1, hold = 0.5 },
+		{ file = COLUMN, ms = 1060, w = 0.49, h = 0.7, w2 = 0.98, h2 = 2.8, y = -0.28, foot = true, r = 0.9, g = 0.55, b = 0.25,
 			hold = 0.4, turn = 90 },
-		{ file = SMOKE_BOOK, ms = 1000, w = 1, h = 0.85, w2 = 1.6, h2 = 1.2, y = -0.12, side = 8, frames = 32, mix = true,
+		{ file = SMOKE_BOOK, ms = 1400, w = 1.68, h = 1.19, w2 = 2.24, h2 = 1.68, y = -0.17, side = 8, frames = 20, from = 4, mix = true,
 			r = 1, g = 0.42, b = 0.05, hold = 0.65 },
-		{ file = FLAME_JET, ms = 900, w = 0.6, h = 0.55, w2 = 1.2, h2 = 1.6, y = -0.5, foot = true, r = 1, g = 0.6, b = 0.25, hold = 0.45 },
+		{ file = FLAME_JET, ms = 1260, w = 0.84, h = 0.77, w2 = 1.68, h2 = 2.24, y = -0.7, foot = true, r = 1, g = 0.6, b = 0.25,
+			hold = 0.45 },
 	},
 	flames = {
 		ground = true,

@@ -203,7 +203,7 @@ On Forever, a strike of the tower's own also shows what hit
 (`UI/Impacts.lua`): up to four flat pictures of the client's spell
 textures on the enemy, over its spark and its death disc and under the
 health bars, that turn, grow, step through a sheet's frames and fade
-within a second (1.5 s for `blast`'s ground). Classic Era shows none. Its
+within a second (2.1 s for `blast`'s ground). Classic Era shows none. Its
 look is a name of that file's `LOOKS`, read from
 `Content/SpellKits.lua`, outside the hashed content:
 
@@ -214,15 +214,15 @@ look is a name of that file's `LOOKS`, read from
 
 A new class's abilities show an impact with no entry; an entry gives one a
 look closer to its spell. A buff, a drop, a ward and a summon show none.
-`blast`, `flames`, `icetrap` and `frostnova` lie on the ground: they show
-once, as wide as the ability's area and centred on it, at least 28 px at
-the default board (a Hunter's trap as it goes off, Frost Nova). `blast`,
-Explosive Trap's and Flamestrike's, sends a column of fire up from it, two
-of its widths high, as the ground model both spells share does. Frost
-Nova's, centred on the tower, draws under its model. An area with any
-other look shows it on each enemy it hits, wherever the board draws that
-enemy: an end boss at the tower is drawn past the radius that reaches
-it.
+`blast`, `flames`, `icetrap` and `frostnova` lie on the ground: they
+show once, as wide as the ability's area and centred on it, at least 28
+px at the default board (a Hunter's trap as it goes off, Frost Nova).
+`blast`, Explosive Trap's and Flamestrike's, sends a column of fire up
+from it, almost three of its widths high, as the ground model both
+spells share does. Frost Nova's, centred on the tower, draws under its
+model. An area with any other look shows it on each enemy it hits,
+wherever the board draws that enemy: an end boss at the tower is drawn
+past the radius that reaches it.
 
 A look is as large as its target is drawn, between 20 and 44 px at the
 default board, follows it, and stays where it died. Six impacts show at
