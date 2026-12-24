@@ -47,8 +47,8 @@ local ARC = { 0.6, 0.8, 1 }
 local ENEMY = { 1, 0.35, 0.3 }
 
 -- The farthest a pet's bite reaches, in simulation units. Its reach alone
--- tells a bite from a pet's bolt: a pet's strikes carry no melee tag, and
--- the tags are hashed content.
+-- tells a bite from a pet's bolt: the Hunter's and the Warlock's pets bite
+-- without the melee tag, and the tags are hashed content.
 local PET_CONTACT = 8 * UNIT
 
 local MISSILES, LAYERS = 12, 3
