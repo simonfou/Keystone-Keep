@@ -12,7 +12,9 @@ local addonName, ns = ...
 -- teams read apart where their colours are close. A ground
 -- look (visual.ground, a large ward lying under the enemies) is a
 -- see-through disc beneath them, and area flashes are discs too, as the
--- simulation's areas are circles.
+-- simulation's areas are circles. One that burns (visual.cracks) is the
+-- cracked, glowing ground of Explosive Trap's burst instead, where the
+-- client draws impacts (UI/Impacts.lua).
 --
 -- The board's textures sit on two frames. The low one, under the tower's
 -- model, holds the enemies with the ground looks, area flashes and splits
@@ -132,6 +134,8 @@ local SPLIT_TO, SPLIT_TO_PX = 20, 40
 -- A square's death and its explosion's start, in arena units across.
 local SQUARE_DEATH = 4
 local GROUND_ALPHA = 0.35
+-- The cracked ground keeps its file's own colours.
+local CRACKS_RGB = { r = 255, g = 255, b = 255 }
 local MINE_WAIT_ALPHA = 0.45
 local MINE_BLINK_TICKS = 5
 -- A burning mine blinks while at most this many ticks of its fuse are left;
@@ -425,8 +429,14 @@ local function setAlpha(t, a)
 	end
 end
 
--- Makes t a disc or a square.
-local function shape(t, disc)
+-- Makes t a disc or a square; light, a texture file, shows in the disc's
+-- place and adds its light to what is under it.
+local function shape(t, disc, light)
+	if t.kkLight ~= light then
+		t:SetBlendMode(light and "ADD" or "BLEND")
+		t:SetTexture(light or DISC_FILE)
+		t.kkLight, t.kkTex = light, true
+	end
 	if disc then
 		if not t.kkTex then
 			t:SetTexture(DISC_FILE)
@@ -525,9 +535,10 @@ end
 -- what its last entity left on it, so every property is set here.
 local function style(t, kind, team, color, round, mine)
 	local v = visualFor(kind)
-	local c = color or v
+	local cracks = v.cracks and ns.Impacts and ns.Impacts.cracks()
+	local c = cracks and CRACKS_RGB or color or v
 	t.kkR, t.kkG, t.kkB = (c.r or 170) / 255, (c.g or 170) / 255, (c.b or 170) / 255
-	t.kkSize = v.size
+	t.kkSize = cracks and v.size * cracks.w or v.size
 	t.kkFanX = (v.fanX or 0) * UNIT
 	t.kkFanY = (v.fanY or 0) * UNIT
 	t.kkMine = mine
@@ -536,7 +547,7 @@ local function style(t, kind, team, color, round, mine)
 	if t.kkToken then
 		undress(t)
 	end
-	shape(t, v.ground or round or token)
+	shape(t, v.ground or round or token, cracks and cracks.file)
 	paint(t, t.kkR, t.kkG, t.kkB)
 	if v.ground then
 		t:SetDrawLayer("BORDER", 0)
@@ -552,7 +563,7 @@ local function style(t, kind, team, color, round, mine)
 		t.kkFloor, t.kkRing = nil, nil
 	end
 	-- A framed token's ring shows nothing: the frame is its border.
-	local alpha = v.ground and GROUND_ALPHA or t.kkFrameOn and 0 or 1
+	local alpha = v.ground and not cracks and GROUND_ALPHA or t.kkFrameOn and 0 or 1
 	t:SetAlpha(alpha)
 	t.kkAlpha = alpha
 end

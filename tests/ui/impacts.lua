@@ -25,6 +25,10 @@ local TOTEM_BURST = 4
 local END_BOSS = 65
 -- The beam's texture, spells\t_vfx_beam_up2.
 local BEAM = 241050
+-- The cracked ground's, spells\lavaground.
+local CRACKED_GROUND = 166445
+-- The Mage's card and the kind of the ground it leaves burning.
+local FLAMESTRIKE_CARD, BURNING_GROUND = 2120, 7809
 local POOL = 6
 -- How near two enemies share an impact, in arena units.
 local SHARED = 7
@@ -95,8 +99,8 @@ end
 -- A run started in the window as class, with cards picked, and the list
 -- of the events its last frame drew; a hit's drawnX and drawnY are where
 -- its enemy's token stood as it landed.
-local function played(class, cards, seed)
-  local c, ns = client()
+local function played(class, cards, seed, era)
+  local c, ns = client(era)
   c.slash("/kk class " .. class:lower())
   c.seedRandom(seed or 5)
   c.click(ns.Panels.frames.setup.start)
@@ -262,10 +266,10 @@ end, nil, 1)
 -- game's: there, a column of fire shoots up over cracked ground, which
 -- glows on after it. They then found it too small or too short, with the
 -- fire out within a second.
-test("impacts: Explosive Trap and Flamestrike send a tall column of fire up from their area, and the ground there glows on after it", function()
-  local CRACKED_GROUND = 166445
-  -- The ability of each class, and its area's radius in arena units.
-  for class, spell in pairs({ HUNTER = { 3061, 12 }, MAGE = { 7048, 16 } }) do
+test("impacts: Explosive Trap and Flamestrike send a tall column of fire up from their area, and the trap's ground glows on after it", function()
+  -- The ability of each class, its area's radius in arena units and the
+  -- pictures its fire leaves: Flamestrike's ground is its ward's to show.
+  for class, spell in pairs({ HUNTER = { 3061, 12, 1 }, MAGE = { 7048, 16, 0 } }) do
     local s = still(class, nil, 1)
     local radius = spell[2] * UNIT
     s.ns.Board.onEvent("area", s.tower, spell[1], 0, 0, radius)
@@ -281,11 +285,53 @@ test("impacts: Explosive Trap and Flamestrike send a tall column of fire up from
     check(highest >= 2, ("%s: the fire's top, %.2f area widths over its middle, at least 2"):format(class, highest))
     s.render(0.6)
     local after = pictures(s.c, s.ns)
-    eq(#after, 1, class .. ": pictures 1.6 s after")
-    eq(after[1].file, CRACKED_GROUND, class .. ": the one left, the cracked ground")
+    eq(#after, spell[3], class .. ": pictures 1.6 s after")
+    for _, r in ipairs(after) do eq(r.file, CRACKED_GROUND, class .. ": the one left, the cracked ground") end
     s.render(0.6)
     eq(#pictures(s.c, s.ns), 0, class .. ": pictures 2.2 s after")
   end
+end, nil, 0.5)
+
+-- A Mage's run up to the frame that shows the first ground a Flamestrike
+-- leaves burning, and that ground's id.
+local function burning(era)
+  local c, ns, w, frame = played("MAGE", { FLAMESTRIKE_CARD }, nil, era)
+  local spawn = untilEvent(frame, w, function(e) return e.kind == "spawn" and e.b == BURNING_GROUND end, "Flamestrike")
+  return c, ns, w, frame, spawn.a
+end
+
+-- Intent: a Mage's player saw a solid orange circle where Flamestrike burns
+-- and asked for Explosive Trap's ground there, for the 8 seconds it burns.
+test("impacts: Flamestrike's ground is Explosive Trap's cracked ground, one of it, from the cast until it stops burning 8 s later", function()
+  local c, ns, w, frame, id = burning()
+  local ground, seconds = ringOf(c, ns, id), 0
+  while ringOf(c, ns, id) do
+    local at = ("%.2f s after the cast: "):format(seconds)
+    local list = pictures(c, ns, CRACKED_GROUND)
+    eq(#list, 1, at .. "cracked grounds on the board")
+    check(list[1] == ground, at .. "it is the burning ground's own picture, with no disc")
+    check(ground.blendMode == "ADD" and ground.alpha == 1, at .. "it glows")
+    local slot
+    for i = 1, w.ent.count do
+      if w.ent.id[i] == id then slot = i end
+    end
+    local l, r, b, t, side = box(c, ns, list)
+    local scale = side / (2 * w.arenaHalf)
+    near((l + r) / 2, w.ent.x[slot] * scale, 1, at .. "its middle, across")
+    near((b + t) / 2, w.ent.y[slot] * scale, 1, at .. "its middle, up")
+    check(r - l >= 2 * 16 * UNIT * scale, at .. "at least as wide as the area it burns")
+    frame()
+    seconds = seconds + STEP
+  end
+  near(seconds, 8, 0.11, "seconds it shows")
+  eq(#pictures(c, ns, CRACKED_GROUND), 0, "cracked grounds once it stops burning")
+  -- The board gives its texture to an enemy that comes later.
+  for _ = 1, 400 do
+    if ground.kkId and ground:IsVisible() then break end
+    frame()
+  end
+  check(ground.kkId and ground.kkId ~= id and ground:IsVisible(), "another entity takes the texture")
+  check(ground.file ~= CRACKED_GROUND and ground.blendMode == "BLEND", "and nothing of the ground stays on it")
 end, nil, 0.5)
 
 -- The look the content gives an ability's hits: its own entry's, else none
@@ -577,4 +623,8 @@ test("impacts: Classic Era draws none", function()
     if s.c.regions[i].blendMode then made = made + 1 end
   end
   eq(made, 0, "textures made for one")
+  local c, ns, _, _, id = burning(true)
+  local DISC = 130924
+  eq(ringOf(c, ns, id).file, DISC, "the ground Flamestrike burns, its disc")
+  eq(#pictures(c, ns, CRACKED_GROUND), 0, "cracked grounds")
 end)

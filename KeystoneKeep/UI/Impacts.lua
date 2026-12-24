@@ -241,6 +241,9 @@ local LOOKS = {
 		{ file = SNOWFLAKE, ms = 640, w = 0.25, w2 = 0.6, r = 0.65, g = 0.9, b = 1, hold = 0.4, spin = 60 },
 	},
 }
+-- blast without its ground: the board draws that one itself for as long as
+-- it burns (Impacts.cracks), and twice over it would be twice as bright.
+LOOKS.pillar = { ground = true, LOOKS.blast[2], LOOKS.blast[3], LOOKS.blast[4] }
 Impacts.LOOKS = LOOKS
 
 -- The turns blows take in turn (tilt), in degrees.
@@ -577,6 +580,12 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 			areaReach = v and v > 0 and x and y and v * v or false
 		end
 	end
+end
+
+-- blast's cracked ground as a layer, for a ground look of the board that
+-- keeps burning (visual.cracks); nil on a client that draws no impact.
+function Impacts.cracks()
+	return high and LOOKS.blast[1]
 end
 
 -- The number of impacts showing, for the tests.

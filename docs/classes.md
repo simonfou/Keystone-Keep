@@ -88,6 +88,7 @@ The board (`UI/Board.lua`) draws a look by its fields:
 | `size` | the radius in arena units, as the simulation's |
 | `hidden` | not drawn |
 | `ground` | a see-through disc under the enemies |
+| `cracks` | on a `ground` look: on Forever, the cracked, glowing ground of the `blast` impact in place of the disc, for as long as the ward lives (Flamestrike) |
 | `fanX`, `fanY` | an offset from the entity, in arena units |
 | `display` | an enemy's CreatureDisplayInfo id: the look is a **token** (roster kinds only; the keep's entities ignore it) |
 | `px` | a token's smallest portrait side at the default window (absent: no floor) |
@@ -203,10 +204,10 @@ On Forever, a strike of the tower's own also shows what hit
 (`UI/Impacts.lua`): up to four flat pictures of the client's spell
 textures on the enemy, over its spark and its death disc and under the
 health bars, that turn, grow, step through a sheet's frames and fade
-within a second; `blast`'s fire takes 1.4 s, and the ground it leaves
-glowing 2.1 s. Classic Era shows none. Its look is a name of that
-file's `LOOKS`, read from `Content/SpellKits.lua`, outside the hashed
-content:
+within a second; the fire of `blast` and `pillar` takes 1.4 s, and the
+ground `blast` leaves glowing 2.1 s. Classic Era shows none. Its look is
+a name of that file's `LOOKS`, read from `Content/SpellKits.lua`, outside
+the hashed content:
 
 - `Content.impactOf[CLASS][ability]`: the ability's own look, or `false`
   for none;
@@ -215,16 +216,18 @@ content:
 
 A new class's abilities show an impact with no entry; an entry gives one a
 look closer to its spell. A buff, a drop, a ward and a summon show none.
-`blast`, `flames`, `icetrap` and `frostnova` lie on the ground: they
-show once, centred on the ability's area and sized by its width, taken
-as at least 28 px at the default board (a Hunter's trap as it goes off,
-Frost Nova). `blast`, Explosive Trap's and Flamestrike's, spreads to
-one and a half times that width and sends a column of fire up from it,
-almost three of them high, as the ground model both spells share does.
-Frost Nova's, centred on the tower, draws under its model. An area with
-any other look shows it on each enemy it hits, wherever the board draws
-that enemy: an end boss at the tower is drawn past the radius that
-reaches it.
+`blast`, `pillar`, `flames`, `icetrap` and `frostnova` lie on the
+ground: they show once, centred on the ability's area and sized by its
+width, taken as at least 28 px at the default board (a Hunter's trap as
+it goes off, Frost Nova). `blast`, Explosive Trap's, spreads to one and
+a half times that width and sends a column of fire up from it, almost
+three of them high, as the ground model it shares with Flamestrike does.
+Flamestrike's `pillar` is that fire alone: its ward shows the cracked
+ground itself, until it stops burning (`cracks`), and both at once would
+be twice as bright. Frost Nova's, centred on the tower, draws under its
+model. An area with any other look shows it on each enemy it hits,
+wherever the board draws that enemy: an end boss at the tower is drawn
+past the radius that reaches it.
 
 A look is as large as its target is drawn, between 20 and 44 px at the
 default board, follows it, and stays where it died. Six impacts show at

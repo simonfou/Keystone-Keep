@@ -50,7 +50,8 @@ listed in the TOC.
 - Each strike of the tower shows on the enemy it hits as a short, silent
   animation of the spell's own kind: a beam of light for Moonfire, slashes
   and blood for blades, a column of fire where an Explosive Trap or a
-  Flamestrike lands. Six show at once, the rarest ability's first.
+  Flamestrike lands. Six show at once, the rarest ability's first. The
+  ground Flamestrike leaves burning is cracked and glows until it goes out.
 - Options (the gear beside Pause, or `/kk settings`): a mute for the chat post
   of a new personal best, a mute for spell sounds, and Reset progress…,
   which erases all progress after a confirmation.

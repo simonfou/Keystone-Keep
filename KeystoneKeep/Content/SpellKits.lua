@@ -247,11 +247,13 @@ Content.spellKitSound = {
 -- Forever 1.60.1.71619 (TargetType 2), several kits sharing a look: the
 -- red burst of Rend and Rip, the violet flash of Mortal Strike, the
 -- magic burst of Aimed Shot, the lightning of Thunder Clap.
--- blast, flames, icetrap and frostnova lie on the ground: they show once,
--- where the ability's area is centred and sized by its width, in place of
--- a look on each enemy in it. The Hunter's traps take theirs on the area
--- they set off, not on the drop. blast follows the kit Explosive Trap and
--- Flamestrike play on the ground itself (TargetType 3).
+-- blast, pillar, flames, icetrap and frostnova lie on the ground: they
+-- show once, where the ability's area is centred and sized by its width,
+-- in place of a look on each enemy in it. The Hunter's traps take theirs
+-- on the area they set off, not on the drop. blast follows the kit
+-- Explosive Trap and Flamestrike play on the ground itself (TargetType 3);
+-- pillar is blast without its cracked ground, which Flamestrike's ward
+-- shows for as long as it burns (cracks in its look, UI/Board.lua).
 Content.impactMelee = "slash"
 
 Content.impactSchool = {
@@ -376,7 +378,7 @@ Content.impactOf = {
     [7040] = "fireburst", -- Fireball
     [7041] = "fireburst", -- Pyroblast
     [7044] = false, -- Impact's stun
-    [7048] = "blast", -- Flamestrike
+    [7048] = "pillar", -- Flamestrike
     [7051] = "fireburst", -- Living Bomb
     [7063] = "frostnova", -- Frost Nova
     [7073] = "frostnova", -- Ice Barrier's nova

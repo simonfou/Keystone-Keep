@@ -504,7 +504,7 @@ Content.addVisuals("MAGE", {
   [K_MANA_SHIELD] = { r = 200, g = 150, b = 255, size = 2, hidden = true },
   [K_FIRE_WARD] = { r = 255, g = 140, b = 60, size = 2, hidden = true },
   [K_ICE_BARRIER] = { r = 170, g = 225, b = 255, size = 2, hidden = true },
-  [K_FLAMESTRIKE] = { r = 255, g = 110, b = 30, size = 16, ground = true },
+  [K_FLAMESTRIKE] = { r = 255, g = 110, b = 30, size = 16, ground = true, cracks = true },
   [K_BLIZZARD] = { r = 180, g = 220, b = 255, size = 20, ground = true },
 }, {
   [RING_PULSE] = { r = 170, g = 220, b = 255 },
