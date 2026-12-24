@@ -52,6 +52,9 @@ listed in the TOC.
   and blood for blades, a column of fire where an Explosive Trap or a
   Flamestrike lands. Six show at once, the rarest ability's first. The
   ground Flamestrike leaves burning is cracked and glows until it goes out.
+- The tower's ranged attacks fly to the enemy they hit: arrows, fireballs,
+  frostbolts, shurikens and hammers for the spells that have a missile in
+  the game, a small bolt of its school for any other.
 - Options (the gear beside Pause, or `/kk settings`): a mute for the chat post
   of a new personal best, a mute for spell sounds, and Reset progress…,
   which erases all progress after a confirmation.

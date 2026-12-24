@@ -72,6 +72,10 @@ AFK and death.
   under Moonfire, a slash and blood under a blade, a burst over its area where
   a Hunter's trap goes off. At most six show at once, the rarest ability's
   first; they make no sound.
+- **Projectiles**: each ranged attack flies from the tower to its target,
+  drawn flat from the game's own spell art: the spell's missile where the
+  game has one (an arrow, a fireball, a frostbolt, a shuriken, a hammer),
+  else a small bolt of its school.
 - **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
   of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
   spell sounds, with the hero's cast visuals that carry one. Reset progress…

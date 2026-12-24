@@ -27,18 +27,18 @@ local ALLOWED = {
   Skin = 0,
 }
 
--- The addon logged in on the mock, its window open, and a Warrior run at
--- keystone level keystone (1 by default) on the board's first wave, grown
--- to 500 entities by copying an enemy: 16 of them elites. Returns the
--- client, ns and the world. build is what GetBuildInfo reports, in a
--- list (the mock's own by default).
-local function busyBoard(keystone, build)
+-- The addon logged in on the mock, its window open, and a run at keystone
+-- level keystone (1 by default) on the board's first wave, grown to 500
+-- entities by copying an enemy: 16 of them elites. Returns the client, ns
+-- and the world. build is what GetBuildInfo reports, in a list (the mock's
+-- own by default), and class the run's (the Warrior by default).
+local function busyBoard(keystone, build, class)
   local c = T.client()
   if build then c.env.GetBuildInfo = function() return unpack(build) end end
   local ns = c.start()
   c.slash("/kk")
   local Board = ns.Board
-  local w = Sim.newRun({ seed = 3, keystone = keystone or 1, class = "WARRIOR" })
+  local w = Sim.newRun({ seed = 3, keystone = keystone or 1, class = class or "WARRIOR" })
   for k = 1, w.spec.cardN do
     local card = w.spec.cards[k]
     if card.starter == 1 and card.hidden == 0 then
@@ -401,6 +401,85 @@ test("budget: a full pool of impacts stays within its allowance and allocates no
   render()
   eq(Impacts.live(), 0, "all over")
   for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they are over") end
+end, nil, 1)
+
+-- The missiles (UI/Bolts.lua), on Forever only: what a busy frame may spend
+-- on them on top of ALLOWED, for each picture of a full pool a SetPoint and
+-- a SetTexCoord.
+local MISSILES, LAYERS = 12, 3
+local MISSILE_ALLOWED = 2 * MISSILES * LAYERS
+
+-- Intent: a player asked for each spell's projectile, and the board must
+-- stay as smooth under a crowd's fire as it was with the tracers.
+test("budget: a full pool of missiles stays within its allowance and allocates nothing, then costs nothing", function()
+  local c, ns, w = busyBoard(1, FOREVER, "MAGE")
+  local Board, Bolts, ent = ns.Board, ns.Bolts, w.ent
+  -- Each kind of picture among them: turned once, turning, a sheet's.
+  local SPELLS = { 7060, 7040, 7041, 7020 }
+  ns.Driver.getWorld = function() return w end
+  local t = 10
+  local function render()
+    Board.setTime(t)
+    Board.render(w, 1)
+  end
+  local function fire()
+    local sent = 0
+    for i = 1, ENTITIES do
+      if i ~= w.towerSlot and sent < MISSILES then
+        sent = sent + 1
+        Bolts.onEvent("shot", ent.id[w.towerSlot], ent.id[i], 0, 0, SPELLS[sent % #SPELLS + 1])
+        Bolts.onEvent("hit", ent.id[w.towerSlot], ent.id[i], ent.x[i], ent.y[i], 20)
+      end
+    end
+  end
+  -- Past the hero's load and the fade of its scene.
+  for _ = 1, 10 do
+    c.time = c.time + 2.5
+    Board.capture(w)
+    render()
+  end
+  local before = #c.regions
+  fire()
+  render()
+  eq(Bolts.flying(), MISSILES, "a full pool of missiles")
+  local made = {}
+  for i = before + 1, #c.regions do made[#made + 1] = c.regions[i] end
+  eq(#made, MISSILES * LAYERS, "their pictures")
+  t = t + 0.05
+  Board.capture(w)
+  for i = 1, ENTITIES do
+    if i ~= w.towerSlot then ent.x[i] = ent.x[i] + UNIT end
+  end
+  c.resetCalls()
+  render()
+  local total, allowed = 0, MISSILE_ALLOWED
+  for _, k in pairs(c.calls) do total = total + k end
+  for _, k in pairs(ALLOWED) do allowed = allowed + k end
+  check(c.calls.SetTexCoord > 0, "the pictures turn")
+  check(total <= allowed, ("widget calls with missiles: %.0f, at most %.0f"):format(total, allowed))
+  eq(c.calls.SetTexture + c.calls.SetBlendMode + c.calls.SetVertexColor + c.calls.SetSize, 0,
+    "no texture, blend, colour or size set while they fly")
+
+  -- The mock's own setters allocate, so the pictures' do nothing here.
+  local function nothing() end
+  for _, r in ipairs(made) do r.SetPoint, r.SetTexCoord = nothing, nothing end
+  local scale = Board.frame:GetWidth() / (2 * w.arenaHalf)
+  local kb = T.allocatedKB(function()
+    for k = 1, 100 do Bolts.render(scale, t + k * 0.001) end
+  end)
+  eq(Bolts.flying(), MISSILES, "still flying")
+  eq(kb, 0, "KB allocated by 100 renders of a full pool")
+  t = t + 1
+  render()
+  c.resetCalls()
+  render()
+  eq(Bolts.flying(), 0, "all landed")
+  for name, k in pairs(c.calls) do eq(k, 0, name .. " calls once they have landed") end
+  -- The next shots reuse the pictures.
+  local count = #c.regions
+  fire()
+  render()
+  eq(#c.regions, count, "regions after the next shots")
 end, nil, 1)
 
 -- Token kinds of the murlocs and the Scourge, regular, lesser bosses and

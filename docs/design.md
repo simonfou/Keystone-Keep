@@ -199,8 +199,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   what it does.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a
   targeting rule (by default, the enemy closest to the tower). Hits are
-  instant; the presentation draws a ranged ability's bolt in flight, and
-  none for a melee one. Damage reduction is
+  instant; the presentation draws a ranged ability's bolt in flight, on
+  Forever its spell's missile or its school's ([classes.md](classes.md#missiles)),
+  and none for a strike at arm's length. Damage reduction is
   shown as Armor. The run is lost when the tower's health reaches 0.
 
 Enemies ([enemies.md](enemies.md)):
@@ -456,7 +457,9 @@ each strike of the tower's as flat pictures of the client's spell textures
 on the enemy it hits (Content.impactOf, Content.impactMelee and
 Content.impactSchool, also in Content/SpellKits.lua), six impacts at most,
 the rarest ability's first, with no sound and no 3D scene
-([classes.md](classes.md#impacts)).
+([classes.md](classes.md#impacts)). So does what flies there:
+Content.missileOf and Content.missileSchool name the missile UI/Bolts.lua
+draws, flat too and silent, in place of a tracer ([classes.md](classes.md#missiles)).
 The options panel also has a tile on the main menu's home, which opens it
 as a screen with a Back to the home. Both places write the same saved
 settings and each shows a change made in the other. `/kk settings` opens the game's settings; `/kk mute` and

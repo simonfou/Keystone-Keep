@@ -624,6 +624,8 @@ end
 
 -- A fresh mock game client (tests/client.lua): T.client(opts).
 T.client = assert(loadfile(root .. "/tests/client.lua"))(T).new
+-- Real boards on it, for the tests of what abilities draw there.
+T.Board = assert(loadfile(root .. "/tests/board.lua"))(T)
 
 -- The messages a mock client's error handler got with no recorder
 -- installed: T.run fails the test that left any.

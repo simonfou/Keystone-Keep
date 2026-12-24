@@ -8,8 +8,9 @@
 
 local T = ...
 local Sim, Content = T.Sim, T.ns.Content
-local World = Sim.World
 local test, eq, check = T.test, T.eq, T.check
+local client, box, ringOf, middleOf = T.Board.client, T.Board.box, T.Board.ringOf, T.Board.middleOf
+local played, untilEvent = T.Board.played, T.Board.untilEvent
 
 local UNIT = 256
 local STEP = 0.05
@@ -43,15 +44,6 @@ local function near(a, b, slack, what)
   check(math.abs(a - b) <= slack, ("%s: %.3f, expected %.3f"):format(what, a, b))
 end
 
-local function client(era)
-  local c = T.client()
-  if not era then c.env.GetBuildInfo = function() return "1.60.1", "71619", "Dec 22 2026", 16001 end end
-  local ns = c.start()
-  eq(ns.Client.key, era and "classic_era" or "forever", "the client")
-  c.slash("/kk")
-  return c, ns
-end
-
 -- The pictures showing on the board: the visible textures whose file is
 -- one a look draws.
 local function pictures(c, ns, file)
@@ -68,134 +60,28 @@ local function pictures(c, ns, file)
   return out
 end
 
--- The box around pictures: left, right, bottom and top from the board's
--- centre.
-local function box(c, ns, list)
-  local bl, br, bb, bt = T.sides(c, ns.Board.frame)
-  local cx, cy = (bl + br) / 2, (bb + bt) / 2
-  local L, R, B, Tp = math.huge, -math.huge, math.huge, -math.huge
-  for _, r in ipairs(list) do
-    local l, rt, b, t = T.sides(c, r)
-    L, R, B, Tp = math.min(L, l), math.max(R, rt), math.min(B, b), math.max(Tp, t)
-  end
-  return L - cx, R - cx, B - cy, Tp - cy, br - bl
-end
-
--- The ring of the token of enemy id, a texture of its own on the board.
-local function ringOf(c, ns, id)
-  for _, r in ipairs(c.regions) do
-    if r.kkId == id and r:IsVisible() and c.under(r, ns.Board.frame) then return r end
-  end
-end
-
--- The centre of enemy id's token, in px from the board's centre, or nil.
-local function middleOf(c, ns, id)
-  local ring = ringOf(c, ns, id)
-  if not ring then return nil end
-  local l, r, b, t = box(c, ns, { ring })
-  return (l + r) / 2, (b + t) / 2
-end
-
--- A run started in the window as class, with cards picked, and the list
--- of the events its last frame drew; a hit's drawnX and drawnY are where
--- its enemy's token stood as it landed.
-local function played(class, cards, seed, era)
-  local c, ns = client(era)
-  c.slash("/kk class " .. class:lower())
-  c.seedRandom(seed or 5)
-  c.click(ns.Panels.frames.setup.start)
-  local w = ns.Driver.getWorld()
-  for _, id in ipairs(cards or {}) do T.own(w, id) end
-  local events, real = {}, ns.Board.onEvent
-  ns.Board.onEvent = function(kind, a, b, x, y, v)
-    local e = { kind = kind, a = a, b = b, x = x, y = y, v = v }
-    if kind == "hit" and a ~= b then e.drawnX, e.drawnY = middleOf(c, ns, b) end
-    events[#events + 1] = e
-    return real(kind, a, b, x, y, v)
-  end
-  local function frame(elapsed)
-    for i = #events, 1, -1 do events[i] = nil end
-    local offer = ns.Panels.current() == "draft" and ns.Panels.frames.draft.offers[1]
-    if offer and offer.enabled then c.click(offer) end
-    c.frame(elapsed or STEP)
-    return events
-  end
-  return c, ns, w, frame
-end
-
--- Frames on until one drew an event found by find; returns it.
-local function untilEvent(frame, w, find, what)
-  for _ = 1, 6000 do
-    if w.status ~= "running" then break end
-    local events = frame()
-    for k, e in ipairs(events) do
-      if find(e, events[k + 1]) then return e, events[k + 1] end
-    end
-  end
-  T.fail(what .. " never came")
-end
-
 local function strikes(ability)
   return function(e, after)
     return e.kind == "shot" and e.v == ability and e.b > 0 and after and after.kind == "hit" and after.b == e.b
   end
 end
 
--- A board of real enemies of a class's run standing still, driven one
--- event at a time: strike(k, ability) hits the k-th enemy, render draws
--- the board some seconds later, and on(k) reads whether an impact shows
--- on that enemy.
+-- The shared still board, where on(k) reads whether an impact shows on the
+-- k-th enemy.
 local function still(class, era, n)
-  local c, ns = client(era)
-  local w = Sim.newRun({ seed = 3, keystone = 1, class = class })
-  for k = 1, w.spec.cardN do
-    local card = w.spec.cards[k]
-    if card.starter == 1 and card.hidden == 0 then
-      T.own(w, card.id)
-      break
-    end
-  end
-  local foes = {}
-  for _ = 1, 4000 do
-    Sim.step(w)
-    Sim.drainEvents(w, function() end)
-    foes = {}
-    for i = 1, w.ent.count do
-      if w.ent.alive[i] and w.ent.team[i] == World.TEAM_ENEMY then foes[#foes + 1] = i end
-    end
-    if #foes >= n then break end
-  end
-  check(#foes >= n, n .. " enemies on the board")
-  local s = { c = c, ns = ns, w = w, foes = foes, tower = w.ent.id[w.towerSlot], t = 100 }
-  -- Spread out in two rows, clear of the tower and of each other.
-  for k, i in ipairs(foes) do
-    w.ent.x[i], w.ent.y[i] = ((k - 1) % 5 - 2) * 36 * UNIT, (k <= 5 and -1 or 1) * 60 * UNIT
-  end
-  function s.id(k) return w.ent.id[foes[k]] end
-  function s.render(seconds)
-    s.t = s.t + (seconds or 0)
-    ns.Board.setTime(s.t)
-    ns.Board.capture(w)
-    ns.Board.render(w, 1)
-  end
-  function s.strike(k, ability)
-    local i = foes[k]
-    ns.Board.onEvent("shot", s.tower, w.ent.id[i], 0, 0, ability)
-    ns.Board.onEvent("hit", s.tower, w.ent.id[i], w.ent.x[i], w.ent.y[i], 20)
-  end
-  -- Whether a picture shows on the k-th enemy.
+  local s = T.Board.still(class, era, n)
+  local w = s.w
   function s.on(k)
-    local _, _, _, _, side = box(c, ns, {})
-    local i, scale = foes[k], side / (2 * w.arenaHalf)
-    for _, r in ipairs(pictures(c, ns)) do
-      local l, rt, b, t = box(c, ns, { r })
+    local _, _, _, _, side = box(s.c, s.ns, {})
+    local i, scale = s.foes[k], side / (2 * w.arenaHalf)
+    for _, r in ipairs(pictures(s.c, s.ns)) do
+      local l, rt, b, t = box(s.c, s.ns, { r })
       if math.abs((l + rt) / 2 - w.ent.x[i] * scale) < 1 and math.abs((b + t) / 2 - w.ent.y[i] * scale) < 1 then
         return true
       end
     end
     return false
   end
-  s.render()
   return s
 end
 

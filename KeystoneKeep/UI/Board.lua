@@ -856,7 +856,10 @@ function Board.onEvent(kind, a, b, x, y, v)
 			end
 		end
 	elseif kind == "shot" then
-		if x and y then
+		-- v is the ability id, 0 for an enemy's attack. A missile shows
+		-- where it leaves from: a flash there would lie over the hero.
+		local missile = v and v > 0 and ns.Bolts and ns.Bolts.missiles()
+		if x and y and not missile then
 			x, y = drawnAt(a, x, y)
 			addFx(x, y, SHOT_SECONDS, 1, 0.9, 0.45, 1)
 		end

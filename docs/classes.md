@@ -124,8 +124,8 @@ the splits and Frost Nova's impact; the canvas, over the model, holds
 the tower, the keep's allies, the sparks, deaths and explosions, the
 other impacts, and the tower's overlay. So no enemy's token or square
 covers the tower, its model or its overlay; what the canvas draws for an
-enemy (its health bar, a bolt, a spark, a death, an explosion or an
-impact) can still cross them. Over the canvas, the ability rows
+enemy (its health bar, a bolt, a missile, a spark, a death, an explosion
+or an impact) can still cross them. Over the canvas, the ability rows
 (`UI/Labels.lua`) draw under the wave and boss announcements
 (`UI/Announce.lua`), both under the window's overlay.
 Under both frames, on the board's own frame, the run's title
@@ -246,6 +246,37 @@ The frames and the turns are texture coordinates set at each render, which
 both clients have, so an impact follows the board's clock and allocates
 nothing. A full pool costs at most 72 widget calls a frame, and none once
 it is over.
+
+### Missiles
+
+A shot sends something from the tower to its target (`UI/Bolts.lua`). On
+Classic Era, it is a tracer, a small square in flight for 0.12 s, and
+nothing for a melee ability; every shot flashes a square where it leaves
+from. On Forever, it is a missile, with no flash: up to three flat
+pictures of the client's spell textures, turned to fly nose first, that
+spin or step through a sheet's frames on their way. Its look is a name of
+`LOOKS` in `UI/Bolts.lua`, read from `Content/SpellKits.lua`, outside the
+hashed content:
+
+- `Content.missileOf[CLASS][ability]`: the ability's own, for a spell that
+  has a missile in the game. A melee ability flies it too (Righteous
+  Hammer is thrown), and so does an area;
+- without an entry, nothing for a melee ability or an area, and
+  `Content.missileSchool[school]` for any other: a small bolt.
+
+A new class's ranged abilities fly a missile with no entry. An enemy's
+shot keeps its flash and a red tracer on both clients.
+
+A missile flies for 0.15 to 0.26 s, whatever the distance. The hit has
+already landed in the simulation and its impact shows at once, so the
+missile trails it as the tracer does, and its flight is short enough for
+the two to read as one strike. An area around the tower (Multi-Shot)
+sends one missile to each enemy it hits, a ward's (Volley's pulse) one to
+its centre, and the jumps of a chain fly on from enemy to enemy. Missiles
+draw over the enemies, their sparks and their deaths, and under the
+impacts. Twelve show at once, the newest taking the place of the oldest;
+they make no sound. A full pool costs at most 72 widget calls a frame,
+allocates nothing, and costs nothing once it has landed.
 
 ### The tower's overlay
 

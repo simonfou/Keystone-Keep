@@ -414,3 +414,81 @@ Content.impactOf = {
     [9055] = "bash", -- Bash
   },
 }
+
+-- The missile an ability flies to its target in place of the board's
+-- tracer, by name: each is a look of UI/Bolts.lua, drawn on Forever only.
+-- Keyed by class like Content.spellKit. Without an entry, a melee ability
+-- and an area show nothing in flight and any other ability takes its
+-- school's look. An entry is for a spell whose own visual has a missile on
+-- Forever 1.60.1.71619 (SpellVisual's missile set), or whose triggered
+-- spell's has (Arcane Missiles), and for the abilities that cast that same
+-- spell for free: a look serves the spells that share a missile model
+-- there. The others are for a spell with no missile that its school's
+-- would not suit: an arrow for the Hunter's shots, an arcane bolt for the
+-- wand, lightning rather than nature's green for the Shaman's.
+Content.missileSchool = {
+  [1] = "dart", -- Physical, not melee
+  [2] = "naturebolt",
+  [3] = "firebolt",
+  [4] = "frostblast",
+  [5] = "holybolt",
+  [6] = "darkbolt",
+  [7] = "arcanebolt",
+}
+
+Content.missileOf = {
+  PALADIN = {
+    [2065] = "hammer", -- Righteous Hammer
+    [2080] = "holywrath", -- Hammer of Wrath
+  },
+  HUNTER = {
+    [3001] = "arrow", -- Auto Shot
+    [3002] = "arrow", -- Scatter Shot
+    [3029] = "lightning", -- the Wind Serpent's breath
+    [3032] = "lavaburst", -- the Core Hound's
+    [3050] = "arcanearrow", -- Aimed Shot
+    [3051] = "arrow", -- Multi-Shot
+    [3052] = "arcanearrow", -- Arcane Shot
+    [3054] = "snipe", -- Sniper Shot
+    [3056] = "volley", -- Volley's pulse
+    [3057] = "poisonarrow", -- Serpent Sting
+    [3058] = "arcanearrow", -- Concussive Shot
+  },
+  ROGUE = {
+    [4043] = "bullet", -- Between the Eyes
+    [4063] = "shuriken", -- Shuriken Toss
+  },
+  PRIEST = {
+    [5044] = "mending", -- Prayer of Mending
+  },
+  SHAMAN = {
+    [1] = "lightning", -- Lightning Bolt
+    [10] = "lightning", -- Chain Lightning
+    [11] = "fireball", -- Flame Shock
+    [12] = "lavaburst", -- Lava Burst
+    [15] = "fireball", -- Overcharge's Flame Shock
+    [17] = "lightning", -- Elemental Rage's Lightning Bolt
+    [23] = "lightning", -- Lightning Shield
+    [24] = "lightning", -- Maelstrom Weapon's Lightning Bolt
+  },
+  MAGE = {
+    [7001] = "arcanebolt", -- Shoot
+    [7020] = "arcane", -- Arcane Missiles
+    [7023] = "arcanewrath", -- Arcane Wrath
+    [7024] = "barrage", -- Arcane Barrage
+    [7040] = "fireball", -- Fireball
+    [7041] = "pyroblast", -- Pyroblast
+    [7045] = "frostfire", -- Frostfire Bolt
+    [7060] = "frostbolt", -- Frostbolt
+    [7061] = "frostblast", -- Frost Blast
+    [7062] = "icelance", -- Ice Lance
+  },
+  WARLOCK = {
+    [8001] = "shadowbolt", -- Shadow Bolt
+    [8073] = "pyroblast", -- Soul Fire
+    [8080] = "incinerate", -- Incinerate
+  },
+  DRUID = {
+    [9001] = "wrath", -- Wrath
+  },
+}
