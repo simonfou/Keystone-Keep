@@ -19,9 +19,11 @@ local addonName, ns = ...
 -- few pictures of the client's own spell art (LOOKS), turned to fly nose
 -- first along the tracer's path. It is the ability's own, a melee one's
 -- too (Content.missileOf in Content/SpellKits.lua), else its school's
--- (Content.missileSchool). The textures were checked on that client's
--- build alone, as the impacts' were (UI/Impacts.lua); another client keeps
--- the tracer. A missile plays no sound.
+-- (Content.missileSchool). A pet's bite and a strike at arm's length that
+-- lacks the melee tag (Content.missileOf's false) send nothing there. The
+-- textures were checked on that client's build alone, as the impacts' were
+-- (UI/Impacts.lua); another client keeps the tracer. A missile plays no
+-- sound.
 --
 -- An area pushes no shot, so it takes an entry of its own to send one. One
 -- around the tower (Multi-Shot) sends a missile to each enemy it hits; a
@@ -43,6 +45,11 @@ local FADE = 0.5
 local SHOT = { 1, 0.9, 0.45 }
 local ARC = { 0.6, 0.8, 1 }
 local ENEMY = { 1, 0.35, 0.3 }
+
+-- The farthest a pet's bite reaches, in simulation units. Its reach alone
+-- tells a bite from a pet's bolt: a pet's strikes carry no melee tag, and
+-- the tags are hashed content.
+local PET_CONTACT = 8 * UNIT
 
 local MISSILES, LAYERS = 12, 3
 -- How far ahead of what sends it a missile starts, in arena units: the
@@ -304,8 +311,9 @@ local nextMissile = 1
 local missiles = false
 
 -- The area around the tower whose hits are coming: its missile (nil:
--- none), its centre, and the enemies it has already hit.
-local areaLook, areaBy, areaX, areaY
+-- none), its source, its centre, its radius squared (false: the whole
+-- field), and the enemies it has already hit.
+local areaLook, areaBy, areaX, areaY, areaReach
 local areaHit = {}
 
 local function clearArea()
@@ -339,18 +347,23 @@ local function worldNow()
 	return Driver and Driver.getWorld()
 end
 
--- The look of ability id's own missile in the run under way, or nil.
+-- The look of ability id's own missile in the run under way, false when it
+-- sends none, or nil when it has no entry.
 local function missileOf(id)
-	local world = missiles and worldNow()
+	if not missiles then
+		return nil
+	end
+	local world = worldNow()
 	local own = world and ns.Content.missileOf[world.header.class]
-	return own and LOOKS[own[id]]
+	local name = own and own[id]
+	return name and LOOKS[name]
 end
 
 -- What ability id's shot or arc sends in the run under way: a missile's
--- look, the tracer's colour col, or nil for nothing.
+-- look, the tracer's colour col, or nil or false for nothing.
 local function sent(id, col)
 	local own = missileOf(id)
-	if own then
+	if own ~= nil then
 		return own
 	end
 	local Sim, world = ns.Sim, worldNow()
@@ -360,10 +373,24 @@ local function sent(id, col)
 		return col
 	end
 	local as = spec.abilities[index]
-	if Sim.Int.hasBit(as.tags, Sim.Defs.TAG_MELEE) then
+	local hasBit, Defs = Sim.Int.hasBit, Sim.Defs
+	if hasBit(as.tags, Defs.TAG_MELEE) then
 		return nil
 	end
-	return missiles and LOOKS[ns.Content.missileSchool[as.school]] or col
+	if not missiles then
+		return col
+	end
+	if hasBit(as.tags, Defs.TAG_PET) and as.range <= PET_CONTACT then
+		return nil
+	end
+	return LOOKS[ns.Content.missileSchool[as.school]] or col
+end
+
+-- Whether the run is held or over: the driver then stops drawing, and what
+-- is in flight would hang on the board.
+local function stopped()
+	local Driver, world = ns.Driver, worldNow()
+	return Driver and Driver.isPaused and Driver.isPaused() or world and world.status ~= "running"
 end
 
 local function spawn(x0, y0, x1, y1, col)
@@ -553,8 +580,10 @@ end
 -- source's position, v the ability id (0: an enemy's attack). arc: a and
 -- b are the ids it jumps from and to, x and y the position it jumps from,
 -- v the ability id. area: a is the source id, b the ability id, x and y its
--- centre. hit: a is the source id, b the target id, x and y its position.
-function Bolts.onEvent(kind, a, b, x, y, v)
+-- centre, v its radius (0: the whole field). hit: a is the source id, b the
+-- target id, x and y where its token is drawn, simX and simY where the
+-- simulation has it, which the board may draw farther out.
+function Bolts.onEvent(kind, a, b, x, y, v, simX, simY)
 	if kind == "hit" then
 		if not (b and x and y) then
 			return
@@ -568,12 +597,18 @@ function Bolts.onEvent(kind, a, b, x, y, v)
 			end
 			-- Only the first hit after the note: a burn's tick is no bolt.
 			pendX[b], pendY[b], pendHow[b] = false, false, false
-		-- A burn ticks before its tick's areas: these hits are the area's.
+		-- An area's hits follow it before any shot, and its tick's burns come
+		-- before it. A frame of several ticks can bring the next one's burns
+		-- here: its reach keeps out those it could not have hit.
 		elseif areaLook and a == areaBy and a ~= b and not areaHit[b] then
-			areaHit[b] = true
-			launch(areaLook, areaX, areaY, x, y)
+			local dx, dy = simX - areaX, simY - areaY
+			if not areaReach or dx * dx + dy * dy <= areaReach then
+				areaHit[b] = true
+				launch(areaLook, areaX, areaY, x, y)
+			end
 		end
 	elseif kind == "shot" or kind == "arc" then
+		clearArea()
 		if b and b > 0 and x and y then
 			local how = SHOT
 			if kind == "arc" then
@@ -602,6 +637,7 @@ function Bolts.onEvent(kind, a, b, x, y, v)
 				launch(l, tx, ty, x, y)
 			elseif x == tx and y == ty then
 				areaLook, areaBy, areaX, areaY = l, a, x, y
+				areaReach = v and v > 0 and v * v or false
 			end
 		end
 	end
@@ -626,6 +662,9 @@ function Bolts.render(scale, now)
 		clearPending()
 	end
 	clearArea()
+	if (flying > 0 or liveN > 0) and stopped() then
+		Bolts.reset()
+	end
 	if flying > 0 then
 		fly(UNIT * scale, now)
 	end

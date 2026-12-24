@@ -260,12 +260,16 @@ hashed content:
 
 - `Content.missileOf[CLASS][ability]`: the ability's own, for a spell that
   has a missile in the game. A melee ability flies it too (Righteous
-  Hammer is thrown), and so does an area;
-- without an entry, nothing for a melee ability or an area, and
+  Hammer is thrown), and so does an area. `false` sends nothing: a strike
+  at arm's length with no melee tag, such as a poison, a Seal's hit or
+  Riposte;
+- without an entry, nothing for a melee ability, an area or a pet's bite
+  (a pet's strike that reaches 8 units or less), and
   `Content.missileSchool[school]` for any other: a small bolt.
 
-A new class's ranged abilities fly a missile with no entry. An enemy's
-shot keeps its flash and a red tracer on both clients.
+A new class's ranged abilities fly a missile with no entry; its procs on a
+melee hit need `false`. An enemy's shot keeps its flash and a red tracer
+on both clients.
 
 A missile flies for 0.15 to 0.26 s, whatever the distance. The hit has
 already landed in the simulation and its impact shows at once, so the
@@ -275,6 +279,7 @@ sends one missile to each enemy it hits, a ward's (Volley's pulse) one to
 its centre, and the jumps of a chain fly on from enemy to enemy. Missiles
 draw over the enemies, their sparks and their deaths, and under the
 impacts. Twelve show at once, the newest taking the place of the oldest;
+a pause, a run's end, a reset and a new world hide them all, tracers too;
 they make no sound. A full pool costs at most 72 widget calls a frame,
 allocates nothing, and costs nothing once it has landed.
 

@@ -930,7 +930,9 @@ function Board.onEvent(kind, a, b, x, y, v)
 	end
 	M = ns.Bolts
 	if M then
-		M.onEvent(kind, a, b, x, y, v)
+		-- A missile flies to the token, and an area's reach is measured to
+		-- where the simulation has its enemies.
+		M.onEvent(kind, a, b, x, y, v, simX, simY)
 	end
 	M = ns.Impacts
 	if M then

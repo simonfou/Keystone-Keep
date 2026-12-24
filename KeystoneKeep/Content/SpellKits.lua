@@ -417,15 +417,17 @@ Content.impactOf = {
 
 -- The missile an ability flies to its target in place of the board's
 -- tracer, by name: each is a look of UI/Bolts.lua, drawn on Forever only.
--- Keyed by class like Content.spellKit. Without an entry, a melee ability
--- and an area show nothing in flight and any other ability takes its
--- school's look. An entry is for a spell whose own visual has a missile on
--- Forever 1.60.1.71619 (SpellVisual's missile set), or whose triggered
--- spell's has (Arcane Missiles), and for the abilities that cast that same
--- spell for free: a look serves the spells that share a missile model
--- there. The others are for a spell with no missile that its school's
--- would not suit: an arrow for the Hunter's shots, an arcane bolt for the
--- wand, lightning rather than nature's green for the Shaman's.
+-- Keyed by class like Content.spellKit; false shows none, for a strike at
+-- arm's length with no melee tag (a poison or a Seal on the blow). Without
+-- an entry, a melee ability, a pet's bite and an area show nothing in
+-- flight and any other ability takes its school's look. A look is for a
+-- spell whose own visual has a missile on Forever 1.60.1.71619
+-- (SpellVisual's missile set), or whose triggered spell's has (Arcane
+-- Missiles), and for the abilities that cast that same spell for free: it
+-- serves the spells that share a missile model there. The others are for a
+-- spell with no missile that its school's would not suit: an arrow for the
+-- Hunter's shots, an arcane bolt for the wand, lightning rather than
+-- nature's green for the Shaman's.
 Content.missileSchool = {
   [1] = "dart", -- Physical, not melee
   [2] = "naturebolt",
@@ -438,6 +440,10 @@ Content.missileSchool = {
 
 Content.missileOf = {
   PALADIN = {
+    [2021] = false, -- Seal of Righteousness
+    [2023] = false, -- Seal of Fury
+    [2025] = false, -- Seal of Command
+    [2028] = false, -- Seal of Justice's stun
     [2065] = "hammer", -- Righteous Hammer
     [2080] = "holywrath", -- Hammer of Wrath
   },
@@ -455,6 +461,13 @@ Content.missileOf = {
     [3058] = "arcanearrow", -- Concussive Shot
   },
   ROGUE = {
+    [4020] = false, -- Deadly Poison
+    [4021] = false, -- Instant Poison
+    [4022] = false, -- Crippling Poison
+    [4023] = false, -- Mind-numbing Poison
+    [4024] = false, -- Occult Poison
+    [4027] = false, -- Envenom
+    [4042] = false, -- Riposte
     [4043] = "bullet", -- Between the Eyes
     [4063] = "shuriken", -- Shuriken Toss
   },
@@ -470,6 +483,7 @@ Content.missileOf = {
     [17] = "lightning", -- Elemental Rage's Lightning Bolt
     [23] = "lightning", -- Lightning Shield
     [24] = "lightning", -- Maelstrom Weapon's Lightning Bolt
+    [27] = false, -- Flametongue, on a blow
   },
   MAGE = {
     [7001] = "arcanebolt", -- Shoot

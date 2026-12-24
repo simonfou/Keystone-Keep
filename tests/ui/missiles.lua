@@ -19,9 +19,12 @@ local LONGEST = 0.3
 local POOL = 12
 -- Abilities: the Hunter's own shot, Arcane Shot, Multi-Shot and Volley's
 -- pulse; the Warrior's Mortal Strike; Righteous Hammer; Prayer of Mending;
--- the Shaman's Chain Lightning.
+-- the Shaman's Chain Lightning; the Rogue's Shuriken Toss and Eviscerate.
 local AUTO_SHOT, ARCANE_SHOT, MULTI_SHOT, VOLLEY = 3001, 3052, 3051, 3056
 local MORTAL_STRIKE, RIGHTEOUS_HAMMER, MENDING, CHAIN_LIGHTNING = 1012, 2065, 5044, 10
+local SHURIKEN_TOSS, EVISCERATE = 4063, 4003
+-- The farthest a pet's bite reaches: the Succubus's lash, the longest.
+local BITE = 8 * UNIT
 -- The client's picture of an arrow, Spells\arrow2: its nose is the middle
 -- of its left edge.
 local ARROW = 240791
@@ -69,12 +72,17 @@ local function squares(c, ns)
   return n
 end
 
--- Whether ability as reaches one enemy, or jumps from it, from afar: the
--- ones that pushed a tracer.
-local function ranged(as)
+-- Whether ability as strikes one enemy, or jumps from it.
+local function strikes(as)
   local Defs = Sim.Defs
-  return (as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN or as.act == Defs.ACT_INTERRUPT)
-    and not Sim.Int.hasBit(as.tags, Defs.TAG_MELEE)
+  return as.act == Defs.ACT_STRIKE or as.act == Defs.ACT_CHAIN or as.act == Defs.ACT_INTERRUPT
+end
+
+-- Whether it does so from afar: neither a melee ability nor a pet's bite.
+local function ranged(as)
+  local Defs, hasBit = Sim.Defs, Sim.Int.hasBit
+  return strikes(as) and not hasBit(as.tags, Defs.TAG_MELEE)
+    and not (hasBit(as.tags, Defs.TAG_PET) and as.range <= BITE)
 end
 
 local function eachFlies(class)
@@ -85,10 +93,13 @@ local function eachFlies(class)
   for id in pairs(own) do check(s.w.spec.abilityIndex[id], id .. " is one of the class's abilities") end
   for _, as in ipairs(s.w.spec.abilities) do
     local id = as.id
-    if own[id] or ranged(as) then
+    if own[id] or own[id] == nil and ranged(as) then
       tried = tried + 1
       if as.act == Sim.Defs.ACT_AREA then
         local foe, ent = s.foes[1], s.w.ent
+        -- At its edge: the board draws the token of an enemy that near the
+        -- tower farther out.
+        ent.x[foe], ent.y[foe] = 0, as.radius
         s.ns.Board.onEvent("area", s.tower, id, 0, 0, as.radius)
         s.ns.Board.onEvent("hit", s.tower, s.id(1), ent.x[foe], ent.y[foe], 20)
       else
@@ -104,6 +115,11 @@ local function eachFlies(class)
       s.render(LONGEST - 0.12)
       eq(Bolts.flying(), 0, id .. ": landed")
       eq(#pictures(s.c, s.ns), 0, id .. ": pictures once it has landed")
+    elseif strikes(as) then
+      s.strike(1, id)
+      s.render(0)
+      eq(Bolts.flying() + Bolts.live(), 0, id .. ": in flight from a strike at arm's length")
+      s.render(1)
     end
   end
   check(tried > 0, "it has some")
@@ -168,9 +184,9 @@ test("missiles: in a run, Multi-Shot sends an arrow to each enemy it hits", func
   local real = Bolts.onEvent
   -- From Multi-Shot's area to the next shot, whose hit is its own.
   local from, hit, n, sent, most = false, {}, 0, 0, 0
-  Bolts.onEvent = function(kind, a, b, x, y, v)
+  Bolts.onEvent = function(kind, a, b, x, y, v, ...)
     local before = Bolts.flying()
-    real(kind, a, b, x, y, v)
+    real(kind, a, b, x, y, v, ...)
     if kind == "area" and b == MULTI_SHOT then
       from, hit, n, sent = true, {}, 0, 0
     elseif kind == "area" or kind == "shot" then
@@ -195,9 +211,9 @@ test("missiles: in a run, Volley sends one from the tower to each place it rains
   local Bolts = ns.Bolts
   local seen
   local real = Bolts.onEvent
-  Bolts.onEvent = function(kind, a, b, x, y, v)
+  Bolts.onEvent = function(kind, a, b, x, y, v, ...)
     local before = Bolts.flying()
-    real(kind, a, b, x, y, v)
+    real(kind, a, b, x, y, v, ...)
     if kind == "area" and b == VOLLEY then seen = Bolts.flying() - before end
   end
   local area = untilEvent(frame, w, function(e) return e.kind == "area" and e.b == VOLLEY end, "Volley's pulse")
@@ -211,9 +227,9 @@ test("missiles: in a run, Righteous Hammer throws one hammer, and its splash non
   local splashes = 0
   local Bolts = ns.Bolts
   local real, before = Bolts.onEvent, 0
-  Bolts.onEvent = function(kind, a, b, x, y, v)
+  Bolts.onEvent = function(kind, a, b, x, y, v, ...)
     if kind == "shot" and v == RIGHTEOUS_HAMMER then before = Bolts.flying() end
-    real(kind, a, b, x, y, v)
+    real(kind, a, b, x, y, v, ...)
   end
   for _ = 1, 5 do
     untilEvent(frame, w, function(e, after)
@@ -259,6 +275,89 @@ test("missiles: an enemy's shot keeps its tracer, and a strike at arm's length s
   s.render(0)
   eq(s.ns.Bolts.live() + s.ns.Bolts.flying(), 0, "in flight from a melee strike")
 end, nil, 0.8)
+
+-- Intent: a review of the missiles found darts and shadow bolts flying from
+-- pets that bite at contact and from what a melee blow sets off.
+test("missiles: a pet's bite and a proc on a melee blow send nothing, a pet's bolt flies", function()
+  for class, ids in pairs({
+    -- Wolf Bite, Boar Gore, the training bite, the hawks' talons.
+    HUNTER = { 3021, 3023, 3009, 3042 },
+    -- The Voidwalker's hit, the Succubus's lash, the Felguard's cleave, the
+    -- Infernal's slam.
+    WARLOCK = { 8044, 8046, 8051, 8014 },
+    -- Deadly and Instant Poison, Envenom, Riposte.
+    ROGUE = { 4020, 4021, 4027, 4042 },
+    -- The hits of the Seals of Righteousness, Fury and Command.
+    PALADIN = { 2021, 2023, 2025 },
+    -- Flametongue.
+    SHAMAN = { 27 },
+  }) do
+    local s = T.Board.still(class, nil, 1)
+    for _, id in ipairs(ids) do
+      s.strike(1, id)
+      s.render(0)
+      eq(s.ns.Bolts.flying() + s.ns.Bolts.live(), 0, class .. " " .. id .. ": in flight")
+      eq(squares(s.c, s.ns), 0, class .. " " .. id .. ": yellow squares")
+    end
+  end
+  -- The Imp's Firebolt, the wild imps', the Doomguard's bolt.
+  local s = T.Board.still("WARLOCK", nil, 1)
+  for k, id in ipairs({ 8041, 8056, 8011 }) do
+    s.strike(1, id)
+    eq(s.ns.Bolts.flying(), k, id .. ": missiles in flight")
+  end
+end, nil, 2)
+
+-- Intent: the review found that a melee strike of the same tick as Shuriken
+-- Toss or Multi-Shot sent one of its shurikens or arrows.
+test("missiles: Shuriken Toss sends one to each enemy it hits, and none to what is struck after it", function()
+  local s = T.Board.still("ROGUE", nil, 4)
+  local ent, Board, Bolts = s.w.ent, s.ns.Board, s.ns.Bolts
+  local reach = 21 * UNIT
+  for k, at in ipairs({ { 15, 0 }, { 0, 21 }, { -10, -10 }, { 0, -22 } }) do
+    ent.x[s.foes[k]], ent.y[s.foes[k]] = at[1] * UNIT, at[2] * UNIT
+  end
+  local function hit(k) Board.onEvent("hit", s.tower, s.id(k), ent.x[s.foes[k]], ent.y[s.foes[k]], 20) end
+  Board.onEvent("area", s.tower, SHURIKEN_TOSS, 0, 0, reach)
+  hit(1)
+  hit(2)
+  eq(Bolts.flying(), 2, "shurikens for its two hits")
+  -- A burn of the next tick, in the same frame.
+  hit(4)
+  eq(Bolts.flying(), 2, "shurikens after a burn out of its reach")
+  s.strike(3, EVISCERATE)
+  eq(Bolts.flying(), 2, "shurikens after a melee strike in its reach")
+end, nil, 0.5)
+
+-- Intent: the review found that a missile in flight when the run is held or
+-- ends stayed on the board, under the overlay.
+test("missiles: a pause and a run's end leave none on the board, nor a tracer", function()
+  local function stops(era, how, stop)
+    local c, ns, w, frame = played("HUNTER", nil, nil, era)
+    local Bolts = ns.Bolts
+    untilEvent(frame, w, function(e) return e.kind == "shot" and e.v == AUTO_SHOT end, "a shot")
+    check((era and Bolts.live() or Bolts.flying()) > 0, how .. ": one is in flight")
+    stop(ns, w)
+    -- Shorter than the flight, longer than a tick.
+    c.frame(0.05)
+    eq(Bolts.flying(), 0, how .. ": missiles")
+    eq(Bolts.live(), 0, how .. ": tracers")
+    eq(#pictures(c, ns), 0, how .. ": pictures")
+  end
+  for _, era in ipairs({ false, true }) do
+    stops(era, "paused", function(ns) ns.Driver.pause("user") end)
+    for _, status in ipairs({ "won", "lost" }) do
+      stops(era, status, function(ns, w)
+        -- A run ends inside a tick.
+        local step = ns.Sim.step
+        ns.Sim.step = function(world)
+          step(world)
+          w.status = status
+        end
+      end)
+    end
+  end
+end, nil, 1.5)
 
 test("missiles: a crowd's shots show twelve at once, the latest, and a new run starts with none", function()
   local s = T.Board.still("HUNTER", nil, 1)
