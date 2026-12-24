@@ -18,6 +18,9 @@ local addonName, ns = ...
 -- (277225) holds no model and drew nothing in game; the abilities that
 -- fire a ward or a summon (Capacitor Totem, Envenom, Feral Spirit), Heroic
 -- Throw and the base attacks (Holy Strike) play nothing.
+-- Mind Flay borrows too: its own kit (429) is a white and blue burst over
+-- the hero's whole chest, and each of the spell's three ticks, a second
+-- apart, sets it off again, which was too bright in game.
 -- Content.spellKitSound names the kits that carry a sound (a
 -- SpellVisualKitEffect of type 5): the spell-sound mute plays none of
 -- them. Content.spellKitMs shortens a kit, in milliseconds: the client
@@ -90,7 +93,7 @@ Content.spellKit = {
     [5042] = 267, -- Chastise
     [5044] = 188, -- Prayer of Mending
     [5045] = 263056, -- Confounding Flash
-    [5060] = 429, -- Mind Flay
+    [5060] = 218, -- Mind Flay (borrows Shadow Word: Pain)
     [5061] = 218, -- Devouring Plague
     [5062] = 218, -- Mind Blast
     [5064] = 4910, -- Mind Control
@@ -204,7 +207,6 @@ Content.spellKitSound = {
   [394] = true,
   [399] = true,
   [407] = true,
-  [429] = true,
   [506] = true,
   [547] = true,
   [730] = true,

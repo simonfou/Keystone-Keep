@@ -2334,6 +2334,15 @@ test("hero kits: Fan of Knives' kit ends after a quarter of a second", function(
   eq(kits(scene.log), "0 11409/true 0", "cleared by 0.3 s")
 end)
 
+-- Asked for after a look in game on 2026-12-23: Mind Flay's own burst was
+-- too flashy.
+test("hero kits: Mind Flay plays Shadow Word: Pain's glow, not its own burst", function()
+  local bns, c, w, worn, scene = kitHero(false, nil, "PRIEST")
+  fire(bns, c, w, 5060)
+  play(bns, c, w, 1, worn)
+  eq(kits(scene.log), "0 218/true", "the shadow glow in the hands")
+end)
+
 -- An earlier look: "Le hunter, je ne vois pas d'animation pour les trap".
 test("hero kits: a Hunter's traps play a fire or frost cast, not their own empty kit", function()
   local bns, c, w, worn, scene = kitHero(false, nil, "HUNTER")
