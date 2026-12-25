@@ -32,6 +32,7 @@
 -- The same arguments print the same numbers.
 -- Usage, from the repo root:
 --   lua-5.1 tools/bossalone.lua [class|all] [seeds] [node] [keystone=N]
+--   (the options may follow the class directly)
 --   class: a class key (default SHAMAN), or all for every class with a
 --   set; seeds: runs per family (default 5, at most 5); node: the word
 --   node for the node margins; keystone=N: measure at level N with its
@@ -42,16 +43,18 @@ local T = loadfile(root .. "/tests/lib.lua")(root)
 local Sim, Balance, Content = T.Sim, T.Balance, T.ns.Content
 
 local which = (arg[1] or "SHAMAN"):upper()
-local seedN = math.min(tonumber(arg[2]) or #Balance.BOSS_SEEDS, #Balance.BOSS_SEEDS)
+-- The seed count is optional: an option may stand where it would.
+local seeds = tonumber(arg[2])
+local seedN = math.min(seeds or #Balance.BOSS_SEEDS, #Balance.BOSS_SEEDS)
 local withNode = false
-for i = 3, #arg do
+for i = seeds and 3 or 2, #arg do
   local level = arg[i]:match("^keystone=(%d+)$")
   if arg[i] == "node" then
     withNode = true
   elseif level and tonumber(level) >= 1 and tonumber(level) <= T.Sim.Defs.KEYSTONE_MAX then
     Balance.bossKeystone = tonumber(level)
   else
-    io.write("the arguments after the seeds are node and keystone=N\n")
+    io.write("the arguments after the class are a seed count, node and keystone=N\n")
     os.exit(1)
   end
 end

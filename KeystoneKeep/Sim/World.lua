@@ -304,10 +304,12 @@ function World.newCache(spec)
     hCrit = 0, hProc = 0, hPick = 0,
     -- Enemy health and damage at the run's keystone level, in bp, and the
     -- live bosses.
-    -- The same with the keystone's scale affixes folded in, as health and as
-    -- damage, for regular enemies and for elites and bosses.
     enemyBp = 10000, bossN = 0,
-    woundBp = 0, woundMax = 0, woundTicks = 0, hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
+    -- The Wound affix: its step, stack cap and duration.
+    woundBp = 0, woundMax = 0, woundTicks = 0,
+    -- The enemy scale with the keystone's scale affixes folded in, as
+    -- health and as damage, for regular enemies and for elites and bosses.
+    hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
     haste = filled(World.ABL_MAX, 0),
     -- The rows of the early (prio below normal) and late (above) passes,
     -- by priority then row; stale once a row is added or freed.

@@ -1257,6 +1257,9 @@ function Client.new(opts)
     local ns = {}
     local toc = T.readFile((opts.root or T.root) .. "/KeystoneKeep/KeystoneKeep.toc")
     for _, rel in ipairs(T.Lint.addonFiles(toc)) do c.load(rel, ns) end
+    -- Always the working copy's: opts.root may be an unpacked release,
+    -- which holds the addon folder alone.
+    Loader.loadFixture(T.root, ns)
     c.ns = ns
     return ns
   end

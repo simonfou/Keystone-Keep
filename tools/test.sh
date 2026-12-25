@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs tests/run.lua in parallel shards (KK_SHARD=i/n), each under a 2 GB
-# memory limit, prints every shard's output in order and exits non-zero
-# if any shard failed. The other KK_* filters pass through to every shard.
+# memory limit, prints every shard's output in order, then runs the
+# gamebridge tests (tests/gamebridge_test.py), and exits non-zero if any
+# shard or those failed. The other KK_* filters pass through to every shard.
 # Usage: tools/test.sh [shards]   (default: the CPU count, at most 8)
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 n=${1:-$(nproc 2>/dev/null || echo 4)}
@@ -33,7 +34,12 @@ while [ "$i" -le "$n" ]; do
 done
 awk '/^[0-9]+ passed, [0-9]+ failed, [0-9]+ total/ { p += $1; f += $3; t += $5 }
   END { printf "all shards: %d passed, %d failed, %d total\n", p, f, t }' "$tmp"/[0-9]*
-if [ "$status" -ne 0 ]; then
+echo "== tools/gamebridge.py"
+if ! python3 -m unittest discover -s "$root/tests" -p 'gamebridge_test.py' 2>&1; then
+  status=1
+  echo "the gamebridge tests failed" >&2
+fi
+if [ "$status" -ne 0 ] && [ -s "$tmp/failed" ]; then
   echo "failed shards: $(tr '\n' ' ' < "$tmp/failed")" >&2
 fi
 exit "$status"

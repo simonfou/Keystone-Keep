@@ -156,12 +156,10 @@ test("threats: counts compile one a threat, in whole packs, and content without 
   eq(compileError(with(nil, function(gs) gs[3].count = 0 end)), "content field count out of range",
     "count 0 without counts, without threats")
   local spec = Sim.compile(sets.TH_FIX)
-  eq(spec.anyThreatCount, 1, "counts compiled")
   eq(table.concat(spec.groupThreatCount[2], " "), "6 2 0 4", "group 2's counts")
   eq(spec.groupThreatCount[4], nil, "a group without counts holds none")
   -- Without threats the counts are not read, whatever they hold.
   local plain = Sim.compile(with(nil, function(gs) gs[1].counts = { 1, 2 } end))
-  eq(plain.anyThreatCount, 0, "counts ignored")
   eq(plain.groupThreatCount[2], nil, "group 2 holds none")
   eq(plain.groupCount[2], 4, "group 2 spawns its count")
   -- Threats past the most a content may declare.

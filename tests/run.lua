@@ -5628,7 +5628,9 @@ test("balance: tools/bossalone.lua prints the node margins only with node", func
   local rogue = T.classFile("ROGUE").options
   eq(tool("rogue 1"), report("ROGUE", false, rogue), "rogue 1: the report")
   eq(tool("rogue 1 node"), report("ROGUE", true, rogue), "rogue 1 node: the report with the node lines")
-  check(tool("rogue 1 nodes"):find("the arguments after the seeds are node and keystone=N", 1, true), "a wrong third argument")
+  check(tool("rogue 1 nodes"):find("the arguments after the class are a seed count, node and keystone=N", 1, true), "a wrong third argument")
+  -- The usage's options may stand where the seed count does.
+  check(tool("rogue keystone=1"):find("keystone 1 with its affixes", 1, true), "an option in the seed count's place")
   -- The report's lines, on the legacy set with its own options.
   local plain, node = report(T.LEGACY, false, T.LEGACY_OPTIONS), report(T.LEGACY, true, T.LEGACY_OPTIONS)
   local line = "  enhancement  margin 4.63\n"

@@ -228,7 +228,7 @@ end, nil, 7)
 test("pairs: one pair draws nothing and picks as content without pairs", function()
   local one = Sim.compile(sets.PR_ONE)
   eq(one.pairN, 1, "one pair")
-  eq(one.anyPairAlts, 1, "waves 2 and 4 list it")
+  check(one.wavePairAlts[2] and one.wavePairAlts[4], "waves 2 and 4 list it")
   for i = 1, 40 do
     local seed = seedOf(i)
     eq(World.pairOf(one, seed), 1, "pair 1, seed " .. i)
@@ -242,7 +242,6 @@ end)
 
 test("pairs: a wave whose alternatives list pairs picks among the run's pair's, by its one draw", function()
   local spec = Sim.compile(sets.PR_FIX)
-  eq(spec.anyPairAlts, 1, "pairs listed")
   eq(spec.wavePairAlts[1], nil, "wave 1 has no alternatives")
   eq(spec.wavePairAlts[3], nil, "wave 3's alternatives list no pair")
   for p = 1, 3 do
@@ -365,12 +364,10 @@ test("pairs: compile checks a pair's range, pairs without rules and a wave witho
   eq(compileError(base(nil, World.PAIR_MAX + 1, waves(false))), "content field pairs out of range", "too many pairs")
   local most = Sim.compile(base(nil, World.PAIR_MAX, waves(false)))
   eq(most.pairN, World.PAIR_MAX, "the most pairs")
-  eq(most.anyPairAlts, 0, "no alternative lists one")
   -- A pair's alternative with no group is still refused as such.
   eq(compileError(with(3, function(w) w[2].alts[1].groups = {} end)), "an alternative holds no group", "empty")
   -- Pairs declared, none listed: every wave picks as before.
   local spec = Sim.compile(base(4, 3, waves(false)))
-  eq(spec.anyPairAlts, 0, "none listed")
   for k = 1, 4 do eq(spec.wavePairAlts[k], nil, "wave " .. k) end
 end)
 
@@ -517,10 +514,9 @@ end
 
 test("pairs: a group naming one kind a pair spawns its run's pair's kind, where one naming it alone would", function()
   local spec = Sim.compile(sets.PR_FILL)
-  eq(spec.anyPairEnemy, 1, "fills compiled")
   eq(spec.groupEnemy[1] .. " " .. table.concat(spec.groupPairEnemy[1], " "), "0 1 2 3", "group 1: one index a pair")
   eq(spec.groupPairEnemy[2], nil, "group 2 names one enemy")
-  eq(Sim.compile(sets.PR_FILL_P1).anyPairEnemy, 0, "no fills")
+  eq(Sim.compile(sets.PR_FILL_P1).groupPairEnemy[1], nil, "no fills")
   local seen = {}
   for _, set in ipairs({ "PR_FILL", "PR_FILLPACK" }) do
     for i = 1, 60 do

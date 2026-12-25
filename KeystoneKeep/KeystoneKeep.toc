@@ -39,7 +39,6 @@ Sim\Compile.lua
 Sim\Sim.lua
 Sim\Progress.lua
 Sim\Records.lua
-Content\Fixture.lua
 Content\Keep.lua
 Content\Shared.lua
 Content\Roster.lua

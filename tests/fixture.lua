@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- Placeholder content: one tower with a single bolt, three enemies, a short
+-- The tests' own class set (it is not in the TOC): one tower with a single bolt, three enemies, a short
 -- schedule. Distances are in arena units, speeds in 1/256 unit per tick,
 -- times in ticks (20 per second), powers in basis points of the class unit.
 -- Everything in `fixture` is simulation data and is covered by the content
