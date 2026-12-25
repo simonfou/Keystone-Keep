@@ -2,7 +2,8 @@
 -- opens with a click instead of typing /kk: a click does what /kk does,
 -- the button stays on the minimap's edge wherever it is dragged and after
 -- a reload, and /kk still works on a client where the button cannot be
--- built.
+-- built. And the addon's entry in the client's own menu of addons, the
+-- addon compartment, which does the same.
 
 local T = ...
 local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
@@ -148,4 +149,16 @@ test("minimap button: without a minimap, or with one that raises, /kk still open
   end
   c.slash("/kk")
   check(ns.Window.isShown(), "/kk opens the window")
+end)
+
+test("addon compartment: a click on the addon's entry opens the window and another closes it, as /kk does", function()
+  local c, ns = session()
+  c.compartment()
+  check(ns.Window.isShown(), "a click opens the window")
+  eq(ns.Panels.current(), "setup", "on the setup screen")
+  c.compartment()
+  check(not ns.Window.isShown(), "a second click closes it")
+  c.slash("/kk")
+  c.compartment()
+  check(not ns.Window.isShown(), "a click closes what /kk opened")
 end)

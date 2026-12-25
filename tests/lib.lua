@@ -786,6 +786,21 @@ function T.showDraft(c, ans)
   end
 end
 
+-- Wins the run playing on client c, whose addon is ans, at its next tick.
+function T.winNow(c, ans)
+  local world, step = ans.Driver.getWorld(), ans.Sim.step
+  ans.Sim.step = function(w)
+    step(w)
+    w.status = "won"
+  end
+  for _ = 1, 10 do
+    if world.status ~= "running" then break end
+    c.frame(0.05)
+  end
+  ans.Sim.step = step
+  T.eq(world.status, "won", "the run won")
+end
+
 -- Wins a run of class at keystone level, on client c whose addon is ans,
 -- for a profile whose best for the class is best, through the Driver;
 -- returns its world. What that best reaches of the achievements is earned
@@ -811,17 +826,7 @@ function T.winAt(c, ans, class, level, best, pick)
     c.frame(0.05)
   end
   c.time = c.time + 1
-  local step = ans.Sim.step
-  ans.Sim.step = function(w)
-    step(w)
-    w.status = "won"
-  end
-  for _ = 1, 10 do
-    if world.status ~= "running" then break end
-    c.frame(0.05)
-  end
-  ans.Sim.step = step
-  T.eq(world.status, "won", "the run won")
+  T.winNow(c, ans)
   return world
 end
 
