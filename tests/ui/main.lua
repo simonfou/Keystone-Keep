@@ -1,5 +1,5 @@
 -- UI/Main.lua on a stub addon table: the classes it offers and the class
--- choice.
+-- choice. Then, in the window, the victory screen's next keystone button.
 
 local T = ...
 local Loader, ns = T.Loader, T.ns
@@ -223,4 +223,28 @@ test("saved data: a schema that is no whole number from 1 up reads as 1, a highe
     eq(db.schema, case[2], tostring(v) .. ": the schema after")
     eq(nns.state.dbNewer == true, case[3] == true, tostring(v) .. ": newer data")
   end
+end)
+
+-- A win unlocks the next level of the class, and any unlocked level can be
+-- replayed (README, Keystone levels): from an old level's replay, the
+-- button goes one above the run just won, not to the highest level.
+test("runs: the victory screen's next keystone button starts the same class one level up, and keeps that level chosen", function()
+  local c = T.client()
+  local uns = c.start()
+  c.slash("/kk")
+  T.winAt(c, uns, "MAGE", 5, 4)
+  local won = T.winAt(c, uns, "MAGE", 2, 5)
+  c.click(c.button("Keystone +3"))
+  local world = uns.Driver.getWorld()
+  check(world ~= won and world.status == "running", "a new run")
+  eq(world.header.class .. " +" .. world.header.keystone, "MAGE +3", "its class and level")
+  eq(uns.Panels.current(), "draft", "on its first draft")
+  c.click(uns.Panels.frames.draft.offers[1])
+  c.frame(0.05)
+  check(world.tick > 0, "it plays without a Resume")
+  c.click(c.button(uns.L.PAUSE))
+  c.click(c.button(uns.L.ABANDON))
+  c.click(c.button(uns.L.ABANDON))
+  c.click(uns.Panels.frames.setup.start)
+  eq(uns.Driver.getWorld().header.keystone, 3, "the next run from the setup screen starts there too")
 end)

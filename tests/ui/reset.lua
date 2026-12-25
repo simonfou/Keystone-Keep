@@ -5,7 +5,7 @@
 -- runs played through the window.
 
 local T = ...
-local test, eq, check, fp = T.test, T.eq, T.check, T.fp
+local test, eq, check, fp, deepCopy = T.test, T.eq, T.check, T.fp, T.deepCopy
 
 local PREFIX = "|cff66bbffKeystone Keep|r: "
 local SEEN, DONE = 1, 2
@@ -291,6 +291,26 @@ test("reset: a second reset keeps the highest best of both, per class", function
   eq(fp(ns.db.resetBest), fp({ WARRIOR = 5, MAGE = 3 }), "Warrior's +5 stays, the Mage's +3 beats +2")
   c.fire("PLAYER_LOGOUT")
   eq(fp(c.env.KeystoneKeepDB.resetBest), fp({ WARRIOR = 5, MAGE = 3 }), "saved")
+end)
+
+-- A best lost on load would post wins below it to the guild.
+test("reset: the best before a reset still holds the brag after a /reload, a second reset and another /reload", function()
+  local saved = fullSave()
+  saved.profile = profileOf({ WARRIOR = 5 })
+  local c, ns = session(saved)
+  local function reload()
+    c.fire("PLAYER_LOGOUT")
+    c, ns = session(deepCopy(c.env.KeystoneKeepDB))
+  end
+  reset(c, ns)
+  reload()
+  reset(c, ns)
+  reload()
+  eq(ns.Main.best("WARRIOR"), 0, "the profile itself has no best")
+  win(c, ns, "WARRIOR", 5)
+  eq(#c.sent, 0, "+5 again: nothing posted")
+  win(c, ns, "WARRIOR", 6)
+  eq(#c.sent, 1, "+6 posts")
 end)
 
 test("reset: the codex goes with the rest and takes its achievements, none named", function()

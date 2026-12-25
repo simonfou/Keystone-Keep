@@ -15,8 +15,25 @@
 -- not registered for that mouse button (RegisterForClicks; the left
 -- button's by default), as the client delivers no such click.
 -- c.drag(f, path) drags frame f with the left button, which f must have
--- registered (RegisterForDrag): OnDragStart, a frame at each cursor
--- position of path ({ x, y } in UIParent's pixels), then OnDragStop.
+-- registered (RegisterForDrag): OnDragStart with the cursor at path's
+-- first position ({ x, y } in UIParent's pixels), a frame at each, then
+-- OnDragStop. c.hold(f, path) holds the left button down on frame f the
+-- same way: OnMouseDown, the frames, OnMouseUp.
+--
+-- StartMoving and StartSizing (from "BOTTOMRIGHT" only, within
+-- SetResizeBounds) raise on a frame not made movable or resizable; the
+-- frame then follows the cursor's travel at every c.frame until
+-- StopMovingOrSizing. As in the client, the frame loses its anchors to
+-- one on the screen, and StopMovingOrSizing leaves it anchored by the
+-- point that lies nearest the same point of the screen
+-- (addonstudio.org/wiki/WoW:API_Frame_StartMoving). While a frame is
+-- sized, OnSizeChanged runs on it and on each frame under it whose size
+-- changed; no other change of size runs it.
+--
+-- c.compartment() clicks the addon's entry in the client's addon
+-- compartment: Blizzard's AddonCompartment.lua calls the global function
+-- the TOC's AddonCompartmentFunc names, with the addon's name and the
+-- mouse button's.
 -- Minimap (none with opts.noMinimap) is a frame the size of Forever's,
 -- 198 by 198, where Forever's minimap cluster puts it at UIParent's top
 -- right. GameTooltip keeps SetOwner's anchor in anchor. A
@@ -177,6 +194,15 @@ local H_PART = { TOPLEFT = "LEFT", LEFT = "LEFT", BOTTOMLEFT = "LEFT", TOP = "CE
   BOTTOM = "CENTER", TOPRIGHT = "RIGHT", RIGHT = "RIGHT", BOTTOMRIGHT = "RIGHT" }
 local V_PART = { TOPLEFT = "TOP", TOP = "TOP", TOPRIGHT = "TOP", LEFT = "CENTER", CENTER = "CENTER",
   RIGHT = "CENTER", BOTTOMLEFT = "BOTTOM", BOTTOM = "BOTTOM", BOTTOMRIGHT = "BOTTOM" }
+
+-- The anchor points, in the order a tie between two is settled.
+local POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+-- Where point lies on the rectangle l, b, w, h.
+local function spot(point, l, b, w, h)
+  local hp, vp = H_PART[point], V_PART[point]
+  return l + (hp == "LEFT" and 0 or hp == "CENTER" and w / 2 or w),
+    b + (vp == "BOTTOM" and 0 or vp == "CENTER" and h / 2 or h)
+end
 
 -- The font objects the addon may use, with the height of one line of
 -- each in pixels at scale 1 (Forever's font sizes).
@@ -419,9 +445,8 @@ function Client.new(opts)
     for _, p in ipairs(r.points) do
       local rl, rb, rw, rh = rect(p.rel, depth)
       if not rl then return nil end
-      local hp, vp = H_PART[p.relPoint], V_PART[p.relPoint]
-      local ax = rl + (hp == "LEFT" and 0 or hp == "CENTER" and rw / 2 or rw) + p.x * s
-      local ay = rb + (vp == "BOTTOM" and 0 or vp == "CENTER" and rh / 2 or rh) + p.y * s
+      local ax, ay = spot(p.relPoint, rl, rb, rw, rh)
+      ax, ay = ax + p.x * s, ay + p.y * s
       local h, v = H_PART[p.point], V_PART[p.point]
       if h == "LEFT" then left = ax elseif h == "RIGHT" then right = ax else cx = ax end
       if v == "BOTTOM" then bottom = ay elseif v == "TOP" then top = ay else cy = ay end
@@ -637,9 +662,73 @@ function Client.new(opts)
     if not EVENTS[event] then error("RegisterEvent: unknown event " .. tostring(event), 2) end
     self.events[event] = true
   end
-  Frame.SetMovable, Frame.SetResizable, Frame.SetClampedToScreen, Frame.SetDontSavePosition = noop, noop, noop, noop
-  Frame.StartMoving, Frame.StartSizing = noop, noop
-  Frame.StopMovingOrSizing = relayout
+  Frame.SetClampedToScreen, Frame.SetDontSavePosition = noop, noop
+  function Frame:SetMovable(on) self.movable = on and true or false end
+  function Frame:SetResizable(on) self.resizable = on and true or false end
+
+  -- The frame that follows the cursor, whether it is sized, and its
+  -- rectangle and the cursor's position when it began; nil while none does.
+  local held
+  local function grab(f, sizing)
+    local l, b, w, h = rect(f)
+    held = { frame = f, sizing = sizing, l = l, b = b, w = w, h = h, x = c.cursorX, y = c.cursorY }
+  end
+  -- Anchors f by point alone to the same point of the screen, for the
+  -- rectangle l, b, w, h.
+  local function pin(f, point, l, b, w, h)
+    local s = f:GetEffectiveScale()
+    local x, y = spot(point, l, b, w, h)
+    local sx, sy = spot(point, 0, 0, c.screenW, c.screenH)
+    f.points = {}
+    setPoint(f, point, c.UIParent, point, (x - sx) / s, (y - sy) / s)
+  end
+  -- Sizes f to w by h, then runs OnSizeChanged where the size changed.
+  local function sizeTo(f, w, h)
+    local watched = {}
+    for _, g in ipairs(c.frames) do
+      if g.scripts.OnSizeChanged and c.under(g, f) then
+        watched[#watched + 1] = { g, g:GetWidth(), g:GetHeight() }
+      end
+    end
+    resize(f, w, h)
+    for _, was in ipairs(watched) do
+      local g, gw, gh = was[1], was[1]:GetWidth(), was[1]:GetHeight()
+      if gw ~= was[2] or gh ~= was[3] then fire(g, "OnSizeChanged", gw, gh) end
+    end
+  end
+  local function follow()
+    local f, l, b, w, h = held.frame, held.l, held.b, held.w, held.h
+    local dx, dy = c.cursorX - held.x, c.cursorY - held.y
+    if not held.sizing then return pin(f, "TOPLEFT", l + dx, b + dy, w, h) end
+    local s, top, lim = f:GetEffectiveScale(), b + h, f.bounds or {}
+    w = math.max(lim[1] or 0, math.min(lim[3] or math.huge, (w + dx) / s))
+    h = math.max(lim[2] or 0, math.min(lim[4] or math.huge, (h - dy) / s))
+    pin(f, "TOPLEFT", l, top - h * s, w * s, h * s)
+    sizeTo(f, w, h)
+  end
+  function Frame:StartMoving()
+    if not self.movable then error("StartMoving: the frame is not movable", 2) end
+    grab(self, false)
+  end
+  function Frame:StartSizing(point)
+    if not self.resizable then error("StartSizing: the frame is not resizable", 2) end
+    if point ~= "BOTTOMRIGHT" then error("StartSizing: the mock sizes from BOTTOMRIGHT only", 2) end
+    grab(self, true)
+  end
+  function Frame:StopMovingOrSizing()
+    if not held or held.frame ~= self then return relayout(self) end
+    follow()
+    held = nil
+    local l, b, w, h = rect(self)
+    local nearest, least
+    for _, point in ipairs(POINTS) do
+      local x, y = spot(point, l, b, w, h)
+      local sx, sy = spot(point, 0, 0, c.screenW, c.screenH)
+      local d = (x - sx) ^ 2 + (y - sy) ^ 2
+      if not least or d < least then nearest, least = point, d end
+    end
+    pin(self, nearest, l, b, w, h)
+  end
   function Frame:RegisterForDrag(...)
     local list = {}
     for i = 1, select("#", ...) do
@@ -1284,6 +1373,7 @@ function Client.new(opts)
   -- One rendered frame of elapsed seconds: every visible frame's OnUpdate.
   function c.frame(elapsed)
     c.time = c.time + elapsed
+    if held then follow() end
     for _, f in ipairs(c.frames) do
       local fn = f.scripts.OnUpdate
       if fn and f:IsVisible() then run(fn, f, elapsed) end
@@ -1351,8 +1441,16 @@ function Client.new(opts)
     if fn then run(fn, b, mouseButton, false) end
   end
 
-  -- A drag of frame f with the left button, through each cursor position
-  -- of path, one frame of 0.05 s at each.
+  -- The cursor moved through each position of path, one frame of 0.05 s
+  -- at each.
+  local function moveCursor(path)
+    for _, p in ipairs(path) do
+      c.cursorX, c.cursorY = p[1], p[2]
+      c.frame(0.05)
+    end
+  end
+
+  -- A drag of frame f with the left button, along path.
   function c.drag(f, path)
     if not f:IsVisible() then error("drag of a frame that is not shown", 2) end
     local registered = false
@@ -1360,12 +1458,10 @@ function Client.new(opts)
       if name == "LeftButton" then registered = true end
     end
     if not registered then error("drag of a frame that does not take the left button's", 2) end
+    c.cursorX, c.cursorY = path[1][1], path[1][2]
     local fn = f.scripts.OnDragStart
     if fn then run(fn, f, "LeftButton") end
-    for _, p in ipairs(path) do
-      c.cursorX, c.cursorY = p[1], p[2]
-      c.frame(0.05)
-    end
+    moveCursor(path)
     fn = f.scripts.OnDragStop
     if fn then run(fn, f) end
   end
@@ -1375,6 +1471,21 @@ function Client.new(opts)
     if not f:IsVisible() then error("mouse down on a frame that is not shown", 2) end
     local fn = f.scripts.OnMouseDown
     if fn then run(fn, f, mouseButton or "LeftButton") end
+  end
+
+  -- The left button held down on frame f along path, then let go: the
+  -- release goes to f wherever the cursor is.
+  function c.hold(f, path)
+    c.cursorX, c.cursorY = path[1][1], path[1][2]
+    c.mouseDown(f)
+    moveCursor(path)
+    local fn = f.scripts.OnMouseUp
+    if fn then run(fn, f, "LeftButton") end
+  end
+
+  function c.compartment()
+    local toc = T.readFile((opts.root or T.root) .. "/KeystoneKeep/KeystoneKeep.toc")
+    run(env[toc:match("## AddonCompartmentFunc: ([%w_]+)")], Loader.ADDON, "LeftButton")
   end
 
   -- The pointer entering frame f.
@@ -1478,7 +1589,8 @@ function Client.new(opts)
     children = function(v) return list(v, isRegion) end,
     w = optional("number"), h = optional("number"), laidOut = optional("boolean"),
     level = optional("number"), strata = optional("string"),
-    mouse = optional("boolean"), bounds = function(v) return v == nil or list(v, number) end,
+    mouse = optional("boolean"), movable = optional("boolean"), resizable = optional("boolean"),
+    bounds = function(v) return v == nil or list(v, number) end,
     scripts = function(v) return v == nil or map(v, "function") end,
     events = function(v) return v == nil or map(v, "boolean") end,
     enabled = optional("boolean"), template = optional("string"),
