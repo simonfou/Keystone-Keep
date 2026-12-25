@@ -59,7 +59,7 @@ damage is the casts it makes on its way in.
   test holds it. Songflower, the neutral card of +10% range and area
   radius a pick, moves these bounds out with it.
 - Beyond 28 every family acts only on an enemy that shows why on the
-  board: a caster mid-cast (its cast bar), an elite or a boss (its
+  board: a caster mid-cast (its purple cast tint), an elite or a boss (its
   frame), or an enemy a stun holds (its tint). Judgement is the
   exception: with none of those in reach it takes the enemy with the
   most health within 60, so that a zombie or a Horror walking in is

@@ -38,7 +38,7 @@ casts it makes on its way in.
   too. Songflower, the neutral card of +10% range and area radius a
   pick, moves every one of these bounds out with it.
 - Beyond 28 the Warrior strikes only an enemy that shows why on the
-  board: a caster mid-cast (its cast bar), an elite or a boss (its
+  board: a caster mid-cast (its purple cast tint), an elite or a boss (its
   frame). It never strikes an enemy walking in without a cast under way,
   apart from a strike fired by a leap's hit: it lands on the leap's
   target, whose cast the leap may have stopped, so it can show neither.

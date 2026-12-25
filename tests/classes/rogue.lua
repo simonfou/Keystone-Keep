@@ -1773,7 +1773,7 @@ return {
         "Kick and Improved Kick's lockout reach a caster mid-cast within " .. n(kick.range),
         "**Between the Eyes**, a thrown finisher, takes a caster mid-cast within " .. n(bte.range),
         "**Sap** takes a caster mid-cast within " .. n(sap.range),
-        "every attack but Venom's field that can take an enemy with no cast bar",
+        "every attack but Venom's field that can take an enemy with no cast tint",
         "**Venom**, Assassination's ultimate, is cast by hand once a run and puts " .. n(field.stacks)
           .. " doses of Deadly Poison on every enemy on the field",
         "each owning +" .. pct(most) .. "% range and radius from the start",

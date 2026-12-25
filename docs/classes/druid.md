@@ -40,7 +40,8 @@ simplifies them.
   starter's treants hold the packs out at the ring and bloom where
   they fall, and the drafted Rejuvenation, Wild Growth and Swiftmend are
   areas within 16 of the tower when it holds the most enemies.
-- **The cast bar.** Wrath, Starfire, Claw, Ferocious Bite, Rip and
+- **The cast bar.** (The simulation's action lane; the board draws no bar
+  for it.) Wrath, Starfire, Claw, Ferocious Bite, Rip and
   Swipe share one lane with a 1 s global cooldown (`gcd = 20`). Each
   takes the lane in its priority order (an Eclipse Starfire, Starfire,
   Rip, Ferocious Bite, the form's swing, Wrath last), and Starfire and

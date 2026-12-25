@@ -2208,15 +2208,16 @@ tick's death spawns, so a body killed in the same tick gives nothing and a
 split's adds are never rallied by it. A stack adds `bp` of the body's
 health, rounded down with a point more for the share of the bodies its id
 names (the spawn's rule), to its maximum and its current health, and `bp`
-to its melee hit by the same rule. Stacks stop at `stacks`, are saved in
+to the damage of its plain attack by the same rule, whether that attack is
+melee or ranged; a cast takes none. Stacks stop at `stacks`, are saved in
 a per-enemy column (snapshot format 18, written only in content with such
 a row) and are zeroed with the slot. The board tints a body at three stacks
 or more.
 
 An `AFFIX_RAGE` row (Raging) has `bp` (1 to 10,000). A regular or elite
 enemy (never one with the boss flag) whose health is at or under the low
-mark (`rules.lowHpBp`) hits `bp` harder in melee and with a bolt. Its melee
-hit multiplies into the same product as Bolstering's stacks, then takes the
+mark (`rules.lowHpBp`) hits `bp` harder with its plain attack, melee or ranged,
+and with a bolt. Its plain attack multiplies into the same product as Bolstering's stacks, then takes the
 one-point share by id; a bolt's power takes a plain `bp` inside the bolt
 branch, so an enemy heal never grows. Nothing is saved. The board tints
 such an enemy red, over the Bolstering tint.
@@ -2544,6 +2545,7 @@ always Nearest.
 
 In build order, for the Shaman first:
 
-1. The fourth offer, as a Keep node.
-2. Release 1: the board's cast bar (the simulation gives it the `lane`
-   event and `world.laneAt`) and ground zones.
+1. The fourth offer, as a Keep node (not built).
+2. The board's cast bar (not built: the simulation gives it the `lane`
+   event and `world.laneAt`, and nothing on the board reads them) and
+   ground zones (not built). The Keep has four nodes, not the dozen once planned.

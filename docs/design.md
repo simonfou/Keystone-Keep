@@ -42,8 +42,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 ## 3. Sessions, pause and window behaviour
 
 - **Triggers**: starting a flight, a slash command, a minimap button and a
-  key binding. There is no queue trigger: neither client has a Dungeon
-  Finder. A run can be opened at any time.
+  key binding (not built). There is no queue trigger: neither client has
+  a Dungeon Finder. A run can be opened at any time.
 - **Minimap button**: a round button with the addon's icon on the
   minimap's edge, at its lower left until the player moves it. A click
   does what `/kk` does; a drag slides it along the edge, and the angle it
@@ -86,22 +86,25 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   to the home. A section lives in its own file and registers once with
   `ns.Menu.register` (`UI/Menu.lua` lists the fields); a section not built
   yet registers nothing and shows no tile. The orders are Talents 10,
-  Achievements 20, Codex 30, Appearance 40, Leaderboard 50 and Options 90,
-  which shows on Forever only. Endless has no tile: it is a button on the
+  Achievements 20, Codex 30, Leaderboard 50 and Options 90, which shows on
+  Forever only. An Appearance section (order 40) is not built: the outfit
+  is chosen on the setup screen (section 8). Endless has no tile: it is a
+  button on the
   victory screen. The pause menu, the end screen and the draft are not
   sections.
 - **One run per account**: progression and the run in progress are
   account-wide, so a paused run resumes on any character of the account.
-  Starting a new run abandons the current one, recorded as a loss at its
-  current wave. Each client keeps its own saved data: progress made on
+  Starting a new run abandons the current one: it is dropped, with no loss
+  recorded; the milestones and points it claimed stay. Each client keeps
+  its own saved data: progress made on
   Classic Era does not carry over to Forever.
 - **Combat**: entering combat (`PLAYER_REGEN_DISABLED`) pauses the run and
-  hides the window. After combat the window comes back paused; one click or
-  key resumes. A setting fades it to about 20% with clicks passing through,
-  instead of hiding it.
-- **Fade while moving**: while the player moves and the mouse is not over the
-  window, the window turns semi-transparent. It stays opaque on a flight
-  (`UnitOnTaxi`) and on mouse-over.
+  hides the window. After combat the window comes back paused; one click
+  resumes. Not built: a key that resumes, and a setting that fades the window
+  to about 20% with clicks passing through, instead of hiding it.
+- **Fade while moving** (not built): while the player moves and the mouse
+  is not over the window, the window would turn semi-transparent, staying
+  opaque on a flight (`UnitOnTaxi`) and on mouse-over.
 - **Window**: about 40% of the screen height by default, resizable between
   about 25% and 75%, left-middle, drawn below Blizzard's panels and dialogs.
   It never takes keyboard focus, so the player can fish or chat while it is
@@ -160,7 +163,7 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   number. It never skips a boss (boss rule below). Endless starts with a
   fresh charge.
 - **Interrupt**: every class has one built in, with no slot and a cooldown
-  of 12-20 s. It fires on its own, only at an enemy casting within its
+  of 10-20 s. It fires on its own, only at an enemy casting within its
   range, aiming at the cast that ends soonest. Cards can add more.
 - **Placeable**: every class has one (section 7), dropped at a clicked
   point within range, on a long cooldown. It sits in the class tree's root
@@ -218,10 +221,12 @@ Enemies ([enemies.md](enemies.md)):
   place as a ranged one. A ranged family kills on approach, and what
   reaches it hurts. Headless feel gates hold a family to its role: a melee
   family lands most of its damage, and kills most enemies, within 28 of
-  the tower; a ranged family kills most enemies beyond 28. Departure:
-  Balance, the one ranged family gated on the contact roster, clears its
-  ring with Typhoon and kills most of its enemies within 28 (13% beyond),
-  so its gate asks 3% beyond 28 ([classes/druid.md](classes/druid.md)).
+  the tower; a ranged family's default gate asks 60% of its kills beyond
+  28. Departure: on the contact roster the 14 ranged families (the three
+  Hunter, Priest, Mage and Warlock families, Elemental and Balance) clear
+  their ring close in, and each class's tests lower the limit to what its
+  family holds, from 3% beyond 28 (the three Priest families and Balance)
+  to 30% (a Mage family); each class's tests state its own numbers.
 - **Variety comes from mechanics and numbers, not from range**: swarmers
   in packs from wave 1, runners, bruisers, shooters and casters that cast
   on approach, healers, a sapper that dies with its own first hit,
@@ -314,7 +319,7 @@ Combat rules shared by every class:
   up). The schedule: none from +1 to +5; Fortified
   at +6 (regular enemies, +3% health and damage); Mortal Wound (each melee
   hit on the tower cuts its healing 9% more, up to 10 stacks) and
-  Bolstering, shown as Battle Shout (+2% health and melee damage a stack,
+  Bolstering, shown as Battle Shout (+2% health and plain-attack damage a stack,
   up to 5), at +7; Tyrannical (elites and bosses, +6% health and damage)
   at +8; Raging, shown as Wild Rage (+40% damage under the low mark), at
   +9. Sanguine and Teeming are not in the set.
@@ -366,7 +371,7 @@ Two trees, bought with points from official runs:
   Fortitude (health) and Stoneskin (damage reduction), 5 ranks each;
   Refresh and Banish, 3 ranks each, one use per run a rank; all at 1 point
   a rank, taken in that order under the run's Keep cap. A fourth card per
-  draft is still planned.
+  draft is planned and not built.
 - **Power stays small and capped**: maxed trees are worth about 2-3 keystone
   levels (a full Keep gives +10% health and 10% damage reduction).
   Above that, only the build and the player's choices climb the ladder.
@@ -534,8 +539,10 @@ switch is registered.
    the idea, the mechanics and the feel.
 2. **Release 1**: the complete, fully working game — all nine classes and
    every mechanic: both trees, keystones and affixes, Endless, pause/resume,
-   triggers, fade and combat pause, records and the friends leaderboard,
-   codex, achievements and skins. There is no Shaman-only release.
+   triggers, combat pause, own records with their replay check, codex,
+   achievements and skins. There is no Shaman-only release. Not in the
+   first release: the friends leaderboard (section 9), the window's fade, a
+   key binding and the other not-built parts marked in this brief.
 
 **Enemy rosters**: the roster of the murlocs, the Scourge, the Defias,
 the gnolls and kobolds, the ogres and the demons follows the contact
@@ -549,12 +556,12 @@ the addon ships; a run meets two of its families
 | --- | --- | --- | --- | --- | --- |
 | Warrior | Melee keep. Rage from hits dealt and taken. Locks casters out on their way in. | Arms, Fury, Protection | Bladestorm, Recklessness, Challenging Shout | Mocking Banner (taunt) | Intercept (15 s) |
 | Paladin | Holy melee. One Seal changes every swing; Judgement throws it at range. | Holy, Protection, Retribution | Holy Wrath, Templar's Bulwark, Avenging Wrath | Light's Hammer (slow) | Hammer of Justice (15 s) |
-| Hunter | Damage far from the tower: longest reach, pet, hawks, traps. | Beast Mastery, Marksmanship, Survival | Bestial Wrath, Rapid Fire, Wildfire Bomb | Frost Trap (slow) | Scatter Shot (20 s) |
-| Rogue | Poison on every hit, a Stealth opener each wave, slotted finishers. | Assassination, Combat, Subtlety | Venom, Killing Spree, Shadow Dance | Distract (root and disarm) | Kick (12 s) |
+| Hunter | Damage far from the tower: longest reach, pet, hawks, traps. | Beast Mastery, Marksmanship, Survival | Bestial Wrath, Rapid Fire, Wildfire Bomb | Frost Trap (slow) | Scatter Shot (12 s) |
+| Rogue | Poison on every hit, a Stealth opener each wave, slotted finishers. | Assassination, Combat, Subtlety | Venom, Killing Spree, Shadow Dance | Distract (root and disarm) | Kick (10 s) |
 | Priest | Two schools that feed each other: channels, shields that burst, novas. | Discipline, Holy, Shadow | Ultimate Penitence, Halo, Mind Sear | Void Tendrils (root and taunt) | Silence (20 s) |
 | Shaman | Four element totems, bouncing lightning, melee hits turned into bolts. | Elemental, Enhancement, Restoration | Chain Lightning, Rage of the Farseer, Call of the Elements | Stoneclaw Totem (taunt) | Earth Shock (12 s) |
 | Mage | Sets up a state (Charges, Ignite, Frozen), then cashes it in. | Arcane, Fire, Frost | Arcane Power, Combustion, Blizzard | Ring of Frost (freeze) | Counterspell (20 s) |
-| Warlock | Kills become soul shards. DoTs jump on death. A demon to swap or sacrifice. | Affliction, Demonology, Destruction | Bane of Doom, Inferno, Hellfire | Exhaustion (slow, shard on death) | Death Coil (15 s) |
+| Warlock | Kills become soul shards. DoTs jump on death. A demon to swap or sacrifice. | Affliction, Demonology, Destruction | Bane of Doom, Inferno, Hellfire | Exhaustion (slow, shard on death) | Death Coil (20 s) |
 | Druid | The shapeshifter: one form per run; Feral shifts Cat and Bear on its own. | Balance, Feral, Restoration | Hurricane, Berserk, Tranquility | Nature's Grasp (root field) | Feral Charge (12 s) |
 
 Each family has to win by killing; none is a healing or defense build.
@@ -620,7 +627,7 @@ class that needs a new primitive adds it for every class.
   cards, 2 tree-gated cards), plus 3 generated Rank cards per spell and 10
   neutral cards any class can draw (world buffs and consumables).
 - Class tree: the root node plus 5 nodes per branch, 16 per class. The
-  Keep: about 12 nodes.
+  Keep: 4 nodes (about 12 planned).
 - Enemies: the roles of section 4 (swarmer, runner, bruiser, shooter,
   caster, healer, sapper, splitter, summoner), filled by creature
   families. A family pair brings 10 regular enemies, 5 lesser bosses and
@@ -798,13 +805,15 @@ modified addon can send any score.
     replay checks each one it applies.
 - **Checksum** over the saved state: a run whose saved data was edited by
   hand is flagged.
-- **Replay verification** of friends' best scores: each one is re-simulated
+- **Replay verification** of friends' best scores (not built; the player's
+  own records are verified, see below): each one is re-simulated
   headless, in short slices spread over frames. It runs only while the
   leaderboard is open, never in combat, and only on each friend's best
   scores. Each record is verified once; the verdict is cached.
 - **Leaderboard menu** in the addon: the player's own records (highest
   keystone per class, best Endless ranked by keystone level then wave,
-  recent runs) and friends' best scores, each marked verified or unverified.
+  recent runs) and, not built, friends' best scores, each marked verified or
+  unverified.
   - Built so far: the own records' keystone part, opened from the setup
     panel. Each class's best win is kept whole enough to play again (its
     header, how it ended, the world's hash at the end and its input log,
@@ -850,9 +859,9 @@ modified addon can send any score.
     were. A best that cannot be verified (other rules, or a replay that
     differs) gives way to a win at its keystone or above; a verified or
     unchecked one only to a higher keystone.
-- **Audience**: the friends list plus Battle.net friends on the same game.
+- **Audience** (not built): the friends list plus Battle.net friends on the same game.
   The guild is opt-in and gets one-message summaries only.
-- **Messaging**: addon whispers and Battle.net game data, plus guild addon
+- **Messaging** (not built): addon whispers and Battle.net game data, plus guild addon
   messages once the guild is opted in. Off by default and toggled in
   settings. A score is sent only on a new personal best, and
   friends' scores are requested only when the leaderboard opens.
@@ -860,12 +869,13 @@ modified addon can send any score.
   and has its own switch. The version notice (section 6) is a guild addon
   message that carries the version alone, on from install with its own
   switch; it is not part of this messaging either.
-- **Enabled only once tested**: the protocol stays disabled until a test
-  between two clients passes in game, which also compares replay hashes
-  across machines. Until then the leaderboard shows the player's own records
-  only, and the replay verifier re-simulates the player's own best runs.
-  Release 1 ships only once this test has passed; a second player on Forever
-  is enough to run it.
+- **Enabled only once tested** (not built): the friends protocol stays
+  disabled until a test between two clients passes in game, which also
+  compares replay hashes across machines; a second player on Forever is
+  enough to run it. Until then the leaderboard shows the player's own
+  records only, and the replay verifier re-simulates the player's own best
+  runs. The first release ships in that state, and the friends' scores
+  follow the test.
 - **Limits**: SavedVariables are written only at logout, `/reload`,
   disconnect and quit, so a crash loses, and killing the game rewinds,
   everything since the last write. Replay verification proves that a run

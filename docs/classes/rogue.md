@@ -82,7 +82,7 @@ content departs from the 1.x spells or simplifies them.
   20, Fan of Knives 20 and Shuriken Toss 21.
 - The cards raise range and radius by 30% at most: the shared card 15366
   gives +10% of each, up to three picks. At that most, every attack but
-  Venom's field that can take an enemy with no cast bar and no elite
+  Venom's field that can take an enemy with no cast tint and no elite
   frame still lands within 28: (18 + 3) x 1.3 = 27.3, 21 x 1.3 = 27.3,
   20 x 1.3 = 26. The class's tests hold every ability to that from the
   data.
@@ -397,7 +397,7 @@ and always-Skip ends at wave 11.0.
   row that fires with Kick, rather than a 2 s silence.
 - **Between the Eyes and Sap** reach 60, at a caster mid-cast or an
   elite (Sap) or a boss (Between the Eyes): a thrown finisher and a sap
-  on a target whose cast bar or frame shows on the board. The other
+  on a target whose cast tint or frame shows on the board. The other
   openers and Envenom take enemies within 20, Killing Spree's strikes
   within 18 and Shadow Dance's within 20.
 - **Precision** gives 5% more melee damage, the 1.x talent's 5% more
