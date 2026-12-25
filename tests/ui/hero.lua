@@ -67,7 +67,7 @@ local function heroed(opts, best, before, content, extra)
   end
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua", "UI/Menu.lua", "UI/Achievements.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua", "UI/Outfit.lua", "UI/Menu.lua", "UI/Achievements.lua" }) do
     c.load(rel, bns)
   end
   if bns.db then bns.Achievements.update() end
@@ -2227,18 +2227,37 @@ test("hero kits: the ability the gesture picks plays its own cast kit once on th
   eq(kits(scene.log), "0 366/true 0 369/true", "the next cast replaces it: one kit at a time")
 end)
 
+-- Each pair is fired in both orders, by ability id; the first is the rarer.
 test("hero kits: the rarest ability of a render gives the kit", function()
-  local bns, c, w, worn, scene = kitHero()
-  local spec = w.spec
-  local cleave, whirl = spec.abilities[spec.abilityIndex[CLEAVE_ID]], spec.abilities[spec.abilityIndex[WHIRLWIND_ID]]
-  local rarer = cleave.cd >= whirl.cd and CLEAVE_ID or WHIRLWIND_ID
-  local want = rarer == CLEAVE_ID and "366" or "369"
-  c.time = c.time + 1
-  local tower = w.ent.id[w.towerSlot]
-  bns.Board.onEvent("shot", tower, nil, nil, nil, WHIRLWIND_ID)
-  bns.Board.onEvent("shot", tower, nil, nil, nil, CLEAVE_ID)
-  play(bns, c, w, 1, worn)
-  eq(kits(scene.log), "0 " .. want .. "/true", "one kit, the rarer ability's")
+  local cases = {
+    ROGUE = {
+      { 4003, 4026, 399, "Eviscerate, which spends combo points, over Fan of Knives' two seconds" },
+      { 4042, 4026, 547, "Riposte, triggered, over Fan of Knives" },
+      { 4061, 4003, 253, "Backstab's four seconds over Eviscerate" },
+    },
+    PALADIN = {
+      { 2064, 2060, 753, "Retribution Aura, triggered, over Consecration's second" },
+    },
+    WARRIOR = {
+      { 1014, 1045, 394, "Execute's cooldown over the Sweeping Strikes that follow each blow" },
+      { 1016, 1014, 44, "Charge's ten seconds over Execute" },
+    },
+  }
+  for class, rows in pairs(cases) do
+    local bns, c, w, worn, scene = kitHero(false, nil, class)
+    local tower = w.ent.id[w.towerSlot]
+    local want = ""
+    for _, case in ipairs(rows) do
+      for turn = 1, 2 do
+        c.time = c.time + 1
+        bns.Board.onEvent("shot", tower, nil, nil, nil, case[turn])
+        bns.Board.onEvent("shot", tower, nil, nil, nil, case[3 - turn])
+        play(bns, c, w, 1, worn)
+        want = want .. (want == "" and "" or " ") .. "0 " .. case[3] .. "/true"
+        eq(kits(scene.log), want, class .. ": " .. case[4] .. ", fired " .. (turn == 1 and "first" or "last"))
+      end
+    end
+  end
 end)
 
 test("hero kits: a buff, the base attack and an ability with no kit play none", function()
@@ -2550,7 +2569,7 @@ test("hero kits: on Classic Era the skin's display plays none, not even a kit wi
   local c = T.client()
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)

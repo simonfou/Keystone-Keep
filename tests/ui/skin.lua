@@ -32,7 +32,7 @@ local function skinned(opts, extra, before, more)
   local bns = { Content = ns.Content, Sim = Sim }
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua" }) do
     c.load(rel, bns)
   end
   for _, rel in ipairs(more or {}) do c.load(rel, bns) end
@@ -511,6 +511,8 @@ local function catBoard(before)
 end
 
 local CLAW, WRATH, SWIPE, KEEP_BEAR, MOONFIRE = 9041, 9001, 9043, 9045, 9002
+-- Triggered, then two that spend points, then Berserk's own strike.
+local THORNS, STARFIRE, BITE, BERSERK = 9065, 9022, 9042, 9012
 
 test("skin: the Druid's model plays an attack for a melee shot and a cast for any other, then stands", function()
   local bns, c, w, actor, paused = catBoard()
@@ -598,12 +600,13 @@ test("skin: the Druid's model plays an attack for a melee shot and a cast for an
   check(b3.Skin.shown(), "no SetAnimation: the model still shows")
 end)
 
-test("skin: of a render's shots the rarest ability gestures, the latest on a tie", function()
+test("skin: of a render's shots the rarest ability gestures: an ultimate, then a long cooldown, then one no timer paces", function()
   local bns, c, w, actor = catBoard()
   local tower = w.ent.id[w.towerSlot]
   local spec = w.spec
   local function cd(id) return spec.abilities[spec.abilityIndex[id]].cd end
   check(cd(MOONFIRE) > cd(CLAW) and cd(CLAW) == cd(WRATH), "Moonfire's cooldown the longest, Claw's and Wrath's equal")
+  check(cd(THORNS) == 1 and cd(STARFIRE) == 1 and cd(BITE) == cd(CLAW), "no cooldown tells how rare the others are")
   local cases = {
     { { MOONFIRE, CLAW }, 53, "Moonfire before Claw: Moonfire's cast" },
     { { CLAW, MOONFIRE }, 53, "Claw before Moonfire: Moonfire's cast" },
@@ -612,6 +615,14 @@ test("skin: of a render's shots the rarest ability gestures, the latest on a tie
     { { CLAW, WRATH }, 53, "a tie: the latest, Wrath" },
     { { WRATH, CLAW }, 16, "a tie: the latest, Claw" },
     { { MOONFIRE, KEEP_BEAR }, 53, "a buff after it changes nothing" },
+    { { THORNS, CLAW }, 53, "a triggered ability before the base attack: its cast" },
+    { { CLAW, THORNS }, 53, "a triggered ability after the base attack: its cast" },
+    { { STARFIRE, CLAW }, 53, "one that spends points before the base attack: its cast" },
+    { { BITE, WRATH }, 16, "one that spends points over an equal cooldown: its attack" },
+    { { THORNS, MOONFIRE, CLAW }, 53, "a long cooldown stays rarer than both" },
+    { { BITE, THORNS }, 16, "two that no timer paces: the longer cooldown's attack" },
+    { { BERSERK, MOONFIRE }, 16, "an ultimate before the longest cooldown: its attack" },
+    { { MOONFIRE, BERSERK, THORNS }, 16, "an ultimate amid the others: its attack" },
   }
   for _, case in ipairs(cases) do
     c.time = c.time + 5
@@ -623,6 +634,16 @@ test("skin: of a render's shots the rarest ability gestures, the latest on a tie
     eq(#g, before + 1, case[3] .. ": one gesture")
     eq(g[#g].anim, case[2], case[3])
   end
+end)
+
+test("skin: a crowd's shots never hide the rarest one, fired last", function()
+  local bns, c, w, actor = catBoard()
+  local tower = w.ent.id[w.towerSlot]
+  c.time = c.time + 5
+  for _ = 1, 40 do bns.Board.onEvent("shot", tower, nil, nil, nil, CLAW) end
+  bns.Board.onEvent("shot", tower, nil, nil, nil, MOONFIRE)
+  render(bns, w)
+  eq(anims(actor), "53", "Moonfire's cast after forty Claws")
 end)
 
 test("skin: a gesture is never restarted before its time, over shots at every rhythm, and never left held", function()

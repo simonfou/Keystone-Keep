@@ -733,8 +733,10 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   outfit names it on the end screen, under its achievement.
 - **Gestures**: the tower's model, hero or creature, plays its attack or
   cast animation (`SetAnimation`) when the tower fires anything but a
-  buff, for the ability with the longest cooldown among the shots of one
-  frame. On Forever 1.60.1 a gesture plays once and then holds its last
+  buff, for the rarest ability among the shots of one frame, by the rank
+  the impacts use ([classes.md](classes.md#impacts)), then the longest
+  cooldown, then the latest; its cast visual is the rarest one's that has
+  one. On Forever 1.60.1 a gesture plays once and then holds its last
   frame until animation 0, so the pacing comes first: a gesture is never
   restarted before it had its time, never left held, and follows the
   tower's rhythm where it can. Its time is 1 s at speed 1; when the

@@ -322,10 +322,11 @@ local function worldNow()
 	return lastWorld or Driver and Driver.getWorld()
 end
 
--- How rare ability as is, for the pool: an ultimate over all others, then
--- by cooldown. The cooldown does not tell how often a triggered ability
--- comes, nor one that spends points or waits for a buff (stealth, a form):
--- the content gives most of them 1.
+-- How rare ability as is, for the pool and for the hero's gesture and cast
+-- visual (UI/Skin.lua): an ultimate over all others, then by cooldown. The
+-- cooldown does not tell how often a triggered ability comes, nor one that
+-- spends points or waits for a buff (stealth, a form): the content gives
+-- most of them 1.
 local function rankOf(as)
 	if ns.Sim.Int.hasBit(as.tags, ns.Sim.Defs.TAG_ULT) then
 		return math.huge
@@ -334,6 +335,7 @@ local function rankOf(as)
 	end
 	return as.cd
 end
+Impacts.rankOf = rankOf
 
 -- What ability id shows: its look's name in LOOKS, or nil, and its rank.
 local function read(spec, class, id)

@@ -236,11 +236,12 @@ the oldest) if its ability is rarer, or as rare and from a later render,
 else it does not show. An ultimate's ability is the rarest; the others
 rank by their cooldown, but one that is triggered, spends points or
 needs a buff ranks at three seconds at least, over every base attack:
-its cooldown does not tell how often it comes. Enemies the same look
-hits in one render, less than 7 arena units apart, share one impact: the
-pictures add light, and a pile of them is a white blot. A hit that no
-strike came before (a burn's tick, a cost the tower pays itself) shows
-none, and a pause, a run's end, a reset and a new world hide them all.
+its cooldown does not tell how often it comes. The hero's gesture and
+cast visual go by the same rank. Enemies the same look hits in one
+render, less than 7 arena units apart, share one impact: the pictures
+add light, and a pile of them is a white blot. A hit that no strike came
+before (a burn's tick, a cost the tower pays itself) shows none, and a
+pause, a run's end, a reset and a new world hide them all.
 
 The frames and the turns are texture coordinates set at each render, which
 both clients have, so an impact follows the board's clock and allocates
