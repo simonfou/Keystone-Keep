@@ -1046,7 +1046,7 @@ end, nil, 9)
 
 test("pairs: tools/gate.lua takes pair= and refuses it on a set without pairs", function()
   local function tool(args)
-    local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && lua-5.1 tools/gate.lua " .. args .. " 2>&1; echo \"exit $?\"")
+    local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/gate.lua " .. args .. " 2>&1; echo \"exit $?\"")
     local out = p:read("*a")
     p:close()
     return out

@@ -3,19 +3,29 @@
 # memory limit, prints every shard's output in order, then runs the
 # gamebridge tests (tests/gamebridge_test.py), and exits non-zero if any
 # shard or those failed. The other KK_* filters pass through to every shard.
+# Ctrl-C stops every shard.
 # Usage: tools/test.sh [shards]   (default: the CPU count, at most 8)
+#   KK_LUA, KK_LUAC: the Lua 5.1 interpreter and compiler of the tests and
+#   of the tools they start (default lua-5.1 and luac-5.1).
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+lua=${KK_LUA:-lua-5.1}
+for program in "$lua" "${KK_LUAC:-luac-5.1}"; do
+  command -v "$program" >/dev/null 2>&1 || {
+    echo "test.sh: no program $program; KK_LUA and KK_LUAC name Lua 5.1's lua and luac" >&2
+    exit 1
+  }
+done
+. "$root/tools/jobs.sh"
 n=${1:-$(nproc 2>/dev/null || echo 4)}
 if [ "$n" -gt 8 ] && [ -z "$1" ]; then n=8; fi
 if [ "$n" -lt 1 ]; then n=1; fi
 tmp=$(mktemp -d) || exit 1
-trap 'rm -rf "$tmp"' EXIT INT TERM
+trap 'rm -rf "$tmp"' EXIT
 i=1
-pids=""
 while [ "$i" -le "$n" ]; do
   (
     ulimit -v 2097152
-    KK_SHARD="$i/$n" exec lua-5.1 "$root/tests/run.lua"
+    KK_SHARD="$i/$n" exec "$lua" "$root/tests/run.lua"
   ) > "$tmp/$i" 2>&1 &
   pids="$pids $!"
   i=$((i + 1))

@@ -257,6 +257,19 @@ test("runner: the filters select by name, class, core and shard; the test files 
   eq(names({ shard = "2/2" }), "b ab", "shard 2 of 2")
   eq(names({ shard = "3/3", only = "a" }), "", "a shard past the selection")
   eq(names({ shard = "1/1" }), "a b c ab d", "one shard")
+  -- A misspelled filter fails, in a shard too: asked for by the project's
+  -- full review.
+  local function refused(f, names)
+    local ok, err = pcall(T.select, all, f)
+    check(not ok, names .. " accepted")
+    check(err:find(names, 1, true), names .. " not named: " .. tostring(err))
+  end
+  refused({ only = "abc" }, "KK_ONLY=abc")
+  refused({ only = "abc", shard = "2/2" }, "KK_ONLY=abc")
+  refused({ only = "c", class = "SHAMAN" }, "KK_ONLY=c KK_CLASS=SHAMAN")
+  refused({ class = "MAGE", core = "0" }, "KK_CLASS=MAGE KK_CORE=0")
+  refused({ class = "WARIOR" }, "no class WARIOR")
+  refused({ class = "SHAMAN,WARIOR" }, "no class WARIOR")
   -- Slow tests are shared out by the cost T.test keeps; each shard keeps
   -- registration order.
   local suite = T.tests
@@ -483,7 +496,7 @@ test("integer helpers: byte order and sorted keys", function()
 end)
 
 test("unit-vector table: committed literals match the generator and are exact", function()
-  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && luac-5.1 -v >/dev/null 2>&1 && lua-5.1 tools/gen_unitvec.lua")
+  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/gen_unitvec.lua")
   local generated = p:read("*a")
   p:close()
   check(#generated > 1000, "generator produced nothing")
@@ -5597,7 +5610,7 @@ end)
 
 test("balance: tools/bossalone.lua prints the node margins only with node", function()
   local function tool(args)
-    local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/bossalone.lua " .. args .. " 2>&1")
+    local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/bossalone.lua " .. args .. " 2>&1")
     local out = p:read("*a")
     p:close()
     return out
@@ -6566,7 +6579,7 @@ end)
 
 -- What tools/feel.lua prints for args, its errors included.
 local function feelTool(args)
-  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/feel.lua " .. args .. " 2>&1")
+  local p = io.popen("cd '" .. root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/feel.lua " .. args .. " 2>&1")
   local out = p:read("*a")
   p:close()
   return out

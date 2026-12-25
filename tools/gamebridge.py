@@ -22,6 +22,7 @@ Environment:
                     gamebridge under XDG_RUNTIME_DIR)
   GAMEBRIDGE_OUT    folder of captures and transcripts (default: out
                     beside the session's socket)
+  KK_LUAC           the Lua 5.1 compiler (default: luac-5.1)
 """
 import ctypes
 import ctypes.util
@@ -132,14 +133,15 @@ def filter_line(line):
 
 
 def compile_error(code):
+    luac = os.environ.get("KK_LUAC") or "luac-5.1"
     try:
-        done = subprocess.run(["luac-5.1", "-p", "-"], input=code.encode(),
+        done = subprocess.run([luac, "-p", "-"], input=code.encode(),
                               capture_output=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired) as err:
-        return "luac-5.1 could not check the line: %s" % err
+        return "%s could not check the line: %s" % (luac, err)
     if done.returncode != 0:
-        return "luac-5.1 -p refuses it: %s" % done.stderr.decode(
-            errors="replace").strip()
+        return "%s -p refuses it: %s" % (luac, done.stderr.decode(
+            errors="replace").strip())
     return None
 
 

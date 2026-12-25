@@ -285,11 +285,11 @@ local function shell(cmd)
 end
 
 local function tool(args)
-  return shell("cd " .. ("'" .. root:gsub("'", "'\\''") .. "'") .. " && lua-5.1 tools/gate.lua " .. args)
+  return shell("cd " .. ("'" .. root:gsub("'", "'\\''") .. "'") .. " && " .. T.LUA .. " tools/gate.lua " .. args)
 end
 
 local function toolStatus(args)
-  return os.execute("cd '" .. root:gsub("'", "'\\''") .. "' && lua-5.1 tools/gate.lua " .. args .. " >/dev/null 2>&1")
+  return os.execute("cd '" .. root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/gate.lua " .. args .. " >/dev/null 2>&1")
 end
 
 local function tempDir()
@@ -1544,8 +1544,8 @@ loadfile = function(path, ...)
 end
 ]])
   local function pairedTool(args)
-    return shell(("(cd '%s' && lua-5.1 -e 'dofile(\"%s\")' tools/gate.lua %s) 2>&1; echo \"exit $?\""):format(
-      root:gsub("'", "'\\''"), preload, args))
+    return shell(("(cd '%s' && %s -e 'dofile(\"%s\")' tools/gate.lua %s) 2>&1; echo \"exit $?\""):format(
+      root:gsub("'", "'\\''"), T.LUA, preload, args))
   end
   -- The report of hand-made cells on the paired set: G9 after G8, its
   -- counts by the simulation's pair draw.

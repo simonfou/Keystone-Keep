@@ -1,0 +1,25 @@
+# Runs the whole suite on each push.
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The release tests clone the checkout, and a clone of a shallow
+          # one lacks the commit they make.
+          fetch-depth: 0
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Run the suite
+        run: tools/test.sh
+        env:
+          KK_LUA: lua5.1
+          KK_LUAC: luac5.1

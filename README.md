@@ -111,11 +111,19 @@ language version the game client embeds):
 
 The release tests also build the zip, with `git` and `unzip`.
 
-`tools/test.sh` runs the same suite in parallel shards.
+`tools/test.sh` runs the same suite in parallel shards, then the tests of
+`tools/gamebridge.py`, which need Python 3. Ctrl-C stops them all.
 
-The interpreter is named `lua5.1` on some systems. A newer
-Lua (5.2 and later) is not a substitute: code that only runs there can break
-in game.
+The tests start `lua-5.1` and `luac-5.1`. Where they have other names,
+`KK_LUA` and `KK_LUAC` give them. On Debian and Ubuntu, whose package is
+`lua5.1`:
+
+    KK_LUA=lua5.1 KK_LUAC=luac5.1 tools/test.sh
+
+A newer Lua (5.2 and later) is not a substitute: code that only runs there
+can break in game.
+
+Each push runs the suite on GitHub (`.github/workflows/tests.yml`).
 
 ## Development
 
@@ -153,7 +161,8 @@ under Wayland. During a session the player starts, it types filtered chat
 lines (`/run`, `/script`, `/dump`, `/kk`, `/reload`, `/console scriptErrors`)
 into the running client through the desktop's RemoteDesktop portal and
 captures the game window after each one. It needs Python 3 with
-`python3-dbus` and `gi`, libX11, Spectacle, wl-clipboard and `luac-5.1`.
+`python3-dbus` and `gi`, libX11, Spectacle, wl-clipboard and `luac-5.1`
+(or the name in `KK_LUAC`).
 
     tools/gamebridge.py start        # KDE asks to Allow keyboard control
     tools/gamebridge.py send '/run print("hello")'

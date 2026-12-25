@@ -2,7 +2,10 @@
 -- access, plus source greps for idioms that behave differently across runs,
 -- locales or clients. A format check covers every Lua file in the TOC.
 -- Each check returns a list of problems; empty means clean.
+-- Called with the repository root and the Lua 5.1 compiler, quoted for a
+-- shell.
 
+local LUAC = select(2, ...)
 local Loader = dofile((...) .. "/tests/loader.lua")
 
 local Lint = {}
@@ -90,11 +93,11 @@ local function lineOf(text, pos)
 end
 
 local function bytecodeGlobals(path, allowed, problems, rel)
-  local p = io.popen("luac-5.1 -p -l " .. shellQuote(path) .. " 2>&1")
+  local p = io.popen(LUAC .. " -p -l " .. shellQuote(path) .. " 2>&1")
   local listing = p:read("*a")
   p:close()
   if not listing:find("GETGLOBAL", 1, true) and not listing:find("main <", 1, true) then
-    problems[#problems + 1] = rel .. ": luac-5.1 listing failed: " .. listing
+    problems[#problems + 1] = rel .. ": " .. LUAC .. " listing failed: " .. listing
     return
   end
   for line, op, name in listing:gmatch("%[(%d+)%]%s+([GS]ETGLOBAL)[^;\n]*;%s*([%w_]+)") do

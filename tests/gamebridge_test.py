@@ -402,7 +402,6 @@ class Environment(unittest.TestCase):
             self.assertEqual(gb.out_dir(), os.path.join(state, "out"))
 
 
-@unittest.skipUnless(os.environ.get("DISPLAY"), "needs an X display")
 class StateFolder(unittest.TestCase):
     """Intent: the session's socket never sits in a shared folder; the
     README runs tools/gamebridge.py directly."""
@@ -426,6 +425,7 @@ class StateFolder(unittest.TestCase):
         self.assertTrue(os.access(gb.__file__, os.X_OK))
 
 
+@unittest.skipUnless(os.environ.get("DISPLAY"), "needs an X display")
 class XErrors(unittest.TestCase):
     def test_a_missing_window_does_not_end_the_process(self):
         code = ("import importlib.util as u, os;"

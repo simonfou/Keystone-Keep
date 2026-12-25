@@ -487,7 +487,7 @@ test("boss alone: a keystone argument measures at that level and says its refere
   eq(header(8),
     "keystone 8 with its affixes; the references below are the keystone 5 medians, shown for comparison, past x1.5 reported",
     "at 8")
-  local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && lua-5.1 tools/bossalone.lua SHAMAN 1 keystone=0 2>&1")
+  local p = io.popen("cd '" .. T.root:gsub("'", "'\\''") .. "' && " .. T.LUA .. " tools/bossalone.lua SHAMAN 1 keystone=0 2>&1")
   local out = p:read("*a")
   p:close()
   check(out:find("keystone=N", 1, true) and not out:find("with its affixes", 1, true), "level 0 is refused: " .. out)

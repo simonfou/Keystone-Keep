@@ -585,6 +585,8 @@ Filters, as environment variables of `lua-5.1 tests/run.lua`:
 | `KK_SHARD=i/n` | the i-th of n shards of the selected tests, the slow ones shared out by their stated cost |
 | `KK_STRICT=1` | checks the whole of `Content` for writes after every test |
 
+A class that does not exist, or filters that match no test, fail the run.
+
 `tools/test.sh` runs the suite in parallel shards; the pre-commit hook
 uses it. A commit that stages only files of classes (a class's content
 file, its test file, its page) and core test files runs those classes'
@@ -984,10 +986,10 @@ processes. Tables and runs stay in the outdir, so a
 gate on the same content with other windows reuses what they share, and
 any table file can be played again with `play ... table=<file>`.
 `KK_GATE_LUA` names the interpreter of the gate's processes (default
-`lua-5.1`). The simulation computes on integers and never depends on a
-table's iteration order, so LuaJIT plays the same runs about 3.5 times
-faster: a job's `.runs` and `.log` files are the same bytes under both
-interpreters. The test suite runs under `lua-5.1`, the client's
+`KK_LUA`, or `lua-5.1`). The simulation computes on integers and never
+depends on a table's iteration order, so LuaJIT plays the same runs about
+3.5 times faster: a job's `.runs` and `.log` files are the same bytes under
+both interpreters. The test suite runs under `lua-5.1`, the client's
 language version.
 
 ## Shared content

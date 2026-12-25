@@ -6,8 +6,18 @@
 local root = ...
 local T = { root = root }
 
+-- The program the environment variable names, or default without one,
+-- quoted for a shell.
+local function program(variable, default)
+  local name = os.getenv(variable)
+  if not name or name == "" then name = default end
+  return "'" .. name:gsub("'", "'\\''") .. "'"
+end
+-- The Lua 5.1 interpreter and compiler the tests start.
+T.LUA, T.LUAC = program("KK_LUA", "lua-5.1"), program("KK_LUAC", "luac-5.1")
+
 local Loader = dofile(root .. "/tests/loader.lua")
-local Lint = loadfile(root .. "/tests/lint.lua")(root)
+local Lint = loadfile(root .. "/tests/lint.lua")(root, T.LUAC)
 local ns = Loader.load(root)
 local Sim = ns.Sim
 local D = Sim.Defs
@@ -953,11 +963,20 @@ end
 --          cost so far (ties: the lower shard), and each shard runs its
 --          tests in registration order; at equal costs that deals every
 --          n-th test from the i-th.
+-- A class that does not exist, or filters that leave no test, raise an
+-- error: a misspelled filter must not read as a pass.
 function T.select(tests, f)
   local classes
   if f.class and f.class ~= "" then
+    local known = {}
+    for _, class in ipairs(ns.Content.classes) do known[class] = true end
     classes = {}
-    for c in f.class:gmatch("[^,%s]+") do classes[c:upper()] = true end
+    for c in f.class:gmatch("[^,%s]+") do
+      if not known[c:upper()] then
+        error(("KK_CLASS: no class %s; the classes are %s"):format(c, table.concat(ns.Content.classes, ", ")), 0)
+      end
+      classes[c:upper()] = true
+    end
   end
   local out = {}
   for _, t in ipairs(tests) do
@@ -966,6 +985,15 @@ function T.select(tests, f)
     if t.class ~= nil and classes and not classes[t.class] then keep = false end
     if f.only and not t.name:find(f.only, 1, true) then keep = false end
     if keep then out[#out + 1] = t end
+  end
+  -- Before the shards are dealt: one past a small selection is empty and
+  -- passes.
+  if #out == 0 then
+    local set = {}
+    for _, v in ipairs({ { "KK_ONLY", f.only }, { "KK_CLASS", f.class }, { "KK_CORE", f.core } }) do
+      if v[2] then set[#set + 1] = v[1] .. "=" .. v[2] end
+    end
+    error("no test matches " .. table.concat(set, " "), 0)
   end
   if f.shard and f.shard ~= "" then
     local i, n = f.shard:match("^(%d+)/(%d+)$")
@@ -1028,13 +1056,13 @@ end
 
 -- Runs the selected tests; returns true when every one passed.
 function T.run()
-  local strict = os.getenv("KK_STRICT") == "1"
-  local whole = T.fp({ Sim = ns.Sim, Content = ns.Content })
-  local baseline = T.fp(stateView(strict))
   local selected = T.select(T.tests, {
     only = os.getenv("KK_ONLY"), class = os.getenv("KK_CLASS"),
     core = os.getenv("KK_CORE"), shard = os.getenv("KK_SHARD"),
   })
+  local strict = os.getenv("KK_STRICT") == "1"
+  local whole = T.fp({ Sim = ns.Sim, Content = ns.Content })
+  local baseline = T.fp(stateView(strict))
   local passed, failed = 0, 0
   local started = os.clock()
   local shard = os.getenv("KK_SHARD")
