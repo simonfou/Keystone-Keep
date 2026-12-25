@@ -40,6 +40,9 @@ L.CLOSE = "Close"
 -- The minimap button's tooltip, under L.TITLE.
 L.MINIMAP_CLICK = "Click to open or close the window."
 L.MINIMAP_DRAG = "Drag to move this button around the minimap."
+-- The entry in the game's key bindings list, whose search reads this name
+-- and not the section's title: it holds the addon's name for that.
+L.BINDING_TOGGLE = "Open or close Keystone Keep"
 -- The fallback menu, shown when the window's content raised a Lua error.
 L.UI_ERROR = "Display error"
 L.UI_ERROR_HINT = "This screen could not be drawn. /kk state shows why."

@@ -1,0 +1,8 @@
+<!-- The client loads this file by its name, so the TOC does not list it. The
+     category is the section's title in the key bindings list; the entry's name
+     is the global BINDING_NAME_KEYSTONEKEEP_TOGGLE, set as the addon loads. -->
+<Bindings>
+	<Binding name="KEYSTONEKEEP_TOGGLE" category="Keystone Keep">
+		KeystoneKeep_Toggle()
+	</Binding>
+</Bindings>

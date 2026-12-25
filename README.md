@@ -29,12 +29,13 @@ To update, replace the folder with the new one.
 ## Playing
 
 Open the window with the round button on the minimap's edge, which can be
-dragged around it, or with `/kk` (`/keystonekeep` works too). Taking off on a
-flight path opens it as well, once a flight; a run in progress waits on its
-pause menu until Resume. The run also pauses in combat, when the window is
-hidden, and on landing, a loading screen, a group invite, a ready check, going
-AFK and death. While you walk, the window turns half see-through unless the
-mouse is over it, and the run plays on.
+dragged around it, or with `/kk` (`/keystonekeep` works too). A key can do the
+same: bind one in the Keystone Keep section of the game's key bindings. Taking
+off on a flight path opens the window as well, once a flight; a run in progress
+waits on its pause menu until Resume. The run also pauses in combat, when the
+window is hidden, and on landing, a loading screen, a group invite, a ready
+check, going AFK and death. While you walk, the window turns half see-through
+unless the mouse is over it, and the run plays on.
 
 - **A run** is 20 waves of about 30 seconds. After each wave you pick one of
   three cards or Skip. Waves 5, 10 and 15 open on a lesser boss and wave 20

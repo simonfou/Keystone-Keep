@@ -311,6 +311,12 @@ handlers.ADDON_LOADED = function(name)
 	ns.Api.setGlobal("KeystoneKeep_OnAddonCompartmentClick", function()
 		ns.Main.toggle()
 	end)
+	-- For Bindings.xml. The client lists the bindings once the player is in
+	-- the world, so the entry's name is there in time.
+	ns.Api.setGlobal("KeystoneKeep_Toggle", function()
+		ns.Main.toggle()
+	end)
+	ns.Api.setGlobal("BINDING_NAME_KEYSTONEKEEP_TOGGLE", ns.L.BINDING_TOGGLE)
 	ns.Api.hookTaxiTaken(watchFlight)
 end
 

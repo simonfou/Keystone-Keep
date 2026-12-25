@@ -42,12 +42,15 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 ## 3. Sessions, pause and window behaviour
 
 - **Triggers**: starting a flight, a slash command, a minimap button and a
-  key binding (not built). There is no queue trigger: neither client has
-  a Dungeon Finder. A run can be opened at any time.
+  key binding. There is no queue trigger: neither client has a Dungeon
+  Finder. A run can be opened at any time.
 - **Minimap button**: a round button with the addon's icon on the
   minimap's edge, at its lower left until the player moves it. A click
   does what `/kk` does; a drag slides it along the edge, and the angle it
   stops at is saved, in whole degrees.
+- **Key binding**: one entry, "Open or close Keystone Keep", in a Keystone
+  Keep section of the game's key bindings list. It does what `/kk` does and
+  has no key until the player gives it one.
 - **Trigger behaviour**: a flight's take-off opens the window, once a
   flight. With a run in progress it opens paused on the pause menu; one
   click resumes. A won run that waits opens on its victory screen. With no
@@ -102,7 +105,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   hides the window. After combat the window comes back paused; one click
   resumes. A setting, off at install, fades the window to 20% with clicks
   passing through, instead of hiding it; it then takes no mouse until
-  combat ends, so `/kk` is what closes it. Not built: a key that resumes.
+  combat ends, so `/kk` or its key binding closes it. Not built: a key
+  that resumes.
 - **Fade while moving**: while the player moves (`IsPlayerMoving`) and the
   mouse is not over the window, the window fades to 50% and the run plays
   on. It stays opaque on a flight (`UnitOnTaxi`) and on mouse-over.
@@ -542,8 +546,8 @@ switch is registered.
    every mechanic: both trees, keystones and affixes, Endless, pause/resume,
    triggers, combat pause, own records with their replay check, codex,
    achievements and skins. There is no Shaman-only release. Not in the
-   first release: the friends leaderboard (section 9), a key binding and the
-   other not-built parts marked in this brief.
+   first release: the friends leaderboard (section 9) and the other
+   not-built parts marked in this brief.
 
 **Enemy rosters**: the roster of the murlocs, the Scourge, the Defias,
 the gnolls and kobolds, the ogres and the demons follows the contact

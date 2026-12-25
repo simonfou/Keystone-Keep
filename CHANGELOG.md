@@ -13,6 +13,8 @@ rules and the content are versioned separately inside the addon.
 - An option, off by default, keeps the window up in combat instead of hiding
   it: faint, with your clicks passing through to the game. The run still
   pauses, and `/kk` closes the window.
+- A key binding that opens and closes the window: bind a key in the Keystone
+  Keep section of the game's key bindings.
 
 ### Fixed
 

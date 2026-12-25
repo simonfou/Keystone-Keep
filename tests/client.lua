@@ -46,6 +46,13 @@
 -- compartment: Blizzard's AddonCompartment.lua calls the global function
 -- the TOC's AddonCompartmentFunc names, with the addon's name and the
 -- mouse button's.
+-- c.keyBindings() lists the entries of the addon's Bindings.xml as the
+-- client's key bindings list shows them (Forever's Keybindings.lua and
+-- BindingUtil.lua): { action, section, name }, the section being the
+-- category or the global string it names, the name the global
+-- BINDING_NAME_<action> or the action itself. c.pressBinding(action)
+-- presses the key bound to one: its script runs once, as the key goes
+-- down.
 -- Minimap (none with opts.noMinimap) is a frame the size of Forever's,
 -- 198 by 198, where Forever's minimap cluster puts it at UIParent's top
 -- right. GameTooltip keeps SetOwner's anchor in anchor. A
@@ -1528,6 +1535,35 @@ function Client.new(opts)
   function c.compartment()
     local toc = T.readFile((opts.root or T.root) .. "/KeystoneKeep/KeystoneKeep.toc")
     run(env[toc:match("## AddonCompartmentFunc: ([%w_]+)")], Loader.ADDON, "LeftButton")
+  end
+
+  -- Raises on a file that is not a list of <Binding> elements, each with
+  -- a name, a category and a script.
+  function c.keyBindings()
+    local text = T.readFile((opts.root or T.root) .. "/KeystoneKeep/Bindings.xml"):gsub("<!%-%-.-%-%->", "")
+    local inner = text:match("^%s*<Bindings>(.*)</Bindings>%s*$")
+    if not inner then error("Bindings.xml: no <Bindings> element", 2) end
+    local out = {}
+    local rest = inner:gsub("<Binding%s+([^<>]*)>([^<>&]*)</Binding>", function(attributes, script)
+      local a = {}
+      local left = attributes:gsub('(%w+)="([^"]*)"%s*', function(k, v) a[k] = v return "" end)
+      if left ~= "" or not a.name or not a.category then error("Bindings.xml: bad attributes " .. attributes, 0) end
+      local fn = assert(loadstring("local keystate = ... " .. script, "=" .. a.name))
+      setfenv(fn, env)
+      local section, name = env[a.category], env["BINDING_NAME_" .. a.name]
+      out[#out + 1] = { action = a.name, script = fn, name = name or a.name,
+        section = type(section) == "string" and section or a.category }
+      return ""
+    end)
+    if rest:match("%S") then error("Bindings.xml: not a <Binding>: " .. rest, 2) end
+    return out
+  end
+
+  function c.pressBinding(action)
+    for _, b in ipairs(c.keyBindings()) do
+      if b.action == action then return run(b.script, "down") end
+    end
+    error("no binding " .. tostring(action), 2)
   end
 
   -- The pointer entering frame f.
