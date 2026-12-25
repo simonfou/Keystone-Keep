@@ -22,6 +22,10 @@ local MOONKIN, MOONFIRE_CARD, MOONFIRE = 24858, 9835, 9023
 local ATTACK, MORTAL_STRIKE, OVERPOWER, ULTIMATE, WHIRLWIND = 1001, 1012, 1013, 1010, 1021
 -- The Shaman's burst around every totem, as it drops them fresh.
 local TOTEM_BURST = 4
+-- The Hunter's area around the tower, and its wolf's bite.
+local MULTI_SHOT, WOLF_BITE = 3051, 3021
+-- The Druid's area around the tower and each treant, and a treant's bite.
+local TRANQUILITY, TREANT_BITE = 9013, 9063
 -- An end boss, by its kind.
 local END_BOSS = 65
 -- The beam's texture, spells\t_vfx_beam_up2.
@@ -339,11 +343,92 @@ test("impacts: the Shaman's burst around a totem shows on the enemy it hits", fu
   -- A totem ten units beside the enemy.
   local x, y = ent.x[foe] + 10 * UNIT, ent.y[foe]
   local radius = s.w.spec.abilities[s.w.spec.abilityIndex[TOTEM_BURST]].radius
-  s.ns.Board.onEvent("area", s.tower, TOTEM_BURST, x, y, radius)
+  -- The area comes from the totem, its hits from the tower.
+  local TOTEM = 900001
+  s.ns.Board.onEvent("area", TOTEM, TOTEM_BURST, x, y, radius)
   s.ns.Board.onEvent("hit", s.tower, s.id(1), ent.x[foe], ent.y[foe], 20)
   s.render()
   check(s.on(1), "the burst shows on it")
 end)
+
+-- Intent: a review of the projectiles found that an enemy the wolf bit right
+-- after a Multi-Shot showed the Multi-Shot's impact.
+test("impacts: an area shows on the enemies it hits, not on what is struck after it", function()
+  local s = still("HUNTER", nil, 5)
+  local ent, Board = s.w.ent, s.ns.Board
+  local WOLF, TREANT = 900001, 900002
+  local function hit(by, k) Board.onEvent("hit", by, s.id(k), ent.x[s.foes[k]], ent.y[s.foes[k]], 20) end
+  -- The fifth stands in for a pet.
+  ent.team[s.foes[5]] = Sim.World.TEAM_KEEP
+  Board.onEvent("area", s.tower, MULTI_SHOT, 0, 0, 200 * UNIT)
+  hit(s.tower, 1)
+  hit(s.id(4), 5)
+  hit(s.tower, 2)
+  Board.onEvent("shot", WOLF, s.id(3), 0, 0, WOLF_BITE)
+  hit(WOLF, 3)
+  s.render()
+  check(s.on(1) and s.on(2), "it shows on both enemies it hit")
+  check(not s.on(3), "none on the one the wolf bit")
+  check(not s.on(5), "none on the pet an enemy struck")
+  -- Tranquility pulses around a treant, whose bite comes from that same
+  -- source.
+  s = still("DRUID", nil, 2)
+  ent, Board = s.w.ent, s.ns.Board
+  Board.onEvent("area", TREANT, TRANQUILITY, 0, 0, 200 * UNIT)
+  hit(s.tower, 1)
+  Board.onEvent("shot", TREANT, s.id(2), 0, 0, TREANT_BITE)
+  hit(TREANT, 2)
+  s.render()
+  check(s.on(1), "Tranquility shows on the enemy it hit")
+  check(not s.on(2), "none on the one the treant bit")
+end, nil, 0.8)
+
+-- The first seed brings such a bite within two minutes of play; the others
+-- stand by for a change of content.
+test("impacts: in a run, the wolf's bite after a Multi-Shot shows none on the enemy it bites", function()
+  local bites, areaHits = 0, 0
+  for seed = 3, 8 do
+    local _, ns, w, frame = played("HUNTER", AREA_CARDS.HUNTER, seed)
+    local Impacts = ns.Impacts
+    local real = Impacts.onEvent
+    local area, biting, struck = nil, false, {}
+    -- Whether an impact on enemy b at x, y would be one more: in the area's
+    -- reach, on an enemy that shows none yet, and clear of those that do.
+    local function alone(b, x, y)
+      if (x - area.x) ^ 2 + (y - area.y) ^ 2 > area.v ^ 2 then return false end
+      if struck[b] and w.tick - struck[b] < 20 then return false end
+      for _, h in ipairs(area.hit) do
+        if (x - h.x) ^ 2 + (y - h.y) ^ 2 < (2 * SHARED * UNIT) ^ 2 then return false end
+      end
+      return true
+    end
+    Impacts.onEvent = function(kind, a, b, x, y, v)
+      local before = Impacts.live()
+      real(kind, a, b, x, y, v)
+      if kind == "area" then
+        area = b == MULTI_SHOT and { x = x, y = y, v = v, hit = {} } or nil
+      elseif kind == "shot" then
+        biting = v == WOLF_BITE
+      elseif kind == "hit" and area then
+        if not biting then
+          area.hit[#area.hit + 1] = { x = x, y = y }
+          areaHits = areaHits + Impacts.live() - before
+        elseif before < POOL and alone(b, x, y) then
+          bites = bites + 1
+          eq(Impacts.live(), before, ("seed %d, tick %.0f: impacts showing after the bite"):format(seed, w.tick))
+        end
+      end
+      if kind == "hit" and not biting then struck[b] = w.tick end
+    end
+    while bites == 0 and w.tick < 6000 and w.status == "running" do
+      area, biting = nil, false
+      frame()
+    end
+    if bites > 0 then break end
+  end
+  check(bites > 0, "a bite in Multi-Shot's reach, on an enemy it did not hit")
+  check(areaHits > 0, "Multi-Shot shows on the enemies it hits")
+end, nil, 1)
 
 test("impacts: every look an ability is given is one the board draws, and the ability is its class's", function()
   local _, ns = client()

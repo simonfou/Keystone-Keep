@@ -15,10 +15,11 @@ local addonName, ns = ...
 -- area's width.
 --
 -- A hit event names no ability. The shot or arc pushed right before it
--- does, by its target, and an area event names the hits that follow it,
--- one per enemy that stands inside its radius; any other hit (a burn's
--- tick, the tower's own cost) draws nothing. A shot whose ability deals no
--- damage pushes no hit: its look lands on the target at the next render.
+-- does, by its target, and an area event names the hits that follow it, up
+-- to the next shot or arc, one per enemy that stands inside its radius; any
+-- other hit (a burn's tick, the tower's own cost) draws nothing. A shot
+-- whose ability deals no damage pushes no hit: its look lands on the target
+-- at the next render.
 --
 -- SLOTS impacts show at once. When all are taken, a new one replaces the
 -- commonest (rankOf, then the oldest) if its own ability is rarer, or as
@@ -269,9 +270,9 @@ local lastWorld, lastScale, lastGrow
 -- The shots no hit has answered yet: ability by target id, and the ids.
 local pend, pendList, pendN = {}, {}, 0
 -- The area whose hits are coming: its ability's look (nil: none) and rank,
--- its centre and squared radius (false: the whole field), and the enemies
--- it has already hit.
-local areaLook, areaRank, areaX, areaY, areaReach
+-- the id it comes from, its centre and squared radius (false: the whole
+-- field), and the enemies it has already hit.
+local areaLook, areaRank, areaBy, areaX, areaY, areaReach
 local areaHit = {}
 
 -- Each ability's look (false: none) and rank, for the compiled content and
@@ -522,10 +523,10 @@ function Impacts.reset()
 	readSpec, readClass = nil, nil
 end
 
--- shot and arc: b is the target id (0: none), v the ability id (0: an
--- enemy's attack). area: b is the ability id, x and y its centre, v its
--- radius in 1/256 units (0: the whole field). hit: b is the target id, x
--- and y where it stands, which the board may draw farther out.
+-- a is the source's id. shot and arc: b is the target id (0: none), v the
+-- ability id (0: an enemy's attack). area: b is the ability id, x and y its
+-- centre, v its radius in 1/256 units (0: the whole field). hit: b is the
+-- target id, x and y where it stands, which the board may draw farther out.
 function Impacts.onEvent(kind, a, b, x, y, v)
 	if not high then
 		return
@@ -542,7 +543,9 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 			if l then
 				spawn(l, rank, b, x, y)
 			end
-		elseif areaLook and not areaHit[b] then
+		-- An area around a totem or a pet has the tower's hits. An enemy's
+		-- blow on a pet can come with no shot before it, to end the area.
+		elseif areaLook and not areaHit[b] and (a == areaBy or ns.Board.isTowerId(a)) then
 			if areaReach then
 				local dx, dy = x - areaX, y - areaY
 				if dx * dx + dy * dy > areaReach then
@@ -553,6 +556,10 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 			spawn(areaLook, areaRank, b, x, y)
 		end
 	elseif kind == "shot" or kind == "arc" then
+		-- The simulation lands all of an area's hits before anything else
+		-- fires, so the hit to come is not one of them, even if its own
+		-- ability has no look (a pet's bite).
+		clearArea()
 		if b and b > 0 and v then
 			local l = v > 0 and resolve(v)
 			if l and not l.ground then
@@ -576,7 +583,7 @@ function Impacts.onEvent(kind, a, b, x, y, v)
 				spawn(l, rank, 0, x, y, 2 * v)
 			end
 		elseif l then
-			areaLook, areaRank, areaX, areaY = l, rank, x, y
+			areaLook, areaRank, areaBy, areaX, areaY = l, rank, a, x, y
 			areaReach = v and v > 0 and x and y and v * v or false
 		end
 	end

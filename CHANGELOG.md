@@ -11,6 +11,8 @@ rules and the content are versioned separately inside the addon.
 - The minimap button no longer comes back stuck to the cursor when the
   minimap hides while you drag it: it stays where you had it, and keeps that
   spot after a `/reload`.
+- An area spell's impact shows only on the enemies the spell hit, no longer
+  on an enemy a pet bites, or a pet an enemy strikes, just after it.
 
 ## 0.1.0: first release
 
