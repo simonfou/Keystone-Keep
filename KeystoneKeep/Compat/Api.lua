@@ -126,31 +126,6 @@ function Api.addonMetric(metricName)
 	return nil
 end
 
-local timerFrame
-local pending = {}
-function Api.after(seconds, fn)
-	local after = Client.getFunction("C_Timer.After")
-	if after then
-		after(seconds, fn)
-		return
-	end
-	-- Fallback: run on the next frame regardless of the delay.
-	pending[#pending + 1] = fn
-	if not timerFrame then
-		timerFrame = _G.CreateFrame("Frame")
-		timerFrame:SetScript("OnUpdate", function(self)
-			self:Hide()
-			local n = #pending
-			for i = 1, n do
-				local f = pending[i]
-				pending[i] = nil
-				f()
-			end
-		end)
-	end
-	timerFrame:Show()
-end
-
 function Api.stack()
 	local fn = _G.debugstack
 	if fn then

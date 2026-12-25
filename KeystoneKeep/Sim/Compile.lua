@@ -435,7 +435,6 @@ local function compileAbility(spec, t)
   if as.hpCostKill == 1 and act ~= Defs.ACT_STRIKE and act ~= Defs.ACT_CHAIN and act ~= Defs.ACT_INTERRUPT then
     error("a cost on survival needs a target", 0)
   end
-  if as.hpCostBp > 0 then spec.anyHpCost = 1 end
   if as.leechBp > 0 then
     if not hits then error("a leech needs an ability that hits", 0) end
     spec.anyLeech = 1
@@ -1846,7 +1845,7 @@ function Sim.compile(content)
   -- dodge, ranged hit-taken triggers, health costs and leech.
   spec.anyShield, spec.anyBuffStacks, spec.anyTowerTaken, spec.anyAvoid = 0, 0, 0, 0
   spec.anyMitigation = 0
-  spec.anyRanged, spec.anyHpCost, spec.anyLeech = 0, 0, 0
+  spec.anyRanged, spec.anyLeech = 0, 0, 0
   -- Enemies that cast on their approach (castFrom), that spawn others
   -- where they die (deathEnemy) and that die with their first attack
   -- (fuse).
@@ -2303,13 +2302,12 @@ function Sim.compile(content)
   -- Per wave whose alternatives list pairs (nil for any other wave): each
   -- alternative's pair (0: every pair), and per pair the alternatives
   -- that belong to it, in list order, their number as n.
-  -- spec.anyPairAlts: some wave has them.
-  spec.waveAltPair, spec.wavePairAlts, spec.anyPairAlts = {}, {}, 0
+  spec.waveAltPair, spec.wavePairAlts = {}, {}
   -- Per group, its count under each run threat (nil: count under all).
-  spec.groupThreatCount, spec.anyThreatCount = {}, 0
+  spec.groupThreatCount = {}
   -- Per group, its enemy under each family pair (nil: its enemy under
-  -- all; groupEnemy is then 0). spec.anyPairEnemy: some group has one.
-  spec.groupPairEnemy, spec.anyPairEnemy = {}, 0
+  -- all; groupEnemy is then 0).
+  spec.groupPairEnemy = {}
   -- Per group, whether it spawns bosses (under every pair alike).
   local groupBoss = {}
   -- The index of the enemy of that kind; raises when none has it. Every
@@ -2347,7 +2345,6 @@ function Sim.compile(content)
       end
       spec.groupEnemy[n] = 0
       spec.groupPairEnemy[n] = list
-      spec.anyPairEnemy = 1
       groupBoss[n] = isBoss(list[1])
     else
       local e = enemyOf(need(grp, "enemy", 1, 100000))
@@ -2386,7 +2383,6 @@ function Sim.compile(content)
         if Int.floorMod(list[t], pack) ~= 0 then error("a group's count is not a whole number of packs", 0) end
       end
       spec.groupThreatCount[n] = list
-      spec.anyThreatCount = 1
     end
     -- A boss group spawns at least one boss in every run, under each
     -- threat, in whichever wave it sits. A run is won once its last wave's
@@ -2488,7 +2484,6 @@ function Sim.compile(content)
         end
         spec.waveAltPair[w] = altPair
         spec.wavePairAlts[w] = lists
-        spec.anyPairAlts = 1
       end
       spec.waveAlts[w] = altN
       spec.anyAlts = 1

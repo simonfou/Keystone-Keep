@@ -403,6 +403,29 @@ class Environment(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("DISPLAY"), "needs an X display")
+class StateFolder(unittest.TestCase):
+    """Intent: the session's socket never sits in a shared folder; the
+    README runs tools/gamebridge.py directly."""
+
+    def test_default_is_private_under_the_runtime_folder(self):
+        with tempfile.TemporaryDirectory() as run:
+            env = {"XDG_RUNTIME_DIR": run}
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop("GAMEBRIDGE_STATE", None)
+                path = gb.state_dir()
+        self.assertEqual(path, os.path.join(run, "gamebridge"))
+
+    def test_folder_is_made_private(self):
+        with tempfile.TemporaryDirectory() as run:
+            path = os.path.join(run, "state")
+            with mock.patch.dict(os.environ, {"GAMEBRIDGE_STATE": path}):
+                gb.state_dir()
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o700)
+
+    def test_script_is_executable(self):
+        self.assertTrue(os.access(gb.__file__, os.X_OK))
+
+
 class XErrors(unittest.TestCase):
     def test_a_missing_window_does_not_end_the_process(self):
         code = ("import importlib.util as u, os;"

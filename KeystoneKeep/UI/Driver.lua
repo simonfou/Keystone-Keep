@@ -68,10 +68,6 @@ function Driver.isPaused()
 	return next(pauses) ~= nil
 end
 
-function Driver.alpha()
-	return alpha
-end
-
 function Driver.getWorld()
 	return world
 end

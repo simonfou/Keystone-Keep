@@ -82,6 +82,13 @@ function Loader.makeEnv()
   return strict("", env, true)
 end
 
+function Loader.loadFixture(root, ns, env)
+  local chunk, err = loadfile(root .. "/tests/fixture.lua")
+  if not chunk then error(err, 0) end
+  setfenv(chunk, env or Loader.makeEnv())
+  chunk(Loader.ADDON, ns)
+end
+
 -- Returns a fresh ns with every Sim and Content chunk loaded.
 function Loader.load(root)
   local ns = {}
@@ -93,6 +100,8 @@ function Loader.load(root)
     setfenv(chunk, Loader.makeEnv())
     chunk(Loader.ADDON, ns)
   end
+  -- The tests' own class set; it never ships in the addon folder.
+  Loader.loadFixture(root, ns)
   return ns, files
 end
 

@@ -60,11 +60,8 @@ local function besideRay(dir, k)
   return Int.floorMod(dir + off, 256)
 end
 
--- Enemy s's damage after its weaken.
--- A bolstered enemy's hit: its damage times (1 + stacks x bp), a point more
--- for the share of the bodies the fraction names (the spawn's rule).
--- Wild Rage (Raging) joins the same product: a regular or elite enemy at or
--- under the low mark hits rageBp harder; an end boss never does.
+-- Wild Rage (Raging): a regular or elite enemy at or under the low mark
+-- hits rageBp harder; an end boss never does.
 local function raging(world, s)
   local cache, ent = world.cache, world.ent
   return cache.rageBp > 0 and ent.hp[s] * Defs.BP <= ent.maxHp[s] * world.spec.lowHpBp
@@ -72,6 +69,9 @@ local function raging(world, s)
 end
 Enemy.raging = raging
 
+-- A bolstered enemy's hit: its damage times (1 + stacks x bp), a point more
+-- for the share of the bodies the fraction names (the spawn's rule). Wild
+-- Rage joins the same product.
 local function bolstered(world, s, dmg, stacks)
   local cache = world.cache
   local f1 = Defs.BP + stacks * cache.bolBp
@@ -83,6 +83,7 @@ local function bolstered(world, s, dmg, stacks)
   return out
 end
 
+-- Enemy s's damage after its weaken.
 local function weakened(world, s, dmg)
   local w = Effect.strongest(world, s, "weakenBp")
   if w > 0 then dmg = bp(dmg, Defs.BP - w) end
@@ -391,13 +392,10 @@ function Enemy.act(world)
   end
 end
 
--- The spawns of the tick's deaths, in the order they died: deathCount
--- enemies of the dead enemy's deathEnemy kind on the rays 4, -4, 8, -8
--- ... beside its ray, at its distance from the tower, at the current
--- wave's scale, as many as the world has room for, each death's after a
--- split event. Runs once the tick's phases are over and its dead slots
--- are freed (and while a draft holds the run, after its inputs), so no
--- list a phase walks ever meets them; a run already over spawns nothing.
+-- The tick's queued rallies: each adds one bolster stack to every regular
+-- enemy within bolRadius of the rally's point, below the
+-- bolMax cap, and raises its health by a share of its own. Elites and end
+-- bosses are never bolstered.
 function Enemy.bolsterAll(world)
   local q = world.cache.rally
   local n = q.n
@@ -430,6 +428,13 @@ function Enemy.bolsterAll(world)
   q.n = 0
 end
 
+-- The spawns of the tick's deaths, in the order they died: deathCount
+-- enemies of the dead enemy's deathEnemy kind on the rays 4, -4, 8, -8
+-- ... beside its ray, at its distance from the tower, at the current
+-- wave's scale, as many as the world has room for, each death's after a
+-- split event. Runs once the tick's phases are over and its dead slots
+-- are freed (and while a draft holds the run, after its inputs), so no
+-- list a phase walks ever meets them; a run already over spawns nothing.
 function Enemy.splitAll(world)
   local q = world.cache.split
   local n = q.n

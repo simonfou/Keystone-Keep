@@ -787,9 +787,15 @@ class Daemon:
 
 # --- client ---------------------------------------------------------------
 def state_dir():
+    # Never a shared folder such as /tmp: another user could plant the
+    # socket or the status file there. The login session's runtime
+    # folder is private to the user.
     path = os.environ.get("GAMEBRIDGE_STATE") or os.path.join(
-        os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "gamebridge")
-    os.makedirs(path, exist_ok=True)
+        os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid(),
+        "gamebridge")
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if os.stat(path).st_uid != os.getuid():
+        raise SystemExit("gamebridge: %s belongs to another user" % path)
     return path
 
 

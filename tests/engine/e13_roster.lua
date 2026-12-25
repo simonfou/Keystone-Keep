@@ -766,7 +766,7 @@ test("roster: packs are whole, every group's last event comes by tick 400, the t
   -- The compiled roster: every group, the turns, the packs.
   local spec = run("RO_HOLD", 1).spec
   eq(spec.waveN .. " " .. spec.groupN .. " " .. spec.anyAlts .. " " .. spec.lastAltWave, "20 428 1 20", "compiled")
-  eq(spec.pairN .. " " .. spec.anyPairEnemy .. " " .. spec.anyPairAlts, "11 1 0", "eleven pairs, every group a kind a pair")
+  eq(spec.pairN, 11, "eleven pairs")
   eq(spec.anyPack .. " " .. spec.anyTurn .. " " .. spec.anyCastFrom .. " " .. spec.anyDeathSpawn .. " " .. spec.anyFuse,
     "1 1 1 1 1", "the fields the roster uses")
   eq(#spec.altBossN, 4, "wave 20's alternatives")

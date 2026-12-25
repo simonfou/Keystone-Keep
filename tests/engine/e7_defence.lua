@@ -844,7 +844,6 @@ end)
 
 test("health costs: paid once the act is done, never below 1 health, through no Armor, shield or trigger", function()
   local w = run("DEF_COST")
-  eq(w.spec.anyHpCost, 1, "the content has health costs")
   local t = w.towerSlot
   Buff.apply(w, buffOf(w, 1))
   local s = idle(w, DUMMY, 20, 0)
@@ -1363,7 +1362,7 @@ test("tower defence: compile checks", function()
   rejects(buff({ shieldRank = 1 }), "shield fields need a shield")
   -- Flags: content without any of it takes none of the new paths.
   local plain = Sim.compile(base({ button(1) }))
-  for _, f in ipairs({ "anyShield", "anyBuffStacks", "anyTowerTaken", "anyAvoid", "anyRanged", "anyHpCost",
+  for _, f in ipairs({ "anyShield", "anyBuffStacks", "anyTowerTaken", "anyAvoid", "anyRanged",
     "anyLeech", "anyGuard" }) do
     eq(plain[f], 0, f)
   end
