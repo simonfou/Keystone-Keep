@@ -8,16 +8,18 @@ its own; your decisions are the build.
 
 ## Status
 
-First release in preparation. It runs on WoW Forever (1.60.x), the only
+It runs on WoW Forever (1.60.x), the only
 client of the first release: `KeystoneKeep.toc` lists interface 16001 only,
 and a Classic Era client shows the addon as out of date.
 
 ## Install
 
-1. Download this repository (the green Code button, then Download ZIP) and
-   unpack it.
-2. Copy the `KeystoneKeep` folder inside it, not the whole repository, into
-   the client's addons folder: `World of Warcraft/_forever_/Interface/AddOns/`.
+1. Download `KeystoneKeep.zip` from the latest release on the
+   [releases page](https://github.com/simonfou/Keystone-Keep/releases/latest)
+   and unpack it. Do not use the green Code button's Download ZIP: it is a
+   development copy.
+2. Copy the `KeystoneKeep` folder inside it into the client's addons folder:
+   `World of Warcraft/_forever_/Interface/AddOns/`.
    The result is `.../AddOns/KeystoneKeep/KeystoneKeep.toc`.
 3. Start the game and enable Keystone Keep in the AddOns list at character
    selection.
