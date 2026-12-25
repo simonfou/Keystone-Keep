@@ -102,6 +102,33 @@ test("minimap button: a drag moves it along the minimap's edge, where it stays a
   end
 end)
 
+-- Bug: hidden during a drag, by the minimap's own toggle or with the whole
+-- interface (Alt+Z), the button came back following the cursor with no
+-- mouse button held, and its new spot was lost. The client sends a hidden
+-- frame no OnDragStop, so the drag here ends without one.
+test("minimap button: hidden during a drag, it comes back where the cursor had it, no longer follows it, and a reload keeps that spot", function()
+  for _, hidden in ipairs({ "minimap", "UIParent" }) do
+    local what = hidden .. " hidden: "
+    local c, ns = session()
+    local b = ns.MinimapButton.frame
+    local mx, my = c.minimap:GetCenter()
+    b.scripts.OnDragStart(b, "LeftButton")
+    c.cursorX, c.cursorY = mx - 300, my
+    c.frame(0.05)
+    c[hidden]:Hide()
+    c.cursorX, c.cursorY = mx, my + 300
+    c[hidden]:Show()
+    c.frame(0.05)
+    local angle = polar(c, b)
+    check(near(angle, 180) and onEdge(c, b), what .. "left of the minimap, not above it with the cursor: " .. angle)
+
+    c.fire("PLAYER_LOGOUT")
+    local c2, ns2 = session({ saved = deepCopy(c.env.KeystoneKeepDB) })
+    angle = polar(c2, ns2.MinimapButton.frame)
+    check(near(angle, 180), what .. "after a reload, left of the minimap: " .. angle)
+  end
+end)
+
 test("minimap button: without a minimap, or with one that raises, /kk still opens the window", function()
   local c, ns = session({ noMinimap = true })
   check(ns.MinimapButton.frame == nil, "no button")

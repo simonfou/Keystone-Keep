@@ -4,6 +4,14 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
+## Unreleased
+
+### Fixed
+
+- The minimap button no longer comes back stuck to the cursor when the
+  minimap hides while you drag it: it stays where you had it, and keeps that
+  spot after a `/reload`.
+
 ## 0.1.0: first release
 
 The first release, for WoW Forever (1.60.x, interface 16001) only. The

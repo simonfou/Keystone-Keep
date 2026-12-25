@@ -150,6 +150,10 @@ function MinimapButton.create()
 	end)
 	b:SetScript("OnDragStart", onDragStart)
 	b:SetScript("OnDragStop", onDragStop)
+	-- The client sends a hidden frame no OnDragStop: a button hidden with
+	-- the minimap during a drag would follow the cursor once shown again,
+	-- with no mouse button held.
+	b:SetScript("OnHide", onDragStop)
 	b:SetScript("OnEnter", onEnter)
 	b:SetScript("OnLeave", onLeave)
 
