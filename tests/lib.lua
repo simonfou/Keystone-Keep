@@ -681,6 +681,19 @@ function T.gear(c)
   end
 end
 
+-- The grip in the window's bottom right corner.
+function T.grip(c)
+  for _, f in ipairs(c.frames) do
+    if f.parent == c.env.KeystoneKeepFrame and f.kind == "Button" and f.scripts.OnMouseDown then return f end
+  end
+end
+
+-- The window's left and top sides, width and height.
+function T.place(c)
+  local l, r, b, t = T.sides(c, c.env.KeystoneKeepFrame)
+  return ("%g %g %g %g"):format(l, t, r - l, t - b)
+end
+
 ---------------------------------------------------------------------------
 -- Geometry, in screen pixels from the mock's anchors: the panels' layout
 -- checks.

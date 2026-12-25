@@ -5,6 +5,7 @@
 
 local T = ...
 local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
+local place, grip = T.place, T.grip
 
 -- A client on saved with the window open.
 local function session(saved)
@@ -17,19 +18,6 @@ end
 local function reload(c)
   c.fire("PLAYER_LOGOUT")
   return session(deepCopy(c.env.KeystoneKeepDB))
-end
-
--- The window's left and top sides, width and height.
-local function place(c)
-  local l, r, b, t = T.sides(c, c.env.KeystoneKeepFrame)
-  return ("%g %g %g %g"):format(l, t, r - l, t - b)
-end
-
--- The grip in the window's bottom right corner.
-local function grip(c)
-  for _, f in ipairs(c.frames) do
-    if f.parent == c.env.KeystoneKeepFrame and f.kind == "Button" and f.scripts.OnMouseDown then return f end
-  end
 end
 
 test("window: dragged by its title bar it follows the cursor, stays where it is dropped, and a /reload brings it back there", function()

@@ -31,6 +31,7 @@ local REQUIREMENTS = {
 	{ feature = "faction", path = "UnitFactionGroup" },
 	{ feature = "race", path = "UnitRace" },
 	{ feature = "flight", path = "UnitOnTaxi" },
+	{ feature = "movement", path = "IsPlayerMoving" },
 }
 
 local features = {}
@@ -216,6 +217,12 @@ function Api.onTaxi()
 	end
 	v = Client.unsecret(v)
 	return v ~= nil and v ~= false
+end
+
+-- Whether the player's character moves; false when unknown.
+function Api.playerMoving()
+	local fn = _G.IsPlayerMoving
+	return fn ~= nil and Client.unsecret(fn()) == true
 end
 
 -- Whether the player is AFK; nil when unknown: Forever can keep the answer
@@ -583,10 +590,11 @@ end
 
 -- Registers the addon's category in the game's settings, on Forever only:
 -- a checkbox, with def.spellSound a second one beside it, a dropdown and,
--- with def.check2, another checkbox, in a vertical list. def = { name,
--- check = { variable, label, tooltip, default, get, set }, spellSound =
--- (as check), choice = { variable, label, tooltip, default, get,
--- set, options = { { value, label }, ... } }, check2 = (as check) }.
+-- with def.combatFade and def.check2, another checkbox each, in a vertical
+-- list. def = { name, check = { variable, label, tooltip, default, get,
+-- set }, spellSound = (as check), choice = { variable, label, tooltip,
+-- default, get, set, options = { { value, label }, ... } }, combatFade =
+-- (as check), check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
 function Api.registerSettings(def)
@@ -618,6 +626,11 @@ function Api.registerSettings(def)
 	S.CreateDropdown(category, choiceSetting, function()
 		return data
 	end, d.tooltip)
+	local f = def.combatFade
+	if f then
+		local fadeSetting = S.RegisterProxySetting(category, f.variable, "boolean", f.label, f.default, f.get, f.set)
+		S.CreateCheckbox(category, fadeSetting, f.tooltip)
+	end
 	local c2 = def.check2
 	if c2 then
 		local setting2 = S.RegisterProxySetting(category, c2.variable, "boolean", c2.label, c2.default, c2.get, c2.set)

@@ -100,11 +100,12 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   Classic Era does not carry over to Forever.
 - **Combat**: entering combat (`PLAYER_REGEN_DISABLED`) pauses the run and
   hides the window. After combat the window comes back paused; one click
-  resumes. Not built: a key that resumes, and a setting that fades the window
-  to about 20% with clicks passing through, instead of hiding it.
-- **Fade while moving** (not built): while the player moves and the mouse
-  is not over the window, the window would turn semi-transparent, staying
-  opaque on a flight (`UnitOnTaxi`) and on mouse-over.
+  resumes. A setting, off at install, fades the window to 20% with clicks
+  passing through, instead of hiding it; it then takes no mouse until
+  combat ends, so `/kk` is what closes it. Not built: a key that resumes.
+- **Fade while moving**: while the player moves (`IsPlayerMoving`) and the
+  mouse is not over the window, the window fades to 50% and the run plays
+  on. It stays opaque on a flight (`UnitOnTaxi`) and on mouse-over.
 - **Window**: about 40% of the screen height by default, resizable between
   about 25% and 75%, left-middle, drawn below Blizzard's panels and dialogs.
   It never takes keyboard focus, so the player can fish or chat while it is
@@ -541,8 +542,8 @@ switch is registered.
    every mechanic: both trees, keystones and affixes, Endless, pause/resume,
    triggers, combat pause, own records with their replay check, codex,
    achievements and skins. There is no Shaman-only release. Not in the
-   first release: the friends leaderboard (section 9), the window's fade, a
-   key binding and the other not-built parts marked in this brief.
+   first release: the friends leaderboard (section 9), a key binding and the
+   other not-built parts marked in this brief.
 
 **Enemy rosters**: the roster of the murlocs, the Scourge, the Defias,
 the gnolls and kobolds, the ogres and the demons follows the contact

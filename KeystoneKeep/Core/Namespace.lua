@@ -119,6 +119,10 @@ function ns.initDB(saved)
 	if replaced then
 		db.settings.versionNotice = false
 	end
+	-- The window's fade in combat: off, so combat hides it, unless saved on.
+	if db.settings.combatFade ~= true then
+		db.settings.combatFade = false
+	end
 	-- The newest version heard, and when; its text and age are read at the
 	-- first loading screen.
 	local seen = db.versionSeen
@@ -191,7 +195,7 @@ local function enterCombat()
 	ns.state.inCombat = true
 	ns.Driver.pause("combat")
 	ns.Driver.pause("user")
-	if ns.Window.isShown() then
+	if ns.Window.isShown() and not ns.Window.stayForCombat() then
 		ns.state.reopenAfterCombat = true
 		ns.Window.hide()
 	end
@@ -322,6 +326,7 @@ handlers.PLAYER_REGEN_DISABLED = enterCombat
 handlers.PLAYER_REGEN_ENABLED = function()
 	ns.state.inCombat = false
 	ns.Driver.unpause("combat")
+	ns.Fade.leaveCombat()
 	if ns.state.reopenAfterCombat then
 		ns.state.reopenAfterCombat = false
 		ns.Window.show()

@@ -6,6 +6,14 @@ rules and the content are versioned separately inside the addon.
 
 ## Unreleased
 
+### Added
+
+- The window turns half see-through while you walk with the mouse elsewhere,
+  and the run plays on. It stays opaque on a flight and under the mouse.
+- An option, off by default, keeps the window up in combat instead of hiding
+  it: faint, with your clicks passing through to the game. The run still
+  pauses, and `/kk` closes the window.
+
 ### Fixed
 
 - The minimap button no longer comes back stuck to the cursor when the
