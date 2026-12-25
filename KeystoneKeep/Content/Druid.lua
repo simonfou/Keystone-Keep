@@ -553,12 +553,13 @@ Content.sets.DRUID = Content.druid
 
 -- Presentation only, outside the hashed content. Sizes are radii in arena
 -- units. Area flashes are keyed by ability id.
+local summon = Content.summonLook
 Content.addVisuals("DRUID", {
   [K_TOWER] = { r = 255, g = 125, b = 10, size = 8 },
   [K_GRASP] = { r = 90, g = 140, b = 50, size = 3 },
-  [K_TREANT] = { r = 120, g = 90, b = 50, size = 2 },
-  [K_TREANT_FON] = { r = 140, g = 110, b = 60, size = 2 },
-  [K_TREANT_ULT] = { r = 110, g = 170, b = 80, size = 2 },
+  [K_TREANT] = summon(2, 864, 16),
+  [K_TREANT_FON] = summon(2, 864, 16),
+  [K_TREANT_ULT] = summon(2, 864, 16),
 }, {
   [GRASP_PULSE] = { r = 90, g = 140, b = 50 },
   [HURR_PULSE] = { r = 170, g = 200, b = 230 },

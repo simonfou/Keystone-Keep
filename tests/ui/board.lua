@@ -345,6 +345,9 @@ test("board: the state tints stay apart from the flash, the cast, each other and
   end
   other("flash", Board.TINTS.flash)
   other("cast", Board.TINTS.cast)
+  local friend = ns.Content.summonLook(2, 165, 20)
+  other("the keep's creatures", { friend.r / 255, friend.g / 255, friend.b / 255 })
+  tokens["the keep's creatures"] = true
   for kind = T.ROSTER_KINDS[1], T.ROSTER_KINDS[2] do
     local v = ns.Content.visual[kind]
     if v then

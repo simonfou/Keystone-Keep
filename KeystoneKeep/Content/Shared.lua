@@ -132,6 +132,18 @@ function Content.addVisuals(classKey, visuals, areaVisuals)
   if areaVisuals then addInto(areaVisual, areaVisuals) end
 end
 
+-- The look of a creature that fights for the keep, which the board draws
+-- as a token: the round portrait of display, a CreatureDisplayInfo id, in
+-- a ring of the one colour every such creature wears, apart from every
+-- enemy role's (Content/RosterLooks.lua) and every tint the board paints.
+-- size is its radius in arena units, px its portrait's smallest side at
+-- the default window. pet is true for the one that stays with the hero,
+-- which draws over the others.
+local FRIEND = { r = 200, g = 205, b = 215 }
+function Content.summonLook(size, display, px, pet)
+  return { r = FRIEND.r, g = FRIEND.g, b = FRIEND.b, size = size, display = display, px = px, pet = pet }
+end
+
 Content.addVisuals("SHARED", {
   [K_TOWER] = { r = 120, g = 160, b = 255, size = 8 },
 })

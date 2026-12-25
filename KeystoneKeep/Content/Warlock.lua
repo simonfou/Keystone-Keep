@@ -500,6 +500,7 @@ Content.sets.WARLOCK = Content.warlock
 -- Presentation only, outside the hashed content. Sizes are radii in arena
 -- units. The slots' wards are states, not tokens on the board. Area
 -- flashes are keyed by ability id.
+local summon = Content.summonLook
 Content.addVisuals("WARLOCK", {
   [K_TOWER] = { r = 140, g = 70, b = 200, size = 8 },
   [K_EXHAUST] = { r = 110, g = 60, b = 140, size = 20, ground = true },
@@ -514,14 +515,14 @@ Content.addVisuals("WARLOCK", {
   [K_RECKLESS] = { r = 200, g = 60, b = 60, size = 2, hidden = true },
   [K_AGONY] = { r = 130, g = 40, b = 150, size = 2, hidden = true },
   [K_HAVOC] = { r = 180, g = 50, b = 110, size = 2, hidden = true },
-  [K_IMP] = { r = 255, g = 140, b = 50, size = 2 },
-  [K_VOID] = { r = 110, g = 80, b = 210, size = 4 },
-  [K_SUCC] = { r = 220, g = 90, b = 170, size = 3 },
-  [K_FELH] = { r = 130, g = 170, b = 100, size = 3 },
-  [K_FELGUARD] = { r = 90, g = 190, b = 70, size = 4 },
-  [K_WILD] = { r = 255, g = 170, b = 60, size = 2 },
-  [K_INFERNAL] = { r = 120, g = 220, b = 60, size = 5 },
-  [K_DOOMGUARD] = { r = 200, g = 40, b = 40, size = 4 },
+  [K_IMP] = summon(2, 4449, 20, true),
+  [K_VOID] = summon(4, 1132, 20, true),
+  [K_SUCC] = summon(3, 4162, 20, true),
+  [K_FELH] = summon(3, 850, 20, true),
+  [K_FELGUARD] = summon(4, 5047, 20, true),
+  [K_WILD] = summon(2, 4449, 16),
+  [K_INFERNAL] = summon(5, 169, 24),
+  [K_DOOMGUARD] = summon(4, 1912, 24),
 }, {
   [EXH_PULSE] = { r = 120, g = 70, b = 150 },
   [ULT_DOOM] = { r = 120, g = 30, b = 140 },

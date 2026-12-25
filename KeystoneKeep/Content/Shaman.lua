@@ -380,6 +380,7 @@ Content.sets.SHAMAN = Content.shaman
 -- Presentation only, outside the hashed content. Sizes are radii in arena
 -- units. The element totems stand on the tower; fanX and fanY place each
 -- element at one corner of its base. Area flashes are keyed by ability id.
+local summon = Content.summonLook
 Content.addVisuals("SHAMAN", {
   [20] = { r = 255, g = 120, b = 40, size = 2, fanX = 10, fanY = -10 },
   [21] = { r = 220, g = 60, b = 20, size = 2, fanX = 10, fanY = -10 },
@@ -390,7 +391,7 @@ Content.addVisuals("SHAMAN", {
   [26] = { r = 40, g = 110, b = 230, size = 2, fanX = -10, fanY = 10 },
   [27] = { r = 240, g = 240, b = 130, size = 2, fanX = 10, fanY = 10 },
   [28] = { r = 165, g = 150, b = 125, size = 3 },
-  [30] = { r = 170, g = 195, b = 215, size = 2 },
+  [30] = summon(2, 1236, 16),
 }, {
   [COTE_BURST] = { r = 255, g = 120, b = 30 },
   [STONECLAW_TAUNT] = { r = 170, g = 160, b = 130 },

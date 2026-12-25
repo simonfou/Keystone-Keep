@@ -645,7 +645,8 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
 
 - Warcraft only.
 - Cards and spells use the client's own icons (`Interface\Icons\...`) and
-  enemies its creature portraits, so the addon ships no art of its own.
+  enemies and summoned creatures its creature portraits, so the addon
+  ships no art of its own.
   Content data references icons and any other client file by FileDataID,
   with the path as a comment: Forever's file index drops the names of
   files outside `Interface\`, so loading those by path is expected to
@@ -770,6 +771,11 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   end boss, and a wave of alternatives is announced as it starts. A
   sapper that reaches the tower bursts in scarlet, and a splitter's adds
   appear over a disc in their colour.
+- **The keep's creatures** (a Hunter's beasts and hawk, a Warlock's
+  demons, a Druid's treants, a Shaman's spirit wolves) are tokens like the
+  enemies, all in one silver ring that no enemy has. Each draws beside its
+  place, so the enemy it bites and its fellows still show, and never over
+  the hero. Totems, traps and the Arcane Orb stay coloured discs.
 - **Health bars** over elites, lesser bosses and end bosses, and an end
   boss's health on a strip along the board's top edge. Regular enemies
   have none: a wave can hold hundreds.

@@ -14,6 +14,14 @@ rules and the content are versioned separately inside the addon.
   it: faint, with your clicks passing through to the game. The run still
   pauses, and `/kk` closes the window.
 
+### Changed
+
+- The creatures that fight for you show their portraits on the board, in a
+  silver ring, instead of a plain disc: the Hunter's wolf, boar, gorilla,
+  wind serpent, core hound and hawks, the Warlock's demons, the Druid's
+  treants and the Shaman's spirit wolves. Each stands beside the enemy it
+  bites rather than on top of it.
+
 ### Fixed
 
 - The minimap button no longer comes back stuck to the cursor when the

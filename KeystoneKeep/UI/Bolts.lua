@@ -576,8 +576,8 @@ function Bolts.reset()
 	clearArea()
 end
 
--- shot: a is the source id, b the target id (0: none), x and y the
--- source's position, v the ability id (0: an enemy's attack). arc: a and
+-- shot: a is the source id, b the target id (0: none), x and y where the
+-- source is drawn, v the ability id (0: an enemy's attack). arc: a and
 -- b are the ids it jumps from and to, x and y the position it jumps from,
 -- v the ability id. area: a is the source id, b the ability id, x and y its
 -- centre, v its radius (0: the whole field). hit: a is the source id, b the

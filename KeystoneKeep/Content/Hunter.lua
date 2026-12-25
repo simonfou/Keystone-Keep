@@ -516,6 +516,7 @@ Content.sets.HUNTER = Content.hunter
 -- Presentation only, outside the hashed content. Sizes are radii in arena
 -- units. The slots' wards are states, not tokens on the board. Area
 -- flashes are keyed by ability id.
+local summon = Content.summonLook
 Content.addVisuals("HUNTER", {
   [K_TOWER] = { r = 120, g = 170, b = 80, size = 8 },
   [K_FROST] = { r = 150, g = 210, b = 255, size = 3 },
@@ -531,13 +532,13 @@ Content.addVisuals("HUNTER", {
   [K_LONE_WOLF] = { r = 170, g = 170, b = 170, size = 2, hidden = true },
   [K_HAWK_ASPECT] = { r = 220, g = 120, b = 60, size = 2, hidden = true },
   [K_MONKEY_ASPECT] = { r = 160, g = 120, b = 80, size = 2, hidden = true },
-  [K_WOLF] = { r = 150, g = 140, b = 130, size = 2 },
-  [K_BOAR] = { r = 140, g = 100, b = 70, size = 3 },
-  [K_GORILLA] = { r = 90, g = 80, b = 80, size = 3 },
-  [K_SERPENT] = { r = 120, g = 200, b = 160, size = 2 },
-  [K_HOUND] = { r = 230, g = 90, b = 40, size = 3 },
-  [K_HAWK] = { r = 210, g = 180, b = 120, size = 1 },
-  [K_WRATH_HAWK] = { r = 240, g = 120, b = 60, size = 1 },
+  [K_WOLF] = summon(2, 165, 20, true),
+  [K_BOAR] = summon(3, 704, 20, true),
+  [K_GORILLA] = summon(3, 838, 20, true),
+  [K_SERPENT] = summon(2, 1336, 20, true),
+  [K_HOUND] = summon(3, 12168, 20, true),
+  [K_HAWK] = summon(1, 130234, 16),
+  [K_WRATH_HAWK] = summon(1, 130234, 16),
 }, {
   [FROST_SLICK] = { r = 150, g = 210, b = 255 },
   [FROST_ROOT] = { r = 120, g = 170, b = 230 },
