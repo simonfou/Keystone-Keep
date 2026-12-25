@@ -77,3 +77,43 @@ test("window: sized by its corner the board follows, within a quarter and three 
     eq(place(c), case[3], what .. "after a /reload")
   end
 end)
+
+-- The ways the window hides under a held button, each with its way back.
+local HIDES = {
+  { name = "combat", hide = function(c)
+      c.inCombat = true
+      c.fire("PLAYER_REGEN_DISABLED")
+    end, show = function(c)
+      c.inCombat = false
+      c.fire("PLAYER_REGEN_ENABLED")
+    end },
+  { name = "/kk", hide = function(c) c.slash("/kk") end, show = function(c) c.slash("/kk") end },
+}
+
+-- Bug: the window came back from combat stuck to the cursor, with no
+-- button held, and its new place was lost.
+test("window: hidden while it is dragged or sized, it comes back where the cursor had it, no longer follows it, and a /reload keeps that place", function()
+  for _, by in ipairs(HIDES) do
+    for _, case in ipairs({ { "dragged", "240 710 384 432" }, { "sized", "40 810 584 532" } }) do
+      local c, ns = session()
+      local what = by.name .. ", " .. case[1] .. ": "
+      local function hide()
+        by.hide(c)
+        check(not ns.Window.isShown(), what .. "the window hides")
+      end
+      if case[1] == "dragged" then
+        c.drag(c.button(ns.L.PAUSE).parent, { { 100, 800 }, { 300, 700 } }, hide)
+      else
+        local x, y = grip(c):GetCenter()
+        c.hold(grip(c), { { x, y }, { x + 200, y - 100 } }, hide)
+      end
+      c.cursorX, c.cursorY = 960, 540
+      by.show(c)
+      c.frame(0.05)
+      check(ns.Window.isShown(), what .. "the window shows again")
+      eq(place(c), case[2], what .. "shown again, the cursor gone on without it")
+      c, ns = reload(c)
+      eq(place(c), case[2], what .. "after a /reload")
+    end
+  end
+end)

@@ -18,7 +18,9 @@
 -- registered (RegisterForDrag): OnDragStart with the cursor at path's
 -- first position ({ x, y } in UIParent's pixels), a frame at each, then
 -- OnDragStop. c.hold(f, path) holds the left button down on frame f the
--- same way: OnMouseDown, the frames, OnMouseUp.
+-- same way: OnMouseDown, the frames, OnMouseUp. Both run atEnd, if given,
+-- before the button is let go; a frame it hides gets neither OnDragStop
+-- nor OnMouseUp, as the page on StartMoving below says of the first.
 --
 -- StartMoving and StartSizing (from "BOTTOMRIGHT" only, within
 -- SetResizeBounds) raise on a frame not made movable or resizable; the
@@ -1451,7 +1453,7 @@ function Client.new(opts)
   end
 
   -- A drag of frame f with the left button, along path.
-  function c.drag(f, path)
+  function c.drag(f, path, atEnd)
     if not f:IsVisible() then error("drag of a frame that is not shown", 2) end
     local registered = false
     for _, name in ipairs(f.drags or {}) do
@@ -1462,8 +1464,9 @@ function Client.new(opts)
     local fn = f.scripts.OnDragStart
     if fn then run(fn, f, "LeftButton") end
     moveCursor(path)
+    if atEnd then atEnd() end
     fn = f.scripts.OnDragStop
-    if fn then run(fn, f) end
+    if fn and f:IsVisible() then run(fn, f) end
   end
 
   -- The mouse pressed on frame f.
@@ -1475,12 +1478,13 @@ function Client.new(opts)
 
   -- The left button held down on frame f along path, then let go: the
   -- release goes to f wherever the cursor is.
-  function c.hold(f, path)
+  function c.hold(f, path, atEnd)
     c.cursorX, c.cursorY = path[1][1], path[1][2]
     c.mouseDown(f)
     moveCursor(path)
+    if atEnd then atEnd() end
     local fn = f.scripts.OnMouseUp
-    if fn then run(fn, f, "LeftButton") end
+    if fn and f:IsVisible() then run(fn, f, "LeftButton") end
   end
 
   function c.compartment()

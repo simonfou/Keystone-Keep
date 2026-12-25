@@ -140,6 +140,8 @@ local FALLBACK_LOCK = 0.5
 local stuck = false
 -- True once Window.create has built every part.
 local built = false
+-- True while the window follows the cursor, moved or sized.
+local held = false
 -- The stack of the error the guard below last caught, when the client
 -- gives one.
 local caughtStack
@@ -213,6 +215,19 @@ local function saveGeometry()
 		w = round(frame:GetWidth()),
 		h = round(frame:GetHeight()),
 	}
+end
+
+-- Ends the move or resize in progress, if there is one, and saves the
+-- place it leaves the window in. A hidden frame gets no OnDragStop and no
+-- OnMouseUp, so the window's OnHide ends it as well: shown again, the
+-- window would follow the cursor with no button held.
+local function letGo()
+	if not held then
+		return
+	end
+	held = false
+	frame:StopMovingOrSizing()
+	saveGeometry()
 end
 
 function Window.restoreGeometry()
@@ -306,11 +321,9 @@ local function buildTitleBar()
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function()
 		frame:StartMoving()
+		held = true
 	end)
-	bar:SetScript("OnDragStop", function()
-		frame:StopMovingOrSizing()
-		saveGeometry()
-	end)
+	bar:SetScript("OnDragStop", letGo)
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(bar)
 	bg:SetColorTexture(0.18, 0.16, 0.12, 1)
@@ -493,11 +506,9 @@ local function buildHud()
 	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 	grip:SetScript("OnMouseDown", function()
 		frame:StartSizing("BOTTOMRIGHT")
+		held = true
 	end)
-	grip:SetScript("OnMouseUp", function()
-		frame:StopMovingOrSizing()
-		saveGeometry()
-	end)
+	grip:SetScript("OnMouseUp", letGo)
 end
 
 local function buildOverlay()
@@ -786,6 +797,7 @@ function Window.create()
 		confirm = nil
 		Window.options = false
 		ns.Driver.pause("user")
+		letGo()
 	end)
 	-- The layout runs under a guard, so the content and the HUD refresh
 	-- whatever it did; its error is then handed and kept as theirs are.

@@ -13,6 +13,9 @@ rules and the content are versioned separately inside the addon.
   spot after a `/reload`.
 - An area spell's impact shows only on the enemies the spell hit, no longer
   on an enemy a pet bites, or a pet an enemy strikes, just after it.
+- A window hidden while you drag or resize it, as combat does, no longer
+  comes back stuck to the cursor: it stays where you had it, and keeps that
+  place and size after a `/reload`.
 
 ## 0.1.0: first release
 
