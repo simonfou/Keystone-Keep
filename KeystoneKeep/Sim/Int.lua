@@ -104,21 +104,27 @@ local function keyLess(a, b)
 end
 
 -- The only use of pairs in the simulation: keys come back in a fixed order,
--- integers ascending first, then strings in byte order.
-function Int.sortedKeys(t)
-  local keys, n = {}, 0
+-- integers ascending first, then strings in byte order. A key of another
+-- kind raises; given odd, a list, it goes there instead, in no fixed order,
+-- and the third result counts them.
+function Int.sortedKeys(t, odd)
+  local keys, n, oddN = {}, 0, 0
   for k in pairs(t) do
     local tk = type(k)
-    if tk == "number" then
-      if not Int.isInt(k) then error("non-integer key", 2) end
-    elseif tk ~= "string" then
+    if tk == "string" or (tk == "number" and Int.isInt(k)) then
+      n = n + 1
+      keys[n] = k
+    elseif odd then
+      oddN = oddN + 1
+      odd[oddN] = k
+    elseif tk == "number" then
+      error("non-integer key", 2)
+    else
       error("unsupported key type " .. tk, 2)
     end
-    n = n + 1
-    keys[n] = k
   end
   table.sort(keys, keyLess)
-  return keys, n
+  return keys, n, oddN
 end
 
 -- Two-lane checksum over a stream of integers. Each lane is a multiplicative

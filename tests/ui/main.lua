@@ -248,3 +248,36 @@ test("runs: the victory screen's next keystone button starts the same class one 
   c.click(uns.Panels.frames.setup.start)
   eq(uns.Driver.getWorld().header.keystone, 3, "the next run from the setup screen starts there too")
 end)
+
+-- A review before the first release found that a load dropped damaged
+-- progress with no copy left: whatever it drops is to be kept aside.
+test("saved data: what a load drops of the profile and the records is kept aside, load after load, and a sound load keeps nothing", function()
+  -- Logs in on saved, logs out and returns what the client then writes.
+  local function session(saved)
+    local c = T.client({ saved = saved })
+    c.start()
+    c.fire("PLAYER_LOGOUT")
+    return c.env.KeystoneKeepDB
+  end
+  local db = session(nil)
+  ns.Sim.Progress.claim(db.profile, "MAGE", 1, 20, true)
+  db = session(db)
+  eq(db.profileBroken, nil, "a sound profile")
+  eq(db.recordsBroken, nil, "sound records")
+  db.profile.classes[true] = { best = 3 }
+  db.records.best[1.5] = "KRtext"
+  db = session(db)
+  eq(db.profile.classes.MAGE.best, 1, "the Mage's win stays")
+  eq(T.fp(db.profileBroken), T.fp({ { classes = { [true] = { best = 3 } } } }), "the class kept aside")
+  eq(T.fp(db.recordsBroken), T.fp({ { best = { [1.5] = "KRtext" } } }), "the best win kept aside")
+  -- A number that is not finite is no number in the file the client writes.
+  db.profile.classes.MAGE.unlocked = math.huge
+  db.profile.classes[-math.huge] = {}
+  db = session(db)
+  eq(db.profile.classes.MAGE.unlocked, 2, "the level after the best win")
+  eq(T.fp(db.profileBroken), T.fp({
+    { classes = { [true] = { best = 3 } } },
+    { classes = { MAGE = { unlocked = "inf" }, ["-inf"] = {} } },
+  }), "the second loss after the first, as text")
+  eq(#db.recordsBroken, 1, "nothing more of the records")
+end)

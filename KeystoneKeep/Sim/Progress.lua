@@ -27,6 +27,7 @@ local addonName, ns = ...
 
 local Sim = ns.Sim
 local Int = Sim.Int
+local Saved = Sim.Saved
 
 local Progress = {}
 Sim.Progress = Progress
@@ -38,10 +39,6 @@ Progress.WIN = 8
 local BITS = { 1, 2, 4, 8 }
 local LEVEL_MAX = Sim.Defs.KEYSTONE_MAX
 
-local function natural(v, max)
-  return Int.isInt(v) and v >= 0 and v <= max
-end
-
 -- The table's keys in order, or nil when one cannot be sorted.
 local function keysOf(t)
   local ok, keys, n = pcall(Int.sortedKeys, t)
@@ -49,49 +46,42 @@ local function keysOf(t)
   return keys, n
 end
 
-local function loadClass(c)
-  if not natural(c.unlocked, LEVEL_MAX) or c.unlocked < 1 then c.unlocked = 1 end
-  if not natural(c.best, LEVEL_MAX) then c.best = 0 end
-  if not natural(c.nodes, 1073741823) then c.nodes = 0 end
-  if not natural(c.ult, 30) then c.ult = 0 end
-  if not natural(c.bonus, 100000) then c.bonus = 0 end
-  local claimed = {}
-  if type(c.claimed) == "table" then
-    local keys, n = keysOf(c.claimed)
-    for i = 1, n do
-      local k = keys[i]
-      if natural(k, LEVEL_MAX) and k >= 1 and natural(c.claimed[k], 15) then claimed[k] = c.claimed[k] end
-    end
-  end
-  c.claimed = claimed
+local function soundClaim(level, bits)
+  return Saved.whole(level, 1, LEVEL_MAX) and Saved.whole(bits, 0, 15)
 end
 
--- The saved profile, made whole: a missing or malformed part starts over.
+local function soundRank(id, rank)
+  return Saved.whole(id, 1, Sim.Defs.NODE_MAX) and Saved.whole(rank, 0, 10)
+end
+
+local function soundClass(class, c)
+  if type(class) ~= "string" or type(c) ~= "table" then return false end
+  -- best first: a level unlocked cannot tell is the one after the best win,
+  -- which that win opened.
+  local dropped = Saved.number(nil, c, "best", 0, LEVEL_MAX, 0)
+  dropped = Saved.number(dropped, c, "unlocked", 1, LEVEL_MAX, Int.clamp(c.best + 1, 1, LEVEL_MAX))
+  dropped = Saved.number(dropped, c, "nodes", 0, 1073741823, 0)
+  dropped = Saved.number(dropped, c, "ult", 0, 30, 0)
+  dropped = Saved.number(dropped, c, "bonus", 0, 100000, 0)
+  return true, Saved.map(dropped, c, "claimed", soundClaim)
+end
+
+-- The saved profile, made whole in place: a missing or malformed part
+-- alone starts over. Also returns what it took out (Sim.Saved), or nil.
 function Progress.load(p)
-  if type(p) ~= "table" then p = {} end
-  if type(p.classes) ~= "table" or not keysOf(p.classes) then p.classes = {} end
-  local keys, n = keysOf(p.classes)
-  for i = 1, n do
-    local k = keys[i]
-    local c = p.classes[k]
-    if type(k) ~= "string" or type(c) ~= "table" then
-      p.classes[k] = nil
-    else
-      loadClass(c)
-    end
+  local dropped
+  if type(p) ~= "table" then
+    dropped = p
+    p = {}
   end
-  if type(p.keep) ~= "table" then p.keep = {} end
-  local ranks = {}
-  if type(p.keep.ranks) == "table" then
-    local rk, rn = keysOf(p.keep.ranks)
-    for i = 1, rn do
-      local k = rk[i]
-      if natural(k, Sim.Defs.NODE_MAX) and k >= 1 and natural(p.keep.ranks[k], 10) then ranks[k] = p.keep.ranks[k] end
-    end
+  dropped = Saved.map(dropped, p, "classes", soundClass)
+  if type(p.keep) ~= "table" then
+    dropped = Saved.drop(dropped, "keep", p.keep)
+    p.keep = {}
   end
-  p.keep.ranks = ranks
-  if not natural(p.keep.bonus, 100000) then p.keep.bonus = 0 end
-  return p
+  local part = Saved.map(nil, p.keep, "ranks", soundRank)
+  part = Saved.number(part, p.keep, "bonus", 0, 100000, 0)
+  return p, Saved.drop(dropped, "keep", part)
 end
 
 -- The class's state, created on first use.

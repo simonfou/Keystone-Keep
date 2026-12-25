@@ -24,6 +24,37 @@ local migrations = {
 	-- [2] = function(db) end,
 }
 
+-- v with each number that is not finite as its text. C prints such a
+-- number as a word ("inf", "-nan(ind)"), and a saved file that holds one
+-- as a key or a call would fail to load whole.
+local function writable(v)
+	if type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge) then
+		return tostring(v)
+	elseif type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, e in pairs(v) do
+		out[writable(k)] = writable(e)
+	end
+	return out
+end
+
+-- Adds what a load dropped to db[key], a list with an entry for each load
+-- that dropped anything. Nothing reads it: it is there to be put back by
+-- hand, until the player resets their progress.
+local function setAside(db, key, dropped)
+	if dropped == nil then
+		return
+	end
+	local list = db[key]
+	if type(list) ~= "table" then
+		list = { list }
+	end
+	list[#list + 1] = writable(dropped)
+	db[key] = list
+end
+
 function ns.initDB(saved)
 	local db = saved
 	-- Whether the saved data or its settings are replaced by fresh ones:
@@ -151,28 +182,26 @@ function ns.initDB(saved)
 	else
 		db.resetBest = nil
 	end
-	-- Progress between runs: repaired in place, or started over when the
-	-- simulation that reads it did not load.
+	-- Progress between runs: repaired in place, what is malformed set
+	-- aside, or all of it set aside and started over when its load fails.
 	local Progress = ns.Sim and ns.Sim.Progress
 	if Progress then
-		local ok, profile = pcall(Progress.load, db.profile)
-		if ok then
-			db.profile = profile
-		else
-			db.profileBroken = db.profile
-			db.profile = Progress.load(nil)
+		local ok, profile, dropped = pcall(Progress.load, db.profile)
+		if not ok then
+			profile, dropped = Progress.load(nil), db.profile
 		end
+		db.profile = profile
+		setAside(db, "profileBroken", dropped)
 	end
 	-- The leaderboard's records, the same way.
 	local Records = ns.Sim and ns.Sim.Records
 	if Records then
-		local ok, records = pcall(Records.load, db.records)
-		if ok then
-			db.records = records
-		else
-			db.recordsBroken = db.records
-			db.records = Records.load(nil)
+		local ok, records, dropped = pcall(Records.load, db.records)
+		if not ok then
+			records, dropped = Records.load(nil), db.records
 		end
+		db.records = records
+		setAside(db, "recordsBroken", dropped)
 	end
 	-- The codex's states: what this version reads of them, the rest dropped.
 	if ns.Codex then

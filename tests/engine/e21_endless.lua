@@ -262,7 +262,7 @@ test("records: an Endless run is noted among the recent runs as Endless and as i
   end
 end, nil, 0.4)
 
-test("records: saved Endless bests are made whole as the bests are, and the recent runs end at one marked Endless that did not end lost", function()
+test("records: saved Endless bests are made whole as the bests are, and a recent run marked Endless that did not end lost is dropped alone", function()
   local s = Records.encode(Records.fromWorld(endlessRun()))
   local store = Records.load({
     endless = { LEGACY = { s = s, verdict = "verified" }, PRIEST = { s = s, verdict = "trusted" }, MAGE = { s = 12 } },
@@ -276,7 +276,8 @@ test("records: saved Endless bests are made whole as the bests are, and the rece
   eq(table.concat(T.sortedKeysAny(store.endless), " "), "LEGACY PRIEST", "the Endless bests kept")
   eq(tostring(store.endless.LEGACY.verdict) .. " " .. tostring(store.endless.PRIEST.verdict), "verified nil",
     "a verdict it knows, and one it does not dropped")
-  eq(#store.recent, 2, "the recent runs up to the win marked Endless")
-  eq(tostring(store.recent[1].endless) .. " " .. tostring(store.recent[2].endless), "true nil", "each marked as saved")
+  local recent = {}
+  for i, e in ipairs(store.recent) do recent[i] = e.status .. " " .. tostring(e.endless) end
+  eq(table.concat(recent, ", "), "lost true, won nil, lost nil", "the other recent runs, each marked as saved")
   eq(next(Records.load(nil).endless), nil, "no saved records: no Endless best")
 end, nil, 0.4)

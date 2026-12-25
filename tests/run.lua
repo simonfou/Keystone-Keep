@@ -7351,9 +7351,6 @@ test("progress: a damaged or foreign profile loads whole and still makes a valid
   eq(c.bonus, 0, "bonus")
   eq(c.claimed[2], 3, "a sound milestone kept")
   check(c.claimed[1] == nil and c.claimed[0] == nil and c.claimed.x == nil, "bad milestones dropped")
-  -- A key that cannot be sorted: the table starts over.
-  eq(next(Progress.load({ classes = { LEGACY = { claimed = { [2] = 3, [1.5] = 1 } } } }).classes.LEGACY.claimed), nil,
-    "a fractional key")
   check(p.classes.MAGE == nil and p.classes[3] == nil, "bad classes dropped")
   eq(p.keep.ranks[1], 2, "a sound rank kept")
   check(p.keep.ranks[2] == nil and p.keep.ranks[40] == nil and p.keep.ranks.y == nil, "bad ranks dropped")
@@ -7382,6 +7379,66 @@ test("progress: a damaged or foreign profile loads whole and still makes a valid
     local hh = Progress.header(spec, pr, "LEGACY", level, 1 + rand(1000))
     eq(Sim.checkLoadout(spec, hh), nil, "header from nodes " .. pr.classes.LEGACY.nodes .. " at level " .. level)
   end
+end)
+
+-- A review before the first release found that one damaged key emptied
+-- every class, every milestone of a class or every Keep rank, and that a
+-- damaged unlocked level put the class back at keystone 1.
+test("progress: one damaged key costs its own entry alone, a damaged unlocked level comes back from the best win, and the load returns what it dropped", function()
+  local spec = LEGACY_SPEC
+  -- Two classes' wins and three Keep ranks, as play saves them.
+  local function saved()
+    local p = Progress.load(nil)
+    for level = 1, 8 do Progress.claim(p, "MAGE", level, 20, true) end
+    Progress.claim(p, "LEGACY", 1, 20, true)
+    check(Progress.buyKeep(spec, p, 1) and Progress.buyKeep(spec, p, 1) and Progress.buyKeep(spec, p, 2), "Keep ranks")
+    return p
+  end
+  eq(saved().classes.MAGE.unlocked, 9, "eight wins open keystone 9")
+  -- { what, the damage, the loss beside it (none: a sound profile), what the load returns as dropped }
+  local cases = {
+    { "nothing damaged", function() end, function() end, nil },
+    { "a class under a key that is no name",
+      function(p) p.classes[true], p.classes.LEGACY = 5, nil end,
+      function(p) p.classes.LEGACY = nil end,
+      { classes = { [true] = 5 } } },
+    { "a milestone under a fractional key",
+      function(p) p.classes.MAGE.claimed[5.5], p.classes.MAGE.claimed[5] = 15, nil end,
+      function(p) p.classes.MAGE.claimed[5] = nil end,
+      { classes = { MAGE = { claimed = { [5.5] = 15 } } } } },
+    { "a Keep rank under a fractional key",
+      function(p) p.keep.ranks[1.5], p.keep.ranks[1] = 2, nil end,
+      function(p) p.keep.ranks[1] = nil end,
+      { keep = { ranks = { [1.5] = 2 } } } },
+    { "a class that is no table",
+      function(p) p.classes.LEGACY = "x" end,
+      function(p) p.classes.LEGACY = nil end,
+      { classes = { LEGACY = "x" } } },
+    { "an unlocked level that is no number",
+      function(p) p.classes.MAGE.unlocked = "9x" end, function() end,
+      { classes = { MAGE = { unlocked = "9x" } } } },
+    { "an unlocked level that is missing",
+      function(p) p.classes.MAGE.unlocked = nil end, function() end, nil },
+    { "an unlocked level damaged after a win at the last keystone",
+      function(p) p.classes.MAGE.best, p.classes.MAGE.unlocked = 1000, 0 end,
+      function(p) p.classes.MAGE.best, p.classes.MAGE.unlocked = 1000, 1000 end,
+      { classes = { MAGE = { unlocked = 0 } } } },
+    { "damage in two places",
+      function(p) p.classes.MAGE.nodes, p.keep.bonus = 1.5, -1 end, function() end,
+      { classes = { MAGE = { nodes = 1.5 } }, keep = { bonus = -1 } } },
+    { "a Keep that is no table",
+      function(p) p.keep = "x" end, function(p) p.keep = { ranks = {}, bonus = 0 } end, { keep = "x" } },
+  }
+  for i = 1, #cases do
+    local case = cases[i]
+    local p, expected = saved(), saved()
+    case[2](p)
+    case[3](expected)
+    local loaded, dropped = Progress.load(p)
+    eq(fp(loaded), fp(expected), case[1] .. ": the rest of the profile")
+    eq(fp(dropped), fp(case[4]), case[1] .. ": what was dropped")
+  end
+  eq(select(2, Progress.load("garbage")), "garbage", "a profile that is no table is dropped whole")
 end)
 
 test("progress: Keep ranks follow their node's id; a repair fits a profile to its points and content", function()

@@ -1976,8 +1976,13 @@ header; no step depends on it.
   class has claimed a milestone at. Points past either cap stay banked.
 - A claim counts the wave in progress, or the next one while the draft
   after a wave is open (`Progress.waveOf`).
-- A damaged profile loads whole: a field out of range starts over, and a
-  table holding a key that cannot be sorted starts empty.
+- A damaged profile loads whole: a field or an entry that is malformed is
+  dropped alone. A dropped field starts over, but a dropped or missing
+  `unlocked` is the level after the class's best win. `Sim.Records` loads
+  the best wins, the Endless bests and the recent runs the same way.
+- The addon keeps what a load drops in the saved data, in the lists
+  `profileBroken` and `recordsBroken`, until the player resets their
+  progress. It never reads them.
 - Keep ranks are saved by Keep node id, so they stay on their node when
   the content adds or moves one.
 - `Progress.repair` fits a profile to the content and to its points: it

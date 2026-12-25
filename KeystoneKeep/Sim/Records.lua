@@ -29,6 +29,7 @@ local Int = Sim.Int
 local World = Sim.World
 local Step = Sim.Step
 local Snapshot = Sim.Snapshot
+local Saved = Sim.Saved
 local Defs = Sim.Defs
 local count, str, enum = Snapshot.count, Snapshot.str, Snapshot.enum
 local len, sub = string.len, string.sub
@@ -202,55 +203,45 @@ end
 
 -- The store ------------------------------------------------------------------
 
-local function keysOf(t)
-  local ok, keys, n = pcall(Int.sortedKeys, t)
-  if not ok then return nil, 0 end
-  return keys, n
+local function soundBest(class, e)
+  if type(class) ~= "string" or type(e) ~= "table" then return false end
+  if type(e.s) ~= "string" or len(e.s) > MAX_TEXT then return false end
+  local v = e.verdict
+  if v == nil or v == VERIFIED or v == DIFFERS then return true end
+  e.verdict = nil
+  return true, { verdict = v }
 end
 
-local function natural(v, max)
-  return Int.isInt(v) and v >= 0 and v <= max
+local function soundRecent(i, e)
+  return Saved.whole(i, 1, Records.RECENT_MAX) and type(e) == "table"
+    and type(e.class) == "string" and len(e.class) <= MAX_CLASS
+    and Saved.whole(e.keystone, 1, Defs.KEYSTONE_MAX)
+    and (e.status == "won" or e.status == "lost") and Saved.whole(e.wave, 0, MAX_WAVE) and Int.isInt(e.sim)
+    and (e.endless == nil or (e.endless == true and e.status == "lost"))
 end
 
--- A saved map of class to { s, verdict }, made whole: an entry that is
--- no such pair is dropped.
-local function loadBests(m)
-  local out = {}
-  if type(m) ~= "table" then return out end
-  local keys, n = keysOf(m)
-  for i = 1, n do
-    local class, e = keys[i], m[keys[i]]
-    if type(class) == "string" and type(e) == "table" and type(e.s) == "string" and len(e.s) <= MAX_TEXT then
-      local v = e.verdict
-      if v ~= VERIFIED and v ~= DIFFERS then v = nil end
-      out[class] = { s = e.s, verdict = v }
-    end
-  end
-  return out
-end
-
--- The saved records, made whole: a malformed part starts over. A best
--- record's string is decoded only when it is read.
+-- The saved records, made whole in place: a malformed entry alone is
+-- dropped, and the recent runs after it move up. Also returns what it took
+-- out (Sim.Saved), or nil. A best record's string is decoded only when it
+-- is read.
 function Records.load(t)
-  if type(t) ~= "table" then t = {} end
-  t.best = loadBests(t.best)
-  t.endless = loadBests(t.endless)
-  local recent = {}
-  if type(t.recent) == "table" then
-    for i = 1, Records.RECENT_MAX do
-      local e = t.recent[i]
-      if type(e) ~= "table" or type(e.class) ~= "string" or len(e.class) > MAX_CLASS
-        or not natural(e.keystone, Defs.KEYSTONE_MAX) or e.keystone < 1
-        or (e.status ~= "won" and e.status ~= "lost") or not natural(e.wave, MAX_WAVE) or not Int.isInt(e.sim)
-        or (e.endless ~= nil and (e.endless ~= true or e.status ~= "lost")) then
-        break
-      end
-      recent[i] = { class = e.class, keystone = e.keystone, status = e.status, wave = e.wave, sim = e.sim,
-        endless = e.endless }
+  local dropped
+  if type(t) ~= "table" then
+    dropped = t
+    t = {}
+  end
+  dropped = Saved.map(dropped, t, "best", soundBest)
+  dropped = Saved.map(dropped, t, "endless", soundBest)
+  dropped = Saved.map(dropped, t, "recent", soundRecent)
+  local recent, n = {}, 0
+  for i = 1, Records.RECENT_MAX do
+    if t.recent[i] then
+      n = n + 1
+      recent[n] = t.recent[i]
     end
   end
   t.recent = recent
-  return t
+  return t, dropped
 end
 
 -- Whether record r takes the place of old, its class's best, whose verdict

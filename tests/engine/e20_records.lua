@@ -216,7 +216,9 @@ test("records: the last five runs, newest first; a class's best win gives way to
   eq(Records.note(store, win), true, "a broken best gives way")
 end, nil, 0.8)
 
-test("records: saved records are made whole: a malformed best is dropped and the recent runs end at the first malformed one", function()
+-- A review before the first release found that one damaged key emptied
+-- every best win, and that a damaged recent run took the older ones along.
+test("records: saved records are made whole: a malformed best or recent run is dropped alone, and the load returns what it dropped", function()
   local s = Records.encode(Records.fromWorld(run("win")))
   local saved = {
     best = {
@@ -224,6 +226,7 @@ test("records: saved records are made whole: a malformed best is dropped and the
       PRIEST = { s = s, verdict = "trusted" },
       MAGE = { s = 12 },
       WARRIOR = "KRtext",
+      [true] = { s = s },
     },
     recent = {
       { class = "LEGACY", keystone = 1, status = "won", wave = 20, sim = 44 },
@@ -232,12 +235,19 @@ test("records: saved records are made whole: a malformed best is dropped and the
       { class = "DRUID", keystone = 2, status = "won", wave = 20, sim = 44 },
     },
   }
-  local store = Records.load(saved)
+  local store, dropped = Records.load(saved)
   check(store == saved, "repaired in place")
   eq(table.concat(T.sortedKeysAny(store.best), " "), "LEGACY PRIEST", "the bests kept")
   eq(store.best.LEGACY.verdict, "verified", "a verdict it knows")
   eq(store.best.PRIEST.verdict, nil, "a verdict it does not know, dropped")
-  eq(#store.recent, 2, "the recent runs up to the keystone 0 one")
+  local recent = {}
+  for i, e in ipairs(store.recent) do recent[i] = e.class end
+  eq(table.concat(recent, " "), "LEGACY PRIEST DRUID", "the recent run after the keystone 0 one moves up")
+  eq(T.fp(dropped), T.fp({
+    best = { PRIEST = { verdict = "trusted" }, MAGE = { s = 12 }, WARRIOR = "KRtext", [true] = { s = s } },
+    recent = { [3] = { class = "MAGE", keystone = 0, status = "won", wave = 20, sim = 44 } },
+  }), "what was dropped")
+  eq(select(2, Records.load(store)), nil, "loaded again, nothing more to drop")
   for _, case in ipairs({ { "a store of the wrong shape", { best = "x", recent = 5 } }, { "no saved records", nil } }) do
     local empty = Records.load(case[2])
     eq(next(empty.best), nil, case[1] .. ": no best")

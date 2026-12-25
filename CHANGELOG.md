@@ -16,6 +16,10 @@ rules and the content are versioned separately inside the addon.
 - A window hidden while you drag or resize it, as combat does, no longer
   comes back stuck to the cursor: it stays where you had it, and keeps that
   place and size after a `/reload`.
+- A damaged entry in the saved progress or records costs that entry alone, no
+  longer every class's progress or every best win. A damaged unlocked level
+  comes back from the class's best win, and what is dropped stays in the saved
+  file until you reset your progress.
 
 ## 0.1.0: first release
 
