@@ -32,7 +32,7 @@ local hudTimer = 0
 -- run waits.
 local aloft = false
 local faultMessage, faultStack
--- The last error a frame's events (1), render (2) and HUD (3) raised, as
+-- The last error the steps' events (1), render (2) and HUD (3) raised, as
 -- handed on.
 local frameErrors = {}
 -- What the window last showed: a change of wave, draft open, Refreshes or
@@ -210,10 +210,10 @@ local function render(w, a)
 	dirty = false
 end
 
--- A frame's events, render and HUD each run guarded: an error there is
--- kept for /kk state and handed to the client's error handler, and the
--- frame goes on. Each part hands a message once until it raises another,
--- so an error in every frame shows once.
+-- Each step's events, a frame's render and its HUD run guarded: an error
+-- there is kept for /kk state and handed to the client's error handler,
+-- and the frame goes on. Each part hands a message once until it raises
+-- another, so an error in every frame shows once.
 local renderAlpha = 1
 
 local function onFrameEvent(kind, a, b, x, y, v)
@@ -223,7 +223,11 @@ local function onFrameEvent(kind, a, b, x, y, v)
 	end
 end
 
-local function drainFrame()
+-- Each step's events reach the board before the next step runs: no event
+-- marks where a step ends, and the board tells an area's hits from the
+-- next step's burns by it.
+local function drainStep()
+	ns.Board.newStep()
 	ns.Sim.drainEvents(world, onFrameEvent)
 end
 
@@ -317,6 +321,7 @@ local function onUpdate(_, elapsed)
 			ns.Api.print(string.format(ns.L.FAULT_REPORT, tick, faultMessage or "?"))
 			return
 		end
+		xpcall(drainStep, onEventsError)
 		if world.status ~= "running" or world.draft.open ~= seenDraft then
 			break
 		end
@@ -327,7 +332,6 @@ local function onUpdate(_, elapsed)
 	end
 
 	if ticks > 0 then
-		xpcall(drainFrame, onEventsError)
 		if world.tick - goodTick >= GOOD_SNAPSHOT_TICKS then
 			takeGoodSnapshot()
 		end

@@ -16,10 +16,10 @@ local addonName, ns = ...
 --
 -- A hit event names no ability. The shot or arc pushed right before it
 -- does, by its target, and an area event names the hits that follow it, up
--- to the next shot or arc, one per enemy that stands inside its radius; any
--- other hit (a burn's tick, the tower's own cost) draws nothing. A shot
--- whose ability deals no damage pushes no hit: its look lands on the target
--- at the next render.
+-- to the next shot or arc or the step's end, one per enemy that stands
+-- inside its radius; any other hit (a burn's tick, the tower's own cost)
+-- draws nothing. A shot whose ability deals no damage pushes no hit: its
+-- look lands on the target at the next render.
 --
 -- SLOTS impacts show at once. When all are taken, a new one replaces the
 -- commonest (rankOf, then the oldest) if its own ability is rarer, or as
@@ -523,6 +523,12 @@ function Impacts.reset()
 	renders, blows = 0, 0
 	lastWorld, lastScale, lastGrow = nil, nil, nil
 	readSpec, readClass = nil, nil
+end
+
+-- An area's hits all come in its own step. A burn's tick in the next one
+-- comes from the tower too, and would pass for one more.
+function Impacts.newStep()
+	clearArea()
 end
 
 -- a is the source's id. shot and arc: b is the target id (0: none), v the

@@ -22,8 +22,9 @@ local MOONKIN, MOONFIRE_CARD, MOONFIRE = 24858, 9835, 9023
 local ATTACK, MORTAL_STRIKE, OVERPOWER, ULTIMATE, WHIRLWIND = 1001, 1012, 1013, 1010, 1021
 -- The Shaman's burst around every totem, as it drops them fresh.
 local TOTEM_BURST = 4
--- The Hunter's area around the tower, and its wolf's bite.
-local MULTI_SHOT, WOLF_BITE = 3051, 3021
+-- The Hunter's area around the tower, its wolf's bite, and a shot that deals
+-- no damage.
+local MULTI_SHOT, WOLF_BITE, SERPENT_STING = 3051, 3021, 3057
 -- The Druid's area around the tower and each treant, and a treant's bite.
 local TRANQUILITY, TREANT_BITE = 9013, 9063
 -- An end boss, by its kind.
@@ -429,6 +430,56 @@ test("impacts: in a run, the wolf's bite after a Multi-Shot shows none on the en
   check(bites > 0, "a bite in Multi-Shot's reach, on an enemy it did not hit")
   check(areaHits > 0, "Multi-Shot shows on the enemies it hits")
 end, nil, 1)
+
+-- Intent: at a low frame rate, a burning enemy flashed as if an area had hit
+-- it, because the area came in an earlier step drawn in the same frame.
+test("impacts: a burn's tick a step after an area shows none, however many steps one render draws", function()
+  -- The seconds of each frame up to the render, and whether renders are
+  -- slow, so that the driver skips the one between them.
+  local cases = {
+    { "two steps a frame", { 2 * STEP } },
+    { "three steps a frame", { 3 * STEP } },
+    { "a frame a step, its render skipped", { STEP, STEP }, true },
+  }
+  for _, case in ipairs(cases) do
+    local what, frames, slow = unpack(case)
+    local s = still("HUNTER", nil, 3)
+    local w, ns, ent = s.w, s.ns, s.w.ent
+    local ms, renders, render = 0, 0, ns.Board.render
+    ns.Api.profileMs = function() return ms end
+    ns.Board.render = function(...)
+      render(...)
+      renders = renders + 1
+      if slow then ms = ms + 2 end
+    end
+    local steps = 0
+    local function hit(k) Sim.World.pushEvent(w, "hit", s.tower, s.id(k), ent.x[s.foes[k]], ent.y[s.foes[k]], 20) end
+    -- The fight stands still but for these events. The first step's shot
+    -- deals no damage.
+    ns.Sim.step = function()
+      steps = steps + 1
+      if steps == 1 then
+        Sim.World.pushEvent(w, "shot", s.tower, s.id(3), 0, 0, SERPENT_STING)
+        Sim.World.pushEvent(w, "area", s.tower, MULTI_SHOT, 0, 0, 200 * UNIT)
+        hit(1)
+      else
+        hit(2)
+      end
+    end
+    ns.Driver.setWorld(w)
+    if slow then
+      s.c.frame(0)
+      eq(renders, 1, what .. ": renders before the steps")
+    end
+    local before = renders
+    for _, seconds in ipairs(frames) do s.c.frame(seconds) end
+    check(steps >= 2, what .. ": steps run, " .. steps)
+    eq(renders - before, 1, what .. ": renders since the area")
+    check(s.on(1), what .. ": the area shows on the enemy it hit")
+    check(not s.on(2), what .. ": none on the one that burns a step later")
+    check(s.on(3), what .. ": the shot of the area's step shows on its target")
+  end
+end, nil, 0.8)
 
 test("impacts: every look an ability is given is one the board draws, and the ability is its class's", function()
   local _, ns = client()

@@ -913,6 +913,16 @@ local function drawnAt(id, x, y)
 	return qx / lastScale, qy / lastScale
 end
 
+-- The events to come are a new step's of the simulation. Several steps'
+-- can come before one render: a slow frame runs up to three, and the
+-- driver skips the render after a slow one.
+function Board.newStep()
+	local Impacts = ns.Impacts
+	if Impacts then
+		Impacts.newStep()
+	end
+end
+
 -- Presentation events only: nothing here feeds back into the simulation.
 function Board.onEvent(kind, a, b, x, y, v)
 	-- Where the simulation has it, before a token's push out of the tower.
