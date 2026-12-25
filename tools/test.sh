@@ -45,7 +45,7 @@ done
 awk '/^[0-9]+ passed, [0-9]+ failed, [0-9]+ total/ { p += $1; f += $3; t += $5 }
   END { printf "all shards: %d passed, %d failed, %d total\n", p, f, t }' "$tmp"/[0-9]*
 echo "== tools/gamebridge.py"
-if ! python3 -m unittest discover -s "$root/tests" -p 'gamebridge_test.py' 2>&1; then
+if ! PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$root/tests" -p 'gamebridge_test.py' 2>&1; then
   status=1
   echo "the gamebridge tests failed" >&2
 fi

@@ -3,3 +3,4 @@ tools/local.conf
 /.claude/
 /watch_*
 /dist/
+__pycache__/
