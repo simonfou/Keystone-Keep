@@ -19,15 +19,22 @@ local LONGEST = 0.3
 local POOL = 12
 -- Abilities: the Hunter's own shot, Arcane Shot, Multi-Shot and Volley's
 -- pulse; the Warrior's Mortal Strike; Righteous Hammer; Prayer of Mending;
--- the Shaman's Chain Lightning; the Rogue's Shuriken Toss and Eviscerate.
+-- the Shaman's Chain Lightning; the Rogue's Shuriken Toss and Eviscerate;
+-- and those that deal no damage as they land, the Hunter's Serpent Sting,
+-- Concussive Shot, Hunter's Mark and Explosive Trap; and Raptor Strike.
 local AUTO_SHOT, ARCANE_SHOT, MULTI_SHOT, VOLLEY = 3001, 3052, 3051, 3056
 local MORTAL_STRIKE, RIGHTEOUS_HAMMER, MENDING, CHAIN_LIGHTNING = 1012, 2065, 5044, 10
 local SHURIKEN_TOSS, EVISCERATE = 4063, 4003
+local SERPENT_STING, CONCUSSIVE_SHOT, HUNTERS_MARK, EXPLOSIVE_TRAP = 3057, 3058, 3053, 3060
+local RAPTOR_STRIKE = 3066
 -- The farthest a pet's bite reaches: the Succubus's lash, the longest.
 local BITE = 8 * UNIT
 -- The client's picture of an arrow, Spells\arrow2: its nose is the middle
 -- of its left edge.
 local ARROW = 240791
+-- Particles\green_glow3, which Serpent Sting's arrow alone of the Hunter's
+-- shots glows with.
+local GREEN_GLOW = 165426
 
 local function near(a, b, slack, what)
   check(math.abs(a - b) <= slack, ("%s: %.3f, expected %.3f"):format(what, a, b))
@@ -115,10 +122,12 @@ local function eachFlies(class)
       s.render(LONGEST - 0.12)
       eq(Bolts.flying(), 0, id .. ": landed")
       eq(#pictures(s.c, s.ns), 0, id .. ": pictures once it has landed")
-    elseif strikes(as) then
+    elseif strikes(as) or as.act == Sim.Defs.ACT_DROP then
       s.strike(1, id)
+      -- A burn's tick on the same enemy, before the board draws.
+      s.hit(1)
       s.render(0)
-      eq(Bolts.flying() + Bolts.live(), 0, id .. ": in flight from a strike at arm's length")
+      eq(Bolts.flying() + Bolts.live(), 0, id .. ": in flight from what flies nothing")
       s.render(1)
     end
   end
@@ -147,6 +156,76 @@ test("missiles: an attack whose spell has none in the game flies a bolt of its s
     eq(#pictures(s.c, s.ns, one[3]), 1, one[4] .. "'s pictures of " .. one[5])
   end
 end, nil, 1.5)
+
+-- Intent: in the game, Serpent Sting and Concussive Shot sent no arrow
+-- while the Hunter's other shots did.
+test("missiles: in a run, each Serpent Sting and Concussive Shot sends one arrow of its own at its enemy", function()
+  local c, ns, w, frame = played("HUNTER", { 1978, 5116 })
+  local Bolts = ns.Bolts
+  local seen = { [SERPENT_STING] = 0, [CONCUSSIVE_SHOT] = 0 }
+  for _ = 1, 400 do
+    -- What an earlier shot sent is still in flight at the next step.
+    Bolts.reset()
+    local shots, sting, others, foe = 0, 0, 0, nil
+    for _, e in ipairs(frame()) do
+      if e.kind == "shot" and seen[e.v] then
+        shots, foe = shots + 1, e.b
+        if e.v == SERPENT_STING then sting = sting + 1 end
+      elseif e.kind == "shot" or e.kind == "area" or e.kind == "arc" then
+        others = others + 1
+      end
+    end
+    -- Another ability of the same frame may send its own.
+    if shots > 0 and others == 0 then
+      seen[SERPENT_STING] = seen[SERPENT_STING] + sting
+      seen[CONCUSSIVE_SHOT] = seen[CONCUSSIVE_SHOT] + shots - sting
+      eq(Bolts.flying(), shots, "missiles for the frame's shots")
+      eq(#pictures(c, ns, ARROW), shots, "arrows")
+      eq(#pictures(c, ns, GREEN_GLOW), sting, "green glows, Serpent Sting's")
+      local x, y = middleOf(c, ns, foe)
+      if shots == 1 and x then
+        local nx, ny = noseOf(c, ns, pictures(c, ns, ARROW)[1])
+        near(math.atan2(ny, nx), math.atan2(y, x), 0.05, "its way, toward the enemy")
+      end
+    end
+    if seen[SERPENT_STING] >= 3 and seen[CONCUSSIVE_SHOT] >= 2 then return end
+  end
+  T.fail("the Hunter seldom shot them alone")
+end, nil, 1)
+
+test("missiles: a shot that deals no damage sends one, whatever strikes its enemy next", function()
+  local s = T.Board.still("HUNTER", nil, 1)
+  for _, after in ipairs({
+    { "nothing", function() end, 1 },
+    { "a burn", function() s.hit(1) end, 1 },
+    { "a melee strike", function() s.strike(1, RAPTOR_STRIKE) end, 1 },
+    { "a mark", function() s.strike(1, HUNTERS_MARK) end, 1 },
+    { "a trap, then its burn", function() s.strike(1, EXPLOSIVE_TRAP) s.hit(1) end, 1 },
+    { "Auto Shot", function() s.strike(1, AUTO_SHOT) end, 2 },
+    { "another such shot", function() s.strike(1, CONCUSSIVE_SHOT) end, 2 },
+    { "Multi-Shot", function()
+      s.ns.Board.onEvent("area", s.tower, MULTI_SHOT, 0, 0, 200 * UNIT)
+      s.hit(1)
+    end, 2 },
+    -- Last: it leaves the board empty.
+    { "its death", function()
+      local i = s.foes[1]
+      s.strike(1, RAPTOR_STRIKE)
+      s.ns.Board.onEvent("death", s.id(1), 0, s.w.ent.x[i], s.w.ent.y[i])
+      s.w.ent.alive[i] = false
+    end, 1 },
+  }) do
+    s.strike(1, SERPENT_STING)
+    after[2]()
+    s.render(0)
+    eq(s.ns.Bolts.flying(), after[3], after[1] .. ": missiles")
+    eq(#pictures(s.c, s.ns, GREEN_GLOW), 1, after[1] .. ": Serpent Sting's")
+    s.render(LONGEST)
+    s.hit(1)
+    s.render(0)
+    eq(s.ns.Bolts.flying(), 0, after[1] .. ": missiles once they have landed and a burn has struck")
+  end
+end, nil, 0.5)
 
 test("missiles: Arcane Shot's arrow flies nose first from the tower to the enemy, whichever way that is", function()
   local s = T.Board.still("HUNTER", nil, 1)
@@ -345,6 +424,21 @@ test("missiles: a burn's tick a step after an area sends none, however many step
     local nx, ny = noseOf(s.c, s.ns, arrows[1])
     local x, y = middleOf(s.c, s.ns, s.id(1))
     near(math.atan2(ny, nx), math.atan2(y, x), 0.01, what .. ": its way, toward the enemy the area hit")
+  end)
+end, nil, 0.8)
+
+-- The first of these ways has not drawn the enemy before it is shot, as when
+-- one splits off another between two renders.
+test("missiles: a burn's tick a step after a shot that deals no damage sends no second one", function()
+  T.Board.severalSteps(function() return T.Board.still("HUNTER", nil, 1) end, function(s, n)
+    if n == 1 then
+      Sim.World.pushEvent(s.w, "shot", s.tower, s.id(1), 0, 0, SERPENT_STING)
+    else
+      s.simHit(1)
+    end
+  end, function(s, what)
+    eq(s.ns.Bolts.flying(), 1, what .. ": missiles")
+    eq(#pictures(s.c, s.ns, GREEN_GLOW), 1, what .. ": Serpent Sting's")
   end)
 end, nil, 0.8)
 

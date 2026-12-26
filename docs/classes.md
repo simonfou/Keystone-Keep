@@ -286,26 +286,31 @@ hashed content:
   has a missile in the game. A melee ability flies it too (Righteous
   Hammer is thrown), and so does an area. `false` sends nothing: a strike
   at arm's length with no melee tag, such as a poison, a Seal's hit or
-  Riposte;
-- without an entry, nothing for a melee ability, an area or a pet's bite
-  (a pet's strike that reaches 8 units or less), and
-  `Content.missileSchool[school]` for any other: a small bolt.
+  Riposte; what another ability's hit or cast sets off on its own target,
+  such as Frostbite or a talent's stun; a Judgement, since its Seal's own
+  flies; a taunt or a mark, such as Hunter's Mark;
+- without an entry, nothing for a melee ability, an area, a drop (a trap,
+  Flamestrike) or a pet's bite (a pet's strike that reaches 8 units or
+  less), and `Content.missileSchool[school]` for any other: a small bolt.
 
 A new class's ranged abilities fly a missile with no entry; its procs on a
-melee hit need `false`. An enemy's shot keeps its flash and a red tracer
-on both clients.
+hit need `false`. An enemy's shot keeps its flash and a red tracer on both
+clients.
 
 A missile flies for 0.15 to 0.26 s, whatever the distance. The hit has
 already landed in the simulation and its impact shows at once, so the
 missile trails it as the tracer does, and its flight is short enough for
-the two to read as one strike. An area around the tower (Multi-Shot)
-sends one missile to each enemy it hits, a ward's (Volley's pulse) one to
-its centre, and the jumps of a chain fly on from enemy to enemy. Missiles
-draw over the enemies, their sparks and their deaths, and under the
-impacts. Twelve show at once, the newest taking the place of the oldest;
-a pause, a run's end, a reset and a new world hide them all, tracers too;
-they make no sound. A full pool costs at most 72 widget calls a frame,
-allocates nothing, and costs nothing once it has landed.
+the two to read as one strike. A shot that deals no damage (Serpent Sting,
+Concussive Shot, a curse) lands no hit: its missile leaves in the same
+frame all the same, for where its target is drawn. An area around the
+tower (Multi-Shot) sends one missile to each enemy it hits, a ward's
+(Volley's pulse) one to its centre, and the jumps of a chain fly on from
+enemy to enemy. Missiles draw over the enemies, their sparks and their
+deaths, and under the impacts. Twelve show at once, the newest taking the
+place of the oldest; a pause, a run's end, a reset and a new world hide
+them all, tracers too; they make no sound. A full pool costs at most 72
+widget calls a frame, allocates nothing, and costs nothing once it has
+landed.
 
 ### The tower's overlay
 

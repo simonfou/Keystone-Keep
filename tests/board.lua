@@ -91,9 +91,18 @@ function Board.untilEvent(frame, w, find, what)
   T.fail(what .. " never came")
 end
 
+-- Whether ability of w's class deals damage as it strikes: the simulation
+-- pushes a hit for no other.
+function Board.deals(w, ability)
+  local as = w.spec.abilities[w.spec.abilityIndex[ability]]
+  return as.power > 0 or as.perPoint > 0 or as.addCounter > 0
+end
+
 -- A board of real enemies of a class's run standing still, driven one
--- event at a time: strike(k, ability) hits the k-th enemy, and render draws
--- the board some seconds later.
+-- event at a time: strike(k, ability) sends the k-th enemy what the
+-- simulation pushes for ability, its shot and, if it deals damage, its hit;
+-- hit(k) lands a hit of the tower's with no shot, as a burn's tick does; and
+-- render draws the board some seconds later.
 function Board.still(class, era, n)
   local c, ns = Board.client(era)
   local w = Sim.newRun({ seed = 3, keystone = 1, class = class })
@@ -132,6 +141,10 @@ function Board.still(class, era, n)
   function s.strike(k, ability)
     local i = foes[k]
     ns.Board.onEvent("shot", s.tower, w.ent.id[i], 0, 0, ability)
+    if Board.deals(w, ability) then s.hit(k) end
+  end
+  function s.hit(k)
+    local i = foes[k]
     ns.Board.onEvent("hit", s.tower, w.ent.id[i], w.ent.x[i], w.ent.y[i], 20)
   end
   -- The same hit without its shot, pushed by the simulation: the driver

@@ -4,6 +4,14 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
+## Unreleased
+
+### Fixed
+
+- A shot or spell that deals no damage as it lands flies to its target like
+  every other: Serpent Sting's and Concussive Shot's arrows, a curse, a
+  silence. A trap no longer sends a stray bolt at a burning enemy.
+
 ## 0.1.1: window fade, pet portraits and a key binding
 
 ### Added

@@ -4,8 +4,8 @@ local addonName, ns = ...
 -- the hit that follows them. A shot with a target, or an arc, notes where
 -- the next hit on that target comes from; the hit then sends a tracer from
 -- there to the target. Hits land at once in the simulation, so the tracer
--- trails the hit's spark rather than leading it. A note no hit used is
--- dropped at the next render, which follows every drain.
+-- trails the hit's spark rather than leading it. A tracer's note that no
+-- hit used is dropped at the next render, which follows every drain.
 --
 -- An enemy's shot carries no ability (v is 0). Its tracer takes a colour
 -- of its own, so a bolt flying at the tower does not read as one of the
@@ -20,10 +20,14 @@ local addonName, ns = ...
 -- first along the tracer's path. It is the ability's own, a melee one's
 -- too (Content.missileOf in Content/SpellKits.lua), else its school's
 -- (Content.missileSchool). A pet's bite and a strike at arm's length that
--- lacks the melee tag (Content.missileOf's false) send nothing there. The
--- textures were checked on that client's build alone, as the impacts' were
--- (UI/Impacts.lua); another client keeps the tracer. A missile plays no
--- sound.
+-- lacks the melee tag (Content.missileOf's false) send nothing there, nor
+-- does a drop (a trap, a rain of fire): it lands on the ground, and acts
+-- later. The textures were checked on that client's build alone, as the
+-- impacts' were (UI/Impacts.lua); another client keeps the tracer. A
+-- missile plays no sound.
+--
+-- A shot that deals no damage (Serpent Sting, a curse) pushes no hit. Its
+-- missile flies all the same, to where its target is drawn (settle).
 --
 -- An area pushes no shot, so it takes an entry of its own to send one. One
 -- around the tower (Multi-Shot) sends a missile to each enemy it hits; a
@@ -299,6 +303,12 @@ local startAt, fromX, fromY, toX, toY, live = {}, {}, {}, {}, {}, {}
 -- colour or a missile's look), and the list of ids noted.
 local pendX, pendY, pendHow = {}, {}, {}
 local pendList, pendN = {}, 0
+-- The target id of the last shot or arc, while its missile waits for its
+-- hit (nil: none does), and the last render's scale, the tokens'.
+local waiting, drawnScale
+-- The missiles with no hit whose enemy was not drawn yet: their enemy, look
+-- and source.
+local lateId, lateHow, lateX, lateY, lateN = {}, {}, {}, {}, 0
 
 -- The missiles: LAYERS textures per slot, and per slot its look (nil:
 -- free), its start (false until the first render after its hit), its way
@@ -332,6 +342,8 @@ local function clearPending()
 		pendList[i] = nil
 	end
 	pendN = 0
+	waiting = nil
+	lateN = 0
 end
 
 local function note(id, x, y, how)
@@ -380,7 +392,7 @@ local function sent(id, col)
 	if not missiles then
 		return col
 	end
-	if hasBit(as.tags, Defs.TAG_PET) and as.range <= PET_CONTACT then
+	if as.act == Defs.ACT_DROP or hasBit(as.tags, Defs.TAG_PET) and as.range <= PET_CONTACT then
 		return nil
 	end
 	return LOOKS[ns.Content.missileSchool[as.school]] or col
@@ -460,6 +472,43 @@ local function launch(l, x0, y0, x1, y1)
 		t:SetAlpha(layer.a or 1)
 		t.kkStep = nil
 	end
+end
+
+-- Sends l from x0, y0 to where enemy id was last drawn; false if it was not.
+local function sendTo(id, l, x0, y0)
+	local x, y = ns.Board.tokenAt(id)
+	if not x then
+		return false
+	end
+	launch(l, x0, y0, x / drawnScale, y / drawnScale)
+	return true
+end
+
+-- Sends the missile that still waits for its hit. The simulation lands a
+-- shot's or an arc's own hit before anything else fires, so by the next
+-- shot, arc or area, the step's end or the render, it is known to have none.
+-- An enemy that dies before the render is not drawn by it, so the missile
+-- leaves at once; one that came since the last render is drawn by the next
+-- alone, so its missile leaves there (sendLate).
+local function settle()
+	local id = waiting
+	if not id then
+		return
+	end
+	waiting = nil
+	local l, x0, y0 = pendHow[id], pendX[id], pendY[id]
+	pendX[id], pendY[id], pendHow[id] = false, false, false
+	if not sendTo(id, l, x0, y0) then
+		lateN = lateN + 1
+		lateId[lateN], lateHow[lateN], lateX[lateN], lateY[lateN] = id, l, x0, y0
+	end
+end
+
+local function sendLate()
+	for i = 1, lateN do
+		sendTo(lateId[i], lateHow[i], lateX[i], lateY[i])
+	end
+	lateN = 0
 end
 
 -- Turns the picture of t, w by h, to fly along c, s (a heading's cosine
@@ -579,6 +628,7 @@ end
 -- An area's hits all come in its own step. A burn's tick in the next one
 -- comes from the tower too, and would pass for one more.
 function Bolts.newStep()
+	settle()
 	clearArea()
 end
 
@@ -603,6 +653,9 @@ function Bolts.onEvent(kind, a, b, x, y, v, simX, simY)
 			end
 			-- Only the first hit after the note: a burn's tick is no bolt.
 			pendX[b], pendY[b], pendHow[b] = false, false, false
+			if waiting == b then
+				waiting = nil
+			end
 		-- An area's hits follow it before any shot, and its step's burns come
 		-- before it.
 		elseif areaLook and a == areaBy and a ~= b and not areaHit[b] then
@@ -613,6 +666,7 @@ function Bolts.onEvent(kind, a, b, x, y, v, simX, simY)
 			end
 		end
 	elseif kind == "shot" or kind == "arc" then
+		settle()
 		clearArea()
 		if b and b > 0 and x and y then
 			local how = SHOT
@@ -626,12 +680,15 @@ function Bolts.onEvent(kind, a, b, x, y, v, simX, simY)
 			end
 			if how then
 				note(b, x, y, how)
+				-- A tracer (a colour, with no ms) flies on a hit alone.
+				waiting = how.ms and b or nil
 			elseif pendX[b] then
 				-- No tracer: a note left on this target is not this hit's.
 				pendX[b], pendY[b], pendHow[b] = false, false, false
 			end
 		end
 	elseif kind == "area" then
+		settle()
 		clearArea()
 		local l = b and b > 0 and x and y and missileOf(b)
 		if l then
@@ -663,6 +720,9 @@ function Bolts.flying()
 end
 
 function Bolts.render(scale, now)
+	drawnScale = scale
+	settle()
+	sendLate()
 	if pendN > 0 then
 		clearPending()
 	end
