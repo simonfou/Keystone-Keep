@@ -182,20 +182,43 @@ test("ranks: the share is blank after a reload until a wave has been played", fu
   local ans = lines()
   local w = Sim.newRun({ seed = 7, keystone = 1, class = "MAGE_RANKS" })
   T.own(w, 133)
-  play(w, park(w), 400, function() end)
-  check(ans.Ranks.share(w, w.spec.cardIndex[133], "CARD_133"), "a share while playing")
+  local s = park(w)
+  play(w, s, 400, function() end)
+  local function share(world)
+    return ans.Ranks.share(world, world.spec.cardIndex[133], "CARD_133")
+  end
+  check(share(w), "a share while playing")
   local r = assert(Sim.restore(Sim.snapshot(w)))
-  eq(ans.Ranks.share(r, r.spec.cardIndex[133], "CARD_133"), nil, "blank in the restored run")
+  eq(share(r), nil, "blank in the restored run")
+  -- The rest of the wave under way is only part of it: still blank.
+  play(r, s, 400, function() end)
+  eq(share(r), nil, "blank while the wave the reload cut goes on")
+  r.wave = r.wave + 1
+  play(r, s, 400, function() end)
+  check(share(r), "a share again once a whole wave was counted")
 end)
 
 test("ranks: the damage count changes nothing in the run", function()
-  local function run(forget)
+  -- Fills the count with values no fight made, so that a step which read
+  -- any of them would go differently.
+  local function poison(w)
+    local t = w.cache.tally
+    for _, b in ipairs(t.buckets) do
+      b.wave, b.total = w.wave, 1000000000
+      for i = 1, t.abilityN do b.ability[i] = 1000000000 end
+      for i = 1, t.statusN do b.status[i] = 1000000000 end
+    end
+    for k = 1, #t.from do t.from[k] = 1 end
+  end
+  local function run(touch)
     local w = Sim.newRun({ seed = 11, keystone = 1, class = "MAGE" })
     for _ = 1, 1500 do
-      if w.draft.open == 1 then Sim.queueInput(w, "pick", 0) end
-      if forget then w.cache.tally = Sim.Tally.new(w.spec) end
+      -- The starter draft cannot be skipped; later ones are.
+      if w.draft.open == 1 then Sim.queueInput(w, "pick", w.draft.n == 0 and 1 or 0) end
+      if touch then poison(w) end
       Sim.step(w)
     end
+    check(w.tick > 1000, "the run was fought: " .. w.tick)
     return Sim.snapshot(w)
   end
   eq(run(true), run(false), "the same run whatever was counted")
