@@ -3,7 +3,8 @@ local addonName, ns = ...
 -- The overlay's panels: run setup, which is also the main menu's home
 -- (UI/Menu.lua adds a tile for each section), the draft, and the sections
 -- registered with Menu: talents (the class tree and The Keep), the
--- leaderboard (the player's own records) and the options here. Each is a fixed-size frame scaled down to fit the arena;
+-- leaderboard (the player's own records, and their friends') and the
+-- options here. Each is a fixed-size frame scaled down to fit the arena;
 -- the window shows one at a time. Progress changes go through
 -- Sim.Progress, picks, Refreshes and Banishes through queued inputs.
 --
@@ -160,6 +161,52 @@ local function panel(parent, name, w, h)
 	frames[name] = p
 	fit(p)
 	return p
+end
+
+-- Makes p extra units higher than its section declared: for a section whose
+-- height is known only once every file has loaded.
+local function growPanel(p, extra)
+	p.kkH = p.kkH + extra
+	p:SetSize(p.kkW, p.kkH)
+	fit(p)
+end
+
+local function setShown(region, on)
+	if on then
+		region:Show()
+	else
+		region:Hide()
+	end
+end
+
+-- A tab button of a section, w by h at x, y from the panel's top centre;
+-- Panels.selectTab shows which one is open.
+function Panels.tab(p, w, h, x, y, text, onClick)
+	local t = CreateFrame("Button", nil, p)
+	t:SetSize(w, h)
+	t:SetPoint("TOPLEFT", p, "TOP", x, y)
+	t.back = t:CreateTexture(nil, "BACKGROUND")
+	t.back:SetAllPoints(t)
+	t.back:SetColorTexture(0.1, 0.1, 0.1, 0.8)
+	t.line = t:CreateTexture(nil, "ARTWORK")
+	t.line:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, 0)
+	t.line:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
+	t.line:SetHeight(2)
+	t.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+	t.text = label(t, "GameFontNormalSmall")
+	t.text:SetPoint("CENTER", t, "CENTER", 0, 1)
+	t.text:SetText(text)
+	t:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	t:SetScript("OnClick", onClick)
+	return t
+end
+
+-- Darker than GREY: the open tab must stand out beside the others.
+local TAB_GREY = { 0.6, 0.6, 0.6 }
+function Panels.selectTab(t, on)
+	local c = on and GOLD or TAB_GREY
+	t.text:SetTextColor(c[1], c[2], c[3])
+	setShown(t.line, on)
 end
 
 -- A section's panel, built by Menu on the section's first open.
@@ -1229,10 +1276,12 @@ end
 -- Leaderboard: the player's own records, one row a class (its best win
 -- and what playing that run again found, then its best Endless run in
 -- the colour of what playing that one again found), ranked as
--- Leaderboard.rows ranks them, then the last runs played. While the panel
--- shows, its OnUpdate runs the verifier (UI/Leaderboard.lua) and
--- refreshes the rows when a verdict or a percent changed. Hovering a row
--- explains its states.
+-- Leaderboard.rows ranks them, then the last runs played. Where the
+-- friends' scores exist (Friends.available), two tabs over the rows turn
+-- to the player's best and each friend's, in the same columns. While the
+-- panel shows, its OnUpdate runs the verifier (UI/Leaderboard.lua) and the
+-- exchange (UI/Friends.lua), and refreshes the rows when a verdict, a
+-- percent or a friend's score changed. Hovering a row explains its states.
 
 -- In units from the panel's top left: the columns' left edges, the rows'
 -- tops and steps. Each column is as wide as its longest text at the
@@ -1244,6 +1293,11 @@ local RECORD_LEFT, RECORD_RIGHT = 16, 264
 local RECORD_KEY_X, RECORD_STATE_X, RECORD_ENDLESS_X = 80, 112, 196
 local HEAD_Y, RECORD_TOP, RECORD_STEP = -52, -66, 14
 local RECENT_HEAD_Y, RECENT_TOP, RECENT_STEP = -212, -226, 12
+-- The tabs take TABS_ROOM under the title, which the panel grows by. The
+-- Friends page has the recent runs' room too: FRIEND_ROWS rows, then its
+-- line, which also stands alone where the rows would when there is none.
+local TABS_ROOM, RECORD_TAB_W, RECORD_TAB_H, RECORD_TAB_GAP, RECORD_TAB_Y = 20, 70, 18, 4, -32
+local FRIEND_ROWS, FRIEND_LINE_GAP = 13, 8
 local RECORD_COLOUR = {
 	verified = GOOD, checking = GOLD, waiting = GREY, differs = BAD, older = GREY, unkept = GREY, nowin = GREY,
 }
@@ -1255,6 +1309,16 @@ local RECORD_TIP = {
 	verified = "RECORD_VERIFIED_TIP", checking = "RECORD_CHECKING_TIP", waiting = "RECORD_WAITING_TIP",
 	differs = "RECORD_DIFFERS_TIP", unkept = "RECORD_UNKEPT_TIP", nowin = "RECORD_NOWIN_TIP",
 }
+
+-- The same states, of a run a friend sent.
+local FRIEND_TIP = {
+	verified = "FRIENDS_VERIFIED_TIP", checking = "FRIENDS_CHECKING_TIP", waiting = "FRIENDS_WAITING_TIP",
+	differs = "FRIENDS_DIFFERS_TIP", nowin = "FRIENDS_NOWIN_TIP",
+}
+
+local function className(class)
+	return ns.L["CLASS_" .. class] or class
+end
 
 local function recordStateText(row)
 	local L = ns.L
@@ -1271,30 +1335,41 @@ local function recordTooltip(b)
 		return
 	end
 	local L = ns.L
-	local text
-	if row.state == "older" then
-		text = string.format(L.RECORD_OLDER_TIP_FMT, row.sim or 0)
-	else
-		text = L[RECORD_TIP[row.state]]
+	local lines = {}
+	-- A row of the Friends page is a player's, so it names each run's class.
+	if row.page and row.class then
+		lines[1] = line(string.format(L.FRIENDS_BEST_TIP_FMT, row.keystone, className(row.class)), WHITE)
 	end
-	local lines = { line(text, WHITE) }
+	if row.state == "older" then
+		lines[#lines + 1] = line(string.format(row.name and L.FRIENDS_OLDER_TIP_FMT or L.RECORD_OLDER_TIP_FMT, row.sim or 0),
+			WHITE)
+	elseif row.page and not row.name and row.state == "nowin" then
+		lines[#lines + 1] = line(L.FRIENDS_YOU_NOWIN_TIP, WHITE)
+	else
+		lines[#lines + 1] = line(L[(row.name and FRIEND_TIP or RECORD_TIP)[row.state]], WHITE)
+	end
 	local e = row.endless
 	if e then
-		local c = RECORD_COLOUR[e.state]
-		lines[2] = line(string.format(L.RECORD_ENDLESS_TIP_FMT, e.keystone, e.wave, recordStateText(e)), c)
+		local text
+		if row.page then
+			text = string.format(L.FRIENDS_ENDLESS_TIP_FMT, e.keystone, e.wave, className(e.class), recordStateText(e))
+		else
+			text = string.format(L.RECORD_ENDLESS_TIP_FMT, e.keystone, e.wave, recordStateText(e))
+		end
+		lines[#lines + 1] = line(text, RECORD_COLOUR[e.state])
 	end
-	showTooltip(b, L["CLASS_" .. row.class] or row.class, lines)
+	showTooltip(b, row.page and (row.name or L.FRIENDS_YOU) or className(row.class), lines)
 end
 
--- Row i of the records, made on first use: the class, its best keystone,
--- its state and its best Endless run across one line the pointer can
--- hover.
+-- Row i of either page, made on first use: the class or the friend, the
+-- best keystone, its state and the best Endless run across one line the
+-- pointer can hover.
 local function recordRow(p, i)
 	local b = p.rows[i]
 	if b then
 		return b
 	end
-	local y = RECORD_TOP - (i - 1) * RECORD_STEP
+	local y = RECORD_TOP - p.kkExtra - (i - 1) * RECORD_STEP
 	b = CreateFrame("Button", nil, p)
 	b:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, y)
 	b:SetSize(RECORD_RIGHT - RECORD_LEFT, RECORD_STEP)
@@ -1316,19 +1391,15 @@ local function recordRow(p, i)
 	return b
 end
 
-local function refreshRecords(p)
-	local L, Leaderboard = ns.L, ns.Leaderboard
-	p.rules:SetText(string.format(L.LEADERBOARD_RULES_FMT, ns.Sim.SIM_VERSION))
-	p.headClass:SetText(L.RECORD_CLASS)
-	p.headKey:SetText(L.RECORD_BEST)
-	p.headState:SetText(L.RECORD_REPLAY)
-	p.headEndless:SetText(L.RECORD_ENDLESS)
-	local rows = Leaderboard.rows()
-	for i = 1, #rows do
+-- Shows rows, those past the first shown hidden, each under the name
+-- nameOf gives it.
+local function showRows(p, rows, shown, nameOf)
+	local L = ns.L
+	for i = 1, shown do
 		local row = rows[i]
 		local b = recordRow(p, i)
 		b.kkRow = row
-		b.name:SetText(L["CLASS_" .. row.class] or row.class)
+		b.name:SetText(nameOf(row))
 		b.key:SetText(row.keystone > 0 and string.format(L.RECORD_KEY_FMT, row.keystone) or "")
 		local c = RECORD_COLOUR[row.state]
 		b.state:SetText(recordStateText(row))
@@ -1343,16 +1414,20 @@ local function refreshRecords(p)
 		end
 		b:Show()
 	end
-	for i = #rows + 1, #p.rows do
+	for i = shown + 1, #p.rows do
 		p.rows[i]:Hide()
 	end
+end
+
+local function refreshRecent(p)
+	local L = ns.L
 	p.recentHead:SetText(L.RECENT_RUNS)
-	local recent = Leaderboard.recent()
+	local recent = ns.Leaderboard.recent()
 	for i = 1, #p.recent do
 		local e = recent[i]
 		local text = ""
 		if e then
-			local name = L["CLASS_" .. e.class] or e.class
+			local name = className(e.class)
 			if e.endless then
 				text = string.format(L.RECENT_ENDLESS_FMT, name, e.keystone, e.wave)
 			elseif e.status == "won" then
@@ -1365,40 +1440,135 @@ local function refreshRecords(p)
 		end
 		p.recent[i]:SetText(text)
 	end
+end
+
+local function rowClass(row)
+	return className(row.class)
+end
+
+local function rowPlayer(row)
+	return row.name or ns.L.FRIENDS_YOU
+end
+
+-- The Friends page: the player's row and their friends', then a line for
+-- what is missing: the option off, or no friend heard from yet, or the
+-- rows past FRIEND_ROWS.
+local function refreshFriends(p)
+	local L = ns.L
+	local on = ns.Friends.isOn()
+	local rows = on and ns.Leaderboard.friendRows() or {}
+	for _, row in ipairs(rows) do
+		row.page = true
+	end
+	local shown = min(#rows, FRIEND_ROWS)
+	showRows(p, rows, shown, rowPlayer)
+	local text = ""
+	if not on then
+		text = L.FRIENDS_OFF
+	elseif #rows == 1 then
+		text = L.FRIENDS_NONE
+	elseif #rows > shown then
+		text = string.format(L.FRIENDS_MORE_FMT, #rows - shown)
+	end
+	p.friendsLine:SetText(text)
+	p.friendsLine:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT,
+		RECORD_TOP - p.kkExtra - shown * RECORD_STEP - (shown > 0 and FRIEND_LINE_GAP or 0))
+	return on
+end
+
+local function refreshRecords(p)
+	local L = ns.L
+	local onFriends = p.tabs ~= nil and p.kkTab == "friends"
+	p.rules:SetText(string.format(onFriends and L.FRIENDS_RULES_FMT or L.LEADERBOARD_RULES_FMT, ns.Sim.SIM_VERSION))
+	p.headClass:SetText(onFriends and L.FRIENDS_NAME or L.RECORD_CLASS)
+	p.headKey:SetText(L.RECORD_BEST)
+	p.headState:SetText(L.RECORD_REPLAY)
+	p.headEndless:SetText(L.RECORD_ENDLESS)
+	local heads = true
+	if onFriends then
+		heads = refreshFriends(p)
+	else
+		local rows = ns.Leaderboard.rows()
+		showRows(p, rows, #rows, rowClass)
+		refreshRecent(p)
+	end
+	for _, f in ipairs({ p.headClass, p.headKey, p.headState, p.headEndless }) do
+		setShown(f, heads)
+	end
+	setShown(p.recentHead, not onFriends)
+	for _, f in ipairs(p.recent) do
+		setShown(f, not onFriends)
+	end
+	if p.tabs then
+		setShown(p.friendsLine, onFriends)
+		for _, t in ipairs(p.tabs) do
+			Panels.selectTab(t, t.kkTab == p.kkTab)
+		end
+	end
 	-- The tooltip under the pointer follows its row.
 	if tipOwner and tipOwner.kkRow and tipOwner:IsShown() then
 		recordTooltip(tipOwner)
 	end
 end
 
+local function buildRecordTabs(p)
+	local L = ns.L
+	local names = { { "mine", L.RECORD_TAB_MINE }, { "friends", L.RECORD_TAB_FRIENDS } }
+	p.tabs, p.kkTab = {}, "mine"
+	local left = -(#names * RECORD_TAB_W + (#names - 1) * RECORD_TAB_GAP) / 2
+	for i, tab in ipairs(names) do
+		local t = Panels.tab(p, RECORD_TAB_W, RECORD_TAB_H, left + (i - 1) * (RECORD_TAB_W + RECORD_TAB_GAP),
+			RECORD_TAB_Y, tab[2], function(self)
+				p.kkTab = self.kkTab
+				refreshRecords(p)
+			end)
+		t.kkTab = tab[1]
+		p.tabs[i] = t
+	end
+	p.friendsLine = label(p, "GameFontDisableSmall")
+	p.friendsLine:SetWidth(RECORD_RIGHT - RECORD_LEFT)
+	p.friendsLine:SetJustifyH("LEFT")
+end
+
 local function buildRecords(p)
+	p.kkExtra = 0
+	if ns.Friends.available() then
+		p.kkExtra = TABS_ROOM
+		growPanel(p, TABS_ROOM)
+		buildRecordTabs(p)
+		p:HookScript("OnShow", function()
+			ns.Friends.opened()
+		end)
+	end
+	local headY = HEAD_Y - p.kkExtra
 	p.rules = label(p, "GameFontDisableSmall")
-	p.rules:SetPoint("TOP", p, "TOP", 0, -32)
+	p.rules:SetPoint("TOP", p, "TOP", 0, -32 - p.kkExtra)
 	p.headClass = cardLine(p, "GameFontNormalSmall")
-	p.headClass:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, HEAD_Y)
+	p.headClass:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, headY)
 	p.headClass:SetWidth(RECORD_KEY_X - RECORD_LEFT - 4)
 	p.headKey = cardLine(p, "GameFontNormalSmall")
-	p.headKey:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_KEY_X, HEAD_Y)
+	p.headKey:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_KEY_X, headY)
 	p.headKey:SetWidth(RECORD_STATE_X - RECORD_KEY_X - 4)
 	p.headState = cardLine(p, "GameFontNormalSmall")
-	p.headState:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_STATE_X, HEAD_Y)
+	p.headState:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_STATE_X, headY)
 	p.headState:SetWidth(RECORD_ENDLESS_X - RECORD_STATE_X - 4)
 	p.headEndless = cardLine(p, "GameFontNormalSmall")
-	p.headEndless:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_ENDLESS_X, HEAD_Y)
+	p.headEndless:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_ENDLESS_X, headY)
 	p.headEndless:SetWidth(RECORD_RIGHT - RECORD_ENDLESS_X)
 	p.rows = {}
 	p.recentHead = cardLine(p, "GameFontNormalSmall")
-	p.recentHead:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_HEAD_Y)
+	p.recentHead:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_HEAD_Y - p.kkExtra)
 	p.recentHead:SetWidth(RECORD_RIGHT - RECORD_LEFT)
 	p.recent = {}
 	for i = 1, ns.Sim.Records.RECENT_MAX do
 		local f = cardLine(p)
-		f:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_TOP - (i - 1) * RECENT_STEP)
+		f:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, RECENT_TOP - p.kkExtra - (i - 1) * RECENT_STEP)
 		f:SetWidth(RECORD_RIGHT - RECORD_LEFT)
 		p.recent[i] = f
 	end
 	p:SetScript("OnUpdate", function(self)
-		if ns.Leaderboard.update() then
+		local ran, heard = ns.Leaderboard.update(), ns.Friends.update()
+		if ran or heard then
 			refreshRecords(self)
 		end
 	end)
@@ -1406,8 +1576,9 @@ end
 
 ---------------------------------------------------------------------------
 -- Options: the brag's mute and channel, the spell-sound mute, the
--- choice of what combat does and the version notice's switch, opened by the
--- title bar's gear. Each control writes through Brag, Skin, Fade or
+-- choice of what combat does, the friends' scores where they exist
+-- (Friends.available) and the version notice's switch, opened by the title
+-- bar's gear. Each control writes through Brag, Skin, Fade, Friends or
 -- VersionCheck, the same calls the game's settings panel makes, and every
 -- refresh reads the setting back: a change they refuse shows as refused,
 -- and one made elsewhere shows here.
@@ -1421,6 +1592,9 @@ local RADIO_STEP = 80
 local RADIO_LABEL_W = RADIO_STEP - OPTION_RADIO - 8
 local MUTE_Y, SOUND_Y, CHANNEL_Y, RADIO_Y = -42, -68, -100, -118
 local COMBAT_Y, COMBAT_RADIO_Y, VERSION_Y, OPTION_HINT_Y = -144, -162, -188, -218
+-- The friends' box takes the version notice's place, which moves down by
+-- this with the hint under it; the panel grows by as much.
+local FRIENDS_ROOM = 26
 
 -- A check button of template at x, y from the panel's top left, its label
 -- right of it over width units; clicks on the label count as on the box.
@@ -1543,8 +1717,8 @@ local function refreshOptions(p)
 	end
 	p.reset:SetText(L.RESET_BUTTON)
 	p.reset:SetEnabled(not Brag.unreadSaved())
-	-- Saved data that did not load takes neither an unmute nor the notice
-	-- turned on, so their boxes cannot change while it holds.
+	-- Saved data that did not load takes no unmute, no notice and no friends'
+	-- scores turned on, so their boxes cannot change while it holds.
 	local open = Brag.enabled() and not Brag.unreadSaved()
 	p.mute.labelText:SetText(L.SETTING_MUTE)
 	p.mute:SetChecked(Brag.muted())
@@ -1565,6 +1739,11 @@ local function refreshOptions(p)
 		r.labelText:SetText(ns.Fade.combatLabel(r.kkChoice))
 		r:SetChecked(r.kkChoice == combat)
 		setOptionEnabled(r, Brag.enabled())
+	end
+	if p.friends then
+		p.friends.labelText:SetText(L.SETTING_FRIENDS)
+		p.friends:SetChecked(ns.Friends.isOn())
+		setOptionEnabled(p.friends, open)
 	end
 	p.version.labelText:SetText(L.SETTING_VERSION)
 	p.version:SetChecked(VersionCheck.isOn())
@@ -1627,7 +1806,20 @@ local function buildOptions(p)
 		p.combats[i] = r
 	end
 
-	p.version = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y, OPTION_LABEL_W, function(self)
+	local extra = 0
+	if ns.Friends.available() then
+		extra = FRIENDS_ROOM
+		growPanel(p, extra)
+		p.friends = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y, OPTION_LABEL_W, function(self)
+			ns.Friends.setOn(self:GetChecked() and true or false)
+			refreshOptions(p)
+		end)
+		p.friends:SetScript("OnEnter", function(self)
+			showTooltip(self, ns.L.SETTING_FRIENDS, { line(ns.L.SETTING_FRIENDS_TIP, WHITE) })
+		end)
+	end
+
+	p.version = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y - extra, OPTION_LABEL_W, function(self)
 		ns.VersionCheck.setOn(self:GetChecked() and true or false)
 		refreshOptions(p)
 	end)
@@ -1636,7 +1828,7 @@ local function buildOptions(p)
 	end)
 
 	p.hint = label(p)
-	p.hint:SetPoint("TOP", p, "TOP", 0, OPTION_HINT_Y)
+	p.hint:SetPoint("TOP", p, "TOP", 0, OPTION_HINT_Y - extra)
 	p.hint:SetWidth(W - 2 * OPTION_LEFT)
 
 	p.reset = button(p, RESET_BUTTON_W, function()
@@ -1653,6 +1845,10 @@ local function buildOptions(p)
 	-- hides on its own.
 	p.settingsWidgets = { p.mute, p.mute.labelText, p.spellSound, p.spellSound.labelText, p.channel, p.combat,
 		p.version, p.version.labelText, p.hint, p.reset }
+	if p.friends then
+		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends
+		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends.labelText
+	end
 	for _, radios in ipairs({ p.channels, p.combats }) do
 		for _, r in ipairs(radios) do
 			p.settingsWidgets[#p.settingsWidgets + 1] = r
@@ -1774,7 +1970,9 @@ ns.Menu.register({
 	id = "options",
 	order = 90,
 	label = "OPTIONS",
-	tip = "OPTIONS_TIP",
+	tip = function()
+		return { ns.Friends.available() and ns.L.OPTIONS_FRIENDS_TIP or ns.L.OPTIONS_TIP }
+	end,
 	icon = 134063,
 	width = W,
 	height = H,

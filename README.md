@@ -63,7 +63,9 @@ unless the mouse is over it, and the run plays on.
   wave 50 ends it. Endless pays no points. A won run waits on its victory
   screen, with Endless on offer, through a `/reload` or a logout.
 - **Leaderboard**: your own best win and best Endless run with each class,
-  each replayed to verify it. Records are not exchanged with friends yet.
+  each replayed to verify it. A development copy can also exchange them with
+  friends (**Share best scores with friends** in Options, off at install);
+  a released one cannot until two players have tested it in game.
 - **Codex**: every card, enemy, boss and affix, unseen until a run shows it,
   then picked, killed or beaten.
 - **Achievements**: forty-one goals reached once for good: wins at keystone
@@ -155,10 +157,12 @@ Lua errors show in game after `/console scriptErrors 1`.
 
 A checkout, linked or copied, is a development copy: it also takes the test
 commands `/kk grant <n>` (talent points) and `/kk unlock <n>` (keystone
-levels). A released copy, built by `tools/package.sh` ([Releasing](#releasing)),
-has neither command and does not list them: `git archive` stamps the commit's
+levels), and has the friends' scores, for their test between two players
+(docs/design.md, section 9). A released copy, built by `tools/package.sh`
+([Releasing](#releasing)), has none of them and does not list the commands:
+`git archive` stamps the commit's
 hash into `Core/Namespace.lua`. GitHub's Download ZIP is stamped the same way.
-Zipping a checkout's folder would ship the commands.
+Zipping a checkout's folder would ship all three.
 
 ### Typing test lines into the game
 

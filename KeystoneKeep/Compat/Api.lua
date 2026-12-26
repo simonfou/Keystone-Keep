@@ -149,6 +149,20 @@ function Api.reportError(msg)
 	return (pcall(handler, msg))
 end
 
+local function handOn(err)
+	Api.reportError(tostring(err))
+	return err
+end
+
+-- Runs fn(...) so that an error goes to the client's error handler and
+-- never stops the caller.
+function Api.guarded(fn, ...)
+	local n, args = select("#", ...), { ... }
+	xpcall(function()
+		fn(unpack(args, 1, n))
+	end, handOn)
+end
+
 -- Whether Blizzard's game menu is shown; nil when the client has none.
 function Api.gameMenuShown()
 	local menu = _G.GameMenuFrame
@@ -456,14 +470,18 @@ function Api.sendChat(text, chatType)
 	return (pcall(send, text, chatType))
 end
 
--- Addon messages: the version notice's one prefix, to the guild only. They
--- never show in any chat window.
+-- Addon messages never show in any chat window. Two prefixes: the version
+-- notice's, to the guild only, and the friends' scores', to one friend at
+-- a time. The client allows each prefix so many messages, so neither
+-- feature spends the other's.
 Api.ADDON_PREFIX = "KeystoneKeep"
+Api.FRIENDS_PREFIX = "KeystoneKeepFr"
 local ADDON_TEXT_MAX = 16
+local ADDON_BYTES_MAX = 255
 
--- Registers ADDON_PREFIX with the client, on Forever only. Whether the
--- prefix is registered: newly, or already.
-function Api.registerAddonPrefix()
+-- Registers prefix (ADDON_PREFIX when nil) with the client, on Forever
+-- only. Whether it is registered: newly, or already.
+function Api.registerAddonPrefix(prefix)
 	if Client.key ~= "forever" then
 		return false
 	end
@@ -471,7 +489,7 @@ function Api.registerAddonPrefix()
 	if not register then
 		return false
 	end
-	local ok, result = pcall(register, Api.ADDON_PREFIX)
+	local ok, result = pcall(register, prefix or Api.ADDON_PREFIX)
 	if not ok then
 		return false
 	end
@@ -481,7 +499,7 @@ function Api.registerAddonPrefix()
 	return result == (success or 0) or result == (duplicate or 1) or result == true
 end
 
--- The addon's one addon message. It sends only while the saved data
+-- The version notice's one message. It sends only while the saved data
 -- loaded this session and holds versionNotice == true exactly, on Forever,
 -- under ADDON_PREFIX to the guild, a text that is a version "a.b.c" alone.
 -- Returns whether the client queued it; a refusal, a throttle, a lockdown
@@ -508,6 +526,178 @@ function Api.sendAddonVersion(text)
 	result = Client.unsecret(result)
 	local success = Client.lookup("Enum.SendAddonMessageResult.Success")
 	return result == (success or 0) or result == true
+end
+
+-- Sends text under FRIENDS_PREFIX to one friend, as Api.friends gives them:
+-- over Battle.net to a game account's id (route "BN"), else as an addon
+-- whisper to a character's name. It sends only while the saved data loaded
+-- this session and holds friendScores == true exactly, on Forever. Returns
+-- "sent", "wait" (the client holds addon messages back for now: a throttle
+-- or a lockdown) or "refused", then the client's own answer when it gave
+-- one. A call that answers nothing raised nothing: it reads as sent.
+function Api.sendFriendData(text, route, target)
+	if ns.state.savedUnread ~= false or ns.state.dbNewer or type(ns.db) ~= "table"
+		or type(ns.db.settings) ~= "table" or ns.db.settings.friendScores ~= true then
+		return "refused"
+	end
+	if Client.key ~= "forever" then
+		return "refused"
+	end
+	if type(text) ~= "string" or text == "" or #text > ADDON_BYTES_MAX then
+		return "refused"
+	end
+	local ok, result
+	if route == "BN" then
+		local send = Client.getFunction("C_BattleNet.SendGameData")
+		if not send or type(target) ~= "number" then
+			return "refused"
+		end
+		ok, result = pcall(send, target, Api.FRIENDS_PREFIX, text)
+	else
+		local send = Client.getFunction("C_ChatInfo.SendAddonMessage")
+		if not send or type(target) ~= "string" or target == "" then
+			return "refused"
+		end
+		ok, result = pcall(send, Api.FRIENDS_PREFIX, text, "WHISPER", target)
+	end
+	if not ok then
+		return "refused"
+	end
+	result = Client.unsecret(result)
+	local function is(name, number)
+		return result == (Client.lookup("Enum.SendAddonMessageResult." .. name) or number)
+	end
+	if result == nil or is("Success", 0) or result == true then
+		return "sent", result
+	elseif is("AddonMessageThrottle", 3) or is("ChannelThrottle", 8) or is("AddOnMessageLockdown", 11) then
+		return "wait", result
+	end
+	return "refused", result
+end
+
+-- What fn(...) answers, or nil when the client lacks fn, it raises or its
+-- answer is secret.
+local function answer(path, ...)
+	local fn = Client.getFunction(path)
+	if not fn then
+		return nil
+	end
+	local ok, value = pcall(fn, ...)
+	if not ok then
+		return nil
+	end
+	return Client.unsecret(value)
+end
+
+local function text(v)
+	v = Client.unsecret(v)
+	return type(v) == "string" and v ~= "" and v or nil
+end
+
+-- A character's name as one key, whichever way the client writes it: the
+-- friends list, a whisper's sender and UnitName may each add the realm, or
+-- part a Forever surname from its name with a space or a hyphen. The
+-- player's own realm and Forever's ruleset realms ("CAMWOWUS1Realm2PvP")
+-- are dropped, every other hyphen reads as a space.
+function Api.nameKey(name)
+	name = text(name)
+	if not name then
+		return nil
+	end
+	local lead, realm = string.match(name, "^(.+)%-([^%-]+)$")
+	if realm and (realm == answer("GetNormalizedRealmName")
+		or string.find(string.lower(realm), "^camwow%a+%d+realm%d+%a*$")) then
+		name = lead
+	end
+	return (string.gsub(name, "[%s%-]+", " "))
+end
+
+-- The Battle.net friends, each with the game accounts that run this game
+-- now. battleTag is the account's lasting name; accountName may be a text
+-- the client reads for the screen only, and bnetAccountID lasts a session.
+local function battleNetFriends(out, characters)
+	local total = answer("BNGetNumFriends")
+	local program = Client.lookup("BNET_CLIENT_WOW") or "WoW"
+	local project = Client.lookup("WOW_PROJECT_ID")
+	for i = 1, type(total) == "number" and total or 0 do
+		local account = answer("C_BattleNet.GetFriendAccountInfo", i)
+		local tag = type(account) == "table" and text(account.battleTag)
+		if tag then
+			local f = { key = "B:" .. tag, name = string.match(tag, "^(.+)#%d+$") or tag, route = "BN", online = false,
+				ids = {} }
+			local n = answer("C_BattleNet.GetFriendNumGameAccounts", i)
+			for j = 1, type(n) == "number" and n or 0 do
+				local g = answer("C_BattleNet.GetFriendGameAccountInfo", i, j)
+				local id = type(g) == "table" and Client.unsecret(g.gameAccountID)
+				if type(id) == "number" and Client.unsecret(g.isOnline) == true and Client.unsecret(g.clientProgram) == program
+					and Client.unsecret(g.wowProjectID) == project then
+					f.ids[id] = true
+					if not f.online then
+						f.online, f.target = true, id
+					end
+					local guid = text(g.playerGuid)
+					if guid then
+						characters[guid] = true
+					end
+				end
+			end
+			out[#out + 1] = f
+		end
+	end
+end
+
+-- The characters on the friends list, but for those already in out as a
+-- Battle.net friend's (characters: their GUIDs).
+local function characterFriends(out, characters)
+	if answer("C_FriendList.IsLegacyFriendSystemEnabled") == false then
+		return
+	end
+	local total = answer("C_FriendList.GetNumFriends")
+	for i = 1, type(total) == "number" and total or 0 do
+		local info = answer("C_FriendList.GetFriendInfoByIndex", i)
+		local name = type(info) == "table" and text(info.name)
+		local guid = type(info) == "table" and text(info.guid)
+		if name and guid and not characters[guid] then
+			out[#out + 1] = { key = "C:" .. guid, name = name, route = "WHISPER", target = name,
+				online = Client.unsecret(info.connected) == true, nameKey = Api.nameKey(name) }
+		end
+	end
+end
+
+-- The player's friends, Battle.net's first, on Forever: { key (lasts across
+-- sessions), name, online (in this game now), route and target (what
+-- Api.sendFriendData takes; no target while offline on Battle.net), then
+-- ids (the game accounts Battle.net gives a message's sender as) or
+-- nameKey (a whisper's sender, by Api.nameKey) }. A friend on both lists
+-- counts once, as the Battle.net one.
+function Api.friends()
+	local out, characters = {}, {}
+	if Client.key == "forever" then
+		battleNetFriends(out, characters)
+		characterFriends(out, characters)
+	end
+	return out
+end
+
+-- Asks the server for the friends list again: the client may hold none
+-- until something asks.
+function Api.refreshFriends()
+	if answer("C_FriendList.IsLegacyFriendSystemEnabled") ~= false then
+		answer("C_FriendList.ShowFriends")
+	end
+end
+
+-- Whether the player shows as offline to their Battle.net friends; false
+-- when the client does not say.
+function Api.appearsOffline()
+	local get = Client.getFunction("BNGetInfo")
+	if not get then
+		return false
+	end
+	local ok, _, _, id = pcall(get)
+	id = ok and Client.unsecret(id) or nil
+	local info = id ~= nil and answer("C_BattleNet.GetAccountInfoByID", id)
+	return type(info) == "table" and Client.unsecret(info.appearOffline) == true
 end
 
 -- Runs fn once, seconds from now, on the client's timer. false when the
@@ -590,11 +780,11 @@ end
 
 -- Registers the addon's category in the game's settings, on Forever only:
 -- a checkbox, with def.spellSound a second one beside it, a dropdown, with
--- def.combat a second one, and with def.check2 another checkbox, in a
--- vertical list. def = { name, check = { variable, label, tooltip, default, get,
+-- def.combat a second one, and with def.friends and def.check2 a checkbox
+-- each, in a vertical list. def = { name, check = { variable, label, tooltip, default, get,
 -- set }, spellSound = (as check), choice = { variable, label, tooltip,
 -- default, get, set, options = { { value, label }, ... } }, combat = (as
--- choice), check2 = (as check) }.
+-- choice), friends = (as check), check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
 function Api.registerSettings(def)
@@ -606,14 +796,14 @@ function Api.registerSettings(def)
 		return nil
 	end
 	local category = S.RegisterVerticalLayoutCategory(def.name)
-	local c = def.check
-	local checkSetting = S.RegisterProxySetting(category, c.variable, "boolean", c.label, c.default, c.get, c.set)
-	S.CreateCheckbox(category, checkSetting, c.tooltip)
-	local c3 = def.spellSound
-	if c3 then
-		local setting3 = S.RegisterProxySetting(category, c3.variable, "boolean", c3.label, c3.default, c3.get, c3.set)
-		S.CreateCheckbox(category, setting3, c3.tooltip)
+	local function checkbox(c)
+		if c then
+			local setting = S.RegisterProxySetting(category, c.variable, "boolean", c.label, c.default, c.get, c.set)
+			S.CreateCheckbox(category, setting, c.tooltip)
+		end
 	end
+	checkbox(def.check)
+	checkbox(def.spellSound)
 	local function dropdown(d)
 		local setting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
 		-- The options are built here, so a call that fails leaves no category;
@@ -631,11 +821,8 @@ function Api.registerSettings(def)
 	if def.combat then
 		dropdown(def.combat)
 	end
-	local c2 = def.check2
-	if c2 then
-		local setting2 = S.RegisterProxySetting(category, c2.variable, "boolean", c2.label, c2.default, c2.get, c2.set)
-		S.CreateCheckbox(category, setting2, c2.tooltip)
-	end
+	checkbox(def.friends)
+	checkbox(def.check2)
 	S.RegisterAddOnCategory(category)
 	return category:GetID()
 end

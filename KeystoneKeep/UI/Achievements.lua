@@ -725,22 +725,7 @@ local function build(p)
 	p.tabs = {}
 	local left = -(#TABS * TAB_W + (#TABS - 1) * TAB_GAP) / 2
 	for i, tab in ipairs(TABS) do
-		local t = CreateFrame("Button", nil, p)
-		t:SetSize(TAB_W, TAB_H)
-		t:SetPoint("TOPLEFT", p, "TOP", left + (i - 1) * (TAB_W + TAB_GAP), TAB_TOP)
-		t.back = t:CreateTexture(nil, "BACKGROUND")
-		t.back:SetAllPoints(t)
-		t.back:SetColorTexture(0.1, 0.1, 0.1, 0.8)
-		t.line = t:CreateTexture(nil, "ARTWORK")
-		t.line:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, 0)
-		t.line:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
-		t.line:SetHeight(2)
-		t.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
-		t.text = Panels.label(t, "GameFontNormalSmall")
-		t.text:SetPoint("CENTER", t, "CENTER", 0, 1)
-		t.text:SetText(names[tab])
-		t:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-		t:SetScript("OnClick", function()
+		local t = Panels.tab(p, TAB_W, TAB_H, left + (i - 1) * (TAB_W + TAB_GAP), TAB_TOP, names[tab], function()
 			selectTab(p, tab)
 		end)
 		t.kkTab = tab
@@ -768,13 +753,7 @@ local function refresh(p)
 	local L = ns.L
 	p.summary:SetText(string.format(L.ACH_SUMMARY_FMT, Achievements.totals()))
 	for _, t in ipairs(p.tabs) do
-		if t.kkTab == p.kkTab then
-			t.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-			t.line:Show()
-		else
-			t.text:SetTextColor(GREY[1], GREY[2], GREY[3])
-			t.line:Hide()
-		end
+		ns.Panels.selectTab(t, t.kkTab == p.kkTab)
 	end
 	local onClass = p.kkTab == "class"
 	local class = ns.Content.classes[p.kkClass]

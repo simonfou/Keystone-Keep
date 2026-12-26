@@ -1,17 +1,17 @@
 local addonName, ns = ...
 
 -- The leaderboard's rows and its replay verifier, over the saved records
--- (Sim.Records). Own records only: the exchange of best runs with friends
--- (design.md section 9) stays off until a test between two clients passes
--- in game, so nothing here sends or reads a message.
+-- (Sim.Records) and the runs friends sent (UI/Friends.lua, which sends and
+-- reads every message).
 --
 -- The verifier plays each class's best record, then its best Endless
--- run, again, headless: a few ticks a frame within BUDGET_MS, and never
--- more than MAX_TICKS (a client without its profiling clock reads no
--- time passing), from the leaderboard panel's OnUpdate, so only while
--- that panel shows, and never in combat. A record waits its turn in the
--- classes' order; starting one takes a frame of its own. The verdict is
--- kept in the saved record, so each record plays once.
+-- run, again, then each friend's two, headless: a few ticks a frame
+-- within BUDGET_MS, and never more than MAX_TICKS (a client without its
+-- profiling clock reads no time passing), from the leaderboard panel's
+-- OnUpdate, so only while that panel shows, and never in combat. A record
+-- waits its turn in the classes' order, then the friends'; starting one
+-- takes a frame of its own. The verdict is kept in the saved record, so
+-- each record plays once.
 
 local Leaderboard = {}
 ns.Leaderboard = Leaderboard
@@ -19,9 +19,10 @@ ns.Leaderboard = Leaderboard
 local BUDGET_MS = 2
 local MAX_TICKS = 50
 
--- The replay under way: { class, kind, entry, r, rp }. entry is the saved
--- best it plays, from the store's map kind ("best" or "endless"); a new
--- best there for the class replaces the entry and drops it.
+-- The replay under way: { class, kind, friend, entry, r, rp }. entry is
+-- the saved best it plays, from the store's map kind ("best" or
+-- "endless"), or the one kept for friend (a key of Friends.kept); a new
+-- best there replaces the entry and drops the replay.
 local current
 -- Records whose content no longer matches the class's, or whose class no
 -- longer compiles, found this session: they show as played under older
@@ -56,13 +57,52 @@ end
 
 -- Whether the replay under way still plays the saved entry it started on.
 local function currentStands(s)
-	return current and s[current.kind][current.class] == current.entry
+	if current.friend then
+		return ns.Friends.entry(current.friend, current.kind) == current.entry
+	end
+	return s[current.kind][current.class] == current.entry
+end
+
+-- Whether a record was played under other rules than this copy's.
+local function isOlder(entry, r)
+	return r.sim ~= ns.Sim.SIM_VERSION or older[entry] == true
+end
+
+-- The saved entry of the player's best run of a kind ("best" or
+-- "endless") over every class, and its record, or nil: under the current
+-- rules before older ones, then by keystone, then by wave, then in the
+-- classes' order. One found to differ is no best.
+function Leaderboard.best(kind)
+	local s = store()
+	local entry, r
+	for _, class in ipairs(s and ns.Main.classes() or {}) do
+		local e = s[kind][class]
+		local other = e and e.verdict ~= ns.Sim.Records.DIFFERS and recordOf(e)
+		if other then
+			local better = not r
+			if r then
+				local oldA, oldB = isOlder(e, other), isOlder(entry, r)
+				if oldA ~= oldB then
+					better = oldB
+				elseif other.keystone ~= r.keystone then
+					better = other.keystone > r.keystone
+				else
+					better = kind == "endless" and other.wave > r.wave
+				end
+			end
+			if better then
+				entry, r = e, other
+			end
+		end
+	end
+	return entry, r
 end
 
 -- Called by Main.onProgress once per ended run that counts (a win that
 -- goes on into Endless counts at the win, then once its Endless ends):
--- notes it, and drops the replay of a best it replaced. Returns true when
--- it became its class's best (or best Endless).
+-- notes it, drops the replay of a best it replaced, and tells the friends
+-- when it is the player's best over every class. Returns true when it
+-- became its class's best (or best Endless).
 function Leaderboard.onRunEnd(world)
 	local s = store()
 	if not s then
@@ -75,7 +115,14 @@ function Leaderboard.onRunEnd(world)
 	if current and not currentStands(s) then
 		current = nil
 	end
-	return ok and res == true
+	if not ok or res ~= true then
+		return false
+	end
+	local kind = world.endless and "endless" or "best"
+	if Leaderboard.best(kind) == s[kind][world.header.class] then
+		ns.Friends.onNewBest(kind)
+	end
+	return true
 end
 
 -- The class's highest win as the profile holds it (the setup panel's
@@ -89,7 +136,7 @@ end
 
 -- What the row of a record shows.
 local function recordState(entry, r)
-	if r.sim ~= ns.Sim.SIM_VERSION or older[entry] then
+	if isOlder(entry, r) then
 		return Leaderboard.OLDER
 	elseif entry.verdict == ns.Sim.Records.VERIFIED then
 		return Leaderboard.VERIFIED
@@ -106,20 +153,40 @@ local function percent()
 	return math.floor(100 * at / math.max(1, of))
 end
 
--- The class's best Endless run as its row's Endless cell shows it:
--- { keystone, wave, state, percent (while checking), sim }, or nil for
--- none (or one that no longer decodes).
-local function endlessCell(s, class)
-	local entry = s and s.endless[class]
+-- A best Endless run as its row's Endless cell shows it: { class,
+-- keystone, wave, state, percent (while checking), sim }, or nil for none
+-- (or one that no longer decodes).
+local function endlessCell(entry)
 	local r = entry and recordOf(entry)
 	if not r then
 		return nil
 	end
-	local cell = { keystone = r.keystone, wave = r.wave, state = recordState(entry, r), sim = r.sim }
+	local cell = { class = r.class, keystone = r.keystone, wave = r.wave, state = recordState(entry, r), sim = r.sim }
 	if cell.state == Leaderboard.CHECKING then
 		cell.percent = percent()
 	end
 	return cell
+end
+
+-- Orders two rows: by their states' group, then the higher keystone, the
+-- better Endless run (keystone, then wave), then their order.
+local function rowBefore(a, b)
+	local ga, gb = GROUP[a.state], GROUP[b.state]
+	if ga ~= gb then
+		return ga < gb
+	elseif a.keystone ~= b.keystone then
+		return a.keystone > b.keystone
+	end
+	local ea, eb = a.endless, b.endless
+	local ka, kb = ea and ea.keystone or 0, eb and eb.keystone or 0
+	if ka ~= kb then
+		return ka > kb
+	end
+	local wa, wb = ea and ea.wave or 0, eb and eb.wave or 0
+	if wa ~= wb then
+		return wa > wb
+	end
+	return a.order < b.order
 end
 
 -- One row a class on offer: { class, keystone (0: no win), state,
@@ -140,7 +207,7 @@ function Leaderboard.rows()
 		local entry = s and s.best[class]
 		local r = entry and recordOf(entry)
 		local best = profileBest(class)
-		local row = { class = class, order = i, keystone = best, endless = endlessCell(s, class) }
+		local row = { class = class, order = i, keystone = best, endless = endlessCell(s and s.endless[class]) }
 		if r and r.keystone >= best then
 			row.keystone = r.keystone
 			row.state = recordState(entry, r)
@@ -155,24 +222,39 @@ function Leaderboard.rows()
 		end
 		rows[#rows + 1] = row
 	end
-	table.sort(rows, function(a, b)
-		local ga, gb = GROUP[a.state], GROUP[b.state]
-		if ga ~= gb then
-			return ga < gb
-		elseif a.keystone ~= b.keystone then
-			return a.keystone > b.keystone
+	table.sort(rows, rowBefore)
+	return rows
+end
+
+-- The Friends page's rows, ranked as the player's own are: the player's
+-- best over every class, then one a friend heard from: { name (nil: the
+-- player), class (nil: no kept win), keystone, state, percent, sim,
+-- endless }.
+function Leaderboard.friendRows()
+	local rows = {}
+	local function add(name, entry, endless)
+		local r = entry and recordOf(entry)
+		local row = { name = name, order = #rows, keystone = 0, state = Leaderboard.NO_WIN, endless = endlessCell(endless) }
+		if r then
+			row.class, row.keystone, row.state, row.sim = r.class, r.keystone, recordState(entry, r), r.sim
+			if row.state == Leaderboard.CHECKING then
+				row.percent = percent()
+			end
 		end
-		local ea, eb = a.endless, b.endless
-		local ka, kb = ea and ea.keystone or 0, eb and eb.keystone or 0
-		if ka ~= kb then
-			return ka > kb
+		rows[#rows + 1] = row
+		return row
+	end
+	local mine = add(nil, (Leaderboard.best("best")), (Leaderboard.best("endless")))
+	for _, class in ipairs(mine.class and {} or ns.Main.classes()) do
+		local best = profileBest(class)
+		if best > mine.keystone then
+			mine.keystone, mine.state = best, Leaderboard.UNKEPT
 		end
-		local wa, wb = ea and ea.wave or 0, eb and eb.wave or 0
-		if wa ~= wb then
-			return wa > wb
-		end
-		return a.order < b.order
-	end)
+	end
+	for _, f in ipairs(ns.Friends.kept()) do
+		add(f.name, f.best, f.endless)
+	end
+	table.sort(rows, rowBefore)
 	return rows
 end
 
@@ -184,43 +266,55 @@ end
 
 local KINDS = { "best", "endless" }
 
--- The next record to play again, started; nil when none waits. A record
--- under other rules is marked older on the way.
-local function startNext()
-	local s = store()
-	if not s then
+-- Starts playing a saved entry of a kind again: the replay to run, false
+-- when a look settled it (one start, or one compile, takes a frame), nil
+-- when there is nothing to play. class is the one the entry is filed
+-- under, nil for a friend's, which stands for the record's own.
+local function start(entry, kind, class, friend)
+	local Records = ns.Sim.Records
+	local r = entry and not entry.verdict and not older[entry] and recordOf(entry)
+	if not r or r.sim ~= ns.Sim.SIM_VERSION then
 		return nil
 	end
-	local Records = ns.Sim.Records
-	local classes = ns.Main.classes()
-	for i = 1, #classes do
-		local class = classes[i]
-		for k = 1, #KINDS do
-			local kind = KINDS[k]
-			local entry = s[kind][class]
-			local r = entry and not entry.verdict and not older[entry] and recordOf(entry)
-			if r and r.sim == ns.Sim.SIM_VERSION then
-				local spec = ns.Main.spec(class)
-				local rp, why
-				if r.class ~= class or (kind == "endless" and not Records.isEndless(r))
-					or (kind == "best" and r.status ~= "won") then
-					-- Records.note files a record under its own class, only
-					-- an Endless run's as a best Endless, and only a win as
-					-- a best. A replay checks that the run ends as recorded,
-					-- so an honest loss would otherwise play to verified.
-					why = Records.DIFFERS
-				elseif spec then
-					rp, why = Records.replay(r, spec)
-				end
-				if rp then
-					return { class = class, kind = kind, entry = entry, r = r, rp = rp }
-				elseif why == Records.DIFFERS then
-					entry.verdict = why
-				else
-					older[entry] = true
-				end
-				-- One start, or one compile, a frame.
-				return false
+	class = class or r.class
+	local spec = ns.Main.spec(class)
+	local rp, why
+	if r.class ~= class or (kind == "endless" and not Records.isEndless(r))
+		or (kind == "best" and r.status ~= "won") then
+		-- Records.note files a record under its own class, only an
+		-- Endless run's as a best Endless, and only a win as a best. A
+		-- replay checks that the run ends as recorded, so an honest loss
+		-- would otherwise play to verified.
+		why = Records.DIFFERS
+	elseif spec then
+		rp, why = Records.replay(r, spec)
+	end
+	if rp then
+		return { class = class, kind = kind, friend = friend, entry = entry, r = r, rp = rp }
+	elseif why == Records.DIFFERS then
+		entry.verdict = why
+	else
+		older[entry] = true
+	end
+	return false
+end
+
+-- The next record to play again, started: the player's own by class, then
+-- the friends'. false when a look settled one, nil when none waits.
+local function startNext(s)
+	for _, class in ipairs(ns.Main.classes()) do
+		for _, kind in ipairs(KINDS) do
+			local started = start(s[kind][class], kind, class)
+			if started ~= nil then
+				return started
+			end
+		end
+	end
+	for _, f in ipairs(ns.Friends.kept()) do
+		for _, kind in ipairs(KINDS) do
+			local started = start(f[kind], kind, nil, f.key)
+			if started ~= nil then
+				return started
 			end
 		end
 	end
@@ -241,7 +335,7 @@ function Leaderboard.update()
 		current = nil
 	end
 	if not current then
-		local started = startNext()
+		local started = startNext(s)
 		if started then
 			current = started
 		end
@@ -255,7 +349,11 @@ function Leaderboard.update()
 	repeat
 		local ok, verdict = pcall(Records.advance, current.rp)
 		if not ok then
-			ns.Window.reportError(tostring(verdict))
+			-- A friend can send a record made to raise: their error is no
+			-- fault of this copy's to report.
+			if not current.friend then
+				ns.Window.reportError(tostring(verdict))
+			end
 			verdict = Records.DIFFERS
 		end
 		if verdict then

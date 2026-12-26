@@ -152,6 +152,9 @@ function ns.initDB(saved)
 	if replaced then
 		db.settings.versionNotice = false
 	end
+	-- The friends' scores: off until the player turns them on; anything but
+	-- a saved true, or fresh settings that replace saved ones, reads as off.
+	db.settings.friendScores = db.settings.friendScores == true and not replaced
 	-- What combat does: "hide" at install and for a damaged value. A saved
 	-- combatFade of true, the checkbox this choice replaced, reads as "fade".
 	if db.settings.combat == nil and db.settings.combatFade == true then
@@ -212,6 +215,9 @@ function ns.initDB(saved)
 		end
 		db.records = records
 		setAside(db, "recordsBroken", dropped)
+	end
+	if ns.Friends then
+		db.friends = ns.Friends.load(db.friends)
 	end
 	-- The codex's states: what this version reads of them, the rest dropped.
 	if ns.Codex then
@@ -319,6 +325,9 @@ handlers.ADDON_LOADED = function(name)
 	if ns.VersionCheck then
 		ns.VersionCheck.init()
 	end
+	if ns.Friends then
+		ns.Friends.init()
+	end
 	if ns.Brag then
 		ns.Brag.registerSettings()
 	end
@@ -336,9 +345,9 @@ handlers.ADDON_LOADED = function(name)
 end
 
 -- Saved data too large to load: the addon runs on fresh data this
--- session, the brag stays muted and the version notice off whatever that
--- data says. The fresh data holds both, whether it was built before or
--- after this event.
+-- session, the brag stays muted, the version notice and the friends'
+-- scores off whatever that data says. The fresh data holds all three,
+-- whether it was built before or after this event.
 handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	if name == addonName then
 		ns.state.savedUnread = true
@@ -347,6 +356,7 @@ handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 			s.bragMuted = true
 			s.spellSoundMuted = true
 			s.versionNotice = false
+			s.friendScores = false
 		end
 	end
 end

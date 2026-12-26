@@ -33,6 +33,7 @@ VersionCheck.B_MAX = 999
 VersionCheck.C_MAX = 999
 
 local KEY_A, KEY_B = 1000000, 1000
+local guarded = ns.Api.guarded
 
 -- The version text's three numbers, or nil: digits and two dots, at most
 -- TEXT_MAX characters, each number within its bound.
@@ -137,20 +138,6 @@ function VersionCheck.setOn(on)
 		ns.Window.optionsChanged()
 	end
 	return true
-end
-
-local function reportError(err)
-	ns.Api.reportError(tostring(err))
-	return err
-end
-
--- Runs fn(...) so that an error goes to the client's error handler and
--- never stops the caller.
-local function guarded(fn, ...)
-	local n, args = select("#", ...), { ... }
-	xpcall(function()
-		fn(unpack(args, 1, n))
-	end, reportError)
 end
 
 -- The one way out: at most one attempt per THROTTLE seconds, whatever its

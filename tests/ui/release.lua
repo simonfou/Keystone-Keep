@@ -1,7 +1,11 @@
 -- The test commands /kk grant and /kk unlock: a development copy has them,
 -- a released one does not. The intent, the owner's choice: "Only
--- development copies, such as yours". And the zip tools/package.sh builds:
--- its tag, the TOC and the changelog carry one version.
+-- development copies, such as yours". The friends' scores: a released copy
+-- has none of them until two players have seen them work in game
+-- (docs/design.md, section 9, "Enabled only once tested"); once they have,
+-- Friends.TESTED turns true and that test goes. And the zip
+-- tools/package.sh builds: its tag, the TOC and the changelog carry one
+-- version.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -114,6 +118,34 @@ test("release: the zip tools/package.sh builds refuses /kk grant and /kk unlock 
     check(not help:find("/kk grant", 1, true), "the help does not list /kk grant")
     check(not help:find("/kk unlock", 1, true), "the help does not list /kk unlock")
     check(help:find("/kk class <name>", 1, true), "the help still lists /kk class")
+  end)
+end)
+
+test("release: the zip tools/package.sh builds has no friends' scores: no option, no tab, no message, whatever is saved", function()
+  withClone(function(package, repo)
+    local built, said = package("v1.2.3", "1.2.3", "1.2.3: a release")
+    check(built, said)
+    local copy = repo .. "/dist/copy"
+    shell("unzip -q " .. quote(repo .. "/dist/KeystoneKeep.zip") .. " -d " .. quote(copy))
+    local function login(root)
+      local c = T.client({ root = root, settings = true, saved = { settings = { friendScores = true } } })
+      c.env.GetBuildInfo = function() return "1.60.1", "71619", "Dec 22 2026", 16001 end
+      c.env.issecretvalue = function() return false end
+      c.friends = { { name = "Tobin Hale", guid = "Player-1-1", connected = true } }
+      local ns = c.start()
+      c.slash("/kk")
+      c.click(ns.Menu.tile("records"))
+      c.advance(3)
+      c.addonMessage("KeystoneKeepFr", "1A", "WHISPER", "Tobin Hale")
+      c.advance(3)
+      c.click(T.gear(c))
+      local options, tabs = ns.Panels.frames.options, ns.Panels.frames.records.tabs
+      return ("%s, %s, %s, %d messages"):format(options.friends and "the option" or "no option",
+        c.panel.settings.KEYSTONEKEEP_FRIEND_SCORES and "the game's checkbox" or "no checkbox",
+        tabs and "tabs" or "no tab", #c.sent)
+    end
+    eq(login(T.root), "the option, the game's checkbox, tabs, 3 messages", "a development copy, for contrast")
+    eq(login(copy), "no option, no checkbox, no tab, 0 messages", "the released copy")
   end)
 end)
 

@@ -138,11 +138,13 @@
 -- kind.
 --
 -- Chat: every entry point that posts a line (C_ChatInfo.SendChatMessage,
--- the global of the same name, C_ChatInfo.SendAddonMessage) appends
--- { api, text, chatType } to c.sent, on every client; an addon message
--- adds its prefix and target. SendAddonMessage raises with c.addonRaise,
--- else answers c.addonResult (Enum.SendAddonMessageResult, Success 0 by
--- default) and calls c.onAddonSend(prefix, text, chatType) when set.
+-- the global of the same name, C_ChatInfo.SendAddonMessage and
+-- C_BattleNet.SendGameData) appends { api, text, chatType } to c.sent, on
+-- every client; an addon message, and game data to a Battle.net friend's
+-- game account, add their prefix and target. SendAddonMessage raises with
+-- c.addonRaise, else answers c.addonResult (Enum.SendAddonMessageResult,
+-- Success 0 by default) and calls c.onAddonSend(prefix, text, chatType,
+-- target) when set; SendGameData does the same, with chatType "BN".
 -- RegisterAddonMessagePrefix keeps the prefix in c.prefixes and answers
 -- 0, or 1 for a prefix registered already, 2 for a bad one, c.prefixResult
 -- when set; it raises with c.prefixRaise. c.addonMessage(prefix, text,
@@ -153,6 +155,14 @@
 -- IsInGuild c.inGuild, IsInGroup c.inGroup for the home category
 -- (LE_PARTY_CATEGORY_HOME, 1) or no category. c.EVENTS is the set of
 -- events a frame may register.
+--
+-- Friends, none by default: c.friends lists the characters on the friends
+-- list, { name, guid, connected } as GetFriendInfoByIndex answers them;
+-- c.bnFriends the Battle.net friends, { battleTag, games } with games the
+-- game accounts signed in, { gameAccountID, clientProgram, wowProjectID,
+-- isOnline, playerGuid }. BNGetInfo answers c.bnAccount third, and
+-- C_BattleNet.GetAccountInfoByID c.appearOffline for it. c.gameData(
+-- prefix, text, gameAccountID) fires BN_CHAT_MSG_ADDON as the client does.
 --
 -- Flights: UnitOnTaxi("player") answers c.onTaxi == true. TakeTaxiNode
 -- (the call a flight map makes when the player picks a destination)
@@ -245,7 +255,8 @@ local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
   PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
-  UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true, PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
+  UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true, BN_CHAT_MSG_ADDON = true,
+  PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
   LOADING_SCREEN_ENABLED = true, PARTY_INVITE_REQUEST = true, PLAYER_DEAD = true, PLAYER_FLAGS_CHANGED = true,
   READY_CHECK = true,
 }
@@ -1197,6 +1208,16 @@ function Client.new(opts)
   local function sent(api, text, chatType)
     c.sent[#c.sent + 1] = { api = api, text = text, chatType = chatType }
   end
+  local function addonSend(api, prefix, text, chatType, target)
+    if type(prefix) ~= "string" or #prefix > 16 then error(api .. ": bad prefix", 3) end
+    if type(text) ~= "string" or #text > 255 then error(api .. ": bad text", 3) end
+    sent(api, text, chatType)
+    c.sent[#c.sent].prefix, c.sent[#c.sent].target = prefix, target
+    if c.addonRaise then error(api .. ": refused", 3) end
+    local result = c.addonResult
+    if c.onAddonSend then c.onAddonSend(prefix, text, chatType, target) end
+    return result
+  end
   env.C_ChatInfo = {
     SendChatMessage = function(text, chatType)
       sent("C_ChatInfo.SendChatMessage", text, chatType)
@@ -1205,14 +1226,8 @@ function Client.new(opts)
       if c.chatRefuse then error("SendChatMessage: refused", 2) end
     end,
     SendAddonMessage = function(prefix, text, chatType, target)
-      if type(prefix) ~= "string" or #prefix > 16 then error("SendAddonMessage: bad prefix", 2) end
-      if type(text) ~= "string" or #text > 255 then error("SendAddonMessage: bad text", 2) end
-      sent("C_ChatInfo.SendAddonMessage", text, chatType)
-      c.sent[#c.sent].prefix, c.sent[#c.sent].target = prefix, target
-      if c.addonRaise then error("SendAddonMessage: refused", 2) end
-      local result = c.addonResult
-      if c.onAddonSend then c.onAddonSend(prefix, text, chatType) end
-      return result
+      if chatType == "WHISPER" and type(target) ~= "string" then error("SendAddonMessage: no target", 2) end
+      return addonSend("C_ChatInfo.SendAddonMessage", prefix, text, chatType, target)
     end,
     RegisterAddonMessagePrefix = function(prefix)
       if c.prefixRaise then error("RegisterAddonMessagePrefix: refused", 2) end
@@ -1235,6 +1250,34 @@ function Client.new(opts)
   function c.addonMessage(prefix, text, channel, sender)
     c.fire("CHAT_MSG_ADDON", prefix, text, channel, sender, "", 0, 0, "", 0)
   end
+  function c.gameData(prefix, text, gameAccountID)
+    c.fire("BN_CHAT_MSG_ADDON", prefix, text, "WHISPER", gameAccountID)
+  end
+  c.friends, c.bnFriends, c.friendsAsked = {}, {}, 0
+  env.GetNormalizedRealmName = function() return "Mockrealm" end
+  env.C_FriendList = {
+    IsLegacyFriendSystemEnabled = function() return true end,
+    ShowFriends = function() c.friendsAsked = c.friendsAsked + 1 end,
+    GetNumFriends = function() return #c.friends end,
+    GetFriendInfoByIndex = function(i) return c.friends[i] end,
+  }
+  c.bnAccount, c.appearOffline = 1, false
+  env.BNET_CLIENT_WOW, env.WOW_PROJECT_ID = "WoW", 20
+  env.BNGetNumFriends = function() return #c.bnFriends end
+  env.BNGetInfo = function() return nil, "Tester#1234", c.bnAccount end
+  env.C_BattleNet = {
+    GetFriendAccountInfo = function(i)
+      local f = c.bnFriends[i]
+      return f and { battleTag = f.battleTag, bnetAccountID = 100 + i } or nil
+    end,
+    GetFriendNumGameAccounts = function(i) return c.bnFriends[i] and #c.bnFriends[i].games or 0 end,
+    GetFriendGameAccountInfo = function(i, j) return c.bnFriends[i] and c.bnFriends[i].games[j] or nil end,
+    GetAccountInfoByID = function(id) return id == c.bnAccount and { appearOffline = c.appearOffline } or nil end,
+    SendGameData = function(gameAccountID, prefix, text)
+      if type(gameAccountID) ~= "number" then error("SendGameData: no game account", 2) end
+      return addonSend("C_BattleNet.SendGameData", prefix, text, "BN", gameAccountID)
+    end,
+  }
   env.IsInGuild = function() return c.inGuild == true end
   env.LE_PARTY_CATEGORY_HOME = 1
   env.IsInGroup = function(category) return c.inGroup == true and (category == nil or category == 1) end

@@ -828,17 +828,17 @@ modified addon can send any score.
     replay checks each one it applies.
 - **Checksum** over the saved state: a run whose saved data was edited by
   hand is flagged.
-- **Replay verification** of friends' best scores (not built; the player's
-  own records are verified, see below): each one is re-simulated
-  headless, in short slices spread over frames. It runs only while the
-  leaderboard is open, never in combat, and only on each friend's best
-  scores. Each record is verified once; the verdict is cached.
+- **Replay verification** of friends' best scores, and of the player's own
+  records: each one is re-simulated headless, in short slices spread over
+  frames. It runs only while the leaderboard is open, never in combat, and
+  only on each friend's best scores. Each record is verified once; the
+  verdict is cached.
 - **Leaderboard menu** in the addon: the player's own records (highest
   keystone per class, best Endless ranked by keystone level then wave,
-  recent runs) and, not built, friends' best scores, each marked verified or
-  unverified.
-  - Built so far: the own records' keystone part, opened from the setup
-    panel. Each class's best win is kept whole enough to play again (its
+  recent runs) and friends' best scores (closed in a released copy, see
+  "Enabled only once tested"), each marked verified or unverified.
+  - The own records' keystone part, opened from the setup panel. Each
+    class's best win is kept whole enough to play again (its
     header, how it ended, the world's hash at the end and its input log,
     under a checksum) with the last five runs that ended; a run the player
     abandons, or one that stopped on an error, is not kept. A row shows
@@ -861,15 +861,24 @@ modified addon can send any score.
     keystone in the same group rank by their best Endless. The recent
     runs mark an Endless run's line. A replay also checks the wave
     recorded, which an Endless record ranks by.
+  - The Friends page, a second tab beside the own records ("Mine"): the
+    player's best win and best Endless over every class, then each
+    friend's, in the same columns and ranks, up to thirteen rows and the
+    count of the rest. The row's tooltip names the class of each run. A
+    friend's runs play again after the player's own, by this copy and
+    never by the friend's word: Verified is the only proof of a score. A
+    record made to break the replay is Replay differs, and is no fault to
+    report. The page says so while the option is off, and names what a
+    friend needs while none has answered.
 - **Reset**: the Options panel's Reset progress… (WoW Forever, never a
   slash command: `/kk reset` only puts the window back) erases, after a
   question in the window whose Reset everything button works three seconds
   after it shows, the run in progress, the profile, the records (best wins,
   Endless bests and recent runs, so the leaderboard and its Endless column
   start empty), the furthest Endless waves, the
-  achievements and the codex, and keeps the settings, the window and the
-  version notice's memory. The brag must not announce a "new best" the
-  guild knows was beaten: `db.resetBest` keeps, per class, the highest of
+  achievements and the codex, and keeps the settings, the window, the
+  version notice's memory and the scores friends sent. The brag must not
+  announce a "new best" the guild knows was beaten: `db.resetBest` keeps, per class, the highest of
   the best keystone before the reset and the value from earlier resets, and
   the brag posts only a win above it. The leaderboard and the achievements
   never read it. A reset is local and unrecorded: no rank or stat carries
@@ -882,23 +891,53 @@ modified addon can send any score.
     were. A best that cannot be verified (other rules, or a replay that
     differs) gives way to a win at its keystone or above; a verified or
     unchecked one only to a higher keystone.
-- **Audience** (not built): the friends list plus Battle.net friends on the same game.
-  The guild is opt-in and gets one-message summaries only.
-- **Messaging** (not built): addon whispers and Battle.net game data, plus guild addon
-  messages once the guild is opted in. Off by default and toggled in
-  settings. A score is sent only on a new personal best, and
-  friends' scores are requested only when the leaderboard opens.
+- **Audience**: the friends list plus Battle.net friends on the same game.
+  The guild is opt-in and gets one-message summaries only (not built).
+- **Messaging**: addon whispers and Battle.net game data, plus guild addon
+  messages once the guild is opted in (not built). Off by default and
+  toggled in settings: "Share best scores with friends", in the Options
+  panel and the game's settings, which Defaults turns off, as does saved
+  data that does not load. A score is sent only on a new personal best or
+  to a friend who asks, and friends' scores are requested only when the
+  leaderboard opens.
+  - Two messages (UI/Friends.lua) under a prefix of their own,
+    `KeystoneKeepFr`, to one friend at a time: a request, and a part of a
+    run's record. The answer to a request is the player's best win and
+    best Endless run over every class, whole, so there is no score without
+    the run that proves it. A best found to differ is not sent.
+  - Only friends are written to, answered and read, and only while the
+    option is on; a player who appears offline on Battle.net sends
+    nothing. Each friend is asked once an opening and once a minute at
+    most, sooner only when one who had not answered starts to take part,
+    and answered at most once in ten seconds. The messages leave eight at
+    once, then one a second, under the client's allowance of ten and one a
+    second.
+  - A record is taken only when it decodes, is of its kind and of a class
+    this copy has, and is no longer than an honest run (8,000 characters,
+    200,000 ticks). The scores of the last fifty friends heard are kept in
+    the saved data; one who is no longer a friend is not shown.
+  - Read from the client's code and not yet seen in game: how a whisper's
+    sender writes a Forever surname and its ruleset realm (Api.nameKey
+    takes each form as one), and Battle.net game data between rulesets.
+
   The brag (section 6) is a plain chat line, not part of this messaging,
   and has its own switch. The version notice (section 6) is a guild addon
   message that carries the version alone, on from install with its own
   switch; it is not part of this messaging either.
-- **Enabled only once tested** (not built): the friends protocol stays
-  disabled until a test between two clients passes in game, which also
+- **Enabled only once tested**: the friends protocol stays disabled in a
+  released copy until a test between two clients passes in game, which also
   compares replay hashes across machines; a second player on Forever is
-  enough to run it. Until then the leaderboard shows the player's own
-  records only, and the replay verifier re-simulates the player's own best
-  runs. The first release ships in that state, and the friends' scores
-  follow the test.
+  enough to run it. Until then a released copy shows the player's own
+  records only, with no sign of the rest, and the replay verifier
+  re-simulates the player's own best runs. The first release ships in that
+  state, and the friends' scores follow the test.
+  - The test: two players who are friends in the game each run a
+    development copy, turn the option on, hold a win (+1 is enough) and open
+    the leaderboard's Friends tab. It passes when each reads the other's
+    row Verified, since that verdict is one machine's replay ending on the
+    hash the other machine recorded. `/kk state` tells what was sent and
+    heard when a row is missing. Then `Friends.TESTED` in UI/Friends.lua
+    turns true and the released-copy test in tests/ui/release.lua goes.
 - **Limits**: SavedVariables are written only at logout, `/reload`,
   disconnect and quit, so a crash loses, and killing the game rewinds,
   everything since the last write. Replay verification proves that a run

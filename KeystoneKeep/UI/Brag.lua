@@ -161,6 +161,10 @@ function Brag.registerSettings()
 			default = ns.Fade.COMBAT_CHOICES[1], get = ns.Fade.combatChoice,
 			set = function(v) ns.Fade.setCombatChoice(v) end, options = combat,
 		},
+		friends = ns.Friends.available() and {
+			variable = ns.Friends.VARIABLE, label = L.SETTING_FRIENDS, tooltip = L.SETTING_FRIENDS_TIP, default = false,
+			get = ns.Friends.isOn, set = function(v) ns.Friends.setOn(v) end,
+		} or nil,
 		check2 = ns.VersionCheck and {
 			variable = ns.VersionCheck.VARIABLE, label = L.SETTING_VERSION, tooltip = L.SETTING_VERSION_TIP, default = true,
 			get = ns.VersionCheck.isOn, set = function(v) ns.VersionCheck.setOn(v) end,

@@ -1174,7 +1174,7 @@ function Window.updateHud()
 end
 
 ---------------------------------------------------------------------------
--- /kk state: the window's state in at most nine chat lines, each at most
+-- /kk state: the window's state in at most ten chat lines, each at most
 -- STATE_CHARS characters after the chat prefix, for a screenshot. Reads
 -- only; a line that raises prints why instead.
 
@@ -1303,6 +1303,15 @@ local STATE = {
 		end
 		local key = HERO_STATES[state]
 		return string.format(L.STATE_HERO_FMT, key and L[key] or tostring(state))
+	end },
+	{ "friends", function(L)
+		if not ns.Friends.available() then
+			return nil
+		elseif not ns.Friends.isOn() then
+			return L.STATE_FRIENDS_OFF
+		end
+		local online, answered, sent, heard, last = ns.Friends.status()
+		return string.format(L.STATE_FRIENDS_FMT, online, answered, sent, heard, last or L.STATE_NONE)
 	end },
 	{ "error", function(L)
 		if not lastError then

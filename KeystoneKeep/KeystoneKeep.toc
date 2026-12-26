@@ -87,6 +87,7 @@ UI\Menu.lua
 UI\Panels.lua
 UI\Brag.lua
 UI\VersionCheck.lua
+UI\Friends.lua
 UI\Leaderboard.lua
 UI\Codex.lua
 UI\Achievements.lua

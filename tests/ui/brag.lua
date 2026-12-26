@@ -60,8 +60,8 @@ local function count(text, plain)
 end
 
 -- Names that would put a line in chat, or run one, by another way than
--- the one send. The one addon message is pinned below.
-local FORBIDDEN = { "C_Club", "BNSendWhisper", "SendGameData", "ChatEdit_", "ChatFrame_OpenChat",
+-- the one send. The two addon messages are pinned below.
+local FORBIDDEN = { "C_Club", "BNSendWhisper", "ChatEdit_", "ChatFrame_OpenChat",
   "RunMacro", "DoEmote", "PerformEmote" }
 
 test("brag: the chat send is named in one place only, and the mute is its first test", function()
@@ -76,6 +76,7 @@ test("brag: the chat send is named in one place only, and the mute is its first 
     end
     if f.rel ~= "Compat/Api.lua" then
       eq(count(f.text, "SendAddonMessageResult"), 0, f.rel .. " names the addon message result")
+      eq(count(f.text, "SendGameData"), 0, f.rel .. " names the Battle.net send")
     end
     for _, name in ipairs(FORBIDDEN) do
       eq(count(f.text, name), 0, f.rel .. " names " .. name)
@@ -98,19 +99,32 @@ test("brag: the chat send is named in one place only, and the mute is its first 
   check(cond:find("ns.state.savedUnread ~= false", 1, true) and cond:find("ns.state.dbNewer", 1, true),
     "saved data that did not load fails that first test: " .. cond)
   check(not cond:gsub("type%(", ""):find("%("), "that first test calls no function but type: " .. cond)
-  -- The one addon message: named once, in Api.sendAddonVersion, whose
-  -- first test reads the version setting, to the guild only.
-  eq(table.concat(addonWhere, " "), "Compat/Api.lua", "the files naming the addon message send, once each time")
-  eq(count(api, '"C_ChatInfo.SendAddonMessage"'), 1, "C_ChatInfo's addon message send, looked up by path")
-  local abody = api:match("\nfunction Api%.sendAddonVersion%(text%)\n(.-)\nend\n")
-  check(abody, "Api.sendAddonVersion(text) is defined")
-  local acond = abody:match("^%s*if%s+(.-)%s+then%s+return false%s+end")
-  check(acond and acond:find("ns.db.settings.versionNotice ~= true", 1, true), "its first test reads versionNotice ~= true")
-  check(acond:find("ns.state.savedUnread ~= false", 1, true) and acond:find("ns.state.dbNewer", 1, true),
-    "saved data that did not load fails that first test: " .. acond)
-  check(not acond:gsub("type%(", ""):find("%("), "that first test calls no function but type: " .. acond)
-  check(abody:find('pcall(send, Api.ADDON_PREFIX, text, "GUILD")', 1, true), "the send takes the prefix and GUILD only")
-  eq(count(api, "send, Api.ADDON_PREFIX"), 1, "one addon message call")
+  -- The two addon messages, each sent from one function whose first test
+  -- reads its own setting: the version to the guild only, the friends'
+  -- scores to one friend only.
+  eq(table.concat(addonWhere, " "), "Compat/Api.lua Compat/Api.lua", "the files naming the addon message send, once each time")
+  eq(count(api, '"C_ChatInfo.SendAddonMessage"'), 2, "C_ChatInfo's addon message sends, looked up by path")
+  eq(count(api, "SendGameData"), 1, "the Battle.net send, named once")
+  for _, send in ipairs({
+    { head = "sendAddonVersion(text)", off = "false", setting = "versionNotice",
+      calls = { 'pcall(send, Api.ADDON_PREFIX, text, "GUILD")' } },
+    { head = "sendFriendData(text, route, target)", off = '"refused"', setting = "friendScores",
+      calls = { 'pcall(send, Api.FRIENDS_PREFIX, text, "WHISPER", target)', "pcall(send, target, Api.FRIENDS_PREFIX, text)" } },
+  }) do
+    local from = api:find("\nfunction Api." .. send.head .. "\n", 1, true)
+    check(from, "Api." .. send.head .. " is defined")
+    local abody = api:sub(from, api:find("\nend\n", from, true))
+    local acond, answer = abody:match("^[^\n]*\n[^\n]*\n%s*if%s+(.-)%s+then%s+return (%S+)%s+end")
+    check(acond and acond:find("ns.db.settings." .. send.setting .. " ~= true", 1, true),
+      send.head .. ": its first test reads " .. send.setting .. " ~= true")
+    eq(answer, send.off, send.head .. ": and sends nothing")
+    check(acond:find("ns.state.savedUnread ~= false", 1, true) and acond:find("ns.state.dbNewer", 1, true),
+      "saved data that did not load fails that first test: " .. acond)
+    check(not acond:gsub("type%(", ""):find("%("), "that first test calls no function but type: " .. acond)
+    eq(count(abody, "pcall(send"), #send.calls, send.head .. ": its sends")
+    for _, call in ipairs(send.calls) do check(abody:find(call, 1, true), send.head .. ": " .. call) end
+  end
+  eq(count(api, "pcall(send, Api.") + count(api, "pcall(send, target"), 3, "no other addon message call")
 end)
 
 test("brag: the compatibility layer's send takes a good line once each and refuses every bad case", function()
@@ -253,10 +267,10 @@ test("brag: the settings panel's controls drive the saved fields", function()
     "the checkbox's setting, muted by default")
   eq(channel.varType .. " " .. channel.label .. " " .. channel.default, "string " .. L.SETTING_CHANNEL .. " GUILD",
     "the dropdown's setting")
-  eq(#c.panel.controls, 5, "five controls: the brag's mute, the spell-sound mute beside it, the channel, the combat fade, then the version notice's checkbox")
+  eq(#c.panel.controls, 6, "six controls: the brag's mute, the spell-sound mute beside it, the channel, the combat fade, the friends' scores, then the version notice's checkbox")
   local box, drop = c.panel.controls[1], c.panel.controls[3]
   eq(c.panel.controls[2].setting, c.panel.settings[ns.Skin.SOUND_VARIABLE], "the spell-sound mute beside the brag's")
-  eq(c.panel.controls[5].setting, c.panel.settings[ns.VersionCheck.VARIABLE], "the version notice's last")
+  eq(c.panel.controls[6].setting, c.panel.settings[ns.VersionCheck.VARIABLE], "the version notice's last")
   eq(box.kind .. " " .. drop.kind, "checkbox dropdown", "a checkbox, then a dropdown")
   check(box.setting == mute and drop.setting == channel, "each on its setting")
   eq(box.tooltip .. "|" .. drop.tooltip, L.SETTING_MUTE_TIP .. "|" .. L.SETTING_CHANNEL_TIP, "the tooltips")
@@ -308,7 +322,7 @@ test("brag: the panel's Defaults button never unmutes", function()
   c.slash("/kk mute")
   channel:SetValue("SAY")
   for _, which in ipairs({ "this category", "every category" }) do
-    eq(c.settingsDefaults(which == "this category" and id or nil), 5, which .. ": five settings reset")
+    eq(c.settingsDefaults(which == "this category" and id or nil), 6, which .. ": six settings reset")
     eq(ns.db.settings.bragMuted, true, which .. ": still muted")
     eq(mute:GetValue(), true, which .. ": the checkbox still checked")
     eq(ns.db.settings.bragChannel, "GUILD", which .. ": the channel back to Guild")
