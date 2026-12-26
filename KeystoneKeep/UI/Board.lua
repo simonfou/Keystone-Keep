@@ -917,6 +917,10 @@ end
 -- can come before one render: a slow frame runs up to three, and the
 -- driver skips the render after a slow one.
 function Board.newStep()
+	local Bolts = ns.Bolts
+	if Bolts then
+		Bolts.newStep()
+	end
 	local Impacts = ns.Impacts
 	if Impacts then
 		Impacts.newStep()

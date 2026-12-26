@@ -42,7 +42,7 @@ rules and the content are versioned separately inside the addon.
   and cast visual: a finishing move such as Eviscerate, a triggered ability or
   an ultimate no longer loses to a more common spell.
 - At a low frame rate, a burning enemy no longer shows the impact of an area
-  spell that did not hit it.
+  spell that did not hit it, and none of that spell's missiles flies at it.
 
 ## 0.1.0: first release
 

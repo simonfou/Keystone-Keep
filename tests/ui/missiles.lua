@@ -322,12 +322,31 @@ test("missiles: Shuriken Toss sends one to each enemy it hits, and none to what 
   hit(1)
   hit(2)
   eq(Bolts.flying(), 2, "shurikens for its two hits")
-  -- A burn of the next tick, in the same frame.
   hit(4)
-  eq(Bolts.flying(), 2, "shurikens after a burn out of its reach")
+  eq(Bolts.flying(), 2, "shurikens after a hit out of its reach")
   s.strike(3, EVISCERATE)
   eq(Bolts.flying(), 2, "shurikens after a melee strike in its reach")
 end, nil, 0.5)
+
+-- Intent: at a low frame rate, an arrow flew at a burning enemy Multi-Shot
+-- had not hit, because the area came in an earlier step drawn in the same
+-- frame.
+test("missiles: a burn's tick a step after an area sends none, however many steps one render draws", function()
+  T.Board.severalSteps(function() return T.Board.still("HUNTER", nil, 2) end, function(s, n)
+    if n == 1 then
+      Sim.World.pushEvent(s.w, "area", s.tower, MULTI_SHOT, 0, 0, 200 * UNIT)
+      s.simHit(1)
+    else
+      s.simHit(2)
+    end
+  end, function(s, what)
+    local arrows = pictures(s.c, s.ns, ARROW)
+    eq(#arrows, 1, what .. ": arrows")
+    local nx, ny = noseOf(s.c, s.ns, arrows[1])
+    local x, y = middleOf(s.c, s.ns, s.id(1))
+    near(math.atan2(ny, nx), math.atan2(y, x), 0.01, what .. ": its way, toward the enemy the area hit")
+  end)
+end, nil, 0.8)
 
 -- Intent: the review found that a missile in flight when the run is held or
 -- ends stayed on the board, under the overlay.

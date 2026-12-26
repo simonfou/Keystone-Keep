@@ -576,6 +576,12 @@ function Bolts.reset()
 	clearArea()
 end
 
+-- An area's hits all come in its own step. A burn's tick in the next one
+-- comes from the tower too, and would pass for one more.
+function Bolts.newStep()
+	clearArea()
+end
+
 -- shot: a is the source id, b the target id (0: none), x and y where the
 -- source is drawn, v the ability id (0: an enemy's attack). arc: a and
 -- b are the ids it jumps from and to, x and y the position it jumps from,
@@ -597,9 +603,8 @@ function Bolts.onEvent(kind, a, b, x, y, v, simX, simY)
 			end
 			-- Only the first hit after the note: a burn's tick is no bolt.
 			pendX[b], pendY[b], pendHow[b] = false, false, false
-		-- An area's hits follow it before any shot, and its tick's burns come
-		-- before it. A frame of several ticks can bring the next one's burns
-		-- here: its reach keeps out those it could not have hit.
+		-- An area's hits follow it before any shot, and its step's burns come
+		-- before it.
 		elseif areaLook and a == areaBy and a ~= b and not areaHit[b] then
 			local dx, dy = simX - areaX, simY - areaY
 			if not areaReach or dx * dx + dy * dy <= areaReach then

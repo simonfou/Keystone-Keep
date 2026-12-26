@@ -1,6 +1,7 @@
 -- A real board on the mock client, for the tests of what the tower's
 -- abilities draw on it (tests/ui/impacts.lua and tests/ui/missiles.lua): a
--- run played in the window, and a board of real enemies standing still.
+-- run played in the window, and a board of real enemies standing still,
+-- drawn by hand or by the driver.
 
 local T = ...
 local Sim = T.Sim
@@ -133,8 +134,56 @@ function Board.still(class, era, n)
     ns.Board.onEvent("shot", s.tower, w.ent.id[i], 0, 0, ability)
     ns.Board.onEvent("hit", s.tower, w.ent.id[i], w.ent.x[i], w.ent.y[i], 20)
   end
+  -- The same hit without its shot, pushed by the simulation: the driver
+  -- hands it to the board.
+  function s.simHit(k)
+    local i = foes[k]
+    World.pushEvent(w, "hit", s.tower, w.ent.id[i], w.ent.x[i], w.ent.y[i], 20)
+  end
   s.render()
   return s
+end
+
+-- Each way several steps come before one render: the seconds of each frame
+-- up to it, and whether renders are slow, so that the driver skips the one
+-- between them.
+local SEVERAL = {
+  { "two steps a frame", { 2 * STEP } },
+  { "three steps a frame", { 3 * STEP } },
+  { "a frame a step, its render skipped", { STEP, STEP }, true },
+}
+
+-- For each of those ways, has the driver run a still board s of make()
+-- with step(s, n) in place of the simulation's n-th step, then calls
+-- drawn(s, what) after the render.
+function Board.severalSteps(make, step, drawn)
+  for _, way in ipairs(SEVERAL) do
+    local what, frames, slow = unpack(way)
+    local s = make()
+    local ns = s.ns
+    local ms, renders, render = 0, 0, ns.Board.render
+    ns.Api.profileMs = function() return ms end
+    ns.Board.render = function(...)
+      render(...)
+      renders = renders + 1
+      if slow then ms = ms + 2 end
+    end
+    local steps = 0
+    ns.Sim.step = function()
+      steps = steps + 1
+      step(s, steps)
+    end
+    ns.Driver.setWorld(s.w)
+    if slow then
+      s.c.frame(0)
+      eq(renders, 1, what .. ": renders before the steps")
+    end
+    local before = renders
+    for _, seconds in ipairs(frames) do s.c.frame(seconds) end
+    check(steps >= 2, what .. ": steps run, " .. steps)
+    eq(renders - before, 1, what .. ": renders since the first step")
+    drawn(s, what)
+  end
 end
 
 return Board
