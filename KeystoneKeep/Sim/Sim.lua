@@ -406,6 +406,8 @@ function Sim.restore(s, specOf)
   if world then
     local pets = savedPets(world)
     rebuildCache(world)
+    -- The damage of the wave under way is only partly to come.
+    world.cache.tally.first = world.wave + 1
     -- Checked once the modifiers are rebuilt.
     if world.ent.maxHp[world.towerSlot] ~= Draft.maxHealth(world) then return nil, "snapshot health out of range" end
     if world.ent.armor[world.towerSlot] ~= Draft.armor(world) then return nil, "snapshot armor out of range" end

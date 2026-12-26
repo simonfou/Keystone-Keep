@@ -388,9 +388,16 @@ row, and nor do the wards' and pets' own shots.
   42 characters, starting with a digit or a sign; `CARD_<id>_TIP`, the
   game's full name, only where the card shortens it; `CARD_<id>_NOTE`,
   optional, at most 42 characters, a line the draft shows under the
-  card's face, its Rank cards' included (the race of a racial card). A
-  card without one shows nothing more. Rank cards add II, III or IV to
-  their spell's name, which must still fit;
+  card's face (the race of a racial card). A card without one shows
+  nothing more. Rank cards add II, III or IV to their spell's name, which
+  must still fit, and show the note in the tooltip and, until the spell
+  has a damage share, under their line;
+- `CARD_<id>_RANKS`, optional: the wording of the card's Rank line, where
+  the line made from data (`189% to 238% Arcane, ...`) would not fit 42
+  characters or must name a part. `{n}` stands for number n as "old to
+  new" with its percent sign, `{n>}` for "old>new" without. The numbers
+  come in this order: the ward's abilities', its pets', then the card's
+  own, each a hit then its damage over time;
 - `LOOK_<CLASS>_<id>`, `_FACE` and optional `_NOTE` and `_TIP`, under the
   same limits, for every card `Content.cardLook` gives a look.
 

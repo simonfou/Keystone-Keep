@@ -23,6 +23,7 @@ Sim\Int.lua
 Sim\Rng.lua
 Sim\Defs.lua
 Sim\World.lua
+Sim\Tally.lua
 Sim\Endless.lua
 Sim\Target.lua
 Sim\Mods.lua
@@ -76,6 +77,7 @@ UI\Board.lua
 UI\Bars.lua
 UI\Tower.lua
 UI\Labels.lua
+UI\Ranks.lua
 UI\Bolts.lua
 UI\Impacts.lua
 UI\Skin.lua

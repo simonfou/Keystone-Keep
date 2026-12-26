@@ -12,7 +12,7 @@ local test, eq, check = T.test, T.eq, T.check
 -- the class check).
 local BUILT = { CLASS_ = true, PLACE_ = true, BRANCH_ = true, NODE_ = true, CARD_ = true, KEEP_ = true, STATUS_ = true,
   ABILITY_ = true, ENEMY_ = true, LOOK_ = true, THREAT_NAME_ = true, THREAT_ANSWER_ = true, AFFIX_ = true,
-  PIP_ = true, HEROSTATE_ = true, OUTFIT_ = true }
+  PIP_ = true, HEROSTATE_ = true, OUTFIT_ = true, SCHOOL_ = true }
 local STATUSES = { "running", "paused", "lost", "won", "faulted" }
 
 -- The keys the UI shows for class: its name, placeable and three branch
@@ -143,7 +143,8 @@ test("strings: every string the UI shows for a class is set by a locale file", f
     end
   end
   eq(classes, #ns.Content.classes, "every class has a set")
-  for _, key in ipairs({ "ULTIMATE", "RANK_FACE_FMT", "SKIP_FMT", "SKIP", "DRAFT_STARTER", "DRAFT_RARE" }) do
+  for _, key in ipairs({ "ULTIMATE", "RANK_CHANGE_FMT", "SCHOOL_1", "SCHOOL_2", "SCHOOL_3", "SCHOOL_4",
+    "SCHOOL_5", "SCHOOL_6", "SCHOOL_7", "SKIP_FMT", "SKIP", "DRAFT_STARTER", "DRAFT_RARE" }) do
     check(set[key], key .. " is set")
   end
 end)

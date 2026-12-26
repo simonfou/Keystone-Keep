@@ -50,6 +50,7 @@ L.NODE_ROGUE_16_FACE = "Click the board to throw a decoy: for 6 s, enemies withi
 
 L.CARD_1752 = "Sinister Strike"
 L.CARD_1752_FACE = "100% every 0.8 s, +1 point"
+L.CARD_1752_RANKS = "{1}, Eviscerate {2}"
 L.CARD_1752_NOTE = "Waits while no enemy is within 18"
 
 L.CARD_2835 = "Deadly Poison"

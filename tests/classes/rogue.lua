@@ -1946,13 +1946,12 @@ return {
             local s = keys["CARD_" .. c.id .. k]
             if s then fits("CARD_" .. c.id .. k, s.text) end
           end
-          fits("Rank face " .. c.id, L.RANK_FACE_FMT:format(L["CARD_" .. c.id], "IV"))
         end
       end
       for key, v in pairs(keys) do
         if key:match("^ABILITY_ROGUE_") or key:match("^BRANCH_ROGUE_") then fits(key, v.text) end
       end
-      check(n >= 3 * 47, "every string counted (" .. n .. ")")
+      check(n >= 2 * 47, "every string counted (" .. n .. ")")
     end },
 
     -- The feel gates fail only when a run misses a limit, so a loosened

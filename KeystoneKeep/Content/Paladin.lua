@@ -324,7 +324,7 @@ Content.paladin = {
     { id = C_HOLY_SHOCK, kind = S, family = HOLY, starter = 1, icon = 135972, abilities = { HOLY_SHOCK } },
     -- A Shock on a marked enemy is ready again at once.
     { id = 1310911, kind = S, family = HOLY, rarity = UNCOMMON, icon = 236256, needsCard = C_HOLY_SHOCK,
-      abilities = { LIGHTS_VIGIL },
+      maxRank = 1, abilities = { LIGHTS_VIGIL },
       triggers = { { on = D.ON_HIT, ability = HOLY_SHOCK, mark = MARK_VIGIL, effect = D.EFF_RESET, a = HOLY_SHOCK } } },
     { id = C_EXORCISM, kind = S, family = HOLY, icon = 135903, abilities = { EXORCISM } },
     { id = 20166, kind = S, icon = 135960, ward = W_WISDOM, maxRank = 4 },

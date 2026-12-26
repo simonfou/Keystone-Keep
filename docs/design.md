@@ -175,7 +175,22 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     with its family's starter and is never drafted.
   - Once every Spell slot is full, no new Spell card is offered.
 - **Ranks**: every spell has 4 ranks within a run. Its Spell card gives
-  rank 1; three Rank cards, generated from data, raise it.
+  rank 1; three Rank cards, generated from data, raise it. A few spells
+  stop at rank 1 where a rank would raise no number.
+  - A Rank card says what the rank does, not "+1 rank": each number it
+    raises, from the old value to the new one, the new one in green, in
+    the unit the spell's own card uses. The numbers are read from the
+    compiled data. A part the spell card does not print is named
+    ("Judgement" for the Seals).
+  - Its third line is the spell's share of the run's damage over the last
+    3 waves, so the player can judge whether the rank is worth taking.
+    While no wave was counted, as after a reload, the spell's note shows
+    there instead.
+  - The tooltip adds the same change in damage before bonuses, the other
+    spells the run owns that the rank raises too, "Nothing else changes"
+    and the note.
+  - A Spell card for a slot already taken says what it replaces and the
+    rank the slot keeps, and gives its numbers at that rank.
 - **Ultimate, once per run**: a class spell with a large effect, chosen
   before the run among those unlocked. Each family's ultimate is the first
   node of its class-tree branch (section 6). It scales from the build: it
@@ -800,7 +815,8 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   eras.
 - **Readability**: icon first; a card name of at most 18 characters, three
   words only when it is the spell's own Forever name; one face line of
-  about 40 characters led by a number or a sign; one frame per card kind
+  about 40 characters led by a number or a sign (a Rank card's line, at
+  most 42, may name a part first); one frame per card kind
   (Spell, Rank, Talent, Stat); a draft never shows two cards with the same
   icon. The name and icon of each ability the tower fires show above it for
   1 s, and the tower art changes with each form or Seal. Blizzard font

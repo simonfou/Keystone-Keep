@@ -2262,8 +2262,6 @@ local tests = {
         check(keys["CARD_" .. c.id .. "_FACE"], c.id .. " has a face")
         fits("CARD_" .. c.id .. "_FACE")
         fits("CARD_" .. c.id .. "_NOTE")
-        local face = L.RANK_FACE_FMT:format(L["CARD_" .. c.id], "IV")
-        check(#face <= 36, ("%d's Rank face %q is over 36"):format(c.id, face))
       end
     end
     for _, node in ipairs(ns.Content.sets.WARRIOR.tree) do

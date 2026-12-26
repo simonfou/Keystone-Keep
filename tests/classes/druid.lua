@@ -531,7 +531,6 @@ return {
       eq(cat.starter, 1, "the Feral starter")
       eq(cat.icon, 132115, "Cat Form's icon")
       check(cat.maxRank > 1, "Rank cards")
-      eq(L.RANK_FACE_FMT:format(L.CARD_768, "IV"), "+1 rank: Feral IV", "its Rank card names Feral")
       check(L.CARD_768_NOTE:find("^Bite ") and L.CARD_768_NOTE:find("; Bear: ", 1, true)
         and L.CARD_768_NOTE:find(", Maul$"), "Cat Form's Bite, Bear Form's Swipe and Maul")
       for key, v in pairs(keys) do
@@ -2703,13 +2702,11 @@ return {
         if own[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
           local name = L["CARD_" .. card.id]
           fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
-          fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
         end
       end
       -- The kit card's Rank cards read its look's name in a Feral run.
       local look = L.LOOK_DRUID_5176
       fits("Rank look 5176", look .. " " .. ROMAN[spec.cards[spec.cardIndex[C_WRATH]].maxRank])
-      fits("Rank look face 5176", L.RANK_FACE_FMT:format(look, ROMAN[spec.cards[spec.cardIndex[C_WRATH]].maxRank]))
       table.sort(long)
       check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
       for _, key in ipairs({ "CARD_768_NOTE", "CARD_24858_FACE", "CARD_439745_NOTE", "CARD_8983_NOTE",

@@ -1293,7 +1293,7 @@ return {
         { C_STRIKE, S, 0, 1, 0, 0, 0, 1, 0, 626003 },
         { C_RIGHT, S, 0, 1, 0, 0, 0, 1, 4, 132325 },
         { C_SHOCK, S, 1, 1, 1, 0, 0, 1, 0, 135972 },
-        { C_VIGIL, S, 1, 2, 0, C_SHOCK, 0, 1, 0, 236256 },
+        { C_VIGIL, S, 1, 2, 0, C_SHOCK, 0, 1, 1, 236256 },
         { C_EXORCISM, S, 1, 1, 0, 0, 0, 1, 0, 135903 },
         { C_WISDOM, S, 0, 1, 0, 0, 0, 1, 4, 135960 },
         { C_HOLY_POWER, Tl, 1, 1, 0, 0, 0, 2, 0, 135938 },
@@ -2235,7 +2235,6 @@ return {
         if own[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
           local name = L["CARD_" .. card.id]
           fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
-          fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
         end
       end
       table.sort(long)

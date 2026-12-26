@@ -58,6 +58,17 @@ rules and the content are versioned separately inside the addon.
   until your mouse is over it, then takes your clicks. The combat checkbox is
   now "In combat", with Hide (the default), Fade and Play on; a box you had
   ticked reads as Fade.
+- A rank up card says what grows, from what to what, in place of "+1 rank",
+  and how much of your damage the spell did over the last 3 waves. Its
+  tooltip gives the change in damage and the other spells it raises.
+- A card for a slot you already filled says what it replaces and the rank
+  you keep, with its numbers at that rank.
+
+### Changed
+
+- Light's Vigil has no rank ups: a rank raised nothing it does. Records set
+  with earlier rules now read as such on the Paladin, and a Paladin run saved
+  by an earlier version cannot be continued.
 
 ### Fixed
 

@@ -1596,7 +1596,6 @@ local tests = {
       if mine[cd.id] and cd.hidden == 0 and cd.kind == D.CARD_SPELL and cd.maxRank > 1 then
         local name = L["CARD_" .. cd.id]
         fits("Rank " .. cd.id, name .. " " .. ROMAN[cd.maxRank])
-        fits("Rank face " .. cd.id, L.RANK_FACE_FMT:format(name, ROMAN[cd.maxRank]))
       end
     end
     table.sort(long)

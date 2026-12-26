@@ -41,7 +41,8 @@ local addonName, ns = ...
 -- locale keys LOOK_<CLASS>_<id> (its name), LOOK_<CLASS>_<id>_FACE and,
 -- where set, _NOTE and _TIP, with the look's icon, in the draft (its Rank
 -- cards included) and on the ability rows (UI/Labels.lua, Labels.cardKey).
--- The card's id, numbers and ranks stay its own.
+-- The card's id, numbers and ranks stay its own. shows is the id of the
+-- ability whose numbers its Rank cards give while the look is on.
 --
 -- Content.affixIcon gives each keystone affix its icon, a FileDataID, by
 -- the affix's id (rules.affixes): the window's title bar shows the run's
@@ -172,10 +173,10 @@ Content.pips = {
 
 Content.cardLook = {
   SHAMAN = {
-    [403] = { card = 8232, icon = 132223 }, -- Lightning Bolt reads the swing while Windfury is owned
+    [403] = { card = 8232, icon = 132223, shows = 20 }, -- Lightning Bolt reads the swing while Windfury is owned
   },
   DRUID = {
-    [5176] = { card = 768, icon = 132140 }, -- Wrath reads Claw while Feral is owned
+    [5176] = { card = 768, icon = 132140, shows = 9041 }, -- Wrath reads Claw while Feral is owned
   },
 }
 

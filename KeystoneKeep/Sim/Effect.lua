@@ -34,6 +34,7 @@ local Int = Sim.Int
 local Rng = Sim.Rng
 local World = Sim.World
 local Defs = Sim.Defs
+local Tally = Sim.Tally
 local Mods = Sim.Mods
 local Target = Sim.Target
 local Trigger = Sim.Trigger
@@ -116,6 +117,7 @@ function Effect.hurt(world, src, tgt, amount, crit, armor)
   local hp = before - taken
   local tx, ty = ent.x[tgt], ent.y[tgt]
   World.pushEvent(world, "hit", ent.id[src], ent.id[tgt], tx, ty, taken * 2 + crit)
+  if ent.team[tgt] == World.TEAM_ENEMY then Tally.removed(world, hp > 0 and taken or before) end
   if hp > 0 then
     ent.hp[tgt] = hp
     if world.spec.anyBreak == 1 and hasBit(ent.ctlBits[tgt], CTL_BREAKABLE) and world.cache.fresh[tgt] == 0 then
@@ -641,6 +643,7 @@ local function hit(world, ctx, tgt)
   local died, removed = Effect.hurt(world, ctx.src, tgt, amount, crit, armor)
   if ctx.leech > 0 and removed > 0 then Effect.healTower(world, bp(removed, ctx.leech)) end
   local r = ctx.row
+  if r > 0 then Tally.hit(world, world.abl.spec[r], removed) end
   Trigger.emit(world, Defs.ON_HIT, r, 0, tgt, amount)
   if crit == 1 then Trigger.emit(world, Defs.ON_CRIT, r, 0, tgt, amount) end
   if died then
@@ -708,6 +711,7 @@ function Effect.applyStatus(world, tgt, p, value, duration, stacks)
     stUntil[k] = untilT
     stValue[k] = value
     stStacks[k] = n
+    world.cache.tally.from[k] = 0
     if sp.period > 0 then stNext[k] = tick + sp.period else stNext[k] = 0 end
     World.pushEvent(world, "status", ent.id[tgt], sp.id, ent.x[tgt], ent.y[tgt], untilT)
   end
@@ -949,7 +953,7 @@ end
 -- Against a boss, a damage-over-time value takes the boss's share of an
 -- ultimate's boost (no speed part: haste does not speed up its ticks) and
 -- the boss scale.
-local function putStatus(world, tgt, p, tags, rank, realRank, durationBp, stacks, addPower, addTicks)
+local function putStatus(world, tgt, p, tags, rank, realRank, durationBp, stacks, addPower, addTicks, source)
   local sp = world.spec.statuses[p]
   local value = 0
   if sp.power > 0 then
@@ -974,7 +978,8 @@ local function putStatus(world, tgt, p, tags, rank, realRank, durationBp, stacks
   local duration = sp.duration + addTicks
   if durationBp ~= 0 then duration = bp(duration, BP + durationBp) end
   if duration < 1 then duration = 1 end
-  Effect.applyStatus(world, tgt, p, value, duration, stacks)
+  local k = Effect.applyStatus(world, tgt, p, value, duration, stacks)
+  if k > 0 then world.cache.tally.from[k] = source end
 end
 
 -- Puts status p on enemy tgt for a trigger, as ability row r would (its
@@ -983,7 +988,7 @@ end
 function Effect.statusFrom(world, r, tgt, p)
   if r == 0 then
     local tags = Defs.TAG_PERIODIC
-    putStatus(world, tgt, p, tags, 1, 1, Mods.sum(world, Defs.M_DURATION, tags, world.spec.statuses[p].school), 1, 0, 0)
+    putStatus(world, tgt, p, tags, 1, 1, Mods.sum(world, Defs.M_DURATION, tags, world.spec.statuses[p].school), 1, 0, 0, 0)
     return
   end
   local cache = world.cache
@@ -992,7 +997,8 @@ function Effect.statusFrom(world, r, tgt, p)
   local real = rankOf(world, r, as)
   local rank = real
   if cache.rankTo > rank and hasBit(tags, cache.rankTag) then rank = cache.rankTo end
-  putStatus(world, tgt, p, tags, rank, real, Mods.sum(world, Defs.M_DURATION, tags, as.school), 1, 0, 0)
+  putStatus(world, tgt, p, tags, rank, real, Mods.sum(world, Defs.M_DURATION, tags, as.school), 1, 0, 0,
+    world.abl.spec[r])
 end
 
 -- One prepared hit on tgt: damage, then if the target survived the
@@ -1005,7 +1011,8 @@ function Effect.strike(world, ctx, tgt)
   if ctx.consume > 0 then Effect.removeStatus(world, tgt, ctx.consume) end
   local p = ctx.status
   if p > 0 then
-    putStatus(world, tgt, p, ctx.tags, ctx.rank, ctx.realRank, ctx.durationBp, ctx.stacks, ctx.stPower, ctx.stTicks)
+    putStatus(world, tgt, p, ctx.tags, ctx.rank, ctx.realRank, ctx.durationBp, ctx.stacks, ctx.stPower, ctx.stTicks,
+      ctx.row > 0 and world.abl.spec[ctx.row] or 0)
   end
   if ctx.slowTicks > 0 or ctx.rootTicks > 0 or ctx.stunTicks > 0 then
     Effect.applyControl(world, tgt, ctx.slowBp, ctx.slowTicks, ctx.rootTicks, ctx.stunTicks, ctx.tags, ctx.ctlBits)

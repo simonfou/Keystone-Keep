@@ -1811,7 +1811,6 @@ return {
         if mine[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
           local name = L["CARD_" .. card.id]
           fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
-          fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
         end
       end
       table.sort(long)

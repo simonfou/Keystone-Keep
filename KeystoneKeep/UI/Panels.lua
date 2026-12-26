@@ -988,9 +988,9 @@ local function onOfferEnter(self)
 	if not self.kkTitle then
 		return
 	end
-	local lines = { line(self.kkFace, WHITE) }
-	if self.kkNote then
-		lines[2] = line(self.kkNote, GREY)
+	local lines = {}
+	for i = 1, #self.kkLines do
+		lines[i] = line(self.kkLines[i], i == self.kkNoteLine and GREY or WHITE)
 	end
 	if armed then
 		if self.kkRank > 0 then
@@ -1053,6 +1053,46 @@ end
 -- (Labels.cardKey; CARD_<id> when nil).
 function Panels.cardNote(id, key)
 	return rawget(ns.L, (key or "CARD_" .. id) .. "_NOTE")
+end
+
+-- What an offer of card c shows and its tooltip says: its second line, its
+-- third line (nil: none), the tooltip's lines and which of them is the
+-- note. A card for a taken slot gives its numbers at the rank the slot
+-- keeps and says what it replaces.
+local function cardText(world, c, key, id)
+	local note = Panels.cardNote(id, key)
+	local replaced, rank = ns.Ranks.replaces(world, c)
+	local face = replaced and ns.Ranks.faceAt(world, c, rank, key) or ns.L[key .. "_FACE"]
+	local tip = { face }
+	local noteLine
+	if note then
+		noteLine = 2
+		tip[2] = note
+	end
+	if replaced then
+		tip[#tip + 1] = replaced
+	end
+	return face, replaced or note, tip, noteLine
+end
+
+-- The same for the Rank card that raises card c to rank: what grows, then
+-- the spell's share of the run's damage, or its note while there is none.
+local function rankText(world, c, rank, key, id)
+	local L, Ranks = ns.L, ns.Ranks
+	local note = Panels.cardNote(id, key)
+	local face = Ranks.line(world, c, rank, key) or L[key .. "_FACE"]
+	local tip = { face }
+	tip[#tip + 1] = Ranks.damage(world, c, rank, key)
+	for _, other in ipairs(Ranks.others(world, c, rank, key)) do
+		tip[#tip + 1] = other
+	end
+	tip[#tip + 1] = L.RANK_NOTHING_ELSE
+	local noteLine
+	if note then
+		noteLine = #tip + 1
+		tip[noteLine] = note
+	end
+	return face, Ranks.share(world, c, key) or note, tip, noteLine
 end
 
 local function buildDraft(parent)
@@ -1214,23 +1254,22 @@ function refreshDraft(p)
 			local title = rawget(L, key .. "_TIP") or name
 			b.kkOffer = i
 			b.icon:SetTexture(icon)
-			local color, face = RARITY[1], nil
+			local color, face, third, tip, noteLine = RARITY[1], nil, nil, nil, nil
 			if rank > 0 then
 				b.name:SetText(name .. " " .. ROMAN[rank])
-				face = string.format(L.RANK_FACE_FMT, name, ROMAN[rank])
 				title = title .. " " .. ROMAN[rank]
+				face, third, tip, noteLine = rankText(world, d.card[i], rank, key, card.id)
 			else
 				b.name:SetText(name)
-				face = L[key .. "_FACE"]
 				color = RARITY[card.rarity] or color
+				face, third, tip, noteLine = cardText(world, d.card[i], key, card.id)
 			end
 			b.face:SetText(face)
 			b.name:SetTextColor(color[1], color[2], color[3])
 			setBorder(b, armed and BORDER_BANISH or offerBorder(card, rank, ns.Sim.Defs))
-			local note = Panels.cardNote(card.id, key)
-			b.kkTitle, b.kkFace, b.kkNote, b.kkRank = title, face, note, rank
-			if note then
-				b.note:SetText(note)
+			b.kkTitle, b.kkLines, b.kkNoteLine, b.kkRank = title, tip, noteLine, rank
+			if third then
+				b.note:SetText(third)
 				b.note:Show()
 			else
 				b.note:Hide()

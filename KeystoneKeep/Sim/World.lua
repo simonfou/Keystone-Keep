@@ -311,6 +311,7 @@ function World.newCache(spec)
     -- health and as damage, for regular enemies and for elites and bosses.
     hpReg = 10000, dmgReg = 10000, hpBig = 10000, dmgBig = 10000,
     haste = filled(World.ABL_MAX, 0),
+    tally = Sim.Tally.new(spec),
     -- The rows of the early (prio below normal) and late (above) passes,
     -- by priority then row; stale once a row is added or freed.
     early = filled(World.ABL_MAX, 0), earlyN = 0, late = filled(World.ABL_MAX, 0), lateN = 0,

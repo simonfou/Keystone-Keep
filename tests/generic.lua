@@ -557,8 +557,6 @@ local function register(class, options)
           local numeral = ROMAN[card.maxRank]
           local rankName = nm .. " " .. numeral
           check(#rankName <= RANK_NAME_MAX, ("%.0f: Rank name %q is too long"):format(id, rankName))
-          local rankFace = L.RANK_FACE_FMT:format(nm, numeral)
-          check(#rankFace <= FACE_MAX, ("%.0f: Rank face %q is too long"):format(id, rankFace))
         end
       end
     end

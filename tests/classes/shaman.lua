@@ -372,7 +372,7 @@ return {
       local neutral = {}
       for _, c in ipairs(ns.Content.shared.cards) do neutral[c.id] = true end
       for k, t in pairs(text) do
-        check(t.part == "" or t.part == "_FACE" or t.part == "_TIP" or t.part == "_NOTE", k .. " is not a card key")
+        check(t.part == "" or t.part == "_FACE" or t.part == "_TIP" or t.part == "_NOTE" or t.part == "_RANKS", k .. " is not a card key")
         if t.file == "Locales/enUS_Shaman.lua" then
           check(ids[t.id] and not neutral[t.id], k .. " names no Shaman card")
         end
@@ -1408,12 +1408,10 @@ return {
         if mine[card.id] and card.hidden == 0 and card.kind == D.CARD_SPELL and card.maxRank > 1 then
           local name = L["CARD_" .. card.id]
           fits("Rank " .. card.id, name .. " " .. ROMAN[card.maxRank])
-          fits("Rank face " .. card.id, L.RANK_FACE_FMT:format(name, ROMAN[card.maxRank]))
         end
       end
       local look = L.LOOK_SHAMAN_403
       fits("Rank look 403", look .. " " .. ROMAN[spec.cards[spec.cardIndex[C_LB]].maxRank])
-      fits("Rank look face 403", L.RANK_FACE_FMT:format(look, ROMAN[spec.cards[spec.cardIndex[C_LB]].maxRank]))
       table.sort(long)
       check(#long == 0, "over " .. MAX .. " characters:\n" .. table.concat(long, "\n"))
       for _, key in ipairs({ "CARD_8232_NOTE", "CARD_421_FACE", "LOOK_SHAMAN_403_FACE", "LOOK_SHAMAN_403_NOTE",

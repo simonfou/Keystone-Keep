@@ -19,6 +19,7 @@ local World = Sim.World
 local Defs = Sim.Defs
 local Effect = Sim.Effect
 local Trigger = Sim.Trigger
+local Tally = Sim.Tally
 local Int = Sim.Int
 local CAP = Defs.DAMAGE_CAP
 local TAKEN_HITS = Defs.TAKEN_HITS
@@ -73,7 +74,10 @@ local function runSlot(world, s, tick)
           if spec.anyArmorDown == 1 then armor = Effect.armorAfter(world, s, Effect.armorDown(world, s)) end
         end
         local died, removed = false, 0
-        if v > 0 then died, removed = Effect.hurt(world, src, s, v, 0, armor) end
+        if v > 0 then
+          died, removed = Effect.hurt(world, src, s, v, 0, armor)
+          Tally.tick(world, k, p, removed)
+        end
         if removed > 0 and spec.anyLeech == 1 then
           local leech = sp.leechBp + Sim.Mods.sum(world, Defs.M_LEECH, sp.tickTags, sp.school)
           if leech > 0 then Effect.healTower(world, Int.bp(removed, leech)) end

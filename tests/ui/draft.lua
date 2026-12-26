@@ -1,6 +1,6 @@
 -- The draft panel on the mock client: a frame colour per card kind, the
 -- offer's tooltip with the card's full name and note, and the Rank card's
--- face.
+-- lines.
 
 local T = ...
 local Sim, D, ns = T.Sim, T.D, T.ns
@@ -8,6 +8,11 @@ local test, eq, check = T.test, T.eq, T.check
 
 local ROMAN = { "I", "II", "III", "IV" }
 local FACE_MAX = 42
+local GREEN = "|cff1eff00"
+
+local function plain(s)
+  return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
 
 -- A run of class (the Mage by default) started from the setup panel, its
 -- starter draft open.
@@ -95,7 +100,8 @@ test("draft: hovering an offer shows the card's full name and its face", functio
   eq(c.tooltip.title, L["CARD_" .. pid], "the name where nothing is shortened")
   c.hover(offers[3])
   eq(c.tooltip.title, L["CARD_" .. pid] .. " III", "a Rank card's name and numeral")
-  eq(c.tooltip.lines[1], L.RANK_FACE_FMT:format(L["CARD_" .. pid], "III"), "its Rank face")
+  eq(c.tooltip.lines[1], offers[3].face:GetText(), "the card's line in full")
+  check(c.tooltip.lines[1]:find(" to " .. GREEN, 1, true), "what grows, the new value in green")
 end)
 
 test("draft: hovering a Paladin card with a note shows the note under its face", function()
@@ -114,27 +120,36 @@ test("draft: hovering a Paladin card with a note shows the note under its face",
   eq(c.tooltip.lines[2], nil, "no note line on a card without one")
 end)
 
-test("draft: every class's Rank faces start with a digit or a sign and fit the face's length", function()
-  local _, L = T.localeKeys()
-  local faces = 0
-  for _, class in ipairs(ns.Content.classes) do
-    local spec = Sim.compile(ns.Content.sets[class])
-    for i = 1, spec.cardN do
-      local card = spec.cards[i]
-      if card.kind == D.CARD_SPELL and card.maxRank > 1 then
-        local name = L["CARD_" .. card.id]
-        check(name, class .. ": card " .. card.id .. " has a name")
-        for rank = 2, card.maxRank do
-          local face = L.RANK_FACE_FMT:format(name, ROMAN[rank])
-          check(face:match("^[%d%+%-]"), class .. ": Rank face " .. face .. " starts with a digit or a sign")
-          check(#face <= FACE_MAX, class .. ": Rank face " .. face .. " is over 42 characters")
-          check(face:find(name, 1, true) and face:find(ROMAN[rank], 1, true), class .. ": " .. face .. " names the card")
-          faces = faces + 1
+-- The player's ask: a Rank card says what its rank does, not "+1 rank".
+test("draft: every class's Rank lines name each number the rank raises and fit the face's length", function()
+  local ans = T.client().start()
+  local L, cards = ans.L, 0
+  for _, class in ipairs(ans.Content.classes) do
+    local spec = Sim.compile(ans.Content.sets[class])
+    local w = { spec = spec, header = { class = class }, card = { picks = {} } }
+    local looks = ans.Content.cardLook[class] or {}
+    for c = 1, spec.cardN do
+      local card = spec.cards[c]
+      if card.kind == D.CARD_SPELL and card.hidden == 0 and card.maxRank > 1 and card.noRanks == 0 then
+        local keys = { "CARD_" .. card.id }
+        if looks[card.id] then keys[2] = "LOOK_" .. class .. "_" .. card.id end
+        for _, key in ipairs(keys) do
+          for rank = 2, card.maxRank do
+            local what = class .. " " .. L[key] .. " rank " .. rank
+            local line = ans.Ranks.line(w, c, rank, key)
+            check(line, what .. ": a line")
+            check(#plain(line) <= FACE_MAX, what .. ": over 42 characters: " .. plain(line))
+            check(not line:find("[{}]"), what .. ": a number left unplaced: " .. line)
+            -- The damage text lists each number the rank raises.
+            local raised = select(2, ans.Ranks.damage(w, c, rank, key):gsub(GREEN, ""))
+            eq(select(2, line:gsub(GREEN, "")), raised, what .. ": its numbers: " .. plain(line))
+            cards = cards + 1
+          end
         end
       end
     end
   end
-  check(faces > 0, "Rank faces checked")
+  check(cards >= 456, "every class's Rank cards read: " .. cards)
 end)
 
 -- The top of font string f on the screen: where its anchor puts it, under
@@ -201,6 +216,13 @@ test("draft: every text of an offer is one line inside its card, at any window s
   L["CARD_" .. spec.cards[noted].id .. "_NOTE"] = nil
 end)
 
+-- The numbers a rank of Wrath and of Claw raises.
+local function grows(from, to, word)
+  return from .. "% to " .. GREEN .. to .. "%|r " .. word
+end
+local WRATH_LINE = { nil, grows(100, 135, "Nature"), grows(135, 170, "Nature"), grows(170, 205, "Nature") }
+local CLAW_LINE = { nil, grows(90, 122, "Physical"), grows(122, 153, "Physical"), grows(153, 185, "Physical") }
+
 test("draft: a card with a look reads by it while the look's card is owned: the Druid's kit card is Claw with Feral", function()
   local c, ans, w = draftOpen("druid")
   local L, spec = ans.L, w.spec
@@ -211,7 +233,7 @@ test("draft: a card with a look reads by it while the look's card is owned: the 
     local b = offers[1]
     c.hover(b)
     return { name = b.name:GetText(), face = b.face:GetText(), note = b.note:IsShown() and b.note:GetText() or nil,
-      icon = b.icon:GetTexture(), title = c.tooltip.title, face2 = c.tooltip.lines[1], note2 = c.tooltip.lines[2] }
+      icon = b.icon:GetTexture(), title = c.tooltip.title, face2 = c.tooltip.lines[1], note2 = #c.tooltip.lines > 1 and c.tooltip.lines[#c.tooltip.lines] or nil }
   end
   local function same(got, want, what)
     for _, k in ipairs({ "name", "face", "note", "icon", "title", "face2", "note2" }) do
@@ -220,8 +242,9 @@ test("draft: a card with a look reads by it while the look's card is owned: the 
   end
   local function wrath(rank)
     local name = L.CARD_5176 .. (rank > 0 and " " .. ROMAN[rank] or "")
-    local face = rank > 0 and L.RANK_FACE_FMT:format(L.CARD_5176, ROMAN[rank]) or L.CARD_5176_FACE
-    return { name = name, face = face, icon = 136006, title = name, face2 = face }
+    local face = rank > 0 and WRATH_LINE[rank] or L.CARD_5176_FACE
+    return { name = name, face = face, icon = 136006, title = name, face2 = face,
+      note2 = rank > 0 and L.RANK_NOTHING_ELSE or nil }
   end
   eq(rawget(L, "CARD_5176_NOTE"), nil, "Wrath's card has no note")
   -- Before the starter is picked: Wrath.
@@ -231,7 +254,7 @@ test("draft: a card with a look reads by it while the look's card is owned: the 
   w.card.picks[feral] = 1
   for _, rank in ipairs({ 0, 2, 3, 4 }) do
     local name = "Claw" .. (rank > 0 and " " .. ROMAN[rank] or "")
-    local face = rank > 0 and L.RANK_FACE_FMT:format("Claw", ROMAN[rank]) or L.LOOK_DRUID_5176_FACE
+    local face = rank > 0 and CLAW_LINE[rank] or L.LOOK_DRUID_5176_FACE
     same(shows(rank), { name = name, face = face, note = L.LOOK_DRUID_5176_NOTE, icon = 132140, title = name,
       face2 = face, note2 = L.LOOK_DRUID_5176_NOTE }, "Feral, rank " .. rank)
   end
