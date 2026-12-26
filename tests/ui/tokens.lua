@@ -84,9 +84,27 @@ local RINGS = {
   elite = GOLD, boss = GOLD,
 }
 
+-- The creatures that fight for the keep: display, px floor, and whether it
+-- is the one that stays with the hero.
+local SUMMONS = {
+  HUNTER = {
+    [3820] = { 165, 20, true }, [3821] = { 704, 20, true }, [3822] = { 838, 20, true },
+    [3823] = { 1336, 20, true }, [3824] = { 12168, 20, true }, [3825] = { 130234, 16 }, [3826] = { 130234, 16 },
+  },
+  SHAMAN = { [30] = { 1236, 16 } },
+  WARLOCK = {
+    [8820] = { 4449, 20, true }, [8821] = { 1132, 20, true }, [8822] = { 4162, 20, true },
+    [8823] = { 850, 20, true }, [8824] = { 5047, 20, true }, [8825] = { 4449, 16 }, [8826] = { 169, 24 },
+    [8827] = { 1912, 24 },
+  },
+  DRUID = { [9803] = { 864, 16 }, [9804] = { 864, 16 }, [9805] = { 864, 16 } },
+}
+-- The pets that are no creature and draw as a disc: the Mage's Arcane Orb.
+local OBJECTS = { [7805] = true }
+
 -- Looks for hand-built worlds: the content's, plus an ally (35), a ground
--- ward (36), a ground look with a display (37), an ally look with a
--- display (38), a look with a display whose radius beats its floor (90),
+-- ward (36), a ground look with a display (37), a summon (38) and a pet
+-- (39) of the keep, a look with a display whose radius beats its floor (90),
 -- one whose radius beats its px but not its px grown with the board (91)
 -- and one with a display and no px (92).
 local function looks()
@@ -94,7 +112,8 @@ local function looks()
     [35] = { r = 255, g = 120, b = 40, size = 2 },
     [36] = { r = 180, g = 220, b = 255, size = 20, ground = true },
     [37] = { r = 180, g = 220, b = 255, size = 20, ground = true, display = 31, px = 16 },
-    [38] = { r = 255, g = 120, b = 40, size = 2, display = 31, px = 16 },
+    [38] = ns.Content.summonLook(2, 31, 16),
+    [39] = ns.Content.summonLook(2, 31, 20, true),
     [90] = { r = 10, g = 20, b = 30, size = 10, display = 31, px = 4 },
     [91] = { r = 10, g = 20, b = 30, size = 3, display = 31, px = 10 },
     [92] = { r = 10, g = 20, b = 30, size = 1, display = 31 },
@@ -245,13 +264,50 @@ test("tokens: every enemy of Content.roster has a token look of its radius, the 
     local name = set["ENEMY_" .. e.kind]
     check(name ~= nil and name.text ~= "", what .. ": a name")
   end
-  -- A token look or an enemy name belongs to an enemy of the roster.
+  -- A roster kind's token look or an enemy name belongs to an enemy of the
+  -- roster.
   for kind, v in pairs(visual) do
-    if v.display ~= nil then check(rows[kind] ~= nil, ("kind %.0f: a token look without an enemy"):format(kind)) end
+    if v.display ~= nil and kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] then
+      check(rows[kind] ~= nil, ("kind %.0f: a token look without an enemy"):format(kind))
+    end
   end
   for key in pairs(set) do
     local kind = key:match("^ENEMY_(%d+)$")
     if kind then check(rows[tonumber(kind)] ~= nil, key .. ": a name without an enemy") end
+  end
+end)
+
+test("tokens: every creature that fights for the keep has a token look, in one ring apart from every enemy's, and nothing else of the keep has one", function()
+  local visual = ns.Content.visual
+  local found = {}
+  for _, class in ipairs(ns.Content.classes) do
+    for _, pet in ipairs(ns.Content.sets[class].pets or {}) do
+      local want = SUMMONS[class] and SUMMONS[class][pet.kind]
+      local what = ("%s pet %.0f, kind %.0f"):format(class, pet.id, pet.kind)
+      check((want == nil) == (OBJECTS[pet.kind] == true), what .. ": listed as a creature or as an object")
+      if want then
+        found[pet.kind] = true
+        local v = visual[pet.kind]
+        eq(v.display, want[1], what .. ": its creature")
+        eq(v.px, want[2], what .. ": its px floor")
+        eq(v.pet, want[3], what .. ": whether it is the hero's own")
+        check(v.frame == nil and v.ground == nil and v.hidden == nil, what .. ": a plain token")
+        eq(("%.0f,%.0f,%.0f"):format(v.r, v.g, v.b), "200,205,215", what .. ": the one ring")
+      end
+    end
+  end
+  for class, kinds in pairs(SUMMONS) do
+    for kind in pairs(kinds) do check(found[kind], ("%s: kind %.0f is a pet's"):format(class, kind)) end
+  end
+  for kind, v in pairs(visual) do
+    if v.display ~= nil then
+      check(found[kind] or ROSTER[kind], ("kind %.0f: a display on neither an enemy nor a creature of the keep"):format(kind))
+    end
+  end
+  for role, ring in pairs(RINGS) do
+    local r, g, b = ring:match("(%d+),(%d+),(%d+)")
+    local d = math.sqrt((r - 200) ^ 2 + (g - 205) ^ 2 + (b - 215) ^ 2)
+    check(d >= 60, ("the ring within 60 of the %s's: %.0f"):format(role, d))
   end
 end)
 
@@ -331,9 +387,9 @@ test("tokens: a token is its portrait on a ring in its colour, at least its px, 
   end
 end)
 
-test("tokens: end bosses draw over lesser bosses over regular tokens, all on a frame under the keep's allies", function()
+test("tokens: the hero's pet draws over summons over end bosses over lesser bosses over regular tokens, all on a frame under the keep's other allies", function()
   local Board, c = tokenBoard()
-  local w = tokenWorld({ 50, 60, 65, 35 })
+  local w = tokenWorld({ 50, 60, 65, 35, 38, 39 })
   Board.render(w, 1)
   local ent = w.ent
   local function order(slot)
@@ -345,10 +401,12 @@ test("tokens: end bosses draw over lesser bosses over regular tokens, all on a f
   local ring2, face2, frame2 = order(3)
   local ring3, face3, frame3 = order(4)
   local ally = texOf(c, Board, ent.id[5])
-  check(frame1 == nil, "a regular token has no frame")
-  local list = { ring1, face1, ring2, face2, frame2, ring3, face3, frame3 }
+  local ring4, face4, frame4 = order(6)
+  local ring5, face5, frame5 = order(7)
+  check(frame1 == nil and frame4 == nil and frame5 == nil, "a regular token and the keep's have no frame")
+  local list = { ring1, face1, ring2, face2, frame2, ring3, face3, frame3, ring4, face4, ring5, face5 }
   local names = { "regular ring", "regular portrait", "elite ring", "elite portrait", "elite frame", "boss ring",
-    "boss portrait", "boss frame" }
+    "boss portrait", "boss frame", "summon ring", "summon portrait", "pet ring", "pet portrait" }
   local lowFrame = ring1.parent
   check(lowFrame ~= ally.parent and lowFrame.parent == Board.frame, "the tokens on a frame of the board's own")
   check(lowFrame:GetFrameLevel() < ally.parent:GetFrameLevel(), "under the canvas")
@@ -911,7 +969,11 @@ test("tokens: a pooled texture reused in any direction keeps nothing of its last
     { 65, 35, "a boss to an ally", true },
     { 36, 65, "a ground ward to a boss" },
     { 35, 51, "an ally to a token", true },
-    { 38, 35, "an ally with a display to an ally" },
+    { 38, 35, "a summon to an ally", true },
+    { 35, 39, "an ally to the pet", true },
+    { 38, 50, "a summon to an enemy's token" },
+    { 65, 39, "a boss to the pet" },
+    { 39, 38, "the pet to a summon" },
   }
   -- Released on a frame of its own, or taken by the next entity of its
   -- slot on the frame the last one left.
@@ -963,6 +1025,10 @@ test("tokens: a pooled texture reused in any direction keeps nothing of its last
     eq(tex.vertex and rgb(tex.vertex) or "255,255,255", ref.vertex and rgb(ref.vertex) or "255,255,255",
       k[3] .. ": its vertex colour")
     eq(stateOf(c, tex), stateOf(c2, ref), k[3] .. ": its parts")
+    local _, atX, atY = box(c, tex)
+    local _, refX, refY = box(c2, ref)
+    near(atX, refX, k[3] .. ": where it draws")
+    near(atY, refY, k[3] .. ": where it draws")
     local tp, tf = parts(c, tex)
     local rp, rf = parts(c2, ref)
     if shown(rp) then near(box(c, tp), box(c2, rp), k[3] .. ": the portrait's side") end
@@ -1370,29 +1436,161 @@ test("tokens: a stunned square keeps the square's stun, a stunned token takes th
   check(math.sqrt(d) >= 60, "the token's stun 60 or more from the elites' gold")
 end)
 
-test("tokens: the keep's entities ignore a display: an ally or a mine with one draws as a disc", function()
-  local Board, c = tokenBoard()
-  local w = tokenWorld({ 38, 38 })
-  w.spec = { wardN = 1, wards = { { kind = 38, trip = 40 } } }
-  w.ent.wait[3] = 1
-  c.resetCalls()
-  Board.render(w, 1)
-  for slot = 2, 3 do
-    local t = texOf(c, Board, w.ent.id[slot])
-    eq(t.file, DISC, slot .. ": a disc")
-    eq(colourOf(t), "255,120,40", slot .. ": in its colour")
-    eq(t.sublevel, 2, slot .. ": on the allies' sublevel, over every enemy")
-    near(box(c, t), 2 * 2 * 256 * REF / (2 * w.arenaHalf), slot .. ": at its radius, with no floor")
-    check(parts(c, t) == nil, slot .. ": no part")
-  end
-  eq(texOf(c, Board, w.ent.id[3]).alpha, 0.45, "the mine dim while it waits")
-  eq(c.calls.SetPortraitTextureFromCreatureDisplayID, 0, "no portrait")
-  -- In content, a display is on the roster's kinds alone.
-  for kind, v in pairs(ns.Content.visual) do
-    if v.display ~= nil then
-      check(kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2], ("kind %.0f: a display off the roster"):format(kind))
+-- The board with the tower at the arena's centre and one ally per kind,
+-- all at x, y units from it.
+local function alliesAt(kinds, x, y, side)
+  local Board, c, bns = tokenBoard(nil, side)
+  local w = tokenWorld(kinds)
+  local ent = w.ent
+  ent.x[1], ent.y[1] = 0, 0
+  for i = 2, ent.count do ent.x[i], ent.y[i] = x * 256, y * 256 end
+  return Board, c, w, bns
+end
+
+-- Entity slot's token: its width, and its centre from the board's in px.
+local function spot(c, Board, w, slot)
+  local bx, by = Board.frame:GetCenter()
+  local s, x, y = box(c, texOf(c, Board, w.ent.id[slot]))
+  return s, x - bx, y - by
+end
+
+test("tokens: a creature of the keep draws as its portrait on the keep's ring, grown with the board, over no enemy's name", function()
+  for _, side in ipairs({ REF, 2 * REF }) do
+    local Board, c, w = alliesAt({ 39, 38 }, 60, 0, side)
+    Board.render(w, 1)
+    for slot, px in pairs({ [2] = 20, [3] = 16 }) do
+      local t = texOf(c, Board, w.ent.id[slot])
+      local p, f = parts(c, t)
+      local what = ("slot %.0f at %.0f"):format(slot, side)
+      eq(t.file, DISC, what .. ": a disc")
+      eq(colourOf(t), "200,205,215", what .. ": in the keep's colour")
+      near(box(c, t), px * RING * side / REF, what .. ": the ring's side")
+      check(shown(p) and p.portrait == 31, what .. ": its creature's portrait")
+      near(box(c, p), px * side / REF, what .. ": the portrait's side")
+      check(f == nil, what .. ": no frame")
     end
   end
+end)
+
+test("tokens: a pet draws beside its place, so the enemy it bites shows, and summons on one point draw apart", function()
+  local Board, c, w = alliesAt({ 39, 38, 38, 38, 50 }, 60, 0)
+  local ent = w.ent
+  -- The enemy a pet bites stands 3 units past it.
+  ent.x[6] = 63 * 256
+  Board.render(w, 1)
+  local scale = REF / 200
+  local s, px, py = spot(c, Board, w, 2)
+  near(px, 60 * scale, "the pet as far out as its place")
+  near(py, 10 * scale, "10 units to the left of the line from the tower")
+  local es, ex, ey = spot(c, Board, w, 6)
+  check(math.sqrt((px - ex) ^ 2 + (py - ey) ^ 2) > s / 2, "the enemy's centre clear of the pet's token")
+  check(es > 0, "the enemy drawn")
+  for a = 2, 5 do
+    local sa, ax, ay = spot(c, Board, w, a)
+    for b = a + 1, 5 do
+      local sb, bx, by = spot(c, Board, w, b)
+      local gap = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+      check(gap >= 0.35 * (sa + sb), ("slots %.0f and %.0f: %.1f px apart"):format(a, b, gap))
+    end
+  end
+  for i = 2, 5 do check(ent.x[i] == 60 * 256 and ent.y[i] == 0, "the simulation's positions untouched") end
+end)
+
+test("tokens: a pet that crosses the tower goes around it, touching it, with no jump, and settles where it walks to", function()
+  local FRAME = 1 / 60
+  -- The Hunter's hawk is the fastest: 600 / 256 units a tick, 20 ticks a
+  -- second.
+  local STEP = 600 / 256 * 20 * FRAME
+  for _, slope in ipairs({ 0, 0.01, 0.3 }) do
+    local Board, c, w = alliesAt({ 39 }, -40, -40 * slope)
+    local ent = w.ent
+    local t0 = 1
+    Board.render(w, 1)
+    local size, lx, ly = spot(c, Board, w, 2)
+    local need = 8 * REF / 200 + size / 2
+    local furthest = 0
+    local x = -40
+    while x < 40 do
+      x, t0 = x + STEP, t0 + FRAME
+      ent.x[2], ent.y[2] = x * 256, x * slope * 256
+      Board.setTime(t0)
+      Board.render(w, 1)
+      local _, nx, ny = spot(c, Board, w, 2)
+      check(math.sqrt(nx * nx + ny * ny) >= need - 1e-6, ("clear of the tower's disc at %.1f"):format(x))
+      furthest = math.max(furthest, math.sqrt((nx - lx) ^ 2 + (ny - ly) ^ 2))
+      lx, ly = nx, ny
+    end
+    -- 8 radians a second at the disc's edge, and its own walk.
+    check(furthest <= 8 * FRAME * need + 2 * STEP * REF / 200, ("slope %.2f: at most %.1f px a frame"):format(slope, furthest))
+    -- Its place, 10 units to the left of the line it stands on.
+    local len = math.sqrt(1 + slope * slope)
+    near(lx, (x - 10 * slope / len) * REF / 200, "across from where it came: x")
+    near(ly, (x * slope + 10 / len) * REF / 200, "across from where it came: y")
+  end
+end)
+
+test("tokens: a pet on the tower's centre stands beside it, summons called there around it, and a steady frame costs no call", function()
+  local Board, c, w = alliesAt({ 39, 38, 38, 38 }, 0, 0)
+  Board.render(w, 1)
+  local scale = REF / 200
+  local at = {}
+  for slot = 2, 5 do
+    local s, x, y = spot(c, Board, w, slot)
+    at[slot] = { x, y }
+    near(math.sqrt(x * x + y * y), 8 * scale + s / 2, "slot " .. slot .. ": touching the tower")
+  end
+  check(at[2][1] > 0 and at[2][2] < 0, "the pet to the right, below the middle")
+  for a = 3, 5 do
+    for b = a + 1, 5 do
+      check(math.abs(at[a][1] - at[b][1]) + math.abs(at[a][2] - at[b][2]) > 10, "summons " .. a .. " and " .. b .. " apart")
+    end
+  end
+  Board.setTime(2)
+  c.resetCalls()
+  Board.render(w, 1)
+  eq(c.calls.SetPoint + c.calls.SetSize + c.calls.SetTexture + c.calls.SetVertexColor
+    + c.calls.SetPortraitTextureFromCreatureDisplayID, 0, "no call on a steady frame")
+end)
+
+test("tokens: a pet's hits and death draw on its token, and its missile leaves from there", function()
+  local Board, c, w, bns = alliesAt({ 39 }, 5, 0)
+  local ent = w.ent
+  Board.render(w, 1)
+  local _, px, py = spot(c, Board, w, 2)
+  local shot
+  local missiles = false
+  bns.Bolts = { onEvent = function(kind, _, _, x, y) if kind == "shot" then shot = { x, y } end end,
+    missiles = function() return missiles end, render = function() end }
+  local function sparks()
+    local n = 0
+    local bx, by = Board.frame:GetCenter()
+    for _, r in ipairs(c.regions) do
+      if r.kind == "Texture" and not r.kkId and c.under(r, Board.frame) and r:IsVisible() and #r.points == 1
+        and r.points[1].point == "CENTER" then
+        local _, x, y = box(c, r)
+        near(x, bx + px, "an effect on the token: x")
+        near(y, by + py, "an effect on the token: y")
+        n = n + 1
+      end
+    end
+    return n
+  end
+  Board.onEvent("hit", 999, ent.id[2], ent.x[2], ent.y[2], 20)
+  Board.onEvent("shot", ent.id[2], 999, ent.x[2], ent.y[2], 8001)
+  Board.render(w, 1)
+  eq(sparks(), 2, "the hit's spark and the shot's")
+  missiles = true
+  shot = nil
+  Board.onEvent("shot", ent.id[2], 999, ent.x[2], ent.y[2], 8001)
+  local scale = REF / (2 * w.arenaHalf)
+  near(shot[1] * scale, px, "the missile's start: x")
+  near(shot[2] * scale, py, "the missile's start: y")
+  Board.render(w, 1)
+  eq(sparks(), 2, "no spark under a missile")
+  Board.onEvent("death", ent.id[2], 39, ent.x[2], ent.y[2])
+  ent.alive[2] = false
+  Board.render(w, 1)
+  eq(sparks(), 3, "the death's disc")
 end)
 
 test("tokens: a health bar rests over a framed token's frame, and over a ring or a square as before", function()

@@ -165,11 +165,11 @@ test("strings: a class's file sets an ability's own name only for the abilities 
     "ABILITY_DRUID_9023 ABILITY_DRUID_99999 ABILITY_WARRIOR_1003", "the strays")
 end)
 
-test("strings: every look drawn as a token has its name, and only the roster's kinds have one", function()
+test("strings: every enemy look drawn as a token has its name, and no other kind has one", function()
   local set = T.localeKeys()
   local tokens, names = {}, {}
   for kind, v in pairs(ns.Content.visual) do
-    if v.display then tokens[#tokens + 1] = kind end
+    if v.display and kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2] then tokens[#tokens + 1] = kind end
   end
   for key in pairs(set) do
     local kind = tonumber(key:match("^ENEMY_(%d+)$") or "")
@@ -177,9 +177,8 @@ test("strings: every look drawn as a token has its name, and only the roster's k
   end
   table.sort(tokens)
   table.sort(names)
-  eq(table.concat(names, " "), table.concat(tokens, " "), "the ENEMY_ names are the token looks' kinds")
+  eq(table.concat(names, " "), table.concat(tokens, " "), "the ENEMY_ names are the enemy token looks' kinds")
   for _, kind in ipairs(tokens) do
-    check(kind >= T.ROSTER_KINDS[1] and kind <= T.ROSTER_KINDS[2], ("kind %.0f is the roster's"):format(kind))
     local text = set["ENEMY_" .. kind].text
     check(type(text) == "string" and #text > 0 and #text <= 20, ("ENEMY_%.0f: a name of 1 to 20 characters"):format(kind))
   end

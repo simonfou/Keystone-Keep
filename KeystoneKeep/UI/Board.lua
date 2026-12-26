@@ -8,8 +8,8 @@ local addonName, ns = ...
 -- for a state, such as a seal or an aspect) is not drawn.
 --
 -- Enemies whose look has no display (the fixture's) draw as
--- squares and the keep's allies other than the tower as discs, so the
--- teams read apart where their colours are close. A ground
+-- squares and the keep's allies without one, other than the tower, as
+-- discs, so the teams read apart where their colours are close. A ground
 -- look (visual.ground, a large ward lying under the enemies) is a
 -- see-through disc beneath them, and area flashes are discs too, as the
 -- simulation's areas are circles. One that burns (visual.cracks) is the
@@ -18,13 +18,14 @@ local addonName, ns = ...
 --
 -- The board's textures sit on two frames. The low one, under the tower's
 -- model, holds the enemies with the ground looks, area flashes and splits
--- beneath them, and over them the impacts centred on the tower (Frost
--- Nova's, UI/Impacts.lua); the canvas, over the model, holds the tower,
--- the keep's allies, the hit sparks, deaths and explosions, the other
--- impacts, and the other overlay modules. So the tower, its model and its
--- overlay draw over every enemy's own textures; what the canvas draws for
--- an enemy (its health bar from UI/Bars.lua, a bolt, a spark, a death, an
--- explosion or an impact) can still cross them.
+-- beneath them, and over them the keep's creatures, then the impacts
+-- centred on the tower (Frost Nova's, UI/Impacts.lua); the canvas, over
+-- the model, holds the tower, the keep's other allies, the hit sparks,
+-- deaths and explosions, the other impacts, and the other overlay
+-- modules. So the tower, its model and its overlay draw over every
+-- enemy's and creature's own textures; what the canvas draws for one (its
+-- health bar from UI/Bars.lua, a bolt, a spark, a death, an explosion or
+-- an impact) can still cross them.
 --
 -- Control states tint an enemy for as long as its columns hold them; a
 -- mine is dim while it waits and blinks while its fuse burns. Under them
@@ -50,21 +51,27 @@ local addonName, ns = ...
 -- its size, which places the token. An end boss's ring is always
 -- thicker than the others'. Without the portrait call (or Compat) a
 -- token is the ring's disc alone. End bosses draw over lesser bosses
--- over regular tokens, all under the keep's allies; ground looks and
--- area flashes lie under them on the BORDER layer. A token's death
--- leaves a fading disc of its drawn size. A display is for enemies: the
--- keep's entities ignore it and draw as their team does.
+-- over regular tokens, all under the keep's; ground looks and area
+-- flashes lie under them on the BORDER layer. A token's death leaves a
+-- fading disc of its drawn size.
+--
+-- The creatures that fight for the keep are tokens too, all in the one
+-- ring colour of Content.summonLook, which no enemy role has. The one
+-- that stays with the hero (visual.pet) draws over the others. An ally
+-- stands where its enemy does, or where its fellows do, so its token
+-- draws beside its place (PET_ASIDE).
 --
 -- A token is never drawn over the tower: where its ring's disc would
 -- overlap the disc of the tower's square (its look's size, whether the
 -- square or the model shows), the token is drawn pushed out along the ray
 -- from the tower's centre through its position until the two discs touch
 -- (straight down from a token on the tower's centre). Only the drawing
--- moves; the simulation's positions do not. A hit on a token, its shot,
--- its death, its explosion and its split are pushed out the same way, the
--- token's width from the event's position, so its death disc touches the
--- tower as the token did. A hit's spark is pale gold, a critical hit's a
--- larger rose red.
+-- moves; the simulation's positions do not. An ally crosses the tower,
+-- so its token goes around the disc rather than jump to its far side. A
+-- hit on a token, its shot, its death, its explosion and its split are
+-- pushed out the same way, the token's width from the event's position,
+-- so its death disc touches the tower as the token did. A hit's spark is
+-- pale gold, a critical hit's a larger rose red.
 --
 -- A fuse enemy's explosion is a burst at its position: a scarlet disc
 -- that grows from the size of its death disc to 2.5 times it while it
@@ -155,11 +162,14 @@ local BOSS_RING_SCALE = 1.4
 -- look's px floor holds at this side and grows in proportion.
 local REF_SIDE = 251
 -- The ARTWORK sublevels of a token's ring, portrait and frame, by rank:
--- each rank over the one before, all under the keep's allies (2).
+-- each rank over the one before. summon and pet are the keep's, over a
+-- square enemy (1) too.
 local TOKEN_LAYERS = {
 	regular = { -7, -6 },
 	elite = { -5, -4, -3 },
 	boss = { -2, -1, 0 },
+	summon = { 2, 3 },
+	pet = { 4, 5 },
 }
 -- The elite frames of the client's target frame, by rank, as its UI
 -- places them around its 58-unit portrait: the frame's width and height
@@ -182,6 +192,22 @@ local FRAMES = {
 }
 -- The frame's vertex colour while its token flashes.
 local FRAME_FLASH = 0.45
+
+-- A pet bites from 3 arena units, so on its place its token would hide the
+-- enemy's, and summons called together share one place and one walk. Each
+-- draws beside its place instead, this many arena units to the left of the
+-- line from the tower's centre through it: the pet on one side, the
+-- summons in turn, by id, on the other and farther out.
+local PET_ASIDE = 10
+local SUMMON_ASIDE = { -10, 24, -24 }
+-- On the tower's centre there is no such line: an ally starts there at
+-- START_ANGLE, turned by START_TURN radians for each unit its place aside
+-- is from the pet's.
+local START_ANGLE, START_TURN = -math.pi / 6, 0.1
+-- An ally's token goes around the tower at most this fast, in radians a
+-- second: over what its own walk makes there (2.6 for the fastest), so
+-- only a walk through the tower waits for it.
+local ALLY_TURN = 8
 
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
 local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW, TINT_BOLSTER, TINT_RAGE = 3, 4, 5, 6, 7, 8
@@ -222,6 +248,7 @@ end
 TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 
 local max, floor, sqrt = math.max, math.floor, math.sqrt
+local atan2, cos, sin, pi = math.atan2, math.cos, math.sin, math.pi
 
 -- The modules created and reset with the board, in call order.
 local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Impacts", "Skin", "Announce", "RunTitle", "RunThreat" }
@@ -293,8 +320,8 @@ end
 -- The portraits and the frames no token wears: a token takes its parts
 -- here and hands them back when its ring goes to another look, so the
 -- board holds as many of each as the tokens it has shown at once. A
--- portrait never becomes a frame, nor a frame a portrait. Tokens are
--- enemies, so their parts are on the low frame.
+-- portrait never becomes a frame, nor a frame a portrait. Every token,
+-- and so every part, is on the low frame.
 local freeFaces, faceCount = {}, 0
 local freeFrames, frameCount = {}, 0
 
@@ -352,6 +379,7 @@ local function undress(t)
 		t.kkFrame = nil
 	end
 	t.kkTop = nil
+	t.kkAside, t.kkAngle = nil, nil
 	t.kkToken = false
 end
 
@@ -448,16 +476,23 @@ local function shape(t, disc, light)
 	end
 end
 
+-- The sublevels of look v's token for team.
+local function layersOf(v, team)
+	if team == TEAM_KEEP then
+		return v.pet and TOKEN_LAYERS.pet or TOKEN_LAYERS.summon
+	end
+	return TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular
+end
+
 local function ringScale(v)
 	return v.frame == "boss" and BOSS_RING_SCALE or RING_SCALE
 end
 
--- Gives ring t the portrait of look v, and its frame where v has a rank
--- and the client the atlas. Each part comes from the free parts and is
--- set in full here; placeToken anchors it to the ring.
-local function dress(t, v)
+-- Gives ring t the portrait of look v on layers, and its frame where v
+-- has an enemy rank and the client the atlas. Each part comes from the
+-- free parts and is set in full here; placeToken anchors it to the ring.
+local function dress(t, v, layers)
 	local Api = ns.Api
-	local layers = TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular
 	local p = t.kkPortrait
 	if Api and Api.hasPortrait() then
 		if not p then
@@ -505,6 +540,39 @@ local function pushOut(x, y, px, tx, ty, tr)
 	return tx, ty - need
 end
 
+-- Where token t, px wide, draws for its place x, y: an enemy's out of the
+-- tower's disc, as pushOut has it. An ally's is moved aside first and kept
+-- out of the disc, its angle around the tower following its place's at
+-- ALLY_TURN at most. All in px.
+local function place(t, x, y, px, tx, ty, tr)
+	local aside = t.kkAside
+	if not aside then
+		return pushOut(x, y, px, tx, ty, tr)
+	end
+	local dx, dy = x - tx, y - ty
+	local d = sqrt(dx * dx + dy * dy)
+	local old, angle = t.kkAngle, nil
+	if d > 0 then
+		local side = aside * UNIT * lastScale
+		angle = atan2(dy, dx) + atan2(side, d)
+		d = sqrt(d * d + side * side)
+	else
+		angle = old or START_ANGLE + (aside - PET_ASIDE) * START_TURN
+	end
+	if old and angle ~= old then
+		local turn = (angle - old + pi) % (2 * pi) - pi
+		local most = ALLY_TURN * (now - t.kkAngleAt)
+		if turn > most then
+			angle = old + most
+		elseif turn < -most then
+			angle = old - most
+		end
+	end
+	t.kkAngle, t.kkAngleAt = angle, now
+	d = max(d, tr + px / 2)
+	return tx + cos(angle) * d, ty + sin(angle) * d
+end
+
 -- Anchors a token's portrait and frame to its ring of side px: they
 -- follow the ring with no call of their own. Sets t.kkTop, the height of
 -- the token's top over its centre where its frame rises over the ring.
@@ -543,22 +611,26 @@ local function style(t, kind, team, color, round, mine)
 	t.kkFanY = (v.fanY or 0) * UNIT
 	t.kkMine = mine
 	t.kkWait = nil
-	local token = v.display ~= nil and not v.ground and team ~= TEAM_KEEP
+	local token = v.display ~= nil and not v.ground
 	if t.kkToken then
 		undress(t)
 	end
+	local layers = token and layersOf(v, team)
 	shape(t, v.ground or round or token, cracks and cracks.file)
 	paint(t, t.kkR, t.kkG, t.kkB)
 	if v.ground then
 		t:SetDrawLayer("BORDER", 0)
 	elseif token then
-		t:SetDrawLayer("ARTWORK", (TOKEN_LAYERS[v.frame] or TOKEN_LAYERS.regular)[1])
+		t:SetDrawLayer("ARTWORK", layers[1])
 	else
 		t:SetDrawLayer("ARTWORK", team == TEAM_KEEP and 2 or 1)
 	end
 	if token then
 		t.kkFloor, t.kkRing = v.px or 0, ringScale(v)
-		dress(t, v)
+		dress(t, v, layers)
+		if team == TEAM_KEEP then
+			t.kkAside = v.pet and PET_ASIDE or SUMMON_ASIDE[t.kkId % #SUMMON_ASIDE + 1]
+		end
 	else
 		t.kkFloor, t.kkRing = nil, nil
 	end
@@ -824,9 +896,12 @@ end
 
 -- Where an effect at x, y (arena units) on entity id draws: where the
 -- token of that id would be drawn there, pushed out from the tower as the
--- last frame drew it, else x, y.
+-- last frame drew it, else x, y. An ally's draws where that frame drew it.
 local function drawnAt(id, x, y)
 	local t = id and tokenTex[id]
+	if t and t.kkAside and t.kkId == id and t.kkPx then
+		return t.kkX / lastScale, t.kkY / lastScale
+	end
 	if not (t and lastTowerR and t.kkId == id and t.kkPx) then
 		return x, y
 	end
@@ -859,9 +934,11 @@ function Board.onEvent(kind, a, b, x, y, v)
 		-- v is the ability id, 0 for an enemy's attack. A missile shows
 		-- where it leaves from: a flash there would lie over the hero.
 		local missile = v and v > 0 and ns.Bolts and ns.Bolts.missiles()
-		if x and y and not missile then
+		if x and y then
 			x, y = drawnAt(a, x, y)
-			addFx(x, y, SHOT_SECONDS, 1, 0.9, 0.45, 1)
+			if not missile then
+				addFx(x, y, SHOT_SECONDS, 1, 0.9, 0.45, 1)
+			end
 		end
 	elseif kind == "area" then
 		-- b is the ability id, v the radius in 1/256 units (0: the field).
@@ -1102,9 +1179,10 @@ function Board.render(world, alpha)
 		local look = alive[i] and visualFor(kinds[i])
 		if look and not look.hidden then
 			local id = ids[i]
-			-- Enemies and ground looks draw on the low frame: a new entity in
-			-- the slot whose frame differs takes a texture of its frame.
-			local onLow = teams[i] ~= TEAM_KEEP or look.ground == true
+			-- Enemies, tokens and ground looks draw on the low frame: a new
+			-- entity in the slot whose frame differs takes a texture of its
+			-- frame.
+			local onLow = teams[i] ~= TEAM_KEEP or look.display ~= nil or look.ground == true
 			if t and t.kkId ~= id and t.kkLow ~= onLow then
 				release(t)
 				t = nil
@@ -1160,7 +1238,7 @@ function Board.render(world, alpha)
 			x, y = (x + t.kkFanX) * scale, (y + t.kkFanY) * scale
 			local token = t.kkToken
 			if token and towerR then
-				x, y = pushOut(x, y, px, towerX, towerY, towerR)
+				x, y = place(t, x, y, px, towerX, towerY, towerR)
 			end
 			if t.kkX ~= x or t.kkY ~= y then
 				t:SetPoint("CENTER", canvas, "CENTER", x, y)

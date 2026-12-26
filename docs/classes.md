@@ -90,12 +90,14 @@ The board (`UI/Board.lua`) draws a look by its fields:
 | `ground` | a see-through disc under the enemies |
 | `cracks` | on a `ground` look: on Forever, the cracked, glowing ground of the `blast` impact in place of the disc, for as long as the ward lives (Flamestrike) |
 | `fanX`, `fanY` | an offset from the entity, in arena units |
-| `display` | an enemy's CreatureDisplayInfo id: the look is a **token** (roster kinds only; the keep's entities ignore it) |
+| `display` | the CreatureDisplayInfo id of an enemy of the roster or a creature that fights for the keep: the look is a **token** |
 | `px` | a token's smallest portrait side at the default window (absent: no floor) |
-| `frame` | a token's rank: `"elite"` (a lesser boss) or `"boss"` (an end boss) |
+| `frame` | an enemy token's rank: `"elite"` (a lesser boss) or `"boss"` (an end boss) |
+| `pet` | on a creature of the keep: the one that stays with the hero, drawn over the others |
 
 Without `display`, an enemy is a square, the tower a square and the
-keep's other allies discs. A token is the creature's round portrait
+keep's other allies (totems, traps, the Arcane Orb) discs. A token is
+the creature's round portrait
 (`SetPortraitTextureFromCreatureDisplayID`, a face on a black disc) on a
 disc in the look's colour that shows as a ring around it, 1.25 times the
 portrait's side (1.4 for an end boss). The portrait's side is the radius's
@@ -118,14 +120,28 @@ fading disc as wide as the token was drawn. End bosses draw over lesser
 bosses over regular tokens; ground looks and area flashes lie under every
 enemy.
 
+A creature that fights for the keep (a Hunter's beast or hawk, a demon, a
+treant, a spirit wolf) takes its look from
+`Content.summonLook(size, display, px, pet)` (`Content/Shared.lua`), so
+all of them wear one silver ring that no enemy role has:
+
+```lua
+Content.addVisuals("HUNTER", { [3820] = Content.summonLook(2, 165, 20, true) })
+```
+
+Its token draws over the enemies', and the hero's own pet (`pet`) over
+the other summons. It takes no health bar and no announcement. A totem or
+a trap keeps its disc: the client draws all four totems with one wooden
+face, and the disc's colour is what tells the element.
+
 The board draws on two frames. The low one, under the tower's model
-(`UI/Skin.lua`), holds the enemies, the ground looks, the area flashes,
-the splits and Frost Nova's impact; the canvas, over the model, holds
-the tower, the keep's allies, the sparks, deaths and explosions, the
-other impacts, and the tower's overlay. So no enemy's token or square
-covers the tower, its model or its overlay; what the canvas draws for an
-enemy (its health bar, a bolt, a missile, a spark, a death, an explosion
-or an impact) can still cross them. Over the canvas, the ability rows
+(`UI/Skin.lua`), holds the enemies, the keep's creatures, the ground
+looks, the area flashes, the splits and Frost Nova's impact; the canvas,
+over the model, holds the tower, the keep's other allies, the sparks,
+deaths and explosions, the other impacts, and the tower's overlay. So no
+token or enemy's square covers the tower, its model or its overlay; what
+the canvas draws for one (its health bar, a bolt, a missile, a spark, a
+death, an explosion or an impact) can still cross them. Over the canvas, the ability rows
 (`UI/Labels.lua`) draw under the wave and boss announcements
 (`UI/Announce.lua`), both under the window's overlay.
 Under both frames, on the board's own frame, the run's title
@@ -145,6 +161,13 @@ token, its shot, its death, its explosion and its split are pushed out
 the same way, the token's width from the event's position, so its death
 disc touches the tower as the token did and an explosion or a split
 grows from there.
+A creature of the keep stands where its enemy does, and several called
+together stand on one point. So its token draws beside its place: the
+hero's pet 10 arena units to the left of the line from the tower through
+it, the others 10 to the right, 24 to the left or 24 to the right, in
+turn. As it walks through the tower, its token goes around the disc, at
+most 8 radians a second, rather than jump to the far side. Its hits, its
+shots, its missiles and its death draw where its token is.
 Square enemies are not pushed. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as
 `ENEMY_<kind>`, which the boss's health strip shows.
