@@ -120,6 +120,59 @@ test("draft: hovering a Paladin card with a note shows the note under its face",
   eq(c.tooltip.lines[2], nil, "no note line on a card without one")
 end)
 
+-- A share of the class unit (bp) at rank, in whole percent.
+local function percentAt(bp, rankBp, rank)
+  return math.floor(bp * (10000 + rankBp * (rank - 1)) / 10000 / 100 + 0.5)
+end
+
+-- Each number card c's rank raises on its own abilities, from the compiled
+-- spec: the hit, what it gains per point and the damage over time, each
+-- with every amount a line may give it as. look, when the card reads as
+-- another, leaves the one ability it shows.
+local function raisedNumbers(spec, c, look)
+  local card = spec.cards[c]
+  local out, seen = {}, {}
+  local function add(a)
+    if a == 0 or seen[a] then return end
+    local as = spec.abilities[a]
+    if as.rankOf > 0 and not seen[as.rankOf] then return end
+    seen[a] = true
+    for _, holder in ipairs({ as.ward > 0 and spec.wards[as.ward] or false, as.pet > 0 and spec.pets[as.pet] or false }) do
+      for k = 1, holder and holder.abilityN or 0 do add(holder.abilities[k]) end
+    end
+    if as.fixedRank > 0 or (look and as.id ~= look.shows) then return end
+    local s = as.status > 0 and spec.statuses[as.status] or nil
+    local total = 0
+    if s and s.power > 0 and s.period > 0 then
+      for i = 1, math.floor(s.duration / s.period) do
+        total = total + s.power * (s.growStacks > 0 and math.min(1 + (i - 1) * s.growStacks, s.stackCap) or 1)
+      end
+    end
+    local function number(what, rankBp, bp)
+      out[#out + 1] = { what = what, id = as.id, rankBp = rankBp, bp = bp }
+    end
+    if as.power > 0 then
+      -- A hit reads as itself, a second, or one sum with its damage over time.
+      number("the hit", as.rankBp, { as.power, as.power * 20 / as.cd, as.power + total })
+    end
+    if as.perPoint > 0 then number("the gain per point", as.rankBp, { as.perPoint }) end
+    if total > 0 then
+      number("the damage over time", s.rankBp, { total, total * (10000 + s.takenBp) / 10000, s.power,
+        s.power * 20 / s.period, as.statusPerPoint * 20 / s.period, total + as.power })
+    end
+  end
+  local ward = card.ward > 0 and spec.wards[card.ward] or nil
+  if ward then
+    for k = 1, ward.abilityN do add(ward.abilities[k]) end
+    for k = 1, ward.petN or 0 do
+      local pet = spec.pets[ward.pets[k]]
+      for j = 1, pet.abilityN do add(pet.abilities[j]) end
+    end
+  end
+  for k = 1, card.abilityN do add(card.abilities[k]) end
+  return out
+end
+
 -- The player's ask: a Rank card says what its rank does, not "+1 rank".
 test("draft: every class's Rank lines name each number the rank raises and fit the face's length", function()
   local ans = T.client().start()
@@ -140,9 +193,17 @@ test("draft: every class's Rank lines name each number the rank raises and fit t
             check(line, what .. ": a line")
             check(#plain(line) <= FACE_MAX, what .. ": over 42 characters: " .. plain(line))
             check(not line:find("[{}]"), what .. ": a number left unplaced: " .. line)
-            -- The damage text lists each number the rank raises.
-            local raised = select(2, ans.Ranks.damage(w, c, rank, key):gsub(GREEN, ""))
-            eq(select(2, line:gsub(GREEN, "")), raised, what .. ": its numbers: " .. plain(line))
+            local text = plain(line) .. "\n" .. plain(table.concat(ans.Ranks.spent(w, c, rank, key), "\n"))
+            for _, numbers in ipairs(raisedNumbers(spec, c, looks[card.id] and key:find("^LOOK_") and looks[card.id])) do
+              local said = false
+              for _, bp in ipairs(numbers.bp) do
+                local n = percentAt(bp, numbers.rankBp, rank)
+                for _, form in ipairs({ "to " .. n .. "%%", ">" .. n .. "%f[%D]" }) do
+                  said = said or text:find(form) ~= nil
+                end
+              end
+              check(said, what .. ": " .. numbers.what .. " of ability " .. numbers.id .. " is not named: " .. text)
+            end
             cards = cards + 1
           end
         end
@@ -340,10 +401,6 @@ test("draft: every card look is a class card's, names a card of its class and ha
       check(#L[key] <= 18, key .. ": a name of 18 characters at most")
       check(#L[key .. "_FACE"] <= FACE_MAX and L[key .. "_FACE"]:match("^[%d%+%-]"), key .. "_FACE: a face")
       if keys[key .. "_NOTE"] then check(#L[key .. "_NOTE"] <= FACE_MAX, key .. "_NOTE: within the limit") end
-      local card = spec.cards[c]
-      if card.kind == D.CARD_SPELL and card.maxRank > 1 then
-        check(#L.RANK_FACE_FMT:format(L[key], ROMAN[card.maxRank]) <= FACE_MAX, key .. ": its Rank face fits")
-      end
     end
   end
 end)

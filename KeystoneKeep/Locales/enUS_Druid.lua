@@ -65,7 +65,7 @@ L.CARD_5176_FACE = "100% Nature within 60 every 1 s"
 -- Claw (Content.cardLook).
 L.LOOK_DRUID_5176 = "Claw"
 L.LOOK_DRUID_5176_FACE = "90% within 20 every 1 s, +1 point"
-L.LOOK_DRUID_5176_NOTE = "Each rank +35% Claw, 184% at IV"
+L.LOOK_DRUID_5176_NOTE = "Each rank +35% Claw, 185% at IV"
 
 L.CARD_24858 = "Moonkin Form"
 L.CARD_24858_FACE = "+20% spells, 200% Starfire every 5 s"

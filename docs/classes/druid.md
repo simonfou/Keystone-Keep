@@ -86,7 +86,7 @@ simplifies them.
   elite or a boss first, the healthiest otherwise) every 5 s, holding
   the cast bar 2 s, and **Typhoon**: every 7 s, 70% to every enemy
   within 20, thrown 25 back and slowed by half for 3 s. Its Rank cards
-  raise Starfire 75% a rank (650% at IV) and Typhoon 65% (206% at IV).
+  raise Starfire 75% a rank (650% at IV) and Typhoon 65% (207% at IV).
 - **Moonfire** (100% and 30% a second for 12 s) and **Insect Swarm**
   (25% a second for 12 s, its carrier dealing 10% less) each hit the
   biggest enemy and the 4 enemies nearest it within 12, every 8 s.
@@ -242,11 +242,12 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 ## Card text and ability rows
 
 - Every card face and note is 36 characters at most, the limit a class
-  test holds for every card string, the Rank cards' names and faces, the
-  node names and the ability rows' own names. The limit aims at one line
-  of the draft at the default window; the client cuts a longer line
-  short, and the card's tooltip shows it in full. A node's face is the
-  tree tooltip's text, which wraps, and keeps its length.
+  test holds for every card string, the Rank cards' names, the node names
+  and the ability rows' own names. The limit aims at one line of the
+  draft at the default window; the client cuts a longer line short, and
+  the card's tooltip shows it in full. A node's face is the tree
+  tooltip's text, which wraps, and keeps its length. A Rank card's line
+  is made from the data, and a UI test holds it to 42 characters.
 - The face test builds every card face and note from the data, and fails
   on a card string it does not build. Where a face has no room, a note
   carries the rest: Eclipse's Starfire, Rip's target, Pounce's leap and
@@ -258,9 +259,10 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 - **The kit card reads as Claw in a Feral run.** While Feral is owned,
   the kit card 5176 and its Rank cards read as the base attack they
   rank: the name Claw, Claw's icon (132140), the face "90% within 20
-  every 1 s, +1 point" and the note "Each rank +35% Claw, 184% at IV"
+  every 1 s, +1 point" and the note "Each rank +35% Claw, 185% at IV"
   (`Content.cardLook`, strings `LOOK_DRUID_5176`), in the draft and its
-  tooltips. Its id, numbers and ranks stay Wrath's card's. Balance and
+  tooltips. A Rank card's line gives Claw's numbers in the face's place.
+  Its id, numbers and ranks stay Wrath's card's. Balance and
   Restoration, and a run before its starter, read Wrath, a card with no
   note. A UI test plays
   a whole Feral run on the mock client and finds no "Wrath" in any text

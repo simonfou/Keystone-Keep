@@ -397,13 +397,17 @@ row, and nor do the wards' and pets' own shots.
   characters or must name a part. `{n}` stands for number n as "old to
   new" with its percent sign, `{n>}` for "old>new" without. The numbers
   come in this order: the ward's abilities', its pets', then the card's
-  own, each a hit then its damage over time;
+  own, each a hit then its damage over time. What a hit gains per point
+  above its cost has no number: a line made from data ends with it, and
+  under a template the tooltip gives it;
 - `LOOK_<CLASS>_<id>`, `_FACE` and optional `_NOTE` and `_TIP`, under the
   same limits, for every card `Content.cardLook` gives a look.
 
 `Content.cardLook` in `Content/Looks.lua` lets a card read as another
 name while a card of its class is owned, by class: card id ->
-`{ card = <id>, icon = <FileDataID> }`. While `card` is owned, the draft
+`{ card = <id>, icon = <FileDataID>, shows = <ability id> }`, `shows`
+being the one ability whose numbers the Rank cards' lines then give, as
+the look's face does. While `card` is owned, the draft
 (the card and its Rank cards, their tooltips) and the ability rows show
 the `LOOK_` strings and the look's icon in place of the card's; the
 card's id, numbers and ranks stay its own. The Druid's kit card, Wrath,

@@ -121,11 +121,17 @@ end
 
 -- The numbers ability a's rank raises, appended to items: its hit, then
 -- its status's damage. A hit and a status the face gives as one sum are
--- one number.
-local function addItems(spec, a, face, items)
+-- one number. What the hit gains per point its counter pays above the
+-- cost is ranked too and goes to spent, apart, so that a card's template
+-- numbers only its hits and statuses.
+local function addItems(spec, class, a, face, items, spent)
 	local as = spec.abilities[a]
 	if as.fixedRank > 0 then
 		return
+	end
+	if as.perPoint > 0 then
+		spent[#spent + 1] = { bp = as.perPoint, rankBp = as.rankBp, unit = "", after = "", ability = a,
+			word = class == "WARRIOR" and ns.L.RANK_A_RAGE or ns.L.RANK_A_COMBO }
 	end
 	local hit = as.power > 0 and hitItem(as, face) or nil
 	local s = as.status > 0 and spec.statuses[as.status] or nil
@@ -259,15 +265,16 @@ local function raised(world, c, key)
 	local order, linked, mine = reach(spec, c)
 	local face = ns.L[key .. "_FACE"]
 	local look = lookOf(spec, world.header.class, c, key)
-	local items = {}
+	local class = world.header.class
+	local items, spent = {}, {}
 	for i = 1, #order + #linked do
 		local a = order[i] or linked[i - #order]
 		if look then
 			if spec.abilities[a].id == look.shows then
-				addItems(spec, a, face, items)
+				addItems(spec, class, a, face, items, spent)
 			end
 		elseif i <= #order then
-			addItems(spec, a, face, items)
+			addItems(spec, class, a, face, items, spent)
 		end
 	end
 	local statuses = {}
@@ -277,7 +284,7 @@ local function raised(world, c, key)
 			statuses[p] = true
 		end
 	end
-	r = { items = unique(items), linked = linked, abilities = mine, statuses = statuses, look = look }
+	r = { items = unique(items), spent = spent, linked = linked, abilities = mine, statuses = statuses, look = look }
 	byKey[id] = r
 	return r
 end
@@ -304,10 +311,21 @@ local function list(items, rank)
 	return table.concat(parts, ", ")
 end
 
-local function worded(key, items, rank)
+local function joined(a, b)
+	local out = {}
+	for i = 1, #a do
+		out[i] = a[i]
+	end
+	for i = 1, #b do
+		out[#out + 1] = b[i]
+	end
+	return out
+end
+
+local function worded(key, items, spent, rank)
 	local template = rawget(ns.L, key .. "_RANKS")
 	if not template then
-		return list(items, rank)
+		return list(joined(items, spent), rank)
 	end
 	return (template:gsub("{(%d+)(>?)}", function(n, short)
 		local item = items[tonumber(n)]
@@ -322,7 +340,24 @@ function Ranks.line(world, c, rank, key)
 	if #r.items == 0 then
 		return nil
 	end
-	return worded(key, r.items, rank)
+	return worded(key, r.items, r.spent, rank)
+end
+
+-- For a card whose line is a template, which has no room for them: one
+-- line for each per-point number the rank raises.
+function Ranks.spent(world, c, rank, key)
+	local r = raised(world, c, key)
+	local out = {}
+	if not rawget(ns.L, key .. "_RANKS") then
+		return out
+	end
+	local spec, class = world.spec, world.header.class
+	for i = 1, #r.spent do
+		local item = r.spent[i]
+		local name = ns.Labels.describe(spec, class, spec.abilities[item.ability].id, world.card.picks)
+		out[i] = string.format(ns.L.RANK_SPENT_FMT, ns.L[name], change(item, rank) .. " " .. item.word)
+	end
+	return out
 end
 
 -- The same change in damage before bonuses, or nil.
@@ -332,16 +367,17 @@ function Ranks.damage(world, c, rank, key)
 		return nil
 	end
 	local unit = world.spec.unit
+	local items = joined(r.items, r.spent)
 	local parts = {}
-	for i = 1, #r.items do
-		local item = r.items[i]
+	for i = 1, #items do
+		local item = items[i]
 		local function at(k)
 			return round(unit * item.bp * (BP + item.rankBp * (k - 1)) / BP / BP)
 		end
 		local each = item.unit == "/s" and ns.L.RANK_A_SECOND or ""
 		local amounts = string.format(ns.L.RANK_CHANGE_FMT, at(rank - 1), new(at(rank))) .. each
 		-- A lone hit needs no school to tell it apart.
-		if #r.items == 1 and item.hit and item.unit == "" then
+		if #items == 1 and item.hit and item.unit == "" then
 			parts[i] = amounts .. ns.L.RANK_A_HIT
 		else
 			parts[i] = amounts .. " " .. item.word .. item.after
@@ -371,10 +407,10 @@ function Ranks.others(world, c, rank, key)
 		local id = spec.abilities[a].id
 		local name = ns.Labels.describe(spec, class, id, world.card.picks)
 		if name and owned(world, a) and not (r.look and r.look.shows == id) then
-			local items = {}
-			addItems(spec, a, "", items)
+			local items, spent = {}, {}
+			addItems(spec, class, a, "", items, spent)
 			if #items > 0 then
-				local text = string.format(ns.L.RANK_ALSO_FMT, ns.L[name], list(unique(items), rank))
+				local text = string.format(ns.L.RANK_ALSO_FMT, ns.L[name], list(joined(unique(items), spent), rank))
 				if not seen[text] then
 					seen[text] = true
 					out[#out + 1] = text
@@ -420,7 +456,8 @@ end
 local ROMAN = { "I", "II", "III", "IV" }
 
 -- For a Spell card whose slot is taken: what it replaces and the rank the
--- slot keeps, then that rank; nil for any other card.
+-- slot keeps, or that it starts at rank I where the replacement lowers it,
+-- then that rank; nil for any other card.
 function Ranks.replaces(world, c)
 	local spec, L = world.spec, ns.L
 	local card = spec.cards[c]
@@ -441,6 +478,10 @@ function Ranks.replaces(world, c)
 	end
 	local rank = math.max(1, math.min(world.elem.rank[card.elem], card.maxRank))
 	if card.maxRank == 1 then
+		-- Draft.take lowers the slot to the card's last rank.
+		if world.elem.rank[card.elem] > 1 then
+			return string.format(L.REPLACES_RESET_FMT, name), rank
+		end
 		return string.format(L.REPLACES_FMT, name), rank
 	end
 	return string.format(L.REPLACES_KEEPS_FMT, name, ROMAN[rank]), rank

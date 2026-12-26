@@ -2205,7 +2205,7 @@ return {
         LOOK_DRUID_5176 = pct(claw.power) .. "% within " .. n(claw.range) .. " every " .. sec(claw.cd) .. " s, +"
           .. n(trig(I.C_CAT).b) .. " point",
         LOOK_DRUID_5176_NOTE = "Each rank +" .. pct(clawRank) .. "% Claw, "
-          .. pct(claw.power * (BP + 3 * clawRank) / BP) .. "% at IV",
+          .. n(math.floor(claw.power * (BP + 3 * clawRank) / BP / 100 + 0.5)) .. "% at IV",
         CARD_22842 = "+" .. pct(trig(I.C_FRENZIED).a) .. "% health healed per finisher",
         CARD_1238073 = pct(ab(I.PRIMAL_BITE).power) .. "% every " .. sec(ab(I.PRIMAL_BITE).cd) .. " s, +1 point"
           .. (catOnly(I.PRIMAL_BITE) and " in Cat Form" or ""),
@@ -2356,7 +2356,8 @@ return {
       local function word(v) return WORD[v] or tostring(v) end
       -- A damage over time's power a second; a total at rank IV.
       local function perSec(s) return pct(s.power * 20 / s.period) end
-      local function atIV(a) return pct(a.power * (BP + 3 * a.rankBp) / BP) end
+      -- Half a percent rounds up, as a Rank card's line has it.
+      local function atIV(a) return n(math.floor(a.power * (BP + 3 * a.rankBp) / BP / 100 + 0.5)) end
       -- A modified length, as the engine makes it.
       local function longer(t, bp) return math.floor(t * (BP + bp) / BP) end
       local function faster(t, bp) return math.floor(t * BP / (BP + bp)) end

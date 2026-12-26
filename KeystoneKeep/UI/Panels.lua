@@ -1082,6 +1082,9 @@ local function rankText(world, c, rank, key, id)
 	local note = Panels.cardNote(id, key)
 	local face = Ranks.line(world, c, rank, key) or L[key .. "_FACE"]
 	local tip = { face }
+	for _, spent in ipairs(Ranks.spent(world, c, rank, key)) do
+		tip[#tip + 1] = spent
+	end
 	tip[#tip + 1] = Ranks.damage(world, c, rank, key)
 	for _, other in ipairs(Ranks.others(world, c, rank, key)) do
 		tip[#tip + 1] = other

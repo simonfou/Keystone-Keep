@@ -291,7 +291,8 @@ function World.alloc(spec, header)
       x = filled(ecap, 0), y = filled(ecap, 0), v = filled(ecap, 0),
     },
     -- Values derived from the saved state, rebuilt by World.rebuildCache
-    -- after newRun and restore; never saved or hashed.
+    -- after newRun and restore, and the damage count (Tally), which starts
+    -- blank and is lost on a reload; never saved or hashed.
     cache = World.newCache(spec),
   }
 end

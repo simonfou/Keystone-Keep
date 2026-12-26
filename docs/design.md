@@ -181,7 +181,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     raises, from the old value to the new one, the new one in green, in
     the unit the spell's own card uses. The numbers are read from the
     compiled data. A part the spell card does not print is named
-    ("Judgement" for the Seals).
+    ("Judgement" for the Seals). What a finisher gains per point above
+    its cost is one of those numbers: where the line has no room, the
+    tooltip gives it.
   - Its third line is the spell's share of the run's damage over the last
     3 waves, so the player can judge whether the rank is worth taking.
     While no wave was counted, as after a reload, the spell's note shows

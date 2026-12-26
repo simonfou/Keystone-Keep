@@ -105,6 +105,19 @@ test("ranks: the sample cards name what grows, from what to what", function()
   eq(line("PALADIN", 21084, 2), "Judgement 300% to 405%, swing 25% to 34%", "Righteousness")
   eq(line("WARRIOR", 772, 2), "Bleed 105% to 142%, sweep 100% to 135%", "Rend")
   eq(line("HUNTER", 1293241, 2), "Dive 189% to 255%, bite 49% to 66%", "Summon Hawk")
+  -- What a finisher gains per point is raised too: in the line where it
+  -- fits, else in the tooltip.
+  eq(line("WARRIOR", 20662, 2), "250% to 338% Physical, 3% to 4% a Rage", "Execute")
+  eq(line("ROGUE", 400009, 2), "1000% to 1350% Physical", "Between the Eyes")
+  local function spent(class, id)
+    local w = bare(class)
+    local out = ans.Ranks.spent(w, w.spec.cardIndex[id], 2, "CARD_" .. id)
+    return plain(table.concat(out, "\n"))
+  end
+  eq(spent("ROGUE", 1752), "Eviscerate: 100% to 135% a point above the cost", "Sinister Strike's card")
+  eq(spent("ROGUE", 400009), "Between the Eyes: 170% to 230% a point above the cost", "Between the Eyes")
+  eq(spent("DRUID", 768), "Ferocious Bite: 150% to 203% a point above the cost", "Feral")
+  eq(spent("WARRIOR", 20662), "", "Execute's line says it already")
   -- The new value alone is green.
   local w = bare("MAGE")
   eq(ans.Ranks.line(w, w.spec.cardIndex[1449], 3, "CARD_1449"),
@@ -176,6 +189,32 @@ test("ranks: a card shows each spell's share of the damage of the last 3 waves",
   -- Waves older than the last three no longer count.
   w.wave = w.wave + 3
   eq(share(133), nil, "nothing counted in the last three waves")
+end)
+
+test("ranks: two spells with one damage over time each count their own ticks", function()
+  local ans = lines()
+  -- Corruption and Seed of Corruption put the same status on an enemy.
+  local w = Sim.newRun({ seed = 7, keystone = 1, class = "WARLOCK_RANKS" })
+  T.own(w, 172)
+  T.own(w, 27243)
+  local spec, s = w.spec, park(w)
+  -- Seed of Corruption spends shards, which only kills give.
+  local shards = spec.abilities[spec.cards[spec.cardIndex[27243]].abilities[1]].ctr
+  for _ = 1, 12 do
+    w.ctr.value[shards] = spec.counters[shards].cap
+    play(w, s, 100, function() end)
+  end
+  local function share(id)
+    local text = ans.Ranks.share(w, spec.cardIndex[id], "CARD_" .. id)
+    check(text, "a share for " .. id)
+    return tonumber(text:match("^(%d+)%% of your damage, last wave$"))
+  end
+  local corruption, seed = share(172), share(27243)
+  check(corruption > 0 and seed > 0, "both dealt damage")
+  -- With the starter's two spells they cannot pass the whole unless one
+  -- tick is counted for both; each share rounds by half a percent at most.
+  local sum = corruption + seed + share(686) + share(5740)
+  check(sum <= 102, "each tick counted once: " .. sum)
 end)
 
 test("ranks: the share is blank after a reload until a wave has been played", function()
@@ -262,6 +301,15 @@ test("ranks: a Rank card's tooltip gives the damage, the other spells it raises 
   got = offer(c, ans, w, 5176, 2)
   local tip = tipOf(got.tip)
   check(not tip:find("Also raises"), "no other spell the run does not own: " .. tip)
+  c, ans, w = draftOpen("warrior")
+  T.own(w, 20662)
+  T.own(w, 29725)
+  tip = tipOf(offer(c, ans, w, 20662, 2).tip)
+  check(tip:find("\nAlso raises Sudden Death: 250%% to 338%% Physical, 3%% to 4%% a Rage\n"),
+    "the other spell the run owns: " .. tip)
+  c, ans, w = draftOpen("rogue")
+  tip = tipOf(offer(c, ans, w, 1752, 2).tip)
+  check(tip:find("\nEviscerate: 100%% to 135%% a point above the cost\n"), "what the line has no room for: " .. tip)
   c, ans, w = draftOpen("paladin")
   got = offer(c, ans, w, 21084, 2)
   eq(got.third, ans.L.CARD_21084_NOTE, "the spell's note while there is no share")
@@ -280,6 +328,23 @@ test("ranks: a card for a taken slot says what it replaces and the rank it keeps
   eq(got.third, "Replaces Righteousness, keeps rank II", "the rank kept")
   check(tipOf(got.tip):find(ans.L.CARD_20375_NOTE or "Replaces Righteousness", 1, true), "the note in the tooltip")
   eq(spec.cards[spec.cardIndex[21084]].maxRank, 4, "a seal ranks")
+end)
+
+test("ranks: a card says when it takes its slot back to rank I", function()
+  -- A new beast starts at rank I.
+  local c, ans, w = draftOpen("hunter")
+  T.own(w, 25012)
+  T.own(w, 25012, 2)
+  eq(offer(c, ans, w, 1264455, 0).third, "Replaces Wind Serpent, now at rank I", "a Hunter beast")
+  -- A card with one rank lowers the slot to it.
+  c, ans, w = draftOpen("warlock")
+  T.own(w, 980)
+  eq(offer(c, ans, w, 1225228, 0).third, "Replaces Bane of Agony", "nothing lost at rank I")
+  T.own(w, 980, 2)
+  T.own(w, 980, 3)
+  eq(offer(c, ans, w, 1225228, 0).third, "Replaces Bane of Agony, now at rank I", "the ranks lost")
+  T.own(w, 1225228)
+  eq(w.elem.rank[w.spec.cards[w.spec.cardIndex[1225228]].elem], 1, "as the draft takes it")
 end)
 
 test("ranks: Light's Vigil offers no rank up", function()
