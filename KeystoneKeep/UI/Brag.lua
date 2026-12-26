@@ -152,6 +152,10 @@ function Brag.registerSettings()
 			default = Brag.DEFAULT_CHANNEL, get = Brag.channel, set = function(v) Brag.setChannel(v) end,
 			options = options,
 		},
+		combatFade = {
+			variable = ns.Fade.COMBAT_VARIABLE, label = L.SETTING_COMBAT_FADE, tooltip = L.SETTING_COMBAT_FADE_TIP, default = false,
+			get = ns.Fade.combatOn, set = function(v) ns.Fade.setCombatOn(v) end,
+		},
 		check2 = ns.VersionCheck and {
 			variable = ns.VersionCheck.VARIABLE, label = L.SETTING_VERSION, tooltip = L.SETTING_VERSION_TIP, default = true,
 			get = ns.VersionCheck.isOn, set = function(v) ns.VersionCheck.setOn(v) end,

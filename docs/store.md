@@ -25,7 +25,8 @@ A survivor-style tower defense mini-game for flights, group queues and fishing. 
 **Made for downtime**
 
 - The window opens when you take off on a flight path. The minimap button or `/kk` opens it any time.
-- It hides and pauses in combat. It also pauses when you land, get a group invite or a ready check, go AFK or die.
+- It turns half see-through while you walk, unless your mouse is over it.
+- It hides and pauses in combat, or, by an option, stays up faint and lets your clicks through. It also pauses when you land, get a group invite or a ready check, go AFK or die.
 - A run in progress is saved: it comes back after a `/reload` or a logout.
 
 **What it sends**

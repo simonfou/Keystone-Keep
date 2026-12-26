@@ -1405,9 +1405,10 @@ local function buildRecords(p)
 end
 
 ---------------------------------------------------------------------------
--- Options: the brag's mute and channel, the spell-sound mute and the
--- version notice's switch, opened by the title bar's gear. Each control
--- writes through Brag, Skin or VersionCheck, the same calls the game's settings panel makes, and every
+-- Options: the brag's mute and channel, the spell-sound mute, the
+-- window's fade in combat and the version notice's switch, opened by the
+-- title bar's gear. Each control writes through Brag, Skin, Fade or
+-- VersionCheck, the same calls the game's settings panel makes, and every
 -- refresh reads the setting back: a change they refuse shows as refused,
 -- and one made elsewhere shows here.
 
@@ -1418,7 +1419,7 @@ local OPTION_LABEL_W = W - 2 * OPTION_LEFT - OPTION_CHECK - OPTION_GAP
 local OPTION_RADIO = 16
 local RADIO_STEP = 80
 local RADIO_LABEL_W = RADIO_STEP - OPTION_RADIO - 8
-local MUTE_Y, SOUND_Y, CHANNEL_Y, RADIO_Y, VERSION_Y, OPTION_HINT_Y = -56, -86, -126, -146, -180, -220
+local MUTE_Y, SOUND_Y, CHANNEL_Y, RADIO_Y, FADE_Y, VERSION_Y, OPTION_HINT_Y = -46, -74, -110, -129, -158, -186, -220
 
 -- A check button of template at x, y from the panel's top left, its label
 -- right of it over width units; clicks on the label count as on the box.
@@ -1557,6 +1558,9 @@ local function refreshOptions(p)
 		r:SetChecked(r.kkChannel == chosen)
 		setOptionEnabled(r, Brag.enabled())
 	end
+	p.combatFade.labelText:SetText(L.SETTING_COMBAT_FADE)
+	p.combatFade:SetChecked(ns.Fade.combatOn())
+	setOptionEnabled(p.combatFade, Brag.enabled())
 	p.version.labelText:SetText(L.SETTING_VERSION)
 	p.version:SetChecked(VersionCheck.isOn())
 	setOptionEnabled(p.version, open)
@@ -1599,6 +1603,14 @@ local function buildOptions(p)
 		p.channels[i] = r
 	end
 
+	p.combatFade = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, FADE_Y, OPTION_LABEL_W, function(self)
+		ns.Fade.setCombatOn(self:GetChecked() and true or false)
+		refreshOptions(p)
+	end)
+	p.combatFade:SetScript("OnEnter", function(self)
+		showTooltip(self, ns.L.SETTING_COMBAT_FADE, { line(ns.L.OPTION_COMBAT_FADE_TIP, WHITE) })
+	end)
+
 	p.version = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y, OPTION_LABEL_W, function(self)
 		ns.VersionCheck.setOn(self:GetChecked() and true or false)
 		refreshOptions(p)
@@ -1623,7 +1635,8 @@ local function buildOptions(p)
 
 	-- A box's label is the panel's own text, not the box's child, so it
 	-- hides on its own.
-	p.settingsWidgets = { p.mute, p.mute.labelText, p.spellSound, p.spellSound.labelText, p.channel, p.version, p.version.labelText, p.hint, p.reset }
+	p.settingsWidgets = { p.mute, p.mute.labelText, p.spellSound, p.spellSound.labelText, p.channel, p.combatFade,
+		p.combatFade.labelText, p.version, p.version.labelText, p.hint, p.reset }
 	for _, r in ipairs(p.channels) do
 		p.settingsWidgets[#p.settingsWidgets + 1] = r
 		p.settingsWidgets[#p.settingsWidgets + 1] = r.labelText

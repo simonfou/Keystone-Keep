@@ -14,8 +14,8 @@ local addonName, ns = ...
 -- button pauses and resumes the run.
 --
 -- On Forever, a gear left of that button opens the options panel over
--- whatever the overlay held: the brag's and the version notice's
--- settings, the same ones the game's settings panel shows.
+-- whatever the overlay held: the brag's, the version notice's and the
+-- combat fade's settings, the same ones the game's settings panel shows.
 --
 -- The run's keystone affixes show as their icons (Content.affixIcon) at
 -- the title's right end, before the buttons, where the window is wide
@@ -123,7 +123,7 @@ local woundIcon, woundCount
 local woundShown = 0
 -- The question asked before a click that would lose the run in progress:
 -- the action's label, the action and the run it would lose. Never saved;
--- any other click, hiding the window or a resume drops it.
+-- any other click, hiding the window, combat or a resume drops it.
 local confirm
 -- The message of the last error Window.refresh caught, for /kk state.
 local lastError
@@ -151,8 +151,8 @@ Window.mainMenu = false
 -- UI/Menu.lua); nil means the home, "setup". Never saved.
 Window.screen = nil
 -- True while the options panel the gear opened shows over whatever the
--- overlay holds otherwise. Never saved; hiding the window, starting a run
--- or the fallback menu closes it.
+-- overlay holds otherwise. Never saved; hiding the window, combat, starting
+-- a run or the fallback menu closes it.
 Window.options = false
 
 local function round(v)
@@ -219,8 +219,9 @@ end
 
 -- Ends the move or resize in progress, if there is one, and saves the
 -- place it leaves the window in. A hidden frame gets no OnDragStop and no
--- OnMouseUp, so the window's OnHide ends it as well: shown again, the
--- window would follow the cursor with no button held.
+-- OnMouseUp, nor may one that gave up the mouse, so the window's OnHide and
+-- the combat fade end it as well: the window would go on following the
+-- cursor with no button held.
 local function letGo()
 	if not held then
 		return
@@ -755,6 +756,13 @@ local function report(msg, stack)
 	end
 end
 
+-- Drops what does not outlast the window: the question asked and the
+-- options panel.
+local function closeAsides()
+	confirm = nil
+	Window.options = false
+end
+
 local function layoutWindow()
 	local minW, minH, maxW, maxH = bounds()
 	frame:SetResizeBounds(minW, minH, maxW, maxH)
@@ -794,8 +802,7 @@ function Window.create()
 
 	-- Hiding always pauses and never abandons the run.
 	frame:SetScript("OnHide", function()
-		confirm = nil
-		Window.options = false
+		closeAsides()
 		ns.Driver.pause("user")
 		letGo()
 	end)
@@ -811,6 +818,7 @@ function Window.create()
 	end)
 
 	ns.Driver.attach(board)
+	ns.Fade.attach(frame)
 	Window.restoreGeometry()
 	built = true
 	return frame
@@ -1360,6 +1368,20 @@ function Window.hide()
 	if frame then
 		frame:Hide()
 	end
+end
+
+-- Combat begins with the window shown. With the combat fade on, it stays
+-- up under the fade, showing what it would show on coming back from
+-- hiding. Returns whether it stays.
+function Window.stayForCombat()
+	if not ns.Fade.combatOn() then
+		return false
+	end
+	letGo()
+	closeAsides()
+	Window.refresh()
+	ns.Fade.enterCombat()
+	return true
 end
 
 function Window.toggle()

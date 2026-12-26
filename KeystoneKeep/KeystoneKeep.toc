@@ -89,6 +89,7 @@ UI\VersionCheck.lua
 UI\Leaderboard.lua
 UI\Codex.lua
 UI\Achievements.lua
+UI\Fade.lua
 UI\Window.lua
 UI\MinimapButton.lua
 UI\Main.lua

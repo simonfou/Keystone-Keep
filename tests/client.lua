@@ -20,7 +20,17 @@
 -- OnDragStop. c.hold(f, path) holds the left button down on frame f the
 -- same way: OnMouseDown, the frames, OnMouseUp. Both run atEnd, if given,
 -- before the button is let go; a frame it hides gets neither OnDragStop
--- nor OnMouseUp, as the page on StartMoving below says of the first.
+-- nor OnMouseUp, as the page on StartMoving below says of the first. One
+-- that no longer takes the mouse gets neither here: what the client does
+-- then was never seen in game.
+--
+-- The mouse: a frame takes it once EnableMouse(true) ran or it got a mouse
+-- script (MOUSE_SCRIPTS), as the client documents, and a button from the
+-- start; EnableMouse(false) takes it away. c.click, c.drag, c.mouseDown,
+-- c.hold and c.hover raise on a frame that does not take it, as the
+-- client delivers it nothing. c.takesMouse(f) lists the visible frames
+-- under f, f included, that take it. IsMouseOver is the frame's rectangle
+-- against the cursor alone, as the client's is.
 --
 -- StartMoving and StartSizing (from "BOTTOMRIGHT" only, within
 -- SetResizeBounds) raise on a frame not made movable or resizable; the
@@ -144,7 +154,8 @@
 -- hooksecurefunc(name, fn) runs fn after the global function name, with
 -- its arguments, and raises for a name that holds no function.
 --
--- UnitIsAFK("player") answers c.afk == true.
+-- UnitIsAFK("player") answers c.afk == true, and IsPlayerMoving
+-- c.moving == true.
 --
 -- C_Timer.After (none with opts.noTimer) queues its function on the
 -- mock's clock: c.frame(elapsed) runs every timer due once the clock has
@@ -231,6 +242,9 @@ local EVENTS = {
   LOADING_SCREEN_ENABLED = true, PARTY_INVITE_REQUEST = true, PLAYER_DEAD = true, PLAYER_FLAGS_CHANGED = true,
   READY_CHECK = true,
 }
+-- The scripts that make a frame take the mouse when set.
+local MOUSE_SCRIPTS = { OnEnter = true, OnLeave = true, OnMouseDown = true, OnMouseUp = true, OnClick = true,
+  OnDragStart = true, OnDragStop = true }
 local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = true, HIGHLIGHT = true }
 -- The blend modes and wrap modes the client knows (the strings of its
 -- executable, on Forever and Classic Era).
@@ -520,6 +534,11 @@ function Client.new(opts)
     return s
   end
 
+  function Region:IsMouseOver()
+    local l, b, w, h = rect(self)
+    return l ~= nil and c.cursorX >= l and c.cursorX <= l + w and c.cursorY >= b and c.cursorY <= b + h
+  end
+
   function Region:GetEffectiveAlpha()
     local a, r = 1, self
     while r do
@@ -635,6 +654,7 @@ function Client.new(opts)
   end
   function Frame:SetScript(script, fn)
     self.scripts[script] = fn
+    if fn and MOUSE_SCRIPTS[script] then self.mouse = true end
   end
   function Frame:GetScript(script) return self.scripts[script] end
   function Frame:HookScript(script, fn)
@@ -658,7 +678,15 @@ function Client.new(opts)
     return self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1 or 0
   end
   function Frame:SetFrameStrata(s) self.strata = s end
-  function Frame:EnableMouse(on) self.mouse = on end
+  function Frame:EnableMouse(on) self.mouse = on and true or false end
+  function Frame:IsMouseEnabled() return self.mouse == true end
+  function Frame:GetChildren()
+    local out = {}
+    for _, child in ipairs(self.children) do
+      if child.scripts then out[#out + 1] = child end
+    end
+    return unpack(out)
+  end
   function Frame:SetResizeBounds(a, b, x, y) self.bounds = { a, b, x, y } end
   function Frame:RegisterEvent(event)
     if not EVENTS[event] then error("RegisterEvent: unknown event " .. tostring(event), 2) end
@@ -1015,6 +1043,7 @@ function Client.new(opts)
     local f = region(kind, parent, proto)
     if kind == "ModelScene" then f.log, f.last, f.actors = {}, {}, {} end
     if kind == "CheckButton" then f.checked = false end
+    if kind == "Button" or kind == "CheckButton" then f.mouse = true end
     f.scripts, f.events, f.enabled, f.template = {}, {}, true, template
     c.frames[#c.frames + 1] = f
     c.created.frames = c.created.frames + 1
@@ -1060,6 +1089,7 @@ function Client.new(opts)
   env.GetTime = function() return c.time end
   env.InCombatLockdown = function() return c.inCombat end
   env.UnitOnTaxi = function(unit) return unit == "player" and c.onTaxi == true end
+  env.IsPlayerMoving = function() return c.moving == true end
   env.UnitIsAFK = function(unit) return unit == "player" and c.afk == true end
   c.taxiTaken = {}
   env.TakeTaxiNode = function(slot) c.taxiTaken[#c.taxiTaken + 1] = slot end
@@ -1429,6 +1459,11 @@ function Client.new(opts)
     return false
   end
 
+  -- Raises, naming what, when frame f does not take the mouse.
+  local function needsMouse(f, what)
+    if not f.mouse then error(what .. " a frame that does not take the mouse: " .. tostring(f.text or f.kind), 3) end
+  end
+
   -- A click on button b, which must be on screen and enabled, with
   -- mouseButton (the left one by default), which b must take: the client
   -- delivers no other.
@@ -1436,6 +1471,7 @@ function Client.new(opts)
     mouseButton = mouseButton or "LeftButton"
     if not b:IsVisible() then error("click on a button that is not shown: " .. tostring(b.text), 2) end
     if not b.enabled then error("click on a disabled button: " .. tostring(b.text), 2) end
+    needsMouse(b, "click on")
     if lazy and not rect(b) then error("click on a button the client does not draw: " .. tostring(b.text), 2) end
     if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
     if b.kind == "CheckButton" then b.checked = not b.checked end
@@ -1460,18 +1496,20 @@ function Client.new(opts)
       if name == "LeftButton" then registered = true end
     end
     if not registered then error("drag of a frame that does not take the left button's", 2) end
+    needsMouse(f, "drag of")
     c.cursorX, c.cursorY = path[1][1], path[1][2]
     local fn = f.scripts.OnDragStart
     if fn then run(fn, f, "LeftButton") end
     moveCursor(path)
     if atEnd then atEnd() end
     fn = f.scripts.OnDragStop
-    if fn and f:IsVisible() then run(fn, f) end
+    if fn and f:IsVisible() and f.mouse then run(fn, f) end
   end
 
   -- The mouse pressed on frame f.
   function c.mouseDown(f, mouseButton)
     if not f:IsVisible() then error("mouse down on a frame that is not shown", 2) end
+    needsMouse(f, "mouse down on")
     local fn = f.scripts.OnMouseDown
     if fn then run(fn, f, mouseButton or "LeftButton") end
   end
@@ -1484,7 +1522,7 @@ function Client.new(opts)
     moveCursor(path)
     if atEnd then atEnd() end
     local fn = f.scripts.OnMouseUp
-    if fn and f:IsVisible() then run(fn, f, "LeftButton") end
+    if fn and f:IsVisible() and f.mouse then run(fn, f, "LeftButton") end
   end
 
   function c.compartment()
@@ -1494,6 +1532,7 @@ function Client.new(opts)
 
   -- The pointer entering frame f.
   function c.hover(f)
+    needsMouse(f, "hover of")
     local fn = f.scripts.OnEnter
     if fn then run(fn, f) end
     fn = f.scripts.OnLeave
@@ -1525,6 +1564,15 @@ function Client.new(opts)
     return false
   end
   c.under = under
+
+  -- The visible frames that take the mouse, of f and those under it.
+  function c.takesMouse(f)
+    local out = {}
+    for _, g in ipairs(c.frames) do
+      if g.mouse and g:IsVisible() and under(g, f) then out[#out + 1] = g end
+    end
+    return out
+  end
 
   -- The visible textures under f placed by a single centre anchor: the
   -- board's entities and effects.

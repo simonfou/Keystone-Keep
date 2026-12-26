@@ -707,6 +707,13 @@ end
 
 function Main.toggle()
 	if ns.state.inCombat then
+		-- Up in a fight, the window is faded and takes no click: this is the
+		-- one way to close it.
+		if ns.Window.isShown() then
+			ns.state.reopenAfterCombat = false
+			ns.Window.hide()
+			return
+		end
 		ns.state.reopenAfterCombat = not ns.state.reopenAfterCombat
 		if ns.state.reopenAfterCombat then
 			ns.Api.print(ns.L.IN_COMBAT)

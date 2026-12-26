@@ -529,7 +529,7 @@ L.CARD_24425_TIP = "Spirit of Zandalar"
 -- The brag and its settings, in the game's settings panel and in the
 -- options panel the title bar's gear opens.
 L.OPTIONS = "Options"
-L.OPTIONS_TIP = "The post in chat on a new best, the spell sounds, and the notice of a newer version."
+L.OPTIONS_TIP = "The post in chat on a new best, the spell sounds, the window in combat, and the notice of a newer version."
 L.OPTION_MUTE_TIP = "Checked, Keystone Keep sends no line to any chat channel. Unchecked, it posts one line when a run sets a new personal best: a win at a keystone above the class's best."
 L.BRAG_GUILD = "Guild"
 L.BRAG_PARTY = "Party"
@@ -541,6 +541,9 @@ L.SETTING_SPELL_SOUND_TIP = "Checked, the spell visuals the hero plays when the 
 L.OPTION_SPELL_SOUND_TIP = "Checked, the spell visuals the hero plays when the tower casts leave out every one that carries a sound. Unchecked, they all play."
 L.SETTING_CHANNEL = "Post a new best in"
 L.SETTING_CHANNEL_TIP = "Guild and Party post nothing when you are not in a guild or a group; no other channel is tried. Say reaches players near you."
+L.SETTING_COMBAT_FADE = "Fade instead of hiding in combat"
+L.SETTING_COMBAT_FADE_TIP = "Checked, the window stays on screen in combat, nearly see-through, and your clicks pass through it to the game; /kk closes it. Unchecked, it hides until combat ends. Either way the run pauses, and resumes on your click after combat. The Defaults button unchecks it."
+L.OPTION_COMBAT_FADE_TIP = "Checked, the window stays on screen in combat, nearly see-through, and your clicks pass through it to the game; /kk closes it. Unchecked, it hides until combat ends. Either way the run pauses, and resumes on your click after combat."
 L.MUTED_ON = "Muted: Keystone Keep posts nothing in chat. Saved at logout or /reload."
 L.MUTED_OFF_NO_PANEL = "Unmuted, but the game's settings panel is not available, so Keystone Keep posts nothing in chat."
 L.MUTED_OFF_FMT = "Unmuted: a new personal best is posted in %s chat."
