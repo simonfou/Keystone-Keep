@@ -32,9 +32,9 @@ Open the window with the round button on the minimap's edge, which can be
 dragged around it, or with `/kk` (`/keystonekeep` works too). A key can do the
 same: bind one in the Keystone Keep section of the game's key bindings. Taking
 off on a flight path opens the window as well, once a flight; a run in progress
-waits on its pause menu until Resume. The run also pauses in combat, when the
-window is hidden, and on landing, a loading screen, a group invite, a ready
-check, going AFK and death. While you walk, the window turns half see-through
+waits on its pause menu until Resume. The run also pauses in combat (unless
+you choose Play on in the options), when the window is hidden, and on landing,
+a loading screen, a group invite, a ready check, going AFK and death. While you walk, the window turns half see-through
 unless the mouse is over it, and the run plays on.
 
 - **A run** is 20 waves of about 30 seconds. After each wave you pick one of
@@ -82,10 +82,12 @@ unless the mouse is over it, and the run plays on.
   else a small bolt of its school.
 - **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
   of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
-  spell sounds, with the hero's cast visuals that carry one. It can keep the
-  window up in combat, faint and with clicks passing through, instead of
-  hiding it; `/kk` then closes it. Reset progress… erases all your progress
-  after a confirmation and keeps your settings.
+  spell sounds, with the hero's cast visuals that carry one. **In combat**
+  chooses what a fight does: **Hide** (at install) hides the window and pauses
+  the run; **Fade** keeps it up, faint and with clicks passing through, the run
+  paused and `/kk` closing it; **Play on** lets the run go on, the window faint
+  until your mouse is over it and taking your clicks. Reset progress… erases
+  all your progress after a confirmation and keeps your settings.
 
 Other commands: `/kk new` starts a run, `/kk reset` restores the window's
 size and position, `/kk perf` prints the addon's frame cost, `/kk state`

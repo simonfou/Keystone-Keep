@@ -137,6 +137,10 @@ function Brag.registerSettings()
 	for i = 1, #Brag.CHANNELS do
 		options[i] = { value = Brag.CHANNELS[i], label = Brag.channelLabel(Brag.CHANNELS[i]) }
 	end
+	local combat = {}
+	for i, choice in ipairs(ns.Fade.COMBAT_CHOICES) do
+		combat[i] = { value = choice, label = ns.Fade.combatLabel(choice) }
+	end
 	local ok, id = pcall(ns.Api.registerSettings, {
 		name = L.TITLE,
 		check = {
@@ -152,9 +156,10 @@ function Brag.registerSettings()
 			default = Brag.DEFAULT_CHANNEL, get = Brag.channel, set = function(v) Brag.setChannel(v) end,
 			options = options,
 		},
-		combatFade = {
-			variable = ns.Fade.COMBAT_VARIABLE, label = L.SETTING_COMBAT_FADE, tooltip = L.SETTING_COMBAT_FADE_TIP, default = false,
-			get = ns.Fade.combatOn, set = function(v) ns.Fade.setCombatOn(v) end,
+		combat = {
+			variable = ns.Fade.COMBAT_VARIABLE, label = L.SETTING_COMBAT, tooltip = L.SETTING_COMBAT_TIP,
+			default = ns.Fade.COMBAT_CHOICES[1], get = ns.Fade.combatChoice,
+			set = function(v) ns.Fade.setCombatChoice(v) end, options = combat,
 		},
 		check2 = ns.VersionCheck and {
 			variable = ns.VersionCheck.VARIABLE, label = L.SETTING_VERSION, tooltip = L.SETTING_VERSION_TIP, default = true,

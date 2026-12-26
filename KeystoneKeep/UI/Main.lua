@@ -309,7 +309,7 @@ local function startRun(header)
 		ns.Api.print(L.NO_SIM)
 		return
 	end
-	if ns.state.inCombat then
+	if ns.state.inCombat and not ns.state.playsOn then
 		ns.Api.print(L.IN_COMBAT)
 		return
 	end
@@ -706,9 +706,9 @@ function Main.unlock(level)
 end
 
 function Main.toggle()
-	if ns.state.inCombat then
-		-- Up in a fight, the window is faded and takes no click: this is the
-		-- one way to close it.
+	if ns.state.inCombat and not ns.state.playsOn then
+		-- Up in such a fight, the window is faded and takes no click: this is
+		-- the one way to close it.
 		if ns.Window.isShown() then
 			ns.state.reopenAfterCombat = false
 			ns.Window.hide()

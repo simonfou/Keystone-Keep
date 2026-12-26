@@ -11,6 +11,8 @@ ns.dev = string.sub("$Format:%H$", 1, 1) == "$"
 ns.SCHEMA = 1
 ns.state = {
 	inCombat = false,
+	-- Set for a fight the run goes on in: the choice as that fight started.
+	playsOn = false,
 	reopenAfterCombat = false,
 	-- Set when the saved data did not load as this version reads it (too
 	-- large to load, damaged, or from a newer version); nothing clears it
@@ -150,10 +152,14 @@ function ns.initDB(saved)
 	if replaced then
 		db.settings.versionNotice = false
 	end
-	-- The window's fade in combat: off, so combat hides it, unless saved on.
-	if db.settings.combatFade ~= true then
-		db.settings.combatFade = false
+	-- What combat does: "hide" at install and for a damaged value. A saved
+	-- combatFade of true, the checkbox this choice replaced, reads as "fade".
+	if db.settings.combat == nil and db.settings.combatFade == true then
+		db.settings.combat = "fade"
+	elseif db.settings.combat ~= "fade" and db.settings.combat ~= "play" then
+		db.settings.combat = "hide"
 	end
+	db.settings.combatFade = nil
 	-- The newest version heard, and when; its text and age are read at the
 	-- first loading screen.
 	local seen = db.versionSeen
@@ -221,7 +227,16 @@ function ns.initDB(saved)
 end
 
 local function enterCombat()
+	-- A loading screen in a fight comes here again: the fight keeps the
+	-- choice it started with.
+	if not ns.state.inCombat then
+		ns.state.playsOn = ns.Fade.combatChoice() == "play"
+	end
 	ns.state.inCombat = true
+	if ns.state.playsOn then
+		ns.Fade.playCombat()
+		return
+	end
 	ns.Driver.pause("combat")
 	ns.Driver.pause("user")
 	if ns.Window.isShown() and not ns.Window.stayForCombat() then
@@ -244,7 +259,7 @@ local FLIGHT_STEP = 0.25
 local flight = { on = false, watch = 0 }
 
 local function flightStarted()
-	if ns.state.inCombat then
+	if ns.state.inCombat and not ns.state.playsOn then
 		ns.state.reopenAfterCombat = true
 	else
 		ns.Window.show()
@@ -360,6 +375,7 @@ handlers.PLAYER_REGEN_DISABLED = enterCombat
 
 handlers.PLAYER_REGEN_ENABLED = function()
 	ns.state.inCombat = false
+	ns.state.playsOn = false
 	ns.Driver.unpause("combat")
 	ns.Fade.leaveCombat()
 	if ns.state.reopenAfterCombat then

@@ -1370,11 +1370,11 @@ function Window.hide()
 	end
 end
 
--- Combat begins with the window shown. With the combat fade on, it stays
+-- Combat that pauses the run begins with the window shown. With Fade, it stays
 -- up under the fade, showing what it would show on coming back from
 -- hiding. Returns whether it stays.
 function Window.stayForCombat()
-	if not ns.Fade.combatOn() then
+	if ns.Fade.combatChoice() ~= "fade" then
 		return false
 	end
 	letGo()

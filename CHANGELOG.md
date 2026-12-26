@@ -6,6 +6,13 @@ rules and the content are versioned separately inside the addon.
 
 ## Unreleased
 
+### Added
+
+- Play on, a choice that lets a run go on during combat: the window is faint
+  until your mouse is over it, then takes your clicks. The combat checkbox is
+  now "In combat", with Hide (the default), Fade and Play on; a box you had
+  ticked reads as Fade.
+
 ### Fixed
 
 - A shot or spell that deals no damage as it lands flies to its target like

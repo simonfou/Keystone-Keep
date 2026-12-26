@@ -55,7 +55,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   flight. With a run in progress it opens paused on the pause menu; one
   click resumes. A won run that waits opens on its victory screen. With no
   run it opens on the setup screen. A take-off in combat opens it when
-  combat ends. No event names the take-off: the addon reads `UnitOnTaxi`
+  combat ends, or at once with Play on (Combat, below). No event names the
+  take-off: the addon reads `UnitOnTaxi`
   for a few seconds after the player loses control and after a flight
   map's `TakeTaxiNode`. A setting for each trigger (Off, Prompt or Open)
   is not built.
@@ -75,8 +76,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   not ask. The menus scale down with the window, so their buttons stay on
   the board at its smallest size. No client event reports that the game
   window lost focus.
-  Besides combat, the run pauses on landing, while the window is hidden or
-  the game menu is open, on a loading screen, a group invite, a ready
+  Besides combat (Play on excepted), the run pauses on landing, while the
+  window is hidden or the game menu is open, on a loading screen, a group invite, a ready
   check, AFK and death. No event names a landing: the addon reads `UnitOnTaxi`
   while the run plays. Where Forever keeps the AFK flag from addons, as it
   can in a dungeon or a raid, going AFK does not pause.
@@ -101,12 +102,21 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   recorded; the milestones and points it claimed stay. Each client keeps
   its own saved data: progress made on
   Classic Era does not carry over to Forever.
-- **Combat**: entering combat (`PLAYER_REGEN_DISABLED`) pauses the run and
-  hides the window. After combat the window comes back paused; one click
-  resumes. A setting, off at install, fades the window to 20% with clicks
-  passing through, instead of hiding it; it then takes no mouse until
-  combat ends, so `/kk` or its key binding closes it. Not built: a key
-  that resumes.
+- **Combat**: a setting, "In combat", says what entering combat
+  (`PLAYER_REGEN_DISABLED`) does; it is read as the fight starts.
+  - **Hide** (at install) pauses the run and hides the window. After
+    combat the window comes back paused; one click resumes.
+  - **Fade** pauses the run and fades the window to 20% with clicks passing
+    through; it takes no mouse until combat ends, so `/kk` or its key
+    binding closes it. One click resumes after combat.
+  - **Play on** neither pauses, hides nor closes: a run that plays goes on,
+    a paused one stays paused and Resume works, and `/kk`, the key, the
+    minimap button, a new run and a take-off act as outside combat. The
+    window is at 20% except under the mouse, where it is opaque; it takes
+    clicks as usual, so the game behind it gets none. The other pauses
+    still apply.
+
+  Not built: a key that resumes.
 - **Fade while moving**: while the player moves (`IsPlayerMoving`) and the
   mouse is not over the window, the window fades to 50% and the run plays
   on. It stays opaque on a flight (`UnitOnTaxi`) and on mouse-over.

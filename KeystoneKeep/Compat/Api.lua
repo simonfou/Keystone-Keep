@@ -589,12 +589,12 @@ function Api.chatRestricted()
 end
 
 -- Registers the addon's category in the game's settings, on Forever only:
--- a checkbox, with def.spellSound a second one beside it, a dropdown and,
--- with def.combatFade and def.check2, another checkbox each, in a vertical
--- list. def = { name, check = { variable, label, tooltip, default, get,
+-- a checkbox, with def.spellSound a second one beside it, a dropdown, with
+-- def.combat a second one, and with def.check2 another checkbox, in a
+-- vertical list. def = { name, check = { variable, label, tooltip, default, get,
 -- set }, spellSound = (as check), choice = { variable, label, tooltip,
--- default, get, set, options = { { value, label }, ... } }, combatFade =
--- (as check), check2 = (as check) }.
+-- default, get, set, options = { { value, label }, ... } }, combat = (as
+-- choice), check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
 function Api.registerSettings(def)
@@ -614,22 +614,22 @@ function Api.registerSettings(def)
 		local setting3 = S.RegisterProxySetting(category, c3.variable, "boolean", c3.label, c3.default, c3.get, c3.set)
 		S.CreateCheckbox(category, setting3, c3.tooltip)
 	end
-	local d = def.choice
-	local choiceSetting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
-	-- The options are built here, so a call that fails leaves no category;
-	-- the panel then only reads them.
-	local container = S.CreateControlTextContainer()
-	for i = 1, #d.options do
-		container:Add(d.options[i].value, d.options[i].label)
+	local function dropdown(d)
+		local setting = S.RegisterProxySetting(category, d.variable, "string", d.label, d.default, d.get, d.set)
+		-- The options are built here, so a call that fails leaves no category;
+		-- the panel then only reads them.
+		local container = S.CreateControlTextContainer()
+		for i = 1, #d.options do
+			container:Add(d.options[i].value, d.options[i].label)
+		end
+		local data = container:GetData()
+		S.CreateDropdown(category, setting, function()
+			return data
+		end, d.tooltip)
 	end
-	local data = container:GetData()
-	S.CreateDropdown(category, choiceSetting, function()
-		return data
-	end, d.tooltip)
-	local f = def.combatFade
-	if f then
-		local fadeSetting = S.RegisterProxySetting(category, f.variable, "boolean", f.label, f.default, f.get, f.set)
-		S.CreateCheckbox(category, fadeSetting, f.tooltip)
+	dropdown(def.choice)
+	if def.combat then
+		dropdown(def.combat)
 	end
 	local c2 = def.check2
 	if c2 then
