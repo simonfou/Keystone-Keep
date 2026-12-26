@@ -170,7 +170,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   and no typed one. The base attack, the interrupt and the placeable take
   no slot.
   - A card drafted for a full one-card slot (a Seal, a totem of that
-    element) replaces the card there and keeps its rank. A Druid form
+    element) replaces the card there and keeps its rank, up to the new
+    card's last one; a new Hunter beast starts at rank I. A Druid form
     stays for the whole run, and so does a Warrior stance, which comes
     with its family's starter and is never drafted.
   - Once every Spell slot is full, no new Spell card is offered.
@@ -192,7 +193,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     spells the run owns that the rank raises too, "Nothing else changes"
     and the note.
   - A Spell card for a slot already taken says what it replaces and the
-    rank the slot keeps, and gives its numbers at that rank.
+    rank the slot keeps, or that it is now rank I (a Hunter beast, or a
+    one-rank card over a higher rank), and gives its numbers at that
+    rank.
 - **Ultimate, once per run**: a class spell with a large effect, chosen
   before the run among those unlocked. Each family's ultimate is the first
   node of its class-tree branch (section 6). It scales from the build: it

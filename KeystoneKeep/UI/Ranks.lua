@@ -372,10 +372,15 @@ function Ranks.damage(world, c, rank, key)
 	for i = 1, #items do
 		local item = items[i]
 		local function at(k)
-			return round(unit * item.bp * (BP + item.rankBp * (k - 1)) / BP / BP)
+			return unit * item.bp * (BP + item.rankBp * (k - 1)) / BP / BP
+		end
+		local old, gained = round(at(rank - 1)), round(at(rank))
+		-- A small number can grow and still round to the same whole.
+		if old == gained then
+			old, gained = string.format("%.1f", at(rank - 1)), string.format("%.1f", at(rank))
 		end
 		local each = item.unit == "/s" and ns.L.RANK_A_SECOND or ""
-		local amounts = string.format(ns.L.RANK_CHANGE_FMT, at(rank - 1), new(at(rank))) .. each
+		local amounts = string.format(ns.L.RANK_CHANGE_FMT, old, new(gained)) .. each
 		-- A lone hit needs no school to tell it apart.
 		if #items == 1 and item.hit and item.unit == "" then
 			parts[i] = amounts .. ns.L.RANK_A_HIT

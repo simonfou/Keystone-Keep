@@ -307,6 +307,10 @@ test("ranks: a Rank card's tooltip gives the damage, the other spells it raises 
   tip = tipOf(offer(c, ans, w, 20662, 2).tip)
   check(tip:find("\nAlso raises Sudden Death: 250%% to 338%% Physical, 3%% to 4%% a Rage\n"),
     "the other spell the run owns: " .. tip)
+  -- Execute IV's gain per Rage grows from 3.7 to 4.4 damage, which whole
+  -- numbers would give as 4 to 4.
+  tip = tipOf(offer(c, ans, w, 20662, 4).tip)
+  check(tip:find("\nBefore bonuses: 306 to 369 Physical, 3%.7 to 4%.4 a Rage\n"), "a change that shows: " .. tip)
   c, ans, w = draftOpen("rogue")
   tip = tipOf(offer(c, ans, w, 1752, 2).tip)
   check(tip:find("\nEviscerate: 100%% to 135%% a point above the cost\n"), "what the line has no room for: " .. tip)
