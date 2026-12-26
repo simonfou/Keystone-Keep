@@ -1496,36 +1496,126 @@ test("tokens: a pet draws beside its place, so the enemy it bites shows, and sum
   for i = 2, 5 do check(ent.x[i] == 60 * 256 and ent.y[i] == 0, "the simulation's positions untouched") end
 end)
 
-test("tokens: a pet that crosses the tower goes around it, touching it, with no jump, and settles where it walks to", function()
-  local FRAME = 1 / 60
+-- The player's report: a Hunter's pets look buggy and do not move smoothly.
+test("tokens: a pet that crosses the tower passes under it at its own pace, and settles beside where it walks to", function()
   -- The Hunter's hawk is the fastest: 600 / 256 units a tick, 20 ticks a
   -- second.
-  local STEP = 600 / 256 * 20 * FRAME
+  local STEP = 600 / 256 * 20 / 60
+  local SCALE = REF / 200
   for _, slope in ipairs({ 0, 0.01, 0.3 }) do
     local Board, c, w = alliesAt({ 39 }, -40, -40 * slope)
     local ent = w.ent
-    local t0 = 1
     Board.render(w, 1)
-    local size, lx, ly = spot(c, Board, w, 2)
-    local need = 8 * REF / 200 + size / 2
-    local furthest = 0
+    local _, lx, ly = spot(c, Board, w, 2)
+    local len = math.sqrt(1 + slope * slope)
+    local walked, nearest = STEP * len * SCALE, math.huge
     local x = -40
     while x < 40 do
-      x, t0 = x + STEP, t0 + FRAME
+      x = x + STEP
       ent.x[2], ent.y[2] = x * 256, x * slope * 256
-      Board.setTime(t0)
       Board.render(w, 1)
       local _, nx, ny = spot(c, Board, w, 2)
-      check(math.sqrt(nx * nx + ny * ny) >= need - 1e-6, ("clear of the tower's disc at %.1f"):format(x))
-      furthest = math.max(furthest, math.sqrt((nx - lx) ^ 2 + (ny - ly) ^ 2))
+      local dx, dy = nx - lx, ny - ly
+      local what = ("slope %.2f at %.1f"):format(slope, x)
+      check(math.sqrt(dx * dx + dy * dy) <= 1.25 * walked, what .. ": at most a quarter faster than its walk")
+      check((dx + dy * slope) / len >= 0.9 * walked, what .. ": on its way, never back or aside")
+      nearest = math.min(nearest, math.sqrt(nx * nx + ny * ny))
       lx, ly = nx, ny
     end
-    -- 8 radians a second at the disc's edge, and its own walk.
-    check(furthest <= 8 * FRAME * need + 2 * STEP * REF / 200, ("slope %.2f: at most %.1f px a frame"):format(slope, furthest))
+    check(nearest < SCALE, ("slope %.2f: under the tower's middle, %.1f px off"):format(slope, nearest))
     -- Its place, 10 units to the left of the line it stands on.
-    local len = math.sqrt(1 + slope * slope)
-    near(lx, (x - 10 * slope / len) * REF / 200, "across from where it came: x")
-    near(ly, (x * slope + 10 / len) * REF / 200, "across from where it came: y")
+    near(lx, (x - 10 * slope / len) * SCALE, "across from where it came: x")
+    near(ly, (x * slope + 10 / len) * SCALE, "across from where it came: y")
+  end
+end)
+
+-- The same report: a hawk drew up to 24 units from the enemy it bit, by
+-- its id.
+test("tokens: a summon alone draws 10 units aside whatever its id, and one called as another leaves takes its side", function()
+  local Board, c, w = alliesAt({ 38, 38 }, 60, 0)
+  local ent = w.ent
+  ent.alive[2] = false
+  for id = 501, 503 do
+    -- The slot under the one that leaves, so that it is drawn first.
+    local new, old = 2 + id % 2, 3 - id % 2
+    ent.alive[old], ent.alive[new], ent.id[new] = false, true, id
+    Board.render(w, 1)
+    local _, x, y = spot(c, Board, w, new)
+    near(x, 60 * REF / 200, id .. ": as far out as its place")
+    near(y, -10 * REF / 200, id .. ": 10 units to the right of the line from the tower")
+  end
+end)
+
+-- The same report: every pet jumped on the frame the run was lost.
+test("tokens: the tower's fall moves no token", function()
+  local Board, c, w = alliesAt({ 39, 38, 50 }, 5, 0)
+  Board.render(w, 1)
+  local at = {}
+  for slot = 2, 4 do at[slot] = { spot(c, Board, w, slot) } end
+  w.ent.alive[1] = false
+  Board.render(w, 1)
+  for slot = 2, 4 do
+    local _, x, y = spot(c, Board, w, slot)
+    near(x, at[slot][2], slot .. ": x")
+    near(y, at[slot][3], slot .. ": y")
+  end
+end)
+
+-- The same report, on the readings of a real run.
+test("tokens: over a real Hunter run no pet draws far faster than it walks, at 60 and at 20 frames a second", function()
+  for _, fps in ipairs({ 60, 20 }) do
+    local c = T.client()
+    local rns = c.start()
+    c.slash("/kk")
+    local Board, Driver = rns.Board, rns.Driver
+    local w = Sim.newRun({ seed = 16838, keystone = 2, class = "HUNTER" })
+    local pick, state = T.Balance.makePicker("greedy"), { r = 16839 }
+    -- Each slot's id and place before the last step, and how far the
+    -- render is from there to the present place.
+    local from, alpha = {}, 1
+    local capture, render = Board.capture, Board.render
+    Board.capture = function(world)
+      for i = 1, world.ent.count do from[i] = { world.ent.id[i], world.ent.x[i], world.ent.y[i] } end
+      return capture(world)
+    end
+    Board.render = function(world, a)
+      alpha = a
+      return render(world, a)
+    end
+    Driver.setWorld(w)
+    local ent, last, seen, bad = w.ent, {}, 0, nil
+    for _ = 1, 60 * fps do
+      for r in pairs(Driver.pauses) do Driver.unpause(r) end
+      if w.draft.open == 1 then
+        Sim.queueInput(w, "pick", pick(w, state))
+        Sim.step(w)
+        Sim.drainEvents(w, Board.onEvent)
+      end
+      c.frame(1 / fps)
+      local scale = Board.frame:GetWidth() / (2 * w.arenaHalf)
+      for i = 1, ent.count do
+        local x, y = Board.tokenAt(ent.id[i])
+        if x and ent.alive[i] and ent.role[i] == D.ROLE_PET then
+          local px, py, f = ent.x[i], ent.y[i], from[i]
+          if f and f[1] == ent.id[i] then
+            px, py = f[2] + (px - f[2]) * alpha, f[3] + (py - f[3]) * alpha
+          end
+          px, py = px * scale, py * scale
+          local l = last[ent.id[i]]
+          if l then
+            seen = seen + 1
+            local walked = math.sqrt((px - l[1]) ^ 2 + (py - l[2]) ^ 2)
+            local drawn = math.sqrt((x - l[3]) ^ 2 + (y - l[4]) ^ 2)
+            if not bad and drawn > 2 * walked + 1 then
+              bad = ("%.0f fps, %.2f s, pet %.0f: walked %.1f px, drawn %.1f px further"):format(fps, c.time, ent.id[i], walked, drawn)
+            end
+          end
+          last[ent.id[i]] = { px, py, x, y }
+        end
+      end
+    end
+    check(seen > 60 * fps, ("%.0f pet frames seen"):format(seen))
+    check(not bad, bad)
   end
 end)
 

@@ -790,8 +790,9 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
 - **The keep's creatures** (a Hunter's beasts and hawk, a Warlock's
   demons, a Druid's treants, a Shaman's spirit wolves) are tokens like the
   enemies, all in one silver ring that no enemy has. Each draws beside its
-  place, so the enemy it bites and its fellows still show, and never over
-  the hero. Totems, traps and the Arcane Orb stay coloured discs.
+  place, so the enemy it bites and its fellows still show, moves only as it
+  walks, and passes under the hero, never over. Totems, traps and the Arcane
+  Orb stay coloured discs.
 - **Health bars** over elites, lesser bosses and end bosses, and an end
   boss's health on a strip along the board's top edge. Regular enemies
   have none: a wave can hold hundreds.

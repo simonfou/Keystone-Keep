@@ -61,17 +61,18 @@ local addonName, ns = ...
 -- stands where its enemy does, or where its fellows do, so its token
 -- draws beside its place (PET_ASIDE).
 --
--- A token is never drawn over the tower: where its ring's disc would
--- overlap the disc of the tower's square (its look's size, whether the
--- square or the model shows), the token is drawn pushed out along the ray
--- from the tower's centre through its position until the two discs touch
--- (straight down from a token on the tower's centre). Only the drawing
--- moves; the simulation's positions do not. An ally crosses the tower,
--- so its token goes around the disc rather than jump to its far side. A
--- hit on a token, its shot, its death, its explosion and its split are
--- pushed out the same way, the token's width from the event's position,
--- so its death disc touches the tower as the token did. A hit's spark is
--- pale gold, a critical hit's a larger rose red.
+-- An enemy's token is never drawn over the tower: where its ring's disc
+-- would overlap the disc of the tower's square (its look's size, whether
+-- the square or the model shows), the token is drawn pushed out along the
+-- ray from the tower's centre through its position until the two discs
+-- touch (straight down from a token on the tower's centre). Only the
+-- drawing moves; the simulation's positions do not. A hit on a token, its
+-- shot, its death, its explosion and its split are pushed out the same
+-- way, the token's width from the event's position, so its death disc
+-- touches the tower as the token did. An ally crosses the tower, where a
+-- push would throw its token to the far side: it passes under the tower's
+-- model instead (ASIDE_FULL). A hit's spark is pale gold, a critical hit's
+-- a larger rose red.
 --
 -- A fuse enemy's explosion is a burst at its position: a scarlet disc
 -- that grows from the size of its death disc to 2.5 times it while it
@@ -196,18 +197,24 @@ local FRAME_FLASH = 0.45
 -- A pet bites from 3 arena units, so on its place its token would hide the
 -- enemy's, and summons called together share one place and one walk. Each
 -- draws beside its place instead, this many arena units to the left of the
--- line from the tower's centre through it: the pet on one side, the
--- summons in turn, by id, on the other and farther out.
+-- line from the tower's centre through it: the pet on one side, a summon
+-- on the first of its own that no live summon holds, the nearest first.
 local PET_ASIDE = 10
 local SUMMON_ASIDE = { -10, 24, -24 }
--- On the tower's centre there is no such line: an ally starts there at
--- START_ANGLE, turned by START_TURN radians for each unit its place aside
--- is from the pet's.
+-- The line turns fastest near the tower's centre, and has no direction on
+-- it. So nearer than this many arena units, the distance aside shrinks
+-- with the distance from the centre, to none there: a walk through the
+-- tower draws as a straight line under it, at 1.2 times the walk's pace 10
+-- units aside and 1.8 times at 24. A smaller value draws an ally farther
+-- out from under the hero, but faster through it.
+local ASIDE_FULL = 16
+-- An ally called onto the tower's centre would wait under the hero: its
+-- token starts beside the tower's disc, touching it, at START_ANGLE turned
+-- by START_TURN radians for each unit its place aside is from the pet's.
+-- That start fades over the first START_WALK arena units it walks, never
+-- with time, so a token moves only while its ally does.
 local START_ANGLE, START_TURN = -math.pi / 6, 0.1
--- An ally's token goes around the tower at most this fast, in radians a
--- second: over what its own walk makes there (2.6 for the fastest), so
--- only a walk through the tower waits for it.
-local ALLY_TURN = 8
+local START_WALK = 40
 
 local TINT_NONE, TINT_FLASH, TINT_CAST = 0, 1, 2
 local TINT_STUN, TINT_FROZEN, TINT_ROOT, TINT_SLOW, TINT_BOLSTER, TINT_RAGE = 3, 4, 5, 6, 7, 8
@@ -248,7 +255,7 @@ end
 TOKEN_RGB[TINT_STUN] = TINTS.tokenStun
 
 local max, floor, sqrt = math.max, math.floor, math.sqrt
-local atan2, cos, sin, pi = math.atan2, math.cos, math.sin, math.pi
+local cos, sin = math.cos, math.sin
 
 -- The modules created and reset with the board, in call order.
 local HOOKED = { "Bars", "Tower", "Labels", "Bolts", "Impacts", "Skin", "Announce", "RunTitle", "RunThreat" }
@@ -379,7 +386,7 @@ local function undress(t)
 		t.kkFrame = nil
 	end
 	t.kkTop = nil
-	t.kkAside, t.kkAngle = nil, nil
+	t.kkAside, t.kkStart = nil, nil
 	t.kkToken = false
 end
 
@@ -541,36 +548,53 @@ local function pushOut(x, y, px, tx, ty, tr)
 end
 
 -- Where token t, px wide, draws for its place x, y: an enemy's out of the
--- tower's disc, as pushOut has it. An ally's is moved aside first and kept
--- out of the disc, its angle around the tower following its place's at
--- ALLY_TURN at most. All in px.
+-- tower's disc, as pushOut has it, an ally's beside its place (PET_ASIDE).
+-- All in px.
 local function place(t, x, y, px, tx, ty, tr)
 	local aside = t.kkAside
 	if not aside then
 		return pushOut(x, y, px, tx, ty, tr)
 	end
-	local dx, dy = x - tx, y - ty
+	local unit = UNIT * lastScale
+	local dx, dy = (x - tx) / unit, (y - ty) / unit
 	local d = sqrt(dx * dx + dy * dy)
-	local old, angle = t.kkAngle, nil
-	if d > 0 then
-		local side = aside * UNIT * lastScale
-		angle = atan2(dy, dx) + atan2(side, d)
-		d = sqrt(d * d + side * side)
-	else
-		angle = old or START_ANGLE + (aside - PET_ASIDE) * START_TURN
+	local side = aside / max(d, ASIDE_FULL) * unit
+	x, y = x - dy * side, y + dx * side
+	-- The share of its start the token still holds, nil until it is drawn.
+	local start = t.kkStart
+	if not start then
+		start = d == 0 and 1 or 0
+	elseif start > 0 then
+		local wx, wy = dx - t.kkWalkX, dy - t.kkWalkY
+		start = max(0, start - sqrt(wx * wx + wy * wy) / START_WALK)
 	end
-	if old and angle ~= old then
-		local turn = (angle - old + pi) % (2 * pi) - pi
-		local most = ALLY_TURN * (now - t.kkAngleAt)
-		if turn > most then
-			angle = old + most
-		elseif turn < -most then
-			angle = old - most
+	t.kkStart = start
+	if start > 0 then
+		t.kkWalkX, t.kkWalkY = dx, dy
+		local angle, out = START_ANGLE + (aside - PET_ASIDE) * START_TURN, (tr + px / 2) * start
+		x, y = x + cos(angle) * out, y + sin(angle) * out
+	end
+	return x, y
+end
+
+-- How far aside a new summon of id draws: the first of SUMMON_ASIDE that
+-- no live summon holds, else one by its id.
+local function summonAside(ent, id)
+	local alive, ids = ent.alive, ent.id
+	local n = #SUMMON_ASIDE
+	for k = 1, n do
+		local aside, held = SUMMON_ASIDE[k], false
+		for i = 1, ent.count do
+			local t = slotTex[i]
+			-- A slot whose summon has left keeps its texture until the render
+			-- reaches it.
+			held = held or t and t.kkAside == aside and alive[i] and t.kkId == ids[i]
+		end
+		if not held then
+			return aside
 		end
 	end
-	t.kkAngle, t.kkAngleAt = angle, now
-	d = max(d, tr + px / 2)
-	return tx + cos(angle) * d, ty + sin(angle) * d
+	return SUMMON_ASIDE[id % n + 1]
 end
 
 -- Anchors a token's portrait and frame to its ring of side px: they
@@ -599,9 +623,10 @@ local function placeToken(t, px)
 end
 
 -- color, when given, replaces the kind's colour; round draws the look as
--- a disc; mine marks a ward that waits to trip. A pooled texture keeps
--- what its last entity left on it, so every property is set here.
-local function style(t, kind, team, color, round, mine)
+-- a disc; mine marks a ward that waits to trip; ent is the world's
+-- entities. A pooled texture keeps what its last entity left on it, so
+-- every property is set here.
+local function style(t, kind, team, color, round, mine, ent)
 	local v = visualFor(kind)
 	local cracks = v.cracks and ns.Impacts and ns.Impacts.cracks()
 	local c = cracks and CRACKS_RGB or color or v
@@ -629,7 +654,7 @@ local function style(t, kind, team, color, round, mine)
 		t.kkFloor, t.kkRing = v.px or 0, ringScale(v)
 		dress(t, v, layers)
 		if team == TEAM_KEEP then
-			t.kkAside = v.pet and PET_ASIDE or SUMMON_ASIDE[t.kkId % #SUMMON_ASIDE + 1]
+			t.kkAside = v.pet and PET_ASIDE or summonAside(ent, t.kkId)
 		end
 	else
 		t.kkFloor, t.kkRing = nil, nil
@@ -1170,9 +1195,10 @@ function Board.render(world, alpha)
 	end
 	hiddenN = 0
 	-- The tower's disc as drawn, its centre and radius in pixels from the
-	-- canvas's centre, which tokens stay out of.
+	-- canvas's centre, which tokens stay out of. A tower that falls keeps
+	-- it, so the run's last frame moves no token.
 	local towerX, towerY, towerR
-	if towerSlot and alive[towerSlot] then
+	if towerSlot then
 		local v = visualFor(kinds[towerSlot])
 		if not v.hidden then
 			local side = (v.size and v.size * UNIT or radii[towerSlot] or UNIT) * 2 * scale
@@ -1215,7 +1241,7 @@ function Board.render(world, alpha)
 				t.kkPx = nil
 				local kind, team = kinds[i], teams[i]
 				style(t, kind, team, i == towerSlot and towerColor,
-					roundAllies and team == TEAM_KEEP and i ~= towerSlot, mines and mines[kind] or false)
+					roundAllies and team == TEAM_KEEP and i ~= towerSlot, mines and mines[kind] or false, ent)
 				if t.kkToken then
 					tokenTex[id] = t
 				end

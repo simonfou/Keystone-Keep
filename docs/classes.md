@@ -150,10 +150,10 @@ Under both frames, on the board's own frame, the run's title
 so every entity draws over it; it steps under the boss's health strip
 while that shows. The run's threat (`UI/RunThreat.lua`) hangs right under
 it, "Threat: <name>" in `GameFontNormalOutline` (12 px, orange,
-outlined), shown and sized as the title is. A
-token is never drawn over the tower either: where its ring's disc would overlap the disc
-of the tower's square (the tower look's size, whether the square or the
-model shows), the token is drawn pushed out along the ray from the
+outlined), shown and sized as the title is. An enemy's token is never
+drawn over the tower either: where its ring's disc would overlap the
+disc of the tower's square (the tower look's size, whether the square or
+the model shows), the token is drawn pushed out along the ray from the
 tower's centre through its position until the two discs touch, straight
 down from a token on the tower's centre. Only the drawing moves, never
 the simulation's position, and a steady token costs no call. A hit on a
@@ -164,9 +164,13 @@ grows from there.
 A creature of the keep stands where its enemy does, and several called
 together stand on one point. So its token draws beside its place: the
 hero's pet 10 arena units to the left of the line from the tower through
-it, the others 10 to the right, 24 to the left or 24 to the right, in
-turn. As it walks through the tower, its token goes around the disc, at
-most 8 radians a second, rather than jump to the far side. Its hits, its
+it, each other on the first side no live one holds, of 10 to the right, 24
+to the left and 24 to the right. Nearer the tower's centre than 16 units
+that distance shrinks to none, so a creature that walks through the tower
+draws as a straight line under the tower's model, at 1.2 times its walk's
+pace 10 units aside and 1.8 times at 24. One called onto the tower's centre
+draws beside the disc, touching it, and joins its place over the first 40
+units it walks. A creature that stands still draws still. Its hits, its
 shots, its missiles and its death draw where its token is.
 Square enemies are not pushed. The roster's tokens are in
 `Content/RosterLooks.lua`, their names in `Locales/enUS.lua` as

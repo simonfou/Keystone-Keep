@@ -23,6 +23,10 @@ rules and the content are versioned separately inside the addon.
 - A shot or spell that deals no damage as it lands flies to its target like
   every other: Serpent Sting's and Concussive Shot's arrows, a curse, a
   silence. A trap no longer sends a stray bolt at a burning enemy.
+- The creatures that fight for you move smoothly: one that crosses the hero
+  passes behind in a straight line instead of whipping around, and a hawk no
+  longer hops as it leaves the hero. A hawk or treant alone stays close to the
+  enemy it bites.
 
 ## 0.1.1: window fade, pet portraits and a key binding
 
