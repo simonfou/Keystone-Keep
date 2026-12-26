@@ -30,6 +30,9 @@ rules and the content are versioned separately inside the addon.
   longer every class's progress or every best win. A damaged unlocked level
   comes back from the class's best win, and what is dropped stays in the saved
   file until you reset your progress.
+- When several abilities fire at once, the hero shows the rarest one's gesture
+  and cast visual: a finishing move such as Eviscerate, a triggered ability or
+  an ultimate no longer loses to a more common spell.
 
 ## 0.1.0: first release
 

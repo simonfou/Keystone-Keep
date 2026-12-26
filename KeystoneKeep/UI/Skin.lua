@@ -19,11 +19,12 @@ local addonName, ns = ...
 --
 -- Gestures: a skin with attack or cast animations plays one when the
 -- tower fires anything but a buff, for the rarest ability among the
--- shots of a render (the longest cooldown, the latest on a tie). A
--- gesture lasts GESTURE_SECONDS at speed 1; when the tower's last two
--- such shots came closer than that, it plays faster, up to SPEED_MAX, so
--- that it ends before the next shot. A new gesture starts only once the
--- current one has had its time: a shot that lands earlier starts none.
+-- shots of a render (Impacts.rankOf, then the longest cooldown, then the
+-- latest). A gesture lasts GESTURE_SECONDS at speed 1; when the tower's
+-- last two such shots came closer than that, it plays faster, up to
+-- SPEED_MAX, so that it ends before the next shot. A new gesture starts
+-- only once the current one has had its time: a shot that lands earlier
+-- starts none.
 -- The model stands again HOLD_SECONDS after the gesture's time, both
 -- scaled by its speed, unless another gesture replaced it. When the run
 -- pauses, a model that gestures stands first and its scene pauses from
@@ -34,11 +35,12 @@ local addonName, ns = ...
 -- Spell visuals: the rarest ability of a render that has a spell visual
 -- kit (Content.spellKit, by class) plays it on the same actor, once,
 -- whether or not its shot starts a gesture, and clears it KIT_SECONDS
--- later, or sooner for the kits Content.spellKitMs names; one kit plays at a time, and a gesture without a kit leaves it
--- playing. A pause, a reset, a new world, a hidden board and another actor
--- clear it at once. With the spell-sound mute on, a kit that carries a
--- sound (Content.spellKitSound) is not played. A client without the call,
--- or one that raises on it, plays none.
+-- later, or sooner for the kits Content.spellKitMs names; one kit plays
+-- at a time, and a gesture without a kit leaves it playing. A pause, a
+-- reset, a new world, a hidden board and another actor clear it at
+-- once. With the spell-sound mute on, a kit that carries a sound
+-- (Content.spellKitSound) is not played. A client without the call, or
+-- one that raises on it, plays none.
 --
 -- The hero, on Forever: a skin's hero entry draws the player's own
 -- character, dressed in the outfit the class's best keystone gives
@@ -111,7 +113,9 @@ local SCALE_SPEED = true
 Skin.SOUND_VARIABLE = "KEYSTONEKEEP_SPELL_SOUND_MUTED"
 Skin.GESTURE_SECONDS, Skin.SPEED_MAX, Skin.SPEED_MARGIN = GESTURE_SECONDS, SPEED_MAX, SPEED_MARGIN
 Skin.HOLD_SECONDS, Skin.SCALE_SPEED = HOLD_SECONDS, SCALE_SPEED
-local PENDING_MAX = 16
+-- The most shots kept for a render. A crowd brings up to 30 in one tick, and
+-- a finishing move can come last: a lower cap would lose the rarest.
+local PENDING_MAX = 48
 -- How long a spell visual kit plays before it is cleared: a one-shot cast
 -- kit ended by about 2.2 s in game, and the client still names it after.
 -- Content.spellKitMs gives a kit a time of its own.
@@ -786,6 +790,14 @@ local function syncHero(world, scale, paused)
 	end
 end
 
+-- Whether an ability of that rank (Impacts.rankOf) and cooldown is picked
+-- over the best so far (bestRank nil: none). On equal ranks the cooldown
+-- still tells: most triggered and point-spending abilities share one rank,
+-- such as a rare Execute and the Sweeping Strikes that follow each blow.
+local function rarer(rank, cd, bestRank, bestCd)
+	return not bestRank or rank > bestRank or (rank == bestRank and cd >= bestCd)
+end
+
 -- The tower's shots since the last render start a gesture on target:
 -- the rarest ability's, attack for a melee ability, cast otherwise, once
 -- the current gesture has had its time. Without one, the model stands
@@ -804,7 +816,8 @@ local function animate(world, n, target, attack, cast)
 		-- nothing, and the model keeps what it plays.
 		local Sim = ns.Sim
 		local Defs = Sim.Defs
-		local anim, cd, kit, kitCd
+		local rankOf = ns.Impacts.rankOf
+		local anim, animRank, animCd, kit, kitRank, kitCd
 		-- The kits are Forever's own numbers: another client plays none.
 		local kits = heroClient() and ns.Content and ns.Content.spellKit
 		kits = kits and world.header and kits[world.header.class]
@@ -814,14 +827,15 @@ local function animate(world, n, target, attack, cast)
 				local as = a and spec.abilities[a]
 				if as and as.act ~= Defs.ACT_BUFF then
 					local gesture = Sim.Int.hasBit(as.tags, Defs.TAG_MELEE) and attack or cast
-					if gesture and (not cd or as.cd >= cd) then
-						anim, cd = gesture, as.cd
+					local rank, cd = rankOf(as), as.cd
+					if gesture and rarer(rank, cd, animRank, animCd) then
+						anim, animRank, animCd = gesture, rank, cd
 					end
 					-- The kit is the rarest kit-bearing cast's, whether or not
 					-- its shot starts a gesture.
 					local k = kits and kits[pendAbility[i]]
-					if k and (not kitCd or as.cd >= kitCd) then
-						kit, kitCd = k, as.cd
+					if k and rarer(rank, cd, kitRank, kitCd) then
+						kit, kitRank, kitCd = k, rank, cd
 					end
 				end
 			end
