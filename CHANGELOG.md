@@ -4,7 +4,7 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
-## Unreleased
+## 0.1.1: window fade, pet portraits and a key binding
 
 ### Added
 
