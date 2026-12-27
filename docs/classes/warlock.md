@@ -30,8 +30,8 @@ spells or simplifies them.
   for an enemy inside the ring, so a rain whose first pulse empties the
   ring, or comes late, gives one pulse. It is the kit card
   5740, whose Rank cards raise it, and a ward in the Air slot that comes
-  with the kit. At rank 1 a pulse deals 49 to a wave-1 forager (32
-  health) and 39 through a wave-1 skeleton's Armor 25 (38 health): one
+  with the kit. At rank 1 a pulse deals 49 to a wave-1 forager (28
+  health at +1) and 39 through a wave-1 skeleton's Armor 25 (34 health): one
   pulse kills either.
 - **Death Coil** is the interrupt: every 20 s, the casting enemy within
   60, 90% Shadow, a 3 s stun on the caster, and the tower heals all it
@@ -257,6 +257,11 @@ seeds the lowest 1 in 100 read 6.12% or less: a gate reading other
 seeds stays over the limit about 99 times in 100.
 
 ## Balance numbers
+
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
 
 Keystone 1, no tree nodes, nothing bought, on the roster.
 

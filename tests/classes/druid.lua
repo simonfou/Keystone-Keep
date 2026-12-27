@@ -1068,7 +1068,7 @@ return {
         local fid, kid = w.ent.id[f], w.ent.id[k]
         -- Swipe is Bear Form's: the form comes on in a crowd.
         if case[2] == SWIPE then give(w, BEAR_FORM) end
-        eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "32 38 25",
+        eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "28 34 25",
           case[2] .. ": the forager's and the skeleton's health and Armor")
         Sim.drainEvents(w, function() end)
         -- The hits on the two, each by the ability that fired last before

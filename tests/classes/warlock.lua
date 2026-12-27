@@ -852,7 +852,7 @@ local tests = {
     -- through the skeleton's Armor 25; one pulse kills each at its wave-1
     -- health.
     local read = {}
-    for _, e in ipairs({ { SWARMER, 49, 32 }, { SKELETON, 39, 38 } }) do
+    for _, e in ipairs({ { SWARMER, 49, 28 }, { SKELETON, 39, 34 } }) do
       w = run("WARLOCK_RAIN")
       s = World.spawnEnemy(w, e[1], 0, 10 * SUB, ns.Content.roster.waves[1].scale)
       w.ent.speed[s] = 0
@@ -866,7 +866,7 @@ local tests = {
     -- The class page states the two hits as measured here.
     local page = T.readFile(T.root .. "/docs/classes/warlock.md"):gsub("%s+", " ")
     local armor = ns.Content.roster.enemies[SKELETON].armor
-    local ph = ("a pulse deals %d to a wave-1 forager (%d health) and %d through a wave-1 skeleton's Armor %d (%d health)")
+    local ph = ("a pulse deals %d to a wave-1 forager (%d health at +1) and %d through a wave-1 skeleton's Armor %d (%d health)")
       :format(read[1].hit, read[1].hp, read[2].hit, armor, read[2].hp)
     check(page:find(ph, 1, true), "warlock.md says: " .. ph)
   end },

@@ -6,6 +6,16 @@ rules and the content are versioned separately inside the addon.
 
 ## Unreleased
 
+### Changed
+
+- Keystone +1 and +2 are easier: enemies there have 10% less health, damage
+  and cast power, and so do Endless runs that follow a win at those levels.
+  Levels +3 and up are unchanged.
+- The simulation rules change with it: a run in progress cannot be resumed
+  after the update, and the best wins recorded before it read "Older rules"
+  until you win them again. Talent points, unlocked levels and achievements
+  stay.
+
 ### Added
 
 - Play on, a choice that lets a run go on during combat: the window is faint

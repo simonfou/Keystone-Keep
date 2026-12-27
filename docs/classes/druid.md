@@ -292,6 +292,11 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 
 ## Balance numbers
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
 The balance gate ([classes.md](../classes.md#the-balance-gate),
@@ -404,10 +409,10 @@ Brutes 44.0%; with `report=171001`, a mean of 43.5%, the forms at
   or later. Moonkin Form's casts start low and climb steeply with their
   Rank cards, so the draft's ranks carry Balance through the end boss.
   The suite's gate runs at keystone 1: always-Skip loses each of its 8
-  seeds, on waves 11 and 12; the random picker wins 1 of the first 60,
-  at most 9 (`randomGate`).
-- Each family's ring clear kills a wave-1 forager (32 health) and a
-  wave-1 skeleton (38 health, Armor 25) in one rank-1 hit: Typhoon deals
+  seeds, on waves 11 to 13; the random picker wins 9 of the first 60,
+  at most 21 (`randomGate`).
+- Each family's ring clear kills a wave-1 forager (28 health at +1) and a
+  wave-1 skeleton (34 health, Armor 25) in one rank-1 hit: Typhoon deals
   50 (40 through the skeleton's Armor), Swipe 54 (43), the bloom 90 (72).
 - Feel (`tools/feel.lua`, the family pickers, i = 1-20):
 

@@ -44,7 +44,12 @@ and cast power up to level 5 (`keystoneBp = 800`; the shared rules keep
 the default 10%) and 2.5% a level above it (`keystoneHighFrom = 5`,
 `keystoneHighBp = 250`; the shared rules have no such step), except that
 levels 6 to 9 take no step of their own (`keystoneSteps = { [6] = 0, [7] = 0,
-[8] = 0, [9] = 0 }`): their pressure is their affixes (`affixes`). Fortified gives
+[8] = 0, [9] = 0 }`): their pressure is their affixes (`affixes`). Levels 1
+and 2 are the way in and play 90% of the ladder's scale (`keystoneEase =
+{ [1] = 9000, [2] = 9000 }`): enemy health, damage and cast power are 90% at
+level 1 and 97.2% at level 2, level 3 and up unchanged at 116.64% and more,
+so the step from level 2 to 3 is 20%. Endless after a win plays its run's
+level, so it is eased with levels 1 and 2. Fortified gives
 every regular enemy, adds included, 3% more health, melee damage and cast
 power from level 6 up; Tyrannical, from level 8, gives elites and bosses
 6% more of each, and Raging (Wild Rage), from level 9, makes a regular or
@@ -631,9 +636,9 @@ threats).
   wave and keystone scales): 5 (hunter), 10 (banshee), 36 (the oracle's
   heal, Old Murk-Eye, Lady Sarevess, Aku'mai) and 58 (Ras Frostwhisper);
   each Defias, gnoll, kobold, ogre or demon kind casts its slot's.
-- **What it asks.** At wave 1's scale a forager has 32 health and a rat
-  24, and one base hit kills either; a skeleton (38 health behind Armor
-  25) can take two. So a single-target tower kills one or two bodies a
+- **What it asks.** At wave 1's scale and +1 a forager has 28 health and
+  a rat 21, and one base hit kills either; a skeleton (34 health behind
+  Armor 25) can take two. So a single-target tower kills one or two bodies a
   second whatever their health. The
   waves count on an attack that clears the contact ring every 4 to 7 s
   from wave 3 on; without one the board fills (against a tower that never

@@ -316,10 +316,12 @@ Combat rules shared by every class:
 - **Keystone levels**: one ladder per class. A win unlocks the next level,
   and any unlocked level can be replayed. Each level up to 5 adds about
   8% enemy health and damage, and each level above 5 about 2.5%,
-  compounding. Level 1 is an on-ramp won within a few attempts. From
-  level 2 the ladder is hard by pressure, never by a wall: a class's
-  main build, played with what its points buy, is meant to win about one
-  run in two at level 2, two in five at 3, three in ten at 4, one in
+  compounding. Levels 1 and 2 play 90% of that: they are the way in, and
+  an Endless run after a win there is eased with them. Level 1 is an
+  on-ramp won within a few attempts, and level 2 is not yet a hard level.
+  From level 3 the ladder is hard by pressure, never by a wall: a class's
+  main build, played with what its points buy, is meant to win about two
+  runs in five at 3, three in ten at 4, one in
   five at 5, and about 15%, 10%, 7% and 5% at levels 6 to 9. By level 5
   the Keep and the build's own branch are full, and a level above it
   buys only nodes of the other branches, hence the smaller step there.

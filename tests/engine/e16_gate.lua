@@ -1465,7 +1465,7 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
   local want = "G8 threats (reported, not gated): Swarms n 3: random 2/3 66.7%, value 0/6 0.0%, skip median end wave "
     .. "11.0; Casters n 8: random 0/8 0.0%, value 1/16 6.2%, skip median end wave 11.0; Zombies n 1: random 0/1 0.0%, "
     .. "value 1/2 50.0%, skip median end wave 11.0; Brutes n 0: random 0/0 -, value 0/0 -, skip median end wave -; "
-    .. "value spread 50.0 points; value 25-60%, random at most 10%, skip median end wave 8-14 on every threat: not read: "
+    .. "value spread 50.0 points; value 60-95%, random at most 35%, skip median end wave 8-14 on every threat: not read: "
     .. "under 200 runs a threat\n"
   check(out:find(want, 1, true), "the G8 line: " .. out)
   check(out:find("G8 starters by threat (information): Swarms: valueS1 0/3 0.0%, valueS2 1/3 33.3%, valueS3 0/3 "
@@ -1484,7 +1484,7 @@ test("gate: tools/gate.lua report prints G8 by each run's threat on a set with t
     values = { runsOf({ [3] = true }), runsOf({ [1] = true }) },
     forced = { runsOf({}), runsOf({ [12] = true }), runsOf({}) } }, war.pairN,
     function(i) return Sim.World.pairOf(war, 1000 + 7919 * i) end)
-  local g8, g9 = out:find("\nG8 threats", 1, true), out:find("\n" .. Balance.pairLines(rows, read), 1, true)
+  local g8, g9 = out:find("\nG8 threats", 1, true), out:find("\n" .. Balance.pairLines(rows, read, Balance.EASED_TARGET.g8), 1, true)
   check(g8 and g9 and g8 < g9, "the G9 lines of the roster's pairs, after G8: " .. out)
   -- Without a spread table each value cell reads the first table alone:
   -- Zombies 1 of 1, Swarms and Casters none, so the spread is 100 points.
@@ -1579,7 +1579,7 @@ end
   local rows, read = Balance.pairCells({ random = runs(won.random), skip = runs({}),
     values = { runs(won.value), runs({}) }, forced = { runs({}), runs(won.valueS2), runs({}) } }, 2,
     function(i) return Sim.World.pairOf(spec, 1000 + 7919 * i) end)
-  local lines = Balance.pairLines(rows, read)
+  local lines = Balance.pairLines(rows, read, Balance.EASED_TARGET.g8)
   check(rows[1].n > 0 and rows[2].n > 0 and rows[1].n + rows[2].n == 12, "both pairs in the window")
   local out = pairedTool("report warrior '" .. hand .. "' report=1 n=12 learn=101 runs=2 spread=103")
   check(out:find("\nexit 0\n", 1, true), "the report: " .. out)
@@ -1651,4 +1651,14 @@ test("gate: tools/gate.lua affixes= plays a copy with the rows given, stamps its
   local out = tool("play legacy random 2 1 " .. fresh .. " affixes=" .. rows .. "/bad.lua")
   check(out:find("content field hpBp out of range", 1, true), "bad rows: " .. out)
   os.execute("rm -r '" .. plain .. "' '" .. none .. "' '" .. rows .. "' '" .. fortified .. "' '" .. fresh .. "'")
+end)
+
+-- The audit of a player's report that keystone 1 could not be beaten:
+-- the eased levels got an easier gate target of their own.
+test("gate: a level the roster's rules ease is held to the eased limits, the others to the ladder's", function()
+  local spec = Sim.compile(Sim.contentFor("WARRIOR"))
+  eq(Balance.target(spec, 1), Balance.EASED_TARGET, "keystone 1")
+  eq(Balance.target(spec, 2), Balance.EASED_TARGET, "keystone 2")
+  eq(Balance.target(spec, 3), Balance.TARGET, "keystone 3")
+  eq(Balance.target(spec, 9), Balance.TARGET, "keystone 9")
 end)

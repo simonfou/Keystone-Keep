@@ -33,7 +33,7 @@ simplifies them.
 - **Arcane Explosion, the ring clear of every family**: the kit card
   1449, owned from the start: 140% Arcane to every enemy within 24 of the
   tower every 3 s. It builds no Arcane Charge. Its rank-1 hit kills a
-  wave-1 forager (32 health) at once: 42. A wave-1 skeleton (38 health,
+  wave-1 forager (28 health at +1) at once: 42. A wave-1 skeleton (34 health,
   Armor 25) takes 33 a hit and falls to the second.
 - **Counterspell** is the interrupt: every 20 s, range 60, a 10 s lockout
   and no damage. It carries no Spell tag, so no spell card reads or
@@ -219,6 +219,11 @@ there. The other ranged limits are the role's.
 
 ## Balance numbers
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
 ### The balance gate
@@ -296,8 +301,8 @@ tune:
   blows of 76: its health runs out there. Over i = 1-100, 82 always-Skip
   runs end on wave 10, 17 on wave 9 and one on wave 8.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on wave 10, and the random picker wins at most 9 of the first 60
-  (`randomGate`); it wins 2 of them.
+  on wave 10, and the random picker wins at most 21 of the first 60
+  (`randomGate`); it wins 19 of them.
 - Boss alone (`tools/bossalone.lua mage`, keystone 5, 5 seeds), median
   ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King
   Gordok or Lord Kazzak) and a light one (Aku'mai, Edwin VanCleef or

@@ -9,9 +9,9 @@ tables. The mechanics are in [effects.md](effects.md); the design is in
 In `Content.classes` order. The tower's Armor keeps the class's armour
 type: plate 60 to 70, mail 40 to 50, leather 30, cloth 20. Its health
 places the class. Every class plays the roster, and a tower has the
-health at which the balance gate ([below](#the-balance-gate)) reads a
-run drafted by card value within the placed band of 35-45% and a random
-draft at 10% or less, so the health follows the class's kit and not its
+health at which the balance gate ([below](#the-balance-gate)), before
+keystone 1 was eased, read a run drafted by card value within the placed
+band of 35-45% and a random draft at 10% or less, so the health follows the class's kit and not its
 armour type: the mail Hunter has the most, the cloth Mage the least. U
 is the class's unit (`unit`),
 the damage its powers are written against; the id block is the one
@@ -483,7 +483,7 @@ with its options, then its own tests:
   `tools/balance.lua`'s `1000 + 7919 * i`. On the roster, a careless
   draft is meant to lose: an always-Skip run loses on each of the first 8
   seeds, ending on waves 8-14, and a random one wins at most `randomGate`
-  of the first 60 (9, 15%, unless the class states another limit); these
+  of the first 60 (21, 35%, unless the class states another limit); these
   are the cheap checks of the class's balance
   gate (`tools/gate.sh`, below), which the suite does not run. Off the
   roster, an always-Skip run loses on each of the first 8 seeds and a
@@ -782,7 +782,9 @@ the first boss of its last wave or of each of that wave's alternatives.
 
 A class on the roster is meant to be hard for a careless drafter, fair
 for one who drafts by what the cards are worth, and won by no build
-written in advance. `tools/gate.sh <class> <outdir>` measures that: it
+written in advance. Keystone 1 is the way in (the rules' `keystoneEase`),
+so the gate reads it by an easier target (`Balance.EASED_TARGET`); a
+level the rules do not ease is read by `Balance.TARGET`. `tools/gate.sh <class> <outdir>` measures that: it
 runs the class's whole gate at keystone 1 with nothing bought, and is run
 before a content change to a roster class is handed over. Its outputs go
 to the outdir, outside the repo. Its runs are too many for the suite,
@@ -819,14 +821,14 @@ otherwise (percentages are of wins, thresholds inclusive):
 
 | Row | Reads | Passes when |
 | --- | --- | --- |
-| G1 careless | `random` | at most 10% |
-| G2 value picker | `value` | 30-50%, and at least G1 + 30 (35-45% is the placed reading, below) |
+| G1 careless | `random` | at most 10%; eased level: 35% |
+| G2 value picker | `value` | 30-50%, eased level: 60-95%, and at least G1 + 30 (35-45%, eased level: 80-90%, is the placed reading, below) |
 | G3 themes | `valueS1` to `valueS3` | each at least 20% (or the class's floor for that starter, below), at least G1 + 15, at most 30 points under the best of the three |
 | G4 floor | `skip` | loses every run, at least 90% of its losses on waves 8-14, the median end wave 10-13 |
 | G5 scripts and rules | `family1` to `family3`, `greedy`, `breadth`, on the first 120 seeds | each at most G2 - 15 |
-| G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them; mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
-| G7 forced starters | `valueS1` to `valueS3` | each at most 50% |
-| G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-60%, random at most 10%, the median end wave of skip's losses 8-14, once each threat has 200 runs (below) |
+| G6 no prescribed build | the value picker's wins, `value` and `valueS1` to `valueS3` pooled | at least 2 wins; distinct non-Rank card sets in at least 95% of them (eased level: 90%, since its more frequent wins repeat more sets); mean pairwise Jaccard of those sets at most 0.60; at least 90% of them hold 2 or more non-Rank cards of one family other than the starter's (neutral and kit cards not counted; on the wins the class names, below) |
+| G7 forced starters | `valueS1` to `valueS3` | each at most 50%; eased level: 95% |
+| G8 threats (reported) | `random`, `value`, `skip` and `valueS1` to `valueS3`, per run threat | not gated: per threat, value 25-60% (eased level: 60-95%), random at most 10% (35%), the median end wave of skip's losses 8-14, once each threat has 200 runs (below) |
 | G9 pairs (reported) | the same, per family pair | not gated: G8's limits per pair, once each pair has 200 runs (below) |
 
 A `value` run that is the very run a `valueS` one played on its seed (the
@@ -838,12 +840,13 @@ is decided when the two lie within 12 points. One table's reading moves
 by several points with the window it was learned on, and the mean of two
 tables halves the variance of that, so its spread falls to about 0.7 of
 one table's (1 / sqrt 2): a class is placed when the mean of the two
-tables' wins is 35-45% (without a spread table, the first table's
+tables' wins is 35-45%, eased level 80-90% (without a spread table, the first table's
 wins). The band, the gap and every other row read the first table.
 
 G7 keeps one opener from carrying the class: a starter that wins more
 than half its forced runs is a build the draft leads to, whatever the
-rest of the offers are.
+rest of the offers are. The eased level is meant to be won by most
+drafts, so there G7 only refuses a starter that all but cannot lose.
 
 On a set with run threats (the roster's), the report prints **G8
 threats** after G7, reported and outside the gate's verdict: per threat,
@@ -856,7 +859,7 @@ the job files hold nothing new. G8 is read only once every threat has 200
 report runs (`Balance.G8_RUNS`): the default report window of 240 seeds
 prints "not read", and n = 1920 gives about 480 runs a threat. It holds
 when every value cell is 25-60%, every random cell at most 10% and every
-skip median end wave 8-14: the floor keeps a threat's draw from deciding a
+skip median end wave 8-14 (on the eased level 60-95% and 35%): the floor keeps a threat's draw from deciding a
 run, and the ceiling leaves a class its better and its worse threats. A
 second line, for information, gives
 `valueS1` to `valueS3` per threat, the best starter on each, and whether
@@ -900,6 +903,22 @@ means within 1.6 points of each other. A class page gives its placement
 in a paragraph headed **Placement.**: the wide reading's G2, G3 and G8
 rows, then the second window's mean and any of its readings that moves
 by more than 3 points or sits within 2 points of a bound.
+
+Keystone 1 on the eased level (rules version 45), no tree nodes, nothing
+bought, on the default windows. Wins of 240; G2 is the mean of the two
+tables, G7 the three forced starters:
+
+| Class | G1 random | G2 value picker | G7 forced starters |
+| --- | --- | --- | --- |
+| Warrior | 9.6% | 82.1% | 67.1%, 56.2%, 80.4% |
+| Paladin | 6.2% | 81.9% | 82.9%, 72.1%, 89.2% |
+| Hunter | 10.0% | 85.0% | 82.5%, 75.0%, 87.9% |
+| Rogue | 5.0% | 67.5% | 68.8%, 68.3%, 58.3% |
+| Priest | 33.3% | 92.1% | 85.8%, 90.8%, 91.7% |
+| Shaman | 12.1% | 84.2% | 84.6%, 68.8%, 63.3% |
+| Mage | 17.1% | 89.2% | 82.9%, 88.3%, 88.8% |
+| Warlock | 22.1% | 81.2% | 74.6%, 83.8%, 81.7% |
+| Druid | 8.8% | 72.5% | 74.6%, 69.6%, 86.7% |
 
 A class may state **gate rules**, the `gate` table of its test options
 (`Balance.gateRules` checks it, and a rule it refuses fails the class's
@@ -1060,8 +1079,8 @@ roster's own tables:
   set on it references `Content.roster.enemies` and
   `Content.roster.waves`, and `Content.roster.rules` for its rules: the
   shared rules, except that a Skip heals nothing and a keystone level
-  adds 8% up to level 5 and 2.5% above it
-  ([enemies.md](enemies.md#the-rules)).
+  adds 8% up to level 5 and 2.5% above it, and levels 1 and 2 play 90%
+  of that ([enemies.md](enemies.md#the-rules)).
 
 A test over every class set checks the pair: both `Content.roster`'s own
 tables, never a copy.

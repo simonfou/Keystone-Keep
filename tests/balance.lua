@@ -698,9 +698,8 @@ function Balance.rateAtLeast(a, an, b, bn, c)
 end
 
 -- G3's floor for each forced starter, in percent, unless a class's gate
--- rules set one of its own; G7's cap on each.
+-- rules set one of its own.
 Balance.G3_FLOOR = 20
-Balance.G7_CAP = 50
 
 -- G8, the gate's report cells split by run threat (reported, not gated).
 -- A threat's cells are read once it has at least G8_RUNS report runs; it
@@ -708,6 +707,23 @@ Balance.G7_CAP = 50
 -- cell at most randomMax% and every skip median end wave skipMin-skipMax.
 Balance.G8_RUNS = 200
 Balance.G8 = { valueMin = 25, valueMax = 60, randomMax = 10, skipMin = 8, skipMax = 14 }
+
+-- What the gate holds a level to, in percent: random's most wins (G1), the
+-- value picker's band (G2) and its placed reading, each forced starter's
+-- most (G7) and the threat and pair cells' limits (G8, G9).
+Balance.TARGET = { randomMax = 10, valueMin = 30, valueMax = 50, placedMin = 35, placedMax = 45, starterMax = 50,
+  distinct = 95,
+  g8 = Balance.G8 }
+-- A level the rules ease (keystoneEase) is the way in, not yet hard: a
+-- planned player with nothing bought is meant to win most runs there, a
+-- careless one some of them. Twice the wins repeat more card sets, so
+-- distinct, the percent of G6's wins whose set is its own, is lower.
+Balance.EASED_TARGET = { randomMax = 35, valueMin = 60, valueMax = 95, placedMin = 80, placedMax = 90, starterMax = 95,
+  distinct = 90, g8 = { valueMin = 60, valueMax = 95, randomMax = 35, skipMin = 8, skipMax = 14 } }
+
+function Balance.target(spec, keystone)
+  return spec.keystoneEase[keystone] and Balance.EASED_TARGET or Balance.TARGET
+end
 
 -- The report's cells by a draw on each run's seed (its threat or its
 -- family pair): drawOf(i) is run i's, 1 to n, and what names the draw in
@@ -791,12 +807,12 @@ end
 -- wave, the value cells' spread and whether every pair holds G8's
 -- limits; then, for information, each forced starter's wins per pair and
 -- the best on each (Balance.starterTarget).
-function Balance.pairLines(rows, read)
-  local g = Balance.G8
+function Balance.pairLines(rows, read, g)
+  g = g or Balance.G8
   local holds, top, low = true, nil, nil
   local parts = {}
   for p, r in ipairs(rows) do
-    holds = holds and Balance.threatHolds(r)
+    holds = holds and Balance.threatHolds(r, g)
     if r.valueN > 0 then
       local v = 100 * r.value / r.valueN
       top, low = math.max(top or v, v), math.min(low or v, v)
@@ -827,9 +843,9 @@ function Balance.pairLines(rows, read)
   return first .. second
 end
 
--- Whether threat row r holds G8's limits.
-function Balance.threatHolds(r)
-  local g = Balance.G8
+-- Whether threat row r holds the limits g (default G8's).
+function Balance.threatHolds(r, g)
+  g = g or Balance.G8
   return r.valueN > 0 and Balance.rateAtLeast(r.value, r.valueN, 0, 1, g.valueMin)
     and Balance.rateAtMost(r.value, r.valueN, 0, 1, g.valueMax)
     and r.n > 0 and Balance.rateAtMost(r.random, r.n, 0, 1, g.randomMax)

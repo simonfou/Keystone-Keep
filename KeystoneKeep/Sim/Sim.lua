@@ -48,7 +48,8 @@ end
 -- Enemy health and damage at keystone level k: keystoneBp more per level
 -- above 1, keystoneHighBp per level above keystoneHighFrom when it is set,
 -- compounding, at most Defs.SCALE_MAX. A level named in keystoneSteps takes
--- that step instead.
+-- that step instead. keystoneEase weakens a named level after the ladder, so
+-- that the levels above it keep their scale.
 local function enemyScale(spec, k)
   local f = Defs.BP
   local high = spec.keystoneHighFrom
@@ -59,8 +60,13 @@ local function enemyScale(spec, k)
       if high > 0 and level > high then step = spec.keystoneHighBp end
     end
     f = Int.bp(f, Defs.BP + step)
-    if f >= Defs.SCALE_MAX then return Defs.SCALE_MAX end
+    if f >= Defs.SCALE_MAX then
+      f = Defs.SCALE_MAX
+      break
+    end
   end
+  local ease = spec.keystoneEase[k]
+  if ease then return Int.bp(f, ease) end
   return f
 end
 

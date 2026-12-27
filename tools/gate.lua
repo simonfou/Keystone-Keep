@@ -679,25 +679,29 @@ local function report(class, outdir, opt)
     put("rules (%s): none\n", rulesSource)
   end
 
+  local target = Balance.target(spec, keystone)
   local g1w, n = wins(random), w.n
-  local g1 = Balance.rateAtMost(g1w, n, 0, n, 10)
-  put("G1 careless: random %s; at most 10%%: %s\n", rate(random), verdict(g1))
+  local g1 = Balance.rateAtMost(g1w, n, 0, n, target.randomMax)
+  put("G1 careless: random %s; at most %d%%: %s\n", rate(random), target.randomMax, verdict(g1))
 
   -- The band and the gap read the first table. One table's reading moves
   -- by several points with its learning window, so with a spread table
   -- the placed reading is the mean of the two tables' wins.
   local g2w = wins(value)
-  local band = Balance.rateAtLeast(g2w, n, 0, n, 30) and Balance.rateAtMost(g2w, n, 0, n, 50)
+  local band = Balance.rateAtLeast(g2w, n, 0, n, target.valueMin)
+    and Balance.rateAtMost(g2w, n, 0, n, target.valueMax)
   local gap = Balance.rateAtLeast(g2w, n, g1w, n, 30)
   local placedW, placedN = g2w, n
   if spreadCell then placedW, placedN = g2w + wins(spreadCell), 2 * n end
-  local placed = Balance.rateAtLeast(placedW, placedN, 0, n, 35) and Balance.rateAtMost(placedW, placedN, 0, n, 45)
+  local placed = Balance.rateAtLeast(placedW, placedN, 0, n, target.placedMin)
+    and Balance.rateAtMost(placedW, placedN, 0, n, target.placedMax)
   local readings = ("value %s"):format(rate(value))
   if spreadCell then
     readings = ("%s; spread table %s; mean %s"):format(readings, rate(spreadCell), pct(placedW, placedN))
   end
-  put("G2 value picker: %s; within 30-50%%: %s; within 35-45%% (placed%s): %s; at least G1 + 30: %s; %s\n",
-    readings, band and "yes" or "no", spreadCell and ", on the mean" or "", placed and "yes" or "no",
+  put("G2 value picker: %s; within %d-%d%%: %s; within %d-%d%% (placed%s): %s; at least G1 + 30: %s; %s\n",
+    readings, target.valueMin, target.valueMax, band and "yes" or "no", target.placedMin, target.placedMax,
+    spreadCell and ", on the mean" or "", placed and "yes" or "no",
     gap and "yes" or "no", verdict(band and gap))
 
   local top = 0
@@ -793,20 +797,20 @@ local function report(class, outdir, opt)
     crossOk = 10 * cross >= 9 * #pooled
     crossText = ("%d (%s, at least 90%%)"):format(cross, pct(cross, #pooled))
   end
-  local g6 = #pooled >= 2 and 100 * distinct >= 95 * #pooled and jac <= 0.60 and crossOk
-  put("G6 no prescribed build: %d wins pooled (%d free wins were a forced run's own and count once); distinct card sets %d (%s, at least 95%%); mean Jaccard %s (at most 0.60); 2+ cards of another family %s: %s\n",
-    #pooled, same, distinct, pct(distinct, #pooled), jac and ("%.2f"):format(jac) or "-", crossText,
+  local g6 = #pooled >= 2 and 100 * distinct >= target.distinct * #pooled and jac <= 0.60 and crossOk
+  put("G6 no prescribed build: %d wins pooled (%d free wins were a forced run's own and count once); distinct card sets %d (%s, at least %d%%); mean Jaccard %s (at most 0.60); 2+ cards of another family %s: %s\n",
+    #pooled, same, distinct, pct(distinct, #pooled), target.distinct, jac and ("%.2f"):format(jac) or "-", crossText,
     #pooled < 2 and "FAIL (fewer than 2 wins)" or verdict(g6))
 
   -- G7: no forced starter carries the class.
   local g7 = true
   parts = {}
   for f = 1, 3 do
-    local ok = Balance.rateAtMost(wins(forced[f]), n, 0, n, Balance.G7_CAP)
+    local ok = Balance.rateAtMost(wins(forced[f]), n, 0, n, target.starterMax)
     g7 = g7 and ok
     parts[#parts + 1] = ("valueS%d %s %s"):format(f, rate(forced[f]), ok and "ok" or "over")
   end
-  put("G7 forced starters: %s; each at most %d%%: %s\n", table.concat(parts, ", "), Balance.G7_CAP, verdict(g7))
+  put("G7 forced starters: %s; each at most %d%%: %s\n", table.concat(parts, ", "), target.starterMax, verdict(g7))
 
   -- G8: on a set that draws run threats, the cells by threat (a run's
   -- threat is the simulation's draw on its seed). Reported, not gated.
@@ -821,11 +825,11 @@ local function report(class, outdir, opt)
       local s = L["THREAT_NAME_" .. t]
       return s and s.text or ("threat " .. t)
     end
-    local g = Balance.G8
+    local g = target.g8
     local holds, top, low = true, nil, nil
     parts = {}
     for t, r in ipairs(rows) do
-      holds = holds and Balance.threatHolds(r)
+      holds = holds and Balance.threatHolds(r, g)
       if r.valueN > 0 then
         local v = 100 * r.value / r.valueN
         top, low = math.max(top or v, v), math.min(low or v, v)
@@ -843,7 +847,7 @@ local function report(class, outdir, opt)
     put("G8 threats (reported, not gated): %s; value spread %s points; value %d-%d%%, random at most %d%%, skip median end wave %d-%d on every threat: %s\n",
       table.concat(parts, "; "), top and ("%.1f"):format(top - low) or "-", g.valueMin, g.valueMax, g.randomMax,
       g.skipMin, g.skipMax, g8)
-    local target, best = Balance.starterTarget(rows)
+    local balanced, best = Balance.starterTarget(rows)
     parts = {}
     for t, r in ipairs(rows) do
       local cells, names = {}, {}
@@ -852,7 +856,7 @@ local function report(class, outdir, opt)
       parts[#parts + 1] = ("%s: %s, best %s"):format(threatName(t), table.concat(cells, ", "), table.concat(names, " and "))
     end
     put("G8 starters by threat (information): %s; each starter the best or within 5 points of it on a threat, none the best on every threat: %s\n",
-      table.concat(parts, "; "), target and "yes" or "no")
+      table.concat(parts, "; "), balanced and "yes" or "no")
   end
 
   -- G9: on a set that draws family pairs, the cells by pair (a run's
@@ -864,7 +868,7 @@ local function report(class, outdir, opt)
     for f = 1, 3 do fr[f] = forced[f].runs end
     local rows, read = Balance.pairCells({ random = random.runs, skip = skip.runs, values = values, forced = fr },
       spec.pairN, function(i) return Sim.World.pairOf(spec, 1000 + 7919 * i) end)
-    out[#out + 1] = Balance.pairLines(rows, read)
+    out[#out + 1] = Balance.pairLines(rows, read, target.g8)
   end
 
   local spreadNote

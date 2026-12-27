@@ -57,10 +57,9 @@ the numbers its balance rests on, and where the content departs from the
   lane. One holds it for 60 ticks, or until its target dies; a ready
   Penance goes first.
 - The Priest has no one-card slot and no starting slot card.
-- Holy Nova's rank-1 hit deals 30 to a wave-1 forager (32 health) and 24
-  through a wave-1 skeleton's Armor (38 health, Armor 25); a rank-II nova
-  deals 40. The rank-1 ring clear leaves a forager on 2 health, which the
-  next Smite takes, and a skeleton needs two novas or a nova and a Smite.
+- Holy Nova's rank-1 hit deals 30 to a wave-1 forager (28 health at +1), which it
+  kills, and 24 through a wave-1 skeleton's Armor (34 health, Armor 25); a
+  rank-II nova deals 40. A skeleton needs two novas or a nova and a Smite.
 
 ## Families
 
@@ -223,6 +222,11 @@ it. Inner Fire is not in the content.
 
 ## Balance numbers
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
 ### The balance gate
@@ -309,8 +313,8 @@ tune:
   leads wave 10 with 4400 health: the tower's health runs out on wave 11
   in 98 of i = 1-100, on wave 10 in the other 2.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on wave 11, and the random picker wins 2 of the first 60, at most 9
-  (`randomGate`).
+  on waves 11 and 12, and the random picker wins 12 of the first 60, at
+  most 21 (`randomGate`).
 - Boss alone (`tools/bossalone.lua priest`, keystone 5, 5 seeds), median
   ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King
   Gordok or Lord Kazzak) and a light one (Aku'mai, Edwin VanCleef or

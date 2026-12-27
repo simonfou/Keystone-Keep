@@ -139,8 +139,8 @@ of each, and the feel gates hold each one to the melee role.
     raise Thunder Clap with Revenge (+35% each): the family picker takes
     them early, and Thunder Clap is 48% of Protection's damage (see
     Runs).
-  - Each ring clear kills a wave-1 forager (32 health) and a skeleton
-    (38 health, Armor 25) in one rank-1 hit: the sweep deals 72 (57
+  - Each ring clear kills a wave-1 forager (28 health at +1) and a
+    skeleton (34 health, Armor 25) in one rank-1 hit: the sweep deals 72 (57
     through the skeleton's Armor), Whirlwind 120 with Berserker Stance
     (96), Thunder Clap 57 (45).
 - Arms: Rend (105% over 21 s on the nearest enemy in reach without it),
@@ -403,6 +403,11 @@ Fury and 36.7% with Protection.
 
 ## Balance
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought.
 
 ### Balance numbers
@@ -494,8 +499,8 @@ seeds):
   i = 1-100, `tools/balance.lua skip,random 1 100 WARRIOR`), where 72 of
   the random picker's 100 runs reach wave 14 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  each on wave 12, and the random picker wins none of the first 60, at
-  most 9 (`randomGate`).
+  each on wave 12, and the random picker wins 6 of the first 60, at
+  most 21 (`randomGate`).
 - Beyond 28: the class test plays two runs a family (i = 201-202) and
   prints the tower's strikes whose target lies beyond 28
   (`KK_CLASS=WARRIOR tools/test.sh`): 60 of 1077 attacks (5.6%) for

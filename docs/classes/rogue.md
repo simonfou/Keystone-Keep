@@ -222,6 +222,11 @@ main hand, the cleave, the opener.
 
 ## Balance
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought.
 
 ### Balance numbers
@@ -302,8 +307,8 @@ seeds):
   `tools/balance.lua skip,random 1 100 ROGUE`), where 80 of the random
   picker's 100 runs reach wave 12 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  each on wave 11, and the random picker wins none of the first 60, at
-  most 9 (`randomGate`).
+  on waves 11 to 14, and the random picker wins 2 of the first 60, at
+  most 21 (`randomGate`).
 - Where the damage lands (`tools/feel.lua`, 20 seeds from i = 1):
   Assassination puts 99.6% of its damage on ordinary enemies within 28
   (Fan of Knives 47.8%, Sinister Strike 15.4%, Deadly Poison 13.1%,
@@ -324,7 +329,7 @@ seeds):
   on average, and the waves that hold the most enemies come late. A
   tower of 2600 health reads 20.8, 21.8 and 21.4 on the same 20 seeds.
 - At rank 1 Fan of Knives deals 18, 14 through a skeleton's Armor 25:
-  two casts kill a wave-1 forager (32 health), three a skeleton (38).
+  two casts kill a wave-1 forager (28 health at +1), three a skeleton (34).
   Shuriken Toss deals 60 (48) and kills either in one hit. Sinister
   Strike's 40 kills a forager in one hit, a skeleton in two (32 through
   its Armor).

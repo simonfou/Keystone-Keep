@@ -1487,9 +1487,8 @@ return {
     end },
 
     -- The ring clear's rank-1 nova on the first wave's bodies, Armor
-    -- included: a forager keeps a sliver that a Smite takes, a skeleton
-    -- needs two novas; a rank-II nova kills a forager. The page states the
-    -- hits.
+    -- included, at +1: it kills a forager, and a skeleton needs two novas. The
+    -- page states the hits.
     { "Holy Nova's rank-1 hit on a wave-1 forager and a wave-1 skeleton", function()
       local R = ns.Content.roster
       local enemies = ns.Content.sets.PRIEST.enemies
@@ -1499,26 +1498,21 @@ return {
       for _, e in ipairs({ R_FORAGER, R_SKELETON }) do
         local w = rosterRun({ C_PENANCE })
         local s = rpark(w, e, 15, 0, nil, R.waves[1].scale)
-        eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == R_FORAGER and "32 0" or "38 25", e .. ": health and Armor")
+        eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == R_FORAGER and "28 0" or "34 25", e .. ": health and Armor")
         local _, _, _, dmg, crit = fire(w, HOLY_NOVA)
         eq(crit[s], 0, "a plain hit")
         said[e] = dmg[s]
-        check(w.ent.alive[s], e .. ": it stands")
-        if e == R_FORAGER then
-          fire(w, SMITE)
-          check(not w.ent.alive[s], "a Smite finishes the forager")
-        end
+        eq(not not w.ent.alive[s], e == R_SKELETON, e .. ": the forager falls, the skeleton stands")
       end
       eq(said[R_FORAGER], hitOf(HOLY_NOVA), "the forager takes the whole hit")
       local w = rosterRun({ C_PENANCE })
       own(w, C_NOVA, 2)
       local s = rpark(w, R_FORAGER, 15, 0, nil, R.waves[1].scale)
       local _, _, _, dmg = fire(w, HOLY_NOVA)
-      check(not w.ent.alive[s], "a rank-II nova kills a wave-1 forager")
       local page = T.readFile(T.root .. "/docs/classes/priest.md"):gsub("%s+", " ")
-      local phrase = ("Holy Nova's rank-1 hit deals %d to a wave-1 forager (32 health) and %d through a wave-1 "
-        .. "skeleton's Armor (38 health, Armor 25); a rank-II nova deals %d. The rank-1 ring clear leaves a forager "
-        .. "on %d health"):format(said[R_FORAGER], said[R_SKELETON], dmg[s], w.ent.maxHp[s] - said[R_FORAGER])
+      local phrase = ("Holy Nova's rank-1 hit deals %d to a wave-1 forager (28 health at +1), which it kills, and %d "
+        .. "through a wave-1 skeleton's Armor (34 health, Armor 25); a rank-II nova deals %d. A skeleton needs two novas")
+        :format(said[R_FORAGER], said[R_SKELETON], dmg[s])
       check(page:find(phrase, 1, true), "priest.md does not say: " .. phrase)
     end },
 

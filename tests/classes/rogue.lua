@@ -1555,7 +1555,7 @@ return {
       end
       local fHp, fArmor = body(SWARMER, 3)
       local kHp, kArmor = body(SKELETON, 6)
-      eq(fHp .. " " .. fArmor .. " " .. kHp .. " " .. kArmor, "32 0 38 25", "the forager's and the skeleton's health and Armor")
+      eq(fHp .. " " .. fArmor .. " " .. kHp .. " " .. kArmor, "28 0 34 25", "the forager's and the skeleton's health and Armor")
       local function hit(id)
         for _, a in ipairs(c.abilities) do
           if a.id == id then return math.floor(c.unit * a.power / BP) end
@@ -1571,7 +1571,7 @@ return {
       local page = T.readFile(T.root .. "/docs/classes/rogue.md"):gsub("%s+", " ")
       local words = { "one", "two", "three", "four" }
       local phrase = ("At rank 1 Fan of Knives deals %d, %d through a skeleton's Armor %d: %s casts kill a wave-1 "
-        .. "forager (%d health), %s a skeleton (%d). Shuriken Toss deals %d (%d) and kills either in one hit. "
+        .. "forager (%d health at +1), %s a skeleton (%d). Shuriken Toss deals %d (%d) and kills either in one hit. "
         .. "Sinister Strike's %d kills a forager in %s hit, a skeleton in %s (%d through its Armor).")
         :format(fan, taken(fan, kArmor), kArmor, words[casts(fan, fHp, fArmor)], fHp, words[casts(fan, kHp, kArmor)],
           kHp, shu, taken(shu, kArmor), sin, words[casts(sin, fHp, fArmor)], words[casts(sin, kHp, kArmor)],

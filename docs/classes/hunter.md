@@ -72,8 +72,8 @@ and where the content departs from the 1.x spells.
 | Marksmanship | Aimed Shot | Multi-Shot | Rapid Fire: Auto Shot and the ranged attacks fire 3 times as fast for 15 s (6) |
 | Survival | Explosive Trap | Multi-Shot; the Explosive burst at the wall | Wildfire Bomb: 550% Fire and a burn on every enemy, and every trap thrown again (11) |
 
-- Each ring clear kills a wave-1 forager (32 health) and a wave-1
-  skeleton (38 health, Armor 25) in one rank-1 hit: Multi-Shot deals 48
+- Each ring clear kills a wave-1 forager (28 health at +1) and a
+  wave-1 skeleton (34 health, Armor 25) in one rank-1 hit: Multi-Shot deals 48
   (38 through the skeleton's Armor), the Explosive burst 54 (43).
 - Every family is ranged: Auto Shot at 70 is its base attack. Survival
   adds strikes within 20 and traps under the enemies at the wall, a
@@ -223,6 +223,11 @@ never reaches another.
 
 ## Balance numbers
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
 ### The balance gate
@@ -298,8 +303,8 @@ tune:
   10: always-Skip runs end on wave 11 or 12 (46 on 11, 54 on 12 on
   i = 1-100).
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  and the random picker wins 0 of the first 60, at most 9
-  (`randomGate`).
+  each on wave 12, and the random picker wins 7 of the first 60, at
+  most 21 (`randomGate`).
 - Feel (`tools/feel.lua`, the family pickers, 20 seeds, i = 1-20):
 
 | | Beast Mastery | Marksmanship | Survival |

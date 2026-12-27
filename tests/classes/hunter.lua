@@ -1335,7 +1335,7 @@ local tests = {
       w.ent.speed[s] = 0
       w.grid.stale = true
       local sid, hp, armor = w.ent.id[s], w.ent.maxHp[s], w.ent.armor[s]
-      eq(hp .. " " .. armor, e == SWARMER and "32 0" or "38 25", "the body's health and Armor")
+      eq(hp .. " " .. armor, e == SWARMER and "28 0" or "34 25", "the body's health and Armor")
       local cur, hits = nil, 0
       playTo(w, 200, function(kind, a, b, x, y, v)
         if kind == "shot" or kind == "interrupt" then cur = v elseif kind == "area" then cur = b end

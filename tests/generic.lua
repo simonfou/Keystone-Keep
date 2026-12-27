@@ -24,7 +24,7 @@
 --   noSkipGate "why": the always-Skip and greedy gate does not run (a
 --             class off the roster)
 --   randomGate the most runs of the first 60 a random picker may win, for
---             a class on the roster (default RANDOM_GATE, 9)
+--             a class on the roster (default RANDOM_GATE, 21)
 --   gateLevel the keystone level of that gate and of the feel gates
 --             (default 1)
 --   feel      { [family] = "melee" | "ranged" | { role = ..., <limit> =
@@ -72,10 +72,10 @@ local CROWD = 500
 -- tools/balance.lua measures the rate itself.
 local GATE_SEEDS, GATE_WINS, GATE_SKIP_SEEDS = 24, 16, 8
 -- A class on the roster: random plays the first RANDOM_SEEDS, about 0.4 s
--- each on a roster class, and wins at most RANDOM_GATE of them (15%)
--- unless the class's randomGate says otherwise: the balance gate holds
--- random to 10% of 240 seeds, and a reading of 60 seeds spreads wider.
-local RANDOM_SEEDS, RANDOM_COST, RANDOM_GATE = 60, 25, 9
+-- each on a roster class, and wins at most RANDOM_GATE of them (35%) on
+-- the eased level 1 unless the class's randomGate says otherwise, as the
+-- balance gate's eased target does (Balance.EASED_TARGET).
+local RANDOM_SEEDS, RANDOM_COST, RANDOM_GATE = 60, 25, 21
 
 -- The random gate's limit for a class's options.
 local function randomGate(options)
@@ -108,7 +108,7 @@ end
 local function toughBase(class)
   local c = T.deepCopy(ns.Content.sets[class])
   c.tower.hp = 2000000
-  c.rules.rareDraft, c.rules.pointsPerLevel = nil, nil
+  c.rules.rareDraft, c.rules.pointsPerLevel, c.rules.keystoneEase = nil, nil, nil
   T.withToughWaves(c)
   local rows, kit = {}, {}
   for _, a in ipairs(c.abilities) do rows[a.id] = a end

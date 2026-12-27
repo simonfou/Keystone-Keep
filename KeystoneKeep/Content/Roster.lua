@@ -71,8 +71,9 @@ local BOLT, HEAL, SUMMON = D.CAST_BOLT, D.CAST_HEAL, D.CAST_SUMMON
 local ELITE, BOSS = D.FLAG_ELITE, D.FLAG_BOSS
 
 -- The rules of the class sets that play this roster: the shared rules,
--- field by field, except that a Skip heals nothing and that a keystone
--- level adds 8%, not 10%, up to level 5, and 2.5% a level above it.
+-- field by field, except that a Skip heals nothing, that a keystone level
+-- adds 8%, not 10%, up to level 5, and 2.5% a level above it, and that
+-- levels 1 and 2 are eased (keystoneEase).
 -- Every body that reaches the tower costs health whatever the build, so
 -- a free heal on each Skip would carry a tower that never drafts a wave
 -- or two further. Above level 5 the Keep and a build's own branch are
@@ -104,6 +105,9 @@ local rules = {
     { id = 5, kind = D.AFFIX_RAGE, from = 9, bp = 4000 },
   },
   keystoneSteps = { [6] = 0, [7] = 0, [8] = 0, [9] = 0 },
+  -- Levels 1 and 2 are the way in: enemy health, damage and cast power at 90%
+  -- of the ladder's.
+  keystoneEase = { [1] = 9000, [2] = 9000 },
 }
 
 local roster = {

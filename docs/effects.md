@@ -813,7 +813,9 @@ filters, modifiers and crits read. No step reads the type itself.
   product rounded down at each level, and capped at x100. With
   `keystoneHighFrom` set, each level above it adds `keystoneHighBp` in
   place of `keystoneBp`; a level named in `keystoneSteps` takes that
-  step (0 to 10,000 bp) in place of either. Each affix row of kind scale
+  step (0 to 10,000 bp) in place of either. A level named in `keystoneEase`
+  plays that share of its own scale (1 to 10,000 bp, rounded down), and no
+  other level reads it. Each affix row of kind scale
   active at the level (`rules.affixes`, below) multiplies that scale for
   the regular enemies, or for the elites and bosses, as health and as
   damage, before the wave's scale. A wave's `scale` (bp, 100% by default) multiplies
@@ -824,8 +826,8 @@ filters, modifiers and crits read. No step reads the type itself.
   down, and the fraction of that times the keystone scale is one more
   point for that share of the bodies, by the body's id (a hit of 3 at +8%
   is 3 for 76 bodies in 100 and 4 for 24). So a wave's damage grows with
-  every level even when a body's hit is a few points; level 1 has no
-  fraction. A full world holds a wave's spawns (and their draws) until a
+  every level even when a body's hit is a few points; a scale of 100% has
+  no fraction. A full world holds a wave's spawns (and their draws) until a
   slot frees; a pack event waits, with its draw and every spawn after it,
   until the whole pack fits. Health is at least 1 and at most
   1,000,000,000; damage rounds down.
@@ -2174,6 +2176,7 @@ checks the combinations the compiler refuses. Units:
 | `keystoneHighFrom` | level, 0 to 1,000 | 0 (none) | the level above which a level adds `keystoneHighBp` in place of `keystoneBp` |
 | `keystoneHighBp` | bp, 0 to 10,000 | 0 | enemy health, damage and cast power per keystone level above `keystoneHighFrom` |
 | `keystoneSteps` | table, level (2 to 1,000) to bp (0 to 10,000) | none | the step into a named level, in place of `keystoneBp` or `keystoneHighBp` |
+| `keystoneEase` | table, level (1 to 1,000) to bp (1 to 10,000) | none | the share of a named level's enemy scale that the level plays; the levels above it keep theirs |
 | `affixes` | list of at most 8 rows | none | keystone affixes: a row is active from its `from` level up (see below) |
 | `rareDraft` | wave, 0 to 1000 | 0 (none) | the draft after this wave opens on a Rare or better card |
 | `pointsPerLevel` | points, 0 to 100 | 0 (no cap) | tree points a run may spend per keystone level |

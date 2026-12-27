@@ -620,7 +620,7 @@ function World.spawnEnemy(world, e, dir, dist, waveBp)
   -- keystone scale. The fraction of that last product is one more point
   -- for that share of the bodies, by the body's id, so that the damage
   -- of a wave grows with every keystone level even when a body's hit is
-  -- a few points. At keystone 1 the product has no fraction.
+  -- a few points. At a scale of 10000 the product has no fraction.
   local dmg = es.damage
   if waveBp then dmg = Int.bp(dmg, Int.clamp(waveBp, 1, Defs.SCALE_MAX)) end
   local raw = dmg * dscale

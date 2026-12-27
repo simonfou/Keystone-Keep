@@ -1579,7 +1579,7 @@ local tests = {
       end
       local f, k = body(SWARMER, 3), body(SKELETON, 6)
       local fid, kid = w.ent.id[f], w.ent.id[k]
-      eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "32 38 25",
+      eq(w.ent.maxHp[f] .. " " .. w.ent.maxHp[k] .. " " .. w.ent.armor[k], "28 34 25",
         case[1] .. ": the forager's and the skeleton's health and Armor")
       local fired, hit = 0, {}
       for _ = 1, 400 do

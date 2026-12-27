@@ -1024,9 +1024,12 @@ local tests = {
   { "Arcane Explosion's rank-1 hit kills a wave-1 forager and takes two to a skeleton", function()
     local R = ns.Content.roster
     local scale = R.waves[1].scale
-    local function waveHp(e) return math.floor(R.enemies[e].hp * scale / 10000) end
-    eq(waveHp(SWARMER), 32, "a wave-1 forager's health")
-    eq(waveHp(SKELETON), 38, "a wave-1 skeleton's health")
+    local function waveHp(e)
+      local w = run()
+      return w.ent.maxHp[World.spawnEnemy(w, e, 0, nil, scale)]
+    end
+    eq(waveHp(SWARMER), 28, "a wave-1 forager's health at +1")
+    eq(waveHp(SKELETON), 34, "a wave-1 skeleton's health at +1")
     local w = run()
     own(w, 5143)
     local fh = hitsBy(w, 1, park(w, SWARMER, 0, 20), EXPLOSION, true)
@@ -1286,7 +1289,7 @@ local tests = {
         end)
       end
       eq(w.wave, 1, starter .. ": wave 1, before its draft")
-      check(fired >= 5, starter .. ": Arcane Explosion at the ring in wave 1 (" .. fired .. ")")
+      check(fired >= 3, starter .. ": Arcane Explosion at the ring in wave 1 (" .. fired .. ")")
     end
   end },
 
@@ -1751,7 +1754,10 @@ local tests = {
     local charges = find(c.counters, CHARGES)
     local R = ns.Content.roster
     local scale = R.waves[1].scale
-    local function waveHp(e) return math.floor(R.enemies[e].hp * scale / 10000) end
+    local function waveHp(e)
+      local w = run()
+      return w.ent.maxHp[World.spawnEnemy(w, e, 0, nil, scale)]
+    end
     local exHit = math.floor(c.unit * ex.power / BP)
     -- Where the roster's bolts and heals start.
     local from, to = 1000, 0
@@ -1771,7 +1777,7 @@ local tests = {
       "Arcane Explosion for one within " .. n0(ex.radius),
       "the kit card 1449, owned from the start: " .. pct(ex.power) .. "% Arcane to every enemy within " .. n0(ex.radius)
         .. " of the tower every " .. sec(ex.cd) .. " s",
-      "kills a wave-1 forager (" .. n0(waveHp(SWARMER)) .. " health) at once: " .. n0(exHit) .. ".",
+      "kills a wave-1 forager (" .. n0(waveHp(SWARMER)) .. " health at +1) at once: " .. n0(exHit) .. ".",
       "A wave-1 skeleton (" .. n0(waveHp(SKELETON)) .. " health, Armor " .. n0(R.enemies[SKELETON].armor) .. ") takes 33",
       "**Counterspell** is the interrupt: every " .. sec(cs.cd) .. " s, range " .. n0(cs.range) .. ", a "
         .. sec(cs.lockTicks) .. " s lockout and no damage",

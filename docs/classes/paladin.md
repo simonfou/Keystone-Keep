@@ -245,6 +245,11 @@ comes with node 7, so the Protection branch keeps five nodes.
 
 ## Balance
 
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
+
 Keystone 1, no tree nodes, nothing bought.
 
 ### Balance numbers
@@ -329,15 +334,15 @@ seeds):
   i = 1-60 (`tools/balance.lua skip,random 1 60 paladin`), where 34 of
   the random picker's 60 runs reach wave 13 or later.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on wave 11, and the random picker wins 1 of the first 60, at most 9
-  (`randomGate`).
+  on waves 11 and 12, and the random picker wins 4 of the first 60, at
+  most 21 (`randomGate`).
 - Consecration carries about half or more of every family's damage
   (59.1%, 50.4% and 58.1%), Holy Strike 13.3% to 17.8%; Holy Shock 10.5%
   and Exorcism 4.1% of Holy's, Retribution Aura 8.8% of Protection's,
   Seal of Command's judgement 13.8% of Retribution's. 96% to 98% of the
   ordinary deaths fall within 28.
 - A rank-1 Consecration pulse deals 10 (8 through a skeleton's Armor):
-  4 pulses kill a wave-1 forager, 5 a skeleton. One Holy Strike swing,
+  3 pulses kill a wave-1 forager at +1, 5 a skeleton. One Holy Strike swing,
   the strike and its Seal's strike, kills either: 40 under Seal of
   Righteousness; under Seal of Fury 40 on a forager, 38 on a skeleton.
 - Protection's Fury shield takes 1-health hits of the bodies at the ring:

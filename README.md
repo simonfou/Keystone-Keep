@@ -48,7 +48,8 @@ unless the mouse is over it, and the run plays on.
   `/kk class <name>`. [docs/classes.md](docs/classes.md) lists them.
 - **Keystone levels** are the difficulty. A win unlocks the next level of the
   class, and any unlocked level can be replayed. Each level up to +5 adds
-  about 8% enemy health and damage, and each level above it about 2.5%.
+  about 8% enemy health and damage, and each level above it about 2.5%; +1
+  and +2 play 10% weaker enemies, as the way in.
   From +6 affixes name what makes a level harder: Fortified (+6), Mortal
   Wound and Battle Shout (+7), Tyrannical (+8) and Wild Rage (+9).
 - **Talents and The Keep**: runs pay points at waves 5, 10 and 15 and at the

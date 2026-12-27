@@ -1891,6 +1891,21 @@ function Sim.compile(content)
       spec.keystoneSteps[level] = need(steps, level, 0, 10000)
     end
   end
+  -- The share of a level's enemy scale that the level keeps, in bp, for the
+  -- levels the table names. No other level reads it.
+  spec.keystoneEase = {}
+  local ease = rules.keystoneEase
+  if ease ~= nil then
+    if type(ease) ~= "table" then error("content field keystoneEase out of range", 0) end
+    local levels, levelN = Int.sortedKeys(ease)
+    for i = 1, levelN do
+      local level = levels[i]
+      if not Int.isInt(level) or level < 1 or level > Defs.KEYSTONE_MAX then
+        error("keystoneEase level out of range", 0)
+      end
+      spec.keystoneEase[level] = need(ease, level, 1, 10000)
+    end
+  end
   -- Affixes: rows active from a keystone level up. At most one row per
   -- (kind, who), so two rows of one kind never multiply.
   spec.anyBolster = 0

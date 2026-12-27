@@ -37,23 +37,23 @@ local LEGACY_CONTENT_HASH = 1538157012484578
 -- class with a blank line between, so that changes to two classes'
 -- entries never touch neighbouring lines and merge apart.
 local CLASS_CONTENT_HASH = {
-  WARRIOR = 1614914299310591,
+  WARRIOR = 1464079203999946,
 
-  PALADIN = 2361794216502321,
+  PALADIN = 2409553794605922,
 
-  HUNTER = 1699023298170857,
+  HUNTER = 2106394774642967,
 
-  ROGUE = 3264282912578252,
+  ROGUE = 47064949041206,
 
-  PRIEST = 975907626595066,
+  PRIEST = 1372321753659866,
 
-  SHAMAN = 3857472646976240,
+  SHAMAN = 3710303056178842,
 
-  MAGE = 1255476699903947,
+  MAGE = 3293488533767114,
 
-  WARLOCK = 2183808709994809,
+  WARLOCK = 2503999384326681,
 
-  DRUID = 2783950413151596,
+  DRUID = 1568955584083180,
 }
 
 local GOLDEN_INPUTS = {
@@ -6573,7 +6573,7 @@ test("feel: a feel gate test exists for each family a class's feel option marks,
     "register refuses it first: " .. tostring(err))
   -- The random gate's limit on the roster: 9 of 60 unless a class states
   -- its own.
-  eq(T.randomGate({}), 9, "the default limit")
+  eq(T.randomGate({}), 21, "the default limit")
   eq(T.randomGate({ randomGate = 4 }), 4, "a class's own limit")
 end)
 

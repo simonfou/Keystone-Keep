@@ -27,21 +27,21 @@ local SKIP_SEEDS = 3
 local SKIP_ENDS = {
   WARRIOR = "12 12 12",
 
-  PALADIN = "11 11 11",
+  PALADIN = "12 12 11",
 
   HUNTER = "12 12 12",
 
-  ROGUE = "11 11 11",
+  ROGUE = "13 12 11",
 
-  PRIEST = "11 11 11",
+  PRIEST = "11 11 12",
 
   SHAMAN = "11 11 11",
 
   MAGE = "10 10 10",
 
-  WARLOCK = "11 11 11",
+  WARLOCK = "12 11 11",
 
-  DRUID = "12 12 11",
+  DRUID = "13 12 11",
 }
 
 test("roster sets: the roster's rules are the shared rules with no Skip heal, an 8% keystone step to level 5 and 2.5% above, Fortified at level 6 in place of that step, four run threats and eleven family pairs; its sets read them",
@@ -53,7 +53,8 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   end
   for k in pairs(R.rules) do
     check(k == "skipHealBp" or k == "keystoneBp" or k == "keystoneHighFrom" or k == "keystoneHighBp"
-      or k == "affixes" or k == "keystoneSteps" or k == "threats" or k == "pairs" or SHARED[k] ~= nil,
+      or k == "keystoneEase" or k == "affixes" or k == "keystoneSteps" or k == "threats" or k == "pairs"
+      or SHARED[k] ~= nil,
       "the roster's rules hold no " .. k .. " of their own")
   end
   check(n >= 6, "the shared rules read")
@@ -62,6 +63,7 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
   eq(R.rules.keystoneBp, 800, "a keystone level adds 8%")
   eq(R.rules.keystoneHighFrom, 5, "up to level 5")
   eq(R.rules.keystoneHighBp, 250, "and 2.5% a level above it")
+  eq(SHARED.keystoneEase, nil, "the shared rules ease no level")
   eq(R.rules.keystoneSteps[6], 0, "level 6 takes no hidden step: Fortified is its pressure")
   eq(#R.rules.affixes, 5, "five affixes")
   local fortified = R.rules.affixes[1]
@@ -97,9 +99,10 @@ test("roster sets: the roster's rules are the shared rules with no Skip heal, an
         eq(spec.keystoneHighFrom, 5, class .. ": up to level 5")
         eq(spec.keystoneHighBp, 250, class .. ": 2.5% a level above it")
         eq(spec.pairN, 11, class .. ": eleven family pairs")
-        local f = 10000
-        for k = 1, 9 do
-          if k > 1 then f = Sim.Int.bp(f, 10000 + (k >= 6 and k <= 9 and 0 or k > 5 and 250 or 800)) end
+        -- The player's report that +1 cannot be passed even with every
+        -- talent: +1 and +2 play 90% of the ladder's 10000 and 10800, and
+        -- +3 up play the ladder's own numbers.
+        for k, f in ipairs({ 9000, 9720, 11664, 12597, 13604, 13604, 13604, 13604, 13604 }) do
           local run = Sim.newRun({ seed = 7, keystone = k, class = class })
           eq(run.cache.enemyBp, f, class .. ": the scale at level " .. k)
           eq(run.cache.hpReg, k >= 6 and Sim.Int.bp(f, 10300) or f, class .. ": regular health at level " .. k)

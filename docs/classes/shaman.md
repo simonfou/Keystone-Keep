@@ -87,8 +87,8 @@ the numbers its balance rests on, and where the content departs from the
 - **Searing Totem** starts Restoration: a 137% bolt every 1.5 s at the
   nearest within 50 from the Fire slot, beside the tower's own Lightning
   Bolt.
-- Each ring clear kills a wave-1 forager (32 health) and a wave-1
-  skeleton (38 health, Armor 25) in one rank-1 hit: Fire Nova deals 64
+- Each ring clear kills a wave-1 forager (28 health at +1) and a
+  wave-1 skeleton (34 health, Armor 25) in one rank-1 hit: Fire Nova deals 64
   (51 through the skeleton's Armor), the swing's cleave 64 (51), Chain
   Lightning's first jump 112 (89).
 
@@ -117,6 +117,11 @@ the numbers its balance rests on, and where the content departs from the
   that Lightning Bolt stops and gives the health.
 
 ## Balance numbers
+
+These readings were taken before keystone 1 was eased to 90% of the
+ladder's enemy strength (rules version 44) and are held to the ladder's
+limits. The nine classes' readings on the eased level are in
+[classes.md](../classes.md#the-balance-gate).
 
 Keystone 1, no tree nodes, nothing bought, on the roster.
 
@@ -201,7 +206,7 @@ tune:
   Banehollow where the demons do) leads wave 10 with 4400 health and
   blows of 76: its health runs out on wave 11 in 59 of the 60 runs.
 - The suite's gate on the roster: always-Skip loses the first 8 seeds,
-  on wave 11, and the random picker wins 1 of the first 60, at most 9
+  on wave 11, and the random picker wins 8 of the first 60, at most 21
   (`randomGate`).
 - Boss alone (`tools/bossalone.lua shaman`, keystone 5, 5 seeds), median
   ticks to kill a heavy end boss (Ramstein, Captain Greenskin, King

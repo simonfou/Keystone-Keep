@@ -13,7 +13,7 @@ local SUB, BP = World.SUB, D.BP
 
 -- The Shaman's content hash. Update only with a deliberate change to the
 -- Shaman's or the shared content.
-local SHAMAN_CONTENT_HASH = 3857472646976240
+local SHAMAN_CONTENT_HASH = 3710303056178842
 
 -- Ids the tests read, from Content/Shaman.lua.
 local LIGHTNING_BOLT, EARTH_SHOCK, IMBUE_HOLD, CHAIN_LIGHTNING = 1, 2, 9, 10
@@ -825,7 +825,7 @@ return {
           w.ent.speed[s] = 0
           w.grid.stale = true
           local sid = w.ent.id[s]
-          eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == SWARMER and "32 0" or "38 25",
+          eq(w.ent.maxHp[s] .. " " .. w.ent.armor[s], e == SWARMER and "28 0" or "34 25",
             id .. ": the body's health and Armor")
           local hits = 0
           Sim.drainEvents(w, function() end)
