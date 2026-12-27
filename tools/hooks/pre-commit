@@ -9,6 +9,8 @@
 # no class file, or KK_HOOK_FULL=1, runs every test. Both whole suites
 # (tools/test.sh, then with KK_STRICT=1) are run by hand before a branch
 # is merged.
+# KK_HOOK_SHARDS=<n> runs them in n shards instead of tools/test.sh's
+# default, for a commit that must leave cores to other work.
 # Enable once per clone: git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
 unset KK_ONLY KK_CLASS KK_CORE KK_SHARD KK_STRICT
@@ -50,7 +52,7 @@ else
   KK_CLASS=$classes
   export KK_CLASS
 fi
-nice -n 19 "$root/tools/test.sh" || {
+nice -n 19 "$root/tools/test.sh" "$KK_HOOK_SHARDS" || {
   echo "pre-commit: tests failed, commit aborted" >&2
   exit 1
 }

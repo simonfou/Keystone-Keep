@@ -4,7 +4,8 @@
 # gamebridge tests (tests/gamebridge_test.py), and exits non-zero if any
 # shard or those failed. The other KK_* filters pass through to every shard.
 # Ctrl-C stops every shard.
-# Usage: tools/test.sh [shards]   (default: the CPU count, at most 8)
+# Usage: tools/test.sh [shards]   (default, or when empty: one per CPU it
+#   may run on, at most 8)
 #   KK_LUA, KK_LUAC: the Lua 5.1 interpreter and compiler of the tests and
 #   of the tools they start (default lua-5.1 and luac-5.1).
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
@@ -17,6 +18,11 @@ for program in "$lua" "${KK_LUAC:-luac-5.1}"; do
 done
 . "$root/tools/jobs.sh"
 n=${1:-$(nproc 2>/dev/null || echo 4)}
+# Without this, a count that is no number starts no shard and passes.
+[ "$n" -eq "$n" ] 2>/dev/null || {
+  echo "test.sh: the shard count is a whole number, not $n" >&2
+  exit 2
+}
 if [ "$n" -gt 8 ] && [ -z "$1" ]; then n=8; fi
 if [ "$n" -lt 1 ]; then n=1; fi
 tmp=$(mktemp -d) || exit 1

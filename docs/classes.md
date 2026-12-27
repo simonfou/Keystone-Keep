@@ -627,6 +627,11 @@ tests and the core tests; any other staged file, or `KK_HOOK_FULL=1`,
 runs every test. Run both whole suites (`tools/test.sh`, then with
 `KK_STRICT=1`) before merging a branch.
 
+`tools/test.sh` starts a shard per core it may run on, at most 8;
+`tools/test.sh 2` starts two. `KK_HOOK_SHARDS=2 git commit` gives the hook
+that count. To choose the cores as well, `taskset -c 2,3 git commit` runs
+one shard on each of those two.
+
 ## Balance tools
 
 The tools take a class key and read the class's test options. They run
