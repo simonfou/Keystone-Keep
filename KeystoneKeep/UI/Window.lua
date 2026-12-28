@@ -4,7 +4,14 @@ local addonName, ns = ...
 -- that holds the pause menu, the end screen and the panels (run setup,
 -- talents, the draft). Strata LOW so Blizzard's panels and dialogs draw
 -- above it; keyboard input is never enabled, so typing, casting and Escape
--- keep their usual jobs. A left click on the board drops the placeable.
+-- keep their usual jobs. A left or right click on the board drops the
+-- placeable.
+--
+-- The placeable's wait shows twice: the status line's words, and its icon
+-- (its tree node's) in the board's bottom right corner, in colour with a
+-- gold edge when ready, grey with a dark part and the seconds while it
+-- waits. The icon takes no mouse, so a click on it lands on the board. It
+-- shows while the run is running and owns the placeable.
 --
 -- A shown overlay always holds the menu or one panel with a button that
 -- works: switching shows the new content before it hides the old, and a
@@ -95,6 +102,19 @@ local ICON_TRIM = 0.08
 -- less the rest, room at the bar's widest for "2500 / 2500" (61 units in
 -- the game's font at its size, 10), and the status line keeps a gap.
 local WOUND_ICON, WOUND_OUT = 14, 4
+-- The placeable's icon: PLACE_IN units in from the board's bottom right
+-- corner, its side PLACE_SHARE of the board's between PLACE_MIN and
+-- PLACE_MAX. PLACE_LIFT frame levels over the board draw it over the
+-- enemies and the board's effects and under the overlay, which stands 10
+-- over.
+local PLACE_SHARE, PLACE_MIN, PLACE_MAX = 0.075, 20, 32
+local PLACE_IN, PLACE_LIFT = 6, 9
+-- The seconds' size in px as a share of the icon's side, up to the font's
+-- own: at the smallest side three digits still fit.
+local PLACE_TEXT = 0.55
+local PLACE_DARK = 0.6
+-- The dark part moves in this many steps of the whole wait.
+local PLACE_STEPS = 100
 
 local ANCHORS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -121,6 +141,15 @@ local hpBack, hpFill, hpText, statusText, ultButton
 -- (0: none).
 local woundIcon, woundCount
 local woundShown = 0
+-- The placeable's icon and its parts, the number's font (file, size, flags),
+-- and what they show, so that a widget changes only when that does: the
+-- side, the px, the spec whose texture is set, whether it shows and waits,
+-- the dark share and the seconds.
+local placeIcon, placeArt, placeGold, placeShade, placeNumber
+local placeFont, placeFontPx, placeFontFlags
+local placeSide, placePx, placeSpec, placeTexture
+local placeShown, placeWaiting = false, nil
+local placeShare, placeSeconds = 0, nil
 -- The question asked before a click that would lose the run in progress:
 -- the action's label, the action and the run it would lose. Never saved;
 -- any other click, hiding the window, combat or a resume drops it.
@@ -258,10 +287,36 @@ local function makeButton(parent, width)
 	return b
 end
 
+local function setShown(region, on)
+	if on then
+		region:Show()
+	else
+		region:Hide()
+	end
+end
+
+local function sizePlaceIcon(boardSide)
+	local side = floor(max(PLACE_MIN, min(PLACE_MAX, boardSide * PLACE_SHARE)) + 0.5)
+	if side == placeSide then
+		return
+	end
+	placeSide = side
+	placeIcon:SetSize(side, side)
+	placeShade:SetHeight(side * placeShare)
+	local px = min(placeFontPx, floor(side * PLACE_TEXT))
+	if px ~= placePx and placeFont then
+		placeNumber:SetFont(placeFont, px, placeFontFlags)
+		placePx = px
+	end
+end
+
 local function layoutBoard()
 	local w, h = area:GetWidth(), area:GetHeight()
 	local side = max(1, min(w, h))
 	board:SetSize(side, side)
+	if placeIcon then
+		sizePlaceIcon(side)
+	end
 	ns.Panels.layout(w, h)
 	if menu then
 		local scale = max(MIN_MENU_SCALE, min(1, (side - 2 * MENU_MARGIN) / MENU_W, (side - 2 * MENU_MARGIN) / MENU_H))
@@ -512,6 +567,37 @@ local function buildHud()
 	grip:SetScript("OnMouseUp", letGo)
 end
 
+local function buildPlaceIcon()
+	placeIcon = CreateFrame("Frame", nil, board)
+	placeIcon:SetPoint("BOTTOMRIGHT", board, "BOTTOMRIGHT", -PLACE_IN, PLACE_IN)
+	placeIcon:SetFrameLevel(board:GetFrameLevel() + PLACE_LIFT)
+	placeIcon:Hide()
+	-- A gold edge outside a black one, as on the tower's state badge.
+	placeGold = placeIcon:CreateTexture(nil, "BACKGROUND", nil, 0)
+	placeGold:SetPoint("TOPLEFT", placeIcon, "TOPLEFT", -2, 2)
+	placeGold:SetPoint("BOTTOMRIGHT", placeIcon, "BOTTOMRIGHT", 2, -2)
+	placeGold:SetColorTexture(1, 0.82, 0.25, 1)
+	local black = placeIcon:CreateTexture(nil, "BACKGROUND", nil, 1)
+	black:SetPoint("TOPLEFT", placeIcon, "TOPLEFT", -1, 1)
+	black:SetPoint("BOTTOMRIGHT", placeIcon, "BOTTOMRIGHT", 1, -1)
+	black:SetColorTexture(0, 0, 0, 1)
+	placeArt = placeIcon:CreateTexture(nil, "ARTWORK")
+	placeArt:SetAllPoints(placeIcon)
+	placeArt:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+	placeShade = placeIcon:CreateTexture(nil, "ARTWORK", nil, 1)
+	placeShade:SetPoint("TOPLEFT", placeIcon, "TOPLEFT", 0, 0)
+	placeShade:SetPoint("TOPRIGHT", placeIcon, "TOPRIGHT", 0, 0)
+	placeShade:SetColorTexture(0, 0, 0, PLACE_DARK)
+	placeShade:Hide()
+	placeNumber = placeIcon:CreateFontString(nil, "OVERLAY", "GameFontNormalLargeOutline")
+	placeNumber:SetPoint("CENTER", placeIcon, "CENTER", 0, 0)
+	placeNumber:SetTextColor(1, 1, 1)
+	placeNumber:Hide()
+	placeFont, placeFontPx, placeFontFlags = placeNumber:GetFont()
+	placePx = placeFontPx
+	sizePlaceIcon(board:GetWidth())
+end
+
 local function buildOverlay()
 	overlay = CreateFrame("Frame", nil, frame)
 	overlay:SetAllPoints(area)
@@ -721,7 +807,7 @@ function Window.fireUltimate()
 end
 
 local function onBoardClick(_, mouseButton)
-	if mouseButton ~= "LeftButton" then
+	if mouseButton ~= "LeftButton" and mouseButton ~= "RightButton" then
 		return
 	end
 	local world = ns.Driver.getWorld()
@@ -798,6 +884,7 @@ function Window.create()
 	area:SetScript("OnSizeChanged", layoutBoard)
 
 	buildHud()
+	buildPlaceIcon()
 	buildOverlay()
 
 	-- Hiding always pauses and never abandons the run.
@@ -1074,17 +1161,17 @@ function Window.overlayFrames()
 	return overlay, menu
 end
 
--- The placeable's line: ready, or the seconds until it is; nil when the
--- run does not own it.
-local function placeText(L, world)
+-- The placeable's row and the whole seconds until it is ready (0: ready);
+-- nil when the run does not own it. The status line and the icon both read
+-- it.
+local function placeWait(world)
 	local r = rowOf(world, world.spec.tower.placeable)
 	if r == 0 then
 		return nil
 	end
-	local name = L["PLACE_" .. world.header.class]
 	local acc = world.abl.acc[r]
 	if acc <= 0 then
-		return string.format(L.PLACE_READY_FMT, name)
+		return r, 0
 	end
 	-- The row's haste is cached once a tick has run since the modifiers
 	-- changed; until then (a restored run, a draft) it is read here, which
@@ -1096,7 +1183,79 @@ local function placeText(L, world)
 	else
 		haste = max(1, world.cache.haste[r])
 	end
-	return string.format(L.PLACE_WAIT_FMT, name, ceil(acc / haste / (ns.Sim.TICK_RATE or 20)))
+	return r, ceil(acc / haste / (ns.Sim.TICK_RATE or 20))
+end
+
+local function placeText(L, world)
+	local r, seconds = placeWait(world)
+	if not r then
+		return nil
+	end
+	local name = L["PLACE_" .. world.header.class]
+	if seconds == 0 then
+		return string.format(L.PLACE_READY_FMT, name)
+	end
+	return string.format(L.PLACE_WAIT_FMT, name, seconds)
+end
+
+-- The icon of the tree node that opens spec's placeable, or nil.
+local function placeTextureOf(spec)
+	for i = 1, spec.nodeN do
+		local node = spec.nodes[i]
+		if node.placeable == 1 then
+			return spec.cards[node.card].icon
+		end
+	end
+end
+
+-- Shows the placeable's icon for world as it stands, or hides it: for no
+-- world, a run that is not running and one without the placeable.
+local function updatePlaceIcon(world)
+	local r, seconds
+	if world and world.status == "running" then
+		r, seconds = placeWait(world)
+	end
+	local spec = nil
+	if r then
+		spec = world.spec
+	end
+	if spec and spec ~= placeSpec then
+		placeSpec, placeTexture = spec, placeTextureOf(spec)
+		if placeTexture then
+			placeArt:SetTexture(placeTexture)
+		end
+	end
+	local show = spec ~= nil and placeTexture ~= nil
+	if show ~= placeShown then
+		setShown(placeIcon, show)
+		placeShown = show
+	end
+	if not show then
+		return
+	end
+	local waiting = seconds > 0
+	if waiting ~= placeWaiting then
+		placeArt:SetDesaturated(waiting)
+		setShown(placeGold, not waiting)
+		setShown(placeShade, waiting)
+		setShown(placeNumber, waiting)
+		placeWaiting = waiting
+	end
+	-- The share of the wait still to run, which haste does not change: it
+	-- shortens the wait and what is left of it alike.
+	local share = 0
+	if waiting then
+		local full = world.spec.abilities[world.abl.spec[r]].cd * ns.Sim.Defs.BP
+		share = ceil(min(1, world.abl.acc[r] / full) * PLACE_STEPS) / PLACE_STEPS
+	end
+	if share ~= placeShare then
+		placeShade:SetHeight(placeSide * share)
+		placeShare = share
+	end
+	if waiting and seconds ~= placeSeconds then
+		placeNumber:SetText(tostring(seconds))
+		placeSeconds = seconds
+	end
 end
 
 local function updateUltimate(L, world)
@@ -1124,6 +1283,7 @@ function Window.updateHud()
 	end
 	local L = ns.L
 	local world = ns.Driver.getWorld()
+	updatePlaceIcon(world)
 	if not world then
 		titleText:SetText(L.TITLE)
 		showAffixes(nil)

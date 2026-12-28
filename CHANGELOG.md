@@ -18,6 +18,10 @@ rules and the content are versioned separately inside the addon.
 
 ### Added
 
+- The placeable has its own icon in the board's bottom right corner, for every
+  class: in colour with a gold edge when ready, grey with a shrinking dark part
+  and the seconds while it waits.
+- A right click on the board places the placeable, as a left click does.
 - Play on, a choice that lets a run go on during combat: the window is faint
   until your mouse is over it, then takes your clicks. The combat checkbox is
   now "In combat", with Hide (the default), Fade and Play on; a box you had

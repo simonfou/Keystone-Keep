@@ -180,9 +180,10 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - **Interrupt**: every class has one built in, with no slot and a cooldown
   of 10-20 s. It fires on its own, only at an enemy casting within its
   range, aiming at the cast that ends soonest. Cards can add more.
-- **Placeable**: every class has one (section 7), dropped at a clicked
-  point within range, on a long cooldown. It sits in the class tree's root
-  node (section 6).
+- **Placeable**: every class has one (section 7), dropped at a point clicked
+  with either mouse button, within range, on a long cooldown. It sits in the
+  class tree's root node (section 6), whose icon stands in the board's bottom
+  right corner and shows the wait.
 - **Other active interactions**: Refresh and Banish, two Keep nodes of 3
   ranks, each rank giving one use per run, spent in wave drafts only.
   Refresh deals a new full draft that leaves out the cards shown. Banish
