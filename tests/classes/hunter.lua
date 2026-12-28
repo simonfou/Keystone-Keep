@@ -241,9 +241,9 @@ local tests = {
     end
   end },
 
-  -- Intent (the approved pet plan): a pet meets the wave out in the arena,
-  -- taking an enemy still walking in before one that stands at the hero, and
-  -- stays on it until it dies.
+  -- Intent: a pet meets the wave out in the arena, taking an enemy still
+  -- walking in before one that stands at the hero, and stays on it until it
+  -- dies.
   { "a pet takes a walking enemy before one at the hero, and stays on it until it dies", function()
     local w = run()
     own(w, C_MARK)
@@ -268,8 +268,8 @@ local tests = {
     eq(w.ent.tgtId[wolf], w.ent.id[nearer], "then the next walker")
   end },
 
-  -- Intent: the captain's answer that the enemy the wolf bites stops to
-  -- fight it, so the fight stays away from the hero.
+  -- Intent: the enemy the wolf bites stops to fight it, so the fight stays
+  -- away from the hero.
   { "an enemy the wolf bites stops out there to fight it", function()
     local w = run()
     own(w, C_MARK)
@@ -294,7 +294,7 @@ local tests = {
     own(w, C_LONE_WOLF)
     local far = World.spawnEnemy(w, SWARMER, 0)
     w.ent.hp[far], w.ent.maxHp[far] = 1000000, 1000000
-    -- A few steps in from the spawn ring, past the dive's 70 of old.
+    -- A few steps in from the spawn ring, within the dive's reach and far out.
     playTo(w, 5)
     local wall = park(w, SWARMER, 0, 10)
     own(w, C_HAWK)

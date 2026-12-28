@@ -292,7 +292,8 @@ hashed content:
   at arm's length with no melee tag, such as a poison, a Seal's hit or
   Riposte; what another ability's hit or cast sets off on its own target,
   such as Frostbite or a talent's stun; a Judgement, since its Seal's own
-  flies; a taunt or a mark, such as Hunter's Mark;
+  flies; a taunt or a mark, such as Hunter's Mark; a strike whose pet flies
+  there itself, such as Summon Hawk's dive;
 - without an entry, nothing for a melee ability, an area, a drop (a trap,
   Flamestrike) or a pet's bite (a pet's strike that reaches 8 units or
   less), and `Content.missileSchool[school]` for any other: a small bolt.

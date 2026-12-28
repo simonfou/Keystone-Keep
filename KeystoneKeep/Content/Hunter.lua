@@ -472,8 +472,8 @@ Content.hunter = {
     { id = 2, branch = BEAST_MASTERY, cost = 2, icon = 134296, after = { 1 } },
     { id = 3, branch = BEAST_MASTERY, cost = 2, icon = 135831, after = { 2 } },
     -- Bestial Swiftness: the beast runs 50% faster and hits twice as hard.
-    -- Without the damage the keystone 5 line build, whose beast goes out
-    -- among stronger enemies, fell far under its band.
+    -- The damage holds up the keystone 5 line build, whose beast goes out
+    -- among stronger enemies: without it that build wins far under its band.
     { id = 4, branch = BEAST_MASTERY, cost = 3, icon = 132242, after = { 3 },
       mods = { { stat = D.M_MOVE, tag = BEAST, value = 5000 }, { stat = D.M_DAMAGE, tag = BEAST, value = 10000 } } },
     -- Improved Wrath: 1.5 s longer, and two more hawks. At 5 s longer

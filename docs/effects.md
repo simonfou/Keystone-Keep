@@ -2312,7 +2312,7 @@ such an enemy red, over the Bolstering tint.
 | `buff` | buff id | 0 | a Buff act's keep buff |
 | `ward` | ward id | 0 | a Place's or a Drop's ward |
 | `lead`, `wardCap` | ticks 0 to 200; wards 1 to 8 | 0, 1 | a Drop lands ahead of a walker; its wards standing |
-| `pet`, `count`, `petCap` | pet id; 1 to 16; 1 to 16 | 0, 1, 16 | a Summon's pet, pets per firing, most standing. On a Strike, `pet` alone: its live pets with no target take the enemy the strike hit, if it lives (Summon Hawk's dive) |
+| `pet`, `count`, `petCap` | pet id; 1 to 16; 1 to 16 | 0, 1, 16 | a Summon's pet, pets per firing, most standing. On a Strike, `pet` alone: its live pets with no target take the enemy the strike hit, if it lives, and with `stay` 1 keep it (Summon Hawk's dive) |
 | `refill` | 0 or 1 | 0 | a Summon tops its pets up to `petCap` |
 
 ### Selector stages (`sel`)

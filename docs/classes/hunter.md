@@ -3,15 +3,16 @@
 The Hunter's class content (`Content/Hunter.lua`, strings in
 `Locales/enUS_Hunter.lua`, tests in `tests/classes/hunter.lua`): a mail
 tower that shoots. A steady Auto Shot at its core, Multi-Shot to clear
-its ring and a wolf at its side, built into hawks, a hunting beast and
-Kill Command (Beast Mastery), cast shots on the marked or toughest enemy
-(Marksmanship), or traps thrown under the enemies and strikes at the
-wall (Survival). It runs on the shared neutral cards and on the roster
-of the murlocs, the Scourge, the Defias, the gnolls and kobolds, the
-ogres and the demons, two families a run (`Content/Roster.lua`) with its
-rules, every enemy of which ends in contact with the tower. This page
-holds its kit, its families, its tree, the numbers its balance rests on,
-and where the content departs from the 1.x spells.
+its ring and a wolf that goes out to fight, built into hawks, a hunting
+beast and Kill Command (Beast Mastery), cast shots on the marked or
+toughest enemy (Marksmanship), or traps thrown under the enemies and
+strikes at the wall (Survival). It runs on the shared neutral cards and
+on the roster of the murlocs, the Scourge, the Defias, the gnolls and
+kobolds, the ogres and the demons, two families a run
+(`Content/Roster.lua`) with its rules, every enemy of which ends in
+contact with the tower. This page holds its kit, its families, its
+tree, the numbers its balance rests on, and where the content departs
+from the 1.x spells.
 
 ## Kit
 
