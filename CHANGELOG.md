@@ -15,6 +15,9 @@ rules and the content are versioned separately inside the addon.
   after the update, and the best wins recorded before it read "Older rules"
   until you win them again. Talent points, unlocked levels and achievements
   stay.
+- The Priest's Void Tendrils and the Mage's Ring of Frost show their own
+  spells' icons, in the talent tree and during a run, instead of a gear and a
+  shadow doll.
 
 ### Added
 

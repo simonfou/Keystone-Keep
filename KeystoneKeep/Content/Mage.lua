@@ -472,7 +472,7 @@ Content.mage = {
     { id = 11, branch = FROST, cost = 1, icon = 135857, ultimate = ULT_BLIZZ,
       abilities = { STORM_PULSE, BLIZZ_FREEZE } },
     -- Ring of Frost+: every 45 s, radius 18.
-    { id = 12, branch = FROST, cost = 2, icon = 136203, after = { 11 },
+    { id = 12, branch = FROST, cost = 2, icon = 464484, after = { 11 },
       mods = { { stat = D.M_HASTE, tag = PLACE, value = 3334 },
         { stat = D.M_RADIUS, tag = PLACE, value = 2858 } } },
     { id = 13, branch = FROST, cost = 2, icon = 135851, after = { 12 } },
@@ -482,7 +482,7 @@ Content.mage = {
     -- Blizzard+: the final freeze lasts 6 s.
     { id = 15, branch = FROST, cost = 3, icon = 135857, after = { 14 },
       mods = { { stat = D.M_DURATION, tag = BLIZZ_T, value = 5000 } } },
-    { id = 16, cost = 2, icon = 136203, placeable = 1, after = { 1, 6, 11 } },
+    { id = 16, cost = 2, icon = 464484, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
   enemies = Content.roster.enemies,

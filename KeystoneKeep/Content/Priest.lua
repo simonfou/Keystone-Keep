@@ -395,7 +395,7 @@ Content.priest = {
     -- Dark Inspiration: 2 more pulses (120 ticks to 160).
     { id = 15, branch = SHADOW, cost = 3, icon = 237565, after = { 14 },
       mods = { { stat = D.M_BUFF_DURATION, tag = SEAR, value = 3334 } } },
-    { id = 16, cost = 2, icon = 136243, placeable = 1, after = { 1, 6, 11 } },
+    { id = 16, cost = 2, icon = 537022, placeable = 1, after = { 1, 6, 11 } },
   },
   keep = Content.keepNodes,
   enemies = Content.roster.enemies,
