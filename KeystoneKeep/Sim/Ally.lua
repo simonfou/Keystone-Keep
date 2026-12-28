@@ -33,7 +33,8 @@ local addonName, ns = ...
 -- A pet walks straight at its target and stops at its reach, centre to
 -- centre; it picks the enemy nearest to it at most every RETARGET_TICKS,
 -- and at once when its target is gone: the nearest that passes the first
--- of its selector stages any enemy passes. A leashed pet takes only
+-- of its selector stages any enemy passes. A pet with `stay` keeps a live
+-- target instead of picking again. A leashed pet takes only
 -- enemies within its leash of the tower, drops a target that leaves it,
 -- and with none walks back to the tower. Its speed, max health and Armor
 -- follow the move, pet health and pet Armor modifiers on its tags; its
@@ -377,6 +378,20 @@ function Ally.place(world, r, x, y, range)
   spawnWard(world, as.ward, abl.rank[r], x, y)
 end
 
+-- Live pets of spec p that have no target yet take enemy t, if it lives.
+function Ally.send(world, p, t)
+  local ent = world.ent
+  if not ent.alive[t] then return end
+  local ally, alive, role, spec = world.cache.ally, ent.alive, ent.role, ent.spec
+  for i = 1, world.cache.allyN do
+    local s = ally[i]
+    if alive[s] and role[s] == Defs.ROLE_PET and spec[s] == p and ent.tgtSlot[s] == 0 then
+      ent.tgtSlot[s] = t
+      ent.tgtId[s] = ent.id[t]
+    end
+  end
+end
+
 -- Drop row r of spec as drops its ward at enemy t, at the row's rank. An
 -- enemy that walks its ray with a lead set gets it ahead on that ray, as
 -- far from the tower as the most of its stop distance, where lead ticks
@@ -532,7 +547,7 @@ function Ally.act(world)
       local t = tgtSlot[s]
       local valid = t > 0 and alive[t] and ent.id[t] == tgtId[s]
       if valid and leash >= 0 and not near(ent, t, ent.x[tw], ent.y[tw], leash) then valid = false end
-      if not valid or tgtEnd[s] <= tick then
+      if not valid or (ps.stay == 0 and tgtEnd[s] <= tick) then
         t = petTarget(world, s, ps, leash)
         tgtSlot[s] = t
         tgtId[s] = 0

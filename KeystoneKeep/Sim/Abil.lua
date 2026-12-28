@@ -250,6 +250,7 @@ local function fireStrike(world, r, as, o, ox, oy, tgt, power)
       for i = 1, k do Effect.strike(world, ctx, out[i]) end
     end
   end
+  if as.pet > 0 then Sim.Ally.send(world, as.pet, tgt) end
   return true, tgt
 end
 

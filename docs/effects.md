@@ -1248,7 +1248,8 @@ unless it taunted them.
   its range, and replaces the live ward of the same spec.
 - **Pets** walk straight at their target and stop at `reach`, centre to
   centre. A pet picks the enemy nearest to it at most every 20 ticks, and
-  at once when its target is gone. Its abilities fire from its position.
+  at once when its target is gone; with `stay` 1 it keeps a live target
+  instead of picking again. Its abilities fire from its position.
 - **Pet control.** A pet's `sel` (up to three stages: filter, `param`,
   `nomark`, `hold`; no score but Nearest and no buff) picks its target: the nearest
   enemy that passes the first stage any enemy passes (a Felhunter takes
@@ -2311,7 +2312,7 @@ such an enemy red, over the Bolstering tint.
 | `buff` | buff id | 0 | a Buff act's keep buff |
 | `ward` | ward id | 0 | a Place's or a Drop's ward |
 | `lead`, `wardCap` | ticks 0 to 200; wards 1 to 8 | 0, 1 | a Drop lands ahead of a walker; its wards standing |
-| `pet`, `count`, `petCap` | pet id; 1 to 16; 1 to 16 | 0, 1, 16 | a Summon's pet, pets per firing, most standing |
+| `pet`, `count`, `petCap` | pet id; 1 to 16; 1 to 16 | 0, 1, 16 | a Summon's pet, pets per firing, most standing. On a Strike, `pet` alone: its live pets with no target take the enemy the strike hit, if it lives (Summon Hawk's dive) |
 | `refill` | 0 or 1 | 0 | a Summon tops its pets up to `petCap` |
 
 ### Selector stages (`sel`)
@@ -2462,6 +2463,7 @@ always Nearest.
 | `tags` | bits | 0 | added to its abilities' and the pet tag |
 | `sel` | up to 3 stages | none (any enemy) | its target |
 | `leash` | units, 0 to 140 | 0 (none) | it takes enemies only that close to the tower |
+| `stay` | 0 or 1 | 0 | it keeps a live target until it dies or leaves the leash |
 | `life` | ticks, 0 to 1,000,000 | 0 (no end) | how long it stands |
 | `burst` | 0 or 1 | 0 | runs its expiry triggers when killed |
 | `armorBp` | bp of the tower's base Armor, 0 to 100,000 | 0 | its Armor |

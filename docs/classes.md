@@ -917,7 +917,7 @@ tables, G7 the three forced starters:
 | --- | --- | --- | --- |
 | Warrior | 9.6% | 82.1% | 67.1%, 56.2%, 80.4% |
 | Paladin | 6.2% | 81.9% | 82.9%, 72.1%, 89.2% |
-| Hunter | 10.0% | 85.0% | 82.5%, 75.0%, 87.9% |
+| Hunter | 7.9% | 82.7% | 67.1%, 62.1%, 84.6% |
 | Rogue | 5.0% | 67.5% | 68.8%, 68.3%, 58.3% |
 | Priest | 33.3% | 92.1% | 85.8%, 90.8%, 91.7% |
 | Shaman | 12.1% | 84.2% | 84.6%, 68.8%, 63.3% |
@@ -1220,7 +1220,8 @@ What a class's cards may use, from [effects.md](effects.md#slot-cards):
   training card (`needsCard`) carries the same `bound`, which compile
   requires. A training card's abilities go on the slot's pets
   (`onPets`, a tag only that slot's pets carry) or its ward (`onWard`).
-  Pets take a `leash`, a `sel` (a Felhunter's caster first), an
+  Pets take a `leash`, `stay` (it keeps its target until it dies), a `sel`
+  (a Felhunter's caster first), an
   `armorBp` (their share of the tower's base Armor) and the `M_LEASH`,
   `M_MOVE`, `M_PET_HP` and `M_PET_ARMOR` (Armor added: Natural Armor)
   modifiers on their tags; each modifier must reach some pet.

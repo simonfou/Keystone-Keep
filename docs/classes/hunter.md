@@ -40,10 +40,12 @@ and where the content departs from the 1.x spells.
   much).
 - **The pet slot** (element Earth): a one-card slot whose card is a beast.
   The wolf of Call Pet (kit card 883) holds it from the start: 300 health
-  and the tower's Armor, a 60% bite every 1 s at the enemy nearest to it
-  within 30 of the tower. It guards the tower and holds no enemy on
-  itself. Each beast's ward calls its one pet and calls it again 10 s
-  after it falls. A beast starts at rank I and gains a rank every 3 waves
+  and the tower's Armor, a 33% bite every 1 s that holds its enemy on the
+  wolf for 2 s. It goes out to the nearest enemy still walking in, else
+  the nearest, anywhere within 100 of the tower, where the enemies appear,
+  and stays on it until it dies. Each beast's ward calls its one pet and
+  calls it again 10 s after it falls. A beast starts at rank I and gains a
+  rank every 3 waves
   it holds the slot, up to its card's top rank: the wolf stops at rank
   II, a drafted beast grows to IV. A beast card offers no Rank card.
   Replacing the beast sends the old pet off, puts the slot back at rank I
@@ -92,35 +94,37 @@ Frenzy, Focused Fire's gate and the training read; the hawks' carry the
 pet tag only. "Pet" cards (Unleashed Fury, Ferocity, Bestial Wrath) raise
 the beast and the hawks alike.
 
-- **Summon Hawk** (starter): every 6 s a hawk dives for 189% on the
-  marked enemy, else the nearest within 70, then fights for 6 s within 30
-  of the tower, 49% every 0.75 s. One hawk at a time; enemies never
-  attack it.
+- **Summon Hawk** (starter): every 6 s a hawk dives for 104% on the
+  marked enemy, else the nearest still walking in, else the nearest,
+  within 99, flies to it and fights it for 6 s, 27% every 0.75 s. It
+  stays on that enemy until it dies, then takes the next in the same
+  order. One hawk at a time; enemies never attack it.
 - **Kill Command**: every 6 s, the beast's next 4 hits within 6 s deal
   +150%.
 - **Intimidation** (talent on the beast): every 20 s the beast's sure
-  crit for 80% stuns for 3 s the casting enemy within 40 of it, else the
+  crit for 44% stuns for 3 s the casting enemy within 40 of it, else the
   enemy it fights. These bites carry the pet tag, not the beast tag.
 - **Boar**, **Gorilla**, **Wind Serpent** (pet slot, Rare) and **Core
-  Hound** (pet slot, Epic, node 3): beasts that hunt within 50 of the
+  Hound** (pet slot, Epic, node 3): beasts that hunt within 100 of the
   tower and walk to the casters first (the roster's spear throwers,
-  oracles, banshees and summoners), else to the enemy nearest to them.
-  - Boar: 105% gores that hold the enemy on the boar for 2 s, and a
-    charge from 30 away every 5 s, 50% and a 1 s stun, a caster mid-cast
+  oracles, banshees and summoners), else to the nearest enemy still
+  walking in, else the nearest. Each stays on its enemy until it dies.
+  - Boar: 58% gores that hold the enemy on the boar for 2 s, and a
+    charge from 30 away every 5 s, 28% and a 1 s stun, a caster mid-cast
     first.
-  - Gorilla: 75% smashes that hold, and every 5 s a 135% Nature stomp
+  - Gorilla: 41% smashes that hold, and every 5 s a 74% Nature stomp
     within 10 of it.
-  - Wind Serpent: a 150% Nature breath every 1.5 s at range 30, with no
+  - Wind Serpent: an 82% Nature breath every 1.5 s at range 30, with no
     hold, so enemies seldom strike it.
-  - Core Hound: 75% bites that hold, and every 3 s a Lava Breath on 2
-    enemies, 50% Fire and a burn that slows their casts by 25%.
+  - Core Hound: 41% bites that hold, and every 3 s a Lava Breath on 2
+    enemies, 28% Fire and a burn that slows their casts by 25%.
 - **Unleashed Fury**: +20% pet damage per pick, 3 picks. **Ferocity**:
   +10% pet crit chance per pick, 2 picks. **Focused Fire**: +8% damage per
   pick, 2 picks, offered while a beast holds the slot.
 - **Training**, bound to the pet slot and offered while a beast holds it:
   Great Stamina (+25% beast health, 3 picks), Natural Armor (+20 beast
   Armor, 3 picks) and Growl (a taunt of 5 s on the enemies within 12 of
-  the beast, every 5 s) defend; Bite (200% every 10 s), Claw (50% every
+  the beast, every 5 s) defend; Bite (110% every 10 s), Claw (28% every
   1.5 s) and Dash (+40% beast speed) attack. A new beast starts
   untrained.
 - Tree-gated: **Frenzy** (node 2), 20% of the beast's crits give it +30%
@@ -203,7 +207,7 @@ The root and 5 nodes per branch.
 | 1 | Beast Mastery | 1 | Bestial Wrath | the ultimate, and its 2 hawks |
 | 2 | Beast Mastery | 2 | Frenzy | opens the card |
 | 3 | Beast Mastery | 2 | Core Hound | opens the card |
-| 4 | Beast Mastery | 3 | Bestial Swiftness | the beast runs 30% faster and hunts 20 farther |
+| 4 | Beast Mastery | 3 | Bestial Swiftness | the beast runs 50% faster and deals 100% more |
 | 5 | Beast Mastery | 3 | Improved Wrath | Bestial Wrath and its hawks last 7.5% longer, and 2 more hawks |
 | 6 | Marksmanship | 1 | Rapid Fire | the ultimate |
 | 7 | Marksmanship | 2 | Lone Wolf | opens the card |
@@ -224,8 +228,8 @@ never reaches another.
 ## Balance numbers
 
 These readings were taken before keystone 1 was eased to 90% of the
-ladder's enemy strength (rules version 44) and are held to the ladder's
-limits. The nine classes' readings on the eased level are in
+ladder's enemy strength (rules version 44) and before the pets went out
+to fight, and are held to the ladder's limits. The nine classes' readings on the eased level are in
 [classes.md](../classes.md#the-balance-gate).
 
 Keystone 1, no tree nodes, nothing bought, on the roster.
@@ -373,9 +377,9 @@ tune:
 - **Intimidation** is a talent on the beast (an interrupt with a fallback
   bite) rather than a spell: the stun comes from the beast, at a caster
   within 40 of it, else at the enemy it fights.
-- **Hunting**: a drafted beast walks to the nearest caster within its
-  leash first, else to the enemy nearest to it; its abilities pick their
-  targets within their own range of it.
+- **Hunting**: a drafted beast walks to the nearest caster first, else to
+  the nearest enemy still walking in, else the nearest, anywhere in the
+  arena; its abilities pick their targets within their own range of it.
 - **Auto Shot** gets Rank cards like every base attack, though the game's
   Auto Shot has no ranks.
 - **Aimed Shot and Sniper Shot** cast on the tower's action lane: Auto
@@ -401,8 +405,8 @@ tune:
 - **Mongoose Bite** keeps the dodge charges, spent one bite at a time.
 - **Boar**: "stun on arrival" is a charge every 5 s from 30 away.
 - **Summon Hawk**'s hawk lasts until the next is summoned, one at a time,
-  and its dive takes the marked enemy, else the nearest: the tower has no
-  current target to share.
+  and its dive takes the marked enemy, else the nearest still walking in,
+  else the nearest: the tower has no current target to share.
 - **Hunter's Mark** raises the damage the marked enemy takes from every
   Hunter source by 20%, rather than the ranged attack power of its
   attackers.

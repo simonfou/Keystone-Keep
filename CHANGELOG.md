@@ -8,6 +8,14 @@ rules and the content are versioned separately inside the addon.
 
 ### Changed
 
+- The Hunter's pets go out to fight: the wolf, the drafted beasts and the
+  hawks head for enemies as soon as they appear, instead of waiting beside
+  the hero, and stay on one until it dies. The wolf's bite now holds its
+  enemy on the wolf. A hawk flies three times faster and its dive reaches
+  across the arena. Pets and hawks hit a little over half as hard, so that
+  at keystone +1 the Hunter is about as hard to win with as before. Bestial
+  Swiftness makes the beast 50% faster and doubles its damage, instead of 30%
+  faster with more range.
 - Keystone +1 and +2 are easier: enemies there have 10% less health, damage
   and cast power, and so do Endless runs that follow a win at those levels.
   Levels +3 and up are unchanged.

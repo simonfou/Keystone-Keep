@@ -463,6 +463,7 @@ Content.missileOf = {
     [3050] = "arcanearrow", -- Aimed Shot
     [3051] = "arrow", -- Multi-Shot
     [3052] = "arcanearrow", -- Arcane Shot
+    [3041] = false, -- Summon Hawk's dive: the hawk itself flies
     [3053] = false, -- Hunter's Mark
     [3054] = "snipe", -- Sniper Shot
     [3056] = "volley", -- Volley's pulse

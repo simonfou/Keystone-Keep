@@ -46,10 +46,15 @@ local STANDING = { filter = D.F_NOMARK, score = D.S_NEAREST, param = D.MARK_WALK
 local WALKER = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_WALKING }
 local TOUGH_WALKER = { filter = D.F_MARK, score = D.S_HPMAX, param = D.MARK_WALKING }
 local CASTING = { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTING }
--- A hunting beast's walk: the casters first (the roster's spear
--- throwers, oracles, banshees and summoners), else the enemy nearest to
--- it.
-local HUNTING = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }, NEAREST }
+-- Where a pet goes. An enemy still walking in comes before one that already
+-- stands at the tower, so a pet meets the wave out in the arena: the wolf
+-- takes those, a drafted beast the casters first (the roster's spear
+-- throwers, oracles, banshees and summoners), a hawk the marked enemy first.
+local GUARDING = { WALKER, NEAREST }
+local HUNTING = { { filter = D.F_MARK, score = D.S_NEAREST, param = D.MARK_CASTER }, WALKER, NEAREST }
+-- The hawk's dive takes this order too, and reaches as far as an ability
+-- may (99, one short of the spawn ring).
+local HAWKING = { { filter = D.F_MARK, score = D.S_NEAREST, param = HUNT }, WALKER, NEAREST }
 
 -- Abilities: the kit and the parts of the ultimates.
 local AUTO_SHOT, SCATTER, FROST_TRAP, FROST_SLICK = 3001, 3002, 3003, 3004
@@ -113,9 +118,11 @@ end
 local function callBeast(id, pet)
   return { id = id, act = D.ACT_SUMMON, cd = 200, refill = 1, school = D.NATURE, pet = pet, count = 1, petCap = 1 }
 end
--- A beast fights the enemy nearest to it within leash of the tower.
-local function beast(id, kind, hp, speed, leash, armorBp, abilities, sel)
-  return { id = id, kind = kind, hp = hp, speed = speed, reach = 3, leash = leash, armorBp = armorBp,
+-- Pets go out as far as the enemies appear, and stay on the one they took
+-- until it dies.
+local ARENA = 100
+local function beast(id, kind, hp, speed, armorBp, abilities, sel)
+  return { id = id, kind = kind, hp = hp, speed = speed, reach = 3, leash = ARENA, stay = 1, armorBp = armorBp,
     abilities = abilities, sel = sel }
 end
 
@@ -161,61 +168,61 @@ Content.hunter = {
     { id = WRATH_HAWKS, act = D.ACT_SUMMON, passive = 1, cd = 1, school = D.NATURE, tags = ULT + WRATH_T,
       pet = P_WRATH_HAWK, count = 2, petCap = 4 },
     { id = WRATH_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET + ULT + WRATH_T,
-      power = 4500, rankOf = SUMMON_HAWK, sel = { NEAREST } },
+      power = 2500, rankOf = SUMMON_HAWK, sel = { NEAREST } },
     { id = ULT_RF, act = D.ACT_BUFF, cd = 1, school = D.PHYSICAL, tags = ULT + RF_T, buff = RF_BUFF },
     -- Wildfire Bomb: a bomb under every enemy, at Explosive Trap's rank.
     { id = ULT_WILD, act = D.ACT_FIELD, cd = 1, school = D.FIRE, tags = ULT + WILD_T, power = 55000,
       rankOf = EXPLOSIVE, status = WILD_BURN },
 
     -- The pet slot. Each beast's attacks carry the beast tag, which Kill
-    -- Command, Frenzy and the training read. The wolf fights; the boar,
-    -- the gorilla and the hound hold what they hit on themselves.
+    -- Command, Frenzy and the training read. The wolf, the boar, the
+    -- gorilla and the hound hold what they hit on themselves.
     callBeast(CALL_WOLF, P_WOLF),
     { id = WOLF_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 6000, sel = { NEAREST } },
+      power = 3300, tauntTicks = 40, sel = { NEAREST } },
     callBeast(CALL_BOAR, P_BOAR),
     { id = BOAR_GORE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 10500, tauntTicks = 40, sel = { NEAREST } },
+      power = 5800, tauntTicks = 40, sel = { NEAREST } },
     -- Charge: from 30 away, a 1 s stun that also stops a cast.
     { id = BOAR_CHARGE, act = D.ACT_STRIKE, cd = 100, range = 30, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 5000, stunTicks = 20, sel = { CASTING, NEAREST } },
+      power = 2800, stunTicks = 20, sel = { CASTING, NEAREST } },
     callBeast(CALL_GORILLA, P_GORILLA),
     { id = GORILLA_SMASH, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 7500, tauntTicks = 40, sel = { NEAREST } },
+      power = 4100, tauntTicks = 40, sel = { NEAREST } },
     -- Thunderstomp: around the gorilla.
     { id = GORILLA_STOMP, act = D.ACT_AREA, cd = 100, radius = 10, school = D.NATURE, tags = PET + BEAST,
-      power = 13500 },
+      power = 7400 },
     callBeast(CALL_SERPENT, P_SERPENT),
     -- Lightning Breath: no hold, so the serpent is rarely struck.
     { id = SERPENT_BREATH, act = D.ACT_STRIKE, cd = 30, range = 30, school = D.NATURE, tags = PET + BEAST,
-      power = 15000, sel = { NEAREST } },
+      power = 8200, sel = { NEAREST } },
     callBeast(CALL_HOUND, P_HOUND),
     { id = HOUND_BITE, act = D.ACT_STRIKE, cd = 20, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 7500, tauntTicks = 40, sel = { NEAREST } },
+      power = 4100, tauntTicks = 40, sel = { NEAREST } },
     -- Lava Breath: two enemies burned, their casts slowed.
-    { id = LAVA_BREATH, act = D.ACT_CHAIN, cd = 60, range = 15, school = D.FIRE, tags = PET + BEAST, power = 5000,
+    { id = LAVA_BREATH, act = D.ACT_CHAIN, cd = 60, range = 15, school = D.FIRE, tags = PET + BEAST, power = 2800,
       jumps = 2, jumpRange = 15, status = LAVA_BURN, sel = { NEAREST } },
     -- Training, on the beast that holds the slot.
     { id = PET_BITE, act = D.ACT_STRIKE, cd = 200, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 20000, sel = { NEAREST } },
+      power = 11000, sel = { NEAREST } },
     { id = PET_CLAW, act = D.ACT_STRIKE, cd = 30, range = 4, school = D.PHYSICAL, tags = PET + BEAST,
-      power = 5000, sel = { NEAREST } },
+      power = 2800, sel = { NEAREST } },
     { id = PET_GROWL, act = D.ACT_AREA, cd = 100, radius = 12, school = D.PHYSICAL, tauntTicks = 100 },
 
-    -- Beast Mastery. A hawk dives on the marked enemy as it comes, else
-    -- on the nearest, then fights the enemy nearest to it.
+    -- Beast Mastery. A hawk's dive hits its enemy as the hawk is summoned,
+    -- and the hawk flies there to fight it.
     { id = SUMMON_HAWK, act = D.ACT_SUMMON, cd = 120, school = D.NATURE, pet = P_HAWK, count = 1, petCap = 1 },
-    { id = HAWK_DIVE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 70, school = D.PHYSICAL, tags = PET,
-      power = 18900, rankOf = SUMMON_HAWK, sel = { MARKED, NEAREST } },
-    { id = HAWK_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET, power = 4900,
+    { id = HAWK_DIVE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 99, school = D.PHYSICAL, tags = PET,
+      power = 10400, rankOf = SUMMON_HAWK, sel = HAWKING, pet = P_HAWK },
+    { id = HAWK_TALON, act = D.ACT_STRIKE, cd = 15, range = 6, school = D.PHYSICAL, tags = PET, power = 2700,
       rankOf = SUMMON_HAWK, sel = { NEAREST } },
     { id = KILL_COMMAND, act = D.ACT_BUFF, cd = 120, school = D.PHYSICAL, buff = KC_BUFF },
     -- Intimidation: the pet's sure crit that stuns a caster within 40 of
     -- it, else the enemy it fights.
     { id = INTIMIDATION, act = D.ACT_INTERRUPT, cd = 400, range = 40, school = D.PHYSICAL, tags = PET,
-      power = 8000, critBp = 10000, stunTicks = 60, orElse = INTIM_BITE },
+      power = 4400, critBp = 10000, stunTicks = 60, orElse = INTIM_BITE },
     { id = INTIM_BITE, act = D.ACT_STRIKE, passive = 1, cd = 1, range = 4, school = D.PHYSICAL, tags = PET,
-      power = 8000, critBp = 10000, stunTicks = 60, sel = { NEAREST } },
+      power = 4400, critBp = 10000, stunTicks = 60, sel = { NEAREST } },
 
     -- Multi-Shot, the kit's: the nearest enemies within 70, the ones at
     -- the wall first, so it clears the wall and shoots the approach.
@@ -285,7 +292,7 @@ Content.hunter = {
     { id = LACERATE_DOT, period = 20, power = 3190, duration = 420, school = D.PHYSICAL },
     -- Lacerating Strikes: a share of each strike bleeds over 21 s.
     { id = LACERATING, period = 20, duration = 420, school = D.PHYSICAL, pool = 1 },
-    { id = LAVA_BURN, period = 20, power = 1000, duration = 100, school = D.FIRE, castSlowBp = 2500 },
+    { id = LAVA_BURN, period = 20, power = 560, duration = 100, school = D.FIRE, castSlowBp = 2500 },
     { id = WILD_BURN, period = 20, power = 4500, duration = 120, school = D.FIRE },
   },
   -- Then the shared buffs.
@@ -337,19 +344,16 @@ Content.hunter = {
     { id = W_VOLLEY, kind = K_VOLLEY, hpBp = 1000, life = 121, radius = 12, abilities = { VOLLEY_PULSE } },
   },
   pets = {
-    -- The wolf guards the tower; a drafted beast hunts within 50, the
-    -- casters first.
-    beast(P_WOLF, K_WOLF, 300, 384, 30, 10000, { WOLF_BITE }),
-    beast(P_BOAR, K_BOAR, 330, 448, 50, 15000, { BOAR_GORE, BOAR_CHARGE }, HUNTING),
-    beast(P_GORILLA, K_GORILLA, 400, 352, 50, 12500, { GORILLA_SMASH, GORILLA_STOMP }, HUNTING),
-    beast(P_SERPENT, K_SERPENT, 260, 384, 50, 5000, { SERPENT_BREATH }, HUNTING),
-    beast(P_HOUND, K_HOUND, 360, 384, 50, 10000, { HOUND_BITE, LAVA_BREATH }, HUNTING),
-    -- Hawks are never struck: they hold nobody. They circle within 30 of
-    -- the tower.
-    { id = P_HAWK, kind = K_HAWK, hp = 1, speed = 600, reach = 4, leash = 30, life = 120,
-      abilities = { HAWK_TALON } },
-    { id = P_WRATH_HAWK, kind = K_WRATH_HAWK, hp = 1, speed = 600, reach = 4, leash = 30, life = 400,
-      abilities = { WRATH_TALON } },
+    beast(P_WOLF, K_WOLF, 300, 384, 10000, { WOLF_BITE }, GUARDING),
+    beast(P_BOAR, K_BOAR, 330, 448, 15000, { BOAR_GORE, BOAR_CHARGE }, HUNTING),
+    beast(P_GORILLA, K_GORILLA, 400, 352, 12500, { GORILLA_SMASH, GORILLA_STOMP }, HUNTING),
+    beast(P_SERPENT, K_SERPENT, 260, 384, 5000, { SERPENT_BREATH }, HUNTING),
+    beast(P_HOUND, K_HOUND, 360, 384, 10000, { HOUND_BITE, LAVA_BREATH }, HUNTING),
+    -- Hawks are never struck: they hold nobody.
+    { id = P_HAWK, kind = K_HAWK, hp = 1, speed = 1800, reach = 4, leash = ARENA, stay = 1, life = 120,
+      abilities = { HAWK_TALON }, sel = HAWKING },
+    { id = P_WRATH_HAWK, kind = K_WRATH_HAWK, hp = 1, speed = 1800, reach = 4, leash = ARENA, stay = 1, life = 400,
+      abilities = { WRATH_TALON }, sel = HAWKING },
   },
   -- Then the neutral cards.
   cards = Shared.join({
@@ -467,9 +471,11 @@ Content.hunter = {
         c = 10000 } } },
     { id = 2, branch = BEAST_MASTERY, cost = 2, icon = 134296, after = { 1 } },
     { id = 3, branch = BEAST_MASTERY, cost = 2, icon = 135831, after = { 2 } },
-    -- Bestial Swiftness: the beast runs 30% faster and hunts 20 farther.
+    -- Bestial Swiftness: the beast runs 50% faster and hits twice as hard.
+    -- Without the damage the keystone 5 line build, whose beast goes out
+    -- among stronger enemies, fell far under its band.
     { id = 4, branch = BEAST_MASTERY, cost = 3, icon = 132242, after = { 3 },
-      mods = { { stat = D.M_MOVE, tag = BEAST, value = 3000 }, { stat = D.M_LEASH, tag = BEAST, value = 20 } } },
+      mods = { { stat = D.M_MOVE, tag = BEAST, value = 5000 }, { stat = D.M_DAMAGE, tag = BEAST, value = 10000 } } },
     -- Improved Wrath: 1.5 s longer, and two more hawks. At 5 s longer
     -- (2500) the keystone 5 line build won above its band.
     { id = 5, branch = BEAST_MASTERY, cost = 3, icon = 132127, after = { 4 },

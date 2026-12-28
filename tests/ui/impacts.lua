@@ -388,7 +388,7 @@ end, nil, 0.8)
 -- stand by for a change of content.
 test("impacts: in a run, the wolf's bite after a Multi-Shot shows none on the enemy it bites", function()
   local bites, areaHits = 0, 0
-  for seed = 3, 8 do
+  for seed = 25, 30 do
     local _, ns, w, frame = played("HUNTER", AREA_CARDS.HUNTER, seed)
     local Impacts = ns.Impacts
     local real = Impacts.onEvent

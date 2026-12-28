@@ -1137,6 +1137,9 @@ local function compilePet(spec, t)
     -- With a leash, it takes only enemies within that many units of the
     -- tower (0: any), and with none walks back to the tower.
     leash = opt(t, "leash", 0, 140, 0) * SUB,
+    -- 1: it keeps a live target until that dies or leaves the leash, and
+    -- does not pick again every RETARGET_TICKS.
+    stay = opt(t, "stay", 0, 1, 0),
     -- Its Armor's share of the tower's base Armor, before the pet Armor
     -- modifiers.
     armorBp = opt(t, "armorBp", 0, 100000, 0),

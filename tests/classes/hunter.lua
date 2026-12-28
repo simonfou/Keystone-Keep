@@ -223,21 +223,116 @@ local tests = {
     eq(w.elem.rank[e], 2, "the boar reaches rank II at wave 14")
   end },
 
-  { "the wolf guards within 30 of the tower; a drafted beast hunts within 50", function()
+  -- Intent: the Hunter sends the pet into the fight; it does not wait
+  -- beside the hero for the enemies to reach it.
+  { "a pet goes out to an enemy where it appears", function()
     local cases = {
-      { at = 28, id = WOLF_BITE, hits = true },
-      { at = 45, id = WOLF_BITE, hits = false },
-      { at = 45, card = C_GORILLA, id = GORILLA_SMASH, hits = true },
+      { at = 98, id = WOLF_BITE },
+      { at = 98, card = C_GORILLA, id = GORILLA_SMASH },
     }
     for _, case in ipairs(cases) do
       local w = run()
-      own(w, C_MARK)
-      if case.card then own(w, case.card) end
-      local s = park(w, SWARMER, 0, case.at)
-      local n = #hitsBy(w, 400, s, case.id)
-      local what = ("%s on a forager at %d: %d hits"):format(case.card and "gorilla" or "wolf", case.at, n)
-      check((n > 0) == case.hits, what)
+      own(w, case.card or C_MARK)
+      local e = park(w, SWARMER, 0, case.at)
+      local n = #firings(w, 200, case.id)
+      local what = case.card and "gorilla" or "wolf"
+      check(n > 0, what .. " strikes a forager at " .. case.at)
+      check(w.ent.alive[e], "which still stands")
     end
+  end },
+
+  -- Intent (the approved pet plan): a pet meets the wave out in the arena,
+  -- taking an enemy still walking in before one that stands at the hero, and
+  -- stays on it until it dies.
+  { "a pet takes a walking enemy before one at the hero, and stays on it until it dies", function()
+    local w = run()
+    own(w, C_MARK)
+    local wall = park(w, SWARMER, 0, 10)
+    local far = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[far], w.ent.maxHp[far] = 1000000, 1000000
+    playTo(w, 30)
+    local wolf
+    for s = 1, w.ent.count do
+      if w.ent.alive[s] and w.ent.role[s] == D.ROLE_PET then wolf = s end
+    end
+    eq(w.ent.tgtId[wolf], w.ent.id[far], "the walker, not the nearer standing enemy")
+    local nearer = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[nearer], w.ent.maxHp[nearer] = 1000000, 1000000
+    w.ent.x[nearer], w.ent.y[nearer] = w.ent.x[wolf], w.ent.y[wolf]
+    w.grid.stale = true
+    playTo(w, 100)
+    eq(w.ent.tgtId[wolf], w.ent.id[far], "still on it, past the next retarget")
+    w.ent.hp[far] = 1
+    playTo(w, 200)
+    check(not w.ent.alive[far], "it falls")
+    eq(w.ent.tgtId[wolf], w.ent.id[nearer], "then the next walker")
+  end },
+
+  -- Intent: the captain's answer that the enemy the wolf bites stops to
+  -- fight it, so the fight stays away from the hero.
+  { "an enemy the wolf bites stops out there to fight it", function()
+    local w = run()
+    own(w, C_MARK)
+    local s = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
+    local ent, tw = w.ent, w.towerSlot
+    local function out() return math.sqrt((ent.x[s] - ent.x[tw]) ^ 2 + (ent.y[s] - ent.y[tw]) ^ 2) / SUB end
+    local bitten
+    playTo(w, 200, function(kind, a, b, x, y, v)
+      if kind == "shot" and v == WOLF_BITE and b == ent.id[s] and not bitten then bitten = out() end
+    end)
+    check(bitten and bitten > 40, "bitten out in the arena: " .. tostring(bitten))
+    playTo(w, 300)
+    check(out() > 40, "and held there: " .. out())
+  end },
+
+  -- Intent: the hawk goes to the enemy it was sent at and fights it, also
+  -- where a standing enemy is nearer the hero than a walking one.
+  { "the hawk flies to the enemy its dive hits and fights it", function()
+    local w = run()
+    -- No wolf: it would hold the walker.
+    own(w, C_LONE_WOLF)
+    local far = World.spawnEnemy(w, SWARMER, 0)
+    w.ent.hp[far], w.ent.maxHp[far] = 1000000, 1000000
+    -- A few steps in from the spawn ring, past the dive's 70 of old.
+    playTo(w, 5)
+    local wall = park(w, SWARMER, 0, 10)
+    own(w, C_HAWK)
+    local dived, struck = nil, {}
+    playTo(w, 100, function(kind, a, b, x, y, v)
+      if kind == "shot" and v == HAWK_DIVE and not dived then dived = b end
+      if kind == "shot" and v == HAWK_TALON then struck[b] = (struck[b] or 0) + 1 end
+    end)
+    eq(dived, w.ent.id[far], "the dive takes the walker at the arena's edge")
+    check((struck[dived] or 0) > 0, "the hawk fights it")
+    eq(struck[w.ent.id[wall]], nil, "and not the enemy at the hero")
+  end },
+
+  -- Intent: a hawk whose dive does not kill its enemy fights that enemy
+  -- next, also where the hawk's own order would now take another.
+  { "the hawk keeps the enemy its dive hit, also once that one stops walking", function()
+    local w = run()
+    own(w, C_LONE_WOLF)
+    local near = World.spawnEnemy(w, SWARMER, 0, 40 * SUB)
+    -- The other side of the tower, so the hawk never passes one on its way
+    -- to the other.
+    local far = World.spawnEnemy(w, SWARMER, #Sim.Int.UX / 2, 80 * SUB)
+    for _, s in ipairs({ near, far }) do w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000 end
+    playTo(w, 5)
+    own(w, C_HAWK)
+    local dived, struck = nil, {}
+    playTo(w, 100, function(kind, a, b, x, y, v)
+      if kind == "shot" and v == HAWK_DIVE and not dived then
+        dived = b
+        -- It reaches its stop on the tick of the dive: the other one is
+        -- now the only walker.
+        w.ent.dist[near], w.ent.speed[near] = 0, 0
+      end
+      if kind == "shot" and v == HAWK_TALON then struck[b] = true end
+    end)
+    eq(dived, w.ent.id[near], "the dive takes the nearer walker")
+    check(struck[dived], "the hawk fights it")
+    eq(struck[w.ent.id[far]], nil, "and not the enemy still walking in")
   end },
 
   { "Lone Wolf sends the pet off, adds 20% damage and closes the training", function()
@@ -333,8 +428,8 @@ local tests = {
       if kind == "hit" and b == id and cur == WOLF_BITE then hits[#hits + 1] = { t, (v - v % 2) / 2 } end
     end)
     check(#commands >= 4, "Kill Commands: " .. #commands)
-    -- A rank-1 bite of 60% of 36, and that bite with Kill Command's +150%.
-    local plain, boosted = 21, 52
+    -- A rank-1 bite of 33% of 36, and that bite with Kill Command's +150%.
+    local plain, boosted = 11, 27
     for k = 1, #commands - 1 do
       local n = 0
       for _, h in ipairs(hits) do
@@ -375,6 +470,8 @@ local tests = {
 
   { "a trap is thrown where a walking enemy will be in 1 s", function()
     local w = run()
+    -- No wolf: it would hold the swarmer out of the trap's reach.
+    own(w, C_LONE_WOLF)
     own(w, C_EXPLOSIVE)
     local s = World.spawnEnemy(w, SWARMER, 0)
     w.ent.hp[s], w.ent.maxHp[s] = 1000000, 1000000
@@ -542,8 +639,8 @@ local tests = {
     eq(row("wards", W_LONE_WOLF).tags, nil, "Lone Wolf carries no beast tag")
     -- Health, speed, leash and Armor share per beast.
     local beasts = {
-      { P_WOLF, 300, 384, 30, 10000 }, { P_BOAR, 330, 448, 50, 15000 }, { P_GORILLA, 400, 352, 50, 12500 },
-      { P_SERPENT, 260, 384, 50, 5000 }, { P_HOUND, 360, 384, 50, 10000 },
+      { P_WOLF, 300, 384, 100, 10000 }, { P_BOAR, 330, 448, 100, 15000 }, { P_GORILLA, 400, 352, 100, 12500 },
+      { P_SERPENT, 260, 384, 100, 5000 }, { P_HOUND, 360, 384, 100, 10000 },
     }
     for _, b in ipairs(beasts) do
       local p = row("pets", b[1])
@@ -552,19 +649,22 @@ local tests = {
       eq(p.leash, b[4], "pet " .. b[1] .. " leash")
       eq(p.armorBp, b[5], "pet " .. b[1] .. " Armor share")
       eq(p.reach, 3, "pet " .. b[1] .. " reach")
-      if b[1] == P_WOLF then
-        eq(p.sel, nil, "the wolf takes the enemy nearest to it")
-      else
-        eq(p.sel[1].filter, D.F_MARK, "a drafted beast hunts the casters first")
-        eq(p.sel[1].param, D.MARK_CASTER, "a drafted beast hunts the casters first")
-        eq(p.sel[2].filter .. " " .. p.sel[2].score, D.F_ANY .. " " .. D.S_NEAREST, "then the enemy nearest to it")
+      eq(p.stay, 1, "pet " .. b[1] .. " stays on its enemy")
+      local walk = 1
+      if b[1] ~= P_WOLF then
+        eq(p.sel[1].filter .. " " .. p.sel[1].param, D.F_MARK .. " " .. D.MARK_CASTER,
+          "a drafted beast hunts the casters first")
+        walk = 2
       end
+      eq(p.sel[walk].filter .. " " .. p.sel[walk].param, D.F_MARK .. " " .. D.MARK_WALKING, "then the walkers")
+      eq(p.sel[walk + 1].filter .. " " .. p.sel[walk + 1].score, D.F_ANY .. " " .. D.S_NEAREST,
+        "then the enemy nearest to it")
     end
-    eq(row("abilities", WOLF_BITE).tauntTicks, nil, "the wolf holds nobody")
-    eq(row("abilities", BOAR_GORE).power, 10500, "the boar's gore 105%")
+    eq(row("abilities", WOLF_BITE).tauntTicks, 40, "the wolf holds what it bites")
+    eq(row("abilities", BOAR_GORE).power, 5800, "the boar's gore 58%")
     eq(row("abilities", BOAR_GORE).tauntTicks, 40, "and its hold")
-    eq(row("abilities", GORILLA_SMASH).power, 7500, "the gorilla's smash 75%")
-    eq(row("abilities", HOUND_BITE).power, 7500, "the hound's bite 75%")
+    eq(row("abilities", GORILLA_SMASH).power, 4100, "the gorilla's smash 41%")
+    eq(row("abilities", HOUND_BITE).power, 4100, "the hound's bite 41%")
     eq(row("abilities", HOUND_BITE).tauntTicks, 40, "and its hold")
     eq(row("abilities", BOAR_CHARGE).range, 30, "the charge from 30")
     eq(row("abilities", BOAR_CHARGE).sel[1].param, D.MARK_CASTING, "a caster first")
@@ -577,17 +677,20 @@ local tests = {
     eq(row("cards", C_CALL_PET).maxRank, 2, "the wolf grows to rank II")
     for _, id in ipairs({ C_BOAR, C_GORILLA, C_SERPENT }) do eq(row("cards", id).rarity, 3, "beast " .. id .. " is Rare") end
     eq(row("cards", C_HOUND).rarity, 4, "the Core Hound is Epic")
-    -- The hawks: one at a time, never struck, within 30 of the tower.
+    -- The hawks: one at a time, never struck, anywhere in the arena.
     eq(row("abilities", SUMMON_HAWK).petCap, 1, "one hawk")
-    eq(row("pets", P_HAWK).leash, 30, "within 30")
+    eq(row("pets", P_HAWK).leash, 100, "as far as enemies appear")
     eq(row("pets", P_HAWK).hp, 1, "a hawk")
-    eq(row("pets", P_HAWK).speed, 600, "flies faster than any beast runs")
+    eq(row("pets", P_HAWK).speed, 1800, "flies faster than any beast runs")
     eq(row("pets", P_WRATH_HAWK).speed, row("pets", P_HAWK).speed, "Bestial Wrath's hawks as fast")
     eq(row("pets", P_WRATH_HAWK).life, row("buffs", WRATH_BUFF).duration, "and they stay while Bestial Wrath lasts")
-    eq(row("abilities", HAWK_DIVE).sel[1], row("abilities", AIMED).sel[1], "the dive takes the mark first")
-    eq(#row("abilities", HAWK_DIVE).sel, 2, "the dive: the mark, then the nearest")
-    eq(row("abilities", HAWK_DIVE).sel[2].score, D.S_NEAREST, "then the nearest")
-    eq(row("abilities", HAWK_TALON).power, 4900, "talons 49%")
+    local sel = row("abilities", HAWK_DIVE).sel
+    eq(row("pets", P_HAWK).sel, sel, "the hawk takes the dive's order")
+    eq(row("pets", P_WRATH_HAWK).sel, sel, "and so do Bestial Wrath's")
+    eq(sel[1].filter .. " " .. sel[1].param, D.F_MARK .. " " .. HUNT, "the marked enemy first")
+    eq(sel[2].param, D.MARK_WALKING, "then the walkers")
+    eq(row("abilities", HAWK_DIVE).range, row("pets", P_HAWK).leash - 1, "the dive reaches all but the spawn ring")
+    eq(row("abilities", HAWK_TALON).power, 2700, "talons 27%")
     eq(row("cards", 1293241).triggers[1].b, 1, "each summon dives once")
     eq(row("abilities", HAWK_TALON).cd, 15, "every 15 ticks")
   end },
@@ -754,7 +857,8 @@ local tests = {
     local resets = {}
     for _, t in ipairs(row("tree", 11).triggers) do resets[#resets + 1] = t.a end
     eq(table.concat(resets, " "), EXPLOSIVE .. " " .. IMMOLATION .. " " .. FREEZING, "Wildfire readies every trap")
-    eq(row("tree", 4).mods[2].tag, BEAST, "Bestial Swiftness: the beast's leash")
+    eq(row("tree", 4).mods[1].tag, BEAST, "Bestial Swiftness: the beast's speed")
+    eq(row("tree", 4).mods[2].tag, BEAST, "and the beast's damage, not the hawks'")
     eq(row("tree", 5).mods[1].tag, WRATH_T, "Improved Wrath: Bestial Wrath only")
     eq(row("tree", 5).mods[2].tag, WRATH_T, "and its hawks' life only")
     eq(row("tree", 9).mods[1].tag, SCATTER_T, "Improved Scatter Shot: Scatter Shot only")
@@ -1062,7 +1166,7 @@ local tests = {
     eq(pet(P_HAWK).life, ab(SUMMON_HAWK).cd, "a hawk fights until the next")
     local faces = {
       CARD_75 = pct(auto.power) .. "% shot every " .. sec1(auto.cd) .. " s, range " .. n(auto.range),
-      CARD_883 = "1 wolf guards the tower, " .. pct(ab(WOLF_BITE).power) .. "% bites",
+      CARD_883 = "1 wolf: holds foes, " .. pct(ab(WOLF_BITE).power) .. "% bites",
       CARD_1293241 = "1 hawk every " .. sec(ab(SUMMON_HAWK).cd) .. " s: " .. pct(ab(HAWK_DIVE).power) .. "% dive, fights",
       CARD_409379 = "+" .. pct(kc.mods[1].value) .. "% on " .. n(kc.charges) .. " beast hits, every "
         .. sec(ab(KILL_COMMAND).cd) .. " s",
@@ -1131,8 +1235,8 @@ local tests = {
         .. n(ab(LAVA_BREATH).jumps) .. " enemies and slows their casts.",
       NODE_HUNTER_7_FACE = "The draft can offer Lone Wolf: no pet, and " .. pct(ward(3606).mods[1].value)
         .. "% more damage for everything else.",
-      NODE_HUNTER_4_FACE = "The beast runs " .. pct(node(4).mods[1].value) .. "% faster and hunts "
-        .. n(node(4).mods[2].value) .. " farther from the tower.",
+      NODE_HUNTER_4_FACE = "The beast runs " .. pct(node(4).mods[1].value) .. "% faster and deals "
+        .. pct(node(4).mods[2].value) .. "% more.",
       NODE_HUNTER_5_FACE = "Bestial Wrath lasts " .. sec1(wrath.duration * node(5).mods[1].value / BP)
         .. " s longer, its hawks stay as long, and " .. n(ab(WRATH_HAWKS).count) .. " more hawks dive in.",
       NODE_HUNTER_6_FACE = "Ultimate: for " .. sec(rf.duration) .. " s, Auto Shot and the shots fire "
@@ -1166,8 +1270,7 @@ local tests = {
     local gore, smash, lava = ab(3023), ab(3026), st(ab(LAVA_BREATH).status)
     local sniped = bf(card(1310687).triggers[1].a)
     local notes = {
-      CARD_1293241_NOTE = "It fights " .. sec(pet(P_HAWK).life) .. " s within " .. n(pet(P_HAWK).leash)
-        .. " of the tower",
+      CARD_1293241_NOTE = "It flies to its enemy and fights " .. sec(pet(P_HAWK).life) .. " s",
       CARD_19434_NOTE = "A " .. sec1(ab(AIMED).busy) .. " s cast, every " .. sec(ab(AIMED).cd) .. " s",
       CARD_2643_NOTE = "The " .. n(ab(MULTI).cap) .. " nearest within " .. n(ab(MULTI).radius),
       CARD_1495_NOTE = n(ctr(MONGOOSE_C).cap) .. " charges at most, kept " .. sec(ctr(MONGOOSE_C).decay) .. " s",
@@ -1457,8 +1560,9 @@ local tests = {
         .. sec(frostWard.tripLife) .. " s every enemy within " .. slick.radius .. " of it is slowed " .. pct(slick.slowBp)
         .. "%",
       "(kit card " .. C_CALL_PET .. ") holds it from the start: " .. wolf.hp .. " health and the tower's Armor, a "
-        .. pct(bite.power) .. "% bite every " .. sec(bite.cd) .. " s at the enemy nearest to it within " .. wolf.leash
-        .. " of the tower.",
+        .. pct(bite.power) .. "% bite every " .. sec(bite.cd) .. " s that holds its enemy on the wolf for "
+        .. sec(bite.tauntTicks) .. " s.",
+      "anywhere within " .. wolf.leash .. " of the tower, where the enemies appear",
       "calls it again " .. sec(call.cd) .. " s after it falls",
       "gains a rank every " .. slot.growWaves .. " waves it holds the slot",
       "(" .. row("counters", MONGOOSE_C).cap .. " at most, emptied " .. sec(row("counters", MONGOOSE_C).decay)
@@ -1469,7 +1573,7 @@ local tests = {
       "Wildfire Bomb: " .. pct(ab(ULT_WILD).power) .. "% Fire and a burn on every enemy",
       "+" .. pct(3500) .. "% of its rank-1 power per rank",
       -- The tree.
-      "the beast runs " .. pct(node(4).mods[1].value) .. "% faster and hunts " .. node(4).mods[2].value .. " farther",
+      "the beast runs " .. pct(node(4).mods[1].value) .. "% faster and deals " .. pct(node(4).mods[2].value) .. "% more |",
       "Bestial Wrath and its hawks last " .. pct(node(5).mods[1].value) .. "% longer, and " .. ab(WRATH_HAWKS).count
         .. " more hawks",
       "Scatter Shot every " .. sec(math.floor(scatter.cd * BP / (BP + node(9).mods[1].value) + 0.5)) .. " s |",
@@ -1490,7 +1594,7 @@ local tests = {
         .. "for Survival"):format(feel[1].farDeaths, feel[2].farDeaths, feel[3].farDeaths),
       "at most " .. T.randomGate(T.classFile("HUNTER").options) .. " (`randomGate`)",
     }
-    eq(node(4).mods[2].stat .. " " .. node(5).mods[1].stat, D.M_LEASH .. " " .. D.M_BUFF_DURATION, "nodes 4 and 5")
+    eq(node(4).mods[1].stat .. " " .. node(5).mods[1].stat, D.M_MOVE .. " " .. D.M_BUFF_DURATION, "nodes 4 and 5")
     eq(wrath.mods[1].value, BP, "Bestial Wrath: double damage")
     for _, p in ipairs(phrases) do check(page:find(p, 1, true), "hunter.md says: " .. p) end
     -- A number the page states twice is held at each place.
@@ -1541,8 +1645,8 @@ local tests = {
     eq(arcane.sel[2].score, D.S_NEAREST, "Arcane Shot: else the nearest")
     local phrases = {
       "every " .. sec(ab(SUMMON_HAWK).cd) .. " s a hawk dives for " .. pct(dive.power) .. "% on the marked enemy, else "
-        .. "the nearest within " .. dive.range .. ", then fights for " .. sec(hawk.life) .. " s within " .. hawk.leash
-        .. " of the tower, " .. pct(talon.power) .. "% every " .. sec(talon.cd) .. " s.",
+        .. "the nearest still walking in, else the nearest, within " .. dive.range .. ", flies to it and fights it for "
+        .. sec(hawk.life) .. " s, " .. pct(talon.power) .. "% every " .. sec(talon.cd) .. " s.",
       "**Kill Command**: every " .. sec(ab(KILL_COMMAND).cd) .. " s, the beast's next " .. kc.charges .. " hits within "
         .. sec(kc.duration) .. " s deal +" .. pct(kc.mods[1].value) .. "%.",
       "every " .. sec(intim.cd) .. " s the beast's sure crit for " .. pct(intim.power) .. "% stuns for "
@@ -1553,7 +1657,7 @@ local tests = {
         .. "% and a " .. sec(charge.stunTicks) .. " s stun",
       "Gorilla: " .. pct(smash.power) .. "% smashes that hold, and every " .. sec(stomp.cd) .. " s a "
         .. pct(stomp.power) .. "% Nature stomp within " .. stomp.radius .. " of it.",
-      "a " .. pct(breath.power) .. "% Nature breath every " .. sec(breath.cd) .. " s at range " .. breath.range,
+      "an " .. pct(breath.power) .. "% Nature breath every " .. sec(breath.cd) .. " s at range " .. breath.range,
       "Core Hound: " .. pct(hbite.power) .. "% bites that hold, and every " .. sec(lava.cd) .. " s a Lava Breath on "
         .. lava.jumps .. " enemies, " .. pct(lava.power) .. "% Fire and a burn that slows their casts by "
         .. pct(row("statuses", LAVA_BURN).castSlowBp) .. "%.",
