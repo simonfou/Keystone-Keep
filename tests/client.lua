@@ -269,8 +269,8 @@ local LAYERS = { BACKGROUND = true, BORDER = true, ARTWORK = true, OVERLAY = tru
 local BLENDS = { DISABLE = true, BLEND = true, ALPHAKEY = true, ADD = true, MOD = true }
 local WRAPS = { CLAMP = true, REPEAT = true, MIRROR = true, CLAMPTOBLACK = true, CLAMPTOBLACKADDITIVE = true,
   CLAMPTOWHITE = true }
-local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetAlpha", "SetColorTexture", "SetVertexColor",
-  "SetTexture", "SetTexCoord", "SetBlendMode", "SetText", "Show", "Hide", "SetAtlas",
+local COUNTED = { "SetPoint", "SetSize", "SetWidth", "SetHeight", "SetAlpha", "SetColorTexture", "SetVertexColor",
+  "SetTexture", "SetTexCoord", "SetDesaturated", "SetBlendMode", "SetText", "Show", "Hide", "SetAtlas",
   "SetPortraitTextureFromCreatureDisplayID", "SetFont" }
 -- The atlases every mock client has, with Forever's sizes (UiTextureAtlasMember, build 70888: the
 -- -c60 members of the elite frames, the 1x members of the settings gear).

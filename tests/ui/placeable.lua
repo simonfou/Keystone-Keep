@@ -108,37 +108,46 @@ local function near(actual, expected, what)
   check(math.abs(actual - expected) <= 0.011, ("%s: %.3f, not %.3f"):format(what, actual, expected))
 end
 
-test("placeable: each class's icon reads its full wait once placed, and 10 less ten seconds later", function()
+-- The window's status line: its one unwrapped font string.
+local function line(c)
+  for _, r in ipairs(c.env.KeystoneKeepFrame.children) do
+    if r.kind == "FontString" and r.wrap == false then return r.text end
+  end
+end
+
+test("placeable: each class's icon and line read the full wait, 10 less ten seconds later, then ready", function()
   for _, object in ipairs(OBJECTS) do
     local class, texture, wait = object[1], object[2], object[3]
-    local c, ns = run(class)
+    local c, ns, world = run(class)
+    local ready = string.format(ns.L.PLACE_READY_FMT, ns.L["PLACE_" .. class])
     eq(icon(ns).art.file, texture, class .. ": the object's icon")
     shows(ns, 0, class .. " before")
+    eq(line(c), ready, class .. " before: the line")
     click(c, ns, "LeftButton")
     shows(ns, wait, class .. " placed")
+    eq(tonumber(line(c):match("(%d+) s$")), wait, class .. " placed: the line's seconds")
     near(dark(ns), 1, class .. ": all dark when placed")
     c.advance(10, STEP)
     shows(ns, wait - 10, class .. " ten seconds on")
+    eq(tonumber(line(c):match("(%d+) s$")), wait - 10, class .. " ten seconds on: the line's seconds")
     near(dark(ns), (wait - 10) / wait, class .. ": the share still to run")
-  end
-end, nil, 3)
 
-test("placeable: the number goes and the colour and gold edge come back when the wait is over", function()
-  local c, ns, world = run("HUNTER")
-  click(c, ns, "LeftButton")
-  local frames = 0
-  repeat
-    if ns.Panels.current() == "draft" then
-      local offer = ns.Panels.frames.draft.offers[1]
-      if offer.enabled then c.click(offer) end
-    end
-    c.frame(STEP)
-    frames = frames + 1
-    check(world.status == "running" and frames < 4000, "the wait ends during the run")
-  until world.abl.acc[ns.Sim.Trigger.rowOf(world, world.spec.tower.placeable)] <= 0
-  c.advance(0.25, STEP)
-  shows(ns, 0, "ready again")
-end, nil, 1)
+    local row = ns.Sim.Trigger.rowOf(world, world.spec.tower.placeable)
+    local frames = 0
+    repeat
+      if ns.Panels.current() == "draft" then
+        local offer = ns.Panels.frames.draft.offers[1]
+        if offer.enabled then c.click(offer) end
+      end
+      c.frame(STEP)
+      frames = frames + 1
+      check(world.status == "running" and frames < 4000, class .. ": the wait ends during the run")
+    until world.abl.acc[row] <= 0
+    c.advance(0.25, STEP)
+    shows(ns, 0, class .. " ready again")
+    eq(line(c), ready, class .. " ready again: the line")
+  end
+end, nil, 20)
 
 test("placeable: with Trap Discipline a new trap's icon starts at 27", function()
   local c, ns, world = run("HUNTER")
@@ -250,7 +259,8 @@ test("placeable: a refresh that changes nothing calls no widget of the icon", fu
   c.resetCalls()
   ns.Window.updateHud()
   for name, part in pairs(i) do
-    for _, method in ipairs({ "Show", "Hide", "SetText", "SetTexture", "SetSize", "SetPoint", "SetFont" }) do
+    for _, method in ipairs({ "Show", "Hide", "SetText", "SetTexture", "SetDesaturated", "SetSize", "SetHeight",
+      "SetPoint", "SetFont" }) do
       eq(c.callsOf(part, method), 0, name .. ": " .. method)
     end
   end
