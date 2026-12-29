@@ -4,7 +4,7 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
-## Unreleased
+## 0.1.2: pets that fight, an easier +1 and the placeable's icon
 
 ### Changed
 
@@ -38,11 +38,6 @@ rules and the content are versioned separately inside the addon.
   until your mouse is over it, then takes your clicks. The combat checkbox is
   now "In combat", with Hide (the default), Fade and Play on; a box you had
   ticked reads as Fade.
-- Friends' best scores on the Leaderboard, in development copies only until
-  two players have tested them in game: with "Share best scores with
-  friends" checked in Options (off at install), a Friends tab shows each
-  friend's best win and best Endless run, which your copy plays again to
-  verify. A released copy shows and sends nothing of it.
 
 ### Fixed
 

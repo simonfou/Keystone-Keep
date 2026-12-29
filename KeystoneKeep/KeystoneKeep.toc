@@ -2,7 +2,7 @@
 ## Title: Keystone Keep
 ## Notes: A survivor-style tower defense mini-game for flights and other downtime.
 ## Author: Keystone Keep contributors
-## Version: 0.1.1
+## Version: 0.1.2
 ## Category: Minigames
 ## SavedVariables: KeystoneKeepDB
 ## IconTexture: Interface\Icons\Spell_Nature_BloodLust

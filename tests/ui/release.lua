@@ -171,3 +171,21 @@ test("release: tools/package.sh refuses a tag, a TOC and a changelog that differ
     end
   end)
 end)
+
+-- The owner's words for 0.1.2: "friends' scores stay closed", so the text a
+-- player reads of a release promises none while Friends.TESTED is false.
+test("release: the changelog's newest section and the store text promise no friends' scores while they are untested", function()
+  local ns = T.client().start()
+  if ns.Friends.TESTED then return end
+  local function read(path)
+    local f = assert(io.open(T.root .. "/" .. path, "rb"))
+    local text = f:read("*a")
+    f:close()
+    return text
+  end
+  local changelog = read("CHANGELOG.md")
+  local first = changelog:find("\n## ", 1, true)
+  local newest = changelog:sub(first, (changelog:find("\n## ", first + 1, true) or #changelog + 1) - 1)
+  check(not newest:lower():find("friend", 1, true), "the newest changelog section names no friends' scores")
+  check(not read("docs/store.md"):lower():find("friend", 1, true), "the store text names no friends' scores")
+end)

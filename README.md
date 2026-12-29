@@ -216,6 +216,11 @@ To release:
    `dist/KeystoneKeep.zip`, the addon folder alone, from the tagged commit
    and not from the working tree. It refuses a tag that the TOC or the
    changelog contradicts. It needs `unzip`.
+4. Publish: push `main` and the tag, create the GitHub release from the zip
+   and the store text, and upload the same zip to the addon's CurseForge
+   project (id in the TOC's `X-Curse-Project-ID`) with its API token. The
+   upload starts CurseForge's review of the file, and its answer names the
+   file's id.
 
 [docs/store.md](docs/store.md) holds the text for a release page or an addon
 site.
