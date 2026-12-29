@@ -767,7 +767,7 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   from the next frame, so a paused scene never holds one; the end screen
   and a draft let it finish and stand.
 - **Cards carry their own text**: each card holds its face name, tooltip
-  and icon FileDataID, and uses an icon both clients have. A spell id is
+  and icon FileDataID, and uses an icon Forever has. A spell id is
   only an optional reference for a tooltip link: many Forever ids are
   missing from Classic Era, and one id can name different spells across
   eras.

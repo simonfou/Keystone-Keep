@@ -9,10 +9,13 @@ local STEP = 0.05
 local TRAP_DISCIPLINE = 1310496
 
 -- Each class's object: the icon of its tree node and its wait in seconds
--- before talents and cards, as the approved drawing lists them.
+-- before talents and cards, as the approved drawing lists them, except that
+-- Void Tendrils (spell_priest_voidtendrils) and Ring of Frost
+-- (spell_frost_ring of frost) have the icons of their own spells, asked for
+-- because a gear and a shadow doll do not fit those names.
 local OBJECTS = {
   { "HUNTER", 135840, 45 }, { "WARRIOR", 132483, 100 }, { "PALADIN", 135127, 60 }, { "ROGUE", 132289, 40 },
-  { "PRIEST", 136243, 60 }, { "SHAMAN", 136097, 120 }, { "MAGE", 136203, 60 }, { "WARLOCK", 136162, 60 },
+  { "PRIEST", 537022, 60 }, { "SHAMAN", 136097, 120 }, { "MAGE", 464484, 60 }, { "WARLOCK", 136162, 60 },
   { "DRUID", 136063, 60 },
 }
 
@@ -148,6 +151,21 @@ test("placeable: each class's icon and line read the full wait, 10 less ten seco
     eq(line(c), ready, class .. " ready again: the line")
   end
 end, nil, 20)
+
+test("placeable: every tree node named for the object shows its icon", function()
+  for _, object in ipairs(OBJECTS) do
+    local class, texture = object[1], object[2]
+    local _, ns, world = run(class)
+    local name = ns.L["PLACE_" .. class]
+    for i = 1, world.spec.nodeN do
+      local node = world.spec.nodes[i]
+      local title = ns.L["NODE_" .. class .. "_" .. node.id]
+      if node.placeable == 1 or title:sub(1, #name) == name then
+        eq(ns.Panels.frames.talents.nodes[i].icon.file, texture, class .. ": " .. title .. " in the tree")
+      end
+    end
+  end
+end, nil, 2)
 
 test("placeable: with Trap Discipline a new trap's icon starts at 27", function()
   local c, ns, world = run("HUNTER")
