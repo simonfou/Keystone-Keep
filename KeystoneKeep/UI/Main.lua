@@ -26,6 +26,12 @@ local noted, notedEndless
 -- the end screen. Not saved: an Endless run that ended is not resumed.
 Main.runEndlessBest = false
 
+-- The ended Rush's time in seconds, whether it is its class's new fastest,
+-- and the achievement steps reached during the Rush on screen.
+Main.rushTime = nil
+Main.rushRecord = false
+Main.rushNews = {}
+
 -- The achievement steps the run earned (UI/Achievements.lua), each
 -- { row, from, to }, for the end screen; empty when it earned none. Kept
 -- with the points.
@@ -131,6 +137,7 @@ end
 -- A run of another class that has ended goes with its end screen, so
 -- every screen left reads the class chosen.
 function Main.setClass(class)
+	Main.leaveRush()
 	if Main.runInProgress() or not offered(class) or not ns.db then
 		return false
 	end
@@ -148,6 +155,7 @@ end
 -- Steps the chosen class through Main.classes() by step, wrapping around,
 -- past any class whose set fails to compile.
 function Main.cycleClass(step)
+	Main.leaveRush()
 	if Main.runInProgress() then
 		return false
 	end
@@ -201,6 +209,9 @@ end
 function Main.chooseClass(name)
 	local L = ns.L
 	local class = named(name)
+	if class then
+		Main.leaveRush()
+	end
 	if class and Main.runInProgress() then
 		ns.Api.print(L.CLASS_IN_RUN)
 	elseif class and Main.setClass(class) then
@@ -213,6 +224,40 @@ function Main.chooseClass(name)
 		end
 		ns.Api.print(string.format(L.CLASS_LIST_FMT, table.concat(names, ", ")))
 	end
+end
+
+local rushSpecs = {}
+
+-- The class's compiled Rush content (Content/Rush.lua), marked rush, or
+-- nil when it does not compile.
+function Main.rushSpec(class)
+	local spec = rushSpecs[class]
+	if spec == nil then
+		local Rush = ns.Content and ns.Content.rush
+		local ok, compiled = false, nil
+		if Rush and Main.spec(class) then
+			ok, compiled = pcall(function()
+				return ns.Sim.compile(Rush.set(class))
+			end)
+		end
+		spec = ok and compiled or false
+		if spec then
+			spec.rush = true
+		end
+		rushSpecs[class] = spec
+	end
+	return spec or nil
+end
+
+-- Whether world, the one on screen by default, is a Rush.
+function Main.isRush(world)
+	world = world or ns.Driver.getWorld()
+	return world ~= nil and world.spec ~= nil and world.spec.rush == true
+end
+
+-- Whether a Rush is saved away from the screen.
+function Main.rushWaiting()
+	return ns.db ~= nil and ns.db.rush ~= nil and not Main.isRush()
 end
 
 -- The class's compiled content, or nil when it does not compile.
@@ -303,6 +348,151 @@ local function headerFor(class, level)
 	return ns.Sim.Progress.header(spec, profile, class, level, ns.Api.freshSeed())
 end
 
+local function faultOf(fault)
+	return {
+		message = fault.message,
+		tick = fault.tick,
+		stack = fault.stack and string.sub(fault.stack, 1, MAX_STACK),
+		version = fault.version,
+	}
+end
+
+-- A snapshot of the world on screen, or the last good one.
+local function snapshotOf(world)
+	local ok, snap = pcall(ns.Sim.snapshot, world)
+	if ok and type(snap) == "string" then
+		return snap
+	end
+	return ns.Driver.lastGood
+end
+
+-- Puts the ranked run on screen, or the lack of one, into the saved data:
+-- at logout, and as a Rush takes the screen.
+local function writeRanked()
+	local db = ns.db
+	local Driver = ns.Driver
+	local world = Driver.getWorld()
+	if not world then
+		if not Main.restoreFailed then
+			db.run = nil
+		end
+		return
+	end
+	local fault = Driver.fault
+	if fault then
+		db.run = Driver.lastGood
+		db.fault = faultOf(fault)
+		return
+	end
+	-- A won run is kept for the Endless its victory screen offers. A lost
+	-- one, an Endless run that ended included, has nothing left to resume.
+	if world.status == "running" or world.status == "won" then
+		db.run = snapshotOf(world)
+		if not Main.unranked then
+			db.fault = nil
+		end
+	else
+		db.run = nil
+		db.fault = nil
+	end
+end
+
+local function forgetRush()
+	local db = ns.db
+	db.rush, db.rushFault, db.rushDraft, db.rushActive = nil, nil, nil, nil
+end
+
+-- The same for the Rush on screen, in its own place. One that ended is not
+-- kept.
+local function writeRush()
+	local Driver = ns.Driver
+	local world = Driver.getWorld()
+	forgetRush()
+	if Driver.fault then
+		ns.db.rush = Driver.lastGood
+		ns.db.rushFault = faultOf(Driver.fault)
+	elseif world.status == "running" then
+		ns.db.rush = snapshotOf(world)
+	end
+	if ns.db.rush then
+		ns.db.rushDraft = Driver.waited
+	end
+end
+
+local restoreRun
+
+-- Saves the Rush on screen and puts the ranked run back, paused. Every
+-- action on the ranked run goes through here first.
+function Main.leaveRush()
+	if not Main.isRush() then
+		return
+	end
+	writeRush()
+	ns.Driver.setWorld(nil)
+	restoreRun()
+	ns.Window.refresh()
+end
+
+-- Puts the saved Rush back on screen, paused. Returns whether it did: one
+-- that no longer loads is dropped, since it would block every later Rush.
+function Main.resumeRush()
+	local db = ns.db
+	local saved = db.rush
+	if not saved or Main.isRush() then
+		return false
+	end
+	local ok, world, err = pcall(ns.Sim.restore, saved, Main.rushSpec)
+	if not ok or type(world) ~= "table" then
+		forgetRush()
+		ns.Api.print(string.format(ns.L.RUSH_RESTORE_FAILED, tostring(ok and err or world)))
+		return false
+	end
+	local fault, waited = db.rushFault, db.rushDraft
+	writeRanked()
+	forgetRush()
+	Main.rushNews = {}
+	ns.Driver.pause("user")
+	ns.Driver.setWorld(world, saved)
+	ns.Driver.waited = waited or 0
+	if fault and fault.version == ns.version then
+		ns.Driver.markFaulted(fault.message, fault.tick, fault.stack)
+	end
+	return true
+end
+
+-- A new Rush of class with the ultimate of tree node ult. The ranked run
+-- on screen is saved first and stays as it is.
+function Main.startRush(class, ult)
+	local L = ns.L
+	if ns.state.inCombat and not ns.state.playsOn then
+		ns.Api.print(L.IN_COMBAT)
+		return
+	end
+	local spec = Main.simReady() and Main.rushSpec(class)
+	if not spec then
+		ns.Api.print(L.NO_SIM)
+		return
+	end
+	local header = ns.Content.rush.header(spec, class, ult, ns.Api.freshSeed())
+	local ok, world = pcall(ns.Sim.newRun, header, spec)
+	if not ok or type(world) ~= "table" then
+		ns.Api.print(string.format(L.RUN_START_FAILED, tostring(world)))
+		return
+	end
+	if not Main.isRush() then
+		writeRanked()
+	end
+	forgetRush()
+	Main.rushNews = {}
+	Main.rushTime, Main.rushRecord = nil, false
+	ns.Window.mainMenu = false
+	ns.Window.screen = nil
+	ns.Window.options = false
+	ns.Driver.setWorld(world)
+	ns.Window.show()
+	ns.Driver.unpause("user")
+end
+
 local function startRun(header)
 	local L = ns.L
 	if not Main.simReady() then
@@ -322,6 +512,7 @@ local function startRun(header)
 		ns.Api.print(string.format(L.RUN_START_FAILED, tostring(world)))
 		return
 	end
+	Main.leaveRush()
 	Main.restoreFailed = false
 	Main.unranked = false
 	Main.runPaid = 0
@@ -351,6 +542,10 @@ end
 function Main.restart()
 	local world = ns.Driver.getWorld()
 	local header = world and world.header
+	if Main.isRush() then
+		Main.startRush(header.class, header.ult)
+		return
+	end
 	if not header or not Main.spec(header.class) then
 		Main.newRun()
 		return
@@ -361,6 +556,15 @@ end
 -- Drops the run in progress.
 function Main.abandon()
 	if not Main.runInProgress() then
+		return
+	end
+	if Main.isRush() then
+		forgetRush()
+		ns.Window.mainMenu = false
+		ns.Window.screen = nil
+		ns.Driver.setWorld(nil)
+		restoreRun()
+		ns.Window.refresh()
 		return
 	end
 	dropRun()
@@ -403,6 +607,8 @@ function Main.resetProgress()
 		end
 	end
 	dropRun()
+	forgetRush()
+	db.rushBest = nil
 	db.resetBest = floors
 	db.profile = ns.Sim.Progress.load(nil)
 	db.records = ns.Sim.Records.load(nil)
@@ -426,7 +632,7 @@ end
 -- Endless run, which only a win opens.
 function Main.canAdvance(world)
 	local profile = Main.profile(world.header.class)
-	if (world.status ~= "won" and not world.endless) or not profile or not Main.spec(world.header.class) then
+	if Main.isRush(world) or (world.status ~= "won" and not world.endless) or not profile or not Main.spec(world.header.class) then
 		return false
 	end
 	return ns.Sim.Progress.class(profile, world.header.class).unlocked > world.header.keystone
@@ -435,7 +641,7 @@ end
 -- Whether the ended run can go on into Endless: any win can, where its
 -- content allows (Sim.Endless.canStart).
 function Main.canEndless(world)
-	return ns.Sim.Endless.canStart(world)
+	return not Main.isRush(world) and ns.Sim.Endless.canStart(world)
 end
 
 -- The Endless button's tooltip, with its numbers from the rules.
@@ -471,11 +677,59 @@ local function weighAchievements()
 	end
 end
 
+-- The fastest Rush won with class, in seconds, or nil.
+function Main.rushBest(class)
+	local best = ns.db and ns.db.rushBest
+	return best and best[class]
+end
+
+-- Seconds as minutes and seconds, "3:07".
+function Main.clock(seconds)
+	return string.format("%.0f:%02.0f", math.floor(seconds / 60), seconds % 60)
+end
+
+-- A Rush pays nothing, posts nothing and enters no record. Its end keeps
+-- the time taken, card picks included and pauses not, and the class's
+-- fastest. The codex counts it as any run, and so do the achievements the
+-- codex gives, listed apart from the ranked run's.
+local function rushProgress(world)
+	if world.status == "faulted" then
+		return
+	end
+	local Achievements = ns.Achievements
+	if Achievements then
+		local news = Main.rushNews
+		local first = #news + 1
+		Achievements.update(news)
+		for i = first, #news do
+			ns.Api.print(Achievements.newsLine(news[i], true))
+		end
+	end
+	if world.status == "running" then
+		return
+	end
+	Main.rushTime = math.floor(world.tick / ns.Sim.TICK_RATE + ns.Driver.waited)
+	Main.rushRecord = false
+	if world.status == "won" then
+		local class = world.header.class
+		local best = Main.rushBest(class)
+		if not best or Main.rushTime < best then
+			ns.db.rushBest = ns.db.rushBest or {}
+			ns.db.rushBest[class] = Main.rushTime
+			Main.rushRecord = true
+		end
+	end
+end
+
 -- Claims the milestones the run has reached. Called when its wave, draft
 -- or status changes; a claim pays once per class and level. Endless
 -- claims nothing (design.md section 5: only official runs earn points),
 -- but its waves count for the achievements; its end goes to the records.
 function Main.onProgress(world)
+	if Main.isRush(world) then
+		rushProgress(world)
+		return
+	end
 	local h = world.header
 	local profile = Main.profile(h.class)
 	if not profile or world.status == "faulted" or not Main.spec(h.class) then
@@ -619,8 +873,9 @@ end
 -- Appends to parts each achievement step the run earned, then what each
 -- step unlocked: an outfit by its name for the player's faction, a tier 1
 -- piece by the client's name for it once its data is in.
-local function newsLines(parts)
-	local news, Achievements = Main.runAchievements, ns.Achievements
+local function newsLines(parts, news)
+	local Achievements = ns.Achievements
+	news = news or Main.runAchievements
 	if #news > 0 then
 		local faction = ns.Api.playerFaction()
 		for i = 1, #news do
@@ -639,6 +894,24 @@ end
 function Main.endHint(world)
 	local L = ns.L
 	local parts = {}
+	if Main.isRush(world) then
+		local class = world.header.class
+		local name, best = L["CLASS_" .. class], Main.rushBest(class)
+		if world.status == "won" then
+			parts[1] = string.format(L.RUSH_TIME_FMT, Main.clock(Main.rushTime))
+		else
+			parts[1] = string.format(L.RUSH_FELL_FMT, world.wave, world.spec.waveN, Main.clock(Main.rushTime))
+		end
+		if Main.rushRecord then
+			parts[2] = string.format(L.RUSH_RECORD_FMT, name)
+		elseif best then
+			parts[2] = string.format(L.RUSH_BEST_FMT, name, Main.clock(best))
+		else
+			parts[2] = string.format(L.RUSH_NO_BEST_FMT, name)
+		end
+		newsLines(parts, Main.rushNews)
+		return table.concat(parts, "\n")
+	end
 	if world.endless then
 		if world.wave >= ns.Sim.Endless.enrageWave(world.spec) then
 			parts[1] = string.format(L.ENDLESS_ENRAGED_FMT, world.wave)
@@ -734,7 +1007,7 @@ local function onGameMenuHide()
 	ns.Driver.unpause("menu")
 end
 
-local function restoreRun()
+function restoreRun()
 	local saved = ns.db.run
 	if not saved then
 		return
@@ -798,6 +1071,9 @@ function Main.onLogin()
 		ns.Window.reportError(tostring(err))
 	end
 	restoreRun()
+	if ns.db.rushActive then
+		Main.resumeRush()
+	end
 end
 
 -- The snapshot is taken here and nowhere else in normal play: the client
@@ -807,41 +1083,13 @@ function Main.onLogout()
 	if not db then
 		return
 	end
-	local Driver = ns.Driver
-	local world = Driver.getWorld()
-	if not world then
-		if not Main.restoreFailed then
-			db.run = nil
-		end
+	if Main.isRush() then
+		writeRush()
+		db.rushActive = db.rush ~= nil or nil
 		return
 	end
-	local fault = Driver.fault
-	if fault then
-		db.run = Driver.lastGood
-		db.fault = {
-			message = fault.message,
-			tick = fault.tick,
-			stack = fault.stack and string.sub(fault.stack, 1, MAX_STACK),
-			version = fault.version,
-		}
-		return
-	end
-	-- A won run is kept for the Endless its victory screen offers. A lost
-	-- one, an Endless run that ended included, has nothing left to resume.
-	if world.status == "running" or world.status == "won" then
-		local ok, snap = pcall(ns.Sim.snapshot, world)
-		if ok and type(snap) == "string" then
-			db.run = snap
-		else
-			db.run = Driver.lastGood
-		end
-		if not Main.unranked then
-			db.fault = nil
-		end
-	else
-		db.run = nil
-		db.fault = nil
-	end
+	db.rushActive = nil
+	writeRanked()
 end
 
 local function formatMetric(value, pattern)

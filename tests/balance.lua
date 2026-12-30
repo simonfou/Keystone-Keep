@@ -367,7 +367,7 @@ function Balance.play(Sim, class, pickerName, keystone, seed, loadout, opts)
   local ultFrom = opts.ultFrom
   local h = { seed = seed, keystone = keystone, class = class }
   if loadout then h.nodes, h.ult, h.keep = loadout.nodes, loadout.ult, loadout.keep end
-  local w = Sim.newRun(h)
+  local w = Sim.newRun(h, opts.spec)
   local picker = makePicker(pickerName, opts.names, opts.values)
   local after = opts.after
   if opts.start then opts.start(w) end

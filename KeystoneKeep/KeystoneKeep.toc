@@ -53,6 +53,7 @@ Content\Shaman.lua
 Content\Mage.lua
 Content\Warlock.lua
 Content\Druid.lua
+Content\Rush.lua
 Content\Looks.lua
 Content\RosterLooks.lua
 Content\Outfits.lua

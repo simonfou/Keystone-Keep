@@ -42,6 +42,9 @@ local seenWave, seenDraft, seenRefresh, seenBanish, seenStatus
 local holdUntil
 
 Driver.lastCostMs = 0
+-- Seconds the world on screen has waited on a draft, unpaused: what a
+-- Rush's time counts beside its ticks. Set to 0 by setWorld.
+Driver.waited = 0
 
 local function stepWorld()
 	ns.Sim.step(world)
@@ -155,6 +158,7 @@ function Driver.setWorld(newWorld, snapshot)
 	world = newWorld
 	Driver.fault = nil
 	Driver.lastGood = snapshot
+	Driver.waited = 0
 	goodTick = -1
 	holdUntil = nil
 	accumulator = 0
@@ -295,6 +299,10 @@ local function onUpdate(_, elapsed)
 			end
 		end
 		return
+	end
+
+	if world.draft.open == 1 then
+		Driver.waited = Driver.waited + math.min(elapsed, MAX_FRAME_SECONDS)
 	end
 
 	local t0 = ns.Api.profileMs()

@@ -61,7 +61,7 @@ local DEFAULT_Y_SHARE = 0.05
 local BUTTON_W = 130
 local BUTTON_H = 22
 local BUTTON_GAP = 6
-local MENU_BUTTONS = 4
+local MENU_BUTTONS = 5
 local MENU_TEXT = 72
 local MENU_W = 160
 local MENU_H = MENU_TEXT + MENU_BUTTONS * BUTTON_H + (MENU_BUTTONS - 1) * BUTTON_GAP
@@ -721,10 +721,27 @@ local function askAbandon()
 	Window.confirmLoss(ns.L.ABANDON, abandon)
 end
 
+-- The main menu is the ranked run's: a Rush is saved on the way to it.
 local function showMainMenu()
+	ns.Main.leaveRush()
 	Window.mainMenu = true
 	Window.screen = nil
 	ns.Driver.pause("user")
+	Window.refresh()
+end
+
+-- The Rush button: the saved Rush if one waits, else the screen that
+-- picks a new one's ultimate, which goes back to where it was opened.
+function Window.openRush()
+	if ns.Main.rushWaiting() and ns.Main.resumeRush() then
+		Window.mainMenu = false
+		Window.screen = nil
+	else
+		Window.rushFromRun = ns.Driver.getWorld() ~= nil and not Window.mainMenu
+		Window.mainMenu = true
+		Window.screen = "rush"
+		ns.Driver.pause("user")
+	end
 	Window.refresh()
 end
 
@@ -987,7 +1004,8 @@ local function showContent()
 		setButton(2, L.CANCEL, cancel)
 		setButton(3, nil)
 		setButton(4, nil)
-		showMenu(nil, L.CONFIRM_LOSE_RUN)
+		setButton(5, nil)
+		showMenu(nil, ns.Main.isRush() and L.RUSH_CONFIRM_LOSE or L.CONFIRM_LOSE_RUN)
 	elseif Window.mainMenu or not world then
 		showPanel(Window.screen or "setup")
 	elseif world.status == "faulted" then
@@ -995,6 +1013,7 @@ local function showContent()
 		setButton(2, L.MAIN_MENU, showMainMenu)
 		setButton(3, nil)
 		setButton(4, nil)
+		setButton(5, nil)
 		showMenu(L.FAULTED, L.FAULT_HINT)
 	elseif world.status ~= "running" then
 		-- A win offers Endless second, after the next level or Restart.
@@ -1003,7 +1022,9 @@ local function showContent()
 			setButton(i, text, action, nil, tip)
 			i = i + 1
 		end
-		if ns.Main.canAdvance(world) then
+		if ns.Main.isRush(world) then
+			add(L.RUSH_AGAIN, restart)
+		elseif ns.Main.canAdvance(world) then
 			add(string.format(L.NEXT_LEVEL_FMT, world.header.keystone + 1), nextLevel)
 			if ns.Main.canEndless(world) then
 				add(L.ENDLESS, endless, ns.Main.endlessTip(world))
@@ -1029,7 +1050,13 @@ local function showContent()
 		setButton(1, L.RESUME, resume, not inCombat)
 		setButton(2, L.RESTART, askRestart)
 		setButton(3, L.MAIN_MENU, showMainMenu)
-		setButton(4, L.ABANDON, askAbandon)
+		if ns.Main.isRush(world) then
+			setButton(4, L.ABANDON, askAbandon)
+			setButton(5, nil)
+		else
+			setButton(4, ns.Main.rushWaiting() and L.RUSH_RESUME or L.RUSH, Window.openRush)
+			setButton(5, L.ABANDON, askAbandon)
+		end
 		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)
 	elseif world.draft.open == 1 and not Driver.holdsDraft() then
 		showPanel("draft")
@@ -1099,6 +1126,7 @@ local function showFallback()
 		setButton(3, nil)
 	end
 	setButton(4, nil)
+	setButton(5, nil)
 	showMenu(L.UI_ERROR, L.UI_ERROR_HINT, hidePanelFrames)
 	if not fallbackSince then
 		fallbackSince = ns.Api.time()
@@ -1309,7 +1337,10 @@ function Window.updateHud()
 	hpText:SetText(string.format(L.TOWER_HP_FMT, max(0, hp), maxHp))
 	showWound(ns.Sim.woundStacks(world), world.spec)
 
-	if world.endless then
+	if ns.Main.isRush(world) then
+		local wave = string.format(L.WAVE_FMT, max(1, world.wave))
+		titleText:SetText(string.format(L.RUSH_RUN_TITLE_FMT, wave, world.spec.waveN))
+	elseif world.endless then
 		local wave = string.format(L.ENDLESS_WAVE_FMT, world.wave)
 		titleText:SetText(string.format(L.RUN_TITLE_ENDLESS_FMT, world.header.keystone, wave))
 	else
@@ -1327,7 +1358,7 @@ function Window.updateHud()
 	if key == "lost" and world.endless then
 		text = L.ENDLESS_OVER
 	end
-	if ns.Main.unranked then
+	if ns.Main.unranked and not ns.Main.isRush(world) then
 		text = text .. "   " .. L.UNRANKED
 	end
 	statusText:SetText(text)

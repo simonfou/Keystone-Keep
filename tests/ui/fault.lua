@@ -77,7 +77,7 @@ test("error stop: a run whose step raises stops on its own screen, and a /reload
   end
   click(c, ns, "RESTART")
   c, ns = reload(c, "0.1.0")
-  eq(menu(c, ns), "Paused: Resume | Restart | Main menu | Abandon run", "a run restarted from it comes back playable")
+  eq(menu(c, ns), "Paused: Resume | Restart | Main menu | Rush | Abandon run", "a run restarted from it comes back playable")
 end)
 
 test("error stop: a new version plays the stopped run on from its last good state, and its win neither ranks nor posts", function()

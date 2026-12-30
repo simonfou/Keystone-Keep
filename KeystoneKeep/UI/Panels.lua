@@ -29,14 +29,16 @@ local OFFER_TOP, OFFER_STEP = 58, 56
 local STARTER_TOP = 74
 local MIN_SCALE = 0.7
 local ROMAN = { "I", "II", "III", "IV" }
--- The setup screen: Start run centred, or left of Back while a run is in
--- progress, each BESIDE_W wide, START_GAP under the ultimate's line; the
+-- The setup screen: Start run and Rush side by side, each BESIDE_W wide,
+-- or with Back after them while a run is in progress, each THIRD_W wide,
+-- START_GAP under the ultimate's line; the
 -- hint takes HINT_ROOM under them, then come the section tiles. The tiles
 -- start GRID_TOP units from the panel's top when the ultimate's line
 -- takes two lines, the most it does; the panel is as high as they need,
 -- never below H. On Forever the outfit line pushes all of it down by
 -- p.kkExtra, which both the grid's top and the floor include.
 local BESIDE_W, BESIDE_GAP = 120, 8
+local THIRD_W = 84
 local START_GAP, BUTTON_H = 12, 22
 local HINT_ROOM = 26
 local GRID_TOP = 200
@@ -366,6 +368,9 @@ local function buildSetup(parent)
 	p.back = button(p, BESIDE_W, function()
 		ns.Window.back()
 	end)
+	p.rush = button(p, BESIDE_W, function()
+		ns.Window.openRush()
+	end)
 	p.hint = label(p)
 	p.hint:SetPoint("TOP", p.ult, "BOTTOM", 0, -(START_GAP + BUTTON_H + 6))
 	p.hint:SetWidth(W - 24)
@@ -380,17 +385,25 @@ local function refreshSetup(p)
 	p.title:SetText(L.TITLE)
 	p.start:SetText(L.START_RUN)
 	p.back:SetText(L.BACK)
+	p.rush:SetText(Main.rushWaiting() and L.RUSH_RESUME or L.RUSH)
+	p.rush:SetEnabled(Main.simReady())
 	p.start:ClearAllPoints()
+	p.rush:ClearAllPoints()
 	p.back:ClearAllPoints()
 	local world = ns.Driver.getWorld()
 	if world then
-		p.start:SetWidth(BESIDE_W)
-		p.start:SetPoint("TOP", p.ult, "BOTTOM", -(BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
-		p.back:SetPoint("TOP", p.ult, "BOTTOM", (BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
+		p.start:SetWidth(THIRD_W)
+		p.rush:SetWidth(THIRD_W)
+		p.back:SetWidth(THIRD_W)
+		p.start:SetPoint("TOP", p.ult, "BOTTOM", -(THIRD_W + BESIDE_GAP), -START_GAP)
+		p.rush:SetPoint("TOP", p.ult, "BOTTOM", 0, -START_GAP)
+		p.back:SetPoint("TOP", p.ult, "BOTTOM", THIRD_W + BESIDE_GAP, -START_GAP)
 		p.back:Show()
 	else
-		p.start:SetWidth(150)
-		p.start:SetPoint("TOP", p.ult, "BOTTOM", 0, -START_GAP)
+		p.start:SetWidth(BESIDE_W)
+		p.rush:SetWidth(BESIDE_W)
+		p.start:SetPoint("TOP", p.ult, "BOTTOM", -(BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
+		p.rush:SetPoint("TOP", p.ult, "BOTTOM", (BESIDE_W + BESIDE_GAP) / 2, -START_GAP)
 		p.back:Hide()
 	end
 	local tiles = ns.Menu.drawGrid(p.grid)
@@ -1665,7 +1678,9 @@ local function resetItems()
 	end
 	local earned, total = ns.Achievements.totals()
 	local items = {}
-	if ns.Main.runInProgress() then
+	if ns.Main.isRush() or ns.Main.rushWaiting() or ns.db.rushBest then
+		items[1] = L.RESET_ITEM_RUSH
+	elseif ns.Main.runInProgress() then
 		items[1] = L.RESET_ITEM_RUN
 	end
 	if highest > 0 then
@@ -1962,6 +1977,82 @@ ns.Menu.register({
 	build = buildRecords,
 	refresh = refreshRecords,
 	enabled = contentLoaded,
+})
+
+---------------------------------------------------------------------------
+-- The Rush: the screen that picks its ultimate, a section with no tile,
+-- opened by the Rush buttons. A click on an ultimate starts the Rush.
+
+local RUSH_ULT_W, RUSH_ULT_GAP = 200, 8
+
+local function rushUltTooltip(self)
+	local key = nodeKey(ns.Main.class(), { id = self.kkUlt })
+	showTooltip(self, ns.L[key], { line(ns.L[key .. "_FACE"], WHITE) })
+end
+
+local function buildRush(p)
+	p.class = label(p, "GameFontNormal")
+	p.class:SetPoint("TOP", p.title, "BOTTOM", 0, -6)
+	p.rules = label(p)
+	p.rules:SetPoint("TOP", p.class, "BOTTOM", 0, -8)
+	p.rules:SetWidth(W - 40)
+	p.pick = label(p, "GameFontHighlightLarge")
+	p.pick:SetPoint("TOP", p.rules, "BOTTOM", 0, -18)
+	p.ults = {}
+	for i = 1, 3 do
+		local b = button(p, RUSH_ULT_W, function(self)
+			ns.Main.startRush(ns.Main.class(), self.kkUlt)
+		end)
+		b:SetPoint("TOP", p.pick, "BOTTOM", 0, -12 - (i - 1) * (BUTTON_H + RUSH_ULT_GAP))
+		b:SetScript("OnEnter", rushUltTooltip)
+		b:SetScript("OnLeave", hideTooltip)
+		p.ults[i] = b
+	end
+	p.best = label(p)
+	p.best:SetPoint("TOP", p.ults[3], "BOTTOM", 0, -16)
+	p.back:SetScript("OnClick", function()
+		if ns.Window.rushFromRun then
+			ns.Window.screen = nil
+			ns.Window.back()
+		else
+			ns.Menu.back()
+		end
+	end)
+end
+
+local function refreshRush(p)
+	local L, Main = ns.L, ns.Main
+	local class = Main.class()
+	local spec = Main.rushSpec(class)
+	local name = L["CLASS_" .. class]
+	p.class:SetText(name)
+	p.rules:SetText(string.format(L.RUSH_RULES_FMT, ns.Content.rush.WAVES, ns.Content.rush.WAVE_TICKS / ns.Sim.TICK_RATE))
+	p.pick:SetText(L.RUSH_PICK)
+	local ults = spec and ns.Content.rush.ultimates(spec) or {}
+	for i = 1, #p.ults do
+		local b = p.ults[i]
+		if ults[i] then
+			b.kkUlt = ults[i]
+			b:SetText(L[nodeKey(class, { id = ults[i] })])
+			b:Show()
+		else
+			b:Hide()
+		end
+	end
+	local best = Main.rushBest(class)
+	p.best:SetText(best and string.format(L.RUSH_BEST_FMT, name, Main.clock(best)) or string.format(L.RUSH_NO_BEST_FMT, name))
+end
+
+ns.Menu.register({
+	id = "rush",
+	order = 60,
+	label = "RUSH_TITLE",
+	icon = "Interface\\Icons\\Spell_Nature_BloodLust",
+	build = buildRush,
+	refresh = refreshRush,
+	shown = function()
+		return false
+	end,
 })
 
 -- The options are on Forever only, where the brag's settings exist; the

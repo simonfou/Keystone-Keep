@@ -178,6 +178,30 @@ function ns.initDB(saved)
 	if type(db.fault) ~= "table" then
 		db.fault = nil
 	end
+	-- The Rush's own saved run, and the fastest Rush of each class, in
+	-- whole seconds.
+	if type(db.rush) ~= "string" then
+		db.rush = nil
+	end
+	if type(db.rushFault) ~= "table" then
+		db.rushFault = nil
+	end
+	local draft = db.rushDraft
+	if type(draft) ~= "number" or not (draft >= 0 and draft < math.huge) then
+		db.rushDraft = nil
+	end
+	db.rushActive = db.rushActive == true or nil
+	if type(db.rushBest) == "table" then
+		local kept = {}
+		for class, n in pairs(db.rushBest) do
+			if type(class) == "string" and type(n) == "number" and n >= 0 and n < math.huge and n == math.floor(n) then
+				kept[class] = n
+			end
+		end
+		db.rushBest = kept
+	else
+		db.rushBest = nil
+	end
 	local points = db.runPoints
 	if type(points) ~= "table" or type(points.paid) ~= "number" or type(points.unlocked) ~= "number" then
 		db.runPoints = nil

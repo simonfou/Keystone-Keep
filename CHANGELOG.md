@@ -6,6 +6,15 @@ rules and the content are versioned separately inside the addon.
 
 ## Unreleased
 
+### Added
+
+- Rush: an unranked run of 10 waves, 15 seconds apart, about 4 minutes. Press
+  Rush on the setup screen or on a ranked run's pause menu and pick one of the
+  class's three ultimates. You have the placeable from the start, rare cards
+  come from the fourth draft, and talents and The Keep do not count. It pays
+  no points, posts nothing and enters no leaderboard. Its end screen shows
+  your time and the class's fastest Rush. A paused ranked run stays as it is.
+
 ### Changed
 
 - The store text, the README and the addon list now call Keystone Keep a

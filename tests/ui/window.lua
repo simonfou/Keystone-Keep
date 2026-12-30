@@ -914,7 +914,7 @@ test("window: a layout error as the window shows still draws the content and the
   ns.Panels.layout = function() error("KK-BROKEN layout", 0) end
   c.slash("/kk")
   check(ns.Window.isShown(), "the window shows")
-  eq(buttonKeys(c, ns), "RESUME RESTART Main menu ABANDON", "the pause menu")
+  eq(buttonKeys(c, ns), "RESUME RESTART Main menu Rush ABANDON", "the pause menu")
   eq(statusText(c, ns), L.STATUS_paused, "the HUD written")
   eq(T.overlayProblem(c, ns), nil, "the overlay's rule")
   eq(#w.errors, 1, "handed once")
@@ -1160,7 +1160,7 @@ test("window: when the fallback cannot draw either, the title bar's button resum
   -- Mended: the pause menu, and the button pauses only.
   resume.SetText = setText
   ns.Window.refresh()
-  eq(buttonKeys(c, ns), "RESUME RESTART Main menu ABANDON", "mended: the pause menu")
+  eq(buttonKeys(c, ns), "RESUME RESTART Main menu Rush ABANDON", "mended: the pause menu")
   eq(pause.enabled, false, "and the button off while paused")
   eq(table.concat(w.problems, "; "), "", "the overlay's rule at every refresh")
 end, nil, 0.1)

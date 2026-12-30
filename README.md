@@ -62,6 +62,13 @@ unless the mouse is over it, and the run plays on.
   each. Refresh deals a new draft; Banish removes an offered card from the
   run. Each rank gives one use a run. The power stays small: the game stays
   hard.
+- **Rush**: an unranked run of 10 waves, 15 seconds apart, about 4 minutes.
+  Press Rush on the setup screen or on a ranked run's pause menu and pick one
+  of the class's three ultimates; the placeable is yours from the start, and
+  your talents and The Keep do not count. It pays no points, unlocks nothing,
+  posts nothing and enters no leaderboard; the codex counts it. Its end screen
+  shows your time and the class's fastest Rush. It is saved apart, so your
+  ranked run waits unchanged.
 - **Endless**: any win can go on into Endless from its end screen, with the
   same run and build, against waves that keep growing until an enrage at
   wave 50 ends it. Endless pays no points. A won run waits on its victory

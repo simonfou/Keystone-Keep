@@ -68,7 +68,7 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   run, and an Endless run that ended, are not kept.
 - **Resume is always the player's action**: a paused run never resumes on
   its own. A paused run opens on a pause menu: Resume, Restart, Main menu,
-  Abandon run. Restart, Abandon run and the setup screen's Start run while
+  Rush (a ranked run's only; section 5), Abandon run. Restart, Abandon run and the setup screen's Start run while
   a run is in progress ask once, inside the window (no Blizzard dialog),
   before the run is lost; the milestones and points it claimed stay.
   Cancel goes back with nothing changed, and the question goes with the
@@ -96,10 +96,14 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   button on the
   victory screen. The pause menu, the end screen and the draft are not
   sections.
-- **One run per account**: progression and the run in progress are
-  account-wide, so a paused run resumes on any character of the account.
-  Starting a new run abandons the current one: it is dropped, with no loss
-  recorded; the milestones and points it claimed stay. Each client keeps
+- **One run and one Rush per account**: progression, the ranked run in
+  progress and the Rush in progress are account-wide, so a paused run
+  resumes on any character of the account. Starting a new run abandons the
+  current one: it is dropped, with no loss recorded; the milestones and
+  points it claimed stay. The Rush (section 5) is saved apart: starting,
+  playing or ending one never drops or changes the ranked run, and a new
+  Rush replaces only a Rush. One is on screen at a time; Main menu from a
+  Rush saves it and goes back to the ranked run. Each client keeps
   its own saved data: progress made on
   Classic Era does not carry over to Forever.
 - **Combat**: a setting, "In combat", says what entering combat
@@ -374,6 +378,27 @@ Combat rules shared by every class:
     names each step the run earned, its win's included.
 - **Seed**: each run draws a fresh random seed, stored with the run.
   Replaying a level draws a new one, and with it other waves.
+- **Rush**: an unranked short run of about 4 minutes, for a short flight or
+  for a player who wants to click more often. Its button stands beside
+  Start run on the setup screen and on a ranked run's pause menu, and reads
+  Resume Rush while one is saved. It plays the class chosen on the setup
+  screen, which a ranked run in progress keeps (section 4).
+  - 10 waves, 15 s apart, drawn from the first ten official waves; lesser
+    bosses open waves 5 and 10, and clearing wave 10 wins.
+  - The player picks one of the class's three ultimates and has its
+    placeable from the start. Talents and The Keep do not count. The first
+    card of the fourth draft is Rare or better.
+  - No keystone level. Enemy health and damage are set per class
+    (`Content/Rush.lua`), so that a player who stays in one family wins
+    about three Rushes in five (`tools/rush.lua`).
+  - It pays no points, unlocks no level or outfit, posts nothing in chat,
+    changes no best win and enters no leaderboard. The codex counts it, and
+    with it the achievements for parts of the codex completed.
+  - Its end screen shows the time taken, card picks included and pauses
+    not, and the class's fastest Rush won, with Rush again first.
+  - Its content is a set of its own, derived from the class's and hashed
+    apart, so tuning a Rush changes no official content hash, saved run or
+    record. A saved Rush that no longer loads is dropped.
 
 ## 6. Progression
 
