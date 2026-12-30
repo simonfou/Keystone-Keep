@@ -13,15 +13,14 @@ local addonName, ns = ...
 --   The badge leaves out a state the tower's model shows.
 -- - ultRing: the buffs that draw a ring under the tower while they run,
 --   in the ring's colour.
--- - pips: the counters shown on the tower, in rows in this order: n
---   pips of per points each, or with bar = true a thin bar the tower's
---   width, filled by the counter's share of its cap, in r, g and b
---   (0-255). A pip row starts with icon, a FileDataID (the card or node
---   that fills the counter, or the ability that fills or spends it where
---   no one card does), and its lit pips take r, g and b. cards,
---   when given, are card ids of which one must be owned for the row to
---   show: a counter that starts above 0 would otherwise show before its
---   card. A row's name and its line on the tooltip are the locale keys
+-- - pips: the counters shown under the tower, in this order: icon, a
+--   FileDataID (the card or node that fills the counter, or the ability
+--   that fills or spends it where no one card does), with a count of at
+--   most n, one per per points; or with bar = true a bar filled by the
+--   counter's share of its cap, in r, g and b (0-255). cards, when given,
+--   are card ids of which one must be owned for the counter to show: one
+--   that starts above 0 would otherwise show before its card. A counter's
+--   name and its line on the tooltip are the locale keys
 --   PIP_<CLASS>_<ctr> and PIP_<CLASS>_<ctr>_TIP; a state's name,
 --   HEROSTATE_<CLASS>_<buff, card or kind>.
 --

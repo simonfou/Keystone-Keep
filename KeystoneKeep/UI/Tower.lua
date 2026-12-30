@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 -- The overlay on the tower: its state badge, the ring of a running
--- ultimate and the counters' pips and bars. Board.render reports each
+-- ultimate and the counters' icons and bars. Board.render reports each
 -- live entity whose look is hidden (a slot ward that stands for a state)
 -- through noteHidden(), then calls render() once after its entity loop
 -- with the tower's texture and drawn size.
@@ -17,25 +17,29 @@ local addonName, ns = ...
 -- no Cat Form icon. A tower drawn without a model, or whose model shows
 -- something else (a Warrior's standard), keeps its badge.
 --
--- A counter shows as a row of pips, or as a bar: the tower's width, thin,
--- filled by the counter's share of its cap in the entry's colour. A bar
--- whose value changes costs one SetWidth. A pip row starts with the icon
--- of the card (or, where no one card fills it, the ability) that fills its
--- counter and lights its pips in the entry's
--- colour, so that a row says which counter it is; a row whose entry names
--- cards shows only while one is owned. The badge has a black edge and a
--- thin gold line, which tell it from a counter.
+-- A counter shows as an icon with its count, or as a bar. The icon is
+-- that of the card (or, where no one card fills it, the ability) that
+-- fills the counter, so that it says which counter it is; the count, in
+-- outlined type at its bottom right, is the whole units held; a gold edge
+-- in place of the black one marks it full. A counter whose entry names
+-- cards shows only while one is owned. The icons stand side by side in one
+-- row centred under the tower, and a bar, wider than the tower and filled
+-- by the counter's share of its cap in the entry's colour, stands there
+-- too. A bar whose value changes costs one SetWidth. The badge has a black
+-- edge and a thin gold line, which tell it from a counter.
 --
--- Hovering the tower shows a GameTooltip: its state's name, then each
--- shown counter's name, value over cap and what it does. The tooltip
--- reads what the last render drew, and redraws when that changes.
+-- Hovering the tower or the counters shows a GameTooltip: the state's
+-- name, then each shown counter's name, value over cap and what it does.
+-- The tooltip reads what the last render drew, and redraws when that
+-- changes.
 --
--- The rows stand inside the tower's square, stacked up from its bottom
--- edge, and the badge takes its top left quarter, beside the pole of a
--- standard whose cloth hangs on the right: the board keeps every enemy
--- token out of the tower's disc, so none draws where they are. The rows
--- draw over the badge's sublevel and an enemy's health bar. While the
--- hero shows, whose legs fill that quarter, the badge stands over its
+-- The counters stand under the tower's square, their top far enough below
+-- its bottom edge to clear a model's boots, and draw over the badge's
+-- sublevel and an enemy's health bar: an enemy behind one is partly
+-- hidden. The badge takes the square's top left quarter, beside the pole
+-- of a standard whose cloth hangs on the right: the board keeps every
+-- enemy token out of the tower's disc, so none draws where it is. While
+-- the hero shows, whose legs fill that quarter, the badge stands over its
 -- head instead, right under the ability rows, and the hover area reaches
 -- up to it.
 
@@ -49,33 +53,38 @@ local ICON_TRIM = 0.08
 local RING_FILE = 130924
 local RING_SCALE = 1.6
 local RING_ALPHA = 0.5
--- A pip's side as a share of the tower's, and the gap between pips as a
--- share of a pip.
-local PIP_SHARE = 0.16
-local PIP_GAP = 0.3
-local PIP_MAX = 5
--- A row's icon side as a multiple of a pip's.
-local ICON_SHARE = 1.15
+-- A counter's icon side, the gap between icons and the width of an icon's
+-- edge, as shares of the tower's side.
+local ICON_SHARE = 0.516
+local ICON_GAP = 0.12
+local ICON_EDGE = 0.04
+-- How far the counters' top stands under the tower's bottom edge.
+local ROW_TOP = 0.46
+-- A count's font size as a share of the tower's side, and its file's font.
+local COUNT_SHARE = 12 / 34
+local COUNT_FONT = "GameFontHighlight"
 -- The badge's black edge and the gold line outside it, as shares of the
 -- tower's side.
 local EDGE_BLACK = 0.02
 local EDGE_GOLD = 0.012
 local GOLD_R, GOLD_G, GOLD_B = 1, 0.82, 0.25
-local PIP_OFF_R, PIP_OFF_G, PIP_OFF_B = 0.15, 0.15, 0.15
--- A bar's height as a share of the tower's side.
-local BAR_SHARE = 0.12
--- The rows' sublevel on the OVERLAY layer (a bar's fill one above): over
--- the badge and the health bars of UI/Bars.lua.
+local BAR_OFF = 0.15
+-- A bar's width and height as shares of the tower's side.
+local BAR_WIDE = 2.5
+local BAR_SHARE = 0.2
+-- The counters' lowest sublevel on the OVERLAY layer (an icon's edge or a
+-- bar's back; the icon or the fill one above, the count two): over the
+-- badge and the health bars of UI/Bars.lua.
 local ROW_SUB = 2
 
 local floor = math.floor
 
 local canvas
 local badge, ring, badgeGold, badgeBlack
-local hover
-local pipTex = {}
--- A pip row's icon, by row.
-local iconTex, iconFile = {}, {}
+-- The mouse areas: the tower's, and the one under it over the counters.
+local hover, rowHover
+-- A counter's icon, its edge and its count, by row.
+local iconTex, iconFile, edgeTex, countText = {}, {}, {}, {}
 -- A bar row's textures: its back and its fill, anchored to the back's
 -- left edge.
 local barBack, barFill = {}, {}
@@ -83,17 +92,15 @@ local barBack, barFill = {}, {}
 -- What the current world's class shows, resolved against its spec:
 -- states[i] = { buff = index, card = index, kind = kind, icon, alpha },
 -- one of buff, card and kind set; rings[i] = { buff = index, r, g, b };
--- pipRows[i] = { ctr = index, id, cap, n, per, icon, r, g, b, cards } for
--- pips, or { ctr = index, id, cap, bar = true, r, g, b } for a bar; cards
--- is the indexes of the cards that show the row, or nil. id is the
--- counter's content id, the tooltip's key. sideShare is a pip's side as a
--- share of the tower's: PIP_SHARE, less where the class's widest row
--- would overrun the tower's width.
+-- pipRows[i] = { ctr = index, id, cap, n, per, icon, cards } for an icon,
+-- which shows at most n counts of per points each, or
+-- { ctr = index, id, cap, bar = true, r, g, b } for a bar; cards is the
+-- indexes of the cards that show the row, or nil. id is the counter's
+-- content id, the tooltip's key.
 local builtFor, builtClass
 local states, stateN = {}, 0
 local rings, ringN = {}, 0
 local pipRows, pipRowN = {}, 0
-local sideShare = PIP_SHARE
 
 -- The kinds noteHidden saw, by the number of the render they were seen in.
 local kindSeen = {}
@@ -106,12 +113,16 @@ local anchoredTo, anchoredPx
 -- How far the badge stands above its quarter of the square, as placed.
 local badgeUp
 local ringOn, ringLen, ringAlpha
-local rowShown, rowLit, rowPos = {}, {}, {}
+-- rowLit is an icon's count as written, rowPos its left or a bar's top.
+local rowShown, rowLit, rowPos, rowFull = {}, {}, {}, {}
+-- The counters' mouse area as sized, 0 by 0 while hidden.
+local areaW, areaH = 0, 0
 -- What the last render showed, for the tooltip: the state, and each row's
 -- value, 0 for a row not shown.
 local shownState, shownValue = nil, {}
 local worldNow
-local hovering = false
+-- The mouse area under the pointer, or nil.
+local hovering
 local tipState, tipValue = nil, {}
 -- A bar's fill as drawn: its width, which the fill keeps while hidden.
 local rowFill = {}
@@ -124,7 +135,7 @@ local function newTexture(layer, sub, on)
 	return t
 end
 
--- A counter's value or cap in the row's own unit, one pip's worth being
+-- A counter's value or cap in the row's own unit, one count being
 -- per points: the Warlock's shards count tenths, the tooltip says shards.
 local function unit(x, per)
 	x = x / per
@@ -159,13 +170,33 @@ local function showTip()
 	end
 end
 
-local function stopHover()
-	if hovering then
-		hovering = false
+local function stopHover(area)
+	if hovering and hovering == area then
+		hovering = nil
 		if ns.Api then
 			ns.Api.hideTooltip(hover)
 		end
 	end
+end
+
+local function mouseArea(parent, board)
+	local f = CreateFrame("Frame", nil, parent)
+	f:EnableMouse(true)
+	f:Hide()
+	f:SetScript("OnEnter", function(self)
+		hovering = self
+		showTip()
+	end)
+	f:SetScript("OnLeave", stopHover)
+	-- The frame takes the mouse where the board's click (placing the
+	-- placeable) used to receive it: pass it on.
+	f:SetScript("OnMouseDown", function(_, button)
+		local click = board:GetScript("OnMouseDown")
+		if click then
+			click(board, button)
+		end
+	end)
+	return f
 end
 
 function Tower.create(parent, board)
@@ -176,22 +207,8 @@ function Tower.create(parent, board)
 	badgeBlack:SetColorTexture(0, 0, 0, 1)
 	badgeGold = newTexture("OVERLAY", -1)
 	badgeGold:SetColorTexture(GOLD_R, GOLD_G, GOLD_B, 1)
-	hover = CreateFrame("Frame", nil, parent)
-	hover:EnableMouse(true)
-	hover:Hide()
-	hover:SetScript("OnEnter", function()
-		hovering = true
-		showTip()
-	end)
-	hover:SetScript("OnLeave", stopHover)
-	-- The frame takes the mouse over the tower, which the board's click
-	-- (placing the placeable) used to receive there: pass it on.
-	hover:SetScript("OnMouseDown", function(_, button)
-		local click = board:GetScript("OnMouseDown")
-		if click then
-			click(board, button)
-		end
-	end)
+	hover = mouseArea(parent, board)
+	rowHover = mouseArea(parent, board)
 	-- On the board over its background, so under the canvas and the
 	-- tower's model alike: a frame level above draws over any layer.
 	ring = newTexture("BORDER", 0, board)
@@ -200,14 +217,10 @@ end
 
 local function hideRow(j)
 	if rowShown[j] then
-		local row = pipTex[j]
-		if row then
-			for k = 1, #row do
-				row[k]:Hide()
-			end
-		end
 		if iconTex[j] then
 			iconTex[j]:Hide()
+			edgeTex[j]:Hide()
+			countText[j]:Hide()
 		end
 		if barBack[j] then
 			barBack[j]:Hide()
@@ -217,6 +230,7 @@ local function hideRow(j)
 	rowShown[j] = false
 	rowLit[j] = nil
 	rowPos[j] = nil
+	rowFull[j] = nil
 	shownValue[j] = 0
 end
 
@@ -229,8 +243,13 @@ local function hideAll()
 	badgeIcon = nil
 	shownState = nil
 	if hover and hover:IsShown() then
-		stopHover()
+		stopHover(hover)
 		hover:Hide()
+	end
+	if areaW > 0 then
+		stopHover(rowHover)
+		rowHover:Hide()
+		areaW, areaH = 0, 0
 	end
 	if ring and ringOn then
 		ring:Hide()
@@ -276,7 +295,6 @@ local function build(world)
 	local spec = world.spec
 	builtFor = spec
 	stateN, ringN, pipRowN = 0, 0, 0
-	sideShare = PIP_SHARE
 	local header, content = world.header, ns.Content
 	local class = header and header.class
 	builtClass = class
@@ -337,16 +355,8 @@ local function build(world)
 			if e.bar then
 				pipRows[pipRowN] = { ctr = c, id = e.ctr, bar = true, cap = cap, r = r, g = g, b = b, cards = cards }
 			else
-				local n = e.n or 1
-				if n > PIP_MAX then
-					n = PIP_MAX
-				end
-				pipRows[pipRowN] = { ctr = c, id = e.ctr, cap = cap, n = n, per = e.per or 1, icon = e.icon,
-					r = r, g = g, b = b, cards = cards }
-				local share = 1 / (ICON_SHARE + PIP_GAP + n + (n - 1) * PIP_GAP)
-				if share < sideShare then
-					sideShare = share
-				end
+				pipRows[pipRowN] = { ctr = c, id = e.ctr, cap = cap, n = e.n or 1, per = e.per or 1, icon = e.icon,
+					cards = cards }
 			end
 		end
 	end
@@ -428,32 +438,26 @@ local function renderRing(world)
 	end
 end
 
-local function pipRow(j, n)
-	local row = pipTex[j]
-	if not row then
-		row = {}
-		pipTex[j] = row
-	end
-	for k = #row + 1, n do
-		row[k] = newTexture("OVERLAY", ROW_SUB)
-	end
-	return row
-end
-
--- Row j's icon, made on first use. The textures outlive a world and its
--- class, so the file is set again whenever it differs.
+-- Row j's icon, with its edge and its count, made on first use. The
+-- textures outlive a world and its class, so the file is set again
+-- whenever it differs.
 local function rowIcon(j, file)
 	local t = iconTex[j]
 	if not t then
-		t = newTexture("OVERLAY", ROW_SUB)
+		t = newTexture("OVERLAY", ROW_SUB + 1)
 		t:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
 		iconTex[j] = t
+		edgeTex[j] = newTexture("OVERLAY", ROW_SUB)
+		local text = canvas:CreateFontString(nil, "OVERLAY", COUNT_FONT)
+		text:SetDrawLayer("OVERLAY", ROW_SUB + 2)
+		text:Hide()
+		countText[j] = text
 	end
 	if iconFile[j] ~= file then
 		t:SetTexture(file)
 		iconFile[j] = file
 	end
-	return t
+	return t, edgeTex[j], countText[j]
 end
 
 -- Whether one of the cards that show a row is owned.
@@ -472,7 +476,7 @@ local function barRow(j)
 	local back = barBack[j]
 	if not back then
 		back = newTexture("OVERLAY", ROW_SUB)
-		back:SetColorTexture(PIP_OFF_R, PIP_OFF_G, PIP_OFF_B, 1)
+		back:SetColorTexture(BAR_OFF, BAR_OFF, BAR_OFF, 1)
 		local fill = newTexture("OVERLAY", ROW_SUB + 1)
 		fill:SetPoint("TOPLEFT", back, "TOPLEFT", 0, 0)
 		fill:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT", 0, 0)
@@ -481,14 +485,14 @@ local function barRow(j)
 	return back, barFill[j]
 end
 
--- Bar row j for value v at y over the tower's bottom edge: the back set
--- on a relayout, the fill's colour when it first shows, its width when it
--- changes.
+-- Bar row j for value v, its top at y from the tower's bottom edge: the
+-- back set on a relayout, the fill's colour when it first shows, its width
+-- when it changes.
 local function renderBar(j, p, v, towerTex, px, y, relayout)
 	local back, fill = barRow(j)
 	if relayout or rowPos[j] ~= y then
-		back:SetSize(px, px * BAR_SHARE)
-		back:SetPoint("BOTTOM", towerTex, "BOTTOM", 0, y)
+		back:SetSize(px * BAR_WIDE, px * BAR_SHARE)
+		back:SetPoint("TOP", towerTex, "BOTTOM", 0, y)
 		rowPos[j] = y
 	end
 	if not rowShown[j] then
@@ -501,74 +505,110 @@ local function renderBar(j, p, v, towerTex, px, y, relayout)
 	if share > 1 then
 		share = 1
 	end
-	local width = px * share
+	local width = px * BAR_WIDE * share
 	if rowFill[j] ~= width then
 		fill:SetWidth(width)
 		rowFill[j] = width
 	end
 end
 
--- Rows of pips and bars inside the tower's square, one per counter above
--- 0 (and, where the entry names cards, with one owned), stacked up from its
--- bottom edge in order with no gap for the rows that do not show. A pip
--- row is its icon, then its pips, centred on the tower's width.
-local function renderPips(world, towerTex, px, relayout)
+-- Sizes the counters' mouse area, from the tower's bottom edge down to
+-- what they reach, so that no gap parts it from the tower's.
+local function placeArea(towerTex, w, h)
+	if areaW == w and areaH == h then
+		return
+	end
+	if w == 0 then
+		stopHover(rowHover)
+		rowHover:Hide()
+	else
+		rowHover:SetSize(w, h)
+		rowHover:SetPoint("TOP", towerTex, "BOTTOM", 0, 0)
+		if areaW == 0 then
+			rowHover:Show()
+		end
+	end
+	areaW, areaH = w, h
+end
+
+-- One icon or bar a counter above 0 (and, where the entry names cards,
+-- with one owned), in the entries' order with no place kept for the others:
+-- the icons side by side in one row, the bars under it, all centred under
+-- the tower.
+local function renderCounters(world, towerTex, px, relayout)
 	local values = world.ctr and world.ctr.value
-	local side = px * sideShare
-	local gap = side * PIP_GAP
-	local iconSide = side * ICON_SHARE
-	local y = gap
+	local icons = 0
 	for j = 1, pipRowN do
 		local p = pipRows[j]
 		local v = values and values[p.ctr] or 0
 		if v > 0 and p.cards and not cardsOwned(world, p.cards) then
 			v = 0
 		end
+		shownValue[j] = v
+		if v > 0 and not p.bar then
+			icons = icons + 1
+		end
+	end
+	local side, gap, edge = px * ICON_SHARE, px * ICON_GAP, px * ICON_EDGE
+	local top = -px * ROW_TOP
+	local rowW = icons > 0 and icons * side + (icons - 1) * gap or 0
+	local x, y = -rowW / 2, top
+	local areaWide, bottom = 0, top
+	if icons > 0 then
+		areaWide, bottom = rowW + 2 * edge, top - side - edge
+		y = top - side - gap
+	end
+	for j = 1, pipRowN do
+		local p = pipRows[j]
+		local v = shownValue[j]
 		if v > 0 and p.bar then
 			renderBar(j, p, v, towerTex, px, y, relayout)
-			y = y + px * BAR_SHARE + gap
+			bottom = y - px * BAR_SHARE
+			if areaWide < px * BAR_WIDE then
+				areaWide = px * BAR_WIDE
+			end
+			y = bottom - gap
 		elseif v > 0 then
-			local row = pipRow(j, p.n)
-			local icon = rowIcon(j, p.icon)
-			if relayout or rowPos[j] ~= y then
-				local left = -(iconSide + gap + p.n * side + (p.n - 1) * gap) / 2
-				icon:SetSize(iconSide, iconSide)
-				icon:SetPoint("BOTTOMLEFT", towerTex, "BOTTOM", left, y)
-				local x = left + iconSide + gap + side / 2
-				for k = 1, p.n do
-					local t = row[k]
-					t:SetSize(side, side)
-					t:SetPoint("BOTTOM", towerTex, "BOTTOM", x + (k - 1) * (side + gap), y + (iconSide - side) / 2)
-				end
-				rowPos[j] = y
+			local icon, back, text = rowIcon(j, p.icon)
+			if relayout or rowPos[j] ~= x then
+				icon:SetSize(side, side)
+				back:SetPoint("TOPLEFT", icon, "TOPLEFT", -edge, edge)
+				back:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", edge, -edge)
+				text:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, edge)
+				local file = text:GetFont()
+				text:SetFont(file, px * COUNT_SHARE, "OUTLINE")
+				icon:SetPoint("TOPLEFT", towerTex, "BOTTOM", x, top)
+				rowPos[j] = x
 			end
 			if not rowShown[j] then
+				back:Show()
 				icon:Show()
-				for k = 1, p.n do
-					row[k]:Show()
-				end
+				text:Show()
 				rowShown[j] = true
 			end
-			local lit = floor(v / p.per)
-			if lit > p.n then
-				lit = p.n
+			local count = floor(v / p.per)
+			if count > p.n then
+				count = p.n
 			end
-			if rowLit[j] ~= lit then
-				for k = 1, p.n do
-					if k <= lit then
-						row[k]:SetColorTexture(p.r, p.g, p.b, 1)
-					else
-						row[k]:SetColorTexture(PIP_OFF_R, PIP_OFF_G, PIP_OFF_B, 1)
-					end
+			if rowLit[j] ~= count then
+				text:SetText(("%.0f"):format(count))
+				rowLit[j] = count
+			end
+			local full = count == p.n
+			if rowFull[j] ~= full then
+				if full then
+					back:SetColorTexture(GOLD_R, GOLD_G, GOLD_B, 1)
+				else
+					back:SetColorTexture(0, 0, 0, 1)
 				end
-				rowLit[j] = lit
+				rowFull[j] = full
 			end
-			y = y + iconSide + gap
+			x = x + side + gap
 		elseif rowShown[j] then
 			hideRow(j)
 		end
-		shownValue[j] = v
 	end
+	placeArea(towerTex, areaWide, areaWide > 0 and -bottom or 0)
 end
 
 -- towerTex is nil while the tower is not on the board.
@@ -642,7 +682,7 @@ function Tower.render(world, scale, now, towerTex, towerPx)
 	end
 
 	renderRing(world)
-	renderPips(world, towerTex, towerPx, relayout)
+	renderCounters(world, towerTex, towerPx, relayout)
 	worldNow, shownState = world, s
 	if not hover:IsShown() then
 		hover:Show()

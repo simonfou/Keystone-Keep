@@ -322,11 +322,13 @@ landed.
 `UI/Tower.lua` draws over the tower what `Content/Looks.lua` lists by
 class: `towerState`, the states its badge shows (first match wins);
 `ultRing`, the buffs that ring it while they run; and `pips`, the
-counters, one row per counter above 0, in the list's order, stacked one
-gap apart with no gap for a row that does not show. The rows stand
-inside the tower's square, stacked up from its bottom edge, and the
-badge takes the square's top left quarter: the board keeps every enemy
-token out of the tower's disc, so no token draws where they are. While
+counters, one icon or bar per counter above 0, in the list's order, with
+no place kept for one that does not show. The icons stand side by side in
+one row centred under the tower, their top 0.46 of its side below its
+bottom edge; a bar stands there too, under the icons where a list has both.
+They draw over the enemies behind them. The badge takes the tower's square's
+top left quarter: the board keeps every enemy token out of the tower's disc,
+so no token draws where it is. While
 the tower's hero shows, whose legs fill that quarter, the badge stands
 over its head instead, its top at `Skin.top`, right under the ability
 rows, and the tooltip's mouse area reaches up to it. A `pips` entry is
@@ -334,11 +336,11 @@ rows, and the tooltip's mouse area reaches up to it. A `pips` entry is
 | Field | Meaning |
 | --- | --- |
 | `ctr` | the counter's content id |
-| `n`, `per` | a row of `n` pips (at most 5), one lit per `per` points |
-| `icon` | a pip row's icon, a FileDataID: the card or node that fills the counter, or the ability that fills or spends it where no one card does. It leads the row, 1.15 pips wide |
+| `n`, `per` | an icon counts 1 per `per` points, up to `n` (at most 5), where its edge turns gold |
+| `icon` | the counter's icon, a FileDataID: the card or node that fills the counter, or the ability that fills or spends it where no one card does. Its side is 0.516 of the tower's |
 | `cards` | card ids, one of which must be owned for the row to show. Required for a counter that starts above 0 |
-| `bar` | `true`: a bar in place of pips, the tower's width and 0.12 of its side high, filled by the counter's share of its `cap` |
-| `r`, `g`, `b` | a bar's fill, or a row's lit pips, colour, 0-255 (white when absent) |
+| `bar` | `true`: a bar in place of an icon, 2.5 of the tower's side wide and 0.2 high, filled by the counter's share of its `cap` |
+| `r`, `g`, `b` | a bar's fill colour, 0-255 (white when absent) |
 
 A row's name and its line on the tower's tooltip are the locale keys
 `PIP_<CLASS>_<ctr>` and `PIP_<CLASS>_<ctr>_TIP`, and a state's name

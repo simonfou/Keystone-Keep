@@ -234,14 +234,15 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
     a resource bar spent on a small cooldown spell.
 - **Hidden counters**: Rage, combo points, soul shards, Maelstrom and the
   like are spent by the tower on its own. Any counter of 5 or less shows as
-  small read-only pips along the tower's bottom edge, inside its square;
-  Rage shows as a bar there. A row of pips is labelled: it starts with the
-  icon of the card or node that fills its counter (an ability's, where no
-  one card does) and lights its pips in
-  the counter's own colour, so that no row passes for something the hero
-  holds. A counter that starts above 0 (Lightning Shield's orbs,
-  Shadowguard's charges) shows only once its card is owned. The state
-  badge has a black edge and a thin gold line. Hovering the tower names its
+  a read-only icon under the hero, just below its boots, with the number
+  held at its bottom right: the icon of the card or node that fills the
+  counter (an ability's, where no one card does), its edge gold once full.
+  The icons stand side by side in one centred row; Rage shows as a wide bar
+  there. They are large enough to read at a glance (21 px on a 432 by 480
+  window at 1.2 px a unit), so an enemy behind one is partly hidden. A
+  counter that starts above 0 (Lightning Shield's orbs, Shadowguard's
+  charges) shows only once its card is owned. The state badge has a black
+  edge and a thin gold line. Hovering the tower or its counters names its
   state, then each shown counter with its value over its cap and one line on
   what it does.
 - **Tower and enemies**: each tower ability has a cooldown, a range and a

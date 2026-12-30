@@ -648,6 +648,8 @@ function Client.new(opts)
     return true
   end
 
+  FontString.SetDrawLayer = Texture.SetDrawLayer
+
   -- Frames and buttons.
   local Frame = setmetatable({}, { __index = Region })
   Frame.__index = Frame
