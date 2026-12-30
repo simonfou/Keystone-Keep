@@ -18,9 +18,10 @@ rules and the content are versioned separately inside the addon.
 - A rank up card says what grows, from what to what, in place of "+1 rank",
   and how much of your damage the spell did over the last 3 waves. Its
   tooltip gives the change in damage and the other spells it raises. The
-  draft's cards are wider, so that line is shown whole.
+  draft's cards are wider, so that line is shown whole. The spell's note
+  gives its numbers at the new rank too.
 - A card for a slot you already filled says what it replaces and the rank
-  you keep, with its numbers at that rank.
+  you keep, with its numbers, its note's too, at that rank.
 
 ### Changed
 

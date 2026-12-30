@@ -84,6 +84,8 @@ local function bare(class)
   return { spec = spec, header = { class = class }, card = { picks = {} }, abl = { n = 0, state = {}, spec = {} } }
 end
 
+local ALL = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+
 -- A client with every locale string, for the lines themselves.
 local function lines()
   return T.client().start()
@@ -316,7 +318,49 @@ test("ranks: a Rank card's tooltip gives the damage, the other spells it raises 
   check(tip:find("\nEviscerate: 100%% to 135%% a point above the cost\n"), "what the line has no room for: " .. tip)
   c, ans, w = draftOpen("paladin")
   got = offer(c, ans, w, 21084, 2)
-  eq(got.third, ans.L.CARD_21084_NOTE, "the spell's note while there is no share")
+  eq(plain(got.third), "Judgement: 405% Holy", "the spell's note while there is no share")
+  check(tipOf(got.tip):find("\nNothing else changes.\nJudgement: 405% Holy", 1, true), "the note in the tooltip")
+end)
+
+-- The intent: a note never gives a rank I number beside a line that gives
+-- a higher one.
+test("ranks: a note gives the numbers its rank raises at the card's rank, and no other", function()
+  local ans = lines()
+  -- Every note a rank changes, as it reads at rank III.
+  local expected = {
+    ["WARRIOR 20662"] = "15 Rage; each one above adds 5%",
+    ["WARRIOR 6572"] = "Defensive Stance; Thunder Clap 136%",
+    ["PALADIN 21084"] = "Judgement: 510% Holy",
+    ["PALADIN 20166"] = "Judgement: 510% Holy",
+    ["PALADIN 1311649"] = "Judgement: 255%, 50% slow, mark 8 s",
+    ["PALADIN 20375"] = "Judgement: 765%, x2 on a stunned foe",
+    ["PALADIN 21082"] = "Judgement 510%, +20% Holy taken 40 s",
+    ["PALADIN 20164"] = "Judgement: 510% and a 2 s stun",
+    ["SHAMAN 51533"] = "Each bites for 102% a second, taunts",
+    ["SHAMAN 192058"] = "85% Nature within 40; back in 20 s",
+    ["MAGE 400613"] = "A 68% burn; the blast burns the same",
+    ["DRUID 24858"] = "+5% crit, +30 Armor; 161% Typhoon 7 s",
+    ["DRUID 439748"] = "Each star: 68% to foes within 8",
+    ["DRUID 768"] = "Bite 255%/pt; Bear: 119% Swipe, Maul",
+  }
+  for _, class in ipairs(ALL) do
+    local w = bare(class)
+    for i = 1, w.spec.cardN do
+      local def = w.spec.cards[i]
+      if def.kind == D.CARD_SPELL and def.hidden == 0 and def.noRanks == 0 and def.maxRank >= 3 then
+        for _, key in ipairs({ "CARD_" .. def.id, "LOOK_" .. class .. "_" .. def.id }) do
+          local note = rawget(ans.L, key .. "_NOTE")
+          if note then
+            local id = class .. " " .. def.id
+            eq(ans.Ranks.noteAt(w, i, 1, key, note), note, id .. ": as written at rank I")
+            eq(plain(ans.Ranks.noteAt(w, i, 3, key, note)), expected[id] or note, id .. " at rank III")
+            expected[id] = nil
+          end
+        end
+      end
+    end
+  end
+  eq(next(expected), nil, "every note listed was read")
 end)
 
 -- The card font's letter widths (Friz Quadrata at 10), read in the game
@@ -345,7 +389,7 @@ test("ranks: every Rank card's line fits its card at the game's letter widths", 
   local c, ans = draftOpen("mage")
   local card = ans.Panels.frames.draft.offers[1].face:GetWidth()
   local width, cut, read = widthOf(), {}, 0
-  for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+  for _, class in ipairs(ALL) do
     local w = bare(class)
     for i = 1, w.spec.cardN do
       local def = w.spec.cards[i]
@@ -377,11 +421,12 @@ test("ranks: a card for a taken slot says what it replaces and the rank it keeps
   local got = offer(c, ans, w, 20375, 0)
   eq(got.face, "35% of swings add 70% Holy", "at rank I the card reads as ever")
   eq(got.third, "Replaces Righteousness, keeps rank I", "what it replaces")
+  check(tipOf(got.tip):find("\nJudgement: 450%, x2 on a stunned foe\n", 1, true), "its note as ever too")
   T.own(w, 21084, 2)
   got = offer(c, ans, w, 20375, 0)
   eq(got.face, "35% of swings add 95% Holy", "its numbers at the rank the slot keeps")
   eq(got.third, "Replaces Righteousness, keeps rank II", "the rank kept")
-  check(tipOf(got.tip):find(ans.L.CARD_20375_NOTE or "Replaces Righteousness", 1, true), "the note in the tooltip")
+  check(tipOf(got.tip):find("\nJudgement: 608%, x2 on a stunned foe\n", 1, true), "the note at the rank the slot keeps")
   eq(spec.cards[spec.cardIndex[21084]].maxRank, 4, "a seal ranks")
 end)
 

@@ -266,15 +266,19 @@ local function raised(world, c, key)
 	local face = ns.L[key .. "_FACE"]
 	local look = lookOf(spec, world.header.class, c, key)
 	local class = world.header.class
-	local items, spent = {}, {}
+	local items, spent, splashes = {}, {}, {}
 	for i = 1, #order + #linked do
 		local a = order[i] or linked[i - #order]
+		local as = spec.abilities[a]
+		local counts = i <= #order
 		if look then
-			if spec.abilities[a].id == look.shows then
-				addItems(spec, class, a, face, items, spent)
-			end
-		elseif i <= #order then
+			counts = as.id == look.shows
+		end
+		if counts then
 			addItems(spec, class, a, face, items, spent)
+			if as.splash > 0 and as.fixedRank == 0 then
+				splashes[#splashes + 1] = { bp = as.power * as.splashBp / BP, rankBp = as.rankBp }
+			end
 		end
 	end
 	local statuses = {}
@@ -284,7 +288,8 @@ local function raised(world, c, key)
 			statuses[p] = true
 		end
 	end
-	r = { items = unique(items), spent = spent, linked = linked, abilities = mine, statuses = statuses, look = look }
+	r = { items = unique(items), spent = spent, splashes = splashes, linked = linked, abilities = mine,
+		statuses = statuses, look = look }
 	byKey[id] = r
 	return r
 end
@@ -426,22 +431,43 @@ function Ranks.others(world, c, rank, key)
 	return out
 end
 
+-- text with each percentage that is one of items at rank I given at rank
+-- instead, in green. first(item) is the item's number at rank I, or nil.
+local function atRank(text, items, rank, first)
+	return (text:gsub("%f[%d.](%d[%d.]*)%%()", function(number, tail)
+		local rate = text:find("^/s", tail) ~= nil or text:find("^ %a+/s", tail) ~= nil
+		for i = 1, #items do
+			local item = items[i]
+			if first(item) == tonumber(number) and (item.unit == "/s") == rate then
+				return new(percent(item, rank) .. "%")
+			end
+		end
+	end))
+end
+
 -- The card's face with the numbers it names given at rank.
 function Ranks.faceAt(world, c, rank, key)
 	local face = ns.L[key .. "_FACE"]
 	if rank <= 1 then
 		return face
 	end
-	local items = raised(world, c, key).items
-	return (face:gsub("%f[%d](%d+)%%()", function(digits, tail)
-		local rate = face:find("^/s", tail) ~= nil or face:find("^ %a+/s", tail) ~= nil
-		for i = 1, #items do
-			local item = items[i]
-			if item.shown == tonumber(digits) and (item.unit == "/s") == rate then
-				return new(percent(item, rank) .. "%")
-			end
-		end
-	end))
+	return atRank(face, raised(world, c, key).items, rank, function(item)
+		return item.shown
+	end)
+end
+
+-- The card's note, written for rank I, with the numbers the rank raises
+-- given at rank. A note names what the face has no room for, so it is
+-- matched against every number the rank raises: hits, what they gain per
+-- point spent, and the share of a hit that splashes.
+function Ranks.noteAt(world, c, rank, key, note)
+	if rank <= 1 then
+		return note
+	end
+	local r = raised(world, c, key)
+	return atRank(note, joined(joined(r.items, r.spent), r.splashes), rank, function(item)
+		return percent(item, 1)
+	end)
 end
 
 -- "n% of your damage, last 3 waves" for card c's spell, or nil while no

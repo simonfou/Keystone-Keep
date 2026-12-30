@@ -391,7 +391,10 @@ row, and nor do the wards' and pets' own shots.
   card's face (the race of a racial card). A card without one shows
   nothing more. Rank cards add II, III or IV to their spell's name, which
   must still fit, and show the note in the tooltip and, until the spell
-  has a damage share, under their line;
+  has a damage share, under their line. A note is written for rank I: on a
+  card above it, a percentage in the note that the rank raises shows at
+  the card's rank. It is found by its value, so no other percentage in the
+  note may equal it;
 - `CARD_<id>_RANKS`, optional: the wording of the card's Rank line, where
   the line made from data (`189% to 238% Arcane, ...`) would not fit 42
   characters or must name a part. `{n}` stands for number n as "old to

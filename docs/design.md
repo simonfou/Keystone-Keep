@@ -192,6 +192,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   - The tooltip adds the same change in damage before bonuses, the other
     spells the run owns that the rank raises too, "Nothing else changes"
     and the note.
+  - A note's numbers follow the rank as well: those the rank raises show
+    at the rank the card gives, in green.
   - A Spell card for a slot already taken says what it replaces and the
     rank the slot keeps, or that it is now rank I (a Hunter beast, or a
     one-rank card over a higher rank), and gives its numbers at that

@@ -1060,12 +1060,16 @@ end
 
 -- What an offer of card c shows and its tooltip says: its second line, its
 -- third line (nil: none), the tooltip's lines and which of them is the
--- note. A card for a taken slot gives its numbers at the rank the slot
--- keeps and says what it replaces.
+-- note. A card for a taken slot gives its numbers, the note's too, at the
+-- rank the slot keeps and says what it replaces.
 local function cardText(world, c, key, id)
 	local note = Panels.cardNote(id, key)
 	local replaced, rank = ns.Ranks.replaces(world, c)
-	local face = replaced and ns.Ranks.faceAt(world, c, rank, key) or ns.L[key .. "_FACE"]
+	local face = ns.L[key .. "_FACE"]
+	if replaced then
+		face = ns.Ranks.faceAt(world, c, rank, key)
+		note = note and ns.Ranks.noteAt(world, c, rank, key, note)
+	end
 	local tip = { face }
 	local noteLine
 	if note then
@@ -1079,10 +1083,12 @@ local function cardText(world, c, key, id)
 end
 
 -- The same for the Rank card that raises card c to rank: what grows, then
--- the spell's share of the run's damage, or its note while there is none.
+-- the spell's share of the run's damage, or its note, with its numbers at
+-- rank, while there is none.
 local function rankText(world, c, rank, key, id)
 	local L, Ranks = ns.L, ns.Ranks
 	local note = Panels.cardNote(id, key)
+	note = note and Ranks.noteAt(world, c, rank, key, note)
 	local face = Ranks.line(world, c, rank, key) or L[key .. "_FACE"]
 	local tip = { face }
 	for _, spent in ipairs(Ranks.spent(world, c, rank, key)) do
