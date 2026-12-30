@@ -1,9 +1,8 @@
 -- The test commands /kk grant, /kk unlock and /kk invincible: a development
 -- copy has them, a released one does not. The intent, the owner's choice:
--- "Only development copies, such as yours". The friends' scores: a released copy
--- has none of them until two players have seen them work in game
--- (docs/design.md, section 9, "Enabled only once tested"); once they have,
--- Friends.TESTED turns true and that test goes. And the zip
+-- "Only development copies, such as yours". The friends' scores: a released
+-- copy has them, off until the player turns them on; the intent, the
+-- owner's choice: "Open friends' scores in the next version". And the zip
 -- tools/package.sh builds: its tag, the TOC and the changelog carry one
 -- version.
 
@@ -145,31 +144,32 @@ test("release: the zip tools/package.sh builds refuses /kk grant, /kk unlock and
   end)
 end)
 
-test("release: the zip tools/package.sh builds has no friends' scores: no option, no tab, no message, whatever is saved", function()
+test("release: the zip tools/package.sh builds has the friends' scores, and sends nothing of them until the player checks the option", function()
   withClone(function(package, repo)
     local built, said = package("v1.2.3", "1.2.3", "1.2.3: a release")
     check(built, said)
     local copy = repo .. "/dist/copy"
     shell("unzip -q " .. quote(repo .. "/dist/KeystoneKeep.zip") .. " -d " .. quote(copy))
-    local function login(root)
-      local c = T.client({ root = root, settings = true, saved = { settings = { friendScores = true } } })
-      c.env.GetBuildInfo = function() return "1.60.1", "71619", "Dec 22 2026", 16001 end
-      c.env.issecretvalue = function() return false end
-      c.friends = { { name = "Tobin Hale", guid = "Player-1-1", connected = true } }
-      local ns = c.start()
-      c.slash("/kk")
-      c.click(ns.Menu.tile("records"))
-      c.advance(3)
-      c.addonMessage("KeystoneKeepFr", "1A", "WHISPER", "Tobin Hale")
-      c.advance(3)
-      c.click(T.gear(c))
-      local options, tabs = ns.Panels.frames.options, ns.Panels.frames.records.tabs
-      return ("%s, %s, %s, %d messages"):format(options.friends and "the option" or "no option",
-        c.panel.settings.KEYSTONEKEEP_FRIEND_SCORES and "the game's checkbox" or "no checkbox",
-        tabs and "tabs" or "no tab", #c.sent)
-    end
-    eq(login(T.root), "the option, the game's checkbox, tabs, 3 messages", "a development copy, for contrast")
-    eq(login(copy), "no option, no checkbox, no tab, 0 messages", "the released copy")
+    local c = T.client({ root = copy, settings = true })
+    c.env.GetBuildInfo = function() return "1.60.1", "71619", "Dec 22 2026", 16001 end
+    c.env.issecretvalue = function() return false end
+    c.friends = { { name = "Tobin Hale", guid = "Player-1-1", connected = true } }
+    local ns = c.start()
+    c.slash("/kk")
+    c.click(ns.Menu.tile("records"))
+    c.click(ns.Panels.frames.records.tabs[2])
+    c.advance(3)
+    c.addonMessage("KeystoneKeepFr", "1A", "WHISPER", "Tobin Hale")
+    c.advance(3)
+    eq(#c.sent, 0, "messages sent before the option is checked, asked by a friend")
+    c.click(T.gear(c))
+    c.click(ns.Panels.frames.options.friends)
+    c.click(ns.Panels.frames.options.back)
+    eq(ns.Panels.current(), "records", "back on the Leaderboard")
+    c.advance(3)
+    eq(#c.sent, 1, "messages sent once it is checked")
+    local s = c.sent[1]
+    eq(("%s %s %s %s"):format(s.prefix, s.text, s.chatType, s.target), "KeystoneKeepFr 1A WHISPER Tobin Hale", "it asks the friend")
   end)
 end)
 
@@ -194,22 +194,4 @@ test("release: tools/package.sh refuses a tag, a TOC and a changelog that differ
       check(not zip(), what .. ": no zip")
     end
   end)
-end)
-
--- The owner's words for 0.1.2: "friends' scores stay closed", so the text a
--- player reads of a release promises none while Friends.TESTED is false.
-test("release: the changelog's newest section and the store text promise no friends' scores while they are untested", function()
-  local ns = T.client().start()
-  if ns.Friends.TESTED then return end
-  local function read(path)
-    local f = assert(io.open(T.root .. "/" .. path, "rb"))
-    local text = f:read("*a")
-    f:close()
-    return text
-  end
-  local changelog = read("CHANGELOG.md")
-  local first = changelog:find("\n## ", 1, true)
-  local newest = changelog:sub(first, (changelog:find("\n## ", first + 1, true) or #changelog + 1) - 1)
-  check(not newest:lower():find("friend", 1, true), "the newest changelog section names no friends' scores")
-  check(not read("docs/store.md"):lower():find("friend", 1, true), "the store text names no friends' scores")
 end)

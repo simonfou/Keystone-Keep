@@ -27,11 +27,6 @@ local addonName, ns = ...
 local Friends = {}
 ns.Friends = Friends
 
--- Whether two players have seen the exchange work between two clients in
--- game. A released copy has no exchange, and shows nothing of it, until
--- this is true; a development copy has it, to run that test.
-Friends.TESTED = false
-
 Friends.VARIABLE = "KEYSTONEKEEP_FRIEND_SCORES"
 Friends.PROTOCOL = "1"
 Friends.ASK_AGAIN = 60
@@ -68,11 +63,11 @@ local parts = {} -- records coming in, by friend's key and kind
 local count = { sent = 0, heard = 0, last = nil }
 
 function Friends.available()
-	return ns.Client.key == "forever" and (ns.dev or Friends.TESTED)
+	return ns.Client.key == "forever"
 end
 
 -- On only when the player turned it on: no saved data, saved data that
--- did not load this session, or a copy without the exchange reads as off.
+-- did not load this session, or a client without the exchange reads as off.
 function Friends.isOn()
 	local s = ns.db and ns.db.settings
 	return Friends.available() and ns.state.savedUnread == false and ns.state.dbNewer ~= true
