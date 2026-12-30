@@ -417,14 +417,16 @@ there.
 A missing string shows as its key. `Locales/enUS.lua` keeps the interface
 strings and the neutral cards'.
 
-A draft offer and a Keep row show each of their texts on one line of a
-fixed width inside the card; the client cuts a longer text short, and
-the card's tooltip shows it in full. The character limits do not
-guarantee a fit: in the 10 px font a face or note holds about 36
-characters at the default window, fewer where wide letters or digits
-crowd it. The class tests hold every card's face and note to that
-measured line; the generic limit of 42 is looser. A node's face shows
-only in the talent's tooltip, which wraps, and has no limit.
+A draft offer shows each of its texts on one line of a fixed width
+inside the card; the client cuts a longer text short, and the card's
+tooltip shows it in full. The line is 249 units, about 43 characters of
+the 10 px font, fewer where wide letters or digits crowd it, so a
+character limit does not guarantee a fit. The class tests hold every
+card's face and note to 36 characters, which leaves room for those wide
+ones; the generic limit of 42 is looser. A Rank card's line is made from
+the data, and a UI test also measures each one against the card with the
+letter widths read in the game. A node's face shows only in the talent's
+tooltip, which wraps, and has no limit.
 
 A text says what the ability does, with its numbers and its limits: how
 often it acts, what it costs, its stack cap, what it leaves out, and the

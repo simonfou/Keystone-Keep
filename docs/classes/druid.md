@@ -243,11 +243,12 @@ Root + 5 nodes per branch, costs 1, 2, 2, 3, 3; the placeable node 16
 
 - Every card face and note is 36 characters at most, the limit a class
   test holds for every card string, the Rank cards' names, the node names
-  and the ability rows' own names. The limit aims at one line of the
-  draft at the default window; the client cuts a longer line short, and
-  the card's tooltip shows it in full. A node's face is the tree
+  and the ability rows' own names. The limit keeps each inside one line
+  of the draft, with room for wide letters; the client cuts a longer line
+  short, and the card's tooltip shows it in full. A node's face is the tree
   tooltip's text, which wraps, and keeps its length. A Rank card's line
-  is made from the data, and a UI test holds it to 42 characters.
+  is made from the data, and UI tests hold it to 42 characters and measure
+  it against the card with the letter widths read in the game.
 - The face test builds every card face and note from the data, and fails
   on a card string it does not build. Where a face has no room, a note
   carries the rest: Eclipse's Starfire, Rip's target, Pounce's leap and
