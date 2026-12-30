@@ -470,6 +470,46 @@ function Ranks.noteAt(world, c, rank, key, note)
 	end)
 end
 
+-- For the codex: two lines for each number a rank raises on the card with
+-- id, at every one of its ranks, in the class's unit and in damage before
+-- bonuses. None for a card of one rank.
+function Ranks.ladder(spec, class, id)
+	local c
+	for i = 1, spec.cardN do
+		if spec.cards[i].id == id then
+			c = i
+		end
+	end
+	local out = {}
+	if not c or spec.cards[c].maxRank < 2 then
+		return out
+	end
+	local r = raised({ spec = spec, header = { class = class } }, c, "CARD_" .. id)
+	local items = joined(r.items, r.spent)
+	for i = 1, #items do
+		local item = items[i]
+		local shares, amounts, exact = {}, {}, false
+		for k = 1, spec.cards[c].maxRank do
+			shares[k] = percent(item, k) .. "%" .. item.unit
+			amounts[k] = spec.unit * item.bp * (BP + item.rankBp * (k - 1)) / BP / BP
+			-- A small number can grow and still round to the same whole.
+			exact = exact or (k > 1 and amounts[k] ~= amounts[k - 1] and round(amounts[k]) == round(amounts[k - 1]))
+		end
+		for k = 1, #amounts do
+			amounts[k] = exact and string.format("%.1f", amounts[k]) or round(amounts[k])
+		end
+		local word = item.word .. item.after
+		if i > #r.items then
+			word = string.format(ns.L.CODEX_SPENT_FMT, item.word)
+		end
+		word = word:sub(1, 1):upper() .. word:sub(2)
+		out[#out + 1] = string.format(ns.L.CODEX_RANKS_FMT, word, table.concat(shares, " / "))
+		local each = item.unit == "/s" and ns.L.RANK_A_SECOND or ""
+		out[#out + 1] = string.format(ns.L.RANK_DAMAGE_FMT, table.concat(amounts, " / ") .. each)
+	end
+	return out
+end
+
 -- "n% of your damage, last 3 waves" for card c's spell, or nil while no
 -- wave of this draft's last ones was counted.
 function Ranks.share(world, c, key)

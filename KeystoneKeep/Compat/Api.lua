@@ -724,6 +724,18 @@ function Api.serverTime()
 	return v
 end
 
+-- The day of server time t, as "15 Jan 2027" in the client's time zone,
+-- or nil.
+function Api.formatDate(t)
+	local fn = Client.getFunction("date")
+	if not fn then
+		return nil
+	end
+	local ok, v = pcall(fn, "%d %b %Y", t)
+	v = ok and Client.unsecret(v) or nil
+	return type(v) == "string" and v or nil
+end
+
 -- The player's name and its second part (a surname or a realm), each a
 -- string or nil.
 function Api.playerName()

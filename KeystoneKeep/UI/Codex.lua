@@ -12,6 +12,12 @@ local addonName, ns = ...
 --   cards = { [card id] = state },      -- class and neutral cards
 --   enemies = { [kind] = state },       -- enemies and bosses, by kind
 --   affixes = { [affix id] = state },
+--   counts = {
+--     since = server time,                  -- see Codex.load
+--     met = { [kind] = n }, killed = { [kind] = n },
+--     cardRuns = { [card id] = n }, cardWins = { [card id] = n },
+--     affixRuns = { [affix id] = n }, affixWins = { [affix id] = n },
+--   },
 -- }
 --
 -- with state SEEN (1) or DONE (2); an entry without one is unseen. A card
@@ -21,6 +27,11 @@ local addonName, ns = ...
 -- by its own explosion: a sapper that bursts on the tower was not killed.
 -- An affix is seen when a run is played at a keystone it is active at,
 -- done when such a run is won.
+--
+-- The counts are the player's history: enemies met and killed in every run
+-- the window plays, and the runs that ended, won or lost, by the cards they
+-- owned and the affixes they were played under. The schema number stays:
+-- an older version reads the states and drops the counts.
 
 local Codex = {}
 ns.Codex = Codex
@@ -28,6 +39,7 @@ ns.Codex = Codex
 local UNSEEN, SEEN, DONE = 0, 1, 2
 
 local SECTIONS = { "cards", "enemies", "affixes" }
+local COUNTS = { "met", "killed", "cardRuns", "cardWins", "affixRuns", "affixWins" }
 local floor = math.floor
 
 -- The panel, in units: a tab row under the title, a line of counts, then
@@ -141,11 +153,40 @@ end
 
 -- The codex the saved data holds, as this version reads it: each section
 -- a table whose keys are whole numbers and whose values are SEEN or DONE;
--- anything else is dropped.
+-- anything else is dropped. So is a count, or its day, that is not a whole
+-- number from 1.
+local function whole(v)
+	return type(v) == "number" and v == floor(v) and v >= 1 and v < 1e12
+end
+
 function Codex.load(saved)
-	local out = { cards = {}, enemies = {}, affixes = {} }
+	local out = { cards = {}, enemies = {}, affixes = {}, counts = {} }
+	for _, name in ipairs(COUNTS) do
+		out.counts[name] = {}
+	end
 	if type(saved) ~= "table" then
 		return out
+	end
+	local counts = saved.counts
+	if type(counts) == "table" then
+		out.counts.since = whole(counts.since) and counts.since or nil
+		for _, name in ipairs(COUNTS) do
+			if type(counts[name]) == "table" then
+				for k, v in pairs(counts[name]) do
+					if type(k) == "number" and k == floor(k) and whole(v) then
+						out.counts[name][k] = v
+					end
+				end
+			end
+		end
+	else
+		-- A codex saved before the counts: what its entries did until now is
+		-- not known, so each count says from which day it counts.
+		for _, section in ipairs(SECTIONS) do
+			if type(saved[section]) == "table" and next(saved[section]) then
+				out.counts.since = ns.Api.serverTime()
+			end
+		end
 	end
 	for _, section in ipairs(SECTIONS) do
 		local t = saved[section]
@@ -173,6 +214,20 @@ local function raise(section, key, state)
 	end
 end
 
+local function add(name, key)
+	local t = store()
+	t = t and t.counts and t.counts[name]
+	if t then
+		t[key] = (t[key] or 0) + 1
+	end
+end
+
+local function tally(name, key)
+	local t = store()
+	t = t and t.counts and t.counts[name]
+	return t and t[key] or 0
+end
+
 -- The state of an entry: section "cards", "enemies" (bosses included) or
 -- "affixes", key its id or kind.
 function Codex.state(section, key)
@@ -195,10 +250,14 @@ function Codex.onEvent(kind, a, b)
 		exploded = nil
 		if entries().foe[b] then
 			raise("enemies", b, blown and SEEN or DONE)
+			if not blown then
+				add("killed", b)
+			end
 		end
 	elseif kind == "spawn" then
 		if entries().foe[b] then
 			raise("enemies", b, SEEN)
+			add("met", b)
 		end
 	elseif kind == "explode" then
 		exploded = a
@@ -244,6 +303,35 @@ function Codex.noteWorld(world)
 		local a = spec.affixes[i]
 		if a.from <= k and known.affix[a.id] then
 			raise("affixes", a.id, state)
+		end
+	end
+end
+
+-- Counts world's run as ended. The driver calls it once, as the run on
+-- screen stops running; the end of an Endless run is left out, its win
+-- having been counted before Endless.
+function Codex.noteEnd(world)
+	local won = world.status == "won"
+	if world.endless or not (won or world.status == "lost") then
+		return
+	end
+	local known, spec = entries(), world.spec
+	for c = 1, spec.cardN do
+		local id = spec.cards[c].id
+		if world.card.picks[c] > 0 and known.card[id] then
+			add("cardRuns", id)
+			if won then
+				add("cardWins", id)
+			end
+		end
+	end
+	for i = 1, spec.affixN do
+		local a = spec.affixes[i]
+		if a.from <= world.header.keystone and known.affix[a.id] then
+			add("affixRuns", a.id)
+			if won then
+				add("affixWins", a.id)
+			end
 		end
 	end
 end
@@ -329,8 +417,141 @@ local function groupName(key)
 	return key == "NEUTRAL" and ns.L.CODEX_NEUTRAL or ns.L["CLASS_" .. key]
 end
 
--- The tooltip of a cell or an affix row: the entry's name and what it
--- does once seen, then its state.
+-- By kind, its roster row, the waves it comes in (by its group, a summon or
+-- a death spawn) and the least and most of those waves' scales.
+local foeInfo
+local function foe(kind)
+	if not foeInfo then
+		foeInfo = {}
+		local roster = ns.Content.roster
+		for _, e in ipairs(roster.enemies) do
+			foeInfo[e.kind] = { row = e, waves = {} }
+		end
+		local function at(k, scale, n)
+			local f = foeInfo[k]
+			f.low = math.min(f.low or scale, scale)
+			f.high = math.max(f.high or scale, scale)
+			if f.waves[#f.waves] ~= n then
+				f.waves[#f.waves + 1] = n
+			end
+			if f.row.castEnemy then
+				at(f.row.castEnemy, scale, n)
+			end
+			if f.row.deathEnemy then
+				at(f.row.deathEnemy, scale, n)
+			end
+		end
+		for n, wave in ipairs(roster.waves) do
+			for _, alt in ipairs(wave.alts) do
+				for _, group in ipairs(alt.groups) do
+					for _, k in ipairs(group.enemies) do
+						at(k, wave.scale, n)
+					end
+				end
+			end
+		end
+	end
+	return foeInfo[kind]
+end
+
+-- A whole number with a comma between its thousands.
+local function number(n)
+	local out = string.format("%.0f", n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+
+local function span(a, b)
+	if a == b then
+		return number(a)
+	end
+	return string.format(ns.L.CODEX_SPAN_FMT, number(a), number(b))
+end
+
+-- Ticks as seconds, to a tenth.
+local function seconds(ticks)
+	local v = floor(ticks * 10 / ns.Sim.TICK_RATE + 0.5) / 10
+	return string.format(v == floor(v) and "%.0f" or "%.1f", v)
+end
+
+-- The name of a CreatureType id of the roster's.
+local function creatureName(id)
+	local L, D = ns.L, ns.Sim.Defs
+	local names = {
+		[D.CREATURE_BEAST] = L.CREATURE_BEAST,
+		[D.CREATURE_DEMON] = L.CREATURE_DEMON,
+		[D.CREATURE_UNDEAD] = L.CREATURE_UNDEAD,
+		[D.CREATURE_HUMANOID] = L.CREATURE_HUMANOID,
+		[D.CREATURE_MECHANICAL] = L.CREATURE_MECHANICAL,
+	}
+	return names[id]
+end
+
+-- How kind fights in a 20-wave run at the keystone of the ranked run on
+-- screen, or else at the one the class's next run starts at. The health and
+-- hit ranges run over the waves it comes in, before the tower's Armor,
+-- blocks and dodges.
+local function fightLines(lines, kind, rank)
+	local L, Sim = ns.L, ns.Sim
+	local w = ns.Driver.getWorld()
+	local running = w and w.status == "running" and not ns.Main.isRush(w)
+	local level = running and w.header.keystone or ns.Main.level()
+	local spec = running and w.spec or ns.Main.spec()
+	if not spec then
+		return
+	end
+	local rules, f = ns.Content.roster.rules, foe(kind)
+	local e, bp = f.row, Sim.Int.bp
+	local hp, dmg = Sim.scalesAt(spec, level, rank ~= nil)
+	local function health(scale)
+		return bp(e.hp, bp(hp, scale))
+	end
+	local function hit(scale)
+		return bp(bp(e.damage, scale), dmg)
+	end
+	lines[#lines + 1] = line(string.format(L.CODEX_AT_FMT, level), GREY)
+	local text = string.format(L.CODEX_HEALTH_FMT, span(health(f.low), health(f.high)))
+	if e.armor > 0 then
+		text = text .. string.format(L.CODEX_ARMOR_FMT, e.armor, floor(100 * e.armor / (e.armor + rules.armorK) + 0.5))
+	end
+	lines[#lines + 1] = line(text, WHITE)
+	if e.fuse then
+		text = string.format(L.CODEX_FUSE_FMT, span(hit(f.low), hit(f.high)))
+	else
+		text = string.format(L.CODEX_HIT_FMT, span(hit(f.low), hit(f.high)), seconds(e.cooldown))
+	end
+	lines[#lines + 1] = line(text, WHITE)
+	if e.castKind then
+		local every = seconds(e.castTicks + e.castEvery)
+		if e.castKind == Sim.Defs.CAST_SUMMON then
+			text = string.format(L.CODEX_SUMMON_FMT, L["ENEMY_" .. e.castEnemy], e.castCount, every)
+		else
+			local fmt = e.castKind == Sim.Defs.CAST_BOLT and L.CODEX_BOLT_FMT or L.CODEX_HEAL_FMT
+			text = string.format(fmt, number(bp(e.castPower, dmg)), every)
+		end
+		lines[#lines + 1] = line(text, WHITE)
+	end
+	if e.deathEnemy then
+		lines[#lines + 1] = line(string.format(L.CODEX_SPLIT_FMT, L["ENEMY_" .. e.deathEnemy], e.deathCount), WHITE)
+	end
+	-- From the spawn ring to contact, in the compiled spec's distance units.
+	local walk = spec.spawnDist - spec.tower.radius - e.radius * Sim.World.SUB
+	lines[#lines + 1] = line(string.format(L.CODEX_WALK_FMT, seconds(walk / e.speed)), WHITE)
+end
+
+-- A count's line, with the day it counts from where the codex is older.
+local function counted(text)
+	local t = store()
+	local since = t and t.counts and t.counts.since
+	local day = since and ns.Api.formatDate(since)
+	if day then
+		text = text .. string.format(ns.L.CODEX_SINCE_FMT, day)
+	end
+	return line(text, GOOD)
+end
+
+-- The tooltip of a cell or an affix row: the entry's name, what it does,
+-- then its state or the player's history with it. A card or an affix says
+-- what it does once seen, an enemy how it fights once killed.
 local function entryTooltip(self)
 	local L = ns.L
 	local section, key = self.kkSection, self.kkKey
@@ -357,21 +578,55 @@ local function entryTooltip(self)
 			if branch then
 				lines[#lines + 1] = line(branch, GREY)
 			end
+			local class = card.class or ns.Main.class()
+			local spec = ns.Main.spec(class)
+			for _, text in ipairs(spec and ns.Ranks.ladder(spec, class, key) or {}) do
+				lines[#lines + 1] = line(text, WHITE)
+			end
 		end
-		lines[#lines + 1] = state == DONE and line(L.CODEX_CARD_DONE, GOOD)
-			or line(state == SEEN and L.CODEX_CARD_SEEN or L.CODEX_UNSEEN, GREY)
+		local runs = tally("cardRuns", key)
+		if state == DONE and runs > 0 then
+			local fmt = runs == 1 and L.CODEX_CARD_RUN_FMT or L.CODEX_CARD_RUNS_FMT
+			lines[#lines + 1] = counted(string.format(fmt, number(runs), number(tally("cardWins", key))))
+		else
+			lines[#lines + 1] = state == DONE and line(L.CODEX_CARD_DONE, GOOD)
+				or line(state == SEEN and L.CODEX_CARD_SEEN or L.CODEX_UNSEEN, GREY)
+		end
 	elseif section == "enemies" then
-		local foe = known.foe[key]
+		local entry = known.foe[key]
 		title = state == UNSEEN and L.CODEX_UNKNOWN or L["ENEMY_" .. key]
-		local family = L[foe.family]
-		if foe.rank == "boss" then
+		local family = L[entry.family]
+		if entry.rank == "boss" then
 			family = family .. ", " .. L.CODEX_END_BOSS
-		elseif foe.rank == "elite" then
+		elseif entry.rank == "elite" then
 			family = family .. ", " .. L.CODEX_LESSER_BOSS
 		end
+		if state == DONE then
+			local f = foe(key)
+			family = family .. ", " .. creatureName(f.row.creature)
+			if entry.rank then
+				local fmt = #f.waves == 1 and L.CODEX_WAVE_FMT or L.CODEX_WAVES_FMT
+				family = family .. ", " .. string.format(fmt, table.concat(f.waves, ", "))
+			end
+		end
 		lines[#lines + 1] = line(family, GREY)
-		lines[#lines + 1] = state == DONE and line(L.CODEX_FOE_DONE, GOOD)
-			or line(state == SEEN and L.CODEX_FOE_SEEN or L.CODEX_UNSEEN, GREY)
+		if state == DONE then
+			fightLines(lines, key, entry.rank)
+		end
+		local killed = state == DONE and tally("killed", key) or 0
+		if killed > 0 then
+			local text
+			if entry.rank then
+				-- A boss standing as the counts began was never counted met.
+				text = string.format(L.CODEX_BOSS_KILLS_FMT, number(killed), number(math.max(killed, tally("met", key))))
+			else
+				text = string.format(killed == 1 and L.CODEX_KILL_FMT or L.CODEX_KILLS_FMT, number(killed))
+			end
+			lines[#lines + 1] = counted(text)
+		else
+			lines[#lines + 1] = state == DONE and line(L.CODEX_FOE_DONE, GOOD)
+				or line(state == SEEN and L.CODEX_FOE_SEEN or L.CODEX_UNSEEN, GREY)
+		end
 	else
 		local a = known.affix[key]
 		title = state == UNSEEN and L.CODEX_UNKNOWN or L["AFFIX_" .. key]
@@ -379,8 +634,14 @@ local function entryTooltip(self)
 			lines[#lines + 1] = line(ns.Main.affixRule(ns.Content.roster.rules, a), WHITE)
 		end
 		lines[#lines + 1] = line(string.format(L.CODEX_AFFIX_FROM_FMT, a.from), GREY)
-		lines[#lines + 1] = state == DONE and line(L.CODEX_AFFIX_DONE, GOOD)
-			or line(state == SEEN and L.CODEX_AFFIX_SEEN or L.CODEX_AFFIX_UNSEEN, GREY)
+		local runs = tally("affixRuns", key)
+		if state == DONE and runs > 0 then
+			local fmt = runs == 1 and L.CODEX_AFFIX_RUN_FMT or L.CODEX_AFFIX_RUNS_FMT
+			lines[#lines + 1] = counted(string.format(fmt, number(tally("affixWins", key)), number(runs)))
+		else
+			lines[#lines + 1] = state == DONE and line(L.CODEX_AFFIX_DONE, GOOD)
+				or line(state == SEEN and L.CODEX_AFFIX_SEEN or L.CODEX_AFFIX_UNSEEN, GREY)
+		end
 	end
 	ns.Panels.showTooltip(self, title, lines)
 end

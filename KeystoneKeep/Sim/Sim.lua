@@ -100,6 +100,12 @@ local function affixScale(spec, k, base, who)
   return Int.clamp(Int.bp(base, hp), 1, Defs.SCALE_MAX), Int.clamp(Int.bp(base, dmg), 1, Defs.SCALE_MAX)
 end
 
+-- Enemy health and damage scales at level k (bp), for elites and bosses
+-- when big, regular enemies otherwise: what a world at k spawns by.
+function Sim.scalesAt(spec, k, big)
+  return affixScale(spec, k, enemyScale(spec, k), big and Defs.AFFIX_BOSSES or Defs.AFFIX_REGULAR)
+end
+
 -- The Mortal Wound stacks on the tower now (0 once they have lapsed).
 function Sim.woundStacks(world)
   if world.woundN > 0 and world.woundUntil > world.tick then return world.woundN end

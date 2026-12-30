@@ -1,7 +1,11 @@
 -- The codex of design.md section 6: one entry for every card, enemy, boss
 -- and affix, from unseen to seen, then picked or killed (an affix: beaten
 -- by a won run), kept for the account. Built on runs played through the
--- window, the codex's only source.
+-- window, the codex's only source. Its tooltips also show stats, asked for
+-- as "est-ce qu'il serait possible de montrer des stats dans le codex?
+-- Quand j'amène ma souris sa dit juste que je l'ai tuer" and chosen from
+-- the plan drawn on it: how an entry fights, an enemy or a boss only once
+-- killed, and the player's kills, runs and wins.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -463,8 +467,9 @@ test("codex panel: the Enemies, Bosses and Affixes tabs show each family's foes 
   eq(#shownCells(p), cells, "one cell an enemy")
   local display = ns.Content.visual[50].display
   eq(look(cellOf(p, "enemies", 50)), ("portrait %s colour %s"):format(display, GOLD), "the Murloc Forager: killed")
-  eq(tipOf(c, cellOf(p, "enemies", 50)), L.ENEMY_50 .. " | " .. L.FAMILY_MURLOCS .. " | " .. L.CODEX_FOE_DONE,
-    "its tooltip")
+  local forager = tipOf(c, cellOf(p, "enemies", 50))
+  check(forager:find(L.ENEMY_50 .. " | " .. L.FAMILY_MURLOCS .. ", ", 1, true) == 1, "its tooltip: " .. forager)
+  check(forager:sub(-#L.CODEX_FOE_DONE) == L.CODEX_FOE_DONE, "killed before the counts: " .. forager)
   local other = cellOf(p, "enemies", 51)
   eq(look(other):match("^(%S+ %S+ %S+)"), "file " .. QUESTION .. " grey", "an unseen enemy: a question mark")
   eq(tipOf(c, other), L.CODEX_UNKNOWN .. " | " .. L.FAMILY_MURLOCS .. " | " .. L.CODEX_UNSEEN, "its tooltip")
@@ -584,4 +589,249 @@ test("codex panel: every tab and every class's cards fit the panel, nothing over
     layoutProblems(c, p, t.text:GetText())
   end
   check(L.CODEX_NEUTRAL ~= "", "the neutral cards have a name")
+end)
+
+---------------------------------------------------------------------------
+-- The stats
+
+-- A session whose class has keystone level open and chosen, on the Codex.
+local function statsAt(codex, class, level)
+  local c, ns = session({ codex = codex, settings = { class = class } })
+  ns.Sim.Progress.class(ns.db.profile, class).unlocked = level
+  ns.Main.setLevel(level, class)
+  c.slash("/kk")
+  c.click(ns.Menu.tile("codex"))
+  return c, ns, ns.Panels.frames.codex
+end
+
+local function tabOf(c, ns, p, name)
+  for _, t in ipairs(p.tabs) do
+    if t.kkTab == name then c.click(t) end
+  end
+end
+
+-- A codex with a history: the Goblin Shredder (74) killed 38 times, Ras
+-- Frostwhisper (64) 5 times of 7 met, Fireball (133) in 14 runs, 5 won,
+-- Fortified in 6 runs, 2 won, and Murkdeep (60) met but never killed.
+local function history()
+  return { cards = { [133] = DONE }, enemies = { [74] = DONE, [64] = DONE, [60] = SEEN }, affixes = { [1] = DONE },
+    counts = { met = { [74] = 41, [64] = 7, [60] = 1 }, killed = { [74] = 38, [64] = 5 }, cardRuns = { [133] = 14 },
+      cardWins = { [133] = 5 }, affixRuns = { [1] = 6 }, affixWins = { [1] = 2 } } }
+end
+
+test("codex stats: at keystone +3 a killed enemy and boss say how they fight and how often they were killed", function()
+  local c, ns, p = statsAt(history(), "WARRIOR", 3)
+  tabOf(c, ns, p, "enemies")
+  eq(tipOf(c, cellOf(p, "enemies", 74)), "Goblin Shredder | Defias, Mechanical | At keystone +3"
+    .. " | Health 298 to 336, Armor 60 (38% less damage) | Hits for 22 to 24 every 4 s | Dies into Defias Pirate x4"
+    .. " | Reaches the tower in 15.6 s | Killed 38 times", "the Goblin Shredder")
+  tabOf(c, ns, p, "bosses")
+  eq(tipOf(c, cellOf(p, "enemies", 64)), "Ras Frostwhisper | Scourge, Lesser boss, Undead, wave 10 | At keystone +3"
+    .. " | Health 5,132, Armor 50 (33% less damage) | Hits for 88 every 2 s | Bolt from range: 67 every 12 s"
+    .. " | Reaches the tower in 13.9 s | Killed 5 of 7 met", "Ras Frostwhisper")
+  eq(tipOf(c, cellOf(p, "enemies", 60)), "Murkdeep | Murlocs, Lesser boss | Seen, never killed",
+    "a boss only seen says nothing of how it fights")
+end)
+
+test("codex stats: a card gives its numbers at every rank and its runs and wins, an affix its runs won", function()
+  local c, ns, p = statsAt(history(), "MAGE", 1)
+  local fireball = tipOf(c, cellOf(p, "cards", 133))
+  check(fireball:find(" | Fire by rank: 185% / 250% / 315% / 379% | Before bonuses: 56 / 75 / 94 / 114"
+    .. " | Burn by rank: 40% / 54% / 68% / 82% | Before bonuses: 12 / 16 / 20 / 25 | Picked in 14 runs, won 5", 1, true),
+    fireball)
+  tabOf(c, ns, p, "affixes")
+  eq(tipOf(c, cellOf(p, "affixes", 1)),
+    "Fortified | Regular enemies: +3% health and damage | From keystone +6 | Beaten: won 2 of 6 runs", "Fortified")
+end)
+
+-- The waves kind comes in, by the simulation's own compiled groups, a
+-- summon's and a death spawn's included, as their wave scales.
+local function spawnScales(ns, spec, e)
+  local Sim = ns.Sim
+  local scales, seen = {}, {}
+  local function at(i, wave)
+    if seen[i .. " " .. wave] then return end
+    seen[i .. " " .. wave] = true
+    if i == e then scales[#scales + 1] = Sim.Endless.scaleAt(spec, wave) end
+    local es = spec.enemies[i]
+    if es.castEnemy > 0 then at(es.castEnemy, wave) end
+    if es.deathEnemy > 0 then at(es.deathEnemy, wave) end
+  end
+  for g = 1, spec.groupN do
+    local list = spec.groupPairEnemy[g] or { spec.groupEnemy[g] }
+    for _, i in ipairs(list) do at(i, spec.groupWave[g]) end
+  end
+  return scales
+end
+
+test("codex stats: every kind's health, hit and walk agree with the enemy the simulation spawns", function()
+  local codex = { enemies = {} }
+  for _, e in ipairs(T.ns.Content.roster.enemies) do codex.enemies[e.kind] = DONE end
+  for _, level in ipairs({ 1, 6, 15 }) do
+    local c, ns, p = statsAt(codex, "WARRIOR", level)
+    local spec = ns.Main.spec("WARRIOR")
+    local world = ns.Sim.newRun({ seed = 20261031, keystone = level, class = "WARRIOR" })
+    local n = 0
+    for _, tab in ipairs({ "enemies", "bosses" }) do
+      tabOf(c, ns, p, tab)
+      for e, es in ipairs(spec.enemies) do
+        local b = cellOf(p, "enemies", es.kind)
+        if b then
+          n = n + 1
+          local tip = tipOf(c, b):gsub("(%d),(%d)", "%1%2")
+          local what = ("kind %.0f at +%.0f: %s"):format(es.kind, level, tip)
+          local hp, hit, walk = {}, {}, nil
+          for _, scale in ipairs(spawnScales(ns, spec, e)) do
+            local s = ns.Sim.World.spawnEnemy(world, e, 0, nil, scale)
+            check(s > 0, "room to spawn")
+            hp[#hp + 1] = world.ent.hp[s]
+            hit[#hit + 1] = world.ent.damage[s]
+            walk = (spec.spawnDist - world.ent.stop[s]) / world.ent.speed[s] / ns.Sim.TICK_RATE
+            world.ent.alive[s] = false
+          end
+          table.sort(hp)
+          table.sort(hit)
+          local function agree(pattern, got, label)
+            local lo, hi = tip:match(pattern .. "(%d+) to (%d+)")
+            if not lo then lo = tip:match(pattern .. "(%d+)"); hi = lo end
+            check(lo and math.abs(lo - got[1]) <= 1 and math.abs(hi - got[#got]) <= 1,
+              ("%s %.0f to %.0f, %s"):format(label, got[1], got[#got], what))
+          end
+          agree("Health ", hp, "health")
+          agree(es.fuse == 1 and "Bursts on the tower for " or "Hits for ", hit, "hit")
+          local shown = tonumber(tip:match("Reaches the tower in ([%d.]+) s"))
+          check(shown and math.abs(shown - walk) <= 0.051, ("walk %.2f s, %s"):format(walk, what))
+        end
+      end
+    end
+    eq(n, #spec.enemies, "every kind read")
+  end
+end, nil, 2)
+
+-- Counts, by name and key, as one sorted line.
+local function counts(ns)
+  local out = {}
+  for name, t in pairs(ns.db.codex.counts) do
+    if type(t) == "table" then
+      for k, v in pairs(t) do out[#out + 1] = ("%s %.0f=%.0f"):format(name, k, v) end
+    end
+  end
+  table.sort(out)
+  return table.concat(out, ", ")
+end
+
+-- The counts a run's end adds for the cards and affixes of world.
+local function endCounts(ns, world, won, into)
+  -- The codex's cards: a run owns its talents too, which have no entry.
+  local listed = {}
+  for _, group in ipairs(ns.Codex.cardGroups()) do
+    for _, id in ipairs(group.ids) do listed[id] = true end
+  end
+  local spec = world.spec
+  for i = 1, spec.cardN do
+    if world.card.picks[i] > 0 and listed[spec.cards[i].id] then
+      into[#into + 1] = ("cardRuns %.0f=1"):format(spec.cards[i].id)
+      if won then into[#into + 1] = ("cardWins %.0f=1"):format(spec.cards[i].id) end
+    end
+  end
+  for i = 1, spec.affixN do
+    local a = spec.affixes[i]
+    if a.from <= world.header.keystone then
+      into[#into + 1] = ("affixRuns %.0f=1"):format(a.id)
+      if won then into[#into + 1] = ("affixWins %.0f=1"):format(a.id) end
+    end
+  end
+end
+
+test("codex stats: a won run counts the board's own spawns and kills, and once, through a reload and Endless", function()
+  local run = warriorWin()
+  local c, ns = resumed(snapshotAt(run.burst.from))
+  eq(counts(ns), "", "restoring a run counts nothing")
+  local met, killed, blown = {}, {}, nil
+  local onEvent = ns.Board.onEvent
+  ns.Board.onEvent = function(kind, a, b, ...)
+    if kind == "spawn" and rosterRows(ns)[b] then
+      met[b] = (met[b] or 0) + 1
+    elseif kind == "explode" then
+      blown = a
+    elseif kind == "death" then
+      if rosterRows(ns)[b] and blown ~= a then killed[b] = (killed[b] or 0) + 1 end
+      blown = nil
+    end
+    return onEvent(kind, a, b, ...)
+  end
+  play(c, ns, function() return false end)
+  local world = ns.Driver.getWorld()
+  eq(world.status, "won", "the run won")
+  local want = {}
+  for name, t in pairs({ met = met, killed = killed }) do
+    for k, v in pairs(t) do want[#want + 1] = ("%s %.0f=%.0f"):format(name, k, v) end
+  end
+  check(#want > 0, "the run spawned enemies")
+  endCounts(ns, world, true, want)
+  table.sort(want)
+  eq(counts(ns), table.concat(want, ", "), "the counts")
+  local after = counts(ns)
+
+  c.fire("PLAYER_LOGOUT")
+  local c2, ns2 = session(c.env.KeystoneKeepDB)
+  eq(ns2.Driver.getWorld().status, "won", "the won run restored")
+  eq(counts(ns2), after, "a reload counts nothing again")
+  check(ns2.Driver.endless(), "into Endless")
+  c2.slash("/kk")
+  local w = ns2.Driver.getWorld()
+  w.ent.hp[w.towerSlot] = 1
+  local frames = 0
+  while ns2.Driver.getWorld().status == "running" do
+    if w.draft.open == 1 and ns2.Panels.current() == "draft" then
+      c2.click(ns2.Panels.frames.draft.offers[1])
+    elseif ns2.Driver.isPaused() then
+      c2.click(c2.button(ns2.L.RESUME))
+    end
+    c2.frame(STEP)
+    frames = frames + 1
+    check(frames < 2000, "Endless ends")
+  end
+  local function ends(line) return (line:gsub("met %d+=%d+,? ?", ""):gsub("killed %d+=%d+,? ?", "")) end
+  eq(ends(counts(ns2)), ends(after), "the end of Endless counts no run again")
+end, nil, 3.5)
+
+test("codex stats: a run lost counts as picked and not won", function()
+  local run = warriorWin()
+  local c, ns = resumed(snapshotAt(run.burst.from))
+  local w = ns.Driver.getWorld()
+  w.ent.hp[w.towerSlot] = 1
+  play(c, ns, function() return false end)
+  eq(w.status, "lost", "the run lost")
+  local want, got = {}, {}
+  endCounts(ns, w, false, want)
+  table.sort(want)
+  for line in counts(ns):gmatch("[^,]+") do
+    line = line:match("^ *(.*)")
+    if not line:find("^met ") and not line:find("^killed ") then got[#got + 1] = line end
+  end
+  eq(table.concat(got, ", "), table.concat(want, ", "), "runs, no win")
+end, nil, 2)
+
+test("codex stats: a codex saved without counts keeps its entries and counts from that day; a new one names no day", function()
+  local c, ns, p = statsAt({ cards = { [78] = DONE }, enemies = { [74] = DONE }, affixes = {} }, "WARRIOR", 1)
+  tabOf(c, ns, p, "enemies")
+  eq(ns.Codex.state("enemies", 74), DONE, "still killed")
+  local tip = tipOf(c, cellOf(p, "enemies", 74))
+  check(tip:sub(-#" | Killed") == " | Killed", "a kill from before is not numbered: " .. tip)
+  ns.Codex.onEvent("death", 1, 74)
+  tip = tipOf(c, cellOf(p, "enemies", 74))
+  -- The client's clock starts at 1800000000, 15 January 2027.
+  check(tip:sub(-#"Killed 1 time since 15 Jan 2027") == "Killed 1 time since 15 Jan 2027", tip)
+  c.fire("PLAYER_LOGOUT")
+  local _, ns2 = session(c.env.KeystoneKeepDB)
+  eq(ns2.db.codex.counts.killed[74], 1, "the count kept")
+  eq(ns2.db.codex.counts.since, 1800000000, "and its day")
+
+  local c3, ns3, p3 = statsAt(nil, "WARRIOR", 1)
+  ns3.Codex.onEvent("spawn", 1, 74)
+  ns3.Codex.onEvent("death", 1, 74)
+  tabOf(c3, ns3, p3, "enemies")
+  tip = tipOf(c3, cellOf(p3, "enemies", 74))
+  check(tip:sub(-#" | Killed 1 time") == " | Killed 1 time", "a new codex names no day: " .. tip)
 end)

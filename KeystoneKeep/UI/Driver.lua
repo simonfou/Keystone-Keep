@@ -115,9 +115,13 @@ local function progressed()
 	if d.open == 1 and seenDraft == 0 and world.enemyCount == 0 then
 		holdUntil = ns.Api.time() + DRAFT_HOLD_SECONDS
 	end
+	local ended = seenStatus == "running" and world.status ~= "running"
 	remember(world)
 	if codex() then
 		ns.Codex.noteWorld(world)
+		if ended then
+			ns.Codex.noteEnd(world)
+		end
 	end
 	if ns.Main then
 		ns.Main.onProgress(world)

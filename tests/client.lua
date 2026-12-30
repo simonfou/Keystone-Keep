@@ -1149,6 +1149,7 @@ function Client.new(opts)
   env.GetBuildInfo = function() return "1.15.9", "70576", "Nov 1 2026", 11509 end
   c.tocVersion = "test"
   env.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and c.tocVersion or nil end }
+  env.date = os.date
   c.serverTime = 1800000000
   if not opts.noServerTime then
     env.GetServerTime = function() return c.serverTime + math.floor(c.time) end

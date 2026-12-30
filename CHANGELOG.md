@@ -8,6 +8,11 @@ rules and the content are versioned separately inside the addon.
 
 ### Added
 
+- Codex stats: hover a killed enemy or boss to see its health, Armor, hits,
+  abilities and time to the tower at your keystone, and a card to see its
+  numbers at every rank. The Codex now counts your kills, and your runs and
+  wins with each card and affix. Kills and runs from before this version
+  were not counted, so those counts say since which day they count.
 - Rush: an unranked run of 10 waves, 15 seconds apart, about 4 minutes. Press
   Rush on the setup screen or on a ranked run's pause menu and pick one of the
   class's three ultimates. You have the placeable from the start, the first

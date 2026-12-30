@@ -496,6 +496,21 @@ Reasons to keep playing besides talents:
   replays add nothing. The codex is account-wide, kept in the saved data,
   and its tile on the home counts the entries completed over the total.
 
+  An entry's tooltip also gives stats. An enemy or a boss shows how it
+  fights once killed: creature type, a boss's waves, health and Armor, hit,
+  cast, death spawn and time to the tower, the numbers of a 20-wave run at
+  the keystone of the ranked run on screen, or else at the one the class's
+  next run starts at. Health and hits are a range over the waves it comes
+  in, before the tower's Armor, blocks and dodges; Rush and Endless scales
+  are not shown. A card seen or picked shows each number its rank raises,
+  at every rank, in percent and in damage before bonuses. The player's
+  history takes the place of the state once there is one: kills (a boss's
+  kills of the times met), a picked card's runs and wins, a beaten affix's
+  runs won. Kills count in every run played in the window; runs count only
+  as they end, won or lost, never abandoned ones, and the end of an Endless
+  run does not count its won run again. The counts are kept beside the
+  states; a codex saved before them says from which day each one counts.
+
 **Brag** (WoW Forever only): when a run sets a new personal best (a win
 at a keystone above the class's best), the addon posts one line in
 guild, party or say chat, chosen in its settings; guild by default. The
