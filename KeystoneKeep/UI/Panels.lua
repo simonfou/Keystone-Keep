@@ -19,6 +19,9 @@ ns.Panels = Panels
 local floor, min, max = math.floor, math.min, math.max
 
 local W, H = 280, 320
+-- The draft panel is wider: an offer's line is one line, cut where it ends,
+-- and the longest rank up line needs 247 units at the card's font.
+local DRAFT_W = 324
 local CLASS_W = 120
 -- The draft's offers, from the panel's top: the first's top OFFER_TOP
 -- down, one every OFFER_STEP. A starter draft that names its run's threat
@@ -1099,7 +1102,7 @@ local function rankText(world, c, rank, key, id)
 end
 
 local function buildDraft(parent)
-	local p = panel(parent, "draft")
+	local p = panel(parent, "draft", DRAFT_W)
 	p.title = label(p, "GameFontNormalLarge")
 	p.title:SetPoint("TOP", p, "TOP", 0, -12)
 	-- The run's threat, on the starter draft only, between the title and
@@ -1119,7 +1122,7 @@ local function buildDraft(parent)
 	p.offers = {}
 	for i = 1, 4 do
 		local b = CreateFrame("Button", nil, p)
-		b:SetSize(W - 16, 50)
+		b:SetSize(DRAFT_W - 16, 50)
 		b:SetPoint("TOP", p, "TOP", 0, -OFFER_TOP - (i - 1) * OFFER_STEP)
 		b.border = b:CreateTexture(nil, "BACKGROUND", nil, -1)
 		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)

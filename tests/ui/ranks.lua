@@ -319,6 +319,57 @@ test("ranks: a Rank card's tooltip gives the damage, the other spells it raises 
   eq(got.third, ans.L.CARD_21084_NOTE, "the spell's note while there is no share")
 end)
 
+-- The card font's letter widths (Friz Quadrata at 10), read in the game
+-- from space to z in character order, in hundredths of a unit. Their sum
+-- runs a little over the width the game gives a whole line.
+local ADVANCES = [[
+333 500 667 683 600 767 933 500 350 350 667 675 342 433 342 508 683 592 683 675 683 675 683 675 683 683 342
+342 592 675 592 592 925 850 683 758 767 600 517 842 842 350 342 692 600 1092 842 925 600 942 692 600 600 842
+683 1092 767 683 683 425 442 350 600 592 583 600 675 600 683 600 433 683 675 342 342 600 342 1008 675 683 683
+683 433 517 433 675 600 925 600 600 600]]
+
+local function widthOf()
+  local glyph, code = {}, 32
+  for advance in ADVANCES:gmatch("%d+") do
+    glyph[string.char(code)] = tonumber(advance) / 100
+    code = code + 1
+  end
+  return function(text)
+    local width = 0
+    for char in text:gmatch(".") do width = width + glyph[char] end
+    return width
+  end
+end
+
+test("ranks: every Rank card's line fits its card at the game's letter widths", function()
+  local c, ans = draftOpen("mage")
+  local card = ans.Panels.frames.draft.offers[1].face:GetWidth()
+  local width, cut, read = widthOf(), {}, 0
+  for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+    local w = bare(class)
+    for i = 1, w.spec.cardN do
+      local def = w.spec.cards[i]
+      if def.kind == D.CARD_SPELL and def.hidden == 0 and def.noRanks == 0 then
+        local keys = { "CARD_" .. def.id }
+        local look = "LOOK_" .. class .. "_" .. def.id
+        if rawget(ans.L, look .. "_FACE") then keys[2] = look end
+        for _, key in ipairs(keys) do
+          for rank = 2, def.maxRank do
+            local line = ans.Ranks.line(w, i, rank, key)
+            if line then
+              read = read + 1
+              local need = width(plain(line))
+              if need > card then cut[#cut + 1] = ("%s %s %d: %.1f"):format(class, key, rank, need) end
+            end
+          end
+        end
+      end
+    end
+  end
+  check(read > 0, "lines read")
+  eq(table.concat(cut, "\n"), "", "lines wider than " .. card .. " units")
+end)
+
 test("ranks: a card for a taken slot says what it replaces and the rank it keeps", function()
   local c, ans, w = draftOpen("paladin")
   local spec = w.spec

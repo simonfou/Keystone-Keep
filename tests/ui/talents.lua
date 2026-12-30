@@ -234,7 +234,7 @@ T.eachClass("the Talents screen shows its tree left of the divider and The Keep 
   eq(sizes, 4, "four sizes")
 end)
 
-test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765, the home to 0.787 and the draft to 0.797", function()
+test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765, the home to 0.787 and the draft to 0.775", function()
   local c, ns = session()
   c.slash("/kk")
   ns.Panels.layout(251, 255)
@@ -248,7 +248,7 @@ test("talents screen: in a 251 by 255 area the Talents screen scales to 0.765, t
   eq(("%.3f"):format(frames.talents:GetScale()), "0.765", "0.765")
   -- The home's four tiles, Talents, Achievements, Codex and Leaderboard,
   -- take two rows, which make it 4 units taller than the draft.
-  local want = { setup = "280 x 324: 0.787", draft = "280 x 320: 0.797" }
+  local want = { setup = "280 x 324: 0.787", draft = "324 x 320: 0.775" }
   local others = 0
   for name, p in pairs(frames) do
     if name ~= "talents" then
