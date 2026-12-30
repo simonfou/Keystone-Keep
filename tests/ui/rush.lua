@@ -68,6 +68,17 @@ local function rankedPaused(c, ns)
   return ns.Driver.getWorld()
 end
 
+-- Loses the run on screen at its next tick.
+local function loseNow(c, ns)
+  local step = ns.Sim.step
+  ns.Sim.step = function(w)
+    step(w)
+    w.status = "lost"
+  end
+  play(c, 2)
+  ns.Sim.step = step
+end
+
 -- Every text drawn on the menu.
 local function menuText(c, ns)
   local _, m = ns.Window.overlayFrames()
@@ -92,11 +103,11 @@ test("rush: from take-off to the end screen, ten waves 15 s apart, rare cards at
   local world = startRush(c, ns)
   eq(world.spec.waveN, 10, "ten waves")
   for i = 1, 10 do eq(world.spec.waveAt[i], (i - 1) * 300, "wave " .. i .. " is due 15 s after the one before") end
-  -- How hard a Rush is belongs to tools/rush.lua: the tower is kept alive
-  -- up to the fourth draft, and the win is given.
+  -- How hard a Rush is belongs to tools/rush.lua: the tower is kept alive,
+  -- so the Rush ends by clearing its last wave.
   local rare
   for _ = 1, 20000 do
-    if rare then break end
+    if world.status ~= "running" then break end
     world.ent.hp[world.towerSlot] = world.ent.maxHp[world.towerSlot]
     if world.draft.open == 1 then
       T.showDraft(c, ns)
@@ -106,7 +117,9 @@ test("rush: from take-off to the end screen, ten waves 15 s apart, rare cards at
     c.frame(STEP)
   end
   check(rare and rare >= ns.Sim.Defs.RARE, "the fourth draft's first card is Rare or better")
-  T.winNow(c, ns)
+  eq(world.status, "won", "the Rush ends by itself")
+  eq(world.wave, 10, "on its tenth wave")
+  play(c, 40)
   check(menuText(c, ns):find("Time: %d:%d%d"), "the time taken")
   check(menuText(c, ns):find("New fastest " .. ns.L["CLASS_" .. ns.Main.class()] .. " Rush", 1, true), "the fastest")
   eq(buttons(c, ns), "Rush again | Main menu", "the end screen's buttons")
@@ -199,6 +212,31 @@ test("rush: landing pauses a Rush, and a reload keeps it where it was", function
   eq(ns.Sim.hash(ns.Driver.getWorld()), hash, "where it was")
 end)
 
+test("rush: combat pauses a Rush and /kk state prints it, and the same Rush resumes", function()
+  local c, ns = session()
+  c.slash("/kk")
+  local world = startRush(c, ns)
+  pick(c, ns)
+  play(c, 100)
+  c.inCombat = true
+  c.fire("PLAYER_REGEN_DISABLED")
+  local tick, hash = world.tick, ns.Sim.hash(world)
+  play(c, 40)
+  eq(world.tick, tick, "still in combat")
+  c.takePrinted()
+  c.slash("/kk state")
+  local lines = table.concat(c.takePrinted(), "\n")
+  check(lines:find("Run " .. ns.Main.class() .. " +1 tick " .. tick .. " wave 1 running", 1, true), "the Rush: " .. lines)
+  eq(ns.Sim.hash(world), hash, "untouched")
+  c.inCombat = false
+  c.fire("PLAYER_REGEN_ENABLED")
+  check(ns.Window.isShown() and ns.Driver.isPaused(), "back after combat, paused")
+  press(c, ns, "RESUME")
+  play(c, 20)
+  eq(ns.Driver.getWorld(), world, "the same Rush")
+  check(world.tick > tick, "and it plays on")
+end)
+
 test("rush: a win pays nothing, posts nothing and ranks nowhere, and only the class's object and ultimate are given", function()
   local c, ns = session()
   c.slash("/kk")
@@ -234,17 +272,6 @@ test("rush: a win pays nothing, posts nothing and ranks nowhere, and only the cl
   eq(ns.Main.best(class), 0, "no ranked best")
 end)
 
--- Loses the run on screen at its next tick.
-local function loseNow(c, ns)
-  local step = ns.Sim.step
-  ns.Sim.step = function(w)
-    step(w)
-    w.status = "lost"
-  end
-  play(c, 2)
-  ns.Sim.step = step
-end
-
 test("rush: a lost Rush says where it fell and records no time", function()
   local c, ns = session()
   c.slash("/kk")
@@ -259,10 +286,11 @@ test("rush: a lost Rush says where it fell and records no time", function()
   eq(buttons(c, ns), "Rush again | Main menu", "the end screen's buttons")
 end)
 
-T.eachClass("rush: each of its three ultimates starts a Rush", function(class)
+T.eachClass("rush: each of its three ultimates starts a Rush, and none pays", function(class)
   local c, ns = session()
   check(ns.Main.setClass(class), "the class chosen")
   c.slash("/kk")
+  local profile, records = fp(ns.db.profile), fp(ns.db.records)
   local ids = ns.Content.rush.ultimates(ns.Main.rushSpec(class))
   eq(#ids, 3, "three ultimates")
   for i = 1, 3 do
@@ -273,10 +301,20 @@ T.eachClass("rush: each of its three ultimates starts a Rush", function(class)
     pick(c, ns)
     play(c, 20)
     eq(ns.Driver.fault, nil, "ultimate " .. i .. ": it plays")
-    press(c, ns, "PAUSE")
-    press(c, ns, "ABANDON")
-    press(c, ns, "ABANDON")
+    if i == 1 then
+      T.winNow(c, ns)
+      press(c, ns, "MAIN_MENU")
+    elseif i == 2 then
+      loseNow(c, ns)
+      press(c, ns, "MAIN_MENU")
+    else
+      press(c, ns, "PAUSE")
+      press(c, ns, "ABANDON")
+      press(c, ns, "ABANDON")
+    end
   end
+  eq(fp(ns.db.profile), profile, "no point, level or best")
+  eq(fp(ns.db.records), records, "no record")
 end)
 
 test("rush: a won ranked run waiting for Endless is still there after a Rush", function()
