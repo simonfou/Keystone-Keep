@@ -217,7 +217,10 @@ local function post(world, class, level)
 	if type(world) ~= "table" or world.status ~= "won" or ns.Main.unranked then
 		return "rank"
 	end
-	if type(level) ~= "number" or handledWorld == world or (sentLevel[class] or 0) >= level
+	-- An invincible win keeps no best, so it neither reads nor sets the level
+	-- posted: the next one posts too, and so does a real first best.
+	local kept = not world.invincible
+	if type(level) ~= "number" or handledWorld == world or (kept and (sentLevel[class] or 0) >= level)
 		or Brag.floor(class) >= level then
 		return "done"
 	end
@@ -245,7 +248,9 @@ local function post(world, class, level)
 		refused = true
 		return "refused"
 	end
-	sentLevel[class] = level
+	if kept then
+		sentLevel[class] = level
+	end
 	return nil
 end
 
@@ -273,8 +278,8 @@ local function reportError(err)
 end
 
 -- Called by Main.onProgress when a won run raised the class's best to
--- level. Never raises: an error is handed to the client's error handler
--- and the run's end goes on.
+-- level, or an invincible one would have. Never raises: an error is
+-- handed to the client's error handler and the run's end goes on.
 function Brag.onNewBest(world, class, level)
 	local ok = xpcall(function()
 		handle(world, class, level)

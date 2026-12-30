@@ -551,8 +551,8 @@ test("brag: muted, no code path sends a chat line", function()
     win(c, ns, "MAGE", level)
     none(ch .. ": a new best after the lockdown")
   end
-  for _, cmd in ipairs({ "", "new", "reset", "perf", "state", "grant 1", "unlock 2", "class mage", "settings", "mute",
-    "junk" }) do
+  for _, cmd in ipairs({ "", "new", "reset", "perf", "state", "grant 1", "unlock 2", "invincible", "class mage", "settings",
+    "mute", "junk" }) do
     c.slash("/kk " .. cmd)
     none("/kk " .. cmd)
   end
@@ -619,6 +619,58 @@ test("brag: the pin is not vacuous: unmuted, each channel's new best sends one l
     eq(#c.sent, before + 1, ch .. ": one line")
     eq(c.sent[#c.sent].chatType, ch, ch .. ": its chat type")
   end
+end, nil, 1)
+
+-- The owner asked on 2026-12-30 to be invincible, to test this line in
+-- chat: /kk invincible (tests/ui/invincible.lua). Its win must post as a
+-- real first best does, in each channel in turn.
+test("brag: an invincible run's win posts the line a class's first best posts, in each channel, and that first best still posts", function()
+  local c, ns = client()
+  local L = ns.L
+  local _, channel = controls(c, ns)
+  local LINE = "[Keystone Keep] New personal best: keystone +1 cleared with the Mage. Beat that."
+  check(ns.Main.setClass("MAGE"), "the Mage chosen")
+  for i, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    channel:SetValue(ch)
+    c.takePrinted()
+    c.slash("/kk invincible")
+    check(lines(c):find(L.INVINCIBLE_POSTS_FMT:format(ns.Brag.channelLabel(ch), 1, "Mage"), 1, true),
+      ch .. ": the command says where its win will be posted")
+    endByDriver(c, ns, ns.Driver.getWorld(), "won")
+    eq(#c.sent, i, ch .. ": one line more")
+    eq(c.sent[i].chatType .. " " .. c.sent[i].text, ch .. " " .. LINE, ch .. ": the send")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_SENT_FMT:format(ns.Brag.channelLabel(ch)),
+      ch .. ": the local line")
+    eq(best(ns, "MAGE"), 0, ch .. ": no best kept")
+  end
+  win(c, ns, "MAGE", 1)
+  eq(best(ns, "MAGE"), 1, "the real first best")
+  eq(#c.sent, 4, "it posts too")
+  eq(c.sent[4].text, LINE, "the same line")
+end, nil, 1)
+
+test("brag: an invincible run's win posts nothing where a real one would not, and the command says why", function()
+  local c, ns = client()
+  local L = ns.L
+  local function none(what, why)
+    c.takePrinted()
+    c.slash("/kk invincible")
+    check(lines(c):find(why, 1, true), what .. ": the command says why")
+    local before = #c.sent
+    endByDriver(c, ns, ns.Driver.getWorld(), "won")
+    eq(#c.sent, before, what .. ": nothing sent")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), "", what .. ": no brag line")
+  end
+  check(ns.Main.setClass("MAGE"), "the Mage chosen")
+  c.slash("/kk mute")
+  none("muted", L.INVINCIBLE_MUTED)
+  c.slash("/kk unmute")
+  win(c, ns, "MAGE", 2)
+  eq(#c.sent, 1, "a real win at +2")
+  ns.Main.setLevel(2, "MAGE")
+  none("at the class's best", L.INVINCIBLE_NO_BEST_FMT:format(2, "Mage", 2))
+  ns.Main.setLevel(1, "MAGE")
+  none("below it", L.INVINCIBLE_NO_BEST_FMT:format(1, "Mage", 2))
 end, nil, 1)
 
 test("brag: a new install posts a new best to Guild", function()

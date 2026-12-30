@@ -1,6 +1,6 @@
--- The test commands /kk grant and /kk unlock: a development copy has them,
--- a released one does not. The intent, the owner's choice: "Only
--- development copies, such as yours". The friends' scores: a released copy
+-- The test commands /kk grant, /kk unlock and /kk invincible: a development
+-- copy has them, a released one does not. The intent, the owner's choice:
+-- "Only development copies, such as yours". The friends' scores: a released copy
 -- has none of them until two players have seen them work in game
 -- (docs/design.md, section 9, "Enabled only once tested"); once they have,
 -- Friends.TESTED turns true and that test goes. And the zip
@@ -36,7 +36,20 @@ local function typed(c, line)
   return said[1]
 end
 
-test("release: a development copy takes /kk grant and /kk unlock and lists them", function()
+-- Logs in, plays a run of /kk invincible for a moment and logs out: the
+-- saved variables it leaves.
+local function invincibleSaved()
+  local c = T.client()
+  c.start()
+  c.slash("/kk invincible")
+  c.frame(0.05)
+  c.fire("PLAYER_LOGOUT")
+  local saved = c.env.KeystoneKeepDB
+  eq(type(saved.invincibleRun), "string", "the invincible run is saved")
+  return saved
+end
+
+test("release: a development copy takes /kk grant, /kk unlock and /kk invincible, lists them and resumes its invincible run", function()
   local c = T.client()
   local ns = c.start()
   typed(c, "/kk grant 4")
@@ -45,6 +58,11 @@ test("release: a development copy takes /kk grant and /kk unlock and lists them"
   local help = typed(c, "/kk help")
   check(help:find("/kk grant <n>", 1, true), "the help lists /kk grant")
   check(help:find("/kk unlock <n>", 1, true), "the help lists /kk unlock")
+  check(help:find("/kk invincible", 1, true), "the help lists /kk invincible")
+  typed(c, "/kk invincible")
+  check(ns.Main.runInProgress(), "/kk invincible starts a run")
+  local again = T.client({ saved = invincibleSaved() }).start()
+  check(again.Main.runInProgress(), "a saved one is resumed")
 end)
 
 local function line(cmd)
@@ -102,7 +120,7 @@ local function withClone(body)
   if not ok then error(err, 0) end
 end
 
-test("release: the zip tools/package.sh builds refuses /kk grant and /kk unlock and lists neither", function()
+test("release: the zip tools/package.sh builds refuses /kk grant, /kk unlock and /kk invincible, lists none and drops a saved invincible run", function()
   withClone(function(package, repo)
     local built, said = package("v1.2.3", "1.2.3", "1.2.3: a release")
     check(built, said)
@@ -114,10 +132,16 @@ test("release: the zip tools/package.sh builds refuses /kk grant and /kk unlock 
     local help = PREFIX .. ns.L.SLASH_USAGE
     eq(typed(c, "/kk grant 4"), help, "/kk grant prints the help")
     eq(typed(c, "/kk unlock 3"), help, "/kk unlock prints the help")
-    eq(progress(ns), before, "neither changed the profile")
+    eq(typed(c, "/kk invincible"), help, "/kk invincible prints the help")
+    eq(progress(ns), before, "none changed the profile")
+    check(not ns.Main.runInProgress(), "no run started")
     check(not help:find("/kk grant", 1, true), "the help does not list /kk grant")
     check(not help:find("/kk unlock", 1, true), "the help does not list /kk unlock")
+    check(not help:find("/kk invincible", 1, true), "the help does not list /kk invincible")
     check(help:find("/kk class <name>", 1, true), "the help still lists /kk class")
+    local resumed = T.client({ root = copy, saved = invincibleSaved() }).start()
+    check(not resumed.Main.runInProgress(), "a development copy's invincible run is not resumed")
+    eq(resumed.db.invincibleRun, nil, "nor kept")
   end)
 end)
 

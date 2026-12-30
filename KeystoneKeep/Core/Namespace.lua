@@ -175,6 +175,11 @@ function ns.initDB(saved)
 	if type(db.run) ~= "string" then
 		db.run = nil
 	end
+	-- The invincible run a development copy saved (UI/Main.lua): a released
+	-- copy drops it, so it never goes on as a run that counts.
+	if not ns.dev or type(db.invincibleRun) ~= "string" then
+		db.invincibleRun = nil
+	end
 	if type(db.fault) ~= "table" then
 		db.fault = nil
 	end
@@ -502,6 +507,8 @@ function ns.onSlash(msg)
 		ns.Main.grant(smallInt(arg))
 	elseif cmd == "unlock" and ns.dev and smallInt(arg) then
 		ns.Main.unlock(smallInt(arg))
+	elseif cmd == "invincible" and ns.dev then
+		ns.Main.invincible()
 	elseif cmd == "class" then
 		ns.Main.chooseClass(arg)
 	elseif cmd == "settings" and ns.Brag then

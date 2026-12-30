@@ -116,6 +116,20 @@ function Main.runInProgress()
 	return world ~= nil and world.status == "running"
 end
 
+-- Puts snap, the ranked run on screen as a snapshot or nil, into the saved
+-- data. An invincible run has a key of its own: a released copy drops it
+-- there, and one from before the key does not know it, so neither goes on
+-- with it as a run that counts.
+local function saveRun(snap)
+	local db, world = ns.db, ns.Driver.getWorld()
+	db.run, db.invincibleRun = nil, nil
+	if world and world.invincible then
+		db.invincibleRun = snap
+	else
+		db.run = snap
+	end
+end
+
 -- Drops the world and what its run left in the saved data. The run's
 -- milestones were claimed as it reached them, so nothing else goes.
 local function dropRun()
@@ -125,7 +139,7 @@ local function dropRun()
 	Main.runReward = 0
 	Main.runAchievements = {}
 	ns.db.runPoints = nil
-	ns.db.run = nil
+	saveRun(nil)
 	ns.db.fault = nil
 	ns.Window.mainMenu = false
 	ns.Window.screen = nil
@@ -378,25 +392,25 @@ local function writeRanked()
 	local world = Driver.getWorld()
 	if not world then
 		if not Main.restoreFailed then
-			db.run = nil
+			saveRun(nil)
 		end
 		return
 	end
 	local fault = Driver.fault
 	if fault then
-		db.run = Driver.lastGood
+		saveRun(Driver.lastGood)
 		db.fault = faultOf(fault)
 		return
 	end
 	-- A won run is kept for the Endless its victory screen offers. A lost
 	-- one, an Endless run that ended included, has nothing left to resume.
 	if world.status == "running" or world.status == "won" then
-		db.run = snapshotOf(world)
+		saveRun(snapshotOf(world))
 		if not Main.unranked then
 			db.fault = nil
 		end
 	else
-		db.run = nil
+		saveRun(nil)
 		db.fault = nil
 	end
 end
@@ -497,7 +511,7 @@ function Main.startRush(class, ult)
 	ns.Driver.unpause("user")
 end
 
-local function startRun(header)
+local function startRun(header, invincible)
 	local L = ns.L
 	if not Main.simReady() then
 		ns.Api.print(L.NO_SIM)
@@ -515,6 +529,9 @@ local function startRun(header)
 	if not ok or type(world) ~= "table" then
 		ns.Api.print(string.format(L.RUN_START_FAILED, tostring(world)))
 		return
+	end
+	if invincible then
+		ns.Sim.makeInvincible(world)
 	end
 	Main.leaveRush()
 	Main.restoreFailed = false
@@ -576,7 +593,7 @@ end
 
 -- The highest keystone the class had won before any reset: the profile's
 -- best now or an earlier reset's, whichever is higher. The brag posts only
--- above it (Brag.floor); nothing else reads it.
+-- above it (Brag.floor).
 local function bragFloor(class)
 	local profile, kept = ns.db.profile, ns.db.resetBest
 	local c = profile and type(profile.classes) == "table" and profile.classes[class]
@@ -720,6 +737,8 @@ end
 -- or status changes; a claim pays once per class and level. Endless
 -- claims nothing (design.md section 5: only official runs earn points),
 -- but its waves count for the achievements; its end goes to the records.
+-- An invincible run claims and keeps nothing, its Endless included: its win
+-- only posts the brag, where a real one would be a new best.
 function Main.onProgress(world)
 	if Main.isRush(world) then
 		rushProgress(world)
@@ -728,6 +747,15 @@ function Main.onProgress(world)
 	local h = world.header
 	local profile = Main.profile(h.class)
 	if not profile or world.status == "faulted" or not Main.spec(h.class) then
+		return
+	end
+	if world.invincible then
+		if world.status == "won" and noted ~= world then
+			noted = world
+			if ns.Brag and h.keystone > Main.best(h.class) then
+				ns.Brag.onNewBest(world, h.class, h.keystone)
+			end
+		end
 		return
 	end
 	if world.endless then
@@ -923,6 +951,9 @@ function Main.endHint(world)
 		newsLines(parts)
 		return table.concat(parts, "\n")
 	end
+	if world.invincible then
+		parts[1] = L.END_INVINCIBLE
+	end
 	if Main.runPaid > 0 then
 		parts[#parts + 1] = string.format(L.END_POINTS_FMT, Main.runPaid)
 	end
@@ -977,6 +1008,37 @@ function Main.unlock(level)
 	ns.Window.refresh()
 end
 
+-- The tower takes no damage for the rest of the ranked run in progress, or
+-- for a new run of the class and level chosen when there is none. What the
+-- run earned before stays; from here on it keeps nothing.
+function Main.invincible()
+	local L = ns.L
+	if Main.isRush() then
+		ns.Api.print(L.INVINCIBLE_RUSH)
+		return
+	end
+	if Main.runInProgress() then
+		ns.Sim.makeInvincible(ns.Driver.getWorld())
+		ns.Window.refresh()
+	else
+		startRun(headerFor(Main.class(), Main.level()), true)
+		if not Main.runInProgress() then
+			return
+		end
+	end
+	local h = ns.Driver.getWorld().header
+	local class, best = L["CLASS_" .. h.class], bragFloor(h.class)
+	local post
+	if h.keystone <= best then
+		post = string.format(L.INVINCIBLE_NO_BEST_FMT, h.keystone, class, best)
+	elseif ns.Brag.muted() then
+		post = L.INVINCIBLE_MUTED
+	else
+		post = string.format(L.INVINCIBLE_POSTS_FMT, ns.Brag.channelLabel(ns.Brag.channel()), h.keystone, class)
+	end
+	ns.Api.print(L.INVINCIBLE_ON .. " " .. post)
+end
+
 function Main.toggle()
 	if ns.state.inCombat and not ns.state.playsOn then
 		-- Up in such a fight, the window is faded and takes no click: this is
@@ -1007,7 +1069,7 @@ local function onGameMenuHide()
 end
 
 function restoreRun()
-	local saved = ns.db.run
+	local saved = ns.db.run or ns.db.invincibleRun
 	if not saved then
 		return
 	end
@@ -1020,6 +1082,9 @@ function restoreRun()
 		Main.restoreFailed = true
 		ns.Api.print(string.format(ns.L.RESTORE_FAILED, tostring(ok and err or world)))
 		return
+	end
+	if not ns.db.run then
+		ns.Sim.makeInvincible(world)
 	end
 	local points = ns.db.runPoints
 	if points then

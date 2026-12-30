@@ -217,6 +217,10 @@ function World.alloc(spec, header)
     -- Whether the run has gone on into Endless (Sim.Endless): derived from
     -- its streams, never saved.
     endless = false,
+    -- Whether hits on the tower do nothing (Sim.makeInvincible). Never
+    -- saved or hashed: a replay does not know it, so no record may be
+    -- made of such a run.
+    invincible = false,
     arenaHalf = World.ARENA_HALF,
     nextId = 1,
     towerSlot = 0,

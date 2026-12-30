@@ -43,7 +43,7 @@ TZ=UTC git -C "$repo_dir" archive --format=zip -o "$tmp/release.zip" "$commit" K
 # git archive stamps the hash only when it is given a commit or a tag whose
 # .gitattributes asks for it; an unstamped copy keeps the test commands.
 core="$(unzip -p "$tmp/release.zip" KeystoneKeep/Core/Namespace.lua)"
-[[ "$core" == *"\"$commit\""* ]] || fail "$tag: Core/Namespace.lua is not stamped, so the zip would ship /kk grant and /kk unlock"
+[[ "$core" == *"\"$commit\""* ]] || fail "$tag: Core/Namespace.lua is not stamped, so the zip would ship /kk grant, /kk unlock and /kk invincible"
 
 mv "$tmp/release.zip" "$zip"
 echo "Keystone Keep $version, commit $commit: $zip"

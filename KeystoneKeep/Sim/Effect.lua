@@ -199,10 +199,14 @@ local function towerHit(world, src, amount)
 end
 
 -- Effect.hurt, then the death triggers of an enemy it killed (for the
--- tower, towerHit in content with damage taken modifiers or shields).
+-- tower, towerHit in content with damage taken modifiers or shields; an
+-- invincible one takes nothing, like a hit its shields take whole).
 -- Returns true if tgt died, then the health it removed.
 function Effect.damage(world, src, tgt, amount, crit)
-  if tgt == world.towerSlot and world.spec.anyGuard == 1 then return towerHit(world, src, amount) end
+  if tgt == world.towerSlot then
+    if world.invincible then return false, 0 end
+    if world.spec.anyGuard == 1 then return towerHit(world, src, amount) end
+  end
   local died, removed = Effect.hurt(world, src, tgt, amount, crit)
   if died then Effect.died(world, tgt) end
   return died, removed

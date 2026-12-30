@@ -509,7 +509,11 @@ muted, so the panel's Defaults button can only mute. Nothing is posted
 on a loss, on a replay of a level already won, for a run marked
 unranked or stopped by an error, or when the player is not in the guild
 or group chosen; no other channel is then tried. At most one line goes
-out per run end and per class and level. The same checkbox, the channel
+out per run end and per class and level. A development copy's
+`/kk invincible` run, whose tower takes no damage, posts its win by the
+same rules but keeps nothing (no points, best, record, achievement or
+codex entry), so it can be won again for the next channel and takes no
+real first best's line. The same checkbox, the channel
 and the version notice's switch sit in the addon's own options panel,
 which a gear left of the window's Pause button opens; it pauses the run,
 and closing it shows what it covered, so the run goes on only on Resume.

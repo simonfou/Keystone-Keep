@@ -338,6 +338,13 @@ function Sim.queueInput(world, kind, a, b)
   return true
 end
 
+-- From now on no hit hurts world's tower, for testing. An Endless run
+-- still ends at its enrage. A snapshot does not hold this: whoever
+-- restores one sets it again.
+function Sim.makeInvincible(world)
+  world.invincible = true
+end
+
 -- Marks a run whose step raised an error; the driver keeps its last good
 -- snapshot.
 function Sim.fault(world)

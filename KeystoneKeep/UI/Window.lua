@@ -1361,6 +1361,9 @@ function Window.updateHud()
 	if ns.Main.unranked and not ns.Main.isRush(world) then
 		text = text .. "   " .. L.UNRANKED
 	end
+	if world.invincible then
+		text = text .. "   " .. L.INVINCIBLE
+	end
 	statusText:SetText(text)
 end
 

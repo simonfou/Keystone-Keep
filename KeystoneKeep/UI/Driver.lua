@@ -92,6 +92,12 @@ end
 
 local function ignoreEvent() end
 
+-- The codex while it counts the world on screen: an invincible run fills
+-- none of it.
+local function codex()
+	return not world.invincible and ns.Codex or nil
+end
+
 local function remember(w)
 	local d = w.draft
 	seenWave, seenDraft, seenRefresh, seenBanish, seenStatus = w.wave, d.open, d.refresh, d.banish, w.status
@@ -110,7 +116,7 @@ local function progressed()
 		holdUntil = ns.Api.time() + DRAFT_HOLD_SECONDS
 	end
 	remember(world)
-	if ns.Codex then
+	if codex() then
 		ns.Codex.noteWorld(world)
 	end
 	if ns.Main then
@@ -173,7 +179,7 @@ function Driver.setWorld(newWorld, snapshot)
 			ns.Sim.drainEvents(world, ignoreEvent)
 		end
 		-- The codex reads that past from the world's state instead.
-		if ns.Codex then
+		if codex() then
 			ns.Codex.noteWorld(world)
 		end
 		remember(world)
@@ -222,7 +228,7 @@ local renderAlpha = 1
 
 local function onFrameEvent(kind, a, b, x, y, v)
 	ns.Board.onEvent(kind, a, b, x, y, v)
-	if ns.Codex then
+	if codex() then
 		ns.Codex.onEvent(kind, a, b)
 	end
 end

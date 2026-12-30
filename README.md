@@ -167,13 +167,22 @@ and restart Steam:
 Lua errors show in game after `/console scriptErrors 1`.
 
 A checkout, linked or copied, is a development copy: it also takes the test
-commands `/kk grant <n>` (talent points) and `/kk unlock <n>` (keystone
-levels), and has the friends' scores, for their test between two players
-(docs/design.md, section 9). A released copy, built by `tools/package.sh`
-([Releasing](#releasing)), has none of them and does not list the commands:
-`git archive` stamps the commit's
-hash into `Core/Namespace.lua`. GitHub's Download ZIP is stamped the same way.
-Zipping a checkout's folder would ship all three.
+commands `/kk grant <n>` (talent points), `/kk unlock <n>` (keystone levels)
+and `/kk invincible`, and has the friends' scores, for their test between two
+players (docs/design.md, section 9). A released copy, built by
+`tools/package.sh` ([Releasing](#releasing)), has none of them and does not
+list the commands: `git archive` stamps the commit's hash into
+`Core/Namespace.lua`. GitHub's Download ZIP is stamped the same way.
+Zipping a checkout's folder would ship them all.
+
+`/kk invincible` is for testing the chat line of a new best
+(docs/design.md, section 6). The tower takes no damage for the rest of the
+ranked run in progress, or for a new run of the class and level chosen when
+there is none. Its win posts the line a real one would, to the real guild,
+party or say chat chosen, when its keystone is above the class's best; the
+command says which, or why nothing will be posted. The run keeps nothing: no
+points, best, record, achievement or codex entry, so the same class can be
+used again for the next channel.
 
 ### Typing test lines into the game
 
