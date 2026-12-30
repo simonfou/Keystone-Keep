@@ -1,10 +1,13 @@
 # Keystone Keep
 
 A World of Warcraft addon: a Warcraft-themed, survivor-style tower defense
-mini-game for downtime such as flights, waiting for a group or fishing. One
+auto-battler for downtime such as flights, waiting for a group or fishing. One
 tower stands in the middle of the arena, enemies come from every edge, and
 upgrades come from a card draft at the end of each wave. The tower fights on
-its own; your decisions are the build.
+its own; your decisions are the build. That is a choice about every 20
+seconds, and the run holds until you pick. A win takes about ten minutes, or
+about two flights; landing pauses the run, and it waits for your next flight,
+queue or quiet moment.
 
 ## Status
 

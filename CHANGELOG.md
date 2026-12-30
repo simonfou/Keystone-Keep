@@ -4,6 +4,16 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
+## Unreleased
+
+### Changed
+
+- The store text, the README and the addon list now call Keystone Keep a
+  tower defense auto-battler and say how it plays: the tower fights on its
+  own, you make a choice about every 20 seconds and the run holds until you
+  pick. A win takes about ten minutes, or about two flights, and landing
+  pauses the run. The game itself does not change.
+
 ## 0.1.2: pets that fight, an easier +1 and the placeable's icon
 
 ### Changed

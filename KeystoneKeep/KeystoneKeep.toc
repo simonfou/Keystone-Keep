@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Keystone Keep
-## Notes: A survivor-style tower defense mini-game for flights and other downtime.
+## Notes: A survivor-style tower defense auto-battler for flights and other downtime.
 ## Author: Keystone Keep contributors
 ## Version: 0.1.2
 ## Category: Minigames

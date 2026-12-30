@@ -6,11 +6,11 @@ wrapped, because a GitHub release page keeps every line break.
 
 ## Summary
 
-A survivor-style tower defense mini-game for flights, group queues and fishing. Pick a class, draft a card after each wave and hold the keep for 20 waves.
+A survivor-style tower defense auto-battler for flights, group queues and fishing. The tower fights, you choose: pick a class, draft a card after each wave and hold the keep for 20 waves. Landing pauses the run.
 
 ## Description
 
-**Keystone Keep is a tower defense mini-game to play while you wait.** Your hero holds a tower in the middle of the arena, and enemies come from every edge. The tower fights on its own. Your part is the build: after each wave, pick one of three cards.
+**Keystone Keep is a tower defense auto-battler to play while you wait.** Your hero holds a tower in the middle of the arena, and enemies come from every edge. The tower fights on its own. Your part is the build: after each wave, pick one of three cards. That is a choice about every 20 seconds, and the run holds until you pick.
 
 **What is in it**
 
@@ -24,6 +24,7 @@ A survivor-style tower defense mini-game for flights, group queues and fishing. 
 
 **Made for downtime**
 
+- A win takes about ten minutes, or about two flights. Landing pauses the run, and it waits for your next flight, queue or quiet moment.
 - The window opens when you take off on a flight path. The minimap button, `/kk` or a key you bind opens it any time.
 - It turns half see-through while you walk, unless your mouse is over it.
 - It hides and pauses in combat. By an option it stays up faint and lets your clicks through, or lets you play on while you fight. It also pauses when you land, get a group invite or a ready check, go AFK or die.
