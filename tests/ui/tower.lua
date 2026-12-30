@@ -905,6 +905,7 @@ test("tower: a click on the tower or on its counters reaches the board's click h
   w.ctr.value[w.spec.counterIndex[1]] = 1
   Board.render(w, 1)
   local hover, under = mouseAreas(c)
+  check(under, "a mouse area over the counters")
   for _, area in ipairs({ hover, under }) do
     got = nil
     c.mouseDown(area, "LeftButton")
