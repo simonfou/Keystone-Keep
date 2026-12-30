@@ -351,7 +351,8 @@ end
 -- a refused one falls through to the pick), start(w) (called once with
 -- the new world) and after(w) (called after each step and its events),
 -- which watch the run and must not change it, values (the value table of
--- the value pickers), log (true: the run keeps its draft log and its
+-- the value pickers), spec (the compiled set the run plays when it is not
+-- the class's ranked one, as a Rush's), log (true: the run keeps its draft log and its
 -- health trace) and endless (true: a win goes on into Endless, where the
 -- ultimate fires once more as it does in the official run). Returns
 -- { status, wave, tick, hp, picks, refreshes, banishes, world, wonAt },

@@ -1054,7 +1054,7 @@ local function showContent()
 			setButton(4, L.ABANDON, askAbandon)
 			setButton(5, nil)
 		else
-			setButton(4, ns.Main.rushWaiting() and L.RUSH_RESUME or L.RUSH, Window.openRush)
+			setButton(4, ns.Main.rushWaiting() and L.RUSH_RESUME or L.RUSH, Window.openRush, ns.Main.rushReady())
 			setButton(5, L.ABANDON, askAbandon)
 		end
 		showMenu(L.PAUSED, inCombat and L.COMBAT_HINT or L.PAUSED_HINT)

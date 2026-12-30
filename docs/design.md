@@ -83,7 +83,8 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   can in a dungeon or a raid, going AFK does not pause.
 - **The main menu is a home of tiles.** The setup screen keeps the run's
   setup on top (class, keystone level, affixes, best win, ultimate, Start
-  run, and Back beside it while a run is in progress) and holds, under it,
+  run and Rush, and Back beside them while a run is in progress) and holds,
+  under it,
   one tile for each section, three to a row by order: an icon, a name, an
   optional line of state and an optional dot, with a tooltip. A click opens
   the section's screen, built on that first click, with a title and a Back
@@ -91,8 +92,9 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   `ns.Menu.register` (`UI/Menu.lua` lists the fields); a section not built
   yet registers nothing and shows no tile. The orders are Talents 10,
   Achievements 20, Codex 30, Leaderboard 50 and Options 90, which shows on
-  Forever only. An Appearance section (order 40) is not built: the outfit
-  is chosen on the setup screen (section 8). Endless has no tile: it is a
+  Forever only. Rush (order 60) is a section without a tile, opened by the
+  Rush buttons (section 5). An Appearance section (order 40) is not built:
+  the outfit is chosen on the setup screen (section 8). Endless has no tile: it is a
   button on the
   victory screen. The pause menu, the end screen and the draft are not
   sections.
@@ -902,7 +904,8 @@ modified addon can send any score.
 - **Reset**: the Options panel's Reset progress… (WoW Forever, never a
   slash command: `/kk reset` only puts the window back) erases, after a
   question in the window whose Reset everything button works three seconds
-  after it shows, the run in progress, the profile, the records (best wins,
+  after it shows, the run in progress, the Rush in progress and the fastest
+  Rush times, the profile, the records (best wins,
   Endless bests and recent runs, so the leaderboard and its Endless column
   start empty), the furthest Endless waves, the
   achievements and the codex, and keeps the settings, the window, the

@@ -10,7 +10,8 @@ local addonName, ns = ...
 --     id = "achievements",        -- the panel's name, unique
 --     order = 20,                 -- the tile's place, unique; 10 Talents,
 --                                 -- 20 Achievements, 30 Codex, 40
---                                 -- Appearance, 50 Leaderboard, 90 Options
+--                                 -- Appearance, 50 Leaderboard, 60 Rush
+--                                 -- (no tile), 90 Options
 --     label = "ACHIEVEMENTS",     -- the L key of the tile's name and the
 --                                 -- panel's title
 --     icon = 134063,              -- a file id or path

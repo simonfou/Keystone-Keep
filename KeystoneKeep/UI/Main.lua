@@ -137,7 +137,6 @@ end
 -- A run of another class that has ended goes with its end screen, so
 -- every screen left reads the class chosen.
 function Main.setClass(class)
-	Main.leaveRush()
 	if Main.runInProgress() or not offered(class) or not ns.db then
 		return false
 	end
@@ -155,7 +154,6 @@ end
 -- Steps the chosen class through Main.classes() by step, wrapping around,
 -- past any class whose set fails to compile.
 function Main.cycleClass(step)
-	Main.leaveRush()
 	if Main.runInProgress() then
 		return false
 	end
@@ -253,6 +251,12 @@ end
 function Main.isRush(world)
 	world = world or ns.Driver.getWorld()
 	return world ~= nil and world.spec ~= nil and world.spec.rush == true
+end
+
+-- Whether this session can read and play a Rush. One it cannot is kept, not
+-- taken for one that no longer loads.
+function Main.rushReady()
+	return Main.simReady() and ns.Content ~= nil and ns.Content.rush ~= nil
 end
 
 -- Whether a Rush is saved away from the screen.
@@ -438,7 +442,7 @@ end
 function Main.resumeRush()
 	local db = ns.db
 	local saved = db.rush
-	if not saved or Main.isRush() then
+	if not saved or Main.isRush() or not Main.rushReady() then
 		return false
 	end
 	local ok, world, err = pcall(ns.Sim.restore, saved, Main.rushSpec)
@@ -581,9 +585,10 @@ local function bragFloor(class)
 	return math.max(best, before)
 end
 
--- Erases the account's progress: the run in progress, the profile, the
--- records (Endless bests included), the achievements with the Endless
--- waves they are weighed from, and the codex. The waves must go with the
+-- Erases the account's progress: the run in progress, the Rush in progress
+-- and the fastest Rush times, the profile, the records (Endless bests
+-- included), the achievements with the Endless waves they are weighed from,
+-- and the codex. The waves must go with the
 -- achievements: left, the next weighing gives the Endless ones back. The settings, the window, the
 -- version notice's memory and the schema stay. The resetBest floor is
 -- taken first, from the profile about to go. Returns false without saved
@@ -632,7 +637,7 @@ end
 -- Endless run, which only a win opens.
 function Main.canAdvance(world)
 	local profile = Main.profile(world.header.class)
-	if Main.isRush(world) or (world.status ~= "won" and not world.endless) or not profile or not Main.spec(world.header.class) then
+	if (world.status ~= "won" and not world.endless) or not profile or not Main.spec(world.header.class) then
 		return false
 	end
 	return ns.Sim.Progress.class(profile, world.header.class).unlocked > world.header.keystone
@@ -641,7 +646,7 @@ end
 -- Whether the ended run can go on into Endless: any win can, where its
 -- content allows (Sim.Endless.canStart).
 function Main.canEndless(world)
-	return not Main.isRush(world) and ns.Sim.Endless.canStart(world)
+	return ns.Sim.Endless.canStart(world)
 end
 
 -- The Endless button's tooltip, with its numbers from the rules.
@@ -660,21 +665,19 @@ function Main.nextLevel()
 	startRun(headerFor(h.class, h.keystone + 1))
 end
 
--- The achievement steps the saved progress, codex and Endless waves reach
--- now, each named once in the chat.
-local function weighAchievements()
+-- Adds to news the achievement steps the saved progress, codex and Endless
+-- waves reach now, each named once in the chat. Returns whether it added any.
+local function weighAchievements(news)
 	local Achievements = ns.Achievements
-	if Achievements then
-		local news = Main.runAchievements
-		local first = #news + 1
-		Achievements.update(news)
-		for i = first, #news do
-			ns.Api.print(Achievements.newsLine(news[i], true))
-		end
-		if #news >= first then
-			saveEarned()
-		end
+	if not Achievements then
+		return false
 	end
+	local first = #news + 1
+	Achievements.update(news)
+	for i = first, #news do
+		ns.Api.print(Achievements.newsLine(news[i], true))
+	end
+	return #news >= first
 end
 
 -- The fastest Rush won with class, in seconds, or nil.
@@ -696,15 +699,7 @@ local function rushProgress(world)
 	if world.status == "faulted" then
 		return
 	end
-	local Achievements = ns.Achievements
-	if Achievements then
-		local news = Main.rushNews
-		local first = #news + 1
-		Achievements.update(news)
-		for i = first, #news do
-			ns.Api.print(Achievements.newsLine(news[i], true))
-		end
-	end
+	weighAchievements(Main.rushNews)
 	if world.status == "running" then
 		return
 	end
@@ -739,7 +734,9 @@ function Main.onProgress(world)
 		if ns.Achievements then
 			ns.Achievements.noteEndless(world)
 		end
-		weighAchievements()
+		if weighAchievements(Main.runAchievements) then
+			saveEarned()
+		end
 		if world.status == "lost" and notedEndless ~= world and not Main.unranked then
 			notedEndless = world
 			if ns.Leaderboard then
@@ -775,7 +772,9 @@ function Main.onProgress(world)
 		end
 	end
 	-- After the claim; the codex was noted just before.
-	weighAchievements()
+	if weighAchievements(Main.runAchievements) then
+		saveEarned()
+	end
 	-- An ended run goes to the records, once; an unranked one does not.
 	if (won or world.status == "lost") and noted ~= world and not Main.unranked then
 		noted = world

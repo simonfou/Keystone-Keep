@@ -90,22 +90,23 @@ test("rush: from take-off to the end screen, ten waves 15 s apart, rare cards at
   takeOff(c)
   eq(ns.Panels.current(), "setup", "the take-off opens the setup panel")
   local world = startRush(c, ns)
-  local starts, drafts, rare = {}, 0, nil
+  eq(world.spec.waveN, 10, "ten waves")
+  for i = 1, 10 do eq(world.spec.waveAt[i], (i - 1) * 300, "wave " .. i .. " is due 15 s after the one before") end
+  -- How hard a Rush is belongs to tools/rush.lua: the tower is kept alive
+  -- up to the fourth draft, and the win is given.
+  local rare
   for _ = 1, 20000 do
-    if world.status ~= "running" then break end
+    if rare then break end
+    world.ent.hp[world.towerSlot] = world.ent.maxHp[world.towerSlot]
     if world.draft.open == 1 then
       T.showDraft(c, ns)
-      if world.draft.n == 3 then drafts = drafts + 1 end
       if world.draft.n == 4 then rare = world.spec.cards[world.draft.card[1]].rarity end
       c.click(ns.Panels.frames.draft.offers[1])
     end
     c.frame(STEP)
-    if world.wave >= 1 and not starts[world.wave] then starts[world.wave] = world.tick end
   end
-  eq(world.status, "won", "this seed's Rush is won")
-  eq(#starts, 10, "ten waves")
-  for i = 2, 10 do eq(starts[i] - starts[i - 1], 300, "wave " .. i .. ": 15 s after the one before") end
   check(rare and rare >= ns.Sim.Defs.RARE, "the fourth draft's first card is Rare or better")
+  T.winNow(c, ns)
   check(menuText(c, ns):find("Time: %d:%d%d"), "the time taken")
   check(menuText(c, ns):find("New fastest " .. ns.L["CLASS_" .. ns.Main.class()] .. " Rush", 1, true), "the fastest")
   eq(buttons(c, ns), "Rush again | Main menu", "the end screen's buttons")
@@ -231,4 +232,112 @@ test("rush: a win pays nothing, posts nothing and ranks nowhere, and only the cl
     check(not line:find("point", 1, true) and not line:find("unlocked", 1, true), "nothing paid: " .. line)
   end
   eq(ns.Main.best(class), 0, "no ranked best")
+end)
+
+-- Loses the run on screen at its next tick.
+local function loseNow(c, ns)
+  local step = ns.Sim.step
+  ns.Sim.step = function(w)
+    step(w)
+    w.status = "lost"
+  end
+  play(c, 2)
+  ns.Sim.step = step
+end
+
+test("rush: a lost Rush says where it fell and records no time", function()
+  local c, ns = session()
+  c.slash("/kk")
+  startRush(c, ns)
+  pick(c, ns)
+  loseNow(c, ns)
+  local name = ns.L["CLASS_" .. ns.Main.class()]
+  local text = menuText(c, ns)
+  check(text:find("Fell on wave 1 of 10 after 0:00", 1, true), "where it fell: " .. text)
+  check(text:find("No " .. name .. " Rush won yet", 1, true), "no fastest yet: " .. text)
+  eq(ns.Main.rushBest(ns.Main.class()), nil, "a loss is no fastest")
+  eq(buttons(c, ns), "Rush again | Main menu", "the end screen's buttons")
+end)
+
+T.eachClass("rush: each of its three ultimates starts a Rush", function(class)
+  local c, ns = session()
+  check(ns.Main.setClass(class), "the class chosen")
+  c.slash("/kk")
+  local ids = ns.Content.rush.ultimates(ns.Main.rushSpec(class))
+  eq(#ids, 3, "three ultimates")
+  for i = 1, 3 do
+    press(c, ns, "RUSH")
+    c.click(ultimateButtons(c, ns)[i])
+    check(ns.Main.isRush(), "ultimate " .. i .. ": a Rush is on screen")
+    eq(ns.Driver.getWorld().header.ult, ids[i], "ultimate " .. i .. ": with it")
+    pick(c, ns)
+    play(c, 20)
+    eq(ns.Driver.fault, nil, "ultimate " .. i .. ": it plays")
+    press(c, ns, "PAUSE")
+    press(c, ns, "ABANDON")
+    press(c, ns, "ABANDON")
+  end
+end)
+
+test("rush: a won ranked run waiting for Endless is still there after a Rush", function()
+  local c, ns = session()
+  c.slash("/kk")
+  c.click(ns.Panels.frames.setup.start)
+  pick(c, ns)
+  T.winNow(c, ns)
+  local world = ns.Driver.getWorld()
+  local snap, screen, labels = ns.Sim.snapshot(world), menuText(c, ns), buttons(c, ns)
+  check(labels:find(ns.L.ENDLESS, 1, true), "Endless is offered: " .. labels)
+  press(c, ns, "MAIN_MENU")
+  startRush(c, ns)
+  pick(c, ns)
+  eq(ns.db.run, snap, "saved as it was during the Rush")
+  press(c, ns, "PAUSE")
+  press(c, ns, "MAIN_MENU")
+  press(c, ns, "BACK")
+  eq(ns.Sim.snapshot(ns.Driver.getWorld()), snap, "the won run as it was")
+  eq(menuText(c, ns), screen, "its victory screen")
+  eq(buttons(c, ns), labels, "and its buttons")
+end)
+
+test("rush: Reset progress erases the Rush in progress and the fastest times", function()
+  local c, ns = session()
+  c.slash("/kk")
+  startRush(c, ns)
+  pick(c, ns)
+  T.winNow(c, ns)
+  press(c, ns, "RUSH_AGAIN")
+  press(c, ns, "PAUSE")
+  press(c, ns, "MAIN_MENU")
+  check(ns.db.rush and ns.Main.rushBest(ns.Main.class()), "a Rush is saved and a time kept")
+  check(ns.Main.resetProgress(), "reset")
+  c, ns = reload(c)
+  c.slash("/kk")
+  eq(ns.db.rush, nil, "no Rush left")
+  eq(ns.Main.rushBest(ns.Main.class()), nil, "no time left")
+  eq(#c.buttons(ns.L.RUSH_RESUME), 0, "nothing to resume")
+end)
+
+test("rush: a saved Rush is kept when the simulation did not load", function()
+  local c, ns = session()
+  c.slash("/kk")
+  startRush(c, ns)
+  pick(c, ns)
+  press(c, ns, "PAUSE")
+  c.fire("PLAYER_LOGOUT")
+  local saved = deepCopy(c.env.KeystoneKeepDB)
+  local rush = saved.rush
+  check(rush and saved.rushActive, "a Rush is saved, on screen at logout")
+  local broken = T.client({ settings = true, saved = saved })
+  -- Logs in with a simulation function missing, as after a file that
+  -- failed to load.
+  local bns = broken.loadAddon()
+  bns.Sim.restore = nil
+  broken.fire("ADDON_LOADED", "KeystoneKeep")
+  broken.fire("PLAYER_LOGIN")
+  broken.fire("PLAYER_ENTERING_WORLD")
+  check(not bns.Main.simReady(), "the simulation is not there")
+  eq(bns.db.rush, rush, "the Rush is kept at login")
+  broken.fire("PLAYER_LOGOUT")
+  eq(broken.env.KeystoneKeepDB.rush, rush, "and at logout")
 end)
