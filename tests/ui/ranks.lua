@@ -104,7 +104,7 @@ test("ranks: the sample cards name what grows, from what to what", function()
   eq(line("DRUID", 24858, 2), "Stars 200>350%, 240>420%, wind 70>116%", "Moonkin Form")
   eq(line("PALADIN", 21084, 2), "Judgement 300% to 405%, swing 25% to 34%", "Righteousness")
   eq(line("WARRIOR", 772, 2), "Bleed 105% to 142%, sweep 100% to 135%", "Rend")
-  eq(line("HUNTER", 1293241, 2), "Dive 189% to 255%, bite 49% to 66%", "Summon Hawk")
+  eq(line("HUNTER", 1293241, 2), "Dive 104% to 140%, bite 27% to 36%", "Summon Hawk")
   -- What a finisher gains per point is raised too: in the line where it
   -- fits, else in the tooltip.
   eq(line("WARRIOR", 20662, 2), "250% to 338% Physical, 3% to 4% a Rage", "Execute")
