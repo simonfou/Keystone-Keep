@@ -29,6 +29,8 @@ rules and the content are versioned separately inside the addon.
   large icons with their number, side by side just below its boots, with a
   gold edge when full. They replace the rows of small squares. The Warrior's
   Rage bar is larger too. Hovering them opens the same tooltip as the hero.
+- The borders in the Codex are thin edges, and their colour no longer fills
+  the corners around an enemy's or boss's round portrait.
 - The store text, the README and the addon list now call Keystone Keep a
   tower defense auto-battler and say how it plays: the tower fights on its
   own, you make a choice about every 20 seconds and the run holds until you

@@ -505,6 +505,38 @@ test("codex panel: the Enemies, Bosses and Affixes tabs show each family's foes 
   eq(ns.Panels.current(), "setup", "Back: the setup panel")
 end)
 
+-- From a player's report that the yellow border, then 2 units, is too wide.
+-- The client's portraits are round and clear outside their disc, so what
+-- lies under a cell's picture shows in its corners: a black square there
+-- keeps the border's colour to its edge.
+test("codex panel: on every tab a cell's border is a thin edge, its colour not under the picture", function()
+  local c, _, p = opened(warriorCard())
+  local depth = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3 }
+  for _, t in ipairs(p.tabs) do
+    c.click(t)
+    local cells = shownCells(p)
+    check(#cells > 0, t.kkTab .. ": cells shown")
+    for _, b in ipairs(cells) do
+      local what = ("%s, cell %s"):format(t.kkTab, tostring(b.kkKey))
+      local l, r, bottom, top = T.sides(c, b.icon)
+      local bl, br, bb, bt = T.sides(c, b.border)
+      for side, wide in pairs({ left = l - bl, right = br - r, bottom = bottom - bb, top = bt - top }) do
+        check(wide > 0 and wide < 2, ("%s: %.2f units of border on its %s"):format(what, wide, side))
+      end
+      local covered
+      for _, x in ipairs(c.regions) do
+        if x.kind == "Texture" and x.parent == b and x:IsVisible() and x.color and rgb(x.color) == "0.00,0.00,0.00"
+          and (x.color[4] or 1) == 1 and depth[x.layer] > depth[b.border.layer]
+          and depth[x.layer] < depth[b.icon.layer] then
+          local xl, xr, xb, xt = T.sides(c, x)
+          covered = covered or xl <= l and xr >= r and xb <= bottom and xt >= top
+        end
+      end
+      check(covered, what .. ": black between the border and the picture")
+    end
+  end
+end)
+
 -- The boxes the panel shows: each cell with its border, each line of
 -- text on the panel, each button on it.
 local function boxes(c, p)

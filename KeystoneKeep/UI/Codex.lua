@@ -35,6 +35,9 @@ local floor = math.floor
 -- row holds FOE_COLUMNS icons a line, so the Defias' ten enemies take two.
 local W, H = 320, 360
 local SIZE = 24
+-- The width of a cell's border. At 1 unit, a window small enough to shrink
+-- the panel rounds some of its sides to no pixel at all.
+local EDGE = 1.5
 -- File ids: the question mark an unseen entry shows, and the tile's book.
 local QUESTION = 134400
 local ICON = 133743
@@ -416,6 +419,13 @@ local function cell(p, i)
 	local b = p.cells[i]
 	if not b then
 		b = ns.Panels.iconButton(p, SIZE)
+		b.border:SetPoint("TOPLEFT", b, "TOPLEFT", -EDGE, EDGE)
+		b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", EDGE, -EDGE)
+		-- A portrait is round: without this square under it the border's
+		-- colour fills the cell's corners and reads as a thick frame.
+		b.back = b:CreateTexture(nil, "BORDER")
+		b.back:SetAllPoints(b)
+		b.back:SetColorTexture(0, 0, 0, 1)
 		b:SetScript("OnEnter", entryTooltip)
 		p.cells[i] = b
 	end
