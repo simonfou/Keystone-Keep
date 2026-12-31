@@ -27,6 +27,12 @@ rules and the content are versioned separately inside the addon.
   gives its numbers at the new rank too.
 - A card for a slot you already filled says what it replaces and the rank
   you keep, with its numbers, its note's too, at that rank.
+- Friends' best scores: the Leaderboard has a Friends tab with each friend's
+  best win and best Endless run, which your copy plays again to verify. It is
+  off until you check "Share best scores with friends" in Options. A friend,
+  from your friends list or Battle.net, shows once you both have this
+  version, both have the option checked and are in the game at the same time.
+  If a friend stays missing, `/kk state` says what was sent and heard.
 
 ### Changed
 

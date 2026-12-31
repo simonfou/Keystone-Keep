@@ -909,8 +909,8 @@ modified addon can send any score.
   verdict is cached.
 - **Leaderboard menu** in the addon: the player's own records (highest
   keystone per class, best Endless ranked by keystone level then wave,
-  recent runs) and friends' best scores (closed in a released copy, see
-  "Enabled only once tested"), each marked verified or unverified.
+  recent runs) and friends' best scores, each marked verified or
+  unverified.
   - The own records' keystone part, opened from the setup panel. Each
     class's best win is kept whole enough to play again (its
     header, how it ended, the world's hash at the end and its input log,
@@ -999,20 +999,21 @@ modified addon can send any score.
   and has its own switch. The version notice (section 6) is a guild addon
   message that carries the version alone, on from install with its own
   switch; it is not part of this messaging either.
-- **Enabled only once tested**: the friends protocol stays disabled in a
-  released copy until a test between two clients passes in game, which also
-  compares replay hashes across machines; a second player on Forever is
-  enough to run it. Until then a released copy shows the player's own
-  records only, with no sign of the rest, and the replay verifier
-  re-simulates the player's own best runs. The first release ships in that
-  state, and the friends' scores follow the test.
-  - The test: two players who are friends in the game each run a
-    development copy, turn the option on, hold a win (+1 is enough) and open
-    the leaderboard's Friends tab. It passes when each reads the other's
-    row Verified, since that verdict is one machine's replay ending on the
-    hash the other machine recorded. `/kk state` tells what was sent and
-    heard when a row is missing. Then `Friends.TESTED` in UI/Friends.lua
-    turns true and the released-copy test in tests/ui/release.lua goes.
+- **Open before it was seen in game**: releases up to 0.1.2 kept the
+  friends' scores closed until a test between two clients. The owner then
+  chose to open them without that test, so two real clients have not been
+  seen to exchange scores yet.
+  - What can fail is the delivery, and a friend's row is then missing: the
+    player's own records, the brag and the version notice share no message
+    with it. A player who appears offline is known only by the client's
+    word for it: were it wrong, their copy would answer friends who also
+    take part.
+  - To see it work: two friends on the same rules version turn the option
+    on, hold a win (+1 is enough) and open the leaderboard's Friends tab at
+    the same time. It works when each reads the other's row Verified, since
+    that verdict is one machine's replay ending on the hash the other
+    machine recorded. `/kk state` tells what was sent and heard when a row
+    is missing.
 - **Limits**: SavedVariables are written only at logout, `/reload`,
   disconnect and quit, so a crash loses, and killing the game rewinds,
   everything since the last write. Replay verification proves that a run

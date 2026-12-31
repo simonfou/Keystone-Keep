@@ -21,7 +21,7 @@ A survivor-style tower defense auto-battler for flights, group queues and fishin
 - Rush: an unranked run of 10 fast waves, about 4 minutes, beside your ranked run. No points and no leaderboard, only your time.
 - Endless: take a winning build further, until the enrage at wave 50.
 - A codex to fill, 41 achievements and 22 outfits for your hero.
-- A leaderboard of your own best runs.
+- A leaderboard of your own best runs, and of your friends' if you both choose to share them.
 
 **Made for downtime**
 
@@ -35,6 +35,7 @@ A survivor-style tower defense auto-battler for flights, group queues and fishin
 
 - A new personal best posts one line in guild chat. The options turn it off or move it to party or say; `/kk mute` turns it off too.
 - The addon tells your guild's copies of it which version you run: once per login, and in answer to an older copy. That is how you hear that a newer one is out. No chat window shows these messages, and the options turn them off.
+- Only if you check "Share best scores with friends" in the options, which is off at first: opening the Leaderboard asks your friends in the game, from your friends list and Battle.net, for their best runs, and yours go to those who checked it too. No chat window shows these messages either.
 
 **Requirements**: WoW Forever (1.60.x). No other addon is needed.
 

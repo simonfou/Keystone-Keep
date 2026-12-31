@@ -3,8 +3,7 @@
 -- the Leaderboard, off by default, with their own setting. Two copies of
 -- the addon on two mock clients hand each other their messages here, as
 -- the game's servers would; the runs are real ones of the legacy set
--- (T.LEGACY_RUNS). Whether the game's servers do it is the test two
--- players run in game.
+-- (T.LEGACY_RUNS). That the game's servers do it too, nothing here shows.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
