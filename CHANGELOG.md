@@ -33,6 +33,7 @@ rules and the content are versioned separately inside the addon.
   from your friends list or Battle.net, shows once you both have this
   version, both have the option checked and are in the game at the same time.
   If a friend stays missing, `/kk state` says what was sent and heard.
+- The options show the addon's version under their title.
 
 ### Changed
 

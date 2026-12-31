@@ -2,9 +2,11 @@
 -- copy has them, a released one does not. The intent, the owner's choice:
 -- "Only development copies, such as yours". The friends' scores: a released
 -- copy has them, off until the player turns them on; the intent, the
--- owner's choice: "Open friends' scores in the next version". And the zip
--- tools/package.sh builds: its tag, the TOC and the changelog carry one
--- version.
+-- owner's choice: "Open friends' scores in the next version". The version
+-- in the options: the intent, the owner's, is that the options show the
+-- addon's version number, and that a development copy says it is one. And
+-- the zip tools/package.sh builds: its tag, the TOC and the changelog carry
+-- one version.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -62,6 +64,26 @@ test("release: a development copy takes /kk grant, /kk unlock and /kk invincible
   check(ns.Main.runInProgress(), "/kk invincible starts a run")
   local again = T.client({ saved = invincibleSaved() }).start()
   check(again.Main.runInProgress(), "a saved one is resumed")
+end)
+
+-- The visible lines of the options panel that name a version, on Forever,
+-- for the addon in root (nil: the working copy) at the TOC version given.
+local function versionLines(root, version)
+  local c = T.client({ root = root, settings = true })
+  c.env.GetBuildInfo = function() return "1.60.1", "71619", "Dec 22 2026", 16001 end
+  c.tocVersion = version
+  local ns = c.start()
+  c.slash("/kk")
+  c.click(T.gear(c))
+  local out = {}
+  for _, r in ipairs(ns.Panels.frames.options.children) do
+    if r.kind == "FontString" and r:IsVisible() and (r.text or ""):find("^Version ") then out[#out + 1] = r.text end
+  end
+  return table.concat(out, " | ")
+end
+
+test("release: a development copy's options show its version and say it is a development copy", function()
+  eq(versionLines(nil, "0.1.2"), "Version 0.1.2 (development copy)", "the version line")
 end)
 
 local function line(cmd)
@@ -170,6 +192,17 @@ test("release: the zip tools/package.sh builds has the friends' scores, and send
     eq(#c.sent, 1, "messages sent once it is checked")
     local s = c.sent[1]
     eq(("%s %s %s %s"):format(s.prefix, s.text, s.chatType, s.target), "KeystoneKeepFr 1A WHISPER Tobin Hale", "it asks the friend")
+  end)
+end)
+
+test("release: the zip tools/package.sh builds shows its release number alone in the options", function()
+  withClone(function(package, repo)
+    local built, said = package("v1.2.3", "1.2.3", "1.2.3: a release")
+    check(built, said)
+    local copy = repo .. "/dist/copy"
+    shell("unzip -q " .. quote(repo .. "/dist/KeystoneKeep.zip") .. " -d " .. quote(copy))
+    local version = T.readFile(copy .. "/KeystoneKeep/KeystoneKeep.toc"):match("## Version: ([^\r\n]*)")
+    eq(versionLines(copy, version), "Version 1.2.3", "the version line")
   end)
 end)
 

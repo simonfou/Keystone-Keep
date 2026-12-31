@@ -1781,6 +1781,7 @@ local function refreshOptions(p)
 		refreshReset(p)
 		return
 	end
+	p.versionLine:SetText(string.format(ns.dev and L.OPTIONS_VERSION_DEV_FMT or L.OPTIONS_VERSION_FMT, ns.version))
 	p.reset:SetText(L.RESET_BUTTON)
 	p.reset:SetEnabled(not Brag.unreadSaved())
 	-- Saved data that did not load takes no unmute, no notice and no friends'
@@ -1818,6 +1819,9 @@ local function refreshOptions(p)
 end
 
 local function buildOptions(p)
+	p.versionLine = label(p, "GameFontDisableSmall")
+	p.versionLine:SetPoint("TOP", p, "TOP", 0, -30)
+
 	p.mute = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, MUTE_Y, OPTION_LABEL_W, function(self)
 		ns.Brag.setMuted(self:GetChecked() and true or false)
 		refreshOptions(p)
@@ -1910,7 +1914,7 @@ local function buildOptions(p)
 	-- A box's label is the panel's own text, not the box's child, so it
 	-- hides on its own.
 	p.settingsWidgets = { p.mute, p.mute.labelText, p.spellSound, p.spellSound.labelText, p.channel, p.combat,
-		p.version, p.version.labelText, p.hint, p.reset }
+		p.version, p.version.labelText, p.versionLine, p.hint, p.reset }
 	if p.friends then
 		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends
 		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends.labelText
