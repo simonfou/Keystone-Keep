@@ -697,6 +697,11 @@ local function weighAchievements(news)
 	return #news >= first
 end
 
+-- A Keep purchase can reach a goal outside any run: named in the chat.
+function Main.weighPurchase()
+	weighAchievements({})
+end
+
 -- The fastest Rush won with class, in seconds, or nil.
 function Main.rushBest(class)
 	local best = ns.db and ns.db.rushBest
@@ -905,12 +910,31 @@ local function newsLines(parts, news)
 	news = news or Main.runAchievements
 	if #news > 0 then
 		local faction = ns.Api.playerFaction()
-		for i = 1, #news do
-			local n = news[i]
-			parts[#parts + 1] = Achievements.newsLine(n)
+		local function rewards(n)
 			for k = n.from + 1, n.to do
 				parts[#parts + 1] = Achievements.rewardLine(n.row, k, faction)
 			end
+		end
+		-- The easy goals come several to a run: they share one line, then
+		-- what they unlocked.
+		local easy, names = {}, {}
+		for i = 1, #news do
+			local n = news[i]
+			if n.row.tab == "start" then
+				easy[#easy + 1] = n
+				names[#names + 1] = Achievements.name(n.row)
+			else
+				parts[#parts + 1] = Achievements.newsLine(n)
+				rewards(n)
+			end
+		end
+		if #easy == 1 then
+			parts[#parts + 1] = Achievements.newsLine(easy[1])
+		elseif #easy > 1 then
+			parts[#parts + 1] = string.format(ns.L.END_ACHS_FMT, table.concat(names, ns.L.LIST_SEP))
+		end
+		for i = 1, #easy do
+			rewards(easy[i])
 		end
 	end
 end

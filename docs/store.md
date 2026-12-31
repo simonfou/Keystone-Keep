@@ -20,7 +20,7 @@ A survivor-style tower defense auto-battler for flights, group queues and fishin
 - The Keep, a small set of permanent upgrades shared by all your classes.
 - Rush: an unranked run of 10 fast waves, about 4 minutes, beside your ranked run. No points and no leaderboard, only your time.
 - Endless: take a winning build further, until the enrage at wave 50.
-- A codex to fill, 41 achievements and 22 outfits for your hero.
+- A codex to fill, 49 achievements and 22 outfits for your hero.
 - A leaderboard of your own best runs, of your guild's, and of your friends' if you both choose to share them.
 
 **Made for downtime**

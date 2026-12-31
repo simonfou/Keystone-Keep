@@ -5,13 +5,14 @@ local addonName, ns = ...
 --
 -- db.achievements = { [id] = steps earned }
 --
--- and what those steps unlock: the hero's outfits (UI/Outfit.lua) and its
--- tier 1 pieces (UI/Skin.lua) unlock here and nowhere else. Steps only
+-- and what those steps unlock: the hero's outfits (UI/Outfit.lua), its
+-- tier 1 pieces and its starter shoulders (UI/Skin.lua) unlock here and
+-- nowhere else. Steps only
 -- rise, except by the player's reset (Main.resetProgress). They are weighed against the saved progress, codex and Endless
 -- waves silently at login, so a profile keeps whatever its bests and
--- codex already reach, and after each step of the live run
--- (Main.onProgress), which names the steps it earned in the chat and on
--- its end screen. A saved step stays earned whatever the content later
+-- codex already reach, after each step of the live run (Main.onProgress),
+-- which names the steps it earned in the chat and on its end screen, and
+-- after a Keep purchase. A saved step stays earned whatever the content later
 -- counts: a codex that grows takes no achievement back.
 --
 -- The Endless rows count the furthest wave the live run reached in
@@ -25,7 +26,7 @@ local addonName, ns = ...
 local Achievements = {}
 ns.Achievements = Achievements
 
-local floor, max = math.floor, math.max
+local floor, max, min = math.floor, math.max, math.min
 
 local EMPTY = {}
 -- The most steps a saved entry keeps: a whole number the saved file
@@ -39,8 +40,8 @@ local STEPS_MAX = 2147483647
 local W, H = 320, 360
 -- achievement_general: the tile's.
 local ICON = 236544
-local TABS = { "class", "armour", "codex", "endless" }
-local TAB_W, TAB_H, TAB_GAP, TAB_TOP = 70, 18, 4, -42
+local TABS = { "start", "class", "armour", "codex", "endless" }
+local TAB_W, TAB_H, TAB_GAP, TAB_TOP = 56, 18, 4, -42
 local ARROW_TOP = -68
 local CLASS_TOP, LIST_TOP = -100, -70
 local ROW_ICON, ROW_X, TEXT_X, RIGHT_X = 26, 14, 48, -14
@@ -254,6 +255,102 @@ local function endlessCount(row)
 	return n
 end
 
+-- Each class's kit cards: every run of the class holds them, so the codex's
+-- counts of one are the class's finished and won runs.
+local kits
+
+local function kitsOf()
+	if not kits then
+		kits = {}
+		for _, class in ipairs(ns.Content.classes) do
+			local ids = {}
+			for _, card in ipairs(ns.Content.sets[class].cards) do
+				if card.kit == 1 then
+					ids[#ids + 1] = card.id
+				end
+			end
+			kits[class] = ids
+		end
+	end
+	return kits
+end
+
+-- The win's bit of a claimed milestone (Sim/Progress.lua).
+local WIN_BIT = 8
+
+-- Runs finished and won, and the classes that finished one. A save from
+-- before the codex counted runs still proves a won run for each level of
+-- a class it claimed the win of, so the larger of the two is taken.
+local function runsPlayed()
+	local db = ns.db
+	local counts = db.codex and db.codex.counts or EMPTY
+	local cardRuns, cardWins = counts.cardRuns or EMPTY, counts.cardWins or EMPTY
+	local classes = db.profile and db.profile.classes or EMPTY
+	local ran, won, played = 0, 0, 0
+	for class, ids in pairs(kitsOf()) do
+		local runs, wins, levels = 0, 0, 0
+		for i = 1, #ids do
+			runs = max(runs, cardRuns[ids[i]] or 0)
+			wins = max(wins, cardWins[ids[i]] or 0)
+		end
+		local c = classes[class]
+		for _, bits in pairs(c and c.claimed or EMPTY) do
+			if ns.Sim.Int.hasBit(bits, WIN_BIT) then
+				levels = levels + 1
+			end
+		end
+		runs, wins = max(runs, levels), max(wins, levels)
+		ran, won = ran + runs, won + wins
+		if runs > 0 then
+			played = played + 1
+		end
+	end
+	return ran, won, played
+end
+
+-- No start row is earned before this many finished runs.
+local START_AFTER = 3
+
+local function startOpen(row)
+	return row.kind ~= "start" or (runsPlayed()) >= START_AFTER
+end
+
+local function startCount(what)
+	local db, n = ns.db, 0
+	if what == "runs" or what == "wins" or what == "classes" then
+		local ran, won, played = runsPlayed()
+		return what == "runs" and ran or what == "wins" and won or played
+	end
+	if what == "codex" then
+		return (codexCount("all"))
+	end
+	if what == "starts" then
+		local list = rows()
+		for i = 1, #list do
+			local row = list[i]
+			if row.kind == "start" and row.count ~= "starts" and Achievements.earned(row) == 1 then
+				n = n + 1
+			end
+		end
+		return n
+	end
+	if what == "keep" then
+		local ranks = db.profile and db.profile.keep and db.profile.keep.ranks or EMPTY
+		for _, node in ipairs(ns.Content.keepNodes) do
+			n = n + (ranks[node.id] or 0) * node.cost
+		end
+		return n
+	end
+	local killed = db.codex and db.codex.counts and db.codex.counts.killed or EMPTY
+	for _, e in ipairs(ns.Content.roster.enemies) do
+		-- Only a lesser or end boss has flags.
+		if what == "kills" or (e.flags or 0) ~= 0 then
+			n = n + (killed[e.kind] or 0)
+		end
+	end
+	return n
+end
+
 -- The count row stands at, and the count its last step needs.
 function Achievements.progress(row)
 	local count, total
@@ -261,6 +358,8 @@ function Achievements.progress(row)
 		count = bestCount(row)
 	elseif row.kind == "endless" then
 		count = endlessCount(row)
+	elseif row.kind == "start" then
+		count = startCount(row.count)
 	else
 		count, total = codexCount(row.part)
 	end
@@ -296,7 +395,7 @@ function Achievements.update(news)
 	for i = 1, #list do
 		local row = list[i]
 		local was = Achievements.earned(row)
-		local now = reached(row, Achievements.progress(row))
+		local now = startOpen(row) and reached(row, Achievements.progress(row)) or 0
 		if now > was then
 			t[row.id] = now
 			n = n + 1
@@ -404,6 +503,18 @@ function Achievements.tier1By(class, keystone, out)
 	return out
 end
 
+-- Whether a row that gives gift is earned.
+function Achievements.gift(gift)
+	local list = rows()
+	for i = 1, #list do
+		local reward = list[i].rewards and list[i].rewards[1]
+		if reward and reward.gift == gift then
+			return Achievements.earned(list[i]) == 1
+		end
+	end
+	return false
+end
+
 ---------------------------------------------------------------------------
 -- In words
 
@@ -457,6 +568,9 @@ function Achievements.goal(row, k)
 	if row.kind == "endless" and row.class then
 		return string.format(L.ACH_REACH_FMT, steps[k or #steps], L["CLASS_" .. row.class])
 	end
+	if row.giftDesc and onForever() then
+		return L[row.giftDesc]
+	end
 	if steps then
 		return string.format(L[row.desc], steps[k or #steps], row.keystone)
 	end
@@ -482,6 +596,9 @@ function Achievements.rewardLine(row, k, faction)
 		local Outfit = ns.Outfit
 		local o = Outfit and Outfit.find(r.outfit)
 		return o and string.format(L.END_OUTFIT_FMT, Outfit.name(o, faction)) or nil
+	end
+	if r.gift then
+		return L.END_SHOULDER
 	end
 	local item = tier1Item(row.class, r.tier1)
 	if not item then
@@ -521,7 +638,9 @@ end
 -- its tier 1 pieces; nil without a reward or off Forever.
 local function rewardText(row)
 	local r = row.rewards and row.rewards[1]
-	if not r or not onForever() then
+	-- A gift is named in the row's goal: a reward line under it would run
+	-- the Start tab's last row into Back.
+	if not r or r.gift or not onForever() then
 		return nil
 	end
 	local L = ns.L
@@ -651,7 +770,13 @@ local function drawRow(p, i, row, y)
 	else
 		local count, need = Achievements.progress(row)
 		local fmt = row.kind == "best" and L.ACH_BEST_FMT or row.kind == "endless" and L.ACH_WAVE_FMT or L.ACH_COUNT_FMT
-		r.state:SetText(string.format(fmt, count, need))
+		if row.kind ~= "start" then
+			r.state:SetText(string.format(fmt, count, need))
+		elseif count >= need and not startOpen(row) then
+			r.state:SetText(string.format(L.ACH_AFTER_RUNS_FMT, START_AFTER))
+		else
+			r.state:SetText(string.format(fmt, min(count, need), need))
+		end
 		setColor(r.state, GREY)
 	end
 	r.goal:ClearAllPoints()
@@ -693,6 +818,18 @@ local function drawSteps(p, row, y)
 	return #row.steps
 end
 
+-- The tab the panel is on until the player picks one: Start while a goal
+-- of it is left, then Classes.
+local function defaultTab()
+	local list = rows()
+	for i = 1, #list do
+		if list[i].tab == "start" and Achievements.earned(list[i]) == 0 then
+			return "start"
+		end
+	end
+	return "class"
+end
+
 local function selectTab(p, tab)
 	p.kkTab = tab
 	ns.Panels.refresh()
@@ -718,7 +855,8 @@ end
 
 local function build(p)
 	local Panels, L = ns.Panels, ns.L
-	local names = { class = L.ACH_TAB_CLASSES, armour = L.ACH_TAB_ARMOUR, codex = L.CODEX, endless = L.ACH_TAB_ENDLESS }
+	local names = { start = L.ACH_TAB_START, class = L.ACH_TAB_CLASSES, armour = L.ACH_TAB_ARMOUR,
+		codex = L.CODEX, endless = L.ACH_TAB_ENDLESS }
 	p.summary = Panels.label(p, "GameFontDisableSmall")
 	p.summary:SetPoint("TOP", p, "TOP", 0, -30)
 	p.summary:SetWidth(W - 24)
@@ -745,17 +883,17 @@ local function build(p)
 	p.nextClass:SetText(">")
 	p.nextClass:SetPoint("LEFT", p.class, "RIGHT", 10, 0)
 	p.rows, p.cells = {}, {}
-	p.kkTab = "class"
 	p.kkClass = classIndex()
 end
 
 local function refresh(p)
 	local L = ns.L
 	p.summary:SetText(string.format(L.ACH_SUMMARY_FMT, Achievements.totals()))
+	local tab = p.kkTab or defaultTab()
 	for _, t in ipairs(p.tabs) do
-		ns.Panels.selectTab(t, t.kkTab == p.kkTab)
+		ns.Panels.selectTab(t, t.kkTab == tab)
 	end
-	local onClass = p.kkTab == "class"
+	local onClass = tab == "class"
 	local class = ns.Content.classes[p.kkClass]
 	for _, f in ipairs({ p.class, p.prevClass, p.nextClass }) do
 		if onClass then
@@ -768,7 +906,7 @@ local function refresh(p)
 	local n, cells = 0, 0
 	local y = onClass and CLASS_TOP or LIST_TOP
 	for _, row in ipairs(rows()) do
-		if row.tab == p.kkTab and (not onClass or row.class == class) then
+		if row.tab == tab and (not onClass or row.class == class) then
 			n = n + 1
 			y = drawRow(p, n, row, y)
 			if onClass and row.steps and #row.steps > 1 then

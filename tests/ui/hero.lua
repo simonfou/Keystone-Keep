@@ -458,6 +458,53 @@ test("hero: an item in a slot the outfit leaves bare keeps the display", functio
   end
 end, nil, 0.4)
 
+-- The easy goals' reward, asked for on 2026-12-31: all seven give each
+-- class its armour type's shoulders, until the hero has earned others.
+test("hero: with First Steps the armour type's starter shoulders are worn under +6; the +6 piece and a tier 1 one replace them", function()
+  local function worn(class, best, earned)
+    local bns, c = heroed(nil, best)
+    for id, n in pairs(earned) do bns.db.achievements[id] = n end
+    local skin = bns.Content.skins[class].hero
+    for _, id in ipairs({ 4661, 5254, 6388, 8163 }) do c.itemSlot[id] = 3 end
+    local expected = outfit(bns, c, class, best)
+    local w = run(class)
+    local shoulder
+    for _ = 1, 200 do
+      bns.Board.setTime(1)
+      c.time = c.time + STEP
+      bns.Board.render(w, 1)
+      if heroShows(bns, c) then
+        local _, _, actor = hero(bns, c)
+        shoulder = actor.worn[3]
+        break
+      end
+    end
+    check(heroShows(bns, c), class .. " at +" .. best .. ": the hero shows")
+    return shoulder
+  end
+  local all = { START_ALL = 1 }
+  for class, id in pairs({ MAGE = 4661, ROGUE = 5254, SHAMAN = 6388, WARRIOR = 8163 }) do
+    eq(worn(class, 0, all), id, class .. ": its armour type's")
+    eq(worn(class, 5, all), id, class .. ": still at +5")
+  end
+  eq(worn("SHAMAN", 0, {}), nil, "without First Steps: bare")
+  eq(worn("SHAMAN", 6, all), SKINS.SHAMAN.hero.set.shoulder, "from +6: the dungeon set's")
+  eq(worn("ROGUE", 0, { START_ALL = 1, ROGUE_CHAMPION = 4 }), SKINS.ROGUE.hero.tier1.shoulder, "its tier 1 piece")
+end)
+
+test("hero: with First Steps a chosen outfit still dresses the shoulders, bare where it has none", function()
+  local bns = heroed()
+  local ids, hands, slots = {}, {}, {}
+  local function shoulder(wear)
+    for i = 1, bns.Skin.outfit(SKINS.ROGUE.hero, 0, ids, hands, slots, wear, nil, 5254) do
+      if slots[i] == 3 then return ids[i] end
+    end
+  end
+  eq(shoulder(nil), 5254, "no outfit: the starter shoulders")
+  eq(shoulder({ shoulder = 77, chest = 78 }), 77, "an outfit's own")
+  eq(shoulder({ chest = 78 }), nil, "an outfit without: bare")
+end)
+
 test("hero: shown only after every gate: items, unit, dress, geometry, read back, settle, framing", function()
   local bns, c = heroed()
   local w = run("SHAMAN")

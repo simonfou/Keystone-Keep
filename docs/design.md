@@ -458,8 +458,21 @@ Two trees, bought with points from official runs:
 Reasons to keep playing besides talents:
 
 - **Achievements** (`Content.achievements`, `UI/Achievements.lua`):
-  goals a profile reaches once for good, forty-one of them on a panel of
-  four tabs. Each class has an Adept (a win at keystone +5 with it), a
+  goals a profile reaches once for good, forty-nine of them on a panel of
+  five tabs. The first, Start, holds eight easy goals for a new player's
+  first runs: Back for More (finish 3 runs, won or lost), The Keep Stands
+  (win a run at any keystone), Boss Hunter (kill 12 lesser or end
+  bosses), Page Turner (complete 75 codex entries), Crowd Control (kill
+  5,000 enemies), Home Improvement (spend 10 points in The Keep),
+  Altoholic (finish a run with 3 classes) and First Steps (earn the other
+  seven). None of them is earned before the third finished run; until
+  then a count already reached reads "After run 3". A finished run is one
+  won or lost, a Rush included, as the codex counts its class's kit
+  cards; a save from before those counts has one won run for each level a
+  class won. They come in any order, and the panel opens on Start until
+  all eight are earned, then on Classes. Several earned in one run share
+  one line of its end screen. First Steps gives every class its armour
+  type's starter shoulders (section 8). Each class has an Adept (a win at keystone +5 with it), a
   Champion of six steps (wins at +10 to +15) and a Survivor (Endless
   wave 30 with it, at any keystone); each armour type a Veteran (a win
   at +7 with any class of that type); the codex has eight (100 and 220
@@ -477,7 +490,8 @@ Reasons to keep playing besides talents:
   the furthest Endless wave each class reached at each keystone, kept
   as `db.endlessWaves` as the run reaches it (the Leaderboard's best
   Endless ranks by keystone first, so it may hold a shorter run). They
-  are weighed silently at login, so a profile keeps what its bests,
+  are weighed silently at login and again after a Keep purchase, so a
+  profile keeps what its bests,
   codex and Endless waves already reach, and after each step of a run,
   Endless included, which names each step it earned in the chat and on
   its end screen.
@@ -722,7 +736,7 @@ class that needs a new primitive adds it for every class.
   murlocs, the Scourge, the Defias, the gnolls and kobolds, the ogres
   and the demons make eleven pairs, and each creature family added
   widens the pairs a run draws from.
-- Forty-one achievements (section 6) and 22 skins: two outfits of its
+- Forty-nine achievements (section 6) and 22 skins: two outfits of its
   own per class and one per armour type (section 8).
 
 Later, unplanned: a traditional tower defense mode on the same simulation.
@@ -761,7 +775,11 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   hero is undressed and dressed by the addon (`Undress`, `TryOn("item:<id>")`)
   in the played class's outfit. The outfit follows the class's best
   keystone won: a starting look of white vendor pieces of its armour
-  type with a plain weapon, head and shoulders bare; one piece of its
+  type with a plain weapon, head and shoulders bare (once First Steps is
+  earned, section 6, the shoulders are its armour type's starter piece:
+  Bright Mantle, Rugged Spaulders, Glimmering Mail Pauldrons or Jouster's
+  Pauldrons, until a dungeon, tier 1 or outfit piece replaces it); one
+  piece of its
   dungeon set per keystone, in the order wrist, waist, feet, hands,
   legs, shoulder, chest, head; the prestige weapon (a dungeon drop or a
   class quest reward, of the same kind as the plain one) from keystone

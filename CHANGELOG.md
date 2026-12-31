@@ -18,6 +18,10 @@ rules and the content are versioned separately inside the addon.
 - Before it sends, your copy plays your two best runs again, a little each
   frame and never in combat, so a score edited by hand is not sent. Members'
   copies do not play them again: a modified addon can claim any score.
+- Eight easy achievements on a new Start tab: finish 3 runs, win one, kill 12
+  bosses and 5,000 enemies, complete 75 codex entries, spend 10 points in The
+  Keep and finish a run with 3 classes. None is earned before your third run
+  ends. Earning all seven gives your hero starter shoulders.
 
 ### Fixed
 

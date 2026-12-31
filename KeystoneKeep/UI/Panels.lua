@@ -797,6 +797,7 @@ function Panels.clickKeep(i)
 		return
 	end
 	ns.Sim.Progress.buyKeep(spec, profile, i)
+	Main.weighPurchase()
 	Panels.refresh()
 end
 
