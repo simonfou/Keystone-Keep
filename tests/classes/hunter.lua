@@ -1185,8 +1185,8 @@ local tests = {
       CARD_17253 = pct(ab(PET_BITE).power) .. "% beast bite every " .. sec(ab(PET_BITE).cd) .. " s",
       CARD_16827 = pct(ab(PET_CLAW).power) .. "% beast claw every " .. sec1(ab(PET_CLAW).cd) .. " s",
       CARD_23099 = "+" .. pct(mod(C_DASH)) .. "% beast speed",
-      CARD_19621 = pct(card(19621).triggers[1].chance) .. "% of beast crits: +" .. pct(bf(FRENZY_BUFF).mods[1].value)
-        .. "% haste, " .. sec(bf(FRENZY_BUFF).duration) .. " s",
+      CARD_19621 = pct(card(19621).triggers[1].chance) .. "% chance of +" .. pct(bf(FRENZY_BUFF).mods[1].value)
+        .. "% haste for " .. sec(bf(FRENZY_BUFF).duration) .. " s",
       CARD_19434 = pct(ab(AIMED).power) .. "% to the marked or toughest foe",
       CARD_2643 = pct(ab(MULTI).power) .. "% on " .. n(ab(MULTI).cap) .. " foes, every " .. sec(ab(MULTI).cd) .. " s",
       CARD_3044 = pct(ab(ARCANE).power) .. "% " .. school(ab(ARCANE)) .. " through Armor, every " .. sec(ab(ARCANE).cd)
@@ -1271,6 +1271,7 @@ local tests = {
     local sniped = bf(card(1310687).triggers[1].a)
     local notes = {
       CARD_1293241_NOTE = "It flies to its enemy and fights " .. sec(pet(P_HAWK).life) .. " s",
+      CARD_19621_NOTE = "On each beast crit",
       CARD_19434_NOTE = "A " .. sec1(ab(AIMED).busy) .. " s cast, every " .. sec(ab(AIMED).cd) .. " s",
       CARD_2643_NOTE = "The " .. n(ab(MULTI).cap) .. " nearest within " .. n(ab(MULTI).radius),
       CARD_1495_NOTE = n(ctr(MONGOOSE_C).cap) .. " charges at most, kept " .. sec(ctr(MONGOOSE_C).decay) .. " s",

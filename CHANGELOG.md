@@ -19,6 +19,13 @@ rules and the content are versioned separately inside the addon.
   frame and never in combat, so a score edited by hand is not sent. Members'
   copies do not play them again: a modified addon can claim any score.
 
+### Changed
+
+- 33 cards are worded more plainly, such as Clearcasting: "10% chance a
+  spell has no cooldown". Many gain a second line that says when they act.
+  Cards that add up when picked again now start with a plus sign. Numbers and
+  effects are unchanged.
+
 ### Fixed
 
 - Your hero no longer turns into the class's stand-in creature (a water

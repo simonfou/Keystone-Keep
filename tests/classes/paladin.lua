@@ -1557,11 +1557,15 @@ return {
       local faces = {
         CARD_679 = pct(strike.power) .. "% Holy swing, " .. sec1(strike.cd) .. " s, reach " .. n(strike.range),
         CARD_21084 = "+" .. pct(ab(I.RIGHT_HIT).power) .. "% Holy per swing",
-        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s, "
-          .. shockStage(1) .. ", " .. shockStage(2),
-        CARD_1310911 = "1 mark per " .. sec(ab(I.LIGHTS_VIGIL).cd) .. " s: +" .. pct(ab(I.HOLY_SHOCK).vsBp)
-          .. "% Shock, reset",
-        CARD_879 = pct(ab(I.EXORCISM).power) .. "% Holy every " .. sec(ab(I.EXORCISM).cd) .. " s, Unholy crits",
+        CARD_1311606 = pct(ab(I.HOLY_SHOCK).power) .. "% Holy every " .. sec(ab(I.HOLY_SHOCK).cd) .. " s",
+        CARD_1310911 = "+" .. pct(ab(I.HOLY_SHOCK).vsBp) .. "% Holy Shock on a marked enemy",
+        CARD_879 = pct(ab(I.EXORCISM).power) .. "% Holy every " .. sec(ab(I.EXORCISM).cd) .. " s",
+        CARD_879_NOTE = ab(I.EXORCISM).critMark == D.MARK_UNHOLY and "Always crits Undead and Demons" or "?",
+        CARD_1311606_NOTE = "A " .. shockStage(1) .. " enemy first, then a " .. (shockStage(2) == "casters" and "caster" or "?"),
+        CARD_1310911_NOTE = "1 mark per " .. sec(ab(I.LIGHTS_VIGIL).cd) .. " s; the Shock resets",
+        CARD_26573_NOTE = "Every " .. sec(ab(I.CONSEC_FIRST).cd) .. " s, the " .. n(ab(I.CONSEC_FIRST).cap)
+          .. " nearest take double",
+        CARD_20177_NOTE = "When the tower is hit",
         CARD_20166 = pct(wtrig(I.W_WISDOM, 2).chance) .. "% of swings: -" .. sec(wtrig(I.W_WISDOM, 2).b)
           .. " s Shock, Exorcism",
         CARD_5923 = "+" .. pct(fury[1].value) .. "% Holy Shock and Strike crit",
@@ -1574,9 +1578,8 @@ return {
           .. " Glimmered foes per Shock",
         CARD_1311649 = "+" .. pct(ab(I.FURY_HIT).power) .. "% Holy; " .. ("%g"):format(wtrig(I.W_FURY, 4).chance / 100)
           .. "% of swings +" .. n(c.unit * wtrig(I.W_FURY, 4).b / BP) .. " shield",
-        CARD_26573 = pct(ab(I.CONSECRATION).power) .. "% within " .. n(ab(I.CONSECRATION).radius) .. " each "
-          .. sec(ab(I.CONSECRATION).cd) .. " s, " .. n(ab(I.CONSEC_FIRST).cap) .. " x2 per " .. sec(ab(I.CONSEC_FIRST).cd)
-          .. " s",
+        CARD_26573 = pct(ab(I.CONSECRATION).power) .. "% Holy within " .. n(ab(I.CONSECRATION).radius) .. " every "
+          .. sec(ab(I.CONSECRATION).cd) .. " s",
         CARD_20925 = "+" .. pct(bf(I.HS_BUFF).mods[1].value) .. "% block, " .. pct(ab(I.HS_HIT).power) .. "% on "
           .. n(bf(I.HS_BUFF).charges) .. " blocks, " .. sec(hsDur) .. " s",
         CARD_7294 = pct(ab(I.RET_AURA_HIT).power) .. "% Holy back at each melee attacker",
@@ -1585,7 +1588,7 @@ return {
         CARD_1314103 = pct(ab(I.FURY_NOVA).power) .. "% within " .. n(ab(I.FURY_NOVA).radius)
           .. " as Fury shield breaks",
         CARD_20468 = "+" .. n(ab(I.RF_MARK).cap) .. " foes judged near the target",
-        CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% hits taken store a swing, max " .. n(ctr(I.RECKONING).cap),
+        CARD_20177 = pct(trig(I.C_RECKONING).chance) .. "% chance to store a swing, up to " .. n(ctr(I.RECKONING).cap),
         CARD_1224697 = "+" .. ("%g"):format(mod(I.C_SACRED_DUTY) / 100) .. "% of swings add "
           .. n(c.unit * wtrig(I.W_FURY, 4).b / BP) .. " Fury shield",
         CARD_31935 = pct(ab(I.AVENGERS_SHIELD).power) .. "% to " .. n(ab(I.AVENGERS_SHIELD).jumps) .. " foes, "

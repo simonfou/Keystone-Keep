@@ -1304,8 +1304,8 @@ return {
         CARD_1225132 = "+" .. pct(mod(1225132)) .. "% spell damage",
         CARD_10797 = total(star) .. "% Arcane over " .. sec(star.duration) .. " s, " .. scoreOf(ab(STARSHARDS).sel[1])
           .. " foe",
-        CARD_14751 = n(bf(FOCUS_BUFF).charges) .. " sure Penance crits per " .. n(ctr(INNER_FOCUS).cap) .. " casts",
-        CARD_431622 = "100% of absorb bursts within " .. n(ab(AEGIS_BURST).radius),
+        CARD_14751 = n(bf(FOCUS_BUFF).charges) .. " sure Penance crits every " .. n(ctr(INNER_FOCUS).cap) .. "rd cast",
+        CARD_431622 = "100% of absorbed damage as a burst",
         CARD_402000 = "-" .. sec(soulCut) .. " s Weakened Soul lockout",
         CARD_14531 = "1 free Penance when shield breaks",
         CARD_18137 = pct(ab(SHADOWGUARD_ZAP).power) .. "% Shadow at attackers, " .. n(ctr(SHADOWGUARD).cap)
@@ -1317,17 +1317,17 @@ return {
           .. sec(ab(HOLY_NOVA).cd) .. " s",
         CARD_14914 = pct(ab(HOLY_FIRE).power) .. "% Holy plus " .. total(burn) .. "% burn, every "
           .. sec(ab(HOLY_FIRE).cd) .. " s",
-        CARD_14909 = pct(trig(C_SEARING).chance) .. "% of Fire ticks cast a free Nova",
+        CARD_14909 = "+" .. pct(trig(C_SEARING).chance) .. "% chance of a free Nova",
         CARD_1277331 = pct(ab(CHASTISE).power) .. "% Holy, " .. ("%.1f"):format(ab(CHASTISE).stunTicks / 20) .. " s stun, every "
           .. sec(ab(CHASTISE).cd) .. " s",
-        CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun, " .. sec(flash.duration) .. " s +" .. pct(flash.takenBp)
-          .. "% Holy taken, on " .. n(ab(FLASH).cap),
+        CARD_1277455 = sec(ab(FLASH).stunTicks) .. " s stun on " .. n(ab(FLASH).cap) .. ", +" .. pct(flash.takenBp)
+          .. "% Holy taken " .. sec(flash.duration) .. " s",
         CARD_27789 = "+" .. pct(reach[1].value) .. "% range and Holy Nova radius",
         CARD_14889 = "+" .. pct(mod(14889)) .. "% Holy crit chance",
         CARD_18530 = "-" .. pct(fury) .. "% Smite and Holy Fire cooldown",
         CARD_401859 = pct(ab(MENDING_BOLT).power) .. "% Holy, " .. n(ab(MENDING_BOLT).jumps) .. " targets, when hit, "
           .. sec(trig(C_MENDING).icd) .. " s",
-        CARD_431664 = "1 Smite reset per Holy crit, " .. n(20 / trig(431664).icd) .. "/s max",
+        CARD_431664 = "1 Smite reset per Holy crit",
         CARD_15407 = n(flays) .. " ticks of " .. pct(ab(MIND_FLAY).power) .. "% Shadow, " .. pct(ab(MIND_FLAY).slowBp)
           .. "% slow",
         CARD_1225139 = "+" .. pct(mod(1225139)) .. "% Mind Flay damage",
@@ -1339,7 +1339,8 @@ return {
         CARD_1309595 = pct(ab(SW_DEATH).power) .. "% Shadow to a foe under " .. pct(c.rules.lowHpBp) .. "%",
         CARD_1310076 = "+" .. pct(mod(C_EARLY_DEMISE)) .. "% Shadow Word: Death crit chance",
         CARD_17322 = "+" .. pct(mod(17322)) .. "% Shadow spell range",
-        CARD_15326 = pct(trig(C_BLACKOUT).chance) .. "% of Shadow hits stun " .. sec(ab(BLACKOUT_STUN).stunTicks) .. " s",
+        CARD_15326 = "+" .. pct(trig(C_BLACKOUT).chance) .. "% chance a Shadow hit stuns " .. sec(ab(BLACKOUT_STUN).stunTicks)
+          .. " s",
         CARD_15286 = pct(mod(C_EMBRACE)) .. "% of Shadow damage heals the tower",
         CARD_15473 = "+" .. pct(form[1].value) .. "% Shadow, Smite; " .. n((15000 + form[2].value) / BP)
           .. "x Shadow crits",
@@ -1392,7 +1393,9 @@ return {
           .. " s; Dwarf racial",
         CARD_589_NOTE = "Every " .. sec(ab(PAIN).cd) .. " s, on a foe without it",
         CARD_10797_NOTE = "Every " .. sec(ab(STARSHARDS).cd) .. " s; Night Elf racial spell",
-        CARD_431622_NOTE = "When Power Word: Shield breaks",
+        CARD_431622_NOTE = "Within " .. n(ab(AEGIS_BURST).radius) .. ", when the shield breaks",
+        CARD_14909_NOTE = "On each Fire tick",
+        CARD_431664_NOTE = trig(431664).icd == 20 and "At most once a second" or "?",
         CARD_1277455_NOTE = "Every " .. sec(ab(FLASH).cd) .. " s; Gnome racial spell",
         CARD_15407_NOTE = "Every " .. sec(ab(MIND_FLAY).cd) .. " s, the nearest within " .. n(ab(MIND_FLAY).range),
         PIP_PRIEST_5501_TIP = "A charge hits an attacker with Shadow; one returns every " .. sec(ctr(SHADOWGUARD).refill) .. " s.",

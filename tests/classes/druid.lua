@@ -2175,7 +2175,7 @@ return {
         CARD_408248_NOTE = "A charge: " .. pct(ecl.power) .. "% Starfire in " .. sec(ecl.busy) .. " s",
         CARD_16880 = "+" .. pct(bf(I.NG_BUFF).mods[1].value) .. "% cast speed " .. sec(bf(I.NG_BUFF).duration)
           .. " s on a spell crit",
-        CARD_16850 = pct(trig(I.C_IMP_SF).chance) .. "% of Starfires: " .. sec(ab(I.SF_STUN).stunTicks) .. " s stun",
+        CARD_16850 = pct(trig(I.C_IMP_SF).chance) .. "% chance Starfire stuns for " .. sec(ab(I.SF_STUN).stunTicks) .. " s",
         CARD_1223081 = "+" .. pct(mod(I.C_GENESIS)) .. "% periodic damage",
         CARD_16909 = "+" .. pct(mod(I.C_VENGEANCE)) .. "% spell crit damage",
         CARD_17245 = n((BP + mod(I.C_OVERGROWTH)) / BP) .. "x as many Roots, +" .. pct(mod(I.C_OVERGROWTH, 2))
@@ -2211,8 +2211,8 @@ return {
           .. (catOnly(I.PRIMAL_BITE) and " in Cat Form" or ""),
         CARD_1223246 = "+" .. pct(mod(I.C_REND)) .. "% melee to bleeding enemies",
         CARD_16958 = "+" .. n(trig(I.C_BLOOD_FRENZY).b) .. " point on a builder crit",
-        CARD_17056 = "+" .. n(trig(I.C_FUROR, 2).b) .. " points out of Bear, each "
-          .. ((trig(I.C_FUROR, 4).buff == I.BEAR_FORM and trig(I.C_FUROR, 4).effect == D.EFF_SPEND) and "Cat " or "")
+        CARD_17056 = "+" .. n(trig(I.C_FUROR, 2).b) .. " points per shift to "
+          .. ((trig(I.C_FUROR, 4).buff == I.BEAR_FORM and trig(I.C_FUROR, 4).effect == D.EFF_SPEND) and "Cat or " or "")
           .. "wave",
         CARD_17056_NOTE = pct(ab(I.FUROR_SWIPE).power) .. "% Swipe to " .. n(ab(I.FUROR_SWIPE).cap)
           .. " as Bear Form starts",

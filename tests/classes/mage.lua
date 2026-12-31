@@ -1428,18 +1428,19 @@ local tests = {
       { "CARD_400574_NOTE", "+" .. pct(perCharge.value) .. "% Arcane damage a Charge, up to " .. n0(ctr(CHARGES).cap) },
       { "CARD_400610_NOTE", "Spends the Charges; jumps within " .. n0(bar.jumpRange) },
       { "CARD_1449_FACE", pct(ex.power) .. "% Arcane within " .. n0(ex.radius) .. " every " .. sec(ex.cd) .. " s" },
-      { "CARD_400588_FACE", pct(mb[1].chance) .. "% Blasts, " .. pct(mb[2].chance) .. "% bolts: Missiles now" },
-      { "CARD_400588_NOTE", "Bolts: Fireball, Frostbolt and more" },
-      { "CARD_11213_FACE", pct(cd(11213).triggers[1].chance) .. "% of spells ready again at once" },
+      { "CARD_400588_FACE", pct(mb[1].chance) .. "%/" .. pct(mb[2].chance) .. "% chance to reset Missiles" },
+      { "CARD_400588_NOTE", "Arcane Blast " .. pct(mb[1].chance) .. "%, Fireball etc. " .. pct(mb[2].chance) .. "%" },
+      { "CARD_11213_FACE", pct(cd(11213).triggers[1].chance) .. "% chance a spell has no cooldown" },
       { "CARD_15058_FACE", "+" .. pct(cd(15058).mods[1].value) .. "% spell damage and crit chance" },
       { "CARD_6057_FACE", "+" .. pct(cd(6057).mods[1].value) .. "% Shoot, " .. pct(cd(6057).triggers[1].chance)
-        .. "% Shoots ready a spell" },
+        .. "% to reset a cooldown" },
       { "CARD_6117_FACE", "-" .. n0(100 - 100 * BP / (BP + haste) + 0.5) .. "% Arcane spell cooldowns" },
       { "CARD_6117_NOTE", "Takes Frost Armor's place" },
       { "CARD_1463_FACE", pct(bf(MS_BUFF).shieldBp) .. "% hp shield; burst " .. pct(ab(MS_BURST).power) .. "% + absorbed" },
       { "CARD_1463_NOTE", "Every " .. sec(ab(7026).cd) .. " s; the burst within " .. n0(ab(MS_BURST).radius) },
       { "CARD_1326079_FACE", pct(ab(WRATH).power) .. "% Arcane at the toughest, " .. sec(ab(WRATH).cd) .. " s" },
-      { "CARD_12043_FACE", sec(ab(7025).cd) .. " s: the longest cooldown ends" },
+      { "CARD_12043_FACE", "1 cooldown reset every " .. sec(ab(7025).cd) .. " s" },
+      { "CARD_12043_NOTE", "The spell with the longest cooldown" },
       { "CARD_133_FACE", pct(fb.power) .. "% Fire, " .. burn(st(FIREBALL_DOT)) .. "% burn over "
         .. sec(st(FIREBALL_DOT).duration) .. " s, " .. sec(fb.cd) .. " s" },
       { "CARD_11366_FACE", pct(py.power) .. "% Fire + " .. burn(st(PYRO_DOT)) .. "% burn, " .. sec(py.cd) .. " s" },
@@ -1453,8 +1454,8 @@ local tests = {
       { "CARD_2120_NOTE", "Every " .. sec(fs.cd) .. " s, the thickest pack" },
       { "CARD_11113_FACE", pct(bw.power) .. "% Fire within " .. n0(bw.radius) .. ", " .. pct(bw.slowBp) .. "% slow, "
         .. sec(bw.cd) .. " s" },
-      { "CARD_400624_FACE", "-" .. sec(cd(400624).triggers[1].b) .. " s Pyro a crit or Fire Blast" },
-      { "CARD_400624_NOTE", "At most " .. n0(ctr(7502).cap) .. " between two Pyroblasts" },
+      { "CARD_400624_FACE", "-" .. sec(cd(400624).triggers[1].b) .. " s Pyroblast cooldown" },
+      { "CARD_400624_NOTE", "Per crit or Fire Blast, up to " .. n0(ctr(7502).cap) },
       { "CARD_11119_FACE", pct(cd(11119).triggers[1].b) .. "% of each Fire crit burns over " .. sec(st(IGNITE).duration)
         .. " s" },
       { "CARD_11115_FACE", "+" .. pct(cd(11115).mods[1].value) .. "% Fire crit chance" },
@@ -1484,8 +1485,9 @@ local tests = {
       { "CARD_11071_FACE", pct(cd(11071).triggers[1].chance) .. "% of chills freeze for " .. sec(ab(FROSTBITE).stunTicks)
         .. " s" },
       { "CARD_11170_FACE", "+" .. pct(cd(11170).mods[1].value) .. "% crit chance on frozen enemies" },
-      { "CARD_400647_FACE", pct(cd(400647).triggers[1].chance) .. "% chills: " .. n0(bf(FOF_BUFF).charges)
-        .. " Lances as if frozen" },
+      { "CARD_400647_FACE", pct(cd(400647).triggers[1].chance) .. "% chance of " .. n0(bf(FOF_BUFF).charges)
+        .. " boosted Ice Lances" },
+      { "CARD_400647_NOTE", "On a chill; they hit as if frozen" },
       { "CARD_11180_FACE", "+" .. pct(cd(11180).mods[1].value) .. "% Cone of Cold per stack, up to "
         .. n0(cd(11180).mods[1].each) },
       { "CARD_11180_NOTE", "Frostbolt, Frost Blast hits add one" },
@@ -1496,7 +1498,7 @@ local tests = {
       { "CARD_11426_NOTE", "Every " .. sec(ab(7072).cd) .. " s; its break freezes in " .. n0(ab(IB_NOVA).radius) },
       { "CARD_440802_FACE", sec(orb.life) .. " s orb: " .. pct(op.power) .. "% Frost + chill a second" },
       { "CARD_440802_NOTE", "Every " .. sec(ab(ORB_SUMMON).cd) .. " s, within " .. n0(op.radius) .. " of the orb" },
-      { "CARD_12472_FACE", sec(ab(COLD_SNAP).cd) .. " s: all Frost spells ready again" },
+      { "CARD_12472_FACE", "1 reset of all Frost spells per " .. sec(ab(COLD_SNAP).cd) .. " s" },
     }
     local held = {}
     for _, f in ipairs(faces) do

@@ -2147,8 +2147,8 @@ local tests = {
         .. sec(st(1402).duration) .. " s",
       CARD_21553_NOTE = "Every " .. sec(ms.cd) .. " s, " .. n(ms.cost) .. " Rage"
         .. phrase(ms.sel[1].filter == D.F_ELITE, ", elites first"),
-      CARD_11585 = pct(op.power) .. "%, +" .. pct(op.critBp) .. "% crit; " .. pct(trig(11585).chance)
-        .. "% on Rend, dodge",
+      CARD_11585 = pct(op.power) .. "% strike, +" .. pct(op.critBp) .. "% crit chance",
+      CARD_11585_NOTE = "On a dodge; " .. pct(trig(11585).chance) .. "% on a Rended enemy",
       CARD_20662 = pct(ex.power) .. "% on foes at " .. pct(c.rules.lowHpBp) .. "%; "
         .. phrase(ex.spendAll == 1, "spends all Rage"),
       CARD_20662_NOTE = n(ex.cost) .. " Rage; each one above adds " .. pct(ex.perPoint) .. "%",
@@ -2163,8 +2163,8 @@ local tests = {
       CARD_16493 = "+" .. pct(mod(16493)) .. "% critical strike damage",
       CARD_12296 = "+" .. n(trig(12296).b) .. " Rage every " .. sec(ab(1040).cd) .. " s",
       CARD_12700 = "+" .. pct(mod(12700)) .. "% critical strike chance",
-      CARD_12284 = pct(mod(12284)) .. "% of enemy Armor ignored",
-      CARD_12281 = pct(trig(12281).chance) .. "% of melee hits add a swing",
+      CARD_12284 = "+" .. pct(mod(12284)) .. "% enemy Armor ignored",
+      CARD_12281 = "+" .. pct(trig(12281).chance) .. "% chance of an extra melee swing",
       CARD_29725 = pct(trig(29725).chance) .. "% of melee hits add a " .. pct(ab(SD_EXECUTE).power) .. "% Execute",
       CARD_402927 = pct(ab(1018).power) .. "% strike and " .. pct(trig(402927, 2).a) .. "% heal after a kill",
       CARD_1680 = pct(ww.power) .. "% to " .. n(ww.cap) .. " at the ring, " .. sec(ww.cd) .. " s, " .. n(ww.cost)
@@ -2180,11 +2180,12 @@ local tests = {
       CARD_12323 = pct(ph.slowBp) .. "% slow within " .. n(ph.radius) .. ", " .. sec(ph.slowTicks) .. " s, every "
         .. sec(ph.cd) .. " s",
       CARD_23584 = pct(ab(OFFHAND).power) .. "% off-hand swing every " .. sec(ab(OFFHAND).cd) .. " s",
-      CARD_12317 = pct(trig(12317).chance) .. "% when hit: +" .. pct(enr.mods[1].value) .. "% damage for "
+      CARD_12317 = pct(trig(12317).chance) .. "% chance of +" .. pct(enr.mods[1].value) .. "% damage for "
         .. sec(enr.duration) .. " s",
+      CARD_12317_NOTE = "When the tower is hit",
       CARD_12319 = pct(fl.mods[1].value) .. "% faster swings for " .. n(fl.charges) .. " after a crit",
       CARD_12320 = "+" .. pct(mod(12320)) .. "% critical strike chance",
-      CARD_12322 = "+" .. n(trig(12322).b) .. " Rage on " .. pct(trig(12322).chance) .. "% of melee hits",
+      CARD_12322 = "+" .. pct(trig(12322).chance) .. "% chance of " .. n(trig(12322).b) .. " Rage per melee hit",
       CARD_1310315 = n(mod(1310315)) .. " Rage cost for Whirlwind",
       CARD_20504 = "-" .. sec(ab(INTERCEPT).cd - faster(ab(INTERCEPT).cd, mod(20504))) .. " s Intercept; "
         .. sec(ab(LEAP_STRIKE).cd) .. " s leap at " .. phrase(sel(ab(LEAP_STRIKE).sel) == "casting! elite", "casts"),

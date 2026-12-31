@@ -1291,14 +1291,13 @@ return {
         CARD_1856 = "1 new Stealth opener every " .. sec(ab(I.VANISH).cd) .. " s",
         CARD_1943 = perSec(rupture) .. "%/s bleed for " .. sec(rupture.duration) .. " s, finisher",
         CARD_1943_NOTE = ruptureSel,
-        CARD_14185 = prepFull .. " builder cooldowns reset",
-        CARD_14185_NOTE = "On " .. (trig(I.C_PREPARATION).ability == I.VANISH and "Vanish" or "?"),
+        CARD_14185 = "1 reset of all builders per " .. (trig(I.C_PREPARATION).ability == I.VANISH and "Vanish" or "?"),
         CARD_1310721_NOTE = cutsHemo and "Hemorrhage's cooldown too" or "?",
         CARD_6770 = sec(ab(I.SAP).stunTicks) .. " s stun from Stealth until hit",
         CARD_6770_NOTE = "Casting or elite, unpoisoned, to " .. n(ab(I.SAP).range),
         CARD_14183 = "+" .. pts(I.C_PREMEDITATION) .. " points per opener",
         CARD_14079 = "+" .. pct(mod(14079)) .. "% Ambush crit chance",
-        CARD_462708 = pct(trig(I.C_CUTTHROAT).chance) .. "% of Backstabs: Stealth again",
+        CARD_462708 = pct(trig(I.C_CUTTHROAT).chance) .. "% chance Backstab grants Stealth",
         CARD_1310728 = "+" .. pct(mod(1310728)) .. "% melee damage below " .. pct(c.rules.lowHpBp) .. "% health",
         CARD_14171 = pct(mod(14171)) .. "% Armor ignored by melee hits",
         CARD_14171_NOTE = "+" .. pct(mod(14171, 2)) .. "% Rupture damage",
@@ -1338,6 +1337,8 @@ return {
         local key = k:match("^CARD_%d+$") and k .. "_FACE" or k
         eq(keys[key] and keys[key].text, faces[k], key)
       end
+      -- Preparation's line says when it resets, so it takes no note.
+      eq(keys.CARD_14185_NOTE, nil, "CARD_14185_NOTE")
     end },
 
     { "Distract: the decoy holds and disarms every enemy within 24 for 6 s, a boss half", function()

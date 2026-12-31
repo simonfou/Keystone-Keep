@@ -1066,7 +1066,7 @@ return {
         { "CARD_408490_FACE", pct(ab(LAVA_BURST).power) .. "% fire every " .. sec(ab(LAVA_BURST).cd) .. " s, +"
           .. pct(ab(LAVA_BURST).vsBp) .. "% if marked" },
         { "CARD_408490_NOTE", "Marked: Flame Shock, Frost Shock" },
-        { "CARD_408438_FACE", pct(overload.chance) .. "% chance to recast at half damage" },
+        { "CARD_408438_FACE", "+" .. pct(overload.chance) .. "% chance to recast at half damage" },
         { "CARD_408438_NOTE", "Lightning Bolt and Chain Lightning" },
         { "CARD_16578_FACE", "+" .. pct(mod(16578)) .. "% Lightning cast speed" },
         { "CARD_16038_FACE", "+" .. pct(mod(16038)) .. "% Fire damage, +" .. sec(dot.duration * mod(16038, 2) / BP)
@@ -1098,7 +1098,8 @@ return {
         { "CARD_51533_FACE", n0(spirit.count) .. " wolves for " .. sec(find(c.pets, P_WOLF).life) .. " s, every "
           .. sec(spirit.cd) .. " s" },
         { "CARD_51533_NOTE", "Each bites for " .. pct(ab(WOLF_BITE).power * 20 / ab(WOLF_BITE).cd) .. "% a second, taunts" },
-        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% reset per Windfury extra swing" },
+        { "CARD_1223031_FACE", pct(card(C_RESET).triggers[1].chance) .. "% chance to reset Stormstrike" },
+        { "CARD_1223031_NOTE", "On each Windfury extra swing" },
         { "CARD_3599_FACE", pct(sear.power) .. "% fire bolt every " .. sec(sear.cd) .. " s" },
         { "CARD_8190_FACE", pct(magma.power) .. "% fire to all within " .. n0(magma.radius) .. ", per " .. sec(magma.cd)
           .. " s" },
@@ -1118,7 +1119,7 @@ return {
         { "CARD_16166_FACE", sec(bf(MASTERY_BUFF).duration) .. " s: Chain Lightning every " .. sec(bf(MASTERY_BUFF).cdTo)
           .. " s" },
         { "CARD_16166_NOTE", "Every " .. sec(ab(MASTERY).cd) .. " s" },
-        { "CARD_77756_FACE", pct(card(C_SURGE).triggers[1].chance) .. "% per burn tick: Lava Burst ready" },
+        { "CARD_77756_FACE", pct(card(C_SURGE).triggers[1].chance) .. "% chance to reset Lava Burst" },
         { "CARD_77756_NOTE", "Each tick of Flame Shock's burn" },
         { "CARD_8056_FACE", pct(ab(FROST_SHOCK).power) .. "% Frost, " .. pct(ab(FROST_SHOCK).slowBp) .. "% slow "
           .. sec(ab(FROST_SHOCK).slowTicks) .. " s, every " .. sec(ab(FROST_SHOCK).cd) .. " s" },
