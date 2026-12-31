@@ -143,8 +143,21 @@ end
 test("guild: two members sharing, on from install, each see the other's best win, class and best Endless run, and nobody plays the other's", function()
   local a = player("Maren Ashfield", { runs = { best = record("win2") } })
   local b = player("Tobin Hale", { runs = { best = record("win"), endless = record("endless") } })
+  local function replays(me)
+    local count, replay = { n = 0 }, me.ns.Sim.Records.replay
+    me.ns.Sim.Records.replay = function(...)
+      count.n = count.n + 1
+      return replay(...)
+    end
+    count.restore = function() me.ns.Sim.Records.replay = replay end
+    return count
+  end
+  local ra, rb = replays(a), replays(b)
   local pa, pb = openGuild(a), openGuild(b)
   settle({ a, b })
+  ra.restore()
+  rb.restore()
+  eq(ra.n .. " " .. rb.n, "1 2", "each copy played its own runs alone")
   local class, wave = classText(a), endlessText("endless")
   eq(rows(pa), "You|+2|" .. class .. "| ; Tobin Hale|+1|" .. class .. "|" .. wave, "the first member's page")
   eq(rows(pb), "Maren Ashfield|+2|" .. class .. "| ; You|+1|" .. class .. "|" .. wave, "the second member's page")
@@ -152,7 +165,6 @@ test("guild: two members sharing, on from install, each see the other's best win
   eq(pa.guildRank:GetText(), "You are 1st of 2", "the player's own rank")
   check(pa.guildRank:IsVisible(), "the rank is on screen")
   eq(pb.guildRank:GetText(), "You are 2nd of 2", "and the other's")
-  eq(a.ns.db.guild.clubs["4101"].rows["Tobin Hale"].verdict, nil, "a member's score holds no run to play")
   for _, me in ipairs({ a, b }) do
     check(#me.texts <= 3, me.name .. " sent " .. #me.texts .. ": an ask, the login's scores, one answer")
     for _, text in ipairs(me.texts) do check(#text <= 90, "one short message: " .. text) end
@@ -250,7 +262,9 @@ test("guild: leaving or changing guild mid-session changes the list at once, and
   me.c.fire("PLAYER_GUILD_UPDATE", "player")
   run({ me }, 12)
   eq(#me.ns.Guild.members(), 0, "the new guild's list is its own")
-  eq(#me.texts - sent, 1, "one message on joining: the scores, not the old guild's pending answer")
+  eq(#me.texts - sent, 1, "one message on joining")
+  local number = me.texts[#me.texts]:match("^1S;(%d+);")
+  check(number and number ~= me.texts[sent]:match("^1S;(%d+);"), "under the new guild's number")
   me.c.guildClub = "4101"
   me.c.fire("PLAYER_GUILD_UPDATE", "player")
   run({ me }, 1)
@@ -268,6 +282,17 @@ test("guild: while the client names no guild number, nothing is sent and what is
   run({ me }, 12)
   check(me.ns.db.guild.clubs["4101"].rows["Tobin Hale"], "saved under the number once known")
   eq(#me.texts, 1, "and the login's message goes")
+
+  -- Unnamed again: one account under a second name, and one with no run left.
+  hear(me, "Mira Stone", scores(20, 2))
+  me.c.guildClub = nil
+  hear(me, "Tobin Alt", scores(12, 5))
+  hear(me, "Mira Stone", "1S;20;-;-")
+  eq(#me.ns.Guild.members(), 1, "unnamed, only the run heard since is shown")
+  me.c.guildClub = "4101"
+  local names = {}
+  for _, m in ipairs(me.ns.Guild.members()) do names[#names + 1] = m.name end
+  eq(table.concat(names, " ; "), "Tobin Alt", "one row an account, under the last heard; none for no run")
 end)
 
 test("guild: a saved best edited by hand, or one that does not replay as recorded, is not sent", function()
@@ -298,6 +323,22 @@ test("guild: a new best is sent once, after this copy played it again", function
   eq(me.ns.db.records.best[T.LEGACY].verdict, Records.VERIFIED, "played again first")
   check(me.texts[#me.texts]:find("," .. T.LEGACY .. ",1,"), "with the new score")
 end, nil, 2)
+
+test("guild: a check waiting through a fight looks a few times a second, not every frame", function()
+  local me = player("Maren Ashfield", { runs = { best = record("win2") } })
+  me.c.inCombat = true
+  me.c.fire("PLAYER_REGEN_DISABLED")
+  local looks, club = 0, me.ns.Api.guildClubId
+  run({ me }, 12)
+  me.ns.Api.guildClubId = function()
+    looks = looks + 1
+    return club()
+  end
+  run({ me }, 2)
+  me.ns.Api.guildClubId = club
+  eq(#me.texts, 0, "nothing sent unchecked")
+  check(looks > 0 and looks <= 30, looks .. " reads of the guild's number in 40 frames")
+end)
 
 test("guild: off, a copy sends, answers, keeps and shows nothing; the button turns it on and asks, and Defaults turns it on", function()
   local me = player("Maren Ashfield", { saved = { schema = 1, settings = { guildScores = false } } })
@@ -376,6 +417,16 @@ test("guild: a score under another rules number is listed last, in grey, and its
   me.c.hover(old)
   check(table.concat(me.c.tooltip.lines, "\n"):find("Won under rules version " .. (T.Sim.SIM_VERSION - 1), 1, true),
     "the tooltip names the version")
+
+  -- A current win beside an Endless run won under the older rules.
+  hear(me, "Tobin Hale", scores(13, 1, { endless = ("%d,ROGUE,1,20,4242"):format(T.Sim.SIM_VERSION - 1) }))
+  run({ me }, 1)
+  local mixed = p.rows[1]
+  eq(mixed.name:GetText(), "Tobin Hale", "the Endless run breaks the tie")
+  eq(mixed.key.textColor[1] .. " " .. mixed.endless.textColor[1], "1 0.75", "the Endless score alone in grey")
+  me.c.hover(mixed)
+  check(table.concat(me.c.tooltip.lines, "\n"):find("Won under rules version " .. (T.Sim.SIM_VERSION - 1), 1, true),
+    "and its version named")
 end, nil, 1)
 
 test("guild: the list pages by twelve with the player's rank, and holds 200 members a guild, five guilds, for 30 days", function()

@@ -1368,7 +1368,7 @@ function Window.updateHud()
 end
 
 ---------------------------------------------------------------------------
--- /kk state: the window's state in at most ten chat lines, each at most
+-- /kk state: the window's state in at most eleven chat lines, each at most
 -- STATE_CHARS characters after the chat prefix, for a screenshot. Reads
 -- only; a line that raises prints why instead.
 

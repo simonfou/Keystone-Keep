@@ -55,6 +55,7 @@ local playing = false -- a check is under way: look every frame
 local changed = false
 local count = { sent = 0, heard = 0, last = nil }
 local parsed = setmetatable({}, { __mode = "k" })
+local rowsNow -- set below put, which it calls
 
 function Guild.available()
 	return ns.Client.key == "forever"
@@ -261,21 +262,6 @@ local function savedClub(id)
 	return mine
 end
 
--- The rows of the guild the character is in now: saved under its number,
--- in memory while the client does not give one.
-local function rowsNow()
-	local id = ns.Api.guildClubId()
-	if not id then
-		return held, nil
-	end
-	local rows = savedClub(id).rows
-	for key, row in pairs(held) do
-		rows[key], held[key] = row, nil
-		changed = true
-	end
-	return rows, id
-end
-
 -- Reads which guild the character is in, and drops what was meant for
 -- another. Returns its number, nil when unknown or in none.
 local function sync()
@@ -369,11 +355,13 @@ local function ask(now)
 	end
 end
 
+-- Asked before the guarded call, which allocates.
+local function due()
+	return active() and (playing or ns.Api.time() >= nextLook)
+end
+
 local function update()
 	local now = ns.Api.time()
-	if not active() or (not playing and now < nextLook) then
-		return
-	end
 	nextLook, playing = now + STEP, false
 	local id = sync()
 	if not id or ns.Api.appearsOffline() then
@@ -387,7 +375,8 @@ local function update()
 		return
 	end
 	if ns.Leaderboard.unchecked() then
-		playing = true
+		-- Nothing plays in combat, so there is no frame to ask for.
+		playing = not ns.state.inCombat
 		-- The Leaderboard's own frame plays it while it shows.
 		if not panelShows() then
 			ns.Leaderboard.update(true)
@@ -417,31 +406,54 @@ local function shares(a, b)
 	return a ~= nil and b ~= nil and a.hash == b.hash
 end
 
--- Takes the scores of the member named name: one row a player, and one a
--- run, whoever sent it first.
-local function take(key, name, text, m)
-	local rows = rowsNow()
+-- Puts a member's row in rows: one row a player, and one a run, whoever
+-- sent it first. A row with no run drops the player's; held keeps it, to
+-- drop the saved one once the guild is named.
+local function put(rows, key, row)
+	local m = read(row)
+	if not m then
+		return
+	end
 	if m.best or m.endless then
 		if shares(m.best, ownRun("best")) or shares(m.endless, ownRun("endless")) then
 			return
 		end
-		for other, row in pairs(rows) do
-			local o = read(row)
+		for other, there in pairs(rows) do
+			local o = read(there)
 			if other ~= key and o and o.number ~= m.number
 				and (shares(m.best, o.best) or shares(m.endless, o.endless)) then
 				return
 			end
 		end
 	end
-	for other, row in pairs(rows) do
-		local o = read(row)
+	for other, there in pairs(rows) do
+		local o = read(there)
 		if o and o.number == m.number then
 			rows[other] = nil
 		end
 	end
-	rows[key] = (m.best or m.endless) and { n = name, at = ns.Api.serverTime() or 0, m = text } or nil
+	rows[key] = (m.best or m.endless or rows == held) and row or nil
 	trim(rows)
 	changed = true
+end
+
+-- The rows of the guild the character is in now: saved under its number,
+-- in memory while the client does not give one.
+function rowsNow()
+	local id = ns.Api.guildClubId()
+	if not id then
+		return held, nil
+	end
+	local rows = savedClub(id).rows
+	for key, row in pairs(held) do
+		held[key] = nil
+		put(rows, key, row)
+	end
+	return rows, id
+end
+
+local function take(key, name, text)
+	put(rowsNow(), key, { n = name, at = ns.Api.serverTime() or 0, m = text })
 end
 
 local function heard(text, channel, from)
@@ -478,7 +490,7 @@ local function heard(text, channel, from)
 	if askHeardAt and now - askHeardAt <= Guild.ANSWER_AGAIN + Guild.ANSWER_DELAY_MAX then
 		answerHeardAt = now
 	end
-	take(key, from, text, m)
+	take(key, from, text)
 end
 
 -- CHAT_MSG_ADDON. It fires for every addon's messages: another prefix
@@ -536,7 +548,7 @@ function Guild.members()
 	local roster = myName and ns.Api.guildMember(myName) == true
 	for key, row in pairs(rows) do
 		local m = read(row)
-		if m and not stale(row, now) and not (roster and ns.Api.guildMember(row.n) == false) then
+		if m and (m.best or m.endless) and not stale(row, now) and not (roster and ns.Api.guildMember(row.n) == false) then
 			out[#out + 1] = { name = key, best = m.best, endless = m.endless }
 		end
 	end
@@ -557,7 +569,9 @@ function Guild.onEnteringWorld()
 	wantSend(Guild.LOGIN_DELAY_MAX)
 	frame = CreateFrame("Frame")
 	frame:SetScript("OnUpdate", function()
-		ns.Api.guarded(update)
+		if due() then
+			ns.Api.guarded(update)
+		end
 	end)
 end
 

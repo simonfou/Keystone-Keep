@@ -1406,12 +1406,15 @@ function Guildpage.tooltip(b, row)
 	if row.class then
 		lines[1] = line(string.format(L.FRIENDS_BEST_TIP_FMT, row.keystone, className(row.class)), WHITE)
 	end
+	if row.older and row.class then
+		lines[#lines + 1] = line(string.format(L.GUILD_OLDER_TIP_FMT, row.sim), GREY)
+	end
 	local e = row.endless
 	if e then
 		lines[#lines + 1] = line(string.format(L.GUILD_ENDLESS_TIP_FMT, e.keystone, e.wave, className(e.class)), WHITE)
-	end
-	if row.older then
-		lines[#lines + 1] = line(string.format(L.GUILD_OLDER_TIP_FMT, row.sim), GREY)
+		if e.older then
+			lines[#lines + 1] = line(string.format(L.GUILD_OLDER_TIP_FMT, e.sim), GREY)
+		end
 	end
 	lines[#lines + 1] = line(row.name and L.GUILD_SENT_TIP or L.GUILD_YOU_TIP, WHITE)
 	showTooltip(b, row.name or L.FRIENDS_YOU, lines)
@@ -1454,8 +1457,8 @@ local function recordTooltip(b)
 	showTooltip(b, row.page and (row.name or L.FRIENDS_YOU) or className(row.class), lines)
 end
 
--- Row i of either page, made on first use: the class or the friend, the
--- best keystone, its state and the best Endless run across one line the
+-- Row i of any page, made on first use: the class, friend or member, the
+-- best keystone, its state or class and the best Endless run across one line the
 -- pointer can hover.
 local function recordRow(p, i)
 	local b = p.rows[i]
@@ -1588,9 +1591,11 @@ function Guildpage.showRow(b, row)
 	local e = row.endless
 	b.endless:SetText(e and string.format(L.RECORD_ENDLESS_FMT, e.keystone, e.wave) or "")
 	local c = row.older and GREY or WHITE
-	for _, f in ipairs({ b.name, b.key, b.state, b.endless }) do
+	for _, f in ipairs({ b.name, b.key, b.state }) do
 		f:SetTextColor(c[1], c[2], c[3])
 	end
+	c = e and e.older and GREY or WHITE
+	b.endless:SetTextColor(c[1], c[2], c[3])
 	b:Show()
 end
 
@@ -1937,8 +1942,8 @@ local function refreshOptions(p)
 	p.versionLine:SetText(string.format(ns.dev and L.OPTIONS_VERSION_DEV_FMT or L.OPTIONS_VERSION_FMT, ns.version))
 	p.reset:SetText(L.RESET_BUTTON)
 	p.reset:SetEnabled(not Brag.unreadSaved())
-	-- Saved data that did not load takes no unmute, no notice and no friends'
-	-- scores turned on, so their boxes cannot change while it holds.
+	-- Saved data that did not load takes no unmute, no notice and no friends' or
+	-- guild's scores turned on, so their boxes cannot change while it holds.
 	local open = Brag.enabled() and not Brag.unreadSaved()
 	p.mute.labelText:SetText(L.SETTING_MUTE)
 	p.mute:SetChecked(Brag.muted())

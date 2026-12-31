@@ -1031,7 +1031,8 @@ modified addon can send any score.
     new best and once on joining another guild. Opening the Guild page
     asks once, unless an ask was answered in the last five minutes, and at
     most once a minute. A copy answers after a random 0 to 3 seconds, at
-    most once a minute.
+    most once a minute. A player who appears offline on Battle.net neither
+    asks nor sends.
   - Heard scores are saved by the game's number for the guild
     (`C_Club.GetGuildClubId`) and the sender: 200 members a guild, the last
     five guilds, dropped after 30 days without news. While the game gives

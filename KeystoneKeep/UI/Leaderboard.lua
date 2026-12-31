@@ -21,10 +21,11 @@ ns.Leaderboard = Leaderboard
 local BUDGET_MS = 2
 local MAX_TICKS = 50
 
--- The replay under way: { class, kind, friend, entry, r, rp }. entry is
+-- The replay under way: { class, kind, friend, shared, entry, r, rp }. entry is
 -- the saved best it plays, from the store's map kind ("best" or
 -- "endless"), or the one kept for friend (a key of Friends.kept); a new
--- best there replaces the entry and drops the replay.
+-- best there replaces the entry and drops the replay. shared marks a run the
+-- guild waits for.
 local current
 -- Records whose content no longer matches the class's, or whose class no
 -- longer compiles, found this session: they show as played under older
@@ -296,7 +297,8 @@ end
 
 -- The Guild page's rows, ranked: the player's best over every class, then
 -- one a member heard: { name (nil: the player), class (nil: no win),
--- keystone, sim, older, endless = { class, keystone, wave, sim } }.
+-- keystone, sim, older, endless = { class, keystone, wave, sim, older } }. A
+-- row's sim and older are its win's, its Endless run's when it has no win.
 function Leaderboard.guildRows()
 	local rows = {}
 	local function add(name, win, run)
@@ -304,7 +306,8 @@ function Leaderboard.guildRows()
 		local of = win or run
 		rows[#rows + 1] = { name = name, class = win and win.class, keystone = win and win.keystone or 0,
 			sim = of and of.sim, older = of ~= nil and of.sim ~= sim,
-			endless = run and { class = run.class, keystone = run.keystone, wave = run.wave, sim = run.sim } }
+			endless = run and { class = run.class, keystone = run.keystone, wave = run.wave, sim = run.sim,
+				older = run.sim ~= sim } }
 	end
 	local _, win = Leaderboard.best("best")
 	local _, run = Leaderboard.best("endless")
