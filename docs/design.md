@@ -418,7 +418,8 @@ Combat rules shared by every class:
     about three Rushes in five (`tools/rush.lua`).
   - It pays no points, unlocks no level or outfit, posts nothing in chat,
     changes no best win and enters no leaderboard. The codex counts it, and
-    with it the achievements for parts of the codex completed.
+    with it the achievements for parts of the codex completed and the Start
+    tab's goals (section 6), which together give starter shoulders.
   - Its end screen shows the time taken, card picks included and pauses
     not, and the class's fastest Rush won, with Rush again first.
   - Its content is a set of its own, derived from the class's and hashed
@@ -490,9 +491,9 @@ Reasons to keep playing besides talents:
   the furthest Endless wave each class reached at each keystone, kept
   as `db.endlessWaves` as the run reaches it (the Leaderboard's best
   Endless ranks by keystone first, so it may hold a shorter run). They
-  are weighed silently at login and again after a Keep purchase, so a
-  profile keeps what its bests,
-  codex and Endless waves already reach, and after each step of a run,
+  are weighed silently at login, so a profile keeps what its bests, codex
+  and Endless waves already reach; after a Keep purchase, which names in
+  the chat what it reaches and its reward; and after each step of a run,
   Endless included, which names each step it earned in the chat and on
   its end screen.
 - The highest keystone level, tracked per class.

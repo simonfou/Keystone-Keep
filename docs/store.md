@@ -18,7 +18,7 @@ A survivor-style tower defense auto-battler for flights, group queues and fishin
 - Nine classes, each with its own abilities, three families of cards and a talent tree.
 - Keystone levels: a win unlocks the next, harder one for that class. Affixes start at +6.
 - The Keep, a small set of permanent upgrades shared by all your classes.
-- Rush: an unranked run of 10 fast waves, about 4 minutes, beside your ranked run. No points and no leaderboard, only your time.
+- Rush: an unranked run of 10 fast waves, about 4 minutes, beside your ranked run. No points and no leaderboard: it times your run.
 - Endless: take a winning build further, until the enrage at wave 50.
 - A codex to fill, 49 achievements and 22 outfits for your hero.
 - A leaderboard of your own best runs, of your guild's, and of your friends' if you both choose to share them.

@@ -65,13 +65,13 @@ local function rows()
 	return Content and Content.achievements or EMPTY
 end
 
--- What unlocks each reward, read from the content once: outfit[key] and
--- tier1[class][slot], each { row = row, step = k }.
+-- What unlocks each reward, read from the content once: outfit[key],
+-- gift[name] and tier1[class][slot], each { row = row, step = k }.
 local index
 
 local function indexOf()
 	if not index then
-		index = { outfit = {}, tier1 = {} }
+		index = { outfit = {}, gift = {}, tier1 = {} }
 		local list = rows()
 		for i = 1, #list do
 			local row = list[i]
@@ -80,6 +80,8 @@ local function indexOf()
 				local r = rewards[k]
 				if r.outfit then
 					index.outfit[r.outfit] = { row = row, step = k }
+				elseif r.gift then
+					index.gift[r.gift] = { row = row, step = k }
 				elseif r.tier1 and row.class then
 					local t = index.tier1[row.class] or {}
 					index.tier1[row.class] = t
@@ -255,51 +257,46 @@ local function endlessCount(row)
 	return n
 end
 
--- Each class's kit cards: every run of the class holds them, so the codex's
--- counts of one are the class's finished and won runs.
+-- Each class's first kit card with no ward: no draft can replace it, so
+-- the codex's counts of it are the class's finished and won runs. A slot
+-- card that replaces a kit ward takes that ward's picks, and its count.
 local kits
 
 local function kitsOf()
 	if not kits then
 		kits = {}
 		for _, class in ipairs(ns.Content.classes) do
-			local ids = {}
 			for _, card in ipairs(ns.Content.sets[class].cards) do
-				if card.kit == 1 then
-					ids[#ids + 1] = card.id
+				if card.kit == 1 and not card.ward then
+					kits[class] = card.id
+					break
 				end
 			end
-			kits[class] = ids
 		end
 	end
 	return kits
 end
 
--- The win's bit of a claimed milestone (Sim/Progress.lua).
-local WIN_BIT = 8
-
 -- Runs finished and won, and the classes that finished one. A save from
 -- before the codex counted runs still proves a won run for each level of
--- a class it claimed the win of, so the larger of the two is taken.
+-- a class it claimed the win of: the wins are the larger of the two, and
+-- the runs those and the counted runs not won.
 local function runsPlayed()
 	local db = ns.db
 	local counts = db.codex and db.codex.counts or EMPTY
 	local cardRuns, cardWins = counts.cardRuns or EMPTY, counts.cardWins or EMPTY
 	local classes = db.profile and db.profile.classes or EMPTY
 	local ran, won, played = 0, 0, 0
-	for class, ids in pairs(kitsOf()) do
-		local runs, wins, levels = 0, 0, 0
-		for i = 1, #ids do
-			runs = max(runs, cardRuns[ids[i]] or 0)
-			wins = max(wins, cardWins[ids[i]] or 0)
-		end
+	for class, id in pairs(kitsOf()) do
+		local levels = 0
 		local c = classes[class]
 		for _, bits in pairs(c and c.claimed or EMPTY) do
-			if ns.Sim.Int.hasBit(bits, WIN_BIT) then
+			if ns.Sim.Int.hasBit(bits, ns.Sim.Progress.WIN) then
 				levels = levels + 1
 			end
 		end
-		runs, wins = max(runs, levels), max(wins, levels)
+		local wins = max(cardWins[id] or 0, levels)
+		local runs = wins + max((cardRuns[id] or 0) - (cardWins[id] or 0), 0)
 		ran, won = ran + runs, won + wins
 		if runs > 0 then
 			played = played + 1
@@ -505,14 +502,8 @@ end
 
 -- Whether a row that gives gift is earned.
 function Achievements.gift(gift)
-	local list = rows()
-	for i = 1, #list do
-		local reward = list[i].rewards and list[i].rewards[1]
-		if reward and reward.gift == gift then
-			return Achievements.earned(list[i]) == 1
-		end
-	end
-	return false
+	local at = indexOf().gift[gift]
+	return at ~= nil and Achievements.earned(at.row) >= at.step
 end
 
 ---------------------------------------------------------------------------

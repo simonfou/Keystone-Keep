@@ -65,8 +65,9 @@ unless the mouse is over it, and the run plays on.
 - **Rush**: an unranked run of 10 waves, 15 seconds apart, about 4 minutes.
   Press Rush on the setup screen or on a ranked run's pause menu and pick one
   of the class's three ultimates; the placeable is yours from the start, and
-  your talents and The Keep do not count. It pays no points, unlocks nothing,
-  posts nothing and enters no leaderboard; the codex counts it. Its end screen
+  your talents and The Keep do not count. It pays no points, unlocks no level,
+  posts nothing and enters no leaderboard; the codex counts it, and with it
+  the codex and Start achievements. Its end screen
   shows your time and the class's fastest Rush. It is saved apart, so your
   ranked run waits unchanged.
 - **Endless**: any win can go on into Endless from its end screen, with the

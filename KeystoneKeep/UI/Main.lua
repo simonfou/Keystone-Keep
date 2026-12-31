@@ -697,9 +697,22 @@ local function weighAchievements(news)
 	return #news >= first
 end
 
--- A Keep purchase can reach a goal outside any run: named in the chat.
+-- A Keep purchase can reach a goal outside any run, with no end screen to
+-- name its reward: the chat names both.
 function Main.weighPurchase()
-	weighAchievements({})
+	local news = {}
+	if not weighAchievements(news) then
+		return
+	end
+	local faction = ns.Api.playerFaction()
+	for _, n in ipairs(news) do
+		for k = n.from + 1, n.to do
+			local reward = ns.Achievements.rewardLine(n.row, k, faction)
+			if reward then
+				ns.Api.print(reward)
+			end
+		end
+	end
 end
 
 -- The fastest Rush won with class, in seconds, or nil.

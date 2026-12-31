@@ -497,7 +497,7 @@ end, nil, 1)
 
 local function kitCard(class)
   for _, card in ipairs(T.ns.Content.sets[class].cards) do
-    if card.kit == 1 then return card.id end
+    if card.kit == 1 and not card.ward then return card.id end
   end
 end
 
@@ -537,19 +537,19 @@ local function startStates(c, ns)
   return table.concat(out, ", ")
 end
 
--- Ends the run on screen as lost at its next tick.
-local function loseNow(c, ns)
+-- Ends the run on screen, "won" or "lost", at its next tick.
+local function endNow(c, ns, status)
   local world, step = ns.Driver.getWorld(), ns.Sim.step
   ns.Sim.step = function(w)
     step(w)
-    w.status = "lost"
+    w.status = status
   end
   for _ = 1, 10 do
     if world.status ~= "running" then break end
     c.frame(0.05)
   end
   ns.Sim.step = step
-  eq(world.status, "lost", "the run lost")
+  eq(world.status, status, "the run " .. status)
   return world
 end
 
@@ -567,7 +567,7 @@ test("start goals: none is earned before the third finished run, even with its c
   ns.Main.newRun()
   c.frame(0.05)
   eq(achievementLines(c.takePrinted()), "", "the third run under way: still nothing")
-  local world = loseNow(c, ns)
+  local world = endNow(c, ns, "lost")
   local chat = {}
   for i, name in ipairs({ "Back for More", "The Keep Stands", "Boss Hunter", "Page Turner", "Crowd Control",
     "Home Improvement" }) do
@@ -585,13 +585,18 @@ test("start goals: an abandoned run does not count; a Rush does, lost as well as
   ns.Main.newRun()
   c.frame(0.05)
   ns.Main.abandon()
-  eq(ns.db.achievements.START_RUNS, nil, "the run abandoned: not a third")
-  ns.Main.startRush("WARRIOR", ns.Content.rush.ultimates(ns.Main.rushSpec("WARRIOR"))[1])
-  c.frame(0.05)
-  check(ns.Main.isRush(), "a Rush on screen")
-  c.takePrinted()
-  loseNow(c, ns)
-  eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Back for More.", "the Rush lost: the third run")
+  eq(startStates(c, ns):match("^[^,]*"), "Back for More 2 / 3", "the run abandoned: not a third")
+  c.click(ns.Panels.frames.achievements.back)
+  local function rush(status)
+    ns.Main.startRush("WARRIOR", ns.Content.rush.ultimates(ns.Main.rushSpec("WARRIOR"))[1])
+    c.frame(0.05)
+    check(ns.Main.isRush(), "a Rush on screen")
+    c.takePrinted()
+    endNow(c, ns, status)
+    return achievementLines(c.takePrinted())
+  end
+  eq(rush("lost"), PREFIX .. "Achievement earned: Back for More.", "the Rush lost: the third run")
+  eq(rush("won"), PREFIX .. "Achievement earned: The Keep Stands.", "the Rush won: a win")
 end)
 
 test("start goals: a save from before the run counts has a run for each level won; a login earns what it meets without a word, and a reset takes it for good", function()
@@ -605,15 +610,27 @@ test("start goals: a save from before the run counts has a run for each level wo
   local c2, ns2 = session(T.deepCopy(c.env.KeystoneKeepDB))
   eq(T.fp(ns2.db.achievements), T.fp({}), "none back at the next login")
   eq(startStates(c2, ns2), EMPTY_START, "every count at 0")
+
+  local c3, ns3 = session({ settings = { class = "WARRIOR" }, profile = profileOf({ WARRIOR = 2 }), codex = { cards = {}, enemies = {}, affixes = {} } })
+  eq(T.fp(ns3.db.achievements), T.fp({}), "two levels won: two runs")
+  ns3.Main.newRun()
+  c3.frame(0.05)
+  c3.takePrinted()
+  endNow(c3, ns3, "lost")
+  eq(achievementLines(c3.takePrinted()), PREFIX .. "Achievement earned: Back for More. | "
+    .. PREFIX .. "Achievement earned: The Keep Stands.", "a run lost after the update is the third")
 end)
 
-test("start goals: the Keep's tenth point names Home Improvement as it is bought", function()
-  local c, ns = session(beginner({ runs = { WARRIOR = 3 }, keep = { [1] = 5, [2] = 4 }, points = 10 }))
+test("start goals: the Keep's tenth point names Home Improvement as it is bought, and as the last goal First Steps and its shoulders", function()
+  local c, ns = session(beginner({ runs = { WARRIOR = 3, MAGE = 1, ROGUE = 1 }, wins = { WARRIOR = 1 }, kills = 5000,
+    bosses = 12, entries = 75, keep = { [1] = 5, [2] = 4 }, points = 10 }))
   eq(ns.db.achievements.START_KEEP, nil, "nine points spent")
   c.click(ns.Menu.tile("talents"))
   c.takePrinted()
   c.click(ns.Panels.frames.talents.keepIcons[3])
-  eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Home Improvement.", "named at the purchase")
+  eq(table.concat(c.takePrinted(), " | "), PREFIX .. "Achievement earned: Home Improvement. | "
+    .. PREFIX .. "Achievement earned: First Steps. | " .. PREFIX .. "Your hero earned: starter shoulders",
+    "named at the purchase")
 end)
 
 test("start goals: the panel opens on the Start tab until all eight are earned, then on Classes; all seven name First Steps and its shoulders", function()
