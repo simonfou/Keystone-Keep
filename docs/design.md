@@ -781,9 +781,14 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   bare, and the shirt, back and tabard, hold none) or, on a client
   without that reader, every try-on answered Success, and the framing
   took. Until then the 2D square stands in; once a step fails, the
-  class's creature display stands in for the rest of the world, or the
-  2D square for the Druid out of form, which has none. `/kk state` names
-  the hero's state and the step a failure stopped at.
+  class's creature display stands in, or the 2D square for the Druid out
+  of form, which has none. The client can withhold the player's model
+  for a while, around a loading screen for one: a refused load is asked
+  again within the unit's wait, and a failed hero is loaded again 5 s of
+  renders later, or at once when the player's model changes, behind the
+  stand-in until it shows. Items' data is not asked for twice, so that
+  failure lasts the world. `/kk state` names the hero's state and the
+  step a failure stopped at, through the later tries too.
   A board hidden or the player's model changing (gear, a mount, a form)
   drops the hero to alpha 0 at once and dresses it again before it
   shows. The gates tell that a slot holds an item, not which one: a

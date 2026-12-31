@@ -222,21 +222,26 @@ test("hero: a refused try-on, or data still pending past the settle, keeps the d
       end
       check(heroCalls(bns, c, "TryOn") > 0, what .. ": dressed")
       eq(status(bns), "failed " .. bns.Skin.FAILED_TRY_ON, what .. ": given up at the dress")
+      eq(unitLoads(c), 1, what .. ": one unit model, no second")
       play(bns, c, w, 200, worn, what)
       check(not heroShows(bns, c), what .. ": never shown")
-      eq(unitLoads(c), 1, what .. ": one unit model, no second")
       eq(displayShown(bns, c), 4588, what .. ": the display")
-      check(not bns.Skin.loading(), what .. ": given up")
+      eq(status(bns), "failed " .. bns.Skin.FAILED_TRY_ON, what .. ": still failed after the next tries")
     end
   end
 
   local bns, c = heroed()
   c.tryOnAnswer[START.legs] = 3
   local w = run("SHAMAN")
-  play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), "pending")
+  local pending = outfit(bns, c, "SHAMAN")
+  for _ = 1, 200 do
+    play(bns, c, w, 1, pending, "pending")
+    if status(bns) == "failed " .. bns.Skin.FAILED_SETTLE then break end
+  end
   check(not heroShows(bns, c), "pending: never shown")
   local tries = heroCalls(bns, c, "Undress")
   check(tries >= 5 and tries <= 8, "pending: dressed again every 0.5 s until 3 s, " .. tries .. " times")
+  play(bns, c, w, 5, pending, "pending")
   eq(displayShown(bns, c), 4588, "pending: the display")
 
   bns, c = heroed()
@@ -261,7 +266,7 @@ test("hero: an answer of nothing or a secret is no refusal, and shows only when 
     play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), answer .. ", no reader")
     check(not heroShows(bns, c), answer .. ", no reader: never shown")
     eq(displayShown(bns, c), 4588, answer .. ", no reader: the display")
-    check(not bns.Skin.loading(), answer .. ", no reader: given up")
+    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, answer .. ", no reader: given up")
   end
 end, nil, 0.4)
 
@@ -283,7 +288,7 @@ test("hero: try-ons that draw nothing never show a bare body, with the reader or
     check(not heroShows(bns, c), what .. ": never shown")
     eq(heroCalls(bns, c, "Undress") > 0, true, what .. ": dressed")
     eq(displayShown(bns, c), 4588, what .. ": the display")
-    check(not bns.Skin.loading(), what .. ": given up")
+    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, what .. ": given up")
   end
   -- The real content, every class at its starting look.
   for _, class in ipairs(ns.Content.classes) do
@@ -375,7 +380,7 @@ test("hero: a unit model that fails, raises or never loads keeps the display", f
     check(not heroShows(bns, c), case[1] .. ": never shown")
     eq(heroCalls(bns, c, "TryOn"), 0, case[1] .. ": never dressed")
     eq(displayShown(bns, c), 4588, case[1] .. ": the display")
-    check(not bns.Skin.loading(), case[1] .. ": given up")
+    eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, case[1] .. ": given up")
   end
 end, nil, 0.4)
 
@@ -391,7 +396,7 @@ test("hero: geometry never ready or a slot not read back keeps the display", fun
     play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), case[1])
     check(not heroShows(bns, c), case[1] .. ": never shown")
     eq(displayShown(bns, c), 4588, case[1] .. ": the display")
-    check(not bns.Skin.loading(), case[1] .. ": given up")
+    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, case[1] .. ": given up")
   end
 end)
 
@@ -410,7 +415,8 @@ test("hero: a body back in the player's own gear after the dress never shows, ev
     local reverted = false
     for _ = 1, 200 do
       local _, _, a = hero(bns, c)
-      if not reverted and a and heroCalls(bns, c, "TryOn") >= n then
+      -- After every dress, the later tries' too.
+      if a and heroCalls(bns, c, "TryOn") >= n then
         a.worn = "player"
         reverted = true
       end
@@ -439,7 +445,8 @@ test("hero: an item in a slot the outfit leaves bare keeps the display", functio
     local held = false
     for _ = 1, 200 do
       local _, _, a = hero(bns, c)
-      if not held and a and heroCalls(bns, c, "TryOn") >= n then
+      -- After every dress, the later tries' too.
+      if a and type(a.worn) == "table" and heroCalls(bns, c, "TryOn") >= n then
         a.worn[slot] = 999
         held = true
       end
@@ -499,7 +506,7 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   local fns, fc = heroed()
   fc.unitFails = true
   local fw = run("SHAMAN")
-  play(fns, fc, fw, 10, {})
+  play(fns, fc, fw, 70, {})
   local d, da = displayScene(fns, fc)
   eq(status(fns), "failed " .. fns.Skin.FAILED_UNIT, "a unit model that fails")
   eq(da.display, 4588, "its display stands in")
@@ -1005,7 +1012,7 @@ test("hero: the hero's state names the step a failure stopped at, and the next w
   local bns, c = heroed()
   c.unitFails = true
   local w = run("SHAMAN")
-  play(bns, c, w, 60, {})
+  play(bns, c, w, 70, {})
   eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, "failed")
   c.unitFails = false
   local w2 = run("SHAMAN", 5)
@@ -1513,6 +1520,96 @@ test("hero: a win that raises the class's best names the piece it earned on the 
   world = winAt(e, ens, "WARRIOR", 4, 3)
   eq(heroLines(ens.Main.endHint(world)), 0, "Classic Era: no line")
 end, nil, 1)
+
+-- A player's report: a Mage who took a portal during a round was drawn as
+-- a water elemental, the Mage's stand-in, until the run ended. The hero
+-- keeps the player's own look after a loading screen.
+test("hero: the player's model refused for a moment at a loading screen in a run: the hero shows again", function()
+  local c, ans = foreverAddon()
+  c.followUnit = true
+  check(ans.Main.setClass("MAGE"), "the Mage")
+  ans.Main.newRun()
+  local view = { Board = ans.Board }
+  local worn = c.outfitWorn(ans.Skin, ans.Content.skins.MAGE.hero, 0)
+  local function untilHero(what)
+    for _ = 1, 200 do
+      c.frame(STEP)
+      local problem = c.heroProblem(worn)
+      if problem then T.fail(what .. ": " .. problem) end
+      if heroShows(view, c) then return end
+    end
+    T.fail(what .. ": the hero does not show, " .. status(ans) .. ", display " .. tostring(displayShown(view, c)))
+  end
+  untilHero("before the loading screen")
+  c.fire("LOADING_SCREEN_ENABLED")
+  c.fire("PLAYER_LEAVING_WORLD")
+  c.unitFails = true
+  c.fire("UNIT_MODEL_CHANGED", "player")
+  c.advance(0.1, STEP)
+  c.unitFails = nil
+  c.fire("PLAYER_ENTERING_WORLD")
+  c.fire("LOADING_SCREEN_DISABLED")
+  c.click(c.button(ans.L.RESUME))
+  untilHero("after the loading screen")
+  eq(displayShown(view, c), nil, "no stand-in left")
+end, nil, 0.3)
+
+-- The same report: however long the client withholds the model, the hero
+-- comes back once it gives it, with or without a model change to say so.
+test("hero: a hero that failed for want of its model is loaded again behind its stand-in until it shows", function()
+  local cases = {
+    { "refused", function(c) c.unitFails = true end, function(c) c.unitFails = nil end },
+    { "never loading", function(c) c.unitLoadFrames = math.huge end, function(c) c.unitLoadFrames = 1 end },
+    { "geometry not ready", function(c) c.geoStuck = true end, function(c) c.geoStuck = nil end },
+  }
+  for _, case in ipairs(cases) do
+    local what, withhold, give = unpack(case)
+    local bns, c = heroed()
+    local w = run("SHAMAN")
+    local worn = outfit(bns, c, "SHAMAN")
+    check(untilShown(bns, c, w, worn), what .. ": shown")
+    withhold(c)
+    bns.Skin.onUnitModel("player")
+    for _ = 1, 100 do
+      play(bns, c, w, 1, worn, what)
+      if bns.Skin.heroStatus() == "failed" then break end
+    end
+    -- The stand-in's own model takes a few renders.
+    play(bns, c, w, 5, worn, what)
+    eq(displayShown(bns, c), 4588, what .. ": the stand-in")
+    -- A paused run renders for as long as something loads.
+    check(not bns.Skin.loading(), what .. ": nothing loading before the next try")
+    -- Through several more tries, the model still withheld.
+    for i = 1, 400 do
+      play(bns, c, w, 1, worn, what)
+      eq(displayShown(bns, c), 4588, what .. ": the stand-in stays, render " .. i)
+    end
+    give(c)
+    local shown = false
+    for i = 1, 200 do
+      play(bns, c, w, 1, worn, what)
+      if heroShows(bns, c) then
+        shown = true
+        break
+      end
+      eq(displayShown(bns, c), 4588, what .. ": the stand-in until the hero shows, render " .. i)
+    end
+    check(shown, what .. ": the hero is back")
+    eq(displayShown(bns, c), nil, what .. ": the stand-in gone")
+    eq(status(bns), "shown 0", what .. ": and its state")
+  end
+
+  -- A model change tries at once: in 1.5 s, well before the next try.
+  local bns, c = heroed()
+  local w = run("SHAMAN")
+  local worn = outfit(bns, c, "SHAMAN")
+  c.unitFails = true
+  play(bns, c, w, 70, worn)
+  eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, "failed")
+  c.unitFails = nil
+  bns.Skin.onUnitModel("player")
+  check(untilShown(bns, c, w, worn, 30), "the hero at the model change")
+end, nil, 0.4)
 
 -- /kk outfit is no command: it changes no outfit and prints the usage line.
 -- The victory screen a won run comes back to after a reload (design.md

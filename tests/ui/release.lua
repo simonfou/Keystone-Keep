@@ -230,12 +230,14 @@ test("release: tools/package.sh refuses a tag, a TOC and a changelog that differ
 end)
 
 -- The owner's ask: release 0.1.3 with friends' scores open, off at install.
--- The newest changelog section is the TOC's version, and the README and the
--- store text say the option is off at install.
-test("release: the TOC and the changelog's newest section carry one version, and the README and store text say friends' scores are off at install", function()
+-- The newest released changelog section is the TOC's version (entries since
+-- then wait under "Unreleased", as the README's release steps say), and the
+-- README and the store text say the option is off at install.
+test("release: the TOC and the changelog's newest released section carry one version, and the README and store text say friends' scores are off at install", function()
   local version = T.readFile("KeystoneKeep/KeystoneKeep.toc"):match("## Version: ([^\r\n]*)")
-  local heading = T.readFile("CHANGELOG.md"):match("\n## ([^\n]*)")
-  eq(heading:match("^[^: ]+"), version, "the newest changelog section")
+  local changelog = T.readFile("CHANGELOG.md"):gsub("\n## Unreleased\n", "\n")
+  local heading = changelog:match("\n## ([^\n]*)")
+  eq(heading:match("^[^: ]+"), version, "the newest released changelog section")
   check(T.readFile("CHANGELOG.md"):find("Share best scores with friends", 1, true), "the changelog names the option")
   check(T.readFile("README.md"):find("(off at install)", 1, true), "the README says it is off at install")
   check(T.readFile("docs/store.md"):find("which is off at first", 1, true), "the store text says it is off at first")

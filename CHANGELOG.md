@@ -4,6 +4,15 @@ Versions follow the `## Version` line of `KeystoneKeep/KeystoneKeep.toc`, and
 each release's tag is its version after a `v`. The save format, the simulation
 rules and the content are versioned separately inside the addon.
 
+## Unreleased
+
+### Fixed
+
+- Your hero no longer turns into the class's stand-in creature (a water
+  elemental for a Mage) for the rest of a run when the game is not ready to
+  give your character's model, such as after a portal. Your hero comes back
+  once the model is ready.
+
 ## 0.1.3: friends' best scores, Rush and Codex stats
 
 ### Added

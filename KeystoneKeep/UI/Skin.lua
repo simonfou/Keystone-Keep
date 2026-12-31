@@ -56,12 +56,16 @@ local addonName, ns = ...
 -- have touched the model (a new world, the board hidden, the player's
 -- model changing) drops the alpha to 0 at once and dresses it again.
 -- While the hero is under way the skin's display neither loads nor
--- shows: the square stands in. Once the hero has failed, for the rest of
--- the world, the skin's display stands in, or the square without one;
--- heroStatus() names the step that failed. A state that holds shows its
--- display over the hero, loading or shown, which stays dressed under
--- alpha 0. While the hero shows, the hero's own attack and cast play on
--- it.
+-- shows: the square stands in. Once the hero has failed, the skin's
+-- display stands in, or the square without one, and heroStatus() names
+-- the step that failed. The client can withhold the player's model for a
+-- while, around a loading screen for one, so a failed hero is loaded
+-- again after RETRY_SECONDS or at once when the model changes, behind the
+-- stand-in, which leaves only when the hero shows. Items' data is not
+-- asked for twice: that failure lasts the world. A state that holds
+-- shows its display over the hero, loading or shown, which stays dressed
+-- under alpha 0. While the hero shows, the hero's own attack and cast
+-- play on it.
 
 local Skin = {}
 ns.Skin = Skin
@@ -127,6 +131,8 @@ Skin.KIT_SECONDS = KIT_SECONDS
 -- that waits on data is tried again every REDRESS_GAP.
 local ITEM_SECONDS = 6
 local UNIT_SECONDS = 3
+-- Seconds of renders a failed hero's stand-in shows before the next try.
+local RETRY_SECONDS = 5
 local SETTLE_MIN = 0.5
 local SETTLE_MAX = 3
 local REDRESS_GAP = 0.5
@@ -228,6 +234,8 @@ local heroZoom, heroAttack, heroCast
 -- The race id the hero's unit loads as, nil for the player's own.
 local heroRace
 local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
+-- Whether the client took the current load of the unit's model.
+local heroTaken = false
 -- Whether the last dress waits on data, whether every try-on of it
 -- answered Success, and whether the next render dresses again.
 local heroPending, heroSure, heroRedress = false, false, false
@@ -410,14 +418,15 @@ local function heroStop()
 	heroAttack, heroCast = nil, nil
 end
 
--- Gives the hero up for this world at step (a FAILED_* value).
+-- Gives the hero up at step (a FAILED_* value), until the next try.
 local function heroFail(step)
 	heroHide()
 	heroState, heroFailed = "failed", step
+	heroWaited, heroPolledAt = 0, now()
 end
 
--- Whether the hero of the current world is under way: neither shown,
--- failed nor absent.
+-- Whether a load of the current world's hero is under way, the first or
+-- one after a failure.
 local function heroBusy()
 	return heroState == "items" or heroState == "unit" or heroState == "dress"
 end
@@ -535,17 +544,17 @@ local function heroStep()
 			end
 		end
 		heroUnhide()
-		if not Model.loadUnit(heroActor, heroRace) then
-			heroFail(FAILED_UNIT)
-			return
-		end
 		heroState, heroWaited, heroPolledAt = "unit", 0, now()
+		heroTaken = Model.loadUnit(heroActor, heroRace)
 	elseif heroState == "unit" then
-		if Model.loaded(heroActor) then
+		if heroTaken and Model.loaded(heroActor) then
 			heroState, heroWaited, heroPolledAt = "dress", 0, now()
 			heroDress()
 		elseif heroWait() >= UNIT_SECONDS then
 			heroFail(FAILED_UNIT)
+		elseif not heroTaken then
+			-- A refusal says the model is not ready yet, as a slow load does.
+			heroTaken = Model.loadUnit(heroActor, heroRace)
 		end
 	elseif heroState == "dress" then
 		if heroRedress then
@@ -560,7 +569,8 @@ local function heroStep()
 			end
 		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor) and heroWorn() then
 			if Model.frameHero(heroScene, heroActor, (heroZoom or 1) * HERO_ROOM) then
-				heroState = "shown"
+				-- The stand-in of an earlier failure leaves at this render.
+				heroState, heroFailed, lastTick = "shown", 0, nil
 			else
 				heroFail(FAILED_FRAMING)
 			end
@@ -589,7 +599,8 @@ function Skin.onUnitModel(unit)
 	if unit ~= "player" then
 		return
 	end
-	if heroState == "unit" or heroState == "dress" or heroState == "shown" then
+	if heroState == "unit" or heroState == "dress" or heroState == "shown"
+		or (heroState == "failed" and heroFailed ~= FAILED_ITEMS) then
 		heroDim()
 		heroState, heroWaited, heroPolledAt = "items", 0, now()
 	end
@@ -946,6 +957,9 @@ function Skin.render(world, scale, towerPx)
 		lastWorld, lastTick = world, nil
 		compile(world)
 	end
+	if heroState == "failed" and heroFailed ~= FAILED_ITEMS and heroWait() >= RETRY_SECONDS then
+		heroState, heroWaited, heroPolledAt = "items", 0, now()
+	end
 	if heroBusy() then
 		heroStep()
 	end
@@ -957,8 +971,9 @@ function Skin.render(world, scale, towerPx)
 			display, zoom, state = resolve(world)
 		end
 		wantState = state or 0
-		-- No fallback display loads while the hero shows or is under way.
-		if (heroState == "shown" or heroBusy()) and wantState == 0 then
+		-- No fallback display loads while the hero shows or is under way
+		-- for the first time; a retry keeps the stand-in.
+		if (heroState == "shown" or heroBusy() and heroFailed == 0) and wantState == 0 then
 			display = nil
 		end
 		if display ~= want then
@@ -1062,10 +1077,13 @@ end
 
 -- The hero's state for /kk state: "none" (no hero for this world),
 -- "loading", "shown" or "failed", and the step it failed at (a FAILED_*
--- value; 0 unless it failed).
+-- value; 0 unless it failed). A retry still answers "failed".
 function Skin.heroStatus()
-	if heroBusy() then
+	if heroBusy() and heroFailed == 0 then
 		return "loading", 0
+	end
+	if heroFailed ~= 0 then
+		return "failed", heroFailed
 	end
 	return heroState, heroFailed
 end
