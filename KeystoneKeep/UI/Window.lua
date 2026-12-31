@@ -1507,6 +1507,15 @@ local STATE = {
 		local online, answered, sent, heard, last = ns.Friends.status()
 		return string.format(L.STATE_FRIENDS_FMT, online, answered, sent, heard, last or L.STATE_NONE)
 	end },
+	{ "guild", function(L)
+		if not ns.Guild.available() then
+			return nil
+		elseif not ns.Guild.isOn() then
+			return L.STATE_GUILD_OFF
+		end
+		local members, sent, heard, last = ns.Guild.status()
+		return string.format(L.STATE_GUILD_FMT, members, sent, heard, last or L.STATE_NONE)
+	end },
 	{ "error", function(L)
 		if not lastError then
 			return L.STATE_NO_ERROR

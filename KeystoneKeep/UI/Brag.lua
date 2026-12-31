@@ -165,6 +165,10 @@ function Brag.registerSettings()
 			variable = ns.Friends.VARIABLE, label = L.SETTING_FRIENDS, tooltip = L.SETTING_FRIENDS_TIP, default = false,
 			get = ns.Friends.isOn, set = function(v) ns.Friends.setOn(v) end,
 		} or nil,
+		guild = ns.Guild.available() and {
+			variable = ns.Guild.VARIABLE, label = L.SETTING_GUILD, tooltip = L.SETTING_GUILD_TIP, default = true,
+			get = ns.Guild.isOn, set = function(v) ns.Guild.setOn(v) end,
+		} or nil,
 		check2 = ns.VersionCheck and {
 			variable = ns.VersionCheck.VARIABLE, label = L.SETTING_VERSION, tooltip = L.SETTING_VERSION_TIP, default = true,
 			get = ns.VersionCheck.isOn, set = function(v) ns.VersionCheck.setOn(v) end,

@@ -6,6 +6,19 @@ rules and the content are versioned separately inside the addon.
 
 ## Unreleased
 
+### Added
+
+- A Guild tab on the Leaderboard: the guild members who share, ranked by best
+  keystone, with class, best Endless run and your own rank, twelve to a page.
+  Scores heard are saved, so the tab is filled with nobody online.
+- **Share best scores with my guild**, in Options and the game's settings. It
+  is **on** at first, also after this update: your guild's copies get your
+  best win and best Endless run's score. Turn it off to send, keep and see
+  nothing. Friends' sharing is unchanged.
+- Before it sends, your copy plays your two best runs again, a little each
+  frame and never in combat, so a score edited by hand is not sent. Members'
+  copies do not play them again: a modified addon can claim any score.
+
 ### Fixed
 
 - Your hero no longer turns into the class's stand-in creature (a water

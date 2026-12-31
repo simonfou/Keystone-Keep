@@ -79,6 +79,11 @@ unless the mouse is over it, and the run plays on.
   (off at install). A friend, from your friends list or Battle.net, shows
   after you were in the game at the same time, both with the option checked
   and a version after 0.1.2.
+  The Guild tab ranks the guild members who share: best keystone, class, best
+  Endless run and your own rank. **Share best scores with my guild** is on at
+  install, also after an update; turn it off in Options. Your copy plays your
+  two best runs again before it sends their score; members' copies do not
+  play them again, so a modified addon can send any score.
 - **Codex**: every card, enemy, boss and affix, unseen until a run shows it,
   then picked, killed or beaten. Hover one to see how it fights or what its
   ranks do, and your kills, runs and wins with it.

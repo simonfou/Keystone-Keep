@@ -909,13 +909,15 @@ modified addon can send any score.
   hand is flagged.
 - **Replay verification** of friends' best scores, and of the player's own
   records: each one is re-simulated headless, in short slices spread over
-  frames. It runs only while the leaderboard is open, never in combat, and
+  frames. It runs while the leaderboard is open (the two runs the guild
+  waits for also with it closed), never in combat, and
   only on each friend's best scores. Each record is verified once; the
   verdict is cached.
 - **Leaderboard menu** in the addon: the player's own records (highest
   keystone per class, best Endless ranked by keystone level then wave,
   recent runs) and friends' best scores, each marked verified or
-  unverified.
+  unverified. The guild's page lists the scores members sent, which the
+    reader's copy does not verify.
   - The own records' keystone part, opened from the setup panel. Each
     class's best win is kept whole enough to play again (its
     header, how it ended, the world's hash at the end and its input log,
@@ -949,6 +951,13 @@ modified addon can send any score.
     record made to break the replay is Replay differs, and is no fault to
     report. The page says so while the option is off, and names what a
     friend needs while none has answered.
+  - The Guild page, a third tab: the player's best win and best Endless
+    over every class, then one row a member who shares, ranked by best
+    keystone then best Endless, twelve to a page, with the player's own
+    rank. Its columns are the member, the best keystone, the class of
+    that win and the Endless run. It never says Verified: the reader's copy
+    did not play these runs. A score under another rules version is listed
+    last, in grey, and its tooltip names the version.
 - **Reset**: the Options panel's Reset progress… (WoW Forever, never a
   slash command: `/kk reset` only puts the window back) erases, after a
   question in the window whose Reset everything button works three seconds
@@ -957,7 +966,7 @@ modified addon can send any score.
   Endless bests and recent runs, so the leaderboard and its Endless column
   start empty), the furthest Endless waves, the
   achievements and the codex, and keeps the settings, the window, the
-  version notice's memory and the scores friends sent. The brag must not
+  version notice's memory and the scores friends and guild members sent. The brag must not
   announce a "new best" the guild knows was beaten: `db.resetBest` keeps, per class, the highest of
   the best keystone before the reset and the value from earlier resets, and
   the brag posts only a win above it. The leaderboard and the achievements
@@ -971,11 +980,10 @@ modified addon can send any score.
     were. A best that cannot be verified (other rules, or a replay that
     differs) gives way to a win at its keystone or above; a verified or
     unchecked one only to a higher keystone.
-- **Audience**: the friends list plus Battle.net friends on the same game.
-  The guild is opt-in and gets one-message summaries only (not built).
-- **Messaging**: addon whispers and Battle.net game data, plus guild addon
-  messages once the guild is opted in (not built). Off by default and
-  toggled in settings: "Share best scores with friends", in the Options
+- **Audience**: the friends list plus Battle.net friends on the same game,
+  and the player's guild, which gets one-message summaries only.
+- **Friends' messaging**: addon whispers and Battle.net game data. Off by
+  default and toggled in settings: "Share best scores with friends", in the Options
   panel and the game's settings, which Defaults turns off, as does saved
   data that does not load. A score is sent only on a new personal best or
   to a friend who asks, and friends' scores are requested only when the
@@ -1004,6 +1012,41 @@ modified addon can send any score.
   and has its own switch. The version notice (section 6) is a guild addon
   message that carries the version alone, on from install with its own
   switch; it is not part of this messaging either.
+- **Guild scores** (UI/Guild.lua): on from install, for an update from
+  0.1.3 too, with its own switch, "Share best scores with my guild", in
+  the Options panel, the game's settings and, while off, a button on the
+  Guild page. Defaults turns it on; saved data that does not load leaves it
+  off. Off, nothing is sent, answered, kept from what arrives or shown.
+  - Before sending, a copy plays its own best win and best Endless run
+    again (the verifier above, also with the window closed, never in
+    combat) and sends only what verified, with the values read from the
+    record. A run under earlier rules that was never checked is not sent.
+    Nobody plays a member's run.
+  - One message under its own prefix, `KeystoneKeepGd`, on the guild
+    channel only: a random number for the account, mixed with the guild's,
+    and for each of the two runs its rules version, class, keystone (wave
+    for Endless) and the record's hash. A second message, an ask, carries
+    nothing.
+  - A copy sends once a login, after a random 0 to 10 seconds, once after a
+    new best and once on joining another guild. Opening the Guild page
+    asks once, unless an ask was answered in the last five minutes, and at
+    most once a minute. A copy answers after a random 0 to 3 seconds, at
+    most once a minute.
+  - Heard scores are saved by the game's number for the guild
+    (`C_Club.GetGuildClubId`) and the sender: 200 members a guild, the last
+    five guilds, dropped after 30 days without news. While the game gives
+    no number, nothing is sent and what is heard is held in memory. One
+    account has one save: two of its characters in one guild make one row,
+    under the last heard, and a character in another guild has that guild's
+    list.
+  - A member the guild roster no longer lists is hidden, once the roster
+    is seen to know the player's own name as the channel writes it.
+  - Limit: the check catches a score edited by hand in the saved file. It
+    does not catch a modified addon or a script, which can send any score.
+    Friends' scores keep the stricter check, a replay by the reader.
+  - Not yet seen in game: that a guild addon message arrives between two
+    clients. If it does not, the page stays at the player's own row.
+    `/kk state` tells what was sent and heard.
 - **Open before it was seen in game**: releases up to 0.1.2 kept the
   friends' scores closed until a test between two clients. The owner then
   chose to open them without that test, so two real clients have not been

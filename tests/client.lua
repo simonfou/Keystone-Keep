@@ -152,7 +152,9 @@
 -- C_ChatInfo send, c.chatForbid fires ADDON_ACTION_FORBIDDEN and
 -- c.chatBlock ADDON_ACTION_BLOCKED for the addon, and c.chatRefuse makes
 -- it raise. C_ChatInfo.InChatMessagingLockdown answers c.chatLockdown,
--- IsInGuild c.inGuild, IsInGroup c.inGroup for the home category
+-- IsInGuild c.inGuild, C_Club.GetGuildClubId c.guildClub (nil by default:
+-- the client names no guild), C_GuildInfo.MemberExistsByName reads the set
+-- c.guildRoster (nil: no answer), IsInGroup c.inGroup for the home category
 -- (LE_PARTY_CATEGORY_HOME, 1) or no category. c.EVENTS is the set of
 -- events a frame may register.
 --
@@ -253,7 +255,7 @@ local TEMPLATES = { UIPanelButtonTemplate = true, UIPanelCloseButton = true, UIC
   UIRadioButtonTemplate = true }
 local EVENTS = {
   ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true,
-  PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
+  PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_GUILD_UPDATE = true,
   ADDON_ACTION_FORBIDDEN = true, ADDON_ACTION_BLOCKED = true, SAVED_VARIABLES_TOO_LARGE = true,
   UNIT_MODEL_CHANGED = true, CHAT_MSG_ADDON = true, BN_CHAT_MSG_ADDON = true,
   PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
@@ -1282,6 +1284,11 @@ function Client.new(opts)
     end,
   }
   env.IsInGuild = function() return c.inGuild == true end
+  env.C_Club = { GetGuildClubId = function() return c.inGuild and c.guildClub or nil end }
+  env.C_GuildInfo = { MemberExistsByName = function(name)
+    if c.guildRoster == nil then return nil end
+    return c.guildRoster[name] == true
+  end }
   env.LE_PARTY_CATEGORY_HOME = 1
   env.IsInGroup = function(category) return c.inGroup == true and (category == nil or category == 1) end
 

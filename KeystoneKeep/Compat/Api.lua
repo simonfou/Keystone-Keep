@@ -470,12 +470,13 @@ function Api.sendChat(text, chatType)
 	return (pcall(send, text, chatType))
 end
 
--- Addon messages never show in any chat window. Two prefixes: the version
--- notice's, to the guild only, and the friends' scores', to one friend at
--- a time. The client allows each prefix so many messages, so neither
--- feature spends the other's.
+-- Addon messages never show in any chat window. Three prefixes: the version
+-- notice's and the guild's scores', to the guild only, and the friends'
+-- scores', to one friend at a time. The client allows each prefix so many
+-- messages, so no feature spends another's.
 Api.ADDON_PREFIX = "KeystoneKeep"
 Api.FRIENDS_PREFIX = "KeystoneKeepFr"
+Api.GUILD_PREFIX = "KeystoneKeepGd"
 local ADDON_TEXT_MAX = 16
 local ADDON_BYTES_MAX = 255
 
@@ -528,6 +529,40 @@ function Api.sendAddonVersion(text)
 	return result == (success or 0) or result == true
 end
 
+-- Reads the client's answer to a send that raised nothing: "sent" (also
+-- for no answer at all), "wait" (a throttle or a lockdown) or "refused",
+-- then the answer itself.
+local function sendResult(ok, result)
+	if not ok then
+		return "refused"
+	end
+	result = Client.unsecret(result)
+	local function is(name, number)
+		return result == (Client.lookup("Enum.SendAddonMessageResult." .. name) or number)
+	end
+	if result == nil or is("Success", 0) or result == true then
+		return "sent", result
+	elseif is("AddonMessageThrottle", 3) or is("ChannelThrottle", 8) or is("AddOnMessageLockdown", 11) then
+		return "wait", result
+	end
+	return "refused", result
+end
+
+-- Sends text under GUILD_PREFIX to the guild, on Forever, only while the
+-- saved data loaded this session and holds guildScores == true exactly.
+-- Returns what sendResult does.
+function Api.sendGuildData(text)
+	if ns.state.savedUnread ~= false or ns.state.dbNewer or type(ns.db) ~= "table"
+		or type(ns.db.settings) ~= "table" or ns.db.settings.guildScores ~= true then
+		return "refused"
+	end
+	local send = Client.key == "forever" and Client.getFunction("C_ChatInfo.SendAddonMessage")
+	if not send or type(text) ~= "string" or text == "" or #text > ADDON_BYTES_MAX then
+		return "refused"
+	end
+	return sendResult(pcall(send, Api.GUILD_PREFIX, text, "GUILD"))
+end
+
 -- Sends text under FRIENDS_PREFIX to one friend, as Api.friends gives them:
 -- over Battle.net to a game account's id (route "BN"), else as an addon
 -- whisper to a character's name. It sends only while the saved data loaded
@@ -560,19 +595,7 @@ function Api.sendFriendData(text, route, target)
 		end
 		ok, result = pcall(send, Api.FRIENDS_PREFIX, text, "WHISPER", target)
 	end
-	if not ok then
-		return "refused"
-	end
-	result = Client.unsecret(result)
-	local function is(name, number)
-		return result == (Client.lookup("Enum.SendAddonMessageResult." .. name) or number)
-	end
-	if result == nil or is("Success", 0) or result == true then
-		return "sent", result
-	elseif is("AddonMessageThrottle", 3) or is("ChannelThrottle", 8) or is("AddOnMessageLockdown", 11) then
-		return "wait", result
-	end
-	return "refused", result
+	return sendResult(ok, result)
 end
 
 -- What fn(...) answers, or nil when the client lacks fn, it raises or its
@@ -767,6 +790,25 @@ function Api.inGuild()
 	return ok and Client.unsecret(v) == true
 end
 
+-- The game's own number for the player's guild, as a string, or nil while
+-- the client gives none.
+function Api.guildClubId()
+	local id = answer("C_Club.GetGuildClubId")
+	if type(id) == "number" and id > 0 then
+		return string.format("%.0f", id)
+	end
+	return type(id) == "string" and id ~= "" and id or nil
+end
+
+-- Whether the guild's roster lists name; nil when the client does not say.
+function Api.guildMember(name)
+	local is = answer("C_GuildInfo.MemberExistsByName", name)
+	if type(is) == "boolean" then
+		return is
+	end
+	return nil
+end
+
 -- Whether the player is in a party or raid of their own, not an instance
 -- group; false when unknown.
 function Api.inGroup()
@@ -792,11 +834,11 @@ end
 
 -- Registers the addon's category in the game's settings, on Forever only:
 -- a checkbox, with def.spellSound a second one beside it, a dropdown, with
--- def.combat a second one, and with def.friends and def.check2 a checkbox
--- each, in a vertical list. def = { name, check = { variable, label, tooltip, default, get,
+-- def.combat a second one, and with def.friends, def.guild and def.check2 a
+-- checkbox each, in a vertical list. def = { name, check = { variable, label, tooltip, default, get,
 -- set }, spellSound = (as check), choice = { variable, label, tooltip,
 -- default, get, set, options = { { value, label }, ... } }, combat = (as
--- choice), friends = (as check), check2 = (as check) }.
+-- choice), friends = (as check), guild = (as check), check2 = (as check) }.
 -- Returns the category's id, or nil when the client has no settings panel.
 -- Raises when the panel refuses an argument.
 function Api.registerSettings(def)
@@ -834,6 +876,7 @@ function Api.registerSettings(def)
 		dropdown(def.combat)
 	end
 	checkbox(def.friends)
+	checkbox(def.guild)
 	checkbox(def.check2)
 	S.RegisterAddOnCategory(category)
 	return category:GetID()

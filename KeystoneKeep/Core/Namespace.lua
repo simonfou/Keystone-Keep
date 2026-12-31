@@ -155,6 +155,13 @@ function ns.initDB(saved)
 	-- The friends' scores: off until the player turns them on; anything but
 	-- a saved true, or fresh settings that replace saved ones, reads as off.
 	db.settings.friendScores = db.settings.friendScores == true and not replaced
+	-- The guild's scores: on at install, and for saved data from before the
+	-- setting; a value that is not a boolean, or fresh settings that replace
+	-- saved ones, read as off.
+	if db.settings.guildScores == nil then
+		db.settings.guildScores = true
+	end
+	db.settings.guildScores = db.settings.guildScores == true and not replaced
 	-- What combat does: "hide" at install and for a damaged value. A saved
 	-- combatFade of true, the checkbox this choice replaced, reads as "fade".
 	if db.settings.combat == nil and db.settings.combatFade == true then
@@ -247,6 +254,9 @@ function ns.initDB(saved)
 	end
 	if ns.Friends then
 		db.friends = ns.Friends.load(db.friends)
+	end
+	if ns.Guild then
+		db.guild = ns.Guild.load(db.guild)
 	end
 	-- The codex's states: what this version reads of them, the rest dropped.
 	if ns.Codex then
@@ -357,6 +367,9 @@ handlers.ADDON_LOADED = function(name)
 	if ns.Friends then
 		ns.Friends.init()
 	end
+	if ns.Guild then
+		ns.Guild.init()
+	end
 	if ns.Brag then
 		ns.Brag.registerSettings()
 	end
@@ -374,8 +387,8 @@ handlers.ADDON_LOADED = function(name)
 end
 
 -- Saved data too large to load: the addon runs on fresh data this
--- session, the brag stays muted, the version notice and the friends'
--- scores off whatever that data says. The fresh data holds all three,
+-- session, the brag stays muted, the version notice and the friends' and
+-- guild's scores off whatever that data says. The fresh data holds them all,
 -- whether it was built before or after this event.
 handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	if name == addonName then
@@ -386,6 +399,7 @@ handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 			s.spellSoundMuted = true
 			s.versionNotice = false
 			s.friendScores = false
+			s.guildScores = false
 		end
 	end
 end
@@ -469,6 +483,9 @@ handlers.PLAYER_ENTERING_WORLD = function()
 	end
 	if ns.VersionCheck then
 		ns.VersionCheck.onEnteringWorld()
+	end
+	if ns.Guild then
+		ns.Guild.onEnteringWorld()
 	end
 end
 

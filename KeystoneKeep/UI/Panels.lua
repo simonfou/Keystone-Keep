@@ -1341,11 +1341,13 @@ end
 -- and what playing that run again found, then its best Endless run in
 -- the colour of what playing that one again found), ranked as
 -- Leaderboard.rows ranks them, then the last runs played. Where the
--- friends' scores exist (Friends.available), two tabs over the rows turn
--- to the player's best and each friend's, in the same columns. While the
--- panel shows, its OnUpdate runs the verifier (UI/Leaderboard.lua) and the
--- exchange (UI/Friends.lua), and refreshes the rows when a verdict, a
--- percent or a friend's score changed. Hovering a row explains its states.
+-- shared scores exist (Friends.available), three tabs over the rows turn
+-- to the player's best and each friend's, in the same columns, or to the
+-- guild's (Leaderboard.guildRows), a page at a time with each member's
+-- class in the replay's column. While the panel shows, its OnUpdate runs
+-- the verifier (UI/Leaderboard.lua) and the friends' exchange
+-- (UI/Friends.lua), and refreshes the rows when a verdict, a percent or a
+-- shared score changed. Hovering a row explains its states.
 
 -- In units from the panel's top left: the columns' left edges, the rows'
 -- tops and steps. Each column is as wide as its longest text at the
@@ -1360,8 +1362,12 @@ local RECENT_HEAD_Y, RECENT_TOP, RECENT_STEP = -212, -226, 12
 -- The tabs take TABS_ROOM under the title, which the panel grows by. The
 -- Friends page has the recent runs' room too: FRIEND_ROWS rows, then its
 -- line, which also stands alone where the rows would when there is none.
+-- The Guild page has Guildpage.ROWS rows, then the player's rank and the page
+-- arrows on one line at Guildpage.FOOT_Y.
 local TABS_ROOM, RECORD_TAB_W, RECORD_TAB_H, RECORD_TAB_GAP, RECORD_TAB_Y = 20, 70, 18, 4, -32
 local FRIEND_ROWS, FRIEND_LINE_GAP = 13, 8
+-- One table: the file is at Lua 5.1's limit of 200 locals.
+local Guildpage = { ROWS = 12, FOOT_Y = -240, ARROW_W = 22, COUNT_W = 40, SHARE_Y = -116, SHARE_W = 160 }
 local RECORD_COLOUR = {
 	verified = GOOD, checking = GOLD, waiting = GREY, differs = BAD, older = GREY, unkept = GREY, nowin = GREY,
 }
@@ -1392,10 +1398,33 @@ local function recordStateText(row)
 	return L[RECORD_TEXT[row.state]]
 end
 
+-- The hovered row of the Guild page: its runs with their classes, and who
+-- checked them.
+function Guildpage.tooltip(b, row)
+	local L = ns.L
+	local lines = {}
+	if row.class then
+		lines[1] = line(string.format(L.FRIENDS_BEST_TIP_FMT, row.keystone, className(row.class)), WHITE)
+	end
+	local e = row.endless
+	if e then
+		lines[#lines + 1] = line(string.format(L.GUILD_ENDLESS_TIP_FMT, e.keystone, e.wave, className(e.class)), WHITE)
+	end
+	if row.older then
+		lines[#lines + 1] = line(string.format(L.GUILD_OLDER_TIP_FMT, row.sim), GREY)
+	end
+	lines[#lines + 1] = line(row.name and L.GUILD_SENT_TIP or L.GUILD_YOU_TIP, WHITE)
+	showTooltip(b, row.name or L.FRIENDS_YOU, lines)
+end
+
 -- The hovered row's state, explained, then its best Endless run's.
 local function recordTooltip(b)
 	local row = b.kkRow
 	if not row then
+		return
+	end
+	if row.page == "guild" then
+		Guildpage.tooltip(b, row)
 		return
 	end
 	local L = ns.L
@@ -1464,6 +1493,8 @@ local function showRows(p, rows, shown, nameOf)
 		local b = recordRow(p, i)
 		b.kkRow = row
 		b.name:SetText(nameOf(row))
+		b.name:SetTextColor(WHITE[1], WHITE[2], WHITE[3])
+		b.key:SetTextColor(WHITE[1], WHITE[2], WHITE[3])
 		b.key:SetText(row.keystone > 0 and string.format(L.RECORD_KEY_FMT, row.keystone) or "")
 		local c = RECORD_COLOUR[row.state]
 		b.state:SetText(recordStateText(row))
@@ -1540,16 +1571,93 @@ local function refreshFriends(p)
 	return on
 end
 
+function Guildpage.ordinal(n)
+	local L, last = ns.L, n % 10
+	local teen = n % 100 >= 11 and n % 100 <= 13
+	local fmt = not teen and (last == 1 and L.GUILD_ORDINAL_1 or last == 2 and L.GUILD_ORDINAL_2
+		or last == 3 and L.GUILD_ORDINAL_3) or L.GUILD_ORDINAL_N
+	return string.format(fmt, n)
+end
+
+function Guildpage.showRow(b, row)
+	local L = ns.L
+	b.kkRow = row
+	b.name:SetText(rowPlayer(row))
+	b.key:SetText(row.keystone > 0 and string.format(L.RECORD_KEY_FMT, row.keystone) or "")
+	b.state:SetText(row.class and className(row.class) or "")
+	local e = row.endless
+	b.endless:SetText(e and string.format(L.RECORD_ENDLESS_FMT, e.keystone, e.wave) or "")
+	local c = row.older and GREY or WHITE
+	for _, f in ipairs({ b.name, b.key, b.state, b.endless }) do
+		f:SetTextColor(c[1], c[2], c[3])
+	end
+	b:Show()
+end
+
+-- The Guild page: a page of the ranked members, then the player's rank and
+-- the page arrows; or what stands in the way: sharing off, with the button
+-- that turns it on, no guild, or nobody heard yet.
+function Guildpage.refresh(p)
+	local L = ns.L
+	local on = ns.Guild.isOn()
+	local guilded = on and ns.Api.inGuild()
+	local rows = guilded and ns.Leaderboard.guildRows() or {}
+	local pages = math.max(1, math.ceil(#rows / Guildpage.ROWS))
+	p.kkPage = min(p.kkPage, pages)
+	local first = (p.kkPage - 1) * Guildpage.ROWS
+	local shown = min(#rows - first, Guildpage.ROWS)
+	local rank
+	for i, row in ipairs(rows) do
+		row.page = "guild"
+		if not row.name and row.class then
+			rank = i
+		end
+	end
+	for i = 1, shown do
+		Guildpage.showRow(recordRow(p, i), rows[first + i])
+	end
+	for i = shown + 1, #p.rows do
+		p.rows[i]:Hide()
+	end
+	local text = ""
+	if not on then
+		text = L.GUILD_OFF
+	elseif not guilded then
+		text = L.GUILD_NONE
+	elseif #rows == 1 then
+		text = L.GUILD_ALONE
+	end
+	p.guildLine:SetText(text)
+	p.guildLine:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT,
+		RECORD_TOP - p.kkExtra - shown * RECORD_STEP - (shown > 0 and FRIEND_LINE_GAP or 0))
+	p.share:SetText(L.GUILD_SHARE)
+	setShown(p.share, not on)
+	p.share:SetEnabled(not ns.Brag.unreadSaved())
+	p.guildRank:SetText(rank and #rows > 1 and string.format(L.GUILD_RANK_FMT, Guildpage.ordinal(rank), #rows) or "")
+	p.guildRank:Show()
+	p.guildPage:SetText(string.format(L.GUILD_PAGE_FMT, p.kkPage, pages))
+	setShown(p.guildPage, pages > 1)
+	for i, arrow in ipairs(p.arrows) do
+		setShown(arrow, pages > 1)
+		arrow:SetEnabled(i == 1 and p.kkPage > 1 or i == 2 and p.kkPage < pages)
+	end
+	return guilded
+end
+
 local function refreshRecords(p)
 	local L = ns.L
 	local onFriends = p.tabs ~= nil and p.kkTab == "friends"
-	p.rules:SetText(string.format(onFriends and L.FRIENDS_RULES_FMT or L.LEADERBOARD_RULES_FMT, ns.Sim.SIM_VERSION))
-	p.headClass:SetText(onFriends and L.FRIENDS_NAME or L.RECORD_CLASS)
+	local onGuild = p.tabs ~= nil and p.kkTab == "guild"
+	local rules = onGuild and L.GUILD_RULES_FMT or onFriends and L.FRIENDS_RULES_FMT or L.LEADERBOARD_RULES_FMT
+	p.rules:SetText(string.format(rules, ns.Sim.SIM_VERSION))
+	p.headClass:SetText(onGuild and L.GUILD_NAME or onFriends and L.FRIENDS_NAME or L.RECORD_CLASS)
 	p.headKey:SetText(L.RECORD_BEST)
-	p.headState:SetText(L.RECORD_REPLAY)
+	p.headState:SetText(onGuild and L.GUILD_CLASS or L.RECORD_REPLAY)
 	p.headEndless:SetText(L.RECORD_ENDLESS)
 	local heads = true
-	if onFriends then
+	if onGuild then
+		heads = Guildpage.refresh(p)
+	elseif onFriends then
 		heads = refreshFriends(p)
 	else
 		local rows = ns.Leaderboard.rows()
@@ -1559,11 +1667,18 @@ local function refreshRecords(p)
 	for _, f in ipairs({ p.headClass, p.headKey, p.headState, p.headEndless }) do
 		setShown(f, heads)
 	end
-	setShown(p.recentHead, not onFriends)
+	local mine = not onFriends and not onGuild
+	setShown(p.recentHead, mine)
 	for _, f in ipairs(p.recent) do
-		setShown(f, not onFriends)
+		setShown(f, mine)
 	end
 	if p.tabs then
+		if not onGuild then
+			for _, region in ipairs({ p.share, p.guildRank, p.guildPage, p.arrows[1], p.arrows[2] }) do
+				region:Hide()
+			end
+		end
+		setShown(p.guildLine, onGuild)
 		setShown(p.friendsLine, onFriends)
 		for _, t in ipairs(p.tabs) do
 			Panels.selectTab(t, t.kkTab == p.kkTab)
@@ -1575,15 +1690,47 @@ local function refreshRecords(p)
 	end
 end
 
+function Guildpage.build(p, refresh)
+	p.guildLine = label(p, "GameFontDisableSmall")
+	p.guildLine:SetWidth(RECORD_RIGHT - RECORD_LEFT)
+	p.guildLine:SetJustifyH("LEFT")
+	local footY = Guildpage.FOOT_Y - p.kkExtra
+	p.guildRank = cardLine(p)
+	p.guildRank:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_LEFT, footY - 5)
+	p.guildRank:SetWidth(RECORD_ENDLESS_X - RECORD_LEFT - 4)
+	p.arrows = {}
+	for i, text in ipairs({ "<", ">" }) do
+		local arrow = button(p, Guildpage.ARROW_W, function()
+			p.kkPage = p.kkPage + (i == 1 and -1 or 1)
+			refresh(p)
+		end)
+		arrow:SetText(text)
+		arrow:SetPoint("TOPLEFT", p, "TOPLEFT",
+			RECORD_RIGHT - (i == 1 and 2 * Guildpage.ARROW_W + Guildpage.COUNT_W or Guildpage.ARROW_W), footY)
+		p.arrows[i] = arrow
+	end
+	p.guildPage = label(p)
+	p.guildPage:SetWidth(Guildpage.COUNT_W)
+	p.guildPage:SetPoint("TOPLEFT", p, "TOPLEFT", RECORD_RIGHT - Guildpage.ARROW_W - Guildpage.COUNT_W, footY - 5)
+	p.share = button(p, Guildpage.SHARE_W, function()
+		ns.Guild.setOn(true)
+		refresh(p)
+	end)
+	p.share:SetPoint("TOP", p, "TOP", 0, Guildpage.SHARE_Y - p.kkExtra)
+end
+
 local function buildRecordTabs(p)
 	local L = ns.L
-	local names = { { "mine", L.RECORD_TAB_MINE }, { "friends", L.RECORD_TAB_FRIENDS } }
+	local names = { { "mine", L.RECORD_TAB_MINE }, { "friends", L.RECORD_TAB_FRIENDS }, { "guild", L.RECORD_TAB_GUILD } }
 	p.tabs, p.kkTab = {}, "mine"
 	local left = -(#names * RECORD_TAB_W + (#names - 1) * RECORD_TAB_GAP) / 2
 	for i, tab in ipairs(names) do
 		local t = Panels.tab(p, RECORD_TAB_W, RECORD_TAB_H, left + (i - 1) * (RECORD_TAB_W + RECORD_TAB_GAP),
 			RECORD_TAB_Y, tab[2], function(self)
-				p.kkTab = self.kkTab
+				p.kkTab, p.kkPage = self.kkTab, 1
+				if p.kkTab == "guild" then
+					ns.Guild.opened()
+				end
 				refreshRecords(p)
 			end)
 		t.kkTab = tab[1]
@@ -1600,8 +1747,13 @@ local function buildRecords(p)
 		p.kkExtra = TABS_ROOM
 		growPanel(p, TABS_ROOM)
 		buildRecordTabs(p)
+		Guildpage.build(p, refreshRecords)
+		p.kkPage = 1
 		p:HookScript("OnShow", function()
 			ns.Friends.opened()
+			if p.kkTab == "guild" then
+				ns.Guild.opened()
+			end
 		end)
 	end
 	local headY = HEAD_Y - p.kkExtra
@@ -1631,8 +1783,8 @@ local function buildRecords(p)
 		p.recent[i] = f
 	end
 	p:SetScript("OnUpdate", function(self)
-		local ran, heard = ns.Leaderboard.update(), ns.Friends.update()
-		if ran or heard then
+		local ran, heard, guild = ns.Leaderboard.update(), ns.Friends.update(), ns.Guild.changed()
+		if ran or heard or guild then
 			refreshRecords(self)
 		end
 	end)
@@ -1640,10 +1792,10 @@ end
 
 ---------------------------------------------------------------------------
 -- Options: the brag's mute and channel, the spell-sound mute, the
--- choice of what combat does, the friends' scores where they exist
--- (Friends.available) and the version notice's switch, opened by the title
--- bar's gear. Each control writes through Brag, Skin, Fade, Friends or
--- VersionCheck, the same calls the game's settings panel makes, and every
+-- choice of what combat does, the friends' and guild's scores where they
+-- exist (Friends.available) and the version notice's switch, opened by the
+-- title bar's gear. Each control writes through Brag, Skin, Fade, Friends,
+-- Guild or VersionCheck, the same calls the game's settings panel makes, and every
 -- refresh reads the setting back: a change they refuse shows as refused,
 -- and one made elsewhere shows here.
 
@@ -1656,8 +1808,9 @@ local RADIO_STEP = 80
 local RADIO_LABEL_W = RADIO_STEP - OPTION_RADIO - 8
 local MUTE_Y, SOUND_Y, CHANNEL_Y, RADIO_Y = -42, -68, -100, -118
 local COMBAT_Y, COMBAT_RADIO_Y, VERSION_Y, OPTION_HINT_Y = -144, -162, -188, -218
--- The friends' box takes the version notice's place, which moves down by
--- this with the hint under it; the panel grows by as much.
+-- The friends' box takes the version notice's place and the guild's the one
+-- under it. Each moves the notice and the hint under it down by this, and
+-- grows the panel by as much.
 local FRIENDS_ROOM = 26
 
 -- A check button of template at x, y from the panel's top left, its label
@@ -1811,6 +1964,9 @@ local function refreshOptions(p)
 		p.friends.labelText:SetText(L.SETTING_FRIENDS)
 		p.friends:SetChecked(ns.Friends.isOn())
 		setOptionEnabled(p.friends, open)
+		p.guild.labelText:SetText(L.SETTING_GUILD)
+		p.guild:SetChecked(ns.Guild.isOn())
+		setOptionEnabled(p.guild, open)
 	end
 	p.version.labelText:SetText(L.SETTING_VERSION)
 	p.version:SetChecked(VersionCheck.isOn())
@@ -1887,6 +2043,16 @@ local function buildOptions(p)
 		p.friends:SetScript("OnEnter", function(self)
 			showTooltip(self, ns.L.SETTING_FRIENDS, { line(ns.L.SETTING_FRIENDS_TIP, WHITE) })
 		end)
+		p.guild = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y - extra, OPTION_LABEL_W,
+			function(self)
+				ns.Guild.setOn(self:GetChecked() and true or false)
+				refreshOptions(p)
+			end)
+		p.guild:SetScript("OnEnter", function(self)
+			showTooltip(self, ns.L.SETTING_GUILD, { line(ns.L.SETTING_GUILD_TIP, WHITE) })
+		end)
+		growPanel(p, FRIENDS_ROOM)
+		extra = extra + FRIENDS_ROOM
 	end
 
 	p.version = optionButton(p, "UICheckButtonTemplate", OPTION_CHECK, OPTION_LEFT, VERSION_Y - extra, OPTION_LABEL_W, function(self)
@@ -1918,6 +2084,8 @@ local function buildOptions(p)
 	if p.friends then
 		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends
 		p.settingsWidgets[#p.settingsWidgets + 1] = p.friends.labelText
+		p.settingsWidgets[#p.settingsWidgets + 1] = p.guild
+		p.settingsWidgets[#p.settingsWidgets + 1] = p.guild.labelText
 	end
 	for _, radios in ipairs({ p.channels, p.combats }) do
 		for _, r in ipairs(radios) do

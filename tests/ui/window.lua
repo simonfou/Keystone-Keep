@@ -729,8 +729,9 @@ local function visible(msg)
 end
 
 -- The lines /kk state prints, as the chat shows them, past its prefix;
--- at most 10 (the friends' scores have one on Forever only), each at
--- most 100 characters shown in full.
+-- at most 11, so that one screenshot holds them (the friends' and the
+-- guild's scores have one each on Forever only), each at most 100
+-- characters shown in full.
 local PREFIX = "Keystone Keep: "
 local function stateLines(c, what)
   c.takePrinted()
@@ -742,7 +743,7 @@ local function stateLines(c, what)
     eq(v:sub(1, #PREFIX), PREFIX, what .. ": the chat prefix")
     out[#out + 1] = v:sub(#PREFIX + 1)
   end
-  check(#out >= 1 and #out <= 10, what .. ": " .. #out .. " lines")
+  check(#out >= 1 and #out <= 11, what .. ": " .. #out .. " lines")
   return out
 end
 
@@ -781,7 +782,7 @@ local function has(lines, text)
   return false
 end
 
-test("/kk state: at most ten lines of at most 100 characters in every state, and it changes nothing", function()
+test("/kk state: at most eleven lines of at most 100 characters in every state, and it changes nothing", function()
   -- Before the window exists.
   local c = T.client()
   local ns = c.loadAddon()

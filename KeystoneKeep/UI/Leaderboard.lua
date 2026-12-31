@@ -1,17 +1,19 @@
 local addonName, ns = ...
 
 -- The leaderboard's rows and its replay verifier, over the saved records
--- (Sim.Records) and the runs friends sent (UI/Friends.lua, which sends and
--- reads every message).
+-- (Sim.Records), the runs friends sent (UI/Friends.lua) and the scores guild
+-- members sent (UI/Guild.lua). Those two files send and read every message.
 --
 -- The verifier plays each class's best record, then its best Endless
 -- run, again, then each friend's two, headless: a few ticks a frame
 -- within BUDGET_MS, and never more than MAX_TICKS (a client without its
 -- profiling clock reads no time passing), from the leaderboard panel's
--- OnUpdate, so only while that panel shows, and never in combat. A record
+-- OnUpdate, and never in combat. A record
 -- waits its turn in the classes' order, then the friends'; starting one
 -- takes a frame of its own. The verdict is kept in the saved record, so
 -- each record plays once.
+-- The player's two runs the guild waits for go first. They alone also play
+-- with the panel closed (UI/Guild.lua drives them).
 
 local Leaderboard = {}
 ns.Leaderboard = Leaderboard
@@ -74,7 +76,7 @@ end
 -- classes' order. One found to differ is no best.
 function Leaderboard.best(kind)
 	local s = store()
-	local entry, r
+	local entry, r, filed
 	for _, class in ipairs(s and ns.Main.classes() or {}) do
 		local e = s[kind][class]
 		local other = e and e.verdict ~= ns.Sim.Records.DIFFERS and recordOf(e)
@@ -91,18 +93,30 @@ function Leaderboard.best(kind)
 				end
 			end
 			if better then
-				entry, r = e, other
+				entry, r, filed = e, other, class
 			end
 		end
 	end
-	return entry, r
+	return entry, r, filed
+end
+
+-- The player's best win or best Endless run that still has to play again
+-- before the guild can be told of it: its entry, kind and class, or nil.
+function Leaderboard.unchecked()
+	for _, kind in ipairs({ "best", "endless" }) do
+		local entry, r, class = Leaderboard.best(kind)
+		if entry and not entry.verdict and not isOlder(entry, r) then
+			return entry, kind, class
+		end
+	end
+	return nil
 end
 
 -- Called by Main.onProgress once per ended run that counts (a win that
 -- goes on into Endless counts at the win, then once its Endless ends):
 -- notes it, drops the replay of a best it replaced, and tells the friends
--- when it is the player's best over every class. Returns true when it
--- became its class's best (or best Endless).
+-- and the guild when it is the player's best over every class. Returns true
+-- when it became its class's best (or best Endless).
 function Leaderboard.onRunEnd(world)
 	local s = store()
 	if not s then
@@ -121,6 +135,7 @@ function Leaderboard.onRunEnd(world)
 	local kind = world.endless and "endless" or "best"
 	if Leaderboard.best(kind) == s[kind][world.header.class] then
 		ns.Friends.onNewBest(kind)
+		ns.Guild.onNewBest()
 	end
 	return true
 end
@@ -258,6 +273,49 @@ function Leaderboard.friendRows()
 	return rows
 end
 
+-- Orders two rows of the Guild page: a win before none, this copy's rules
+-- before others', then the higher keystone, the better Endless run, the name.
+local function guildBefore(a, b)
+	if (a.keystone > 0) ~= (b.keystone > 0) then
+		return a.keystone > 0
+	elseif a.older ~= b.older then
+		return b.older
+	elseif a.keystone ~= b.keystone then
+		return a.keystone > b.keystone
+	end
+	local ka, kb = a.endless and a.endless.keystone or 0, b.endless and b.endless.keystone or 0
+	if ka ~= kb then
+		return ka > kb
+	end
+	local wa, wb = a.endless and a.endless.wave or 0, b.endless and b.endless.wave or 0
+	if wa ~= wb then
+		return wa > wb
+	end
+	return (a.name or "") < (b.name or "")
+end
+
+-- The Guild page's rows, ranked: the player's best over every class, then
+-- one a member heard: { name (nil: the player), class (nil: no win),
+-- keystone, sim, older, endless = { class, keystone, wave, sim } }.
+function Leaderboard.guildRows()
+	local rows = {}
+	local function add(name, win, run)
+		local sim = ns.Sim.SIM_VERSION
+		local of = win or run
+		rows[#rows + 1] = { name = name, class = win and win.class, keystone = win and win.keystone or 0,
+			sim = of and of.sim, older = of ~= nil and of.sim ~= sim,
+			endless = run and { class = run.class, keystone = run.keystone, wave = run.wave, sim = run.sim } }
+	end
+	local _, win = Leaderboard.best("best")
+	local _, run = Leaderboard.best("endless")
+	add(nil, win, run)
+	for _, m in ipairs(ns.Guild.members()) do
+		add(m.name, m.best, m.endless)
+	end
+	table.sort(rows, guildBefore)
+	return rows
+end
+
 -- The last runs played, newest first, as saved.
 function Leaderboard.recent()
 	local s = store()
@@ -321,9 +379,27 @@ local function startNext(s)
 	return nil
 end
 
+-- The player's two runs the guild waits for, ahead of every other record:
+-- what start answers, or nil when none waits.
+local function startShared()
+	if not ns.Guild.checking() then
+		return nil
+	end
+	local entry, kind, class = Leaderboard.unchecked()
+	if not entry then
+		return nil
+	end
+	local started = start(entry, kind, class)
+	if started then
+		started.shared = true
+	end
+	return started
+end
+
 -- One frame of the verifier. Returns true when a row changed: a replay
--- started or ended, or its percent moved.
-function Leaderboard.update()
+-- started or ended, or its percent moved. With sharedOnly (the guild's
+-- check, the Leaderboard closed) only the runs the guild waits for play.
+function Leaderboard.update(sharedOnly)
 	if ns.state.inCombat then
 		return false
 	end
@@ -331,11 +407,14 @@ function Leaderboard.update()
 	if not s then
 		return false
 	end
-	if current and not currentStands(s) then
+	if current and (not currentStands(s) or (sharedOnly and not current.shared)) then
 		current = nil
 	end
 	if not current then
-		local started = startNext(s)
+		local started = startShared()
+		if started == nil and not sharedOnly then
+			started = startNext(s)
+		end
 		if started then
 			current = started
 		end
