@@ -242,3 +242,19 @@ test("release: the TOC and the changelog's newest released section carry one ver
   check(T.readFile("README.md"):find("(off at install)", 1, true), "the README says it is off at install")
   check(T.readFile("docs/store.md"):find("which is off at first", 1, true), "the store text says it is off at first")
 end)
+
+-- The owner's ask: the release checks that the README and the store text
+-- match what 0.1.4 ships: the Guild tab with sharing on at install, the
+-- easy early achievements with starter shoulders, the hero on the main
+-- menu and the Brag button.
+test("release: the README and store text name the Guild tab sharing on at install, the easy achievements, the hero on the menu and the Brag button", function()
+  local readme, store = T.readFile("README.md"), T.readFile("docs/store.md")
+  check(readme:gsub("%s+", " "):find("is on at install", 1, true), "the README says guild sharing is on at install")
+  check(store:find("is on at first", 1, true), "the store text says guild sharing is on at first")
+  for _, text in ipairs({ readme, store }) do
+    check(text:find("Guild tab", 1, true), "the Guild tab")
+    check(text:find("starter shoulders", 1, true), "the starter shoulders")
+    check(text:find("Brag", 1, true), "the Brag button")
+    check(text:find("main menu", 1, true), "the hero on the main menu")
+  end
+end)
