@@ -170,6 +170,8 @@ L.STATE_PANELS_FMT = "Panels: setup %s, talents %s, draft %s"
 -- at.
 L.STATE_HERO_FMT = "Hero: %s"
 L.STATE_HERO_FAILED_FMT = "Hero: failed at %s"
+L.STATE_MENU_HERO_FMT = "menu figure: %s"
+L.STATE_MENU_HERO_FAILED_FMT = "menu figure: failed at %s"
 L.STATE_HERO_NONE = "none"
 L.STATE_HERO_LOADING = "loading"
 L.STATE_HERO_SHOWN = "shown"

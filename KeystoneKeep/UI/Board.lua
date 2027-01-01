@@ -159,8 +159,9 @@ local CTL_FROZEN = 2
 -- end boss.
 local RING_SCALE = 1.25
 local BOSS_RING_SCALE = 1.4
--- The board's side at the default window on a 768-unit UIParent: a
--- look's px floor holds at this side and grows in proportion.
+-- The board's side at a window 40% as tall as a 768-unit UIParent, which
+-- the looks' sizes call the default window: a look's px floor holds at
+-- this side and grows in proportion.
 local REF_SIDE = 251
 -- The ARTWORK sublevels of a token's ring, portrait and frame, by rank:
 -- each rank over the one before. summon and pet are the keep's, over a

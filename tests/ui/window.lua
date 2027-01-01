@@ -791,7 +791,7 @@ test("/kk state: at most eleven lines of at most 100 characters in every state, 
   local lines = readState(c, ns, "before login")
   check(has(lines, L.STATE_NO_WINDOW) and has(lines, L.STATE_NO_RUN), "before login: no window, no run")
   eq(#lines, 7, "before login: the frame lines left out")
-  eq(lines[6], "Hero: none", "before login: no hero")
+  eq(lines[6], "Hero: none; menu figure: none", "before login: no hero")
   -- No run, never shown, then shown.
   c.fire("PLAYER_LOGIN")
   lines = readState(c, ns, "no run, never shown")
@@ -799,7 +799,7 @@ test("/kk state: at most eleven lines of at most 100 characters in every state, 
   c.slash("/kk")
   lines = readState(c, ns, "no run, shown")
   eq(#lines, 9, "no run, shown: nine lines")
-  eq(lines[8], "Hero: none", "the hero line: no hero on Classic Era")
+  eq(lines[8], "Hero: none; menu figure: none", "the hero line: no hero on Classic Era")
   check(lines[7]:find("^Panels: setup 1/1/"), "the setup panel shown: " .. lines[7])
   eq(lines[1], "Version test, SIM_VERSION " .. ns.Sim.SIM_VERSION .. ", FMT " .. ns.Sim.FMT, "the version line")
 

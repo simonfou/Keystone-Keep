@@ -67,7 +67,7 @@ local function heroed(opts, best, before, content, extra)
   end
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua", "UI/Outfit.lua", "UI/Menu.lua", "UI/Achievements.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Hero.lua", "UI/Skin.lua", "UI/Outfit.lua", "UI/Menu.lua", "UI/Achievements.lua" }) do
     c.load(rel, bns)
   end
   if bns.db then bns.Achievements.update() end
@@ -107,7 +107,7 @@ end
 -- The hero's holder, scene and actor, or nil before the first is made.
 local function hero(bns, c)
   for _, f in ipairs(c.frames) do
-    if f.kind == "ModelScene" and f.parent ~= bns.Board.frame then return f.parent, f, f.actors[1] end
+    if f.kind == "ModelScene" and f.parent.parent == bns.Board.frame then return f.parent, f, f.actors[1] end
   end
   return nil
 end
@@ -221,12 +221,12 @@ test("hero: a refused try-on, or data still pending past the settle, keeps the d
         if heroCalls(bns, c, "TryOn") > 0 then break end
       end
       check(heroCalls(bns, c, "TryOn") > 0, what .. ": dressed")
-      eq(status(bns), "failed " .. bns.Skin.FAILED_TRY_ON, what .. ": given up at the dress")
+      eq(status(bns), "failed " .. bns.Hero.FAILED_TRY_ON, what .. ": given up at the dress")
       eq(unitLoads(c), 1, what .. ": one unit model, no second")
       play(bns, c, w, 200, worn, what)
       check(not heroShows(bns, c), what .. ": never shown")
       eq(displayShown(bns, c), 4588, what .. ": the display")
-      eq(status(bns), "failed " .. bns.Skin.FAILED_TRY_ON, what .. ": still failed after the next tries")
+      eq(status(bns), "failed " .. bns.Hero.FAILED_TRY_ON, what .. ": still failed after the next tries")
     end
   end
 
@@ -236,7 +236,7 @@ test("hero: a refused try-on, or data still pending past the settle, keeps the d
   local pending = outfit(bns, c, "SHAMAN")
   for _ = 1, 200 do
     play(bns, c, w, 1, pending, "pending")
-    if status(bns) == "failed " .. bns.Skin.FAILED_SETTLE then break end
+    if status(bns) == "failed " .. bns.Hero.FAILED_SETTLE then break end
   end
   check(not heroShows(bns, c), "pending: never shown")
   local tries = heroCalls(bns, c, "Undress")
@@ -266,7 +266,7 @@ test("hero: an answer of nothing or a secret is no refusal, and shows only when 
     play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), answer .. ", no reader")
     check(not heroShows(bns, c), answer .. ", no reader: never shown")
     eq(displayShown(bns, c), 4588, answer .. ", no reader: the display")
-    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, answer .. ", no reader: given up")
+    eq(status(bns), "failed " .. bns.Hero.FAILED_SETTLE, answer .. ", no reader: given up")
   end
 end, nil, 0.4)
 
@@ -288,7 +288,7 @@ test("hero: try-ons that draw nothing never show a bare body, with the reader or
     check(not heroShows(bns, c), what .. ": never shown")
     eq(heroCalls(bns, c, "Undress") > 0, true, what .. ": dressed")
     eq(displayShown(bns, c), 4588, what .. ": the display")
-    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, what .. ": given up")
+    eq(status(bns), "failed " .. bns.Hero.FAILED_SETTLE, what .. ": given up")
   end
   -- The real content, every class at its starting look.
   for _, class in ipairs(ns.Content.classes) do
@@ -380,7 +380,7 @@ test("hero: a unit model that fails, raises or never loads keeps the display", f
     check(not heroShows(bns, c), case[1] .. ": never shown")
     eq(heroCalls(bns, c, "TryOn"), 0, case[1] .. ": never dressed")
     eq(displayShown(bns, c), 4588, case[1] .. ": the display")
-    eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, case[1] .. ": given up")
+    eq(status(bns), "failed " .. bns.Hero.FAILED_UNIT, case[1] .. ": given up")
   end
 end, nil, 0.4)
 
@@ -396,7 +396,7 @@ test("hero: geometry never ready or a slot not read back keeps the display", fun
     play(bns, c, w, 200, outfit(bns, c, "SHAMAN"), case[1])
     check(not heroShows(bns, c), case[1] .. ": never shown")
     eq(displayShown(bns, c), 4588, case[1] .. ": the display")
-    eq(status(bns), "failed " .. bns.Skin.FAILED_SETTLE, case[1] .. ": given up")
+    eq(status(bns), "failed " .. bns.Hero.FAILED_SETTLE, case[1] .. ": given up")
   end
 end)
 
@@ -555,7 +555,7 @@ test("hero: shown only after every gate: items, unit, dress, geometry, read back
   local fw = run("SHAMAN")
   play(fns, fc, fw, 70, {})
   local d, da = displayScene(fns, fc)
-  eq(status(fns), "failed " .. fns.Skin.FAILED_UNIT, "a unit model that fails")
+  eq(status(fns), "failed " .. fns.Hero.FAILED_UNIT, "a unit model that fails")
   eq(da.display, 4588, "its display stands in")
   check(da.unit == nil and a.display == nil, "the display's actor never holds the unit, nor the hero's a display")
   eq(select(4, scene:GetPoint(1)), select(4, d:GetPoint(1)), "centred on the same tower")
@@ -591,12 +591,12 @@ test("hero: the player's model changing drops the hero at once and loads it agai
     check(untilShown(bns, c, w, worn), what .. ": shown")
     local holder = hero(bns, c)
     local log = #select(2, hero(bns, c)).log
-    bns.Skin.onUnitModel("target")
+    bns.Hero.onUnitModel("target")
     play(bns, c, w, 5, worn, what)
     eq(#select(2, hero(bns, c)).log, log, what .. ": the target's model changes nothing")
     check(heroShows(bns, c), what .. ": still shown")
     if follow then c.followModel("player") end
-    bns.Skin.onUnitModel("player")
+    bns.Hero.onUnitModel("player")
     eq(holder.alpha, 0, what .. ": alpha 0 at once")
     play(bns, c, w, 1, worn, what)
     check(not heroShows(bns, c), what .. ": not shown")
@@ -994,7 +994,7 @@ test("hero: on Classic Era nothing of the hero is asked for or made", function()
   local c = T.client()
   local bns = { Content = OWN, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    "UI/Board.lua", "UI/Hero.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)
@@ -1053,14 +1053,14 @@ test("hero: the hero's state names the step a failure stopped at, and the next w
     play(bns, c, w, 1, worn, what)
     eq(status(bns), "loading 0", what .. ": loading")
     play(bns, c, w, 200, worn, what)
-    eq(status(bns), "failed " .. bns.Skin[case[2]], what .. ": failed at its step")
+    eq(status(bns), "failed " .. bns.Hero[case[2]], what .. ": failed at its step")
     eq(displayShown(bns, c), 4588, what .. ": the display stands in")
   end
   local bns, c = heroed()
   c.unitFails = true
   local w = run("SHAMAN")
   play(bns, c, w, 70, {})
-  eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, "failed")
+  eq(status(bns), "failed " .. bns.Hero.FAILED_UNIT, "failed")
   c.unitFails = false
   local w2 = run("SHAMAN", 5)
   play(bns, c, w2, 1, {})
@@ -1086,7 +1086,7 @@ test("hero: no creature display loads while the hero dresses again; a Druid's fo
       bns.Board.frame:Hide()
       bns.Board.frame:Show()
     else
-      bns.Skin.onUnitModel("player")
+      bns.Hero.onUnitModel("player")
     end
     local renders = 0
     for _ = 1, 200 do
@@ -1159,7 +1159,7 @@ test("hero: a slot that reads back a NaN or a negative appearance counts as empt
     play(b2, c2, w, 1, worn)
   end
   check(not heroShows(b2, c2), "a NaN chest: never shown")
-  eq(status(b2), "failed " .. b2.Skin.FAILED_SETTLE, "given up at the settle")
+  eq(status(b2), "failed " .. b2.Hero.FAILED_SETTLE, "given up at the settle")
 end)
 
 test("hero: 300 steady renders of a shown hero make no model, item or widget call and allocate nothing", function()
@@ -1452,7 +1452,7 @@ test("hero: on Classic Era the real content shows every class's display, and not
   local c = T.client()
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    "UI/Board.lua", "UI/Hero.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)
@@ -1616,7 +1616,7 @@ test("hero: a hero that failed for want of its model is loaded again behind its 
     local worn = outfit(bns, c, "SHAMAN")
     check(untilShown(bns, c, w, worn), what .. ": shown")
     withhold(c)
-    bns.Skin.onUnitModel("player")
+    bns.Hero.onUnitModel("player")
     for _ = 1, 100 do
       play(bns, c, w, 1, worn, what)
       if bns.Skin.heroStatus() == "failed" then break end
@@ -1652,9 +1652,9 @@ test("hero: a hero that failed for want of its model is loaded again behind its 
   local worn = outfit(bns, c, "SHAMAN")
   c.unitFails = true
   play(bns, c, w, 70, worn)
-  eq(status(bns), "failed " .. bns.Skin.FAILED_UNIT, "failed")
+  eq(status(bns), "failed " .. bns.Hero.FAILED_UNIT, "failed")
   c.unitFails = nil
-  bns.Skin.onUnitModel("player")
+  bns.Hero.onUnitModel("player")
   check(untilShown(bns, c, w, worn, 30), "the hero at the model change")
 end, nil, 0.4)
 
@@ -1741,7 +1741,7 @@ test("hero: /kk state's hero line reads loading, shown, or failed and the step a
     c.takePrinted()
     c.slash("/kk state")
     for _, line in ipairs(c.takePrinted()) do
-      local text = line:match("Hero: .*$")
+      local text = line:match("Hero: [^;]*")
       if text then return text end
     end
     return nil
@@ -2713,7 +2713,7 @@ test("hero kits: on Classic Era the skin's display plays none, not even a kit wi
   local c = T.client()
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Hero.lua", "UI/Skin.lua", "UI/Outfit.lua" }) do
     c.load(rel, bns)
   end
   local board = bns.Board.create(c.UIParent)

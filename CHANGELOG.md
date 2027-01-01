@@ -22,6 +22,9 @@ rules and the content are versioned separately inside the addon.
   bosses and 5,000 enemies, complete 75 codex entries, spend 10 points in The
   Keep and finish a run with 3 classes. None is earned before your third run
   ends. Earning all seven gives your hero starter shoulders.
+- Your hero stands on the main menu, between the class and the outfit,
+  dressed as in a run. It follows the class and outfit arrows. A window you
+  never resized opens a little taller on a small screen to make room for it.
 
 ### Changed
 

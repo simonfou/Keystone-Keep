@@ -319,7 +319,7 @@ test("ui: every button of the pause menu, the question and the end screen stays 
         eq(frame:GetWidth(), minW, what .. ": and width")
         check(math.abs(minH - screenH / 4) < 1e-9, what .. ": a quarter of the screen")
       elseif size == "default" then
-        eq(frame:GetHeight(), math.floor(screenH * 0.4 + 0.5), what .. ": the default height")
+        eq(frame:GetHeight(), ({ [768] = 361, [668] = 314, [1080] = 480 })[screenH], what .. ": the default height")
       else
         eq(frame:GetWidth(), frame.bounds[1], what .. ": the smallest width")
         eq(frame:GetHeight(), frame.bounds[4], what .. ": the largest height")

@@ -50,7 +50,11 @@ local STATUS_GAP_L, STATUS_GAP_R = 8, 4
 -- The narrowest window: the bar at its least and the button, with the
 -- status line 0 wide between them.
 local HUD_MIN_W = HP_LEFT + HP_MIN_W + STATUS_GAP_L + STATUS_GAP_R + ULT_W + ULT_RIGHT
+-- A window never resized opens DEFAULT_SHARE of the screen high, or, where
+-- that is under DEFAULT_HEIGHT units, up to TALL_SHARE: on a small screen
+-- the menu needs the room for the hero's figure at its usual text size.
 local DEFAULT_SHARE = 0.40
+local TALL_SHARE, DEFAULT_HEIGHT = 0.47, 480
 local MIN_SHARE = 0.25
 local MAX_SHARE = 0.75
 local DEFAULT_X = 40
@@ -205,7 +209,8 @@ local function bounds()
 end
 
 local function defaults()
-	local h = round(uiHeight() * DEFAULT_SHARE)
+	local screen = uiHeight()
+	local h = round(max(screen * DEFAULT_SHARE, min(screen * TALL_SHARE, DEFAULT_HEIGHT)))
 	return {
 		point = "LEFT",
 		relPoint = "LEFT",
@@ -1385,10 +1390,20 @@ end
 local STATE_CHARS = 85
 local PAUSE_ORDER = { "user", "menu", "combat" }
 -- The locale key of each hero state, and of each step a hero fails at
--- (Skin's FAILED_* values, in order).
+-- (Hero's FAILED_* values, in order).
 local HERO_STATES = { none = "STATE_HERO_NONE", loading = "STATE_HERO_LOADING", shown = "STATE_HERO_SHOWN" }
 local HERO_STEPS = { "STATE_HERO_ITEMS", "STATE_HERO_UNIT", "STATE_HERO_TRY_ON", "STATE_HERO_SETTLE",
 	"STATE_HERO_FRAMING" }
+
+-- A hero's line of /kk state, from its status.
+local function heroLine(L, line, failedLine, state, step)
+	if state == "failed" then
+		local key = HERO_STEPS[step]
+		return string.format(failedLine, key and L[key] or tostring(step))
+	end
+	local key = HERO_STATES[state]
+	return string.format(line, key and L[key] or tostring(state))
+end
 
 local function flag(L, v)
 	if v == nil then
@@ -1495,18 +1510,20 @@ local STATE = {
 			return string.format(L.STATE_PANELS_FMT, looks(p.setup), p.talents and looks(p.talents) or "-", looks(p.draft))
 		end
 	end },
+	-- One line for both heroes: with friends and guild sharing on, the other
+	-- entries already fill the rest of the limit.
 	{ "hero", function(L)
 		local Skin = ns.Skin
 		local state, step = "none", 0
 		if Skin and Skin.heroStatus then
 			state, step = Skin.heroStatus()
 		end
-		if state == "failed" then
-			local key = HERO_STEPS[step]
-			return string.format(L.STATE_HERO_FAILED_FMT, key and L[key] or tostring(step))
+		local run = heroLine(L, L.STATE_HERO_FMT, L.STATE_HERO_FAILED_FMT, state, step)
+		state, step = "none", 0
+		if ns.MenuHero then
+			state, step = ns.MenuHero.status()
 		end
-		local key = HERO_STATES[state]
-		return string.format(L.STATE_HERO_FMT, key and L[key] or tostring(state))
+		return run .. "; " .. heroLine(L, L.STATE_MENU_HERO_FMT, L.STATE_MENU_HERO_FAILED_FMT, state, step)
 	end },
 	{ "friends", function(L)
 		if not ns.Friends.available() then

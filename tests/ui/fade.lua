@@ -132,10 +132,12 @@ test("fade: with the setting on, combat keeps the window up, faint and out of th
 end, nil, 1)
 
 test("fade: combat that fades the window while it is dragged or sized lets go of it and keeps its place", function()
-  -- It opens 40 from the left edge, its top at 810, 384 by 432.
+  -- From a window saved 40 from the left edge, its top at 810, 384 by 432.
   for _, case in ipairs({ { "dragged", "240 710 384 432" }, { "sized", "40 810 584 532" } }) do
     local what = case[1] .. ": "
-    local c, ns, window = client(fading())
+    local saved = fading()
+    saved.window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 54, w = 384, h = 432 }
+    local c, ns, window = client(saved)
     c.slash("/kk")
     local function fight()
       startFight(c)

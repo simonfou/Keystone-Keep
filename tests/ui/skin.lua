@@ -32,7 +32,7 @@ local function skinned(opts, extra, before, more)
   local bns = { Content = ns.Content, Sim = Sim }
   for k, v in pairs(extra or {}) do bns[k] = v end
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "Locales/enUS.lua",
-    "UI/Board.lua", "UI/Impacts.lua", "UI/Skin.lua" }) do
+    "UI/Board.lua", "UI/Impacts.lua", "UI/Hero.lua", "UI/Skin.lua" }) do
     c.load(rel, bns)
   end
   for _, rel in ipairs(more or {}) do c.load(rel, bns) end
@@ -1499,7 +1499,7 @@ test("skin: a failed Cat leaves the square, and the next form retries", function
 end)
 
 test("skin: the model code never uses a PlayerModel or SetModelAlpha", function()
-  for _, rel in ipairs({ "UI/Skin.lua", "Compat/Model.lua" }) do
+  for _, rel in ipairs({ "UI/Hero.lua", "UI/Skin.lua", "Compat/Model.lua" }) do
     local src = T.readFile(T.root .. "/KeystoneKeep/" .. rel)
     check(not src:find("PlayerModel", 1, true), rel .. ": no PlayerModel")
     check(not src:find("SetModelAlpha", 1, true), rel .. ": no SetModelAlpha")

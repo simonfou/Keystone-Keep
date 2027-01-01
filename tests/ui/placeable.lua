@@ -213,7 +213,7 @@ end)
 
 test("placeable: the icon stays in the board's bottom right corner at the smallest window and at both default windows", function()
   local cases = {
-    { "768 units tall", { screenW = 1365, screenH = 768 }, nil, 20, 11 },
+    { "768 units tall", { screenW = 1365, screenH = 768 }, nil, 23, 12 },
     { "1200 units tall", { screenW = 2133, screenH = 1200 }, nil, 32, 16 },
     { "the smallest window", { screenW = 1365, screenH = 768 }, { point = "CENTER", relPoint = "CENTER", x = 0, y = 0, w = 1, h = 1 }, 20, 11 },
     { "a large window dragged to its smallest", { screenW = 2133, screenH = 1200 }, "shrink", 20, 11 },

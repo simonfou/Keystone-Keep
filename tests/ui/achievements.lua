@@ -303,6 +303,9 @@ end, nil, 1)
 -- won +11 and Paladin nothing, the Warrior chosen.
 local function opened(classic)
   local c, ns = session({ profile = profileOf({ WARRIOR = 11 }), settings = { class = "WARRIOR" } }, classic)
+  -- The menu's figure asks for its own pieces as the window opens: the
+  -- requests counted are the panel's.
+  for id in pairs(c.itemRequests) do c.itemRequests[id] = nil end
   c.click(ns.Menu.tile("achievements"))
   eq(ns.Panels.current(), "achievements", "the Achievements panel")
   return c, ns, ns.Panels.frames.achievements

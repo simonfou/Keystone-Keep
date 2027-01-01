@@ -330,7 +330,7 @@ test("affixes: the title bar shows the affix icons only where the widest title k
       if f.parent == window and f.scripts.OnSizeChanged then area = f end
     end
     local first
-    for w = math.floor(window:GetWidth()) - 30, 420 do
+    for w = math.ceil(window.bounds[1]), 420 do
       window:SetWidth(w)
       area.scripts.OnSizeChanged(area, area:GetWidth(), area:GetHeight())
       local _, shown = titleBar(c, ans)

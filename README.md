@@ -95,6 +95,8 @@ unless the mouse is over it, and the run plays on.
   the codex completed, and Endless waves reached. They unlock the hero's
   outfits (22), each class's second dungeon set among them, and the pieces of
   its tier 1 set.
+- **Your hero on the main menu**: it stands under the class, dressed as in a
+  run, and follows the class and outfit arrows.
 - **Impacts**: each hit of the tower's abilities shows on the enemy it lands
   on, as a short flat animation of the game's own spell art: a beam of light
   under Moonfire, a slash and blood under a blade, a burst over its area where

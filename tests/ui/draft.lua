@@ -1102,7 +1102,7 @@ local function skipDraft(class, size, healBp)
   if size == "smallest" then
     eq(frame:GetHeight(), frame.bounds[2], class .. ": the window at its smallest height")
   else
-    eq(frame:GetHeight(), math.floor(c.screenH * 0.4 + 0.5), class .. ": the window at its default height")
+    eq(frame:GetHeight(), 480, class .. ": the window at its default height on a 1080-unit screen")
   end
   c.seedRandom(3)
   c.click(ans.Panels.frames.setup.start)

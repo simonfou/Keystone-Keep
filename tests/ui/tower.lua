@@ -936,7 +936,7 @@ local function skinnedTower(opts)
   local c = T.client(opts)
   local bns = { Content = ns.Content, Sim = Sim }
   for _, rel in ipairs({ "Compat/Client.lua", "Compat/Api.lua", "Compat/Model.lua", "UI/Board.lua", "UI/Tower.lua",
-    "UI/Skin.lua" }) do
+    "UI/Hero.lua", "UI/Skin.lua" }) do
     c.load(rel, bns)
   end
   bns.Board.create(c.UIParent):SetSize(500, 500)

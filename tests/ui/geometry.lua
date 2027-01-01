@@ -1,15 +1,16 @@
 -- The window's place and size: the title bar moves it and its bottom right
 -- corner sizes it, between 25% and 75% of the screen's height (design.md
 -- section 3), and a /reload brings it back as it was left. On a 1920 by
--- 1080 screen, where it opens 40 from the left edge, 384 by 432.
+-- 1080 screen, from a window saved 40 from the left edge, 384 by 432.
 
 local T = ...
 local test, eq, check, deepCopy = T.test, T.eq, T.check, T.deepCopy
 local place, grip = T.place, T.grip
 
--- A client on saved with the window open.
+-- A client on saved, or else on a saved window, with the window open.
 local function session(saved)
-  local c = T.client({ saved = saved })
+  local c = T.client({ saved = saved
+    or { window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 54, w = 384, h = 432 } } })
   local ns = c.start()
   c.slash("/kk")
   return c, ns

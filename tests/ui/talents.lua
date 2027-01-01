@@ -209,10 +209,10 @@ T.eachClass("the Talents screen shows its tree left of the divider and The Keep 
     check(spec.nodeN > 0 and spec.keepN > 0, class .. ": a tree and The Keep")
     local icons = spec.nodeN + spec.keepN
     if size == "default" then
-      -- The arena area of the default window: 251 by 255 units.
+      -- The arena area of the default window: 305 by 309 units.
       local area = p.parent
-      eq(("%.0f x %.0f"):format(area:GetWidth(), area:GetHeight()), "251 x 255", class .. ": the default arena area")
-      eq(("%.3f"):format(p:GetScale()), "0.765", class .. ": the Talents screen's scale")
+      eq(("%.0f x %.0f"):format(area:GetWidth(), area:GetHeight()), "305 x 309", class .. ": the default arena area")
+      eq(("%.3f"):format(p:GetScale()), "0.930", class .. ": the Talents screen's scale")
     else
       eq(p:GetScale(), 0.7, class .. ": the smallest window's scale")
     end

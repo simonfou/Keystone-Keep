@@ -24,6 +24,7 @@ local function hooked(content)
   local c = T.client()
   local bns = { Content = content or ns.Content }
   c.load("UI/Board.lua", bns)
+  c.load("UI/Hero.lua", bns)
   for _, m in ipairs(MODULES) do c.load("UI/" .. m.name .. ".lua", bns) end
   local calls, order = {}, {}
   for _, m in ipairs(MODULES) do

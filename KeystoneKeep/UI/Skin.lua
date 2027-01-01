@@ -43,29 +43,16 @@ local addonName, ns = ...
 -- one that raises on it, plays none.
 --
 -- The hero, on Forever: a skin's hero entry draws the player's own
--- character, dressed in the outfit the class's best keystone gives
--- (Skin.outfit), or the armour of the outfit the player chose for the
--- class (UI/Outfit.lua), on a scene of its own under a holder frame. A
--- new choice dresses it again at the next render. Each world
--- dresses it afresh: every item's data is requested and waited for, then
--- the unit's model is loaded, undressed and dressed, and the gates (no
--- try-on refused, the model and its geometry ready, every slot read
--- back as the outfit dresses it, or every try-on answered Success where
--- the client has no reader, a settle, a framing) pass before the
--- holder's alpha rises above 0, in syncHero() only. Anything that may
--- have touched the model (a new world, the board hidden, the player's
--- model changing) drops the alpha to 0 at once and dresses it again.
--- While the hero is under way the skin's display neither loads nor
--- shows: the square stands in. Once the hero has failed, the skin's
--- display stands in, or the square without one, and heroStatus() names
--- the step that failed. The client can withhold the player's model for a
--- while, around a loading screen for one, so a failed hero is loaded
--- again after RETRY_SECONDS or at once when the model changes, behind the
--- stand-in, which leaves only when the hero shows. Items' data is not
--- asked for twice: that failure lasts the world. A state that holds
--- shows its display over the hero, loading or shown, which stays dressed
--- under alpha 0. While the hero shows, the hero's own attack and cast
--- play on it.
+-- character on a scene of its own, loaded and dressed by UI/Hero.lua. A
+-- new world dresses it afresh, and so does a new choice of outfit, at
+-- the next render; the board hidden and the player's model changing drop
+-- it at once and dress it again. While the hero is under way the skin's
+-- display neither loads nor shows: the square stands in. Once the hero
+-- has failed, the skin's display stands in, or the square without one,
+-- and heroStatus() names the step that failed. A state that holds shows
+-- its display over the hero, loading or shown, which stays dressed under
+-- alpha 0. While the hero shows, the hero's own attack and cast play on
+-- it.
 
 local Skin = {}
 ns.Skin = Skin
@@ -126,23 +113,6 @@ local PENDING_MAX = 48
 local KIT_SECONDS = 3
 Skin.KIT_SECONDS = KIT_SECONDS
 
--- The hero's waits, in seconds of renders: its items' data, the unit's
--- model, and the settle after dressing (at least, at most). A try-on
--- that waits on data is tried again every REDRESS_GAP.
-local ITEM_SECONDS = 6
-local UNIT_SECONDS = 3
--- Seconds of renders a failed hero's stand-in shows before the next try.
-local RETRY_SECONDS = 5
-local SETTLE_MIN = 0.5
-local SETTLE_MAX = 3
-local REDRESS_GAP = 0.5
-
--- The steps a hero fails at: its items' data, the unit's model, a try-on
--- refused (or a dress call that raised), the settle, the framing.
-Skin.FAILED_ITEMS, Skin.FAILED_UNIT, Skin.FAILED_TRY_ON, Skin.FAILED_SETTLE, Skin.FAILED_FRAMING = 1, 2, 3, 4, 5
-local FAILED_ITEMS, FAILED_UNIT, FAILED_TRY_ON = Skin.FAILED_ITEMS, Skin.FAILED_UNIT, Skin.FAILED_TRY_ON
-local FAILED_SETTLE, FAILED_FRAMING = Skin.FAILED_SETTLE, Skin.FAILED_FRAMING
-
 -- The armour slots, in the order keystones 1 to 8 earn the set's pieces;
 -- keystone PRESTIGE earns the prestige weapon, and a best above it
 -- dresses as PRESTIGE. The tier 1 pieces, of the slots in TIER1_SLOTS,
@@ -157,10 +127,6 @@ Skin.TIER1_SLOTS = { "feet", "hands", "legs", "shoulder", "chest", "head" }
 local INVSLOT = { head = 1, shoulder = 3, chest = 5, waist = 6, legs = 7, feet = 8, wrist = 9, hands = 10 }
 local MAIN_HAND, OFF_HAND = 16, 17
 local MAIN_NAME, OFF_NAME = "MAINHANDSLOT", "SECONDARYHANDSLOT"
--- The slots read back empty on a dressed hero when its outfit leaves
--- them bare: the head, the shoulders, and the shirt, back and tabard no
--- outfit holds.
-local BARE = { INVSLOT.head, INVSLOT.shoulder, 4, 15, 19 }
 local EMPTY = {}
 
 local min, floor = math.min, math.floor
@@ -214,49 +180,29 @@ local function stopKit()
 	kitActor, kitUntil, kitSound = nil, nil, nil
 end
 
--- The hero: its holder, scene and actor, made on the first hero to dress
--- and reused. heroState is "none", "items" (waiting for the items' data),
--- "unit" (the unit's model loading), "dress" (dressed, settling),
--- "shown" or "failed". The outfit: item ids, "item:<id>" links, the hand
--- each takes (nil: wherever it goes) and the slot read back; and the
--- slots of BARE it leaves empty.
-local holder, heroScene, heroActor
-local heroState = "none"
--- The step a failed hero stopped at (one of the Skin.FAILED_* below), 0
--- while none failed.
-local heroFailed = 0
-local heroN, heroBareN = 0, 0
-local heroId, heroLink, heroHand, heroSlot, heroBare = {}, {}, {}, {}, {}
--- The tier 1 slots the class has unlocked, then those its run's win
--- would unlock: heroStart's, filled again at each start.
-local heroTier1 = {}
-local heroZoom, heroAttack, heroCast
--- The race id the hero's unit loads as, nil for the player's own.
-local heroRace
-local heroWaited, heroPolledAt, heroDressedAt = 0, 0, 0
--- Whether the client took the current load of the unit's model.
-local heroTaken = false
--- Whether the last dress waits on data, whether every try-on of it
--- answered Success, and whether the next render dresses again.
-local heroPending, heroSure, heroRedress = false, false, false
--- Whether the hero shows this render, and what the holder and the scene
--- were last given.
+-- The board's hero (UI/Hero.lua). heroOn: whether it shows this render;
+-- the scale and pause are what its scene was last given.
+local hero = ns.Hero.new(HERO_ROOM)
 local heroOn = false
-local heroVisible, heroAlpha, heroScale, heroPaused = false, 0, nil, nil
+local heroScale, heroPaused
 
 local function now()
 	local Api = ns.Api
 	return Api and Api.time() or 0
 end
 
-local function heroClient()
-	local Client = ns.Client
-	return Client ~= nil and Client.key == "forever"
-end
+local heroClient = ns.Hero.client
 
 -- The First Steps achievement's shoulders, by armour type: Bright Mantle,
 -- Rugged Spaulders, Glimmering Mail Pauldrons, Jouster's Pauldrons.
 local STARTER_SHOULDERS = { CLOTH = 4661, LEATHER = 5254, MAIL = 6388, PLATE = 8163 }
+
+-- The shoulders class's hero is given for the gift it has earned; nil
+-- without it.
+function Skin.gift(class)
+	local Achievements = ns.Achievements
+	return Achievements and Achievements.gift("shoulder") and STARTER_SHOULDERS[ns.Content.classArmour[class]] or nil
+end
 
 -- Fills ids, hands and slots with the outfit hero gives at best: slot k
 -- of SLOTS from the tier 1 set when unlocked, a set of slots
@@ -378,239 +324,24 @@ function Skin.tier1Item(class, slot)
 	return tier1 and tier1[slot]
 end
 
--- The class's best keystone as the saved progress holds it; 0 without
--- one.
-local function bestOf(class)
-	local Main = ns.Main
-	local best = Main and Main.best and Main.best(class)
-	return type(best) == "number" and best or 0
-end
-
--- The holder's alpha to 0, at once: nothing the hero holds shows.
-local function heroDim()
+-- Whatever takes the hero off the screen ends its kit, and the display is
+-- resolved again, for the fallback.
+function hero.onDim()
 	heroOn = false
 	stopKit()
-	if holder and heroAlpha ~= 0 then
-		holder:SetAlpha(0)
-		heroAlpha = 0
-	end
-	-- The display is resolved again, for the fallback.
 	lastTick = nil
 end
 
-local function heroHide()
-	heroDim()
-	if heroVisible then
-		heroScene:Hide()
-		holder:Hide()
-		heroVisible = false
-	end
+-- The stand-in of an earlier failure leaves at the render that shows it.
+function hero.onShown()
+	lastTick = nil
 end
 
--- The holder and the scene shown, at alpha 0: a hidden scene may not
--- load its model.
-local function heroUnhide()
-	if not heroVisible then
-		holder:Show()
-		heroScene:Show()
-		heroVisible = true
-	end
-end
-
-local function heroStop()
-	heroHide()
-	heroState, heroN, heroFailed = "none", 0, 0
-	heroAttack, heroCast = nil, nil
-end
-
--- Gives the hero up at step (a FAILED_* value), until the next try.
-local function heroFail(step)
-	heroHide()
-	heroState, heroFailed = "failed", step
-	heroWaited, heroPolledAt = 0, now()
-end
-
--- Whether a load of the current world's hero is under way, the first or
--- one after a failure.
-local function heroBusy()
-	return heroState == "items" or heroState == "unit" or heroState == "dress"
-end
-
--- Starts dressing class's hero for a world of keystone: requests every
--- item of its outfit, and those a win of keystone would earn, the set's
--- piece or weapon and the tier 1 pieces it would unlock, for the end
--- screen to name.
-local function heroStart(class, hero, keystone)
-	if not hero or not heroClient() then
-		return
-	end
-	local Model, Api = ns.Model, ns.Api
-	if not Model or not Api or not Api.canLoadItems() then
-		return
-	end
-	if not holder then
-		holder, heroScene, heroActor = Model.newHero(board)
-		if not holder then
-			return
-		end
-		local level = board:GetFrameLevel() + 2
-		holder:SetFrameLevel(level)
-		holder:SetAllPoints(board)
-		heroScene:SetFrameLevel(level)
-		heroScene:Hide()
-		holder:Hide()
-		heroVisible, heroAlpha = false, 0
-	end
-	local best = bestOf(class)
-	local Outfit, Achievements = ns.Outfit, ns.Achievements
-	local wear = Outfit and Outfit.wear(class, Api.playerFaction())
-	local unlocked = Achievements and Achievements.tier1(class, heroTier1)
-	local gift = Achievements and Achievements.gift("shoulder")
-		and STARTER_SHOULDERS[ns.Content.classArmour[class]] or nil
-	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear, unlocked, gift)
-	if n == 0 then
-		return
-	end
-	for i = 1, n do
-		heroLink[i] = "item:" .. heroId[i]
-		Api.requestItem(heroId[i])
-	end
-	heroN = n
-	local m = 0
-	for k = 1, #BARE do
-		local slot, held = BARE[k], false
-		for i = 1, n do
-			if heroSlot[i] == slot then
-				held = true
-			end
-		end
-		if not held then
-			m = m + 1
-			heroBare[m] = slot
-		end
-	end
-	heroBareN = m
-	if type(keystone) == "number" and keystone > best then
-		local reward = Skin.rewardItem(class, keystone)
-		if reward then
-			Api.requestItem(reward)
-		end
-	end
-	if Achievements and hero.tier1 then
-		for slot in pairs(Achievements.tier1By(class, keystone, heroTier1)) do
-			local id = hero.tier1[slot]
-			if id then
-				Api.requestItem(id)
-			end
-		end
-	end
-	heroZoom, heroAttack, heroCast = hero.zoom, hero.attack, hero.cast
-	heroRace = Skin.heroRace(class, Api.playerRaceID(), Api.playerFaction())
-	heroState, heroWaited, heroPolledAt, heroRedress, heroFailed = "items", 0, now(), false, 0
-end
-
--- Seconds of renders the hero's current step has waited.
-local function heroWait()
-	local t = now()
-	heroWaited = heroWaited + min(t - heroPolledAt, POLL_GAP)
-	heroPolledAt = t
-	return heroWaited
-end
-
-local function heroDress()
-	local result, sure = ns.Model.dress(heroActor, heroLink, heroHand, heroN)
-	if result == "failed" then
-		heroFail(FAILED_TRY_ON)
-		return
-	end
-	heroPending, heroSure, heroRedress, heroDressedAt = result == "pending", sure, false, heroWaited
-end
-
--- Whether the dressed hero wears its whole outfit: every slot read back
--- and the bare ones empty, or, on a client without the reader, every
--- try-on answered Success.
-local function heroWorn()
-	local worn = ns.Model.wears(heroActor, heroSlot, heroN, heroBare, heroBareN)
-	if worn == nil then
-		return heroSure
-	end
-	return worn
-end
-
--- One render of the hero's load, while it is under way.
-local function heroStep()
-	local Model = ns.Model
-	if heroState == "items" then
-		local Api = ns.Api
-		for i = 1, heroN do
-			if not Api.itemCached(heroId[i]) then
-				if heroWait() >= ITEM_SECONDS then
-					heroFail(FAILED_ITEMS)
-				end
-				return
-			end
-		end
-		heroUnhide()
-		heroState, heroWaited, heroPolledAt = "unit", 0, now()
-		heroTaken = Model.loadUnit(heroActor, heroRace)
-	elseif heroState == "unit" then
-		if heroTaken and Model.loaded(heroActor) then
-			heroState, heroWaited, heroPolledAt = "dress", 0, now()
-			heroDress()
-		elseif heroWait() >= UNIT_SECONDS then
-			heroFail(FAILED_UNIT)
-		elseif not heroTaken then
-			-- A refusal says the model is not ready yet, as a slow load does.
-			heroTaken = Model.loadUnit(heroActor, heroRace)
-		end
-	elseif heroState == "dress" then
-		if heroRedress then
-			heroWaited, heroPolledAt = 0, now()
-			heroDress()
-			return
-		end
-		local waited = heroWait()
-		if heroPending then
-			if waited - heroDressedAt >= REDRESS_GAP then
-				heroDress()
-			end
-		elseif waited - heroDressedAt >= SETTLE_MIN and Model.ready(heroActor) and heroWorn() then
-			if Model.frameHero(heroScene, heroActor, (heroZoom or 1) * HERO_ROOM) then
-				-- The stand-in of an earlier failure leaves at this render.
-				heroState, heroFailed, lastTick = "shown", 0, nil
-			else
-				heroFail(FAILED_FRAMING)
-			end
-			return
-		end
-		if heroState == "dress" and waited >= SETTLE_MAX then
-			heroFail(FAILED_SETTLE)
-		end
-	end
-end
-
--- The board hidden: whatever the hero wears is dressed again before it
--- shows.
-local function onBoardHide()
-	stopKit()
-	if heroState == "shown" or heroState == "dress" then
-		heroDim()
-		heroState, heroRedress = "dress", true
-		heroWaited, heroPolledAt = 0, now()
-	end
-end
-
--- The player's model changed (gear, a mount, a form): the hero's unit
--- model is loaded and dressed again before it shows.
-function Skin.onUnitModel(unit)
-	if unit ~= "player" then
-		return
-	end
-	if heroState == "unit" or heroState == "dress" or heroState == "shown"
-		or (heroState == "failed" and heroFailed ~= FAILED_ITEMS) then
-		heroDim()
-		heroState, heroWaited, heroPolledAt = "items", 0, now()
-	end
+function hero.onMade(holder, scene)
+	local level = board:GetFrameLevel() + 2
+	holder:SetFrameLevel(level)
+	holder:SetAllPoints(board)
+	scene:SetFrameLevel(level)
 end
 
 -- A skin or state's display for the player's faction and race.
@@ -626,7 +357,7 @@ local function compile(world)
 	baseDisplay, baseZoom = nil, 1
 	animAttack, animCast = nil, nil
 	shotAt = nil
-	heroStop()
+	hero:stop()
 	local header = world.header
 	local skins = ns.Content and ns.Content.skins
 	local skin = header and skins and skins[header.class]
@@ -634,7 +365,7 @@ local function compile(world)
 		return
 	end
 	animAttack, animCast = skin.attack, skin.cast
-	heroStart(header.class, skin.hero, header.keystone)
+	hero:start(header.class, skin.hero, header.keystone)
 	local Api = ns.Api
 	local faction = Api and Api.playerFaction()
 	local race = Api and Api.playerRace()
@@ -787,13 +518,13 @@ end
 -- The hero's scene stands on the tower with room around the body; the
 -- holder's alpha is the tower's while the hero shows, else 0.
 local function syncHero(world, scale, paused)
-	if heroVisible then
+	if hero.visible then
 		if scale ~= heroScale then
 			heroScale = scale
-			anchor(heroScene, world, scale, HERO_SIZE_UNITS, HERO_RAISE_UNITS)
+			anchor(hero.scene, world, scale, HERO_SIZE_UNITS, HERO_RAISE_UNITS)
 		end
 		if paused ~= heroPaused then
-			ns.Model.pause(heroScene, paused)
+			ns.Model.pause(hero.scene, paused)
 			heroPaused = paused
 		end
 	end
@@ -802,10 +533,7 @@ local function syncHero(world, scale, paused)
 		local Tower = ns.Tower
 		alpha = Tower and Tower.alpha() or 1
 	end
-	if alpha ~= heroAlpha then
-		holder:SetAlpha(alpha)
-		heroAlpha = alpha
-	end
+	hero:setAlpha(alpha)
 end
 
 -- Whether an ability of that rank (Impacts.rankOf) and cooldown is picked
@@ -899,8 +627,12 @@ end
 -- the scene takes the level between.
 function Skin.create(c, b)
 	canvas, board = c, b
+	hero.parent = b
 	if type(b.HookScript) == "function" then
-		b:HookScript("OnHide", onBoardHide)
+		b:HookScript("OnHide", function()
+			stopKit()
+			hero:hidden()
+		end)
 	end
 end
 
@@ -951,7 +683,7 @@ function Skin.reset()
 		sceneScale = nil
 		scene:Hide()
 	end
-	heroStop()
+	hero:stop()
 	heroScale, heroPaused = nil, nil
 end
 
@@ -964,12 +696,7 @@ function Skin.render(world, scale, towerPx)
 		lastWorld, lastTick = world, nil
 		compile(world)
 	end
-	if heroState == "failed" and heroFailed ~= FAILED_ITEMS and heroWait() >= RETRY_SECONDS then
-		heroState, heroWaited, heroPolledAt = "items", 0, now()
-	end
-	if heroBusy() then
-		heroStep()
-	end
+	hero:step()
 	local tick = world.tick
 	if tick ~= lastTick then
 		lastTick = tick
@@ -980,7 +707,7 @@ function Skin.render(world, scale, towerPx)
 		wantState = state or 0
 		-- No fallback display loads while the hero shows or is under way
 		-- for the first time; a retry keeps the stand-in.
-		if (heroState == "shown" or heroBusy() and heroFailed == 0) and wantState == 0 then
+		if (hero.state == "shown" or hero:busy() and hero.failed == 0) and wantState == 0 then
 			display = nil
 		end
 		if display ~= want then
@@ -990,18 +717,18 @@ function Skin.render(world, scale, towerPx)
 	end
 	local n = pendN
 	pendN = 0
-	if not scene and not holder then
+	if not scene and not hero.holder then
 		return
 	end
 	if loading then
 		poll()
 	end
-	heroOn = heroState == "shown" and wantState == 0 and towerPx ~= nil
+	heroOn = hero.state == "shown" and wantState == 0 and towerPx ~= nil
 	local Driver = ns.Driver
 	local paused = Driver and Driver.isPaused() or false
 	local target, attack, cast
 	if heroOn then
-		target, attack, cast = heroActor, heroAttack, heroCast
+		target, attack, cast = hero.actor, hero.attack, hero.cast
 	elseif shown then
 		target, attack, cast = actor, animAttack, animCast
 	end
@@ -1027,7 +754,7 @@ function Skin.render(world, scale, towerPx)
 	if scene then
 		sync(world, scale, pauseNow)
 	end
-	if holder then
+	if hero.holder then
 		syncHero(world, scale, pauseNow)
 	end
 	if target and not paused then
@@ -1072,7 +799,7 @@ end
 -- Whether a model load is under way: it needs renders to finish, the run
 -- paused or not.
 function Skin.loading()
-	return loading or heroBusy()
+	return loading or hero:busy()
 end
 
 -- Whether the model needs renders while the run does not step: a gesture
@@ -1082,17 +809,9 @@ function Skin.settling()
 	return animating or pauseOwed or kitUntil ~= nil
 end
 
--- The hero's state for /kk state: "none" (no hero for this world),
--- "loading", "shown" or "failed", and the step it failed at (a FAILED_*
--- value; 0 unless it failed). A retry still answers "failed".
+-- The board's hero's state for /kk state (Hero:status).
 function Skin.heroStatus()
-	if heroBusy() and heroFailed == 0 then
-		return "loading", 0
-	end
-	if heroFailed ~= 0 then
-		return "failed", heroFailed
-	end
-	return heroState, heroFailed
+	return hero:status()
 end
 
 -- The buff, card and ward indices (false where the state is not of that
@@ -1113,11 +832,4 @@ function Skin.top(scale)
 		return HERO_TOP_UNITS * UNIT * scale
 	end
 	return (RAISE_UNITS + SIZE_UNITS / 2) * UNIT * scale
-end
-
--- The player's model changing, on Forever only: the hero dresses again.
-if ns.events and heroClient() then
-	ns.events.UNIT_MODEL_CHANGED = function(unit)
-		Skin.onUnitModel(unit)
-	end
 end

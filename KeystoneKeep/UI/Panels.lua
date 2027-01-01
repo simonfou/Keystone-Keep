@@ -284,6 +284,9 @@ end
 local function buildSetup(parent)
 	local outfits = ns.Outfit and ns.Outfit.enabled()
 	local p = panel(parent, "setup", W, outfits and H + OUTFIT_ROW or H)
+	-- Over the overlay by enough to leave the hero's figure a level between
+	-- the two, under the panel's text.
+	p:SetFrameLevel(p:GetFrameLevel() + 2)
 	-- The outfit line pushes everything under the class down by this much.
 	p.kkExtra = outfits and OUTFIT_ROW or 0
 	p.title = label(p, "GameFontNormalLarge")
@@ -326,6 +329,7 @@ local function buildSetup(parent)
 		p.outfitHover:SetScript("OnEnter", outfitTooltip)
 		p.outfitHover:SetScript("OnLeave", hideTooltip)
 		above = p.outfit
+		p.figure = ns.MenuHero.create(p, p.class)
 	end
 
 	p.levelText = label(p, "GameFontHighlightLarge")
@@ -382,6 +386,21 @@ local function buildSetup(parent)
 	p.grid:SetPoint("TOP", p.ult, "BOTTOM", 0, -(START_GAP + BUTTON_H + 6 + HINT_ROOM))
 end
 
+-- Gives the hero's figure the height the area leaves it over the rest of
+-- the menu, p.kkBase units, and hangs the outfit line, and with it all
+-- below, under its place.
+local function placeFigure(p)
+	local high = 0
+	if p.figure and fitW then
+		high = ns.MenuHero.height(fitW, fitH, p.kkBase, W, MIN_SCALE)
+		ns.MenuHero.resize(high)
+		p.outfit:SetPoint("TOP", p.class, "BOTTOM", 0, -(OUTFIT_GAP + high))
+	end
+	p.kkH = p.kkBase + high
+	p:SetSize(p.kkW, p.kkH)
+	fit(p)
+end
+
 local function refreshSetup(p)
 	local L, Main, P = ns.L, ns.Main, ns.Sim.Progress
 	local spec, profile, class = Main.spec(), Main.profile(), Main.class()
@@ -410,9 +429,8 @@ local function refreshSetup(p)
 		p.back:Hide()
 	end
 	local tiles = ns.Menu.drawGrid(p.grid)
-	p.kkH = max(H + p.kkExtra, GRID_TOP + p.kkExtra + ns.Menu.gridHeight(tiles) + GRID_BOTTOM)
-	p:SetSize(p.kkW, p.kkH)
-	fit(p)
+	p.kkBase = max(H + p.kkExtra, GRID_TOP + p.kkExtra + ns.Menu.gridHeight(tiles) + GRID_BOTTOM)
+	placeFigure(p)
 	-- A run in progress keeps its class, so no other is offered meanwhile.
 	if spec and profile and not Main.runInProgress() and #Main.classes() > 1 then
 		p.prevClass:Show()
@@ -441,6 +459,9 @@ local function refreshSetup(p)
 	local c = P.class(profile, class)
 	local level = Main.level()
 	p.class:SetText(L["CLASS_" .. class])
+	if p.figure then
+		ns.MenuHero.show(class)
+	end
 	if p.outfit then
 		local Outfit = ns.Outfit
 		p.outfit:SetText(string.format(L.OUTFIT_FMT, Outfit.name(Outfit.chosen(class), ns.Api.playerFaction())))
@@ -2326,6 +2347,14 @@ function Panels.layout(w, h)
 	fitW, fitH = w, h
 	for _, p in pairs(frames) do
 		fit(p)
+	end
+	local setup = frames.setup
+	if setup and setup.kkBase then
+		placeFigure(setup)
+		-- A window grown large enough for the figure dresses it at once.
+		if shown == "setup" and setup.figure then
+			ns.MenuHero.show(ns.Main.class())
+		end
 	end
 end
 

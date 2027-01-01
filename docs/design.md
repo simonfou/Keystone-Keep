@@ -98,6 +98,21 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
   button on the
   victory screen. The pause menu, the end screen and the draft are not
   sections.
+- **The hero stands on the main menu**, on Forever: between the class line
+  and the outfit line, the class on the menu dressed as its run would dress
+  it (section 8, the tower's hero), in the same body, idle. It follows the
+  class arrows, the outfit arrows and the player's model; during a run it
+  shows the run's class, and the paused run keeps its own hero. Its place
+  is 72 to 120 units high: what the window leaves over the menu at the
+  scale its width allows, and the menu scales down, to 70% at least, to
+  hold 72. In a window too small for that, the menu has no place for it.
+  The body takes 88% of the place's height, so tall helmets stay clear of
+  the class line. The figure shows only once fully dressed, so the place is
+  empty for a moment after each arrow click; after 1 s without one the
+  class's icon stands in until the figure is ready. A refused figure is
+  asked again 5 s later, or at once when the model changes, and no creature
+  display ever stands in here. Nothing in the menu moves meanwhile.
+  `/kk state` names the figure's state.
 - **One run and one Rush per account**: progression, the ranked run in
   progress and the Rush in progress are account-wide, so a paused run
   resumes on any character of the account. Starting a new run abandons the
@@ -126,8 +141,10 @@ mini-game, made for downtime — flights, waiting for a group, fishing.
 - **Fade while moving**: while the player moves (`IsPlayerMoving`) and the
   mouse is not over the window, the window fades to 50% and the run plays
   on. It stays opaque on a flight (`UnitOnTaxi`) and on mouse-over.
-- **Window**: about 40% of the screen height by default, resizable between
-  about 25% and 75%, left-middle, drawn below Blizzard's panels and dialogs.
+- **Window**: about 40% of the screen height by default, or up to 47%
+  where that is under 480 units, so that a small screen shows the menu's
+  figure at its usual text size; resizable between about 25% and 75%,
+  left-middle, drawn below Blizzard's panels and dialogs.
   It never takes keyboard focus, so the player can fish or chat while it is
   open. Escape keeps its usual job (stop a cast, clear the target) and does
   not close the window.
@@ -781,7 +798,8 @@ Later, unplanned: a traditional tower defense mode on the same simulation.
   Druid a Tauren. The Warrior never changes; an unknown race or faction,
   or a client that refuses the argument, shows the player's own. The
   hero is undressed and dressed by the addon (`Undress`, `TryOn("item:<id>")`)
-  in the played class's outfit. The outfit follows the class's best
+  in the played class's outfit. The board and the main menu (section 3) each
+  have one of their own, loaded by the same steps (`UI/Hero.lua`). The outfit follows the class's best
   keystone won: a starting look of white vendor pieces of its armour
   type with a plain weapon, head and shoulders bare (once First Steps is
   earned, section 6, the shoulders are its armour type's starter piece:

@@ -70,6 +70,8 @@ local CLASS_ICON = {
 	WARLOCK = 626007,
 	DRUID = 625999,
 }
+-- The menu's figure shows it where the hero cannot.
+Content.classIcons = CLASS_ICON
 -- achievement_challengemode_gold
 local CHAMPION_ICON = 618858
 -- spell_nature_timestop
