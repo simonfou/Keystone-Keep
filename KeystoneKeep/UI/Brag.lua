@@ -67,10 +67,20 @@ function Brag.channelLabel(ch)
 	return L.BRAG_GUILD
 end
 
--- Tells the window's options panel that a setting changed, whichever
--- control changed it.
+-- The last new best the game refused to post, for its run's victory screen;
+-- sent once the button's line left.
+local waiting
+
+-- Tells the window that a setting changed, whichever control changed it.
+-- With a line waiting, the end screen's button depends on the mute and the
+-- channel too, so more than the options panel is drawn again.
 local function changed()
-	if ns.Window then
+	if not ns.Window then
+		return
+	end
+	if waiting then
+		ns.Window.refresh()
+	else
 		ns.Window.optionsChanged()
 	end
 end
@@ -194,26 +204,55 @@ end
 local sentLevel = {} -- [class] = the level last posted this session
 local handledWorld -- the run whose end was last handled
 local sending = false -- a send is in progress
-local refused = false -- the client refused a send this session
+local blocked = false -- the client blocked the send in progress
+-- [channel] = true once the client refused a line there this session: no
+-- line goes to it by itself again before the next login or /reload.
+local refusedOn = {}
 
 -- The line posted: plain text, no escape sequence.
 function Brag.line(class, level)
 	return string.format(ns.L.BRAG_LINE_FMT, level, ns.L["CLASS_" .. class])
 end
 
--- ADDON_ACTION_FORBIDDEN and ADDON_ACTION_BLOCKED: either one during a
--- send stops the brag until the next login or /reload, so the client's
--- notice shows once at most.
+-- ADDON_ACTION_FORBIDDEN and ADDON_ACTION_BLOCKED naming this addon:
+-- either one during a send means the line did not leave.
 function Brag.onRefused()
 	if sending then
-		refused = true
+		blocked = true
+	end
+end
+
+-- Whether the client took line on ch. The client's events arrive inside
+-- the send, and its call can succeed for a line it blocked.
+local function send(line, ch)
+	sending, blocked = true, false
+	local ok = ns.Api.sendChat(line, ch)
+	sending = false
+	if ok and not blocked then
+		return true
+	end
+	refusedOn[ch] = true
+	return false
+end
+
+-- Why ch cannot be sent to now, or nil.
+local function unavailable(ch)
+	if ch == "GUILD" and not ns.Api.inGuild() then
+		return "noGuild"
+	end
+	if ch == "PARTY" and not ns.Api.inGroup() then
+		return "noGroup"
+	end
+	if ns.Api.chatRestricted() then
+		return "restricted"
 	end
 end
 
 -- Why nothing was posted, or nil when the client took the line. The
 -- guards run in this order: mute, new best (above the best before any
 -- reset too), already handled, panel,
--- channel, restriction. No channel stands in for another.
+-- channel, restriction, a channel refused before. No channel stands in for
+-- another.
 local function post(world, class, level)
 	if Brag.muted() then
 		return "muted"
@@ -231,25 +270,14 @@ local function post(world, class, level)
 	if not Brag.panel then
 		return "panel"
 	end
-	if refused then
-		return "stopped"
-	end
 	handledWorld = world
 	local ch = Brag.channel()
-	if ch == "GUILD" and not ns.Api.inGuild() then
-		return "noGuild"
+	local why = unavailable(ch)
+	if why then
+		return why
 	end
-	if ch == "PARTY" and not ns.Api.inGroup() then
-		return "noGroup"
-	end
-	if ns.Api.chatRestricted() then
-		return "restricted"
-	end
-	sending = true
-	local ok = ns.Api.sendChat(Brag.line(class, level), ch)
-	sending = false
-	if not ok or refused then
-		refused = true
+	if refusedOn[ch] or not send(Brag.line(class, level), ch) then
+		waiting = { world = world, class = class, level = level, kept = kept }
 		return "refused"
 	end
 	if kept then
@@ -258,21 +286,59 @@ local function post(world, class, level)
 	return nil
 end
 
--- Posts, then tells the player in their own chat frame what happened;
--- muted, it tells nothing.
-local function handle(world, class, level)
-	local why = post(world, class, level)
+-- Tells the player why post or the button sent nothing.
+local function explain(why)
 	local L = ns.L
-	if why == nil then
-		ns.Api.print(string.format(L.BRAG_SENT_FMT, Brag.channelLabel(Brag.channel())))
-	elseif why == "noGuild" then
+	if why == "noGuild" then
 		ns.Api.print(L.BRAG_NO_GUILD)
 	elseif why == "noGroup" then
 		ns.Api.print(L.BRAG_NO_GROUP)
 	elseif why == "restricted" then
 		ns.Api.print(L.BRAG_RESTRICTED)
+	end
+end
+
+local function sent(ch)
+	ns.Api.print(string.format(ns.L.BRAG_SENT_FMT, Brag.channelLabel(ch)))
+end
+
+-- Posts, then tells the player in their own chat frame what happened;
+-- muted, it tells nothing.
+local function handle(world, class, level)
+	local why = post(world, class, level)
+	if why == nil then
+		sent(Brag.channel())
 	elseif why == "refused" then
-		ns.Api.print(L.BRAG_REFUSED)
+		ns.Api.print(string.format(ns.L.BRAG_REFUSED_FMT, Brag.channelLabel(Brag.channel())))
+	else
+		explain(why)
+	end
+end
+
+-- The line refused at world's win, for its end screen's button, or nil.
+function Brag.waiting(world)
+	return waiting and waiting.world == world and not Brag.muted() and waiting or nil
+end
+
+-- The end screen's button: the click is the player's own act, which the
+-- game asks for where it refuses a line an addon sends by itself.
+function Brag.postWaiting()
+	if not waiting or waiting.sent or Brag.muted() then
+		return
+	end
+	local ch = Brag.channel()
+	local why = unavailable(ch)
+	if why then
+		explain(why)
+	elseif not send(Brag.line(waiting.class, waiting.level), ch) then
+		ns.Api.print(string.format(ns.L.BRAG_CLICK_REFUSED_FMT, Brag.channelLabel(ch)))
+	else
+		if waiting.kept then
+			sentLevel[waiting.class] = waiting.level
+		end
+		waiting.sent = true
+		sent(ch)
+		ns.Window.refresh()
 	end
 end
 

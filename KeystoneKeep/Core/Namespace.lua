@@ -404,9 +404,11 @@ handlers.SAVED_VARIABLES_TOO_LARGE = function(name)
 	end
 end
 
--- A protected call refused: during the brag's send, it stops the brag.
-handlers.ADDON_ACTION_FORBIDDEN = function()
-	if ns.Brag then
+-- A protected call of this addon's refused, during the brag's send: the
+-- line did not leave. The event names the addon blocked, and another
+-- addon's block says nothing of the line.
+handlers.ADDON_ACTION_FORBIDDEN = function(name)
+	if name == addonName and ns.Brag then
 		ns.Brag.onRefused()
 	end
 end

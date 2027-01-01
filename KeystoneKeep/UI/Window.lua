@@ -632,7 +632,9 @@ local function buildOverlay()
 		end)
 		b:SetScript("OnEnter", function(self)
 			if self.kkTip then
-				ns.Api.showTooltip(self, self:GetText(), { { text = self.kkTip, r = 1, g = 1, b = 1 } })
+				ns.Api.showTooltip(self, self:GetText(), { { text = self.kkTip, r = 1, g = 1, b = 1 } },
+					-- The first button's opens downward, clear of the text above it.
+					i == 1 and "ANCHOR_BOTTOMRIGHT" or nil)
 			end
 		end)
 		b:SetScript("OnLeave", function(self)
@@ -1018,9 +1020,17 @@ local function showContent()
 	elseif world.status ~= "running" then
 		-- A win offers Endless second, after the next level or Restart.
 		local i = 1
-		local function add(text, action, tip)
-			setButton(i, text, action, nil, tip)
+		local function add(text, action, tip, enabled)
+			setButton(i, text, action, enabled, tip)
 			i = i + 1
+		end
+		-- Brag stands first. Once the line is sent it stays, greyed, so that
+		-- no other button moves under the pointer: a second click of a double
+		-- click would otherwise start the next keystone.
+		local brag = ns.Brag.waiting(world)
+		if brag then
+			add(L.BRAG_BUTTON, ns.Brag.postWaiting,
+				string.format(L.BRAG_BUTTON_TIP_FMT, ns.Brag.channelLabel(ns.Brag.channel())), not brag.sent)
 		end
 		if ns.Main.isRush(world) then
 			add(L.RUSH_AGAIN, restart)
