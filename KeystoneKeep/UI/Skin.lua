@@ -254,6 +254,10 @@ local function heroClient()
 	return Client ~= nil and Client.key == "forever"
 end
 
+-- The First Steps achievement's shoulders, by armour type: Bright Mantle,
+-- Rugged Spaulders, Glimmering Mail Pauldrons, Jouster's Pauldrons.
+local STARTER_SHOULDERS = { CLOTH = 4661, LEATHER = 5254, MAIL = 6388, PLATE = 8163 }
+
 -- Fills ids, hands and slots with the outfit hero gives at best: slot k
 -- of SLOTS from the tier 1 set when unlocked, a set of slots
 -- (Achievements.tier1), holds it, else from the earned set when best >= k,
@@ -261,9 +265,10 @@ end
 -- best reaches PRESTIGE, else the plain one, its main hand then its off
 -- hand. wear, an outfit's pieces keyed by slot (UI/Outfit.lua), dresses
 -- every armour slot in their place instead, bare where it has none; the
--- weapon stays best's. Returns how many. A best that is no number reads
--- as 0. Pure.
-function Skin.outfit(hero, best, ids, hands, slots, wear, unlocked)
+-- weapon stays best's. gift, an item, fills the shoulders the hero's look
+-- would leave bare. Returns how many. A best that is no number reads as 0.
+-- Pure.
+function Skin.outfit(hero, best, ids, hands, slots, wear, unlocked, gift)
 	if type(best) ~= "number" or best ~= best then
 		best = 0
 	end
@@ -286,7 +291,7 @@ function Skin.outfit(hero, best, ids, hands, slots, wear, unlocked)
 		elseif best >= k then
 			id = set[slot]
 		else
-			id = start[slot]
+			id = start[slot] or slot == "shoulder" and gift or nil
 		end
 		if id then
 			n = n + 1
@@ -460,7 +465,9 @@ local function heroStart(class, hero, keystone)
 	local Outfit, Achievements = ns.Outfit, ns.Achievements
 	local wear = Outfit and Outfit.wear(class, Api.playerFaction())
 	local unlocked = Achievements and Achievements.tier1(class, heroTier1)
-	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear, unlocked)
+	local gift = Achievements and Achievements.gift("shoulder")
+		and STARTER_SHOULDERS[ns.Content.classArmour[class]] or nil
+	local n = Skin.outfit(hero, best, heroId, heroHand, heroSlot, wear, unlocked, gift)
 	if n == 0 then
 		return
 	end

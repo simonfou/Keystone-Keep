@@ -1,10 +1,13 @@
 -- The achievements of design.md section 6 (Content/Achievements.lua,
 -- UI/Achievements.lua): goals a profile reaches once for good, from its
--- keystone wins and its codex, and the only path the hero's outfits and
--- tier 1 pieces unlock by. They took over the keystone rules that granted
--- those unlocks before them, keeping their keystones, so a profile from
--- before them loses nothing. Built on the real content and saved data in
--- the shape the addon writes it.
+-- keystone wins and its codex, and the only path the hero's outfits, tier
+-- 1 pieces and starter shoulders unlock by. They took over the keystone
+-- rules that granted the outfits and pieces before them, keeping their
+-- keystones, so a profile from before them loses nothing. The Start tab's
+-- goals are the easy ones asked for on 2026-12-31: none is earned before a
+-- player's third run has finished, and all seven give starter shoulders.
+-- Built on the real content and saved data in the shape the addon writes
+-- it.
 
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
@@ -96,7 +99,7 @@ end
 ---------------------------------------------------------------------------
 -- The achievements and their rewards
 
-test("achievements: forty-one, an Adept, a Champion and a Survivor of each class, a Veteran of each armour type, eight of the codex and two of Endless, each named with its goal in words", function()
+test("achievements: forty-nine, eight of the Start tab, an Adept, a Champion and a Survivor of each class, a Veteran of each armour type, eight of the codex and two of Endless, each named with its goal in words", function()
   local _, ns = session()
   local A = ns.Achievements
   local keys = T.localeKeys()
@@ -109,15 +112,24 @@ test("achievements: forty-one, an Adept, a Champion and a Survivor of each class
     check(row.kind == "best" or (row.kind == "endless" and row.class) or keys[row.desc], row.id .. ": its goal is set")
     check(type(row.icon) == "number", row.id .. ": an icon")
   end
-  eq(#ns.Content.achievements, 41, "forty-one achievements")
-  eq(("%d %d %d %d"):format(tabs.class or 0, tabs.armour or 0, tabs.codex or 0, tabs.endless or 0), "27 4 8 2",
-    "on the Classes, Armor, Codex and Endless tabs")
+  eq(#ns.Content.achievements, 49, "forty-nine achievements")
+  eq(("%d %d %d %d %d"):format(tabs.start or 0, tabs.class or 0, tabs.armour or 0, tabs.codex or 0, tabs.endless or 0),
+    "8 27 4 8 2", "on the Start, Classes, Armor, Codex and Endless tabs")
   for _, class in ipairs(ns.Content.classes) do
     check(ids[class .. "_ADEPT"] and ids[class .. "_CHAMPION"] and ids[class .. "_SURVIVOR"],
       class .. ": an Adept, a Champion and a Survivor")
   end
 
   local function said(id, k) return A.name(ids[id]) .. ": " .. A.goal(ids[id], k) end
+  local starts = {}
+  for _, row in ipairs(ns.Content.achievements) do
+    if row.tab == "start" then starts[#starts + 1] = said(row.id) end
+  end
+  eq(table.concat(starts, " / "), "Back for More: finish 3 runs, won or lost / The Keep Stands: win a run at any keystone "
+    .. "/ Boss Hunter: kill 12 lesser or end bosses / Page Turner: pick, kill or beat 75 codex entries "
+    .. "/ Crowd Control: kill 5000 enemies / Home Improvement: spend 10 points in The Keep "
+    .. "/ Altoholic: finish a run with 3 classes / First Steps: earn all seven: starter shoulders, all classes",
+    "the Start tab's eight, in its order")
   eq(said("WARRIOR_ADEPT"), "Warrior Adept: win keystone +5 with the Warrior", "an Adept")
   eq(said("DRUID_CHAMPION"), "Druid Champion: win keystones +10 to +15 with the Druid", "a Champion")
   eq(said("DRUID_CHAMPION", 3), "Druid Champion: win keystone +12 with the Druid", "a Champion's third step")
@@ -181,7 +193,8 @@ test("achievements: at login a profile from before them earns, without a word, w
   local A, O = ns.Achievements, ns.Outfit
   eq(achievementLines(printed), "", "login names no achievement")
   eq(T.fp(ns.db.achievements), T.fp({ WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 3, PALADIN_ADEPT = 1,
-    PLATE_VETERAN = 1, CODEX_AFFIXES = 1 }), "the steps the Warrior's +12, the Paladin's +7 and the affixes reach")
+    PLATE_VETERAN = 1, CODEX_AFFIXES = 1, START_RUNS = 1, START_WIN = 1, START_CLASSES = 1 }),
+    "the steps the Warrior's +12, the Paladin's +7 and the affixes reach, and the Start goals three won classes do")
   local unlocked = {}
   for _, o in ipairs(ns.Content.outfits) do
     if O.unlocked(o) then unlocked[#unlocked + 1] = o.key end
@@ -220,7 +233,9 @@ test("achievements: a run names each step it earns in the chat once, when it ear
   T.winAt(c, ns, "WARRIOR", 5, 5)
   eq(achievementLines(c.takePrinted()), "", "+5 again: none")
   T.winAt(c, ns, "ROGUE", 4, 3)
-  eq(achievementLines(c.takePrinted()), "", "the Rogue at +4: none")
+  eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Back for More. | "
+    .. PREFIX .. "Achievement earned: The Keep Stands. | " .. PREFIX .. "Achievement earned: Page Turner.",
+    "the Rogue at +4, the third run: no Rogue goal, the Start goals reached")
   T.winAt(c, ns, "ROGUE", 5, 4)
   eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Rogue Adept.", "the Rogue's own Adept")
   T.winAt(c, ns, "WARRIOR", 10, 9)
@@ -234,8 +249,8 @@ test("achievements: saved steps load as whole counts, anything else dropped, a l
     WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 2, PRIEST_ADEPT = "1", MAGE_ADEPT = 1.5, ROGUE_ADEPT = 0,
     HUNTER_ADEPT = -1, DRUID_ADEPT = 4294967296, [7] = 1, LATER_VERSION_ROW = 3 } })
   local A = ns.Achievements
-  eq(T.fp(ns.db.achievements), T.fp({ WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 2, LATER_VERSION_ROW = 3 }),
-    "the whole counts kept, the rest dropped")
+  eq(T.fp(ns.db.achievements), T.fp({ WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 2, LATER_VERSION_ROW = 3,
+    START_RUNS = 1, START_WIN = 1 }), "the whole counts kept, the rest dropped, four levels won earning two Start goals")
   eq(achievementLines(printed), "", "nothing named")
   check(ns.Outfit.unlocked(ns.Outfit.find("WARRIOR")), "the Warrior's outfit kept with its best at 0")
   local t = A.tier1("WARRIOR", {})
@@ -244,8 +259,8 @@ test("achievements: saved steps load as whole counts, anything else dropped, a l
   T.winAt(c, ns, "WARRIOR", 4, 3)
   eq(ns.db.achievements.WARRIOR_CHAMPION, 2, "a lower win takes nothing back")
   c.fire("PLAYER_LOGOUT")
-  eq(T.fp(c.env.KeystoneKeepDB.achievements), T.fp({ WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 2, LATER_VERSION_ROW = 3 }),
-    "saved as read")
+  eq(T.fp(c.env.KeystoneKeepDB.achievements), T.fp({ WARRIOR_ADEPT = 1, WARRIOR_CHAMPION = 2, LATER_VERSION_ROW = 3,
+    START_RUNS = 1, START_WIN = 1 }), "saved as read")
 
   local _, ns2 = session({ achievements = "not a table" })
   eq(T.fp(ns2.db.achievements), T.fp({}), "a saved value that is no table: none")
@@ -327,14 +342,16 @@ end
 
 test("achievements panel: its tile counts the earned; the Classes tab shows the chosen class's three with their state, goal, reward and the Champion's steps", function()
   local c, ns, p = opened()
+  c.click(tabOf(ns, p, "Classes"))
   local tile = ns.Menu.tile("achievements")
   eq(tile.name:GetText(), "Achievements", "the tile's name")
-  eq(tile.status:GetText(), "2 / 41", "the tile: the Warrior's Adept and the Plate Veteran earned")
+  eq(tile.status:GetText(), "4 / 49", "the tile: the Warrior's Adept, the Plate Veteran and two Start goals earned")
   c.hover(tile)
-  eq(table.concat(c.tooltip.lines, " | "), "Goals reached once for good: keystone wins with each class and armor type, the codex and Endless."
-    .. " | Some unlock your hero's outfits and its tier 1 pieces. | Earned: 2 of 41", "its tooltip")
+  eq(table.concat(c.tooltip.lines, " | "),
+    "Goals reached once for good: your first runs, keystone wins with each class and armor type, the codex and Endless."
+    .. " | Some unlock your hero's outfits, its tier 1 pieces and starter shoulders. | Earned: 4 of 49", "its tooltip")
 
-  eq(p.summary:GetText(), "Earned 2 of 41", "the summary")
+  eq(p.summary:GetText(), "Earned 4 of 49", "the summary")
   eq(p.class:GetText(), "Warrior", "the class chosen")
   eq(table.concat(rowTexts(p), " / "),
     "Warrior Adept | Earned | Win keystone +5 with the Warrior | Unlocks the outfit Field Marshal's Battlegear / "
@@ -401,6 +418,7 @@ test("achievements panel: the Armor and Codex tabs list theirs with their counts
     "the affixes")
 
   local e, ens, ep = opened(true)
+  e.click(tabOf(ens, ep, "Classes"))
   eq(table.concat(rowTexts(ep), " / "),
     "Warrior Adept | Earned | Win keystone +5 with the Warrior / "
     .. "Warrior Champion | +11 / +15 | Win keystones +10 to +15 with the Warrior / "
@@ -409,7 +427,7 @@ test("achievements panel: the Armor and Codex tabs list theirs with their counts
     "a step: the achievement, no piece")
   eq(next(e.itemRequests), nil, "no item asked for")
   e.hover(ens.Menu.tile("achievements"))
-  eq(table.concat(e.tooltip.lines, " | "), ens.L.ACHIEVEMENTS_TIP .. " | Earned: 2 of 41",
+  eq(table.concat(e.tooltip.lines, " | "), ens.L.ACHIEVEMENTS_TIP .. " | Earned: 4 of 49",
     "the tile's tooltip names no reward")
 end, nil, 1)
 
@@ -459,6 +477,8 @@ test("achievements panel: every tab and every class's rows fit the panel, nothin
     local c, ns, p = opened(classic)
     local where = classic and "Classic Era, " or "Forever, "
     eq(T.overlayProblem(c, ns), nil, where .. "the overlay holds the panel alone")
+    layoutProblems(c, p, where .. "Start")
+    c.click(tabOf(ns, p, "Classes"))
     for _ = 1, #ns.Content.classes do
       layoutProblems(c, p, where .. p.class:GetText())
       c.click(p.nextClass)
@@ -471,6 +491,171 @@ test("achievements panel: every tab and every class's rows fit the panel, nothin
     eq(ns.Panels.current(), "setup", where .. "Back: the setup panel")
   end
 end, nil, 1)
+
+---------------------------------------------------------------------------
+-- The Start tab's goals
+
+local function kitCard(class)
+  for _, card in ipairs(T.ns.Content.sets[class].cards) do
+    if card.kit == 1 and not card.ward then return card.id end
+  end
+end
+
+-- A save of a new player: runs and wins by class as the codex counts them,
+-- and whichever of the other Start counts are given. kills includes bosses.
+local function beginner(o)
+  local enemy, boss
+  for _, e in ipairs(T.ns.Content.roster.enemies) do
+    if (e.flags or 0) ~= 0 then boss = boss or e.kind else enemy = enemy or e.kind end
+  end
+  -- The entries go round the classes, so that none has every card.
+  local cards, n, pools = {}, 0, entries(T.ns).cards
+  for i = 1, 60 do
+    for _, class in ipairs(T.ns.Content.classes) do
+      local id = pools[class][i]
+      if id and n < (o.entries or 0) then
+        n = n + 1
+        cards[id] = DONE
+      end
+    end
+  end
+  local runs, wins = {}, {}
+  for class, k in pairs(o.runs or {}) do runs[kitCard(class)] = k end
+  for class, k in pairs(o.wins or {}) do wins[kitCard(class)] = k end
+  return { settings = { class = "WARRIOR" }, profile = { classes = {}, keep = { ranks = o.keep or {}, bonus = o.points or 0 } },
+    codex = { cards = cards, counts = { cardRuns = runs, cardWins = wins,
+      killed = { [enemy] = (o.kills or 0) - (o.bosses or 0), [boss] = o.bosses or 0 } } } }
+end
+
+-- Each Start row's "name state", from the panel as it opens.
+local function startStates(c, ns)
+  if ns.Panels.current() ~= "achievements" then c.click(ns.Menu.tile("achievements")) end
+  local out = {}
+  for _, r in ipairs(ns.Panels.frames.achievements.rows) do
+    if r.icon:IsShown() then out[#out + 1] = r.name:GetText() .. " " .. r.state:GetText() end
+  end
+  return table.concat(out, ", ")
+end
+
+-- Ends the run on screen, "won" or "lost", at its next tick.
+local function endNow(c, ns, status)
+  local world, step = ns.Driver.getWorld(), ns.Sim.step
+  ns.Sim.step = function(w)
+    step(w)
+    w.status = status
+  end
+  for _ = 1, 10 do
+    if world.status ~= "running" then break end
+    c.frame(0.05)
+  end
+  ns.Sim.step = step
+  eq(world.status, status, "the run " .. status)
+  return world
+end
+
+local EMPTY_START = "Back for More 0 / 3, The Keep Stands 0 / 1, Boss Hunter 0 / 12, Page Turner 0 / 75, "
+  .. "Crowd Control 0 / 5000, Home Improvement 0 / 10, Altoholic 0 / 3, First Steps 0 / 7"
+
+test("start goals: none is earned before the third finished run, even with its count reached; that run, lost, names them in the chat and on one line of its end screen", function()
+  local c, ns, printed = session(beginner({ runs = { WARRIOR = 1, MAGE = 1 }, wins = { MAGE = 1 }, kills = 7200,
+    bosses = 40, entries = 80, keep = { [1] = 5, [2] = 5 }, points = 10 }))
+  eq(achievementLines(printed), "", "two finished runs: nothing at login")
+  eq(T.fp(ns.db.achievements), T.fp({}), "nothing earned")
+  eq(startStates(c, ns), "Back for More 2 / 3, The Keep Stands After run 3, Boss Hunter After run 3, "
+    .. "Page Turner After run 3, Crowd Control After run 3, Home Improvement After run 3, Altoholic 2 / 3, "
+    .. "First Steps 0 / 7", "a count reached waits for the third run")
+  ns.Main.newRun()
+  c.frame(0.05)
+  eq(achievementLines(c.takePrinted()), "", "the third run under way: still nothing")
+  local world = endNow(c, ns, "lost")
+  local chat = {}
+  for i, name in ipairs({ "Back for More", "The Keep Stands", "Boss Hunter", "Page Turner", "Crowd Control",
+    "Home Improvement" }) do
+    chat[i] = PREFIX .. "Achievement earned: " .. name .. "."
+  end
+  eq(achievementLines(c.takePrinted()), table.concat(chat, " | "), "each named in the chat")
+  local hint = ns.Main.endHint(world)
+  check(hint:find("Achievements earned: Back for More, The Keep Stands, Boss Hunter, Page Turner, Crowd Control, "
+    .. "Home Improvement", 1, true), "one line for them: " .. hint)
+  check(not hint:find("Achievement earned:", 1, true), "no line of its own for any: " .. hint)
+end)
+
+test("start goals: an abandoned run does not count; a Rush does, lost as well as won", function()
+  local c, ns = session(beginner({ runs = { WARRIOR = 2 } }))
+  ns.Main.newRun()
+  c.frame(0.05)
+  ns.Main.abandon()
+  eq(startStates(c, ns):match("^[^,]*"), "Back for More 2 / 3", "the run abandoned: not a third")
+  c.click(ns.Panels.frames.achievements.back)
+  local function rush(status)
+    ns.Main.startRush("WARRIOR", ns.Content.rush.ultimates(ns.Main.rushSpec("WARRIOR"))[1])
+    c.frame(0.05)
+    check(ns.Main.isRush(), "a Rush on screen")
+    c.takePrinted()
+    endNow(c, ns, status)
+    return achievementLines(c.takePrinted())
+  end
+  eq(rush("lost"), PREFIX .. "Achievement earned: Back for More.", "the Rush lost: the third run")
+  eq(rush("won"), PREFIX .. "Achievement earned: The Keep Stands.", "the Rush won: a win")
+end)
+
+test("start goals: a save from before the run counts has a run for each level won; a login earns what it meets without a word, and a reset takes it for good", function()
+  -- Version 0.1.2's saved data: levels claimed, a codex with no counts.
+  local c, ns, printed = session({ profile = profileOf({ WARRIOR = 3 }), codex = { cards = {}, enemies = {}, affixes = {} } })
+  eq(achievementLines(printed), "", "login names none")
+  eq(T.fp(ns.db.achievements), T.fp({ START_RUNS = 1, START_WIN = 1 }), "three levels won: three runs and a win")
+  check(ns.Main.resetProgress(), "reset")
+  eq(T.fp(ns.db.achievements), T.fp({}), "all taken")
+  c.fire("PLAYER_LOGOUT")
+  local c2, ns2 = session(T.deepCopy(c.env.KeystoneKeepDB))
+  eq(T.fp(ns2.db.achievements), T.fp({}), "none back at the next login")
+  eq(startStates(c2, ns2), EMPTY_START, "every count at 0")
+
+  local c3, ns3 = session({ settings = { class = "WARRIOR" }, profile = profileOf({ WARRIOR = 2 }), codex = { cards = {}, enemies = {}, affixes = {} } })
+  eq(T.fp(ns3.db.achievements), T.fp({}), "two levels won: two runs")
+  ns3.Main.newRun()
+  c3.frame(0.05)
+  c3.takePrinted()
+  endNow(c3, ns3, "lost")
+  eq(achievementLines(c3.takePrinted()), PREFIX .. "Achievement earned: Back for More. | "
+    .. PREFIX .. "Achievement earned: The Keep Stands.", "a run lost after the update is the third")
+end)
+
+test("start goals: the Keep's tenth point names Home Improvement as it is bought, and as the last goal First Steps and its shoulders", function()
+  local c, ns = session(beginner({ runs = { WARRIOR = 3, MAGE = 1, ROGUE = 1 }, wins = { WARRIOR = 1 }, kills = 5000,
+    bosses = 12, entries = 75, keep = { [1] = 5, [2] = 4 }, points = 10 }))
+  eq(ns.db.achievements.START_KEEP, nil, "nine points spent")
+  c.click(ns.Menu.tile("talents"))
+  c.takePrinted()
+  c.click(ns.Panels.frames.talents.keepIcons[3])
+  eq(table.concat(c.takePrinted(), " | "), PREFIX .. "Achievement earned: Home Improvement. | "
+    .. PREFIX .. "Achievement earned: First Steps. | " .. PREFIX .. "Your hero earned: starter shoulders",
+    "named at the purchase")
+end)
+
+test("start goals: the panel opens on the Start tab until all eight are earned, then on Classes; all seven name First Steps and its shoulders", function()
+  local save = beginner({ runs = { WARRIOR = 3, MAGE = 1, ROGUE = 1 }, wins = { WARRIOR = 1 }, kills = 5000,
+    bosses = 12, entries = 75, keep = { [1] = 5, [2] = 4 }, points = 10 })
+  local c, ns = session(save)
+  eq(startStates(c, ns), "Back for More Earned, The Keep Stands Earned, Boss Hunter Earned, Page Turner Earned, "
+    .. "Crowd Control Earned, Home Improvement 9 / 10, Altoholic Earned, First Steps 6 / 7", "one goal left: Start")
+  local p = ns.Panels.frames.achievements
+  c.click(p.back)
+  c.click(ns.Menu.tile("talents"))
+  c.takePrinted()
+  c.click(ns.Panels.frames.talents.keepIcons[3])
+  eq(achievementLines(c.takePrinted()), PREFIX .. "Achievement earned: Home Improvement. | "
+    .. PREFIX .. "Achievement earned: First Steps.", "the seventh earns the eighth with it")
+  eq(ns.Achievements.rewardLine(rowById(ns, "START_ALL"), 1), "Your hero earned: starter shoulders", "its reward")
+  c.click(ns.Panels.frames.talents.back)
+  c.click(ns.Menu.tile("achievements"))
+  eq(p.rows[1].name:GetText(), "Warrior Adept", "every Start goal earned: Classes")
+
+  local _, classic = session(T.deepCopy(save), true)
+  local all = rowById(classic, "START_ALL")
+  eq(classic.Achievements.goal(all), "earn all seven", "Classic Era: no shoulders named")
+  eq(classic.Achievements.rewardLine(all, 1), nil, "and none given")
+end)
 
 ---------------------------------------------------------------------------
 -- Endless (design.md section 5): a class's Survivor, Endless wave 30 with

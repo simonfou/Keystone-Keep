@@ -10,8 +10,8 @@ local addonName, ns = ...
 -- A row:
 --   id       its key in the saved steps: kept for good, never given to
 --            another goal.
---   tab      the panel's tab it shows in: "class", "armour", "codex" or
---            "endless".
+--   tab      the panel's tab it shows in: "start", "class", "armour",
+--            "codex" or "endless".
 --   name     the locale key of its name; a class row's names the class
 --            (%s), the others are whole.
 --   icon     a file id under Interface/Icons the Forever client holds.
@@ -21,13 +21,19 @@ local addonName, ns = ...
 --            class or, for an armour row, with any class of its type;
 --            "codex", the codex entries of its part done (UI/Codex.lua);
 --            "endless", the furthest Endless wave reached with its class,
---            or with any class for a row without one.
+--            or with any class for a row without one; "start", an easy goal
+--            of a new player's first runs, held until the third run has
+--            finished (UI/Achievements.lua).
+--   count    a start row's count: finished "runs", "wins", "bosses" and
+--            enemies ("kills") killed, "codex" entries done, "keep" points
+--            spent, "classes" with a finished run, or the other start rows
+--            earned ("starts").
 --   keystone an Endless row's lowest keystone: only Endless runs of that
 --            keystone or higher count; any when unset.
 --   part     a codex row's entries: "all", every entry; "class", the cards
 --            of one class, the class closest to all of them; "neutral",
 --            the neutral cards; "enemies", "bosses" or "affixes".
---   desc     a codex or class-free Endless row's locale key for its
+--   desc     a start, codex or class-free Endless row's locale key for its
 --            goal, formatted with its step's count when it has steps, then
 --            an Endless row's keystone. A best row's goal, and a class
 --            Endless row's, is said from its kind, class or armour and
@@ -36,8 +42,11 @@ local addonName, ns = ...
 --            has one: every entry of its part, however many the content
 --            holds.
 --   rewards  by step, what that step unlocks: { outfit = key } of
---            Content.outfits, or { tier1 = slot }, the row's class's tier 1
---            piece of that slot.
+--            Content.outfits, { tier1 = slot }, the row's class's tier 1
+--            piece of that slot, or { gift = "shoulder" }, every class's
+--            starter shoulders (UI/Skin.lua).
+--   giftDesc the goal on a client that gives the row's gift, which names
+--            it; desc elsewhere.
 --
 -- The rewards keep the keystone rules that granted them before the
 -- achievements: a class's outfit at a win at +5 with it, an armour type's
@@ -189,5 +198,23 @@ add({
 	desc = "ACH_ENDLESS_HIGH_DESC",
 	steps = { 30 },
 })
+
+-- The easy goals of the first runs, in the Start tab's order. The last one
+-- counts the others, so it stays after them: one weighing earns both.
+local function start(id, count, icon, need)
+	add({ id = id, tab = "start", name = "ACH_" .. id, icon = icon, kind = "start", count = count,
+		desc = "ACH_" .. id .. "_DESC", steps = { need } })
+end
+start("START_RUNS", "runs", 134414, 3)
+start("START_WIN", "wins", 134229, 1)
+start("START_BOSSES", "bosses", 133447, 12)
+add({ id = "CODEX_75", tab = "start", name = "ACH_CODEX_75", icon = 134939, kind = "start", count = "codex",
+	desc = "ACH_CODEX_N_FMT", steps = { 75 } })
+start("START_KILLS", "kills", 132349, 5000)
+start("START_KEEP", "keep", 133053, 10)
+start("START_CLASSES", "classes", 132288, 3)
+add({ id = "START_ALL", tab = "start", name = "ACH_START_ALL", icon = 135039, kind = "start", count = "starts",
+	desc = "ACH_START_ALL_DESC", giftDesc = "ACH_START_ALL_GIFT_DESC", steps = { 7 },
+	rewards = { { gift = "shoulder" } } })
 
 Content.achievements = rows

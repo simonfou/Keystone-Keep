@@ -65,8 +65,9 @@ unless the mouse is over it, and the run plays on.
 - **Rush**: an unranked run of 10 waves, 15 seconds apart, about 4 minutes.
   Press Rush on the setup screen or on a ranked run's pause menu and pick one
   of the class's three ultimates; the placeable is yours from the start, and
-  your talents and The Keep do not count. It pays no points, unlocks nothing,
-  posts nothing and enters no leaderboard; the codex counts it. Its end screen
+  your talents and The Keep do not count. It pays no points, unlocks no level,
+  posts nothing and enters no leaderboard; the codex counts it, and with it
+  the codex and Start achievements. Its end screen
   shows your time and the class's fastest Rush. It is saved apart, so your
   ranked run waits unchanged.
 - **Endless**: any win can go on into Endless from its end screen, with the
@@ -87,7 +88,9 @@ unless the mouse is over it, and the run plays on.
 - **Codex**: every card, enemy, boss and affix, unseen until a run shows it,
   then picked, killed or beaten. Hover one to see how it fights or what its
   ranks do, and your kills, runs and wins with it.
-- **Achievements**: forty-one goals reached once for good: wins at keystone
+- **Achievements**: forty-nine goals reached once for good: eight easy ones
+  for your first runs, none before your third run ends, seven of which
+  give your hero starter shoulders together; wins at keystone
   +5 and +10 to +15 with each class, at +7 with each armour type, parts of
   the codex completed, and Endless waves reached. They unlock the hero's
   outfits (22), each class's second dungeon set among them, and the pieces of
