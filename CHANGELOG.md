@@ -21,6 +21,10 @@ rules and the content are versioned separately inside the addon.
 
 ### Fixed
 
+- A new best the game refuses to post by itself (Say outdoors, or a guild
+  whose chat is linked to Discord) now gets a **Brag** button on the victory
+  screen: one click posts it. A refusal on one channel no longer stops posts
+  to the others, and another addon being blocked no longer counts as one.
 - Your hero no longer turns into the class's stand-in creature (a water
   elemental for a Mage) for the rest of a run when the game is not ready to
   give your character's model, such as after a portal. Your hero comes back

@@ -257,6 +257,7 @@ test("reset: the brag stays silent up to the old best and posts one level above 
   saved.profile = profileOf({ WARRIOR = 5 })
   local c, ns = session(saved)
   eq(ns.Brag.channel(), "SAY", "the saved channel")
+  c.indoors = true -- Say posts by itself in an instance
   check(not ns.Brag.muted(), "the brag is on")
   local adept
   for _, row in ipairs(ns.Content.achievements) do

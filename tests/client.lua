@@ -151,7 +151,15 @@
 -- channel, sender) fires CHAT_MSG_ADDON as the client does. During the
 -- C_ChatInfo send, c.chatForbid fires ADDON_ACTION_FORBIDDEN and
 -- c.chatBlock ADDON_ACTION_BLOCKED for the addon, and c.chatRefuse makes
--- it raise. C_ChatInfo.InChatMessagingLockdown answers c.chatLockdown,
+-- it raise. It also refuses, as the game does, a line sent outside a
+-- button's click to Say when c.indoors is not set, and to Guild when
+-- c.guildLinked is (the guild's chat linked to Discord); such a line keeps
+-- refused = true in c.sent. The rules are other addon authors' reports from
+-- the live game (github.com/Stanzilla/WoWUIBugs/issues/904,
+-- github.com/Spotnick2/AltStable/issues/677); that a button's click counts
+-- is one report (github.com/heyaapl/GuildAchieves/pull/3), and others saw
+-- some clicks refused. c.onChatSend(text, chatType), if set, runs inside
+-- the call, for what happens while a line goes out. C_ChatInfo.InChatMessagingLockdown answers c.chatLockdown,
 -- IsInGuild c.inGuild, C_Club.GetGuildClubId c.guildClub (nil by default:
 -- the client names no guild), C_GuildInfo.MemberExistsByName reads the set
 -- c.guildRoster (nil: no answer), IsInGroup c.inGroup for the home category
@@ -1226,9 +1234,15 @@ function Client.new(opts)
   env.C_ChatInfo = {
     SendChatMessage = function(text, chatType)
       sent("C_ChatInfo.SendChatMessage", text, chatType)
+      if c.chatForbid or c.chatBlock or c.chatRefuse then c.sent[#c.sent].refused = true end
       if c.chatForbid then c.fire("ADDON_ACTION_FORBIDDEN", Loader.ADDON, "C_ChatInfo.SendChatMessage") end
       if c.chatBlock then c.fire("ADDON_ACTION_BLOCKED", Loader.ADDON, "C_ChatInfo.SendChatMessage") end
       if c.chatRefuse then error("SendChatMessage: refused", 2) end
+      if not c.clicking and ((chatType == "SAY" and not c.indoors) or (chatType == "GUILD" and c.guildLinked)) then
+        c.sent[#c.sent].refused = true
+        c.fire("ADDON_ACTION_BLOCKED", Loader.ADDON, "UNKNOWN()")
+      end
+      if c.onChatSend then c.onChatSend(text, chatType) end
     end,
     SendAddonMessage = function(prefix, text, chatType, target)
       if chatType == "WHISPER" and type(target) ~= "string" then error("SendAddonMessage: no target", 2) end
@@ -1536,7 +1550,11 @@ function Client.new(opts)
     if not takes(b, mouseButton) then error(mouseButton .. " click on a button that does not take it", 2) end
     if b.kind == "CheckButton" then b.checked = not b.checked end
     local fn = b.scripts.OnClick
-    if fn then run(fn, b, mouseButton, false) end
+    if fn then
+      c.clicking = true
+      run(fn, b, mouseButton, false)
+      c.clicking = false
+    end
   end
 
   -- The cursor moved through each position of path, one frame of 0.05 s

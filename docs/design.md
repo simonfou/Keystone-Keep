@@ -555,8 +555,15 @@ draws, flat too and silent, in place of a tracer ([classes.md](classes.md#missil
 The options panel also has a tile on the main menu's home, which opens it
 as a screen with a Back to the home. Both places write the same saved
 settings and each shows a change made in the other. `/kk settings` opens the game's settings; `/kk mute` and
-`/kk unmute` work from chat. If the game
-refuses a post, the brag stops until the next login or `/reload`. Saved
+`/kk unmute` work from chat. The game
+can refuse a line an addon sends by itself: Say outdoors, and Guild when
+the guild's chat is linked to Discord. Then that channel takes no more
+lines by itself until the next login or `/reload` (the others still do),
+and the run's end screen gets a **Brag** button, first in its menu, whose
+tooltip names the chosen chat: the click sends the line, which the game
+can take as the player's own act. Once sent, the button stays, greyed, so
+that no other button moves under the pointer. The next run drops a line
+not sent. A block naming another addon is not a refusal. Saved
 data that does not load (too large to load, damaged, or from a newer
 version of the addon) keeps the brag muted for the session. Fresh data
 that replaces data too large or damaged is saved muted, so the brag

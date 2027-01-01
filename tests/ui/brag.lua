@@ -579,7 +579,7 @@ test("brag: muted, no code path sends a chat line", function()
   end
   local world = ns.Driver.getWorld()
   local calls = {
-    channel = { {} }, channelLabel = { { "SAY" } }, enabled = { {} }, floor = { { "MAGE" } }, line = { { "MAGE", 5 } }, muted = { {} },
+    postWaiting = { {} }, waiting = { { world } }, channel = { {} }, channelLabel = { { "SAY" } }, enabled = { {} }, floor = { { "MAGE" } }, line = { { "MAGE", 5 } }, muted = { {} },
     onNewBest = { { world, "MAGE", 99 }, { world, "WARRIOR", 1 } }, onRefused = { {} }, openSettings = { {} },
     registerSettings = { {} }, setChannel = { { "GUILD" }, { "PARTY" }, { "SAY" }, { "RAID" } },
     setMuted = { { true }, { true, true } },
@@ -614,6 +614,7 @@ end, nil, 8)
 
 test("brag: the pin is not vacuous: unmuted, each channel's new best sends one line", function()
   local c, ns = client()
+  c.indoors = true -- Say posts by itself in an instance
   local _, channel = controls(c, ns)
   local level = 0
   for _, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
@@ -631,6 +632,7 @@ end, nil, 1)
 -- real first best does, in each channel in turn.
 test("brag: an invincible run's win posts the line a class's first best posts, in each channel, and that first best still posts", function()
   local c, ns = client()
+  c.indoors = true -- Say posts by itself in an instance
   local L = ns.L
   local _, channel = controls(c, ns)
   local LINE = "[Keystone Keep] New personal best: keystone +1 cleared with the Mage. Beat that."
@@ -687,6 +689,7 @@ end, nil, 0.6)
 
 test("brag: each channel posts one line to its own chat type", function()
   local c, ns = client()
+  c.indoors = true -- Say posts by itself in an instance
   local L, Brag = ns.L, ns.Brag
   local _, channel = controls(c, ns)
   for i, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
@@ -796,13 +799,15 @@ test("brag: a refusal or a lockdown posts nothing more and the run end goes on",
     local errors = c.recordErrors()
     local world = win(c, ns, "MAGE", 1)
     eq(#c.sent, 1, how .. ": one attempt")
-    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_REFUSED, how .. ": told once")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_REFUSED_FMT:format("Guild"),
+      how .. ": told once")
     check(shows(c, L.VICTORY), how .. ": the end screen shows")
     eq(world.status, "won", how .. ": the run won")
     eq(#errors, 0, how .. ": no error handed on")
     win(c, ns, "WARRIOR", 1)
-    eq(#c.sent, 1, how .. ": a second best makes no attempt")
-    eq(table.concat(bragLines(c.takePrinted()), " | "), "", how .. ": and tells nothing more")
+    eq(#c.sent, 1, how .. ": a second best makes no attempt on the refused channel")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_REFUSED_FMT:format("Guild"),
+      how .. ": and offers the button again")
   end
   local c, ns = client()
   c.chatLockdown = true
@@ -999,3 +1004,140 @@ test("brag: /kk mute says the saved data did not load, not that the mute is save
   c.slash("/kk mute")
   eq(lines(c), "|cff66bbffKeystone Keep|r: " .. ns.L.MUTED_ON, "data that loaded: saved at logout")
 end, nil, 0.4)
+
+-- The buttons of the end screen, top to bottom.
+local function menu(c)
+  local found = {}
+  for _, r in ipairs(c.regions) do
+    if r.kind == "Button" and r.kkAction and r:IsVisible() then
+      local _, b = c.rect(r)
+      found[#found + 1] = { text = r.text, bottom = b }
+    end
+  end
+  table.sort(found, function(a, b) return a.bottom > b.bottom end)
+  local out = {}
+  for i, f in ipairs(found) do out[i] = f.text end
+  return table.concat(out, " / ")
+end
+
+-- The lines the game took.
+local function left(c)
+  local out = {}
+  for _, s in ipairs(c.sent) do
+    if not s.refused then out[#out + 1] = s.chatType end
+  end
+  return table.concat(out, " ")
+end
+
+-- A player reported that a new best was refused while the channel was
+-- Guild: a guild linked to Discord takes no line sent without a click. The
+-- same goes for Say outdoors. The asked fix is a Brag button, first on the
+-- victory screen, shown only when the game refused the line. Its tooltip
+-- names the chat and opens to the lower right; once the line is sent it
+-- stays in place, greyed.
+test("brag: a line the game refuses at the win is posted by the victory screen's button", function()
+  for _, case in ipairs({ { ch = "GUILD", name = "Guild", linked = true }, { ch = "SAY", name = "Say" } }) do
+    local c, ns = client()
+    local L = ns.L
+    local _, channel = controls(c, ns)
+    c.guildLinked = case.linked
+    channel:SetValue(case.ch)
+    win(c, ns, "MAGE", 3)
+    eq(left(c), "", case.name .. ": nothing left at the win")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_REFUSED_FMT:format(case.name),
+      case.name .. ": the player is told, with the channel")
+    eq(menu(c), "Brag / Keystone +4 / Endless / Restart / Main menu", case.name .. ": the button")
+    c.hover(c.button("Brag"))
+    eq(c.tooltip.lines[1], "Posts your new best in " .. case.name .. " chat.", case.name .. ": the tooltip")
+    eq(c.tooltip.anchor, "ANCHOR_BOTTOMRIGHT", case.name .. ": the tooltip opens to the lower right")
+    local brag = c.button("Brag")
+    c.click(brag)
+    eq(left(c), case.ch, case.name .. ": the click posted it")
+    eq(c.sent[#c.sent].text, "[Keystone Keep] New personal best: keystone +3 cleared with the Mage. Beat that.",
+      case.name .. ": the line of that win")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_SENT_FMT:format(case.name), case.name .. ": told")
+    eq(menu(c), "Brag / Keystone +4 / Endless / Restart / Main menu", case.name .. ": the button stays in place")
+    eq(brag:IsEnabled(), false, case.name .. ": greyed")
+  end
+end, nil, 2)
+
+test("brag: a line the game takes at the win gets no button", function()
+  local c, ns = client()
+  local _, channel = controls(c, ns)
+  for level, ch in ipairs({ "GUILD", "PARTY", "SAY" }) do
+    c.indoors = ch == "SAY"
+    channel:SetValue(ch)
+    win(c, ns, "MAGE", level)
+    eq(#c.sent, level, ch .. ": posted by itself")
+    check(not menu(c):find("Brag", 1, true), ch .. ": " .. menu(c))
+  end
+end, nil, 1)
+
+-- One refused channel must not silence the others: after a refused Say,
+-- Guild takes its line with no click.
+test("brag: a refusal stops only its own channel", function()
+  local c, ns = client()
+  local L = ns.L
+  local _, channel = controls(c, ns)
+  channel:SetValue("SAY")
+  win(c, ns, "MAGE", 3)
+  channel:SetValue("GUILD")
+  c.takePrinted()
+  win(c, ns, "MAGE", 4)
+  eq(left(c), "GUILD", "the +4 posted to Guild by itself")
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_SENT_FMT:format("Guild"), "told it posted")
+  check(not menu(c):find("Brag", 1, true), menu(c))
+end, nil, 1)
+
+-- The player's client runs other addons: one of them being blocked while
+-- the line goes out is not a refusal of that line.
+test("brag: another addon blocked while the line goes out does not count as a refusal", function()
+  for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+    local c, ns = client()
+    c.onChatSend = function() c.fire(event, "OtherAddon", "UNKNOWN()") end
+    win(c, ns, "MAGE", 3)
+    eq(left(c), "GUILD", event .. ": the line left")
+    eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. ns.L.BRAG_SENT_FMT:format("Guild"), event .. ": told so")
+    check(not menu(c):find("Brag", 1, true), menu(c))
+  end
+end, nil, 1)
+
+test("brag: the button's tooltip names the chosen channel, stays after a refused click and hides when muted", function()
+  local c, ns = client()
+  local L = ns.L
+  local mute, channel = controls(c, ns)
+  c.guildLinked = true
+  win(c, ns, "MAGE", 3)
+  local function tip()
+    c.hover(c.button("Brag"))
+    return c.tooltip.lines[1]
+  end
+  channel:SetValue("PARTY")
+  eq(tip(), "Posts your new best in Party chat.", "the channel changed")
+  channel:SetValue("GUILD")
+  c.chatBlock = true
+  c.takePrinted()
+  c.click(c.button("Brag"))
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_CLICK_REFUSED_FMT:format("Guild"),
+    "a refused click is told")
+  check(menu(c):find("Brag", 1, true), "and the button stays: " .. menu(c))
+  c.chatBlock = false
+  c.chatLockdown = true
+  c.click(c.button("Brag"))
+  eq(table.concat(bragLines(c.takePrinted()), " | "), PREFIX .. L.BRAG_RESTRICTED, "a lockdown at the click")
+  c.chatLockdown = false
+  c.slash("/kk mute")
+  check(not menu(c):find("Brag", 1, true), "/kk mute: " .. menu(c))
+  mute:SetValue(false)
+  check(menu(c):find("Brag", 1, true), "unmuted: " .. menu(c))
+  eq(left(c), "", "nothing left")
+end, nil, 1.2)
+
+test("brag: the next keystone drops the refused line", function()
+  local c, ns = client()
+  c.guildLinked = true
+  win(c, ns, "MAGE", 3)
+  c.click(c.button("Restart"))
+  endByDriver(c, ns, ns.Driver.getWorld(), "won")
+  check(not menu(c):find("Brag", 1, true), "the same keystone won again: " .. menu(c))
+end, nil, 1)

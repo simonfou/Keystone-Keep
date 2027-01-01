@@ -102,7 +102,9 @@ unless the mouse is over it, and the run plays on.
   game has one (an arrow, a fireball, a frostbolt, a shuriken, a hammer),
   else a small bolt of its school.
 - **Options** (the gear left of Pause, or `/kk settings`): mutes the chat post
-  of a new personal best (`/kk mute` and `/kk unmute` do the same), and the
+  of a new personal best (`/kk mute` and `/kk unmute` do the same; where the
+  game refuses the post, as in a guild whose chat is linked to Discord, a
+  **Brag** button on the end screen sends it), and the
   spell sounds, with the hero's cast visuals that carry one. **In combat**
   chooses what a fight does: **Hide** (at install) hides the window and pauses
   the run; **Fade** keeps it up, faint and with clicks passing through, the run
